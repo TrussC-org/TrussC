@@ -385,6 +385,7 @@ static void cover_math_trig() {
 }
 
 static void cover_mcp() {
+    (void)mcp::addInstructions(af::val<const std::string>());
     (void)mcp::alert(af::val<const std::string>());
     (void)mcp::deferToolResultTwoStage(af::val<std::function<std::function<json ()> ()>>(), af::val<const void *>());
     (void)mcp::deferToolResultUntilAfterFrame(af::val<std::function<json ()>>(), af::val<const void *>());

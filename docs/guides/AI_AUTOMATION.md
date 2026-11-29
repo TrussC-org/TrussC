@@ -49,7 +49,28 @@ hot reloads. Registering a tool or resource alone never starts the listener.
 To serve only your own Public tools, call `mcp::startHttpServer()` explicitly.
 Web builds have no HTTP listener.
 
-### Environment and supervisors
+## Give AI agents instructions for your app
+
+MCP instructions explain your app to AI agents when they initialize a connection.
+Add app-specific meaning, such as the name of a status graph, on the main thread
+before or after server start. Connected clients receive additions on their next
+initialize; register in `setup()` to provide the guidance when they connect:
+
+```cpp
+void tcApp::setup() {
+    mcp::addInstructions("Exhibition app. The visitor count is the 'visitors' graph in tc_get_status.");
+}
+```
+
+Sections appear in call order, joined with a blank line; empty strings are ignored.
+When standard inspection/control tools are exposed, TrussC's default section
+comes first and describes only the current ToolLevel. Public and health-only
+access include app sections alone. With no sections, `instructions` is omitted.
+Registration copies the text, does not open HTTP, and removes App-owned sections
+when that App ends, like tool registrations. The initialize response identifies
+the app through `serverInfo.name` and `serverInfo.version`.
+
+## Environment and supervisors
 
 Environment variables configure, close, or open the loopback health endpoint;
 all other access needs code or a dev build.
@@ -386,8 +407,15 @@ void tcApp::setup() {
 Tools default to Public when `.level()` is omitted. Mark mutating tools
 Control and inspection tools ReadOnly (or exclude development-only tools with
 a preprocessor guard). Core and official addons declare every tool's level.
-Third-party addons choose their own levels: review their startup exposure log
-or `tools/list`. In ordinary builds without a code grant, core and official
+Third-party addons choose their own levels: review their Verbose MCP tool list
+or `tools/list`. The Notice exposure line reports only the level and tool count
+(`ToolLevel Control: 34 tools`, for example). Enable the full name list in `tcApp::setup()`:
+
+```cpp
+void setup() override { setLogLevel(LogLevel::Verbose); }
+```
+
+In ordinary builds without a code grant, core and official
 addons expose only the loopback health exception described above.
 
 ## Protocol Details

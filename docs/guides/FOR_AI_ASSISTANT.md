@@ -1196,6 +1196,8 @@ Details: docs/architecture/README.md, "One instance per process".
 
 ## AI Automation (MCP)
 
+- Use `mcp::addInstructions(text)` in `tcApp::setup()` to give AI agents app-specific guidance on their next MCP initialize.
+
 Build with `trusscli run --mcp` to expose screenshots, input injection, and live
 node-tree read/write over HTTP. In default builds, `TRUSSC_MCP=1` or
 `TRUSSC_MCP_PORT` opens only loopback health; other tools need a code grant.
@@ -2488,6 +2490,12 @@ Every TrussC app can become an **MCP server.** Build and launch with `trusscli r
 
 ### How does an AI tune/verify a running app over MCP?
 
+MCP exposure logs report `ToolLevel <level>: <N> tools` at Notice level; the full tool name list is at Verbose level. Enable the list in `tcApp::setup()`:
+
+```cpp
+void setup() override { setLogLevel(LogLevel::Verbose); }
+```
+
 A rebuild-free loop: build and launch (`trusscli run --mcp`) → `tc_get_screenshot` to see the current state → `tc_get_node_tree` to read pos / rotation (radians) / rotationDeg (derived degrees) / color as numbers → `tc_set_node_members` to nudge them directly → screenshot to check → repeat → finally bake the values into C++ source. Main tools: `tc_get_node_tree` / `tc_get_selected_node` / `tc_select_node` / `tc_set_node_members`. In default builds, mouse/key injection is opt-in via `mcp::setToolLevel(mcp::ToolLevel::Control)` in `setup()`. Drive ImGui UIs with dedicated tools (`tcx_imgui_get_widgets` / `tcx_imgui_click` / `tcx_imgui_input` / `tcx_imgui_checkbox`) — raw `tc_mouse_click` doesn't reach ImGui. `tcx_imgui_get_widgets` also returns each value widget's current value (full-precision floats, `DragFloat3` as one array, colors 0-1 as the variable holds them, `SliderAngle` in radians). `tcx_imgui_input` takes values in the form `tcx_imgui_get_widgets` / `tcx_imgui_get_touched` report (the variable's form): `SliderAngle` input and its response value are radians, with `"unit": "rad"` in the response, although the widget displays degrees. Non-numeric or non-finite angle text returns `{"status": "error", "message": "..."}`. When the user says "make it like this" after tweaking sliders or the NodeInspector by hand, call `tcx_imgui_get_touched`: it lists exactly what they changed since startup, with current values (ImGui value widgets — including `Checkbox`, `MenuItem`/`Selectable` with a `bool*`, `RadioButton` with an `int*` and `ListBox` — + per-node inspector edits; buttons, menu headers, action menu items, `MenuItem(label, shortcut, bool selected)` toggles, plain `Selectable`s and `RadioButton(label, bool)` change no variable and are not listed); write those into the code, then `tcx_imgui_reset_touched`. Expose your own state with `TC_REFLECT`, or return JSON via `mcp::tool` / `mcp::resource`. This enables a closed AI development loop, so you can hand off long, autonomous development sessions.
 
 Use `tc_get_stencil` with `{fbo: debugNameOrIndex}` (from `tc_list_fbos`) to inspect an owned Fbo's stencil as a lossless grayscale PNG. Optional positive `width` returns a nearest-neighbor preview without upscaling. Its image content block is followed by metadata: `width`, `height`, `sourceWidth`, `sourceHeight`, `format:"R8"`, `encoding:"png"`, `origin:"top-left"`, `interpretation:"exact"|"preview"`, `frame`, and `target:{fbo:index}`. Window/main targets, MSAA Fbos and unsupported readback return errors.
@@ -3184,6 +3192,7 @@ const char * sendErrorName(SendError e)  // Returns a short name for a send erro
 ### MCP
 
 ```cpp
+void mcp::addInstructions(const std::string & text)  // Adds app guidance to MCP initialize instructions; connected clients receive additions on their next initialize.
 void mcp::alert(const std::string & msg)  // Logs and queues an operator alert.
 void mcp::deferToolResultTwoStage(std::function<std::function<json ()> ()> mainStage, const void * targetWindow = nullptr)  // Defers a tool result through main-thread and HTTP-worker stages.
 void mcp::deferToolResultUntilAfterFrame(std::function<json ()> produce, const void * targetWindow = nullptr)  // Defers a tool result producer until after a window presents a frame.

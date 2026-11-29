@@ -47,6 +47,16 @@ AdmissionState& admissionState() {
 }
 }
 
+std::vector<internal::InstructionSection>& internal::instructionSections() {
+    static std::vector<InstructionSection> sections;
+    return sections;
+}
+
+void addInstructions(const std::string& text) {
+    if (text.empty() || internal::refuseRetiringRegistration("instructions", text)) return;
+    internal::instructionSections().push_back({text, internal::registrationOwner()});
+}
+
 AdmissionLimits getAdmissionLimits() {
     auto& state = admissionState();
     std::lock_guard<std::mutex> lock(state.mutex);
@@ -180,7 +190,9 @@ void logExposure() {
         if (!names.empty()) names += ", ";
         names += tool["name"].get<std::string>();
     }
-    logNotice("MCP") << "ToolLevel " << toolLevelName(getToolLevel()) << ": " << names;
+    logNotice("MCP") << "ToolLevel " << toolLevelName(getToolLevel()) << ": "
+                     << reply["result"]["tools"].size() << " tools";
+    logVerbose("MCP") << "ToolLevel " << toolLevelName(getToolLevel()) << ": " << names;
 #endif
 }
 

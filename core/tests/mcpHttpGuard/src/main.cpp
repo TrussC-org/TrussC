@@ -68,6 +68,25 @@ static void check(const string& name, bool ok, const string& detail = "") {
     if (!ok) ++g_fail;
 }
 
+// Compare both exposure lines with the actual tools/list reply, including order.
+static void checkExposureLog(const LogEventArgs& e) {
+    if (e.message.find("[MCP] ToolLevel ") != 0) return;
+    const auto tools = json::parse(mcp::internal::Server::instance().processMessage(
+        R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"))["result"]["tools"];
+    const string prefix = string("[MCP] ToolLevel ") +
+        mcp::internal::toolLevelName(mcp::getToolLevel()) + ": ";
+    string names;
+    for (const auto& tool : tools) {
+        if (!names.empty()) names += ", ";
+        names += tool["name"].get<string>();
+    }
+    check("exposure level is Notice or Verbose",
+          e.level == LogLevel::Notice || e.level == LogLevel::Verbose);
+    check("exposure line matches tools/list",
+          e.message == prefix + (e.level == LogLevel::Notice
+              ? to_string(tools.size()) + " tools" : names));
+}
+
 // A port that is already in use. The first server listens on a port the OS
 // picked; mcp::startHttpServer() on that same port must fail to bind and log
 // exactly one "Failed to bind" error, and the first server must keep
@@ -600,7 +619,7 @@ int environmentCase(const string& mode) {
         headlessSetupDone = false;
         if (mode == "headless-port") setEnv("TRUSSC_MCP_PORT", "0");
         else if (mode != "headless-dev") setEnv("TRUSSC_MCP", closed ? "0" : "1");
-        int healthNotices = 0, devWarnings = 0, exposureNotices = 0;
+        int healthNotices = 0, devWarnings = 0, exposureNotices = 0, exposureVerbose = 0;
         auto listener = getLogger().onLog.listen([&](LogEventArgs& e) {
             const bool notice = e.level == LogLevel::Notice && e.message ==
                 "[MCP] MCP: health only (ToolLevel Public). The supervisor gets logs, restart and hang detection; for screenshots and status add mcp::setToolLevel(mcp::ToolLevel::ReadOnly) in setup().";
@@ -610,15 +629,21 @@ int environmentCase(const string& mode) {
             const bool exposure = e.level == LogLevel::Notice && e.message.find("[MCP] ToolLevel ") == 0;
             if (exposure) {
                 ++exposureNotices;
-                check("exposure Notice includes tool registered after setup grant",
+            }
+            const bool verbose = e.level == LogLevel::Verbose && e.message.find("[MCP] ToolLevel ") == 0;
+            if (verbose) {
+                ++exposureVerbose;
+                check("exposure Verbose includes tool registered after setup grant",
                       e.message.find("headless_control") != string::npos);
             }
-            if (notice || warning || exposure) check("headless startup log follows setup", headlessSetupDone);
+            checkExposureLog(e);
+            if (notice || warning || exposure || verbose) check("headless startup log follows setup", headlessSetupDone);
         });
         check("headless runner succeeds", runHeadlessApp<HeadlessMcpApp>() == 0);
         check("headless health-only Notice occurs exactly once", healthNotices == (!dev && !headlessGrantInSetup && !closed ? 1 : 0));
         check("headless exposure Notice occurs exactly once when full",
               exposureNotices == (!closed && (dev || headlessGrantInSetup) ? 1 : 0));
+        check("each headless exposure Notice has a Verbose list", exposureVerbose == exposureNotices);
         check("headless dev warning occurs exactly once, even when disabled", devWarnings == (dev ? 1 : 0));
         check("headless cleanup stops HTTP", !mcp::internal::getHttpServer() && mcp::getHttpPort() == 0);
         return g_fail ? 1 : 0;
@@ -650,13 +675,18 @@ int environmentCase(const string& mode) {
     }
 
     int healthNotices = 0, devWarnings = 0;
-    vector<string> exposureNotices;
+    vector<string> exposureNotices, exposureVerbose;
     auto listener = getLogger().onLog.listen([&](LogEventArgs& e) {
         if (e.level == LogLevel::Notice && e.message ==
             "[MCP] MCP: health only (ToolLevel Public). The supervisor gets logs, restart and hang detection; for screenshots and status add mcp::setToolLevel(mcp::ToolLevel::ReadOnly) in setup().") ++healthNotices;
         if (e.level == LogLevel::Warning && e.message.find("MCP development build:") != string::npos) ++devWarnings;
         if (e.level == LogLevel::Notice && e.message.find("[MCP] ToolLevel ") == 0)
             exposureNotices.push_back(e.message);
+        if (e.level == LogLevel::Verbose && e.message.find("[MCP] ToolLevel ") == 0)
+            exposureVerbose.push_back(e.message);
+        checkExposureLog(e);
+        if (e.level == LogLevel::Verbose)
+            check("each exposure Notice has a Verbose list", exposureNotices.size() == exposureVerbose.size());
     });
     mcp::resource("test://public", "public resource").bind([] { return std::string("resource"); });
     mcp::tool("public_probe", "").bind([]() -> json { return "public"; });
@@ -702,6 +732,17 @@ int environmentCase(const string& mode) {
         check("native HTTP request succeeds", reply && reply->status == 200);
         return reply ? json::parse(reply->body) : json::object();
     };
+    const auto initialized = exchange("initialize")["result"];
+    check("HTTP initialize returns serverInfo", initialized.contains("serverInfo") && !initialized.contains("server"));
+    check("HTTP default instructions follow standard tool exposure",
+          initialized.contains("instructions") == (mcp::getToolLevel() >= mcp::ToolLevel::ReadOnly));
+    mcp::addInstructions("App guidance after start.");
+    mcp::addInstructions("");
+    const auto nextInstructions = exchange("initialize")["result"]["instructions"].get<string>();
+    check("instructions registered after start apply on next initialize",
+          nextInstructions == (initialized.contains("instructions")
+              ? initialized["instructions"].get<string>() + "\n\nApp guidance after start."
+              : "App guidance after start."));
     const auto listed = exchange("tools/list")["result"]["tools"];
     check("health endpoint lists exactly one tool", !healthOnly ||
           (listed.size() == 1 && listed[0]["name"] == "tc_get_health"));
@@ -721,8 +762,8 @@ int environmentCase(const string& mode) {
                                                    dev ? "environment-token" : "");
         else mcp::setToolLevel(mcp::ToolLevel::ReadOnly);
         check("health-only to full logs exposure once", exposureNotices.size() == noticesBefore + (dev ? 0u : 1u));
-        check("exposure Notice lists app tool", !exposureNotices.empty() &&
-              exposureNotices.back().find("public_probe") != string::npos);
+        check("exposure Verbose lists app tool", !exposureVerbose.empty() &&
+              exposureVerbose.back().find("public_probe") != string::npos);
         check("upgrade opens app tools without rebinding", mcp::getHttpPort() == port &&
               !call("public_probe")["result"].value("isError", false));
         const auto afterUpgrade = exposureNotices.size();
@@ -732,7 +773,7 @@ int environmentCase(const string& mode) {
         check("repeated opt-in does not duplicate exposure Notice", exposureNotices.size() == afterUpgrade);
         mcp::setToolLevel(mcp::ToolLevel::Control);
         check("widening grant logs once", exposureNotices.size() == afterUpgrade + (dev ? 0u : 1u));
-        check("widened exposure Notice lists Control app tool", exposureNotices.back().find("control_probe") != string::npos);
+        check("widened exposure Verbose lists Control app tool", exposureVerbose.back().find("control_probe") != string::npos);
         const auto afterWidening = exposureNotices.size();
         mcp::setToolLevel(mcp::ToolLevel::ReadOnly);
         check("narrowing grant does not log exposure", exposureNotices.size() == afterWidening);

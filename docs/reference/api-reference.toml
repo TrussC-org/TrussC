@@ -65740,6 +65740,54 @@ void tcApp::setup() {
 }
 '''
 
+["mcp::addInstructions"]
+category = "mcp"
+description.en = "Adds app guidance to MCP initialize instructions; connected clients receive additions on their next initialize."
+description.ja = "MCP の initialize にアプリの説明を追加します。接続済みクライアントへの反映は次の initialize からです。"
+description.ko = "MCP initialize에 앱 안내를 추가합니다. 연결된 클라이언트에는 다음 initialize부터 반영됩니다."
+details.en = '''
+- Adds guidance for AI agents using your app. Call on the main thread before or after server start; clients receive new sections on their next initialize. Register in setup() so the guidance is ready when they connect:
+
+```cpp
+void tcApp::setup() {
+    mcp::addInstructions("Exhibition app. The visitor count is the 'visitors' graph in tc_get_status.");
+}
+```
+
+- Sections follow call order, separated by a blank line; empty strings are ignored. TrussC guidance comes first only when standard inspection/control tools are exposed, and matches the current ToolLevel. With Public or health-only access, only app sections are returned; with no sections, the instructions field is omitted.
+- Registration copies the text and does not start HTTP. App-owned sections are removed when the App ends, like tool registrations.
+'''
+details.ja = '''
+- AI エージェントがアプリを使うための説明を追加します。サーバー起動の前後どちらでもメインスレッドで呼べます。追加内容はクライアントの次の initialize から反映されます。接続時に説明を渡せるよう、setup() で登録します。
+
+```cpp
+void tcApp::setup() {
+    mcp::addInstructions("Exhibition app. The visitor count is the 'visitors' graph in tc_get_status.");
+}
+```
+
+- セクションは呼び出し順に空行で区切られ、空文字列は無視されます。標準の検査・操作ツールが公開されている場合だけ、現在の ToolLevel に合う TrussC の説明が先頭に入ります。Public またはヘルスチェック専用の公開ではアプリのセクションだけを返し、セクションがなければ instructions フィールドを省略します。
+- 登録時にテキストをコピーし、HTTP は起動しません。ツール登録と同様に、App に属するセクションはその App の終了時に削除されます。
+'''
+details.ko = '''
+- AI 에이전트가 앱을 사용하는 데 필요한 안내를 추가합니다. 서버 시작 전후에 메인 스레드에서 호출할 수 있습니다. 추가 내용은 클라이언트의 다음 initialize부터 반영됩니다. 연결 시 안내를 제공할 수 있도록 setup()에서 등록합니다.
+
+```cpp
+void tcApp::setup() {
+    mcp::addInstructions("Exhibition app. The visitor count is the 'visitors' graph in tc_get_status.");
+}
+```
+
+- 섹션은 호출 순서대로 빈 줄로 구분하며 빈 문자열은 무시합니다. 표준 검사·제어 도구가 공개된 경우에만 현재 ToolLevel에 맞는 TrussC 안내를 맨 앞에 넣습니다. Public 또는 상태 확인 전용 공개에서는 앱 섹션만 반환하며 섹션이 없으면 instructions 필드를 생략합니다.
+- 등록 시 텍스트를 복사하며 HTTP를 시작하지 않습니다. 도구 등록과 마찬가지로 App에 속한 섹션은 해당 App이 종료될 때 제거됩니다.
+'''
+related = ["mcp::tool", "mcp::resource", "mcp::setToolLevel"]
+snippet = '''
+void tcApp::setup() {
+    mcp::addInstructions("Exhibition app. The visitor count is the 'visitors' graph in tc_get_status.");
+}
+'''
+
 ["mcp::resource"]
 category = "mcp"
 description.en = "Creates a builder for registering a URI-addressed MCP resource."

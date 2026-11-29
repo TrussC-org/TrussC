@@ -45,6 +45,9 @@ mcp::ToolLevel expectedEnvGrant = mcp::ToolLevel::Public;
 struct EnvGrantApp : App {
     void setup() override {
         envSetupRan = true;
+        if (expectedEnvGrant == mcp::ToolLevel::Public && !grantInSetup)
+            check("health-only initialize omits standard instructions",
+                  !request("initialize")["result"].contains("instructions"));
         check("environment does not raise the code grant",
               mcp::getToolLevel() == expectedEnvGrant);
         check("screenshots require a code grant", bool(listed().count("tc_get_screenshot")) ==
@@ -158,11 +161,32 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
 #endif
     // Run the same exposure contract on native and Web; only HTTP is native.
     check("initial grant is Public", mcp::getToolLevel() == mcp::ToolLevel::Public);
+    mcp::addInstructions("");
     // First use may be from a hot reload guest; core tools must remain host-owned.
     int owner;
     mcp::internal::setRegistrationOwner(&owner);
-    check("Public lists only built-in health", listed() == std::set<std::string>{"tc_get_health"});
+    mcp::addInstructions("Early app section.");
+    const auto initial = request("initialize")["result"];
     check("core initialization preserves registration owner", mcp::internal::registrationOwner() == &owner);
+    mcp::internal::setRegistrationOwner(nullptr);
+    check("initialize uses serverInfo with unchanged identity",
+          initial["serverInfo"] == json{{"name", "TrussC App"}, {"version", getVersion()}} &&
+          !initial.contains("server"));
+    check("instructions can be registered before core registry initialization",
+          initial["instructions"] == "Early app section.");
+    mcp::internal::removeRegistrationsOwnedBy(&owner);
+    check("Public without app sections omits instructions",
+          !request("initialize")["result"].contains("instructions"));
+    mcp::addInstructions("App first.");
+    mcp::addInstructions("");
+    check("app-only Public instructions contain no TrussC guidance",
+          request("initialize")["result"]["instructions"] == "App first.");
+    mcp::addInstructions("App second.");
+    check("next initialize sees ordered additions separated by a blank line",
+          request("initialize")["result"]["instructions"] == "App first.\n\nApp second.");
+    mcp::internal::setRegistrationOwner(&owner);
+    check("Public lists only built-in health", listed() == std::set<std::string>{"tc_get_health"});
+    mcp::addInstructions("Guest section.");
     mcp::tool("guest_level_probe", "").bind([]() -> json { return true; });
     mcp::internal::setRegistrationOwner(nullptr);
 
@@ -194,6 +218,19 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
         mcp::setToolLevel(grant);
         check("getter returns current grant", mcp::getToolLevel() == grant);
         const auto names = listed();
+        const auto instructions = request("initialize")["result"]["instructions"].get<std::string>();
+        const std::string appSections = "App first.\n\nApp second.\n\nGuest section.";
+        std::string expected = appSections;
+        if (grant != mcp::ToolLevel::Public) {
+            expected = "This is a TrussC app.\n"
+                       "Start with tc_get_health to check app health.\n"
+                       "Check visuals with tc_save_screenshot.\n";
+            expected += grant == mcp::ToolLevel::Control
+                ? "tc_mouse_* and tc_key_* drive the real app.\nToolLevel Control allows inspection, input, and scene changes.\n"
+                : "ToolLevel ReadOnly allows inspection of app state and visuals.\n";
+            expected += "Look up TrussC APIs with the TrussC docs MCP (trussc_search) instead of guessing from openFrameworks.\n\n" + appSections;
+        }
+        check("instructions match level, default first, app sections in order", instructions == expected);
         check("user tool defaults to Public", names.count("public_probe") && callable("public_probe"));
         for (const auto& name : all) {
             if (name.rfind("tc_", 0) != 0) continue;
@@ -233,6 +270,8 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     mcp::tool("after_grant", "").level(mcp::ToolLevel::Control).bind(handler);
     check("register after grant is immediately exposed", listed().count("after_grant") && callable("after_grant"));
     mcp::internal::removeRegistrationsOwnedBy(&owner);
+    check("reload cleanup drops guest instructions",
+          request("initialize")["result"]["instructions"].get<std::string>().find("Guest section.") == std::string::npos);
     check("reload cleanup drops guest tool", !mcp::hasTool("guest_level_probe"));
     check("reload cleanup preserves grant and core tools", mcp::getToolLevel() == mcp::ToolLevel::Control && mcp::hasTool("tc_get_health") && mcp::hasTool("tc_mouse_click"));
     aliases();

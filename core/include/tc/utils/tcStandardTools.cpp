@@ -479,6 +479,22 @@ namespace mcp {
 namespace internal {
 
 void registerStandardTools(Server& server) {
+    // Use the public registration path; select the matching guidance at initialize.
+    for (auto level : {ToolLevel::ReadOnly, ToolLevel::Control}) {
+        std::string text =
+            "This is a TrussC app.\n"
+            "Start with tc_get_health to check app health.\n"
+            "Check visuals with tc_save_screenshot.\n";
+        if (level == ToolLevel::Control) {
+            text += "tc_mouse_* and tc_key_* drive the real app.\n"
+                    "ToolLevel Control allows inspection, input, and scene changes.\n";
+        } else {
+            text += "ToolLevel ReadOnly allows inspection of app state and visuals.\n";
+        }
+        text += "Look up TrussC APIs with the TrussC docs MCP (trussc_search) instead of guessing from openFrameworks.";
+        addInstructions(text);
+        instructionSections().back().standardLevel = level;
+    }
     registerAudioTools(server);
 
     // Resolve the optional positive Window ID. Omission requires one open

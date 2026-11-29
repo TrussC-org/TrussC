@@ -583,6 +583,20 @@ public:
     const void* owner = nullptr;   // see registrationOwner()
 };
 
+/// Add an initialize instruction section on the main thread, before or after server start.
+/// Connected clients receive additions on their next initialize.
+void addInstructions(const std::string& text);
+
+namespace internal {
+struct InstructionSection {
+    std::string text;
+    const void* owner = nullptr;
+    // Public means an app/addon section; other values select a standard section.
+    ToolLevel standardLevel = ToolLevel::Public;
+};
+std::vector<InstructionSection>& instructionSections();
+} // namespace internal
+
 // ---------------------------------------------------------------------------
 // MCP Server Core
 // ---------------------------------------------------------------------------
@@ -635,6 +649,9 @@ public:
     // nested retirement may have erased any other entry.
     void removeOwnedBy(const void* owner) {
         if (!owner) return;
+        std::erase_if(instructionSections(), [owner](const auto& section) {
+            return section.owner == owner;
+        });
         for (;;) {
             auto it = std::find_if(tools_.begin(), tools_.end(),
                 [owner](const auto& entry) { return entry.second.owner == owner; });
@@ -714,7 +731,7 @@ private:
     std::string handleInitialize(const json& req, const json& id) {
         json result = {
             {"protocolVersion", "2024-11-05"},
-            {"server", {
+            {"serverInfo", {
                 {"name", "TrussC App"},
                 {"version", getVersion()}
             }},
@@ -723,6 +740,18 @@ private:
                 {"resources", {}}
             }}
         };
+        std::string instructions;
+        // Standard guidance precedes app sections even if an app registered first.
+        for (bool standard : {true, false}) {
+            for (const auto& section : instructionSections()) {
+                const bool isStandard = section.standardLevel != ToolLevel::Public;
+                if (isStandard != standard) continue;
+                if (isStandard && (internal::healthOnly() || section.standardLevel != getToolLevel())) continue;
+                if (!instructions.empty()) instructions += "\n\n";
+                instructions += section.text;
+            }
+        }
+        if (!instructions.empty()) result["instructions"] = std::move(instructions);
         return internal::makeResult(id, result);
     }
 
