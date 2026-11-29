@@ -27,6 +27,21 @@ class HubOperations(unittest.TestCase):
             '#pragma GCC diagnostic ignored "-Wdangling-reference"\n'
             '#endif\n', encoding="utf-8")
         source = scratch / "main.cpp"
+        # Compile the GUI's actual preference paths without an ImGui/display fixture.
+        gui = (ROOT / "tools/gui2/src/main.cpp").read_text(encoding="utf-8")
+        save = gui[gui.index("    void savePreferences() {"):gui.index("    void error(")]
+        load = gui[gui.index("        mcp = true;"):gui.index("        recents.erase(")]
+        toggle = gui[gui.index("            healthOpen = !healthOpen;"):gui.index('        const ImVec2 chevron')].split("        }", 1)[0]
+        fixture = """
+using Json = tc::Json;
+struct PreferencesFixture {
+    Json preferences = Json::object();
+    std::vector<std::string> recents;
+    std::string root;
+    struct { std::string path; } project;
+    bool mcp = true, healthOpen = true;
+    void log(const std::string& message) { throw std::runtime_error(message); }
+""" + save + "void load() {" + load + "}\nvoid toggle() {" + toggle + "}\n};\n"
         source.write_text(r'''
 #include "TrussC.h"
 #include "ProjectHub.h"
@@ -37,10 +52,32 @@ void writeGeneratedFile(const std::filesystem::path& path, const std::string& te
     std::ofstream(path, std::ios::binary) << text;
 }
 void removeBuildDirectory(const std::filesystem::path& path) { std::filesystem::remove_all(path); }
+''' + fixture + r'''
 int main(int argc, char** argv) {
     if (argc != 4) return 2;
     const std::string mode = argv[1];
-    if (mode == "create") {
+    if (mode == "preferences") {
+        PreferencesFixture first;
+        first.project.path = argv[3];
+        first.load();
+        const bool defaultOpen = first.healthOpen;
+        first.toggle();
+        PreferencesFixture second;
+        std::ifstream(projectHub::preferencesPath()) >> second.preferences;
+        second.project.path = argv[3];
+        second.load();
+        const bool restoredClosed = !second.healthOpen;
+        second.project.path += "-other";
+        second.load();
+        const bool otherOpen = second.healthOpen;
+        second.project.path = argv[3];
+        second.load();
+        second.toggle();
+        std::ifstream(projectHub::preferencesPath()) >> first.preferences;
+        first.load();
+        std::cout << tc::Json{{"defaultOpen", defaultOpen}, {"restoredClosed", restoredClosed},
+            {"otherOpen", otherOpen}, {"restoredOpen", first.healthOpen}};
+    } else if (mode == "create") {
         ProjectSettings settings;
         settings.tcRoot = argv[2];
         settings.ideType = IdeType::CMakeOnly;
@@ -91,6 +128,13 @@ int main(int argc, char** argv) {
     def snapshot(self):
         return {str(p.relative_to(self.base)): p.read_bytes()
                 for p in self.base.rglob("*") if p.is_file()}
+
+    def test_per_project_health_open_round_trip(self):
+        self.assertEqual(self.call("preferences"), {
+            "defaultOpen": True, "restoredClosed": True,
+            "otherOpen": True, "restoredOpen": True})
+        saved = json.loads((self.base / ".trussc/gui2.json").read_text(encoding="utf-8"))
+        self.assertIs(saved["healthOpen"][str(self.project)], True)
 
     def test_create_unicode_and_inspect_without_writes(self):
         self.assertTrue(self.call("create")["success"])

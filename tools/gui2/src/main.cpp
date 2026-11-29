@@ -129,6 +129,7 @@ class HubApp : public App {
     std::string root, details, status = text("hub.ready");
     bool home = true, mcp = true, showDetails = false, failed = false, dialogOpen = false;
     bool pathSelected = false, monitor = false, followLatest = true, closing = false;
+    bool healthOpen = true;
     std::shared_ptr<projectOps::RunMonitor> runMonitor;
     std::map<std::string, std::pair<double, double>> graphRanges;
     double copiedUntil = 0;
@@ -199,6 +200,11 @@ class HubApp : public App {
         if (preferences.contains("monitor") && preferences["monitor"].is_object()) {
             auto saved = preferences["monitor"].find(project.path);
             if (saved != preferences["monitor"].end() && saved->is_boolean()) mcp = saved->get<bool>();
+        }
+        healthOpen = true;
+        if (preferences.contains("healthOpen") && preferences["healthOpen"].is_object()) {
+            auto saved = preferences["healthOpen"].find(project.path);
+            if (saved != preferences["healthOpen"].end() && saved->is_boolean()) healthOpen = saved->get<bool>();
         }
         recents.erase(std::remove(recents.begin(), recents.end(), project.path), recents.end());
         recents.insert(recents.begin(), project.path);
@@ -688,10 +694,21 @@ class HubApp : public App {
         const double middle = std::round((lo + hi) / (2 * step)) * step;
         if (middle > lo && middle < hi) tick(middle);
         tick(hi);
-        bool previousValid = false;
-        ImVec2 previous;
         const double end = (std::max)(1.0, elapsed);
         const double span = (std::min)(120.0, end);
+        // Elapsed seconds stay at fixed 30-second boundaries as the window scrolls.
+        for (double time = std::ceil((end - span) / 30) * 30; time <= end; time += 30) {
+            const float x = left + float((time - end + span) / span) * (rightEdge - left);
+            draw->AddLine(ImVec2(x, y(hi)), ImVec2(x, y(lo)), guideColor, 1);
+            if (!timeAxis) continue;
+            const auto label = axisText(time) + "s";
+            const float labelX = (std::clamp)(x - textWidth(label) * .5f, left, rightEdge - textWidth(label));
+            draw->AddLine(ImVec2(x, origin.y + size.y - 2), ImVec2(x, origin.y + size.y + 2), guideColor, 1);
+            draw->AddText(ImGui::GetFont(), fontSize, ImVec2(labelX, origin.y + size.y + 4),
+                labelColor, label.c_str());
+        }
+        bool previousValid = false;
+        ImVec2 previous;
         for (const auto& point : series) {
             if (!point.value) { previousValid = false; continue; }
             const ImVec2 position(left + float((point.time - end + span) / span) * (rightEdge - left), y(*point.value));
@@ -699,15 +716,6 @@ class HubApp : public App {
             else draw->AddCircleFilled(position, 2, ImGui::GetColorU32(theme().palette.accent));
             previous = position;
             previousValid = true;
-        }
-        // Elapsed seconds stay at fixed 30-second boundaries as the window scrolls.
-        if (timeAxis) for (double time = std::ceil((end - span) / 30) * 30; time <= end; time += 30) {
-            const float x = left + float((time - end + span) / span) * (rightEdge - left);
-            const auto label = axisText(time) + "s";
-            const float labelX = (std::clamp)(x - textWidth(label) * .5f, left, rightEdge - textWidth(label));
-            draw->AddLine(ImVec2(x, origin.y + size.y - 2), ImVec2(x, origin.y + size.y + 2), guideColor, 1);
-            draw->AddText(ImGui::GetFont(), fontSize, ImVec2(labelX, origin.y + size.y + 4),
-                labelColor, label.c_str());
         }
     }
     void monitorGraphs(bool wide = false) {
@@ -725,14 +733,56 @@ class HubApp : public App {
             + float(5 + data.values.size()) * (lineHeight + 3) + theme().shape.cardPadding.y * 2 + 10;
         const float height = wide ? ImGui::GetContentRegionAvail().y : (std::min)(rowsHeight,
             (std::max)(120.0f, ImGui::GetContentRegionAvail().y - 150));
-        beginCard("##monitor-graphs", height);
+        beginCard("##monitor-graphs", healthOpen ? height : 0);
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 3));
+        const auto header = ImGui::GetCursorScreenPos();
+        const float headerWidth = ImGui::GetContentRegionAvail().x;
         sectionHeader("monitor.health");
+        const auto afterHeader = ImGui::GetCursorScreenPos();
+        const float headerHeight = afterHeader.y - header.y;
+        ImGui::SetCursorScreenPos(header);
+        if (ImGui::InvisibleButton("##health-toggle", ImVec2(headerWidth, headerHeight))) {
+            healthOpen = !healthOpen;
+            preferences["healthOpen"][project.path] = healthOpen;
+            savePreferences();
+        }
+        const ImVec2 chevron(header.x + headerWidth - 7, header.y + headerHeight * .5f - 2);
+        auto* draw = ImGui::GetWindowDrawList();
+        const auto chevronColor = ImGui::GetColorU32(theme().palette.textDim);
+        if (healthOpen) {
+            draw->AddLine(ImVec2(chevron.x - 4, chevron.y - 2), ImVec2(chevron.x, chevron.y + 2), chevronColor, 1.5f);
+            draw->AddLine(ImVec2(chevron.x, chevron.y + 2), ImVec2(chevron.x + 4, chevron.y - 2), chevronColor, 1.5f);
+        } else {
+            draw->AddLine(ImVec2(chevron.x - 2, chevron.y - 4), ImVec2(chevron.x + 2, chevron.y), chevronColor, 1.5f);
+            draw->AddLine(ImVec2(chevron.x + 2, chevron.y), ImVec2(chevron.x - 2, chevron.y + 4), chevronColor, 1.5f);
+        }
+        ImGui::SetCursorScreenPos(afterHeader);
+        if (!healthOpen) ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
         const auto dot = ImGui::GetCursorScreenPos();
-        ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(dot.x + 4, dot.y + lineHeight * .5f), 4, ImGui::GetColorU32(color));
-        ImGui::Dummy(ImVec2(8, lineHeight));
+        ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(dot.x + 4, dot.y + ImGui::GetTextLineHeight() * .5f), 4, ImGui::GetColorU32(color));
+        ImGui::Dummy(ImVec2(8, ImGui::GetTextLineHeight()));
         ImGui::SameLine();
         ImGui::TextColored(color, "%s", text(state));
+        if (!healthOpen) {
+            const auto integer = [](const projectOps::MonitorSeries& series) {
+                if (series.empty() || !series.back().value) return std::string(text("monitor.compact_missing"));
+                char value[32];
+                std::snprintf(value, sizeof(value), "%.0f", *series.back().value);
+                return std::string(value);
+            };
+            ImGui::SameLine();
+            ImGui::Text(text("monitor.compact_metrics"), integer(data.memory).c_str(), integer(data.fps).c_str());
+            if (auto growth = projectOps::monitorGrowth(data.memory)) {
+                ImGui::SameLine();
+                char rate[64];
+                std::snprintf(rate, sizeof(rate), text("monitor.compact_growth"), *growth);
+                gui2::warningBadge(rate);
+            }
+            ImGui::PopFont();
+            ImGui::PopStyleVar();
+            endCard(!wide);
+            return;
+        }
         if (data.lastSample && data.state != State::Exited && data.elapsed - *data.lastSample > 3) {
             ImGui::SameLine();
             ImGui::TextColored(theme().palette.warning, "%s %.0fs", text("monitor.sample_age"), data.elapsed - *data.lastSample);
