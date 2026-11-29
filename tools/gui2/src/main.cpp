@@ -1,6 +1,7 @@
 #include <TrussC.h>
 #include <tcxImGui.h>
 #include "ProjectHub.h"
+#include "RunMonitor.h"
 #include "GeneratedFile.h"
 #include "Strings.h"
 #include "Card.h"
@@ -128,6 +129,7 @@ class HubApp : public App {
     std::string root, details, status = text("hub.ready");
     bool home = true, mcp = true, showDetails = false, failed = false, dialogOpen = false;
     bool pathSelected = false, monitor = false, followLatest = true, closing = false;
+    std::shared_ptr<projectOps::RunMonitor> runMonitor;
     double copiedUntil = 0;
     ImVec2 copiedPosition;
     void copyText(const std::string& value) {
@@ -292,6 +294,8 @@ class HubApp : public App {
         projectOps::RunInput input;
         input.build.update = updateInput();
         input.build.mcp = mcp;
+        runMonitor = mcp && !buildOnly ? std::make_shared<projectOps::RunMonitor>() : nullptr;
+        input.monitor = runMonitor;
         input.build.progress = [this](const BuildOutputFilter::Progress& progress) {
             std::lock_guard<std::mutex> lock(logMutex);
             buildProgress = progress;
@@ -592,6 +596,85 @@ class HubApp : public App {
         ImGui::EndDisabled();
         caption("advanced.update_hint");
     }
+    static std::string sampleText(std::optional<double> value) {
+        if (!value) return text("monitor.unavailable_value");
+        char buffer[64];
+        std::snprintf(buffer, sizeof(buffer), "%.1f", *value);
+        return buffer;
+    }
+    void graph(const std::string& name, const projectOps::MonitorSeries& series, double elapsed) {
+        const auto latest = series.empty() ? std::nullopt : series.back().value;
+        ImGui::TextUnformatted((name + "  " + sampleText(latest)).c_str());
+        const auto origin = ImGui::GetCursorScreenPos();
+        const ImVec2 size(ImGui::GetContentRegionAvail().x, 25);
+        ImGui::InvisibleButton(("##plot-" + name).c_str(), size);
+        auto* draw = ImGui::GetWindowDrawList();
+        draw->AddRectFilled(origin, ImVec2(origin.x + size.x, origin.y + size.y),
+            ImGui::GetColorU32(theme().palette.inset), theme().shape.insetRounding);
+        std::optional<double> lowValue, highValue;
+        for (const auto& point : series) if (point.value) {
+            lowValue = lowValue ? (std::min)(*lowValue, *point.value) : *point.value;
+            highValue = highValue ? (std::max)(*highValue, *point.value) : *point.value;
+        }
+        const double lo = lowValue.value_or(0);
+        const double hi = (std::max)(lo + 1, highValue.value_or(1));
+        bool previousValid = false;
+        ImVec2 previous;
+        const double end = (std::max)(1.0, elapsed);
+        const double span = (std::min)(120.0, end);
+        for (const auto& point : series) {
+            if (!point.value) { previousValid = false; continue; }
+            const ImVec2 position(origin.x + 4 + float((point.time - end + span) / span) * (size.x - 8),
+                origin.y + size.y - 3 - float((*point.value - lo) / (std::max)(1.0, hi - lo)) * (size.y - 6));
+            if (previousValid) draw->AddLine(previous, position, ImGui::GetColorU32(theme().palette.accent), 2);
+            else draw->AddCircleFilled(position, 2, ImGui::GetColorU32(theme().palette.accent));
+            previous = position;
+            previousValid = true;
+        }
+    }
+    void monitorGraphs() {
+        if (!runMonitor) { caption("monitor.off"); return; }
+        const auto data = runMonitor->snapshot();
+        using State = projectOps::MonitorSnapshot::State;
+        const char* state = data.state == State::Connected ? "monitor.connected" :
+            data.state == State::Unavailable ? "monitor.unavailable" :
+            data.state == State::Exited ? "monitor.exited" : "monitor.connecting";
+        // Keep the console available even when an app publishes many graphs.
+        const float lineHeight = ImGui::GetTextLineHeight();
+        const float rowsHeight = float(2 + data.graphs.size()) * (lineHeight + 31)
+            + float(3 + data.values.size()) * (lineHeight + 3) + theme().shape.cardPadding.y * 2 + 10;
+        const float height = (std::min)(rowsHeight,
+            (std::max)(120.0f, ImGui::GetContentRegionAvail().y - 150));
+        beginCard("##monitor-graphs", height);
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 3));
+        ImGui::TextUnformatted(text(state));
+        if (data.lastSample && data.state != State::Exited) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("%s %.0fs", text("monitor.sample_age"), (std::max)(0.0, data.elapsed - *data.lastSample));
+        }
+        graph(text("monitor.memory_mb"), data.memory, data.elapsed);
+        if (auto growth = projectOps::monitorGrowth(data.memory)) {
+            char rate[96];
+            std::snprintf(rate, sizeof(rate), "+%.1f MB/min %s", *growth, text("monitor.growth_period"));
+            gui2::warningBadge(rate);
+        } else {
+            const auto first = std::find_if(data.memory.begin(), data.memory.end(),
+                [](const projectOps::MonitorPoint& point) { return point.value.has_value(); });
+            if (first != data.memory.end() && data.memory.back().value && data.memory.back().time > first->time) {
+                const double rate = (*data.memory.back().value - *first->value) * 60 /
+                    (data.memory.back().time - first->time);
+                ImGui::TextDisabled("%+.1f MB/min", rate);
+            } else caption("monitor.collecting");
+        }
+        graph(text("monitor.fps"), data.fps, data.elapsed);
+        ImGui::Text("%s: %s", text("monitor.queue"), sampleText(data.queue).c_str());
+        for (const auto& [name, series] : data.graphs) graph(name, series, data.elapsed);
+        for (const auto& entry : data.values) {
+            if (entry.contains("value")) ImGui::TextWrapped("%s: %s", entry["name"].get<std::string>().c_str(), entry["value"].dump().c_str());
+        }
+        ImGui::PopStyleVar();
+        endCard();
+    }
     void monitorView() {
         BuildOutputFilter::Progress progress;
         projectOps::OperationPhase current;
@@ -657,6 +740,12 @@ class HubApp : public App {
             if (ranApp) {
                 std::string summary = text("monitor.run_time");
                 summary += formatElapsed(runSeconds);
+                if (runMonitor) {
+                    const auto data = runMonitor->snapshot();
+                    summary = formatElapsed(runSeconds) + " | " + sampleText(data.firstMemory)
+                        + " -> " + sampleText(data.lastMemory) + " MB | " + text("monitor.lowest_fps")
+                        + " " + sampleText(data.lowestFps);
+                }
                 wrapped(summary);
             }
             if (button("monitor.back")) {
@@ -683,7 +772,7 @@ class HubApp : public App {
             recovery();
         }
         endCard();
-        // Slice 2b: insert run graphs between the status strip and console here.
+        if (!buildOnlyResult) monitorGraphs();
         console();
     }
     std::string failureMessage;

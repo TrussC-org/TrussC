@@ -7,6 +7,8 @@
 // programs receive argv directly.
 
 #include <cstdio>
+#include <cstdint>
+#include <map>
 #include <atomic>
 #include <chrono>
 #include <functional>
@@ -37,6 +39,9 @@ struct ProcessOptions {
     CancelHandle* cancel = nullptr; // Isolates the child group/job only when supplied.
     std::string workingDirectory;
     std::function<void()> started; // Called after a successful spawn, on the worker.
+    std::map<std::string, std::string> environment; // ASCII child-only overrides (MCP endpoint); preserve the inherited environment.
+    std::function<void(int64_t)> spawned;
+    std::function<bool()> gracefulStop; // Worker; true gives MCP a grace period before signals.
     bool inheritOutput = false;
     bool hideConsole = false; // Known console tools only: SW_HIDE also hides an app's first window, so Stop would send CTRL_BREAK instead of WM_CLOSE.
 #ifdef _WIN32

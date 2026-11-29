@@ -1,4 +1,5 @@
 #include "ProjectOps.h"
+#include "RunMonitor.h"
 #include "GeneratedFile.h"
 #include "ProjectName.h"
 #include <deque>
@@ -248,6 +249,15 @@ Result run(const RunInput& input, const LogCallback& callback, CancelHandle* can
                         if (buildInput.phase) buildInput.phase(OperationPhase::Running);
                     };
                     options.inheritOutput = input.inheritOutput;
+                    if (input.monitor && buildInput.mcp && input.session.empty()) {
+                        const int port = RunMonitor::choosePort();
+                        options.spawned = [monitor = input.monitor, port](int64_t pid) { monitor->start(pid, port); };
+                        options.gracefulStop = [monitor = input.monitor] { return monitor->quit(); };
+                        if (port > 0) {
+                            options.environment = {{"TRUSSC_MCP_PORT", to_string(port)},
+                                {"TRUSSC_MCP_HOST", "127.0.0.1"}, {"TRUSSC_MCP_TOKEN", ""}, {"TRUSSC_MCP", "1"}};
+                        }
+                    }
                     auto launch = [&](const vector<string>& argv) {
                         if (buildInput.phase) buildInput.phase(OperationPhase::Starting);
                         return runProcess(argv, [&](const char* data, size_t size) {
@@ -285,6 +295,7 @@ Result run(const RunInput& input, const LogCallback& callback, CancelHandle* can
         result.exitCode = 1;
         emit("Error: " + string(error.what()) + "\n", MessageKind::ErrorOutput);
     }
+    if (input.monitor) input.monitor->finish();
     result.logLines.clear();
     if (truncated) result.logLines.push_back(truncationNotice);
     result.logLines.insert(result.logLines.end(), retained.begin(), retained.end());
