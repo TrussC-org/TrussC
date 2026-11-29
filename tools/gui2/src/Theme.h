@@ -184,7 +184,8 @@ inline void applyTheme(ImGuiStyle& s, const Theme& t) {
     s.WindowPadding = t.shape.windowPadding;
     s.FramePadding = t.shape.framePadding;
     s.ItemSpacing = t.shape.itemSpacing;
-    s.ScrollbarSize = 10;
+    s.ScrollbarSize = 16;
+    s.ScrollbarPadding = 6;
     s.ScrollbarRounding = t.shape.grabRounding;
     s.DisabledAlpha = .5f;
     s.SeparatorTextBorderSize = 0;

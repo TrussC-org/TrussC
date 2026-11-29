@@ -26,7 +26,7 @@ using gui2::sectionHeader;
 
 namespace {
 // Wrap at words; split a UTF-8 token only when it exceeds the width.
-int wrapped(const std::string& value, bool measureOnly = false, float availableWidth = 0) {
+int wrapped(const std::string& value, bool measureOnly = false, float availableWidth = 0, bool bold = false) {
     const float width = (std::max)(1.0f, availableWidth > 0 ? availableWidth : ImGui::GetContentRegionAvail().x);
     int lines = 0;
     const char* start = value.data();
@@ -38,7 +38,15 @@ int wrapped(const std::string& value, bool measureOnly = false, float availableW
             while (lineEnd < end && (static_cast<unsigned char>(*lineEnd) & 0xc0) == 0x80) ++lineEnd;
         }
         ++lines;
-        if (!measureOnly) ImGui::TextUnformatted(start, lineEnd);
+        if (!measureOnly) {
+            if (bold) {
+                auto pos = ImGui::GetCursorScreenPos();
+                // Thicken the selected system font without requiring another font file.
+                pos.x += .6f;
+                ImGui::GetWindowDrawList()->AddText(pos, ImGui::GetColorU32(ImGuiCol_Text), start, lineEnd);
+            }
+            ImGui::TextUnformatted(start, lineEnd);
+        }
         start = lineEnd;
         while (start < end && (*start == ' ' || *start == '\t')) ++start;
         if (start < end && *start == '\n') ++start;
@@ -70,8 +78,8 @@ bool button(const char* id) {
     return clicked;
 }
 void label(const char* id) { ImGui::TextUnformatted(text(id)); }
-bool primaryButton(const char* id) {
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(24, 12));
+bool primaryButton(const char* id, bool compact = false) {
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, compact ? ImVec2(4, 8) : ImVec2(24, 12));
     const auto& t = theme();
     ImGui::PushStyleColor(ImGuiCol_Button, t.palette.accent);
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, t.palette.accentHovered);
@@ -112,6 +120,22 @@ class HubApp : public App {
     std::string root, details, status = text("hub.ready");
     bool home = true, mcp = true, showDetails = false, failed = false, dialogOpen = false;
     bool pathSelected = false, monitor = false, followLatest = true, closing = false;
+    double copiedUntil = 0;
+    ImVec2 copiedPosition;
+    void copyText(const std::string& value) {
+        ImGui::SetClipboardText(value.c_str());
+        copiedPosition = ImGui::GetMousePos();
+        copiedUntil = ImGui::GetTime() + 1;
+    }
+    void copiedChip() {
+        if (ImGui::GetTime() >= copiedUntil) return;
+        const ImVec2 a(copiedPosition.x + 8, copiedPosition.y + 12);
+        const auto size = ImGui::CalcTextSize(text("common.copied"));
+        auto* draw = ImGui::GetForegroundDrawList();
+        draw->AddRectFilled(a, ImVec2(a.x + size.x + 16, a.y + size.y + 8),
+            ImGui::GetColorU32(theme().palette.accent), 6);
+        draw->AddText(ImVec2(a.x + 8, a.y + 4), ImGui::GetColorU32(theme().palette.textOnAccent), text("common.copied"));
+    }
     EventListener exitListener;
     BuildOutputFilter::Progress buildProgress;
     projectOps::OperationPhase phase = projectOps::OperationPhase::Building;
@@ -303,23 +327,38 @@ class HubApp : public App {
         ImGui::TextColored(theme().palette.accentText, "%s", text("app.title"));
         ImGui::SameLine();
         ImGui::TextColored(theme().palette.textDim, "%s", text(home ? "nav.home" : monitor ? "nav.monitor" : "nav.hub"));
+        if (monitor) {
+            ImGui::SameLine();
+            ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.textDim);
+            wrapped(std::string(text("monitor.project")) + project.name);
+            ImGui::PopStyleColor();
+            return;
+        }
         if (!project.path.empty()) {
             const float changeWidth = ImGui::CalcTextSize(text("project.change")).x + ImGui::GetStyle().FramePadding.x * 2;
+            const float newWidth = ImGui::CalcTextSize(text("home.new")).x + ImGui::GetStyle().FramePadding.x * 2;
             if (ImGui::GetWindowWidth() >= 600)
-                ImGui::SameLine((std::max)(ImGui::GetCursorPosX(), ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - changeWidth));
+                ImGui::SameLine((std::max)(ImGui::GetCursorPosX(), ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x
+                    - changeWidth - ImGui::GetStyle().ItemSpacing.x - newWidth));
             ImGui::BeginDisabled(busy());
             if (button("project.change")) home = true;
             ImGui::EndDisabled();
             if (busy() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
                 ImGui::SetTooltip("%s", text("project.busy"));
+            if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + newWidth <=
+                ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x) ImGui::SameLine();
+            ImGui::BeginDisabled(busy());
+            if (button("home.new")) newProject();
+            ImGui::EndDisabled();
         }
+        if (project.path.empty()) return;
         beginCard("##project");
-        caption("project.current");
-        if (project.path.empty()) { label("project.none"); endCard(); return; }
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.titleScale);
-        wrapped(project.name);
+        ImGui::TextColored(theme().palette.textDim, "%s", text("project.title"));
+        ImGui::SameLine();
+        wrapped(project.name, false, 0, true);
         ImGui::PopFont();
-        // Header has its own scrolling region; the copy action never scrolls out.
+        // The path stays bounded and can be clicked to copy its full value.
         const auto insetPadding = theme().shape.framePadding;
         const int lines = wrapped(project.path, true, ImGui::GetContentRegionAvail().x - 2 * insetPadding.x - 2 * theme().shape.frameBorder);
         const float lineHeight = ImGui::GetTextLineHeightWithSpacing();
@@ -327,29 +366,41 @@ class HubApp : public App {
         const int visibleLines = (std::min)(lines, (std::max)(1, int((130 - 2 * insetPadding.y + lineSpacing) / lineHeight)));
         const float pathHeight = visibleLines * lineHeight - lineSpacing + 2 * insetPadding.y;
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, insetPadding);
-        ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarPadding, 4.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, theme().shape.insetRounding);
         ImGui::BeginChild("##project-path", ImVec2(0, pathHeight), ImGuiChildFlags_FrameStyle);
         const auto pathOrigin = ImGui::GetCursorScreenPos();
         const float textHeight = wrapped(project.path, true) * ImGui::GetTextLineHeightWithSpacing() - ImGui::GetStyle().ItemSpacing.y;
         if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsWindowHovered()) pathSelected = false;
-        if (ImGui::Selectable("##select-path", pathSelected, 0, ImVec2(0, textHeight))) {
+        const bool clickedPathBox = ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsAnyItemActive();
+        if (ImGui::Selectable("##select-path", pathSelected, 0, ImVec2(0, textHeight)) || clickedPathBox) {
             pathSelected = true;
-            ImGui::SetClipboardText(project.path.c_str());
+            copyText(project.path);
         }
         ImGui::SetCursorScreenPos(pathOrigin);
         wrapped(project.path);
         ImGui::EndChild();
-        ImGui::PopStyleVar(3);
-        if (button("project.copy_path")) ImGui::SetClipboardText(project.path.c_str());
-        std::string summary = text("project.summary");
-        auto replace = [&](const std::string& key, const std::string& value) { summary.replace(summary.find(key), key.size(), value); };
-        replace("{version}", project.commit.empty() ? text("project.local") : std::string(text("app.title")) + " " + project.commit.substr(0, 7));
-        replace("{source}", text(!project.localRoot.empty() ? "advanced.override" : !project.pin.empty() ? "source.pinned" : "advanced.fallback"));
-        replace("{count}", std::to_string(project.addons.size()));
-        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        wrapped(summary);
-        ImGui::PopStyleColor();
+        ImGui::PopStyleVar(2);
+        std::string summary;
+        if (!project.localRoot.empty() || !project.pin.empty()) {
+            summary = project.commit.empty() ? text("project.local") : std::string(text("app.title")) + " " + project.commit.substr(0, 7);
+            if (project.commit.empty() && project.localRoot.empty()) summary = std::string(text("app.title")) + " " + project.pin;
+            std::string version = text("project.version");
+            version.replace(version.find("{version}"), 9, summary);
+            version.replace(version.find("{source}"), 8, text(!project.localRoot.empty() ? "advanced.override" : "source.pinned"));
+            summary = std::move(version);
+        }
+        if (!project.addons.empty()) {
+            std::string count = text("project.addons");
+            count.replace(count.find("{count}"), 7, std::to_string(project.addons.size()));
+            if (summary.empty()) summary = std::move(count);
+            else {
+                std::string combined = text("project.with_addons");
+                combined.replace(combined.find("{version}"), 9, summary);
+                combined.replace(combined.find("{addons}"), 8, count);
+                summary = std::move(combined);
+            }
+        }
+        if (!summary.empty()) captionText(summary);
         if (!project.missing.empty()) {
             label("advanced.cache");
             ImGui::SameLine();
@@ -369,19 +420,28 @@ class HubApp : public App {
         auto* draw = ImGui::GetWindowDrawList();
         const ImU32 border = ImGui::GetColorU32(gui2::alpha(theme().palette.accent2, .7f));
         const float radius = theme().shape.childRounding;
-        for (float x = radius; x < size.x - radius; x += 12) {
-            draw->AddLine(ImVec2(origin.x + x, origin.y), ImVec2(origin.x + (std::min)(x + 6, size.x - radius), origin.y), border, theme().shape.childBorder);
-            draw->AddLine(ImVec2(origin.x + x, origin.y + size.y - 1), ImVec2(origin.x + (std::min)(x + 6, size.x - radius), origin.y + size.y - 1), border, theme().shape.childBorder);
-        }
-        for (float y = radius; y < size.y - radius; y += 12) {
-            draw->AddLine(ImVec2(origin.x, origin.y + y), ImVec2(origin.x, origin.y + (std::min)(y + 6, size.y - radius)), border, theme().shape.childBorder);
-            draw->AddLine(ImVec2(origin.x + size.x - 1, origin.y + y), ImVec2(origin.x + size.x - 1, origin.y + (std::min)(y + 6, size.y - radius)), border, theme().shape.childBorder);
-        }
-        const ImVec2 centers[] = {{origin.x+radius, origin.y+radius}, {origin.x+size.x-radius-1, origin.y+radius},
-            {origin.x+size.x-radius-1, origin.y+size.y-radius-1}, {origin.x+radius, origin.y+size.y-radius-1}};
-        for (int i = 0; i < 4; ++i) {
-            draw->PathArcToFast(centers[i], radius, 6+i*3, 9+i*3);
-            draw->PathStroke(border, 0, theme().shape.childBorder);
+        // Carry dash phase by arc length through every segment, including rounded corners.
+        const float inset = theme().shape.childBorder * .5f + 1;
+        draw->PathRect(ImVec2(origin.x + inset, origin.y + inset),
+            ImVec2(origin.x + size.x - inset, origin.y + size.y - inset), radius);
+        const auto outline = draw->_Path;
+        draw->PathClear();
+        float distance = 0;
+        for (int i = 0; i < outline.Size; ++i) {
+            const auto a = outline[i], b = outline[(i + 1) % outline.Size];
+            const float length = std::hypot(b.x - a.x, b.y - a.y);
+            float offset = 0;
+            while (offset < length) {
+                const float phase = std::fmod(distance, 12.0f);
+                const float step = (std::min)(length - offset, 12.0f - phase);
+                if (phase < 6) {
+                    const float end = offset + (std::min)(step, 6 - phase);
+                    draw->AddLine(ImVec2(a.x + (b.x-a.x)*offset/length, a.y + (b.y-a.y)*offset/length),
+                        ImVec2(a.x + (b.x-a.x)*end/length, a.y + (b.y-a.y)*end/length), border, theme().shape.childBorder);
+                }
+                offset += step;
+                distance += step;
+            }
         }
         ImGui::SetCursorPosY(25);
         ImGui::SetCursorPosX((std::max)(0.0f, (size.x - ImGui::CalcTextSize(text("project.drop")).x) / 2));
@@ -430,22 +490,25 @@ class HubApp : public App {
     void hubView() {
         beginCard("##actions", 0, 0, &theme().palette.tintLilac);
         ImGui::BeginDisabled(busy());
-        const float runY = ImGui::GetCursorPosY();
-        if (primaryButton(ImGui::GetIO().KeyShift ? "hub.build" : "hub.run")) run(ImGui::GetIO().KeyShift);
-        const float runHeight = ImGui::GetItemRectSize().y;
-        const bool wide = ImGui::GetWindowWidth() >= 650;
-        if (wide) ImGui::SameLine(0, 12);
-        caption("hub.shift");
-        if (wide) ImGui::SameLine(0, 12);
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4, 3));
+        const bool shift = ImGui::GetIO().KeyShift;
+        const char* folderLabel = shift ? "hub.open_terminal" : "hub.open_folder";
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
-        if (wide) ImGui::SetCursorPosY(runY + (runHeight - ImGui::GetFrameHeight()) * 0.5f);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4, 8));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6, theme().shape.itemSpacing.y));
+        const float mcpWidth = ImGui::CalcTextSize(text("hub.mcp")).x + ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x;
+        const float editWidth = ImGui::CalcTextSize(text("hub.edit")).x + 8;
+        const float folderWidth = ImGui::CalcTextSize(text(folderLabel)).x + 8;
+        const float rowRight = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+        const auto nextControl = [&](float width) {
+            if (ImGui::GetItemRectMax().x + 6 + width <= rowRight) ImGui::SameLine();
+        };
+        if (primaryButton(shift ? "hub.build" : "hub.run", true)) run(shift);
+        nextControl(mcpWidth);
         if (ImGui::Checkbox(text("hub.mcp"), &mcp)) {
             preferences["monitor"][project.path] = mcp;
             savePreferences();
         }
-        ImGui::PopFont();
-        ImGui::PopStyleVar();
+        nextControl(editWidth);
         if (button("hub.edit")) {
             const auto& preset = project.presets;
             std::string problem;
@@ -456,13 +519,15 @@ class HubApp : public App {
             }
             if (!problem.empty()) error(problem);
         }
-        ImGui::SameLine();
-        if (button("hub.open_folder")) {
-            auto problem = projectHub::revealFolder(utf8ToPath(project.path));
+        nextControl(folderWidth);
+        if (button(folderLabel)) {
+            auto problem = shift ? IdeHelper::openInIde(IdeType::CMakeOnly, project.path) :
+                projectHub::revealFolder(utf8ToPath(project.path));
             if (!problem.empty()) error(problem);
         }
         ImGui::EndDisabled();
-        caption("hub.app_hint");
+        ImGui::PopStyleVar(2);
+        ImGui::PopFont();
         endCard();
     }
     void stop() {
@@ -473,17 +538,21 @@ class HubApp : public App {
     }
     void console() {
         beginCard("##console-card", ImGui::GetContentRegionAvail().y);
+        ImGui::BeginGroup();
         sectionHeader("monitor.console");
-        const bool resumed = ImGui::Checkbox(text("monitor.follow"), &followLatest) && followLatest;
+        ImGui::EndGroup();
         ImGui::SameLine();
-        if (button("common.copy_details")) ImGui::SetClipboardText(logText().c_str());
+        const bool resumed = ImGui::Checkbox(text("monitor.follow"), &followLatest) && followLatest;
         ImGui::PushStyleColor(ImGuiCol_FrameBg, theme().palette.console);
         ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.consoleText);
         ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, theme().palette.light ? (theme().shape.childBorder > 2 ? ImVec4(.55f,.60f,.51f,1) : theme().palette.textDim) : theme().palette.cardBorder);
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, theme().shape.insetRounding);
         ImGui::BeginChild("##console", ImVec2(0, 0), ImGuiChildFlags_FrameStyle);
         auto output = logText();
+        ImGui::BeginGroup();
         if (output.empty()) label("common.no_operations"); else wrapped(output);
+        ImGui::EndGroup();
+        if (!output.empty() && ImGui::IsItemClicked()) copyText(output);
         const float scrollY = ImGui::GetScrollY();
         const float scrollMaxY = ImGui::GetScrollMaxY();
         const ImVec2 size = ImGui::GetWindowSize();
@@ -527,28 +596,23 @@ class HubApp : public App {
             current = phase;
             started = runStarted;
         }
-        // Reserve the initial status/actions before giving the remaining height to the console.
-        const auto& shape = theme().shape;
-        const float lineHeight = ImGui::GetTextLineHeight();
-        const float spacing = shape.itemSpacing.y;
-        const float frameHeight = lineHeight + 2 * shape.framePadding.y;
-        const float titleHeight = std::ceil(ImGui::GetStyle().FontSizeBase * shape.titleScale);
-        const float runningHeight = titleHeight + 2 * lineHeight + frameHeight + 3 * spacing;
-        const float failedHeight = titleHeight + frameHeight + 2 * spacing
-            + 2 * (lineHeight + spacing) - spacing + 14; // Two diagnostic lines and strip padding.
-        const float statusHeight = 2 * shape.cardPadding.y
-            + (failed ? failedHeight : runningHeight);
-        const float consoleHeight = 160 + ImGui::GetTextLineHeightWithSpacing()
-            + ImGui::GetFrameHeightWithSpacing();
-        const float summaryHeight = (std::max)(statusHeight,
-            ImGui::GetContentRegionAvail().y - consoleHeight - shape.sectionGap);
-        ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(ImGui::GetContentRegionAvail().x, summaryHeight));
         beginCard("##operation-summary", 0, 0, &theme().palette.tintSky);
+        const float stopWidth = ImGui::CalcTextSize(text("monitor.stop")).x + 48;
+        const float rowX = ImGui::GetCursorPosX();
+        const float rowWidth = ImGui::GetContentRegionAvail().x;
+        ImGui::BeginGroup();
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.titleScale);
         if (failed) ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.failure);
-        wrapped(status);
+        wrapped(status, false, rowWidth - (operation.valid() ? stopWidth + ImGui::GetStyle().ItemSpacing.x : 0));
         if (failed) ImGui::PopStyleColor();
         ImGui::PopFont();
+        ImGui::EndGroup();
+        if (operation.valid()) {
+            ImGui::SameLine(rowX + rowWidth - stopWidth);
+            ImGui::BeginDisabled(!cancel || cancel->stopRequested());
+            if (dangerButton("monitor.stop")) stop();
+            ImGui::EndDisabled();
+        }
         if (operation.valid() && cancel && current == projectOps::OperationPhase::Building && !cancel->stopRequested()) {
             if (progress.totalFiles > 0) {
                 std::string counts = text("monitor.progress");
@@ -570,12 +634,6 @@ class HubApp : public App {
                 elapsed.replace(elapsed.find("{elapsed}"), 9,
                     formatElapsed(std::chrono::duration<double>(std::chrono::steady_clock::now() - *started).count()));
                 wrapped(elapsed);
-                wrapped(text("monitor.app"));
-            }
-            if (!forceDeclined) {
-                ImGui::BeginDisabled(!cancel || cancel->stopRequested());
-                if (button("monitor.stop")) stop();
-                ImGui::EndDisabled();
             }
             if (!cancel) wrapped(text("update.no_cancel"));
             if (cancel && cancel->state() == projectOps::ProcessState::StillRunning) {
@@ -611,7 +669,7 @@ class HubApp : public App {
             ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, theme().shape.insetRounding);
             ImGui::BeginChild("##failure", ImVec2(0, height), ImGuiChildFlags_Borders);
             const auto p = ImGui::GetWindowPos();
-            ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(p.x+2, p.y+2), ImVec2(p.x+6, p.y+height-2), ImGui::GetColorU32(theme().palette.failure));
+            ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(p.x+3, p.y+theme().shape.insetRounding), ImVec2(p.x+7, p.y+height-theme().shape.insetRounding), ImGui::GetColorU32(theme().palette.failure), 2);
             wrapped(diagnostic);
             ImGui::EndChild();
             ImGui::PopStyleColor(2);
@@ -619,6 +677,7 @@ class HubApp : public App {
             recovery();
         }
         endCard();
+        // Slice 2b: insert run graphs between the status strip and console here.
         console();
     }
     std::string failureMessage;
@@ -716,11 +775,10 @@ public:
             beginCard("##status", 0, 0, &stateBg, -1, failed ? &theme().palette.failure : nullptr);
             wrapped(status);
             if (button("common.details")) showDetails = !showDetails;
-            ImGui::SameLine();
-            if (button("common.copy_details")) ImGui::SetClipboardText(logText().c_str());
             endCard();
         }
         ImGui::End();
+        copiedChip();
         imguiEnd();
     }
     void cleanup() override {
