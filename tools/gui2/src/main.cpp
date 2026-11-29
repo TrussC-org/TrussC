@@ -8,6 +8,7 @@
 #include <fstream>
 #include <future>
 #include <chrono>
+#include <cmath>
 #include <optional>
 #include <mutex>
 #include <memory>
@@ -526,10 +527,21 @@ class HubApp : public App {
             current = phase;
             started = runStarted;
         }
-        // Keep the console visible while long diagnostics/recovery controls scroll.
+        // Reserve the initial status/actions before giving the remaining height to the console.
+        const auto& shape = theme().shape;
+        const float lineHeight = ImGui::GetTextLineHeight();
+        const float spacing = shape.itemSpacing.y;
+        const float frameHeight = lineHeight + 2 * shape.framePadding.y;
+        const float titleHeight = std::ceil(ImGui::GetStyle().FontSizeBase * shape.titleScale);
+        const float runningHeight = titleHeight + 2 * lineHeight + frameHeight + 3 * spacing;
+        const float failedHeight = titleHeight + frameHeight + 2 * spacing
+            + 2 * (lineHeight + spacing) - spacing + 14; // Two diagnostic lines and strip padding.
+        const float statusHeight = 2 * shape.cardPadding.y
+            + (failed ? failedHeight : runningHeight);
         const float consoleHeight = 160 + ImGui::GetTextLineHeightWithSpacing()
             + ImGui::GetFrameHeightWithSpacing();
-        const float summaryHeight = (std::max)(100.0f, ImGui::GetContentRegionAvail().y - consoleHeight);
+        const float summaryHeight = (std::max)(statusHeight,
+            ImGui::GetContentRegionAvail().y - consoleHeight - shape.sectionGap);
         ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(ImGui::GetContentRegionAvail().x, summaryHeight));
         beginCard("##operation-summary", 0, 0, &theme().palette.tintSky);
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.titleScale);
