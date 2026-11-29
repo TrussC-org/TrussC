@@ -269,12 +269,6 @@ class HubApp : public App {
     }
     bool buildOnlyResult = false;
     void card() {
-        if (theme().headerScale == gui2::candy.headerScale) {
-            const auto p = ImGui::GetCursorScreenPos();
-            ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(p.x, p.y+4), ImVec2(p.x+12, p.y+16), ImGui::GetColorU32(theme().accent), 4);
-            ImGui::Dummy(ImVec2(12, 18));
-            ImGui::SameLine();
-        }
         ImGui::TextColored(theme().accent, "%s", text("app.title"));
         ImGui::SameLine();
         ImGui::TextColored(theme().textDim, "%s", text(home ? "nav.home" : monitor ? "nav.monitor" : "nav.hub"));
@@ -447,7 +441,7 @@ class HubApp : public App {
         if (button("common.copy_details")) ImGui::SetClipboardText(logText().c_str());
         ImGui::PushStyleColor(ImGuiCol_FrameBg, theme().console);
         ImGui::PushStyleColor(ImGuiCol_Text, theme().consoleText);
-        ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, theme().cardBorder);
+        ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, theme().light ? theme().textDim : theme().cardBorder);
         ImGui::BeginChild("##console", ImVec2(0, 0), ImGuiChildFlags_FrameStyle);
         auto output = logText();
         if (output.empty()) label("common.no_operations"); else wrapped(output);

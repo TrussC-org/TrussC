@@ -41,15 +41,6 @@ inline void sectionHeader(const char* id) {
         ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(p.x+5, p.y+ImGui::GetTextLineHeight()*.5f), 5, ImGui::GetColorU32(t.accent));
         ImGui::SetCursorScreenPos(ImVec2(p.x+16, p.y));
         ImGui::TextUnformatted(text(id));
-    } else if (t.headerScale == candy.headerScale) {
-        std::string value = text(id);
-        for (auto& c : value) if (c >= 'a' && c <= 'z') c -= 'a' - 'A';
-        const auto p = ImGui::GetCursorScreenPos(), size = ImGui::CalcTextSize(value.c_str());
-        ImGui::GetWindowDrawList()->AddRectFilled(p, ImVec2(p.x+size.x+16, p.y+size.y+6),
-            ImGui::GetColorU32(t.accentSoft), (size.y+6)*.5f);
-        ImGui::SetCursorScreenPos(ImVec2(p.x+8, p.y+3));
-        ImGui::TextColored(t.accent, "%s", value.c_str());
-        ImGui::Dummy(ImVec2(0, 3));
     } else ImGui::TextColored(t.textDim, "%s", text(id));
     ImGui::PopFont();
 }
