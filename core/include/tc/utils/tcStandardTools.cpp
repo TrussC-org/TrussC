@@ -257,7 +257,7 @@ json imageContentResult(json img) {
     if (!img.contains("data")) return img;  // error object
     json meta = json::object();
     for (auto& key : {"width", "height", "sourceWidth", "sourceHeight", "format",
-                      "encoding", "origin", "interpretation", "frame", "target"}) {
+                      "encoding", "origin", "interpretation", "frame", "target", "dpiScale"}) {
         if (img.contains(key)) meta[key] = img[key];
     }
     return json::array({
@@ -482,20 +482,16 @@ void registerStandardTools(Server& server) {
     // Use the public registration path; select the matching guidance at initialize.
     for (auto level : {ToolLevel::ReadOnly, ToolLevel::Control}) {
         std::string text =
-            "This is a TrussC app.\n"
-            "Start with tc_get_health to check app health.\n"
-            "Check visuals with tc_save_screenshot.\n";
+            "TrussC app (C++ creative-coding framework, openFrameworks-like, namespace tc). Tool results are JSON text or image content; failures carry isError and a message.\n"
+            "Look: tc_get_screenshot returns the next rendered frame as an image (use width=512, format \"jpg\" while iterating). tc_save_screenshot only writes a file. tc_get_node_tree shows the live scene: the default depth is 2; drill in by id. tc_get_logs shows errors the screen can't (shader compile errors, missing files).\n";
         if (level == ToolLevel::Control) {
-            text += "tc_mouse_* and tc_key_* drive the real app.\n"
-                    "ToolLevel Control allows inspection, input, and scene changes.\n";
-        } else {
-            text += "ToolLevel ReadOnly allows inspection of app state and visuals.\n";
+            text += "Act: tc_mouse_*, tc_key_* and tc_type_text inject real input events; tc_set_node_members changes a node's live values without a rebuild (not saved to source). After each action take tc_get_screenshot again; it captures the next rendered frame.\n";
         }
-        text += "Look up TrussC APIs with the TrussC docs MCP (trussc_search) instead of guessing from openFrameworks.";
+        text += "Units: input coordinates and tc_list_windows width/height use app window units, origin top-left (points by default, pixels in pixel-perfect mode); rotation in radians (rotationDeg in degrees); colors RGBA 0-1.\n"
+                "Nothing here edits source code. If a trussc_search tool is available, use it for TrussC API questions instead of guessing from openFrameworks.";
         addInstructions(text);
         instructionSections().back().standardLevel = level;
     }
-    registerAudioTools(server);
 
     // Resolve the optional positive Window ID. Omission requires one open
     // Window. Returns its WindowContext, or null on an invalid ID or a hidden
@@ -532,6 +528,94 @@ void registerStandardTools(Server& server) {
         return &trussc::internal::WindowRequestAccess::context(*win);
     };
 
+
+    coreTool(server, "tc_get_screenshot", "Returns the image to you as PNG/JPEG. Defaults to full-resolution PNG; pass width for a downscaled monitoring thumbnail (aspect preserved, never upscales) and format 'jpg' for small payloads. Cheap to poll. A Window is captured only while visible: one tc_list_windows reports occluded fails at once, and one that renders no frame within 5 s fails then.")
+        .level(ToolLevel::ReadOnly)
+        .arg<std::string>("format", "'png' (default, lossless) or 'jpg'", false)
+        .arg<int>("width", "Target width in pixels, aspect preserved (clamped 16-4096; never upscales; omit = full resolution)", false)
+        .arg<int>("quality", "JPEG quality 1-100 (default 75; ignored for png)", false)
+        .arg<int>("window", "Positive window ID from tc_list_windows; omit only with exactly one open window; target must be visible", false)
+        .bind([resolveWindowCtx](const json& args) -> json {
+            std::string format = "png";
+            if (args.contains("format") && args.at("format").is_string()) {
+                format = args.at("format").get<std::string>();
+                if (format != "png" && format != "jpg" && format != "jpeg") {
+                    return json{{"status", "error"},
+                                {"message", "format must be 'png' or 'jpg'"}};
+                }
+                if (format == "jpeg") format = "jpg";
+            }
+            int reqWidth = 0;  // 0 = full resolution
+            int quality  = 75;
+            if (args.contains("width") && args.at("width").is_number())
+                reqWidth = std::clamp(args.at("width").get<int>(), 16, 4096);
+            if (args.contains("quality") && args.at("quality").is_number())
+                quality = std::clamp(args.at("quality").get<int>(), 1, 100);
+            const int64_t windowIdx = args.value("window", int64_t(0));
+
+            json err;
+            auto* ctx = resolveWindowCtx(windowIdx, err, !args.contains("window"));
+            if (!ctx) return err;
+
+            // Two-stage deferral: the main stage runs right after the TARGET
+            // window's present(), inside that window's own tick, where its
+            // drawable is current (mid-frame the framebuffer is blank —
+            // drawing is deferred; from another window's tick a secondary
+            // window's back buffer is not the one read, #243). It only grabs
+            // the pixels; the returned closure — downscale + encode + Base64 —
+            // runs on the HTTP worker blocked on this reply.
+            const float dpiScale = ctx->dpiScale;
+            mcp::deferToolResultTwoStage([format, reqWidth, quality, dpiScale]() -> std::function<json()> {
+                auto px = std::make_shared<trussc::Pixels>();
+                bool grabbed = trussc::captureWindow(*px);
+                return [px, grabbed, format, reqWidth, quality, dpiScale]() -> json {
+                    if (!grabbed) {
+                        return json{{"status", "error"}, {"message", "Failed to grab screen"}};
+                    }
+                    auto image = internal::pixelsToImageJson(*px, format, reqWidth, quality);
+                    image["dpiScale"] = dpiScale;
+                    return internal::imageContentResult(std::move(image));
+                };
+            }, ctx);
+            return json(nullptr);  // ignored — deferred result is sent instead
+        });
+
+    coreTool(server, "tc_get_node_tree", "Live node tree: per node {type, name, id, members, derived, mods, children}. depth limits child levels (0 = node only, omitted = 2, -1 = unlimited); childCount counts omitted children. Drill in with a node id.")
+        .level(ToolLevel::ReadOnly)
+        .arg<int>("window", "Positive Window ID; omit only with exactly one open window", false)
+        .arg<int>("id", "Subtree root instance id (omit for the whole tree)", false)
+        .arg<int>("depth", "Max child depth (default 2, -1 = unlimited, 0 = the node only)", false)
+        .bind([](const json& args) -> json {
+            auto& window = internal::InputTarget::targetWindow(args);
+            auto rootOwner = trussc::internal::WindowRequestAccess::context(window).rootNode.lock();
+            Node* root = rootOwner.get();
+            if (!root) {
+                return json{{"status", "error"}, {"message", "App is not running"}};
+            }
+            if (args.contains("id") && !args.at("id").is_null()) {
+                uint64_t id = args.at("id").get<uint64_t>();
+                root = root->findByInstanceId(id);
+                if (!root) {
+                    return json{{"status", "error"}, {"message", "No node with id " + std::to_string(id)}};
+                }
+            }
+            int depth = 2;
+            if (args.contains("depth") && args.at("depth").is_number()) {
+                depth = args.at("depth").get<int>();
+            }
+            return json{{"status", "ok"}, {"tree", nodeToJson(*root, depth, true)}};
+        });
+
+    coreTool(server, "tc_get_logs", "Recent app log lines (newest last). Filter by level/module/contains, add grep-like context, page with since. Shader compile errors and missing files show up here.")
+        .level(ToolLevel::ReadOnly)
+        .arg<std::string>("level", "Minimum level: error, warning, notice (default), or verbose", false)
+        .arg<std::string>("module", "Exact module name", false)
+        .arg<std::string>("contains", "Case-insensitive substring of module + message (no regex)", false)
+        .arg<int>("context", "Lines before and after each match, ignoring filters (default 0, max 20)", false)
+        .arg<int>("last", "Newest matching lines (default 50, max 500)", false)
+        .arg<uint64_t>("since", "Only entries with seq greater than this value", false)
+        .bind([](const json& args) -> json { return internal::recentLogs(args); });
+
     coreTool(server, "tc_list_windows", "List open windows with positive IDs (use id as the window argument). Each window has 'occluded': true while the OS reports it hidden (minimized, covered, on another Space, or the screen locked or off); it then renders no frames and cannot be captured.")
         .level(ToolLevel::ReadOnly)
         .bind(std::function<json()>([]() -> json {
@@ -540,10 +624,334 @@ void registerStandardTools(Server& server) {
                 arr.push_back(json{{"id", trussc::internal::WindowRequestAccess::creationId(*w)},
                                    {"title", w->getTitle()},
                                    {"width", w->getWidth()}, {"height", w->getHeight()},
+                                   {"dpiScale", trussc::internal::WindowRequestAccess::context(*w).dpiScale},
                                    {"occluded", w->isOccluded()}});
             }
             return json{{"windows", arr}};
         }));
+
+    // --- Mouse Tools ---
+
+    coreTool(server, "tc_mouse_move", "Move mouse cursor (with a button held, emits a drag). x,y are window points, origin top-left; the same space as tc_list_windows width/height (full-resolution screenshot pixels / dpiScale; pixel-perfect mode uses pixels).")
+        .level(ToolLevel::Control)
+        .arg<int>("window", "Positive Window ID; omit only with exactly one open window", false)
+        .arg<float>("x", "X coordinate")
+        .arg<float>("y", "Y coordinate")
+        .arg<int>("button", "Button held during the move (0:left, 1:right, 2:middle; omit or -1 for a plain move)", false)
+        .bind([](const json& a) -> json {
+            // json bind, not the typed one — the typed bind requires every
+            // declared arg, which contradicted "button" being optional.
+            float x = internal::inputFloat(a, "x");
+            float y = internal::inputFloat(a, "y");
+            int button = internal::inputMouseButton(a, true);
+            internal::InputTarget target(a);
+            auto event = target.pointer(SAPP_EVENTTYPE_MOUSE_MOVE, x, y);
+            event.modifiers &= ~(SAPP_MODIFIER_LMB | SAPP_MODIFIER_RMB | SAPP_MODIFIER_MMB);
+            if (button >= 0) event.modifiers |= SAPP_MODIFIER_LMB << button;
+            target.send(event, nullptr, true);
+
+            return json{{"status", "ok"}, {"window", trussc::internal::WindowRequestAccess::creationId(target.window)}, {"x", x}, {"y", y}, {"button", button}};
+        });
+
+    // Split press/release. A drag gesture is press → tc_mouse_move(button) × N →
+    // release; tc_mouse_click fires press+release back-to-back, so drag consumers
+    // (e.g. EasyCam orbit) never see an open gesture. Anchoring the global
+    // mouse position at press keeps the first drag delta sane.
+    coreTool(server, "tc_mouse_press", "Press and hold a mouse button (start of a drag; pair with tc_mouse_move + tc_mouse_release). x,y are window points, origin top-left; the same space as tc_list_windows width/height (full-resolution screenshot pixels / dpiScale; pixel-perfect mode uses pixels).")
+        .level(ToolLevel::Control)
+        .arg<int>("window", "Positive Window ID; omit only with exactly one open window", false)
+        .arg<float>("x", "X coordinate")
+        .arg<float>("y", "Y coordinate")
+        .arg<int>("button", "Button (0:left, 1:right, 2:middle)", false)
+        .bind([](const json& a) -> json {
+            const float x = internal::inputFloat(a, "x"), y = internal::inputFloat(a, "y");
+            const int button = internal::inputMouseButton(a);
+            internal::InputTarget target(a);
+            target.send(target.pointer(SAPP_EVENTTYPE_MOUSE_DOWN, x, y, button));
+
+            return json{{"status", "ok"}, {"window", trussc::internal::WindowRequestAccess::creationId(target.window)}, {"x", x}, {"y", y}, {"button", button}};
+        });
+
+    coreTool(server, "tc_mouse_release", "Release a mouse button (end of a drag). x,y are window points, origin top-left; the same space as tc_list_windows width/height (full-resolution screenshot pixels / dpiScale; pixel-perfect mode uses pixels).")
+        .level(ToolLevel::Control)
+        .arg<int>("window", "Positive Window ID; omit only with exactly one open window", false)
+        .arg<float>("x", "X coordinate")
+        .arg<float>("y", "Y coordinate")
+        .arg<int>("button", "Button (0:left, 1:right, 2:middle)", false)
+        .bind([](const json& a) -> json {
+            const float x = internal::inputFloat(a, "x"), y = internal::inputFloat(a, "y");
+            const int button = internal::inputMouseButton(a);
+            internal::InputTarget target(a);
+            target.send(target.pointer(SAPP_EVENTTYPE_MOUSE_UP, x, y, button));
+
+            return json{{"status", "ok"}, {"window", trussc::internal::WindowRequestAccess::creationId(target.window)}, {"x", x}, {"y", y}, {"button", button}};
+        });
+
+    coreTool(server, "tc_mouse_click", "Click mouse button (optionally with modifier keys held). x,y are window points, origin top-left; the same space as tc_list_windows width/height (full-resolution screenshot pixels / dpiScale; pixel-perfect mode uses pixels).")
+        .level(ToolLevel::Control)
+        .arg<int>("window", "Positive Window ID; omit only with exactly one open window", false)
+        .arg<float>("x", "X coordinate")
+        .arg<float>("y", "Y coordinate")
+        .arg<int>("button", "Button (0:left, 1:right, 2:middle)", false)
+        .arg<bool>("shift", "Hold Shift", false)
+        .arg<bool>("ctrl", "Hold Ctrl", false)
+        .arg<bool>("alt", "Hold Alt", false)
+        .arg<bool>("super", "Hold Cmd/Super", false)
+        .bind([](const json& a) -> json {
+            internal::validateInputModifiers(a);
+            const float x = internal::inputFloat(a, "x"), y = internal::inputFloat(a, "y");
+            const int button = internal::inputMouseButton(a);
+            internal::InputTarget target(a);
+            auto press = target.pointer(SAPP_EVENTTYPE_MOUSE_DOWN, x, y, button);
+            target.begin();
+            // Prepare modifier nodes before changing held input. Restoration uses
+            // those nodes without allocation and preserves callback changes to other keys.
+            constexpr std::array<int, 8> modifierKeys{SAPP_KEYCODE_LEFT_SHIFT, SAPP_KEYCODE_RIGHT_SHIFT,
+                SAPP_KEYCODE_LEFT_CONTROL, SAPP_KEYCODE_RIGHT_CONTROL, SAPP_KEYCODE_LEFT_ALT,
+                SAPP_KEYCODE_RIGHT_ALT, SAPP_KEYCODE_LEFT_SUPER, SAPP_KEYCODE_RIGHT_SUPER};
+            std::unordered_set<int> saved, requested;
+            for (int code : modifierKeys) if (target.ctx.keysPressed.contains(code)) saved.insert(code);
+            for (auto [name, code] : {std::pair{"shift", SAPP_KEYCODE_LEFT_SHIFT},
+                 {"ctrl", SAPP_KEYCODE_LEFT_CONTROL}, {"alt", SAPP_KEYCODE_LEFT_ALT}, {"super", SAPP_KEYCODE_LEFT_SUPER}})
+                if (a.value(name, false)) requested.insert(code);
+            // Native key codes fit the SDK domain; later callbacks cannot exhaust this capacity.
+            target.ctx.keysPressed.reserve(SAPP_MAX_KEYCODES);
+            struct RestoreModifiers {
+                std::unordered_set<int>& held;
+                const std::array<int, 8>& codes;
+                std::array<std::unordered_set<int>::node_type, 8> nodes;
+                RestoreModifiers(std::unordered_set<int>& held, const std::array<int, 8>& codes,
+                                 std::unordered_set<int>& saved) : held(held), codes(codes) {
+                    for (size_t i = 0; i < codes.size(); ++i) nodes[i] = saved.extract(codes[i]);
+                }
+                ~RestoreModifiers() {
+                    for (int code : codes) held.erase(code);
+                    for (auto& node : nodes) if (node) held.insert(std::move(node));
+                }
+            } restore{target.ctx.keysPressed, modifierKeys, saved};
+            for (int code : modifierKeys) target.ctx.keysPressed.erase(code);
+            while (!requested.empty()) target.ctx.keysPressed.insert(requested.extract(requested.begin()));
+            constexpr uint32_t keyboardModifiers = SAPP_MODIFIER_SHIFT | SAPP_MODIFIER_CTRL |
+                SAPP_MODIFIER_ALT | SAPP_MODIFIER_SUPER;
+            const uint32_t clickModifiers = target.modifiers() & keyboardModifiers;
+            press.modifiers = (press.modifiers & ~keyboardModifiers) | clickModifiers;
+            auto release = target.pointer(SAPP_EVENTTYPE_MOUSE_UP, x, y, button);
+            struct ReleaseRecovery {
+                trussc::internal::WindowContext& ctx;
+                int button;
+                uint64_t epoch;
+                ~ReleaseRecovery() {
+                    // A delivered UP retires the ledger; a newer DOWN replaces this owner.
+                    // Only a remaining grab from this gesture still needs cleanup after UP.
+                    if (ctx.mousePressGenerations[button] != epoch) return;
+                    if (ctx.mousePressOwners[button] != this) return;
+                    ctx.mousePressOwners[button] = nullptr;
+                    ctx.pressedMouseButtons &= ~(1u << button);
+                    ctx.snapshotMouseButtons &= ~(1u << button);
+                    if (ctx.mouseButton == button) { ctx.mouseButton = -1; ctx.mousePressed = false; }
+                    if (ctx.grabbedButton == button) { ctx.grabbedNode.reset(); ctx.grabbedButton = -1; }
+                }
+            } recovery{target.ctx, button, target.ctx.mousePressGenerations[button] + 1};
+            target.send(press, &recovery);
+            if (target.ctx.mousePressGenerations[button] != recovery.epoch) return json{{"status", "ok"}, {"window", trussc::internal::WindowRequestAccess::creationId(target.window)}, {"x", x}, {"y", y}, {"button", button}, {"shift", a.value("shift", false)}, {"ctrl", a.value("ctrl", false)}, {"alt", a.value("alt", false)}, {"super", a.value("super", false)}};
+            try {
+                release = target.pointer(SAPP_EVENTTYPE_MOUSE_UP, x, y, button);
+            } catch (const internal::InputArgumentError&) {
+                // A press callback may change DPI. Keep the release representable
+                // in the current native basis even if the requested position no longer fits.
+                const double factor = trussc::internal::pixelPerfectMode() ? 1 : target.snapshot.dpi_scale;
+                // Bound (abi): clamp recovery coordinates to finite native floats so UP can complete after a DPI change.
+                const double limit = std::nextafter(float(std::numeric_limits<float>::max() / std::max(1.0, factor)), 0.0f);
+                release = target.pointer(SAPP_EVENTTYPE_MOUSE_UP,
+                    float(std::clamp(double(x), -limit, limit)),
+                    float(std::clamp(double(y), -limit, limit)), button);
+            }
+            release.modifiers = (release.modifiers & ~keyboardModifiers) | clickModifiers;
+            target.send(release, &recovery);
+
+            return json{{"status", "ok"}, {"window", trussc::internal::WindowRequestAccess::creationId(target.window)}, {"x", x}, {"y", y}, {"button", button}, {"shift", a.value("shift", false)}, {"ctrl", a.value("ctrl", false)}, {"alt", a.value("alt", false)}, {"super", a.value("super", false)}};
+        });
+
+    coreTool(server, "tc_mouse_scroll", "Scroll mouse wheel")
+        .level(ToolLevel::Control)
+        .arg<int>("window", "Positive Window ID; omit only with exactly one open window", false)
+        .arg<float>("dx", "Horizontal scroll delta")
+        .arg<float>("dy", "Vertical scroll delta")
+        .bind([](const json& a) -> json {
+            const float dx = internal::inputFloat(a, "dx");
+            const float dy = internal::inputFloat(a, "dy");
+            internal::InputTarget target(a);
+            sapp_event event{}; event.type = SAPP_EVENTTYPE_MOUSE_SCROLL;
+            event.scroll_x = dx; event.scroll_y = dy; event.modifiers = target.modifiers();
+            target.send(event);
+
+            return json{{"status", "ok"}, {"window", trussc::internal::WindowRequestAccess::creationId(target.window)}, {"dx", dx}, {"dy", dy}};
+        });
+
+    // --- Key Tools ---
+
+    // The modifier flags are shorthand for pressing/releasing the modifier
+    // KEY ITSELF (the LEFT_* keycode), like a real keyboard does — so both
+    // e.shift on the callback and isShiftPressed() in update() see it. Hold a
+    // modifier across several keys by pressing its keycode explicitly
+    // (tc_key_press 340), then plain presses inherit it.
+    coreTool(server, "tc_key_press",
+         "Press a key (updates the held-key set that isKeyPressed() reads). "
+         "A modifier flag also presses that modifier's own key first (shift -> keycode 340, "
+         "ctrl -> 341, alt -> 342, super -> 343) and reports it in modifiersPressed; "
+         "pair it with the same flag on tc_key_release, or hold a modifier across several "
+         "keys by pressing/releasing its keycode explicitly")
+        .level(ToolLevel::Control)
+        .arg<int>("window", "Positive Window ID; omit only with exactly one open window", false)
+        .arg<int>("key", "Common codes: Space 32, digits 48-57, letters 65-90, Esc 256, Enter 257, Tab 258, Backspace 259, Right/Left/Down/Up 262-265")
+        .arg<bool>("shift", "Hold Shift for this press", false)
+        .arg<bool>("ctrl", "Hold Ctrl for this press", false)
+        .arg<bool>("alt", "Hold Alt for this press", false)
+        .arg<bool>("super", "Hold Super/Command for this press", false)
+        .bind([](const json& a) -> json {
+            const int key = internal::inputKey(a);
+            internal::validateInputModifiers(a);
+            internal::InputTarget target(a); target.begin();
+
+            // Press the requested modifiers first (skip any already held —
+            // whichever side, so an explicit RIGHT_SHIFT hold is respected).
+            // Held keys are read from the target Window: the ambient
+            // isShiftPressed() family cannot pick a Window here (#1226).
+            json pressedMods = json::array();
+            auto holdMod = [&](const char* flag, int left, int right) {
+                if (a.value(flag, false) && !target.ctx.keysPressed.contains(left) &&
+                    !target.ctx.keysPressed.contains(right)) {
+                    target.key(left, true);
+                    pressedMods.push_back(left);
+                }
+            };
+            holdMod("shift", SAPP_KEYCODE_LEFT_SHIFT,   SAPP_KEYCODE_RIGHT_SHIFT);
+            holdMod("ctrl",  SAPP_KEYCODE_LEFT_CONTROL, SAPP_KEYCODE_RIGHT_CONTROL);
+            holdMod("alt",   SAPP_KEYCODE_LEFT_ALT,     SAPP_KEYCODE_RIGHT_ALT);
+            holdMod("super", SAPP_KEYCODE_LEFT_SUPER,   SAPP_KEYCODE_RIGHT_SUPER);
+
+            target.key(key, true);
+
+            return json{{"status", "ok"}, {"window", trussc::internal::WindowRequestAccess::creationId(target.window)}, {"key", key},
+                        {"modifiersPressed", pressedMods},
+                        {"heldKeys", internal::heldKeysJson(target.ctx)}};
+        });
+
+    coreTool(server, "tc_key_release",
+         "Release a key (updates the held-key set that isKeyPressed() reads). "
+         "A modifier flag also releases that modifier's own key afterwards "
+         "(shift -> keycode 340, ctrl -> 341, alt -> 342, super -> 343), "
+         "mirroring tc_key_press")
+        .level(ToolLevel::Control)
+        .arg<int>("window", "Positive Window ID; omit only with exactly one open window", false)
+        .arg<int>("key", "Common codes: Space 32, digits 48-57, letters 65-90, Esc 256, Enter 257, Tab 258, Backspace 259, Right/Left/Down/Up 262-265")
+        .arg<bool>("shift", "Also release Shift after this key", false)
+        .arg<bool>("ctrl", "Also release Ctrl after this key", false)
+        .arg<bool>("alt", "Also release Alt after this key", false)
+        .arg<bool>("super", "Also release Super/Command after this key", false)
+        .bind([](const json& a) -> json {
+            const int key = internal::inputKey(a);
+            internal::validateInputModifiers(a);
+            internal::InputTarget target(a); target.begin();
+
+            // The key goes up first — while the modifiers are still held, so
+            // this event still carries them (as it does on a real keyboard).
+            target.key(key, false);
+
+            json releasedMods = json::array();
+            auto dropMod = [&](const char* flag, int code) {
+                if (a.value(flag, false) && target.ctx.keysPressed.contains(code)) {
+                    target.key(code, false);
+                    releasedMods.push_back(code);
+                }
+            };
+            dropMod("shift", SAPP_KEYCODE_LEFT_SHIFT);
+            dropMod("ctrl",  SAPP_KEYCODE_LEFT_CONTROL);
+            dropMod("alt",   SAPP_KEYCODE_LEFT_ALT);
+            dropMod("super", SAPP_KEYCODE_LEFT_SUPER);
+
+            return json{{"status", "ok"}, {"window", trussc::internal::WindowRequestAccess::creationId(target.window)}, {"key", key},
+                        {"modifiersReleased", releasedMods},
+                        {"heldKeys", internal::heldKeysJson(target.ctx)}};
+        });
+
+    coreTool(server, "tc_type_text", "Deliver UTF-8 text as charInput events, one per codepoint (up to 4096); no key press or release events.")
+        .level(ToolLevel::Control)
+        .arg<std::string>("text", "UTF-8 text, up to 4096 codepoints")
+        .arg<int>("window", "Positive Window ID; omit only with exactly one open window", false)
+        .bind([](const json& a) -> json {
+            const auto text = a.find("text");
+            if (text == a.end() || !text->is_string())
+                throw internal::InputArgumentError("text must be a string");
+            // Bound (network input): cap each request at 4096 character events before delivering any input.
+            constexpr size_t maxCodepoints = 4096;
+            const auto& utf8 = text->get_ref<const std::string&>();
+            std::vector<uint32_t> codepoints;
+            // The JSON parser has already validated UTF-8.
+            for (size_t i = 0; i < utf8.size();) {
+                if (codepoints.size() == maxCodepoints)
+                    throw internal::InputArgumentError("text exceeds 4096 codepoints");
+                const auto lead = static_cast<unsigned char>(utf8[i++]);
+                const int extra = lead < 0x80 ? 0 : lead < 0xe0 ? 1 : lead < 0xf0 ? 2 : 3;
+                uint32_t cp = lead & (extra == 0 ? 0x7f : (0x7f >> (extra + 1)));
+                for (int n = 0; n < extra; ++n)
+                    cp = (cp << 6) | (static_cast<unsigned char>(utf8[i++]) & 0x3f);
+                codepoints.push_back(cp);
+            }
+            internal::InputTarget target(a);
+            target.begin();
+            for (auto cp : codepoints) {
+                if (!target.window.injectInput(InputEvent::charInput(cp), "mcp"))
+                    throw internal::InputArgumentError("target window rejected input");
+            }
+            return json{{"status", "ok"}, {"window", trussc::internal::WindowRequestAccess::creationId(target.window)}, {"text", utf8}};
+        });
+
+    coreTool(server, "tc_set_node_members", "Set reflected members of a node — or one of its mods — from a JSON object (same encoding as tc_get_node_tree: Vec3 [x,y,z], Color [r,g,b,a], rotation in radians, derived rotationDeg in degrees, enums by label string). A derived member (e.g. globalPos or rotationDeg) is applied before its canonical member (pos or rotation), so when both are given the canonical one wins. Derived values are editable but not saved")
+        .level(ToolLevel::Control)
+        .arg<int>("window", "Positive Window ID; omit only with exactly one open window", false)
+        .arg<int>("id", "Instance id from tc_get_node_tree")
+        .arg<json>("members", "Member values to apply, e.g. {\"pos\":[10,20,0],\"visible\":true}")
+        .arg<std::string>("mod", "Mod short type name (e.g. \"LayoutMod\") to target a mod attached to the node instead of the node itself", false)
+        .bind([](const json& args) -> json {
+            auto& window = internal::InputTarget::targetWindow(args);
+            auto rootOwner = trussc::internal::WindowRequestAccess::context(window).rootNode.lock();
+            Node* root = rootOwner.get();
+            uint64_t id = args.at("id").get<uint64_t>();
+            Node* n = root ? root->findByInstanceId(id) : nullptr;
+            if (!n) {
+                return json{{"status", "error"}, {"message", "No node with id " + std::to_string(id)}};
+            }
+
+            JsonReadReflector r(args.at("members"));
+            json after;
+            if (args.contains("mod") && args.at("mod").is_string()) {
+                std::string modName = args.at("mod").get<std::string>();
+                Mod* mod = n->getModByTypeName(modName);
+                if (!mod) {
+                    return json{{"status", "error"},
+                                {"message", "No mod \"" + modName + "\" on node " + std::to_string(id)}};
+                }
+                mod->reflectMembers(r);
+                after = reflectToJson(*mod, true);
+            } else {
+                n->reflectMembers(r);
+                after = reflectToJson(*n, true);
+            }
+
+            json result{
+                {"status", "ok"},
+                {"applied", r.applied},
+                {"members", std::move(after)}
+            };
+            if (!r.skipped.empty()) result["skipped"] = r.skipped;
+            if (!r.readOnly.empty()) result["readOnly"] = r.readOnly;
+            auto unknown = r.unknownKeys();
+            if (!unknown.empty()) result["unknown"] = unknown;
+            return result;
+        });
+
+    registerAudioTools(server);
 
     // Lists and source lookup use the same process-wide lifetime registry.
     auto listImages = []() -> json {
@@ -578,10 +986,10 @@ void registerStandardTools(Server& server) {
     Tool analyze;
     analyze.level = ToolLevel::ReadOnly;
     analyze.name = "tc_analyze_image";
-    analyze.description = "Analyze pixels without returning an image. Source: exactly one of {window:positiveID}, {fbo:name or index}, {image:name or index}, {path:file}. Returns width, height, format (RGBA8/float), colorSpace (sRGB/linear), results in ops order. Colors are RGBA, 0-1 for bytes; float values are unchanged. Ops: pixel(x,y)->color; histogram(bins)->histogram[RGBA][bin] (0-1, outliers in end bins); count(color,tolerance OR min,max)->count,bbox,centroid; stats()->mean,min,max; grid(cols,rows)->colors[row][col]; diff(path,threshold,save optional)->count,bbox,maxDifference; line(x0,y0,x1,y1)->colors. Every op accepts rect:[x,y,w,h], default whole image. Coordinates are top-left, line includes endpoints and clips to rect. Bbox is [x,y,w,h]; empty matches give null bbox/centroid. Diff uses max absolute RGBA difference, compares raw values and counts strictly above threshold. Save paths follow tc_save_screenshot; float file output is clamped to 0-1, analysis is unchanged. Fbo/window capture runs after frame completion. Web Fbo readback and iOS float Fbo readback return errors; non-float Fbo formats are converted to RGBA8 for byte readback.";
+    analyze.description = "Analyze pixels without returning an image. Source: exactly one of {window:positiveID}, {fbo:name or index}, {image:name or index}, {path:file}. Returns width, height, format (RGBA8/float), colorSpace (sRGB/linear), results in ops order. Colors are RGBA, 0-1 for bytes; float values are unchanged. Ops: pixel(x,y)->color; histogram(bins)->histogram[RGBA][bin] (0-1, outliers in end bins); count(color,tolerance OR min,max)->count,bbox,centroid; stats()->mean,min,max; grid(cols,rows)->colors[row][col]; diff(path,threshold,save optional)->count,bbox,maxDifference; line(x0,y0,x1,y1)->colors. Every op accepts rect:[x,y,w,h], default whole image. Coordinates are top-left, line includes endpoints and clips to rect. Bbox is [x,y,w,h]; empty matches give null bbox/centroid. Diff uses max absolute RGBA difference, compares raw values and counts strictly above threshold. Save paths follow tc_save_screenshot; float file output is clamped to 0-1, analysis is unchanged. Fbo/window capture runs after frame completion.";
     analyze.args = {{"source","object","Image source (exactly one selector)",true},
                     {"save","string|null","Optional capture file path; omitted/null writes nothing",false},
-                    {"ops","array","Ordered image operations and their arguments",true}};
+                    {"ops","array","Each op is an object keyed by 'op'; example: [{\"op\":\"pixel\",\"x\":10,\"y\":20},{\"op\":\"stats\"}]",true, {{"type", "object"}}}};
     analyze.handler = [resolveWindowCtx](const json& args) -> json {
         auto error = [](const std::string& message) { return json{{"status","error"},{"message",message}}; };
         try {
@@ -669,53 +1077,6 @@ void registerStandardTools(Server& server) {
     };
     server.registerTool(analyze);
 
-    coreTool(server, "tc_get_screenshot", "Screenshot as Base64 PNG/JPEG. Defaults to full-resolution PNG; pass width for a downscaled monitoring thumbnail (aspect preserved, never upscales) and format 'jpg' for small payloads. Cheap to poll at any settings: only the framebuffer readback touches the frame loop — downscale + encode run on the HTTP worker thread, so polling does not stutter the app. A Window is captured only while visible: one tc_list_windows reports occluded fails at once, and one that renders no frame within 5 s fails then.")
-        .level(ToolLevel::ReadOnly)
-        .arg<std::string>("format", "'png' (default, lossless) or 'jpg'", false)
-        .arg<int>("width", "Target width in pixels, aspect preserved (clamped 16-4096; never upscales; omit = full resolution)", false)
-        .arg<int>("quality", "JPEG quality 1-100 (default 75; ignored for png)", false)
-        .arg<int>("window", "Positive window ID from tc_list_windows; omit only with exactly one open window; target must be visible", false)
-        .bind([resolveWindowCtx](const json& args) -> json {
-            std::string format = "png";
-            if (args.contains("format") && args.at("format").is_string()) {
-                format = args.at("format").get<std::string>();
-                if (format != "png" && format != "jpg" && format != "jpeg") {
-                    return json{{"status", "error"},
-                                {"message", "format must be 'png' or 'jpg'"}};
-                }
-                if (format == "jpeg") format = "jpg";
-            }
-            int reqWidth = 0;  // 0 = full resolution
-            int quality  = 75;
-            if (args.contains("width") && args.at("width").is_number())
-                reqWidth = std::clamp(args.at("width").get<int>(), 16, 4096);
-            if (args.contains("quality") && args.at("quality").is_number())
-                quality = std::clamp(args.at("quality").get<int>(), 1, 100);
-            const int64_t windowIdx = args.value("window", int64_t(0));
-
-            json err;
-            auto* ctx = resolveWindowCtx(windowIdx, err, !args.contains("window"));
-            if (!ctx) return err;
-
-            // Two-stage deferral: the main stage runs right after the TARGET
-            // window's present(), inside that window's own tick, where its
-            // drawable is current (mid-frame the framebuffer is blank —
-            // drawing is deferred; from another window's tick a secondary
-            // window's back buffer is not the one read, #243). It only grabs
-            // the pixels; the returned closure — downscale + encode + Base64 —
-            // runs on the HTTP worker blocked on this reply.
-            mcp::deferToolResultTwoStage([format, reqWidth, quality]() -> std::function<json()> {
-                auto px = std::make_shared<trussc::Pixels>();
-                bool grabbed = trussc::captureWindow(*px);
-                return [px, grabbed, format, reqWidth, quality]() -> json {
-                    if (!grabbed) {
-                        return json{{"status", "error"}, {"message", "Failed to grab screen"}};
-                    }
-                    return internal::imageContentResult(internal::pixelsToImageJson(*px, format, reqWidth, quality));
-                };
-            }, ctx);
-            return json(nullptr);  // ignored — deferred result is sent instead
-        });
 
     Tool stencil;
     stencil.level = ToolLevel::ReadOnly;
@@ -772,7 +1133,7 @@ void registerStandardTools(Server& server) {
     };
     server.registerTool(std::move(stencil));
 
-    coreTool(server, "tc_save_screenshot", "Save screenshot to file. A Window is captured only while visible: one tc_list_windows reports occluded fails at once, and one that renders no frame within 5 s fails then.")
+    coreTool(server, "tc_save_screenshot", "Writes an image file to disk; returns only the path and status. A Window is captured only while visible: one tc_list_windows reports occluded fails at once, and one that renders no frame within 5 s fails then.")
         .level(ToolLevel::ReadOnly)
         .arg<std::string>("path", "File path")
         .arg<int>("window", "Positive window ID from tc_list_windows; omit only with exactly one open window; target must be visible", false)
@@ -802,7 +1163,7 @@ void registerStandardTools(Server& server) {
             return json(nullptr);  // deferred result is sent instead
         });
 
-    coreTool(server, "tc_get_status", "App-published ops status: values registered via mcp::status()/mcp::statusGraph() plus the names of mcp::statusImage() images. mode 'graph' means the value wants to be plotted over time. Empty when the app publishes nothing. Supervisors discover this tool via tools/list and forward the payload to their monitoring server.")
+    coreTool(server, "tc_get_status", "App-published ops status: values registered via mcp::status()/mcp::statusGraph() plus the names of mcp::statusImage() images. mode 'graph' means the value wants to be plotted over time. Empty when the app publishes nothing.")
         .level(ToolLevel::ReadOnly)
         .bind(std::function<json()>([]() -> json {
             json values = json::array();
@@ -822,7 +1183,7 @@ void registerStandardTools(Server& server) {
             return json{{"values", values}, {"images", images}};
         }));
 
-    coreTool(server, "tc_get_alerts", "Drain operator alerts raised by the app via mcp::alert(). Returns and CLEARS the pending list, so exactly one consumer receives each alert. Empty 'alerts' array when nothing is pending. Supervisors (anchorbolt start) poll this on the health cadence and forward entries to their notification sinks.")
+    coreTool(server, "tc_get_alerts", "Consumes the pending alerts (each alert is returned once); meant for a monitoring supervisor.")
         .level(ToolLevel::ReadOnly)
         .bind(std::function<json()>([]() -> json {
             std::deque<json> drained;
@@ -835,7 +1196,7 @@ void registerStandardTools(Server& server) {
             return json{{"alerts", arr}};
         }));
 
-    coreTool(server, "tc_get_status_image", "Fetch an app-published image registered via mcp::statusImage(), downscaled + JPEG-encoded like tc_get_screenshot (pixel grab on the main loop, encode on the HTTP worker — no frame stutter).")
+    coreTool(server, "tc_get_status_image", "Fetch an app-published image registered via mcp::statusImage(), downscaled + JPEG-encoded like tc_get_screenshot.")
         .level(ToolLevel::ReadOnly)
         .arg<std::string>("name", "Image name as listed by tc_get_status")
         .arg<int>("width", "Target width in pixels, aspect preserved (default 512, clamped 16-4096; never upscales)", false)
@@ -881,7 +1242,7 @@ void registerStandardTools(Server& server) {
             return json(nullptr);  // ignored — deferred result is sent instead
         });
 
-    coreTool(server, "tc_get_health", "Lightweight liveness snapshot: fps (measured average), frame count, uptime seconds, window size, TrussC version, pid, process RSS bytes, main-thread queue backlog, sokol-tracked bytes. Cheap enough to poll — reads counters only, touches no GPU state. pid lets a supervisor confirm it is talking to ITS child (port collisions); rssBytes is the number to graph for leak hunting; mainQueuePending is how many runOnMainThread / Deliver::Main calls this frame's drain started with (a number that keeps growing means workers queue faster than the app runs them).")
+    coreTool(server, "tc_get_health", "Liveness snapshot: fps, frame count, uptime seconds, window size, TrussC version, pid, rssBytes (process resident bytes), mainQueuePending, memoryBytes (sokol-tracked allocation bytes).")
         .level(ToolLevel::Public)
         .arg<int>("window", "Positive Window ID; omit only with exactly one open window", false)
         .bind([resolveWindowCtx](const json& args) -> json {
@@ -916,7 +1277,7 @@ void registerStandardTools(Server& server) {
                         {"memoryBytes", trussc::getSokolMemoryBytes()}};
         });
 
-    coreTool(server, "tc_get_audio_state", "Audio engine diagnostics (read-only; never starts the engine): running; initFailure (last failed init reason, miniaudio result, backend and requested device; omitted after success); stalled (no callback finished for 250 ms or 4 periods; meters and voice levels read zero); underrunFrames (silent output frames per stream voice, excluding startup); voicesStoppedByReinit (decoder could not reopen at the new rate); playingSounds {slot, path, streaming, position/duration s, volume, pan, speed, loop, paused, level = peak of the playback's output}, master peak / RMS (linear, before clipping) and clipped-sample count, plays dropped since startup by reason (polyphonyLimit = the maxPolyphony cap reached, streamLimit = a stream's maxPolyphony, decoderError, notRunning = no device), audio-thread cpuUsage / cpuUsagePeak (audio-thread time / audio time; 1.0 = a callback took as long as the audio it produced), and the output / input devices. Pass devices=false to skip the device enumeration (slow on some backends) when polling.")
+    coreTool(server, "tc_get_audio_state", "Audio diagnostics: running, initFailure, stalled, underrunFrames, voicesStoppedByReinit, output/input devices, playingSounds (position/duration in seconds), master peak/RMS/clippedSamples, dropped plays by reason, thread cpuUsage/cpuUsagePeak. Never starts the engine. Pass devices=false to skip device enumeration when polling.")
         .level(ToolLevel::ReadOnly)
         .arg<bool>("devices", "Enumerate playback / capture devices (default true)", false)
         .bind([](const json& args) -> json {
@@ -1054,31 +1415,6 @@ void registerStandardTools(Server& server) {
 
     // --- Node tree tools ---
 
-    coreTool(server, "tc_get_node_tree", "Dump the node tree as JSON: per node {type, name, id, members (reflected, rotation in radians, derived rotationDeg in degrees, colors 0-1), derived, mods, children}. \"derived\" names members computed from another member (e.g. globalPos from pos, rotationDeg from rotation): editable, but not saved, and when a write carries both, the canonical one (pos or rotation) wins. Where depth cuts children off, childCount marks how many were omitted — drill in with another call passing that node's id")
-        .level(ToolLevel::ReadOnly)
-        .arg<int>("window", "Positive Window ID; omit only with exactly one open window", false)
-        .arg<int>("id", "Subtree root instance id (omit for the whole tree)", false)
-        .arg<int>("depth", "Max child depth (omit for unlimited, 0 = the node only)", false)
-        .bind([](const json& args) -> json {
-            auto& window = internal::InputTarget::targetWindow(args);
-            auto rootOwner = trussc::internal::WindowRequestAccess::context(window).rootNode.lock();
-            Node* root = rootOwner.get();
-            if (!root) {
-                return json{{"status", "error"}, {"message", "App is not running"}};
-            }
-            if (args.contains("id") && !args.at("id").is_null()) {
-                uint64_t id = args.at("id").get<uint64_t>();
-                root = root->findByInstanceId(id);
-                if (!root) {
-                    return json{{"status", "error"}, {"message", "No node with id " + std::to_string(id)}};
-                }
-            }
-            int depth = -1;
-            if (args.contains("depth") && args.at("depth").is_number()) {
-                depth = args.at("depth").get<int>();
-            }
-            return json{{"status", "ok"}, {"tree", nodeToJson(*root, depth, true)}};
-        });
 
     coreTool(server, "tc_get_selected_node", "Get the currently selected node (type, name, id, reflected members), or null if nothing is selected")
         .level(ToolLevel::ReadOnly)
@@ -1098,251 +1434,6 @@ void registerStandardTools(Server& server) {
         .bind([]() -> json {
             trussc::internal::requestNormalQuit("tc-quit");
             return json{{"status", "ok"}};
-        });
-
-    // --- Mouse Tools ---
-
-    coreTool(server, "tc_mouse_move", "Move mouse cursor (with a button held, emits a drag)")
-        .level(ToolLevel::Control)
-        .arg<int>("window", "Positive Window ID; omit only with exactly one open window", false)
-        .arg<float>("x", "X coordinate")
-        .arg<float>("y", "Y coordinate")
-        .arg<int>("button", "Button held during the move (0:left, 1:right, 2:middle; omit or -1 for a plain move)", false)
-        .bind([](const json& a) -> json {
-            // json bind, not the typed one — the typed bind requires every
-            // declared arg, which contradicted "button" being optional.
-            float x = internal::inputFloat(a, "x");
-            float y = internal::inputFloat(a, "y");
-            int button = internal::inputMouseButton(a, true);
-            internal::InputTarget target(a);
-            auto event = target.pointer(SAPP_EVENTTYPE_MOUSE_MOVE, x, y);
-            event.modifiers &= ~(SAPP_MODIFIER_LMB | SAPP_MODIFIER_RMB | SAPP_MODIFIER_MMB);
-            if (button >= 0) event.modifiers |= SAPP_MODIFIER_LMB << button;
-            target.send(event, nullptr, true);
-
-            return json{{"status", "ok"}};
-        });
-
-    // Split press/release. A drag gesture is press → tc_mouse_move(button) × N →
-    // release; tc_mouse_click fires press+release back-to-back, so drag consumers
-    // (e.g. EasyCam orbit) never see an open gesture. Anchoring the global
-    // mouse position at press keeps the first drag delta sane.
-    coreTool(server, "tc_mouse_press", "Press and hold a mouse button (start of a drag; pair with tc_mouse_move + tc_mouse_release)")
-        .level(ToolLevel::Control)
-        .arg<int>("window", "Positive Window ID; omit only with exactly one open window", false)
-        .arg<float>("x", "X coordinate")
-        .arg<float>("y", "Y coordinate")
-        .arg<int>("button", "Button (0:left, 1:right, 2:middle)", false)
-        .bind([](const json& a) -> json {
-            const float x = internal::inputFloat(a, "x"), y = internal::inputFloat(a, "y");
-            const int button = internal::inputMouseButton(a);
-            internal::InputTarget target(a);
-            target.send(target.pointer(SAPP_EVENTTYPE_MOUSE_DOWN, x, y, button));
-
-            return json{{"status", "ok"}};
-        });
-
-    coreTool(server, "tc_mouse_release", "Release a mouse button (end of a drag)")
-        .level(ToolLevel::Control)
-        .arg<int>("window", "Positive Window ID; omit only with exactly one open window", false)
-        .arg<float>("x", "X coordinate")
-        .arg<float>("y", "Y coordinate")
-        .arg<int>("button", "Button (0:left, 1:right, 2:middle)", false)
-        .bind([](const json& a) -> json {
-            const float x = internal::inputFloat(a, "x"), y = internal::inputFloat(a, "y");
-            const int button = internal::inputMouseButton(a);
-            internal::InputTarget target(a);
-            target.send(target.pointer(SAPP_EVENTTYPE_MOUSE_UP, x, y, button));
-
-            return json{{"status", "ok"}};
-        });
-
-    coreTool(server, "tc_mouse_click", "Click mouse button (optionally with modifier keys held)")
-        .level(ToolLevel::Control)
-        .arg<int>("window", "Positive Window ID; omit only with exactly one open window", false)
-        .arg<float>("x", "X coordinate")
-        .arg<float>("y", "Y coordinate")
-        .arg<int>("button", "Button (0:left, 1:right, 2:middle)", false)
-        .arg<bool>("shift", "Hold Shift", false)
-        .arg<bool>("ctrl", "Hold Ctrl", false)
-        .arg<bool>("alt", "Hold Alt", false)
-        .arg<bool>("super", "Hold Cmd/Super", false)
-        .bind([](const json& a) -> json {
-            internal::validateInputModifiers(a);
-            const float x = internal::inputFloat(a, "x"), y = internal::inputFloat(a, "y");
-            const int button = internal::inputMouseButton(a);
-            internal::InputTarget target(a);
-            auto press = target.pointer(SAPP_EVENTTYPE_MOUSE_DOWN, x, y, button);
-            target.begin();
-            // Prepare modifier nodes before changing held input. Restoration uses
-            // those nodes without allocation and preserves callback changes to other keys.
-            constexpr std::array<int, 8> modifierKeys{SAPP_KEYCODE_LEFT_SHIFT, SAPP_KEYCODE_RIGHT_SHIFT,
-                SAPP_KEYCODE_LEFT_CONTROL, SAPP_KEYCODE_RIGHT_CONTROL, SAPP_KEYCODE_LEFT_ALT,
-                SAPP_KEYCODE_RIGHT_ALT, SAPP_KEYCODE_LEFT_SUPER, SAPP_KEYCODE_RIGHT_SUPER};
-            std::unordered_set<int> saved, requested;
-            for (int code : modifierKeys) if (target.ctx.keysPressed.contains(code)) saved.insert(code);
-            for (auto [name, code] : {std::pair{"shift", SAPP_KEYCODE_LEFT_SHIFT},
-                 {"ctrl", SAPP_KEYCODE_LEFT_CONTROL}, {"alt", SAPP_KEYCODE_LEFT_ALT}, {"super", SAPP_KEYCODE_LEFT_SUPER}})
-                if (a.value(name, false)) requested.insert(code);
-            // Native key codes fit the SDK domain; later callbacks cannot exhaust this capacity.
-            target.ctx.keysPressed.reserve(SAPP_MAX_KEYCODES);
-            struct RestoreModifiers {
-                std::unordered_set<int>& held;
-                const std::array<int, 8>& codes;
-                std::array<std::unordered_set<int>::node_type, 8> nodes;
-                RestoreModifiers(std::unordered_set<int>& held, const std::array<int, 8>& codes,
-                                 std::unordered_set<int>& saved) : held(held), codes(codes) {
-                    for (size_t i = 0; i < codes.size(); ++i) nodes[i] = saved.extract(codes[i]);
-                }
-                ~RestoreModifiers() {
-                    for (int code : codes) held.erase(code);
-                    for (auto& node : nodes) if (node) held.insert(std::move(node));
-                }
-            } restore{target.ctx.keysPressed, modifierKeys, saved};
-            for (int code : modifierKeys) target.ctx.keysPressed.erase(code);
-            while (!requested.empty()) target.ctx.keysPressed.insert(requested.extract(requested.begin()));
-            constexpr uint32_t keyboardModifiers = SAPP_MODIFIER_SHIFT | SAPP_MODIFIER_CTRL |
-                SAPP_MODIFIER_ALT | SAPP_MODIFIER_SUPER;
-            const uint32_t clickModifiers = target.modifiers() & keyboardModifiers;
-            press.modifiers = (press.modifiers & ~keyboardModifiers) | clickModifiers;
-            auto release = target.pointer(SAPP_EVENTTYPE_MOUSE_UP, x, y, button);
-            struct ReleaseRecovery {
-                trussc::internal::WindowContext& ctx;
-                int button;
-                uint64_t epoch;
-                ~ReleaseRecovery() {
-                    // A delivered UP retires the ledger; a newer DOWN replaces this owner.
-                    // Only a remaining grab from this gesture still needs cleanup after UP.
-                    if (ctx.mousePressGenerations[button] != epoch) return;
-                    if (ctx.mousePressOwners[button] != this) return;
-                    ctx.mousePressOwners[button] = nullptr;
-                    ctx.pressedMouseButtons &= ~(1u << button);
-                    ctx.snapshotMouseButtons &= ~(1u << button);
-                    if (ctx.mouseButton == button) { ctx.mouseButton = -1; ctx.mousePressed = false; }
-                    if (ctx.grabbedButton == button) { ctx.grabbedNode.reset(); ctx.grabbedButton = -1; }
-                }
-            } recovery{target.ctx, button, target.ctx.mousePressGenerations[button] + 1};
-            target.send(press, &recovery);
-            if (target.ctx.mousePressGenerations[button] != recovery.epoch) return json{{"status", "ok"}};
-            try {
-                release = target.pointer(SAPP_EVENTTYPE_MOUSE_UP, x, y, button);
-            } catch (const internal::InputArgumentError&) {
-                // A press callback may change DPI. Keep the release representable
-                // in the current native basis even if the requested position no longer fits.
-                const double factor = trussc::internal::pixelPerfectMode() ? 1 : target.snapshot.dpi_scale;
-                // Bound (abi): clamp recovery coordinates to finite native floats so UP can complete after a DPI change.
-                const double limit = std::nextafter(float(std::numeric_limits<float>::max() / std::max(1.0, factor)), 0.0f);
-                release = target.pointer(SAPP_EVENTTYPE_MOUSE_UP,
-                    float(std::clamp(double(x), -limit, limit)),
-                    float(std::clamp(double(y), -limit, limit)), button);
-            }
-            release.modifiers = (release.modifiers & ~keyboardModifiers) | clickModifiers;
-            target.send(release, &recovery);
-
-            return json{{"status", "ok"}};
-        });
-
-    coreTool(server, "tc_mouse_scroll", "Scroll mouse wheel")
-        .level(ToolLevel::Control)
-        .arg<int>("window", "Positive Window ID; omit only with exactly one open window", false)
-        .arg<float>("dx", "Horizontal scroll delta")
-        .arg<float>("dy", "Vertical scroll delta")
-        .bind([](const json& a) -> json {
-            const float dx = internal::inputFloat(a, "dx");
-            const float dy = internal::inputFloat(a, "dy");
-            internal::InputTarget target(a);
-            sapp_event event{}; event.type = SAPP_EVENTTYPE_MOUSE_SCROLL;
-            event.scroll_x = dx; event.scroll_y = dy; event.modifiers = target.modifiers();
-            target.send(event);
-
-            return json{{"status", "ok"}};
-        });
-
-    // --- Key Tools ---
-
-    // The modifier flags are shorthand for pressing/releasing the modifier
-    // KEY ITSELF (the LEFT_* keycode), like a real keyboard does — so both
-    // e.shift on the callback and isShiftPressed() in update() see it. Hold a
-    // modifier across several keys by pressing its keycode explicitly
-    // (tc_key_press 340), then plain presses inherit it.
-    coreTool(server, "tc_key_press",
-         "Press a key (updates the held-key set that isKeyPressed() reads). "
-         "A modifier flag also presses that modifier's own key first (shift -> keycode 340, "
-         "ctrl -> 341, alt -> 342, super -> 343) and reports it in modifiersPressed; "
-         "pair it with the same flag on tc_key_release, or hold a modifier across several "
-         "keys by pressing/releasing its keycode explicitly")
-        .level(ToolLevel::Control)
-        .arg<int>("window", "Positive Window ID; omit only with exactly one open window", false)
-        .arg<int>("key", "Defined nonzero sokol_app key code; letters are uppercase ASCII: 'A'=65..'Z'=90")
-        .arg<bool>("shift", "Hold Shift for this press", false)
-        .arg<bool>("ctrl", "Hold Ctrl for this press", false)
-        .arg<bool>("alt", "Hold Alt for this press", false)
-        .arg<bool>("super", "Hold Super/Command for this press", false)
-        .bind([](const json& a) -> json {
-            const int key = internal::inputKey(a);
-            internal::validateInputModifiers(a);
-            internal::InputTarget target(a); target.begin();
-
-            // Press the requested modifiers first (skip any already held —
-            // whichever side, so an explicit RIGHT_SHIFT hold is respected).
-            // Held keys are read from the target Window: the ambient
-            // isShiftPressed() family cannot pick a Window here (#1226).
-            json pressedMods = json::array();
-            auto holdMod = [&](const char* flag, int left, int right) {
-                if (a.value(flag, false) && !target.ctx.keysPressed.contains(left) &&
-                    !target.ctx.keysPressed.contains(right)) {
-                    target.key(left, true);
-                    pressedMods.push_back(left);
-                }
-            };
-            holdMod("shift", SAPP_KEYCODE_LEFT_SHIFT,   SAPP_KEYCODE_RIGHT_SHIFT);
-            holdMod("ctrl",  SAPP_KEYCODE_LEFT_CONTROL, SAPP_KEYCODE_RIGHT_CONTROL);
-            holdMod("alt",   SAPP_KEYCODE_LEFT_ALT,     SAPP_KEYCODE_RIGHT_ALT);
-            holdMod("super", SAPP_KEYCODE_LEFT_SUPER,   SAPP_KEYCODE_RIGHT_SUPER);
-
-            target.key(key, true);
-
-            return json{{"status", "ok"},
-                        {"modifiersPressed", pressedMods},
-                        {"heldKeys", internal::heldKeysJson(target.ctx)}};
-        });
-
-    coreTool(server, "tc_key_release",
-         "Release a key (updates the held-key set that isKeyPressed() reads). "
-         "A modifier flag also releases that modifier's own key afterwards "
-         "(shift -> keycode 340, ctrl -> 341, alt -> 342, super -> 343), "
-         "mirroring tc_key_press")
-        .level(ToolLevel::Control)
-        .arg<int>("window", "Positive Window ID; omit only with exactly one open window", false)
-        .arg<int>("key", "Defined nonzero sokol_app key code; letters are uppercase ASCII: 'A'=65..'Z'=90")
-        .arg<bool>("shift", "Also release Shift after this key", false)
-        .arg<bool>("ctrl", "Also release Ctrl after this key", false)
-        .arg<bool>("alt", "Also release Alt after this key", false)
-        .arg<bool>("super", "Also release Super/Command after this key", false)
-        .bind([](const json& a) -> json {
-            const int key = internal::inputKey(a);
-            internal::validateInputModifiers(a);
-            internal::InputTarget target(a); target.begin();
-
-            // The key goes up first — while the modifiers are still held, so
-            // this event still carries them (as it does on a real keyboard).
-            target.key(key, false);
-
-            json releasedMods = json::array();
-            auto dropMod = [&](const char* flag, int code) {
-                if (a.value(flag, false) && target.ctx.keysPressed.contains(code)) {
-                    target.key(code, false);
-                    releasedMods.push_back(code);
-                }
-            };
-            dropMod("shift", SAPP_KEYCODE_LEFT_SHIFT);
-            dropMod("ctrl",  SAPP_KEYCODE_LEFT_CONTROL);
-            dropMod("alt",   SAPP_KEYCODE_LEFT_ALT);
-            dropMod("super", SAPP_KEYCODE_LEFT_SUPER);
-
-            return json{{"status", "ok"},
-                        {"modifiersReleased", releasedMods},
-                        {"heldKeys", internal::heldKeysJson(target.ctx)}};
         });
 
     // --- Node Tools ---
@@ -1368,49 +1459,6 @@ void registerStandardTools(Server& server) {
             return json{{"status", "ok"}, {"selected", nodeToJson(*n, 0, true)}};
         });
 
-    coreTool(server, "tc_set_node_members", "Set reflected members of a node — or one of its mods — from a JSON object (same encoding as tc_get_node_tree: Vec3 [x,y,z], Color [r,g,b,a], rotation in radians, derived rotationDeg in degrees, enums by label string). A derived member (e.g. globalPos or rotationDeg) is applied before its canonical member (pos or rotation), so when both are given the canonical one wins")
-        .level(ToolLevel::Control)
-        .arg<int>("window", "Positive Window ID; omit only with exactly one open window", false)
-        .arg<int>("id", "Instance id from tc_get_node_tree")
-        .arg<json>("members", "Member values to apply, e.g. {\"pos\":[10,20,0],\"visible\":true}")
-        .arg<std::string>("mod", "Mod short type name (e.g. \"LayoutMod\") to target a mod attached to the node instead of the node itself", false)
-        .bind([](const json& args) -> json {
-            auto& window = internal::InputTarget::targetWindow(args);
-            auto rootOwner = trussc::internal::WindowRequestAccess::context(window).rootNode.lock();
-            Node* root = rootOwner.get();
-            uint64_t id = args.at("id").get<uint64_t>();
-            Node* n = root ? root->findByInstanceId(id) : nullptr;
-            if (!n) {
-                return json{{"status", "error"}, {"message", "No node with id " + std::to_string(id)}};
-            }
-
-            JsonReadReflector r(args.at("members"));
-            json after;
-            if (args.contains("mod") && args.at("mod").is_string()) {
-                std::string modName = args.at("mod").get<std::string>();
-                Mod* mod = n->getModByTypeName(modName);
-                if (!mod) {
-                    return json{{"status", "error"},
-                                {"message", "No mod \"" + modName + "\" on node " + std::to_string(id)}};
-                }
-                mod->reflectMembers(r);
-                after = reflectToJson(*mod, true);
-            } else {
-                n->reflectMembers(r);
-                after = reflectToJson(*n, true);
-            }
-
-            json result{
-                {"status", "ok"},
-                {"applied", r.applied},
-                {"members", std::move(after)}
-            };
-            if (!r.skipped.empty()) result["skipped"] = r.skipped;
-            if (!r.readOnly.empty()) result["readOnly"] = r.readOnly;
-            auto unknown = r.unknownKeys();
-            if (!unknown.empty()) result["unknown"] = unknown;
-            return result;
-        });
 
 }
 

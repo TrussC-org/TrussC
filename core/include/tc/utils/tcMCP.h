@@ -318,6 +318,11 @@ inline void setDeferralOwner(const void* owner) { deferralState().owner = owner;
 std::vector<DeferredResponse>& deferredResponses();
 std::mutex& deferredResponsesMutex();
 
+// Log capture is owned by the running MCP server; callers are on the main thread.
+void startLogCapture();
+void stopLogCapture();
+json recentLogs(const json& args);
+
 } // namespace internal
 
 // Compatibility query for apps and supervisors that detect input control.
@@ -535,6 +540,7 @@ struct ToolArg {
     std::string type; // "string", "int", "float", "boolean", "object", "array"
     std::string description;
     bool required = true;
+    json items = nullptr; // Optional array element schema.
 };
 
 /// Tool metadata, required level and main-thread handler.
@@ -564,6 +570,7 @@ public:
                 schema["properties"][arg.name]["type"] = json::array({"string", "null"});
             if (arg.type == "string|integer")
                 schema["properties"][arg.name]["type"] = json::array({"string", "integer"});
+            if (!arg.items.is_null()) schema["properties"][arg.name]["items"] = arg.items;
             if (arg.required) {
                 schema["required"].push_back(arg.name);
             }
@@ -581,6 +588,7 @@ public:
     std::string description;
     std::function<std::string()> handler; // Returns content (text or base64)
     const void* owner = nullptr;   // see registrationOwner()
+    bool base64 = false; // Handler returns base64 binary content instead of text.
 };
 
 /// Add an initialize instruction section on the main thread, before or after server start.
@@ -627,6 +635,7 @@ public:
         Tool prepared = tool;
         prepared.owner = internal::registrationOwner();
         prepared.handler = ::trussc::internal::appOwnedCallback(tool.handler);
+        if (!tools_.count(tool.name)) toolOrder_.push_back(tool.name);
         tools_.insert_or_assign(tool.name, std::move(prepared));
     }
 
@@ -656,6 +665,7 @@ public:
             auto it = std::find_if(tools_.begin(), tools_.end(),
                 [owner](const auto& entry) { return entry.second.owner == owner; });
             if (it == tools_.end()) break;
+            std::erase(toolOrder_, it->first);
             auto retired = tools_.extract(it);
         }   // captures destroyed here
         for (;;) {
@@ -704,13 +714,16 @@ public:
 
 private:
     std::map<std::string, Tool> tools_;
+    std::vector<std::string> toolOrder_;
     std::map<std::string, Resource> resources_;
 
     std::string handleRequest(const json& req) {
         std::string method = req["method"];
         auto id = req.contains("id") ? req["id"] : json(json::value_t::discarded);
 
-        if (method == "initialize") {
+        if (method == "ping") {
+            return internal::makeResult(id, json::object());
+        } else if (method == "initialize") {
             return handleInitialize(req, id);
         } else if (method == "tools/list") {
             return handleToolsList(req, id);
@@ -729,15 +742,23 @@ private:
     }
 
     std::string handleInitialize(const json& req, const json& id) {
+        std::string version = "2025-06-18";
+        const auto params = req.find("params");
+        if (params != req.end() && params->is_object()) {
+            const auto requested = params->find("protocolVersion");
+            if (requested != params->end() && (*requested == "2025-06-18" ||
+                *requested == "2025-03-26" || *requested == "2024-11-05"))
+                version = requested->get<std::string>();
+        }
         json result = {
-            {"protocolVersion", "2024-11-05"},
+            {"protocolVersion", version},
             {"serverInfo", {
                 {"name", "TrussC App"},
                 {"version", getVersion()}
             }},
             {"capabilities", {
-                {"tools", {}},
-                {"resources", {}}
+                {"tools", json::object()},
+                {"resources", json::object()}
             }}
         };
         std::string instructions;
@@ -757,7 +778,8 @@ private:
 
     std::string handleToolsList(const json& req, const json& id) {
         json toolList = json::array();
-        for (const auto& [name, tool] : tools_) {
+        for (const auto& name : toolOrder_) {
+            const auto& tool = tools_.at(name);
             if (tool.level > getToolLevel() || (internal::healthOnly() && name != "tc_get_health")) continue;
             json entry = json::object();
             entry["name"] = tool.name;
@@ -771,12 +793,18 @@ private:
     }
 
     std::string handleToolsCall(const json& req, const json& id) {
-        auto params = req["params"];
-        std::string name = params["name"];
-        auto args = params["arguments"];
+        const auto params = req.find("params");
+        if (params == req.end() || !params->is_object())
+            return makeError(id, -32602, "params must be an object");
+        const auto toolName = params->find("name");
+        if (toolName == params->end() || !toolName->is_string())
+            return makeError(id, -32602, "name must be a string");
+        const std::string name = toolName->get<std::string>();
+        const auto args = params->value("arguments", json::object());
+        if (!args.is_object()) return internal::toolError(id, "arguments must be an object");
 
         if (tools_.find(name) == tools_.end()) {
-            return makeError(id, -32601, "Tool not found: " + name);
+            return makeError(id, -32602, "Tool not found: " + name);
         }
 
         const auto granted = getToolLevel();
@@ -801,6 +829,8 @@ private:
                     {"text", internal::dumpReply(content)}
                 }}}};
             }
+            if (content.is_object() && content.value("status", json()) == "error")
+                result["isError"] = true;
             return internal::makeResult(id, result);
         };
 
@@ -856,7 +886,7 @@ private:
         } catch (const internal::RequestRejected& e) {
             return makeError(id, -32000, e.what());
         } catch (const InputArgumentError& e) {
-            return makeError(id, -32602, e.what());
+            return internal::toolError(id, e.what());
         } catch (const AdmissionError&) {
             return makeError(id, -32000, "MCP admission limit exceeded");
         } catch (const std::bad_alloc&) {
@@ -876,7 +906,7 @@ private:
             entry["uri"] = res.uri;
             entry["name"] = res.name;
             entry["description"] = res.description;
-            entry["mimeType"] = res.mimeType.empty() ? nullptr : json(res.mimeType);
+            if (!res.mimeType.empty()) entry["mimeType"] = res.mimeType;
             resList.push_back(std::move(entry));
         }
         json result = json::object();
@@ -885,7 +915,13 @@ private:
     }
 
     std::string handleResourcesRead(const json& req, const json& id) {
-        std::string uri = req["params"]["uri"];
+        const auto params = req.find("params");
+        if (params == req.end() || !params->is_object())
+            return makeError(id, -32602, "params must be an object");
+        const auto resourceUri = params->find("uri");
+        if (resourceUri == params->end() || !resourceUri->is_string())
+            return makeError(id, -32602, "uri must be a string");
+        const std::string uri = resourceUri->get<std::string>();
         if (internal::healthOnly())
             return makeError(id, -32000, "Resources require an explicit code opt-in (health only)");
 
@@ -899,7 +935,7 @@ private:
                 {"uri", uri},
                 {"mimeType", resources_[uri].mimeType}
             };
-            resourceContent["text"] = content;
+            resourceContent[resources_[uri].base64 ? "blob" : "text"] = content;
             return internal::makeResult(id, {{"contents", {resourceContent}}});
 
         } catch (const std::exception& e) {
@@ -1145,10 +1181,6 @@ TC_PLATFORMS("macos,windows,linux,ios,android") inline void processHttpQueue() {
                 ds.target = nullptr;
                 continue;
             }
-            if (result.empty()) {
-                // Return empty JSON-RPC response for notifications
-                result = "{}";
-            }
             internal::completeResponse(req.response, [result = std::move(result)]() { return result; });
         } catch (const std::bad_alloc&) {
             internal::deferralState().hasEnvelope = false;
@@ -1365,7 +1397,13 @@ public:
         return *this;
     }
 
-    /// Register the main-thread resource text producer.
+    /// Mark the handler output as base64 binary content for the MCP blob field.
+    ResourceBuilder& base64(bool enabled = true) {
+        res_.base64 = enabled;
+        return *this;
+    }
+
+    /// Register the main-thread resource text or base64 producer.
     void bind(std::function<std::string()> func) {
         res_.handler = func;
         internal::Server::instance().registerResource(res_);

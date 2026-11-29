@@ -36,6 +36,115 @@ bool callable(const std::string& name) {
     return reply.contains("result") && !reply["result"].value("isError", false);
 }
 
+void logs() {
+    const auto consoleLevel = getLogger().getConsoleLogLevel();
+    setConsoleLogLevel(LogLevel::Silent);
+    mcp::internal::startLogCapture();
+    auto read = [](json args = json::object()) {
+        const auto reply = request("tools/call", {{"name", "tc_get_logs"}, {"arguments", args}});
+        return json::parse(reply["result"]["content"][0]["text"].get<std::string>());
+    };
+    for (int i = 0; i < 2005; ++i) logNotice(i < 5 ? "Evicted" : i == 5 ? "Oldest" : "Ring") << i;
+    check("log default last is 50", read()["entries"].size() == 50);
+    auto result = read({{"last", 500}});
+    check("log ring wraps at 2000 and counts dropped entries", result["dropped"] == 5 &&
+          result["lastSeq"] == 2005 && result["entries"].size() == 500 &&
+          result["entries"].front()["seq"] == 1506);
+    check("log ring retains exactly the newest 2000 entries",
+          read({{"module", "Evicted"}})["entries"].empty() &&
+          read({{"module", "Oldest"}})["entries"].size() == 1);
+    const auto wrapped = read({{"contains", "Ring"}, {"since", 0}, {"last", 500}, {"context", 20}});
+    check("last limits matching lines, context may add older lines", wrapped["entries"].size() == 520);
+    mcp::internal::stopLogCapture();
+    logError("Absent") << "not captured";
+    check("stopped log capture releases ring", read()["entries"].empty() && read()["lastSeq"] == 0);
+    mcp::internal::startLogCapture();
+    logVerbose("Shader") << "before";
+    logError("Shader") << "Compile FAILED";
+    logNotice("Other") << "middle";
+    logWarning("Shader") << "missing file";
+    logVerbose("Other") << "after";
+    check("default log level excludes verbose", read()["entries"].size() == 3);
+    check("error minimum filters warnings", read({{"level", "error"}})["entries"].size() == 1);
+    check("warning minimum includes errors", read({{"level", "warning"}})["entries"].size() == 2);
+    check("verbose minimum includes all lines", read({{"level", "verbose"}})["entries"].size() == 5);
+    check("module filter is exact", read({{"module", "shader"}})["entries"].empty() &&
+          read({{"module", "Shader"}})["entries"].size() == 2);
+    check("contains searches module and message without case", read({{"contains", "sHaDeR"}})["entries"].size() == 2 &&
+          read({{"contains", "fAiLeD"}})["entries"].size() == 1 &&
+          read({{"contains", ".*"}})["entries"].empty());
+    result = read({{"module", "Shader"}, {"level", "warning"}, {"context", 1}});
+    check("overlapping context merges without duplicates", result["entries"].size() == 5 &&
+          result["entries"][0]["context"] == true && result["entries"][1]["context"] == false &&
+          result["entries"][2]["context"] == true && result["entries"][3]["context"] == false);
+    check("last selects newest matching lines", read({{"last", 1}})["entries"][0]["seq"] == 4);
+    const auto cursor = read()["lastSeq"];
+    logError("Shader") << "new";
+    result = read({{"since", cursor}, {"context", 20}});
+    check("since pages strictly after cursor including context", result["entries"].size() == 1 &&
+          result["entries"][0]["seq"] == 6 && read({{"since", result["lastSeq"]}})["entries"].empty());
+    result = read({{"since", uint64_t(9223372036854775808ULL)}});
+    check("unsigned since above INT64_MAX returns no entries without error",
+          result.contains("entries") && result["entries"].empty() && !result.contains("status"));
+    for (auto args : {json{{"last", 501}}, json{{"last", 0}}, json{{"context", 21}},
+                      json{{"context", -1}}, json{{"level", "fatal"}}, json{{"since", -1}},
+                      json{{"last", uint64_t(4294967297)}}, json{{"context", 1.5}},
+                      json{{"since", 1.5}}, json{{"last", "50"}}}) {
+        const auto reply = request("tools/call", {{"name", "tc_get_logs"}, {"arguments", args}});
+        check("invalid log limits return tool errors", reply["result"].value("isError", false));
+    }
+    logError("Tail") << std::string(5000, 'a') << "searchable tail";
+    result = read({{"contains", "searchable tail"}});
+    check("log search uses full messages before reply truncation", result["entries"].size() == 1 &&
+          result["entries"][0]["message"].get<std::string>().size() == 4096);
+    const std::string large(10000, '\x01');
+    const auto beforeLarge = read()["lastSeq"].get<uint64_t>();
+    for (int i = 0; i < 100; ++i) logError("Large") << large;
+    result = read({{"last", 500}});
+    const auto reply = request("tools/call", {{"name", "tc_get_logs"}, {"arguments", {{"last", 500}}}});
+    check("log reply is bounded after nested JSON escaping", reply.dump().size() < 256 * 1024 + 1024 &&
+          result["entries"].size() < 100 && result["entries"].back()["message"].get<std::string>().size() == 4096);
+    std::set<uint64_t> returned;
+    for (const auto& entry : result["entries"]) returned.insert(entry["seq"].get<uint64_t>());
+    bool cursorRetainsMatches = returned.count(beforeLarge + 100) != 0;
+    for (uint64_t seq = beforeLarge + 1; seq <= beforeLarge + 100; ++seq)
+        if (!returned.count(seq)) cursorRetainsMatches &= result["lastSeq"].get<uint64_t>() < seq;
+    check("clipped reply keeps newest matches and cursor does not skip omitted matches", cursorRetainsMatches);
+    logError("UTF8") << std::string(4095, 'a') << "日本語";
+    check("message truncation preserves UTF-8", read({{"last", 1}})["entries"][0]["message"].get<std::string>().size() == 4095);
+    logError("UTF8") << std::string(4093, 'a') << "😀";
+    check("four-byte UTF-8 truncation does not fabricate a replacement character",
+          read({{"last", 1}})["entries"][0]["message"].get<std::string>() == std::string(4093, 'a'));
+    logError("Bytes") << std::string(4096, '\xff');
+    check("invalid log bytes follow MCP replacement within the message bound",
+          read({{"last", 1}})["entries"][0]["message"].get<std::string>().size() <= 4096);
+    mcp::internal::stopLogCapture();
+    mcp::internal::startLogCapture();
+    logError("Shader") << "Compile FAILED";
+    for (int i = 0; i < 20; ++i) logVerbose("Worker") << std::string(4096, '\\');
+    result = read({{"level", "error"}, {"module", "Shader"}, {"context", 20}, {"last", 1}});
+    bool contextOrdered = true;
+    for (size_t i = 1; i < result["entries"].size(); ++i)
+        contextOrdered &= result["entries"][i - 1]["seq"].get<uint64_t>() < result["entries"][i]["seq"].get<uint64_t>();
+    check("reply clipping reserves room for the match before verbose context",
+          !result["entries"].empty() && result["entries"][0]["message"] == "Compile FAILED" &&
+          result["entries"][0]["context"] == false && result["entries"].size() > 1 &&
+          result["entries"].size() < 21 && contextOrdered && result["entries"].back()["seq"] == 21);
+    mcp::internal::stopLogCapture();
+    mcp::internal::startLogCapture();
+    auto emit = [] { for (int i = 0; i < 100; ++i) logNotice("Worker") << i; };
+    std::thread first(emit), second(emit);
+    first.join();
+    second.join();
+    result = read({{"last", 500}});
+    bool ordered = result["entries"].size() == 200;
+    for (size_t i = 0; i < result["entries"].size(); ++i)
+        ordered &= result["entries"][i]["seq"] == i + 1;
+    check("log listener captures worker threads with unique ordered sequences", ordered);
+    mcp::internal::stopLogCapture();
+    setConsoleLogLevel(consoleLevel);
+}
+
 #ifndef __EMSCRIPTEN__
 // Display-test modes exercise startup after the main App has run setup().
 bool grantInSetup = false;
@@ -205,14 +314,28 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     mcp::tool("tc_get_health", "replacement").bind(handler);
     check("reserved prefix logs errors without throwing", rejectedLogs == 2);
     check("reserved prefix is not registered", !mcp::hasTool("tc_rejected"));
-    check("rejected replacement does not run", callable("tc_get_health") && invoked == 0);
+    const auto healthReply = call("tc_get_health");
+    const auto healthContent = json::parse(healthReply["result"]["content"][0]["text"].get<std::string>());
+    // Health may report no Window; its metadata still identifies the core handler.
+    check("rejected replacement does not run", healthContent.contains("pid") &&
+          healthContent.contains("buildKind") && invoked == 0);
     check("tcx prefix is allowed", callable("tcx_probe"));
 
     const std::set<std::string> controls = {"tc_quit", "tc_mouse_move", "tc_mouse_press",
         "tc_mouse_release", "tc_mouse_click", "tc_mouse_scroll", "tc_key_press",
-        "tc_key_release", "tc_select_node", "tc_set_node_members"};
+        "tc_key_release", "tc_type_text", "tc_select_node", "tc_set_node_members"};
     mcp::setToolLevel(mcp::ToolLevel::Control);
     const auto all = listed();
+    std::vector<std::string> ordered;
+    const auto orderedReply = request("tools/list");
+    for (const auto& entry : orderedReply["result"]["tools"])
+        if (entry["name"].get<std::string>().starts_with("tc_")) ordered.push_back(entry["name"]);
+    const std::vector<std::string> first = {"tc_get_screenshot", "tc_get_node_tree", "tc_get_logs", "tc_list_windows",
+        "tc_mouse_move", "tc_mouse_press", "tc_mouse_release", "tc_mouse_click", "tc_mouse_scroll",
+        "tc_key_press", "tc_key_release", "tc_type_text", "tc_set_node_members"};
+    check("standard tools begin with inspection and actions in registration order",
+          ordered.size() >= first.size() && std::equal(first.begin(), first.end(), ordered.begin()));
+
     for (auto grant : {mcp::ToolLevel::Public, mcp::ToolLevel::ReadOnly, mcp::ToolLevel::Control,
                        mcp::ToolLevel::ReadOnly, mcp::ToolLevel::Public}) {
         mcp::setToolLevel(grant);
@@ -222,13 +345,12 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
         const std::string appSections = "App first.\n\nApp second.\n\nGuest section.";
         std::string expected = appSections;
         if (grant != mcp::ToolLevel::Public) {
-            expected = "This is a TrussC app.\n"
-                       "Start with tc_get_health to check app health.\n"
-                       "Check visuals with tc_save_screenshot.\n";
-            expected += grant == mcp::ToolLevel::Control
-                ? "tc_mouse_* and tc_key_* drive the real app.\nToolLevel Control allows inspection, input, and scene changes.\n"
-                : "ToolLevel ReadOnly allows inspection of app state and visuals.\n";
-            expected += "Look up TrussC APIs with the TrussC docs MCP (trussc_search) instead of guessing from openFrameworks.\n\n" + appSections;
+            expected = "TrussC app (C++ creative-coding framework, openFrameworks-like, namespace tc). Tool results are JSON text or image content; failures carry isError and a message.\n"
+                "Look: tc_get_screenshot returns the next rendered frame as an image (use width=512, format \"jpg\" while iterating). tc_save_screenshot only writes a file. tc_get_node_tree shows the live scene: the default depth is 2; drill in by id. tc_get_logs shows errors the screen can't (shader compile errors, missing files).\n";
+            if (grant == mcp::ToolLevel::Control)
+                expected += "Act: tc_mouse_*, tc_key_* and tc_type_text inject real input events; tc_set_node_members changes a node's live values without a rebuild (not saved to source). After each action take tc_get_screenshot again; it captures the next rendered frame.\n";
+            expected += "Units: input coordinates and tc_list_windows width/height use app window units, origin top-left (points by default, pixels in pixel-perfect mode); rotation in radians (rotationDeg in degrees); colors RGBA 0-1.\n"
+                "Nothing here edits source code. If a trussc_search tool is available, use it for TrussC API questions instead of guessing from openFrameworks.\n\n" + appSections;
         }
         check("instructions match level, default first, app sections in order", instructions == expected);
         check("user tool defaults to Public", names.count("public_probe") && callable("public_probe"));
@@ -263,6 +385,8 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
         {"jsonrpc", "2.0"}, {"id", "level-test"}, {"result", expectedResult}});
     check("ReadOnly core status callable", callable("tc_get_status"));
     check("ReadOnly core alerts callable", callable("tc_get_alerts"));
+    check("ReadOnly logs callable", callable("tc_get_logs"));
+    logs();
     mcp::tool("registered_later", "").level(mcp::ToolLevel::Control).bind(handler);
     check("register after setting level stays hidden", !listed().count("registered_later") && !callable("registered_later"));
     mcp::setToolLevel(mcp::ToolLevel::Control);

@@ -925,6 +925,9 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     }
     check("server bound to a port", port > 0);
     if (port <= 0) return 1;
+    logError("LogLifecycle") << "captured while running";
+    check("running MCP server captures existing logger events",
+          mcp::internal::recentLogs({{"module", "LogLifecycle"}})["entries"].size() == 1);
     const string p = to_string(port);
 
     // The port line is delivered synchronously before startHttpServer returns.
@@ -981,6 +984,27 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
         auto expectStatus = [&](const string& name, const httplib::Result& response, int expected) {
             check(name, status(response) == expected, to_string(status(response)));
         };
+
+        auto notification = cli.Post("/mcp", R"({"jsonrpc":"2.0","method":"notifications/initialized"})", "application/json");
+        check("notification -> 202 without body", notification && notification->status == 202 && notification->body.empty());
+        expectStatus("GET /mcp -> 405", cli.Get("/mcp"), 405);
+        expectStatus("DELETE /mcp -> 405", cli.Delete("/mcp"), 405);
+        expectStatus("GET /mcp rebinding Host -> 403", cli.Get("/mcp", httplib::Headers{{"Host", "evil.example"}}), 403);
+        expectStatus("DELETE /mcp foreign Origin -> 403", cli.Delete("/mcp", httplib::Headers{{"Origin", "http://evil.example"}}), 403);
+        const httplib::Headers emptyBody{{"Content-Length", "0"}};
+        expectStatus("GET /mcp Content-Length: 0 -> 405", cli.Get("/mcp", emptyBody), 405);
+        expectStatus("DELETE /mcp Content-Length: 0 -> 405", cli.Delete("/mcp", emptyBody), 405);
+        for (const auto& method : {"GET", "DELETE"}) {
+            httplib::Request request;
+            request.method = method;
+            request.path = "/mcp";
+            request.headers = emptyBody;
+            request.set_header("Host", "evil.example");
+            expectStatus(string(method) + " /mcp Content-Length: 0 bad Host -> 403", cli.send(request), 403);
+            request.headers = emptyBody;
+            request.set_header("Origin", "http://evil.example");
+            expectStatus(string(method) + " /mcp Content-Length: 0 bad Origin -> 403", cli.send(request), 403);
+        }
 
         // Content-Type
         expectStatus("Content-Type text/plain -> 415", post({}, "text/plain"), 415);
@@ -1073,6 +1097,9 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     }
     worker.join();
     mcp::stopHttpServer();
+    logError("LogLifecycle") << "not captured after stop";
+    check("stopping MCP server releases log capture",
+          mcp::internal::recentLogs(json::object())["entries"].empty());
     logListener.disconnect();
 
     testPortInUse();

@@ -5667,7 +5667,7 @@ std::string Xml::toString(const std::string & indent = std::string("  ")) const 
 ```cpp
 ```
 
-### mcp::Resource — Holds a URI-addressed MCP resource's metadata and text producer.
+### mcp::Resource — Holds a URI-addressed MCP resource's metadata and content producer.
 
 ```cpp
 ```
@@ -5675,7 +5675,8 @@ std::string Xml::toString(const std::string & indent = std::string("  ")) const 
 ### mcp::ResourceBuilder — Builds an MCP resource registration through chained calls.
 
 ```cpp
-void mcp::ResourceBuilder::bind(std::function<std::string ()> func)  // Registers the resource's text producer.
+ResourceBuilder & mcp::ResourceBuilder::base64(bool enabled = true)  // Marks resource output as base64 binary content for the MCP blob field.
+void mcp::ResourceBuilder::bind(std::function<std::string ()> func)  // Registers the resource's content producer.
 ResourceBuilder & mcp::ResourceBuilder::desc(const std::string & d)  // Sets the resource description.
 ResourceBuilder & mcp::ResourceBuilder::mime(const std::string & m)  // Sets the resource MIME type.
 ```
