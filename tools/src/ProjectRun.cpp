@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <random>
 #include <sstream>
 #include <stdexcept>
 #ifdef __linux__
@@ -251,11 +252,18 @@ Result run(const RunInput& input, const LogCallback& callback, CancelHandle* can
                     options.inheritOutput = input.inheritOutput;
                     if (input.monitor && buildInput.mcp && input.session.empty()) {
                         const int port = RunMonitor::choosePort();
-                        options.spawned = [monitor = input.monitor, port](int64_t pid) { monitor->start(pid, port); };
+                        random_device random;
+                        string token;
+                        for (int i = 0; i < 16; ++i) {
+                            const auto byte = random() & 0xff;
+                            token += "0123456789abcdef"[byte >> 4];
+                            token += "0123456789abcdef"[byte & 0xf];
+                        }
+                        options.spawned = [monitor = input.monitor, port, token](int64_t pid) { monitor->start(pid, port, token); };
                         options.gracefulStop = [monitor = input.monitor] { return monitor->quit(); };
                         if (port > 0) {
                             options.environment = {{"TRUSSC_MCP_PORT", to_string(port)},
-                                {"TRUSSC_MCP_HOST", "127.0.0.1"}, {"TRUSSC_MCP_TOKEN", ""}, {"TRUSSC_MCP", "1"}};
+                                {"TRUSSC_MCP_HOST", "127.0.0.1"}, {"TRUSSC_MCP_TOKEN", token}, {"TRUSSC_MCP", "1"}};
                         }
                     }
                     auto launch = [&](const vector<string>& argv) {

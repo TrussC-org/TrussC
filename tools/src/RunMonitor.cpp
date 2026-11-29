@@ -44,9 +44,10 @@ int RunMonitor::choosePort() {
     reservation.stop();
     return port;
 }
-void RunMonitor::start(int64_t pid, int port) {
+void RunMonitor::start(int64_t pid, int port, const std::string& token) {
     pid_ = pid;
     port_ = port;
+    token_ = token;
     worker_ = std::thread([this] { poll(); });
 }
 void RunMonitor::finish() {
@@ -69,7 +70,7 @@ Json RunMonitor::call(const char* name) {
     client.set_max_timeout(1000);
     const Json request = {{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/call"},
         {"params", {{"name", name}, {"arguments", Json::object()}}}};
-    auto response = client.Post("/mcp", request.dump(), "application/json");
+    auto response = client.Post("/mcp", {{"Authorization", "Bearer " + token_}}, request.dump(), "application/json");
     if (!response || response->status != 200) return {};
     try {
         const auto reply = Json::parse(response->body);
@@ -110,7 +111,7 @@ bool RunMonitor::quit() {
 }
 void RunMonitor::poll() {
     const auto started = std::chrono::steady_clock::now();
-    auto nextHealth = started, nextStatus = started;
+    auto nextHealth = started;
     while (!done_) {
         const auto now = std::chrono::steady_clock::now();
         const double time = std::chrono::duration<double>(now - started).count();
@@ -118,7 +119,7 @@ void RunMonitor::poll() {
             std::lock_guard requestLock(requestMutex_);
             if (done_) break;
             const bool connected = health(time);
-            if (now >= nextStatus) {
+            {
                 const auto status = connected ? call("tc_get_status") : Json{};
                 std::lock_guard dataLock(dataMutex_);
                 data_.values = Json::array();
@@ -144,7 +145,6 @@ void RunMonitor::poll() {
                         it = data_.graphs.erase(it);
                     else ++it;
                 }
-                nextStatus = now + std::chrono::seconds(3);
             }
         }
         nextHealth += std::chrono::seconds(1);

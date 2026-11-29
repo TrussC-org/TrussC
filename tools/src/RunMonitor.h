@@ -6,6 +6,7 @@
 #include <map>
 #include <mutex>
 #include <optional>
+#include <string>
 #include <thread>
 
 namespace projectOps {
@@ -25,7 +26,7 @@ class RunMonitor {
 public:
     ~RunMonitor();
     static int choosePort();
-    void start(int64_t pid, int port);
+    void start(int64_t pid, int port, const std::string& token);
     void finish();
     bool quit(); // Serialized with polling; bounded, worker-thread use only.
     MonitorSnapshot snapshot() const;
@@ -41,6 +42,7 @@ private:
     MonitorSnapshot data_;
     int64_t pid_ = 0;
     int port_ = 0;
+    std::string token_;
     bool verified_ = false;
 };
 // Pure history operations also used by headless tests.

@@ -59,17 +59,34 @@ int main() {
             subprocess.run([str(driver)], check=True)
 
     def test_client_and_history(self):
+        production = (ROOT / "tools/src/ProjectRun.cpp").read_text(encoding="utf-8")
+        setup = production.split("                    if (input.monitor && buildInput.mcp && input.session.empty()) {", 1)[1]
+        setup = setup.split("                    auto launch =", 1)[0]
         with tempfile.TemporaryDirectory(prefix="run-monitor-") as temporary:
             source = Path(temporary) / "test.cpp"
             source.write_text(r'''
 #include "RunMonitor.h"
+#include "ProjectOps.h"
 #include <impl/httplib.h>
+#include <algorithm>
 #include <cassert>
 #include <chrono>
 #include <functional>
 #include <iostream>
+#include <random>
 using namespace projectOps;
 using Json = nlohmann::json;
+ProcessOptions prepareMonitor(std::shared_ptr<RunMonitor> monitor) {
+    using namespace std;
+    RunInput input;
+    input.monitor = monitor;
+    BuildInput buildInput;
+    buildInput.mcp = true;
+    ProcessOptions options;
+    if (input.monitor && buildInput.mcp && input.session.empty()) {
+''' + setup + r'''
+    return options;
+}
 bool until(const std::function<bool()>& condition) {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
     while (!condition()) {
@@ -90,10 +107,36 @@ int main() {
     for (int i = 0; i <= 90; ++i) appendMonitorPoint(flat, i, 42.0);
     for (int i = 0; i <= 20; ++i) appendMonitorPoint(brief, i, double(i));
     assert(!monitorGrowth(flat) && !monitorGrowth(brief));
+    auto owned = std::make_shared<RunMonitor>();
+    auto second = std::make_shared<RunMonitor>();
+    const auto options = prepareMonitor(owned);
+    const auto secondOptions = prepareMonitor(second);
+    if (options.environment.empty() || secondOptions.environment.empty()) {
+        std::cerr << "loopback bind unavailable\n";
+        return 77;
+    }
+    for (const auto* settings : {&options, &secondOptions}) {
+        const auto& token = settings->environment.at("TRUSSC_MCP_TOKEN");
+        assert(token.size() == 32);
+        assert(std::all_of(token.begin(), token.end(), [](char ch) {
+            return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f');
+        }));
+        assert(settings->environment.at("TRUSSC_MCP_HOST") == "127.0.0.1");
+        assert(settings->environment.at("TRUSSC_MCP") == "1");
+    }
+    assert(options.environment.at("TRUSSC_MCP_TOKEN") != secondOptions.environment.at("TRUSSC_MCP_TOKEN"));
+    std::string expectedToken = options.environment.at("TRUSSC_MCP_TOKEN");
     httplib::Server server;
     std::atomic<bool> wrongPid{true}, failing{false}, hanging{false};
     std::atomic<int> statuses{0}, quits{0}, active{0}, peak{0};
+    std::atomic<int> rejected{0}, accepted{0};
     server.Post("/mcp", [&](const httplib::Request& request, httplib::Response& response) {
+        if (request.get_header_value("Authorization") != "Bearer " + expectedToken) {
+            ++rejected;
+            response.status = 401;
+            return;
+        }
+        ++accepted;
         int count = ++active;
         peak.store((std::max)(peak.load(), count));
         const auto rpc = Json::parse(request.body);
@@ -115,12 +158,18 @@ int main() {
         response.set_content(result.dump(), "application/json");
         --active;
     });
-    const int port = RunMonitor::choosePort();
+    const int port = std::stoi(options.environment.at("TRUSSC_MCP_PORT"));
     if (port <= 0) { std::cerr << "loopback bind unavailable\n"; return 77; }
     assert(server.bind_to_port("127.0.0.1", port));
     std::thread listener([&] { server.listen_after_bind(); });
-    RunMonitor monitor;
-    monitor.start(123, port);
+    httplib::Client probe("127.0.0.1", port);
+    const auto missing = probe.Post("/mcp", "{}", "application/json");
+    assert(missing && missing->status == 401);
+    const auto wrong = probe.Post("/mcp", {{"Authorization", "Bearer " + secondOptions.environment.at("TRUSSC_MCP_TOKEN")}},
+                                  "{}", "application/json");
+    assert(wrong && wrong->status == 401 && rejected == 2 && accepted == 0);
+    auto& monitor = *owned;
+    options.spawned(123);
     assert(until([&] { return monitor.snapshot().state == MonitorSnapshot::State::Unavailable; }));
     assert(statuses == 0 && !monitor.quit() && quits == 0);
     wrongPid = false;
@@ -130,7 +179,15 @@ int main() {
     assert(snapshot.firstMemory == 10 && snapshot.lowestFps == 42.5 && snapshot.queue == 7);
     assert(snapshot.graphs.at("wave").back().value == -2);
     assert(snapshot.values.at(0)["name"] == "scene");
-    assert(monitor.quit() && quits == 1);
+    const auto statusStart = std::chrono::steady_clock::now();
+    const int initialStatuses = statuses;
+    assert(until([&] { return statuses >= initialStatuses + 3; }));
+    assert(std::chrono::steady_clock::now() - statusStart < std::chrono::milliseconds(3800));
+    snapshot = monitor.snapshot();
+    const auto& wave = snapshot.graphs.at("wave");
+    assert(wave.size() >= 4);
+    assert(wave.back().time - wave[wave.size() - 2].time < 1.5);
+    assert(options.gracefulStop() && quits == 1);
     failing = true;
     assert(until([&] { return !monitor.snapshot().memory.back().value; }));
     assert(!monitor.quit() && quits == 1);
@@ -148,6 +205,19 @@ int main() {
     assert(snapshot.firstMemory == 10 && snapshot.lastMemory == 10 && snapshot.lowestFps == 42.5);
     server.stop();
     listener.join();
+    assert(rejected == 2 && accepted > 0);
+    expectedToken = secondOptions.environment.at("TRUSSC_MCP_TOKEN");
+    const int secondPort = std::stoi(secondOptions.environment.at("TRUSSC_MCP_PORT"));
+    assert(secondPort > 0 && server.bind_to_port("127.0.0.1", secondPort));
+    std::thread secondListener([&] { server.listen_after_bind(); });
+    const int firstAccepted = accepted;
+    secondOptions.spawned(123);
+    assert(until([&] { return second->snapshot().state == MonitorSnapshot::State::Connected; }));
+    assert(secondOptions.gracefulStop() && quits == 2);
+    second->finish();
+    server.stop();
+    secondListener.join();
+    assert(rejected == 2 && accepted > firstAccepted);
 }
 ''', encoding="utf-8")
             driver = Path(temporary) / "driver"

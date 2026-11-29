@@ -130,6 +130,7 @@ class HubApp : public App {
     bool home = true, mcp = true, showDetails = false, failed = false, dialogOpen = false;
     bool pathSelected = false, monitor = false, followLatest = true, closing = false;
     std::shared_ptr<projectOps::RunMonitor> runMonitor;
+    std::map<std::string, std::pair<double, double>> graphRanges;
     double copiedUntil = 0;
     ImVec2 copiedPosition;
     void copyText(const std::string& value) {
@@ -295,6 +296,7 @@ class HubApp : public App {
         input.build.update = updateInput();
         input.build.mcp = mcp;
         runMonitor = mcp && !buildOnly ? std::make_shared<projectOps::RunMonitor>() : nullptr;
+        graphRanges.clear();
         input.monitor = runMonitor;
         input.build.progress = [this](const BuildOutputFilter::Progress& progress) {
             std::lock_guard<std::mutex> lock(logMutex);
@@ -602,78 +604,119 @@ class HubApp : public App {
         std::snprintf(buffer, sizeof(buffer), "%.1f", *value);
         return buffer;
     }
-    void graph(const std::string& name, const projectOps::MonitorSeries& series, double elapsed) {
+    enum class GraphMetric { Memory, Fps, User };
+    void graph(const std::string& name, const projectOps::MonitorSeries& series, double elapsed,
+               GraphMetric metric, std::optional<double> growth = {}) {
         const auto latest = series.empty() ? std::nullopt : series.back().value;
-        ImGui::TextUnformatted((name + "  " + sampleText(latest)).c_str());
+        const float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
+        ImGui::TextColored(theme().palette.textDim, "%s", name.c_str());
+        if (growth) {
+            ImGui::SameLine();
+            ImGui::BeginGroup();
+            ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
+            char rate[96];
+            std::snprintf(rate, sizeof(rate), "+%.1f MB/min %s", *growth, text("monitor.growth_period"));
+            gui2::warningBadge(rate);
+            ImGui::PopFont();
+            ImGui::EndGroup();
+        }
+        const auto value = sampleText(latest);
+        ImGui::SameLine(right - ImGui::CalcTextSize(value.c_str()).x);
+        ImGui::TextUnformatted(value.c_str());
         const auto origin = ImGui::GetCursorScreenPos();
-        const ImVec2 size(ImGui::GetContentRegionAvail().x, 25);
+        const ImVec2 size(ImGui::GetContentRegionAvail().x, 44);
         ImGui::InvisibleButton(("##plot-" + name).c_str(), size);
         auto* draw = ImGui::GetWindowDrawList();
         draw->AddRectFilled(origin, ImVec2(origin.x + size.x, origin.y + size.y),
-            ImGui::GetColorU32(theme().palette.inset), theme().shape.insetRounding);
+            ImGui::GetColorU32(theme().palette.light ? theme().palette.inset : theme().palette.insetHovered),
+            theme().shape.insetRounding);
         std::optional<double> lowValue, highValue;
         for (const auto& point : series) if (point.value) {
             lowValue = lowValue ? (std::min)(*lowValue, *point.value) : *point.value;
             highValue = highValue ? (std::max)(*highValue, *point.value) : *point.value;
         }
-        const double lo = lowValue.value_or(0);
-        const double hi = (std::max)(lo + 1, highValue.value_or(1));
+        double lo = 0, hi = 0;
+        if (metric == GraphMetric::Fps) hi = (std::max)(60.0, std::ceil(highValue.value_or(0) / 30) * 30);
+        else if (metric == GraphMetric::Memory) hi = (std::max)(50.0, std::ceil(highValue.value_or(0) * 1.25 / 50) * 50);
+        else {
+            lo = (std::min)(0.0, lowValue.value_or(0));
+            hi = highValue.value_or(0);
+            const double pad = hi > lo ? (hi - lo) * .1 : (std::max)(.1, std::abs(hi) * .1);
+            lo -= pad;
+            hi += pad;
+            auto [it, inserted] = graphRanges.try_emplace(name, lo, hi);
+            if (!inserted) {
+                it->second.first = (std::min)(it->second.first, lo);
+                it->second.second = (std::max)(it->second.second, hi);
+            }
+            lo = it->second.first;
+            hi = it->second.second;
+        }
+        const auto y = [&](double v) { return origin.y + size.y - 6 - float((v - lo) / (hi - lo)) * (size.y - 12); };
+        if (metric == GraphMetric::Fps) for (double guide : {30.0, 60.0})
+            draw->AddLine(ImVec2(origin.x + 6, y(guide)), ImVec2(origin.x + size.x - 6, y(guide)),
+                ImGui::GetColorU32(theme().palette.graphGuide), 1);
         bool previousValid = false;
         ImVec2 previous;
         const double end = (std::max)(1.0, elapsed);
         const double span = (std::min)(120.0, end);
         for (const auto& point : series) {
             if (!point.value) { previousValid = false; continue; }
-            const ImVec2 position(origin.x + 4 + float((point.time - end + span) / span) * (size.x - 8),
-                origin.y + size.y - 3 - float((*point.value - lo) / (std::max)(1.0, hi - lo)) * (size.y - 6));
+            const ImVec2 position(origin.x + 6 + float((point.time - end + span) / span) * (size.x - 12), y(*point.value));
             if (previousValid) draw->AddLine(previous, position, ImGui::GetColorU32(theme().palette.accent), 2);
             else draw->AddCircleFilled(position, 2, ImGui::GetColorU32(theme().palette.accent));
             previous = position;
             previousValid = true;
         }
+        const float fontSize = ImGui::GetFontSize() * theme().shape.captionScale;
+        const auto maximum = sampleText(highValue), minimum = sampleText(lowValue);
+        draw->AddText(ImGui::GetFont(), fontSize, ImVec2(origin.x + 6, origin.y + 2),
+            ImGui::GetColorU32(theme().palette.textDim), maximum.c_str());
+        const auto captionSize = ImGui::GetFont()->CalcTextSizeA(fontSize, FLT_MAX, 0, minimum.c_str());
+        draw->AddText(ImGui::GetFont(), fontSize,
+            ImVec2(origin.x + size.x - 6 - captionSize.x, origin.y + size.y - fontSize - 2),
+            ImGui::GetColorU32(theme().palette.textDim), minimum.c_str());
     }
-    void monitorGraphs() {
+    void monitorGraphs(bool wide = false) {
         if (!runMonitor) { caption("monitor.off"); return; }
         const auto data = runMonitor->snapshot();
         using State = projectOps::MonitorSnapshot::State;
         const char* state = data.state == State::Connected ? "monitor.connected" :
             data.state == State::Unavailable ? "monitor.unavailable" :
             data.state == State::Exited ? "monitor.exited" : "monitor.connecting";
-        // Keep the console available even when an app publishes many graphs.
+        const auto color = data.state == State::Connected ? theme().palette.success :
+            data.state == State::Unavailable ? theme().palette.failure :
+            data.state == State::Exited ? theme().palette.textDim : theme().palette.warning;
         const float lineHeight = ImGui::GetTextLineHeight();
-        const float rowsHeight = float(2 + data.graphs.size()) * (lineHeight + 31)
-            + float(3 + data.values.size()) * (lineHeight + 3) + theme().shape.cardPadding.y * 2 + 10;
-        const float height = (std::min)(rowsHeight,
+        const float rowsHeight = float(2 + data.graphs.size()) * (lineHeight + 50)
+            + float(5 + data.values.size()) * (lineHeight + 3) + theme().shape.cardPadding.y * 2 + 10;
+        const float height = wide ? ImGui::GetContentRegionAvail().y : (std::min)(rowsHeight,
             (std::max)(120.0f, ImGui::GetContentRegionAvail().y - 150));
         beginCard("##monitor-graphs", height);
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 3));
-        ImGui::TextUnformatted(text(state));
-        if (data.lastSample && data.state != State::Exited) {
+        sectionHeader("monitor.health");
+        const auto dot = ImGui::GetCursorScreenPos();
+        ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(dot.x + 4, dot.y + lineHeight * .5f), 4, ImGui::GetColorU32(color));
+        ImGui::Dummy(ImVec2(8, lineHeight));
+        ImGui::SameLine();
+        ImGui::TextColored(color, "%s", text(state));
+        if (data.lastSample && data.state != State::Exited && data.elapsed - *data.lastSample > 3) {
             ImGui::SameLine();
-            ImGui::TextDisabled("%s %.0fs", text("monitor.sample_age"), (std::max)(0.0, data.elapsed - *data.lastSample));
+            ImGui::TextColored(theme().palette.warning, "%s %.0fs", text("monitor.sample_age"), data.elapsed - *data.lastSample);
         }
-        graph(text("monitor.memory_mb"), data.memory, data.elapsed);
-        if (auto growth = projectOps::monitorGrowth(data.memory)) {
-            char rate[96];
-            std::snprintf(rate, sizeof(rate), "+%.1f MB/min %s", *growth, text("monitor.growth_period"));
-            gui2::warningBadge(rate);
-        } else {
-            const auto first = std::find_if(data.memory.begin(), data.memory.end(),
-                [](const projectOps::MonitorPoint& point) { return point.value.has_value(); });
-            if (first != data.memory.end() && data.memory.back().value && data.memory.back().time > first->time) {
-                const double rate = (*data.memory.back().value - *first->value) * 60 /
-                    (data.memory.back().time - first->time);
-                ImGui::TextDisabled("%+.1f MB/min", rate);
-            } else caption("monitor.collecting");
-        }
-        graph(text("monitor.fps"), data.fps, data.elapsed);
-        ImGui::Text("%s: %s", text("monitor.queue"), sampleText(data.queue).c_str());
-        for (const auto& [name, series] : data.graphs) graph(name, series, data.elapsed);
+        graph(text("monitor.memory_mb"), data.memory, data.elapsed, GraphMetric::Memory, projectOps::monitorGrowth(data.memory));
+        if (data.memory.empty() || data.memory.back().time - data.memory.front().time < 60) caption("monitor.collecting");
+        graph(text("monitor.fps"), data.fps, data.elapsed, GraphMetric::Fps);
+        if (data.queue) ImGui::Text("%s %.0f", text("monitor.queue"), *data.queue);
+        else ImGui::Text("%s %s", text("monitor.queue"), text("monitor.unavailable_value"));
+        for (const auto& [name, series] : data.graphs) graph(name, series, data.elapsed, GraphMetric::User);
         for (const auto& entry : data.values) {
-            if (entry.contains("value")) ImGui::TextWrapped("%s: %s", entry["name"].get<std::string>().c_str(), entry["value"].dump().c_str());
+            if (!entry.contains("value")) continue;
+            const auto value = entry["value"].is_string() ? entry["value"].get<std::string>() : entry["value"].dump();
+            ImGui::TextWrapped("%s  %s", entry["name"].get<std::string>().c_str(), value.c_str());
         }
         ImGui::PopStyleVar();
-        endCard();
+        endCard(!wide);
     }
     void monitorView() {
         BuildOutputFilter::Progress progress;
@@ -772,8 +815,19 @@ class HubApp : public App {
             recovery();
         }
         endCard();
-        if (!buildOnlyResult) monitorGraphs();
-        console();
+        const bool wide = ImGui::GetWindowWidth() >= 760 && !buildOnlyResult && runMonitor;
+        if (wide) {
+            ImGui::BeginChild("##graphs-column", ImVec2(360, 0));
+            monitorGraphs(true);
+            ImGui::EndChild();
+            ImGui::SameLine();
+            ImGui::BeginChild("##console-column", ImVec2(0, 0));
+            console();
+            ImGui::EndChild();
+        } else {
+            if (!buildOnlyResult) monitorGraphs();
+            console();
+        }
     }
     std::string failureMessage;
 

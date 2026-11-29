@@ -10,6 +10,7 @@ inline const char* text(const std::string& id) {
         {"nav.home", "Home"},
         {"nav.hub", "Hub"},
         {"nav.monitor", "Run-Monitor"},
+        {"monitor.health", "Health"},
         {"monitor.memory_mb", "Memory (MB)"},
         {"monitor.fps", "FPS (measured)"},
         {"monitor.lowest_fps", "Min fps"},

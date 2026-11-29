@@ -20,6 +20,7 @@ struct Palette {
     ImVec4 button, buttonHovered, buttonActive, buttonBorder;
     ImVec4 success, successSoft, failure, failureStrong, failureSoft, warning, warningSoft, progress;
     ImVec4 tintSky, tintLilac, tintPink, shadow;
+    ImVec4 graphGuide;
     bool light;
 };
 struct Theme { Shape shape; Palette palette; };
@@ -68,6 +69,7 @@ inline const Palette toyWhite = {
     {1, 1, 1, 1}, // tintLilac
     {1, 1, 1, 1}, // tintPink
     {0.78f, 0.84f, 1.00f, 1}, // shadow
+    {0.82f, 0.85f, 0.91f, 1}, // graphGuide
     true
 };
 inline const Palette tamagotchi = {
@@ -107,6 +109,7 @@ inline const Palette tamagotchi = {
     {0.91f, 0.89f, 1.00f, 1}, // tintLilac
     {1.00f, 0.87f, 0.93f, 1}, // tintPink
     {0, 0, 0, 0}, // shadow
+    {0.82f, 0.85f, 0.91f, 1}, // graphGuide
     true
 };
 inline const Palette night = {
@@ -146,6 +149,7 @@ inline const Palette night = {
     {0.16f, 0.15f, 0.25f, 1}, // tintLilac
     {0.21f, 0.16f, 0.23f, 1}, // tintPink
     {0.04f, 0.05f, 0.07f, 1}, // shadow
+    {42.f/255, 49.f/255, 66.f/255, 1}, // graphGuide #2A3142
     false
 };
 inline const Theme& theme() {
