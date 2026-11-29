@@ -606,7 +606,7 @@ class HubApp : public App {
     }
     enum class GraphMetric { Memory, Fps, User };
     void graph(const std::string& name, const projectOps::MonitorSeries& series, double elapsed,
-               GraphMetric metric, std::optional<double> growth = {}) {
+               GraphMetric metric, std::optional<double> growth = {}, bool timeAxis = false) {
         const auto latest = series.empty() ? std::nullopt : series.back().value;
         const float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
         ImGui::TextColored(theme().palette.textDim, "%s", name.c_str());
@@ -624,8 +624,9 @@ class HubApp : public App {
         ImGui::SameLine(right - ImGui::CalcTextSize(value.c_str()).x);
         ImGui::TextUnformatted(value.c_str());
         const auto origin = ImGui::GetCursorScreenPos();
-        const ImVec2 size(ImGui::GetContentRegionAvail().x, 44);
-        ImGui::InvisibleButton(("##plot-" + name).c_str(), size);
+        const float fontSize = ImGui::GetFontSize() * theme().shape.captionScale;
+        const ImVec2 size(ImGui::GetContentRegionAvail().x, 60);
+        ImGui::InvisibleButton(("##plot-" + name).c_str(), ImVec2(size.x, size.y + (timeAxis ? fontSize + 5 : 0)));
         auto* draw = ImGui::GetWindowDrawList();
         draw->AddRectFilled(origin, ImVec2(origin.x + size.x, origin.y + size.y),
             ImGui::GetColorU32(theme().palette.light ? theme().palette.inset : theme().palette.insetHovered),
@@ -652,30 +653,62 @@ class HubApp : public App {
             lo = it->second.first;
             hi = it->second.second;
         }
-        const auto y = [&](double v) { return origin.y + size.y - 6 - float((v - lo) / (hi - lo)) * (size.y - 12); };
-        if (metric == GraphMetric::Fps) for (double guide : {30.0, 60.0})
-            draw->AddLine(ImVec2(origin.x + 6, y(guide)), ImVec2(origin.x + size.x - 6, y(guide)),
-                ImGui::GetColorU32(theme().palette.graphGuide), 1);
+        // Keep the metric's range rule, rounding user ranges outward to integer steps.
+        double step = metric == GraphMetric::Fps ? 30 : 50;
+        if (metric == GraphMetric::User) {
+            const double raw = (std::max)(1.0, (hi - lo) / 2);
+            const double scale = std::pow(10.0, std::floor(std::log10(raw)));
+            const double unit = raw / scale;
+            step = (unit <= 1 ? 1 : unit <= 2 ? 2 : unit <= 5 ? 5 : 10) * scale;
+            lo = std::floor(lo / step) * step;
+            hi = std::ceil(hi / step) * step;
+        }
+        const auto axisText = [](double v) {
+            char buffer[64];
+            std::snprintf(buffer, sizeof(buffer), "%.0f", v == 0 ? 0 : v);
+            return std::string(buffer);
+        };
+        const auto textWidth = [&](const std::string& label) {
+            return ImGui::GetFont()->CalcTextSizeA(fontSize, FLT_MAX, 0, label.c_str()).x;
+        };
+        const float gutter = (std::max)(32.0f, (std::max)(textWidth(axisText(lo)), textWidth(axisText(hi))) + 12);
+        const float left = origin.x + gutter;
+        const float rightEdge = origin.x + size.x - 6;
+        const auto y = [&](double v) { return origin.y + size.y - fontSize * .5f - 2
+            - float((v - lo) / (hi - lo)) * (size.y - fontSize - 4); };
+        const auto guideColor = ImGui::GetColorU32(theme().palette.graphGuide);
+        const auto labelColor = ImGui::GetColorU32(theme().palette.textDim);
+        const auto tick = [&](double v) {
+            const auto label = axisText(v);
+            draw->AddText(ImGui::GetFont(), fontSize,
+                ImVec2(left - 6 - textWidth(label), y(v) - fontSize * .5f), labelColor, label.c_str());
+            draw->AddLine(ImVec2(left, y(v)), ImVec2(rightEdge, y(v)), guideColor, 1);
+        };
+        tick(lo);
+        const double middle = std::round((lo + hi) / (2 * step)) * step;
+        if (middle > lo && middle < hi) tick(middle);
+        tick(hi);
         bool previousValid = false;
         ImVec2 previous;
         const double end = (std::max)(1.0, elapsed);
         const double span = (std::min)(120.0, end);
         for (const auto& point : series) {
             if (!point.value) { previousValid = false; continue; }
-            const ImVec2 position(origin.x + 6 + float((point.time - end + span) / span) * (size.x - 12), y(*point.value));
+            const ImVec2 position(left + float((point.time - end + span) / span) * (rightEdge - left), y(*point.value));
             if (previousValid) draw->AddLine(previous, position, ImGui::GetColorU32(theme().palette.accent), 2);
             else draw->AddCircleFilled(position, 2, ImGui::GetColorU32(theme().palette.accent));
             previous = position;
             previousValid = true;
         }
-        const float fontSize = ImGui::GetFontSize() * theme().shape.captionScale;
-        const auto maximum = sampleText(highValue), minimum = sampleText(lowValue);
-        draw->AddText(ImGui::GetFont(), fontSize, ImVec2(origin.x + 6, origin.y + 2),
-            ImGui::GetColorU32(theme().palette.textDim), maximum.c_str());
-        const auto captionSize = ImGui::GetFont()->CalcTextSizeA(fontSize, FLT_MAX, 0, minimum.c_str());
-        draw->AddText(ImGui::GetFont(), fontSize,
-            ImVec2(origin.x + size.x - 6 - captionSize.x, origin.y + size.y - fontSize - 2),
-            ImGui::GetColorU32(theme().palette.textDim), minimum.c_str());
+        // Elapsed seconds stay at fixed 30-second boundaries as the window scrolls.
+        if (timeAxis) for (double time = std::ceil((end - span) / 30) * 30; time <= end; time += 30) {
+            const float x = left + float((time - end + span) / span) * (rightEdge - left);
+            const auto label = axisText(time) + "s";
+            const float labelX = (std::clamp)(x - textWidth(label) * .5f, left, rightEdge - textWidth(label));
+            draw->AddLine(ImVec2(x, origin.y + size.y - 2), ImVec2(x, origin.y + size.y + 2), guideColor, 1);
+            draw->AddText(ImGui::GetFont(), fontSize, ImVec2(labelX, origin.y + size.y + 4),
+                labelColor, label.c_str());
+        }
     }
     void monitorGraphs(bool wide = false) {
         if (!runMonitor) { caption("monitor.off"); return; }
@@ -688,7 +721,7 @@ class HubApp : public App {
             data.state == State::Unavailable ? theme().palette.failure :
             data.state == State::Exited ? theme().palette.textDim : theme().palette.warning;
         const float lineHeight = ImGui::GetTextLineHeight();
-        const float rowsHeight = float(2 + data.graphs.size()) * (lineHeight + 50)
+        const float rowsHeight = float(2 + data.graphs.size()) * (lineHeight + 66) + lineHeight * theme().shape.captionScale + 5
             + float(5 + data.values.size()) * (lineHeight + 3) + theme().shape.cardPadding.y * 2 + 10;
         const float height = wide ? ImGui::GetContentRegionAvail().y : (std::min)(rowsHeight,
             (std::max)(120.0f, ImGui::GetContentRegionAvail().y - 150));
@@ -706,10 +739,11 @@ class HubApp : public App {
         }
         graph(text("monitor.memory_mb"), data.memory, data.elapsed, GraphMetric::Memory, projectOps::monitorGrowth(data.memory));
         if (data.memory.empty() || data.memory.back().time - data.memory.front().time < 60) caption("monitor.collecting");
-        graph(text("monitor.fps"), data.fps, data.elapsed, GraphMetric::Fps);
+        graph(text("monitor.fps"), data.fps, data.elapsed, GraphMetric::Fps, {}, data.graphs.empty());
         if (data.queue) ImGui::Text("%s %.0f", text("monitor.queue"), *data.queue);
         else ImGui::Text("%s %s", text("monitor.queue"), text("monitor.unavailable_value"));
-        for (const auto& [name, series] : data.graphs) graph(name, series, data.elapsed, GraphMetric::User);
+        for (const auto& [name, series] : data.graphs)
+            graph(name, series, data.elapsed, GraphMetric::User, {}, name == data.graphs.rbegin()->first);
         for (const auto& entry : data.values) {
             if (!entry.contains("value")) continue;
             const auto value = entry["value"].is_string() ? entry["value"].get<std::string>() : entry["value"].dump();
