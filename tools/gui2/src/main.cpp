@@ -44,9 +44,27 @@ int wrapped(const std::string& value, bool measureOnly = false, float availableW
     }
     return lines;
 }
-bool button(const char* id) {
-    ImGui::PushStyleColor(ImGuiCol_Border, theme().buttonBorder);
+bool shadowButton(const char* id, float depth, const ImVec4& color) {
+    auto* draw = ImGui::GetWindowDrawList();
+    if (depth > 0) {
+        draw->ChannelsSplit(2);
+        draw->ChannelsSetCurrent(1);
+    }
     const bool clicked = ImGui::Button(text(id));
+    if (depth > 0) {
+        draw->ChannelsSetCurrent(0);
+        if (!ImGui::IsItemActive()) {
+            const auto a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+            draw->AddRectFilled(ImVec2(a.x, a.y+depth), ImVec2(b.x, b.y+depth),
+                ImGui::GetColorU32(color), theme().shape.frameRounding);
+        }
+        draw->ChannelsMerge();
+    }
+    return clicked;
+}
+bool button(const char* id) {
+    ImGui::PushStyleColor(ImGuiCol_Border, theme().palette.buttonBorder);
+    const bool clicked = shadowButton(id, theme().shape.secondaryShadow, theme().palette.cardBorder);
     ImGui::PopStyleColor();
     return clicked;
 }
@@ -54,12 +72,12 @@ void label(const char* id) { ImGui::TextUnformatted(text(id)); }
 bool primaryButton(const char* id) {
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(24, 12));
     const auto& t = theme();
-    ImGui::PushStyleColor(ImGuiCol_Button, t.accent);
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, t.accentHovered);
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, t.accentActive);
-    ImGui::PushStyleColor(ImGuiCol_Text, t.textOnAccent);
-    ImGui::PushStyleColor(ImGuiCol_Border, t.accentActive);
-    bool clicked = ImGui::Button(text(id));
+    ImGui::PushStyleColor(ImGuiCol_Button, t.palette.accent);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, t.palette.accentHovered);
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, t.palette.accentActive);
+    ImGui::PushStyleColor(ImGuiCol_Text, t.palette.textOnAccent);
+    ImGui::PushStyleColor(ImGuiCol_Border, t.palette.accentActive);
+    bool clicked = shadowButton(id, t.shape.primaryShadow, t.palette.accentActive);
     ImGui::PopStyleColor(5);
     ImGui::PopStyleVar();
     return clicked;
@@ -67,17 +85,17 @@ bool primaryButton(const char* id) {
 bool dangerButton(const char* id) {
     const auto& t = theme();
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(24, 12));
-    ImGui::PushStyleColor(ImGuiCol_Button, t.failureStrong);
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, t.failure);
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, gui2::darken(t.failureStrong, .8f));
+    ImGui::PushStyleColor(ImGuiCol_Button, t.palette.failureStrong);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, t.palette.failure);
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, gui2::darken(t.palette.failureStrong, .8f));
     ImGui::PushStyleColor(ImGuiCol_Text, gui2::dangerText);
-    const bool clicked = button(id);
+    const bool clicked = shadowButton(id, t.shape.primaryShadow, gui2::darken(t.palette.failureStrong, .8f));
     ImGui::PopStyleColor(4);
     ImGui::PopStyleVar();
     return clicked;
 }
 void captionText(const std::string& value) {
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().captionScale);
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
     wrapped(value);
     ImGui::PopStyleColor();
@@ -269,9 +287,21 @@ class HubApp : public App {
     }
     bool buildOnlyResult = false;
     void card() {
-        ImGui::TextColored(theme().accent, "%s", text("app.title"));
+        const bool ring = theme().shape.childBorder > 2;
+        const float markSize = ring ? 16 : 14;
+        const auto mark = ImGui::GetCursorScreenPos();
+        const ImVec2 center(mark.x+markSize*.5f, mark.y+ImGui::GetTextLineHeight()*.5f);
+        auto* draw = ImGui::GetWindowDrawList();
+        if (ring) {
+            draw->AddCircleFilled(center, 8, ImGui::GetColorU32(theme().palette.accent2));
+            draw->AddCircle(center, 8, ImGui::GetColorU32(theme().palette.cardBorder), 0, theme().shape.childBorder);
+        } else draw->AddRectFilled(ImVec2(center.x-7, center.y-7), ImVec2(center.x+7, center.y+7),
+            ImGui::GetColorU32(theme().palette.accent2), 5);
+        ImGui::Dummy(ImVec2(markSize, ImGui::GetTextLineHeight()));
         ImGui::SameLine();
-        ImGui::TextColored(theme().textDim, "%s", text(home ? "nav.home" : monitor ? "nav.monitor" : "nav.hub"));
+        ImGui::TextColored(theme().palette.accentText, "%s", text("app.title"));
+        ImGui::SameLine();
+        ImGui::TextColored(theme().palette.textDim, "%s", text(home ? "nav.home" : monitor ? "nav.monitor" : "nav.hub"));
         if (!project.path.empty()) {
             const float changeWidth = ImGui::CalcTextSize(text("project.change")).x + ImGui::GetStyle().FramePadding.x * 2;
             if (ImGui::GetWindowWidth() >= 600)
@@ -285,18 +315,19 @@ class HubApp : public App {
         beginCard("##project");
         caption("project.current");
         if (project.path.empty()) { label("project.none"); endCard(); return; }
-        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().titleScale);
+        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.titleScale);
         wrapped(project.name);
         ImGui::PopFont();
         // Header has its own scrolling region; the copy action never scrolls out.
-        const auto insetPadding = theme().framePadding;
-        const int lines = wrapped(project.path, true, ImGui::GetContentRegionAvail().x - 2 * insetPadding.x - 2 * theme().frameBorder);
+        const auto insetPadding = theme().shape.framePadding;
+        const int lines = wrapped(project.path, true, ImGui::GetContentRegionAvail().x - 2 * insetPadding.x - 2 * theme().shape.frameBorder);
         const float lineHeight = ImGui::GetTextLineHeightWithSpacing();
         const float lineSpacing = ImGui::GetStyle().ItemSpacing.y;
         const int visibleLines = (std::min)(lines, (std::max)(1, int((130 - 2 * insetPadding.y + lineSpacing) / lineHeight)));
         const float pathHeight = visibleLines * lineHeight - lineSpacing + 2 * insetPadding.y;
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, insetPadding);
         ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarPadding, 4.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, theme().shape.insetRounding);
         ImGui::BeginChild("##project-path", ImVec2(0, pathHeight), ImGuiChildFlags_FrameStyle);
         const auto pathOrigin = ImGui::GetCursorScreenPos();
         const float textHeight = wrapped(project.path, true) * ImGui::GetTextLineHeightWithSpacing() - ImGui::GetStyle().ItemSpacing.y;
@@ -308,7 +339,7 @@ class HubApp : public App {
         ImGui::SetCursorScreenPos(pathOrigin);
         wrapped(project.path);
         ImGui::EndChild();
-        ImGui::PopStyleVar(2);
+        ImGui::PopStyleVar(3);
         if (button("project.copy_path")) ImGui::SetClipboardText(project.path.c_str());
         std::string summary = text("project.summary");
         auto replace = [&](const std::string& key, const std::string& value) { summary.replace(summary.find(key), key.size(), value); };
@@ -329,26 +360,27 @@ class HubApp : public App {
     void homeView() {
         ImGui::Spacing();
         ImGui::BeginDisabled(busy());
-        const auto dropBg = gui2::over(theme().accentSoft, theme().window);
+        const auto dropBg = theme().shape.childBorder > 2 || !theme().palette.light ? theme().palette.tintPink :
+            gui2::over(theme().palette.accent2Soft, theme().palette.card);
         beginCard("##drop", ImGui::GetContentRegionAvail().x < 550 ? 200 : 140, 0, &dropBg, 0);
         const auto origin = ImGui::GetWindowPos();
         const auto size = ImGui::GetWindowSize();
         auto* draw = ImGui::GetWindowDrawList();
-        const ImU32 border = ImGui::GetColorU32(gui2::alpha(theme().accent, .6f));
-        const float radius = theme().childRounding;
+        const ImU32 border = ImGui::GetColorU32(gui2::alpha(theme().palette.accent2, .7f));
+        const float radius = theme().shape.childRounding;
         for (float x = radius; x < size.x - radius; x += 12) {
-            draw->AddLine(ImVec2(origin.x + x, origin.y), ImVec2(origin.x + (std::min)(x + 6, size.x - radius), origin.y), border);
-            draw->AddLine(ImVec2(origin.x + x, origin.y + size.y - 1), ImVec2(origin.x + (std::min)(x + 6, size.x - radius), origin.y + size.y - 1), border);
+            draw->AddLine(ImVec2(origin.x + x, origin.y), ImVec2(origin.x + (std::min)(x + 6, size.x - radius), origin.y), border, theme().shape.childBorder);
+            draw->AddLine(ImVec2(origin.x + x, origin.y + size.y - 1), ImVec2(origin.x + (std::min)(x + 6, size.x - radius), origin.y + size.y - 1), border, theme().shape.childBorder);
         }
         for (float y = radius; y < size.y - radius; y += 12) {
-            draw->AddLine(ImVec2(origin.x, origin.y + y), ImVec2(origin.x, origin.y + (std::min)(y + 6, size.y - radius)), border);
-            draw->AddLine(ImVec2(origin.x + size.x - 1, origin.y + y), ImVec2(origin.x + size.x - 1, origin.y + (std::min)(y + 6, size.y - radius)), border);
+            draw->AddLine(ImVec2(origin.x, origin.y + y), ImVec2(origin.x, origin.y + (std::min)(y + 6, size.y - radius)), border, theme().shape.childBorder);
+            draw->AddLine(ImVec2(origin.x + size.x - 1, origin.y + y), ImVec2(origin.x + size.x - 1, origin.y + (std::min)(y + 6, size.y - radius)), border, theme().shape.childBorder);
         }
         const ImVec2 centers[] = {{origin.x+radius, origin.y+radius}, {origin.x+size.x-radius-1, origin.y+radius},
             {origin.x+size.x-radius-1, origin.y+size.y-radius-1}, {origin.x+radius, origin.y+size.y-radius-1}};
         for (int i = 0; i < 4; ++i) {
             draw->PathArcToFast(centers[i], radius, 6+i*3, 9+i*3);
-            draw->PathStroke(border, 1.0f);
+            draw->PathStroke(border, 0, theme().shape.childBorder);
         }
         ImGui::SetCursorPosY(25);
         ImGui::SetCursorPosX((std::max)(0.0f, (size.x - ImGui::CalcTextSize(text("project.drop")).x) / 2));
@@ -372,17 +404,22 @@ class HubApp : public App {
         auto rows = recents;
         for (const auto& path : rows) {
             ImGui::PushID(path.c_str());
-            if (path != rows.front()) ImGui::Separator();
+            if (path != rows.front()) {
+                if (theme().palette.light) ImGui::PushStyleColor(ImGuiCol_Separator,
+                    theme().shape.childBorder > 2 ? ImVec4(.86f,.90f,.96f,1) : ImVec4(.89f,.91f,.95f,1));
+                ImGui::Separator();
+                if (theme().palette.light) ImGui::PopStyleColor();
+            }
             const float openWidth = ImGui::CalcTextSize(text("home.recent_open")).x + ImGui::GetStyle().FramePadding.x * 2;
             const float openX = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - openWidth;
             ImGui::AlignTextToFramePadding();
             ImGui::TextUnformatted(pathToUtf8(utf8ToPath(path).filename()).c_str());
             ImGui::SameLine(openX);
             if (button("home.recent_open")) select(utf8ToPath(path));
-            ImGui::PushStyleColor(ImGuiCol_Text, theme().textDim);
+            ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.textDim);
             wrapped(path);
             ImGui::PopStyleColor();
-            if (!fs::is_directory(utf8ToPath(path))) ImGui::TextColored(theme().failure, "%s", text("home.missing"));
+            if (!fs::is_directory(utf8ToPath(path))) ImGui::TextColored(theme().palette.failure, "%s", text("home.missing"));
             ImGui::Spacing();
             ImGui::PopID();
         }
@@ -390,7 +427,7 @@ class HubApp : public App {
         ImGui::EndDisabled();
     }
     void hubView() {
-        beginCard("##actions");
+        beginCard("##actions", 0, 0, &theme().palette.tintLilac);
         ImGui::BeginDisabled(busy());
         const float runY = ImGui::GetCursorPosY();
         if (primaryButton(ImGui::GetIO().KeyShift ? "hub.build" : "hub.run")) run(ImGui::GetIO().KeyShift);
@@ -400,7 +437,7 @@ class HubApp : public App {
         caption("hub.shift");
         if (wide) ImGui::SameLine(0, 12);
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4, 3));
-        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().captionScale);
+        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
         if (wide) ImGui::SetCursorPosY(runY + (runHeight - ImGui::GetFrameHeight()) * 0.5f);
         if (ImGui::Checkbox(text("hub.mcp"), &mcp)) {
             preferences["monitor"][project.path] = mcp;
@@ -439,9 +476,10 @@ class HubApp : public App {
         const bool resumed = ImGui::Checkbox(text("monitor.follow"), &followLatest) && followLatest;
         ImGui::SameLine();
         if (button("common.copy_details")) ImGui::SetClipboardText(logText().c_str());
-        ImGui::PushStyleColor(ImGuiCol_FrameBg, theme().console);
-        ImGui::PushStyleColor(ImGuiCol_Text, theme().consoleText);
-        ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, theme().light ? theme().textDim : theme().cardBorder);
+        ImGui::PushStyleColor(ImGuiCol_FrameBg, theme().palette.console);
+        ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.consoleText);
+        ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, theme().palette.light ? (theme().shape.childBorder > 2 ? ImVec4(.55f,.60f,.51f,1) : theme().palette.textDim) : theme().palette.cardBorder);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, theme().shape.insetRounding);
         ImGui::BeginChild("##console", ImVec2(0, 0), ImGuiChildFlags_FrameStyle);
         auto output = logText();
         if (output.empty()) label("common.no_operations"); else wrapped(output);
@@ -461,6 +499,7 @@ class HubApp : public App {
         consoleScrollMaxY = scrollMaxY;
         consoleSize = size;
         ImGui::EndChild();
+        ImGui::PopStyleVar();
         ImGui::PopStyleColor(3);
         endCard(false);
     }
@@ -492,9 +531,9 @@ class HubApp : public App {
             + ImGui::GetFrameHeightWithSpacing();
         const float summaryHeight = (std::max)(100.0f, ImGui::GetContentRegionAvail().y - consoleHeight);
         ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(ImGui::GetContentRegionAvail().x, summaryHeight));
-        beginCard("##operation-summary");
-        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().titleScale);
-        if (failed) ImGui::PushStyleColor(ImGuiCol_Text, theme().failure);
+        beginCard("##operation-summary", 0, 0, &theme().palette.tintSky);
+        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.titleScale);
+        if (failed) ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.failure);
         wrapped(status);
         if (failed) ImGui::PopStyleColor();
         ImGui::PopFont();
@@ -555,12 +594,12 @@ class HubApp : public App {
             const float height = (std::min)(5, (std::max)(1, lines)) * ImGui::GetTextLineHeightWithSpacing()
                 - ImGui::GetStyle().ItemSpacing.y + 14;
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12, 7));
-            ImGui::PushStyleColor(ImGuiCol_ChildBg, theme().failureSoft);
-            ImGui::PushStyleColor(ImGuiCol_Border, theme().failure);
-            ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, theme().frameRounding);
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, theme().palette.failureSoft);
+            ImGui::PushStyleColor(ImGuiCol_Border, theme().palette.failure);
+            ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, theme().shape.insetRounding);
             ImGui::BeginChild("##failure", ImVec2(0, height), ImGuiChildFlags_Borders);
             const auto p = ImGui::GetWindowPos();
-            ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(p.x+2, p.y+2), ImVec2(p.x+6, p.y+height-2), ImGui::GetColorU32(theme().failure));
+            ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(p.x+2, p.y+2), ImVec2(p.x+6, p.y+height-2), ImGui::GetColorU32(theme().palette.failure));
             wrapped(diagnostic);
             ImGui::EndChild();
             ImGui::PopStyleColor(2);
@@ -645,7 +684,7 @@ public:
         if (!paths.empty()) select(utf8ToPath(paths.front()));
     }
     void draw() override {
-        const auto bg = theme().window;
+        const auto bg = theme().palette.window;
         clear(bg.x, bg.y, bg.z, bg.w);
         if (!imguiBegin()) return;
         ImGui::SetNextWindowPos(ImVec2(0, 0));
@@ -660,9 +699,9 @@ public:
         if (!monitor && showDetails) console();
         ImGui::EndChild();
         if (!home && !monitor) {
-            const auto stateBg = failed ? theme().failureSoft :
-                (status == text("hub.built") || status == text("monitor.finished")) ? theme().successSoft : theme().card;
-            beginCard("##status", 0, 0, &stateBg, -1, failed ? &theme().failure : nullptr);
+            const auto stateBg = failed ? theme().palette.failureSoft :
+                (status == text("hub.built") || status == text("monitor.finished")) ? theme().palette.successSoft : theme().palette.card;
+            beginCard("##status", 0, 0, &stateBg, -1, failed ? &theme().palette.failure : nullptr);
             wrapped(status);
             if (button("common.details")) showDetails = !showDetails;
             ImGui::SameLine();
