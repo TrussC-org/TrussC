@@ -77,9 +77,17 @@ bool button(const char* id) {
     ImGui::PopStyleColor();
     return clicked;
 }
+bool checkbox(const char* id, bool* value, float rowHeight) {
+    // Keep the square at text-line height in every theme.
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (std::max)(0.0f, (rowHeight - ImGui::GetTextLineHeight()) * .5f));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, 0));
+    const bool changed = ImGui::Checkbox(text(id), value);
+    ImGui::PopStyleVar();
+    return changed;
+}
 void label(const char* id) { ImGui::TextUnformatted(text(id)); }
 bool primaryButton(const char* id, bool compact = false) {
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, compact ? ImVec2(4, 8) : ImVec2(24, 12));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, compact ? ImVec2(24, ImGui::GetStyle().FramePadding.y) : ImVec2(24, 12));
     const auto& t = theme();
     ImGui::PushStyleColor(ImGuiCol_Button, t.palette.accent);
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, t.palette.accentHovered);
@@ -492,23 +500,21 @@ class HubApp : public App {
         ImGui::BeginDisabled(busy());
         const bool shift = ImGui::GetIO().KeyShift;
         const char* folderLabel = shift ? "hub.open_terminal" : "hub.open_folder";
-        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4, 8));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6, theme().shape.itemSpacing.y));
-        const float mcpWidth = ImGui::CalcTextSize(text("hub.mcp")).x + ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x;
-        const float editWidth = ImGui::CalcTextSize(text("hub.edit")).x + 8;
-        const float folderWidth = ImGui::CalcTextSize(text(folderLabel)).x + 8;
+        const float mcpWidth = ImGui::CalcTextSize(text("hub.mcp")).x + ImGui::GetTextLineHeight() + ImGui::GetStyle().ItemInnerSpacing.x;
+        const float editWidth = ImGui::CalcTextSize(text("hub.edit")).x + ImGui::GetStyle().FramePadding.x * 2;
+        const float folderWidth = ImGui::CalcTextSize(text(folderLabel)).x + ImGui::GetStyle().FramePadding.x * 2;
         const float rowRight = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
         const auto nextControl = [&](float width) {
             if (ImGui::GetItemRectMax().x + 6 + width <= rowRight) ImGui::SameLine();
         };
         if (primaryButton(shift ? "hub.build" : "hub.run", true)) run(shift);
         nextControl(mcpWidth);
-        if (ImGui::Checkbox(text("hub.mcp"), &mcp)) {
+        if (checkbox("hub.mcp", &mcp, ImGui::GetFrameHeight())) {
             preferences["monitor"][project.path] = mcp;
             savePreferences();
         }
-        nextControl(editWidth);
+        nextControl(editWidth + ImGui::GetStyle().ItemSpacing.x + folderWidth);
         if (button("hub.edit")) {
             const auto& preset = project.presets;
             std::string problem;
@@ -526,8 +532,7 @@ class HubApp : public App {
             if (!problem.empty()) error(problem);
         }
         ImGui::EndDisabled();
-        ImGui::PopStyleVar(2);
-        ImGui::PopFont();
+        ImGui::PopStyleVar();
         endCard();
     }
     void stop() {
@@ -542,7 +547,8 @@ class HubApp : public App {
         sectionHeader("monitor.console");
         ImGui::EndGroup();
         ImGui::SameLine();
-        const bool resumed = ImGui::Checkbox(text("monitor.follow"), &followLatest) && followLatest;
+        const float headerHeight = ImGui::GetStyle().FontSizeBase * theme().shape.headerScale + 6;
+        const bool resumed = checkbox("monitor.follow", &followLatest, headerHeight) && followLatest;
         ImGui::PushStyleColor(ImGuiCol_FrameBg, theme().palette.console);
         ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.consoleText);
         ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, theme().palette.light ? (theme().shape.childBorder > 2 ? ImVec4(.55f,.60f,.51f,1) : theme().palette.textDim) : theme().palette.cardBorder);
