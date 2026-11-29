@@ -6,6 +6,7 @@
 #include "OperationLog.h"
 #include "ProcessCapture.h"
 #include <functional>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -67,7 +68,9 @@ struct BuildInput {
     BuildOutputFilter::ProgressCallback progress;
 };
 
+class RunMonitor;
 struct RunInput {
+    std::shared_ptr<RunMonitor> monitor; // Optional tools-layer GUI monitor.
     BuildInput build; // Native desktop settings; run() supplies cancellation for both phases.
     std::string session; // Linux display session: empty, "x11", or "labwc".
     // Session startup and teardown are not covered by CancelHandle Stop, and the GUI does not let users pick a session (the session path is only for starting a display server on devices like a Raspberry Pi).

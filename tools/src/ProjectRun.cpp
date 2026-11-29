@@ -1,10 +1,12 @@
 #include "ProjectOps.h"
+#include "RunMonitor.h"
 #include "GeneratedFile.h"
 #include "ProjectName.h"
 #include <deque>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <random>
 #include <sstream>
 #include <stdexcept>
 #ifdef __linux__
@@ -248,6 +250,22 @@ Result run(const RunInput& input, const LogCallback& callback, CancelHandle* can
                         if (buildInput.phase) buildInput.phase(OperationPhase::Running);
                     };
                     options.inheritOutput = input.inheritOutput;
+                    if (input.monitor && buildInput.mcp && input.session.empty()) {
+                        const int port = RunMonitor::choosePort();
+                        random_device random;
+                        string token;
+                        for (int i = 0; i < 16; ++i) {
+                            const auto byte = random() & 0xff;
+                            token += "0123456789abcdef"[byte >> 4];
+                            token += "0123456789abcdef"[byte & 0xf];
+                        }
+                        options.spawned = [monitor = input.monitor, port, token](int64_t pid) { monitor->start(pid, port, token); };
+                        options.gracefulStop = [monitor = input.monitor] { return monitor->quit(); };
+                        if (port > 0) {
+                            options.environment = {{"TRUSSC_MCP_PORT", to_string(port)},
+                                {"TRUSSC_MCP_HOST", "127.0.0.1"}, {"TRUSSC_MCP_TOKEN", token}, {"TRUSSC_MCP", "1"}};
+                        }
+                    }
                     auto launch = [&](const vector<string>& argv) {
                         if (buildInput.phase) buildInput.phase(OperationPhase::Starting);
                         return runProcess(argv, [&](const char* data, size_t size) {
@@ -285,6 +303,7 @@ Result run(const RunInput& input, const LogCallback& callback, CancelHandle* can
         result.exitCode = 1;
         emit("Error: " + string(error.what()) + "\n", MessageKind::ErrorOutput);
     }
+    if (input.monitor) input.monitor->finish();
     result.logLines.clear();
     if (truncated) result.logLines.push_back(truncationNotice);
     result.logLines.insert(result.logLines.end(), retained.begin(), retained.end());

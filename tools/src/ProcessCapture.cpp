@@ -158,8 +158,17 @@ ProcessResult runProcess(const vector<string>& argv,
         posix_spawnattr_setpgroup(&attributes, 0);
         posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETPGROUP);
     }
+    vector<string> childEnvironment;
+    for (char** entry = environ; *entry; ++entry) {
+        const string value = *entry;
+        if (!options.environment.count(value.substr(0, value.find('=')))) childEnvironment.push_back(value);
+    }
+    for (const auto& [key, value] : options.environment) childEnvironment.push_back(key + "=" + value);
+    vector<char*> environmentPointers;
+    for (auto& value : childEnvironment) environmentPointers.push_back(value.data());
+    environmentPointers.push_back(nullptr);
     pid_t pid = 0;
-    if (!error) error = posix_spawnp(&pid, cargv[0], &actions, &attributes, cargv.data(), environ);
+    if (!error) error = posix_spawnp(&pid, cargv[0], &actions, &attributes, cargv.data(), environmentPointers.data());
     posix_spawnattr_destroy(&attributes);
     posix_spawn_file_actions_destroy(&actions);
     if (fds[1] >= 0) close(fds[1]);
@@ -214,9 +223,34 @@ ProcessResult runProcess(const vector<string>& argv,
     // handlers exactly as before; GUI/layer children get an isolated group.
     if (ownGroup) flags |= CREATE_NEW_PROCESS_GROUP;
     if (GetConsoleCP() == 0) flags |= ownGroup ? CREATE_NEW_CONSOLE : CREATE_NO_WINDOW;
+    vector<wchar_t> environmentBlock;
+    if (!options.environment.empty()) {
+        const auto environmentLess = [](const wstring& left, const wstring& right) {
+            return _wcsicmp(left.c_str(), right.c_str()) < 0;
+        };
+        map<wstring, wstring, decltype(environmentLess)> entries(environmentLess);
+        wchar_t* inherited = GetEnvironmentStringsW();
+        if (inherited) {
+            for (const wchar_t* entry = inherited; *entry; entry += wcslen(entry) + 1) {
+                const wstring value = entry;
+                const auto separator = value.find(L'=', value[0] == L'=' ? 1 : 0);
+                entries[value.substr(0, separator)] = value.substr(separator + 1);
+            }
+            FreeEnvironmentStringsW(inherited);
+        }
+        for (const auto& [key, value] : options.environment)
+            entries[wstring(key.begin(), key.end())] = wstring(value.begin(), value.end());
+        for (const auto& [key, value] : entries) {
+            const wstring entry = key + L"=" + value;
+            environmentBlock.insert(environmentBlock.end(), entry.begin(), entry.end());
+            environmentBlock.push_back(0);
+        }
+        environmentBlock.push_back(0);
+        flags |= CREATE_UNICODE_ENVIRONMENT;
+    }
     PROCESS_INFORMATION process = {};
     const BOOL started = (!ownGroup || job) && CreateProcessA(application.empty() ? nullptr : application.c_str(),
-        commandLine.data(), nullptr, nullptr, TRUE, flags, nullptr,
+        commandLine.data(), nullptr, nullptr, TRUE, flags, environmentBlock.empty() ? nullptr : environmentBlock.data(),
         options.workingDirectory.empty() ? nullptr : options.workingDirectory.c_str(), &startup, &process);
     if (writeEnd) CloseHandle(writeEnd);
     if (!started || (job && !AssignProcessToJobObject(job, process.hProcess))) {
@@ -230,15 +264,28 @@ ProcessResult runProcess(const vector<string>& argv,
     CloseHandle(process.hThread);
 #endif
     ProcessRunner::state(handle, ProcessState::Running);
+    if (options.spawned) {
+#ifndef _WIN32
+        options.spawned(pid);
+#else
+        options.spawned(process.dwProcessId);
+#endif
+    }
     if (options.started) options.started();
-    bool stopSent = false, forceSent = false;
+    bool stopSent = false, forceSent = false, signalSent = false, mcpAccepted = false;
     chrono::steady_clock::time_point requestedAt;
     auto checkStop = [&]() {
         if (handle && handle->stopRequested() && !stopSent) {
             stopSent = true;
             result.stopped = true;
-            requestedAt = chrono::steady_clock::now();
             ProcessRunner::state(handle, ProcessState::StopRequested);
+            mcpAccepted = options.gracefulStop && options.gracefulStop();
+            requestedAt = chrono::steady_clock::now();
+        }
+        if (stopSent && !signalSent && (!mcpAccepted ||
+            chrono::steady_clock::now() - requestedAt >= stopGracePeriod)) {
+            signalSent = true;
+            requestedAt = chrono::steady_clock::now();
 #ifndef _WIN32
             sendSignal(SIGTERM);
 #else
@@ -260,7 +307,7 @@ ProcessResult runProcess(const vector<string>& argv,
             else TerminateProcess(process.hProcess, 1);
 #endif
         }
-        if (stopSent && chrono::steady_clock::now() - requestedAt >= stopGracePeriod)
+        if (signalSent && chrono::steady_clock::now() - requestedAt >= stopGracePeriod)
             ProcessRunner::state(handle, ProcessState::StillRunning);
     };
     char buffer[4096];
