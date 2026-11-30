@@ -429,7 +429,10 @@ void tcxLua::setTrussCGeneratedBindings(const std::shared_ptr<sol::state>& lua) 
     lua->set_function("getLogger", []() -> decltype(auto) { return trussc::getLogger(); });
     lua->set_function("getMainThreadId", []() { return trussc::getMainThreadId(); });
     lua->set_function("getMatrix", []() { return trussc::getMatrix(); });
-    lua->set_function("getMaxFrameTime", []() { return trussc::getMaxFrameTime(); });
+    lua->set_function("getMaxFrameTime", sol::overload(
+        []() { return trussc::getMaxFrameTime(); },
+        [](double windowSeconds) { return trussc::getMaxFrameTime(windowSeconds); }
+    ));
     lua->set_function("getMaxUpdateSteps", []() { return trussc::getMaxUpdateSteps(); });
     lua->set_function("getMemoryUsage", []() { return trussc::getMemoryUsage(); });
     lua->set_function("getMicInput", []() -> decltype(auto) { return trussc::getMicInput(); });

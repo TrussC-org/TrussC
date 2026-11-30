@@ -1938,6 +1938,8 @@ uint64_t deviceFrameCount() {
 // Every window uses the same independent hidden update/draw policies (#997).
 // Defaults retain desktop updates and mobile suspension; Android can opt in.
 void observeWindowVisibility(WindowContext& ctx, sapp_event_type type) {
+    if (type == SAPP_EVENTTYPE_SUSPENDED || type == SAPP_EVENTTYPE_RESUMED)
+        resetWindowFrameInterval(ctx);
     // Observe mobile lifecycle state before raw listeners can throw. Hidden
     // update admission is decided independently by the per-window policy.
 #if defined(__ANDROID__)
@@ -1977,6 +1979,9 @@ bool runWindowTick(std::chrono::steady_clock::time_point now, double sourceDurat
     if (ctx.tickActive) return false; // modal/native callback reentry
     ctx.tickActive = true;
     struct RestoreTick { WindowContext& ctx; ~RestoreTick() { ctx.tickActive = false; ctx.clearFrameDrawable(); } } restore{ctx};
+    // Sample before independent updates too; event-driven frames measure work only.
+    const auto processingStart = std::chrono::steady_clock::now();
+    const bool eventDrivenFrame = ctx.loop.drawTargetFps == EVENT_DRIVEN;
     ctx.tickTime = now;
     ctx.tickDuration = sourceDuration;
     ctx.frameUptime = now - clockOrigin();
@@ -1984,6 +1989,8 @@ bool runWindowTick(std::chrono::steady_clock::time_point now, double sourceDurat
     auto* window = ctx.hostWindow;
     if (window) ctx.suspended = window->isOccluded();
     const bool hidden = nativeDrawGated || ctx.suspended || ctx.lifecycleSuspended;
+    if (nativeDrawGated || ctx.lifecycleSuspended || (ctx.suspended && !ctx.drawWhileHidden))
+        resetWindowFrameInterval(ctx);
     // Preserve the existing capture override even while a window is hidden.
     const bool capturePending = forceDraw || !ctx.pendingScreenshotPaths.empty()
         || !ctx.asyncScreenshots.pending.empty();
@@ -2088,10 +2095,14 @@ bool runWindowTick(std::chrono::steady_clock::time_point now, double sourceDurat
     // Native presentation gates enforce hiding. Keep this check for frame
     // accounting: draw/onRender hides preserve redraw demand and drawCount.
     if (window && !window->isVisible() && !ctx.drawWhileHidden) return nonPresentingExit();
-    if (!admitted || currentWindowCloseRecorded()) return nonPresentingExit();
+    if (!admitted || currentWindowCloseRecorded()) {
+        resetWindowFrameInterval(ctx);
+        return nonPresentingExit();
+    }
     reservation.completed = true;
     ++ctx.drawCount;
-    recordWindowFrame(ctx, std::chrono::steady_clock::now());
+    recordWindowFrame(ctx, std::chrono::steady_clock::now(),
+                      eventDrivenFrame ? processingStart : std::chrono::steady_clock::time_point{});
     { EntryStackGuard guard(AppEntry::AfterFrame); internal::currentWindowContext().coreEvents->afterFrame.notify(); }
     // Snapshot screenshot requests only after all listeners, including those
     // installed by App::setup(), have queued captures of this finished frame.
@@ -2105,27 +2116,37 @@ void sampleFrameTime(WindowContext& ctx) {
     ctx.frameUptimeSampled = true;
 }
 
-void recordWindowFrame(WindowContext& ctx, std::chrono::steady_clock::time_point now) {
+void resetWindowFrameInterval(WindowContext& ctx) {
     std::lock_guard lock(ctx.frameMaxMutex);
-    if (ctx.completedFrameSampled) {
-        const auto epoch = static_cast<int64_t>(std::chrono::duration<double>(now.time_since_epoch()).count() * 64.0);
-        auto& bucket = ctx.frameMaxBuckets[epoch % 64];
+    ctx.lastCompletedFrame = {};
+    ctx.completedFrameSampled = false;
+}
+
+void recordWindowFrame(WindowContext& ctx, std::chrono::steady_clock::time_point now,
+                       std::chrono::steady_clock::time_point processingStart) {
+    std::lock_guard lock(ctx.frameMaxMutex);
+    const bool processingOnly = processingStart != std::chrono::steady_clock::time_point{};
+    if (processingOnly || ctx.completedFrameSampled) {
+        const auto epoch = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count() / 100;
+        auto& bucket = ctx.frameMaxBuckets[epoch % 100];
         if (bucket.epoch != epoch) bucket = {epoch, 0.0};
         bucket.milliseconds = std::max(bucket.milliseconds,
-            std::chrono::duration<double, std::milli>(now - ctx.lastCompletedFrame).count());
+            std::chrono::duration<double, std::milli>(now - (processingOnly ? processingStart : ctx.lastCompletedFrame)).count());
     }
     ctx.lastCompletedFrame = now;
     ctx.completedFrameSampled = true;
 }
 
-double maxWindowFrameMs(const WindowContext& ctx, std::chrono::steady_clock::time_point now) {
+double maxWindowFrameMs(const WindowContext& ctx, std::chrono::steady_clock::time_point now, double windowSeconds) {
+    if (!(windowSeconds > 0.0)) return -1.0; // also rejects NaN
+    windowSeconds = std::min(windowSeconds, 10.0);
     std::lock_guard lock(ctx.frameMaxMutex);
-    if (!ctx.completedFrameSampled || now - ctx.lastCompletedFrame >= std::chrono::seconds(1)) return -1.0;
-    const auto epoch = static_cast<int64_t>(std::chrono::duration<double>(now.time_since_epoch()).count() * 64.0);
+    if (!ctx.completedFrameSampled || std::chrono::duration<double>(now - ctx.lastCompletedFrame).count() >= windowSeconds) return -1.0;
+    const auto epoch = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count() / 100;
     double maximum = -1.0;
     for (const auto& bucket : ctx.frameMaxBuckets) {
-        // Completed intervals expire after 63–64 buckets (984–1000 ms).
-        if (bucket.epoch >= 0 && epoch >= bucket.epoch && epoch - bucket.epoch < 64)
+        // Bucket precision is 100 ms: a 1 s window covers 0.9–1.0 s.
+        if (bucket.epoch >= 0 && epoch >= bucket.epoch && epoch - bucket.epoch < windowSeconds * 10.0)
             maximum = std::max(maximum, bucket.milliseconds);
     }
     return maximum;
@@ -2420,10 +2441,10 @@ double getCpuUsage() {
     return cachedPercent;
 }
 
-double getMaxFrameTime() {
+double getMaxFrameTime(double windowSeconds) {
     auto* ctx = internal::findWindowApiContext();
     if (!ctx) return -1.0;
-    const double ms = internal::maxWindowFrameMs(*ctx, std::chrono::steady_clock::now());
+    const double ms = internal::maxWindowFrameMs(*ctx, std::chrono::steady_clock::now(), windowSeconds);
     return ms < 0.0 ? -1.0 : ms * 0.001;
 }
 

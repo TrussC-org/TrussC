@@ -75168,35 +75168,35 @@ related = ["getCpuTime", "getCpuUsage"]
 ["getMaxFrameTime"]
 category = "time"
 keywords = ["frame", "latency", "hitch", "seconds", "health"]
-description.en = "Returns the longest completed frame interval over the last ~1 second, in seconds; -1 if none exists."
-description.ja = "直近約 1 秒間に完了したフレーム間隔の最大値を秒で返します。対象となる区間がなければ -1 です。"
-description.ko = "최근 약 1초 동안 완료된 프레임 간격 중 최댓값을 초 단위로 반환합니다. 해당 구간이 없으면 -1입니다."
+description.en = "Returns the longest frame sample within windowSeconds (default 1.0, capped at 10 seconds), in seconds, excluding intentional pauses; -1 if none exists."
+description.ja = "意図的な休止を除き、windowSeconds（既定値 1.0、上限 10 秒）以内のフレーム計測値の最大を秒で返します。対象がなければ -1 です。"
+description.ko = "의도적인 중단을 제외하고 windowSeconds(기본값 1.0, 최대 10초) 이내 프레임 측정값의 최댓값을 초 단위로 반환합니다. 측정값이 없으면 -1입니다."
 details.en = '''
-Measures intervals between consecutive completed frames, independently of update rate. Resolves the current window exactly like `getFrameRate()`: the callback owner, or the sole open window outside callbacks. Values use seconds like `getDeltaTime()`. The history is protected by a small mutex; do not destroy or change the selected window concurrently with a call. No completed interval in the last second (including idle windows) returns -1. `tc_get_health` exposes `getMaxFrameTime()*1000` as `maxFrameMs` for its selected window and omits negative samples.
+In continuous draw mode, measures intervals between consecutive completed frames, independently of update rate. Hiding, occlusion, minimization, app suspend/resume, and framework rendering gates drop the pending interval under the history mutex; the first resumed frame starts a new interval. Completed history expires normally. With an `EVENT_DRIVEN` draw target (including `setIndependentFps`), each completed frame instead records work from tick entry through update/draw/present, excluding event waits; long callbacks still count. Independent updates on ticks without a completed draw are not sampled. Switching into or out of this draw mode drops the pending interval. Resolves the current window exactly like `getFrameRate()`: the callback owner, or the sole open window outside callbacks. Values use seconds like `getDeltaTime()`. The history is protected by a small mutex; do not destroy or change the selected window concurrently with a call. `windowSeconds` defaults to 1.0; values greater than 10 (including positive infinity) clamp to 10 seconds. Values ≤ 0 or NaN return -1. History uses 100 fixed 100 ms buckets without allocation; window boundary precision is 100 ms (the last 1 s covers 0.9–1.0 s). No completed interval within the requested window (including idle windows) returns -1. `tc_get_health` exposes `getMaxFrameTime(1.0)*1000` as `maxFrameMs` for its selected window and omits negative samples.
 
 ```cpp
 void tcApp::keyPressed(int key) {
-    double seconds = getMaxFrameTime();
+    double seconds = getMaxFrameTime(3.0);
     if (seconds >= 0) logNotice("Frame") << seconds << " seconds";
 }
 ```
 '''
 details.ja = '''
-更新頻度とは独立に、連続して完了したフレーム同士の間隔を測ります。対象ウィンドウは `getFrameRate()` と同じで、コールバック内ではその所有元、外では唯一開いているウィンドウです。`getDeltaTime()` と同じ秒単位です。履歴は小さな mutex で保護します。呼び出し中に別スレッドから対象ウィンドウを破棄・変更しないでください。直近 1 秒間に完了区間がなければ、描画を休止している場合も -1 です。`tc_get_health` は選択したウィンドウの値を 1000 倍して `maxFrameMs` に入れ、負の値なら省略します。
+連続描画では更新頻度とは独立に、連続して完了したフレーム同士の間隔を測ります。非表示・遮蔽・最小化、アプリの suspend/resume、フレームワークによる描画停止では、履歴と同じ mutex で保留中の区間を破棄し、復帰後の最初のフレームから新たな区間を始めます。完了済みの履歴は通常どおり期限切れになります。描画目標が `EVENT_DRIVEN` の場合（`setIndependentFps` を含む）、各完了フレームは tick 開始から update/draw/present 完了までの処理時間を記録します。イベント待機を除外し、長いコールバックは検出します。描画が完了しない tick の独立更新は計測しません。この描画モードへの切り替えと解除でも保留区間を破棄します。対象ウィンドウは `getFrameRate()` と同じで、コールバック内ではその所有元、外では唯一開いているウィンドウです。`getDeltaTime()` と同じ秒単位です。履歴は小さな mutex で保護します。呼び出し中に別スレッドから対象ウィンドウを破棄・変更しないでください。`windowSeconds` の既定値は 1.0 です。10 を超える値（正の無限大を含む）は 10 秒に制限し、0 以下または NaN なら -1 を返します。履歴は割り当てなしの固定 100 ms バケット 100 個で保持します。時間窓の境界精度は 100 ms です（直近 1 秒は 0.9～1.0 秒をカバーします）。指定期間内に完了区間がなければ、描画を休止している場合も -1 です。`tc_get_health` は選択したウィンドウの `getMaxFrameTime(1.0)` を 1000 倍して `maxFrameMs` に入れ、負の値なら省略します。
 
 ```cpp
 void tcApp::keyPressed(int key) {
-    double seconds = getMaxFrameTime();
+    double seconds = getMaxFrameTime(3.0);
     if (seconds >= 0) logNotice("Frame") << seconds << " seconds";
 }
 ```
 '''
 details.ko = '''
-업데이트 주기와 별개로 연속해서 완료된 프레임 사이의 간격을 측정합니다. 대상 창은 `getFrameRate()`와 같이 콜백 안에서는 해당 콜백의 소유 창, 밖에서는 유일하게 열린 창입니다. `getDeltaTime()`처럼 초 단위입니다. 기록은 작은 mutex로 보호합니다. 호출 중 다른 스레드에서 대상 창을 파괴하거나 변경하지 마세요. 그리기가 멈춘 경우를 포함해 최근 1초 안에 완료된 구간이 없으면 -1입니다. `tc_get_health`는 선택한 창의 값을 1000배 하여 `maxFrameMs`로 제공하며 음수이면 필드를 생략합니다.
+연속 그리기 모드에서는 업데이트 주기와 별개로 연속해서 완료된 프레임 사이의 간격을 측정합니다. 숨김, 가림, 최소화, 앱 suspend/resume 및 프레임워크의 렌더링 중단 시 기록과 같은 mutex로 대기 중인 구간을 버리며, 재개 후 첫 프레임부터 새 구간을 시작합니다. 완료된 기록은 정상적으로 만료됩니다. 그리기 목표가 `EVENT_DRIVEN`이면(`setIndependentFps` 포함) 각 완료 프레임에서 tick 진입부터 update/draw/present 완료까지의 처리 시간을 기록합니다. 이벤트 대기는 제외하고 긴 콜백은 감지합니다. 그리기가 완료되지 않는 tick의 독립 업데이트는 측정하지 않습니다. 이 그리기 모드로 전환하거나 해제할 때도 대기 구간을 버립니다. 대상 창은 `getFrameRate()`와 같이 콜백 안에서는 해당 콜백의 소유 창, 밖에서는 유일하게 열린 창입니다. `getDeltaTime()`처럼 초 단위입니다. 기록은 작은 mutex로 보호합니다. 호출 중 다른 스레드에서 대상 창을 파괴하거나 변경하지 마세요. `windowSeconds`의 기본값은 1.0입니다. 10보다 큰 값(양의 무한대 포함)은 10초로 제한하며, 0 이하 또는 NaN이면 -1을 반환합니다. 기록은 할당 없이 고정 100 ms 버킷 100개로 유지합니다. 시간 창 경계 정밀도는 100 ms입니다(최근 1초는 0.9–1.0초를 포함합니다). 그리기가 멈춘 경우를 포함해 요청한 시간 창 안에 완료된 구간이 없으면 -1입니다. `tc_get_health`는 선택한 창의 `getMaxFrameTime(1.0)` 값을 1000배 하여 `maxFrameMs`로 제공하며 음수이면 필드를 생략합니다.
 
 ```cpp
 void tcApp::keyPressed(int key) {
-    double seconds = getMaxFrameTime();
+    double seconds = getMaxFrameTime(3.0);
     if (seconds >= 0) logNotice("Frame") << seconds << " seconds";
 }
 ```

@@ -1313,7 +1313,10 @@ void publishWindowMetadata(Window& window, const sapp_tc_window_metadata& metada
         ctx.swapchainTarget.sampleCount = metadata.sample_count;
     }
     const bool hidden = b.bound && (metadata.hidden || (metadata.trust_hidden_signals && (metadata.iconified || metadata.occluded)));
-    if (ctx.suspended != hidden) ++b.visibilityRevision;
+    if (ctx.suspended != hidden) {
+        ++b.visibilityRevision;
+        resetWindowFrameInterval(ctx);
+    }
     ctx.suspended = hidden;
 }
 bool refreshWindowMetadata(Window& window) {

@@ -204,15 +204,22 @@ and a gap without polling averages over that entire gap. `threads` is the curren
 process thread count from `getThreadCount()`. The public process getters return
 0, -1, and 0 respectively when unavailable; `getCpuUsage()` also returns -1
 before its first interval. These three fields are omitted on Web or read failure.
-`maxFrameMs` is `getMaxFrameTime()*1000`: the public function uses seconds
+`maxFrameMs` is `getMaxFrameTime(1.0)*1000`: the public function uses seconds
 like `getDeltaTime()` and resolves its window like `getFrameRate()`. It returns
--1 when no recent interval exists. The frame history is mutex-protected; window
-selection and lifetime follow the existing window API rules. It measures the
-target window's longest interval between completed drawing frames over roughly
-the last second (fixed buckets, 984–1000 ms retention).
-It is omitted until two frames complete and after 1 s without a completed frame,
-so idle/event-driven windows do not keep reporting a stale hitch. A resumed
-frame can report the preceding idle gap for the following second.
+-1 when no recent interval exists. Its optional `windowSeconds` defaults to 1.0;
+values >10 clamp to 10, and values ≤0 or NaN return -1. The frame history is
+mutex-protected; window selection and lifetime follow the existing window API
+rules. For `maxFrameMs`, it measures the target window's longest interval between
+completed drawing frames over roughly the last second (100 ms buckets,
+900–1000 ms retention).
+Intentional hiding, occlusion, minimization, lifecycle suspension/resume, and
+framework rendering gates drop the pending interval; the first resumed continuous
+frame starts a new interval. Completed history expires normally. With an
+`EVENT_DRIVEN` draw target, samples measure tick entry through update/draw/present
+completion, excluding event waits (including with independent update rates).
+Independent updates without a completed draw are not sampled. Long callbacks
+still count. The field is omitted without recent samples, including after 1 s
+without a completed frame.
 
 For `tc_get_health` leak graphs, skip snapshots without `privateBytes`; no private-memory measurement API is available on Web. In C++, skip a zero result:
 ```cpp

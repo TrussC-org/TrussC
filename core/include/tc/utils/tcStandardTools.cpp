@@ -1195,7 +1195,7 @@ void registerStandardTools(Server& server) {
             return json(nullptr);  // ignored — deferred result is sent instead
         });
 
-    coreTool(server, "tc_get_health", "Liveness snapshot: fps, frame count, uptime seconds, window size, TrussC version, pid, rssBytes (process resident bytes), privateBytes (private memory: Windows Private Bytes, Linux/Android RssAnon, macOS/iOS footprint incl. GPU memory the app owns; omitted on Web or read failure; the value to graph for leaks), cpuSeconds (cumulative user+system process CPU seconds; native only), cpuPercent (interval CPU percent, 100 per core; cached for 0.5 s, first sample omitted), threads (current process thread count; native only), maxFrameMs (longest frame interval over ~1 s; omitted after 1 s without frames), mainQueuePending, memoryBytes (sokol-tracked allocation bytes).")
+    coreTool(server, "tc_get_health", "Liveness snapshot: fps, frame count, uptime seconds, window size, TrussC version, pid, rssBytes (process resident bytes), privateBytes (private memory: Windows Private Bytes, Linux/Android RssAnon, macOS/iOS footprint incl. GPU memory the app owns; omitted on Web or read failure; the value to graph for leaks), cpuSeconds (cumulative user+system process CPU seconds; native only), cpuPercent (interval CPU percent, 100 per core; cached for 0.5 s, first sample omitted), threads (current process thread count; native only), maxFrameMs (longest frame sample in the last ~1 s; intentional suspension excluded; EVENT_DRIVEN measures tick work through presentation, excluding idle waits; omitted without recent samples), mainQueuePending, memoryBytes (sokol-tracked allocation bytes).")
         .level(ToolLevel::Public)
         .arg<int>("window", "Positive Window ID; omit only with exactly one open window", false)
         .bind([resolveWindowCtx](const json& args) -> json {
@@ -1237,7 +1237,7 @@ void registerStandardTools(Server& server) {
             auto selection = std::make_shared<trussc::internal::AppOwner>();
             selection->context = &ctx;
             trussc::internal::AppOwnerScope selected(std::move(selection));
-            if (const double seconds = trussc::getMaxFrameTime(); seconds >= 0.0)
+            if (const double seconds = trussc::getMaxFrameTime(1.0); seconds >= 0.0)
                 health["maxFrameMs"] = seconds * 1000.0;
             return health;
         });

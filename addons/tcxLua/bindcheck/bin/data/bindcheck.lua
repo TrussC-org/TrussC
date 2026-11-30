@@ -81,7 +81,9 @@ if getCpuTime then
 end
 try("frame health getter uses seconds or unavailable sentinel", function()
     local seconds = getMaxFrameTime()
-    return seconds == -1 or seconds >= 0
+    local windowSeconds = getMaxFrameTime(3.0)
+    return (seconds == -1 or seconds >= 0) and (windowSeconds == -1 or windowSeconds >= 0)
+        and getMaxFrameTime(0) == -1
 end)
 
 try("clamp(5,0,3)==3",        function() return clamp(5, 0, 3) == 3 end)

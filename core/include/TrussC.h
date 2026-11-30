@@ -1866,9 +1866,13 @@ TC_PLATFORMS("macos,windows,linux,ios,android") double getCpuTime();
 TC_PLATFORMS("macos,windows,linux,ios,android") double getCpuUsage();
 // Current process thread count; 0 when unavailable.
 TC_PLATFORMS("macos,windows,linux,ios,android") int getThreadCount();
-// Longest completed frame interval over the last ~1 second, in seconds.
-// Resolves the window like getFrameRate(); -1 when no recent interval exists.
-double getMaxFrameTime();
+// Longest completed frame interval within windowSeconds, in seconds.
+// Intentional suspension drops the pending interval. EVENT_DRIVEN draw mode
+// measures tick-start through frame completion (update/draw/present), excluding idle.
+// Fixed 100 ms buckets: the last 1 s covers 0.9–1.0 s.
+// Values >10 clamp to 10; <=0 or NaN returns -1, as does no recent interval.
+// Resolves the window like getFrameRate().
+double getMaxFrameTime(double windowSeconds = 1.0);
 
 // Get process resident memory in bytes (the getMemoryUsage() value before v0.9).
 inline size_t getResidentMemoryUsage() {
@@ -2024,6 +2028,8 @@ inline void setFpsForContext(internal::WindowContext& context, float fps) {
     const bool drawChanged = loop.drawTargetFps != fps;
     if (!updateChanged && !drawChanged) return;
     loop.updateTargetFps = fps;
+    if ((loop.drawTargetFps == EVENT_DRIVEN) != (fps == EVENT_DRIVEN))
+        internal::resetWindowFrameInterval(context);
     loop.drawTargetFps = fps;
     loop.updateSyncedToDraw = true;
     internal::restartLoopTiming(context, updateChanged, drawChanged);
@@ -2047,6 +2053,8 @@ inline void setIndependentFpsForContext(internal::WindowContext& context, float 
     const bool drawChanged = loop.drawTargetFps != drawFps;
     if (!updateChanged && !drawChanged) return;
     loop.updateTargetFps = updateFps;
+    if ((loop.drawTargetFps == EVENT_DRIVEN) != (drawFps == EVENT_DRIVEN))
+        internal::resetWindowFrameInterval(context);
     loop.drawTargetFps = drawFps;
     loop.updateSyncedToDraw = false;
     internal::restartLoopTiming(context, updateChanged, drawChanged);
