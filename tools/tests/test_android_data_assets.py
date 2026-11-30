@@ -3,12 +3,20 @@
 Run through tcbuild.sh; the host substitutes only the NDK asset API and logger.
 """
 from pathlib import Path
+import json
 import os
 import subprocess
 import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
+EXCLUDED = ['.DS_Store', '._foo', 'Thumbs.db', 'desktop.ini', 'foo~',
+            'foo.swp', 'foo.swo', '.git/HEAD', '.svn/entries', '.hg/store',
+            '__pycache__/module.pyc']
+INCLUDED = {prefix + name: contents
+            for prefix in ['', 'nested/']
+            for name, contents in {'.gitkeep': '', '.gitignore': '*.log', '.env': 'env',
+                                   '.config/x.json': '{}'}.items()}
 
 
 class AndroidDataAssetsTests(unittest.TestCase):
@@ -24,17 +32,27 @@ class AndroidDataAssetsTests(unittest.TestCase):
             (data / 'nested').mkdir(parents=True)
             (data / 'nested/日本語 name.json').write_text('{}', encoding='utf-8')
             (data / 'image.png').write_bytes(b'png')
-            for name in ['.gitkeep', '.DS_Store', 'backup~', '.hidden/file',
-                         'nested/.hidden', 'directory~/file']:
-                hidden = data / name
-                hidden.parent.mkdir(parents=True, exist_ok=True)
-                hidden.write_text('ignored', encoding='utf-8')
-            (data / '_folder').mkdir()
-            (data / '_folder/keep.txt').write_text('kept', encoding='utf-8')
+            stage()
+            old_id = (assets / 'trussc-data.manifest').read_text(encoding='utf-8').splitlines()[0]
+            included = dict(INCLUDED, **{'directory~/file': 'kept',
+                        '.hidden/file': 'hidden',
+                        'nested/.hidden': 'nested', '_folder/keep.txt': 'kept'})
+            for name, contents in included.items():
+                file = data / name
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text(contents, encoding='utf-8')
+            for name in EXCLUDED + ['nested/' + name for name in EXCLUDED]:
+                file = data / name
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text('ignored', encoding='utf-8')
             stage()
             manifest = (assets / 'trussc-data.manifest').read_text(encoding='utf-8')
-            self.assertEqual(manifest.splitlines()[1:], ['f0.txt\t_folder/keep.txt', 'f1.png\timage.png', 'f2.json\tnested/日本語 name.json'])
-            self.assertEqual((assets / 'data/f2.json').read_bytes(), b'{}')
+            self.assertNotEqual(manifest.splitlines()[0], old_id)
+            expected = dict(included, **{'image.png': 'png', 'nested/日本語 name.json': '{}'})
+            entries = [line.split('\t', 1) for line in manifest.splitlines()[1:]]
+            self.assertEqual([original for _, original in entries], sorted(expected))
+            for asset_name, original in entries:
+                self.assertEqual((assets / 'data' / asset_name).read_text(encoding='utf-8'), expected[original])
             stage()
             self.assertEqual((assets / 'trussc-data.manifest').read_text(encoding='utf-8'), manifest)
             (data / 'image.png').write_bytes(b'PNG')
@@ -43,9 +61,10 @@ class AndroidDataAssetsTests(unittest.TestCase):
                                 manifest.splitlines()[0])
             (data / 'image.png').unlink()
             stage()
-            self.assertEqual(sorted(p.name for p in (assets / 'data').iterdir()), ['f0.txt', 'f1.json'])
+            self.assertEqual(len(list((assets / 'data').iterdir())), len(expected) - 1)
             (data / 'nested/日本語 name.json').unlink()
-            (data / '_folder/keep.txt').unlink()
+            for name in included:
+                (data / name).unlink()
             stage()
             self.assertEqual(list(assets.iterdir()), [])
             for name in ['0', 'OFF', 'FALSE']:
@@ -65,9 +84,10 @@ class AndroidDataAssetsTests(unittest.TestCase):
             # Exercise the actual packaging command and data dependencies without an SDK.
             aapt = work / 'aapt'
             aapt.write_text('#!/usr/bin/env python3\n'
-                            'from pathlib import Path\nimport sys\n'
-                            'assert sys.argv[sys.argv.index("--ignore-assets") + 1] == ".*:!*~"\n'
+                            'from pathlib import Path\nimport fnmatch\nimport sys\n'
+                            'assert sys.argv[sys.argv.index("--ignore-assets") + 1] == ".DS_Store"\n'
                             'assets = Path(sys.argv[sys.argv.index("-A") + 1])\n'
+                            'assert not any(fnmatch.fnmatchcase(p.name.lower(), ".ds_store") for p in assets.rglob("*"))\n'
                             'extensions = {sys.argv[i + 1] for i, arg in enumerate(sys.argv) if arg == "-0"}\n'
                             'assert "wav" in extensions\n'
                             'for line in (assets / "trussc-data.manifest").read_text().splitlines()[1:] if (assets / "trussc-data.manifest").exists() else []:\n'
@@ -129,15 +149,25 @@ class AndroidDataAssetsTests(unittest.TestCase):
                      'digits.A12': 'digits', 'archive.tar.gz': 'archive',
                      'name.日本語': 'unicode extension', 'name.a b': 'space extension',
                      'name.a-b': 'punctuation extension', 'no-extension': 'bare', 'trailing.': 'dot'}
+            extra.update(INCLUDED)
             for name, contents in extra.items():
-                (data / name).write_text(contents, encoding='utf-8')
+                file = data / name
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text(contents, encoding='utf-8')
+            excluded = EXCLUDED + ['nested folder/' + name for name in EXCLUDED]
+            for name in excluded:
+                file = data / name
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text('ignored', encoding='utf-8')
             subprocess.run(['cmake', f'-DDATA_DIR={data}', f'-DASSETS_DIR={assets}',
                             '-P', str(ROOT / 'core/cmake/tc_android_assets.cmake')], check=True)
             self.assertTrue(all(p.name.isascii() for p in assets.rglob('*')))
             mapping = dict(line.split('\t', 1)[::-1] for line in
                            (assets / 'trussc-data.manifest').read_text(encoding='utf-8').splitlines()[1:])
+            self.assertEqual(set(mapping), set(extra) | {'日本語 ファイル.txt', 'nested folder/space name.txt'})
             for original in extra:
-                suffix = Path(original).suffix
+                filename = Path(original).name
+                suffix = '.' + filename.rsplit('.', 1)[1] if '.' in filename else ''
                 kept = suffix[1:].isascii() and suffix[1:].isalnum()
                 self.assertRegex(mapping[original], r'^f[0-9]+' + (r'\.' + suffix[1:] if kept else '') + r'$')
             self.assertTrue(mapping['日本語 ファイル.txt'].endswith('.txt'))
@@ -271,10 +301,12 @@ int main(int argc, char** argv) {
     copy();
     assert(read(base / "data/日本語 ファイル.txt") == "日本語 contents");
     assert(read(base / "data/nested folder/space name.txt") == "nested contents");
-    for (const auto& file : fs::recursive_directory_iterator(assets.parent_path() / "bin/data")) {
-        if (file.is_regular_file()) {
-            assert(read(base / "data" / fs::relative(file.path(), assets.parent_path() / "bin/data")) == read(file.path()));
-        }
+    for (const char* original : {''' + ', '.join(json.dumps(name, ensure_ascii=False) for name in extra) + r'''}) {
+        assert(fs::is_regular_file(base / "data" / original));
+        assert(read(base / "data" / original) == read(assets.parent_path() / "bin/data" / original));
+    }
+    for (const char* original : {''' + ', '.join(json.dumps(name) for name in excluded) + r'''}) {
+        assert(!fs::exists(base / "data" / original));
     }
     // Empty folders remain omitted, as with the original file-only manifest.
     assert(!fs::exists(base / "data/nested folder/空のフォルダー"));

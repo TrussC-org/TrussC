@@ -2,7 +2,22 @@
 file(REMOVE_RECURSE "${ASSETS_DIR}")
 file(MAKE_DIRECTORY "${ASSETS_DIR}")
 file(GLOB_RECURSE data_files FOLLOW_SYMLINKS LIST_DIRECTORIES false RELATIVE "${DATA_DIR}" "${DATA_DIR}/*")
-list(FILTER data_files EXCLUDE REGEX "(^|/)(\\.[^/]*|[^/]*~)(/|$)")
+set(data_exclusions
+    "(^|/)\\.DS_Store$" # macOS Finder metadata file
+    "(^|/)\\._[^/]*$" # AppleDouble metadata files
+    "(^|/)Thumbs\\.db$" # Windows thumbnail cache file
+    "(^|/)desktop\\.ini$" # Windows folder settings file
+    "(^|/)[^/]*~$" # Editor backup files
+    "(^|/)[^/]*\\.swp$" # Editor swap files
+    "(^|/)[^/]*\\.swo$" # Editor alternate swap files
+    "(^|/)\\.git/" # Git repository directory
+    "(^|/)\\.svn/" # Subversion repository directory
+    "(^|/)\\.hg/" # Mercurial repository directory
+    "(^|/)__pycache__/" # Python bytecode cache directory
+)
+foreach(exclusion IN LISTS data_exclusions)
+    list(FILTER data_files EXCLUDE REGEX "${exclusion}")
+endforeach()
 list(SORT data_files)
 if("${data_files}" STREQUAL "")
     return()

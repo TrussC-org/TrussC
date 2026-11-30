@@ -1038,9 +1038,10 @@ file(WRITE \"${_TC_HOST_IMPORT_DEF}\" \"NAME \\\"$<TARGET_FILE_NAME:${PROJECT_NA
                     "-DDATA_DIR=${CMAKE_CURRENT_SOURCE_DIR}/bin/data"
                     "-DASSETS_DIR=${_TC_ASSETS_DIR}"
                     -P "${_TC_HR_TRUSSC_DIR}/cmake/tc_android_assets.cmake"
+                # Override aapt's default ignore rules; no staged name is .DS_Store.
                 COMMAND ${_TC_AAPT} package -f
                     -A "${_TC_ASSETS_DIR}"
-                    --ignore-assets ".*:!*~"
+                    --ignore-assets ".DS_Store"
                     -0 png -0 jpg -0 jpeg -0 ogg -0 mp3 -0 wav -0 mp4 -0 ttf -0 otf
                     -M "${_TC_MANIFEST_OUT}"
                     -I "${_TC_ANDROID_JAR}"
