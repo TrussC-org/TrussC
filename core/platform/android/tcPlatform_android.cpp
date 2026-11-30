@@ -81,8 +81,16 @@ void internal::copyAndroidDataAssets() {
         if (ec) { error(root); return; }
 
         bool copied = true;
-        std::string relative;
-        while (std::getline(lines, relative)) {
+        std::string line;
+        while (std::getline(lines, line)) {
+            const auto separator = line.find('\t');
+            if (separator == std::string::npos || separator == 0) {
+                error(line);
+                copied = false;
+                continue;
+            }
+            const std::string assetName = line.substr(0, separator);
+            const std::string relative = line.substr(separator + 1);
             const fs::path entry(relative);
             if (relative.empty() || entry.is_absolute() ||
                 std::find(entry.begin(), entry.end(), fs::path("..")) != entry.end()) {
@@ -93,7 +101,7 @@ void internal::copyAndroidDataAssets() {
             const fs::path destination = root / entry;
             fs::create_directories(destination.parent_path(), ec);
             if (ec) { error(relative); copied = false; continue; }
-            Asset asset(AAssetManager_open(activity->assetManager, ("data/" + relative).c_str(),
+            Asset asset(AAssetManager_open(activity->assetManager, ("data/" + assetName).c_str(),
                                           AASSET_MODE_STREAMING), AAsset_close);
             if (!asset) { error(relative); copied = false; continue; }
             std::ofstream output(temporary, std::ios::binary | std::ios::trunc);

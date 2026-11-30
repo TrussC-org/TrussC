@@ -33,8 +33,8 @@ class AndroidDataAssetsTests(unittest.TestCase):
             (data / '_folder/keep.txt').write_text('kept', encoding='utf-8')
             stage()
             manifest = (assets / 'trussc-data.manifest').read_text(encoding='utf-8')
-            self.assertEqual(manifest.splitlines()[1:], ['_folder/keep.txt', 'image.png', 'nested/日本語 name.json'])
-            self.assertEqual((assets / 'data/nested/日本語 name.json').read_bytes(), b'{}')
+            self.assertEqual(manifest.splitlines()[1:], ['f0.txt\t_folder/keep.txt', 'f1.png\timage.png', 'f2.json\tnested/日本語 name.json'])
+            self.assertEqual((assets / 'data/f2.json').read_bytes(), b'{}')
             stage()
             self.assertEqual((assets / 'trussc-data.manifest').read_text(encoding='utf-8'), manifest)
             (data / 'image.png').write_bytes(b'PNG')
@@ -43,7 +43,7 @@ class AndroidDataAssetsTests(unittest.TestCase):
                                 manifest.splitlines()[0])
             (data / 'image.png').unlink()
             stage()
-            self.assertFalse((assets / 'data/image.png').exists())
+            self.assertEqual(sorted(p.name for p in (assets / 'data').iterdir()), ['f0.txt', 'f1.json'])
             (data / 'nested/日本語 name.json').unlink()
             (data / '_folder/keep.txt').unlink()
             stage()
@@ -52,7 +52,7 @@ class AndroidDataAssetsTests(unittest.TestCase):
                 (data / name).write_text('single', encoding='utf-8')
                 stage()
                 self.assertEqual((assets / 'trussc-data.manifest').read_text(
-                    encoding='utf-8').splitlines()[1:], [name])
+                    encoding='utf-8').splitlines()[1:], ['f0\t' + name])
                 (data / name).unlink()
 
     @unittest.skipIf(os.name == 'nt', 'POSIX fake aapt and signing tools')
@@ -68,6 +68,13 @@ class AndroidDataAssetsTests(unittest.TestCase):
                             'from pathlib import Path\nimport sys\n'
                             'assert sys.argv[sys.argv.index("--ignore-assets") + 1] == ".*:!*~"\n'
                             'assets = Path(sys.argv[sys.argv.index("-A") + 1])\n'
+                            'extensions = {sys.argv[i + 1] for i, arg in enumerate(sys.argv) if arg == "-0"}\n'
+                            'assert "wav" in extensions\n'
+                            'for line in (assets / "trussc-data.manifest").read_text().splitlines()[1:] if (assets / "trussc-data.manifest").exists() else []:\n'
+                            '    name, original = line.split("\\t", 1)\n'
+                            '    if Path(original).suffix[1:] in extensions:\n'
+                            '        assert Path(name).suffix == Path(original).suffix\n'
+                            '        assert (assets / "data" / name).is_file()\n'
                             'with (assets.parent / "packages").open("a") as log:\n'
                             '    log.write("package\\n")\n', encoding='utf-8')
             aapt.chmod(0o755)
@@ -87,12 +94,12 @@ class AndroidDataAssetsTests(unittest.TestCase):
             rebuild(1)
             data = work / 'bin/data'
             (data / 'nested').mkdir(parents=True)
-            file = data / 'nested/日本語 name.txt'
+            file = data / 'nested/日本語 name.wav'
             file.write_text('first', encoding='utf-8')
             rebuild(2)
             file.write_text('second', encoding='utf-8')
             rebuild(3)
-            self.assertEqual((build / 'apk_assets/data/nested/日本語 name.txt').read_text(encoding='utf-8'), 'second')
+            self.assertEqual((build / 'apk_assets/data/f0.wav').read_text(encoding='utf-8'), 'second')
             file.unlink()
             rebuild(4)
             self.assertFalse((build / 'apk_assets/trussc-data.manifest').exists())
@@ -103,7 +110,7 @@ class AndroidDataAssetsTests(unittest.TestCase):
             rebuild(5)
             (shared / 'a.txt').write_text('second', encoding='utf-8')
             rebuild(6)
-            self.assertEqual((build / 'apk_assets/data/shared/a.txt').read_text(
+            self.assertEqual((build / 'apk_assets/data/f0.txt').read_text(
                 encoding='utf-8'), 'second')
 
     def test_copy(self):
@@ -114,6 +121,26 @@ class AndroidDataAssetsTests(unittest.TestCase):
         self.assertLess(callback.index('copyAndroidDataAssets();'), callback.index('        setup();'))
         with tempfile.TemporaryDirectory(prefix='android-copy-', dir=ROOT) as scratch:
             work = Path(scratch)
+            data, assets = work / 'bin/data', work / 'assets'
+            (data / 'nested folder/空のフォルダー').mkdir(parents=True)
+            (data / '日本語 ファイル.txt').write_text('日本語 contents', encoding='utf-8')
+            (data / 'nested folder/space name.txt').write_text('nested contents', encoding='utf-8')
+            extra = {'audio.wav': 'audio', 'image.png': 'image', 'font.ttf': 'font',
+                     'digits.A12': 'digits', 'archive.tar.gz': 'archive',
+                     'name.日本語': 'unicode extension', 'name.a b': 'space extension',
+                     'name.a-b': 'punctuation extension', 'no-extension': 'bare', 'trailing.': 'dot'}
+            for name, contents in extra.items():
+                (data / name).write_text(contents, encoding='utf-8')
+            subprocess.run(['cmake', f'-DDATA_DIR={data}', f'-DASSETS_DIR={assets}',
+                            '-P', str(ROOT / 'core/cmake/tc_android_assets.cmake')], check=True)
+            self.assertTrue(all(p.name.isascii() for p in assets.rglob('*')))
+            mapping = dict(line.split('\t', 1)[::-1] for line in
+                           (assets / 'trussc-data.manifest').read_text(encoding='utf-8').splitlines()[1:])
+            for original in extra:
+                suffix = Path(original).suffix
+                kept = suffix[1:].isascii() and suffix[1:].isalnum()
+                self.assertRegex(mapping[original], r'^f[0-9]+' + (r'\.' + suffix[1:] if kept else '') + r'$')
+            self.assertTrue(mapping['日本語 ファイル.txt'].endswith('.txt'))
             (work / 'test.cpp').write_text(r'''
 #include <algorithm>
 #include <cassert>
@@ -155,7 +182,7 @@ std::string read(const fs::path& path) {
     return std::string(std::istreambuf_iterator<char>(input), {});
 }
 int main(int argc, char** argv) {
-    assert(argc == 2);
+    assert(argc == 3);
     fs::path base = argv[1];
     std::string directory = base.string();
     AAssetManager manager;
@@ -166,7 +193,7 @@ int main(int argc, char** argv) {
     fs::current_path(base);
     fs::create_directory(base / "data");
     std::ofstream(base / "data/keep") << "keep";
-    manager.files["trussc-data.manifest"] = "invalid-path-test\nvalid\n";
+    manager.files["trussc-data.manifest"] = "invalid-path-test\nf0\tvalid\n";
     for (const char* invalid : {static_cast<const char*>(nullptr), "", "relative"}) {
         errors.str("");
         activity.internalDataPath = invalid;
@@ -178,9 +205,9 @@ int main(int argc, char** argv) {
     }
     activity.internalDataPath = directory.c_str();
     const std::string name = "nested/日本語 name.json";
-    manager.files = {{"trussc-data.manifest", "one\n" + name + "\nlarge.bin\nempty\n"},
-                     {"data/" + name, "{}"}, {"data/large.bin", std::string(150000, 'x')},
-                     {"data/empty", ""}};
+    manager.files = {{"trussc-data.manifest", "one\nf0\t" + name + "\nf1\tlarge.bin\nf2\tempty\n"},
+                     {"data/f0", "{}"}, {"data/f1", std::string(150000, 'x')},
+                     {"data/f2", ""}};
     copy();
     assert(read(base / "data/.trussc-data-id") == "one\n");
     assert(read(base / "data" / name) == "{}");
@@ -190,15 +217,15 @@ int main(int argc, char** argv) {
     copy();
     assert(manager.opens == opens + 1);
     assert(notices.str().find("skipping copy") != std::string::npos);
-    manager.files["trussc-data.manifest"] = "two\nnew.txt\n";
-    manager.files["data/new.txt"] = "new";
+    manager.files["trussc-data.manifest"] = "two\nf3\tnew.txt\n";
+    manager.files["data/f3"] = "new";
     copy();
     assert(!fs::exists(base / "data/large.bin"));
     assert(read(base / "data/new.txt") == "new");
     fs::remove_all(base / "data");
     copy();
     assert(read(base / "data/.trussc-data-id") == "two\n");
-    manager.files["trussc-data.manifest"] = "three\nfirst\nmissing\nlast\n";
+    manager.files["trussc-data.manifest"] = "three\nfirst\tfirst\nmissing\tmissing\nlast\tlast\n";
     manager.files["data/first"] = "first";
     manager.files["data/last"] = "last";
     copy();
@@ -218,7 +245,7 @@ int main(int argc, char** argv) {
     copy();
     assert(read(base / "data/missing") == "recovered");
     assert(read(base / "data/.trussc-data-id") == "three\n");
-    manager.files["trussc-data.manifest"] = "four\n../escape\n/absolute\nvalid\n";
+    manager.files["trussc-data.manifest"] = "four\nf0\t../escape\nf1\t/absolute\nmalformed\nvalid\tvalid\n";
     manager.files["data/valid"] = "ok";
     copy();
     assert(!fs::exists(base / "escape"));
@@ -234,12 +261,31 @@ int main(int argc, char** argv) {
     manager.files.erase("trussc-data.manifest");
     copy();
     assert(read(base / "data/valid") == "ok");
+    manager.files.clear();
+    const fs::path assets = argv[2];
+    for (const auto& file : fs::recursive_directory_iterator(assets)) {
+        if (file.is_regular_file()) {
+            manager.files[fs::relative(file.path(), assets).generic_string()] = read(file.path());
+        }
+    }
+    copy();
+    assert(read(base / "data/日本語 ファイル.txt") == "日本語 contents");
+    assert(read(base / "data/nested folder/space name.txt") == "nested contents");
+    for (const auto& file : fs::recursive_directory_iterator(assets.parent_path() / "bin/data")) {
+        if (file.is_regular_file()) {
+            assert(read(base / "data" / fs::relative(file.path(), assets.parent_path() / "bin/data")) == read(file.path()));
+        }
+    }
+    // Empty folders remain omitted, as with the original file-only manifest.
+    assert(!fs::exists(base / "data/nested folder/空のフォルダー"));
+    assert(read(base / "data/.trussc-data-id") ==
+           manager.files["trussc-data.manifest"].substr(0, 65));
 }
 ''', encoding='utf-8')
             binary = work / 'copy-test'
             subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++20', '-Wall', '-Wextra',
                             '-Werror', str(work / 'test.cpp'), '-o', str(binary)], check=True)
-            subprocess.run([str(binary), str(work)], check=True)
+            subprocess.run([str(binary), str(work), str(assets)], check=True)
 
 
 if __name__ == '__main__':
