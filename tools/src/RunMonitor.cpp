@@ -13,6 +13,19 @@ std::optional<double> number(const Json& value, const char* key) {
     return std::isfinite(result) ? std::optional<double>(result) : std::nullopt;
 }
 }
+std::optional<double> monitorMemoryBytes(const Json& health, MonitorSnapshot::MemoryKind& kind) {
+    auto positive = [&](const char* key) {
+        auto value = number(health, key);
+        return value && *value > 0 ? value : std::nullopt;
+    };
+    using Kind = MonitorSnapshot::MemoryKind;
+    if (kind == Kind::Unknown) {
+        if (auto value = positive("privateBytes")) { kind = Kind::Private; return value; }
+        if (auto value = positive("rssBytes")) { kind = Kind::Rss; return value; }
+        return {};
+    }
+    return positive(kind == Kind::Private ? "privateBytes" : "rssBytes");
+}
 void appendMonitorPoint(MonitorSeries& series, double time, std::optional<double> value) {
     series.push_back({time, value});
     while (!series.empty() && series.front().time < time - 120) series.pop_front();
@@ -84,11 +97,10 @@ bool RunMonitor::health(double time) {
     const auto result = call("tc_get_health");
     const auto pid = number(result, "pid");
     verified_ = pid && *pid == pid_;
-    auto memory = verified_ ? number(result, "rssBytes") : std::nullopt;
     auto fps = verified_ ? number(result, "fps") : std::nullopt;
-    if (memory && *memory <= 0) memory.reset();
-    if (memory) *memory /= 1024 * 1024;
     std::lock_guard lock(dataMutex_);
+    auto memory = verified_ ? monitorMemoryBytes(result, data_.memoryKind) : std::nullopt;
+    if (memory) *memory /= 1024 * 1024;
     data_.elapsed = time;
     data_.state = verified_ && memory && fps ? MonitorSnapshot::State::Connected : MonitorSnapshot::State::Unavailable;
     appendMonitorPoint(data_.memory, time, memory);

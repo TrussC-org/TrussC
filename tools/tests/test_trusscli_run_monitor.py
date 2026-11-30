@@ -96,6 +96,16 @@ bool until(const std::function<bool()>& condition) {
     return true;
 }
 int main() {
+    using Kind = MonitorSnapshot::MemoryKind;
+    Kind kind = Kind::Unknown;
+    assert(monitorMemoryBytes({{"privateBytes", 120}, {"rssBytes", 200}}, kind) == 120 && kind == Kind::Private);
+    assert(!monitorMemoryBytes({{"rssBytes", 200}}, kind) && kind == Kind::Private);
+    kind = Kind::Unknown;
+    assert(monitorMemoryBytes({{"rssBytes", 200}}, kind) == 200 && kind == Kind::Rss);
+    for (const auto& invalid : {nlohmann::json(0), nlohmann::json(-1), nlohmann::json("bad")}) {
+        kind = Kind::Unknown;
+        assert(monitorMemoryBytes({{"privateBytes", invalid}, {"rssBytes", 200}}, kind) == 200 && kind == Kind::Rss);
+    }
     MonitorSeries series;
     for (int i = 0; i <= 125; ++i) appendMonitorPoint(series, i, double(i));
     assert(series.front().time == 5);
