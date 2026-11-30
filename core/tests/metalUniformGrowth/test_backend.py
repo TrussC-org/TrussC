@@ -11,7 +11,7 @@ import subprocess
 import sys
 import tempfile
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / ".github/scripts"))
 from check_build_warnings import run_build
 
 HERE = Path(__file__).resolve().parent

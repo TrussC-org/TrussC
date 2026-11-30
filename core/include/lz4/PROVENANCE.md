@@ -19,7 +19,7 @@ license notices in both source files.
 
 To update, read upstream `NEWS`, replace only these two files from the release,
 check for local patches, update these hashes and the LZ4 row in
-`docs/LICENSE.md`, then run `tools/check_dependencies.py`, the dependency
-tests in `tools/tests`, `core/tests/compressBounds`, and the headless
+`docs/LICENSE.md`, then run `.github/scripts/check_dependencies.py`, the dependency
+tests in `.github/scripts/tests`, `core/tests/compressBounds`, and the headless
 `addons/tcxDepthRecord/tests` suite. The wrapper uses the block API only;
 frame, HC, CLI, and upstream build files are not vendored.
