@@ -1,0 +1,106 @@
+#include <TrussC.h>
+#include "../../common/tcCoreTest.h"
+#include "../../fontAtlasR8/src/compactAccess.h"
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <vector>
+
+using namespace tc;
+namespace {
+int failures = 0;
+void check(const char* label, bool ok) {
+    if (!ok) { std::printf("FAIL: %s\n", label); ++failures; }
+}
+bool approxEq(float a, float b) { return std::fabs(a - b) < 0.001f; }
+struct TestFont : Font { using Font::calcAlignOffset; };
+
+void verify(TestFont& font, bool gridFit) {
+    font.setGridFit(gridFit);
+    const float ascent = font.getAscent(), descent = font.getDescent();
+    const float lineH = font.getLineHeight();
+    const float leading = (lineH - (ascent - descent)) / 2;
+    for (int lines : {1, 3}) {
+        const std::string text = lines == 1 ? "A" : "A\nA\nA";
+        for (Direction v : {Direction::Top, Direction::Center, Direction::Bottom, Direction::Baseline}) {
+            const float boxTop = v == Direction::Center ? -lines * lineH / 2 :
+                                 v == Direction::Bottom ? -lines * lineH : 0;
+            const float first = v == Direction::Baseline ? 0 : boxTop + leading + ascent;
+            check("subclass alignment offset", approxEq(font.calcAlignOffset(text, Direction::Left, v).y + ascent, first));
+            std::vector<float> baselines;
+            font.forEachGlyph(text, 30, 100.25f, Direction::Left, v,
+                [&](const Font::PlacedGlyph& g) { baselines.push_back(g.baselineY); });
+            check("glyph count", baselines.size() == size_t(lines));
+            GlyphBatch batch;
+            batch.setFont(font);
+            batch.setAlign(Direction::Left, v);
+            batch.add(text, 30, 100.25f);
+            for (int i = 0; i < lines && i < int(baselines.size()); ++i) {
+                const float offset = first + i * lineH;
+                const float expected = 100.25f + (gridFit ? std::round(offset) : offset);
+                check("baseline formula", approxEq(baselines[i], expected));
+                check("batch string formula", approxEq(internal::FontAtlasCompactionTestAccess::baseline(batch, i), expected));
+            }
+            batch.clear();
+            batch.add(uint32_t('A'));
+            const float single = v == Direction::Baseline ? 0 :
+                leading + ascent - (v == Direction::Center ? lineH / 2 : v == Direction::Bottom ? lineH : 0);
+            check("batch independent glyph formula", approxEq(internal::FontAtlasCompactionTestAccess::baseline(batch, 0), gridFit ? std::round(single) : single));
+            setTextAlign(Direction::Right, v);
+            const auto box = font.getBBox(text);
+            check("bbox line box", approxEq(box.x, 0) && approxEq(box.y, 0) && approxEq(box.height, lines * lineH));
+            check("bbox width", approxEq(box.width, font.getWidth(text)) && approxEq(box.width, font.getWidth("A")));
+            check("height", approxEq(font.getHeight(text), lines * lineH));
+        }
+    }
+}
+// Vertical flow has em cells, while line height spaces columns on x.
+void verifyVertical(TestFont& font) {
+    font.setGridFit(false);
+    font.setWritingMode(WritingMode::VerticalRL);
+    font.setTcyLatin(TcyMode::Upright);
+    for (Direction v : {Direction::Top, Direction::Center, Direction::Bottom, Direction::Baseline}) {
+        const float height = 3.f * font.getSize();
+        const float top = v == Direction::Center ? -height / 2 : v == Direction::Bottom ? -height : 0;
+        int index = 0;
+        font.forEachGlyph("AAA", 0, 100, Direction::Left, v, [&](const Font::PlacedGlyph& g) {
+            check("vertical em cell anchor", approxEq(g.baselineY, 100 + top + font.getAscent() + index * font.getSize()));
+            ++index;
+        });
+        check("vertical cell count", index == 3);
+    }
+    font.setWritingMode(WritingMode::Horizontal);
+}
+void runChecks() {
+    check("CPU layout needs no GPU", !sg_isvalid());
+    const auto src = std::filesystem::path(__FILE__).parent_path();
+    for (bool withGap : {false, true}) {
+        TestFont font;
+        const auto path = withGap ? src / "half-leading.ttf" : src / "../../renderTargetState/src/fixture.ttf";
+        check("fixture loads", bool(font.load(path, 18)));
+        if (!font.isLoaded()) continue;
+        check("ascent", approxEq(font.getAscent(), 14.4f));
+        check("descent", approxEq(font.getDescent(), -3.6f));
+        check("hhea lineGap", approxEq(font.getDefaultLineHeight(), withGap ? 27.f : 18.f));
+        for (float custom : {0.f, 31.25f, 12.f}) {
+            if (custom == 0) font.resetLineHeight();
+            else font.setLineHeight(custom);
+            verify(font, false);
+            verify(font, true);
+            verifyVertical(font);
+        }
+    }
+}
+struct ValignApp : App {
+    void setup() override {
+        runChecks();
+        exitApp();
+    }
+};
+} // namespace
+
+TC_CORE_TEST_MAIN() {
+    check("headless run", runHeadlessApp<ValignApp>() == 0);
+    std::printf("fontValign: %d failures\n", failures);
+    return failures ? 1 : 0;
+}

@@ -2617,7 +2617,7 @@ ShapeScope scopedShape(bool close = false)  // Calls `beginShape()` now and `end
 StrokeScope scopedStroke(bool close = false)  // Calls `beginStroke()` now and `endStroke(close)` automatically at scope exit, also on an early return.
 void setBitmapLineHeight(float h)  // Set the line spacing used for newlines in bitmap text.
 void setFps(float fps)  // Set the target frame rate that update and draw run at together.
-void setTextAlign(Direction h, Direction v)  // Set the anchor point used when drawing bitmap text.
+void setTextAlign(Direction h, Direction v)  // Sets the alignment anchor for Font and bitmap text.
 void vertex(float x, float y, float z) [+3]  // Add a vertex to the shape, lines or stroke buffer that is currently open.
 ```
 

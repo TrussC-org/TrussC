@@ -11417,9 +11417,18 @@ details.ko = '''
 category = "font"
 keywords = ["text", "print", "label"]
 description.en = "Draws text with the loaded font."
-description.ja = "読み込んだフォントでテキストを描画する。"
-description.ko = "로드된 폰트로 텍스트를 그린다."
+description.ja = "読み込んだフォントでテキストを描画します。"
+description.ko = "로드된 폰트로 텍스트를 그립니다."
 details.en = '''
+- For N horizontal lines, the Font block is `N * lineHeight` tall: `Top`, `Center`, and `Bottom` anchor the block, with `(lineHeight - (ascent - descent)) / 2` above and below each metric box; `Baseline` anchors line 0 unchanged.
+
+`Top` now includes half-leading. To place the glyph metric top exactly at y, use a loaded `Font font` member and baseline alignment:
+```cpp
+void tcApp::draw() {
+    font.drawString("Hello", 20, 40 + font.getAscent(), Direction::Left, Direction::Baseline);
+}
+```
+
 - Draws UTF-8 `text` at the alignment anchor `(x, y)` using the current color, blend mode, transform, and rendering target; an unloaded font or empty string draws nothing.
 - The three-argument overload uses the global alignment set by `setTextAlign`, rather than the values stored by `Font::setAlign`; the five-argument overload uses its explicit `Direction h, Direction v` arguments.
 - Missing characters use glyph index `0` in the loaded font; there is no automatic fallback to OS fonts. Load a font that contains the characters you need.
@@ -11430,6 +11439,15 @@ details.en = '''
 - Call Font methods on the main thread. `loadAsync` handles background preparation internally, while shared-cache access, GPU work, and completion delivery occur on the main thread.
 '''
 details.ja = '''
+- 横書きの Font テキストは N 行で高さ `N * lineHeight` のブロックを作り、`Top`・`Center`・`Bottom` はブロックを基準に、各メトリクスボックスの上下に `(lineHeight - (ascent - descent)) / 2` を配置します。`Baseline` は従来どおり先頭行のベースラインを基準にします。
+
+`Top` には半行間（half-leading）が含まれるようになります。グリフのメトリクス上端を y に正確に合わせるには、読み込み済みの `Font font` メンバーを使ってベースライン揃えを指定します。
+```cpp
+void tcApp::draw() {
+    font.drawString("Hello", 20, 40 + font.getAscent(), Direction::Left, Direction::Baseline);
+}
+```
+
 - UTF-8 の `text` を、揃えの基準点 `(x, y)` に現在の色、ブレンドモード、変換、描画先で描画します。フォントが未読み込みの場合や文字列が空の場合は何も描画しません。
 - 引数が 3 個の版は、`Font::setAlign` が保持する値ではなく、`setTextAlign` で設定したグローバルな揃えを使います。引数が 5 個の版は、明示した `Direction h, Direction v` を使います。
 - 読み込んだフォントにない文字はグリフ番号 `0` を使い、OS のフォントには自動で切り替わりません。必要な文字を含むフォントを読み込んでください。
@@ -11440,6 +11458,15 @@ details.ja = '''
 - Font の関数はメインスレッドで呼び出してください。`loadAsync` は内部でバックグラウンドの準備を行いますが、共有キャッシュへのアクセス、GPU 処理、完了通知はメインスレッドで行います。
 '''
 details.ko = '''
+- 가로쓰기 Font 텍스트는 N줄로 높이가 `N * lineHeight`인 블록을 만들며 `Top`, `Center`, `Bottom`은 블록을 기준으로 각 메트릭 상자 위아래에 `(lineHeight - (ascent - descent)) / 2`를 배치합니다. `Baseline`은 기존처럼 첫 줄 기준선을 고정합니다.
+
+`Top`은 이제 반행간을 포함합니다. 글리프 메트릭 상단을 정확히 y에 맞추려면 로드된 `Font font` 멤버로 기준선 정렬을 지정합니다.
+```cpp
+void tcApp::draw() {
+    font.drawString("Hello", 20, 40 + font.getAscent(), Direction::Left, Direction::Baseline);
+}
+```
+
 - UTF-8 `text`를 정렬 기준점 `(x, y)`에 현재 색상, 블렌드 모드, 변환 및 렌더링 대상으로 그립니다. 폰트가 로드되지 않았거나 문자열이 비어 있으면 아무것도 그리지 않습니다.
 - 인수가 세 개인 오버로드는 `Font::setAlign`에 저장된 값 대신 `setTextAlign`으로 설정한 전역 정렬을 사용합니다. 인수가 다섯 개인 오버로드는 명시한 `Direction h, Direction v`를 사용합니다.
 - 로드한 폰트에 없는 문자는 글리프 인덱스 `0`을 사용하며 OS 폰트로 자동 전환하지 않습니다. 필요한 문자가 포함된 폰트를 로드해야 합니다.
@@ -11601,22 +11628,31 @@ details.ko = '''
 ["Font::getBBox"]
 keywords = ["bounds", "bbox", "measure", "rect"]
 description.en = "Returns a rectangle containing the text's measured dimensions."
-description.ja = "テキストの計測寸法を持つ矩形を返す。"
-description.ko = "텍스트의 측정 크기를 담은 사각형을 반환한다."
+description.ja = "テキストの計測寸法を持つ矩形を返します。"
+description.ko = "텍스트의 측정 크기를 담은 사각형을 반환합니다."
 details.en = '''
+- For N horizontal lines, the Font block is `N * lineHeight` tall: `Top`, `Center`, and `Bottom` anchor the block, with `(lineHeight - (ascent - descent)) / 2` above and below each metric box; `Baseline` anchors line 0 unchanged.
 - Returns `Rect(0, 0, getWidth(text), getHeight(text))`; the origin is always the top-left `(0, 0)`, independent of alignment or drawing position.
 - This is a measurement rectangle, rather than the tight bounds of visible glyph outlines; see `Font::getWidth` and `Font::getHeight` for wrapping, vertical-writing behavior, and empty-text results.
 - Measurement can populate the glyph cache; see `Font::drawString` for units and thread rules.
 '''
 details.ja = '''
+- 横書きの Font テキストは N 行で高さ `N * lineHeight` のブロックを作り、`Top`・`Center`・`Bottom` はブロックを基準に、各メトリクスボックスの上下に `(lineHeight - (ascent - descent)) / 2` を配置します。`Baseline` は従来どおり先頭行のベースラインを基準にします。
 - `Rect(0, 0, getWidth(text), getHeight(text))` を返します。揃えや描画位置に関係なく、原点は常に左上の `(0, 0)` です。
 - これは計測値から作る矩形で、見えているグリフの輪郭に密着した境界ではありません。折り返し、縦書き時の動作、空文字列の結果は `Font::getWidth` と `Font::getHeight` を参照してください。
 - 計測によってグリフがキャッシュに追加される場合があります。単位とスレッドの扱いは `Font::drawString` を参照してください。
 '''
 details.ko = '''
+- 가로쓰기 Font 텍스트는 N줄로 높이가 `N * lineHeight`인 블록을 만들며 `Top`, `Center`, `Bottom`은 블록을 기준으로 각 메트릭 상자 위아래에 `(lineHeight - (ascent - descent)) / 2`를 배치합니다. `Baseline`은 기존처럼 첫 줄 기준선을 고정합니다.
 - `Rect(0, 0, getWidth(text), getHeight(text))`를 반환합니다. 정렬이나 그리기 위치와 관계없이 원점은 항상 왼쪽 위 `(0, 0)`입니다.
 - 측정값으로 만든 사각형이며 보이는 글리프 윤곽선에 꼭 맞는 경계는 아닙니다. 자동 줄바꿈, 세로쓰기 동작 및 빈 문자열 결과는 `Font::getWidth`와 `Font::getHeight`를 참조하세요.
 - 측정 중 글리프가 캐시에 추가될 수 있습니다. 단위와 스레드 규칙은 `Font::drawString`을 참조하세요.
+'''
+snippet = '''
+void tcApp::draw() {
+    const auto box = font.getBBox("Hello\nTrussC");
+    drawRect(20, 40, box.width, box.height);
+}
 '''
 
 ["Font::getDefaultLineHeight"]
@@ -58629,10 +58665,11 @@ platform_note.ko = '''
 ["setTextAlign"]
 category = "graphics_shapes"
 keywords = ["alignment", "justify", "center", "anchor"]
-description.en = "Set the anchor point used when drawing bitmap text."
-description.ja = "ビットマップテキストを描画するときの基準点を設定する。"
-description.ko = "비트맵 텍스트를 그릴 때 사용할 기준점을 설정한다."
+description.en = "Sets the alignment anchor for Font and bitmap text."
+description.ja = "Font とビットマップテキストの揃えの基準点を設定します。"
+description.ko = "Font 및 비트맵 텍스트의 정렬 기준점을 설정합니다."
 details.en = '''
+- For N horizontal lines, the Font block is `N * lineHeight` tall: `Top`, `Center`, and `Bottom` anchor the block, with `(lineHeight - (ascent - descent)) / 2` above and below each metric box; `Baseline` anchors line 0 unchanged.
 - Sets the horizontal anchor `h` (`Left`, `Center`, or `Right`) and vertical anchor `v` (`Top`, `Center`, `Bottom`, or `Baseline`) used by every `drawBitmapString` overload and by `drawBitmapStringHighlight` for the (x, y) position passed to them. The default is `(Left, Top)`.
 - The horizontal anchor is measured against each string's own width at draw time, so it follows the text as its content changes between calls; for multi-line text it aligns the whole block to its widest line (see `drawBitmapString`).
 - The vertical anchor uses the whole text height as returned by `getBitmapStringHeight()`, which includes every line and the current `setBitmapLineHeight()`. With `Center` the block is centered on y, and with `Bottom` the last line ends at y. `drawBitmapStringHighlight` uses the same offsets, so its background rectangle always matches the text.
@@ -58640,6 +58677,7 @@ details.en = '''
 - This value is part of the saved drawing style, so it is captured and restored by `pushStyle()`/`popStyle()`.
 '''
 details.ja = '''
+- 横書きの Font テキストは N 行で高さ `N * lineHeight` のブロックを作り、`Top`・`Center`・`Bottom` はブロックを基準に、各メトリクスボックスの上下に `(lineHeight - (ascent - descent)) / 2` を配置します。`Baseline` は従来どおり先頭行のベースラインを基準にします。
 - `drawBitmapString` のすべてのオーバーロードと `drawBitmapStringHighlight` が、引数の (x, y) をどこに合わせるかを決める、水平方向の基準 `h`（`Left`、`Center`、`Right`）と垂直方向の基準 `v`（`Top`、`Center`、`Bottom`、`Baseline`）を設定します。既定値は `(Left, Top)` です。
 - 水平方向の基準点は描画のたびに、その文字列自身の幅を使って計算されます。そのため呼び出しごとにテキストの内容が変わっても追従します。複数行テキストの場合、水平方向の基準は最も長い行を基準にブロック全体に適用されます（詳しくは `drawBitmapString` を参照してください）。
 - 垂直方向の基準には、`getBitmapStringHeight()` が返す文字列全体の高さを使います。この高さにはすべての行と、現在の `setBitmapLineHeight()` の値が含まれます。`Center` では文字列全体が y を中心に配置され、`Bottom` では最後の行の下端が y に揃います。`drawBitmapStringHighlight` も同じオフセットを使うため、背景の矩形は常にテキストと一致します。
@@ -58647,17 +58685,18 @@ details.ja = '''
 - この値は描画スタイルの一部として保存されるため、`pushStyle()` / `popStyle()` で保存・復元されます。
 '''
 details.ko = '''
+- 가로쓰기 Font 텍스트는 N줄로 높이가 `N * lineHeight`인 블록을 만들며 `Top`, `Center`, `Bottom`은 블록을 기준으로 각 메트릭 상자 위아래에 `(lineHeight - (ascent - descent)) / 2`를 배치합니다. `Baseline`은 기존처럼 첫 줄 기준선을 고정합니다.
 - `drawBitmapString`의 모든 오버로드와 `drawBitmapStringHighlight`가 전달받은 (x, y)를 어디에 맞출지 정하는, 수평 기준 `h`(`Left`, `Center`, `Right`)와 수직 기준 `v`(`Top`, `Center`, `Bottom`, `Baseline`)를 설정합니다. 기본값은 `(Left, Top)`입니다.
 - 수평 기준점은 그릴 때마다 해당 문자열 자신의 너비를 기준으로 다시 계산되므로, 호출마다 텍스트 내용이 바뀌어도 따라갑니다. 여러 줄 텍스트의 경우 수평 기준은 가장 긴 줄을 기준으로 블록 전체에 적용됩니다(자세한 내용은 `drawBitmapString` 참조).
 - 수직 기준에는 `getBitmapStringHeight()`가 반환하는 문자열 전체의 높이를 사용합니다. 이 높이에는 모든 줄과 현재 `setBitmapLineHeight()` 값이 포함됩니다. `Center`이면 문자열 전체가 y를 중심으로 배치되고, `Bottom`이면 마지막 줄의 하단이 y에 맞춰집니다. `drawBitmapStringHighlight`도 같은 오프셋을 사용하므로 배경 사각형은 항상 텍스트와 일치합니다.
 - `Baseline`을 지정하면 (x, y)가 첫 줄의 베이스라인(높이 13픽셀 글리프의 하단이며, 그 아래에 셀 여백 3픽셀이 이어짐)에 맞춰집니다. 줄 수나 `setBitmapLineHeight()`의 영향을 받지 않습니다. 이는 대부분의 텍스트 편집기나 다른 폰트 API의 베이스라인 개념과 같습니다.
 - 이 값은 드로잉 스타일의 일부로 저장되므로, `pushStyle()` / `popStyle()`로 저장·복원됩니다.
 '''
-related = ["drawBitmapString", "getBitmapStringBBox"]
+related = ["Font::drawString", "drawBitmapString", "getBitmapStringBBox"]
 snippet = '''
 void tcApp::draw() {
     setTextAlign(Center, Center);
-    drawBitmapString("CENTERED", getWidth() / 2, getHeight() / 2);
+    font.drawString("CENTERED", getWidth() / 2, getHeight() / 2);
 }
 '''
 
@@ -63803,22 +63842,22 @@ related = ["Font::wrapTextHorizontal", "Font::wrapTextVertical", "Font::setWriti
 
 ["Font::calcAlignOffset"]
 description.en = "Calculate a text alignment offset."
-description.ja = "テキストのアラインメント用オフセットを計算する。"
-description.ko = "텍스트 정렬 오프셋을 계산한다."
+description.ja = "テキストのアラインメント用オフセットを計算します。"
+description.ko = "텍스트 정렬 오프셋을 계산합니다."
 details.en = '''
 - This protected helper returns a `Vec2` offset in logical pixels. For text width `w = getWidth(text)`, `Left`, `Center`, and `Right` produce X offsets of `0`, `-w / 2`, and `-w`; other directions leave X at zero.
-- With `ascent = getAscent()` and `totalHeight = getAscent() - getDescent()`, `Top`, `Baseline`, `Center`, and `Bottom` produce Y offsets of `0`, `-ascent`, `-totalHeight / 2`, and `-totalHeight`; other directions leave Y at zero.
-- Width follows `Font::getWidth`, including wrapping. Vertical alignment uses ascent and descent only, not the total height of multiline text.
+- With `halfLeading = (getLineHeight() - (getAscent() - getDescent())) / 2` and `blockHeight = getHeight(text)`, `Top`, `Baseline`, `Center`, and `Bottom` produce Y offsets of `halfLeading`, `-getAscent()`, `halfLeading - blockHeight / 2`, and `halfLeading - blockHeight`. Adding ascent gives the first horizontal baseline offset before grid fitting.
+- Width and height include wrapping and custom line height, matching horizontal drawing.
 '''
 details.ja = '''
 - この protected ヘルパーは、論理ピクセル単位のオフセットを `Vec2` で返します。テキスト幅を `w = getWidth(text)` とすると、`Left`、`Center`、`Right` の X オフセットはそれぞれ `0`、`-w / 2`、`-w` です。それ以外の方向では X は 0 のままです。
-- `ascent = getAscent()`、`totalHeight = getAscent() - getDescent()` とすると、`Top`、`Baseline`、`Center`、`Bottom` の Y オフセットはそれぞれ `0`、`-ascent`、`-totalHeight / 2`、`-totalHeight` です。それ以外の方向では Y は 0 のままです。
-- 幅は折り返しを含めて `Font::getWidth` に従います。垂直アラインメントにはアセントとディセントだけを使い、複数行全体の高さは使いません。
+- `halfLeading = (getLineHeight() - (getAscent() - getDescent())) / 2`、`blockHeight = getHeight(text)` とすると、`Top`、`Baseline`、`Center`、`Bottom` の Y オフセットはそれぞれ `halfLeading`、`-getAscent()`、`halfLeading - blockHeight / 2`、`halfLeading - blockHeight` です。アセントを加えると、グリッドフィット前の横書きの先頭ベースラインオフセットになります。
+- 幅と高さは折り返しと独自の行高を含み、横書きの描画と一致します。
 '''
 details.ko = '''
 - 이 protected 헬퍼는 논리 픽셀 단위의 오프셋을 `Vec2`로 반환합니다. 텍스트 너비를 `w = getWidth(text)`로 두면 `Left`, `Center`, `Right`의 X 오프셋은 각각 `0`, `-w / 2`, `-w`입니다. 나머지 방향에서는 X가 0으로 유지됩니다.
-- `ascent = getAscent()`, `totalHeight = getAscent() - getDescent()`로 두면 `Top`, `Baseline`, `Center`, `Bottom`의 Y 오프셋은 각각 `0`, `-ascent`, `-totalHeight / 2`, `-totalHeight`입니다. 나머지 방향에서는 Y가 0으로 유지됩니다.
-- 너비는 자동 줄바꿈을 포함하여 `Font::getWidth`를 따릅니다. 수직 정렬에는 어센트와 디센트만 사용하며, 여러 줄 전체의 높이는 사용하지 않습니다.
+- `halfLeading = (getLineHeight() - (getAscent() - getDescent())) / 2`, `blockHeight = getHeight(text)`로 두면 `Top`, `Baseline`, `Center`, `Bottom`의 Y 오프셋은 각각 `halfLeading`, `-getAscent()`, `halfLeading - blockHeight / 2`, `halfLeading - blockHeight`입니다. 어센트를 더하면 격자 맞춤 전의 가로쓰기 첫 기준선 오프셋이 됩니다.
+- 너비와 높이는 자동 줄바꿈과 사용자 지정 줄 높이를 포함하며 가로쓰기 그리기와 일치합니다.
 '''
 related = ["Font::getWidth", "Font::getAscent", "Font::getDescent", "Font::setAlign"]
 
