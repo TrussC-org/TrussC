@@ -290,15 +290,19 @@ assert(runApp<int>()==23 && internal::gpuUniformBufferReserve==0); }
 #include <nlohmann/json.hpp>
 #include <cassert>
 using json=nlohmann::json;
-struct Window { int id; const char* getTitle(){return "smoke";} int getWidth(){return 100;}
+struct Context { float dpiScale=2; };
+struct Window { int id; Context ctx; const char* getTitle(){return "smoke";} int getWidth(){return 100;}
 int getHeight(){return 80;} bool isOccluded(){return false;} } a{17},b{29};
 namespace trussc::internal {
 auto openWindows(){return std::vector<Window*>{&a,&b};}
-struct WindowRequestAccess { static int creationId(const Window& w){return w.id;} };
+struct WindowRequestAccess {
+static int creationId(const Window& w){return w.id;}
+static const Context& context(const Window& w){return w.ctx;} };
 }
 json list() ''' + listing[listing.index('{'):] + r'''
 int main(){auto rows=list().at("windows");assert(rows.size()==2);
 assert(rows[0].at("id")==17 && rows[1].at("id")==29);
+assert(rows[0].at("dpiScale")==2 && rows[1].at("dpiScale")==2);
 assert(!rows[0].contains("index") && !rows[1].contains("index"));}
 ''')
 

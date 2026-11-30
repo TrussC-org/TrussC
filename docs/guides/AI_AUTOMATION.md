@@ -17,7 +17,8 @@ In v0.8, registration declares tools; code or a dev build opens access.
 The grant is `mcp::ToolLevel::Public` (default), `ReadOnly`, or `Control`.
 `Control` includes `ReadOnly`. Each `tools/list` and `tools/call` checks the
 current grant; a hidden tool returns an error naming the required and current
-levels. Registration order does not matter, and the grant can change at runtime.
+levels. The grant can change at runtime. Listings preserve registration order,
+with screenshot, node-tree, Window, input and node-edit tools first.
 
 For development:
 
@@ -49,7 +50,29 @@ hot reloads. Registering a tool or resource alone never starts the listener.
 To serve only your own Public tools, call `mcp::startHttpServer()` explicitly.
 Web builds have no HTTP listener.
 
-### Environment and supervisors
+## Give AI agents instructions for your app
+
+MCP instructions explain your app to AI agents when they initialize a connection.
+Add app-specific meaning, such as the name of a status graph, on the main thread
+before or after server start. Connected clients receive additions on their next
+initialize; register in `setup()` to provide the guidance when they connect:
+
+```cpp
+void tcApp::setup() {
+    mcp::addInstructions("Exhibition app. The visitor count is the 'visitors' graph in tc_get_status.");
+}
+```
+
+Sections appear in call order, joined with a blank line; empty strings are ignored.
+When standard inspection/control tools are exposed, TrussC's default section
+comes first and explains inspection, units and API lookup; Control also explains input
+and live node edits. Public and health-only
+access include app sections alone. With no sections, `instructions` is omitted.
+Registration copies the text, does not open HTTP, and removes App-owned sections
+when that App ends, like tool registrations. The initialize response identifies
+the app through `serverInfo.name` and `serverInfo.version`.
+
+## Environment and supervisors
 
 Environment variables configure, close, or open the loopback health endpoint;
 all other access needs code or a dev build.
@@ -137,7 +160,8 @@ TrussC uses **HTTP transport** for MCP. All JSON-RPC messages are sent as HTTP P
 
 | Method | Path | Description |
 |--------|------|-------------|
-| POST | `/mcp` | JSON-RPC request → response. The body must be sent as `Content-Type: application/json` |
+| POST | `/mcp` | JSON-RPC request → response; notifications receive 202 with no body. The body must be sent as `Content-Type: application/json` |
+| GET / DELETE | `/mcp` | 405 after the normal Host/Origin checks |
 | GET | `/` | Server info (for port discovery) |
 
 ## Standard MCP Tools
@@ -156,19 +180,27 @@ Window targets use the positive `id` field from `tc_list_windows`. Omit a target
 
 | Tool | Arguments | Description |
 |------|-----------|-------------|
-| `tc_get_screenshot` | `format`, `width`, `quality`, `window` (all optional) | Screenshot as an MCP image content block (rendered inline by MCP clients) plus a text metadata block. Defaults to full-resolution lossless PNG; pass `width` for a downscaled monitoring thumbnail (aspect preserved, never upscales, clamped 16-4096) and `format: "jpg"` (+ `quality`, default 75) for small payloads. `window` is a positive ID from `tc_list_windows`; omit it only when exactly one Window is open. Zero is invalid. Cheap to poll at any settings: only the framebuffer readback touches the frame loop — downscale + encode run on the HTTP worker thread (measured under continuous hammering at jpg/512: ~179 fps vs ~46 fps for the old synchronous encode; baseline ~236). Each Window is captured inside its own frame, so it must be visible: see [Hidden windows](#hidden-windows) |
+| `tc_get_screenshot` | `format`, `width`, `quality`, `window` (all optional) | Screenshot as an MCP image content block (rendered inline by MCP clients) plus a text metadata block. Defaults to full-resolution lossless PNG; pass `width` for a downscaled monitoring thumbnail (aspect preserved, never upscales, clamped 16-4096) and `format: "jpg"` (+ `quality`, default 75) for small payloads. `window` is a positive ID from `tc_list_windows`; omit it only when exactly one Window is open. Zero is invalid. Cheap to poll. Metadata includes `dpiScale`. Each Window is captured inside its own frame, so it must be visible: see [Hidden windows](#hidden-windows) |
 | `tc_get_stencil` | `fbo`, `width`? | Owned Fbo stencil as a grayscale PNG MCP image plus metadata. `fbo` is a debug name or index from `tc_list_fbos`, with the same lookup as `tc_analyze_image`. Optional positive `width` downsizes with nearest-neighbor sampling, preserving aspect ratio and never upscaling. Metadata: `{width,height,sourceWidth,sourceHeight,format:"R8",encoding:"png",origin:"top-left",interpretation:"exact"\|"preview",frame,target:{fbo:index}}`. Full resolution preserves stencil bytes; resized output is a preview. Readback runs after the frame on the render thread; encoding runs on the HTTP worker with the existing capture timeout. Window/main targets, MSAA Fbos and unsupported backend readback (including synchronous WebGPU) return errors. PNG only. |
-| `tc_save_screenshot` | `path`, `window`? | Save screenshot to file. Optional positive `window` ID from `tc_list_windows`; omission requires exactly one open Window. The target Window must be visible, as for `tc_get_screenshot` |
-| `tc_list_windows` | (none) | List open windows: `{windows: [{id, title, width, height, occluded}]}`. Every `id` is a positive native Window ID; there is no default Window or zero alias. `occluded` is `true` while the OS reports that window hidden (`Window::isOccluded()`). Use the id as the `window` arg above |
-| `tc_get_audio_state` | `devices` (optional, default `true`) | Audio engine diagnostics, read-only (never starts the engine): `running`; `output` `{device, default, backend, sampleRate, channels, requestedBufferSize, periodFrames, deviceSampleRate, deviceChannels, maxPolyphony}` (`requestedBufferSize` = `AudioSettings::bufferSize` as asked, 0 = backend default; `periodFrames` = the period the device granted); `input` `{running, device, sampleRate}` (the `getMicInput()` microphone); `playingSounds` `[{slot, path (resolved, the same string as `getPath()` and the logs, UTF-8), streaming, position, duration, volume, pan, speed, loop, paused, level}]` (`level` = the playback's output peak in the last callback); `master` `{peak, rms, clippedSamples}` (linear, measured before the clamp); `dropped` `{total, polyphonyLimit, streamLimit, decoderError, notRunning}` (plays refused since startup; `polyphonyLimit` = the `maxPolyphony` cap reached (0 unless a cap is set)); `thread` `{cpuUsage, cpuUsagePeak}` (fraction of audio-thread time: mix time / audio time over ~0.5 s of audio, 1.0 = a callback took as long as the audio it produced; `cpuUsagePeak` = the worst single callback, > 1 = a dropout); `devices` `{playback, capture}` lists. Meters and levels read 0 while the engine is not running. Pass `devices: false` to skip the enumeration when polling (it can be slow on some backends). Same numbers as `AudioEngine::getStats()` / `getPlayingSounds()` |
+| `tc_save_screenshot` | `path`, `window`? | Writes an image file to disk (format follows the filename) and returns the path and status, without image content. Optional positive `window` ID from `tc_list_windows`; omission requires exactly one open Window. The target Window must be visible, as for `tc_get_screenshot` |
+| `tc_list_windows` | (none) | List open windows: `{windows: [{id, title, width, height, dpiScale, occluded}]}`. Every `id` is a positive native Window ID; there is no default Window or zero alias. `occluded` is `true` while the OS reports that window hidden (`Window::isOccluded()`). Use the id as the `window` arg above |
+| `tc_get_audio_state` | `devices` (optional, default `true`) | Audio engine diagnostics, read-only (never starts the engine): `running`; `output` `{device, default, backend, sampleRate, channels, requestedBufferSize, periodFrames, deviceSampleRate, deviceChannels, maxPolyphony}` (`requestedBufferSize` = `AudioSettings::bufferSize` as asked, 0 = backend default; `periodFrames` = the period the device granted); `input` `{running, device, sampleRate}` (the `getMicInput()` microphone); `playingSounds` (position and duration in seconds) `[{slot, path (resolved, the same string as `getPath()` and the logs, UTF-8), streaming, position, duration, volume, pan, speed, loop, paused, level}]` (`level` = the playback's output peak in the last callback); `master` `{peak, rms, clippedSamples}` (linear, measured before the clamp); `dropped` `{total, polyphonyLimit, streamLimit, decoderError, notRunning}` (plays refused since startup; `polyphonyLimit` = the `maxPolyphony` cap reached (0 unless a cap is set)); `thread` `{cpuUsage, cpuUsagePeak}` (fraction of audio-thread time: mix time / audio time over ~0.5 s of audio, 1.0 = a callback took as long as the audio it produced; `cpuUsagePeak` = the worst single callback, > 1 = a dropout); `devices` `{playback, capture}` lists. Meters and levels read 0 while the engine is not running. Pass `devices: false` to skip the enumeration when polling (it can be slow on some backends). Same numbers as `AudioEngine::getStats()` / `getPlayingSounds()` |
 | `tc_get_audio_spectrum` | `n`?, `window`?, `channels`?, `fmin`?, `fmax`?, `peaks`? | Full output FFT: `n` is a power of two from 64 up to the two-second ring length (default 1024); `window` is `hann` (default) or `blackmanharris`; `channels` is `mix` (default, all-channel average) or `each`; `peaks` defaults to 3. Returns `{sampleRate, n, binHz, framesWritten, channels: [{peak, rms, peaks: [{hz, dbfs}], spectrum}]}`. Peak/RMS are linear; spectrum is amplitude dBFS rounded to one decimal, with `null` for zero amplitude (−∞). All n/2+1 bins are returned unless inclusive `fmin`/`fmax` bounds select a range. Bin frequencies start at `ceil(fmin / binHz) * binHz`. Peaks use coherent-gain normalization and frequency interpolation. |
 | `tc_save_audio_capture` | `path`, `seconds`? | Save the last `seconds` (default 1.0), ending at the call, as float32 WAV. Returns `{path, sampleRate, channels, frames, framesWritten}`. Relative paths resolve through `getDataPath()`; missing directories are created; paths without a `.wav` extension get `.wav` appended with a log warning. Duration is capped by the two-second ring and available history. Use `AudioRecorder` for longer recordings. |
-| `tc_get_health` | `window` (optional) | Positive Window IDs apply here too; omission requires a sole open Window. Health reads counters even while that Window is hidden. A headless App may omit the target for virtual counters; an explicit ID is rejected because it has no Window. Lightweight liveness snapshot: `{buildKind, toolLevel, fps, frameCount, uptimeSec, width, height, version, pid, rssBytes, mainQueuePending, memoryBytes}`. Reads counters only (no GPU state), so it is cheap enough for a supervisor to poll. `pid` lets a supervisor confirm the reply comes from *its* child (port collisions); `rssBytes` is whole-process resident memory (the leak-hunting number); `mainQueuePending` is how many `runOnMainThread` / `Deliver::Main` calls this frame's drain started with (each frame runs only those, so frames keep starting; a number that keeps growing means workers queue faster than the app runs them); `memoryBytes` is sokol-tracked allocations only |
+| `tc_get_health` | `window` (optional) | Positive Window IDs apply here too; omission requires a sole open Window. Health reads counters even while that Window is hidden. A headless App may omit the target for virtual counters; an explicit ID is rejected because it has no Window. Lightweight liveness snapshot: `{buildKind, toolLevel, fps, frameCount, uptimeSec, width, height, version, pid, rssBytes, privateBytes?, mainQueuePending, memoryBytes}`. Reads counters only (no GPU state), so it is cheap enough for a supervisor to poll. `pid` lets a supervisor confirm the reply comes from *its* child (port collisions); `privateBytes` is the number to graph for leaks; `rssBytes` also counts memory-mapped files and shared libraries. Private memory uses Windows Private Bytes (Task Manager "Commit size"), Linux/Android RssAnon, macOS/iOS footprint (Activity Monitor "Memory"). On macOS and iOS it also includes GPU memory the app owns, so it can be larger than `rssBytes`. `privateBytes` is omitted when `getMemoryUsage()` returns 0 (Web, read failure, or a zero measurement); `mainQueuePending` is how many `runOnMainThread` / `Deliver::Main` calls this frame's drain started with (each frame runs only those, so frames keep starting; a number that keeps growing means workers queue faster than the app runs them); `memoryBytes` is sokol-tracked allocations only |
 | `tc_get_status` | (none) | App-published ops status (see [Publishing custom ops status](#publishing-custom-ops-status)): `{values: [{name, value, mode}], images: [names]}`. `mode` is `"status"` (show as-is) or `"graph"` (plot over time). Empty when the app publishes nothing |
-| `tc_get_status_image` | `name`, `width`, `quality` (last two optional) | Fetch an app-published image registered via `mcp::statusImage()`, downscaled + JPEG-encoded exactly like `tc_get_screenshot` (pixel grab on the main loop, encode on the HTTP worker — no frame stutter) |
-| `tc_get_alerts` | - | Drain operator alerts raised via `mcp::alert()` — returns and clears the pending list, so exactly one consumer receives each alert |
-| `tc_get_node_tree` | `window`, `id`, `depth` (all optional) | Dump the node tree (or a subtree) as JSON: per node `{type, name, id, members, mods, children}`. Members are the `TC_REFLECT`ed values — rotation as Euler radians, derived rotationDeg as degrees, colors as `[r,g,b,a]` floats 0-1, Vec3 as `[x,y,z]`, enums as their label string. `mods` lists each attached Mod as `{type, members}`. `depth` limits recursion (~270 bytes/node — on large scenes, explore with `depth` + drill into subtrees by `id`; cut-off nodes carry a `childCount`) |
+| `tc_get_status_image` | `name`, `width`, `quality` (last two optional) | Fetch an app-published image registered via `mcp::statusImage()`, downscaled + JPEG-encoded exactly like `tc_get_screenshot` |
+| `tc_get_alerts` | - | Consumes pending alerts (each alert is returned once); meant for a monitoring supervisor |
+| `tc_get_node_tree` | `window`, `id`, `depth` (all optional) | Dump the node tree (or a subtree) as JSON: per node `{type, name, id, members, derived, mods, children}`. Members are the `TC_REFLECT`ed values — rotation as Euler radians, derived rotationDeg as degrees, colors as `[r,g,b,a]` floats 0-1, Vec3 as `[x,y,z]`, enums as their label string. `mods` lists each attached Mod as `{type, members}`. `depth` defaults to 2 child levels; `0` returns only the root and `-1` removes the depth limit (~270 bytes/node — on large scenes, explore with `depth` + drill into subtrees by `id`; cut-off nodes carry a `childCount`) |
+| `tc_get_logs` | `level`, `module`, `contains`, `context`, `last`, `since` (all optional) | Recent app logs, newest last. Minimum `level`: `error`, `warning`, `notice` (default), `verbose`; exact `module`; case-insensitive `contains` substring on module + message, without regex. `last` selects the newest matching lines (default 50, max 500); `context` adds lines before/after each match ignoring filters (default 0, max 20), merged without duplicates. `since` restricts all returned entries to `seq > since` |
 | `tc_get_selected_node` | `window` (optional) | The currently selected node (same shape, no children), or `null` |
+
+For `tc_get_health` leak graphs, skip snapshots without `privateBytes`; no private-memory measurement API is available on Web. In C++, skip a zero result:
+```cpp
+void tcApp::keyPressed(int key) {
+    if (auto bytes = getMemoryUsage()) logNotice("Memory") << bytes;
+}
+```
 
 Both audio tools read the same per-channel, post-clamp output history and never
 start the engine. `framesWritten` identifies the end of the snapshot and counts
@@ -179,6 +211,7 @@ capture writes only actual frames and fails if none are available. If concurrent
 callbacks prevent a coherent snapshot, the tools return an error to retry. Capture does
 not wait for new audio. The existing `getAudioAnalysisBuffer()` reads this same
 ring while keeping its 4096-sample limit and L/R mono average.
+
 
 #### Hidden windows
 
@@ -204,6 +237,29 @@ capture it inside its own frame. So:
   or closed?)`.
 - These rules apply to every Window. `Window::context()` and its scheduling fields are internal; there is no public hidden-update or hidden-draw switch. App code can query the resolved Window with `isWindowOccluded()`.
 
+### Read recent app logs through MCP
+
+`tc_get_logs` reveals app errors that screenshots cannot show, such as shader compile errors and missing files. It is available at ReadOnly and Control, immediately after screenshot and node-tree tools in discovery. App logs enter the ring through the existing listener without changing console or file output.
+
+Enable inspection and emit a searchable module-tagged line:
+
+```cpp
+void tcApp::setup() {
+    mcp::setToolLevel(mcp::ToolLevel::ReadOnly);
+    logNotice("Scene") << "ready";
+}
+```
+
+For example, call `tc_get_logs {"level":"warning","contains":"shader","context":2,"last":10}`. Each entry contains `seq`, `time` (`HH:MM:SS.mmm`), `level`, `module`, `message`, and `context` (true for added neighboring lines). Use the returned `lastSeq` as `since` on the next call to read new lines. `dropped` counts entries evicted from the 2000-entry ring during this server run.
+
+The ring exists only while the MCP server runs and resets on restart. Replies keep the newest selected lines within 256 KiB of escaped JSON text and cap each message/module at 4096 UTF-8 bytes; matching uses the full stored text. Context may add lines beyond `last`. This is recent inspection, not a complete log archive: no MCP API recovers evicted lines or truncated message text. For a persistent record at the configured file threshold (Notice by default), enable file output alongside MCP:
+
+```cpp
+void tcApp::setup() {
+    setLogFile("app.log");
+}
+```
+
 ### Recording Tools (ReadOnly)
 
 The video counterpart of `tc_save_screenshot` — capture the window to a video file with the native encoder (no ffmpeg). Registered independently of exposure at ReadOnly level, like screenshot capture. Starting records an explicitly resolved Window; stopping operates the process recorder even after that Window closes.
@@ -213,17 +269,30 @@ The video counterpart of `tc_save_screenshot` — capture the window to a video 
 | `tc_start_recording` | `window`, `path`, `duration`, `fps`, `codec` (all optional) | Start recording the addressed Window. `window` is a positive ID; omission requires exactly one open Window. Omit `path` for a timestamped `recording-<timestamp>.mp4` (`.mov` for ProRes) in the data dir; relative paths resolve under the data dir. `duration` (seconds) makes a fixed-length clip that **auto-stops and finalizes itself** at exactly that length (omit or `0` = unlimited). `fps` is the target frame rate (default 60; ProMotion frames are decimated to it). `codec` is `h264` (default) / `hevc` / `prores422` / `prores4444`. Returns `{status, path (resolved), fps, codec}` plus `duration` when a fixed length was set |
 | `tc_stop_recording` | (none) | Stop the current recording and finalize the file. A manual stop **always wins** over a pending fixed `duration` — it finalizes immediately at the current length. Returns `{status, recording:false, path, frames, length}` (`length` = measured output seconds). Finalization or an earlier append failure returns `status:"error"` and `message`. An idle recorder retains any automatic-stop failure; otherwise it returns `{status:"ok", recording:false, message:"not recording"}` |
 
-### Control Tools (Control)
+### MCP Control tools and text input
 
-Tools that operate the app require a Control grant.
+MCP tools that operate the app require a Control grant:
+
+```cpp
+void tcApp::setup() {
+    mcp::setToolLevel(mcp::ToolLevel::Control);
+}
+```
+
+Mouse coordinates share the app units of
+`tc_list_windows` width/height, with origin at the top-left: points by default,
+pixels in pixel-perfect mode. `dpiScale` converts full-resolution screenshot
+pixels to points; a downscaled screenshot must first be scaled back to its
+full-resolution dimensions. Input tools echo the resolved Window ID and applied
+coordinates, button, key, scroll delta or text.
 
 Key press/release accepts only the 120 defined, nonzero `sapp_keycode` values
 (including uppercase ASCII letters); undefined values and non-integer JSON
 values are rejected. Synthetic input can therefore hold at most 120 keys.
 Mouse buttons must be integers 0–2 (`tc_mouse_move` also accepts -1 or omission
 for a plain move). Mouse coordinates and scroll deltas must be finite floats,
-and modifier flags must be JSON booleans. Invalid input returns JSON-RPC error
-`-32602` before any input callback or state change, including modifier keys.
+and modifier flags must be JSON booleans. Invalid input returns a tool result
+with `isError: true` before any input callback or state change, including modifier keys.
 
 | Tool | Arguments | Description |
 |------|-----------|-------------|
@@ -235,8 +304,9 @@ and modifier flags must be JSON booleans. Invalid input returns JSON-RPC error
 | `tc_mouse_scroll` | `dx`, `dy` | Scroll mouse wheel |
 | `tc_key_press` | `key`, `shift`/`ctrl`/`alt`/`super` (optional) | Press a key (sokol_app keycode; letters are uppercase ASCII, `'A'`=65). A modifier flag presses that modifier's own key first, so both `e.shift` and `isShiftPressed()` see it |
 | `tc_key_release` | `key`, `shift`/`ctrl`/`alt`/`super` (optional) | Release a key; a modifier flag releases that modifier's own key afterwards |
+| `tc_type_text` | `text`, `window` (optional) | Deliver UTF-8 text through `charInput`, one event per codepoint, tagged `"mcp"`; echoes the applied text and resolved Window ID |
 | `tc_select_node` | `id` | Select a node by instance id (0 clears); drives the same selection an inspector shows |
-| `tc_set_node_members` | `id`, `members`, `mod` (optional) | Set reflected members from a JSON object (same encoding as `tc_get_node_tree`; enums accept label string or int). Pass `mod` (a Mod's short type name, e.g. `"LayoutMod"`) to target a mod attached to the node instead of the node itself. Reports `applied` / `skipped` (type mismatch) / `readOnly` / `unknown` keys |
+| `tc_set_node_members` | `id`, `members`, `mod` (optional) | Set reflected members from a JSON object (same encoding as `tc_get_node_tree`; enums accept label string or int). Pass `mod` (a Mod's short type name, e.g. `"LayoutMod"`) to target a mod attached to the node instead of the node itself. Reports `applied` / `skipped` (type mismatch) / `readOnly` / `unknown` keys. Derived members are editable but not saved; canonical values win when both are supplied |
 
 Injected key events go through the same two channels a real key does: the
 `keyPressed` / `keyReleased` callbacks **and** the held-key set that
@@ -247,8 +317,19 @@ to see the state an app is actually looking at.
 
 Character input is separate from key presses: `events().charInput` and
 `App::charInput(const CharEventArgs&)` receive one Unicode scalar per event.
-The MCP key tools do not send text, and there is no MCP character-input tool.
-A windowed tcApp can send a character directly:
+Use `tc_type_text {"text":"日本語😀"}` for text entry. It requires Control and
+accepts up to 4096 Unicode codepoints per call. Send longer text in successive
+calls of at most 4096 codepoints.
+It sends character events without synthesizing key presses or releases.
+A windowed tcApp receives the same character events:
+
+```cpp
+void tcApp::charInput(const CharEventArgs& e) {
+    logNotice() << e.codepoint;
+}
+```
+
+A windowed tcApp can also send a character directly:
 
 ```cpp
 void tcApp::setup() {
@@ -386,8 +467,15 @@ void tcApp::setup() {
 Tools default to Public when `.level()` is omitted. Mark mutating tools
 Control and inspection tools ReadOnly (or exclude development-only tools with
 a preprocessor guard). Core and official addons declare every tool's level.
-Third-party addons choose their own levels: review their startup exposure log
-or `tools/list`. In ordinary builds without a code grant, core and official
+Third-party addons choose their own levels: review their Verbose MCP tool list
+or `tools/list`. The Notice exposure line reports only the level and tool count
+(`ToolLevel Control: 34 tools`, for example). Enable the full name list in `tcApp::setup()`:
+
+```cpp
+void setup() override { setLogLevel(LogLevel::Verbose); }
+```
+
+In ordinary builds without a code grant, core and official
 addons expose only the loopback health exception described above.
 
 ## Protocol Details
@@ -437,9 +525,10 @@ message is plain text in `content`:
 }
 ```
 
-Protocol errors (such as an unknown method or tool, or invalid parameters) remain
-JSON-RPC `error` replies. A tool's own `{"status":"error",...}` return value stays
-serialized as tool content; the framework does not reinterpret it.
+Unknown methods return JSON-RPC error `-32601`; unknown tools return `-32602`.
+Invalid tool arguments return `isError: true` with a message so a client can correct
+the call. A tool's own `{"status":"error",...}` result also sets `isError: true`
+and retains the JSON text in its content.
 
 Image tools (`tc_get_screenshot`, `tc_get_stencil`, `tc_get_status_image`) return an
 MCP-standard **image content block** — clients like Claude Code render it
@@ -451,7 +540,7 @@ the metadata:
   "result": {
     "content": [
       { "type": "image", "data": "<base64>", "mimeType": "image/png" },
-      { "type": "text", "text": "{\"width\":1920,\"height\":1200}" }
+      { "type": "text", "text": "{\"width\":1920,\"height\":1200,\"dpiScale\":1}" }
     ]
   }
 }

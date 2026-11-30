@@ -985,8 +985,8 @@ public:
         }
         if (closing && !busy()) exitApp();
     }
-    void filesDropped(const std::vector<std::string>& paths) override {
-        if (!paths.empty()) select(utf8ToPath(paths.front()));
+    void filesDropped(const std::vector<fs::path>& paths) override {
+        if (!paths.empty()) select(paths.front());
     }
     void draw() override {
         const auto bg = theme().palette.window;

@@ -223,6 +223,17 @@ static CaptureResult captureCommand(const string& cmd) {
 #endif
 }
 
+static CaptureResult captureCommand(const vector<string>& argv) {
+    auto closeFile = [](FILE* file) { fclose(file); };
+    unique_ptr<FILE, decltype(closeFile)> errors(fopen(TC_DEV_NULL, "w"), closeFile);
+    if (!errors) return {-1, ""};
+    string output;
+    const int code = runCaptured(argv, [&](const char* data, size_t size) {
+        output.append(data, size);
+    }, errors.get());
+    return {code, std::move(output)};
+}
+
 enum class CheckStatus { OK, Warning, Error, Skipped };
 
 struct CheckResult {
@@ -243,9 +254,7 @@ static CheckResult checkWindowsHeaderDependencies(const string& projectPath) {
 
     string ninja = readCMakeCacheValue((dir / "CMakeCache.txt").string(), "CMAKE_MAKE_PROGRAM");
     if (ninja.empty()) ninja = "ninja";
-    // Outer quotes preserve a quoted executable path when _popen invokes cmd.
-    auto [code, output] = captureCommand("\"\"" + ninja + "\" -C \"" +
-        dir.string() + "\" -t deps 2>NUL\"");
+    auto [code, output] = captureCommand(vector<string>{ninja, "-C", dir.string(), "-t", "deps"});
     if (code != 0) {
         r.status = CheckStatus::Warning;
         r.detail = "unknown (could not read Ninja dependencies)";
@@ -521,8 +530,7 @@ static string queryTrussCVersion(const string& tcRoot) {
     if (tcRoot.empty()) return "";
     // Match only proper version tags (v1.2.3) to avoid stray tags
     auto [code, out] = captureCommand(
-        "git -C \"" + tcRoot + "\" describe --tags --always --dirty --match \"v[0-9]*\" 2>"
-        TC_DEV_NULL);
+        vector<string>{"git", "-C", tcRoot, "describe", "--tags", "--always", "--dirty", "--match", "v[0-9]*"});
     if (code != 0) return "";
     while (!out.empty() && (out.back() == '\n' || out.back() == '\r')) out.pop_back();
     return out;
@@ -927,8 +935,8 @@ static bool isSkippedInCp(const string& name) {
 
 // Returns true if `path` sits inside a git work tree.
 static bool isGitWorkTree(const fs::path& path) {
-    string cmd = "git -C \"" + path.string() + "\" rev-parse --is-inside-work-tree 2>" TC_DEV_NULL;
-    auto [code, out] = captureCommand(cmd);
+    auto [code, out] = captureCommand(vector<string>{"git", "-C", path.string(),
+        "rev-parse", "--is-inside-work-tree"});
     if (code != 0) return false;
     // Expect "true\n"
     return out.rfind("true", 0) == 0;
@@ -938,13 +946,11 @@ static bool isGitWorkTree(const fs::path& path) {
 // --exclude-standard, and includes both tracked and untracked (but not ignored)
 // files. Caller must ensure srcRoot is a git work tree.
 // Paths containing newlines would break this parser, but TrussC projects are
-// not expected to have such paths (and captureCommand() reads line-by-line via
-// fgets(), which can't safely handle NUL-separated output from `ls-files -z`).
+// not expected to have such paths.
 static vector<string> gitListFiles(const fs::path& srcRoot) {
     // -c: cached (tracked), -o: others (untracked), --exclude-standard: honor .gitignore
-    string cmd = "git -C \"" + srcRoot.string() +
-                 "\" ls-files -co --exclude-standard 2>" TC_DEV_NULL;
-    auto [code, out] = captureCommand(cmd);
+    auto [code, out] = captureCommand(vector<string>{"git", "-C", srcRoot.string(),
+        "ls-files", "-co", "--exclude-standard"});
     vector<string> files;
     if (code != 0) return files;
     size_t start = 0;
@@ -3588,7 +3594,9 @@ static void printRunHelp() {
          << "Without a terminal on stdin, use --yes or run trusscli update first.\n"
          << "\n"
          << "Options:\n"
-         << "      --web                  Build WASM and start a local HTTP server\n"
+         << "      --web                  Build WASM and serve on localhost\n"
+         << "      --host [addr]          With --web: listen on all interfaces, or only addr\n"
+         << "                            Native runs warn and ignore this option\n"
          << "      --android              Build, adb install, and launch    [not yet implemented]\n"
          << "      --ios                  Build and run in iOS Simulator    [not yet implemented]\n"
          << "      --session <backend>    Launch inside a display session (Linux, no desktop).\n"
@@ -3613,6 +3621,8 @@ static void printRunHelp() {
 static int cmdRun(const vector<string>& args) {
     string explicitPath;
     string target; // "", "web", "android", "ios"
+    string host = "127.0.0.1";
+    bool hostSpecified = false;
     string session; // display session backend: "labwc", "x11", ""
     string buildType;  // "" = default; else Debug/Release/RelWithDebInfo
     bool mcp = false;
@@ -3639,6 +3649,13 @@ static int cmdRun(const vector<string>& args) {
         else if (a == "-y" || a == "--yes") yes = true;
         else if (a == "--verbose")  verbose = true;
         else if (a == "--web")      target = "web";
+        else if (a == "--host") {
+            hostSpecified = true;
+            host = "0.0.0.0";
+            if (i + 1 < args.size() && !args[i + 1].empty() && args[i + 1][0] != '-') {
+                host = args[++i];
+            }
+        }
         else if (a == "--android")  target = "android";
         else if (a == "--ios")      target = "ios";
         else if (a == "--session") {
@@ -3667,6 +3684,10 @@ static int cmdRun(const vector<string>& args) {
                  << "Run 'trusscli run --help' for usage.\n";
             return 1;
         }
+    }
+
+    if (hostSpecified && target != "web") {
+        cerr << "Warning: --host is only valid with --web; ignoring it.\n";
     }
 
     if (target.empty()) {
@@ -3740,16 +3761,39 @@ static int cmdRun(const vector<string>& args) {
             return 1;
         }
         cout << "Launching web server for " << htmlPath << " ...\n";
+        auto printNetworkUrl = [&](int port) {
+            if (host == "localhost" || isLoopback(host)) return;
+            vector<string> addresses;
+            if (host == "0.0.0.0" || host == "::") {
+                // One line per usable address, like Vite; no guessing which adapter is the LAN.
+                for (const auto& entry : listNetworkInterfaces()) {
+                    if (entry.isUp && !entry.isLoopback && !isLinkLocal(entry.address)
+                        && entry.isIPv4 == (host == "0.0.0.0")) {
+                        addresses.push_back(entry.address);
+                    }
+                }
+            } else {
+                addresses.push_back(host);
+            }
+            for (auto address : addresses) {
+                if (address.find(':') != string::npos) address = "[" + address + "]";
+                cout << "Network: http://" << address << ":" << port << "/"
+                     << projectName << ".html\n";
+            }
+            cout << flush;
+        };
         // Try emrun first (Emscripten's built-in server)
         auto [emrunCode, emrunOut] = captureCommand(TC_WHICH " emrun 2>" TC_DEV_NULL);
         if (emrunCode == 0 && !emrunOut.empty()) {
-            return runInherited({"emrun", htmlPath});
+            printNetworkUrl(6931);
+            return runInherited({"emrun", "--hostname", host, htmlPath});
         }
         // Fallback: python3 http.server
         cout << "emrun not found, using python3 http.server ...\n";
         string binDir = projectPath + "/bin";
         cout << "Open http://localhost:8000/" << projectName << ".html in your browser.\n";
-        return runInherited({"python3", "-m", "http.server", "8000", "-d", binDir});
+        printNetworkUrl(8000);
+        return runInherited({"python3", "-m", "http.server", "8000", "--bind", host, "-d", binDir});
     }
     return 1;
 }

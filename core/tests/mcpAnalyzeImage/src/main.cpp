@@ -40,8 +40,14 @@ void headlessChecks() {
         check("MCP exposes source, ops, optional nullable save only",
             t["inputSchema"]["properties"].size()==3 &&
             t["inputSchema"]["properties"]["ops"]["type"]=="array" &&
+            t["inputSchema"]["properties"]["ops"]["items"]==json{{"type","object"}} &&
             t["inputSchema"]["properties"]["save"]["type"]==json::array({"string","null"}));
     }
+    const auto imageContent = mcp::internal::imageContentResult(json{
+        {"data", "AA=="}, {"mimeType", "image/png"}, {"width", 10}, {"height", 20}, {"dpiScale", 2.0}});
+    const auto imageMetadata = json::parse(imageContent[1]["text"].get<string>());
+    check("screenshot content preserves DPI metadata", imageContent[0]["type"] == "image" &&
+          imageMetadata["dpiScale"] == 2.0 && imageMetadata["width"] == 10 && imageMetadata["height"] == 20);
     bool stencilListed = false;
     for (const auto& t : schema["result"]["tools"]) if (t["name"] == "tc_get_stencil") {
         stencilListed = true;
