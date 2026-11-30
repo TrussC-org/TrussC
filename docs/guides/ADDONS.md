@@ -902,6 +902,13 @@ before granting a level. The first opener decides the address.
 
 Without a code grant or a dev build, core and official addons expose nothing
 beyond the loopback health exception. Third-party addons may register Public
-tools; check the startup exposure log or `tools/list` after opting in to a
-listener. See [AI_AUTOMATION.md](AI_AUTOMATION.md) for grants, custom Public
+tools; check the Verbose MCP tool list or `tools/list` after opting in to a
+listener. The Notice exposure line reports the level and tool count. To log the
+full name list, enable Verbose logging in `tcApp::setup()`:
+
+```cpp
+void setup() override { setLogLevel(LogLevel::Verbose); }
+```
+
+See [AI_AUTOMATION.md](AI_AUTOMATION.md) for grants, custom Public
 listeners, compatibility aliases, and the supervisor model.
