@@ -107,8 +107,9 @@ bool dangerButton(const char* id) {
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, t.palette.failure);
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, gui2::darken(t.palette.failureStrong, .8f));
     ImGui::PushStyleColor(ImGuiCol_Text, gui2::dangerText);
-    const bool clicked = shadowButton(id, t.shape.primaryShadow, gui2::darken(t.palette.failureStrong, .8f));
-    ImGui::PopStyleColor(4);
+    ImGui::PushStyleColor(ImGuiCol_Border, t.palette.buttonBorder);
+    const bool clicked = shadowButton(id, t.shape.primaryShadow, t.palette.cardBorder);
+    ImGui::PopStyleColor(5);
     ImGui::PopStyleVar();
     return clicked;
 }
