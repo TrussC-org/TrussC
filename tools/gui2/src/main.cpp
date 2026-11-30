@@ -1,5 +1,6 @@
 #include <TrussC.h>
 #include <tcxImGui.h>
+#include <imgui/imgui_internal.h>
 #include "ProjectHub.h"
 #include "RunMonitor.h"
 #include "GeneratedFile.h"
@@ -26,6 +27,24 @@ using gui2::endCard;
 using gui2::sectionHeader;
 
 namespace {
+constexpr size_t logMaxBytes = 1024 * 1024, logKeepBytes = 768 * 1024;
+void trimLogFront(std::string& value, size_t maxBytes, size_t keepBytes) {
+    if (value.size() <= maxBytes) return;
+    const auto end = value.find('\n', value.size() - keepBytes);
+    value.erase(0, end == std::string::npos ? value.size() : end + 1);
+}
+std::string lastLines(const std::string& value, size_t count) {
+    if (count == 0 || value.empty()) return {};
+    size_t pos = value.size();
+    if (value[pos - 1] == '\n') --pos;
+    while (pos > 0) {
+        const auto newline = value.rfind('\n', pos - 1);
+        if (newline == std::string::npos) break;
+        if (--count == 0) return value.substr(newline + 1);
+        pos = newline;
+    }
+    return value;
+}
 // Wrap at words; split a UTF-8 token only when it exceeds the width.
 int wrapped(const std::string& value, bool measureOnly = false, float availableWidth = 0, bool bold = false) {
     const float width = (std::max)(1.0f, availableWidth > 0 ? availableWidth : ImGui::GetContentRegionAvail().x);
@@ -52,6 +71,28 @@ int wrapped(const std::string& value, bool measureOnly = false, float availableW
         while (start < end && (*start == ' ' || *start == '\t')) ++start;
         if (start < end && *start == '\n') ++start;
     }
+    return lines;
+}
+ImGuiWindow* readOnlyText(const char* label, std::string& value, ImVec2 size) {
+    auto* parent = ImGui::GetCurrentWindow();
+    const ImGuiID id = parent->GetID(label);
+    ImGui::InputTextMultiline(label, value.data(), value.size() + 1, size,
+        ImGuiInputTextFlags_ReadOnly | ImGuiInputTextFlags_WordWrap | ImGuiInputTextFlags_NoUndoRedo);
+    for (auto* window : parent->DC.ChildWindows) if (window->ChildId == id) return window;
+    return nullptr;
+}
+// Match InputTextMultiline's word-wrap line index, including trailing newlines.
+int inputTextLines(const std::string& value, float width) {
+    const char* start = value.data();
+    const char* end = start + value.size();
+    int lines = 0;
+    while (start < end) {
+        ++lines;
+        start = ImFontCalcWordWrapPositionEx(ImGui::GetFont(), ImGui::GetFontSize(), start, end,
+            (std::max)(1.0f, width), ImDrawTextFlags_WrapKeepBlanks);
+        if (start < end && *start == '\n') ++start;
+    }
+    if (value.empty() || value.back() == '\n') ++lines;
     return lines;
 }
 bool shadowButton(const char* id, float depth, const ImVec4& color) {
@@ -155,6 +196,8 @@ class HubApp : public App {
     std::optional<std::chrono::steady_clock::time_point> runStarted;
     double runSeconds = 0;
     bool ranApp = false, forceDeclined = false;
+    std::string consoleText;
+    size_t logRevision = 0, consoleRevision = 0;
     size_t consoleBytes = 0;
     float consoleScrollY = 0, consoleScrollMaxY = 0;
     ImVec2 consoleSize;
@@ -169,10 +212,8 @@ class HubApp : public App {
         std::lock_guard<std::mutex> lock(logMutex);
         details += message;
         if (kind != projectOps::MessageKind::Output && kind != projectOps::MessageKind::ErrorOutput) details += "\n";
-    }
-    std::string logText() {
-        std::lock_guard<std::mutex> lock(logMutex);
-        return details;
+        trimLogFront(details, logMaxBytes, logKeepBytes);
+        ++logRevision;
     }
     void savePreferences() {
         try {
@@ -266,6 +307,7 @@ class HubApp : public App {
         {
             std::lock_guard<std::mutex> lock(logMutex);
             details.clear();
+            ++logRevision;
             buildProgress = {};
             phase = projectOps::OperationPhase::Building;
             runStarted.reset();
@@ -556,38 +598,65 @@ class HubApp : public App {
     }
     void console() {
         beginCard("##console-card", ImGui::GetContentRegionAvail().y);
+        const float headerY = ImGui::GetCursorPosY();
         ImGui::BeginGroup();
         sectionHeader("monitor.console");
         ImGui::EndGroup();
         ImGui::SameLine();
         const float headerHeight = ImGui::GetStyle().FontSizeBase * theme().shape.headerScale + 6;
         const bool resumed = checkbox("monitor.follow", &followLatest, headerHeight) && followLatest;
+        {
+            std::lock_guard lock(logMutex);
+            if (consoleRevision != logRevision) { consoleText = details; consoleRevision = logRevision; }
+        }
+        const ImVec2 padding(10, 4);
+        const float buttonWidth = ImGui::CalcTextSize(text("monitor.copy")).x + padding.x * 2;
+        ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - buttonWidth);
+        ImGui::SetCursorPosY(headerY + (std::max)(0.0f, (headerHeight - ImGui::GetTextLineHeight() - padding.y * 2) * .5f));
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, padding);
+        ImGui::BeginDisabled(consoleText.empty());
+        if (button("monitor.copy")) ImGui::OpenPopup("##console-copy");
+        const ImVec2 copyAnchor(ImGui::GetItemRectMax().x, ImGui::GetItemRectMax().y + 4);
+        ImGui::EndDisabled();
+        ImGui::PopStyleVar();
+        ImGui::SetNextWindowPos(copyAnchor, ImGuiCond_Appearing, ImVec2(1, 0));
+        if (ImGui::BeginPopup("##console-copy")) {
+            ImGui::TextColored(theme().palette.textDim, "%s", text("monitor.copy_last"));
+            if (ImGui::Selectable(text("monitor.copy_10"))) copyText(lastLines(consoleText, 10));
+            if (ImGui::Selectable(text("monitor.copy_100"))) copyText(lastLines(consoleText, 100));
+            if (ImGui::Selectable(text("monitor.copy_all"))) copyText(consoleText);
+            ImGui::EndPopup();
+        }
         ImGui::PushStyleColor(ImGuiCol_FrameBg, theme().palette.console);
         ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.consoleText);
         ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, theme().palette.light ? (theme().shape.childBorder > 2 ? ImVec4(.55f,.60f,.51f,1) : theme().palette.textDim) : theme().palette.cardBorder);
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, theme().shape.insetRounding);
-        ImGui::BeginChild("##console", ImVec2(0, 0), ImGuiChildFlags_FrameStyle);
-        auto output = logText();
-        ImGui::BeginGroup();
-        if (output.empty()) label("common.no_operations"); else wrapped(output);
-        ImGui::EndGroup();
-        if (!output.empty() && ImGui::IsItemClicked()) copyText(output);
-        const float scrollY = ImGui::GetScrollY();
-        const float scrollMaxY = ImGui::GetScrollMaxY();
-        const ImVec2 size = ImGui::GetWindowSize();
-        // Position changes cover wheel, scrollbar and keyboard navigation. New
-        // output can increase the bottom without moving the current position.
-        // A resize rewraps the text and clamps the position, which is not a user scroll.
-        const bool resized = size.x != consoleSize.x || size.y != consoleSize.y
-            || scrollMaxY < consoleScrollMaxY - 0.5f;
-        if (!resumed && !resized && scrollY < consoleScrollY - 0.5f) followLatest = false;
-        if (followLatest && (output.size() != consoleBytes || ImGui::GetScrollY() < ImGui::GetScrollMaxY()))
-            ImGui::SetScrollHereY(1.0f);
-        consoleBytes = output.size();
-        consoleScrollY = scrollY;
-        consoleScrollMaxY = scrollMaxY;
-        consoleSize = size;
-        ImGui::EndChild();
+        const ImGuiID id = ImGui::GetID("##console");
+        ImGuiWindow* child = readOnlyText("##console", consoleText, ImVec2(-FLT_MIN, -FLT_MIN));
+        if (child) {
+            if (consoleText.empty()) {
+                const auto a = ImGui::GetItemRectMin();
+                const auto pad = ImGui::GetStyle().FramePadding;
+                child->DrawList->AddText(ImVec2(a.x + pad.x, a.y + pad.y),
+                    ImGui::GetColorU32(theme().palette.textDim), text("common.no_operations"));
+            }
+            const float scrollY = child->Scroll.y, scrollMaxY = child->ScrollMax.y;
+            const ImVec2 size = child->Size;
+            const bool resized = size.x != consoleSize.x || size.y != consoleSize.y
+                || scrollMaxY < consoleScrollMaxY - 0.5f;
+            // A press or drag-select in the text makes ImGui scroll to its cursor;
+            // that is not a user scroll, and following must pause under the pointer.
+            const auto* state = ImGui::GetInputTextState(id);
+            const bool selecting = ImGui::GetActiveID() == id
+                && (ImGui::GetIO().MouseDown[0] || (state && state->HasSelection()));
+            if (!resumed && !resized && !selecting && scrollY < consoleScrollY - 0.5f) followLatest = false;
+            if (followLatest && !selecting && (consoleText.size() != consoleBytes || scrollY < scrollMaxY))
+                ImGui::SetScrollY(child, 1e9f); // Clamped to the new bottom on the next Begin (FLT_MAX means "no target").
+            consoleBytes = consoleText.size();
+            consoleScrollY = scrollY;
+            consoleScrollMaxY = scrollMaxY;
+            consoleSize = size;
+        }
         ImGui::PopStyleVar();
         ImGui::PopStyleColor(3);
         endCard(false);
@@ -633,7 +702,7 @@ class HubApp : public App {
         const auto origin = ImGui::GetCursorScreenPos();
         const float fontSize = ImGui::GetFontSize() * theme().shape.captionScale;
         const ImVec2 size(ImGui::GetContentRegionAvail().x, 60);
-        ImGui::InvisibleButton(("##plot-" + name).c_str(), ImVec2(size.x, size.y + (timeAxis ? fontSize + 5 : 0)));
+        ImGui::InvisibleButton(("##plot-" + (metric == GraphMetric::Memory ? std::string("memory") : name)).c_str(), ImVec2(size.x, size.y + (timeAxis ? fontSize + 5 : 0)));
         auto* draw = ImGui::GetWindowDrawList();
         draw->AddRectFilled(origin, ImVec2(origin.x + size.x, origin.y + size.y),
             ImGui::GetColorU32(theme().palette.light ? theme().palette.inset : theme().palette.insetHovered),
@@ -732,7 +801,7 @@ class HubApp : public App {
         const float lineHeight = ImGui::GetTextLineHeight();
         const float rowsHeight = float(2 + data.graphs.size()) * (lineHeight + 66) + lineHeight * theme().shape.captionScale + 5
             + float(5 + data.values.size()) * (lineHeight + 3) + theme().shape.cardPadding.y * 2 + 10;
-        const float height = wide ? ImGui::GetContentRegionAvail().y : (std::min)(rowsHeight,
+        const float height = wide ? 0 : (std::min)(rowsHeight,
             (std::max)(120.0f, ImGui::GetContentRegionAvail().y - 150));
         beginCard("##monitor-graphs", healthOpen ? height : 0);
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 3));
@@ -788,7 +857,10 @@ class HubApp : public App {
             ImGui::SameLine();
             ImGui::TextColored(theme().palette.warning, "%s %.0fs", text("monitor.sample_age"), data.elapsed - *data.lastSample);
         }
-        graph(text("monitor.memory_mb"), data.memory, data.elapsed, GraphMetric::Memory, projectOps::monitorGrowth(data.memory));
+        std::string memoryTitle = text("monitor.memory_mb");
+        if (data.memoryKind != projectOps::MonitorSnapshot::MemoryKind::Unknown)
+            memoryTitle += std::string(" · ") + text(data.memoryKind == projectOps::MonitorSnapshot::MemoryKind::Private ? "monitor.memory_private" : "monitor.memory_rss");
+        graph(memoryTitle, data.memory, data.elapsed, GraphMetric::Memory, projectOps::monitorGrowth(data.memory));
         if (data.memory.empty() || data.memory.back().time - data.memory.front().time < 60) caption("monitor.collecting");
         graph(text("monitor.fps"), data.fps, data.elapsed, GraphMetric::Fps, {}, data.graphs.empty());
         if (data.queue) ImGui::Text("%s %.0f", text("monitor.queue"), *data.queue);
@@ -813,6 +885,9 @@ class HubApp : public App {
             current = phase;
             started = runStarted;
         }
+        constexpr float monitorColumnWidth = 360.0f;
+        const bool wide = ImGui::GetWindowWidth() >= 760;
+        if (wide) ImGui::BeginChild("##monitor-column", ImVec2(monitorColumnWidth, 0));
         beginCard("##operation-summary", 0, 0, &theme().palette.tintSky);
         const float stopWidth = ImGui::CalcTextSize(text("monitor.stop")).x + 48;
         const float rowX = ImGui::GetCursorPosX();
@@ -882,28 +957,32 @@ class HubApp : public App {
             }
         }
         if (failed) {
-            const auto& diagnostic = progress.firstError.empty() ? failureMessage : progress.firstError;
-            const int lines = wrapped(diagnostic, true, ImGui::GetContentRegionAvail().x - 24);
-            const float height = (std::min)(5, (std::max)(1, lines)) * ImGui::GetTextLineHeightWithSpacing()
-                - ImGui::GetStyle().ItemSpacing.y + 14;
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12, 7));
-            ImGui::PushStyleColor(ImGuiCol_ChildBg, theme().palette.failureSoft);
+            const auto& message = progress.firstError.empty() ? failureMessage : progress.firstError;
+            if (diagnostic != message) diagnostic = message;
+            const ImVec2 padding(12, 7);
+            // InputText reserves scrollbar width even when the scrollbar is hidden.
+            const float wrapWidth = ImGui::GetContentRegionAvail().x - padding.x - ImGui::GetStyle().ScrollbarSize;
+            const int lines = inputTextLines(diagnostic, wrapWidth);
+            const float height = (std::min)(5, (std::max)(1, lines)) * ImGui::GetTextLineHeight() + padding.y * 2;
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, padding);
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, theme().shape.insetRounding);
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+            ImGui::PushStyleColor(ImGuiCol_FrameBg, theme().palette.failureSoft);
             ImGui::PushStyleColor(ImGuiCol_Border, theme().palette.failure);
-            ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, theme().shape.insetRounding);
-            ImGui::BeginChild("##failure", ImVec2(0, height), ImGuiChildFlags_Borders);
-            const auto p = ImGui::GetWindowPos();
-            ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(p.x+3, p.y+theme().shape.insetRounding), ImVec2(p.x+7, p.y+height-theme().shape.insetRounding), ImGui::GetColorU32(theme().palette.failure), 2);
-            wrapped(diagnostic);
-            ImGui::EndChild();
+            auto* child = readOnlyText("##failure", diagnostic, ImVec2(-FLT_MIN, height));
+            if (child) {
+                const auto p = child->Pos;
+                child->DrawList->AddRectFilled(ImVec2(p.x + 3, p.y + theme().shape.insetRounding),
+                    ImVec2(p.x + 7, p.y + height - theme().shape.insetRounding),
+                    ImGui::GetColorU32(theme().palette.failure), 2);
+            }
             ImGui::PopStyleColor(2);
-            ImGui::PopStyleVar(2);
+            ImGui::PopStyleVar(3);
             recovery();
         }
         endCard();
-        const bool wide = ImGui::GetWindowWidth() >= 760 && !buildOnlyResult && runMonitor;
         if (wide) {
-            ImGui::BeginChild("##graphs-column", ImVec2(360, 0));
-            monitorGraphs(true);
+            if (!buildOnlyResult && runMonitor) monitorGraphs(true);
             ImGui::EndChild();
             ImGui::SameLine();
             ImGui::BeginChild("##console-column", ImVec2(0, 0));
@@ -914,7 +993,7 @@ class HubApp : public App {
             console();
         }
     }
-    std::string failureMessage;
+    std::string failureMessage, diagnostic;
 
 public:
     void setup() override {
