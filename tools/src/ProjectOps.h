@@ -97,7 +97,8 @@ Result useLocal(const UseLocalInput& input, const LogCallback& log = {});
 Result update(const UpdateInput& input, const LogCallback& log = {});
 Result build(const BuildInput& input, const LogCallback& log = {});
 // Supplying a cancel handle isolates the build and app process groups/jobs.
-// StillRunning on that handle asks the caller to confirm forceStop().
+// Windows jobs end with the launcher. StillRunning after stopGracePeriod lets
+// the caller choose forceStop() (GUI confirmation or automatic CLI escalation).
 Result run(const RunInput& input, const LogCallback& log = {}, CancelHandle* cancel = nullptr);
 Result dist(const DistInput& input, const LogCallback& log = {});
 void collectAddonDependencies(const std::string& root, const std::string& name,

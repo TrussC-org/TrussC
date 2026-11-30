@@ -34,7 +34,7 @@ private:
 };
 
 struct ProcessOptions {
-    CancelHandle* cancel = nullptr; // Isolates the child group/job only when supplied.
+    CancelHandle* cancel = nullptr; // Isolates the child group/job only when supplied; Windows jobs end with the launcher.
     std::string workingDirectory;
     bool inheritOutput = false;
     bool hideConsole = false; // Known console tools only: SW_HIDE also hides an app's first window, so Stop would send CTRL_BREAK instead of WM_CLOSE.

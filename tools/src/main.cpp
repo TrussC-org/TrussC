@@ -41,6 +41,9 @@
 #include <process.h>
 #include <io.h>
 #include <windows.h>
+#include <atomic>
+#include <stdexcept>
+#include <thread>
 #endif
 
 // Unit-level builds that do not embed source metadata stay silent.
@@ -3618,6 +3621,82 @@ static void printRunHelp() {
          << "output is not filtered.\n";
 }
 
+#ifdef _WIN32
+// Static storage keeps callbacks already dispatched by Windows safe even if
+// unregistering the handler overlaps the end of run(). CLI dispatch runs once.
+static struct {
+    projectOps::CancelHandle handle;
+    atomic<bool> finished{true};
+    atomic<bool> interrupted{false};
+} consoleRun;
+
+static BOOL WINAPI runConsoleControl(DWORD event) {
+    if (consoleRun.finished.load()) return FALSE;
+    auto& handle = consoleRun.handle;
+    if (event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT) {
+        if (!consoleRun.interrupted.exchange(true)) {
+            handle.requestStop();
+            constexpr char message[] = "Stopping app... (Ctrl-C again to force)\n";
+            DWORD written = 0;
+            WriteFile(GetStdHandle(STD_ERROR_HANDLE), message, sizeof(message) - 1, &written, nullptr);
+        } else handle.forceStop();
+        return TRUE;
+    }
+    if (event == CTRL_CLOSE_EVENT || event == CTRL_LOGOFF_EVENT || event == CTRL_SHUTDOWN_EVENT) {
+        handle.requestStop();
+        auto waitForExit = [&](ULONGLONG milliseconds) {
+            const ULONGLONG started = GetTickCount64();
+            while (!consoleRun.finished.load() && handle.state() != projectOps::ProcessState::Exited) {
+                if (GetTickCount64() - started >= milliseconds) return false;
+                Sleep(10);
+            }
+            return true;
+        };
+        if (!waitForExit(3500)) {
+            handle.forceStop();
+            waitForExit(500);
+        }
+        return TRUE;
+    }
+    return FALSE;
+}
+
+class ScopedConsoleRun {
+public:
+    ScopedConsoleRun() {
+        consoleRun.finished = false;
+        if (!SetConsoleCtrlHandler(runConsoleControl, TRUE)) {
+            consoleRun.finished = true;
+            throw runtime_error("failed to install the run console control handler");
+        }
+        try {
+            watcher_ = thread([] {
+                while (!consoleRun.finished.load()) {
+                    // runProcess measures stopGracePeriod from the graceful
+                    // stop attempt, including while waiting for descendants.
+                    if (consoleRun.handle.state() == projectOps::ProcessState::StillRunning)
+                        consoleRun.handle.forceStop();
+                    Sleep(10);
+                }
+            });
+        } catch (...) {
+            consoleRun.finished = true;
+            SetConsoleCtrlHandler(runConsoleControl, FALSE);
+            throw;
+        }
+    }
+    ~ScopedConsoleRun() {
+        consoleRun.finished = true;
+        SetConsoleCtrlHandler(runConsoleControl, FALSE);
+        watcher_.join();
+    }
+    ScopedConsoleRun(const ScopedConsoleRun&) = delete;
+    ScopedConsoleRun& operator=(const ScopedConsoleRun&) = delete;
+private:
+    thread watcher_;
+};
+#endif
+
 static int cmdRun(const vector<string>& args) {
     string explicitPath;
     string target; // "", "web", "android", "ios"
@@ -3704,7 +3783,12 @@ static int cmdRun(const vector<string>& args) {
         input.build.confirmFetch = confirmBuildFetch(yes);
         input.session = session;
         input.inheritOutput = true;
+#ifdef _WIN32
+        ScopedConsoleRun control;
+        return projectOps::run(input, printProjectMessage, &consoleRun.handle).exitCode;
+#else
         return projectOps::run(input, printProjectMessage).exitCode;
+#endif
     }
 
     string projectPath = explicitPath.empty() ? autoDetectProjectRoot("") : explicitPath;

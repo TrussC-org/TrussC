@@ -194,6 +194,12 @@ ProcessResult runProcess(const vector<string>& argv,
         SetHandleInformation(readEnd, HANDLE_FLAG_INHERIT, 0);
     }
     HANDLE job = ownGroup ? CreateJobObjectW(nullptr, nullptr) : nullptr;
+    if (job) {
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {};
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        // Best effort: retain the existing stop behavior if setting limits fails.
+        SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits));
+    }
     STARTUPINFOW startup = {};
     startup.cb = sizeof(startup);
     startup.dwFlags = options.newConsole ? 0 : STARTF_USESTDHANDLES;
@@ -211,8 +217,8 @@ ProcessResult runProcess(const vector<string>& argv,
     // A no-console caller needs a child console for CTRL_BREAK. Known console
     // tools request a hidden one; GUI apps retain their normal show state.
     DWORD flags = CREATE_SUSPENDED;
-    // CLI children retain the console group so Ctrl-C reaches their own
-    // handlers exactly as before; GUI/layer children get an isolated group.
+    // Callers without a cancel handle retain the console group. Attached run
+    // and GUI callers get an isolated group; keep inherited jobs for nesting.
     if (ownGroup) flags |= CREATE_NEW_PROCESS_GROUP;
     if (options.newConsole) flags |= CREATE_NEW_CONSOLE;
     else if (options.noConsole || (!options.waitForExit && options.hideConsole)) flags |= CREATE_NO_WINDOW;
@@ -321,7 +327,14 @@ ProcessResult runProcess(const vector<string>& argv,
     DWORD exitCode = 0;
     if (GetExitCodeProcess(process.hProcess, &exitCode)) result.exitCode = static_cast<int>(exitCode);
     CloseHandle(process.hProcess);
-    if (job) CloseHandle(job);
+    if (job) {
+        // KILL_ON_JOB_CLOSE only guards against the launcher dying mid-run.
+        // After a normal exit, leave shared tool daemons that joined the job
+        // (mspdbsrv, MSBuild nodes) running for other builds.
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {};
+        SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits));
+        CloseHandle(job);
+    }
 #endif
     ProcessRunner::state(handle, ProcessState::Exited);
     return result;
