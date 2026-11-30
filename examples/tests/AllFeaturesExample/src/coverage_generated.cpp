@@ -385,6 +385,7 @@ static void cover_math_trig() {
 }
 
 static void cover_mcp() {
+    (void)mcp::addInstructions(af::val<const std::string>());
     (void)mcp::alert(af::val<const std::string>());
     (void)mcp::deferToolResultTwoStage(af::val<std::function<std::function<json ()> ()>>(), af::val<const void *>());
     (void)mcp::deferToolResultUntilAfterFrame(af::val<std::function<json ()>>(), af::val<const void *>());
@@ -5336,6 +5337,7 @@ struct Cover_mcp__AdmissionLimits : af::Scope<mcp::AdmissionLimits> {
 struct Cover_mcp__Resource : af::Scope<mcp::Resource> {
     ~Cover_mcp__Resource(); // Never instantiated.
     static void run() {
+        (void)af::val<mcp::Resource>().base64;
         (void)af::val<mcp::Resource>().description;
         (void)af::val<mcp::Resource>().handler;
         (void)af::val<mcp::Resource>().mimeType;
@@ -5349,6 +5351,7 @@ struct Cover_mcp__ResourceBuilder : af::Scope<mcp::ResourceBuilder> {
     ~Cover_mcp__ResourceBuilder(); // Never instantiated.
     static void run() {
         (void)mcp::ResourceBuilder(af::val<const std::string>(), af::val<const std::string>());
+        (void)af::val<mcp::ResourceBuilder>().base64(af::val<bool>());
         (void)af::val<mcp::ResourceBuilder>().bind(af::val<std::function<std::string ()>>());
         (void)af::val<mcp::ResourceBuilder>().desc(af::val<const std::string>());
         (void)af::val<mcp::ResourceBuilder>().mime(af::val<const std::string>());
@@ -5372,6 +5375,7 @@ struct Cover_mcp__ToolArg : af::Scope<mcp::ToolArg> {
     ~Cover_mcp__ToolArg(); // Never instantiated.
     static void run() {
         (void)af::val<mcp::ToolArg>().description;
+        (void)af::val<mcp::ToolArg>().items;
         (void)af::val<mcp::ToolArg>().name;
         (void)af::val<mcp::ToolArg>().required;
         (void)af::val<mcp::ToolArg>().type;
