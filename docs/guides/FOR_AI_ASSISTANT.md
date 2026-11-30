@@ -1183,12 +1183,12 @@ All projects use `TC_RUN_APP(tcApp, settings)` in `main.cpp` by default. This ma
 
 ### Adding a `static` or `inline` variable to a TrussC core header?
 
-This is for changes to TrussC itself (`core/include`), not app code. On Windows, a hot-reload app gets its own copy of every such variable, so the app and TrussC would see different values. CI (`tools/check_header_state.py`) flags them. Decide in this order:
+This is for changes to TrussC itself (`core/include`), not app code. On Windows, a hot-reload app gets its own copy of every such variable, so the app and TrussC would see different values. CI (`.github/scripts/check_header_state.py`) flags them. Decide in this order:
 
 1. **A constant?** Make it `constexpr` (or a `const` at namespace scope). Not flagged; done.
 2. **A warn-once flag?** Make it a `static OnceGate` and gate the log line with `isFirstTime()` (see Logging). Accepted by its type; done.
 3. **Otherwise, unsure?** Move it to a `.cpp` (e.g. `tcGlobal.cpp`) and reach it through a function, like `bool& touchAsMouse();` there. Always correct.
-4. **Only a cache of derived data, and sure** a separate copy breaks nothing? Keep it and add it to `tools/header_state_allowlist.txt` with a reason; the check's failure message prints the line to paste.
+4. **Only a cache of derived data, and sure** a separate copy breaks nothing? Keep it and add it to `.github/scripts/header_state_allowlist.txt` with a reason; the check's failure message prints the line to paste.
 
 Details: docs/architecture/README.md, "One instance per process".
 

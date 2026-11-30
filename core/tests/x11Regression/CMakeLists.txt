@@ -40,7 +40,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND (TC_X11_GL_DEPS OR TC_X11_EGL_DEPS))
             "${CMAKE_CURRENT_SOURCE_DIR}/../windowTick/x11-pacing-test"
         COMMAND "${CMAKE_COMMAND}" -E env "CXX=${CMAKE_CXX_COMPILER}"
             "${Python3_EXECUTABLE}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/../../../tools/tests/test_x11_movable_pacer.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../../../.github/scripts/tests/test_x11_movable_pacer.py"
         VERBATIM)
     add_test(NAME x11Pacing COMMAND "${CMAKE_COMMAND}" -E env "CXX=${CMAKE_CXX_COMPILER}"
         "${Python3_EXECUTABLE}"

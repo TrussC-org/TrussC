@@ -10,7 +10,7 @@ import shlex
 import subprocess
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / ".github/scripts"))
 from check_build_warnings import run_build
 
 p = argparse.ArgumentParser(description=__doc__)

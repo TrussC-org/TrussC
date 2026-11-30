@@ -84,7 +84,7 @@ Used by: TcvPlayer, HapPlayer (for AAC audio tracks)
 TrussC depends on several external libraries. Which ones, and the version of each, are listed in one place: [LICENSE.md, "Third-Party Libraries"](LICENSE.md#third-party-libraries). This section keeps only the update policy.
 Image processing libraries are particularly prone to vulnerabilities, so **check for latest versions with each release**.
 
-- Every pull request runs `tools/check_dependencies.py` (CI job `header-state-check`): the list must match what the build fetches or vendors.
+- Every pull request runs `.github/scripts/check_dependencies.py` (CI job `header-state-check`): the list must match what the build fetches or vendors.
 - Every week, `.github/workflows/upstream-check.yml` comments on the tracking issue "Third-party updates available" when the set of libraries with a newer upstream release (or, for a commit, changed upstream files) changes. Nothing is bumped automatically.
 
 | Library | Purpose | Update Priority | Notes |
