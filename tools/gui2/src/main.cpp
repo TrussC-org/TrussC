@@ -206,7 +206,12 @@ class HubApp : public App {
     Json preferences = Json::object();
     std::vector<std::string> recents;
     std::string root, details, status = text("hub.ready");
-    bool home = true, mcp = true, showDetails = false, failed = false, dialogOpen = false;
+    bool home = true, mcp = true, failed = false, dialogOpen = false;
+    std::string hubDiagnostic, lastStatus, lastMonitorStatus;
+    bool hubWarning = false, lastFailed = false;
+    double lastSeconds = 0;
+    std::chrono::steady_clock::time_point operationStarted;
+    std::optional<double> queueSince;
     bool monitor = false, followLatest = true, closing = false;
     bool healthOpen = true;
     std::shared_ptr<projectOps::RunMonitor> runMonitor;
@@ -264,9 +269,8 @@ class HubApp : public App {
     void error(const std::string& message) {
         updateAdvice = {};
         log(message);
-        failed = true;
-        status = text("monitor.failed");
-        showDetails = true;
+        if (monitor) { failed = true; status = text("monitor.failed"); }
+        else { hubDiagnostic = message; hubWarning = false; }
     }
     void select(const fs::path& path) {
         if (busy()) { log(text("project.busy")); return; }
@@ -274,7 +278,12 @@ class HubApp : public App {
         if (!selected.error.empty()) { error(pathToUtf8(path) + "\n" + selected.error); return; }
         project = std::move(selected);
         for (const auto& message : project.diagnostics) log(message);
-        if (!project.diagnostics.empty()) showDetails = true;
+        hubDiagnostic.clear();
+        for (const auto& message : project.diagnostics) {
+            if (!hubDiagnostic.empty()) hubDiagnostic += "\n";
+            hubDiagnostic += message;
+        }
+        hubWarning = true;
         mcp = true;
         if (preferences.contains("monitor") && preferences["monitor"].is_object()) {
             auto saved = preferences["monitor"].find(project.path);
@@ -302,6 +311,7 @@ class HubApp : public App {
                 if (!result.success) return;
                 if (framework) {
                     if (!projectHub::usableFramework(result.filePath)) { error(text("home.root_missing")); return; }
+                    hubDiagnostic.clear();
                     root = pathToUtf8(result.filePath);
                     savePreferences();
                 } else select(result.filePath);
@@ -336,7 +346,9 @@ class HubApp : public App {
         failed = false;
         updateAdvice = {};
         forceDeclined = false;
-        showDetails = true;
+        hubDiagnostic.clear();
+        operationStarted = std::chrono::steady_clock::now();
+        queueSince.reset();
         monitor = true;
         home = false;
         followLatest = true;
@@ -414,6 +426,50 @@ class HubApp : public App {
     }
     projectOps::UpdateAdvice updateAdvice;
     bool buildOnlyResult = false;
+    void shortcutTooltip(const char* kind) {
+        if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) return;
+        const bool mac = ImGui::GetIO().ConfigMacOSXBehaviors;
+        const char* hint = std::string(kind) == "open" ? (mac ? "⌘O" : "Ctrl+O") :
+            std::string(kind) == "new" ? (mac ? "⌘N" : "Ctrl+N") :
+            std::string(kind) == "run" ? (mac ? "⌘R / F5 · ⇧⌘R: Build" : "Ctrl+R / F5 · Ctrl+Shift+R: Build") :
+            (mac ? "⌘. / Shift+F5" : "Shift+F5");
+        ImGui::SetTooltip("%s", hint);
+    }
+    void shortcuts() {
+        auto* state = ImGui::GetInputTextState(ImGui::GetActiveID());
+        if (dialogOpen || (state && !(state->Flags & ImGuiInputTextFlags_ReadOnly))) return;
+        const auto flags = ImGuiInputFlags_RouteGlobal;
+        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_O, flags) && !busy()) pick(false);
+        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_N, flags) && !busy()) newProject();
+        const bool build = ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_R, flags);
+        const bool startRun = ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_R, flags) || ImGui::Shortcut(ImGuiKey_F5, flags);
+        const bool stopKey = ImGui::Shortcut(ImGuiMod_Shift | ImGuiKey_F5, flags) ||
+            (ImGui::GetIO().ConfigMacOSXBehaviors && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Period, flags));
+        if (!busy() && !home && !monitor && !project.path.empty() && (build || startRun)) run(build);
+        if (operation.valid() && stopKey) stop();
+    }
+    void hubMessage() {
+        if (hubDiagnostic.empty()) return;
+        if (ImGui::SmallButton("×##dismiss-diagnostic")) { hubDiagnostic.clear(); return; }
+        const auto& color = hubWarning ? theme().palette.warning : theme().palette.failure;
+        const ImVec2 padding(12, 7);
+        const float width = ImGui::GetContentRegionAvail().x - padding.x - ImGui::GetStyle().ScrollbarSize;
+        const float height = (std::min)(5, (std::max)(1, inputTextLines(hubDiagnostic, width))) * ImGui::GetTextLineHeight() + padding.y * 2;
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, padding);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, theme().shape.insetRounding);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+        ImGui::PushStyleColor(ImGuiCol_FrameBg, hubWarning ? theme().palette.warningSoft : theme().palette.failureSoft);
+        ImGui::PushStyleColor(ImGuiCol_Border, color);
+        auto* child = readOnlyText("##hub-diagnostic", hubDiagnostic, ImVec2(-FLT_MIN, height));
+        if (child) {
+            const auto p = child->Pos;
+            child->DrawList->AddRectFilled(ImVec2(p.x + 3, p.y + theme().shape.insetRounding),
+                ImVec2(p.x + 7, p.y + height - theme().shape.insetRounding), ImGui::GetColorU32(color), 2);
+        }
+        ImGui::PopStyleColor(2);
+        ImGui::PopStyleVar(3);
+        if (updateAdvice) recovery();
+    }
     void card() {
         const bool ring = theme().shape.childBorder > 2;
         const float markSize = ring ? 16 : 14;
@@ -460,12 +516,14 @@ class HubApp : public App {
         ImGui::PopFont();
         ImGui::BeginDisabled(busy());
         if (button("project.new_short")) newProject();
+        shortcutTooltip("new");
         ImGui::EndDisabled();
         if (busy() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("%s", text("project.busy"));
         ImGui::SameLine();
         ImGui::BeginDisabled(busy());
         if (button("project.choose_short")) home = true;
+        shortcutTooltip("open");
         ImGui::EndDisabled();
         if (busy() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("%s", text("project.busy"));
@@ -550,9 +608,11 @@ class HubApp : public App {
         const float actionsWidth = ImGui::CalcTextSize(text("home.open")).x + ImGui::CalcTextSize(text("home.new")).x + 80 + ImGui::GetStyle().ItemSpacing.x;
         ImGui::SetCursorPosX((std::max)(0.0f, (size.x - (size.x >= 550 ? actionsWidth : ImGui::CalcTextSize(text("home.open")).x + 40)) / 2));
         if (primaryButton("home.open")) pick(false);
+        shortcutTooltip("open");
         if (size.x >= 550) ImGui::SameLine();
         else ImGui::SetCursorPosX((std::max)(0.0f, (size.x - ImGui::CalcTextSize(text("home.new")).x - 40) / 2));
         if (primaryButton("home.new")) newProject();
+        shortcutTooltip("new");
         endCard();
         if (!projectHub::usableFramework(utf8ToPath(root))) {
             wrapped(text("home.root_missing"));
@@ -602,6 +662,7 @@ class HubApp : public App {
             if (ImGui::GetItemRectMax().x + 6 + width <= rowRight) ImGui::SameLine();
         };
         if (primaryButton(shift ? "hub.build" : "hub.run", true, true)) run(shift);
+        shortcutTooltip("run");
         nextControl(mcpWidth);
         if (checkbox("hub.mcp", &mcp, ImGui::GetFrameHeight())) {
             preferences["monitor"][project.path] = mcp;
@@ -616,16 +677,30 @@ class HubApp : public App {
                 problem = projectHub::revealFolder(utf8ToPath(project.path) / "src");
                 log(text("hub.edit_hint"));
             }
-            if (!problem.empty()) error(problem);
+            if (!problem.empty()) error(problem); else hubDiagnostic.clear();
         }
         nextControl(folderWidth);
         if (button(folderLabel)) {
             auto problem = shift ? IdeHelper::openInIde(IdeType::CMakeOnly, project.path) :
                 projectHub::revealFolder(utf8ToPath(project.path));
-            if (!problem.empty()) error(problem);
+            if (!problem.empty()) error(problem); else hubDiagnostic.clear();
         }
         ImGui::EndDisabled();
         ImGui::PopStyleVar();
+        hubMessage();
+        if (!lastStatus.empty()) {
+            ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .8f);
+            ImGui::TextColored(theme().palette.textDim, "%s", text("hub.last_run"));
+            ImGui::SameLine(0, ImGui::CalcTextSize(" ").x);
+            ImGui::TextColored(lastFailed ? theme().palette.failure : theme().palette.textDim, "%s", lastStatus.c_str());
+            ImGui::SameLine(0, ImGui::CalcTextSize(" ").x);
+            ImGui::TextColored(theme().palette.textDim, "· %s ·", formatElapsed(lastSeconds).c_str());
+            ImGui::SameLine(0, ImGui::CalcTextSize(" ").x);
+            ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.accentText);
+            if (ImGui::TextLink(text("hub.last_log"))) { status = lastMonitorStatus; failed = lastFailed; monitor = true; }
+            ImGui::PopStyleColor();
+            ImGui::PopFont();
+        }
         endCard();
     }
     void stop() {
@@ -870,12 +945,15 @@ class HubApp : public App {
         const float graphTitleHeight = (std::max)(titleHeight, valueHeight);
         const float memoryTitleHeight = graphTitleHeight
             + (data.memoryGrowth ? fontHeight(theme().shape.captionScale) + 6 + spacing : 0);
+        if (data.queue && *data.queue > 0) { if (!queueSince) queueSince = ImGui::GetTime(); }
+        else queueSince.reset();
+        const bool showQueue = queueSince && ImGui::GetTime() - *queueSince >= 1.0;
         const float count = float(2 + data.graphs.size());
         float rowsHeight = theme().shape.cardPadding.y * 2 + headerHeightMeasured + spacing
             + (stateHeight > 0 ? stateHeight + spacing : 0)
             + memoryTitleHeight + (count - 1) * graphTitleHeight
             + count * (60 + spacing * 2) + axisHeight + 5
-            + (count - 1) * (graphGap - spacing) + captionHeight + spacing;
+            + (count - 1) * (graphGap - spacing) + (showQueue ? captionHeight + spacing : 0);
         for (const auto& entry : data.values) {
             if (!entry.contains("value")) continue;
             const auto value = entry["value"].is_string() ? entry["value"].get<std::string>() : entry["value"].dump();
@@ -951,8 +1029,7 @@ class HubApp : public App {
         graph(text("monitor.fps"), data.fps, data.elapsed, GraphMetric::Fps, {}, data.graphs.empty());
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .8f);
         ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.textDim);
-        if (data.queue) ImGui::Text("%s %.0f", text("monitor.queue"), *data.queue);
-        else ImGui::Text("%s %s", text("monitor.queue"), text("monitor.unavailable_value"));
+        if (showQueue) ImGui::Text("%s %.0f", text("monitor.queue"), *data.queue);
         ImGui::PopStyleColor();
         ImGui::PopFont();
         for (const auto& [name, series] : data.graphs) {
@@ -995,6 +1072,7 @@ class HubApp : public App {
             ImGui::SameLine(rowX + rowWidth - stopWidth);
             ImGui::BeginDisabled(!cancel || cancel->stopRequested());
             if (dangerButton("monitor.stop", true)) stop();
+            shortcutTooltip("stop");
             ImGui::EndDisabled();
         }
         if (operation.valid() && cancel && current == projectOps::OperationPhase::Building && !cancel->stopRequested()) {
@@ -1142,6 +1220,13 @@ public:
             if (result.stopped) status = text("monitor.stopped");
             else if (!result.success) error(result.failureReason);
             else status = text(buildOnlyResult ? "hub.built" : "monitor.finished");
+            lastStatus = result.stopped ? text("monitor.stopped") : !result.success ? text("monitor.failed") :
+                text(buildOnlyResult ? "hub.last_built" : "monitor.finished");
+            lastFailed = !result.success && !result.stopped;
+            lastMonitorStatus = status;
+            // Match the run card: app time when the app ran, otherwise the whole operation (build only).
+            lastSeconds = runStarted ? runSeconds
+                : std::chrono::duration<double>(std::chrono::steady_clock::now() - operationStarted).count();
             updateAdvice = result.updateAdvice;
             cancel.reset();
             if (result.success && createdPath.empty() && !project.path.empty()) {
@@ -1168,21 +1253,13 @@ public:
         ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
         ImGui::Begin("##hub", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
         card();
-        ImGui::BeginChild("##content", ImVec2(0, home || monitor ? 0 : -90));
+        shortcuts();
+        ImGui::BeginChild("##content", ImVec2(0, 0));
         if (home) homeView();
         else if (monitor) monitorView();
         else hubView();
-        if (!monitor && failed && updateAdvice) recovery();
-        if (!monitor && showDetails) console();
+        if (home) hubMessage();
         ImGui::EndChild();
-        if (!home && !monitor) {
-            const auto stateBg = failed ? theme().palette.failureSoft :
-                (status == text("hub.built") || status == text("monitor.finished")) ? theme().palette.successSoft : theme().palette.card;
-            beginCard("##status", 0, 0, &stateBg, -1, failed ? &theme().palette.failure : nullptr);
-            wrapped(status);
-            if (button("common.details")) showDetails = !showDetails;
-            endCard();
-        }
         ImGui::End();
         copiedChip();
         imguiEnd();
