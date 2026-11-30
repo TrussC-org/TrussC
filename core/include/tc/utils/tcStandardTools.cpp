@@ -21,25 +21,6 @@
 #include <cmath>
 #include <cstdlib>
 #include <limits>
-
-// Platform bits for internal process health counters
-#if defined(__APPLE__)
-#include <mach/mach.h>
-#include <unistd.h>
-#elif defined(_WIN32)
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#include <psapi.h>
-#elif !defined(__EMSCRIPTEN__)
-#include <fstream>
-#include <unistd.h>
-#endif
-
 // Forward declaration for stbi_write_png_to_mem (missing in older stb_image_write.h headers)
 extern "C" unsigned char *stbi_write_png_to_mem(const unsigned char *pixels, int stride_bytes, int x, int y, int n, int *out_len);
 
@@ -1214,7 +1195,7 @@ void registerStandardTools(Server& server) {
             return json(nullptr);  // ignored — deferred result is sent instead
         });
 
-    coreTool(server, "tc_get_health", "Liveness snapshot: fps, frame count, uptime seconds, window size, TrussC version, pid, rssBytes (process resident bytes), privateBytes (private memory: Windows Private Bytes, Linux/Android RssAnon, macOS/iOS footprint incl. GPU memory the app owns; omitted on Web or read failure; the value to graph for leaks), mainQueuePending, memoryBytes (sokol-tracked allocation bytes).")
+    coreTool(server, "tc_get_health", "Liveness snapshot: fps, frame count, uptime seconds, window size, TrussC version, pid, rssBytes (process resident bytes), privateBytes (private memory: Windows Private Bytes, Linux/Android RssAnon, macOS/iOS footprint incl. GPU memory the app owns; omitted on Web or read failure; the value to graph for leaks), cpuSeconds (cumulative user+system process CPU seconds; native only), cpuPercent (interval CPU percent, 100 per core; cached for 0.5 s, first sample omitted), threads (current process thread count; native only), maxFrameMs (longest frame interval over ~1 s; omitted after 1 s without frames), mainQueuePending, memoryBytes (sokol-tracked allocation bytes).")
         .level(ToolLevel::Public)
         .arg<int>("window", "Positive Window ID; omit only with exactly one open window", false)
         .bind([resolveWindowCtx](const json& args) -> json {
@@ -1228,7 +1209,7 @@ void registerStandardTools(Server& server) {
                 error["uptimeSec"] = trussc::internal::getUptimeSeconds();
                 return error;
             }
-            const auto& ctx = target ? *target : trussc::internal::nonWindowContext();
+            auto& ctx = target ? *target : trussc::internal::nonWindowContext();
             const auto dimensions = trussc::internal::windowDimensions(ctx);
             const auto size = trussc::internal::framebufferResizeArgs(dimensions.fbWidth, dimensions.fbHeight,
                 trussc::internal::appSizeDpi(dimensions.dpiScale));
@@ -1248,6 +1229,16 @@ void registerStandardTools(Server& server) {
                         {"mainQueuePending", trussc::internal::getMainThreadQueuePending()},
                         {"memoryBytes", trussc::getSokolMemoryBytes()}};
             if (const auto bytes = trussc::getMemoryUsage()) health["privateBytes"] = bytes;
+            if (const double cpu = trussc::getCpuTime(); cpu > 0.0) health["cpuSeconds"] = cpu;
+            if (const double usage = trussc::getCpuUsage(); usage >= 0.0) health["cpuPercent"] = usage;
+            if (const int threads = trussc::getThreadCount(); threads > 0) health["threads"] = threads;
+            // Select the addressed context for the public getter without entering
+            // a rendering scope (health queries must work for hidden windows).
+            auto selection = std::make_shared<trussc::internal::AppOwner>();
+            selection->context = &ctx;
+            trussc::internal::AppOwnerScope selected(std::move(selection));
+            if (const double seconds = trussc::getMaxFrameTime(); seconds >= 0.0)
+                health["maxFrameMs"] = seconds * 1000.0;
             return health;
         });
 

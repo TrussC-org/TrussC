@@ -288,6 +288,13 @@ struct WindowContext {
     double rateSteps[rateSampleCount] = {};
     int rateIndex = 0;
     int rateCount = 0;
+    // Fixed time buckets bound storage even at very high frame rates.
+    // Protect both publication and reads, including callers outside the frame loop.
+    mutable std::mutex frameMaxMutex;
+    struct FrameMaxBucket { int64_t epoch = -1; double milliseconds = 0.0; };
+    FrameMaxBucket frameMaxBuckets[64]{};
+    std::chrono::steady_clock::time_point lastCompletedFrame{};
+    bool completedFrameSampled = false;
     // --- misc per-window ---
     // Resolved absolute paths (download names on web) queued by saveScreenshot()
     // on THIS window. The common host tick drains after the complete afterFrame
@@ -366,6 +373,9 @@ void restoreWindowContext(WindowContext* previous);
 // ---------------------------------------------------------------------------
 // Sample the uptime getFrameElapsedTime() reports for this window's frame.
 void sampleFrameTime(WindowContext& ctx);
+void recordWindowFrame(WindowContext& ctx, std::chrono::steady_clock::time_point now);
+// Negative means no recent completed interval. Reads never mutate the sample.
+double maxWindowFrameMs(const WindowContext& ctx, std::chrono::steady_clock::time_point now);
 // Record one frame for getFrameRate(): the wall time it covered and the number
 // of update steps it ran (1 per update in VSYNC / synced modes; in fixed-step
 // loops the time the steps consumed divided by the step interval, which may be

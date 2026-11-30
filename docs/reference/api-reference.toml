@@ -75056,3 +75056,149 @@ void tcApp::setup() {
 ```
 '''
 related = ["mcp::ToolArg"]
+
+["getCpuTime"]
+category = "memory"
+keywords = ["cpu", "process", "seconds", "health"]
+description.en = "Returns cumulative process CPU time (user + system) in seconds; 0 when unavailable."
+description.ja = "プロセスが消費した CPU 時間（ユーザー時間とシステム時間の合計）を秒で返します。取得できない場合は 0 です。"
+description.ko = "프로세스가 사용한 CPU 시간(사용자 시간과 시스템 시간의 합)을 초 단위로 반환합니다. 조회할 수 없으면 0입니다."
+details.en = '''
+This process-wide counter is available on macOS/iOS, Windows and Linux/Android. Web and failed queries return 0. `tc_get_health` exposes it as `cpuSeconds`, omitting unavailable samples.
+
+```cpp
+void tcApp::keyPressed(int key) {
+    logNotice("CPU") << getCpuTime() << " seconds";
+}
+```
+'''
+details.ja = '''
+macOS/iOS、Windows、Linux/Android でプロセス全体の累積値を取得します。Web や取得失敗時は 0 を返します。`tc_get_health` の `cpuSeconds` はこの値で、取得できないときは省略されます。
+
+```cpp
+void tcApp::keyPressed(int key) {
+    logNotice("CPU") << getCpuTime() << " seconds";
+}
+```
+'''
+details.ko = '''
+macOS/iOS, Windows, Linux/Android에서 프로세스 전체의 누적 값을 조회합니다. Web 또는 조회 실패 시 0을 반환합니다. `tc_get_health`는 이 값을 `cpuSeconds`로 제공하며 조회할 수 없으면 필드를 생략합니다.
+
+```cpp
+void tcApp::keyPressed(int key) {
+    logNotice("CPU") << getCpuTime() << " seconds";
+}
+```
+'''
+related = ["getCpuUsage", "getThreadCount", "getMemoryUsage"]
+
+["getCpuUsage"]
+category = "memory"
+keywords = ["cpu", "percent", "process", "health"]
+description.en = "Returns interval process CPU usage in percent (100 per core); -1 when unavailable or before the first interval."
+description.ja = "直近の区間におけるプロセスの CPU 使用率を返します。1 コア分が 100% で、取得不可または初回区間の確定前は -1 です。"
+description.ko = "최근 측정 구간의 프로세스 CPU 사용률을 반환합니다. 코어 하나의 전체 사용량이 100%이며, 조회 불가 또는 첫 구간이 끝나기 전에는 -1입니다."
+details.en = '''
+100 means one full core; multiple cores can exceed 100. A mutex-protected process-wide baseline is shared by C++, Lua and MCP callers. It refreshes lazily after at least 0.5 seconds and returns the cached value otherwise. The first call returns -1. A long gap between calls yields the average over that entire gap. `tc_get_health` exposes the value as `cpuPercent` and omits it when negative.
+
+```cpp
+void tcApp::keyPressed(int key) {
+    double usage = getCpuUsage();
+    if (usage >= 0) logNotice("CPU") << usage << "%";
+}
+```
+'''
+details.ja = '''
+100% は 1 コアを使い切った状態で、複数コアを使えば 100 を超えます。C++・Lua・MCP は mutex で保護された共通の基準値を使います。前回の計測から 0.5 秒以上経過した呼び出しで更新し、それまでは保存値を返します。初回は -1 です。呼び出しが長く途切れると、その間全体の平均になります。`tc_get_health` では `cpuPercent` として公開し、負の値なら省略します。
+
+```cpp
+void tcApp::keyPressed(int key) {
+    double usage = getCpuUsage();
+    if (usage >= 0) logNotice("CPU") << usage << "%";
+}
+```
+'''
+details.ko = '''
+100%는 코어 하나를 모두 사용하는 상태이며 여러 코어를 사용하면 100을 넘을 수 있습니다. C++, Lua, MCP 호출은 mutex로 보호된 공통 기준값을 사용합니다. 마지막 측정 후 0.5초 이상 지난 호출에서 갱신하고 그 전에는 저장된 값을 반환합니다. 첫 호출은 -1입니다. 호출 간격이 길면 그 간격 전체의 평균이 됩니다. `tc_get_health`는 `cpuPercent`로 제공하며 음수이면 필드를 생략합니다.
+
+```cpp
+void tcApp::keyPressed(int key) {
+    double usage = getCpuUsage();
+    if (usage >= 0) logNotice("CPU") << usage << "%";
+}
+```
+'''
+related = ["getCpuTime", "getThreadCount", "getMaxFrameTime"]
+
+["getThreadCount"]
+category = "memory"
+keywords = ["threads", "process", "health"]
+description.en = "Returns the current process thread count; 0 when unavailable."
+description.ja = "現在のプロセスのスレッド数を返します。取得できない場合は 0 です。"
+description.ko = "현재 프로세스의 스레드 수를 반환합니다. 조회할 수 없으면 0입니다."
+details.en = '''
+Counts process threads on macOS/iOS, Windows and Linux/Android. Web and failed queries return 0. `tc_get_health` exposes this value as `threads`, omitting unavailable samples.
+
+```cpp
+void tcApp::keyPressed(int key) {
+    logNotice("Health") << getThreadCount() << " threads";
+}
+```
+'''
+details.ja = '''
+macOS/iOS、Windows、Linux/Android でプロセス内のスレッド数を取得します。Web や取得失敗時は 0 です。`tc_get_health` の `threads` はこの値で、取得できないときは省略されます。
+
+```cpp
+void tcApp::keyPressed(int key) {
+    logNotice("Health") << getThreadCount() << " threads";
+}
+```
+'''
+details.ko = '''
+macOS/iOS, Windows, Linux/Android에서 프로세스의 스레드 수를 조회합니다. Web 또는 조회 실패 시 0입니다. `tc_get_health`는 이 값을 `threads`로 제공하며 조회할 수 없으면 필드를 생략합니다.
+
+```cpp
+void tcApp::keyPressed(int key) {
+    logNotice("Health") << getThreadCount() << " threads";
+}
+```
+'''
+related = ["getCpuTime", "getCpuUsage"]
+
+["getMaxFrameTime"]
+category = "time"
+keywords = ["frame", "latency", "hitch", "seconds", "health"]
+description.en = "Returns the longest completed frame interval over the last ~1 second, in seconds; -1 if none exists."
+description.ja = "直近約 1 秒間に完了したフレーム間隔の最大値を秒で返します。対象となる区間がなければ -1 です。"
+description.ko = "최근 약 1초 동안 완료된 프레임 간격 중 최댓값을 초 단위로 반환합니다. 해당 구간이 없으면 -1입니다."
+details.en = '''
+Measures intervals between consecutive completed frames, independently of update rate. Resolves the current window exactly like `getFrameRate()`: the callback owner, or the sole open window outside callbacks. Values use seconds like `getDeltaTime()`. The history is protected by a small mutex; do not destroy or change the selected window concurrently with a call. No completed interval in the last second (including idle windows) returns -1. `tc_get_health` exposes `getMaxFrameTime()*1000` as `maxFrameMs` for its selected window and omits negative samples.
+
+```cpp
+void tcApp::keyPressed(int key) {
+    double seconds = getMaxFrameTime();
+    if (seconds >= 0) logNotice("Frame") << seconds << " seconds";
+}
+```
+'''
+details.ja = '''
+更新頻度とは独立に、連続して完了したフレーム同士の間隔を測ります。対象ウィンドウは `getFrameRate()` と同じで、コールバック内ではその所有元、外では唯一開いているウィンドウです。`getDeltaTime()` と同じ秒単位です。履歴は小さな mutex で保護します。呼び出し中に別スレッドから対象ウィンドウを破棄・変更しないでください。直近 1 秒間に完了区間がなければ、描画を休止している場合も -1 です。`tc_get_health` は選択したウィンドウの値を 1000 倍して `maxFrameMs` に入れ、負の値なら省略します。
+
+```cpp
+void tcApp::keyPressed(int key) {
+    double seconds = getMaxFrameTime();
+    if (seconds >= 0) logNotice("Frame") << seconds << " seconds";
+}
+```
+'''
+details.ko = '''
+업데이트 주기와 별개로 연속해서 완료된 프레임 사이의 간격을 측정합니다. 대상 창은 `getFrameRate()`와 같이 콜백 안에서는 해당 콜백의 소유 창, 밖에서는 유일하게 열린 창입니다. `getDeltaTime()`처럼 초 단위입니다. 기록은 작은 mutex로 보호합니다. 호출 중 다른 스레드에서 대상 창을 파괴하거나 변경하지 마세요. 그리기가 멈춘 경우를 포함해 최근 1초 안에 완료된 구간이 없으면 -1입니다. `tc_get_health`는 선택한 창의 값을 1000배 하여 `maxFrameMs`로 제공하며 음수이면 필드를 생략합니다.
+
+```cpp
+void tcApp::keyPressed(int key) {
+    double seconds = getMaxFrameTime();
+    if (seconds >= 0) logNotice("Frame") << seconds << " seconds";
+}
+```
+'''
+related = ["getFrameRate", "getDeltaTime", "getCpuUsage"]

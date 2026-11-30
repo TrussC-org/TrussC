@@ -253,6 +253,8 @@ checks wait for confirmed entry, and size-restoration checks wait for exit.
 
 ## Tests
 
+- `healthMetrics/` — optional CPU/thread MCP metrics, shared lazy CPU baseline, and per-window rolling frame hitch/idle expiry. Uses a GPU-free Window fixture and a 1.2 s busy loop with loose bounds.
+
 - `msaaResolveScissor/` — #861: whole-attachment resolve after a 1x1-scissored
   final draw, at samples 1/4 with and without mips. Checks every RGBA pixel,
   copyTo under a parent scissor, an empty clipped CLEAR pass, and clipping in

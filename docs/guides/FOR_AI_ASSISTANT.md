@@ -1660,6 +1660,16 @@ void tcApp::keyPressed(int key) {
 }
 ```
 
+`getCpuTime()` returns cumulative user + system CPU seconds (0 unavailable);
+`getCpuUsage()` returns process CPU percent (100 per core, -1 unavailable or
+before the first interval); `getThreadCount()` returns the current thread count
+(0 unavailable). `getMaxFrameTime()` returns the longest completed frame interval
+over ~1 s in seconds, or -1 if none exists, resolving the window like
+`getFrameRate()`. Frame history and the shared CPU baseline are mutex-protected;
+window selection and lifetime follow the existing window API rules.
+
+`tc_get_health` calls these public functions for optional `cpuSeconds` (cumulative process user + system CPU time), `cpuPercent` (shared interval sample, 100 per core, refreshed lazily after 0.5 s; first call omitted), `threads` (process thread count), and `maxFrameMs` (`getMaxFrameTime()*1000`, largest completed drawing-frame interval over ~1 s for the selected window, omitted after 1 s idle). Process metrics are omitted on Web/read failure; an unpolled CPU interval covers the entire gap.
+
 Poll the MCP tool `tc_get_health` over time and graph `privateBytes` against `uptimeSec` (`memoryBytes` is sokol-tracked bytes); specify its `window` argument when multiple windows are open. `privateBytes` is the number to graph for leaks; `rssBytes` also counts memory-mapped files and shared libraries. OS terms: Windows Private Bytes (Task Manager "Commit size"), Linux/Android RssAnon, macOS/iOS footprint (Activity Monitor "Memory"). On macOS and iOS it also includes GPU memory the app owns, so it can be larger than `rssBytes`, and GPU leaks show up there too. `privateBytes` is omitted when `getMemoryUsage()` returns 0 (Web, read failure, or a zero measurement). Check for 0 before graphing a C++ sample; no private-memory measurement API is available on Web. Repeat the same scene after warm-up: a repeatedly rising baseline deserves investigation. Alternatively sample both counters periodically from tcApp (with a `OnceGate memorySample{5.0}` member):
 ```cpp
 void tcApp::update() {
@@ -2739,6 +2749,7 @@ float getFps()  // Returns the measured update rate.
 FpsSettings getFpsSettings()  // Returns the current window's frame-rate configuration.
 uint64_t getFrameCount()  // Returns the current window's update counter.
 double getFrameRate()  // Returns the measured number of updates per second.
+double getMaxFrameTime()  // Longest completed frame interval over ~1 s, in seconds; -1 if none.
 uint64_t getUpdateCount()  // Return the current window's update counter.
 void sleepMicros(int micros)  // Pauses the calling thread for a duration in microseconds.
 void sleepMillis(int millis)  // Pauses the calling thread for a duration in milliseconds.
@@ -2747,6 +2758,9 @@ void sleepMillis(int millis)  // Pauses the calling thread for a duration in mil
 ### Memory
 
 ```cpp
+double getCpuTime()  // Process CPU seconds; 0 when unavailable.
+double getCpuUsage()  // Process CPU percent (100 per core); -1 unavailable or before first interval.
+int getThreadCount()  // Process thread count; 0 when unavailable.
 size_t getFboCount()  // Returns the number of living Fbo objects.
 size_t getMemoryUsage()  // Returns private process memory in bytes for watching leaks; returns 0 when unavailable.
 size_t getNodeCount()  // Returns the number of living Node objects.

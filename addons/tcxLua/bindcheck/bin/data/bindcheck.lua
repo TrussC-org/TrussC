@@ -73,6 +73,17 @@ local function try(label, fn)
     if not ok then check(label .. " (error: " .. tostring(res) .. ")", false) end
 end
 
+-- Exercise the public health getters through their generated bindings.
+if getCpuTime then
+    try("process health getters", function()
+        return getCpuTime() >= 0 and getCpuUsage() >= -1 and getThreadCount() >= 0
+    end)
+end
+try("frame health getter uses seconds or unavailable sentinel", function()
+    local seconds = getMaxFrameTime()
+    return seconds == -1 or seconds >= 0
+end)
+
 try("clamp(5,0,3)==3",        function() return clamp(5, 0, 3) == 3 end)
 try("clamp(-1,0,3)==0",       function() return clamp(-1, 0, 3) == 0 end)
 try("sign(-2)==-1",           function() return sign(-2) == -1 end)

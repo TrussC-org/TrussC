@@ -359,6 +359,12 @@ void tcxLua::setTrussCGeneratedBindings(const std::shared_ptr<sol::state>& lua) 
 #if defined(__ANDROID__) || (defined(__APPLE__) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
     lua->set_function("getCompassHeading", []() { return trussc::getCompassHeading(); });
 #endif
+#if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)) || (defined(__APPLE__) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE) || defined(__ANDROID__)
+    lua->set_function("getCpuTime", []() { return trussc::getCpuTime(); });
+#endif
+#if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)) || (defined(__APPLE__) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE) || defined(__ANDROID__)
+    lua->set_function("getCpuUsage", []() { return trussc::getCpuUsage(); });
+#endif
     lua->set_function("getCurrentMatrix", []() { return trussc::getCurrentMatrix(); });
     lua->set_function("getCurrentScale", []() { return trussc::getCurrentScale(); });
     lua->set_function("getCursor", []() { return trussc::getCursor(); });
@@ -423,6 +429,7 @@ void tcxLua::setTrussCGeneratedBindings(const std::shared_ptr<sol::state>& lua) 
     lua->set_function("getLogger", []() -> decltype(auto) { return trussc::getLogger(); });
     lua->set_function("getMainThreadId", []() { return trussc::getMainThreadId(); });
     lua->set_function("getMatrix", []() { return trussc::getMatrix(); });
+    lua->set_function("getMaxFrameTime", []() { return trussc::getMaxFrameTime(); });
     lua->set_function("getMaxUpdateSteps", []() { return trussc::getMaxUpdateSteps(); });
     lua->set_function("getMemoryUsage", []() { return trussc::getMemoryUsage(); });
     lua->set_function("getMicInput", []() -> decltype(auto) { return trussc::getMicInput(); });
@@ -470,6 +477,9 @@ void tcxLua::setTrussCGeneratedBindings(const std::shared_ptr<sol::state>& lua) 
     lua->set_function("getThermalState", []() { return trussc::getThermalState(); });
 #endif
     lua->set_function("getThermalTemperature", []() { return trussc::getThermalTemperature(); });
+#if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)) || (defined(__APPLE__) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE) || defined(__ANDROID__)
+    lua->set_function("getThreadCount", []() { return trussc::getThreadCount(); });
+#endif
     lua->set_function("getTimestampString", sol::overload(
         [](const std::string & timestampFormat) { return trussc::getTimestampString(timestampFormat); },
         []() { return trussc::getTimestampString(); }

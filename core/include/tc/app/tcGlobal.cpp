@@ -32,6 +32,31 @@
 #include <windows.h>
 #endif
 #include <algorithm>
+#include <limits>
+#include <mutex>
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
+#include <sys/resource.h>
+#endif
+
+// Platform bits for public process metrics
+#if defined(__APPLE__)
+#include <mach/mach.h>
+#include <unistd.h>
+#elif defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <psapi.h>
+#include <tlhelp32.h>
+#elif !defined(__EMSCRIPTEN__)
+#include <fstream>
+#include <unistd.h>
+#endif
+
 #if defined(__linux__) && !defined(__ANDROID__)
 #ifndef GL_GLEXT_PROTOTYPES
 #define GL_GLEXT_PROTOTYPES
@@ -2066,6 +2091,7 @@ bool runWindowTick(std::chrono::steady_clock::time_point now, double sourceDurat
     if (!admitted || currentWindowCloseRecorded()) return nonPresentingExit();
     reservation.completed = true;
     ++ctx.drawCount;
+    recordWindowFrame(ctx, std::chrono::steady_clock::now());
     { EntryStackGuard guard(AppEntry::AfterFrame); internal::currentWindowContext().coreEvents->afterFrame.notify(); }
     // Snapshot screenshot requests only after all listeners, including those
     // installed by App::setup(), have queued captures of this finished frame.
@@ -2077,6 +2103,32 @@ bool runWindowTick(std::chrono::steady_clock::time_point now, double sourceDurat
 void sampleFrameTime(WindowContext& ctx) {
     ctx.frameUptime = getUptime();
     ctx.frameUptimeSampled = true;
+}
+
+void recordWindowFrame(WindowContext& ctx, std::chrono::steady_clock::time_point now) {
+    std::lock_guard lock(ctx.frameMaxMutex);
+    if (ctx.completedFrameSampled) {
+        const auto epoch = static_cast<int64_t>(std::chrono::duration<double>(now.time_since_epoch()).count() * 64.0);
+        auto& bucket = ctx.frameMaxBuckets[epoch % 64];
+        if (bucket.epoch != epoch) bucket = {epoch, 0.0};
+        bucket.milliseconds = std::max(bucket.milliseconds,
+            std::chrono::duration<double, std::milli>(now - ctx.lastCompletedFrame).count());
+    }
+    ctx.lastCompletedFrame = now;
+    ctx.completedFrameSampled = true;
+}
+
+double maxWindowFrameMs(const WindowContext& ctx, std::chrono::steady_clock::time_point now) {
+    std::lock_guard lock(ctx.frameMaxMutex);
+    if (!ctx.completedFrameSampled || now - ctx.lastCompletedFrame >= std::chrono::seconds(1)) return -1.0;
+    const auto epoch = static_cast<int64_t>(std::chrono::duration<double>(now.time_since_epoch()).count() * 64.0);
+    double maximum = -1.0;
+    for (const auto& bucket : ctx.frameMaxBuckets) {
+        // Completed intervals expire after 63–64 buckets (984–1000 ms).
+        if (bucket.epoch >= 0 && epoch >= bucket.epoch && epoch - bucket.epoch < 64)
+            maximum = std::max(maximum, bucket.milliseconds);
+    }
+    return maximum;
 }
 
 void recordUpdateRateSample(WindowContext& ctx, double duration, double steps) {
@@ -2278,6 +2330,103 @@ double measuredWindowRate(const WindowContext& ctx) {
     return time > 0.0 ? steps / time : 0.0;
 }
 }
+// Process metrics live in the host so hot-reload guests share the CPU baseline.
+double getCpuTime() {
+#if defined(__EMSCRIPTEN__)
+    return 0.0;
+#elif defined(_WIN32)
+    FILETIME created, exited, kernel, user;
+    if (!GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user)) return 0;
+    const auto seconds = [](FILETIME t) {
+        return (double(t.dwHighDateTime) * 4294967296.0 + t.dwLowDateTime) * 1e-7;
+    };
+    return seconds(kernel) + seconds(user);
+#elif defined(__APPLE__) || defined(__linux__) || defined(__ANDROID__)
+    rusage usage{};
+    if (getrusage(RUSAGE_SELF, &usage) != 0) return 0;
+    return double(usage.ru_utime.tv_sec) + double(usage.ru_stime.tv_sec)
+         + (double(usage.ru_utime.tv_usec) + double(usage.ru_stime.tv_usec)) * 1e-6;
+#else
+    return 0;
+#endif
+}
+
+int getThreadCount() {
+#if defined(__EMSCRIPTEN__)
+    return 0;
+#elif defined(__APPLE__)
+    thread_act_array_t threads = nullptr;
+    mach_msg_type_number_t count = 0;
+    if (task_threads(mach_task_self(), &threads, &count) != KERN_SUCCESS) return 0;
+    for (mach_msg_type_number_t i = 0; i < count; ++i)
+        mach_port_deallocate(mach_task_self(), threads[i]);
+    vm_deallocate(mach_task_self(), reinterpret_cast<vm_address_t>(threads),
+                  count * sizeof(thread_t));
+    return static_cast<int>(count);
+#elif defined(_WIN32)
+    const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) return 0;
+    THREADENTRY32 entry{};
+    entry.dwSize = sizeof(entry);
+    int count = 0;
+    bool ok = Thread32First(snapshot, &entry) != FALSE;
+    if (ok) {
+        do {
+            if (entry.th32OwnerProcessID == GetCurrentProcessId()) ++count;
+            entry.dwSize = sizeof(entry);
+        } while (Thread32Next(snapshot, &entry));
+        ok = GetLastError() == ERROR_NO_MORE_FILES;
+    }
+    CloseHandle(snapshot);
+    if (ok && count > 0) return count;
+    return 0;
+#elif defined(__linux__) || defined(__ANDROID__)
+    std::ifstream status("/proc/self/status");
+    std::string key;
+    while (status >> key) {
+        if (key == "Threads:") {
+            int count = 0;
+            if (status >> count && count > 0) return count;
+            return 0;
+        }
+        status.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+    }
+    return 0;
+#else
+    return 0;
+#endif
+}
+
+double getCpuUsage() {
+    // Host-owned shared baseline for C++, Lua and every MCP client.
+    static std::mutex mutex;
+    static double baselineCpu = -1.0, cachedPercent = -1.0;
+    static std::chrono::steady_clock::time_point baselineWall;
+    std::lock_guard lock(mutex);
+    const double cpu = getCpuTime();
+    if (cpu <= 0.0) return -1.0;
+    const auto now = std::chrono::steady_clock::now();
+    if (baselineCpu < 0.0) {
+        baselineCpu = cpu;
+        baselineWall = now;
+    } else {
+        const double elapsed = std::chrono::duration<double>(now - baselineWall).count();
+        if (elapsed >= 0.5) {
+            cachedPercent = std::max(0.0, (cpu - baselineCpu) * 100.0 / elapsed);
+            baselineCpu = cpu;
+            baselineWall = now;
+        }
+    }
+    return cachedPercent;
+}
+
+double getMaxFrameTime() {
+    auto* ctx = internal::findWindowApiContext();
+    if (!ctx) return -1.0;
+    const double ms = internal::maxWindowFrameMs(*ctx, std::chrono::steady_clock::now());
+    return ms < 0.0 ? -1.0 : ms * 0.001;
+}
+
 double getFrameRate() { auto* ctx = internal::findWindowApiContext(); return ctx ? internal::measuredWindowRate(*ctx) : 0; }
 
 namespace {

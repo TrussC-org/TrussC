@@ -1858,6 +1858,18 @@ inline std::string getBackendName() {
     }
 }
 
+// Cumulative process user + system CPU time in seconds; 0 when unavailable.
+TC_PLATFORMS("macos,windows,linux,ios,android") double getCpuTime();
+// Process CPU percent (100 per core), lazily refreshed after >= 0.5 seconds.
+// Shares one mutex-protected baseline with MCP; returns -1 before the first
+// interval or when unavailable. A long gap yields the average over that gap.
+TC_PLATFORMS("macos,windows,linux,ios,android") double getCpuUsage();
+// Current process thread count; 0 when unavailable.
+TC_PLATFORMS("macos,windows,linux,ios,android") int getThreadCount();
+// Longest completed frame interval over the last ~1 second, in seconds.
+// Resolves the window like getFrameRate(); -1 when no recent interval exists.
+double getMaxFrameTime();
+
 // Get process resident memory in bytes (the getMemoryUsage() value before v0.9).
 inline size_t getResidentMemoryUsage() {
 #if defined(__APPLE__)
