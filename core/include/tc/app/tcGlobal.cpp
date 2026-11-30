@@ -2385,6 +2385,47 @@ int getThreadCount() {
                   count * sizeof(thread_t));
     return static_cast<int>(count);
 #elif defined(_WIN32)
+    // One NtQuerySystemInformation call is several times cheaper than walking a
+    // Toolhelp thread snapshot (~25 ms with ~200 processes), which matters
+    // because tc_get_health polls this. Toolhelp stays as the fallback.
+    using QuerySystemInformation = LONG(WINAPI*)(ULONG, PVOID, ULONG, PULONG);
+    static const auto query = reinterpret_cast<QuerySystemInformation>(
+        reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQuerySystemInformation")));
+    if (query) {
+        // Leading fields of SYSTEM_PROCESS_INFORMATION (stable since NT 4).
+        struct ProcessEntry {
+            ULONG nextEntryOffset;
+            ULONG numberOfThreads;
+            BYTE reserved1[48];
+            struct { USHORT length, maximumLength; PWSTR buffer; } imageName;
+            LONG basePriority;
+            HANDLE uniqueProcessId;
+        };
+        constexpr ULONG systemProcessInformation = 5;
+        constexpr LONG statusInfoLengthMismatch = static_cast<LONG>(0xC0000004L);
+        static std::mutex mutex;
+        static std::vector<BYTE> buffer(512 * 1024);
+        std::lock_guard lock(mutex);
+        const auto self = static_cast<ULONG_PTR>(GetCurrentProcessId());
+        for (int attempt = 0; attempt < 4; ++attempt) {
+            ULONG needed = 0;
+            const LONG status = query(systemProcessInformation, buffer.data(),
+                                      static_cast<ULONG>(buffer.size()), &needed);
+            if (status == statusInfoLengthMismatch) {
+                buffer.resize(std::max<size_t>(buffer.size() * 2, size_t(needed) + 64 * 1024));
+                continue;
+            }
+            if (status < 0) break;
+            for (size_t offset = 0; offset + sizeof(ProcessEntry) <= buffer.size();) {
+                const auto* entry = reinterpret_cast<const ProcessEntry*>(buffer.data() + offset);
+                if (reinterpret_cast<ULONG_PTR>(entry->uniqueProcessId) == self)
+                    return entry->numberOfThreads > 0 ? static_cast<int>(entry->numberOfThreads) : 0;
+                if (!entry->nextEntryOffset) break;
+                offset += entry->nextEntryOffset;
+            }
+            break;
+        }
+    }
     const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
     if (snapshot == INVALID_HANDLE_VALUE) return 0;
     THREADENTRY32 entry{};

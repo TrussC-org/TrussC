@@ -202,6 +202,7 @@ void testProcess() {
     uint64_t iterations = 0;
     while (steady_clock::now() - start < 1200ms) ++iterations;
     const double publicUsage = getCpuUsage();
+    const auto refreshedAt = steady_clock::now();
     const auto busy = health();
     check("public and MCP CPU baseline is shared", publicUsage == busy.value("cpuPercent", -1.0));
     std::printf("busy CPU percent=%.2f, iterations=%llu\n", busy.value("cpuPercent", -1.0), (unsigned long long)iterations);
@@ -210,7 +211,8 @@ void testProcess() {
     bool cached = true;
     double previousCpu = busy.value("cpuSeconds", 0.0);
     // Many logical clients polling inside one interval must see the same result.
-    for (int i = 0; i < 20; ++i) {
+    // Stay well inside the 0.5 s refresh interval even when health() is slow.
+    for (int i = 0; i < 20 && steady_clock::now() - refreshedAt < 400ms; ++i) {
         const auto sample = health();
         cached &= sample.at("cpuPercent") == busy.at("cpuPercent");
         cached &= getCpuUsage() == publicUsage;
