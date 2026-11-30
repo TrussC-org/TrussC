@@ -50,13 +50,13 @@ inline void sectionHeader(const char* id) {
     ImGui::Dummy(ImVec2(0, 3));
     ImGui::PopFont();
 }
-inline void warningBadge(const char* value) {
+inline void warningBadge(const char* value, bool failure = false) {
     const auto& t = theme();
     const auto p = ImGui::GetCursorScreenPos(), size = ImGui::CalcTextSize(value);
     ImGui::GetWindowDrawList()->AddRectFilled(p, ImVec2(p.x+size.x+16, p.y+size.y+6),
-        ImGui::GetColorU32(t.palette.warningSoft), t.shape.frameRounding);
+        ImGui::GetColorU32(failure ? t.palette.failureSoft : t.palette.warningSoft), t.shape.frameRounding);
     ImGui::SetCursorScreenPos(ImVec2(p.x+8, p.y+3));
-    ImGui::TextColored(t.palette.light ? t.palette.text : t.palette.warning, "%s", value);
+    ImGui::TextColored(failure ? t.palette.failure : (t.palette.light ? t.palette.text : t.palette.warning), "%s", value);
     ImGui::Dummy(ImVec2(0, 3));
 }
 }

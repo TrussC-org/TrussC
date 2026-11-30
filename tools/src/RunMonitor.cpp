@@ -2,6 +2,13 @@
 #include <impl/httplib.h>
 #include <algorithm>
 #include <cmath>
+#include <array>
+#include <fstream>
+#if defined(__APPLE__)
+#include <mach/mach.h>
+#elif defined(_WIN32)
+#include <windows.h>
+#endif
 
 namespace projectOps {
 using Json = nlohmann::json;
@@ -30,25 +37,88 @@ void appendMonitorPoint(MonitorSeries& series, double time, std::optional<double
     series.push_back({time, value});
     while (!series.empty() && series.front().time < time - 120) series.pop_front();
 }
-std::optional<double> monitorGrowth(const MonitorSeries& series) {
-    // A fact about sustained measured growth, not a leak diagnosis. Require
-    // at least a minute of consecutive samples and rising 20-second averages.
-    if (series.empty() || series.back().time - series.front().time < 60) return {};
-    double sums[3] = {}, counts[3] = {};
-    const double end = series.back().time;
-    for (const auto& point : series) {
-        if (point.time < end - 60) continue;
-        if (!point.value) return {};
-        const int bucket = (std::min)(2, int((point.time - (end - 60)) / 20));
-        sums[bucket] += *point.value;
-        counts[bucket]++;
+void appendMemoryHistory(MemoryHistory& history, double time, std::optional<double> value) {
+    if (!history.firstSample) history.firstSample = time;
+    appendMonitorPoint(history.raw, time, value);
+    const double start = std::floor(time / 10) * 10;
+    if (history.buckets.empty() || history.buckets.back().start != start)
+        history.buckets.push_back({start, 0, 0, 0, 0});
+    auto& bucket = history.buckets.back();
+    if (value && std::isfinite(*value)) {
+        if (!bucket.count) bucket.first = time;
+        bucket.sum += *value; bucket.timeSum += time; ++bucket.count;
     }
-    for (int i = 0; i < 3; ++i) {
-        if (counts[i] == 0) return {};
-        sums[i] /= counts[i];
+    while (!history.buckets.empty() && history.buckets.front().start < time - 3910)
+        history.buckets.pop_front();
+}
+std::optional<MemoryGrowthAlert> monitorGrowthAlert(const MemoryHistory& history, double now) {
+    struct Rule { double seconds, minimumRise; };
+    constexpr Rule rules[] = {{60, 100}, {600, 400}, {3600, 1024}};
+    if (!history.firstSample) return {};
+    for (const auto& rule : rules) {
+        const double start = now - rule.seconds;
+        if (start < *history.firstSample + 60) continue;
+        double sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0, weight = 0;
+        double first = now + 1;
+        std::array<double, 12> sums{}, counts{};
+        auto add = [&](double t, double v, double n, double earliest) {
+            if (t < start || t > now) return;
+            first = (std::min)(first, earliest);
+            const double x = t - start;
+            sx += n*x; sy += n*v; sxx += n*x*x; syy += n*v*v; sxy += n*x*v; weight += n;
+            const int i = (std::min)(11, int(x * 12 / rule.seconds));
+            sums[i] += n*v; counts[i] += n;
+        };
+        if (rule.seconds == 60) {
+            for (const auto& p : history.raw) if (p.value) add(p.time, *p.value, 1, p.time);
+        } else {
+            // Only complete, wholly contained buckets participate; no gap is interpolated.
+            for (const auto& b : history.buckets) {
+                if (b.count && b.start >= start && b.start + 10 <= now)
+                    add(b.timeSum / b.count, b.sum / b.count, b.count, b.first);
+            }
+        }
+        if (first > start + rule.seconds * .05 || weight < rule.seconds * .8) continue;
+        int increasing = 0; bool complete = true;
+        for (int i = 0; i < 12; ++i) {
+            if (!counts[i]) { complete = false; break; }
+            if (i && sums[i]/counts[i] > sums[i-1]/counts[i-1]) ++increasing;
+        }
+        if (!complete || increasing < 8) continue;
+        const double xx = sxx - sx*sx/weight, yy = syy - sy*sy/weight, xy = sxy - sx*sy/weight;
+        if (xx <= 0 || yy <= 0 || xy <= 0 || xy*xy/(xx*yy) < .8) continue;
+        const double rise = xy/xx * rule.seconds;
+        if (rise < rule.minimumRise) continue;
+        MemoryGrowthAlert result{rule.seconds/60, rise, rise*60/rule.seconds, {}};
+        if (history.availableMB && *history.availableMB >= 0)
+            result.hoursToExhaust = *history.availableMB / (result.mbPerMinute * 60);
+        return result;
     }
-    if (sums[1] <= sums[0] || sums[2] <= sums[1]) return {};
-    return (sums[2] - sums[0]) * 1.5;
+    return {};
+}
+std::optional<double> availablePhysicalMB() {
+#if defined(__APPLE__)
+    mach_msg_type_number_t count = HOST_VM_INFO64_COUNT;
+    vm_statistics64_data_t stats{};
+    const host_t host = mach_host_self();
+    vm_size_t pageSize = 0;
+    const auto pageResult = host_page_size(host, &pageSize);
+    const auto result = host_statistics64(host, HOST_VM_INFO64, reinterpret_cast<host_info64_t>(&stats), &count);
+    mach_port_deallocate(mach_task_self(), host);
+    if (pageResult != KERN_SUCCESS || result != KERN_SUCCESS) return {};
+    return (double(stats.free_count) + stats.inactive_count + stats.purgeable_count) * pageSize / (1024.0 * 1024.0);
+#elif defined(_WIN32)
+    MEMORYSTATUSEX status{}; status.dwLength = sizeof(status);
+    if (!GlobalMemoryStatusEx(&status)) return {};
+    return double(status.ullAvailPhys) / (1024.0 * 1024.0);
+#elif defined(__linux__)
+    std::ifstream file("/proc/meminfo");
+    std::string key, unit; double value;
+    while (file >> key >> value >> unit) if (key == "MemAvailable:") return value / 1024.0;
+    return {};
+#else
+    return {};
+#endif
 }
 RunMonitor::~RunMonitor() { finish(); }
 int RunMonitor::choosePort() {
@@ -58,6 +128,13 @@ int RunMonitor::choosePort() {
     return port;
 }
 void RunMonitor::start(int64_t pid, int port, const std::string& token) {
+    {
+        std::lock_guard lock(dataMutex_);
+        data_ = MonitorSnapshot{};
+        memoryHistory_ = MemoryHistory{};
+    }
+    done_ = false;
+    verified_ = false;
     pid_ = pid;
     port_ = port;
     token_ = token;
@@ -104,6 +181,8 @@ bool RunMonitor::health(double time) {
     data_.elapsed = time;
     data_.state = verified_ && memory && fps ? MonitorSnapshot::State::Connected : MonitorSnapshot::State::Unavailable;
     appendMonitorPoint(data_.memory, time, memory);
+    appendMemoryHistory(memoryHistory_, time, memory);
+    data_.memoryGrowth = monitorGrowthAlert(memoryHistory_, time);
     appendMonitorPoint(data_.fps, time, fps);
     data_.queue = verified_ ? number(result, "mainQueuePending") : std::nullopt;
     if (memory) {
@@ -124,9 +203,16 @@ bool RunMonitor::quit() {
 void RunMonitor::poll() {
     const auto started = std::chrono::steady_clock::now();
     auto nextHealth = started;
+    auto nextMemoryRead = started;
     while (!done_) {
         const auto now = std::chrono::steady_clock::now();
         const double time = std::chrono::duration<double>(now - started).count();
+        if (now >= nextMemoryRead) {
+            auto available = availablePhysicalMB();
+            std::lock_guard lock(dataMutex_);
+            memoryHistory_.availableMB = available;
+            nextMemoryRead = now + std::chrono::seconds(10);
+        }
         {
             std::lock_guard requestLock(requestMutex_);
             if (done_) break;

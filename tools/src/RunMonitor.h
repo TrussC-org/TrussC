@@ -13,12 +13,20 @@ namespace projectOps {
 // Internal owned-child MCP monitor. HTTP and snapshots never run on the UI thread.
 struct MonitorPoint { double time; std::optional<double> value; };
 using MonitorSeries = std::deque<MonitorPoint>;
+struct MemoryBucket { double start = 0, sum = 0, timeSum = 0; int count = 0; double first = 0; };
+struct MemoryHistory {
+    MonitorSeries raw;
+    std::deque<MemoryBucket> buckets;
+    std::optional<double> firstSample, availableMB;
+};
+struct MemoryGrowthAlert { double windowMinutes, riseMB, mbPerMinute; std::optional<double> hoursToExhaust; };
 struct MonitorSnapshot {
     enum class State { Connecting, Connected, Unavailable, Exited };
     enum class MemoryKind { Unknown, Private, Rss };
     State state = State::Connecting;
     MemoryKind memoryKind = MemoryKind::Unknown;
     MonitorSeries memory, fps;
+    std::optional<MemoryGrowthAlert> memoryGrowth;
     std::map<std::string, MonitorSeries> graphs;
     nlohmann::json values = nlohmann::json::array();
     std::optional<double> queue, firstMemory, lastMemory, lowestFps, lastSample;
@@ -42,6 +50,7 @@ private:
     std::atomic<bool> done_{false};
     std::thread worker_;
     MonitorSnapshot data_;
+    MemoryHistory memoryHistory_;
     int64_t pid_ = 0;
     int port_ = 0;
     std::string token_;
@@ -50,5 +59,7 @@ private:
 // Pure history operations also used by headless tests.
 std::optional<double> monitorMemoryBytes(const nlohmann::json& health, MonitorSnapshot::MemoryKind& kind);
 void appendMonitorPoint(MonitorSeries& series, double time, std::optional<double> value);
-std::optional<double> monitorGrowth(const MonitorSeries& series);
+void appendMemoryHistory(MemoryHistory& history, double time, std::optional<double> value);
+std::optional<MemoryGrowthAlert> monitorGrowthAlert(const MemoryHistory& history, double now);
+std::optional<double> availablePhysicalMB();
 }

@@ -720,27 +720,39 @@ class HubApp : public App {
         std::snprintf(buffer, sizeof(buffer), "%.1f", *value);
         return buffer;
     }
+    static std::string growthText(const projectOps::MemoryGrowthAlert& growth) {
+        char buffer[128];
+        std::snprintf(buffer, sizeof(buffer), text("monitor.compact_growth"), growth.riseMB, growth.windowMinutes);
+        std::string result = buffer;
+        if (growth.hoursToExhaust && *growth.hoursToExhaust < 24) {
+            if (*growth.hoursToExhaust < 1)
+                std::snprintf(buffer, sizeof(buffer), text("monitor.free_minutes"), *growth.hoursToExhaust * 60);
+            else std::snprintf(buffer, sizeof(buffer), text("monitor.free_hours"), *growth.hoursToExhaust);
+            result += buffer;
+        }
+        return result;
+    }
+    static void growthBadge(const projectOps::MemoryGrowthAlert& growth) {
+        const auto label = growthText(growth);
+        gui2::warningBadge(label.c_str(), growth.hoursToExhaust && *growth.hoursToExhaust < 1);
+    }
     enum class GraphMetric { Memory, Fps, User };
     void graph(const std::string& name, const projectOps::MonitorSeries& series, double elapsed,
-               GraphMetric metric, std::optional<double> growth = {}, bool timeAxis = false) {
+               GraphMetric metric, std::optional<projectOps::MemoryGrowthAlert> growth = {}, bool timeAxis = false) {
         const auto latest = series.empty() ? std::nullopt : series.back().value;
         const float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .85f);
         ImGui::TextColored(theme().palette.textDim, "%s", name.c_str());
         ImGui::PopFont();
-        if (growth) {
-            ImGui::SameLine();
-            ImGui::BeginGroup();
-            ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
-            char rate[96];
-            std::snprintf(rate, sizeof(rate), "+%.1f MB/min %s", *growth, text("monitor.growth_period"));
-            gui2::warningBadge(rate);
-            ImGui::PopFont();
-            ImGui::EndGroup();
-        }
         const auto value = sampleText(latest);
         ImGui::SameLine(right - ImGui::CalcTextSize(value.c_str()).x);
         ImGui::TextUnformatted(value.c_str());
+        // The badge gets its own row so it never collides with the value in a narrow column.
+        if (growth) {
+            ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
+            growthBadge(*growth);
+            ImGui::PopFont();
+        }
         const auto origin = ImGui::GetCursorScreenPos();
         const float fontSize = ImGui::GetFontSize() * theme().shape.graphLabelScale;
         const ImVec2 size(ImGui::GetContentRegionAvail().x, 60);
@@ -856,8 +868,8 @@ class HubApp : public App {
         const bool stale = data.lastSample && data.state != State::Exited && data.elapsed - *data.lastSample > 3;
         const float stateHeight = showState ? valueHeight : (stale ? captionHeight : 0);
         const float graphTitleHeight = (std::max)(titleHeight, valueHeight);
-        const float memoryTitleHeight = projectOps::monitorGrowth(data.memory)
-            ? (std::max)(graphTitleHeight, fontHeight(theme().shape.captionScale) + 6) : graphTitleHeight;
+        const float memoryTitleHeight = graphTitleHeight
+            + (data.memoryGrowth ? fontHeight(theme().shape.captionScale) + 6 + spacing : 0);
         const float count = float(2 + data.graphs.size());
         float rowsHeight = theme().shape.cardPadding.y * 2 + headerHeightMeasured + spacing
             + (stateHeight > 0 ? stateHeight + spacing : 0)
@@ -916,11 +928,9 @@ class HubApp : public App {
             };
             ImGui::SameLine();
             ImGui::Text(text("monitor.compact_metrics"), integer(data.memory).c_str(), integer(data.fps).c_str());
-            if (auto growth = projectOps::monitorGrowth(data.memory)) {
+            if (auto growth = data.memoryGrowth) {
                 ImGui::SameLine();
-                char rate[64];
-                std::snprintf(rate, sizeof(rate), text("monitor.compact_growth"), *growth);
-                gui2::warningBadge(rate);
+                growthBadge(*growth);
             }
             ImGui::PopFont();
             ImGui::PopStyleVar();
@@ -936,7 +946,7 @@ class HubApp : public App {
         std::string memoryTitle = text("monitor.memory_mb");
         if (data.memoryKind != projectOps::MonitorSnapshot::MemoryKind::Unknown)
             memoryTitle += std::string(" · ") + text(data.memoryKind == projectOps::MonitorSnapshot::MemoryKind::Private ? "monitor.memory_private" : "monitor.memory_rss");
-        graph(memoryTitle, data.memory, data.elapsed, GraphMetric::Memory, projectOps::monitorGrowth(data.memory));
+        graph(memoryTitle, data.memory, data.elapsed, GraphMetric::Memory, data.memoryGrowth);
         ImGui::Dummy(ImVec2(0, graphGap - 2 * spacing));
         graph(text("monitor.fps"), data.fps, data.elapsed, GraphMetric::Fps, {}, data.graphs.empty());
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .8f);
