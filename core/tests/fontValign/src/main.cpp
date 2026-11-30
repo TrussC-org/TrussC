@@ -73,6 +73,10 @@ void verifyVertical(TestFont& font) {
 }
 void runChecks() {
     check("CPU layout needs no GPU", !sg_isvalid());
+    // A Retina headless run reports pixel scale 2, where grid fitting does
+    // not land; pixel-perfect mode keeps the rounded path covered there too.
+    const bool pixelPerfect = internal::pixelPerfectMode();
+    internal::pixelPerfectMode() = true;
     const auto src = std::filesystem::path(__FILE__).parent_path();
     for (bool withGap : {false, true}) {
         TestFont font;
@@ -90,6 +94,7 @@ void runChecks() {
             verifyVertical(font);
         }
     }
+    internal::pixelPerfectMode() = pixelPerfect;
 }
 struct ValignApp : App {
     void setup() override {
