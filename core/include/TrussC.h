@@ -346,7 +346,7 @@ namespace internal {
     // ring buffer; GL/D3D11 ignore it). 0 = default: 1 MiB on Metal/WebGPU
     // (grows on overflow), 64 MiB on Vulkan (fixed capacity). Set this via
     // RuntimeSettings::reserveUniformBuffer to reserve capacity at startup.
-    // Host-only, so a per-module copy is fine (tools/header_state_allowlist.txt):
+    // Host-only, so a per-module copy is fine (.github/scripts/header_state_allowlist.txt):
     // the launcher sets it and setup() (tcGlobal.cpp) reads it.
     inline int gpuUniformBufferReserve = 0;
 
@@ -2496,7 +2496,7 @@ struct RuntimeSettings {
 // Application execution (internal implementation)
 // ---------------------------------------------------------------------------
 
-// Host-only state, so a per-module copy is fine (tools/header_state_allowlist.txt):
+// Host-only state, so a per-module copy is fine (.github/scripts/header_state_allowlist.txt):
 // the launcher (runApp / runHotReloadApp) and the sokol callbacks below are
 // compiled into the host; a hot reload guest's copies are never used.
 namespace internal {
@@ -2766,7 +2766,7 @@ namespace internal {
 // also restores on destruction, including when an exception escapes sapp_run().
 // Console control events use ExitProcess instead, and std::exit() skips stack
 // destructors. Restore before default control handling, or from the exit hook.
-// Host-only state (tools/header_state_allowlist.txt): the guard around
+// Host-only state (.github/scripts/header_state_allowlist.txt): the guard around
 // sapp_run() in runApp() / the hot reload host and its handlers live in the
 // host; a guest's copy is never used. Zero means there is no console.
 struct ConsoleCodePages {

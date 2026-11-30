@@ -14,7 +14,7 @@
 # The same selected inventory supplies sources, src/ shaders and local.cmake
 # build steps, so plain trusscli builds and build_all.py cannot skip a step.
 # Link-time mocks must be own-binary unless reviewed to forward while inactive;
-# tools/tests/test_core_test_build_steps.py guards the reviewed exceptions.
+# .github/scripts/tests/test_core_test_build_steps.py guards the reviewed exceptions.
 
 if(EMSCRIPTEN)
     target_link_options(${PROJECT_NAME} PRIVATE -sEXIT_RUNTIME=0
