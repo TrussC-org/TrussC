@@ -184,6 +184,10 @@ bool RunMonitor::health(double time) {
     appendMemoryHistory(memoryHistory_, time, memory);
     data_.memoryGrowth = monitorGrowthAlert(memoryHistory_, time);
     appendMonitorPoint(data_.fps, time, fps);
+    auto cpu = verified_ ? number(result, "cpuPercent") : std::nullopt;
+    appendMonitorPoint(data_.cpu, time, cpu);
+    if (cpu) data_.cpuSeen = true;
+    data_.maxFrameMs = verified_ ? number(result, "maxFrameMs") : std::nullopt;
     data_.queue = verified_ ? number(result, "mainQueuePending") : std::nullopt;
     if (memory) {
         if (!data_.firstMemory) data_.firstMemory = memory;

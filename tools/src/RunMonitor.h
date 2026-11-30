@@ -25,7 +25,9 @@ struct MonitorSnapshot {
     enum class MemoryKind { Unknown, Private, Rss };
     State state = State::Connecting;
     MemoryKind memoryKind = MemoryKind::Unknown;
-    MonitorSeries memory, fps;
+    MonitorSeries cpu, memory, fps;
+    bool cpuSeen = false;
+    std::optional<double> maxFrameMs;
     std::optional<MemoryGrowthAlert> memoryGrowth;
     std::map<std::string, MonitorSeries> graphs;
     nlohmann::json values = nlohmann::json::array();

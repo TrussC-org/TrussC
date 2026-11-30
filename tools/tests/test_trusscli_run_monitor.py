@@ -159,7 +159,7 @@ int main() {
     assert(options.environment.at("TRUSSC_MCP_TOKEN") != secondOptions.environment.at("TRUSSC_MCP_TOKEN"));
     std::string expectedToken = options.environment.at("TRUSSC_MCP_TOKEN");
     httplib::Server server;
-    std::atomic<bool> wrongPid{true}, failing{false}, hanging{false};
+    std::atomic<bool> wrongPid{true}, failing{false}, hanging{false}, metrics{false};
     std::atomic<int> statuses{0}, quits{0}, active{0}, peak{0};
     std::atomic<int> rejected{0}, accepted{0};
     server.Post("/mcp", [&](const httplib::Request& request, httplib::Response& response) {
@@ -179,6 +179,7 @@ int main() {
             if (failing) { response.status = 503; --active; return; }
             value = {{"pid", wrongPid ? 456 : 123}, {"rssBytes", 10485760},
                      {"fps", 42.5}, {"mainQueuePending", 7}};
+            if (metrics) { value["cpuPercent"] = 125.5; value["maxFrameMs"] = 48; }
         } else if (name == "tc_get_status") {
             ++statuses;
             value = {{"values", Json::array({{{"name", "wave"}, {"value", -2}, {"mode", "graph"}},
@@ -208,6 +209,15 @@ int main() {
     assert(until([&] { return monitor.snapshot().graphs.count("wave") != 0; }));
     auto snapshot = monitor.snapshot();
     assert(snapshot.state == MonitorSnapshot::State::Connected);
+    assert(!snapshot.cpuSeen && !snapshot.cpu.empty() && !snapshot.cpu.back().value && !snapshot.maxFrameMs);
+    metrics = true;
+    assert(until([&] { return monitor.snapshot().cpuSeen; }));
+    snapshot = monitor.snapshot();
+    assert(snapshot.cpu.back().value == 125.5 && snapshot.maxFrameMs == 48);
+    metrics = false;
+    assert(until([&] { return !monitor.snapshot().cpu.back().value; }));
+    snapshot = monitor.snapshot();
+    assert(snapshot.cpuSeen && !snapshot.maxFrameMs);
     assert(snapshot.firstMemory == 10 && snapshot.lowestFps == 42.5 && snapshot.queue == 7);
     assert(snapshot.graphs.at("wave").back().value == -2);
     assert(snapshot.values.at(0)["name"] == "scene");

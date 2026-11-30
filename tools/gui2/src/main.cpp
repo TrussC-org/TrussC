@@ -121,6 +121,21 @@ bool shadowButton(const char* id, float depth, const ImVec4& color, bool bold = 
     }
     return clicked;
 }
+bool removeButton(float size) {
+    // Quiet square button with a drawn cross: no frame until hovered.
+    const auto p = ImGui::GetCursorScreenPos();
+    const bool clicked = ImGui::InvisibleButton("##remove", ImVec2(size, size));
+    const bool hovered = ImGui::IsItemHovered();
+    auto* draw = ImGui::GetWindowDrawList();
+    if (hovered) draw->AddRectFilled(p, ImVec2(p.x + size, p.y + size),
+        ImGui::GetColorU32(theme().palette.buttonHovered), theme().shape.frameRounding * .5f);
+    const float r = size * .18f;
+    const ImVec2 c(p.x + size * .5f, p.y + size * .5f);
+    const ImU32 color = ImGui::GetColorU32(hovered ? theme().palette.text : gui2::alpha(theme().palette.textDim, .8f));
+    draw->AddLine(ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r), color, 1.5f);
+    draw->AddLine(ImVec2(c.x - r, c.y + r), ImVec2(c.x + r, c.y - r), color, 1.5f);
+    return clicked;
+}
 float secondaryWidth(const char* id) {
     ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .9f);
     const float width = ImGui::CalcTextSize(text(id)).x + ImGui::GetStyle().FramePadding.x * 2;
@@ -633,9 +648,18 @@ class HubApp : public App {
                 if (theme().palette.light) ImGui::PopStyleColor();
             }
             const float openWidth = secondaryWidth("home.recent_open");
+            const float removeSize = ImGui::GetFrameHeight();
             const float openX = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - openWidth;
+            const float removeX = openX - ImGui::GetStyle().ItemSpacing.x - removeSize;
             ImGui::AlignTextToFramePadding();
             ImGui::TextUnformatted(pathToUtf8(utf8ToPath(path).filename()).c_str());
+            ImGui::SameLine(removeX);
+            if (removeButton(removeSize)) {
+                // Drops only the list entry; the project folder is untouched.
+                recents.erase(std::remove(recents.begin(), recents.end(), path), recents.end());
+                savePreferences();
+            }
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", text("home.recent_remove"));
             ImGui::SameLine(openX);
             if (button("home.recent_open")) select(utf8ToPath(path));
             captionText(path);
@@ -811,14 +835,24 @@ class HubApp : public App {
         const auto label = growthText(growth);
         gui2::warningBadge(label.c_str(), growth.hoursToExhaust && *growth.hoursToExhaust < 1);
     }
-    enum class GraphMetric { Memory, Fps, User };
+    enum class GraphMetric { Cpu, Memory, Fps, User };
+    static constexpr double frameHitchWarningMs = 50.0;
     void graph(const std::string& name, const projectOps::MonitorSeries& series, double elapsed,
-               GraphMetric metric, std::optional<projectOps::MemoryGrowthAlert> growth = {}, bool timeAxis = false) {
+               GraphMetric metric, std::optional<projectOps::MemoryGrowthAlert> growth = {}, bool timeAxis = false,
+               std::optional<double> maxFrameMs = {}) {
         const auto latest = series.empty() ? std::nullopt : series.back().value;
         const float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .85f);
         ImGui::TextColored(theme().palette.textDim, "%s", name.c_str());
         ImGui::PopFont();
+        if (maxFrameMs) {
+            ImGui::SameLine();
+            ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .8f);
+            ImGui::TextColored(*maxFrameMs > frameHitchWarningMs ? theme().palette.warning : theme().palette.textDim,
+                               text("monitor.max_frame"), *maxFrameMs);
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", text("monitor.max_frame_tooltip"));
+            ImGui::PopFont();
+        }
         const auto value = sampleText(latest);
         ImGui::SameLine(right - ImGui::CalcTextSize(value.c_str()).x);
         ImGui::TextUnformatted(value.c_str());
@@ -842,7 +876,8 @@ class HubApp : public App {
             highValue = highValue ? (std::max)(*highValue, *point.value) : *point.value;
         }
         double lo = 0, hi = 0;
-        if (metric == GraphMetric::Fps) hi = (std::max)(60.0, std::ceil(highValue.value_or(0) / 30) * 30);
+        if (metric == GraphMetric::Cpu) hi = (std::max)(100.0, std::ceil(highValue.value_or(0) / 100) * 100);
+        else if (metric == GraphMetric::Fps) hi = (std::max)(60.0, std::ceil(highValue.value_or(0) / 30) * 30);
         else if (metric == GraphMetric::Memory) hi = (std::max)(50.0, std::ceil(highValue.value_or(0) * 1.25 / 50) * 50);
         else {
             lo = (std::min)(0.0, lowValue.value_or(0));
@@ -948,7 +983,7 @@ class HubApp : public App {
         if (data.queue && *data.queue > 0) { if (!queueSince) queueSince = ImGui::GetTime(); }
         else queueSince.reset();
         const bool showQueue = queueSince && ImGui::GetTime() - *queueSince >= 1.0;
-        const float count = float(2 + data.graphs.size());
+        const float count = float(2 + data.graphs.size() + (data.cpuSeen ? 1 : 0));
         float rowsHeight = theme().shape.cardPadding.y * 2 + headerHeightMeasured + spacing
             + (stateHeight > 0 ? stateHeight + spacing : 0)
             + memoryTitleHeight + (count - 1) * graphTitleHeight
@@ -1005,6 +1040,10 @@ class HubApp : public App {
                 return std::string(value);
             };
             ImGui::SameLine();
+            if (data.cpuSeen) {
+                ImGui::Text(text("monitor.compact_cpu"), integer(data.cpu).c_str());
+                ImGui::SameLine(0, 0);
+            }
             ImGui::Text(text("monitor.compact_metrics"), integer(data.memory).c_str(), integer(data.fps).c_str());
             if (auto growth = data.memoryGrowth) {
                 ImGui::SameLine();
@@ -1021,12 +1060,16 @@ class HubApp : public App {
             ImGui::TextColored(theme().palette.textDim, "%s %.0fs", text("monitor.sample_age"), data.elapsed - *data.lastSample);
             ImGui::PopFont();
         }
+        if (data.cpuSeen) {
+            graph(text("monitor.cpu"), data.cpu, data.elapsed, GraphMetric::Cpu);
+            ImGui::Dummy(ImVec2(0, graphGap - 2 * spacing));
+        }
         std::string memoryTitle = text("monitor.memory_mb");
         if (data.memoryKind != projectOps::MonitorSnapshot::MemoryKind::Unknown)
             memoryTitle += std::string(" · ") + text(data.memoryKind == projectOps::MonitorSnapshot::MemoryKind::Private ? "monitor.memory_private" : "monitor.memory_rss");
         graph(memoryTitle, data.memory, data.elapsed, GraphMetric::Memory, data.memoryGrowth);
         ImGui::Dummy(ImVec2(0, graphGap - 2 * spacing));
-        graph(text("monitor.fps"), data.fps, data.elapsed, GraphMetric::Fps, {}, data.graphs.empty());
+        graph(text("monitor.fps"), data.fps, data.elapsed, GraphMetric::Fps, {}, data.graphs.empty(), data.maxFrameMs);
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .8f);
         ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.textDim);
         if (showQueue) ImGui::Text("%s %.0f", text("monitor.queue"), *data.queue);
