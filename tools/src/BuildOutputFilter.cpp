@@ -310,7 +310,6 @@ void BuildOutputFilter::handleLine(string line) {
     if (!line.empty() && line.back() == '\r') line.pop_back();
     if (options_.verbose) {
         screen_ << line << '\n';
-        if (!options_.progress) return;
     }
     const string plain = stripAnsi(line);
 
@@ -391,7 +390,7 @@ void BuildOutputFilter::handleLine(string line) {
          startsWith(rest, "Adding CFBundleIconName to Info.plist") ||
          startsWith(rest, "Removing quarantine attribute from "))) hidden = true;
 
-    if (options_.phase == Phase::Build) classifyDiagnostic(plain, line);
+    classifyDiagnostic(plain, line);
     if (!hidden && options_.progress && (!line.empty() || !failureOutput_.empty())) {
         // Bound (failure-strip fallback): retain at most one existing line budget.
         if (failureOutput_.size() < kMaxLine)
@@ -401,16 +400,18 @@ void BuildOutputFilter::handleLine(string line) {
 }
 
 void BuildOutputFilter::classifyDiagnostic(const string& line, const string& original) {
+    if (options_.phase == Phase::Configure || line.find("CMake Error") != string::npos)
+        failure_.stage = FailureStage::Configure;
+    else if (line.find("Undefined symbols") != string::npos ||
+             line.find("ld: symbol(s) not found") != string::npos ||
+             line.find("undefined reference to") != string::npos ||
+             line.find("LNK2019") != string::npos || line.find("LNK1120") != string::npos)
+        failure_.stage = FailureStage::Link;
     // Cheap test first; most lines are not diagnostics.
     if (line.find("error") == string::npos && line.find("warning") == string::npos) return;
     const DiagHit hit = findDiagnostic(line);
     if (!hit.found) return;
 
-    if (hit.error && firstError_.empty()) {
-        firstError_ = original;
-        firstErrorLocation_ = hit.prefix;
-        notifyProgress();
-    }
     string tool;
     string file;
     if (hit.msvc) {
@@ -427,11 +428,37 @@ void BuildOutputFilter::classifyDiagnostic(const string& line, const string& ori
         else tool = prefix;
     }
 
+    if (hit.error && firstError_.empty()) {
+        firstError_ = original;
+        firstErrorLocation_ = hit.prefix;
+        failure_.firstErrorFile = file;
+        if (failure_.stage == FailureStage::Unknown) failure_.stage = FailureStage::Compile;
+        const bool missing = hit.code == "C1083" ||
+            hit.message.find("file not found") != string::npos ||
+            hit.message.find("No such file or directory") != string::npos;
+        if (missing) {
+            const auto quote = hit.message.find_first_of("'\"<");
+            if (quote != string::npos) {
+                const auto end = hit.message.find_first_of("'\">", quote + 1);
+                if (end != string::npos) failure_.missingHeader = hit.message.substr(quote + 1, end - quote - 1);
+            } else {
+                // GCC prints an unquoted include name before the message.
+                const auto end = hit.message.find(": No such file or directory");
+                if (end != string::npos) {
+                    const auto start = hit.message.find_first_not_of(" ");
+                    failure_.missingHeader = hit.message.substr(start, end - start);
+                }
+            }
+        }
+        notifyProgress();
+    }
+
     const bool linker = hit.error && file.empty() &&
         (startsWith(hit.code, "LNK") || isLinkerTool(tool) ||
          hit.message.find("linker command failed") != string::npos ||
          hit.message.find("ld returned") != string::npos);
     if (linker) {
+        if (failure_.stage != FailureStage::Configure) failure_.stage = FailureStage::Link;
         diag_.linkFailed = true;
         return;
     }

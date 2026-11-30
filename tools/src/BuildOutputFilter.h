@@ -33,6 +33,14 @@ class BuildOutputFilter {
 public:
     enum class Phase { Build, Configure };
 
+    enum class FailureStage { Unknown, Configure, Compile, Link };
+    struct Failure {
+        FailureStage stage = FailureStage::Unknown;
+        std::string firstErrorFile;
+        std::string missingHeader;
+    };
+    const Failure& failure() const { return failure_; }
+
     struct Progress {
         long compiledFiles = 0;
         long totalFiles = -1;
@@ -95,6 +103,7 @@ private:
     bool sawPercent_ = false;       // progress is read from the build tool, not counted
     long compiled_ = 0;
     Diagnostics diag_;
+    Failure failure_;
     std::string firstError_, firstErrorLocation_;
     std::string failureOutput_; // Original visible output when no compiler diagnostic exists.
 };

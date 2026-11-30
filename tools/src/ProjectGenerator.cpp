@@ -663,10 +663,8 @@ static void copyTemplate(const fs::path& source, const fs::path& destination) {
     }
 }
 
-void ProjectGenerator::writeCMakeLists(const string& projectPath) {
-    const string& folderName = settings_.projectName;
+string ProjectGenerator::renderCMakeLists(const string& folderName) {
     const string targetName = sanitizeProjectName(folderName);
-    const string cmakeListsPath = projectPath + "/CMakeLists.txt";
     ostringstream cmake;
     cmake << "cmake_minimum_required(VERSION 3.20)\n";
     cmake << "project(" << targetName << ")\n\n";
@@ -693,7 +691,11 @@ void ProjectGenerator::writeCMakeLists(const string& projectPath) {
     } else {
         cmake << "trussc_app(NAME " << targetName << ")\n";
     }
-    writeGeneratedFile(cmakeListsPath, cmake.str());
+    return cmake.str();
+}
+
+void ProjectGenerator::writeCMakeLists(const string& projectPath) {
+    writeGeneratedFile(fs::path(projectPath) / "CMakeLists.txt", renderCMakeLists(settings_.projectName));
 }
 
 string ProjectGenerator::generate() {

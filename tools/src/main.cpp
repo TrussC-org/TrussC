@@ -3501,7 +3501,7 @@ static auto confirmBuildFetch(bool yes) {
     };
 }
 
-static int cmdBuild(const vector<string>& args, bool rememberType = true, bool offerFetch = true) {
+static int cmdBuild(const vector<string>& args, bool rememberType = true, bool offerFetch = true, bool forRun = false) {
     string explicitPath;
     string explicitTcRoot;
     string targetPreset;
@@ -3576,6 +3576,8 @@ static int cmdBuild(const vector<string>& args, bool rememberType = true, bool o
     input.jobs = jobs;
     if (offerFetch) input.confirmFetch = confirmBuildFetch(yes);
     auto result = projectOps::build(input, printProjectMessage);
+    if (result.updateAdvice) cerr << "Hint: " << result.updateAdvice.detail
+        << " Try 'trusscli update', then " << (forRun ? "run" : "build") << " again.\n";
     return result.exitCode;
 }
 
@@ -3704,7 +3706,10 @@ static int cmdRun(const vector<string>& args) {
         input.build.confirmFetch = confirmBuildFetch(yes);
         input.session = session;
         input.inheritOutput = true;
-        return projectOps::run(input, printProjectMessage).exitCode;
+        auto result = projectOps::run(input, printProjectMessage);
+        if (result.updateAdvice) cerr << "Hint: " << result.updateAdvice.detail
+            << " Try 'trusscli update', then run again.\n";
+        return result.exitCode;
     }
 
     string projectPath = explicitPath.empty() ? autoDetectProjectRoot("") : explicitPath;
@@ -3746,7 +3751,7 @@ static int cmdRun(const vector<string>& args) {
     if (jobs > 0) { buildArgs.push_back("-j"); buildArgs.push_back(to_string(jobs)); }
     if (!explicitPath.empty()) { buildArgs.push_back("-p"); buildArgs.push_back(explicitPath); }
 
-    int buildRc = cmdBuild(buildArgs);
+    int buildRc = cmdBuild(buildArgs, true, true, true);
     if (buildRc != 0) return buildRc;
 
     cout << "\n";

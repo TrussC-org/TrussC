@@ -129,7 +129,7 @@ private:
 };
 
 static int executeBuild(const BuildInput& input, Result& result, const LogCallback& log,
-                        ostream& out, ostream& err) {
+                        ostream& out, ostream& err, AdviceInput& advice) {
     ProcessOptions processOptions;
     processOptions.cancel = input.cancel;
     processOptions.hideConsole = true; // These children are CMake console tools.
@@ -158,6 +158,8 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
     const bool dryRun = input.dryRun, verbose = input.verbose, rememberType = input.rememberType;
     const int jobs = input.jobs;
     string projectPath = explicitPath.empty() ? detectProjectRoot() : explicitPath;
+    advice.projectPath = projectPath;
+    advice.buildDir = ProjectGenerator::buildDirForPreset(targetPreset.empty() && kNativePreset ? kNativePreset : targetPreset);
     if (projectPath.empty()) {
         err << "Error: not inside a TrussC project.\n"
              << "Use 'trusscli build -p <path>' or run from inside a project.\n";
@@ -278,6 +280,7 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
     const auto presetData = Json::parse(trusscVersion::readBounded(presetsFile, 16 * 1024 * 1024), nullptr, false);
     string addonRoot = selectedRoot;
     addonRoot = presetAddonRoot(projectPath, targetPreset, addonRoot, presetData);
+    advice.frameworkRoot = selectedRoot.empty() ? addonRoot : selectedRoot;
     // Legacy projects leave lookup to CMake, including its preset's core.
     bool resolveAddons = !selectedRoot.empty();
     Json addonVendor = Json::object();
@@ -476,12 +479,23 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
             // Written by the configure above (or an earlier one)
             filterOptions.totalFiles = countCompileCommands((buildFolder / "compile_commands.json").string());
         }
+        if (phase == BuildOutputFilter::Phase::Build && selectedRoot.empty()) {
+            const auto core = readCMakeCacheValue((buildFolder / "CMakeCache.txt").string(), "TRUSSC_DIR");
+            if (!core.empty()) {
+                fs::path corePath(core);
+                if (corePath.is_relative()) corePath = buildFolder / corePath;
+                advice.frameworkRoot = corePath.lexically_normal().parent_path();
+            }
+        }
         BuildOutputFilter filter(out, haveLog ? &logFile : nullptr, filterOptions);
         filter.begin();
         const auto child = runProcess(argv, [&](const char* data, size_t size) { filter.write(data, size); }, processOptions);
         result.stopped |= child.stopped;
         const int code = child.exitCode;
         filter.end(code, elapsedSeconds());
+        advice.failure = filter.failure();
+        if (phase == BuildOutputFilter::Phase::Configure)
+            advice.failure.stage = BuildOutputFilter::FailureStage::Configure;
         return code;
     };
 
@@ -535,15 +549,27 @@ Result build(const BuildInput& input, const LogCallback& callback) {
     CallbackBuffer output([&](const string& text) { log(text, MessageKind::Output); });
     CallbackBuffer errors([&](const string& text) { log(text, MessageKind::ErrorOutput); });
     ostream out(&output), err(&errors);
+    AdviceInput advice;
     try {
-        result.exitCode = executeBuild(input, result, log, out, err);
+        result.exitCode = executeBuild(input, result, log, out, err, advice);
         result.stopped |= input.cancel && input.cancel->stopRequested();
         result.success = result.exitCode == 0 && !result.stopped;
-        if (result.success) result.failureReason.clear();
+        if (result.success) {
+            result.failureReason.clear();
+            if (!input.dryRun) {
+                try { recordSuccessfulBuild(advice); }
+                catch (const exception& error) { log(error.what(), MessageKind::Warning); }
+            }
+        }
         if (!result.success && result.failureReason.empty())
             result.failureReason = result.stopped ? "Build stopped" : "Build failed (exit code " + to_string(result.exitCode) + ").";
     } catch (const exception& error) {
         err << "Error: " << error.what() << "\n";
+    }
+    result.stopped |= input.cancel && input.cancel->stopRequested();
+    if (!result.success && !result.stopped) {
+        try { result.updateAdvice = adviseUpdate(advice); }
+        catch (const exception&) { /* Unreadable evidence does not justify advice. */ }
     }
     if (truncated) result.logLines.push_back(truncationNotice);
     result.logLines.insert(result.logLines.end(), retained.begin(), retained.end());

@@ -89,7 +89,23 @@ struct DistInput {
     std::function<std::string(const std::string&)> prompt; // Empty uses --init defaults.
 };
 
+struct UpdateAdvice {
+    enum class Reason { None, AddonsChanged, FrameworkChanged, GeneratedFilesStale };
+    Reason reason = Reason::None;
+    std::string detail;
+    explicit operator bool() const { return reason != Reason::None; }
+};
+
+struct AdviceInput {
+    std::filesystem::path projectPath, buildDir, frameworkRoot;
+    BuildOutputFilter::Failure failure;
+};
+
+UpdateAdvice adviseUpdate(const AdviceInput& input);
+void recordSuccessfulBuild(const AdviceInput& input);
+
 struct Result {
+    UpdateAdvice updateAdvice;
     bool success = false;
     bool stopped = false;
     int exitCode = 1;

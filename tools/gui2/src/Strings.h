@@ -77,7 +77,7 @@ inline const char* text(const std::string& id) {
         {"common.details", "Details"},
         {"common.copied", "Copied"},
         {"common.no_operations", "No operations yet"},
-        {"common.recovery", "Something wrong? Try Update, then Run."},
+        {"common.recovery", "Try Update, then Run."},
         {"common.update", "Update"},
         {"source.pinned", "pinned"},
         {"advanced.override", "Local override"},

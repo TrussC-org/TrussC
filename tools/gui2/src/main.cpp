@@ -225,6 +225,7 @@ class HubApp : public App {
         } catch (const std::exception& e) { log(e.what()); }
     }
     void error(const std::string& message) {
+        updateAdvice = {};
         log(message);
         failed = true;
         status = text("monitor.failed");
@@ -253,6 +254,7 @@ class HubApp : public App {
         home = false;
         monitor = false;
         failed = false;
+        updateAdvice = {};
         status = text("hub.ready");
         savePreferences();
     }
@@ -296,6 +298,7 @@ class HubApp : public App {
     }
     void start(std::function<projectOps::Result()> action) {
         failed = false;
+        updateAdvice = {};
         forceDeclined = false;
         showDetails = true;
         monitor = true;
@@ -373,6 +376,7 @@ class HubApp : public App {
         });
         buildOnlyResult = buildOnly;
     }
+    projectOps::UpdateAdvice updateAdvice;
     bool buildOnlyResult = false;
     void card() {
         const bool ring = theme().shape.childBorder > 2;
@@ -662,6 +666,8 @@ class HubApp : public App {
         endCard(false);
     }
     void recovery() {
+        if (!updateAdvice) return;
+        wrapped(updateAdvice.detail.c_str());
         wrapped(text("common.recovery"));
         ImGui::BeginDisabled(busy() || project.path.empty());
         if (button("common.update")) {
@@ -978,7 +984,7 @@ class HubApp : public App {
             }
             ImGui::PopStyleColor(2);
             ImGui::PopStyleVar(3);
-            recovery();
+            if (updateAdvice) recovery();
         }
         endCard();
         if (wide) {
@@ -1050,6 +1056,7 @@ public:
             if (result.stopped) status = text("monitor.stopped");
             else if (!result.success) error(result.failureReason);
             else status = text(buildOnlyResult ? "hub.built" : "monitor.finished");
+            updateAdvice = result.updateAdvice;
             cancel.reset();
             if (result.success && createdPath.empty() && !project.path.empty()) {
                 auto refreshed = projectHub::inspect(utf8ToPath(project.path), root);
@@ -1079,7 +1086,7 @@ public:
         if (home) homeView();
         else if (monitor) monitorView();
         else hubView();
-        if (!monitor && failed) recovery();
+        if (!monitor && failed && updateAdvice) recovery();
         if (!monitor && showDetails) console();
         ImGui::EndChild();
         if (!home && !monitor) {
