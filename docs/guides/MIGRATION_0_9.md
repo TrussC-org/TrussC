@@ -1,8 +1,267 @@
-# Migrating to v0.8.0
+# Migrating to v0.9.0
 
-This guide is for apps and addons written for v0.7.7. It lists what you may need to change, by area.
+For apps and addons migrating from v0.8, read [Part 1: From v0.8 to v0.9](#from-v08-to-v09). From v0.7.7, apply [Part 2: From v0.7.7 to v0.8](#from-v077-to-v08) first, then Part 1.
 
 After updating, delete your build folders or do a clean build.
+
+Examples use `using namespace tc;` and `using namespace std;`, with objects stored as `tcApp` members. The guide is English only.
+
+## From v0.8 to v0.9
+
+For apps and addons written for v0.8, these are the source and behavior changes in v0.9.0.
+
+### VideoPlayer and VideoGrabber getPixels()
+
+`VideoPlayer::getPixels()` and `VideoGrabber::getPixels()` now return `const Pixels&` instead of a raw pointer, giving read-only access to frame dimensions, format and RGBA bytes (#1546, PR #1589).
+
+Before (`video` is a `VideoPlayer` member; the same change applies to `VideoGrabber`):
+
+```cpp
+void tcApp::update() {
+    const unsigned char* bytes = video.getPixels();
+}
+```
+
+v0.9:
+
+```cpp
+void tcApp::update() {
+    const unsigned char* bytes = video.getPixels().getData();
+}
+```
+
+The returned storage belongs to the video object. For editable pixels, use `clone()` to copy it into an owned `Pixels` member:
+
+```cpp
+void tcApp::update() {
+    pixels = video.getPixels().clone();
+}
+```
+
+`VideoPlayer::getPixels()` and `getTexture()` may be empty during hardware decoding on any platform; pixel access does not trigger conversion or GPU readback. Use `video.draw()` for display. To obtain CPU pixels, allocate an `Fbo` member to the video's dimensions after loading, in `tcApp::setup()`:
+
+```cpp
+fbo.allocate(video.getWidth(), video.getHeight());
+```
+
+In `tcApp::update()`, after `video.update()` and only when `video.isFrameNew()`, draw into that Fbo in a scope:
+
+```cpp
+{ auto target = fbo.scoped();
+    video.draw(0, 0);
+}
+```
+
+After the scope ends, read into a `Pixels pixels` member and check success before using it:
+
+```cpp
+if (fbo.readPixels(pixels)) logNotice() << pixels.getWidth();
+```
+
+Fbo readback does not work on the Vulkan beta; see [Vulkan backend (beta)](#vulkan-backend-beta).
+
+### Window::getFps() and getTargetFps()
+
+`Window::getFps()` now measures that window's update rate, matching global `getFps()`, so code that needs the configured drawing target must use `Window::getTargetFps()` (#1562, PR #1575).
+
+Before (reading the configured target):
+
+```cpp
+void tcApp::update() {
+    float target = getWindow()->getFps();
+}
+```
+
+v0.9:
+
+```cpp
+void tcApp::update() {
+    float target = getWindow()->getTargetFps();
+}
+```
+
+The target retains `VSYNC` (-1), `EVENT_DRIVEN` (0), or a positive rate. Global `getFps()` and `getFpsSettings()` keep their meanings.
+
+### MouseButton in events and mouse state
+
+`MouseEventArgs::button`, `MouseDragEventArgs::button` and `getMouseButton()` now use `MouseButton` instead of integers, matching input injection (#1564, PR #1586).
+
+Before:
+
+```cpp
+void tcApp::mousePressed(const MouseEventArgs& e) {
+    if (e.button == 0) logNotice() << "Left button";
+}
+```
+
+v0.9:
+
+```cpp
+void tcApp::mousePressed(const MouseEventArgs& e) {
+    if (e.button == MouseButton::Left) logNotice() << "Left button";
+}
+```
+
+Use `Left`, `Right`, `Middle` and `None`; integer comparisons no longer compile. The `MOUSE_BUTTON_*` constants remain until v1.0 as deprecated **MouseButton** aliases, so they no longer supply integers to other APIs. Use the enum directly for state checks:
+
+```cpp
+void tcApp::update() {
+    if (getMouseButton() == MouseButton::None) logNotice() << "No button";
+}
+```
+
+The deprecated short `(Vec2, int)` callbacks still take integers; prefer the rich event callback shown here. `MouseMoveEventArgs` has no button field.
+
+### DragDropEventArgs::files and filesDropped()
+
+Dropped file lists now use `vector<filesystem::path>`, matching file-open events and preserving native paths (#1565, PR #1579).
+
+Before:
+
+```cpp
+void tcApp::filesDropped(const vector<string>& files) {
+    for (const auto& file : files) logNotice() << file;
+}
+```
+
+v0.9:
+
+```cpp
+void tcApp::filesDropped(const vector<filesystem::path>& files) {
+    for (const auto& file : files) logNotice() << file.filename();
+}
+```
+
+`DragDropEventArgs::files` and `InputEvent::filesDropped(paths, pos)` use the same path vector. For injection, replace an existing `vector<string>` with paths:
+
+```cpp
+void tcApp::setup() {
+    getWindow()->injectInput(InputEvent::filesDropped(vector<filesystem::path>{"image.png"}, Vec2{0, 0}));
+}
+```
+
+On Web, dropped entries are browser file names, not desktop paths; there is no API that turns those names into desktop paths. For portable display text, convert the path explicitly to UTF-8:
+
+```cpp
+void tcApp::filesDropped(const DragDropEventArgs& e) {
+    for (const auto& file : e.files) logNotice() << pathToUtf8(file.filename());
+}
+```
+
+### TouchEventArgs::touches
+
+`TouchEventArgs::touches` is now a `vector<TouchPoint>` containing only the event's active entries, removing the fixed array's inactive slots and separate `numTouches` count (#1570, PR #1577).
+
+Before:
+
+```cpp
+void tcApp::touchPressed(const TouchEventArgs& e) {
+    for (int i = 0; i < e.numTouches; ++i) logNotice() << e.touches[i].id;
+}
+```
+
+v0.9:
+
+```cpp
+void tcApp::touchPressed(const TouchEventArgs& e) {
+    for (const auto& touch : e.touches) logNotice() << touch.id;
+}
+```
+
+Use `e.touches.size()` for the count, including when constructing injected events; `numTouches` is removed. `MAX_TOUCHES` remains the backend bound, not the event's count. `x()`, `y()` and `id()` read the first entry, or return zero when empty.
+
+### HapPlayer::getPixels()
+
+`tcx::hap::HapPlayer::getPixels()` now always returns empty `Pixels`, keeping Hap frames compressed on the GPU instead of silently decoding a full RGBA frame in a getter (#1593, PR #1595).
+
+Before (`hap` is a `tcx::hap::HapPlayer` member, with the tcxHap addon enabled):
+
+```cpp
+void tcApp::update() {
+    const unsigned char* bytes = hap.getPixels();
+}
+```
+
+v0.9: allocate an `Fbo fbo` member to the movie's dimensions after loading in `tcApp::setup()`:
+
+```cpp
+fbo.allocate(hap.getWidth(), hap.getHeight());
+```
+
+In `tcApp::update()`, after `hap.update()` and only when `hap.isFrameNew()`, render the frame into the Fbo:
+
+```cpp
+{ auto target = fbo.scoped();
+    hap.draw(0, 0);
+}
+```
+
+After the scope ends, read into a `Pixels pixels` member and check success:
+
+```cpp
+if (fbo.readPixels(pixels)) logNotice() << pixels.getWidth();
+```
+
+Fbo readback does not work on the Vulkan beta; see [Vulkan backend (beta)](#vulkan-backend-beta). Details: [tcxHap README › Read Hap frames as pixels](../../addons/tcxHap/README.md#read-hap-frames-as-pixels).
+
+### EasyCam mouse button setters
+
+`EasyCam` now names its enum setters `setOrbitMouseButton()` and `setPanMouseButton()` to match `MouseButton` and their getters (PR #1603).
+
+Before (`cam` is an `EasyCam` member):
+
+```cpp
+void tcApp::setup() {
+    cam.setOrbitButton(MOUSE_BUTTON_RIGHT);
+    cam.setPanButton(MOUSE_BUTTON_MIDDLE);
+}
+```
+
+v0.9:
+
+```cpp
+void tcApp::setup() {
+    cam.setOrbitMouseButton(MouseButton::Right);
+    cam.setPanMouseButton(MouseButton::Middle);
+}
+```
+
+The integer setters `setOrbitButton(int)` / `setPanButton(int)` and integer getters remain deprecated until v1.0; typed `MOUSE_BUTTON_*` aliases no longer fit those setters. For code written against the unreleased enum overloads, replace `setOrbitButton(MouseButton)` / `setPanButton(MouseButton)` with the new names shown here. Read bindings with `getOrbitMouseButton()` / `getPanMouseButton()`.
+
+### Also changed
+
+Additional breaks found in the merged v0.9 PRs are included in the migration examples:
+
+- PR #1589: video pixels are read-only, including from non-const players and grabbers; use `clone()` into owned `Pixels` to edit ([VideoPlayer and VideoGrabber getPixels()](#videoplayer-and-videograbber-getpixels)).
+- PR #1592: `VideoPlayer::getTexture()` may be empty during hardware decoding on any platform; use `draw()` into an Fbo for pixels ([VideoPlayer and VideoGrabber getPixels()](#videoplayer-and-videograbber-getpixels)).
+
+### Vulkan backend (beta)
+
+The v0.9 Vulkan backend is experimental on Linux (X11) and Windows (Win32) and supports one native window; additional `createWindow()` calls return `nullptr` with a warning. Use the launch window:
+
+```cpp
+void tcApp::setup() {
+    getWindow()->setTitle("Vulkan single window");
+}
+```
+
+Vulkan readback is not supported in v0.9: window capture (`grabScreen`, `saveScreenshot`, `saveScreenshotAsync`), Fbo readback (`readPixels`, `readPixelsFloat`, `copyTo` to an Image, `readStencil`), `StorageBuffer::read` and `readAsync`, MCP screenshot and window/Fbo image analysis, and `ScreenRecorder` / `VideoWriter` fed from a window or an Fbo fail with a warning. The full list is in [BUILD_SYSTEM.md › Experimental Vulkan build (Linux and Windows)](BUILD_SYSTEM.md#experimental-vulkan-build-linux-and-windows). There is no Vulkan API to enable readback. Asynchronous buffer reads deliver deferred failure; recorders stop at the first readback failure. To capture, rebuild with the platform's default backend (GL on Linux, D3D11 on Windows) by clearing the Vulkan override:
+
+```bash
+cmake --preset linux -DTC_GFX_BACKEND=
+cmake --build --preset linux
+```
+
+```powershell
+cmake --preset windows -DTC_GFX_BACKEND=
+cmake --build --preset windows --config Debug
+```
+
+Backend selection is a build option, not a `tcApp` runtime setting. See [BUILD_SYSTEM.md › Experimental Vulkan build (Linux and Windows)](BUILD_SYSTEM.md#experimental-vulkan-build-linux-and-windows).
+
+## From v0.7.7 to v0.8
+
+This guide is for apps and addons written for v0.7.7. It lists what you may need to change, by area.
 
 Each section starts with the changes that can break your code: it no longer compiles, or it compiles but behaves differently. Each has an example of the old and the new code. After the breaking changes come the new features you can adopt when you want.
 
@@ -18,11 +277,11 @@ Each section starts with the changes that can break your code: it no longer comp
 - [Tools, build and MCP](#tools-build-and-mcp): [TrussC.h no longer brings in the HTTP library's system headers](#trussch-no-longer-brings-in-the-http-librarys-system-headers) · [MCP tools need a dev build or a grant](#mcp-tools-need-a-dev-build-or-a-grant) · [MCP window ids](#mcp-window-ids) · [The MCP port line is only on the Logger](#the-mcp-port-line-is-only-on-the-logger) · [Shader targets in custom CMake](#shader-targets-in-custom-cmake)
 - [New in v0.8.0](#new-in-v080)
 
-## App, window and runtime
+### App, window and runtime
 
 v0.8.0 reorganizes how apps, windows and the runtime fit together. The **runtime** is the process-wide part of TrussC. It owns every window and every App. Each **window** shows one App. The launch window, the one `runApp()` opens, is now an ordinary window.
 
-### Create Apps through a window or a launcher
+#### Create Apps through a window or a launcher
 
 You can no longer make an App yourself and hand it to a window. Create it with `Window::setApp<T>(args...)`, `runApp<T>()` or `runHeadlessApp<T>()`. Constructing an App any other way, for example with `make_shared<MyApp>()`, compiles but throws `std::logic_error` when it runs.
 
@@ -40,7 +299,7 @@ win->destroyApp();
 
 The runtime keeps every open window and its App. Dropping your `Window` handle does not close the window; call `close()` to close it.
 
-### The launch window is window #1
+#### The launch window is window #1
 
 The launch window is now a `Window` like any other. For the App in it, `getWindow()` returns that window. In v0.7.7 it returned `nullptr`, so code that used `nullptr` to recognize the main App no longer works.
 
@@ -53,7 +312,7 @@ bool isMainApp = (getWindow() == nullptr);
 
 You can call `close()`, `setQuitOnClose()` and the other `Window` functions on the launch window too.
 
-### Closing the launch window no longer always quits
+#### Closing the launch window no longer always quits
 
 `quitOnClose` is `false` by default, also on the launch window. Clicking × on the launch window while another window is open now closes only that window, and the app keeps running. The app quits when the last window closes. To quit whenever the launch window closes, as in v0.7.7, turn on `quitOnClose`:
 
@@ -62,7 +321,7 @@ You can call `close()`, `setQuitOnClose()` and the other `Window` functions on t
 return runApp<tcApp>(WindowSettings().setSize(1280, 720).setQuitOnClose(true));
 ```
 
-### exitApp() is the one way to quit
+#### exitApp() is the one way to quit
 
 `exitApp(int code = 0)` is now the one way to quit, in windowed and headless apps alike. `App::requestExit()` and `requestExitApp()` still compile, with a deprecation warning, and now simply call `exitApp()`. In v0.7.7, `App::requestExit()` only set a flag that `runHeadlessApp()` read, so it did nothing in a windowed app.
 
@@ -80,7 +339,7 @@ exitApp(3);      // with an exit code
 - `App::isExitRequested()` is deprecated. It still returns `true` after `requestExit()` was called on that App, but TrussC no longer reads it. To react to a quit, use `exit()` or `events().exitRequested`.
 - The exit reason `request-exit-app` is gone. `exitApp()` reports `exit-app`.
 
-### Quitting can be canceled, and each window can refuse to close
+#### Quitting can be canceled, and each window can refuse to close
 
 - `exitApp()` now asks `exitRequested` first, so a listener can cancel it. In v0.7.7 it could not be canceled. The exit code you pass is kept even if a listener cancels the quit.
 - A common pattern is "show a confirm dialog, then call `exitApp()`". That call asks `exitRequested` again, so remember that the user already said yes, as `quitConfirmed_` does in [exitExample](../../examples/events/exitExample/src/tcApp.cpp).
@@ -114,7 +373,7 @@ A window's `exit` listener runs while the window is already ending, so it cannot
 
 `ExitRequestEventArgs::reason` is still the optional text that Windows shows when it blocks a shutdown.
 
-### App callbacks are listeners now, and default listeners run first
+#### App callbacks are listeners now, and default listeners run first
 
 The App's own callbacks (`update`, `draw`, `exit`, key, mouse, touch, `windowResized`, `filesDropped` and so on) are now called as a listener on the same event, at priority `EventPriority::App` (`100`). Two things change.
 
@@ -151,7 +410,7 @@ hudListener = events().draw.listen([] { /* ... */ }, 50);
 
 Check every listener whose order matters, and give it an explicit priority.
 
-### Node and Mod setup() runs when they join the tree
+#### Node and Mod setup() runs when they join the tree
 
 `Node::setup()` and `Mod::setup()` now follow one rule: each runs once, when the node or mod joins the running App's tree.
 
@@ -181,7 +440,7 @@ addChild(ball);      // Ball::setup() runs here
 
 Pass what a mod's `setup()` needs as constructor arguments of `addMod<T>(args...)`. A `LayoutMod` lays out its node once when the node is attached. A `RigidBody2D` added to a detached node gets its body when the node joins the tree, at the node's position then. If its `World` has been destroyed by then, no body is created and a warning is logged.
 
-### events() needs an App, and process events are on runtime()
+#### events() needs an App, and process events are on runtime()
 
 `events()` now returns the event hub of the App that calls it. Called where there is no App, it logs an error and returns a hub that never fires; `listen()` on it registers nothing. This happens in static or global initializers before `runApp()`, and in non-App code (including worker threads) while two or more windows are open. In v0.7.7 `events()` always returned the main window's hub. The same applies to window getters such as `getDeltaTime()` and `getUpdateCount()`, which return `0` there.
 
@@ -197,7 +456,7 @@ listener = runtime().events().exitRequested.listen([](ExitRequestEventArgs& e) {
 
 `exitRequested`, `deviceLost` and `hotReloadUnload` have the same names on both hubs. The runtime receives them first, then each App, starting from the most recently attached one. (For `hotReloadUnload`, only the Apps being replaced receive it.) `deviceLost` still shares one mutable `cancel` among its listeners.
 
-### Headless apps fire update and exit events
+#### Headless apps fire update and exit events
 
 `runHeadlessApp()` now fires `events().update` on every step and `events().exit` when the app ends, with the App as the listener at priority `100`. In v0.7.7 headless apps called the App directly and these listeners never ran. Addon and app listeners that were silent in headless apps now run there.
 
@@ -210,13 +469,13 @@ updateListener = events().update.listen([this] {
 });
 ```
 
-### Headless Apps run their node tree
+#### Headless Apps run their node tree
 
 `runHeadlessApp()` now updates the App's node tree: children, Mods, node timers and removal of destroyed children run as they do in windowed Apps. Setup already visited the tree. At normal ending, `cleanup()` runs on children before the App, after `App::exit()` and audio detach.
 
 Remove any manual child/Mod updates or timer processing that duplicated the framework's tree traversal. Cleanup code must allow for children being cleaned up first. Headless still uses a fixed update rate with bounded catch-up and quit checks between steps; it does not draw or update hover.
 
-### A hidden window keeps updating but stops drawing
+#### A hidden window keeps updating but stops drawing
 
 While the OS reports a window as hidden (minimized, fully covered by other windows, or on another Space), `update()` keeps running at its normal rate and only `draw()` stops. The rule is the same for every window on every desktop OS. On iOS and Android, suspension pauses updates by default. In v0.7.7 the main window kept updating and drawing while hidden, and other windows paused both. So:
 
@@ -235,7 +494,7 @@ The new `occludedChanged` event tells you when a window becomes hidden or visibl
 
 On Linux (X11), a window now receives `SUSPENDED` when it is minimized or fully covered and `RESUMED` when it is visible again. Before, minimizing did not send `SUSPENDED`. On macOS, a new window no longer receives an initial `SUSPENDED`. This matters only if you listen to `rawEvent`.
 
-### Quitting during setup()
+#### Quitting during setup()
 
 If the App in the launch window asks to quit inside `setup()` and the quit is accepted, the App ends right after `setup()` returns. That is before audio starts and before any console command, `update()` or `draw()`. If the quit is canceled, the app runs normally. A quit requested by an App deeper in the node tree waits until the current pass over the tree is finished, and is handled before the next runtime turn.
 
@@ -248,7 +507,7 @@ void tcApp::setup() {
 }
 ```
 
-### Logout, restart and shutdown
+#### Logout, restart and shutdown
 
 When the OS logs out, restarts or shuts down, TrussC now ends the app in one of two ways. This works on Windows and macOS; Linux has no receiver for it.
 
@@ -266,7 +525,7 @@ void tcApp::exit() {
 }
 ```
 
-### Hot reload supports one window
+#### Hot reload supports one window
 
 - Hot reload works with one window. Each reload replaces the launch window's App between turns of the main loop. Opening a second window while hot reload is active logs a warning each time, and how it behaves is not guaranteed.
 - Stop your threads, timers and other async work in `events().hotReloadUnload`. The reload does not wait for that work and does not stop it.
@@ -280,7 +539,7 @@ void tcApp::setup() {
 }
 ```
 
-### Stdin commands need console::start()
+#### Stdin commands need console::start()
 
 Console input is now opt-in. Neither `runApp()` nor `runHeadlessApp()` reads stdin by itself any more. `CoreEvents::console` (`events().console`) is removed. Listen once on `runtime().events().console`, and call `console::start()` in `setup()`:
 
@@ -304,7 +563,7 @@ void tcApp::setup() {
 - The first `console::start()` creates the process's only stdin reader. While stopped, the reader keeps reading and discards the lines. It ends at EOF. Starting again does not create a new reader and does not replay discarded lines.
 - An app that never calls `console::start()` leaves stdin alone. The console is not available on the web.
 
-### Window and runtime settings
+#### Window and runtime settings
 
 Windows D3D11 now defaults to a maximum frame latency of **2**, previously **1**.
 CPU and GPU work can overlap for a smoother frame rate, at the cost of up to
@@ -353,7 +612,7 @@ return runApp<tcApp>(WindowSettings().setMaxFrameLatency(1));
 - **The cursor is shared by the whole app.** Its shape, visibility and custom images apply to every window, and it appears in whichever window the pointer is over. An ImGui context changes it only while the pointer is over its own window.
 - **`pixelPerfect` is set by the launch window.** In v0.8.0 the launch window's `pixelPerfect` applies to every window.
 
-### Internal Window functions are no longer public
+#### Internal Window functions are no longer public
 
 `Window::context()`, `dispatchMousePressToTree`, `dispatchMouseReleaseToTree`, `dispatchMouseMoveToTree`, `dispatchMouseScrollToTree`, `dispatchKeyPressToTree`, `dispatchKeyReleaseToTree`, `tickTree`, `drawTreeNow` and `syncRootSize` are internal now, in C++ and in Lua. There is no public replacement yet: how to send synthetic input is still being designed.
 
@@ -363,13 +622,13 @@ win->dispatchKeyPressToTree(key);
 // After: no replacement in v0.8.0; remove the call
 ```
 
-### No built-in crash handler
+#### No built-in crash handler
 
 TrussC no longer installs a crash handler and no longer writes crash reports. Its API was internal, so no code changes. If you need crash reports, use your platform's debugger or an external crash reporter.
 
-## Async work and threads
+### Async work and threads
 
-### runOnMainThread() runs between turns, and drops work for an ended App
+#### runOnMainThread() runs between turns, and drops work for an ended App
 
 - `runOnMainThread()` now runs its work at the next safe point between turns of the main loop. Before, it ran at the start of the next frame. It now also runs when no window draws.
 - Work queued from an App is dropped if that App has ended or is ending when the work would run. Work queued with no App is never dropped.
@@ -389,13 +648,13 @@ receiveListener = tcp.onReceive.listen([this](Msg& copy) {
 }, Deliver::Main);
 ```
 
-### Thread::waitForThread() on its own thread
+#### Thread::waitForThread() on its own thread
 
 Calling `waitForThread()` from inside the thread itself now asks the thread to stop (unless you pass `false`) and returns without waiting. In v0.7.7 it threw and the process ended. This is a fix; no change is needed.
 
-## Rendering
+### Rendering
 
-### Every angle is in radians; degrees use Deg names
+#### Every angle is in radians; degrees use Deg names
 
 The last functions that took degrees now take radians. The names stay the same, so old code still compiles but passes degrees where radians are expected. Switch to the `Deg` name to keep degrees, or convert the value:
 
@@ -412,7 +671,7 @@ The last functions that took degrees now take radians. The names stay the same, 
 - **Saved JSON:** `rotation` is now read as radians, so a file saved before v0.8.0 (degrees under `rotation`) loads with wrong rotations. Convert those values with `deg2rad()`, or rename the key to `rotationDeg` in the file; that key is still read and converted. New files save only `rotation`, in radians.
 - Not an angle, unchanged: hue (`ColorHSB::h`, `ColorOKLCH::H`, 0–1 of a turn).
 
-### Each Fbo has its own matrices, camera and clipping
+#### Each Fbo has its own matrices, camera and clipping
 
 Each successful `Fbo::begin()` now starts from a clean state:
 
@@ -458,7 +717,7 @@ Behavior that changes the pixels:
 - **The blend mode after `Fbo::end()` applies right away.** Set the blend you want after `end()` if the following screen drawing needs a different one. Remove forced blend reloads that restored the style inside Fbos; push and pop the style normally.
 - **Linux NV12 video and LUT drawing use the normal transforms.** Remove CPU positioning, pre-transforms and viewport workarounds that made up for them.
 
-### Scissor rectangles use logical coordinates
+#### Scissor rectangles use logical coordinates
 
 This is a fix. `setScissor()` and `pushScissor()` took framebuffer pixels, while every other drawing function takes logical coordinates. So on Retina and other HiDPI displays, a scissor was in the wrong place or had the wrong size. They now take the logical coordinates of the current render target, the same units as `drawRect()`.
 
@@ -477,7 +736,7 @@ pushScissor(10, 10, 200, 100);
 - The transform matrix and the camera still do not apply. A scissor is an axis-aligned rectangle of the target, measured from its top-left corner.
 - `RectNode::setClipping(true)` needs no change. Nested `pushScissor()` calls still intersect, and `popScissor()` restores the previous rectangle.
 
-### grabScreen() reads the finished frame in afterFrame
+#### grabScreen() reads the finished frame in afterFrame
 
 `grabScreen()` now depends on when you call it:
 
@@ -503,7 +762,7 @@ void tcApp::setup() {
 
 `grabScreen()` never reads an active Fbo; use `Fbo::readPixels()` for that, and `saveScreenshot()` for files. On the web, `grabScreen()` is not available: it returns `false` and logs a warning once.
 
-### The swapchain pass functions are removed
+#### The swapchain pass functions are removed
 
 `ensureSwapchainPass()`, `suspendSwapchainPass()` and `resumeSwapchainPass()` are removed. TrussC now starts and resumes the screen pass by itself. `present()` and `isInSwapchainPass()` remain. To draw offscreen during `draw()`, use `fbo.begin()` and `fbo.end()`, which can now be nested.
 
@@ -517,7 +776,7 @@ resumeSwapchainPass();
 fbo.begin(); /* ... */ fbo.end();
 ```
 
-### Cubemap textures are uploaded in one call
+#### Cubemap textures are uploaded in one call
 
 `Texture::uploadCubemapFace()` and `uploadCubemapMip()` are removed. Use `loadCubemapData(faces, faceSize)`, which takes all six faces at once. Dynamic and Stream cubemaps must have exactly one mip level, and `loadCubemapData()` can be called once per frame.
 
@@ -530,7 +789,7 @@ const void* faces[6] = {faceData[0], faceData[1], faceData[2], faceData[3], face
 tex.loadCubemapData(faces, faceSize);
 ```
 
-### Shader subclasses use pipelineForCurrentTarget()
+#### Shader subclasses use pipelineForCurrentTarget()
 
 The protected member `Shader::pipeline` is removed, because each render target now has its own pipeline. A subclass calls the protected `pipelineForCurrentTarget()` instead. This matters only if you subclass `Shader`.
 
@@ -547,7 +806,7 @@ For code that uses rendering internals directly:
 - `internal::FontCacheKey` now includes `faceIndex`. Use designated initialization instead of positional initialization so later fields keep their meaning.
 - `internal::RenderTarget::pipeline(uint32_t, desc)` is replaced by `pipeline(internal::PipelineKey)`. Use `PipelineKey::immediate(selection)` for immediate recipes or `PipelineKey::raw(role, desc)` for custom raster state.
 
-### Fbo::readPixels() on float Fbos, and failed allocations
+#### Fbo::readPixels() on float Fbos, and failed allocations
 
 - `Fbo::readPixels()` on a float Fbo now always returns RGBA8 values clamped to 0–255, on every backend. Before, the result depended on the backend; Metal, for example, returned `false`. It now also works on the web with WebGL2 (not with WebGPU). Use `readPixelsFloat()` for full precision.
 - If the GPU refuses the size given to `Fbo::allocate()`, `isAllocated()` stays `false` and `begin()`, `draw()` and reading back do nothing. Check `isAllocated()` after allocating large Fbos.
@@ -560,16 +819,16 @@ vector<float> values(w * h * 4);
 fbo.readPixelsFloat(values.data());
 ```
 
-### Font atlas pages are published when the target flushes
+#### Font atlas pages are published when the target flushes
 
 Glyphs drawn in a pass are rasterized on the CPU, and each changed atlas page gets its new texture once, just before the target replays its draws. For code that reads a page through `Font::getAtlas(index)`:
 - `getView()` returns the page's view right away, so you can record draws with it.
 - `getTexture()` and `isTextureValid()` describe the last *published* image. Read them after the frame or Fbo has flushed (for example after `Fbo::end()`).
 - An atlas page keeps the size it had at its first recorded draw. New glyphs that don't fit go to a new page.
 
-## Loading and saving
+### Loading and saving
 
-### Saving and recording return SaveResult
+#### Saving and recording return SaveResult
 
 The save and record functions now tell you what went wrong, instead of returning a plain `bool` or nothing. `SaveResult` has `ok()`, an `error` (`AccessDenied`, `NoSpace`, `WriteFailed`, `Unknown`) and a `message`. It converts to `bool` explicitly, so `if (img.save("out.png"))` keeps working. Code that stores the result in a `bool`, passes it on as a `bool`, or returns it from a function that returns `bool` needs `.ok()`:
 
@@ -600,7 +859,7 @@ What else changes:
 - `AudioRecorder` ends the recording at the first failed write; `getRecordedSeconds()` counts what was actually written.
 - `VideoWriter::getFrameCount()` counts the frames the encoder accepted. A backend that stops accepting data ends the recording. This includes macOS audio input that stays "not ready" for 5 seconds; before, that chunk was dropped while the video kept recording. A frame of the wrong size, or another mistake in the call, fails only that call; the recording goes on.
 
-### OBJ and glTF loading return LoadResult
+#### OBJ and glTF loading return LoadResult
 
 `tcx::obj::ObjLoader::load()` and `tcx::gltf::GltfModel::load()` now return `LoadResult` instead of `bool`. `if (model.load(path))` keeps working. Code that assigns, passes or returns the result as a `bool` needs `.ok()` or an explicit cast:
 
@@ -619,7 +878,7 @@ if (!result) { /* result.error and result.message; already logged */ }
 - `GltfModel::load()` now takes `const fs::path&`; a `std::string` still converts. For UTF-8 text on Windows, pass `utf8ToPath(text)` so it becomes a native path.
 - External buffer and image URIs in glTF now decode percent escapes, such as `a%20b.png` for `a b.png`.
 
-### OBJ export returns SaveResult
+#### OBJ export returns SaveResult
 
 `tcx::obj::ObjExporter::save()` now returns `SaveResult`. `if (exporter.save("model.obj"))` still works. Use `.ok()` when storing or passing the result as a `bool`, or keep the result to inspect the failure:
 
@@ -639,7 +898,7 @@ if (!result) {
 - The OBJ and MTL text files are each written to a temporary file and then replaced. If the MTL write fails, both previous text files stay as they were.
 - The replacement is per file, not for the whole export: if closing or replacing the OBJ file fails at the end, the new MTL can sit next to the previous OBJ, and textures already saved are kept.
 
-### LoadError has two new values
+#### LoadError has two new values
 
 `LoadError` gained `TooLarge` and `Cancelled`. A `switch` over `LoadError` without a `default` now warns about the missing cases.
 
@@ -652,7 +911,7 @@ switch (result.error) {
 }
 ```
 
-### Sound files are found through getDataPath()
+#### Sound files are found through getDataPath()
 
 `SoundBuffer::load()` and `loadWav()`, `loadMp3()`, `loadOgg()`, `loadFlac()` now resolve a relative path through `getDataPath()`, like images and fonts. In v0.7.7 they opened the path as given, relative to the working directory. `SoundBuffer::getPath()` now returns the resolved path, and is empty after a failed load. You see the same path in `getPlayingSounds()` and the `tc_get_audio_state` MCP tool.
 
@@ -666,7 +925,7 @@ buffer.load("click.wav");
 
 Some sounds whose format changes partway through now fail to load instead of playing wrong: an Ogg/Vorbis file whose channel count changes mid-file, and a frame format change in the FFmpeg and AAC decoders. MP3 and FLAC files are not checked; they still play with the format of their first part.
 
-## Devices
+### Devices
 
 `Serial`, `VideoGrabber`, `DepthCamera`, `MidiIn`/`MidiOut`, `AudioEngine` and `MicInput` now share one small surface, described in [DEVICE_LIFECYCLE.md](../architecture/DEVICE_LIFECYCLE.md):
 
@@ -686,7 +945,7 @@ if (!serial.isConnected() && getElapsedTime() - lastTry > 2.0f) {
 
 `DeviceLostEventArgs`, used by the graphics device's `deviceLost` event, is not related and is unchanged.
 
-### Serial
+#### Serial
 
 - **The event type changed.** `Event<SerialDisconnectEventArgs>` is now `Event<DeviceDisconnectEventArgs>`, which has one field, `reason`. `SerialDisconnectEventArgs` and its `portName`, `baudRate` and `wasClean` are removed. To reconnect from a listener, call `serial.setup()`, which reopens the last port at the last baud rate. If the listener needs to show the port name or baud rate, keep your own copy; `getDevicePath()` still returns the path.
 
@@ -709,7 +968,7 @@ if (!serial.isConnected() && getElapsedTime() - lastTry > 2.0f) {
 - **New:** `serial.setup()` with no arguments reopens the last port at the last baud rate. If it fails, it logs an error and returns `false`.
 - `isConnected()` and `close()` are unchanged. `isInitialized()` stays as another name for `isConnected()`.
 
-### VideoGrabber
+#### VideoGrabber
 
 - **`setup(int width = 640, int height = 480)` lost its default arguments.** `setup()` with no arguments is now the reopen call. For a grabber that was never set up it does what it did before (device 0 at 640 × 480, or the device from `setDeviceID()`), so `grabber.setup();` keeps working. Width only no longer compiles:
 
@@ -734,7 +993,7 @@ if (!serial.isConnected() && getElapsedTime() - lastTry > 2.0f) {
 - `isInitialized()` stays as another name for `isConnected()`. `isConnected()` is also `false` while a macOS or iOS camera permission request is pending, as `isInitialized()` was.
 - Not in v0.8.0: a stable Windows camera ID (`uniqueId` is still the enumeration index), `setDeviceUniqueID()` and choosing a Windows native mode.
 
-### MidiIn and MidiOut (tcxMidi)
+#### MidiIn and MidiOut (tcxMidi)
 
 Existing code compiles and behaves as before until the OS reports an opened port removed.
 
@@ -756,7 +1015,7 @@ Existing code compiles and behaves as before until the OS reports an opened port
 - Each open physical port keeps a small libremidi observer to hear about removals (a backend thread on ALSA and WinMM). `close()` and the destructor release it.
 - On Linux (ALSA), a large `sendSysex()` is now split into 256-byte events and paced on the calling thread, about 4 seconds per MB.
 
-### AudioEngine and MicInput
+#### AudioEngine and MicInput
 
 Everything that compiled before still compiles. The changes are new functions plus one behavior change.
 
@@ -776,7 +1035,7 @@ Everything that compiled before still compiles. The changes are new functions pl
 - **New: `engine.isConnected()` and `engine.close()`.** `isInitialized()` and `shutdown()` stay as other names for them.
 - **New: `MicInput` has `setup()`, `isConnected()`, `close()` and `onDisconnect`.** `setup()` is `start()` at the sample rate of the last start. The microphone is always the system default capture device. `isConnected()` is `isRunning()`, and `close()` is `stop()`. `isRunning()` also turns `false` when the OS stops the capture device, which on Windows includes a change of the default microphone; call `setup()` in the `onDisconnect` listener to reopen the default microphone. The web reports no loss.
 
-### DepthCamera backends return an owned Device
+#### DepthCamera backends return an owned Device
 
 This is for authors of `tcx::depthcamera::DepthCamera` backends (addon `tcxDepthCamera`). Replace the backend's `bool openDevice()`, `closeDevice()` and `captureInto()` overrides with `std::shared_ptr<Device> openDevice()`. Put the source's resources and the capture code in a `DepthCamera::Device` subclass:
 
@@ -805,7 +1064,7 @@ shared_ptr<DepthCamera::Device> MyCamera::openDevice() {
 - Playback extensions move their `readExtraBlock()` / `decodesBlockType()` overrides into a `PlaybackDepthCamera::PlaybackDevice` subclass, and override the protected `makePlaybackDevice()` factory to return it. Keep custom decoding data in that Device or in shared storage it owns. `setLoop()` updates the active Device's flag, so it can still change looping during threaded playback.
 - The external backends (`tcxOrbbec`, `tcxAzureKinect`, `tcxRealSense`) need the same change in their own repositories; the old capture hooks on the backend are removed.
 
-### DepthCamera connection state
+#### DepthCamera connection state
 
 Nothing is removed or renamed for apps, and a backend that already uses `std::shared_ptr<Device> openDevice()` compiles unchanged.
 
@@ -819,9 +1078,9 @@ Nothing is removed or renamed for apps, and a backend that already uses `std::sh
   if (!camera->isConnected() && elapsed > 2.0f) camera->setup();
   ```
 
-## Networking and addons
+### Networking and addons
 
-### OscReceiver::setup() owns its port
+#### OscReceiver::setup() owns its port
 
 `OscReceiver::setup(port)` now binds the port for itself alone. Before, it always turned on address and port reuse. So a second receiver on the same port, for example a second copy of the app, also bound without an error, and unicast messages reached only one of them. Now the second `setup()` returns `false` and reports the error through `onParseError` and the log. After a failed `setup()`, `getPort()` returns `0`.
 
@@ -840,7 +1099,7 @@ osc.setupMulticast(9000, "239.0.0.1");
 
 `joinMulticast()` / `leaveMulticast()` still work after `setup()`, but that port is not shared. Unicast apps need no change; check the return value of `setup()` to notice a port that is already in use.
 
-### OSC and MIDI receive queues
+#### OSC and MIDI receive queues
 
 Messages that wait to be polled are now limited by size as well as by count: on top of the 1,024-message limit, the queue holds at most 64 MiB. When the queue is full, the oldest whole messages are dropped to make room, and a single message larger than the budget is rejected. `getDroppedMessageCount()` counts both, and the first loss logs a warning once. Messages handled by a listener are not affected. Listeners still run on the receive thread unless you register them with `Deliver::Main`.
 
@@ -849,7 +1108,7 @@ Messages that wait to be polled are now limited by size as well as by count: on 
 oscListener = osc.onMessageReceived.listen([this](OscMessage& m) { handle(m); }, Deliver::Main);
 ```
 
-### TcpServer limits clients to 64 by default
+#### TcpServer limits clients to 64 by default
 
 `TcpServer::start(port, maxClients)` now defaults to 64 clients; before, the default `0` meant no limit. A client beyond the limit is closed when it connects, with one warning. Passing `0` now fails with "maxClients must be positive".
 
@@ -860,7 +1119,7 @@ server.start(9000, 0);
 server.start(9000, 1000);
 ```
 
-### tcxCurl follows redirects and limits response size
+#### tcxCurl follows redirects and limits response size
 
 - Redirects are now followed by default (before, they were not). An app that checked for a 3xx status now gets the final response instead. `setFollowRedirects(false)` brings back the old behavior. At most 5 hops, http and https only, and never from https to http. Credential headers such as `Authorization`, `Cookie` and `X-Api-Key` are dropped when a redirect goes to another origin.
 - A response larger than 64 MiB now fails, with status code `0` and an empty body. Raise the limit with `setResponseLimit()`.
@@ -872,7 +1131,7 @@ http.setFollowRedirects(false);
 http.setResponseLimit(256 * 1024 * 1024);   // for downloads larger than 64 MiB
 ```
 
-### tcxWebSocket limits message size
+#### tcxWebSocket limits message size
 
 An incoming message larger than 64 MiB now closes the connection (close code 1009; 4009 on the web). A handshake larger than 64 KiB is rejected. Change the limits with `setMaxMessageSize()` and `setMaxHandshakeSize()`.
 
@@ -880,7 +1139,7 @@ An incoming message larger than 64 MiB now closes the connection (close code 100
 ws.setMaxMessageSize(256 * 1024 * 1024);   // if your server sends larger messages
 ```
 
-### Box2D ownership and contact events
+#### Box2D ownership and contact events
 
 - **`World`, `Body`, `CircleBody`, `RectBody` and `PolyShape` cannot be moved.** Create them in place, and store or move smart pointers when you need to.
 
@@ -898,7 +1157,7 @@ ws.setMaxMessageSize(256 * 1024 * 1024);   // if your server sends larger messag
 - Register your own destruction listener through `World::setDestructionListener()`, so TrussC's internal one keeps working.
 - `clear()` keeps the physics world and its settings, and you can use it again right away. A second `setup()` replaces the physics world.
 
-## Limits that are gone
+### Limits that are gone
 
 These limits are removed. If your app needs a limit, set your own.
 
@@ -928,9 +1187,9 @@ These limits are removed. If your app needs a limit, set your own.
   int n = count;
   ```
 
-## Tools, build and MCP
+### Tools, build and MCP
 
-### TrussC.h no longer brings in the HTTP library's system headers
+#### TrussC.h no longer brings in the HTTP library's system headers
 
 `TrussC.h` used to include the MCP server's HTTP library, and with it several system headers. It no longer does, so every file that includes `TrussC.h` compiles faster. If your code uses one of these without including it, add the include:
 
@@ -944,7 +1203,7 @@ These limits are removed. If your app needs a limit, set your own.
 
 Socket headers still come in through TrussC's network headers. The common standard headers (`<mutex>`, `<thread>`, `<map>`, `<fstream>`, `<sstream>`, `<atomic>`, `<functional>`, `<chrono>`, ...) also still come in through `TrussC.h`.
 
-### MCP tools need a dev build or a grant
+#### MCP tools need a dev build or a grant
 
 In v0.7.7, `TRUSSC_MCP=1` started the full set of inspection tools. In an ordinary build it now starts only a health check (`ToolLevel::Public`), until your app grants a tool level in `setup()`. `TRUSSC_MCP_HOST` and `TRUSSC_MCP_TOKEN` are ignored outside dev builds, and `TRUSSC_MCP=0` turns the server off. Details are in [AI_AUTOMATION.md](AI_AUTOMATION.md).
 
@@ -965,7 +1224,7 @@ void tcApp::setup() {
 
 `mcp::registerInspectionTools()`, `mcp::registerControlTools()` and `mcp::registerDebuggerTools()` are deprecated and will be removed in v1.0.0; use `mcp::setToolLevel()` instead. Until then they keep the v0.7.7 rule: they set the tool level but do not open the MCP server, which still needs `TRUSSC_MCP=1` or `mcp::startHttpServer()`. `mcp::setToolLevel()` opens the server by itself.
 
-### MCP window ids
+#### MCP window ids
 
 - `tc_list_windows` returns each window's positive `id` instead of `index`, and the `main` field is gone. Pass that `id` as the `window` argument of other tools. Resource list indexes are unchanged.
 - `window: 0` for the main window is no longer valid.
@@ -978,7 +1237,7 @@ void tcApp::setup() {
 {"name": "tc_get_screenshot", "arguments": {"window": 1}}
 ```
 
-### The MCP port line is only on the Logger
+#### The MCP port line is only on the Logger
 
 The extra copy of the MCP port line on stderr is gone. After the port is bound, the server logs `[MCP] HTTP server listening on http://HOST:PORT/mcp` as a Logger notice only: on stdout, in the file set with `TRUSSC_LOG_FILE`, and to `onLog` listeners. Logger lines start with a timestamp and `[NOTICE]`.
 
@@ -994,7 +1253,7 @@ If a tool reads the port from stderr, change it to one of these:
 TRUSSC_MCP_PORT=8080 ./myApp
 ```
 
-### Shader targets in custom CMake
+#### Shader targets in custom CMake
 
 `<target>_shaders` is now an INTERFACE library instead of a custom target. The generator step is `<target>_shaders_gen`, and `trussc_shader_object_depends()` is new. Ordinary apps are not affected. If your own CMake adds dependencies on `<target>_shaders` as a custom target, depend on `<target>_shaders_gen` instead.
 
@@ -1005,7 +1264,7 @@ add_dependencies(myTool myApp_shaders)
 add_dependencies(myTool myApp_shaders_gen)
 ```
 
-## New in v0.8.0
+### New in v0.8.0
 
 You do not need these to upgrade.
 
