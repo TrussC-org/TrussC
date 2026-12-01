@@ -104,7 +104,6 @@ inline const char* text(const std::string& id) {
         {"project.use_local_title", "Use local checkout"},
         {"project.follow_installed", "Follow installed TrussC"},
         {"project.updating", "Updating TrussC version..."},
-        {"project.title", "Project:"},
         {"project.addons", "{count} addons"},
         {"project.version", "{version} ({source})"},
         {"project.with_addons", "{version} - {addons}"},

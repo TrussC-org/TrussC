@@ -194,11 +194,18 @@ bool button(const char* id) {
 // header row and centred on the capsule label (call right after the header
 // group, with the cursor Y taken before sectionHeader()).
 bool headerButton(const char* id, float headerY, bool primary = false) {
-    const float headerHeight = ImGui::GetStyle().FontSizeBase * theme().shape.headerScale + 6;
-    const ImVec2 padding(10, 4);
+    // Match the capsule exactly: sectionHeader() draws it from headerY with the
+    // header font's line height + 6, so the button gets that same top and height.
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.headerScale);
+    const float capsuleHeight = ImGui::GetTextLineHeight() + 6;
+    ImGui::PopFont();
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .9f);
+    const float labelHeight = ImGui::GetTextLineHeight();
+    ImGui::PopFont();
+    const ImVec2 padding(10, (std::max)(1.0f, (capsuleHeight - labelHeight) * .5f));
     const float width = secondaryWidth(id) - ImGui::GetStyle().FramePadding.x * 2 + padding.x * 2;
     ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - width);
-    ImGui::SetCursorPosY(headerY + (std::max)(0.0f, (headerHeight - ImGui::GetStyle().FontSizeBase * .9f - padding.y * 2) * .5f));
+    ImGui::SetCursorPosY(headerY);
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, padding);
     bool clicked = false;
     if (primary) {
@@ -709,9 +716,9 @@ class HubApp : public App {
         }
         if (project.path.empty()) return;
         beginCard("##project");
+        // The project name is the card's title; no "Project:" prefix (the header
+        // already names the screen).
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.titleScale);
-        ImGui::TextColored(theme().palette.textDim, "%s", text("project.title"));
-        ImGui::SameLine();
         wrapped(project.name, false, 0, true);
         ImGui::PopFont();
         // Match the console's selectable, wrapped text treatment.
