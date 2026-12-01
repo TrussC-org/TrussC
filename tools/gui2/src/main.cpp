@@ -283,6 +283,37 @@ void captionText(const std::string& value) {
 
 void caption(const char* id) { captionText(text(id)); }
 
+void endCompactContextMenu(bool opened) {
+    if (opened) ImGui::EndPopup();
+    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar(3);
+    ImGui::PopFont();
+}
+bool beginCompactContextMenu() {
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 4));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8, 2));
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
+    ImGui::PushStyleColor(ImGuiCol_Border, gui2::alpha(theme().palette.cardBorder, .35f));
+    ImGui::PushStyleColor(ImGuiCol_Separator, gui2::alpha(theme().palette.cardBorder, .25f));
+    const bool opened = ImGui::BeginPopupContextItem();
+    if (!opened) endCompactContextMenu(false);
+    return opened;
+}
+// A local path as secondary info: caption font, dim, middle-ellipsized.
+void localPathText(const std::string& value) {
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
+    auto path = value;
+    const float width = ImGui::GetContentRegionAvail().x;
+    while (path.size() > 8 && ImGui::CalcTextSize(path.c_str()).x > width) {
+        const auto mid = path.size() / 2;
+        path.erase(mid, 1);
+    }
+    if (path != value && path.size() > 3) path.replace(path.size() / 2 - 1, 3, "...");
+    ImGui::TextDisabled("%s", path.c_str());
+    ImGui::PopFont();
+}
+
 class HubApp : public App {
     projectHub::Snapshot project;
     Json preferences = Json::object();
@@ -342,6 +373,8 @@ class HubApp : public App {
     std::map<std::string, projectOps::AddonTagsResult> tagCache;
     std::future<projectOps::AddonTagsResult> tagFuture;
     bool inlineOperation = false;
+    bool versionInputOpen = false, focusVersionInput = false;
+    char versionInput[256] = {};
     bool clearInlineLog = false;
     enum class Presentation { Monitor, Inline };
     void reloadAddons() {
@@ -354,6 +387,21 @@ class HubApp : public App {
         addonOperation = true;
         status = text("addons.updating");
         start([action, input] { return action(input); }, Presentation::Inline);
+    }
+    void versionAction(std::function<projectOps::Result(const projectOps::UpdateInput&)> action) {
+        useFallback();
+        auto input = updateInput();
+        addonOperation = true;
+        status = text("project.updating");
+        start([action, input] { return action(input); }, Presentation::Inline);
+    }
+    void chooseLocalFolder(const char* title, std::function<void(const std::string&)> action) {
+        dialogOpen = true;
+        loadDialogAsync(title, "", {}, true, [this, action](const FileDialogResult& result) {
+            dialogOpen = false;
+            if (!result.success) return;
+            action(pathToUtf8(result.filePath));
+        });
     }
 
 
@@ -391,6 +439,7 @@ class HubApp : public App {
         if (!selected.error.empty()) { error(pathToUtf8(path) + "\n" + selected.error); return; }
         project = std::move(selected);
         picker = false;
+        versionInputOpen = false;
         confirmation.reset();
         reloadAddons();
         official = projectOps::officialAddons(project.root.empty() ? root : project.root);
@@ -700,7 +749,7 @@ class HubApp : public App {
         }
         ImGui::TextColored(theme().palette.textDim, "%s", text("project.or_drop"));
         ImGui::PopFont();
-        std::string summary;
+        std::string summary = project.commit.empty() ? text("app.title") : std::string(text("app.title")) + " " + project.commit.substr(0, 7);
         if (!project.localRoot.empty() || !project.pin.empty()) {
             summary = project.commit.empty() ? text("project.local") : std::string(text("app.title")) + " " + project.commit.substr(0, 7);
             if (project.commit.empty() && project.localRoot.empty()) summary = std::string(text("app.title")) + " " + project.pin;
@@ -720,7 +769,73 @@ class HubApp : public App {
                 summary = std::move(combined);
             }
         }
-        if (!summary.empty()) captionText(summary);
+        const auto captionStart = ImGui::GetCursorScreenPos();
+        ImGui::BeginGroup();
+        captionText(summary);
+        ImGui::EndGroup();
+        const auto captionSize = ImGui::GetItemRectSize();
+        const auto afterCaption = ImGui::GetCursorScreenPos();
+        ImGui::SetCursorScreenPos(captionStart);
+        ImGui::InvisibleButton("##trussc-version-menu", captionSize);
+        ImGui::SetCursorScreenPos(afterCaption);
+        if (beginCompactContextMenu()) {
+            ImGui::BeginDisabled(busy());
+            // A local checkout overrides any version: pinning applies once it is cleared.
+            const bool local = !project.localRoot.empty();
+            if (!local && project.pin.empty() && !project.commit.empty() && ImGui::MenuItem((std::string(text("project.pin_current")) + project.commit.substr(0, 7) + ")").c_str())) {
+                auto commit = project.commit;
+                versionAction([this, commit](const auto& input) { return projectOps::use({input, commit, false}, callback()); });
+            }
+            if (!local && ImGui::MenuItem(text("project.use_version"))) {
+                versionInputOpen = true;
+                focusVersionInput = true;
+                versionInput[0] = '\0';
+            }
+            if (ImGui::MenuItem(text("project.use_local"))) {
+                chooseLocalFolder(text("project.use_local_title"), [this](const std::string& path) {
+                    versionAction([this, path](const auto& input) { return projectOps::useLocal({input, path, false}, callback()); });
+                });
+            }
+            ImGui::Separator();
+            if ((!project.pin.empty() || !project.localRoot.empty()) && ImGui::MenuItem(text("project.follow_installed"))) {
+                const bool pinned = !project.pin.empty();
+                const bool local = !project.localRoot.empty();
+                // Clear both in one operation: a local checkout would keep
+                // overriding an unpinned project otherwise.
+                versionAction([this, pinned, local](const auto& input) {
+                    projectOps::Result result;
+                    result.success = true;
+                    result.exitCode = 0;
+                    if (local) result = projectOps::useLocal({input, "", true}, callback());
+                    if (result.success && pinned) result = projectOps::use({input, "", true}, callback());
+                    return result;
+                });
+            }
+            if (ImGui::MenuItem(text("addons.open_folder"))) {
+                auto problem = projectHub::revealFolder(utf8ToPath(project.root.empty() ? root : project.root));
+                if (!problem.empty()) error(problem);
+            }
+            ImGui::EndDisabled();
+            endCompactContextMenu(true);
+        }
+        if (!project.localRoot.empty()) localPathText(project.localRoot);
+        if (versionInputOpen) {
+            ImGui::BeginDisabled(busy());
+            if (focusVersionInput) {
+                ImGui::SetKeyboardFocusHere();
+                focusVersionInput = false;
+            }
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            ImGui::InputTextWithHint("##trussc-version", text("project.version_hint"), versionInput, sizeof(versionInput));
+            if (button("project.use")) {
+                std::string spec = versionInput;
+                versionInputOpen = false;
+                versionAction([this, spec](const auto& input) { return projectOps::use({input, spec, false}, callback()); });
+            }
+            ImGui::SameLine();
+            if (button("project.cancel")) versionInputOpen = false;
+            ImGui::EndDisabled();
+        }
         if (!project.missing.empty()) {
             label("advanced.cache");
             ImGui::SameLine();
@@ -959,19 +1074,7 @@ class HubApp : public App {
         addonAction([this, spec](const auto& input) { return projectOps::addAddons(input, {spec}, true, callback()); });
     }
     void addonMenu(const projectOps::AddonEntry& a) {
-        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 4));
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8, 2));
-        ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
-        ImGui::PushStyleColor(ImGuiCol_Border, gui2::alpha(theme().palette.cardBorder, .35f));
-        ImGui::PushStyleColor(ImGuiCol_Separator, gui2::alpha(theme().palette.cardBorder, .25f));
-        const bool opened = ImGui::BeginPopupContextItem();
-        if (!opened) {
-            ImGui::PopStyleColor(2);
-            ImGui::PopStyleVar(3);
-            ImGui::PopFont();
-            return;
-        }
+        if (!beginCompactContextMenu()) return;
         const auto key = a.owner + "/" + a.name;
         if (a.explicitSelection && a.kind == projectOps::AddonEntry::Kind::External && !tagCache.count(key) && !tagFuture.valid()) {
             tagKey = key;
@@ -1019,11 +1122,7 @@ class HubApp : public App {
                 if (!a.pinned && ImGui::MenuItem(text("addons.update_now"))) addonAction([this, a](const auto& input) { return projectOps::refreshAddons(input, {a.name}, callback()); });
                 ImGui::Separator();
                 if (ImGui::MenuItem(text("addons.use_local"))) {
-                    dialogOpen = true;
-                    loadDialogAsync(text("addons.use_local_title"), "", {}, true, [this, a](const FileDialogResult& result) {
-                        dialogOpen = false;
-                        if (!result.success) return;
-                        auto path = pathToUtf8(result.filePath);
+                    chooseLocalFolder(text("addons.use_local_title"), [this, a](const std::string& path) {
                         addonAction([this, a, path](const auto& input) { return projectOps::setAddonLocal(input, a.name, path, callback()); });
                     });
                 }
@@ -1038,10 +1137,7 @@ class HubApp : public App {
             }
         }
         ImGui::EndDisabled();
-        ImGui::EndPopup();
-        ImGui::PopStyleColor(2);
-        ImGui::PopStyleVar(3);
-        ImGui::PopFont();
+        endCompactContextMenu(true);
     }
     void addonsCard() {
         beginCard("##addons", (std::max)(120.0f, ImGui::GetContentRegionAvail().y));
@@ -1117,14 +1213,7 @@ class HubApp : public App {
                 }
                 if (!a.explicitSelection) captionText(std::string(text("addons.via")) + joined(a.requiredBy));
                 if (a.kind == projectOps::AddonEntry::Kind::Local) {
-                    auto path = a.localPath;
-                    const float width = ImGui::GetContentRegionAvail().x;
-                    while (path.size() > 8 && ImGui::CalcTextSize(path.c_str()).x > width) {
-                        const auto mid = path.size() / 2;
-                        path.erase(mid, 1);
-                    }
-                    if (path != a.localPath && path.size() > 3) path.replace(path.size() / 2 - 1, 3, "...");
-                    ImGui::TextDisabled("%s", path.c_str());
+                    localPathText(a.localPath);
                 }
                 if (!a.explicitSelection) ImGui::Unindent(16);
                 ImGui::PopID();
