@@ -29,7 +29,7 @@ inline const char* text(const std::string& id) {
         {"monitor.copy_100", "100 lines"},
         {"monitor.copy_all", "All"},
         {"monitor.fps", "FPS (measured)"},
-        {"monitor.lowest_fps", "Min fps"},
+        {"monitor.average_fps", "fps avg"},
         {"monitor.queue", "Main-thread queue"},
         {"monitor.off", "MCP monitor is off"},
         {"monitor.connected", "Connected"},

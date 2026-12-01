@@ -19,6 +19,19 @@ struct MemoryHistory {
     std::deque<MemoryBucket> buckets;
     std::optional<double> firstSample, availableMB;
 };
+// Average fps for the run summary. Left out: samples in the first 2 s after the
+// first fps sample (startup), samples without maxFrameMs once the app has
+// reported it (minimized or otherwise suspended), and the single lowest sample
+// (e.g. the poll after a Windows window drag, which blocks the main thread).
+struct FpsAverage {
+    static constexpr double startupSeconds = 2.0;
+    double sum = 0, lowest = 0;
+    int count = 0;
+    std::optional<double> firstSampleTime;
+    bool frameTimeSeen = false;
+    void add(double time, std::optional<double> fps, bool hasMaxFrame);
+    std::optional<double> value() const; // nullopt: no valid sample
+};
 struct MemoryGrowthAlert { double windowMinutes, riseMB, mbPerMinute; std::optional<double> hoursToExhaust; };
 struct MonitorSnapshot {
     enum class State { Connecting, Connected, Unavailable, Exited };
@@ -31,7 +44,7 @@ struct MonitorSnapshot {
     std::optional<MemoryGrowthAlert> memoryGrowth;
     std::map<std::string, MonitorSeries> graphs;
     nlohmann::json values = nlohmann::json::array();
-    std::optional<double> queue, firstMemory, lastMemory, lowestFps, lastSample;
+    std::optional<double> queue, firstMemory, lastMemory, averageFps, lastSample;
     double elapsed = 0;
 };
 class RunMonitor {
@@ -53,6 +66,7 @@ private:
     std::thread worker_;
     MonitorSnapshot data_;
     MemoryHistory memoryHistory_;
+    FpsAverage fpsAverage_;
     int64_t pid_ = 0;
     int port_ = 0;
     std::string token_;

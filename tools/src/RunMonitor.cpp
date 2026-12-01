@@ -33,6 +33,22 @@ std::optional<double> monitorMemoryBytes(const Json& health, MonitorSnapshot::Me
     }
     return positive(kind == Kind::Private ? "privateBytes" : "rssBytes");
 }
+void FpsAverage::add(double time, std::optional<double> fps, bool hasMaxFrame) {
+    if (!fps) return;
+    if (hasMaxFrame) frameTimeSeen = true;
+    if (!firstSampleTime) firstSampleTime = time;
+    if (time - *firstSampleTime < startupSeconds) return;
+    if (frameTimeSeen && !hasMaxFrame) return;
+    lowest = count ? (std::min)(lowest, *fps) : *fps;
+    sum += *fps;
+    ++count;
+}
+std::optional<double> FpsAverage::value() const {
+    // Dropping the lowest needs enough samples left to stay an average.
+    if (count >= 3) return (sum - lowest) / (count - 1);
+    if (count > 0) return sum / count;
+    return std::nullopt;
+}
 void appendMonitorPoint(MonitorSeries& series, double time, std::optional<double> value) {
     series.push_back({time, value});
     while (!series.empty() && series.front().time < time - 120) series.pop_front();
@@ -193,7 +209,8 @@ bool RunMonitor::health(double time) {
         if (!data_.firstMemory) data_.firstMemory = memory;
         data_.lastMemory = memory;
     }
-    if (fps) data_.lowestFps = data_.lowestFps ? (std::min)(*fps, *data_.lowestFps) : *fps;
+    fpsAverage_.add(time, fps, data_.maxFrameMs.has_value());
+    data_.averageFps = fpsAverage_.value();
     if (verified_ && memory && fps) data_.lastSample = time;
     return verified_;
 }

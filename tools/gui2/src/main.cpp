@@ -1173,8 +1173,9 @@ class HubApp : public App {
                 if (runMonitor) {
                     const auto data = runMonitor->snapshot();
                     summary = formatElapsed(runSeconds) + " | " + sampleText(data.firstMemory)
-                        + " -> " + sampleText(data.lastMemory) + " MB | " + text("monitor.lowest_fps")
-                        + " " + sampleText(data.lowestFps);
+                        + " -> " + sampleText(data.lastMemory) + " MB";
+                    // No valid sample (e.g. ended during startup): no fps part at all.
+                    if (data.averageFps) summary += " | " + sampleText(data.averageFps) + " " + text("monitor.average_fps");
                 }
                 wrapped(summary);
             }

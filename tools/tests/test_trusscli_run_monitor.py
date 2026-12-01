@@ -139,6 +139,25 @@ int main() {
     assert(!monitorGrowthAlert(warmup, 180));
     auto gaps = history(180, [](int i) -> std::optional<double> { if (i >= 120 && i % 4 == 0) return {}; return 1000 + i * 2.; });
     assert(!monitorGrowthAlert(gaps, 180));
+    {
+        FpsAverage startupOnly;  // ended inside the startup window: no value
+        startupOnly.add(0, 10, true);
+        startupOnly.add(1.9, 60, true);
+        assert(!startupOnly.value());
+        FpsAverage run;
+        run.add(5, 15, false);   // first sample starts the startup window
+        run.add(6, 30, false);
+        run.add(7, 60, true);    // first sample past startup
+        run.add(8, 60, true);
+        run.add(9, 4.2, true);   // drag outlier: the single lowest is dropped
+        run.add(10, 60, false);  // minimized after maxFrameMs was seen: skipped
+        run.add(11, std::nullopt, true);
+        run.add(12, 62, true);
+        assert(run.value() && std::abs(*run.value() - (60 + 60 + 62) / 3.) < 1e-9);
+        FpsAverage legacy;       // TrussC without maxFrameMs: nothing is skipped
+        for (int i = 0; i <= 6; ++i) legacy.add(i, 50, false);
+        assert(legacy.value() == 50);
+    }
     auto owned = std::make_shared<RunMonitor>();
     auto second = std::make_shared<RunMonitor>();
     const auto options = prepareMonitor(owned);
@@ -218,7 +237,7 @@ int main() {
     assert(until([&] { return !monitor.snapshot().cpu.back().value; }));
     snapshot = monitor.snapshot();
     assert(snapshot.cpuSeen && !snapshot.maxFrameMs);
-    assert(snapshot.firstMemory == 10 && snapshot.lowestFps == 42.5 && snapshot.queue == 7);
+    assert(snapshot.firstMemory == 10 && (!snapshot.averageFps || *snapshot.averageFps == 42.5) && snapshot.queue == 7);
     assert(snapshot.graphs.at("wave").back().value == -2);
     assert(snapshot.values.at(0)["name"] == "scene");
     const auto statusStart = std::chrono::steady_clock::now();
@@ -244,7 +263,7 @@ int main() {
     monitor.finish();
     snapshot = monitor.snapshot();
     assert(snapshot.state == MonitorSnapshot::State::Exited);
-    assert(snapshot.firstMemory == 10 && snapshot.lastMemory == 10 && snapshot.lowestFps == 42.5);
+    assert(snapshot.firstMemory == 10 && snapshot.lastMemory == 10 && (!snapshot.averageFps || *snapshot.averageFps == 42.5));
     server.stop();
     listener.join();
     assert(rejected == 2 && accepted > 0);
