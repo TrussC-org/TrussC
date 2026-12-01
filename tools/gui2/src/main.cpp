@@ -486,6 +486,9 @@ class HubApp : public App {
         else rows = {{"", mac ? "⌘.  ⇧F5" : "Shift+F5"}};
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 4));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8, 2));
+        // Same light 1 px gray border as the secondary buttons (New..., Open...).
+        ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
+        ImGui::PushStyleColor(ImGuiCol_Border, gui2::alpha(theme().palette.cardBorder, .35f));
         if (ImGui::BeginTooltip()) {
             ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
             float labelWidth = 0;
@@ -500,7 +503,8 @@ class HubApp : public App {
             ImGui::PopFont();
             ImGui::EndTooltip();
         }
-        ImGui::PopStyleVar(2);
+        ImGui::PopStyleColor();
+        ImGui::PopStyleVar(3);
     }
     void shortcuts() {
         auto* state = ImGui::GetInputTextState(ImGui::GetActiveID());
@@ -758,8 +762,10 @@ class HubApp : public App {
             preferences["monitor"][project.path] = mcp;
             savePreferences();
         }
-        if (!inMonitor) {
-            const auto choices = graphicsChoices(graphicsPlatform());
+        const auto choices = graphicsChoices(graphicsPlatform());
+        // One backend (macOS: Metal) leaves nothing to choose, unless the project
+        // saved another platform's choice that should stay visible and fixable.
+        if (!inMonitor && (choices.size() > 1 || project.presets.graphics != "default")) {
             const auto displayName = [](std::string name) {
                 if (name == "d3d11") return std::string("D3D11");
                 if (name == "opengl") return std::string("OpenGL");
