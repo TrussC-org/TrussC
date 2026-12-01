@@ -30,6 +30,8 @@ int main(int argc, char** argv) {
             auto cache = projectOps::readRegistryCache();
             report = {{"count", cache.entries.size()}, {"mtime", cache.mtime.time_since_epoch().count()}, {"official", Json::array()}};
             for (const auto& entry : projectOps::officialAddons(input.tcRoot)) report["official"].push_back(entry.name);
+            report["cloned"] = Json::array();
+            for (const auto& entry : projectOps::clonedAddons(input.tcRoot)) report["cloned"].push_back(entry.name);
         } else {
             projectOps::Result result;
             if (mode == "refresh-registry") result = projectOps::refreshRegistry();

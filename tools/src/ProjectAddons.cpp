@@ -515,11 +515,31 @@ vector<RegistryEntry> officialAddons(const string& tcRoot) {
     return result;
 }
 
+vector<RegistryEntry> clonedAddons(const string& tcRoot) {
+    vector<RegistryEntry> result;
+    auto root = fs::path(tcRoot) / "addons";
+    if (!fs::is_directory(root)) return result;
+    for (const auto& dir : fs::directory_iterator(root)) {
+        if (!dir.is_directory() || !fs::exists(dir.path() / ".git")) continue;
+        auto meta = readJson(dir.path() / "addon.json");
+        meta["name"] = dir.path().filename().string();
+        auto parsed = parseRegistry(Json{{"addons", Json::array({meta})}}.dump());
+        if (!parsed.empty()) result.push_back(std::move(parsed.front()));
+    }
+    sort(result.begin(), result.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
+    return result;
+}
+
 vector<AddonEntry> listAddons(const string& project, const string& tcRoot) {
     vector<string> missing;
     auto paths = resolveAddons(project, tcRoot, false, registryAddonLookup(), nullptr, &missing, true);
     set<string> explicitNames;
-    for (const auto& line : readProjectAddons(project)) explicitNames.insert(addonVersions::parse(line).name);
+    set<string> plainNames;
+    for (const auto& line : readProjectAddons(project)) {
+        auto selection = addonVersions::parse(line);
+        explicitNames.insert(selection.name);
+        if (selection.owner.empty() && selection.ref.empty()) plainNames.insert(selection.name);
+    }
     auto presets = readJson(fs::path(project) / "CMakePresets.json");
     auto vendor = presets.value("vendor", Json::object()).value("trussc", Json::object());
     auto locals = vendor.value("addonLocalPaths", Json::object());
@@ -554,6 +574,13 @@ vector<AddonEntry> listAddons(const string& project, const string& tcRoot) {
             break;
         }
         entry.kind = bundled ? AddonEntry::Kind::Official : AddonEntry::Kind::External;
+        auto selectedPath = paths.find(spec.name);
+        // A plain name resolved to a git clone in TrussC/addons: nothing updates
+        // it automatically, so it is not "latest".
+        const bool clonedHere = plainNames.count(spec.name) && selectedPath != paths.end()
+            && fs::path(selectedPath->second).lexically_normal() == installed.lexically_normal()
+            && fs::exists(installed / ".git");
+        if (clonedHere) entry.kind = AddonEntry::Kind::Cloned;
         if (locals.contains(spec.name)) {
             entry.kind = AddonEntry::Kind::Local;
             entry.localPath = locals.at(spec.name).get<string>();

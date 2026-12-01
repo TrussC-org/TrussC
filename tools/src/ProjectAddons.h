@@ -33,7 +33,7 @@ struct RegistryList {
     std::filesystem::file_time_type mtime{};
 };
 struct AddonEntry {
-    enum class Kind { Official, External, Local };
+    enum class Kind { Official, External, Local, Cloned };
     enum class State { Ready, NotDownloaded, Missing };
     std::string name, owner, ref, displayRef, resolvedCommit, localPath, path;
     Kind kind = Kind::External;
@@ -49,6 +49,7 @@ std::vector<AddonEntry> listAddons(const std::string& project, const std::string
 RegistryList readRegistryCache();
 Result refreshRegistry(const LogCallback& log = {});
 std::vector<RegistryEntry> officialAddons(const std::string& tcRoot);
+std::vector<RegistryEntry> clonedAddons(const std::string& tcRoot);
 // CLI compatibility: --cached prefers existing bytes, otherwise fetches silently.
 std::vector<RegistryEntry> fetchRegistry(bool allowStaleCache = false);
 addonVersions::Lookup registryAddonLookup();

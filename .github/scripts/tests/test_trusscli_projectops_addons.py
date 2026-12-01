@@ -92,6 +92,16 @@ class AddonOperationTests(unittest.TestCase):
         self.assertEqual((external["owner"], external["ref"], external["displayRef"]), ("alice", "v1", "v1"))
         self.assertEqual(external["commit"], self.addon_initial)
 
+    def test_cloned_addon_is_listed_offline(self):
+        clone = self.source / "addons/tcxPrivate"
+        (clone / ".git").mkdir(parents=True)
+        (self.project / "addons.make").write_text("tcxPrivate\n")
+        self.env["GIT_ALLOW_PROTOCOL"] = ""
+        report = self.operate("registry")
+        self.assertEqual(report["cloned"], ["tcxPrivate"])
+        self.assertNotIn("tcxPrivate", report["official"])
+        self.assertEqual((self.rows()["tcxPrivate"]["kind"], self.rows()["tcxPrivate"]["state"]), (3, 0))
+
     def test_ref_local_remove_round_trips(self):
         self.operate("add", "alice/tcxFixture")
         self.assertFalse(self.rows()["tcxFixture"]["pinned"])
