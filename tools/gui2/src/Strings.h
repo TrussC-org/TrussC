@@ -47,6 +47,7 @@ inline const char* text(const std::string& id) {
         {"monitor.running", "App running"},
         {"monitor.running_time", "Running - {elapsed}"},
         {"monitor.progress", "{compiledFiles} / {totalFiles} files"},
+        {"monitor.progress_percent", "{percent}% · {compiledFiles} files compiled"},
         {"monitor.wait", "Keep waiting"},
         {"monitor.waiting", "Waiting for app to exit"},
         {"monitor.run_time", "Run time: "},

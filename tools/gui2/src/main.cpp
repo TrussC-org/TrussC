@@ -15,6 +15,8 @@
 #include <mutex>
 #include <memory>
 #include <cstdlib>
+#include <cstring>
+#include <vector>
 #include <utility>
 
 using namespace tc;
@@ -1119,12 +1121,24 @@ class HubApp : public App {
             ImGui::EndDisabled();
         }
         if (operation.valid() && cancel && current == projectOps::OperationPhase::Building && !cancel->stopRequested()) {
-            if (progress.totalFiles > 0) {
-                std::string counts = text("monitor.progress");
-                counts.replace(counts.find("{compiledFiles}"), 15, std::to_string(progress.compiledFiles));
-                counts.replace(counts.find("{totalFiles}"), 12, std::to_string(progress.totalFiles));
+            // Follow the build tool's own percent, as the CLI's dots do: an
+            // incremental build compiles a few of totalFiles, so a file ratio
+            // would sit near zero until the end. The file ratio is only the
+            // fallback for tools without a percent (Xcode).
+            const bool toolPercent = progress.percent >= 0;
+            if (toolPercent || progress.totalFiles > 0) {
+                std::string counts = text(toolPercent ? "monitor.progress_percent" : "monitor.progress");
+                const auto fill = [&](const char* key, long value) {
+                    const auto at = counts.find(key);
+                    if (at != std::string::npos) counts.replace(at, std::strlen(key), std::to_string(value));
+                };
+                fill("{percent}", progress.percent);
+                fill("{compiledFiles}", progress.compiledFiles);
+                fill("{totalFiles}", progress.totalFiles);
+                const float fraction = toolPercent ? progress.percent / 100.0f
+                                                   : float(progress.compiledFiles) / float(progress.totalFiles);
                 ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 5.0f);
-                ImGui::ProgressBar((std::min)(1.0f, float(progress.compiledFiles) / float(progress.totalFiles)), ImVec2(-1, 10), "");
+                ImGui::ProgressBar((std::min)(1.0f, fraction), ImVec2(-1, 10), "");
                 ImGui::PopStyleVar();
                 captionText(counts);
             } else {

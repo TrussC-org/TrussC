@@ -268,7 +268,7 @@ BuildOutputFilter::BuildOutputFilter(ostream& screen, ostream* log, const Option
     : screen_(screen), log_(log), options_(options) {}
 
 void BuildOutputFilter::notifyProgress() {
-    if (options_.progress) options_.progress({compiled_, options_.totalFiles, firstError_, firstErrorLocation_});
+    if (options_.progress) options_.progress({compiled_, options_.totalFiles, percent_, firstError_, firstErrorLocation_});
 }
 
 void BuildOutputFilter::begin() {
@@ -357,13 +357,17 @@ void BuildOutputFilter::handleLine(string line) {
     if (startsWith(plain, "-- ")) {
         hidden = true;
     } else if (options_.phase == Phase::Build) {
+        bool percentRose = false;
         if (prefixed) {
             sawPercent_ = true;
             advanceProgressTo(percent);
+            percentRose = percent > percent_;
+            percent_ = max(percent_, percent);
         }
         if (prefixed && isBuildingObject(rest)) {
             ++compiled_;
             notifyProgress();
+            percentRose = false;
             hidden = true;
         } else if (prefixed && ninja) {
             // Every Ninja status line ("[3/56] <step>", "[0/2] Re-checking
@@ -383,6 +387,8 @@ void BuildOutputFilter::handleLine(string line) {
             hidden = true;
             if (!sawPercent_) dot();
         }
+        // Link, shader and other non-compile steps move the percent too.
+        if (percentRose) notifyProgress();
     }
     if (startsWith(rest, "Built target ") || startsWith(rest, "Scanning dependencies")) hidden = true;
     if (options_.phase == Phase::Build &&

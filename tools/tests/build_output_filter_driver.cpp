@@ -21,10 +21,12 @@ int main(int argc, char** argv) {
     int exitCode = 0;
     double seconds = 0;
     size_t chunk = 0;
+    bool percentEvents = false;  // prefix each event row with "p<percent> "
     for (int i = 1; i < argc; ++i) {
         const string a = argv[i];
         auto next = [&]() { return i + 1 < argc ? string(argv[++i]) : string(); };
         if (a == "--events") eventsFile = next();
+        else if (a == "--events-percent") percentEvents = true;
         else if (a == "--project") options.project = next();
         else if (a == "--total") options.totalFiles = atol(next().c_str());
         else if (a == "--verbose") options.verbose = true;
@@ -43,6 +45,7 @@ int main(int argc, char** argv) {
     if (!eventsFile.empty()) {
         events.open(eventsFile);
         options.progress = [&](const BuildOutputFilter::Progress& progress) {
+            if (percentEvents) events << "p" << progress.percent << " ";
             events << progress.compiledFiles << "/" << progress.totalFiles << "|"
                    << progress.firstErrorLocation << "|" << progress.firstError << '\n';
         };

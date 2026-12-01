@@ -44,6 +44,9 @@ public:
     struct Progress {
         long compiledFiles = 0;
         long totalFiles = -1;
+        // The build tool's own percent (Ninja [n/total], Make [ NN%]), the same
+        // number the CLI's dots follow; -1 when the tool reports none (Xcode).
+        int percent = -1;
         std::string firstError; // Original diagnostic, including its full location.
         std::string firstErrorLocation;
     };
@@ -102,6 +105,7 @@ private:
     int presetBlock_ = 0;           // CMake's "Preset ... variables:" block: 1 after the header, 2 in the body
     bool sawPercent_ = false;       // progress is read from the build tool, not counted
     long compiled_ = 0;
+    int percent_ = -1;              // highest build-tool percent seen; -1 = none
     Diagnostics diag_;
     Failure failure_;
     std::string firstError_, firstErrorLocation_;

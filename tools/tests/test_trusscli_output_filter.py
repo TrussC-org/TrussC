@@ -84,6 +84,21 @@ class FilterTests(unittest.TestCase):
         self.assertEqual(rows[1], "1/-1||")
         self.assertIn("1/-1|C:\\project\\main.cpp(23,7)|", rows[2])
 
+    def test_structured_percent_follows_the_build_tool_on_incremental_builds(self):
+        # An incremental Ninja build compiles 2 of 52 files: the GUI bar follows
+        # Ninja's [n/total] like the CLI's dots, not compiledFiles / totalFiles.
+        events = Path(self.scratch) / "events.txt"
+        source = ("[1/6] Re-checking globbed directories...\n"
+                  "[2/6] Building CXX object CMakeFiles/app.dir/src/tcApp.cpp.o\n"
+                  "[3/6] Building CXX object CMakeFiles/app.dir/src/main.cpp.o\n"
+                  "[4/6] Generating resources\n"
+                  "[4/6] Generating resources\n"
+                  "[6/6] Linking CXX executable app\n")
+        self.screen(source, "--total", "52", "--events", str(events), "--events-percent")
+        rows = events.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(rows, ["p-1 0/52||", "p16 0/52||", "p33 1/52||", "p50 2/52||",
+                                "p66 2/52||", "p100 2/52||"])
+
     # --- progress ----------------------------------------------------------
 
     def test_make_progress_is_a_dot_per_5_percent(self):
