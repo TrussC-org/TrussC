@@ -35,6 +35,25 @@ string findCMake() {
     return "cmake";
 }
 
+// cmake.exe ships inside the Visual Studio install
+// (Common7\IDE\CommonExtensions\Microsoft\CMake), not on the system PATH, so a
+// trusscli or GUI started outside a developer prompt cannot spawn `cmake`.
+// SearchPath instead of `where`: a GUI-subsystem caller must not spawn a shell.
+void ensureCMakeOnPath() {
+#ifdef _WIN32
+    char found[MAX_PATH];
+    if (SearchPathA(nullptr, "cmake.exe", nullptr, MAX_PATH, found, nullptr)) return;
+    for (const auto& vs : VsDetector::detectInstalledVersions()) {
+        if (vs.cmakePath.empty() || !fs::exists(vs.cmakePath)) continue;
+        const string binDir = fs::path(vs.cmakePath).parent_path().string();
+        const char* current = getenv("PATH");
+        const string path = binDir + ";" + (current ? current : "");
+        _putenv_s("PATH", path.c_str());
+        return;
+    }
+#endif
+}
+
 // Re-pin the Visual Studio toolchain in CMakePresets.json after Visual Studio
 // changed (#357): detect VS again and replace only the "windows" preset's
 // CMAKE_MAKE_PROGRAM and INCLUDE / LIB / PATH. The targets, web backend, IDE

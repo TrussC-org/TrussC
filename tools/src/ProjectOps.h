@@ -130,6 +130,10 @@ void collectAddonDependencies(const std::string& root, const std::string& name,
 std::vector<std::pair<std::string, std::filesystem::path>> projectAddonDirs(
     const std::string& project, const std::string& root);
 std::string findCMake();
+// Windows: when cmake is not on PATH, prepend the newest Visual Studio's bundled
+// cmake bin dir to this process's PATH (inherited by every child). Call once at
+// startup from each entry point. No-op elsewhere or when cmake already resolves.
+void ensureCMakeOnPath();
 std::string detectProjectRoot(const std::string& startPath = "");
 std::string detectTcRoot(const std::filesystem::path& executablePath);
 addonVersions::Paths resolveAddons(const std::string& project, const std::string& root,
