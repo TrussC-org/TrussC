@@ -934,15 +934,16 @@ class HubApp : public App {
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8, 2));
         ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
         ImGui::PushStyleColor(ImGuiCol_Border, gui2::alpha(theme().palette.cardBorder, .35f));
+        ImGui::PushStyleColor(ImGuiCol_Separator, gui2::alpha(theme().palette.cardBorder, .25f));
         const bool opened = ImGui::BeginPopupContextItem();
         if (!opened) {
-            ImGui::PopStyleColor();
+            ImGui::PopStyleColor(2);
             ImGui::PopStyleVar(3);
             ImGui::PopFont();
             return;
         }
         const auto key = a.owner + "/" + a.name;
-        if ((a.kind == projectOps::AddonEntry::Kind::External || a.kind == projectOps::AddonEntry::Kind::Local) && !tagCache.count(key) && !tagFuture.valid()) {
+        if (a.explicitSelection && a.kind == projectOps::AddonEntry::Kind::External && !tagCache.count(key) && !tagFuture.valid()) {
             tagKey = key;
             tagFuture = std::async(std::launch::async, [a] { return projectOps::listAddonTags(a.owner, a.name); });
         }
@@ -960,6 +961,10 @@ class HubApp : public App {
                 ImGui::MenuItem(text("addons.version_follows"), nullptr, false, false);
             } else if (a.kind == projectOps::AddonEntry::Kind::Cloned) {
                 if (!a.path.empty() && ImGui::MenuItem(text("addons.open_folder"))) open();
+            } else if (a.kind == projectOps::AddonEntry::Kind::Local) {
+                // A local folder overrides any version: only undo it or open it.
+                if (ImGui::MenuItem(text("addons.stop_local"))) addonAction([this, a](const auto& input) { return projectOps::setAddonLocal(input, a.name, "", callback()); });
+                if (!a.path.empty() && fs::exists(utf8ToPath(a.path)) && ImGui::MenuItem(text("addons.open_folder"))) open();
             } else {
                 if (!a.pinned && !a.resolvedCommit.empty() && ImGui::MenuItem((std::string(text("addons.pin_current")) + a.resolvedCommit.substr(0, 7) + ")").c_str()))
                     addonAction([this, a](const auto& input) { return projectOps::setAddonRef(input, a.name, a.resolvedCommit, callback()); });
@@ -992,7 +997,6 @@ class HubApp : public App {
                         addonAction([this, a, path](const auto& input) { return projectOps::setAddonLocal(input, a.name, path, callback()); });
                     });
                 }
-                if (a.kind == projectOps::AddonEntry::Kind::Local && ImGui::MenuItem(text("addons.stop_local"))) addonAction([this, a](const auto& input) { return projectOps::setAddonLocal(input, a.name, "", callback()); });
                 if (!a.path.empty() && fs::exists(utf8ToPath(a.path)) && ImGui::MenuItem(text("addons.open_folder"))) open();
             }
             ImGui::Separator();
@@ -1005,24 +1009,40 @@ class HubApp : public App {
         }
         ImGui::EndDisabled();
         ImGui::EndPopup();
-        ImGui::PopStyleColor();
+        ImGui::PopStyleColor(2);
         ImGui::PopStyleVar(3);
         ImGui::PopFont();
     }
     void addonsCard() {
         beginCard("##addons", (std::max)(120.0f, ImGui::GetContentRegionAvail().y));
+        // The Add/Done button sits on the header row, right-aligned and centred on
+        // the label (sectionHeader ends its own line).
+        const auto headerPos = ImGui::GetCursorScreenPos();
         sectionHeader("addons.title");
-        ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - secondaryWidth(picker ? "addons.done" : "addons.add"));
+        const float belowHeader = ImGui::GetCursorPosY();
+        const float headerHeight = ImGui::GetCursorScreenPos().y - headerPos.y - ImGui::GetStyle().ItemSpacing.y;
+        const float addWidth = secondaryWidth(picker ? "addons.done" : "addons.add");
+        ImGui::SetCursorScreenPos(ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - addWidth,
+            headerPos.y + (headerHeight - ImGui::GetFrameHeight()) * .5f));
         ImGui::BeginDisabled(busy());
         if (button(picker ? "addons.done" : "addons.add")) {
             picker = !picker;
             focusSearch = picker;
             confirmation.reset();
+            if (picker) {
+                // Rescan on every open: an addon cloned into TrussC/addons a moment
+                // ago appears after closing and reopening the picker.
+                const auto frameworkRoot = project.root.empty() ? root : project.root;
+                official = projectOps::officialAddons(frameworkRoot);
+                clones = projectOps::clonedAddons(frameworkRoot);
+                registry = projectOps::readRegistryCache();
+            }
             if (picker && !registryFuture.valid() && (registry.mtime == fs::file_time_type{} || fs::file_time_type::clock::now() - registry.mtime > std::chrono::hours(24))) {
                 registryFuture = std::async(std::launch::async, [] { return projectOps::refreshRegistry(); });
             }
         }
         ImGui::EndDisabled();
+        ImGui::SetCursorPosY((std::max)(belowHeader, ImGui::GetCursorPosY()));
         if (picker && ImGui::IsKeyPressed(ImGuiKey_Escape)) {
             picker = false;
             confirmation.reset();
@@ -1050,16 +1070,23 @@ class HubApp : public App {
                 addonMenu(a);
                 if (ImGui::IsItemHovered() && !a.description.empty()) ImGui::SetTooltip("%s", a.description.c_str());
                 if (!a.supportedHere || !a.explicitSelection) ImGui::PopStyleColor();
-                ImGui::SameLine();
+                // Everything after the name stays on its line; an Official addon
+                // has nothing more, so its row must not leave a SameLine pending.
+                std::string kindChip;
+                if (a.kind == projectOps::AddonEntry::Kind::Local) kindChip = text("addons.local");
+                else if (a.kind == projectOps::AddonEntry::Kind::Cloned) kindChip = text("addons.clone");
+                else if (a.kind == projectOps::AddonEntry::Kind::External) kindChip = a.pinned ? a.displayRef : text("addons.latest");
+                const bool stateChip = a.state != projectOps::AddonEntry::State::Ready;
                 if (!a.supportedHere) {
+                    ImGui::SameLine();
                     ImGui::TextColored(theme().palette.warning, "!");
                     if (ImGui::IsItemHovered()) ImGui::SetTooltip(text("addons.unsupported"), graphicsPlatform().c_str(), joined(a.platforms).c_str());
-                    ImGui::SameLine();
                 }
-                if (a.kind == projectOps::AddonEntry::Kind::Local) chip(text("addons.local"));
-                else if (a.kind == projectOps::AddonEntry::Kind::Cloned) chip(text("addons.clone"));
-                else if (a.kind == projectOps::AddonEntry::Kind::External) chip(a.pinned ? a.displayRef : text("addons.latest"));
-                if (a.state != projectOps::AddonEntry::State::Ready) {
+                if (!kindChip.empty()) {
+                    ImGui::SameLine();
+                    chip(kindChip);
+                }
+                if (stateChip) {
                     ImGui::SameLine();
                     chip(a.state == projectOps::AddonEntry::State::Missing ? text("addons.missing") : text("addons.not_downloaded"), a.state == projectOps::AddonEntry::State::Missing ? 2 : 1);
                 }
@@ -1133,6 +1160,8 @@ class HubApp : public App {
                 draw->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + height), ImGui::GetColorU32(gui2::alpha(theme().palette.labelBg, hovered ? .55f : .25f)), 5.0f);
                 ImGui::SetCursorScreenPos(ImVec2(pos.x + 8, pos.y + 5));
                 ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+                // A group keeps every line at the card's inner left edge.
+                ImGui::BeginGroup();
                 if (unsupported) ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.textDim);
                 wrapped(entry.name, false, width - 32, true);
                 ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
@@ -1149,6 +1178,7 @@ class HubApp : public App {
                 ImGui::PopStyleColor();
                 ImGui::PopFont();
                 if (unsupported) ImGui::PopStyleColor();
+                ImGui::EndGroup();
                 ImGui::PopStyleVar();
                 if (added) {
                     const float x = pos.x + width - 20;
@@ -1157,7 +1187,12 @@ class HubApp : public App {
                     draw->AddLine(ImVec2(x, y), ImVec2(x + 4, y + 4), color, 2.0f);
                     draw->AddLine(ImVec2(x + 4, y + 4), ImVec2(x + 11, y - 4), color, 2.0f);
                 }
-                ImGui::SetCursorScreenPos(ImVec2(pos.x, pos.y + height + 3));
+                // Close the card with a real item (ImGui rejects a bare cursor move
+                // at the end of a window): a 3 px gap below the card.
+                ImGui::SetCursorScreenPos(ImVec2(pos.x, pos.y + height));
+                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 3));
+                ImGui::Dummy(ImVec2(width, 0));
+                ImGui::PopStyleVar();
                 if (clicked) {
                     if (local) addSelection(entry.name);
                     else confirmation = entry;
