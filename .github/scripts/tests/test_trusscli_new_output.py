@@ -110,15 +110,18 @@ class NewOutputTests(OutputFixture):
         notice = ('-- [withAndroid] Android SDK build-tools not found — '
                   'APK packaging disabled (build .so only)')
         fake = self.base / 'fake-bin/cmake'
-        fake.write_text(FAKE + f"echo '{notice}'\necho '-- Looking for X - not found'\n",
-                        encoding='utf-8')
+        default_state = '-- [tcxLua] LuaJIT disabled (by default)'
+        fake.write_text(FAKE + f"echo '{notice}'\necho '-- Looking for X - not found'\n"
+                        f"echo '{default_state}'\n", encoding='utf-8')
         result = self.cli('new', 'withAndroid', '--android')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn(notice + '\n', result.stdout)
         self.assertNotIn('-- Looking for X - not found', result.stdout)
+        self.assertNotIn(default_state, result.stdout)
         log = (self.base / 'withAndroid/build-linux/build.log').read_text(encoding='utf-8')
         self.assertIn(notice, log)
         self.assertIn('-- Looking for X - not found', log)
+        self.assertIn(default_state, log)
 
     def test_next_preserves_path_and_shell_quoting(self):
         for path, quoted in [('apps/plain', 'apps/plain'), ('apps/with space', "'apps/with space'"),
