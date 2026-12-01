@@ -2559,6 +2559,12 @@ void sokolLog(const char* tag, uint32_t logLevel, uint32_t logItem,
                     NonBlocking() { logNonBlocking = true; }
                     ~NonBlocking() { logNonBlocking = false; }
                 } nonBlocking;
+                if (tag && std::strcmp(tag, "sapp") == 0 &&
+                    logItem == SAPP_LOGITEM_VULKAN_NO_SUITABLE_PHYSICAL_DEVICE_FOUND) {
+                    logError("Vulkan") << "No GPU/driver meets the Vulkan backend requirements: Vulkan 1.3, "
+                        "VK_KHR_swapchain, VK_EXT_descriptor_buffer, and a graphics/compute/transfer queue "
+                        "with surface presentation support; run `trusscli update --graphics default`, then rebuild.";
+                }
                 getLogger().log(LogLevel::Fatal,
                                 sokolLogMessage(tag, logItem, message, lineNr));
             } else {

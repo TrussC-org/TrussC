@@ -693,6 +693,29 @@ static void testPanicForwards() {
     error_code ec;
     fs::remove(log, ec);
     fs::remove(err, ec);
+
+    // Both release (no text) and debug messages must select by item id.
+    for (const char* message : {static_cast<const char*>(nullptr), "device selection failed"}) {
+        const int vkStatus = runChild([&] {
+            redirectStderr(err);
+            setSystemLogLevel(LogLevel::Silent);
+            getLogger().setLogFile(log);
+            internal::sokolLog("sapp", 0, SAPP_LOGITEM_VULKAN_NO_SUITABLE_PHYSICAL_DEVICE_FOUND,
+                               message, 123, nullptr, nullptr);
+        });
+        const vector<string> vkLines = readLines(log);
+        const string expected = "[Vulkan] No GPU/driver meets the Vulkan backend requirements: Vulkan 1.3, "
+            "VK_KHR_swapchain, VK_EXT_descriptor_buffer, and a graphics/compute/transfer queue "
+            "with surface presentation support; run `trusscli update --graphics default`, then rebuild.";
+        check("Vulkan panic: one actionable Error precedes the original Fatal",
+              vkLines.size() == 2 && vkLines[0].find("] [ERROR] " + expected) != string::npos &&
+              vkLines[1].find("] [FATAL] " + internal::sokolLogMessage("sapp",
+                  SAPP_LOGITEM_VULKAN_NO_SUITABLE_PHYSICAL_DEVICE_FOUND, message, 123)) != string::npos);
+        check("Vulkan panic: sokol still aborts", abortedWithSigabrt(vkStatus) &&
+              readText(err).find("ABORTING because of [panic]") != string::npos);
+        fs::remove(log, ec);
+        fs::remove(err, ec);
+    }
 }
 
 // Another thread holds the Logger's lock (its file sink blocks writing a
