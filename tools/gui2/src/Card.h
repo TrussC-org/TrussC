@@ -21,8 +21,14 @@ inline bool beginCard(const char* id, float height = 0, ImGuiChildFlags extra = 
     ImGui::BeginChild(id, ImVec2(0, height), flags);
     return true;
 }
+// trailingGap leaves exactly shape.sectionGap below the card (the window margin).
 inline void endCard(bool trailingGap = true) {
+    const float spacing = ImGui::GetStyle().ItemSpacing.y;
+    // EndChild advances the parent cursor by ItemSpacing.y, and the Dummy below
+    // adds it once more; zero the first so the gap is not sectionGap + spacing.
+    if (trailingGap) ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 0));
     ImGui::EndChild();
+    if (trailingGap) ImGui::PopStyleVar();
     ImGui::PopStyleVar(3);
     ImGui::PopStyleColor(2);
     if (theme().shape.cardShadow) {
@@ -33,7 +39,7 @@ inline void endCard(bool trailingGap = true) {
             ImGui::GetColorU32(theme().palette.shadow), theme().shape.childRounding);
         ImGui::GetWindowDrawList()->ChannelsMerge();
     }
-    if (trailingGap) ImGui::Dummy(ImVec2(0, theme().shape.sectionGap - ImGui::GetStyle().ItemSpacing.y));
+    if (trailingGap) ImGui::Dummy(ImVec2(0, (std::max)(0.0f, theme().shape.sectionGap - spacing)));
 }
 inline void sectionHeader(const char* id) {
     const auto& t = theme();

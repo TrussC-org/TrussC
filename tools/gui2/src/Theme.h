@@ -7,7 +7,7 @@ struct Shape {
     float windowRounding, childRounding, frameRounding, insetRounding, grabRounding, popupRounding;
     float childBorder, frameBorder, popupBorder;
     ImVec2 windowPadding, cardPadding, framePadding, itemSpacing;
-    float sectionGap, headerScale, captionScale, titleScale, graphLabelScale;
+    float sectionGap, headerScale, captionScale, titleScale, graphLabelScale; // sectionGap: between stacked cards, = windowPadding.x
     bool cardShadow;
     ImVec2 shadowOffset;
     float primaryShadow, secondaryShadow;
@@ -26,7 +26,7 @@ struct Palette {
 struct Theme { Shape shape; Palette palette; };
 inline const Shape shapeToyWhite = {
     0, 16, 12, 10, 8, 14, 2, 2, 2,
-    {16,14}, {16,14}, {12,5}, {10,10}, 18, .8f, .8f, 1.3f, .68f, true, {0,4}, 3, 0
+    {16,14}, {16,14}, {12,5}, {10,10}, 16, .8f, .8f, 1.3f, .68f, true, {0,4}, 3, 0
 };
 inline const Shape shapeTamagotchi = {
     0, 22, 18, 14, 10, 18, 3, 3, 3,
