@@ -648,8 +648,10 @@ AddonTagsResult listAddonTags(const string& owner, const string& name, const Log
         }
         if (url.front() == '-') throw runtime_error("invalid addon repository URL");
         string output;
+        ProcessOptions options;
+        options.environment["GIT_TERMINAL_PROMPT"] = "0";
         auto process = runProcess({"git", "ls-remote", "--tags", "--refs", "--", url},
-            [&](const char* data, size_t size) { output.append(data, size); });
+            [&](const char* data, size_t size) { output.append(data, size); }, options);
         if (process.exitCode != 0) throw runtime_error("could not list addon tags: " + output);
         istringstream lines(output);
         string commit, tag;

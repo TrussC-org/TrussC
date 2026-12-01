@@ -2,6 +2,8 @@
 #include <tcxImGui.h>
 #include <imgui/imgui_internal.h>
 #include "ProjectHub.h"
+#include "ProjectAddons.h"
+#include <ctime>
 #include "RunMonitor.h"
 #include "GeneratedFile.h"
 #include "Strings.h"
@@ -299,11 +301,39 @@ class HubApp : public App {
     std::future<projectOps::Result> operation; // Join before releasing its handle/log state.
     std::string createdPath;
     bool graphicsUpdate = false, graphicsSdkWarning = false;
+    std::vector<projectOps::AddonEntry> addons, beforeAdd;
+    std::vector<projectOps::RegistryEntry> official;
+    projectOps::RegistryList registry;
+    bool picker = false, focusSearch = false, addonOperation = false, registryOperation = false, addingAddon = false;
+    char addonSearch[256] = {};
+    std::optional<projectOps::RegistryEntry> confirmation;
+    std::string tagKey, tagError;
+    std::vector<std::string> tags;
+    std::future<projectOps::AddonTagsResult> tagFuture;
+    bool inlineOperation = false;
+    bool clearInlineLog = false;
+    enum class Presentation { Monitor, Inline };
+    void reloadAddons() {
+        try { addons = projectOps::listAddons(project.path, project.root.empty() ? root : project.root); }
+        catch (const std::exception& e) { error(e.what()); }
+    }
+    void addonAction(std::function<projectOps::Result(const projectOps::UpdateInput&)> action) {
+        useFallback();
+        auto input = updateInput();
+        addonOperation = true;
+        status = text("addons.updating");
+        start([action, input] { return action(input); }, Presentation::Inline);
+    }
+
 
     bool busy() const { return operation.valid() || dialogOpen; }
     void log(const std::string& message, projectOps::MessageKind kind = projectOps::MessageKind::Log) {
         logNotice("trusscli-gui2") << message;
         std::lock_guard<std::mutex> lock(logMutex);
+        if (clearInlineLog) {
+            details.clear();
+            clearInlineLog = false;
+        }
         details += message;
         if (kind != projectOps::MessageKind::Output && kind != projectOps::MessageKind::ErrorOutput) details += "\n";
         trimLogFront(details, logMaxBytes, logKeepBytes);
@@ -329,6 +359,12 @@ class HubApp : public App {
         auto selected = projectHub::inspect(path, root);
         if (!selected.error.empty()) { error(pathToUtf8(path) + "\n" + selected.error); return; }
         project = std::move(selected);
+        picker = false;
+        confirmation.reset();
+        tagKey.clear();
+        reloadAddons();
+        official = projectOps::officialAddons(project.root.empty() ? root : project.root);
+        registry = projectOps::readRegistryCache();
         for (const auto& message : project.diagnostics) log(message);
         hubDiagnostic.clear();
         for (const auto& message : project.diagnostics) {
@@ -394,28 +430,34 @@ class HubApp : public App {
     projectOps::LogCallback callback() {
         return [this](const std::string& message, projectOps::MessageKind kind) { log(message, kind); };
     }
-    void start(std::function<projectOps::Result()> action) {
+    void start(std::function<projectOps::Result()> action, Presentation presentation = Presentation::Monitor) {
+        inlineOperation = presentation == Presentation::Inline;
         failed = false;
         updateAdvice = {};
         forceDeclined = false;
         hubDiagnostic.clear();
         operationStarted = std::chrono::steady_clock::now();
         queueSince.reset();
-        monitor = true;
-        home = false;
-        followLatest = true;
-        consoleBytes = 0;
-        consoleScrollY = 0;
-        consoleScrollMaxY = 0;
-        {
+        if (!inlineOperation) {
+            monitor = true;
+            home = false;
+            followLatest = true;
+            consoleBytes = 0;
+            consoleScrollY = 0;
+            consoleScrollMaxY = 0;
+            {
+                std::lock_guard<std::mutex> lock(logMutex);
+                details.clear();
+                ++logRevision;
+                buildProgress = {};
+                phase = projectOps::OperationPhase::Building;
+                runStarted.reset();
+                runSeconds = 0;
+                ranApp = false;
+            }
+        } else {
             std::lock_guard<std::mutex> lock(logMutex);
-            details.clear();
-            ++logRevision;
-            buildProgress = {};
-            phase = projectOps::OperationPhase::Building;
-            runStarted.reset();
-            runSeconds = 0;
-            ranApp = false;
+            clearInlineLog = true;
         }
         operation = std::async(std::launch::async, [action] {
             try { return action(); }
@@ -543,6 +585,11 @@ class HubApp : public App {
         }
         ImGui::PopStyleColor(2);
         ImGui::PopStyleVar(3);
+        if (!hubWarning) {
+            ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.accentText);
+            if (ImGui::TextLink(text("hub.last_log"))) monitor = true;
+            ImGui::PopStyleColor();
+        }
         if (updateAdvice) recovery();
     }
     void card() {
@@ -801,7 +848,7 @@ class HubApp : public App {
                         graphicsUpdate = true;
                         graphicsSdkWarning = choice == "vulkan" && graphicsPlatform() == "Windows" && !hasVulkanSdk();
                         status = text("update.status");
-                        start([this, input] { return projectOps::update(input, callback()); });
+                        start([this, input] { return projectOps::update(input, callback()); }, Presentation::Inline);
                     }
                     if (selected) ImGui::SetItemDefaultFocus();
                 }
@@ -842,11 +889,259 @@ class HubApp : public App {
             ImGui::PopStyleColor();
             ImGui::PopFont();
         }
-        if (!inMonitor) { endCard(); return; }
+        if (!inMonitor) {
+            endCard();
+            return;
+        }
         monitorSummary();
         endCard();
     }
-    void hubView() { runSection(false); }
+    static std::string joined(const std::vector<std::string>& values) {
+        std::string out;
+        for (const auto& v : values) {
+            if (!out.empty()) out += ", ";
+            out += v;
+        }
+        return out;
+    }
+    static std::string lower(std::string value) {
+        for (char& c : value) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return value;
+    }
+    void chip(const std::string& value, int state = 0) {
+        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
+        if (state) gui2::warningBadge(value.c_str(), state == 2);
+        else {
+            const auto p = ImGui::GetCursorScreenPos(), size = ImGui::CalcTextSize(value.c_str());
+            ImGui::GetWindowDrawList()->AddRectFilled(p, ImVec2(p.x + size.x + 12, p.y + size.y + 4), ImGui::GetColorU32(theme().palette.labelBg), 5);
+            ImGui::SetCursorScreenPos(ImVec2(p.x + 6, p.y + 2));
+            ImGui::TextColored(theme().palette.accentText, "%s", value.c_str());
+            ImGui::Dummy(ImVec2(0, 2));
+        }
+        ImGui::PopFont();
+    }
+    void addSelection(const std::string& spec) {
+        beforeAdd = addons;
+        addingAddon = true;
+        confirmation.reset();
+        addonAction([this, spec](const auto& input) { return projectOps::addAddons(input, {spec}, true, callback()); });
+    }
+    void addonMenu(const projectOps::AddonEntry& a) {
+        if (!ImGui::BeginPopupContextItem()) return;
+        ImGui::BeginDisabled(busy());
+        auto open = [&] {
+            auto problem = projectHub::revealFolder(utf8ToPath(a.path));
+            if (!problem.empty()) error(problem);
+        };
+        if (!a.explicitSelection) {
+            if (!a.path.empty() && ImGui::MenuItem(text("addons.open_folder"))) open();
+            ImGui::MenuItem((std::string(text("addons.required_by")) + joined(a.requiredBy)).c_str(), nullptr, false, false);
+        } else {
+            if (a.kind == projectOps::AddonEntry::Kind::Official) {
+                if (ImGui::MenuItem(text("addons.open_folder"))) open();
+                ImGui::MenuItem(text("addons.version_follows"), nullptr, false, false);
+            } else {
+                if (!a.pinned && !a.resolvedCommit.empty() && ImGui::MenuItem((std::string(text("addons.pin_current")) + a.resolvedCommit.substr(0, 7) + ")").c_str()))
+                    addonAction([this, a](const auto& input) { return projectOps::setAddonRef(input, a.name, a.resolvedCommit, callback()); });
+                if (ImGui::BeginMenu(text("addons.pin_tag"))) {
+                    const auto key = a.owner + "/" + a.name;
+                    if (tagKey != key && !tagFuture.valid()) {
+                        tagKey = key;
+                        tags.clear();
+                        tagError.clear();
+                        tagFuture = std::async(std::launch::async, [a] {
+                            return projectOps::listAddonTags(a.owner, a.name);
+                        });
+                    }
+                    if (tagFuture.valid()) ImGui::TextDisabled("%s", text("addons.loading"));
+                    else if (!tagError.empty()) ImGui::TextDisabled("%s", tagError.c_str());
+                    else {
+                        for (size_t i = 0; i < tags.size() && i < 30; ++i) {
+                            if (ImGui::MenuItem(tags[i].c_str())) {
+                                auto tag = tags[i];
+                                addonAction([this, a, tag](const auto& input) {
+                                    return projectOps::setAddonRef(input, a.name, tag, callback());
+                                });
+                            }
+                        }
+                        if (tags.size() > 30) ImGui::TextDisabled("...");
+                    }
+                    ImGui::EndMenu();
+                }
+                if (a.pinned && ImGui::MenuItem(text("addons.follow_latest"))) addonAction([this, a](const auto& input) { return projectOps::setAddonRef(input, a.name, "", callback()); });
+                if (!a.pinned && ImGui::MenuItem(text("addons.update_now"))) addonAction([this, a](const auto& input) { return projectOps::refreshAddons(input, {a.name}, callback()); });
+                ImGui::Separator();
+                if (ImGui::MenuItem(text("addons.use_local"))) {
+                    dialogOpen = true;
+                    loadDialogAsync(text("addons.use_local_title"), "", {}, true, [this, a](const FileDialogResult& result) {
+                        dialogOpen = false;
+                        if (!result.success) return;
+                        auto path = pathToUtf8(result.filePath);
+                        addonAction([this, a, path](const auto& input) { return projectOps::setAddonLocal(input, a.name, path, callback()); });
+                    });
+                }
+                if (a.kind == projectOps::AddonEntry::Kind::Local && ImGui::MenuItem(text("addons.stop_local"))) addonAction([this, a](const auto& input) { return projectOps::setAddonLocal(input, a.name, "", callback()); });
+                if (!a.path.empty() && fs::exists(utf8ToPath(a.path)) && ImGui::MenuItem(text("addons.open_folder"))) open();
+            }
+            ImGui::Separator();
+            if (ImGui::MenuItem(text("addons.remove"))) {
+                addonAction([this, a](const auto& input) {
+                    log(std::string(text("addons.removing")) + a.name);
+                    return projectOps::removeAddons(input, {a.name}, callback());
+                });
+            }
+        }
+        ImGui::EndDisabled();
+        ImGui::EndPopup();
+    }
+    void addonsCard() {
+        beginCard("##addons", (std::max)(120.0f, ImGui::GetContentRegionAvail().y));
+        sectionHeader("addons.title");
+        ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - secondaryWidth(picker ? "addons.done" : "addons.add"));
+        ImGui::BeginDisabled(busy());
+        if (button(picker ? "addons.done" : "addons.add")) {
+            picker = !picker;
+            focusSearch = picker;
+            confirmation.reset();
+        }
+        ImGui::EndDisabled();
+        if (picker && ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+            picker = false;
+            confirmation.reset();
+        }
+        if (inlineOperation && operation.valid()) {
+            const auto p = ImGui::GetCursorScreenPos();
+            const float radius = 5.0f;
+            const float angle = static_cast<float>(ImGui::GetTime() * 6.0);
+            auto* draw = ImGui::GetWindowDrawList();
+            draw->PathArcTo(ImVec2(p.x + radius, p.y + ImGui::GetTextLineHeight() * 0.5f), radius, angle, angle + 4.5f, 16);
+            draw->PathStroke(ImGui::GetColorU32(theme().palette.textDim), 0, 2.0f);
+            ImGui::Dummy(ImVec2(radius * 2, ImGui::GetTextLineHeight()));
+            ImGui::SameLine();
+            ImGui::TextDisabled("%s", status.c_str());
+        }
+        if (!picker) {
+            ImGui::BeginChild("##installed", ImVec2(0, 0));
+            if (addons.empty()) captionText(text("addons.empty"));
+            for (const auto& a : addons) {
+                ImGui::PushID(a.name.c_str());
+                if (!a.explicitSelection) ImGui::Indent(16);
+                if (!a.supportedHere || !a.explicitSelection) ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.textDim);
+                ImGui::Selectable(a.name.c_str(), false, ImGuiSelectableFlags_AllowOverlap, ImVec2(ImGui::CalcTextSize(a.name.c_str()).x + 4, ImGui::GetTextLineHeight() + 6));
+                addonMenu(a);
+                if (ImGui::IsItemHovered() && !a.description.empty()) ImGui::SetTooltip("%s", a.description.c_str());
+                if (!a.supportedHere || !a.explicitSelection) ImGui::PopStyleColor();
+                ImGui::SameLine();
+                if (!a.supportedHere) {
+                    ImGui::TextColored(theme().palette.warning, "!");
+                    if (ImGui::IsItemHovered()) ImGui::SetTooltip(text("addons.unsupported"), graphicsPlatform().c_str(), joined(a.platforms).c_str());
+                    ImGui::SameLine();
+                }
+                if (a.kind == projectOps::AddonEntry::Kind::Local) chip(text("addons.local"));
+                else if (a.kind == projectOps::AddonEntry::Kind::External) chip(a.pinned ? a.displayRef : text("addons.latest"));
+                if (a.state != projectOps::AddonEntry::State::Ready) {
+                    ImGui::SameLine();
+                    chip(a.state == projectOps::AddonEntry::State::Missing ? text("addons.missing") : text("addons.not_downloaded"), a.state == projectOps::AddonEntry::State::Missing ? 2 : 1);
+                }
+                if (!a.explicitSelection) captionText(std::string(text("addons.via")) + joined(a.requiredBy));
+                if (a.kind == projectOps::AddonEntry::Kind::Local) {
+                    auto path = a.localPath;
+                    const float width = ImGui::GetContentRegionAvail().x;
+                    while (path.size() > 8 && ImGui::CalcTextSize(path.c_str()).x > width) {
+                        const auto mid = path.size() / 2;
+                        path.erase(mid, 1);
+                    }
+                    if (path != a.localPath && path.size() > 3) path.replace(path.size() / 2 - 1, 3, "...");
+                    ImGui::TextDisabled("%s", path.c_str());
+                }
+                if (!a.explicitSelection) ImGui::Unindent(16);
+                ImGui::PopID();
+            }
+            ImGui::EndChild();
+        } else {
+            if (focusSearch) {
+                ImGui::SetKeyboardFocusHere();
+                focusSearch = false;
+            }
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            ImGui::InputTextWithHint("##search", text("addons.search"), addonSearch, sizeof(addonSearch));
+            if (confirmation) {
+                ImGui::TextWrapped(text("addons.download"), confirmation->name.c_str(), confirmation->url.c_str());
+                ImGui::BeginDisabled(busy());
+                if (button("addons.confirm")) addSelection(confirmation->owner + "/" + confirmation->name);
+                ImGui::SameLine();
+                if (button("addons.cancel")) confirmation.reset();
+                ImGui::EndDisabled();
+            }
+            const float footer = ImGui::GetFrameHeightWithSpacing() * 2;
+            ImGui::BeginChild("##picker-list", ImVec2(0, (std::max)(40.0f, ImGui::GetContentRegionAvail().y - footer)));
+            auto row = [&](const projectOps::RegistryEntry& entry, bool bundled) {
+                if (lower(entry.name + " " + entry.description).find(lower(addonSearch)) == std::string::npos) return;
+                const bool added = std::any_of(addons.begin(), addons.end(), [&](const auto& a) { return a.name == entry.name; });
+                ImGui::PushID(entry.name.c_str());
+                ImGui::BeginDisabled(busy() || added);
+                if (ImGui::Selectable(entry.name.c_str(), false)) {
+                    if (bundled) addSelection(entry.name);
+                    else confirmation = entry;
+                }
+                if (added) {
+                    const auto min = ImGui::GetItemRectMin();
+                    const auto max = ImGui::GetItemRectMax();
+                    const float x = max.x - 16.0f;
+                    const float y = (min.y + max.y) * 0.5f;
+                    auto* draw = ImGui::GetWindowDrawList();
+                    const auto color = ImGui::GetColorU32(theme().palette.success);
+                    draw->AddLine(ImVec2(x, y), ImVec2(x + 4, y + 4), color, 2.0f);
+                    draw->AddLine(ImVec2(x + 4, y + 4), ImVec2(x + 11, y - 4), color, 2.0f);
+                }
+                ImGui::EndDisabled();
+                if (!entry.description.empty()) {
+                    auto description = entry.description;
+                    const auto newline = description.find('\n');
+                    if (newline != std::string::npos) description.resize(newline);
+                    const float width = ImGui::GetContentRegionAvail().x;
+                    while (description.size() > 4 && ImGui::CalcTextSize((description + "...").c_str()).x > width) description.pop_back();
+                    if (description.size() < entry.description.size()) description += "...";
+                    ImGui::TextDisabled("%s", description.c_str());
+                }
+                if (!entry.platforms.empty() && std::none_of(entry.platforms.begin(), entry.platforms.end(), [&](const auto& platform) { return lower(platform) == lower(graphicsPlatform()); })) chip(joined(entry.platforms), 1);
+                ImGui::PopID();
+            };
+            for (const auto& e : official) row(e, true);
+            ImGui::SeparatorText(text("addons.registry"));
+            auto entries = registry.entries;
+            std::sort(entries.begin(), entries.end(), [](const auto& a, const auto& b) { return a.stars != b.stars ? a.stars > b.stars : a.name < b.name; });
+            for (const auto& e : entries) if (std::none_of(official.begin(), official.end(), [&](const auto& o) { return o.name == e.name; })) row(e, false);
+            ImGui::EndChild();
+            ImGui::BeginDisabled(busy());
+            if (registry.mtime == fs::file_time_type{}) {
+                if (button("addons.get")) {
+                    registryOperation = true;
+                    status = text("addons.refreshing");
+                    start([this] { return projectOps::refreshRegistry(callback()); }, Presentation::Inline);
+                }
+            } else {
+                auto timestamp = std::chrono::system_clock::to_time_t(std::chrono::time_point_cast<std::chrono::system_clock::duration>(std::chrono::file_clock::to_sys(registry.mtime)));
+                char date[80];
+                std::strftime(date, sizeof(date), "%Y-%m-%d %H:%M", std::localtime(&timestamp));
+                ImGui::TextDisabled(text("addons.registry_from"), date);
+                ImGui::SameLine();
+                ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.accentText);
+                if (ImGui::TextLink(text("addons.refresh"))) {
+                    registryOperation = true;
+                    status = text("addons.refreshing");
+                    start([this] { return projectOps::refreshRegistry(callback()); }, Presentation::Inline);
+                }
+                ImGui::PopStyleColor();
+            }
+            ImGui::EndDisabled();
+        }
+        endCard(false);
+    }
+    void hubView() {
+        runSection(false);
+        addonsCard();
+    }
     void stop() {
         if (cancel) {
             cancel->requestStop();
@@ -1406,9 +1701,14 @@ public:
                 case projectOps::OperationPhase::Running: status = text("monitor.running"); break;
             }
         }
+        if (tagFuture.valid() && tagFuture.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            auto result = tagFuture.get();
+            tags = std::move(result.tags);
+            tagError = result.success ? "" : result.failureReason;
+        }
         if (operation.valid() && operation.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             auto result = operation.get();
-            {
+            if (!inlineOperation) {
                 std::lock_guard<std::mutex> lock(logMutex);
                 if (runStarted) runSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - *runStarted).count();
             }
@@ -1417,19 +1717,41 @@ public:
             if (result.stopped) status = text("monitor.stopped");
             else if (!result.success) error(result.failureReason);
             else status = text(buildOnlyResult ? "hub.built" : "monitor.finished");
-            lastStatus = result.stopped ? text("monitor.stopped") : !result.success ? text("monitor.failed") :
-                text(buildOnlyResult ? "hub.last_built" : "monitor.finished");
-            lastFailed = !result.success && !result.stopped;
-            lastMonitorStatus = status;
-            // Match the run card: app time when the app ran, otherwise the whole operation (build only).
-            lastSeconds = runStarted ? runSeconds
-                : std::chrono::duration<double>(std::chrono::steady_clock::now() - operationStarted).count();
+            if (!inlineOperation) {
+                lastStatus = result.stopped ? text("monitor.stopped") : !result.success ? text("monitor.failed") :
+                    text(buildOnlyResult ? "hub.last_built" : "monitor.finished");
+                lastFailed = !result.success && !result.stopped;
+                lastMonitorStatus = status;
+                // Match the run card: app time when the app ran, otherwise the whole operation (build only).
+                lastSeconds = runStarted ? runSeconds
+                    : std::chrono::duration<double>(std::chrono::steady_clock::now() - operationStarted).count();
+            }
             updateAdvice = result.updateAdvice;
             cancel.reset();
             if (result.success && createdPath.empty() && !project.path.empty()) {
                 auto refreshed = projectHub::inspect(utf8ToPath(project.path), root);
                 if (refreshed.error.empty()) project = std::move(refreshed);
                 else log(refreshed.error);
+            }
+            if (registryOperation) {
+                if (result.success) registry = projectOps::readRegistryCache();
+                registryOperation = false;
+            }
+            if (addonOperation) {
+                if (result.success) {
+                    reloadAddons();
+                    if (addingAddon) {
+                        std::vector<std::string> added;
+                        for (const auto& a : addons) if (!a.explicitSelection && std::none_of(beforeAdd.begin(), beforeAdd.end(), [&](const auto& b) { return a.name == b.name; })) added.push_back(a.name);
+                        if (!added.empty()) {
+                            hubDiagnostic = std::string(text("addons.dependencies_added")) + joined(added);
+                            hubWarning = true;
+                        }
+                    }
+                }
+                beforeAdd.clear();
+                addingAddon = false;
+                addonOperation = false;
             }
             if (graphicsUpdate) {
                 if (result.success && graphicsSdkWarning) {
@@ -1444,6 +1766,7 @@ public:
                 if (result.success) select(utf8ToPath(path));
             }
             buildOnlyResult = false;
+            inlineOperation = false;
         }
         if (closing && !busy()) exitApp();
     }
@@ -1457,6 +1780,18 @@ public:
         ImGui::SetNextWindowPos(ImVec2(0, 0));
         ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
         ImGui::Begin("##hub", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
+        const bool projectWide = !home && !monitor && ImGui::GetWindowWidth() >= monitorSplitWidth;
+        if (projectWide) {
+            ImGui::BeginChild("##project-left", ImVec2(360, 0));
+            card();
+            shortcuts();
+            ImGui::BeginChild("##content", ImVec2(0, 0));
+            runSection(false);
+            ImGui::EndChild();
+            ImGui::EndChild();
+            ImGui::SameLine();
+            addonsCard();
+        } else {
         card();
         shortcuts();
         ImGui::BeginChild("##content", ImVec2(0, 0));
@@ -1465,6 +1800,7 @@ public:
         else hubView();
         if (home) hubMessage();
         ImGui::EndChild();
+        }
         ImGui::End();
         copiedChip();
         imguiEnd();
