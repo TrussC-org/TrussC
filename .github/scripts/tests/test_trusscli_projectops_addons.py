@@ -47,7 +47,7 @@ class AddonOperationTests(unittest.TestCase):
 
     def operate(self, mode, *args, success=True):
         completed = subprocess.run([str(self.driver), str(self.source), str(self.project), mode,
-                                    *map(str, args)], env=self.env, capture_output=True, text=True, check=True)
+                                    *map(str, args)], env=self.env, capture_output=True, text=True, check=True, encoding="utf-8")
         self.assertEqual(completed.stderr, "")
         report = json.loads(completed.stdout)
         if isinstance(report, dict) and "success" in report:
@@ -55,7 +55,7 @@ class AddonOperationTests(unittest.TestCase):
         return report
 
     def vendor(self):
-        return json.loads((self.project / "CMakePresets.json").read_text())["vendor"]["trussc"]
+        return json.loads((self.project / "CMakePresets.json").read_text(encoding="utf-8"))["vendor"]["trussc"]
 
     def rows(self):
         return {entry["name"]: entry for entry in self.operate("list")}
@@ -63,16 +63,16 @@ class AddonOperationTests(unittest.TestCase):
     def test_effective_list_offline_without_writes(self):
         dep = self.source / "addons/tcxDependency"
         dep.mkdir()
-        (dep / "addon.json").write_text('{"description":"dependency"}')
+        (dep / "addon.json").write_text('{"description":"dependency"}', encoding="utf-8")
         (self.source / "addons/tcxBundled/addon.json").write_text(
-            '{"description":"bundled", "dependencies":["tcxDependency"], "platforms":["imaginary"]}')
+            '{"description":"bundled", "dependencies":["tcxDependency"], "platforms":["imaginary"]}', encoding="utf-8")
         self.operate("add", "alice/tcxFixture@v1")
-        with (self.project / "addons.make").open("a") as stream:
+        with (self.project / "addons.make").open("a", encoding="utf-8") as stream:
             stream.write("tcxBundled\nalice/tcxAbsent@unfetched\n")
         registry = self.registry_path()
-        data = json.loads(registry.read_text())
+        data = json.loads(registry.read_text(encoding="utf-8"))
         data["addons"].append({"name": "tcxAbsent", "owner": "alice", "description": "cached description"})
-        registry.write_text(json.dumps(data))
+        registry.write_text(json.dumps(data), encoding="utf-8")
         # Git forbids every network protocol. Inspection must only read local data.
         self.env["GIT_ALLOW_PROTOCOL"] = ""
         def snapshot():
@@ -97,7 +97,7 @@ class AddonOperationTests(unittest.TestCase):
     def test_cloned_addon_is_listed_offline(self):
         clone = self.source / "addons/tcxPrivate"
         (clone / ".git").mkdir(parents=True)
-        (self.project / "addons.make").write_text("tcxPrivate\n")
+        (self.project / "addons.make").write_text("tcxPrivate\n", encoding="utf-8")
         self.env["GIT_ALLOW_PROTOCOL"] = ""
         report = self.operate("registry")
         self.assertEqual(report["cloned"], ["tcxPrivate"])
@@ -107,9 +107,9 @@ class AddonOperationTests(unittest.TestCase):
     @unittest.skipIf(sys.platform == "win32", "native configure needs Visual Studio on Windows")
     def test_add_retains_configure_output_once(self):
         presets = self.project / "CMakePresets.json"
-        data = json.loads(presets.read_text())
+        data = json.loads(presets.read_text(encoding="utf-8"))
         data["vendor"]["trussc"]["ide"] = "vscode"
-        presets.write_text(json.dumps(data))
+        presets.write_text(json.dumps(data), encoding="utf-8")
         report = self.operate("add-configure", "tcxBundled")
         self.assertTrue(report["configure"])
         for output in report["configure"]:
@@ -129,8 +129,8 @@ class AddonOperationTests(unittest.TestCase):
                 path.mkdir()
                 if cloned:
                     (path / ".git").mkdir()
-                (path / "addon.json").write_text(text)
-        (self.project / "addons.make").write_text("\n".join(names) + "\n")
+                (path / "addon.json").write_text(text, encoding="utf-8")
+        (self.project / "addons.make").write_text("\n".join(names) + "\n", encoding="utf-8")
         report = self.operate("registry")
         for name in names:
             self.assertIn(name, report["cloned" if "Clone" in name else "official"])
@@ -145,11 +145,11 @@ class AddonOperationTests(unittest.TestCase):
         metadata = self.source / "addons/tcxBundled/addon.json"
         presets = self.project / "CMakePresets.json"
         for locals_value in ({"tcxBundled": 42}, ["bad"], "bad"):
-            data = json.loads(presets.read_text())
+            data = json.loads(presets.read_text(encoding="utf-8"))
             data["vendor"]["trussc"]["addonLocalPaths"] = locals_value
-            presets.write_text(json.dumps(data))
+            presets.write_text(json.dumps(data), encoding="utf-8")
             for platforms in (42, ["macos", 42]):
-                metadata.write_text(json.dumps({"description": 42, "platforms": platforms}))
+                metadata.write_text(json.dumps({"description": 42, "platforms": platforms}), encoding="utf-8")
                 row = self.rows()["tcxBundled"]
                 self.assertEqual(row["kind"], 0)
                 self.assertEqual(row["description"], "")
@@ -172,7 +172,7 @@ class AddonOperationTests(unittest.TestCase):
                        'assert os.environ["GIT_ASKPASS"] == ""\n'
                        'assert os.environ["SSH_ASKPASS"] == ""\n'
                        'assert os.environ["GIT_SSH_COMMAND"] == "ssh -o BatchMode=yes -o ConnectTimeout=10"\n'
-                       'time.sleep(10)\n')
+                       'time.sleep(10)\n', encoding="utf-8")
         git.chmod(0o755)
         self.env.pop("GIT_SSH_COMMAND", None)
         self.env["PATH"] = str(fake_bin) + os.pathsep + self.env["PATH"]
@@ -191,13 +191,13 @@ class AddonOperationTests(unittest.TestCase):
         git.write_text(f'#!{sys.executable}\nimport os, sys\n'
                        'assert os.environ["GIT_SSH_COMMAND"] == "custom ssh"\n'
                        'print("warning", file=sys.stderr, flush=True)\n'
-                       'print("abc refs/tags/v2")\n')
+                       'print("abc refs/tags/v2")\n', encoding="utf-8")
         git.chmod(0o755)
         self.env["PATH"] = str(fake_bin) + os.pathsep + self.env["PATH"]
         self.env["GIT_SSH_COMMAND"] = "custom ssh"
         completed = subprocess.run([str(self.driver), str(self.source), str(self.project),
                                     "tags", "alice", "tcxFixture"], env=self.env,
-                                   capture_output=True, text=True, check=True)
+                                   capture_output=True, text=True, check=True, encoding="utf-8")
         self.assertEqual(completed.stderr, "warning\n")
         report = json.loads(completed.stdout)
         self.assertTrue(report["success"])
@@ -207,7 +207,7 @@ class AddonOperationTests(unittest.TestCase):
         self.operate("add", "alice/tcxFixture")
         self.assertFalse(self.rows()["tcxFixture"]["pinned"])
         self.operate("ref", "tcxFixture", self.addon_initial[:9])
-        self.assertIn("alice/tcxFixture@" + self.addon_initial, (self.project / "addons.make").read_text())
+        self.assertIn("alice/tcxFixture@" + self.addon_initial, (self.project / "addons.make").read_text(encoding="utf-8"))
         row = self.rows()["tcxFixture"]
         self.assertEqual(row["displayRef"], self.addon_initial[:7])
         self.assertEqual(row["commit"], self.addon_initial)
@@ -222,7 +222,7 @@ class AddonOperationTests(unittest.TestCase):
         self.assertNotIn("tcxFixture", self.vendor()["addonLocalPaths"])
         self.assertEqual(self.rows()["tcxFixture"]["kind"], 1)
         self.operate("ref", "tcxFixture", "")
-        self.assertIn("alice/tcxFixture\n", (self.project / "addons.make").read_text())
+        self.assertIn("alice/tcxFixture\n", (self.project / "addons.make").read_text(encoding="utf-8"))
         self.assertTrue(self.vendor()["addonPaths"]["tcxFixture"].endswith("/HEAD"))
         self.operate("remove", "tcxFixture")
         self.assertEqual(self.rows(), {})
@@ -235,18 +235,18 @@ class AddonOperationTests(unittest.TestCase):
         self.assertEqual(self.rows()["tcxLocal"]["state"], 2)
         for selection in ("tcxFixture", "tcxFixture@not-cached", "alice/tcxFixture", "alice/tcxFixture@not-cached"):
             with self.subTest(selection=selection):
-                (self.project / "addons.make").write_text(selection + "\n")
+                (self.project / "addons.make").write_text(selection + "\n", encoding="utf-8")
                 self.assertEqual(self.rows()["tcxFixture"]["state"], 1)
 
-        (self.project / "addons.make").write_text("alice/tcxFixture@abcdef123\n")
+        (self.project / "addons.make").write_text("alice/tcxFixture@abcdef123\n", encoding="utf-8")
         self.assertEqual(self.rows()["tcxFixture"]["displayRef"], "abcdef1")
 
     def test_installed_metadata_supplies_owner_offline(self):
         installed = self.source / "addons/tcxFixture"
         (installed / ".git").mkdir(parents=True)
-        (installed / "addon.json").write_text(json.dumps({"url": "https://github.com/alice/tcxFixture.git"}))
+        (installed / "addon.json").write_text(json.dumps({"url": "https://github.com/alice/tcxFixture.git"}), encoding="utf-8")
         self.registry_path().unlink()
-        (self.project / "addons.make").write_text("tcxFixture@uncached\n")
+        (self.project / "addons.make").write_text("tcxFixture@uncached\n", encoding="utf-8")
         row = self.rows()["tcxFixture"]
         self.assertEqual((row["owner"], row["state"]), ("alice", 1))
 
@@ -270,7 +270,7 @@ class AddonOperationTests(unittest.TestCase):
         curl = fake_bin / "curl"
         curl.write_text(f'#!{sys.executable}\nimport os, pathlib\n'
                         'pathlib.Path(os.environ["CURL_CALLED"]).touch()\n'
-                        'import json; print(json.dumps({"addons": []}))\n')
+                        'import json; print(json.dumps({"addons": []}))\n', encoding="utf-8")
         curl.chmod(0o755)
         self.env["CURL_CALLED"] = str(marker)
         self.env["PATH"] = str(fake_bin) + os.pathsep + self.env["PATH"]
@@ -278,7 +278,7 @@ class AddonOperationTests(unittest.TestCase):
         self.assertFalse(marker.exists())
         self.operate("refresh-registry")
         self.assertTrue(marker.exists())
-        self.assertEqual(json.loads(self.registry_path().read_text()), {"addons": []})
+        self.assertEqual(json.loads(self.registry_path().read_text(encoding="utf-8")), {"addons": []})
         self.assertEqual(self.operate("registry")["count"], 0)
 
     @unittest.skipUnless(os.name == "posix", "fake curl uses a POSIX script")
@@ -288,7 +288,7 @@ class AddonOperationTests(unittest.TestCase):
         curl = fake_bin / "curl"
         curl.write_text(f'#!{sys.executable}\nimport sys\n'
                         'assert sys.argv[1:6] == ["-sfL", "--connect-timeout", "10", "--max-time", "60"]\n'
-                        'print(__import__("os").environ["FAKE_REGISTRY_TEXT"])\n')
+                        'print(__import__("os").environ["FAKE_REGISTRY_TEXT"])\n', encoding="utf-8")
         curl.chmod(0o755)
         self.env["PATH"] = str(fake_bin) + os.pathsep + self.env["PATH"]
         cache = self.registry_path()
@@ -299,7 +299,7 @@ class AddonOperationTests(unittest.TestCase):
             self.assertIn("could not fetch addon registry", "\n".join(report["logs"]))
             self.assertEqual((cache.read_bytes(), cache.stat().st_mtime_ns), before)
             cli = subprocess.run([str(versions.CLI), "addon", "list", "--remote", "-p", str(self.project)],
-                                 env=self.env, capture_output=True, text=True, timeout=10)
+                                 env=self.env, capture_output=True, text=True, timeout=10, encoding="utf-8")
             self.assertIn("could not fetch addon registry", cli.stdout + cli.stderr)
             self.assertEqual((cache.read_bytes(), cache.stat().st_mtime_ns), before)
 
@@ -307,15 +307,15 @@ class AddonOperationTests(unittest.TestCase):
         remote = self.base / "remotes/alice/tcxChild.git"
         self.git("clone", "--bare", self.addon, remote)
         self.metadata["dependencies"] = ["tcxChild@v1"]
-        (self.addon / "addon.json").write_text(json.dumps(self.metadata))
+        (self.addon / "addon.json").write_text(json.dumps(self.metadata), encoding="utf-8")
         self.commit_addon()
         self.git("-C", self.base / "remotes/alice/tcxFixture.git", "fetch", str(self.addon), "+refs/heads/*:refs/heads/*")
-        registry = json.loads(self.registry_path().read_text())
+        registry = json.loads(self.registry_path().read_text(encoding="utf-8"))
         registry["addons"].append({"name": "tcxChild", "owner": "alice", "url": remote.as_uri()})
-        self.registry_path().write_text(json.dumps(registry))
+        self.registry_path().write_text(json.dumps(registry), encoding="utf-8")
         self.operate("add-no-deps", "alice/tcxFixture", success=False)
         self.assertFalse((self.cache / "repos/alice/tcxChild.git").exists())
-        self.assertNotIn("tcxFixture", (self.project / "addons.make").read_text())
+        self.assertNotIn("tcxFixture", (self.project / "addons.make").read_text(encoding="utf-8"))
         self.operate("add", "alice/tcxFixture")
         child = self.rows()["tcxChild"]
         self.assertEqual((child["kind"], child["state"], child["explicit"]), (1, 0, False))
@@ -333,7 +333,7 @@ class AddonOperationTests(unittest.TestCase):
         fake_bin.mkdir()
         curl = fake_bin / "curl"
         curl.write_text(f'#!{sys.executable}\nimport os, pathlib\n'
-                        'print(pathlib.Path(os.environ["FAKE_REGISTRY"]).read_text(), end="")\n')
+                        'print(pathlib.Path(os.environ["FAKE_REGISTRY"]).read_text(), end="")\n', encoding="utf-8")
         curl.chmod(0o755)
         self.env["PATH"] = str(fake_bin) + os.pathsep + self.env["PATH"]
         self.env["FAKE_REGISTRY"] = str(self.registry_path())
@@ -372,7 +372,7 @@ class AddonOperationTests(unittest.TestCase):
     def test_refresh_only_selected_unpinned_external(self):
         self.operate("add", "alice/tcxFixture")
         old = self.rows()["tcxFixture"]["commit"]
-        (self.addon / "src/value.h").write_text('#define ADDON_VALUE 3\n')
+        (self.addon / "src/value.h").write_text('#define ADDON_VALUE 3\n', encoding="utf-8")
         self.commit_addon()
         latest = self.git("-C", self.addon, "rev-parse", "HEAD").strip()
         self.git("-C", self.base / "remotes/alice/tcxFixture.git", "fetch", str(self.addon), "+refs/heads/*:refs/heads/*")

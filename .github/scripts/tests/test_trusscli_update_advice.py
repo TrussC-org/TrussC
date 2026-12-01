@@ -105,7 +105,7 @@ int main(int argc, char** argv) {
 
     def command(self, mode, diagnostic=""):
         return subprocess.run([str(self.driver), mode, str(self.project), str(ROOT)], input=diagnostic,
-                              text=True, capture_output=True, check=True).stdout
+                              text=True, capture_output=True, check=True, encoding="utf-8").stdout
 
     def advice(self, diagnostic="", mode="advice"):
         return json.loads(self.command(mode, diagnostic))
