@@ -22,7 +22,7 @@
 #include <cstdlib>
 #include <limits>
 
-// Platform bits for internal::currentPid() / internal::processRssBytes()
+// Platform bits for internal process health counters
 #if defined(__APPLE__)
 #include <mach/mach.h>
 #include <unistd.h>
@@ -284,34 +284,6 @@ int64_t currentPid() {
     return 0;
 #else
     return (int64_t)getpid();
-#endif
-}
-
-int64_t processRssBytes() {
-#if defined(__APPLE__)
-    mach_task_basic_info info;
-    mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
-    if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO,
-                  (task_info_t)&info, &count) == KERN_SUCCESS) {
-        return (int64_t)info.resident_size;
-    }
-    return 0;
-#elif defined(_WIN32)
-    PROCESS_MEMORY_COUNTERS pmc;
-    if (K32GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc))) {
-        return (int64_t)pmc.WorkingSetSize;
-    }
-    return 0;
-#elif defined(__EMSCRIPTEN__)
-    return 0;
-#else
-    // Linux: /proc/self/statm field 2 = resident pages
-    std::ifstream in("/proc/self/statm");
-    long total = 0, resident = 0;
-    if (in >> total >> resident) {
-        return (int64_t)resident * sysconf(_SC_PAGESIZE);
-    }
-    return 0;
 #endif
 }
 
@@ -1242,7 +1214,7 @@ void registerStandardTools(Server& server) {
             return json(nullptr);  // ignored — deferred result is sent instead
         });
 
-    coreTool(server, "tc_get_health", "Liveness snapshot: fps, frame count, uptime seconds, window size, TrussC version, pid, rssBytes (process resident bytes), mainQueuePending, memoryBytes (sokol-tracked allocation bytes).")
+    coreTool(server, "tc_get_health", "Liveness snapshot: fps, frame count, uptime seconds, window size, TrussC version, pid, rssBytes (process resident bytes), privateBytes (private memory: Windows Private Bytes, Linux/Android RssAnon, macOS/iOS footprint incl. GPU memory the app owns; omitted on Web or read failure; the value to graph for leaks), mainQueuePending, memoryBytes (sokol-tracked allocation bytes).")
         .level(ToolLevel::Public)
         .arg<int>("window", "Positive Window ID; omit only with exactly one open window", false)
         .bind([resolveWindowCtx](const json& args) -> json {
@@ -1260,7 +1232,7 @@ void registerStandardTools(Server& server) {
             const auto dimensions = trussc::internal::windowDimensions(ctx);
             const auto size = trussc::internal::framebufferResizeArgs(dimensions.fbWidth, dimensions.fbHeight,
                 trussc::internal::appSizeDpi(dimensions.dpiScale));
-            return json{{"status", "ok"},
+            json health{{"status", "ok"},
                         {"buildKind", internal::isDevBuild() ? "dev" : "default"},
                         {"toolLevel", internal::toolLevelName(getToolLevel())},
                         {"fps", static_cast<float>(trussc::internal::measuredWindowRate(ctx))},
@@ -1272,9 +1244,11 @@ void registerStandardTools(Server& server) {
                         {"height", size.height},
                         {"version", trussc::getVersion()},
                         {"pid", internal::currentPid()},
-                        {"rssBytes", internal::processRssBytes()},
+                        {"rssBytes", trussc::getResidentMemoryUsage()},
                         {"mainQueuePending", trussc::internal::getMainThreadQueuePending()},
                         {"memoryBytes", trussc::getSokolMemoryBytes()}};
+            if (const auto bytes = trussc::getMemoryUsage()) health["privateBytes"] = bytes;
+            return health;
         });
 
     coreTool(server, "tc_get_audio_state", "Audio diagnostics: running, initFailure, stalled, underrunFrames, voicesStoppedByReinit, output/input devices, playingSounds (position/duration in seconds), master peak/RMS/clippedSamples, dropped plays by reason, thread cpuUsage/cpuUsagePeak. Never starts the engine. Pass devices=false to skip device enumeration when polling.")

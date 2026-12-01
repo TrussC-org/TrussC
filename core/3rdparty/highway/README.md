@@ -51,6 +51,6 @@ Verify the release hash before extraction, copy the include closure rooted at
 `highway.h`, `foreach_target.h`, `targets.cc`, `abort.cc` and `per_target.cc`
 for the enabled x86/ARM targets (including portable fallback operations), and
 retain the combined upstream license file. Update this inventory and the Highway
-row in `docs/LICENSE.md`; `tools/check_dependencies.py` checks version macros
+row in `docs/LICENSE.md`; `.github/scripts/check_dependencies.py` checks version macros
 and provenance. Repeat SIMD/scalar equality, platform compile checks and the
 compile-cost benchmark.

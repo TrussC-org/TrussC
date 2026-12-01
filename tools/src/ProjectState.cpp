@@ -1,8 +1,11 @@
 #include "ProjectState.h"
+#include "TrussCVersion.h"
 #include <nlohmann/json.hpp>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <algorithm>
+#include <cstdlib>
 
 using namespace std;
 namespace fs = std::filesystem;
@@ -142,6 +145,8 @@ PresetState parsePresetState(const string& jsonText) {
         state.ideWarning = "\"vendor.trussc\" in CMakePresets.json is not an object";
         return state;
     }
+    auto graphics = trussc->find("graphics");
+    if (graphics != trussc->end() && graphics->is_string()) state.graphics = graphics->get<string>();
     auto ide = trussc->find("ide");
     if (ide == trussc->end()) return state;
     if (!ide->is_string()) {
@@ -164,8 +169,8 @@ PresetState parsePresetState(const string& jsonText) {
     return state;
 }
 
-PresetState readPresetState(const string& projectPath) {
-    fs::path path = fs::path(projectPath) / "CMakePresets.json";
+PresetState readPresetState(const fs::path& projectPath) {
+    fs::path path = projectPath / "CMakePresets.json";
     error_code ec;
     if (!fs::exists(path, ec)) return PresetState();
     ifstream file;
@@ -176,9 +181,7 @@ PresetState readPresetState(const string& projectPath) {
                                  "its IDE and targets are ignored");
         return state;
     }
-    stringstream ss;
-    ss << file.rdbuf();
-    return parsePresetState(ss.str());
+    return parsePresetState(trusscVersion::readBounded(path, 16 * 1024 * 1024));
 }
 
 bool parseTargetFlag(const string& arg, GenerationFlags& flags, string& errMsg) {
@@ -216,6 +219,7 @@ void applyGenerationOptions(ProjectSettings& settings,
         settings.savedWebToolchainFile = state.webToolchainFile;
         settings.savedAndroidToolchainFile = state.androidToolchainFile;
     }
+    settings.graphics = flags.graphics.value_or(state.graphics);
     if (flags.web) settings.generateWebBuild = *flags.web;
     if (flags.android) settings.generateAndroidBuild = *flags.android;
     if (flags.ios) settings.generateIosBuild = *flags.ios;
@@ -312,4 +316,55 @@ string describeGenerationOptions(const ProjectSettings& settings) {
     if (settings.generateIosBuild) out += ", ios";
 #endif
     return out;
+}
+
+string graphicsPlatform() {
+#ifdef _WIN32
+    return "Windows";
+#elif defined(__APPLE__)
+    return "macOS";
+#else
+    ifstream model("/proc/device-tree/model");
+    string text((istreambuf_iterator<char>(model)), {});
+    return text.find("Raspberry Pi") != string::npos ? "Raspberry Pi" : "Linux";
+#endif
+}
+
+vector<string> graphicsChoices(const string& platform) {
+    if (platform == "Windows") return {"d3d11", "vulkan"};
+    if (platform == "macOS") return {"metal"};
+    if (platform == "Raspberry Pi") return {"gles", "vulkan"};
+    return {"opengl", "vulkan"};
+}
+
+bool hasVulkanSdk() {
+    const char* sdk = getenv("VULKAN_SDK");
+    error_code ec;
+    return sdk && *sdk && fs::is_regular_file(fs::path(sdk) / "Include/vulkan/vulkan.h", ec);
+}
+
+string effectiveGraphics(const string& choice) {
+    auto choices = graphicsChoices(graphicsPlatform());
+    return find(choices.begin(), choices.end(), choice) != choices.end() ? choice : choices.front();
+}
+
+string describeGraphics(const string& choice) {
+    const string platform = graphicsPlatform();
+    const auto choices = graphicsChoices(platform);
+    string text = "Graphics backends on " + platform + ":\n";
+    for (const auto& name : choices) {
+        text += "  " + name + string(9 - name.size(), ' ');
+        text += name == choices.front() ? "default" : "experimental";
+        if (name == "vulkan" && platform == "Windows" && !hasVulkanSdk()) text += " (needs Vulkan SDK)";
+        text += "\n";
+    }
+    text += "This project: " + choice;
+    if (choice == "default") text += " (" + choices.front() + ")";
+    return text;
+}
+
+string validateGraphics(const string& choice) {
+    const auto choices = graphicsChoices(graphicsPlatform());
+    if (choice == "default" || find(choices.begin(), choices.end(), choice) != choices.end()) return {};
+    return "graphics backend '" + choice + "' is not available on " + graphicsPlatform() + ".";
 }

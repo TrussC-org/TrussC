@@ -1,4 +1,5 @@
 #include "ProjectGenerator.h"
+#include "ProjectState.h"
 #include "ProjectName.h"
 #include "GeneratedFile.h"
 #include "BuildSetup.h"
@@ -405,6 +406,7 @@ static void checkWebNinja(const ProjectSettings& settings) {
 }
 
 void ProjectGenerator::writeCMakePresets(const string& destPath) {
+    if (settings_.graphics.empty()) settings_.graphics = readPresetState(destPath).graphics;
     log("Writing CMakePresets.json...");
 
     // Get TRUSSC_DIR value for this project
@@ -601,6 +603,7 @@ void ProjectGenerator::writeCMakePresets(const string& destPath) {
     if (!presets["vendor"]["trussc"].is_object()) {
         presets["vendor"]["trussc"] = Json::object();
     }
+    presets["vendor"]["trussc"]["graphics"] = settings_.graphics;
     presets["vendor"]["trussc"]["ide"] = IdeHelper::getIdeId(settings_.ideType);
     const auto& vendor = presets["vendor"]["trussc"];
     if (vendor.contains("addonPaths") && !vendor["addonPaths"].empty()) {
@@ -620,6 +623,9 @@ void ProjectGenerator::writeCMakePresets(const string& destPath) {
 #endif
     for (auto& preset : presets["configurePresets"]) {
         if (preset["name"] == native) {
+            preset["cacheVariables"]["TC_GFX_BACKEND"] =
+                settings_.graphics == "default" || !validateGraphics(settings_.graphics).empty()
+                    ? "" : settings_.graphics;
             preset["cacheVariables"]["CMAKE_BUILD_TYPE"] = trusscliBuild::rememberedNativeBuildType(vendor);
         }
     }
@@ -722,8 +728,8 @@ string ProjectGenerator::generate() {
         // Create parent directory
         fs::create_directories(settings_.projectDir);
 
-        // Copy template only if folder doesn't exist (new project)
-        if (!folderExists) {
+        // Copy the template for a new project, including an existing empty folder.
+        if (!folderExists || fs::is_empty(destPath)) {
             log("Copying template files...");
             fs::create_directories(destPath);
             for (const auto& entry : fs::directory_iterator(settings_.templatePath)) {
@@ -1030,9 +1036,7 @@ void ProjectGenerator::generateXcodeProject(const string& path) {
     log("Running: cmake -G Xcode -B xcode");
 
     auto [result, output] = executeInProject(argv, path);
-    if (!output.empty()) {
-        log(output);
-    }
+    logConfigureOutput("xcode", output, result);
     if (result != 0) {
         throw runtime_error("Failed to generate Xcode project");
     }
@@ -1084,14 +1088,15 @@ void ProjectGenerator::generateVisualStudioProject(const string& path) {
     cmakeBin = getCmakePath();
 #endif
     vector<string> argv = {cmakeBin, "-G", generator};
+    argv.push_back("-DTC_GFX_BACKEND=" +
+        (settings_.graphics == "default" || !validateGraphics(settings_.graphics).empty()
+            ? "" : settings_.graphics));
     if (!trusscDir.empty()) argv.push_back("-DTRUSSC_DIR=" + trusscDir);
     argv.push_back("..");
     log("Running: " + cmakeLabel + " -G \"" + generator + "\"");
 
     auto [result, output] = executeInProject(argv, vsPath);
-    if (!output.empty()) {
-        log(output);
-    }
+    logConfigureOutput("vs", output, result);
     if (result != 0) {
         throw runtime_error("Failed to generate Visual Studio project");
     }
