@@ -1121,7 +1121,12 @@ class HubApp : public App {
                     start([this] { return projectOps::refreshRegistry(callback()); }, Presentation::Inline);
                 }
             } else {
-                auto timestamp = std::chrono::system_clock::to_time_t(std::chrono::time_point_cast<std::chrono::system_clock::duration>(std::chrono::file_clock::to_sys(registry.mtime)));
+                // file_clock::to_sys is optional (MSVC lacks it): convert by the offset
+                // between the two clocks' "now", accurate to well under a second.
+                const auto age = registry.mtime - fs::file_time_type::clock::now();
+                const auto written = std::chrono::system_clock::now()
+                    + std::chrono::duration_cast<std::chrono::system_clock::duration>(age);
+                auto timestamp = std::chrono::system_clock::to_time_t(written);
                 char date[80];
                 std::strftime(date, sizeof(date), "%Y-%m-%d %H:%M", std::localtime(&timestamp));
                 ImGui::TextDisabled(text("addons.registry_from"), date);
