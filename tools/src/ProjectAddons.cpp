@@ -377,6 +377,21 @@ Result addAddons(const UpdateInput& input, const vector<string>& specs, bool dow
         expandAddonPins(selected, paths);
         addonVersions::saveResolved(projectPath, paths);
         writeAddonsMake(projectPath, selected);
+        // Mirror removeAddons: say what changed before the regenerate output.
+        ostringstream summary;
+        summary << "Added " << specs.size() << " addon(s): ";
+        for (size_t i = 0; i < specs.size(); ++i) {
+            if (i > 0) summary << ", ";
+            summary << specs[i];
+        }
+        if (downloadDependencies && !dependencies.empty()) {
+            summary << "\nAdded dependencies: ";
+            for (size_t i = 0; i < dependencies.size(); ++i) {
+                if (i > 0) summary << ", ";
+                summary << dependencies[i];
+            }
+        }
+        diagnostic(summary.str() + "\n", MessageKind::Output);
         return regenerate(input, false, log);
     });
 }
