@@ -75137,7 +75137,7 @@ description.en = "Returns the current process thread count; 0 when unavailable."
 description.ja = "現在のプロセスのスレッド数を返します。取得できない場合は 0 です。"
 description.ko = "현재 프로세스의 스레드 수를 반환합니다. 조회할 수 없으면 0입니다."
 details.en = '''
-Counts process threads on macOS/iOS, Windows and Linux/Android. Web and failed queries return 0. `tc_get_health` exposes this value as `threads`, omitting unavailable samples.
+Counts process threads on macOS/iOS, Windows and Linux/Android. Web and failed queries return 0. `tc_get_health` exposes this value as `threads`, omitting unavailable samples. On Windows a call costs about 5 µs per thread (about 0.1 ms for a typical app), so poll it rather than calling it every frame.
 
 ```cpp
 void tcApp::keyPressed(int key) {
@@ -75146,7 +75146,7 @@ void tcApp::keyPressed(int key) {
 ```
 '''
 details.ja = '''
-macOS/iOS、Windows、Linux/Android でプロセス内のスレッド数を取得します。Web や取得失敗時は 0 です。`tc_get_health` の `threads` はこの値で、取得できないときは省略されます。
+macOS/iOS、Windows、Linux/Android でプロセス内のスレッド数を取得します。Web や取得失敗時は 0 です。`tc_get_health` の `threads` はこの値で、取得できないときは省略されます。Windows では 1 回の呼び出しにスレッド 1 本あたり約 5 µs（一般的なアプリで約 0.1 ms）かかるので、毎フレームではなく間隔を空けて呼んでください。
 
 ```cpp
 void tcApp::keyPressed(int key) {
@@ -75155,7 +75155,7 @@ void tcApp::keyPressed(int key) {
 ```
 '''
 details.ko = '''
-macOS/iOS, Windows, Linux/Android에서 프로세스의 스레드 수를 조회합니다. Web 또는 조회 실패 시 0입니다. `tc_get_health`는 이 값을 `threads`로 제공하며 조회할 수 없으면 필드를 생략합니다.
+macOS/iOS, Windows, Linux/Android에서 프로세스의 스레드 수를 조회합니다. Web 또는 조회 실패 시 0입니다. `tc_get_health`는 이 값을 `threads`로 제공하며 조회할 수 없으면 필드를 생략합니다. Windows에서는 호출 한 번에 스레드당 약 5 µs(일반적인 앱에서 약 0.1 ms)가 걸리므로 매 프레임이 아니라 간격을 두고 호출하세요.
 
 ```cpp
 void tcApp::keyPressed(int key) {
