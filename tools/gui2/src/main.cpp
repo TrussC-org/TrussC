@@ -190,6 +190,20 @@ bool button(const char* id) {
     ImGui::PopFont();
     return clicked;
 }
+// A section header's action: compact secondary button, right-aligned on the
+// header row and centred on the capsule label (call right after the header
+// group, with the cursor Y taken before sectionHeader()).
+bool headerButton(const char* id, float headerY) {
+    const float headerHeight = ImGui::GetStyle().FontSizeBase * theme().shape.headerScale + 6;
+    const ImVec2 padding(10, 4);
+    const float width = secondaryWidth(id) - ImGui::GetStyle().FramePadding.x * 2 + padding.x * 2;
+    ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - width);
+    ImGui::SetCursorPosY(headerY + (std::max)(0.0f, (headerHeight - ImGui::GetStyle().FontSizeBase * .9f - padding.y * 2) * .5f));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, padding);
+    const bool clicked = button(id);
+    ImGui::PopStyleVar();
+    return clicked;
+}
 bool checkbox(const char* id, bool* value, float rowHeight, float scale = .9f) {
     ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * scale);
     // Keep the square at text-line height in every theme.
@@ -1015,17 +1029,13 @@ class HubApp : public App {
     }
     void addonsCard() {
         beginCard("##addons", (std::max)(120.0f, ImGui::GetContentRegionAvail().y));
-        // The Add/Done button sits on the header row, right-aligned and centred on
-        // the label (sectionHeader ends its own line).
-        const auto headerPos = ImGui::GetCursorScreenPos();
+        // Same header row as the Console card: capsule label + compact action.
+        const float headerY = ImGui::GetCursorPosY();
+        ImGui::BeginGroup();
         sectionHeader("addons.title");
-        const float belowHeader = ImGui::GetCursorPosY();
-        const float headerHeight = ImGui::GetCursorScreenPos().y - headerPos.y - ImGui::GetStyle().ItemSpacing.y;
-        const float addWidth = secondaryWidth(picker ? "addons.done" : "addons.add");
-        ImGui::SetCursorScreenPos(ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - addWidth,
-            headerPos.y + (headerHeight - ImGui::GetFrameHeight()) * .5f));
+        ImGui::EndGroup();
         ImGui::BeginDisabled(busy());
-        if (button(picker ? "addons.done" : "addons.add")) {
+        if (headerButton(picker ? "addons.done" : "addons.add", headerY)) {
             picker = !picker;
             focusSearch = picker;
             confirmation.reset();
@@ -1042,7 +1052,6 @@ class HubApp : public App {
             }
         }
         ImGui::EndDisabled();
-        ImGui::SetCursorPosY((std::max)(belowHeader, ImGui::GetCursorPosY()));
         if (picker && ImGui::IsKeyPressed(ImGuiKey_Escape)) {
             picker = false;
             confirmation.reset();
@@ -1239,16 +1248,10 @@ class HubApp : public App {
             std::lock_guard lock(logMutex);
             if (consoleRevision != logRevision) { consoleText = details; consoleRevision = logRevision; }
         }
-        const ImVec2 padding(10, 4);
-        const float buttonWidth = secondaryWidth("monitor.copy") - ImGui::GetStyle().FramePadding.x * 2 + padding.x * 2;
-        ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - buttonWidth);
-        ImGui::SetCursorPosY(headerY + (std::max)(0.0f, (headerHeight - ImGui::GetStyle().FontSizeBase * .9f - padding.y * 2) * .5f));
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, padding);
         ImGui::BeginDisabled(consoleText.empty());
-        if (button("monitor.copy")) ImGui::OpenPopup("##console-copy");
+        if (headerButton("monitor.copy", headerY)) ImGui::OpenPopup("##console-copy");
         const ImVec2 copyAnchor(ImGui::GetItemRectMax().x, ImGui::GetItemRectMax().y + 4);
         ImGui::EndDisabled();
-        ImGui::PopStyleVar();
         ImGui::SetNextWindowPos(copyAnchor, ImGuiCond_Appearing, ImVec2(1, 0));
         if (ImGui::BeginPopup("##console-copy")) {
             ImGui::TextColored(theme().palette.textDim, "%s", text("monitor.copy_last"));
