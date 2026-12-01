@@ -46,7 +46,7 @@
 
 | Addon | Description |
 |:------|:------------|
-| tcxInputRecorder | Possible addon: record timestamped input and replay it through input injection for **attract mode**, **repro debugging** and **regression tests**. A showcase of the [App, window and runtime](guides/MIGRATION_0_8.md#app-window-and-runtime) architecture (案2): the Runtime / Window / App layers with per-window event routing make clean record/replay possible as an addon rather than a core feature. **Prerequisite:** a public input-injection API in core; MCP already injects via `tc_mouse_*` / `tc_key_*`, but a public C++ injection API does not exist yet. |
+| tcxInputRecorder | Possible addon: record timestamped input and replay it through input injection for **attract mode**, **repro debugging** and **regression tests**. A showcase of the [App, window and runtime](guides/MIGRATION_0_9.md#app-window-and-runtime) architecture (案2): the Runtime / Window / App layers with per-window event routing make clean record/replay possible as an addon rather than a core feature. **Prerequisite:** a public input-injection API in core; MCP already injects via `tc_mouse_*` / `tc_key_*`, but a public C++ injection API does not exist yet. |
 | tcxTimeline | Keyframe timeline editor for any `TC_REFLECT`ed property — the building blocks all exist in TrussC already (property enumeration via reflection, tcxImGui for the editor UI, JSON serialization for saving tracks). Spiritual successor to ofxTimeline / Duration (James George, developed with YCAM InterLab), which is effectively unmaintained — its users (installation / show-control / VJ work) have nowhere current to go. Also the natural showcase for the reflection system. |
 
 ---
