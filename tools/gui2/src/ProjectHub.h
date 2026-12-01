@@ -12,6 +12,7 @@ struct Snapshot {
 Snapshot inspect(const std::filesystem::path& path, const std::string& fallbackRoot);
 projectOps::Result create(const std::filesystem::path& destination,
                           ProjectSettings settings, const projectOps::LogCallback& log = {});
+int maxWindowContentHeight();
 bool usableFramework(const std::filesystem::path& root);
 std::filesystem::path documentsDirectory();
 std::filesystem::path preferencesPath();

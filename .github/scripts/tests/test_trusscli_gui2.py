@@ -32,6 +32,7 @@ class HubOperations(unittest.TestCase):
         save = gui[gui.index("    void savePreferences() {"):gui.index("    void error(")]
         load = gui[gui.index("        mcp = true;"):gui.index("        recents.erase(")]
         toggle = gui[gui.index("            healthOpen = !healthOpen;"):gui.index('        const ImVec2 chevron')].split("        }", 1)[0]
+        default_open = gui[gui.index("    bool defaultHealthOpen() {"):gui.index("    void monitorGraphs(")]
         fixture = """
 using Json = tc::Json;
 struct PreferencesFixture {
@@ -41,7 +42,11 @@ struct PreferencesFixture {
     struct { std::string path; } project;
     bool mcp = true, healthOpen = true;
     void log(const std::string& message) { throw std::runtime_error(message); }
-""" + save + "void load() {" + load + "}\nvoid toggle() {" + toggle + "}\n};\n"
+    // No window in the fixture: defaultHealthOpen() takes its no-window branch.
+    static constexpr float monitorSplitWidth = 680.0f;
+    struct WindowStub { int getWidth() const { return 0; } int getHeight() const { return 0; } };
+    WindowStub* getWindow() { return nullptr; }
+""" + default_open + save + "void load() {" + load + "}\nvoid toggle() {" + toggle + "}\n};\n"
         source.write_text(r'''
 #include "TrussC.h"
 #include "ProjectHub.h"

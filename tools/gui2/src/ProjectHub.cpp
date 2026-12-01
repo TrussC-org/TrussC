@@ -19,6 +19,26 @@ namespace fs = std::filesystem;
 using tc::pathToUtf8;
 using tc::utf8ToPath;
 
+int maxWindowContentHeight() {
+#ifdef _WIN32
+    // Match the DPI awareness used when sokol creates its Windows window.
+    HMODULE user32 = GetModuleHandleW(L"user32.dll");
+    using SetAwareness = BOOL(WINAPI*)(void*);
+    auto setAwareness = reinterpret_cast<SetAwareness>(GetProcAddress(user32, "SetProcessDpiAwarenessContext"));
+    if (setAwareness) setAwareness(reinterpret_cast<void*>(static_cast<intptr_t>(-4)));
+    else SetProcessDPIAware();
+    RECT work{};
+    if (!SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0)) return 0;
+    using GetSystemDpi = UINT(WINAPI*)();
+    auto getDpi = reinterpret_cast<GetSystemDpi>(GetProcAddress(user32, "GetDpiForSystem"));
+    const UINT dpi = getDpi ? getDpi() : 96;
+    const float scale = dpi ? dpi / 96.0f : 1.0f;
+    return static_cast<int>((work.bottom - work.top) / scale - 40 - 16);
+#else
+    return 0;
+#endif
+}
+
 bool usableFramework(const fs::path& root) {
     return !root.empty() && fs::is_regular_file(root / "core/cmake/trussc_app.cmake");
 }

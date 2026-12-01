@@ -8,6 +8,7 @@
 #include "GeneratedFile.h"
 #include "Strings.h"
 #include "Card.h"
+#include "Logo.h"
 #include <algorithm>
 #include <fstream>
 #include <future>
@@ -516,11 +517,7 @@ class HubApp : public App {
             auto saved = preferences["monitor"].find(project.path);
             if (saved != preferences["monitor"].end() && saved->is_boolean()) mcp = saved->get<bool>();
         }
-        healthOpen = true;
-        if (preferences.contains("healthOpen") && preferences["healthOpen"].is_object()) {
-            auto saved = preferences["healthOpen"].find(project.path);
-            if (saved != preferences["healthOpen"].end() && saved->is_boolean()) healthOpen = saved->get<bool>();
-        }
+        healthOpen = defaultHealthOpen();
         recents.erase(std::remove(recents.begin(), recents.end(), project.path), recents.end());
         recents.insert(recents.begin(), project.path);
         home = false;
@@ -736,18 +733,13 @@ class HubApp : public App {
     void card(bool headerOnly = false, bool skipHeader = false) {
         if (!skipHeader) {
         ImGui::AlignTextToFramePadding();
-        const bool ring = theme().shape.childBorder > 2;
-        const float markSize = ring ? 16 : 14;
+        const float markSize = 34;
         const auto mark = ImGui::GetCursorScreenPos();
-        const ImVec2 center(mark.x+markSize*.5f, mark.y+ImGui::GetFrameHeight()*.5f);
-        auto* draw = ImGui::GetWindowDrawList();
-        if (ring) {
-            draw->AddCircleFilled(center, 8, ImGui::GetColorU32(theme().palette.accent2));
-            draw->AddCircle(center, 8, ImGui::GetColorU32(theme().palette.cardBorder), 0, theme().shape.childBorder);
-        } else draw->AddRectFilled(ImVec2(center.x-7, center.y-7), ImVec2(center.x+7, center.y+7),
-            ImGui::GetColorU32(theme().palette.accent2), 5);
+        const float baseline = mark.y + ImGui::GetCurrentWindow()->DC.CurrLineTextBaseOffset + ImGui::GetFontBaked()->Ascent;
+        gui2::drawLogo(ImGui::GetWindowDrawList(), ImVec2(mark.x, baseline - gui2::logoHeight(markSize)), markSize,
+            ImGui::GetColorU32(theme().palette.text));
         ImGui::Dummy(ImVec2(markSize, ImGui::GetTextLineHeight()));
-        ImGui::SameLine();
+        ImGui::SameLine(0, 8);
         // The window title already says TrussC Hub; the header names the screen only.
         ImGui::TextColored(theme().palette.accentText, "%s", text(home ? "nav.home" : monitor ? "nav.monitor" : "nav.hub"));
         if (!home) {
@@ -926,7 +918,8 @@ class HubApp : public App {
         ImGui::BeginDisabled(busy());
         const auto dropBg = theme().shape.childBorder > 2 || !theme().palette.light ? theme().palette.tintPink :
             gui2::over(theme().palette.accent2Soft, theme().palette.card);
-        beginCard("##drop", ImGui::GetContentRegionAvail().x < 550 ? 200 : 140, 0, &dropBg, 0);
+        const float logoExtra = gui2::logoHeight(96) + 10;
+        beginCard("##drop", (ImGui::GetContentRegionAvail().x < 550 ? 200 : 140) + logoExtra, 0, &dropBg, 0);
         const auto origin = ImGui::GetWindowPos();
         const auto size = ImGui::GetWindowSize();
         auto* draw = ImGui::GetWindowDrawList();
@@ -960,7 +953,9 @@ class HubApp : public App {
                 distance += step;
             }
         }
-        ImGui::SetCursorPosY(25);
+        gui2::drawLogo(draw, ImVec2(origin.x + (size.x - 96) * .5f, origin.y + 25), 96,
+            ImGui::GetColorU32(theme().palette.text));
+        ImGui::SetCursorPosY(25 + logoExtra);
         ImGui::SetCursorPosX((std::max)(0.0f, (size.x - ImGui::CalcTextSize(text("project.drop")).x) / 2));
         label("project.drop");
         const float actionsWidth = ImGui::CalcTextSize(text("home.open")).x + ImGui::CalcTextSize(text("home.new")).x + 80 + ImGui::GetStyle().ItemSpacing.x;
@@ -1742,6 +1737,15 @@ class HubApp : public App {
         }
         if (previousValid) draw->AddCircleFilled(previous, 3, ImGui::GetColorU32(theme().palette.accent));
     }
+    // The saved per-project choice wins; otherwise HEALTH starts collapsed on a low, narrow window.
+    bool defaultHealthOpen() {
+        if (preferences.contains("healthOpen") && preferences["healthOpen"].is_object()) {
+            auto saved = preferences["healthOpen"].find(project.path);
+            if (saved != preferences["healthOpen"].end() && saved->is_boolean()) return saved->get<bool>();
+        }
+        auto* window = getWindow();
+        return !(window && window->getWidth() < monitorSplitWidth && window->getHeight() < 640);
+    }
     void monitorGraphs(bool wide = false) {
         if (!runMonitor) { caption("monitor.off"); return; }
         const auto data = runMonitor->snapshot();
@@ -1751,7 +1755,8 @@ class HubApp : public App {
             appStarted = runStarted.has_value();
         }
         const bool waiting = operation.valid() && !appStarted;
-        if (!wide && operation.valid() && !healthManualDuringRun) healthOpen = appStarted;
+        // Narrow: collapsed while building, then the project's default once the app runs.
+        if (!wide && operation.valid() && !healthManualDuringRun) healthOpen = appStarted && defaultHealthOpen();
         using State = projectOps::MonitorSnapshot::State;
         const char* state = waiting ? "monitor.waiting_app" : data.state == State::Connected ? "monitor.connected" :
             data.state == State::Unavailable ? "monitor.unavailable" :
@@ -2132,13 +2137,7 @@ public:
             }
             updateAdvice = result.updateAdvice;
             cancel.reset();
-            if (!healthManualDuringRun) {
-                healthOpen = true;
-                if (preferences.contains("healthOpen") && preferences["healthOpen"].is_object()) {
-                    auto saved = preferences["healthOpen"].find(project.path);
-                    if (saved != preferences["healthOpen"].end() && saved->is_boolean()) healthOpen = saved->get<bool>();
-                }
-            }
+            if (!healthManualDuringRun) healthOpen = defaultHealthOpen();
             if (createdPath.empty() && !project.path.empty()) {
                 auto refreshed = projectHub::inspect(utf8ToPath(project.path), root);
                 if (refreshed.error.empty()) project = std::move(refreshed);
@@ -2229,6 +2228,7 @@ int main() {
     WindowSettings settings;
     settings.title = text("app.window_title");
     settings.width = 400;
-    settings.height = 720;
+    const int maxH = projectHub::maxWindowContentHeight();
+    settings.height = maxH > 0 ? (std::min)(720, (std::max)(480, maxH)) : 720;
     return runApp<HubApp>(settings);
 }
