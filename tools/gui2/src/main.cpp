@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <fstream>
 #include <future>
+#include <thread>
 #include <chrono>
 #include <cctype>
 #include <cmath>
@@ -32,6 +33,17 @@ using gui2::endCard;
 using gui2::sectionHeader;
 
 namespace {
+template <typename F>
+auto detachedFuture(F work) -> std::future<decltype(work())> {
+    using Result = decltype(work());
+    auto promise = std::make_shared<std::promise<Result>>();
+    auto future = promise->get_future();
+    std::thread([promise, work] {
+        try { promise->set_value(work()); }
+        catch (...) { promise->set_exception(std::current_exception()); }
+    }).detach();
+    return future;
+}
 constexpr float monitorSplitWidth = 680.0f;
 constexpr size_t logMaxBytes = 1024 * 1024, logKeepBytes = 768 * 1024;
 void trimLogFront(std::string& value, size_t maxBytes, size_t keepBytes) {
@@ -377,6 +389,8 @@ class HubApp : public App {
     char addonSearch[256] = {};
     std::optional<projectOps::RegistryEntry> confirmation;
     std::string tagKey;
+    std::optional<projectOps::AddonTagsResult> tagError;
+    std::string tagErrorKey;
     std::map<std::string, projectOps::AddonTagsResult> tagCache;
     std::future<projectOps::AddonTagsResult> tagFuture;
     bool inlineOperation = false;
@@ -387,6 +401,20 @@ class HubApp : public App {
     void reloadAddons() {
         try { addons = projectOps::listAddons(project.path, project.root.empty() ? root : project.root); }
         catch (const std::exception& e) { error(e.what()); }
+    }
+    void reloadAddonSources() {
+        official.clear();
+        clones.clear();
+        const auto frameworkRoot = project.root.empty() ? root : project.root;
+        if (frameworkRoot.empty()) return;
+        try {
+            official = projectOps::officialAddons(frameworkRoot);
+            clones = projectOps::clonedAddons(frameworkRoot);
+        } catch (const std::exception& e) {
+            official.clear();
+            clones.clear();
+            log(e.what());
+        }
     }
     void addonAction(std::function<projectOps::Result(const projectOps::UpdateInput&)> action) {
         useFallback();
@@ -437,20 +465,39 @@ class HubApp : public App {
     void error(const std::string& message) {
         updateAdvice = {};
         log(message);
-        if (monitor) { failed = true; status = text("monitor.failed"); }
-        else { hubDiagnostic = message; hubWarning = false; }
+        failed = true;
+        status = text("monitor.failed");
+        if (!monitor) { hubDiagnostic = message; hubWarning = false; }
     }
     void select(const fs::path& path) {
         if (busy()) { log(text("project.busy")); return; }
         auto selected = projectHub::inspect(path, root);
         if (!selected.error.empty()) { error(pathToUtf8(path) + "\n" + selected.error); return; }
+        if (project.path != selected.path) {
+            lastStatus.clear();
+            lastMonitorStatus.clear();
+            lastFailed = false;
+            lastSeconds = 0;
+            runMonitor.reset();
+            graphRanges.clear();
+            failureMessage.clear();
+            diagnostic.clear();
+            ranApp = false;
+            runSeconds = 0;
+            runStarted.reset();
+            buildOnlyResult = false;
+            std::lock_guard<std::mutex> lock(logMutex);
+            buildProgress = {};
+            details.clear();
+            clearInlineLog = false;
+            ++logRevision;
+        }
         project = std::move(selected);
         picker = false;
         versionInputOpen = false;
         confirmation.reset();
         reloadAddons();
-        official = projectOps::officialAddons(project.root.empty() ? root : project.root);
-        clones = projectOps::clonedAddons(project.root.empty() ? root : project.root);
+        reloadAddonSources();
         registry = projectOps::readRegistryCache();
         for (const auto& message : project.diagnostics) log(message);
         hubDiagnostic.clear();
@@ -565,6 +612,8 @@ class HubApp : public App {
     }
     void useFallback() {
         if (!projectHub::usableFramework(utf8ToPath(root))) return;
+        const char* current = std::getenv("TRUSSC_DIR");
+        if (current && root == current) return;
 #ifdef _WIN32
         _putenv_s("TRUSSC_DIR", root.c_str());
 #else
@@ -677,7 +726,7 @@ class HubApp : public App {
             if (ImGui::TextLink(text("hub.last_log"))) monitor = true;
             ImGui::PopStyleColor();
         }
-        if (updateAdvice) recovery();
+        if (updateAdvice && !monitor) recovery();
     }
     void card() {
         const bool ring = theme().shape.childBorder > 2;
@@ -712,7 +761,13 @@ class HubApp : public App {
         }
         if (!home && (operation.valid() || !lastStatus.empty())) {
             ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - secondaryWidth("nav.monitor_short"));
-            if (button("nav.monitor_short")) { status = lastMonitorStatus; failed = lastFailed; monitor = true; }
+            if (button("nav.monitor_short")) {
+                if (!operation.valid()) {
+                    status = lastMonitorStatus;
+                    failed = lastFailed;
+                }
+                monitor = true;
+            }
         }
         if (project.path.empty()) return;
         beginCard("##project");
@@ -766,7 +821,7 @@ class HubApp : public App {
             summary = std::move(version);
         }
         if (!project.addons.empty()) {
-            std::string count = text("project.addons");
+            std::string count = text(project.addons.size() == 1 ? "project.addon_one" : "project.addons");
             count.replace(count.find("{count}"), 7, std::to_string(project.addons.size()));
             if (summary.empty()) summary = std::move(count);
             else {
@@ -781,10 +836,8 @@ class HubApp : public App {
         captionText(summary);
         ImGui::EndGroup();
         const auto captionSize = ImGui::GetItemRectSize();
-        const auto afterCaption = ImGui::GetCursorScreenPos();
         ImGui::SetCursorScreenPos(captionStart);
         ImGui::InvisibleButton("##trussc-version-menu", captionSize);
-        ImGui::SetCursorScreenPos(afterCaption);
         if (beginCompactContextMenu()) {
             ImGui::BeginDisabled(busy());
             // A local checkout overrides any version: pinning applies once it is cleared.
@@ -834,11 +887,13 @@ class HubApp : public App {
             }
             ImGui::SetNextItemWidth(-FLT_MIN);
             ImGui::InputTextWithHint("##trussc-version", text("project.version_hint"), versionInput, sizeof(versionInput));
+            ImGui::BeginDisabled(std::string(versionInput).find_first_not_of(" \t\r\n") == std::string::npos);
             if (button("project.use")) {
                 std::string spec = versionInput;
                 versionInputOpen = false;
                 versionAction([this, spec](const auto& input) { return projectOps::use({input, spec, false}, callback()); });
             }
+            ImGui::EndDisabled();
             ImGui::SameLine();
             if (button("project.cancel")) versionInputOpen = false;
             ImGui::EndDisabled();
@@ -962,6 +1017,7 @@ class HubApp : public App {
         shortcutTooltip("run");
         nextControl(mcpWidth);
         if (checkbox("hub.mcp", &mcp, ImGui::GetFrameHeight())) {
+            if (!preferences["monitor"].is_object()) preferences["monitor"] = Json::object();
             preferences["monitor"][project.path] = mcp;
             savePreferences();
         }
@@ -1028,8 +1084,19 @@ class HubApp : public App {
         }
         ImGui::EndDisabled();
         ImGui::PopStyleVar();
-        hubMessage();
-        if (!inMonitor && !lastStatus.empty()) {
+        if (!inMonitor) hubMessage();
+        if (!inMonitor && operation.valid() && !inlineOperation) {
+            const float radius = ImGui::GetTextLineHeight() * .3f;
+            const auto pos = ImGui::GetCursorScreenPos();
+            const auto center = ImVec2(pos.x + radius, pos.y + ImGui::GetTextLineHeight() * .5f);
+            auto* draw = ImGui::GetWindowDrawList();
+            const float angle = static_cast<float>(ImGui::GetTime() * 6.0);
+            draw->PathArcTo(center, radius, angle, angle + 4.5f, 16);
+            draw->PathStroke(ImGui::GetColorU32(theme().palette.accentText), 0, 2.0f);
+            ImGui::Dummy(ImVec2(radius * 2, ImGui::GetTextLineHeight()));
+            ImGui::SameLine();
+            ImGui::TextUnformatted(status.c_str());
+        } else if (!inMonitor && !lastStatus.empty()) {
             ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .8f);
             ImGui::TextColored(theme().palette.textDim, "%s", text("hub.last_run"));
             ImGui::SameLine(0, ImGui::CalcTextSize(" ").x);
@@ -1083,9 +1150,10 @@ class HubApp : public App {
     void addonMenu(const projectOps::AddonEntry& a) {
         if (!beginCompactContextMenu()) return;
         const auto key = a.owner + "/" + a.name;
-        if (a.explicitSelection && a.kind == projectOps::AddonEntry::Kind::External && !tagCache.count(key) && !tagFuture.valid()) {
+        if (ImGui::IsWindowAppearing()) tagError.reset();
+        if (a.explicitSelection && a.kind == projectOps::AddonEntry::Kind::External && !tagCache.count(key) && !(tagError && tagErrorKey == key) && !tagFuture.valid()) {
             tagKey = key;
-            tagFuture = std::async(std::launch::async, [a] { return projectOps::listAddonTags(a.owner, a.name); });
+            tagFuture = detachedFuture([a] { return projectOps::listAddonTags(a.owner, a.name); });
         }
         ImGui::BeginDisabled(busy());
         auto open = [&] {
@@ -1097,7 +1165,7 @@ class HubApp : public App {
             ImGui::MenuItem((std::string(text("addons.required_by")) + joined(a.requiredBy)).c_str(), nullptr, false, false);
         } else {
             if (a.kind == projectOps::AddonEntry::Kind::Official) {
-                if (ImGui::MenuItem(text("addons.open_folder"))) open();
+                if (ImGui::MenuItem(text("addons.open_folder"), nullptr, false, !a.path.empty())) open();
                 ImGui::MenuItem(text("addons.version_follows"), nullptr, false, false);
             } else if (a.kind == projectOps::AddonEntry::Kind::Cloned) {
                 if (!a.path.empty() && ImGui::MenuItem(text("addons.open_folder"))) open();
@@ -1109,7 +1177,10 @@ class HubApp : public App {
                 if (!a.pinned && !a.resolvedCommit.empty() && ImGui::MenuItem((std::string(text("addons.pin_current")) + a.resolvedCommit.substr(0, 7) + ")").c_str()))
                     addonAction([this, a](const auto& input) { return projectOps::setAddonRef(input, a.name, a.resolvedCommit, callback()); });
                 auto found = tagCache.find(key);
-                if (found == tagCache.end()) {
+                if (tagError && tagErrorKey == key) {
+                    ImGui::MenuItem(text("addons.pin_tag"), nullptr, false, false);
+                    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("%s", tagError->failureReason.c_str());
+                } else if (found == tagCache.end()) {
                     ImGui::MenuItem(text("addons.pin_loading"), nullptr, false, false);
                 } else if (!found->second.success || found->second.tags.empty()) {
                     ImGui::MenuItem(text("addons.pin_tag"), nullptr, false, false);
@@ -1161,13 +1232,11 @@ class HubApp : public App {
             if (picker) {
                 // Rescan on every open: an addon cloned into TrussC/addons a moment
                 // ago appears after closing and reopening the picker.
-                const auto frameworkRoot = project.root.empty() ? root : project.root;
-                official = projectOps::officialAddons(frameworkRoot);
-                clones = projectOps::clonedAddons(frameworkRoot);
+                reloadAddonSources();
                 registry = projectOps::readRegistryCache();
             }
             if (picker && !registryFuture.valid() && (registry.mtime == fs::file_time_type{} || fs::file_time_type::clock::now() - registry.mtime > std::chrono::hours(24))) {
-                registryFuture = std::async(std::launch::async, [] { return projectOps::refreshRegistry(); });
+                registryFuture = detachedFuture([] { return projectOps::refreshRegistry(); });
             }
         }
         ImGui::EndDisabled();
@@ -1248,26 +1317,34 @@ class HubApp : public App {
             }
             const float footer = ImGui::GetFrameHeightWithSpacing();
             ImGui::BeginChild("##picker-list", ImVec2(0, (std::max)(40.0f, ImGui::GetContentRegionAvail().y - footer)));
+            auto supported = [&](const auto& entry) {
+                return entry.platforms.empty() || std::any_of(entry.platforms.begin(), entry.platforms.end(), [&](const auto& platform) { return lower(platform) == lower(graphicsPlatform()); });
+            };
+            auto visible = [&](const auto& entry) {
+                return lower(entry.name + " " + entry.description).find(lower(addonSearch)) != std::string::npos && (showUnsupported || supported(entry));
+            };
             auto row = [&](const projectOps::RegistryEntry& entry, bool local) {
-                if (lower(entry.name + " " + entry.description).find(lower(addonSearch)) == std::string::npos) return;
-                const bool unsupported = !entry.platforms.empty() && std::none_of(entry.platforms.begin(), entry.platforms.end(), [&](const auto& platform) { return lower(platform) == lower(graphicsPlatform()); });
-                if (unsupported && !showUnsupported) return;
-                const bool added = std::any_of(addons.begin(), addons.end(), [&](const auto& a) { return a.name == entry.name; });
-                ImGui::PushID(entry.name.c_str());
+                if (!visible(entry)) return;
+                const bool unsupported = !supported(entry);
+                const bool added = std::any_of(addons.begin(), addons.end(), [&](const auto& a) { return a.name == entry.name && (entry.owner.empty() || a.owner == entry.owner); });
+                ImGui::PushID((entry.owner + "/" + entry.name).c_str());
                 const float width = ImGui::GetContentRegionAvail().x;
                 const float nameHeight = ImGui::GetTextLineHeight();
                 ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
                 const float captionHeight = ImGui::GetTextLineHeight();
                 std::string description = entry.description;
-                auto trimCharacter = [&] {
-                    size_t end = description.size() - 1;
-                    while (end > 0 && (static_cast<unsigned char>(description[end]) & 0xc0) == 0x80) --end;
-                    description.resize(end);
-                };
-                while (!description.empty() && wrapped(description, true, width - 24) > 2) trimCharacter();
-                if (description.size() < entry.description.size()) {
-                    while (!description.empty() && wrapped(description + "...", true, width - 24) > 2) trimCharacter();
-                    description += "...";
+                if (wrapped(description, true, width - 24) > 2) {
+                    std::vector<size_t> ends = {0};
+                    for (size_t i = 1; i < description.size(); ++i)
+                        if ((static_cast<unsigned char>(description[i]) & 0xc0) != 0x80) ends.push_back(i);
+                    ends.push_back(description.size());
+                    size_t low = 0, high = ends.size() - 1;
+                    while (low < high) {
+                        const size_t mid = (low + high + 1) / 2;
+                        if (wrapped(description.substr(0, ends[mid]) + "...", true, width - 24) <= 2) low = mid;
+                        else high = mid - 1;
+                    }
+                    description = description.substr(0, ends[low]) + "...";
                 }
                 const int lines = wrapped(description, true, width - 24);
                 ImGui::PopFont();
@@ -1321,17 +1398,18 @@ class HubApp : public App {
                 ImGui::PopID();
             };
             for (const auto& e : official) row(e, true);
-            if (!clones.empty()) {
+            if (std::any_of(clones.begin(), clones.end(), visible)) {
                 ImGui::SeparatorText(text("addons.clones"));
                 for (const auto& e : clones) row(e, true);
             }
-            ImGui::SeparatorText(text("addons.registry"));
-            if (registry.mtime == fs::file_time_type{} && registryFuture.valid()) captionText(text("addons.loading_list"));
             auto entries = registry.entries;
             std::sort(entries.begin(), entries.end(), [](const auto& a, const auto& b) { return a.stars != b.stars ? a.stars > b.stars : a.name < b.name; });
-            for (const auto& e : entries) {
-                if (std::none_of(official.begin(), official.end(), [&](const auto& o) { return o.name == e.name; }) && std::none_of(clones.begin(), clones.end(), [&](const auto& c) { return c.name == e.name; })) row(e, false);
-            }
+            auto registryVisible = [&](const auto& e) {
+                return visible(e) && std::none_of(official.begin(), official.end(), [&](const auto& o) { return o.name == e.name; }) && std::none_of(clones.begin(), clones.end(), [&](const auto& c) { return c.name == e.name; });
+            };
+            if (std::any_of(entries.begin(), entries.end(), registryVisible)) ImGui::SeparatorText(text("addons.registry"));
+            if (registry.mtime == fs::file_time_type{} && registryFuture.valid()) captionText(text("addons.loading_list"));
+            for (const auto& e : entries) if (registryVisible(e)) row(e, false);
             ImGui::EndChild();
             checkbox("addons.show_unsupported", &showUnsupported, ImGui::GetTextLineHeight(), theme().shape.captionScale);
         }
@@ -1473,7 +1551,7 @@ class HubApp : public App {
         const auto origin = ImGui::GetCursorScreenPos();
         const float fontSize = ImGui::GetFontSize() * theme().shape.graphLabelScale;
         const ImVec2 size(ImGui::GetContentRegionAvail().x, 60);
-        ImGui::InvisibleButton(("##plot-" + (metric == GraphMetric::Memory ? std::string("memory") : name)).c_str(), ImVec2(size.x, size.y + (timeAxis ? fontSize + 5 : 0)));
+        ImGui::InvisibleButton(((metric == GraphMetric::User ? "##user-plot-" : "##plot-") + (metric == GraphMetric::Memory ? std::string("memory") : name)).c_str(), ImVec2(size.x, size.y + (timeAxis ? fontSize + 5 : 0)));
         auto* draw = ImGui::GetWindowDrawList();
         draw->AddRectFilled(origin, ImVec2(origin.x + size.x, origin.y + size.y),
             ImGui::GetColorU32(theme().palette.light ? theme().palette.inset : theme().palette.insetHovered),
@@ -1620,7 +1698,7 @@ class HubApp : public App {
         const auto logPath = projectOps::runMonitorLogPath(project.path);
         std::error_code logError;
         const bool showLog = !busy() && fs::is_regular_file(logPath, logError);
-        const float gap = ImGui::CalcTextSize(" ").x;
+        const float gap = ImGui::GetStyle().ItemSpacing.x;
         const float linkX = header.x + labelWidth + gap;
         const float toggleWidth = showLog ? labelWidth : headerWidth;
         bool toggleHealth = ImGui::InvisibleButton("##health-toggle", ImVec2(toggleWidth, headerHeight));
@@ -1628,7 +1706,7 @@ class HubApp : public App {
             ImGui::SetCursorScreenPos(ImVec2(linkX, header.y + (headerHeight - ImGui::GetTextLineHeight()) * .5f));
             ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.accentText);
             if (ImGui::TextLink("run-monitor.log") && !openLog.valid())
-                openLog = std::async(std::launch::async, [logPath] { return projectHub::openFile(logPath); });
+                openLog = detachedFuture([logPath] { return projectHub::openFile(logPath); });
             ImGui::PopStyleColor();
             const float rightX = linkX + ImGui::GetItemRectSize().x + gap;
             ImGui::SetCursorScreenPos(ImVec2(rightX, header.y));
@@ -1636,6 +1714,7 @@ class HubApp : public App {
         }
         if (toggleHealth) {
             healthOpen = !healthOpen;
+            if (!preferences["healthOpen"].is_object()) preferences["healthOpen"] = Json::object();
             preferences["healthOpen"][project.path] = healthOpen;
             savePreferences();
         }
@@ -1896,7 +1975,11 @@ public:
         }
         if (tagFuture.valid() && tagFuture.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             auto result = tagFuture.get();
-            tagCache[tagKey] = std::move(result);
+            if (result.success) tagCache[tagKey] = std::move(result);
+            else {
+                tagErrorKey = tagKey;
+                tagError = std::move(result);
+            }
         }
         if (registryFuture.valid() && registryFuture.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             auto result = registryFuture.get();
@@ -1922,16 +2005,23 @@ public:
                 lastSeconds = runStarted ? runSeconds
                     : std::chrono::duration<double>(std::chrono::steady_clock::now() - operationStarted).count();
             }
+            if (inlineOperation && !result.success && !result.stopped) {
+                lastMonitorStatus = status;
+                lastFailed = true;
+            }
             updateAdvice = result.updateAdvice;
             cancel.reset();
-            if (result.success && createdPath.empty() && !project.path.empty()) {
+            if (createdPath.empty() && !project.path.empty()) {
                 auto refreshed = projectHub::inspect(utf8ToPath(project.path), root);
                 if (refreshed.error.empty()) project = std::move(refreshed);
                 else log(refreshed.error);
             }
+            if (!project.path.empty()) {
+                reloadAddons();
+                reloadAddonSources();
+            }
             if (addonOperation) {
                 if (result.success) {
-                    reloadAddons();
                     if (addingAddon) {
                         std::vector<std::string> added;
                         for (const auto& a : addons) if (!a.explicitSelection && std::none_of(beforeAdd.begin(), beforeAdd.end(), [&](const auto& b) { return a.name == b.name; })) added.push_back(a.name);
