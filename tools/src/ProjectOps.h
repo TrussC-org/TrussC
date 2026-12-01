@@ -124,6 +124,8 @@ Result build(const BuildInput& input, const LogCallback& log = {});
 // Supplying a cancel handle isolates the build and app process groups/jobs.
 // StillRunning on that handle asks the caller to confirm forceStop().
 Result run(const RunInput& input, const LogCallback& log = {}, CancelHandle* cancel = nullptr);
+// Where a GUI run (captured output) writes the app's output; the CLI writes none.
+std::filesystem::path runMonitorLogPath(const std::string& projectPath);
 Result dist(const DistInput& input, const LogCallback& log = {});
 void collectAddonDependencies(const std::string& root, const std::string& name,
     std::set<std::string>& seen, std::vector<std::string>& out);

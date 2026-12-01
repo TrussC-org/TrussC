@@ -125,7 +125,7 @@ class BuildOperationTests(unittest.TestCase):
         token.write_text("first", encoding="utf-8")
         report = self.operate("run")
         self.assertTrue(report["success"], report)
-        log = self.build_dir / "run.log"
+        log = self.project / "bin/run-monitor.log"
         self.assertEqual(set(log.read_text(encoding="utf-8").splitlines()), {"first stdout", "first stderr"})
         token.write_text("second", encoding="utf-8")
         report = self.operate("run")
@@ -846,8 +846,8 @@ while True:
                 self.assertEqual(process.returncode, -signal.SIGINT, output)
                 self.assertIn("Launching sample", output)
                 self.assert_children_exited()
-                # The CLI leaves the app on its own terminal: nothing is captured to run.log.
-                self.assertFalse((self.build_dir / "run.log").exists())
+                # The CLI leaves the app on its own terminal: nothing is captured to a log.
+                self.assertFalse((self.project / "bin/run-monitor.log").exists())
             finally:
                 if process.poll() is None:
                     os.killpg(process.pid, signal.SIGKILL)

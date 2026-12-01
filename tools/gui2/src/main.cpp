@@ -4,7 +4,6 @@
 #include "ProjectHub.h"
 #include "RunMonitor.h"
 #include "GeneratedFile.h"
-#include "PresetRoot.h"
 #include "Strings.h"
 #include "Card.h"
 #include <algorithm>
@@ -1130,7 +1129,7 @@ class HubApp : public App {
         const auto afterHeader = ImGui::GetCursorScreenPos();
         const float headerHeight = afterHeader.y - header.y;
         ImGui::SetCursorScreenPos(header);
-        const auto logPath = utf8ToPath(project.path) / ProjectGenerator::buildDirForPreset(projectOps::kNativePreset ? projectOps::kNativePreset : "") / "run.log";
+        const auto logPath = projectOps::runMonitorLogPath(project.path);
         std::error_code logError;
         const bool showLog = !busy() && fs::is_regular_file(logPath, logError);
         const float gap = ImGui::CalcTextSize(" ").x;
@@ -1140,7 +1139,7 @@ class HubApp : public App {
         if (showLog) {
             ImGui::SetCursorScreenPos(ImVec2(linkX, header.y + (headerHeight - ImGui::GetTextLineHeight()) * .5f));
             ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.accentText);
-            if (ImGui::TextLink("run.log") && !openLog.valid())
+            if (ImGui::TextLink("run-monitor.log") && !openLog.valid())
                 openLog = std::async(std::launch::async, [logPath] { return projectHub::openFile(logPath); });
             ImGui::PopStyleColor();
             const float rightX = linkX + ImGui::GetItemRectSize().x + gap;
