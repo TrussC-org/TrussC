@@ -11,6 +11,7 @@
 #include <fstream>
 #include <future>
 #include <chrono>
+#include <cctype>
 #include <cmath>
 #include <optional>
 #include <mutex>
@@ -266,6 +267,7 @@ class HubApp : public App {
     std::future<std::string> openLog;
     std::future<projectOps::Result> operation; // Join before releasing its handle/log state.
     std::string createdPath;
+    bool graphicsUpdate = false, graphicsSdkWarning = false;
 
     bool busy() const { return operation.valid() || dialogOpen; }
     void log(const std::string& message, projectOps::MessageKind kind = projectOps::MessageKind::Log) {
@@ -719,6 +721,48 @@ class HubApp : public App {
         if (checkbox("hub.mcp", &mcp, ImGui::GetFrameHeight())) {
             preferences["monitor"][project.path] = mcp;
             savePreferences();
+        }
+        if (!inMonitor) {
+            const auto choices = graphicsChoices(graphicsPlatform());
+            const auto displayName = [](std::string name) {
+                if (name == "d3d11") return std::string("D3D11");
+                if (name == "opengl") return std::string("OpenGL");
+                if (name == "gles") return std::string("GLES");
+                if (!name.empty()) name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
+                return name;
+            };
+            const auto label = [&](const std::string& choice) {
+                if (choice == "default") return std::string("Default (") + displayName(choices.front()) + ")";
+                auto value = displayName(choice);
+                if (!validateGraphics(choice).empty()) return value + " (not available here)";
+                if (choice == "vulkan" && graphicsPlatform() == "Windows" && !hasVulkanSdk())
+                    return value + " (needs Vulkan SDK)";
+                if (choice != choices.front()) value += " (experimental)";
+                return value;
+            };
+            const float comboWidth = 180.0f;
+            const float graphicsWidth = comboWidth + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize(text("hub.graphics")).x;
+            nextControl(graphicsWidth);
+            ImGui::SetNextItemWidth(comboWidth);
+            if (ImGui::BeginCombo(text("hub.graphics"), label(project.presets.graphics).c_str())) {
+                std::vector<std::string> items = {"default"};
+                items.insert(items.end(), choices.begin() + 1, choices.end());
+                for (const auto& choice : items) {
+                    const bool selected = choice == project.presets.graphics;
+                    if (ImGui::Selectable(label(choice).c_str(), selected) && !selected) {
+                        useFallback();
+                        auto input = updateInput();
+                        input.flags.graphics = choice;
+                        graphicsUpdate = true;
+                        graphicsSdkWarning = choice == "vulkan" && graphicsPlatform() == "Windows" && !hasVulkanSdk();
+                        status = text("update.status");
+                        start([this, input] { return projectOps::update(input, callback()); });
+                    }
+                    if (selected) ImGui::SetItemDefaultFocus();
+                }
+                ImGui::EndCombo();
+            }
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("%s", text("hub.graphics_tooltip"));
         }
         nextControl(editWidth + ImGui::GetStyle().ItemSpacing.x + folderWidth);
         if (button("hub.edit")) {
@@ -1333,6 +1377,14 @@ public:
                 auto refreshed = projectHub::inspect(utf8ToPath(project.path), root);
                 if (refreshed.error.empty()) project = std::move(refreshed);
                 else log(refreshed.error);
+            }
+            if (graphicsUpdate) {
+                if (result.success && graphicsSdkWarning) {
+                    hubDiagnostic = text("hub.graphics_sdk");
+                    hubWarning = true;
+                }
+                graphicsUpdate = false;
+                graphicsSdkWarning = false;
             }
             if (!createdPath.empty()) {
                 auto path = std::exchange(createdPath, {});
