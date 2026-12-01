@@ -446,11 +446,30 @@ class HubApp : public App {
     void shortcutTooltip(const char* kind) {
         if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) return;
         const bool mac = ImGui::GetIO().ConfigMacOSXBehaviors;
-        const char* hint = std::string(kind) == "open" ? (mac ? "⌘O" : "Ctrl+O") :
-            std::string(kind) == "new" ? (mac ? "⌘N" : "Ctrl+N") :
-            std::string(kind) == "run" ? (mac ? "⌘R / F5 · ⇧⌘R: Build" : "Ctrl+R / F5 · Ctrl+Shift+R: Build") :
-            (mac ? "⌘. / Shift+F5" : "Shift+F5");
-        ImGui::SetTooltip("%s", hint);
+        const std::string id = kind;
+        // label (empty = the hovered button itself) and keys, one compact row each.
+        std::vector<std::pair<const char*, const char*>> rows;
+        if (id == "open") rows = {{"", mac ? "⌘O" : "Ctrl+O"}};
+        else if (id == "new") rows = {{"", mac ? "⌘N" : "Ctrl+N"}};
+        else if (id == "run") rows = {{"Run", mac ? "⌘R  F5" : "Ctrl+R  F5"}, {"Build", mac ? "⇧⌘R" : "Ctrl+Shift+R"}};
+        else rows = {{"", mac ? "⌘.  ⇧F5" : "Shift+F5"}};
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 4));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8, 2));
+        if (ImGui::BeginTooltip()) {
+            ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
+            float labelWidth = 0;
+            for (const auto& row : rows) labelWidth = (std::max)(labelWidth, ImGui::CalcTextSize(row.first).x);
+            for (const auto& row : rows) {
+                if (labelWidth > 0) {
+                    ImGui::TextColored(theme().palette.textDim, "%s", row.first);
+                    ImGui::SameLine(labelWidth + ImGui::GetStyle().WindowPadding.x + 8);
+                }
+                ImGui::TextUnformatted(row.second);
+            }
+            ImGui::PopFont();
+            ImGui::EndTooltip();
+        }
+        ImGui::PopStyleVar(2);
     }
     void shortcuts() {
         auto* state = ImGui::GetInputTextState(ImGui::GetActiveID());
