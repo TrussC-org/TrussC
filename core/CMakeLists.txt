@@ -270,7 +270,10 @@ elseif(TC_PLATFORM_MACOS)
 
 elseif(TC_PLATFORM_WINDOWS)
     if(TC_GFX_BACKEND STREQUAL "vulkan")
-        find_package(Vulkan REQUIRED)
+        find_package(Vulkan)
+        if(NOT Vulkan_FOUND)
+            message(FATAL_ERROR "Error: Vulkan SDK not found. Install it from https://vulkan.lunarg.com/sdk/home and configure again.\n${Vulkan_NOT_FOUND_MESSAGE}")
+        endif()
         target_link_libraries(TrussC PUBLIC Vulkan::Vulkan)
     endif()
     # WIN32_LEAN_AND_MEAN: reduce the weight of including windows.h

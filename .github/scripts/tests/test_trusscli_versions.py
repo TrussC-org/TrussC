@@ -50,6 +50,7 @@ class VersionTests(unittest.TestCase):
         core = self.source / "core/cmake"
         core.mkdir(parents=True)
         (core / "trussc_app.cmake").write_text(
+            'set(TC_GFX_BACKEND "${TC_GFX_BACKEND}" CACHE STRING "Graphics backend")\n'
             'macro(trussc_app)\nadd_executable(fixture src/main.cpp)\nendmacro()\n', encoding="utf-8")
         template = self.source / "examples/templates/emptyExample/src"
         template.mkdir(parents=True)
@@ -442,11 +443,11 @@ class VersionTests(unittest.TestCase):
         self.cli("build", "--release")
         marker = self.project / "configure-calls"
         before = marker.read_text(encoding="utf-8")
-        self.assertIn("Build type: Release (remembered)", self.cli("build"))
+        self.assertIn("Config: Release, " + {"linux": "opengl", "windows": "d3d11", "macos": "metal"}[NATIVE], self.cli("build"))
         self.assertEqual(marker.read_text(encoding="utf-8"), before)
         self.cli("build", "--debug")
         self.assertEqual(marker.read_text(encoding="utf-8"), before)
-        self.assertIn("Build type: Debug (remembered)", self.cli("build"))
+        self.assertIn("Config: Debug, " + {"linux": "opengl", "windows": "d3d11", "macos": "metal"}[NATIVE], self.cli("build"))
         self.assertEqual(marker.read_text(encoding="utf-8"), before)
 
     def test_native_build_type_survives_update_and_clean(self):
@@ -470,7 +471,7 @@ class VersionTests(unittest.TestCase):
                 self.assertNotIn("TRUSSC_ADDON_ORDER", native["cacheVariables"])
                 self.assertIn("CMAKE_BUILD_TYPE:STRING=Release", cache.read_text(encoding="utf-8"))
                 output = self.cli("build")
-                self.assertIn("Build type: Release (remembered)", output)
+                self.assertIn("Config: Release, " + {"linux": "opengl", "windows": "d3d11", "macos": "metal"}[NATIVE], output)
                 self.assertNotIn("Switching build type", output)
                 jobs = next(p for p in data["buildPresets"] if p["name"] == NATIVE)["jobs"]
                 self.assertIsInstance(jobs, int)
@@ -478,7 +479,7 @@ class VersionTests(unittest.TestCase):
                 self.assertIn("--parallel=" + str(jobs), self.cli("build", "--dry-run"))
         self.cli("clean")
         self.assertEqual(json.loads(presets_file.read_text(encoding="utf-8"))["vendor"]["trussc"]["buildType"], "Release")
-        self.assertIn("Build type: Release (remembered)", self.cli("build"))
+        self.assertIn("Config: Release, " + {"linux": "opengl", "windows": "d3d11", "macos": "metal"}[NATIVE], self.cli("build"))
 
     def test_branch_refreshes_only_on_update_and_build_uses_commit(self):
         self.cli("use", "main")

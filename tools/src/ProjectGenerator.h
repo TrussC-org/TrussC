@@ -20,6 +20,8 @@ struct ProjectSettings {
     bool generateWebBuild = false;
     bool generateAndroidBuild = false;
     bool generateIosBuild = false;
+    // Empty keeps the saved choice; "default" explicitly selects the platform default.
+    std::string graphics;
     int webBackend = 0;  // 0: WebGPU, 1: WebGL
     int selectedVsIndex = 0;
     std::vector<VsVersionInfo> installedVsVersions;
