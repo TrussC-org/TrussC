@@ -18,7 +18,7 @@ struct Palette {
     ImVec4 accent, accentHovered, accentActive, accentSoft, selection;
     ImVec4 accentText, accent2, accent2Soft, accent2Text, labelBg;
     ImVec4 button, buttonHovered, buttonActive, buttonBorder;
-    ImVec4 success, successSoft, failure, failureStrong, failureSoft, warning, warningSoft, progress;
+    ImVec4 success, successSoft, failure, failureStrong, failureActive, failureSoft, warning, warningSoft, progress;
     ImVec4 tintSky, tintLilac, tintPink, shadow;
     ImVec4 graphGuide;
     bool light;
@@ -38,8 +38,8 @@ inline const Palette toyWhite = {
     {0.12f, 0.16f, 0.28f, 1}, // cardBorder
     {0.95f, 0.96f, 0.99f, 1}, // inset
     {0.91f, 0.93f, 0.98f, 1}, // insetHovered
-    {0.12f, 0.16f, 0.28f, 1}, // console
-    {0.90f, 0.93f, 0.97f, 1}, // consoleText
+    {0.95f, 0.96f, 0.99f, 1}, // console
+    {0.12f, 0.16f, 0.28f, 1}, // consoleText
     {0.12f, 0.16f, 0.28f, 1}, // text
     {0.36f, 0.40f, 0.50f, 1}, // textDim
     {1, 1, 1, 1}, // textOnAccent
@@ -61,6 +61,7 @@ inline const Palette toyWhite = {
     {0.84f, 0.96f, 0.89f, 1}, // successSoft
     {0.78f, 0.12f, 0.23f, 1}, // failure
     {0.85f, 0.18f, 0.27f, 1}, // failureStrong
+    {0.62f, 0.11f, 0.19f, 1}, // failureActive
     {1.00f, 0.88f, 0.89f, 1}, // failureSoft
     {0.54f, 0.38f, 0.00f, 1}, // warning
     {1.00f, 0.88f, 0.40f, 1}, // warningSoft
@@ -101,6 +102,7 @@ inline const Palette tamagotchi = {
     {0.80f, 0.95f, 0.87f, 1}, // successSoft
     {0.78f, 0.12f, 0.23f, 1}, // failure
     {0.85f, 0.18f, 0.27f, 1}, // failureStrong
+    {0.62f, 0.11f, 0.19f, 1}, // failureActive
     {1.00f, 0.88f, 0.86f, 1}, // failureSoft
     {0.54f, 0.38f, 0.00f, 1}, // warning
     {1.00f, 0.88f, 0.40f, 1}, // warningSoft
@@ -141,6 +143,7 @@ inline const Palette night = {
     {0.12f, 0.23f, 0.18f, 1}, // successSoft
     {1.00f, 0.42f, 0.42f, 1}, // failure
     {0.79f, 0.23f, 0.23f, 1}, // failureStrong
+    {0.58f, 0.15f, 0.16f, 1}, // failureActive
     {0.26f, 0.15f, 0.16f, 1}, // failureSoft
     {1.00f, 0.78f, 0.29f, 1}, // warning
     {0.29f, 0.23f, 0.08f, 1}, // warningSoft

@@ -56,7 +56,10 @@ inline void sectionHeader(const char* id) {
         ImGui::GetColorU32(t.palette.labelBg), (size.y+6)*.5f);
     ImGui::SetCursorScreenPos(ImVec2(p.x+8, p.y+3));
     ImGui::TextColored(t.palette.accentText, "%s", value.c_str());
-    ImGui::Dummy(ImVec2(0, 3));
+    ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + size.y + 6));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+    ImGui::Dummy(ImVec2(0, 8));
+    ImGui::PopStyleVar();
     ImGui::PopFont();
 }
 inline void warningBadge(const char* value, bool failure = false) {

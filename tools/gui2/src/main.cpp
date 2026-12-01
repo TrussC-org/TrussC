@@ -113,14 +113,14 @@ int inputTextLines(const std::string& value, float width) {
     if (value.empty() || value.back() == '\n') ++lines;
     return lines;
 }
-bool shadowButton(const char* id, float depth, const ImVec4& color, bool bold = false) {
+bool shadowButton(const char* id, float depth, const ImVec4& color, bool bold = false, float width = 0) {
     auto* draw = ImGui::GetWindowDrawList();
     if (depth > 0) {
         draw->ChannelsSplit(2);
         draw->ChannelsSetCurrent(1);
     }
     const int firstVertex = draw->VtxBuffer.Size;
-    const bool clicked = ImGui::Button(text(id));
+    const bool clicked = ImGui::Button(text(id), ImVec2(width, 0));
     const bool active = ImGui::IsItemActive();
     if (depth > 0 && active)
         for (int i = firstVertex; i < draw->VtxBuffer.Size; ++i) draw->VtxBuffer[i].pos.y += depth;
@@ -182,7 +182,7 @@ bool layoutButton(float size, bool wide) {
         draw->AddLine(ImVec2(mid, a.y), ImVec2(mid, b.y), color, 1.2f);
     }
     draw->AddRect(a, b, color, rounding, 0, 1.2f);
-    if (hovered) ImGui::SetTooltip("%s", wide ? "Stack the console below the graphs" : "Show the console beside the graphs");
+    if (hovered) ImGui::SetTooltip("%s", text(wide ? "layout.one" : "layout.two"));
     return clicked;
 }
 float secondaryWidth(const char* id) {
@@ -266,7 +266,7 @@ bool checkbox(const char* id, bool* value, float rowHeight, float scale = .9f) {
     return changed;
 }
 void label(const char* id) { ImGui::TextUnformatted(text(id)); }
-bool primaryButton(const char* id, bool compact = false, bool bold = false) {
+bool primaryButton(const char* id, bool compact = false, bool bold = false, float width = 0) {
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, compact ? ImVec2(20, ImGui::GetStyle().FramePadding.y) : ImVec2(20, 8));
     const auto& t = theme();
     ImGui::PushStyleColor(ImGuiCol_Button, t.palette.accent);
@@ -274,20 +274,20 @@ bool primaryButton(const char* id, bool compact = false, bool bold = false) {
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, t.palette.accentActive);
     ImGui::PushStyleColor(ImGuiCol_Text, t.palette.textOnAccent);
     ImGui::PushStyleColor(ImGuiCol_Border, t.palette.accentActive);
-    bool clicked = shadowButton(id, t.shape.primaryShadow, t.palette.accentActive, bold);
+    bool clicked = shadowButton(id, t.shape.primaryShadow, t.palette.accentActive, bold, width);
     ImGui::PopStyleColor(5);
     ImGui::PopStyleVar();
     return clicked;
 }
-bool dangerButton(const char* id, bool bold = false) {
+bool dangerButton(const char* id, bool bold = false, bool compact = false, float width = 0) {
     const auto& t = theme();
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(20, 8));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, compact ? ImVec2(20, ImGui::GetStyle().FramePadding.y) : ImVec2(20, 8));
     ImGui::PushStyleColor(ImGuiCol_Button, t.palette.failureStrong);
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, t.palette.failure);
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, gui2::darken(t.palette.failureStrong, .8f));
     ImGui::PushStyleColor(ImGuiCol_Text, gui2::dangerText);
-    ImGui::PushStyleColor(ImGuiCol_Border, t.palette.buttonBorder);
-    const bool clicked = shadowButton(id, t.shape.primaryShadow, t.palette.cardBorder, bold);
+    ImGui::PushStyleColor(ImGuiCol_Border, t.palette.failureActive);
+    const bool clicked = shadowButton(id, t.shape.primaryShadow, t.palette.failureActive, bold, width);
     ImGui::PopStyleColor(5);
     ImGui::PopStyleVar();
     return clicked;
@@ -308,14 +308,14 @@ void endCompactContextMenu(bool opened) {
     ImGui::PopStyleVar(3);
     ImGui::PopFont();
 }
-bool beginCompactContextMenu() {
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 4));
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8, 2));
+bool beginCompactContextMenu(const char* id = nullptr) {
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale * .92f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10, 7));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8, 5));
     ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
     ImGui::PushStyleColor(ImGuiCol_Border, gui2::alpha(theme().palette.cardBorder, .35f));
     ImGui::PushStyleColor(ImGuiCol_Separator, gui2::alpha(theme().palette.cardBorder, .25f));
-    const bool opened = ImGui::BeginPopupContextItem();
+    const bool opened = ImGui::BeginPopupContextItem(id);
     if (!opened) endCompactContextMenu(false);
     return opened;
 }
@@ -345,7 +345,8 @@ class HubApp : public App {
     std::chrono::steady_clock::time_point operationStarted;
     std::optional<double> queueSince;
     bool monitor = false, followLatest = true, closing = false;
-    bool healthOpen = true;
+    bool healthOpen = true, healthManualDuringRun = false;
+    float graphHeight = 60.0f;
     std::shared_ptr<projectOps::RunMonitor> runMonitor;
     std::map<std::string, std::pair<double, double>> graphRanges;
     double copiedUntil = 0;
@@ -371,9 +372,13 @@ class HubApp : public App {
     double runSeconds = 0;
     bool ranApp = false, forceDeclined = false;
     std::string consoleText;
+    struct ConsoleLine { size_t begin, end, prefix; int severity; };
+    std::vector<ConsoleLine> consoleLines;
+    size_t wrappedConsoleRevision = 0;
+    float wrappedConsoleWidth = 0;
     size_t logRevision = 0, consoleRevision = 0;
     size_t consoleBytes = 0;
-    float consoleScrollY = 0, consoleScrollMaxY = 0;
+    bool consoleScrollbarDrag = false;
     ImVec2 consoleSize;
     std::mutex logMutex;
     std::unique_ptr<projectOps::CancelHandle> cancel;
@@ -577,8 +582,7 @@ class HubApp : public App {
             home = false;
             followLatest = true;
             consoleBytes = 0;
-            consoleScrollY = 0;
-            consoleScrollMaxY = 0;
+            consoleScrollbarDrag = false;
             {
                 std::lock_guard<std::mutex> lock(logMutex);
                 details.clear();
@@ -621,6 +625,7 @@ class HubApp : public App {
 #endif
     }
     void run(bool buildOnly) {
+        healthManualDuringRun = false;
         useFallback();
         projectOps::RunInput input;
         input.build.update = updateInput();
@@ -728,11 +733,13 @@ class HubApp : public App {
         }
         if (updateAdvice && !monitor) recovery();
     }
-    void card() {
+    void card(bool headerOnly = false, bool skipHeader = false) {
+        if (!skipHeader) {
+        ImGui::AlignTextToFramePadding();
         const bool ring = theme().shape.childBorder > 2;
         const float markSize = ring ? 16 : 14;
         const auto mark = ImGui::GetCursorScreenPos();
-        const ImVec2 center(mark.x+markSize*.5f, mark.y+ImGui::GetTextLineHeight()*.5f);
+        const ImVec2 center(mark.x+markSize*.5f, mark.y+ImGui::GetFrameHeight()*.5f);
         auto* draw = ImGui::GetWindowDrawList();
         if (ring) {
             draw->AddCircleFilled(center, 8, ImGui::GetColorU32(theme().palette.accent2));
@@ -743,52 +750,63 @@ class HubApp : public App {
         ImGui::SameLine();
         // The window title already says TrussC Hub; the header names the screen only.
         ImGui::TextColored(theme().palette.accentText, "%s", text(home ? "nav.home" : monitor ? "nav.monitor" : "nav.hub"));
-        if (monitor) {
-            ImGui::SameLine();
-            ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.textDim);
-            const float backWidth = secondaryWidth("monitor.back");
+        if (!home) {
+            const float navWidth = secondaryWidth(monitor ? "monitor.back" : "nav.monitor_short");
             const float iconSize = ImGui::GetFrameHeight();
             const bool wide = ImGui::GetWindowWidth() >= monitorSplitWidth;
-            wrapped(std::string(text("monitor.project")) + project.name, false,
-                ImGui::GetContentRegionAvail().x - backWidth - iconSize - ImGui::GetStyle().ItemSpacing.x * 2);
-            ImGui::PopStyleColor();
-            ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - backWidth - iconSize - ImGui::GetStyle().ItemSpacing.x);
+            const float buttonX = ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - navWidth - iconSize - ImGui::GetStyle().ItemSpacing.x;
+            if (monitor) {
+                const float available = buttonX - ImGui::GetCursorPosX() - ImGui::GetStyle().ItemSpacing.x;
+                const std::string name = std::string(text("monitor.project")) + project.name;
+                if (ImGui::CalcTextSize(name.c_str()).x <= available) {
+                    ImGui::SameLine();
+                    ImGui::TextColored(theme().palette.textDim, "%s", name.c_str());
+                }
+            }
+            ImGui::SameLine(buttonX);
             if (layoutButton(iconSize, wide))
                 if (auto* window = getWindow()) window->setSize(wide ? 400 : (std::max)(window->getWidth(), 960), window->getHeight());
             ImGui::SameLine();
-            if (button("monitor.back")) { monitor = false; home = project.path.empty(); }
-            return;
-        }
-        if (!home && (operation.valid() || !lastStatus.empty())) {
-            ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - secondaryWidth("nav.monitor_short"));
-            if (button("nav.monitor_short")) {
-                if (!operation.valid()) {
-                    status = lastMonitorStatus;
-                    failed = lastFailed;
+            ImGui::BeginDisabled(!monitor && !operation.valid() && lastStatus.empty());
+            if (button(monitor ? "monitor.back" : "nav.monitor_short")) {
+                if (monitor) { monitor = false; home = project.path.empty(); }
+                else {
+                    if (!operation.valid()) { status = lastMonitorStatus; failed = lastFailed; }
+                    monitor = true;
                 }
-                monitor = true;
             }
+            ImGui::EndDisabled();
+            if (monitor && ImGui::CalcTextSize((std::string(text("monitor.project")) + project.name).c_str()).x > buttonX - markSize - ImGui::CalcTextSize(text("nav.monitor")).x - 2 * ImGui::GetStyle().ItemSpacing.x) {
+                ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.textDim);
+                wrapped(project.name);
+                ImGui::PopStyleColor();
+            }
+            if (monitor) return;
         }
-        if (project.path.empty()) return;
+        }
+        if (headerOnly || project.path.empty()) return;
         beginCard("##project");
         // The project name is the card's title; no "Project:" prefix (the header
         // already names the screen).
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.titleScale);
         wrapped(project.name, false, 0, true);
         ImGui::PopFont();
-        // Match the console's selectable, wrapped text treatment.
         const auto insetPadding = theme().shape.framePadding;
-        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .85f);
-        // InputText reserves the scrollbar width even while the scrollbar is hidden.
-        const int lines = inputTextLines(project.path, ImGui::GetContentRegionAvail().x - insetPadding.x - ImGui::GetStyle().ScrollbarSize);
-        const float pathHeight = (std::min)(130.0f, lines * ImGui::GetTextLineHeight() + 2 * insetPadding.y);
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, theme().shape.insetRounding);
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
-        ImGui::PushStyleColor(ImGuiCol_FrameBg, theme().palette.console);
-        ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.consoleText);
-        readOnlyText("##project-path", project.path, ImVec2(-FLT_MIN, pathHeight));
-        ImGui::PopStyleColor(2);
-        ImGui::PopStyleVar(2);
+        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
+        std::string path = project.path;
+        const float pathWidth = ImGui::GetContentRegionAvail().x - 12;
+        while (path.size() > 8 && ImGui::CalcTextSize(path.c_str()).x > pathWidth) path.erase(path.size() / 2, 1);
+        if (path != project.path && path.size() > 3) path.replace(path.size() / 2 - 1, 3, "...");
+        const auto pathPos = ImGui::GetCursorScreenPos();
+        const auto pathSize = ImGui::CalcTextSize(path.c_str());
+        if (ImGui::InvisibleButton("##project-path", ImVec2(pathSize.x + 12, pathSize.y + 4))) copyText(project.path);
+        const bool pathHover = ImGui::IsItemHovered();
+        if (pathHover) {
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            ImGui::SetTooltip("%s", project.path.c_str());
+            ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(pathPos.x - 6, pathPos.y), ImVec2(pathPos.x + pathSize.x + 6, pathPos.y + pathSize.y + 4), ImGui::GetColorU32(theme().palette.inset), theme().shape.insetRounding);
+        }
+        ImGui::GetWindowDrawList()->AddText(ImVec2(pathPos.x, pathPos.y + 2), ImGui::GetColorU32(pathHover ? theme().palette.text : theme().palette.textDim), path.c_str());
         ImGui::PopFont();
         ImGui::BeginDisabled(busy());
         if (button("project.new_short")) newProject();
@@ -818,18 +836,7 @@ class HubApp : public App {
             std::string version = text("project.version");
             version.replace(version.find("{version}"), 9, summary);
             version.replace(version.find("{source}"), 8, text(!project.localRoot.empty() ? "advanced.override" : "source.pinned"));
-            summary = std::move(version);
-        }
-        if (!project.addons.empty()) {
-            std::string count = text(project.addons.size() == 1 ? "project.addon_one" : "project.addons");
-            count.replace(count.find("{count}"), 7, std::to_string(project.addons.size()));
-            if (summary.empty()) summary = std::move(count);
-            else {
-                std::string combined = text("project.with_addons");
-                combined.replace(combined.find("{version}"), 9, summary);
-                combined.replace(combined.find("{addons}"), 8, count);
-                summary = std::move(combined);
-            }
+            if (project.localRoot.empty()) summary = std::move(version);
         }
         const auto captionStart = ImGui::GetCursorScreenPos();
         ImGui::BeginGroup();
@@ -837,8 +844,13 @@ class HubApp : public App {
         ImGui::EndGroup();
         const auto captionSize = ImGui::GetItemRectSize();
         ImGui::SetCursorScreenPos(captionStart);
-        ImGui::InvisibleButton("##trussc-version-menu", captionSize);
-        if (beginCompactContextMenu()) {
+        const bool versionClick = ImGui::InvisibleButton("##trussc-version-menu", captionSize);
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            ImGui::GetWindowDrawList()->AddLine(ImVec2(captionStart.x, captionStart.y + captionSize.y), ImVec2(captionStart.x + captionSize.x, captionStart.y + captionSize.y), ImGui::GetColorU32(theme().palette.textDim));
+        }
+        if (versionClick) ImGui::OpenPopup("##version-popup");
+        if (beginCompactContextMenu("##version-popup")) {
             ImGui::BeginDisabled(busy());
             // A local checkout overrides any version: pinning applies once it is cleared.
             const bool local = !project.localRoot.empty();
@@ -846,18 +858,17 @@ class HubApp : public App {
                 auto commit = project.commit;
                 versionAction([this, commit](const auto& input) { return projectOps::use({input, commit, false}, callback()); });
             }
-            if (!local && ImGui::MenuItem(text("project.use_version"))) {
+            if (!local && ImGui::MenuItem(project.pin.empty() ? text("project.use_version") : (std::string(text("project.use_version")) + " (" + project.pin + ")").c_str(), nullptr, !local && !project.pin.empty())) {
                 versionInputOpen = true;
                 focusVersionInput = true;
                 versionInput[0] = '\0';
             }
-            if (ImGui::MenuItem(text("project.use_local"))) {
+            if (ImGui::MenuItem(text("project.use_local"), nullptr, local)) {
                 chooseLocalFolder(text("project.use_local_title"), [this](const std::string& path) {
                     versionAction([this, path](const auto& input) { return projectOps::useLocal({input, path, false}, callback()); });
                 });
             }
-            ImGui::Separator();
-            if ((!project.pin.empty() || !project.localRoot.empty()) && ImGui::MenuItem(text("project.follow_installed"))) {
+            if (ImGui::MenuItem(text("project.follow_installed"), nullptr, project.pin.empty() && !local)) {
                 const bool pinned = !project.pin.empty();
                 const bool local = !project.localRoot.empty();
                 // Clear both in one operation: a local checkout would keep
@@ -871,6 +882,7 @@ class HubApp : public App {
                     return result;
                 });
             }
+            ImGui::Separator();
             if (ImGui::MenuItem(text("addons.open_folder"))) {
                 auto problem = projectHub::revealFolder(utf8ToPath(project.root.empty() ? root : project.root));
                 if (!problem.empty()) error(problem);
@@ -878,7 +890,11 @@ class HubApp : public App {
             ImGui::EndDisabled();
             endCompactContextMenu(true);
         }
-        if (!project.localRoot.empty()) localPathText(project.localRoot);
+        if (!project.localRoot.empty()) {
+            ImGui::SameLine();
+            chip(text("addons.local"));
+            localPathText(project.localRoot);
+        }
         if (versionInputOpen) {
             ImGui::BeginDisabled(busy());
             if (focusVersionInput) {
@@ -1000,7 +1016,7 @@ class HubApp : public App {
     void runSection(bool inMonitor) {
         beginCard(inMonitor ? "##operation-summary" : "##actions", 0, 0,
             inMonitor ? &theme().palette.tintSky : &theme().palette.tintLilac);
-        ImGui::BeginDisabled(busy());
+        if (inMonitor || (operation.valid() && !inlineOperation)) monitorSummary();
         const bool shift = ImGui::GetIO().KeyShift;
         const char* folderLabel = shift ? "hub.open_terminal" : "hub.open_folder";
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6, theme().shape.itemSpacing.y));
@@ -1013,14 +1029,39 @@ class HubApp : public App {
         const auto nextControl = [&](float width) {
             if (ImGui::GetItemRectMax().x + 6 + width <= rowRight) ImGui::SameLine();
         };
-        if (primaryButton(shift ? "hub.build" : "hub.run", true, true)) run(shift);
-        shortcutTooltip("run");
+        const float runWidth = (std::max)(ImGui::CalcTextSize(text("monitor.stop")).x, ImGui::CalcTextSize(text("hub.build")).x) + 40;
+        if (operation.valid() && !inlineOperation) {
+            ImGui::BeginDisabled(!cancel || cancel->stopRequested());
+            if (dangerButton("monitor.stop", true, true, runWidth)) stop();
+            shortcutTooltip("stop");
+            ImGui::EndDisabled();
+        } else {
+            const bool disabled = busy() || project.path.empty();
+            if (disabled) {
+                ImGui::PushStyleVar(ImGuiStyleVar_DisabledAlpha, 1.0f);
+                ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(20, ImGui::GetStyle().FramePadding.y));
+                ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+                ImGui::PushStyleColor(ImGuiCol_Button, theme().palette.card);
+                ImGui::PushStyleColor(ImGuiCol_Border, gui2::alpha(theme().palette.cardBorder, .30f));
+                ImGui::PushStyleColor(ImGuiCol_Text, gui2::alpha(theme().palette.textDim, .75f));
+                ImGui::BeginDisabled();
+                ImGui::Button(text(shift ? "hub.build" : "hub.run"), ImVec2(runWidth, 0));
+                ImGui::EndDisabled();
+                ImGui::PopStyleColor(3);
+                ImGui::PopStyleVar(3);
+            } else if (primaryButton(shift ? "hub.build" : "hub.run", true, true, runWidth)) run(shift);
+            shortcutTooltip("run");
+        }
         nextControl(mcpWidth);
+        ImGui::BeginDisabled(busy());
         if (checkbox("hub.mcp", &mcp, ImGui::GetFrameHeight())) {
             if (!preferences["monitor"].is_object()) preferences["monitor"] = Json::object();
             preferences["monitor"][project.path] = mcp;
             savePreferences();
         }
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("%s", text("hub.mcp_tooltip"));
+        ImGui::EndDisabled();
+        ImGui::BeginDisabled(busy());
         const auto choices = graphicsChoices(graphicsPlatform());
         // One backend (macOS: Metal) leaves nothing to choose, unless the project
         // saved another platform's choice that should stay visible and fixable.
@@ -1065,6 +1106,7 @@ class HubApp : public App {
             }
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("%s", text("hub.graphics_tooltip"));
         }
+        ImGui::EndDisabled();
         nextControl(editWidth + ImGui::GetStyle().ItemSpacing.x + folderWidth);
         if (button("hub.edit")) {
             const auto& preset = project.presets;
@@ -1082,21 +1124,9 @@ class HubApp : public App {
                 projectHub::revealFolder(utf8ToPath(project.path));
             if (!problem.empty()) error(problem); else hubDiagnostic.clear();
         }
-        ImGui::EndDisabled();
         ImGui::PopStyleVar();
         if (!inMonitor) hubMessage();
-        if (!inMonitor && operation.valid() && !inlineOperation) {
-            const float radius = ImGui::GetTextLineHeight() * .3f;
-            const auto pos = ImGui::GetCursorScreenPos();
-            const auto center = ImVec2(pos.x + radius, pos.y + ImGui::GetTextLineHeight() * .5f);
-            auto* draw = ImGui::GetWindowDrawList();
-            const float angle = static_cast<float>(ImGui::GetTime() * 6.0);
-            draw->PathArcTo(center, radius, angle, angle + 4.5f, 16);
-            draw->PathStroke(ImGui::GetColorU32(theme().palette.accentText), 0, 2.0f);
-            ImGui::Dummy(ImVec2(radius * 2, ImGui::GetTextLineHeight()));
-            ImGui::SameLine();
-            ImGui::TextUnformatted(status.c_str());
-        } else if (!inMonitor && !lastStatus.empty()) {
+        if (!inMonitor && !operation.valid() && !lastStatus.empty()) {
             ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .8f);
             ImGui::TextColored(theme().palette.textDim, "%s", text("hub.last_run"));
             ImGui::SameLine(0, ImGui::CalcTextSize(" ").x);
@@ -1113,7 +1143,6 @@ class HubApp : public App {
             endCard();
             return;
         }
-        monitorSummary();
         endCard();
     }
     static std::string joined(const std::vector<std::string>& values) {
@@ -1148,7 +1177,7 @@ class HubApp : public App {
         addonAction([this, spec](const auto& input) { return projectOps::addAddons(input, {spec}, true, callback()); });
     }
     void addonMenu(const projectOps::AddonEntry& a) {
-        if (!beginCompactContextMenu()) return;
+        if (!beginCompactContextMenu("##addon-popup")) return;
         const auto key = a.owner + "/" + a.name;
         if (ImGui::IsWindowAppearing()) tagError.reset();
         if (a.explicitSelection && a.kind == projectOps::AddonEntry::Kind::External && !tagCache.count(key) && !(tagError && tagErrorKey == key) && !tagFuture.valid()) {
@@ -1165,8 +1194,8 @@ class HubApp : public App {
             ImGui::MenuItem((std::string(text("addons.required_by")) + joined(a.requiredBy)).c_str(), nullptr, false, false);
         } else {
             if (a.kind == projectOps::AddonEntry::Kind::Official) {
+                ImGui::TextColored(theme().palette.textDim, "%s", text("addons.version_follows"));
                 if (ImGui::MenuItem(text("addons.open_folder"), nullptr, false, !a.path.empty())) open();
-                ImGui::MenuItem(text("addons.version_follows"), nullptr, false, false);
             } else if (a.kind == projectOps::AddonEntry::Kind::Cloned) {
                 if (!a.path.empty() && ImGui::MenuItem(text("addons.open_folder"))) open();
             } else if (a.kind == projectOps::AddonEntry::Kind::Local) {
@@ -1261,11 +1290,17 @@ class HubApp : public App {
             if (addons.empty()) captionText(text("addons.empty"));
             for (const auto& a : addons) {
                 ImGui::PushID(a.name.c_str());
-                if (!a.explicitSelection) ImGui::Indent(16);
                 if (!a.supportedHere || !a.explicitSelection) ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.textDim);
-                ImGui::Selectable(a.name.c_str(), false, ImGuiSelectableFlags_AllowOverlap, ImVec2(ImGui::CalcTextSize(a.name.c_str()).x + 4, ImGui::GetTextLineHeight() + 2));
-                addonMenu(a);
-                if (ImGui::IsItemHovered() && !a.description.empty()) ImGui::SetTooltip("%s", a.description.c_str());
+                const auto rowPos = ImGui::GetCursorScreenPos();
+                const float rowWidth = ImGui::GetContentRegionAvail().x;
+                const float rowHeight = ImGui::GetTextLineHeight() + 4;
+                ImGui::InvisibleButton("##row", ImVec2(rowWidth, rowHeight));
+                const bool rowHovered = ImGui::IsItemHovered();
+                if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) ImGui::OpenPopup("##addon-popup");
+                auto* rowDraw = ImGui::GetWindowDrawList();
+                if (rowHovered) rowDraw->AddRectFilled(ImVec2(rowPos.x - 4, rowPos.y), ImVec2(rowPos.x + rowWidth, rowPos.y + rowHeight), ImGui::GetColorU32(theme().palette.inset), theme().shape.insetRounding);
+                ImGui::SetCursorScreenPos(ImVec2(rowPos.x, rowPos.y + 2));
+                ImGui::TextUnformatted(a.name.c_str());
                 if (!a.supportedHere || !a.explicitSelection) ImGui::PopStyleColor();
                 // Everything after the name stays on its line; an Official addon
                 // has nothing more, so its row must not leave a SameLine pending.
@@ -1287,11 +1322,34 @@ class HubApp : public App {
                     ImGui::SameLine();
                     chip(a.state == projectOps::AddonEntry::State::Missing ? text("addons.missing") : text("addons.not_downloaded"), a.state == projectOps::AddonEntry::State::Missing ? 2 : 1);
                 }
+                const auto rowEnd = ImGui::GetCursorScreenPos();
+                if (rowHovered) {
+                    const float size = rowHeight;
+                    ImGui::SetCursorScreenPos(ImVec2(rowPos.x + rowWidth - size, rowPos.y));
+                    if (ImGui::InvisibleButton("##more", ImVec2(size, size))) ImGui::OpenPopup("##addon-popup");
+                    const bool hoverMore = ImGui::IsItemHovered();
+                    if (hoverMore) rowDraw->AddRectFilled(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::GetColorU32(theme().palette.buttonHovered), theme().shape.frameRounding * .5f);
+                    const auto glyph = ImGui::CalcTextSize("...");
+                    rowDraw->AddText(ImVec2(rowPos.x + rowWidth - size + (size - glyph.x) * .5f, rowPos.y + (size - glyph.y) * .5f), ImGui::GetColorU32(hoverMore ? theme().palette.text : gui2::alpha(theme().palette.textDim, .8f)), "...");
+                }
+                addonMenu(a);
+                ImGui::SetCursorScreenPos(rowEnd);
+                if (ImGui::GetWindowWidth() >= 450 && !a.description.empty()) {
+                    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
+                    std::string description = a.description;
+                    while (description.size() > 3 && ImGui::CalcTextSize(description.c_str()).x > rowWidth - 16) description.pop_back();
+                    if (description != a.description && description.size() > 3) description.replace(description.size() - 3, 3, "...");
+                    ImGui::TextColored(theme().palette.textDim, "%s", description.c_str());
+                    ImGui::PopFont();
+                }
                 if (!a.explicitSelection) captionText(std::string(text("addons.via")) + joined(a.requiredBy));
                 if (a.kind == projectOps::AddonEntry::Kind::Local) {
+                    ImGui::Indent(12);
                     localPathText(a.localPath);
+                    ImGui::Unindent(12);
+                    ImGui::Dummy(ImVec2(0, 3));
                 }
-                if (!a.explicitSelection) ImGui::Unindent(16);
+                if (ImGui::GetWindowWidth() >= 450 && !a.description.empty()) ImGui::Dummy(ImVec2(0, 4));
                 ImGui::PopID();
             }
             ImGui::EndChild();
@@ -1348,16 +1406,16 @@ class HubApp : public App {
                 }
                 const int lines = wrapped(description, true, width - 24);
                 ImGui::PopFont();
-                const float height = 10 + nameHeight + lines * captionHeight + (unsupported ? captionHeight : 0);
+                const float height = 10 + nameHeight + (description.empty() ? 0 : 5) + lines * captionHeight * 1.25f + (unsupported ? captionHeight : 0);
                 ImGui::BeginDisabled(busy() || added);
                 const auto pos = ImGui::GetCursorScreenPos();
                 const bool clicked = ImGui::InvisibleButton("##card", ImVec2(width, height));
-                const bool hovered = ImGui::IsItemHovered();
+                const bool hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
                 ImGui::EndDisabled();
                 auto* draw = ImGui::GetWindowDrawList();
-                draw->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + height), ImGui::GetColorU32(gui2::alpha(theme().palette.labelBg, hovered ? .55f : .25f)), 5.0f);
+                draw->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + height), ImGui::GetColorU32(added ? (hovered ? gui2::darken(theme().palette.successSoft, .94f) : theme().palette.successSoft) : (hovered ? theme().palette.insetHovered : theme().palette.inset)), 5.0f);
                 ImGui::SetCursorScreenPos(ImVec2(pos.x + 8, pos.y + 5));
-                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 5));
                 // A group keeps every line at the card's inner left edge.
                 ImGui::BeginGroup();
                 if (unsupported) ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.textDim);
@@ -1379,8 +1437,8 @@ class HubApp : public App {
                 ImGui::EndGroup();
                 ImGui::PopStyleVar();
                 if (added) {
-                    const float x = pos.x + width - 20;
-                    const float y = pos.y + height * .5f;
+                    const float x = pos.x + 8 + ImGui::CalcTextSize(entry.name.c_str()).x + 8;
+                    const float y = pos.y + 5 + nameHeight * .5f;
                     const auto color = ImGui::GetColorU32(theme().palette.success);
                     draw->AddLine(ImVec2(x, y), ImVec2(x + 4, y + 4), color, 2.0f);
                     draw->AddLine(ImVec2(x + 4, y + 4), ImVec2(x + 11, y - 4), color, 2.0f);
@@ -1393,6 +1451,7 @@ class HubApp : public App {
                 ImGui::PopStyleVar();
                 if (clicked) {
                     if (local) addSelection(entry.name);
+                    // Registry entries download code: keep the inline confirmation.
                     else confirmation = entry;
                 }
                 ImGui::PopID();
@@ -1450,38 +1509,76 @@ class HubApp : public App {
             if (ImGui::Selectable(text("monitor.copy_all"))) copyText(consoleText);
             ImGui::EndPopup();
         }
-        ImGui::PushStyleColor(ImGuiCol_FrameBg, theme().palette.console);
-        ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.consoleText);
-        ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, theme().palette.light ? (theme().shape.childBorder > 2 ? ImVec4(.55f,.60f,.51f,1) : theme().palette.textDim) : theme().palette.cardBorder);
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, theme().shape.insetRounding);
-        const ImGuiID id = ImGui::GetID("##console");
-        ImGuiWindow* child = readOnlyText("##console", consoleText, ImVec2(-FLT_MIN, -FLT_MIN));
-        if (child) {
-            if (consoleText.empty()) {
-                const auto a = ImGui::GetItemRectMin();
-                const auto pad = ImGui::GetStyle().FramePadding;
-                child->DrawList->AddText(ImVec2(a.x + pad.x, a.y + pad.y),
-                    ImGui::GetColorU32(theme().palette.textDim), text("common.no_operations"));
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, theme().palette.console);
+        ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, theme().palette.light ? (theme().shape.childBorder > 2 ? ImVec4(.55f,.60f,.51f,1) : ImVec4(.70f,.74f,.83f,1)) : theme().palette.cardBorder);
+        ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabHovered, theme().palette.textDim);
+        ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabActive, theme().palette.textDim);
+        ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, theme().shape.insetRounding);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12, 7));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .8f);
+        ImGui::BeginChild("##console", ImVec2(0, 0), ImGuiChildFlags_AlwaysUseWindowPadding);
+        const float width = (std::max)(1.0f, ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ScrollbarSize);
+        if (wrappedConsoleRevision != consoleRevision || width != wrappedConsoleWidth) {
+            consoleLines.clear();
+            size_t begin = 0;
+            while (begin < consoleText.size()) {
+                const size_t end = consoleText.find('\n', begin);
+                const size_t lineEnd = end == std::string::npos ? consoleText.size() : end;
+                const std::string line = consoleText.substr(begin, lineEnd - begin);
+                const int severity = line.find("[ERROR]") != std::string::npos || line.find("error:") != std::string::npos ? 2 : line.find("[WARNING]") != std::string::npos ? 1 : 0;
+                const size_t prefix = line.size() >= 14 && line[0] == '[' && line[13] == ']' ? begin + 14 : begin;
+                size_t pos = begin;
+                do {
+                    const char* first = consoleText.c_str() + pos;
+                    const char* last = consoleText.c_str() + lineEnd;
+                    const char* wrap = ImGui::GetFont()->CalcWordWrapPosition(ImGui::GetFontSize(), first, last, width);
+                    size_t next = size_t(wrap - consoleText.c_str());
+                    if (next <= pos && pos < lineEnd) next = pos + 1;
+                    consoleLines.push_back({pos, next, prefix, severity});
+                    pos = next;
+                    while (pos < lineEnd && consoleText[pos] == ' ') ++pos;
+                } while (pos < lineEnd);
+                begin = lineEnd + 1;
             }
-            const float scrollY = child->Scroll.y, scrollMaxY = child->ScrollMax.y;
-            const ImVec2 size = child->Size;
-            const bool resized = size.x != consoleSize.x || size.y != consoleSize.y
-                || scrollMaxY < consoleScrollMaxY - 0.5f;
-            // A press or drag-select in the text makes ImGui scroll to its cursor;
-            // that is not a user scroll, and following must pause under the pointer.
-            const auto* state = ImGui::GetInputTextState(id);
-            const bool selecting = ImGui::GetActiveID() == id
-                && (ImGui::GetIO().MouseDown[0] || (state && state->HasSelection()));
-            if (!resumed && !resized && !selecting && scrollY < consoleScrollY - 0.5f) followLatest = false;
-            if (followLatest && !selecting && (consoleText.size() != consoleBytes || scrollY < scrollMaxY))
-                ImGui::SetScrollY(child, 1e9f); // Clamped to the new bottom on the next Begin (FLT_MAX means "no target").
-            consoleBytes = consoleText.size();
-            consoleScrollY = scrollY;
-            consoleScrollMaxY = scrollMaxY;
-            consoleSize = size;
+            wrappedConsoleRevision = consoleRevision;
+            wrappedConsoleWidth = width;
         }
-        ImGui::PopStyleVar();
-        ImGui::PopStyleColor(3);
+        const float lineHeight = ImGui::GetTextLineHeight() * 1.3f;
+        if (consoleText.empty()) ImGui::TextColored(theme().palette.textDim, "%s", text("common.no_operations"));
+        ImGuiListClipper clipper;
+        clipper.Begin(static_cast<int>(consoleLines.size()), lineHeight);
+        while (clipper.Step()) for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i) {
+            const auto& line = consoleLines[i];
+            const auto color = line.severity == 2 ? theme().palette.failure : line.severity == 1 ? theme().palette.warning : theme().palette.consoleText;
+            const auto pos = ImGui::GetCursorScreenPos();
+            auto* draw = ImGui::GetWindowDrawList();
+            const char* first = consoleText.c_str() + line.begin;
+            const char* last = consoleText.c_str() + line.end;
+            if (line.severity == 0 && line.prefix > line.begin) {
+                const char* prefixEnd = consoleText.c_str() + (std::min)(line.prefix, line.end);
+                draw->AddText(pos, ImGui::GetColorU32(theme().palette.textDim), first, prefixEnd);
+                const float offset = ImGui::CalcTextSize(first, prefixEnd).x;
+                draw->AddText(ImVec2(pos.x + offset, pos.y), ImGui::GetColorU32(color), prefixEnd, last);
+            } else draw->AddText(pos, ImGui::GetColorU32(color), first, last);
+            ImGui::Dummy(ImVec2(0, lineHeight));
+        }
+        const auto& io = ImGui::GetIO();
+        const auto windowPos = ImGui::GetWindowPos();
+        const auto windowSize = ImGui::GetWindowSize();
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+            consoleScrollbarDrag = ImGui::IsWindowHovered() && ImGui::GetScrollMaxY() > 0
+                && io.MousePos.x >= windowPos.x + windowSize.x - ImGui::GetStyle().ScrollbarSize;
+        }
+        if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) consoleScrollbarDrag = false;
+        const bool scrolledUp = (ImGui::IsWindowHovered() && io.MouseWheel > 0)
+            || (consoleScrollbarDrag && ImGui::IsMouseDragging(ImGuiMouseButton_Left) && io.MouseDelta.y < 0);
+        if (!resumed && scrolledUp) followLatest = false;
+        if (followLatest) ImGui::SetScrollHereY(1.0f);
+        ImGui::EndChild();
+        ImGui::PopFont();
+        ImGui::PopStyleVar(3);
+        ImGui::PopStyleColor(4);
         endCard(false);
     }
     void recovery() {
@@ -1539,9 +1636,14 @@ class HubApp : public App {
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", text("monitor.max_frame_tooltip"));
             ImGui::PopFont();
         }
-        const auto value = sampleText(latest);
+        const auto value = latest ? sampleText(latest) : std::string(text("monitor.compact_missing"));
         ImGui::SameLine(right - ImGui::CalcTextSize(value.c_str()).x);
-        ImGui::TextUnformatted(value.c_str());
+        if (latest) ImGui::TextUnformatted(value.c_str());
+        else {
+            ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
+            ImGui::TextColored(theme().palette.textDim, "%s", value.c_str());
+            ImGui::PopFont();
+        }
         // The badge gets its own row so it never collides with the value in a narrow column.
         if (growth) {
             ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
@@ -1550,7 +1652,7 @@ class HubApp : public App {
         }
         const auto origin = ImGui::GetCursorScreenPos();
         const float fontSize = ImGui::GetFontSize() * theme().shape.graphLabelScale;
-        const ImVec2 size(ImGui::GetContentRegionAvail().x, 60);
+        const ImVec2 size(ImGui::GetContentRegionAvail().x, graphHeight);
         ImGui::InvisibleButton(((metric == GraphMetric::User ? "##user-plot-" : "##plot-") + (metric == GraphMetric::Memory ? std::string("memory") : name)).c_str(), ImVec2(size.x, size.y + (timeAxis ? fontSize + 5 : 0)));
         auto* draw = ImGui::GetWindowDrawList();
         draw->AddRectFilled(origin, ImVec2(origin.x + size.x, origin.y + size.y),
@@ -1633,19 +1735,28 @@ class HubApp : public App {
             if (!point.value) { previousValid = false; continue; }
             const ImVec2 position(left + float((point.time - end + span) / span) * (rightEdge - left), y(*point.value));
             if (previousValid) draw->AddLine(previous, position, ImGui::GetColorU32(theme().palette.accent), 2);
-            else draw->AddCircleFilled(position, 2, ImGui::GetColorU32(theme().palette.accent));
+            else if (position.x > left) draw->AddLine(ImVec2(left, position.y), position, ImGui::GetColorU32(theme().palette.accent), 2);
+
             previous = position;
             previousValid = true;
         }
+        if (previousValid) draw->AddCircleFilled(previous, 3, ImGui::GetColorU32(theme().palette.accent));
     }
     void monitorGraphs(bool wide = false) {
         if (!runMonitor) { caption("monitor.off"); return; }
         const auto data = runMonitor->snapshot();
+        bool appStarted = false;
+        {
+            std::lock_guard<std::mutex> lock(logMutex);
+            appStarted = runStarted.has_value();
+        }
+        const bool waiting = operation.valid() && !appStarted;
+        if (!wide && operation.valid() && !healthManualDuringRun) healthOpen = appStarted;
         using State = projectOps::MonitorSnapshot::State;
-        const char* state = data.state == State::Connected ? "monitor.connected" :
+        const char* state = waiting ? "monitor.waiting_app" : data.state == State::Connected ? "monitor.connected" :
             data.state == State::Unavailable ? "monitor.unavailable" :
             data.state == State::Exited ? "monitor.exited" : "monitor.connecting";
-        const auto color = data.state == State::Connected ? theme().palette.success :
+        const auto color = waiting ? theme().palette.textDim : data.state == State::Connected ? theme().palette.success :
             data.state == State::Unavailable ? theme().palette.failure :
             data.state == State::Exited ? theme().palette.textDim : theme().palette.warning;
         const auto fontHeight = [](float scale) {
@@ -1660,7 +1771,7 @@ class HubApp : public App {
         const float captionHeight = fontHeight(.8f);
         const float axisHeight = fontHeight(theme().shape.graphLabelScale);
         const float headerHeightMeasured = fontHeight(theme().shape.headerScale) + 6;
-        const bool showState = data.state == State::Connecting || data.state == State::Unavailable;
+        const bool showState = waiting || data.state == State::Connecting || data.state == State::Unavailable;
         const bool stale = data.lastSample && data.state != State::Exited && data.elapsed - *data.lastSample > 3;
         const float stateHeight = showState ? valueHeight : (stale ? captionHeight : 0);
         const float graphTitleHeight = (std::max)(titleHeight, valueHeight);
@@ -1682,8 +1793,8 @@ class HubApp : public App {
             const float width = (std::max)(1.0f, ImGui::GetContentRegionAvail().x - theme().shape.cardPadding.x * 2);
             rowsHeight += ImGui::CalcTextSize(line.c_str(), nullptr, false, width).y + spacing;
         }
-        const float height = wide ? 0 : (std::min)(rowsHeight,
-            (std::max)(120.0f, ImGui::GetContentRegionAvail().y - 150));
+        graphHeight = wide ? (std::clamp)(60.0f + (ImGui::GetContentRegionAvail().y - rowsHeight) / count, 60.0f, 180.0f) : 60.0f;
+        const float height = wide ? ImGui::GetContentRegionAvail().y : 0;
         beginCard("##monitor-graphs", healthOpen ? height : 0);
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 3));
         const auto header = ImGui::GetCursorScreenPos();
@@ -1693,26 +1804,31 @@ class HubApp : public App {
         ImGui::EndGroup();
         const float labelWidth = ImGui::GetItemRectSize().x;
         const auto afterHeader = ImGui::GetCursorScreenPos();
-        const float headerHeight = afterHeader.y - header.y;
+        const float headerHeight = headerHeightMeasured;
         ImGui::SetCursorScreenPos(header);
         const auto logPath = projectOps::runMonitorLogPath(project.path);
         std::error_code logError;
-        const bool showLog = !busy() && fs::is_regular_file(logPath, logError);
+        const bool showLog = (!operation.valid() || appStarted) && fs::is_regular_file(logPath, logError);
         const float gap = ImGui::GetStyle().ItemSpacing.x;
-        const float linkX = header.x + labelWidth + gap;
+        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
+        const float linkX = header.x + headerWidth - ImGui::CalcTextSize(text("hub.last_log")).x - gap - 18;
+        ImGui::PopFont();
         const float toggleWidth = showLog ? labelWidth : headerWidth;
         bool toggleHealth = ImGui::InvisibleButton("##health-toggle", ImVec2(toggleWidth, headerHeight));
         if (showLog) {
+            ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
             ImGui::SetCursorScreenPos(ImVec2(linkX, header.y + (headerHeight - ImGui::GetTextLineHeight()) * .5f));
             ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.accentText);
-            if (ImGui::TextLink("run-monitor.log") && !openLog.valid())
+            if (ImGui::TextLink(text("hub.last_log")) && !openLog.valid())
                 openLog = detachedFuture([logPath] { return projectHub::openFile(logPath); });
             ImGui::PopStyleColor();
             const float rightX = linkX + ImGui::GetItemRectSize().x + gap;
+            ImGui::PopFont();
             ImGui::SetCursorScreenPos(ImVec2(rightX, header.y));
             toggleHealth |= ImGui::InvisibleButton("##health-toggle-right", ImVec2((std::max)(1.0f, header.x + headerWidth - rightX), headerHeight));
         }
         if (toggleHealth) {
+            if (operation.valid()) healthManualDuringRun = true;
             healthOpen = !healthOpen;
             if (!preferences["healthOpen"].is_object()) preferences["healthOpen"] = Json::object();
             preferences["healthOpen"][project.path] = healthOpen;
@@ -1732,7 +1848,7 @@ class HubApp : public App {
         if (!healthOpen) ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
         if (!healthOpen || showState) {
             const auto dot = ImGui::GetCursorScreenPos();
-            ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(dot.x + 4, dot.y + ImGui::GetTextLineHeight() * .5f), 4, ImGui::GetColorU32(color));
+            ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(dot.x + 4, dot.y + ImGui::GetTextLineHeight() * .5f), 4, ImGui::GetColorU32(waiting ? gui2::alpha(color, .6f) : color));
             ImGui::Dummy(ImVec2(8, ImGui::GetTextLineHeight()));
             if (showState) {
                 ImGui::SameLine();
@@ -1804,22 +1920,17 @@ class HubApp : public App {
             current = phase;
             started = runStarted;
         }
-        const float stopWidth = ImGui::CalcTextSize(text("monitor.stop")).x + 40;
-        const float rowX = ImGui::GetCursorPosX();
-        const float rowWidth = ImGui::GetContentRegionAvail().x;
-        ImGui::BeginGroup();
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.titleScale);
         if (failed) ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.failure);
-        wrapped(status, false, rowWidth - (operation.valid() ? stopWidth + ImGui::GetStyle().ItemSpacing.x : 0));
+        wrapped(status);
         if (failed) ImGui::PopStyleColor();
+        const float headlineY = ImGui::GetItemRectMin().y;
+        const float headlineHeight = ImGui::GetItemRectSize().y;
         ImGui::PopFont();
-        ImGui::EndGroup();
-        if (operation.valid()) {
-            ImGui::SameLine(rowX + rowWidth - stopWidth);
-            ImGui::BeginDisabled(!cancel || cancel->stopRequested());
-            if (dangerButton("monitor.stop", true)) stop();
-            shortcutTooltip("stop");
-            ImGui::EndDisabled();
+        if (operation.valid() && current == projectOps::OperationPhase::Running && started && cancel && !cancel->stopRequested()) {
+            ImGui::SameLine();
+            ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, headlineY + (headlineHeight - ImGui::GetStyle().FontSizeBase * theme().shape.captionScale) * .5f));
+            captionText(formatElapsed(std::chrono::duration<double>(std::chrono::steady_clock::now() - *started).count()));
         }
         if (operation.valid() && cancel && current == projectOps::OperationPhase::Building && !cancel->stopRequested()) {
             // Follow the build tool's own percent, as the CLI's dots do: an
@@ -1849,12 +1960,6 @@ class HubApp : public App {
             }
         }
         if (operation.valid()) {
-            if (current == projectOps::OperationPhase::Running && started && cancel && !cancel->stopRequested()) {
-                std::string elapsed = text("monitor.running_time");
-                elapsed.replace(elapsed.find("{elapsed}"), 9,
-                    formatElapsed(std::chrono::duration<double>(std::chrono::steady_clock::now() - *started).count()));
-                wrapped(elapsed);
-            }
             if (!cancel) wrapped(text("update.no_cancel"));
             if (cancel && cancel->state() == projectOps::ProcessState::StillRunning) {
                 if (!forceDeclined) {
@@ -1878,7 +1983,23 @@ class HubApp : public App {
                     // No valid sample (e.g. ended during startup): no fps part at all.
                     if (data.averageFps) summary += " | " + sampleText(data.averageFps) + " " + text("monitor.average_fps");
                 }
-                wrapped(summary);
+                ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
+                ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.textDim);
+                size_t start = 0;
+                while (start < summary.size()) {
+                    const size_t separator = summary.find(" | ", start);
+                    const std::string part = summary.substr(start, separator == std::string::npos ? separator : separator - start);
+                    if (start > 0 && ImGui::GetItemRectMax().x + ImGui::CalcTextSize((std::string(" | ") + part).c_str()).x <= ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x) {
+                        ImGui::SameLine(0, 0);
+                        ImGui::TextUnformatted(" | ");
+                        ImGui::SameLine(0, 0);
+                    }
+                    ImGui::TextUnformatted(part.c_str());
+                    if (separator == std::string::npos) break;
+                    start = separator + 3;
+                }
+                ImGui::PopStyleColor();
+                ImGui::PopFont();
             }
         }
         if (failed) {
@@ -2011,6 +2132,13 @@ public:
             }
             updateAdvice = result.updateAdvice;
             cancel.reset();
+            if (!healthManualDuringRun) {
+                healthOpen = true;
+                if (preferences.contains("healthOpen") && preferences["healthOpen"].is_object()) {
+                    auto saved = preferences["healthOpen"].find(project.path);
+                    if (saved != preferences["healthOpen"].end() && saved->is_boolean()) healthOpen = saved->get<bool>();
+                }
+            }
             if (createdPath.empty() && !project.path.empty()) {
                 auto refreshed = projectHub::inspect(utf8ToPath(project.path), root);
                 if (refreshed.error.empty()) project = std::move(refreshed);
@@ -2064,8 +2192,9 @@ public:
         ImGui::Begin("##hub", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
         const bool projectWide = !home && !monitor && ImGui::GetWindowWidth() >= monitorSplitWidth;
         if (projectWide) {
+            card(true);
             ImGui::BeginChild("##project-left", ImVec2(360, 0));
-            card();
+            card(false, true);
             shortcuts();
             ImGui::BeginChild("##content", ImVec2(0, 0));
             runSection(false);
