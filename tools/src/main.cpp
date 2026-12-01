@@ -1243,7 +1243,7 @@ static void printUpdateHelp() {
          << "Project/binary names replace bytes outside ASCII letters, digits, _ . + -\n"
          << "with _; reserved names get app_. The folder keeps its name.\n"
          << "\n"
-         << "The IDE, the Web / Android / iOS targets and the web backend are kept\n"
+         << "The IDE, graphics backend, Web / Android / iOS targets and web backend are kept\n"
          << "from the project's CMakePresets.json. Flags change them: --ide switches\n"
          << "the IDE, --web adds a target, --no-web drops it. Without a\n"
          << "CMakePresets.json (e.g. a fresh clone) the defaults apply: vscode,\n"
@@ -1265,9 +1265,16 @@ static void printUpdateHelp() {
          << "      --no-android           Disable Android build\n"
          << "      --no-ios               Disable iOS build\n"
          << "      --ide <type>           IDE: vscode, cursor, xcode, vs, cmake\n"
+         << "      --graphics [name]      Graphics backend: default, d3d11, opengl, gles, metal, vulkan\n"
+         << "                             Without a name, list choices; omitted keeps the setting\n"
          << "      --tc-root <path>       Save a local TrussC path (like use-local)\n"
          << "      --verbose              Show the full CMake configure output\n"
          << "  -h, --help                 Show this help\n"
+         << "\n"
+         << "Graphics backend examples:\n"
+         << "  trusscli update --graphics          List choices without changing files\n"
+         << "  trusscli update --graphics vulkan   Select experimental Vulkan\n"
+         << "  trusscli update --graphics default  Follow the platform default\n"
          << "\n"
          << "The CMake configure output is shortened on screen (its \"-- ...\" lines are\n"
          << "hidden; errors still show) and saved to <build folder>/build.log.\n";
@@ -1298,6 +1305,7 @@ static int cmdUpdate(const vector<string>& args, bool fetchVersion = true, bool 
     string projectPath;
     GenerationFlags flags;
     string tcRoot;
+    bool listGraphics = false;
     bool verbose = false;   // full configure output on screen
 
     auto needValue = [&](size_t& i, const string& opt, string& out) -> bool {
@@ -1315,6 +1323,10 @@ static int cmdUpdate(const vector<string>& args, bool fetchVersion = true, bool 
         else if (a == "--verbose") verbose = true;
         else if (a == "-p" || a == "--path") {
             if (!needValue(i, a, projectPath)) return 1;
+        }
+        else if (a == "--graphics") {
+            if (i + 1 < args.size() && args[i + 1].rfind("-", 0) != 0) flags.graphics = args[++i];
+            else listGraphics = true;
         }
         else if (a == "--ide") {
             string ideStr;
@@ -1341,6 +1353,12 @@ static int cmdUpdate(const vector<string>& args, bool fetchVersion = true, bool 
                  << "Run 'trusscli update --help' for usage.\n";
             return 1;
         }
+    }
+
+    if (listGraphics) {
+        const string path = projectPath.empty() ? projectOps::detectProjectRoot() : projectPath;
+        cout << describeGraphics(readPresetState(path).graphics) << "\n";
+        return 0;
     }
 
     projectOps::UpdateInput input;
@@ -3306,9 +3324,9 @@ static void printBuildHelp() {
          << "      --web                  Build for WebAssembly\n"
          << "      --android              Build for Android\n"
          << "      --ios                  Build for iOS\n"
-         << "      --debug                Build type: Debug (-O0 -g)\n"
-         << "      --relwithdebinfo       Build type: RelWithDebInfo (-O2 -g)\n"
-         << "      --release              Build type: Release (-O3, no debug info)\n"
+         << "      --debug                Debug configuration (-O0 -g)\n"
+         << "      --relwithdebinfo       RelWithDebInfo configuration (-O2 -g)\n"
+         << "      --release              Release configuration (-O3, no debug info)\n"
          << "                            Native: remember type flags; otherwise reuse the saved type (default RelWithDebInfo).\n"
          << "      --clean                Clean before building (--clean-first)\n"
          << "      --mcp                  Enable MCP development tools for this build\n"
@@ -3602,9 +3620,9 @@ static void printRunHelp() {
          << "      --session <backend>    Launch inside a display session (Linux, no desktop).\n"
          << "                             Backends: labwc, x11. Example: --session labwc\n"
          << "                             x11 errors if the display :0 socket or lock file already exists.\n"
-         << "      --debug                Build type: Debug (-O0 -g)\n"
-         << "      --relwithdebinfo       Build type: RelWithDebInfo (-O2 -g)\n"
-         << "      --release              Build type: Release (-O3, no debug info)\n"
+         << "      --debug                Debug configuration (-O0 -g)\n"
+         << "      --relwithdebinfo       RelWithDebInfo configuration (-O2 -g)\n"
+         << "      --release              Release configuration (-O3, no debug info)\n"
          << "                            Native: remember type flags; otherwise reuse the saved type (default RelWithDebInfo).\n"
          << "      --mcp                  Enable MCP development tools for this build\n"
          << "      --warnings             Enable -Wall -Wextra on your app's sources\n"
@@ -4032,6 +4050,10 @@ _trusscli() {
                     compadd vscode cursor xcode vs cmake
                     return
                     ;;
+                --graphics)
+                    compadd default d3d11 opengl gles metal vulkan
+                    return
+                    ;;
                 --session)
                     compadd labwc x11
                     return
@@ -4040,7 +4062,7 @@ _trusscli() {
             local -a opts
             case "$words[2]" in
                 dist)   opts=('--release:Release build' '--archive:Also write a zip / tar.gz' '--installer:Also build an installer (setup.exe, pacman package or .deb)' '--zip:Also write a zip / tar.gz' '--no-build:Package the existing build' '--dry-run:List the package contents only' '--init:Write a dist.json template' '-o:Output folder' '--output:Output folder' '--app-name:App name' '--app-version:App version' '--app-author:App author' '-j:Parallel jobs' '--jobs:Parallel jobs' '--verbose:Full build output' '-p:Project path' '--path:Project path') ;;
-                update) opts=('-p:Project path' '--path:Project path' '--web:Enable web' '--android:Enable android' '--ios:Enable ios' '--no-web:Disable web' '--no-android:Disable android' '--no-ios:Disable ios' '--ide:IDE type' '--tc-root:TrussC root') ;;
+                update) opts=('-p:Project path' '--path:Project path' '--web:Enable web' '--android:Enable android' '--ios:Enable ios' '--no-web:Disable web' '--no-android:Disable android' '--no-ios:Disable ios' '--graphics:Graphics backend' '--ide:IDE type' '--tc-root:TrussC root') ;;
                 build)  opts=('--web:Web build' '--android:Android build' '--ios:iOS build' '--debug:Debug build type' '--relwithdebinfo:RelWithDebInfo build type' '--release:Release build type' '--clean:Clean first' '--dry-run:Print cmake commands only' '--mcp:MCP development build' '--warnings:Enable -Wall -Wextra' '-j:Parallel jobs' '--jobs:Parallel jobs' '-p:Project path' '--path:Project path') ;;
                 run)    opts=('--web:Web' '--android:Android' '--ios:iOS' '--session:Display session' '--debug:Debug build type' '--relwithdebinfo:RelWithDebInfo build type' '--release:Release build type' '--mcp:MCP development build' '--warnings:Enable -Wall -Wextra' '-j:Parallel jobs' '--jobs:Parallel jobs' '-p:Project path' '--path:Project path') ;;
                 clean)  opts=('--all:Delete all build dirs' '-p:Project path' '--path:Project path') ;;
@@ -4121,13 +4143,17 @@ _trusscli() {
                     COMPREPLY=($(compgen -W "vscode cursor xcode vs cmake" -- "$cur"))
                     return
                     ;;
+                --graphics)
+                    COMPREPLY=($(compgen -W "default d3d11 opengl gles metal vulkan" -- "$cur"))
+                    return
+                    ;;
                 --session)
                     COMPREPLY=($(compgen -W "labwc x11" -- "$cur"))
                     return
                     ;;
             esac
             case "${COMP_WORDS[1]}" in
-                update) COMPREPLY=($(compgen -W "-p --path --web --android --ios --no-web --no-android --no-ios --ide --tc-root" -- "$cur")) ;;
+                update) COMPREPLY=($(compgen -W "-p --path --web --android --ios --no-web --no-android --no-ios --graphics --ide --tc-root" -- "$cur")) ;;
                 build)  COMPREPLY=($(compgen -W "--web --android --ios --debug --relwithdebinfo --release --clean --dry-run --mcp --warnings -j --jobs -p --path" -- "$cur")) ;;
                 run)    COMPREPLY=($(compgen -W "--web --android --ios --session --debug --relwithdebinfo --release --mcp --warnings -j --jobs -p --path" -- "$cur")) ;;
                 clean)  COMPREPLY=($(compgen -W "--all -p --path" -- "$cur")) ;;

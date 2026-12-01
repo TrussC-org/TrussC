@@ -41,6 +41,9 @@ struct PresetState {
     bool android = false;   // an "android" configure preset exists
     bool ios = false;       // an "ios" configure preset exists (macOS only;
                             // elsewhere it is dropped with a warning)
+    // Native graphics preference; unsupported saved choices are preserved but
+    // use the current host default when generating native presets.
+    std::string graphics = "default";
     // TC_WEB_BACKEND of the web preset, as CMake builds it: 0 = WGPU (unset or
     // exactly "WGPU"), 1 = GLES3 (any other value; not "GLES3" is warned).
     // Read from a string or from the {"type": ..., "value": ...} form.
@@ -80,6 +83,7 @@ struct GenerationFlags {
     std::optional<bool> android;
     std::optional<bool> ios;
     std::optional<IdeType> ide;
+    std::optional<std::string> graphics;
 };
 
 // Handle one target argument: --web / --android / --ios turn a target on,
@@ -134,3 +138,11 @@ std::vector<std::string> leftoversOfDroppedTargets(const std::string& projectPat
 // "IDE cursor, targets: native, web (WebGPU)". ios is named on macOS only,
 // the only host that writes its preset.
 std::string describeGenerationOptions(const ProjectSettings& settings);
+
+// Shared graphics preferences for CLI and GUI callers.
+std::string graphicsPlatform();
+std::vector<std::string> graphicsChoices(const std::string& platform);
+bool hasVulkanSdk();
+std::string effectiveGraphics(const std::string& choice);
+std::string describeGraphics(const std::string& choice);
+std::string validateGraphics(const std::string& choice);

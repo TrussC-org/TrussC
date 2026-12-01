@@ -111,6 +111,10 @@ macro(trussc_app)
     else()
         set(_TC_BUILD_DIR "${TRUSSC_DIR}/build-linux")
     endif()
+    if(TC_GFX_BACKEND STREQUAL "vulkan" AND NOT EMSCRIPTEN AND NOT ANDROID
+            AND NOT APPLE)
+        string(APPEND _TC_BUILD_DIR "-vulkan")
+    endif()
     # Ninja keeps its build log in each app's own build tree, so a shared
     # TrussC folder is rebuilt by every app that builds into it. Under Ninja,
     # TrussC builds into a per-app folder instead (#372). Makefiles, Xcode and

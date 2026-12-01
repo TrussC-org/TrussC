@@ -1,14 +1,3 @@
-# Experimental backend override. Empty preserves the platform default.
-set(TC_GFX_BACKEND "" CACHE STRING "Graphics backend override (empty or vulkan; Vulkan is Linux/Windows only)")
-set_property(CACHE TC_GFX_BACKEND PROPERTY STRINGS "" vulkan)
-if(NOT TC_GFX_BACKEND STREQUAL "" AND NOT TC_GFX_BACKEND STREQUAL "vulkan")
-    message(FATAL_ERROR "Unknown TC_GFX_BACKEND='${TC_GFX_BACKEND}'; use empty (platform default) or vulkan")
-endif()
-if(TC_GFX_BACKEND STREQUAL "vulkan" AND
-        ((NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT CMAKE_SYSTEM_NAME STREQUAL "Windows") OR ANDROID OR EMSCRIPTEN))
-    message(FATAL_ERROR "TC_GFX_BACKEND=vulkan is experimental and supported only on Linux and Windows desktop")
-endif()
-
 # Shared platform/backend selection for the core and standalone native tests.
 if(EMSCRIPTEN)
     # Emscripten sets UNIX=TRUE, so check it before UNIX
@@ -56,6 +45,23 @@ elseif(UNIX)
         set(TC_GRAPHICS_BACKEND "GLCORE")
         message(STATUS "[TrussC] Platform: Linux (OpenGL Core)")
     endif()
+endif()
+
+# Native graphics names pin the platform default or select experimental Vulkan.
+set(TC_GFX_BACKEND "" CACHE STRING "Graphics backend (empty or default follows the platform default)")
+set_property(CACHE TC_GFX_BACKEND PROPERTY STRINGS "" default d3d11 opengl gles metal vulkan)
+set(_TC_VALID_GFX default)
+if(TC_PLATFORM_MACOS)
+    list(APPEND _TC_VALID_GFX metal)
+elseif(TC_PLATFORM_WINDOWS)
+    list(APPEND _TC_VALID_GFX d3d11 vulkan)
+elseif(TC_PLATFORM_RASPBIAN)
+    list(APPEND _TC_VALID_GFX gles vulkan)
+elseif(TC_PLATFORM_LINUX)
+    list(APPEND _TC_VALID_GFX opengl vulkan)
+endif()
+if(NOT TC_GFX_BACKEND STREQUAL "" AND NOT TC_GFX_BACKEND IN_LIST _TC_VALID_GFX)
+    message(FATAL_ERROR "Invalid TC_GFX_BACKEND='${TC_GFX_BACKEND}'; valid graphics backends: ${_TC_VALID_GFX} (empty = default)")
 endif()
 
 if(TC_GFX_BACKEND STREQUAL "vulkan")

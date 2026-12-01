@@ -237,6 +237,23 @@ Additional breaks found in the merged v0.9 PRs are included in the migration exa
 
 ### Vulkan backend (beta)
 
+Select the experimental native graphics backend with trusscli:
+
+```bash
+trusscli update --graphics vulkan
+trusscli build
+```
+
+List available choices without changing the project:
+
+```bash
+trusscli update --graphics
+```
+
+The saved choice survives `update` and addon changes. `default` follows the
+platform default; explicit names pin it. Web, Android and iOS keep their own
+backends. There is no runtime API to switch graphics backends.
+
 The v0.9 Vulkan backend is experimental on Linux (X11) and Windows (Win32) and supports one native window; additional `createWindow()` calls return `nullptr` with a warning. Use the launch window:
 
 ```cpp
@@ -248,13 +265,13 @@ void tcApp::setup() {
 Vulkan readback is not supported in v0.9: window capture (`grabScreen`, `saveScreenshot`, `saveScreenshotAsync`), Fbo readback (`readPixels`, `readPixelsFloat`, `copyTo` to an Image, `readStencil`), `StorageBuffer::read` and `readAsync`, MCP screenshot and window/Fbo image analysis, and `ScreenRecorder` / `VideoWriter` fed from a window or an Fbo fail with a warning. The full list is in [BUILD_SYSTEM.md › Experimental Vulkan build (Linux and Windows)](BUILD_SYSTEM.md#experimental-vulkan-build-linux-and-windows). There is no Vulkan API to enable readback. Asynchronous buffer reads deliver deferred failure; recorders stop at the first readback failure. To capture, rebuild with the platform's default backend (GL on Linux, D3D11 on Windows) by clearing the Vulkan override:
 
 ```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
+trusscli update --graphics default
+trusscli build
 ```
 
 ```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
+trusscli update --graphics default
+trusscli build --debug
 ```
 
 Backend selection is a build option, not a `tcApp` runtime setting. See [BUILD_SYSTEM.md › Experimental Vulkan build (Linux and Windows)](BUILD_SYSTEM.md#experimental-vulkan-build-linux-and-windows).

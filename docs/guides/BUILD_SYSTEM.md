@@ -57,6 +57,10 @@ trusscli update -p path/to/myProject --ios
 # Drop a target again (also --no-android / --no-ios)
 trusscli update -p path/to/myProject --no-web
 
+# List graphics backends, then select one for native builds
+trusscli update -p path/to/myProject --graphics
+trusscli update -p path/to/myProject --graphics vulkan
+
 # Switch the IDE (vscode, cursor, xcode, vs, cmake)
 trusscli update -p path/to/myProject --ide cursor
 
@@ -764,25 +768,49 @@ Shader files using compute features (dispatch or storage buffers) use the suffix
 ### Experimental Vulkan build (Linux and Windows)
 
 The experimental Vulkan backend presents one X11 or Win32 window with depth
-and MSAA. Select it explicitly with `TC_GFX_BACKEND=vulkan`; Windows still
-uses D3D11 by default, and Linux keeps its GL/GLES default. Linux validation
-runs on lavapipe/Xvfb; Windows Intel/NVIDIA device verification is required.
+and MSAA. Select the graphics backend for a native project with trusscli:
+
+```bash
+trusscli update --graphics vulkan
+trusscli build
+```
+
+List this platform's choices without changing files, or switch back:
+
+```bash
+trusscli update --graphics
+trusscli update --graphics default
+trusscli build
+```
+
+`default` follows TrussC's platform default, which may change in a future major
+version. Explicit names pin it: Windows accepts `d3d11` and `vulkan`, macOS
+`metal`, Linux desktop `opengl` and `vulkan`, Raspberry Pi `gles` and `vulkan`.
+A project without a setting uses `default`. Omitting `--graphics` preserves it.
+The choice is stored as `vendor.trussc.graphics` in `CMakePresets.json` and
+native presets receive `TC_GFX_BACKEND`. Web, Android and iOS presets retain
+their own backends; Web continues to use `TC_WEB_BACKEND`.
+
 The installed Windows Vulkan SDK must provide headers, the loader library and
 the Khronos validation layer; there is no TrussC API to install these tools.
-The pinned sokol-shdc generates SPIR-V for both platforms.
+The pinned sokol-shdc generates SPIR-V for both platforms. Windows and Linux
+real-display device verification is still required.
 
-Configure an existing Linux CMake project:
+For raw CMake, select a native preset explicitly (use `windows` on Windows):
 
 ```bash
 cmake --preset linux -DTC_GFX_BACKEND=vulkan
 cmake --build --preset linux
 ```
 
-Configure an existing Windows CMake project in Developer PowerShell:
+A raw override is temporary: the next managed configure restores the saved
+project choice; this also applies to `cmake --preset web -DTC_WEB_BACKEND=GLES3`.
+To keep Vulkan selected, use `trusscli update --graphics vulkan`.
+`dist` builds with the saved backend; `dist --no-build` packages the existing
+binary without checking its backend. To rebuild before packaging:
 
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=vulkan
-cmake --build --preset windows --config Debug
+```bash
+trusscli dist
 ```
 
 Vulkan ships as beta in v0.9 and does not support GPU-to-CPU readback in this
@@ -800,17 +828,17 @@ version. The following paths intentionally fail with a warning:
   readback failure; `VideoWriter` retains the Fbo readback failure.
 
 For capture work, rebuild with the platform's default backend (GL on Linux,
-D3D11 on Windows). There is no runtime backend switch; clear the Vulkan CMake
-override in the existing project:
+D3D11 on Windows). There is no runtime backend switch; restore the default
+graphics backend in the existing project:
 
 ```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
+trusscli update --graphics default
+trusscli build
 ```
 
 ```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
+trusscli update --graphics default
+trusscli build --debug
 ```
 
 Windows Vulkan always uses the client size in pixels. `highDpi(false)` behaves
