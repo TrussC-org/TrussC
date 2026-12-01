@@ -405,8 +405,13 @@ endif()
 #   Linux: .png (embedded for every X11 window)
 # =============================================================================
 
+# Optional second argument: the icon directory (default: <source dir>/icon).
 function(trussc_setup_icon TARGET_NAME)
-    set(ICON_DIR "${CMAKE_CURRENT_SOURCE_DIR}/icon")
+    if(ARGC GREATER 1)
+        set(ICON_DIR "${ARGV1}")
+    else()
+        set(ICON_DIR "${CMAKE_CURRENT_SOURCE_DIR}/icon")
+    endif()
     set(DEFAULT_DIR "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/resources")
 
     if(CMAKE_SYSTEM_NAME STREQUAL "iOS")

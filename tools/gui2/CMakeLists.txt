@@ -12,6 +12,8 @@ endforeach()
 target_include_directories(trusscli-gui2 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../src")
 target_compile_features(trusscli-gui2 PRIVATE cxx_std_20)
 add_dependencies(trusscli-gui2 _tc_hot_reload_check)
+# Same icon as trusscli for now.
+trussc_setup_icon(trusscli-gui2 "${CMAKE_CURRENT_SOURCE_DIR}/../icon")
 foreach(prop RUNTIME_OUTPUT_DIRECTORY RUNTIME_OUTPUT_DIRECTORY_RELEASE
              RUNTIME_OUTPUT_DIRECTORY_DEBUG RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO
              RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL)
@@ -24,7 +26,7 @@ endforeach()
 if(APPLE)
     set_target_properties(trusscli-gui2 PROPERTIES MACOSX_BUNDLE TRUE
         MACOSX_BUNDLE_GUI_IDENTIFIER "org.trussc.trusscli-gui2"
-        MACOSX_BUNDLE_BUNDLE_NAME "TrussC")
+        MACOSX_BUNDLE_BUNDLE_NAME "TrussC Hub")
 elseif(WIN32)
     target_link_libraries(trusscli-gui2 PRIVATE shell32 ole32 uuid)
     trussc_setup_manifest(trusscli-gui2)

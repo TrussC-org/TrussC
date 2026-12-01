@@ -1375,7 +1375,7 @@ int main() {
     // A double-clicked GUI has no developer-prompt PATH; build/run spawn cmake.
     projectOps::ensureCMakeOnPath();
     WindowSettings settings;
-    settings.title = text("app.title");
+    settings.title = text("app.window_title");
     settings.width = 400;
     settings.height = 720;
     return runApp<HubApp>(settings);

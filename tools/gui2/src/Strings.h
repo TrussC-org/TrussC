@@ -7,6 +7,7 @@ namespace gui2 {
 inline const char* text(const std::string& id) {
     static const std::map<std::string, std::string> strings = {
         {"app.title", "TrussC"},
+        {"app.window_title", "TrussC Hub"},
         {"nav.home", "Home"},
         {"nav.hub", "Project"},
         {"nav.monitor", "Run-Monitor"},
