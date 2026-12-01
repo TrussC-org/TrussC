@@ -684,6 +684,67 @@ static string findCMake();
 static int parseJobsFlag(const vector<string>& args, size_t& i, int& jobs);
 static vector<string> readProjectAddons(const string& projectPath);
 
+// Generator progress stays available to the GUI; the CLI hides routine steps.
+static void printGenerationMessage(const string& msg, projectOps::MessageKind kind) {
+    if (kind == projectOps::MessageKind::Log) {
+        for (const string& prefix : {"Creating project:", "Copying template files", "Writing ",
+                "Generating ", "Regenerating ", "Updating ", "Checking: ", "Cleaning ",
+                "Removed ", "Not found: ", "Running CMake configure", "Running: ",
+                "CMake configure complete", "Project updated:"}) {
+            if (msg.rfind(prefix, 0) == 0) return;
+        }
+        if (msg == "Done!" || msg == "Update complete!") return;
+    }
+    printProjectMessage(msg, kind);
+}
+
+// Shared by new/update and other CLI regeneration commands. GUI output is unchanged.
+static projectOps::ConfigureOutputCallback projectConfigureOutput(
+        bool verbose = false, vector<string>* results = nullptr) {
+    return [verbose, results](const string& projectPath, const string& buildDir,
+                              const string& output, int result) {
+        const string logDisplay = buildDir + "/build.log";
+        const fs::path logPath = fs::path(projectPath) / logDisplay;
+        fs::create_directories(logPath.parent_path());
+        ofstream logFile(logPath, ios::binary | ios::trunc);
+        BuildOutputFilter::Options options;
+        options.phase = BuildOutputFilter::Phase::Configure;
+        options.verbose = verbose;
+        options.logDisplayPath = logFile.is_open() ? logDisplay : "";
+        BuildOutputFilter filter(cout, logFile.is_open() ? &logFile : nullptr, options);
+        filter.write(output.data(), output.size());
+        filter.end(result != 0 ? 1 : 0, -1);
+        if (verbose && result != 0) {
+            cout << "Failed: configure stopped.";
+            if (logFile.is_open()) cout << " Full log: " << logDisplay;
+            cout << "\n";
+        }
+        if (result == 0 && results) {
+            string preset = buildDir == "xcode-ios" ? "ios" : buildDir;
+            if (preset.rfind("build-", 0) == 0) preset.erase(0, 6);
+            const string summary = buildDir == "xcode" ? "Generated Xcode project."
+                : buildDir == "vs" ? "Generated Visual Studio project."
+                : "Configured (" + preset + ").";
+            results->push_back(summary + (logFile.is_open() ? " Full log: " + logDisplay : ""));
+        }
+    };
+}
+
+static string nextProjectCommand(const string& path) {
+    if (fs::equivalent(fs::absolute(path), fs::current_path())) return "trusscli run";
+    string quoted = path;
+    if (path.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./+-") != string::npos) {
+#ifdef _WIN32
+        quoted = quoteWindowsArgument(path);
+#else
+        quoted = "'";
+        for (char ch : path) quoted += ch == '\'' ? "'\\''" : string(1, ch);
+        quoted += "'";
+#endif
+    }
+    return "cd " + quoted + " && trusscli run";
+}
+
 // =============================================================================
 // Subcommand: new
 // =============================================================================
@@ -698,6 +759,7 @@ static void printNewHelp() {
          << "with _; reserved names get app_. The folder keeps its name.\n"
          << "\n"
          << "Options:\n"
+         << "      --verbose              Show the full CMake configure output\n"
          << "      --web                  Enable Web (WebAssembly) build\n"
          << "      --android              Enable Android build\n"
          << "      --ios                  Enable iOS build\n"
@@ -709,6 +771,7 @@ static void printNewHelp() {
 }
 
 static int cmdNew(const vector<string>& args) {
+    bool verbose = false;
     string positional;
     bool web = false, android = false, ios = false;
     string ideStr = "vscode";
@@ -727,6 +790,7 @@ static int cmdNew(const vector<string>& args) {
     for (size_t i = 0; i < args.size(); ++i) {
         const string& a = args[i];
         if (a == "-h" || a == "--help") { printNewHelp(); return 0; }
+        else if (a == "--verbose") verbose = true;
         else if (a == "--web") web = true;
         else if (a == "--android") android = true;
         else if (a == "--ios") ios = true;
@@ -775,14 +839,16 @@ static int cmdNew(const vector<string>& args) {
     }
 
     // Derive name + parent dir from the positional path
-    fs::path projPath = fs::absolute(positional);
+    fs::path projPath = fs::absolute(positional).lexically_normal();
+    if (projPath.filename().empty()) projPath = projPath.parent_path();
     string projectName = projPath.filename().string();
     string projectDir = projPath.parent_path().string();
     if (projectName.empty()) {
         cerr << "Error: could not derive project name from path '" << positional << "'\n";
         return 1;
     }
-    if (fs::exists(projPath)) {
+    if (fs::exists(projPath) &&
+        !(fs::equivalent(projPath, fs::current_path()) && fs::is_empty(projPath))) {
         cerr << "Error: '" << projPath.string() << "' already exists\n";
         return 1;
     }
@@ -832,14 +898,25 @@ static int cmdNew(const vector<string>& args) {
     }
 
     ProjectGenerator gen(settings);
-    gen.setLogCallback([](const string& msg) { cout << msg << endl; });
+    vector<string> configured;
+    gen.setLogCallback([&](const string& msg) {
+        if (msg.rfind("Visual Studio not found.", 0) == 0) configured.push_back(msg);
+        else printGenerationMessage(msg, projectOps::MessageKind::Log);
+    });
+    auto configureOutput = projectConfigureOutput(verbose, &configured);
+    gen.setConfigureOutputCallback([&](const string& buildDir, const string& output, int code) {
+        configureOutput(projPath.string(), buildDir, output, code);
+    });
     string err = gen.generate();
     if (!err.empty()) {
         cerr << "Error: " << err << "\n";
         return 1;
     }
     if (localOverride) trusscVersion::setLocalPath(projPath, tcRoot);
-    cout << "Project created: " << projPath.string() << "\n";
+    cout << "Created " << projectName << " (" << projPath.string() << ")\n";
+    for (const auto& line : configured) cout << line << "\n";
+    if (configured.empty()) cout << "Build files generated (" << ideStr << ").\n";
+    cout << "Next: " << nextProjectCommand(positional) << "\n";
     return 0;
 }
 
@@ -1254,27 +1331,6 @@ static void printUpdateHelp() {
          << "hidden; errors still show) and saved to <build folder>/build.log.\n";
 }
 
-// Keep configure filtering and build.log presentation in the CLI.
-static projectOps::ConfigureOutputCallback projectConfigureOutput() {
-    return [](const string& projectPath, const string& buildDir, const string& output,
-              int result) {
-        const string logDisplay = buildDir + "/build.log";
-        const fs::path logPath = fs::path(projectPath) / logDisplay;
-        // CMake creates the build folder; when it did not (or printed
-        // nothing), there is nothing to save.
-        ofstream logFile;
-        if (!output.empty() && fs::is_directory(logPath.parent_path())) {
-            logFile.open(logPath, ios::binary | ios::trunc);
-        }
-        BuildOutputFilter::Options options;
-        options.phase = BuildOutputFilter::Phase::Configure;
-        options.logDisplayPath = logFile.is_open() ? logDisplay : "";
-        BuildOutputFilter filter(cout, logFile.is_open() ? &logFile : nullptr, options);
-        filter.write(output.data(), output.size());
-        filter.end(result != 0 ? 1 : 0, -1);
-    };
-}
-
 static int cmdUpdate(const vector<string>& args, bool fetchVersion = true, bool versionAcquired = false) {
     string projectPath;
     GenerationFlags flags;
@@ -1343,8 +1399,22 @@ static int cmdUpdate(const vector<string>& args, bool fetchVersion = true, bool 
     input.fetchVersion = fetchVersion;
     input.versionAcquired = versionAcquired;
     input.addonLookup = registryAddonLookup();
-    if (!verbose) input.configureOutput = projectConfigureOutput();
-    auto result = projectOps::update(input, printProjectMessage);
+    vector<string> configured;
+    input.configureOutput = projectConfigureOutput(verbose, &configured);
+    auto result = projectOps::update(input, [&](const string& msg, projectOps::MessageKind kind) {
+        if (msg.rfind("Project settings:", 0) == 0 &&
+            !flags.web && !flags.android && !flags.ios && !flags.ide && !flags.graphics) return;
+        if (msg.rfind("Visual Studio not found.", 0) == 0) configured.push_back(msg);
+        else printGenerationMessage(msg, kind);
+    });
+    if (result.success) {
+        const auto path = fs::weakly_canonical(projectPath.empty()
+            ? projectOps::detectProjectRoot() : projectPath);
+        cout << "Updated " << path.filename().string() << ".";
+        for (const auto& line : configured) cout << " " << line;
+        if (configured.empty()) cout << " Build files generated.";
+        cout << "\n";
+    }
     if (!result.success) cerr << "Error: " << result.failureReason << "\n";
     return result.success ? 0 : 1;
 }
@@ -3698,7 +3768,12 @@ _trusscli() {
             fi
             ;;
         new)
-            _files -/
+            _arguments '--verbose[Show the full CMake configure output]' \
+                '--web[Enable Web build]' '--android[Enable Android build]' '--ios[Enable iOS build]' \
+                '--ide[IDE type]:type:(vscode cursor xcode vs cmake)' \
+                '*-a[Add an addon]:addon:' '*--addon[Add an addon]:addon:' \
+                '*--addons[Add addons]:addons:' '--tc-root[TrussC root]:path:_files -/' \
+                '*:project path:_files -/'
             ;;
         cp)
             case "$words[CURRENT-1]" in
@@ -3740,7 +3815,7 @@ _trusscli() {
             local -a opts
             case "$words[2]" in
                 dist)   opts=('--release:Release build' '--archive:Also write a zip / tar.gz' '--installer:Also build an installer (setup.exe, pacman package or .deb)' '--zip:Also write a zip / tar.gz' '--no-build:Package the existing build' '--dry-run:List the package contents only' '--init:Write a dist.json template' '-o:Output folder' '--output:Output folder' '--app-name:App name' '--app-version:App version' '--app-author:App author' '-j:Parallel jobs' '--jobs:Parallel jobs' '--verbose:Full build output' '-p:Project path' '--path:Project path') ;;
-                update) opts=('-p:Project path' '--path:Project path' '--web:Enable web' '--android:Enable android' '--ios:Enable ios' '--no-web:Disable web' '--no-android:Disable android' '--no-ios:Disable ios' '--graphics:Graphics backend' '--ide:IDE type' '--tc-root:TrussC root') ;;
+                update) opts=('--verbose:Full configure output' '-p:Project path' '--path:Project path' '--web:Enable web' '--android:Enable android' '--ios:Enable ios' '--no-web:Disable web' '--no-android:Disable android' '--no-ios:Disable ios' '--graphics:Graphics backend' '--ide:IDE type' '--tc-root:TrussC root') ;;
                 build)  opts=('--web:Web build' '--android:Android build' '--ios:iOS build' '--debug:Debug build type' '--relwithdebinfo:RelWithDebInfo build type' '--release:Release build type' '--clean:Clean first' '--dry-run:Print cmake commands only' '--mcp:MCP development build' '--warnings:Enable -Wall -Wextra' '-j:Parallel jobs' '--jobs:Parallel jobs' '-p:Project path' '--path:Project path') ;;
                 run)    opts=('--web:Web' '--android:Android' '--ios:iOS' '--session:Display session' '--debug:Debug build type' '--relwithdebinfo:RelWithDebInfo build type' '--release:Release build type' '--mcp:MCP development build' '--warnings:Enable -Wall -Wextra' '-j:Parallel jobs' '--jobs:Parallel jobs' '-p:Project path' '--path:Project path') ;;
                 clean)  opts=('--all:Delete all build dirs' '-p:Project path' '--path:Project path') ;;
@@ -3798,7 +3873,11 @@ _trusscli() {
             fi
             ;;
         new)
-            COMPREPLY=($(compgen -d -- "$cur"))
+            if [[ $cur == -* ]]; then
+                COMPREPLY=($(compgen -W "--verbose --web --android --ios --ide -a --addon --addons --tc-root" -- "$cur"))
+            else
+                COMPREPLY=($(compgen -d -- "$cur"))
+            fi
             ;;
         cp)
             case "$prev" in
@@ -3831,7 +3910,7 @@ _trusscli() {
                     ;;
             esac
             case "${COMP_WORDS[1]}" in
-                update) COMPREPLY=($(compgen -W "-p --path --web --android --ios --no-web --no-android --no-ios --graphics --ide --tc-root" -- "$cur")) ;;
+                update) COMPREPLY=($(compgen -W "--verbose -p --path --web --android --ios --no-web --no-android --no-ios --graphics --ide --tc-root" -- "$cur")) ;;
                 build)  COMPREPLY=($(compgen -W "--web --android --ios --debug --relwithdebinfo --release --clean --dry-run --mcp --warnings -j --jobs -p --path" -- "$cur")) ;;
                 run)    COMPREPLY=($(compgen -W "--web --android --ios --session --debug --relwithdebinfo --release --mcp --warnings -j --jobs -p --path" -- "$cur")) ;;
                 clean)  COMPREPLY=($(compgen -W "--all -p --path" -- "$cur")) ;;

@@ -355,7 +355,8 @@ void BuildOutputFilter::handleLine(string line) {
         return;
     }
     if (startsWith(plain, "-- ")) {
-        hidden = true;
+        // Keep TrussC missing-tool notices, while hiding routine CMake probes.
+        hidden = !(startsWith(plain, "-- [") && plain.find(" not found") != string::npos);
     } else if (options_.phase == Phase::Build) {
         bool percentRose = false;
         if (prefixed) {

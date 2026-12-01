@@ -185,6 +185,28 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
         return 1;
     }
 
+    // Reject absent targets before any update can rewrite an existing project.
+    string cmakeListsPath = projectPath + "/CMakeLists.txt";
+    string presetsFile = projectPath + "/CMakePresets.json";
+    const bool isCrossTarget = targetPreset == "web" || targetPreset == "android" || targetPreset == "ios";
+    if (isCrossTarget && fs::exists(presetsFile) && fs::exists(cmakeListsPath)) {
+        // Bound (project presets): cap target-selection metadata at 16 MiB.
+        const auto targetPresets = Json::parse(
+            trusscVersion::readBounded(presetsFile, 16 * 1024 * 1024), nullptr, false);
+        bool hasTarget = false;
+        if (targetPresets.is_object() && targetPresets.contains("configurePresets") &&
+            targetPresets["configurePresets"].is_array()) {
+            for (const auto& preset : targetPresets["configurePresets"]) {
+                if (preset.is_object() && preset.value("name", string()) == targetPreset) hasTarget = true;
+            }
+        }
+        if (!hasTarget) {
+            err << "Error: this project has no " << targetPreset
+                << " target. Run 'trusscli update --" << targetPreset << "' first.\n";
+            return 1;
+        }
+    }
+
     if (!explicitTcRoot.empty() && dryRun) {
         err << "Error: save --tc-root with use-local before --dry-run\n";
         return 1;
@@ -264,10 +286,7 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
     }
 
     // Auto-run update if build files are missing (first-time setup after a
-    // minimal git clone that only ships src/). Flags are forwarded so that
-    // e.g. `trusscli build --web` implies `trusscli update --web`.
-    string cmakeListsPath = projectPath + "/CMakeLists.txt";
-    string presetsFile = projectPath + "/CMakePresets.json";
+    // minimal git clone that only ships src/), forwarding the requested target.
     if ((!fs::exists(cmakeListsPath) || !fs::exists(presetsFile)) && dryRun) {
         err << "Error: --dry-run needs the project's build files; run 'trusscli update' first.\n";
         return 1;

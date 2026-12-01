@@ -71,6 +71,18 @@ trusscli update -p path/to/myProject --tc-root path/to/TrussC
 trusscli new path/to/myNewApp
 ```
 
+On Linux, project creation prints a short result and the next command:
+
+```text
+$ trusscli new myApp
+Created myApp (/home/me/Documents/trussc-projects/myApp)
+Configured (linux). Full log: build-linux/build.log
+Next: cd myApp && trusscli run
+```
+
+`trusscli update` uses the same configure summary. Both commands save full CMake
+output to the target's `build.log`; add `--verbose` to show it on screen too.
+
 Project and binary names replace each character outside ASCII letters, digits, `_ . + -` with one `_` (a non-ASCII character such as 日 counts as one); reserved names get `app_`, and the folder keeps its name.
 
 `trusscli build` configures the target's build folder itself when it has no
@@ -793,8 +805,7 @@ their own backends; Web continues to use `TC_WEB_BACKEND`.
 
 The installed Windows Vulkan SDK must provide headers, the loader library and
 the Khronos validation layer; there is no TrussC API to install these tools.
-The pinned sokol-shdc generates SPIR-V for both platforms. Windows and Linux
-real-display device verification is still required.
+The pinned sokol-shdc generates SPIR-V for both platforms.
 
 For raw CMake, select a native preset explicitly (use `windows` on Windows):
 

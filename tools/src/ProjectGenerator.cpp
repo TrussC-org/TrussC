@@ -730,8 +730,8 @@ string ProjectGenerator::generate() {
         // Create parent directory
         fs::create_directories(settings_.projectDir);
 
-        // Copy template only if folder doesn't exist (new project)
-        if (!folderExists) {
+        // Copy the template for a new project, including an existing empty folder.
+        if (!folderExists || fs::is_empty(destPath)) {
             log("Copying template files...");
             fs::create_directories(destPath);
             for (const auto& entry : fs::directory_iterator(settings_.templatePath)) {
@@ -1038,9 +1038,7 @@ void ProjectGenerator::generateXcodeProject(const string& path) {
     log("Running: cmake -G Xcode -B xcode");
 
     auto [result, output] = executeInProject(argv, path);
-    if (!output.empty()) {
-        log(output);
-    }
+    logConfigureOutput("xcode", output, result);
     if (result != 0) {
         throw runtime_error("Failed to generate Xcode project");
     }
@@ -1100,9 +1098,7 @@ void ProjectGenerator::generateVisualStudioProject(const string& path) {
     log("Running: " + cmakeLabel + " -G \"" + generator + "\"");
 
     auto [result, output] = executeInProject(argv, vsPath);
-    if (!output.empty()) {
-        log(output);
-    }
+    logConfigureOutput("vs", output, result);
     if (result != 0) {
         throw runtime_error("Failed to generate Visual Studio project");
     }
