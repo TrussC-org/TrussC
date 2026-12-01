@@ -153,17 +153,22 @@ bool layoutButton(float size, bool wide) {
     if (hovered) draw->AddRectFilled(p, ImVec2(p.x + size, p.y + size),
         ImGui::GetColorU32(theme().palette.buttonHovered), theme().shape.frameRounding * .5f);
     const ImU32 color = ImGui::GetColorU32(hovered ? theme().palette.text : gui2::alpha(theme().palette.textDim, .8f));
-    const float margin = size * .22f, gap = size * .08f;
-    const ImVec2 a(p.x + margin, p.y + margin), b(p.x + size - margin, p.y + size - margin);
+    // A small window frame with one divider, the console's pane tinted: reads as
+    // a panel layout (like an editor's "toggle panel" icon), not as two bars.
+    // It shows the layout a click switches to.
+    const float mx = size * .16f, my = size * .24f, rounding = size * .1f;
+    const ImVec2 a(p.x + mx, p.y + my), b(p.x + size - mx, p.y + size - my);
+    const ImU32 fill = ImGui::GetColorU32(gui2::alpha(hovered ? theme().palette.accent : theme().palette.textDim, .35f));
     if (wide) {
-        const float mid = (a.y + b.y) * .5f;
-        draw->AddRect(a, ImVec2(b.x, mid - gap), color);
-        draw->AddRect(ImVec2(a.x, mid + gap), b, color);
+        const float mid = a.y + (b.y - a.y) * .55f;
+        draw->AddRectFilled(ImVec2(a.x, mid), b, fill, rounding, ImDrawFlags_RoundCornersBottom);
+        draw->AddLine(ImVec2(a.x, mid), ImVec2(b.x, mid), color, 1.2f);
     } else {
-        const float mid = (a.x + b.x) * .5f;
-        draw->AddRect(a, ImVec2(mid - gap, b.y), color);
-        draw->AddRect(ImVec2(mid + gap, a.y), b, color);
+        const float mid = a.x + (b.x - a.x) * .55f;
+        draw->AddRectFilled(ImVec2(mid, a.y), b, fill, rounding, ImDrawFlags_RoundCornersRight);
+        draw->AddLine(ImVec2(mid, a.y), ImVec2(mid, b.y), color, 1.2f);
     }
+    draw->AddRect(a, b, color, rounding, 0, 1.2f);
     if (hovered) ImGui::SetTooltip("%s", wide ? "Stack the console below the graphs" : "Show the console beside the graphs");
     return clicked;
 }
@@ -554,9 +559,8 @@ class HubApp : public App {
             ImGui::GetColorU32(theme().palette.accent2), 5);
         ImGui::Dummy(ImVec2(markSize, ImGui::GetTextLineHeight()));
         ImGui::SameLine();
-        ImGui::TextColored(theme().palette.accentText, "%s", text("app.title"));
-        ImGui::SameLine();
-        ImGui::TextColored(theme().palette.textDim, "%s", text(home ? "nav.home" : monitor ? "nav.monitor" : "nav.hub"));
+        // The window title already says TrussC Hub; the header names the screen only.
+        ImGui::TextColored(theme().palette.accentText, "%s", text(home ? "nav.home" : monitor ? "nav.monitor" : "nav.hub"));
         if (monitor) {
             ImGui::SameLine();
             ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.textDim);
