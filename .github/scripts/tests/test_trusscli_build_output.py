@@ -244,6 +244,12 @@ class BuildOutputTests(unittest.TestCase):
             self.assertEqual((self.project / "CMakePresets.json").read_bytes(), before)
 
     def test_clean_and_cross_targets_leave_memory_unchanged(self):
+        # Cross-target builds require the target to be present in the project.
+        data = self.presets()
+        for target in ("web", "android"):
+            data["configurePresets"].append({"name": target, "binaryDir": "${sourceDir}/build-" + target})
+            data["buildPresets"].append({"name": target, "configurePreset": target})
+        (self.project / "CMakePresets.json").write_text(json.dumps(data), encoding="utf-8")
         self.cli("build", "--release")
         before = (self.project / "CMakePresets.json").read_bytes()
         self.cli("clean")
