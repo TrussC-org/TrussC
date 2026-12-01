@@ -40,6 +40,20 @@ int main(int argc, char** argv) {
         std::cout << ProjectGenerator::renderCMakeLists(project.filename().string());
         return 0;
     }
+    if (mode == "generate") {
+        if (argc < 4) return 2;
+        ProjectSettings settings;
+        settings.projectName = project.filename().string();
+        settings.projectDir = project.parent_path().string();
+        settings.tcRoot = argv[3];
+        settings.templatePath = (fs::path(argv[3]) / "examples/templates/emptyExample").string();
+        settings.ideType = IdeType::CMakeOnly;
+        ProjectGenerator generator(settings);
+        const auto error = generator.generate();
+        if (error.empty()) return 0;
+        std::cerr << error << "\n";
+        return 1;
+    }
     projectOps::AdviceInput in;
     in.projectPath = project;
     in.buildDir = "build-test";
@@ -90,7 +104,7 @@ int main(int argc, char** argv) {
         self.addon_time(False)
 
     def command(self, mode, diagnostic=""):
-        return subprocess.run([str(self.driver), mode, str(self.project)], input=diagnostic,
+        return subprocess.run([str(self.driver), mode, str(self.project), str(ROOT)], input=diagnostic,
                               text=True, capture_output=True, check=True).stdout
 
     def advice(self, diagnostic="", mode="advice"):
@@ -111,6 +125,16 @@ int main(int argc, char** argv) {
 
     def test_no_evidence(self):
         self.assertEqual(self.advice()["reason"], 0)
+
+    def test_freshly_generated_project_is_not_stale(self):
+        for name in ("nativeOnly", "with space"):
+            with self.subTest(name=name):
+                self.project = Path(self.temp_project.name) / name
+                self.command("generate")
+                for diagnostic, mode in (("configuration unavailable\n", "configure"),
+                                         ("framework/core/file.h:2:1: error: bad type\n", "advice"),
+                                         ("Undefined symbols\n", "advice")):
+                    self.assertEqual(self.advice(diagnostic, mode)["reason"], 0)
 
     def test_addons_link_and_configure(self):
         self.addon_time(True)
@@ -176,15 +200,14 @@ int main(int argc, char** argv) {
             self.assertIn(name, result["detail"])
             path.write_text(original, encoding="utf-8")
 
-    def test_old_generated_file(self):
+    def test_modified_generated_file_is_not_evidence_of_age(self):
         (self.project / "CMakeLists.txt").write_text("project(old)\n", encoding="utf-8")
-        self.assertEqual(self.advice()["reason"], 3)
-        self.assertEqual(self.advice("framework/core/file.h:2:1: error: bad type\n")["reason"], 3)
-        self.assertEqual(self.advice("src/main.cpp:1:2: fatal error: 'sub.h' file not found\n")["reason"], 3)
-        # A plain error in the app's own code is not explained by an old CMakeLists.txt.
+        self.assertEqual(self.advice()["reason"], 0)
+        self.assertEqual(self.advice("framework/core/file.h:2:1: error: bad type\n")["reason"], 0)
+        self.assertEqual(self.advice("src/main.cpp:1:2: fatal error: 'sub.h' file not found\n")["reason"], 0)
         self.assertEqual(self.advice("src/main.cpp:2:1: error: bad syntax\n")["reason"], 0)
 
-    def test_normalization_and_presets_ignored(self):
+    def test_text_format_and_presets_are_not_evidence_of_age(self):
         path = self.project / "CMakeLists.txt"
         path.write_bytes(path.read_bytes().replace(b"\n", b" \t\r\n") + b"\r\n \t\r\n")
         self.assertEqual(self.advice()["reason"], 0)

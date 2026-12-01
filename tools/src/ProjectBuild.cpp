@@ -177,8 +177,6 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
     const bool dryRun = input.dryRun, verbose = input.verbose, rememberType = input.rememberType;
     const int jobs = input.jobs;
     string projectPath = explicitPath.empty() ? detectProjectRoot() : explicitPath;
-    advice.projectPath = projectPath;
-    advice.buildDir = ProjectGenerator::buildDirForPreset(targetPreset.empty() && kNativePreset ? kNativePreset : targetPreset);
     if (projectPath.empty()) {
         err << "Error: not inside a TrussC project.\n"
              << "Use 'trusscli build -p <path>' or run from inside a project.\n";
@@ -526,6 +524,9 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
     filterOptions.project = projectName;
     filterOptions.logDisplayPath = haveLog ? logDisplay : "";
     auto runFiltered = [&](const vector<string>& argv, BuildOutputFilter::Phase phase) {
+        // Only configure/build failures can justify update advice.
+        advice.projectPath = projectPath;
+        advice.buildDir = ProjectGenerator::buildDirForPreset(targetPreset);
         filterOptions.phase = phase;
         if (input.phase) input.phase(phase == BuildOutputFilter::Phase::Build ?
             OperationPhase::Building : OperationPhase::Configuring);
