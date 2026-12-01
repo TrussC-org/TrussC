@@ -1342,7 +1342,7 @@ static void printUpdateHelp() {
          << "      --no-android           Disable Android build\n"
          << "      --no-ios               Disable iOS build\n"
          << "      --ide <type>           IDE: vscode, cursor, xcode, vs, cmake\n"
-         << "      --graphics [name]      Graphics backend: default, d3d11, opengl, gles, metal, vulkan\n"
+         << "      --graphics [name]      Graphics backend: default, d3d11, opengl, gles, metal, vulkan (choices depend on the platform; run `trusscli update --graphics` to list them)\n"
          << "                             Without a name, list choices; omitted keeps the setting\n"
          << "      --tc-root <path>       Save a local TrussC path (like use-local)\n"
          << "      --verbose              Show the full CMake configure output\n"

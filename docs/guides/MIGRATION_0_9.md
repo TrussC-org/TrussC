@@ -244,6 +244,25 @@ trusscli update --graphics vulkan
 trusscli build
 ```
 
+Vulkan requires a GPU/driver with `VK_EXT_descriptor_buffer`; many Intel integrated GPUs on Windows do not provide it. To use the platform's default backend, rebuild with:
+
+```bash
+trusscli update --graphics default
+trusscli build
+```
+
+Check extension support with `vulkaninfo`, which ships with the Vulkan SDK. On Windows:
+
+```bat
+vulkaninfo | findstr descriptor_buffer
+```
+
+On Linux:
+
+```bash
+vulkaninfo | grep descriptor_buffer
+```
+
 List available choices without changing the project:
 
 ```bash
