@@ -2,6 +2,8 @@
 #include "RunMonitor.h"
 #include "GeneratedFile.h"
 #include "ProjectName.h"
+#include "ProjectGenerator.h"
+#include "PresetRoot.h"
 #include <deque>
 #include <filesystem>
 #include <fstream>
@@ -24,8 +26,11 @@ extern char** environ;
 using namespace std;
 namespace fs = std::filesystem;
 namespace projectOps {
+// Next to build.log in the native build folder. Volatile by design: overwritten
+// per GUI run and gone when the build folder is recreated (Graphics switch,
+// clean, regenerate). bin/ would ship it with `trusscli dist`.
 fs::path runMonitorLogPath(const string& projectPath) {
-    return fs::path(projectPath) / "bin" / "run-monitor.log";
+    return fs::path(projectPath) / ProjectGenerator::buildDirForPreset(kNativePreset ? kNativePreset : "") / "run-monitor.log";
 }
 
 #ifdef __linux__
@@ -247,10 +252,8 @@ Result run(const RunInput& input, const LogCallback& callback, CancelHandle* can
                     emit("Error: built binary not found in " + projectPath + "/bin/\n"
                          "Make sure the build succeeded.\n", MessageKind::ErrorOutput);
                 } else {
-                    // bin/run-monitor.log only when the output is already captured (the
-                    // GUI). The CLI keeps the app on its own terminal, so it writes none.
-                    // bin/ (git-ignored, next to the app) survives regeneration and
-                    // `trusscli clean`, which remove build-<preset>/.
+                    // A run-monitor log only when the output is already captured (the GUI).
+                    // The CLI keeps the app on its own terminal, so it writes none.
                     ofstream runLog;
                     if (!input.inheritOutput) runLog.open(runMonitorLogPath(projectPath), ios::binary | ios::trunc);
                     ProcessOptions options;

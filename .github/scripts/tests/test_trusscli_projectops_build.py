@@ -94,6 +94,8 @@ class BuildOperationTests(unittest.TestCase):
         (self.project / ".trussc-version").write_text("vMissing\n", encoding="utf-8")
         cache = self.base / "empty-cache"
         self.env["TRUSSC_CACHE_DIR"] = str(cache)
+        # Run logs (and the registry cache) go to a scratch cache, never the user's.
+        self.env["XDG_CACHE_HOME"] = str(self.base / "xdg-cache")
         report = self.operate()
         self.assertFalse(report["success"])
         self.assertIn("version is unavailable; run `trusscli update`", report["error"])
@@ -125,7 +127,7 @@ class BuildOperationTests(unittest.TestCase):
         token.write_text("first", encoding="utf-8")
         report = self.operate("run")
         self.assertTrue(report["success"], report)
-        log = self.project / "bin/run-monitor.log"
+        log = self.build_dir / "run-monitor.log"
         self.assertEqual(set(log.read_text(encoding="utf-8").splitlines()), {"first stdout", "first stderr"})
         token.write_text("second", encoding="utf-8")
         report = self.operate("run")
@@ -847,7 +849,7 @@ while True:
                 self.assertIn("Launching sample", output)
                 self.assert_children_exited()
                 # The CLI leaves the app on its own terminal: nothing is captured to a log.
-                self.assertFalse((self.project / "bin/run-monitor.log").exists())
+                self.assertFalse((self.build_dir / "run-monitor.log").exists())
             finally:
                 if process.poll() is None:
                     os.killpg(process.pid, signal.SIGKILL)
