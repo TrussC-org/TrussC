@@ -9,7 +9,7 @@
 # references every documented public core API and the repo-contained bundled
 # addons without running them (its src/coverage.h), so each platform compiles
 # every call and links it against its own implementation. A textual check
-# (tools/check_header_state.py) keeps new mutable state out of header-inline
+# (.github/scripts/check_header_state.py) keeps new mutable state out of header-inline
 # code, where a Windows hot reload guest would get its own copy. Target: about
 # 10 minutes wall-clock (the slowest job). Building every example on every
 # platform lives in daily.yml, once a day on main, opening an issue on failure.
@@ -62,7 +62,7 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
         run: |
-          selected=$(python3 tools/select_addon_tests.py --event-file "$GITHUB_EVENT_PATH" --event-name "$EVENT_NAME")
+          selected=$(python3 .github/scripts/select_addon_tests.py --event-file "$GITHUB_EVENT_PATH" --event-name "$EVENT_NAME")
           echo "Affected addons: $selected"
           echo "selected=$selected" >> "$GITHUB_OUTPUT"
 
@@ -257,7 +257,7 @@ jobs:
       - name: Verify cached warning replay
         if: runner.os != 'Windows'
         shell: bash
-        run: python3 tools/verify_warning_cache.py ccache
+        run: python3 .github/scripts/verify_warning_cache.py ccache
 
       - name: Runner image id (cache key)
         shell: bash
@@ -327,7 +327,7 @@ jobs:
         shell: bash
         run: |
           cmake --version
-          python3 tools/verify_warning_cache.py sccache
+          python3 .github/scripts/verify_warning_cache.py sccache
 
       - name: Build trusscli
         id: warning_build_1
@@ -336,7 +336,7 @@ jobs:
         shell: bash
         run: |
           if [ "$RUNNER_OS" != "Windows" ]; then unset VERBOSE; fi
-          python3 tools/check_build_warnings.py --capture "$RUNNER_TEMP/warning_build_1.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
+          python3 .github/scripts/check_build_warnings.py --capture "$RUNNER_TEMP/warning_build_1.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
           if [ "$RUNNER_OS" == "macOS" ]; then
             ./tools/build_mac.command --non-interactive --no-launch
           elif [ "$RUNNER_OS" == "Linux" ]; then
@@ -352,7 +352,7 @@ jobs:
       - name: Check build warnings (1)
         if: always() && steps.warning_build_1.outcome != 'skipped'
         shell: bash
-        run: python3 tools/check_build_warnings.py "$RUNNER_TEMP/warning_build_1.log"
+        run: python3 .github/scripts/check_build_warnings.py "$RUNNER_TEMP/warning_build_1.log"
 
       # trusscli CLI regressions, against the trusscli just built from this
       # commit: clean refuses a folder that is not a TrussC project (#459), and
@@ -360,7 +360,7 @@ jobs:
       - name: trusscli regression tests
         if: runner.os == 'Linux' && matrix.shard == 1
         shell: bash
-        run: python3 -m unittest discover -s tools/tests -p "test_trusscli_*.py" -v
+        run: python3 -m unittest discover -s .github/scripts/tests -p "test_trusscli_*.py" -v
 
       # Configure and build must agree on localized /showIncludes bytes (#417).
       - name: Windows UTF-8 console header dependencies
@@ -368,21 +368,21 @@ jobs:
         shell: cmd
         run: |
           chcp 65001 >NUL
-          python tools/tests/test_windows_header_dependencies.py -v
+          python .github/scripts/tests/test_windows_header_dependencies.py -v
 
       # Weekly-only tests go stale unnoticed; run the offline upstream-check
       # tests on every PR too (ls_remote is patched, no network).
       - name: upstream-check regression tests
         if: runner.os == 'Linux' && matrix.shard == 1
         shell: bash
-        run: python3 -m unittest discover -s tools/tests -p test_upstream_check.py -v
+        run: python3 -m unittest discover -s .github/scripts/tests -p test_upstream_check.py -v
 
       # Window pixel-size dispatch probes compile against the X11 headers that
       # the Linux dependencies above install (#1007).
       - name: window pixel size regression checks
         if: runner.os == 'Linux' && matrix.shard == 1
         shell: bash
-        run: python3 tools/tests/test_window_pixel_size.py -v
+        run: python3 .github/scripts/tests/test_window_pixel_size.py -v
 
       # The windowTick fixture generators must account for every _sapp_tc_*
       # helper they copy from sokol; offline and fast (the linked harnesses
@@ -390,7 +390,7 @@ jobs:
       - name: windowTick fixture boundary checks
         if: runner.os == 'Linux' && matrix.shard == 1
         shell: bash
-        run: python3 tools/tests/test_window_tick_harnesses.py -v
+        run: python3 .github/scripts/tests/test_window_tick_harnesses.py -v
 
       # Compile production bodies against recording structs for GLX/EGL,
       # session ending and headless dimensions; check backend defaults too.
@@ -417,7 +417,7 @@ jobs:
         shell: bash
         run: |
           if [ "$RUNNER_OS" != "Windows" ]; then unset VERBOSE; fi
-          python3 tools/check_build_warnings.py --capture-builds "$RUNNER_TEMP/warning_build_2.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
+          python3 .github/scripts/check_build_warnings.py --capture-builds "$RUNNER_TEMP/warning_build_2.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
           chmod +x examples/build_all.py
           ./examples/build_all.py --test-only --verbose
           TC_BUILD
@@ -425,7 +425,7 @@ jobs:
       - name: Check build warnings (2)
         if: always() && steps.warning_build_2.outcome != 'skipped'
         shell: bash
-        run: python3 tools/check_build_warnings.py "$RUNNER_TEMP/warning_build_2.log"
+        run: python3 .github/scripts/check_build_warnings.py "$RUNNER_TEMP/warning_build_2.log"
 
       # Behavioral regression tests for the core (core/tests/*/): built AND run
       # on every build (small headless console projects, non-zero exit fails).
@@ -438,14 +438,14 @@ jobs:
         shell: bash
         run: |
           if [ "$RUNNER_OS" != "Windows" ]; then unset VERBOSE; fi
-          python3 tools/check_build_warnings.py --capture-builds "$RUNNER_TEMP/warning_build_3.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
+          python3 .github/scripts/check_build_warnings.py --capture-builds "$RUNNER_TEMP/warning_build_3.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
           ./examples/build_all.py --core-tests-only --shard ${{ matrix.shard }}/3 --verbose
           TC_BUILD
 
       - name: Check build warnings (3)
         if: always() && steps.warning_build_3.outcome != 'skipped'
         shell: bash
-        run: python3 tools/check_build_warnings.py "$RUNNER_TEMP/warning_build_3.log"
+        run: python3 .github/scripts/check_build_warnings.py "$RUNNER_TEMP/warning_build_3.log"
 
       - name: Compiler cache stats
         if: always()
@@ -529,7 +529,7 @@ jobs:
       - name: Verify cached warning replay
         if: matrix.selected != '[]'
         shell: bash
-        run: python3 tools/verify_warning_cache.py ccache
+        run: python3 .github/scripts/verify_warning_cache.py ccache
 
       - name: Restore build directories
         if: matrix.selected != '[]'
@@ -562,7 +562,7 @@ jobs:
         shell: bash
         run: |
           if [ "$RUNNER_OS" != "Windows" ]; then unset VERBOSE; fi
-          python3 tools/check_build_warnings.py --capture "$RUNNER_TEMP/warning_build_4.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
+          python3 .github/scripts/check_build_warnings.py --capture "$RUNNER_TEMP/warning_build_4.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
           if [ "$RUNNER_OS" = "macOS" ]; then
             ./tools/build_mac.command --non-interactive --no-launch
           else
@@ -573,7 +573,7 @@ jobs:
       - name: Check build warnings (4)
         if: always() && matrix.selected != '[]' && steps.warning_build_4.outcome != 'skipped'
         shell: bash
-        run: python3 tools/check_build_warnings.py "$RUNNER_TEMP/warning_build_4.log"
+        run: python3 .github/scripts/check_build_warnings.py "$RUNNER_TEMP/warning_build_4.log"
 
       - name: Build and run affected addon tests
         id: warning_build_5
@@ -584,7 +584,7 @@ jobs:
         shell: bash
         run: |
           if [ "$RUNNER_OS" != "Windows" ]; then unset VERBOSE; fi
-          python3 tools/check_build_warnings.py --capture-builds "$RUNNER_TEMP/warning_build_5.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
+          python3 .github/scripts/check_build_warnings.py --capture-builds "$RUNNER_TEMP/warning_build_5.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
           python3 - <<'PYTHON'
           import json
           import os
@@ -598,7 +598,7 @@ jobs:
       - name: Check build warnings (5)
         if: always() && matrix.selected != '[]' && steps.warning_build_5.outcome != 'skipped'
         shell: bash
-        run: python3 tools/check_build_warnings.py "$RUNNER_TEMP/warning_build_5.log"
+        run: python3 .github/scripts/check_build_warnings.py "$RUNNER_TEMP/warning_build_5.log"
 
   build-android:
     needs: changes
@@ -681,7 +681,7 @@ jobs:
       # Probe diagnostics on a real cache hit; never disable the cache.
       - name: Verify cached warning replay
         shell: bash
-        run: python3 tools/verify_warning_cache.py ccache
+        run: python3 .github/scripts/verify_warning_cache.py ccache
 
       - name: Cache Android build
         if: github.event_name != 'merge_group'
@@ -726,7 +726,7 @@ jobs:
         id: warning_build_6
         shell: bash
         run: |
-          python3 tools/check_build_warnings.py --capture "$RUNNER_TEMP/warning_build_6.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
+          python3 .github/scripts/check_build_warnings.py --capture "$RUNNER_TEMP/warning_build_6.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
           chmod +x tools/build_linux.sh
           ./tools/build_linux.sh --non-interactive --no-launch
           TC_BUILD
@@ -734,13 +734,13 @@ jobs:
       - name: Check build warnings (6)
         if: always() && steps.warning_build_6.outcome != 'skipped'
         shell: bash
-        run: python3 tools/check_build_warnings.py "$RUNNER_TEMP/warning_build_6.log"
+        run: python3 .github/scripts/check_build_warnings.py "$RUNNER_TEMP/warning_build_6.log"
 
       - name: Build AllFeaturesExample (Android)
         id: warning_build_7
         shell: bash
         run: |
-          python3 tools/check_build_warnings.py --capture "$RUNNER_TEMP/warning_build_7.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
+          python3 .github/scripts/check_build_warnings.py --capture "$RUNNER_TEMP/warning_build_7.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
           PG=tools/bin/trusscli
           EXAMPLE=examples/tests/AllFeaturesExample
 
@@ -761,7 +761,7 @@ jobs:
       - name: Check build warnings (7)
         if: always() && steps.warning_build_7.outcome != 'skipped'
         shell: bash
-        run: python3 tools/check_build_warnings.py "$RUNNER_TEMP/warning_build_7.log"
+        run: python3 .github/scripts/check_build_warnings.py "$RUNNER_TEMP/warning_build_7.log"
 
       - name: Compiler cache stats
         if: always()
@@ -830,7 +830,7 @@ jobs:
       # Probe diagnostics on a real cache hit; never disable the cache.
       - name: Verify cached warning replay
         shell: bash
-        run: python3 tools/verify_warning_cache.py ccache
+        run: python3 .github/scripts/verify_warning_cache.py ccache
 
       - name: Cache build directories
         if: github.event_name != 'merge_group'
@@ -885,7 +885,7 @@ jobs:
         id: warning_build_8
         shell: bash
         run: |
-          python3 tools/check_build_warnings.py --capture "$RUNNER_TEMP/warning_build_8.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
+          python3 .github/scripts/check_build_warnings.py --capture "$RUNNER_TEMP/warning_build_8.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
           chmod +x tools/build_linux.sh
           ./tools/build_linux.sh --non-interactive --no-launch
           TC_BUILD
@@ -893,14 +893,14 @@ jobs:
       - name: Check build warnings (8)
         if: always() && steps.warning_build_8.outcome != 'skipped'
         shell: bash
-        run: python3 tools/check_build_warnings.py "$RUNNER_TEMP/warning_build_8.log"
+        run: python3 .github/scripts/check_build_warnings.py "$RUNNER_TEMP/warning_build_8.log"
 
       # Every addon example (web) is built daily (daily.yml).
       - name: Build AllFeaturesExample (Web)
         id: warning_build_9
         shell: bash
         run: |
-          python3 tools/check_build_warnings.py --capture-builds "$RUNNER_TEMP/warning_build_9.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
+          python3 .github/scripts/check_build_warnings.py --capture-builds "$RUNNER_TEMP/warning_build_9.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
           chmod +x examples/build_all.py
           # emcc fetches emdawnwebgpu lazily; retry once after a transient download failure.
           ./examples/build_all.py --web-only --test-only --verbose ||
@@ -910,7 +910,7 @@ jobs:
       - name: Check build warnings (9)
         if: always() && steps.warning_build_9.outcome != 'skipped'
         shell: bash
-        run: python3 tools/check_build_warnings.py "$RUNNER_TEMP/warning_build_9.log"
+        run: python3 .github/scripts/check_build_warnings.py "$RUNNER_TEMP/warning_build_9.log"
 
       - name: Compiler cache stats
         if: always()
@@ -989,7 +989,7 @@ jobs:
         id: warning_build_10
         shell: bash
         run: |
-          python3 tools/check_build_warnings.py --capture "$RUNNER_TEMP/warning_build_10.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
+          python3 .github/scripts/check_build_warnings.py --capture "$RUNNER_TEMP/warning_build_10.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
           cd examples/tests/AllFeaturesExample
           cmake -B build-ios -G Xcode \
             -DCMAKE_SYSTEM_NAME=iOS \
@@ -1001,13 +1001,13 @@ jobs:
       - name: Check build warnings (10)
         if: always() && steps.warning_build_10.outcome != 'skipped'
         shell: bash
-        run: python3 tools/check_build_warnings.py "$RUNNER_TEMP/warning_build_10.log"
+        run: python3 .github/scripts/check_build_warnings.py "$RUNNER_TEMP/warning_build_10.log"
 
       - name: Build soundPlayerExample (iOS device SDK, unsigned)
         id: warning_build_11
         shell: bash
         run: |
-          python3 tools/check_build_warnings.py --capture "$RUNNER_TEMP/warning_build_11.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
+          python3 .github/scripts/check_build_warnings.py --capture "$RUNNER_TEMP/warning_build_11.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
           cd examples/sound/soundPlayerExample
           cmake -B build-ios -G Xcode \
             -DCMAKE_SYSTEM_NAME=iOS \
@@ -1019,7 +1019,7 @@ jobs:
       - name: Check build warnings (11)
         if: always() && steps.warning_build_11.outcome != 'skipped'
         shell: bash
-        run: python3 tools/check_build_warnings.py "$RUNNER_TEMP/warning_build_11.log"
+        run: python3 .github/scripts/check_build_warnings.py "$RUNNER_TEMP/warning_build_11.log"
 
   # Verify the API reference (docs/reference/, checked by docs/scripts/) against the real C++ headers.
   # The structure is DERIVED from the clang AST, so signatures can't drift — the
@@ -1117,13 +1117,13 @@ jobs:
       # Probe diagnostics on a real cache hit; never disable the cache.
       - name: Verify cached warning replay
         shell: bash
-        run: python3 tools/verify_warning_cache.py ccache
+        run: python3 .github/scripts/verify_warning_cache.py ccache
 
       - name: Build trusscli
         id: warning_build_12
         shell: bash
         run: |
-          python3 tools/check_build_warnings.py --capture "$RUNNER_TEMP/warning_build_12.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
+          python3 .github/scripts/check_build_warnings.py --capture "$RUNNER_TEMP/warning_build_12.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
           cmake -S tools -B tools/build -DCMAKE_BUILD_TYPE=Release
           cmake --build tools/build --config Release --parallel 4
           TC_BUILD
@@ -1131,7 +1131,7 @@ jobs:
       - name: Check build warnings (12)
         if: always() && steps.warning_build_12.outcome != 'skipped'
         shell: bash
-        run: python3 tools/check_build_warnings.py "$RUNNER_TEMP/warning_build_12.log"
+        run: python3 .github/scripts/check_build_warnings.py "$RUNNER_TEMP/warning_build_12.log"
 
       - name: Compare merge-base and head; self-check head
         id: warning_build_13
@@ -1140,17 +1140,17 @@ jobs:
           HEAD_REF: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
         shell: bash
         run: |
-          python3 tools/check_build_warnings.py --capture-builds "$RUNNER_TEMP/warning_build_13.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
+          python3 .github/scripts/check_build_warnings.py --capture-builds "$RUNNER_TEMP/warning_build_13.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
           if [ -z "$BASE_REF" ] || [ "$BASE_REF" = "0000000000000000000000000000000000000000" ]; then
             BASE_REF="$HEAD_REF^"
           fi
-          xvfb-run -a -s '-screen 0 1024x768x24' python3 tools/render_regression.py "$BASE_REF" "$HEAD_REF"
+          xvfb-run -a -s '-screen 0 1024x768x24' python3 .github/scripts/render_regression.py "$BASE_REF" "$HEAD_REF"
           TC_BUILD
 
       - name: Check build warnings (13)
         if: always() && steps.warning_build_13.outcome != 'skipped'
         shell: bash
-        run: python3 tools/check_build_warnings.py "$RUNNER_TEMP/warning_build_13.log"
+        run: python3 .github/scripts/check_build_warnings.py "$RUNNER_TEMP/warning_build_13.log"
 
       - name: Compiler cache stats
         if: always()
@@ -1171,8 +1171,8 @@ jobs:
   # the host and app code share splits there, silently (e.g. the guest's MCP
   # tools never reached the host). Textual scan that reads every #if branch, so
   # one Linux run covers every platform's code; about a second. It first checks
-  # its own scanner against tools/header_state_selftest.h. Existing entries,
-  # each with its reason: tools/header_state_allowlist.txt.
+  # its own scanner against .github/scripts/header_state_selftest.h. Existing entries,
+  # each with its reason: .github/scripts/header_state_allowlist.txt.
   # The same job runs the core logging check (#311): no printf / cerr / cout /
   # NSLog in core/include/tc/** and core/platform/**, so core's diagnostics go
   # through the Logger (log file, onLog, platform log). Textual too; the
@@ -1190,104 +1190,104 @@ jobs:
       - uses: actions/checkout@v5
 
       - name: header-inline state check
-        run: python3 tools/check_header_state.py
+        run: python3 .github/scripts/check_header_state.py
 
       - name: standalone file I/O and serial headers
-        run: python3 tools/tests/test_standalone_headers.py -v
+        run: python3 .github/scripts/tests/test_standalone_headers.py -v
 
       - name: test generated-file guard and regression checks
         if: always()
         run: |
-          python3 tools/tests/test_test_generated_files.py -v
-          python3 tools/check_test_generated_files.py
+          python3 .github/scripts/tests/test_test_generated_files.py -v
+          python3 .github/scripts/check_test_generated_files.py
 
       - name: Python text encoding check
         if: always()
         run: |
-          python3 tools/check_python_encoding.py
-          python3 -m unittest discover -s tools/tests -p test_python_encoding.py -v
+          python3 .github/scripts/check_python_encoding.py
+          python3 -m unittest discover -s .github/scripts/tests -p test_python_encoding.py -v
 
       - name: core logging check (no printf / cerr / cout / NSLog)
         if: always()
-        run: python3 tools/check_core_logging.py
+        run: python3 .github/scripts/check_core_logging.py
 
       - name: third-party list check (docs/LICENSE.md vs the build)
         if: always()
         run: |
-          python3 -m unittest discover -s tools/tests -p test_dependencies.py -v
-          python3 tools/check_dependencies.py
+          python3 -m unittest discover -s .github/scripts/tests -p test_dependencies.py -v
+          python3 .github/scripts/check_dependencies.py
 
       - name: core test runner regression checks
         if: always()
-        run: python3 tools/test_core_test_runner.py
+        run: python3 .github/scripts/test_core_test_runner.py
 
       - name: display test verdict regression checks
         if: always()
-        run: python3 tools/tests/test_display_test_verdicts.py -v
+        run: python3 .github/scripts/tests/test_display_test_verdicts.py -v
 
       - name: release workflow offline tests
         if: always()
-        run: python3 tools/tests/test_release_workflow.py -v
+        run: python3 .github/scripts/tests/test_release_workflow.py -v
 
       - name: daily web sequencing regression checks
         if: always()
-        run: python3 tools/tests/test_daily_workflow.py -v
+        run: python3 .github/scripts/tests/test_daily_workflow.py -v
 
       - name: affected addon CI regression checks
         if: always()
-        run: python3 tools/tests/test_addon_ci.py -v
+        run: python3 .github/scripts/tests/test_addon_ci.py -v
 
       - name: build warning gate regression checks
         if: always()
-        run: python3 tools/tests/test_build_warnings.py -v
+        run: python3 .github/scripts/tests/test_build_warnings.py -v
 
       - name: build script option regression checks
         if: always()
-        run: python3 tools/tests/test_build_script_options.py -v
+        run: python3 .github/scripts/tests/test_build_script_options.py -v
 
       - name: build workflow cache regression checks
         if: always()
-        run: python3 tools/tests/test_build_workflow_caches.py -v
+        run: python3 .github/scripts/tests/test_build_workflow_caches.py -v
 
       - name: render regression workflow and driver checks
         if: always()
-        run: python3 tools/tests/test_render_regression.py -v
+        run: python3 .github/scripts/tests/test_render_regression.py -v
 
       - name: reference regeneration regression checks
         if: always()
-        run: python3 tools/tests/test_reference_workflow.py -v
+        run: python3 .github/scripts/tests/test_reference_workflow.py -v
 
       - name: Box2D addon exclusivity configure checks
         if: always()
-        run: python3 tools/tests/test_box2d_exclusive.py -v
+        run: python3 .github/scripts/tests/test_box2d_exclusive.py -v
 
       - name: FetchContent CMake regression checks
         if: always()
-        run: python3 tools/tests/test_fetchcontent_cache.py -v
+        run: python3 .github/scripts/tests/test_fetchcontent_cache.py -v
 
       - name: apt dependency cache regression checks
         if: always()
-        run: python3 tools/tests/test_apt_dependencies.py -v
+        run: python3 .github/scripts/tests/test_apt_dependencies.py -v
 
       - name: shader target regression checks
         if: always()
         run: |
-          python3 tools/tests/test_shader_targets.py -v
-          python3 tools/tests/test_hot_reload_paths.py -v
-          python3 tools/tests/test_hot_reload_watcher.py -v
-          python3 tools/tests/test_shared_build_regen.py -v
+          python3 .github/scripts/tests/test_shader_targets.py -v
+          python3 .github/scripts/tests/test_hot_reload_paths.py -v
+          python3 .github/scripts/tests/test_hot_reload_watcher.py -v
+          python3 .github/scripts/tests/test_shared_build_regen.py -v
 
       - name: core test symbol checker regression checks
         if: always()
-        run: python3 tools/tests/test_core_test_symbols.py -v
+        run: python3 .github/scripts/tests/test_core_test_symbols.py -v
 
       - name: test binary discovery regression checks
         if: always()
-        run: python3 tools/tests/test_build_all_test_binary.py -v
+        run: python3 .github/scripts/tests/test_build_all_test_binary.py -v
 
       - name: build_all short output regression checks
         if: always()
-        run: python3 tools/tests/test_build_all_short_output.py -v
+        run: python3 .github/scripts/tests/test_build_all_short_output.py -v
 
   # ---------------------------------------------------------------------------
   # Keep one compiler-cache save per platform (#776). Every ccache-action save

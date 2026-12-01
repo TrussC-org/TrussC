@@ -83,7 +83,7 @@ Argument-free Window APIs in App callbacks, owned listeners and async completion
 
 `quitOnClose` defaults to false for every Window. `setQuitOnClose(true)` requests normal application quit, allowing veto. An OS close of the last open Window or a quit-on-close Window queries process quit before closing anything. A veto keeps all Windows open. Code close skips closeRequested; last-window/quit-on-close asks exitRequested before any closure, and a veto keeps all Windows open. A non-last plain code close asks no request events; normal Window exit notification and App ending still run. App::exit also runs on replacement, destroyApp and hot reload, so it is unsuitable for expressing a window-close policy. A Window exit listener may request process quit after closure, but cannot provide the before-close veto guarantee of setQuitOnClose. Calling exitApp during Runtime shutdown does nothing.
 
-App code uses `events()`; non-App code (addons, app-wide handling) uses `runtime().events()`. Runtime owns exitRequested, deviceLost, hotReloadUnload and console. Lifecycle events notify Runtime first, then one reverse-attachment App snapshot (reload targets replacing Apps only). Quit gives every listener fresh cancel=false, ORs all vetoes, keeps the first nonempty veto reason and treats a throw as a veto while continuing. Device loss keeps its mutable cancellation behavior. Console is Runtime-only, once per subscribed slot, with subscriber ownership restored. See ../guides/MIGRATION_0_8.md for `console::start()` usage.
+App code uses `events()`; non-App code (addons, app-wide handling) uses `runtime().events()`. Runtime owns exitRequested, deviceLost, hotReloadUnload and console. Lifecycle events notify Runtime first, then one reverse-attachment App snapshot (reload targets replacing Apps only). Quit gives every listener fresh cancel=false, ORs all vetoes, keeps the first nonempty veto reason and treats a throw as a veto while continuing. Device loss keeps its mutable cancellation behavior. Console is Runtime-only, once per subscribed slot, with subscriber ownership restored. See ../guides/MIGRATION_0_9.md for `console::start()` usage.
 
 Device classes (serial ports, cameras, MIDI, depth cameras, audio devices) share one small lifecycle convention: `setup()` / `isConnected()` / `close()` / `onDisconnect`, where `onDisconnect` fires only when the OS reports the device lost. See [DEVICE_LIFECYCLE.md](../architecture/DEVICE_LIFECYCLE.md).
 
@@ -1183,12 +1183,12 @@ All projects use `TC_RUN_APP(tcApp, settings)` in `main.cpp` by default. This ma
 
 ### Adding a `static` or `inline` variable to a TrussC core header?
 
-This is for changes to TrussC itself (`core/include`), not app code. On Windows, a hot-reload app gets its own copy of every such variable, so the app and TrussC would see different values. CI (`tools/check_header_state.py`) flags them. Decide in this order:
+This is for changes to TrussC itself (`core/include`), not app code. On Windows, a hot-reload app gets its own copy of every such variable, so the app and TrussC would see different values. CI (`.github/scripts/check_header_state.py`) flags them. Decide in this order:
 
 1. **A constant?** Make it `constexpr` (or a `const` at namespace scope). Not flagged; done.
 2. **A warn-once flag?** Make it a `static OnceGate` and gate the log line with `isFirstTime()` (see Logging). Accepted by its type; done.
 3. **Otherwise, unsure?** Move it to a `.cpp` (e.g. `tcGlobal.cpp`) and reach it through a function, like `bool& touchAsMouse();` there. Always correct.
-4. **Only a cache of derived data, and sure** a separate copy breaks nothing? Keep it and add it to `tools/header_state_allowlist.txt` with a reason; the check's failure message prints the line to paste.
+4. **Only a cache of derived data, and sure** a separate copy breaks nothing? Keep it and add it to `.github/scripts/header_state_allowlist.txt` with a reason; the check's failure message prints the line to paste.
 
 Details: docs/architecture/README.md, "One instance per process".
 
@@ -2419,7 +2419,7 @@ There is one detached stdin reader per process, created on the first `start()`. 
 
 External stdin control text is limited to 1 MiB per line (LF excluded, CR included), 1024 pending commands and 16 MiB of queued raw text. Oversized lines are drained and rejected whole; a full queue rejects new whole commands. Reading continues while delivery is stopped or the queue is full. First rejection emits one Warning per store; internal cumulative counters live for the process lifetime.
 
-**v0.8.0 migration (breaking): stdin commands need `console::start()`.** Existing apps must move `events().console` subscriptions to `runtime().events().console` and add the call in `setup()`. See [the migration note](MIGRATION_0_8.md).
+**v0.8.0 migration (breaking): stdin commands need `console::start()`.** Existing apps must move `events().console` subscriptions to `runtime().events().console` and add the call in `setup()`. See [the migration note](MIGRATION_0_9.md#stdin-commands-need-consolestart).
 
 ### How do I make a console / CLI app (and optionally open a GUI)?
 
@@ -2617,7 +2617,7 @@ ShapeScope scopedShape(bool close = false)  // Calls `beginShape()` now and `end
 StrokeScope scopedStroke(bool close = false)  // Calls `beginStroke()` now and `endStroke(close)` automatically at scope exit, also on an early return.
 void setBitmapLineHeight(float h)  // Set the line spacing used for newlines in bitmap text.
 void setFps(float fps)  // Set the target frame rate that update and draw run at together.
-void setTextAlign(Direction h, Direction v)  // Set the anchor point used when drawing bitmap text.
+void setTextAlign(Direction h, Direction v)  // Sets the alignment anchor for Font and bitmap text.
 void vertex(float x, float y, float z) [+3]  // Add a vertex to the shape, lines or stroke buffer that is currently open.
 ```
 

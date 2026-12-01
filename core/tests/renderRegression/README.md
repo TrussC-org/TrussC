@@ -24,7 +24,7 @@ Use the same machine, backend and DPI for a before/after pair. Linux invocation:
 ```sh
 export LIBGL_ALWAYS_SOFTWARE=1
 export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json
-xvfb-run -a python3 tools/render_regression.py <base-ref> <head-ref>
+xvfb-run -a python3 .github/scripts/render_regression.py <base-ref> <head-ref>
 ```
 
 The driver creates two temporary detached worktrees, records on their merge-base,

@@ -8,7 +8,7 @@
 //   - the screen gets a one-line progress bar (a dot per 5 %), only the lines
 //     that are not known noise, and a short summary at the end.
 // It has no dependency on the rest of trusscli, so the tests feed it fixtures
-// directly (tools/tests/test_build_output_filter.py).
+// directly (.github/scripts/tests/test_build_output_filter.py).
 //
 // Hidden lines (known noise only; everything else passes through):
 //   - CMake configure lines "-- ..."

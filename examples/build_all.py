@@ -12,7 +12,7 @@ from collections import deque
 from pathlib import Path
 import time
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / ".github/scripts"))
 from check_build_warnings import run_build
 
 # =============================================================================
@@ -865,7 +865,7 @@ def run_combined_core_tests(tests, pg_bin, platform_info, args):
         binary, stage = build_test_project(runner_dir, pg_bin, platform_info, args,
                                            progress=build_progress)
         if binary and platform_info["os"] == "linux":
-            cmd = [sys.executable, os.path.join(ROOT_DIR, "tools", "check_core_test_symbols.py"),
+            cmd = [sys.executable, os.path.join(ROOT_DIR, ".github", "scripts", "check_core_test_symbols.py"),
                    os.path.join(runner_dir, platform_info["build_dir"])]
             if not run_command(cmd, cwd=ROOT_DIR, verbose=verbose):
                 stage = "duplicate-symbols"

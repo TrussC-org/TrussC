@@ -57,6 +57,10 @@ trusscli update -p path/to/myProject --ios
 # Drop a target again (also --no-android / --no-ios)
 trusscli update -p path/to/myProject --no-web
 
+# List graphics backends, then select one for native builds
+trusscli update -p path/to/myProject --graphics
+trusscli update -p path/to/myProject --graphics vulkan
+
 # Switch the IDE (vscode, cursor, xcode, vs, cmake)
 trusscli update -p path/to/myProject --ide cursor
 
@@ -764,25 +768,49 @@ Shader files using compute features (dispatch or storage buffers) use the suffix
 ### Experimental Vulkan build (Linux and Windows)
 
 The experimental Vulkan backend presents one X11 or Win32 window with depth
-and MSAA. Select it explicitly with `TC_GFX_BACKEND=vulkan`; Windows still
-uses D3D11 by default, and Linux keeps its GL/GLES default. Linux validation
-runs on lavapipe/Xvfb; Windows Intel/NVIDIA device verification is required.
+and MSAA. Select the graphics backend for a native project with trusscli:
+
+```bash
+trusscli update --graphics vulkan
+trusscli build
+```
+
+List this platform's choices without changing files, or switch back:
+
+```bash
+trusscli update --graphics
+trusscli update --graphics default
+trusscli build
+```
+
+`default` follows TrussC's platform default, which may change in a future major
+version. Explicit names pin it: Windows accepts `d3d11` and `vulkan`, macOS
+`metal`, Linux desktop `opengl` and `vulkan`, Raspberry Pi `gles` and `vulkan`.
+A project without a setting uses `default`. Omitting `--graphics` preserves it.
+The choice is stored as `vendor.trussc.graphics` in `CMakePresets.json` and
+native presets receive `TC_GFX_BACKEND`. Web, Android and iOS presets retain
+their own backends; Web continues to use `TC_WEB_BACKEND`.
+
 The installed Windows Vulkan SDK must provide headers, the loader library and
 the Khronos validation layer; there is no TrussC API to install these tools.
-The pinned sokol-shdc generates SPIR-V for both platforms.
+The pinned sokol-shdc generates SPIR-V for both platforms. Windows and Linux
+real-display device verification is still required.
 
-Configure an existing Linux CMake project:
+For raw CMake, select a native preset explicitly (use `windows` on Windows):
 
 ```bash
 cmake --preset linux -DTC_GFX_BACKEND=vulkan
 cmake --build --preset linux
 ```
 
-Configure an existing Windows CMake project in Developer PowerShell:
+A raw override is temporary: the next managed configure restores the saved
+project choice; this also applies to `cmake --preset web -DTC_WEB_BACKEND=GLES3`.
+To keep Vulkan selected, use `trusscli update --graphics vulkan`.
+`dist` builds with the saved backend; `dist --no-build` packages the existing
+binary without checking its backend. To rebuild before packaging:
 
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=vulkan
-cmake --build --preset windows --config Debug
+```bash
+trusscli dist
 ```
 
 Vulkan ships as beta in v0.9 and does not support GPU-to-CPU readback in this
@@ -800,17 +828,17 @@ version. The following paths intentionally fail with a warning:
   readback failure; `VideoWriter` retains the Fbo readback failure.
 
 For capture work, rebuild with the platform's default backend (GL on Linux,
-D3D11 on Windows). There is no runtime backend switch; clear the Vulkan CMake
-override in the existing project:
+D3D11 on Windows). There is no runtime backend switch; restore the default
+graphics backend in the existing project:
 
 ```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
+trusscli update --graphics default
+trusscli build
 ```
 
 ```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
+trusscli update --graphics default
+trusscli build --debug
 ```
 
 Windows Vulkan always uses the client size in pixels. `highDpi(false)` behaves
@@ -1098,7 +1126,7 @@ On the next build, cmake reconfigures back to a single static binary. The `TC_RU
   ```
   A hot-reload guest fails to compile with `hot reload is not supported here:` followed by the reason. The macro expands to nothing in ordinary builds and in the host, even when `main.cpp` includes the same header. Remove `TC_HOT_RELOAD` to build the app normally. `tcxHap` uses this macro on Windows because its snappy dependency is not linked into the guest.
 - **Supported platforms**: macOS (`.dylib`), Linux (`.so`), Windows (`.dll`). Wasm / iOS / Android fall back to static mode automatically.
-- **Windows guest state**: the guest DLL compiles its own copy of every header-inline variable, so framework state that host and app code share lives in the host behind non-inline functions ([Architecture §5.G](../architecture/README.md#g-one-instance-per-process-header-inline-state)): MCP tools, events, timers, audio, recording, the main-thread queue, `setFps()` / `redraw()`, the clip / fov defaults, touch-as-mouse, the data path root, bitmap-font glyphs, the overlay (tcxImGui) queries, the debug counters behind `getNodeCount()` / `getTextureCount()` / `getFboCount()`, the current window context and the secondary windows' double-attach guard (so guest code sees the host's release when a window closes; a closed App is not attached again, so after that you attach a new App) all reach the host from a Windows guest too, and guest code sees the host's `WindowSettings::pixelPerfect` and sokol_gl budget. The GPU caches (FBO contexts and pipelines, IBL bake pipelines, font atlases and samplers) are the host's as well, so a reload reuses them instead of filling the host's sokol pools with a new set each time. What each module still keeps for itself is listed in `tools/header_state_allowlist.txt` with the reason it is harmless: small derived caches (demangled type names). Warn-once gates (`static OnceGate`) are per module too; after a reload a warning can show once more. Addons' own header-inline state is the guest's by design.
+- **Windows guest state**: the guest DLL compiles its own copy of every header-inline variable, so framework state that host and app code share lives in the host behind non-inline functions ([Architecture §5.G](../architecture/README.md#g-one-instance-per-process-header-inline-state)): MCP tools, events, timers, audio, recording, the main-thread queue, `setFps()` / `redraw()`, the clip / fov defaults, touch-as-mouse, the data path root, bitmap-font glyphs, the overlay (tcxImGui) queries, the debug counters behind `getNodeCount()` / `getTextureCount()` / `getFboCount()`, the current window context and the secondary windows' double-attach guard (so guest code sees the host's release when a window closes; a closed App is not attached again, so after that you attach a new App) all reach the host from a Windows guest too, and guest code sees the host's `WindowSettings::pixelPerfect` and sokol_gl budget. The GPU caches (FBO contexts and pipelines, IBL bake pipelines, font atlases and samplers) are the host's as well, so a reload reuses them instead of filling the host's sokol pools with a new set each time. What each module still keeps for itself is listed in `.github/scripts/header_state_allowlist.txt` with the reason it is harmless: small derived caches (demangled type names). Warn-once gates (`static OnceGate`) are per module too; after a reload a warning can show once more. Addons' own header-inline state is the guest's by design.
 - **Comment style**: Use `//` to disable. `/* */` block comments are not detected by the cmake scanner.
 - **Build tool**: `trusscli build` handles hot reload state changes in one step. Raw `cmake --build` may require building twice when toggling `TC_HOT_RELOAD` on/off.
 - **Build errors**: If the code doesn't compile, the previous version keeps running. Fix the error and save again.

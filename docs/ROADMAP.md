@@ -46,7 +46,7 @@
 
 | Addon | Description |
 |:------|:------------|
-| tcxInputRecorder | Possible addon: record timestamped input and replay it through input injection for **attract mode**, **repro debugging** and **regression tests**. A showcase of the [App, window and runtime](guides/MIGRATION_0_8.md#app-window-and-runtime) architecture (案2): the Runtime / Window / App layers with per-window event routing make clean record/replay possible as an addon rather than a core feature. **Prerequisite:** a public input-injection API in core; MCP already injects via `tc_mouse_*` / `tc_key_*`, but a public C++ injection API does not exist yet. |
+| tcxInputRecorder | Possible addon: record timestamped input and replay it through input injection for **attract mode**, **repro debugging** and **regression tests**. A showcase of the [App, window and runtime](guides/MIGRATION_0_9.md#app-window-and-runtime) architecture (案2): the Runtime / Window / App layers with per-window event routing make clean record/replay possible as an addon rather than a core feature. **Prerequisite:** a public input-injection API in core; MCP already injects via `tc_mouse_*` / `tc_key_*`, but a public C++ injection API does not exist yet. |
 | tcxTimeline | Keyframe timeline editor for any `TC_REFLECT`ed property — the building blocks all exist in TrussC already (property enumeration via reflection, tcxImGui for the editor UI, JSON serialization for saving tracks). Spiritual successor to ofxTimeline / Duration (James George, developed with YCAM InterLab), which is effectively unmaintained — its users (installation / show-control / VJ work) have nowhere current to go. Also the natural showcase for the reflection system. |
 
 ---
@@ -84,7 +84,7 @@ Used by: TcvPlayer, HapPlayer (for AAC audio tracks)
 TrussC depends on several external libraries. Which ones, and the version of each, are listed in one place: [LICENSE.md, "Third-Party Libraries"](LICENSE.md#third-party-libraries). This section keeps only the update policy.
 Image processing libraries are particularly prone to vulnerabilities, so **check for latest versions with each release**.
 
-- Every pull request runs `tools/check_dependencies.py` (CI job `header-state-check`): the list must match what the build fetches or vendors.
+- Every pull request runs `.github/scripts/check_dependencies.py` (CI job `header-state-check`): the list must match what the build fetches or vendors.
 - Every week, `.github/workflows/upstream-check.yml` comments on the tracking issue "Third-party updates available" when the set of libraries with a newer upstream release (or, for a commit, changed upstream files) changes. Nothing is bumped automatically.
 
 | Library | Purpose | Update Priority | Notes |

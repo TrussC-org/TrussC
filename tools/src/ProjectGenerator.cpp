@@ -1,4 +1,5 @@
 #include "ProjectGenerator.h"
+#include "ProjectState.h"
 #include "ProjectName.h"
 #include "GeneratedFile.h"
 #include "BuildSetup.h"
@@ -405,6 +406,7 @@ static void checkWebNinja(const ProjectSettings& settings) {
 }
 
 void ProjectGenerator::writeCMakePresets(const string& destPath) {
+    if (settings_.graphics.empty()) settings_.graphics = readPresetState(destPath).graphics;
     log("Writing CMakePresets.json...");
 
     // Get TRUSSC_DIR value for this project
@@ -601,6 +603,7 @@ void ProjectGenerator::writeCMakePresets(const string& destPath) {
     if (!presets["vendor"]["trussc"].is_object()) {
         presets["vendor"]["trussc"] = Json::object();
     }
+    presets["vendor"]["trussc"]["graphics"] = settings_.graphics;
     presets["vendor"]["trussc"]["ide"] = IdeHelper::getIdeId(settings_.ideType);
     const auto& vendor = presets["vendor"]["trussc"];
     if (vendor.contains("addonPaths") && !vendor["addonPaths"].empty()) {
@@ -620,6 +623,9 @@ void ProjectGenerator::writeCMakePresets(const string& destPath) {
 #endif
     for (auto& preset : presets["configurePresets"]) {
         if (preset["name"] == native) {
+            preset["cacheVariables"]["TC_GFX_BACKEND"] =
+                settings_.graphics == "default" || !validateGraphics(settings_.graphics).empty()
+                    ? "" : settings_.graphics;
             preset["cacheVariables"]["CMAKE_BUILD_TYPE"] = trusscliBuild::rememberedNativeBuildType(vendor);
         }
     }
@@ -1086,6 +1092,9 @@ void ProjectGenerator::generateVisualStudioProject(const string& path) {
     cmakeBin = getCmakePath();
 #endif
     vector<string> argv = {cmakeBin, "-G", generator};
+    argv.push_back("-DTC_GFX_BACKEND=" +
+        (settings_.graphics == "default" || !validateGraphics(settings_.graphics).empty()
+            ? "" : settings_.graphics));
     if (!trusscDir.empty()) argv.push_back("-DTRUSSC_DIR=" + trusscDir);
     argv.push_back("..");
     log("Running: " + cmakeLabel + " -G \"" + generator + "\"");
