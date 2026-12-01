@@ -3636,7 +3636,8 @@ static BOOL WINAPI runConsoleControl(DWORD event) {
     if (event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT) {
         if (!consoleRun.interrupted.exchange(true)) {
             handle.requestStop();
-            constexpr char message[] = "Stopping app... (Ctrl-C again to force)\n";
+            // Also reached during the build phase of run, before any app exists.
+            constexpr char message[] = "Stopping... (Ctrl-C again to force)\n";
             DWORD written = 0;
             WriteFile(GetStdHandle(STD_ERROR_HANDLE), message, sizeof(message) - 1, &written, nullptr);
         } else handle.forceStop();
@@ -3785,7 +3786,11 @@ static int cmdRun(const vector<string>& args) {
         input.inheritOutput = true;
 #ifdef _WIN32
         ScopedConsoleRun control;
-        return projectOps::run(input, printProjectMessage, &consoleRun.handle).exitCode;
+        const auto result = projectOps::run(input, printProjectMessage, &consoleRun.handle);
+        // An app that closed cleanly on Ctrl-C still reports an interrupted run,
+        // the same code the build phase and other console tools return.
+        if (result.stopped) return static_cast<int>(STATUS_CONTROL_C_EXIT);
+        return result.exitCode;
 #else
         return projectOps::run(input, printProjectMessage).exitCode;
 #endif
