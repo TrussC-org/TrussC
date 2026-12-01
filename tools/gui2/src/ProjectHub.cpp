@@ -168,6 +168,28 @@ std::string revealFolder(const fs::path& directory) {
         return "Could not open folder: " + pathToUtf8(path);
     } catch (const std::exception& e) { return e.what(); }
 }
+std::string openFile(const fs::path& file) {
+    try {
+        if (!fs::is_regular_file(file)) return "File not found: " + pathToUtf8(file);
+        auto path = fs::absolute(file);
+#ifdef _WIN32
+        auto result = reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
+        if (result > 32) return {};
+#else
+#ifdef __APPLE__
+        const char* command = "open";
+#else
+        const char* command = "xdg-open";
+#endif
+        std::string output;
+        auto result = projectOps::runProcess({command, pathToUtf8(path)},
+            [&](const char* data, size_t size) { output.append(data, size); });
+        if (result.exitCode == 0) return {};
+        return "Could not open file: " + pathToUtf8(path) + "\n" + output;
+#endif
+        return "Could not open file: " + pathToUtf8(path);
+    } catch (const std::exception& e) { return e.what(); }
+}
 std::string japaneseFont() {
 #ifdef _WIN32
     const char* systemRoot = std::getenv("WINDIR");

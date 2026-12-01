@@ -8,7 +8,7 @@ inline const char* text(const std::string& id) {
     static const std::map<std::string, std::string> strings = {
         {"app.title", "TrussC"},
         {"nav.home", "Home"},
-        {"nav.hub", "Hub"},
+        {"nav.hub", "Project"},
         {"nav.monitor", "Run-Monitor"},
         {"monitor.health", "Health"},
         {"monitor.compact_metrics", "%s MB · %s fps"},
@@ -41,7 +41,7 @@ inline const char* text(const std::string& id) {
         {"monitor.collecting", "Collecting samples"},
         {"monitor.project", "· "},
         {"monitor.follow", "Follow latest"},
-        {"monitor.back", "Back to project"},
+        {"monitor.back", "Project"},
         {"monitor.configuring", "Configuring..."},
         {"monitor.starting", "Starting..."},
         {"monitor.running", "App running"},

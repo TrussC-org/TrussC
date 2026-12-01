@@ -112,6 +112,26 @@ class BuildOperationTests(unittest.TestCase):
             self.assertEqual(report["logs"], [event["message"] for event in report["events"]])
         return report
 
+    def test_run_log_contains_app_output_and_is_overwritten(self):
+        # One build, two runs: the app prints a token file, so the second run
+        # differs without depending on a rebuild.
+        token = self.base / "run-token.txt"
+        source = self.project / "src/main.cpp"
+        source.write_text('#include <cstdio>\nint main() { char line[64] = {};\n'
+                          f'FILE* f = fopen("{token.as_posix()}", "r");\n'
+                          'if (f) { fgets(line, sizeof line, f); fclose(f); }\n'
+                          'printf("%s stdout\\n", line); fprintf(stderr, "%s stderr\\n", line); }\n',
+                          encoding="utf-8")
+        token.write_text("first", encoding="utf-8")
+        report = self.operate("run")
+        self.assertTrue(report["success"], report)
+        log = self.build_dir / "run.log"
+        self.assertEqual(set(log.read_text(encoding="utf-8").splitlines()), {"first stdout", "first stderr"})
+        token.write_text("second", encoding="utf-8")
+        report = self.operate("run")
+        self.assertTrue(report["success"], report)
+        self.assertEqual(set(log.read_text(encoding="utf-8").splitlines()), {"second stdout", "second stderr"})
+
     def test_configure_build_type_and_compile_failure(self):
         report = self.operate("build", "Release")
         self.assertTrue(report["success"], report)
@@ -475,7 +495,7 @@ sys.stdout.write("FIRST_OUTPUT\\n" + ("x" * {width} + "\\n") * {lines} + "LAST_O
                     'puts("APP_STDOUT"); fflush(stdout);\n'
                     'fputs("APP_STDERR\\n", stderr);\n'
                     f'return {code}; }}\n', encoding="utf-8")
-                modified = time.time() + 2
+                modified = max(time.time(), self.app.stat().st_mtime if self.app.exists() else 0) + 3
                 os.utime(self.project / "src/main.cpp", (modified, modified))
                 report = self.operate("run")
                 self.assertEqual(report["success"], code == 0, report)
@@ -826,6 +846,8 @@ while True:
                 self.assertEqual(process.returncode, -signal.SIGINT, output)
                 self.assertIn("Launching sample", output)
                 self.assert_children_exited()
+                # The CLI leaves the app on its own terminal: nothing is captured to run.log.
+                self.assertFalse((self.build_dir / "run.log").exists())
             finally:
                 if process.poll() is None:
                     os.killpg(process.pid, signal.SIGKILL)

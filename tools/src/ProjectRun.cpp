@@ -2,6 +2,8 @@
 #include "RunMonitor.h"
 #include "GeneratedFile.h"
 #include "ProjectName.h"
+#include "ProjectGenerator.h"
+#include "PresetRoot.h"
 #include <deque>
 #include <filesystem>
 #include <fstream>
@@ -244,6 +246,13 @@ Result run(const RunInput& input, const LogCallback& callback, CancelHandle* can
                     emit("Error: built binary not found in " + projectPath + "/bin/\n"
                          "Make sure the build succeeded.\n", MessageKind::ErrorOutput);
                 } else {
+                    // run.log only when the output is already captured (the GUI). The CLI
+                    // keeps the app on its own terminal, so it gets no run.log.
+                    ofstream runLog;
+                    if (!input.inheritOutput) {
+                        const string preset = buildInput.targetPreset.empty() && kNativePreset ? kNativePreset : buildInput.targetPreset;
+                        runLog.open(fs::path(projectPath) / ProjectGenerator::buildDirForPreset(preset) / "run.log", ios::binary | ios::trunc);
+                    }
                     ProcessOptions options;
                     options.cancel = cancel;
                     options.started = [&] {
@@ -269,6 +278,10 @@ Result run(const RunInput& input, const LogCallback& callback, CancelHandle* can
                     auto launch = [&](const vector<string>& argv) {
                         if (buildInput.phase) buildInput.phase(OperationPhase::Starting);
                         return runProcess(argv, [&](const char* data, size_t size) {
+                            if (runLog.is_open() && (argv[0] == binPath || argv[0] == "labwc")) {
+                                runLog.write(data, static_cast<streamsize>(size));
+                                runLog.flush();
+                            }
                             emit(string(data, size), MessageKind::Output);
                         }, options);
                     };

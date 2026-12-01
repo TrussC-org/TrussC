@@ -16,6 +16,7 @@ bool usableFramework(const std::filesystem::path& root);
 std::filesystem::path documentsDirectory();
 std::filesystem::path preferencesPath();
 bool defaultIsFramework(const std::filesystem::path& directory);
+std::string openFile(const std::filesystem::path& file);
 std::string revealFolder(const std::filesystem::path& directory);
 std::string japaneseFont();
 }

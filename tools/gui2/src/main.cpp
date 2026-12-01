@@ -4,6 +4,7 @@
 #include "ProjectHub.h"
 #include "RunMonitor.h"
 #include "GeneratedFile.h"
+#include "PresetRoot.h"
 #include "Strings.h"
 #include "Card.h"
 #include <algorithm>
@@ -262,6 +263,7 @@ class HubApp : public App {
     ImVec2 consoleSize;
     std::mutex logMutex;
     std::unique_ptr<projectOps::CancelHandle> cancel;
+    std::future<std::string> openLog;
     std::future<projectOps::Result> operation; // Join before releasing its handle/log state.
     std::string createdPath;
 
@@ -481,7 +483,7 @@ class HubApp : public App {
         const bool startRun = ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_R, flags) || ImGui::Shortcut(ImGuiKey_F5, flags);
         const bool stopKey = ImGui::Shortcut(ImGuiMod_Shift | ImGuiKey_F5, flags) ||
             (ImGui::GetIO().ConfigMacOSXBehaviors && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Period, flags));
-        if (!busy() && !home && !monitor && !project.path.empty() && (build || startRun)) run(build);
+        if (!busy() && !home && !project.path.empty() && (build || startRun)) run(build);
         if (operation.valid() && stopKey) stop();
     }
     void hubMessage() {
@@ -525,8 +527,12 @@ class HubApp : public App {
         if (monitor) {
             ImGui::SameLine();
             ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.textDim);
-            wrapped(std::string(text("monitor.project")) + project.name);
+            const float backWidth = secondaryWidth("monitor.back");
+            wrapped(std::string(text("monitor.project")) + project.name, false,
+                ImGui::GetContentRegionAvail().x - backWidth - ImGui::GetStyle().ItemSpacing.x);
             ImGui::PopStyleColor();
+            ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - backWidth);
+            if (button("monitor.back")) { monitor = false; home = project.path.empty(); }
             return;
         }
         if (project.path.empty()) return;
@@ -691,8 +697,9 @@ class HubApp : public App {
         endCard();
         ImGui::EndDisabled();
     }
-    void hubView() {
-        beginCard("##actions", 0, 0, &theme().palette.tintLilac);
+    void runSection(bool inMonitor) {
+        beginCard(inMonitor ? "##operation-summary" : "##actions", 0, 0,
+            inMonitor ? &theme().palette.tintSky : &theme().palette.tintLilac);
         ImGui::BeginDisabled(busy());
         const bool shift = ImGui::GetIO().KeyShift;
         const char* folderLabel = shift ? "hub.open_terminal" : "hub.open_folder";
@@ -733,7 +740,7 @@ class HubApp : public App {
         ImGui::EndDisabled();
         ImGui::PopStyleVar();
         hubMessage();
-        if (!lastStatus.empty()) {
+        if (!inMonitor && !lastStatus.empty()) {
             ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .8f);
             ImGui::TextColored(theme().palette.textDim, "%s", text("hub.last_run"));
             ImGui::SameLine(0, ImGui::CalcTextSize(" ").x);
@@ -746,8 +753,11 @@ class HubApp : public App {
             ImGui::PopStyleColor();
             ImGui::PopFont();
         }
+        if (!inMonitor) { endCard(); return; }
+        monitorSummary();
         endCard();
     }
+    void hubView() { runSection(false); }
     void stop() {
         if (cancel) {
             cancel->requestStop();
@@ -1027,10 +1037,22 @@ class HubApp : public App {
         const auto afterHeader = ImGui::GetCursorScreenPos();
         const float headerHeight = afterHeader.y - header.y;
         ImGui::SetCursorScreenPos(header);
-        if (ImGui::InvisibleButton("##health-toggle", ImVec2(headerWidth, headerHeight))) {
+        const auto logPath = utf8ToPath(project.path) / ProjectGenerator::buildDirForPreset(projectOps::kNativePreset ? projectOps::kNativePreset : "") / "run.log";
+        std::error_code logError;
+        const bool showLog = !busy() && fs::is_regular_file(logPath, logError);
+        const float linkWidth = ImGui::CalcTextSize("run.log").x;
+        const float toggleWidth = showLog ? headerWidth - linkWidth - 32 : headerWidth;
+        if (ImGui::InvisibleButton("##health-toggle", ImVec2(toggleWidth, headerHeight))) {
             healthOpen = !healthOpen;
             preferences["healthOpen"][project.path] = healthOpen;
             savePreferences();
+        }
+        if (showLog) {
+            ImGui::SetCursorScreenPos(ImVec2(header.x + headerWidth - linkWidth - 24, header.y + (headerHeight - ImGui::GetTextLineHeight()) * .5f));
+            ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.accentText);
+            if (ImGui::TextLink("run.log") && !openLog.valid())
+                openLog = std::async(std::launch::async, [logPath] { return projectHub::openFile(logPath); });
+            ImGui::PopStyleColor();
         }
         const ImVec2 chevron(header.x + headerWidth - 7, header.y + headerHeight * .5f - 2);
         auto* draw = ImGui::GetWindowDrawList();
@@ -1108,7 +1130,7 @@ class HubApp : public App {
         ImGui::PopStyleVar();
         endCard(!wide);
     }
-    void monitorView() {
+    void monitorSummary() {
         BuildOutputFilter::Progress progress;
         projectOps::OperationPhase current;
         std::optional<std::chrono::steady_clock::time_point> started;
@@ -1118,10 +1140,6 @@ class HubApp : public App {
             current = phase;
             started = runStarted;
         }
-        constexpr float monitorColumnWidth = 360.0f;
-        const bool wide = ImGui::GetWindowWidth() >= 760;
-        if (wide) ImGui::BeginChild("##monitor-column", ImVec2(monitorColumnWidth, 0));
-        beginCard("##operation-summary", 0, 0, &theme().palette.tintSky);
         const float stopWidth = ImGui::CalcTextSize(text("monitor.stop")).x + 40;
         const float rowX = ImGui::GetCursorPosX();
         const float rowWidth = ImGui::GetContentRegionAvail().x;
@@ -1198,10 +1216,6 @@ class HubApp : public App {
                 }
                 wrapped(summary);
             }
-            if (button("monitor.back")) {
-                monitor = false;
-                home = project.path.empty();
-            }
         }
         if (failed) {
             const auto& message = progress.firstError.empty() ? failureMessage : progress.firstError;
@@ -1227,7 +1241,12 @@ class HubApp : public App {
             ImGui::PopStyleVar(3);
             if (updateAdvice) recovery();
         }
-        endCard();
+    }
+    void monitorView() {
+        constexpr float monitorColumnWidth = 360.0f;
+        const bool wide = ImGui::GetWindowWidth() >= 760;
+        if (wide) ImGui::BeginChild("##monitor-column", ImVec2(monitorColumnWidth, 0));
+        runSection(true);
         if (wide) {
             if (!buildOnlyResult && runMonitor) monitorGraphs(true);
             ImGui::EndChild();
@@ -1275,6 +1294,10 @@ public:
         ProjectGenerator::runChildrenHidden = true;
     }
     void update() override {
+        if (openLog.valid() && openLog.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            auto problem = openLog.get();
+            if (!problem.empty()) error(problem);
+        }
         if (auto* window = getWindow(); window && window->getWidth() < 360)
             window->setSize(360, window->getHeight());
         if (operation.valid() && cancel && !cancel->stopRequested()) {
