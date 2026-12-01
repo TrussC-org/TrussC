@@ -2354,21 +2354,21 @@ double measuredWindowRate(const WindowContext& ctx) {
 // Process metrics live in the host so hot-reload guests share the CPU baseline.
 double getCpuTime() {
 #if defined(__EMSCRIPTEN__)
-    return 0.0;
+    return -1.0;
 #elif defined(_WIN32)
     FILETIME created, exited, kernel, user;
-    if (!GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user)) return 0;
+    if (!GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user)) return -1.0;
     const auto seconds = [](FILETIME t) {
         return (double(t.dwHighDateTime) * 4294967296.0 + t.dwLowDateTime) * 1e-7;
     };
     return seconds(kernel) + seconds(user);
 #elif defined(__APPLE__) || defined(__linux__) || defined(__ANDROID__)
     rusage usage{};
-    if (getrusage(RUSAGE_SELF, &usage) != 0) return 0;
+    if (getrusage(RUSAGE_SELF, &usage) != 0) return -1.0;
     return double(usage.ru_utime.tv_sec) + double(usage.ru_stime.tv_sec)
          + (double(usage.ru_utime.tv_usec) + double(usage.ru_stime.tv_usec)) * 1e-6;
 #else
-    return 0;
+    return -1.0;
 #endif
 }
 
@@ -2466,7 +2466,7 @@ double getCpuUsage() {
     static std::chrono::steady_clock::time_point baselineWall;
     std::lock_guard lock(mutex);
     const double cpu = getCpuTime();
-    if (cpu <= 0.0) return -1.0;
+    if (cpu < 0.0) return -1.0;
     const auto now = std::chrono::steady_clock::now();
     if (baselineCpu < 0.0) {
         baselineCpu = cpu;

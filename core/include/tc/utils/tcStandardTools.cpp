@@ -1229,7 +1229,7 @@ void registerStandardTools(Server& server) {
                         {"mainQueuePending", trussc::internal::getMainThreadQueuePending()},
                         {"memoryBytes", trussc::getSokolMemoryBytes()}};
             if (const auto bytes = trussc::getMemoryUsage()) health["privateBytes"] = bytes;
-            if (const double cpu = trussc::getCpuTime(); cpu > 0.0) health["cpuSeconds"] = cpu;
+            if (const double cpu = trussc::getCpuTime(); cpu >= 0.0) health["cpuSeconds"] = cpu;
             if (const double usage = trussc::getCpuUsage(); usage >= 0.0) health["cpuPercent"] = usage;
             if (const int threads = trussc::getThreadCount(); threads > 0) health["threads"] = threads;
             // Select the addressed context for the public getter without entering

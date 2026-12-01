@@ -1858,7 +1858,8 @@ inline std::string getBackendName() {
     }
 }
 
-// Cumulative process user + system CPU time in seconds; 0 when unavailable.
+// Cumulative process user + system CPU time in seconds; -1 when unavailable.
+// 0 is valid (a fresh process; Windows counts in 15.6 ms steps).
 TC_PLATFORMS("macos,windows,linux,ios,android") double getCpuTime();
 // Process CPU percent (100 per core), lazily refreshed after >= 0.5 seconds.
 // Shares one mutex-protected baseline with MCP; returns -1 before the first

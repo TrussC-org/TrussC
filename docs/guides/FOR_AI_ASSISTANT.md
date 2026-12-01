@@ -1660,7 +1660,7 @@ void tcApp::keyPressed(int key) {
 }
 ```
 
-`getCpuTime()` returns cumulative user + system CPU seconds (0 unavailable);
+`getCpuTime()` returns cumulative user + system CPU seconds (-1 unavailable);
 `getCpuUsage()` returns process CPU percent (100 per core, -1 unavailable or
 before the first interval); `getThreadCount()` returns the current thread count
 (0 unavailable). `getMaxFrameTime(windowSeconds = 1.0)` returns the longest completed frame interval
@@ -2760,7 +2760,7 @@ void sleepMillis(int millis)  // Pauses the calling thread for a duration in mil
 ### Memory
 
 ```cpp
-double getCpuTime()  // Process CPU seconds; 0 when unavailable.
+double getCpuTime()  // Process CPU seconds; -1 when unavailable.
 double getCpuUsage()  // Process CPU percent (100 per core); -1 unavailable or before first interval.
 int getThreadCount()  // Process thread count; 0 when unavailable.
 size_t getFboCount()  // Returns the number of living Fbo objects.

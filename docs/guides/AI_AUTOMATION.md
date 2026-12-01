@@ -202,7 +202,7 @@ All clients share a mutex-protected lazy baseline refreshed after at least 0.5 s
 younger polls reuse the cached percentage. The first call omits `cpuPercent`,
 and a gap without polling averages over that entire gap. `threads` is the current
 process thread count from `getThreadCount()`. The public process getters return
-0, -1, and 0 respectively when unavailable; `getCpuUsage()` also returns -1
+-1, -1, and 0 respectively when unavailable (0 CPU seconds is a valid reading); `getCpuUsage()` also returns -1
 before its first interval. These three fields are omitted on Web or read failure.
 `maxFrameMs` is `getMaxFrameTime(1.0)*1000`: the public function uses seconds
 like `getDeltaTime()` and resolves its window like `getFrameRate()`. It returns

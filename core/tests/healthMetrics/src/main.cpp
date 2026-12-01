@@ -189,7 +189,7 @@ void testProcess() {
     check("public CPU usage has no first interval", getCpuUsage() == -1.0);
     const auto first = health();
 #ifdef __EMSCRIPTEN__
-    check("Web public sentinels", getCpuTime() == 0.0 && getCpuUsage() == -1.0 && getThreadCount() == 0);
+    check("Web public sentinels", getCpuTime() == -1.0 && getCpuUsage() == -1.0 && getThreadCount() == 0);
     check("Web omits process metrics", !first.contains("cpuSeconds") && !first.contains("cpuPercent") && !first.contains("threads"));
 #else
     check("first CPU interval is omitted", !first.contains("cpuPercent"));
