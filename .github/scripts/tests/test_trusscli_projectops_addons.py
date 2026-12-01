@@ -239,6 +239,11 @@ class AddonOperationTests(unittest.TestCase):
                     result = subprocess.run([binary, *args, "-p", str(self.project)],
                                             env=self.env, capture_output=True, check=False)
                     results.append((result.returncode, result.stdout, result.stderr))
+                if args == ["addon", "add", "tcxBundled"]:
+                    # Intended change: add reports what it added, like remove.
+                    added = b"Added 1 addon(s): tcxBundled\n"
+                    self.assertTrue(results[1][1].startswith(added))
+                    results[1] = (results[1][0], results[1][1][len(added):], results[1][2])
                 self.assertEqual(results[0], results[1])
 
     def test_refresh_only_selected_unpinned_external(self):
