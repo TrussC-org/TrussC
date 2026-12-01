@@ -11,6 +11,7 @@ inline const char* text(const std::string& id) {
         {"nav.home", "Home"},
         {"nav.hub", "Project"},
         {"nav.monitor", "Run-Monitor"},
+        {"nav.monitor_short", "Monitor"},
         {"monitor.health", "Health"},
         {"monitor.compact_metrics", "%s MB · %s fps"},
         {"monitor.compact_cpu", "%s%% · "},

@@ -31,6 +31,7 @@ using gui2::endCard;
 using gui2::sectionHeader;
 
 namespace {
+constexpr float monitorSplitWidth = 680.0f;
 constexpr size_t logMaxBytes = 1024 * 1024, logKeepBytes = 768 * 1024;
 void trimLogFront(std::string& value, size_t maxBytes, size_t keepBytes) {
     if (value.size() <= maxBytes) return;
@@ -105,10 +106,14 @@ bool shadowButton(const char* id, float depth, const ImVec4& color, bool bold = 
         draw->ChannelsSplit(2);
         draw->ChannelsSetCurrent(1);
     }
+    const int firstVertex = draw->VtxBuffer.Size;
     const bool clicked = ImGui::Button(text(id));
+    const bool active = ImGui::IsItemActive();
+    if (depth > 0 && active)
+        for (int i = firstVertex; i < draw->VtxBuffer.Size; ++i) draw->VtxBuffer[i].pos.y += depth;
     if (depth > 0) {
         draw->ChannelsSetCurrent(0);
-        if (!ImGui::IsItemActive()) {
+        if (!active) {
             const auto a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
             draw->AddRectFilled(ImVec2(a.x, a.y+depth), ImVec2(b.x, b.y+depth),
                 ImGui::GetColorU32(color), theme().shape.frameRounding);
@@ -120,7 +125,7 @@ bool shadowButton(const char* id, float depth, const ImVec4& color, bool bold = 
         const auto size = ImGui::CalcTextSize(text(id));
         const auto align = ImGui::GetStyle().ButtonTextAlign;
         const ImVec2 pos(a.x + (b.x - a.x - size.x) * align.x + .6f,
-                         a.y + (b.y - a.y - size.y) * align.y);
+                         a.y + (b.y - a.y - size.y) * align.y + (active ? depth : 0));
         draw->AddText(pos, ImGui::GetColorU32(ImGuiCol_Text), text(id));
     }
     return clicked;
@@ -138,6 +143,28 @@ bool removeButton(float size) {
     const ImU32 color = ImGui::GetColorU32(hovered ? theme().palette.text : gui2::alpha(theme().palette.textDim, .8f));
     draw->AddLine(ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r), color, 1.5f);
     draw->AddLine(ImVec2(c.x - r, c.y + r), ImVec2(c.x + r, c.y - r), color, 1.5f);
+    return clicked;
+}
+bool layoutButton(float size, bool wide) {
+    const auto p = ImGui::GetCursorScreenPos();
+    const bool clicked = ImGui::InvisibleButton("##monitor-layout", ImVec2(size, size));
+    const bool hovered = ImGui::IsItemHovered();
+    auto* draw = ImGui::GetWindowDrawList();
+    if (hovered) draw->AddRectFilled(p, ImVec2(p.x + size, p.y + size),
+        ImGui::GetColorU32(theme().palette.buttonHovered), theme().shape.frameRounding * .5f);
+    const ImU32 color = ImGui::GetColorU32(hovered ? theme().palette.text : gui2::alpha(theme().palette.textDim, .8f));
+    const float margin = size * .22f, gap = size * .08f;
+    const ImVec2 a(p.x + margin, p.y + margin), b(p.x + size - margin, p.y + size - margin);
+    if (wide) {
+        const float mid = (a.y + b.y) * .5f;
+        draw->AddRect(a, ImVec2(b.x, mid - gap), color);
+        draw->AddRect(ImVec2(a.x, mid + gap), b, color);
+    } else {
+        const float mid = (a.x + b.x) * .5f;
+        draw->AddRect(a, ImVec2(mid - gap, b.y), color);
+        draw->AddRect(ImVec2(mid + gap, a.y), b, color);
+    }
+    if (hovered) ImGui::SetTooltip("%s", wide ? "Stack the console below the graphs" : "Show the console beside the graphs");
     return clicked;
 }
 float secondaryWidth(const char* id) {
@@ -530,12 +557,21 @@ class HubApp : public App {
             ImGui::SameLine();
             ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.textDim);
             const float backWidth = secondaryWidth("monitor.back");
+            const float iconSize = ImGui::GetFrameHeight();
+            const bool wide = ImGui::GetWindowWidth() >= monitorSplitWidth;
             wrapped(std::string(text("monitor.project")) + project.name, false,
-                ImGui::GetContentRegionAvail().x - backWidth - ImGui::GetStyle().ItemSpacing.x);
+                ImGui::GetContentRegionAvail().x - backWidth - iconSize - ImGui::GetStyle().ItemSpacing.x * 2);
             ImGui::PopStyleColor();
-            ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - backWidth);
+            ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - backWidth - iconSize - ImGui::GetStyle().ItemSpacing.x);
+            if (layoutButton(iconSize, wide))
+                if (auto* window = getWindow()) window->setSize(wide ? 400 : (std::max)(window->getWidth(), 960), window->getHeight());
+            ImGui::SameLine();
             if (button("monitor.back")) { monitor = false; home = project.path.empty(); }
             return;
+        }
+        if (!home && (operation.valid() || !lastStatus.empty())) {
+            ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - secondaryWidth("nav.monitor_short"));
+            if (button("nav.monitor_short")) { status = lastMonitorStatus; failed = lastFailed; monitor = true; }
         }
         if (project.path.empty()) return;
         beginCard("##project");
@@ -1077,26 +1113,34 @@ class HubApp : public App {
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 3));
         const auto header = ImGui::GetCursorScreenPos();
         const float headerWidth = ImGui::GetContentRegionAvail().x;
+        ImGui::BeginGroup();
         sectionHeader("monitor.health");
+        ImGui::EndGroup();
+        const float labelWidth = ImGui::GetItemRectSize().x;
         const auto afterHeader = ImGui::GetCursorScreenPos();
         const float headerHeight = afterHeader.y - header.y;
         ImGui::SetCursorScreenPos(header);
         const auto logPath = utf8ToPath(project.path) / ProjectGenerator::buildDirForPreset(projectOps::kNativePreset ? projectOps::kNativePreset : "") / "run.log";
         std::error_code logError;
         const bool showLog = !busy() && fs::is_regular_file(logPath, logError);
-        const float linkWidth = ImGui::CalcTextSize("run.log").x;
-        const float toggleWidth = showLog ? headerWidth - linkWidth - 32 : headerWidth;
-        if (ImGui::InvisibleButton("##health-toggle", ImVec2(toggleWidth, headerHeight))) {
-            healthOpen = !healthOpen;
-            preferences["healthOpen"][project.path] = healthOpen;
-            savePreferences();
-        }
+        const float gap = ImGui::CalcTextSize(" ").x;
+        const float linkX = header.x + labelWidth + gap;
+        const float toggleWidth = showLog ? labelWidth : headerWidth;
+        bool toggleHealth = ImGui::InvisibleButton("##health-toggle", ImVec2(toggleWidth, headerHeight));
         if (showLog) {
-            ImGui::SetCursorScreenPos(ImVec2(header.x + headerWidth - linkWidth - 24, header.y + (headerHeight - ImGui::GetTextLineHeight()) * .5f));
+            ImGui::SetCursorScreenPos(ImVec2(linkX, header.y + (headerHeight - ImGui::GetTextLineHeight()) * .5f));
             ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.accentText);
             if (ImGui::TextLink("run.log") && !openLog.valid())
                 openLog = std::async(std::launch::async, [logPath] { return projectHub::openFile(logPath); });
             ImGui::PopStyleColor();
+            const float rightX = linkX + ImGui::GetItemRectSize().x + gap;
+            ImGui::SetCursorScreenPos(ImVec2(rightX, header.y));
+            toggleHealth |= ImGui::InvisibleButton("##health-toggle-right", ImVec2((std::max)(1.0f, header.x + headerWidth - rightX), headerHeight));
+        }
+        if (toggleHealth) {
+            healthOpen = !healthOpen;
+            preferences["healthOpen"][project.path] = healthOpen;
+            savePreferences();
         }
         const ImVec2 chevron(header.x + headerWidth - 7, header.y + headerHeight * .5f - 2);
         auto* draw = ImGui::GetWindowDrawList();
@@ -1288,7 +1332,7 @@ class HubApp : public App {
     }
     void monitorView() {
         constexpr float monitorColumnWidth = 360.0f;
-        const bool wide = ImGui::GetWindowWidth() >= 760;
+        const bool wide = ImGui::GetWindowWidth() >= monitorSplitWidth;
         if (wide) ImGui::BeginChild("##monitor-column", ImVec2(monitorColumnWidth, 0));
         runSection(true);
         if (wide) {
