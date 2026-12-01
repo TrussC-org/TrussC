@@ -193,14 +193,30 @@ bool button(const char* id) {
 // A section header's action: compact secondary button, right-aligned on the
 // header row and centred on the capsule label (call right after the header
 // group, with the cursor Y taken before sectionHeader()).
-bool headerButton(const char* id, float headerY) {
+bool headerButton(const char* id, float headerY, bool primary = false) {
     const float headerHeight = ImGui::GetStyle().FontSizeBase * theme().shape.headerScale + 6;
     const ImVec2 padding(10, 4);
     const float width = secondaryWidth(id) - ImGui::GetStyle().FramePadding.x * 2 + padding.x * 2;
     ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - width);
     ImGui::SetCursorPosY(headerY + (std::max)(0.0f, (headerHeight - ImGui::GetStyle().FontSizeBase * .9f - padding.y * 2) * .5f));
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, padding);
-    const bool clicked = button(id);
+    bool clicked = false;
+    if (primary) {
+        // Filled accent with white text: the action that finishes a mode.
+        const auto& palette = theme().palette;
+        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .9f);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
+        ImGui::PushStyleColor(ImGuiCol_Button, palette.accent);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, palette.accentHovered);
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, palette.accentActive);
+        ImGui::PushStyleColor(ImGuiCol_Text, palette.textOnAccent);
+        clicked = shadowButton(id, 0, palette.accentActive);
+        ImGui::PopStyleColor(4);
+        ImGui::PopStyleVar();
+        ImGui::PopFont();
+    } else {
+        clicked = button(id);
+    }
     ImGui::PopStyleVar();
     return clicked;
 }
@@ -1035,7 +1051,7 @@ class HubApp : public App {
         sectionHeader("addons.title");
         ImGui::EndGroup();
         ImGui::BeginDisabled(busy());
-        if (headerButton(picker ? "addons.done" : "addons.add", headerY)) {
+        if (headerButton(picker ? "addons.done" : "addons.add", headerY, picker)) {
             picker = !picker;
             focusSearch = picker;
             confirmation.reset();
