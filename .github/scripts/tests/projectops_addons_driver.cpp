@@ -2,6 +2,7 @@
 #include "GeneratedFile.h"
 #include <fstream>
 #include <iostream>
+#include <thread>
 #include <nlohmann/json.hpp>
 using Json = nlohmann::json;
 void writeGeneratedFile(const std::filesystem::path& path, const std::string& text) {
@@ -9,12 +10,22 @@ void writeGeneratedFile(const std::filesystem::path& path, const std::string& te
 }
 void removeBuildDirectory(const std::filesystem::path& path) { std::filesystem::remove_all(path); }
 int main(int argc, char** argv) {
+    if (argc == 2 && std::string(argv[1]) == "sleep") {
+        std::this_thread::sleep_for(std::chrono::seconds(10));
+        return 0;
+    }
     if (argc < 4) return 2;
     projectOps::UpdateInput input;
     input.tcRoot = argv[1];
     input.projectPath = argv[2];
     std::string mode = argv[3];
     Json report;
+    if (mode == "add-configure") {
+        report["configure"] = Json::array();
+        input.configureOutput = [&](const std::string&, const std::string&, const std::string& output, int) {
+            report["configure"].push_back(output);
+        };
+    }
     try {
         if (mode == "list") {
             report = Json::array();
@@ -34,12 +45,18 @@ int main(int argc, char** argv) {
             for (const auto& entry : projectOps::clonedAddons(input.tcRoot)) report["cloned"].push_back(entry.name);
         } else {
             projectOps::Result result;
-            if (mode == "refresh-registry") result = projectOps::refreshRegistry();
+            if (mode == "process-timeout") {
+                projectOps::ProcessOptions options;
+                options.timeout = std::chrono::seconds(1);
+                auto process = projectOps::runProcess({argv[0], "sleep"}, {}, options);
+                report["timedOut"] = process.timedOut;
+                result.success = process.exitCode == 0;
+            } else if (mode == "refresh-registry") result = projectOps::refreshRegistry();
             else if (mode == "ref" && argc == 6) result = projectOps::setAddonRef(input, argv[4], argv[5]);
             else if (mode == "local" && argc == 6) result = projectOps::setAddonLocal(input, argv[4], argv[5]);
             else if (mode == "remove" && argc == 5) result = projectOps::removeAddons(input, {argv[4]});
             else if (mode == "add-no-deps" && argc == 5) result = projectOps::addAddons(input, {argv[4]}, false);
-            else if (mode == "add" && argc == 5) result = projectOps::addAddons(input, {argv[4]}, true);
+            else if ((mode == "add" || mode == "add-configure") && argc == 5) result = projectOps::addAddons(input, {argv[4]}, true);
             else if (mode == "refresh") result = projectOps::refreshAddons(input, argc == 5 ? std::vector<std::string>{argv[4]} : std::vector<std::string>{});
             else if (mode == "tags" && argc == 6) {
                 auto tags = projectOps::listAddonTags(argv[4], argv[5]);

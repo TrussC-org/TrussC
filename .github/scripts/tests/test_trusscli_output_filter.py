@@ -74,6 +74,16 @@ class FilterTests(unittest.TestCase):
                 self.assertEqual(rows[-1], "2/3|/project/src/main.cpp:12:4|" + diagnostic)
                 self.assertEqual(len(rows), 4)
 
+    def test_unknown_failure_keeps_tail_after_long_warning_prefix(self):
+        events = Path(self.scratch) / "events.txt"
+        error = "Unrecognized tool failure: final error details"
+        prefix = "tool warning: keep going " + "x" * 1000 + "\n"
+        source = prefix * 100 + error + "\n"
+        self.screen(source, "--exit", "1", "--events", str(events), chunk=17)
+        report = events.read_text(encoding="utf-8")
+        self.assertIn(error, report)
+        self.assertLess(len(report), 66 * 1024)
+
     def test_structured_xcode_unknown_total_and_msvc_location(self):
         events = Path(self.scratch) / "events.txt"
         source = ("CompileC /b/a.o /s/a.cpp normal arm64 c++ com.apple.compilers.llvm.clang.1_0.compiler\n"

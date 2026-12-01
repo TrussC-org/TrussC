@@ -178,6 +178,13 @@ Paths resolve(const fs::path& project, const fs::path& trussc, bool fetch, const
         local = data["vendor"]["trussc"].value("addonLocalPaths", Json::object());
         savedPaths = data["vendor"]["trussc"].value("addonPaths", Json::object());
     }
+    if (inspect) {
+        if (!local.is_object()) local = Json::object();
+        for (auto it = local.begin(); it != local.end();) {
+            if (!it.value().is_string()) it = local.erase(it);
+            else ++it;
+        }
+    }
     Paths result;
     bool external = false;
     std::map<std::string, Spec> chosen;
@@ -271,7 +278,13 @@ Paths resolve(const fs::path& project, const fs::path& trussc, bool fetch, const
         path = fs::absolute(path).lexically_normal();
         external |= !spec.owner.empty() || !spec.ref.empty() || path != fs::absolute(installed).lexically_normal();
         result[spec.name] = path.generic_string();
-        auto meta = manifest(path / "addon.json");
+        Json meta = Json::object();
+        try {
+            meta = manifest(path / "addon.json");
+            if (inspect && !meta.is_object()) meta = Json::object();
+        } catch (const std::exception&) {
+            if (!inspect) throw;
+        }
         auto range = meta.value("trussc_version", "");
         if (!range.empty() && !selected.empty()) checkRange(spec.name, selected, range);
         // A missing framework supplies bundled dependencies only after update.

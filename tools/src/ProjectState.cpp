@@ -296,9 +296,12 @@ vector<string> leftoversOfDroppedTargets(const string& projectPath,
     error_code ec;
     for (const auto& [preset, flag] : targets) {
         if (!flag->has_value() || **flag) continue;
-        const string dir = ProjectGenerator::buildDirForPreset(preset);
+        // A named string, not a temporary: GCC's -Wdangling-reference flags a
+        // returned reference bound while a temporary argument is alive.
+        const string presetName = preset;
+        const string dir = ProjectGenerator::buildDirForPreset(presetName);
         if (fs::exists(fs::path(projectPath) / dir, ec)) out.push_back(dir + "/");
-        for (const string& script : ProjectGenerator::buildScriptsForPreset(preset)) {
+        for (const string& script : ProjectGenerator::buildScriptsForPreset(presetName)) {
             if (fs::exists(fs::path(projectPath) / script, ec)) out.push_back(script);
         }
     }

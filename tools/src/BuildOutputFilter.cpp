@@ -400,8 +400,9 @@ void BuildOutputFilter::handleLine(string line) {
     classifyDiagnostic(plain, line);
     if (!hidden && options_.progress && (!line.empty() || !failureOutput_.empty())) {
         // Bound (failure-strip fallback): retain at most one existing line budget.
-        if (failureOutput_.size() < kMaxLine)
-            failureOutput_.append((line + "\n").substr(0, kMaxLine - failureOutput_.size()));
+        failureOutput_.append(line + "\n");
+        if (failureOutput_.size() > kMaxLine)
+            failureOutput_.erase(0, failureOutput_.size() - kMaxLine);
     }
     if (!hidden && !options_.verbose) printLine(line);
 }

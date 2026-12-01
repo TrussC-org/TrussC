@@ -4,6 +4,8 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
+import time
 import tempfile
 import unittest
 
@@ -102,6 +104,105 @@ class AddonOperationTests(unittest.TestCase):
         self.assertNotIn("tcxPrivate", report["official"])
         self.assertEqual((self.rows()["tcxPrivate"]["kind"], self.rows()["tcxPrivate"]["state"]), (3, 0))
 
+    @unittest.skipIf(sys.platform == "win32", "native configure needs Visual Studio on Windows")
+    def test_add_retains_configure_output_once(self):
+        presets = self.project / "CMakePresets.json"
+        data = json.loads(presets.read_text())
+        data["vendor"]["trussc"]["ide"] = "vscode"
+        presets.write_text(json.dumps(data))
+        report = self.operate("add-configure", "tcxBundled")
+        self.assertTrue(report["configure"])
+        for output in report["configure"]:
+            self.assertTrue(output)
+            self.assertEqual(report["logs"].count(output), 1)
+        self.assertTrue(report["logs"][0].startswith("Added 1 addon(s): tcxBundled"))
+        # Ordinary update logs pass through both captures and appear only once.
+        self.assertEqual(report["logs"].count("Project updated: " + str(self.project)), 1)
+
+    def test_malformed_installed_metadata_keeps_names(self):
+        names = []
+        for cloned in (False, True):
+            for suffix, text in (("Garbage", "broken json"), ("Array", "[]")):
+                name = "tcx" + ("Clone" if cloned else "Official") + suffix
+                names.append(name)
+                path = self.source / "addons" / name
+                path.mkdir()
+                if cloned:
+                    (path / ".git").mkdir()
+                (path / "addon.json").write_text(text)
+        (self.project / "addons.make").write_text("\n".join(names) + "\n")
+        report = self.operate("registry")
+        for name in names:
+            self.assertIn(name, report["cloned" if "Clone" in name else "official"])
+        rows = self.rows()
+        for name in names:
+            self.assertEqual(rows[name]["description"], "")
+            self.assertEqual(rows[name]["platforms"], [])
+            self.assertEqual(rows[name]["state"], 0)
+
+    def test_invalid_listing_fields_are_ignored_per_addon(self):
+        self.operate("add", "tcxBundled")
+        metadata = self.source / "addons/tcxBundled/addon.json"
+        presets = self.project / "CMakePresets.json"
+        for locals_value in ({"tcxBundled": 42}, ["bad"], "bad"):
+            data = json.loads(presets.read_text())
+            data["vendor"]["trussc"]["addonLocalPaths"] = locals_value
+            presets.write_text(json.dumps(data))
+            for platforms in (42, ["macos", 42]):
+                metadata.write_text(json.dumps({"description": 42, "platforms": platforms}))
+                row = self.rows()["tcxBundled"]
+                self.assertEqual(row["kind"], 0)
+                self.assertEqual(row["description"], "")
+                self.assertEqual(row["platforms"], ["macos"] if isinstance(platforms, list) else [])
+
+    def test_process_timeout_is_enforced(self):
+        started = time.monotonic()
+        report = self.operate("process-timeout", success=False)
+        self.assertTrue(report["timedOut"])
+        self.assertLess(time.monotonic() - started, 4)
+
+    @unittest.skipUnless(os.name == "posix", "fake git uses a POSIX script")
+    def test_tag_timeout_and_noninteractive_environment(self):
+        fake_bin = self.base / "fake-bin"
+        fake_bin.mkdir()
+        git = fake_bin / "git"
+        git.write_text(f'#!{sys.executable}\nimport os, time\n'
+                       'assert os.environ["GIT_TERMINAL_PROMPT"] == "0"\n'
+                       'assert os.environ["GCM_INTERACTIVE"] == "never"\n'
+                       'assert os.environ["GIT_ASKPASS"] == ""\n'
+                       'assert os.environ["SSH_ASKPASS"] == ""\n'
+                       'assert os.environ["GIT_SSH_COMMAND"] == "ssh -o BatchMode=yes -o ConnectTimeout=10"\n'
+                       'time.sleep(10)\n')
+        git.chmod(0o755)
+        self.env.pop("GIT_SSH_COMMAND", None)
+        self.env["PATH"] = str(fake_bin) + os.pathsep + self.env["PATH"]
+        self.env["TRUSSCLI_TEST_LSREMOTE_TIMEOUT"] = "1"
+        started = time.monotonic()
+        report = self.operate("tags", "alice", "tcxFixture", success=False)
+        self.assertIn("timed out", report["error"])
+        self.assertEqual(report["tags"], [])
+        self.assertLess(time.monotonic() - started, 4)
+
+    @unittest.skipUnless(os.name == "posix", "fake git uses a POSIX script")
+    def test_tags_parse_stdout_only_and_preserve_ssh_override(self):
+        fake_bin = self.base / "fake-bin"
+        fake_bin.mkdir()
+        git = fake_bin / "git"
+        git.write_text(f'#!{sys.executable}\nimport os, sys\n'
+                       'assert os.environ["GIT_SSH_COMMAND"] == "custom ssh"\n'
+                       'print("warning", file=sys.stderr, flush=True)\n'
+                       'print("abc refs/tags/v2")\n')
+        git.chmod(0o755)
+        self.env["PATH"] = str(fake_bin) + os.pathsep + self.env["PATH"]
+        self.env["GIT_SSH_COMMAND"] = "custom ssh"
+        completed = subprocess.run([str(self.driver), str(self.source), str(self.project),
+                                    "tags", "alice", "tcxFixture"], env=self.env,
+                                   capture_output=True, text=True, check=True)
+        self.assertEqual(completed.stderr, "warning\n")
+        report = json.loads(completed.stdout)
+        self.assertTrue(report["success"])
+        self.assertEqual(report["tags"], ["v2"])
+
     def test_ref_local_remove_round_trips(self):
         self.operate("add", "alice/tcxFixture")
         self.assertFalse(self.rows()["tcxFixture"]["pinned"])
@@ -179,6 +280,28 @@ class AddonOperationTests(unittest.TestCase):
         self.assertTrue(marker.exists())
         self.assertEqual(json.loads(self.registry_path().read_text()), {"addons": []})
         self.assertEqual(self.operate("registry")["count"], 0)
+
+    @unittest.skipUnless(os.name == "posix", "fake curl uses a POSIX script")
+    def test_invalid_registry_download_preserves_cache(self):
+        fake_bin = self.base / "fake-bin"
+        fake_bin.mkdir()
+        curl = fake_bin / "curl"
+        curl.write_text(f'#!{sys.executable}\nimport sys\n'
+                        'assert sys.argv[1:6] == ["-sfL", "--connect-timeout", "10", "--max-time", "60"]\n'
+                        'print(__import__("os").environ["FAKE_REGISTRY_TEXT"])\n')
+        curl.chmod(0o755)
+        self.env["PATH"] = str(fake_bin) + os.pathsep + self.env["PATH"]
+        cache = self.registry_path()
+        before = (cache.read_bytes(), cache.stat().st_mtime_ns)
+        for text in ("<html>", "[]", '{"addons": {}}'):
+            self.env["FAKE_REGISTRY_TEXT"] = text
+            report = self.operate("refresh-registry", success=False)
+            self.assertIn("could not fetch addon registry", "\n".join(report["logs"]))
+            self.assertEqual((cache.read_bytes(), cache.stat().st_mtime_ns), before)
+            cli = subprocess.run([str(versions.CLI), "addon", "list", "--remote", "-p", str(self.project)],
+                                 env=self.env, capture_output=True, text=True, timeout=10)
+            self.assertIn("could not fetch addon registry", cli.stdout + cli.stderr)
+            self.assertEqual((cache.read_bytes(), cache.stat().st_mtime_ns), before)
 
     def test_dependency_download_policy_and_external_required_by(self):
         remote = self.base / "remotes/alice/tcxChild.git"

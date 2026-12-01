@@ -36,7 +36,8 @@ private:
 };
 
 struct ProcessOptions {
-    CancelHandle* cancel = nullptr; // Isolates the child group/job only when supplied.
+    std::chrono::milliseconds timeout{0}; // Zero disables the hard wall-clock limit.
+    CancelHandle* cancel = nullptr; // Isolates the child group/job when supplied or a timeout is set.
     std::string workingDirectory;
     std::function<void()> started; // Called after a successful spawn, on the worker.
     std::map<std::string, std::string> environment; // ASCII child-only overrides (MCP endpoint); preserve the inherited environment.
@@ -56,6 +57,7 @@ struct ProcessOptions {
 struct ProcessResult {
     int exitCode = -1;
     bool stopped = false;
+    bool timedOut = false;
 };
 ProcessResult runProcess(const std::vector<std::string>& argv,
     const std::function<void(const char*, size_t)>& onData = {},

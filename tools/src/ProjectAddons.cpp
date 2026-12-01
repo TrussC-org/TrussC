@@ -17,7 +17,7 @@ static pair<int, string> fetchUrl(const string& url) {
     string output;
     ProcessOptions options;
     options.stderrFile = stderr;
-    auto result = runProcess({"curl", "-sfL", url},
+    auto result = runProcess({"curl", "-sfL", "--connect-timeout", "10", "--max-time", "60", url},
         [&](const char* data, size_t size) { output.append(data, size); }, options);
     return {result.exitCode, output};
 }
@@ -69,13 +69,17 @@ static string registryCachePath() {
 #endif
 }
 
-static void writeRegistryCache(const string& jsonText) {
+static void writeRegistryCache(const string& jsonText, bool required) {
     string path = registryCachePath();
-    if (path.empty()) return;
+    if (path.empty()) {
+        if (required) throw runtime_error("could not locate addon registry cache");
+        return;
+    }
     try {
         writeGeneratedFile(path, jsonText);
     } catch (...) {
-        // Best-effort; cache is optional.
+        if (required) throw;
+        // Best-effort for CLI listings; refresh reports a cache write failure.
     }
 }
 
@@ -127,34 +131,23 @@ static vector<RegistryEntry> parseRegistry(const string& out) {
 // Fetch the addon registry from GitHub. Returns empty vector on network error.
 // If allowStaleCache is true, falls back to (and prefers) the on-disk cache
 // without hitting the network — used by shell completion for low latency.
-static string fetchRegistryText(bool allowStaleCache) {
-    string out;
-    int code = 0;
-
+static string fetchRegistryText(bool allowStaleCache, bool requireCache = false) {
     if (allowStaleCache) {
-        out = readRegistryCacheText();
-        if (out.empty()) {
-            // Cache miss: fall through to network fetch.
-            auto [c, o] = fetchUrl(kRegistryURL);
-            code = c;
-            out  = o;
-            if (code == 0 && !out.empty()) writeRegistryCache(out);
-        }
+        auto cached = readRegistryCacheText();
+        if (!cached.empty()) return cached;
     } else {
         projectOps::diagnostic("Fetching addon registry ...", projectOps::MessageKind::Diagnostic);
-        auto [c, o] = fetchUrl(kRegistryURL);
-        code = c;
-        out  = o;
-        if (code == 0 && !out.empty()) writeRegistryCache(out);
     }
-
-    if (out.empty()) {
+    auto [code, out] = fetchUrl(kRegistryURL);
+    auto data = Json::parse(out, nullptr, false);
+    if (code != 0 || !data.is_object() || !data.contains("addons") || !data.at("addons").is_array()) {
         if (!allowStaleCache) {
             projectOps::diagnostic("Error: could not fetch addon registry.\nURL: " + string(kRegistryURL)
                 + "\nCheck your network connection.", projectOps::MessageKind::Diagnostic);
         }
         return {};
     }
+    writeRegistryCache(out, requireCache);
     return out;
 }
 
@@ -331,6 +324,10 @@ template<class Work> static Result operation(const LogCallback& log, Work work) 
     ScopedDiagnostics diagnostics(sink);
     try {
         auto result = work(sink);
+        for (const auto& line : result.logLines) {
+            if (find(captured.logLines.begin(), captured.logLines.end(), line) == captured.logLines.end())
+                captured.logLines.push_back(line);
+        }
         result.logLines = std::move(captured.logLines);
         result.warnings = std::move(captured.warnings);
         return result;
@@ -494,15 +491,8 @@ RegistryList readRegistryCache() {
 Result refreshRegistry(const LogCallback& callback) {
     return operation(callback, [&](const LogCallback&) {
         Result result;
-        auto text = fetchRegistryText(false);
-        if (!text.empty()) {
-            auto data = Json::parse(text);
-            if (!data.contains("addons") || !data.at("addons").is_array()) throw runtime_error("invalid addon registry: expected addons array");
-            auto path = registryCachePath();
-            if (path.empty()) throw runtime_error("could not locate addon registry cache");
-            writeGeneratedFile(path, text);
-            result.success = true;
-        }
+        auto text = fetchRegistryText(false, true);
+        result.success = !text.empty();
         result.exitCode = result.success ? 0 : 1;
         if (!result.success) result.failureReason = "could not refresh addon registry";
         return result;
@@ -510,39 +500,48 @@ Result refreshRegistry(const LogCallback& callback) {
 }
 
 static Json readJson(const fs::path& path) {
-    if (!fs::is_regular_file(path)) return Json::object();
-    return Json::parse(trusscVersion::readBounded(path, 16 * 1024 * 1024));
+    try {
+        if (!fs::is_regular_file(path)) return Json::object();
+        auto data = Json::parse(trusscVersion::readBounded(path, 16 * 1024 * 1024));
+        return data.is_object() ? data : Json::object();
+    } catch (const exception&) {
+        return Json::object();
+    }
+}
+
+static vector<RegistryEntry> installedAddons(const string& tcRoot, bool cloned) {
+    vector<RegistryEntry> result;
+    auto root = fs::path(tcRoot) / "addons";
+    error_code ec;
+    fs::directory_iterator dir(root, ec), end;
+    for (; !ec && dir != end; dir.increment(ec)) {
+        if (!dir->is_directory(ec) || ec) continue;
+        bool hasGit = fs::exists(dir->path() / ".git", ec);
+        if (ec || hasGit != cloned) continue;
+        if (!cloned && !fs::is_regular_file(dir->path() / "addon.json", ec)) continue;
+        auto meta = readJson(dir->path() / "addon.json");
+        auto name = dir->path().filename().string();
+        meta["name"] = name;
+        meta["bundled"] = !cloned;
+        auto parsed = parseRegistry(Json{{"addons", Json::array({meta})}}.dump());
+        if (!parsed.empty()) result.push_back(std::move(parsed.front()));
+        else {
+            RegistryEntry entry;
+            entry.name = name;
+            entry.bundled = !cloned;
+            result.push_back(std::move(entry));
+        }
+    }
+    sort(result.begin(), result.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
+    return result;
 }
 
 vector<RegistryEntry> officialAddons(const string& tcRoot) {
-    vector<RegistryEntry> result;
-    auto root = fs::path(tcRoot) / "addons";
-    if (!fs::is_directory(root)) return result;
-    for (const auto& dir : fs::directory_iterator(root)) {
-        if (!dir.is_directory() || fs::exists(dir.path() / ".git") || !fs::is_regular_file(dir.path() / "addon.json")) continue;
-        auto meta = readJson(dir.path() / "addon.json");
-        meta["name"] = dir.path().filename().string();
-        meta["bundled"] = true;
-        auto parsed = parseRegistry(Json{{"addons", Json::array({meta})}}.dump());
-        if (!parsed.empty()) result.push_back(std::move(parsed.front()));
-    }
-    sort(result.begin(), result.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
-    return result;
+    return installedAddons(tcRoot, false);
 }
 
 vector<RegistryEntry> clonedAddons(const string& tcRoot) {
-    vector<RegistryEntry> result;
-    auto root = fs::path(tcRoot) / "addons";
-    if (!fs::is_directory(root)) return result;
-    for (const auto& dir : fs::directory_iterator(root)) {
-        if (!dir.is_directory() || !fs::exists(dir.path() / ".git")) continue;
-        auto meta = readJson(dir.path() / "addon.json");
-        meta["name"] = dir.path().filename().string();
-        auto parsed = parseRegistry(Json{{"addons", Json::array({meta})}}.dump());
-        if (!parsed.empty()) result.push_back(std::move(parsed.front()));
-    }
-    sort(result.begin(), result.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
-    return result;
+    return installedAddons(tcRoot, true);
 }
 
 vector<AddonEntry> listAddons(const string& project, const string& tcRoot) {
@@ -556,7 +555,9 @@ vector<AddonEntry> listAddons(const string& project, const string& tcRoot) {
         if (selection.owner.empty() && selection.ref.empty()) plainNames.insert(selection.name);
     }
     auto presets = readJson(fs::path(project) / "CMakePresets.json");
-    auto vendor = presets.value("vendor", Json::object()).value("trussc", Json::object());
+    auto vendor = presets.value("vendor", Json::object());
+    vendor = vendor.is_object() ? vendor.value("trussc", Json::object()) : Json::object();
+    if (!vendor.is_object()) vendor = Json::object();
     auto locals = vendor.value("addonLocalPaths", Json::object());
     auto saved = vendor.value("addonPaths", Json::object());
     auto registry = readRegistryCache().entries;
@@ -596,7 +597,7 @@ vector<AddonEntry> listAddons(const string& project, const string& tcRoot) {
             && fs::path(selectedPath->second).lexically_normal() == installed.lexically_normal()
             && fs::exists(installed / ".git");
         if (clonedHere) entry.kind = AddonEntry::Kind::Cloned;
-        if (locals.contains(spec.name)) {
+        if (locals.is_object() && locals.contains(spec.name) && locals.at(spec.name).is_string()) {
             entry.kind = AddonEntry::Kind::Local;
             entry.localPath = locals.at(spec.name).get<string>();
         }
@@ -608,8 +609,17 @@ vector<AddonEntry> listAddons(const string& project, const string& tcRoot) {
             (entry.kind == AddonEntry::Kind::External ? AddonEntry::State::NotDownloaded : AddonEntry::State::Missing);
         if (exists) {
             auto meta = readJson(fs::path(entry.path) / "addon.json");
-            entry.description = meta.value("description", entry.description);
-            if (meta.contains("platforms")) entry.platforms = meta.at("platforms").get<vector<string>>();
+            if (meta.contains("description")) {
+                entry.description = meta.at("description").is_string() ? meta.at("description").get<string>() : "";
+            }
+            if (meta.contains("platforms")) {
+                entry.platforms.clear();
+                if (meta.at("platforms").is_array()) {
+                    for (const auto& platform : meta.at("platforms")) {
+                        if (platform.is_string()) entry.platforms.push_back(platform.get<string>());
+                    }
+                }
+            }
         }
         // Full commit paths and existing cached refs report the last remote acquisition.
         if (entry.kind != AddonEntry::Kind::Official && saved.contains(spec.name) && saved.at(spec.name).is_string()) {
@@ -691,9 +701,22 @@ AddonTagsResult listAddonTags(const string& owner, const string& name, const Log
         if (url.front() == '-') throw runtime_error("invalid addon repository URL");
         string output;
         ProcessOptions options;
+        options.stderrFile = stderr;
+        options.timeout = chrono::seconds(30);
+        // Test-only override, in seconds, for offline timeout regression tests.
+        if (const char* timeout = getenv("TRUSSCLI_TEST_LSREMOTE_TIMEOUT")) {
+            char* end = nullptr;
+            auto seconds = strtol(timeout, &end, 10);
+            if (end != timeout && !*end && seconds > 0 && seconds <= 30) options.timeout = chrono::seconds(seconds);
+        }
         options.environment["GIT_TERMINAL_PROMPT"] = "0";
+        options.environment["GCM_INTERACTIVE"] = "never";
+        options.environment["GIT_ASKPASS"] = "";
+        options.environment["SSH_ASKPASS"] = "";
+        if (!getenv("GIT_SSH_COMMAND")) options.environment["GIT_SSH_COMMAND"] = "ssh -o BatchMode=yes -o ConnectTimeout=10";
         auto process = runProcess({"git", "ls-remote", "--tags", "--refs", "--", url},
             [&](const char* data, size_t size) { output.append(data, size); }, options);
+        if (process.timedOut) throw runtime_error("could not list addon tags: timed out");
         if (process.exitCode != 0) throw runtime_error("could not list addon tags: " + output);
         istringstream lines(output);
         string commit, tag;

@@ -146,12 +146,19 @@ addonVersions::Paths resolveAddons(const string& project, const string& root,
         // Installed metadata identifies external sources even without a registry.
         auto installed = fs::path(root) / "addons" / spec.name / "addon.json";
         if (spec.owner.empty() && fs::exists(installed)) {
-            // Bound (installed addon metadata): cap each manifest at 16 MiB.
-            auto meta = Json::parse(trusscVersion::readBounded(installed, 16 * 1024 * 1024));
-            source.owner = meta.value("owner", "");
-            source.url = meta.value("url", "");
-            if (source.owner.empty()) source.owner = addonOwnerFromURL(source.url);
-            if (!source.owner.empty()) return source;
+            try {
+                // Bound (installed addon metadata): cap each manifest at 16 MiB.
+                auto meta = Json::parse(trusscVersion::readBounded(installed, 16 * 1024 * 1024));
+                if (!inspect || meta.is_object()) {
+                    source.owner = meta.value("owner", "");
+                    source.url = meta.value("url", "");
+                    if (source.owner.empty()) source.owner = addonOwnerFromURL(source.url);
+                    if (!source.owner.empty()) return source;
+                }
+            } catch (const exception&) {
+                if (!inspect) throw;
+                source = {};
+            }
         }
         if (lookup) source = lookup(spec, mayFetch);
         if (source.owner.empty()) source.owner = addonOwnerFromURL(source.url);

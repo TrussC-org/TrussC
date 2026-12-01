@@ -116,7 +116,10 @@ static BOOL CALLBACK closeChildWindow(HWND window, LPARAM context) {
 ProcessResult runProcess(const vector<string>& argv,
     const function<void(const char*, size_t)>& onData, const ProcessOptions& options) {
     ProcessResult result;
-    auto* handle = options.cancel;
+    CancelHandle timeoutHandle;
+    const bool hasTimeout = options.timeout.count() > 0;
+    const auto deadline = chrono::steady_clock::now() + options.timeout;
+    auto* handle = options.cancel ? options.cancel : (hasTimeout ? &timeoutHandle : nullptr);
     const bool ownGroup = handle != nullptr;
     if (handle && handle->stopRequested()) { result.stopped = true; return result; }
     if (argv.empty()) return result;
@@ -287,6 +290,10 @@ ProcessResult runProcess(const vector<string>& argv,
     bool stopSent = false, forceSent = false, signalSent = false, mcpAccepted = false;
     chrono::steady_clock::time_point requestedAt;
     auto checkStop = [&]() {
+        if (hasTimeout && chrono::steady_clock::now() >= deadline) {
+            result.timedOut = true;
+            handle->forceStop();
+        }
         if (handle && handle->stopRequested() && !stopSent) {
             stopSent = true;
             result.stopped = true;
@@ -294,7 +301,7 @@ ProcessResult runProcess(const vector<string>& argv,
             mcpAccepted = options.gracefulStop && options.gracefulStop();
             requestedAt = chrono::steady_clock::now();
         }
-        if (stopSent && !signalSent && (!mcpAccepted ||
+        if (stopSent && !signalSent && !(handle && handle->forceRequested()) && (!mcpAccepted ||
             chrono::steady_clock::now() - requestedAt >= stopGracePeriod)) {
             signalSent = true;
             requestedAt = chrono::steady_clock::now();
