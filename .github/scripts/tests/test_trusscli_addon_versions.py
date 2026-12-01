@@ -10,46 +10,51 @@ import unittest
 from test_trusscli_versions import VersionTests, CLI, NATIVE, fixture_rmtree
 
 
+def setup_addon_fixture(self):
+    root = Path(__file__).resolve().parents[3]
+    shutil.copyfile(root / "core/cmake/use_addon.cmake", self.source / "core/cmake/use_addon.cmake")
+    (self.source / "core/cmake/trussc_app.cmake").write_text(
+        'include(${CMAKE_CURRENT_LIST_DIR}/use_addon.cmake)\nadd_library(TrussC INTERFACE)\n'
+        'macro(trussc_app)\nadd_executable(fixture src/main.cpp)\napply_addons(fixture)\n'
+        'file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/fixture-links.txt" '
+        'CONTENT "$<TARGET_PROPERTY:fixture,LINK_LIBRARIES>")\nendmacro()\n', encoding="utf-8")
+    bundled = self.source / "addons/tcxBundled"
+    bundled.mkdir(parents=True)
+    (bundled / "addon.json").write_text('{}', encoding="utf-8")
+    self.git("-C", self.source, "add", ".")
+    self.git("-C", self.source, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", "addon hook")
+    self.git("-C", self.source, "tag", "v1.0.0")
+    for owner in ("TrussC-org", "tettou771"):
+        self.git("-C", self.base / "remotes" / owner / "TrussC.git", "fetch", str(self.source), "+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*")
+    self.addon = self.base / "addon-source"
+    (self.addon / "src").mkdir(parents=True)
+    self.metadata = {"trussc_version": ">=2.0.0 <3.0.0"}
+    (self.addon / "addon.json").write_text(json.dumps(self.metadata), encoding="utf-8")
+    (self.addon / "src/value.h").write_text('#define ADDON_VALUE 1\n', encoding="utf-8")
+    self.git("init", "-b", "main", self.addon)
+    self.commit_addon()
+    self.addon_initial = self.git("-C", self.addon, "rev-parse", "HEAD").strip()
+    self.git("-C", self.addon, "tag", "v1")
+    (self.addon / "src/value.h").write_text('#define ADDON_VALUE 2\n', encoding="utf-8")
+    self.commit_addon()
+    self.addon_latest = self.git("-C", self.addon, "rev-parse", "HEAD").strip()
+    self.git("-C", self.addon, "branch", "feature/next")
+    for owner in ("alice", "bob"):
+        target = self.base / "remotes" / owner / "tcxFixture.git"
+        target.parent.mkdir(parents=True)
+        self.git("clone", "--bare", self.addon, target)
+    registry = self.registry_path()
+    registry.parent.mkdir(parents=True)
+    registry.write_text(json.dumps({"addons": [{"name": "tcxFixture", "owner": "alice", "url": "https://github.com/alice/tcxFixture.git"}]}), encoding="utf-8")
+    self.cli("use", "v1.0.0")
+
+
+
 class AddonVersionTests(VersionTests):
     # Reuse the stage 1 fixture and acquisition tests without rerunning inherited tests.
     def setUp(self):
         super().setUp()
-        root = Path(__file__).resolve().parents[3]
-        shutil.copyfile(root / "core/cmake/use_addon.cmake", self.source / "core/cmake/use_addon.cmake")
-        (self.source / "core/cmake/trussc_app.cmake").write_text(
-            'include(${CMAKE_CURRENT_LIST_DIR}/use_addon.cmake)\nadd_library(TrussC INTERFACE)\n'
-            'macro(trussc_app)\nadd_executable(fixture src/main.cpp)\napply_addons(fixture)\n'
-            'file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/fixture-links.txt" '
-            'CONTENT "$<TARGET_PROPERTY:fixture,LINK_LIBRARIES>")\nendmacro()\n', encoding="utf-8")
-        bundled = self.source / "addons/tcxBundled"
-        bundled.mkdir(parents=True)
-        (bundled / "addon.json").write_text('{}', encoding="utf-8")
-        self.git("-C", self.source, "add", ".")
-        self.git("-C", self.source, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", "addon hook")
-        self.git("-C", self.source, "tag", "v1.0.0")
-        for owner in ("TrussC-org", "tettou771"):
-            self.git("-C", self.base / "remotes" / owner / "TrussC.git", "fetch", str(self.source), "+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*")
-        self.addon = self.base / "addon-source"
-        (self.addon / "src").mkdir(parents=True)
-        self.metadata = {"trussc_version": ">=2.0.0 <3.0.0"}
-        (self.addon / "addon.json").write_text(json.dumps(self.metadata), encoding="utf-8")
-        (self.addon / "src/value.h").write_text('#define ADDON_VALUE 1\n', encoding="utf-8")
-        self.git("init", "-b", "main", self.addon)
-        self.commit_addon()
-        self.addon_initial = self.git("-C", self.addon, "rev-parse", "HEAD").strip()
-        self.git("-C", self.addon, "tag", "v1")
-        (self.addon / "src/value.h").write_text('#define ADDON_VALUE 2\n', encoding="utf-8")
-        self.commit_addon()
-        self.addon_latest = self.git("-C", self.addon, "rev-parse", "HEAD").strip()
-        self.git("-C", self.addon, "branch", "feature/next")
-        for owner in ("alice", "bob"):
-            target = self.base / "remotes" / owner / "tcxFixture.git"
-            target.parent.mkdir(parents=True)
-            self.git("clone", "--bare", self.addon, target)
-        registry = self.registry_path()
-        registry.parent.mkdir(parents=True)
-        registry.write_text(json.dumps({"addons": [{"name": "tcxFixture", "owner": "alice", "url": "https://github.com/alice/tcxFixture.git"}]}), encoding="utf-8")
-        self.cli("use", "v1.0.0")
+        setup_addon_fixture(self)
 
     def commit_addon(self):
         self.git("-C", self.addon, "add", ".")

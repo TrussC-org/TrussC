@@ -2,6 +2,7 @@
 #include "tcApp.h"
 #include "ProjectGenerator.h"
 #include "ProjectOps.h"
+#include "ProjectAddons.h"
 #include "ProjectName.h"
 #include "GeneratedFile.h"
 #include "ProjectState.h"
@@ -61,7 +62,7 @@ static void printProjectMessage(const string& message, projectOps::MessageKind k
     else cout << message << endl;
 }
 
-static addonVersions::Lookup registryAddonLookup();
+using projectOps::registryAddonLookup;
 
 static addonVersions::Paths resolveAddonVersions(const string& project, const string& root, bool fetch, const vector<string>* selection = nullptr);
 
@@ -676,33 +677,6 @@ static int resolveProjectAndTcRoot(const string& explicitPath,
         return 1;
     }
     return 0;
-}
-
-// Write an addons.make file containing the selected addon names. Called from
-// add / remove after modifying the selection set.
-static void writeAddonsMake(const string& projectPath,
-                            const vector<string>& selectedAddons) {
-    string path = projectPath + "/addons.make";
-    ostringstream out;
-    out << "# TrussC addons - one addon per line\n";
-    for (const string& name : selectedAddons) {
-        out << name << "\n";
-    }
-    writeGeneratedFile(path, out.str());
-}
-
-// Save only commit IDs resolved by remote acquisition, never local overrides.
-static bool expandAddonPins(vector<string>& selected, const addonVersions::Paths& paths) {
-    bool changed = false;
-    for (auto& line : selected) {
-        auto spec = addonVersions::parse(line);
-        auto resolved = paths.resolvedPins.find(spec.name);
-        if (resolved == paths.resolvedPins.end()) continue;
-        const auto& ref = resolved->second;
-        line.replace(line.size() - spec.ref.size(), spec.ref.size(), ref);
-        changed = true;
-    }
-    return changed;
 }
 
 // Forward declarations for functions defined later
@@ -1571,15 +1545,6 @@ static void printAddHelp() {
          << "  trusscli addon add tcxOsc tcxImGui tcxBox2d    Add multiple addons at once\n";
 }
 
-// Collect the transitive dependency names of a locally-installed addon by
-// reading its addon.json `dependencies` field (entries may be plain strings or
-// objects with a "name" key). Only names are gathered here — the caller checks
-// availability and selects them. `seen` guards against cycles and duplicates;
-// pre-seed it with the already-requested addons so they are not re-listed.
-static void collectAddonDependencies(const string& root, const string& name, set<string>& seen, vector<string>& out) {
-    projectOps::collectAddonDependencies(root, name, seen, out);
-}
-
 static int cmdAdd(const vector<string>& args) {
     vector<string> requestedAddons;
     string explicitPath;
@@ -1624,31 +1589,13 @@ static int cmdAdd(const vector<string>& args) {
         return rc;
     }
 
-    // Keep project pins separate from dependency selections: the project wins
-    // when a dependency asks for another ref.
-    auto selected = readProjectAddons(projectPath);
-    for (const auto& want : requestedAddons) {
-        auto spec = addonVersions::parse(want);
-        auto existing = find_if(selected.begin(), selected.end(), [&](const string& line) {
-            return addonVersions::parse(line).name == spec.name;
-        });
-        if (existing == selected.end()) selected.push_back(want);
-        else *existing = want;
-    }
-    // Preserve the existing bundled-addon convenience of listing dependencies.
-    vector<string> dependencies;
-    set<string> seen;
-    for (const auto& line : selected) seen.insert(addonVersions::parse(line).name);
-    for (const auto& want : requestedAddons) {
-        auto spec = addonVersions::parse(want);
-        if (spec.owner.empty() && spec.ref.empty()) collectAddonDependencies(resolvedTcRoot, spec.name, seen, dependencies);
-    }
-    selected.insert(selected.end(), dependencies.begin(), dependencies.end());
-    auto paths = resolveAddonVersions(projectPath, resolvedTcRoot, true, &selected);
-    expandAddonPins(selected, paths);
-    addonVersions::saveResolved(projectPath, paths);
-    writeAddonsMake(projectPath, selected);
-    return cmdUpdate({"-p", projectPath}, false);
+    projectOps::UpdateInput input;
+    input.projectPath = projectPath;
+    input.executablePath = getExecutablePath();
+    input.configureOutput = projectConfigureOutput();
+    auto result = projectOps::addAddons(input, requestedAddons, true, printProjectMessage);
+    if (!result.success) cerr << "Error: " << result.failureReason << "\n";
+    return result.success ? 0 : 1;
 }
 
 // =============================================================================
@@ -1719,89 +1666,21 @@ static int cmdRemove(const vector<string>& args) {
         return rc;
     }
 
-    vector<string> availableAddons;
-    scanAddons(resolvedTcRoot, availableAddons);
-    for (const auto& line : readProjectAddons(projectPath)) {
-        if (find(availableAddons.begin(), availableAddons.end(), line) == availableAddons.end()) availableAddons.push_back(line);
-    }
-
-    // Read current selection
-    vector<int> addonSelected;
-    parseAddonsMake(projectPath, availableAddons, addonSelected);
-
-    vector<string> removedNow;
-    for (const string& want : requestedAddons) {
-        bool found = false;
-        for (size_t i = 0; i < availableAddons.size(); ++i) {
-            if (addonVersions::parse(availableAddons[i]).name == addonVersions::parse(want).name) {
-                found = true;
-                if (addonSelected[i]) {
-                    addonSelected[i] = 0;
-                    removedNow.push_back(want);
-                    break;
-                }
-                // A decorated selection with the same name may appear later.
-                continue;
-            }
-        }
-        if (!found) {
-            // Unknown addon name. Could be a typo — warn but don't fail.
-            cout << "  (unknown addon, not in " << resolvedTcRoot << "/addons/) " << want << "\n";
-        }
-    }
-
-    // Build the new addons list in the order they appear in availableAddons
-    vector<string> selectedNames;
-    for (size_t i = 0; i < availableAddons.size(); ++i) {
-        if (addonSelected[i]) selectedNames.push_back(availableAddons[i]);
-    }
-
-    writeAddonsMake(projectPath, selectedNames);
-
-    if (removedNow.empty()) {
-        cout << "No changes to addons.make. Regenerating build files anyway...\n";
-    } else {
-        cout << "Removed " << removedNow.size() << " addon(s): ";
-        for (size_t i = 0; i < removedNow.size(); ++i) {
-            if (i > 0) cout << ", ";
-            cout << removedNow[i];
-        }
-        cout << "\n";
-    }
-
-    return cmdUpdate({"-p", projectPath}, false);
+    projectOps::UpdateInput input;
+    input.projectPath = projectPath;
+    input.executablePath = getExecutablePath();
+    input.configureOutput = projectConfigureOutput();
+    auto result = projectOps::removeAddons(input, requestedAddons, printProjectMessage);
+    if (!result.success) cerr << "Error: " << result.failureReason << "\n";
+    return result.success ? 0 : 1;
 }
 
 // =============================================================================
 // Addon registry
 // =============================================================================
 
-static const char* kRegistryURL =
-    "https://raw.githubusercontent.com/TrussC-org/trussc-addons/gh-pages/registry.json";
-
-// A single dependency entry from an addon.json. The ref is one of tag/branch/commit
-// (mutually exclusive; commit wins if more than one is set, with a warning).
-struct AddonDep {
-    string name;
-    string url;     // optional: lets a dep point at a non-registry repo
-    string ref;     // tag, branch, or commit hash
-    string refKind; // "tag" | "branch" | "commit" | "" (default branch)
-};
-
-struct AddonInfo {
-    string name;
-    string owner;          // empty for bundled
-    string url;            // git clone URL (bundled = informational link, not cloneable)
-    bool bundled = false;
-    string version;
-    string description;
-    string author;
-    string license;
-    vector<string> platforms;
-    string demoUrl;
-    vector<AddonDep> dependencies;
-    int stars = 0;         // GitHub stargazers (0 for bundled / unknown)
-};
+using AddonInfo = projectOps::RegistryEntry;
+using projectOps::fetchRegistry;
 
 // True when stdout is an interactive terminal (not a pipe / redirect).
 static bool stdoutIsTty() {
@@ -1845,140 +1724,6 @@ static string formatStars(int stars) {
 static string displayName(const AddonInfo& a) {
     if (a.bundled || a.owner.empty()) return a.name;
     return a.owner + "/" + a.name;
-}
-
-// Parse dependencies array — entries may be plain strings or objects.
-static vector<AddonDep> parseDependencies(const Json& deps) {
-    vector<AddonDep> result;
-    if (!deps.is_array()) return result;
-    for (const auto& d : deps) {
-        AddonDep entry;
-        if (d.is_string()) {
-            entry.name = d.get<string>();
-        } else if (d.is_object()) {
-            entry.name = d.value("name", "");
-            entry.url  = d.value("url", "");
-            // commit > tag > branch (warn on multiple)
-            if (d.contains("commit")) {
-                entry.ref = d.value("commit", "");
-                entry.refKind = "commit";
-            } else if (d.contains("tag")) {
-                entry.ref = d.value("tag", "");
-                entry.refKind = "tag";
-            } else if (d.contains("branch")) {
-                entry.ref = d.value("branch", "");
-                entry.refKind = "branch";
-            }
-        }
-        if (!entry.name.empty()) result.push_back(entry);
-    }
-    return result;
-}
-
-// Path for the registry cache. Used by completion to avoid a network roundtrip
-// on every Tab press. Returns empty string if no usable home directory is found.
-static string registryCachePath() {
-#ifdef _WIN32
-    const char* base = getenv("LOCALAPPDATA");
-    if (!base || !*base) base = getenv("USERPROFILE");
-    if (!base || !*base) return "";
-    return string(base) + "\\trusscli\\registry.json";
-#else
-    const char* xdg = getenv("XDG_CACHE_HOME");
-    if (xdg && *xdg) return string(xdg) + "/trusscli/registry.json";
-    const char* home = getenv("HOME");
-    if (!home || !*home) return "";
-    return string(home) + "/.cache/trusscli/registry.json";
-#endif
-}
-
-static void writeRegistryCache(const string& jsonText) {
-    string path = registryCachePath();
-    if (path.empty()) return;
-    try {
-        writeGeneratedFile(path, jsonText);
-    } catch (...) {
-        // Best-effort; cache is optional.
-    }
-}
-
-// Read cache file, ignoring age. Used by --cached path.
-static string readRegistryCache() {
-    string path = registryCachePath();
-    if (path.empty() || !fs::exists(path)) return "";
-    try {
-        // Bound (cached registry): cap registry metadata at 16 MiB.
-        return trusscVersion::readBounded(path, 16 * 1024 * 1024);
-    } catch (...) {
-        return "";
-    }
-}
-
-static vector<AddonInfo> parseRegistry(const string& out) {
-    try {
-        Json data = Json::parse(out);
-        vector<AddonInfo> result;
-        for (const auto& a : data["addons"]) {
-            AddonInfo info;
-            info.name        = a.value("name", "");
-            info.owner       = a.value("owner", "");
-            info.url         = a.value("url", "");
-            info.bundled     = a.value("bundled", false);
-            info.version     = a.value("version", "unknown");
-            info.description = a.value("description", "");
-            info.author      = a.value("author", "");
-            info.license     = a.value("license", "");
-            info.demoUrl     = a.value("demo_url", "");
-            info.stars       = a.value("stars", 0);
-            if (a.contains("platforms") && a["platforms"].is_array()) {
-                for (const auto& p : a["platforms"]) {
-                    if (p.is_string()) info.platforms.push_back(p.get<string>());
-                }
-            }
-            if (a.contains("dependencies")) {
-                info.dependencies = parseDependencies(a["dependencies"]);
-            }
-            result.push_back(std::move(info));
-        }
-        return result;
-    } catch (...) {
-        projectOps::diagnostic("Error: failed to parse registry JSON.", projectOps::MessageKind::Diagnostic);
-        return {};
-    }
-}
-
-// Fetch the addon registry from GitHub. Returns empty vector on network error.
-// If allowStaleCache is true, falls back to (and prefers) the on-disk cache
-// without hitting the network — used by shell completion for low latency.
-static vector<AddonInfo> fetchRegistry(bool allowStaleCache = false) {
-    string out;
-    int code = 0;
-
-    if (allowStaleCache) {
-        out = readRegistryCache();
-        if (out.empty()) {
-            // Cache miss: fall through to network fetch.
-            auto [c, o] = captureCommand("curl -sfL \"" + string(kRegistryURL) + "\"");
-            code = c;
-            out  = o;
-            if (code == 0 && !out.empty()) writeRegistryCache(out);
-        }
-    } else {
-        projectOps::diagnostic("Fetching addon registry ...", projectOps::MessageKind::Diagnostic);
-        auto [c, o] = captureCommand("curl -sfL \"" + string(kRegistryURL) + "\"");
-        code = c;
-        out  = o;
-        if (code == 0 && !out.empty()) writeRegistryCache(out);
-    }
-
-    if (out.empty()) {
-        if (!allowStaleCache) {
-            projectOps::diagnostic("Error: could not fetch addon registry.\nURL: " + string(kRegistryURL)
-                + "\nCheck your network connection.", projectOps::MessageKind::Diagnostic);
-        }
-        return {};
-    }
-    return parseRegistry(out);
 }
 
 // =============================================================================
@@ -2163,25 +1908,6 @@ static vector<const AddonInfo*> findCandidates(
 }
 
 
-static addonVersions::Lookup registryAddonLookup() {
-    return [registry = vector<AddonInfo>{}, loaded = false](const addonVersions::Spec& spec, bool mayFetch) mutable {
-        addonVersions::Source source;
-        // Builds read the existing registry cache only. They never consult the network.
-        if (!loaded) {
-            auto cached = readRegistryCache();
-            if (!cached.empty()) { registry = parseRegistry(cached); loaded = true; }
-            else if (mayFetch && spec.owner.empty()) { registry = fetchRegistry(); loaded = true; }
-        }
-        auto candidates = findCandidates(registry, spec.owner.empty() ? spec.name : spec.owner + "/" + spec.name);
-        if (candidates.size() > 1) throw runtime_error("ambiguous addon " + spec.name + "; specify owner/name");
-        if (candidates.size() == 1) {
-            source.owner = candidates[0]->owner;
-            source.url = candidates[0]->url;
-        }
-        return source;
-    };
-}
-
 static addonVersions::Paths resolveAddonVersions(const string& project, const string& root, bool fetch, const vector<string>* selection) {
     return projectOps::resolveAddons(project, root, fetch, registryAddonLookup(), selection);
 }
@@ -2199,27 +1925,13 @@ static int cmdAddonAddLocal(const vector<string>& args) {
     }
     string project, root;
     if (int rc = resolveProjectAndTcRoot(explicitPath, "", project, root)) return rc;
-    addonVersions::setLocal(project, args[0], args[1] == "--clear" ? "" : args[1]);
-    if (args[1] != "--clear") {
-        auto selected = readProjectAddons(project);
-        if (none_of(selected.begin(), selected.end(), [&](const string& line) {
-            return addonVersions::parse(line).name == args[0];
-        })) {
-            selected.push_back(args[0]);
-            writeAddonsMake(project, selected);
-        }
-    }
-    bool resolveShortPin = false;
-    if (args[1] == "--clear") {
-        for (const auto& line : readProjectAddons(project)) {
-            auto spec = addonVersions::parse(line);
-            if (spec.name == args[0] && !spec.ref.empty()) {
-                // The remote short pin may never have been acquired while overridden.
-                resolveShortPin = trusscVersion::parse("placeholder/" + spec.name + "@" + spec.ref).shortCommit;
-            }
-        }
-    }
-    return cmdUpdate({"-p", project}, resolveShortPin);
+    projectOps::UpdateInput input;
+    input.projectPath = project;
+    input.executablePath = getExecutablePath();
+    input.configureOutput = projectConfigureOutput();
+    auto result = projectOps::setAddonLocal(input, args[0], args[1] == "--clear" ? "" : args[1], printProjectMessage);
+    if (!result.success) cerr << "Error: " << result.failureReason << "\n";
+    return result.success ? 0 : 1;
 }
 
 static bool promptYesNo(const string& msg, bool defaultYes) {
@@ -2302,7 +2014,7 @@ static void processDependencies(
     bool noInteractive) {
     Json meta = readAddonJson(addonDir);
     if (!meta.contains("dependencies")) return;
-    auto deps = parseDependencies(meta["dependencies"]);
+    auto deps = projectOps::parseDependencies(meta["dependencies"]);
     if (deps.empty()) return;
 
     cout << "\nDependencies declared:\n";
@@ -2837,20 +2549,7 @@ static vector<string> readEnabledTargets(const string& projectPath) {
 
 // Read the addons listed in addons.make (in order).
 static vector<string> readProjectAddons(const string& projectPath) {
-    vector<string> out;
-    string path = projectPath + "/addons.make";
-    if (!fs::exists(path)) return out;
-    ifstream f(path);
-    string line;
-    while (getline(f, line)) {
-        size_t start = line.find_first_not_of(" \t");
-        if (start == string::npos) continue;
-        size_t end = line.find_last_not_of(" \t\r\n");
-        string name = line.substr(start, end - start + 1);
-        if (name.empty() || name[0] == '#') continue;
-        out.push_back(name);
-    }
-    return out;
+    return projectOps::readAddonSelection(projectPath);
 }
 
 static int cmdInfo(const vector<string>& args) {

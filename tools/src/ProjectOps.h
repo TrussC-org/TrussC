@@ -139,5 +139,6 @@ std::string detectTcRoot(const std::filesystem::path& executablePath);
 addonVersions::Paths resolveAddons(const std::string& project, const std::string& root,
     bool fetch, const addonVersions::Lookup& lookup = {},
     const std::vector<std::string>* selection = nullptr,
-    std::vector<std::string>* missing = nullptr);
+    std::vector<std::string>* missing = nullptr, bool inspect = false,
+    bool fetchDependencies = true);
 }

@@ -39,35 +39,6 @@ vector<string> readDistributionAddons(const string& projectPath) {
     return out;
 }
 } // namespace
-void collectAddonDependencies(const string& tcRoot,
-                                     const string& addonName,
-                                     set<string>& seen,
-                                     vector<string>& out) {
-    string jsonPath = tcRoot + "/addons/" + addonName + "/addon.json";
-    if (!fs::exists(jsonPath)) return;
-    Json meta;
-    try {
-        // Bound (installed addon dependencies): cap each manifest at 16 MiB.
-        meta = Json::parse(trusscVersion::readBounded(jsonPath, 16 * 1024 * 1024));
-    } catch (...) {
-        return;
-    }
-    if (!meta.contains("dependencies") || !meta["dependencies"].is_array()) return;
-    for (const auto& d : meta["dependencies"]) {
-        string dep;
-        if (d.is_string()) dep = d.get<string>();
-        else if (d.is_object()) {
-            // Version pins remain dependency selections, not project overrides.
-            if (d.contains("commit") || d.contains("tag") || d.contains("branch")) continue;
-            dep = d.value("name", "");
-        }
-        if (dep.empty() || dep.find('@') != string::npos || seen.count(dep) ||
-            !fs::is_directory(fs::path(tcRoot) / "addons" / dep)) continue;
-        seen.insert(dep);
-        out.push_back(dep);
-        collectAddonDependencies(tcRoot, dep, seen, out);  // transitive
-    }
-}
 vector<pair<string, fs::path>> projectAddonDirs(const string& projectPath, const string& tcRoot) {
     vector<string> names = readDistributionAddons(projectPath);
     set<string> seen(names.begin(), names.end());

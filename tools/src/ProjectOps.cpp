@@ -15,6 +15,36 @@ using namespace tc;
 namespace fs = std::filesystem;
 namespace projectOps {
 
+void collectAddonDependencies(const string& tcRoot,
+                                     const string& addonName,
+                                     set<string>& seen,
+                                     vector<string>& out) {
+    string jsonPath = tcRoot + "/addons/" + addonName + "/addon.json";
+    if (!fs::exists(jsonPath)) return;
+    Json meta;
+    try {
+        // Bound (installed addon dependencies): cap each manifest at 16 MiB.
+        meta = Json::parse(trusscVersion::readBounded(jsonPath, 16 * 1024 * 1024));
+    } catch (...) {
+        return;
+    }
+    if (!meta.contains("dependencies") || !meta["dependencies"].is_array()) return;
+    for (const auto& d : meta["dependencies"]) {
+        string dep;
+        if (d.is_string()) dep = d.get<string>();
+        else if (d.is_object()) {
+            // Version pins remain dependency selections, not project overrides.
+            if (d.contains("commit") || d.contains("tag") || d.contains("branch")) continue;
+            dep = d.value("name", "");
+        }
+        if (dep.empty() || dep.find('@') != string::npos || seen.count(dep) ||
+            !fs::is_directory(fs::path(tcRoot) / "addons" / dep)) continue;
+        seen.insert(dep);
+        out.push_back(dep);
+        collectAddonDependencies(tcRoot, dep, seen, out);  // transitive
+    }
+}
+
 static string addonNameFromLine(const string& line) {
     auto start = line.find_first_not_of(" \t\r\n");
     if (start == string::npos || line[start] == '#') return {};
@@ -109,7 +139,8 @@ static string addonOwnerFromURL(const string& url) {
 }
 
 addonVersions::Paths resolveAddons(const string& project, const string& root,
-    bool fetch, const addonVersions::Lookup& lookup, const vector<string>* selection, vector<string>* missing) {
+    bool fetch, const addonVersions::Lookup& lookup, const vector<string>* selection, vector<string>* missing,
+    bool inspect, bool fetchDependencies) {
     return addonVersions::resolve(project, root, fetch, [&](const addonVersions::Spec& spec, bool mayFetch) {
         addonVersions::Source source;
         // Installed metadata identifies external sources even without a registry.
@@ -125,7 +156,7 @@ addonVersions::Paths resolveAddons(const string& project, const string& root,
         if (lookup) source = lookup(spec, mayFetch);
         if (source.owner.empty()) source.owner = addonOwnerFromURL(source.url);
         return source;
-    }, selection, missing);
+    }, selection, missing, inspect, fetchDependencies);
 }
 
 string detectTcRoot(const fs::path& executablePath) {
