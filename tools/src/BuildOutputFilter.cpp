@@ -351,7 +351,9 @@ void BuildOutputFilter::handleLine(string line) {
         return;
     }
     if (startsWith(plain, "-- ")) {
-        hidden = true;
+        // Keep TrussC tool/feature notices, while hiding routine CMake probes.
+        hidden = !(startsWith(plain, "-- [") &&
+            (plain.find(" not found") != string::npos || plain.find(" disabled") != string::npos));
     } else if (options_.phase == Phase::Build) {
         if (prefixed) {
             sawPercent_ = true;
