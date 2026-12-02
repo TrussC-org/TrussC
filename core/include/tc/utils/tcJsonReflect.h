@@ -65,57 +65,36 @@ struct JsonWriteReflector : Reflector {
     // '.'), whether or not they were written.
     std::vector<std::string> derived;
 
-    bool visit(const char* name, float& v) override { if (want(name)) cur()[name] = v; return false; }
-    bool visit(const char* name, int& v) override { if (want(name)) cur()[name] = v; return false; }
-    bool visit(const char* name, bool& v) override { if (want(name)) cur()[name] = v; return false; }
-    bool visit(const char* name, std::string& v) override { if (want(name)) cur()[name] = v; return false; }
-    bool visit(const char* name, Vec2& v) override { if (want(name)) cur()[name] = Json::array({v.x, v.y}); return false; }
-    bool visit(const char* name, Vec3& v) override { if (want(name)) cur()[name] = Json::array({v.x, v.y, v.z}); return false; }
-    bool visit(const char* name, Color& v) override { if (want(name)) cur()[name] = Json::array({v.r, v.g, v.b, v.a}); return false; }
+    bool visit(const char* name, float& v) override;
+    bool visit(const char* name, int& v) override;
+    bool visit(const char* name, bool& v) override;
+    bool visit(const char* name, std::string& v) override;
+    bool visit(const char* name, Vec2& v) override;
+    bool visit(const char* name, Vec3& v) override;
+    bool visit(const char* name, Color& v) override;
 
     // Image values: info object in the live view, nothing in a save. Defined
-    // in tcHasTexture.h, where HasTexture is complete.
+    // in tcGlobal.cpp, where HasTexture is complete.
     bool visit(const char* name, HasTexture& v) override;
 
     // Enums encode as their label string (readable dumps); out-of-range values
     // fall back to the raw int.
-    bool visit(const char* name, int& v, const EnumLabelSpan& labels) override {
-        if (!want(name)) return false;
-        if (labels.labels && v >= 0 && v < labels.count) {
-            cur()[name] = labels.labels[v];
-        } else {
-            cur()[name] = v;
-        }
-        return false;
-    }
+    bool visit(const char* name, int& v, const EnumLabelSpan& labels) override;
 
     // A composite member nests into its own object. Subsequent visits land in
     // the child until endGroup(). We only ever add keys to the deepest open
     // object, so the parent pointers on the stack stay valid.
-    void beginGroup(const char* name) override {
-        Json& child = (cur()[name] = Json::object());
-        stack_.push_back(&child);
-        names_.push_back(name);
-    }
-    void endGroup() override {
-        if (!stack_.empty()) stack_.pop_back();
-        if (!names_.empty()) names_.pop_back();
-    }
+    void beginGroup(const char* name) override;
+    void endGroup() override;
 
 private:
     std::vector<Json*> stack_;
     std::vector<std::string> names_;   // open group names (member paths)
-    Json& cur() { return stack_.empty() ? members : *stack_.back(); }
+    Json& cur();
 
     // Whether to write this value: records derived ones, writes them only
     // when includeDerived is set.
-    bool want(const char* name) {
-        if (!isDerived()) return true;
-        std::string path;
-        for (auto& g : names_) { path += g; path += '.'; }
-        derived.push_back(path + name);
-        return includeDerived;
-    }
+    bool want(const char* name);
 };
 
 // ---------------------------------------------------------------------------
