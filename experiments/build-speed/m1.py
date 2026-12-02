@@ -2,6 +2,7 @@
 import ctypes
 import json
 import os
+import shutil
 from pathlib import Path
 import shlex
 import tempfile
@@ -29,6 +30,8 @@ def compile_flags(entry):
     while Path(tokens[0]).stem.lower() in ('ccache', 'sccache'):
         tokens = tokens[1:]
     compiler, tokens = tokens[0], tokens[1:]
+    # On cl, -MD selects the DLL runtime; only GCC/Clang use it for depfiles.
+    is_cl = Path(compiler).name.lower() in ('cl', 'cl.exe')
     flags = []
     index = 0
     while index < len(tokens):
@@ -41,7 +44,9 @@ def compile_flags(entry):
             index += 1
         elif token in ('-o', '-MF', '-MT', '-MQ', '-include', '-include-pch', '/Fo', '/Fd', '/Fp', '/FI', '/Yu', '/Yc'):
             index += 1
-        elif token in ('-c', '-MD', '-MMD', '-MP', '/c', '/showIncludes', '/FS', '-fpch-preprocess'):
+        elif token == '-MD' and not is_cl:
+            continue
+        elif token in ('-c', '-MMD', '-MP', '/c', '/showIncludes', '/FS', '-fpch-preprocess'):
             continue
         elif token.startswith(('/Fo', '/Fd', '/Fp', '/Yc', '/Yu', '/FI', '-MF', '-MT', '-MQ')):
             continue
@@ -82,8 +87,6 @@ def main():
         compiler, flags = compile_flags(entry)
         compiler = a.compiler or compiler
         is_msvc = Path(compiler).name.lower() in ('cl', 'cl.exe')
-        if is_msvc:
-            flags.append(f'/Fd{scratch / "floor.pdb"}')
         results = Results(a, 'm1', compiler)
         results.write({'type': 'compile_command', 'original': entry, 'compiler': compiler,
                        'flags': flags, 'timed_compile_jobs': 1, 'scope': 'compiler only; launchers and existing PCH/dependency/output flags removed'})
@@ -96,12 +99,24 @@ def main():
         prefix = scratch / 'prefix.h'
         prefix.write_text('#include <TrussC.h>\n', encoding='utf-8')
         cwd = Path(entry['directory'])
+        # MSVC: each timed compile gets a fresh PDB; a PCH user starts from a copy
+        # of the /Yc PDB (a shared PDB lets later runs reuse earlier debug info).
+        pch_pdb = scratch / 'pch.pdb'
+        run_pdb = scratch / 'run.pdb'
+
+        def fresh_pdb(use_pch):
+            if run_pdb.exists():
+                run_pdb.unlink()
+            if use_pch:
+                shutil.copyfile(pch_pdb, run_pdb)
+            return [f'/Fd{run_pdb}']
 
         def compile_tu(syntax=False, use_pch=False):
             if obj.exists():
                 obj.unlink()
             if is_msvc:
-                tail = (['/YuTrussC.h', f'/Fp{pch}'] if use_pch else [])
+                tail = fresh_pdb(use_pch)
+                tail += (['/YuTrussC.h', f'/Fp{pch}'] if use_pch else [])
                 tail += ['/Zs'] if syntax else ['/c', f'/Fo{obj}']
             else:
                 tail = (['-include-pch', pch] if is_clang else ['-include', prefix]) if use_pch else []
@@ -115,7 +130,9 @@ def main():
             if pch.exists():
                 pch.unlink()
             if is_msvc:
-                tail = ['/c', '/YcTrussC.h', f'/Fp{pch}', f'/Fo{scratch / "pch.obj"}', source]
+                if pch_pdb.exists():
+                    pch_pdb.unlink()
+                tail = ['/c', '/YcTrussC.h', f'/Fp{pch}', f'/Fd{pch_pdb}', f'/Fo{scratch / "pch.obj"}', source]
             else:
                 tail = ['-x', 'c++-header', *(['-Xclang', '-emit-pch'] if is_clang else []), prefix, '-o', pch]
             return run([compiler, *flags, *tail], cwd=cwd)[0]
@@ -124,7 +141,11 @@ def main():
         results.measure('syntax only', lambda: compile_tu(syntax=True))
         results.measure('PCH build', build_pch, size=pch)
         results.measure('PCH full compile', lambda: compile_tu(use_pch=True), size=obj)
-        results.measure('PCH syntax only', lambda: compile_tu(syntax=True, use_pch=True))
+        if is_msvc:
+            # /Zs with /Yu fails with C2859 once the PDB is not the /Yc one.
+            results.write({'type': 'skipped', 'name': 'PCH syntax only', 'reason': 'MSVC /Zs with /Yu needs the /Yc PDB (C2859)'})
+        else:
+            results.measure('PCH syntax only', lambda: compile_tu(syntax=True, use_pch=True))
 
 
 if __name__ == '__main__':
