@@ -207,6 +207,9 @@ inline void applyTheme(ImGuiStyle& s, const Theme& t) {
     s.PopupRounding = t.shape.popupRounding;
     s.ChildBorderSize = t.shape.childBorder;
     s.HoverDelayNormal = tooltipDelay;
+    // Menu item and list highlights: the row radius, never a hard-cornered strip.
+    s.SelectableRounding = rowRounding;
+    s.MenuItemRounding = rowRounding;
     // The full-window ##hub has no outline: the OS window frame is the only edge.
     s.WindowBorderSize = 0;
     s.FrameBorderSize = t.shape.frameBorder;
