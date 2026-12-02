@@ -2,6 +2,7 @@
 #include <tcxImGui.h>
 #include <imgui/imgui_internal.h>
 #include "ProjectHub.h"
+#include "TrussCVersion.h"
 #include "ProjectAddons.h"
 #include <ctime>
 #include "RunMonitor.h"
@@ -45,6 +46,20 @@ auto detachedFuture(F work) -> std::future<decltype(work())> {
         catch (...) { promise->set_exception(std::current_exception()); }
     }).detach();
     return future;
+}
+bool hasSetupEnvironment(const char* name) {
+    if (std::getenv(name)) return true;
+#ifdef __APPLE__
+    const std::string command = std::string("/bin/zsh -c 'source ~/.zshrc 2>/dev/null; source ~/.zprofile 2>/dev/null; printenv ") + name + "' 2>/dev/null";
+    FILE* pipe = popen(command.c_str(), "r");
+    if (!pipe) return false;
+    char buffer[16];
+    const bool found = fgets(buffer, sizeof(buffer), pipe) != nullptr;
+    pclose(pipe);
+    return found;
+#else
+    return false;
+#endif
 }
 constexpr float monitorSplitWidth = 680.0f;
 constexpr size_t logMaxBytes = 1024 * 1024, logKeepBytes = 768 * 1024;
@@ -503,6 +518,9 @@ class HubApp : public App {
     Clock::time_point lastAnimation = Clock::now();
     // One precise (scheduler-thread) timer for the caret's next blink flip.
     uint64_t caretTimer = 0;
+    // Where the project setup menu drops down (set by whichever anchor opened it).
+    ImVec2 setupPopupPos;
+    ImVec2 setupPopupPivot;
     Clock::time_point lastSecond = Clock::now();
     // Fires just after gui2::tooltipDelay once the mouse stops. redraw(2): ImGui sizes
     // a new tooltip in a hidden first frame and shows it in the second.
@@ -534,6 +552,9 @@ class HubApp : public App {
     std::future<projectOps::Result> operation; // Join before releasing its handle/log state.
     std::string createdPath;
     bool graphicsUpdate = false, graphicsSdkWarning = false;
+    std::string driftRevision;
+    const bool androidHome = hasSetupEnvironment("ANDROID_HOME");
+    const bool javaHome = hasSetupEnvironment("JAVA_HOME");
     std::vector<projectOps::AddonEntry> addons, beforeAdd;
     std::vector<projectOps::RegistryEntry> official, clones;
     projectOps::RegistryList registry;
@@ -606,6 +627,32 @@ class HubApp : public App {
         if (kind != projectOps::MessageKind::Output && kind != projectOps::MessageKind::ErrorOutput) details += "\n";
         trimLogFront(details, logMaxBytes, logKeepBytes);
         ++logRevision;
+    }
+    void refreshDrift() {
+        driftRevision.clear();
+        if (trusscVersion::hasTrusscliSourceDrift(root, TRUSSCLI_VERSION, TRUSSCLI_SOURCE_ID)) {
+            auto revision = trusscVersion::commitAt(utf8ToPath(root));
+            if (revision != "unknown") driftRevision = revision;
+        }
+    }
+    void driftBanner() {
+        if (monitor || driftRevision.empty()) return;
+        if (preferences.contains("dismissedDrift") && preferences["dismissedDrift"].is_string() && preferences["dismissedDrift"] == driftRevision) return;
+        const auto pos = ImGui::GetCursorScreenPos();
+        const float width = ImGui::GetContentRegionAvail().x;
+        const float height = ImGui::GetTextLineHeight() + 16;
+        auto* draw = ImGui::GetWindowDrawList();
+        draw->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + height), ImGui::GetColorU32(theme().palette.warningSoft), 10);
+        draw->AddText(ImVec2(pos.x + 12, pos.y + 8), ImGui::GetColorU32(theme().palette.warningText), text("setup.drift"));
+        ImGui::SetCursorScreenPos(ImVec2(pos.x + width - height, pos.y));
+        ImGui::PushID("drift-dismiss");
+        if (removeButton(height)) {
+            preferences["dismissedDrift"] = driftRevision;
+            savePreferences();
+        }
+        ImGui::PopID();
+        ImGui::SetCursorScreenPos(ImVec2(pos.x, pos.y + height));
+        ImGui::Dummy(ImVec2(width, 0));
     }
     void savePreferences() {
         try {
@@ -690,6 +737,7 @@ class HubApp : public App {
                     if (!projectHub::usableFramework(result.filePath)) { error(text("home.root_missing")); return; }
                     hubDiagnostic.clear();
                     root = pathToUtf8(result.filePath);
+                    refreshDrift();
                     savePreferences();
                 } else select(result.filePath);
             });
@@ -698,6 +746,10 @@ class HubApp : public App {
         try {
             if (!projectHub::usableFramework(utf8ToPath(root))) { error(text("home.root_missing")); return; }
             auto directory = projectHub::documentsDirectory() / "trussc-projects";
+            if (preferences.contains("projectParent") && preferences["projectParent"].is_string()) {
+                auto saved = utf8ToPath(preferences["projectParent"].get<std::string>());
+                if (fs::is_directory(saved)) directory = saved;
+            }
             const bool checkout = projectHub::defaultIsFramework(directory);
             if (checkout) log(text("home.framework_folder"));
             else fs::create_directories(directory);
@@ -710,6 +762,15 @@ class HubApp : public App {
                     createdPath = pathToUtf8(result.filePath);
                     ProjectSettings settings;
                     settings.tcRoot = root;
+                    if (preferences.contains("setup") && preferences["setup"].is_object()) {
+                        const auto& saved = preferences["setup"];
+                        if (saved.contains("ide") && saved["ide"].is_string()) IdeHelper::parseIdeId(saved["ide"].get<std::string>(), settings.ideType);
+                        if (saved.contains("web") && saved["web"].is_boolean()) settings.generateWebBuild = saved["web"].get<bool>();
+                        if (saved.contains("android") && saved["android"].is_boolean()) settings.generateAndroidBuild = saved["android"].get<bool>();
+                        if (saved.contains("ios") && saved["ios"].is_boolean()) settings.generateIosBuild = saved["ios"].get<bool>();
+                        if (saved.contains("webBackend") && saved["webBackend"].is_number_integer()) settings.webBackend = saved["webBackend"].get<int>();
+                        if (saved.contains("graphics") && saved["graphics"].is_string()) settings.graphics = saved["graphics"].get<std::string>();
+                    }
                     status = text("home.creating");
                     start([this, path = result.filePath, settings] {
                         return projectHub::create(path, settings, callback());
@@ -941,6 +1002,7 @@ class HubApp : public App {
             }
             if (monitor) return;
         }
+        driftBanner();
         }
         if (headerOnly || project.path.empty()) return;
         beginCard("##project");
@@ -987,15 +1049,13 @@ class HubApp : public App {
         }
         ImGui::TextColored(theme().palette.textDim, "%s", text("project.or_drop"));
         ImGui::PopFont();
-        std::string summary = project.commit.empty() ? text("app.title") : std::string(text("app.title")) + " " + project.commit.substr(0, 7);
-        if (!project.localRoot.empty() || !project.pin.empty()) {
-            summary = project.commit.empty() ? text("project.local") : std::string(text("app.title")) + " " + project.commit.substr(0, 7);
-            if (project.commit.empty() && project.localRoot.empty()) summary = std::string(text("app.title")) + " " + project.pin;
-            std::string version = text("project.version");
-            version.replace(version.find("{version}"), 9, summary);
-            version.replace(version.find("{source}"), 8, text(!project.localRoot.empty() ? "advanced.override" : "source.pinned"));
-            if (project.localRoot.empty()) summary = std::move(version);
-        }
+        std::string summary = text("setup.default_version");
+        if (!project.localRoot.empty()) summary = project.localRoot;
+        else if (!project.pin.empty()) summary = std::string(text("app.title")) + " " + project.pin;
+        else if (!project.commit.empty()) summary += " · " + project.commit.substr(0, 7);
+        const std::string fullSummary = summary;
+        while (summary.size() > 8 && ImGui::CalcTextSize(summary.c_str()).x > pathWidth) summary.erase(summary.size() / 2, 1);
+        if (summary != fullSummary && summary.size() > 3) summary.replace(summary.size() / 2 - 1, 3, "...");
         const auto captionStart = ImGui::GetCursorScreenPos();
         ImGui::BeginGroup();
         captionText(summary);
@@ -1047,11 +1107,6 @@ class HubApp : public App {
             }
             ImGui::EndDisabled();
             endCompactContextMenu(true);
-        }
-        if (!project.localRoot.empty()) {
-            ImGui::SameLine();
-            chip(text("addons.local"), Chip::Origin);
-            localPathText(project.localRoot);
         }
         if (versionInputOpen) {
             ImGui::BeginDisabled(busy());
@@ -1227,7 +1282,9 @@ class HubApp : public App {
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .9f);
         const float mcpWidth = ImGui::CalcTextSize(text("hub.mcp")).x + ImGui::GetTextLineHeight() + ImGui::GetStyle().ItemInnerSpacing.x;
         ImGui::PopFont();
-        const float editWidth = secondaryWidth("hub.edit");
+        const auto ide = project.presets.hasIde ? project.presets.ide : IdeType::CMakeOnly;
+        const char* editLabel = ide == IdeType::VSCode ? "setup.edit_vscode" : ide == IdeType::Cursor ? "setup.edit_cursor" : ide == IdeType::Xcode ? "setup.edit_xcode" : ide == IdeType::VisualStudio ? "setup.edit_vs" : "setup.edit_none";
+        const float editWidth = secondaryWidth(editLabel);
         const float folderWidth = secondaryWidth(folderLabel);
         const float rowRight = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
         const auto nextControl = [&](float width) {
@@ -1265,67 +1322,165 @@ class HubApp : public App {
         }
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) tooltip(text("hub.mcp_tooltip"));
         ImGui::EndDisabled();
-        ImGui::BeginDisabled(busy());
         const auto choices = graphicsChoices(graphicsPlatform());
-        // One backend (macOS: Metal) leaves nothing to choose, unless the project
-        // saved another platform's choice that should stay visible and fixable.
-        if (!inMonitor && (choices.size() > 1 || project.presets.graphics != "default")) {
-            const auto displayName = [](std::string name) {
-                if (name == "d3d11") return std::string("D3D11");
-                if (name == "opengl") return std::string("OpenGL");
-                if (name == "gles") return std::string("GLES");
-                if (!name.empty()) name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
-                return name;
+        const auto displayName = [](std::string name) {
+            if (name == "d3d11") return std::string("D3D11");
+            if (name == "opengl") return std::string("OpenGL");
+            if (name == "gles") return std::string("GLES");
+            if (!name.empty()) name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
+            return name;
+        };
+        std::string target = graphicsPlatform();
+        if (project.presets.graphics != "default") target += " (" + displayName(project.presets.graphics) + ")";
+        const std::string firstTarget = target;
+        int extraTargets = 0;
+        if (project.presets.web) {
+            target += project.presets.webBackend ? " · Web (WebGL)" : " · Web";
+            ++extraTargets;
+        }
+        if (project.presets.android) { target += " · Android"; ++extraTargets; }
+        if (project.presets.ios) { target += " · iOS"; ++extraTargets; }
+        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
+        const float available = rowRight - ImGui::GetItemRectMax().x - 12;
+        if (ImGui::CalcTextSize(target.c_str()).x + 14 > available && extraTargets) target = firstTarget + " +" + std::to_string(extraTargets);
+        // Never hide the anchor: when even the short form doesn't fit, keep the chevron alone.
+        if (ImGui::CalcTextSize(target.c_str()).x + 14 > available) target.clear();
+        if (!inMonitor) {
+            ImGui::SameLine(rowRight - ImGui::GetWindowPos().x - ImGui::CalcTextSize(target.c_str()).x - 14);
+            ImGui::BeginDisabled(busy());
+            const auto pos = ImGui::GetCursorScreenPos();
+            const auto size = ImGui::CalcTextSize(target.c_str());
+            if (ImGui::InvisibleButton("##setup-anchor", ImVec2(size.x + 14, ImGui::GetFrameHeight())) || ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+                // Drop down from the summary, right edges aligned, so it stays inside the window.
+                setupPopupPos = ImVec2(ImGui::GetItemRectMax().x, ImGui::GetItemRectMax().y + 4);
+                setupPopupPivot = ImVec2(1, 0);
+                ImGui::OpenPopup("##setup-popup");
+            }
+            const bool hovered = ImGui::IsItemHovered();
+            if (hovered) {
+                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                tooltip(text("setup.tip"));
+            }
+            const auto color = ImGui::GetColorU32(hovered ? theme().palette.text : theme().palette.textDim);
+            auto* draw = ImGui::GetWindowDrawList();
+            const float y = pos.y + (ImGui::GetFrameHeight() - size.y) * .5f;
+            draw->AddText(ImVec2(pos.x, y), color, target.c_str());
+            draw->AddLine(ImVec2(pos.x + size.x + 5, y + size.y * .4f), ImVec2(pos.x + size.x + 8, y + size.y * .6f), color);
+            draw->AddLine(ImVec2(pos.x + size.x + 8, y + size.y * .6f), ImVec2(pos.x + size.x + 11, y + size.y * .4f), color);
+            ImGui::EndDisabled();
+        }
+        ImGui::PopFont();
+        nextControl(editWidth + ImGui::GetStyle().ItemSpacing.x + folderWidth);
+        ImGui::BeginDisabled(busy());
+        if (button(editLabel)) {
+            if (!project.presets.hasIde && (!preferences.contains("setup") || !preferences["setup"].is_object() || !preferences["setup"].contains("ide"))) {
+                setupPopupPos = ImVec2(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + 4);
+                setupPopupPivot = ImVec2(0, 0);
+                ImGui::OpenPopup("##setup-popup");
+            }
+            else {
+                std::string problem;
+                if (ide != IdeType::CMakeOnly) problem = IdeHelper::openInIde(ide, project.path);
+                else problem = projectHub::revealFolder(utf8ToPath(project.path));
+                if (!problem.empty()) error(problem); else hubDiagnostic.clear();
+            }
+        }
+        if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+            // Below the Edit button, left edges aligned.
+            setupPopupPos = ImVec2(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + 4);
+            setupPopupPivot = ImVec2(0, 0);
+            ImGui::OpenPopup("##setup-popup");
+        }
+        ImGui::SetNextWindowPos(setupPopupPos, ImGuiCond_Appearing, setupPopupPivot);
+        if (beginCompactContextMenu("##setup-popup")) {
+            GenerationFlags flags;
+            bool changed = false;
+            bool fetch = false;
+            ImGui::TextDisabled("%s", text("setup.editor"));
+            const auto editor = [&](const char* label, IdeType value) {
+                if (ImGui::MenuItem(text(label), nullptr, ide == value) && (ide != value || !project.presets.hasIde)) { flags.ide = value; changed = true; }
             };
-            const auto label = [&](const std::string& choice) {
-                if (choice == "default") return std::string("Default (") + displayName(choices.front()) + ")";
-                auto value = displayName(choice);
-                if (!validateGraphics(choice).empty()) return value + " (not available here)";
-                if (choice == "vulkan" && graphicsPlatform() == "Windows" && !hasVulkanSdk())
-                    return value + " (needs Vulkan SDK)";
-                if (choice != choices.front()) value += " (experimental)";
-                return value;
-            };
-            // Wide enough for the current choice's whole label (e.g. "Vulkan (needs Vulkan SDK)").
-            const float previewWidth = ImGui::CalcTextSize(label(project.presets.graphics).c_str()).x +
-                ImGui::GetStyle().FramePadding.x * 2 + ImGui::GetFrameHeight();
-            const float labelWidth = ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize(text("hub.graphics")).x;
-            const float comboWidth = (std::min)((std::max)(180.0f, previewWidth), (std::max)(180.0f, ImGui::GetContentRegionAvail().x - labelWidth));
-            const float graphicsWidth = comboWidth + labelWidth;
-            nextControl(graphicsWidth);
-            ImGui::SetNextItemWidth(comboWidth);
-            if (ImGui::BeginCombo(text("hub.graphics"), label(project.presets.graphics).c_str())) {
+            editor("setup.none", IdeType::CMakeOnly);
+            editor("setup.vscode", IdeType::VSCode);
+            editor("setup.cursor", IdeType::Cursor);
+#ifdef __APPLE__
+            editor("setup.xcode", IdeType::Xcode);
+#endif
+#ifdef _WIN32
+            const auto versions = VsDetector::detectInstalledVersions();
+            if (!versions.empty() && ImGui::MenuItem(versions.front().displayName.c_str(), nullptr, ide == IdeType::VisualStudio) && (ide != IdeType::VisualStudio || !project.presets.hasIde)) {
+                flags.ide = IdeType::VisualStudio;
+                changed = true;
+            }
+#endif
+            if (choices.size() > 1) {
+                ImGui::Separator();
+                std::string platform = graphicsPlatform();
+                std::transform(platform.begin(), platform.end(), platform.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+                ImGui::TextDisabled("%s", platform.c_str());
                 std::vector<std::string> items = {"default"};
                 items.insert(items.end(), choices.begin() + 1, choices.end());
+                if (std::find(items.begin(), items.end(), project.presets.graphics) == items.end()) items.push_back(project.presets.graphics);
                 for (const auto& choice : items) {
-                    const bool selected = choice == project.presets.graphics;
-                    if (ImGui::Selectable(label(choice).c_str(), selected) && !selected) {
-                        useFallback();
-                        auto input = updateInput();
-                        input.flags.graphics = choice;
+                    std::string label = choice == "default" ? std::string("Default (") + displayName(choices.front()) + ")" : displayName(choice);
+                    if (choice != "default" && !validateGraphics(choice).empty()) label += " (not available here)";
+                    else if (choice == "vulkan" && graphicsPlatform() == "Windows" && !hasVulkanSdk()) label += " (needs Vulkan SDK)";
+                    else if (choice != "default" && choice != choices.front()) label += " (experimental)";
+                    if (ImGui::MenuItem(label.c_str(), nullptr, choice == project.presets.graphics) && choice != project.presets.graphics) {
+                        flags.graphics = choice;
+                        changed = true;
                         graphicsUpdate = true;
                         graphicsSdkWarning = choice == "vulkan" && graphicsPlatform() == "Windows" && !hasVulkanSdk();
-                        status = text("update.status");
-                        start([this, input] { return projectOps::update(input, callback()); }, Presentation::Inline);
                     }
-                    if (selected) ImGui::SetItemDefaultFocus();
                 }
-                ImGui::EndCombo();
             }
-            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) tooltip(text("hub.graphics_tooltip"));
+            ImGui::Separator();
+            if (ImGui::MenuItem(text("setup.web"), nullptr, project.presets.web)) { flags.web = !project.presets.web; changed = true; }
+            if (project.presets.web) {
+                ImGui::Indent();
+                if (ImGui::MenuItem(text("setup.webgpu"), nullptr, project.presets.webBackend == 0) && project.presets.webBackend != 0) { flags.webBackend = 0; changed = true; }
+                if (ImGui::MenuItem(text("setup.webgl"), nullptr, project.presets.webBackend == 1) && project.presets.webBackend != 1) { flags.webBackend = 1; changed = true; }
+                ImGui::Unindent();
+            }
+            if (ImGui::MenuItem(text("setup.android"), nullptr, project.presets.android)) { flags.android = !project.presets.android; changed = true; }
+            if (!androidHome || !javaHome) {
+                ImGui::SameLine();
+                ImGui::TextColored(theme().palette.warning, "!");
+                if (ImGui::IsItemHovered()) {
+                    std::string message;
+                    if (!androidHome) message = text("setup.android_home");
+                    if (!javaHome) {
+                        if (!message.empty()) message += "\n";
+                        message += text("setup.java_home");
+                    }
+                    tooltip(message.c_str());
+                }
+            }
+#ifdef __APPLE__
+            if (ImGui::MenuItem(text("setup.ios"), nullptr, project.presets.ios)) { flags.ios = !project.presets.ios; changed = true; }
+#endif
+            ImGui::Separator();
+            if (ImGui::MenuItem(text("setup.update"))) { changed = true; fetch = true; }
+            if (ImGui::IsItemHovered()) tooltip(text("setup.update_tip"));
+            if (changed) {
+                useFallback();
+                auto input = updateInput();
+                input.flags = flags;
+                input.fetchVersion = fetch;
+                auto& saved = preferences["setup"];
+                saved["ide"] = IdeHelper::getIdeId(flags.ide.value_or(ide));
+                saved["web"] = flags.web.value_or(project.presets.web);
+                saved["android"] = flags.android.value_or(project.presets.android);
+                saved["ios"] = flags.ios.value_or(project.presets.ios);
+                saved["webBackend"] = flags.webBackend.value_or(project.presets.webBackend);
+                saved["graphics"] = flags.graphics.value_or(project.presets.graphics);
+                savePreferences();
+                status = text("update.status");
+                start([this, input] { return projectOps::update(input, callback()); }, Presentation::Inline);
+            }
+            endCompactContextMenu(true);
         }
         ImGui::EndDisabled();
-        nextControl(editWidth + ImGui::GetStyle().ItemSpacing.x + folderWidth);
-        if (button("hub.edit")) {
-            const auto& preset = project.presets;
-            std::string problem;
-            if (preset.hasIde && preset.ide != IdeType::CMakeOnly) problem = IdeHelper::openInIde(preset.ide, project.path);
-            else {
-                problem = projectHub::revealFolder(utf8ToPath(project.path) / "src");
-                log(text("hub.edit_hint"));
-            }
-            if (!problem.empty()) error(problem); else hubDiagnostic.clear();
-        }
         nextControl(folderWidth);
         if (button(folderLabel)) {
             auto problem = shift ? IdeHelper::openInIde(IdeType::CMakeOnly, project.path) :
@@ -1624,8 +1779,17 @@ class HubApp : public App {
             ImGui::InputTextWithHint("##search", text("addons.search"), addonSearch, sizeof(addonSearch));
             ImGui::PopStyleColor();
             ImGui::PopStyleVar();
+            const auto missingDependencies = [&](const projectOps::RegistryEntry& entry) {
+                std::vector<std::string> missing;
+                for (const auto& dep : entry.dependencies) {
+                    if (std::none_of(addons.begin(), addons.end(), [&](const auto& addon) { return addon.name == dep.name; })) missing.push_back(dep.name);
+                }
+                return missing;
+            };
             if (confirmation) {
-                ImGui::TextWrapped(text("addons.download"), confirmation->name.c_str(), confirmation->url.c_str());
+                const auto missing = missingDependencies(*confirmation);
+                if (missing.empty()) ImGui::TextWrapped(text("addons.download"), confirmation->name.c_str(), confirmation->url.c_str());
+                else ImGui::TextWrapped(text("addons.download_deps"), confirmation->name.c_str(), static_cast<int>(missing.size()), joined(missing).c_str());
                 ImGui::BeginDisabled(busy());
                 if (button("addons.confirm")) addSelection(confirmation->owner + "/" + confirmation->name);
                 ImGui::SameLine();
@@ -1643,6 +1807,7 @@ class HubApp : public App {
             auto row = [&](const projectOps::RegistryEntry& entry, bool local) {
                 if (!visible(entry)) return;
                 const bool unsupported = !supported(entry);
+                const auto missing = missingDependencies(entry);
                 const bool added = std::any_of(addons.begin(), addons.end(), [&](const auto& a) { return a.name == entry.name && (entry.owner.empty() || a.owner == entry.owner); });
                 ImGui::PushID((entry.owner + "/" + entry.name).c_str());
                 const float width = ImGui::GetContentRegionAvail().x;
@@ -1665,7 +1830,7 @@ class HubApp : public App {
                 }
                 const int lines = wrapped(description, true, width - 24);
                 ImGui::PopFont();
-                const float height = 10 + nameHeight + (description.empty() ? 0 : 5) + lines * captionHeight * 1.25f + (unsupported ? captionHeight + 5 : 0);
+                const float height = 10 + nameHeight + (description.empty() ? 0 : 5) + lines * captionHeight * 1.25f + (unsupported ? captionHeight + 5 : 0) + (missing.empty() ? 0 : captionHeight + 5);
                 ImGui::BeginDisabled(busy() || added);
                 const auto pos = ImGui::GetCursorScreenPos();
                 const bool clicked = ImGui::InvisibleButton("##card", ImVec2(width, height));
@@ -1682,6 +1847,7 @@ class HubApp : public App {
                 ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
                 ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.textDim);
                 if (!description.empty()) wrapped(description, false, width - 24);
+                if (!missing.empty()) ImGui::TextColored(theme().palette.accentText, "%s%s", text("addons.also_adds"), joined(missing).c_str());
                 if (unsupported) {
                     auto platforms = entry.platforms;
                     for (auto& platform : platforms) {
@@ -2368,6 +2534,7 @@ public:
             if (!projectHub::usableFramework(utf8ToPath(root))) root = projectOps::detectTcRoot(getExecutablePath());
         } catch (const std::exception& e) { log(e.what()); }
         const char* forcedDark = std::getenv("TRUSSC_GUI2_DARK");
+        refreshDrift();
         const bool savedDark = preferences.contains("appearance") && preferences["appearance"].is_string() && preferences["appearance"] == "dark";
         gui2::setDark(savedDark || (forcedDark && std::string(forcedDark) == "1"));
         gui2::applyTheme(ImGui::GetStyle(), theme());
@@ -2514,7 +2681,11 @@ public:
             }
             if (!createdPath.empty()) {
                 auto path = std::exchange(createdPath, {});
-                if (result.success) select(utf8ToPath(path));
+                if (result.success) {
+                    preferences["projectParent"] = pathToUtf8(utf8ToPath(path).parent_path());
+                    savePreferences();
+                    select(utf8ToPath(path));
+                }
             }
             buildOnlyResult = false;
             inlineOperation = false;

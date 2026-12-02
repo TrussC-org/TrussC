@@ -15,6 +15,9 @@ foreach(prop LINK_LIBRARIES LINK_OPTIONS INCLUDE_DIRECTORIES COMPILE_DEFINITIONS
 endforeach()
 target_include_directories(trusscli-gui2 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../src")
 target_compile_features(trusscli-gui2 PRIVATE cxx_std_20)
+target_compile_definitions(trusscli-gui2 PRIVATE
+    TRUSSCLI_VERSION="${TRUSSCLI_VERSION_STR}"
+    TRUSSCLI_SOURCE_ID="${TRUSSCLI_SOURCE_ID_STR}")
 add_dependencies(trusscli-gui2 _tc_hot_reload_check)
 # Same icon as trusscli for now.
 trussc_setup_icon(trusscli-gui2 "${CMAKE_CURRENT_SOURCE_DIR}/../icon")

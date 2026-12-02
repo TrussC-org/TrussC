@@ -221,6 +221,7 @@ void applyGenerationOptions(ProjectSettings& settings,
     }
     settings.graphics = flags.graphics.value_or(state.graphics);
     if (flags.web) settings.generateWebBuild = *flags.web;
+    if (flags.webBackend) settings.webBackend = *flags.webBackend;
     if (flags.android) settings.generateAndroidBuild = *flags.android;
     if (flags.ios) settings.generateIosBuild = *flags.ios;
     if (flags.ide) settings.ideType = *flags.ide;

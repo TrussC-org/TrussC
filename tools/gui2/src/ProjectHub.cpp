@@ -163,6 +163,7 @@ Snapshot inspect(const fs::path& input, const std::string& fallbackRoot) {
                 if (out.root.empty()) out.root = fallbackRoot;
             }
             if (usableFramework(utf8ToPath(out.root))) out.commit = trusscVersion::commitAt(utf8ToPath(out.root));
+            if (out.commit == "unknown") out.commit.clear();
         } catch (const std::exception& e) { out.diagnostics.push_back(e.what()); }
         std::istringstream lines(fs::exists(path / "addons.make") ?
             trusscVersion::readBounded(path / "addons.make", 16 * 1024 * 1024) : "");

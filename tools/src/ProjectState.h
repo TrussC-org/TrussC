@@ -80,6 +80,7 @@ PresetState readPresetState(const std::filesystem::path& projectPath);
 // keeps what the project already has.
 struct GenerationFlags {
     std::optional<bool> web;
+    std::optional<int> webBackend;
     std::optional<bool> android;
     std::optional<bool> ios;
     std::optional<IdeType> ide;

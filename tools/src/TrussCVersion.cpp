@@ -151,6 +151,28 @@ static GitResult git(std::vector<std::string> args) {
     return result;
 }
 
+std::string trusscliSourceId(const std::string& root) {
+    if (root.empty()) return {};
+    try {
+        auto result = git({"-C", root, "rev-parse", "HEAD:tools/src", "HEAD:tools/CMakeLists.txt", "HEAD:tools/addons.make", "HEAD:tools/icon"});
+        if (result.first != 0) return {};
+        std::istringstream objects(result.second);
+        std::string id;
+        std::string object;
+        for (int i = 0; i < 4; ++i) {
+            if (!(objects >> object)) return {};
+            if (i) id += '|';
+            id += object;
+        }
+        return id;
+    } catch (const std::exception&) { return {}; }
+}
+bool hasTrusscliSourceDrift(const std::string& root, const std::string& version, const std::string& sourceId) {
+    if (version == "unknown" || sourceId.empty()) return false;
+    const auto current = trusscliSourceId(root);
+    return !current.empty() && current != sourceId;
+}
+
 static std::string missingRefMessage(const Spec& spec) {
     return "Ref '" + spec.ref + "' was not found in " + spec.owner + "/" + spec.repo +
         ".\nCheck the tag or branch name, or use an existing commit ID.";

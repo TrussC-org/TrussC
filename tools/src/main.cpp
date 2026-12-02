@@ -542,30 +542,11 @@ static string queryTrussCVersion(const string& tcRoot) {
 // Same four HEAD objects and separator as tools/CMakeLists.txt. Never inspect
 // the working tree or a project's separately selected TrussC version.
 static string queryTrusscliSourceId(const string& tcRoot) {
-    if (tcRoot.empty() || checkGit().status != CheckStatus::OK) return "";
-    // Discard git's stderr; the null device needs no writable temp location.
-    auto closeFile = [](FILE* file) { fclose(file); };
-    unique_ptr<FILE, decltype(closeFile)> errors(fopen(TC_DEV_NULL, "w"), closeFile);
-    if (!errors) return "";
-    string output;
-    const int code = runCaptured({"git", "-C", tcRoot, "rev-parse",
-        "HEAD:tools/src", "HEAD:tools/CMakeLists.txt", "HEAD:tools/addons.make", "HEAD:tools/icon"},
-        [&](const char* data, size_t size) { output.append(data, size); }, errors.get());
-    if (code != 0) return "";
-    istringstream objects(output);
-    string id, object;
-    for (int i = 0; i < 4; ++i) {
-        if (!(objects >> object)) return "";
-        if (i) id += '|';
-        id += object;
-    }
-    return id;
+    return trusscVersion::trusscliSourceId(tcRoot);
 }
 
 static bool hasTrusscliSourceDrift(const string& tcRoot) {
-    if (string(TRUSSCLI_VERSION) == "unknown" || string(TRUSSCLI_SOURCE_ID).empty()) return false;
-    const string current = queryTrusscliSourceId(tcRoot);
-    return !current.empty() && current != TRUSSCLI_SOURCE_ID;
+    return trusscVersion::hasTrusscliSourceDrift(tcRoot, TRUSSCLI_VERSION, TRUSSCLI_SOURCE_ID);
 }
 
 static CheckResult checkVersionMismatch(const string& tcRoot) {
