@@ -186,18 +186,18 @@ class BuildOutputTests(unittest.TestCase):
     def test_remembers_release_for_build_and_run_then_replaces_it(self):
         self.set_vendor({"trussc": {"ide": "cmake"}, "custom": {"keep": 123}})
         output = self.cli("build", "--release").stdout
-        self.assertIn("Build type: Release\n", output)
+        self.assertIn("Config: Release, opengl\n", output)
         self.assertEqual(self.presets()["vendor"]["trussc"]["buildType"], "Release")
         self.assertEqual(self.presets()["vendor"]["custom"], {"keep": 123})
         self.assertIn("-DCMAKE_BUILD_TYPE=Release", self.calls()[0])
         count = len(self.calls())
-        self.assertIn("Build type: Release (remembered)", self.cli("build").stdout)
+        self.assertIn("Config: Release, opengl", self.cli("build").stdout)
         app = self.project / "bin/sampleApp"
         app.write_text("#!/bin/sh\necho launched\n", encoding="utf-8")
         app.chmod(0o755)
         result = self.cli("run")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("Build type: Release (remembered)", result.stdout)
+        self.assertIn("Config: Release, opengl", result.stdout)
         self.assertIn("launched", result.stdout)
         self.assertEqual(len(self.calls()), count + 2)
         self.assertTrue(all("--build" in call and "--config Release" in call
@@ -205,7 +205,7 @@ class BuildOutputTests(unittest.TestCase):
         for flag, value in (("--debug", "Debug"), ("--relwithdebinfo", "RelWithDebInfo")):
             self.cli("build", flag)
             self.assertEqual(self.presets()["vendor"]["trussc"]["buildType"], value)
-            self.assertIn("Build type: " + value + " (remembered)", self.cli("build").stdout)
+            self.assertIn("Config: " + value + ", opengl", self.cli("build").stdout)
         self.cli("run", "--release")
         self.assertEqual(self.presets()["vendor"]["trussc"]["buildType"], "Release")
 
@@ -231,7 +231,7 @@ class BuildOutputTests(unittest.TestCase):
                 before = (self.project / "CMakePresets.json").read_bytes()
                 result = self.cli("build")
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertIn("Build type: RelWithDebInfo\n", result.stdout)
+                self.assertIn("Config: RelWithDebInfo, opengl\n", result.stdout)
                 self.assertEqual((self.project / "CMakePresets.json").read_bytes(), before)
 
     def test_dist_selects_its_type_without_replacing_memory(self):
@@ -244,16 +244,22 @@ class BuildOutputTests(unittest.TestCase):
             self.assertEqual((self.project / "CMakePresets.json").read_bytes(), before)
 
     def test_clean_and_cross_targets_leave_memory_unchanged(self):
+        # Cross-target builds require the target to be present in the project.
+        data = self.presets()
+        for target in ("web", "android"):
+            data["configurePresets"].append({"name": target, "binaryDir": "${sourceDir}/build-" + target})
+            data["buildPresets"].append({"name": target, "configurePreset": target})
+        (self.project / "CMakePresets.json").write_text(json.dumps(data), encoding="utf-8")
         self.cli("build", "--release")
         before = (self.project / "CMakePresets.json").read_bytes()
         self.cli("clean")
         self.assertEqual((self.project / "CMakePresets.json").read_bytes(), before)
-        self.assertIn("Build type: Release (remembered)", self.cli("build").stdout)
+        self.assertIn("Config: Release, opengl", self.cli("build").stdout)
         for target, value in (("--web", "MinSizeRel"), ("--android", "Release")):
             result = self.cli("build", target, "--debug", "--dry-run")
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("--config " + value, result.stdout)
-            self.assertNotIn("Build type:", result.stdout)
+            self.assertIn("Config:", result.stdout)
             self.assertEqual((self.project / "CMakePresets.json").read_bytes(), before)
         self.cli("build", "--debug", "--dry-run")
         self.assertEqual((self.project / "CMakePresets.json").read_bytes(), before)
