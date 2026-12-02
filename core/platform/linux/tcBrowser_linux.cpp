@@ -1,5 +1,7 @@
 #include "tc/utils/internal/tcBrowser.h"
+#include "tc/utils/tcLog.h"
 #include <cerrno>
+#include <cstring>
 #include <future>
 #include <spawn.h>
 #include <sys/wait.h>
@@ -11,7 +13,7 @@ namespace trussc::internal {
 
 bool openBrowserUrl(const std::string& url) {
     // The worker reports spawn acceptance immediately, then reaps off the UI thread.
-    std::promise<bool> spawned;
+    std::promise<int> spawned;
     auto accepted = spawned.get_future();
     try {
         std::thread worker([url, spawned = std::move(spawned)]() mutable {
@@ -19,15 +21,21 @@ bool openBrowserUrl(const std::string& url) {
             char command[] = "xdg-open";
             char* argv[] = {command, const_cast<char*>(url.c_str()), nullptr};
             const int result = posix_spawnp(&child, command, nullptr, nullptr, argv, environ);
-            spawned.set_value(result == 0);
+            spawned.set_value(result);
             if (result == 0) {
                 while (waitpid(child, nullptr, 0) == -1 && errno == EINTR) {
                 }
             }
         });
         worker.detach();
-        return accepted.get();
-    } catch (const std::exception&) {
+        const int result = accepted.get();
+        if (result != 0) {
+            logWarning("launchBrowser") << "xdg-open could not be started: " << std::strerror(result);
+            return false;
+        }
+        return true;
+    } catch (const std::exception& error) {
+        logWarning("launchBrowser") << "Browser launch thread could not start: " << error.what();
         return false;
     }
 }

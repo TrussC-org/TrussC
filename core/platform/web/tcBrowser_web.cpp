@@ -1,4 +1,5 @@
 #include "tc/utils/internal/tcBrowser.h"
+#include "tc/utils/tcLog.h"
 #include <emscripten.h>
 
 EM_JS(int, tcOpenBrowserUrl, (const char* url), {
@@ -10,14 +11,23 @@ EM_JS(int, tcOpenBrowserUrl, (const char* url), {
         opened.opener = null;
         return 1;
     } catch (error) {
-        return 0;
+        return -1;
     }
 });
 
 namespace trussc::internal {
 
 bool openBrowserUrl(const std::string& url) {
-    return tcOpenBrowserUrl(url.c_str()) != 0;
+    const int result = tcOpenBrowserUrl(url.c_str());
+    if (result == 0) {
+        logWarning("launchBrowser") << "The popup was blocked; call launchBrowser from a user gesture such as a click or key handler";
+        return false;
+    }
+    if (result == -1) {
+        logWarning("launchBrowser") << "window.open failed";
+        return false;
+    }
+    return true;
 }
 
 } // namespace trussc::internal
