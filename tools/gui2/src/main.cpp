@@ -776,13 +776,6 @@ class HubApp : public App {
     void card(bool headerOnly = false, bool skipHeader = false) {
         if (!skipHeader) {
         ImGui::AlignTextToFramePadding();
-        const float markSize = 34;
-        const auto mark = ImGui::GetCursorScreenPos();
-        const float baseline = mark.y + ImGui::GetCurrentWindow()->DC.CurrLineTextBaseOffset + ImGui::GetFontBaked()->Ascent;
-        gui2::drawLogo(ImGui::GetWindowDrawList(), ImVec2(mark.x, baseline - gui2::logoHeight(markSize)), markSize,
-            ImGui::GetColorU32(theme().palette.text));
-        ImGui::Dummy(ImVec2(markSize, ImGui::GetTextLineHeight()));
-        ImGui::SameLine(0, 8);
         // The window title already says TrussC Hub; the header names the screen only.
         ImGui::TextColored(theme().palette.accentText, "%s", text(home ? "nav.home" : monitor ? "nav.monitor" : "nav.hub"));
         if (!home) {
@@ -811,7 +804,7 @@ class HubApp : public App {
                 }
             }
             ImGui::EndDisabled();
-            if (monitor && ImGui::CalcTextSize((std::string(text("monitor.project")) + project.name).c_str()).x > buttonX - markSize - ImGui::CalcTextSize(text("nav.monitor")).x - 2 * ImGui::GetStyle().ItemSpacing.x) {
+            if (monitor && ImGui::CalcTextSize((std::string(text("monitor.project")) + project.name).c_str()).x > buttonX - ImGui::CalcTextSize(text("nav.monitor")).x - 2 * ImGui::GetStyle().ItemSpacing.x) {
                 ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.textDim);
                 wrapped(project.name);
                 ImGui::PopStyleColor();
@@ -961,8 +954,18 @@ class HubApp : public App {
         ImGui::BeginDisabled(busy());
         const auto dropBg = theme().shape.childBorder > 2 ? theme().palette.tintPink :
             gui2::over(theme().palette.accent2Soft, theme().palette.card);
-        const float logoExtra = gui2::logoHeight(96) + 10;
-        beginCard("##drop", (ImGui::GetContentRegionAvail().x < 550 ? 200 : 140) + logoExtra, 0, &dropBg, 0);
+        // Height from the content: the logo's apex gets a little less room than the
+        // buttons below, which reads as the same margin.
+        const bool narrowDrop = ImGui::GetContentRegionAvail().x < 550;
+        const float dropTop = 22;
+        const float dropBottom = 22;
+        const float logoGap = 10;
+        const float logoExtra = gui2::logoHeight(96) + logoGap;
+        const float lineHeight = ImGui::GetTextLineHeight();
+        const float spacing = ImGui::GetStyle().ItemSpacing.y;
+        const float buttonHeight = lineHeight + 16 + theme().shape.primaryShadow;
+        const float dropContent = logoExtra + lineHeight + spacing + buttonHeight + (narrowDrop ? spacing + buttonHeight : 0);
+        beginCard("##drop", dropTop + dropContent + dropBottom, 0, &dropBg, 0);
         const auto origin = ImGui::GetWindowPos();
         const auto size = ImGui::GetWindowSize();
         auto* draw = ImGui::GetWindowDrawList();
@@ -996,9 +999,9 @@ class HubApp : public App {
                 distance += step;
             }
         }
-        gui2::drawLogo(draw, ImVec2(origin.x + (size.x - 96) * .5f, origin.y + 25), 96,
+        gui2::drawLogo(draw, ImVec2(origin.x + (size.x - 96) * .5f, origin.y + dropTop), 96,
             ImGui::GetColorU32(theme().palette.text));
-        ImGui::SetCursorPosY(25 + logoExtra);
+        ImGui::SetCursorPosY(dropTop + logoExtra);
         ImGui::SetCursorPosX((std::max)(0.0f, (size.x - ImGui::CalcTextSize(text("project.drop")).x) / 2));
         label("project.drop");
         const float actionsWidth = ImGui::CalcTextSize(text("home.open")).x + ImGui::CalcTextSize(text("home.new")).x + 80 + ImGui::GetStyle().ItemSpacing.x;
@@ -1009,7 +1012,7 @@ class HubApp : public App {
         else ImGui::SetCursorPosX((std::max)(0.0f, (size.x - ImGui::CalcTextSize(text("home.new")).x - 40) / 2));
         if (primaryButton("home.new")) newProject();
         shortcutTooltip("new");
-        endCard();
+        endCard(true, false);
         if (!projectHub::usableFramework(utf8ToPath(root))) {
             wrapped(text("home.root_missing"));
             if (button("home.choose_root")) pick(true);
@@ -1367,7 +1370,11 @@ class HubApp : public App {
                 if (!a.supportedHere || !a.explicitSelection) ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.textDim);
                 const auto rowPos = ImGui::GetCursorScreenPos();
                 const float rowWidth = ImGui::GetContentRegionAvail().x;
-                const float rowHeight = ImGui::GetTextLineHeight() + 4;
+                // Narrow one-line rows get the recents' row height so they breathe; wide two-line
+                // rows already have their description and gap, and keep the tighter line.
+                const bool wideRows = ImGui::GetWindowWidth() >= 450;
+                const float namePad = wideRows ? 2.0f : 4.0f;
+                const float rowHeight = ImGui::GetTextLineHeight() + namePad * 2;
                 // The "..." button is submitted on top of the row later, so the row lets it take the click.
                 ImGui::SetNextItemAllowOverlap();
                 ImGui::InvisibleButton("##row", ImVec2(rowWidth, rowHeight));
@@ -1376,7 +1383,7 @@ class HubApp : public App {
                 if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) ImGui::OpenPopup("##addon-popup");
                 auto* rowDraw = ImGui::GetWindowDrawList();
                 if (rowHovered) rowDraw->AddRectFilled(ImVec2(rowPos.x - 4, rowPos.y), ImVec2(rowPos.x + rowWidth, rowPos.y + rowHeight), ImGui::GetColorU32(theme().palette.inset), theme().shape.insetRounding);
-                ImGui::SetCursorScreenPos(ImVec2(rowPos.x, rowPos.y + 2));
+                ImGui::SetCursorScreenPos(ImVec2(rowPos.x, rowPos.y + namePad));
                 ImGui::TextUnformatted(a.name.c_str());
                 if (!a.supportedHere || !a.explicitSelection) ImGui::PopStyleColor();
                 // Everything after the name stays on its line; an Official addon
@@ -1404,6 +1411,10 @@ class HubApp : public App {
                     chip(a.state == projectOps::AddonEntry::State::Missing ? text("addons.missing") : text("addons.not_downloaded"), a.state == projectOps::AddonEntry::State::Missing ? 2 : 1);
                 }
                 const auto rowEnd = ImGui::GetCursorScreenPos();
+                // The name sits namePad into the row: what follows starts below the whole row,
+                // and a wide row's description 2 px further. A Dummy (not a bare cursor move)
+                // takes that room, so ImGui never sees the cursor extend the child by itself.
+                const float rowRemainder = namePad + (wideRows ? 2.0f : 0.0f) - ImGui::GetStyle().ItemSpacing.y;
                 if (rowHovered) {
                     const float size = rowHeight;
                     ImGui::SetCursorScreenPos(ImVec2(rowPos.x + rowWidth - size, rowPos.y));
@@ -1415,6 +1426,7 @@ class HubApp : public App {
                 }
                 addonMenu(a);
                 ImGui::SetCursorScreenPos(rowEnd);
+                ImGui::Dummy(ImVec2(0, (std::max)(0.0f, rowRemainder)));
                 if (ImGui::GetWindowWidth() >= 450 && !a.description.empty()) {
                     ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
                     std::string description = a.description;

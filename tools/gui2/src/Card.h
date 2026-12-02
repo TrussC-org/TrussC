@@ -22,14 +22,15 @@ inline bool beginCard(const char* id, float height = 0, ImGuiChildFlags extra = 
     return true;
 }
 // trailingGap leaves exactly shape.sectionGap below the card (the window margin).
-inline void endCard(bool trailingGap = true) {
+// shadow = false leaves out the lip (the faint Home drop zone).
+inline void endCard(bool trailingGap = true, bool shadow = true) {
     ImGui::EndChild();
     ImGui::PopStyleVar(3);
     ImGui::PopStyleColor(2);
     if (theme().shape.cardShadow) {
         ImGui::GetWindowDrawList()->ChannelsSetCurrent(0);
         const auto a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
-        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(a.x+theme().shape.shadowOffset.x, a.y+theme().shape.shadowOffset.y),
+        if (shadow) ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(a.x+theme().shape.shadowOffset.x, a.y+theme().shape.shadowOffset.y),
             ImVec2(b.x+theme().shape.shadowOffset.x, b.y+theme().shape.shadowOffset.y),
             ImGui::GetColorU32(theme().palette.shadow), theme().shape.childRounding);
         ImGui::GetWindowDrawList()->ChannelsMerge();
