@@ -127,12 +127,18 @@ Snapshot inspect(const fs::path& input, const std::string& fallbackRoot) {
     });
     try {
         auto path = fs::absolute(input).lexically_normal();
+        if (!fs::is_directory(path / "src")) {
+            auto root = projectOps::detectProjectRoot(pathToUtf8(path));
+            if (root.empty()) {
+                out.path = pathToUtf8(path);
+                out.name = pathToUtf8(path.filename());
+                out.error = "Project folder must contain src/: " + out.path;
+                return out;
+            }
+            path = utf8ToPath(root).lexically_normal();
+        }
         out.path = pathToUtf8(path);
         out.name = pathToUtf8(path.filename());
-        if (!fs::is_directory(path / "src")) {
-            out.error = "Project folder must contain src/: " + out.path;
-            return out;
-        }
         out.error = ProjectGenerator::validateProject(out.path);
         if (!out.error.empty()) return out;
         out.presets = readPresetState(out.path);

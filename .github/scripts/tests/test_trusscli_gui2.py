@@ -190,6 +190,14 @@ int main(int argc, char** argv) {
         self.assertFalse(self.call("create")["success"])
         self.assertEqual(self.snapshot(), before)
 
+    def test_inspect_walks_up_from_nested_source(self):
+        self.assertTrue(self.call("create")["success"])
+        nested = self.project / "src" / "nested"
+        nested.mkdir()
+        selected = self.call("inspect", nested)
+        self.assertEqual(selected["error"], "")
+        self.assertEqual(selected["path"], str(self.project))
+
     def test_inspect_uses_generated_preset_root_before_gui_fallback(self):
         self.assertTrue(self.call("create")["success"])
         other = self.base / "other-framework"
@@ -246,6 +254,21 @@ int main(int argc, char** argv) {
         self.assertEqual(self.call("documents")["path"], str(self.base / "書類"))
         (self.framework / "trusscli").touch()
         self.assertTrue(self.call("documents", self.framework)["checkout"])
+
+
+class OpenCommand(unittest.TestCase):
+    def test_invalid_paths_do_not_launch(self):
+        cli = os.environ.get("TRUSSCLI")
+        if not cli:
+            self.skipTest("TRUSSCLI is not set")
+        with tempfile.TemporaryDirectory(prefix="trusscli-open-") as temporary:
+            missing = str(Path(temporary) / "missing")
+            for args, expected in (([], "Usage: trusscli open <dir>"),
+                                   ([missing], "does not exist"),
+                                   ([temporary], "not inside a TrussC project")):
+                result = subprocess.run([cli, "open", *args], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(expected, result.stdout + result.stderr)
 
 
 if __name__ == "__main__":

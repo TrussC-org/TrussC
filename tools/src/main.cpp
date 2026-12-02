@@ -31,10 +31,12 @@
 #include <chrono>
 #ifndef _WIN32
 #include <spawn.h>
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include <signal.h>
+extern char** environ;
 #ifdef __APPLE__
 #include <sys/sysctl.h>
 #endif
@@ -3970,6 +3972,7 @@ static void printTopHelp() {
          << "  trusscli                       Launch the GUI (TrussC Project Generator)\n"
          << "\n"
          << "Commands:\n"
+         << "  open <dir>                     Open the project in TrussC Hub (walks up to the folder with src/)\n"
          << "  new <path>                     Create a new project at <path>\n"
          << "  cp <src> <dst>                 Copy an existing project to <dst>\n"
          << "  use <spec>                     Select a shared TrussC version\n"
@@ -4005,6 +4008,95 @@ static void printTopHelp() {
          << "  trusscli update -p ./apps/myApp           Regenerate a specific project\n"
          << "\n"
          << "Run 'trusscli <command> --help' for command-specific help.\n";
+}
+
+static int cmdOpen(const vector<string>& args) {
+    if (args.empty() || args[0] == "--help" || args[0] == "-h") {
+        cout << "Usage: trusscli open <dir>\n";
+        return args.empty() ? 1 : 0;
+    }
+    if (args.size() != 1) {
+        cerr << "Usage: trusscli open <dir>\n";
+        return 1;
+    }
+    const string& dir = args[0];
+    if (!fs::exists(utf8ToPath(dir))) {
+        cerr << "Error: '" << dir << "' does not exist\n";
+        return 1;
+    }
+    const string root = projectOps::detectProjectRoot(dir);
+    if (root.empty()) {
+        cerr << "Error: not inside a TrussC project (no src/ directory found in '" << dir << "' or any parent)\n";
+        return 1;
+    }
+#ifdef __linux__
+    const char* display = std::getenv("DISPLAY");
+    const char* wayland = std::getenv("WAYLAND_DISPLAY");
+    if ((!display || !*display) && (!wayland || !*wayland)) {
+        cerr << "Error: no display server found (DISPLAY and WAYLAND_DISPLAY are unset).\n"
+             << "Run 'trusscli --help' for CLI usage.\n";
+        return 1;
+    }
+#endif
+    error_code ec;
+    fs::path executable = fs::canonical(getExecutablePath(), ec);
+    if (ec) executable.clear();
+#ifdef __APPLE__
+    fs::path hub = executable.parent_path().parent_path().parent_path().parent_path() / "trusscli-gui2.app";
+#elif defined(_WIN32)
+    fs::path hub = executable.parent_path() / "trusscli-gui2.exe";
+#else
+    fs::path hub = executable.parent_path() / "trusscli-gui2";
+#endif
+    if (executable.empty() || !fs::exists(hub)) {
+        cerr << "Error: TrussC Hub (trusscli-gui2) not found next to trusscli\n";
+        return 1;
+    }
+#ifdef _WIN32
+    string command = quoteWindowsArgument(pathToUtf8(hub)) + " " + quoteWindowsArgument(root);
+    wstring wideCommand = utf8ToPath(command).wstring();
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    if (!CreateProcessW(hub.c_str(), wideCommand.data(), nullptr, nullptr, FALSE,
+                        DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP, nullptr, nullptr, &startup, &process)) {
+        cerr << "Error: failed to launch TrussC Hub\n";
+        return 1;
+    }
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+#else
+#ifdef __APPLE__
+    string program = "/usr/bin/open";
+    string bundle = hub.string();
+    vector<char*> arguments{program.data(), const_cast<char*>("-n"), bundle.data(), const_cast<char*>("--args"), const_cast<char*>(root.c_str()), nullptr};
+#else
+    string program = hub.string();
+    vector<char*> arguments{program.data(), const_cast<char*>(root.c_str()), nullptr};
+#endif
+    pid_t pid;
+    posix_spawn_file_actions_t files;
+    posix_spawn_file_actions_init(&files);
+    posix_spawnattr_t attributes;
+    posix_spawnattr_init(&attributes);
+#ifdef __linux__
+    // The Hub outlives this shell: its own session (no SIGHUP when the terminal
+    // closes) and no log output interleaved with the prompt.
+    posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETSID);
+    posix_spawn_file_actions_addopen(&files, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
+    posix_spawn_file_actions_addopen(&files, STDOUT_FILENO, "/dev/null", O_WRONLY, 0);
+    posix_spawn_file_actions_addopen(&files, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
+#endif
+    int result = posix_spawn(&pid, program.c_str(), &files, &attributes, arguments.data(), environ);
+    posix_spawn_file_actions_destroy(&files);
+    posix_spawnattr_destroy(&attributes);
+    if (result != 0) {
+        cerr << "Error: failed to launch TrussC Hub: " << strerror(result) << "\n";
+        return 1;
+    }
+#endif
+    cout << "Opening " << root << " in TrussC Hub\n";
+    return 0;
 }
 
 // =============================================================================
@@ -4078,6 +4170,8 @@ int main(int argc, char* argv[]) try {
         printVersion();
         return 0;
     }
+
+    if (first == "open") return cmdOpen(vector<string>(args.begin() + 1, args.end()));
 
     // Nudge the user to re-sync when the TrussC source drifted from the revision
     // trusscli was built from. Skipped for commands that either report this

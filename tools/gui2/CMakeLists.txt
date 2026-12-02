@@ -29,6 +29,7 @@ foreach(prop RUNTIME_OUTPUT_DIRECTORY RUNTIME_OUTPUT_DIRECTORY_RELEASE
 endforeach()
 if(APPLE)
     set_target_properties(trusscli-gui2 PROPERTIES MACOSX_BUNDLE TRUE
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in"
         MACOSX_BUNDLE_GUI_IDENTIFIER "org.trussc.trusscli-gui2"
         MACOSX_BUNDLE_BUNDLE_NAME "TrussC Hub")
 elseif(WIN32)

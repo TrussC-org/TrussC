@@ -459,6 +459,8 @@ void localPathText(const std::string& value) {
     ImGui::PopFont();
 }
 
+static fs::path initialProjectPath;
+
 class HubApp : public App {
     projectHub::Snapshot project;
     Json preferences = Json::object();
@@ -495,7 +497,7 @@ class HubApp : public App {
             ImGui::GetColorU32(theme().palette.accent), 6);
         draw->AddText(ImVec2(a.x + 8, a.y + 4), ImGui::GetColorU32(theme().palette.textOnAccent), text("common.copied"));
     }
-    EventListener exitListener, redrawListener, visibilityListener;
+    EventListener exitListener, redrawListener, visibilityListener, filesOpenedListener;
     using Clock = std::chrono::steady_clock;
     Clock::time_point lastDraw = Clock::now();
     Clock::time_point lastAnimation = Clock::now();
@@ -2370,6 +2372,11 @@ public:
         gui2::setDark(savedDark || (forcedDark && std::string(forcedDark) == "1"));
         gui2::applyTheme(ImGui::GetStyle(), theme());
         ProjectGenerator::runChildrenHidden = true;
+        filesOpenedListener = runtime().events().filesOpened.listen([this](FilesOpenedEventArgs& args) {
+            if (!args.files.empty()) select(args.files.front());
+            redraw();
+        });
+        if (!initialProjectPath.empty()) select(initialProjectPath);
     }
     void update() override {
         const auto now = Clock::now();
@@ -2582,11 +2589,18 @@ public:
         exitListener.disconnect();
         redrawListener.disconnect();
         visibilityListener.disconnect();
+        filesOpenedListener.disconnect();
         imguiShutdown();
     }
 };
 }
-int main() {
+int main(int argc, char** argv) {
+    for (int i = 1; i < argc; ++i) {
+        if (argv[i][0] != '-') {
+            initialProjectPath = utf8ToPath(argv[i]);
+            break;
+        }
+    }
     // A double-clicked GUI has no developer-prompt PATH; build/run spawn cmake.
     projectOps::ensureCMakeOnPath();
     WindowSettings settings;
