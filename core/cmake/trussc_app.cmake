@@ -587,6 +587,16 @@ file(WRITE \"${_TC_HOST_IMPORT_DEF}\" \"NAME \\\"$<TARGET_FILE_NAME:${PROJECT_NA
     # Link TrussC
     target_link_libraries(${PROJECT_NAME} PRIVATE tc::TrussC)
 
+    # Experiment (exp/build-speed): OFF preserves the normal app's PCH default.
+    set(TC_EXP_APP_PCH "OFF" CACHE STRING "Experiment: app PCH (ON, OFF)")
+    set_property(CACHE TC_EXP_APP_PCH PROPERTY STRINGS ON OFF)
+    if(NOT TC_EXP_APP_PCH MATCHES "^(ON|OFF)$")
+        message(FATAL_ERROR "TC_EXP_APP_PCH must be ON or OFF")
+    endif()
+    if(TC_EXP_APP_PCH STREQUAL "ON")
+        target_precompile_headers(${PROJECT_NAME} PRIVATE <TrussC.h>)
+    endif()
+
     # The app's own src/ is an include root, so projects organized into
     # subfolders can include across them as "subdir/File.h". The hot-reload
     # guest target already gets this; keep the normal build consistent.

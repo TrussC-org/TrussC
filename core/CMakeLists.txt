@@ -167,8 +167,13 @@ endif()
 
 add_library(tc::TrussC ALIAS TrussC)
 
-# Other compilers await measurement: .mm/OBJCXX, universal builds, GCC .gch size, Emscripten.
-if(MSVC)
+# Experiment (exp/build-speed): AUTO preserves the MSVC-only core PCH default.
+set(TC_EXP_CORE_PCH "AUTO" CACHE STRING "Experiment: core PCH (AUTO, ON, OFF)")
+set_property(CACHE TC_EXP_CORE_PCH PROPERTY STRINGS AUTO ON OFF)
+if(NOT TC_EXP_CORE_PCH MATCHES "^(AUTO|ON|OFF)$")
+    message(FATAL_ERROR "TC_EXP_CORE_PCH must be AUTO, ON or OFF")
+endif()
+if(TC_EXP_CORE_PCH STREQUAL "ON" OR (TC_EXP_CORE_PCH STREQUAL "AUTO" AND MSVC))
     target_precompile_headers(TrussC PRIVATE <TrussC.h>)
     list(TRANSFORM TC_PCH_SOURCES PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/")
     foreach(TC_SOURCE IN LISTS TC_ALL_SOURCES)

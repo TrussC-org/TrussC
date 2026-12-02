@@ -5,6 +5,7 @@
 # Build artifacts
 build/
 build-*/
+!/experiments/build-speed/
 xcode*/
 out/
 cmake-build-*/
