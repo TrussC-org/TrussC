@@ -48,6 +48,13 @@ class HelpTests(unittest.TestCase):
                     self.assertTrue(output.startswith("Usage: trusscli " + " ".join(command)),
                                     output)
 
+    def test_update_help_explains_platform_graphics_choices(self):
+        output = self.cli("update", "--help")
+        graphics = next(line for line in output.splitlines() if "--graphics [name]" in line)
+        self.assertIn("default, d3d11, opengl, gles, metal, vulkan", graphics)
+        self.assertIn("choices depend on the platform", graphics)
+        self.assertIn("trusscli update --graphics", graphics)
+
     def test_run_help_describes_busy_x11_display(self):
         output = self.cli("run", "--help")
         self.assertIn("x11 errors if the display :0 socket or lock file already exists.", output)
