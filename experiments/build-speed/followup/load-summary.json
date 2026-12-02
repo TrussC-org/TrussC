@@ -1,0 +1,1358 @@
+{
+  "min_1_5_15": [
+    1.21,
+    1.91,
+    1.98
+  ],
+  "max_1_5_15": [
+    10.28,
+    9.27,
+    9.09
+  ],
+  "samples": [
+    {
+      "text": "01:33:06 up 33 days,  1:37,  4 users,  load average: 3.34, 6.88, 8.25",
+      "load": [
+        3.34,
+        6.88,
+        8.25
+      ]
+    },
+    {
+      "text": "01:33:20 up 33 days,  1:37,  4 users,  load average: 3.34, 6.70, 8.17",
+      "load": [
+        3.34,
+        6.7,
+        8.17
+      ]
+    },
+    {
+      "text": "01:33:26 up 33 days,  1:38,  4 users,  load average: 3.31, 6.64, 8.14",
+      "load": [
+        3.31,
+        6.64,
+        8.14
+      ]
+    },
+    {
+      "text": "01:33:39 up 33 days,  1:38,  4 users,  load average: 4.12, 6.65, 8.12",
+      "load": [
+        4.12,
+        6.65,
+        8.12
+      ]
+    },
+    {
+      "text": "01:33:45 up 33 days,  1:38,  4 users,  load average: 4.11, 6.60, 8.09",
+      "load": [
+        4.11,
+        6.6,
+        8.09
+      ]
+    },
+    {
+      "text": "01:33:59 up 33 days,  1:38,  4 users,  load average: 4.01, 6.46, 8.02",
+      "load": [
+        4.01,
+        6.46,
+        8.02
+      ]
+    },
+    {
+      "text": "01:34:05 up 33 days,  1:38,  4 users,  load average: 3.85, 6.38, 7.99",
+      "load": [
+        3.85,
+        6.38,
+        7.99
+      ]
+    },
+    {
+      "text": "01:34:18 up 33 days,  1:38,  4 users,  load average: 3.80, 6.25, 7.92",
+      "load": [
+        3.8,
+        6.25,
+        7.92
+      ]
+    },
+    {
+      "text": "01:34:25 up 33 days,  1:38,  4 users,  load average: 3.82, 6.21, 7.90",
+      "load": [
+        3.82,
+        6.21,
+        7.9
+      ]
+    },
+    {
+      "text": "01:34:38 up 33 days,  1:39,  4 users,  load average: 3.71, 6.07, 7.82",
+      "load": [
+        3.71,
+        6.07,
+        7.82
+      ]
+    },
+    {
+      "text": "01:34:44 up 33 days,  1:39,  4 users,  load average: 3.65, 6.02, 7.80",
+      "load": [
+        3.65,
+        6.02,
+        7.8
+      ]
+    },
+    {
+      "text": "01:34:56 up 33 days,  1:39,  4 users,  load average: 3.48, 5.90, 7.74",
+      "load": [
+        3.48,
+        5.9,
+        7.74
+      ]
+    },
+    {
+      "text": "01:35:03 up 33 days,  1:39,  4 users,  load average: 3.96, 5.92, 7.73",
+      "load": [
+        3.96,
+        5.92,
+        7.73
+      ]
+    },
+    {
+      "text": "01:35:23 up 33 days,  1:39,  4 users,  load average: 5.60, 6.17, 7.77",
+      "load": [
+        5.6,
+        6.17,
+        7.77
+      ]
+    },
+    {
+      "text": "01:35:33 up 33 days,  1:40,  4 users,  load average: 6.21, 6.28, 7.79",
+      "load": [
+        6.21,
+        6.28,
+        7.79
+      ]
+    },
+    {
+      "text": "01:35:45 up 33 days,  1:40,  4 users,  load average: 6.79, 6.40, 7.81",
+      "load": [
+        6.79,
+        6.4,
+        7.81
+      ]
+    },
+    {
+      "text": "01:35:53 up 33 days,  1:40,  4 users,  load average: 7.36, 6.54, 7.84",
+      "load": [
+        7.36,
+        6.54,
+        7.84
+      ]
+    },
+    {
+      "text": "01:36:07 up 33 days,  1:40,  4 users,  load average: 8.00, 6.70, 7.88",
+      "load": [
+        8.0,
+        6.7,
+        7.88
+      ]
+    },
+    {
+      "text": "01:36:15 up 33 days,  1:40,  4 users,  load average: 8.39, 6.83, 7.91",
+      "load": [
+        8.39,
+        6.83,
+        7.91
+      ]
+    },
+    {
+      "text": "01:36:27 up 33 days,  1:41,  4 users,  load average: 9.14, 7.07, 7.97",
+      "load": [
+        9.14,
+        7.07,
+        7.97
+      ]
+    },
+    {
+      "text": "01:36:35 up 33 days,  1:41,  4 users,  load average: 9.12, 7.10, 7.98",
+      "load": [
+        9.12,
+        7.1,
+        7.98
+      ]
+    },
+    {
+      "text": "01:36:45 up 33 days,  1:41,  4 users,  load average: 8.40, 7.01, 7.94",
+      "load": [
+        8.4,
+        7.01,
+        7.94
+      ]
+    },
+    {
+      "text": "01:36:52 up 33 days,  1:41,  4 users,  load average: 8.37, 7.03, 7.94",
+      "load": [
+        8.37,
+        7.03,
+        7.94
+      ]
+    },
+    {
+      "text": "01:37:02 up 33 days,  1:41,  4 users,  load average: 7.33, 6.86, 7.87",
+      "load": [
+        7.33,
+        6.86,
+        7.87
+      ]
+    },
+    {
+      "text": "01:37:09 up 33 days,  1:41,  4 users,  load average: 6.98, 6.80, 7.85",
+      "load": [
+        6.98,
+        6.8,
+        7.85
+      ]
+    },
+    {
+      "text": "01:37:24 up 33 days,  1:41,  4 users,  load average: 6.64, 6.73, 7.81",
+      "load": [
+        6.64,
+        6.73,
+        7.81
+      ]
+    },
+    {
+      "text": "01:37:34 up 33 days,  1:42,  4 users,  load average: 6.15, 6.62, 7.76",
+      "load": [
+        6.15,
+        6.62,
+        7.76
+      ]
+    },
+    {
+      "text": "01:37:44 up 33 days,  1:42,  4 users,  load average: 5.82, 6.53, 7.72",
+      "load": [
+        5.82,
+        6.53,
+        7.72
+      ]
+    },
+    {
+      "text": "01:37:52 up 33 days,  1:42,  4 users,  load average: 5.61, 6.47, 7.68",
+      "load": [
+        5.61,
+        6.47,
+        7.68
+      ]
+    },
+    {
+      "text": "01:38:08 up 33 days,  1:42,  4 users,  load average: 6.64, 6.64, 7.72",
+      "load": [
+        6.64,
+        6.64,
+        7.72
+      ]
+    },
+    {
+      "text": "01:38:16 up 33 days,  1:42,  4 users,  load average: 6.35, 6.58, 7.70",
+      "load": [
+        6.35,
+        6.58,
+        7.7
+      ]
+    },
+    {
+      "text": "01:38:25 up 33 days,  1:42,  4 users,  load average: 6.07, 6.51, 7.66",
+      "load": [
+        6.07,
+        6.51,
+        7.66
+      ]
+    },
+    {
+      "text": "01:38:31 up 33 days,  1:43,  4 users,  load average: 6.15, 6.52, 7.66",
+      "load": [
+        6.15,
+        6.52,
+        7.66
+      ]
+    },
+    {
+      "text": "01:38:44 up 33 days,  1:43,  4 users,  load average: 5.85, 6.43, 7.61",
+      "load": [
+        5.85,
+        6.43,
+        7.61
+      ]
+    },
+    {
+      "text": "01:38:50 up 33 days,  1:43,  4 users,  load average: 5.70, 6.39, 7.59",
+      "load": [
+        5.7,
+        6.39,
+        7.59
+      ]
+    },
+    {
+      "text": "01:38:59 up 33 days,  1:43,  4 users,  load average: 5.21, 6.26, 7.53",
+      "load": [
+        5.21,
+        6.26,
+        7.53
+      ]
+    },
+    {
+      "text": "01:39:05 up 33 days,  1:43,  4 users,  load average: 5.12, 6.23, 7.52",
+      "load": [
+        5.12,
+        6.23,
+        7.52
+      ]
+    },
+    {
+      "text": "01:39:15 up 33 days,  1:43,  4 users,  load average: 5.20, 6.20, 7.49",
+      "load": [
+        5.2,
+        6.2,
+        7.49
+      ]
+    },
+    {
+      "text": "01:39:23 up 33 days,  1:43,  4 users,  load average: 5.86, 6.31, 7.52",
+      "load": [
+        5.86,
+        6.31,
+        7.52
+      ]
+    },
+    {
+      "text": "01:39:33 up 33 days,  1:44,  4 users,  load average: 6.73, 6.48, 7.56",
+      "load": [
+        6.73,
+        6.48,
+        7.56
+      ]
+    },
+    {
+      "text": "01:39:41 up 33 days,  1:44,  4 users,  load average: 7.07, 6.56, 7.58",
+      "load": [
+        7.07,
+        6.56,
+        7.58
+      ]
+    },
+    {
+      "text": "01:39:54 up 33 days,  1:44,  4 users,  load average: 8.01, 6.79, 7.64",
+      "load": [
+        8.01,
+        6.79,
+        7.64
+      ]
+    },
+    {
+      "text": "01:40:02 up 33 days,  1:44,  4 users,  load average: 8.31, 6.90, 7.66",
+      "load": [
+        8.31,
+        6.9,
+        7.66
+      ]
+    },
+    {
+      "text": "01:40:13 up 33 days,  1:44,  4 users,  load average: 8.88, 7.07, 7.71",
+      "load": [
+        8.88,
+        7.07,
+        7.71
+      ]
+    },
+    {
+      "text": "01:40:21 up 33 days,  1:44,  4 users,  load average: 8.97, 7.12, 7.72",
+      "load": [
+        8.97,
+        7.12,
+        7.72
+      ]
+    },
+    {
+      "text": "01:40:34 up 33 days,  1:45,  4 users,  load average: 9.20, 7.26, 7.76",
+      "load": [
+        9.2,
+        7.26,
+        7.76
+      ]
+    },
+    {
+      "text": "01:40:42 up 33 days,  1:45,  4 users,  load average: 9.18, 7.29, 7.77",
+      "load": [
+        9.18,
+        7.29,
+        7.77
+      ]
+    },
+    {
+      "text": "01:40:50 up 33 days,  1:45,  4 users,  load average: 8.83, 7.28, 7.76",
+      "load": [
+        8.83,
+        7.28,
+        7.76
+      ]
+    },
+    {
+      "text": "01:40:56 up 33 days,  1:45,  4 users,  load average: 8.61, 7.26, 7.75",
+      "load": [
+        8.61,
+        7.26,
+        7.75
+      ]
+    },
+    {
+      "text": "01:41:10 up 33 days,  1:45,  4 users,  load average: 7.59, 7.10, 7.69",
+      "load": [
+        7.59,
+        7.1,
+        7.69
+      ]
+    },
+    {
+      "text": "01:41:17 up 33 days,  1:45,  4 users,  load average: 7.22, 7.03, 7.66",
+      "load": [
+        7.22,
+        7.03,
+        7.66
+      ]
+    },
+    {
+      "text": "01:41:34 up 33 days,  1:46,  4 users,  load average: 7.56, 7.10, 7.67",
+      "load": [
+        7.56,
+        7.1,
+        7.67
+      ]
+    },
+    {
+      "text": "01:41:43 up 33 days,  1:46,  4 users,  load average: 7.30, 7.06, 7.65",
+      "load": [
+        7.3,
+        7.06,
+        7.65
+      ]
+    },
+    {
+      "text": "01:42:00 up 33 days,  1:46,  4 users,  load average: 7.28, 7.06, 7.64",
+      "load": [
+        7.28,
+        7.06,
+        7.64
+      ]
+    },
+    {
+      "text": "01:42:07 up 33 days,  1:46,  4 users,  load average: 7.01, 7.01, 7.62",
+      "load": [
+        7.01,
+        7.01,
+        7.62
+      ]
+    },
+    {
+      "text": "01:42:20 up 33 days,  1:46,  4 users,  load average: 6.04, 6.79, 7.54",
+      "load": [
+        6.04,
+        6.79,
+        7.54
+      ]
+    },
+    {
+      "text": "01:42:25 up 33 days,  1:46,  4 users,  load average: 5.72, 6.71, 7.51",
+      "load": [
+        5.72,
+        6.71,
+        7.51
+      ]
+    },
+    {
+      "text": "01:42:38 up 33 days,  1:47,  4 users,  load average: 5.12, 6.53, 7.44",
+      "load": [
+        5.12,
+        6.53,
+        7.44
+      ]
+    },
+    {
+      "text": "01:42:44 up 33 days,  1:47,  4 users,  load average: 4.95, 6.47, 7.42",
+      "load": [
+        4.95,
+        6.47,
+        7.42
+      ]
+    },
+    {
+      "text": "01:42:57 up 33 days,  1:47,  4 users,  load average: 4.87, 6.41, 7.38",
+      "load": [
+        4.87,
+        6.41,
+        7.38
+      ]
+    },
+    {
+      "text": "01:43:02 up 33 days,  1:47,  4 users,  load average: 4.51, 6.28, 7.33",
+      "load": [
+        4.51,
+        6.28,
+        7.33
+      ]
+    },
+    {
+      "text": "01:43:11 up 33 days,  1:47,  4 users,  load average: 4.39, 6.22, 7.31",
+      "load": [
+        4.39,
+        6.22,
+        7.31
+      ]
+    },
+    {
+      "text": "01:43:16 up 33 days,  1:47,  4 users,  load average: 4.20, 6.15, 7.28",
+      "load": [
+        4.2,
+        6.15,
+        7.28
+      ]
+    },
+    {
+      "text": "01:43:24 up 33 days,  1:47,  4 users,  load average: 3.94, 6.03, 7.23",
+      "load": [
+        3.94,
+        6.03,
+        7.23
+      ]
+    },
+    {
+      "text": "01:43:29 up 33 days,  1:48,  4 users,  load average: 3.86, 5.98, 7.20",
+      "load": [
+        3.86,
+        5.98,
+        7.2
+      ]
+    },
+    {
+      "text": "01:43:38 up 33 days,  1:48,  4 users,  load average: 3.66, 5.87, 7.15",
+      "load": [
+        3.66,
+        5.87,
+        7.15
+      ]
+    },
+    {
+      "text": "01:43:43 up 33 days,  1:48,  4 users,  load average: 3.52, 5.80, 7.13",
+      "load": [
+        3.52,
+        5.8,
+        7.13
+      ]
+    },
+    {
+      "text": "01:43:51 up 33 days,  1:48,  4 users,  load average: 3.40, 5.74, 7.10",
+      "load": [
+        3.4,
+        5.74,
+        7.1
+      ]
+    },
+    {
+      "text": "01:43:56 up 33 days,  1:48,  4 users,  load average: 3.37, 5.69, 7.08",
+      "load": [
+        3.37,
+        5.69,
+        7.08
+      ]
+    },
+    {
+      "text": "01:44:04 up 33 days,  1:48,  4 users,  load average: 3.31, 5.60, 7.03",
+      "load": [
+        3.31,
+        5.6,
+        7.03
+      ]
+    },
+    {
+      "text": "01:44:09 up 33 days,  1:48,  4 users,  load average: 3.29, 5.56, 7.01",
+      "load": [
+        3.29,
+        5.56,
+        7.01
+      ]
+    },
+    {
+      "text": "01:44:18 up 33 days,  1:48,  4 users,  load average: 3.24, 5.47, 6.97",
+      "load": [
+        3.24,
+        5.47,
+        6.97
+      ]
+    },
+    {
+      "text": "01:44:24 up 33 days,  1:48,  4 users,  load average: 3.46, 5.48, 6.96",
+      "load": [
+        3.46,
+        5.48,
+        6.96
+      ]
+    },
+    {
+      "text": "01:44:37 up 33 days,  1:49,  4 users,  load average: 3.47, 5.42, 6.92",
+      "load": [
+        3.47,
+        5.42,
+        6.92
+      ]
+    },
+    {
+      "text": "01:44:43 up 33 days,  1:49,  4 users,  load average: 3.48, 5.35, 6.89",
+      "load": [
+        3.48,
+        5.35,
+        6.89
+      ]
+    },
+    {
+      "text": "01:44:54 up 33 days,  1:49,  4 users,  load average: 3.71, 5.34, 6.87",
+      "load": [
+        3.71,
+        5.34,
+        6.87
+      ]
+    },
+    {
+      "text": "01:44:59 up 33 days,  1:49,  4 users,  load average: 3.81, 5.34, 6.85",
+      "load": [
+        3.81,
+        5.34,
+        6.85
+      ]
+    },
+    {
+      "text": "01:45:11 up 33 days,  1:49,  4 users,  load average: 5.85, 5.71, 6.96",
+      "load": [
+        5.85,
+        5.71,
+        6.96
+      ]
+    },
+    {
+      "text": "01:45:17 up 33 days,  1:49,  4 users,  load average: 5.26, 5.58, 6.90",
+      "load": [
+        5.26,
+        5.58,
+        6.9
+      ]
+    },
+    {
+      "text": "01:45:27 up 33 days,  1:50,  4 users,  load average: 4.75, 5.47, 6.85",
+      "load": [
+        4.75,
+        5.47,
+        6.85
+      ]
+    },
+    {
+      "text": "01:45:32 up 33 days,  1:50,  4 users,  load average: 4.75, 5.47, 6.85",
+      "load": [
+        4.75,
+        5.47,
+        6.85
+      ]
+    },
+    {
+      "text": "01:45:44 up 33 days,  1:50,  4 users,  load average: 4.14, 5.30, 6.77",
+      "load": [
+        4.14,
+        5.3,
+        6.77
+      ]
+    },
+    {
+      "text": "01:45:50 up 33 days,  1:50,  4 users,  load average: 4.13, 5.27, 6.76",
+      "load": [
+        4.13,
+        5.27,
+        6.76
+      ]
+    },
+    {
+      "text": "01:46:00 up 33 days,  1:50,  4 users,  load average: 3.96, 5.20, 6.72",
+      "load": [
+        3.96,
+        5.2,
+        6.72
+      ]
+    },
+    {
+      "text": "01:46:04 up 33 days,  1:50,  4 users,  load average: 3.89, 5.16, 6.70",
+      "load": [
+        3.89,
+        5.16,
+        6.7
+      ]
+    },
+    {
+      "text": "01:46:13 up 33 days,  1:50,  4 users,  load average: 3.67, 5.07, 6.65",
+      "load": [
+        3.67,
+        5.07,
+        6.65
+      ]
+    },
+    {
+      "text": "01:46:18 up 33 days,  1:50,  4 users,  load average: 3.54, 5.02, 6.63",
+      "load": [
+        3.54,
+        5.02,
+        6.63
+      ]
+    },
+    {
+      "text": "01:46:24 up 33 days,  1:50,  4 users,  load average: 3.73, 5.04, 6.62",
+      "load": [
+        3.73,
+        5.04,
+        6.62
+      ]
+    },
+    {
+      "text": "01:46:28 up 33 days,  1:51,  4 users,  load average: 3.92, 5.06, 6.62",
+      "load": [
+        3.92,
+        5.06,
+        6.62
+      ]
+    },
+    {
+      "text": "01:46:37 up 33 days,  1:51,  4 users,  load average: 3.84, 5.02, 6.60",
+      "load": [
+        3.84,
+        5.02,
+        6.6
+      ]
+    },
+    {
+      "text": "01:46:42 up 33 days,  1:51,  4 users,  load average: 3.69, 4.97, 6.58",
+      "load": [
+        3.69,
+        4.97,
+        6.58
+      ]
+    },
+    {
+      "text": "01:46:48 up 33 days,  1:51,  4 users,  load average: 3.43, 4.87, 6.53",
+      "load": [
+        3.43,
+        4.87,
+        6.53
+      ]
+    },
+    {
+      "text": "01:46:52 up 33 days,  1:51,  4 users,  load average: 3.43, 4.87, 6.53",
+      "load": [
+        3.43,
+        4.87,
+        6.53
+      ]
+    },
+    {
+      "text": "01:47:00 up 33 days,  1:51,  4 users,  load average: 3.29, 4.79, 6.48",
+      "load": [
+        3.29,
+        4.79,
+        6.48
+      ]
+    },
+    {
+      "text": "01:47:06 up 33 days,  1:51,  4 users,  load average: 3.19, 4.75, 6.46",
+      "load": [
+        3.19,
+        4.75,
+        6.46
+      ]
+    },
+    {
+      "text": "01:47:12 up 33 days,  1:51,  4 users,  load average: 3.09, 4.70, 6.43",
+      "load": [
+        3.09,
+        4.7,
+        6.43
+      ]
+    },
+    {
+      "text": "01:47:16 up 33 days,  1:51,  4 users,  load average: 3.01, 4.66, 6.41",
+      "load": [
+        3.01,
+        4.66,
+        6.41
+      ]
+    },
+    {
+      "text": "01:47:28 up 33 days,  1:52,  4 users,  load average: 3.02, 4.58, 6.35",
+      "load": [
+        3.02,
+        4.58,
+        6.35
+      ]
+    },
+    {
+      "text": "01:47:34 up 33 days,  1:52,  4 users,  load average: 3.02, 4.55, 6.34",
+      "load": [
+        3.02,
+        4.55,
+        6.34
+      ]
+    },
+    {
+      "text": "01:47:43 up 33 days,  1:52,  4 users,  load average: 3.01, 4.50, 6.30",
+      "load": [
+        3.01,
+        4.5,
+        6.3
+      ]
+    },
+    {
+      "text": "01:47:49 up 33 days,  1:52,  4 users,  load average: 3.01, 4.47, 6.28",
+      "load": [
+        3.01,
+        4.47,
+        6.28
+      ]
+    },
+    {
+      "text": "01:48:01 up 33 days,  1:52,  4 users,  load average: 3.00, 4.42, 6.25",
+      "load": [
+        3.0,
+        4.42,
+        6.25
+      ]
+    },
+    {
+      "text": "01:48:07 up 33 days,  1:52,  4 users,  load average: 2.84, 4.37, 6.22",
+      "load": [
+        2.84,
+        4.37,
+        6.22
+      ]
+    },
+    {
+      "text": "01:48:14 up 33 days,  1:52,  4 users,  load average: 2.56, 4.26, 6.16",
+      "load": [
+        2.56,
+        4.26,
+        6.16
+      ]
+    },
+    {
+      "text": "01:48:19 up 33 days,  1:52,  4 users,  load average: 2.43, 4.20, 6.13",
+      "load": [
+        2.43,
+        4.2,
+        6.13
+      ]
+    },
+    {
+      "text": "01:48:30 up 33 days,  1:53,  4 users,  load average: 2.21, 4.10, 6.08",
+      "load": [
+        2.21,
+        4.1,
+        6.08
+      ]
+    },
+    {
+      "text": "01:48:35 up 33 days,  1:53,  4 users,  load average: 2.11, 4.04, 6.05",
+      "load": [
+        2.11,
+        4.04,
+        6.05
+      ]
+    },
+    {
+      "text": "01:48:41 up 33 days,  1:53,  4 users,  load average: 2.03, 3.99, 6.02",
+      "load": [
+        2.03,
+        3.99,
+        6.02
+      ]
+    },
+    {
+      "text": "01:48:46 up 33 days,  1:53,  4 users,  load average: 1.94, 3.94, 6.00",
+      "load": [
+        1.94,
+        3.94,
+        6.0
+      ]
+    },
+    {
+      "text": "01:48:53 up 33 days,  1:53,  4 users,  load average: 1.80, 3.85, 5.94",
+      "load": [
+        1.8,
+        3.85,
+        5.94
+      ]
+    },
+    {
+      "text": "01:48:58 up 33 days,  1:53,  4 users,  load average: 1.73, 3.80, 5.91",
+      "load": [
+        1.73,
+        3.8,
+        5.91
+      ]
+    },
+    {
+      "text": "01:49:03 up 33 days,  1:53,  4 users,  load average: 1.75, 3.77, 5.89",
+      "load": [
+        1.75,
+        3.77,
+        5.89
+      ]
+    },
+    {
+      "text": "01:49:08 up 33 days,  1:53,  4 users,  load average: 1.69, 3.72, 5.87",
+      "load": [
+        1.69,
+        3.72,
+        5.87
+      ]
+    },
+    {
+      "text": "01:49:15 up 33 days,  1:53,  4 users,  load average: 1.64, 3.68, 5.84",
+      "load": [
+        1.64,
+        3.68,
+        5.84
+      ]
+    },
+    {
+      "text": "01:49:20 up 33 days,  1:53,  4 users,  load average: 1.59, 3.63, 5.81",
+      "load": [
+        1.59,
+        3.63,
+        5.81
+      ]
+    },
+    {
+      "text": "01:49:25 up 33 days,  1:53,  4 users,  load average: 1.54, 3.59, 5.79",
+      "load": [
+        1.54,
+        3.59,
+        5.79
+      ]
+    },
+    {
+      "text": "01:49:30 up 33 days,  1:54,  4 users,  load average: 1.50, 3.54, 5.76",
+      "load": [
+        1.5,
+        3.54,
+        5.76
+      ]
+    },
+    {
+      "text": "01:49:37 up 33 days,  1:54,  4 users,  load average: 1.46, 3.50, 5.74",
+      "load": [
+        1.46,
+        3.5,
+        5.74
+      ]
+    },
+    {
+      "text": "01:49:41 up 33 days,  1:54,  4 users,  load average: 1.42, 3.46, 5.71",
+      "load": [
+        1.42,
+        3.46,
+        5.71
+      ]
+    },
+    {
+      "text": "01:49:47 up 33 days,  1:54,  4 users,  load average: 1.55, 3.45, 5.70",
+      "load": [
+        1.55,
+        3.45,
+        5.7
+      ]
+    },
+    {
+      "text": "22:19:40 up 32 days, 22:24,  4 users,  load average: 1.21, 1.91, 1.98",
+      "load": [
+        1.21,
+        1.91,
+        1.98
+      ]
+    },
+    {
+      "text": "22:19:42 up 32 days, 22:24,  4 users,  load average: 1.21, 1.91, 1.98",
+      "load": [
+        1.21,
+        1.91,
+        1.98
+      ]
+    },
+    {
+      "text": "22:21:01 up 32 days, 22:25,  4 users,  load average: 5.87, 3.34, 2.48",
+      "load": [
+        5.87,
+        3.34,
+        2.48
+      ]
+    },
+    {
+      "text": "22:21:01 up 32 days, 22:25,  4 users,  load average: 5.87, 3.34, 2.48",
+      "load": [
+        5.87,
+        3.34,
+        2.48
+      ]
+    },
+    {
+      "text": "22:21:02 up 32 days, 22:25,  4 users,  load average: 5.87, 3.34, 2.48",
+      "load": [
+        5.87,
+        3.34,
+        2.48
+      ]
+    },
+    {
+      "text": "22:22:28 up 32 days, 22:27,  4 users,  load average: 6.94, 4.46, 2.97",
+      "load": [
+        6.94,
+        4.46,
+        2.97
+      ]
+    },
+    {
+      "text": "22:22:28 up 32 days, 22:27,  4 users,  load average: 6.94, 4.46, 2.97",
+      "load": [
+        6.94,
+        4.46,
+        2.97
+      ]
+    },
+    {
+      "text": "22:22:29 up 32 days, 22:27,  4 users,  load average: 6.94, 4.46, 2.97",
+      "load": [
+        6.94,
+        4.46,
+        2.97
+      ]
+    },
+    {
+      "text": "22:23:50 up 32 days, 22:28,  4 users,  load average: 7.17, 5.30, 3.40",
+      "load": [
+        7.17,
+        5.3,
+        3.4
+      ]
+    },
+    {
+      "text": "22:23:50 up 32 days, 22:28,  4 users,  load average: 7.17, 5.30, 3.40",
+      "load": [
+        7.17,
+        5.3,
+        3.4
+      ]
+    },
+    {
+      "text": "22:23:52 up 32 days, 22:28,  4 users,  load average: 7.17, 5.30, 3.40",
+      "load": [
+        7.17,
+        5.3,
+        3.4
+      ]
+    },
+    {
+      "text": "22:25:12 up 32 days, 22:29,  4 users,  load average: 7.75, 6.00, 3.81",
+      "load": [
+        7.75,
+        6.0,
+        3.81
+      ]
+    },
+    {
+      "text": "01:15:15 up 33 days,  1:19,  4 users,  load average: 3.72, 5.66, 9.05",
+      "load": [
+        3.72,
+        5.66,
+        9.05
+      ]
+    },
+    {
+      "text": "01:15:16 up 33 days,  1:19,  4 users,  load average: 3.72, 5.66, 9.05",
+      "load": [
+        3.72,
+        5.66,
+        9.05
+      ]
+    },
+    {
+      "text": "01:16:36 up 33 days,  1:21,  4 users,  load average: 7.46, 6.44, 9.04",
+      "load": [
+        7.46,
+        6.44,
+        9.04
+      ]
+    },
+    {
+      "text": "01:16:36 up 33 days,  1:21,  4 users,  load average: 7.46, 6.44, 9.04",
+      "load": [
+        7.46,
+        6.44,
+        9.04
+      ]
+    },
+    {
+      "text": "01:16:38 up 33 days,  1:21,  4 users,  load average: 7.10, 6.38, 9.01",
+      "load": [
+        7.1,
+        6.38,
+        9.01
+      ]
+    },
+    {
+      "text": "01:17:46 up 33 days,  1:22,  4 users,  load average: 7.82, 6.79, 8.97",
+      "load": [
+        7.82,
+        6.79,
+        8.97
+      ]
+    },
+    {
+      "text": "01:17:46 up 33 days,  1:22,  4 users,  load average: 7.82, 6.79, 8.97",
+      "load": [
+        7.82,
+        6.79,
+        8.97
+      ]
+    },
+    {
+      "text": "01:17:47 up 33 days,  1:22,  4 users,  load average: 7.44, 6.73, 8.94",
+      "load": [
+        7.44,
+        6.73,
+        8.94
+      ]
+    },
+    {
+      "text": "01:19:10 up 33 days,  1:23,  4 users,  load average: 7.92, 7.16, 8.91",
+      "load": [
+        7.92,
+        7.16,
+        8.91
+      ]
+    },
+    {
+      "text": "01:19:10 up 33 days,  1:23,  4 users,  load average: 7.92, 7.16, 8.91",
+      "load": [
+        7.92,
+        7.16,
+        8.91
+      ]
+    },
+    {
+      "text": "01:19:13 up 33 days,  1:23,  4 users,  load average: 7.37, 7.05, 8.87",
+      "load": [
+        7.37,
+        7.05,
+        8.87
+      ]
+    },
+    {
+      "text": "01:20:17 up 33 days,  1:24,  4 users,  load average: 7.60, 7.23, 8.81",
+      "load": [
+        7.6,
+        7.23,
+        8.81
+      ]
+    },
+    {
+      "text": "01:20:17 up 33 days,  1:24,  4 users,  load average: 7.60, 7.23, 8.81",
+      "load": [
+        7.6,
+        7.23,
+        8.81
+      ]
+    },
+    {
+      "text": "01:20:20 up 33 days,  1:24,  4 users,  load average: 7.60, 7.23, 8.81",
+      "load": [
+        7.6,
+        7.23,
+        8.81
+      ]
+    },
+    {
+      "text": "01:21:39 up 33 days,  1:26,  4 users,  load average: 7.63, 7.41, 8.75",
+      "load": [
+        7.63,
+        7.41,
+        8.75
+      ]
+    },
+    {
+      "text": "01:21:39 up 33 days,  1:26,  4 users,  load average: 7.63, 7.41, 8.75",
+      "load": [
+        7.63,
+        7.41,
+        8.75
+      ]
+    },
+    {
+      "text": "01:21:41 up 33 days,  1:26,  4 users,  load average: 7.63, 7.41, 8.75",
+      "load": [
+        7.63,
+        7.41,
+        8.75
+      ]
+    },
+    {
+      "text": "01:23:01 up 33 days,  1:27,  4 users,  load average: 7.83, 7.58, 8.70",
+      "load": [
+        7.83,
+        7.58,
+        8.7
+      ]
+    },
+    {
+      "text": "01:23:01 up 33 days,  1:27,  4 users,  load average: 7.83, 7.58, 8.70",
+      "load": [
+        7.83,
+        7.58,
+        8.7
+      ]
+    },
+    {
+      "text": "01:23:03 up 33 days,  1:27,  4 users,  load average: 7.44, 7.51, 8.66",
+      "load": [
+        7.44,
+        7.51,
+        8.66
+      ]
+    },
+    {
+      "text": "01:24:28 up 33 days,  1:29,  4 users,  load average: 8.68, 7.97, 8.73",
+      "load": [
+        8.68,
+        7.97,
+        8.73
+      ]
+    },
+    {
+      "text": "01:24:28 up 33 days,  1:29,  4 users,  load average: 8.68, 7.97, 8.73",
+      "load": [
+        8.68,
+        7.97,
+        8.73
+      ]
+    },
+    {
+      "text": "01:24:30 up 33 days,  1:29,  4 users,  load average: 8.68, 7.97, 8.73",
+      "load": [
+        8.68,
+        7.97,
+        8.73
+      ]
+    },
+    {
+      "text": "01:25:58 up 33 days,  1:30,  4 users,  load average: 8.55, 8.29, 8.79",
+      "load": [
+        8.55,
+        8.29,
+        8.79
+      ]
+    },
+    {
+      "text": "01:25:58 up 33 days,  1:30,  4 users,  load average: 8.55, 8.29, 8.79",
+      "load": [
+        8.55,
+        8.29,
+        8.79
+      ]
+    },
+    {
+      "text": "01:25:59 up 33 days,  1:30,  4 users,  load average: 8.55, 8.29, 8.79",
+      "load": [
+        8.55,
+        8.29,
+        8.79
+      ]
+    },
+    {
+      "text": "01:27:28 up 33 days,  1:32,  4 users,  load average: 9.52, 8.84, 8.95",
+      "load": [
+        9.52,
+        8.84,
+        8.95
+      ]
+    },
+    {
+      "text": "01:27:28 up 33 days,  1:32,  4 users,  load average: 9.52, 8.84, 8.95",
+      "load": [
+        9.52,
+        8.84,
+        8.95
+      ]
+    },
+    {
+      "text": "01:27:30 up 33 days,  1:32,  4 users,  load average: 9.52, 8.84, 8.95",
+      "load": [
+        9.52,
+        8.84,
+        8.95
+      ]
+    },
+    {
+      "text": "01:28:40 up 33 days,  1:33,  4 users,  load average: 10.28, 9.27, 9.09",
+      "load": [
+        10.28,
+        9.27,
+        9.09
+      ]
+    },
+    {
+      "text": "01:28:40 up 33 days,  1:33,  4 users,  load average: 10.28, 9.27, 9.09",
+      "load": [
+        10.28,
+        9.27,
+        9.09
+      ]
+    },
+    {
+      "text": "01:28:42 up 33 days,  1:33,  4 users,  load average: 10.28, 9.27, 9.09",
+      "load": [
+        10.28,
+        9.27,
+        9.09
+      ]
+    },
+    {
+      "text": "01:30:08 up 33 days,  1:34,  4 users,  load average: 8.64, 9.17, 9.08",
+      "load": [
+        8.64,
+        9.17,
+        9.08
+      ]
+    },
+    {
+      "text": "01:30:08 up 33 days,  1:34,  4 users,  load average: 8.64, 9.17, 9.08",
+      "load": [
+        8.64,
+        9.17,
+        9.08
+      ]
+    },
+    {
+      "text": "01:30:11 up 33 days,  1:34,  4 users,  load average: 8.64, 9.17, 9.08",
+      "load": [
+        8.64,
+        9.17,
+        9.08
+      ]
+    },
+    {
+      "text": "01:31:14 up 33 days,  1:35,  4 users,  load average: 7.83, 8.91, 9.00",
+      "load": [
+        7.83,
+        8.91,
+        9.0
+      ]
+    }
+  ]
+}

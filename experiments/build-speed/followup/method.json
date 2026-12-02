@@ -1,0 +1,11 @@
+{
+  "base_commit": "9db2e0ec7b8b5e3e78f594ef1b13f988524de8d8",
+  "baseline_creation": "git archive HEAD | tar -x -C .verification/bs-base",
+  "shader_compiler_sha256": "f1a5b91e55696d4e4f615b5d1cf524ac2636fc9a052dac6d568d448e2af86b39",
+  "shader_compiler_source": "core/tools/sokol-shdc/sokol-shdc",
+  "shader_compiler_baseline": "symlink to checked existing binary; no download",
+  "generated_shader_headers": "Preseeded from current checkout for M1, hashes in generated-shaders.json. M3 runs the normal standalone core shader-generation rules (TrussC_shaders_gen); no downloads.",
+  "m1": "Final: serial base/experiment alternating full then syntax, median of 3 per compiler; all five cases pinned to first allowed CPU0; no launcher/PCH/tracing. All initial unpinned samples retained separately because they had scheduling/load swings.",
+  "m3": "Median of 2 alternating configure + clean TrussC builds per arm, GCC13 RelWithDebInfo -j8, no launcher/PCH, unrestricted CPU set; a compiler tokens unchanged by later CI/comment-only cleanup; b/c/f exact final corrected source.",
+  "header_screen": "GCC 13 M1 with same forced-first header: text parsing vs .gch import, three pairs full/syntax; creation excluded. Proxy sensitivity, not a literal removal or strict bound. Format is parsed transitively through libstdc++ chrono_io.h; its separate screen is in header-cost-format.json. Regex is absent from M1 and private to httplib implementation."
+}

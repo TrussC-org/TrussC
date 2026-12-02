@@ -1,0 +1,27 @@
+[
+  {
+    "variant": "base",
+    "returncode": 0,
+    "output": "header state check: OK (182 finding(s), all allowlisted)"
+  },
+  {
+    "variant": "a",
+    "returncode": 0,
+    "output": "header state check: OK (33 finding(s), all allowlisted)"
+  },
+  {
+    "variant": "b",
+    "returncode": 0,
+    "output": "header state check: OK (182 finding(s), all allowlisted)"
+  },
+  {
+    "variant": "c",
+    "returncode": 0,
+    "output": "header state check: OK (182 finding(s), all allowlisted)"
+  },
+  {
+    "variant": "f",
+    "returncode": 0,
+    "output": "header state check: OK (33 finding(s), all allowlisted)"
+  }
+]

@@ -183,3 +183,6 @@ addons/CMakeLists.txt
 # Python bytecode
 __pycache__/
 *.pyc
+
+# Build-speed measurements are source/evidence, rather than a build tree.
+!/experiments/build-speed/

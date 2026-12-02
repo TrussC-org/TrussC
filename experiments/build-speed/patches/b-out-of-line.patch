@@ -1,0 +1,400 @@
+diff --git a/core/include/TrussC.h b/core/include/TrussC.h
+index e09b44c8e..640b474b7 100644
+--- a/core/include/TrussC.h
++++ b/core/include/TrussC.h
+@@ -2517,7 +2517,7 @@ namespace internal { void pumpAudioDiagnostics(); }
+ // the launcher's cleanup below can detach the App's audio hooks (#256).
+ class App;
+ namespace internal {
+-inline void detachAppAudio(App& app);
++void detachAppAudio(App& app);
+ }
+ 
+ namespace internal {
+diff --git a/core/include/tc/app/tcGlobal.cpp b/core/include/tc/app/tcGlobal.cpp
+index 8898ccb22..fd88fde38 100644
+--- a/core/include/tc/app/tcGlobal.cpp
++++ b/core/include/tc/app/tcGlobal.cpp
+@@ -4469,3 +4469,134 @@ bool ignoreFullscreenGeometry(WindowFullscreenPhase phase, WindowGeometryCall ca
+     return true;
+ }
+ }
++
++// Cold scene-graph construction/destruction; dispatch stays inline.
++namespace trussc {
++Node::Node() : instanceId_(internal::nextNodeInstanceId()) { internal::nodeCount()++; }
++Node::~Node() {
++    cancelAllAsyncTimers();  // stop + await any in-flight async callbacks
++    for (auto& [t, m] : mods_) m->onDestroy();  // mod cleanup on node destruction
++    internal::nodeCount()--;
++}
++}
++
++// Cold JSON serialization back end.
++namespace trussc {
++bool JsonWriteReflector::visit(const char* name, float& v) { if (want(name)) cur()[name] = v; return false; }
++
++bool JsonWriteReflector::visit(const char* name, int& v) { if (want(name)) cur()[name] = v; return false; }
++
++bool JsonWriteReflector::visit(const char* name, bool& v) { if (want(name)) cur()[name] = v; return false; }
++
++bool JsonWriteReflector::visit(const char* name, std::string& v) { if (want(name)) cur()[name] = v; return false; }
++
++bool JsonWriteReflector::visit(const char* name, Vec2& v) { if (want(name)) cur()[name] = Json::array({v.x, v.y}); return false; }
++
++bool JsonWriteReflector::visit(const char* name, Vec3& v) { if (want(name)) cur()[name] = Json::array({v.x, v.y, v.z}); return false; }
++
++bool JsonWriteReflector::visit(const char* name, Color& v) { if (want(name)) cur()[name] = Json::array({v.r, v.g, v.b, v.a}); return false; }
++
++bool JsonWriteReflector::visit(const char* name, int& v, const EnumLabelSpan& labels) {
++    if (!want(name)) return false;
++    if (labels.labels && v >= 0 && v < labels.count) {
++        cur()[name] = labels.labels[v];
++    } else {
++        cur()[name] = v;
++    }
++    return false;
++}
++
++void JsonWriteReflector::beginGroup(const char* name) {
++    Json& child = (cur()[name] = Json::object());
++    stack_.push_back(&child);
++    names_.push_back(name);
++}
++
++void JsonWriteReflector::endGroup() {
++    if (!stack_.empty()) stack_.pop_back();
++    if (!names_.empty()) names_.pop_back();
++}
++
++Json& JsonWriteReflector::cur() { return stack_.empty() ? members : *stack_.back(); }
++
++bool JsonWriteReflector::want(const char* name) {
++    if (!isDerived()) return true;
++    std::string path;
++    for (auto& g : names_) { path += g; path += '.'; }
++    derived.push_back(path + name);
++    return includeDerived;
++}
++
++bool JsonWriteReflector::visit(const char* name, HasTexture& v) {
++    // A save never carries images: only the live view does.
++    if (!includeDerived) return false;
++    const Texture& tex = v.getTexture();
++    Json info = Json::object();
++    info["width"] = tex.getWidth();
++    info["height"] = tex.getHeight();
++    info["format"] = internal::textureFormatName(tex);
++    info["allocated"] = tex.isAllocated();
++    cur()[name] = std::move(info);
++    return false;
++}
++}
++
++// Cold App lifecycle and audio-listener registration. Notification stays inline.
++namespace trussc {
++App::App() {
++    internal::requireAppConstruction(this);
++    // The audio hooks are not subscribed here: the audio thread could
++    // then call audioOut() before setup() has prepared its state, even
++    // before the derived constructor has finished. They are subscribed
++    // right after the first setup() returns (onSetupDone()), so an App
++    // that is never run gets no audio callbacks (#426).
++
++    // Not registered as a window's scene-graph root here: the root is
++    // held weakly (getRootNode()), and weak_from_this() is empty until
++    // the constructor returns. Whoever creates the App through a
++    // shared_ptr registers it: Window attachment for windowed Apps
++    // (runApp, hot reload and secondary windows), runHeadlessApp for
++    // the headless root.
++}
++
++App::~App() { internal::retireAppOwner(constructorTicket_.owner); }
++
++void App::onSetupDone() {
++    // Only a Window's root can end synchronously here. A descendant's
++    // setup must return through the live tree before the outer turn ends it.
++    if (getRootNode() == this && internal::processPendingQuit()) return;
++    internal::attachAppAudio(*this);
++    // The main App's setup() has now made its code grant (windowed or
++    // headless: both runners register this root before setup). Secondary apps
++    // and hot reload guests must not repeat process startup.
++    internal::AppOwnerScope process({});
++    mcp::internal::initializeMcp();
++    internal::finishFilesOpenedSetup(*this);
++}
++
++void App::onCleanupStart() {
++    Node::onCleanupStart();
++    internal::detachAppAudio(*this);
++}
++
++void App::onSetupStart() { internal::resolveDataPathRootOnce(); }
++
++void internal::attachAppAudio(App& app) {
++    if (app.cleanupCalled_) return;
++    if (!app.audioOutListener_.isConnected()) {
++        app.audioOutListener_ = AudioEngine::getInstance().audioOut.listen(
++            [&app](AudioOutBuffer& b) { app.audioOut(b); }, appAudioPriority);
++    }
++    if (!app.audioInListener_.isConnected()) {
++        app.audioInListener_ = AudioEngine::getInstance().audioIn.listen(
++            [&app](AudioInBuffer& b) { app.audioIn(b); }, appAudioPriority);
++    }
++}
++
++void internal::detachAppAudio(App& app) {
++    app.cleanupCalled_ = true;
++    app.audioOutListener_.disconnect();
++    app.audioInListener_.disconnect();
++    waitForAudioCallbacksNoTimeout();
++}
++}
+diff --git a/core/include/tc/gpu/tcHasTexture.h b/core/include/tc/gpu/tcHasTexture.h
+index 28a983e0c..4245007f0 100644
+--- a/core/include/tc/gpu/tcHasTexture.h
++++ b/core/include/tc/gpu/tcHasTexture.h
+@@ -98,19 +98,4 @@ public:
+     }
+ };
+ 
+-// The JSON writer's image channel (declared in tcJsonReflect.h, which comes
+-// before Texture): nothing in a save, an info object in the live view.
+-inline bool JsonWriteReflector::visit(const char* name, HasTexture& v) {
+-    // A save never carries images: only the live view does.
+-    if (!includeDerived) return false;
+-    const Texture& tex = v.getTexture();
+-    Json info = Json::object();
+-    info["width"] = tex.getWidth();
+-    info["height"] = tex.getHeight();
+-    info["format"] = internal::textureFormatName(tex);
+-    info["allocated"] = tex.isAllocated();
+-    cur()[name] = std::move(info);
+-    return false;
+-}
+-
+ } // namespace trussc
+diff --git a/core/include/tc/utils/tcJsonReflect.h b/core/include/tc/utils/tcJsonReflect.h
+index 737ff6de6..d3fcf123c 100644
+--- a/core/include/tc/utils/tcJsonReflect.h
++++ b/core/include/tc/utils/tcJsonReflect.h
+@@ -65,57 +65,36 @@ struct JsonWriteReflector : Reflector {
+     // '.'), whether or not they were written.
+     std::vector<std::string> derived;
+ 
+-    bool visit(const char* name, float& v) override { if (want(name)) cur()[name] = v; return false; }
+-    bool visit(const char* name, int& v) override { if (want(name)) cur()[name] = v; return false; }
+-    bool visit(const char* name, bool& v) override { if (want(name)) cur()[name] = v; return false; }
+-    bool visit(const char* name, std::string& v) override { if (want(name)) cur()[name] = v; return false; }
+-    bool visit(const char* name, Vec2& v) override { if (want(name)) cur()[name] = Json::array({v.x, v.y}); return false; }
+-    bool visit(const char* name, Vec3& v) override { if (want(name)) cur()[name] = Json::array({v.x, v.y, v.z}); return false; }
+-    bool visit(const char* name, Color& v) override { if (want(name)) cur()[name] = Json::array({v.r, v.g, v.b, v.a}); return false; }
++    bool visit(const char* name, float& v) override;
++    bool visit(const char* name, int& v) override;
++    bool visit(const char* name, bool& v) override;
++    bool visit(const char* name, std::string& v) override;
++    bool visit(const char* name, Vec2& v) override;
++    bool visit(const char* name, Vec3& v) override;
++    bool visit(const char* name, Color& v) override;
+ 
+     // Image values: info object in the live view, nothing in a save. Defined
+-    // in tcHasTexture.h, where HasTexture is complete.
++    // in tcGlobal.cpp, where HasTexture is complete.
+     bool visit(const char* name, HasTexture& v) override;
+ 
+     // Enums encode as their label string (readable dumps); out-of-range values
+     // fall back to the raw int.
+-    bool visit(const char* name, int& v, const EnumLabelSpan& labels) override {
+-        if (!want(name)) return false;
+-        if (labels.labels && v >= 0 && v < labels.count) {
+-            cur()[name] = labels.labels[v];
+-        } else {
+-            cur()[name] = v;
+-        }
+-        return false;
+-    }
++    bool visit(const char* name, int& v, const EnumLabelSpan& labels) override;
+ 
+     // A composite member nests into its own object. Subsequent visits land in
+     // the child until endGroup(). We only ever add keys to the deepest open
+     // object, so the parent pointers on the stack stay valid.
+-    void beginGroup(const char* name) override {
+-        Json& child = (cur()[name] = Json::object());
+-        stack_.push_back(&child);
+-        names_.push_back(name);
+-    }
+-    void endGroup() override {
+-        if (!stack_.empty()) stack_.pop_back();
+-        if (!names_.empty()) names_.pop_back();
+-    }
++    void beginGroup(const char* name) override;
++    void endGroup() override;
+ 
+ private:
+     std::vector<Json*> stack_;
+     std::vector<std::string> names_;   // open group names (member paths)
+-    Json& cur() { return stack_.empty() ? members : *stack_.back(); }
++    Json& cur();
+ 
+     // Whether to write this value: records derived ones, writes them only
+     // when includeDerived is set.
+-    bool want(const char* name) {
+-        if (!isDerived()) return true;
+-        std::string path;
+-        for (auto& g : names_) { path += g; path += '.'; }
+-        derived.push_back(path + name);
+-        return includeDerived;
+-    }
++    bool want(const char* name);
+ };
+ 
+ // ---------------------------------------------------------------------------
+diff --git a/core/include/tcBaseApp.h b/core/include/tcBaseApp.h
+index f726fe164..e9e180021 100644
+--- a/core/include/tcBaseApp.h
++++ b/core/include/tcBaseApp.h
+@@ -32,13 +32,12 @@ inline void exitApp(int code);
+ 
+ namespace internal {
+ // Subscribes the App's audioOut() / audioIn() hooks, right after its first
+-// setup() has returned (App::onSetupDone(), #426). Defined below the App
+-// class.
+-inline void attachAppAudio(App& app);
++// setup() has returned (App::onSetupDone(), #426). Defined in tcGlobal.cpp.
++void attachAppAudio(App& app);
+ // Detach and wait wherever the framework lets an App go (exit, hot reload,
+ // closing a secondary window): after exit(), before cleanup() (#698).
+-// Defined below the App class.
+-inline void detachAppAudio(App& app);
++// Defined in tcGlobal.cpp.
++void detachAppAudio(App& app);
+ // True once the framework has begun the App's cleanup (#698): Window::setApp()
+ // refuses such an App. Defined below the App class.
+ inline bool appRanCleanup(const App& app);
+@@ -62,23 +61,9 @@ constexpr int appAudioPriority = audio::priority::Generator - 1;
+ 
+ class App : public RectNode {
+ public:
+-    App() {
+-        internal::requireAppConstruction(this);
+-        // The audio hooks are not subscribed here: the audio thread could
+-        // then call audioOut() before setup() has prepared its state, even
+-        // before the derived constructor has finished. They are subscribed
+-        // right after the first setup() returns (onSetupDone()), so an App
+-        // that is never run gets no audio callbacks (#426).
+-
+-        // Not registered as a window's scene-graph root here: the root is
+-        // held weakly (getRootNode()), and weak_from_this() is empty until
+-        // the constructor returns. Whoever creates the App through a
+-        // shared_ptr registers it: Window attachment for windowed Apps
+-        // (runApp, hot reload and secondary windows), runHeadlessApp for
+-        // the headless root.
+-    }
++    App();
+ 
+-    ~App() override { internal::retireAppOwner(constructorTicket_.owner); }
++    ~App() override;
+ 
+     // -------------------------------------------------------------------------
+     // Size (synchronized with window)
+@@ -336,30 +321,16 @@ private:
+ 
+     // Node's post-setup hook: subscribe audioOut() / audioIn() now that the
+     // first setup() has returned (#426). final: apps override setup().
+-    void onSetupDone() final {
+-        // Only a Window's root can end synchronously here. A descendant's
+-        // setup must return through the live tree before the outer turn ends it.
+-        if (getRootNode() == this && internal::processPendingQuit()) return;
+-        internal::attachAppAudio(*this);
+-        // The main App's setup() has now made its code grant (windowed or
+-        // headless: both runners register this root before setup). Secondary apps
+-        // and hot reload guests must not repeat process startup.
+-        internal::AppOwnerScope process({});
+-        mcp::internal::initializeMcp();
+-        internal::finishFilesOpenedSetup(*this);
+-    }
++    void onSetupDone() final;
+ 
+     // Node's pre-cleanup hook: an App added as a child ends with its
+     // subtree's cleanupTree(), so its audio hooks are detached there too.
+-    void onCleanupStart() final {
+-        Node::onCleanupStart();
+-        internal::detachAppAudio(*this);
+-    }
++    void onCleanupStart() final;
+ 
+     // Node's pre-setup hook: resolve the data path root before setup() runs,
+     // not in _setup_cb (on iOS the executable path may not be available that
+     // early). getDataPath() also resolves it on first use from any thread.
+-    void onSetupStart() final { internal::resolveDataPathRootOnce(); }
++    void onSetupStart() final;
+ 
+     // Framework lifecycle, next to Node's setupCalled_: true once the
+     // framework has begun teardown, before running cleanup()
+@@ -488,47 +459,6 @@ public:
+ };
+ 
+ namespace internal {
+-// Subscribe the App's audioOut / audioIn hooks to the AudioEngine. Runs once,
+-// from App::onSetupDone(), right after the App's first setup() has returned:
+-// internal::setupNodeOnce() runs it on the App's first update or draw (the
+-// main App, a secondary window's App, every hot reload generation) and in
+-// runHeadlessApp(). So the audio thread
+-// never runs them before or during setup(). They run at appAudioPriority,
+-// ahead of the default-priority listeners setup() may have subscribed first,
+-// as when the App constructor subscribed them. Idempotent (a hook already
+-// subscribed is kept as it is, not re-subscribed), and a no-op once the App's
+-// lifecycle has ended (detachAppAudio()): an App runs once, its hooks are
+-// never subscribed again. Main thread.
+-inline void attachAppAudio(App& app) {
+-    if (app.cleanupCalled_) return;
+-    if (!app.audioOutListener_.isConnected()) {
+-        app.audioOutListener_ = AudioEngine::getInstance().audioOut.listen(
+-            [&app](AudioOutBuffer& b) { app.audioOut(b); }, appAudioPriority);
+-    }
+-    if (!app.audioInListener_.isConnected()) {
+-        app.audioInListener_ = AudioEngine::getInstance().audioIn.listen(
+-            [&app](AudioInBuffer& b) { app.audioIn(b); }, appAudioPriority);
+-    }
+-}
+-
+-// Detach the App's audioOut / audioIn hooks, then wait for a callback that is
+-// already running on the audio thread (Event does not wait on disconnect).
+-// Afterwards nothing on the audio thread reaches the App, so it can be
+-// cleaned up and destroyed. The wait has no time limit: a listener that never returns hangs
+-// the teardown (with an error in the log after one second) instead of
+-// letting the App be destroyed under it. Main thread; returns at once when no
+-// audio is running.
+-//
+-// Every framework path calls it before cleanup(), so it also records that
+-// the App's lifecycle ended: Window::setApp() refuses it from then on, and
+-// its hooks are never subscribed again.
+-inline void detachAppAudio(App& app) {
+-    app.cleanupCalled_ = true;
+-    app.audioOutListener_.disconnect();
+-    app.audioInListener_.disconnect();
+-    waitForAudioCallbacksNoTimeout();
+-}
+-
+ inline bool appRanCleanup(const App& app) {
+     return app.cleanupCalled_;
+ }
+diff --git a/core/include/tcNode.h b/core/include/tcNode.h
+index 0c84c9bd8..61721c43e 100644
+--- a/core/include/tcNode.h
++++ b/core/include/tcNode.h
+@@ -154,12 +154,8 @@ public:
+     using Ptr = std::shared_ptr<Node>;
+     using WeakPtr = std::weak_ptr<Node>;
+ 
+-    Node() : instanceId_(internal::nextNodeInstanceId()) { internal::nodeCount()++; }
+-    virtual ~Node() {
+-        cancelAllAsyncTimers();  // stop + await any in-flight async callbacks
+-        for (auto& [t, m] : mods_) m->onDestroy();  // mod cleanup on node destruction
+-        internal::nodeCount()--;
+-    }
++    Node();
++    virtual ~Node();
+ 
+     // -------------------------------------------------------------------------
+     // Lifecycle (overridable)

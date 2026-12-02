@@ -1,0 +1,3199 @@
+[
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/cli/trusscli",
+      "update",
+      "-p",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/examples/templates/emptyExample",
+      "--tc-root",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b",
+      "--ide",
+      "cmake"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5",
+    "returncode": 0,
+    "seconds": 0.04599954979494214,
+    "project": "examples/templates/emptyExample",
+    "stage": "update"
+  },
+  {
+    "command": [
+      "cmake",
+      "-S",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/examples/templates/emptyExample",
+      "-B",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/examples/templates/emptyExample/build-linux",
+      "-DCMAKE_BUILD_TYPE=Release",
+      "-DCMAKE_CXX_FLAGS_RELEASE=-O2 -DNDEBUG",
+      "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+      "-DFETCHCONTENT_FULLY_DISCONNECTED=ON",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/emptyExample",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/emptyExample",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/emptyExample",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/emptyExample",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/emptyExample"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5",
+    "returncode": 0,
+    "seconds": 2.061812967993319,
+    "project": "examples/templates/emptyExample",
+    "stage": "configure"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/cli/trusscli",
+      "build",
+      "-p",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/examples/templates/emptyExample",
+      "--release",
+      "-j",
+      "8",
+      "--verbose"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5",
+    "returncode": 2,
+    "seconds": 114.34862493583933,
+    "project": "examples/templates/emptyExample",
+    "stage": "build"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/cli/trusscli",
+      "update",
+      "-p",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/examples/graphics/colorExample",
+      "--tc-root",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b",
+      "--ide",
+      "cmake"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5",
+    "returncode": 0,
+    "seconds": 0.051878455094993114,
+    "project": "examples/graphics/colorExample",
+    "stage": "update"
+  },
+  {
+    "command": [
+      "cmake",
+      "-S",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/examples/graphics/colorExample",
+      "-B",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/examples/graphics/colorExample/build-linux",
+      "-DCMAKE_BUILD_TYPE=Release",
+      "-DCMAKE_CXX_FLAGS_RELEASE=-O2 -DNDEBUG",
+      "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+      "-DFETCHCONTENT_FULLY_DISCONNECTED=ON",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/colorExample",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/colorExample",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/colorExample",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/colorExample",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/colorExample"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5",
+    "returncode": 0,
+    "seconds": 1.6409984538331628,
+    "project": "examples/graphics/colorExample",
+    "stage": "configure"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/cli/trusscli",
+      "build",
+      "-p",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/examples/graphics/colorExample",
+      "--release",
+      "-j",
+      "8",
+      "--verbose"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5",
+    "returncode": 2,
+    "seconds": 85.884782071691,
+    "project": "examples/graphics/colorExample",
+    "stage": "build"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/cli/trusscli",
+      "update",
+      "-p",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/examples/events/eventsExample",
+      "--tc-root",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b",
+      "--ide",
+      "cmake"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5",
+    "returncode": 0,
+    "seconds": 0.06809375807642937,
+    "project": "examples/events/eventsExample",
+    "stage": "update"
+  },
+  {
+    "command": [
+      "cmake",
+      "-S",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/examples/events/eventsExample",
+      "-B",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/examples/events/eventsExample/build-linux",
+      "-DCMAKE_BUILD_TYPE=Release",
+      "-DCMAKE_CXX_FLAGS_RELEASE=-O2 -DNDEBUG",
+      "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+      "-DFETCHCONTENT_FULLY_DISCONNECTED=ON",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/eventsExample",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/eventsExample",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/eventsExample",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/eventsExample",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/eventsExample"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5",
+    "returncode": 0,
+    "seconds": 2.200894162990153,
+    "project": "examples/events/eventsExample",
+    "stage": "configure"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/cli/trusscli",
+      "build",
+      "-p",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/examples/events/eventsExample",
+      "--release",
+      "-j",
+      "8",
+      "--verbose"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5",
+    "returncode": 2,
+    "seconds": 21.846733022015542,
+    "project": "examples/events/eventsExample",
+    "stage": "build"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/cli/trusscli",
+      "update",
+      "-p",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/examples/input_output/jsonXmlExample",
+      "--tc-root",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b",
+      "--ide",
+      "cmake"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5",
+    "returncode": 0,
+    "seconds": 0.07615463994443417,
+    "project": "examples/input_output/jsonXmlExample",
+    "stage": "update"
+  },
+  {
+    "command": [
+      "cmake",
+      "-S",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/examples/input_output/jsonXmlExample",
+      "-B",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/examples/input_output/jsonXmlExample/build-linux",
+      "-DCMAKE_BUILD_TYPE=Release",
+      "-DCMAKE_CXX_FLAGS_RELEASE=-O2 -DNDEBUG",
+      "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+      "-DFETCHCONTENT_FULLY_DISCONNECTED=ON",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/jsonXmlExample",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/jsonXmlExample",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/jsonXmlExample",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/jsonXmlExample",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/jsonXmlExample"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5",
+    "returncode": 0,
+    "seconds": 2.1169725880026817,
+    "project": "examples/input_output/jsonXmlExample",
+    "stage": "configure"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/cli/trusscli",
+      "build",
+      "-p",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/examples/input_output/jsonXmlExample",
+      "--release",
+      "-j",
+      "8",
+      "--verbose"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5",
+    "returncode": 0,
+    "seconds": 91.95077831717208,
+    "project": "examples/input_output/jsonXmlExample",
+    "stage": "build"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/cli/trusscli",
+      "update",
+      "-p",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/examples/tests/HotReloadFallback",
+      "--tc-root",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b",
+      "--ide",
+      "cmake"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5",
+    "returncode": 0,
+    "seconds": 0.05142679996788502,
+    "project": "examples/tests/HotReloadFallback",
+    "stage": "update"
+  },
+  {
+    "command": [
+      "cmake",
+      "-S",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/examples/tests/HotReloadFallback",
+      "-B",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/examples/tests/HotReloadFallback/build-linux",
+      "-DCMAKE_BUILD_TYPE=Release",
+      "-DCMAKE_CXX_FLAGS_RELEASE=-O2 -DNDEBUG",
+      "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+      "-DFETCHCONTENT_FULLY_DISCONNECTED=ON",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/HotReloadFallback",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/HotReloadFallback",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/HotReloadFallback",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/HotReloadFallback",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/HotReloadFallback"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5",
+    "returncode": 0,
+    "seconds": 2.0061312774196267,
+    "project": "examples/tests/HotReloadFallback",
+    "stage": "configure"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/cli/trusscli",
+      "build",
+      "-p",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/examples/tests/HotReloadFallback",
+      "--release",
+      "-j",
+      "8",
+      "--verbose"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5",
+    "returncode": 0,
+    "seconds": 44.2011342193,
+    "project": "examples/tests/HotReloadFallback",
+    "stage": "build"
+  },
+  {
+    "stage": "probe-build",
+    "kind": "reload",
+    "compile_command": [
+      "g++-13",
+      "-DCPPHTTPLIB_LISTEN_BACKLOG=32",
+      "-DSOKOL_GLCORE",
+      "-DTC_VERSION_LINKED",
+      "-I/home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/bs-b/core/build-linux/generated",
+      "-I/usr/include/gtk-3.0",
+      "-I/usr/include/pango-1.0",
+      "-I/usr/include/glib-2.0",
+      "-I/usr/lib/x86_64-linux-gnu/glib-2.0/include",
+      "-I/usr/include/harfbuzz",
+      "-I/usr/include/freetype2",
+      "-I/usr/include/libpng16",
+      "-I/usr/include/libmount",
+      "-I/usr/include/blkid",
+      "-I/usr/include/fribidi",
+      "-I/usr/include/cairo",
+      "-I/usr/include/pixman-1",
+      "-I/usr/include/gdk-pixbuf-2.0",
+      "-I/usr/include/webp",
+      "-I/usr/include/gio-unix-2.0",
+      "-I/usr/include/atk-1.0",
+      "-I/usr/include/at-spi2-atk/2.0",
+      "-I/usr/include/at-spi-2.0",
+      "-I/usr/include/dbus-1.0",
+      "-I/usr/lib/x86_64-linux-gnu/dbus-1.0/include",
+      "-I/usr/include/gstreamer-1.0",
+      "-I/usr/include/orc-0.4",
+      "-I/home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/bs-b/core/include/tc/gpu/shaders",
+      "-isystem",
+      "/home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/bs-b/core/include",
+      "-isystem",
+      "/home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/bs-b/core/include/sokol",
+      "-g",
+      "-DNDEBUG",
+      "-std=gnu++20",
+      "-O2",
+      "-c",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/experiments/build-speed/followup/reload_probe.cpp",
+      "-o",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/reload.o"
+    ],
+    "link_command": [
+      "/usr/bin/c++",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/reload.o",
+      "-O2",
+      "-g",
+      "-DNDEBUG",
+      "-Wl,--export-dynamic",
+      "-rdynamic",
+      "-Wl,--whole-archive",
+      "/home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/bs-b/core/build-linux/libTrussC.a",
+      "-Wl,--no-whole-archive",
+      "-rdynamic",
+      "/home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/bs-b/core/build-linux/libTrussC.a",
+      "/usr/lib/x86_64-linux-gnu/libjpeg.so",
+      "/usr/lib/x86_64-linux-gnu/libSM.so",
+      "/usr/lib/x86_64-linux-gnu/libICE.so",
+      "/usr/lib/x86_64-linux-gnu/libX11.so",
+      "/usr/lib/x86_64-linux-gnu/libXext.so",
+      "/usr/lib/x86_64-linux-gnu/libXi.so",
+      "/usr/lib/x86_64-linux-gnu/libXcursor.so",
+      "/usr/lib/x86_64-linux-gnu/libOpenGL.so",
+      "/usr/lib/x86_64-linux-gnu/libGLX.so",
+      "/usr/lib/x86_64-linux-gnu/libGLU.so",
+      "-lgtk-3",
+      "-lgdk-3",
+      "-lz",
+      "-lpangocairo-1.0",
+      "-lpango-1.0",
+      "-lharfbuzz",
+      "-latk-1.0",
+      "-lcairo-gobject",
+      "-lcairo",
+      "-lgdk_pixbuf-2.0",
+      "-lgio-2.0",
+      "-lgobject-2.0",
+      "-lglib-2.0",
+      "-lavcodec",
+      "-lavformat",
+      "-lswscale",
+      "-lavutil",
+      "-lswresample",
+      "-lgstapp-1.0",
+      "-lgstaudio-1.0",
+      "-lgstbase-1.0",
+      "-lgstreamer-1.0",
+      "-lgobject-2.0",
+      "-lglib-2.0",
+      "-lavcodec",
+      "-lavformat",
+      "-lswscale",
+      "-lavutil",
+      "-lswresample",
+      "-lgstapp-1.0",
+      "-lgstaudio-1.0",
+      "-lgstbase-1.0",
+      "-lgstreamer-1.0",
+      "-lfontconfig",
+      "-lfreetype",
+      "-lpthread",
+      "-ldl",
+      "-o",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/reload"
+    ]
+  },
+  {
+    "stage": "reload-probe",
+    "returncode": 0,
+    "seconds": 0.0811065947636962,
+    "output": "generation 0: RTLD_NOW / create / JSON / destroy / dlclose passed\ngeneration 1: RTLD_NOW / create / JSON / destroy / dlclose passed\ngeneration 2: RTLD_NOW / create / JSON / destroy / dlclose passed\n"
+  },
+  {
+    "command": [
+      "cmake",
+      "--build",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/examples/tests/HotReloadFallback/build-linux",
+      "--target",
+      "guest",
+      "--parallel",
+      "8"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5",
+    "returncode": 0,
+    "seconds": 8.410403434652835,
+    "project": "examples/tests/HotReloadFallback",
+    "stage": "guest-rebuild"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/cli/trusscli",
+      "update",
+      "-p",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests",
+      "--tc-root",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b",
+      "--ide",
+      "cmake"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5",
+    "returncode": 0,
+    "seconds": 0.07091287896037102,
+    "project": "core/tests/allCoreTests",
+    "stage": "update"
+  },
+  {
+    "command": [
+      "cmake",
+      "-S",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests",
+      "-B",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/build-linux",
+      "-DCMAKE_BUILD_TYPE=Release",
+      "-DCMAKE_CXX_FLAGS_RELEASE=-O2 -DNDEBUG",
+      "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+      "-DFETCHCONTENT_FULLY_DISCONNECTED=ON",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/allCoreTests",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/allCoreTests",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/allCoreTests",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/allCoreTests",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/allCoreTests"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5",
+    "returncode": 0,
+    "seconds": 2.532851185183972,
+    "project": "core/tests/allCoreTests",
+    "stage": "configure"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/cli/trusscli",
+      "build",
+      "-p",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests",
+      "--release",
+      "-j",
+      "8",
+      "--verbose"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5",
+    "returncode": 0,
+    "seconds": 765.8811247828417,
+    "project": "core/tests/allCoreTests",
+    "stage": "build"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "aacDecode"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/aacDecode",
+    "returncode": 0,
+    "seconds": 0.4279280127957463,
+    "test": "aacDecode",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "angleUnits"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/angleUnits",
+    "returncode": 0,
+    "seconds": 0.04411244671791792,
+    "test": "angleUnits",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "appAudioAttach"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/appAudioAttach",
+    "returncode": 0,
+    "seconds": 0.7261226819828153,
+    "test": "appAudioAttach",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "appAudioTeardown"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/appAudioTeardown",
+    "returncode": 0,
+    "seconds": 0.19883385067805648,
+    "test": "appAudioTeardown",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "appCancellationLifetime"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/appCancellationLifetime",
+    "returncode": 0,
+    "seconds": 0.050094746984541416,
+    "test": "appCancellationLifetime",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "appEventDelivery"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/appEventDelivery",
+    "returncode": 0,
+    "seconds": 0.041060423012822866,
+    "test": "appEventDelivery",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "appRoot"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/appRoot",
+    "returncode": 0,
+    "seconds": 0.043551632203161716,
+    "test": "appRoot",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "appSetSize"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/appSetSize",
+    "returncode": 0,
+    "seconds": 0.02619830286130309,
+    "test": "appSetSize",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "asyncDialogRunToken"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/asyncDialogRunToken",
+    "returncode": 0,
+    "seconds": 0.026253147050738335,
+    "test": "asyncDialogRunToken",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "asyncDialogs"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/asyncDialogs",
+    "returncode": 0,
+    "seconds": 0.047749683260917664,
+    "test": "asyncDialogs",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "asyncLoads"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/asyncLoads",
+    "returncode": 0,
+    "seconds": 0.039821390993893147,
+    "test": "asyncLoads",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "asyncLoadsWeb"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/asyncLoadsWeb",
+    "returncode": 0,
+    "seconds": 0.02844470227137208,
+    "test": "asyncLoadsWeb",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "asyncScreenshotMic"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/asyncScreenshotMic",
+    "returncode": 0,
+    "seconds": 0.16645764093846083,
+    "test": "asyncScreenshotMic",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "asyncScreenshotMicWeb"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/asyncScreenshotMicWeb",
+    "returncode": 0,
+    "seconds": 0.025424793362617493,
+    "declared_skip": "SKIP: Web canvas/DOM/permission mocks run under Node",
+    "test": "asyncScreenshotMicWeb",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "asyncTimerPrecision"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/asyncTimerPrecision",
+    "returncode": 0,
+    "seconds": 2.0255753938108683,
+    "test": "asyncTimerPrecision",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "audioDecodeBounds"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/audioDecodeBounds",
+    "returncode": 0,
+    "seconds": 3.4673669929616153,
+    "test": "audioDecodeBounds",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "audioDefaultDevice"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/audioDefaultDevice",
+    "returncode": 0,
+    "seconds": 0.3777942401356995,
+    "test": "audioDefaultDevice",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "audioDeviceListing"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/audioDeviceListing",
+    "returncode": 0,
+    "seconds": 0.06751990504562855,
+    "test": "audioDeviceListing",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "audioHealth"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/audioHealth",
+    "returncode": 0,
+    "seconds": 0.5267823319882154,
+    "test": "audioHealth",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "audioInDelivery"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/audioInDelivery",
+    "returncode": 0,
+    "seconds": 3.0402880921028554,
+    "test": "audioInDelivery",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "audioListenerTeardown"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/audioListenerTeardown",
+    "returncode": 0,
+    "seconds": 11.362060727085918,
+    "test": "audioListenerTeardown",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "audioOutputPolicy"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/audioOutputPolicy",
+    "returncode": 0,
+    "seconds": 0.043164020869880915,
+    "test": "audioOutputPolicy",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "audioRecorderWav"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/audioRecorderWav",
+    "returncode": 0,
+    "seconds": 0.5905113220214844,
+    "test": "audioRecorderWav",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "bitmapStringBounds"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/bitmapStringBounds",
+    "returncode": 0,
+    "seconds": 0.044710869900882244,
+    "test": "bitmapStringBounds",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "captureAdmission"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/captureAdmission",
+    "returncode": 0,
+    "seconds": 0.04472754988819361,
+    "test": "captureAdmission",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "captureSubmission"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/captureSubmission",
+    "returncode": 0,
+    "seconds": 0.04040420986711979,
+    "declared_skip": "SKIP: use --gpu-check with a display (Xvfb supported)",
+    "test": "captureSubmission",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "circleResolution"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/circleResolution",
+    "returncode": 0,
+    "seconds": 0.04182849219068885,
+    "test": "circleResolution",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "clipSpace"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/clipSpace",
+    "returncode": 0,
+    "seconds": 0.043997811153531075,
+    "test": "clipSpace",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "computeBuffer"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/computeBuffer",
+    "returncode": 0,
+    "seconds": 0.6630602390505373,
+    "test": "computeBuffer",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "computeImage"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/computeImage",
+    "returncode": 0,
+    "seconds": 0.06036965688690543,
+    "test": "computeImage",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "consoleBuildBounds"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/consoleBuildBounds",
+    "returncode": 0,
+    "seconds": 4.70159297529608,
+    "test": "consoleBuildBounds",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "consoleExit"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/consoleExit",
+    "returncode": 0,
+    "seconds": 0.043173145968467,
+    "test": "consoleExit",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "consoleUtf8"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/consoleUtf8",
+    "returncode": 0,
+    "seconds": 0.04212881997227669,
+    "declared_skip": "SKIP: console code pages require Windows",
+    "test": "consoleUtf8",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "cubemapUpload"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/cubemapUpload",
+    "returncode": 0,
+    "seconds": 0.043757563922554255,
+    "declared_skip": "SKIP: cubemapUpload needs --gpu-check on Linux with a display",
+    "test": "cubemapUpload",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "customBlend"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/customBlend",
+    "returncode": 0,
+    "seconds": 0.07019252609461546,
+    "test": "customBlend",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "dataPathWrites"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/dataPathWrites",
+    "returncode": 0,
+    "seconds": 0.057535067200660706,
+    "test": "dataPathWrites",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "deviceLost"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/deviceLost",
+    "returncode": 0,
+    "seconds": 0.04491581907495856,
+    "test": "deviceLost",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "documentImports"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/documentImports",
+    "returncode": 0,
+    "seconds": 0.3932274621911347,
+    "test": "documentImports",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "eglWindowSurfaces"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/eglWindowSurfaces",
+    "returncode": 0,
+    "seconds": 0.04525224259123206,
+    "declared_skip": "SKIP: eglWindowSurfaces needs GLES3 Linux X11 and --display",
+    "test": "eglWindowSurfaces",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "entryStacks"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/entryStacks",
+    "returncode": 0,
+    "seconds": 0.07096290402114391,
+    "test": "entryStacks",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "eventDefaultPriority"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/eventDefaultPriority",
+    "returncode": 0,
+    "seconds": 0.051732327323406935,
+    "test": "eventDefaultPriority",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "eventDispatchD"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/eventDispatchD",
+    "returncode": 0,
+    "seconds": 0.10217498615384102,
+    "test": "eventDispatchD",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "eventRemovalDuringNotify"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/eventRemovalDuringNotify",
+    "returncode": 0,
+    "seconds": 0.045574548188596964,
+    "test": "eventRemovalDuringNotify",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "extensionCase"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/extensionCase",
+    "returncode": 0,
+    "seconds": 0.1282127215526998,
+    "test": "extensionCase",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "externalMainDelivery"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/externalMainDelivery",
+    "returncode": -11,
+    "seconds": 20.302867881022394,
+    "test": "externalMainDelivery",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "fboReadPixels"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/fboReadPixels",
+    "returncode": 0,
+    "seconds": 0.041394507978111506,
+    "test": "fboReadPixels",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "fboReadback"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/fboReadback",
+    "returncode": 0,
+    "seconds": 0.04142082901671529,
+    "declared_skip": "SKIP: fboReadback needs --gpu-check and a display",
+    "test": "fboReadback",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "fboStack"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/fboStack",
+    "returncode": 0,
+    "seconds": 0.04059976898133755,
+    "declared_skip": "SKIP: fboStack needs --gpu-check and a display",
+    "test": "fboStack",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "fboWindowContext"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/fboWindowContext",
+    "returncode": 0,
+    "seconds": 0.040758391842246056,
+    "declared_skip": "SKIP: fboWindowContext needs --gpu-check and a display",
+    "test": "fboWindowContext",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "fftBezierBase64"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/fftBezierBase64",
+    "returncode": 0,
+    "seconds": 0.361501885112375,
+    "test": "fftBezierBase64",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "filePath"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/filePath",
+    "returncode": 0,
+    "seconds": 0.05635510990396142,
+    "test": "filePath",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "fileSave"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/fileSave",
+    "returncode": 0,
+    "seconds": 0.041756334248930216,
+    "test": "fileSave",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "filesOpened"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/filesOpened",
+    "returncode": 0,
+    "seconds": 0.05207550199702382,
+    "test": "filesOpened",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "fixedStepWarnings"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/fixedStepWarnings",
+    "returncode": 0,
+    "seconds": 0.04129085596650839,
+    "test": "fixedStepWarnings",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "fontAtlasLimit"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/fontAtlasLimit",
+    "returncode": 0,
+    "seconds": 0.21295016212388873,
+    "test": "fontAtlasLimit",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "fontAtlasR8"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/fontAtlasR8",
+    "returncode": 0,
+    "seconds": 0.06659338809549809,
+    "test": "fontAtlasR8",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "fontFaceIndex"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/fontFaceIndex",
+    "returncode": 0,
+    "seconds": 0.14104724396020174,
+    "test": "fontFaceIndex",
+    "stage": "run"
+  },
+  {
+    "test": "fontSfntCheck",
+    "returncode": "skipped: daily-only",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "fontValign"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/fontValign",
+    "returncode": 0,
+    "seconds": 0.04513814207166433,
+    "test": "fontValign",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "frameTiming"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/frameTiming",
+    "returncode": 0,
+    "seconds": 8.853490548674017,
+    "test": "frameTiming",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "glyphBatch"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/glyphBatch",
+    "returncode": 0,
+    "seconds": 0.039711226243525743,
+    "test": "glyphBatch",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "grabberFormatSelect"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/grabberFormatSelect",
+    "returncode": 0,
+    "seconds": 0.040617134887725115,
+    "test": "grabberFormatSelect",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "headlessDpi"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/headlessDpi",
+    "returncode": 0,
+    "seconds": 0.04211714677512646,
+    "test": "headlessDpi",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "headlessEvents"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/headlessEvents",
+    "returncode": 1,
+    "seconds": 10.071867887862027,
+    "test": "headlessEvents",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "headlessExit"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/headlessExit",
+    "returncode": 0,
+    "seconds": 0.06468692934140563,
+    "test": "headlessExit",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "headlessImage"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/headlessImage",
+    "returncode": 0,
+    "seconds": 0.04522771015763283,
+    "test": "headlessImage",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "healthPrivateBytes"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/healthPrivateBytes",
+    "returncode": 1,
+    "seconds": 0.1200917698442936,
+    "test": "healthPrivateBytes",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "hotReloadDiagnostics"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/hotReloadDiagnostics",
+    "returncode": 0,
+    "seconds": 0.0213464698754251,
+    "test": "hotReloadDiagnostics",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "iesParse"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/iesParse",
+    "returncode": 0,
+    "seconds": 0.03824350191280246,
+    "test": "iesParse",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "inputInjection"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/inputInjection",
+    "returncode": 0,
+    "seconds": 0.025973737705498934,
+    "test": "inputInjection",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "jpegImage"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/jpegImage",
+    "returncode": 0,
+    "seconds": 0.023223804775625467,
+    "test": "jpegImage",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "keyReleaseLost"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/keyReleaseLost",
+    "returncode": 0,
+    "seconds": 0.021691995672881603,
+    "test": "keyReleaseLost",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "lightingStateLifetime"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/lightingStateLifetime",
+    "returncode": 0,
+    "seconds": 0.02120045106858015,
+    "test": "lightingStateLifetime",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "loadContract"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/loadContract",
+    "returncode": 0,
+    "seconds": 0.20557089196518064,
+    "test": "loadContract",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "loggerThreadSafety"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/loggerThreadSafety",
+    "returncode": 0,
+    "seconds": 0.7016563219949603,
+    "test": "loggerThreadSafety",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "mainWindowAttach"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/mainWindowAttach",
+    "returncode": 0,
+    "seconds": 0.024039961863309145,
+    "test": "mainWindowAttach",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "mathUtils"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/mathUtils",
+    "returncode": 0,
+    "seconds": 0.12168227368965745,
+    "test": "mathUtils",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "mcpAdmission"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/mcpAdmission",
+    "returncode": 1,
+    "seconds": 0.05724328197538853,
+    "test": "mcpAdmission",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "mcpAnalyzeImage"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/mcpAnalyzeImage",
+    "returncode": 0,
+    "seconds": 0.022733935620635748,
+    "test": "mcpAnalyzeImage",
+    "stage": "run"
+  },
+  {
+    "test": "mcpAudio",
+    "returncode": "skipped: daily-only",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "mcpExitOwnership"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/mcpExitOwnership",
+    "returncode": 1,
+    "seconds": 0.0929301418364048,
+    "test": "mcpExitOwnership",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "mcpHttpGuard"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/mcpHttpGuard",
+    "returncode": 1,
+    "seconds": 8.280226586386561,
+    "test": "mcpHttpGuard",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "mcpInputValidation"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/mcpInputValidation",
+    "returncode": 0,
+    "seconds": 0.06658115657046437,
+    "test": "mcpInputValidation",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "mcpInvalidUtf8"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/mcpInvalidUtf8",
+    "returncode": 0,
+    "seconds": 0.031902626156806946,
+    "test": "mcpInvalidUtf8",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "mcpOccludedWindow"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/mcpOccludedWindow",
+    "returncode": 1,
+    "seconds": 5.058492697309703,
+    "test": "mcpOccludedWindow",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "mcpToolErrors"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/mcpToolErrors",
+    "returncode": 0,
+    "seconds": 0.024239621125161648,
+    "test": "mcpToolErrors",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "mcpToolLevel"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/mcpToolLevel",
+    "returncode": 0,
+    "seconds": 0.12239556806162,
+    "test": "mcpToolLevel",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "mediaDecode"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/mediaDecode",
+    "returncode": 0,
+    "seconds": 0.038189230021089315,
+    "test": "mediaDecode",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "meshGpuDirty"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/meshGpuDirty",
+    "returncode": 0,
+    "seconds": 0.020462315063923597,
+    "test": "meshGpuDirty",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "micInput"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/micInput",
+    "returncode": 0,
+    "seconds": 0.22721429076045752,
+    "test": "micInput",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "mouseBubbling"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/mouseBubbling",
+    "returncode": 0,
+    "seconds": 0.02255067601799965,
+    "test": "mouseBubbling",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "mouseButton"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/mouseButton",
+    "returncode": 0,
+    "seconds": 0.021416145842522383,
+    "test": "mouseButton",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "mouseReleaseLost"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/mouseReleaseLost",
+    "returncode": 0,
+    "seconds": 0.02388844033703208,
+    "test": "mouseReleaseLost",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "msaaResolveScissor"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/msaaResolveScissor",
+    "returncode": 0,
+    "seconds": 0.023667502216994762,
+    "declared_skip": "SKIP: msaaResolveScissor needs --gpu-check and a display",
+    "test": "msaaResolveScissor",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "networkBindAddress"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/networkBindAddress",
+    "returncode": 1,
+    "seconds": 0.09630339220166206,
+    "test": "networkBindAddress",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "networkInterface"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/networkInterface",
+    "returncode": 1,
+    "seconds": 0.020805296022444963,
+    "test": "networkInterface",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "nodeAsyncCleanup"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/nodeAsyncCleanup",
+    "returncode": 0,
+    "seconds": 0.02270224830135703,
+    "test": "nodeAsyncCleanup",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "nodeReflectRoundTrip"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/nodeReflectRoundTrip",
+    "returncode": 0,
+    "seconds": 0.021371372044086456,
+    "test": "nodeReflectRoundTrip",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "nodeRemoval"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/nodeRemoval",
+    "returncode": 0,
+    "seconds": 0.02393924305215478,
+    "test": "nodeRemoval",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "nodeTextPipeline"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/nodeTextPipeline",
+    "returncode": 0,
+    "seconds": 0.021133202593773603,
+    "declared_skip": "SKIP: use --gpu-check or --benchmark [frames] [text|shader|pbr]",
+    "test": "nodeTextPipeline",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "nodeTransform"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/nodeTransform",
+    "returncode": 0,
+    "seconds": 0.025744528975337744,
+    "test": "nodeTransform",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "onceGate"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/onceGate",
+    "returncode": 0,
+    "seconds": 0.8737139077857137,
+    "test": "onceGate",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "osExit"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/osExit",
+    "returncode": 0,
+    "seconds": 0.03376800799742341,
+    "test": "osExit",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "oscMessageSpan"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/oscMessageSpan",
+    "returncode": 0,
+    "seconds": 0.025226620957255363,
+    "test": "oscMessageSpan",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "pbrFloatFiltering"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/pbrFloatFiltering",
+    "returncode": 0,
+    "seconds": 0.02719783503562212,
+    "test": "pbrFloatFiltering",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "pbrLightLimits"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/pbrLightLimits",
+    "returncode": 0,
+    "seconds": 0.018998690880835056,
+    "test": "pbrLightLimits",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "pbrMeshTargets"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/pbrMeshTargets",
+    "returncode": 0,
+    "seconds": 0.030440777074545622,
+    "test": "pbrMeshTargets",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "pcmByteOrder"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/pcmByteOrder",
+    "returncode": 0,
+    "seconds": 0.023079763166606426,
+    "test": "pcmByteOrder",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "perWindowShadows"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/perWindowShadows",
+    "returncode": 0,
+    "seconds": 0.021789890713989735,
+    "test": "perWindowShadows",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "pipelineSelection"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/pipelineSelection",
+    "returncode": 0,
+    "seconds": 0.02451392589136958,
+    "declared_skip": "SKIP: use --gpu-check [--msaa4] [--record dir]",
+    "test": "pipelineSelection",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "pixelsGammaResize"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/pixelsGammaResize",
+    "returncode": 0,
+    "seconds": 0.0477673108689487,
+    "test": "pixelsGammaResize",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "pixelsIndex"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/pixelsIndex",
+    "returncode": 0,
+    "seconds": 3.6898610359057784,
+    "test": "pixelsIndex",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "process"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/process",
+    "returncode": 0,
+    "seconds": 7.01893649622798,
+    "test": "process",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "recorderFrameSize"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/recorderFrameSize",
+    "returncode": 0,
+    "seconds": 0.2053136550821364,
+    "test": "recorderFrameSize",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "reflectTextures"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/reflectTextures",
+    "returncode": 0,
+    "seconds": 0.040456967893987894,
+    "test": "reflectTextures",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "renderPassStack"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/renderPassStack",
+    "returncode": 0,
+    "seconds": 0.03911653906106949,
+    "declared_skip": "SKIP: use --gpu-check [--msaa4] for target-stack pixel tests",
+    "test": "renderPassStack",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "renderRegression"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/renderRegression",
+    "returncode": 0,
+    "seconds": 0.03839846979826689,
+    "declared_skip": "SKIP: renderRegression needs a GPU/window; use --self-check, --record <dir>, or --compare <dir>",
+    "test": "renderRegression",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "renderTargetState"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/renderTargetState",
+    "returncode": 0,
+    "seconds": 0.03980375500395894,
+    "test": "renderTargetState",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "resourceLoadCredits"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/resourceLoadCredits",
+    "returncode": 0,
+    "seconds": 0.07386389002203941,
+    "test": "resourceLoadCredits",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "runtimeSettings"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/runtimeSettings",
+    "returncode": 0,
+    "seconds": 0.040023366920650005,
+    "test": "runtimeSettings",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "saveContract"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/saveContract",
+    "returncode": 0,
+    "seconds": 0.3688550521619618,
+    "test": "saveContract",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "scissorState"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/scissorState",
+    "returncode": 0,
+    "seconds": 1.1407843371853232,
+    "test": "scissorState",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "scopedStack"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/scopedStack",
+    "returncode": 0,
+    "seconds": 0.04087130259722471,
+    "test": "scopedStack",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "screenshotContract"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/screenshotContract",
+    "returncode": 0,
+    "seconds": 0.042834348045289516,
+    "test": "screenshotContract",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "screenshotExtension"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/screenshotExtension",
+    "returncode": 0,
+    "seconds": 0.04246560810133815,
+    "test": "screenshotExtension",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "secondaryEventDelivery"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/secondaryEventDelivery",
+    "returncode": 0,
+    "seconds": 0.03766490891575813,
+    "declared_skip": "SKIP: secondaryEventDelivery requires --display",
+    "test": "secondaryEventDelivery",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "secondaryTimerCreation"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/secondaryTimerCreation",
+    "returncode": 0,
+    "seconds": 0.039741791784763336,
+    "declared_skip": "SKIP: secondaryTimerCreation requires --display",
+    "test": "secondaryTimerCreation",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "serialRxBuffer"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/serialRxBuffer",
+    "returncode": 0,
+    "seconds": 1.0196517892181873,
+    "test": "serialRxBuffer",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "serialSpan"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/serialSpan",
+    "returncode": 0,
+    "seconds": 0.09212518204003572,
+    "test": "serialSpan",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "sglFlushBuffers"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/sglFlushBuffers",
+    "returncode": 0,
+    "seconds": 0.04164920002222061,
+    "declared_skip": "SKIP: sglFlushBuffers needs --gpu-check and a display",
+    "test": "sglFlushBuffers",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "shaderBindingSlots"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/shaderBindingSlots",
+    "returncode": 0,
+    "seconds": 0.04168273787945509,
+    "test": "shaderBindingSlots",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "shaderStreamDraws"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/shaderStreamDraws",
+    "returncode": 0,
+    "seconds": 0.041494491044431925,
+    "test": "shaderStreamDraws",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "shapeFlags"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/shapeFlags",
+    "returncode": 0,
+    "seconds": 0.0415715160779655,
+    "test": "shapeFlags",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "simdPixels"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/simdPixels",
+    "returncode": 0,
+    "seconds": 3.19758166000247,
+    "test": "simdPixels",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "sokolPoolSizes"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/sokolPoolSizes",
+    "returncode": 0,
+    "seconds": 0.04141643363982439,
+    "declared_skip": "SKIP: sokolPoolSizes needs --gpu-check, --large-check, --zero-check, --negative-check, --overflow-check or --ceiling-check",
+    "test": "sokolPoolSizes",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "soundVoiceLifetime"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/soundVoiceLifetime",
+    "returncode": 0,
+    "seconds": 0.2885887511074543,
+    "test": "soundVoiceLifetime",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "startupExit"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/startupExit",
+    "returncode": 0,
+    "seconds": 0.04196517122909427,
+    "test": "startupExit",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "staticGpuCleanup"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/staticGpuCleanup",
+    "returncode": 0,
+    "seconds": 0.04073670506477356,
+    "declared_skip": "SKIP: staticGpuCleanup needs --gpu-check on Linux with a display",
+    "test": "staticGpuCleanup",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "stencilRef"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/stencilRef",
+    "returncode": 0,
+    "seconds": 0.04030914697796106,
+    "declared_skip": "SKIP: stencilRef needs --gpu-check and a display",
+    "test": "stencilRef",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "stencilRoundTrip"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/stencilRoundTrip",
+    "returncode": 0,
+    "seconds": 0.040383261162787676,
+    "declared_skip": "SKIP: stencilRoundTrip needs --gpu-check and a display",
+    "test": "stencilRoundTrip",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "stencilSelectionKey"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/stencilSelectionKey",
+    "returncode": 0,
+    "seconds": 0.04939954401925206,
+    "test": "stencilSelectionKey",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "storageBufferSpan"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/storageBufferSpan",
+    "returncode": 0,
+    "seconds": 0.04010131908580661,
+    "test": "storageBufferSpan",
+    "stage": "run"
+  },
+  {
+    "test": "streamSeek",
+    "returncode": "skipped: daily-only",
+    "stage": "run"
+  },
+  {
+    "test": "streamSeekRepeat",
+    "returncode": "skipped: daily-only",
+    "stage": "run"
+  },
+  {
+    "test": "streamWorkerIdle",
+    "returncode": "skipped: daily-only",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "stringPatterns"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/stringPatterns",
+    "returncode": 0,
+    "seconds": 0.04148342693224549,
+    "test": "stringPatterns",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "strokeColors"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/strokeColors",
+    "returncode": 0,
+    "seconds": 0.029760983772575855,
+    "test": "strokeColors",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "tcpClientConnect"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/tcpClientConnect",
+    "returncode": 1,
+    "seconds": 0.04027240304276347,
+    "test": "tcpClientConnect",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "tcpClientIsolation"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/tcpClientIsolation",
+    "returncode": 1,
+    "seconds": 0.040352493058890104,
+    "test": "tcpClientIsolation",
+    "stage": "run"
+  },
+  {
+    "test": "tcpClientReconnect",
+    "returncode": "skipped: daily-only",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "tcpClientSelfDestroy"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/tcpClientSelfDestroy",
+    "returncode": 1,
+    "seconds": 0.03962189890444279,
+    "test": "tcpClientSelfDestroy",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "tcpClientSend"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/tcpClientSend",
+    "returncode": 1,
+    "seconds": 0.03921368112787604,
+    "test": "tcpClientSend",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "tcpClientSigpipe"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/tcpClientSigpipe",
+    "returncode": 1,
+    "seconds": 0.03903943486511707,
+    "test": "tcpClientSigpipe",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "tcpServer"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/tcpServer",
+    "returncode": 1,
+    "seconds": 30.04484197124839,
+    "test": "tcpServer",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "tcpServerCredits"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/tcpServerCredits",
+    "returncode": 1,
+    "seconds": 0.2424911791458726,
+    "test": "tcpServerCredits",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "tcpServerSend"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/tcpServerSend",
+    "returncode": 1,
+    "seconds": 0.04095317190513015,
+    "test": "tcpServerSend",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "textBlend"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/textBlend",
+    "returncode": 0,
+    "seconds": 0.04134744592010975,
+    "declared_skip": "SKIP: pixel checks require --gpu-check (see display-test)",
+    "test": "textBlend",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "textureUploadGuard"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/textureUploadGuard",
+    "returncode": 0,
+    "seconds": 0.041362229734659195,
+    "declared_skip": "SKIP: textureUploadGuard needs --gpu-check and a display",
+    "test": "textureUploadGuard",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "textureUploadStagingIdle"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/textureUploadStagingIdle",
+    "returncode": 0,
+    "seconds": 0.041211406234651804,
+    "declared_skip": "SKIP: textureUploadStagingIdle needs --gpu-check and a display",
+    "test": "textureUploadStagingIdle",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "threadChannelClosed"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/threadChannelClosed",
+    "returncode": 0,
+    "seconds": 0.06777887092903256,
+    "test": "threadChannelClosed",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "threadLifecycle"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/threadLifecycle",
+    "returncode": 0,
+    "seconds": 0.05722507694736123,
+    "test": "threadLifecycle",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "threadSafety"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/threadSafety",
+    "returncode": 0,
+    "seconds": 0.6440223068930209,
+    "test": "threadSafety",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "touchAsMouse"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/touchAsMouse",
+    "returncode": 0,
+    "seconds": 0.041661007795482874,
+    "test": "touchAsMouse",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "trusscliDist"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/trusscliDist",
+    "returncode": 0,
+    "seconds": 68.89284676406533,
+    "test": "trusscliDist",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "trusscliPresets"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/trusscliPresets",
+    "returncode": 0,
+    "seconds": 0.42049325024709105,
+    "test": "trusscliPresets",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "udpErrorLogging"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/udpErrorLogging",
+    "returncode": 1,
+    "seconds": 0.04439470497891307,
+    "test": "udpErrorLogging",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "udpSocket"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/udpSocket",
+    "returncode": 1,
+    "seconds": 60.025911760982126,
+    "test": "udpSocket",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "udpSpan"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/udpSpan",
+    "returncode": 77,
+    "seconds": 0.025308931712061167,
+    "declared_skip": "PASS: invalid socket span receive retains error\nPASS: pointer nullptr zero remains available\n[00:07:59.515] [ERROR] UdpSocket: Failed to create socket (code: 1)\nSKIP: UDP loopback sockets unavailable",
+    "test": "udpSpan",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "userDataPath"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/userDataPath",
+    "returncode": 0,
+    "seconds": 0.23867793008685112,
+    "test": "userDataPath",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "videoAudioStream"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/videoAudioStream",
+    "returncode": 0,
+    "seconds": 1.8820587149821222,
+    "test": "videoAudioStream",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "videoDecodeLimits"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/videoDecodeLimits",
+    "returncode": 0,
+    "seconds": 5.791660361923277,
+    "test": "videoDecodeLimits",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "videoFrameRate"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/videoFrameRate",
+    "returncode": 0,
+    "seconds": 0.02754800394177437,
+    "test": "videoFrameRate",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "videoGrabberDisconnect"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/videoGrabberDisconnect",
+    "returncode": 0,
+    "seconds": 0.0382913239300251,
+    "test": "videoGrabberDisconnect",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "videoGrabberLinux"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/videoGrabberLinux",
+    "returncode": 0,
+    "seconds": 0.030928502790629864,
+    "test": "videoGrabberLinux",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "videoGrabberMove"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/videoGrabberMove",
+    "returncode": 0,
+    "seconds": 0.02680993778631091,
+    "test": "videoGrabberMove",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "videoGrabberOnFrame"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/videoGrabberOnFrame",
+    "returncode": 0,
+    "seconds": 0.03786234697327018,
+    "test": "videoGrabberOnFrame",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "videoLoadAsync"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/videoLoadAsync",
+    "returncode": 0,
+    "seconds": 0.05120754521340132,
+    "test": "videoLoadAsync",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "videoNewestDueFrame"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/videoNewestDueFrame",
+    "returncode": 0,
+    "seconds": 1.919308037031442,
+    "test": "videoNewestDueFrame",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "videoPixels"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/videoPixels",
+    "returncode": 0,
+    "seconds": 0.029568344820290804,
+    "test": "videoPixels",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "videoPlayerError"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/videoPlayerError",
+    "returncode": 0,
+    "seconds": 0.02619626885280013,
+    "test": "videoPlayerError",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "videoPlayerNotify"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/videoPlayerNotify",
+    "returncode": 0,
+    "seconds": 0.037321214098483324,
+    "test": "videoPlayerNotify",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "videoPlayerSettings"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/videoPlayerSettings",
+    "returncode": 0,
+    "seconds": 0.03108336916193366,
+    "test": "videoPlayerSettings",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "videoRotation"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/videoRotation",
+    "returncode": 0,
+    "seconds": 0.0369928190484643,
+    "test": "videoRotation",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "vulkanSingleWindow"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/vulkanSingleWindow",
+    "returncode": 0,
+    "seconds": 0.037523949053138494,
+    "declared_skip": "SKIP: vulkanSingleWindow requires SOKOL_VULKAN",
+    "test": "vulkanSingleWindow",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "vulkanStagingOverflow"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/vulkanStagingOverflow",
+    "returncode": 0,
+    "seconds": 0.03733357973396778,
+    "declared_skip": "SKIP: vulkanStagingOverflow opens a window; run it with --display (display-test)",
+    "test": "vulkanStagingOverflow",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "webAsyncifyLoop"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/webAsyncifyLoop",
+    "returncode": 0,
+    "seconds": 0.03521830728277564,
+    "declared_skip": "SKIP: webAsyncifyLoop requires a Web build and browser",
+    "test": "webAsyncifyLoop",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "windowAppSwap"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/windowAppSwap",
+    "returncode": 0,
+    "seconds": 0.030346666928380728,
+    "test": "windowAppSwap",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "windowCreationSize"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/windowCreationSize",
+    "returncode": 0,
+    "seconds": 0.032546249218285084,
+    "declared_skip": "SKIP: windowCreationSize --display [pixels|logical] [width height] requires a display",
+    "test": "windowCreationSize",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "windowDpiSize"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/windowDpiSize",
+    "returncode": 0,
+    "seconds": 0.027204939164221287,
+    "test": "windowDpiSize",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "windowFocus"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/windowFocus",
+    "returncode": 0,
+    "seconds": 0.03197833662852645,
+    "test": "windowFocus",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "windowGeometry"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/windowGeometry",
+    "returncode": 0,
+    "seconds": 0.04098733467981219,
+    "test": "windowGeometry",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "windowParent"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/windowParent",
+    "returncode": 0,
+    "seconds": 0.03232678212225437,
+    "test": "windowParent",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "windowSetApp"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/windowSetApp",
+    "returncode": 0,
+    "seconds": 0.046211971901357174,
+    "test": "windowSetApp",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "windowState"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/windowState",
+    "returncode": 0,
+    "seconds": 0.03408749075606465,
+    "test": "windowState",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "windowTick"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/windowTick",
+    "returncode": 0,
+    "seconds": 0.04467573203146458,
+    "test": "windowTick",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "windowUpdateWhileHidden"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/windowUpdateWhileHidden",
+    "returncode": 0,
+    "seconds": 0.033770082984119654,
+    "test": "windowUpdateWhileHidden",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "winsockLifetime"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/winsockLifetime",
+    "returncode": 1,
+    "seconds": 0.02551537984982133,
+    "test": "winsockLifetime",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/allCoreTests/bin/allCoreTests",
+      "xml"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/xml",
+    "returncode": 0,
+    "seconds": 0.03980825422331691,
+    "test": "xml",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/cli/trusscli",
+      "update",
+      "-p",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/eventClearAllocation",
+      "--tc-root",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b",
+      "--ide",
+      "cmake"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/eventClearAllocation",
+    "returncode": 0,
+    "seconds": 0.052716719917953014,
+    "test": "eventClearAllocation",
+    "stage": "update"
+  },
+  {
+    "command": [
+      "cmake",
+      "-S",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/eventClearAllocation",
+      "-B",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/eventClearAllocation/build-linux",
+      "-DCMAKE_BUILD_TYPE=Release",
+      "-DCMAKE_CXX_FLAGS_RELEASE=-O2 -DNDEBUG",
+      "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+      "-DFETCHCONTENT_FULLY_DISCONNECTED=ON",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/eventClearAllocation",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/eventClearAllocation",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/eventClearAllocation",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/eventClearAllocation",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/eventClearAllocation"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/eventClearAllocation",
+    "returncode": 0,
+    "seconds": 2.1162455291487277,
+    "test": "eventClearAllocation",
+    "stage": "configure"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/cli/trusscli",
+      "build",
+      "-p",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/eventClearAllocation",
+      "--release",
+      "-j",
+      "8",
+      "--verbose"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/eventClearAllocation",
+    "returncode": 0,
+    "seconds": 13.788280475419015,
+    "test": "eventClearAllocation",
+    "stage": "build"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/eventClearAllocation/bin/eventClearAllocation"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/eventClearAllocation",
+    "returncode": 0,
+    "seconds": 0.040762982331216335,
+    "test": "eventClearAllocation",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/cli/trusscli",
+      "update",
+      "-p",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/eventDisconnectAllocation",
+      "--tc-root",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b",
+      "--ide",
+      "cmake"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/eventDisconnectAllocation",
+    "returncode": 0,
+    "seconds": 0.04886389896273613,
+    "test": "eventDisconnectAllocation",
+    "stage": "update"
+  },
+  {
+    "command": [
+      "cmake",
+      "-S",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/eventDisconnectAllocation",
+      "-B",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/eventDisconnectAllocation/build-linux",
+      "-DCMAKE_BUILD_TYPE=Release",
+      "-DCMAKE_CXX_FLAGS_RELEASE=-O2 -DNDEBUG",
+      "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+      "-DFETCHCONTENT_FULLY_DISCONNECTED=ON",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/eventDisconnectAllocation",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/eventDisconnectAllocation",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/eventDisconnectAllocation",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/eventDisconnectAllocation",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/eventDisconnectAllocation"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/eventDisconnectAllocation",
+    "returncode": 0,
+    "seconds": 2.1431372021324933,
+    "test": "eventDisconnectAllocation",
+    "stage": "configure"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/cli/trusscli",
+      "build",
+      "-p",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/eventDisconnectAllocation",
+      "--release",
+      "-j",
+      "8",
+      "--verbose"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/eventDisconnectAllocation",
+    "returncode": 0,
+    "seconds": 33.14880933891982,
+    "test": "eventDisconnectAllocation",
+    "stage": "build"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/eventDisconnectAllocation/bin/eventDisconnectAllocation"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/eventDisconnectAllocation",
+    "returncode": 0,
+    "seconds": 0.046805692836642265,
+    "test": "eventDisconnectAllocation",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/cli/trusscli",
+      "update",
+      "-p",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/logAllocationFailure",
+      "--tc-root",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b",
+      "--ide",
+      "cmake"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/logAllocationFailure",
+    "returncode": 0,
+    "seconds": 0.03937029791995883,
+    "test": "logAllocationFailure",
+    "stage": "update"
+  },
+  {
+    "command": [
+      "cmake",
+      "-S",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/logAllocationFailure",
+      "-B",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/logAllocationFailure/build-linux",
+      "-DCMAKE_BUILD_TYPE=Release",
+      "-DCMAKE_CXX_FLAGS_RELEASE=-O2 -DNDEBUG",
+      "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+      "-DFETCHCONTENT_FULLY_DISCONNECTED=ON",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/logAllocationFailure",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/logAllocationFailure",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/logAllocationFailure",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/logAllocationFailure",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/logAllocationFailure"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/logAllocationFailure",
+    "returncode": 0,
+    "seconds": 2.3757835933938622,
+    "test": "logAllocationFailure",
+    "stage": "configure"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/cli/trusscli",
+      "build",
+      "-p",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/logAllocationFailure",
+      "--release",
+      "-j",
+      "8",
+      "--verbose"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/logAllocationFailure",
+    "returncode": 0,
+    "seconds": 20.245263346936554,
+    "test": "logAllocationFailure",
+    "stage": "build"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/logAllocationFailure/bin/logAllocationFailure"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/logAllocationFailure",
+    "returncode": 0,
+    "seconds": 0.060074240900576115,
+    "test": "logAllocationFailure",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/cli/trusscli",
+      "update",
+      "-p",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/recorderLogReentry",
+      "--tc-root",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b",
+      "--ide",
+      "cmake"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/recorderLogReentry",
+    "returncode": 0,
+    "seconds": 0.05244850507006049,
+    "test": "recorderLogReentry",
+    "stage": "update"
+  },
+  {
+    "command": [
+      "cmake",
+      "-S",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/recorderLogReentry",
+      "-B",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/recorderLogReentry/build-linux",
+      "-DCMAKE_BUILD_TYPE=Release",
+      "-DCMAKE_CXX_FLAGS_RELEASE=-O2 -DNDEBUG",
+      "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+      "-DFETCHCONTENT_FULLY_DISCONNECTED=ON",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/recorderLogReentry",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/recorderLogReentry",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/recorderLogReentry",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/recorderLogReentry",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/recorderLogReentry"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/recorderLogReentry",
+    "returncode": 0,
+    "seconds": 2.1127260359935462,
+    "test": "recorderLogReentry",
+    "stage": "configure"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/cli/trusscli",
+      "build",
+      "-p",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/recorderLogReentry",
+      "--release",
+      "-j",
+      "8",
+      "--verbose"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/recorderLogReentry",
+    "returncode": 0,
+    "seconds": 16.223959668073803,
+    "test": "recorderLogReentry",
+    "stage": "build"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/recorderLogReentry/bin/recorderLogReentry"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/core/tests/recorderLogReentry",
+    "returncode": 0,
+    "seconds": 10.854538286104798,
+    "test": "recorderLogReentry",
+    "stage": "run"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/cli/trusscli",
+      "update",
+      "-p",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/examples/templates/emptyExample",
+      "--tc-root",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b",
+      "--ide",
+      "cmake"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5",
+    "returncode": 0,
+    "seconds": 0.0717156738974154,
+    "project": "examples/templates/emptyExample",
+    "stage": "update",
+    "attempt": "retry-final"
+  },
+  {
+    "command": [
+      "cmake",
+      "-S",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/examples/templates/emptyExample",
+      "-B",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/examples/templates/emptyExample/build-linux",
+      "-DCMAKE_BUILD_TYPE=Release",
+      "-DCMAKE_CXX_FLAGS_RELEASE=-O2 -DNDEBUG",
+      "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+      "-DFETCHCONTENT_FULLY_DISCONNECTED=ON",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/emptyExample",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/emptyExample",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/emptyExample",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/emptyExample",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/emptyExample"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5",
+    "returncode": 0,
+    "seconds": 2.273741332348436,
+    "project": "examples/templates/emptyExample",
+    "stage": "configure",
+    "attempt": "retry-final"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/cli/trusscli",
+      "build",
+      "-p",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/examples/templates/emptyExample",
+      "--release",
+      "-j",
+      "8",
+      "--verbose"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5",
+    "returncode": 0,
+    "seconds": 84.91204930096865,
+    "project": "examples/templates/emptyExample",
+    "stage": "build",
+    "attempt": "retry-final"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/cli/trusscli",
+      "update",
+      "-p",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/examples/graphics/colorExample",
+      "--tc-root",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b",
+      "--ide",
+      "cmake"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5",
+    "returncode": 0,
+    "seconds": 0.04793433705344796,
+    "project": "examples/graphics/colorExample",
+    "stage": "update",
+    "attempt": "retry-final"
+  },
+  {
+    "command": [
+      "cmake",
+      "-S",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/examples/graphics/colorExample",
+      "-B",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/examples/graphics/colorExample/build-linux",
+      "-DCMAKE_BUILD_TYPE=Release",
+      "-DCMAKE_CXX_FLAGS_RELEASE=-O2 -DNDEBUG",
+      "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+      "-DFETCHCONTENT_FULLY_DISCONNECTED=ON",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/colorExample",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/colorExample",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/colorExample",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/colorExample",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/colorExample"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5",
+    "returncode": 0,
+    "seconds": 1.5252575618214905,
+    "project": "examples/graphics/colorExample",
+    "stage": "configure",
+    "attempt": "retry-final"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/cli/trusscli",
+      "build",
+      "-p",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/examples/graphics/colorExample",
+      "--release",
+      "-j",
+      "8",
+      "--verbose"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5",
+    "returncode": 0,
+    "seconds": 39.14368495019153,
+    "project": "examples/graphics/colorExample",
+    "stage": "build",
+    "attempt": "retry-final"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/cli/trusscli",
+      "update",
+      "-p",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/examples/events/eventsExample",
+      "--tc-root",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b",
+      "--ide",
+      "cmake"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5",
+    "returncode": 0,
+    "seconds": 0.04162310902029276,
+    "project": "examples/events/eventsExample",
+    "stage": "update",
+    "attempt": "retry-final"
+  },
+  {
+    "command": [
+      "cmake",
+      "-S",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/examples/events/eventsExample",
+      "-B",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/examples/events/eventsExample/build-linux",
+      "-DCMAKE_BUILD_TYPE=Release",
+      "-DCMAKE_CXX_FLAGS_RELEASE=-O2 -DNDEBUG",
+      "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+      "-DFETCHCONTENT_FULLY_DISCONNECTED=ON",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/eventsExample",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/eventsExample",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/eventsExample",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/eventsExample",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/eventsExample"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5",
+    "returncode": 0,
+    "seconds": 1.4219959857873619,
+    "project": "examples/events/eventsExample",
+    "stage": "configure",
+    "attempt": "retry-final"
+  },
+  {
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/cli/trusscli",
+      "build",
+      "-p",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-b/examples/events/eventsExample",
+      "--release",
+      "-j",
+      "8",
+      "--verbose"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5",
+    "returncode": 0,
+    "seconds": 10.573868333362043,
+    "project": "examples/events/eventsExample",
+    "stage": "build",
+    "attempt": "retry-final"
+  },
+  {
+    "stage": "probe-build",
+    "kind": "microbench",
+    "compile_command": [
+      "g++-13",
+      "-DCPPHTTPLIB_LISTEN_BACKLOG=32",
+      "-DSOKOL_GLCORE",
+      "-DTC_VERSION_LINKED",
+      "-I/home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/bs-b/core/build-linux/generated",
+      "-I/usr/include/gtk-3.0",
+      "-I/usr/include/pango-1.0",
+      "-I/usr/include/glib-2.0",
+      "-I/usr/lib/x86_64-linux-gnu/glib-2.0/include",
+      "-I/usr/include/harfbuzz",
+      "-I/usr/include/freetype2",
+      "-I/usr/include/libpng16",
+      "-I/usr/include/libmount",
+      "-I/usr/include/blkid",
+      "-I/usr/include/fribidi",
+      "-I/usr/include/cairo",
+      "-I/usr/include/pixman-1",
+      "-I/usr/include/gdk-pixbuf-2.0",
+      "-I/usr/include/webp",
+      "-I/usr/include/gio-unix-2.0",
+      "-I/usr/include/atk-1.0",
+      "-I/usr/include/at-spi2-atk/2.0",
+      "-I/usr/include/at-spi-2.0",
+      "-I/usr/include/dbus-1.0",
+      "-I/usr/lib/x86_64-linux-gnu/dbus-1.0/include",
+      "-I/usr/include/gstreamer-1.0",
+      "-I/usr/include/orc-0.4",
+      "-I/home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/bs-b/core/include/tc/gpu/shaders",
+      "-isystem",
+      "/home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/bs-b/core/include",
+      "-isystem",
+      "/home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/bs-b/core/include/sokol",
+      "-DNDEBUG",
+      "-std=gnu++20",
+      "-O2",
+      "-c",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/experiments/build-speed/followup/microbench.cpp",
+      "-o",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/microbench.o"
+    ],
+    "link_command": [
+      "/usr/bin/c++",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/microbench.o",
+      "-O2",
+      "-DNDEBUG",
+      "/home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/bs-b/core/build-linux/libTrussC.a",
+      "/usr/lib/x86_64-linux-gnu/libjpeg.so",
+      "/usr/lib/x86_64-linux-gnu/libSM.so",
+      "/usr/lib/x86_64-linux-gnu/libICE.so",
+      "/usr/lib/x86_64-linux-gnu/libX11.so",
+      "/usr/lib/x86_64-linux-gnu/libXext.so",
+      "/usr/lib/x86_64-linux-gnu/libXi.so",
+      "/usr/lib/x86_64-linux-gnu/libXcursor.so",
+      "/usr/lib/x86_64-linux-gnu/libOpenGL.so",
+      "/usr/lib/x86_64-linux-gnu/libGLX.so",
+      "/usr/lib/x86_64-linux-gnu/libGLU.so",
+      "-lgtk-3",
+      "-lgdk-3",
+      "-lz",
+      "-lpangocairo-1.0",
+      "-lpango-1.0",
+      "-lharfbuzz",
+      "-latk-1.0",
+      "-lcairo-gobject",
+      "-lcairo",
+      "-lgdk_pixbuf-2.0",
+      "-lgio-2.0",
+      "-lgobject-2.0",
+      "-lglib-2.0",
+      "-lavcodec",
+      "-lavformat",
+      "-lswscale",
+      "-lavutil",
+      "-lswresample",
+      "-lgstapp-1.0",
+      "-lgstaudio-1.0",
+      "-lgstbase-1.0",
+      "-lgstreamer-1.0",
+      "-lgobject-2.0",
+      "-lglib-2.0",
+      "-lavcodec",
+      "-lavformat",
+      "-lswscale",
+      "-lavutil",
+      "-lswresample",
+      "-lgstapp-1.0",
+      "-lgstaudio-1.0",
+      "-lgstbase-1.0",
+      "-lgstreamer-1.0",
+      "-lfontconfig",
+      "-lfreetype",
+      "-lpthread",
+      "-ldl",
+      "-o",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/microbench"
+    ]
+  },
+  {
+    "stage": "abi-probe",
+    "output": "Color 16 4 Node 592 8 App 1296 8 JsonWriteReflector 112 8\n",
+    "returncode": 0
+  }
+]

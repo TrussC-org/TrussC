@@ -1,0 +1,10 @@
+{
+  "head": "9db2e0ec7b8b5e3e78f594ef1b13f988524de8d8",
+  "patch_hashes_match": true,
+  "independent_patch_checks": true,
+  "combined_source_identity": true,
+  "python_syntax": true,
+  "diff_check": true,
+  "header_state": true,
+  "shader_compiler_hash": true
+}

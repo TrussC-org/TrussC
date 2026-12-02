@@ -1,0 +1,4456 @@
+{
+  "graph": {
+    "TrussC.h": [
+      "tc/3d/tc3DGraphics.h",
+      "tc/3d/tcEasyCam.h",
+      "tc/3d/tcEnvironment.h",
+      "tc/3d/tcIesProfile.h",
+      "tc/3d/tcLight.h",
+      "tc/3d/tcLightingState.h",
+      "tc/3d/tcMaterial.h",
+      "tc/3d/tcMeshPbrPipeline.h",
+      "tc/3d/tcMeshPointPipeline.h",
+      "tc/3d/tcPrimitives.h",
+      "tc/animation/tcEasing.h",
+      "tc/animation/tcTween.h",
+      "tc/app/internal/tcWindowFullscreen.h",
+      "tc/app/internal/tcWindowRuntime.h",
+      "tc/app/tcExit.h",
+      "tc/app/tcFrameTiming.h",
+      "tc/app/tcGpuFrame.h",
+      "tc/app/tcHeadlessApp.h",
+      "tc/app/tcHeadlessState.h",
+      "tc/app/tcHotReload.h",
+      "tc/app/tcHotReloadHost.h",
+      "tc/app/tcMouseGlobal.h",
+      "tc/app/tcWindow.h",
+      "tc/app/tcWindowContext.h",
+      "tc/comm/tcSerial.h",
+      "tc/events/tcCoreEvents.h",
+      "tc/events/tcTouchMouse.h",
+      "tc/gpu/detail/tcTransientUpload.h",
+      "tc/gpu/tcComputeShader.h",
+      "tc/gpu/tcFbo.h",
+      "tc/gpu/tcGpuDestroyQueue.h",
+      "tc/gpu/tcHasTexture.h",
+      "tc/gpu/tcShader.h",
+      "tc/gpu/tcStorageBuffer.h",
+      "tc/gpu/tcTexture.h",
+      "tc/graphics/tcBackend.h",
+      "tc/graphics/tcCameraContext.h",
+      "tc/graphics/tcClipSpace.h",
+      "tc/graphics/tcFont.h",
+      "tc/graphics/tcGlyphBatch.h",
+      "tc/graphics/tcImage.h",
+      "tc/graphics/tcMesh.h",
+      "tc/graphics/tcPath.h",
+      "tc/graphics/tcPixels.h",
+      "tc/graphics/tcRenderContext.h",
+      "tc/graphics/tcRenderTarget.h",
+      "tc/graphics/tcShape.h",
+      "tc/graphics/tcStrokeMesh.h",
+      "tc/graphics/tcTransform.h",
+      "tc/graphics/tcVertexWriter.h",
+      "tc/math/tcFFT.h",
+      "tc/math/tcNoise.h",
+      "tc/math/tcRay.h",
+      "tc/network/tcNetworkInterface.h",
+      "tc/network/tcTcpClient.h",
+      "tc/network/tcTcpServer.h",
+      "tc/network/tcUdpSocket.h",
+      "tc/sound/tcAudioRecorder.h",
+      "tc/sound/tcChipSound.h",
+      "tc/sound/tcSound.h",
+      "tc/types/tcDirection.h",
+      "tc/types/tcRectangle.h",
+      "tc/utils/tcAnnotations.h",
+      "tc/utils/tcCompress.h",
+      "tc/utils/tcConsole.h",
+      "tc/utils/tcFile.h",
+      "tc/utils/tcFileDialog.h",
+      "tc/utils/tcFileIO.h",
+      "tc/utils/tcJson.h",
+      "tc/utils/tcJsonReflect.h",
+      "tc/utils/tcLog.h",
+      "tc/utils/tcMCP.h",
+      "tc/utils/tcMainThread.h",
+      "tc/utils/tcOnceGate.h",
+      "tc/utils/tcProcess.h",
+      "tc/utils/tcStandardTools.h",
+      "tc/utils/tcThread.h",
+      "tc/utils/tcThreadChannel.h",
+      "tc/utils/tcTime.h",
+      "tc/utils/tcUtils.h",
+      "tc/utils/tcVersion.h",
+      "tc/utils/tcXml.h",
+      "tc/video/tcRecorderFrame.h",
+      "tc/video/tcVideoGrabber.h",
+      "tc/video/tcVideoPlayer.h",
+      "tc/video/tcVideoRecorder.h",
+      "tcBaseApp.h",
+      "tcBitmapFont.h",
+      "tcBuildInfo.h",
+      "tcColor.h",
+      "tcMath.h",
+      "tcPlatform.h"
+    ],
+    "tc/3d/tc3DGraphics.h": [],
+    "tc/3d/tcEasyCam.h": [
+      "tc/events/tcCoreEvents.h"
+    ],
+    "tc/3d/tcEnvironment.h": [
+      "tc/3d/tcIblUpload.h",
+      "tc/gpu/shaders/iblBake.glsl.h"
+    ],
+    "tc/3d/tcIblUpload.h": [
+      "tc/gpu/tcTexture.h"
+    ],
+    "tc/3d/tcIesParse.h": [],
+    "tc/3d/tcIesProfile.h": [
+      "tc/3d/tcIesParse.h"
+    ],
+    "tc/3d/tcLight.h": [],
+    "tc/3d/tcLightingState.h": [],
+    "tc/3d/tcMaterial.h": [],
+    "tc/3d/tcMeshPbrPipeline.h": [
+      "tc/gpu/shaders/meshPbr.glsl.h",
+      "tc/gpu/shaders/shadowDepth.glsl.h",
+      "tc/graphics/tcClipSpace.h"
+    ],
+    "tc/3d/tcMeshPointPipeline.h": [
+      "tc/gpu/shaders/pointCloud.glsl.h"
+    ],
+    "tc/3d/tcPrimitives.h": [],
+    "tc/animation/tcEasing.h": [
+      "tc/utils/tcReflect.h",
+      "tcMath.h"
+    ],
+    "tc/animation/tcTween.h": [
+      "tc/animation/tcEasing.h",
+      "tc/events/tcCoreEvents.h",
+      "tc/events/tcEvent.h",
+      "tc/events/tcEventListener.h",
+      "tc/utils/tcAnnotations.h"
+    ],
+    "tc/app/internal/tcAppConstruction.h": [
+      "tc/app/tcExit.h",
+      "tc/utils/tcAtomicSharedPtr.h"
+    ],
+    "tc/app/internal/tcBuildOutputCapture.h": [
+      "tc/utils/internal/tcBoundedInput.h"
+    ],
+    "tc/app/internal/tcCommandLine.h": [
+      "tc/utils/tcFileIO.h"
+    ],
+    "tc/app/internal/tcFilesOpened.h": [],
+    "tc/app/internal/tcHotReloadScan.h": [
+      "tc/utils/tcLog.h"
+    ],
+    "tc/app/internal/tcPipelinePoolLog.h": [],
+    "tc/app/internal/tcPosixBuildOutput.h": [
+      "tc/app/internal/tcBuildOutputCapture.h"
+    ],
+    "tc/app/internal/tcWindowFullscreen.h": [],
+    "tc/app/internal/tcWindowGeometryState.h": [],
+    "tc/app/internal/tcWindowRuntime.h": [
+      "tc/app/internal/tcAppConstruction.h",
+      "tc/app/internal/tcFilesOpened.h",
+      "tc/app/internal/tcWindowGeometryState.h"
+    ],
+    "tc/app/internal/tcWindowsBuildOutput.h": [
+      "tc/app/internal/tcBuildOutputCapture.h"
+    ],
+    "tc/app/tcExit.h": [],
+    "tc/app/tcFrameTiming.h": [],
+    "tc/app/tcGpuFrame.h": [],
+    "tc/app/tcHeadlessApp.h": [
+      "tc/app/tcFrameTiming.h",
+      "tc/app/tcHeadlessState.h",
+      "tc/utils/tcMainThread.h"
+    ],
+    "tc/app/tcHeadlessState.h": [],
+    "tc/app/tcHotReload.h": [],
+    "tc/app/tcHotReloadHost.h": [
+      "tc/app/internal/tcHotReloadScan.h",
+      "tc/app/internal/tcPosixBuildOutput.h",
+      "tc/app/internal/tcWindowsBuildOutput.h"
+    ],
+    "tc/app/tcMouseGlobal.h": [
+      "tcMath.h"
+    ],
+    "tc/app/tcScreenshot.h": [
+      "tc/utils/tcResourceLoad.h",
+      "tc/utils/tcSaveResult.h"
+    ],
+    "tc/app/tcWindow.h": [
+      "tc/app/internal/tcWindowRuntime.h",
+      "tc/app/tcExit.h",
+      "tc/events/tcInputEvent.h"
+    ],
+    "tc/app/tcWindowContext.h": [],
+    "tc/comm/tcSerial.h": [
+      "tc/comm/tcSerialRx.h",
+      "tc/events/tcEvent.h",
+      "tc/events/tcEventArgs.h",
+      "tc/utils/tcAnnotations.h",
+      "tc/utils/tcLog.h",
+      "tc/utils/tcMainThread.h"
+    ],
+    "tc/comm/tcSerialRx.h": [
+      "tc/utils/tcOnceGate.h"
+    ],
+    "tc/events/tcCoreEvents.h": [
+      "tc/events/tcEvent.h",
+      "tc/events/tcEventArgs.h"
+    ],
+    "tc/events/tcEvent.h": [
+      "tc/events/tcEventDispatch.h",
+      "tc/events/tcEventListener.h",
+      "tc/events/tcEventTree.h",
+      "tc/events/tcExternalDelivery.h",
+      "tc/utils/tcAtomicSharedPtr.h",
+      "tc/utils/tcMainThread.h",
+      "tc/utils/tcTeardown.h"
+    ],
+    "tc/events/tcEventArgs.h": [
+      "tcMath.h"
+    ],
+    "tc/events/tcEventDispatch.h": [
+      "tc/app/internal/tcAppConstruction.h"
+    ],
+    "tc/events/tcEventListener.h": [],
+    "tc/events/tcEventTree.h": [],
+    "tc/events/tcExternalDelivery.h": [],
+    "tc/events/tcInputEvent.h": [
+      "tc/events/tcEventArgs.h"
+    ],
+    "tc/events/tcTouchMouse.h": [],
+    "tc/gpu/detail/tcTextureUploadStaging.h": [],
+    "tc/gpu/detail/tcTransientUpload.h": [],
+    "tc/gpu/internal/tcBufferReadback.h": [
+      "tc/gpu/tcReadbackResult.h"
+    ],
+    "tc/gpu/shaders/fboMipDownsample.glsl.h": [],
+    "tc/gpu/shaders/fboStencil.glsl.h": [],
+    "tc/gpu/shaders/glyphBatch.glsl.h": [],
+    "tc/gpu/shaders/iblBake.glsl.h": [],
+    "tc/gpu/shaders/meshPbr.glsl.h": [],
+    "tc/gpu/shaders/pointCloud.glsl.h": [],
+    "tc/gpu/shaders/sglCoverage.glsl.h": [],
+    "tc/gpu/shaders/sglPremult.glsl.h": [],
+    "tc/gpu/shaders/shadowDepth.glsl.h": [],
+    "tc/gpu/shaders/videoNV12.glsl.h": [],
+    "tc/gpu/tcComputeShader.h": [
+      "tc/utils/tcAnnotations.h",
+      "tc/utils/tcOnceGate.h"
+    ],
+    "tc/gpu/tcFbo.h": [
+      "tc/gpu/shaders/fboMipDownsample.glsl.h",
+      "tc/utils/tcAnnotations.h",
+      "tc/utils/tcDebugName.h"
+    ],
+    "tc/gpu/tcGpuDestroyQueue.h": [],
+    "tc/gpu/tcHasTexture.h": [],
+    "tc/gpu/tcReadbackResult.h": [
+      "tc/utils/tcAnnotations.h",
+      "tc/utils/tcLog.h"
+    ],
+    "tc/gpu/tcShader.h": [
+      "tc/utils/tcAnnotations.h",
+      "tc/utils/tcOnceGate.h"
+    ],
+    "tc/gpu/tcShaderStream.h": [
+      "tc/app/tcExit.h",
+      "tc/gpu/tcGpuDestroyQueue.h",
+      "tc/gpu/tcStencilRef.h"
+    ],
+    "tc/gpu/tcStencilRef.h": [],
+    "tc/gpu/tcStorageBuffer.h": [
+      "tc/app/internal/tcAppConstruction.h",
+      "tc/gpu/detail/tcTransientUpload.h",
+      "tc/gpu/internal/tcBufferReadback.h",
+      "tc/utils/tcAnnotations.h",
+      "tc/utils/tcOnceGate.h"
+    ],
+    "tc/gpu/tcTexture.h": [
+      "tc/utils/tcAnnotations.h"
+    ],
+    "tc/graphics/tcBackend.h": [
+      "tcPlatform.h"
+    ],
+    "tc/graphics/tcBoundedFontFetch.h": [],
+    "tc/graphics/tcCameraContext.h": [
+      "tc/graphics/tcClipSpace.h",
+      "tc/math/tcRay.h"
+    ],
+    "tc/graphics/tcClipSpace.h": [
+      "tcMath.h"
+    ],
+    "tc/graphics/tcCurveTessellation.h": [
+      "tc/utils/tcAnnotations.h",
+      "tc/utils/tcLog.h",
+      "tcMath.h"
+    ],
+    "tc/graphics/tcFont.h": [
+      "tc/graphics/tcBoundedFontFetch.h",
+      "tc/graphics/tcFontVertical.h",
+      "tc/graphics/tcPath.h",
+      "tc/types/tcDirection.h",
+      "tc/types/tcRectangle.h",
+      "tc/utils/tcLoadResult.h",
+      "tc/utils/tcLog.h",
+      "tc/utils/tcOnceGate.h",
+      "tc/utils/tcResourceLoad.h",
+      "tc/utils/tcSystemFont.h",
+      "tcMath.h"
+    ],
+    "tc/graphics/tcFontVertical.h": [],
+    "tc/graphics/tcGlyphBatch.h": [
+      "tc/gpu/tcShaderStream.h",
+      "tc/graphics/tcFont.h"
+    ],
+    "tc/graphics/tcImage.h": [
+      "tc/utils/tcDebugName.h",
+      "tc/utils/tcResourceLoad.h"
+    ],
+    "tc/graphics/tcMesh.h": [
+      "tc/graphics/tcPath.h"
+    ],
+    "tc/graphics/tcPath.h": [],
+    "tc/graphics/tcPixels.h": [
+      "tc/utils/tcFileIO.h",
+      "tc/utils/tcLoadResult.h"
+    ],
+    "tc/graphics/tcRenderContext.h": [
+      "tc/graphics/tcCurveTessellation.h",
+      "tc/utils/tcTypeName.h"
+    ],
+    "tc/graphics/tcRenderTarget.h": [
+      "tc/gpu/detail/tcTransientUpload.h",
+      "tc/gpu/tcStencilRef.h"
+    ],
+    "tc/graphics/tcShape.h": [
+      "tc/utils/tcAnnotations.h"
+    ],
+    "tc/graphics/tcStrokeMesh.h": [],
+    "tc/graphics/tcTransform.h": [
+      "tc/graphics/tcRenderContext.h",
+      "tc/utils/tcAnnotations.h",
+      "tcMath.h"
+    ],
+    "tc/graphics/tcVertexWriter.h": [
+      "tc/gpu/tcShaderStream.h"
+    ],
+    "tc/math/tcFFT.h": [
+      "tc/utils/tcLog.h",
+      "tcMath.h"
+    ],
+    "tc/math/tcNoise.h": [],
+    "tc/math/tcRay.h": [
+      "tcMath.h"
+    ],
+    "tc/network/tcNetworkInterface.h": [
+      "tc/utils/tcAnnotations.h"
+    ],
+    "tc/network/tcNetworkState.h": [
+      "tc/events/tcEvent.h",
+      "tc/utils/tcAtomicSharedPtr.h"
+    ],
+    "tc/network/tcSendResult.h": [
+      "tc/utils/tcAnnotations.h"
+    ],
+    "tc/network/tcSocketInternal.h": [],
+    "tc/network/tcTcpClient.h": [
+      "tc/events/tcEvent.h",
+      "tc/events/tcEventListener.h",
+      "tc/network/tcNetworkState.h",
+      "tc/network/tcTcpSendChannel.h",
+      "tc/utils/tcAnnotations.h",
+      "tc/utils/tcKeptThreads.h"
+    ],
+    "tc/network/tcTcpSendChannel.h": [
+      "tc/network/tcSendResult.h"
+    ],
+    "tc/network/tcTcpServer.h": [
+      "tc/events/tcEvent.h",
+      "tc/events/tcEventListener.h",
+      "tc/network/tcNetworkState.h",
+      "tc/network/tcSendResult.h",
+      "tc/network/tcTcpSendChannel.h",
+      "tc/utils/tcAnnotations.h",
+      "tc/utils/tcKeptThreads.h"
+    ],
+    "tc/network/tcUdpSocket.h": [
+      "tc/events/tcEvent.h",
+      "tc/events/tcEventListener.h",
+      "tc/network/tcNetworkState.h",
+      "tc/utils/tcAnnotations.h",
+      "tc/utils/tcKeptThreads.h",
+      "tc/utils/tcLog.h",
+      "tc/utils/tcOnceGate.h"
+    ],
+    "tc/sound/internal/tcAudioDecode.h": [
+      "tc/sound/tcSound.h"
+    ],
+    "tc/sound/internal/tcAudioToolboxDecode.h": [
+      "tc/sound/internal/tcAudioDecode.h"
+    ],
+    "tc/sound/internal/tcFFmpegAudio.h": [
+      "tc/sound/internal/tcAudioDecode.h",
+      "tc/sound/internal/tcFFmpegAudioLength.h",
+      "tc/utils/tcOnceGate.h"
+    ],
+    "tc/sound/internal/tcFFmpegAudioLength.h": [],
+    "tc/sound/tcAudioAnalysis.h": [],
+    "tc/sound/tcAudioDeviceInternal.h": [
+      "tc/sound/tcSound.h"
+    ],
+    "tc/sound/tcAudioRecorder.h": [
+      "tc/sound/tcSound.h",
+      "tc/utils/tcLog.h",
+      "tc/utils/tcUtils.h"
+    ],
+    "tc/sound/tcChipSound.h": [
+      "tc/sound/tcSound.h"
+    ],
+    "tc/sound/tcMicInputInternal.h": [
+      "tc/sound/tcSound.h"
+    ],
+    "tc/sound/tcSound.h": [
+      "tc/events/tcEvent.h",
+      "tc/events/tcEventArgs.h",
+      "tc/sound/tcAudioAnalysis.h",
+      "tc/utils/tcAnnotations.h",
+      "tc/utils/tcAtomicSharedPtr.h",
+      "tc/utils/tcFileIO.h",
+      "tc/utils/tcLoadResult.h",
+      "tc/utils/tcLog.h",
+      "tc/utils/tcResourceLoad.h",
+      "tcMath.h"
+    ],
+    "tc/types/tcDirection.h": [
+      "tc/utils/tcReflect.h"
+    ],
+    "tc/types/tcLayoutMod.h": [
+      "tc/types/tcMod.h",
+      "tc/types/tcRectNode.h"
+    ],
+    "tc/types/tcMod.h": [
+      "tc/events/tcEventArgs.h",
+      "tc/math/tcRay.h",
+      "tc/utils/tcReflect.h"
+    ],
+    "tc/types/tcRectNode.h": [
+      "tcNode.h"
+    ],
+    "tc/types/tcRectangle.h": [
+      "tcMath.h"
+    ],
+    "tc/types/tcScrollBar.h": [
+      "tc/types/tcRectNode.h",
+      "tc/types/tcScrollContainer.h"
+    ],
+    "tc/types/tcScrollContainer.h": [
+      "tc/types/tcRectNode.h"
+    ],
+    "tc/types/tcTweenMod.h": [
+      "tc/animation/tcEasing.h",
+      "tcNode.h"
+    ],
+    "tc/utils/internal/tcAsyncDialog.h": [
+      "tc/utils/tcFileDialog.h"
+    ],
+    "tc/utils/internal/tcBoundedInput.h": [],
+    "tc/utils/internal/tcDialogFilter.h": [],
+    "tc/utils/tcAnalyzeImage.h": [],
+    "tc/utils/tcAnnotations.h": [],
+    "tc/utils/tcAsyncScheduler.h": [],
+    "tc/utils/tcAtomicSharedPtr.h": [],
+    "tc/utils/tcAudioTools.h": [],
+    "tc/utils/tcCompress.h": [],
+    "tc/utils/tcConsole.h": [
+      "tc/events/tcCoreEvents.h",
+      "tc/events/tcEventArgs.h",
+      "tc/utils/internal/tcBoundedInput.h",
+      "tc/utils/tcLog.h"
+    ],
+    "tc/utils/tcDebugName.h": [],
+    "tc/utils/tcFile.h": [
+      "tc/utils/tcLog.h",
+      "tc/utils/tcUtils.h"
+    ],
+    "tc/utils/tcFileDialog.h": [
+      "tc/utils/tcAnnotations.h",
+      "tc/utils/tcFileIO.h"
+    ],
+    "tc/utils/tcFileIO.h": [
+      "tc/utils/tcLoadResult.h",
+      "tc/utils/tcSaveResult.h"
+    ],
+    "tc/utils/tcJson.h": [
+      "tc/utils/tcLoadResult.h",
+      "tc/utils/tcLog.h",
+      "tc/utils/tcUtils.h"
+    ],
+    "tc/utils/tcJsonReflect.h": [
+      "tc/utils/tcJson.h",
+      "tc/utils/tcReflect.h",
+      "tcColor.h",
+      "tcMath.h"
+    ],
+    "tc/utils/tcKeptThreads.h": [],
+    "tc/utils/tcLoadResult.h": [
+      "tc/utils/tcAnnotations.h"
+    ],
+    "tc/utils/tcLog.h": [
+      "tc/events/tcEvent.h",
+      "tc/events/tcEventListener.h",
+      "tc/utils/tcFileIO.h"
+    ],
+    "tc/utils/tcMCP.h": [
+      "tc/app/tcExit.h",
+      "tc/utils/tcAnnotations.h",
+      "tc/utils/tcLog.h",
+      "tc/utils/tcMcpLimits.h",
+      "tc/utils/tcTeardown.h",
+      "tc/utils/tcThreadChannel.h",
+      "tc/utils/tcVersion.h"
+    ],
+    "tc/utils/tcMainThread.h": [
+      "tc/app/internal/tcAppConstruction.h",
+      "tc/app/tcExit.h",
+      "tc/utils/tcThread.h",
+      "tc/utils/tcThreadChannel.h"
+    ],
+    "tc/utils/tcMcpLimits.h": [],
+    "tc/utils/tcOnceGate.h": [],
+    "tc/utils/tcPollingQueue.h": [
+      "tc/utils/tcLog.h",
+      "tc/utils/tcMainThread.h"
+    ],
+    "tc/utils/tcProcess.h": [
+      "tc/events/tcEvent.h",
+      "tc/utils/tcAnnotations.h",
+      "tc/utils/tcFileIO.h"
+    ],
+    "tc/utils/tcReflect.h": [
+      "tc/utils/tcAnnotations.h"
+    ],
+    "tc/utils/tcResourceLoad.h": [
+      "tc/network/tcNetworkState.h",
+      "tc/utils/tcLoadResult.h",
+      "tc/utils/tcMainThread.h"
+    ],
+    "tc/utils/tcSaveResult.h": [],
+    "tc/utils/tcSimd.h": [],
+    "tc/utils/tcStandardTools.h": [
+      "tc/utils/tcJsonReflect.h",
+      "tc/utils/tcMCP.h"
+    ],
+    "tc/utils/tcSystemFont.h": [
+      "tc/utils/tcAnnotations.h",
+      "tc/utils/tcFileIO.h"
+    ],
+    "tc/utils/tcTeardown.h": [],
+    "tc/utils/tcThread.h": [
+      "tc/utils/tcAnnotations.h"
+    ],
+    "tc/utils/tcThreadChannel.h": [],
+    "tc/utils/tcTime.h": [],
+    "tc/utils/tcTypeName.h": [],
+    "tc/utils/tcUtils.h": [
+      "tc/sound/tcSound.h",
+      "tc/utils/tcAnnotations.h",
+      "tc/utils/tcFileIO.h"
+    ],
+    "tc/utils/tcVersion.h": [],
+    "tc/utils/tcXml.h": [
+      "tc/utils/tcLog.h",
+      "tc/utils/tcUtils.h"
+    ],
+    "tc/video/internal/tcMatroskaDuration.h": [],
+    "tc/video/internal/tcVideoDecodeLimits.h": [
+      "tc/utils/tcLog.h"
+    ],
+    "tc/video/internal/tcVideoDisplayRect.h": [],
+    "tc/video/internal/tcVideoNotifyQueue.h": [],
+    "tc/video/internal/tcVideoRotation.h": [],
+    "tc/video/tcGrabberSelection.h": [],
+    "tc/video/tcRecorderFrame.h": [],
+    "tc/video/tcVideoGrabber.h": [
+      "tc/events/tcEvent.h",
+      "tc/events/tcEventArgs.h",
+      "tc/utils/tcAnnotations.h",
+      "tc/utils/tcKeptThreads.h",
+      "tc/utils/tcMainThread.h",
+      "tc/video/tcGrabberSelection.h"
+    ],
+    "tc/video/tcVideoPlayer.h": [
+      "tc/graphics/tcPixels.h",
+      "tc/utils/tcAnnotations.h",
+      "tc/utils/tcOnceGate.h",
+      "tc/utils/tcResourceLoad.h",
+      "tc/video/internal/tcVideoDecodeLimits.h",
+      "tc/video/tcVideoPlayerBase.h"
+    ],
+    "tc/video/tcVideoPlayerBase.h": [
+      "tc/events/tcEvent.h",
+      "tc/gpu/tcHasTexture.h",
+      "tc/graphics/tcPixels.h",
+      "tc/utils/tcAnnotations.h",
+      "tc/utils/tcLoadResult.h",
+      "tc/utils/tcLog.h",
+      "tc/utils/tcOnceGate.h"
+    ],
+    "tc/video/tcVideoRecorder.h": [
+      "tc/sound/tcSound.h",
+      "tc/utils/tcAnnotations.h",
+      "tc/video/tcRecorderFrame.h"
+    ],
+    "tcBaseApp.h": [
+      "tc/app/internal/tcAppConstruction.h",
+      "tc/events/tcEventListener.h",
+      "tc/sound/tcSound.h",
+      "tc/types/tcLayoutMod.h",
+      "tc/types/tcMod.h",
+      "tc/types/tcRectNode.h",
+      "tc/types/tcScrollBar.h",
+      "tc/types/tcScrollContainer.h",
+      "tc/types/tcTweenMod.h",
+      "tc/utils/tcAnnotations.h",
+      "tc/utils/tcUtils.h",
+      "tcNode.h"
+    ],
+    "tcBitmapFont.h": [],
+    "tcBuildInfo.h": [],
+    "tcColor.h": [
+      "tcMath.h"
+    ],
+    "tcMath.h": [
+      "tc/utils/tcAnnotations.h"
+    ],
+    "tcNode.h": [
+      "tc/3d/tcMaterial.h",
+      "tc/app/tcMouseGlobal.h",
+      "tc/events/tcCoreEvents.h",
+      "tc/events/tcEvent.h",
+      "tc/events/tcEventListener.h",
+      "tc/graphics/tcCameraContext.h",
+      "tc/graphics/tcMesh.h",
+      "tc/graphics/tcTransform.h",
+      "tc/types/tcMod.h",
+      "tc/utils/tcAnnotations.h",
+      "tc/utils/tcAsyncScheduler.h",
+      "tc/utils/tcMainThread.h",
+      "tc/utils/tcOnceGate.h",
+      "tc/utils/tcReflect.h",
+      "tc/utils/tcTime.h",
+      "tc/utils/tcTypeName.h",
+      "tcColor.h",
+      "tcMath.h"
+    ],
+    "tcPlatform.h": [
+      "tc/app/tcScreenshot.h",
+      "tc/utils/tcAnnotations.h",
+      "tcMath.h"
+    ]
+  },
+  "direct_external_includes": {
+    "TrussC.h": [
+      "algorithm",
+      "array",
+      "atomic",
+      "chrono",
+      "cmath",
+      "condition_variable",
+      "csignal",
+      "cstdint",
+      "cstdlib",
+      "deque",
+      "fstream",
+      "functional",
+      "iostream",
+      "limits",
+      "mach/mach.h",
+      "map",
+      "memory",
+      "mutex",
+      "numeric",
+      "optional",
+      "psapi.h",
+      "queue",
+      "random",
+      "set",
+      "sokol/sokol_app_tc.h",
+      "sokol/sokol_gfx.h",
+      "sokol/sokol_glue.h",
+      "sokol/sokol_log.h",
+      "sokol/util/sokol_gl_tc.h",
+      "sokol/util/sokol_memtrack.h",
+      "sstream",
+      "stack",
+      "string",
+      "thread",
+      "tuple",
+      "unordered_map",
+      "unordered_set",
+      "utility",
+      "variant",
+      "vector",
+      "windows.h"
+    ],
+    "tc/3d/tc3DGraphics.h": [
+      "algorithm"
+    ],
+    "tc/3d/tcEasyCam.h": [
+      "cmath"
+    ],
+    "tc/3d/tcEnvironment.h": [
+      "cstring",
+      "emscripten.h",
+      "string",
+      "vector"
+    ],
+    "tc/3d/tcIblUpload.h": [
+      "algorithm",
+      "cstdint",
+      "cstring"
+    ],
+    "tc/3d/tcIesParse.h": [
+      "cmath",
+      "cstddef",
+      "limits",
+      "sstream",
+      "string",
+      "utility",
+      "vector"
+    ],
+    "tc/3d/tcIesProfile.h": [
+      "algorithm",
+      "cmath",
+      "fstream",
+      "impl/tcDocumentInput.h",
+      "impl/tcImportError.h",
+      "memory",
+      "string",
+      "vector"
+    ],
+    "tc/3d/tcLight.h": [
+      "algorithm",
+      "cmath"
+    ],
+    "tc/3d/tcLightingState.h": [
+      "vector"
+    ],
+    "tc/3d/tcMaterial.h": [
+      "algorithm"
+    ],
+    "tc/3d/tcMeshPbrPipeline.h": [
+      "cstring",
+      "map",
+      "tuple",
+      "vector"
+    ],
+    "tc/3d/tcMeshPointPipeline.h": [
+      "cstring",
+      "map",
+      "vector"
+    ],
+    "tc/3d/tcPrimitives.h": [
+      "map"
+    ],
+    "tc/animation/tcEasing.h": [
+      "cmath",
+      "functional"
+    ],
+    "tc/animation/tcTween.h": [
+      "functional",
+      "memory"
+    ],
+    "tc/app/internal/tcAppConstruction.h": [
+      "atomic",
+      "cstdint",
+      "exception",
+      "functional",
+      "map",
+      "memory",
+      "mutex",
+      "stdexcept",
+      "string",
+      "type_traits",
+      "utility",
+      "vector"
+    ],
+    "tc/app/internal/tcBuildOutputCapture.h": [
+      "cstdint",
+      "string"
+    ],
+    "tc/app/internal/tcCommandLine.h": [
+      "istream",
+      "vector"
+    ],
+    "tc/app/internal/tcFilesOpened.h": [
+      "filesystem",
+      "vector"
+    ],
+    "tc/app/internal/tcHotReloadScan.h": [
+      "cstdio",
+      "filesystem",
+      "istream",
+      "memory",
+      "new",
+      "string",
+      "string_view",
+      "vector"
+    ],
+    "tc/app/internal/tcPipelinePoolLog.h": [
+      "chrono",
+      "cstdint",
+      "sokol/sokol_gfx.h",
+      "sokol/util/sokol_gl_tc.h",
+      "string"
+    ],
+    "tc/app/internal/tcPosixBuildOutput.h": [
+      "cerrno",
+      "cstdio",
+      "fcntl.h",
+      "new",
+      "poll.h",
+      "pthread.h",
+      "signal.h",
+      "spawn.h",
+      "sys/ioctl.h",
+      "sys/wait.h",
+      "unistd.h",
+      "vector"
+    ],
+    "tc/app/internal/tcWindowFullscreen.h": [
+      "../../../sokol/util/sokol_window_fullscreen.h",
+      "cstdint"
+    ],
+    "tc/app/internal/tcWindowGeometryState.h": [],
+    "tc/app/internal/tcWindowRuntime.h": [
+      "optional"
+    ],
+    "tc/app/internal/tcWindowsBuildOutput.h": [
+      "new",
+      "string",
+      "windows.h"
+    ],
+    "tc/app/tcExit.h": [
+      "atomic",
+      "chrono",
+      "string"
+    ],
+    "tc/app/tcFrameTiming.h": [],
+    "tc/app/tcGpuFrame.h": [
+      "../../sokol/sokol_gfx.h"
+    ],
+    "tc/app/tcHeadlessApp.h": [
+      "chrono",
+      "csignal",
+      "thread",
+      "unistd.h",
+      "windows.h"
+    ],
+    "tc/app/tcHeadlessState.h": [
+      "atomic"
+    ],
+    "tc/app/tcHotReload.h": [],
+    "tc/app/tcHotReloadHost.h": [
+      "chrono",
+      "cstdlib",
+      "cstring",
+      "dlfcn.h",
+      "filesystem",
+      "fstream",
+      "poll.h",
+      "process.h",
+      "spawn.h",
+      "string",
+      "sys/wait.h",
+      "unistd.h",
+      "vector",
+      "windows.h"
+    ],
+    "tc/app/tcMouseGlobal.h": [],
+    "tc/app/tcScreenshot.h": [
+      "deque"
+    ],
+    "tc/app/tcWindow.h": [
+      "TargetConditionals.h"
+    ],
+    "tc/app/tcWindowContext.h": [],
+    "tc/comm/tcSerial.h": [
+      "atomic",
+      "cerrno",
+      "condition_variable",
+      "cstdint",
+      "cstring",
+      "dirent.h",
+      "fcntl.h",
+      "functional",
+      "memory",
+      "mutex",
+      "optional",
+      "poll.h",
+      "shared_mutex",
+      "span",
+      "sstream",
+      "string",
+      "sys/ioctl.h",
+      "termios.h",
+      "thread",
+      "unistd.h",
+      "vector",
+      "windows.h"
+    ],
+    "tc/comm/tcSerialRx.h": [
+      "algorithm",
+      "atomic",
+      "cstddef",
+      "cstdint",
+      "cstdlib",
+      "cstring",
+      "limits",
+      "mutex"
+    ],
+    "tc/events/tcCoreEvents.h": [
+      "sokol/sokol_app_tc.h"
+    ],
+    "tc/events/tcEvent.h": [
+      "algorithm",
+      "atomic",
+      "cstdint",
+      "functional",
+      "limits",
+      "memory",
+      "mutex",
+      "optional",
+      "type_traits",
+      "utility",
+      "vector"
+    ],
+    "tc/events/tcEventArgs.h": [
+      "cstdint",
+      "filesystem",
+      "string",
+      "vector"
+    ],
+    "tc/events/tcEventDispatch.h": [],
+    "tc/events/tcEventListener.h": [
+      "functional",
+      "utility"
+    ],
+    "tc/events/tcEventTree.h": [
+      "algorithm",
+      "array",
+      "atomic",
+      "cstdint",
+      "iterator",
+      "limits",
+      "memory",
+      "tuple"
+    ],
+    "tc/events/tcExternalDelivery.h": [
+      "atomic",
+      "cstddef",
+      "memory",
+      "mutex"
+    ],
+    "tc/events/tcInputEvent.h": [],
+    "tc/events/tcTouchMouse.h": [
+      "cstdint",
+      "optional"
+    ],
+    "tc/gpu/detail/tcTextureUploadStaging.h": [
+      "array",
+      "cstddef",
+      "cstdint",
+      "sokol_gfx.h",
+      "vector"
+    ],
+    "tc/gpu/detail/tcTransientUpload.h": [],
+    "tc/gpu/internal/tcBufferReadback.h": [
+      "deque",
+      "functional",
+      "memory"
+    ],
+    "tc/gpu/shaders/fboMipDownsample.glsl.h": [],
+    "tc/gpu/shaders/fboStencil.glsl.h": [],
+    "tc/gpu/shaders/glyphBatch.glsl.h": [],
+    "tc/gpu/shaders/iblBake.glsl.h": [],
+    "tc/gpu/shaders/meshPbr.glsl.h": [],
+    "tc/gpu/shaders/pointCloud.glsl.h": [],
+    "tc/gpu/shaders/sglCoverage.glsl.h": [],
+    "tc/gpu/shaders/sglPremult.glsl.h": [],
+    "tc/gpu/shaders/shadowDepth.glsl.h": [],
+    "tc/gpu/shaders/videoNV12.glsl.h": [],
+    "tc/gpu/tcComputeShader.h": [
+      "cstring",
+      "unordered_map",
+      "utility",
+      "vector"
+    ],
+    "tc/gpu/tcFbo.h": [],
+    "tc/gpu/tcGpuDestroyQueue.h": [
+      "vector"
+    ],
+    "tc/gpu/tcHasTexture.h": [
+      "filesystem"
+    ],
+    "tc/gpu/tcReadbackResult.h": [
+      "cstddef",
+      "cstring",
+      "type_traits",
+      "utility",
+      "vector"
+    ],
+    "tc/gpu/tcShader.h": [
+      "cstring",
+      "string",
+      "unordered_map",
+      "vector"
+    ],
+    "tc/gpu/tcShaderStream.h": [
+      "../../sokol/sokol_gfx.h",
+      "array",
+      "cstdint",
+      "limits",
+      "memory",
+      "optional",
+      "stdexcept",
+      "utility",
+      "vector"
+    ],
+    "tc/gpu/tcStencilRef.h": [
+      "../../sokol/sokol_gfx.h",
+      "cstdint"
+    ],
+    "tc/gpu/tcStorageBuffer.h": [
+      "climits",
+      "new",
+      "ranges",
+      "span",
+      "stdexcept",
+      "type_traits",
+      "utility"
+    ],
+    "tc/gpu/tcTexture.h": [
+      "algorithm",
+      "array",
+      "memory",
+      "type_traits"
+    ],
+    "tc/graphics/tcBackend.h": [
+      "sokol/sokol_gfx.h"
+    ],
+    "tc/graphics/tcBoundedFontFetch.h": [
+      "cstddef"
+    ],
+    "tc/graphics/tcCameraContext.h": [
+      "cmath",
+      "memory",
+      "vector"
+    ],
+    "tc/graphics/tcClipSpace.h": [
+      "sokol/sokol_gfx.h",
+      "sokol/util/sokol_gl_tc.h"
+    ],
+    "tc/graphics/tcCurveTessellation.h": [
+      "algorithm",
+      "cmath",
+      "vector"
+    ],
+    "tc/graphics/tcFont.h": [
+      "cmath",
+      "cstdint",
+      "cstring",
+      "emscripten.h",
+      "emscripten/eventloop.h",
+      "filesystem",
+      "fstream",
+      "functional",
+      "impl/tcFontInput.h",
+      "impl/tcFontScratch.h",
+      "impl/tcImportError.h",
+      "memory",
+      "optional",
+      "sokol/sokol_app_tc.h",
+      "sokol/sokol_gfx.h",
+      "sokol/util/sokol_gl_tc.h",
+      "stb/stb_truetype.h",
+      "string",
+      "unordered_map",
+      "vector"
+    ],
+    "tc/graphics/tcFontVertical.h": [
+      "cstdint"
+    ],
+    "tc/graphics/tcGlyphBatch.h": [
+      "limits"
+    ],
+    "tc/graphics/tcImage.h": [
+      "filesystem",
+      "impl/tcImageDecode.h"
+    ],
+    "tc/graphics/tcMesh.h": [
+      "cstdint",
+      "vector"
+    ],
+    "tc/graphics/tcPath.h": [
+      "../../earcut/earcut.hpp",
+      "algorithm",
+      "array",
+      "cmath",
+      "deque",
+      "limits",
+      "vector"
+    ],
+    "tc/graphics/tcPixels.h": [
+      "cstddef",
+      "filesystem",
+      "impl/tcImageDecode.h",
+      "limits",
+      "memory",
+      "stb/stb_image.h",
+      "stb/stb_image_write.h"
+    ],
+    "tc/graphics/tcRenderContext.h": [
+      "chrono",
+      "string",
+      "vector"
+    ],
+    "tc/graphics/tcRenderTarget.h": [
+      "array",
+      "cassert",
+      "climits",
+      "cstdint",
+      "impl/tcImportError.h",
+      "unordered_map",
+      "utility"
+    ],
+    "tc/graphics/tcShape.h": [
+      "vector"
+    ],
+    "tc/graphics/tcStrokeMesh.h": [
+      "algorithm",
+      "cmath",
+      "vector"
+    ],
+    "tc/graphics/tcTransform.h": [],
+    "tc/graphics/tcVertexWriter.h": [
+      "cstdint",
+      "utility",
+      "vector"
+    ],
+    "tc/math/tcFFT.h": [
+      "algorithm",
+      "cmath",
+      "complex",
+      "vector"
+    ],
+    "tc/math/tcNoise.h": [
+      "stb/stb_perlin.h"
+    ],
+    "tc/math/tcRay.h": [],
+    "tc/network/tcNetworkInterface.h": [
+      "string",
+      "vector"
+    ],
+    "tc/network/tcNetworkState.h": [
+      "functional",
+      "memory",
+      "utility"
+    ],
+    "tc/network/tcSendResult.h": [
+      "cstddef",
+      "cstdint"
+    ],
+    "tc/network/tcSocketInternal.h": [
+      "netinet/in.h",
+      "string",
+      "sys/socket.h",
+      "winsock2.h",
+      "ws2tcpip.h"
+    ],
+    "tc/network/tcTcpClient.h": [
+      "arpa/inet.h",
+      "atomic",
+      "chrono",
+      "errno.h",
+      "fcntl.h",
+      "functional",
+      "memory",
+      "mutex",
+      "netdb.h",
+      "netinet/in.h",
+      "poll.h",
+      "string",
+      "sys/socket.h",
+      "thread",
+      "unistd.h",
+      "vector",
+      "winsock2.h",
+      "ws2tcpip.h"
+    ],
+    "tc/network/tcTcpSendChannel.h": [
+      "atomic",
+      "condition_variable",
+      "deque",
+      "memory",
+      "mutex",
+      "thread",
+      "vector",
+      "winsock2.h"
+    ],
+    "tc/network/tcTcpServer.h": [
+      "arpa/inet.h",
+      "atomic",
+      "condition_variable",
+      "cstdint",
+      "deque",
+      "fcntl.h",
+      "functional",
+      "memory",
+      "mutex",
+      "netdb.h",
+      "netinet/in.h",
+      "shared_mutex",
+      "string",
+      "sys/socket.h",
+      "thread",
+      "unistd.h",
+      "unordered_map",
+      "vector",
+      "winsock2.h",
+      "ws2tcpip.h"
+    ],
+    "tc/network/tcUdpSocket.h": [
+      "atomic",
+      "mutex",
+      "span",
+      "string",
+      "thread",
+      "vector",
+      "winsock2.h",
+      "ws2tcpip.h"
+    ],
+    "tc/sound/internal/tcAudioDecode.h": [
+      "climits",
+      "cstdio",
+      "iomanip"
+    ],
+    "tc/sound/internal/tcAudioToolboxDecode.h": [],
+    "tc/sound/internal/tcFFmpegAudio.h": [
+      "libavcodec/avcodec.h",
+      "libavformat/avformat.h",
+      "libswresample/swresample.h"
+    ],
+    "tc/sound/internal/tcFFmpegAudioLength.h": [
+      "libavformat/avformat.h"
+    ],
+    "tc/sound/tcAudioAnalysis.h": [
+      "algorithm",
+      "atomic",
+      "cstdint",
+      "cstring",
+      "memory",
+      "utility",
+      "vector"
+    ],
+    "tc/sound/tcAudioDeviceInternal.h": [
+      "miniaudio.h"
+    ],
+    "tc/sound/tcAudioRecorder.h": [
+      "algorithm",
+      "atomic",
+      "cmath",
+      "cstdint",
+      "cstring",
+      "fstream",
+      "memory",
+      "ostream",
+      "sstream",
+      "thread",
+      "vector"
+    ],
+    "tc/sound/tcChipSound.h": [
+      "algorithm",
+      "vector"
+    ],
+    "tc/sound/tcMicInputInternal.h": [
+      "condition_variable"
+    ],
+    "tc/sound/tcSound.h": [
+      "algorithm",
+      "atomic",
+      "cmath",
+      "cstdint",
+      "cstdlib",
+      "cstring",
+      "memory",
+      "mutex",
+      "new",
+      "optional",
+      "string",
+      "vector"
+    ],
+    "tc/types/tcDirection.h": [],
+    "tc/types/tcLayoutMod.h": [],
+    "tc/types/tcMod.h": [
+      "algorithm",
+      "memory",
+      "vector"
+    ],
+    "tc/types/tcRectNode.h": [],
+    "tc/types/tcRectangle.h": [],
+    "tc/types/tcScrollBar.h": [],
+    "tc/types/tcScrollContainer.h": [],
+    "tc/types/tcTweenMod.h": [],
+    "tc/utils/internal/tcAsyncDialog.h": [
+      "memory"
+    ],
+    "tc/utils/internal/tcBoundedInput.h": [
+      "algorithm",
+      "cstdlib",
+      "cstring",
+      "istream",
+      "string_view"
+    ],
+    "tc/utils/internal/tcDialogFilter.h": [
+      "string",
+      "vector"
+    ],
+    "tc/utils/tcAnalyzeImage.h": [],
+    "tc/utils/tcAnnotations.h": [],
+    "tc/utils/tcAsyncScheduler.h": [
+      "algorithm",
+      "atomic",
+      "chrono",
+      "condition_variable",
+      "cstdint",
+      "functional",
+      "mutex",
+      "thread",
+      "vector"
+    ],
+    "tc/utils/tcAtomicSharedPtr.h": [
+      "atomic",
+      "memory",
+      "utility"
+    ],
+    "tc/utils/tcAudioTools.h": [],
+    "tc/utils/tcCompress.h": [
+      "cstddef",
+      "cstdint",
+      "vector"
+    ],
+    "tc/utils/tcConsole.h": [
+      "atomic",
+      "cerrno",
+      "cstdint",
+      "istream",
+      "limits",
+      "mutex",
+      "sstream",
+      "thread",
+      "unistd.h",
+      "vector",
+      "windows.h"
+    ],
+    "tc/utils/tcDebugName.h": [
+      "cstdint",
+      "string",
+      "vector"
+    ],
+    "tc/utils/tcFile.h": [
+      "filesystem",
+      "fstream",
+      "string",
+      "vector"
+    ],
+    "tc/utils/tcFileDialog.h": [
+      "functional",
+      "string",
+      "vector"
+    ],
+    "tc/utils/tcFileIO.h": [
+      "cerrno",
+      "cstdio",
+      "filesystem",
+      "fstream",
+      "string",
+      "string_view"
+    ],
+    "tc/utils/tcJson.h": [
+      "fstream",
+      "impl/tcDocumentInput.h",
+      "impl/tcImportError.h",
+      "nlohmann/json.hpp",
+      "string"
+    ],
+    "tc/utils/tcJsonReflect.h": [
+      "set",
+      "vector"
+    ],
+    "tc/utils/tcKeptThreads.h": [
+      "memory",
+      "mutex",
+      "thread",
+      "utility",
+      "vector"
+    ],
+    "tc/utils/tcLoadResult.h": [
+      "string"
+    ],
+    "tc/utils/tcLog.h": [
+      "TargetConditionals.h",
+      "android/log.h",
+      "atomic",
+      "chrono",
+      "cstdint",
+      "cstdio",
+      "ctime",
+      "fstream",
+      "iomanip",
+      "iostream",
+      "sstream"
+    ],
+    "tc/utils/tcMCP.h": [
+      "../../nlohmann/json.hpp",
+      "algorithm",
+      "atomic",
+      "cctype",
+      "chrono",
+      "functional",
+      "future",
+      "iostream",
+      "map",
+      "memory",
+      "mutex",
+      "optional",
+      "sstream",
+      "stdexcept",
+      "string",
+      "string_view",
+      "thread",
+      "type_traits",
+      "utility",
+      "vector"
+    ],
+    "tc/utils/tcMainThread.h": [
+      "atomic",
+      "cstddef",
+      "functional",
+      "memory",
+      "utility",
+      "vector"
+    ],
+    "tc/utils/tcMcpLimits.h": [
+      "cstddef",
+      "cstdint",
+      "memory",
+      "stdexcept"
+    ],
+    "tc/utils/tcOnceGate.h": [
+      "atomic",
+      "chrono",
+      "cstdint",
+      "type_traits"
+    ],
+    "tc/utils/tcPollingQueue.h": [
+      "atomic",
+      "cstdint",
+      "limits",
+      "memory",
+      "mutex",
+      "new",
+      "string"
+    ],
+    "tc/utils/tcProcess.h": [
+      "atomic",
+      "chrono",
+      "memory",
+      "mutex",
+      "string",
+      "thread",
+      "vector"
+    ],
+    "tc/utils/tcReflect.h": [
+      "array",
+      "string",
+      "string_view",
+      "type_traits",
+      "utility"
+    ],
+    "tc/utils/tcResourceLoad.h": [
+      "filesystem",
+      "memory",
+      "type_traits",
+      "vector"
+    ],
+    "tc/utils/tcSaveResult.h": [
+      "string",
+      "utility"
+    ],
+    "tc/utils/tcSimd.h": [
+      "cstddef",
+      "cstdint",
+      "utility"
+    ],
+    "tc/utils/tcStandardTools.h": [
+      "algorithm",
+      "cstdint",
+      "deque",
+      "functional",
+      "mutex",
+      "string",
+      "utility",
+      "vector"
+    ],
+    "tc/utils/tcSystemFont.h": [
+      "cstddef",
+      "cstdint",
+      "string",
+      "vector"
+    ],
+    "tc/utils/tcTeardown.h": [],
+    "tc/utils/tcThread.h": [
+      "atomic",
+      "condition_variable",
+      "mutex",
+      "thread"
+    ],
+    "tc/utils/tcThreadChannel.h": [
+      "chrono",
+      "condition_variable",
+      "cstddef",
+      "mutex",
+      "queue",
+      "utility",
+      "vector"
+    ],
+    "tc/utils/tcTime.h": [
+      "chrono",
+      "ctime",
+      "iomanip",
+      "sstream",
+      "string",
+      "thread",
+      "unistd.h",
+      "windows.h"
+    ],
+    "tc/utils/tcTypeName.h": [
+      "cstdlib",
+      "cxxabi.h",
+      "mutex",
+      "string",
+      "typeindex",
+      "typeinfo",
+      "unordered_map"
+    ],
+    "tc/utils/tcUtils.h": [
+      "atomic",
+      "bitset",
+      "chrono",
+      "cmath",
+      "cstdint",
+      "filesystem",
+      "iomanip",
+      "memory",
+      "mutex",
+      "sstream",
+      "stdexcept",
+      "string",
+      "unordered_map",
+      "vector"
+    ],
+    "tc/utils/tcVersion.h": [],
+    "tc/utils/tcXml.h": [
+      "fstream",
+      "impl/tcImportError.h",
+      "pugixml/pugixml.hpp",
+      "sstream",
+      "stdexcept",
+      "string"
+    ],
+    "tc/video/internal/tcMatroskaDuration.h": [
+      "cstddef",
+      "cstdint",
+      "cstring"
+    ],
+    "tc/video/internal/tcVideoDecodeLimits.h": [
+      "algorithm",
+      "atomic",
+      "climits",
+      "cstddef",
+      "cstdint",
+      "limits",
+      "memory",
+      "new",
+      "vector"
+    ],
+    "tc/video/internal/tcVideoDisplayRect.h": [
+      "cstdint"
+    ],
+    "tc/video/internal/tcVideoNotifyQueue.h": [
+      "cstdint",
+      "deque",
+      "memory",
+      "mutex"
+    ],
+    "tc/video/internal/tcVideoRotation.h": [
+      "cmath",
+      "cstdint",
+      "cstring",
+      "utility"
+    ],
+    "tc/video/tcGrabberSelection.h": [
+      "algorithm",
+      "cmath",
+      "string",
+      "vector"
+    ],
+    "tc/video/tcRecorderFrame.h": [
+      "cstddef",
+      "limits"
+    ],
+    "tc/video/tcVideoGrabber.h": [
+      "atomic",
+      "cstdint",
+      "cstring",
+      "deque",
+      "memory",
+      "mutex",
+      "string",
+      "vector"
+    ],
+    "tc/video/tcVideoPlayer.h": [
+      "cmath",
+      "mutex"
+    ],
+    "tc/video/tcVideoPlayerBase.h": [
+      "atomic",
+      "cmath",
+      "filesystem",
+      "mutex",
+      "string"
+    ],
+    "tc/video/tcVideoRecorder.h": [
+      "TargetConditionals.h",
+      "algorithm",
+      "atomic",
+      "chrono",
+      "cstring",
+      "filesystem",
+      "functional",
+      "memory",
+      "mutex",
+      "optional",
+      "string",
+      "thread",
+      "vector"
+    ],
+    "tcBaseApp.h": [
+      "string",
+      "vector"
+    ],
+    "tcBitmapFont.h": [
+      "algorithm",
+      "array",
+      "cstdint",
+      "cstring",
+      "vector"
+    ],
+    "tcBuildInfo.h": [
+      "cstdint"
+    ],
+    "tcColor.h": [
+      "algorithm",
+      "cmath"
+    ],
+    "tcMath.h": [
+      "algorithm",
+      "cmath",
+      "optional",
+      "random",
+      "span",
+      "utility",
+      "vector"
+    ],
+    "tcNode.h": [
+      "algorithm",
+      "atomic",
+      "cassert",
+      "chrono",
+      "cmath",
+      "cstdint",
+      "functional",
+      "memory",
+      "optional",
+      "string",
+      "typeindex",
+      "unordered_map",
+      "vector"
+    ],
+    "tcPlatform.h": [
+      "TargetConditionals.h",
+      "cstdint",
+      "filesystem",
+      "limits",
+      "string",
+      "utility",
+      "vector"
+    ]
+  },
+  "nodes": 175,
+  "edges": 374,
+  "checks": [
+    {
+      "header": "TrussC.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 5.366759378928691,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/3d/tc3DGraphics.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.11497859098017216,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/3d/tc3DGraphics.h:29:22: error: unknown type name 'Light'",
+      "blocker": "other tc declaration / include order",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_3d_tc3DGraphics.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/3d/tc3DGraphics.h:29:22: error: unknown type name 'Light'\n   29 | inline void addLight(Light& light) {\n      |                      ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/3d/tcEasyCam.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 1.2085282551124692,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/3d/tcEasyCam.h:283:31: error: unknown type name 'Rect'",
+      "blocker": "tc math / color / geometry declaration",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_3d_tcEasyCam.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/3d/tcEasyCam.h:283:31: error: unknown type name 'Rect'\n  283 |     void setControlArea(const Rect& area) {\n      |                               ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/3d/tcEnvironment.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.5850351639091969,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders/iblBake.glsl.h:56:2: error: \"Please include sokol_gfx.h before iblBake.glsl.h\"",
+      "blocker": "sokol setup / declarations",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_3d_tcEnvironment.h.cpp:1:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/3d/tcEnvironment.h:42:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders/iblBake.glsl.h:56:2: error: \"Please include sokol_gfx.h before iblBake.glsl.h\"\n   56 | #error \"Please include sokol_gfx.h before iblBake.glsl.h\"\n      |  ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/3d/tcIblUpload.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.2985154129564762,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/tcTexture.h:19:8: error: unknown type name 'LoadResult'",
+      "blocker": "other tc declaration / include order",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_3d_tcIblUpload.h.cpp:1:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/3d/tcIblUpload.h:7:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/tcTexture.h:19:8: error: unknown type name 'LoadResult'\n   19 | inline LoadResult checkImageSize(int width, int height) {\n      |        ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/3d/tcIesParse.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.3259562789462507,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/3d/tcIesProfile.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.9335480607114732,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/3d/tcIesProfile.h:181:5: error: unknown type name 'sg_view'",
+      "blocker": "sokol setup / declarations",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_3d_tcIesProfile.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/3d/tcIesProfile.h:181:5: error: unknown type name 'sg_view'\n  181 |     sg_view getView() const { return view_; }\n      |     ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/3d/tcLight.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.1548304338939488,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/3d/tcLight.h:73:31: error: unknown type name 'Vec3'",
+      "blocker": "tc math / color / geometry declaration",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_3d_tcLight.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/3d/tcLight.h:73:31: error: unknown type name 'Vec3'\n   73 |     void setDirectional(const Vec3& direction) {\n      |                               ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/3d/tcLightingState.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.13936113007366657,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/3d/tcMaterial.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.12625372875481844,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/3d/tcMaterial.h:35:34: error: unknown type name 'Color'",
+      "blocker": "tc math / color / geometry declaration",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_3d_tcMaterial.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/3d/tcMaterial.h:35:34: error: unknown type name 'Color'\n   35 |     Material& setBaseColor(const Color& c) { baseColor_ = c; return *this; }\n      |                                  ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/3d/tcMeshPbrPipeline.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.29173178505152464,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders/meshPbr.glsl.h:118:2: error: \"Please include sokol_gfx.h before meshPbr.glsl.h\"",
+      "blocker": "sokol setup / declarations",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_3d_tcMeshPbrPipeline.h.cpp:1:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/3d/tcMeshPbrPipeline.h:35:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders/meshPbr.glsl.h:118:2: error: \"Please include sokol_gfx.h before meshPbr.glsl.h\"\n  118 | #error \"Please include sokol_gfx.h before meshPbr.glsl.h\"\n      |  ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/3d/tcMeshPointPipeline.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.26742312405258417,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders/pointCloud.glsl.h:33:2: error: \"Please include sokol_gfx.h before pointCloud.glsl.h\"",
+      "blocker": "sokol setup / declarations",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_3d_tcMeshPointPipeline.h.cpp:1:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/3d/tcMeshPointPipeline.h:27:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders/pointCloud.glsl.h:33:2: error: \"Please include sokol_gfx.h before pointCloud.glsl.h\"\n   33 | #error \"Please include sokol_gfx.h before pointCloud.glsl.h\"\n      |  ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/3d/tcPrimitives.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.217714780010283,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/3d/tcPrimitives.h:12:8: error: unknown type name 'Mesh'",
+      "blocker": "other tc declaration / include order",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_3d_tcPrimitives.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/3d/tcPrimitives.h:12:8: error: unknown type name 'Mesh'\n   12 | inline Mesh createPlane(float width, float height, int cols = 2, int rows = 2) {\n      |        ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/animation/tcEasing.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.38677046727389097,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/animation/tcTween.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 1.2037754938937724,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/app/internal/tcAppConstruction.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.7922659129835665,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/app/internal/tcBuildOutputCapture.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.5238354727625847,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/app/internal/tcCommandLine.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.40914221480488777,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/app/internal/tcFilesOpened.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.3733392748981714,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/app/internal/tcHotReloadScan.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 1.0613231807947159,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/app/internal/tcPipelinePoolLog.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.6067117690108716,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/app/internal/tcPosixBuildOutput.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.35708341700956225,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/app/internal/tcWindowFullscreen.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.023888309951871634,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/app/internal/tcWindowGeometryState.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.01892853807657957,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/app/internal/tcWindowRuntime.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.6611120579764247,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/app/internal/tcWindowRuntime.h:45:1: error: unknown type name 'CoreEvents'",
+      "blocker": "other tc declaration / include order",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_app_internal_tcWindowRuntime.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/app/internal/tcWindowRuntime.h:45:1: error: unknown type name 'CoreEvents'\n   45 | CoreEvents& unavailableWindowEvents();\n      | ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/app/internal/tcWindowsBuildOutput.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.020157019142061472,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/app/tcExit.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.629830767866224,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/app/tcFrameTiming.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.020820874255150557,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/app/tcFrameTiming.h:31:5: error: use of undeclared identifier 'std'",
+      "blocker": "missing standard-library includes",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_app_tcFrameTiming.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/app/tcFrameTiming.h:31:5: error: use of undeclared identifier 'std'\n   31 |     std::chrono::steady_clock::time_point lastUpdateTime;\n      |     ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/app/tcGpuFrame.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.024004551116377115,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/app/tcHeadlessApp.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.42000682791695,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/app/tcFrameTiming.h:31:10: error: no member named 'chrono' in namespace 'std'",
+      "blocker": "missing standard-library includes",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_app_tcHeadlessApp.h.cpp:1:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/app/tcHeadlessApp.h:9:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/app/tcFrameTiming.h:31:10: error: no member named 'chrono' in namespace 'std'\n   31 |     std::chrono::steady_clock::time_point lastUpdateTime;\n      |     ~~~~~^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/app/tcHeadlessState.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.05742485774680972,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/app/tcHotReload.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.01604297710582614,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/app/tcHotReload.h:41:52: error: unknown type name 'WindowSettings'",
+      "blocker": "other tc declaration / include order",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_app_tcHotReload.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/app/tcHotReload.h:41:52: error: unknown type name 'WindowSettings'\n   41 |     namespace internal { int runHotReloadApp(const WindowSettings& settings); }\n      |                                                    ^\n1 error generated.\n"
+    },
+    {
+      "header": "tc/app/tcHotReloadHost.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.014477578923106194,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/app/tcMouseGlobal.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.3479716391302645,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/app/tcMouseGlobal.h:27:27: error: no member named 'findWindowApiContext' in namespace 'trussc::internal'",
+      "blocker": "umbrella globals / graphics context",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_app_tcMouseGlobal.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/app/tcMouseGlobal.h:27:27: error: no member named 'findWindowApiContext' in namespace 'trussc::internal'\n   27 |     auto* ctx = internal::findWindowApiContext();\n      |                 ~~~~~~~~~~^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/app/tcScreenshot.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.952968374826014,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/app/tcWindow.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.7379352073185146,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/app/internal/tcWindowRuntime.h:45:1: error: unknown type name 'CoreEvents'",
+      "blocker": "other tc declaration / include order",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_app_tcWindow.h.cpp:1:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/app/tcWindow.h:19:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/app/internal/tcWindowRuntime.h:45:1: error: unknown type name 'CoreEvents'\n   45 | CoreEvents& unavailableWindowEvents();\n      | ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/app/tcWindowContext.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.02207029890269041,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/app/tcWindowContext.h:58:15: error: use of undeclared identifier 'std'",
+      "blocker": "missing standard-library includes",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_app_tcWindowContext.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/app/tcWindowContext.h:58:15: error: use of undeclared identifier 'std'\n   58 | static_assert(std::extent_v<decltype(ShadowStorage::colorAttachments)> == maxShadowLights,\n      |               ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/comm/tcSerial.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 1.203882372006774,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/comm/tcSerialRx.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.6454888107255101,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/events/tcCoreEvents.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 1.1221538842655718,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/events/tcEvent.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.8613691171631217,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/events/tcEventArgs.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.5140886949375272,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/events/tcEventDispatch.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.6835295408964157,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/events/tcEventListener.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.17204991495236754,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/events/tcEventTree.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.30173731595277786,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/events/tcExternalDelivery.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.29484802205115557,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/events/tcInputEvent.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.5441802693530917,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/events/tcTouchMouse.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.06321465829387307,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/gpu/detail/tcTextureUploadStaging.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.13247783994302154,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/gpu/detail/tcTransientUpload.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.014327527955174446,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/detail/tcTransientUpload.h:6:5: error: unknown type name 'size_t'",
+      "blocker": "missing standard-library includes",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_gpu_detail_tcTransientUpload.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/detail/tcTransientUpload.h:6:5: error: unknown type name 'size_t'\n    6 |     size_t skipped = 0;\n      |     ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/gpu/internal/tcBufferReadback.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 1.0104821561835706,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/gpu/shaders/fboMipDownsample.glsl.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.02212990401312709,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders/fboMipDownsample.glsl.h:47:2: error: \"Please include sokol_gfx.h before fboMipDownsample.glsl.h\"",
+      "blocker": "sokol setup / declarations",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_gpu_shaders_fboMipDownsample.glsl.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders/fboMipDownsample.glsl.h:47:2: error: \"Please include sokol_gfx.h before fboMipDownsample.glsl.h\"\n   47 | #error \"Please include sokol_gfx.h before fboMipDownsample.glsl.h\"\n      |  ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/gpu/shaders/fboStencil.glsl.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.01883820816874504,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders/fboStencil.glsl.h:60:2: error: \"Please include sokol_gfx.h before fboStencil.glsl.h\"",
+      "blocker": "sokol setup / declarations",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_gpu_shaders_fboStencil.glsl.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders/fboStencil.glsl.h:60:2: error: \"Please include sokol_gfx.h before fboStencil.glsl.h\"\n   60 | #error \"Please include sokol_gfx.h before fboStencil.glsl.h\"\n      |  ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/gpu/shaders/glyphBatch.glsl.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.014228610321879387,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders/glyphBatch.glsl.h:34:2: error: \"Please include sokol_gfx.h before glyphBatch.glsl.h\"",
+      "blocker": "sokol setup / declarations",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_gpu_shaders_glyphBatch.glsl.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders/glyphBatch.glsl.h:34:2: error: \"Please include sokol_gfx.h before glyphBatch.glsl.h\"\n   34 | #error \"Please include sokol_gfx.h before glyphBatch.glsl.h\"\n      |  ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/gpu/shaders/iblBake.glsl.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.02110567083582282,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders/iblBake.glsl.h:56:2: error: \"Please include sokol_gfx.h before iblBake.glsl.h\"",
+      "blocker": "sokol setup / declarations",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_gpu_shaders_iblBake.glsl.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders/iblBake.glsl.h:56:2: error: \"Please include sokol_gfx.h before iblBake.glsl.h\"\n   56 | #error \"Please include sokol_gfx.h before iblBake.glsl.h\"\n      |  ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/gpu/shaders/meshPbr.glsl.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.029607663862407207,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders/meshPbr.glsl.h:118:2: error: \"Please include sokol_gfx.h before meshPbr.glsl.h\"",
+      "blocker": "sokol setup / declarations",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_gpu_shaders_meshPbr.glsl.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders/meshPbr.glsl.h:118:2: error: \"Please include sokol_gfx.h before meshPbr.glsl.h\"\n  118 | #error \"Please include sokol_gfx.h before meshPbr.glsl.h\"\n      |  ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/gpu/shaders/pointCloud.glsl.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.01767505705356598,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders/pointCloud.glsl.h:33:2: error: \"Please include sokol_gfx.h before pointCloud.glsl.h\"",
+      "blocker": "sokol setup / declarations",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_gpu_shaders_pointCloud.glsl.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders/pointCloud.glsl.h:33:2: error: \"Please include sokol_gfx.h before pointCloud.glsl.h\"\n   33 | #error \"Please include sokol_gfx.h before pointCloud.glsl.h\"\n      |  ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/gpu/shaders/sglCoverage.glsl.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.015170691069215536,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders/sglCoverage.glsl.h:42:2: error: \"Please include sokol_gfx.h before sglCoverage.glsl.h\"",
+      "blocker": "sokol setup / declarations",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_gpu_shaders_sglCoverage.glsl.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders/sglCoverage.glsl.h:42:2: error: \"Please include sokol_gfx.h before sglCoverage.glsl.h\"\n   42 | #error \"Please include sokol_gfx.h before sglCoverage.glsl.h\"\n      |  ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/gpu/shaders/sglPremult.glsl.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.015765191055834293,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders/sglPremult.glsl.h:34:2: error: \"Please include sokol_gfx.h before sglPremult.glsl.h\"",
+      "blocker": "sokol setup / declarations",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_gpu_shaders_sglPremult.glsl.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders/sglPremult.glsl.h:34:2: error: \"Please include sokol_gfx.h before sglPremult.glsl.h\"\n   34 | #error \"Please include sokol_gfx.h before sglPremult.glsl.h\"\n      |  ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/gpu/shaders/shadowDepth.glsl.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.016304621938616037,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders/shadowDepth.glsl.h:24:2: error: \"Please include sokol_gfx.h before shadowDepth.glsl.h\"",
+      "blocker": "sokol setup / declarations",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_gpu_shaders_shadowDepth.glsl.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders/shadowDepth.glsl.h:24:2: error: \"Please include sokol_gfx.h before shadowDepth.glsl.h\"\n   24 | #error \"Please include sokol_gfx.h before shadowDepth.glsl.h\"\n      |  ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/gpu/shaders/videoNV12.glsl.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.018257412128150463,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders/videoNV12.glsl.h:40:2: error: \"Please include sokol_gfx.h before videoNV12.glsl.h\"",
+      "blocker": "sokol setup / declarations",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_gpu_shaders_videoNV12.glsl.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders/videoNV12.glsl.h:40:2: error: \"Please include sokol_gfx.h before videoNV12.glsl.h\"\n   40 | #error \"Please include sokol_gfx.h before videoNV12.glsl.h\"\n      |  ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/gpu/tcComputeShader.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.5445947791449726,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/tcComputeShader.h:26:21: error: unknown type name 'sg_shader_desc'",
+      "blocker": "sokol setup / declarations",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_gpu_tcComputeShader.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/tcComputeShader.h:26:21: error: unknown type name 'sg_shader_desc'\n   26 |     bool load(const sg_shader_desc* (*descFn)(sg_backend)) {\n      |                     ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/gpu/tcFbo.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.19211201509460807,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders/fboMipDownsample.glsl.h:47:2: error: \"Please include sokol_gfx.h before fboMipDownsample.glsl.h\"",
+      "blocker": "sokol setup / declarations",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_gpu_tcFbo.h.cpp:1:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/tcFbo.h:13:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders/fboMipDownsample.glsl.h:47:2: error: \"Please include sokol_gfx.h before fboMipDownsample.glsl.h\"\n   47 | #error \"Please include sokol_gfx.h before fboMipDownsample.glsl.h\"\n      |  ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/gpu/tcGpuDestroyQueue.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.1212715650908649,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/tcGpuDestroyQueue.h:41:5: error: unknown type name 'sg_image'",
+      "blocker": "sokol setup / declarations",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_gpu_tcGpuDestroyQueue.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/tcGpuDestroyQueue.h:41:5: error: unknown type name 'sg_image'\n   41 |     sg_image image{};\n      |     ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/gpu/tcHasTexture.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.31004455126821995,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/tcHasTexture.h:25:13: error: unknown type name 'Texture'",
+      "blocker": "other tc declaration / include order",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_gpu_tcHasTexture.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/tcHasTexture.h:25:13: error: unknown type name 'Texture'\n   25 |     virtual Texture& getTexture() = 0;\n      |             ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/gpu/tcReadbackResult.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.9926291489973664,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/gpu/tcShader.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.5486227590590715,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/tcShader.h:80:21: error: unknown type name 'sg_shader_desc'",
+      "blocker": "sokol setup / declarations",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_gpu_tcShader.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/tcShader.h:80:21: error: unknown type name 'sg_shader_desc'\n   80 |     bool load(const sg_shader_desc* (*descFn)(sg_backend)) {\n      |                     ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/gpu/tcShaderStream.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.6795139200985432,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/gpu/tcStencilRef.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.024341235868632793,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/gpu/tcStorageBuffer.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.37373497476801276,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/detail/tcTransientUpload.h:6:5: error: unknown type name 'size_t'",
+      "blocker": "missing standard-library includes",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_gpu_tcStorageBuffer.h.cpp:1:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/tcStorageBuffer.h:4:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/detail/tcTransientUpload.h:6:5: error: unknown type name 'size_t'\n    6 |     size_t skipped = 0;\n      |     ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/gpu/tcTexture.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.282067134976387,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/tcTexture.h:19:8: error: unknown type name 'LoadResult'",
+      "blocker": "other tc declaration / include order",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_gpu_tcTexture.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/tcTexture.h:19:8: error: unknown type name 'LoadResult'\n   19 | inline LoadResult checkImageSize(int width, int height) {\n      |        ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/graphics/tcBackend.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 1.0153529960662127,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/graphics/tcBoundedFontFetch.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.012915694620460272,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/graphics/tcCameraContext.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.44573613489046693,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/graphics/tcClipSpace.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.35129591217264533,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/graphics/tcCurveTessellation.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 1.0707153249531984,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/graphics/tcFont.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.940105217974633,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcPath.h:192:31: error: use of undeclared identifier 'getDefaultContext'",
+      "blocker": "umbrella globals / graphics context",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_graphics_tcFont.h.cpp:1:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcFont.h:60:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcPath.h:192:31: error: use of undeclared identifier 'getDefaultContext'\n  192 |             const auto& ctx = getDefaultContext();\n      |                               ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/graphics/tcFontVertical.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.024860145058482885,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/graphics/tcGlyphBatch.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.9645873452536762,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcPath.h:192:31: error: use of undeclared identifier 'getDefaultContext'",
+      "blocker": "umbrella globals / graphics context",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_graphics_tcGlyphBatch.h.cpp:1:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcGlyphBatch.h:3:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcFont.h:60:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcPath.h:192:31: error: use of undeclared identifier 'getDefaultContext'\n  192 |             const auto& ctx = getDefaultContext();\n      |                               ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/graphics/tcImage.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.7451001810841262,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcImage.h:28:22: error: expected class name",
+      "blocker": "incomplete resource / base type",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_graphics_tcImage.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcImage.h:28:22: error: expected class name\n   28 | class Image : public HasTexture {\n      |                      ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/graphics/tcMesh.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.3576883771456778,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcPath.h:38:28: error: use of undeclared identifier 'Vec2'",
+      "blocker": "tc math / color / geometry declaration",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_graphics_tcMesh.h.cpp:1:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcMesh.h:8:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcPath.h:38:28: error: use of undeclared identifier 'Vec2'\n   38 |     Path(const std::vector<Vec2>& verts) : Path() {\n      |                            ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/graphics/tcPath.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.3832802209071815,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcPath.h:38:28: error: use of undeclared identifier 'Vec2'",
+      "blocker": "tc math / color / geometry declaration",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_graphics_tcPath.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcPath.h:38:28: error: use of undeclared identifier 'Vec2'\n   38 |     Path(const std::vector<Vec2>& verts) : Path() {\n      |                            ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/graphics/tcPixels.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.3717907667160034,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcPixels.h:167:5: error: unknown type name 'Color'",
+      "blocker": "tc math / color / geometry declaration",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_graphics_tcPixels.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcPixels.h:167:5: error: unknown type name 'Color'\n  167 |     Color getColor(int x, int y) const {\n      |     ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/graphics/tcRenderContext.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.8852957440540195,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcRenderContext.h:105:58: error: unknown type name 'Direction'",
+      "blocker": "tc math / color / geometry declaration",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_graphics_tcRenderContext.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcRenderContext.h:105:58: error: unknown type name 'Direction'\n  105 | inline Vec2 bitmapAlignOffset(float width, float height, Direction h, Direction v) {\n      |                                                          ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/graphics/tcRenderTarget.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.3887180029414594,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/../gpu/detail/tcTransientUpload.h:6:5: error: unknown type name 'size_t'",
+      "blocker": "missing standard-library includes",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_graphics_tcRenderTarget.h.cpp:1:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcRenderTarget.h:3:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/../gpu/detail/tcTransientUpload.h:6:5: error: unknown type name 'size_t'\n    6 |     size_t skipped = 0;\n      |     ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/graphics/tcShape.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.1362927141599357,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcShape.h:16:9: error: unknown type name 'Vec3'",
+      "blocker": "tc math / color / geometry declaration",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_graphics_tcShape.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcShape.h:16:9: error: unknown type name 'Vec3'\n   16 |         Vec3 pos;\n      |         ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/graphics/tcStrokeMesh.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.1928426860831678,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcStrokeMesh.h:46:22: error: unknown type name 'Path'",
+      "blocker": "other tc declaration / include order",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_graphics_tcStrokeMesh.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcStrokeMesh.h:46:22: error: unknown type name 'Path'\n   46 |     StrokeMesh(const Path& polyline) : StrokeMesh() {\n      |                      ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/graphics/tcTransform.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.9065279648639262,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcRenderContext.h:105:58: error: unknown type name 'Direction'",
+      "blocker": "tc math / color / geometry declaration",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_graphics_tcTransform.h.cpp:1:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcTransform.h:14:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcRenderContext.h:105:58: error: unknown type name 'Direction'\n  105 | inline Vec2 bitmapAlignOffset(float width, float height, Direction h, Direction v) {\n      |                                                          ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/graphics/tcVertexWriter.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.5899695949628949,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcVertexWriter.h:47:13: error: use of undeclared identifier 'currentTarget'",
+      "blocker": "umbrella globals / graphics context",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_graphics_tcVertexWriter.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcVertexWriter.h:47:13: error: use of undeclared identifier 'currentTarget'\n   47 |         if (currentTarget().passKind == TargetPassKind::Swapchain && !admitRootSwapchainPass()) return;\n      |             ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/math/tcFFT.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 1.111045064870268,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/math/tcNoise.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.020866987761110067,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/math/tcNoise.h:67:32: error: unknown type name 'Vec2'",
+      "blocker": "tc math / color / geometry declaration",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_math_tcNoise.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/math/tcNoise.h:67:32: error: unknown type name 'Vec2'\n   67 | inline float signedNoise(const Vec2& v) {\n      |                                ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/math/tcRay.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.36001851176843047,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/network/tcNetworkInterface.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.21282710414379835,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/network/tcNetworkState.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.8655829131603241,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/network/tcSendResult.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.01772681111469865,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/network/tcSocketInternal.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.165572889149189,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/network/tcTcpClient.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.8964588092640042,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/network/tcTcpSendChannel.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.3463014787994325,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/network/tcTcpServer.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.8932469100691378,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/network/tcUdpSocket.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.9888240140862763,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/sound/internal/tcAudioDecode.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 1.2824429436586797,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/sound/internal/tcAudioToolboxDecode.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.981385808903724,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/sound/internal/tcAudioToolboxDecode.h:6:38: error: unknown type name 'AudioFileID'",
+      "blocker": "platform / implementation prerequisites",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_sound_internal_tcAudioToolboxDecode.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/sound/internal/tcAudioToolboxDecode.h:6:38: error: unknown type name 'AudioFileID'\n    6 | inline LoadResult decodeAudioToolbox(AudioFileID file, SoundBuffer& out, AudioDecodeStatus& status,\n      |                                      ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/sound/internal/tcFFmpegAudio.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 1.0127873048186302,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/sound/internal/tcFFmpegAudio.h:17:5: error: unknown type name 'ma_data_source_base'",
+      "blocker": "platform / implementation prerequisites",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_sound_internal_tcFFmpegAudio.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/sound/internal/tcFFmpegAudio.h:17:5: error: unknown type name 'ma_data_source_base'\n   17 |     ma_data_source_base base; // miniaudio requires this first\n      |     ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/sound/internal/tcFFmpegAudioLength.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.12071870267391205,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/sound/tcAudioAnalysis.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.3209220729768276,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/sound/tcAudioDeviceInternal.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 1.293932056054473,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/sound/tcAudioRecorder.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 1.4301488171331584,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/sound/tcChipSound.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 1.3050046181306243,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/sound/tcMicInputInternal.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 1.294513535220176,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/sound/tcSound.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 1.303146273829043,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/types/tcDirection.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.16929403599351645,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/types/tcLayoutMod.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 1.0197331998497248,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcPath.h:746:5: error: unknown type name 'Rect'",
+      "blocker": "tc math / color / geometry declaration",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_types_tcLayoutMod.h.cpp:1:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/types/tcLayoutMod.h:4:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/types/tcRectNode.h:3:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tcNode.h:16:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcMesh.h:8:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcPath.h:746:5: error: unknown type name 'Rect'\n  746 |     Rect getBounds() const {\n      |     ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/types/tcMod.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.5357390912249684,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/types/tcRectNode.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 1.0071928375400603,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcPath.h:746:5: error: unknown type name 'Rect'",
+      "blocker": "tc math / color / geometry declaration",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_types_tcRectNode.h.cpp:1:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/types/tcRectNode.h:3:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tcNode.h:16:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcMesh.h:8:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcPath.h:746:5: error: unknown type name 'Rect'\n  746 |     Rect getBounds() const {\n      |     ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/types/tcRectangle.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.34375309897586703,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/types/tcScrollBar.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 1.0193433612585068,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcPath.h:746:5: error: unknown type name 'Rect'",
+      "blocker": "tc math / color / geometry declaration",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_types_tcScrollBar.h.cpp:1:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/types/tcScrollBar.h:3:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/types/tcRectNode.h:3:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tcNode.h:16:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcMesh.h:8:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcPath.h:746:5: error: unknown type name 'Rect'\n  746 |     Rect getBounds() const {\n      |     ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/types/tcScrollContainer.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 1.0195029419846833,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcPath.h:746:5: error: unknown type name 'Rect'",
+      "blocker": "tc math / color / geometry declaration",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_types_tcScrollContainer.h.cpp:1:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/types/tcScrollContainer.h:3:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/types/tcRectNode.h:3:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tcNode.h:16:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcMesh.h:8:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcPath.h:746:5: error: unknown type name 'Rect'\n  746 |     Rect getBounds() const {\n      |     ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/types/tcTweenMod.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 1.0198748921975493,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcPath.h:746:5: error: unknown type name 'Rect'",
+      "blocker": "tc math / color / geometry declaration",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_types_tcTweenMod.h.cpp:1:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/types/tcTweenMod.h:3:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tcNode.h:16:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcMesh.h:8:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcPath.h:746:5: error: unknown type name 'Rect'\n  746 |     Rect getBounds() const {\n      |     ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/utils/internal/tcAsyncDialog.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.4535003858618438,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/internal/tcBoundedInput.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.24450599076226354,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/internal/tcDialogFilter.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.20119590871036053,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcAnalyzeImage.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.017149766441434622,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/utils/tcAnalyzeImage.h:4:19: error: unknown type name 'Pixels'",
+      "blocker": "other tc declaration / include order",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_utils_tcAnalyzeImage.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/utils/tcAnalyzeImage.h:4:19: error: unknown type name 'Pixels'\n    4 | bool loadMcpImage(Pixels& pixels, const fs::path& path);\n      |                   ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/utils/tcAnnotations.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.019324899651110172,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcAsyncScheduler.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.7178148380480707,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcAtomicSharedPtr.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.2655937890522182,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcAudioTools.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.013192337937653065,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcCompress.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.1204774510115385,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcConsole.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 1.2301198672503233,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcDebugName.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.19353349693119526,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcFile.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 1.3395176520571113,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcFileDialog.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.4310292615555227,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcFileIO.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.3498890660703182,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcJson.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 1.809134286828339,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcJsonReflect.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 1.9696843908168375,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcKeptThreads.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.3450647620484233,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcLoadResult.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.15780201693996787,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcLog.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.9680718267336488,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcMCP.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 2.193330513779074,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcMainThread.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.7637504618614912,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcMcpLimits.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.2640244816429913,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcOnceGate.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.5941965132951736,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcPollingQueue.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.9685575822368264,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcProcess.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.9399600960314274,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcReflect.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.1690899170935154,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcResourceLoad.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.9246478662826121,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcSaveResult.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.17707143211737275,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcSimd.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.03858587611466646,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcStandardTools.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 2.634647350758314,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcSystemFont.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.3670383272692561,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcTeardown.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.013131611980497837,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcThread.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.32190724601969123,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcThreadChannel.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.6620810278691351,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcTime.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.6539407609961927,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcTypeName.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.2385339392349124,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcUtils.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 1.3363440069369972,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcVersion.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.019087232649326324,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/utils/tcXml.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 1.3446635538712144,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/video/internal/tcMatroskaDuration.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.0216159182600677,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/video/internal/tcVideoDecodeLimits.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.973377725109458,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/video/internal/tcVideoDisplayRect.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.017372561153024435,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/video/internal/tcVideoNotifyQueue.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.2875213441438973,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/video/internal/tcVideoRotation.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.11442058673128486,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/video/tcGrabberSelection.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.2722140518017113,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/video/tcRecorderFrame.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.027497741859406233,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tc/video/tcVideoGrabber.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.835950484033674,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/video/tcVideoGrabber.h:59:5: error: unknown type name 'Pixels'",
+      "blocker": "other tc declaration / include order",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_video_tcVideoGrabber.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/video/tcVideoGrabber.h:59:5: error: unknown type name 'Pixels'\n   59 |     Pixels pixels;             // RGBA8 (carries its own width/height/channels)\n      |     ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/video/tcVideoPlayer.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.8295435439795256,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/tcHasTexture.h:25:13: error: unknown type name 'Texture'",
+      "blocker": "other tc declaration / include order",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_video_tcVideoPlayer.h.cpp:1:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/video/tcVideoPlayer.h:28:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/video/tcVideoPlayerBase.h:14:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/tcHasTexture.h:25:13: error: unknown type name 'Texture'\n   25 |     virtual Texture& getTexture() = 0;\n      |             ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/video/tcVideoPlayerBase.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.5502085378393531,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/tcHasTexture.h:25:13: error: unknown type name 'Texture'",
+      "blocker": "other tc declaration / include order",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_video_tcVideoPlayerBase.h.cpp:1:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/video/tcVideoPlayerBase.h:14:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/tcHasTexture.h:25:13: error: unknown type name 'Texture'\n   25 |     virtual Texture& getTexture() = 0;\n      |             ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tc/video/tcVideoRecorder.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.996378764975816,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/video/tcVideoRecorder.h:227:16: error: member access into incomplete type 'const Fbo'",
+      "blocker": "incomplete resource / base type",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tc_video_tcVideoRecorder.h.cpp:1:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/video/tcVideoRecorder.h:227:16: error: member access into incomplete type 'const Fbo'\n  227 |         if (fbo.getWidth() != width_ || fbo.getHeight() != height_) {\n      |                ^\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/video/tcVideoRecorder.h:69:7: note: forward declaration of 'trussc::Fbo'\n   69 | class Fbo;\n      |       ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tcBaseApp.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 1.0257687149569392,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcPath.h:746:5: error: unknown type name 'Rect'",
+      "blocker": "tc math / color / geometry declaration",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tcBaseApp.h.cpp:1:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tcBaseApp.h:7:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tcNode.h:16:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcMesh.h:8:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcPath.h:746:5: error: unknown type name 'Rect'\n  746 |     Rect getBounds() const {\n      |     ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tcBitmapFont.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.19126106798648834,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tcBuildInfo.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.015511756762862206,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tcColor.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.3430672218091786,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tcMath.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.3351437309756875,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    },
+    {
+      "header": "tcNode.h",
+      "passed": false,
+      "returncode": 1,
+      "seconds": 0.9671437507495284,
+      "first_error": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcPath.h:746:5: error: unknown type name 'Rect'",
+      "blocker": "tc math / color / geometry declaration",
+      "diagnostic": "In file included from /home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/headers/tcNode.h.cpp:1:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tcNode.h:16:\nIn file included from /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcMesh.h:8:\n/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/graphics/tcPath.h:746:5: error: unknown type name 'Rect'\n  746 |     Rect getBounds() const {\n      |     ^\nfatal error: too many errors emitted, stopping now [-ferror-limit=]\n2 errors generated.\n"
+    },
+    {
+      "header": "tcPlatform.h",
+      "passed": true,
+      "returncode": 0,
+      "seconds": 0.977616133634001,
+      "first_error": "",
+      "blocker": "pass",
+      "diagnostic": ""
+    }
+  ],
+  "blockers": {
+    "pass": 113,
+    "other tc declaration / include order": 13,
+    "tc math / color / geometry declaration": 17,
+    "sokol setup / declarations": 18,
+    "missing standard-library includes": 6,
+    "umbrella globals / graphics context": 4,
+    "incomplete resource / base type": 2,
+    "platform / implementation prerequisites": 2
+  },
+  "trace_costs": {
+    "TrussC.h": {
+      "inclusive_ms": 3327.826,
+      "external_includes": [
+        "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/earcut/earcut.hpp",
+        "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/nlohmann/json.hpp",
+        "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/pugixml/pugixml.hpp",
+        "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/sokol/sokol_app_tc.h",
+        "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/sokol/sokol_gfx.h",
+        "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/sokol/sokol_log.h",
+        "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/sokol/util/sokol_gl_tc.h",
+        "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/sokol/util/sokol_window_fullscreen.h",
+        "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/sokol/util/sokol_window_size.h",
+        "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/stb/stb_image.h",
+        "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/stb/stb_perlin.h",
+        "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/stb/stb_truetype.h",
+        "/usr/include/asm-generic/errno.h",
+        "/usr/include/asm-generic/ioctls.h",
+        "/usr/include/asm-generic/posix_types.h",
+        "/usr/include/asm-generic/socket.h",
+        "/usr/include/c++/13/algorithm",
+        "/usr/include/c++/13/any",
+        "/usr/include/c++/13/array",
+        "/usr/include/c++/13/atomic",
+        "/usr/include/c++/13/backward/auto_ptr.h",
+        "/usr/include/c++/13/backward/binders.h",
+        "/usr/include/c++/13/bit",
+        "/usr/include/c++/13/bits/algorithmfwd.h",
+        "/usr/include/c++/13/bits/align.h",
+        "/usr/include/c++/13/bits/alloc_traits.h",
+        "/usr/include/c++/13/bits/allocated_ptr.h",
+        "/usr/include/c++/13/bits/allocator.h",
+        "/usr/include/c++/13/bits/atomic_base.h",
+        "/usr/include/c++/13/bits/atomic_futex.h",
+        "/usr/include/c++/13/bits/atomic_timed_wait.h",
+        "/usr/include/c++/13/bits/atomic_wait.h",
+        "/usr/include/c++/13/bits/basic_ios.h",
+        "/usr/include/c++/13/bits/basic_ios.tcc",
+        "/usr/include/c++/13/bits/basic_string.h",
+        "/usr/include/c++/13/bits/basic_string.tcc",
+        "/usr/include/c++/13/bits/char_traits.h",
+        "/usr/include/c++/13/bits/charconv.h",
+        "/usr/include/c++/13/bits/chrono.h",
+        "/usr/include/c++/13/bits/chrono_io.h",
+        "/usr/include/c++/13/bits/codecvt.h",
+        "/usr/include/c++/13/bits/deque.tcc",
+        "/usr/include/c++/13/bits/enable_special_members.h",
+        "/usr/include/c++/13/bits/erase_if.h",
+        "/usr/include/c++/13/bits/exception.h",
+        "/usr/include/c++/13/bits/exception_ptr.h",
+        "/usr/include/c++/13/bits/forward_list.h",
+        "/usr/include/c++/13/bits/forward_list.tcc",
+        "/usr/include/c++/13/bits/fs_dir.h",
+        "/usr/include/c++/13/bits/fs_fwd.h",
+        "/usr/include/c++/13/bits/fs_ops.h",
+        "/usr/include/c++/13/bits/fs_path.h",
+        "/usr/include/c++/13/bits/fstream.tcc",
+        "/usr/include/c++/13/bits/functexcept.h",
+        "/usr/include/c++/13/bits/functional_hash.h",
+        "/usr/include/c++/13/bits/gslice.h",
+        "/usr/include/c++/13/bits/gslice_array.h",
+        "/usr/include/c++/13/bits/hashtable.h",
+        "/usr/include/c++/13/bits/hashtable_policy.h",
+        "/usr/include/c++/13/bits/indirect_array.h",
+        "/usr/include/c++/13/bits/invoke.h",
+        "/usr/include/c++/13/bits/ios_base.h",
+        "/usr/include/c++/13/bits/istream.tcc",
+        "/usr/include/c++/13/bits/iterator_concepts.h",
+        "/usr/include/c++/13/bits/locale_classes.h",
+        "/usr/include/c++/13/bits/locale_classes.tcc",
+        "/usr/include/c++/13/bits/locale_conv.h",
+        "/usr/include/c++/13/bits/locale_facets.h",
+        "/usr/include/c++/13/bits/locale_facets.tcc",
+        "/usr/include/c++/13/bits/locale_facets_nonio.h",
+        "/usr/include/c++/13/bits/locale_facets_nonio.tcc",
+        "/usr/include/c++/13/bits/localefwd.h",
+        "/usr/include/c++/13/bits/mask_array.h",
+        "/usr/include/c++/13/bits/max_size_type.h",
+        "/usr/include/c++/13/bits/memory_resource.h",
+        "/usr/include/c++/13/bits/move.h",
+        "/usr/include/c++/13/bits/new_allocator.h",
+        "/usr/include/c++/13/bits/node_handle.h",
+        "/usr/include/c++/13/bits/ostream.tcc",
+        "/usr/include/c++/13/bits/ostream_insert.h",
+        "/usr/include/c++/13/bits/parse_numbers.h",
+        "/usr/include/c++/13/bits/postypes.h",
+        "/usr/include/c++/13/bits/predefined_ops.h",
+        "/usr/include/c++/13/bits/ptr_traits.h",
+        "/usr/include/c++/13/bits/quoted_string.h",
+        "/usr/include/c++/13/bits/random.h",
+        "/usr/include/c++/13/bits/random.tcc",
+        "/usr/include/c++/13/bits/range_access.h",
+        "/usr/include/c++/13/bits/ranges_algo.h",
+        "/usr/include/c++/13/bits/ranges_algobase.h",
+        "/usr/include/c++/13/bits/ranges_base.h",
+        "/usr/include/c++/13/bits/ranges_cmp.h",
+        "/usr/include/c++/13/bits/ranges_uninitialized.h",
+        "/usr/include/c++/13/bits/ranges_util.h",
+        "/usr/include/c++/13/bits/refwrap.h",
+        "/usr/include/c++/13/bits/semaphore_base.h",
+        "/usr/include/c++/13/bits/shared_ptr.h",
+        "/usr/include/c++/13/bits/shared_ptr_atomic.h",
+        "/usr/include/c++/13/bits/shared_ptr_base.h",
+        "/usr/include/c++/13/bits/slice_array.h",
+        "/usr/include/c++/13/bits/specfun.h",
+        "/usr/include/c++/13/bits/sstream.tcc",
+        "/usr/include/c++/13/bits/std_function.h",
+        "/usr/include/c++/13/bits/std_thread.h",
+        "/usr/include/c++/13/bits/stl_algo.h",
+        "/usr/include/c++/13/bits/stl_algobase.h",
+        "/usr/include/c++/13/bits/stl_bvector.h",
+        "/usr/include/c++/13/bits/stl_construct.h",
+        "/usr/include/c++/13/bits/stl_deque.h",
+        "/usr/include/c++/13/bits/stl_function.h",
+        "/usr/include/c++/13/bits/stl_heap.h",
+        "/usr/include/c++/13/bits/stl_iterator.h",
+        "/usr/include/c++/13/bits/stl_iterator_base_funcs.h",
+        "/usr/include/c++/13/bits/stl_iterator_base_types.h",
+        "/usr/include/c++/13/bits/stl_map.h",
+        "/usr/include/c++/13/bits/stl_multimap.h",
+        "/usr/include/c++/13/bits/stl_multiset.h",
+        "/usr/include/c++/13/bits/stl_numeric.h",
+        "/usr/include/c++/13/bits/stl_pair.h",
+        "/usr/include/c++/13/bits/stl_queue.h",
+        "/usr/include/c++/13/bits/stl_raw_storage_iter.h",
+        "/usr/include/c++/13/bits/stl_relops.h",
+        "/usr/include/c++/13/bits/stl_set.h",
+        "/usr/include/c++/13/bits/stl_stack.h",
+        "/usr/include/c++/13/bits/stl_tempbuf.h",
+        "/usr/include/c++/13/bits/stl_tree.h",
+        "/usr/include/c++/13/bits/stl_uninitialized.h",
+        "/usr/include/c++/13/bits/stl_vector.h",
+        "/usr/include/c++/13/bits/stream_iterator.h",
+        "/usr/include/c++/13/bits/streambuf.tcc",
+        "/usr/include/c++/13/bits/streambuf_iterator.h",
+        "/usr/include/c++/13/bits/string_view.tcc",
+        "/usr/include/c++/13/bits/stringfwd.h",
+        "/usr/include/c++/13/bits/this_thread_sleep.h",
+        "/usr/include/c++/13/bits/uniform_int_dist.h",
+        "/usr/include/c++/13/bits/unique_lock.h",
+        "/usr/include/c++/13/bits/unique_ptr.h",
+        "/usr/include/c++/13/bits/unordered_map.h",
+        "/usr/include/c++/13/bits/unordered_set.h",
+        "/usr/include/c++/13/bits/uses_allocator_args.h",
+        "/usr/include/c++/13/bits/utility.h",
+        "/usr/include/c++/13/bits/valarray_after.h",
+        "/usr/include/c++/13/bits/valarray_array.h",
+        "/usr/include/c++/13/bits/valarray_array.tcc",
+        "/usr/include/c++/13/bits/valarray_before.h",
+        "/usr/include/c++/13/bits/vector.tcc",
+        "/usr/include/c++/13/bitset",
+        "/usr/include/c++/13/cassert",
+        "/usr/include/c++/13/cctype",
+        "/usr/include/c++/13/cerrno",
+        "/usr/include/c++/13/charconv",
+        "/usr/include/c++/13/chrono",
+        "/usr/include/c++/13/clocale",
+        "/usr/include/c++/13/cmath",
+        "/usr/include/c++/13/codecvt",
+        "/usr/include/c++/13/compare",
+        "/usr/include/c++/13/complex",
+        "/usr/include/c++/13/concepts",
+        "/usr/include/c++/13/condition_variable",
+        "/usr/include/c++/13/csignal",
+        "/usr/include/c++/13/cstddef",
+        "/usr/include/c++/13/cstdint",
+        "/usr/include/c++/13/cstdio",
+        "/usr/include/c++/13/cstdlib",
+        "/usr/include/c++/13/cstring",
+        "/usr/include/c++/13/ctime",
+        "/usr/include/c++/13/cwchar",
+        "/usr/include/c++/13/cwctype",
+        "/usr/include/c++/13/cxxabi.h",
+        "/usr/include/c++/13/debug/debug.h",
+        "/usr/include/c++/13/deque",
+        "/usr/include/c++/13/exception",
+        "/usr/include/c++/13/ext/aligned_buffer.h",
+        "/usr/include/c++/13/ext/alloc_traits.h",
+        "/usr/include/c++/13/ext/atomicity.h",
+        "/usr/include/c++/13/ext/concurrence.h",
+        "/usr/include/c++/13/ext/numeric_traits.h",
+        "/usr/include/c++/13/ext/string_conversions.h",
+        "/usr/include/c++/13/filesystem",
+        "/usr/include/c++/13/format",
+        "/usr/include/c++/13/forward_list",
+        "/usr/include/c++/13/fstream",
+        "/usr/include/c++/13/functional",
+        "/usr/include/c++/13/future",
+        "/usr/include/c++/13/initializer_list",
+        "/usr/include/c++/13/iomanip",
+        "/usr/include/c++/13/ios",
+        "/usr/include/c++/13/iosfwd",
+        "/usr/include/c++/13/iostream",
+        "/usr/include/c++/13/istream",
+        "/usr/include/c++/13/iterator",
+        "/usr/include/c++/13/limits",
+        "/usr/include/c++/13/locale",
+        "/usr/include/c++/13/map",
+        "/usr/include/c++/13/memory",
+        "/usr/include/c++/13/mutex",
+        "/usr/include/c++/13/new",
+        "/usr/include/c++/13/numbers",
+        "/usr/include/c++/13/numeric",
+        "/usr/include/c++/13/optional",
+        "/usr/include/c++/13/ostream",
+        "/usr/include/c++/13/pstl/execution_defs.h",
+        "/usr/include/c++/13/pstl/glue_algorithm_defs.h",
+        "/usr/include/c++/13/pstl/glue_memory_defs.h",
+        "/usr/include/c++/13/pstl/glue_numeric_defs.h",
+        "/usr/include/c++/13/queue",
+        "/usr/include/c++/13/random",
+        "/usr/include/c++/13/ranges",
+        "/usr/include/c++/13/ratio",
+        "/usr/include/c++/13/semaphore",
+        "/usr/include/c++/13/set",
+        "/usr/include/c++/13/shared_mutex",
+        "/usr/include/c++/13/span",
+        "/usr/include/c++/13/sstream",
+        "/usr/include/c++/13/stack",
+        "/usr/include/c++/13/stdexcept",
+        "/usr/include/c++/13/stop_token",
+        "/usr/include/c++/13/streambuf",
+        "/usr/include/c++/13/string",
+        "/usr/include/c++/13/string_view",
+        "/usr/include/c++/13/system_error",
+        "/usr/include/c++/13/thread",
+        "/usr/include/c++/13/tr1/bessel_function.tcc",
+        "/usr/include/c++/13/tr1/beta_function.tcc",
+        "/usr/include/c++/13/tr1/ell_integral.tcc",
+        "/usr/include/c++/13/tr1/exp_integral.tcc",
+        "/usr/include/c++/13/tr1/gamma.tcc",
+        "/usr/include/c++/13/tr1/hypergeometric.tcc",
+        "/usr/include/c++/13/tr1/legendre_function.tcc",
+        "/usr/include/c++/13/tr1/modified_bessel_func.tcc",
+        "/usr/include/c++/13/tr1/poly_hermite.tcc",
+        "/usr/include/c++/13/tr1/poly_laguerre.tcc",
+        "/usr/include/c++/13/tr1/riemann_zeta.tcc",
+        "/usr/include/c++/13/tr1/special_function_util.h",
+        "/usr/include/c++/13/tuple",
+        "/usr/include/c++/13/type_traits",
+        "/usr/include/c++/13/typeindex",
+        "/usr/include/c++/13/typeinfo",
+        "/usr/include/c++/13/unordered_map",
+        "/usr/include/c++/13/unordered_set",
+        "/usr/include/c++/13/utility",
+        "/usr/include/c++/13/valarray",
+        "/usr/include/c++/13/variant",
+        "/usr/include/c++/13/vector",
+        "/usr/include/c++/13/version",
+        "/usr/include/ctype.h",
+        "/usr/include/endian.h",
+        "/usr/include/errno.h",
+        "/usr/include/features.h",
+        "/usr/include/libintl.h",
+        "/usr/include/limits.h",
+        "/usr/include/linux/errno.h",
+        "/usr/include/linux/ioctl.h",
+        "/usr/include/locale.h",
+        "/usr/include/netdb.h",
+        "/usr/include/poll.h",
+        "/usr/include/pthread.h",
+        "/usr/include/sched.h",
+        "/usr/include/semaphore.h",
+        "/usr/include/signal.h",
+        "/usr/include/stdint.h",
+        "/usr/include/stdio.h",
+        "/usr/include/stdlib.h",
+        "/usr/include/string.h",
+        "/usr/include/syscall.h",
+        "/usr/include/termios.h",
+        "/usr/include/time.h",
+        "/usr/include/unistd.h",
+        "/usr/include/wchar.h",
+        "/usr/include/wctype.h",
+        "/usr/include/x86_64-linux-gnu/asm/errno.h",
+        "/usr/include/x86_64-linux-gnu/asm/ioctls.h",
+        "/usr/include/x86_64-linux-gnu/asm/posix_types.h",
+        "/usr/include/x86_64-linux-gnu/asm/posix_types_64.h",
+        "/usr/include/x86_64-linux-gnu/asm/socket.h",
+        "/usr/include/x86_64-linux-gnu/asm/unistd.h",
+        "/usr/include/x86_64-linux-gnu/asm/unistd_64.h",
+        "/usr/include/x86_64-linux-gnu/bits/byteswap.h",
+        "/usr/include/x86_64-linux-gnu/bits/dirent.h",
+        "/usr/include/x86_64-linux-gnu/bits/errno.h",
+        "/usr/include/x86_64-linux-gnu/bits/fcntl-linux.h",
+        "/usr/include/x86_64-linux-gnu/bits/fcntl.h",
+        "/usr/include/x86_64-linux-gnu/bits/floatn-common.h",
+        "/usr/include/x86_64-linux-gnu/bits/floatn.h",
+        "/usr/include/x86_64-linux-gnu/bits/getopt_posix.h",
+        "/usr/include/x86_64-linux-gnu/bits/ioctl-types.h",
+        "/usr/include/x86_64-linux-gnu/bits/ioctls.h",
+        "/usr/include/x86_64-linux-gnu/bits/libc-header-start.h",
+        "/usr/include/x86_64-linux-gnu/bits/libm-simd-decl-stubs.h",
+        "/usr/include/x86_64-linux-gnu/bits/local_lim.h",
+        "/usr/include/x86_64-linux-gnu/bits/math-vector.h",
+        "/usr/include/x86_64-linux-gnu/bits/posix1_lim.h",
+        "/usr/include/x86_64-linux-gnu/bits/pthreadtypes.h",
+        "/usr/include/x86_64-linux-gnu/bits/sched.h",
+        "/usr/include/x86_64-linux-gnu/bits/semaphore.h",
+        "/usr/include/x86_64-linux-gnu/bits/siginfo-consts.h",
+        "/usr/include/x86_64-linux-gnu/bits/socket.h",
+        "/usr/include/x86_64-linux-gnu/bits/socket_type.h",
+        "/usr/include/x86_64-linux-gnu/bits/stat.h",
+        "/usr/include/x86_64-linux-gnu/bits/struct_mutex.h",
+        "/usr/include/x86_64-linux-gnu/bits/syscall.h",
+        "/usr/include/x86_64-linux-gnu/bits/termios-struct.h",
+        "/usr/include/x86_64-linux-gnu/bits/termios.h",
+        "/usr/include/x86_64-linux-gnu/bits/thread-shared-types.h",
+        "/usr/include/x86_64-linux-gnu/bits/time.h",
+        "/usr/include/x86_64-linux-gnu/bits/timex.h",
+        "/usr/include/x86_64-linux-gnu/bits/types.h",
+        "/usr/include/x86_64-linux-gnu/bits/types/__fpos_t.h",
+        "/usr/include/x86_64-linux-gnu/bits/types/locale_t.h",
+        "/usr/include/x86_64-linux-gnu/bits/types/mbstate_t.h",
+        "/usr/include/x86_64-linux-gnu/bits/types/sigevent_t.h",
+        "/usr/include/x86_64-linux-gnu/bits/types/siginfo_t.h",
+        "/usr/include/x86_64-linux-gnu/bits/types/struct_FILE.h",
+        "/usr/include/x86_64-linux-gnu/bits/types/struct_iovec.h",
+        "/usr/include/x86_64-linux-gnu/bits/types/struct_timeval.h",
+        "/usr/include/x86_64-linux-gnu/bits/wctype-wchar.h",
+        "/usr/include/x86_64-linux-gnu/c++/13/bits/basic_file.h",
+        "/usr/include/x86_64-linux-gnu/c++/13/bits/c++allocator.h",
+        "/usr/include/x86_64-linux-gnu/c++/13/bits/c++locale.h",
+        "/usr/include/x86_64-linux-gnu/c++/13/bits/ctype_base.h",
+        "/usr/include/x86_64-linux-gnu/c++/13/bits/ctype_inline.h",
+        "/usr/include/x86_64-linux-gnu/c++/13/bits/error_constants.h",
+        "/usr/include/x86_64-linux-gnu/c++/13/bits/gthr-default.h",
+        "/usr/include/x86_64-linux-gnu/c++/13/bits/messages_members.h",
+        "/usr/include/x86_64-linux-gnu/c++/13/bits/opt_random.h",
+        "/usr/include/x86_64-linux-gnu/c++/13/bits/time_members.h",
+        "/usr/include/x86_64-linux-gnu/sys/cdefs.h",
+        "/usr/include/x86_64-linux-gnu/sys/select.h",
+        "/usr/include/x86_64-linux-gnu/sys/socket.h",
+        "/usr/include/x86_64-linux-gnu/sys/syscall.h",
+        "/usr/include/x86_64-linux-gnu/sys/time.h",
+        "/usr/include/x86_64-linux-gnu/sys/ucontext.h",
+        "/usr/lib/llvm-18/lib/clang/18/include/__stddef_max_align_t.h",
+        "/usr/lib/llvm-18/lib/clang/18/include/limits.h",
+        "/usr/lib/llvm-18/lib/clang/18/include/stdarg.h",
+        "/usr/lib/llvm-18/lib/clang/18/include/stddef.h",
+        "/usr/lib/llvm-18/lib/clang/18/include/stdint.h"
+      ]
+    },
+    "tc/utils/tcMCP.h": {
+      "inclusive_ms": 341.189,
+      "external_includes": [
+        "/usr/include/c++/13/bits/atomic_futex.h",
+        "/usr/include/c++/13/future"
+      ]
+    },
+    "tc/utils/tcJson.h": {
+      "inclusive_ms": 250.028,
+      "external_includes": [
+        "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/nlohmann/json.hpp",
+        "/usr/include/c++/13/any",
+        "/usr/include/c++/13/bits/forward_list.h",
+        "/usr/include/c++/13/bits/forward_list.tcc",
+        "/usr/include/c++/13/bits/gslice.h",
+        "/usr/include/c++/13/bits/gslice_array.h",
+        "/usr/include/c++/13/bits/indirect_array.h",
+        "/usr/include/c++/13/bits/mask_array.h",
+        "/usr/include/c++/13/bits/slice_array.h",
+        "/usr/include/c++/13/bits/valarray_after.h",
+        "/usr/include/c++/13/bits/valarray_array.h",
+        "/usr/include/c++/13/bits/valarray_array.tcc",
+        "/usr/include/c++/13/bits/valarray_before.h",
+        "/usr/include/c++/13/cassert",
+        "/usr/include/c++/13/forward_list",
+        "/usr/include/c++/13/ranges",
+        "/usr/include/c++/13/valarray",
+        "/usr/include/c++/13/version"
+      ]
+    },
+    "tc/math/tcFFT.h": {
+      "inclusive_ms": 206.844,
+      "external_includes": [
+        "/usr/include/c++/13/bits/atomic_timed_wait.h",
+        "/usr/include/c++/13/bits/deque.tcc",
+        "/usr/include/c++/13/bits/fs_dir.h",
+        "/usr/include/c++/13/bits/fs_fwd.h",
+        "/usr/include/c++/13/bits/fs_ops.h",
+        "/usr/include/c++/13/bits/fs_path.h",
+        "/usr/include/c++/13/bits/semaphore_base.h",
+        "/usr/include/c++/13/bits/std_thread.h",
+        "/usr/include/c++/13/bits/stl_deque.h",
+        "/usr/include/c++/13/bits/stl_map.h",
+        "/usr/include/c++/13/bits/stl_multimap.h",
+        "/usr/include/c++/13/bits/stl_queue.h",
+        "/usr/include/c++/13/bits/stl_tree.h",
+        "/usr/include/c++/13/bits/stream_iterator.h",
+        "/usr/include/c++/13/bits/this_thread_sleep.h",
+        "/usr/include/c++/13/bits/unique_lock.h",
+        "/usr/include/c++/13/codecvt",
+        "/usr/include/c++/13/complex",
+        "/usr/include/c++/13/condition_variable",
+        "/usr/include/c++/13/deque",
+        "/usr/include/c++/13/filesystem",
+        "/usr/include/c++/13/iostream",
+        "/usr/include/c++/13/iterator",
+        "/usr/include/c++/13/map",
+        "/usr/include/c++/13/mutex",
+        "/usr/include/c++/13/queue",
+        "/usr/include/c++/13/semaphore",
+        "/usr/include/c++/13/stop_token",
+        "/usr/include/c++/13/thread",
+        "/usr/include/semaphore.h",
+        "/usr/include/x86_64-linux-gnu/bits/semaphore.h",
+        "/usr/include/x86_64-linux-gnu/sys/time.h"
+      ]
+    },
+    "tc/utils/tcLog.h": {
+      "inclusive_ms": 185.766,
+      "external_includes": [
+        "/usr/include/c++/13/bits/atomic_timed_wait.h",
+        "/usr/include/c++/13/bits/deque.tcc",
+        "/usr/include/c++/13/bits/fs_dir.h",
+        "/usr/include/c++/13/bits/fs_fwd.h",
+        "/usr/include/c++/13/bits/fs_ops.h",
+        "/usr/include/c++/13/bits/fs_path.h",
+        "/usr/include/c++/13/bits/semaphore_base.h",
+        "/usr/include/c++/13/bits/std_thread.h",
+        "/usr/include/c++/13/bits/stl_deque.h",
+        "/usr/include/c++/13/bits/stl_map.h",
+        "/usr/include/c++/13/bits/stl_multimap.h",
+        "/usr/include/c++/13/bits/stl_queue.h",
+        "/usr/include/c++/13/bits/stl_tree.h",
+        "/usr/include/c++/13/bits/stream_iterator.h",
+        "/usr/include/c++/13/bits/this_thread_sleep.h",
+        "/usr/include/c++/13/bits/unique_lock.h",
+        "/usr/include/c++/13/codecvt",
+        "/usr/include/c++/13/condition_variable",
+        "/usr/include/c++/13/deque",
+        "/usr/include/c++/13/filesystem",
+        "/usr/include/c++/13/iostream",
+        "/usr/include/c++/13/iterator",
+        "/usr/include/c++/13/map",
+        "/usr/include/c++/13/mutex",
+        "/usr/include/c++/13/queue",
+        "/usr/include/c++/13/semaphore",
+        "/usr/include/c++/13/stop_token",
+        "/usr/include/c++/13/thread",
+        "/usr/include/semaphore.h",
+        "/usr/include/x86_64-linux-gnu/bits/semaphore.h",
+        "/usr/include/x86_64-linux-gnu/sys/time.h"
+      ]
+    },
+    "tc/utils/tcUtils.h": {
+      "inclusive_ms": 158.398,
+      "external_includes": [
+        "/usr/include/c++/13/bitset"
+      ]
+    },
+    "tcBaseApp.h": {
+      "inclusive_ms": 143.664,
+      "external_includes": []
+    },
+    "tc/graphics/tcFont.h": {
+      "inclusive_ms": 132.969,
+      "external_includes": [
+        "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/stb/stb_truetype.h"
+      ]
+    },
+    "tc/events/tcEvent.h": {
+      "inclusive_ms": 128.275,
+      "external_includes": [
+        "/usr/include/c++/13/bits/atomic_timed_wait.h",
+        "/usr/include/c++/13/bits/deque.tcc",
+        "/usr/include/c++/13/bits/semaphore_base.h",
+        "/usr/include/c++/13/bits/std_thread.h",
+        "/usr/include/c++/13/bits/stl_deque.h",
+        "/usr/include/c++/13/bits/stl_map.h",
+        "/usr/include/c++/13/bits/stl_multimap.h",
+        "/usr/include/c++/13/bits/stl_queue.h",
+        "/usr/include/c++/13/bits/stl_tree.h",
+        "/usr/include/c++/13/bits/stream_iterator.h",
+        "/usr/include/c++/13/bits/this_thread_sleep.h",
+        "/usr/include/c++/13/bits/unique_lock.h",
+        "/usr/include/c++/13/condition_variable",
+        "/usr/include/c++/13/deque",
+        "/usr/include/c++/13/iterator",
+        "/usr/include/c++/13/map",
+        "/usr/include/c++/13/mutex",
+        "/usr/include/c++/13/queue",
+        "/usr/include/c++/13/semaphore",
+        "/usr/include/c++/13/stop_token",
+        "/usr/include/c++/13/thread",
+        "/usr/include/semaphore.h",
+        "/usr/include/x86_64-linux-gnu/bits/semaphore.h",
+        "/usr/include/x86_64-linux-gnu/sys/time.h"
+      ]
+    },
+    "tcNode.h": {
+      "inclusive_ms": 127.979,
+      "external_includes": []
+    },
+    "tc/sound/tcSound.h": {
+      "inclusive_ms": 112.2,
+      "external_includes": []
+    },
+    "tc/utils/tcJsonReflect.h": {
+      "inclusive_ms": 87.49,
+      "external_includes": [
+        "/usr/include/c++/13/bits/stl_multiset.h",
+        "/usr/include/c++/13/bits/stl_set.h",
+        "/usr/include/c++/13/set"
+      ]
+    },
+    "tc/events/tcCoreEvents.h": {
+      "inclusive_ms": 86.89,
+      "external_includes": [
+        "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/sokol/sokol_app_tc.h"
+      ]
+    },
+    "tc/network/tcTcpClient.h": {
+      "inclusive_ms": 74.823,
+      "external_includes": [
+        "/usr/include/asm-generic/posix_types.h",
+        "/usr/include/asm-generic/socket.h",
+        "/usr/include/netdb.h",
+        "/usr/include/poll.h",
+        "/usr/include/x86_64-linux-gnu/asm/posix_types.h",
+        "/usr/include/x86_64-linux-gnu/asm/posix_types_64.h",
+        "/usr/include/x86_64-linux-gnu/asm/socket.h",
+        "/usr/include/x86_64-linux-gnu/bits/fcntl-linux.h",
+        "/usr/include/x86_64-linux-gnu/bits/fcntl.h",
+        "/usr/include/x86_64-linux-gnu/bits/socket.h",
+        "/usr/include/x86_64-linux-gnu/bits/socket_type.h",
+        "/usr/include/x86_64-linux-gnu/bits/stat.h",
+        "/usr/include/x86_64-linux-gnu/bits/types/struct_iovec.h",
+        "/usr/include/x86_64-linux-gnu/sys/socket.h"
+      ]
+    },
+    "tcMath.h": {
+      "inclusive_ms": 68.731,
+      "external_includes": [
+        "/usr/include/c++/13/algorithm",
+        "/usr/include/c++/13/bits/random.h",
+        "/usr/include/c++/13/bits/random.tcc",
+        "/usr/include/c++/13/bits/ranges_algo.h",
+        "/usr/include/c++/13/bits/stl_numeric.h",
+        "/usr/include/c++/13/bits/stl_relops.h",
+        "/usr/include/c++/13/cmath",
+        "/usr/include/c++/13/numeric",
+        "/usr/include/c++/13/pstl/glue_algorithm_defs.h",
+        "/usr/include/c++/13/pstl/glue_numeric_defs.h",
+        "/usr/include/c++/13/random",
+        "/usr/include/c++/13/utility",
+        "/usr/include/x86_64-linux-gnu/c++/13/bits/opt_random.h"
+      ]
+    },
+    "tc/app/tcWindow.h": {
+      "inclusive_ms": 64.082,
+      "external_includes": []
+    },
+    "tc/graphics/tcMesh.h": {
+      "inclusive_ms": 62.202,
+      "external_includes": []
+    },
+    "tc/gpu/tcFbo.h": {
+      "inclusive_ms": 60.488,
+      "external_includes": []
+    },
+    "tc/network/tcTcpServer.h": {
+      "inclusive_ms": 59.296,
+      "external_includes": [
+        "/usr/include/c++/13/shared_mutex"
+      ]
+    },
+    "tc/graphics/tcVertexWriter.h": {
+      "inclusive_ms": 55.804,
+      "external_includes": []
+    },
+    "tc/utils/tcMainThread.h": {
+      "inclusive_ms": 54.359,
+      "external_includes": [
+        "/usr/include/c++/13/bits/atomic_timed_wait.h",
+        "/usr/include/c++/13/bits/deque.tcc",
+        "/usr/include/c++/13/bits/semaphore_base.h",
+        "/usr/include/c++/13/bits/std_thread.h",
+        "/usr/include/c++/13/bits/stl_deque.h",
+        "/usr/include/c++/13/bits/stl_queue.h",
+        "/usr/include/c++/13/bits/this_thread_sleep.h",
+        "/usr/include/c++/13/condition_variable",
+        "/usr/include/c++/13/deque",
+        "/usr/include/c++/13/queue",
+        "/usr/include/c++/13/semaphore",
+        "/usr/include/c++/13/stop_token",
+        "/usr/include/c++/13/thread",
+        "/usr/include/semaphore.h",
+        "/usr/include/x86_64-linux-gnu/bits/semaphore.h",
+        "/usr/include/x86_64-linux-gnu/sys/time.h"
+      ]
+    },
+    "tc/3d/tcMeshPbrPipeline.h": {
+      "inclusive_ms": 47.407,
+      "external_includes": []
+    },
+    "tc/video/tcVideoGrabber.h": {
+      "inclusive_ms": 47.212,
+      "external_includes": []
+    },
+    "tc/gpu/tcShader.h": {
+      "inclusive_ms": 46.921,
+      "external_includes": []
+    },
+    "tc/gpu/tcShaderStream.h": {
+      "inclusive_ms": 46.113,
+      "external_includes": []
+    },
+    "tc/graphics/tcRenderTarget.h": {
+      "inclusive_ms": 45.004,
+      "external_includes": []
+    },
+    "tc/comm/tcSerial.h": {
+      "inclusive_ms": 44.078,
+      "external_includes": [
+        "/usr/include/asm-generic/ioctls.h",
+        "/usr/include/linux/ioctl.h",
+        "/usr/include/termios.h",
+        "/usr/include/x86_64-linux-gnu/asm/ioctls.h",
+        "/usr/include/x86_64-linux-gnu/bits/dirent.h",
+        "/usr/include/x86_64-linux-gnu/bits/ioctl-types.h",
+        "/usr/include/x86_64-linux-gnu/bits/ioctls.h",
+        "/usr/include/x86_64-linux-gnu/bits/termios-struct.h",
+        "/usr/include/x86_64-linux-gnu/bits/termios.h"
+      ]
+    },
+    "tc/graphics/tcPath.h": {
+      "inclusive_ms": 43.975,
+      "external_includes": [
+        "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/earcut/earcut.hpp"
+      ]
+    },
+    "tc/graphics/tcRenderContext.h": {
+      "inclusive_ms": 42.977,
+      "external_includes": [
+        "/usr/include/c++/13/cxxabi.h",
+        "/usr/include/c++/13/typeindex",
+        "/usr/lib/llvm-18/lib/clang/18/include/stddef.h"
+      ]
+    },
+    "tc/utils/tcFileIO.h": {
+      "inclusive_ms": 40.862,
+      "external_includes": [
+        "/usr/include/c++/13/bits/fs_dir.h",
+        "/usr/include/c++/13/bits/fs_fwd.h",
+        "/usr/include/c++/13/bits/fs_ops.h",
+        "/usr/include/c++/13/bits/fs_path.h",
+        "/usr/include/c++/13/codecvt",
+        "/usr/include/c++/13/filesystem"
+      ]
+    },
+    "tc/graphics/tcGlyphBatch.h": {
+      "inclusive_ms": 40.245,
+      "external_includes": []
+    },
+    "tc/events/tcEventDispatch.h": {
+      "inclusive_ms": 35.773,
+      "external_includes": [
+        "/usr/include/c++/13/bits/stl_map.h",
+        "/usr/include/c++/13/bits/stl_multimap.h",
+        "/usr/include/c++/13/bits/stl_tree.h",
+        "/usr/include/c++/13/bits/unique_lock.h",
+        "/usr/include/c++/13/map",
+        "/usr/include/c++/13/mutex"
+      ]
+    },
+    "tc/app/internal/tcAppConstruction.h": {
+      "inclusive_ms": 35.44,
+      "external_includes": [
+        "/usr/include/c++/13/bits/stl_map.h",
+        "/usr/include/c++/13/bits/stl_multimap.h",
+        "/usr/include/c++/13/bits/stl_tree.h",
+        "/usr/include/c++/13/bits/unique_lock.h",
+        "/usr/include/c++/13/map",
+        "/usr/include/c++/13/mutex"
+      ]
+    },
+    "tc/utils/tcThread.h": {
+      "inclusive_ms": 33.217,
+      "external_includes": [
+        "/usr/include/c++/13/bits/atomic_timed_wait.h",
+        "/usr/include/c++/13/bits/semaphore_base.h",
+        "/usr/include/c++/13/bits/std_thread.h",
+        "/usr/include/c++/13/bits/this_thread_sleep.h",
+        "/usr/include/c++/13/condition_variable",
+        "/usr/include/c++/13/semaphore",
+        "/usr/include/c++/13/stop_token",
+        "/usr/include/c++/13/thread",
+        "/usr/include/semaphore.h",
+        "/usr/include/x86_64-linux-gnu/bits/semaphore.h",
+        "/usr/include/x86_64-linux-gnu/sys/time.h"
+      ]
+    },
+    "tc/gpu/shaders/meshPbr.glsl.h": {
+      "inclusive_ms": 32.464,
+      "external_includes": []
+    },
+    "tc/graphics/tcStrokeMesh.h": {
+      "inclusive_ms": 30.318,
+      "external_includes": []
+    },
+    "tc/video/tcVideoRecorder.h": {
+      "inclusive_ms": 28.703,
+      "external_includes": []
+    },
+    "tc/gpu/tcTexture.h": {
+      "inclusive_ms": 27.905,
+      "external_includes": []
+    },
+    "tc/app/tcWindowContext.h": {
+      "inclusive_ms": 25.571,
+      "external_includes": []
+    },
+    "tc/app/internal/tcWindowRuntime.h": {
+      "inclusive_ms": 25.103,
+      "external_includes": []
+    },
+    "tc/network/tcUdpSocket.h": {
+      "inclusive_ms": 23.552,
+      "external_includes": []
+    },
+    "tcPlatform.h": {
+      "inclusive_ms": 22.496,
+      "external_includes": []
+    },
+    "tc/3d/tcIesProfile.h": {
+      "inclusive_ms": 22.439,
+      "external_includes": []
+    },
+    "tc/3d/tcEnvironment.h": {
+      "inclusive_ms": 22.386,
+      "external_includes": []
+    },
+    "tc/app/tcScreenshot.h": {
+      "inclusive_ms": 21.698,
+      "external_includes": []
+    },
+    "tc/app/internal/tcWindowGeometryState.h": {
+      "inclusive_ms": 20.697,
+      "external_includes": []
+    },
+    "tc/utils/tcResourceLoad.h": {
+      "inclusive_ms": 19.902,
+      "external_includes": []
+    },
+    "tc/sound/tcAudioRecorder.h": {
+      "inclusive_ms": 19.877,
+      "external_includes": []
+    },
+    "tc/gpu/tcStorageBuffer.h": {
+      "inclusive_ms": 19.839,
+      "external_includes": []
+    },
+    "tcBitmapFont.h": {
+      "inclusive_ms": 19.566,
+      "external_includes": [
+        "/usr/include/c++/13/cstring",
+        "/usr/include/string.h"
+      ]
+    },
+    "tc/video/tcVideoPlayer.h": {
+      "inclusive_ms": 19.182,
+      "external_includes": []
+    },
+    "tc/app/tcHeadlessApp.h": {
+      "inclusive_ms": 16.291,
+      "external_includes": []
+    },
+    "tc/gpu/shaders/iblBake.glsl.h": {
+      "inclusive_ms": 15.32,
+      "external_includes": []
+    },
+    "tc/3d/tcEasyCam.h": {
+      "inclusive_ms": 12.627,
+      "external_includes": []
+    },
+    "tc/graphics/tcShape.h": {
+      "inclusive_ms": 12.527,
+      "external_includes": []
+    },
+    "tc/utils/tcAsyncScheduler.h": {
+      "inclusive_ms": 11.395,
+      "external_includes": []
+    },
+    "tc/events/tcInputEvent.h": {
+      "inclusive_ms": 11.159,
+      "external_includes": []
+    },
+    "tc/3d/tcIesParse.h": {
+      "inclusive_ms": 11.103,
+      "external_includes": []
+    },
+    "tc/utils/tcTypeName.h": {
+      "inclusive_ms": 10.284,
+      "external_includes": [
+        "/usr/include/c++/13/cxxabi.h",
+        "/usr/include/c++/13/typeindex",
+        "/usr/lib/llvm-18/lib/clang/18/include/stddef.h"
+      ]
+    },
+    "tc/utils/tcConsole.h": {
+      "inclusive_ms": 10.145,
+      "external_includes": []
+    },
+    "tc/utils/tcThreadChannel.h": {
+      "inclusive_ms": 9.825,
+      "external_includes": [
+        "/usr/include/c++/13/bits/deque.tcc",
+        "/usr/include/c++/13/bits/stl_deque.h",
+        "/usr/include/c++/13/bits/stl_queue.h",
+        "/usr/include/c++/13/deque",
+        "/usr/include/c++/13/queue"
+      ]
+    },
+    "tc/3d/tcPrimitives.h": {
+      "inclusive_ms": 9.822,
+      "external_includes": []
+    },
+    "tc/sound/tcAudioAnalysis.h": {
+      "inclusive_ms": 9.577,
+      "external_includes": []
+    },
+    "tc/gpu/internal/tcBufferReadback.h": {
+      "inclusive_ms": 9.379,
+      "external_includes": []
+    },
+    "tc/utils/tcKeptThreads.h": {
+      "inclusive_ms": 9.105,
+      "external_includes": []
+    },
+    "tcColor.h": {
+      "inclusive_ms": 8.531,
+      "external_includes": []
+    },
+    "tc/utils/tcStandardTools.h": {
+      "inclusive_ms": 8.268,
+      "external_includes": []
+    },
+    "tc/gpu/tcComputeShader.h": {
+      "inclusive_ms": 8.251,
+      "external_includes": []
+    },
+    "tc/sound/tcChipSound.h": {
+      "inclusive_ms": 8.045,
+      "external_includes": []
+    },
+    "tc/animation/tcTween.h": {
+      "inclusive_ms": 7.645,
+      "external_includes": []
+    },
+    "tc/graphics/tcCameraContext.h": {
+      "inclusive_ms": 7.531,
+      "external_includes": []
+    },
+    "tc/gpu/shaders/fboMipDownsample.glsl.h": {
+      "inclusive_ms": 7.517,
+      "external_includes": []
+    },
+    "tc/3d/tc3DGraphics.h": {
+      "inclusive_ms": 7.115,
+      "external_includes": []
+    },
+    "tc/video/tcVideoPlayerBase.h": {
+      "inclusive_ms": 6.988,
+      "external_includes": []
+    },
+    "tc/network/tcNetworkState.h": {
+      "inclusive_ms": 6.635,
+      "external_includes": []
+    },
+    "tc/graphics/tcCurveTessellation.h": {
+      "inclusive_ms": 6.495,
+      "external_includes": []
+    },
+    "tc/network/tcTcpSendChannel.h": {
+      "inclusive_ms": 6.492,
+      "external_includes": []
+    },
+    "tc/3d/tcMeshPointPipeline.h": {
+      "inclusive_ms": 6.442,
+      "external_includes": []
+    },
+    "tc/utils/tcXml.h": {
+      "inclusive_ms": 6.427,
+      "external_includes": [
+        "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/pugixml/pugixml.hpp",
+        "/usr/lib/llvm-18/lib/clang/18/include/stddef.h"
+      ]
+    },
+    "tc/utils/tcTime.h": {
+      "inclusive_ms": 6.016,
+      "external_includes": []
+    },
+    "tc/events/tcEventArgs.h": {
+      "inclusive_ms": 5.972,
+      "external_includes": []
+    },
+    "tc/graphics/tcImage.h": {
+      "inclusive_ms": 4.697,
+      "external_includes": []
+    },
+    "tc/events/tcTouchMouse.h": {
+      "inclusive_ms": 4.654,
+      "external_includes": []
+    },
+    "tc/graphics/tcPixels.h": {
+      "inclusive_ms": 4.644,
+      "external_includes": [
+        "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/stb/stb_image.h"
+      ]
+    },
+    "tc/3d/tcLight.h": {
+      "inclusive_ms": 4.389,
+      "external_includes": []
+    },
+    "tc/events/tcExternalDelivery.h": {
+      "inclusive_ms": 4.225,
+      "external_includes": []
+    },
+    "tc/video/tcGrabberSelection.h": {
+      "inclusive_ms": 4.195,
+      "external_includes": []
+    },
+    "tc/gpu/shaders/pointCloud.glsl.h": {
+      "inclusive_ms": 3.435,
+      "external_includes": []
+    },
+    "tc/utils/tcFile.h": {
+      "inclusive_ms": 3.07,
+      "external_includes": []
+    },
+    "tc/gpu/tcHasTexture.h": {
+      "inclusive_ms": 2.95,
+      "external_includes": []
+    },
+    "tc/types/tcRectNode.h": {
+      "inclusive_ms": 2.662,
+      "external_includes": []
+    },
+    "tc/types/tcTweenMod.h": {
+      "inclusive_ms": 2.641,
+      "external_includes": []
+    },
+    "tc/types/tcLayoutMod.h": {
+      "inclusive_ms": 2.451,
+      "external_includes": []
+    },
+    "tc/video/internal/tcVideoDecodeLimits.h": {
+      "inclusive_ms": 2.411,
+      "external_includes": []
+    },
+    "tc/types/tcDirection.h": {
+      "inclusive_ms": 2.13,
+      "external_includes": []
+    },
+    "tc/utils/tcReflect.h": {
+      "inclusive_ms": 1.96,
+      "external_includes": []
+    },
+    "tc/utils/tcProcess.h": {
+      "inclusive_ms": 1.942,
+      "external_includes": []
+    },
+    "tc/utils/tcOnceGate.h": {
+      "inclusive_ms": 1.463,
+      "external_includes": []
+    },
+    "tc/comm/tcSerialRx.h": {
+      "inclusive_ms": 1.442,
+      "external_includes": []
+    },
+    "impl/tcImportError.h": {
+      "inclusive_ms": 1.387,
+      "external_includes": []
+    },
+    "tc/animation/tcEasing.h": {
+      "inclusive_ms": 1.383,
+      "external_includes": []
+    },
+    "tc/types/tcScrollBar.h": {
+      "inclusive_ms": 1.38,
+      "external_includes": []
+    },
+    "impl/tcDocumentInput.h": {
+      "inclusive_ms": 1.352,
+      "external_includes": []
+    },
+    "tc/gpu/tcGpuDestroyQueue.h": {
+      "inclusive_ms": 1.259,
+      "external_includes": []
+    },
+    "tc/app/tcGpuFrame.h": {
+      "inclusive_ms": 1.21,
+      "external_includes": []
+    },
+    "tc/utils/tcDebugName.h": {
+      "inclusive_ms": 1.177,
+      "external_includes": []
+    },
+    "tc/3d/tcMaterial.h": {
+      "inclusive_ms": 1.16,
+      "external_includes": []
+    },
+    "tc/events/tcEventTree.h": {
+      "inclusive_ms": 1.106,
+      "external_includes": [
+        "/usr/include/c++/13/bits/stream_iterator.h",
+        "/usr/include/c++/13/iterator"
+      ]
+    },
+    "tc/math/tcRay.h": {
+      "inclusive_ms": 1.083,
+      "external_includes": []
+    },
+    "tc/events/tcEventListener.h": {
+      "inclusive_ms": 1.025,
+      "external_includes": []
+    },
+    "tc/graphics/tcTransform.h": {
+      "inclusive_ms": 0.939,
+      "external_includes": []
+    },
+    "tc/types/tcScrollContainer.h": {
+      "inclusive_ms": 0.905,
+      "external_includes": []
+    },
+    "tc/graphics/tcFontVertical.h": {
+      "inclusive_ms": 0.885,
+      "external_includes": []
+    },
+    "tc/app/internal/tcWindowFullscreen.h": {
+      "inclusive_ms": 0.809,
+      "external_includes": [
+        "/usr/include/c++/13/cstdint"
+      ]
+    },
+    "tc/app/tcExit.h": {
+      "inclusive_ms": 0.802,
+      "external_includes": []
+    },
+    "tc/utils/internal/tcBoundedInput.h": {
+      "inclusive_ms": 0.709,
+      "external_includes": []
+    },
+    "tc/graphics/tcBackend.h": {
+      "inclusive_ms": 0.676,
+      "external_includes": []
+    },
+    "tc/graphics/tcClipSpace.h": {
+      "inclusive_ms": 0.674,
+      "external_includes": [
+        "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/sokol/sokol_gfx.h"
+      ]
+    },
+    "tc/math/tcNoise.h": {
+      "inclusive_ms": 0.598,
+      "external_includes": [
+        "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/stb/stb_perlin.h"
+      ]
+    },
+    "tc/utils/tcFileDialog.h": {
+      "inclusive_ms": 0.519,
+      "external_includes": []
+    },
+    "tc/gpu/tcReadbackResult.h": {
+      "inclusive_ms": 0.459,
+      "external_includes": []
+    },
+    "tc/utils/tcLoadResult.h": {
+      "inclusive_ms": 0.374,
+      "external_includes": []
+    },
+    "tc/network/tcNetworkInterface.h": {
+      "inclusive_ms": 0.36,
+      "external_includes": []
+    },
+    "impl/tcImageDecode.h": {
+      "inclusive_ms": 0.346,
+      "external_includes": []
+    },
+    "tc/types/tcRectangle.h": {
+      "inclusive_ms": 0.33,
+      "external_includes": []
+    },
+    "tc/types/tcMod.h": {
+      "inclusive_ms": 0.323,
+      "external_includes": []
+    },
+    "tc/network/tcSendResult.h": {
+      "inclusive_ms": 0.302,
+      "external_includes": []
+    },
+    "tc/app/tcFrameTiming.h": {
+      "inclusive_ms": 0.272,
+      "external_includes": []
+    },
+    "tc/utils/tcSaveResult.h": {
+      "inclusive_ms": 0.266,
+      "external_includes": []
+    },
+    "tc/utils/tcMcpLimits.h": {
+      "inclusive_ms": 0.255,
+      "external_includes": []
+    },
+    "tc/utils/tcSystemFont.h": {
+      "inclusive_ms": 0.198,
+      "external_includes": []
+    },
+    "impl/tcFontScratch.h": {
+      "inclusive_ms": 0.194,
+      "external_includes": []
+    },
+    "tc/app/tcMouseGlobal.h": {
+      "inclusive_ms": 0.19,
+      "external_includes": []
+    },
+    "tc/utils/tcTeardown.h": {
+      "inclusive_ms": 0.142,
+      "external_includes": []
+    },
+    "tc/utils/tcCompress.h": {
+      "inclusive_ms": 0.135,
+      "external_includes": []
+    },
+    "tc/app/tcHeadlessState.h": {
+      "inclusive_ms": 0.12,
+      "external_includes": []
+    },
+    "tcBuildInfo.h": {
+      "inclusive_ms": 0.12,
+      "external_includes": []
+    },
+    "impl/tcFontInput.h": {
+      "inclusive_ms": 0.101,
+      "external_includes": [
+        "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/stb/stb_truetype.h"
+      ]
+    },
+    "tc/app/tcHotReload.h": {
+      "inclusive_ms": 0.092,
+      "external_includes": []
+    },
+    "tc/utils/tcAtomicSharedPtr.h": {
+      "inclusive_ms": 0.087,
+      "external_includes": []
+    },
+    "tc/gpu/tcStencilRef.h": {
+      "inclusive_ms": 0.082,
+      "external_includes": []
+    },
+    "tc/app/internal/tcFilesOpened.h": {
+      "inclusive_ms": 0.076,
+      "external_includes": []
+    },
+    "tc/utils/tcVersion.h": {
+      "inclusive_ms": 0.052,
+      "external_includes": []
+    }
+  }
+}

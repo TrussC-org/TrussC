@@ -1,0 +1,21 @@
+{
+  "time": "2026-12-03T01:51:55.905385+09:00",
+  "removed_scratch_directories": [
+    "bs-base",
+    "bs-a",
+    "bs-b",
+    "bs-c",
+    "bs-d",
+    "bs-f",
+    "bs-config",
+    "bs-m1",
+    "bs-header-cost",
+    "bs-bin"
+  ],
+  "verification_allocated_bytes": 59559936,
+  "retained_build_speed_logical_bytes": 203612167,
+  "retained_followup_logical_bytes": 37888007,
+  "verification_symlink_preserved": true,
+  "build_symlink_preserved": true,
+  "remaining_bs_paths": []
+}
