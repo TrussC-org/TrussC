@@ -196,6 +196,13 @@ bool RunMonitor::health(double time) {
     if (memory) *memory /= 1024 * 1024;
     data_.elapsed = time;
     data_.state = verified_ && memory && fps ? MonitorSnapshot::State::Connected : MonitorSnapshot::State::Unavailable;
+    // A freshly started app needs a moment for MCP to come up (and a second frame for fps).
+    // Until the first full sample, no answer yet or our own app's partial answer reads as
+    // connecting within the grace period; another process answering is unavailable at once.
+    constexpr double connectGraceSeconds = 10.0;
+    if (data_.state == MonitorSnapshot::State::Unavailable && !data_.lastSample && time < connectGraceSeconds &&
+        (result.is_null() || verified_))
+        data_.state = MonitorSnapshot::State::Connecting;
     appendMonitorPoint(data_.memory, time, memory);
     appendMemoryHistory(memoryHistory_, time, memory);
     data_.memoryGrowth = monitorGrowthAlert(memoryHistory_, time);

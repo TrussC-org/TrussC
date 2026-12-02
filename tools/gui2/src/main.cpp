@@ -318,6 +318,8 @@ bool beginCompactContextMenu(const char* id = nullptr) {
     ImGui::PushStyleColor(ImGuiCol_Separator, gui2::alpha(theme().palette.cardBorder, .25f));
     const bool opened = ImGui::BeginPopupContextItem(id);
     if (!opened) endCompactContextMenu(false);
+    // Escape dismisses the menu like a native context menu.
+    else if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) ImGui::CloseCurrentPopup();
     return opened;
 }
 // A local path as secondary info: caption font, dim, middle-ellipsized.
