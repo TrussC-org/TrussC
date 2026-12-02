@@ -3,11 +3,13 @@
 #include "TrussCVersion.h"
 #include "TrussC.h"
 #include "tc/utils/tcFileIO.h"
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
 #include <thread>
 #include <cstdio>
+#include <cwchar>
 #ifdef _WIN32
 #include <windows.h>
 #include <shlobj.h>
@@ -36,6 +38,34 @@ int maxWindowContentHeight() {
     return static_cast<int>((work.bottom - work.top) / scale - 40 - 16);
 #else
     return 0;
+#endif
+}
+
+void fitWindowToWorkArea() {
+#ifdef _WIN32
+    // Windows places a new window at its cascade position, which can push a window
+    // that fits the work area's height past the taskbar: move it back inside.
+    struct Search { DWORD pid; HWND found; } search{GetCurrentProcessId(), nullptr};
+    EnumWindows([](HWND hwnd, LPARAM param) -> BOOL {
+        auto* s = reinterpret_cast<Search*>(param);
+        DWORD pid = 0;
+        GetWindowThreadProcessId(hwnd, &pid);
+        wchar_t name[32] = {};
+        GetClassNameW(hwnd, name, 32);
+        if (pid != s->pid || wcscmp(name, L"SOKOLAPP_TC") != 0 || GetWindow(hwnd, GW_OWNER)) return TRUE;
+        s->found = hwnd;
+        return FALSE;
+    }, reinterpret_cast<LPARAM>(&search));
+    if (!search.found) return;
+    MONITORINFO monitor{};
+    monitor.cbSize = sizeof(monitor);
+    if (!GetMonitorInfoW(MonitorFromWindow(search.found, MONITOR_DEFAULTTOPRIMARY), &monitor)) return;
+    RECT frame{};
+    if (!GetWindowRect(search.found, &frame)) return;
+    const RECT& work = monitor.rcWork;
+    if (frame.bottom <= work.bottom && frame.top >= work.top) return;
+    const LONG top = (std::max)(work.top, work.bottom - (frame.bottom - frame.top));
+    SetWindowPos(search.found, nullptr, frame.left, top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 #endif
 }
 

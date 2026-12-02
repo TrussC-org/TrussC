@@ -349,6 +349,8 @@ class HubApp : public App {
     std::optional<double> queueSince;
     bool monitor = false, followLatest = true, closing = false;
     bool healthOpen = true, healthManualDuringRun = false;
+    // The first frame moves a Windows window that starts below the work area back inside.
+    bool windowFitted = false;
     float graphHeight = 60.0f;
     std::shared_ptr<projectOps::RunMonitor> runMonitor;
     std::map<std::string, std::pair<double, double>> graphRanges;
@@ -2087,6 +2089,10 @@ public:
         }
         if (auto* window = getWindow(); window && window->getWidth() < 360)
             window->setSize(360, window->getHeight());
+        if (!windowFitted) {
+            windowFitted = true;
+            projectHub::fitWindowToWorkArea();
+        }
         if (operation.valid() && cancel && !cancel->stopRequested()) {
             std::lock_guard<std::mutex> lock(logMutex);
             switch (phase) {

@@ -13,6 +13,7 @@ Snapshot inspect(const std::filesystem::path& path, const std::string& fallbackR
 projectOps::Result create(const std::filesystem::path& destination,
                           ProjectSettings settings, const projectOps::LogCallback& log = {});
 int maxWindowContentHeight();
+void fitWindowToWorkArea();
 bool usableFramework(const std::filesystem::path& root);
 std::filesystem::path documentsDirectory();
 std::filesystem::path preferencesPath();
