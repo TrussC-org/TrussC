@@ -1021,7 +1021,7 @@ class HubApp : public App {
         if (recents.empty()) wrapped(text("home.empty"));
         // select() updates recents, so render a stable copy of this list.
         auto rows = recents;
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 2));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 3));
         for (const auto& path : rows) {
             ImGui::PushID(path.c_str());
             const float height = ImGui::GetTextLineHeight() + 8;
@@ -1403,7 +1403,12 @@ class HubApp : public App {
                 const bool rowHovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenOverlappedByItem | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
                 if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) ImGui::OpenPopup("##addon-popup");
                 auto* rowDraw = ImGui::GetWindowDrawList();
-                if (rowHovered) rowDraw->AddRectFilled(ImVec2(rowPos.x - 4, rowPos.y), ImVec2(rowPos.x + rowWidth, rowPos.y + rowHeight), ImGui::GetColorU32(theme().palette.inset), gui2::rowRounding);
+                if (rowHovered) {
+                    // The list child clips at the text column; the underlay reaches 4 px past it.
+                    rowDraw->PushClipRect(ImVec2(rowPos.x - 4, rowPos.y), ImVec2(rowPos.x + rowWidth, rowPos.y + rowHeight), false);
+                    rowDraw->AddRectFilled(ImVec2(rowPos.x - 4, rowPos.y), ImVec2(rowPos.x + rowWidth, rowPos.y + rowHeight), ImGui::GetColorU32(theme().palette.inset), gui2::rowRounding);
+                    rowDraw->PopClipRect();
+                }
                 ImGui::SetCursorScreenPos(ImVec2(rowPos.x, rowPos.y + namePad));
                 ImGui::TextUnformatted(a.name.c_str());
                 if (!a.supportedHere || !a.explicitSelection) ImGui::PopStyleColor();
@@ -1525,7 +1530,7 @@ class HubApp : public App {
                 }
                 const int lines = wrapped(description, true, width - 24);
                 ImGui::PopFont();
-                const float height = 10 + nameHeight + (description.empty() ? 0 : 5) + lines * captionHeight * 1.25f + (unsupported ? captionHeight : 0);
+                const float height = 10 + nameHeight + (description.empty() ? 0 : 5) + lines * captionHeight * 1.25f + (unsupported ? captionHeight + 5 : 0);
                 ImGui::BeginDisabled(busy() || added);
                 const auto pos = ImGui::GetCursorScreenPos();
                 const bool clicked = ImGui::InvisibleButton("##card", ImVec2(width, height));
@@ -1549,7 +1554,8 @@ class HubApp : public App {
                         else if (!platform.empty()) platform[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(platform[0])));
                     }
                     // Stands out among the rows "Show unsupported" adds (warning ink, not a fill).
-                    ImGui::TextColored(theme().palette.warning, text("addons.platforms_only"), joined(platforms).c_str());
+                    // The light theme's warning ink is a dark brown; a vivid amber of the same family stands out.
+                    ImGui::TextColored(theme().palette.light ? ImVec4(0.85f, 0.45f, 0.0f, 1) : theme().palette.warning, text("addons.platforms_only"), joined(platforms).c_str());
                 }
                 ImGui::PopStyleColor();
                 ImGui::PopFont();
@@ -1566,7 +1572,7 @@ class HubApp : public App {
                 // Close the card with a real item (ImGui rejects a bare cursor move
                 // at the end of a window): a 3 px gap below the card.
                 ImGui::SetCursorScreenPos(ImVec2(pos.x, pos.y + height));
-                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 3));
+                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 4));
                 ImGui::Dummy(ImVec2(width, 0));
                 ImGui::PopStyleVar();
                 if (clicked) {
