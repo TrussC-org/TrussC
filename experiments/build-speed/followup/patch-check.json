@@ -1,0 +1,41 @@
+[
+  {
+    "patch": "a-colors.patch",
+    "sha256": "e8f6c90018002933bedefdb93de286005bad617ee6dac145fe6c29012e9cd4d7",
+    "independent_apply_check": 0
+  },
+  {
+    "patch": "b-out-of-line.patch",
+    "sha256": "b37af7b683ad18efdc84fa8ca67af5efed732d51c6be9f19747cd21ff4e4bce9",
+    "independent_apply_check": 0
+  },
+  {
+    "patch": "c-std-headers.patch",
+    "sha256": "4d9cd53d2b67e1c2781638e884cbc76b71902b20a9e910657868e9cc8033be19",
+    "independent_apply_check": 0
+  },
+  {
+    "patch": "d-no-json-measure-only.patch",
+    "sha256": "f6e560bae96d5285116e3aa956087b16389a33b5a77b4b25f876052adb524978",
+    "independent_apply_check": 0
+  },
+  {
+    "combined_order": [
+      "a",
+      "b",
+      "c"
+    ],
+    "exact_source_identity": [
+      ".github/scripts/header_state_allowlist.txt",
+      "core/include/TrussC.h",
+      "core/include/tc/app/tcGlobal.cpp",
+      "core/include/tc/gpu/tcHasTexture.h",
+      "core/include/tc/utils/tcJsonReflect.h",
+      "core/include/tc/utils/tcProcess.cpp",
+      "core/include/tc/utils/tcProcess.h",
+      "core/include/tcBaseApp.h",
+      "core/include/tcColor.h",
+      "core/include/tcNode.h"
+    ]
+  }
+]

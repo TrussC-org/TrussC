@@ -1,0 +1,202 @@
+[
+  {
+    "file": "include/tc/utils/tcMCP.cpp.json",
+    "total_ms": 24788.618
+  },
+  {
+    "file": "include/tc/app/tcWindowRuntime.cpp.json",
+    "total_ms": 23225.739
+  },
+  {
+    "file": "include/tc/app/tcGlobal.cpp.json",
+    "total_ms": 21539.003
+  },
+  {
+    "file": "include/tc/utils/tcStandardTools.cpp.json",
+    "total_ms": 16895.965
+  },
+  {
+    "file": "include/tc/sound/tcAudio_impl.cpp.json",
+    "total_ms": 14870.978
+  },
+  {
+    "file": "include/tc/graphics/tcResourceLoadGraphics.cpp.json",
+    "total_ms": 11088.235
+  },
+  {
+    "file": "include/tc/utils/tcAudioTools.cpp.json",
+    "total_ms": 10352.608
+  },
+  {
+    "file": "platform/linux/tcVideoPlayer_linux.cpp.json",
+    "total_ms": 10209.116
+  },
+  {
+    "file": "platform/linux/tcVideoGrabber_linux.cpp.json",
+    "total_ms": 10061.901
+  },
+  {
+    "file": "include/tc/utils/tcAnalyzeImage.cpp.json",
+    "total_ms": 9652.078
+  },
+  {
+    "file": "include/tc/graphics/tcRenderContext.cpp.json",
+    "total_ms": 9525.827
+  },
+  {
+    "file": "include/tc/graphics/tcPixels.cpp.json",
+    "total_ms": 9499.472
+  },
+  {
+    "file": "include/tc/utils/tcResourceLoad.cpp.json",
+    "total_ms": 9481.92
+  },
+  {
+    "file": "platform/linux/tcPlatform_linux.cpp.json",
+    "total_ms": 9317.144
+  },
+  {
+    "file": "include/tc/utils/tcAsyncDialog.cpp.json",
+    "total_ms": 9230.877
+  },
+  {
+    "file": "include/tc/graphics/tcFboStencil.cpp.json",
+    "total_ms": 9220.055
+  },
+  {
+    "file": "include/tc/app/tcScreenshot.cpp.json",
+    "total_ms": 9193.525
+  },
+  {
+    "file": "platform/linux/tcKeepScreenOn_linux.cpp.json",
+    "total_ms": 9112.356
+  },
+  {
+    "file": "platform/linux/tcFbo_linux.cpp.json",
+    "total_ms": 8995.56
+  },
+  {
+    "file": "platform/linux/tcVideoRecorder_linux.cpp.json",
+    "total_ms": 8990.773
+  },
+  {
+    "file": "platform/linux/tcStorageBuffer_linux.cpp.json",
+    "total_ms": 8908.012
+  },
+  {
+    "file": "platform/linux/tcWindowLinux.cpp.json",
+    "total_ms": 8670.714
+  },
+  {
+    "file": "include/tc/app/tcCommandLine.cpp.json",
+    "total_ms": 8578.646
+  },
+  {
+    "file": "include/tc/network/tcTcpClient.cpp.json",
+    "total_ms": 5507.873
+  },
+  {
+    "file": "include/tc/network/tcTcpServer.cpp.json",
+    "total_ms": 5092.919
+  },
+  {
+    "file": "include/tc/sound/tcSound_impl.cpp.json",
+    "total_ms": 4024.279
+  },
+  {
+    "file": "include/tc/network/tcUdpSocket.cpp.json",
+    "total_ms": 3783.278
+  },
+  {
+    "file": "include/impl/stb_impl.cpp.json",
+    "total_ms": 3696.391
+  },
+  {
+    "file": "platform/linux/sokol_impl.cpp.json",
+    "total_ms": 3520.243
+  },
+  {
+    "file": "include/impl/pugixml_impl.cpp.json",
+    "total_ms": 3068.455
+  },
+  {
+    "file": "include/tc/sound/tcMicInput.cpp.json",
+    "total_ms": 2857.523
+  },
+  {
+    "file": "include/tc/utils/tcSimd.cpp.json",
+    "total_ms": 2710.906
+  },
+  {
+    "file": "include/tc/utils/tcProcess.cpp.json",
+    "total_ms": 2417.281
+  },
+  {
+    "file": "platform/linux/tcSound_linux.cpp.json",
+    "total_ms": 2406.221
+  },
+  {
+    "file": "include/tc/utils/tcFile.cpp.json",
+    "total_ms": 2093.037
+  },
+  {
+    "file": "include/tc/utils/tcCompress.cpp.json",
+    "total_ms": 1978.719
+  },
+  {
+    "file": "include/tc/network/tcNetworkInterface.cpp.json",
+    "total_ms": 1943.078
+  },
+  {
+    "file": "include/tc/utils/tcMath.cpp.json",
+    "total_ms": 1843.242
+  },
+  {
+    "file": "include/tc/utils/tcSystemFont.cpp.json",
+    "total_ms": 1596.786
+  },
+  {
+    "file": "include/tc/utils/tcExternalDelivery.cpp.json",
+    "total_ms": 1554.878
+  },
+  {
+    "file": "platform/linux/tcFileDialog_linux.cpp.json",
+    "total_ms": 1445.14
+  },
+  {
+    "file": "include/impl/tcFFT.cpp.json",
+    "total_ms": 1332.692
+  },
+  {
+    "file": "include/tc/network/tcSocketInternal.cpp.json",
+    "total_ms": 1196.798
+  },
+  {
+    "file": "include/tc/app/tcExit.cpp.json",
+    "total_ms": 954.572
+  },
+  {
+    "file": "platform/linux/tcSystemFont_linux.cpp.json",
+    "total_ms": 806.558
+  },
+  {
+    "file": "include/tc/comm/tcSerial.cpp.json",
+    "total_ms": 695.37
+  },
+  {
+    "file": "include/tc/utils/tcDebugName.cpp.json",
+    "total_ms": 463.115
+  },
+  {
+    "file": "include/impl/tcKeepScreenOn.cpp.json",
+    "total_ms": 179.056
+  },
+  {
+    "file": "platform/linux/tcJpegDecode_linux.cpp.json",
+    "total_ms": 35.903
+  },
+  {
+    "file": "include/tc/utils/tcVersion.cpp.json",
+    "total_ms": 4.571
+  }
+]

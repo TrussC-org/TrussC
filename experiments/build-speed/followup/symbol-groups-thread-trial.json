@@ -1,0 +1,1456 @@
+{
+  "a": {
+    "g++-13": {
+      "base": {
+        "EventTree / listeners": {
+          "count": 65,
+          "bytes": 44544
+        },
+        "Node code": {
+          "count": 62,
+          "bytes": 21937
+        },
+        "other tc symbols": {
+          "count": 34,
+          "bytes": 19121
+        },
+        "nlohmann JSON": {
+          "count": 40,
+          "bytes": 15199
+        },
+        "logging / error reporting": {
+          "count": 8,
+          "bytes": 11812
+        },
+        "other standard library": {
+          "count": 33,
+          "bytes": 9749
+        },
+        "graphics context": {
+          "count": 7,
+          "bytes": 8972
+        },
+        "App event adapters / lifecycle": {
+          "count": 38,
+          "bytes": 8579
+        },
+        "JsonWriteReflector": {
+          "count": 18,
+          "bytes": 8267
+        },
+        "shared_ptr control blocks": {
+          "count": 97,
+          "bytes": 7123
+        },
+        "shader / vertex writer code": {
+          "count": 21,
+          "bytes": 6752
+        },
+        "global initialization functions": {
+          "count": 1,
+          "bytes": 4617
+        },
+        "std::function handlers": {
+          "count": 24,
+          "bytes": 4370
+        },
+        "other tc reflection": {
+          "count": 5,
+          "bytes": 3924
+        },
+        "main-thread dispatch": {
+          "count": 5,
+          "bytes": 3419
+        },
+        "colors storage": {
+          "count": 149,
+          "bytes": 2384
+        },
+        "tc polymorphic metadata": {
+          "count": 23,
+          "bytes": 1896
+        },
+        "colors guards": {
+          "count": 149,
+          "bytes": 1192
+        },
+        "inline static storage / writers": {
+          "count": 4,
+          "bytes": 168
+        },
+        "other / compiler symbols": {
+          "count": 4,
+          "bytes": 32
+        },
+        "other inline static guards": {
+          "count": 3,
+          "bytes": 24
+        }
+      },
+      "a": {
+        "EventTree / listeners": {
+          "count": 65,
+          "bytes": 43050
+        },
+        "Node code": {
+          "count": 62,
+          "bytes": 21629
+        },
+        "other tc symbols": {
+          "count": 35,
+          "bytes": 19319
+        },
+        "nlohmann JSON": {
+          "count": 40,
+          "bytes": 15199
+        },
+        "logging / error reporting": {
+          "count": 8,
+          "bytes": 11619
+        },
+        "other standard library": {
+          "count": 33,
+          "bytes": 9749
+        },
+        "graphics context": {
+          "count": 7,
+          "bytes": 8761
+        },
+        "App event adapters / lifecycle": {
+          "count": 38,
+          "bytes": 8579
+        },
+        "JsonWriteReflector": {
+          "count": 18,
+          "bytes": 8267
+        },
+        "shared_ptr control blocks": {
+          "count": 97,
+          "bytes": 6847
+        },
+        "shader / vertex writer code": {
+          "count": 21,
+          "bytes": 6752
+        },
+        "std::function handlers": {
+          "count": 24,
+          "bytes": 4370
+        },
+        "other tc reflection": {
+          "count": 5,
+          "bytes": 3783
+        },
+        "main-thread dispatch": {
+          "count": 5,
+          "bytes": 3371
+        },
+        "tc polymorphic metadata": {
+          "count": 23,
+          "bytes": 1896
+        },
+        "inline static storage / writers": {
+          "count": 4,
+          "bytes": 168
+        },
+        "global initialization functions": {
+          "count": 1,
+          "bytes": 145
+        },
+        "other / compiler symbols": {
+          "count": 4,
+          "bytes": 32
+        },
+        "other inline static guards": {
+          "count": 3,
+          "bytes": 24
+        }
+      }
+    },
+    "clang++-18": {
+      "base": {
+        "global initialization functions": {
+          "count": 151,
+          "bytes": 8692
+        },
+        "EventTree / listeners": {
+          "count": 12,
+          "bytes": 6003
+        },
+        "other tc symbols": {
+          "count": 19,
+          "bytes": 5984
+        },
+        "shader / vertex writer code": {
+          "count": 12,
+          "bytes": 4690
+        },
+        "logging / error reporting": {
+          "count": 7,
+          "bytes": 4610
+        },
+        "other standard library": {
+          "count": 16,
+          "bytes": 3588
+        },
+        "main-thread dispatch": {
+          "count": 4,
+          "bytes": 2744
+        },
+        "colors storage": {
+          "count": 149,
+          "bytes": 2384
+        },
+        "colors guards": {
+          "count": 149,
+          "bytes": 1192
+        },
+        "other / compiler symbols": {
+          "count": 32,
+          "bytes": 913
+        },
+        "std::function handlers": {
+          "count": 7,
+          "bytes": 758
+        },
+        "shared_ptr control blocks": {
+          "count": 11,
+          "bytes": 561
+        },
+        "tc polymorphic metadata": {
+          "count": 7,
+          "bytes": 270
+        },
+        "inline static storage / writers": {
+          "count": 1,
+          "bytes": 64
+        },
+        "Node code": {
+          "count": 1,
+          "bytes": 36
+        },
+        "other inline static guards": {
+          "count": 1,
+          "bytes": 8
+        }
+      },
+      "a": {
+        "EventTree / listeners": {
+          "count": 12,
+          "bytes": 6003
+        },
+        "other tc symbols": {
+          "count": 19,
+          "bytes": 5984
+        },
+        "shader / vertex writer code": {
+          "count": 12,
+          "bytes": 4690
+        },
+        "logging / error reporting": {
+          "count": 7,
+          "bytes": 4610
+        },
+        "other standard library": {
+          "count": 16,
+          "bytes": 3588
+        },
+        "main-thread dispatch": {
+          "count": 4,
+          "bytes": 2744
+        },
+        "other / compiler symbols": {
+          "count": 32,
+          "bytes": 913
+        },
+        "std::function handlers": {
+          "count": 7,
+          "bytes": 758
+        },
+        "shared_ptr control blocks": {
+          "count": 11,
+          "bytes": 561
+        },
+        "tc polymorphic metadata": {
+          "count": 7,
+          "bytes": 270
+        },
+        "global initialization functions": {
+          "count": 2,
+          "bytes": 200
+        },
+        "inline static storage / writers": {
+          "count": 1,
+          "bytes": 64
+        },
+        "Node code": {
+          "count": 1,
+          "bytes": 36
+        },
+        "other inline static guards": {
+          "count": 1,
+          "bytes": 8
+        }
+      }
+    }
+  },
+  "b": {
+    "g++-13": {
+      "base": {
+        "EventTree / listeners": {
+          "count": 65,
+          "bytes": 44544
+        },
+        "Node code": {
+          "count": 62,
+          "bytes": 21937
+        },
+        "other tc symbols": {
+          "count": 34,
+          "bytes": 19121
+        },
+        "nlohmann JSON": {
+          "count": 40,
+          "bytes": 15199
+        },
+        "logging / error reporting": {
+          "count": 8,
+          "bytes": 11812
+        },
+        "other standard library": {
+          "count": 33,
+          "bytes": 9749
+        },
+        "graphics context": {
+          "count": 7,
+          "bytes": 8972
+        },
+        "App event adapters / lifecycle": {
+          "count": 38,
+          "bytes": 8579
+        },
+        "JsonWriteReflector": {
+          "count": 18,
+          "bytes": 8267
+        },
+        "shared_ptr control blocks": {
+          "count": 97,
+          "bytes": 7123
+        },
+        "shader / vertex writer code": {
+          "count": 21,
+          "bytes": 6752
+        },
+        "global initialization functions": {
+          "count": 1,
+          "bytes": 4617
+        },
+        "std::function handlers": {
+          "count": 24,
+          "bytes": 4370
+        },
+        "other tc reflection": {
+          "count": 5,
+          "bytes": 3924
+        },
+        "main-thread dispatch": {
+          "count": 5,
+          "bytes": 3419
+        },
+        "colors storage": {
+          "count": 149,
+          "bytes": 2384
+        },
+        "tc polymorphic metadata": {
+          "count": 23,
+          "bytes": 1896
+        },
+        "colors guards": {
+          "count": 149,
+          "bytes": 1192
+        },
+        "inline static storage / writers": {
+          "count": 4,
+          "bytes": 168
+        },
+        "other / compiler symbols": {
+          "count": 4,
+          "bytes": 32
+        },
+        "other inline static guards": {
+          "count": 3,
+          "bytes": 24
+        }
+      },
+      "b": {
+        "logging / error reporting": {
+          "count": 6,
+          "bytes": 13908
+        },
+        "shader / vertex writer code": {
+          "count": 22,
+          "bytes": 7273
+        },
+        "other tc symbols": {
+          "count": 8,
+          "bytes": 5011
+        },
+        "EventTree / listeners": {
+          "count": 7,
+          "bytes": 4930
+        },
+        "global initialization functions": {
+          "count": 1,
+          "bytes": 4691
+        },
+        "main-thread dispatch": {
+          "count": 5,
+          "bytes": 3393
+        },
+        "colors storage": {
+          "count": 149,
+          "bytes": 2384
+        },
+        "other standard library": {
+          "count": 14,
+          "bytes": 2362
+        },
+        "std::function handlers": {
+          "count": 6,
+          "bytes": 1218
+        },
+        "colors guards": {
+          "count": 149,
+          "bytes": 1192
+        },
+        "shared_ptr control blocks": {
+          "count": 15,
+          "bytes": 1050
+        },
+        "tc polymorphic metadata": {
+          "count": 10,
+          "bytes": 395
+        },
+        "inline static storage / writers": {
+          "count": 2,
+          "bytes": 72
+        },
+        "other / compiler symbols": {
+          "count": 4,
+          "bytes": 32
+        },
+        "other inline static guards": {
+          "count": 2,
+          "bytes": 16
+        }
+      }
+    },
+    "clang++-18": {
+      "base": {
+        "global initialization functions": {
+          "count": 151,
+          "bytes": 8692
+        },
+        "EventTree / listeners": {
+          "count": 12,
+          "bytes": 6003
+        },
+        "other tc symbols": {
+          "count": 19,
+          "bytes": 5984
+        },
+        "shader / vertex writer code": {
+          "count": 12,
+          "bytes": 4690
+        },
+        "logging / error reporting": {
+          "count": 7,
+          "bytes": 4610
+        },
+        "other standard library": {
+          "count": 16,
+          "bytes": 3588
+        },
+        "main-thread dispatch": {
+          "count": 4,
+          "bytes": 2744
+        },
+        "colors storage": {
+          "count": 149,
+          "bytes": 2384
+        },
+        "colors guards": {
+          "count": 149,
+          "bytes": 1192
+        },
+        "other / compiler symbols": {
+          "count": 32,
+          "bytes": 913
+        },
+        "std::function handlers": {
+          "count": 7,
+          "bytes": 758
+        },
+        "shared_ptr control blocks": {
+          "count": 11,
+          "bytes": 561
+        },
+        "tc polymorphic metadata": {
+          "count": 7,
+          "bytes": 270
+        },
+        "inline static storage / writers": {
+          "count": 1,
+          "bytes": 64
+        },
+        "Node code": {
+          "count": 1,
+          "bytes": 36
+        },
+        "other inline static guards": {
+          "count": 1,
+          "bytes": 8
+        }
+      },
+      "b": {
+        "global initialization functions": {
+          "count": 151,
+          "bytes": 8692
+        },
+        "EventTree / listeners": {
+          "count": 12,
+          "bytes": 6003
+        },
+        "other tc symbols": {
+          "count": 16,
+          "bytes": 4858
+        },
+        "shader / vertex writer code": {
+          "count": 12,
+          "bytes": 4690
+        },
+        "logging / error reporting": {
+          "count": 7,
+          "bytes": 4610
+        },
+        "other standard library": {
+          "count": 16,
+          "bytes": 3588
+        },
+        "main-thread dispatch": {
+          "count": 4,
+          "bytes": 2744
+        },
+        "colors storage": {
+          "count": 149,
+          "bytes": 2384
+        },
+        "colors guards": {
+          "count": 149,
+          "bytes": 1192
+        },
+        "other / compiler symbols": {
+          "count": 32,
+          "bytes": 913
+        },
+        "std::function handlers": {
+          "count": 7,
+          "bytes": 758
+        },
+        "shared_ptr control blocks": {
+          "count": 11,
+          "bytes": 561
+        },
+        "tc polymorphic metadata": {
+          "count": 7,
+          "bytes": 270
+        },
+        "inline static storage / writers": {
+          "count": 1,
+          "bytes": 64
+        },
+        "other inline static guards": {
+          "count": 1,
+          "bytes": 8
+        }
+      }
+    }
+  },
+  "c": {
+    "g++-13": {
+      "base": {
+        "EventTree / listeners": {
+          "count": 65,
+          "bytes": 44544
+        },
+        "Node code": {
+          "count": 62,
+          "bytes": 21937
+        },
+        "other tc symbols": {
+          "count": 34,
+          "bytes": 19121
+        },
+        "nlohmann JSON": {
+          "count": 40,
+          "bytes": 15199
+        },
+        "logging / error reporting": {
+          "count": 8,
+          "bytes": 11812
+        },
+        "other standard library": {
+          "count": 33,
+          "bytes": 9749
+        },
+        "graphics context": {
+          "count": 7,
+          "bytes": 8972
+        },
+        "App event adapters / lifecycle": {
+          "count": 38,
+          "bytes": 8579
+        },
+        "JsonWriteReflector": {
+          "count": 18,
+          "bytes": 8267
+        },
+        "shared_ptr control blocks": {
+          "count": 97,
+          "bytes": 7123
+        },
+        "shader / vertex writer code": {
+          "count": 21,
+          "bytes": 6752
+        },
+        "global initialization functions": {
+          "count": 1,
+          "bytes": 4617
+        },
+        "std::function handlers": {
+          "count": 24,
+          "bytes": 4370
+        },
+        "other tc reflection": {
+          "count": 5,
+          "bytes": 3924
+        },
+        "main-thread dispatch": {
+          "count": 5,
+          "bytes": 3419
+        },
+        "colors storage": {
+          "count": 149,
+          "bytes": 2384
+        },
+        "tc polymorphic metadata": {
+          "count": 23,
+          "bytes": 1896
+        },
+        "colors guards": {
+          "count": 149,
+          "bytes": 1192
+        },
+        "inline static storage / writers": {
+          "count": 4,
+          "bytes": 168
+        },
+        "other / compiler symbols": {
+          "count": 4,
+          "bytes": 32
+        },
+        "other inline static guards": {
+          "count": 3,
+          "bytes": 24
+        }
+      },
+      "c": {
+        "EventTree / listeners": {
+          "count": 65,
+          "bytes": 44544
+        },
+        "Node code": {
+          "count": 62,
+          "bytes": 21937
+        },
+        "other tc symbols": {
+          "count": 34,
+          "bytes": 19121
+        },
+        "nlohmann JSON": {
+          "count": 40,
+          "bytes": 15199
+        },
+        "logging / error reporting": {
+          "count": 8,
+          "bytes": 11812
+        },
+        "other standard library": {
+          "count": 33,
+          "bytes": 9749
+        },
+        "graphics context": {
+          "count": 7,
+          "bytes": 8972
+        },
+        "App event adapters / lifecycle": {
+          "count": 38,
+          "bytes": 8579
+        },
+        "JsonWriteReflector": {
+          "count": 18,
+          "bytes": 8267
+        },
+        "shared_ptr control blocks": {
+          "count": 97,
+          "bytes": 7123
+        },
+        "shader / vertex writer code": {
+          "count": 21,
+          "bytes": 6752
+        },
+        "global initialization functions": {
+          "count": 1,
+          "bytes": 4617
+        },
+        "std::function handlers": {
+          "count": 24,
+          "bytes": 4370
+        },
+        "other tc reflection": {
+          "count": 5,
+          "bytes": 3924
+        },
+        "main-thread dispatch": {
+          "count": 5,
+          "bytes": 3419
+        },
+        "colors storage": {
+          "count": 149,
+          "bytes": 2384
+        },
+        "tc polymorphic metadata": {
+          "count": 23,
+          "bytes": 1896
+        },
+        "colors guards": {
+          "count": 149,
+          "bytes": 1192
+        },
+        "inline static storage / writers": {
+          "count": 4,
+          "bytes": 168
+        },
+        "other / compiler symbols": {
+          "count": 4,
+          "bytes": 32
+        },
+        "other inline static guards": {
+          "count": 3,
+          "bytes": 24
+        }
+      }
+    },
+    "clang++-18": {
+      "base": {
+        "global initialization functions": {
+          "count": 151,
+          "bytes": 8692
+        },
+        "EventTree / listeners": {
+          "count": 12,
+          "bytes": 6003
+        },
+        "other tc symbols": {
+          "count": 19,
+          "bytes": 5984
+        },
+        "shader / vertex writer code": {
+          "count": 12,
+          "bytes": 4690
+        },
+        "logging / error reporting": {
+          "count": 7,
+          "bytes": 4610
+        },
+        "other standard library": {
+          "count": 16,
+          "bytes": 3588
+        },
+        "main-thread dispatch": {
+          "count": 4,
+          "bytes": 2744
+        },
+        "colors storage": {
+          "count": 149,
+          "bytes": 2384
+        },
+        "colors guards": {
+          "count": 149,
+          "bytes": 1192
+        },
+        "other / compiler symbols": {
+          "count": 32,
+          "bytes": 913
+        },
+        "std::function handlers": {
+          "count": 7,
+          "bytes": 758
+        },
+        "shared_ptr control blocks": {
+          "count": 11,
+          "bytes": 561
+        },
+        "tc polymorphic metadata": {
+          "count": 7,
+          "bytes": 270
+        },
+        "inline static storage / writers": {
+          "count": 1,
+          "bytes": 64
+        },
+        "Node code": {
+          "count": 1,
+          "bytes": 36
+        },
+        "other inline static guards": {
+          "count": 1,
+          "bytes": 8
+        }
+      },
+      "c": {
+        "global initialization functions": {
+          "count": 151,
+          "bytes": 8692
+        },
+        "EventTree / listeners": {
+          "count": 12,
+          "bytes": 6003
+        },
+        "other tc symbols": {
+          "count": 19,
+          "bytes": 5984
+        },
+        "shader / vertex writer code": {
+          "count": 12,
+          "bytes": 4690
+        },
+        "logging / error reporting": {
+          "count": 7,
+          "bytes": 4610
+        },
+        "other standard library": {
+          "count": 16,
+          "bytes": 3588
+        },
+        "main-thread dispatch": {
+          "count": 4,
+          "bytes": 2744
+        },
+        "colors storage": {
+          "count": 149,
+          "bytes": 2384
+        },
+        "colors guards": {
+          "count": 149,
+          "bytes": 1192
+        },
+        "other / compiler symbols": {
+          "count": 32,
+          "bytes": 913
+        },
+        "std::function handlers": {
+          "count": 7,
+          "bytes": 758
+        },
+        "shared_ptr control blocks": {
+          "count": 11,
+          "bytes": 561
+        },
+        "tc polymorphic metadata": {
+          "count": 7,
+          "bytes": 270
+        },
+        "inline static storage / writers": {
+          "count": 1,
+          "bytes": 64
+        },
+        "Node code": {
+          "count": 1,
+          "bytes": 36
+        },
+        "other inline static guards": {
+          "count": 1,
+          "bytes": 8
+        }
+      }
+    }
+  },
+  "d": {
+    "g++-13": {
+      "base": {
+        "EventTree / listeners": {
+          "count": 65,
+          "bytes": 44544
+        },
+        "Node code": {
+          "count": 62,
+          "bytes": 21937
+        },
+        "other tc symbols": {
+          "count": 34,
+          "bytes": 19121
+        },
+        "nlohmann JSON": {
+          "count": 40,
+          "bytes": 15199
+        },
+        "logging / error reporting": {
+          "count": 8,
+          "bytes": 11812
+        },
+        "other standard library": {
+          "count": 33,
+          "bytes": 9749
+        },
+        "graphics context": {
+          "count": 7,
+          "bytes": 8972
+        },
+        "App event adapters / lifecycle": {
+          "count": 38,
+          "bytes": 8579
+        },
+        "JsonWriteReflector": {
+          "count": 18,
+          "bytes": 8267
+        },
+        "shared_ptr control blocks": {
+          "count": 97,
+          "bytes": 7123
+        },
+        "shader / vertex writer code": {
+          "count": 21,
+          "bytes": 6752
+        },
+        "global initialization functions": {
+          "count": 1,
+          "bytes": 4617
+        },
+        "std::function handlers": {
+          "count": 24,
+          "bytes": 4370
+        },
+        "other tc reflection": {
+          "count": 5,
+          "bytes": 3924
+        },
+        "main-thread dispatch": {
+          "count": 5,
+          "bytes": 3419
+        },
+        "colors storage": {
+          "count": 149,
+          "bytes": 2384
+        },
+        "tc polymorphic metadata": {
+          "count": 23,
+          "bytes": 1896
+        },
+        "colors guards": {
+          "count": 149,
+          "bytes": 1192
+        },
+        "inline static storage / writers": {
+          "count": 4,
+          "bytes": 168
+        },
+        "other / compiler symbols": {
+          "count": 4,
+          "bytes": 32
+        },
+        "other inline static guards": {
+          "count": 3,
+          "bytes": 24
+        }
+      },
+      "d": {
+        "EventTree / listeners": {
+          "count": 65,
+          "bytes": 45086
+        },
+        "Node code": {
+          "count": 62,
+          "bytes": 21937
+        },
+        "other tc symbols": {
+          "count": 34,
+          "bytes": 19233
+        },
+        "logging / error reporting": {
+          "count": 8,
+          "bytes": 14069
+        },
+        "graphics context": {
+          "count": 7,
+          "bytes": 10475
+        },
+        "App event adapters / lifecycle": {
+          "count": 38,
+          "bytes": 8579
+        },
+        "other standard library": {
+          "count": 30,
+          "bytes": 8271
+        },
+        "shared_ptr control blocks": {
+          "count": 97,
+          "bytes": 7071
+        },
+        "shader / vertex writer code": {
+          "count": 21,
+          "bytes": 6752
+        },
+        "global initialization functions": {
+          "count": 1,
+          "bytes": 4617
+        },
+        "std::function handlers": {
+          "count": 24,
+          "bytes": 4370
+        },
+        "other tc reflection": {
+          "count": 3,
+          "bytes": 3888
+        },
+        "main-thread dispatch": {
+          "count": 5,
+          "bytes": 3419
+        },
+        "colors storage": {
+          "count": 149,
+          "bytes": 2384
+        },
+        "tc polymorphic metadata": {
+          "count": 23,
+          "bytes": 1896
+        },
+        "colors guards": {
+          "count": 149,
+          "bytes": 1192
+        },
+        "inline static storage / writers": {
+          "count": 4,
+          "bytes": 168
+        },
+        "other / compiler symbols": {
+          "count": 4,
+          "bytes": 32
+        },
+        "other inline static guards": {
+          "count": 3,
+          "bytes": 24
+        }
+      }
+    },
+    "clang++-18": {
+      "base": {
+        "global initialization functions": {
+          "count": 151,
+          "bytes": 8692
+        },
+        "EventTree / listeners": {
+          "count": 12,
+          "bytes": 6003
+        },
+        "other tc symbols": {
+          "count": 19,
+          "bytes": 5984
+        },
+        "shader / vertex writer code": {
+          "count": 12,
+          "bytes": 4690
+        },
+        "logging / error reporting": {
+          "count": 7,
+          "bytes": 4610
+        },
+        "other standard library": {
+          "count": 16,
+          "bytes": 3588
+        },
+        "main-thread dispatch": {
+          "count": 4,
+          "bytes": 2744
+        },
+        "colors storage": {
+          "count": 149,
+          "bytes": 2384
+        },
+        "colors guards": {
+          "count": 149,
+          "bytes": 1192
+        },
+        "other / compiler symbols": {
+          "count": 32,
+          "bytes": 913
+        },
+        "std::function handlers": {
+          "count": 7,
+          "bytes": 758
+        },
+        "shared_ptr control blocks": {
+          "count": 11,
+          "bytes": 561
+        },
+        "tc polymorphic metadata": {
+          "count": 7,
+          "bytes": 270
+        },
+        "inline static storage / writers": {
+          "count": 1,
+          "bytes": 64
+        },
+        "Node code": {
+          "count": 1,
+          "bytes": 36
+        },
+        "other inline static guards": {
+          "count": 1,
+          "bytes": 8
+        }
+      },
+      "d": {
+        "global initialization functions": {
+          "count": 151,
+          "bytes": 8692
+        },
+        "EventTree / listeners": {
+          "count": 12,
+          "bytes": 6003
+        },
+        "other tc symbols": {
+          "count": 19,
+          "bytes": 5984
+        },
+        "shader / vertex writer code": {
+          "count": 12,
+          "bytes": 4690
+        },
+        "logging / error reporting": {
+          "count": 7,
+          "bytes": 4610
+        },
+        "other standard library": {
+          "count": 16,
+          "bytes": 3588
+        },
+        "main-thread dispatch": {
+          "count": 4,
+          "bytes": 2744
+        },
+        "colors storage": {
+          "count": 149,
+          "bytes": 2384
+        },
+        "colors guards": {
+          "count": 149,
+          "bytes": 1192
+        },
+        "other / compiler symbols": {
+          "count": 32,
+          "bytes": 913
+        },
+        "std::function handlers": {
+          "count": 7,
+          "bytes": 758
+        },
+        "shared_ptr control blocks": {
+          "count": 11,
+          "bytes": 561
+        },
+        "tc polymorphic metadata": {
+          "count": 7,
+          "bytes": 270
+        },
+        "inline static storage / writers": {
+          "count": 1,
+          "bytes": 64
+        },
+        "Node code": {
+          "count": 1,
+          "bytes": 36
+        },
+        "other inline static guards": {
+          "count": 1,
+          "bytes": 8
+        }
+      }
+    }
+  },
+  "f": {
+    "g++-13": {
+      "base": {
+        "EventTree / listeners": {
+          "count": 65,
+          "bytes": 44544
+        },
+        "Node code": {
+          "count": 62,
+          "bytes": 21937
+        },
+        "other tc symbols": {
+          "count": 34,
+          "bytes": 19121
+        },
+        "nlohmann JSON": {
+          "count": 40,
+          "bytes": 15199
+        },
+        "logging / error reporting": {
+          "count": 8,
+          "bytes": 11812
+        },
+        "other standard library": {
+          "count": 33,
+          "bytes": 9749
+        },
+        "graphics context": {
+          "count": 7,
+          "bytes": 8972
+        },
+        "App event adapters / lifecycle": {
+          "count": 38,
+          "bytes": 8579
+        },
+        "JsonWriteReflector": {
+          "count": 18,
+          "bytes": 8267
+        },
+        "shared_ptr control blocks": {
+          "count": 97,
+          "bytes": 7123
+        },
+        "shader / vertex writer code": {
+          "count": 21,
+          "bytes": 6752
+        },
+        "global initialization functions": {
+          "count": 1,
+          "bytes": 4617
+        },
+        "std::function handlers": {
+          "count": 24,
+          "bytes": 4370
+        },
+        "other tc reflection": {
+          "count": 5,
+          "bytes": 3924
+        },
+        "main-thread dispatch": {
+          "count": 5,
+          "bytes": 3419
+        },
+        "colors storage": {
+          "count": 149,
+          "bytes": 2384
+        },
+        "tc polymorphic metadata": {
+          "count": 23,
+          "bytes": 1896
+        },
+        "colors guards": {
+          "count": 149,
+          "bytes": 1192
+        },
+        "inline static storage / writers": {
+          "count": 4,
+          "bytes": 168
+        },
+        "other / compiler symbols": {
+          "count": 4,
+          "bytes": 32
+        },
+        "other inline static guards": {
+          "count": 3,
+          "bytes": 24
+        }
+      },
+      "f": {
+        "logging / error reporting": {
+          "count": 6,
+          "bytes": 14063
+        },
+        "shader / vertex writer code": {
+          "count": 22,
+          "bytes": 7273
+        },
+        "other tc symbols": {
+          "count": 8,
+          "bytes": 5251
+        },
+        "EventTree / listeners": {
+          "count": 7,
+          "bytes": 5204
+        },
+        "main-thread dispatch": {
+          "count": 5,
+          "bytes": 3393
+        },
+        "other standard library": {
+          "count": 14,
+          "bytes": 2362
+        },
+        "std::function handlers": {
+          "count": 6,
+          "bytes": 1218
+        },
+        "shared_ptr control blocks": {
+          "count": 15,
+          "bytes": 1215
+        },
+        "tc polymorphic metadata": {
+          "count": 10,
+          "bytes": 395
+        },
+        "global initialization functions": {
+          "count": 1,
+          "bytes": 219
+        },
+        "inline static storage / writers": {
+          "count": 2,
+          "bytes": 72
+        },
+        "other / compiler symbols": {
+          "count": 4,
+          "bytes": 32
+        },
+        "other inline static guards": {
+          "count": 2,
+          "bytes": 16
+        }
+      }
+    },
+    "clang++-18": {
+      "base": {
+        "global initialization functions": {
+          "count": 151,
+          "bytes": 8692
+        },
+        "EventTree / listeners": {
+          "count": 12,
+          "bytes": 6003
+        },
+        "other tc symbols": {
+          "count": 19,
+          "bytes": 5984
+        },
+        "shader / vertex writer code": {
+          "count": 12,
+          "bytes": 4690
+        },
+        "logging / error reporting": {
+          "count": 7,
+          "bytes": 4610
+        },
+        "other standard library": {
+          "count": 16,
+          "bytes": 3588
+        },
+        "main-thread dispatch": {
+          "count": 4,
+          "bytes": 2744
+        },
+        "colors storage": {
+          "count": 149,
+          "bytes": 2384
+        },
+        "colors guards": {
+          "count": 149,
+          "bytes": 1192
+        },
+        "other / compiler symbols": {
+          "count": 32,
+          "bytes": 913
+        },
+        "std::function handlers": {
+          "count": 7,
+          "bytes": 758
+        },
+        "shared_ptr control blocks": {
+          "count": 11,
+          "bytes": 561
+        },
+        "tc polymorphic metadata": {
+          "count": 7,
+          "bytes": 270
+        },
+        "inline static storage / writers": {
+          "count": 1,
+          "bytes": 64
+        },
+        "Node code": {
+          "count": 1,
+          "bytes": 36
+        },
+        "other inline static guards": {
+          "count": 1,
+          "bytes": 8
+        }
+      },
+      "f": {
+        "EventTree / listeners": {
+          "count": 12,
+          "bytes": 6003
+        },
+        "other tc symbols": {
+          "count": 16,
+          "bytes": 4858
+        },
+        "shader / vertex writer code": {
+          "count": 12,
+          "bytes": 4690
+        },
+        "logging / error reporting": {
+          "count": 7,
+          "bytes": 4610
+        },
+        "other standard library": {
+          "count": 16,
+          "bytes": 3588
+        },
+        "main-thread dispatch": {
+          "count": 4,
+          "bytes": 2744
+        },
+        "other / compiler symbols": {
+          "count": 32,
+          "bytes": 913
+        },
+        "std::function handlers": {
+          "count": 7,
+          "bytes": 758
+        },
+        "shared_ptr control blocks": {
+          "count": 11,
+          "bytes": 561
+        },
+        "tc polymorphic metadata": {
+          "count": 7,
+          "bytes": 270
+        },
+        "global initialization functions": {
+          "count": 2,
+          "bytes": 200
+        },
+        "inline static storage / writers": {
+          "count": 1,
+          "bytes": 64
+        },
+        "other inline static guards": {
+          "count": 1,
+          "bytes": 8
+        }
+      }
+    }
+  }
+}

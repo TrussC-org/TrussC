@@ -1,0 +1,908 @@
+{
+  "m1": {
+    "files": [
+      {
+        "file": "experiments/build-speed/profile/raw/m1-clang.json",
+        "ExecuteCompiler_ms": 7790.098,
+        "Frontend_ms": 5739.264,
+        "Backend_ms": 2013.071,
+        "OptModule_ms": 355.995,
+        "CodeGenPasses_ms": 358.74,
+        "CodeGen Function_ms": 317.401
+      }
+    ],
+    "phases_ms": {
+      "ExecuteCompiler": 7790.098,
+      "Frontend": 5739.264,
+      "Backend": 2013.071,
+      "OptModule": 355.995,
+      "CodeGenPasses": 358.74,
+      "CodeGen Function": 317.401
+    },
+    "origins_inclusive_ms": {
+      "tc headers": 7094.429,
+      "libstdc++": 2261.147,
+      "nlohmann": 216.924,
+      "system": 43.747,
+      "sokol": 20.47,
+      "other core/include": 19.422
+    },
+    "headers": [
+      {
+        "header": "core/include/TrussC.h",
+        "inclusive_ms": 3327.826,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tc/utils/tcMCP.h",
+        "inclusive_ms": 341.189,
+        "origin": "tc headers"
+      },
+      {
+        "header": "/usr/include/c++/13/chrono",
+        "inclusive_ms": 296.246,
+        "origin": "libstdc++"
+      },
+      {
+        "header": "core/include/tc/utils/tcJson.h",
+        "inclusive_ms": 250.028,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/nlohmann/json.hpp",
+        "inclusive_ms": 216.924,
+        "origin": "nlohmann"
+      },
+      {
+        "header": "core/include/tc/math/tcFFT.h",
+        "inclusive_ms": 206.844,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tc/utils/tcLog.h",
+        "inclusive_ms": 185.766,
+        "origin": "tc headers"
+      },
+      {
+        "header": "/usr/include/c++/13/cstdlib",
+        "inclusive_ms": 173.146,
+        "origin": "libstdc++"
+      },
+      {
+        "header": "core/include/tc/utils/tcUtils.h",
+        "inclusive_ms": 158.398,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tcBaseApp.h",
+        "inclusive_ms": 143.664,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tc/graphics/tcFont.h",
+        "inclusive_ms": 132.969,
+        "origin": "tc headers"
+      },
+      {
+        "header": "/usr/include/c++/13/bits/chrono_io.h",
+        "inclusive_ms": 129.154,
+        "origin": "libstdc++"
+      },
+      {
+        "header": "core/include/tc/events/tcEvent.h",
+        "inclusive_ms": 128.275,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tcNode.h",
+        "inclusive_ms": 127.979,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tc/sound/tcSound.h",
+        "inclusive_ms": 112.2,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tc/utils/tcJsonReflect.h",
+        "inclusive_ms": 87.49,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tc/events/tcCoreEvents.h",
+        "inclusive_ms": 86.89,
+        "origin": "tc headers"
+      },
+      {
+        "header": "/usr/include/c++/13/format",
+        "inclusive_ms": 81.555,
+        "origin": "libstdc++"
+      },
+      {
+        "header": "core/include/tc/network/tcTcpClient.h",
+        "inclusive_ms": 74.823,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tcMath.h",
+        "inclusive_ms": 68.731,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tc/app/tcWindow.h",
+        "inclusive_ms": 64.082,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tc/graphics/tcMesh.h",
+        "inclusive_ms": 62.202,
+        "origin": "tc headers"
+      },
+      {
+        "header": "/usr/include/c++/13/bits/basic_string.h",
+        "inclusive_ms": 61.02,
+        "origin": "libstdc++"
+      },
+      {
+        "header": "/usr/include/c++/13/ranges",
+        "inclusive_ms": 60.831,
+        "origin": "libstdc++"
+      },
+      {
+        "header": "core/include/tc/gpu/tcFbo.h",
+        "inclusive_ms": 60.488,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tc/network/tcTcpServer.h",
+        "inclusive_ms": 59.296,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tc/graphics/tcVertexWriter.h",
+        "inclusive_ms": 55.804,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tc/utils/tcMainThread.h",
+        "inclusive_ms": 54.359,
+        "origin": "tc headers"
+      },
+      {
+        "header": "/usr/include/c++/13/sstream",
+        "inclusive_ms": 53.154,
+        "origin": "libstdc++"
+      },
+      {
+        "header": "/usr/include/c++/13/bits/specfun.h",
+        "inclusive_ms": 51.424,
+        "origin": "libstdc++"
+      },
+      {
+        "header": "/usr/include/c++/13/istream",
+        "inclusive_ms": 48.491,
+        "origin": "libstdc++"
+      },
+      {
+        "header": "core/include/tc/3d/tcMeshPbrPipeline.h",
+        "inclusive_ms": 47.407,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tc/video/tcVideoGrabber.h",
+        "inclusive_ms": 47.212,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tc/gpu/tcShader.h",
+        "inclusive_ms": 46.921,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tc/gpu/tcShaderStream.h",
+        "inclusive_ms": 46.113,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tc/graphics/tcRenderTarget.h",
+        "inclusive_ms": 45.004,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tc/comm/tcSerial.h",
+        "inclusive_ms": 44.078,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tc/graphics/tcPath.h",
+        "inclusive_ms": 43.975,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tc/graphics/tcRenderContext.h",
+        "inclusive_ms": 42.977,
+        "origin": "tc headers"
+      },
+      {
+        "header": "/usr/include/c++/13/random",
+        "inclusive_ms": 41.703,
+        "origin": "libstdc++"
+      }
+    ],
+    "templates_by_total": [
+      {
+        "name": "InstantiateFunction: nlohmann::basic_json<>::parse<const char *>",
+        "ms": 120.1,
+        "count": 1
+      },
+      {
+        "name": "InstantiateFunction: nlohmann::detail::parser<nlohmann::basic_json<>, nlohmann::detail::iterator_input_adapter<const char *>>::parse",
+        "ms": 115.583,
+        "count": 1
+      },
+      {
+        "name": "InstantiateFunction: nlohmann::detail::parser<nlohmann::basic_json<>, nlohmann::detail::iterator_input_adapter<const char *>>::sax_parse_internal<nlohmann::detail::json_sax_dom_callback_parser<nlohmann::basic_json<>, nlohmann::detail::iterator_input_adapter<const char *>>>",
+        "ms": 94.145,
+        "count": 1
+      },
+      {
+        "name": "InstantiateFunction: nlohmann::basic_json<>::basic_json",
+        "ms": 91.028,
+        "count": 5
+      },
+      {
+        "name": "InstantiateFunction: nlohmann::basic_json<>::json_value::json_value",
+        "ms": 87.727,
+        "count": 6
+      },
+      {
+        "name": "InstantiateClass: std::unique_ptr<std::basic_string<char>, (lambda at core/include/nlohmann/json.hpp:20400:24)>",
+        "ms": 69.698,
+        "count": 16
+      },
+      {
+        "name": "InstantiateFunction: trussc::Event<trussc::LogEventArgs>::listen",
+        "ms": 60.664,
+        "count": 2
+      },
+      {
+        "name": "InstantiateFunction: trussc::internal::ResourceLoadSlot<trussc::VideoPlayer::AsyncState>::begin<(lambda at core/include/tc/video/tcVideoPlayer.h:100:43)>",
+        "ms": 56.652,
+        "count": 1
+      },
+      {
+        "name": "InstantiateClass: std::__uniq_ptr_data<std::basic_string<char>, (lambda at core/include/nlohmann/json.hpp:20400:24)>",
+        "ms": 55.818,
+        "count": 16
+      },
+      {
+        "name": "InstantiateClass: std::__uniq_ptr_impl<std::basic_string<char>, (lambda at core/include/nlohmann/json.hpp:20400:24)>",
+        "ms": 54.77,
+        "count": 16
+      },
+      {
+        "name": "InstantiateFunction: std::vformat_to<std::__format::_Sink_iter<char>>",
+        "ms": 46.555,
+        "count": 2
+      },
+      {
+        "name": "InstantiateFunction: std::__format::__do_vformat_to<std::__format::_Sink_iter<char>, char, std::basic_format_context<std::__format::_Sink_iter<char>, char>>",
+        "ms": 46.387,
+        "count": 1
+      },
+      {
+        "name": "InstantiateFunction: std::vformat_to<std::__format::_Sink_iter<wchar_t>>",
+        "ms": 42.666,
+        "count": 1
+      },
+      {
+        "name": "InstantiateFunction: std::__format::__do_vformat_to<std::__format::_Sink_iter<wchar_t>, wchar_t, std::basic_format_context<std::__format::_Sink_iter<wchar_t>, wchar_t>>",
+        "ms": 42.532,
+        "count": 1
+      },
+      {
+        "name": "InstantiateFunction: mapbox::earcut<unsigned int, std::vector<std::vector<std::array<float, 2>>>>",
+        "ms": 41.868,
+        "count": 1
+      },
+      {
+        "name": "InstantiateFunction: nlohmann::basic_json<>::operator==<const char *>",
+        "ms": 37.922,
+        "count": 1
+      },
+      {
+        "name": "InstantiateFunction: trussc::internal::EventSnapshotDelivery<trussc::LoadResult>::bind",
+        "ms": 35.31,
+        "count": 1
+      },
+      {
+        "name": "InstantiateFunction: trussc::Event<trussc::MouseMoveEventArgs>::listen",
+        "ms": 34.635,
+        "count": 1
+      },
+      {
+        "name": "InstantiateFunction: trussc::Event<trussc::MouseMoveEventArgs>::listenImpl",
+        "ms": 34.344,
+        "count": 1
+      },
+      {
+        "name": "InstantiateClass: OwnedCopy",
+        "ms": 34.137,
+        "count": 10
+      }
+    ],
+    "templates_by_count": [
+      {
+        "name": "InstantiateFunction: std::__uniq_ptr_impl<std::basic_string<char>, (lambda at core/include/nlohmann/json.hpp:20400:24)>::_M_ptr",
+        "ms": 11.903,
+        "count": 32
+      },
+      {
+        "name": "InstantiateFunction: std::get<0UL, std::basic_string<char> *, (lambda at core/include/nlohmann/json.hpp:20400:24)>",
+        "ms": 4.22,
+        "count": 32
+      },
+      {
+        "name": "InstantiateFunction: std::__get_helper<0UL, std::basic_string<char> *, (lambda at core/include/nlohmann/json.hpp:20400:24)>",
+        "ms": 2.012,
+        "count": 32
+      },
+      {
+        "name": "InstantiateClass: std::is_move_constructible<(lambda at core/include/nlohmann/json.hpp:20400:24)>",
+        "ms": 7.608,
+        "count": 23
+      },
+      {
+        "name": "InstantiateClass: std::_Tuple_impl<1, (lambda at core/include/nlohmann/json.hpp:20400:24)>",
+        "ms": 6.527,
+        "count": 23
+      },
+      {
+        "name": "InstantiateClass: std::is_assignable<(lambda at core/include/nlohmann/json.hpp:20400:24) &, const (lambda at core/include/nlohmann/json.hpp:20400:24) &>",
+        "ms": 4.221,
+        "count": 23
+      },
+      {
+        "name": "InstantiateClass: std::__or_<std::is_reference<(lambda at core/include/nlohmann/json.hpp:20400:24)>, std::is_function<(lambda at core/include/nlohmann/json.hpp:20400:24)>, std::is_void<(lambda at core/include/nlohmann/json.hpp:20400:24)>, std::__is_array_unknown_bounds<(lambda at core/include/nlohmann/json.hpp:20400:24)>>",
+        "ms": 3.756,
+        "count": 23
+      },
+      {
+        "name": "InstantiateClass: std::__and_<std::is_copy_constructible<(lambda at core/include/nlohmann/json.hpp:20400:24)>>",
+        "ms": 3.104,
+        "count": 23
+      },
+      {
+        "name": "InstantiateClass: std::is_object<(lambda at core/include/nlohmann/json.hpp:20400:24)>",
+        "ms": 2.782,
+        "count": 23
+      },
+      {
+        "name": "InstantiateClass: std::__and_<std::__not_<std::is_pointer<(lambda at core/include/nlohmann/json.hpp:20400:24)>>, std::is_default_constructible<(lambda at core/include/nlohmann/json.hpp:20400:24)>>",
+        "ms": 2.77,
+        "count": 23
+      },
+      {
+        "name": "InstantiateClass: std::__not_<std::__or_<std::is_function<(lambda at core/include/nlohmann/json.hpp:20400:24)>, std::is_reference<(lambda at core/include/nlohmann/json.hpp:20400:24)>, std::is_void<(lambda at core/include/nlohmann/json.hpp:20400:24)>>>",
+        "ms": 2.458,
+        "count": 23
+      },
+      {
+        "name": "InstantiateClass: std::__or_<std::is_function<(lambda at core/include/nlohmann/json.hpp:20400:24)>, std::is_reference<(lambda at core/include/nlohmann/json.hpp:20400:24)>, std::is_void<(lambda at core/include/nlohmann/json.hpp:20400:24)>>",
+        "ms": 2.079,
+        "count": 23
+      },
+      {
+        "name": "InstantiateFunction: std::_Tuple_impl<1, (lambda at core/include/nlohmann/json.hpp:20400:24)>::_Tuple_impl",
+        "ms": 2.075,
+        "count": 23
+      },
+      {
+        "name": "InstantiateFunction: std::__get_helper<1UL, (lambda at core/include/nlohmann/json.hpp:20400:24)>",
+        "ms": 1.993,
+        "count": 23
+      },
+      {
+        "name": "InstantiateClass: std::_Head_base<1, (lambda at core/include/nlohmann/json.hpp:20400:24)>",
+        "ms": 1.834,
+        "count": 23
+      },
+      {
+        "name": "InstantiateClass: std::is_copy_constructible<(lambda at core/include/nlohmann/json.hpp:20400:24)>",
+        "ms": 1.699,
+        "count": 23
+      },
+      {
+        "name": "InstantiateClass: std::is_move_assignable<(lambda at core/include/nlohmann/json.hpp:20400:24)>",
+        "ms": 1.596,
+        "count": 23
+      },
+      {
+        "name": "InstantiateFunction: std::_Tuple_impl<1, (lambda at core/include/nlohmann/json.hpp:20400:24)>::_M_head",
+        "ms": 1.337,
+        "count": 23
+      },
+      {
+        "name": "InstantiateClass: std::is_constructible<(lambda at core/include/nlohmann/json.hpp:20400:24), const (lambda at core/include/nlohmann/json.hpp:20400:24) &>",
+        "ms": 1.293,
+        "count": 22
+      },
+      {
+        "name": "InstantiateClass: std::is_nothrow_constructible<(lambda at core/include/nlohmann/json.hpp:20400:24), const (lambda at core/include/nlohmann/json.hpp:20400:24) &>",
+        "ms": 1.122,
+        "count": 19
+      }
+    ]
+  },
+  "top5": {
+    "files": [
+      {
+        "file": "experiments/build-speed/profile/raw/tcMCP.cpp.json",
+        "ExecuteCompiler_ms": 24788.618,
+        "Frontend_ms": 9549.299,
+        "Backend_ms": 15171.668,
+        "OptModule_ms": 5827.36,
+        "CodeGenPasses_ms": 5867.537,
+        "CodeGen Function_ms": 1337.584
+      },
+      {
+        "file": "experiments/build-speed/profile/raw/tcWindowRuntime.cpp.json",
+        "ExecuteCompiler_ms": 23225.739,
+        "Frontend_ms": 7529.129,
+        "Backend_ms": 15644.59,
+        "OptModule_ms": 6718.65,
+        "CodeGenPasses_ms": 6761.425,
+        "CodeGen Function_ms": 1195.546
+      },
+      {
+        "file": "experiments/build-speed/profile/raw/tcGlobal.cpp.json",
+        "ExecuteCompiler_ms": 21539.003,
+        "Frontend_ms": 7433.718,
+        "Backend_ms": 14052.071,
+        "OptModule_ms": 5896.322,
+        "CodeGenPasses_ms": 5936.255,
+        "CodeGen Function_ms": 1134.696
+      },
+      {
+        "file": "experiments/build-speed/profile/raw/tcStandardTools.cpp.json",
+        "ExecuteCompiler_ms": 16895.965,
+        "Frontend_ms": 7809.661,
+        "Backend_ms": 9033.276,
+        "OptModule_ms": 3162.187,
+        "CodeGenPasses_ms": 3182.347,
+        "CodeGen Function_ms": 833.533
+      },
+      {
+        "file": "experiments/build-speed/profile/raw/tcAudio_impl.cpp.json",
+        "ExecuteCompiler_ms": 14870.978,
+        "Frontend_ms": 2834.411,
+        "Backend_ms": 12019.743,
+        "OptModule_ms": 5689.329,
+        "CodeGenPasses_ms": 5722.354,
+        "CodeGen Function_ms": 574.542
+      }
+    ],
+    "phases_ms": {
+      "ExecuteCompiler": 101320.303,
+      "Frontend": 35156.218,
+      "Backend": 65921.348,
+      "OptModule": 27293.847999999998,
+      "CodeGenPasses": 27469.918,
+      "CodeGen Function": 5075.901000000001
+    },
+    "origins_inclusive_ms": {
+      "tc headers": 33456.68,
+      "libstdc++": 11964.491,
+      "other core/include": 2468.44,
+      "nlohmann": 842.233,
+      "system": 489.465,
+      "sokol": 82.143
+    },
+    "headers": [
+      {
+        "header": "core/include/TrussC.h",
+        "inclusive_ms": 14108.276,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tc/sound/tcAudioDeviceInternal.h",
+        "inclusive_ms": 1645.065,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/miniaudio.h",
+        "inclusive_ms": 1644.201,
+        "origin": "other core/include"
+      },
+      {
+        "header": "/usr/include/c++/13/chrono",
+        "inclusive_ms": 1517.33,
+        "origin": "libstdc++"
+      },
+      {
+        "header": "core/include/tc/utils/tcMCP.h",
+        "inclusive_ms": 1477.585,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tc/utils/tcJson.h",
+        "inclusive_ms": 973.124,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tc/math/tcFFT.h",
+        "inclusive_ms": 862.254,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/nlohmann/json.hpp",
+        "inclusive_ms": 842.233,
+        "origin": "nlohmann"
+      },
+      {
+        "header": "core/include/tc/utils/tcLog.h",
+        "inclusive_ms": 790.308,
+        "origin": "tc headers"
+      },
+      {
+        "header": "/usr/include/c++/13/cstdlib",
+        "inclusive_ms": 745.608,
+        "origin": "libstdc++"
+      },
+      {
+        "header": "core/include/impl/httplib.h",
+        "inclusive_ms": 742.113,
+        "origin": "other core/include"
+      },
+      {
+        "header": "core/include/tc/utils/tcUtils.h",
+        "inclusive_ms": 714.222,
+        "origin": "tc headers"
+      },
+      {
+        "header": "/usr/include/c++/13/bits/chrono_io.h",
+        "inclusive_ms": 696.094,
+        "origin": "libstdc++"
+      },
+      {
+        "header": "core/include/tc/utils/tcMainThread.h",
+        "inclusive_ms": 627.943,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tc/events/tcEvent.h",
+        "inclusive_ms": 605.044,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tc/sound/tcSound.h",
+        "inclusive_ms": 585.593,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tcBaseApp.h",
+        "inclusive_ms": 560.015,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tc/utils/tcResourceLoad.h",
+        "inclusive_ms": 551.622,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tc/graphics/tcFont.h",
+        "inclusive_ms": 536.229,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tcNode.h",
+        "inclusive_ms": 496.259,
+        "origin": "tc headers"
+      },
+      {
+        "header": "/usr/include/c++/13/format",
+        "inclusive_ms": 461.605,
+        "origin": "libstdc++"
+      },
+      {
+        "header": "core/include/tc/events/tcCoreEvents.h",
+        "inclusive_ms": 373.736,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tc/utils/tcJsonReflect.h",
+        "inclusive_ms": 362.556,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tcMath.h",
+        "inclusive_ms": 347.559,
+        "origin": "tc headers"
+      },
+      {
+        "header": "/usr/include/c++/13/bits/basic_string.h",
+        "inclusive_ms": 328.771,
+        "origin": "libstdc++"
+      },
+      {
+        "header": "core/include/tc/network/tcTcpClient.h",
+        "inclusive_ms": 304.279,
+        "origin": "tc headers"
+      },
+      {
+        "header": "/usr/include/c++/13/bits/specfun.h",
+        "inclusive_ms": 277.435,
+        "origin": "libstdc++"
+      },
+      {
+        "header": "core/include/tc/graphics/tcMesh.h",
+        "inclusive_ms": 274.078,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tc/app/tcWindow.h",
+        "inclusive_ms": 273.611,
+        "origin": "tc headers"
+      },
+      {
+        "header": "/usr/include/c++/13/istream",
+        "inclusive_ms": 258.792,
+        "origin": "libstdc++"
+      },
+      {
+        "header": "core/include/tc/graphics/tcVertexWriter.h",
+        "inclusive_ms": 258.647,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tc/utils/tcFileIO.h",
+        "inclusive_ms": 258.502,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tc/app/tcExit.h",
+        "inclusive_ms": 254.88,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tc/gpu/tcFbo.h",
+        "inclusive_ms": 254.286,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tc/app/internal/tcAppConstruction.h",
+        "inclusive_ms": 242.732,
+        "origin": "tc headers"
+      },
+      {
+        "header": "core/include/tc/network/tcTcpServer.h",
+        "inclusive_ms": 240.0,
+        "origin": "tc headers"
+      },
+      {
+        "header": "/usr/include/c++/13/sstream",
+        "inclusive_ms": 237.929,
+        "origin": "libstdc++"
+      },
+      {
+        "header": "/usr/include/c++/13/ranges",
+        "inclusive_ms": 235.946,
+        "origin": "libstdc++"
+      },
+      {
+        "header": "/usr/include/c++/13/filesystem",
+        "inclusive_ms": 226.922,
+        "origin": "libstdc++"
+      },
+      {
+        "header": "core/include/tc/gpu/tcShaderStream.h",
+        "inclusive_ms": 217.054,
+        "origin": "tc headers"
+      }
+    ],
+    "templates_by_total": [
+      {
+        "name": "InstantiateFunction: nlohmann::basic_json<>::operator<=><int>",
+        "ms": 786.502,
+        "count": 2
+      },
+      {
+        "name": "InstantiateFunction: nlohmann::basic_json<>::operator<=>",
+        "ms": 716.85,
+        "count": 2
+      },
+      {
+        "name": "InstantiateFunction: std::__detail::_Synth3way::operator()<nlohmann::basic_json<>, nlohmann::basic_json<>>",
+        "ms": 627.491,
+        "count": 2
+      },
+      {
+        "name": "InstantiateFunction: std::__detail::_Synth3way::_S_noexcept<nlohmann::basic_json<>, nlohmann::basic_json<>>",
+        "ms": 608.615,
+        "count": 2
+      },
+      {
+        "name": "InstantiateFunction: nlohmann::basic_json<>::parse<const char *>",
+        "ms": 408.387,
+        "count": 4
+      },
+      {
+        "name": "InstantiateFunction: nlohmann::detail::parser<nlohmann::basic_json<>, nlohmann::detail::iterator_input_adapter<const char *>>::parse",
+        "ms": 389.489,
+        "count": 4
+      },
+      {
+        "name": "InstantiateFunction: nlohmann::basic_json<>::basic_json",
+        "ms": 383.049,
+        "count": 20
+      },
+      {
+        "name": "InstantiateFunction: trussc::Event<trussc::LogEventArgs>::listen",
+        "ms": 378.896,
+        "count": 10
+      },
+      {
+        "name": "InstantiateClass: std::unique_ptr<std::basic_string<char>, (lambda at core/include/nlohmann/json.hpp:20400:24)>",
+        "ms": 364.185,
+        "count": 80
+      },
+      {
+        "name": "InstantiateFunction: nlohmann::basic_json<>::json_value::json_value",
+        "ms": 355.124,
+        "count": 24
+      },
+      {
+        "name": "InstantiateClass: std::__uniq_ptr_data<std::basic_string<char>, (lambda at core/include/nlohmann/json.hpp:20400:24)>",
+        "ms": 302.718,
+        "count": 80
+      },
+      {
+        "name": "InstantiateClass: std::__uniq_ptr_impl<std::basic_string<char>, (lambda at core/include/nlohmann/json.hpp:20400:24)>",
+        "ms": 297.142,
+        "count": 80
+      },
+      {
+        "name": "InstantiateFunction: nlohmann::detail::parser<nlohmann::basic_json<>, nlohmann::detail::iterator_input_adapter<const char *>>::sax_parse_internal<nlohmann::detail::json_sax_dom_callback_parser<nlohmann::basic_json<>, nlohmann::detail::iterator_input_adapter<const char *>>>",
+        "ms": 295.221,
+        "count": 4
+      },
+      {
+        "name": "InstantiateFunction: std::vformat_to<std::__format::_Sink_iter<char>>",
+        "ms": 249.327,
+        "count": 10
+      },
+      {
+        "name": "InstantiateFunction: std::__format::__do_vformat_to<std::__format::_Sink_iter<char>, char, std::basic_format_context<std::__format::_Sink_iter<char>, char>>",
+        "ms": 248.509,
+        "count": 5
+      },
+      {
+        "name": "InstantiateFunction: trussc::internal::ResourceLoadSlot<trussc::VideoPlayer::AsyncState>::begin<(lambda at core/include/tc/video/tcVideoPlayer.h:100:43)>",
+        "ms": 248.168,
+        "count": 4
+      },
+      {
+        "name": "InstantiateFunction: std::vformat_to<std::__format::_Sink_iter<wchar_t>>",
+        "ms": 236.302,
+        "count": 5
+      },
+      {
+        "name": "InstantiateFunction: std::__format::__do_vformat_to<std::__format::_Sink_iter<wchar_t>, wchar_t, std::basic_format_context<std::__format::_Sink_iter<wchar_t>, wchar_t>>",
+        "ms": 235.74,
+        "count": 5
+      },
+      {
+        "name": "InstantiateFunction: mapbox::earcut<unsigned int, std::vector<std::vector<std::array<float, 2>>>>",
+        "ms": 193.52,
+        "count": 4
+      },
+      {
+        "name": "InstantiateFunction: trussc::Event<trussc::LogEventArgs>::listenImpl",
+        "ms": 188.19,
+        "count": 5
+      }
+    ],
+    "templates_by_count": [
+      {
+        "name": "InstantiateFunction: std::__uniq_ptr_impl<std::basic_string<char>, (lambda at core/include/nlohmann/json.hpp:20400:24)>::_M_ptr",
+        "ms": 64.833,
+        "count": 160
+      },
+      {
+        "name": "InstantiateFunction: std::get<0UL, std::basic_string<char> *, (lambda at core/include/nlohmann/json.hpp:20400:24)>",
+        "ms": 22.966,
+        "count": 160
+      },
+      {
+        "name": "InstantiateFunction: std::__get_helper<0UL, std::basic_string<char> *, (lambda at core/include/nlohmann/json.hpp:20400:24)>",
+        "ms": 10.634,
+        "count": 160
+      },
+      {
+        "name": "InstantiateClass: std::is_move_constructible<(lambda at core/include/nlohmann/json.hpp:20400:24)>",
+        "ms": 38.669,
+        "count": 110
+      },
+      {
+        "name": "InstantiateClass: std::_Tuple_impl<1, (lambda at core/include/nlohmann/json.hpp:20400:24)>",
+        "ms": 33.647,
+        "count": 110
+      },
+      {
+        "name": "InstantiateClass: std::is_assignable<(lambda at core/include/nlohmann/json.hpp:20400:24) &, const (lambda at core/include/nlohmann/json.hpp:20400:24) &>",
+        "ms": 21.048,
+        "count": 110
+      },
+      {
+        "name": "InstantiateClass: std::__or_<std::is_reference<(lambda at core/include/nlohmann/json.hpp:20400:24)>, std::is_function<(lambda at core/include/nlohmann/json.hpp:20400:24)>, std::is_void<(lambda at core/include/nlohmann/json.hpp:20400:24)>, std::__is_array_unknown_bounds<(lambda at core/include/nlohmann/json.hpp:20400:24)>>",
+        "ms": 18.805,
+        "count": 110
+      },
+      {
+        "name": "InstantiateClass: std::__and_<std::is_copy_constructible<(lambda at core/include/nlohmann/json.hpp:20400:24)>>",
+        "ms": 15.918,
+        "count": 110
+      },
+      {
+        "name": "InstantiateClass: std::is_object<(lambda at core/include/nlohmann/json.hpp:20400:24)>",
+        "ms": 15.027,
+        "count": 110
+      },
+      {
+        "name": "InstantiateClass: std::__and_<std::__not_<std::is_pointer<(lambda at core/include/nlohmann/json.hpp:20400:24)>>, std::is_default_constructible<(lambda at core/include/nlohmann/json.hpp:20400:24)>>",
+        "ms": 13.982,
+        "count": 110
+      },
+      {
+        "name": "InstantiateClass: std::__not_<std::__or_<std::is_function<(lambda at core/include/nlohmann/json.hpp:20400:24)>, std::is_reference<(lambda at core/include/nlohmann/json.hpp:20400:24)>, std::is_void<(lambda at core/include/nlohmann/json.hpp:20400:24)>>>",
+        "ms": 12.53,
+        "count": 110
+      },
+      {
+        "name": "InstantiateClass: std::__or_<std::is_function<(lambda at core/include/nlohmann/json.hpp:20400:24)>, std::is_reference<(lambda at core/include/nlohmann/json.hpp:20400:24)>, std::is_void<(lambda at core/include/nlohmann/json.hpp:20400:24)>>",
+        "ms": 10.665,
+        "count": 110
+      },
+      {
+        "name": "InstantiateFunction: std::_Tuple_impl<1, (lambda at core/include/nlohmann/json.hpp:20400:24)>::_Tuple_impl",
+        "ms": 10.169,
+        "count": 110
+      },
+      {
+        "name": "InstantiateFunction: std::__get_helper<1UL, (lambda at core/include/nlohmann/json.hpp:20400:24)>",
+        "ms": 10.002,
+        "count": 110
+      },
+      {
+        "name": "InstantiateClass: std::_Head_base<1, (lambda at core/include/nlohmann/json.hpp:20400:24)>",
+        "ms": 9.469,
+        "count": 110
+      },
+      {
+        "name": "InstantiateClass: std::is_copy_constructible<(lambda at core/include/nlohmann/json.hpp:20400:24)>",
+        "ms": 8.765,
+        "count": 110
+      },
+      {
+        "name": "InstantiateClass: std::is_move_assignable<(lambda at core/include/nlohmann/json.hpp:20400:24)>",
+        "ms": 8.272,
+        "count": 110
+      },
+      {
+        "name": "InstantiateFunction: std::_Tuple_impl<1, (lambda at core/include/nlohmann/json.hpp:20400:24)>::_M_head",
+        "ms": 6.629,
+        "count": 110
+      },
+      {
+        "name": "InstantiateClass: std::is_constructible<(lambda at core/include/nlohmann/json.hpp:20400:24), const (lambda at core/include/nlohmann/json.hpp:20400:24) &>",
+        "ms": 6.436,
+        "count": 104
+      },
+      {
+        "name": "InstantiateClass: std::is_nothrow_constructible<(lambda at core/include/nlohmann/json.hpp:20400:24), const (lambda at core/include/nlohmann/json.hpp:20400:24) &>",
+        "ms": 5.652,
+        "count": 96
+      }
+    ]
+  }
+}

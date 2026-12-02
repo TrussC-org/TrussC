@@ -1,0 +1,51 @@
+[
+  {
+    "phase": "retry-b",
+    "command": [
+      "/usr/bin/python3",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/experiments/build-speed/followup/retry_examples.py",
+      "b"
+    ],
+    "start_utc": "2026-12-02T16:03:30.611950+00:00",
+    "returncode": 0,
+    "seconds": 147.9079914991744
+  },
+  {
+    "phase": "runtime",
+    "command": [
+      "/usr/bin/python3",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/experiments/build-speed/followup/microbench.py"
+    ],
+    "start_utc": "2026-12-02T16:05:58.520520+00:00",
+    "returncode": 0,
+    "seconds": 7.50394989317283
+  },
+  {
+    "phase": "m1",
+    "command": [
+      "/usr/bin/python3",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/experiments/build-speed/followup/measure.py",
+      "m1",
+      "b",
+      "c",
+      "f"
+    ],
+    "start_utc": "2026-12-02T16:06:06.024874+00:00",
+    "returncode": 0,
+    "seconds": 549.5203285990283
+  },
+  {
+    "phase": "m3",
+    "command": [
+      "/usr/bin/python3",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/experiments/build-speed/followup/measure.py",
+      "m3",
+      "b",
+      "c",
+      "f"
+    ],
+    "start_utc": "2026-12-02T16:15:15.545984+00:00",
+    "returncode": 0,
+    "seconds": 959.4646511599422
+  }
+]

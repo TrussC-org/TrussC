@@ -1,0 +1,1053 @@
+{
+  "reference_entry": {
+    "directory": "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/build-speed-profile/core-make",
+    "command": "/usr/bin/clang++-18 -DCPPHTTPLIB_LISTEN_BACKLOG=32 -DSOKOL_GLCORE -DTC_VERSION_LINKED -I/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/build-speed-profile/core-make/generated -I/usr/include/gtk-3.0 -I/usr/include/pango-1.0 -I/usr/include/glib-2.0 -I/usr/lib/x86_64-linux-gnu/glib-2.0/include -I/usr/include/harfbuzz -I/usr/include/freetype2 -I/usr/include/libpng16 -I/usr/include/libmount -I/usr/include/blkid -I/usr/include/fribidi -I/usr/include/cairo -I/usr/include/pixman-1 -I/usr/include/gdk-pixbuf-2.0 -I/usr/include/webp -I/usr/include/gio-unix-2.0 -I/usr/include/atk-1.0 -I/usr/include/at-spi2-atk/2.0 -I/usr/include/at-spi-2.0 -I/usr/include/dbus-1.0 -I/usr/lib/x86_64-linux-gnu/dbus-1.0/include -I/usr/include/gstreamer-1.0 -I/usr/include/orc-0.4 -I/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders -isystem /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include -isystem /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/sokol -ftime-trace -ftime-trace-granularity=50 -O2 -g -DNDEBUG -std=gnu++20 -o CMakeFiles/TrussC.dir/include/tc/app/tcGlobal.cpp.o -c /home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/app/tcGlobal.cpp",
+    "file": "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/app/tcGlobal.cpp",
+    "output": "CMakeFiles/TrussC.dir/include/tc/app/tcGlobal.cpp.o"
+  },
+  "compilers": {
+    "clang": {
+      "version": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+      "runs": [
+        {
+          "seconds": 8.002731951884925,
+          "command": [
+            "/usr/bin/clang++-18",
+            "-DCPPHTTPLIB_LISTEN_BACKLOG=32",
+            "-DSOKOL_GLCORE",
+            "-DTC_VERSION_LINKED",
+            "-I/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/build-speed-profile/core-make/generated",
+            "-I/usr/include/gtk-3.0",
+            "-I/usr/include/pango-1.0",
+            "-I/usr/include/glib-2.0",
+            "-I/usr/lib/x86_64-linux-gnu/glib-2.0/include",
+            "-I/usr/include/harfbuzz",
+            "-I/usr/include/freetype2",
+            "-I/usr/include/libpng16",
+            "-I/usr/include/libmount",
+            "-I/usr/include/blkid",
+            "-I/usr/include/fribidi",
+            "-I/usr/include/cairo",
+            "-I/usr/include/pixman-1",
+            "-I/usr/include/gdk-pixbuf-2.0",
+            "-I/usr/include/webp",
+            "-I/usr/include/gio-unix-2.0",
+            "-I/usr/include/atk-1.0",
+            "-I/usr/include/at-spi2-atk/2.0",
+            "-I/usr/include/at-spi-2.0",
+            "-I/usr/include/dbus-1.0",
+            "-I/usr/lib/x86_64-linux-gnu/dbus-1.0/include",
+            "-I/usr/include/gstreamer-1.0",
+            "-I/usr/include/orc-0.4",
+            "-I/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders",
+            "-isystem",
+            "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include",
+            "-isystem",
+            "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/sokol",
+            "-O2",
+            "-g",
+            "-DNDEBUG",
+            "-std=gnu++20",
+            "-ftime-trace",
+            "-ftime-trace-granularity=50",
+            "-c",
+            "/home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/m1/m1.cpp",
+            "-o",
+            "/home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/m1/m1-clang.o"
+          ],
+          "returncode": 0,
+          "diagnostic": ""
+        },
+        {
+          "seconds": 8.124066648073494,
+          "command": [
+            "/usr/bin/clang++-18",
+            "-DCPPHTTPLIB_LISTEN_BACKLOG=32",
+            "-DSOKOL_GLCORE",
+            "-DTC_VERSION_LINKED",
+            "-I/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/build-speed-profile/core-make/generated",
+            "-I/usr/include/gtk-3.0",
+            "-I/usr/include/pango-1.0",
+            "-I/usr/include/glib-2.0",
+            "-I/usr/lib/x86_64-linux-gnu/glib-2.0/include",
+            "-I/usr/include/harfbuzz",
+            "-I/usr/include/freetype2",
+            "-I/usr/include/libpng16",
+            "-I/usr/include/libmount",
+            "-I/usr/include/blkid",
+            "-I/usr/include/fribidi",
+            "-I/usr/include/cairo",
+            "-I/usr/include/pixman-1",
+            "-I/usr/include/gdk-pixbuf-2.0",
+            "-I/usr/include/webp",
+            "-I/usr/include/gio-unix-2.0",
+            "-I/usr/include/atk-1.0",
+            "-I/usr/include/at-spi2-atk/2.0",
+            "-I/usr/include/at-spi-2.0",
+            "-I/usr/include/dbus-1.0",
+            "-I/usr/lib/x86_64-linux-gnu/dbus-1.0/include",
+            "-I/usr/include/gstreamer-1.0",
+            "-I/usr/include/orc-0.4",
+            "-I/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders",
+            "-isystem",
+            "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include",
+            "-isystem",
+            "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/sokol",
+            "-O2",
+            "-g",
+            "-DNDEBUG",
+            "-std=gnu++20",
+            "-ftime-trace",
+            "-ftime-trace-granularity=50",
+            "-c",
+            "/home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/m1/m1.cpp",
+            "-o",
+            "/home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/m1/m1-clang.o"
+          ],
+          "returncode": 0,
+          "diagnostic": ""
+        },
+        {
+          "seconds": 7.84742924105376,
+          "command": [
+            "/usr/bin/clang++-18",
+            "-DCPPHTTPLIB_LISTEN_BACKLOG=32",
+            "-DSOKOL_GLCORE",
+            "-DTC_VERSION_LINKED",
+            "-I/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/build-speed-profile/core-make/generated",
+            "-I/usr/include/gtk-3.0",
+            "-I/usr/include/pango-1.0",
+            "-I/usr/include/glib-2.0",
+            "-I/usr/lib/x86_64-linux-gnu/glib-2.0/include",
+            "-I/usr/include/harfbuzz",
+            "-I/usr/include/freetype2",
+            "-I/usr/include/libpng16",
+            "-I/usr/include/libmount",
+            "-I/usr/include/blkid",
+            "-I/usr/include/fribidi",
+            "-I/usr/include/cairo",
+            "-I/usr/include/pixman-1",
+            "-I/usr/include/gdk-pixbuf-2.0",
+            "-I/usr/include/webp",
+            "-I/usr/include/gio-unix-2.0",
+            "-I/usr/include/atk-1.0",
+            "-I/usr/include/at-spi2-atk/2.0",
+            "-I/usr/include/at-spi-2.0",
+            "-I/usr/include/dbus-1.0",
+            "-I/usr/lib/x86_64-linux-gnu/dbus-1.0/include",
+            "-I/usr/include/gstreamer-1.0",
+            "-I/usr/include/orc-0.4",
+            "-I/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders",
+            "-isystem",
+            "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include",
+            "-isystem",
+            "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/sokol",
+            "-O2",
+            "-g",
+            "-DNDEBUG",
+            "-std=gnu++20",
+            "-ftime-trace",
+            "-ftime-trace-granularity=50",
+            "-c",
+            "/home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/m1/m1.cpp",
+            "-o",
+            "/home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/m1/m1-clang.o"
+          ],
+          "returncode": 0,
+          "diagnostic": ""
+        }
+      ],
+      "median_seconds": 8.002731951884925,
+      "object_bytes": 2441000,
+      "groups": {
+        "global initialization functions": {
+          "count": 151,
+          "bytes": 8692,
+          "symbols": [
+            {
+              "name": "_GLOBAL__sub_I_m1.cpp",
+              "bytes": 131,
+              "kind": "t"
+            },
+            {
+              "name": "__cxx_global_var_init.150",
+              "bytes": 69,
+              "kind": "t"
+            },
+            {
+              "name": "__cxx_global_var_init",
+              "bytes": 57,
+              "kind": "t"
+            }
+          ]
+        },
+        "EventTree / listeners": {
+          "count": 12,
+          "bytes": 6003,
+          "symbols": [
+            {
+              "name": "trussc::Event<trussc::LogEventArgs>::notifySnapshot(std::shared_ptr<trussc::internal::EventTree<trussc::Event<trussc::LogEventArgs>::Entry> const>, trussc::LogEventArgs&, std::shared_ptr<trussc::internal::ExternalDeliveryStore>, std::weak_ptr<std::atomic<bool> >, std::shared_ptr<std::atomic<bool> >, bool)",
+              "bytes": 2648,
+              "kind": "W"
+            },
+            {
+              "name": "trussc::Event<trussc::LogEventArgs>::notify(trussc::LogEventArgs&)",
+              "bytes": 713,
+              "kind": "W"
+            },
+            {
+              "name": "void trussc::internal::EventDispatch::invoke<trussc::Event<trussc::LogEventArgs>::Entry, trussc::Event<trussc::LogEventArgs>::notifySnapshot(std::shared_ptr<trussc::internal::EventTree<trussc::Event<trussc::LogEventArgs>::Entry> const>, trussc::LogEventArgs&, std::shared_ptr<trussc::internal::ExternalDeliveryStore>, std::weak_ptr<std::atomic<bool> >, std::shared_ptr<std::atomic<bool> >, bool)::{lambda()#1}::operator()()::{lambda()#1}>(trussc::Event<trussc::LogEventArgs>::Entry const&, trussc::Event<trussc::LogEventArgs>::notifySnapshot(std::shared_ptr<trussc::internal::EventTree<trussc::Event<trussc::LogEventArgs>::Entry> const>, trussc::LogEventArgs&, std::shared_ptr<trussc::internal::ExternalDeliveryStore>, std::weak_ptr<std::atomic<bool> >, std::shared_ptr<std::atomic<bool> >, bool)::{lambda()#1}::operator()()::{lambda()#1}&&)",
+              "bytes": 608,
+              "kind": "W"
+            }
+          ]
+        },
+        "other tc symbols": {
+          "count": 19,
+          "bytes": 5984,
+          "symbols": [
+            {
+              "name": "void std::vector<trussc::internal::DeferredShaderDraw, std::allocator<trussc::internal::DeferredShaderDraw> >::_M_realloc_insert<trussc::internal::DeferredShaderDraw>(__gnu_cxx::__normal_iterator<trussc::internal::DeferredShaderDraw*, std::vector<trussc::internal::DeferredShaderDraw, std::allocator<trussc::internal::DeferredShaderDraw> > >, trussc::internal::DeferredShaderDraw&&)",
+              "bytes": 1100,
+              "kind": "W"
+            },
+            {
+              "name": "__gnu_cxx::__normal_iterator<trussc::internal::AsyncScheduler::Task*, std::vector<trussc::internal::AsyncScheduler::Task, std::allocator<trussc::internal::AsyncScheduler::Task> > > std::__remove_if<__gnu_cxx::__normal_iterator<trussc::internal::AsyncScheduler::Task*, std::vector<trussc::internal::AsyncScheduler::Task, std::allocator<trussc::internal::AsyncScheduler::Task> > >, __gnu_cxx::__ops::_Iter_pred<trussc::internal::AsyncScheduler::cancelOwner(unsigned long)::{lambda(trussc::internal::AsyncScheduler::Task const&)#1}> >(__gnu_cxx::__normal_iterator<trussc::internal::AsyncScheduler::Task*, std::vector<trussc::internal::AsyncScheduler::Task, std::allocator<trussc::internal::AsyncScheduler::Task> > >, __gnu_cxx::__normal_iterator<trussc::internal::AsyncScheduler::Task*, std::vector<trussc::internal::AsyncScheduler::Task, std::allocator<trussc::internal::AsyncScheduler::Task> > >, __gnu_cxx::__ops::_Iter_pred<trussc::internal::AsyncScheduler::cancelOwner(unsigned long)::{lambda(trussc::internal::AsyncScheduler::Task const&)#1}>)",
+              "bytes": 485,
+              "kind": "W"
+            },
+            {
+              "name": "trussc::internal::PipelineRecipe::select(trussc::internal::RenderTarget&)",
+              "bytes": 479,
+              "kind": "W"
+            }
+          ]
+        },
+        "shader / vertex writer code": {
+          "count": 12,
+          "bytes": 4690,
+          "symbols": [
+            {
+              "name": "trussc::Shader::submitVertices(trussc::ShaderVertex const*, int, trussc::PrimitiveType)",
+              "bytes": 1730,
+              "kind": "W"
+            },
+            {
+              "name": "trussc::internal::ShaderWriter::end()",
+              "bytes": 1333,
+              "kind": "W"
+            },
+            {
+              "name": "trussc::Shader::refreshPipelineRecipes_()",
+              "bytes": 469,
+              "kind": "W"
+            }
+          ]
+        },
+        "logging / error reporting": {
+          "count": 7,
+          "bytes": 4610,
+          "symbols": [
+            {
+              "name": "void trussc::internal::reportImportError<char const*>(char const*, char const*, char const* const&, char const*)",
+              "bytes": 1686,
+              "kind": "W"
+            },
+            {
+              "name": "trussc::LogStream::~LogStream()",
+              "bytes": 1295,
+              "kind": "W"
+            },
+            {
+              "name": "trussc::LogEventArgs::LogEventArgs(trussc::LogLevel, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)",
+              "bytes": 1059,
+              "kind": "W"
+            }
+          ]
+        },
+        "other standard library": {
+          "count": 16,
+          "bytes": 3588,
+          "symbols": [
+            {
+              "name": "std::basic_ostream<char, std::char_traits<char> >& std::operator<< <char, std::char_traits<char> >(std::basic_ostream<char, std::char_traits<char> >&, std::_Put_time<char>)",
+              "bytes": 581,
+              "kind": "W"
+            },
+            {
+              "name": "void std::vector<std::pair<int, std::vector<unsigned char, std::allocator<unsigned char> > >, std::allocator<std::pair<int, std::vector<unsigned char, std::allocator<unsigned char> > > > >::_M_realloc_insert<int const&, std::vector<unsigned char, std::allocator<unsigned char> > const&>(__gnu_cxx::__normal_iterator<std::pair<int, std::vector<unsigned char, std::allocator<unsigned char> > >*, std::vector<std::pair<int, std::vector<unsigned char, std::allocator<unsigned char> > >, std::allocator<std::pair<int, std::vector<unsigned char, std::allocator<unsigned char> > > > > >, int const&, std::vector<unsigned char, std::allocator<unsigned char> > const&)",
+              "bytes": 575,
+              "kind": "W"
+            },
+            {
+              "name": "std::deque<std::function<void ()>, std::allocator<std::function<void ()> > >::_M_reallocate_map(unsigned long, bool)",
+              "bytes": 425,
+              "kind": "W"
+            }
+          ]
+        },
+        "main-thread dispatch": {
+          "count": 4,
+          "bytes": 2744,
+          "symbols": [
+            {
+              "name": "trussc::runOnMainThread(std::function<void ()>, std::weak_ptr<std::atomic<bool> >)",
+              "bytes": 960,
+              "kind": "W"
+            },
+            {
+              "name": "trussc::runOnMainThread(std::function<void ()>, std::weak_ptr<std::atomic<bool> >)::{lambda()#1}::operator()() const",
+              "bytes": 837,
+              "kind": "W"
+            },
+            {
+              "name": "trussc::runOnMainThread(std::function<void ()>)",
+              "bytes": 795,
+              "kind": "W"
+            }
+          ]
+        },
+        "colors storage": {
+          "count": 149,
+          "bytes": 2384,
+          "symbols": [
+            {
+              "name": "trussc::colors::aquamarine",
+              "bytes": 16,
+              "kind": "V"
+            },
+            {
+              "name": "trussc::colors::blueViolet",
+              "bytes": 16,
+              "kind": "V"
+            },
+            {
+              "name": "trussc::colors::chartreuse",
+              "bytes": 16,
+              "kind": "V"
+            }
+          ]
+        },
+        "colors guards": {
+          "count": 149,
+          "bytes": 1192,
+          "symbols": [
+            {
+              "name": "guard variable for trussc::colors::aquamarine",
+              "bytes": 8,
+              "kind": "V"
+            },
+            {
+              "name": "guard variable for trussc::colors::blueViolet",
+              "bytes": 8,
+              "kind": "V"
+            },
+            {
+              "name": "guard variable for trussc::colors::chartreuse",
+              "bytes": 8,
+              "kind": "V"
+            }
+          ]
+        },
+        "other / compiler symbols": {
+          "count": 32,
+          "bytes": 913,
+          "symbols": [
+            {
+              "name": ".L.str",
+              "bytes": 65,
+              "kind": "r"
+            },
+            {
+              "name": ".L.str.182",
+              "bytes": 63,
+              "kind": "r"
+            },
+            {
+              "name": ".L.str.184",
+              "bytes": 58,
+              "kind": "r"
+            }
+          ]
+        },
+        "std::function handlers": {
+          "count": 7,
+          "bytes": 758,
+          "symbols": [
+            {
+              "name": "void std::_Function_base::_Base_manager<trussc::runOnMainThread(std::function<void ()>, std::weak_ptr<std::atomic<bool> >)::{lambda()#1}>::_M_create<trussc::runOnMainThread(std::function<void ()>, std::weak_ptr<std::atomic<bool> >)::{lambda()#1} const&>(std::_Any_data&, trussc::runOnMainThread(std::function<void ()>, std::weak_ptr<std::atomic<bool> >)::{lambda()#1} const&, std::integral_constant<bool, false>)",
+              "bytes": 239,
+              "kind": "W"
+            },
+            {
+              "name": "std::_Function_base::_Base_manager<trussc::Event<trussc::LogEventArgs>::notifySnapshot(std::shared_ptr<trussc::internal::EventTree<trussc::Event<trussc::LogEventArgs>::Entry> const>, trussc::LogEventArgs&, std::shared_ptr<trussc::internal::ExternalDeliveryStore>, std::weak_ptr<std::atomic<bool> >, std::shared_ptr<std::atomic<bool> >, bool)::{lambda()#1}>::_M_manager(std::_Any_data&, std::_Any_data const&, std::_Manager_operation)",
+              "bytes": 236,
+              "kind": "W"
+            },
+            {
+              "name": "std::_Function_base::_Base_manager<trussc::runOnMainThread(std::function<void ()>, std::weak_ptr<std::atomic<bool> >)::{lambda()#1}>::_M_destroy(std::_Any_data&, std::integral_constant<bool, false>)",
+              "bytes": 167,
+              "kind": "W"
+            }
+          ]
+        },
+        "shared_ptr control blocks": {
+          "count": 11,
+          "bytes": 561,
+          "symbols": [
+            {
+              "name": "typeinfo name for std::_Sp_counted_ptr_inplace<trussc::Event<trussc::LogEventArgs>::notifySnapshot(std::shared_ptr<trussc::internal::EventTree<trussc::Event<trussc::LogEventArgs>::Entry> const>, trussc::LogEventArgs&, std::shared_ptr<trussc::internal::ExternalDeliveryStore>, std::weak_ptr<std::atomic<bool> >, std::shared_ptr<std::atomic<bool> >, bool)::OwnedCopy, std::allocator<void>, (__gnu_cxx::_Lock_policy)2>",
+              "bytes": 253,
+              "kind": "V"
+            },
+            {
+              "name": "std::_Sp_counted_ptr_inplace<trussc::Event<trussc::LogEventArgs>::notifySnapshot(std::shared_ptr<trussc::internal::EventTree<trussc::Event<trussc::LogEventArgs>::Entry> const>, trussc::LogEventArgs&, std::shared_ptr<trussc::internal::ExternalDeliveryStore>, std::weak_ptr<std::atomic<bool> >, std::shared_ptr<std::atomic<bool> >, bool)::OwnedCopy, std::allocator<void>, (__gnu_cxx::_Lock_policy)2>::_M_get_deleter(std::type_info const&)",
+              "bytes": 69,
+              "kind": "W"
+            },
+            {
+              "name": "std::_Sp_counted_base<(__gnu_cxx::_Lock_policy)2>::_M_release_last_use_cold()",
+              "bytes": 63,
+              "kind": "W"
+            }
+          ]
+        },
+        "tc polymorphic metadata": {
+          "count": 7,
+          "bytes": 270,
+          "symbols": [
+            {
+              "name": "typeinfo name for trussc::runOnMainThread(std::function<void ()>, std::weak_ptr<std::atomic<bool> >)::{lambda()#1}",
+              "bytes": 76,
+              "kind": "V"
+            },
+            {
+              "name": "vtable for trussc::internal::ShaderWriter",
+              "bytes": 72,
+              "kind": "V"
+            },
+            {
+              "name": "typeinfo name for trussc::internal::ShaderWriter",
+              "bytes": 33,
+              "kind": "V"
+            }
+          ]
+        },
+        "inline static storage / writers": {
+          "count": 1,
+          "bytes": 64,
+          "symbols": [
+            {
+              "name": "trussc::internal::shaderWriter",
+              "bytes": 64,
+              "kind": "V"
+            }
+          ]
+        },
+        "Node code": {
+          "count": 1,
+          "bytes": 36,
+          "symbols": [
+            {
+              "name": "trussc::Node::cancelAllAsyncTimers()",
+              "bytes": 36,
+              "kind": "W"
+            }
+          ]
+        },
+        "other inline static guards": {
+          "count": 1,
+          "bytes": 8,
+          "symbols": [
+            {
+              "name": "guard variable for trussc::internal::shaderWriter",
+              "bytes": 8,
+              "kind": "V"
+            }
+          ]
+        }
+      }
+    },
+    "gcc": {
+      "version": "g++-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+      "runs": [
+        {
+          "seconds": 10.73334935400635,
+          "command": [
+            "g++-13",
+            "-DCPPHTTPLIB_LISTEN_BACKLOG=32",
+            "-DSOKOL_GLCORE",
+            "-DTC_VERSION_LINKED",
+            "-I/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/build-speed-profile/core-make/generated",
+            "-I/usr/include/gtk-3.0",
+            "-I/usr/include/pango-1.0",
+            "-I/usr/include/glib-2.0",
+            "-I/usr/lib/x86_64-linux-gnu/glib-2.0/include",
+            "-I/usr/include/harfbuzz",
+            "-I/usr/include/freetype2",
+            "-I/usr/include/libpng16",
+            "-I/usr/include/libmount",
+            "-I/usr/include/blkid",
+            "-I/usr/include/fribidi",
+            "-I/usr/include/cairo",
+            "-I/usr/include/pixman-1",
+            "-I/usr/include/gdk-pixbuf-2.0",
+            "-I/usr/include/webp",
+            "-I/usr/include/gio-unix-2.0",
+            "-I/usr/include/atk-1.0",
+            "-I/usr/include/at-spi2-atk/2.0",
+            "-I/usr/include/at-spi-2.0",
+            "-I/usr/include/dbus-1.0",
+            "-I/usr/lib/x86_64-linux-gnu/dbus-1.0/include",
+            "-I/usr/include/gstreamer-1.0",
+            "-I/usr/include/orc-0.4",
+            "-I/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders",
+            "-isystem",
+            "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include",
+            "-isystem",
+            "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/sokol",
+            "-O2",
+            "-g",
+            "-DNDEBUG",
+            "-std=gnu++20",
+            "-c",
+            "/home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/m1/m1.cpp",
+            "-o",
+            "/home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/m1/m1-gcc.o"
+          ],
+          "returncode": 0,
+          "diagnostic": ""
+        },
+        {
+          "seconds": 11.011748332064599,
+          "command": [
+            "g++-13",
+            "-DCPPHTTPLIB_LISTEN_BACKLOG=32",
+            "-DSOKOL_GLCORE",
+            "-DTC_VERSION_LINKED",
+            "-I/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/build-speed-profile/core-make/generated",
+            "-I/usr/include/gtk-3.0",
+            "-I/usr/include/pango-1.0",
+            "-I/usr/include/glib-2.0",
+            "-I/usr/lib/x86_64-linux-gnu/glib-2.0/include",
+            "-I/usr/include/harfbuzz",
+            "-I/usr/include/freetype2",
+            "-I/usr/include/libpng16",
+            "-I/usr/include/libmount",
+            "-I/usr/include/blkid",
+            "-I/usr/include/fribidi",
+            "-I/usr/include/cairo",
+            "-I/usr/include/pixman-1",
+            "-I/usr/include/gdk-pixbuf-2.0",
+            "-I/usr/include/webp",
+            "-I/usr/include/gio-unix-2.0",
+            "-I/usr/include/atk-1.0",
+            "-I/usr/include/at-spi2-atk/2.0",
+            "-I/usr/include/at-spi-2.0",
+            "-I/usr/include/dbus-1.0",
+            "-I/usr/lib/x86_64-linux-gnu/dbus-1.0/include",
+            "-I/usr/include/gstreamer-1.0",
+            "-I/usr/include/orc-0.4",
+            "-I/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders",
+            "-isystem",
+            "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include",
+            "-isystem",
+            "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/sokol",
+            "-O2",
+            "-g",
+            "-DNDEBUG",
+            "-std=gnu++20",
+            "-c",
+            "/home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/m1/m1.cpp",
+            "-o",
+            "/home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/m1/m1-gcc.o"
+          ],
+          "returncode": 0,
+          "diagnostic": ""
+        },
+        {
+          "seconds": 11.967760435305536,
+          "command": [
+            "g++-13",
+            "-DCPPHTTPLIB_LISTEN_BACKLOG=32",
+            "-DSOKOL_GLCORE",
+            "-DTC_VERSION_LINKED",
+            "-I/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/build-speed-profile/core-make/generated",
+            "-I/usr/include/gtk-3.0",
+            "-I/usr/include/pango-1.0",
+            "-I/usr/include/glib-2.0",
+            "-I/usr/lib/x86_64-linux-gnu/glib-2.0/include",
+            "-I/usr/include/harfbuzz",
+            "-I/usr/include/freetype2",
+            "-I/usr/include/libpng16",
+            "-I/usr/include/libmount",
+            "-I/usr/include/blkid",
+            "-I/usr/include/fribidi",
+            "-I/usr/include/cairo",
+            "-I/usr/include/pixman-1",
+            "-I/usr/include/gdk-pixbuf-2.0",
+            "-I/usr/include/webp",
+            "-I/usr/include/gio-unix-2.0",
+            "-I/usr/include/atk-1.0",
+            "-I/usr/include/at-spi2-atk/2.0",
+            "-I/usr/include/at-spi-2.0",
+            "-I/usr/include/dbus-1.0",
+            "-I/usr/lib/x86_64-linux-gnu/dbus-1.0/include",
+            "-I/usr/include/gstreamer-1.0",
+            "-I/usr/include/orc-0.4",
+            "-I/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/tc/gpu/shaders",
+            "-isystem",
+            "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include",
+            "-isystem",
+            "/home/toru/TrussC-dev/codex-work/w-legacy-5/core/include/sokol",
+            "-O2",
+            "-g",
+            "-DNDEBUG",
+            "-std=gnu++20",
+            "-c",
+            "/home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/m1/m1.cpp",
+            "-o",
+            "/home/toru/TrussC-dev/build-cache/clones/w-legacy-5/verification/build-speed-profile/m1/m1-gcc.o"
+          ],
+          "returncode": 0,
+          "diagnostic": ""
+        }
+      ],
+      "median_seconds": 11.011748332064599,
+      "object_bytes": 15497888,
+      "groups": {
+        "EventTree / listeners": {
+          "count": 65,
+          "bytes": 44544,
+          "symbols": [
+            {
+              "name": "trussc::Event<trussc::AudioInBuffer>::listenImpl(trussc::EventListener&, std::function<void (trussc::AudioInBuffer&)>, trussc::Deliver, int, bool)",
+              "bytes": 2862,
+              "kind": "W"
+            },
+            {
+              "name": "trussc::Event<trussc::AudioOutBuffer>::listenImpl(trussc::EventListener&, std::function<void (trussc::AudioOutBuffer&)>, trussc::Deliver, int, bool)",
+              "bytes": 2862,
+              "kind": "W"
+            },
+            {
+              "name": "trussc::Event<trussc::LogEventArgs>::notifySnapshot(std::shared_ptr<trussc::internal::EventTree<trussc::Event<trussc::LogEventArgs>::Entry> const>, trussc::LogEventArgs&, std::shared_ptr<trussc::internal::ExternalDeliveryStore>, std::weak_ptr<std::atomic<bool> >, std::shared_ptr<std::atomic<bool> >, bool) [clone .isra.0]",
+              "bytes": 2686,
+              "kind": "t"
+            }
+          ]
+        },
+        "Node code": {
+          "count": 62,
+          "bytes": 21937,
+          "symbols": [
+            {
+              "name": "trussc::Node::drawTree()",
+              "bytes": 3318,
+              "kind": "W"
+            },
+            {
+              "name": "trussc::Node::findHitNodeRecursive(trussc::internal::PickRaySource&, trussc::CameraContext const*, trussc::Ray, trussc::Mat4 const&)",
+              "bytes": 2227,
+              "kind": "W"
+            },
+            {
+              "name": "trussc::RectNode::findHitNodeRecursive(trussc::internal::PickRaySource&, trussc::CameraContext const*, trussc::Ray, trussc::Mat4 const&)",
+              "bytes": 1750,
+              "kind": "W"
+            }
+          ]
+        },
+        "other tc symbols": {
+          "count": 34,
+          "bytes": 19121,
+          "symbols": [
+            {
+              "name": "bool trussc::internal::appendTargetRecording<std::vector<trussc::internal::DeferredShaderDraw, std::allocator<trussc::internal::DeferredShaderDraw> >, trussc::internal::DeferredShaderDraw>(trussc::internal::RenderTarget&, std::vector<trussc::internal::DeferredShaderDraw, std::allocator<trussc::internal::DeferredShaderDraw> >&, trussc::internal::DeferredShaderDraw&&) [clone .isra.0]",
+              "bytes": 3120,
+              "kind": "t"
+            },
+            {
+              "name": "double trussc::Mat4::cofactors<double>(double (&) [16]) const",
+              "bytes": 2441,
+              "kind": "W"
+            },
+            {
+              "name": "float trussc::Mat4::cofactors<float>(float (&) [16]) const",
+              "bytes": 1766,
+              "kind": "W"
+            }
+          ]
+        },
+        "nlohmann JSON": {
+          "count": 40,
+          "bytes": 15199,
+          "symbols": [
+            {
+              "name": "nlohmann::json_abi_v3_12_0::basic_json<std::map, std::vector, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, bool, long, unsigned long, double, std::allocator, nlohmann::json_abi_v3_12_0::adl_serializer, std::vector<unsigned char, std::allocator<unsigned char> >, void>::basic_json(std::initializer_list<nlohmann::json_abi_v3_12_0::detail::json_ref<nlohmann::json_abi_v3_12_0::basic_json<std::map, std::vector, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, bool, long, unsigned long, double, std::allocator, nlohmann::json_abi_v3_12_0::adl_serializer, std::vector<unsigned char, std::allocator<unsigned char> >, void> > >, bool, nlohmann::json_abi_v3_12_0::detail::value_t)",
+              "bytes": 1627,
+              "kind": "W"
+            },
+            {
+              "name": "nlohmann::json_abi_v3_12_0::basic_json<std::map, std::vector, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, bool, long, unsigned long, double, std::allocator, nlohmann::json_abi_v3_12_0::adl_serializer, std::vector<unsigned char, std::allocator<unsigned char> >, void>::basic_json(std::initializer_list<nlohmann::json_abi_v3_12_0::detail::json_ref<nlohmann::json_abi_v3_12_0::basic_json<std::map, std::vector, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, bool, long, unsigned long, double, std::allocator, nlohmann::json_abi_v3_12_0::adl_serializer, std::vector<unsigned char, std::allocator<unsigned char> >, void> > >, bool, nlohmann::json_abi_v3_12_0::detail::value_t)",
+              "bytes": 1627,
+              "kind": "W"
+            },
+            {
+              "name": "nlohmann::json_abi_v3_12_0::basic_json<std::map, std::vector, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, bool, long, unsigned long, double, std::allocator, nlohmann::json_abi_v3_12_0::adl_serializer, std::vector<unsigned char, std::allocator<unsigned char> >, void>::json_value::destroy(nlohmann::json_abi_v3_12_0::detail::value_t)",
+              "bytes": 1598,
+              "kind": "W"
+            }
+          ]
+        },
+        "logging / error reporting": {
+          "count": 8,
+          "bytes": 11812,
+          "symbols": [
+            {
+              "name": "trussc::LogEventArgs::LogEventArgs(trussc::LogLevel, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)",
+              "bytes": 2161,
+              "kind": "W"
+            },
+            {
+              "name": "trussc::LogEventArgs::LogEventArgs(trussc::LogLevel, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)",
+              "bytes": 2161,
+              "kind": "W"
+            },
+            {
+              "name": "trussc::LogStream::~LogStream()",
+              "bytes": 2134,
+              "kind": "W"
+            }
+          ]
+        },
+        "other standard library": {
+          "count": 33,
+          "bytes": 9749,
+          "symbols": [
+            {
+              "name": "std::__cxx11::to_string(long long)",
+              "bytes": 1075,
+              "kind": "W"
+            },
+            {
+              "name": "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >& std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >::emplace_back<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&&) [clone .isra.0]",
+              "bytes": 1071,
+              "kind": "t"
+            },
+            {
+              "name": "std::__cxx11::to_string(unsigned long)",
+              "bytes": 976,
+              "kind": "W"
+            }
+          ]
+        },
+        "graphics context": {
+          "count": 7,
+          "bytes": 8972,
+          "symbols": [
+            {
+              "name": "trussc::internal::RenderContext::warnPopAtFloor(trussc::internal::RenderContext::RateLimitedWarning&, char const*, char const*, bool)",
+              "bytes": 3334,
+              "kind": "W"
+            },
+            {
+              "name": "trussc::internal::RenderContext::restoreStackDepth(unsigned long, unsigned long, char const*)",
+              "bytes": 3311,
+              "kind": "W"
+            },
+            {
+              "name": "trussc::internal::RenderContext::pushStyle()",
+              "bytes": 690,
+              "kind": "W"
+            }
+          ]
+        },
+        "App event adapters / lifecycle": {
+          "count": 38,
+          "bytes": 8579,
+          "symbols": [
+            {
+              "name": "trussc::App::setSize(float, float)",
+              "bytes": 1898,
+              "kind": "W"
+            },
+            {
+              "name": "trussc::App::onMouseDrag(trussc::MouseDragEventArgs const&)",
+              "bytes": 1305,
+              "kind": "W"
+            },
+            {
+              "name": "trussc::App::onMousePress(trussc::MouseEventArgs const&)",
+              "bytes": 880,
+              "kind": "W"
+            }
+          ]
+        },
+        "JsonWriteReflector": {
+          "count": 18,
+          "bytes": 8267,
+          "symbols": [
+            {
+              "name": "trussc::JsonWriteReflector::want(char const*)",
+              "bytes": 1793,
+              "kind": "W"
+            },
+            {
+              "name": "trussc::JsonWriteReflector::visit(char const*, trussc::HasTexture&)",
+              "bytes": 1452,
+              "kind": "W"
+            },
+            {
+              "name": "trussc::JsonWriteReflector::beginGroup(char const*)",
+              "bytes": 714,
+              "kind": "W"
+            }
+          ]
+        },
+        "shared_ptr control blocks": {
+          "count": 97,
+          "bytes": 7123,
+          "symbols": [
+            {
+              "name": "std::_Sp_counted_ptr_inplace<trussc::Event<trussc::MouseEventArgs>::notifySnapshot(std::shared_ptr<trussc::internal::EventTree<trussc::Event<trussc::MouseEventArgs>::Entry> const>, trussc::MouseEventArgs&, std::shared_ptr<trussc::internal::ExternalDeliveryStore>, std::weak_ptr<std::atomic<bool> >, std::shared_ptr<std::atomic<bool> >, bool)::OwnedCopy, std::allocator<void>, (__gnu_cxx::_Lock_policy)2>::_M_dispose()",
+              "bytes": 382,
+              "kind": "W"
+            },
+            {
+              "name": "std::_Sp_counted_ptr_inplace<trussc::Event<trussc::ScrollEventArgs>::notifySnapshot(std::shared_ptr<trussc::internal::EventTree<trussc::Event<trussc::ScrollEventArgs>::Entry> const>, trussc::ScrollEventArgs&, std::shared_ptr<trussc::internal::ExternalDeliveryStore>, std::weak_ptr<std::atomic<bool> >, std::shared_ptr<std::atomic<bool> >, bool)::OwnedCopy, std::allocator<void>, (__gnu_cxx::_Lock_policy)2>::_M_dispose()",
+              "bytes": 382,
+              "kind": "W"
+            },
+            {
+              "name": "std::_Sp_counted_ptr_inplace<trussc::Event<trussc::MouseDragEventArgs>::notifySnapshot(std::shared_ptr<trussc::internal::EventTree<trussc::Event<trussc::MouseDragEventArgs>::Entry> const>, trussc::MouseDragEventArgs&, std::shared_ptr<trussc::internal::ExternalDeliveryStore>, std::weak_ptr<std::atomic<bool> >, std::shared_ptr<std::atomic<bool> >, bool)::OwnedCopy, std::allocator<void>, (__gnu_cxx::_Lock_policy)2>::_M_dispose()",
+              "bytes": 382,
+              "kind": "W"
+            }
+          ]
+        },
+        "shader / vertex writer code": {
+          "count": 21,
+          "bytes": 6752,
+          "symbols": [
+            {
+              "name": "trussc::Shader::submitVertices(trussc::ShaderVertex const*, int, trussc::PrimitiveType)",
+              "bytes": 3937,
+              "kind": "W"
+            },
+            {
+              "name": "trussc::internal::ShaderWriter::end()",
+              "bytes": 832,
+              "kind": "W"
+            },
+            {
+              "name": "trussc::Shader::refreshPipelineRecipes_()",
+              "bytes": 578,
+              "kind": "W"
+            }
+          ]
+        },
+        "global initialization functions": {
+          "count": 1,
+          "bytes": 4617,
+          "symbols": [
+            {
+              "name": "_GLOBAL__sub_I_m1.cpp",
+              "bytes": 4617,
+              "kind": "t"
+            }
+          ]
+        },
+        "std::function handlers": {
+          "count": 24,
+          "bytes": 4370,
+          "symbols": [
+            {
+              "name": "std::_Function_handler<void (), trussc::runOnMainThread(std::function<void ()>, std::weak_ptr<std::atomic<bool> >)::{lambda()#1}>::_M_manager(std::_Any_data&, std::_Any_data const&, std::_Manager_operation)",
+              "bytes": 340,
+              "kind": "W"
+            },
+            {
+              "name": "std::_Function_handler<void (), trussc::Event<trussc::LogEventArgs>::notifySnapshot(std::shared_ptr<trussc::internal::EventTree<trussc::Event<trussc::LogEventArgs>::Entry> const>, trussc::LogEventArgs&, std::shared_ptr<trussc::internal::ExternalDeliveryStore>, std::weak_ptr<std::atomic<bool> >, std::shared_ptr<std::atomic<bool> >, bool)::{lambda()#1}>::_M_invoke(std::_Any_data const&)",
+              "bytes": 327,
+              "kind": "W"
+            },
+            {
+              "name": "std::_Function_handler<void (), trussc::Event<trussc::MouseEventArgs>::notifySnapshot(std::shared_ptr<trussc::internal::EventTree<trussc::Event<trussc::MouseEventArgs>::Entry> const>, trussc::MouseEventArgs&, std::shared_ptr<trussc::internal::ExternalDeliveryStore>, std::weak_ptr<std::atomic<bool> >, std::shared_ptr<std::atomic<bool> >, bool)::{lambda()#1}>::_M_invoke(std::_Any_data const&)",
+              "bytes": 327,
+              "kind": "W"
+            }
+          ]
+        },
+        "other tc reflection": {
+          "count": 5,
+          "bytes": 3924,
+          "symbols": [
+            {
+              "name": "trussc::tcReflectFields_(trussc::Reflector&, trussc::Node&, bool&)",
+              "bytes": 3628,
+              "kind": "W"
+            },
+            {
+              "name": "trussc::RectNode::reflectMembers(trussc::Reflector&)",
+              "bytes": 186,
+              "kind": "W"
+            },
+            {
+              "name": "trussc::Node::reflectMembers(trussc::Reflector&)",
+              "bytes": 74,
+              "kind": "W"
+            }
+          ]
+        },
+        "main-thread dispatch": {
+          "count": 5,
+          "bytes": 3419,
+          "symbols": [
+            {
+              "name": "trussc::runOnMainThread(std::function<void ()>)",
+              "bytes": 1799,
+              "kind": "W"
+            },
+            {
+              "name": "trussc::runOnMainThread(std::function<void ()>, std::weak_ptr<std::atomic<bool> >)",
+              "bytes": 768,
+              "kind": "W"
+            },
+            {
+              "name": "trussc::runOnMainThread(std::function<void ()>, std::weak_ptr<std::atomic<bool> >)::{lambda()#1}::operator()() const",
+              "bytes": 540,
+              "kind": "W"
+            }
+          ]
+        },
+        "colors storage": {
+          "count": 149,
+          "bytes": 2384,
+          "symbols": [
+            {
+              "name": "trussc::colors::aquamarine",
+              "bytes": 16,
+              "kind": "u"
+            },
+            {
+              "name": "trussc::colors::blueViolet",
+              "bytes": 16,
+              "kind": "u"
+            },
+            {
+              "name": "trussc::colors::chartreuse",
+              "bytes": 16,
+              "kind": "u"
+            }
+          ]
+        },
+        "tc polymorphic metadata": {
+          "count": 23,
+          "bytes": 1896,
+          "symbols": [
+            {
+              "name": "vtable for trussc::App",
+              "bytes": 544,
+              "kind": "V"
+            },
+            {
+              "name": "vtable for trussc::RectNode",
+              "bytes": 336,
+              "kind": "V"
+            },
+            {
+              "name": "vtable for trussc::Node",
+              "bytes": 312,
+              "kind": "V"
+            }
+          ]
+        },
+        "colors guards": {
+          "count": 149,
+          "bytes": 1192,
+          "symbols": [
+            {
+              "name": "guard variable for trussc::colors::aquamarine",
+              "bytes": 8,
+              "kind": "u"
+            },
+            {
+              "name": "guard variable for trussc::colors::blueViolet",
+              "bytes": 8,
+              "kind": "u"
+            },
+            {
+              "name": "guard variable for trussc::colors::chartreuse",
+              "bytes": 8,
+              "kind": "u"
+            }
+          ]
+        },
+        "inline static storage / writers": {
+          "count": 4,
+          "bytes": 168,
+          "symbols": [
+            {
+              "name": "trussc::internal::shaderWriter",
+              "bytes": 64,
+              "kind": "u"
+            },
+            {
+              "name": "trussc::typeName[abi:cxx11](std::type_info const&)::cache",
+              "bytes": 56,
+              "kind": "u"
+            },
+            {
+              "name": "trussc::typeName[abi:cxx11](std::type_info const&)::mutex",
+              "bytes": 40,
+              "kind": "u"
+            }
+          ]
+        },
+        "other / compiler symbols": {
+          "count": 4,
+          "bytes": 32,
+          "symbols": [
+            {
+              "name": "DW.ref._ZTIN10__cxxabiv115__forced_unwindE",
+              "bytes": 8,
+              "kind": "V"
+            },
+            {
+              "name": "DW.ref._ZTISt12length_error",
+              "bytes": 8,
+              "kind": "V"
+            },
+            {
+              "name": "DW.ref._ZTISt9bad_alloc",
+              "bytes": 8,
+              "kind": "V"
+            }
+          ]
+        },
+        "other inline static guards": {
+          "count": 3,
+          "bytes": 24,
+          "symbols": [
+            {
+              "name": "guard variable for trussc::internal::shaderWriter",
+              "bytes": 8,
+              "kind": "u"
+            },
+            {
+              "name": "guard variable for trussc::internal::sglWriter",
+              "bytes": 8,
+              "kind": "u"
+            },
+            {
+              "name": "guard variable for trussc::typeName[abi:cxx11](std::type_info const&)::cache",
+              "bytes": 8,
+              "kind": "u"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

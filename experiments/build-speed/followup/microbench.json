@@ -1,0 +1,2130 @@
+[
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "a",
+    "variant": "base",
+    "kind": "node",
+    "index": 0,
+    "count": 500000,
+    "load": "01:05:58 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0212598,
+    "output": "0.0212598 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "a",
+    "variant": "a",
+    "kind": "node",
+    "index": 0,
+    "count": 500000,
+    "load": "01:05:58 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0213226,
+    "output": "0.0213226 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/a/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "a",
+    "variant": "base",
+    "kind": "node",
+    "index": 1,
+    "count": 500000,
+    "load": "01:05:58 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0211821,
+    "output": "0.0211821 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "a",
+    "variant": "a",
+    "kind": "node",
+    "index": 1,
+    "count": 500000,
+    "load": "01:05:58 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0211083,
+    "output": "0.0211083 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/a/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "a",
+    "variant": "base",
+    "kind": "node",
+    "index": 2,
+    "count": 500000,
+    "load": "01:05:58 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0212035,
+    "output": "0.0212035 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "a",
+    "variant": "a",
+    "kind": "node",
+    "index": 2,
+    "count": 500000,
+    "load": "01:05:58 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0210738,
+    "output": "0.0210738 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/a/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "a",
+    "variant": "base",
+    "kind": "node",
+    "index": 3,
+    "count": 500000,
+    "load": "01:05:58 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0212466,
+    "output": "0.0212466 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "a",
+    "variant": "a",
+    "kind": "node",
+    "index": 3,
+    "count": 500000,
+    "load": "01:05:58 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0206046,
+    "output": "0.0206046 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/a/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "a",
+    "variant": "base",
+    "kind": "node",
+    "index": 4,
+    "count": 500000,
+    "load": "01:05:58 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0225577,
+    "output": "0.0225577 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "a",
+    "variant": "a",
+    "kind": "node",
+    "index": 4,
+    "count": 500000,
+    "load": "01:05:58 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0213244,
+    "output": "0.0213244 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/a/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "a",
+    "variant": "base",
+    "kind": "node",
+    "index": 5,
+    "count": 500000,
+    "load": "01:05:59 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0213767,
+    "output": "0.0213767 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "a",
+    "variant": "a",
+    "kind": "node",
+    "index": 5,
+    "count": 500000,
+    "load": "01:05:59 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0213254,
+    "output": "0.0213254 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/a/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "a",
+    "variant": "base",
+    "kind": "node",
+    "index": 6,
+    "count": 500000,
+    "load": "01:05:59 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0211992,
+    "output": "0.0211992 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "a",
+    "variant": "a",
+    "kind": "node",
+    "index": 6,
+    "count": 500000,
+    "load": "01:05:59 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0213209,
+    "output": "0.0213209 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/a/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "a",
+    "variant": "base",
+    "kind": "json",
+    "index": 0,
+    "count": 5000000,
+    "load": "01:05:59 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0729497,
+    "output": "0.0729497 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "a",
+    "variant": "a",
+    "kind": "json",
+    "index": 0,
+    "count": 5000000,
+    "load": "01:05:59 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0684517,
+    "output": "0.0684517 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/a/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "a",
+    "variant": "base",
+    "kind": "json",
+    "index": 1,
+    "count": 5000000,
+    "load": "01:05:59 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0723445,
+    "output": "0.0723445 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "a",
+    "variant": "a",
+    "kind": "json",
+    "index": 1,
+    "count": 5000000,
+    "load": "01:05:59 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0679002,
+    "output": "0.0679002 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/a/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "a",
+    "variant": "base",
+    "kind": "json",
+    "index": 2,
+    "count": 5000000,
+    "load": "01:05:59 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0694757,
+    "output": "0.0694757 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "a",
+    "variant": "a",
+    "kind": "json",
+    "index": 2,
+    "count": 5000000,
+    "load": "01:05:59 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.067471,
+    "output": "0.067471 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/a/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "a",
+    "variant": "base",
+    "kind": "json",
+    "index": 3,
+    "count": 5000000,
+    "load": "01:05:59 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0706463,
+    "output": "0.0706463 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "a",
+    "variant": "a",
+    "kind": "json",
+    "index": 3,
+    "count": 5000000,
+    "load": "01:05:59 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0680073,
+    "output": "0.0680073 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/a/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "a",
+    "variant": "base",
+    "kind": "json",
+    "index": 4,
+    "count": 5000000,
+    "load": "01:05:59 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0707582,
+    "output": "0.0707582 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "a",
+    "variant": "a",
+    "kind": "json",
+    "index": 4,
+    "count": 5000000,
+    "load": "01:06:00 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0682388,
+    "output": "0.0682388 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/a/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "a",
+    "variant": "base",
+    "kind": "json",
+    "index": 5,
+    "count": 5000000,
+    "load": "01:06:00 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.07032,
+    "output": "0.07032 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "a",
+    "variant": "a",
+    "kind": "json",
+    "index": 5,
+    "count": 5000000,
+    "load": "01:06:00 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.068213,
+    "output": "0.068213 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/a/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "a",
+    "variant": "base",
+    "kind": "json",
+    "index": 6,
+    "count": 5000000,
+    "load": "01:06:00 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0697067,
+    "output": "0.0697067 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "a",
+    "variant": "a",
+    "kind": "json",
+    "index": 6,
+    "count": 5000000,
+    "load": "01:06:00 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0682323,
+    "output": "0.0682323 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/a/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "b",
+    "variant": "base",
+    "kind": "node",
+    "index": 0,
+    "count": 500000,
+    "load": "01:06:00 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0211477,
+    "output": "0.0211477 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "b",
+    "variant": "b",
+    "kind": "node",
+    "index": 0,
+    "count": 500000,
+    "load": "01:06:00 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0209536,
+    "output": "0.0209536 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "b",
+    "variant": "base",
+    "kind": "node",
+    "index": 1,
+    "count": 500000,
+    "load": "01:06:00 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0212087,
+    "output": "0.0212087 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "b",
+    "variant": "b",
+    "kind": "node",
+    "index": 1,
+    "count": 500000,
+    "load": "01:06:00 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0209224,
+    "output": "0.0209224 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "b",
+    "variant": "base",
+    "kind": "node",
+    "index": 2,
+    "count": 500000,
+    "load": "01:06:00 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0212653,
+    "output": "0.0212653 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "b",
+    "variant": "b",
+    "kind": "node",
+    "index": 2,
+    "count": 500000,
+    "load": "01:06:00 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0209724,
+    "output": "0.0209724 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "b",
+    "variant": "base",
+    "kind": "node",
+    "index": 3,
+    "count": 500000,
+    "load": "01:06:00 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0203967,
+    "output": "0.0203967 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "b",
+    "variant": "b",
+    "kind": "node",
+    "index": 3,
+    "count": 500000,
+    "load": "01:06:00 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0201491,
+    "output": "0.0201491 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "b",
+    "variant": "base",
+    "kind": "node",
+    "index": 4,
+    "count": 500000,
+    "load": "01:06:00 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.021558,
+    "output": "0.021558 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "b",
+    "variant": "b",
+    "kind": "node",
+    "index": 4,
+    "count": 500000,
+    "load": "01:06:00 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0211429,
+    "output": "0.0211429 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "b",
+    "variant": "base",
+    "kind": "node",
+    "index": 5,
+    "count": 500000,
+    "load": "01:06:00 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0213482,
+    "output": "0.0213482 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "b",
+    "variant": "b",
+    "kind": "node",
+    "index": 5,
+    "count": 500000,
+    "load": "01:06:00 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0209912,
+    "output": "0.0209912 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "b",
+    "variant": "base",
+    "kind": "node",
+    "index": 6,
+    "count": 500000,
+    "load": "01:06:00 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0210714,
+    "output": "0.0210714 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "b",
+    "variant": "b",
+    "kind": "node",
+    "index": 6,
+    "count": 500000,
+    "load": "01:06:00 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0208927,
+    "output": "0.0208927 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "b",
+    "variant": "base",
+    "kind": "json",
+    "index": 0,
+    "count": 5000000,
+    "load": "01:06:01 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0707469,
+    "output": "0.0707469 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "b",
+    "variant": "b",
+    "kind": "json",
+    "index": 0,
+    "count": 5000000,
+    "load": "01:06:01 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0745354,
+    "output": "0.0745354 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "b",
+    "variant": "base",
+    "kind": "json",
+    "index": 1,
+    "count": 5000000,
+    "load": "01:06:01 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.070939,
+    "output": "0.070939 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "b",
+    "variant": "b",
+    "kind": "json",
+    "index": 1,
+    "count": 5000000,
+    "load": "01:06:01 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0751748,
+    "output": "0.0751748 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "b",
+    "variant": "base",
+    "kind": "json",
+    "index": 2,
+    "count": 5000000,
+    "load": "01:06:01 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.070729,
+    "output": "0.070729 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "b",
+    "variant": "b",
+    "kind": "json",
+    "index": 2,
+    "count": 5000000,
+    "load": "01:06:01 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0748402,
+    "output": "0.0748402 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "b",
+    "variant": "base",
+    "kind": "json",
+    "index": 3,
+    "count": 5000000,
+    "load": "01:06:01 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0704083,
+    "output": "0.0704083 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "b",
+    "variant": "b",
+    "kind": "json",
+    "index": 3,
+    "count": 5000000,
+    "load": "01:06:01 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0744706,
+    "output": "0.0744706 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "b",
+    "variant": "base",
+    "kind": "json",
+    "index": 4,
+    "count": 5000000,
+    "load": "01:06:01 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0707797,
+    "output": "0.0707797 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "b",
+    "variant": "b",
+    "kind": "json",
+    "index": 4,
+    "count": 5000000,
+    "load": "01:06:01 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0744141,
+    "output": "0.0744141 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "b",
+    "variant": "base",
+    "kind": "json",
+    "index": 5,
+    "count": 5000000,
+    "load": "01:06:01 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0715314,
+    "output": "0.0715314 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "b",
+    "variant": "b",
+    "kind": "json",
+    "index": 5,
+    "count": 5000000,
+    "load": "01:06:02 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0751071,
+    "output": "0.0751071 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "b",
+    "variant": "base",
+    "kind": "json",
+    "index": 6,
+    "count": 5000000,
+    "load": "01:06:02 up 33 days,  1:10,  4 users,  load average: 5.91, 10.21, 12.36",
+    "seconds": 0.0710375,
+    "output": "0.0710375 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "b",
+    "variant": "b",
+    "kind": "json",
+    "index": 6,
+    "count": 5000000,
+    "load": "01:06:02 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0758298,
+    "output": "0.0758298 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/b/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "c",
+    "variant": "base",
+    "kind": "node",
+    "index": 0,
+    "count": 500000,
+    "load": "01:06:02 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0204069,
+    "output": "0.0204069 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "c",
+    "variant": "c",
+    "kind": "node",
+    "index": 0,
+    "count": 500000,
+    "load": "01:06:02 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0214033,
+    "output": "0.0214033 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/c/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "c",
+    "variant": "base",
+    "kind": "node",
+    "index": 1,
+    "count": 500000,
+    "load": "01:06:02 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0215398,
+    "output": "0.0215398 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "c",
+    "variant": "c",
+    "kind": "node",
+    "index": 1,
+    "count": 500000,
+    "load": "01:06:02 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0213212,
+    "output": "0.0213212 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/c/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "c",
+    "variant": "base",
+    "kind": "node",
+    "index": 2,
+    "count": 500000,
+    "load": "01:06:02 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0211648,
+    "output": "0.0211648 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "c",
+    "variant": "c",
+    "kind": "node",
+    "index": 2,
+    "count": 500000,
+    "load": "01:06:02 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0213272,
+    "output": "0.0213272 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/c/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "c",
+    "variant": "base",
+    "kind": "node",
+    "index": 3,
+    "count": 500000,
+    "load": "01:06:02 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0202098,
+    "output": "0.0202098 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "c",
+    "variant": "c",
+    "kind": "node",
+    "index": 3,
+    "count": 500000,
+    "load": "01:06:02 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0212989,
+    "output": "0.0212989 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/c/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "c",
+    "variant": "base",
+    "kind": "node",
+    "index": 4,
+    "count": 500000,
+    "load": "01:06:02 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0212019,
+    "output": "0.0212019 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "c",
+    "variant": "c",
+    "kind": "node",
+    "index": 4,
+    "count": 500000,
+    "load": "01:06:02 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0213776,
+    "output": "0.0213776 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/c/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "c",
+    "variant": "base",
+    "kind": "node",
+    "index": 5,
+    "count": 500000,
+    "load": "01:06:02 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0213669,
+    "output": "0.0213669 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "c",
+    "variant": "c",
+    "kind": "node",
+    "index": 5,
+    "count": 500000,
+    "load": "01:06:02 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0212919,
+    "output": "0.0212919 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/c/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "c",
+    "variant": "base",
+    "kind": "node",
+    "index": 6,
+    "count": 500000,
+    "load": "01:06:02 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0203578,
+    "output": "0.0203578 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "c",
+    "variant": "c",
+    "kind": "node",
+    "index": 6,
+    "count": 500000,
+    "load": "01:06:02 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0208522,
+    "output": "0.0208522 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/c/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "c",
+    "variant": "base",
+    "kind": "json",
+    "index": 0,
+    "count": 5000000,
+    "load": "01:06:02 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0705606,
+    "output": "0.0705606 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "c",
+    "variant": "c",
+    "kind": "json",
+    "index": 0,
+    "count": 5000000,
+    "load": "01:06:02 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0709036,
+    "output": "0.0709036 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/c/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "c",
+    "variant": "base",
+    "kind": "json",
+    "index": 1,
+    "count": 5000000,
+    "load": "01:06:03 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0728606,
+    "output": "0.0728606 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "c",
+    "variant": "c",
+    "kind": "json",
+    "index": 1,
+    "count": 5000000,
+    "load": "01:06:03 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0703577,
+    "output": "0.0703577 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/c/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "c",
+    "variant": "base",
+    "kind": "json",
+    "index": 2,
+    "count": 5000000,
+    "load": "01:06:03 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0742865,
+    "output": "0.0742865 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "c",
+    "variant": "c",
+    "kind": "json",
+    "index": 2,
+    "count": 5000000,
+    "load": "01:06:03 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0724351,
+    "output": "0.0724351 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/c/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "c",
+    "variant": "base",
+    "kind": "json",
+    "index": 3,
+    "count": 5000000,
+    "load": "01:06:03 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0740761,
+    "output": "0.0740761 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "c",
+    "variant": "c",
+    "kind": "json",
+    "index": 3,
+    "count": 5000000,
+    "load": "01:06:03 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0747137,
+    "output": "0.0747137 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/c/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "c",
+    "variant": "base",
+    "kind": "json",
+    "index": 4,
+    "count": 5000000,
+    "load": "01:06:03 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0712281,
+    "output": "0.0712281 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "c",
+    "variant": "c",
+    "kind": "json",
+    "index": 4,
+    "count": 5000000,
+    "load": "01:06:03 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0741602,
+    "output": "0.0741602 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/c/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "c",
+    "variant": "base",
+    "kind": "json",
+    "index": 5,
+    "count": 5000000,
+    "load": "01:06:03 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0709386,
+    "output": "0.0709386 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "c",
+    "variant": "c",
+    "kind": "json",
+    "index": 5,
+    "count": 5000000,
+    "load": "01:06:03 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0707782,
+    "output": "0.0707782 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/c/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "c",
+    "variant": "base",
+    "kind": "json",
+    "index": 6,
+    "count": 5000000,
+    "load": "01:06:04 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0706952,
+    "output": "0.0706952 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "c",
+    "variant": "c",
+    "kind": "json",
+    "index": 6,
+    "count": 5000000,
+    "load": "01:06:04 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0700122,
+    "output": "0.0700122 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/c/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "f",
+    "variant": "base",
+    "kind": "node",
+    "index": 0,
+    "count": 500000,
+    "load": "01:06:04 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0212636,
+    "output": "0.0212636 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "f",
+    "variant": "f",
+    "kind": "node",
+    "index": 0,
+    "count": 500000,
+    "load": "01:06:04 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0210475,
+    "output": "0.0210475 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/f/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "f",
+    "variant": "base",
+    "kind": "node",
+    "index": 1,
+    "count": 500000,
+    "load": "01:06:04 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0212022,
+    "output": "0.0212022 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "f",
+    "variant": "f",
+    "kind": "node",
+    "index": 1,
+    "count": 500000,
+    "load": "01:06:04 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0210596,
+    "output": "0.0210596 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/f/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "f",
+    "variant": "base",
+    "kind": "node",
+    "index": 2,
+    "count": 500000,
+    "load": "01:06:04 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0214638,
+    "output": "0.0214638 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "f",
+    "variant": "f",
+    "kind": "node",
+    "index": 2,
+    "count": 500000,
+    "load": "01:06:04 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0209494,
+    "output": "0.0209494 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/f/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "f",
+    "variant": "base",
+    "kind": "node",
+    "index": 3,
+    "count": 500000,
+    "load": "01:06:04 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.021209,
+    "output": "0.021209 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "f",
+    "variant": "f",
+    "kind": "node",
+    "index": 3,
+    "count": 500000,
+    "load": "01:06:04 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0201618,
+    "output": "0.0201618 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/f/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "f",
+    "variant": "base",
+    "kind": "node",
+    "index": 4,
+    "count": 500000,
+    "load": "01:06:04 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.020455,
+    "output": "0.020455 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "f",
+    "variant": "f",
+    "kind": "node",
+    "index": 4,
+    "count": 500000,
+    "load": "01:06:04 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0209705,
+    "output": "0.0209705 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/f/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "f",
+    "variant": "base",
+    "kind": "node",
+    "index": 5,
+    "count": 500000,
+    "load": "01:06:04 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0212966,
+    "output": "0.0212966 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "f",
+    "variant": "f",
+    "kind": "node",
+    "index": 5,
+    "count": 500000,
+    "load": "01:06:04 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0208607,
+    "output": "0.0208607 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/f/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "f",
+    "variant": "base",
+    "kind": "node",
+    "index": 6,
+    "count": 500000,
+    "load": "01:06:04 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0213433,
+    "output": "0.0213433 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "f",
+    "variant": "f",
+    "kind": "node",
+    "index": 6,
+    "count": 500000,
+    "load": "01:06:04 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.021006,
+    "output": "0.021006 124999750000\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/f/microbench",
+      "500000",
+      "node"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "f",
+    "variant": "base",
+    "kind": "json",
+    "index": 0,
+    "count": 5000000,
+    "load": "01:06:04 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0711956,
+    "output": "0.0711956 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "f",
+    "variant": "f",
+    "kind": "json",
+    "index": 0,
+    "count": 5000000,
+    "load": "01:06:04 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0767541,
+    "output": "0.0767541 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/f/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "f",
+    "variant": "base",
+    "kind": "json",
+    "index": 1,
+    "count": 5000000,
+    "load": "01:06:04 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0701371,
+    "output": "0.0701371 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "f",
+    "variant": "f",
+    "kind": "json",
+    "index": 1,
+    "count": 5000000,
+    "load": "01:06:05 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0770997,
+    "output": "0.0770997 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/f/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "f",
+    "variant": "base",
+    "kind": "json",
+    "index": 2,
+    "count": 5000000,
+    "load": "01:06:05 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0733557,
+    "output": "0.0733557 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "f",
+    "variant": "f",
+    "kind": "json",
+    "index": 2,
+    "count": 5000000,
+    "load": "01:06:05 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0764358,
+    "output": "0.0764358 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/f/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "f",
+    "variant": "base",
+    "kind": "json",
+    "index": 3,
+    "count": 5000000,
+    "load": "01:06:05 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0705181,
+    "output": "0.0705181 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "f",
+    "variant": "f",
+    "kind": "json",
+    "index": 3,
+    "count": 5000000,
+    "load": "01:06:05 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0771058,
+    "output": "0.0771058 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/f/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "f",
+    "variant": "base",
+    "kind": "json",
+    "index": 4,
+    "count": 5000000,
+    "load": "01:06:05 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0711581,
+    "output": "0.0711581 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "f",
+    "variant": "f",
+    "kind": "json",
+    "index": 4,
+    "count": 5000000,
+    "load": "01:06:05 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0768942,
+    "output": "0.0768942 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/f/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "f",
+    "variant": "base",
+    "kind": "json",
+    "index": 5,
+    "count": 5000000,
+    "load": "01:06:05 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0703632,
+    "output": "0.0703632 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "f",
+    "variant": "f",
+    "kind": "json",
+    "index": 5,
+    "count": 5000000,
+    "load": "01:06:05 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0768579,
+    "output": "0.0768579 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/f/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "f",
+    "variant": "base",
+    "kind": "json",
+    "index": 6,
+    "count": 5000000,
+    "load": "01:06:05 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.074036,
+    "output": "0.074036 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/base/microbench",
+      "5000000",
+      "json"
+    ]
+  },
+  {
+    "affinity": [
+      0
+    ],
+    "affinity_note": "Pinned benchmark driver and children to the first allowed CPU.",
+    "experiment": "f",
+    "variant": "f",
+    "kind": "json",
+    "index": 6,
+    "count": 5000000,
+    "load": "01:06:06 up 33 days,  1:10,  4 users,  load average: 5.68, 10.09, 12.31",
+    "seconds": 0.0781697,
+    "output": "0.0781697 {\"value\":4999999.0}\n",
+    "command": [
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/f/microbench",
+      "5000000",
+      "json"
+    ]
+  }
+]

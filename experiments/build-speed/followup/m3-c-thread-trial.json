@@ -1,0 +1,130 @@
+[
+  {
+    "variant": "base",
+    "index": 0,
+    "load": "22:34:37 up 32 days, 22:39,  4 users,  load average: 2.05, 5.77, 5.16",
+    "configure_command": [
+      "cmake",
+      "-S",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-base/core",
+      "-B",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-clean",
+      "-DCMAKE_CXX_COMPILER=g++-13",
+      "-DCMAKE_C_COMPILER=gcc-13",
+      "-DCMAKE_BUILD_TYPE=RelWithDebInfo",
+      "-DCMAKE_C_COMPILER_LAUNCHER=",
+      "-DCMAKE_CXX_COMPILER_LAUNCHER=",
+      "-DFETCHCONTENT_FULLY_DISCONNECTED=ON"
+    ],
+    "configure_seconds": 1.777167838998139,
+    "build_load": "22:34:39 up 32 days, 22:39,  4 users,  load average: 2.05, 5.77, 5.16",
+    "build_command": [
+      "cmake",
+      "--build",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-clean",
+      "--target",
+      "TrussC",
+      "--parallel",
+      "8"
+    ],
+    "build_seconds": 79.58292547101155,
+    "end_load": "22:35:59 up 32 days, 22:40,  4 users,  load average: 7.05, 6.54, 5.49",
+    "seconds": 81.36009331000969
+  },
+  {
+    "variant": "c",
+    "index": 0,
+    "load": "22:35:59 up 32 days, 22:40,  4 users,  load average: 7.05, 6.54, 5.49",
+    "configure_command": [
+      "cmake",
+      "-S",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-c/core",
+      "-B",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-clean",
+      "-DCMAKE_CXX_COMPILER=g++-13",
+      "-DCMAKE_C_COMPILER=gcc-13",
+      "-DCMAKE_BUILD_TYPE=RelWithDebInfo",
+      "-DCMAKE_C_COMPILER_LAUNCHER=",
+      "-DCMAKE_CXX_COMPILER_LAUNCHER=",
+      "-DFETCHCONTENT_FULLY_DISCONNECTED=ON"
+    ],
+    "configure_seconds": 2.5822542938403785,
+    "build_load": "22:36:01 up 32 days, 22:40,  4 users,  load average: 6.73, 6.48, 5.47",
+    "build_command": [
+      "cmake",
+      "--build",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-clean",
+      "--target",
+      "TrussC",
+      "--parallel",
+      "8"
+    ],
+    "build_seconds": 77.37343823723495,
+    "end_load": "22:37:19 up 32 days, 22:41,  4 users,  load average: 7.19, 6.78, 5.66",
+    "seconds": 79.95569253107533
+  },
+  {
+    "variant": "base",
+    "index": 1,
+    "load": "22:37:19 up 32 days, 22:41,  4 users,  load average: 7.19, 6.78, 5.66",
+    "configure_command": [
+      "cmake",
+      "-S",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-base/core",
+      "-B",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-clean",
+      "-DCMAKE_CXX_COMPILER=g++-13",
+      "-DCMAKE_C_COMPILER=gcc-13",
+      "-DCMAKE_BUILD_TYPE=RelWithDebInfo",
+      "-DCMAKE_C_COMPILER_LAUNCHER=",
+      "-DCMAKE_CXX_COMPILER_LAUNCHER=",
+      "-DFETCHCONTENT_FULLY_DISCONNECTED=ON"
+    ],
+    "configure_seconds": 2.6680548917502165,
+    "build_load": "22:37:22 up 32 days, 22:41,  4 users,  load average: 6.78, 6.70, 5.64",
+    "build_command": [
+      "cmake",
+      "--build",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-clean",
+      "--target",
+      "TrussC",
+      "--parallel",
+      "8"
+    ],
+    "build_seconds": 78.52510886732489,
+    "end_load": "22:38:40 up 32 days, 22:43,  4 users,  load average: 7.82, 7.11, 5.88",
+    "seconds": 81.1931637590751
+  },
+  {
+    "variant": "c",
+    "index": 1,
+    "load": "22:38:40 up 32 days, 22:43,  4 users,  load average: 7.82, 7.11, 5.88",
+    "configure_command": [
+      "cmake",
+      "-S",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-c/core",
+      "-B",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-clean",
+      "-DCMAKE_CXX_COMPILER=g++-13",
+      "-DCMAKE_C_COMPILER=gcc-13",
+      "-DCMAKE_BUILD_TYPE=RelWithDebInfo",
+      "-DCMAKE_C_COMPILER_LAUNCHER=",
+      "-DCMAKE_CXX_COMPILER_LAUNCHER=",
+      "-DFETCHCONTENT_FULLY_DISCONNECTED=ON"
+    ],
+    "configure_seconds": 1.5711740730330348,
+    "build_load": "22:38:42 up 32 days, 22:43,  4 users,  load average: 7.82, 7.11, 5.88",
+    "build_command": [
+      "cmake",
+      "--build",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-clean",
+      "--target",
+      "TrussC",
+      "--parallel",
+      "8"
+    ],
+    "build_seconds": 82.18923265114427,
+    "end_load": "22:40:04 up 32 days, 22:44,  4 users,  load average: 8.15, 7.45, 6.11",
+    "seconds": 83.7604067241773
+  }
+]

@@ -1,0 +1,42 @@
+[
+  {
+    "file": "core/include/tc/gpu/shaders/meshPbr.glsl.h",
+    "sha256": "ab2c4fb94cbf59eb300523ca8fe070ae56b6f39b00fde7a41788636f8284ae95"
+  },
+  {
+    "file": "core/include/tc/gpu/shaders/videoNV12.glsl.h",
+    "sha256": "3fd2804befab6993d72df17e3d0bdc533fdff8858909882bf0aeabfa534fd600"
+  },
+  {
+    "file": "core/include/tc/gpu/shaders/fboMipDownsample.glsl.h",
+    "sha256": "186444781a6ec35639dedfbf623280765ae6653e867449bf398f8dd1723d7904"
+  },
+  {
+    "file": "core/include/tc/gpu/shaders/glyphBatch.glsl.h",
+    "sha256": "ea075c53c8bc778ee27b53e01ca1d2397f1b19b8d1f82786afb5a9537cfddebc"
+  },
+  {
+    "file": "core/include/tc/gpu/shaders/pointCloud.glsl.h",
+    "sha256": "7fc86b763a8e02f213a16b9664472acaf6e6c4bc9479d24dabb5359c8bf482e5"
+  },
+  {
+    "file": "core/include/tc/gpu/shaders/sglPremult.glsl.h",
+    "sha256": "1212e77ad600653b4df096b0a078d5575e782c05bf2dde1683d02bfb022b33a7"
+  },
+  {
+    "file": "core/include/tc/gpu/shaders/sglCoverage.glsl.h",
+    "sha256": "0b58ce288c6b22bad4bc88c9a8fa5498ecd91a17d589d60172c711b8bdc569b2"
+  },
+  {
+    "file": "core/include/tc/gpu/shaders/fboStencil.glsl.h",
+    "sha256": "9c98909ec2e04528eb7f6d414ad5678254f330e95d33af6ff4f8fd8317f711f0"
+  },
+  {
+    "file": "core/include/tc/gpu/shaders/shadowDepth.glsl.h",
+    "sha256": "da0abbd28d033a9af54b3bdc2a85dcadb0946bcc323ce6f8d6c40f13df728516"
+  },
+  {
+    "file": "core/include/tc/gpu/shaders/iblBake.glsl.h",
+    "sha256": "a75e8d8d6a85444014c6d4db9797ef9a09914262135c264a7890a0e1782dd8fe"
+  }
+]

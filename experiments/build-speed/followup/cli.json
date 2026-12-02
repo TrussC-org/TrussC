@@ -1,0 +1,33 @@
+[
+  {
+    "command": [
+      "cmake",
+      "-S",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-base/tools",
+      "-B",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-cli-build",
+      "-DCMAKE_BUILD_TYPE=MinSizeRel",
+      "-DFETCHCONTENT_FULLY_DISCONNECTED=ON",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/cli",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/cli",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/cli",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/cli",
+      "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL=/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-bin/cli"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5",
+    "returncode": 0,
+    "seconds": 2.4955245098099113
+  },
+  {
+    "command": [
+      "cmake",
+      "--build",
+      "/home/toru/TrussC-dev/codex-work/w-legacy-5/.verification/bs-cli-build",
+      "--parallel",
+      "8"
+    ],
+    "cwd": "/home/toru/TrussC-dev/codex-work/w-legacy-5",
+    "returncode": 0,
+    "seconds": 98.85435897810385
+  }
+]

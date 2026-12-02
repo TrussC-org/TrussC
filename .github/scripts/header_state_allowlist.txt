@@ -54,8 +54,6 @@ core/include/TrussC.h trussc::internal::appCleanupFunc         # host-only: as a
 core/include/TrussC.h trussc::internal::consoleCPBeforeRun  # host-only: saved by ConsoleCPCtrlGuard around sapp_run() in runApp / the hot reload host, read by its control and exit handlers
 core/include/TrussC.h trussc::internal::ConsoleCPCtrlGuard::ConsoleCPCtrlGuard::exitHook  # host-only: only the host constructs the guard; register one exit hook across repeated runs
 
-# --- tcColor.h
-core/include/tcColor.h trussc::colors::*   # immutable: the named color constants (const Color)
 
 # --- tcBitmapFont.h
 core/include/tcBitmapFont.h trussc::bitmapfont::asciiGlyph::ASCII          # immutable: glyph table
