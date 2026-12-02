@@ -463,6 +463,8 @@ class HubApp : public App {
         try {
             preferences["recents"] = recents;
             preferences["framework"] = root;
+            // Older builds saved a per-project HEALTH state; it is no longer used.
+            preferences.erase("healthOpen");
             auto path = projectHub::preferencesPath();
             fs::create_directories(path.parent_path());
             writeGeneratedFile(path, preferences.dump(2));
@@ -1737,12 +1739,8 @@ class HubApp : public App {
         }
         if (previousValid) draw->AddCircleFilled(previous, 3, ImGui::GetColorU32(theme().palette.accent));
     }
-    // The saved per-project choice wins; otherwise HEALTH starts collapsed on a low, narrow window.
+    // HEALTH is not remembered: it starts open, except on a low, narrow window.
     bool defaultHealthOpen() {
-        if (preferences.contains("healthOpen") && preferences["healthOpen"].is_object()) {
-            auto saved = preferences["healthOpen"].find(project.path);
-            if (saved != preferences["healthOpen"].end() && saved->is_boolean()) return saved->get<bool>();
-        }
         auto* window = getWindow();
         return !(window && window->getWidth() < monitorSplitWidth && window->getHeight() < 640);
     }
@@ -1835,9 +1833,6 @@ class HubApp : public App {
         if (toggleHealth) {
             if (operation.valid()) healthManualDuringRun = true;
             healthOpen = !healthOpen;
-            if (!preferences["healthOpen"].is_object()) preferences["healthOpen"] = Json::object();
-            preferences["healthOpen"][project.path] = healthOpen;
-            savePreferences();
         }
         const ImVec2 chevron(header.x + headerWidth - 7, header.y + headerHeight * .5f - 2);
         auto* draw = ImGui::GetWindowDrawList();

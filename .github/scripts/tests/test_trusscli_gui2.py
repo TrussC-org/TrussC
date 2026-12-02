@@ -62,26 +62,21 @@ int main(int argc, char** argv) {
     if (argc != 4) return 2;
     const std::string mode = argv[1];
     if (mode == "preferences") {
+        // A legacy per-project HEALTH entry is ignored and dropped on save.
         PreferencesFixture first;
+        first.preferences["healthOpen"] = tc::Json{{argv[3], false}};
         first.project.path = argv[3];
         first.load();
-        const bool defaultOpen = first.healthOpen;
+        const bool legacyIgnored = first.healthOpen;
         first.toggle();
+        const bool toggledClosed = !first.healthOpen;
+        first.savePreferences();
         PreferencesFixture second;
         std::ifstream(projectHub::preferencesPath()) >> second.preferences;
         second.project.path = argv[3];
         second.load();
-        const bool restoredClosed = !second.healthOpen;
-        second.project.path += "-other";
-        second.load();
-        const bool otherOpen = second.healthOpen;
-        second.project.path = argv[3];
-        second.load();
-        second.toggle();
-        std::ifstream(projectHub::preferencesPath()) >> first.preferences;
-        first.load();
-        std::cout << tc::Json{{"defaultOpen", defaultOpen}, {"restoredClosed", restoredClosed},
-            {"otherOpen", otherOpen}, {"restoredOpen", first.healthOpen}};
+        std::cout << tc::Json{{"legacyIgnored", legacyIgnored}, {"toggledClosed", toggledClosed},
+            {"reopenedOpen", second.healthOpen}, {"keyDropped", !second.preferences.contains("healthOpen")}};
     } else if (mode == "create") {
         ProjectSettings settings;
         settings.tcRoot = argv[2];
@@ -134,12 +129,12 @@ int main(int argc, char** argv) {
         return {str(p.relative_to(self.base)): p.read_bytes()
                 for p in self.base.rglob("*") if p.is_file()}
 
-    def test_per_project_health_open_round_trip(self):
+    def test_health_open_is_not_remembered(self):
         self.assertEqual(self.call("preferences"), {
-            "defaultOpen": True, "restoredClosed": True,
-            "otherOpen": True, "restoredOpen": True})
+            "legacyIgnored": True, "toggledClosed": True,
+            "reopenedOpen": True, "keyDropped": True})
         saved = json.loads((self.base / ".trussc/gui2.json").read_text(encoding="utf-8"))
-        self.assertIs(saved["healthOpen"][str(self.project)], True)
+        self.assertNotIn("healthOpen", saved)
 
     def test_create_unicode_and_inspect_without_writes(self):
         self.assertTrue(self.call("create")["success"])
