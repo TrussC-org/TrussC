@@ -502,6 +502,7 @@ static void cover_other() {
     (void)exitApp(af::val<int>());
     (void)getCommandLineArgs();
     (void)getResourceLoadConcurrency();
+    (void)getSystemAppearance();
     (void)getWindowTitle();
     (void)isWindowOccluded();
     (void)onScreenshotSave();
@@ -516,6 +517,9 @@ static void cover_other() {
     (void)setDrawWhileHidden(af::val<bool>());
     (void)setResourceLoadConcurrency(af::val<int>());
     (void)setUpdateWhileHidden(af::val<bool>());
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
+    (void)setWindowAppearance(af::val<Appearance>());
+#endif
 }
 
 static void cover_platform() {
@@ -969,6 +973,13 @@ struct Cover_App : af::Scope<App> {
         (void)af::val<App>().update();
         (void)af::val<App>().windowFocusChanged(af::val<bool>());
         (void)af::val<App>().windowResized(af::val<int>(), af::val<int>());
+    }
+};
+
+struct Cover_AppearanceEventArgs : af::Scope<AppearanceEventArgs> {
+    ~Cover_AppearanceEventArgs(); // Never instantiated.
+    static void run() {
+        (void)af::val<AppearanceEventArgs>().appearance;
     }
 };
 
@@ -3286,6 +3297,7 @@ struct Cover_Runtime : af::Scope<Runtime> {
 struct Cover_RuntimeEvents : af::Scope<RuntimeEvents> {
     ~Cover_RuntimeEvents(); // Never instantiated.
     static void run() {
+        (void)af::val<RuntimeEvents>().appearanceChanged;
         (void)af::val<RuntimeEvents>().console;
         (void)af::val<RuntimeEvents>().deviceLost;
         (void)af::val<RuntimeEvents>().exitRequested;
@@ -5225,6 +5237,7 @@ struct Cover_Window : af::Scope<Window> {
         (void)af::val<Window>().destroyApp();
         (void)af::val<Window>().events();
         (void)af::val<const Window>().getApp();
+        (void)af::val<const Window>().getAppearance();
         (void)af::val<const Window>().getFps();
         (void)af::val<const Window>().getHeight();
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
@@ -5239,6 +5252,9 @@ struct Cover_Window : af::Scope<Window> {
         (void)af::val<const Window>().isOccluded();
         (void)af::val<const Window>().isOpen();
         (void)af::val<const Window>().isVisible();
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
+        (void)af::val<Window>().setAppearance(af::val<Appearance>());
+#endif
         (void)af::val<Window>().setClearColor(af::val<const Color>());
         (void)af::val<Window>().setDrawWhileHidden(af::val<bool>());
         (void)af::val<Window>().setFps(af::val<float>());
@@ -5427,6 +5443,7 @@ void af::coverGenerated() {
     af_generated::cover_window_input();
     af_generated::cover_window_system();
     af_generated::Cover_App::run();
+    af_generated::Cover_AppearanceEventArgs::run();
     af_generated::Cover_AudioDeviceChangedArgs::run();
     af_generated::Cover_AudioDeviceInfo::run();
     af_generated::Cover_AudioEngine::run();
