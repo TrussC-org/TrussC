@@ -38,9 +38,9 @@ inline const Palette toyWhite = {
     {0.95f, 0.96f, 0.99f, 1}, // window
     {1, 1, 1, 1}, // card
     {0.12f, 0.16f, 0.28f, 1}, // cardBorder
-    {0.95f, 0.96f, 0.99f, 1}, // inset
-    {0.91f, 0.93f, 0.98f, 1}, // insetHovered
-    {0.95f, 0.96f, 0.99f, 1}, // console
+    {0.893f, 0.902f, 0.931f, 1}, // inset: ~6% below the window so wells read as recessed
+    {0.855f, 0.874f, 0.921f, 1}, // insetHovered
+    {0.893f, 0.902f, 0.931f, 1}, // console
     {0.12f, 0.16f, 0.28f, 1}, // consoleText
     {0.12f, 0.16f, 0.28f, 1}, // text
     {0.36f, 0.40f, 0.50f, 1}, // textDim
