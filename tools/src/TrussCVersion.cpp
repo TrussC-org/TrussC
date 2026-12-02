@@ -613,10 +613,21 @@ static fs::path fetchVersion(const Spec& spec, fs::path destination, bool addon,
 std::string readBounded(const fs::path& path, size_t limit) {
     std::ifstream file(path, std::ios::binary);
     if (!file || !fs::is_regular_file(path)) throw std::runtime_error("cannot read " + path.string());
-    std::string text(limit + 1, '\0');
-    file.read(text.data(), static_cast<std::streamsize>(text.size()));
-    if (static_cast<size_t>(file.gcount()) > limit) throw std::runtime_error(path.filename().string() + " exceeds the " + std::to_string(limit) + "-byte limit");
-    text.resize(static_cast<size_t>(file.gcount()));
+    // Read in chunks up to limit + 1 bytes. Allocating limit + 1 up front
+    // zero-fills the whole bound (16 MiB for most callers) for every small
+    // file, which cost ~25 ms per addon.json on Windows.
+    std::string text;
+    const size_t chunk = 64 * 1024;
+    while (text.size() <= limit) {
+        const size_t want = std::min(chunk, limit + 1 - text.size());
+        const size_t offset = text.size();
+        text.resize(offset + want);
+        file.read(text.data() + offset, static_cast<std::streamsize>(want));
+        const size_t got = static_cast<size_t>(file.gcount());
+        text.resize(offset + got);
+        if (got < want) break;
+    }
+    if (text.size() > limit) throw std::runtime_error(path.filename().string() + " exceeds the " + std::to_string(limit) + "-byte limit");
     return text;
 }
 
