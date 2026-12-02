@@ -143,6 +143,7 @@ std::vector<std::pair<std::string, std::filesystem::path>> projectAddonDirs(
 // Pure Android metadata helpers, also usable by front ends and tests.
 std::vector<std::string> parseAndroidDevices(const std::string& output);
 std::string androidPackageName(const std::string& projectName);
+std::string findAndroidAdb();
 std::string findCMake();
 // Windows: when cmake is not on PATH, prepend the newest Visual Studio's bundled
 // cmake bin dir to this process's PATH (inherited by every child). Call once at

@@ -256,6 +256,10 @@ static string androidTool(const string& name, bool buildTools = false) {
     return findExecutable(name);
 }
 
+string findAndroidAdb() {
+    return androidTool("adb");
+}
+
 static vector<string> webAddresses(const string& host) {
     if (host == "localhost" || host == "::1" || host.compare(0, 4, "127.") == 0) return {};
     if (host != "0.0.0.0" && host != "::") return {host};
@@ -383,7 +387,7 @@ static void runAndroid(const RunInput& input, const string& project, const strin
     const string apk = (fs::path(project) / "bin/android" / (name + ".apk")).string();
     result.artifact = apk;
     if (!fs::is_regular_file(apk)) throw runtime_error("built APK not found at " + apk);
-    const string adb = androidTool("adb");
+    const string adb = findAndroidAdb();
     auto builtOnly = [&](const string& reason) {
         result.builtOnly = true;
         result.success = true;

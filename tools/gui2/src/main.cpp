@@ -484,6 +484,11 @@ class HubApp : public App {
     bool home = true, mcp = true, failed = false, dialogOpen = false;
     std::string hubDiagnostic, lastStatus, lastMonitorStatus;
     bool hubWarning = false, lastFailed = false;
+    bool adbAvailable = false;
+    enum class Target { Native, Web, Android, Ios };
+    Target activeTarget = Target::Native, lastTarget = Target::Native;
+    bool lastWasBuild = false;
+    std::string completionMessage;
     double lastSeconds = 0;
     std::chrono::steady_clock::time_point operationStarted;
     std::optional<double> queueSince;
@@ -697,6 +702,7 @@ class HubApp : public App {
             ++logRevision;
         }
         project = std::move(selected);
+        adbAvailable = !projectOps::findAndroidAdb().empty();
         picker = false;
         versionInputOpen = false;
         confirmation.reset();
@@ -784,6 +790,7 @@ class HubApp : public App {
     void start(std::function<projectOps::Result()> action, Presentation presentation = Presentation::Monitor) {
         redraw();
         inlineOperation = presentation == Presentation::Inline;
+        if (inlineOperation) activeTarget = Target::Native;
         failed = false;
         updateAdvice = {};
         forceDeclined = false;
@@ -837,13 +844,18 @@ class HubApp : public App {
         setenv("TRUSSC_DIR", root.c_str(), 1);
 #endif
     }
-    void run(bool buildOnly) {
+    void run(bool buildOnly, Target target = Target::Native) {
+        activeTarget = target;
+        completionMessage.clear();
         healthManualDuringRun = false;
         useFallback();
         projectOps::RunInput input;
         input.build.update = updateInput();
-        input.build.mcp = mcp;
-        runMonitor = mcp && !buildOnly ? std::make_shared<projectOps::RunMonitor>() : nullptr;
+        input.build.mcp = target == Target::Native && mcp;
+        if (target == Target::Web) input.target = projectOps::RunTarget::Web;
+        if (target == Target::Android) input.target = projectOps::RunTarget::Android;
+        if (target == Target::Ios) input.build.targetPreset = "ios";
+        runMonitor = target == Target::Native && mcp && !buildOnly ? std::make_shared<projectOps::RunMonitor>() : nullptr;
         graphRanges.clear();
         input.monitor = runMonitor;
         input.build.progress = [this](const BuildOutputFilter::Progress& progress) {
@@ -1370,7 +1382,23 @@ class HubApp : public App {
             ImGui::EndDisabled();
         }
         ImGui::PopFont();
-        nextControl(editWidth + ImGui::GetStyle().ItemSpacing.x + folderWidth);
+        bool targetRow = false;
+        if (!inMonitor) {
+            const auto targetButton = [&](const char* id, const char* tip, Target target, bool build) {
+                if (targetRow) nextControl(secondaryWidth(id));
+                ImGui::BeginDisabled(busy());
+                if (button(id)) run(build, target);
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) tooltip(text(tip));
+                ImGui::EndDisabled();
+                targetRow = true;
+            };
+            if (project.presets.web) targetButton(project.presets.webBackend ? "hub.run_web_gl" : "hub.run_web_gpu", "hub.web_tip", Target::Web, false);
+            if (project.presets.android) targetButton(adbAvailable ? "hub.run_android" : "hub.build_android", adbAvailable ? "hub.android_tip" : "hub.android_build_tip", Target::Android, false);
+#ifdef __APPLE__
+            if (project.presets.ios) targetButton("hub.build_ios", "hub.ios_tip", Target::Ios, true);
+#endif
+        }
+        if (!targetRow) nextControl(editWidth + ImGui::GetStyle().ItemSpacing.x + folderWidth);
         ImGui::BeginDisabled(busy());
         if (button(editLabel)) {
             if (!project.presets.hasIde && (!preferences.contains("setup") || !preferences["setup"].is_object() || !preferences["setup"].contains("ide"))) {
@@ -1491,7 +1519,12 @@ class HubApp : public App {
         if (!inMonitor) hubMessage();
         if (!inMonitor && !operation.valid() && !lastStatus.empty()) {
             ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .8f);
-            ImGui::TextColored(theme().palette.textDim, "%s", text("hub.last_run"));
+            ImGui::TextColored(theme().palette.textDim, "%s", text(lastWasBuild && lastTarget != Target::Native ? "hub.last_build" : "hub.last_run"));
+            if (lastTarget != Target::Native) {
+                ImGui::SameLine(0, ImGui::CalcTextSize(" ").x);
+                const char* targetId = lastTarget == Target::Web ? "hub.target_web" : lastTarget == Target::Android ? "hub.target_android" : "hub.target_ios";
+                ImGui::TextColored(theme().palette.textDim, "%s ·", text(targetId));
+            }
             ImGui::SameLine(0, ImGui::CalcTextSize(" ").x);
             ImGui::TextColored(lastFailed ? theme().palette.failure : theme().palette.textDim, "%s", lastStatus.c_str());
             ImGui::SameLine(0, ImGui::CalcTextSize(" ").x);
@@ -2440,8 +2473,12 @@ class HubApp : public App {
                 ImGui::PopFont();
             }
         }
+        if (!completionMessage.empty()) {
+            const float height = (std::min)(5, (std::max)(1, inputTextLines(completionMessage, ImGui::GetContentRegionAvail().x - 24))) * ImGui::GetTextLineHeight() + 14;
+            readOnlyText("##completion", completionMessage, ImVec2(-FLT_MIN, height));
+        }
         if (failed) {
-            const auto& message = progress.firstError.empty() ? failureMessage : progress.firstError;
+            const auto& message = activeTarget == Target::Native && !progress.firstError.empty() ? progress.firstError : failureMessage;
             if (diagnostic != message) diagnostic = message;
             const ImVec2 padding(12, 7);
             // InputText reserves scrollbar width even when the scrollbar is hidden.
@@ -2471,14 +2508,14 @@ class HubApp : public App {
         if (wide) ImGui::BeginChild("##monitor-column", ImVec2(monitorColumnWidth, 0));
         runSection(true);
         if (wide) {
-            if (!buildOnlyResult && runMonitor) monitorGraphs(true);
+            if (activeTarget == Target::Native && !buildOnlyResult && runMonitor) monitorGraphs(true);
             ImGui::EndChild();
             ImGui::SameLine();
             ImGui::BeginChild("##console-column", ImVec2(0, 0));
             console();
             ImGui::EndChild();
         } else {
-            if (!buildOnlyResult) monitorGraphs();
+            if (activeTarget == Target::Native && !buildOnlyResult) monitorGraphs();
             console();
         }
     }
@@ -2599,10 +2636,19 @@ public:
         if (operation.valid() && cancel && !cancel->stopRequested()) {
             std::lock_guard<std::mutex> lock(logMutex);
             switch (phase) {
-                case projectOps::OperationPhase::Configuring: status = text("monitor.configuring"); break;
+                case projectOps::OperationPhase::Configuring: status = text(activeTarget == Target::Web ? "monitor.building" : "monitor.configuring"); break;
                 case projectOps::OperationPhase::Building: status = text("monitor.building"); break;
-                case projectOps::OperationPhase::Starting: status = text("monitor.starting"); break;
-                case projectOps::OperationPhase::Running: status = text("monitor.running"); break;
+                case projectOps::OperationPhase::Starting: status = text(activeTarget == Target::Web ? "monitor.building" : "monitor.starting"); break;
+                case projectOps::OperationPhase::Running:
+                    status = text(activeTarget == Target::Web ? "monitor.running_generic" : "monitor.running");
+                    if (activeTarget == Target::Web) {
+                        const auto begin = details.find("http://");
+                        if (begin != std::string::npos) {
+                            const auto end = details.find_first_of(" \r\n\t", begin);
+                            status = std::string(text("monitor.serving")) + details.substr(begin, end - begin);
+                        }
+                    }
+                    break;
             }
         }
         if (tagFuture.valid() && tagFuture.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
@@ -2630,10 +2676,14 @@ public:
             failureMessage = result.failureReason;
             if (result.stopped) status = text("monitor.stopped");
             else if (!result.success) error(result.failureReason);
-            else status = text(buildOnlyResult ? "hub.built" : "monitor.finished");
+            else status = text(result.builtOnly || activeTarget == Target::Ios ? "monitor.built" : buildOnlyResult ? "hub.built" : "monitor.finished");
+            if (result.success && (result.builtOnly || activeTarget == Target::Ios)) completionMessage = result.message;
             if (!inlineOperation) {
                 lastStatus = result.stopped ? text("monitor.stopped") : !result.success ? text("monitor.failed") :
-                    text(buildOnlyResult ? "hub.last_built" : "monitor.finished");
+                    text(result.builtOnly || activeTarget == Target::Ios || buildOnlyResult ? "hub.last_built" : "monitor.finished");
+                lastTarget = activeTarget;
+                lastWasBuild = buildOnlyResult || result.builtOnly;
+                if (!completionMessage.empty()) lastStatus += " · " + completionMessage;
                 lastFailed = !result.success && !result.stopped;
                 lastMonitorStatus = status;
                 // Match the run card: app time when the app ran, otherwise the whole operation (build only).
