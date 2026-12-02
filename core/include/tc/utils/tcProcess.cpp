@@ -12,6 +12,7 @@
 #include "tcLog.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 
 #if defined(__APPLE__)
