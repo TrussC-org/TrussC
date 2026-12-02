@@ -21,6 +21,7 @@
 #include <memory>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <vector>
 #include <utility>
 
@@ -159,23 +160,131 @@ bool removeButton(float size) {
     draw->AddLine(ImVec2(c.x - r, c.y + r), ImVec2(c.x + r, c.y - r), color, 1.5f);
     return clicked;
 }
-// Every tooltip: caption size, the light 1 px border, wrapped to stay inside the window.
-void tooltip(const std::string& value) {
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 4));
-    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, gui2::rowRounding);
-    ImGui::PushStyleColor(ImGuiCol_Border, theme().palette.light ? gui2::alpha(theme().palette.cardBorder, .35f) : theme().palette.hairline);
+// ---------------------------------------------------------------------------
+// Tooltips: one frame for all of them. A small ink tag (light) or raised slate
+// tag (dark), no border or lip, radius 6, caption type, anchored below the item
+// (above when it would leave the window), shown after gui2::tooltipDelay.
+// ---------------------------------------------------------------------------
+struct TipCell {
+    std::string text;
+    float x = 0;            // column offset inside the tag
+    bool secondary = false; // dim label column
+};
+using TipRow = std::vector<TipCell>;
+// Tooltips measure and draw with an explicit caption size, independent of whatever
+// font size the caller has pushed (a tooltip is its own window).
+float tipFontSize() { return ImGui::GetStyle().FontSizeBase * theme().shape.captionScale; }
+float tipTextWidth(const std::string& text) {
+    return ImGui::GetFont()->CalcTextSizeA(tipFontSize(), FLT_MAX, 0, text.c_str()).x;
+}
+// Breaks text to maxWidth (current font): after spaces and '/', then after '-', '_'
+// or '.', and only as a last resort inside a word (UTF-8 aware).
+std::vector<std::string> wrapTooltip(const std::string& value, float maxWidth) {
+    const auto fits = [&](const std::string& text) { return tipTextWidth(text) <= maxWidth; };
+    const auto split = [](const std::string& text, const char* breaks) {
+        std::vector<std::string> pieces;
+        std::string piece;
+        for (char c : text) {
+            piece += c;
+            if (std::strchr(breaks, c)) {
+                pieces.push_back(piece);
+                piece.clear();
+            }
+        }
+        if (!piece.empty()) pieces.push_back(piece);
+        return pieces;
+    };
+    std::vector<std::string> lines;
+    std::string line;
+    const auto flush = [&] {
+        while (!line.empty() && line.back() == ' ') line.pop_back();
+        if (!line.empty()) lines.push_back(line);
+        line.clear();
+    };
+    std::function<void(const std::string&, int)> add = [&](const std::string& piece, int level) {
+        if (fits(line + piece)) {
+            line += piece;
+            return;
+        }
+        flush();
+        if (fits(piece)) {
+            line = piece;
+            return;
+        }
+        if (level == 0) {
+            for (const auto& sub : split(piece, "-_.")) add(sub, 1);
+            return;
+        }
+        // Character break: never inside a UTF-8 sequence.
+        for (size_t i = 0; i < piece.size();) {
+            size_t next = i + 1;
+            while (next < piece.size() && (static_cast<unsigned char>(piece[next]) & 0xc0) == 0x80) ++next;
+            const std::string glyph = piece.substr(i, next - i);
+            if (!fits(line + glyph)) flush();
+            line += glyph;
+            i = next;
+        }
+    };
+    size_t start = 0;
+    while (start <= value.size()) {
+        const size_t end = value.find('\n', start);
+        const std::string paragraph = value.substr(start, end == std::string::npos ? std::string::npos : end - start);
+        for (const auto& piece : split(paragraph, " /")) add(piece, 0);
+        flush();
+        if (end == std::string::npos) break;
+        start = end + 1;
+    }
+    return lines;
+}
+void tooltipFrame(const std::vector<TipRow>& rows) {
+    if (rows.empty()) return;
+    const auto& palette = theme().palette;
+    const ImVec4 fill = palette.light ? palette.cardBorder : palette.scrollbarGrab;
+    const ImVec4 ink = palette.light ? palette.textOnAccent : palette.text;
+    const ImVec4 secondary = gui2::alpha(ink, palette.light ? .65f : .7f);
+    const ImVec2 padding(8, 5);
+    const float leading = 3;
+    const float fontSize = tipFontSize();
+    const float lineHeight = fontSize;
+    float width = 0;
+    for (const auto& row : rows)
+        for (const auto& cell : row) width = (std::max)(width, cell.x + tipTextWidth(cell.text));
+    const float contentHeight = rows.size() * lineHeight + (rows.size() - 1) * leading;
+    const ImVec2 size(width + padding.x * 2, contentHeight + padding.y * 2);
+    // Below the item, left edges aligned, 6 px gap; above when it would leave the window.
+    const ImVec2 itemMin = ImGui::GetItemRectMin(), itemMax = ImGui::GetItemRectMax();
+    const auto* viewport = ImGui::GetMainViewport();
+    const float left = viewport->Pos.x + 8, right = viewport->Pos.x + viewport->Size.x - 8;
+    const float x = (std::max)(left, (std::min)(itemMin.x, right - size.x));
+    float y = itemMax.y + 6;
+    if (y + size.y > viewport->Pos.y + viewport->Size.y - 8) y = itemMin.y - 6 - size.y;
+    ImGui::SetNextWindowPos(ImVec2(x, y));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, padding);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, gui2::rowRounding);
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 0.0f);
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, fill);
     if (ImGui::BeginTooltip()) {
-        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
-        // A long path breaks inside the window instead of running off its edge.
-        ImGui::PushTextWrapPos((std::max)(120.0f, ImGui::GetMainViewport()->Size.x - 48));
-        ImGui::TextUnformatted(value.c_str());
-        ImGui::PopTextWrapPos();
-        ImGui::PopFont();
+        auto* draw = ImGui::GetWindowDrawList();
+        const ImVec2 origin = ImGui::GetCursorScreenPos();
+        for (size_t i = 0; i < rows.size(); ++i) {
+            const float rowY = origin.y + i * (lineHeight + leading);
+            for (const auto& cell : rows[i])
+                draw->AddText(ImGui::GetFont(), fontSize, ImVec2(origin.x + cell.x, rowY), ImGui::GetColorU32(cell.secondary ? secondary : ink), cell.text.c_str());
+        }
+        ImGui::Dummy(ImVec2(width, contentHeight));
         ImGui::EndTooltip();
     }
     ImGui::PopStyleColor();
     ImGui::PopStyleVar(3);
+}
+// A plain-text tooltip for the item just submitted.
+void tooltip(const std::string& value) {
+    // Every tooltip waits gui2::tooltipDelay on the item just submitted.
+    if (!ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_AllowWhenDisabled)) return;
+    const float maxWidth = (std::min)(320.0f, ImGui::GetMainViewport()->Size.x - 32) - 16;
+    std::vector<TipRow> rows;
+    for (auto& line : wrapTooltip(value, maxWidth)) rows.push_back({TipCell{std::move(line)}});
+    tooltipFrame(rows);
 }
 bool layoutButton(float size, bool wide) {
     const auto p = ImGui::GetCursorScreenPos();
@@ -393,7 +502,9 @@ class HubApp : public App {
     // One precise (scheduler-thread) timer for the caret's next blink flip.
     uint64_t caretTimer = 0;
     Clock::time_point lastSecond = Clock::now();
-    Clock::time_point hoverDeadline{};
+    // Fires just after gui2::tooltipDelay once the mouse stops. redraw(2): ImGui sizes
+    // a new tooltip in a hidden first frame and shows it in the second.
+    uint64_t hoverTimer = 0;
     size_t observedLogRevision = 0;
     size_t progressRevision = 0, observedProgressRevision = 0;
     std::optional<double> observedSample;
@@ -703,37 +814,34 @@ class HubApp : public App {
     projectOps::UpdateAdvice updateAdvice;
     bool buildOnlyResult = false;
     void shortcutTooltip(const char* kind) {
-        if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) return;
+        if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal)) return;
         const bool mac = ImGui::GetIO().ConfigMacOSXBehaviors;
         const std::string id = kind;
-        // label (empty = the hovered button itself) and keys, one compact row each.
-        std::vector<std::pair<const char*, const char*>> rows;
-        if (id == "open") rows = {{"", mac ? "⌘O" : "Ctrl+O"}};
-        else if (id == "new") rows = {{"", mac ? "⌘N" : "Ctrl+N"}};
-        else if (id == "run") rows = {{"Run", mac ? "⌘R  F5" : "Ctrl+R  F5"}, {"Build", mac ? "⇧⌘R" : "Ctrl+Shift+R"}};
-        else rows = {{"", mac ? "⌘.  ⇧F5" : "Shift+F5"}};
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 4));
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8, 2));
-        // Same light 1 px gray border as the secondary buttons (New..., Open...).
-        ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
-        ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, gui2::rowRounding);
-        ImGui::PushStyleColor(ImGuiCol_Border, theme().palette.light ? gui2::alpha(theme().palette.cardBorder, .35f) : theme().palette.hairline);
-        if (ImGui::BeginTooltip()) {
-            ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
-            float labelWidth = 0;
-            for (const auto& row : rows) labelWidth = (std::max)(labelWidth, ImGui::CalcTextSize(row.first).x);
-            for (const auto& row : rows) {
-                if (labelWidth > 0) {
-                    ImGui::TextColored(theme().palette.textDim, "%s", row.first);
-                    ImGui::SameLine(labelWidth + ImGui::GetStyle().WindowPadding.x + 8);
-                }
-                ImGui::TextUnformatted(row.second);
+        // A label (empty = the hovered button itself) and its alternative shortcuts.
+        struct Shortcut { const char* label; std::vector<const char*> keys; };
+        std::vector<Shortcut> shortcuts;
+        if (id == "open") shortcuts = {{"", {mac ? "⌘O" : "Ctrl+O"}}};
+        else if (id == "new") shortcuts = {{"", {mac ? "⌘N" : "Ctrl+N"}}};
+        else if (id == "run") shortcuts = {{"Run", {mac ? "⌘R" : "Ctrl+R", "F5"}}, {"Build", {mac ? "⇧⌘R" : "Ctrl+Shift+R"}}};
+        else shortcuts = {{"", mac ? std::vector<const char*>{"⌘.", "⇧F5"} : std::vector<const char*>{"Shift+F5"}}};
+        float labelWidth = 0;
+        for (const auto& shortcut : shortcuts) labelWidth = (std::max)(labelWidth, tipTextWidth(shortcut.label));
+        // Labels dim, keys in the primary colour 12 px right of them; alternatives 8 px apart.
+        std::vector<TipRow> rows;
+        for (const auto& shortcut : shortcuts) {
+            TipRow row;
+            float x = 0;
+            if (labelWidth > 0) {
+                row.push_back({shortcut.label, 0, true});
+                x = labelWidth + 12;
             }
-            ImGui::PopFont();
-            ImGui::EndTooltip();
+            for (const char* keys : shortcut.keys) {
+                row.push_back({keys, x});
+                x += tipTextWidth(keys) + 8;
+            }
+            rows.push_back(std::move(row));
         }
-        ImGui::PopStyleColor();
-        ImGui::PopStyleVar(4);
+        tooltipFrame(rows);
     }
     void shortcuts() {
         auto* state = ImGui::GetInputTextState(ImGui::GetActiveID());
@@ -2223,10 +2331,13 @@ public:
         setIndependentFps(10, EVENT_DRIVEN);
         if (auto* window = getWindow()) window->setDrawWhileHidden(false);
         redrawListener = events().rawEvent.listen([this](const sapp_event& event) {
-            if (event.type == SAPP_EVENTTYPE_MOUSE_MOVE || event.type == SAPP_EVENTTYPE_MOUSE_ENTER)
-                // One frame just after ImGui's normal hover delay (0.40 s), so delayed tooltips appear on time.
-                hoverDeadline = Clock::now() + std::chrono::milliseconds(450);
-            if (event.type == SAPP_EVENTTYPE_MOUSE_LEAVE) hoverDeadline = {};
+            if (event.type == SAPP_EVENTTYPE_MOUSE_MOVE || event.type == SAPP_EVENTTYPE_MOUSE_ENTER ||
+                event.type == SAPP_EVENTTYPE_MOUSE_LEAVE) {
+                if (hoverTimer) cancelAsyncTimer(hoverTimer);
+                hoverTimer = 0;
+                if (event.type != SAPP_EVENTTYPE_MOUSE_LEAVE)
+                    hoverTimer = callAfterAsync(gui2::tooltipDelay + 0.02, [this] { runOnMainThread([this] { redraw(2); }); });
+            }
             // ImGui spreads a batch (move, press, release) over frames, and a click
             // changes state that only the next frame shows: draw a few frames per event.
             const bool pressLike = event.type == SAPP_EVENTTYPE_MOUSE_DOWN || event.type == SAPP_EVENTTYPE_MOUSE_UP ||
@@ -2293,10 +2404,6 @@ public:
             std::lock_guard<std::mutex> lock(logMutex);
             if (inlineOperation || (cancel && phase == projectOps::OperationPhase::Building && buildProgress.percent < 0 && buildProgress.totalFiles <= 0)) changed = true;
             lastAnimation = now;
-        }
-        if (hoverDeadline != Clock::time_point{} && now >= hoverDeadline) {
-            hoverDeadline = {};
-            changed = true;
         }
         if (copiedDeadline != Clock::time_point{} && now >= copiedDeadline) {
             copiedDeadline = {};

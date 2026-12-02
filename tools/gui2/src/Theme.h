@@ -196,6 +196,9 @@ inline ImVec4 alpha(ImVec4 color, float factor) { color.w *= factor; return colo
 // List-row hover underlays and tooltips: below insetRounding, so a ~24 px row never
 // becomes a pill (pills mean "pressable").
 inline constexpr float rowRounding = 6;
+// Seconds the mouse rests on an item before its tooltip shows (ImGui's normal hover
+// delay); the app schedules its event-driven redraw from the same value.
+inline constexpr float tooltipDelay = 0.5f;
 inline void applyTheme(ImGuiStyle& s, const Theme& t) {
     s.WindowRounding = t.shape.windowRounding;
     s.ChildRounding = t.shape.childRounding;
@@ -203,6 +206,7 @@ inline void applyTheme(ImGuiStyle& s, const Theme& t) {
     s.GrabRounding = t.shape.grabRounding;
     s.PopupRounding = t.shape.popupRounding;
     s.ChildBorderSize = t.shape.childBorder;
+    s.HoverDelayNormal = tooltipDelay;
     // The full-window ##hub has no outline: the OS window frame is the only edge.
     s.WindowBorderSize = 0;
     s.FrameBorderSize = t.shape.frameBorder;
