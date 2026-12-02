@@ -737,17 +737,19 @@ class HubApp : public App {
     }
     void hubMessage() {
         if (hubDiagnostic.empty()) return;
-        if (ImGui::SmallButton("×##dismiss-diagnostic")) { hubDiagnostic.clear(); return; }
         const auto& color = hubWarning ? theme().palette.warning : theme().palette.failure;
         const ImVec2 padding(12, 7);
-        const float width = ImGui::GetContentRegionAvail().x - padding.x - ImGui::GetStyle().ScrollbarSize;
+        // The dismiss "x" sits right of the banner's first line, not on a line of its own.
+        const float dismissSize = ImGui::GetTextLineHeight() + 4;
+        const float dismissGap = 4;
+        const float width = ImGui::GetContentRegionAvail().x - dismissSize - dismissGap - padding.x - ImGui::GetStyle().ScrollbarSize;
         const float height = (std::min)(5, (std::max)(1, inputTextLines(hubDiagnostic, width))) * ImGui::GetTextLineHeight() + padding.y * 2;
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, padding);
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, theme().shape.insetRounding);
         ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
         ImGui::PushStyleColor(ImGuiCol_FrameBg, hubWarning ? theme().palette.warningSoft : theme().palette.failureSoft);
         ImGui::PushStyleColor(ImGuiCol_Border, color);
-        auto* child = readOnlyText("##hub-diagnostic", hubDiagnostic, ImVec2(-FLT_MIN, height));
+        auto* child = readOnlyText("##hub-diagnostic", hubDiagnostic, ImVec2(-(dismissSize + dismissGap), height));
         if (child) {
             const auto p = child->Pos;
             child->DrawList->AddRectFilled(ImVec2(p.x + 3, p.y + theme().shape.insetRounding),
@@ -755,6 +757,15 @@ class HubApp : public App {
         }
         ImGui::PopStyleColor(2);
         ImGui::PopStyleVar(3);
+        ImGui::SameLine(0, dismissGap);
+        ImGui::PushID("##dismiss-diagnostic");
+        const bool dismiss = removeButton(dismissSize);
+        if (ImGui::IsItemHovered()) tooltip(text("hub.dismiss"));
+        ImGui::PopID();
+        if (dismiss) {
+            hubDiagnostic.clear();
+            return;
+        }
         if (!hubWarning) {
             ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.accentText);
             if (ImGui::TextLink(text("hub.last_log"))) monitor = true;
@@ -1051,9 +1062,12 @@ class HubApp : public App {
                     draw->AddRectFilled(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::GetColorU32(theme().palette.buttonHovered), theme().shape.frameRounding * .5f);
                     tooltip(text("home.recent_remove"));
                 }
-                const ImVec2 glyph = ImGui::CalcTextSize("x");
-                draw->AddText(ImVec2(pos.x + width - removeSize + (removeSize - glyph.x) * .5f, pos.y + (height - glyph.y) * .5f),
-                    ImGui::GetColorU32(removeHovered ? theme().palette.text : gui2::alpha(theme().palette.textDim, .8f)), "x");
+                // The same drawn cross as removeButton (the banner's dismiss).
+                const float r = height * .18f;
+                const ImVec2 c(pos.x + width - removeSize * .5f, pos.y + height * .5f);
+                const ImU32 cross = ImGui::GetColorU32(removeHovered ? theme().palette.text : gui2::alpha(theme().palette.textDim, .8f));
+                draw->AddLine(ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r), cross, 1.5f);
+                draw->AddLine(ImVec2(c.x - r, c.y + r), ImVec2(c.x + r, c.y - r), cross, 1.5f);
                 // The "x" shares the row's line, so the cursor is already back under the row.
             }
             if (removed) {

@@ -119,6 +119,7 @@ inline const char* text(const std::string& id) {
         {"home.new", "New project..."},
         {"home.recents", "Recent projects"},
         {"home.recent_remove", "Remove from this list"},
+        {"hub.dismiss", "Dismiss"},
         {"home.empty", "No recent projects yet. Open a folder or create your first project."},
         {"home.missing", "Folder not found"},
         {"home.choose_root", "Choose TrussC folder"},
