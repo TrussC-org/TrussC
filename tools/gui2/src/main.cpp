@@ -163,6 +163,7 @@ bool removeButton(float size) {
 void tooltip(const std::string& value) {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 4));
     ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, gui2::rowRounding);
     ImGui::PushStyleColor(ImGuiCol_Border, theme().palette.light ? gui2::alpha(theme().palette.cardBorder, .35f) : theme().palette.hairline);
     if (ImGui::BeginTooltip()) {
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
@@ -174,7 +175,7 @@ void tooltip(const std::string& value) {
         ImGui::EndTooltip();
     }
     ImGui::PopStyleColor();
-    ImGui::PopStyleVar(2);
+    ImGui::PopStyleVar(3);
 }
 bool layoutButton(float size, bool wide) {
     const auto p = ImGui::GetCursorScreenPos();
@@ -220,22 +221,18 @@ bool button(const char* id) {
     ImGui::PopFont();
     return clicked;
 }
-// A section header's action: compact secondary button, right-aligned on the
-// header row and centred on the capsule label (call right after the header
-// group, with the cursor Y taken before sectionHeader()).
-bool headerButton(const char* id, float headerY, bool primary = false) {
-    // Match the capsule exactly: sectionHeader() draws it from headerY with the
-    // header font's line height + 6, so the button gets that same top and height.
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.headerScale);
-    const float capsuleHeight = ImGui::GetTextLineHeight() + 6;
-    ImGui::PopFont();
+// A section header's action: compact button, right-aligned on the header row
+// (call right after sectionHeader()). Its top margin equals its right margin.
+bool headerButton(const char* id, bool primary = false) {
+    const float rowHeight = gui2::headerRowHeight();
     ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .9f);
     const float labelHeight = ImGui::GetTextLineHeight();
     ImGui::PopFont();
-    const ImVec2 padding(10, (std::max)(1.0f, (capsuleHeight - labelHeight) * .5f));
+    // The primary "Done" gets longer ends than the secondary "+ Add".
+    const ImVec2 padding(primary ? 16.0f : 10.0f, (std::max)(1.0f, (rowHeight - labelHeight) * .5f));
     const float width = secondaryWidth(id) - ImGui::GetStyle().FramePadding.x * 2 + padding.x * 2;
     ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - width);
-    ImGui::SetCursorPosY(headerY);
+    ImGui::SetCursorPosY(gui2::headerRowY());
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, padding);
     bool clicked = false;
     if (primary) {
@@ -697,6 +694,7 @@ class HubApp : public App {
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8, 2));
         // Same light 1 px gray border as the secondary buttons (New..., Open...).
         ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, gui2::rowRounding);
         ImGui::PushStyleColor(ImGuiCol_Border, theme().palette.light ? gui2::alpha(theme().palette.cardBorder, .35f) : theme().palette.hairline);
         if (ImGui::BeginTooltip()) {
             ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
@@ -713,7 +711,7 @@ class HubApp : public App {
             ImGui::EndTooltip();
         }
         ImGui::PopStyleColor();
-        ImGui::PopStyleVar(3);
+        ImGui::PopStyleVar(4);
     }
     void shortcuts() {
         auto* state = ImGui::GetInputTextState(ImGui::GetActiveID());
@@ -920,7 +918,7 @@ class HubApp : public App {
         }
         if (!project.localRoot.empty()) {
             ImGui::SameLine();
-            chip(text("addons.local"));
+            chip(text("addons.local"), Chip::Origin);
             localPathText(project.localRoot);
         }
         if (versionInputOpen) {
@@ -1019,7 +1017,7 @@ class HubApp : public App {
         }
         ImGui::Spacing();
         beginCard("##recents");
-        sectionHeader("home.recents");
+        sectionHeader("home.recents", false);
         if (recents.empty()) wrapped(text("home.empty"));
         // select() updates recents, so render a stable copy of this list.
         auto rows = recents;
@@ -1042,7 +1040,7 @@ class HubApp : public App {
             }
             auto* draw = ImGui::GetWindowDrawList();
             if (rowHovered || active) draw->AddRectFilled(ImVec2(pos.x - 4, pos.y), ImVec2(pos.x + width, pos.y + height),
-                ImGui::GetColorU32(active ? theme().palette.insetHovered : theme().palette.inset), theme().shape.insetRounding);
+                ImGui::GetColorU32(active ? theme().palette.insetHovered : theme().palette.inset), gui2::rowRounding);
             const std::string name = pathToUtf8(utf8ToPath(path).filename());
             float nameEnd = pos.x + width - removeSize - 4;
             if (missing) {
@@ -1234,16 +1232,40 @@ class HubApp : public App {
         for (char& c : value) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
         return value;
     }
-    void chip(const std::string& value, int state = 0) {
+    // Status chips never wear the title's colours: the default state is the quietest,
+    // a deliberate pin is the one coloured non-error chip.
+    enum class Chip { Latest, Origin, Pinned, Warning, Failure };
+    void chip(const std::string& value, Chip kind) {
+        const auto& palette = theme().palette;
         const float lineHeight = ImGui::GetTextLineHeight();
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
         const auto p = ImGui::GetCursorScreenPos();
         const auto size = ImGui::CalcTextSize(value.c_str());
         const float y = p.y + (std::max)(0.0f, (lineHeight - size.y - 4) * .5f);
-        const auto background = state == 2 ? theme().palette.failureSoft : state == 1 ? theme().palette.warningSoft : theme().palette.labelBg;
-        const auto foreground = state == 2 ? theme().palette.failure : state == 1 ? theme().palette.warningText : theme().palette.accentText;
-        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(p.x, y), ImVec2(p.x + size.x + 12, y + size.y + 4), ImGui::GetColorU32(background), 5);
-        ImGui::GetWindowDrawList()->AddText(ImVec2(p.x + 6, y + 2), ImGui::GetColorU32(foreground), value.c_str());
+        const ImVec2 a(p.x, y), b(p.x + size.x + 12, y + size.y + 4);
+        ImVec4 foreground = palette.textDim;
+        auto* draw = ImGui::GetWindowDrawList();
+        switch (kind) {
+            case Chip::Latest:
+                draw->AddRect(a, b, ImGui::GetColorU32(palette.hairline), 5, 0, 1.0f);
+                break;
+            case Chip::Origin:
+                draw->AddRectFilled(a, b, ImGui::GetColorU32(palette.divider), 5);
+                break;
+            case Chip::Pinned:
+                draw->AddRectFilled(a, b, ImGui::GetColorU32(gui2::over(palette.accent2Soft, palette.card)), 5);
+                foreground = palette.accent2Text;
+                break;
+            case Chip::Warning:
+                draw->AddRectFilled(a, b, ImGui::GetColorU32(palette.warningSoft), 5);
+                foreground = palette.warningText;
+                break;
+            case Chip::Failure:
+                draw->AddRectFilled(a, b, ImGui::GetColorU32(palette.failureSoft), 5);
+                foreground = palette.failure;
+                break;
+        }
+        draw->AddText(ImVec2(p.x + 6, y + 2), ImGui::GetColorU32(foreground), value.c_str());
         ImGui::Dummy(ImVec2(size.x + 12, lineHeight));
         ImGui::PopFont();
     }
@@ -1324,14 +1346,13 @@ class HubApp : public App {
         endCompactContextMenu(true);
     }
     void addonsCard() {
-        beginCard("##addons", (std::max)(120.0f, ImGui::GetContentRegionAvail().y));
-        // Same header row as the Console card: capsule label + compact action.
-        const float headerY = ImGui::GetCursorPosY();
+        beginCard("##addons", gui2::fillHeight(120.0f));
+        // Same header row as the Console card: title tab + compact action.
         ImGui::BeginGroup();
         sectionHeader("addons.title");
         ImGui::EndGroup();
         ImGui::BeginDisabled(busy());
-        if (headerButton(picker ? "addons.done" : "addons.add", headerY, picker)) {
+        if (headerButton(picker ? "addons.done" : "addons.add", picker)) {
             picker = !picker;
             focusSearch = picker;
             confirmation.reset();
@@ -1382,16 +1403,20 @@ class HubApp : public App {
                 const bool rowHovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenOverlappedByItem | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
                 if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) ImGui::OpenPopup("##addon-popup");
                 auto* rowDraw = ImGui::GetWindowDrawList();
-                if (rowHovered) rowDraw->AddRectFilled(ImVec2(rowPos.x - 4, rowPos.y), ImVec2(rowPos.x + rowWidth, rowPos.y + rowHeight), ImGui::GetColorU32(theme().palette.inset), theme().shape.insetRounding);
+                if (rowHovered) rowDraw->AddRectFilled(ImVec2(rowPos.x - 4, rowPos.y), ImVec2(rowPos.x + rowWidth, rowPos.y + rowHeight), ImGui::GetColorU32(theme().palette.inset), gui2::rowRounding);
                 ImGui::SetCursorScreenPos(ImVec2(rowPos.x, rowPos.y + namePad));
                 ImGui::TextUnformatted(a.name.c_str());
                 if (!a.supportedHere || !a.explicitSelection) ImGui::PopStyleColor();
                 // Everything after the name stays on its line; an Official addon
                 // has nothing more, so its row must not leave a SameLine pending.
                 std::string kindChip;
+                Chip kindStyle = Chip::Origin;
                 if (a.kind == projectOps::AddonEntry::Kind::Local) kindChip = text("addons.local");
                 else if (a.kind == projectOps::AddonEntry::Kind::Cloned) kindChip = text("addons.clone");
-                else if (a.kind == projectOps::AddonEntry::Kind::External) kindChip = a.pinned ? a.displayRef : text("addons.latest");
+                else if (a.kind == projectOps::AddonEntry::Kind::External) {
+                    kindChip = a.pinned ? a.displayRef : text("addons.latest");
+                    kindStyle = a.pinned ? Chip::Pinned : Chip::Latest;
+                }
                 const bool stateChip = a.state != projectOps::AddonEntry::State::Ready;
                 if (!a.supportedHere) {
                     ImGui::SameLine();
@@ -1404,11 +1429,12 @@ class HubApp : public App {
                 }
                 if (!kindChip.empty()) {
                     ImGui::SameLine();
-                    chip(kindChip);
+                    chip(kindChip, kindStyle);
                 }
                 if (stateChip) {
                     ImGui::SameLine();
-                    chip(a.state == projectOps::AddonEntry::State::Missing ? text("addons.missing") : text("addons.not_downloaded"), a.state == projectOps::AddonEntry::State::Missing ? 2 : 1);
+                    const bool missing = a.state == projectOps::AddonEntry::State::Missing;
+                    chip(missing ? text("addons.missing") : text("addons.not_downloaded"), missing ? Chip::Failure : Chip::Warning);
                 }
                 const auto rowEnd = ImGui::GetCursorScreenPos();
                 // The name sits namePad into the row: what follows starts below the whole row,
@@ -1506,7 +1532,7 @@ class HubApp : public App {
                 const bool hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
                 ImGui::EndDisabled();
                 auto* draw = ImGui::GetWindowDrawList();
-                draw->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + height), ImGui::GetColorU32(added ? theme().palette.successSoft : (hovered ? theme().palette.insetHovered : theme().palette.inset)), 5.0f);
+                draw->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + height), ImGui::GetColorU32(added ? theme().palette.successSoft : (hovered ? theme().palette.insetHovered : theme().palette.inset)), gui2::rowRounding);
                 ImGui::SetCursorScreenPos(ImVec2(pos.x + 8, pos.y + 5));
                 ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 5));
                 // A group keeps every line at the card's inner left edge.
@@ -1522,7 +1548,8 @@ class HubApp : public App {
                         if (lower(platform) == "macos") platform = "macOS";
                         else if (!platform.empty()) platform[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(platform[0])));
                     }
-                    ImGui::Text(text("addons.platforms_only"), joined(platforms).c_str());
+                    // Stands out among the rows "Show unsupported" adds (warning ink, not a fill).
+                    ImGui::TextColored(theme().palette.warning, text("addons.platforms_only"), joined(platforms).c_str());
                 }
                 ImGui::PopStyleColor();
                 ImGui::PopFont();
@@ -1578,20 +1605,20 @@ class HubApp : public App {
         }
     }
     void console() {
-        beginCard("##console-card", ImGui::GetContentRegionAvail().y);
-        const float headerY = ImGui::GetCursorPosY();
+        beginCard("##console-card", gui2::fillHeight());
         ImGui::BeginGroup();
         sectionHeader("monitor.console");
         ImGui::EndGroup();
-        ImGui::SameLine(0, ImGui::GetStyle().ItemSpacing.x + 8);
-        const float headerHeight = ImGui::GetStyle().FontSizeBase * theme().shape.headerScale + 6;
-        const bool resumed = checkbox("monitor.follow", &followLatest, headerHeight) && followLatest;
+        // Follow sits 12 px right of the tab, on the actions' row.
+        ImGui::SameLine(0, 12);
+        ImGui::SetCursorPosY(gui2::headerRowY());
+        const bool resumed = checkbox("monitor.follow", &followLatest, gui2::headerRowHeight()) && followLatest;
         {
             std::lock_guard lock(logMutex);
             if (consoleRevision != logRevision) { consoleText = details; consoleRevision = logRevision; }
         }
         ImGui::BeginDisabled(consoleText.empty());
-        if (headerButton("monitor.copy", headerY)) ImGui::OpenPopup("##console-copy");
+        if (headerButton("monitor.copy")) ImGui::OpenPopup("##console-copy");
         const ImVec2 copyAnchor(ImGui::GetItemRectMax().x, ImGui::GetItemRectMax().y + 4);
         ImGui::EndDisabled();
         ImGui::SetNextWindowPos(copyAnchor, ImGuiCond_Appearing, ImVec2(1, 0));
@@ -1893,7 +1920,7 @@ class HubApp : public App {
             rowsHeight += ImGui::CalcTextSize(line.c_str(), nullptr, false, width).y + spacing;
         }
         graphHeight = wide ? (std::clamp)(60.0f + (ImGui::GetContentRegionAvail().y - rowsHeight) / count, 60.0f, 180.0f) : 60.0f;
-        const float height = wide ? ImGui::GetContentRegionAvail().y : 0;
+        const float height = wide ? gui2::fillHeight() : 0;
         beginCard("##monitor-graphs", healthOpen ? height : 0);
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 3));
         const auto header = ImGui::GetCursorScreenPos();
@@ -1904,7 +1931,12 @@ class HubApp : public App {
         const float labelWidth = ImGui::GetItemRectSize().x;
         const auto afterHeader = ImGui::GetCursorScreenPos();
         const float headerHeight = headerHeightMeasured;
-        ImGui::SetCursorScreenPos(header);
+        // The actions' row (Log, chevron) sits at the header-row margin; the toggle's
+        // hit area spans from under the top border down to that row's bottom.
+        const float rowY = ImGui::GetWindowPos().y + gui2::headerRowY();
+        const float hitTop = ImGui::GetWindowPos().y + theme().shape.childBorder;
+        const float hitHeight = rowY + headerHeight - hitTop;
+        ImGui::SetCursorScreenPos(ImVec2(header.x, hitTop));
         const auto logPath = projectOps::runMonitorLogPath(project.path);
         std::error_code logError;
         const bool showLog = (!operation.valid() || appStarted) && fs::is_regular_file(logPath, logError);
@@ -1913,24 +1945,24 @@ class HubApp : public App {
         const float linkX = header.x + headerWidth - ImGui::CalcTextSize(text("hub.last_log")).x - gap - 18;
         ImGui::PopFont();
         const float toggleWidth = showLog ? labelWidth : headerWidth;
-        bool toggleHealth = ImGui::InvisibleButton("##health-toggle", ImVec2(toggleWidth, headerHeight));
+        bool toggleHealth = ImGui::InvisibleButton("##health-toggle", ImVec2(toggleWidth, hitHeight));
         if (showLog) {
             ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
-            ImGui::SetCursorScreenPos(ImVec2(linkX, header.y + (headerHeight - ImGui::GetTextLineHeight()) * .5f));
+            ImGui::SetCursorScreenPos(ImVec2(linkX, rowY + (headerHeight - ImGui::GetTextLineHeight()) * .5f));
             ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.accentText);
             if (ImGui::TextLink(text("hub.last_log")) && !openLog.valid())
                 openLog = detachedFuture([logPath] { return projectHub::openFile(logPath); });
             ImGui::PopStyleColor();
             const float rightX = linkX + ImGui::GetItemRectSize().x + gap;
             ImGui::PopFont();
-            ImGui::SetCursorScreenPos(ImVec2(rightX, header.y));
-            toggleHealth |= ImGui::InvisibleButton("##health-toggle-right", ImVec2((std::max)(1.0f, header.x + headerWidth - rightX), headerHeight));
+            ImGui::SetCursorScreenPos(ImVec2(rightX, hitTop));
+            toggleHealth |= ImGui::InvisibleButton("##health-toggle-right", ImVec2((std::max)(1.0f, header.x + headerWidth - rightX), hitHeight));
         }
         if (toggleHealth) {
             if (operation.valid()) healthManualDuringRun = true;
             healthOpen = !healthOpen;
         }
-        const ImVec2 chevron(header.x + headerWidth - 7, header.y + headerHeight * .5f - 2);
+        const ImVec2 chevron(header.x + headerWidth - 7, rowY + headerHeight * .5f - 2);
         auto* draw = ImGui::GetWindowDrawList();
         const auto chevronColor = ImGui::GetColorU32(theme().palette.textDim);
         if (healthOpen) {

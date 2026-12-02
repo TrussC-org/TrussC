@@ -193,6 +193,9 @@ inline ImVec4 darken(ImVec4 color, float factor) {
     return color;
 }
 inline ImVec4 alpha(ImVec4 color, float factor) { color.w *= factor; return color; }
+// List-row hover underlays and tooltips: below insetRounding, so a ~24 px row never
+// becomes a pill (pills mean "pressable").
+inline constexpr float rowRounding = 6;
 inline void applyTheme(ImGuiStyle& s, const Theme& t) {
     s.WindowRounding = t.shape.windowRounding;
     s.ChildRounding = t.shape.childRounding;
@@ -231,6 +234,8 @@ inline void applyTheme(ImGuiStyle& s, const Theme& t) {
     c[ImGuiCol_TextSelectedBg] = t.palette.selection;
     c[ImGuiCol_PlotHistogram] = t.palette.progress;
     c[ImGuiCol_Text] = t.palette.text;
+    // The caret: ImGui's default is white, invisible on the light input fields.
+    c[ImGuiCol_InputTextCursor] = t.palette.text;
     c[ImGuiCol_TextDisabled] = t.palette.textDim;
     c[ImGuiCol_PopupBg] = t.palette.button;
     c[ImGuiCol_TitleBg] = c[ImGuiCol_TitleBgActive] =

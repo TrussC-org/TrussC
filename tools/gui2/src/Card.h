@@ -45,23 +45,70 @@ inline void endCard(bool trailingGap = true, bool shadow = true) {
         ImGui::Dummy(ImVec2(0, (std::max)(0.0f, theme().shape.sectionGap - spacing)));
     }
 }
-inline void sectionHeader(const char* id) {
+// Height for a card that fills the rest of its column: leaves room for the lip,
+// which would otherwise be clipped at the column's bottom edge.
+inline float fillHeight(float minimum = 0) {
+    const auto& t = theme();
+    const float lip = t.shape.cardShadow ? t.shape.shadowOffset.y : 0;
+    return (std::max)(minimum, ImGui::GetContentRegionAvail().y - lip);
+}
+// The section title is a tab cut into the card's top-left corner: a line from the
+// left border across, turning up into the top border with the card's own radius.
+// Height of the tab from the border's stroke: the title line plus a tight margin,
+// and at least radius + 8 so the arc leaves a straight run under the top border.
+inline float tabHeaderHeight() {
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.headerScale);
+    const float line = ImGui::GetTextLineHeight();
+    ImGui::PopFont();
+    return (std::max)(line + 8, theme().shape.childRounding + 8);
+}
+// Header-row actions (+ Add, Copy, Follow, HEALTH's Log and chevron): top margin =
+// right margin (the card padding), so they sit a little below the title.
+inline float headerRowY() { return theme().shape.cardPadding.x; }
+inline float headerRowHeight() {
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.headerScale);
+    const float height = ImGui::GetTextLineHeight() + 6;
+    ImGui::PopFont();
+    return height;
+}
+// withActions: the header row also holds actions, so content starts below them.
+// The item it submits is as wide as the tab, so SameLine() lands right of it.
+inline void sectionHeader(const char* id, bool withActions = true) {
     const auto& t = theme();
     std::string value = text(id);
+    // Uppercase ASCII titles only; other scripts keep their own case.
     const bool ascii = std::all_of(value.begin(), value.end(), [](unsigned char c) { return c < 128; });
-    if (!ascii) { ImGui::TextUnformatted(value.c_str()); return; }
-    for (char& c : value) if (c >= 'a' && c <= 'z') c -= 'a' - 'A';
+    if (ascii) for (char& c : value) if (c >= 'a' && c <= 'z') c -= 'a' - 'A';
+    const float height = tabHeaderHeight();
     ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * t.shape.headerScale);
-    const auto p = ImGui::GetCursorScreenPos(), size = ImGui::CalcTextSize(value.c_str());
-    ImGui::GetWindowDrawList()->AddRectFilled(p, ImVec2(p.x+size.x+16, p.y+size.y+6),
-        ImGui::GetColorU32(t.palette.labelBg), (size.y+6)*.5f);
-    ImGui::SetCursorScreenPos(ImVec2(p.x+8, p.y+3));
-    ImGui::TextColored(t.palette.accentText, "%s", value.c_str());
-    ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + size.y + 6));
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
-    ImGui::Dummy(ImVec2(0, 8));
-    ImGui::PopStyleVar();
+    auto* window = ImGui::GetCurrentWindow();
+    auto* draw = ImGui::GetWindowDrawList();
+    const ImVec2 size = ImGui::CalcTextSize(value.c_str());
+    const float border = t.shape.childBorder;
+    const float lineY = window->Pos.y + border * .5f;
+    const float leftLine = window->Pos.x + border * .5f;
+    const float bottom = lineY + height;
+    // The card's radius, on the same stroke centreline as the card outline.
+    const float r = t.shape.childRounding;
+    const float textX = window->Pos.x + t.shape.cardPadding.x;
+    // Right room matches the left (border to text), plus ~3 for the arc cutting in
+    // at the glyphs' lower half, so both sides read the same.
+    const float x1 = textX + size.x + (textX - leftLine) + 3;
+    // The stroke runs on the border's centreline, partly outside the inner clip rect.
+    draw->PushClipRect(window->Rect().Min, window->Rect().Max, false);
+    draw->PathLineTo(ImVec2(leftLine, bottom));
+    draw->PathArcTo(ImVec2(x1 - r, bottom - r), r, IM_PI * .5f, 0, 16);
+    draw->PathLineTo(ImVec2(x1, lineY));
+    draw->PathStroke(ImGui::GetColorU32(t.palette.cardBorder), 0, border);
+    draw->AddText(ImVec2(textX, lineY + (height - size.y) * .5f + border * .25f), ImGui::GetColorU32(t.palette.text), value.c_str());
+    draw->PopClipRect();
     ImGui::PopFont();
+    float contentTop = bottom + 8;
+    if (withActions) contentTop = (std::max)(contentTop, window->Pos.y + headerRowY() + headerRowHeight() + 6);
+    const auto cursor = ImGui::GetCursorScreenPos();
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+    ImGui::Dummy(ImVec2((std::max)(1.0f, x1 - cursor.x), (std::max)(0.0f, contentTop - cursor.y)));
+    ImGui::PopStyleVar();
 }
 inline void warningBadge(const char* value, bool failure = false) {
     const auto& t = theme();
