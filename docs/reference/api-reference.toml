@@ -75175,14 +75175,17 @@ description.ja = "このウィンドウの外観の指定値を設定する。�
 description.ko = "이 윈도우의 요청된 기본 외관을 설정한다. 초기값은 Auto이다."
 details.en = '''
 - Applies to main and secondary windows, including a request stored before native creation. Auto follows the system. macOS sets NSWindow.appearance; Windows sets immersive dark title bars; X11 sets _GTK_THEME_VARIANT and updates Auto on system changes.
+- On X11 the title bar follows only if the window manager honors _GTK_THEME_VARIANT. GNOME (mutter) ignores it and follows the desktop color scheme, so Auto still matches the system there, but a forced Light or Dark does not change the title bar.
 - Wayland, Web, iOS and Android have no native chrome operation. The requested value is still stored. This never sets app-level appearance or generates a system appearance event.
 '''
 details.ja = '''
 - メインと追加ウィンドウに適用し、ネイティブ作成前の指定も保持します。Auto はシステムに従います。macOS は NSWindow.appearance、Windows はタイトルバーのダーク設定、X11 は _GTK_THEME_VARIANT を設定し、Auto はシステム変更に追従します。
+- X11 でタイトルバーが変わるかはウィンドウマネージャー次第です。GNOME（mutter）はこの指定を無視してデスクトップの配色に従うため、Auto はシステムと一致しますが、Light / Dark の強制ではタイトルバーは変わりません。
 - Wayland、Web、iOS、Android のネイティブ外観操作はありませんが、指定値は保持します。アプリ全体の外観は変更せず、システム外観イベントも発生させません。
 '''
 details.ko = '''
 - 기본 및 보조 윈도우에 적용하며 네이티브 생성 전 요청도 보관합니다. Auto는 시스템을 따릅니다. macOS는 NSWindow.appearance, Windows는 제목 표시줄 다크 설정, X11은 _GTK_THEME_VARIANT를 설정하고 Auto는 시스템 변경을 따릅니다.
+- X11에서 제목 표시줄이 바뀌는지는 윈도우 매니저에 따라 다릅니다. GNOME(mutter)은 이 값을 무시하고 데스크톱 색 구성을 따르므로 Auto는 시스템과 일치하지만, Light/Dark 강제는 제목 표시줄을 바꾸지 않습니다.
 - Wayland, Web, iOS, Android에는 네이티브 외관 작업이 없지만 요청값은 보관합니다. 앱 전체 외관을 설정하거나 시스템 외관 이벤트를 발생시키지 않습니다.
 '''
 related = ["Window::getAppearance", "setWindowAppearance", "Appearance"]
