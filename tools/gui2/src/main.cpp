@@ -1133,8 +1133,12 @@ class HubApp : public App {
                 if (choice != choices.front()) value += " (experimental)";
                 return value;
             };
-            const float comboWidth = 180.0f;
-            const float graphicsWidth = comboWidth + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize(text("hub.graphics")).x;
+            // Wide enough for the current choice's whole label (e.g. "Vulkan (needs Vulkan SDK)").
+            const float previewWidth = ImGui::CalcTextSize(label(project.presets.graphics).c_str()).x +
+                ImGui::GetStyle().FramePadding.x * 2 + ImGui::GetFrameHeight();
+            const float labelWidth = ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize(text("hub.graphics")).x;
+            const float comboWidth = (std::min)((std::max)(180.0f, previewWidth), (std::max)(180.0f, ImGui::GetContentRegionAvail().x - labelWidth));
+            const float graphicsWidth = comboWidth + labelWidth;
             nextControl(graphicsWidth);
             ImGui::SetNextItemWidth(comboWidth);
             if (ImGui::BeginCombo(text("hub.graphics"), label(project.presets.graphics).c_str())) {
@@ -1345,8 +1349,11 @@ class HubApp : public App {
                 const auto rowPos = ImGui::GetCursorScreenPos();
                 const float rowWidth = ImGui::GetContentRegionAvail().x;
                 const float rowHeight = ImGui::GetTextLineHeight() + 4;
+                // The "..." button is submitted on top of the row later, so the row lets it take the click.
+                ImGui::SetNextItemAllowOverlap();
                 ImGui::InvisibleButton("##row", ImVec2(rowWidth, rowHeight));
-                const bool rowHovered = ImGui::IsItemHovered();
+                // Also while "..." is held: it is drawn only on a hovered row, and must stay alive until release.
+                const bool rowHovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenOverlappedByItem | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
                 if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) ImGui::OpenPopup("##addon-popup");
                 auto* rowDraw = ImGui::GetWindowDrawList();
                 if (rowHovered) rowDraw->AddRectFilled(ImVec2(rowPos.x - 4, rowPos.y), ImVec2(rowPos.x + rowWidth, rowPos.y + rowHeight), ImGui::GetColorU32(theme().palette.inset), theme().shape.insetRounding);

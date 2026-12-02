@@ -210,6 +210,8 @@ inline void applyTheme(ImGuiStyle& s, const Theme& t) {
     s.ScrollbarRounding = t.shape.grabRounding;
     s.DisabledAlpha = .5f;
     s.SeparatorTextBorderSize = 0;
+    // Group headings (picker: In your addons folder / Registry) start on the cards' left edge.
+    s.SeparatorTextPadding = ImVec2(0, s.SeparatorTextPadding.y);
     auto* c = s.Colors;
     c[ImGuiCol_WindowBg] = t.palette.window;
     c[ImGuiCol_ChildBg] = c[ImGuiCol_ScrollbarBg] = ImVec4(0,0,0,0);
