@@ -184,6 +184,7 @@ inline const char* text(const std::string& id) {
         {"hub.open_terminal", "Open Terminal"},
         {"hub.edit_hint", "Edit src/tcApp.cpp in any editor, then Run"},
         {"hub.ready", "Ready to build"},
+        {"hub.opening", "Opening…"},
         {"hub.built", "Build succeeded"},
         {"hub.last_built", "Built"},
         {"hub.last_run", "Last run:"},

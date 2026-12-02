@@ -11,6 +11,7 @@
 #include "Card.h"
 #include "Logo.h"
 #include <algorithm>
+#include <atomic>
 #include <fstream>
 #include <future>
 #include <thread>
@@ -577,6 +578,61 @@ class HubApp : public App {
     char versionInput[256] = {};
     bool clearInlineLog = false;
     enum class Presentation { Monitor, Inline };
+    struct ProjectLoad {
+        fs::path path;
+        projectHub::Snapshot selected;
+        bool adb = false;
+        std::vector<projectOps::AddonEntry> addons;
+        std::vector<projectOps::RegistryEntry> official, clones;
+        projectOps::RegistryList registry;
+        std::string addonError, sourceError;
+    };
+    std::future<ProjectLoad> projectLoad;
+    std::optional<fs::path> pendingSelect;
+    fs::path loadingPath;
+    std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>>(true);
+    Clock::time_point loadStarted{};
+    bool openingShown = false;
+    bool loadingProject() const { return projectLoad.valid(); }
+    void launchSelect(const fs::path& path) {
+        const auto framework = root;
+        const auto lifetime = alive;
+        loadStarted = Clock::now();
+        openingShown = false;
+        loadingPath = path;
+        projectLoad = detachedFuture([path, framework, lifetime, this] {
+            ProjectLoad result;
+            result.path = path;
+            try {
+                result.selected = projectHub::inspect(path, framework);
+                if (result.selected.error.empty()) {
+                    result.adb = !projectOps::findAndroidAdb().empty();
+                    const auto frameworkRoot = result.selected.root.empty() ? framework : result.selected.root;
+                    try { result.addons = projectOps::listAddons(result.selected.path, frameworkRoot); }
+                    catch (const std::exception& e) { result.addonError = e.what(); }
+                    catch (...) { result.addonError = "Unknown error"; }
+                    if (!frameworkRoot.empty()) {
+                        try {
+                            result.official = projectOps::officialAddons(frameworkRoot);
+                            result.clones = projectOps::clonedAddons(frameworkRoot);
+                        } catch (const std::exception& e) {
+                            result.official.clear();
+                            result.clones.clear();
+                            result.sourceError = e.what();
+                        } catch (...) {
+                            result.official.clear();
+                            result.clones.clear();
+                            result.sourceError = "Unknown error";
+                        }
+                    }
+                    result.registry = projectOps::readRegistryCache();
+                }
+            } catch (const std::exception& e) { result.selected.error = e.what(); }
+            catch (...) { result.selected.error = "Unknown error"; }
+            runOnMainThread([lifetime, this] { if (lifetime->load()) redraw(2); });
+            return result;
+        });
+    }
     void reloadAddons() {
         try { addons = projectOps::listAddons(project.path, project.root.empty() ? root : project.root); }
         catch (const std::exception& e) { error(e.what()); }
@@ -596,6 +652,7 @@ class HubApp : public App {
         }
     }
     void addonAction(std::function<projectOps::Result(const projectOps::UpdateInput&)> action) {
+        if (loadingProject()) return;
         useFallback();
         auto input = updateInput();
         addonOperation = true;
@@ -603,6 +660,7 @@ class HubApp : public App {
         start([action, input] { return action(input); }, Presentation::Inline);
     }
     void versionAction(std::function<projectOps::Result(const projectOps::UpdateInput&)> action) {
+        if (loadingProject()) return;
         useFallback();
         auto input = updateInput();
         addonOperation = true;
@@ -610,6 +668,7 @@ class HubApp : public App {
         start([action, input] { return action(input); }, Presentation::Inline);
     }
     void chooseLocalFolder(const char* title, std::function<void(const std::string&)> action) {
+        if (loadingProject()) return;
         dialogOpen = true;
         loadDialogAsync(title, "", {}, true, [this, action](const FileDialogResult& result) {
             dialogOpen = false;
@@ -679,9 +738,18 @@ class HubApp : public App {
         if (!monitor) { hubDiagnostic = message; hubWarning = false; }
     }
     void select(const fs::path& path) {
+        if (loadingProject()) {
+            // Latest request wins; selecting the folder already loading drops any queued one.
+            if (path == loadingPath) pendingSelect.reset();
+            else pendingSelect = path;
+            return;
+        }
         if (busy()) { log(text("project.busy")); return; }
-        auto selected = projectHub::inspect(path, root);
-        if (!selected.error.empty()) { error(pathToUtf8(path) + "\n" + selected.error); return; }
+        launchSelect(path);
+    }
+    void applyProjectLoad(ProjectLoad result) {
+        auto& selected = result.selected;
+        if (!selected.error.empty()) { error(pathToUtf8(result.path) + "\n" + selected.error); return; }
         if (project.path != selected.path) {
             lastStatus.clear();
             lastMonitorStatus.clear();
@@ -702,13 +770,16 @@ class HubApp : public App {
             ++logRevision;
         }
         project = std::move(selected);
-        adbAvailable = !projectOps::findAndroidAdb().empty();
+        adbAvailable = result.adb;
         picker = false;
         versionInputOpen = false;
         confirmation.reset();
-        reloadAddons();
-        reloadAddonSources();
-        registry = projectOps::readRegistryCache();
+        if (result.addonError.empty()) addons = std::move(result.addons);
+        else error(result.addonError);
+        official = std::move(result.official);
+        clones = std::move(result.clones);
+        if (!result.sourceError.empty()) log(result.sourceError);
+        registry = std::move(result.registry);
         for (const auto& message : project.diagnostics) log(message);
         hubDiagnostic.clear();
         for (const auto& message : project.diagnostics) {
@@ -749,6 +820,7 @@ class HubApp : public App {
             });
     }
     void newProject() {
+        if (loadingProject()) return;
         try {
             if (!projectHub::usableFramework(utf8ToPath(root))) { error(text("home.root_missing")); return; }
             auto directory = projectHub::documentsDirectory() / "trussc-projects";
@@ -788,6 +860,7 @@ class HubApp : public App {
         return [this](const std::string& message, projectOps::MessageKind kind) { log(message, kind); };
     }
     void start(std::function<projectOps::Result()> action, Presentation presentation = Presentation::Monitor) {
+        if (loadingProject()) return;
         redraw();
         inlineOperation = presentation == Presentation::Inline;
         if (inlineOperation) activeTarget = Target::Native;
@@ -845,6 +918,7 @@ class HubApp : public App {
 #endif
     }
     void run(bool buildOnly, Target target = Target::Native) {
+        if (loadingProject()) return;
         activeTarget = target;
         completionMessage.clear();
         healthManualDuringRun = false;
@@ -939,6 +1013,7 @@ class HubApp : public App {
         if (operation.valid() && stopKey) stop();
     }
     void hubMessage() {
+        if (openingShown && loadingProject()) ImGui::TextDisabled("%s", text("hub.opening"));
         if (hubDiagnostic.empty()) return;
         const auto& color = hubWarning ? theme().palette.warning : theme().palette.failure;
         const ImVec2 padding(12, 7);
@@ -1490,7 +1565,7 @@ class HubApp : public App {
             ImGui::Separator();
             if (ImGui::MenuItem(text("setup.update"))) { changed = true; fetch = true; }
             if (ImGui::IsItemHovered()) tooltip(text("setup.update_tip"));
-            if (changed) {
+            if (changed && !loadingProject()) {
                 useFallback();
                 auto input = updateInput();
                 input.flags = flags;
@@ -1591,12 +1666,14 @@ class HubApp : public App {
         ImGui::PopFont();
     }
     void addSelection(const std::string& spec) {
+        if (loadingProject()) return;
         beforeAdd = addons;
         addingAddon = true;
         confirmation.reset();
         addonAction([this, spec](const auto& input) { return projectOps::addAddons(input, {spec}, true, callback()); });
     }
     void addonMenu(const projectOps::AddonEntry& a) {
+        if (loadingProject()) return;
         if (!beginCompactContextMenu("##addon-popup")) return;
         const auto key = a.owner + "/" + a.name;
         if (ImGui::IsWindowAppearing()) tagError.reset();
@@ -1673,7 +1750,7 @@ class HubApp : public App {
         sectionHeader("addons.title");
         ImGui::EndGroup();
         ImGui::BeginDisabled(busy());
-        if (headerButton(picker ? "addons.done" : "addons.add", picker)) {
+        if (headerButton(picker ? "addons.done" : "addons.add", picker) && !loadingProject()) {
             picker = !picker;
             focusSearch = picker;
             confirmation.reset();
@@ -2048,7 +2125,7 @@ class HubApp : public App {
         wrapped(updateAdvice.detail.c_str());
         wrapped(text("common.recovery"));
         ImGui::BeginDisabled(busy() || project.path.empty());
-        if (button("common.update")) {
+        if (button("common.update") && !loadingProject()) {
             useFallback();
             auto input = updateInput();
             input.fetchVersion = true;
@@ -2393,7 +2470,7 @@ class HubApp : public App {
         }
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.titleScale);
         if (failed) ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.failure);
-        wrapped(status);
+        wrapped(openingShown && loadingProject() ? text("hub.opening") : status);
         if (failed) ImGui::PopStyleColor();
         const float headlineY = ImGui::GetItemRectMin().y;
         const float headlineHeight = ImGui::GetItemRectSize().y;
@@ -2651,6 +2728,19 @@ public:
                     break;
             }
         }
+        if (loadingProject() && !openingShown && now - loadStarted >= std::chrono::milliseconds(300)) {
+            openingShown = true;
+            changed = true;
+        }
+        if (projectLoad.valid() && projectLoad.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            changed = true;
+            auto result = projectLoad.get();
+            if (pendingSelect) {
+                auto path = std::move(*pendingSelect);
+                pendingSelect.reset();
+                launchSelect(path);
+            } else applyProjectLoad(std::move(result));
+        }
         if (tagFuture.valid() && tagFuture.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             changed = true;
             auto result = tagFuture.get();
@@ -2806,6 +2896,7 @@ public:
         }
     }
     void cleanup() override {
+        alive->store(false);
         // Normal close is vetoed until update() consumes the completed future.
         exitListener.disconnect();
         redrawListener.disconnect();
