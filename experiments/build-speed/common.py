@@ -94,6 +94,7 @@ class Results:
                     'cmake': output(['cmake', '--version']),
                     'commit': output(['git', '-C', args.tc_root, 'rev-parse', 'HEAD']),
                     'jobs': args.jobs, 'config': args.config, 'cool_down': args.cool_down,
+                    'ccache_disable': os.environ.get('CCACHE_DISABLE'),
                     'arguments': {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}})
         print(f'Results: {self.path}', flush=True)
         print('| Measurement | Median seconds | Bytes |\n|---|---:|---:|', flush=True)
@@ -113,7 +114,13 @@ class Results:
         byte_samples = []
         for _ in range(runs or self.args.runs):
             self.pause()
-            samples.append(action())
+            before = output(['uptime']) if shutil.which('uptime') else None
+            started = datetime.now(timezone.utc).isoformat()
+            seconds = action()
+            samples.append(seconds)
+            self.write({'type': 'sample', 'name': name, 'index': len(samples),
+                        'started_utc': started, 'seconds': seconds, 'uptime_before': before,
+                        'uptime_after': output(['uptime']) if before else None})
             if size:
                 byte_samples.append(size.stat().st_size)
         byte_count = statistics.median(byte_samples) if byte_samples else None
@@ -154,6 +161,8 @@ def configure(args, project, app_pch='off', core_pch='auto', extra=(), env=None)
                 f'-DTRUSSC_DIR={args.tc_root.resolve() / "core"}',
                 f'-DTC_EXP_APP_PCH={app_pch.upper()}', f'-DTC_EXP_CORE_PCH={core_pch.upper()}',
                 *([f'-DCMAKE_CXX_COMPILER={args.compiler}'] if args.compiler else []),
+                *(['-DCMAKE_C_COMPILER_LAUNCHER=', '-DCMAKE_CXX_COMPILER_LAUNCHER=']
+                  if (env or os.environ).get('CCACHE_DISABLE') == '1' else []),
                 *extra], cwd=project, env=env)
 
 

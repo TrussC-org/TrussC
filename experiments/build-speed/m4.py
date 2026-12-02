@@ -43,13 +43,16 @@ def main():
             configure(a, project, 'on', a.core_pch,
                       ['-DCMAKE_CXX_COMPILER_LAUNCHER=ccache', f'-DCMAKE_CXX_FLAGS={flags} -Xclang -fno-pch-timestamp'], env)
         results = Results(a, 'm4', compiler)
+        env['CCACHE_LOGFILE'] = str(results.path.with_suffix('.ccache.log').resolve())
         record_build(results, build)
-        results.write({'type': 'cache', 'private_cache': cache, 'sloppiness': env['CCACHE_SLOPPINESS']})
+        results.write({'type': 'cache', 'private_cache': cache, 'sloppiness': env['CCACHE_SLOPPINESS'],
+                       'diagnostic_log': env['CCACHE_LOGFILE']})
         run(build_command(a, build), env=env)
         snapshot = core_snapshot(build)
         results.started = True  # Cool down after the unmeasured warmup build too.
         run(['ccache', '--clear'], env=env)
         run(['ccache', '--zero-stats'], env=env)
+        Path(env['CCACHE_LOGFILE']).write_text('')  # Keep only the measured cold/second builds.
 
         def clean():
             app_clean(build)

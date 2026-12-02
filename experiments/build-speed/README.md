@@ -71,6 +71,11 @@ cold/second app-only PCH builds plus raw hit/miss statistics. Add
 `--relax-include-times` for the optional include mtime/ctime sloppiness variant.
 M1 uses no launcher; M2/M3 inherit any configured launcher (recorded in JSON),
 so report whether the inherited cache was cold or warm when comparing results.
+For uncached Linux measurements under tcbuild, pass `env CCACHE_DISABLE=1`
+after tcbuild; the runners then explicitly empty both CMake compiler launchers.
+Each measured sample records `uptime` before/after when that command is available.
+M4 retains a diagnostic ccache log beside its JSONL to distinguish PCH producers
+from PCH users; run it with `CCACHE_DISABLE` unset.
 
 Send back `experiments/build-speed/results/<machine>-m*-<UTC timestamp>.jsonl`
 and the short stdout tables, including failures. JSON contains machine/compiler,
