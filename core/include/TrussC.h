@@ -1555,6 +1555,9 @@ inline void setWindowTitle(const std::string& title) {
 
 }
 
+// Set native chrome on the App token's Window or the sole open Window.
+TC_PLATFORMS("macos,windows,linux") void setWindowAppearance(Appearance appearance);
+
 // App callbacks use their Window; other callers need exactly one open Window.
 const std::string& getWindowTitle();
 bool isWindowOccluded();
