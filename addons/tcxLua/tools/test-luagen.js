@@ -24,6 +24,11 @@ const data = {
     'Base::Result::distance': { kind: 'field', name: 'distance', owner: 'Base::Result', type: 'float' },
     VideoPlayerBase: { id: 'VideoPlayerBase', kind: 'type', name: 'VideoPlayerBase' },
     guarded: { kind: 'func', name: 'guarded', platforms: ['android'], signatures: [{ ret: 'void', args: [] }] },
+    launchBrowser: { kind: 'func', name: 'launchBrowser', signatures: [
+        { ret: 'bool', args: [{ type: 'const std::string &', name: 'url', isRef: true, isConst: true }] },
+        { ret: 'bool', args: [{ type: 'const std::string &', name: 'url', isRef: true, isConst: true },
+            { type: 'const std::vector<std::string> &', name: 'schemes', isRef: true, isConst: true }] },
+    ] },
     unrestricted: { kind: 'func', name: 'unrestricted', signatures: [{ ret: 'void', args: [] }] },
 };
 function generate(script) {
@@ -58,12 +63,15 @@ assert.doesNotMatch(types, /DerivedResult|new_usertype<[^>]*Derived::Result>/);
 assert.doesNotMatch(types, /registry\(\)|registered\.as|\(\*lua\)\["Derived"\] = t;/);
 assert.match(types, /t\["onLoad"\] = tcx_lua_detail::eventProperty<trussc::Derived>\(&trussc::Derived::onLoad\);/);
 const funcs = generate('luagen/luagen.js');
+assert.match(funcs, /const std::vector<std::string> & schemes/);
+assert.match(funcs, /sol::as_table_t<std::vector<std::string>> schemes/);
+assert.match(funcs, /trussc::launchBrowser\(url, schemes.value\(\)\)/);
 for (const generated of [types, funcs]) {
     assert.match(generated, /#ifdef _MSC_VER\n#pragma warning\(push\)\n#pragma warning\(disable: 4996\)\n#else/);
     assert.match(generated, /#ifdef _MSC_VER\n#pragma warning\(pop\)\n#else/);
 }
 assert.match(funcs, /#if defined\(__ANDROID__\)\n\s*lua->set_function\("guarded".*\n#endif/);
-assert.match(funcs, /#endif\n\s*lua->set_function\("unrestricted"/);
+assert.match(funcs, /#endif\n\s*lua->set_function\("launchBrowser"/);
 console.log('Lua generators: resolved entry guards, inherited members, inherited TYPE omission and base inclusion PASS');
 let names = '';
 const done = new Error('names filtered');

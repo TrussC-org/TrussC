@@ -77,6 +77,19 @@ function variantsOf(args) {
     const out = [];
     for (let k = firstDefault; k <= args.length; k++) {
         out.push({ decl: decls.slice(0, k).join(', '), call: calls.slice(0, k).join(', ') });
+        // String lists accept Lua tables alongside existing vector userdata.
+        const lists = args.slice(0, k).map((a, i) => ({ a, i })).filter(({ a }) =>
+            a.type.replace(/\bconst\b|[&\s]/g, '') === 'std::vector<std::string>');
+        for (let mask = 1; mask < 2 ** lists.length; mask++) {
+            const tableDecls = decls.slice(0, k);
+            const tableCalls = calls.slice(0, k);
+            lists.forEach(({ i }, bit) => {
+                if (!(mask & (1 << bit))) return;
+                tableDecls[i] = `sol::as_table_t<std::vector<std::string>> ${calls[i]}`;
+                tableCalls[i] = `${calls[i]}.value()`;
+            });
+            out.push({ decl: tableDecls.join(', '), call: tableCalls.join(', ') });
+        }
     }
     return out;
 }

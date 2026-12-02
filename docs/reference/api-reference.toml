@@ -75093,3 +75093,30 @@ void tcApp::setup() {
 ```
 '''
 related = ["mcp::ToolArg"]
+
+["launchBrowser"]
+category = "window_system"
+keywords = ["browser", "url", "scheme", "open", "security"]
+of = ["ofLaunchBrowser"]
+description.en = "Opens a URL with the OS handler, allowing http/https by default or an explicit schemes list."
+description.ja = "URL を OS のハンドラーで開く。既定では http/https のみ許可し、スキーム一覧も指定できる。"
+description.ko = "OS 핸들러로 URL을 연다. 기본은 http/https만 허용하며 스킴 목록을 지정할 수도 있다."
+details.en = '''
+`launchBrowser(url)` allows only http and https. `launchBrowser(url, schemes)` replaces that default with the listed scheme names (case-insensitive, without ':'); an empty list allows nothing and '*' is not a wildcard. Returns true when the OS accepts the request, false otherwise. On the web it calls window.open with '_blank' and 'noopener,noreferrer'; a null result (including popup blocking) returns false. iOS and Android currently warn "not supported on this platform" and return false.
+Refusal logs logWarning("launchBrowser"). A disallowed scheme warning names the scheme and suggests passing it in the schemes list. Empty URLs, invalid or single-letter schemes, leading '-', control characters, and whitespace are always rejected, regardless of the list. Percent-encode spaces. No shell is used; Linux reaps xdg-open off the UI thread.
+Security: file: URLs, UNC paths and custom app schemes can expose local files or invoke applications, so they are not allowed by default. Only explicitly allow schemes you trust; this does not validate the destination or make an application's handler safe. UNC paths remain invalid because they have no URL scheme.
+'''
+details.ja = '''
+`launchBrowser(url)` は http と https のみ許可する。`launchBrowser(url, schemes)` は既定の許可一覧を指定したスキーム名で置き換える（大文字小文字を区別せず、':' を含めない）。空の一覧はすべて拒否し、'*' はワイルドカードではない。OS が要求を受理すると true、それ以外は false を返す。Web は window.open に '_blank' と 'noopener,noreferrer' を指定し、ポップアップ拒否などで null が返ると false。iOS と Android は現在 "not supported on this platform" を警告して false を返す。
+拒否時は logWarning("launchBrowser") を出力する。許可されていないスキームの場合は名前と一覧への追加方法を示す。空の URL、不正または１文字のスキーム、先頭の '-'、制御文字、空白は一覧に関係なく常に拒否する。空白はパーセントエンコードする。シェルは使わず、Linux の xdg-open は UI スレッド外で回収する。
+安全性: file:、UNC パス、独自アプリのスキームはローカルファイルの公開やアプリの起動につながるため、既定では許可しない。信頼できるスキームだけ明示的に許可すること。宛先の検証やハンドラーの安全性は保証しない。UNC パスは URL スキームがないため常に不正となる。
+'''
+details.ko = '''
+`launchBrowser(url)`은 http와 https만 허용한다. `launchBrowser(url, schemes)`은 기본 목록을 지정한 스킴 이름으로 대체한다(대소문자 구분 없이 ':' 제외). 빈 목록은 모두 거부하며 '*'는 와일드카드가 아니다. OS가 요청을 수락하면 true, 그 외에는 false를 반환한다. 웹은 window.open에 '_blank'와 'noopener,noreferrer'를 지정하며 팝업 차단 등으로 null이 반환되면 false이다. iOS와 Android는 현재 "not supported on this platform" 경고와 함께 false를 반환한다.
+거부 시 logWarning("launchBrowser")를 출력한다. 허용되지 않은 스킴의 경고는 스킴 이름과 목록에 추가하는 방법을 알려 준다. 빈 URL, 잘못되거나 한 글자인 스킴, 앞쪽의 '-', 제어 문자와 공백은 목록에 관계없이 항상 거부한다. 공백은 퍼센트 인코딩한다. 셸을 사용하지 않으며 Linux는 UI 스레드 밖에서 xdg-open 자식을 회수한다.
+보안: file: URL, UNC 경로와 사용자 정의 앱 스킴은 로컬 파일 노출이나 앱 실행을 유발할 수 있어 기본으로 허용하지 않는다. 신뢰하는 스킴만 명시적으로 허용한다. 목적지를 검증하거나 앱 핸들러의 안전을 보장하지 않는다. UNC 경로는 URL 스킴이 없어 항상 유효하지 않다.
+'''
+snippet = '''
+bool accepted = launchBrowser("https://trussc.org");
+bool custom = launchBrowser("vscode://x", {"file", "vscode"});
+'''

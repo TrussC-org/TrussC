@@ -529,7 +529,15 @@ void tcxLua::setTrussCGeneratedBindings(const std::shared_ptr<sol::state>& lua) 
     lua->set_function("isSuperPressed", []() { return trussc::isSuperPressed(); });
     lua->set_function("isWindowOccluded", []() { return trussc::isWindowOccluded(); });
     lua->set_function("joinPath", [](const fs::path & dir, const fs::path & file) { return trussc::joinPath(dir, file); });
-    lua->set_function("joinString", [](const std::vector<std::string> & stringElements, const std::string & delimiter) { return trussc::joinString(stringElements, delimiter); });
+    lua->set_function("joinString", sol::overload(
+        [](const std::vector<std::string> & stringElements, const std::string & delimiter) { return trussc::joinString(stringElements, delimiter); },
+        [](sol::as_table_t<std::vector<std::string>> stringElements, const std::string & delimiter) { return trussc::joinString(stringElements.value(), delimiter); }
+    ));
+    lua->set_function("launchBrowser", sol::overload(
+        [](const std::string & url) { return trussc::launchBrowser(url); },
+        [](const std::string & url, const std::vector<std::string> & schemes) { return trussc::launchBrowser(url, schemes); },
+        [](const std::string & url, sol::as_table_t<std::vector<std::string>> schemes) { return trussc::launchBrowser(url, schemes.value()); }
+    ));
     lua->set_function("lerp", [](float a, float b, float t) { return std::lerp(a, b, t); });
     lua->set_function("linearToSrgb", [](float x) { return trussc::linearToSrgb(x); });
     lua->set_function("listDirectory", [](const fs::path & path) { return trussc::listDirectory(path); });
@@ -546,12 +554,14 @@ void tcxLua::setTrussCGeneratedBindings(const std::shared_ptr<sol::state>& lua) 
         [](const std::string & title, const std::string & message) { return trussc::loadDialog(title, message); },
         [](const std::string & title, const std::string & message, const fs::path & defaultPath) { return trussc::loadDialog(title, message, defaultPath); },
         [](const std::string & title, const std::string & message, const fs::path & defaultPath, bool folderSelection) { return trussc::loadDialog(title, message, defaultPath, folderSelection); },
-        [](const std::string & title, const std::string & message, const fs::path & defaultPath, bool folderSelection, const std::vector<std::string> & extensions) { return trussc::loadDialog(title, message, defaultPath, folderSelection, extensions); }
+        [](const std::string & title, const std::string & message, const fs::path & defaultPath, bool folderSelection, const std::vector<std::string> & extensions) { return trussc::loadDialog(title, message, defaultPath, folderSelection, extensions); },
+        [](const std::string & title, const std::string & message, const fs::path & defaultPath, bool folderSelection, sol::as_table_t<std::vector<std::string>> extensions) { return trussc::loadDialog(title, message, defaultPath, folderSelection, extensions.value()); }
     ));
 #endif
     lua->set_function("loadDialogAsync", sol::overload(
         [](const std::string & title, const std::string & message, const fs::path & defaultPath, bool folderSelection, std::function<void (const FileDialogResult &)> callback) { return trussc::loadDialogAsync(title, message, defaultPath, folderSelection, callback); },
-        [](const std::string & title, const std::string & message, const fs::path & defaultPath, bool folderSelection, const std::vector<std::string> & extensions, std::function<void (const FileDialogResult &)> callback) { return trussc::loadDialogAsync(title, message, defaultPath, folderSelection, extensions, callback); }
+        [](const std::string & title, const std::string & message, const fs::path & defaultPath, bool folderSelection, const std::vector<std::string> & extensions, std::function<void (const FileDialogResult &)> callback) { return trussc::loadDialogAsync(title, message, defaultPath, folderSelection, extensions, callback); },
+        [](const std::string & title, const std::string & message, const fs::path & defaultPath, bool folderSelection, sol::as_table_t<std::vector<std::string>> extensions, std::function<void (const FileDialogResult &)> callback) { return trussc::loadDialogAsync(title, message, defaultPath, folderSelection, extensions.value(), callback); }
     ));
     lua->set_function("loadErrorName", [](trussc::LoadError e) { return trussc::loadErrorName(e); });
     lua->set_function("loadJson", [](const fs::path & path) { return trussc::loadJson(path); });
@@ -693,12 +703,14 @@ void tcxLua::setTrussCGeneratedBindings(const std::shared_ptr<sol::state>& lua) 
         [](const std::string & title, const std::string & message) { return trussc::saveDialog(title, message); },
         [](const std::string & title, const std::string & message, const fs::path & defaultPath) { return trussc::saveDialog(title, message, defaultPath); },
         [](const std::string & title, const std::string & message, const fs::path & defaultPath, const fs::path & defaultName) { return trussc::saveDialog(title, message, defaultPath, defaultName); },
-        [](const std::string & title, const std::string & message, const fs::path & defaultPath, const fs::path & defaultName, const std::vector<std::string> & extensions) { return trussc::saveDialog(title, message, defaultPath, defaultName, extensions); }
+        [](const std::string & title, const std::string & message, const fs::path & defaultPath, const fs::path & defaultName, const std::vector<std::string> & extensions) { return trussc::saveDialog(title, message, defaultPath, defaultName, extensions); },
+        [](const std::string & title, const std::string & message, const fs::path & defaultPath, const fs::path & defaultName, sol::as_table_t<std::vector<std::string>> extensions) { return trussc::saveDialog(title, message, defaultPath, defaultName, extensions.value()); }
     ));
 #endif
     lua->set_function("saveDialogAsync", sol::overload(
         [](const std::string & title, const std::string & message, const fs::path & defaultPath, const fs::path & defaultName, std::function<void (const FileDialogResult &)> callback) { return trussc::saveDialogAsync(title, message, defaultPath, defaultName, callback); },
-        [](const std::string & title, const std::string & message, const fs::path & defaultPath, const fs::path & defaultName, const std::vector<std::string> & extensions, std::function<void (const FileDialogResult &)> callback) { return trussc::saveDialogAsync(title, message, defaultPath, defaultName, extensions, callback); }
+        [](const std::string & title, const std::string & message, const fs::path & defaultPath, const fs::path & defaultName, const std::vector<std::string> & extensions, std::function<void (const FileDialogResult &)> callback) { return trussc::saveDialogAsync(title, message, defaultPath, defaultName, extensions, callback); },
+        [](const std::string & title, const std::string & message, const fs::path & defaultPath, const fs::path & defaultName, sol::as_table_t<std::vector<std::string>> extensions, std::function<void (const FileDialogResult &)> callback) { return trussc::saveDialogAsync(title, message, defaultPath, defaultName, extensions.value(), callback); }
     ));
     lua->set_function("saveJson", sol::overload(
         [](const trussc::Json & j, const fs::path & path) { return trussc::saveJson(j, path); },
