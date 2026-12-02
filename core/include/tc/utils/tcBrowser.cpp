@@ -2,6 +2,10 @@
 #include "tc/utils/internal/tcBrowser.h"
 #include "tc/utils/tcLog.h"
 
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+
 namespace trussc {
 
 bool launchBrowser(const std::string& url) {
@@ -15,7 +19,10 @@ bool launchBrowser(const std::string& url, const std::vector<std::string>& schem
         return false;
     }
     if (!internal::openBrowserUrl(url)) {
+        // Mobile stubs already log the platform-specific reason.
+#if !defined(__ANDROID__) && !(defined(__APPLE__) && TARGET_OS_IPHONE)
         logWarning("launchBrowser") << "Platform did not accept the URL request";
+#endif
         return false;
     }
     return true;

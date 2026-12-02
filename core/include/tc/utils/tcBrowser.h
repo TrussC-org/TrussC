@@ -1,5 +1,7 @@
 #pragma once
 
+#include "tc/utils/tcAnnotations.h"
+
 #include <string>
 #include <vector>
 
@@ -10,7 +12,7 @@ namespace trussc {
 bool launchBrowser(const std::string& url);
 
 // Scheme names are case-insensitive and omit ':'. There is no wildcard.
-bool launchBrowser(const std::string& url, const std::vector<std::string>& schemes);
+TC_LUA_SKIP bool launchBrowser(const std::string& url, const std::vector<std::string>& schemes);
 
 } // namespace trussc
 

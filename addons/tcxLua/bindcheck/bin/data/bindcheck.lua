@@ -95,12 +95,6 @@ try("fract(3.25)==0.25",      function() return approx(fract(3.25), 0.25) end)
 try("launchBrowser rejects file by default", function()
     return launchBrowser("file:///x") == false
 end)
-try("launchBrowser explicit schemes replace defaults", function()
-    return launchBrowser("https://x", {"file", "vscode"}) == false
-end)
-try("launchBrowser explicit schemes preserve validation", function()
-    return launchBrowser("file:///two words", {"file"}) == false
-end)
 
 -- Vec2 usertype construction + arithmetic
 try("Vec2 ctor + add",        function()
