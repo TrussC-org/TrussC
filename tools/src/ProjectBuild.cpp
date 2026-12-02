@@ -183,6 +183,15 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
         return 1;
     }
 
+    if (targetPreset == "web" || targetPreset == "android" || targetPreset == "ios")
+        ensureTargetEnvironment(input.cancel);
+#ifndef __APPLE__
+    if (targetPreset == "ios") {
+        err << "Error: iOS builds require macOS.\n";
+        return 1;
+    }
+#endif
+
     // Reject absent targets before any update can rewrite an existing project.
     string cmakeListsPath = projectPath + "/CMakeLists.txt";
     string presetsFile = projectPath + "/CMakePresets.json";
@@ -611,6 +620,27 @@ Result build(const BuildInput& input, const LogCallback& callback) {
         result.success = result.exitCode == 0 && !result.stopped;
         if (result.success) {
             result.failureReason.clear();
+            if (input.targetPreset == "ios" && !input.dryRun) {
+                const fs::path project = input.update.projectPath.empty() ? detectProjectRoot() : input.update.projectPath;
+                const string name = sanitizeProjectName(fs::canonical(project).filename().string());
+                const fs::path xcode = project / ProjectGenerator::buildDirForPreset("ios") / (name + ".xcodeproj");
+                result.artifact = fs::absolute(xcode).string();
+                result.message = "Xcode project: " + result.artifact;
+                // Xcode chooses a configuration/SDK-specific app directory.
+                error_code error;
+                const auto root = project / ProjectGenerator::buildDirForPreset("ios");
+                for (fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, error), end;
+                     it != end && !error; it.increment(error)) {
+                    if (it->path().extension() == ".app") {
+                        result.artifact = fs::absolute(it->path()).string();
+                        result.message += "\niOS app: " + result.artifact;
+                        it.disable_recursion_pending();
+                    } else if (it->path().extension() == ".xcodeproj") {
+                        it.disable_recursion_pending();
+                    }
+                }
+                log(result.message + "\n", MessageKind::Output);
+            }
             if (!input.dryRun) {
                 try { recordSuccessfulBuild(advice); }
                 catch (const exception& error) { log(error.what(), MessageKind::Warning); }

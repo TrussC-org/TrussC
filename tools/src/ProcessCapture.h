@@ -54,6 +54,11 @@ struct ProcessOptions {
     FILE* stderrFile = nullptr;
     const bool* outputLimitExceeded = nullptr; // Legacy bounded archive reader.
 };
+// Resolve executable files without a shell. Empty means unavailable.
+std::string findExecutable(const std::string& program);
+// Recover missing cross-target variables once from the login shell, without logging values.
+void ensureTargetEnvironment(CancelHandle* cancel = nullptr);
+
 struct ProcessResult {
     int exitCode = -1;
     bool stopped = false;

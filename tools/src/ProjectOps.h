@@ -68,13 +68,17 @@ struct BuildInput {
     BuildOutputFilter::ProgressCallback progress;
 };
 
+enum class RunTarget { Native, Web, Android };
+
 class RunMonitor;
 struct RunInput {
     std::shared_ptr<RunMonitor> monitor; // Optional tools-layer GUI monitor.
-    BuildInput build; // Native desktop settings; run() supplies cancellation for both phases.
+    BuildInput build; // run() supplies cancellation for build and launch.
+    RunTarget target = RunTarget::Native;
+    std::string host = "127.0.0.1"; // Web server bind address; --host without a value uses 0.0.0.0.
     std::string session; // Linux display session: empty, "x11", or "labwc".
     // Session startup and teardown are not covered by CancelHandle Stop, and the GUI does not let users pick a session (the session path is only for starting a display server on devices like a Raspberry Pi).
-    bool inheritOutput = false; // CLI apps keep their terminal streams.
+    bool inheritOutput = false; // Native CLI apps keep their terminal streams.
 };
 
 // Native distribution settings. Front ends supply interactive --init prompts.
@@ -108,6 +112,9 @@ struct Result {
     UpdateAdvice updateAdvice;
     bool success = false;
     bool stopped = false;
+    bool builtOnly = false; // Successful build without an available Android deployment.
+    std::string artifact; // APK, or iOS app/Xcode project.
+    std::string message; // Presentable successful-operation detail.
     int exitCode = 1;
     std::string failureReason;
     // Original final error when a separately logged spawn diagnostic enriches
@@ -122,7 +129,8 @@ Result useLocal(const UseLocalInput& input, const LogCallback& log = {});
 Result update(const UpdateInput& input, const LogCallback& log = {});
 Result build(const BuildInput& input, const LogCallback& log = {});
 // Supplying a cancel handle isolates the build and app process groups/jobs.
-// StillRunning on that handle asks the caller to confirm forceStop().
+// Native StillRunning asks the caller to confirm forceStop(). Web Stop ends
+// the server tree; Android Stop force-stops the app and ends logcat.
 Result run(const RunInput& input, const LogCallback& log = {}, CancelHandle* cancel = nullptr);
 // Where a GUI run (captured output) writes the app's output: next to build.log in
 // the native build folder; the CLI writes none.
@@ -132,6 +140,9 @@ void collectAddonDependencies(const std::string& root, const std::string& name,
     std::set<std::string>& seen, std::vector<std::string>& out);
 std::vector<std::pair<std::string, std::filesystem::path>> projectAddonDirs(
     const std::string& project, const std::string& root);
+// Pure Android metadata helpers, also usable by front ends and tests.
+std::vector<std::string> parseAndroidDevices(const std::string& output);
+std::string androidPackageName(const std::string& projectName);
 std::string findCMake();
 // Windows: when cmake is not on PATH, prepend the newest Visual Studio's bundled
 // cmake bin dir to this process's PATH (inherited by every child). Call once at

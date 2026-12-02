@@ -7,6 +7,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
+#include <filesystem>
+#include <mutex>
+#include <sstream>
 
 #ifdef _WIN32
 #include "BuildSetup.h"   // quoteWindowsArgument
@@ -17,6 +20,7 @@
 #else
 #include <fcntl.h>
 #include <poll.h>
+#include <pwd.h>
 #include <signal.h>
 #include <spawn.h>
 #include <sys/wait.h>
@@ -33,6 +37,104 @@ static void spawnDiagnostic(const string& message) {
 }
 
 namespace projectOps {
+string findExecutable(const string& program) {
+    namespace fs = std::filesystem;
+    auto usable = [](const fs::path& path) {
+        error_code error;
+        if (!fs::is_regular_file(path, error)) return false;
+#ifdef _WIN32
+        return true;
+#else
+        return access(path.c_str(), X_OK) == 0;
+#endif
+    };
+    vector<string> extensions{""};
+#ifdef _WIN32
+    if (fs::path(program).extension().empty()) extensions = {".exe", ".cmd", ".bat", ".com"};
+    constexpr char separator = ';';
+#else
+    constexpr char separator = ':';
+#endif
+    vector<fs::path> directories;
+    if (fs::path(program).has_parent_path()) directories.push_back({});
+    else if (const char* path = getenv("PATH")) {
+        istringstream stream(path);
+        string directory;
+        while (getline(stream, directory, separator)) {
+#ifdef _WIN32
+            if (directory.size() >= 2 && directory.front() == '"' && directory.back() == '"')
+                directory = directory.substr(1, directory.size() - 2);
+#endif
+            directories.emplace_back(directory.empty() ? "." : directory);
+        }
+    }
+    for (const auto& directory : directories) {
+        for (const auto& extension : extensions) {
+            const fs::path candidate = directory / (program + extension);
+            if (usable(candidate)) return fs::absolute(candidate).string();
+        }
+    }
+    return {};
+}
+
+void ensureTargetEnvironment(CancelHandle* cancel) {
+#ifndef _WIN32
+    static mutex environmentMutex;
+    static bool attempted = false;
+    lock_guard<mutex> lock(environmentMutex);
+    if (attempted || (cancel && cancel->stopRequested())) return;
+    const vector<string> names = {"EMSDK", "ANDROID_HOME", "ANDROID_SDK_ROOT", "JAVA_HOME", "PATH"};
+    bool missing = false;
+    for (const auto& name : names) {
+        const char* value = getenv(name.c_str());
+        missing |= !value || !*value;
+    }
+    if (!missing) return;
+    attempted = true;
+    const char* shellValue = getenv("SHELL");
+    string shell = shellValue ? shellValue : "";
+    if (shell.empty()) {
+        const auto* login = getpwuid(getuid());
+        if (login && login->pw_shell) shell = login->pw_shell;
+    }
+    if (shell.empty()) return;
+    ProcessOptions options;
+    options.cancel = cancel;
+    options.timeout = chrono::seconds(5);
+    string output;
+    // Fixed shell text only; no project paths or caller-provided commands.
+    ScopedDiagnostics quiet({});
+    const auto child = runProcess({shell, "-lc",
+        R"(printf '\0'; printf '%s\0' "$EMSDK" "$ANDROID_HOME" "$ANDROID_SDK_ROOT" "$JAVA_HOME" "$PATH")"},
+        [&](const char* data, size_t size) {
+            if (output.size() + size <= 1024 * 1024) output.append(data, size);
+        }, options);
+    if (child.exitCode != 0 || child.stopped) return;
+    vector<string> values;
+    // Ignore login-shell banners before our leading NUL marker.
+    const size_t marker = output.find('\0');
+    if (marker == string::npos) return;
+    size_t start = marker + 1;
+    for (size_t end = output.find('\0', start); end != string::npos; end = output.find('\0', start)) {
+        values.push_back(output.substr(start, end - start));
+        start = end + 1;
+    }
+    if (values.size() != names.size()) return;
+    for (size_t i = 0; i < names.size(); ++i) {
+        const char* current = getenv(names[i].c_str());
+        if (values[i].empty()) continue;
+        if (names[i] == "PATH" && current && *current) {
+            const string combined = values[i] + ":" + current;
+            setenv("PATH", combined.c_str(), 1);
+        } else if (!current || !*current) {
+            setenv(names[i].c_str(), values[i].c_str(), 1);
+        }
+    }
+#else
+    (void)cancel;
+#endif
+}
+
 struct ProcessRunner {
     static void state(CancelHandle* handle, ProcessState value) {
         if (handle) handle->state_ = value;

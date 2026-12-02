@@ -11,6 +11,21 @@
 #include <random>
 #include <sstream>
 #include <stdexcept>
+#include <algorithm>
+#include <chrono>
+#include <thread>
+#include <regex>
+#ifdef _WIN32
+#include <winsock2.h>
+#include <iphlpapi.h>
+#include <ws2tcpip.h>
+#pragma comment(lib, "iphlpapi.lib")
+#pragma comment(lib, "ws2_32.lib")
+#else
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <arpa/inet.h>
+#endif
 #ifdef __linux__
 #include <cerrno>
 #include <chrono>
@@ -195,7 +210,375 @@ static ProcessResult launchDisplaySession(const string& session, const string& b
 }
 #endif
 
+vector<string> parseAndroidDevices(const string& output) {
+    vector<string> devices;
+    istringstream lines(output);
+    string line;
+    while (getline(lines, line)) {
+        istringstream fields(line);
+        string serial;
+        string state;
+        if (fields >> serial >> state && state == "device") devices.push_back(serial);
+    }
+    return devices;
+}
+
+string androidPackageName(const string& projectName) {
+    string name = projectName;
+    for (char& ch : name) {
+        if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+            (ch >= '0' && ch <= '9') || ch == '_')) ch = '_';
+    }
+    if (!name.empty() && name[0] >= '0' && name[0] <= '9') name = "app" + name;
+    return "com.trussc." + name;
+}
+
+static string androidTool(const string& name, bool buildTools = false) {
+    for (const char* variable : {"ANDROID_HOME", "ANDROID_SDK_ROOT"}) {
+        const char* value = getenv(variable);
+        if (!value || !*value) continue;
+        const fs::path sdk(value);
+        if (!buildTools) {
+            const auto tool = findExecutable((sdk / "platform-tools" / name).string());
+            if (!tool.empty()) return tool;
+        } else {
+            vector<fs::path> versions;
+            error_code error;
+            for (const auto& entry : fs::directory_iterator(sdk / "build-tools", error))
+                if (entry.is_directory()) versions.push_back(entry.path());
+            sort(versions.rbegin(), versions.rend());
+            for (const auto& version : versions) {
+                const auto tool = findExecutable((version / name).string());
+                if (!tool.empty()) return tool;
+            }
+        }
+    }
+    return findExecutable(name);
+}
+
+static vector<string> webAddresses(const string& host) {
+    if (host == "localhost" || host == "::1" || host.compare(0, 4, "127.") == 0) return {};
+    if (host != "0.0.0.0" && host != "::") return {host};
+    vector<string> addresses;
+#ifdef _WIN32
+    ULONG size = 16384;
+    vector<unsigned char> storage(size);
+    auto* adapters = reinterpret_cast<IP_ADAPTER_ADDRESSES*>(storage.data());
+    ULONG status = GetAdaptersAddresses(AF_UNSPEC, 0, nullptr, adapters, &size);
+    if (status == ERROR_BUFFER_OVERFLOW) {
+        storage.resize(size);
+        adapters = reinterpret_cast<IP_ADAPTER_ADDRESSES*>(storage.data());
+        status = GetAdaptersAddresses(AF_UNSPEC, 0, nullptr, adapters, &size);
+    }
+    if (status != NO_ERROR) return addresses;
+    for (auto* adapter = adapters; adapter; adapter = adapter->Next) {
+        if (adapter->OperStatus != IfOperStatusUp || adapter->IfType == IF_TYPE_SOFTWARE_LOOPBACK) continue;
+        for (auto* item = adapter->FirstUnicastAddress; item; item = item->Next) {
+            const auto* address = item->Address.lpSockaddr;
+#else
+    ifaddrs* interfaces = nullptr;
+    if (getifaddrs(&interfaces) != 0) return addresses;
+    for (auto* item = interfaces; item; item = item->ifa_next) {
+        if (!(item->ifa_flags & IFF_UP) || (item->ifa_flags & IFF_LOOPBACK)) continue;
+        const auto* address = item->ifa_addr;
+#endif
+        if (!address || address->sa_family != (host == "::" ? AF_INET6 : AF_INET)) continue;
+        char text[INET6_ADDRSTRLEN] = {};
+        const void* bytes = address->sa_family == AF_INET
+            ? static_cast<const void*>(&reinterpret_cast<const sockaddr_in*>(address)->sin_addr)
+            : static_cast<const void*>(&reinterpret_cast<const sockaddr_in6*>(address)->sin6_addr);
+        if (!inet_ntop(address->sa_family, bytes, text, sizeof(text))) continue;
+        const string value(text);
+        if (value.compare(0, 8, "169.254.") == 0) continue;
+        if (address->sa_family == AF_INET6) {
+            const auto* octets = static_cast<const unsigned char*>(bytes);
+            if (octets[0] == 0xfe && (octets[1] & 0xc0) == 0x80) continue;
+        }
+        addresses.push_back(value);
+    }
+#ifdef _WIN32
+    }
+#else
+    freeifaddrs(interfaces);
+#endif
+    return addresses;
+}
+
+static void runWeb(const RunInput& input, const string& project, const string& name,
+    Result& result, const LogCallback& emit, CancelHandle* cancel) {
+    const auto html = (fs::path(project) / "bin" / (name + ".html")).string();
+    if (!fs::exists(html)) throw runtime_error("built HTML not found at " + html);
+    emit("Launching web server for " + html + " ...\n", MessageKind::Output);
+    const auto emrun = findExecutable("emrun");
+    const int port = emrun.empty() ? 8000 : 6931;
+    const string url = "http://localhost:8000/" + name + ".html";
+    string browserHost = input.host == "0.0.0.0" || input.host == "::" ? "localhost" : input.host;
+    if (browserHost.find(':') != string::npos) browserHost = "[" + browserHost + "]";
+    const string browserUrl = "http://" + browserHost + ":8000/" + name + ".html";
+    if (emrun.empty()) {
+        emit("emrun not found, using python3 http.server ...\n", MessageKind::Output);
+        emit("Open " + url + " in your browser.\n", MessageKind::Output);
+    }
+    for (auto address : webAddresses(input.host)) {
+        if (address.find(':') != string::npos) address = "[" + address + "]";
+        emit("Network: http://" + address + ":" + to_string(port) + "/" + name + ".html\n", MessageKind::Output);
+    }
+    ProcessOptions options;
+    options.cancel = cancel;
+    options.hideConsole = true;
+    options.started = [&] {
+        if (input.build.phase) input.build.phase(OperationPhase::Running);
+    };
+    CancelHandle openerCancel;
+    std::jthread opener;
+    if (emrun.empty()) {
+        // Give http.server time to bind before asking the desktop to open it.
+        opener = std::jthread([&](std::stop_token stop) {
+            for (int i = 0; i < 5 && !openerCancel.stopRequested() && !stop.stop_requested(); ++i)
+                this_thread::sleep_for(chrono::milliseconds(100));
+            if (stop.stop_requested() || openerCancel.stopRequested() || (cancel && cancel->stopRequested())) return;
+            ProcessOptions openOptions;
+            openOptions.cancel = &openerCancel;
+            openOptions.timeout = chrono::seconds(5);
+            openOptions.hideConsole = true;
+            ScopedDiagnostics quiet({});
+#ifdef __APPLE__
+            runProcess({"open", browserUrl}, {}, openOptions);
+#elif defined(_WIN32)
+            runProcess({"rundll32.exe", "url.dll,FileProtocolHandler", browserUrl}, {}, openOptions);
+#else
+            runProcess({"xdg-open", browserUrl}, {}, openOptions);
+#endif
+        });
+    }
+    // A server must always terminate its whole group/job on Stop, even if it
+    // ignores the first termination request. Native apps keep their confirmation policy.
+    atomic<bool> finished{false};
+    jthread stopper([&](stop_token stop) {
+        while (!finished && !stop.stop_requested()) {
+            if (cancel && cancel->stopRequested()) {
+                cancel->forceStop();
+                break;
+            }
+            this_thread::sleep_for(chrono::milliseconds(50));
+        }
+    });
+    const vector<string> command = emrun.empty()
+        ? vector<string>{"python3", "-m", "http.server", "8000", "--bind", input.host, "-d", (fs::path(project) / "bin").string()}
+        : vector<string>{emrun, "--hostname", input.host, html};
+    const auto child = runProcess(command, [&](const char* data, size_t size) {
+        emit(string(data, size), MessageKind::Output);
+    }, options);
+    finished = true;
+    stopper.join();
+    openerCancel.forceStop();
+    if (opener.joinable()) opener.join();
+    result.stopped = child.stopped;
+    result.exitCode = child.exitCode;
+    result.success = child.exitCode == 0 && !child.stopped;
+}
+
+static void runAndroid(const RunInput& input, const string& project, const string& name,
+    Result& result, const LogCallback& emit, CancelHandle* cancel) {
+    const string apk = (fs::path(project) / "bin/android" / (name + ".apk")).string();
+    result.artifact = apk;
+    if (!fs::is_regular_file(apk)) throw runtime_error("built APK not found at " + apk);
+    const string adb = androidTool("adb");
+    auto builtOnly = [&](const string& reason) {
+        result.builtOnly = true;
+        result.success = true;
+        result.exitCode = 0;
+        result.message = reason + " — built " + apk;
+        emit(result.message + "\n", MessageKind::Output);
+    };
+    if (adb.empty()) {
+        builtOnly("adb not found");
+        return;
+    }
+    auto command = [&](const vector<string>& argv, string& output, bool logOutput = false,
+                       CancelHandle* handle = nullptr) {
+        ProcessOptions options;
+        options.cancel = handle ? handle : cancel;
+        options.timeout = chrono::seconds(30);
+        options.hideConsole = true;
+        return runProcess(argv, [&](const char* data, size_t size) {
+            if (output.size() + size <= 2 * 1024 * 1024) output.append(data, size);
+            if (logOutput) emit(string(data, size), MessageKind::Output);
+        }, options);
+    };
+    string output;
+    auto checked = [&](const vector<string>& argv) {
+        output.clear();
+        const auto child = command(argv, output, true);
+        if (child.stopped || child.exitCode != 0)
+            throw runtime_error(child.stopped ? "Run stopped" : "Android command failed (exit code " + to_string(child.exitCode) + ").");
+    };
+    checked({adb, "devices"});
+    const auto devices = parseAndroidDevices(output);
+    if (devices.empty()) {
+        builtOnly("No Android device connected");
+        return;
+    }
+    const char* serialEnv = getenv("ANDROID_SERIAL");
+    string serial = serialEnv ? serialEnv : "";
+    if (devices.size() > 1 && serial.empty()) {
+        string serials;
+        for (const auto& device : devices) serials += (serials.empty() ? "" : ", ") + device;
+        throw runtime_error("Several Android devices connected; set ANDROID_SERIAL to one of: " + serials);
+    }
+    if (serial.empty()) serial = devices.front();
+    vector<string> prefix{adb, "-s", serial};
+    auto args = [&](initializer_list<string> tail) {
+        auto argv = prefix;
+        argv.insert(argv.end(), tail.begin(), tail.end());
+        return argv;
+    };
+    checked(args({"install", "-r", apk}));
+    string package;
+    for (const char* toolName : {"aapt", "aapt2"}) {
+        const auto tool = androidTool(toolName, true);
+        if (tool.empty()) continue;
+        output.clear();
+        const auto child = command({tool, "dump", toolName == string("aapt") ? "badging" : "packagename", apk}, output);
+        if (child.exitCode != 0 || child.stopped) continue;
+        smatch match;
+        if (regex_search(output, match, regex("package: name='([^']+)'"))) package = match[1];
+        else if (toolName == string("aapt2")) {
+            istringstream words(output);
+            words >> package;
+        }
+        if (!package.empty()) break;
+    }
+    if (package.empty()) {
+        const auto manifest = fs::path(project) / ProjectGenerator::buildDirForPreset("android") / "AndroidManifest.xml";
+        ifstream file(manifest, ios::binary);
+        string text(1024 * 1024, '\0');
+        file.read(text.data(), static_cast<streamsize>(text.size()));
+        text.resize(static_cast<size_t>(file.gcount()));
+        smatch match;
+        if (regex_search(text, match, regex("package\\s*=\\s*[\"']([^\"']+)[\"']"))) package = match[1];
+    }
+    if (package.empty()) package = androidPackageName(name);
+    // monkey resolves the APK's launcher activity, including custom manifests;
+    // guessing NativeActivity or assuming an activity class would break them.
+    try {
+        checked(args({"shell", "monkey", "-p", package, "-c", "android.intent.category.LAUNCHER", "1"}));
+        string pid;
+        for (int attempt = 0; attempt < 20; ++attempt) {
+            output.clear();
+            const auto child = command(args({"shell", "pidof", "-s", package}), output);
+            istringstream words(output);
+            words >> pid;
+            if (child.exitCode == 0 && !pid.empty() && pid.find_first_not_of("0123456789") == string::npos) break;
+            pid.clear();
+            if (cancel && cancel->stopRequested()) throw runtime_error("Run stopped");
+            this_thread::sleep_for(chrono::milliseconds(100));
+        }
+        if (pid.empty()) throw runtime_error("Android app did not start: " + package);
+        if (input.build.phase) input.build.phase(OperationPhase::Running);
+        CancelHandle logsCancel;
+        atomic<bool> finished{false};
+        atomic<bool> appExited{false};
+        jthread monitor([&](stop_token stop) {
+            while (!finished && !stop.stop_requested()) {
+                if (cancel && cancel->stopRequested()) {
+                    logsCancel.forceStop();
+                    break;
+                }
+                string current;
+                const auto child = command(args({"shell", "pidof", "-s", package}), current);
+                istringstream words(current);
+                string currentPid;
+                words >> currentPid;
+                if (!child.stopped && ((child.exitCode == 1 && currentPid.empty()) ||
+                    (child.exitCode == 0 && currentPid != pid))) {
+                    appExited = true;
+                    logsCancel.forceStop();
+                    break;
+                }
+                for (int i = 0; i < 5 && !finished; ++i)
+                    this_thread::sleep_for(chrono::milliseconds(100));
+            }
+        });
+        ProcessOptions options;
+        options.cancel = &logsCancel;
+        options.hideConsole = true;
+        const auto child = runProcess(args({"logcat", "--pid=" + pid}), [&](const char* data, size_t size) {
+            emit(string(data, size), MessageKind::Output);
+        }, options);
+        finished = true;
+        monitor.join();
+        result.stopped = cancel && cancel->stopRequested();
+        result.exitCode = appExited ? 0 : child.exitCode;
+        result.success = !result.stopped && (appExited || child.exitCode == 0);
+    } catch (...) {
+        // Cleanup commands must run even when the operation handle is cancelled.
+        CancelHandle cleanup;
+        output.clear();
+        command(args({"shell", "am", "force-stop", package}), output, false, &cleanup);
+        throw;
+    }
+    if (result.stopped) {
+        CancelHandle cleanup;
+        output.clear();
+        command(args({"shell", "am", "force-stop", package}), output, false, &cleanup);
+    }
+}
+
+static Result runTarget(const RunInput& input, const LogCallback& callback, CancelHandle* cancel) {
+    Result result;
+    CancelHandle localCancel;
+    if (!cancel) cancel = input.build.cancel ? input.build.cancel : &localCancel;
+    deque<string> retained;
+    size_t bytes = 0;
+    auto emit = [&](const string& text, MessageKind kind) {
+        constexpr size_t budget = 2 * 1024 * 1024;
+        retained.push_back(text.size() > budget ? text.substr(text.size() - budget) : text);
+        bytes += retained.back().size();
+        while (bytes > budget || retained.size() > 32768) {
+            bytes -= retained.front().size();
+            retained.pop_front();
+        }
+        if (kind == MessageKind::ErrorOutput) result.failureReason += text;
+        if (callback) callback(text, kind);
+    };
+    ScopedDiagnostics diagnostics(emit);
+    try {
+        ensureTargetEnvironment(cancel);
+        if (cancel->stopRequested()) throw runtime_error("Run stopped");
+        if (input.target == RunTarget::Web && ProjectGenerator::detectEmscriptenToolchain().empty())
+            throw runtime_error("Emscripten not found (EMSDK is not set and emcc is not on PATH)");
+        auto buildInput = input.build;
+        buildInput.targetPreset = input.target == RunTarget::Web ? "web" : "android";
+        buildInput.cancel = cancel;
+        const string project = buildInput.update.projectPath.empty() ? detectProjectRoot() : buildInput.update.projectPath;
+        if (project.empty()) throw runtime_error("not inside a TrussC project.");
+        buildInput.update.projectPath = fs::absolute(project).string();
+        result = build(buildInput, emit);
+        if (result.success) {
+            result.success = false;
+            result.exitCode = 1;
+            emit("\n", MessageKind::Output);
+            if (input.build.phase) input.build.phase(OperationPhase::Starting);
+            const string name = sanitizeProjectName(fs::canonical(project).filename().string());
+            if (input.target == RunTarget::Web) runWeb(input, buildInput.update.projectPath, name, result, emit, cancel);
+            else runAndroid(input, buildInput.update.projectPath, name, result, emit, cancel);
+        }
+    } catch (const exception& error) {
+        result.success = false;
+        result.exitCode = 1;
+        emit(string(error.what()) + "\n", MessageKind::ErrorOutput);
+    }
+    result.stopped |= cancel->stopRequested();
+    if (result.stopped) result.success = false;
+    if (!result.success && result.failureReason.empty())
+        result.failureReason = result.stopped ? "Run stopped" : "Run failed (exit code " + to_string(result.exitCode) + ").";
+    result.logLines.assign(retained.begin(), retained.end());
+    return result;
+}
+
 Result run(const RunInput& input, const LogCallback& callback, CancelHandle* cancel) {
+    if (input.target != RunTarget::Native) return runTarget(input, callback, cancel);
     Result result;
     // Bound (app-controlled output): retain at most 2 MiB and 32768 entries, including the truncation notice.
     constexpr size_t maxLogBytes = 2 * 1024 * 1024, maxLogEntries = 32768;

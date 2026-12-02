@@ -38,10 +38,22 @@ void removeBuildDirectory(const fs::path& path) { fs::remove_all(path); }
 int main(int argc, char** argv) {
     if (argc < 3) return 2;
     std::string mode = argv[1];
+    if (mode == "android-devices") {
+        std::cout << tc::Json(projectOps::parseAndroidDevices(argv[2]));
+        return 0;
+    }
+    if (mode == "android-package") {
+        std::cout << projectOps::androidPackageName(argv[2]);
+        return 0;
+    }
     const bool distOperation = mode == "dist" || mode.starts_with("dist-");
     if (mode.starts_with("dist-")) mode.erase(0, 5);
     const bool runOperation = mode == "run" || mode.starts_with("run-");
     if (mode.starts_with("run-")) mode.erase(0, 4);
+    const bool androidRun = mode == "android" || mode.starts_with("android-");
+    const bool webRun = mode == "web" || mode.starts_with("web-");
+    if (mode.starts_with("android-")) mode.erase(0, 8);
+    if (mode.starts_with("web-")) mode.erase(0, 4);
 #if defined(__linux__)
     if (mode == "force" || mode == "force-orphan" || mode == "installer-force") prctl(PR_SET_CHILD_SUBREAPER, 1);
 #endif
@@ -58,6 +70,7 @@ int main(int argc, char** argv) {
         input.update.projectPath = argv[2];
         input.cancel = &cancel;
         input.jobs = 1;
+        if (mode == "ios") input.targetPreset = "ios";
         input.verbose = true;
         input.phase = [&](projectOps::OperationPhase phase) { phases.push_back(static_cast<int>(phase)); };
         input.progress = [&](const BuildOutputFilter::Progress& value) {
@@ -89,7 +102,10 @@ int main(int argc, char** argv) {
         if (runOperation) {
             projectOps::RunInput runInput;
             runInput.build = input;
+            if (androidRun) runInput.target = projectOps::RunTarget::Android;
+            if (webRun) runInput.target = projectOps::RunTarget::Web;
             if (argc > 4) runInput.session = argv[4];
+            if (argc > 5) runInput.host = argv[5];
             return projectOps::run(runInput, log, &cancel);
         }
         return projectOps::build(input, log);
@@ -136,7 +152,7 @@ int main(int argc, char** argv) {
     }
     const auto result = operation.get();
     std::cout << tc::Json{{"success", result.success}, {"stopped", result.stopped},
-        {"exitCode", result.exitCode}, {"error", result.failureReason}, {"logs", result.logLines},
+        {"exitCode", result.exitCode}, {"builtOnly", result.builtOnly}, {"artifact", result.artifact}, {"message", result.message}, {"error", result.failureReason}, {"logs", result.logLines},
         {"phases", phases}, {"progress", progress}, {"fetchAsked", fetchAsked}, {"events", events}, {"output", output}, {"stillRunning", stillRunning},
         {"appAliveBeforeForce", appAliveBeforeForce}, {"parentExitedAfterStop", parentExitedAfterStop}, {"survivorBeforeForce", survivorBeforeForce},
         {"cwdUnchangedDuringProcess", cwdUnchangedDuringProcess},

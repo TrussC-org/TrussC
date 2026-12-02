@@ -75,6 +75,8 @@ public:
     using ConfigureOutputCallback =
         std::function<void(const std::string& buildDir, const std::string& output, int result)>;
 
+    static std::string detectEmscriptenToolchain();
+
     explicit ProjectGenerator(const ProjectSettings& settings);
 
     // Set by the GUI entry point: child processes run hidden instead of on

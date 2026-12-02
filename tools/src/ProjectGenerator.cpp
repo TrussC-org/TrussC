@@ -63,17 +63,6 @@ static pair<int, string> executeCommand(const vector<string>& argv,
     return {result.exitCode, std::move(output)};
 }
 
-// These fixed tool probes have no project paths.
-static pair<int, string> executeCommand(const string& command) {
-#ifdef _WIN32
-    projectOps::ProcessOptions options;
-    options.windowsCommandLine = windowsShellCommandLine(command);
-    return executeCommand(vector<string>{"cmd.exe"}, options);
-#else
-    return executeCommand(vector<string>{"/bin/sh", "-c", command});
-#endif
-}
-
 static pair<int, string> executeInProject(const vector<string>& argv, const string& path) {
     projectOps::ProcessOptions options;
     options.workingDirectory = path;
@@ -100,7 +89,7 @@ string chooseToolchainFile(const string& detected, const string& saved,
 }
 
 // Helper to find Emscripten toolchain. Empty when this shell has none.
-static string detectEmscriptenToolchain() {
+string ProjectGenerator::detectEmscriptenToolchain() {
     // 1. Check EMSDK environment variable (Official installer)
     const char* envEmsdk = std::getenv("EMSDK");
     if (envEmsdk) {
@@ -109,14 +98,8 @@ static string detectEmscriptenToolchain() {
     }
 
     // 2. Check emcc in PATH (Homebrew, package managers)
-#ifdef _WIN32
-    auto [res, emccPath] = executeCommand("where emcc");
-#else
-    auto [res, emccPath] = executeCommand("which emcc");
-#endif
-    if (res == 0 && !emccPath.empty()) {
-        // Remove newline
-        while (!emccPath.empty() && isspace(emccPath.back())) emccPath.pop_back();
+    const string emccPath = projectOps::findExecutable("emcc");
+    if (!emccPath.empty()) {
         
         fs::path p = emccPath;
         if (fs::exists(p)) {
@@ -396,7 +379,7 @@ static void checkWebNinja(const ProjectSettings& settings) {
     // Kept targets retain their existing configure-failure warning behavior.
     if (settings.generateWebBuild && !settings.webKept &&
         selectedWindowsToolchainPins(settings).makeProgram.empty() &&
-        executeCommand("ninja --version").first != 0) {
+        executeCommand(vector<string>{"ninja", "--version"}).first != 0) {
         throw runtime_error("Ninja not found for Web builds. Install Visual Studio's "
                             "C++ CMake tools for Windows or put ninja on PATH.");
     }

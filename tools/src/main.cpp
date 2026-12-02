@@ -29,6 +29,7 @@
 #include <cstring>
 #include <iomanip>
 #include <chrono>
+#include <csignal>
 #ifndef _WIN32
 #include <spawn.h>
 #include <fcntl.h>
@@ -3343,8 +3344,10 @@ static void printRunHelp() {
          << "      --web                  Build WASM and serve on localhost\n"
          << "      --host [addr]          With --web: listen on all interfaces, or only addr\n"
          << "                            Native runs warn and ignore this option\n"
-         << "      --android              Build, adb install, and launch    [not yet implemented]\n"
-         << "      --ios                  Build and run in iOS Simulator    [not yet implemented]\n"
+         << "      --android              Build, adb install, launch, and stream app logs\n"
+         << "                            No adb/device: keep the APK, print its path, and exit 0.\n"
+         << "                            Multiple devices: set ANDROID_SERIAL. Stop force-stops the app.\n"
+         << "      --ios                  Not yet implemented; build --ios and run from Xcode\n"
          << "      --session <backend>    Launch inside a display session (Linux, no desktop).\n"
          << "                             Backends: labwc, x11. Example: --session labwc\n"
          << "                             x11 errors if the display :0 socket or lock file already exists.\n"
@@ -3362,6 +3365,12 @@ static void printRunHelp() {
          << "\n"
          << "Only the build is shortened (see 'trusscli build --help'); the app's own\n"
          << "output is not filtered.\n";
+}
+
+static projectOps::CancelHandle* targetRunCancel = nullptr;
+
+static void stopTargetRun(int) {
+    if (targetRunCancel) targetRunCancel->requestStop();
 }
 
 static int cmdRun(const vector<string>& args) {
@@ -3436,8 +3445,15 @@ static int cmdRun(const vector<string>& args) {
         cerr << "Warning: --host is only valid with --web; ignoring it.\n";
     }
 
-    if (target.empty()) {
+    if (target == "ios") {
+        cerr << "Error: 'run --ios' is not yet implemented; use 'trusscli build --ios' and run from Xcode.\n";
+        return 1;
+    }
+    {
         projectOps::RunInput input;
+        if (target == "web") input.target = projectOps::RunTarget::Web;
+        if (target == "android") input.target = projectOps::RunTarget::Android;
+        input.host = host;
         input.build.update.projectPath = explicitPath;
         input.build.update.executablePath = getExecutablePath();
         input.build.update.addonLookup = registryAddonLookup();
@@ -3450,101 +3466,31 @@ static int cmdRun(const vector<string>& args) {
         input.build.confirmFetch = confirmBuildFetch(yes);
         input.session = session;
         input.inheritOutput = true;
-        auto result = projectOps::run(input, printProjectMessage);
+        projectOps::CancelHandle cancel;
+        struct RestoreSignals {
+            using Handler = void (*)(int);
+            Handler interrupt = SIG_DFL;
+            Handler terminate = SIG_DFL;
+            bool active = false;
+            ~RestoreSignals() {
+                if (!active) return;
+                std::signal(SIGINT, interrupt);
+                std::signal(SIGTERM, terminate);
+                targetRunCancel = nullptr;
+            }
+        } restore;
+        if (!target.empty()) {
+            targetRunCancel = &cancel;
+            restore.interrupt = std::signal(SIGINT, stopTargetRun);
+            restore.terminate = std::signal(SIGTERM, stopTargetRun);
+            restore.active = true;
+        }
+        auto result = projectOps::run(input, printProjectMessage, target.empty() ? nullptr : &cancel);
         if (result.updateAdvice) cerr << "Hint: " << result.updateAdvice.detail
             << " Try 'trusscli update', then run again.\n";
         return result.exitCode;
     }
 
-    string projectPath = explicitPath.empty() ? autoDetectProjectRoot("") : explicitPath;
-    if (projectPath.empty()) {
-        cerr << "Error: not inside a TrussC project.\n"
-             << "Use 'trusscli run -p <path>' or run from inside a project.\n";
-        return 1;
-    }
-
-    string projectName = sanitizeProjectName(fs::canonical(projectPath).filename().string());
-
-    // Android / iOS: not yet implemented — check before building
-    if (target == "android") {
-        cerr << "Error: 'run --android' is not yet implemented (adb install + launch).\n"
-             << "For now, build with 'trusscli build --android' and deploy manually.\n"
-             << "See https://github.com/TrussC-org/TrussC/issues/24\n";
-        return 1;
-    }
-    if (target == "ios") {
-        cerr << "Error: 'run --ios' is not yet implemented (xcrun simctl).\n"
-             << "For now, build with 'trusscli build --ios' and run from Xcode.\n"
-             << "See https://github.com/TrussC-org/TrussC/issues/24\n";
-        return 1;
-    }
-
-    // --- Build phase ---
-    vector<string> buildArgs;
-    if (!target.empty()) buildArgs.push_back("--" + target);
-    if (!buildType.empty()) {
-        // Forward as the matching flag (Debug -> --debug, etc.).
-        string flag = buildType;
-        transform(flag.begin(), flag.end(), flag.begin(), ::tolower);
-        buildArgs.push_back("--" + flag);
-    }
-    if (mcp) buildArgs.push_back("--mcp");
-    if (warnings) buildArgs.push_back("--warnings");
-    if (verbose) buildArgs.push_back("--verbose");
-    if (yes) buildArgs.push_back("--yes");
-    if (jobs > 0) { buildArgs.push_back("-j"); buildArgs.push_back(to_string(jobs)); }
-    if (!explicitPath.empty()) { buildArgs.push_back("-p"); buildArgs.push_back(explicitPath); }
-
-    int buildRc = cmdBuild(buildArgs, true, true, true);
-    if (buildRc != 0) return buildRc;
-
-    cout << "\n";
-
-    // --- Launch phase ---
-
-    // Web: use emrun or python http.server
-    if (target == "web") {
-        string htmlPath = projectPath + "/bin/" + projectName + ".html";
-        if (!fs::exists(htmlPath)) {
-            cerr << "Error: built HTML not found at " << htmlPath << "\n";
-            return 1;
-        }
-        cout << "Launching web server for " << htmlPath << " ...\n";
-        auto printNetworkUrl = [&](int port) {
-            if (host == "localhost" || isLoopback(host)) return;
-            vector<string> addresses;
-            if (host == "0.0.0.0" || host == "::") {
-                // One line per usable address, like Vite; no guessing which adapter is the LAN.
-                for (const auto& entry : listNetworkInterfaces()) {
-                    if (entry.isUp && !entry.isLoopback && !isLinkLocal(entry.address)
-                        && entry.isIPv4 == (host == "0.0.0.0")) {
-                        addresses.push_back(entry.address);
-                    }
-                }
-            } else {
-                addresses.push_back(host);
-            }
-            for (auto address : addresses) {
-                if (address.find(':') != string::npos) address = "[" + address + "]";
-                cout << "Network: http://" << address << ":" << port << "/"
-                     << projectName << ".html\n";
-            }
-            cout << flush;
-        };
-        // Try emrun first (Emscripten's built-in server)
-        auto [emrunCode, emrunOut] = captureCommand(TC_WHICH " emrun 2>" TC_DEV_NULL);
-        if (emrunCode == 0 && !emrunOut.empty()) {
-            printNetworkUrl(6931);
-            return runInherited({"emrun", "--hostname", host, htmlPath});
-        }
-        // Fallback: python3 http.server
-        cout << "emrun not found, using python3 http.server ...\n";
-        string binDir = projectPath + "/bin";
-        cout << "Open http://localhost:8000/" << projectName << ".html in your browser.\n";
-        printNetworkUrl(8000);
-        return runInherited({"python3", "-m", "http.server", "8000", "--bind", host, "-d", binDir});
-    }
-    return 1;
 }
 
 // =============================================================================
