@@ -75,6 +75,30 @@ file(GLOB TC_UTILS_SOURCES    CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/incl
 # Vendored single-file libs (e.g. lz4 for tc::compress)
 file(GLOB TC_VENDOR_SOURCES   CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/include/lz4/*.c)
 
+# TUs that include TrussC.h first; others keep their own leading defines
+# (sokol/stb impl, WIN32_LEAN_AND_MEAN).
+set(TC_PCH_SOURCES
+    include/tc/app/tcCommandLine.cpp
+    include/tc/app/tcGlobal.cpp
+    include/tc/app/tcScreenshot.cpp
+    include/tc/app/tcWindowRuntime.cpp
+    include/tc/graphics/tcFboStencil.cpp
+    include/tc/graphics/tcPixels.cpp
+    include/tc/graphics/tcRenderContext.cpp
+    include/tc/graphics/tcResourceLoadGraphics.cpp
+    include/tc/utils/tcAnalyzeImage.cpp
+    include/tc/utils/tcAsyncDialog.cpp
+    include/tc/utils/tcAudioTools.cpp
+    include/tc/utils/tcMCP.cpp
+    include/tc/utils/tcResourceLoad.cpp
+    include/tc/utils/tcStandardTools.cpp
+    platform/win/tcFbo_win.cpp
+    platform/win/tcPlatform_win.cpp
+    platform/win/tcStorageBuffer_win.cpp
+    platform/win/tcVideoPlayer_win.cpp
+    platform/win/tcWindowWin.cpp
+)
+
 # Platform-specific source files
 if(TC_PLATFORM_EMSCRIPTEN)
     file(GLOB TC_PLATFORM_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/platform/web/*.cpp)
@@ -142,6 +166,17 @@ if(WIN32)
 endif()
 
 add_library(tc::TrussC ALIAS TrussC)
+
+# Other compilers await measurement: .mm/OBJCXX, universal builds, GCC .gch size, Emscripten.
+if(MSVC)
+    target_precompile_headers(TrussC PRIVATE <TrussC.h>)
+    list(TRANSFORM TC_PCH_SOURCES PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/")
+    foreach(TC_SOURCE IN LISTS TC_ALL_SOURCES)
+        if(NOT TC_SOURCE IN_LIST TC_PCH_SOURCES)
+            set_source_files_properties("${TC_SOURCE}" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+        endif()
+    endforeach()
+endif()
 
 # Only tcMCP.cpp includes this private build flag. A source COMPILE_DEFINITIONS
 # property also rewrites the shared flags.make, rebuilding every core object

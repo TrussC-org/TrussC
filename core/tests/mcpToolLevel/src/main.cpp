@@ -130,6 +130,8 @@ void logs() {
           !result["entries"].empty() && result["entries"][0]["message"] == "Compile FAILED" &&
           result["entries"][0]["context"] == false && result["entries"].size() > 1 &&
           result["entries"].size() < 21 && contextOrdered && result["entries"].back()["seq"] == 21);
+#ifndef __EMSCRIPTEN__
+    // Web builds have no pthreads.
     mcp::internal::stopLogCapture();
     mcp::internal::startLogCapture();
     auto emit = [] { for (int i = 0; i < 100; ++i) logNotice("Worker") << i; };
@@ -141,6 +143,7 @@ void logs() {
     for (size_t i = 0; i < result["entries"].size(); ++i)
         ordered &= result["entries"][i]["seq"] == i + 1;
     check("log listener captures worker threads with unique ordered sequences", ordered);
+#endif
     mcp::internal::stopLogCapture();
     setConsoleLogLevel(consoleLevel);
 }
