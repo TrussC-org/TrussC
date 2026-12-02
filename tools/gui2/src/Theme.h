@@ -203,6 +203,8 @@ inline void applyTheme(ImGuiStyle& s, const Theme& t) {
     s.GrabRounding = t.shape.grabRounding;
     s.PopupRounding = t.shape.popupRounding;
     s.ChildBorderSize = t.shape.childBorder;
+    // The full-window ##hub has no outline: the OS window frame is the only edge.
+    s.WindowBorderSize = 0;
     s.FrameBorderSize = t.shape.frameBorder;
     s.PopupBorderSize = t.shape.popupBorder;
     s.WindowPadding = t.shape.windowPadding;

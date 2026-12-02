@@ -369,11 +369,13 @@ class HubApp : public App {
     std::shared_ptr<projectOps::RunMonitor> runMonitor;
     std::map<std::string, std::pair<double, double>> graphRanges;
     double copiedUntil = 0;
+    std::chrono::steady_clock::time_point copiedDeadline{};
     ImVec2 copiedPosition;
     void copyText(const std::string& value) {
         ImGui::SetClipboardText(value.c_str());
         copiedPosition = ImGui::GetMousePos();
         copiedUntil = ImGui::GetTime() + 1;
+        copiedDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
     }
     void copiedChip() {
         if (ImGui::GetTime() >= copiedUntil) return;
@@ -384,7 +386,21 @@ class HubApp : public App {
             ImGui::GetColorU32(theme().palette.accent), 6);
         draw->AddText(ImVec2(a.x + 8, a.y + 4), ImGui::GetColorU32(theme().palette.textOnAccent), text("common.copied"));
     }
-    EventListener exitListener;
+    EventListener exitListener, redrawListener, visibilityListener;
+    using Clock = std::chrono::steady_clock;
+    Clock::time_point lastDraw = Clock::now();
+    Clock::time_point lastAnimation = Clock::now();
+    // One precise (scheduler-thread) timer for the caret's next blink flip.
+    uint64_t caretTimer = 0;
+    Clock::time_point lastSecond = Clock::now();
+    Clock::time_point hoverDeadline{};
+    size_t observedLogRevision = 0;
+    size_t progressRevision = 0, observedProgressRevision = 0;
+    std::optional<double> observedSample;
+    std::optional<projectOps::MonitorSnapshot::State> observedMonitorState;
+    const projectOps::RunMonitor* observedMonitor = nullptr;
+    bool textInputActive = false;
+
     BuildOutputFilter::Progress buildProgress;
     projectOps::OperationPhase phase = projectOps::OperationPhase::Building;
     std::optional<std::chrono::steady_clock::time_point> runStarted;
@@ -458,6 +474,7 @@ class HubApp : public App {
         dialogOpen = true;
         loadDialogAsync(title, "", {}, true, [this, action](const FileDialogResult& result) {
             dialogOpen = false;
+            redraw();
             if (!result.success) return;
             action(pathToUtf8(result.filePath));
         });
@@ -554,6 +571,7 @@ class HubApp : public App {
         loadDialogAsync(text(framework ? "home.choose_root" : "home.open"), "", {}, true,
             [this, framework](const FileDialogResult& result) {
                 dialogOpen = false;
+                redraw();
                 if (!result.success) return;
                 if (framework) {
                     if (!projectHub::usableFramework(result.filePath)) { error(text("home.root_missing")); return; }
@@ -574,6 +592,7 @@ class HubApp : public App {
             saveDialogAsync(text("home.new"), checkout ? text("home.framework_folder") : "",
                 directory, text("home.default_name"), [this](const FileDialogResult& result) {
                     dialogOpen = false;
+                    redraw();
                     if (!result.success) return;
                     createdPath = pathToUtf8(result.filePath);
                     ProjectSettings settings;
@@ -589,6 +608,7 @@ class HubApp : public App {
         return [this](const std::string& message, projectOps::MessageKind kind) { log(message, kind); };
     }
     void start(std::function<projectOps::Result()> action, Presentation presentation = Presentation::Monitor) {
+        redraw();
         inlineOperation = presentation == Presentation::Inline;
         failed = false;
         updateAdvice = {};
@@ -655,10 +675,12 @@ class HubApp : public App {
         input.build.progress = [this](const BuildOutputFilter::Progress& progress) {
             std::lock_guard<std::mutex> lock(logMutex);
             buildProgress = progress;
+            ++progressRevision;
         };
         input.build.phase = [this](projectOps::OperationPhase next) {
             std::lock_guard<std::mutex> lock(logMutex);
             phase = next;
+            ++progressRevision;
             if (next == projectOps::OperationPhase::Running) {
                 runStarted = std::chrono::steady_clock::now();
                 ranApp = true;
@@ -1017,14 +1039,15 @@ class HubApp : public App {
         }
         ImGui::Spacing();
         beginCard("##recents");
-        sectionHeader("home.recents", false);
+        sectionHeader("home.recents");
         if (recents.empty()) wrapped(text("home.empty"));
         // select() updates recents, so render a stable copy of this list.
         auto rows = recents;
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 3));
         for (const auto& path : rows) {
             ImGui::PushID(path.c_str());
-            const float height = ImGui::GetTextLineHeight() + 8;
+            // 5 px above and below the name: the hover underlay keeps clear of the text.
+            const float height = ImGui::GetTextLineHeight() + 10;
             const float width = ImGui::GetContentRegionAvail().x;
             const float removeSize = height;
             const ImVec2 pos = ImGui::GetCursorScreenPos();
@@ -1051,7 +1074,7 @@ class HubApp : public App {
                 ImGui::PopFont();
             }
             draw->PushClipRect(pos, ImVec2(nameEnd, pos.y + height), true);
-            draw->AddText(ImVec2(pos.x, pos.y + 4), ImGui::GetColorU32(missing ? theme().palette.textDim : theme().palette.text), name.c_str());
+            draw->AddText(ImVec2(pos.x, pos.y + 5), ImGui::GetColorU32(missing ? theme().palette.textDim : theme().palette.text), name.c_str());
             draw->PopClipRect();
             bool removed = false;
             if (rowHovered) {
@@ -1367,6 +1390,8 @@ class HubApp : public App {
             }
         }
         ImGui::EndDisabled();
+        // The list starts 8 px below the tab, like Recents (no extra item spacing).
+        ImGui::SetCursorPosY(gui2::contentTopY());
         if (picker && ImGui::IsKeyPressed(ImGuiKey_Escape)) {
             picker = false;
             confirmation.reset();
@@ -1635,6 +1660,8 @@ class HubApp : public App {
             if (ImGui::Selectable(text("monitor.copy_all"))) copyText(consoleText);
             ImGui::EndPopup();
         }
+        // The console starts 8 px below the tab, like every card.
+        ImGui::SetCursorPosY(gui2::contentTopY());
         ImGui::PushStyleColor(ImGuiCol_ChildBg, theme().palette.console);
         ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, theme().palette.scrollbarGrab);
         ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabHovered, theme().palette.textDim);
@@ -1935,7 +1962,8 @@ class HubApp : public App {
         sectionHeader("monitor.health");
         ImGui::EndGroup();
         const float labelWidth = ImGui::GetItemRectSize().x;
-        const auto afterHeader = ImGui::GetCursorScreenPos();
+        // Content starts 8 px below the tab, like every card.
+        const ImVec2 afterHeader(ImGui::GetCursorScreenPos().x, ImGui::GetWindowPos().y + gui2::contentTopY());
         const float headerHeight = headerHeightMeasured;
         // The actions' row (Log, chevron) sits at the header-row margin; the toggle's
         // hit area spans from under the top border down to that row's bottom.
@@ -2192,7 +2220,23 @@ public:
             stop();
             if (!cancel) log(text("update.no_cancel"));
         });
-        setFps(30);
+        setIndependentFps(10, EVENT_DRIVEN);
+        if (auto* window = getWindow()) window->setDrawWhileHidden(false);
+        redrawListener = events().rawEvent.listen([this](const sapp_event& event) {
+            if (event.type == SAPP_EVENTTYPE_MOUSE_MOVE || event.type == SAPP_EVENTTYPE_MOUSE_ENTER)
+                // One frame just after ImGui's normal hover delay (0.40 s), so delayed tooltips appear on time.
+                hoverDeadline = Clock::now() + std::chrono::milliseconds(450);
+            if (event.type == SAPP_EVENTTYPE_MOUSE_LEAVE) hoverDeadline = {};
+            // ImGui spreads a batch (move, press, release) over frames, and a click
+            // changes state that only the next frame shows: draw a few frames per event.
+            const bool pressLike = event.type == SAPP_EVENTTYPE_MOUSE_DOWN || event.type == SAPP_EVENTTYPE_MOUSE_UP ||
+                event.type == SAPP_EVENTTYPE_KEY_DOWN || event.type == SAPP_EVENTTYPE_KEY_UP ||
+                event.type == SAPP_EVENTTYPE_CHAR || event.type == SAPP_EVENTTYPE_MOUSE_SCROLL;
+            if (auto* window = getWindow(); window && !window->isOccluded()) redraw(pressLike ? 3 : 2);
+        });
+        visibilityListener = events().occludedChanged.listen([](OccludedEventArgs& event) {
+            if (!event.occluded) redraw();
+        });
         ImGui::GetIO().IniFilename = nullptr;
         auto font = projectHub::japaneseFont();
         if (!font.empty()) {
@@ -2217,13 +2261,56 @@ public:
         ProjectGenerator::runChildrenHidden = true;
     }
     void update() override {
+        const auto now = Clock::now();
+        bool changed = false;
+        {
+            std::lock_guard<std::mutex> lock(logMutex);
+            if (observedLogRevision != logRevision || observedProgressRevision != progressRevision) {
+                observedLogRevision = logRevision;
+                observedProgressRevision = progressRevision;
+                changed = true;
+            }
+        }
+        if (runMonitor.get() != observedMonitor) {
+            observedMonitor = runMonitor.get();
+            observedSample.reset();
+            observedMonitorState.reset();
+            changed = true;
+        }
+        if (runMonitor) {
+            const auto snapshot = runMonitor->snapshot();
+            if (snapshot.lastSample != observedSample || snapshot.state != observedMonitorState) {
+                observedSample = snapshot.lastSample;
+                observedMonitorState = snapshot.state;
+                changed = true;
+            }
+        }
+        if (operation.valid() && now - lastSecond >= std::chrono::seconds(1)) {
+            lastSecond = now;
+            changed = true;
+        }
+        if (operation.valid() && now - lastAnimation >= std::chrono::milliseconds(200)) {
+            std::lock_guard<std::mutex> lock(logMutex);
+            if (inlineOperation || (cancel && phase == projectOps::OperationPhase::Building && buildProgress.percent < 0 && buildProgress.totalFiles <= 0)) changed = true;
+            lastAnimation = now;
+        }
+        if (hoverDeadline != Clock::time_point{} && now >= hoverDeadline) {
+            hoverDeadline = {};
+            changed = true;
+        }
+        if (copiedDeadline != Clock::time_point{} && now >= copiedDeadline) {
+            copiedDeadline = {};
+            changed = true;
+        }
         if (openLog.valid() && openLog.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            changed = true;
             auto problem = openLog.get();
             if (!problem.empty()) error(problem);
         }
         if (auto* window = getWindow(); window && window->getWidth() < 360)
             window->setSize(360, window->getHeight());
         if (!windowFitted) {
+            changed = true;
             windowFitted = true;
             projectHub::fitWindowToWorkArea();
             projectHub::setWindowAppearance(!theme().palette.light);
@@ -2238,6 +2325,7 @@ public:
             }
         }
         if (tagFuture.valid() && tagFuture.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            changed = true;
             auto result = tagFuture.get();
             if (result.success) tagCache[tagKey] = std::move(result);
             else {
@@ -2246,10 +2334,12 @@ public:
             }
         }
         if (registryFuture.valid() && registryFuture.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            changed = true;
             auto result = registryFuture.get();
             if (result.success) registry = projectOps::readRegistryCache();
         }
         if (operation.valid() && operation.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            changed = true;
             auto result = operation.get();
             if (!inlineOperation) {
                 std::lock_guard<std::mutex> lock(logMutex);
@@ -2315,15 +2405,26 @@ public:
             buildOnlyResult = false;
             inlineOperation = false;
         }
+        if (changed) {
+            if (auto* window = getWindow(); window && !window->isOccluded()) redraw();
+        }
         if (closing && !busy()) exitApp();
     }
     void filesDropped(const std::vector<fs::path>& paths) override {
         if (!paths.empty()) select(paths.front());
+        redraw();
     }
     void draw() override {
         const auto bg = theme().palette.window;
         clear(bg.x, bg.y, bg.z, bg.w);
-        if (!imguiBegin()) return;
+        const auto now = Clock::now();
+        auto* context = internal::findWindowApiContext();
+        const double updateDelta = context ? context->updateDeltaTime : 0;
+        if (context) context->updateDeltaTime = (std::max)(0.000001, std::chrono::duration<double>(now - lastDraw).count());
+        lastDraw = now;
+        const bool began = imguiBegin();
+        if (context) context->updateDeltaTime = updateDelta;
+        if (!began) return;
         ImGui::SetNextWindowPos(ImVec2(0, 0));
         ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
         ImGui::Begin("##hub", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
@@ -2352,10 +2453,28 @@ public:
         ImGui::End();
         copiedChip();
         imguiEnd();
+        auto* inputState = ImGui::GetInputTextState(ImGui::GetActiveID());
+        textInputActive = ImGui::GetIO().WantTextInput || inputState != nullptr;
+        if (caretTimer) cancelAsyncTimer(caretTimer);
+        caretTimer = 0;
+        if (inputState && ImGui::GetIO().ConfigInputTextCursorBlink) {
+            // ImGui shows the caret while CursorAnim <= 0 or fmod(CursorAnim, 1.2) <= 0.8
+            // (imgui_widgets.cpp InputTextEx): draw once just after the next flip. The
+            // update loop polls at 10 Hz, too coarse for that, so a precise scheduler
+            // timer hands the redraw to the main thread.
+            const float anim = inputState->CursorAnim;
+            const float phase = std::fmod((std::max)(anim, 0.0f), 1.2f);
+            const float untilFlip = anim <= 0 ? 0.8f - anim : phase <= 0.8f ? 0.8f - phase : 1.2f - phase;
+            caretTimer = callAfterAsync(untilFlip + 0.005, [this] {
+                runOnMainThread([this] { redraw(); });
+            });
+        }
     }
     void cleanup() override {
         // Normal close is vetoed until update() consumes the completed future.
         exitListener.disconnect();
+        redrawListener.disconnect();
+        visibilityListener.disconnect();
         imguiShutdown();
     }
 };

@@ -62,18 +62,18 @@ inline float tabHeaderHeight() {
     ImGui::PopFont();
     return (std::max)(line + 8, theme().shape.childRounding + 8);
 }
-// Header-row actions (+ Add, Copy, Follow, HEALTH's Log and chevron): top margin =
-// right margin (the card padding), so they sit a little below the title.
-inline float headerRowY() { return theme().shape.cardPadding.x; }
 inline float headerRowHeight() {
     ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.headerScale);
     const float height = ImGui::GetTextLineHeight() + 6;
     ImGui::PopFont();
     return height;
 }
-// withActions: the header row also holds actions, so content starts below them.
+// Every card's content starts 8 px below the tab. Header-row actions (+ Add, Copy,
+// Follow, HEALTH's Log and chevron) end 2 px above that, a little below the title.
+inline float contentTopY() { return theme().shape.childBorder * .5f + tabHeaderHeight() + 8; }
+inline float headerRowY() { return contentTopY() - 2 - headerRowHeight(); }
 // The item it submits is as wide as the tab, so SameLine() lands right of it.
-inline void sectionHeader(const char* id, bool withActions = true) {
+inline void sectionHeader(const char* id) {
     const auto& t = theme();
     std::string value = text(id);
     // Uppercase ASCII titles only; other scripts keep their own case.
@@ -103,8 +103,7 @@ inline void sectionHeader(const char* id, bool withActions = true) {
     draw->AddText(ImVec2(textX, lineY + (height - size.y) * .5f + border * .25f), ImGui::GetColorU32(t.palette.text), value.c_str());
     draw->PopClipRect();
     ImGui::PopFont();
-    float contentTop = bottom + 8;
-    if (withActions) contentTop = (std::max)(contentTop, window->Pos.y + headerRowY() + headerRowHeight() + 6);
+    const float contentTop = window->Pos.y + contentTopY();
     const auto cursor = ImGui::GetCursorScreenPos();
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     ImGui::Dummy(ImVec2((std::max)(1.0f, x1 - cursor.x), (std::max)(0.0f, contentTop - cursor.y)));
