@@ -1057,15 +1057,16 @@ class HubApp : public App {
                 ImGui::SetCursorScreenPos(ImVec2(pos.x + width - removeSize, pos.y));
                 removed = ImGui::InvisibleButton("##remove", ImVec2(removeSize, height));
                 const bool removeHovered = ImGui::IsItemHovered();
+                const ImVec2 c(pos.x + width - removeSize * .5f, pos.y + height * .5f);
                 if (removeHovered) {
                     ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-                    draw->AddRectFilled(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::GetColorU32(theme().palette.buttonHovered), theme().shape.frameRounding * .5f);
+                    // A soft red disc, a size smaller than the row: reads as "remove", not as another row.
+                    draw->AddCircleFilled(c, (height - 8) * .5f, ImGui::GetColorU32(theme().palette.failureSoft));
                     tooltip(text("home.recent_remove"));
                 }
-                // The same drawn cross as removeButton (the banner's dismiss).
-                const float r = height * .18f;
-                const ImVec2 c(pos.x + width - removeSize * .5f, pos.y + height * .5f);
-                const ImU32 cross = ImGui::GetColorU32(removeHovered ? theme().palette.text : gui2::alpha(theme().palette.textDim, .8f));
+                // The same drawn cross as removeButton (the banner's dismiss), red while hovered.
+                const float r = height * .16f;
+                const ImU32 cross = ImGui::GetColorU32(removeHovered ? theme().palette.failure : gui2::alpha(theme().palette.textDim, .8f));
                 draw->AddLine(ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r), cross, 1.5f);
                 draw->AddLine(ImVec2(c.x - r, c.y + r), ImVec2(c.x + r, c.y - r), cross, 1.5f);
                 // The "x" shares the row's line, so the cursor is already back under the row.
