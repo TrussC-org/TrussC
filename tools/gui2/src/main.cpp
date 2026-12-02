@@ -1017,16 +1017,17 @@ class HubApp : public App {
             const float removeSize = height;
             const ImVec2 pos = ImGui::GetCursorScreenPos();
             const bool missing = !fs::is_directory(utf8ToPath(path));
-            ImGui::InvisibleButton("##open", ImVec2(width - removeSize, height));
-            const bool hovered = ImGui::IsItemHovered();
+            // Same as the addon rows: one underlay for the whole row, the "x" on top of it.
+            ImGui::SetNextItemAllowOverlap();
+            const bool clicked = ImGui::InvisibleButton("##open", ImVec2(width, height));
+            const bool rowHovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenOverlappedByItem | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
             const bool active = ImGui::IsItemActive();
-            const bool clicked = ImGui::IsItemClicked();
-            if (hovered) {
+            if (ImGui::IsItemHovered()) {
                 ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
                 if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) tooltip(path.c_str());
             }
             auto* draw = ImGui::GetWindowDrawList();
-            if (hovered || active) draw->AddRectFilled(ImVec2(pos.x - 4, pos.y), ImVec2(pos.x + width - removeSize, pos.y + height),
+            if (rowHovered || active) draw->AddRectFilled(ImVec2(pos.x - 4, pos.y), ImVec2(pos.x + width, pos.y + height),
                 ImGui::GetColorU32(active ? theme().palette.insetHovered : theme().palette.inset), theme().shape.insetRounding);
             const std::string name = pathToUtf8(utf8ToPath(path).filename());
             float nameEnd = pos.x + width - removeSize - 4;
@@ -1040,10 +1041,11 @@ class HubApp : public App {
             draw->PushClipRect(pos, ImVec2(nameEnd, pos.y + height), true);
             draw->AddText(ImVec2(pos.x, pos.y + 4), ImGui::GetColorU32(missing ? theme().palette.textDim : theme().palette.text), name.c_str());
             draw->PopClipRect();
-            ImGui::SameLine();
-            ImGui::InvisibleButton("##remove", ImVec2(removeSize, height));
-            const bool removeHovered = ImGui::IsItemHovered();
-            if (hovered || removeHovered) {
+            bool removed = false;
+            if (rowHovered) {
+                ImGui::SetCursorScreenPos(ImVec2(pos.x + width - removeSize, pos.y));
+                removed = ImGui::InvisibleButton("##remove", ImVec2(removeSize, height));
+                const bool removeHovered = ImGui::IsItemHovered();
                 if (removeHovered) {
                     ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
                     draw->AddRectFilled(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::GetColorU32(theme().palette.buttonHovered), theme().shape.frameRounding * .5f);
@@ -1052,12 +1054,14 @@ class HubApp : public App {
                 const ImVec2 glyph = ImGui::CalcTextSize("x");
                 draw->AddText(ImVec2(pos.x + width - removeSize + (removeSize - glyph.x) * .5f, pos.y + (height - glyph.y) * .5f),
                     ImGui::GetColorU32(removeHovered ? theme().palette.text : gui2::alpha(theme().palette.textDim, .8f)), "x");
+                // The "x" shares the row's line, so the cursor is already back under the row.
             }
-            if (removeHovered && ImGui::IsItemClicked()) {
+            if (removed) {
+                // Drops only the list entry; the project folder is untouched.
                 recents.erase(std::remove(recents.begin(), recents.end(), path), recents.end());
                 savePreferences();
             }
-            if (clicked) select(utf8ToPath(path));
+            else if (clicked) select(utf8ToPath(path));
             ImGui::PopID();
         }
         ImGui::PopStyleVar();
