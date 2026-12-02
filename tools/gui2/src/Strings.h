@@ -118,7 +118,6 @@ inline const char* text(const std::string& id) {
         {"home.open", "Open project..."},
         {"home.new", "New project..."},
         {"home.recents", "Recent projects"},
-        {"home.recent_open", "Open"},
         {"home.recent_remove", "Remove from this list"},
         {"home.empty", "No recent projects yet. Open a folder or create your first project."},
         {"home.missing", "Folder not found"},

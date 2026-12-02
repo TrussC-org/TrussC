@@ -14,6 +14,7 @@ projectOps::Result create(const std::filesystem::path& destination,
                           ProjectSettings settings, const projectOps::LogCallback& log = {});
 int maxWindowContentHeight();
 void fitWindowToWorkArea();
+void setWindowAppearance(bool dark);
 bool usableFramework(const std::filesystem::path& root);
 std::filesystem::path documentsDirectory();
 std::filesystem::path preferencesPath();

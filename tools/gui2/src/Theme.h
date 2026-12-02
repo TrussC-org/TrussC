@@ -21,6 +21,8 @@ struct Palette {
     ImVec4 success, successSoft, failure, failureStrong, failureActive, failureSoft, warning, warningSoft, progress;
     ImVec4 tintSky, tintLilac, tintPink, shadow;
     ImVec4 graphGuide;
+    ImVec4 hairline, divider, graphLine, failureHovered, scrollbarGrab;
+    ImVec4 warningText, modalDim;
     bool light;
 };
 struct Theme { Shape shape; Palette palette; };
@@ -71,6 +73,8 @@ inline const Palette toyWhite = {
     {1, 1, 1, 1}, // tintPink
     {0.78f, 0.84f, 1.00f, 1}, // shadow
     {0.82f, 0.85f, 0.91f, 1}, // graphGuide
+    {0.692f, 0.706f, 0.748f, 1}, {0.89f, 0.91f, 0.95f, 1}, {0.15f, 0.39f, 0.92f, 1}, {0.78f, 0.12f, 0.23f, 1}, {0.70f, 0.74f, 0.83f, 1},
+    {0.12f, 0.16f, 0.28f, 1}, {0.95f, 0.96f, 0.99f, 0.35f},
     true
 };
 inline const Palette tamagotchi = {
@@ -112,59 +116,69 @@ inline const Palette tamagotchi = {
     {1.00f, 0.87f, 0.93f, 1}, // tintPink
     {0, 0, 0, 0}, // shadow
     {0.82f, 0.85f, 0.91f, 1}, // graphGuide
+    {0.7025f, 0.7165f, 0.7585f, 1}, {0.86f, 0.90f, 0.96f, 1}, {0.15f, 0.39f, 0.92f, 1}, {0.78f, 0.12f, 0.23f, 1}, {0.55f, 0.60f, 0.51f, 1},
+    {0.15f, 0.19f, 0.31f, 1}, {0.80f, 0.89f, 1.00f, 0.35f},
     true
 };
-inline const Palette night = {
-    {0.09f, 0.10f, 0.14f, 1}, // window
-    {0.13f, 0.15f, 0.20f, 1}, // card
-    {0.29f, 0.32f, 0.44f, 1}, // cardBorder
-    {0.10f, 0.12f, 0.16f, 1}, // inset
-    {0.16f, 0.19f, 0.26f, 1}, // insetHovered
-    {0.06f, 0.07f, 0.10f, 1}, // console
-    {0.85f, 0.87f, 0.92f, 1}, // consoleText
-    {0.93f, 0.95f, 0.97f, 1}, // text
-    {0.63f, 0.66f, 0.75f, 1}, // textDim
-    {0.05f, 0.09f, 0.19f, 1}, // textOnAccent
-    {0.37f, 0.58f, 1.00f, 1}, // accent
-    {0.48f, 0.65f, 1.00f, 1}, // accentHovered
-    {0.29f, 0.49f, 0.97f, 1}, // accentActive
-    {0.37f, 0.58f, 1.00f, 0.18f}, // accentSoft
-    {0.37f, 0.58f, 1.00f, 0.35f}, // selection
-    {0.48f, 0.65f, 1.00f, 1}, // accentText
-    {0.65f, 0.55f, 0.98f, 1}, // accent2
-    {0.65f, 0.55f, 0.98f, 0.18f}, // accent2Soft
-    {0.77f, 0.71f, 0.99f, 1}, // accent2Text
-    {0.18f, 0.23f, 0.35f, 1}, // labelBg
-    {0.18f, 0.20f, 0.28f, 1}, // button
-    {0.23f, 0.25f, 0.35f, 1}, // buttonHovered
-    {0.15f, 0.17f, 0.23f, 1}, // buttonActive
-    {0.29f, 0.32f, 0.44f, 1}, // buttonBorder
-    {0.24f, 0.84f, 0.55f, 1}, // success
-    {0.12f, 0.23f, 0.18f, 1}, // successSoft
-    {1.00f, 0.42f, 0.42f, 1}, // failure
-    {0.79f, 0.23f, 0.23f, 1}, // failureStrong
-    {0.58f, 0.15f, 0.16f, 1}, // failureActive
-    {0.26f, 0.15f, 0.16f, 1}, // failureSoft
-    {1.00f, 0.78f, 0.29f, 1}, // warning
-    {0.29f, 0.23f, 0.08f, 1}, // warningSoft
-    {0.37f, 0.58f, 1.00f, 1}, // progress
-    {0.12f, 0.16f, 0.25f, 1}, // tintSky
-    {0.16f, 0.15f, 0.25f, 1}, // tintLilac
-    {0.21f, 0.16f, 0.23f, 1}, // tintPink
-    {0.04f, 0.05f, 0.07f, 1}, // shadow
-    {42.f/255, 49.f/255, 66.f/255, 1}, // graphGuide #2A3142
+inline const Palette toyNight = {
+    {.070f, .082f, .120f, 1},
+    {.110f, .129f, .188f, 1},
+    {.40f, .46f, .64f, 1},
+    {.070f, .082f, .120f, 1},
+    {.150f, .175f, .250f, 1},
+    {.070f, .082f, .120f, 1},
+    {.86f, .88f, .93f, 1},
+    {.93f, .94f, .97f, 1},
+    {.64f, .68f, .78f, 1},
+    {1, 1, 1, 1},
+    {.15f, .39f, .92f, 1},
+    {.19f, .43f, .95f, 1},
+    {.09f, .24f, .66f, 1},
+    {.30f, .52f, 1, .18f},
+    {.30f, .52f, 1, .38f},
+    {.55f, .70f, 1, 1},
+    {.66f, .52f, 1, 1},
+    {.66f, .52f, 1, .12f},
+    {.78f, .70f, 1, 1},
+    {.14f, .20f, .36f, 1},
+    {.150f, .175f, .250f, 1},
+    {.19f, .22f, .31f, 1},
+    {.12f, .14f, .20f, 1},
+    {.30f, .34f, .47f, 1},
+    {.29f, .82f, .53f, 1},
+    {.09f, .21f, .16f, 1},
+    {1, .50f, .52f, 1},
+    {.84f, .19f, .28f, 1},
+    {.50f, .09f, .15f, 1},
+    {.24f, .10f, .13f, 1},
+    {1, .76f, .30f, 1},
+    {.25f, .19f, .05f, 1},
+    {.30f, .52f, 1, 1},
+    {.110f, .129f, .188f, 1},
+    {.110f, .129f, .188f, 1},
+    {.110f, .129f, .188f, 1},
+    {.165f, .196f, .306f, 1},
+    {.16f, .19f, .27f, 1},
+    {.30f, .34f, .47f, 1},
+    {.17f, .20f, .28f, 1},
+    {.42f, .62f, 1, 1},
+    {.76f, .15f, .24f, 1},
+    {.24f, .28f, .39f, 1},
+    {1.00f, 0.76f, 0.30f, 1}, {0, 0, 0, .55f},
     false
 };
-inline const Theme& theme() {
-    // Temporary comparison: toywhite|tamagotchi (default toywhite), DARK=1 swaps only the palette.
-    static const Theme selected = [] {
+inline Theme& mutableTheme() {
+    static Theme selected = [] {
         const char* value = std::getenv("TRUSSC_GUI2_THEME");
         const bool toy = value && std::string(value) == "tamagotchi";
-        const char* dark = std::getenv("TRUSSC_GUI2_DARK");
-        return Theme{toy ? shapeTamagotchi : shapeToyWhite,
-            dark && std::string(dark) == "1" ? night : toy ? tamagotchi : toyWhite};
+        return Theme{toy ? shapeTamagotchi : shapeToyWhite, toy ? tamagotchi : toyWhite};
     }();
     return selected;
+}
+inline const Theme& theme() { return mutableTheme(); }
+inline void setDark(bool dark) {
+    auto& current = mutableTheme();
+    current.palette = dark ? toyNight : current.shape.childBorder > 2 ? tamagotchi : toyWhite;
 }
 inline ImVec4 over(const ImVec4& tint, const ImVec4& surface) {
     return {tint.x * tint.w + surface.x * (1 - tint.w),
@@ -199,14 +213,16 @@ inline void applyTheme(ImGuiStyle& s, const Theme& t) {
     auto* c = s.Colors;
     c[ImGuiCol_WindowBg] = t.palette.window;
     c[ImGuiCol_ChildBg] = c[ImGuiCol_ScrollbarBg] = ImVec4(0,0,0,0);
-    c[ImGuiCol_Border] = c[ImGuiCol_Separator] = t.palette.cardBorder;
+    c[ImGuiCol_Border] = t.palette.cardBorder;
+    c[ImGuiCol_Separator] = t.palette.divider;
     c[ImGuiCol_FrameBg] = t.palette.inset;
     c[ImGuiCol_FrameBgHovered] = c[ImGuiCol_FrameBgActive] = t.palette.insetHovered;
     c[ImGuiCol_Button] = t.palette.button;
     c[ImGuiCol_ButtonHovered] = t.palette.buttonHovered;
     c[ImGuiCol_ButtonActive] = t.palette.buttonActive;
     c[ImGuiCol_CheckMark] = c[ImGuiCol_SliderGrab] = c[ImGuiCol_SliderGrabActive] =
-        c[ImGuiCol_NavCursor] = c[ImGuiCol_PlotLines] = t.palette.accent;
+        c[ImGuiCol_NavCursor] = t.palette.accent;
+    c[ImGuiCol_PlotLines] = t.palette.graphLine;
     c[ImGuiCol_Header] = t.palette.accentSoft;
     c[ImGuiCol_HeaderHovered] = alpha(t.palette.accentSoft, .7f);
     c[ImGuiCol_HeaderActive] = alpha(t.palette.accentSoft, 1.3f);
@@ -214,10 +230,12 @@ inline void applyTheme(ImGuiStyle& s, const Theme& t) {
     c[ImGuiCol_PlotHistogram] = t.palette.progress;
     c[ImGuiCol_Text] = t.palette.text;
     c[ImGuiCol_TextDisabled] = t.palette.textDim;
-    c[ImGuiCol_PopupBg] = c[ImGuiCol_TitleBg] = c[ImGuiCol_TitleBgActive] =
+    c[ImGuiCol_PopupBg] = t.palette.button;
+    c[ImGuiCol_TitleBg] = c[ImGuiCol_TitleBgActive] =
         c[ImGuiCol_TitleBgCollapsed] = c[ImGuiCol_MenuBarBg] = t.palette.card;
-    c[ImGuiCol_ScrollbarGrab] = t.palette.light ? ImVec4(.79f,.82f,.89f,1) : t.palette.cardBorder;
+    // Light keeps its paler general grab; scrollbarGrab is the console's.
+    c[ImGuiCol_ScrollbarGrab] = t.palette.light ? ImVec4(.79f,.82f,.89f,1) : t.palette.scrollbarGrab;
     c[ImGuiCol_ScrollbarGrabHovered] = c[ImGuiCol_ScrollbarGrabActive] = t.palette.textDim;
-    c[ImGuiCol_ModalWindowDimBg] = t.palette.light ? alpha(t.palette.window, .35f) : ImVec4(0,0,0,.55f);
+    c[ImGuiCol_ModalWindowDimBg] = t.palette.modalDim;
 }
 }

@@ -68,7 +68,7 @@ inline void warningBadge(const char* value, bool failure = false) {
     ImGui::GetWindowDrawList()->AddRectFilled(p, ImVec2(p.x+size.x+16, p.y+size.y+6),
         ImGui::GetColorU32(failure ? t.palette.failureSoft : t.palette.warningSoft), t.shape.frameRounding);
     ImGui::SetCursorScreenPos(ImVec2(p.x+8, p.y+3));
-    ImGui::TextColored(failure ? t.palette.failure : (t.palette.light ? t.palette.text : t.palette.warning), "%s", value);
+    ImGui::TextColored(failure ? t.palette.failure : t.palette.warningText, "%s", value);
     ImGui::Dummy(ImVec2(0, 3));
 }
 }

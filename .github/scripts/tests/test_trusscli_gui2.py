@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -31,10 +32,20 @@ class HubOperations(unittest.TestCase):
         gui = (ROOT / "tools/gui2/src/main.cpp").read_text(encoding="utf-8")
         save = gui[gui.index("    void savePreferences() {"):gui.index("    void error(")]
         load = gui[gui.index("        mcp = true;"):gui.index("        recents.erase(")]
+        cap = gui[gui.index("        recents.erase("):gui.index("        home = false;", gui.index("        recents.erase("))]
+        load_recents = gui[gui.index('            if (preferences.contains("recents")'):gui.index('            root = preferences.value("framework"')]
+        appearance = gui[gui.index('        const bool savedDark ='):gui.index('        gui2::applyTheme(ImGui::GetStyle(), theme());', gui.index('        const bool savedDark ='))].replace('savedDark || (forcedDark && std::string(forcedDark) == "1")', 'savedDark')
         toggle = gui[gui.index("            healthOpen = !healthOpen;"):gui.index('        const ImVec2 chevron')].split("        }", 1)[0]
         default_open = gui[gui.index("    bool defaultHealthOpen() {"):gui.index("    void monitorGraphs(")]
         fixture = """
 using Json = tc::Json;
+namespace gui2 {
+struct Palette { bool light = true; };
+struct Theme { Palette palette; };
+Theme current;
+void setDark(bool dark) { current.palette.light = !dark; }
+}
+const gui2::Theme& theme() { return gui2::current; }
 struct PreferencesFixture {
     Json preferences = Json::object();
     std::vector<std::string> recents;
@@ -46,7 +57,7 @@ struct PreferencesFixture {
     static constexpr float monitorSplitWidth = 680.0f;
     struct WindowStub { int getWidth() const { return 0; } int getHeight() const { return 0; } };
     WindowStub* getWindow() { return nullptr; }
-""" + default_open + save + "void load() {" + load + "}\nvoid toggle() {" + toggle + "}\n};\n"
+""" + default_open + save + "void load() {" + load + "}\nvoid loadRecents() {" + load_recents + "}\nvoid loadAppearance() {" + appearance + "}\nvoid addRecent() {" + cap + "}\nvoid toggle() {" + toggle + "}\n};\n"
         source.write_text(r'''
 #include "TrussC.h"
 #include "ProjectHub.h"
@@ -77,6 +88,27 @@ int main(int argc, char** argv) {
         second.load();
         std::cout << tc::Json{{"legacyIgnored", legacyIgnored}, {"toggledClosed", toggledClosed},
             {"reopenedOpen", second.healthOpen}, {"keyDropped", !second.preferences.contains("healthOpen")}};
+    } else if (mode == "appearance_recents") {
+        PreferencesFixture first;
+        for (int i = 0; i < 25; ++i) {
+            first.project.path = std::to_string(i);
+            first.addRecent();
+        }
+        gui2::setDark(true);
+        first.savePreferences();
+        PreferencesFixture second;
+        std::ifstream(projectHub::preferencesPath()) >> second.preferences;
+        second.loadRecents();
+        gui2::setDark(false);
+        second.loadAppearance();
+        const bool dark = !theme().palette.light;
+        second.preferences["appearance"] = "unknown";
+        second.loadAppearance();
+        PreferencesFixture third;
+        for (int i = 0; i < 25; ++i) third.preferences["recents"].push_back(std::to_string(i));
+        third.loadRecents();
+        std::cout << tc::Json{{"selected", first.recents}, {"loaded", third.recents},
+            {"roundtrip", second.recents}, {"dark", dark}, {"unknownLight", theme().palette.light}};
     } else if (mode == "create") {
         ProjectSettings settings;
         settings.tcRoot = argv[2];
@@ -103,7 +135,7 @@ int main(int argc, char** argv) {
                         "-I", str(ROOT / "tools/src"), "-I", str(ROOT / "tools/gui2/src"),
                         str(source), str(ROOT / "tools/gui2/src/ProjectHub.cpp"),
                         *[str(ROOT / "tools/src" / (name + ".cpp")) for name in sources],
-                        "-o", str(cls.driver)], check=True)
+                        "-o", str(cls.driver)] + (["-lobjc"] if sys.platform == "darwin" else []), check=True)
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory(prefix="gui2-project-")
@@ -135,6 +167,14 @@ int main(int argc, char** argv) {
             "reopenedOpen": True, "keyDropped": True})
         saved = json.loads((self.base / ".trussc/gui2.json").read_text(encoding="utf-8"))
         self.assertNotIn("healthOpen", saved)
+
+    def test_appearance_and_recents_limit(self):
+        result = self.call("appearance_recents")
+        self.assertEqual(result["selected"], [str(i) for i in range(24, 4, -1)])
+        self.assertEqual(result["roundtrip"], result["selected"])
+        self.assertEqual(result["loaded"], [str(i) for i in range(20)])
+        self.assertTrue(result["dark"])
+        self.assertTrue(result["unknownLight"])
 
     def test_create_unicode_and_inspect_without_writes(self):
         self.assertTrue(self.call("create")["success"])

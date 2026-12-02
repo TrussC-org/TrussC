@@ -32,6 +32,6 @@ if(APPLE)
         MACOSX_BUNDLE_GUI_IDENTIFIER "org.trussc.trusscli-gui2"
         MACOSX_BUNDLE_BUNDLE_NAME "TrussC Hub")
 elseif(WIN32)
-    target_link_libraries(trusscli-gui2 PRIVATE shell32 ole32 uuid)
+    target_link_libraries(trusscli-gui2 PRIVATE shell32 ole32 uuid dwmapi)
     trussc_setup_manifest(trusscli-gui2)
 endif()

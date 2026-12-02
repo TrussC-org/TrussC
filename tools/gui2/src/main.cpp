@@ -159,6 +159,23 @@ bool removeButton(float size) {
     draw->AddLine(ImVec2(c.x - r, c.y + r), ImVec2(c.x + r, c.y - r), color, 1.5f);
     return clicked;
 }
+// Every tooltip: caption size, the light 1 px border, wrapped to stay inside the window.
+void tooltip(const std::string& value) {
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 4));
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
+    ImGui::PushStyleColor(ImGuiCol_Border, theme().palette.light ? gui2::alpha(theme().palette.cardBorder, .35f) : theme().palette.hairline);
+    if (ImGui::BeginTooltip()) {
+        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
+        // A long path breaks inside the window instead of running off its edge.
+        ImGui::PushTextWrapPos((std::max)(120.0f, ImGui::GetMainViewport()->Size.x - 48));
+        ImGui::TextUnformatted(value.c_str());
+        ImGui::PopTextWrapPos();
+        ImGui::PopFont();
+        ImGui::EndTooltip();
+    }
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar(2);
+}
 bool layoutButton(float size, bool wide) {
     const auto p = ImGui::GetCursorScreenPos();
     const bool clicked = ImGui::InvisibleButton("##monitor-layout", ImVec2(size, size));
@@ -183,7 +200,7 @@ bool layoutButton(float size, bool wide) {
         draw->AddLine(ImVec2(mid, a.y), ImVec2(mid, b.y), color, 1.2f);
     }
     draw->AddRect(a, b, color, rounding, 0, 1.2f);
-    if (hovered) ImGui::SetTooltip("%s", text(wide ? "layout.one" : "layout.two"));
+    if (hovered) tooltip(text(wide ? "layout.one" : "layout.two"));
     return clicked;
 }
 float secondaryWidth(const char* id) {
@@ -195,7 +212,7 @@ float secondaryWidth(const char* id) {
 bool button(const char* id) {
     ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .9f);
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
-    ImGui::PushStyleColor(ImGuiCol_Border, gui2::alpha(theme().palette.cardBorder, .35f));
+    ImGui::PushStyleColor(ImGuiCol_Border, theme().palette.light ? gui2::alpha(theme().palette.cardBorder, .35f) : theme().palette.hairline);
     ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.text);
     const bool clicked = shadowButton(id, 0, theme().palette.cardBorder);
     ImGui::PopStyleColor(2);
@@ -248,18 +265,18 @@ bool checkbox(const char* id, bool* value, float rowHeight, float scale = .9f) {
     const auto& palette = theme().palette;
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
-    ImGui::PushStyleColor(ImGuiCol_Border, gui2::alpha(palette.cardBorder, .35f));
+    ImGui::PushStyleColor(ImGuiCol_Border, palette.light ? gui2::alpha(palette.cardBorder, .35f) : palette.hairline);
     ImGui::PushStyleColor(ImGuiCol_FrameBg, *value ? palette.accent : palette.card);
     ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, *value ? palette.accent : palette.card);
     ImGui::PushStyleColor(ImGuiCol_FrameBgActive, *value ? palette.accent : palette.card);
-    ImGui::PushStyleColor(ImGuiCol_CheckMark, ImVec4(1, 1, 1, 1));
+    ImGui::PushStyleColor(ImGuiCol_CheckMark, theme().palette.textOnAccent);
     ImGui::PushStyleColor(ImGuiCol_CheckboxSelectedBg, palette.accent); // 1.93 fills checked boxes with this
     const bool changed = ImGui::Checkbox(text(id), value);
     if (ImGui::IsItemHovered()) {
         const auto a = ImGui::GetItemRectMin();
         const float side = ImGui::GetTextLineHeight();
         ImGui::GetWindowDrawList()->AddRect(a, ImVec2(a.x + side, a.y + side),
-            ImGui::GetColorU32(gui2::alpha(palette.cardBorder, .55f)), 4.0f);
+            ImGui::GetColorU32(palette.textDim), 4.0f);
     }
     ImGui::PopStyleColor(6);
     ImGui::PopStyleVar(3);
@@ -284,8 +301,8 @@ bool dangerButton(const char* id, bool bold = false, bool compact = false, float
     const auto& t = theme();
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, compact ? ImVec2(20, ImGui::GetStyle().FramePadding.y) : ImVec2(20, 8));
     ImGui::PushStyleColor(ImGuiCol_Button, t.palette.failureStrong);
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, t.palette.failure);
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, gui2::darken(t.palette.failureStrong, .8f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, t.palette.failureHovered);
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, t.palette.failureActive);
     ImGui::PushStyleColor(ImGuiCol_Text, gui2::dangerText);
     ImGui::PushStyleColor(ImGuiCol_Border, t.palette.failureActive);
     const bool clicked = shadowButton(id, t.shape.primaryShadow, t.palette.failureActive, bold, width);
@@ -314,8 +331,8 @@ bool beginCompactContextMenu(const char* id = nullptr) {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10, 7));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8, 5));
     ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
-    ImGui::PushStyleColor(ImGuiCol_Border, gui2::alpha(theme().palette.cardBorder, .35f));
-    ImGui::PushStyleColor(ImGuiCol_Separator, gui2::alpha(theme().palette.cardBorder, .25f));
+    ImGui::PushStyleColor(ImGuiCol_Border, theme().palette.light ? gui2::alpha(theme().palette.cardBorder, .35f) : theme().palette.hairline);
+    ImGui::PushStyleColor(ImGuiCol_Separator, theme().palette.divider);
     const bool opened = ImGui::BeginPopupContextItem(id);
     if (!opened) endCompactContextMenu(false);
     // Escape dismisses the menu like a native context menu.
@@ -466,6 +483,7 @@ class HubApp : public App {
     void savePreferences() {
         try {
             preferences["recents"] = recents;
+            preferences["appearance"] = theme().palette.light ? "light" : "dark";
             preferences["framework"] = root;
             // Older builds saved a per-project HEALTH state; it is no longer used.
             preferences.erase("healthOpen");
@@ -526,6 +544,7 @@ class HubApp : public App {
         healthOpen = defaultHealthOpen();
         recents.erase(std::remove(recents.begin(), recents.end(), project.path), recents.end());
         recents.insert(recents.begin(), project.path);
+        if (recents.size() > 20) recents.resize(20);
         home = false;
         monitor = false;
         failed = false;
@@ -678,7 +697,7 @@ class HubApp : public App {
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8, 2));
         // Same light 1 px gray border as the secondary buttons (New..., Open...).
         ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
-        ImGui::PushStyleColor(ImGuiCol_Border, gui2::alpha(theme().palette.cardBorder, .35f));
+        ImGui::PushStyleColor(ImGuiCol_Border, theme().palette.light ? gui2::alpha(theme().palette.cardBorder, .35f) : theme().palette.hairline);
         if (ImGui::BeginTooltip()) {
             ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
             float labelWidth = 0;
@@ -700,6 +719,13 @@ class HubApp : public App {
         auto* state = ImGui::GetInputTextState(ImGui::GetActiveID());
         if (dialogOpen || (state && !(state->Flags & ImGuiInputTextFlags_ReadOnly))) return;
         const auto flags = ImGuiInputFlags_RouteGlobal;
+        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_D, flags)) {
+            gui2::setDark(theme().palette.light);
+            gui2::applyTheme(ImGui::GetStyle(), theme());
+            projectHub::setWindowAppearance(!theme().palette.light);
+            savePreferences();
+            redraw();
+        }
         if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_O, flags) && !busy()) pick(false);
         if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_N, flags) && !busy()) newProject();
         const bool build = ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_R, flags);
@@ -801,7 +827,7 @@ class HubApp : public App {
         const bool pathHover = ImGui::IsItemHovered();
         if (pathHover) {
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-            ImGui::SetTooltip("%s", project.path.c_str());
+            tooltip(project.path.c_str());
             ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(pathPos.x - 6, pathPos.y), ImVec2(pathPos.x + pathSize.x + 6, pathPos.y + pathSize.y + 4), ImGui::GetColorU32(theme().palette.inset), theme().shape.insetRounding);
         }
         ImGui::GetWindowDrawList()->AddText(ImVec2(pathPos.x, pathPos.y + 2), ImGui::GetColorU32(pathHover ? theme().palette.text : theme().palette.textDim), path.c_str());
@@ -811,14 +837,14 @@ class HubApp : public App {
         shortcutTooltip("new");
         ImGui::EndDisabled();
         if (busy() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-            ImGui::SetTooltip("%s", text("project.busy"));
+            tooltip(text("project.busy"));
         ImGui::SameLine();
         ImGui::BeginDisabled(busy());
         if (button("project.choose_short")) home = true;
         shortcutTooltip("open");
         ImGui::EndDisabled();
         if (busy() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-            ImGui::SetTooltip("%s", text("project.busy"));
+            tooltip(text("project.busy"));
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .8f);
         if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + ImGui::CalcTextSize(text("project.or_drop")).x <=
             ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x) {
@@ -922,7 +948,7 @@ class HubApp : public App {
     void homeView() {
         ImGui::Spacing();
         ImGui::BeginDisabled(busy());
-        const auto dropBg = theme().shape.childBorder > 2 || !theme().palette.light ? theme().palette.tintPink :
+        const auto dropBg = theme().shape.childBorder > 2 ? theme().palette.tintPink :
             gui2::over(theme().palette.accent2Soft, theme().palette.card);
         const float logoExtra = gui2::logoHeight(96) + 10;
         beginCard("##drop", (ImGui::GetContentRegionAvail().x < 550 ? 200 : 140) + logoExtra, 0, &dropBg, 0);
@@ -983,34 +1009,58 @@ class HubApp : public App {
         if (recents.empty()) wrapped(text("home.empty"));
         // select() updates recents, so render a stable copy of this list.
         auto rows = recents;
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 2));
         for (const auto& path : rows) {
             ImGui::PushID(path.c_str());
-            if (path != rows.front()) {
-                if (theme().palette.light) ImGui::PushStyleColor(ImGuiCol_Separator,
-                    theme().shape.childBorder > 2 ? ImVec4(.86f,.90f,.96f,1) : ImVec4(.89f,.91f,.95f,1));
-                ImGui::Separator();
-                if (theme().palette.light) ImGui::PopStyleColor();
+            const float height = ImGui::GetTextLineHeight() + 8;
+            const float width = ImGui::GetContentRegionAvail().x;
+            const float removeSize = height;
+            const ImVec2 pos = ImGui::GetCursorScreenPos();
+            const bool missing = !fs::is_directory(utf8ToPath(path));
+            ImGui::InvisibleButton("##open", ImVec2(width - removeSize, height));
+            const bool hovered = ImGui::IsItemHovered();
+            const bool active = ImGui::IsItemActive();
+            const bool clicked = ImGui::IsItemClicked();
+            if (hovered) {
+                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) tooltip(path.c_str());
             }
-            const float openWidth = secondaryWidth("home.recent_open");
-            const float removeSize = ImGui::GetFrameHeight();
-            const float openX = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - openWidth;
-            const float removeX = openX - ImGui::GetStyle().ItemSpacing.x - removeSize;
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted(pathToUtf8(utf8ToPath(path).filename()).c_str());
-            ImGui::SameLine(removeX);
-            if (removeButton(removeSize)) {
-                // Drops only the list entry; the project folder is untouched.
+            auto* draw = ImGui::GetWindowDrawList();
+            if (hovered || active) draw->AddRectFilled(ImVec2(pos.x - 4, pos.y), ImVec2(pos.x + width - removeSize, pos.y + height),
+                ImGui::GetColorU32(active ? theme().palette.insetHovered : theme().palette.inset), theme().shape.insetRounding);
+            const std::string name = pathToUtf8(utf8ToPath(path).filename());
+            float nameEnd = pos.x + width - removeSize - 4;
+            if (missing) {
+                ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
+                const ImVec2 labelSize = ImGui::CalcTextSize(text("home.missing"));
+                nameEnd -= labelSize.x + 8;
+                draw->AddText(ImVec2(nameEnd + 8, pos.y + (height - labelSize.y) * .5f), ImGui::GetColorU32(theme().palette.failure), text("home.missing"));
+                ImGui::PopFont();
+            }
+            draw->PushClipRect(pos, ImVec2(nameEnd, pos.y + height), true);
+            draw->AddText(ImVec2(pos.x, pos.y + 4), ImGui::GetColorU32(missing ? theme().palette.textDim : theme().palette.text), name.c_str());
+            draw->PopClipRect();
+            ImGui::SameLine();
+            ImGui::InvisibleButton("##remove", ImVec2(removeSize, height));
+            const bool removeHovered = ImGui::IsItemHovered();
+            if (hovered || removeHovered) {
+                if (removeHovered) {
+                    ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                    draw->AddRectFilled(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::GetColorU32(theme().palette.buttonHovered), theme().shape.frameRounding * .5f);
+                    tooltip(text("home.recent_remove"));
+                }
+                const ImVec2 glyph = ImGui::CalcTextSize("x");
+                draw->AddText(ImVec2(pos.x + width - removeSize + (removeSize - glyph.x) * .5f, pos.y + (height - glyph.y) * .5f),
+                    ImGui::GetColorU32(removeHovered ? theme().palette.text : gui2::alpha(theme().palette.textDim, .8f)), "x");
+            }
+            if (removeHovered && ImGui::IsItemClicked()) {
                 recents.erase(std::remove(recents.begin(), recents.end(), path), recents.end());
                 savePreferences();
             }
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", text("home.recent_remove"));
-            ImGui::SameLine(openX);
-            if (button("home.recent_open")) select(utf8ToPath(path));
-            captionText(path);
-            if (!fs::is_directory(utf8ToPath(path))) ImGui::TextColored(theme().palette.failure, "%s", text("home.missing"));
-            ImGui::Spacing();
+            if (clicked) select(utf8ToPath(path));
             ImGui::PopID();
         }
+        ImGui::PopStyleVar();
         endCard();
         ImGui::EndDisabled();
     }
@@ -1043,7 +1093,7 @@ class HubApp : public App {
                 ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(20, ImGui::GetStyle().FramePadding.y));
                 ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
                 ImGui::PushStyleColor(ImGuiCol_Button, theme().palette.card);
-                ImGui::PushStyleColor(ImGuiCol_Border, gui2::alpha(theme().palette.cardBorder, .30f));
+                ImGui::PushStyleColor(ImGuiCol_Border, theme().palette.light ? gui2::alpha(theme().palette.cardBorder, .30f) : theme().palette.hairline);
                 ImGui::PushStyleColor(ImGuiCol_Text, gui2::alpha(theme().palette.textDim, .75f));
                 ImGui::BeginDisabled();
                 ImGui::Button(text(shift ? "hub.build" : "hub.run"), ImVec2(runWidth, 0));
@@ -1060,7 +1110,7 @@ class HubApp : public App {
             preferences["monitor"][project.path] = mcp;
             savePreferences();
         }
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("%s", text("hub.mcp_tooltip"));
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) tooltip(text("hub.mcp_tooltip"));
         ImGui::EndDisabled();
         ImGui::BeginDisabled(busy());
         const auto choices = graphicsChoices(graphicsPlatform());
@@ -1105,7 +1155,7 @@ class HubApp : public App {
                 }
                 ImGui::EndCombo();
             }
-            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("%s", text("hub.graphics_tooltip"));
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) tooltip(text("hub.graphics_tooltip"));
         }
         ImGui::EndDisabled();
         nextControl(editWidth + ImGui::GetStyle().ItemSpacing.x + folderWidth);
@@ -1165,7 +1215,7 @@ class HubApp : public App {
         const auto size = ImGui::CalcTextSize(value.c_str());
         const float y = p.y + (std::max)(0.0f, (lineHeight - size.y - 4) * .5f);
         const auto background = state == 2 ? theme().palette.failureSoft : state == 1 ? theme().palette.warningSoft : theme().palette.labelBg;
-        const auto foreground = state == 2 ? theme().palette.failure : state == 1 ? (theme().palette.light ? theme().palette.text : theme().palette.warning) : theme().palette.accentText;
+        const auto foreground = state == 2 ? theme().palette.failure : state == 1 ? theme().palette.warningText : theme().palette.accentText;
         ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(p.x, y), ImVec2(p.x + size.x + 12, y + size.y + 4), ImGui::GetColorU32(background), 5);
         ImGui::GetWindowDrawList()->AddText(ImVec2(p.x + 6, y + 2), ImGui::GetColorU32(foreground), value.c_str());
         ImGui::Dummy(ImVec2(size.x + 12, lineHeight));
@@ -1209,12 +1259,12 @@ class HubApp : public App {
                 auto found = tagCache.find(key);
                 if (tagError && tagErrorKey == key) {
                     ImGui::MenuItem(text("addons.pin_tag"), nullptr, false, false);
-                    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("%s", tagError->failureReason.c_str());
+                    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) tooltip(tagError->failureReason.c_str());
                 } else if (found == tagCache.end()) {
                     ImGui::MenuItem(text("addons.pin_loading"), nullptr, false, false);
                 } else if (!found->second.success || found->second.tags.empty()) {
                     ImGui::MenuItem(text("addons.pin_tag"), nullptr, false, false);
-                    if (!found->second.success && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("%s", found->second.failureReason.c_str());
+                    if (!found->second.success && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) tooltip(found->second.failureReason.c_str());
                 } else if (ImGui::BeginMenu(text("addons.pin_tag"))) {
                     const auto& tags = found->second.tags;
                     for (size_t i = 0; i < tags.size() && i < 30; ++i) {
@@ -1313,7 +1363,11 @@ class HubApp : public App {
                 if (!a.supportedHere) {
                     ImGui::SameLine();
                     ImGui::TextColored(theme().palette.warning, "!");
-                    if (ImGui::IsItemHovered()) ImGui::SetTooltip(text("addons.unsupported"), graphicsPlatform().c_str(), joined(a.platforms).c_str());
+                    if (ImGui::IsItemHovered()) {
+                        char message[512];
+                        std::snprintf(message, sizeof(message), text("addons.unsupported"), graphicsPlatform().c_str(), joined(a.platforms).c_str());
+                        tooltip(message);
+                    }
                 }
                 if (!kindChip.empty()) {
                     ImGui::SameLine();
@@ -1362,7 +1416,7 @@ class HubApp : public App {
             }
             ImGui::SetNextItemWidth(-FLT_MIN);
             ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
-            ImGui::PushStyleColor(ImGuiCol_Border, gui2::alpha(theme().palette.cardBorder, .35f));
+            ImGui::PushStyleColor(ImGuiCol_Border, theme().palette.light ? gui2::alpha(theme().palette.cardBorder, .35f) : theme().palette.hairline);
             ImGui::InputTextWithHint("##search", text("addons.search"), addonSearch, sizeof(addonSearch));
             ImGui::PopStyleColor();
             ImGui::PopStyleVar();
@@ -1414,7 +1468,7 @@ class HubApp : public App {
                 const bool hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
                 ImGui::EndDisabled();
                 auto* draw = ImGui::GetWindowDrawList();
-                draw->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + height), ImGui::GetColorU32(added ? (hovered ? gui2::darken(theme().palette.successSoft, .94f) : theme().palette.successSoft) : (hovered ? theme().palette.insetHovered : theme().palette.inset)), 5.0f);
+                draw->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + height), ImGui::GetColorU32(added ? theme().palette.successSoft : (hovered ? theme().palette.insetHovered : theme().palette.inset)), 5.0f);
                 ImGui::SetCursorScreenPos(ImVec2(pos.x + 8, pos.y + 5));
                 ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 5));
                 // A group keeps every line at the card's inner left edge.
@@ -1511,7 +1565,7 @@ class HubApp : public App {
             ImGui::EndPopup();
         }
         ImGui::PushStyleColor(ImGuiCol_ChildBg, theme().palette.console);
-        ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, theme().palette.light ? (theme().shape.childBorder > 2 ? ImVec4(.55f,.60f,.51f,1) : ImVec4(.70f,.74f,.83f,1)) : theme().palette.cardBorder);
+        ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, theme().palette.scrollbarGrab);
         ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabHovered, theme().palette.textDim);
         ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabActive, theme().palette.textDim);
         ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, theme().shape.insetRounding);
@@ -1634,7 +1688,7 @@ class HubApp : public App {
             ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .8f);
             ImGui::TextColored(*maxFrameMs > frameHitchWarningMs ? theme().palette.warning : theme().palette.textDim,
                                text("monitor.max_frame"), *maxFrameMs);
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", text("monitor.max_frame_tooltip"));
+            if (ImGui::IsItemHovered()) tooltip(text("monitor.max_frame_tooltip"));
             ImGui::PopFont();
         }
         const auto value = latest ? sampleText(latest) : std::string(text("monitor.compact_missing"));
@@ -1657,7 +1711,7 @@ class HubApp : public App {
         ImGui::InvisibleButton(((metric == GraphMetric::User ? "##user-plot-" : "##plot-") + (metric == GraphMetric::Memory ? std::string("memory") : name)).c_str(), ImVec2(size.x, size.y + (timeAxis ? fontSize + 5 : 0)));
         auto* draw = ImGui::GetWindowDrawList();
         draw->AddRectFilled(origin, ImVec2(origin.x + size.x, origin.y + size.y),
-            ImGui::GetColorU32(theme().palette.light ? theme().palette.inset : theme().palette.insetHovered),
+            ImGui::GetColorU32(theme().palette.inset),
             theme().shape.insetRounding);
         std::optional<double> lowValue, highValue;
         for (const auto& point : series) if (point.value) {
@@ -1735,13 +1789,13 @@ class HubApp : public App {
         for (const auto& point : series) {
             if (!point.value) { previousValid = false; continue; }
             const ImVec2 position(left + float((point.time - end + span) / span) * (rightEdge - left), y(*point.value));
-            if (previousValid) draw->AddLine(previous, position, ImGui::GetColorU32(theme().palette.accent), 2);
-            else if (position.x > left) draw->AddLine(ImVec2(left, position.y), position, ImGui::GetColorU32(theme().palette.accent), 2);
+            if (previousValid) draw->AddLine(previous, position, ImGui::GetColorU32(theme().palette.graphLine), 2);
+            else if (position.x > left) draw->AddLine(ImVec2(left, position.y), position, ImGui::GetColorU32(theme().palette.graphLine), 2);
 
             previous = position;
             previousValid = true;
         }
-        if (previousValid) draw->AddCircleFilled(previous, 3, ImGui::GetColorU32(theme().palette.accent));
+        if (previousValid) draw->AddCircleFilled(previous, 3, ImGui::GetColorU32(theme().palette.graphLine));
     }
     // HEALTH is not remembered: it starts open, except on a low, narrow window.
     bool defaultHealthOpen() {
@@ -2068,7 +2122,6 @@ public:
         if (!font.empty()) {
             if (auto loaded = ImGui::GetIO().Fonts->AddFontFromFileTTF(font.c_str(), 16.0f)) ImGui::GetIO().FontDefault = loaded;
         }
-        gui2::applyTheme(ImGui::GetStyle(), theme());
         try {
             std::ifstream file(projectHub::preferencesPath());
             if (file) {
@@ -2077,9 +2130,14 @@ public:
             }
             if (preferences.contains("recents") && preferences["recents"].is_array())
                 for (const auto& item : preferences["recents"]) if (item.is_string()) recents.push_back(item.get<std::string>());
+            if (recents.size() > 20) recents.resize(20);
             root = preferences.value("framework", std::string{});
             if (!projectHub::usableFramework(utf8ToPath(root))) root = projectOps::detectTcRoot(getExecutablePath());
         } catch (const std::exception& e) { log(e.what()); }
+        const char* forcedDark = std::getenv("TRUSSC_GUI2_DARK");
+        const bool savedDark = preferences.contains("appearance") && preferences["appearance"].is_string() && preferences["appearance"] == "dark";
+        gui2::setDark(savedDark || (forcedDark && std::string(forcedDark) == "1"));
+        gui2::applyTheme(ImGui::GetStyle(), theme());
         ProjectGenerator::runChildrenHidden = true;
     }
     void update() override {
@@ -2092,6 +2150,7 @@ public:
         if (!windowFitted) {
             windowFitted = true;
             projectHub::fitWindowToWorkArea();
+            projectHub::setWindowAppearance(!theme().palette.light);
         }
         if (operation.valid() && cancel && !cancel->stopRequested()) {
             std::lock_guard<std::mutex> lock(logMutex);

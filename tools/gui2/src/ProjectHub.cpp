@@ -14,6 +14,10 @@
 #include <windows.h>
 #include <shlobj.h>
 #include <shellapi.h>
+#include <dwmapi.h>
+#elif defined(__APPLE__)
+#include <objc/runtime.h>
+#include <objc/message.h>
 #endif
 
 namespace projectHub {
@@ -66,6 +70,50 @@ void fitWindowToWorkArea() {
     if (frame.bottom <= work.bottom && frame.top >= work.top) return;
     const LONG top = (std::max)(work.top, work.bottom - (frame.bottom - frame.top));
     SetWindowPos(search.found, nullptr, frame.left, top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+#endif
+}
+
+void setWindowAppearance(bool dark) {
+#ifdef _WIN32
+    struct Search { DWORD pid; HWND found; } search{GetCurrentProcessId(), nullptr};
+    EnumWindows([](HWND hwnd, LPARAM param) -> BOOL {
+        auto* s = reinterpret_cast<Search*>(param);
+        DWORD pid = 0;
+        GetWindowThreadProcessId(hwnd, &pid);
+        wchar_t name[32] = {};
+        GetClassNameW(hwnd, name, 32);
+        if (pid != s->pid || wcscmp(name, L"SOKOLAPP_TC") != 0 || GetWindow(hwnd, GW_OWNER)) return TRUE;
+        s->found = hwnd;
+        return FALSE;
+    }, reinterpret_cast<LPARAM>(&search));
+    if (!search.found) return;
+    BOOL value = dark ? TRUE : FALSE;
+    if (FAILED(DwmSetWindowAttribute(search.found, 20, &value, sizeof(value))))
+        DwmSetWindowAttribute(search.found, 19, &value, sizeof(value));
+#elif defined(__APPLE__)
+    using Send = id (*)(id, SEL);
+    using SendArg = id (*)(id, SEL, id);
+    using SendString = id (*)(id, SEL, const char*);
+    using SendIndex = id (*)(id, SEL, unsigned long);
+    using SendCount = unsigned long (*)(id, SEL);
+    using SendVoid = void (*)(id, SEL, id);
+    auto send = reinterpret_cast<Send>(objc_msgSend);
+    auto sendArg = reinterpret_cast<SendArg>(objc_msgSend);
+    auto sendString = reinterpret_cast<SendString>(objc_msgSend);
+    auto sendIndex = reinterpret_cast<SendIndex>(objc_msgSend);
+    auto sendCount = reinterpret_cast<SendCount>(objc_msgSend);
+    auto sendVoid = reinterpret_cast<SendVoid>(objc_msgSend);
+    id app = send(reinterpret_cast<id>(objc_getClass("NSApplication")), sel_registerName("sharedApplication"));
+    id windows = send(app, sel_registerName("windows"));
+    id name = sendString(reinterpret_cast<id>(objc_getClass("NSString")), sel_registerName("stringWithUTF8String:"), dark ? "NSAppearanceNameDarkAqua" : "NSAppearanceNameAqua");
+    id appearance = sendArg(reinterpret_cast<id>(objc_getClass("NSAppearance")), sel_registerName("appearanceNamed:"), name);
+    const auto count = sendCount(windows, sel_registerName("count"));
+    for (unsigned long i = 0; i < count; ++i) {
+        id window = sendIndex(windows, sel_registerName("objectAtIndex:"), i);
+        sendVoid(window, sel_registerName("setAppearance:"), appearance);
+    }
+#else
+    (void)dark;
 #endif
 }
 
