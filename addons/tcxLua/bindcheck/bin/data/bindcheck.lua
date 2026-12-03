@@ -91,6 +91,11 @@ try("round(3.5)==4",          function() return round(3.5) == 4 end)
 try("wrap(7,0,5)==2",         function() return approx(wrap(7, 0, 5), 2) end)
 try("fract(3.25)==0.25",      function() return approx(fract(3.25), 0.25) end)
 
+-- Refused URLs exercise both browser overloads without launching an application.
+try("launchBrowser rejects file by default", function()
+    return launchBrowser("file:///x") == false
+end)
+
 -- Vec2 usertype construction + arithmetic
 try("Vec2 ctor + add",        function()
     local a = Vec2.new(1, 2)
