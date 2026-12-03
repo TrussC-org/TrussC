@@ -533,6 +533,103 @@ by the normalized pairs above. Complete commands, script refinements, limitation
 and deletion audit are in [Follow-up 1](GCC-PCH-FU1.md#follow-up-1).
 
 
+## ccache warm, content edits
+
+Follow-up 2 measures actual cache misses, separately from FU1's timestamp-only
+cache hits. Recorded host: `nextcloud-server`, Intel i5-13500; source commit
+`12da38b6dbf516af7ca5f9b60adb148db4633062`. GCC 13.3 and clang++-18 18.1.3,
+RelWithDebInfo, Unix Makefiles, 30 classes, 32 ordinary TUs plus icon, `-j8`.
+Core is prebuilt outside timing with PCH AUTO and checked unchanged for all
+90 samples. No product changes are proposed.
+
+Five rounds alternate OFF, ON, ON + icon skip. Every action starts from restored
+baseline contents and a populated private cache for that compiler and variant. The body edit
+changes a used constant in Widget20.cpp; the header edit changes a used inline
+constant included by **exactly 10 TUs**, Widget0.cpp through Widget9.cpp only.
+All 60 edit values are unique. SOURCE_DATE_EPOCH fixes generated build-date
+macros; 30 baseline audits verify identical sources and stable per-variant
+compile commands. Both launchers are ccache, with `pch_defines,time_macros` only.
+All Clang variants use `-Xclang -fno-pch-timestamp`, ccache's PCH prerequisite.
+The shared cache is never used. Configuration/build commands use tcbuild.
+
+Scratch `BS_ICON_SKIP_PCH` sets `SKIP_PRECOMPILE_HEADERS ON` on the generated
+icon source. All six compile databases confirm OFF has no forced PCH, ordinary
+ON applies it to the icon and all 32 ordinary TUs, and icon skip removes it from
+the icon alone. Timings include app compilation/cache retrieval and linking,
+excluding guard admission, baseline warming and quiet waiting.
+
+Five samples per cell, median [min–max] seconds. Each Δ compares with OFF in
+the same compiler/action, calculated before rounding; negative means faster.
+
+**g++, RelWithDebInfo, warm private ccache**
+
+| Action | PCH OFF | PCH ON | PCH ON + icon skip |
+|---|---:|---:|---:|
+| warm clean | 2.127 [1.960–2.430] | 13.615 [13.380–15.658]; Δ +11.488 s (+540.0%) | 5.947 [5.685–5.968]; Δ +3.820 s (+179.6%) |
+| cpp body edit (1 TU) | 11.470 [11.437–12.235] | 8.961 [8.896–10.115]; Δ -2.509 s (-21.9%) | 11.861 [11.676–12.319]; Δ +0.391 s (+3.4%) |
+| header edit (10 TUs) | 23.983 [23.748–27.487] | 18.903 [18.847–21.888]; Δ -5.080 s (-21.2%) | 18.792 [18.681–19.164]; Δ -5.191 s (-21.6%) |
+
+**clang++-18, RelWithDebInfo, warm private ccache**
+
+| Action | PCH OFF | PCH ON | PCH ON + icon skip |
+|---|---:|---:|---:|
+| warm clean | 0.961 [0.911–1.082] | 2.694 [2.654–2.724]; Δ +1.734 s (+180.5%) | 1.572 [1.524–1.607]; Δ +0.611 s (+63.6%) |
+| cpp body edit (1 TU) | 8.201 [7.682–8.283] | 3.501 [3.426–3.560]; Δ -4.700 s (-57.3%) | 3.548 [3.497–3.650]; Δ -4.653 s (-56.7%) |
+| header edit (10 TUs) | 16.719 [16.299–17.912] | 6.933 [6.874–6.967]; Δ -9.786 s (-58.5%) | 6.708 [6.686–6.787]; Δ -10.011 s (-59.9%) |
+
+Counters per sample: direct hits / preprocessed hits / misses / uncacheable; frequency in parentheses.
+
+| Compiler | Action | Variant | D / P / M / U |
+|---|---|---|---|
+| g++ | warm clean | off | 32 / 0 / 0 / 1 (5/5) |
+| g++ | warm clean | on | 33 / 0 / 0 / 1 (5/5) |
+| g++ | warm clean | on-skip | 33 / 0 / 0 / 1 (5/5) |
+| g++ | cpp body edit (1 TU) | off | 0 / 0 / 1 / 0 (5/5) |
+| g++ | cpp body edit (1 TU) | on | 0 / 0 / 1 / 0 (5/5) |
+| g++ | cpp body edit (1 TU) | on-skip | 0 / 0 / 1 / 0 (5/5) |
+| g++ | header edit (10 TUs) | off | 0 / 0 / 10 / 0 (5/5) |
+| g++ | header edit (10 TUs) | on | 0 / 0 / 10 / 0 (5/5) |
+| g++ | header edit (10 TUs) | on-skip | 0 / 0 / 10 / 0 (5/5) |
+| clang++-18 | warm clean | off | 32 / 0 / 0 / 1 (5/5) |
+| clang++-18 | warm clean | on | 33 / 0 / 0 / 1 (5/5) |
+| clang++-18 | warm clean | on-skip | 33 / 0 / 0 / 1 (5/5) |
+| clang++-18 | cpp body edit (1 TU) | off | 0 / 0 / 1 / 0 (5/5) |
+| clang++-18 | cpp body edit (1 TU) | on | 0 / 0 / 1 / 0 (5/5) |
+| clang++-18 | cpp body edit (1 TU) | on-skip | 0 / 0 / 1 / 0 (5/5) |
+| clang++-18 | header edit (10 TUs) | off | 0 / 0 / 10 / 0 (5/5) |
+| clang++-18 | header edit (10 TUs) | on | 0 / 0 / 10 / 0 (5/5) |
+| clang++-18 | header edit (10 TUs) | on-skip | 0 / 0 / 10 / 0 (5/5) |
+
+All 90 counter checks match; no sample is flagged. There are no preprocessed
+hits. Warm ON's 33 hits include the producer plus 32 ordinary users. The icon
+remains uncacheable (`unsupported_code_directive`, assembly `.incbin`) even
+without PCH. Body edits invoke only Widget20; header edits invoke only Widget0–9.
+The independent audit reconciles all 1,340 compiler invocations with counters.
+
+Every start has load1 < 2.0 (1.349–1.988), zero visible compiler processes and
+three requested read-only state-log lines; no 20-minute fallback occurs.
+**Host foreign compiler quietness remains unverified because of PID namespaces.**
+These are shared-host observations, with five samples and uncontrolled file-page
+residency, not confidence intervals or isolated PCH restoration costs. Separate
+PCH images and file-page residency also limit causal interpretation of the
+ON versus icon-skip body-edit difference.
+
+GCC ordinary ON improves real body/header edits by 21.9%/21.2% with a warm cache.
+GCC icon skip's body edit is roughly flat (+3.4%, overlapping ranges), while its header edit improves 21.6%.
+Clang improves body edits 56.7–57.3% and header edits 58.5–59.9% with either PCH variant.
+Thus FU1's all-hit touch results do not predict the behavior of content edits that miss.
+GCC icon skip removes 66.7% of the warm-clean ON penalty, but leaves +3.820 s (+179.6%) versus OFF.
+Clang icon skip removes 64.8% of that penalty, but leaves +0.611 s (+63.6%) versus OFF.
+PCH caching works; skipping the icon does not eliminate the remaining warm-clean cost.
+The general GCC OFF recommendation is unchanged; real-miss data now supports a workload-specific edit-heavy opt-in.
+
+Commands, preflight exclusions, script refinements, limitations and cleanup are
+in [Follow-up 2](GCC-PCH-FU2.md#follow-up-2). Raw evidence is ignored under
+`results/gcc-pch-followup2.jsonl`, per-command `gcc-pch-followup2-*.log` and
+`*.ccache.log`, `gcc-pch-followup2-tables.md`, `gcc-pch-followup2-cache-audit.json`
+and `gcc-pch-followup2-validation.json`. Preflight-prefixed evidence is excluded.
+
+
 ## Reproduction and evidence
 
 `gcc_pch.py` is the serial driver and `summarize_gcc_pch.py` renders these tables.
