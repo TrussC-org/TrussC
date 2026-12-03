@@ -65,7 +65,7 @@ void expireProfileSamples(std::deque<ProfileSample>& samples, double cutoff) {
     std::erase_if(samples, [=](const auto& sample) { return sample.time < cutoff; });
 }
 
-Profile aggregateProfile(const std::deque<ProfileSample>& samples, double begin, double end) {
+Profile aggregateProfile(const std::deque<ProfileSample>& samples, const ProfileSymbols& symbols, double begin, double end) {
     Profile out;
     out.seconds = std::max(0.0, end - begin);
     std::map<uintptr_t, ProfileFunction> functions;
@@ -82,24 +82,25 @@ Profile aggregateProfile(const std::deque<ProfileSample>& samples, double begin,
         if (sample.truncated) ++out.truncated;
         std::set<uintptr_t> seen;
         for (size_t i = 0; i < sample.frames.size(); ++i) {
-            const auto& frame = sample.frames[i];
+            const auto& frame = symbols.functions[sample.frames[i]];
             auto [it, added] = functions.try_emplace(frame.address, frame);
             auto& fn = it->second;
             if (added) fn.self = fn.total = 0;
             if (i == 0) ++fn.self;
             if (seen.insert(frame.address).second) ++fn.total;
         }
-        if (sample.type.empty()) continue; // Includes GpuWait with no current Node.
+        if (sample.type == ProfileSymbols::noType) continue; // Includes GpuWait with no current Node.
+        const auto& type = symbols.types[sample.type];
         const auto phase = static_cast<size_t>(sample.phase);
-        auto& cls = classes[sample.type];
-        cls.type = sample.type;
+        auto& cls = classes[type];
+        cls.type = type;
         ++cls.samples;
         ++cls.byPhase[phase];
-        instances[sample.type].insert(sample.id);
+        instances[type].insert(sample.id);
         if (retired.contains(sample.id)) continue; // Fold into class only.
         auto& node = nodes[sample.id];
         node.id = sample.id;
-        node.type = sample.type;
+        node.type = type;
         ++node.samples;
         ++node.byPhase[phase];
     }
@@ -109,6 +110,11 @@ Profile aggregateProfile(const std::deque<ProfileSample>& samples, double begin,
         cls.instances = instances[type].size();
         out.classes.push_back(std::move(cls));
     }
+    std::stable_sort(out.functions.begin(), out.functions.end(), [](const auto& a, const auto& b) {
+        return a.self != b.self ? a.self > b.self : a.total > b.total;
+    });
+    std::stable_sort(out.nodes.begin(), out.nodes.end(), [](const auto& a, const auto& b) { return a.samples > b.samples; });
+    std::stable_sort(out.classes.begin(), out.classes.end(), [](const auto& a, const auto& b) { return a.samples > b.samples; });
     return out;
 }
 } // namespace internal
@@ -122,6 +128,8 @@ struct ProfilerState {
     std::condition_variable wake;
     std::thread worker;
     std::deque<internal::ProfileSample> samples;
+    internal::ProfileSymbols symbols; // Guarded by mutex, including reset.
+    std::set<uint64_t> stoppedLiveIds; // Built once at stop, erased on retirement.
     std::atomic<bool> running{false};
     double hz = 100, window = 60, started = 0, stopped = 0;
 #if TC_MACH_PROFILER
@@ -178,17 +186,15 @@ void captureSuspended(const ProfilerState& state, RawProfileSample& raw) {
     internal::walkProfileStack(raw, fp, state.stackBegin, state.stackEnd);
     if (raw.count == 0) raw.dropped = true;
 }
-ProfileFunction symbolize(uintptr_t pc, bool returnAddress) {
-    // Return PCs point after the call and may fall in the following symbol.
+ProfileFunction symbolize(uintptr_t lookup) {
     Dl_info info{};
     ProfileFunction result;
-    const uintptr_t lookup = pc - (returnAddress && pc != 0 ? 1 : 0);
     if (dladdr(reinterpret_cast<void*>(lookup), &info)) {
         if (info.dli_fname) result.module = info.dli_fname;
-        result.address = info.dli_saddr ? reinterpret_cast<uintptr_t>(info.dli_saddr) : pc;
+        result.address = info.dli_saddr ? reinterpret_cast<uintptr_t>(info.dli_saddr) : lookup;
         result.name = info.dli_sname ? internal::demangleTypeName(info.dli_sname) :
-            result.module + "+" + std::to_string(pc - reinterpret_cast<uintptr_t>(info.dli_fbase));
-    } else { result.address = pc; result.name = "[unresolved]"; }
+            result.module + "+" + std::to_string(lookup - reinterpret_cast<uintptr_t>(info.dli_fbase));
+    } else { result.address = lookup; result.name = "[unresolved]"; }
     return result;
 }
 void sampleMainThread(ProfilerState& state) {
@@ -217,11 +223,16 @@ void sampleMainThread(ProfilerState& state) {
             sample.phase = raw.phase;
             sample.dropped = raw.dropped;
             sample.truncated = raw.truncated;
-            // RTTI is consulted only after resume; no Node pointer is retained.
-            if (raw.type) sample.type = internal::demangleTypeName(raw.type->name());
-            for (size_t i = 0; i < raw.count; ++i) sample.frames.push_back(symbolize(raw.addresses[i], i != 0));
             std::lock_guard lock(state.mutex);
-            if (sample.time >= state.started) state.samples.push_back(std::move(sample));
+            if (sample.time >= state.started) {
+                // RTTI/loader work happens only on cache misses, after resume.
+                // Reset owns this same lock, so indices always match the tables.
+                sample.type = state.symbols.type(raw.type, internal::demangleTypeName);
+                sample.frames.reserve(raw.count);
+                for (size_t i = 0; i < raw.count; ++i)
+                    sample.frames.push_back(state.symbols.function(raw.addresses[i], i != 0, symbolize));
+                state.samples.push_back(std::move(sample));
+            }
             internal::expireProfileSamples(state.samples, profileNow() - state.window);
         } catch (...) {
             try {
@@ -249,16 +260,14 @@ void retireProfileNode(uint64_t id) noexcept {
         std::lock_guard lock(state.mutex);
         ProfileSample sample;
         if (!state.running.load()) {
-            const bool sampled = std::any_of(state.samples.begin(), state.samples.end(),
-                [=](const auto& entry) { return entry.id == id && !entry.retired && !entry.type.empty(); });
-            if (!sampled) return;
+            if (!state.stoppedLiveIds.erase(id)) return;
         }
         sample.time = state.running.load() ? profileNow() : state.stopped;
         sample.id = id;
         sample.retired = true;
         const double cutoff = sample.time - state.window;
         state.samples.push_back(std::move(sample));
-        expireProfileSamples(state.samples, cutoff);
+        if (state.running.load()) expireProfileSamples(state.samples, cutoff);
     } catch (...) {} // Node destruction must not throw.
 }
 } // namespace internal
@@ -301,11 +310,20 @@ void stopProfiling() {
     }
     state.wake.notify_all();
     if (state.worker.joinable()) state.worker.join();
+    std::lock_guard lock(state.mutex);
+    state.stoppedLiveIds.clear();
+    // One scan per stop, rather than one full-window scan per Node destructor.
+    for (const auto& sample : state.samples)
+        if (!sample.retired && sample.type != internal::ProfileSymbols::noType) state.stoppedLiveIds.insert(sample.id);
+    for (const auto& sample : state.samples)
+        if (sample.retired) state.stoppedLiveIds.erase(sample.id);
 }
 void resetProfiling() {
     auto& state = profiler();
     std::lock_guard lock(state.mutex);
     state.samples.clear();
+    state.symbols = {};
+    state.stoppedLiveIds.clear();
     state.started = state.stopped = profileNow();
     profileRetaining.store(state.running.load());
 }
@@ -316,7 +334,7 @@ Profile getProfile(double seconds) {
     const double end = state.running.load() ? profileNow() : state.stopped;
     const double window = std::isfinite(seconds) && seconds > 0 ? std::min(seconds, state.window) : state.window;
     internal::expireProfileSamples(state.samples, end - state.window);
-    auto result = internal::aggregateProfile(state.samples, std::max(state.started, end - window), end);
+    auto result = internal::aggregateProfile(state.samples, state.symbols, std::max(state.started, end - window), end);
     result.running = state.running.load();
     result.sampleHz = state.hz;
     return result;

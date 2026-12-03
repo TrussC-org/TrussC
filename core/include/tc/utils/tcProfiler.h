@@ -42,6 +42,7 @@ TC_LUA_SKIP void stopProfiling();
 TC_LUA_SKIP void resetProfiling();
 TC_LUA_SKIP bool isProfiling();
 // Zero selects the retained window; positive seconds selects its trailing part.
+// Functions: self descending, then total descending. Nodes/classes: samples descending.
 TC_LUA_SKIP Profile getProfile(double seconds = 0);
 
 } // namespace trussc

@@ -54,6 +54,18 @@ struct tcApp : App {
     std::vector<std::shared_ptr<Particle>> particles;
     std::shared_ptr<Boundary> finish;
     bool reported = false;
+    double nextSummary = 60;
+#ifdef TC_BENCH_PROFILE_API
+    void summary(const char* label) {
+        const auto p = getProfile();
+        std::string classes;
+        for (const auto& c : p.classes) classes += " [" + c.type + " instances=" + std::to_string(c.instances)
+            + " samples=" + std::to_string(c.samples) + "]";
+        logNotice("Benchmark") << label << " elapsed=" << std::chrono::duration<double>(Clock::now() - runStart).count()
+            << " window=" << p.seconds << " samples=" << p.samples << " dropped=" << p.dropped
+            << " truncated=" << p.truncated << classes;
+    }
+#endif
     void setup() override {
         setFps(VSYNC);
         addChild(std::make_shared<Boundary>(true));
@@ -86,6 +98,10 @@ struct tcApp : App {
             removeChild(finish); addChild(replacement); addChild(finish);
         }
 #ifdef TC_BENCH_PROFILE_API
+        if (sampling && !quiet && elapsed >= nextSummary) {
+            summary("periodic");
+            nextSummary = elapsed + 60;
+        }
         if (sampling && !quiet && !reported && elapsed >= 10) {
             reported = true;
             const auto profile = getProfile();
@@ -101,6 +117,7 @@ struct tcApp : App {
     void cleanup() override {
         for (const auto& particle : particles) checksum += particle->value;
 #ifdef TC_BENCH_PROFILE_API
+        if (sampling && !quiet) summary("final");
         stopProfiling();
 #endif
         const double processCpu = static_cast<double>(std::clock() - cpuStart) / CLOCKS_PER_SEC;

@@ -21,6 +21,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <limits>
+#include <sstream>
 
 // Platform bits for internal process health counters
 #if defined(__APPLE__)
@@ -576,6 +577,70 @@ void registerStandardTools(Server& server) {
                 depth = args.at("depth").get<int>();
             }
             return json{{"status", "ok"}, {"tree", nodeToJson(*root, depth, true)}};
+        });
+
+    coreTool(server, "tc_get_profile", "Main-thread sampling profile (macOS desktop). Control grant required for every action. Returns top functions (self, then total descending), nodes and classes (samples descending).")
+        .level(ToolLevel::Control)
+        .arg<std::string>("action", "read (default), start, stop, or reset", false)
+        .arg<double>("seconds", "Trailing snapshot seconds (default 0: retained window)", false)
+        .arg<double>("sampleHz", "Start only: rate (default 100, positive, max 1000 Hz)", false)
+        .arg<double>("windowSeconds", "Start only: retention (default 60, positive, max 3600 seconds)", false)
+        .arg<int>("topN", "Rows per list (default 20, range 1-1000)", false)
+        .bind([](const json& args) -> json {
+#if defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))
+            constexpr bool supported = true;
+#else
+            constexpr bool supported = false;
+#endif
+            auto error = [=](const std::string& message) -> json {
+                return json{{"status", "error"}, {"message", message}, {"supported", supported}, {"running", isProfiling()}};
+            };
+            if (!args.is_object()) return error("Expected an object");
+            for (auto it = args.begin(); it != args.end(); ++it)
+                if (it.key() != "action" && it.key() != "seconds" && it.key() != "sampleHz" &&
+                    it.key() != "windowSeconds" && it.key() != "topN") return error("Unknown field: " + it.key());
+            if (args.contains("action") && !args["action"].is_string()) return error("action must be a string");
+            const std::string action = args.value("action", "read");
+            if (action != "read" && action != "start" && action != "stop" && action != "reset") return error("Unknown action");
+            if (action != "start" && (args.contains("sampleHz") || args.contains("windowSeconds")))
+                return error("sampleHz and windowSeconds apply only to start");
+            for (const char* key : {"seconds", "sampleHz", "windowSeconds"}) {
+                if (!args.contains(key)) continue;
+                if (!args[key].is_number()) return error(std::string(key) + " must be a number");
+                const double value = args[key].get<double>();
+                if (!std::isfinite(value) || (std::string(key) == "seconds" ? value < 0 : value <= 0))
+                    return error(std::string(key) + " is outside its valid range");
+                if (std::string(key) != "seconds" && value > (std::string(key) == "sampleHz" ? 1000 : 3600))
+                    return error(std::string(key) + " exceeds the MCP budget");
+            }
+            if (args.contains("topN") && (!args["topN"].is_number_integer() || args["topN"] < 1 || args["topN"] > 1000))
+                return error("topN must be an integer from 1 to 1000");
+            const int top = args.value("topN", 20);
+            if (!supported) return error("Profiling is supported only on macOS desktop arm64/x86-64");
+            if (action == "start" && !startProfiling(args.value("sampleHz", 100.0), args.value("windowSeconds", 60.0)))
+                return error("Could not start profiling; check rate and clock interval");
+            if (action == "stop") stopProfiling();
+            if (action == "reset") resetProfiling();
+            const auto p = getProfile(args.value("seconds", 0.0));
+            json functions = json::array(), nodes = json::array(), classes = json::array();
+            for (const auto& f : p.functions) {
+                if (functions.size() == static_cast<size_t>(top)) break;
+                std::ostringstream address; address << "0x" << std::hex << f.address;
+                functions.push_back({{"name", f.name}, {"module", f.module}, {"address", address.str()},
+                    {"self", f.self}, {"total", f.total}});
+            }
+            for (const auto& n : p.nodes) {
+                if (nodes.size() == static_cast<size_t>(top)) break;
+                nodes.push_back({{"id", std::to_string(n.id)}, {"type", n.type}, {"alive", n.alive},
+                    {"samples", n.samples}, {"byPhase", n.byPhase}});
+            }
+            for (const auto& c : p.classes) {
+                if (classes.size() == static_cast<size_t>(top)) break;
+                classes.push_back({{"type", c.type}, {"instances", c.instances}, {"samples", c.samples}, {"byPhase", c.byPhase}});
+            }
+            return json{{"status", "ok"}, {"schemaVersion", 1}, {"supported", supported}, {"running", p.running},
+                {"seconds", p.seconds}, {"sampleHz", p.sampleHz}, {"samples", p.samples}, {"dropped", p.dropped},
+                {"truncated", p.truncated}, {"functions", functions}, {"nodes", nodes}, {"classes", classes}};
         });
 
     coreTool(server, "tc_get_logs", "Recent app log lines (newest last). Filter by level/module/contains, add grep-like context, page with since. Shader compile errors and missing files show up here.")

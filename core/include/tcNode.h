@@ -157,7 +157,7 @@ public:
 
     Node() : instanceId_(internal::nextNodeInstanceId()) { internal::nodeCount()++; }
     virtual ~Node() {
-        internal::retireProfileNode(instanceId_);
+        if (!profileRetired_) internal::retireProfileNode(instanceId_);
         cancelAllAsyncTimers();  // stop + await any in-flight async callbacks
         for (auto& [t, m] : mods_) m->onDestroy();  // mod cleanup on node destruction
         internal::nodeCount()--;
@@ -1036,6 +1036,7 @@ private:
         steps.run("node cleanup hook", [&] { onCleanupStart(); });
         steps.run("node cleanup", [&] { cleanup(); });
         internal::retireProfileNode(instanceId_);
+        profileRetired_ = true;
     }
 
     // Recursively draw self and child nodes
@@ -1675,6 +1676,7 @@ private:
     // tree are set up at once, with this context current.
     bool liveRoot_ = false;
     internal::WindowContext* liveContext_ = nullptr;
+    bool profileRetired_ = false; // cleanupTree already recorded retirement.
     std::atomic<bool> dead_{false};  // Marked for removal by destroy() (atomic: destroy() is thread-safe)
     std::string name_;            // Optional instance name (see getName())
     const uint64_t instanceId_;   // Per-process unique id, fixed at construction

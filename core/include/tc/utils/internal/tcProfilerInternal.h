@@ -3,6 +3,8 @@
 #include <atomic>
 #include <deque>
 #include <typeinfo>
+#include <unordered_map>
+#include <limits>
 
 namespace trussc::internal {
 
@@ -35,18 +37,47 @@ struct ProfileStack {
 bool profileStackContains(uintptr_t address, size_t bytes, uintptr_t begin, uintptr_t end) noexcept;
 void walkProfileStack(ProfileStack& stack, uintptr_t fp, uintptr_t begin, uintptr_t end) noexcept;
 
-// Owned strings/frames are populated only after resuming. Retirement records
-// share the sample window: no live-node registry or Node ownership is needed.
+// Session-owned symbol tables. Only cache misses resolve names after resume.
+// Samples retain indices instead of copying strings for every captured frame.
+struct ProfileSymbols {
+    static constexpr size_t noType = std::numeric_limits<size_t>::max();
+    std::vector<ProfileFunction> functions;
+    std::vector<std::string> types;
+    std::unordered_map<uintptr_t, size_t> lookups;
+    std::unordered_map<const std::type_info*, size_t> typeLookups;
+
+    template<class Resolve>
+    size_t function(uintptr_t pc, bool returnAddress, Resolve&& resolve) {
+        // Return PCs point after the call; pc - 1 stays in the caller.
+        const uintptr_t lookup = pc - (returnAddress && pc != 0 ? 1 : 0);
+        if (auto it = lookups.find(lookup); it != lookups.end()) return it->second;
+        const size_t index = functions.size();
+        functions.push_back(resolve(lookup));
+        lookups.emplace(lookup, index);
+        return index;
+    }
+    template<class Resolve>
+    size_t type(const std::type_info* ti, Resolve&& resolve) {
+        if (!ti) return noType;
+        if (auto it = typeLookups.find(ti); it != typeLookups.end()) return it->second;
+        const size_t index = types.size();
+        types.push_back(resolve(ti->name()));
+        typeLookups.emplace(ti, index);
+        return index;
+    }
+};
+
+// Retirement records share the sample window; no Node ownership is needed.
 struct ProfileSample {
     double time = 0;
     uint64_t id = 0;
-    std::string type;
+    size_t type = ProfileSymbols::noType;
     ProfilePhase phase = ProfilePhase::None;
     bool retired = false, dropped = false, truncated = false;
-    std::vector<ProfileFunction> frames; // Leaf first.
+    std::vector<size_t> frames; // Leaf-first indices into ProfileSymbols::functions.
 };
 void retireProfileNode(uint64_t id) noexcept;
 void expireProfileSamples(std::deque<ProfileSample>& samples, double cutoff);
-Profile aggregateProfile(const std::deque<ProfileSample>& samples, double begin, double end);
+Profile aggregateProfile(const std::deque<ProfileSample>& samples, const ProfileSymbols& symbols, double begin, double end);
 
 } // namespace trussc::internal
