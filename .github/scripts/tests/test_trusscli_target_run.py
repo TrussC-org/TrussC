@@ -198,7 +198,9 @@ esac''')
         report = self.operate('run-web')
         self.assertTrue(report['success'], report)
         self.assertIn('emrun not found, using python3 http.server', report['output'])
-        self.assertEqual((self.base / 'browser-args').read_text(), 'http://127.0.0.1:8000/sample.html')
+        url = (self.base / 'browser-args').read_text()
+        self.assertEqual(url, 'http://127.0.0.1:8000/sample.html')
+        self.assertIn('Open ' + url + ' in your browser.', report['output'])
 
     def test_apk_package_metadata_precedes_manifest(self):
         self.fixture()

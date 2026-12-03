@@ -73,6 +73,9 @@ fi
 # Source directory (flat layout — CMakeLists.txt lives at SCRIPT_DIR)
 SOURCE_DIR="$SCRIPT_DIR"
 
+# Remove only the retired GUI binary and its distribution link.
+rm -f "$SOURCE_DIR/bin/trusscli-gui2" "$SCRIPT_DIR/trusscli-gui2"
+
 # Create build folder
 if [ ! -d "$SOURCE_DIR/build" ]; then
     echo "Creating build directory..."

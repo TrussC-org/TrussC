@@ -299,7 +299,8 @@ static string missingProjectFiles(const fs::path& path) {
 
 static pair<int, string> captureCopyCommand(const vector<string>& arguments) {
     string output;
-    unique_ptr<FILE, decltype(&fclose)> errors(tmpfile(), &fclose);
+    auto closeFile = [](FILE* file) { fclose(file); };
+    unique_ptr<FILE, decltype(closeFile)> errors(tmpfile(), closeFile);
     if (!errors) return {-1, ""};
     ProcessOptions options;
     options.hideConsole = true;
@@ -463,6 +464,27 @@ Result copyProject(const CopyInput& input, const LogCallback& log, CancelHandle*
             }
         }
 
+        Json sourceSelection = Json::object();
+        const auto sourcePresets = srcPath / "CMakePresets.json";
+        if (fs::exists(sourcePresets)) {
+            const auto data = Json::parse(readGuiUpdateFile(sourcePresets));
+            if (data.contains("vendor") && data["vendor"].is_object() &&
+                data["vendor"].contains("trussc") && data["vendor"]["trussc"].is_object()) {
+                for (const char* key : {"localPath", "addonLocalPaths"}) {
+                    if (data["vendor"]["trussc"].contains(key)) sourceSelection[key] = data["vendor"]["trussc"][key];
+                }
+            }
+        }
+        // Relative overrides belong to the source project's directory.
+        const auto anchorSourcePath = [&](Json& value) {
+            if (!value.is_string()) return;
+            const fs::path path = value.get<string>();
+            if (path.is_relative()) value = (srcPath / path).lexically_normal().generic_string();
+        };
+        if (sourceSelection.contains("localPath")) anchorSourcePath(sourceSelection["localPath"]);
+        if (sourceSelection.contains("addonLocalPaths") && sourceSelection["addonLocalPaths"].is_object()) {
+            for (auto& path : sourceSelection["addonLocalPaths"]) anchorSourcePath(path);
+        }
         bool localOverride = !tcRoot.empty();
         if (tcRoot.empty()) tcRoot = trusscVersion::resolve(srcPath, false);
         if (tcRoot.empty()) tcRoot = detectTcRoot(input.executablePath);
@@ -630,6 +652,27 @@ Result copyProject(const CopyInput& input, const LogCallback& log, CancelHandle*
                  << "until you clone them (e.g. `trusscli addon clone <name>`).\n";
         }
 
+        // Seed source selections before regeneration resolves addons and configures.
+        if (!sourceSelection.empty()) {
+            Json presets = Json::object();
+            const auto destinationPresets = dstPath / "CMakePresets.json";
+            if (fs::exists(destinationPresets)) presets = Json::parse(readGuiUpdateFile(destinationPresets));
+            for (auto it = sourceSelection.begin(); it != sourceSelection.end(); ++it) {
+                presets["vendor"]["trussc"][it.key()] = it.value();
+            }
+            writeGeneratedFile(destinationPresets, presets.dump(2));
+        }
+        // Version pins are selections even when excluded by the source's gitignore.
+        const auto versionFile = srcPath / ".trussc-version";
+        if (fs::exists(versionFile)) {
+            fs::copy_file(versionFile, dstPath / ".trussc-version", fs::copy_options::overwrite_existing);
+        }
+        if (localOverride) trusscVersion::setLocalPath(dstPath, tcRoot);
+        if (sourceSelection.contains("addonLocalPaths") && !sourceSelection["addonLocalPaths"].empty()) {
+            const auto paths = resolveAddons(dstPath.string(), tcRoot, false);
+            addonVersions::saveResolved(dstPath, paths);
+        }
+        if (settings.generateWebBuild || settings.generateAndroidBuild) ensureTargetEnvironment(cancel);
         cout << "Regenerating build files for new location...\n";
         ProjectGenerator gen(settings);
         gen.setLogCallback([&](const string& msg) { cout << msg << endl; });
@@ -646,7 +689,6 @@ Result copyProject(const CopyInput& input, const LogCallback& log, CancelHandle*
             return 1;
         }
 
-        if (localOverride) trusscVersion::setLocalPath(dstPath, tcRoot);
         cout << "Project copied: " << dstPath.string() << "\n";
         return 0;
     };
@@ -826,6 +868,7 @@ Result update(const UpdateInput& input, const LogCallback& callback) {
             if (!setup.leftoverNotice.empty()) log(setup.leftoverNotice);
             settings = setup.settings;
         }
+        if (settings.generateWebBuild || settings.generateAndroidBuild) ensureTargetEnvironment();
         ProjectGenerator generator(settings);
         generator.setLogCallback([&](const string& message) { log(message); });
         if (input.configureOutput) {

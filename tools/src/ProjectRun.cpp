@@ -315,13 +315,12 @@ static void runWeb(const RunInput& input, const string& project, const string& n
     emit("Launching web server for " + html + " ...\n", MessageKind::Output);
     const auto emrun = findExecutable("emrun");
     const int port = emrun.empty() ? 8000 : 6931;
-    const string url = "http://localhost:8000/" + name + ".html";
     string browserHost = input.host == "0.0.0.0" || input.host == "::" ? "localhost" : input.host;
     if (browserHost.find(':') != string::npos) browserHost = "[" + browserHost + "]";
     const string browserUrl = "http://" + browserHost + ":8000/" + name + ".html";
     if (emrun.empty()) {
         emit("emrun not found, using python3 http.server ...\n", MessageKind::Output);
-        emit("Open " + url + " in your browser.\n", MessageKind::Output);
+        emit("Open " + browserUrl + " in your browser.\n", MessageKind::Output);
     }
     for (auto address : webAddresses(input.host)) {
         if (address.find(':') != string::npos) address = "[" + address + "]";

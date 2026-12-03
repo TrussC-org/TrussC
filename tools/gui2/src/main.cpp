@@ -31,6 +31,7 @@
 #include <functional>
 #include <vector>
 #include <utility>
+#include <tuple>
 
 using namespace tc;
 using namespace tcx;
@@ -559,6 +560,9 @@ class HubApp : public App {
     std::optional<projectOps::MonitorSnapshot::State> observedMonitorState;
     const projectOps::RunMonitor* observedMonitor = nullptr;
     bool textInputActive = false;
+    using LayoutState = std::tuple<bool, bool, std::string, size_t, size_t, size_t, size_t, bool, bool>;
+    std::optional<LayoutState> observedLayout;
+    bool firstFrameShown = false;
 
     BuildOutputFilter::Progress buildProgress;
     projectOps::OperationPhase phase = projectOps::OperationPhase::Building;
@@ -2603,15 +2607,23 @@ class HubApp : public App {
         }
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.titleScale);
         if (failed) ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.failure);
-        wrapped(openingShown && loadingProject() ? text("hub.opening") : status);
+        const int headlineLines = wrapped(openingShown && loadingProject() ? text("hub.opening") : status);
         if (failed) ImGui::PopStyleColor();
         const float headlineY = ImGui::GetItemRectMin().y;
         const float headlineHeight = ImGui::GetItemRectSize().y;
         ImGui::PopFont();
         if (operation.valid() && current == projectOps::OperationPhase::Running && started && cancel && !cancel->stopRequested()) {
-            ImGui::SameLine();
-            ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, headlineY + (headlineHeight - ImGui::GetStyle().FontSizeBase * theme().shape.captionScale) * .5f));
-            captionText(formatElapsed(std::chrono::duration<double>(std::chrono::steady_clock::now() - *started).count()));
+            const auto elapsed = formatElapsed(std::chrono::duration<double>(std::chrono::steady_clock::now() - *started).count());
+            ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
+            const float timeWidth = ImGui::CalcTextSize(elapsed.c_str()).x;
+            ImGui::PopFont();
+            const float nextX = ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x;
+            const float right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
+            if (headlineLines == 1 && nextX + timeWidth <= right) {
+                ImGui::SameLine();
+                ImGui::SetCursorScreenPos(ImVec2(nextX, headlineY + (headlineHeight - ImGui::GetStyle().FontSizeBase * theme().shape.captionScale) * .5f));
+            }
+            captionText(elapsed);
         }
         if (operation.valid() && cancel && current == projectOps::OperationPhase::Building && !cancel->stopRequested()) {
             // Follow the build tool's own percent, as the CLI's dots do: an
@@ -2758,10 +2770,11 @@ public:
             const bool pressLike = event.type == SAPP_EVENTTYPE_MOUSE_DOWN || event.type == SAPP_EVENTTYPE_MOUSE_UP ||
                 event.type == SAPP_EVENTTYPE_KEY_DOWN || event.type == SAPP_EVENTTYPE_KEY_UP ||
                 event.type == SAPP_EVENTTYPE_CHAR || event.type == SAPP_EVENTTYPE_MOUSE_SCROLL;
-            if (auto* window = getWindow(); window && !window->isOccluded()) redraw(pressLike ? 3 : 2);
+            const bool layoutEvent = event.type == SAPP_EVENTTYPE_RESIZED || event.type == SAPP_EVENTTYPE_RESTORED;
+            if (auto* window = getWindow(); window && !window->isOccluded()) redraw(pressLike || layoutEvent ? 3 : 2);
         });
         visibilityListener = events().occludedChanged.listen([](OccludedEventArgs& event) {
-            if (!event.occluded) redraw();
+            if (!event.occluded) redraw(3);
         });
         ImGui::GetIO().IniFilename = nullptr;
         auto font = projectHub::japaneseFont();
@@ -2791,6 +2804,7 @@ public:
             redraw();
         });
         if (!initialProjectPath.empty()) select(initialProjectPath);
+        redraw(3);
     }
     void update() override {
         const auto now = Clock::now();
@@ -2969,8 +2983,15 @@ public:
             buildOnlyResult = false;
             inlineOperation = false;
         }
+        // Screen changes and asynchronous content need extra frames for auto-size.
+        const LayoutState layout{home, monitor, project.path, recents.size(), addons.size(),
+            official.size(), clones.size(), picker, theme().palette.light};
+        if (!observedLayout || *observedLayout != layout) {
+            observedLayout = layout;
+            changed = true;
+        }
         if (changed) {
-            if (auto* window = getWindow(); window && !window->isOccluded()) redraw();
+            if (auto* window = getWindow(); window && !window->isOccluded()) redraw(3);
         }
         if (closing && !busy()) exitApp();
     }
@@ -2989,6 +3010,10 @@ public:
         const bool began = imguiBegin();
         if (context) context->updateDeltaTime = updateDelta;
         if (!began) return;
+        if (!firstFrameShown) {
+            firstFrameShown = true;
+            redraw(3);
+        }
         ImGui::SetNextWindowPos(ImVec2(0, 0));
         ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
         ImGui::Begin("##hub", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);

@@ -18,6 +18,10 @@ set SCRIPT_DIR=%cd%
 REM Source directory (flat layout — CMakeLists.txt lives at SCRIPT_DIR)
 set SOURCE_DIR=%SCRIPT_DIR%
 
+REM Remove only the retired GUI binary and its debug symbols.
+if exist "%SOURCE_DIR%\bin\trusscli-gui2.exe" del /q "%SOURCE_DIR%\bin\trusscli-gui2.exe"
+if exist "%SOURCE_DIR%\bin\trusscli-gui2.pdb" del /q "%SOURCE_DIR%\bin\trusscli-gui2.pdb"
+
 REM Create build folder
 if not exist "%SOURCE_DIR%\build" (
     echo Creating build directory...

@@ -117,13 +117,13 @@ int main(int argc, char** argv) {
         settings.ideType = IdeType::CMakeOnly;
         auto result = projectHub::create(argv[3], settings);
         std::cout << tc::Json{{"success", result.success}, {"error", result.failureReason}};
-    } else if (mode == "copy" || mode == "copy-skip-list") {
+    } else if (mode == "copy" || mode == "copy-skip-list" || mode == "copy-local") {
         projectOps::CopyInput input;
         input.sourcePath = argv[3];
         input.destinationPath = std::string(argv[3]) + "-copy";
-        input.tcRoot = argv[2];
+        if (mode != "copy-local") input.tcRoot = argv[2];
         input.keepSettings = true;
-        input.noGit = mode == "copy-skip-list";
+        input.noGit = mode != "copy";
         auto result = projectOps::copyProject(input);
         std::cout << tc::Json{{"success", result.success}, {"error", result.failureReason}};
     } else if (mode == "store-type") {
@@ -262,6 +262,35 @@ int main(int argc, char** argv) {
         self.assertFalse((destination / "ignored.txt").exists())
         self.assertFalse((destination / ".git").exists())
 
+    def test_copy_preserves_local_sources_and_ignored_version_pin(self):
+        for mode in ("copy-skip-list", "copy", "copy-local"):
+            with self.subTest(mode=mode):
+                destination = self.prepare_copy_source()
+                (self.framework / "core/cmake/use_addon.cmake").write_text(
+                    "# TRUSSC_ADDON_PATHS\n", encoding="utf-8")
+                presets_file = self.project / "CMakePresets.json"
+                data = json.loads(presets_file.read_text(encoding="utf-8"))
+                local_addon = self.base / "local-addon"
+                local_addon.mkdir(exist_ok=True)
+                (local_addon / "addon.json").write_text('{"name":"tcxLocal"}', encoding="utf-8")
+                data["vendor"]["trussc"]["localPath"] = "../framework"
+                data["vendor"]["trussc"]["addonLocalPaths"] = {"tcxLocal": "../local-addon"}
+                presets_file.write_text(json.dumps(data), encoding="utf-8")
+                (self.project / "addons.make").write_text("tcxLocal\n", encoding="utf-8")
+                (self.project / ".trussc-version").write_text("v1.2.3\n", encoding="utf-8")
+                if mode == "copy":
+                    (self.project / ".gitignore").write_text("CMakePresets.json\n.trussc-version\n", encoding="utf-8")
+                    subprocess.run(["git", "init", str(self.project)], check=True, capture_output=True)
+                result = self.call(mode)
+                self.assertTrue(result["success"], result)
+                copied = json.loads((destination / "CMakePresets.json").read_text(encoding="utf-8"))
+                self.assertEqual(copied["vendor"]["trussc"]["localPath"], str(self.framework))
+                self.assertEqual(copied["vendor"]["trussc"]["addonLocalPaths"], {"tcxLocal": str(local_addon)})
+                self.assertEqual(copied["vendor"]["trussc"]["addonPaths"]["tcxLocal"], str(local_addon))
+                self.assertEqual((destination / ".trussc-version").read_text(encoding="utf-8"), "v1.2.3\n")
+                shutil.rmtree(destination)
+                shutil.rmtree(self.project)
+
     def test_shared_build_type_storage_is_read_by_cli(self):
         self.assertTrue(self.call("create")["success"])
         cli = Path(os.environ.get("TRUSSCLI", ROOT / "tools/bin/trusscli"))
@@ -269,7 +298,10 @@ int main(int argc, char** argv) {
             with self.subTest(value=value):
                 self.assertEqual(self.call("store-type", fallback=value)["type"], value)
                 data = json.loads((self.project / "CMakePresets.json").read_text(encoding="utf-8"))
-                self.assertEqual(data["vendor"]["trussc"]["buildType"], value)
+                if value == "RelWithDebInfo":
+                    self.assertNotIn("buildType", data["vendor"]["trussc"])
+                else:
+                    self.assertEqual(data["vendor"]["trussc"]["buildType"], value)
                 if cli.is_file():
                     result = subprocess.run([str(cli), "build", "-p", str(self.project), "--dry-run"],
                                             env=self.env, capture_output=True, text=True)

@@ -41,7 +41,8 @@ inline void storeNativeBuildType(const filesystem::path& projectPath, const stri
     if (!updated.is_object()) throw runtime_error("CMakePresets.json is not an object");
     if (!updated["vendor"].is_object()) updated["vendor"] = nlohmann::json::object();
     if (!updated["vendor"]["trussc"].is_object()) updated["vendor"]["trussc"] = nlohmann::json::object();
-    updated["vendor"]["trussc"]["buildType"] = buildType;
+    if (buildType == "RelWithDebInfo") updated["vendor"]["trussc"].erase("buildType");
+    else updated["vendor"]["trussc"]["buildType"] = buildType;
     writeGeneratedFile(path, updated.dump(2));
 }
 
