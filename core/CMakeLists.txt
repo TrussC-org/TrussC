@@ -146,6 +146,11 @@ source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${TC_ALL_SOURCES})
 
 add_library(TrussC STATIC ${TC_ALL_SOURCES})
 
+# VS compiles a project's files serially without /MP; Ninja runs one process per file.
+if(MSVC AND CMAKE_GENERATOR MATCHES "Visual Studio")
+    target_compile_options(TrussC PRIVATE /MP)
+endif()
+
 # Highway remains private to the standalone tcSimd implementation TU.
 # Source INCLUDE_DIRECTORIES cannot mark vendor headers as system headers.
 if(MSVC)
