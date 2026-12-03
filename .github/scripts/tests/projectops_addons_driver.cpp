@@ -27,7 +27,11 @@ int main(int argc, char** argv) {
         };
     }
     try {
-        if (mode == "list") {
+        if (mode == "can-pull" && argc == 5) {
+            std::string reason;
+            bool enabled = projectOps::canPullAddon(input.tcRoot, argv[4], &reason);
+            report = {{"enabled", enabled}, {"reason", reason}};
+        } else if (mode == "list") {
             report = Json::array();
             for (const auto& row : projectOps::listAddons(input.projectPath, input.tcRoot)) {
                 report.push_back({{"name", row.name}, {"owner", row.owner}, {"ref", row.ref},
@@ -51,7 +55,9 @@ int main(int argc, char** argv) {
                 auto process = projectOps::runProcess({argv[0], "sleep"}, {}, options);
                 report["timedOut"] = process.timedOut;
                 result.success = process.exitCode == 0;
-            } else if (mode == "refresh-registry") result = projectOps::refreshRegistry();
+            } else if (mode == "clean") result = projectOps::clean(input, true);
+            else if (mode == "pull" && argc == 5) result = projectOps::pullAddon(input.tcRoot, argv[4]);
+            else if (mode == "refresh-registry") result = projectOps::refreshRegistry();
             else if (mode == "ref" && argc == 6) result = projectOps::setAddonRef(input, argv[4], argv[5]);
             else if (mode == "local" && argc == 6) result = projectOps::setAddonLocal(input, argv[4], argv[5]);
             else if (mode == "remove" && argc == 5) result = projectOps::removeAddons(input, {argv[4]});

@@ -60,6 +60,71 @@ class AddonOperationTests(unittest.TestCase):
     def rows(self):
         return {entry["name"]: entry for entry in self.operate("list")}
 
+    def test_can_pull_addon_checks_git_marker_and_missing_folder(self):
+        clone = self.source / "addons/tcxClone"
+        (clone / ".git").mkdir(parents=True)
+        self.assertEqual(self.operate("can-pull", "tcxClone"), {"enabled": True, "reason": ""})
+        for name in ("tcxBundled", "tcxMissing"):
+            self.assertEqual(self.operate("can-pull", name),
+                             {"enabled": False, "reason": "Not a git clone"})
+        self.env["PATH"] = str(self.project / "no-executables")
+        self.assertEqual(self.operate("can-pull", "tcxClone"),
+                         {"enabled": False, "reason": "Git not found"})
+
+    def test_clean_all_removes_build_folders_and_generated_scripts(self):
+        folders = ("build", "build-macos", "build-linux", "build-windows", "build-web",
+                   "build-android", "xcode-ios")
+        scripts = ("build-web.sh", "build-web.command", "build-web.bat")
+        for folder in folders:
+            directory = self.project / folder
+            directory.mkdir(exist_ok=True)
+            (directory / "sentinel").write_text("generated", encoding="utf-8")
+        for script in scripts:
+            (self.project / script).write_text("generated", encoding="utf-8")
+        keep = self.project / "build-custom.sh"
+        keep.write_text("user script", encoding="utf-8")
+        before = (self.project / "CMakePresets.json").read_bytes()
+        self.operate("clean")
+        for name in (*folders, *scripts):
+            self.assertFalse((self.project / name).exists(), name)
+        self.assertTrue(keep.exists())
+        self.assertEqual((self.project / "CMakePresets.json").read_bytes(), before)
+
+    def test_pull_local_repository_and_cli_output(self):
+        clone = self.source / "addons/tcxPull"
+        self.git("clone", str(self.base / "remotes/alice/tcxFixture.git"), str(clone))
+        self.env["GIT_ALLOW_PROTOCOL"] = "file"
+        result = self.operate("pull", "tcxPull")
+        self.assertIn("Already up to date.", "".join(result["logs"]))
+        completed = subprocess.run([str(versions.CLI), "addon", "pull", "tcxPull",
+                                    "--tc-root", str(self.source)], env=self.env,
+                                   capture_output=True, text=True)
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(completed.stdout, "Pulling tcxPull ...\nAlready up to date.\n")
+        self.assertEqual(completed.stderr, "")
+
+    def test_pull_fast_forwards_from_local_bare_repository(self):
+        remote = self.base / "remotes/alice/tcxFixture.git"
+        clone = self.source / "addons/tcxPull"
+        self.git("clone", str(remote), str(clone))
+        (self.addon / "src/value.h").write_text("#define ADDON_VALUE 3\n", encoding="utf-8")
+        self.commit_addon()
+        self.git("-C", self.addon, "push", str(remote), "main")
+        self.env["GIT_ALLOW_PROTOCOL"] = "file"
+        self.operate("pull", "tcxPull")
+        self.assertEqual((clone / "src/value.h").read_text(encoding="utf-8"), "#define ADDON_VALUE 3\n")
+
+    def test_pull_failure_includes_git_diagnostic(self):
+        broken = self.source / "addons/tcxBroken"
+        broken.mkdir(parents=True)
+        (broken / ".git").write_text("gitdir: missing-worktree\n", encoding="utf-8")
+        result = self.operate("pull", "tcxBroken", success=False)
+        self.assertIn("not a git repository", result["error"])
+        self.assertIn("not a git repository", "".join(result["logs"]))
+        self.assertEqual(self.operate("pull", "tcxMissing", success=False)["error"],
+                         "  (not found) tcxMissing")
+        self.assertIn("not a git repo, skipping", "".join(self.operate("pull", "tcxBundled")["logs"]))
+
     def test_effective_list_offline_without_writes(self):
         dep = self.source / "addons/tcxDependency"
         dep.mkdir()

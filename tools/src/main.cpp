@@ -2394,22 +2394,8 @@ static int cmdAddonPull(const vector<string>& args) {
 
     int failures = 0;
     for (const string& name : addonNames) {
-        string addonDir = addonsDir + "/" + name;
-        if (!fs::exists(addonDir)) {
-            cerr << "  (not found) " << name << "\n";
-            failures++;
-            continue;
-        }
-        if (!fs::exists(addonDir + "/.git")) {
-            cout << "  (not a git repo, skipping) " << name << "\n";
-            continue;
-        }
-        cout << "Pulling " << name << " ...\n";
-        int rc = runInherited({"git", "-C", addonDir, "pull"});
-        if (rc != 0) {
-            cerr << "  Error: git pull failed for " << name << "\n";
-            failures++;
-        }
+        auto result = projectOps::pullAddon(tcRoot, name, printProjectMessage, nullptr, true);
+        if (!result.success) failures++;
     }
 
     return failures > 0 ? 1 : 0;
@@ -3023,17 +3009,6 @@ static int cmdDoctor(const vector<string>& args) {
 // Subcommand: build
 // =============================================================================
 
-// Detect the native CMake preset name at compile time.
-#if defined(__APPLE__) && !TARGET_OS_IPHONE
-static constexpr const char* kNativePreset = "macos";
-#elif defined(_WIN32)
-static constexpr const char* kNativePreset = "windows";
-#elif defined(__linux__)
-static constexpr const char* kNativePreset = "linux";
-#else
-static constexpr const char* kNativePreset = nullptr;
-#endif
-
 // Find the cmake binary. On macOS, PATH may not contain cmake when launched
 // from Finder, so check common Homebrew paths as well.
 static string findCMake() { return projectOps::findCMake(); }
@@ -3123,58 +3098,9 @@ static int cmdClean(const vector<string>& args) {
         }
     }
 
-    string projectPath = explicitPath.empty() ? autoDetectProjectRoot("") : explicitPath;
-    if (projectPath.empty()) {
-        cerr << "Error: not inside a TrussC project.\n";
-        return 1;
-    }
-    projectPath = fs::absolute(projectPath).string();
-    if (!isTrussCProject(projectPath)) {
-        cerr << "Error: '" << projectPath << "' is not a TrussC project "
-             << "(missing " << missingProjectFiles(projectPath) << "). Nothing was removed.\n";
-        return 1;
-    }
-
-    cout << "Cleaning project: " << projectPath << "\n";
-
-    // The native folder and "build", or with --all every preset's folder (the
-    // same mapping the presets are written with, so iOS's xcode-ios too)
-    int removed = 0;
-    for (const string& dir : buildFoldersToClean(kNativePreset ? kNativePreset : "", cleanAll)) {
-        string fullPath = projectPath + "/" + dir;
-        if (fs::exists(fullPath)) {
-            cout << "  Removing " << dir << "/\n";
-            removeBuildDirectory(fullPath);
-            removed++;
-        }
-    }
-    // With --all, also the build scripts trusscli generated (build-web.sh
-    // etc.); only those exact names, and only regular files
-    int removedScripts = 0;
-    for (const string& script : buildScriptsToClean(cleanAll)) {
-        error_code ec;
-        const fs::path fullPath = fs::path(projectPath) / script;
-        if (fs::is_regular_file(fullPath, ec)) {
-            cout << "  Removing " << script << "\n";
-            fs::remove(fullPath, ec);
-            removedScripts++;
-        }
-    }
-
-    if (removed == 0 && removedScripts == 0) {
-        cout << "Nothing to clean.\n";
-    } else {
-        string what;
-        if (removed > 0) {
-            what = to_string(removed) + " build director" + (removed == 1 ? "y" : "ies");
-        }
-        if (removedScripts > 0) {
-            if (!what.empty()) what += " and ";
-            what += to_string(removedScripts) + " build script" + (removedScripts == 1 ? "" : "s");
-        }
-        cout << "Cleaned " << what << ".\n";
-    }
-    return 0;
+    projectOps::UpdateInput input;
+    input.projectPath = explicitPath;
+    return projectOps::clean(input, cleanAll, printProjectMessage).exitCode;
 }
 
 // =============================================================================

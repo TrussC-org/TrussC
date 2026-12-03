@@ -1,5 +1,7 @@
 #include "ProjectOps.h"
 #include "GeneratedFile.h"
+#include "BuildSetup.h"
+#include "PresetRoot.h"
 #include "OperationLog.h"
 #include "TrussCVersion.h"
 #include "TrussC.h"
@@ -441,6 +443,82 @@ Result update(const UpdateInput& input, const LogCallback& callback) {
     } catch (const exception& error) {
         result.failureReason = error.what();
     }
+    return result;
+}
+}
+
+namespace projectOps {
+Result clean(const UpdateInput& input, bool all, const LogCallback& log, CancelHandle* cancel) {
+    Result result;
+    auto emit = [&](const string& message, MessageKind kind) {
+        result.logLines.push_back(message);
+        if (log) log(message, kind);
+    };
+    string projectPath = input.projectPath.empty() ? detectProjectRoot() : input.projectPath;
+    if (projectPath.empty()) {
+        result.failureReason = "Error: not inside a TrussC project.\n";
+        emit(result.failureReason, MessageKind::ErrorOutput);
+        return result;
+    }
+    projectPath = fs::absolute(projectPath).string();
+    const bool cmake = fs::exists(fs::path(projectPath) / "CMakeLists.txt");
+    const bool addons = fs::exists(fs::path(projectPath) / "addons.make");
+    if (!cmake || !addons) {
+        const string missing = !cmake && !addons ? "CMakeLists.txt and addons.make" : cmake ? "addons.make" : "CMakeLists.txt";
+        result.failureReason = "Error: '" + projectPath + "' is not a TrussC project (missing " + missing + "). Nothing was removed.\n";
+        emit(result.failureReason, MessageKind::ErrorOutput);
+        return result;
+    }
+
+    emit("Cleaning project: " + projectPath + "\n", MessageKind::Output);
+
+    // The native folder and "build", or with --all every preset's folder (the
+    // same mapping the presets are written with, so iOS's xcode-ios too)
+    int removed = 0;
+    for (const string& dir : buildFoldersToClean(kNativePreset ? kNativePreset : "", all)) {
+        if (cancel && cancel->stopRequested()) {
+            result.stopped = true;
+            return result;
+        }
+        string fullPath = projectPath + "/" + dir;
+        if (fs::exists(fullPath)) {
+            emit("  Removing " + dir + "/\n", MessageKind::Output);
+            removeBuildDirectory(fullPath);
+            removed++;
+        }
+    }
+    // With --all, also the build scripts trusscli generated (build-web.sh
+    // etc.); only those exact names, and only regular files
+    int removedScripts = 0;
+    for (const string& script : buildScriptsToClean(all)) {
+        if (cancel && cancel->stopRequested()) {
+            result.stopped = true;
+            return result;
+        }
+        error_code ec;
+        const fs::path fullPath = fs::path(projectPath) / script;
+        if (fs::is_regular_file(fullPath, ec)) {
+            emit("  Removing " + script + "\n", MessageKind::Output);
+            fs::remove(fullPath, ec);
+            removedScripts++;
+        }
+    }
+
+    if (removed == 0 && removedScripts == 0) {
+        emit("Nothing to clean.\n", MessageKind::Output);
+    } else {
+        string what;
+        if (removed > 0) {
+            what = to_string(removed) + " build director" + (removed == 1 ? "y" : "ies");
+        }
+        if (removedScripts > 0) {
+            if (!what.empty()) what += " and ";
+            what += to_string(removedScripts) + " build script" + (removedScripts == 1 ? "" : "s");
+        }
+        emit("Cleaned " + what + ".\n", MessageKind::Output);
+    }
+    result.success = true;
+    result.exitCode = 0;
     return result;
 }
 }

@@ -1577,6 +1577,13 @@ class HubApp : public App {
             ImGui::Separator();
             if (ImGui::MenuItem(text("setup.update"))) { changed = true; fetch = true; }
             if (ImGui::IsItemHovered()) tooltip(text("setup.update_tip"));
+            if (ImGui::MenuItem(text("setup.clean")) && !loadingProject()) {
+                auto input = updateInput();
+                cleanOperation = true;
+                status = text("setup.cleaning");
+                start([this, input] { return projectOps::clean(input, true, callback(), cancel.get()); }, Presentation::Inline);
+            }
+            if (ImGui::IsItemHovered()) tooltip(text("setup.clean_tip"));
             if (changed && !loadingProject()) {
                 useFallback();
                 auto input = updateInput();
@@ -1684,11 +1691,17 @@ class HubApp : public App {
         confirmation.reset();
         addonAction([this, spec](const auto& input) { return projectOps::addAddons(input, {spec}, true, callback()); });
     }
+    bool addonPullEnabled = false;
+    std::string addonPullReason;
+    bool cleanOperation = false;
     void addonMenu(const projectOps::AddonEntry& a) {
         if (loadingProject()) return;
         if (!beginCompactContextMenu("##addon-popup")) return;
         const auto key = a.owner + "/" + a.name;
-        if (ImGui::IsWindowAppearing()) tagError.reset();
+        if (ImGui::IsWindowAppearing()) {
+            tagError.reset();
+            addonPullEnabled = projectOps::canPullAddon(project.root.empty() ? root : project.root, a.name, &addonPullReason);
+        }
         if (a.explicitSelection && a.kind == projectOps::AddonEntry::Kind::External && !tagCache.count(key) && !(tagError && tagErrorKey == key) && !tagFuture.valid()) {
             tagKey = key;
             tagFuture = detachedFuture([a] { return projectOps::listAddonTags(a.owner, a.name); });
@@ -1698,17 +1711,33 @@ class HubApp : public App {
             auto problem = projectHub::revealFolder(utf8ToPath(a.path));
             if (!problem.empty()) error(problem);
         };
+        auto pullItem = [&] {
+            if (ImGui::MenuItem(text("addons.pull"), nullptr, false, addonPullEnabled)) {
+                const auto frameworkRoot = project.root.empty() ? root : project.root;
+                addonAction([this, frameworkRoot, a](const auto&) {
+                    return projectOps::pullAddon(frameworkRoot, a.name, callback(), cancel.get());
+                });
+                status = text("addons.pulling");
+                status.replace(status.find("%s"), 2, a.name);
+            }
+            if (!addonPullEnabled && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                tooltip(text(addonPullReason == "Git not found" ? "addons.no_git" : "addons.not_git"));
+        };
         if (!a.explicitSelection) {
+            pullItem();
             if (!a.path.empty() && ImGui::MenuItem(text("addons.open_folder"))) open();
             ImGui::MenuItem((std::string(text("addons.required_by")) + joined(a.requiredBy)).c_str(), nullptr, false, false);
         } else {
             if (a.kind == projectOps::AddonEntry::Kind::Official) {
                 ImGui::TextColored(theme().palette.textDim, "%s", text("addons.version_follows"));
+                pullItem();
                 if (ImGui::MenuItem(text("addons.open_folder"), nullptr, false, !a.path.empty())) open();
             } else if (a.kind == projectOps::AddonEntry::Kind::Cloned) {
+                pullItem();
                 if (!a.path.empty() && ImGui::MenuItem(text("addons.open_folder"))) open();
             } else if (a.kind == projectOps::AddonEntry::Kind::Local) {
-                // A local folder overrides any version: only undo it or open it.
+                // Pull still targets the framework's addons folder.
+                pullItem();
                 if (ImGui::MenuItem(text("addons.stop_local"))) addonAction([this, a](const auto& input) { return projectOps::setAddonLocal(input, a.name, "", callback()); });
                 if (!a.path.empty() && fs::exists(utf8ToPath(a.path)) && ImGui::MenuItem(text("addons.open_folder"))) open();
             } else {
@@ -1736,6 +1765,7 @@ class HubApp : public App {
                 }
                 if (a.pinned && ImGui::MenuItem(text("addons.follow_latest"))) addonAction([this, a](const auto& input) { return projectOps::setAddonRef(input, a.name, "", callback()); });
                 if (!a.pinned && ImGui::MenuItem(text("addons.update_now"))) addonAction([this, a](const auto& input) { return projectOps::refreshAddons(input, {a.name}, callback()); });
+                pullItem();
                 ImGui::Separator();
                 if (ImGui::MenuItem(text("addons.use_local"))) {
                     chooseLocalFolder(text("addons.use_local_title"), [this, a](const std::string& path) {
@@ -2770,6 +2800,12 @@ public:
         if (operation.valid() && operation.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             changed = true;
             auto result = operation.get();
+            const bool wasCleanOperation = cleanOperation;
+            if (cleanOperation) {
+                std::lock_guard<std::mutex> lock(logMutex);
+                buildProgress = {};
+                cleanOperation = false;
+            }
             if (!inlineOperation) {
                 std::lock_guard<std::mutex> lock(logMutex);
                 if (runStarted) runSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - *runStarted).count();
@@ -2792,7 +2828,7 @@ public:
                 lastSeconds = runStarted ? runSeconds
                     : std::chrono::duration<double>(std::chrono::steady_clock::now() - operationStarted).count();
             }
-            if (inlineOperation && !result.success && !result.stopped) {
+            if (inlineOperation && !wasCleanOperation && !result.success && !result.stopped) {
                 lastMonitorStatus = status;
                 lastFailed = true;
             }

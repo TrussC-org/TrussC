@@ -64,6 +64,10 @@ Result removeAddons(const UpdateInput& project, const std::vector<std::string>& 
 Result setAddonRef(const UpdateInput& project, const std::string& name, const std::string& ref, const LogCallback& log = {});
 Result setAddonLocal(const UpdateInput& project, const std::string& name, const std::string& path, const LogCallback& log = {});
 Result refreshAddons(const UpdateInput& project, const std::vector<std::string>& names = {}, const LogCallback& log = {});
+bool canPullAddon(const std::string& tcRoot, const std::string& name, std::string* reason = nullptr);
+// CLI passthrough preserves the child's stdout/stderr streams.
+Result pullAddon(const std::string& tcRoot, const std::string& name,
+    const LogCallback& log = {}, CancelHandle* cancel = nullptr, bool inheritOutput = false);
 struct AddonTagsResult : Result { std::vector<std::string> tags; };
 AddonTagsResult listAddonTags(const std::string& owner, const std::string& name, const LogCallback& log = {});
 }

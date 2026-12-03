@@ -733,3 +733,68 @@ AddonTagsResult listAddonTags(const string& owner, const string& name, const Log
     return result;
 }
 }
+
+namespace projectOps {
+static bool addonGitAvailable() {
+    static const bool available = !findExecutable("git").empty();
+    return available;
+}
+
+bool canPullAddon(const string& tcRoot, const string& name, string* reason) {
+    error_code ec;
+    if (!fs::is_directory(fs::path(tcRoot) / "addons" / name, ec) ||
+        !fs::exists(fs::path(tcRoot) / "addons" / name / ".git", ec)) {
+        if (reason) *reason = "Not a git clone";
+        return false;
+    }
+    if (!addonGitAvailable()) {
+        if (reason) *reason = "Git not found";
+        return false;
+    }
+    if (reason) reason->clear();
+    return true;
+}
+
+Result pullAddon(const string& tcRoot, const string& name, const LogCallback& log,
+    CancelHandle* cancel, bool inheritOutput) {
+    Result result;
+    auto emit = [&](const string& message, MessageKind kind = MessageKind::Output) {
+        result.logLines.push_back(message);
+        if (log) log(message, kind);
+    };
+    const auto addonDir = fs::path(tcRoot) / "addons" / name;
+    if (!fs::exists(addonDir)) {
+        result.failureReason = "  (not found) " + name;
+        emit(result.failureReason + "\n", MessageKind::ErrorOutput);
+        return result;
+    }
+    if (!fs::exists(addonDir / ".git")) {
+        emit("  (not a git repo, skipping) " + name + "\n");
+        result.success = true;
+        result.exitCode = 0;
+        return result;
+    }
+    emit("Pulling " + name + " ...\n");
+    ProcessOptions options;
+    options.cancel = cancel;
+    options.inheritOutput = inheritOutput;
+    string output;
+    if (addonGitAvailable()) {
+        auto process = runProcess({"git", "-C", addonDir.string(), "pull"},
+            [&](const char* bytes, size_t size) {
+                const string chunk(bytes, size);
+                output += chunk;
+                emit(chunk);
+            }, options);
+        result.success = process.exitCode == 0;
+        result.stopped = process.stopped;
+    }
+    result.exitCode = result.success ? 0 : 1;
+    if (!result.success) {
+        const string summary = "  Error: git pull failed for " + name;
+        result.failureReason = output.empty() ? summary : output;
+        emit(summary + "\n", MessageKind::ErrorOutput);
+    }
+    return result;
+}
+}

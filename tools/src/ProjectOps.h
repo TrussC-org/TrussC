@@ -127,6 +127,7 @@ struct Result {
 Result use(const UseInput& input, const LogCallback& log = {});
 Result useLocal(const UseLocalInput& input, const LogCallback& log = {});
 Result update(const UpdateInput& input, const LogCallback& log = {});
+Result clean(const UpdateInput& input, bool all, const LogCallback& log = {}, CancelHandle* cancel = nullptr);
 Result build(const BuildInput& input, const LogCallback& log = {});
 // Supplying a cancel handle isolates the build and app process groups/jobs.
 // Native StillRunning asks the caller to confirm forceStop(). Web Stop ends
