@@ -35,6 +35,21 @@ struct UpdateInput {
     ConfigureOutputCallback configureOutput;
 };
 
+// CLI defaults stay explicit; graphical duplication restores source presets.
+struct CopyInput {
+    std::string sourcePath;
+    std::string destinationPath;
+    std::string tcRoot;
+    std::filesystem::path executablePath;
+    std::string ide = "vscode";
+    bool web = false;
+    bool android = false;
+    bool ios = false;
+    bool dryRun = false;
+    bool noGit = false;
+    bool keepSettings = false;
+};
+
 struct UseInput {
     UpdateInput update; // Regeneration context and presentation callbacks.
     std::string spec;
@@ -124,6 +139,7 @@ struct Result {
     std::vector<std::string> logLines;
 };
 
+Result copyProject(const CopyInput& input, const LogCallback& log = {}, CancelHandle* cancel = nullptr);
 Result use(const UseInput& input, const LogCallback& log = {});
 Result useLocal(const UseLocalInput& input, const LogCallback& log = {});
 Result update(const UpdateInput& input, const LogCallback& log = {});

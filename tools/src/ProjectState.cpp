@@ -1,4 +1,5 @@
 #include "ProjectState.h"
+#include "BuildPreferences.h"
 #include "TrussCVersion.h"
 #include <nlohmann/json.hpp>
 #include <filesystem>
@@ -147,6 +148,7 @@ PresetState parsePresetState(const string& jsonText) {
     }
     auto graphics = trussc->find("graphics");
     if (graphics != trussc->end() && graphics->is_string()) state.graphics = graphics->get<string>();
+    state.buildType = trusscliBuild::rememberedNativeBuildType(*trussc);
     auto ide = trussc->find("ide");
     if (ide == trussc->end()) return state;
     if (!ide->is_string()) {

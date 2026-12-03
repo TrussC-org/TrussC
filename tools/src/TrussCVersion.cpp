@@ -153,6 +153,9 @@ static GitResult git(std::vector<std::string> args) {
 
 std::string trusscliSourceId(const std::string& root) {
     if (root.empty()) return {};
+    // The drift check runs on every command: without Git it is silently skipped,
+    // never reported as a spawn failure.
+    if (projectOps::findExecutable("git").empty()) return {};
     try {
         auto result = git({"-C", root, "rev-parse", "HEAD:tools/src", "HEAD:tools/CMakeLists.txt", "HEAD:tools/addons.make", "HEAD:tools/icon"});
         if (result.first != 0) return {};

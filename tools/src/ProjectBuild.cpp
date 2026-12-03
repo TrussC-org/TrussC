@@ -340,11 +340,7 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
             effectiveType = trusscliBuild::rememberedNativeBuildType(addonVendor);
         }
         if (rememberType && !buildType.empty() && !dryRun && presetData.is_object()) {
-            auto updated = presetData;
-            if (!updated["vendor"].is_object()) updated["vendor"] = Json::object();
-            if (!updated["vendor"]["trussc"].is_object()) updated["vendor"]["trussc"] = Json::object();
-            updated["vendor"]["trussc"]["buildType"] = buildType;
-            writeGeneratedFile(presetsFile, updated.dump(2));
+            trusscliBuild::storeNativeBuildType(projectPath, buildType);
         }
     } else if (targetPreset == "web") {
         effectiveType = "MinSizeRel";

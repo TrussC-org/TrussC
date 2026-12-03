@@ -4,6 +4,7 @@ Run through tcbuild.sh; only framework file output is shimmed.
 """
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -62,6 +63,7 @@ struct PreferencesFixture {
 #include "TrussC.h"
 #include "ProjectHub.h"
 #include "GeneratedFile.h"
+#include "BuildPreferences.h"
 #include <fstream>
 #include <iostream>
 void writeGeneratedFile(const std::filesystem::path& path, const std::string& text) {
@@ -115,6 +117,19 @@ int main(int argc, char** argv) {
         settings.ideType = IdeType::CMakeOnly;
         auto result = projectHub::create(argv[3], settings);
         std::cout << tc::Json{{"success", result.success}, {"error", result.failureReason}};
+    } else if (mode == "copy" || mode == "copy-skip-list") {
+        projectOps::CopyInput input;
+        input.sourcePath = argv[3];
+        input.destinationPath = std::string(argv[3]) + "-copy";
+        input.tcRoot = argv[2];
+        input.keepSettings = true;
+        input.noGit = mode == "copy-skip-list";
+        auto result = projectOps::copyProject(input);
+        std::cout << tc::Json{{"success", result.success}, {"error", result.failureReason}};
+    } else if (mode == "store-type") {
+        trusscliBuild::storeNativeBuildType(argv[3], argv[2]);
+        auto state = readPresetState(argv[3]);
+        std::cout << tc::Json{{"type", state.buildType}};
     } else if (mode == "documents") {
         std::cout << tc::Json{{"path", tc::pathToUtf8(projectHub::documentsDirectory())},
             {"checkout", projectHub::defaultIsFramework(argv[3])}};
@@ -189,6 +204,77 @@ int main(int argc, char** argv) {
         self.assertEqual(self.snapshot(), before)
         self.assertFalse(self.call("create")["success"])
         self.assertEqual(self.snapshot(), before)
+
+    def prepare_copy_source(self):
+        (self.framework / "core/cmake/trussc_app.cmake").write_text(
+            'macro(trussc_app)\nendmacro()\n', encoding="utf-8")
+        self.assertTrue(self.call("create")["success"])
+        presets = self.project / "CMakePresets.json"
+        data = json.loads(presets.read_text(encoding="utf-8"))
+        data["vendor"]["trussc"]["ide"] = "cursor"
+        data["vendor"]["trussc"]["graphics"] = "vulkan"
+        data["configurePresets"].extend([
+            {"name": "web", "cacheVariables": {"TC_WEB_BACKEND": "GLES3"}},
+            {"name": "android"}])
+        presets.write_text(json.dumps(data), encoding="utf-8")
+        (self.project / "notes.txt").write_text("keep me", encoding="utf-8")
+        (self.project / "bin/data").mkdir(parents=True, exist_ok=True)
+        (self.project / "bin/data/asset.txt").write_text("asset", encoding="utf-8")
+        (self.project / "build-generated").mkdir()
+        (self.project / "build-generated/cache").touch()
+        return Path(str(self.project) + "-copy")
+
+    def assert_copy_settings(self, destination):
+        data = json.loads((destination / "CMakePresets.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["vendor"]["trussc"]["ide"], "cursor")
+        self.assertEqual(data["vendor"]["trussc"]["graphics"], "vulkan")
+        presets = {entry["name"]: entry for entry in data["configurePresets"]}
+        self.assertIn("android", presets)
+        self.assertEqual(presets["web"]["cacheVariables"]["TC_WEB_BACKEND"], "GLES3")
+        self.assertTrue((destination / ".vscode/settings.json").exists())
+        self.assertEqual((destination / "notes.txt").read_text(encoding="utf-8"), "keep me")
+        self.assertEqual((destination / "bin/data/asset.txt").read_text(encoding="utf-8"), "asset")
+        self.assertFalse((destination / "build-generated").exists())
+
+    def test_copy_non_git_keeps_settings_and_refuses_existing_destination(self):
+        destination = self.prepare_copy_source()
+        result = self.call("copy-skip-list")
+        self.assertTrue(result["success"], result)
+        self.assert_copy_settings(destination)
+        before = self.snapshot()
+        result = self.call("copy-skip-list")
+        self.assertFalse(result["success"])
+        self.assertIn("already exists", result["error"])
+        self.assertEqual(self.snapshot(), before)
+
+    @unittest.skipUnless(shutil.which("git"), "requires git")
+    def test_copy_git_respects_ignore_and_keeps_tracked_and_untracked(self):
+        destination = self.prepare_copy_source()
+        (self.project / ".gitignore").write_text(
+            "build*/\nbin/\nCMakePresets.json\n.vscode/\nignored.txt\n", encoding="utf-8")
+        (self.project / "ignored.txt").touch()
+        subprocess.run(["git", "init", str(self.project)], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(self.project), "add", "src", "bin/data/asset.txt", "-f"],
+                       check=True, capture_output=True)
+        result = self.call("copy")
+        self.assertTrue(result["success"], result)
+        self.assert_copy_settings(destination)
+        self.assertFalse((destination / "ignored.txt").exists())
+        self.assertFalse((destination / ".git").exists())
+
+    def test_shared_build_type_storage_is_read_by_cli(self):
+        self.assertTrue(self.call("create")["success"])
+        cli = Path(os.environ.get("TRUSSCLI", ROOT / "tools/bin/trusscli"))
+        for value in ("Debug", "Release", "RelWithDebInfo"):
+            with self.subTest(value=value):
+                self.assertEqual(self.call("store-type", fallback=value)["type"], value)
+                data = json.loads((self.project / "CMakePresets.json").read_text(encoding="utf-8"))
+                self.assertEqual(data["vendor"]["trussc"]["buildType"], value)
+                if cli.is_file():
+                    result = subprocess.run([str(cli), "build", "-p", str(self.project), "--dry-run"],
+                                            env=self.env, capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertIn("Config: " + value + ",", result.stdout)
 
     def test_inspect_walks_up_from_nested_source(self):
         self.assertTrue(self.call("create")["success"])

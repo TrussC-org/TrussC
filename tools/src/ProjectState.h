@@ -36,6 +36,7 @@
 
 // What an existing CMakePresets.json says about how the project was generated.
 struct PresetState {
+    std::string buildType = "RelWithDebInfo";
     bool found = false;     // the file exists and parses as a JSON object
     bool web = false;       // a "web" configure preset exists
     bool android = false;   // an "android" configure preset exists

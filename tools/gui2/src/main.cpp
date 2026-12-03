@@ -7,6 +7,7 @@
 #include <ctime>
 #include "RunMonitor.h"
 #include "GeneratedFile.h"
+#include "BuildPreferences.h"
 #include "Strings.h"
 #include "Card.h"
 #include "Logo.h"
@@ -873,6 +874,35 @@ class HubApp : public App {
                 });
         } catch (const std::exception& e) { error(e.what()); }
     }
+    void duplicateProject() {
+        if (busy() || loadingProject()) return;
+        try {
+            const auto source = utf8ToPath(project.path);
+            const auto directory = source.parent_path();
+            const auto base = project.name + "-copy";
+            auto name = base;
+            for (int suffix = 2; fs::exists(directory / utf8ToPath(name)); ++suffix) {
+                name = base + std::to_string(suffix);
+            }
+            dialogOpen = true;
+            saveDialogAsync(text("project.duplicate_title"), "", directory, name,
+                [this, source](const FileDialogResult& result) {
+                    dialogOpen = false;
+                    redraw();
+                    if (!result.success) return;
+                    useFallback();
+                    projectOps::CopyInput input;
+                    input.sourcePath = pathToUtf8(source);
+                    input.destinationPath = pathToUtf8(result.filePath);
+                    input.executablePath = getExecutablePath();
+                    input.keepSettings = true;
+                    createdPath = input.destinationPath;
+                    status = text("project.duplicating");
+                    cancel = std::make_unique<projectOps::CancelHandle>();
+                    start([this, input] { return projectOps::copyProject(input, callback(), cancel.get()); }, Presentation::Inline);
+                });
+        } catch (const std::exception& e) { error(e.what()); }
+    }
     projectOps::LogCallback callback() {
         return [this](const std::string& message, projectOps::MessageKind kind) { log(message, kind); };
     }
@@ -1132,26 +1162,26 @@ class HubApp : public App {
         }
         ImGui::GetWindowDrawList()->AddText(ImVec2(pathPos.x, pathPos.y + 2), ImGui::GetColorU32(pathHover ? theme().palette.text : theme().palette.textDim), path.c_str());
         ImGui::PopFont();
-        ImGui::BeginDisabled(busy());
+        const float rowRight = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+        const auto nextControl = [&](float width) {
+            if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + width <= rowRight) ImGui::SameLine();
+        };
+        ImGui::BeginDisabled(busy() || loadingProject());
         if (button("project.new_short")) newProject();
         shortcutTooltip("new");
-        ImGui::EndDisabled();
-        if (busy() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-            tooltip(text("project.busy"));
-        ImGui::SameLine();
-        ImGui::BeginDisabled(busy());
+        nextControl(secondaryWidth("project.choose_short"));
         if (button("project.choose_short")) home = true;
         shortcutTooltip("open");
+        nextControl(secondaryWidth("project.duplicate"));
+        if (button("project.duplicate")) duplicateProject();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) tooltip(text("project.duplicate_tip"));
         ImGui::EndDisabled();
-        if (busy() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-            tooltip(text("project.busy"));
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .8f);
-        if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + ImGui::CalcTextSize(text("project.or_drop")).x <=
-            ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x) {
+        if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + ImGui::CalcTextSize(text("project.or_drop")).x <= rowRight) {
             ImGui::SameLine();
             ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (ImGui::GetStyle().FontSizeBase * .9f + 2 * insetPadding.y - ImGui::GetTextLineHeight()) * .5f);
+            ImGui::TextColored(theme().palette.textDim, "%s", text("project.or_drop"));
         }
-        ImGui::TextColored(theme().palette.textDim, "%s", text("project.or_drop"));
         ImGui::PopFont();
         std::string summary = text("setup.default_version");
         if (!project.localRoot.empty()) summary = project.localRoot;
@@ -1428,7 +1458,13 @@ class HubApp : public App {
             return name;
         };
         std::string target = graphicsPlatform();
-        if (project.presets.graphics != "default") target += " (" + displayName(project.presets.graphics) + ")";
+        std::string nativeOptions;
+        if (project.presets.graphics != "default") nativeOptions = displayName(project.presets.graphics);
+        if (project.presets.buildType != "RelWithDebInfo") {
+            if (!nativeOptions.empty()) nativeOptions += ", ";
+            nativeOptions += project.presets.buildType;
+        }
+        if (!nativeOptions.empty()) target += " (" + nativeOptions + ")";
         const std::string firstTarget = target;
         int extraTargets = 0;
         if (project.presets.web) {
@@ -1549,6 +1585,23 @@ class HubApp : public App {
                     }
                 }
             }
+            ImGui::Separator();
+            ImGui::TextDisabled("%s", text("setup.build_type"));
+            ImGui::BeginDisabled(busy() || loadingProject());
+            const auto buildTypeItem = [&](const char* id, const char* value, bool defaultItem = false) {
+                const bool shortLabel = defaultItem && ImGui::CalcTextSize(text(id)).x + ImGui::GetFrameHeight() > ImGui::GetContentRegionAvail().x;
+                if (ImGui::MenuItem(text(shortLabel ? "setup.build_relwithdebinfo" : id), nullptr, project.presets.buildType == value)) {
+                    try {
+                        trusscliBuild::storeNativeBuildType(utf8ToPath(project.path), value);
+                        project.presets.buildType = value;
+                    } catch (const std::exception& e) { error(e.what()); }
+                }
+                if (shortLabel && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) tooltip(text("setup.build_default_tip"));
+            };
+            buildTypeItem("setup.build_debug", "Debug");
+            buildTypeItem("setup.build_default", "RelWithDebInfo", true);
+            buildTypeItem("setup.build_release", "Release");
+            ImGui::EndDisabled();
             ImGui::Separator();
             if (ImGui::MenuItem(text("setup.web"), nullptr, project.presets.web)) { flags.web = !project.presets.web; changed = true; }
             if (project.presets.web) {

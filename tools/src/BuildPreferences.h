@@ -1,5 +1,8 @@
 #pragma once
 
+#include "GeneratedFile.h"
+#include <filesystem>
+#include <stdexcept>
 #include <algorithm>
 #include <cstdio>
 #include <fstream>
@@ -25,6 +28,21 @@ inline string rememberedNativeBuildType(const nlohmann::json& vendor) {
         if (value == "Debug" || value == "Release" || value == "RelWithDebInfo") return value;
     }
     return "RelWithDebInfo";
+}
+
+// Save only the native preference, preserving presets and unrelated vendor data.
+inline void storeNativeBuildType(const filesystem::path& projectPath, const string& buildType) {
+    if (buildType != "Debug" && buildType != "Release" && buildType != "RelWithDebInfo") {
+        throw invalid_argument("Unknown build type: " + buildType);
+    }
+    const auto path = projectPath / "CMakePresets.json";
+    ifstream file(path, ios::binary);
+    auto updated = nlohmann::json::parse(file);
+    if (!updated.is_object()) throw runtime_error("CMakePresets.json is not an object");
+    if (!updated["vendor"].is_object()) updated["vendor"] = nlohmann::json::object();
+    if (!updated["vendor"]["trussc"].is_object()) updated["vendor"]["trussc"] = nlohmann::json::object();
+    updated["vendor"]["trussc"]["buildType"] = buildType;
+    writeGeneratedFile(path, updated.dump(2));
 }
 
 // The --parallel argument for cmake --build. -j wins. Without it, jobs are

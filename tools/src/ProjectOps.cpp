@@ -11,6 +11,7 @@
 #include <fstream>
 #include <set>
 #include <sstream>
+#include <streambuf>
 
 using namespace std;
 using namespace tc;
@@ -265,6 +266,405 @@ static void scanAddons(const string& tcRoot, vector<string>& addons) {
         }
     }
     sort(addons.begin(), addons.end());
+}
+
+// Preserve the CLI's ordered stdout/stderr bytes through the operation sink.
+class CopyOutputBuffer : public streambuf {
+public:
+    explicit CopyOutputBuffer(function<void(const string&)> callback) : callback_(std::move(callback)) {}
+protected:
+    streamsize xsputn(const char* data, streamsize size) override {
+        callback_(string(data, static_cast<size_t>(size)));
+        return size;
+    }
+    int_type overflow(int_type value) override {
+        if (!traits_type::eq_int_type(value, traits_type::eof())) callback_(string(1, traits_type::to_char_type(value)));
+        return traits_type::not_eof(value);
+    }
+private:
+    function<void(const string&)> callback_;
+};
+
+static bool isTrussCProject(const fs::path& path) {
+    return fs::exists(path / "CMakeLists.txt") && fs::exists(path / "addons.make");
+}
+
+// Names the project files that isTrussCProject() found missing.
+static string missingProjectFiles(const fs::path& path) {
+    const bool cmake = fs::exists(path / "CMakeLists.txt");
+    const bool addons = fs::exists(path / "addons.make");
+    if (!cmake && !addons) return "CMakeLists.txt and addons.make";
+    return cmake ? "addons.make" : "CMakeLists.txt";
+}
+
+static pair<int, string> captureCopyCommand(const vector<string>& arguments) {
+    string output;
+    unique_ptr<FILE, decltype(&fclose)> errors(tmpfile(), &fclose);
+    if (!errors) return {-1, ""};
+    ProcessOptions options;
+    options.hideConsole = true;
+    options.stderrFile = errors.get();
+    const auto process = runProcess(arguments, [&](const char* data, size_t size) { output.append(data, size); }, options);
+    return {process.exitCode, output};
+}
+
+// Returns true if the top-level entry name should be skipped when copying a
+// project. Build artifacts, IDE-generated files, CMake caches, and VCS data
+// are regenerated or meaningless at the destination.
+// Used only when git is unavailable or --no-git is set.
+static bool isSkippedInCp(const string& name) {
+    // Build artifacts
+    if (name == "build" || name == "bin") return true;
+    if (name.rfind("build-", 0) == 0) return true;  // build-macos, build-win-msvc-x64, build-web, ...
+    if (name.rfind("xcode", 0) == 0) return true;   // xcode, xcode-debug, ... (trussc pattern is 'xcode*/')
+    if (name == "vs" || name == "emscripten") return true;
+    // CMake generated
+    if (name == "CMakePresets.json" || name == "CMakeUserPresets.json") return true;
+    if (name == "CMakeCache.txt" || name == "CMakeFiles") return true;
+    if (name == "compile_commands.json") return true;
+    // TrussC local override (regenerated if present at build time)
+    if (name == ".trussc") return true;
+    // IDE / LSP caches
+    if (name == ".vscode" || name == ".idea" || name == ".vs" || name == ".cache") return true;
+    if (name == ".ccls-cache" || name == ".clangd") return true;
+    auto endsWith = [&](const string& suffix) {
+        return name.size() >= suffix.size() &&
+               name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0;
+    };
+    if (endsWith(".xcodeproj")) return true;
+    if (endsWith(".sln")) return true;
+    if (endsWith(".vcxproj") || endsWith(".vcxproj.filters") || endsWith(".vcxproj.user")) return true;
+    // Generator wrapper scripts
+    if (name.rfind("build-web.", 0) == 0) return true;   // build-web.command / .bat / .sh
+    // OS cruft
+    if (name == ".DS_Store" || name == "Thumbs.db" || name == "desktop.ini") return true;
+    // VCS
+    if (name == ".git") return true;
+    return false;
+}
+
+// Returns true if `path` sits inside a git work tree.
+static bool isGitWorkTree(const fs::path& path) {
+    auto [code, out] = captureCopyCommand(vector<string>{"git", "-C", path.string(),
+        "rev-parse", "--is-inside-work-tree"});
+    if (code != 0) return false;
+    // Expect "true\n"
+    return out.rfind("true", 0) == 0;
+}
+
+// Lists files under `srcRoot` as relative paths. Respects .gitignore via
+// --exclude-standard, and includes both tracked and untracked (but not ignored)
+// files. Caller must ensure srcRoot is a git work tree.
+// Paths containing newlines would break this parser, but TrussC projects are
+// not expected to have such paths.
+static vector<string> gitListFiles(const fs::path& srcRoot) {
+    // -c: cached (tracked), -o: others (untracked), --exclude-standard: honor .gitignore
+    auto [code, out] = captureCopyCommand(vector<string>{"git", "-C", srcRoot.string(),
+        "ls-files", "-co", "--exclude-standard"});
+    vector<string> files;
+    if (code != 0) return files;
+    size_t start = 0;
+    while (start < out.size()) {
+        size_t end = out.find('\n', start);
+        if (end == string::npos) end = out.size();
+        string line = out.substr(start, end - start);
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (!line.empty()) files.push_back(std::move(line));
+        if (end == out.size()) break;
+        start = end + 1;
+    }
+    return files;
+}
+
+// Retain cp's historical addon reader, including its handling of unreadable files.
+static vector<string> readCopyAddons(const string& projectPath) {
+    vector<string> out;
+    string path = projectPath + "/addons.make";
+    if (!fs::exists(path)) return out;
+    ifstream f(path);
+    string line;
+    while (getline(f, line)) {
+        size_t start = line.find_first_not_of(" \t");
+        if (start == string::npos) continue;
+        size_t end = line.find_last_not_of(" \t\r\n");
+        string name = line.substr(start, end - start + 1);
+        if (name.empty() || name[0] == '#') continue;
+        out.push_back(name);
+    }
+    return out;
+}
+
+Result copyProject(const CopyInput& input, const LogCallback& log, CancelHandle* cancel) {
+    Result result;
+    string errors;
+    CopyOutputBuffer outputBuffer([&](const string& chunk) {
+        if (log) log(chunk, MessageKind::Output);
+    });
+    CopyOutputBuffer errorBuffer([&](const string& chunk) {
+        errors += chunk;
+        if (log) log(chunk, MessageKind::ErrorOutput);
+    });
+    ostream cout(&outputBuffer);
+    ostream cerr(&errorBuffer);
+    struct RestoreCommands {
+        ProjectGenerator::CommandRunner previous;
+        ~RestoreCommands() { ProjectGenerator::commandRunner = std::move(previous); }
+    } restore{ProjectGenerator::commandRunner};
+    if (cancel) {
+        ProjectGenerator::commandRunner = [&](const vector<string>& arguments, const ProcessOptions& options) -> pair<int, string> {
+            if (cancel->stopRequested()) return {-1, ""};
+            auto childOptions = options;
+            childOptions.cancel = cancel;
+            childOptions.hideConsole = true;
+            string output;
+            const auto process = runProcess(arguments, [&](const char* data, size_t size) { output.append(data, size); }, childOptions);
+            return {process.exitCode, output};
+        };
+    }
+    const auto execute = [&]() -> int {
+        if (cancel && cancel->stopRequested()) return 1;
+        const auto& srcArg = input.sourcePath;
+        const auto& dstArg = input.destinationPath;
+        string tcRoot = input.tcRoot;
+        const auto& ideStr = input.ide;
+        const bool web = input.web;
+        const bool android = input.android;
+        const bool ios = input.ios;
+        const bool dryRun = input.dryRun;
+        const bool noGit = input.noGit;
+        fs::path srcPath = fs::absolute(srcArg);
+        if (!fs::is_directory(srcPath)) {
+            cerr << "Error: source '" << srcArg << "' is not a directory\n";
+            return 1;
+        }
+        if (!isTrussCProject(srcPath)) {
+            cerr << "Error: source '" << srcArg << "' is not a TrussC project "
+                 << "(missing " << missingProjectFiles(srcPath) << ")\n";
+            return 1;
+        }
+
+        fs::path dstPath = fs::absolute(dstArg);
+        if (fs::exists(dstPath)) {
+            cerr << "Error: destination '" << dstPath.string() << "' already exists\n";
+            return 1;
+        }
+        // Reject dst inside src (would loop forever if copy happens before exist check
+        // is re-evaluated, and is almost certainly a typo).
+        {
+            fs::path d = dstPath;
+            while (d.has_parent_path() && d != d.parent_path()) {
+                d = d.parent_path();
+                if (fs::exists(d) && fs::exists(srcPath) &&
+                    fs::equivalent(d, srcPath)) {
+                    cerr << "Error: destination '" << dstPath.string()
+                         << "' is inside source '" << srcPath.string() << "'\n";
+                    return 1;
+                }
+            }
+        }
+
+        bool localOverride = !tcRoot.empty();
+        if (tcRoot.empty()) tcRoot = trusscVersion::resolve(srcPath, false);
+        if (tcRoot.empty()) tcRoot = detectTcRoot(input.executablePath);
+        if (tcRoot.empty()) {
+            cerr << "Error: could not detect TrussC root. "
+                 << "Use --tc-root <path> or set TRUSSC_DIR.\n";
+            return 1;
+        }
+
+        // Inherit addon list from source
+        vector<string> requestedAddons = readCopyAddons(srcPath.string());
+        vector<string> availableAddons;
+        scanAddons(tcRoot, availableAddons);
+        vector<int> addonSelected(availableAddons.size(), 0);
+        vector<string> missingAddons;
+        for (const string& want : requestedAddons) {
+            bool found = false;
+            for (size_t i = 0; i < availableAddons.size(); ++i) {
+                if (availableAddons[i] == want) {
+                    addonSelected[i] = 1;
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) missingAddons.push_back(want);
+        }
+        // Preserve missing addons by appending them as "selected" entries. They
+        // won't be in TRUSSC/addons/, but ProjectGenerator::writeAddonsMake will
+        // still emit them, so the destination's addons.make mirrors the source's.
+        for (const string& m : missingAddons) {
+            availableAddons.push_back(m);
+            addonSelected.push_back(1);
+        }
+
+        string projectName = dstPath.filename().string();
+        string projectDir = dstPath.parent_path().string();
+        if (projectName.empty()) {
+            cerr << "Error: could not derive project name from path '" << dstArg << "'\n";
+            return 1;
+        }
+
+        bool useGit = !noGit && isGitWorkTree(srcPath);
+
+        cout << "Copying " << srcPath.string() << " -> " << dstPath.string()
+             << " [" << (useGit ? "git" : "skip-list")
+             << (dryRun ? ", dry-run" : "") << "]\n";
+
+        if (useGit) {
+            vector<string> files = gitListFiles(srcPath);
+            if (files.empty()) {
+                cerr << "Error: `git ls-files` returned nothing under " << srcPath.string()
+                     << ". Is this a valid TrussC project?\n";
+                return 1;
+            }
+            if (dryRun) {
+                for (const string& f : files) cout << "  " << f << "\n";
+                cout << "(" << files.size() << " file" << (files.size() == 1 ? "" : "s") << ")\n";
+            } else {
+                try {
+                    fs::create_directories(projectDir);
+                    fs::create_directories(dstPath);
+                    for (const string& rel : files) {
+                        if (cancel && cancel->stopRequested()) return 1;
+                        fs::path from = srcPath / rel;
+                        fs::path to = dstPath / rel;
+                        // git ls-files may list entries that no longer exist on disk
+                        // (rare, but safer to skip than to fail).
+                        if (!fs::exists(from)) continue;
+                        fs::create_directories(to.parent_path());
+                        if (fs::is_symlink(from) || fs::is_regular_file(from)) {
+                            fs::copy_file(from, to);
+                        } else if (fs::is_directory(from)) {
+                            fs::copy(from, to, fs::copy_options::recursive);
+                        }
+                    }
+                } catch (const fs::filesystem_error& e) {
+                    cerr << "Error: copy failed: " << e.what() << "\n";
+                    return 1;
+                }
+            }
+        } else {
+            // Non-git: enumerate top-level entries with the built-in skip list, then
+            // special-case bin/data/ so user assets survive even though bin/ is skipped.
+            vector<fs::path> toCopy;
+            for (const auto& entry : fs::directory_iterator(srcPath)) {
+                string name = entry.path().filename().string();
+                if (isSkippedInCp(name)) continue;
+                toCopy.push_back(entry.path());
+            }
+            fs::path srcBinData = srcPath / "bin" / "data";
+            bool hasBinData = fs::exists(srcBinData);
+
+            if (dryRun) {
+                for (const auto& p : toCopy) {
+                    string name = p.filename().string();
+                    cout << "  " << name << (fs::is_directory(p) ? "/" : "") << "\n";
+                }
+                if (hasBinData) cout << "  bin/data/ (preserved)\n";
+                else            cout << "  bin/data/ (created empty)\n";
+            } else {
+                try {
+                    fs::create_directories(projectDir);
+                    fs::create_directories(dstPath);
+                    for (const auto& src : toCopy) {
+                        if (cancel && cancel->stopRequested()) return 1;
+                        fs::copy(src, dstPath / src.filename().string(),
+                                 fs::copy_options::recursive);
+                    }
+                    fs::path dstBinData = dstPath / "bin" / "data";
+                    if (hasBinData) {
+                        fs::create_directories(dstPath / "bin");
+                        fs::copy(srcBinData, dstBinData, fs::copy_options::recursive);
+                    } else {
+                        fs::create_directories(dstBinData);
+                        writeGeneratedFile(dstBinData / ".gitkeep", "");
+                    }
+                } catch (const fs::filesystem_error& e) {
+                    cerr << "Error: copy failed: " << e.what() << "\n";
+                    return 1;
+                }
+            }
+        }
+
+        if (dryRun) {
+            cout << "\n(dry run) Would regenerate at " << dstPath.string() << ":\n"
+                 << "  CMakeLists.txt\n"
+                 << "  CMakePresets.json\n"
+                 << "  addons.make (" << requestedAddons.size() << " addon"
+                 << (requestedAddons.size() == 1 ? "" : "s") << ")\n"
+                 << "  IDE files for: " << ideStr << "\n";
+            if (!missingAddons.empty()) {
+                cout << "\n(dry run) Warning: these addons are referenced by the source "
+                     << "but not present under " << tcRoot << "/addons/:\n";
+                for (const string& m : missingAddons) cout << "  " << m << "\n";
+            }
+            return 0;
+        }
+
+        ProjectSettings settings;
+        settings.tcRoot = tcRoot;
+        settings.projectName = projectName;
+        settings.projectDir = projectDir;
+        settings.addons = availableAddons;
+        settings.addonSelected = addonSelected;
+        settings.generateWebBuild = web;
+        settings.generateAndroidBuild = android;
+        settings.generateIosBuild = ios;
+        settings.detectBuildEnvironment();
+
+        if (!IdeHelper::parseIdeId(ideStr, settings.ideType)) {
+            cerr << "Error: unknown IDE type '" << ideStr
+                 << "'. Valid: vscode, cursor, xcode, vs, cmake\n";
+            return 1;
+        }
+
+        if (input.keepSettings) {
+            applyGenerationOptions(settings, readPresetState(srcPath), {});
+        }
+
+        if (!missingAddons.empty()) {
+            cerr << "Warning: these addons are referenced by the source but not "
+                 << "present under " << tcRoot << "/addons/:\n";
+            for (const string& m : missingAddons) cerr << "  " << m << "\n";
+            cerr << "They were preserved in addons.make. CMake configure will fail "
+                 << "until you clone them (e.g. `trusscli addon clone <name>`).\n";
+        }
+
+        cout << "Regenerating build files for new location...\n";
+        ProjectGenerator gen(settings);
+        gen.setLogCallback([&](const string& msg) { cout << msg << endl; });
+        string err = gen.update(dstPath.string());
+        if (!err.empty()) {
+            if (!missingAddons.empty()) {
+                cerr << "Note: regen failed, likely due to missing addons above. "
+                     << "Files are still at " << dstPath.string() << ". "
+                     << "Clone the addons then run `trusscli update -p "
+                     << dstPath.string() << "`.\n";
+                return input.keepSettings ? 1 : 0;
+            }
+            cerr << "Error: " << err << "\n";
+            return 1;
+        }
+
+        if (localOverride) trusscVersion::setLocalPath(dstPath, tcRoot);
+        cout << "Project copied: " << dstPath.string() << "\n";
+        return 0;
+    };
+    try {
+        result.exitCode = execute();
+    } catch (const exception& e) {
+        cerr << "Error: " << e.what() << "\n";
+    }
+    result.stopped = cancel && cancel->stopRequested();
+    result.success = result.exitCode == 0 && !result.stopped;
+    if (!result.success && !result.stopped) {
+        auto begin = errors.rfind("Error: ");
+        if (begin != string::npos) begin += 7;
+        else begin = 0;
+        result.failureReason = errors.substr(begin, errors.find_first_of("\r\n", begin) - begin);
+        if (result.failureReason.empty()) result.failureReason = "Project copy failed";
+    }
+    return result;
 }
 
 static void parseAddonsMake(const string& projectPath,
