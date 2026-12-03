@@ -111,6 +111,7 @@
 #include "tc/utils/tcMainThread.h"  // runOnMainThread / drainMainThreadQueue
 #include "tc/utils/tcTime.h"
 #include "tc/utils/tcLog.h"
+#include "tc/utils/tcProfiler.h"
 #include "tc/utils/tcOnceGate.h"  // OnceGate (warn-once gates)
 #include "tc/utils/tcCompress.h"
 

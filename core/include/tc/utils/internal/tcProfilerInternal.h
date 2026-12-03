@@ -1,0 +1,83 @@
+#pragma once
+#include "../tcProfiler.h"
+#include <atomic>
+#include <deque>
+#include <typeinfo>
+#include <unordered_map>
+#include <limits>
+
+namespace trussc::internal {
+
+// One host-owned slot, also used by inline Node dispatch in reload guests.
+struct ProfileScope;
+std::atomic<const ProfileScope*>& currentProfileScope() noexcept;
+static_assert(std::atomic<const ProfileScope*>::is_always_lock_free);
+struct ProfileScope {
+    uint64_t instanceId;
+    const std::type_info* type;
+    ProfilePhase phase;
+    const ProfileScope* prev;
+    ProfileScope(uint64_t id, const std::type_info* ti, ProfilePhase p) noexcept
+        : instanceId(id), type(ti), phase(p), prev(nullptr) {
+        auto& current = currentProfileScope();
+        prev = current.load(std::memory_order_relaxed);
+        current.store(this, std::memory_order_release);
+    }
+    ~ProfileScope() { currentProfileScope().store(prev, std::memory_order_release); }
+    ProfileScope(const ProfileScope&) = delete;
+    ProfileScope& operator=(const ProfileScope&) = delete;
+};
+
+// Fixed depth is a crash guard, shared with deterministic frame-walk tests.
+struct ProfileStack {
+    std::array<uintptr_t, 256> addresses{};
+    size_t count = 0;
+    bool truncated = false;
+};
+bool profileStackContains(uintptr_t address, size_t bytes, uintptr_t begin, uintptr_t end) noexcept;
+void walkProfileStack(ProfileStack& stack, uintptr_t fp, uintptr_t begin, uintptr_t end) noexcept;
+
+// Session-owned symbol tables. Only cache misses resolve names after resume.
+// Samples retain indices instead of copying strings for every captured frame.
+struct ProfileSymbols {
+    static constexpr size_t noType = std::numeric_limits<size_t>::max();
+    std::vector<ProfileFunction> functions;
+    std::vector<std::string> types;
+    std::unordered_map<uintptr_t, size_t> lookups;
+    std::unordered_map<const std::type_info*, size_t> typeLookups;
+
+    template<class Resolve>
+    size_t function(uintptr_t pc, bool returnAddress, Resolve&& resolve) {
+        // Return PCs point after the call; pc - 1 stays in the caller.
+        const uintptr_t lookup = pc - (returnAddress && pc != 0 ? 1 : 0);
+        if (auto it = lookups.find(lookup); it != lookups.end()) return it->second;
+        const size_t index = functions.size();
+        functions.push_back(resolve(lookup));
+        lookups.emplace(lookup, index);
+        return index;
+    }
+    template<class Resolve>
+    size_t type(const std::type_info* ti, Resolve&& resolve) {
+        if (!ti) return noType;
+        if (auto it = typeLookups.find(ti); it != typeLookups.end()) return it->second;
+        const size_t index = types.size();
+        types.push_back(resolve(ti->name()));
+        typeLookups.emplace(ti, index);
+        return index;
+    }
+};
+
+// Retirement records share the sample window; no Node ownership is needed.
+struct ProfileSample {
+    double time = 0;
+    uint64_t id = 0;
+    size_t type = ProfileSymbols::noType;
+    ProfilePhase phase = ProfilePhase::None;
+    bool retired = false, dropped = false, truncated = false;
+    std::vector<size_t> frames; // Leaf-first indices into ProfileSymbols::functions.
+};
+void retireProfileNode(uint64_t id) noexcept;
+void expireProfileSamples(std::deque<ProfileSample>& samples, double cutoff);
+Profile aggregateProfile(const std::deque<ProfileSample>& samples, const ProfileSymbols& symbols, double begin, double end);
+
+} // namespace trussc::internal

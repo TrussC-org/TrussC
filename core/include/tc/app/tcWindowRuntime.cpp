@@ -1260,6 +1260,11 @@ sg_swapchain acquireBoundSwapchain(void* user) {
     if (!user) return {};  // the adapter cleared its user during teardown
     auto& b = WindowRequestAccess::binding(*static_cast<Window*>(user));
     if (!b.bound || !b.operations || !b.operations->acquireSwapchain) return {};
+#if defined(SOKOL_METAL) && TARGET_OS_OSX
+    const auto* app = WindowRequestAccess::appForProfiling(*static_cast<Window*>(user));
+    ProfileScope profileScope(app ? app->getInstanceId() : 0,
+                              app ? &typeid(*app) : nullptr, ProfilePhase::GpuWait);
+#endif
     const auto swapchain = b.operations->acquireSwapchain(b.handle, b.user);
     if (swapchain.width > 0 && swapchain.height > 0) {
         auto metadata = b.metadata;
