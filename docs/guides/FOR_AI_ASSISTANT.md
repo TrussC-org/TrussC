@@ -2927,6 +2927,7 @@ IVec2 getWindowPosition() [macos,windows,linux]  // Returns the current windowâ€
 bool grabScreen(Pixels & outPixels) [macos,windows,linux,ios,android]  // Read this window's screen into Pixels. What is captured depends on when you call it
 bool isFullscreen()  // Returns this window's observed fullscreen state.
 bool isRecording()  // Returns whether the global screen recorder is capturing.
+bool launchBrowser(const std::string & url) [+1]  // Opens a URL with the OS handler, allowing http/https by default or an explicit schemes list.
 int recordingFrameCount()  // Returns the global recording's accepted video frame count.
 fs::path recordingPath()  // Returns the global recording's output path.
 void redraw(int count = 1)  // Requests additional frames in event-driven rendering.

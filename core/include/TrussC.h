@@ -116,6 +116,7 @@
 
 // TrussC file dialogs
 #include "tc/utils/tcFileDialog.h"
+#include "tc/utils/tcBrowser.h"
 
 // TrussC JSON/XML
 #include "tc/utils/tcJson.h"
