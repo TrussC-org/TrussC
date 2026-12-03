@@ -102,8 +102,8 @@ class DriverTests(unittest.TestCase):
 
     def test_trusscli_platform_paths(self):
         for platform, paths, expected in (
-                ('darwin', ['trusscli.app/Contents/MacOS/trusscli'], 'trusscli.app/Contents/MacOS/trusscli'),
-                ('darwin', ['trusscli', 'trusscli.app/Contents/MacOS/trusscli'], 'trusscli'),
+                ('darwin', ['TrussC Hub.app/Contents/MacOS/TrussC Hub'], 'TrussC Hub.app/Contents/MacOS/TrussC Hub'),
+                ('darwin', ['trusscli', 'TrussC Hub.app/Contents/MacOS/TrussC Hub'], 'trusscli'),
                 ('linux', ['trusscli'], 'trusscli'),
                 ('win32', ['trusscli.exe'], 'trusscli.exe')):
             with self.subTest(platform=platform, paths=paths), tempfile.TemporaryDirectory(dir=ROOT) as temp:
@@ -121,7 +121,7 @@ class DriverTests(unittest.TestCase):
 
     def test_missing_trusscli_names_searched_paths(self):
         for platform, paths in (
-                ('darwin', ['trusscli', 'trusscli.app/Contents/MacOS/trusscli']),
+                ('darwin', ['trusscli', 'TrussC Hub.app/Contents/MacOS/TrussC Hub']),
                 ('linux', ['trusscli']), ('win32', ['trusscli.exe'])):
             with self.subTest(platform=platform), tempfile.TemporaryDirectory(dir=ROOT) as temp:
                 checkout = Path(temp)/'checkout'; checkout.mkdir()

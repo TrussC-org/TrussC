@@ -1370,7 +1370,7 @@ Very similar. The prefix is **`ofx` → `tcx`**, the namespace is **`tcx::<addon
 
 ### What's the equivalent of oF's projectGenerator? (trusscli GUI)
 
-It exists. Launching `trusscli` **with no arguments (double-clicking the executable) opens the GUI "TrussC Project Generator."** Like oF's projectGenerator, it creates projects, adds addons, enables platforms, and generates IDE files. CLI fans can do the same with `trusscli new` / `trusscli update`. To run a sample, drag the sample folder (the one containing `src`) onto the GUI.
+It exists. Launching `trusscli` **with no arguments (double-clicking the executable) opens the GUI "TrussC Hub."** Like oF's projectGenerator, it creates projects, adds addons, enables platforms, and generates IDE files. CLI fans can do the same with `trusscli new` / `trusscli update`. To run a sample, drag the sample folder (the one containing `src`) onto the GUI.
 
 ## Building & the toolchain
 
@@ -1416,7 +1416,7 @@ On macOS/iOS, a non-square PNG produces a configure warning and is stretched to 
 
 ### trusscli command reference
 
-`trusscli` with no args launches the GUI (TrussC Project Generator). Main commands:
+`trusscli` with no args launches the GUI (TrussC Hub). Main commands:
 ```
 trusscli new <path>            Create a project (--web / --android / --ios to enable builds, -a <addon> to include addons)
 trusscli cp <src> <dst>        Copy an existing project
@@ -1793,7 +1793,7 @@ Because TrussC ships as full source, including its sokol fork, **you can optimiz
 Graphics apps need OpenGL ES 3.0 or newer, so on Raspberry Pi that means a Pi 4 or Pi 5; both are regular test devices. Older VideoCore IV boards such as the Pi Zero and Pi 3 only offer OpenGL ES 2.0, so they cannot run graphics apps; a headless app (`runHeadlessApp`) needs no GPU and still runs there. Video on Raspberry Pi is covered in "Which video formats play fast on each OS?" in this section.
 
 Field experience from the TrussC authors, not measured guarantees:
-- The TrussC Project Generator (the trusscli GUI) runs event-driven and barely uses battery when left open.
+- The TrussC Hub (the trusscli GUI) runs event-driven and barely uses battery when left open.
 - Always-on display apps on a 2025 mid-range phone, and wearable-tracking style apps, have run for about 10 hours up to most of a day.
 
 ## Node & Mod patterns
@@ -6507,7 +6507,7 @@ void tcApp::setup() {
 - To get trusscli:
   1. Go to the `tools/` folder in TrussC
   2. Double-click the build script for your OS (`build_mac.command`, `build_win.bat`, or `build_linux.sh`)
-  3. Wait 10-20 seconds — trusscli (TrussC Project Generator) will appear in the same folder
+  3. Wait 10-20 seconds — trusscli (TrussC Hub) will appear in the same folder
   4. Use the generated app (GUI mode) or run `trusscli` from the command line
 
 - For users unsure where to start: guide them to build a sample first

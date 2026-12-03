@@ -2,6 +2,10 @@
 #include <tcxImGui.h>
 #include <imgui/imgui_internal.h>
 #include "ProjectHub.h"
+#include "Hub.h"
+#ifdef _WIN32
+#include <windows.h>
+#endif
 #include "TrussCVersion.h"
 #include "ProjectAddons.h"
 #include <ctime>
@@ -699,7 +703,7 @@ class HubApp : public App {
 
     bool busy() const { return operation.valid() || dialogOpen; }
     void log(const std::string& message, projectOps::MessageKind kind = projectOps::MessageKind::Log) {
-        logNotice("trusscli-gui2") << message;
+        logNotice("TrussC Hub") << message;
         std::lock_guard<std::mutex> lock(logMutex);
         if (clearInlineLog) {
             details.clear();
@@ -3041,10 +3045,16 @@ public:
     }
 };
 }
-int main(int argc, char** argv) {
-    for (int i = 1; i < argc; ++i) {
-        if (argv[i][0] != '-') {
-            initialProjectPath = utf8ToPath(argv[i]);
+int runHub(const std::vector<std::string>& args) {
+#ifdef _WIN32
+    DWORD consoleProcesses[2];
+    if (GetConsoleProcessList(consoleProcesses, 2) == 1) {
+        FreeConsole();
+    }
+#endif
+    for (const auto& arg : args) {
+        if (!arg.empty() && arg[0] != '-') {
+            initialProjectPath = utf8ToPath(arg);
             break;
         }
     }

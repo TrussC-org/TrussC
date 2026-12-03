@@ -2,7 +2,7 @@
 REM =============================================================================
 REM trusscli Build Script (Windows)
 REM =============================================================================
-REM Run this script to build trusscli (TrussC Project Generator GUI + the
+REM Run this script to build trusscli (TrussC Hub GUI + the
 REM trusscli command-line tool — same binary, different entry points).
 REM =============================================================================
 
@@ -145,7 +145,7 @@ echo ==========================================
 echo.
 REM Set TC_NO_LAUNCH=1 for non-interactive builds (for example CI).
 if not defined TC_NO_LAUNCH (
-    echo Launching TrussC Project Generator...
+    echo Launching TrussC Hub...
     start "" "%SCRIPT_DIR%\trusscli.exe"
 ) else (
     REM The unattended PATH prompt may have reached EOF after a successful build.

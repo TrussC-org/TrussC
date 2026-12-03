@@ -157,12 +157,12 @@ std::string trusscliSourceId(const std::string& root) {
     // never reported as a spawn failure.
     if (projectOps::findExecutable("git").empty()) return {};
     try {
-        auto result = git({"-C", root, "rev-parse", "HEAD:tools/src", "HEAD:tools/CMakeLists.txt", "HEAD:tools/addons.make", "HEAD:tools/icon"});
+        auto result = git({"-C", root, "rev-parse", "HEAD:tools/src", "HEAD:tools/CMakeLists.txt", "HEAD:tools/addons.make", "HEAD:tools/icon", "HEAD:tools/gui2"});
         if (result.first != 0) return {};
         std::istringstream objects(result.second);
         std::string id;
         std::string object;
-        for (int i = 0; i < 4; ++i) {
+        for (int i = 0; i < 5; ++i) {
             if (!(objects >> object)) return {};
             if (i) id += '|';
             id += object;

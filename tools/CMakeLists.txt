@@ -17,10 +17,7 @@ endif()
 
 include(${TRUSSC_DIR}/cmake/trussc_app.cmake)
 
-# Binary is trusscli (CLI-friendly name); the .app bundle advertises itself
-# as "TrussC Project Generator" in Finder / Dock so the GUI mode still reads
-# naturally. NAME is required because the folder is "tools" — without it
-# trussc_app() would derive the binary name from the folder.
+# One executable serves the CLI and TrussC Hub.
 # Bake version info from the trusscli source repo (also the TrussC repo,
 # since trusscli is part of the TrussC monorepo)
 execute_process(
@@ -35,7 +32,7 @@ if(NOT TRUSSCLI_VERSION_STR)
 endif()
 # HEAD only: unrelated commits and working-tree edits do not change this id.
 execute_process(
-    COMMAND git rev-parse HEAD:tools/src HEAD:tools/CMakeLists.txt HEAD:tools/addons.make HEAD:tools/icon
+    COMMAND git rev-parse HEAD:tools/src HEAD:tools/CMakeLists.txt HEAD:tools/addons.make HEAD:tools/icon HEAD:tools/gui2
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/..
     RESULT_VARIABLE TRUSSCLI_SOURCE_ID_RESULT
     OUTPUT_VARIABLE TRUSSCLI_SOURCE_ID_STR
@@ -49,11 +46,9 @@ string(REPLACE "\n" "|" TRUSSCLI_SOURCE_ID_STR "${TRUSSCLI_SOURCE_ID_STR}")
 string(TIMESTAMP TRUSSCLI_BUILD_DATE_STR "%Y-%m-%d")
 trussc_app(
     NAME trusscli
-    DISPLAY_NAME "TrussC Project Generator"
+    DISPLAY_NAME "TrussC Hub"
 )
-# trusscli is a CLI tool — always keep the console visible so stdout/stderr
-# work properly in CMD, PowerShell, and terminal emulators. Target-scoped:
-# trusscli-gui2 (add_subdirectory(gui2) below) must stay a GUI-subsystem app.
+# Keep terminal output for CLI commands; Hub detaches an Explorer-owned console.
 target_compile_definitions(trusscli PRIVATE TRUSSC_SHOW_CONSOLE)
 
 # These are only read in main.cpp. Directory-wide definitions also reach
@@ -82,5 +77,18 @@ elseif(UNIX)
     target_link_options(trusscli PRIVATE "$<$<CONFIG:MinSizeRel>:-s>")
 endif()
 
-# v0.9.1 Home/Hub shell, alongside the existing GUI.
-add_subdirectory(gui2)
+# Keep Hub sources together while compiling them into the CLI target.
+file(GLOB hub_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/gui2/src/*.cpp")
+target_sources(trusscli PRIVATE ${hub_sources})
+target_include_directories(trusscli PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/gui2/src")
+set_source_files_properties(gui2/src/main.cpp PROPERTIES COMPILE_DEFINITIONS
+    "TRUSSCLI_VERSION=\"${TRUSSCLI_VERSION_STR}\";TRUSSCLI_SOURCE_ID=\"${TRUSSCLI_SOURCE_ID_STR}\"")
+if(APPLE)
+    # OUTPUT_NAME keeps CMake's bundle, icon and post-build paths consistent.
+    set_target_properties(trusscli PROPERTIES
+        OUTPUT_NAME "TrussC Hub"
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/gui2/Info.plist.in")
+elseif(WIN32)
+    target_link_libraries(trusscli PRIVATE shell32 ole32 uuid dwmapi)
+    target_sources(trusscli PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/Hub.rc")
+endif()

@@ -1,5 +1,5 @@
 #include "TrussC.h"
-#include "tcApp.h"
+#include "Hub.h"
 #include "ProjectGenerator.h"
 #include "ProjectOps.h"
 #include "ProjectAddons.h"
@@ -528,7 +528,7 @@ static string queryTrussCVersion(const string& tcRoot) {
     return out;
 }
 
-// Same four HEAD objects and separator as tools/CMakeLists.txt. Never inspect
+// Same five HEAD objects and separator as tools/CMakeLists.txt. Never inspect
 // the working tree or a project's separately selected TrussC version.
 static string queryTrusscliSourceId(const string& tcRoot) {
     return trusscVersion::trusscliSourceId(tcRoot);
@@ -1269,20 +1269,17 @@ static int cmdUpgrade(const vector<string>& args) {
     return 0;
 #else
     cout << "\nRebuilding trusscli ...\n";
-    string cmake = findCMake();
-    string toolsDir = tcRoot + "/tools";
-    string buildDir = toolsDir + "/build";
-
-    fs::create_directories(buildDir);
-
-    rc = runInherited({cmake, "-S", toolsDir, "-B", buildDir});
-    if (rc != 0) {
-        cerr << "Error: cmake configure failed.\n";
-        return 1;
+#ifdef __APPLE__
+    const string script = tcRoot + "/tools/build_mac.command";
+#else
+    const string script = tcRoot + "/tools/build_linux.sh";
+#endif
+    vector<string> command{"/bin/bash", script, "--no-deps", "--non-interactive", "--no-launch"};
+    if (jobs > 0) {
+        command.push_back("--jobs");
+        command.push_back(to_string(jobs));
     }
-
-    string parallelArg = parallelBuildArg(jobs);
-    rc = runInherited({cmake, "--build", buildDir, parallelArg});
+    rc = runInherited(command);
     if (rc != 0) {
         cerr << "Error: build failed.\n";
         return 1;
@@ -3290,6 +3287,7 @@ static const char* kZshCompletion = R"ZSH(#compdef trusscli
 _trusscli() {
     local -a commands addon_commands
     commands=(
+        'open:Open a project in TrussC Hub'
         'new:Create a new project'
         'cp:Copy an existing project'
         'update:Regenerate build files'
@@ -3399,6 +3397,9 @@ _trusscli() {
             esac
             _describe 'option' opts
             ;;
+        open)
+            _directories
+            ;;
         info)
             if (( CURRENT == 3 )); then
                 local -a sections
@@ -3428,7 +3429,7 @@ _trusscli() {
     }
 
     if [[ $cword -eq 1 ]]; then
-        COMPREPLY=($(compgen -W "new cp update upgrade addon info doctor clean build run dist version completion" -- "$cur"))
+        COMPREPLY=($(compgen -W "open new cp update upgrade addon info doctor clean build run dist version completion" -- "$cur"))
         return
     fi
 
@@ -3448,6 +3449,9 @@ _trusscli() {
                         ;;
                 esac
             fi
+            ;;
+        open)
+            COMPREPLY=($(compgen -d -- "$cur"))
             ;;
         new)
             if [[ $cur == -* ]]; then
@@ -3544,7 +3548,7 @@ static void printTopHelp() {
          << "\n"
          << "Usage:\n"
          << "  trusscli <command> [options]\n"
-         << "  trusscli                       Launch the GUI (TrussC Project Generator)\n"
+         << "  trusscli                       Launch TrussC Hub\n"
          << "\n"
          << "Commands:\n"
          << "  open <dir>                     Open the project in TrussC Hub (walks up to the folder with src/)\n"
@@ -3616,19 +3620,17 @@ static int cmdOpen(const vector<string>& args) {
     error_code ec;
     fs::path executable = fs::canonical(getExecutablePath(), ec);
     if (ec) executable.clear();
-#ifdef __APPLE__
-    fs::path hub = executable.parent_path().parent_path().parent_path().parent_path() / "trusscli-gui2.app";
-#elif defined(_WIN32)
-    fs::path hub = executable.parent_path() / "trusscli-gui2.exe";
-#else
-    fs::path hub = executable.parent_path() / "trusscli-gui2";
-#endif
-    if (executable.empty() || !fs::exists(hub)) {
-        cerr << "Error: TrussC Hub (trusscli-gui2) not found next to trusscli\n";
+    if (executable.empty()) {
+        cerr << "Error: could not resolve the running executable\n";
         return 1;
     }
+#ifdef __APPLE__
+    fs::path hub = executable.parent_path().parent_path().parent_path();
+#else
+    fs::path hub = executable;
+#endif
 #ifdef _WIN32
-    string command = quoteWindowsArgument(pathToUtf8(hub)) + " " + quoteWindowsArgument(root);
+    string command = quoteWindowsArgument(pathToUtf8(hub)) + " --hub-open " + quoteWindowsArgument(root);
     wstring wideCommand = utf8ToPath(command).wstring();
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
@@ -3644,10 +3646,10 @@ static int cmdOpen(const vector<string>& args) {
 #ifdef __APPLE__
     string program = "/usr/bin/open";
     string bundle = hub.string();
-    vector<char*> arguments{program.data(), const_cast<char*>("-n"), bundle.data(), const_cast<char*>("--args"), const_cast<char*>(root.c_str()), nullptr};
+    vector<char*> arguments{program.data(), const_cast<char*>("-n"), bundle.data(), const_cast<char*>("--args"), const_cast<char*>("--hub-open"), const_cast<char*>(root.c_str()), nullptr};
 #else
     string program = hub.string();
-    vector<char*> arguments{program.data(), const_cast<char*>(root.c_str()), nullptr};
+    vector<char*> arguments{program.data(), const_cast<char*>("--hub-open"), const_cast<char*>(root.c_str()), nullptr};
 #endif
     pid_t pid;
     posix_spawn_file_actions_t files;
@@ -3707,8 +3709,12 @@ int main(int argc, char* argv[]) try {
 #endif
     vector<string> args(argv + 1, argv + argc);
 
-    // No args → launch the GUI (TrussC Project Generator)
-    if (args.empty()) {
+    // No args or a private detached launch opens the Hub in this process.
+    if (args.empty() || args[0] == "--hub-open") {
+        if (!args.empty() && args.size() != 2) {
+            cerr << "Error: --hub-open requires a directory\n";
+            return 1;
+        }
         #ifdef __linux__
         const char* display = std::getenv("DISPLAY");
         const char* wayland = std::getenv("WAYLAND_DISPLAY");
@@ -3722,11 +3728,7 @@ int main(int argc, char* argv[]) try {
         #endif
         warnIfVersionDrift(autoDetectTcRoot());
         ProjectGenerator::runChildrenHidden = true;
-        WindowSettings settings;
-        settings.title = "TrussC Project Generator";
-        settings.width = 500;
-        settings.height = 600;
-        return runApp<tcApp>(settings);
+        return runHub(args.empty() ? args : vector<string>{args[1]});
     }
 
     // Top-level help (also accept bare `help` for friendliness)
