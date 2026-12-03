@@ -6,7 +6,7 @@ script through tcbuild.sh for the macOS init Quit/close exception and mutations.
 from pathlib import Path
 import sys
 import runpy
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'tools/tests'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / '.github/scripts/tests'))
 from test_web_window_controls import body
 
 FixtureBodies = runpy.run_path(str(Path(__file__).with_name('native-fixture-helpers.py')))['FixtureBodies']

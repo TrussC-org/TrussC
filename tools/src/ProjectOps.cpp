@@ -325,6 +325,13 @@ Result update(const UpdateInput& input, const LogCallback& callback) {
     ScopedDiagnostics diagnostics(log);
     try {
         string projectPath = input.projectPath.empty() ? detectProjectRoot() : input.projectPath;
+        if (input.flags.graphics) {
+            result.failureReason = validateGraphics(*input.flags.graphics);
+            if (!result.failureReason.empty()) {
+                result.failureReason += "\n" + describeGraphics(readPresetState(projectPath).graphics);
+                return result;
+            }
+        }
         if (input.requirePlainProject) {
             ProjectSettings plainSettings = input.settings.value_or(ProjectSettings{});
             if (!input.settings) {

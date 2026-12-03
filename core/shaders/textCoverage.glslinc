@@ -27,29 +27,33 @@ const float textThresholds[3] = float[3](1.0, 32.0, 64.0);
 float textCoverageLevel(int level, vec2 uv, vec2 dx, vec2 dy) {
     vec2 gx = dx * 0.5;
     vec2 gy = dy * 0.5;
-    if (level == 0) {
-        return textureGrad(sampler2D(tex, smp), uv + textOffsets1[0], gx, gy).r;
-    }
+    // Keep one initialized result and return path for D3D11 (X4000).
     float coverage = 0.0;
-    if (level == 1) {
+    if (level == 0) {
+        coverage = textureGrad(sampler2D(tex, smp), uv + textOffsets1[0], gx, gy).r;
+    } else if (level == 1) {
+        float c = 0.0;
         for (int i = 0; i < 4; ++i) {
             vec2 offset = textOffsets4[i];
-            coverage += textureGrad(sampler2D(tex, smp), uv + dx * offset.x + dy * offset.y, gx, gy).r;
+            c += textureGrad(sampler2D(tex, smp), uv + dx * offset.x + dy * offset.y, gx, gy).r;
         }
-        return coverage * 0.25;
-    }
-    if (level == 3) {
+        coverage = c * 0.25;
+    } else if (level == 3) {
+        float c = 0.0;
         for (int i = 0; i < 16; ++i) {
             vec2 offset = textOffsets16[i];
-            coverage += textureGrad(sampler2D(tex, smp), uv + dx * offset.x + dy * offset.y, gx, gy).r;
+            c += textureGrad(sampler2D(tex, smp), uv + dx * offset.x + dy * offset.y, gx, gy).r;
         }
-        return coverage / 16.0;
+        coverage = c / 16.0;
+    } else {
+        float c = 0.0;
+        for (int i = 0; i < 8; ++i) {
+            vec2 offset = textOffsets8[i];
+            c += textureGrad(sampler2D(tex, smp), uv + dx * offset.x + dy * offset.y, gx, gy).r;
+        }
+        coverage = c / 8.0;
     }
-    for (int i = 0; i < 8; ++i) {
-        vec2 offset = textOffsets8[i];
-        coverage += textureGrad(sampler2D(tex, smp), uv + dx * offset.x + dy * offset.y, gx, gy).r;
-    }
-    return coverage / 8.0;
+    return coverage;
 }
 
 float textCoverage(vec2 texcoord) {
@@ -60,16 +64,24 @@ float textCoverage(vec2 texcoord) {
     vec2 dy = dFdy(texcoord);
     vec2 size = vec2(textureSize(sampler2D(tex, smp), 0));
     float texelsPerPixel = max(length(dx * size), length(dy * size));
+    // Keep one initialized result and return path for D3D11 (X4000).
+    float coverage = 0.0;
+    bool found = false;
     for (int level = 0; level < textTransitionCount; ++level) {
         float threshold = textThresholds[level];
-        if (texelsPerPixel < threshold * 1.125) {
+        if (!found && texelsPerPixel < threshold * 1.125) {
             float low = textCoverageLevel(level, texcoord, dx, dy);
             float t = clamp((texelsPerPixel / threshold - 1.0) * 8.0, 0.0, 1.0);
-            if (t <= 0.0) return low;
-            float high = textCoverageLevel(level + 1, texcoord, dx, dy);
-            return mix(low, high, t);
+            coverage = low;
+            if (t > 0.0) {
+                coverage = mix(low, textCoverageLevel(level + 1, texcoord, dx, dy), t);
+            }
+            found = true;
         }
     }
-    return textCoverageLevel(textTransitionCount, texcoord, dx, dy);
+    if (!found) {
+        coverage = textCoverageLevel(textTransitionCount, texcoord, dx, dy);
+    }
+    return coverage;
 }
 @end

@@ -47,6 +47,149 @@ AdmissionState& admissionState() {
 }
 }
 
+namespace {
+constexpr size_t logRingCapacity = 2000;
+// Bound (network output): each returned message or module is at most 4096 UTF-8 bytes.
+constexpr size_t logReplyMessageBytes = 4096;
+// Bound (network output): serialized log text, including JSON escaping, stays below 256 KiB.
+constexpr size_t logReplyBytes = 256 * 1024;
+struct CapturedLog {
+    uint64_t seq;
+    LogLevel level;
+    std::string time, module, message;
+};
+struct LogRing {
+    std::mutex mutex;
+    std::deque<CapturedLog> entries;
+    uint64_t lastSeq = 0;
+};
+std::shared_ptr<LogRing> logRing;
+EventListener logListener;
+std::string logSubstring(const std::string& text) {
+    std::string result = text;
+    for (char& c : result)
+        if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+    return result;
+}
+std::string logReplyString(const std::string& text) {
+    // Cut at a source character boundary before replacing malformed bytes.
+    size_t sourceEnd = std::min(text.size(), logReplyMessageBytes);
+    if (sourceEnd < text.size())
+        while (sourceEnd > 0 && (static_cast<unsigned char>(text[sourceEnd]) & 0xc0) == 0x80) --sourceEnd;
+    const auto clean = json::parse(internal::dumpReply(json(text.substr(0, sourceEnd)))).get<std::string>();
+    size_t end = std::min(clean.size(), logReplyMessageBytes);
+    if (end < clean.size())
+        while (end > 0 && (static_cast<unsigned char>(clean[end]) & 0xc0) == 0x80) --end;
+    return clean.substr(0, end);
+}
+}
+
+void internal::startLogCapture() {
+    if (logRing) return;
+    // Server capture must survive an App replacement or hot reload.
+    ::trussc::internal::AppOwnerScope process({});
+    logRing = std::make_shared<LogRing>();
+    logListener = getLogger().onLog.listen([ring = logRing](LogEventArgs& event) {
+        CapturedLog entry{0, event.level, event.timestamp, {}, event.message};
+        if (entry.message.starts_with("[")) {
+            const auto end = entry.message.find("] ");
+            if (end != std::string::npos) {
+                entry.module = entry.message.substr(1, end - 1);
+                entry.message.erase(0, end + 2);
+            }
+        }
+        std::lock_guard<std::mutex> lock(ring->mutex);
+        entry.seq = ++ring->lastSeq;
+        if (ring->entries.size() == logRingCapacity) ring->entries.pop_front();
+        ring->entries.push_back(std::move(entry));
+    });
+}
+
+void internal::stopLogCapture() {
+    logListener.disconnect();
+    logRing.reset();
+}
+
+json internal::recentLogs(const json& args) {
+    const auto levelName = args.value("level", std::string("notice"));
+    LogLevel level;
+    if (levelName == "error") level = LogLevel::Error;
+    else if (levelName == "warning") level = LogLevel::Warning;
+    else if (levelName == "notice") level = LogLevel::Notice;
+    else if (levelName == "verbose") level = LogLevel::Verbose;
+    else return json{{"status", "error"}, {"message", "level must be error, warning, notice, or verbose"}};
+    const auto contextArg = args.value("context", json(0));
+    const auto lastArg = args.value("last", json(50));
+    if (!contextArg.is_number_integer() || contextArg < 0 || contextArg > 20 ||
+        !lastArg.is_number_integer() || lastArg < 1 || lastArg > 500)
+        return json{{"status", "error"}, {"message", "context must be 0-20 and last must be 1-500"}};
+    const int context = contextArg.get<int>();
+    const int last = lastArg.get<int>();
+    if (args.contains("since") && (!args["since"].is_number_integer() ||
+        (!args["since"].is_number_unsigned() && args["since"].get<int64_t>() < 0)))
+        return json{{"status", "error"}, {"message", "since must be a nonnegative integer"}};
+    const auto since = args.value("since", uint64_t(0));
+    const auto contains = logSubstring(args.value("contains", std::string()));
+    const auto module = args.value("module", std::string());
+    std::deque<CapturedLog> entries;
+    uint64_t lastSeq = 0;
+    if (logRing) {
+        std::lock_guard<std::mutex> lock(logRing->mutex);
+        entries = logRing->entries;
+        lastSeq = logRing->lastSeq;
+    }
+    std::vector<bool> matches(entries.size(), false), selected(entries.size(), false);
+    int count = 0;
+    for (size_t i = entries.size(); i-- > 0;) {
+        const auto& e = entries[i];
+        if (e.seq <= since || e.level < level ||
+            (args.contains("module") && e.module != module) ||
+            logSubstring(e.module + " " + e.message).find(contains) == std::string::npos) continue;
+        matches[i] = true;
+        const size_t begin = i > size_t(context) ? i - context : 0;
+        const size_t end = std::min(entries.size(), i + context + 1);
+        for (size_t j = begin; j < end; ++j)
+            if (entries[j].seq > since) selected[j] = true;
+        if (++count == last) break;
+    }
+    json result{{"entries", json::array()}, {"lastSeq", lastSeq},
+                {"dropped", lastSeq > logRingCapacity ? lastSeq - logRingCapacity : 0}};
+    // Reserve the budget for newest matches before adding newest context.
+    size_t bytes = json(internal::dumpReply(result)).dump().size();
+    for (bool matching : {true, false}) {
+        for (size_t i = entries.size(); i-- > 0;) {
+            if (!selected[i] || matches[i] != matching) continue;
+            const auto& e = entries[i];
+            json entry{{"seq", e.seq}, {"time", e.time},
+                       {"level", logSubstring(logLevelToString(e.level))},
+                       {"module", logReplyString(e.module)}, {"message", logReplyString(e.message)},
+                       {"context", !matches[i]}};
+            const size_t entryBytes = json(internal::dumpReply(entry)).dump().size() + 2;
+            if (bytes + entryBytes > logReplyBytes) {
+                // A clipped match must remain reachable with the returned cursor.
+                if (matching) lastSeq = std::min(lastSeq, e.seq - 1);
+                continue;
+            }
+            bytes += entryBytes;
+            result["entries"].push_back(std::move(entry));
+        }
+    }
+    result["lastSeq"] = lastSeq;
+    std::sort(result["entries"].begin(), result["entries"].end(),
+              [](const json& a, const json& b) { return a["seq"].get<uint64_t>() < b["seq"].get<uint64_t>(); });
+    return result;
+}
+
+std::vector<internal::InstructionSection>& internal::instructionSections() {
+    static std::vector<InstructionSection> sections;
+    return sections;
+}
+
+void addInstructions(const std::string& text) {
+    if (text.empty() || internal::refuseRetiringRegistration("instructions", text)) return;
+    internal::instructionSections().push_back({text, internal::registrationOwner()});
+}
+
 AdmissionLimits getAdmissionLimits() {
     auto& state = admissionState();
     std::lock_guard<std::mutex> lock(state.mutex);
@@ -180,7 +323,9 @@ void logExposure() {
         if (!names.empty()) names += ", ";
         names += tool["name"].get<std::string>();
     }
-    logNotice("MCP") << "ToolLevel " << toolLevelName(getToolLevel()) << ": " << names;
+    logNotice("MCP") << "ToolLevel " << toolLevelName(getToolLevel()) << ": "
+                     << reply["result"]["tools"].size() << " tools";
+    logVerbose("MCP") << "ToolLevel " << toolLevelName(getToolLevel()) << ": " << names;
 #endif
 }
 
@@ -586,10 +731,6 @@ class McpSocketServer final : public httplib::Server {
     }
 };
 
-// HTTP ownership survives static destruction: std::exit may start on any
-// thread while the listener and its request workers are still using it.
-// A request worker cannot join the listener, which joins that worker in turn.
-static thread_local bool handlingHttpRequest = false;
 // The queue hook runs on the accept thread, before httplib reads any bytes.
 class AdmittedQueue final : public httplib::TaskQueue {
 public:
@@ -611,11 +752,6 @@ public:
         try {
             credit = std::make_shared<Credit>();
             return pool_.enqueue([fn = std::move(fn), credit] {
-                struct WorkerScope {
-                    bool previous = handlingHttpRequest;
-                    WorkerScope() { handlingHttpRequest = true; }
-                    ~WorkerScope() { handlingHttpRequest = previous; }
-                } workerScope;
                 fn();
             });
         } catch (...) {
@@ -802,7 +938,8 @@ void startHttpServerImpl(int port, const std::string& host,
                 res.set_header("Connection", "close");
                 return httplib::Server::HandlerResponse::Handled;
             }
-        } else if ((req.has_header("Content-Length") || req.has_header("Transfer-Encoding"))) {
+        } else if ((req.has_header("Content-Length") && req.get_header_value_u64("Content-Length") != 0) ||
+                   req.has_header("Transfer-Encoding")) {
             // Only the MCP content receiver accepts bodies, including decoded data.
             res.status = req.method == "PRI" ? 400 : 404;
         }
@@ -862,11 +999,6 @@ void startHttpServerImpl(int port, const std::string& host,
             res.set_header("Connection", "close");
             return;
         }
-        struct RequestScope {
-            bool previous = handlingHttpRequest;
-            RequestScope() { handlingHttpRequest = true; }
-            ~RequestScope() { handlingHttpRequest = previous; }
-        } requestScope;
         if (!internal::checkRequest(req, res, true)) return;
 
         // Bearer auth when a token is configured (always so for non-loopback).
@@ -910,8 +1042,19 @@ void startHttpServerImpl(int port, const std::string& host,
         } catch (const std::exception& e) {
             result = "{\"error\":\"MCP reply construction failed\"}";
         }
+        if (result.empty()) {
+            res.status = 202;
+            return;
+        }
         res.set_content(result, "application/json");
     });
+
+    auto unsupportedMethod = [](const httplib::Request& req, httplib::Response& res) {
+        if (!internal::checkRequest(req, res, false)) return;
+        res.status = 405;
+    };
+    svr->Get("/mcp", unsupportedMethod);
+    svr->Delete("/mcp", unsupportedMethod);
 
     // GET / — Server info
     svr->Get("/", [](const httplib::Request& req, httplib::Response& res) {
@@ -939,6 +1082,7 @@ void startHttpServerImpl(int port, const std::string& host,
         internal::getHttpServer()->listen_after_bind();
     });
     svr->wait_until_ready();
+    internal::startLogCapture();
     // Binding and readiness complete on the caller's thread. Deliver the
     // Notice here too, so Logger listeners do not run on the HTTP thread.
     trussc::logNotice("MCP") << "HTTP server listening on http://" << host
@@ -1002,8 +1146,8 @@ void stopHttpServer() {
     // will be presented, so their producers would never run (and a blocked
     // worker would stall the server shutdown below).
     {
-        // Take them out under the lock: on an HTTP worker's std::exit the main
-        // thread may be draining the same list (see deferredResponsesMutex()).
+        // Take them out under the lock: another thread may be draining
+        // the same list (see deferredResponsesMutex()).
         std::vector<internal::DeferredResponse> list;
         {
             std::lock_guard<std::mutex> lock(internal::deferredResponsesMutex());
@@ -1051,16 +1195,10 @@ void stopHttpServer() {
     internal::getHttpChannel().close();
 
     auto& t = internal::getHttpThread();
-    const bool onHttpThread = t && t->joinable() &&
-        (t->get_id() == std::this_thread::get_id() || internal::handlingHttpRequest);
-    if (t && t->joinable()) {
-        if (onHttpThread) t->detach();
-        else t->join();
-    }
+    if (t && t->joinable()) t->join();
     t.reset();
-    // A detached listener/handler still needs its server until process exit.
-    if (onHttpThread) (void)svr.release();
-    else svr.reset();
+    svr.reset();
+    internal::stopLogCapture();
     internal::getHttpPort().store(0);
     internal::explicitlyOpened() = false;
     internal::healthOnlyEndpoint() = false;

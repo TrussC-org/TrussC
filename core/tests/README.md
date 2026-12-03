@@ -30,7 +30,7 @@ deduplication in both coordinate modes. Shared assertions also run in the
 aggregate `windowState` test. `tcbuild.sh python3 core/tests/windowState/size-mutations`
 requires runtime assertion failures when premature claiming or reentrant outer
 claim overwrite is restored. Win32/macOS extraction does not imply an SDK/device run.
-`tools/tests/test_window_lifecycle_regressions.py` separately exercises the
+`.github/scripts/tests/test_window_lifecycle_regressions.py` separately exercises the
 macOS rejected-binding interval and Android resume/focus frame-entry ordering.
 
 - A test guards **one invariant or one fixed bug** — a contract a future refactor
@@ -225,7 +225,7 @@ After building the core tests, run the same step locally on Linux with:
 LIBGL_ALWAYS_SOFTWARE=1 \
   __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json \
   xvfb-run -a -s '-screen 0 1280x1024x24' \
-  python3 tools/run_core_display_tests.py
+  python3 .github/scripts/run_core_display_tests.py
 ```
 
 `windowCreationSize --display [pixels|logical] [width height]` defaults to
@@ -799,8 +799,8 @@ checks wait for confirmed entry, and size-restoration checks wait for exit.
   for immediate signal/App-flag stops. Runtime-first headless quit and fresh per-listener false preserve a veto against later false. No display or timing-dependent assertions.
 - `secondaryTimerCreation/`: native pre-creation delta regression with deterministic timestamps. Use `--display`.
 - `windowTick`: common-tick scheduling, listener timers, frame samples, read-only FPS, real draw counts, headless zero draws and fractional DPI conversion. `--display` checks native presentation and main clear color/visibility, hidden-main updates while a visible secondary draws, upload-only GPU boundaries, and non-throwing invalid-swapchain retry. Hidden drawing is skipped in idle EVENT_DRIVEN mode or retains configured/native pacing when hidden updates are enabled.
-  `tcbuild.sh env python3 core/tests/windowTick/host-entry-test` links the production common entry/coordinator and exercises addressed Window and process entries without a display. Add `TC_HOST_ENTRY_MUTATIONS=1 TC_HOST_ENTRY_EXTRA_MUTATIONS=1` after `env` to run compiled host, launch-client and scheduler mutations. `tcbuild.sh env TC_HOST_TURN_MUTATIONS=1 python3 tools/tests/test_host_turn_hooks.py` executes native event guards, no-draw X11 turns and nested AppKit turn arbitration with stubs; it does not claim Windows/macOS SDK compilation.
-  Bootstrap tests preserve base native admission: construction and queued-before-first-tick notifications are dropped; desktop init-time notifications reach host listeners synchronously, including constructor resize and the Windows QUERYENDSESSION exitRequested veto. The host probe extracts production sends, predicates, init helpers and complete Win32/X11 loops (GLX and EGL), plus the macOS observer/callback boundary. Mutations initialize before the first drain or drop during init. Post-init input arrives before the first draw in order exactly once with each drop’s own paths. Tests check the authoritative hidden snapshot at setup and preserve per-Window last-delivered visibility. `tcbuild.sh env TC_BOOTSTRAP_MUTATIONS=1 python3 tools/tests/test_host_bootstrap_readiness.py` checks construction and init-in-progress admission on all three desktop ports and the base flag-after-init ordering on Web/iOS/Android. `tcbuild.sh env TC_SINGLE_WINDOW_MUTATIONS=1 python3 tools/tests/test_single_window_host_bridge.py` checks real 120 Hz source timing, native single-window skip endpoints and Android's pre-swap suppression, and links production Web sokol with the common tick body using Emscripten (`EMXX` or the installed SDK). These checks use native stubs and make no mobile device claim.
+  `tcbuild.sh env python3 core/tests/windowTick/host-entry-test` links the production common entry/coordinator and exercises addressed Window and process entries without a display. Add `TC_HOST_ENTRY_MUTATIONS=1 TC_HOST_ENTRY_EXTRA_MUTATIONS=1` after `env` to run compiled host, launch-client and scheduler mutations. `tcbuild.sh env TC_HOST_TURN_MUTATIONS=1 python3 .github/scripts/tests/test_host_turn_hooks.py` executes native event guards, no-draw X11 turns and nested AppKit turn arbitration with stubs; it does not claim Windows/macOS SDK compilation.
+  Bootstrap tests preserve base native admission: construction and queued-before-first-tick notifications are dropped; desktop init-time notifications reach host listeners synchronously, including constructor resize and the Windows QUERYENDSESSION exitRequested veto. The host probe extracts production sends, predicates, init helpers and complete Win32/X11 loops (GLX and EGL), plus the macOS observer/callback boundary. Mutations initialize before the first drain or drop during init. Post-init input arrives before the first draw in order exactly once with each drop’s own paths. Tests check the authoritative hidden snapshot at setup and preserve per-Window last-delivered visibility. `tcbuild.sh env TC_BOOTSTRAP_MUTATIONS=1 python3 .github/scripts/tests/test_host_bootstrap_readiness.py` checks construction and init-in-progress admission on all three desktop ports and the base flag-after-init ordering on Web/iOS/Android. `tcbuild.sh env TC_SINGLE_WINDOW_MUTATIONS=1 python3 .github/scripts/tests/test_single_window_host_bridge.py` checks real 120 Hz source timing, native single-window skip endpoints and Android's pre-swap suppression, and links production Web sokol with the common tick body using Emscripten (`EMXX` or the installed SDK). These checks use native stubs and make no mobile device claim.
   Its deterministic tests also cover capture retry/expiry during persistent admission failure without afterFrame. `sh core/tests/windowTick/egl-wait-test` extracts the production EGL frame function and checks readable-fd wake-up, Xlib-buffered input, work/deadline accounting, EINTR and no catch-up without sleep-duration assertions.
 - `frameTiming/` — time handling (#228, #229): one steady elapsed clock with its
   origin at program start, `resetElapsedTimeCounter()` as a display offset only,
@@ -1153,7 +1153,7 @@ checks wait for confirmed entry, and size-restoration checks wait for exit.
   remain manual in `repro/appSetSizeTest` on `test/app-setsize-own-window`
   (see its `repro/README.md`). Headless S6 does not prove that another window
   is not resized.
-- `runtimeSettings/` — process-wide uniform reservation forwarding/reset, default settings, fixed clipboard capacity and the two `runApp` overloads. `tools/tests/test_window_runtime_settings.py` also replays the five D-min smokes against `TC_DMIN_REVISION=HEAD` and syntax-checks the macOS drop/cursor methods against native API seams.
+- `runtimeSettings/` — process-wide uniform reservation forwarding/reset, default settings, fixed clipboard capacity and the two `runApp` overloads. `.github/scripts/tests/test_window_runtime_settings.py` also replays the five D-min smokes against `TC_DMIN_REVISION=HEAD` and syntax-checks the macOS drop/cursor methods against native API seams.
 - `windowState/` — deterministic equal Window ownership, positive native
   binding IDs, per-window native operations, framebuffer/DPI before initial
   App sizing, trusted effective-hidden snapshots, size deduplication and

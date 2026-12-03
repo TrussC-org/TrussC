@@ -13,6 +13,7 @@
 #include "Dist.h"
 #include "TrussCVersion.h"
 #include "AddonVersions.h"
+#include "PromptInput.h"
 #include <iostream>
 #include <string>
 #include <vector>
@@ -222,6 +223,17 @@ static CaptureResult captureCommand(const string& cmd) {
 #endif
 }
 
+static CaptureResult captureCommand(const vector<string>& argv) {
+    auto closeFile = [](FILE* file) { fclose(file); };
+    unique_ptr<FILE, decltype(closeFile)> errors(fopen(TC_DEV_NULL, "w"), closeFile);
+    if (!errors) return {-1, ""};
+    string output;
+    const int code = runCaptured(argv, [&](const char* data, size_t size) {
+        output.append(data, size);
+    }, errors.get());
+    return {code, std::move(output)};
+}
+
 enum class CheckStatus { OK, Warning, Error, Skipped };
 
 struct CheckResult {
@@ -242,9 +254,7 @@ static CheckResult checkWindowsHeaderDependencies(const string& projectPath) {
 
     string ninja = readCMakeCacheValue((dir / "CMakeCache.txt").string(), "CMAKE_MAKE_PROGRAM");
     if (ninja.empty()) ninja = "ninja";
-    // Outer quotes preserve a quoted executable path when _popen invokes cmd.
-    auto [code, output] = captureCommand("\"\"" + ninja + "\" -C \"" +
-        dir.string() + "\" -t deps 2>NUL\"");
+    auto [code, output] = captureCommand(vector<string>{ninja, "-C", dir.string(), "-t", "deps"});
     if (code != 0) {
         r.status = CheckStatus::Warning;
         r.detail = "unknown (could not read Ninja dependencies)";
@@ -520,8 +530,7 @@ static string queryTrussCVersion(const string& tcRoot) {
     if (tcRoot.empty()) return "";
     // Match only proper version tags (v1.2.3) to avoid stray tags
     auto [code, out] = captureCommand(
-        "git -C \"" + tcRoot + "\" describe --tags --always --dirty --match \"v[0-9]*\" 2>"
-        TC_DEV_NULL);
+        vector<string>{"git", "-C", tcRoot, "describe", "--tags", "--always", "--dirty", "--match", "v[0-9]*"});
     if (code != 0) return "";
     while (!out.empty() && (out.back() == '\n' || out.back() == '\r')) out.pop_back();
     return out;
@@ -701,6 +710,67 @@ static string findCMake();
 static int parseJobsFlag(const vector<string>& args, size_t& i, int& jobs);
 static vector<string> readProjectAddons(const string& projectPath);
 
+// Generator progress stays available to the GUI; the CLI hides routine steps.
+static void printGenerationMessage(const string& msg, projectOps::MessageKind kind) {
+    if (kind == projectOps::MessageKind::Log) {
+        for (const string& prefix : {"Creating project:", "Copying template files", "Writing ",
+                "Generating ", "Regenerating ", "Updating ", "Checking: ", "Cleaning ",
+                "Removed ", "Not found: ", "Running CMake configure", "Running: ",
+                "CMake configure complete", "Project updated:"}) {
+            if (msg.rfind(prefix, 0) == 0) return;
+        }
+        if (msg == "Done!" || msg == "Update complete!") return;
+    }
+    printProjectMessage(msg, kind);
+}
+
+// Shared by new/update and other CLI regeneration commands. GUI output is unchanged.
+static projectOps::ConfigureOutputCallback projectConfigureOutput(
+        bool verbose = false, vector<string>* results = nullptr) {
+    return [verbose, results](const string& projectPath, const string& buildDir,
+                              const string& output, int result) {
+        const string logDisplay = buildDir + "/build.log";
+        const fs::path logPath = fs::path(projectPath) / logDisplay;
+        fs::create_directories(logPath.parent_path());
+        ofstream logFile(logPath, ios::binary | ios::trunc);
+        BuildOutputFilter::Options options;
+        options.phase = BuildOutputFilter::Phase::Configure;
+        options.verbose = verbose;
+        options.logDisplayPath = logFile.is_open() ? logDisplay : "";
+        BuildOutputFilter filter(cout, logFile.is_open() ? &logFile : nullptr, options);
+        filter.write(output.data(), output.size());
+        filter.end(result != 0 ? 1 : 0, -1);
+        if (verbose && result != 0) {
+            cout << "Failed: configure stopped.";
+            if (logFile.is_open()) cout << " Full log: " << logDisplay;
+            cout << "\n";
+        }
+        if (result == 0 && results) {
+            string preset = buildDir == "xcode-ios" ? "ios" : buildDir;
+            if (preset.rfind("build-", 0) == 0) preset.erase(0, 6);
+            const string summary = buildDir == "xcode" ? "Generated Xcode project."
+                : buildDir == "vs" ? "Generated Visual Studio project."
+                : "Configured (" + preset + ").";
+            results->push_back(summary + (logFile.is_open() ? " Full log: " + logDisplay : ""));
+        }
+    };
+}
+
+static string nextProjectCommand(const string& path) {
+    if (fs::equivalent(fs::absolute(path), fs::current_path())) return "trusscli run";
+    string quoted = path;
+    if (path.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./+-") != string::npos) {
+#ifdef _WIN32
+        quoted = quoteWindowsArgument(path);
+#else
+        quoted = "'";
+        for (char ch : path) quoted += ch == '\'' ? "'\\''" : string(1, ch);
+        quoted += "'";
+#endif
+    }
+    return "cd " + quoted + " && trusscli run";
+}
+
 // =============================================================================
 // Subcommand: new
 // =============================================================================
@@ -715,6 +785,7 @@ static void printNewHelp() {
          << "with _; reserved names get app_. The folder keeps its name.\n"
          << "\n"
          << "Options:\n"
+         << "      --verbose              Show the full CMake configure output\n"
          << "      --web                  Enable Web (WebAssembly) build\n"
          << "      --android              Enable Android build\n"
          << "      --ios                  Enable iOS build\n"
@@ -726,6 +797,7 @@ static void printNewHelp() {
 }
 
 static int cmdNew(const vector<string>& args) {
+    bool verbose = false;
     string positional;
     bool web = false, android = false, ios = false;
     string ideStr = "vscode";
@@ -744,6 +816,7 @@ static int cmdNew(const vector<string>& args) {
     for (size_t i = 0; i < args.size(); ++i) {
         const string& a = args[i];
         if (a == "-h" || a == "--help") { printNewHelp(); return 0; }
+        else if (a == "--verbose") verbose = true;
         else if (a == "--web") web = true;
         else if (a == "--android") android = true;
         else if (a == "--ios") ios = true;
@@ -792,14 +865,16 @@ static int cmdNew(const vector<string>& args) {
     }
 
     // Derive name + parent dir from the positional path
-    fs::path projPath = fs::absolute(positional);
+    fs::path projPath = fs::absolute(positional).lexically_normal();
+    if (projPath.filename().empty()) projPath = projPath.parent_path();
     string projectName = projPath.filename().string();
     string projectDir = projPath.parent_path().string();
     if (projectName.empty()) {
         cerr << "Error: could not derive project name from path '" << positional << "'\n";
         return 1;
     }
-    if (fs::exists(projPath)) {
+    if (fs::exists(projPath) &&
+        !(fs::equivalent(projPath, fs::current_path()) && fs::is_empty(projPath))) {
         cerr << "Error: '" << projPath.string() << "' already exists\n";
         return 1;
     }
@@ -849,14 +924,25 @@ static int cmdNew(const vector<string>& args) {
     }
 
     ProjectGenerator gen(settings);
-    gen.setLogCallback([](const string& msg) { cout << msg << endl; });
+    vector<string> configured;
+    gen.setLogCallback([&](const string& msg) {
+        if (msg.rfind("Visual Studio not found.", 0) == 0) configured.push_back(msg);
+        else printGenerationMessage(msg, projectOps::MessageKind::Log);
+    });
+    auto configureOutput = projectConfigureOutput(verbose, &configured);
+    gen.setConfigureOutputCallback([&](const string& buildDir, const string& output, int code) {
+        configureOutput(projPath.string(), buildDir, output, code);
+    });
     string err = gen.generate();
     if (!err.empty()) {
         cerr << "Error: " << err << "\n";
         return 1;
     }
     if (localOverride) trusscVersion::setLocalPath(projPath, tcRoot);
-    cout << "Project created: " << projPath.string() << "\n";
+    cout << "Created " << projectName << " (" << projPath.string() << ")\n";
+    for (const auto& line : configured) cout << line << "\n";
+    if (configured.empty()) cout << "Build files generated (" << ideStr << ").\n";
+    cout << "Next: " << nextProjectCommand(positional) << "\n";
     return 0;
 }
 
@@ -926,8 +1012,8 @@ static bool isSkippedInCp(const string& name) {
 
 // Returns true if `path` sits inside a git work tree.
 static bool isGitWorkTree(const fs::path& path) {
-    string cmd = "git -C \"" + path.string() + "\" rev-parse --is-inside-work-tree 2>" TC_DEV_NULL;
-    auto [code, out] = captureCommand(cmd);
+    auto [code, out] = captureCommand(vector<string>{"git", "-C", path.string(),
+        "rev-parse", "--is-inside-work-tree"});
     if (code != 0) return false;
     // Expect "true\n"
     return out.rfind("true", 0) == 0;
@@ -937,13 +1023,11 @@ static bool isGitWorkTree(const fs::path& path) {
 // --exclude-standard, and includes both tracked and untracked (but not ignored)
 // files. Caller must ensure srcRoot is a git work tree.
 // Paths containing newlines would break this parser, but TrussC projects are
-// not expected to have such paths (and captureCommand() reads line-by-line via
-// fgets(), which can't safely handle NUL-separated output from `ls-files -z`).
+// not expected to have such paths.
 static vector<string> gitListFiles(const fs::path& srcRoot) {
     // -c: cached (tracked), -o: others (untracked), --exclude-standard: honor .gitignore
-    string cmd = "git -C \"" + srcRoot.string() +
-                 "\" ls-files -co --exclude-standard 2>" TC_DEV_NULL;
-    auto [code, out] = captureCommand(cmd);
+    auto [code, out] = captureCommand(vector<string>{"git", "-C", srcRoot.string(),
+        "ls-files", "-co", "--exclude-standard"});
     vector<string> files;
     if (code != 0) return files;
     size_t start = 0;
@@ -1236,7 +1320,7 @@ static void printUpdateHelp() {
          << "Project/binary names replace bytes outside ASCII letters, digits, _ . + -\n"
          << "with _; reserved names get app_. The folder keeps its name.\n"
          << "\n"
-         << "The IDE, the Web / Android / iOS targets and the web backend are kept\n"
+         << "The IDE, graphics backend, Web / Android / iOS targets and web backend are kept\n"
          << "from the project's CMakePresets.json. Flags change them: --ide switches\n"
          << "the IDE, --web adds a target, --no-web drops it. Without a\n"
          << "CMakePresets.json (e.g. a fresh clone) the defaults apply: vscode,\n"
@@ -1258,39 +1342,26 @@ static void printUpdateHelp() {
          << "      --no-android           Disable Android build\n"
          << "      --no-ios               Disable iOS build\n"
          << "      --ide <type>           IDE: vscode, cursor, xcode, vs, cmake\n"
+         << "      --graphics [name]      Graphics backend: default, d3d11, opengl, gles, metal, vulkan (choices depend on the platform; run `trusscli update --graphics` to list them)\n"
+         << "                             Without a name, list choices; omitted keeps the setting\n"
          << "      --tc-root <path>       Save a local TrussC path (like use-local)\n"
          << "      --verbose              Show the full CMake configure output\n"
          << "  -h, --help                 Show this help\n"
          << "\n"
+         << "Graphics backend examples:\n"
+         << "  trusscli update --graphics          List choices without changing files\n"
+         << "  trusscli update --graphics vulkan   Select experimental Vulkan\n"
+         << "  trusscli update --graphics default  Follow the platform default\n"
+         << "\n"
          << "The CMake configure output is shortened on screen (its \"-- ...\" lines are\n"
          << "hidden; errors still show) and saved to <build folder>/build.log.\n";
-}
-
-// Keep configure filtering and build.log presentation in the CLI.
-static projectOps::ConfigureOutputCallback projectConfigureOutput() {
-    return [](const string& projectPath, const string& buildDir, const string& output,
-              int result) {
-        const string logDisplay = buildDir + "/build.log";
-        const fs::path logPath = fs::path(projectPath) / logDisplay;
-        // CMake creates the build folder; when it did not (or printed
-        // nothing), there is nothing to save.
-        ofstream logFile;
-        if (!output.empty() && fs::is_directory(logPath.parent_path())) {
-            logFile.open(logPath, ios::binary | ios::trunc);
-        }
-        BuildOutputFilter::Options options;
-        options.phase = BuildOutputFilter::Phase::Configure;
-        options.logDisplayPath = logFile.is_open() ? logDisplay : "";
-        BuildOutputFilter filter(cout, logFile.is_open() ? &logFile : nullptr, options);
-        filter.write(output.data(), output.size());
-        filter.end(result != 0 ? 1 : 0, -1);
-    };
 }
 
 static int cmdUpdate(const vector<string>& args, bool fetchVersion = true, bool versionAcquired = false) {
     string projectPath;
     GenerationFlags flags;
     string tcRoot;
+    bool listGraphics = false;
     bool verbose = false;   // full configure output on screen
 
     auto needValue = [&](size_t& i, const string& opt, string& out) -> bool {
@@ -1308,6 +1379,10 @@ static int cmdUpdate(const vector<string>& args, bool fetchVersion = true, bool 
         else if (a == "--verbose") verbose = true;
         else if (a == "-p" || a == "--path") {
             if (!needValue(i, a, projectPath)) return 1;
+        }
+        else if (a == "--graphics") {
+            if (i + 1 < args.size() && args[i + 1].rfind("-", 0) != 0) flags.graphics = args[++i];
+            else listGraphics = true;
         }
         else if (a == "--ide") {
             string ideStr;
@@ -1336,6 +1411,12 @@ static int cmdUpdate(const vector<string>& args, bool fetchVersion = true, bool 
         }
     }
 
+    if (listGraphics) {
+        const string path = projectPath.empty() ? projectOps::detectProjectRoot() : projectPath;
+        cout << describeGraphics(readPresetState(path).graphics) << "\n";
+        return 0;
+    }
+
     projectOps::UpdateInput input;
     input.projectPath = projectPath;
     input.tcRoot = tcRoot;
@@ -1344,8 +1425,22 @@ static int cmdUpdate(const vector<string>& args, bool fetchVersion = true, bool 
     input.fetchVersion = fetchVersion;
     input.versionAcquired = versionAcquired;
     input.addonLookup = registryAddonLookup();
-    if (!verbose) input.configureOutput = projectConfigureOutput();
-    auto result = projectOps::update(input, printProjectMessage);
+    vector<string> configured;
+    input.configureOutput = projectConfigureOutput(verbose, &configured);
+    auto result = projectOps::update(input, [&](const string& msg, projectOps::MessageKind kind) {
+        if (msg.rfind("Project settings:", 0) == 0 &&
+            !flags.web && !flags.android && !flags.ios && !flags.ide && !flags.graphics) return;
+        if (msg.rfind("Visual Studio not found.", 0) == 0) configured.push_back(msg);
+        else printGenerationMessage(msg, kind);
+    });
+    if (result.success) {
+        const auto path = fs::weakly_canonical(projectPath.empty()
+            ? projectOps::detectProjectRoot() : projectPath);
+        cout << "Updated " << path.filename().string() << ".";
+        for (const auto& line : configured) cout << " " << line;
+        if (configured.empty()) cout << " Build files generated.";
+        cout << "\n";
+    }
     if (!result.success) cerr << "Error: " << result.failureReason << "\n";
     return result.success ? 0 : 1;
 }
@@ -1466,7 +1561,7 @@ static int cmdUpgrade(const vector<string>& args) {
     if (!ec) {
         // The batch script handles VS setup. Avoid launching a second GUI.
         _putenv_s("TC_NO_LAUNCH", "1");
-        rc = runInherited({"cmd", "/c", "tools\\build_win.bat"});
+        rc = runInherited({"tools\\build_win.bat"});
         fs::current_path(previousDir, ec);
     }
     if (rc == 0) {
@@ -1551,34 +1646,8 @@ static void printAddHelp() {
 // objects with a "name" key). Only names are gathered here — the caller checks
 // availability and selects them. `seen` guards against cycles and duplicates;
 // pre-seed it with the already-requested addons so they are not re-listed.
-static void collectAddonDependencies(const string& tcRoot,
-                                     const string& addonName,
-                                     set<string>& seen,
-                                     vector<string>& out) {
-    string jsonPath = tcRoot + "/addons/" + addonName + "/addon.json";
-    if (!fs::exists(jsonPath)) return;
-    Json meta;
-    try {
-        // Bound (installed addon dependencies): cap each manifest at 16 MiB.
-        meta = Json::parse(trusscVersion::readBounded(jsonPath, 16 * 1024 * 1024));
-    } catch (...) {
-        return;
-    }
-    if (!meta.contains("dependencies") || !meta["dependencies"].is_array()) return;
-    for (const auto& d : meta["dependencies"]) {
-        string dep;
-        if (d.is_string()) dep = d.get<string>();
-        else if (d.is_object()) {
-            // Version pins remain dependency selections, not project overrides.
-            if (d.contains("commit") || d.contains("tag") || d.contains("branch")) continue;
-            dep = d.value("name", "");
-        }
-        if (dep.empty() || dep.find('@') != string::npos || seen.count(dep) ||
-            !fs::is_directory(fs::path(tcRoot) / "addons" / dep)) continue;
-        seen.insert(dep);
-        out.push_back(dep);
-        collectAddonDependencies(tcRoot, dep, seen, out);  // transitive
-    }
+static void collectAddonDependencies(const string& root, const string& name, set<string>& seen, vector<string>& out) {
+    projectOps::collectAddonDependencies(root, name, seen, out);
 }
 
 static int cmdAdd(const vector<string>& args) {
@@ -2226,7 +2295,7 @@ static int cmdAddonAddLocal(const vector<string>& args) {
 static bool promptYesNo(const string& msg, bool defaultYes) {
     cout << msg << (defaultYes ? " [Y/n] " : " [y/N] ") << flush;
     string line;
-    if (!getline(cin, line)) return defaultYes;
+    if (!trusscli::readPromptLine(line)) return defaultYes;
     if (line.empty()) return defaultYes;
     char c = static_cast<char>(tolower(static_cast<unsigned char>(line[0])));
     return c == 'y';
@@ -2235,7 +2304,7 @@ static bool promptYesNo(const string& msg, bool defaultYes) {
 static string promptString(const string& msg) {
     cout << msg << flush;
     string line;
-    getline(cin, line);
+    trusscli::readPromptLine(line);
     return line;
 }
 
@@ -3325,9 +3394,9 @@ static void printBuildHelp() {
          << "      --web                  Build for WebAssembly\n"
          << "      --android              Build for Android\n"
          << "      --ios                  Build for iOS\n"
-         << "      --debug                Build type: Debug (-O0 -g)\n"
-         << "      --relwithdebinfo       Build type: RelWithDebInfo (-O2 -g)\n"
-         << "      --release              Build type: Release (-O3, no debug info)\n"
+         << "      --debug                Debug configuration (-O0 -g)\n"
+         << "      --relwithdebinfo       RelWithDebInfo configuration (-O2 -g)\n"
+         << "      --release              Release configuration (-O3, no debug info)\n"
          << "                            Native: remember type flags; otherwise reuse the saved type (default RelWithDebInfo).\n"
          << "      --clean                Clean before building (--clean-first)\n"
          << "      --mcp                  Enable MCP development tools for this build\n"
@@ -3513,7 +3582,7 @@ static auto confirmBuildFetch(bool yes) {
         for (;;) {
             cout << "Download now? [Y/n] " << flush;
             string answer;
-            if (!getline(cin, answer)) return false;
+            if (!trusscli::readPromptLine(answer)) return false;
             if (answer.empty() || answer == "y" || answer == "Y") return true;
             if (answer == "n" || answer == "N") return false;
         }
@@ -3613,14 +3682,17 @@ static void printRunHelp() {
          << "Without a terminal on stdin, use --yes or run trusscli update first.\n"
          << "\n"
          << "Options:\n"
-         << "      --web                  Build WASM and start a local HTTP server\n"
+         << "      --web                  Build WASM and serve on localhost\n"
+         << "      --host [addr]          With --web: listen on all interfaces, or only addr\n"
+         << "                            Native runs warn and ignore this option\n"
          << "      --android              Build, adb install, and launch    [not yet implemented]\n"
          << "      --ios                  Build and run in iOS Simulator    [not yet implemented]\n"
          << "      --session <backend>    Launch inside a display session (Linux, no desktop).\n"
          << "                             Backends: labwc, x11. Example: --session labwc\n"
-         << "      --debug                Build type: Debug (-O0 -g)\n"
-         << "      --relwithdebinfo       Build type: RelWithDebInfo (-O2 -g)\n"
-         << "      --release              Build type: Release (-O3, no debug info)\n"
+         << "                             x11 errors if the display :0 socket or lock file already exists.\n"
+         << "      --debug                Debug configuration (-O0 -g)\n"
+         << "      --relwithdebinfo       RelWithDebInfo configuration (-O2 -g)\n"
+         << "      --release              Release configuration (-O3, no debug info)\n"
          << "                            Native: remember type flags; otherwise reuse the saved type (default RelWithDebInfo).\n"
          << "      --mcp                  Enable MCP development tools for this build\n"
          << "      --warnings             Enable -Wall -Wextra on your app's sources\n"
@@ -3637,6 +3709,8 @@ static void printRunHelp() {
 static int cmdRun(const vector<string>& args) {
     string explicitPath;
     string target; // "", "web", "android", "ios"
+    string host = "127.0.0.1";
+    bool hostSpecified = false;
     string session; // display session backend: "labwc", "x11", ""
     string buildType;  // "" = default; else Debug/Release/RelWithDebInfo
     bool mcp = false;
@@ -3663,6 +3737,13 @@ static int cmdRun(const vector<string>& args) {
         else if (a == "-y" || a == "--yes") yes = true;
         else if (a == "--verbose")  verbose = true;
         else if (a == "--web")      target = "web";
+        else if (a == "--host") {
+            hostSpecified = true;
+            host = "0.0.0.0";
+            if (i + 1 < args.size() && !args[i + 1].empty() && args[i + 1][0] != '-') {
+                host = args[++i];
+            }
+        }
         else if (a == "--android")  target = "android";
         else if (a == "--ios")      target = "ios";
         else if (a == "--session") {
@@ -3691,6 +3772,10 @@ static int cmdRun(const vector<string>& args) {
                  << "Run 'trusscli run --help' for usage.\n";
             return 1;
         }
+    }
+
+    if (hostSpecified && target != "web") {
+        cerr << "Warning: --host is only valid with --web; ignoring it.\n";
     }
 
     if (target.empty()) {
@@ -3764,16 +3849,39 @@ static int cmdRun(const vector<string>& args) {
             return 1;
         }
         cout << "Launching web server for " << htmlPath << " ...\n";
+        auto printNetworkUrl = [&](int port) {
+            if (host == "localhost" || isLoopback(host)) return;
+            vector<string> addresses;
+            if (host == "0.0.0.0" || host == "::") {
+                // One line per usable address, like Vite; no guessing which adapter is the LAN.
+                for (const auto& entry : listNetworkInterfaces()) {
+                    if (entry.isUp && !entry.isLoopback && !isLinkLocal(entry.address)
+                        && entry.isIPv4 == (host == "0.0.0.0")) {
+                        addresses.push_back(entry.address);
+                    }
+                }
+            } else {
+                addresses.push_back(host);
+            }
+            for (auto address : addresses) {
+                if (address.find(':') != string::npos) address = "[" + address + "]";
+                cout << "Network: http://" << address << ":" << port << "/"
+                     << projectName << ".html\n";
+            }
+            cout << flush;
+        };
         // Try emrun first (Emscripten's built-in server)
         auto [emrunCode, emrunOut] = captureCommand(TC_WHICH " emrun 2>" TC_DEV_NULL);
         if (emrunCode == 0 && !emrunOut.empty()) {
-            return runInherited({"emrun", htmlPath});
+            printNetworkUrl(6931);
+            return runInherited({"emrun", "--hostname", host, htmlPath});
         }
         // Fallback: python3 http.server
         cout << "emrun not found, using python3 http.server ...\n";
         string binDir = projectPath + "/bin";
         cout << "Open http://localhost:8000/" << projectName << ".html in your browser.\n";
-        return runInherited({"python3", "-m", "http.server", "8000", "-d", binDir});
+        printNetworkUrl(8000);
+        return runInherited({"python3", "-m", "http.server", "8000", "--bind", host, "-d", binDir});
     }
     return 1;
 }
@@ -3836,432 +3944,9 @@ static bool stdinIsTty() {
 }
 
 // The project's addons (addons.make) with their dependencies, and their folders.
-static vector<pair<string, fs::path>> projectAddonDirs(const string& projectPath, const string& tcRoot) {
-    vector<string> names = readProjectAddons(projectPath);
-    set<string> seen(names.begin(), names.end());
-    const vector<string> direct = names;
-    for (const string& name : direct) collectAddonDependencies(tcRoot, name, seen, names);
-    vector<pair<string, fs::path>> out;
-    for (const string& name : names) out.emplace_back(name, fs::path(tcRoot) / "addons" / name);
-    return out;
+static vector<pair<string, fs::path>> projectAddonDirs(const string& project, const string& root) {
+    return projectOps::projectAddonDirs(project, root);
 }
-
-static string readCacheValue(const fs::path& cache, const string& key) {
-    ifstream file(cache);
-    string line;
-    const string prefix = key + ":";
-    while (getline(file, line)) {
-        if (line.rfind(prefix, 0) != 0) continue;
-        const size_t eq = line.find('=');
-        if (eq != string::npos) return line.substr(eq + 1);
-    }
-    return "";
-}
-
-static int distInit(const string& projectPath, const string& projectName,
-                    string appName, string appVersion, string author, bool authorGiven) {
-    const fs::path configPath = fs::path(projectPath) / "dist.json";
-    if (fs::exists(configPath)) {
-        cerr << "Error: " << configPath.string() << " already exists (not overwritten).\n";
-        return 1;
-    }
-    const bool ask = stdinIsTty() && stdoutIsTty();
-    if (appName.empty()) {
-        appName = projectName;
-        if (ask) {
-            string answer = promptString("Name [" + projectName + "]: ");
-            if (!answer.empty()) appName = answer;
-        }
-    }
-    string version;
-    if (!appVersion.empty()) {
-        if (!dist::normalizeVersion(appVersion, version)) {
-            cerr << "Error: --app-version must be three numbers like 1.2.0 (got \"" << appVersion << "\").\n";
-            return 1;
-        }
-    } else {
-        version = dist::kDefaultVersion;
-        while (ask) {
-            string answer = promptString(string("Version [") + dist::kDefaultVersion + "]: ");
-            if (answer.empty()) break;
-            if (dist::normalizeVersion(answer, version)) break;
-            cout << "  A version is three numbers, like 1.2.0.\n";
-            version = dist::kDefaultVersion;
-        }
-    }
-    if (ask && !authorGiven) author = promptString("Author (person, studio or company) []: ");
-    ofstream file(configPath, ios::binary);
-    file << dist::configTemplate(appName, version, author);
-    if (!file) {
-        cerr << "Error: cannot write " << configPath.string() << "\n";
-        return 1;
-    }
-    cout << "Wrote dist.json. Edit it for include / exclude / licenses, then run 'trusscli dist'.\n"
-         << "  eulaFile  your license terms, shipped as EULA.txt; \"\" = EULA.txt in the project\n"
-         << "            folder if there is one (a file named here must exist)\n"
-         << "  include   [{\"from\": \"../tools/node\", \"to\": \"data/tools/node\"}]  files from outside bin/data\n"
-         << "  exclude   [\"data/**/*.psd\"]                                    left out of the package\n"
-         << "  licenses  [{\"name\": \"Node.js\", \"file\": \"...\"}]                  your own third-party notices\n";
-    return 0;
-}
-
-// NSIS's compiler: on PATH, or where the NSIS installer puts it. Empty if none.
-static fs::path findMakensis() {
-#ifdef _WIN32
-    if (const char* path = std::getenv("PATH")) {
-        stringstream dirs(path);
-        string dir;
-        while (getline(dirs, dir, ';')) {
-            if (dir.empty()) continue;
-            const fs::path candidate = fs::path(dir) / "makensis.exe";
-            error_code ec;
-            if (fs::is_regular_file(candidate, ec)) return candidate;
-        }
-    }
-    for (const char* variable : {"ProgramFiles(x86)", "ProgramFiles"}) {
-        if (const char* root = std::getenv(variable)) {
-            const fs::path candidate = fs::path(root) / "NSIS" / "makensis.exe";
-            error_code ec;
-            if (fs::is_regular_file(candidate, ec)) return candidate;
-        }
-    }
-#endif
-    return {};
-}
-
-// Windows' own bsdtar (%SystemRoot%\System32\tar.exe, Windows 10 1803 and
-// later). Not looked up on PATH, where another tar (Git's GNU tar) may come
-// first. Empty elsewhere or when it is missing.
-static fs::path findSystemTar() {
-#ifdef _WIN32
-    if (const char* root = std::getenv("SystemRoot")) {
-        const fs::path candidate = fs::path(root) / "System32" / "tar.exe";
-        error_code ec;
-        if (fs::is_regular_file(candidate, ec)) return candidate;
-    }
-#endif
-    return {};
-}
-
-#ifdef _WIN32
-static bool isAscii(const string& text) {
-    for (unsigned char c : text) if (c >= 0x80) return false;
-    return true;
-}
-#endif
-
-// Builds <folder>-setup.exe with NSIS next to the package. The script and the
-// page texts go to a <folder>-installer/ work folder, removed on success and
-// kept on failure. Returns the installer path, or empty with `error`.
-static fs::path buildWindowsInstaller(const fs::path& makensis, const dist::PlanInput& input,
-                                      const dist::Plan& plan, string& error) {
-    error_code ec;
-    const fs::path work = input.outputDir / (plan.folderName + "-installer");
-    const fs::path setup = input.outputDir / (plan.folderName + "-setup.exe");
-    fs::remove_all(work, ec);
-    fs::create_directories(work, ec);
-    fs::remove(setup, ec);
-
-    dist::NsisInput nsis;
-    nsis.name = input.config.name;
-    nsis.version = input.config.version;
-    nsis.author = input.config.author;
-    nsis.arch = plan.arch;
-    nsis.executable = plan.executableName;
-    nsis.packageDir = plan.packageDir;
-    nsis.files = dist::listPackageFiles(plan.packageDir);
-    nsis.setupExe = setup;
-    nsis.options = input.config.installer;
-    if (input.config.installer.showEula) {
-        nsis.eulaPage = work / "EULA.txt";
-        if (!dist::writeWithBom(plan.packageDir / "EULA.txt", nsis.eulaPage)) {
-            error = "cannot prepare the EULA page";
-            return {};
-        }
-    }
-    if (input.config.installer.showNotices) {
-        nsis.noticesPage = work / "THIRD_PARTY_NOTICES.txt";
-        if (!dist::writeWithBom(plan.packageDir / "THIRD_PARTY_NOTICES.txt", nsis.noticesPage)) {
-            error = "cannot prepare the notices page";
-            return {};
-        }
-    }
-    const fs::path script = work / "setup.nsi";
-    {
-        ofstream file(script, ios::binary);
-        file << "\xEF\xBB\xBF" << dist::nsisScript(nsis);
-        if (!file) {
-            error = "cannot write " + script.string();
-            return {};
-        }
-    }
-    cout << "Building the installer with NSIS ...\n";
-    if (runInherited({makensis.string(), "/V2", "/INPUTCHARSET", "UTF8", script.string()}) != 0 ||
-        !fs::is_regular_file(setup, ec)) {
-        error = "makensis failed; the script is kept in " + work.string();
-        return {};
-    }
-    fs::remove_all(work, ec);
-    return setup;
-}
-
-#ifdef __linux__
-// A program on PATH, or empty.
-static fs::path findOnPath(const string& name) {
-    if (const char* path = std::getenv("PATH")) {
-        stringstream dirs(path);
-        string dir;
-        while (getline(dirs, dir, ':')) {
-            if (dir.empty()) continue;
-            const fs::path candidate = fs::path(dir) / name;
-            if (access(candidate.c_str(), X_OK) == 0) return candidate;
-        }
-    }
-    return {};
-}
-
-// The output of a command (stdout and stderr together), or nullopt when it
-// fails.
-static optional<string> captureCommand(const vector<string>& argv) {
-    string output;
-    const int code = runCaptured(argv, [&](const char* data, size_t size) { output.append(data, size); });
-    if (code != 0) return nullopt;
-    return output;
-}
-
-// The distribution packages the app depends on: the owners of the shared
-// libraries that the ELF files in the package load directly. Libraries
-// shipped inside the package are not dependencies. False with `error` when a
-// library cannot be found or has no owning package.
-static bool pacmanDepends(const fs::path& packageDir, vector<string>& depends, string& error) {
-    error_code ec;
-    vector<fs::path> elfFiles;
-    set<string> shipped;
-    for (const auto& entry : fs::recursive_directory_iterator(packageDir, ec)) {
-        if (!entry.is_regular_file(ec)) continue;
-        shipped.insert(entry.path().filename().string());
-        if (dist::readBinaryInfo(entry.path()).format == "elf") elfFiles.push_back(entry.path());
-    }
-    set<string> needed;
-    map<string, string> resolved;
-    for (const fs::path& file : elfFiles) {
-        const auto objdump = captureCommand({"objdump", "-p", file.string()});
-        if (!objdump) { error = "objdump failed on " + file.string(); return false; }
-        for (const string& name : dist::parseNeeded(*objdump)) {
-            if (!shipped.count(name)) needed.insert(name);
-        }
-        // ldd exits non-zero for a library that is not an executable's; the
-        // libraries it did resolve are still in the output.
-        string lddOut;
-        runCaptured({"ldd", file.string()}, [&](const char* data, size_t size) { lddOut.append(data, size); });
-        for (const auto& [name, path] : dist::parseLdd(lddOut)) resolved.emplace(name, path);
-    }
-    vector<string> paths;
-    for (const string& name : needed) {
-        auto it = resolved.find(name);
-        if (it == resolved.end()) {
-            error = name + " is not found on this system";
-            return false;
-        }
-        paths.push_back(fs::canonical(it->second, ec).string());
-    }
-    if (paths.empty()) return true;
-    vector<string> argv = {"pacman", "-Qqo"};
-    argv.insert(argv.end(), paths.begin(), paths.end());
-    const auto owners = captureCommand(argv);
-    if (!owners) {
-        error = "pacman could not name the package of every library (one is not installed by pacman?)";
-        return false;
-    }
-    set<string> unique;
-    stringstream lines(*owners);
-    string line;
-    while (getline(lines, line)) {
-        if (!line.empty()) unique.insert(line);
-    }
-    depends.assign(unique.begin(), unique.end());
-    return true;
-}
-
-// The menu icon: the first PNG in the project's icon/ folder, else TrussC's.
-// Empty if neither exists.
-static fs::path linuxAppIcon(const dist::PlanInput& input, const fs::path& tcRoot) {
-    error_code ec;
-    vector<fs::path> pngs;
-    for (const auto& entry : fs::directory_iterator(input.projectDir / "icon", ec)) {
-        if (entry.is_regular_file(ec) && entry.path().extension() == ".png") pngs.push_back(entry.path());
-    }
-    sort(pngs.begin(), pngs.end());
-    fs::path icon = !pngs.empty() ? pngs.front() : tcRoot / "core" / "resources" / "default.png";
-    return fs::is_regular_file(icon, ec) ? icon : fs::path();
-}
-
-// The Start menu entry of an app installed to /opt/<package>/.
-static string linuxDesktopEntry(const dist::PlanInput& input, const dist::Plan& plan, const string& package) {
-    dist::DesktopEntryInput desktop;
-    desktop.name = input.config.name;
-    desktop.exec = "/opt/" + package + "/" + plan.launcherName;
-    desktop.icon = package;
-    desktop.wmClass = plan.executableName;  // TrussC sets WM_CLASS to it
-    return dist::desktopEntry(desktop);
-}
-
-static string linuxPackageDescription(const dist::Config& config) {
-    return config.name + (config.author.empty() ? "" : " by " + config.author);
-}
-
-// Builds a pacman package (<pkgname>-<version>-1-<arch>.pkg.tar.zst) of the
-// dist folder with makepkg, next to it. The PKGBUILD and makepkg's work go to
-// a <folder>-pacman/ folder, removed on success and kept on failure. Returns
-// the package path, or empty with `error`.
-static fs::path buildPacmanPackage(const dist::PlanInput& input, const dist::Plan& plan,
-                                   const fs::path& tcRoot, string& error) {
-    error_code ec;
-    const fs::path work = input.outputDir / (plan.folderName + "-pacman");
-    fs::remove_all(work, ec);
-    fs::create_directories(work, ec);
-
-    dist::PacmanInput pkg;
-    pkg.pkgname = dist::linuxPackageName(input.config.name);
-    pkg.version = input.config.version;
-    pkg.description = linuxPackageDescription(input.config);
-    pkg.arch = dist::pacmanArch(plan.arch);
-    pkg.packageDir = plan.packageDir;
-    pkg.launcher = plan.launcherName;
-
-    cout << "Finding the packages " << input.config.name << " depends on ...\n";
-    if (!pacmanDepends(plan.packageDir, pkg.depends, error)) return {};
-    cout << "  depends:";
-    for (const string& d : pkg.depends) cout << " " << d;
-    cout << "\n";
-
-    pkg.icon = linuxAppIcon(input, tcRoot);
-    pkg.desktopFile = work / (pkg.pkgname + ".desktop");
-    {
-        ofstream(pkg.desktopFile, ios::binary) << linuxDesktopEntry(input, plan, pkg.pkgname);
-        ofstream(work / "PKGBUILD", ios::binary) << dist::pkgbuild(pkg);
-        if (!fs::is_regular_file(work / "PKGBUILD", ec)) {
-            error = "cannot write " + (work / "PKGBUILD").string();
-            return {};
-        }
-    }
-
-    // makepkg writes the package to PKGDEST.
-    const string pkgdest = input.outputDir.string();
-    for (const auto& entry : fs::directory_iterator(input.outputDir, ec)) {
-        const string file = entry.path().filename().string();
-        if (file.rfind(pkg.pkgname + "-" + pkg.version + "-1-" + pkg.arch + ".pkg.tar", 0) == 0)
-            fs::remove(entry.path(), ec);
-    }
-    cout << "Building the pacman package with makepkg ...\n";
-    setenv("PKGDEST", pkgdest.c_str(), 1);
-    const int rc = runInherited({"makepkg", "--force", "--nodeps", "--noconfirm", "-D", work.string()});
-    unsetenv("PKGDEST");
-    fs::path built;
-    for (const auto& entry : fs::directory_iterator(input.outputDir, ec)) {
-        const string file = entry.path().filename().string();
-        if (file.rfind(pkg.pkgname + "-" + pkg.version + "-1-" + pkg.arch + ".pkg.tar", 0) == 0) built = entry.path();
-    }
-    if (rc != 0 || built.empty()) {
-        error = "makepkg failed; the PKGBUILD is kept in " + work.string();
-        return {};
-    }
-    fs::remove_all(work, ec);
-    return built;
-}
-
-// Builds <package>_<version>_<arch>.deb of the dist folder with dpkg-deb, next
-// to it. The package tree is staged in a <folder>-deb/ folder (removed on
-// success, kept on failure); its ELF files are stripped of debug info, and
-// dpkg-shlibdeps names the packages (with minimum versions) that provide the
-// libraries they load. Returns the .deb path, or empty with `error`.
-static fs::path buildDebPackage(const dist::PlanInput& input, const dist::Plan& plan,
-                                const fs::path& tcRoot, string& error) {
-    error_code ec;
-    const fs::path work = input.outputDir / (plan.folderName + "-deb");
-    const fs::path root = work / "root";
-    fs::remove_all(work, ec);
-
-    dist::DebInput deb;
-    deb.package = dist::linuxPackageName(input.config.name);
-    deb.version = input.config.version;
-    deb.arch = dist::debArch(plan.arch);
-    deb.maintainer = input.config.author.empty() ? input.config.name : input.config.author;
-    deb.description = linuxPackageDescription(input.config);
-
-    // --- The tree: /opt/<package>, /usr/bin link, menu entry and icon ---
-    const fs::path opt = root / "opt" / deb.package;
-    fs::create_directories(opt.parent_path(), ec);
-    fs::copy(plan.packageDir, opt, fs::copy_options::recursive | fs::copy_options::copy_symlinks, ec);
-    if (ec) {
-        error = "cannot stage the package in " + work.string() + ": " + ec.message();
-        return {};
-    }
-    fs::create_directories(root / "usr" / "bin", ec);
-    fs::create_symlink("/opt/" + deb.package + "/" + plan.launcherName, root / "usr" / "bin" / deb.package, ec);
-    fs::create_directories(root / "usr" / "share" / "applications", ec);
-    ofstream(root / "usr" / "share" / "applications" / (deb.package + ".desktop"), ios::binary)
-        << linuxDesktopEntry(input, plan, deb.package);
-    if (const fs::path icon = linuxAppIcon(input, tcRoot); !icon.empty()) {
-        fs::create_directories(root / "usr" / "share" / "pixmaps", ec);
-        fs::copy_file(icon, root / "usr" / "share" / "pixmaps" / (deb.package + ".png"),
-                      fs::copy_options::overwrite_existing, ec);
-    }
-
-    // --- ELF files: strip debug info, then find what they depend on ---
-    vector<string> elfFiles;
-    for (const auto& entry : fs::recursive_directory_iterator(opt, ec)) {
-        if (entry.is_regular_file(ec) && !entry.is_symlink(ec) &&
-            dist::readBinaryInfo(entry.path()).format == "elf")
-            elfFiles.push_back(entry.path().string());
-    }
-    for (const string& file : elfFiles) {
-        if (runInherited({"strip", "--strip-debug", file}) != 0) {
-            error = "strip failed on " + file;
-            return {};
-        }
-    }
-    cout << "Finding the packages " << input.config.name << " depends on ...\n";
-    {
-        // dpkg-shlibdeps reads debian/control in its working folder.
-        fs::create_directories(work / "debian", ec);
-        ofstream(work / "debian" / "control", ios::binary)
-            << "Source: " << deb.package << "\n\nPackage: " << deb.package << "\nArchitecture: any\n";
-        // -l: libraries shipped in the package are found there, not reported missing.
-        vector<string> argv = {"sh", "-c", "cd \"$1\" && shift && exec dpkg-shlibdeps \"$@\"", "sh",
-                               work.string(), "-O", "--ignore-missing-info", "-l" + opt.string()};
-        argv.insert(argv.end(), elfFiles.begin(), elfFiles.end());
-        const auto output = captureCommand(argv);
-        if (!output) {
-            error = "dpkg-shlibdeps failed; the staged package is kept in " + work.string();
-            return {};
-        }
-        deb.depends = dist::parseShlibdeps(*output);
-        cout << "  depends: " << (deb.depends.empty() ? string("(none)") : deb.depends) << "\n";
-        fs::remove_all(work / "debian", ec);
-    }
-
-    // --- DEBIAN/control ---
-    uintmax_t bytes = 0;
-    for (const auto& entry : fs::recursive_directory_iterator(root, ec)) {
-        if (entry.is_regular_file(ec) && !entry.is_symlink(ec)) bytes += entry.file_size(ec);
-    }
-    deb.installedSizeKiB = (bytes + 1023) / 1024;
-    fs::create_directories(root / "DEBIAN", ec);
-    ofstream(root / "DEBIAN" / "control", ios::binary) << dist::debControl(deb);
-
-    const fs::path out = input.outputDir / (deb.package + "_" + deb.version + "_" + deb.arch + ".deb");
-    fs::remove(out, ec);
-    cout << "Building the .deb with dpkg-deb ...\n";
-    if (runInherited({"dpkg-deb", "--build", "--root-owner-group", root.string(), out.string()}) != 0 ||
-        !fs::is_regular_file(out, ec)) {
-        error = "dpkg-deb failed; the staged package is kept in " + work.string();
-        return {};
-    }
-    fs::remove_all(work, ec);
-    return out;
-}
-#endif
 
 static int cmdDist(const vector<string>& args) {
     string explicitPath, outputDir, appName, appVersion, appAuthor;
@@ -4318,340 +4003,27 @@ static int cmdDist(const vector<string>& args) {
         }
     }
 
-    const string projectPath = explicitPath.empty() ? autoDetectProjectRoot("") : explicitPath;
-    if (projectPath.empty() || !fs::is_directory(projectPath)) {
-        cerr << "Error: not inside a TrussC project.\n"
-             << "Use 'trusscli dist -p <path>' or run from inside a project.\n";
-        return 1;
-    }
-    error_code ec;
-    const fs::path projectDir = fs::weakly_canonical(fs::absolute(projectPath), ec);
-    if (ec || projectDir.empty()) {
-        cerr << "Error: cannot resolve the project folder " << projectPath << ": "
-             << (ec ? ec.message() : string("empty path")) << "\n";
-        return 1;
-    }
-    // The folder name is what people see (the app name by default); the
-    // executable / bundle is named after the CMake target (see targetName below).
-    string projectName = projectDir.filename().string();
-    if (projectName.empty()) projectName = projectDir.parent_path().filename().string();
-
-    if (init) return distInit(projectDir.string(), projectName, appName, appVersion, appAuthor, appAuthorGiven);
-
-    if (!kNativePreset) {
-        cerr << "Error: cannot detect the native platform.\n";
-        return 1;
-    }
-    const string tcRoot = projectTcRoot(projectPath);
-    if (tcRoot.empty()) {
-        cerr << "Error: could not detect the TrussC root.\n";
-        return 1;
-    }
-
-    // --- Settings: dist.json, then the command line ---
-    dist::Config config;
-    const fs::path configPath = projectDir / "dist.json";
-    const bool haveConfig = fs::exists(configPath);
-    if (haveConfig) {
-        ifstream file(configPath, ios::binary);
-        stringstream text;
-        text << file.rdbuf();
-        vector<string> warnings;
-        string error;
-        if (!dist::parseConfig(text.str(), config, warnings, error)) {
-            cerr << "Error: " << error << "\n";
-            return 1;
-        }
-        for (const string& w : warnings) cerr << "Warning: " << w << "\n";
-    }
-    if (!appName.empty()) config.name = appName;
-    if (!appVersion.empty()) config.version = appVersion;
-    if (appAuthorGiven) config.author = appAuthor;
-    if (config.name.empty()) config.name = projectName;
-    if (config.version.empty()) config.version = dist::kDefaultVersion;
-    {
-        string version;
-        if (!dist::normalizeVersion(config.version, version)) {
-            cerr << "Error: the version must be three numbers like 1.2.0 (got \"" << config.version << "\").\n"
-                 << "Set it in dist.json \"version\" or with --app-version.\n";
-            return 1;
-        }
-        config.version = version;
-    }
-
-    // --- Build, or check the existing one ---
-    const fs::path buildDir = projectDir / (string("build-") + kNativePreset);
-    if (!noBuild && !dryRun) {
-        vector<string> buildArgs = {release ? "--release" : "--relwithdebinfo", "-p", projectDir.string()};
-        if (verbose) buildArgs.push_back("--verbose");
-        if (jobs > 0) { buildArgs.push_back("-j"); buildArgs.push_back(to_string(jobs)); }
-        if (int rc = cmdBuild(buildArgs, false, /*offerFetch=*/false)) return rc;
-        cout << "\n";
-    } else {
-        const string type = readCacheValue(buildDir / "CMakeCache.txt", "CMAKE_BUILD_TYPE");
-        if (type == "Debug") {
-            cerr << "Error: the existing build is a Debug build; it cannot be shipped.\n"
-                 << "Run 'trusscli dist' without --no-build, or build with --relwithdebinfo / --release.\n";
-            return 1;
-        }
-        if (release && !type.empty() && type != "Release") {
-            cerr << "Error: --release asks for a Release build, but the existing build is " << type << ".\n";
-            return 1;
-        }
-        if (noBuild) {
-            cout << "Packaging the existing build (--no-build): "
-                 << (type.empty() ? string("build type unknown") : type) << "\n";
-        }
-    }
-    {
-        string hotReload;
-        ifstream(buildDir / ".tc_hot_reload_state") >> hotReload;
-        if (hotReload == "ON") {
-            cerr << "Error: this build uses hot reload; its code lives in a library in "
-                 << buildDir.filename().string() << "/, which does not travel with the app.\n"
-                 << "Turn hot reload off and build again to package it.\n";
-            return 1;
-        }
-    }
-
-    // The executable / bundle name: the project name the build used, from its
-    // CMake cache. Generated projects name it sanitizeProjectName(<folder>)
-    // ("sample project" -> sample_project); reading it back instead of
-    // computing it again also holds for projects made before that, and on
-    // Windows, where the folder name reaches here in the ANSI code page.
-    string targetName = readCacheValue(buildDir / "CMakeCache.txt", "CMAKE_PROJECT_NAME");
-    if (targetName.empty()) targetName = sanitizeProjectName(projectName);  // not configured yet
-
-    // --- Plan ---
-    dist::PlanInput input;
-#ifdef _WIN32
-    input.platform = dist::Platform::Windows;
-#elif defined(__APPLE__)
-    input.platform = dist::Platform::MacOS;
-#else
-    input.platform = dist::Platform::Linux;
-    dist::LinuxPackageFormat linuxFormat = dist::LinuxPackageFormat::None;
-    {
-        // The package runs on the distribution it was built on; say which one.
-        std::stringstream osRelease;
-        osRelease << ifstream("/etc/os-release").rdbuf();
-        const dist::LinuxDistro distro = dist::parseOsRelease(osRelease.str());
-        input.platformTag = dist::distroTag(distro);
-        linuxFormat = dist::packageFormatFor(distro);
-    }
-    if (installer) {
-        if (linuxFormat == dist::LinuxPackageFormat::None) {
-            cerr << "Error: --installer makes a pacman package (Arch and derivatives) or a .deb (Debian,\n"
-                    "Ubuntu and derivatives); this distribution (" << input.platformTag
-                 << ") is neither. Use --archive.\n";
-            return 1;
-        }
-        const bool pacman = linuxFormat == dist::LinuxPackageFormat::Pacman;
-        const vector<const char*> tools = pacman ? vector<const char*>{"makepkg", "objdump", "ldd"}
-                                                 : vector<const char*>{"dpkg-deb", "dpkg-shlibdeps", "strip"};
-        for (const char* tool : tools) {
-            if (findOnPath(tool).empty()) {
-                cerr << "Error: --installer needs " << tool << " (install it with '"
-                     << (pacman ? "sudo pacman -S --needed base-devel" : "sudo apt install dpkg-dev binutils")
-                     << "').\n";
-                return 1;
-            }
-        }
-    }
-#endif
-    input.projectDir = projectDir;
-    input.binDir = projectDir / "bin";
-    {
-        // An error here would leave an empty path, and the package folder would
-        // then be replaced relative to the current directory: stop instead.
-        const fs::path requested = fs::absolute(outputDir.empty() ? (projectDir / "dist") : fs::path(outputDir), ec);
-        if (!ec) input.outputDir = fs::weakly_canonical(requested, ec);
-        if (ec || input.outputDir.empty() || !input.outputDir.is_absolute()) {
-            cerr << "Error: cannot resolve the output folder "
-                 << (outputDir.empty() ? (projectDir / "dist").string() : outputDir) << ": "
-                 << (ec ? ec.message() : string("not an absolute path")) << "\n";
-            return 1;
-        }
-    }
-    input.projectName = targetName;
-    input.config = config;
-    input.licenses = dist::collectLicenses(tcRoot, projectAddonDirs(projectDir.string(), tcRoot),
-                                           config.licenses, projectDir);
-#ifdef _WIN32
-    {
-        const auto installs = VsDetector::detectInstalledVersions();
-        const dist::BinaryInfo exe = dist::readBinaryInfo(input.binDir / (targetName + ".exe"));
-        const string arch = exe.arch.empty() ? "x64" : exe.arch;
-        for (const auto& vs : installs) {  // newest first
-            input.vcRuntimeDir = dist::findVcRuntimeDir(vs.installPath, arch);
-            if (!input.vcRuntimeDir.empty()) break;
-        }
-    }
-#endif
-
-    dist::Plan plan;
-    string error;
-    if (!dist::makePlan(input, plan, error)) {
-        cerr << "Error: " << error << "\n";
-        return 1;
-    }
-    for (const string& w : plan.warnings) cerr << "Warning: " << w << "\n";
-
-    fs::path makensis;
-    if (installer && input.platform == dist::Platform::Windows) {
-        if (config.installer.showEula && plan.eulaSource.empty()) {
-            cerr << "Error: dist.json \"installer.showEula\" needs an EULA: create EULA.txt in the "
-                    "project folder with your license terms (or set \"eulaFile\").\n";
-            return 1;
-        }
-        makensis = findMakensis();
-    }
-
-    if (dryRun) {
-        if (installer && input.platform == dist::Platform::Windows) {
-            cout << "Would also build " << plan.folderName << "-setup.exe"
-                 << (makensis.empty() ? " (NSIS not found: install it with 'winget install NSIS.NSIS')" : "")
-                 << "\n";
-        }
-#ifdef __linux__
-        if (installer && linuxFormat == dist::LinuxPackageFormat::Pacman) {
-            cout << "Would also build a pacman package " << dist::linuxPackageName(config.name) << "-"
-                 << config.version << "-1-" << dist::pacmanArch(plan.arch) << ".pkg.tar.zst\n";
-        } else if (installer) {
-            cout << "Would also build " << dist::linuxPackageName(config.name) << "_" << config.version << "_"
-                 << dist::debArch(plan.arch) << ".deb\n";
-        }
-#endif
-        cout << "Would write to " << input.outputDir.string() << ":\n" << dist::formatPlan(plan) << "\n"
-             << dist::formatLicenseReport(input.licenses);
-        return 0;
-    }
-
-    fs::create_directories(input.outputDir, ec);
-    if (ec) {
-        cerr << "Error: cannot create the output folder " << input.outputDir.string() << ": " << ec.message() << "\n";
-        return 1;
-    }
-    if (!dist::writePackage(input, plan, error)) {
-        cerr << "Error: " << error << "\n";
-        return 1;
-    }
-
-#ifdef __APPLE__
-    // Adding data to the bundle invalidates the linker's ad-hoc signature.
-    const string bundlePath = (plan.packageDir / plan.bundleName).string();
-    if (runInherited({"codesign", "--force", "--deep", "--sign", "-", bundlePath}) != 0)
-        cerr << "Warning: ad-hoc signing failed; macOS may refuse to start the app.\n";
-#endif
-
-    string archiveName, archiveError;
-    if (archive) {
-        const string cmake = findCMake();
-        const bool tarball = input.platform == dist::Platform::Linux;
-        archiveName = plan.folderName + (tarball ? ".tar.gz" : ".zip");
-        fs::remove(input.outputDir / archiveName, ec);
-        vector<string> tarArgs;
-#ifdef _WIN32
-        // cmake -E tar stores zip entry names in the system code page without
-        // the UTF-8 flag, so non-ASCII names come out garbled when the zip is
-        // extracted on a machine with another code page, or on macOS / Linux.
-        // Windows' bsdtar writes them as UTF-8 with the flag set.
-        if (const fs::path systemTar = findSystemTar(); !systemTar.empty()) {
-            tarArgs = {systemTar.string(), "--format=zip", "--options", "hdrcharset=UTF-8",
-                       "-c", "-f", (input.outputDir / archiveName).string(),
-                       "-C", input.outputDir.string(), plan.folderName};
-        } else {
-            bool ascii = isAscii(plan.folderName);
-            for (const string& file : dist::listPackageFiles(plan.packageDir)) {
-                if (!ascii) break;
-                ascii = isAscii(file);
-            }
-            if (!ascii) {
-                cerr << "Warning: %SystemRoot%\\System32\\tar.exe not found; the zip's "
-                        "non-ASCII file names may be garbled when it is extracted on another "
-                        "system.\n";
-            }
-        }
-#endif
-        if (tarArgs.empty()) {
-            tarArgs = {cmake, "-E", "chdir", input.outputDir.string(), cmake, "-E", "tar",
-                       tarball ? "czf" : "cf", archiveName};
-            if (!tarball) tarArgs.push_back("--format=zip");
-            tarArgs.push_back(plan.folderName);
-        }
-        // On failure keep going: the folder is written, and the installer does
-        // not need the archive. The error is reported at the end.
-        if (runInherited(tarArgs) != 0) {
-            archiveError = "could not write " + archiveName;
-            fs::remove(input.outputDir / archiveName, ec);
-            archiveName.clear();
-        }
-    }
-
-    fs::path setupPath;
-    string installerError;
-#ifdef __linux__
-    if (installer) {
-        setupPath = linuxFormat == dist::LinuxPackageFormat::Pacman
-                        ? buildPacmanPackage(input, plan, fs::path(tcRoot), installerError)
-                        : buildDebPackage(input, plan, fs::path(tcRoot), installerError);
-    }
-#else
-    if (installer) {
-        if (makensis.empty()) {
-            installerError = "NSIS (makensis.exe) was not found, so no installer was built. Install it "
-                             "with 'winget install NSIS.NSIS' (free, zlib/libpng license) and run again.";
-        } else {
-            setupPath = buildWindowsInstaller(makensis, input, plan, installerError);
-        }
-    }
-#endif
-
-    cout << dist::formatLicenseReport(input.licenses) << "\n"
-         << "Packaged " << config.name << " " << config.version
-         << (config.author.empty() ? string() : " by " + config.author) << ":\n"
-         << "  " << plan.packageDir.string() << "\n";
-    if (!plan.eulaSource.empty()) cout << "  EULA.txt from " << plan.eulaSource.filename().string() << "\n";
-    if (!plan.runtimeDlls.empty()) {
-        cout << "  VC++ runtime:";
-        for (const string& dll : plan.runtimeDlls) cout << " " << dll;
-        cout << "\n";
-    }
-    if (!plan.symbolsDir.empty()) cout << "  symbols (keep, do not ship): " << plan.symbolsDir.string() << "\n";
-    if (!archiveName.empty()) cout << "  " << (input.outputDir / archiveName).string() << "\n";
-    if (!setupPath.empty()) cout << "  " << setupPath.string() << "\n";
-    if (!plan.excluded.empty()) cout << "  " << plan.excluded.size() << " file(s) left out by exclude\n";
-    if (!haveConfig) {
-        cout << "No dist.json: used name \"" << config.name << "\", version " << config.version
-             << ". Run 'trusscli dist --init' to set them.\n";
-    }
-#ifdef __linux__
-    if (!setupPath.empty() && linuxFormat == dist::LinuxPackageFormat::Pacman) {
-        cout << "Install with:  sudo pacman -U " << setupPath.filename().string() << "\n"
-             << "(installs the dependencies too; remove with: sudo pacman -R "
-             << dist::linuxPackageName(config.name) << ")\n";
-    } else if (!setupPath.empty()) {
-        // "./": apt installs a local file only when it is given as a path.
-        cout << "Install with:  sudo apt install ./" << setupPath.filename().string() << "\n"
-             << "(installs the dependencies too; remove with: sudo apt remove "
-             << dist::linuxPackageName(config.name) << ")\n";
-    } else if (!installer) {
-        cout << "Note: the folder runs on " << input.platformTag
-             << " with the same libraries installed. For other people, prefer\n"
-             << "'trusscli dist --installer': the package manager then installs what it needs.\n";
-    }
-#endif
-#ifdef __APPLE__
-    cout << "Note: an app signed ad hoc is blocked by Gatekeeper when downloaded from the internet\n"
-         << "(open it with right-click > Open). Copying it by USB or network share is fine.\n";
-#endif
-    if (!archiveError.empty()) cerr << "Error: " << archiveError << "\n";
-    if (!installerError.empty()) cerr << "Error: " << installerError << "\n";
-    if (!archiveError.empty() || !installerError.empty()) {
-        cerr << "What is listed above was written.\n";
-        return 1;
-    }
-    return 0;
+    projectOps::DistInput input;
+    input.build.update.projectPath = explicitPath;
+    input.build.update.executablePath = getExecutablePath();
+    input.build.update.addonLookup = registryAddonLookup();
+    if (!verbose) input.build.update.configureOutput = projectConfigureOutput();
+    input.build.jobs = jobs;
+    input.build.verbose = verbose;
+    input.outputDir = outputDir;
+    input.appName = appName;
+    input.appVersion = appVersion;
+    input.appAuthor = appAuthor;
+    input.appAuthorGiven = appAuthorGiven;
+    input.release = release;
+    input.archive = archive;
+    input.noBuild = noBuild;
+    input.dryRun = dryRun;
+    input.installer = installer;
+    input.inheritOutput = true;
+    input.init = init;
+    if (stdinIsTty() && stdoutIsTty()) input.prompt = promptString;
+    return projectOps::dist(input, printProjectMessage).exitCode;
 }
 
 // =============================================================================
@@ -4718,7 +4090,12 @@ _trusscli() {
             fi
             ;;
         new)
-            _files -/
+            _arguments '--verbose[Show the full CMake configure output]' \
+                '--web[Enable Web build]' '--android[Enable Android build]' '--ios[Enable iOS build]' \
+                '--ide[IDE type]:type:(vscode cursor xcode vs cmake)' \
+                '*-a[Add an addon]:addon:' '*--addon[Add an addon]:addon:' \
+                '*--addons[Add addons]:addons:' '--tc-root[TrussC root]:path:_files -/' \
+                '*:project path:_files -/'
             ;;
         cp)
             case "$words[CURRENT-1]" in
@@ -4748,6 +4125,10 @@ _trusscli() {
                     compadd vscode cursor xcode vs cmake
                     return
                     ;;
+                --graphics)
+                    compadd default d3d11 opengl gles metal vulkan
+                    return
+                    ;;
                 --session)
                     compadd labwc x11
                     return
@@ -4756,7 +4137,7 @@ _trusscli() {
             local -a opts
             case "$words[2]" in
                 dist)   opts=('--release:Release build' '--archive:Also write a zip / tar.gz' '--installer:Also build an installer (setup.exe, pacman package or .deb)' '--zip:Also write a zip / tar.gz' '--no-build:Package the existing build' '--dry-run:List the package contents only' '--init:Write a dist.json template' '-o:Output folder' '--output:Output folder' '--app-name:App name' '--app-version:App version' '--app-author:App author' '-j:Parallel jobs' '--jobs:Parallel jobs' '--verbose:Full build output' '-p:Project path' '--path:Project path') ;;
-                update) opts=('-p:Project path' '--path:Project path' '--web:Enable web' '--android:Enable android' '--ios:Enable ios' '--no-web:Disable web' '--no-android:Disable android' '--no-ios:Disable ios' '--ide:IDE type' '--tc-root:TrussC root') ;;
+                update) opts=('--verbose:Full configure output' '-p:Project path' '--path:Project path' '--web:Enable web' '--android:Enable android' '--ios:Enable ios' '--no-web:Disable web' '--no-android:Disable android' '--no-ios:Disable ios' '--graphics:Graphics backend' '--ide:IDE type' '--tc-root:TrussC root') ;;
                 build)  opts=('--web:Web build' '--android:Android build' '--ios:iOS build' '--debug:Debug build type' '--relwithdebinfo:RelWithDebInfo build type' '--release:Release build type' '--clean:Clean first' '--dry-run:Print cmake commands only' '--mcp:MCP development build' '--warnings:Enable -Wall -Wextra' '-j:Parallel jobs' '--jobs:Parallel jobs' '-p:Project path' '--path:Project path') ;;
                 run)    opts=('--web:Web' '--android:Android' '--ios:iOS' '--session:Display session' '--debug:Debug build type' '--relwithdebinfo:RelWithDebInfo build type' '--release:Release build type' '--mcp:MCP development build' '--warnings:Enable -Wall -Wextra' '-j:Parallel jobs' '--jobs:Parallel jobs' '-p:Project path' '--path:Project path') ;;
                 clean)  opts=('--all:Delete all build dirs' '-p:Project path' '--path:Project path') ;;
@@ -4814,7 +4195,11 @@ _trusscli() {
             fi
             ;;
         new)
-            COMPREPLY=($(compgen -d -- "$cur"))
+            if [[ $cur == -* ]]; then
+                COMPREPLY=($(compgen -W "--verbose --web --android --ios --ide -a --addon --addons --tc-root" -- "$cur"))
+            else
+                COMPREPLY=($(compgen -d -- "$cur"))
+            fi
             ;;
         cp)
             case "$prev" in
@@ -4837,13 +4222,17 @@ _trusscli() {
                     COMPREPLY=($(compgen -W "vscode cursor xcode vs cmake" -- "$cur"))
                     return
                     ;;
+                --graphics)
+                    COMPREPLY=($(compgen -W "default d3d11 opengl gles metal vulkan" -- "$cur"))
+                    return
+                    ;;
                 --session)
                     COMPREPLY=($(compgen -W "labwc x11" -- "$cur"))
                     return
                     ;;
             esac
             case "${COMP_WORDS[1]}" in
-                update) COMPREPLY=($(compgen -W "-p --path --web --android --ios --no-web --no-android --no-ios --ide --tc-root" -- "$cur")) ;;
+                update) COMPREPLY=($(compgen -W "--verbose -p --path --web --android --ios --no-web --no-android --no-ios --graphics --ide --tc-root" -- "$cur")) ;;
                 build)  COMPREPLY=($(compgen -W "--web --android --ios --debug --relwithdebinfo --release --clean --dry-run --mcp --warnings -j --jobs -p --path" -- "$cur")) ;;
                 run)    COMPREPLY=($(compgen -W "--web --android --ios --session --debug --relwithdebinfo --release --mcp --warnings -j --jobs -p --path" -- "$cur")) ;;
                 clean)  COMPREPLY=($(compgen -W "--all -p --path" -- "$cur")) ;;
