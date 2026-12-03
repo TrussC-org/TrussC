@@ -2959,11 +2959,13 @@ bool decompress(const void * src, std::size_t nbytes, std::vector<std::uint8_t> 
 std::vector<unsigned char> fromBase64(const std::string & encoded)  // Decode a Base64 string into bytes.
 Logger & getLogger()  // Returns the global logger.
 std::thread::id getMainThreadId()  // Returns the recorded main thread identifier.
+Profile getProfile(double seconds = 0)  // Returns function, live-instance and class sample counts for a trailing window.
 const char * getVersion()  // Returns the TrussC version string.
 int hexToInt(const std::string & hexStr)  // Parse a hexadecimal string as a signed integer.
 unsigned int hexToUInt(const std::string & hexStr)  // Parse a hexadecimal string as an unsigned integer.
 void intersectRect(float x1, float y1, float w1, float h1, float x2, float y2, float w2, float h2, float & ox, float & oy, float & ow, float & oh)  // Computes the intersection of two rectangles.
 bool isMainThread()  // Reports whether the calling thread is the main thread.
+bool isProfiling()  // Returns whether the sampler is running.
 bool isStringInString(const std::string & haystack, const std::string & needle)  // Check whether a string contains a substring.
 std::string joinString(const std::vector<std::string> & stringElements, const std::string & delimiter)  // Join strings with a delimiter.
 LogStream logAt(LogLevel level = Notice)  // Creates a log stream at the selected severity.
@@ -2978,6 +2980,7 @@ Json parseJson(const std::string & str) [+1]  // Parses JSON text; use the LoadR
 Xml parseXml(const std::string & str)  // Parses an XML string into an Xml object.
 JsonReadReflector reflectFromJson(T & obj, const Json & j)  // Applies JSON values to an object's reflected members.
 Json reflectToJson(T & obj, bool includeDerived = false)  // Returns an object's reflected members as JSON.
+void resetProfiling()  // Clears samples without changing the running state.
 void runOnMainThread(std::function<void ()> fn) [+1]  // Dispatches a callback to the main thread.
 ProcessResult runProcess(const std::vector<std::string> & args, const fs::path & workingDir = fs::path()) [macos,windows,linux]  // Runs an external program and waits for it to finish.
 void setConsoleLogLevel(LogLevel level)  // Sets the minimum severity for console output.
@@ -2987,6 +2990,8 @@ void setLogLevel(LogLevel level)  // Sets all three log output thresholds togeth
 void setSystemLogLevel(LogLevel level)  // Sets the minimum severity for system log output.
 const std::string & shortTypeName(const std::type_info & ti)  // Returns a readable type name without its outer qualification.
 std::vector<std::string> splitString(const std::string & source, const std::string & delimiter, bool ignoreEmpty = false, bool trim = false)  // Split a string at a delimiter.
+bool startProfiling(double sampleHz = 100, double windowSeconds = 60)  // Starts macOS main-thread sampling; returns whether it started.
+void stopProfiling()  // Stops sampling and preserves the last window.
 void stringReplace(std::string & input, const std::string & searchStr, const std::string & replaceStr)  // Replace substrings in place.
 std::size_t stringTimesInString(const std::string & haystack, const std::string & needle)  // Count occurrences of a substring.
 void tcCloseLogFile() ⚠️deprecated  // Provides a deprecated alias for closeLogFile().
@@ -4655,6 +4660,26 @@ int Process::waitForExit() [macos,windows,linux]  // Blocks until the program ha
 ```cpp
 ```
 
+### Profile — An owned snapshot of main-thread wall-time samples.
+
+```cpp
+```
+
+### ProfileClass — Sample counts for a class, including retired instances.
+
+```cpp
+```
+
+### ProfileFunction — A symbolized function with self and inclusive sample counts.
+
+```cpp
+```
+
+### ProfileNode — A live sampled Node instance and its dispatch phases.
+
+```cpp
+```
+
 ### Quaternion — A quaternion for representing three-dimensional rotations.
 
 ```cpp
@@ -5762,6 +5787,7 @@ enum PixelFormat { U8, F32 }  // Specifies the component storage type of CPU pix
 enum PointStyle { Square, Round, Pixel }  // Defines the shape used to draw point-cloud meshes.
 enum PrimitiveMode { Triangles, TriangleStrip, TriangleFan, Lines, LineStrip, LineLoop, Points }  // Selects how a mesh connects its vertices into drawing primitives.
 enum PrimitiveType { Points, Lines, LineStrip, Triangles, TriangleStrip, Quads }  // Selects the primitive topology used by vertex writers.
+enum ProfilePhase { Setup, Update, Draw, Event, Cleanup, GpuWait, None }  // The active framework dispatch phase; indexes byPhase arrays.
 enum SaveError { None, AccessDenied, NoSpace, WriteFailed, Unknown }  // Identifies a save error.
 enum SendError { None, ClientNotFound, Disconnected, Timeout, QueueFull, NotRunning, AllocationFailed }  // Describes a send queue rejection or a completed send's outcome.
 enum SoundSource::Kind { Eager, Stream }  // Identifies how a sound source supplies audio data.

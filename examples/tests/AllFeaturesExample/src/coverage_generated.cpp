@@ -660,11 +660,13 @@ static void cover_utility() {
     (void)fromBase64(af::val<const std::string>());
     (void)getLogger();
     (void)getMainThreadId();
+    (void)getProfile(af::val<double>());
     (void)getVersion();
     (void)hexToInt(af::val<const std::string>());
     (void)hexToUInt(af::val<const std::string>());
     (void)intersectRect(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>());
     (void)isMainThread();
+    (void)isProfiling();
     (void)isStringInString(af::val<const std::string>(), af::val<const std::string>());
     (void)joinString(af::val<const std::vector<std::string>>(), af::val<const std::string>());
     (void)logAt(af::val<LogLevel>());
@@ -678,6 +680,7 @@ static void cover_utility() {
     (void)parseJson(af::val<const std::string>());
     (void)parseJson(af::val<const std::string>(), af::val<Json>());
     (void)parseXml(af::val<const std::string>());
+    (void)resetProfiling();
     (void)runOnMainThread(af::val<std::function<void ()>>());
     (void)runOnMainThread(af::val<std::function<void ()>>(), af::val<std::weak_ptr<std::atomic<bool>>>());
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
@@ -690,6 +693,8 @@ static void cover_utility() {
     (void)setSystemLogLevel(af::val<LogLevel>());
     (void)shortTypeName(af::val<const std::type_info>());
     (void)splitString(af::val<const std::string>(), af::val<const std::string>(), af::val<bool>(), af::val<bool>());
+    (void)startProfiling(af::val<double>(), af::val<double>());
+    (void)stopProfiling();
     (void)stringReplace(af::val<std::string>(), af::val<const std::string>(), af::val<const std::string>());
     (void)stringTimesInString(af::val<const std::string>(), af::val<const std::string>());
     (void)toBase64(af::val<const unsigned char *>(), af::val<size_t>());
@@ -2888,6 +2893,53 @@ struct Cover_ProcessResult : af::Scope<ProcessResult> {
         (void)af::val<ProcessResult>().exitCode;
         (void)af::val<ProcessResult>().output;
         (void)af::val<ProcessResult>().started;
+    }
+};
+
+struct Cover_Profile : af::Scope<Profile> {
+    ~Cover_Profile(); // Never instantiated.
+    static void run() {
+        (void)af::val<Profile>().classes;
+        (void)af::val<Profile>().dropped;
+        (void)af::val<Profile>().functions;
+        (void)af::val<Profile>().nodes;
+        (void)af::val<Profile>().running;
+        (void)af::val<Profile>().sampleHz;
+        (void)af::val<Profile>().samples;
+        (void)af::val<Profile>().seconds;
+        (void)af::val<Profile>().truncated;
+    }
+};
+
+struct Cover_ProfileClass : af::Scope<ProfileClass> {
+    ~Cover_ProfileClass(); // Never instantiated.
+    static void run() {
+        (void)af::val<ProfileClass>().byPhase;
+        (void)af::val<ProfileClass>().instances;
+        (void)af::val<ProfileClass>().samples;
+        (void)af::val<ProfileClass>().type;
+    }
+};
+
+struct Cover_ProfileFunction : af::Scope<ProfileFunction> {
+    ~Cover_ProfileFunction(); // Never instantiated.
+    static void run() {
+        (void)af::val<ProfileFunction>().address;
+        (void)af::val<ProfileFunction>().module;
+        (void)af::val<ProfileFunction>().name;
+        (void)af::val<ProfileFunction>().self;
+        (void)af::val<ProfileFunction>().total;
+    }
+};
+
+struct Cover_ProfileNode : af::Scope<ProfileNode> {
+    ~Cover_ProfileNode(); // Never instantiated.
+    static void run() {
+        (void)af::val<ProfileNode>().alive;
+        (void)af::val<ProfileNode>().byPhase;
+        (void)af::val<ProfileNode>().id;
+        (void)af::val<ProfileNode>().samples;
+        (void)af::val<ProfileNode>().type;
     }
 };
 
@@ -5520,6 +5572,10 @@ void af::coverGenerated() {
     af_generated::Cover_ProcessExitEventArgs::run();
     af_generated::Cover_ProcessLineEventArgs::run();
     af_generated::Cover_ProcessResult::run();
+    af_generated::Cover_Profile::run();
+    af_generated::Cover_ProfileClass::run();
+    af_generated::Cover_ProfileFunction::run();
+    af_generated::Cover_ProfileNode::run();
     af_generated::Cover_Quaternion::run();
     af_generated::Cover_Ray::run();
     af_generated::Cover_Ray__Hit::run();
