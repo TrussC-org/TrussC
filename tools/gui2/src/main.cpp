@@ -1509,21 +1509,22 @@ class HubApp : public App {
             auto* draw = ImGui::GetWindowDrawList();
             if (hovered) {
                 ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-                draw->AddRectFilled(pos, ImVec2(pos.x + size, pos.y + size),
-                    ImGui::GetColorU32(theme().palette.buttonHovered), theme().shape.frameRounding * .5f);
                 tooltip(std::string(text("setup.settings")) + "\n" + target);
             }
-            const ImU32 color = ImGui::GetColorU32(hovered ? theme().palette.text : theme().palette.textDim);
+            // A round outlined button (the capsule family) holding a chunky gear:
+            // six stubby teeth with one pointing straight up and one down.
             const ImVec2 center(pos.x + size * .5f, pos.y + size * .5f);
-            const float inner = size * .21f;
-            const float outer = size * .29f;
-            for (int i = 0; i < 8; ++i) {
-                const float angle = float(i) * 6.2831853f / 8.0f;
-                draw->AddLine(ImVec2(center.x + std::cos(angle) * inner, center.y + std::sin(angle) * inner),
-                    ImVec2(center.x + std::cos(angle) * outer, center.y + std::sin(angle) * outer), color, 2.0f);
+            const ImU32 fill = ImGui::GetColorU32(hovered ? theme().palette.buttonHovered : theme().palette.card);
+            const ImU32 outline = ImGui::GetColorU32(theme().palette.light ? gui2::alpha(theme().palette.cardBorder, .35f) : theme().palette.hairline);
+            const ImU32 ink = ImGui::GetColorU32(hovered ? theme().palette.text : theme().palette.textDim);
+            draw->AddCircleFilled(center, size * .5f, fill);
+            draw->AddCircle(center, size * .5f - .5f, outline, 0, 1.0f);
+            for (int i = 0; i < 6; ++i) {
+                const float angle = (30.0f + 60.0f * float(i)) * 3.14159265f / 180.0f;
+                draw->AddLine(center, ImVec2(center.x + std::cos(angle) * size * .29f, center.y + std::sin(angle) * size * .29f), ink, size * .1f);
             }
-            draw->AddCircle(center, inner, color, 0, 1.5f);
-            draw->AddCircle(center, size * .085f, color, 0, 1.5f);
+            draw->AddCircleFilled(center, size * .19f, ink);
+            draw->AddCircleFilled(center, size * .075f, fill);
             ImGui::EndDisabled();
         }
         bool targetRow = false;
