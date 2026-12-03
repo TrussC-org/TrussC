@@ -1511,20 +1511,33 @@ class HubApp : public App {
                 ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
                 tooltip(std::string(text("setup.settings")) + "\n" + target);
             }
-            // A round outlined button (the capsule family) holding a chunky gear:
-            // six stubby teeth with one pointing straight up and one down.
-            const ImVec2 center(pos.x + size * .5f, pos.y + size * .5f);
+            // A spanner: TrussC is a steel truss, so the setup tool is a spanner.
+            // No outline; hovering tints a round underlay.
+            // 2 px up: RUN's lip puts its visual centre above the row's centre.
+            const ImVec2 center(pos.x + size * .5f, pos.y + size * .5f - 2.0f);
             const ImU32 fill = ImGui::GetColorU32(hovered ? theme().palette.buttonHovered : theme().palette.card);
-            const ImU32 outline = ImGui::GetColorU32(theme().palette.light ? gui2::alpha(theme().palette.cardBorder, .35f) : theme().palette.hairline);
             const ImU32 ink = ImGui::GetColorU32(hovered ? theme().palette.text : theme().palette.textDim);
-            draw->AddCircleFilled(center, size * .5f, fill);
-            draw->AddCircle(center, size * .5f - .5f, outline, 0, 1.0f);
-            for (int i = 0; i < 6; ++i) {
-                const float angle = (30.0f + 60.0f * float(i)) * 3.14159265f / 180.0f;
-                draw->AddLine(center, ImVec2(center.x + std::cos(angle) * size * .29f, center.y + std::sin(angle) * size * .29f), ink, size * .1f);
+            if (hovered) draw->AddCircleFilled(center, size * .5f, fill);
+            {
+                // Grip from bottom-right to top-left; the open jaw at the top-left is
+                // turned slightly toward horizontal, like a real open-end spanner.
+                // Real spanners turn the jaw 15 degrees; 25 reads better at icon size.
+                const float jawTurn = 25.0f;
+                const float gripAngle = 225.0f * 3.14159265f / 180.0f;
+                const float jawAngle = (225.0f - jawTurn) * 3.14159265f / 180.0f;
+                const ImVec2 grip(std::cos(gripAngle), std::sin(gripAngle));
+                const ImVec2 jaw(std::cos(jawAngle), std::sin(jawAngle));
+                const float headR = size * .2f;
+                const ImVec2 head(center.x + grip.x * size * .17f, center.y + grip.y * size * .17f);
+                const ImVec2 tail(center.x - grip.x * size * .32f, center.y - grip.y * size * .32f);
+                draw->AddLine(head, tail, ink, size * .16f);
+                draw->AddCircleFilled(tail, size * .08f, ink);
+                draw->AddCircleFilled(head, headR, ink);
+                const ImVec2 jawIn(head.x + jaw.x * headR * .1f, head.y + jaw.y * headR * .1f);
+                const ImVec2 jawOut(head.x + jaw.x * headR * 1.6f, head.y + jaw.y * headR * 1.6f);
+                draw->AddLine(jawIn, jawOut, fill, headR * .9f);
+                draw->AddCircleFilled(jawIn, headR * .45f, fill);
             }
-            draw->AddCircleFilled(center, size * .19f, ink);
-            draw->AddCircleFilled(center, size * .075f, fill);
             ImGui::EndDisabled();
         }
         bool targetRow = false;
