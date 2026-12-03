@@ -427,7 +427,7 @@ class WindowsRegressionStructure(unittest.TestCase):
             source = base / "tools"
             (source / "src").mkdir(parents=True)
             (source / "gui2/src").mkdir(parents=True)
-            for name in ("src/main.cpp", "gui2/src/main.cpp", "src/Hub.rc"):
+            for name in ("src/main.cpp", "gui2/src/main.cpp", "src/Hub.rc.in"):
                 (source / name).touch()
             shutil.copyfile(ROOT / "tools/CMakeLists.txt", source / "CMakeLists.txt")
             core = base / "core"
