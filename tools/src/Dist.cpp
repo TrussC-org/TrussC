@@ -8,6 +8,7 @@
 #include <ctime>
 #include <fstream>
 #include <set>
+#include <regex>
 #include <sstream>
 
 namespace dist {
@@ -285,6 +286,79 @@ bool setPlistString(std::string& plist, const std::string& key, const std::strin
 } // namespace
 
 // -----------------------------------------------------------------------------
+// macOS signing and installer metadata
+// -----------------------------------------------------------------------------
+
+std::vector<SigningIdentity> parseSigningIdentities(const std::string& output,
+                                                  const std::string& certificateType) {
+    std::vector<SigningIdentity> identities;
+    if (certificateType != "Developer ID Application" && certificateType != "Developer ID Installer") return identities;
+    const std::regex entry(R"identity(^\s*\d+\)\s+([0-9A-Fa-f]{40})\s+"([^"]+)")identity");
+    std::istringstream lines(output);
+    std::string line;
+    while (std::getline(lines, line)) {
+        std::smatch match;
+        if (!std::regex_search(line, match, entry)) continue;
+        const std::string name = match[2].str();
+        if (!startsWith(name, certificateType + ":")) continue;
+        const std::string sha1 = match[1].str();
+        const auto duplicate = std::find_if(identities.begin(), identities.end(), [&](const SigningIdentity& identity) {
+            return lower(identity.sha1) == lower(sha1);
+        });
+        if (duplicate == identities.end()) identities.push_back({sha1, name});
+    }
+    return identities;
+}
+
+bool parseNotaryResult(const std::string& output, NotaryResult& result) {
+    result = {};
+    const json value = json::parse(output, nullptr, false);
+    if (!value.is_object()) return false;
+    if (value.contains("id") && value["id"].is_string()) result.id = value["id"].get<std::string>();
+    if (value.contains("status") && value["status"].is_string()) result.status = value["status"].get<std::string>();
+    return !result.id.empty() && !result.status.empty();
+}
+
+std::string notaryIssues(const std::string& output) {
+    const json value = json::parse(output, nullptr, false);
+    if (!value.is_object() || !value.contains("issues") || !value["issues"].is_array()) return {};
+    std::string text;
+    for (const auto& issue : value["issues"]) {
+        if (!issue.is_object()) continue;
+        if (issue.contains("path") && issue["path"].is_string()) text += issue["path"].get<std::string>() + ": ";
+        if (issue.contains("message") && issue["message"].is_string()) text += issue["message"].get<std::string>();
+        text += '\n';
+    }
+    return text;
+}
+
+std::string macDistributionXml(const std::string& xml, const std::string& title) {
+    std::string result = std::regex_replace(xml, std::regex(R"(<title\b[^>]*>[\s\S]*?</title>|<title\s*/>)"), "");
+    result = std::regex_replace(result, std::regex(R"(<allowed-os-versions\b[^>]*>[\s\S]*?</allowed-os-versions>|<allowed-os-versions\s*/>)"), "");
+    const size_t root = result.find("<installer-gui-script");
+    const size_t end = root == std::string::npos ? root : result.find('>', root);
+    if (end == std::string::npos) return {};
+    result.insert(end + 1, "\n<title>" + xmlEscape(title) + "</title>\n"
+                  "<allowed-os-versions><os-version min=\"10.15\"/></allowed-os-versions>\n");
+    return result;
+}
+
+std::string nonRelocatableComponents(const std::string& plist) {
+    return std::regex_replace(plist,
+        std::regex(R"((<key>BundleIsRelocatable</key>\s*)<(?:true|false)\s*/>)"), "$1<false/>");
+}
+
+std::string defaultEntitlements() {
+    // Core's Info.plist declares camera and microphone usage; no other exceptions are needed.
+    return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+           "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
+           "<plist version=\"1.0\"><dict>\n"
+           "<key>com.apple.security.device.camera</key><true/>\n"
+           "<key>com.apple.security.device.audio-input</key><true/>\n"
+           "</dict></plist>\n";
+}
+
+// -----------------------------------------------------------------------------
 // dist.json
 // -----------------------------------------------------------------------------
 
@@ -311,6 +385,8 @@ bool parseConfig(const std::string& text, Config& out, std::vector<std::string>&
             if (!expectString(out.author)) return false;
         } else if (key == "eulaFile") {
             if (!expectString(out.eulaFile)) return false;
+        } else if (key == "entitlements") {
+            if (!expectString(out.entitlements)) return false;
         } else if (key == "include") {
             if (!value.is_array()) { error = "dist.json: \"include\" must be an array"; return false; }
             for (const auto& entry : value) {
@@ -382,6 +458,7 @@ std::string configTemplate(const std::string& name, const std::string& version,
     // Empty: EULA.txt in the project folder ships when it exists. A file named
     // here must exist, so naming EULA.txt would fail apps without one.
     text += "  \"eulaFile\": \"\",\n";
+    text += "  \"entitlements\": \"\",\n";
     text += "  \"include\": [],\n";
     text += "  \"exclude\": [],\n";
     text += "  \"licenses\": [],\n";
@@ -685,6 +762,13 @@ bool makePlan(const PlanInput& in, Plan& plan, std::string& error) {
     plan = Plan{};
     std::error_code ec;
     const Config& config = in.config;
+    if (!config.entitlements.empty()) {
+        const fs::path path = fromUtf8(config.entitlements);
+        if (path.is_absolute() || !fs::is_regular_file(in.projectDir / path, ec)) {
+            error = "dist.json \"entitlements\" must name an existing file relative to the project folder: " + config.entitlements;
+            return false;
+        }
+    }
     if (!fs::is_directory(in.binDir, ec)) {
         error = "no bin/ folder; build the project first";
         return false;

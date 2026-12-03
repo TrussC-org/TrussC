@@ -53,6 +53,7 @@ struct Config {
     std::string author;     // person / studio / company; "" = not set
     std::string eulaFile;   // the app's own license terms, shipped as EULA.txt;
                             // "" = kDefaultEula in the project folder if it exists
+    std::string entitlements; // Optional plist, relative to the project folder.
     std::vector<IncludeEntry> include;
     std::vector<std::string> exclude;
     std::vector<LicenseEntry> licenses;
@@ -231,6 +232,23 @@ bool writePackage(const PlanInput& input, const Plan& plan, std::string& error);
 
 // One line per file for --dry-run.
 std::string formatPlan(const Plan& plan);
+
+// macOS signing and installer metadata. These helpers never launch a process.
+struct SigningIdentity {
+    std::string sha1;
+    std::string name;
+};
+std::vector<SigningIdentity> parseSigningIdentities(const std::string& output,
+                                                  const std::string& certificateType);
+struct NotaryResult {
+    std::string status;
+    std::string id;
+};
+bool parseNotaryResult(const std::string& output, NotaryResult& result);
+std::string notaryIssues(const std::string& output);
+std::string macDistributionXml(const std::string& xml, const std::string& title);
+std::string nonRelocatableComponents(const std::string& plist);
+std::string defaultEntitlements();
 
 // -----------------------------------------------------------------------------
 // Windows installer (NSIS)

@@ -4,6 +4,8 @@
 #include "TrussCVersion.h"
 #include "TrussC.h"
 #include <cstdlib>
+#include <chrono>
+#include <regex>
 #include <deque>
 #include <fstream>
 #include <iostream>
@@ -89,7 +91,10 @@ constexpr const char* kNativePreset = "linux";
 constexpr const char* kNativePreset = nullptr;
 #endif
 
-struct DistStopped { int exitCode; };
+struct DistStopped {
+    int exitCode;
+    string message = "Dist stopped";
+};
 class OutputBuffer : public streambuf {
 public:
     explicit OutputBuffer(function<void(const string&)> callback) : callback_(std::move(callback)) {}
@@ -553,6 +558,242 @@ struct DistOperation {
     }
 #endif
 
+#ifdef __APPLE__
+    static string machineSetting(const string& argument, const char* variable, const string& fallback = {}) {
+        if (!argument.empty()) return argument;
+        const char* value = getenv(variable);
+        return value && *value ? string(value) : fallback;
+    }
+
+    bool signingIdentity(string& identity, const string& type, const string& flag) {
+        if (!identity.empty()) {
+            cout << type << " identity: " << identity << "\n";
+            return true;
+        }
+        vector<string> argv = {"security", "find-identity", "-v"};
+        if (type == "Developer ID Application") {
+            argv.push_back("-p");
+            argv.push_back("codesigning");
+        }
+        string output;
+        const int code = runCaptured(argv, [&](const char* data, size_t size) {
+            output.append(data, size);
+        });
+        if (code != 0) {
+            cerr << "Error: security find-identity failed while looking for " << type << " certificates.\n";
+            return false;
+        }
+        const auto identities = dist::parseSigningIdentities(output, type);
+        if (identities.empty()) {
+            cerr << "Error: No '" << type << "' certificate in the keychain (Xcode > Settings > Accounts > Manage Certificates, or developer.apple.com)\n";
+            return false;
+        }
+        if (identities.size() > 1) {
+            cerr << "Error: multiple '" << type << "' certificates in the keychain:\n";
+            for (const auto& entry : identities) cerr << "  " << entry.sha1 << "  " << entry.name << "\n";
+            cerr << "Pass " << flag << " <name or SHA-1> to select one.\n";
+            return false;
+        }
+        identity = identities.front().sha1;
+        cout << type << " identity: " << identities.front().name << " (" << identity << ")\n";
+        return true;
+    }
+
+    bool notarizeMac(const fs::path& submission, const fs::path& target, bool installer,
+                     const string& profile) {
+        string output;
+        string submissionId;
+        // Capture partial output too, so Stop can report an ID before --wait finishes.
+        const regex idPattern(R"id("id"\s*:\s*"([^"]+)")id");
+        int code = 1;
+        try {
+            cout << "Submitting " << submission.string() << " for notarization ...\n";
+            code = runCaptured({"xcrun", "notarytool", "submit", submission.string(),
+                                "--keychain-profile", profile, "--wait", "--output-format", "json"},
+                               [&](const char* data, size_t size) {
+                output.append(data, size);
+                smatch match;
+                if (regex_search(output, match, idPattern)) submissionId = match[1].str();
+            });
+        } catch (const DistStopped& stopped) {
+            const string message = "Notarization stopped locally. The submission continues on Apple's side; submission id: "
+                + (submissionId.empty() ? string("not yet reported by notarytool") : submissionId) + ".";
+            cerr << message << "\n";
+            throw DistStopped{stopped.exitCode, message};
+        }
+        dist::NotaryResult submissionResult;
+        const bool parsed = dist::parseNotaryResult(output, submissionResult);
+        if (!submissionResult.id.empty()) submissionId = submissionResult.id;
+        if (code != 0 && submissionId.empty()) {
+            // Show notarytool's own reason; add a hint only for the causes we recognise.
+            const size_t first = output.find_first_not_of(" \t\r\n");
+            const size_t last = output.find_last_not_of(" \t\r\n");
+            const string reason = first == string::npos ? string() : output.substr(first, last - first + 1);
+            cerr << "Error: notarytool submit failed" << (reason.empty() ? string(".") : ": " + reason) << "\n";
+            if (reason.find("No Keychain password item found") != string::npos || reason.empty()) {
+                cerr << "No notary credentials in the keychain profile '" << profile
+                     << "'. Store them once with: xcrun notarytool store-credentials " << profile
+                     << " --apple-id <your Apple ID> --team-id <team ID>  (it asks for an app-specific password)\n";
+            } else if (reason.find("agreement") != string::npos) {
+                cerr << "Accept the latest Apple Developer Program License Agreement (developer.apple.com/account), then retry.\n";
+            }
+            return false;
+        }
+        if (!submissionId.empty() && (submissionResult.status == "Invalid" || submissionResult.status == "Rejected")) {
+            string log;
+            const int logCode = runCaptured({"xcrun", "notarytool", "log", submissionId,
+                                            "--keychain-profile", profile}, [&](const char* data, size_t size) {
+                log.append(data, size);
+            });
+            cerr << "Error: notarization " << submissionResult.status << " (" << submissionId << ").\n";
+            const string issues = dist::notaryIssues(log);
+            if (!issues.empty()) cerr << issues;
+            if (logCode != 0 || issues.empty()) cerr << "No issue details returned by notarytool log.\n";
+            return false;
+        }
+        if (code != 0 || !parsed || submissionResult.status != "Accepted") {
+            cerr << "Error: notarytool did not return Accepted; submission id: "
+                 << (submissionId.empty() ? "unknown" : submissionId) << ".\n";
+            return false;
+        }
+        cout << "Notarization Accepted (" << submissionId << ").\n";
+        if (runInherited({"xcrun", "stapler", "staple", target.string()}) != 0) {
+            cerr << "Error: stapling failed.\n";
+            return false;
+        }
+        if (!installer && runInherited({"codesign", "--verify", "--deep", "--strict", target.string()}) != 0) {
+            cerr << "Error: codesign verification failed.\n";
+            return false;
+        }
+        if (runInherited({"spctl", "-a", "-vvv", "-t", installer ? "install" : "exec", target.string()}) != 0) {
+            cerr << "Error: Gatekeeper verification failed.\n";
+            return false;
+        }
+        return true;
+    }
+
+    bool prepareMacPackage(const dist::PlanInput& input, const dist::Plan& plan,
+                           const string& applicationIdentity, const string& installerIdentity,
+                           const string& profile, fs::path& setupPath) {
+        const fs::path bundle = plan.packageDir / plan.bundleName;
+        if (!options.notarize && !options.installer) {
+            // Adding data to the bundle invalidates the linker's ad-hoc signature.
+            if (runInherited({"codesign", "--force", "--deep", "--sign", "-", bundle.string()}) != 0) {
+                emit("ad-hoc signing failed; macOS may refuse to start the app.", MessageKind::Warning);
+            }
+            return true;
+        }
+        // A private work folder beside the package keeps temporary zips and signing files out of archives.
+        const fs::path work = input.outputDir / (plan.folderName + "-mac-work-" + to_string(
+            chrono::steady_clock::now().time_since_epoch().count()));
+        error_code ec;
+        if (!fs::create_directory(work, ec)) {
+            cerr << "Error: cannot create macOS work folder: " << work.string() << "\n";
+            return false;
+        }
+        struct Cleanup {
+            fs::path path;
+            ~Cleanup() {
+                error_code ignored;
+                fs::remove_all(path, ignored);
+            }
+        } cleanup{work};
+        auto writeText = [&](const fs::path& path, const string& text) {
+            ofstream file(path, ios::binary | ios::trunc);
+            file << text;
+            file.close();
+            if (!file) throw runtime_error("cannot write " + path.string());
+        };
+        auto readText = [&](const fs::path& path) {
+            ifstream file(path, ios::binary);
+            stringstream text;
+            text << file.rdbuf();
+            if (!file || file.bad()) throw runtime_error("cannot read " + path.string());
+            return text.str();
+        };
+        if (options.notarize) {
+            fs::path entitlements = input.projectDir / fs::path(u8string(input.config.entitlements.begin(), input.config.entitlements.end()));
+            if (input.config.entitlements.empty()) {
+                entitlements = work / "entitlements.plist";
+                writeText(entitlements, dist::defaultEntitlements());
+            }
+            if (runInherited({"codesign", "--sign", applicationIdentity, "--deep", "--force", "--options", "runtime",
+                              "--entitlements", entitlements.string(), "--timestamp", bundle.string()}) != 0) {
+                cerr << "Error: Developer ID Application signing failed.\n";
+                return false;
+            }
+        } else {
+            if (runInherited({"codesign", "--force", "--deep", "--sign", "-", bundle.string()}) != 0) {
+                cerr << "Error: ad-hoc signing failed.\n";
+                return false;
+            }
+        }
+        fs::path target = bundle;
+        fs::path submission = work / "submission.zip";
+        if (options.installer) {
+            const fs::path root = work / "root";
+            fs::create_directory(root);
+            fs::copy(bundle, root / plan.bundleName, fs::copy_options::recursive | fs::copy_options::copy_symlinks);
+            string identifier;
+            if (runCaptured({"/usr/libexec/PlistBuddy", "-c", "Print :CFBundleIdentifier",
+                             (bundle / "Contents" / "Info.plist").string()}, [&](const char* data, size_t size) {
+                    identifier.append(data, size);
+                }) != 0) {
+                cerr << "Error: cannot read CFBundleIdentifier from the built bundle.\n";
+                return false;
+            }
+            const size_t end = identifier.find_last_not_of(" \t\r\n");
+            identifier = end == string::npos ? string() : identifier.substr(0, end + 1);
+            if (identifier.empty()) {
+                cerr << "Error: the built bundle has no CFBundleIdentifier.\n";
+                return false;
+            }
+            const fs::path components = work / "components.plist";
+            const fs::path componentPkg = work / "component.pkg";
+            const fs::path distribution = work / "Distribution.xml";
+            const fs::path unsignedPkg = work / "unsigned.pkg";
+            if (runInherited({"pkgbuild", "--analyze", "--root", root.string(), components.string()}) != 0) {
+                cerr << "Error: pkgbuild --analyze failed.\n";
+                return false;
+            }
+            writeText(components, dist::nonRelocatableComponents(readText(components)));
+            if (runInherited({"pkgbuild", "--root", root.string(), "--component-plist", components.string(),
+                              "--identifier", identifier, "--version", input.config.version,
+                              "--install-location", "/Applications", componentPkg.string()}) != 0 ||
+                runInherited({"productbuild", "--synthesize", "--package", componentPkg.string(), distribution.string()}) != 0) {
+                cerr << "Error: macOS component package generation failed.\n";
+                return false;
+            }
+            const string xml = dist::macDistributionXml(readText(distribution), input.config.name);
+            if (xml.empty()) {
+                cerr << "Error: productbuild returned an invalid Distribution.xml.\n";
+                return false;
+            }
+            writeText(distribution, xml);
+            if (runInherited({"productbuild", "--distribution", distribution.string(), "--package-path", work.string(),
+                              unsignedPkg.string()}) != 0) {
+                cerr << "Error: productbuild failed.\n";
+                return false;
+            }
+            target = input.outputDir / (plan.folderName + ".pkg");
+            fs::remove(target, ec);
+            if (runInherited({"productsign", "--sign", installerIdentity, unsignedPkg.string(), target.string()}) != 0) {
+                fs::remove(target, ec);
+                cerr << "Error: Developer ID Installer signing failed.\n";
+                return false;
+            }
+            setupPath = target;
+            submission = target;
+        } else if (runInherited({"ditto", "-c", "-k", "--keepParent", bundle.string(), submission.string()}) != 0) {
+            cerr << "Error: could not create the notarization submission zip.\n";
+            return false;
+        }
+        if (options.notarize && !notarizeMac(submission, target, options.installer, profile)) return false;
+        if (!options.notarize) cout << "Signed installer is not notarized.\n";
+        return true;
+    }
+#endif
+
     int execute() {
         const auto& explicitPath = options.build.update.projectPath;
         const auto& outputDir = options.outputDir;
@@ -562,6 +803,16 @@ struct DistOperation {
         const bool appAuthorGiven = options.appAuthorGiven;
         const bool release = options.release, archive = options.archive;
         const bool noBuild = options.noBuild, dryRun = options.dryRun, installer = options.installer;
+#ifndef __APPLE__
+        for (const auto& flag : vector<pair<bool, string>>{
+                 {options.notarize, "--notarize"}, {!options.signIdentity.empty(), "--sign-identity"},
+                 {!options.installerIdentity.empty(), "--installer-identity"}, {!options.notaryProfile.empty(), "--notary-profile"}}) {
+            if (flag.first) {
+                cerr << "Error: " << flag.second << " is macOS only\n";
+                return 1;
+            }
+        }
+#endif
         const string projectPath = explicitPath.empty() ? detectProjectRoot() : explicitPath;
         if (projectPath.empty() || !fs::is_directory(projectPath)) {
             cerr << "Error: not inside a TrussC project.\n"
@@ -767,7 +1018,27 @@ struct DistOperation {
             makensis = findMakensis();
         }
 
+#ifdef __APPLE__
+        string applicationIdentity = machineSetting(options.signIdentity, "TRUSSC_SIGN_IDENTITY");
+        string installerIdentity = machineSetting(options.installerIdentity, "TRUSSC_INSTALLER_IDENTITY");
+        const string notaryProfile = machineSetting(options.notaryProfile, "TRUSSC_NOTARY_PROFILE", "AC_PASSWORD");
+        if (options.notarize && !signingIdentity(applicationIdentity, "Developer ID Application", "--sign-identity")) return 1;
+        if (installer && !signingIdentity(installerIdentity, "Developer ID Installer", "--installer-identity")) return 1;
+#endif
+
         if (dryRun) {
+#ifdef __APPLE__
+            const string bundlePath = (plan.packageDir / plan.bundleName).string();
+            cout << "Would sign " << bundlePath << (options.notarize ? " with Developer ID Application and the hardened runtime" : " ad hoc") << "\n";
+            if (installer) cout << "Would build and sign " << (input.outputDir / (plan.folderName + ".pkg")).string()
+                                << " with Developer ID Installer; installs to /Applications\n";
+            if (options.notarize) {
+                cout << "Would submit " << (installer ? plan.folderName + ".pkg" : "a temporary ditto zip of " + bundlePath)
+                     << " using keychain profile " << notaryProfile << ", then staple and verify "
+                     << (installer ? plan.folderName + ".pkg" : bundlePath) << "\n";
+            }
+            if (archive) cout << "Would write " << plan.folderName << ".zip after stapling (when requested)\n";
+#endif
             if (installer && input.platform == dist::Platform::Windows) {
                 cout << "Would also build " << plan.folderName << "-setup.exe"
                      << (makensis.empty() ? " (NSIS not found: install it with 'winget install NSIS.NSIS')" : "")
@@ -798,11 +1069,9 @@ struct DistOperation {
             return 1;
         }
 
+        fs::path setupPath;
 #ifdef __APPLE__
-        // Adding data to the bundle invalidates the linker's ad-hoc signature.
-        const string bundlePath = (plan.packageDir / plan.bundleName).string();
-        if (runInherited({"codesign", "--force", "--deep", "--sign", "-", bundlePath}) != 0)
-            emit("ad-hoc signing failed; macOS may refuse to start the app.", MessageKind::Warning);
+        if (!prepareMacPackage(input, plan, applicationIdentity, installerIdentity, notaryProfile, setupPath)) return 1;
 #endif
 
         string archiveName, archiveError;
@@ -813,6 +1082,11 @@ struct DistOperation {
             checkStop();
             fs::remove(input.outputDir / archiveName, ec);
             vector<string> tarArgs;
+#ifdef __APPLE__
+            // Preserve bundle metadata, including the stapled ticket, in the final zip.
+            tarArgs = {"ditto", "-c", "-k", "--keepParent", plan.packageDir.string(),
+                       (input.outputDir / archiveName).string()};
+#endif
 #ifdef _WIN32
             // cmake -E tar stores zip entry names in the system code page without
             // the UTF-8 flag, so non-ASCII names come out garbled when the zip is
@@ -855,7 +1129,6 @@ struct DistOperation {
             }
         }
 
-        fs::path setupPath;
         string installerError;
 #ifdef __linux__
         if (installer) {
@@ -863,7 +1136,7 @@ struct DistOperation {
                             ? buildPacmanPackage(input, plan, fs::path(tcRoot), installerError)
                             : buildDebPackage(input, plan, fs::path(tcRoot), installerError);
         }
-#else
+#elif defined(_WIN32)
         if (installer) {
             if (makensis.empty()) {
                 installerError = "NSIS (makensis.exe) was not found, so no installer was built. Install it "
@@ -910,8 +1183,11 @@ struct DistOperation {
         }
 #endif
 #ifdef __APPLE__
-        cout << "Note: an app signed ad hoc is blocked by Gatekeeper when downloaded from the internet\n"
-             << "(open it with right-click > Open). Copying it by USB or network share is fine.\n";
+        if (options.notarize) {
+            cout << "Notarized and stapled: opens on other Macs without a Gatekeeper warning.\n";
+        } else {
+            cout << "Not notarized: on another Mac, macOS blocks it the first time. Open it once, then allow it in System Settings > Privacy & Security > Open Anyway. Copying by USB or network share avoids this. For downloads use --notarize.\n";
+        }
 #endif
         if (!archiveError.empty()) cerr << "Error: " << archiveError << "\n";
         if (!installerError.empty()) cerr << "Error: " << installerError << "\n";
@@ -959,7 +1235,7 @@ Result dist(const DistInput& input, const LogCallback& callback) {
     } catch (const DistStopped& stopped) {
         result.stopped = true;
         result.exitCode = stopped.exitCode;
-        result.failureReason = "Dist stopped";
+        result.failureReason = stopped.message;
     } catch (const exception& error) {
         emit(string("Error: ") + error.what() + "\n", MessageKind::ErrorOutput);
     }

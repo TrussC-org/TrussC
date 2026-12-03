@@ -75,6 +75,8 @@ struct DistInput {
     std::string appName, appVersion, appAuthor;
     bool appAuthorGiven = false;
     bool release = false, archive = false, noBuild = false, dryRun = false, installer = false;
+    bool notarize = false;
+    std::string signIdentity, installerIdentity, notaryProfile;
     bool inheritOutput = false; // CLI packaging tools keep their terminal streams.
     bool init = false;
     std::function<std::string(const std::string&)> prompt; // Empty uses --init defaults.

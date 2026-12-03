@@ -84,6 +84,91 @@ bool contains(const std::string& text, const std::string& part) {
     return text.find(part) != std::string::npos;
 }
 
+void testMacSigning() {
+    const std::string app = "Developer ID Application";
+    const std::string installer = "Developer ID Installer";
+    const std::string sha1(40, 'A');
+    const std::string sha2(40, 'B');
+    const std::string one = "  1) " + sha1 + " \"Developer ID Application: Studio (TEAM)\"\n";
+    const std::string two = "  2) " + sha2 + " \"Developer ID Application: Other (OTHER)\"\n";
+    check("identity parser: zero", dist::parseSigningIdentities("0 valid identities found\n", app).empty());
+    const auto identities = dist::parseSigningIdentities(one + "     1 valid identities found\n", app);
+    check("identity parser: one with summary", identities.size() == 1 && identities[0].sha1 == sha1 &&
+          identities[0].name == "Developer ID Application: Studio (TEAM)");
+    check("identity parser: two", dist::parseSigningIdentities(one + two + "2 valid identities found\n", app).size() == 2);
+    check("identity parser: other identity types ignored", dist::parseSigningIdentities(
+        "  1) " + sha1 + " \"Apple Development: Developer (TEAM)\"\n", app).empty());
+    const std::string mixed = one + "  2) " + sha2 + " \"Developer ID Installer: Studio (TEAM)\"\n2 valid identities found\n";
+    const auto installers = dist::parseSigningIdentities(mixed, installer);
+    check("identity parser: Installer", installers.size() == 1 && installers[0].sha1 == sha2 &&
+          installers[0].name == "Developer ID Installer: Studio (TEAM)");
+    check("identity parser: Application filters Installer", dist::parseSigningIdentities(mixed, app).size() == 1);
+    check("identity parser: duplicate keychains", dist::parseSigningIdentities(one + one, app).size() == 1);
+    check("identity parser: malformed fingerprint ignored", dist::parseSigningIdentities(
+        "  1) BAD \"Developer ID Application: Studio\"\n", app).empty());
+
+    dist::NotaryResult result;
+    check("notary JSON: Accepted", dist::parseNotaryResult(R"({"status":"Accepted","id":"submission-1"})", result) &&
+          result.status == "Accepted" && result.id == "submission-1");
+    check("notary JSON: Invalid", dist::parseNotaryResult(R"({"status":"Invalid","id":"submission-2"})", result) &&
+          result.status == "Invalid" && result.id == "submission-2");
+    check("notary JSON: Rejected", dist::parseNotaryResult(R"({"status":"Rejected","id":"submission-3"})", result) &&
+          result.status == "Rejected");
+    check("notary JSON: garbage", !dist::parseNotaryResult("garbage", result) && result.id.empty() && result.status.empty());
+    check("notary JSON: wrong types", !dist::parseNotaryResult(R"({"status":2,"id":false})", result));
+    check("notary JSON: missing status retains ID", !dist::parseNotaryResult(R"({"id":"submission-4"})", result) &&
+          result.id == "submission-4");
+    check("notary issues include path and message", dist::notaryIssues(
+        R"({"issues":[{"path":"My.app/a","message":"Unsigned"},{"path":"My.app/b","message":"Invalid"}]})") ==
+          "My.app/a: Unsigned\nMy.app/b: Invalid\n");
+    check("notary issues tolerate garbage", dist::notaryIssues("garbage").empty());
+
+    const std::string xml = "<?xml version=\"1.0\"?><installer-gui-script minSpecVersion=\"1\"><options/></installer-gui-script>";
+    const std::string title = "Studio & <App>";
+    const std::string distribution = dist::macDistributionXml(xml, title);
+    check("Distribution.xml escaped title", contains(distribution, "<title>Studio &amp; &lt;App&gt;</title>"));
+    check("Distribution.xml allowed OS", contains(distribution,
+          "<allowed-os-versions><os-version min=\"10.15\"/></allowed-os-versions>"));
+    auto count = [](const std::string& text, const std::string& needle) {
+        size_t total = 0;
+        size_t at = 0;
+        while ((at = text.find(needle, at)) != std::string::npos) {
+            ++total;
+            at += needle.size();
+        }
+        return total;
+    };
+    const std::string twice = dist::macDistributionXml(distribution, title);
+    check("Distribution.xml inserts exactly once", count(twice, "<title>") == 1 && count(twice, "<allowed-os-versions>") == 1);
+    const std::string existing = "<installer-gui-script><title>Old</title><title>Duplicate</title>"
+        "<allowed-os-versions><os-version min=\"11\"/></allowed-os-versions></installer-gui-script>";
+    const std::string replaced = dist::macDistributionXml(existing, title);
+    check("Distribution.xml replaces existing metadata", count(replaced, "<title>") == 1 &&
+          count(replaced, "<allowed-os-versions>") == 1 && !contains(replaced, "Old"));
+    check("Distribution.xml rejects missing root", dist::macDistributionXml("garbage", title).empty());
+
+    const std::string entitlements = dist::defaultEntitlements();
+    check("default entitlements only camera and microphone", count(entitlements, "<key>") == 2 &&
+          count(entitlements, "<true/>") == 2 && contains(entitlements,
+          "<key>com.apple.security.device.camera</key><true/>") && contains(entitlements,
+          "<key>com.apple.security.device.audio-input</key><true/>") && contains(entitlements, "</dict></plist>"));
+    check("config template entitlements", contains(dist::configTemplate("App", "1.0.0", ""), "\"entitlements\": \"\""));
+    dist::Config config;
+    std::vector<std::string> warnings;
+    std::string error;
+    check("config parses entitlements", dist::parseConfig(R"({"entitlements":"signing/custom.plist"})", config, warnings, error) &&
+          config.entitlements == "signing/custom.plist" && warnings.empty());
+    check("config rejects non-string entitlements", !dist::parseConfig(R"({"entitlements":true})", config, warnings, error));
+
+    const std::string components = "<array><dict><key>BundleIsRelocatable</key>\n<true/>"
+        "<key>Other</key><true/></dict><dict><key>BundleIsRelocatable</key><true /></dict>"
+        "<dict><key>BundleIsRelocatable</key><false/></dict></array>";
+    const std::string fixed = dist::nonRelocatableComponents(components);
+    check("all bundles non-relocatable", count(fixed, "<false/>") == 3 && count(fixed, "<true/>") == 1 &&
+          contains(fixed, "<key>Other</key><true/>"));
+    check("non-relocatable rewrite idempotent", dist::nonRelocatableComponents(fixed) == fixed);
+}
+
 void testConfig() {
     dist::Config config;
     std::vector<std::string> warnings;
@@ -763,6 +848,14 @@ void testPackage(const fs::path& self, const fs::path& scratch) {
     failing.config.eulaFile = "EULA-missing.txt";
     check("a missing eulaFile fails", !dist::makePlan(failing, plan, error) && contains(error, "eulaFile"));
     failing.config.eulaFile.clear();
+    failing.config.entitlements = "missing.plist";
+    check("a missing entitlements file fails", !dist::makePlan(failing, plan, error) && contains(error, "entitlements"));
+    write(project / "custom.plist", dist::defaultEntitlements());
+    failing.config.entitlements = "custom.plist";
+    check("an existing entitlements file passes", dist::makePlan(failing, plan, error));
+    failing.config.entitlements = (project / "custom.plist").string();
+    check("entitlements must be project relative", !dist::makePlan(failing, plan, error));
+    failing.config.entitlements.clear();
     failing.config.include = {{"no/such/folder", "data/x"}};
     check("missing include source fails", !dist::makePlan(failing, plan, error) && contains(error, "not found"));
     failing.config.include = {{"extra/tool", "../outside"}};
@@ -780,6 +873,7 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
         std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directories(scratch, ec);
 
+    testMacSigning();
     testConfig();
     testNames();
     testDistro();

@@ -6,7 +6,7 @@
 cd myApp
 trusscli dist                 # build (RelWithDebInfo) and write dist/<name>-<version>-<platform>-<arch>/
 trusscli dist --archive       # also write a zip (Windows, macOS) or a tar.gz (Linux)
-trusscli dist --installer     # also write an installer: setup.exe (Windows), a pacman package or .deb (Linux)
+trusscli dist --installer     # also write an installer: setup.exe (Windows), a signed .pkg (macOS), a pacman package or .deb (Linux)
 trusscli dist --dry-run       # list what would go into the package, change nothing
 trusscli dist --init          # write a dist.json template and stop
 ```
@@ -126,6 +126,7 @@ Optional. `trusscli dist --init` writes it with every key, so turning something 
   "version": "0.1.0",
   "author": "",
   "eulaFile": "",
+  "entitlements": "",
   "include": [],
   "exclude": [],
   "licenses": [],
@@ -142,6 +143,7 @@ Optional. `trusscli dist --init` writes it with every key, so turning something 
 | `version` | `0.1.0` | Three numbers, `1.2.0` (a leading `v` is dropped). The Windows installer adds a fourth, `0` |
 | `author` | `""` | Person, studio or company: publisher in Windows, `© <year> <author>` in the notices |
 | `eulaFile` | `""` | Your license terms, shipped as `EULA.txt`. Empty: `EULA.txt` in the project folder if there is one. A file named here must exist |
+| `entitlements` | `""` | macOS signing plist, relative to the project folder; must exist when given. Empty: camera and microphone entitlements, matching core's usage declarations |
 | `include` | `[]` | `[{"from": "...", "to": "..."}]`: files or folders from outside `bin/` |
 | `exclude` | `[]` | Glob patterns left out of the package: `"data/**/*.psd"`, `"data/raw"` |
 | `licenses` | `[]` | `[{"name": "Node.js", "file": "..."}]`: your own third-party notices |
@@ -234,7 +236,47 @@ The result is named `ubuntu24.04` and its `.deb` carries Ubuntu's dependencies. 
 
 ## 5. macOS
 
-`dist` copies the `.app` with `bin/data` in `Contents/Resources/data`, writes the version and copyright into `Info.plist`, and signs the bundle ad hoc. An app signed ad hoc is blocked by Gatekeeper when downloaded from the internet (open it with right-click > Open); copying it by USB or a network share is fine. Developer ID signing, notarization and a `.pkg` installer are not done yet.
+`dist` copies the `.app` with `bin/data` in `Contents/Resources/data`, writes the version and copyright into `Info.plist`, and signs the bundle ad hoc unless `--notarize` is given. `--installer` builds `<name>-<version>-macos-<arch>.pkg`, signed with a Developer ID Installer certificate, which installs the app to `/Applications`. It reads the identifier from the built bundle's `CFBundleIdentifier`, uses the configured version and name, and disables bundle relocation. The installer declares macOS 10.15 as its minimum; the app's own deployment target still applies.
+
+### Signing and notarizing on macOS
+
+Prerequisites: a paid Apple Developer account, a **Developer ID Application** certificate and a **Developer ID Installer** certificate with their private keys in your keychain, and a stored notary profile. Create the certificates in Xcode > Settings > Accounts > Manage Certificates, or developer.apple.com. Store credentials once:
+
+```bash
+xcrun notarytool store-credentials AC_PASSWORD --apple-id <your Apple ID> --team-id <team ID>
+```
+
+The command asks for an app-specific password. `trusscli` accepts only a keychain profile; do not pass passwords to it. Signing may show the keychain's own dialog asking to allow access to the private key.
+
+```bash
+trusscli dist                                  # ad-hoc app folder
+trusscli dist --archive                        # ad-hoc app folder and zip
+trusscli dist --installer                      # ad-hoc app and signed, unnotarized pkg
+trusscli dist --notarize                        # Developer ID app, notarized and stapled
+trusscli dist --archive --notarize              # final zip contains the stapled app
+trusscli dist --installer --notarize            # Developer ID app; signed, notarized and stapled pkg
+```
+
+`--notarize` signs the app with the hardened runtime and a timestamp. Without `--installer`, it submits a temporary `ditto` zip, staples and verifies the app, and deletes the temporary zip. With `--installer`, it analyzes the app, builds the component and product packages, signs the product, submits it and staples and verifies the pkg. The app inside that pkg is Developer ID signed; the notarization ticket is stapled to the pkg. An additional `--archive` writes the folder zip after this flow; in installer mode, distribute the stapled pkg.
+
+Select certificates and a profile explicitly when needed:
+
+```bash
+trusscli dist --installer --notarize \
+  --sign-identity "Developer ID Application: Your Name (TEAMID)" \
+  --installer-identity "Developer ID Installer: Your Name (TEAMID)" \
+  --notary-profile AC_PASSWORD
+```
+
+Each identity also accepts a SHA-1 fingerprint. Precedence is the flag, then `TRUSSC_SIGN_IDENTITY` / `TRUSSC_INSTALLER_IDENTITY`, then detection in the keychain. Detection prints the certificate name and requires exactly one matching identity; with several, select one with the corresponding flag. The profile uses `--notary-profile`, then `TRUSSC_NOTARY_PROFILE`, then `AC_PASSWORD`. These are machine settings and never belong in `dist.json`. All four macOS signing flags are rejected on other platforms.
+
+Use `--dry-run` with these modes to inspect the plan and selected identities without signing or submitting anything (automatic identity detection reads the keychain). To use custom entitlements, set `"entitlements": "signing/entitlements.plist"` in `dist.json`. The default plist grants only camera and microphone access because core's `Info.plist` declares their usage.
+
+An Invalid or Rejected submission prints its issue messages and paths. Stop or Ctrl+C terminates the local notarytool process; a submission already received by Apple continues there. The stop message includes its submission ID when notarytool has reported it. Inspect it later with `xcrun notarytool log <id> --keychain-profile AC_PASSWORD`.
+
+Notarized and stapled: opens on other Macs without a Gatekeeper warning.
+
+Not notarized: on another Mac, macOS blocks it the first time. Open it once, then allow it in System Settings > Privacy & Security > Open Anyway. Copying by USB or network share avoids this. For downloads use --notarize.
 
 ## 6. Licenses and the EULA
 

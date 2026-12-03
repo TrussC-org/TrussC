@@ -28,6 +28,8 @@
 #include <cstring>
 #include <iomanip>
 #include <chrono>
+#include <atomic>
+#include <thread>
 #ifndef _WIN32
 #include <spawn.h>
 #include <sys/stat.h>
@@ -3903,6 +3905,11 @@ static void printDistHelp() {
          << "                             (Windows; 'winget install NSIS.NSIS'), or a package for\n"
          << "                             the Linux distribution it runs on (pacman on Arch and\n"
          << "                             derivatives, .deb on Debian/Ubuntu and derivatives)\n"
+         << "                             macOS: a signed .pkg installing to /Applications\n"
+         << "      --notarize             macOS: Developer ID sign, notarize, staple and verify\n"
+         << "      --sign-identity <id>   Developer ID Application name or SHA-1 (macOS)\n"
+         << "      --installer-identity <id> Developer ID Installer name or SHA-1 (macOS)\n"
+         << "      --notary-profile <name> Keychain profile (macOS; default: AC_PASSWORD)\n"
          << "      --no-build             Package the existing build (refuses a Debug build)\n"
          << "      --dry-run              List what would go into the package, change nothing\n"
          << "      --init                 Write a dist.json template (never overwrites) and stop\n"
@@ -3920,14 +3927,23 @@ static void printDistHelp() {
          << "DLLs the app imports (Windows), licenses/ and THIRD_PARTY_NOTICES.txt.\n"
          << "Windows .pdb symbols go to <name>-<version>-<platform>-<arch>-symbols/, beside it.\n"
          << "On macOS bin/data goes into the bundle's Contents/Resources/data and the bundle\n"
-         << "is signed ad hoc.\n"
+         << "is signed ad hoc unless --notarize is given. --installer writes a signed .pkg\n"
+         << "that installs the app to /Applications. Signing may show a keychain dialog\n"
+         << "asking to allow access to the key. Identities come from --sign-identity /\n"
+         << "--installer-identity, then TRUSSC_SIGN_IDENTITY / TRUSSC_INSTALLER_IDENTITY,\n"
+         << "then detection in the keychain. The profile comes from --notary-profile,\n"
+         << "then TRUSSC_NOTARY_PROFILE, then AC_PASSWORD. Store credentials once with:\n"
+         << "  xcrun notarytool store-credentials AC_PASSWORD --apple-id <your Apple ID> --team-id <team ID>\n"
+         << "(it asks for an app-specific password). Never put credentials or identities\n"
+         << "in dist.json. Its optional entitlements path is relative to the project;\n"
+         << "the default allows camera and microphone access declared by core.\n"
          << "On Linux <platform> is the distribution it was built on (arch, ubuntu24.04, ...):\n"
          << "the app uses that distribution's shared libraries and runs where they match.\n"
          << "A Linux package installs the app to /opt/<package>/ with a Start menu entry,\n"
          << "and the package manager installs the libraries it needs.\n"
          << "\n"
          << "Settings come from dist.json in the project folder (optional; see --init):\n"
-         << "name, version, author, eulaFile, include, exclude, licenses, and installer\n"
+         << "name, version, author, eulaFile, entitlements, include, exclude, licenses, and installer\n"
          << "(showEula, showNotices). Your license terms (eulaFile, or EULA.txt in the\n"
          << "project folder) go into the package as EULA.txt. The Windows installer asks\n"
          << "about shortcuts and starting at login.\n"
@@ -3948,11 +3964,48 @@ static vector<pair<string, fs::path>> projectAddonDirs(const string& project, co
     return projectOps::projectAddonDirs(project, root);
 }
 
+#ifdef __APPLE__
+static volatile sig_atomic_t distInterrupts = 0;
+static void distInterrupt(int) {
+    distInterrupts = distInterrupts < 2 ? distInterrupts + 1 : 2;
+}
+
+// Convert terminal interrupts into the same cancellation used by the GUI.
+class DistInterruptScope {
+public:
+    projectOps::CancelHandle cancel;
+    DistInterruptScope() {
+        distInterrupts = 0;
+        struct sigaction action = {};
+        action.sa_handler = distInterrupt;
+        sigemptyset(&action.sa_mask);
+        sigaction(SIGINT, &action, &previous_);
+        watcher_ = thread([this] {
+            while (!finished_) {
+                if (distInterrupts > 0) cancel.requestStop();
+                if (distInterrupts > 1) cancel.forceStop();
+                this_thread::sleep_for(chrono::milliseconds(20));
+            }
+        });
+    }
+    ~DistInterruptScope() {
+        finished_ = true;
+        watcher_.join();
+        sigaction(SIGINT, &previous_, nullptr);
+    }
+private:
+    struct sigaction previous_ = {};
+    atomic<bool> finished_{false};
+    thread watcher_;
+};
+#endif
+
 static int cmdDist(const vector<string>& args) {
     string explicitPath, outputDir, appName, appVersion, appAuthor;
     bool appAuthorGiven = false;  // --app-author "" is a valid (empty) author
     bool release = false, archive = false, noBuild = false, dryRun = false, init = false, verbose = false;
-    bool installer = false;
+    bool installer = false, notarize = false;
+    string signIdentity, installerIdentity, notaryProfile;
     int jobs = 0;
 
     auto needValue = [&](size_t& i, const string& opt, string& out) -> bool {
@@ -3975,13 +4028,18 @@ static int cmdDist(const vector<string>& args) {
         else if (a == "--dry-run") dryRun = true;
         else if (a == "--init") init = true;
         else if (a == "--verbose") verbose = true;
-        else if (a == "--installer") {
-#if defined(_WIN32) || defined(__linux__)
-            installer = true;
-#else
-            cerr << "Error: --installer is not available on this platform yet "
-                    "(macOS .dmg / .pkg come later). Use --archive.\n";
+        else if (a == "--installer") installer = true;
+        else if (a == "--notarize" || a == "--sign-identity" || a == "--installer-identity" || a == "--notary-profile") {
+#ifndef __APPLE__
+            cerr << "Error: " << a << " is macOS only\n";
             return 1;
+#else
+            if (a == "--notarize") notarize = true;
+            else if (a == "--sign-identity") {
+                if (!needValue(i, a, signIdentity)) return 1;
+            } else if (a == "--installer-identity") {
+                if (!needValue(i, a, installerIdentity)) return 1;
+            } else if (!needValue(i, a, notaryProfile)) return 1;
 #endif
         }
         else if (a == "--web" || a == "--android" || a == "--ios") {
@@ -4020,9 +4078,20 @@ static int cmdDist(const vector<string>& args) {
     input.noBuild = noBuild;
     input.dryRun = dryRun;
     input.installer = installer;
+    input.notarize = notarize;
+    input.signIdentity = signIdentity;
+    input.installerIdentity = installerIdentity;
+    input.notaryProfile = notaryProfile;
     input.inheritOutput = true;
     input.init = init;
     if (stdinIsTty() && stdoutIsTty()) input.prompt = promptString;
+#ifdef __APPLE__
+    if (notarize) {
+        DistInterruptScope interrupts;
+        input.build.cancel = &interrupts.cancel;
+        return projectOps::dist(input, printProjectMessage).exitCode;
+    }
+#endif
     return projectOps::dist(input, printProjectMessage).exitCode;
 }
 
@@ -4136,7 +4205,7 @@ _trusscli() {
             esac
             local -a opts
             case "$words[2]" in
-                dist)   opts=('--release:Release build' '--archive:Also write a zip / tar.gz' '--installer:Also build an installer (setup.exe, pacman package or .deb)' '--zip:Also write a zip / tar.gz' '--no-build:Package the existing build' '--dry-run:List the package contents only' '--init:Write a dist.json template' '-o:Output folder' '--output:Output folder' '--app-name:App name' '--app-version:App version' '--app-author:App author' '-j:Parallel jobs' '--jobs:Parallel jobs' '--verbose:Full build output' '-p:Project path' '--path:Project path') ;;
+                dist)   opts=('--release:Release build' '--archive:Also write a zip / tar.gz' '--installer:Also build an installer (signed .pkg, setup.exe, pacman package or .deb)' '--notarize:Sign and notarize (macOS)' '--sign-identity:Developer ID Application identity' '--installer-identity:Developer ID Installer identity' '--notary-profile:Notary keychain profile' '--zip:Also write a zip / tar.gz' '--no-build:Package the existing build' '--dry-run:List the package contents only' '--init:Write a dist.json template' '-o:Output folder' '--output:Output folder' '--app-name:App name' '--app-version:App version' '--app-author:App author' '-j:Parallel jobs' '--jobs:Parallel jobs' '--verbose:Full build output' '-p:Project path' '--path:Project path') ;;
                 update) opts=('--verbose:Full configure output' '-p:Project path' '--path:Project path' '--web:Enable web' '--android:Enable android' '--ios:Enable ios' '--no-web:Disable web' '--no-android:Disable android' '--no-ios:Disable ios' '--graphics:Graphics backend' '--ide:IDE type' '--tc-root:TrussC root') ;;
                 build)  opts=('--web:Web build' '--android:Android build' '--ios:iOS build' '--debug:Debug build type' '--relwithdebinfo:RelWithDebInfo build type' '--release:Release build type' '--clean:Clean first' '--dry-run:Print cmake commands only' '--mcp:MCP development build' '--warnings:Enable -Wall -Wextra' '-j:Parallel jobs' '--jobs:Parallel jobs' '-p:Project path' '--path:Project path') ;;
                 run)    opts=('--web:Web' '--android:Android' '--ios:iOS' '--session:Display session' '--debug:Debug build type' '--relwithdebinfo:RelWithDebInfo build type' '--release:Release build type' '--mcp:MCP development build' '--warnings:Enable -Wall -Wextra' '-j:Parallel jobs' '--jobs:Parallel jobs' '-p:Project path' '--path:Project path') ;;
@@ -4236,7 +4305,7 @@ _trusscli() {
                 build)  COMPREPLY=($(compgen -W "--web --android --ios --debug --relwithdebinfo --release --clean --dry-run --mcp --warnings -j --jobs -p --path" -- "$cur")) ;;
                 run)    COMPREPLY=($(compgen -W "--web --android --ios --session --debug --relwithdebinfo --release --mcp --warnings -j --jobs -p --path" -- "$cur")) ;;
                 clean)  COMPREPLY=($(compgen -W "--all -p --path" -- "$cur")) ;;
-                dist)   COMPREPLY=($(compgen -W "--release --archive --zip --installer --no-build --dry-run --init -o --output --app-name --app-version --app-author -j --jobs --verbose -p --path" -- "$cur")) ;;
+                dist)   COMPREPLY=($(compgen -W "--release --archive --zip --installer --notarize --sign-identity --installer-identity --notary-profile --no-build --dry-run --init -o --output --app-name --app-version --app-author -j --jobs --verbose -p --path" -- "$cur")) ;;
             esac
             ;;
         info)
