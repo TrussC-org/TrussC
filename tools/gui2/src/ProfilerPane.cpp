@@ -45,6 +45,29 @@ static void segmented(const char* const* labels, int count, int& selected) {
     ImGui::PopStyleVar(3);
     ImGui::PopFont();
 }
+static float segmentedWidth(const char* const* labels, int count) {
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .9f);
+    float width = 0;
+    for (int i = 0; i < count; ++i) {
+        width += ImGui::CalcTextSize(text(labels[i])).x + ImGui::GetStyle().FramePadding.x * 2;
+    }
+    ImGui::PopFont();
+    return width;
+}
+static std::string shortModule(const std::string& path) {
+    std::string module = std::filesystem::path(path).filename().string();
+    const auto framework = path.find(".framework/");
+    if (framework != std::string::npos) {
+        const auto start = path.rfind('/', framework);
+        module = path.substr(start == std::string::npos ? 0 : start + 1, framework - (start == std::string::npos ? 0 : start + 1));
+    }
+    // "libsystem_m.dylib" -> "libsystem_m": the suffix adds width, not meaning.
+    const std::string dylib = ".dylib";
+    if (module.size() > dylib.size() && module.compare(module.size() - dylib.size(), dylib.size(), dylib) == 0) {
+        module.resize(module.size() - dylib.size());
+    }
+    return module;
+}
 void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, bool supportedTarget, const std::string& executable) {
     using namespace projectOps;
     if (!monitor || !supportedTarget) {
@@ -82,8 +105,10 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     if (running && profile.sampleHz && profile.seconds && profile.samples) snprintf(status, sizeof(status), text("profiler.status"), *profile.sampleHz, *profile.seconds, *profile.samples);
     else if (!running && profile.samples && *profile.samples > 0) snprintf(status, sizeof(status), "%s", text("profiler.stopped"));
     if (status[0]) {
-        const float x = ImGui::GetWindowContentRegionMax().x - ImGui::CalcTextSize(status).x;
-        if (x > ImGui::GetCursorPosX()) ImGui::SameLine(x);
+        const float end = ImGui::GetItemRectMax().x;
+        const float right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
+        const float width = ImGui::CalcTextSize(status).x;
+        if (end + ImGui::GetStyle().ItemSpacing.x + width <= right) ImGui::SameLine(right - width - ImGui::GetWindowPos().x);
         ImGui::TextDisabled("%s", status);
     }
     if (snapshot.state == MonitorSnapshot::State::Unavailable || snapshot.state == MonitorSnapshot::State::Exited) {
@@ -104,8 +129,9 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     }
     const char* views[] = {"profiler.nodes", "profiler.classes", "profiler.functions"};
     segmented(views, 3, state.view);
-    ImGui::SameLine();
     const char* phases[] = {"profiler.all", "profiler.update", "profiler.draw", "profiler.event", "profiler.gpu"};
+    const float right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
+    if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + segmentedWidth(phases, 5) <= right) ImGui::SameLine();
     ImGui::BeginDisabled(state.view == 2);
     segmented(phases, 5, state.phase);
     ImGui::EndDisabled();
@@ -113,34 +139,118 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     ImGui::Dummy(ImVec2(0, 8));
     if (profile.dropped.value_or(0) > 0 || profile.truncated.value_or(false)) ImGui::TextColored(theme().palette.warningText, "%s", text("profiler.dropped"));
     const char* columns[3][5] = {{"profiler.node", "profiler.total", "profiler.self", "profiler.percent", nullptr}, {"profiler.class", "profiler.count", "profiler.ms", "profiler.percent", "profiler.phases"}, {"profiler.function", "profiler.module", "profiler.self", "profiler.total", nullptr}};
-    const int count = state.view == 1 ? 5 : 4;
-    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(8, 4));
-    ImGui::PushStyleColor(ImGuiCol_TableHeaderBg, theme().palette.card);
-    ImGui::PushStyleColor(ImGuiCol_TableBorderLight, theme().palette.divider);
-    ImGui::PushID(state.view);
-    if (!ImGui::BeginTable("##profile-table", count, ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_Sortable | ImGuiTableFlags_NoSavedSettings, ImVec2(0, 0))) { ImGui::PopID(); ImGui::PopStyleColor(2); ImGui::PopStyleVar(); return; }
-    for (int i = 0; i < count; ++i) {
-        ImGuiTableColumnFlags flags = i == 0 ? ImGuiTableColumnFlags_WidthStretch : ImGuiTableColumnFlags_WidthFixed;
-        if ((state.view == 1 && i == 2) || (state.view == 2 && i == 2)) flags |= ImGuiTableColumnFlags_DefaultSort | ImGuiTableColumnFlags_PreferSortDescending;
-        ImGui::TableSetupColumn(text(columns[state.view][i]), flags, i == 0 ? 0 : (state.view == 1 && i == 4 ? 120 : 90));
-    }
-    ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.textDim);
-    ImGui::TableNextRow(ImGuiTableRowFlags_Headers);
-    for (int i = 0; i < count; ++i) {
-        ImGui::TableSetColumnIndex(i);
-        if (i > 0 && !(state.view == 2 && i == 1)) {
-            const float width = ImGui::CalcTextSize(text(columns[state.view][i])).x + ImGui::GetFontSize();
-            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (std::max)(0.0f, ImGui::GetContentRegionAvail().x - width));
-        }
-        ImGui::TableHeader(text(columns[state.view][i]));
-    }
-    ImGui::PopStyleColor();
     auto phaseSamples = [&](const ProfileRow& row) -> std::optional<double> {
         if (state.view == 2) return row.self;
         if (state.phase == 0) return row.self ? std::optional<double>((std::max)(0.0, *row.self - row.byPhase[5].value_or(0))) : std::nullopt;
         const int indices[] = {0, 1, 2, 3, 5};
         return row.byPhase[indices[state.phase]];
     };
+    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(8, 4));
+    const float padding = ImGui::GetStyle().CellPadding.x * 2;
+    float widths[5] = {};
+    const int logicalCount = state.view == 1 ? 5 : 4;
+    for (int i = 1; i < logicalCount; ++i) {
+        widths[i] = ImGui::CalcTextSize(text(columns[state.view][i])).x + ImGui::GetFontSize();
+    }
+    auto measure = [&](int column, const char* value) {
+        widths[column] = (std::max)(widths[column], ImGui::CalcTextSize(value).x);
+    };
+    auto measureNumber = [&](int column, std::optional<double> value, bool percentage) {
+        char buffer[64];
+        const auto number = percentage ? (value ? profilePercent(*value, profile.samples) : std::nullopt) : (value ? profileMilliseconds(*value, profile.sampleHz, profile.seconds, snapshot.averageFps) : std::nullopt);
+        if (number) snprintf(buffer, sizeof(buffer), percentage ? "%.1f%%" : "%.2f", *number);
+        else snprintf(buffer, sizeof(buffer), "--");
+        measure(column, buffer);
+    };
+    std::function<double(const ProfileRow&)> measureNode = [&](const ProfileRow& row) {
+        double total = phaseSamples(row).value_or(0);
+        for (const auto& child : row.children) total += measureNode(child);
+        measureNumber(1, total, false);
+        measureNumber(2, phaseSamples(row), false);
+        measureNumber(3, total, true);
+        return total;
+    };
+    if (state.view == 0) {
+        for (const auto& row : snapshot.profileTree) measureNode(row);
+    } else {
+        const auto& rows = state.view == 1 ? profile.classes : profile.functions;
+        for (const auto& row : rows) {
+            if (state.view == 1) {
+                char buffer[64];
+                if (row.instances) snprintf(buffer, sizeof(buffer), "%.0f", *row.instances);
+                else snprintf(buffer, sizeof(buffer), "--");
+                measure(1, buffer);
+                measureNumber(2, phaseSamples(row), false);
+                measureNumber(3, phaseSamples(row), true);
+            } else {
+                measure(1, shortModule(row.module).c_str());
+                // Long module names truncate so the function name keeps the room.
+                widths[1] = (std::min)(widths[1], 140.0f);
+                measureNumber(2, row.self, false);
+                measureNumber(3, row.total, false);
+            }
+        }
+    }
+    if (state.view != 2) {
+        double gpu = 0;
+        for (const auto& row : profile.classes) gpu += row.byPhase[5].value_or(0);
+        measureNumber(state.view == 0 ? 1 : 2, gpu, false);
+        if (state.view == 0) {
+            measureNumber(1, profile.unattributed, false);
+            measureNumber(2, gpu, false);
+        }
+        measureNumber(2, profile.unattributed, false);
+        measureNumber(3, gpu, true);
+        measureNumber(3, profile.unattributed, true);
+    }
+    bool visible[5] = {true, true, true, true, true};
+    auto requiredWidth = [&]() {
+        float width = 120 + padding;
+        for (int i = 1; i < logicalCount; ++i) {
+            if (visible[i]) width += widths[i] + padding;
+        }
+        return width;
+    };
+    // Leave room for the vertical scrollbar so the columns never overflow sideways.
+    const float tableWidth = ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ScrollbarSize;
+    if (requiredWidth() > tableWidth) visible[state.view == 1 ? 4 : state.view == 0 ? 2 : 1] = false;
+    if (state.view == 1 && requiredWidth() > tableWidth) visible[1] = false;
+    int displayToLogical[5] = {};
+    int count = 0;
+    for (int i = 0; i < logicalCount; ++i) {
+        if (visible[i]) displayToLogical[count++] = i;
+    }
+    ImGui::PushStyleColor(ImGuiCol_TableHeaderBg, theme().palette.card);
+    ImGui::PushStyleColor(ImGuiCol_TableBorderLight, theme().palette.divider);
+    ImGui::PushID(state.view);
+    // Scroll sideways only when even the trimmed columns don't fit.
+    const bool scrollX = requiredWidth() > tableWidth;
+    ImGuiTableFlags tableFlags = ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_Sortable | ImGuiTableFlags_NoSavedSettings;
+    if (scrollX) tableFlags |= ImGuiTableFlags_ScrollX;
+    if (!ImGui::BeginTable("##profile-table", count, tableFlags, ImVec2(0, 0), scrollX ? requiredWidth() : 0.0f)) {
+        ImGui::PopID();
+        ImGui::PopStyleColor(2);
+        ImGui::PopStyleVar();
+        return;
+    }
+    for (int i = 0; i < count; ++i) {
+        const int logical = displayToLogical[i];
+        ImGuiTableColumnFlags flags = logical == 0 ? ImGuiTableColumnFlags_WidthStretch : ImGuiTableColumnFlags_WidthFixed;
+        if ((state.view == 1 && logical == 2) || (state.view == 2 && logical == 2)) flags |= ImGuiTableColumnFlags_DefaultSort | ImGuiTableColumnFlags_PreferSortDescending;
+        ImGui::TableSetupColumn(text(columns[state.view][logical]), flags, logical == 0 ? 0 : widths[logical]);
+    }
+    ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.textDim);
+    ImGui::TableNextRow(ImGuiTableRowFlags_Headers);
+    for (int i = 0; i < count; ++i) {
+        const int logical = displayToLogical[i];
+        ImGui::TableSetColumnIndex(i);
+        if (logical > 0 && !(state.view == 2 && logical == 1)) {
+            const float width = ImGui::CalcTextSize(text(columns[state.view][logical])).x + ImGui::GetFontSize();
+            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (std::max)(0.0f, ImGui::GetContentRegionAvail().x - width));
+        }
+        ImGui::TableHeader(text(columns[state.view][logical]));
+    }
+    ImGui::PopStyleColor();
     double maximum = 0;
     if (state.view == 1) {
         for (const auto& row : profile.classes) maximum = (std::max)(maximum, phaseSamples(row).value_or(0));
@@ -194,13 +304,19 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
             ImGui::TableNextColumn();
             ImGui::PushID(row.id.c_str());
             if (hottest && depth < 3) ImGui::SetNextItemOpen(true, ImGuiCond_Once);
-            const bool open = ImGui::TreeNodeEx((row.type + " #" + row.id).c_str(), row.children.empty() ? ImGuiTreeNodeFlags_Leaf : 0);
+            const std::string nodeTitle = row.type + " #" + row.id;
+            const bool truncated = ImGui::CalcTextSize(nodeTitle.c_str()).x + ImGui::GetTreeNodeToLabelSpacing() > ImGui::GetContentRegionAvail().x;
+            const bool open = ImGui::TreeNodeEx(nodeTitle.c_str(), row.children.empty() ? ImGuiTreeNodeFlags_Leaf : 0);
+            if (truncated && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", nodeTitle.c_str());
             if (ImGui::IsItemClicked()) { state.selected = row.id; monitor->selectProfileNode(row.id); }
             if (state.selected == row.id) ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, ImGui::GetColorU32(theme().palette.accentHovered));
             const auto total = std::optional<double>(phaseTotal(row));
             const auto self = phaseSamples(row);
             ImGui::TableNextColumn(); numeric(total, true);
-            ImGui::TableNextColumn(); numeric(self);
+            if (visible[2]) {
+                ImGui::TableNextColumn();
+                numeric(self);
+            }
             ImGui::TableNextColumn(); percent(total);
             if (open) {
                 auto children = row.children;
@@ -219,7 +335,10 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
             ImGui::TableNextColumn(); ImGui::TextDisabled("%s", text("profiler.gpu_row"));
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", text("profiler.gpu_tip"));
             ImGui::TableNextColumn(); numeric(gpu);
-            ImGui::TableNextColumn(); numeric(gpu);
+            if (visible[2]) {
+                ImGui::TableNextColumn();
+                numeric(gpu);
+            }
             ImGui::TableNextColumn(); percent(gpu);
             ImGui::PopStyleColor();
         }
@@ -228,7 +347,10 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
             ImGui::TableNextColumn(); ImGui::TextDisabled("%s", text("profiler.no_node"));
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", text("profiler.no_node_tip"));
             ImGui::TableNextColumn(); numeric(profile.unattributed);
-            ImGui::TableNextColumn(); numeric(profile.unattributed);
+            if (visible[2]) {
+                ImGui::TableNextColumn();
+                numeric(profile.unattributed);
+            }
             ImGui::TableNextColumn(); percent(profile.unattributed);
         }
     } else {
@@ -236,19 +358,20 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         auto rows = view == 1 ? profile.classes : profile.functions;
         if (auto* sort = ImGui::TableGetSortSpecs(); sort && sort->SpecsCount) {
             const auto spec = sort->Specs[0];
+            const int sortColumn = displayToLogical[spec.ColumnIndex];
             std::stable_sort(rows.begin(), rows.end(), [&](const ProfileRow& a, const ProfileRow& b) {
                 int comparison = 0;
-                if (spec.ColumnIndex == 0) comparison = (view == 1 ? a.type : a.name).compare(view == 1 ? b.type : b.name);
-                else if (view == 2 && spec.ColumnIndex == 1) comparison = a.module.compare(b.module);
+                if (sortColumn == 0) comparison = (view == 1 ? a.type : a.name).compare(view == 1 ? b.type : b.name);
+                else if (view == 2 && sortColumn == 1) comparison = a.module.compare(b.module);
                 else {
                     auto value = [&](const ProfileRow& row) {
-                        if (view == 1 && spec.ColumnIndex == 1) return row.instances.value_or(-1);
-                        if (view == 2 && spec.ColumnIndex == 3) return row.total.value_or(-1);
+                        if (view == 1 && sortColumn == 1) return row.instances.value_or(-1);
+                        if (view == 2 && sortColumn == 3) return row.total.value_or(-1);
                         return phaseSamples(row).value_or(-1);
                     };
                     comparison = value(a) < value(b) ? -1 : value(a) > value(b) ? 1 : 0;
                 }
-                if (comparison == 0 && view == 2 && spec.ColumnIndex == 2) comparison = a.total.value_or(0) < b.total.value_or(0) ? -1 : a.total.value_or(0) > b.total.value_or(0) ? 1 : 0;
+                if (comparison == 0 && view == 2 && sortColumn == 2) comparison = a.total.value_or(0) < b.total.value_or(0) ? -1 : a.total.value_or(0) > b.total.value_or(0) ? 1 : 0;
                 return spec.SortDirection == ImGuiSortDirection_Descending ? comparison > 0 : comparison < 0;
             });
         }
@@ -256,11 +379,12 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         for (const auto& row : rows) {
             if (view == 2 && shown++ >= 50) break;
             ImGui::TableNextRow();
-            const bool dim = view == 2 && std::filesystem::path(row.module).filename().string() != executable;
+            const bool dim = view == 2 && (std::filesystem::path(row.module).filename().string() != executable || row.name.rfind("[stub] ", 0) == 0);
             if (dim) ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.textDim);
             ImGui::TableNextColumn();
             std::string title = view == 1 ? row.type : row.name;
-            if (view == 2 && !title.empty() && title[0] == '/') title = std::filesystem::path(row.module).filename().string() + " + " + row.address;
+            if (view == 2 && title.empty()) title = std::filesystem::path(row.module).filename().string() + " + " + row.address;
+            const std::string fullTitle = title;
             const float available = ImGui::GetContentRegionAvail().x;
             const bool truncated = ImGui::CalcTextSize(title.c_str()).x > available;
             if (truncated) {
@@ -271,23 +395,29 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
                 if (view == 1) { state.typeFilter = row.type; state.view = 0; }
                 else ImGui::SetClipboardText(row.name.c_str());
             }
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", (view == 1 ? row.type : row.name).c_str());
-            ImGui::TableNextColumn();
-            if (view == 1) { char countText[32]; if (row.instances) snprintf(countText, sizeof(countText), "%.0f", *row.instances); else snprintf(countText, sizeof(countText), "--"); ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (std::max)(0.0f, ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(countText).x)); ImGui::TextUnformatted(countText); if (row.instances && ImGui::IsItemHovered()) ImGui::SetTooltip(text("profiler.samples"), row.self.value_or(0)); }
-            else {
-                std::string module = std::filesystem::path(row.module).filename().string();
-                const auto framework = row.module.find(".framework/");
-                if (framework != std::string::npos) {
-                    const auto start = row.module.rfind('/', framework);
-                    module = row.module.substr(start == std::string::npos ? 0 : start + 1, framework - (start == std::string::npos ? 0 : start + 1));
+            if (ImGui::IsItemHovered() && (truncated || view == 2)) {
+                if (view == 2) ImGui::SetTooltip("%s\n%s", fullTitle.c_str(), row.module.c_str());
+                else ImGui::SetTooltip("%s", fullTitle.c_str());
+            }
+            if (visible[1]) {
+                ImGui::TableNextColumn();
+                if (view == 1) {
+                    char countText[32];
+                    if (row.instances) snprintf(countText, sizeof(countText), "%.0f", *row.instances);
+                    else snprintf(countText, sizeof(countText), "--");
+                    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (std::max)(0.0f, ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(countText).x));
+                    ImGui::TextUnformatted(countText);
+                    if (row.instances && ImGui::IsItemHovered()) ImGui::SetTooltip(text("profiler.samples"), row.self.value_or(0));
+                } else {
+                    const std::string module = shortModule(row.module);
+                    ImGui::TextUnformatted(module.c_str());
+                    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", row.module.c_str());
                 }
-                ImGui::TextUnformatted(module.c_str());
-                if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", row.module.c_str());
             }
             ImGui::TableNextColumn(); numeric(phaseSamples(row), view == 1);
             ImGui::TableNextColumn();
             if (view == 1) percent(phaseSamples(row)); else numeric(row.total);
-            if (view == 1) {
+            if (view == 1 && visible[4]) {
                 ImGui::TableNextColumn();
                 const int indices[] = {1, 2, 3, 5};
                 const ImVec4 colors[] = {theme().palette.accent, theme().palette.warningText, theme().palette.failure, theme().palette.textDim};
@@ -313,7 +443,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
             ImGui::TableNextRow();
             ImGui::TableNextColumn(); ImGui::TextDisabled("%s", text("profiler.gpu_row"));
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", text("profiler.gpu_tip"));
-            ImGui::TableNextColumn();
+            if (visible[1]) ImGui::TableNextColumn();
             ImGui::TableNextColumn(); numeric(gpu);
             ImGui::TableNextColumn(); percent(gpu);
             ImGui::PopStyleColor();
@@ -324,7 +454,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
             ImGui::TableNextRow();
             ImGui::TableNextColumn(); ImGui::TextDisabled("%s", text("profiler.no_node"));
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", text("profiler.no_node_tip"));
-            ImGui::TableNextColumn();
+            if (visible[1]) ImGui::TableNextColumn();
             ImGui::TableNextColumn(); numeric(profile.unattributed);
             ImGui::TableNextColumn(); percent(profile.unattributed);
             ImGui::PopStyleColor();
