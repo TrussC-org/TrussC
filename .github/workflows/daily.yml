@@ -222,6 +222,11 @@ jobs:
         shell: bash
         run: |
           if [ "$RUNNER_OS" != "Windows" ]; then unset VERBOSE; fi
+          if [ "${{ matrix.launcher }}" = "sccache" ]; then
+            # sccache can't cache /Yc or /Yu, and the sweep builds core once per example.
+            echo 'set(CMAKE_DISABLE_PRECOMPILE_HEADERS ON CACHE BOOL "" FORCE)' > "$RUNNER_TEMP/daily-no-pch.cmake"
+            export CMAKE_TOOLCHAIN_FILE="$RUNNER_TEMP/daily-no-pch.cmake"
+          fi
           python3 .github/scripts/check_build_warnings.py --capture-builds "$RUNNER_TEMP/daily_examples_native.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
           chmod +x examples/build_all.py
           ./examples/build_all.py --verbose --exclude-addons tcxBox2d
