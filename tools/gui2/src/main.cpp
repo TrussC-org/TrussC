@@ -583,6 +583,9 @@ class HubApp : public App {
     std::future<std::string> openLog;
     std::future<projectOps::Result> operation; // Join before releasing its handle/log state.
     std::string createdPath;
+    bool duplicateOperation = false;
+    std::optional<std::pair<fs::path, std::string>> selectionDiagnostic;
+    std::string inlineStatus;
     bool graphicsUpdate = false, graphicsSdkWarning = false;
     std::string driftRevision;
     const bool androidHome = hasSetupEnvironment("ANDROID_HOME");
@@ -796,6 +799,7 @@ class HubApp : public App {
             ++logRevision;
         }
         project = std::move(selected);
+        inlineStatus.clear();
         adbAvailable = result.adb;
         picker = false;
         versionInputOpen = false;
@@ -813,6 +817,13 @@ class HubApp : public App {
             hubDiagnostic += message;
         }
         hubWarning = true;
+        if (selectionDiagnostic && selectionDiagnostic->first == result.path) {
+            if (!hubDiagnostic.empty()) hubDiagnostic += "\n";
+            hubDiagnostic += selectionDiagnostic->second;
+            log(selectionDiagnostic->second);
+            hubWarning = false;
+        }
+        selectionDiagnostic.reset();
         mcp = true;
         if (preferences.contains("monitor") && preferences["monitor"].is_object()) {
             auto saved = preferences["monitor"].find(project.path);
@@ -904,7 +915,9 @@ class HubApp : public App {
                     input.destinationPath = pathToUtf8(result.filePath);
                     input.executablePath = getExecutablePath();
                     input.keepSettings = true;
-                    createdPath = input.destinationPath;
+                    duplicateOperation = true;
+                    monitor = false;
+                    createdPath = fs::exists(result.filePath) ? std::string{} : input.destinationPath;
                     status = text("project.duplicating");
                     cancel = std::make_unique<projectOps::CancelHandle>();
                     start([this, input] { return projectOps::copyProject(input, callback(), cancel.get()); }, Presentation::Inline);
@@ -918,7 +931,7 @@ class HubApp : public App {
         if (loadingProject()) return;
         redraw();
         inlineOperation = presentation == Presentation::Inline;
-        if (inlineOperation) activeTarget = Target::Native;
+        inlineStatus.clear();
         failed = false;
         updateAdvice = {};
         forceDeclined = false;
@@ -1709,6 +1722,9 @@ class HubApp : public App {
         }
         ImGui::PopStyleVar();
         if (!inMonitor) hubMessage();
+        if (!inMonitor && !operation.valid() && !inlineStatus.empty()) {
+            ImGui::TextColored(theme().palette.textDim, "%s", inlineStatus.c_str());
+        }
         if (!inMonitor && !operation.valid() && !lastStatus.empty()) {
             ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .8f);
             ImGui::TextColored(theme().palette.textDim, "%s", text(lastWasBuild && lastTarget != Target::Native ? "hub.last_build" : "hub.last_run"));
@@ -2857,7 +2873,7 @@ public:
             projectHub::fitWindowToWorkArea();
             projectHub::setWindowAppearance(!theme().palette.light);
         }
-        if (operation.valid() && cancel && !cancel->stopRequested()) {
+        if (operation.valid() && !inlineOperation && cancel && !cancel->stopRequested()) {
             std::lock_guard<std::mutex> lock(logMutex);
             switch (phase) {
                 case projectOps::OperationPhase::Configuring: status = text(activeTarget == Target::Web ? "monitor.building" : "monitor.configuring"); break;
@@ -2916,11 +2932,15 @@ public:
                 if (runStarted) runSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - *runStarted).count();
             }
             log(std::string(text("monitor.exit_code")) + std::to_string(result.exitCode));
-            failureMessage = result.failureReason;
+            if (!inlineOperation) failureMessage = result.failureReason;
             if (result.stopped) status = text("monitor.stopped");
             else if (!result.success) error(result.failureReason);
             else status = text(result.builtOnly || activeTarget == Target::Ios ? "monitor.built" : buildOnlyResult ? "hub.built" : "monitor.finished");
-            if (result.success && (result.builtOnly || activeTarget == Target::Ios)) completionMessage = result.message;
+            if (inlineOperation && wasCleanOperation) {
+                inlineStatus = result.success ? result.message : result.failureReason;
+                status = inlineStatus;
+            }
+            if (!inlineOperation && result.success && (result.builtOnly || activeTarget == Target::Ios)) completionMessage = result.message;
             if (!inlineOperation) {
                 lastStatus = result.stopped ? text("monitor.stopped") : !result.success ? text("monitor.failed") :
                     text(result.builtOnly || activeTarget == Target::Ios || buildOnlyResult ? "hub.last_built" : "monitor.finished");
@@ -2932,10 +2952,6 @@ public:
                 // Match the run card: app time when the app ran, otherwise the whole operation (build only).
                 lastSeconds = runStarted ? runSeconds
                     : std::chrono::duration<double>(std::chrono::steady_clock::now() - operationStarted).count();
-            }
-            if (inlineOperation && !wasCleanOperation && !result.success && !result.stopped) {
-                lastMonitorStatus = status;
-                lastFailed = true;
             }
             updateAdvice = result.updateAdvice;
             cancel.reset();
@@ -2974,12 +2990,16 @@ public:
             }
             if (!createdPath.empty()) {
                 auto path = std::exchange(createdPath, {});
-                if (result.success) {
+                std::error_code destinationError;
+                const bool copied = duplicateOperation && fs::is_directory(utf8ToPath(path), destinationError);
+                if (result.success || copied) {
+                    if (!result.success) selectionDiagnostic = std::make_pair(utf8ToPath(path), result.failureReason);
                     preferences["projectParent"] = pathToUtf8(utf8ToPath(path).parent_path());
                     savePreferences();
                     select(utf8ToPath(path));
                 }
             }
+            duplicateOperation = false;
             buildOnlyResult = false;
             inlineOperation = false;
         }

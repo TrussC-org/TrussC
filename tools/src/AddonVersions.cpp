@@ -146,7 +146,7 @@ static void checkRange(const std::string& name, std::string selected, const std:
     else if (!accepted) projectOps::diagnostic(name + " requires TrussC " + range + "; project selects " + selected, projectOps::MessageKind::Warning);
 }
 
-Paths resolve(const fs::path& project, const fs::path& trussc, bool fetch, const Lookup& lookup, const std::vector<std::string>* selection, std::vector<std::string>* missing, bool inspect, bool fetchDependencies) {
+Paths resolve(const fs::path& project, const fs::path& trussc, bool fetch, const Lookup& lookup, const std::vector<std::string>* selection, std::vector<std::string>* missing, bool inspect, bool fetchDependencies, bool updating) {
     size_t graphWork = 0;
     auto countWork = [&] {
         // Bound (untrusted dependency graph): cap total nodes and edges at 4096.
@@ -255,7 +255,7 @@ Paths resolve(const fs::path& project, const fs::path& trussc, bool fetch, const
                 if (std::find(missing->begin(), missing->end(), selection) == missing->end()) missing->push_back(selection);
                 continue; // Confirmed update can resolve ownership using the registry.
             }
-            if (owner.empty()) throw std::runtime_error("unknown owner for addon " + spec.name + "; qualify owner/name or run `trusscli update`");
+            if (owner.empty()) throw std::runtime_error("unknown owner for addon " + spec.name + (fetch || updating ? "; qualify it as owner/name in addons.make" : "; qualify owner/name or run `trusscli update`"));
             auto versionSpec = trusscVersion::parse(owner + "/" + spec.name + "@" + (spec.ref.empty() ? "HEAD" : spec.ref));
             // Dependency manifests retain their author's short ref. Builds use
             // the full ID saved by update, without resolving that prefix again.

@@ -143,7 +143,7 @@ static string addonOwnerFromURL(const string& url) {
 
 addonVersions::Paths resolveAddons(const string& project, const string& root,
     bool fetch, const addonVersions::Lookup& lookup, const vector<string>* selection, vector<string>* missing,
-    bool inspect, bool fetchDependencies) {
+    bool inspect, bool fetchDependencies, bool updating) {
     return addonVersions::resolve(project, root, fetch, [&](const addonVersions::Spec& spec, bool mayFetch) {
         addonVersions::Source source;
         // Installed metadata identifies external sources even without a registry.
@@ -166,7 +166,7 @@ addonVersions::Paths resolveAddons(const string& project, const string& root,
         if (lookup) source = lookup(spec, mayFetch);
         if (source.owner.empty()) source.owner = addonOwnerFromURL(source.url);
         return source;
-    }, selection, missing, inspect, fetchDependencies);
+    }, selection, missing, inspect, fetchDependencies, updating);
 }
 
 string detectTcRoot(const fs::path& executablePath) {
@@ -616,9 +616,12 @@ Result copyProject(const CopyInput& input, const LogCallback& log, CancelHandle*
                  << (requestedAddons.size() == 1 ? "" : "s") << ")\n"
                  << "  IDE files for: " << ideStr << "\n";
             if (!missingAddons.empty()) {
-                cout << "\n(dry run) Warning: these addons are referenced by the source "
-                     << "but not present under " << tcRoot << "/addons/:\n";
-                for (const string& m : missingAddons) cout << "  " << m << "\n";
+                ostringstream warning;
+                warning << "\n(dry run) Warning: these addons are referenced by the source "
+                        << "but not present under " << tcRoot << "/addons/:";
+                for (const string& name : missingAddons) warning << " " << name;
+                warning << "\n";
+                cout << warning.str();
             }
             return 0;
         }
@@ -645,11 +648,13 @@ Result copyProject(const CopyInput& input, const LogCallback& log, CancelHandle*
         }
 
         if (!missingAddons.empty()) {
-            cerr << "Warning: these addons are referenced by the source but not "
-                 << "present under " << tcRoot << "/addons/:\n";
-            for (const string& m : missingAddons) cerr << "  " << m << "\n";
-            cerr << "They were preserved in addons.make. CMake configure will fail "
-                 << "until you clone them (e.g. `trusscli addon clone <name>`).\n";
+            ostringstream warning;
+            warning << "Warning: these addons are referenced by the source but not "
+                    << "present under " << tcRoot << "/addons/:";
+            for (const string& name : missingAddons) warning << " " << name;
+            warning << "\nThey were preserved in addons.make. CMake configure will fail "
+                    << "until you clone them (e.g. `trusscli addon clone <name>`).\n";
+            cerr << warning.str();
         }
 
         // Seed source selections before regeneration resolves addons and configures.
@@ -678,6 +683,7 @@ Result copyProject(const CopyInput& input, const LogCallback& log, CancelHandle*
         gen.setLogCallback([&](const string& msg) { cout << msg << endl; });
         string err = gen.update(dstPath.string());
         if (!err.empty()) {
+            cerr << "Error: " << err << "\n";
             if (!missingAddons.empty()) {
                 cerr << "Note: regen failed, likely due to missing addons above. "
                      << "Files are still at " << dstPath.string() << ". "
@@ -685,7 +691,6 @@ Result copyProject(const CopyInput& input, const LogCallback& log, CancelHandle*
                      << dstPath.string() << "`.\n";
                 return input.keepSettings ? 1 : 0;
             }
-            cerr << "Error: " << err << "\n";
             return 1;
         }
 
@@ -849,7 +854,7 @@ Result update(const UpdateInput& input, const LogCallback& callback) {
                 result.failureReason = "could not detect TrussC root. Use --tc-root <path> or set TRUSSC_DIR.";
                 return result;
             }
-            auto paths = resolveAddons(projectPath, tcRoot, input.fetchVersion, input.addonLookup);
+            auto paths = resolveAddons(projectPath, tcRoot, input.fetchVersion, input.addonLookup, nullptr, nullptr, false, true, true);
             if (input.fetchVersion) {
                 auto selected = readProjectAddons(projectPath);
                 if (expandAddonPins(selected, paths)) writeAddonsMake(projectPath, selected);
@@ -948,7 +953,7 @@ Result clean(const UpdateInput& input, bool all, const LogCallback& log, CancelH
     }
 
     if (removed == 0 && removedScripts == 0) {
-        emit("Nothing to clean.\n", MessageKind::Output);
+        result.message = "Nothing to clean.";
     } else {
         string what;
         if (removed > 0) {
@@ -958,8 +963,9 @@ Result clean(const UpdateInput& input, bool all, const LogCallback& log, CancelH
             if (!what.empty()) what += " and ";
             what += to_string(removedScripts) + " build script" + (removedScripts == 1 ? "" : "s");
         }
-        emit("Cleaned " + what + ".\n", MessageKind::Output);
+        result.message = "Cleaned " + what + ".";
     }
+    emit(result.message + "\n", MessageKind::Output);
     result.success = true;
     result.exitCode = 0;
     return result;

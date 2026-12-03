@@ -8,6 +8,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <nlohmann/json.hpp>
@@ -36,8 +37,14 @@ inline void storeNativeBuildType(const filesystem::path& projectPath, const stri
         throw invalid_argument("Unknown build type: " + buildType);
     }
     const auto path = projectPath / "CMakePresets.json";
-    ifstream file(path, ios::binary);
-    auto updated = nlohmann::json::parse(file);
+    string contents;
+    {
+        ifstream file(path, ios::binary);
+        ostringstream buffer;
+        buffer << file.rdbuf();
+        contents = buffer.str();
+    }
+    auto updated = nlohmann::json::parse(contents);
     if (!updated.is_object()) throw runtime_error("CMakePresets.json is not an object");
     if (!updated["vendor"].is_object()) updated["vendor"] = nlohmann::json::object();
     if (!updated["vendor"]["trussc"].is_object()) updated["vendor"]["trussc"] = nlohmann::json::object();

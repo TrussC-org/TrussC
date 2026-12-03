@@ -22,7 +22,7 @@ struct Paths : std::map<std::string, std::string> {
 // retains strict validation. specs/requiredBy share the resolver's chosen graph.
 Paths resolve(const std::filesystem::path& project, const std::filesystem::path& trussc,
               bool fetch, const Lookup& lookup, const std::vector<std::string>* selection = nullptr,
-              std::vector<std::string>* missing = nullptr, bool inspect = false, bool fetchDependencies = true);
+              std::vector<std::string>* missing = nullptr, bool inspect = false, bool fetchDependencies = true, bool updating = false);
 void setLocal(const std::filesystem::path& project, const std::string& name, const std::string& path);
 void saveResolved(const std::filesystem::path& project, const Paths& paths);
 }

@@ -56,6 +56,15 @@ int main(int argc, char** argv) {
                 report["timedOut"] = process.timedOut;
                 result.success = process.exitCode == 0;
             } else if (mode == "clean") result = projectOps::clean(input, true);
+            else if (mode == "unknown-update" || mode == "unknown-build") {
+                input.fetchVersion = false;
+                input.addonLookup = [](const addonVersions::Spec&, bool) { return addonVersions::Source{}; };
+                if (mode == "unknown-update") result = projectOps::update(input);
+                else {
+                    try { projectOps::resolveAddons(input.projectPath, input.tcRoot, false, input.addonLookup); }
+                    catch (const std::exception& error) { result.failureReason = error.what(); }
+                }
+            }
             else if (mode == "pull" && argc == 5) result = projectOps::pullAddon(input.tcRoot, argv[4]);
             else if (mode == "refresh-registry") result = projectOps::refreshRegistry();
             else if (mode == "ref" && argc == 6) result = projectOps::setAddonRef(input, argv[4], argv[5]);
@@ -71,6 +80,7 @@ int main(int argc, char** argv) {
             } else return 2;
             report["success"] = result.success;
             report["error"] = result.failureReason;
+            report["message"] = result.message;
             report["logs"] = result.logLines;
         }
         std::cout << report.dump() << '\n';

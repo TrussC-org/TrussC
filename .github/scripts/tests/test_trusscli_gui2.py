@@ -124,8 +124,11 @@ int main(int argc, char** argv) {
         if (mode != "copy-local") input.tcRoot = argv[2];
         input.keepSettings = true;
         input.noGit = mode != "copy";
-        auto result = projectOps::copyProject(input);
-        std::cout << tc::Json{{"success", result.success}, {"error", result.failureReason}};
+        std::vector<std::string> logs;
+        auto result = projectOps::copyProject(input, [&](const std::string& message, projectOps::MessageKind) {
+            logs.push_back(message);
+        });
+        std::cout << tc::Json{{"success", result.success}, {"error", result.failureReason}, {"logs", logs}};
     } else if (mode == "store-type") {
         trusscliBuild::storeNativeBuildType(argv[3], argv[2]);
         auto state = readPresetState(argv[3]);
@@ -246,6 +249,24 @@ int main(int argc, char** argv) {
         self.assertFalse(result["success"])
         self.assertIn("already exists", result["error"])
         self.assertEqual(self.snapshot(), before)
+
+    def test_copy_regeneration_failure_keeps_files_and_names_missing_addons(self):
+        destination = self.prepare_copy_source()
+        (self.project / "addons.make").write_text("tcxMissingOne\ntcxMissingTwo\n", encoding="utf-8")
+        presets = self.project / "CMakePresets.json"
+        data = json.loads(presets.read_text(encoding="utf-8"))
+        data["configurePresets"] = []
+        presets.write_text(json.dumps(data), encoding="utf-8")
+        (self.framework / "core/cmake/trussc_app.cmake").write_text(
+            'message(FATAL_ERROR "addon resolution fixture failure")\n', encoding="utf-8")
+        result = self.call("copy-skip-list")
+        self.assertFalse(result["success"], result)
+        self.assertTrue((destination / "src/tcApp.cpp").exists())
+        warning = next(message for message in result["logs"] if message.startswith("Warning:"))
+        self.assertIn("tcxMissingOne", warning.splitlines()[0])
+        self.assertIn("tcxMissingTwo", warning.splitlines()[0])
+        self.assertIn("CMake configure failed", result["error"])
+        self.assertNotIn("Warning:", result["error"])
 
     @unittest.skipUnless(shutil.which("git"), "requires git")
     def test_copy_git_respects_ignore_and_keeps_tracked_and_untracked(self):
@@ -387,6 +408,54 @@ class OpenCommand(unittest.TestCase):
                 result = subprocess.run([cli, "open", *args], capture_output=True, text=True)
                 self.assertEqual(result.returncode, 1)
                 self.assertIn(expected, result.stdout + result.stderr)
+
+
+
+
+class WindowsRegressionStructure(unittest.TestCase):
+    def test_build_type_reader_is_scoped_before_replacement(self):
+        source = (ROOT / "tools/src/BuildPreferences.h").read_text(encoding="utf-8")
+        helper = source.split("inline void storeNativeBuildType(", 1)[1].split("// The --parallel", 1)[0]
+        # Require a separate lexical scope: the reader dies before parsing or writing.
+        self.assertIn('    {\n        ifstream file(path, ios::binary);', helper)
+        self.assertIn('        contents = buffer.str();\n    }\n    auto updated = nlohmann::json::parse(contents);', helper)
+        self.assertLess(helper.index('json::parse(contents)'), helper.index('writeGeneratedFile(path,'))
+
+    def test_explicit_output_directory_overrides_per_config_defaults(self):
+        with tempfile.TemporaryDirectory(prefix="hub-cmake-output-") as temporary:
+            base = Path(temporary)
+            source = base / "tools"
+            (source / "src").mkdir(parents=True)
+            (source / "gui2/src").mkdir(parents=True)
+            for name in ("src/main.cpp", "gui2/src/main.cpp", "src/Hub.rc"):
+                (source / name).touch()
+            shutil.copyfile(ROOT / "tools/CMakeLists.txt", source / "CMakeLists.txt")
+            core = base / "core"
+            (core / "cmake").mkdir(parents=True)
+            (core / "cmake/trussc_app.cmake").write_text('''
+macro(trussc_app)
+    add_executable(trusscli src/main.cpp)
+    set_target_properties(trusscli PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bin")
+    foreach(config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL CUSTOM)
+        set_target_properties(trusscli PROPERTIES RUNTIME_OUTPUT_DIRECTORY_${config} "${CMAKE_CURRENT_SOURCE_DIR}/bin")
+    endforeach()
+    file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/output.txt" CONTENT "$<TARGET_FILE_DIR:trusscli>")
+endmacro()
+''', encoding="utf-8")
+            for build_type, flags, expected in (
+                ("Release", [], source / "bin"),
+                ("Release", [f"-DCMAKE_RUNTIME_OUTPUT_DIRECTORY={base / 'general'}"], base / "general"),
+                ("Release", [f"-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE={base / 'release'}"], base / "release"),
+                ("Custom", [f"-DCMAKE_RUNTIME_OUTPUT_DIRECTORY={base / 'general'}",
+                            f"-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_CUSTOM={base / 'custom'}"], base / "custom"),
+            ):
+                with self.subTest(build_type=build_type, flags=flags):
+                    build = base / f"build-{len(list(base.glob('build-*')))}"
+                    completed = subprocess.run(["cmake", "-S", str(source), "-B", str(build),
+                                                f"-DCMAKE_BUILD_TYPE={build_type}", *flags],
+                                               capture_output=True, text=True)
+                    self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+                    self.assertEqual(Path((build / "output.txt").read_text()), expected)
 
 
 if __name__ == "__main__":

@@ -9,9 +9,12 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "FileDescription", "TrussC Hub\0"
-            VALUE "ProductName", "TrussC Hub\0"
-            VALUE "OriginalFilename", "trusscli.exe\0"
+            VALUE "FileDescription", "TrussC Hub"
+            VALUE "ProductName", "TrussC Hub"
+            VALUE "FileVersion", "1.0.0.0"
+            VALUE "ProductVersion", "1.0.0.0"
+            VALUE "LegalCopyright", "Copyright (c) 2024-2025 tettou771 <tettou771@gmail.com>"
+            VALUE "OriginalFilename", "trusscli.exe"
         END
     END
     BLOCK "VarFileInfo"

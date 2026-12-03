@@ -57,11 +57,20 @@ set_source_files_properties(src/main.cpp PROPERTIES COMPILE_DEFINITIONS
     "TRUSSCLI_VERSION=\"${TRUSSCLI_VERSION_STR}\";TRUSSCLI_BUILD_DATE=\"${TRUSSCLI_BUILD_DATE_STR}\";TRUSSCLI_SOURCE_ID=\"${TRUSSCLI_SOURCE_ID_STR}\"")
 
 # Allow callers to place build output outside the source tree.
-foreach(prop RUNTIME_OUTPUT_DIRECTORY RUNTIME_OUTPUT_DIRECTORY_RELEASE
-             RUNTIME_OUTPUT_DIRECTORY_DEBUG RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO
-             RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL)
+if(DEFINED CMAKE_RUNTIME_OUTPUT_DIRECTORY)
+    set_target_properties(trusscli PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
+endif()
+set(output_configs ${CMAKE_CONFIGURATION_TYPES} Debug Release RelWithDebInfo MinSizeRel ${CMAKE_BUILD_TYPE})
+list(REMOVE_DUPLICATES output_configs)
+foreach(config IN LISTS output_configs)
+    string(TOUPPER "${config}" config_upper)
+    set(prop "RUNTIME_OUTPUT_DIRECTORY_${config_upper}")
     if(DEFINED CMAKE_${prop})
         set_target_properties(trusscli PROPERTIES ${prop} "${CMAKE_${prop}}")
+    elseif(DEFINED CMAKE_RUNTIME_OUTPUT_DIRECTORY)
+        # Drop trussc_app's per-config default so the caller's general path wins.
+        set_property(TARGET trusscli PROPERTY ${prop})
     endif()
 endforeach()
 if(APPLE)

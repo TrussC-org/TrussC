@@ -71,6 +71,15 @@ class AddonOperationTests(unittest.TestCase):
         self.assertEqual(self.operate("can-pull", "tcxClone"),
                          {"enabled": False, "reason": "Git not found"})
 
+    def test_unknown_owner_advice_depends_on_operation(self):
+        (self.project / "addons.make").write_text("tcxUnknownOwner\n", encoding="utf-8")
+        update = self.operate("unknown-update", success=False)
+        self.assertEqual(update["error"],
+                         "unknown owner for addon tcxUnknownOwner; qualify it as owner/name in addons.make")
+        build = self.operate("unknown-build", success=False)
+        self.assertEqual(build["error"],
+                         "unknown owner for addon tcxUnknownOwner; qualify owner/name or run `trusscli update`")
+
     def test_clean_all_removes_build_folders_and_generated_scripts(self):
         folders = ("build", "build-macos", "build-linux", "build-windows", "build-web",
                    "build-android", "xcode-ios")
@@ -84,7 +93,9 @@ class AddonOperationTests(unittest.TestCase):
         keep = self.project / "build-custom.sh"
         keep.write_text("user script", encoding="utf-8")
         before = (self.project / "CMakePresets.json").read_bytes()
-        self.operate("clean")
+        result = self.operate("clean")
+        self.assertIn("Cleaned", result["message"])
+        self.assertEqual(self.operate("clean")["message"], "Nothing to clean.")
         for name in (*folders, *scripts):
             self.assertFalse((self.project / name).exists(), name)
         self.assertTrue(keep.exists())

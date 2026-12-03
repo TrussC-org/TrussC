@@ -172,5 +172,5 @@ addonVersions::Paths resolveAddons(const std::string& project, const std::string
     bool fetch, const addonVersions::Lookup& lookup = {},
     const std::vector<std::string>* selection = nullptr,
     std::vector<std::string>* missing = nullptr, bool inspect = false,
-    bool fetchDependencies = true);
+    bool fetchDependencies = true, bool updating = false);
 }
