@@ -60,6 +60,29 @@ inline void setWin32ImeData(ImGuiContext* context, ImGuiViewport* viewport, ImGu
 } // namespace detail
 #endif
 
+#if defined(__APPLE__) && TARGET_OS_OSX
+namespace detail {
+inline sapp_tc_window currentTextInputWindow() {
+    auto& context = tc::internal::currentWindowContext();
+    if (context.hostWindow) {
+        const auto handle = tc::internal::WindowRequestAccess::binding(*context.hostWindow).handle;
+        if (handle.id) return handle;
+    }
+    return {};
+}
+
+inline void setMacosImeData(ImGuiContext* context, ImGuiViewport* viewport, ImGuiPlatformImeData* data) {
+    (void)context;
+    (void)viewport;
+    const ImVec2 scale = ImGui::GetIO().DisplayFramebufferScale;
+    const float sx = scale.x > 0.0f ? scale.x : 1.0f;
+    const float sy = scale.y > 0.0f ? scale.y : 1.0f;
+    sapp_tc_window_set_text_input(currentTextInputWindow(), data->WantVisible,
+        data->InputPos.x * sx, data->InputPos.y * sy, data->InputLineHeight * sy);
+}
+} // namespace detail
+#endif
+
 void ImGuiManager::setup() { setup(0); }
 
 void ImGuiManager::setup(int initialVertices) {
@@ -328,6 +351,11 @@ void ImGuiManager::initializeContext_(int initialVertices) {
 #if defined(_WIN32)
     // An offscreen (Fbo) UI has no window of its own to place an IME at.
     if (!offscreenOwner_) ImGui::GetPlatformIO().Platform_SetImeDataFn = &detail::setWin32ImeData;
+#endif
+#if defined(__APPLE__) && TARGET_OS_OSX
+    // EndFrame reports WantVisible=false when the active text field deactivates.
+    // Offscreen contexts must never change their host window's text input state.
+    if (!offscreenOwner_) ImGui::GetPlatformIO().Platform_SetImeDataFn = &detail::setMacosImeData;
 #endif
     setContextOwner(imguiCtx_, &tc::internal::currentWindowContext());
     initialized_ = true;

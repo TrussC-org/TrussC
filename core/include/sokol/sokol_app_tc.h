@@ -2563,6 +2563,11 @@ SOKOL_APP_API_DECL void sapp_tc_window_toggle_fullscreen(sapp_tc_window win);
 SOKOL_APP_API_DECL void sapp_tc_window_draw_while_hidden(sapp_tc_window win, bool allow);
 #endif
 
+/* macOS text input opt-in; id 0 addresses the main window. Other platforms: no-op.
+   Caret x, y and line_height are framebuffer pixels, with a top-left origin.
+   The native window stores the caret in window points for NSTextInputClient. */
+SOKOL_APP_API_DECL void sapp_tc_window_set_text_input(sapp_tc_window win, bool active, float x, float y, float line_height);
+
 /* native escape hatches (macOS: NSWindow*; Windows: HWND; Linux: X11 Window XID) */
 SOKOL_APP_API_DECL const void* sapp_tc_window_macos_get_window(sapp_tc_window win);
 SOKOL_APP_API_DECL const void* sapp_tc_window_win32_get_hwnd(sapp_tc_window win);
@@ -3643,6 +3648,9 @@ _SOKOL_PRIVATE sapp_desc _sapp_tc_desc_defaults(const sapp_desc* desc) {
 // [TrussC] Native fork record (retains upstream lineage where applicable).
 struct _sapp_tc_window_t : _sapp_tc_native_window_t {
     NSWindow* window;
+    bool text_input_active;
+    NSRect text_input_rect;
+    bool text_input_keys[SAPP_MAX_KEYCODES];
     _sapp_tc_view* view;
     _sapp_tc_win_delegate* delegate;
     CAMetalLayer* layer;
@@ -4196,8 +4204,12 @@ static void _sapp_tc_apply_cursor(sapp_mouse_cursor cursor, bool shown) {
 }
 
 /*-- content view -----------------------------------------------------------*/
-@interface _sapp_tc_view : NSView
+@interface _sapp_tc_view : NSView <NSTextInputClient>
 @property (assign) _sapp_tc_window_t* w;
+@property (copy) NSString* markedText;
+@property (assign) NSRange markedSelection;
+@property (strong) NSEvent* textEvent;
+- (void)emitChars:(NSString*)chars event:(NSEvent*)ev;
 @end
 
 @implementation _sapp_tc_view
@@ -4279,11 +4291,115 @@ static void _sapp_tc_apply_cursor(sapp_mouse_cursor cursor, bool shown) {
     }
 }
 
+- (void)emitChars:(NSString*)chars event:(NSEvent*)ev {
+    _sapp_tc_window_t* w = self.w;
+    if (!w) return;
+    const uint32_t win_id = w->win_id;
+    const NSUInteger len = chars.length;
+    for (NSUInteger i = 0; i < len; i++) {
+        uint32_t cp = [chars characterAtIndex:i];
+        if (CFStringIsSurrogateHighCharacter((UniChar)cp) && (i + 1) < len) {
+            const UniChar lo = [chars characterAtIndex:i + 1];
+            if (CFStringIsSurrogateLowCharacter(lo)) {
+                cp = (uint32_t)CFStringGetLongCharacterForSurrogatePair((UniChar)cp, lo);
+                i++;
+            }
+        }
+        if ((cp & 0xFF00) == 0xF700) continue;  /* NSF...FunctionKey range */
+        if (cp < 32 || cp == 127) continue;
+        sapp_event ce;
+        memset(&ce, 0, sizeof(ce));
+        ce.type = SAPP_EVENTTYPE_CHAR;
+        ce.char_code = cp;
+        ce.key_repeat = ev.isARepeat;
+        ce.modifiers = _sapp_tc_mods(ev);
+        _sapp_tc_send(w, &ce);
+        if (!(w = _sapp_tc_mac_live(win_id))) return;
+    }
+}
+
+- (void)insertText:(id)text replacementRange:(NSRange)replacementRange {
+    (void)replacementRange;
+    NSString* chars = [text isKindOfClass:[NSAttributedString class]] ? [text string] : text;
+    [self unmarkText];
+    [self emitChars:chars event:self.textEvent ?: NSApp.currentEvent];
+}
+
+- (void)setMarkedText:(id)text selectedRange:(NSRange)selectedRange replacementRange:(NSRange)replacementRange {
+    (void)replacementRange;
+    self.markedText = [text isKindOfClass:[NSAttributedString class]] ? [text string] : text;
+    self.markedSelection = selectedRange;
+}
+
+- (void)unmarkText {
+    self.markedText = nil;
+    self.markedSelection = NSMakeRange(0, 0);
+}
+
+- (BOOL)hasMarkedText {
+    return self.markedText.length > 0;
+}
+
+- (NSRange)markedRange {
+    return self.hasMarkedText ? NSMakeRange(0, self.markedText.length) : NSMakeRange(NSNotFound, 0);
+}
+
+- (NSRange)selectedRange {
+    return self.hasMarkedText ? self.markedSelection : NSMakeRange(NSNotFound, 0);
+}
+
+- (NSRect)firstRectForCharacterRange:(NSRange)range actualRange:(NSRangePointer)actualRange {
+    if (actualRange) *actualRange = range;
+    NSRect rect = self.w ? self.w->text_input_rect : NSZeroRect;
+    rect = [self convertRect:rect toView:nil];
+    return [self.window convertRectToScreen:rect];
+}
+
+- (void)doCommandBySelector:(SEL)selector {
+    // KEY_DOWN already carries editing commands outside composition.
+    (void)selector;
+}
+
+- (NSArray<NSAttributedStringKey>*)validAttributesForMarkedText {
+    return @[];
+}
+
+- (NSAttributedString*)attributedSubstringForProposedRange:(NSRange)range actualRange:(NSRangePointer)actualRange {
+    (void)range;
+    if (actualRange) *actualRange = NSMakeRange(NSNotFound, 0);
+    return nil;
+}
+
+- (NSUInteger)characterIndexForPoint:(NSPoint)point {
+    (void)point;
+    return NSNotFound;
+}
+
 - (void)keyEvt:(NSEvent*)ev pressed:(bool)down {
     _sapp_tc_view* keep = self;
     _sapp_tc_window_t* w = keep.w;
     if (!w) return;
     const uint32_t win_id = w->win_id;
+    const NSUInteger key = ev.keyCode;
+    const bool tracked = key < SAPP_MAX_KEYCODES;
+    if (!down && tracked && w->text_input_keys[key]) {
+        w->text_input_keys[key] = false;
+        return;
+    }
+    const bool route_text = down && w->text_input_active &&
+        !(ev.modifierFlags & NSEventModifierFlagCommand);
+    if (route_text) {
+        const bool was_marked = keep.hasMarkedText;
+        keep.textEvent = ev;
+        // handleEvent uses this view's input context and reports committed text
+        // through insertText, without also interpreting the event a second time.
+        [[keep inputContext] handleEvent:ev];
+        keep.textEvent = nil;
+        if (!(w = _sapp_tc_mac_live(win_id))) return;
+        const bool composing = was_marked || keep.hasMarkedText;
+        if (tracked && composing) w->text_input_keys[key] = true;
+        if (composing || (tracked && w->text_input_keys[key])) return;
+    }
     sapp_event e;
     memset(&e, 0, sizeof(e));
     e.type = down ? SAPP_EVENTTYPE_KEY_DOWN : SAPP_EVENTTYPE_KEY_UP;
@@ -4293,31 +4409,10 @@ static void _sapp_tc_apply_cursor(sapp_mouse_cursor cursor, bool shown) {
     _sapp_tc_send(w, &e);
     if (!(w = _sapp_tc_mac_live(win_id))) return;
 
-    /* CHAR events on key down, same filtering as sokol_app.h (skip the
-       function-key private range and control characters) */
-    if (down) {
-        NSString* chars = ev.characters;
-        const NSUInteger len = chars.length;
-        for (NSUInteger i = 0; i < len; i++) {
-            uint32_t cp = [chars characterAtIndex:i];
-            if (CFStringIsSurrogateHighCharacter((UniChar)cp) && (i + 1) < len) {
-                const UniChar lo = [chars characterAtIndex:i + 1];
-                if (CFStringIsSurrogateLowCharacter(lo)) {
-                    cp = (uint32_t)CFStringGetLongCharacterForSurrogatePair((UniChar)cp, lo);
-                    i++;
-                }
-            }
-            if ((cp & 0xFF00) == 0xF700) continue;  /* NSF...FunctionKey range */
-            if (cp < 32 || cp == 127) continue;
-            sapp_event ce;
-            memset(&ce, 0, sizeof(ce));
-            ce.type = SAPP_EVENTTYPE_CHAR;
-            ce.char_code = cp;
-            ce.key_repeat = ev.isARepeat;
-            ce.modifiers = _sapp_tc_mods(ev);
-            _sapp_tc_send(w, &ce);
-            if (!(w = _sapp_tc_mac_live(win_id))) return;
-        }
+    /* Inactive consumers retain the original characters-to-CHAR path. */
+    if (down && !route_text) {
+        [keep emitChars:ev.characters event:ev];
+        if (!(w = _sapp_tc_mac_live(win_id))) return;
     }
 
     /* Cmd+V paste notification, same trigger as sokol_app.h (exact-match on
@@ -5645,6 +5740,19 @@ const void* sapp_tc_window_metal_msaa_color_texture(sapp_tc_window win) {
     _sapp_tc_window_t* w = _sapp_tc_lookup(win);
     if (!w || !w->in_tick || !w->draw_admitted || w->desc.sample_count <= 1) return 0;
     return (__bridge const void*)w->msaa_tex;
+}
+
+void sapp_tc_window_set_text_input(sapp_tc_window win, bool active, float x, float y, float line_height) {
+    _sapp_tc_window_t* w = _sapp_tc_resolve(win);
+    if (!w) return;
+    w->text_input_active = active;
+    const float scale = w->dpi_scale > 0.0f ? w->dpi_scale : 1.0f;
+    w->text_input_rect = NSMakeRect(x / scale, y / scale, 1.0f / scale, line_height / scale);
+    if (!active && w->view.hasMarkedText) {
+        [[w->view inputContext] discardMarkedText];
+        [w->view unmarkText];
+    }
+    [[w->view inputContext] invalidateCharacterCoordinates];
 }
 
 const void* sapp_tc_window_macos_get_window(sapp_tc_window win) {
@@ -7465,6 +7573,13 @@ const void* sapp_tc_window_d3d11_render_view(sapp_tc_window win) { _SOKOL_UNUSED
 const void* sapp_tc_window_d3d11_resolve_view(sapp_tc_window win) { _SOKOL_UNUSED(win); return 0; }
 const void* sapp_tc_window_d3d11_depth_stencil_view(sapp_tc_window win) { _SOKOL_UNUSED(win); return 0; }
 const void* sapp_tc_window_macos_get_window(sapp_tc_window win) { _SOKOL_UNUSED(win); return 0; }
+void sapp_tc_window_set_text_input(sapp_tc_window win, bool active, float x, float y, float line_height) {
+    (void)win;
+    (void)active;
+    (void)x;
+    (void)y;
+    (void)line_height;
+}
 const void* sapp_tc_window_win32_get_hwnd(sapp_tc_window win) { _SOKOL_UNUSED(win); return 0; }
 const void* sapp_tc_window_x11_get_window(sapp_tc_window win) { _SOKOL_UNUSED(win); return 0; }
 uint32_t sapp_tc_window_gl_framebuffer(sapp_tc_window win) { _SOKOL_UNUSED(win); return 0; }
@@ -9471,6 +9586,13 @@ const void* sapp_tc_window_d3d11_depth_stencil_view(sapp_tc_window win) {
     return (const void*)w->dsv;
 }
 
+void sapp_tc_window_set_text_input(sapp_tc_window win, bool active, float x, float y, float line_height) {
+    (void)win;
+    (void)active;
+    (void)x;
+    (void)y;
+    (void)line_height;
+}
 const void* sapp_tc_window_win32_get_hwnd(sapp_tc_window win) {
     _sapp_tc_window_t* w = _sapp_tc_lookup(win);
     return w ? (const void*)w->hwnd : 0;
@@ -13808,6 +13930,13 @@ const void* sapp_tc_window_macos_get_window(sapp_tc_window win) { (void)win; ret
 const void* sapp_tc_window_d3d11_render_view(sapp_tc_window win) { (void)win; return 0; }
 const void* sapp_tc_window_d3d11_resolve_view(sapp_tc_window win) { (void)win; return 0; }
 const void* sapp_tc_window_d3d11_depth_stencil_view(sapp_tc_window win) { (void)win; return 0; }
+void sapp_tc_window_set_text_input(sapp_tc_window win, bool active, float x, float y, float line_height) {
+    (void)win;
+    (void)active;
+    (void)x;
+    (void)y;
+    (void)line_height;
+}
 const void* sapp_tc_window_win32_get_hwnd(sapp_tc_window win) { (void)win; return 0; }
 
 uint32_t sapp_tc_window_gl_framebuffer(sapp_tc_window win) {
@@ -16054,6 +16183,13 @@ const void* sapp_tc_window_d3d11_render_view(sapp_tc_window win) { _SOKOL_UNUSED
 const void* sapp_tc_window_d3d11_resolve_view(sapp_tc_window win) { _SOKOL_UNUSED(win); return 0; }
 const void* sapp_tc_window_d3d11_depth_stencil_view(sapp_tc_window win) { _SOKOL_UNUSED(win); return 0; }
 const void* sapp_tc_window_macos_get_window(sapp_tc_window win) { _SOKOL_UNUSED(win); return 0; }
+void sapp_tc_window_set_text_input(sapp_tc_window win, bool active, float x, float y, float line_height) {
+    (void)win;
+    (void)active;
+    (void)x;
+    (void)y;
+    (void)line_height;
+}
 const void* sapp_tc_window_win32_get_hwnd(sapp_tc_window win) { _SOKOL_UNUSED(win); return 0; }
 const void* sapp_tc_window_x11_get_window(sapp_tc_window win) { _SOKOL_UNUSED(win); return 0; }
 uint32_t sapp_tc_window_gl_framebuffer(sapp_tc_window win) { _SOKOL_UNUSED(win); return 0; }
@@ -18654,6 +18790,13 @@ const void* sapp_tc_window_d3d11_render_view(sapp_tc_window win) { _SOKOL_UNUSED
 const void* sapp_tc_window_d3d11_resolve_view(sapp_tc_window win) { _SOKOL_UNUSED(win); return 0; }
 const void* sapp_tc_window_d3d11_depth_stencil_view(sapp_tc_window win) { _SOKOL_UNUSED(win); return 0; }
 const void* sapp_tc_window_macos_get_window(sapp_tc_window win) { _SOKOL_UNUSED(win); return 0; }
+void sapp_tc_window_set_text_input(sapp_tc_window win, bool active, float x, float y, float line_height) {
+    (void)win;
+    (void)active;
+    (void)x;
+    (void)y;
+    (void)line_height;
+}
 const void* sapp_tc_window_win32_get_hwnd(sapp_tc_window win) { _SOKOL_UNUSED(win); return 0; }
 const void* sapp_tc_window_x11_get_window(sapp_tc_window win) { _SOKOL_UNUSED(win); return 0; }
 uint32_t sapp_tc_window_gl_framebuffer(sapp_tc_window win) { _SOKOL_UNUSED(win); return 0; }
@@ -18691,6 +18834,13 @@ const void* sapp_tc_window_d3d11_render_view(sapp_tc_window win) { (void)win; re
 const void* sapp_tc_window_d3d11_resolve_view(sapp_tc_window win) { (void)win; return 0; }
 const void* sapp_tc_window_d3d11_depth_stencil_view(sapp_tc_window win) { (void)win; return 0; }
 const void* sapp_tc_window_macos_get_window(sapp_tc_window win) { (void)win; return 0; }
+void sapp_tc_window_set_text_input(sapp_tc_window win, bool active, float x, float y, float line_height) {
+    (void)win;
+    (void)active;
+    (void)x;
+    (void)y;
+    (void)line_height;
+}
 const void* sapp_tc_window_win32_get_hwnd(sapp_tc_window win) { (void)win; return 0; }
 const void* sapp_tc_window_x11_get_window(sapp_tc_window win) { (void)win; return 0; }
 uint32_t sapp_tc_window_gl_framebuffer(sapp_tc_window win) { (void)win; return 0; }
