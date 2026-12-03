@@ -104,7 +104,8 @@ function(trussc_compile_shaders _TC_TARGET _TC_SOURCE_DIR)
     # Headers live in source folders shared by apps (core, addons). Generate
     # into this build tree and copy only changed content: an unchanged header
     # must keep its timestamp so another app's build cannot recompile core or
-    # relink a running hot reload host. Ninja also restats unchanged outputs.
+    # relink a running hot reload host. Use a stamp OUTPUT with the header as
+    # a BYPRODUCT for every generator; Ninja restats each output independently.
     set(_TC_SHADER_TMP_DIR "${CMAKE_CURRENT_BINARY_DIR}/tc_shaders/${_TC_TARGET}")
 
     # Shared shader blocks use a separate extension so they are not compiled
@@ -142,22 +143,17 @@ function(trussc_compile_shaders _TC_TARGET _TC_SOURCE_DIR)
         get_filename_component(_shader_rel_dir "${_shader_rel}" DIRECTORY)
         set(_shader_tmp_dir "${_TC_SHADER_TMP_DIR}/${_shader_rel_dir}")
         file(MAKE_DIRECTORY "${_shader_tmp_dir}")
-        set(_shader_rule_output "${_shader_out}")
-        set(_shader_byproducts "${_shader_tmp_dir}/${_shader_name}.h")
-        set(_shader_stamp_command "")
-        if(NOT CMAKE_GENERATOR MATCHES "Ninja")
-            # Make/VS/Xcode do not restat unchanged headers. A stamp also keeps
-            # CMake's changed-rule cleanup from deleting a shared header when
-            # another app configures this build tree with different rule paths.
-            set(_shader_rule_output "${_shader_tmp_dir}/${_shader_name}.stamp")
-            list(APPEND _shader_byproducts "${_shader_out}")
-            set(_shader_stamp_command COMMAND ${CMAKE_COMMAND} -E touch "${_shader_rule_output}")
-            # Reconfigure if a header is deleted, then invalidate its stamp.
-            # Make does not rebuild a missing BYPRODUCT on its own.
-            file(GLOB _shader_existing_header CONFIGURE_DEPENDS "${_shader_out}")
-            if(NOT _shader_existing_header)
-                file(REMOVE "${_shader_rule_output}")
-            endif()
+        # The stamp records successful generation even when content is unchanged.
+        # Keeping the shared header as a BYPRODUCT also protects it from CMake's
+        # changed-rule cleanup when another app configures with different paths.
+        set(_shader_rule_output "${_shader_tmp_dir}/${_shader_name}.stamp")
+        set(_shader_byproducts "${_shader_tmp_dir}/${_shader_name}.h" "${_shader_out}")
+        # Reconfigure if a header is deleted, then invalidate its stamp.
+        # Make does not rebuild a missing BYPRODUCT on its own; this is harmless
+        # with Ninja, which also tracks the header as an output of the rule.
+        file(GLOB _shader_existing_header CONFIGURE_DEPENDS "${_shader_out}")
+        if(NOT _shader_existing_header)
+            file(REMOVE "${_shader_rule_output}")
         endif()
         list(APPEND _TC_SHADER_RULE_OUTPUTS "${_shader_rule_output}")
         add_custom_command(
@@ -165,7 +161,7 @@ function(trussc_compile_shaders _TC_TARGET _TC_SOURCE_DIR)
             BYPRODUCTS ${_shader_byproducts}
             COMMAND ${_TC_SOKOL_SHDC} -i ${_shader_src} -o ${_shader_name}.h -l ${_TC_SOKOL_SLANG} --ifdef
             COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_shader_name}.h ${_shader_out}
-            ${_shader_stamp_command}
+            COMMAND ${CMAKE_COMMAND} -E touch "${_shader_rule_output}"
             WORKING_DIRECTORY ${_shader_tmp_dir}
             DEPENDS ${_shader_src} ${_TC_SHADER_INCLUDES} "${_TC_SOKOL_SHDC}"
                 "${CMAKE_CURRENT_FUNCTION_LIST_FILE}"
