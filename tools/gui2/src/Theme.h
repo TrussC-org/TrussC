@@ -199,6 +199,9 @@ inline constexpr float rowRounding = 6;
 // Seconds the mouse rests on an item before its tooltip shows (ImGui's normal hover
 // delay); the app schedules its event-driven redraw from the same value.
 inline constexpr float tooltipDelay = 0.5f;
+// Disabled run actions (RUN and the per-target buttons) stay blue and fade a
+// little further than other disabled controls (DisabledAlpha .5).
+inline constexpr float runDisabledAlpha = 0.45f;
 inline void applyTheme(ImGuiStyle& s, const Theme& t) {
     s.WindowRounding = t.shape.windowRounding;
     s.ChildRounding = t.shape.childRounding;

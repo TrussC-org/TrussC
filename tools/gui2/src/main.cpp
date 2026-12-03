@@ -406,6 +406,23 @@ bool checkbox(const char* id, bool* value, float rowHeight, float scale = .9f) {
     return changed;
 }
 void label(const char* id) { ImGui::TextUnformatted(text(id)); }
+// Primary colours at the secondary button's size, with a shallower lip:
+// per-target Run/Build actions under RUN.
+bool smallPrimaryButton(const char* id) {
+    const auto& t = theme();
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .9f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+    ImGui::PushStyleColor(ImGuiCol_Button, t.palette.accent);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, t.palette.accentHovered);
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, t.palette.accentActive);
+    ImGui::PushStyleColor(ImGuiCol_Text, t.palette.textOnAccent);
+    ImGui::PushStyleColor(ImGuiCol_Border, t.palette.accentActive);
+    const bool clicked = shadowButton(id, std::max(1.0f, t.shape.primaryShadow * .5f), t.palette.accentActive);
+    ImGui::PopStyleColor(5);
+    ImGui::PopStyleVar();
+    ImGui::PopFont();
+    return clicked;
+}
 bool primaryButton(const char* id, bool compact = false, bool bold = false, float width = 0) {
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, compact ? ImVec2(20, ImGui::GetStyle().FramePadding.y) : ImVec2(20, 8));
     const auto& t = theme();
@@ -1385,19 +1402,12 @@ class HubApp : public App {
             ImGui::EndDisabled();
         } else {
             const bool disabled = busy() || project.path.empty();
-            if (disabled) {
-                ImGui::PushStyleVar(ImGuiStyleVar_DisabledAlpha, 1.0f);
-                ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(20, ImGui::GetStyle().FramePadding.y));
-                ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
-                ImGui::PushStyleColor(ImGuiCol_Button, theme().palette.card);
-                ImGui::PushStyleColor(ImGuiCol_Border, theme().palette.light ? gui2::alpha(theme().palette.cardBorder, .30f) : theme().palette.hairline);
-                ImGui::PushStyleColor(ImGuiCol_Text, gui2::alpha(theme().palette.textDim, .75f));
-                ImGui::BeginDisabled();
-                ImGui::Button(text(shift ? "hub.build" : "hub.run"), ImVec2(runWidth, 0));
-                ImGui::EndDisabled();
-                ImGui::PopStyleColor(3);
-                ImGui::PopStyleVar(3);
-            } else if (primaryButton(shift ? "hub.build" : "hub.run", true, true, runWidth)) run(shift);
+            // Disabled run actions stay blue and fade, like the per-target buttons.
+            ImGui::PushStyleVar(ImGuiStyleVar_DisabledAlpha, gui2::runDisabledAlpha);
+            ImGui::BeginDisabled(disabled);
+            if (primaryButton(shift ? "hub.build" : "hub.run", true, true, runWidth) && !disabled) run(shift);
+            ImGui::EndDisabled();
+            ImGui::PopStyleVar();
             shortcutTooltip("run");
         }
         nextControl(mcpWidth);
@@ -1461,10 +1471,12 @@ class HubApp : public App {
         if (!inMonitor) {
             const auto targetButton = [&](const char* id, const char* tip, Target target, bool build) {
                 if (targetRow) nextControl(secondaryWidth(id));
+                ImGui::PushStyleVar(ImGuiStyleVar_DisabledAlpha, gui2::runDisabledAlpha);
                 ImGui::BeginDisabled(busy());
-                if (button(id)) run(build, target);
+                if (smallPrimaryButton(id)) run(build, target);
                 if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) tooltip(text(tip));
                 ImGui::EndDisabled();
+                ImGui::PopStyleVar();
                 targetRow = true;
             };
             if (project.presets.web) targetButton(project.presets.webBackend ? "hub.run_web_gl" : "hub.run_web_gpu", "hub.web_tip", Target::Web, false);
