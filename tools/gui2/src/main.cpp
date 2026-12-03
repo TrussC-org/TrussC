@@ -1435,7 +1435,28 @@ class HubApp : public App {
             // Disabled run actions stay blue and fade, like the per-target buttons.
             ImGui::PushStyleVar(ImGuiStyleVar_DisabledAlpha, gui2::runDisabledAlpha);
             ImGui::BeginDisabled(disabled);
-            if (primaryButton(shift ? "hub.build" : "hub.run", true, true, runWidth) && !disabled) run(shift);
+            const char* runLabel = text(shift ? "hub.build" : "hub.run");
+            const std::string suffix = project.presets.buildType == "RelWithDebInfo" ? "" : " (" + project.presets.buildType + ")";
+            const float fontSize = ImGui::GetFontSize();
+            const float suffixSize = fontSize * .75f;
+            const ImVec2 labelSize = ImGui::CalcTextSize(runLabel);
+            const ImVec2 suffixExtent = ImGui::GetFont()->CalcTextSizeA(suffixSize, FLT_MAX, 0, suffix.c_str());
+            const float width = (std::max)(runWidth, labelSize.x + suffixExtent.x + 40);
+            const bool clicked = primaryButton("hub.run_button", true, false, width);
+            const auto a = ImGui::GetItemRectMin();
+            const auto b = ImGui::GetItemRectMax();
+            const float offset = ImGui::IsItemActive() ? theme().shape.primaryShadow : 0;
+            const ImVec2 pos(a.x + (b.x - a.x - labelSize.x - suffixExtent.x) * .5f,
+                a.y + (b.y - a.y - labelSize.y) * .5f + offset);
+            auto* draw = ImGui::GetWindowDrawList();
+            const ImU32 color = ImGui::GetColorU32(theme().palette.textOnAccent);
+            draw->AddText(pos, color, runLabel);
+            draw->AddText(ImVec2(pos.x + .6f, pos.y), color, runLabel);
+            const float baselineOffset = ImGui::GetFont()->GetFontBaked(fontSize)->Ascent
+                - ImGui::GetFont()->GetFontBaked(suffixSize)->Ascent;
+            draw->AddText(ImGui::GetFont(), suffixSize,
+                ImVec2(pos.x + labelSize.x, pos.y + baselineOffset), color, suffix.c_str());
+            if (clicked && !disabled) run(shift);
             ImGui::EndDisabled();
             ImGui::PopStyleVar();
             shortcutTooltip("run");
@@ -1465,44 +1486,46 @@ class HubApp : public App {
             nativeOptions += project.presets.buildType;
         }
         if (!nativeOptions.empty()) target += " (" + nativeOptions + ")";
-        const std::string firstTarget = target;
-        int extraTargets = 0;
         if (project.presets.web) {
             target += project.presets.webBackend ? " · Web (WebGL)" : " · Web";
-            ++extraTargets;
         }
-        if (project.presets.android) { target += " · Android"; ++extraTargets; }
-        if (project.presets.ios) { target += " · iOS"; ++extraTargets; }
-        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
-        const float available = rowRight - ImGui::GetItemRectMax().x - 12;
-        if (ImGui::CalcTextSize(target.c_str()).x + 14 > available && extraTargets) target = firstTarget + " +" + std::to_string(extraTargets);
-        // Never hide the anchor: when even the short form doesn't fit, keep the chevron alone.
-        if (ImGui::CalcTextSize(target.c_str()).x + 14 > available) target.clear();
+        if (project.presets.android) target += " · Android";
+        if (project.presets.ios) target += " · iOS";
         if (!inMonitor) {
-            ImGui::SameLine(rowRight - ImGui::GetWindowPos().x - ImGui::CalcTextSize(target.c_str()).x - 14);
+            const float size = ImGui::GetFrameHeight();
+            if (ImGui::GetItemRectMax().x + 6 + size <= rowRight) {
+                ImGui::SameLine(rowRight - ImGui::GetWindowPos().x - size);
+            } else {
+                ImGui::SetCursorScreenPos(ImVec2(rowRight - size, ImGui::GetCursorScreenPos().y));
+            }
             ImGui::BeginDisabled(busy());
             const auto pos = ImGui::GetCursorScreenPos();
-            const auto size = ImGui::CalcTextSize(target.c_str());
-            if (ImGui::InvisibleButton("##setup-anchor", ImVec2(size.x + 14, ImGui::GetFrameHeight())) || ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
-                // Drop down from the summary, right edges aligned, so it stays inside the window.
+            if (ImGui::InvisibleButton("##setup-anchor", ImVec2(size, size)) || ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
                 setupPopupPos = ImVec2(ImGui::GetItemRectMax().x, ImGui::GetItemRectMax().y + 4);
                 setupPopupPivot = ImVec2(1, 0);
                 ImGui::OpenPopup("##setup-popup");
             }
             const bool hovered = ImGui::IsItemHovered();
+            auto* draw = ImGui::GetWindowDrawList();
             if (hovered) {
                 ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-                tooltip(text("setup.tip"));
+                draw->AddRectFilled(pos, ImVec2(pos.x + size, pos.y + size),
+                    ImGui::GetColorU32(theme().palette.buttonHovered), theme().shape.frameRounding * .5f);
+                tooltip(std::string(text("setup.settings")) + "\n" + target);
             }
-            const auto color = ImGui::GetColorU32(hovered ? theme().palette.text : theme().palette.textDim);
-            auto* draw = ImGui::GetWindowDrawList();
-            const float y = pos.y + (ImGui::GetFrameHeight() - size.y) * .5f;
-            draw->AddText(ImVec2(pos.x, y), color, target.c_str());
-            draw->AddLine(ImVec2(pos.x + size.x + 5, y + size.y * .4f), ImVec2(pos.x + size.x + 8, y + size.y * .6f), color);
-            draw->AddLine(ImVec2(pos.x + size.x + 8, y + size.y * .6f), ImVec2(pos.x + size.x + 11, y + size.y * .4f), color);
+            const ImU32 color = ImGui::GetColorU32(hovered ? theme().palette.text : theme().palette.textDim);
+            const ImVec2 center(pos.x + size * .5f, pos.y + size * .5f);
+            const float inner = size * .21f;
+            const float outer = size * .29f;
+            for (int i = 0; i < 8; ++i) {
+                const float angle = float(i) * 6.2831853f / 8.0f;
+                draw->AddLine(ImVec2(center.x + std::cos(angle) * inner, center.y + std::sin(angle) * inner),
+                    ImVec2(center.x + std::cos(angle) * outer, center.y + std::sin(angle) * outer), color, 2.0f);
+            }
+            draw->AddCircle(center, inner, color, 0, 1.5f);
+            draw->AddCircle(center, size * .085f, color, 0, 1.5f);
             ImGui::EndDisabled();
         }
-        ImGui::PopFont();
         bool targetRow = false;
         if (!inMonitor) {
             const auto targetButton = [&](const char* id, const char* tip, Target target, bool build) {
