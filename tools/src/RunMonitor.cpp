@@ -4,6 +4,7 @@
 #include <cmath>
 #include <array>
 #include <fstream>
+#include <functional>
 #if defined(__APPLE__)
 #include <mach/mach.h>
 #elif defined(_WIN32)
@@ -167,7 +168,8 @@ MonitorSnapshot RunMonitor::snapshot() const {
     std::lock_guard lock(dataMutex_);
     return data_;
 }
-Json RunMonitor::call(const char* name) {
+Json RunMonitor::call(const char* name, const Json& arguments, bool* toolError) {
+    if (toolError) *toolError = false;
     if (port_ <= 0) return {};
     httplib::Client client("127.0.0.1", port_);
     client.set_connection_timeout(0, 250000);
@@ -175,16 +177,39 @@ Json RunMonitor::call(const char* name) {
     client.set_write_timeout(0, 750000);
     client.set_max_timeout(1000);
     const Json request = {{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/call"},
-        {"params", {{"name", name}, {"arguments", Json::object()}}}};
+        {"params", {{"name", name}, {"arguments", arguments}}}};
     auto response = client.Post("/mcp", {{"Authorization", "Bearer " + token_}}, request.dump(), "application/json");
     if (!response || response->status != 200) return {};
     try {
         const auto reply = Json::parse(response->body);
-        if (reply.value("id", 0) != 1 || reply.contains("error")) return {};
+        if (reply.value("id", 0) != 1) return {};
+        if (reply.contains("error")) {
+            if (toolError) *toolError = true;
+            return {};
+        }
         const auto& result = reply.at("result");
-        if (result.value("isError", false)) return {};
+        if (result.value("isError", false)) {
+            if (toolError) *toolError = true;
+            return {};
+        }
         return Json::parse(result.at("content").at(0).at("text").get<std::string>());
     } catch (const Json::exception&) { return {}; }
+}
+void RunMonitor::profileAction(const std::string& action) {
+    if (action != "start" && action != "stop" && action != "reset") return;
+    std::lock_guard lock(dataMutex_);
+    profileActions_.push_back(action);
+    wake_.notify_all();
+}
+void RunMonitor::profileVisible(bool visible, int seconds) {
+    std::lock_guard lock(dataMutex_);
+    profileVisible_ = visible;
+    profileSeconds_ = seconds;
+}
+void RunMonitor::selectProfileNode(const std::string& id) {
+    std::lock_guard lock(dataMutex_);
+    nodeSelections_.push_back(id);
+    wake_.notify_all();
 }
 bool RunMonitor::health(double time) {
     const auto result = call("tc_get_health");
@@ -232,6 +257,9 @@ void RunMonitor::poll() {
     const auto started = std::chrono::steady_clock::now();
     auto nextHealth = started;
     auto nextMemoryRead = started;
+    auto lastTree = started - std::chrono::seconds(5);
+    std::vector<ProfileRow> tree;
+    bool profileChecked = false;
     while (!done_) {
         const auto now = std::chrono::steady_clock::now();
         const double time = std::chrono::duration<double>(now - started).count();
@@ -245,6 +273,65 @@ void RunMonitor::poll() {
             std::lock_guard requestLock(requestMutex_);
             if (done_) break;
             const bool connected = health(time);
+            std::deque<std::string> actions, selections;
+            bool visible = false;
+            bool running = false;
+            int seconds = 5;
+            {
+                std::lock_guard dataLock(dataMutex_);
+                actions.swap(profileActions_);
+                selections.swap(nodeSelections_);
+                visible = profileVisible_;
+                seconds = profileSeconds_;
+                running = data_.profile.running.value_or(false);
+            }
+            if (connected) {
+                for (const auto& selected : selections) {
+                    try {
+                        size_t used = 0;
+                        const auto nodeId = std::stoull(selected, &used);
+                        if (used == selected.size()) call("tc_select_node", {{"id", nodeId}});
+                    } catch (const std::exception&) {}
+                }
+                if (visible && !profileChecked && actions.empty()) actions.push_back("read");
+                if (visible && running && actions.empty()) actions.push_back("read");
+                for (const auto& action : actions) {
+                    Json args = {{"action", action}, {"seconds", seconds}, {"topN", 200}};
+                    if (action == "start") {
+                        args["sampleHz"] = 100;
+                        args["windowSeconds"] = 30;
+                    }
+                    bool toolError = false;
+                    const auto response = call("tc_get_profile", args, &toolError);
+                    auto profile = parseProfile(response);
+                    if (action == "start" && response.is_object()) {
+                        tree = parseNodeTree(call("tc_get_node_tree", {{"depth", -1}}));
+                        lastTree = now;
+                    }
+                    if (!tree.empty() && now - lastTree >= std::chrono::seconds(5)) {
+                        auto joined = joinProfileTree(tree, profile);
+                        size_t count = 0;
+                        std::function<void(const ProfileRow&)> visit = [&](const ProfileRow& row) {
+                            for (const auto& node : profile.nodes) if (node.id == row.id) ++count;
+                            for (const auto& child : row.children) visit(child);
+                        };
+                        for (const auto& root : joined) visit(root);
+                        if (count < profile.nodes.size()) {
+                            tree = parseNodeTree(call("tc_get_node_tree", {{"depth", -1}}));
+                            lastTree = now;
+                        }
+                    }
+                    if (response.is_object() || toolError) {
+                        profileChecked = true;
+                        std::lock_guard dataLock(dataMutex_);
+                        data_.profileUnsupported = toolError || (profile.supported && !*profile.supported);
+                        if (response.is_object()) data_.profile = std::move(profile);
+                        data_.profileTree = joinProfileTree(tree, data_.profile);
+                        ++data_.profileRevision;
+                    }
+                }
+            }
+
             {
                 const auto status = connected ? call("tc_get_status") : Json{};
                 std::lock_guard dataLock(dataMutex_);

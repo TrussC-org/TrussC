@@ -79,7 +79,7 @@ int main(int argc, char** argv) {
         {"file", in.failure.firstErrorFile}, {"header", in.failure.missingHeader}}).dump();
 }
 ''', encoding="utf-8")
-        sources = ["ProjectDist", "Dist", "ProjectRun", "RunMonitor", "ProjectBuild", "UpdateAdvice",
+        sources = ["ProjectDist", "Dist", "ProjectRun", "RunMonitor", "RunProfile", "ProjectBuild", "UpdateAdvice",
                    "ProjectOps", "ProjectGenerator", "ProjectState", "BuildSetup", "BuildOutputFilter",
                    "IdeHelper", "VsDetector", "AddonVersions", "TrussCVersion", "ProcessCapture"]
         cls.driver = scratch / "driver"

@@ -1,3 +1,4 @@
+#include "ProfilerPane.h"
 #include <TrussC.h>
 #include <tcxImGui.h>
 #include <imgui/imgui_internal.h>
@@ -10,10 +11,12 @@
 #include "ProjectAddons.h"
 #include <ctime>
 #include "RunMonitor.h"
+#include "ProjectName.h"
 #include "GeneratedFile.h"
 #include "BuildPreferences.h"
 #include "Strings.h"
 #include "Card.h"
+#include "Buttons.h"
 #include "Logo.h"
 #include <algorithm>
 #include <atomic>
@@ -41,6 +44,9 @@ using gui2::theme;
 using gui2::beginCard;
 using gui2::endCard;
 using gui2::sectionHeader;
+using gui2::shadowButton;
+using gui2::button;
+using gui2::smallPrimaryButton;
 
 namespace {
 template <typename F>
@@ -136,36 +142,6 @@ int inputTextLines(const std::string& value, float width) {
     }
     if (value.empty() || value.back() == '\n') ++lines;
     return lines;
-}
-bool shadowButton(const char* id, float depth, const ImVec4& color, bool bold = false, float width = 0) {
-    auto* draw = ImGui::GetWindowDrawList();
-    if (depth > 0) {
-        draw->ChannelsSplit(2);
-        draw->ChannelsSetCurrent(1);
-    }
-    const int firstVertex = draw->VtxBuffer.Size;
-    const bool clicked = ImGui::Button(text(id), ImVec2(width, 0));
-    const bool active = ImGui::IsItemActive();
-    if (depth > 0 && active)
-        for (int i = firstVertex; i < draw->VtxBuffer.Size; ++i) draw->VtxBuffer[i].pos.y += depth;
-    if (depth > 0) {
-        draw->ChannelsSetCurrent(0);
-        if (!active) {
-            const auto a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
-            draw->AddRectFilled(ImVec2(a.x, a.y+depth), ImVec2(b.x, b.y+depth),
-                ImGui::GetColorU32(color), theme().shape.frameRounding);
-        }
-        draw->ChannelsMerge();
-    }
-    if (bold) {
-        const auto a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
-        const auto size = ImGui::CalcTextSize(text(id));
-        const auto align = ImGui::GetStyle().ButtonTextAlign;
-        const ImVec2 pos(a.x + (b.x - a.x - size.x) * align.x + .6f,
-                         a.y + (b.y - a.y - size.y) * align.y + (active ? depth : 0));
-        draw->AddText(pos, ImGui::GetColorU32(ImGuiCol_Text), text(id));
-    }
-    return clicked;
 }
 bool removeButton(float size) {
     // Quiet square button with a drawn cross: no frame until hovered.
@@ -341,20 +317,9 @@ float secondaryWidth(const char* id) {
     ImGui::PopFont();
     return width;
 }
-bool button(const char* id) {
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .9f);
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
-    ImGui::PushStyleColor(ImGuiCol_Border, theme().palette.light ? gui2::alpha(theme().palette.cardBorder, .35f) : theme().palette.hairline);
-    ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.text);
-    const bool clicked = shadowButton(id, 0, theme().palette.cardBorder);
-    ImGui::PopStyleColor(2);
-    ImGui::PopStyleVar();
-    ImGui::PopFont();
-    return clicked;
-}
 // A section header's action: compact button, right-aligned on the header row
 // (call right after sectionHeader()). Its top margin equals its right margin.
-bool headerButton(const char* id, bool primary = false) {
+bool headerButton(const char* id, bool primary = false, float rightInset = 0) {
     const float rowHeight = gui2::headerRowHeight();
     ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .9f);
     const float labelHeight = ImGui::GetTextLineHeight();
@@ -362,7 +327,7 @@ bool headerButton(const char* id, bool primary = false) {
     // The primary "Done" gets longer ends than the secondary "+ Add".
     const ImVec2 padding(primary ? 16.0f : 10.0f, (std::max)(1.0f, (rowHeight - labelHeight) * .5f));
     const float width = secondaryWidth(id) - ImGui::GetStyle().FramePadding.x * 2 + padding.x * 2;
-    ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - width);
+    ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - width - rightInset);
     ImGui::SetCursorPosY(gui2::headerRowY());
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, padding);
     bool clicked = false;
@@ -414,21 +379,6 @@ bool checkbox(const char* id, bool* value, float rowHeight, float scale = .9f) {
 void label(const char* id) { ImGui::TextUnformatted(text(id)); }
 // Primary colours at the secondary button's size, with a shallower lip:
 // per-target Run/Build actions under RUN.
-bool smallPrimaryButton(const char* id) {
-    const auto& t = theme();
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .9f);
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
-    ImGui::PushStyleColor(ImGuiCol_Button, t.palette.accent);
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, t.palette.accentHovered);
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, t.palette.accentActive);
-    ImGui::PushStyleColor(ImGuiCol_Text, t.palette.textOnAccent);
-    ImGui::PushStyleColor(ImGuiCol_Border, t.palette.accentActive);
-    const bool clicked = shadowButton(id, std::max(1.0f, t.shape.primaryShadow * .5f), t.palette.accentActive);
-    ImGui::PopStyleColor(5);
-    ImGui::PopStyleVar();
-    ImGui::PopFont();
-    return clicked;
-}
 bool primaryButton(const char* id, bool compact = false, bool bold = false, float width = 0) {
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, compact ? ImVec2(20, ImGui::GetStyle().FramePadding.y) : ImVec2(20, 8));
     const auto& t = theme();
@@ -522,6 +472,11 @@ class HubApp : public App {
     bool windowFitted = false;
     float graphHeight = 60.0f;
     std::shared_ptr<projectOps::RunMonitor> runMonitor;
+    gui2::ProfilerPaneState profilerPaneState;
+    std::string profilerExecutable;
+    bool profilerTab = false;
+    bool profilerSplit = false;
+    unsigned observedProfileRevision = 0;
     std::map<std::string, std::pair<double, double>> graphRanges;
     double copiedUntil = 0;
     std::chrono::steady_clock::time_point copiedDeadline{};
@@ -752,6 +707,8 @@ class HubApp : public App {
     }
     void savePreferences() {
         try {
+            preferences["profilerTab"] = profilerTab;
+            preferences["profilerSplit"] = profilerSplit;
             preferences["recents"] = recents;
             preferences["appearance"] = theme().palette.light ? "light" : "dark";
             preferences["framework"] = root;
@@ -996,6 +953,7 @@ class HubApp : public App {
     void run(bool buildOnly, Target target = Target::Native) {
         if (loadingProject()) return;
         activeTarget = target;
+        profilerExecutable = sanitizeProjectName(fs::canonical(utf8ToPath(project.path)).filename().string());
         completionMessage.clear();
         healthManualDuringRun = false;
         useFallback();
@@ -2182,11 +2140,28 @@ class HubApp : public App {
             status = text("monitor.stopping");
         }
     }
-    void console() {
+    void profilerSplitIcon(bool canSplit, bool split) {
+        if (!canSplit) return;
+        const float size = gui2::headerRowHeight();
+        ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - size);
+        ImGui::SetCursorPosY(gui2::headerRowY());
+        const auto p = ImGui::GetCursorScreenPos();
+        const bool clicked = ImGui::InvisibleButton("##profiler-split-toggle", ImVec2(size, size));
+        const bool hovered = ImGui::IsItemHovered();
+        auto* draw = ImGui::GetWindowDrawList();
+        if (hovered) draw->AddRectFilled(p, ImVec2(p.x + size, p.y + size), ImGui::GetColorU32(theme().palette.buttonHovered), theme().shape.frameRounding * .5f);
+        const ImU32 color = ImGui::GetColorU32(hovered ? theme().palette.text : theme().palette.textDim);
+        const ImVec2 a(p.x + size * .16f, p.y + size * .24f), b(p.x + size * .84f, p.y + size * .76f);
+        const float mid = (a.x + b.x) * .5f;
+        draw->AddRect(a, b, color, size * .1f, 0, 1.2f);
+        draw->AddLine(ImVec2(mid, a.y), ImVec2(mid, b.y), color, 1.2f);
+        if (hovered) tooltip(text(split ? "profiler.tabs_tip" : "profiler.split_tip"));
+        if (clicked) { profilerSplit = !profilerSplit; savePreferences(); redraw(); }
+    }
+    void console(bool split = false, bool canSplit = false) {
         beginCard("##console-card", gui2::fillHeight());
-        ImGui::BeginGroup();
-        sectionHeader("monitor.console");
-        ImGui::EndGroup();
+        if (split) sectionHeader("monitor.console");
+        else if (gui2::tabbedSectionHeader("monitor.console", "profiler.title", 0) == 1) { profilerTab = true; savePreferences(); redraw(); }
         // Follow sits 12 px right of the tab, on the actions' row.
         ImGui::SameLine(0, 12);
         ImGui::SetCursorPosY(gui2::headerRowY());
@@ -2196,7 +2171,7 @@ class HubApp : public App {
             if (consoleRevision != logRevision) { consoleText = details; consoleRevision = logRevision; }
         }
         ImGui::BeginDisabled(consoleText.empty());
-        if (headerButton("monitor.copy")) ImGui::OpenPopup("##console-copy");
+        if (headerButton("monitor.copy", false, canSplit && !split ? gui2::headerRowHeight() + 6 : 0)) ImGui::OpenPopup("##console-copy");
         const ImVec2 copyAnchor(ImGui::GetItemRectMax().x, ImGui::GetItemRectMax().y + 4);
         ImGui::EndDisabled();
         ImGui::SetNextWindowPos(copyAnchor, ImGuiCond_Appearing, ImVec2(1, 0));
@@ -2207,6 +2182,7 @@ class HubApp : public App {
             if (ImGui::Selectable(text("monitor.copy_all"))) copyText(consoleText);
             ImGui::EndPopup();
         }
+        if (!split) profilerSplitIcon(canSplit, false);
         // The console starts 8 px below the tab, like every card.
         ImGui::SetCursorPosY(gui2::contentTopY());
         ImGui::PushStyleColor(ImGuiCol_ChildBg, theme().palette.console);
@@ -2748,9 +2724,21 @@ class HubApp : public App {
             if (updateAdvice) recovery();
         }
     }
+    void profilerCard(bool split, bool canSplit) {
+        beginCard("##profiler-card", gui2::fillHeight());
+        if (split) sectionHeader("profiler.title");
+        else if (gui2::tabbedSectionHeader("monitor.console", "profiler.title", 1) == 0) { profilerTab = false; savePreferences(); redraw(); }
+        profilerSplitIcon(canSplit, split);
+        ImGui::SetCursorPosY(gui2::contentTopY());
+        gui2::profilerPane(profilerPaneState, runMonitor.get(), activeTarget == Target::Native && !buildOnlyResult, profilerExecutable);
+        endCard(false);
+    }
     void monitorView() {
         constexpr float monitorColumnWidth = 360.0f;
         const bool wide = ImGui::GetWindowWidth() >= monitorSplitWidth;
+        const bool canSplit = wide && ImGui::GetWindowWidth() >= 1600;
+        const bool split = canSplit && profilerSplit;
+        if (runMonitor) runMonitor->profileVisible(monitor && (profilerTab || split), profilerPaneState.window);
         if (wide) ImGui::BeginChild("##monitor-column", ImVec2(monitorColumnWidth, 0));
         runSection(true);
         if (wide) {
@@ -2758,11 +2746,22 @@ class HubApp : public App {
             ImGui::EndChild();
             ImGui::SameLine();
             ImGui::BeginChild("##console-column", ImVec2(0, 0));
-            console();
+            if (split) {
+                const float left = (std::max)(420.0f, (std::min)(ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x - 460.0f, (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * .5f));
+                ImGui::BeginChild("##console-split", ImVec2(left, 0));
+                console(true);
+                ImGui::EndChild();
+                ImGui::SameLine();
+                ImGui::BeginChild("##profiler-split", ImVec2(0, 0));
+                profilerCard(true, canSplit);
+                ImGui::EndChild();
+            } else if (profilerTab) profilerCard(false, canSplit);
+            else console(false, canSplit);
             ImGui::EndChild();
         } else {
             if (activeTarget == Target::Native && !buildOnlyResult) monitorGraphs();
-            console();
+            if (profilerTab) profilerCard(false, canSplit);
+            else console(false, canSplit);
         }
     }
     std::string failureMessage, diagnostic;
@@ -2814,6 +2813,8 @@ public:
             if (preferences.contains("recents") && preferences["recents"].is_array())
                 for (const auto& item : preferences["recents"]) if (item.is_string()) recents.push_back(item.get<std::string>());
             if (recents.size() > 20) recents.resize(20);
+            profilerTab = preferences.value("profilerTab", false);
+            profilerSplit = preferences.value("profilerSplit", false);
             root = preferences.value("framework", std::string{});
             if (!projectHub::usableFramework(utf8ToPath(root))) root = projectOps::detectTcRoot(getExecutablePath());
         } catch (const std::exception& e) { log(e.what()); }
@@ -2848,8 +2849,10 @@ public:
             changed = true;
         }
         if (runMonitor) {
+            if (!monitor) runMonitor->profileVisible(false, profilerPaneState.window);
             const auto snapshot = runMonitor->snapshot();
-            if (snapshot.lastSample != observedSample || snapshot.state != observedMonitorState) {
+            if (snapshot.lastSample != observedSample || snapshot.state != observedMonitorState || snapshot.profileRevision != observedProfileRevision) {
+                observedProfileRevision = snapshot.profileRevision;
                 observedSample = snapshot.lastSample;
                 observedMonitorState = snapshot.state;
                 changed = true;

@@ -53,6 +53,7 @@ struct PreferencesFixture {
     std::string root;
     struct { std::string path; } project;
     bool mcp = true, healthOpen = true;
+    bool profilerTab = false, profilerSplit = false;
     void log(const std::string& message) { throw std::runtime_error(message); }
     // No window in the fixture: defaultHealthOpen() takes its no-window branch.
     static constexpr float monitorSplitWidth = 680.0f;

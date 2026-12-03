@@ -73,42 +73,53 @@ inline float headerRowHeight() {
 inline float contentTopY() { return theme().shape.childBorder * .5f + tabHeaderHeight() + 8; }
 inline float headerRowY() { return contentTopY() - 2 - headerRowHeight(); }
 // The item it submits is as wide as the tab, so SameLine() lands right of it.
-inline void sectionHeader(const char* id) {
+inline int tabbedSectionHeader(const char* first, const char* second = nullptr, int active = 0) {
     const auto& t = theme();
-    std::string value = text(id);
-    // Uppercase ASCII titles only; other scripts keep their own case.
-    const bool ascii = std::all_of(value.begin(), value.end(), [](unsigned char c) { return c < 128; });
-    if (ascii) for (char& c : value) if (c >= 'a' && c <= 'z') c -= 'a' - 'A';
-    const float height = tabHeaderHeight();
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * t.shape.headerScale);
     auto* window = ImGui::GetCurrentWindow();
     auto* draw = ImGui::GetWindowDrawList();
-    const ImVec2 size = ImGui::CalcTextSize(value.c_str());
+    const float height = tabHeaderHeight();
     const float border = t.shape.childBorder;
     const float lineY = window->Pos.y + border * .5f;
     const float leftLine = window->Pos.x + border * .5f;
     const float bottom = lineY + height;
-    // The card's radius, on the same stroke centreline as the card outline.
     const float r = t.shape.childRounding;
-    const float textX = window->Pos.x + t.shape.cardPadding.x;
-    // Right room matches the left (border to text), plus ~3 for the arc cutting in
-    // at the glyphs' lower half, so both sides read the same.
-    const float x1 = textX + size.x + (textX - leftLine) + 3;
-    // The stroke runs on the border's centreline, partly outside the inner clip rect.
+    float x = leftLine;
+    int clicked = -1;
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * t.shape.headerScale);
     draw->PushClipRect(window->Rect().Min, window->Rect().Max, false);
-    draw->PathLineTo(ImVec2(leftLine, bottom));
-    draw->PathArcTo(ImVec2(x1 - r, bottom - r), r, IM_PI * .5f, 0, 16);
-    draw->PathLineTo(ImVec2(x1, lineY));
-    draw->PathStroke(ImGui::GetColorU32(t.palette.cardBorder), 0, border);
-    draw->AddText(ImVec2(textX, lineY + (height - size.y) * .5f + border * .25f), ImGui::GetColorU32(t.palette.text), value.c_str());
+    for (int i = 0; i < (second ? 2 : 1); ++i) {
+        std::string value = text(i == 0 ? first : second);
+        const bool ascii = std::all_of(value.begin(), value.end(), [](unsigned char c) { return c < 128; });
+        if (ascii) for (char& c : value) if (c >= 'a' && c <= 'z') c -= 'a' - 'A';
+        const ImVec2 size = ImGui::CalcTextSize(value.c_str());
+        const float padding = t.shape.cardPadding.x - border * .5f;
+        const float x1 = x + size.x + padding * 2 + 3;
+        ImGui::SetCursorScreenPos(ImVec2(x + (i == 0 ? padding : 0), lineY));
+        ImGui::PushID(i);
+        if (ImGui::InvisibleButton("##section-tab", ImVec2(x1 - x - (i == 0 ? padding : 0), height)) && second) clicked = i;
+        const bool hovered = ImGui::IsItemHovered() && second && i != active;
+        ImGui::PopID();
+        if (i == active) {
+            draw->PathLineTo(ImVec2(x, bottom));
+            draw->PathArcTo(ImVec2(x1 - r, bottom - r), r, IM_PI * .5f, 0, 16);
+            draw->PathLineTo(ImVec2(x1, lineY));
+            draw->PathStroke(ImGui::GetColorU32(t.palette.cardBorder), 0, border);
+        } else if (hovered) {
+            draw->AddRectFilled(ImVec2(x + 2, lineY + 2), ImVec2(x1 - 2, bottom - 2), ImGui::GetColorU32(t.palette.buttonHovered), t.shape.frameRounding);
+        }
+        draw->AddText(ImVec2(x + padding, lineY + (height - size.y) * .5f + border * .25f), ImGui::GetColorU32(i == active || hovered ? t.palette.text : t.palette.textDim), value.c_str());
+        x = x1;
+    }
     draw->PopClipRect();
     ImGui::PopFont();
-    const float contentTop = window->Pos.y + contentTopY();
+    ImGui::SetCursorScreenPos(ImVec2(window->Pos.x + t.shape.cardPadding.x, window->Pos.y + lineY - window->Pos.y));
     const auto cursor = ImGui::GetCursorScreenPos();
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
-    ImGui::Dummy(ImVec2((std::max)(1.0f, x1 - cursor.x), (std::max)(0.0f, contentTop - cursor.y)));
+    ImGui::Dummy(ImVec2((std::max)(1.0f, x - cursor.x), (std::max)(0.0f, window->Pos.y + contentTopY() - cursor.y)));
     ImGui::PopStyleVar();
+    return clicked;
 }
+inline void sectionHeader(const char* id) { tabbedSectionHeader(id); }
 inline void warningBadge(const char* value, bool failure = false) {
     const auto& t = theme();
     const auto p = ImGui::GetCursorScreenPos(), size = ImGui::CalcTextSize(value);

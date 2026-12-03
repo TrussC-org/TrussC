@@ -285,7 +285,7 @@ int main() {
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-pthread",
                             "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "core/include"),
                             "-I", str(ROOT / "tools/src"), str(source),
-                            str(ROOT / "tools/src/RunMonitor.cpp"), "-o", str(driver)], check=True)
+                            str(ROOT / "tools/src/RunMonitor.cpp"), str(ROOT / "tools/src/RunProfile.cpp"), "-o", str(driver)], check=True)
             result = subprocess.run([str(driver)], check=False)
             if result.returncode == 77:
                 self.skipTest("sandbox blocks loopback listeners")
