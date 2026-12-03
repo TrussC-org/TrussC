@@ -110,6 +110,14 @@ struct tcApp : App {
             for (const auto& cls : profile.classes) logNotice("Class") << cls.type << " instances=" << cls.instances << " samples=" << cls.samples
                 << " gpuWait=" << cls.byPhase[static_cast<size_t>(ProfilePhase::GpuWait)];
             for (const auto& node : profile.nodes) logNotice("Node") << node.id << " " << node.type << " samples=" << node.samples;
+#if __has_include("tc/utils/tcObservedClasses.h")
+            for (const auto& cls : getObservedClasses(*this)) {
+                std::string bases;
+                for (const auto& base : cls.bases) bases += (bases.empty() ? "" : ", ") + base;
+                logNotice("ObservedClass") << cls.type << " live=" << cls.instances
+                    << " bases=" << (cls.inheritanceAvailable ? (bases.empty() ? "(none)" : bases) : "unavailable");
+            }
+#endif
         }
 #endif
         if (durationLimit > 0 && elapsed >= durationLimit) exitApp();

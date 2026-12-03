@@ -553,12 +553,15 @@ void registerStandardTools(Server& server) {
             return json(nullptr);  // ignored — deferred result is sent instead
         });
 
-    coreTool(server, "tc_get_node_tree", "Live node tree: per node {type, name, id, members, derived, mods, children}. depth limits child levels (0 = node only, omitted = 2, -1 = unlimited); childCount counts omitted children. Drill in with a node id.")
+    coreTool(server, "tc_get_node_tree", "Live node tree: per node {type, name, id, members, derived, mods, children}. depth limits child levels (0 = node only, omitted = 2, -1 = unlimited); childCount counts omitted children. Drill in with a node id. includeClasses adds exact live dynamic-type counts and recursive direct bases for the entire selected subtree, independent of depth; inheritanceAvailable=false means unavailable.")
         .level(ToolLevel::ReadOnly)
         .arg<int>("window", "Positive Window ID; omit only with exactly one open window", false)
         .arg<int>("id", "Subtree root instance id (omit for the whole tree)", false)
         .arg<int>("depth", "Max child depth (default 2, -1 = unlimited, 0 = the node only)", false)
+        .arg<bool>("includeClasses", "Include observed classes for all descendants (default false)", false)
         .bind([](const json& args) -> json {
+            if (args.contains("includeClasses") && !args.at("includeClasses").is_boolean())
+                return json{{"status", "error"}, {"message", "includeClasses must be a boolean"}};
             auto& window = internal::InputTarget::targetWindow(args);
             auto rootOwner = trussc::internal::WindowRequestAccess::context(window).rootNode.lock();
             Node* root = rootOwner.get();
@@ -576,7 +579,14 @@ void registerStandardTools(Server& server) {
             if (args.contains("depth") && args.at("depth").is_number()) {
                 depth = args.at("depth").get<int>();
             }
-            return json{{"status", "ok"}, {"tree", nodeToJson(*root, depth, true)}};
+            json result{{"status", "ok"}, {"tree", nodeToJson(*root, depth, true)}};
+            if (args.value("includeClasses", false)) {
+                result["classes"] = json::array();
+                for (const auto& row : getObservedClasses(*root))
+                    result["classes"].push_back({{"type", row.type}, {"instances", row.instances},
+                        {"bases", row.bases}, {"inheritanceAvailable", row.inheritanceAvailable}});
+            }
+            return result;
         });
 
     coreTool(server, "tc_get_profile", "Main-thread sampling profile (macOS desktop). Control grant required for every action. Returns top functions (self, then total descending), nodes and classes (samples descending).")
