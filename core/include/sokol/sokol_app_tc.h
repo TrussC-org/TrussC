@@ -8866,6 +8866,14 @@ static LRESULT _sapp_tc_wndproc_impl(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
             break;
         case WM_KEYDOWN:
         case WM_SYSKEYDOWN:
+            /* Keys the IME consumes while composing arrive as VK_PROCESSKEY
+               with the real scancode. They belong to the composition, not the
+               app: reporting the commit Enter as Enter made text fields close
+               before the committed WM_CHARs arrived. Skip them (DefWindowProc
+               below still sees the message), as GLFW and SDL do. */
+            if (wParam == VK_PROCESSKEY) {
+                break;
+            }
             /* 9-bit scancode incl. the extended bit (distinguishes L/R
                Ctrl/Alt and keypad Enter); SYS variants fall through to
                DefWindowProc below so Alt+F4 etc. keep working */
