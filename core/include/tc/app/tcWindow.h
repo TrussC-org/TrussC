@@ -350,6 +350,7 @@ class WindowRequestAccess {
 public:
     // Internal tree/context access for framework plumbing and in-repo fixtures.
     static WindowContext& context(Window& w) { return w.context(); }
+    static App* appForProfiling(Window& w) noexcept { return w.app_.get(); }
     static void dispatchMousePressToTree(Window& w, const MouseEventArgs& e) { w.dispatchMousePressToTree(e); }
     static void dispatchMouseReleaseToTree(Window& w, const MouseEventArgs& e) { w.dispatchMouseReleaseToTree(e); }
     static void dispatchMouseMoveToTree(Window& w, const MouseEventRaw& e) { w.dispatchMouseMoveToTree(e); }

@@ -23,6 +23,7 @@
 #include "tc/types/tcMod.h"                   // Mod, EventArgs, Ray, reflection
 #include "tc/utils/tcAsyncScheduler.h"
 #include "tc/utils/tcTypeName.h"
+#include "tc/utils/internal/tcProfilerInternal.h"
 #include "tc/utils/tcReflect.h"
 #include "tc/utils/tcMainThread.h"           // isMainThread / runOnMainThread
 #include <memory>
@@ -156,6 +157,7 @@ public:
 
     Node() : instanceId_(internal::nextNodeInstanceId()) { internal::nodeCount()++; }
     virtual ~Node() {
+        internal::retireProfileNode(instanceId_);
         cancelAllAsyncTimers();  // stop + await any in-flight async callbacks
         for (auto& [t, m] : mods_) m->onDestroy();  // mod cleanup on node destruction
         internal::nodeCount()--;
@@ -882,6 +884,7 @@ private:
     // with its own subtree (pre-order: parents before children). Nodes and
     // mods already set up are skipped, so a subtree is never set up twice.
     void setupTree() {
+        internal::ProfileScope profileScope(instanceId_, &typeid(*this), ProfilePhase::Setup);
         setupOnce();
         forEachMod([](Mod* m) { setupMod(*m); });
         auto childrenSnapshot = children_;
@@ -945,6 +948,7 @@ private:
     // Recursively update self and child nodes
     void updateTree() {
         if (!isActive_) return;
+        internal::ProfileScope profileScope(instanceId_, &typeid(*this), ProfilePhase::Update);
 
         // Remove dead children before processing
         sweepDeadChildren();
@@ -999,6 +1003,7 @@ private:
 
     // Recursively call cleanup() on this node and all descendants
     void cleanupTree() {
+        internal::ProfileScope profileScope(instanceId_, &typeid(*this), ProfilePhase::Cleanup);
         // Cleanup children first (depth-first, like destructors). Snapshot
         // because a child's cleanup() may reach back and mutate this node's
         // children_ (uncommon but legal — e.g. a child that unregisters
@@ -1030,11 +1035,13 @@ private:
         dead_ = true;
         steps.run("node cleanup hook", [&] { onCleanupStart(); });
         steps.run("node cleanup", [&] { cleanup(); });
+        internal::retireProfileNode(instanceId_);
     }
 
     // Recursively draw self and child nodes
     void drawTree() {
         if (!isActive_) return;
+        internal::ProfileScope profileScope(instanceId_, &typeid(*this), ProfilePhase::Draw);
 
         // Stamp the camera scope this node is being drawn under (pointer
         // compare first — steady state is one assignment skip per frame).

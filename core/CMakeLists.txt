@@ -167,6 +167,11 @@ endif()
 
 add_library(tc::TrussC ALIAS TrussC)
 
+# Sampling walks frame pointers in core, addons and application callbacks.
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(TrussC PUBLIC "$<$<COMPILE_LANGUAGE:C,CXX,OBJC,OBJCXX>:-fno-omit-frame-pointer>")
+endif()
+
 # Other compilers await measurement: .mm/OBJCXX, universal builds, GCC .gch size, Emscripten.
 if(MSVC)
     target_precompile_headers(TrussC PRIVATE <TrussC.h>)
