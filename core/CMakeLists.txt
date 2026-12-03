@@ -6,6 +6,7 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/tc_fetch_quiet.cmake")
 
 # Start with C/CXX only — OBJC/OBJCXX enabled after project() if on macOS
 project(TrussC LANGUAGES C CXX)
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/tc_msvc_debug_info.cmake")
 # Toolchain variables (ANDROID, APPLE) are available after project()
 if(APPLE AND NOT ANDROID)
     enable_language(OBJC OBJCXX)

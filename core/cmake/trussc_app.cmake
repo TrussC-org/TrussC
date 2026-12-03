@@ -92,6 +92,9 @@ macro(trussc_app)
         project(${_TC_PROJECT_NAME} LANGUAGES C CXX)
     endif()
 
+    # Set flags in the app scope before core inherits them via add_subdirectory.
+    include("${TRUSSC_DIR}/cmake/tc_msvc_debug_info.cmake")
+
     # C++20
     set(CMAKE_CXX_STANDARD 20)
     set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -352,13 +355,10 @@ endif()
         if(_TC_PUB_LINK_DIRS)
             target_link_directories(guest PRIVATE ${_TC_PUB_LINK_DIRS})
         endif()
-        # Windows: embed debug info into the .obj (/Z7), don't generate a PDB.
-        # If the debugger locks guest.pdb, the rebuild on hot reload fails.
-        # Replace CMake's default /Zi with /Z7 to avoid a D9025 warning.
+        # Windows: all targets embed debug info in Debug/RelWithDebInfo.
+        # Keep guest debug info in other configurations too, and preserve its
+        # link-time PDB settings for hot reload.
         if(MSVC)
-            foreach(_cfg DEBUG RELWITHDEBINFO)
-                string(REGEX REPLACE "/Z[iI]" "/Z7" CMAKE_CXX_FLAGS_${_cfg} "${CMAKE_CXX_FLAGS_${_cfg}}")
-            endforeach()
             target_compile_options(guest PRIVATE /Z7)
             set_target_properties(guest PROPERTIES LINK_FLAGS "/DEBUG /PDBALTPATH:none")
         endif()
