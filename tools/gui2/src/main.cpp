@@ -1800,20 +1800,18 @@ class HubApp : public App {
                 tooltip(text(addonPullReason == "Git not found" ? "addons.no_git" : "addons.not_git"));
         };
         if (!a.explicitSelection) {
-            pullItem();
+            if (a.kind == projectOps::AddonEntry::Kind::Cloned) pullItem();
             if (!a.path.empty() && ImGui::MenuItem(text("addons.open_folder"))) open();
             ImGui::MenuItem((std::string(text("addons.required_by")) + joined(a.requiredBy)).c_str(), nullptr, false, false);
         } else {
             if (a.kind == projectOps::AddonEntry::Kind::Official) {
                 ImGui::TextColored(theme().palette.textDim, "%s", text("addons.version_follows"));
-                pullItem();
                 if (ImGui::MenuItem(text("addons.open_folder"), nullptr, false, !a.path.empty())) open();
             } else if (a.kind == projectOps::AddonEntry::Kind::Cloned) {
                 pullItem();
                 if (!a.path.empty() && ImGui::MenuItem(text("addons.open_folder"))) open();
             } else if (a.kind == projectOps::AddonEntry::Kind::Local) {
-                // Pull still targets the framework's addons folder.
-                pullItem();
+                // A local folder overrides any version: only undo it or open it.
                 if (ImGui::MenuItem(text("addons.stop_local"))) addonAction([this, a](const auto& input) { return projectOps::setAddonLocal(input, a.name, "", callback()); });
                 if (!a.path.empty() && fs::exists(utf8ToPath(a.path)) && ImGui::MenuItem(text("addons.open_folder"))) open();
             } else {
@@ -1841,7 +1839,6 @@ class HubApp : public App {
                 }
                 if (a.pinned && ImGui::MenuItem(text("addons.follow_latest"))) addonAction([this, a](const auto& input) { return projectOps::setAddonRef(input, a.name, "", callback()); });
                 if (!a.pinned && ImGui::MenuItem(text("addons.update_now"))) addonAction([this, a](const auto& input) { return projectOps::refreshAddons(input, {a.name}, callback()); });
-                pullItem();
                 ImGui::Separator();
                 if (ImGui::MenuItem(text("addons.use_local"))) {
                     chooseLocalFolder(text("addons.use_local_title"), [this, a](const std::string& path) {

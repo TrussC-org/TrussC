@@ -21,7 +21,7 @@ inline const char* text(const std::string& id) {
         {"setup.webgpu", "WebGPU"},
         {"setup.webgl", "WebGL"},
         {"setup.update", "Update project"},
-        {"setup.clean", "Clean build"},
+        {"setup.clean", "Clean"},
         {"setup.clean_tip", "Delete the build folders; the next build starts from scratch"},
         {"setup.cleaning", "Cleaning…"},
         {"setup.update_tip", "Regenerate build and IDE files"},
