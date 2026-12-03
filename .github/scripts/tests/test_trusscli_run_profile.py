@@ -44,5 +44,7 @@ int main() {
             driver = Path(temporary) / "driver"
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-Wall", "-Wextra", "-Werror",
                             "-I", str(ROOT / "core/include"), "-I", str(ROOT / "tools/src"), str(source),
-                            str(ROOT / "tools/src/RunProfile.cpp"), "-o", str(driver)], check=True)
+                            str(ROOT / "tools/src/RunProfile.cpp"),
+                            *[str(ROOT / ("tools/src/" + name + ".cpp")) for name in
+                              ("ClassGraph", "IncludeGraph", "IncludeGraphMonitor", "GraphLayout")], "-o", str(driver)], check=True)
             subprocess.run([str(driver)], check=True)

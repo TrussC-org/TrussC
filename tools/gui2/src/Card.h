@@ -73,7 +73,7 @@ inline float headerRowHeight() {
 inline float contentTopY() { return theme().shape.childBorder * .5f + tabHeaderHeight() + 8; }
 inline float headerRowY() { return contentTopY() - 2 - headerRowHeight(); }
 // The item it submits is as wide as the tab, so SameLine() lands right of it.
-inline int tabbedSectionHeader(const char* first, const char* second = nullptr, int active = 0) {
+inline int tabbedSectionHeader(const char* const* labels, int count, int active = 0) {
     const auto& t = theme();
     auto* window = ImGui::GetCurrentWindow();
     auto* draw = ImGui::GetWindowDrawList();
@@ -87,8 +87,8 @@ inline int tabbedSectionHeader(const char* first, const char* second = nullptr, 
     int clicked = -1;
     ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * t.shape.headerScale);
     draw->PushClipRect(window->Rect().Min, window->Rect().Max, false);
-    for (int i = 0; i < (second ? 2 : 1); ++i) {
-        std::string value = text(i == 0 ? first : second);
+    for (int i = 0; i < count; ++i) {
+        std::string value = text(labels[i]);
         const bool ascii = std::all_of(value.begin(), value.end(), [](unsigned char c) { return c < 128; });
         if (ascii) for (char& c : value) if (c >= 'a' && c <= 'z') c -= 'a' - 'A';
         const ImVec2 size = ImGui::CalcTextSize(value.c_str());
@@ -96,8 +96,8 @@ inline int tabbedSectionHeader(const char* first, const char* second = nullptr, 
         const float x1 = x + size.x + padding * 2 + 3;
         ImGui::SetCursorScreenPos(ImVec2(x + (i == 0 ? padding : 0), lineY));
         ImGui::PushID(i);
-        if (ImGui::InvisibleButton("##section-tab", ImVec2(x1 - x - (i == 0 ? padding : 0), height)) && second) clicked = i;
-        const bool hovered = ImGui::IsItemHovered() && second && i != active;
+        if (ImGui::InvisibleButton("##section-tab", ImVec2(x1 - x - (i == 0 ? padding : 0), height)) && count > 1) clicked = i;
+        const bool hovered = ImGui::IsItemHovered() && count > 1 && i != active;
         ImGui::PopID();
         if (i == active) {
             draw->PathLineTo(ImVec2(x, bottom));
@@ -118,6 +118,10 @@ inline int tabbedSectionHeader(const char* first, const char* second = nullptr, 
     ImGui::Dummy(ImVec2((std::max)(1.0f, x - cursor.x), (std::max)(0.0f, window->Pos.y + contentTopY() - cursor.y)));
     ImGui::PopStyleVar();
     return clicked;
+}
+inline int tabbedSectionHeader(const char* first, const char* second = nullptr, int active = 0) {
+    const char* labels[] = {first, second};
+    return tabbedSectionHeader(labels, second ? 2 : 1, active);
 }
 inline void sectionHeader(const char* id) { tabbedSectionHeader(id); }
 inline void warningBadge(const char* value, bool failure = false) {

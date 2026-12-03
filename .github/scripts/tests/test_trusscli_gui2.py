@@ -53,7 +53,8 @@ struct PreferencesFixture {
     std::string root;
     struct { std::string path; } project;
     bool mcp = true, healthOpen = true;
-    bool profilerTab = false, profilerSplit = false;
+    int monitorTab = 0;
+    bool profilerSplit = false;
     void log(const std::string& message) { throw std::runtime_error(message); }
     // No window in the fixture: defaultHealthOpen() takes its no-window branch.
     static constexpr float monitorSplitWidth = 680.0f;
@@ -91,6 +92,18 @@ int main(int argc, char** argv) {
         second.load();
         std::cout << tc::Json{{"legacyIgnored", legacyIgnored}, {"toggledClosed", toggledClosed},
             {"reopenedOpen", second.healthOpen}, {"keyDropped", !second.preferences.contains("healthOpen")}};
+    } else if (mode == "monitor_tab") {
+        PreferencesFixture legacy;
+        legacy.preferences["profilerTab"] = true;
+        legacy.loadRecents();
+        const int migrated = legacy.monitorTab;
+        legacy.monitorTab = 2;
+        legacy.savePreferences();
+        PreferencesFixture restored;
+        std::ifstream(projectHub::preferencesPath()) >> restored.preferences;
+        restored.loadRecents();
+        std::cout << tc::Json{{"migrated", migrated}, {"restored", restored.monitorTab},
+            {"legacyDropped", !restored.preferences.contains("profilerTab")}};
     } else if (mode == "appearance_recents") {
         PreferencesFixture first;
         for (int i = 0; i < 25; ++i) {
@@ -186,6 +199,10 @@ int main(int argc, char** argv) {
             "reopenedOpen": True, "keyDropped": True})
         saved = json.loads((self.base / ".trussc/gui2.json").read_text(encoding="utf-8"))
         self.assertNotIn("healthOpen", saved)
+
+    def test_monitor_tab_migration_and_roundtrip(self):
+        self.assertEqual(self.call("monitor_tab"), {
+            "migrated": 1, "restored": 2, "legacyDropped": True})
 
     def test_appearance_and_recents_limit(self):
         result = self.call("appearance_recents")

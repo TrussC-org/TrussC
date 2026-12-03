@@ -11,7 +11,8 @@ string IdeHelper::openInIde(IdeType ideType, const string& projectPath) {
     const string path = fs::absolute(projectPath).string();
     vector<string> argv;
     projectOps::ProcessOptions options;
-    options.workingDirectory = path;
+    const bool isFile = fs::is_regular_file(path);
+    options.workingDirectory = isFile ? fs::path(path).parent_path().string() : path;
     options.inheritOutput = true;
 
 #ifdef __APPLE__
@@ -23,6 +24,7 @@ string IdeHelper::openInIde(IdeType ideType, const string& projectPath) {
             argv = {"open", "-a", "Cursor", path};
             break;
         case IdeType::Xcode: {
+            if (isFile) { argv = {"open", "-a", "Xcode", path}; break; }
             // Find and open xcode/*.xcodeproj
             string xcodePath = path + "/xcode";
             if (fs::exists(xcodePath)) {
@@ -42,7 +44,7 @@ string IdeHelper::openInIde(IdeType ideType, const string& projectPath) {
         case IdeType::VisualStudio:
             return "Visual Studio is not available on macOS";
         case IdeType::CMakeOnly:
-            argv = {"open", "-a", "Terminal", path};
+            argv = isFile ? vector<string>{"open", path} : vector<string>{"open", "-a", "Terminal", path};
             break;
     }
 #elif defined(_WIN32)
@@ -58,6 +60,7 @@ string IdeHelper::openInIde(IdeType ideType, const string& projectPath) {
         case IdeType::Xcode:
             return "Xcode is not available on Windows";
         case IdeType::VisualStudio: {
+            if (isFile) { projectOps::runProcess({"explorer.exe", nativePath.string()}, {}, options); return ""; }
             // Open the solution with its registered application.
             fs::path vsPath = nativePath / "vs";
             if (fs::exists(vsPath)) {
@@ -72,6 +75,7 @@ string IdeHelper::openInIde(IdeType ideType, const string& projectPath) {
             return "Visual Studio project not found. Run Update first.";
         }
         case IdeType::CMakeOnly:
+            if (isFile) { projectOps::runProcess({"explorer.exe", nativePath.string()}, {}, options); return ""; }
             // Start an interactive terminal in the project directory.
             argv = {"cmd.exe", "/k"};
             options.newConsole = true;
@@ -91,6 +95,7 @@ string IdeHelper::openInIde(IdeType ideType, const string& projectPath) {
         case IdeType::VisualStudio:
             return "Visual Studio is not available on Linux";
         case IdeType::CMakeOnly:
+            if (isFile) { argv = {"xdg-open", path}; break; }
             if (projectOps::runProcess({"x-terminal-emulator", "--working-directory=" + path}, {}, options).exitCode == 0)
                 return "";
             argv = {"gnome-terminal", "--working-directory=" + path};

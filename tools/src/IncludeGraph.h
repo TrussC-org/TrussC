@@ -1,0 +1,25 @@
+#pragma once
+#include <filesystem>
+#include <string>
+#include <vector>
+
+namespace projectOps {
+struct FileBox {
+    std::string name, relPath; // Header path when merged, otherwise source path.
+    bool framework = false, hasHeader = false, hasSource = false;
+};
+struct FileEdge {
+    int from = 0, to = 0;
+    bool conditional = false;
+};
+struct IncludeGraph {
+    enum class Status { ok, notBuilt, unsupported };
+    Status status = Status::notBuilt;
+    std::vector<FileBox> boxes;
+    std::vector<FileEdge> edges;
+    int unresolvedIncludes = 0;
+    bool possiblyStale = false;
+};
+IncludeGraph buildIncludeGraph(const std::filesystem::path& projectDir,
+    const std::filesystem::path& buildDir, const std::string& appTarget);
+}

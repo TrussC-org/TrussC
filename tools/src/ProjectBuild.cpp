@@ -568,6 +568,7 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
     ifstream(buildFolder / ".tc_hot_reload_state") >> hotReloadState;
 #endif
 
+    if (input.finished) input.finished();
     if (rc != 0) {
         // The short summary already says Failed; --verbose keeps the old line.
         if (verbose) err << "Build failed (exit code " << rc << ").\n";

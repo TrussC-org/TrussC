@@ -180,7 +180,8 @@ int main() {
     httplib::Server server;
     std::atomic<bool> wrongPid{true}, failing{false}, hanging{false}, metrics{false};
     std::atomic<int> statuses{0}, quits{0}, active{0}, peak{0};
-    std::atomic<int> rejected{0}, accepted{0};
+    std::atomic<int> rejected{0}, accepted{0}, classCalls{0};
+    std::atomic<bool> oldClasses{false};
     server.Post("/mcp", [&](const httplib::Request& request, httplib::Response& response) {
         if (request.get_header_value("Authorization") != "Bearer " + expectedToken) {
             ++rejected;
@@ -203,6 +204,12 @@ int main() {
             ++statuses;
             value = {{"values", Json::array({{{"name", "wave"}, {"value", -2}, {"mode", "graph"}},
                                              {{"name", "scene"}, {"value", "ready"}, {"mode", "status"}}})}};
+        } else if (name == "tc_get_node_tree") {
+            ++classCalls;
+            assert(rpc["params"]["arguments"]["includeClasses"] == true);
+            assert(rpc["params"]["arguments"]["depth"] == 0);
+            value = oldClasses ? Json{{"status", "error"}, {"message", "Unknown argument includeClasses"}} :
+                Json{{"classes", Json::array({{{"type", "User"}, {"instances", 2}, {"bases", Json::array()}, {"inheritanceAvailable", true}}})}};
         } else if (name == "tc_quit") { ++quits; value = {{"status", "quitting"}}; }
         else assert(false);
         const Json result = {{"jsonrpc", "2.0"}, {"id", rpc["id"]},
@@ -240,6 +247,23 @@ int main() {
     assert(snapshot.firstMemory == 10 && (!snapshot.averageFps || *snapshot.averageFps == 42.5) && snapshot.queue == 7);
     assert(snapshot.graphs.at("wave").back().value == -2);
     assert(snapshot.values.at(0)["name"] == "scene");
+    assert(classCalls == 0);
+    monitor.structureVisible(true);
+    assert(until([&] { return monitor.snapshot().classGraphRevision == 1; }));
+    snapshot = monitor.snapshot();
+    assert(snapshot.classGraphLive && !snapshot.classGraphUnsupported);
+    assert(snapshot.classGraph.nodes.size() == 1 && snapshot.classGraph.nodes[0].instances == 2);
+    const auto firstClassTime = std::chrono::steady_clock::now();
+    assert(until([&] { return monitor.snapshot().classGraphRevision >= 2; }));
+    const auto classInterval = std::chrono::steady_clock::now() - firstClassTime;
+    assert(classInterval >= std::chrono::milliseconds(2800) && classInterval < std::chrono::milliseconds(4500));
+    monitor.structureVisible(false);
+    const int hiddenClassCalls = classCalls;
+    std::this_thread::sleep_for(std::chrono::milliseconds(1200));
+    assert(classCalls == hiddenClassCalls);
+    monitor.structureVisible(true);
+    assert(until([&] { return classCalls > hiddenClassCalls; }));
+    monitor.structureVisible(false);
     const auto statusStart = std::chrono::steady_clock::now();
     const int initialStatuses = statuses;
     assert(until([&] { return statuses >= initialStatuses + 3; }));
@@ -263,6 +287,7 @@ int main() {
     monitor.finish();
     snapshot = monitor.snapshot();
     assert(snapshot.state == MonitorSnapshot::State::Exited);
+    assert(!snapshot.classGraphLive && snapshot.classGraph.nodes.size() == 1);
     assert(snapshot.firstMemory == 10 && snapshot.lastMemory == 10 && (!snapshot.averageFps || *snapshot.averageFps == 42.5));
     server.stop();
     listener.join();
@@ -272,8 +297,12 @@ int main() {
     assert(secondPort > 0 && server.bind_to_port("127.0.0.1", secondPort));
     std::thread secondListener([&] { server.listen_after_bind(); });
     const int firstAccepted = accepted;
+    oldClasses = true;
+    second->structureVisible(true);
     secondOptions.spawned(123);
     assert(until([&] { return second->snapshot().state == MonitorSnapshot::State::Connected; }));
+    assert(until([&] { return second->snapshot().classGraphUnsupported; }));
+    assert(!second->snapshot().classGraphLive);
     assert(secondOptions.gracefulStop() && quits == 2);
     second->finish();
     server.stop();
@@ -285,7 +314,9 @@ int main() {
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-pthread",
                             "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "core/include"),
                             "-I", str(ROOT / "tools/src"), str(source),
-                            str(ROOT / "tools/src/RunMonitor.cpp"), str(ROOT / "tools/src/RunProfile.cpp"), "-o", str(driver)], check=True)
+                            str(ROOT / "tools/src/RunMonitor.cpp"), str(ROOT / "tools/src/RunProfile.cpp"),
+                            *[str(ROOT / ("tools/src/" + name + ".cpp")) for name in
+                              ("ClassGraph", "IncludeGraph", "IncludeGraphMonitor", "GraphLayout")], "-o", str(driver)], check=True)
             result = subprocess.run([str(driver)], check=False)
             if result.returncode == 77:
                 self.skipTest("sandbox blocks loopback listeners")

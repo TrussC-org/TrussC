@@ -1,6 +1,7 @@
 #pragma once
 #include <nlohmann/json.hpp>
 #include "RunProfile.h"
+#include "ClassGraph.h"
 #include <atomic>
 #include <condition_variable>
 #include <deque>
@@ -51,6 +52,9 @@ struct MonitorSnapshot {
     std::vector<ProfileRow> profileTree;
     bool profileUnsupported = false;
     unsigned profileRevision = 0;
+    ClassGraph classGraph;
+    unsigned classGraphRevision = 0;
+    bool classGraphLive = false, classGraphUnsupported = false;
 };
 class RunMonitor {
 public:
@@ -62,6 +66,7 @@ public:
     MonitorSnapshot snapshot() const;
     void profileAction(const std::string& action);
     void profileVisible(bool visible, int seconds);
+    void structureVisible(bool visible);
     void selectProfileNode(const std::string& id);
 private:
     nlohmann::json call(const char* name, const nlohmann::json& arguments = nlohmann::json::object(), bool* toolError = nullptr);
@@ -80,6 +85,9 @@ private:
     std::string token_;
     bool verified_ = false;
     bool profileVisible_ = false;
+    bool structureVisible_ = false;
+    unsigned structureVisibilityRevision_ = 0;
+    std::atomic<bool> requested_{false};
     int profileSeconds_ = 5;
     std::deque<std::string> profileActions_, nodeSelections_;
 };

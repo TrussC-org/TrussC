@@ -1,0 +1,321 @@
+#include "IncludeGraph.h"
+#include <algorithm>
+#include <cctype>
+#include <fstream>
+#include <map>
+#include <set>
+#include <sstream>
+
+namespace projectOps {
+namespace {
+namespace fs = std::filesystem;
+#ifndef _WIN32
+std::string read(const fs::path& path) {
+    std::ifstream input(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+}
+fs::path normalized(const fs::path& path) {
+    std::error_code error;
+    auto result = fs::weakly_canonical(path, error);
+    return error ? path.lexically_normal() : result;
+}
+bool under(const fs::path& path, const fs::path& directory) {
+    const auto relative = path.lexically_relative(directory);
+    return !relative.empty() && *relative.begin() != ".." && !relative.is_absolute();
+}
+bool source(const fs::path& path) {
+    const auto ext = path.extension().string();
+    return ext == ".cpp" || ext == ".cc" || ext == ".cxx" || ext == ".c" || ext == ".mm";
+}
+bool header(const fs::path& path) {
+    const auto ext = path.extension().string();
+    return ext == ".h" || ext == ".hpp" || ext == ".hh" || ext == ".hxx";
+}
+std::string joined(const std::string& text) {
+    std::string result;
+    for (size_t i = 0; i < text.size(); ++i) {
+        if (text[i] == '\\' && i + 1 < text.size()) {
+            if (text[i + 1] == '\n') {
+                ++i;
+                continue;
+            }
+            if (text[i + 1] == '\r' && i + 2 < text.size() && text[i + 2] == '\n') {
+                i += 2;
+                continue;
+            }
+        }
+        result += text[i];
+    }
+    return result;
+}
+std::vector<std::string> dependencies(const std::string& text) {
+    std::vector<std::string> result;
+    std::istringstream lines(joined(text));
+    std::string line;
+    while (std::getline(lines, line)) {
+        bool escaped = false;
+        size_t colon = std::string::npos;
+        for (size_t i = 0; i < line.size(); ++i) {
+            if (!escaped && line[i] == ':') {
+                colon = i;
+                break;
+            }
+            if (!escaped && line[i] == '\\') escaped = true;
+            else escaped = false;
+        }
+        if (colon == std::string::npos) continue;
+        std::string word;
+        for (size_t i = colon + 1; i <= line.size(); ++i) {
+            if (i < line.size() && line[i] == '\\' && i + 1 < line.size()) word += line[++i];
+            else if (i == line.size() || std::isspace(static_cast<unsigned char>(line[i]))) {
+                if (!word.empty()) result.push_back(word);
+                word.clear();
+            } else if (line[i] == '#') break;
+            else if (line[i] == '$' && i + 1 < line.size() && line[i + 1] == '$') {
+                word += '$';
+                ++i;
+            } else word += line[i];
+        }
+    }
+    return result;
+}
+std::string trim(const std::string& value) {
+    const auto first = value.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return {};
+    return value.substr(first, value.find_last_not_of(" \t\r\n") - first + 1);
+}
+// Preserve include operands, blank other literals and comments, including raw strings.
+std::string directives(const std::string& input) {
+    const auto text = joined(input);
+    std::string out;
+    size_t lineStart = 0;
+    auto blank = [&](size_t start, size_t end) {
+        for (size_t j = start; j < end; ++j) {
+            out += text[j] == '\n' ? '\n' : ' ';
+            if (text[j] == '\n') lineStart = out.size();
+        }
+    };
+    for (size_t i = 0; i < text.size();) {
+        if (text.compare(i, 2, "//") == 0 || text.compare(i, 2, "/*") == 0) {
+            const bool block = text[i + 1] == '*';
+            auto end = block ? text.find("*/", i + 2) : text.find('\n', i + 2);
+            end = end == std::string::npos ? text.size() : end + (block ? 2 : 0);
+            blank(i, end);
+            i = end;
+            continue;
+        }
+        if (text.compare(i, 2, "R\"") == 0) {
+            const auto open = text.find('(', i + 2);
+            if (open != std::string::npos && open - i <= 18) {
+                const auto ending = ")" + text.substr(i + 2, open - i - 2) + "\"";
+                const auto close = text.find(ending, open + 1);
+                const auto end = close == std::string::npos ? text.size() : close + ending.size();
+                blank(i, end);
+                i = end;
+                continue;
+            }
+        }
+        const auto prefix = trim(out.substr(lineStart));
+        bool operand = false;
+        if (!prefix.empty() && prefix[0] == '#') operand = trim(prefix.substr(1)) == "include";
+        if (operand && (text[i] == '"' || text[i] == '<')) {
+            const auto end = text.find(text[i] == '"' ? '"' : '>', i + 1);
+            if (end != std::string::npos) {
+                out += text.substr(i, end - i + 1);
+                i = end + 1;
+                continue;
+            }
+        }
+        if (text[i] == '"' || text[i] == '\'') {
+            const char quote = text[i];
+            size_t end = i + 1;
+            while (end < text.size()) {
+                if (text[end] == '\\' && end + 1 < text.size()) end += 2;
+                else if (text[end++] == quote) break;
+            }
+            blank(i, end);
+            i = end;
+            continue;
+        }
+        out += text[i++];
+        if (out.back() == '\n') lineStart = out.size();
+    }
+    return out;
+}
+#endif
+}
+IncludeGraph buildIncludeGraph(const fs::path& projectDir, const fs::path& buildDir, const std::string& appTarget) {
+    IncludeGraph result;
+#ifdef _WIN32
+    (void)projectDir;
+    (void)buildDir;
+    (void)appTarget;
+    result.status = IncludeGraph::Status::unsupported;
+    return result;
+#else
+    const auto project = normalized(fs::absolute(projectDir));
+    const auto build = normalized(buildDir.is_absolute() ? buildDir : project / buildDir);
+    const auto target = build / "CMakeFiles" / (appTarget + ".dir");
+    std::vector<fs::path> depfiles;
+    std::error_code error;
+    for (fs::recursive_directory_iterator it(target, fs::directory_options::skip_permission_denied, error), end;
+         it != end; it.increment(error)) {
+        if (error) break;
+        if (it->is_regular_file(error) && it->path().string().ends_with(".o.d")) depfiles.push_back(it->path());
+    }
+    std::sort(depfiles.begin(), depfiles.end());
+    if (depfiles.empty()) {
+        result.status = fs::exists(build / ".ninja_deps", error) ? IncludeGraph::Status::unsupported : IncludeGraph::Status::notBuilt;
+        return result;
+    }
+    result.status = IncludeGraph::Status::ok;
+    std::set<fs::path> deps, files, covered;
+    auto frameworkGroup = [&](const fs::path& path) -> std::string {
+        // A project may itself live in an addon's examples directory. Only
+        // descendants of that project, not its parent directories, classify it.
+        const auto full = under(path, project) ? "/" + path.lexically_relative(project).generic_string() : path.generic_string();
+        const auto addon = full.find("/addons/");
+        if (addon != std::string::npos) {
+            const auto begin = addon + 8;
+            const auto name = full.substr(begin, full.find('/', begin) - begin);
+            if (name.starts_with("tcx")) return "addon:" + name;
+        }
+        if (full.find("/core/include/") != std::string::npos) return "core";
+        return {};
+    };
+    auto own = [&](const fs::path& path) {
+        return under(path, project) && !under(path, build) && frameworkGroup(path).empty();
+    };
+    for (const auto& depfile : depfiles) {
+        error.clear();
+        const auto depTime = fs::last_write_time(depfile, error);
+        const bool haveTime = !error;
+        for (const auto& name : dependencies(read(depfile))) {
+            fs::path path(name);
+            path = normalized(path.is_absolute() ? path : build / path);
+            deps.insert(path);
+            if (!own(path)) continue;
+            files.insert(path);
+            covered.insert(path);
+            error.clear();
+            const auto time = fs::last_write_time(path, error);
+            if (!error && haveTime && time > depTime) result.possiblyStale = true;
+        }
+    }
+    std::set<fs::path> directories{project / "src"};
+    for (const auto& path : files) directories.insert(path.parent_path());
+    for (const auto& directory : directories) {
+        error.clear();
+        for (fs::recursive_directory_iterator it(directory, fs::directory_options::skip_permission_denied, error), end;
+             it != end; it.increment(error)) {
+            if (error) break;
+            if (under(normalized(it->path()), build)) {
+                if (it->is_directory(error)) it.disable_recursion_pending();
+                continue;
+            }
+            if (!it->is_regular_file(error)) continue;
+            const auto path = normalized(it->path());
+            if (own(path) && (source(path) || header(path))) files.insert(path);
+        }
+    }
+    std::map<std::string, FileBox> groups;
+    std::map<fs::path, std::string> keys;
+    auto classify = [&](const fs::path& path) {
+        std::string key = frameworkGroup(path);
+        FileBox box;
+        if (key.starts_with("addon:")) {
+            box.name = key.substr(6);
+            box.framework = true;
+        } else if (key == "core") {
+            box.name = "TrussC";
+            box.framework = true;
+        } else if (own(path)) {
+            if (!header(path) && !source(path)) return;
+            auto stem = path;
+            stem.replace_extension();
+            key = "project:" + stem.generic_string();
+            box.name = path.stem().string();
+            box.relPath = path.lexically_relative(project).generic_string();
+        } else return;
+        box.hasHeader = header(path);
+        box.hasSource = source(path);
+        auto [it, inserted] = groups.try_emplace(key, box);
+        if (!inserted) {
+            if (box.hasHeader && (!it->second.hasHeader || box.relPath < it->second.relPath)) it->second.relPath = box.relPath;
+            it->second.hasHeader |= box.hasHeader;
+            it->second.hasSource |= box.hasSource;
+        }
+        keys[path] = key;
+    };
+    for (const auto& path : deps) classify(path);
+    for (const auto& path : files) {
+        classify(path);
+        if (source(path) && !covered.contains(path)) result.possiblyStale = true;
+    }
+    std::map<std::string, int> indices;
+    for (const auto& [key, box] : groups) {
+        indices[key] = int(result.boxes.size());
+        result.boxes.push_back(box);
+    }
+    std::map<std::pair<int, int>, bool> edges;
+    for (const auto& path : files) {
+        if (!keys.contains(path) || groups.at(keys.at(path)).framework) continue;
+        std::istringstream lines(directives(read(path)));
+        std::string line;
+        int nesting = 0;
+        while (std::getline(lines, line)) {
+            line = trim(line);
+            if (line.empty() || line[0] != '#') continue;
+            line = trim(line.substr(1));
+            size_t split = 0;
+            while (split < line.size() && (std::isalnum(static_cast<unsigned char>(line[split])) || line[split] == '_')) ++split;
+            const auto directive = line.substr(0, split);
+            const auto operand = trim(line.substr(split));
+            if (directive == "if" || directive == "ifdef" || directive == "ifndef") ++nesting;
+            else if (directive == "endif") nesting = std::max(0, nesting - 1);
+            else if (directive == "include") {
+                if (operand.empty() || (operand[0] != '"' && operand[0] != '<')) {
+                    ++result.unresolvedIncludes;
+                    continue;
+                }
+                const auto close = operand.find(operand[0] == '"' ? '"' : '>', 1);
+                if (close == std::string::npos) {
+                    ++result.unresolvedIncludes;
+                    continue;
+                }
+                const auto name = operand.substr(1, close - 1);
+                fs::path resolved;
+                if (operand[0] == '"') {
+                    const auto local = normalized(path.parent_path() / name);
+                    if (fs::is_regular_file(local, error)) resolved = local;
+                }
+                if (resolved.empty()) {
+                    const std::string suffix = "/" + name;
+                    for (const auto& dep : deps) {
+                        if (dep.generic_string().ends_with(suffix)) {
+                            if (!resolved.empty()) {
+                                resolved.clear();
+                                break;
+                            }
+                            resolved = dep;
+                        }
+                    }
+                }
+                if (resolved.empty()) {
+                    ++result.unresolvedIncludes;
+                    continue;
+                }
+                if (!keys.contains(resolved)) continue; // System/SDK dependency.
+                const int from = indices.at(keys.at(path));
+                const int to = indices.at(keys.at(resolved));
+                if (from == to) continue;
+                auto [it, inserted] = edges.try_emplace({from, to}, nesting > 0);
+                if (!inserted) it->second = it->second && nesting > 0;
+            }
+        }
+    }
+    for (const auto& [edge, conditional] : edges) result.edges.push_back({edge.first, edge.second, conditional});
+    return result;
+#endif
+}
+}

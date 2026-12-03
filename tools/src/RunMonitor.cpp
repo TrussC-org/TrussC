@@ -163,6 +163,7 @@ void RunMonitor::finish() {
     if (worker_.joinable()) worker_.join();
     std::lock_guard lock(dataMutex_);
     data_.state = MonitorSnapshot::State::Exited;
+    data_.classGraphLive = false;
 }
 MonitorSnapshot RunMonitor::snapshot() const {
     std::lock_guard lock(dataMutex_);
@@ -205,6 +206,14 @@ void RunMonitor::profileVisible(bool visible, int seconds) {
     std::lock_guard lock(dataMutex_);
     profileVisible_ = visible;
     profileSeconds_ = seconds;
+}
+void RunMonitor::structureVisible(bool visible) {
+    std::lock_guard lock(dataMutex_);
+    if (structureVisible_ == visible) return;
+    structureVisible_ = visible;
+    ++structureVisibilityRevision_;
+    requested_ = true;
+    wake_.notify_all();
 }
 void RunMonitor::selectProfileNode(const std::string& id) {
     std::lock_guard lock(dataMutex_);
@@ -260,7 +269,10 @@ void RunMonitor::poll() {
     auto lastTree = started - std::chrono::seconds(5);
     std::vector<ProfileRow> tree;
     bool profileChecked = false;
+    auto nextClasses = started;
+    unsigned visibilityRevision = 0;
     while (!done_) {
+        requested_ = false;
         const auto now = std::chrono::steady_clock::now();
         const double time = std::chrono::duration<double>(now - started).count();
         if (now >= nextMemoryRead) {
@@ -276,16 +288,43 @@ void RunMonitor::poll() {
             std::deque<std::string> actions, selections;
             bool visible = false;
             bool running = false;
+            bool structure = false;
+            bool unsupported = false;
             int seconds = 5;
             {
                 std::lock_guard dataLock(dataMutex_);
                 actions.swap(profileActions_);
                 selections.swap(nodeSelections_);
                 visible = profileVisible_;
+                structure = structureVisible_;
+                unsupported = data_.classGraphUnsupported;
+                data_.classGraphLive = connected && data_.classGraphLive;
+                if (visibilityRevision != structureVisibilityRevision_) {
+                    visibilityRevision = structureVisibilityRevision_;
+                    nextClasses = now;
+                }
                 seconds = profileSeconds_;
                 running = data_.profile.running.value_or(false);
             }
             if (connected) {
+                if (structure && !unsupported && now >= nextClasses) {
+                    bool toolError = false;
+                    // Observed classes cover all descendants independently of tree depth.
+                    const auto response = call("tc_get_node_tree", {{"depth", 0}, {"includeClasses", true}}, &toolError);
+                    const bool missing = response.is_object() && (!response.contains("classes") || !response["classes"].is_array());
+                    const bool rejected = response.is_object() && response.contains("status") && response["status"] == "error";
+                    std::lock_guard dataLock(dataMutex_);
+                    if (toolError || missing || rejected) {
+                        data_.classGraphUnsupported = true;
+                        data_.classGraphLive = false;
+                        ++data_.classGraphRevision;
+                    } else if (response.is_object()) {
+                        data_.classGraph = parseClassGraph(response);
+                        data_.classGraphLive = true;
+                        ++data_.classGraphRevision;
+                    }
+                    nextClasses = now + std::chrono::seconds(3);
+                }
                 for (const auto& selected : selections) {
                     try {
                         size_t used = 0;
@@ -360,10 +399,10 @@ void RunMonitor::poll() {
                 }
             }
         }
-        nextHealth += std::chrono::seconds(1);
+        if (now >= nextHealth) nextHealth += std::chrono::seconds(1);
         if (nextHealth < std::chrono::steady_clock::now()) nextHealth = std::chrono::steady_clock::now();
         std::unique_lock waitLock(waitMutex_);
-        wake_.wait_until(waitLock, nextHealth, [this] { return done_.load(); });
+        wake_.wait_until(waitLock, nextHealth, [this] { return done_.load() || requested_.load(); });
     }
 }
 }

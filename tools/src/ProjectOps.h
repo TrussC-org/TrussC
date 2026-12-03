@@ -81,6 +81,7 @@ struct BuildInput {
     CancelHandle* cancel = nullptr;
     PhaseCallback phase; // Worker-thread notifications; callers marshal UI state.
     BuildOutputFilter::ProgressCallback progress;
+    std::function<void()> finished; // Worker-thread notification after a real build attempt.
 };
 
 enum class RunTarget { Native, Web, Android };

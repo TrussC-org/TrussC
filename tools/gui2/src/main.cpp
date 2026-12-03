@@ -1,4 +1,5 @@
 #include "ProfilerPane.h"
+#include "StructurePane.h"
 #include <TrussC.h>
 #include <tcxImGui.h>
 #include <imgui/imgui_internal.h>
@@ -11,6 +12,7 @@
 #include "ProjectAddons.h"
 #include <ctime>
 #include "RunMonitor.h"
+#include "IncludeGraphMonitor.h"
 #include "ProjectName.h"
 #include "GeneratedFile.h"
 #include "BuildPreferences.h"
@@ -474,9 +476,13 @@ class HubApp : public App {
     std::shared_ptr<projectOps::RunMonitor> runMonitor;
     gui2::ProfilerPaneState profilerPaneState;
     std::string profilerExecutable;
-    bool profilerTab = false;
+    int monitorTab = 0;
+    gui2::StructurePaneState structurePaneState;
     bool profilerSplit = false;
     unsigned observedProfileRevision = 0;
+    unsigned observedClassGraphRevision = 0;
+    projectOps::IncludeGraphMonitor includeGraphMonitor;
+    std::uint64_t observedIncludeGraphRevision = 0;
     std::map<std::string, std::pair<double, double>> graphRanges;
     double copiedUntil = 0;
     std::chrono::steady_clock::time_point copiedDeadline{};
@@ -707,7 +713,8 @@ class HubApp : public App {
     }
     void savePreferences() {
         try {
-            preferences["profilerTab"] = profilerTab;
+            preferences["monitorTab"] = monitorTab;
+            preferences.erase("profilerTab");
             preferences["profilerSplit"] = profilerSplit;
             preferences["recents"] = recents;
             preferences["appearance"] = theme().palette.light ? "light" : "dark";
@@ -745,6 +752,8 @@ class HubApp : public App {
             lastFailed = false;
             lastSeconds = 0;
             runMonitor.reset();
+            structurePaneState = {};
+            profilerExecutable.clear();
             graphRanges.clear();
             failureMessage.clear();
             diagnostic.clear();
@@ -966,6 +975,21 @@ class HubApp : public App {
         runMonitor = target == Target::Native && mcp && !buildOnly ? std::make_shared<projectOps::RunMonitor>() : nullptr;
         graphRanges.clear();
         input.monitor = runMonitor;
+        if (target == Target::Native) {
+#if defined(__APPLE__)
+            const auto preset = "macos";
+#elif defined(_WIN32)
+            const auto preset = "windows";
+#else
+            const auto preset = "linux";
+#endif
+            const auto projectDir = utf8ToPath(project.path);
+            const auto buildDir = projectDir / ProjectGenerator::buildDirForPreset(preset);
+            const auto appTarget = profilerExecutable;
+            input.build.finished = [this, projectDir, buildDir, appTarget] {
+                includeGraphMonitor.buildFinished(projectDir, buildDir, appTarget);
+            };
+        }
         input.build.progress = [this](const BuildOutputFilter::Progress& progress) {
             std::lock_guard<std::mutex> lock(logMutex);
             buildProgress = progress;
@@ -2161,7 +2185,11 @@ class HubApp : public App {
     void console(bool split = false, bool canSplit = false) {
         beginCard("##console-card", gui2::fillHeight());
         if (split) sectionHeader("monitor.console");
-        else if (gui2::tabbedSectionHeader("monitor.console", "profiler.title", 0) == 1) { profilerTab = true; savePreferences(); redraw(); }
+        else {
+            const char* tabs[] = {"monitor.console", "profiler.title", "structure.title"};
+            const int clicked = gui2::tabbedSectionHeader(tabs, 3, monitorTab);
+            if (clicked >= 0 && clicked != monitorTab) { monitorTab = clicked; savePreferences(); redraw(); }
+        }
         // Follow sits 12 px right of the tab, on the actions' row.
         ImGui::SameLine(0, 12);
         ImGui::SetCursorPosY(gui2::headerRowY());
@@ -2726,11 +2754,42 @@ class HubApp : public App {
     }
     void profilerCard(bool split, bool canSplit) {
         beginCard("##profiler-card", gui2::fillHeight());
-        if (split) sectionHeader("profiler.title");
-        else if (gui2::tabbedSectionHeader("monitor.console", "profiler.title", 1) == 0) { profilerTab = false; savePreferences(); redraw(); }
+        const char* tabs[] = {"monitor.console", "profiler.title", "structure.title"};
+        const int active = split ? (monitorTab == 2 ? 1 : 0) : monitorTab;
+        const int clicked = gui2::tabbedSectionHeader(tabs + (split ? 1 : 0), split ? 2 : 3, active);
+        if (clicked >= 0) {
+            const int next = clicked + (split ? 1 : 0);
+            if (next != monitorTab) { monitorTab = next; savePreferences(); redraw(); }
+        }
         profilerSplitIcon(canSplit, split);
         ImGui::SetCursorPosY(gui2::contentTopY());
-        gui2::profilerPane(profilerPaneState, runMonitor.get(), activeTarget == Target::Native && !buildOnlyResult, profilerExecutable);
+        if (monitorTab == 2) {
+            const auto snapshot = runMonitor ? std::optional<projectOps::MonitorSnapshot>(runMonitor->snapshot()) : std::nullopt;
+            const auto files = includeGraphMonitor.snapshot();
+            gui2::structurePane(structurePaneState, snapshot ? &*snapshot : nullptr, files.graph,
+                files.graph.status == projectOps::IncludeGraph::Status::ok || fs::exists(utf8ToPath(project.path) / ProjectGenerator::buildDirForPreset(
+#if defined(__APPLE__)
+                    "macos"
+#elif defined(_WIN32)
+                    "windows"
+#else
+                    "linux"
+#endif
+                )),
+                [this](const std::string& path) {
+                    const auto ide = project.presets.hasIde ? project.presets.ide : IdeType::CMakeOnly;
+                    const auto problem = IdeHelper::openInIde(ide, (utf8ToPath(project.path) / path).string());
+                    if (!problem.empty()) error(problem);
+                },
+                [this](const std::string& type) {
+                    profilerPaneState.view = 1;
+                    profilerPaneState.typeFilter.clear();
+                    profilerPaneState.selected = type;
+                    monitorTab = 1;
+                    savePreferences();
+                    redraw();
+                });
+        } else gui2::profilerPane(profilerPaneState, runMonitor.get(), activeTarget == Target::Native && !buildOnlyResult, profilerExecutable);
         endCard(false);
     }
     void monitorView() {
@@ -2738,7 +2797,22 @@ class HubApp : public App {
         const bool wide = ImGui::GetWindowWidth() >= monitorSplitWidth;
         const bool canSplit = wide && ImGui::GetWindowWidth() >= 1600;
         const bool split = canSplit && profilerSplit;
-        if (runMonitor) runMonitor->profileVisible(monitor && (profilerTab || split), profilerPaneState.window);
+        if (split && monitorTab == 0) monitorTab = 1;
+        if (runMonitor) {
+            runMonitor->profileVisible(monitor && (monitorTab == 1 || (monitorTab == 2 && structurePaneState.view == 0 && runMonitor->snapshot().profile.running.value_or(false))), profilerPaneState.window);
+            runMonitor->structureVisible(monitor && monitorTab == 2 && structurePaneState.view == 0);
+        }
+#if defined(__APPLE__)
+        const auto preset = "macos";
+#elif defined(_WIN32)
+        const auto preset = "windows";
+#else
+        const auto preset = "linux";
+#endif
+        const auto projectDir = utf8ToPath(project.path);
+        const auto target = profilerExecutable.empty() ? sanitizeProjectName(projectDir.filename().string()) : profilerExecutable;
+        includeGraphMonitor.filesVisible(monitor && monitorTab == 2 && structurePaneState.view == 1,
+            projectDir, projectDir / ProjectGenerator::buildDirForPreset(preset), target);
         if (wide) ImGui::BeginChild("##monitor-column", ImVec2(monitorColumnWidth, 0));
         runSection(true);
         if (wide) {
@@ -2755,12 +2829,12 @@ class HubApp : public App {
                 ImGui::BeginChild("##profiler-split", ImVec2(0, 0));
                 profilerCard(true, canSplit);
                 ImGui::EndChild();
-            } else if (profilerTab) profilerCard(false, canSplit);
+            } else if (monitorTab != 0) profilerCard(false, canSplit);
             else console(false, canSplit);
             ImGui::EndChild();
         } else {
             if (activeTarget == Target::Native && !buildOnlyResult) monitorGraphs();
-            if (profilerTab) profilerCard(false, canSplit);
+            if (monitorTab != 0) profilerCard(false, canSplit);
             else console(false, canSplit);
         }
     }
@@ -2813,7 +2887,8 @@ public:
             if (preferences.contains("recents") && preferences["recents"].is_array())
                 for (const auto& item : preferences["recents"]) if (item.is_string()) recents.push_back(item.get<std::string>());
             if (recents.size() > 20) recents.resize(20);
-            profilerTab = preferences.value("profilerTab", false);
+            monitorTab = preferences.value("monitorTab", preferences.value("profilerTab", false) ? 1 : 0);
+            monitorTab = (std::max)(0, (std::min)(2, monitorTab));
             profilerSplit = preferences.value("profilerSplit", false);
             root = preferences.value("framework", std::string{});
             if (!projectHub::usableFramework(utf8ToPath(root))) root = projectOps::detectTcRoot(getExecutablePath());
@@ -2849,14 +2924,24 @@ public:
             changed = true;
         }
         if (runMonitor) {
-            if (!monitor) runMonitor->profileVisible(false, profilerPaneState.window);
+            if (!monitor) {
+                runMonitor->profileVisible(false, profilerPaneState.window);
+                runMonitor->structureVisible(false);
+            }
             const auto snapshot = runMonitor->snapshot();
-            if (snapshot.lastSample != observedSample || snapshot.state != observedMonitorState || snapshot.profileRevision != observedProfileRevision) {
+            if (snapshot.lastSample != observedSample || snapshot.state != observedMonitorState || snapshot.profileRevision != observedProfileRevision || snapshot.classGraphRevision != observedClassGraphRevision) {
                 observedProfileRevision = snapshot.profileRevision;
+                observedClassGraphRevision = snapshot.classGraphRevision;
                 observedSample = snapshot.lastSample;
                 observedMonitorState = snapshot.state;
                 changed = true;
             }
+        }
+        if (!monitor) includeGraphMonitor.filesVisible(false, {}, {}, {});
+        const auto includeSnapshot = includeGraphMonitor.snapshot();
+        if (includeSnapshot.revision != observedIncludeGraphRevision) {
+            observedIncludeGraphRevision = includeSnapshot.revision;
+            changed = true;
         }
         if (operation.valid() && now - lastSecond >= std::chrono::seconds(1)) {
             lastSecond = now;
