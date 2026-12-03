@@ -12,6 +12,8 @@
 #include <mutex>
 #include <set>
 #include <thread>
+#include <charconv>
+#include <cstring>
 
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
@@ -21,6 +23,8 @@
 #include <mach/thread_status.h>
 #include <pthread.h>
 #include <dlfcn.h>
+#include <mach-o/dyld.h>
+#include <mach-o/loader.h>
 #if defined(__aarch64__)
 #include <ptrauth.h>
 #endif
@@ -39,7 +43,31 @@ bool profileStackContains(uintptr_t address, size_t bytes, uintptr_t begin, uint
     return address >= begin && address <= end && bytes <= end - address &&
         address % alignof(uintptr_t) == 0;
 }
-void walkProfileStack(ProfileStack& stack, uintptr_t fp, uintptr_t begin, uintptr_t end) noexcept {
+namespace {
+uintptr_t stripProfileReturnAddress(uintptr_t address) noexcept {
+#if TC_MACH_PROFILER && defined(__aarch64__)
+    return reinterpret_cast<uintptr_t>(ptrauth_strip(
+        reinterpret_cast<void*>(address), ptrauth_key_return_address));
+#else
+    return address;
+#endif
+}
+}
+void walkProfileStack(ProfileStack& stack, uintptr_t fp, uintptr_t begin, uintptr_t end,
+    uintptr_t lr, std::span<const ProfileCodeRange> executable) noexcept {
+    lr = stripProfileReturnAddress(lr);
+    if (lr && lr % 4 == 0 && std::any_of(executable.begin(), executable.end(),
+            [=](const auto& range) { return lr >= range.begin && lr < range.end; })) {
+        // Frameless arm64 leaves leave their caller in LR rather than [FP + 8].
+        // Check bounds before touching the first frame, just like the walk.
+        uintptr_t firstReturn = 0;
+        if (fp && profileStackContains(fp, 2 * sizeof(uintptr_t), begin, end))
+            firstReturn = stripProfileReturnAddress(reinterpret_cast<const uintptr_t*>(fp)[1]);
+        if (lr != firstReturn) {
+            if (stack.count == stack.addresses.size()) stack.truncated = true;
+            else stack.addresses[stack.count++] = lr;
+        }
+    }
     size_t walked = 0;
     while (fp) {
         if (walked++ == stack.addresses.size() || stack.count == stack.addresses.size() ||
@@ -48,16 +76,79 @@ void walkProfileStack(ProfileStack& stack, uintptr_t fp, uintptr_t begin, uintpt
         }
         const auto* frame = reinterpret_cast<const uintptr_t*>(fp);
         const uintptr_t next = frame[0];
-        uintptr_t returnAddress = frame[1];
-#if TC_MACH_PROFILER && defined(__aarch64__)
-        returnAddress = reinterpret_cast<uintptr_t>(ptrauth_strip(
-            reinterpret_cast<void*>(returnAddress), ptrauth_key_return_address));
-#endif
+        const uintptr_t returnAddress = stripProfileReturnAddress(frame[1]);
         if (returnAddress) stack.addresses[stack.count++] = returnAddress;
         if (!next) break;
         if (next <= fp) { stack.truncated = true; break; }
         fp = next;
     }
+}
+
+std::vector<uintptr_t> parseProfileFunctionStarts(std::span<const uint8_t> linkedit,
+    uint64_t fileOffset, uint64_t dataOffset, uint64_t dataSize,
+    uintptr_t textBegin, uintptr_t textEnd) {
+    if (textBegin >= textEnd || fileOffset > UINT64_MAX - linkedit.size() || dataOffset < fileOffset ||
+        dataOffset - fileOffset > linkedit.size() ||
+        dataSize > linkedit.size() - (dataOffset - fileOffset)) return {};
+    const auto data = linkedit.subspan(static_cast<size_t>(dataOffset - fileOffset),
+        static_cast<size_t>(dataSize));
+    std::vector<uintptr_t> starts;
+    uintptr_t address = textBegin;
+    size_t cursor = 0;
+    while (cursor < data.size()) {
+        uint64_t delta = 0;
+        unsigned shift = 0;
+        for (;;) {
+            if (cursor == data.size()) return {}; // Truncated ULEB128.
+            const uint8_t byte = data[cursor++];
+            const uint64_t payload = byte & 0x7f;
+            if (shift == 63 && payload > 1) return {}; // uint64_t overflow.
+            delta |= payload << shift;
+            if (!(byte & 0x80)) {
+                if (shift && !payload) return {}; // Noncanonical/overlong encoding.
+                break;
+            }
+            if (shift == 63) return {}; // More than ten bytes.
+            shift += 7;
+        }
+        if (!delta) {
+            // Zero terminates the sequence; only zero alignment padding follows.
+            if (std::any_of(data.begin() + cursor, data.end(), [](uint8_t b) { return b != 0; })) return {};
+            return starts;
+        }
+        // Subtraction avoids both accumulation and runtime-address overflow.
+        if (delta >= textEnd - address) return {};
+        const uintptr_t next = address + static_cast<uintptr_t>(delta);
+        if (next <= address) return {};
+        starts.push_back(next);
+        address = next;
+    }
+    return {}; // Require a terminator, even if the last delta was complete.
+}
+
+ProfileFunction nameProfileFunction(uintptr_t lookup, const std::string& module,
+    uintptr_t base, const std::string& symbol, uintptr_t symbolAddress, bool stub,
+    std::span<const uintptr_t> functionStarts) {
+    ProfileFunction result;
+    result.module = module;
+    const auto after = std::upper_bound(functionStarts.begin(), functionStarts.end(), lookup);
+    const bool hasStart = !stub && after != functionStarts.begin();
+    const bool validSymbol = symbolAddress && symbolAddress >= base && symbolAddress <= lookup;
+    // No per-PC fallback: unnamed images share an image-base row. Stubs retain
+    // fu2's explicit instruction rows, independent of surrounding functions.
+    result.address = stub ? lookup : hasStart ? *(after - 1) : validSymbol ? symbolAddress : base;
+    const bool named = !stub && !symbol.empty() && validSymbol &&
+        (!hasStart || symbolAddress == result.address);
+    result.name = named ? symbol : module.substr(module.find_last_of("/\\") + 1);
+    if (!named) {
+        const uintptr_t offset = result.address - base;
+        char hex[2 * sizeof(uintptr_t)];
+        const auto converted = std::to_chars(std::begin(hex), std::end(hex), offset, 16);
+        result.name += "+0x";
+        result.name.append(hex, converted.ptr);
+    }
+    if (stub) result.name = "[stub] " + result.name;
+    return result;
 }
 
 void expireProfileSamples(std::deque<ProfileSample>& samples, double cutoff) {
@@ -123,6 +214,12 @@ namespace {
 using Clock = std::chrono::steady_clock;
 double profileNow() { return std::chrono::duration<double>(Clock::now().time_since_epoch()).count(); }
 std::atomic<bool> profileRetaining{false};
+#if TC_MACH_PROFILER
+struct ProfileImageFunctions {
+    uintptr_t textBegin = 0, textEnd = 0;
+    std::vector<uintptr_t> starts;
+};
+#endif
 struct ProfilerState {
     std::mutex mutex;
     std::condition_variable wake;
@@ -135,6 +232,8 @@ struct ProfilerState {
 #if TC_MACH_PROFILER
     thread_t target = MACH_PORT_NULL;
     uintptr_t stackBegin = 0, stackEnd = 0;
+    std::vector<internal::ProfileCodeRange> executable, stubs;
+    std::unordered_map<uintptr_t, ProfileImageFunctions> imageFunctions;
 #endif
     ~ProfilerState() {
         profileRetaining.store(false);
@@ -149,6 +248,89 @@ struct ProfilerState {
 ProfilerState& profiler() { static ProfilerState state; return state; }
 
 #if TC_MACH_PROFILER
+ProfileImageFunctions readProfileImageFunctions(uintptr_t base) {
+    ProfileImageFunctions result;
+    const auto* header = reinterpret_cast<const mach_header_64*>(base);
+    if (!header || header->magic != MH_MAGIC_64 ||
+        base > UINTPTR_MAX - sizeof(*header) ||
+        header->sizeofcmds > UINTPTR_MAX - base - sizeof(*header)) return result;
+    auto commands = std::span(reinterpret_cast<const uint8_t*>(header + 1), header->sizeofcmds);
+    segment_command_64 text{}, linkedit{};
+    linkedit_data_command functions{};
+    bool hasText = false, hasLinkedit = false, hasFunctions = false;
+    for (uint32_t i = 0; i < header->ncmds; ++i) {
+        if (commands.size() < sizeof(load_command)) return {};
+        load_command command;
+        std::memcpy(&command, commands.data(), sizeof(command));
+        if (command.cmdsize < sizeof(command) || command.cmdsize > commands.size()) return {};
+        if (command.cmd == LC_SEGMENT_64) {
+            if (command.cmdsize < sizeof(segment_command_64)) return {};
+            segment_command_64 segment;
+            std::memcpy(&segment, commands.data(), sizeof(segment));
+            if (segment.nsects > (command.cmdsize - sizeof(segment)) / sizeof(section_64)) return {};
+            if (std::strncmp(segment.segname, "__TEXT", 16) == 0) {
+                if (hasText) return {};
+                text = segment; hasText = true;
+            } else if (std::strncmp(segment.segname, "__LINKEDIT", 16) == 0) {
+                if (hasLinkedit) return {};
+                linkedit = segment; hasLinkedit = true;
+            }
+        } else if (command.cmd == LC_FUNCTION_STARTS) {
+            if (hasFunctions || command.cmdsize < sizeof(functions)) return {};
+            std::memcpy(&functions, commands.data(), sizeof(functions));
+            hasFunctions = true;
+        }
+        commands = commands.subspan(command.cmdsize);
+    }
+    if (!hasText || !hasLinkedit || !hasFunctions || !text.vmsize ||
+        text.vmsize > UINTPTR_MAX - base || linkedit.filesize > linkedit.vmsize ||
+        linkedit.vmaddr < text.vmaddr || linkedit.vmaddr - text.vmaddr > UINTPTR_MAX - base) return {};
+    // vmaddr + slide, expressed relative to __TEXT to avoid signed slide overflow.
+    const uintptr_t linkeditBegin = base + (linkedit.vmaddr - text.vmaddr);
+    if (linkedit.vmsize > UINTPTR_MAX - linkeditBegin ||
+        linkedit.fileoff > UINT64_MAX - linkedit.filesize) return {};
+    result.textBegin = base;
+    result.textEnd = base + text.vmsize;
+    result.starts = internal::parseProfileFunctionStarts(
+        {reinterpret_cast<const uint8_t*>(linkeditBegin), static_cast<size_t>(linkedit.filesize)},
+        linkedit.fileoff, functions.dataoff, functions.datasize, result.textBegin, result.textEnd);
+    return result;
+}
+
+void collectProfileImageRanges(ProfilerState& state) {
+    // Snapshot on the main thread before starting the worker. No dyld calls or
+    // allocation while suspended. Restart profiling after loading new images.
+    state.executable.clear();
+    state.stubs.clear();
+    state.imageFunctions.clear();
+    const auto count = _dyld_image_count();
+    for (uint32_t i = 0; i < count; ++i) {
+        const auto* header = _dyld_get_image_header(i);
+        if (!header || header->magic != MH_MAGIC_64) continue;
+        const auto slide = _dyld_get_image_vmaddr_slide(i);
+        const auto* command = reinterpret_cast<const load_command*>(
+            reinterpret_cast<const mach_header_64*>(header) + 1);
+        for (uint32_t j = 0; j < header->ncmds; ++j) {
+            if (command->cmd == LC_SEGMENT_64) {
+                const auto* segment = reinterpret_cast<const segment_command_64*>(command);
+                if (segment->initprot & VM_PROT_EXECUTE) {
+                    const uintptr_t begin = segment->vmaddr + slide;
+                    state.executable.push_back({begin, begin + segment->vmsize});
+                    const auto* sections = reinterpret_cast<const section_64*>(segment + 1);
+                    for (uint32_t k = 0; k < segment->nsects; ++k) {
+                        if (std::strncmp(sections[k].sectname, "__stubs", 16) == 0 ||
+                            std::strncmp(sections[k].sectname, "__auth_stubs", 16) == 0) {
+                            const uintptr_t start = sections[k].addr + slide;
+                            state.stubs.push_back({start, start + sections[k].size});
+                        }
+                    }
+                }
+            }
+            command = reinterpret_cast<const load_command*>(
+                reinterpret_cast<const char*>(command) + command->cmdsize);
+        }
+    }
+}
 struct RawProfileSample : internal::ProfileStack {
     uint64_t id = 0;
     const std::type_info* type = nullptr;
@@ -156,7 +338,7 @@ struct RawProfileSample : internal::ProfileStack {
     bool dropped = false;
 };
 void captureSuspended(const ProfilerState& state, RawProfileSample& raw) {
-    uintptr_t pc = 0, fp = 0;
+    uintptr_t pc = 0, fp = 0, lr = 0;
 #if defined(__aarch64__)
     arm_thread_state64_t registers{};
     mach_msg_type_number_t count = ARM_THREAD_STATE64_COUNT;
@@ -166,6 +348,7 @@ void captureSuspended(const ProfilerState& state, RawProfileSample& raw) {
     }
     pc = arm_thread_state64_get_pc(registers);
     fp = arm_thread_state64_get_fp(registers);
+    lr = arm_thread_state64_get_lr(registers);
 #else
     x86_thread_state64_t registers{};
     mach_msg_type_number_t count = x86_THREAD_STATE64_COUNT;
@@ -183,18 +366,34 @@ void captureSuspended(const ProfilerState& state, RawProfileSample& raw) {
         raw.type = scope->type;
         raw.phase = scope->phase;
     }
-    internal::walkProfileStack(raw, fp, state.stackBegin, state.stackEnd);
+    // x86-64 has no LR; its zero value leaves the FP-only walk unchanged.
+    internal::walkProfileStack(raw, fp, state.stackBegin, state.stackEnd, lr, state.executable);
     if (raw.count == 0) raw.dropped = true;
 }
-ProfileFunction symbolize(uintptr_t lookup) {
+ProfileFunction symbolize(uintptr_t lookup, ProfilerState& state) {
     Dl_info info{};
     ProfileFunction result;
     if (dladdr(reinterpret_cast<void*>(lookup), &info)) {
-        if (info.dli_fname) result.module = info.dli_fname;
-        result.address = info.dli_saddr ? reinterpret_cast<uintptr_t>(info.dli_saddr) : lookup;
-        result.name = info.dli_sname ? internal::demangleTypeName(info.dli_sname) :
-            result.module + "+" + std::to_string(lookup - reinterpret_cast<uintptr_t>(info.dli_fbase));
-    } else { result.address = lookup; result.name = "[unresolved]"; }
+        const uintptr_t base = reinterpret_cast<uintptr_t>(info.dli_fbase);
+        const std::string module = info.dli_fname ? info.dli_fname : "";
+        auto image = state.imageFunctions.find(base);
+        if (image == state.imageFunctions.end()) {
+            image = state.imageFunctions.emplace(base, readProfileImageFunctions(base)).first;
+            // Once per encountered image per session, including rejected tables.
+            if (image->second.starts.empty())
+                logNotice("Profiler") << module << ": LC_FUNCTION_STARTS missing or rejected; nearest-symbol fallback";
+            else
+                logNotice("Profiler") << module << ": LC_FUNCTION_STARTS usable (" << image->second.starts.size() << " starts)";
+        }
+        const auto& functions = image->second;
+        const std::span<const uintptr_t> starts = lookup >= functions.textBegin && lookup < functions.textEnd
+            ? std::span<const uintptr_t>(functions.starts) : std::span<const uintptr_t>{};
+        const bool stub = std::any_of(state.stubs.begin(), state.stubs.end(),
+            [=](const auto& range) { return lookup >= range.begin && lookup < range.end; });
+        result = internal::nameProfileFunction(lookup, module, base,
+            info.dli_sname ? internal::demangleTypeName(info.dli_sname) : "",
+            reinterpret_cast<uintptr_t>(info.dli_saddr), stub, starts);
+    } else { result.address = 0; result.name = "[unresolved]"; }
     return result;
 }
 void sampleMainThread(ProfilerState& state) {
@@ -230,7 +429,8 @@ void sampleMainThread(ProfilerState& state) {
                 sample.type = state.symbols.type(raw.type, internal::demangleTypeName);
                 sample.frames.reserve(raw.count);
                 for (size_t i = 0; i < raw.count; ++i)
-                    sample.frames.push_back(state.symbols.function(raw.addresses[i], i != 0, symbolize));
+                    sample.frames.push_back(state.symbols.function(raw.addresses[i], i != 0,
+                        [&](uintptr_t lookup) { return symbolize(lookup, state); }));
                 state.samples.push_back(std::move(sample));
             }
             internal::expireProfileSamples(state.samples, profileNow() - state.window);
@@ -284,6 +484,7 @@ bool startProfiling(double sampleHz, double windowSeconds) {
     state.target = mach_thread_self();
     state.stackEnd = reinterpret_cast<uintptr_t>(pthread_get_stackaddr_np(pthread_self()));
     state.stackBegin = state.stackEnd - pthread_get_stacksize_np(pthread_self());
+    collectProfileImageRanges(state);
     {
         std::lock_guard lock(state.mutex);
         state.hz = sampleHz;

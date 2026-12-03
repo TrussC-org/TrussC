@@ -104,6 +104,165 @@ void frameWalking() {
     stack = {}; walkProfileStack(stack, begin, begin, end);
     check(stack.count == 0 && stack.truncated, "zero return addresses cannot bypass the fixed walk-depth guard");
 }
+void linkRegister() {
+    alignas(16) const std::array<uintptr_t, 2> memory{0, 0x1200};
+    const auto begin = reinterpret_cast<uintptr_t>(memory.data());
+    const auto end = begin + sizeof(memory);
+    const std::array<ProfileCodeRange, 1> executable{{{0x1000, 0x2000}}};
+    auto capture = [&](uintptr_t lr, uintptr_t fp) {
+        ProfileStack stack;
+        stack.addresses[stack.count++] = 0x1100; // Leaf PC.
+        walkProfileStack(stack, fp, begin, end, lr, executable);
+        return stack;
+    };
+    auto stack = capture(0x1300, begin);
+    check(stack.count == 3 && stack.addresses[0] == 0x1100 && stack.addresses[1] == 0x1300 &&
+          stack.addresses[2] == 0x1200 && !stack.truncated, "frameless leaf inserts LR between PC and FP caller");
+    stack = capture(0x1200, begin);
+    check(stack.count == 2 && stack.addresses[1] == 0x1200 && !stack.truncated,
+          "LR equal to first FP return is not duplicated");
+    for (uintptr_t lr : {0, 0xffc, 0x2000, 0x1301}) {
+        stack = capture(lr, begin);
+        check(stack.count == 2 && stack.addresses[1] == 0x1200 && !stack.truncated,
+              "zero, non-executable, end-boundary and unaligned LR are rejected");
+    }
+    stack = capture(0x1000, 0);
+    check(stack.count == 2 && stack.addresses[1] == 0x1000 && !stack.truncated,
+          "executable-range start accepted without an FP record");
+    stack = capture(0x1300, end - sizeof(uintptr_t));
+    check(stack.count == 2 && stack.addresses[1] == 0x1300 && stack.truncated,
+          "invalid first FP is never read for LR comparison");
+    stack = {};
+    stack.count = stack.addresses.size();
+    walkProfileStack(stack, begin, begin, end, 0x1300, executable);
+    check(stack.count == stack.addresses.size() && stack.truncated, "LR insertion respects the fixed-depth guard");
+
+    // Exercise the actual cache's return-PC adjustment and inclusive accounting.
+    stack = capture(0x1300, begin);
+    ProfileSymbols cache;
+    ProfileSample entry;
+    auto resolve = [](uintptr_t pc) { return ProfileFunction{"fn", "app", pc, 0, 0}; };
+    for (size_t i = 0; i < stack.count; ++i)
+        entry.frames.push_back(cache.function(stack.addresses[i], i != 0, resolve));
+    const auto out = aggregateProfile({entry}, cache, 0, 1);
+    check(out.functions.size() == 3 && out.functions[0].self == 1 &&
+          out.functions[2].address == 0x12ff && out.functions[2].self == 0 && out.functions[2].total == 1,
+          "inserted LR contributes leaf samples to the caller total via pc minus one");
+}
+void offsetNames() {
+    const std::string module = "/usr/lib/system/libsystem_m.dylib";
+    auto a = nameProfileFunction(0x108c, module, 0, "tan", 0xdb8, false);
+    auto b = nameProfileFunction(0x10ac, module, 0, "tan", 0xdb8, false);
+    check(a.name == "tan" && b.name == "tan" && a.module == module &&
+          a.address == 0xdb8 && b.address == 0xdb8, "missing table groups by nearest symbol and retains full module path");
+    check(nameProfileFunction(0xdbc, module, 0, "tan", 0xdb8, false).name == "tan" &&
+          nameProfileFunction(0xdb8, module, 0, "tan", 0xdb8, false).name == "tan",
+          "small and zero symbol offsets share the nearest-symbol fallback row");
+    check(nameProfileFunction(0x108c, module, 0x1000, "", 0, false).name == "libsystem_m.dylib+0x0",
+          "unnamed fallback groups at image base with a basename and hexadecimal offset");
+    check(nameProfileFunction(0x108c, "app", 0x1000, "", 0, false).name == "app+0x0" &&
+          nameProfileFunction(0x1000, module, 0x1000, "", 0, false).address == 0x1000,
+          "bare module name and zero module offset remain explicit");
+    const auto stub = nameProfileFunction(0x108c, module, 0x1000, "misleading", 0x1080, true);
+    check(stub.name == "[stub] libsystem_m.dylib+0x8c" && stub.address == 0x108c,
+          "stub label and row override even a nearest symbol");
+    check(nameProfileFunction(0x108c, module, 0x1000, "bad", 0x2000, false).address == 0x1000 &&
+          nameProfileFunction(0x108c, module, 0x1000, "bad", 0xff0, false).name == "libsystem_m.dylib+0x0",
+          "invalid or out-of-image symbol address falls back without unsigned offset wrap");
+    ProfileSymbols cache;
+    auto resolve = [&](uintptr_t pc) { return nameProfileFunction(pc, module, 0, "tan", 0xdb8, false); };
+    ProfileSample one, two;
+    one.frames = {cache.function(0x108c, false, resolve)};
+    two.frames = {cache.function(0x10ac, false, resolve)};
+    const auto out = aggregateProfile({one, two}, cache, 0, 1);
+    check(out.functions.size() == 1 && out.functions[0].self == 2 && out.functions[0].total == 2,
+          "missing-table fallback never produces per-PC rows");
+    const auto unnamed = [&](uintptr_t pc) { return nameProfileFunction(pc, module, 0x1000, "", 0, false); };
+    cache = {};
+    one.frames = {cache.function(0x108c, false, unnamed)};
+    two.frames = {cache.function(0x10ac, false, unnamed)};
+    check(aggregateProfile({one, two}, cache, 0, 1).functions.size() == 1,
+          "unnamed fallback never produces per-PC rows");
+}
+void functionStarts() {
+    // Two-byte first ULEB, adjacent functions, and legal zero alignment padding.
+    const std::array<uint8_t, 7> bytes{0xff, 0x80, 0x02, 0x40, 0x40, 0, 0};
+    const auto starts = parseProfileFunctionStarts(bytes, 0x800, 0x801, 6, 0x1000, 0x1200);
+    check(starts == std::vector<uintptr_t>{0x1100, 0x1140, 0x1180},
+          "function starts decode bounded LINKEDIT-relative ULEB deltas from TEXT base");
+    const std::string module = "/usr/lib/system/libsystem_m.dylib";
+    auto resolve = [&](uintptr_t pc) {
+        return nameProfileFunction(pc, module, 0x1000, "sin", 0x1100, false, starts);
+    };
+    check(resolve(0x1114).name == "sin" && resolve(0x1128).address == 0x1100,
+          "exported start match uses a bare name for every PC inside the function");
+    check(resolve(0x1140).name == "libsystem_m.dylib+0x140" && resolve(0x117f).address == 0x1140,
+          "unexported start uses basename plus function-start offset, including adjacent boundaries");
+    const auto unknown = nameProfileFunction(0x1170, module, 0x1000, "", 0, false, starts);
+    check(unknown.name == "libsystem_m.dylib+0x140" && unknown.module == module,
+          "unnamed function-start row retains the full module separately");
+    check(nameProfileFunction(0x1170, module, 0x1000, "sin", 0x1100, true, starts).name ==
+          "[stub] libsystem_m.dylib+0x170", "stub override also wins over usable function starts");
+    // Match the device regression: neighboring libm PCs must not become tan.
+    const std::array<uintptr_t, 2> libmStarts{0xdb8, 0x1080};
+    check(nameProfileFunction(0x108c, module, 0, "tan", 0xdb8, false, libmStarts).name ==
+          "libsystem_m.dylib+0x1080" &&
+          nameProfileFunction(0x10ac, module, 0, "tan", 0xdb8, false, libmStarts).address == 0x1080,
+          "sin probe PCs near tan share their actual unexported function start");
+    ProfileSymbols cache;
+    auto entry = [&](uintptr_t pc, bool caller = false) {
+        ProfileSample s;
+        s.frames = {cache.function(pc, caller, resolve)};
+        return s;
+    };
+    auto a = entry(0x1114), b = entry(0x1128), c = entry(0x1140, true);
+    auto out = aggregateProfile({a, b, c}, cache, 0, 1);
+    check(out.functions.size() == 1 && out.functions[0].self == 3 && out.functions[0].total == 3,
+          "several PCs in one function aggregate to one row, including adjusted return PCs");
+    auto d = entry(0x1140), e = entry(0x117f);
+    // A libm leaf and multiple/recursive PCs in its caller count once in total.
+    d.frames.push_back(a.frames[0]); d.frames.push_back(b.frames[0]);
+    out = aggregateProfile({a, b, c, d, e}, cache, 0, 1);
+    check(out.functions.size() == 2 && out.functions[0].address == 0x1100 && out.functions[0].self == 3 &&
+          out.functions[0].total == 4 && out.functions[1].address == 0x1140 && out.functions[1].self == 2,
+          "two adjacent functions retain two rows; one caller row includes leaf samples only once");
+
+    const auto rejected = [&](std::span<const uint8_t> data, uint64_t fileOffset, uint64_t offset,
+                              uint64_t size, uintptr_t begin = 0x1000, uintptr_t end = 0x1200) {
+        const auto table = parseProfileFunctionStarts(data, fileOffset, offset, size, begin, end);
+        ProfileSymbols fallback;
+        auto name = [&](uintptr_t pc) { return nameProfileFunction(pc, module, 0x1000, "sin", 0x1100, false, table); };
+        ProfileSample x, y;
+        x.frames = {fallback.function(0x1114, false, name)};
+        y.frames = {fallback.function(0x1128, false, name)};
+        const auto result = aggregateProfile({x, y}, fallback, 0, 1);
+        return table.empty() && result.functions.size() == 1 && result.functions[0].name == "sin" &&
+            result.functions[0].address == 0x1100 && result.functions[0].self == 2;
+    };
+    const std::vector<std::vector<uint8_t>> malformed{
+        {0x80, 0x02, 0x80}, // Truncated after a valid prefix: discard the prefix too.
+        {0x80, 0x02}, // Missing terminator.
+        {0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x00},
+        {0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x02, 0}, // Overflow.
+        {0x81, 0x00, 0}, // Noncanonical overlong encoding.
+        {0x80, 0x04, 0}, // Exactly at TEXT end.
+        {0x81, 0x04, 0}, // Past TEXT end.
+        {0x80, 0x02, 0x80, 0x02, 0}, // Accumulated delta at TEXT end.
+        {0x80, 0x02, 0, 0x40, 0}, // Zero/non-increasing delta before another start.
+        {0}, {}, // Empty/missing table.
+    };
+    for (const auto& data : malformed)
+        check(rejected(data, 0x800, 0x800, data.size()), "malformed/missing table fails closed through real naming and aggregation");
+    check(rejected(bytes, 0x800, 0x7ff, 1), "data before LINKEDIT fails closed before reading");
+    check(rejected(bytes, 0x800, 0x808, 1), "data beyond LINKEDIT fails closed before reading");
+    check(rejected(bytes, 0x800, 0x806, 2), "data extending beyond LINKEDIT fails closed before reading");
+    check(rejected(bytes, 0x800, 0x800, UINT64_MAX), "overflowing data size fails closed before reading");
+    check(rejected(bytes, UINT64_MAX - 1, UINT64_MAX - 1, 1), "overflowing LINKEDIT file range fails closed");
+    check(rejected(bytes, 0x800, 0x800, bytes.size(), 0x1200, 0x1000), "invalid TEXT bounds fail closed");
+    const std::array<uint8_t, 3> wrapping{0x20, 0x20, 0};
+    check(rejected(wrapping, 0, 0, wrapping.size(), UINTPTR_MAX - 0x30, UINTPTR_MAX),
+          "runtime start accumulation cannot wrap past the TEXT end");
+}
 void mcpTool() {
     const auto previous = mcp::getToolLevel();
     auto call = [](const Json& args) {
@@ -224,6 +383,9 @@ TC_CORE_TEST_MAIN() {
     scopes();
     treeDispatch();
     frameWalking();
+    linkRegister();
+    offsetNames();
+    functionStarts();
     mcpTool();
     cachingAndOrder();
     aggregation();
