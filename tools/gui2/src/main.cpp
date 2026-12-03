@@ -584,7 +584,10 @@ class HubApp : public App {
     std::future<projectOps::Result> operation; // Join before releasing its handle/log state.
     std::string createdPath;
     bool duplicateOperation = false;
-    std::optional<std::pair<fs::path, std::string>> selectionDiagnostic;
+    // A failed Duplicate opens the partial copy: its reason and the operation's
+    // log (CMake output) carry over instead of being cleared by the switch.
+    struct SelectionDiagnostic { fs::path path; std::string reason; std::string log; };
+    std::optional<SelectionDiagnostic> selectionDiagnostic;
     std::string inlineStatus;
     bool graphicsUpdate = false, graphicsSdkWarning = false;
     std::string driftRevision;
@@ -817,10 +820,15 @@ class HubApp : public App {
             hubDiagnostic += message;
         }
         hubWarning = true;
-        if (selectionDiagnostic && selectionDiagnostic->first == result.path) {
+        if (selectionDiagnostic && selectionDiagnostic->path == result.path) {
             if (!hubDiagnostic.empty()) hubDiagnostic += "\n";
-            hubDiagnostic += selectionDiagnostic->second;
-            log(selectionDiagnostic->second);
+            hubDiagnostic += selectionDiagnostic->reason;
+            {
+                std::lock_guard<std::mutex> lock(logMutex);
+                details = selectionDiagnostic->log + details;
+                ++logRevision;
+            }
+            log(selectionDiagnostic->reason);
             hubWarning = false;
         }
         selectionDiagnostic.reset();
@@ -2993,7 +3001,14 @@ public:
                 std::error_code destinationError;
                 const bool copied = duplicateOperation && fs::is_directory(utf8ToPath(path), destinationError);
                 if (result.success || copied) {
-                    if (!result.success) selectionDiagnostic = std::make_pair(utf8ToPath(path), result.failureReason);
+                    if (!result.success) {
+                        std::string operationLog;
+                        {
+                            std::lock_guard<std::mutex> lock(logMutex);
+                            operationLog = details;
+                        }
+                        selectionDiagnostic = SelectionDiagnostic{utf8ToPath(path), result.failureReason, operationLog};
+                    }
                     preferences["projectParent"] = pathToUtf8(utf8ToPath(path).parent_path());
                     savePreferences();
                     select(utf8ToPath(path));
