@@ -328,11 +328,15 @@ elseif(TC_PLATFORM_WINDOWS)
     # Bake the INCLUDE/LIB environment variable paths from configure time into the build system.
     # In a Ninja+MSVC environment, running cmake --build <dir> (not via a preset) leaves
     # the environment variables unset, causing errors where headers and libraries cannot be found.
-    if(DEFINED ENV{INCLUDE})
-        target_include_directories(TrussC SYSTEM PUBLIC $ENV{INCLUDE})
-    endif()
-    if(DEFINED ENV{LIB})
-        target_link_directories(TrussC PUBLIC $ENV{LIB})
+    # Visual Studio generators get INCLUDE/LIB from the MSBuild toolset, and baking them would make
+    # the shared core vcxproj depend on the configuring shell (vcvars vs IDE), rebuilding all of core.
+    if(NOT CMAKE_GENERATOR MATCHES "Visual Studio")
+        if(DEFINED ENV{INCLUDE})
+            target_include_directories(TrussC SYSTEM PUBLIC $ENV{INCLUDE})
+        endif()
+        if(DEFINED ENV{LIB})
+            target_link_directories(TrussC PUBLIC $ENV{LIB})
+        endif()
     endif()
     target_link_libraries(TrussC PUBLIC
         d3d11
