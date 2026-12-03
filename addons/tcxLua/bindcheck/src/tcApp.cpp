@@ -25,7 +25,7 @@ void tcApp::setup() {
     shader.load(binding_test_triangles_shader_desc);
     (*lua)["bindingTestShader"] = &shader;
     tcxLua::runFile(*lua, getDataPath("bindcheck.lua"));
-    (*lua)["bindingTestShader"] = sol::nil;
+    (*lua)["bindingTestShader"] = sol::lua_nil;
     std::error_code error;
     fs::remove_all(temp, error);
 
@@ -46,5 +46,5 @@ void tcApp::mouseDragged(const MouseDragEventArgs& e) {}
 void tcApp::mouseScrolled(const ScrollEventArgs& e) {}
 
 void tcApp::windowResized(int width, int height) {}
-void tcApp::filesDropped(const vector<string>& files) {}
+void tcApp::filesDropped(const vector<fs::path>& files) {}
 void tcApp::exit() {}

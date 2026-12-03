@@ -75,6 +75,30 @@ file(GLOB TC_UTILS_SOURCES    CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/incl
 # Vendored single-file libs (e.g. lz4 for tc::compress)
 file(GLOB TC_VENDOR_SOURCES   CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/include/lz4/*.c)
 
+# TUs that include TrussC.h first; others keep their own leading defines
+# (sokol/stb impl, WIN32_LEAN_AND_MEAN).
+set(TC_PCH_SOURCES
+    include/tc/app/tcCommandLine.cpp
+    include/tc/app/tcGlobal.cpp
+    include/tc/app/tcScreenshot.cpp
+    include/tc/app/tcWindowRuntime.cpp
+    include/tc/graphics/tcFboStencil.cpp
+    include/tc/graphics/tcPixels.cpp
+    include/tc/graphics/tcRenderContext.cpp
+    include/tc/graphics/tcResourceLoadGraphics.cpp
+    include/tc/utils/tcAnalyzeImage.cpp
+    include/tc/utils/tcAsyncDialog.cpp
+    include/tc/utils/tcAudioTools.cpp
+    include/tc/utils/tcMCP.cpp
+    include/tc/utils/tcResourceLoad.cpp
+    include/tc/utils/tcStandardTools.cpp
+    platform/win/tcFbo_win.cpp
+    platform/win/tcPlatform_win.cpp
+    platform/win/tcStorageBuffer_win.cpp
+    platform/win/tcVideoPlayer_win.cpp
+    platform/win/tcWindowWin.cpp
+)
+
 # Platform-specific source files
 if(TC_PLATFORM_EMSCRIPTEN)
     file(GLOB TC_PLATFORM_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/platform/web/*.cpp)
@@ -142,6 +166,17 @@ if(WIN32)
 endif()
 
 add_library(tc::TrussC ALIAS TrussC)
+
+# Other compilers await measurement: .mm/OBJCXX, universal builds, GCC .gch size, Emscripten.
+if(MSVC)
+    target_precompile_headers(TrussC PRIVATE <TrussC.h>)
+    list(TRANSFORM TC_PCH_SOURCES PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/")
+    foreach(TC_SOURCE IN LISTS TC_ALL_SOURCES)
+        if(NOT TC_SOURCE IN_LIST TC_PCH_SOURCES)
+            set_source_files_properties("${TC_SOURCE}" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+        endif()
+    endforeach()
+endif()
 
 # Only tcMCP.cpp includes this private build flag. A source COMPILE_DEFINITIONS
 # property also rewrites the shared flags.make, rebuilding every core object
@@ -269,10 +304,17 @@ elseif(TC_PLATFORM_MACOS)
     target_compile_options(TrussC PRIVATE -fobjc-arc)
 
 elseif(TC_PLATFORM_WINDOWS)
+    if(TC_GFX_BACKEND STREQUAL "vulkan")
+        find_package(Vulkan)
+        if(NOT Vulkan_FOUND)
+            message(FATAL_ERROR "Error: Vulkan SDK not found. Install it from https://vulkan.lunarg.com/sdk/home and configure again.\n${Vulkan_NOT_FOUND_MESSAGE}")
+        endif()
+        target_link_libraries(TrussC PUBLIC Vulkan::Vulkan)
+    endif()
     # WIN32_LEAN_AND_MEAN: reduce the weight of including windows.h
     # NOMINMAX: avoid conflicts with std::min / std::max
     target_compile_definitions(TrussC PUBLIC
-        SOKOL_D3D11
+        SOKOL_${TC_GRAPHICS_BACKEND}
         WIN32_LEAN_AND_MEAN
         NOMINMAX
         _USE_MATH_DEFINES
@@ -310,9 +352,15 @@ elseif(TC_PLATFORM_WINDOWS)
 
 elseif(TC_PLATFORM_LINUX)
     target_link_libraries(TrussC PUBLIC PkgConfig::TC_JPEG)
-    target_compile_definitions(TrussC PUBLIC SOKOL_GLCORE)
+    target_compile_definitions(TrussC PUBLIC SOKOL_${TC_GRAPHICS_BACKEND})
     find_package(X11 REQUIRED)
-    find_package(OpenGL REQUIRED)
+    if(TC_GFX_BACKEND STREQUAL "vulkan")
+        find_package(Vulkan REQUIRED)
+        set(_TC_LINUX_GFX_LIBRARIES Vulkan::Vulkan)
+    else()
+        find_package(OpenGL REQUIRED)
+        set(_TC_LINUX_GFX_LIBRARIES ${OPENGL_LIBRARIES})
+    endif()
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(GTK3 REQUIRED gtk+-3.0)
     # FFmpeg for VideoPlayer and audio decoding
@@ -331,7 +379,7 @@ elseif(TC_PLATFORM_LINUX)
         ${X11_LIBRARIES}
         ${X11_Xi_LIB}
         ${X11_Xcursor_LIB}
-        ${OPENGL_LIBRARIES}
+        ${_TC_LINUX_GFX_LIBRARIES}
         ${GTK3_LIBRARIES}
         ${FFMPEG_LIBRARIES}
         ${GSTREAMER_LIBRARIES}
@@ -831,7 +879,7 @@ function(_trussc_apply_windows_icon TARGET_NAME ICON_FILE)
     get_filename_component(ICON_FILENAME "${ICON_FILE}" NAME)
     set(RC_FILE "${CMAKE_CURRENT_BINARY_DIR}/${TARGET_NAME}_icon.rc")
 
-    file(WRITE "${RC_FILE}" "IDI_ICON1 ICON \"${ICON_FILE}\"\n")
+    file(WRITE "${RC_FILE}" "#pragma code_page(65001)\nIDI_ICON1 ICON \"${ICON_FILE}\"\n")
 
     target_sources(${TARGET_NAME} PRIVATE "${RC_FILE}")
 endfunction()

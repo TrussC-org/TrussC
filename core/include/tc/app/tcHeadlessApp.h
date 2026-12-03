@@ -31,7 +31,7 @@ void flushAudioDiagnostics();
 // The code pages HeadlessConsoleUtf8 will restore, for the console control
 // handler's forced exit (headless::consoleHandler); 0 for each unset page.
 // Headless only, where hot reload never runs, so a per-module copy is fine
-// (tools/header_state_allowlist.txt).
+// (.github/scripts/header_state_allowlist.txt).
 inline ConsoleCodePages headlessRestoreConsoleCP;
 
 // runHeadlessApp()'s console input and output code pages: UTF-8 for the guard's
@@ -71,7 +71,7 @@ struct HeadlessConsoleUtf8 {
 // ---------------------------------------------------------------------------
 namespace headless {
     // Headless-only state: hot reload is windowed and never runs this loop, so
-    // a per-module copy is fine (tools/header_state_allowlist.txt).
+    // a per-module copy is fine (.github/scripts/header_state_allowlist.txt).
 
     // First signal only publishes. On POSIX, while pending, SIGTERM is
     // ignored and SIGINT forces exit (including after a pending SIGTERM).

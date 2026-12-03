@@ -440,6 +440,7 @@ void tcxLua::setTrussCGeneratedBindings(const std::shared_ptr<sol::state>& lua) 
     lua->set_function("getPointSize", []() { return trussc::getPointSize(); });
     lua->set_function("getPointStyle", []() { return trussc::getPointStyle(); });
     lua->set_function("getProjectionMatrix", []() { return trussc::getProjectionMatrix(); });
+    lua->set_function("getResidentMemoryUsage", []() { return trussc::getResidentMemoryUsage(); });
     lua->set_function("getResourceLoadConcurrency", []() { return trussc::getResourceLoadConcurrency(); });
     lua->set_function("getRootNode", []() { return trussc::getRootNode(); });
     lua->set_function("getScale", []() { return trussc::getScale(); });
@@ -529,6 +530,7 @@ void tcxLua::setTrussCGeneratedBindings(const std::shared_ptr<sol::state>& lua) 
     lua->set_function("isWindowOccluded", []() { return trussc::isWindowOccluded(); });
     lua->set_function("joinPath", [](const fs::path & dir, const fs::path & file) { return trussc::joinPath(dir, file); });
     lua->set_function("joinString", [](const std::vector<std::string> & stringElements, const std::string & delimiter) { return trussc::joinString(stringElements, delimiter); });
+    lua->set_function("launchBrowser", [](const std::string & url) { return trussc::launchBrowser(url); });
     lua->set_function("lerp", [](float a, float b, float t) { return std::lerp(a, b, t); });
     lua->set_function("linearToSrgb", [](float x) { return trussc::linearToSrgb(x); });
     lua->set_function("listDirectory", [](const fs::path & path) { return trussc::listDirectory(path); });

@@ -35,5 +35,5 @@ production body or add a deliberate replacement to the appropriate list.
 The dependency checker has offline regression checks:
 
 ```sh
-python3 tools/tests/test_window_tick_harnesses.py -v
+python3 .github/scripts/tests/test_window_tick_harnesses.py -v
 ```

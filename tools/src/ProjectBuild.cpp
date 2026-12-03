@@ -5,6 +5,7 @@
 #include "ProjectName.h"
 #include "GeneratedFile.h"
 #include "TrussCVersion.h"
+#include "WindowsCommand.h"
 #include "TrussC.h"
 #include <algorithm>
 #include <deque>
@@ -165,27 +166,18 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
         ProjectGenerator::CommandRunner previous;
         ~RestoreCommands() { ProjectGenerator::commandRunner = std::move(previous); }
     } restore{std::move(ProjectGenerator::commandRunner)};
-    ProjectGenerator::commandRunner = [&](const string& command) -> pair<int, string> {
+    ProjectGenerator::commandRunner = [&](const vector<string>& arguments,
+                                           const ProcessOptions& commandOptions) -> pair<int, string> {
         if (result.stopped) return {-1, ""};
         string output;
-        auto options = processOptions;
-#ifdef _WIN32
-        // Preserve cmd.exe's existing quoting, including vcvarsall.bat.
-        options.windowsCommandLine = "cmd.exe /c " + command + " 2>&1";
-        const vector<string> arguments = {"cmd.exe"};
-#else
-        const vector<string> arguments = {"/bin/sh", "-c", command};
-#endif
+        auto options = commandOptions;
+        options.cancel = processOptions.cancel;
+        options.hideConsole = processOptions.hideConsole;
         const auto child = runProcess(arguments, [&](const char* data, size_t size) {
             output.append(data, size);
         }, options);
         result.stopped |= child.stopped;
-        int code = child.exitCode;
-#ifndef _WIN32
-        // The generator's existing popen adapter returns a wait status.
-        if (code >= 0) code <<= 8;
-#endif
-        return {code, std::move(output)};
+        return {child.exitCode, std::move(output)};
     };
     const auto& explicitPath = input.update.projectPath;
     const auto& explicitTcRoot = input.update.tcRoot;
@@ -199,6 +191,28 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
         err << "Error: not inside a TrussC project.\n"
              << "Use 'trusscli build -p <path>' or run from inside a project.\n";
         return 1;
+    }
+
+    // Reject absent targets before any update can rewrite an existing project.
+    string cmakeListsPath = projectPath + "/CMakeLists.txt";
+    string presetsFile = projectPath + "/CMakePresets.json";
+    const bool isCrossTarget = targetPreset == "web" || targetPreset == "android" || targetPreset == "ios";
+    if (isCrossTarget && fs::exists(presetsFile) && fs::exists(cmakeListsPath)) {
+        // Bound (project presets): cap target-selection metadata at 16 MiB.
+        const auto targetPresets = Json::parse(
+            trusscVersion::readBounded(presetsFile, 16 * 1024 * 1024), nullptr, false);
+        bool hasTarget = false;
+        if (targetPresets.is_object() && targetPresets.contains("configurePresets") &&
+            targetPresets["configurePresets"].is_array()) {
+            for (const auto& preset : targetPresets["configurePresets"]) {
+                if (preset.is_object() && preset.value("name", string()) == targetPreset) hasTarget = true;
+            }
+        }
+        if (!hasTarget) {
+            err << "Error: this project has no " << targetPreset
+                << " target. Run 'trusscli update --" << targetPreset << "' first.\n";
+            return 1;
+        }
     }
 
     if (!explicitTcRoot.empty() && dryRun) {
@@ -280,10 +294,7 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
     }
 
     // Auto-run update if build files are missing (first-time setup after a
-    // minimal git clone that only ships src/). Flags are forwarded so that
-    // e.g. `trusscli build --web` implies `trusscli update --web`.
-    string cmakeListsPath = projectPath + "/CMakeLists.txt";
-    string presetsFile = projectPath + "/CMakePresets.json";
+    // minimal git clone that only ships src/), forwarding the requested target.
     if ((!fs::exists(cmakeListsPath) || !fs::exists(presetsFile)) && dryRun) {
         err << "Error: --dry-run needs the project's build files; run 'trusscli update' first.\n";
         return 1;
@@ -324,13 +335,10 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
     }
     string effectiveType = buildType.empty() ? "RelWithDebInfo" : buildType;
     const bool nativeBuild = kNativePreset && targetPreset == kNativePreset;
-    bool remembered = false;
     if (nativeBuild) {
         if (rememberType && buildType.empty()) {
             effectiveType = trusscliBuild::rememberedNativeBuildType(addonVendor);
-            remembered = addonVendor.value("buildType", Json()) == effectiveType;
         }
-        out << "Build type: " << effectiveType << (remembered ? " (remembered)" : "") << "\n";
         if (rememberType && !buildType.empty() && !dryRun && presetData.is_object()) {
             auto updated = presetData;
             if (!updated["vendor"].is_object()) updated["vendor"] = Json::object();
@@ -343,6 +351,14 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
     } else if (targetPreset == "android") {
         effectiveType = "Release";
     }
+    const auto generationState = readPresetState(projectPath);
+    const string graphicsChoice = generationState.graphics;
+    string backend = effectiveGraphics(graphicsChoice);
+    if (nativeBuild && backend == "vulkan") backend += " (experimental)";
+    if (targetPreset == "web") backend = generationState.webBackend == 0 ? "web (webgpu)" : "web (webgl)";
+    if (targetPreset == "android") backend = "android (gles)";
+    if (targetPreset == "ios") backend = "ios (metal)";
+    out << "Config: " << effectiveType << ", " << backend << "\n";
     const auto localAddons = addonVendor.value("addonLocalPaths", Json::object());
     const auto savedAddons = addonVendor.value("addonPaths", Json::object());
     for (const auto& line : readProjectAddons(projectPath)) {
@@ -415,6 +431,17 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
     cfgIn.mcp = mcp;
     cfgIn.warnings = warnings;
     ConfigurePlan plan = planConfigure(cfgIn);
+    if (nativeBuild) {
+        const string desired = graphicsChoice == "default" || !validateGraphics(graphicsChoice).empty()
+            ? "" : graphicsChoice;
+        const string cached = readCMakeCacheValue((buildFolder / "CMakeCache.txt").string(), "TC_GFX_BACKEND");
+        if (cached != desired && !plan.configure) {
+            plan.configure = true;
+            plan.defines.push_back(mcp ? "-DTRUSSC_MCP_DEV=ON" : "-DTRUSSC_MCP_DEV=OFF");
+        }
+        // Override stale cache values, including a temporary raw CMake override.
+        if (plan.configure) plan.defines.push_back("-DTC_GFX_BACKEND=" + desired);
+    }
     // Reuse CMake's configured scan (including explicit SOURCES and the
     // platform gate) rather than maintaining a second marker parser here.
     // A changed state makes the check fail and requests reconfiguration;
