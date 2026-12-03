@@ -828,7 +828,7 @@ class HubApp : public App {
                 details = selectionDiagnostic->log + details;
                 ++logRevision;
             }
-            log(selectionDiagnostic->reason);
+            // The captured log already ends with the reason: error() logged it.
             hubWarning = false;
         }
         selectionDiagnostic.reset();
