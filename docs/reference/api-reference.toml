@@ -4616,6 +4616,13 @@ description.en = "Represents an sRGB color with alpha."
 description.ja = "アルファ値を持つ sRGB の色を表す。"
 description.ko = "알파 값을 가진 sRGB 색상을 나타낸다."
 details.en = '''
+The default, RGBA, and grayscale constructors and all named colors support constant expressions.
+
+```cpp
+constexpr Color bg = colors::red;
+void tcApp::draw() { clear(bg); }
+```
+
 - `Color(r, g, b, a = 1.0f)` stores floating-point RGBA components, normally in the 0–1 range. `Color(gray, a = 1.0f)` sets all three RGB components to `gray`; the default constructor creates opaque black.
 - Use `Color::fromBytes()` for 0–255 components and `Color::fromHex()` for `0xRRGGBB`. Pass `true` as the second argument to `fromHex()` to read `0xRRGGBBAA`; `toHex(true)` includes alpha and clamps and truncates each component to a byte.
 - The predefined colors `colors::darkGray`, `colors::gray`, and `colors::dimGray` have equal RGB channels of `0.662745f`, `0.501961f`, and `0.411765f`, respectively, with alpha `1.0f`; `darkGray` is lighter than `gray`.
@@ -4627,6 +4634,13 @@ details.en = '''
 - All five color types store their components by value. Color-space conversions and interpolation run on the CPU and return new values without changing the source.
 '''
 details.ja = '''
+デフォルト・RGBA・グレースケールのコンストラクターと、すべての定義済みの色は定数式で使えます。
+
+```cpp
+constexpr Color bg = colors::red;
+void tcApp::draw() { clear(bg); }
+```
+
 - `Color(r, g, b, a = 1.0f)` は浮動小数点の RGBA 成分を保持し、通常は 0〜1 の範囲で指定します。`Color(gray, a = 1.0f)` は RGB の 3 成分をすべて `gray` にし、デフォルトコンストラクターは不透明な黒を作成します。
 - 0〜255 の成分には `Color::fromBytes()`、`0xRRGGBB` には `Color::fromHex()` を使います。`fromHex()` の第 2 引数に `true` を渡すと `0xRRGGBBAA` として読み込みます。`toHex(true)` はアルファ値も含め、各成分をクランプしてから端数を切り捨ててバイトに変換します。
 - 定義済みの色 `colors::darkGray`、`colors::gray`、`colors::dimGray` は、それぞれ RGB の各成分が `0.662745f`、`0.501961f`、`0.411765f` で、アルファ値は `1.0f` です。`darkGray` は `gray` より明るい色です。
@@ -4638,6 +4652,13 @@ details.ja = '''
 - 5 種類の色型はすべて成分を値として保持します。色空間変換と補間は CPU 上で実行し、元の値を変更せずに新しい値を返します。
 '''
 details.ko = '''
+기본, RGBA, 회색조 생성자와 모든 미리 정의된 색상은 상수 표현식을 지원합니다.
+
+```cpp
+constexpr Color bg = colors::red;
+void tcApp::draw() { clear(bg); }
+```
+
 - `Color(r, g, b, a = 1.0f)`는 부동소수점 RGBA 성분을 저장하며, 일반적으로 0–1 범위로 지정합니다. `Color(gray, a = 1.0f)`는 RGB 세 성분을 모두 `gray`로 설정하며, 기본 생성자는 불투명한 검정색을 만듭니다.
 - 0–255 성분에는 `Color::fromBytes()`를, `0xRRGGBB`에는 `Color::fromHex()`를 사용합니다. `fromHex()`의 두 번째 인수에 `true`를 전달하면 `0xRRGGBBAA`로 읽습니다. `toHex(true)`는 알파도 포함하며, 각 성분을 클램프한 뒤 소수 부분을 버리고 바이트로 변환합니다.
 - 미리 정의된 색상 `colors::darkGray`, `colors::gray`, `colors::dimGray`는 각각 RGB의 각 성분이 `0.662745f`, `0.501961f`, `0.411765f`이며 알파는 `1.0f`입니다. `darkGray`는 `gray`보다 밝습니다.
