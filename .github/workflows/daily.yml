@@ -224,8 +224,9 @@ jobs:
           if [ "$RUNNER_OS" != "Windows" ]; then unset VERBOSE; fi
           if [ "${{ matrix.launcher }}" = "sccache" ]; then
             # sccache can't cache /Yc or /Yu, and the sweep builds core once per example.
-            echo 'set(CMAKE_DISABLE_PRECOMPILE_HEADERS ON CACHE BOOL "" FORCE)' > "$RUNNER_TEMP/daily-no-pch.cmake"
-            export CMAKE_TOOLCHAIN_FILE="$RUNNER_TEMP/daily-no-pch.cmake"
+            tc_tmp="$(cygpath -m "$RUNNER_TEMP")"
+            echo 'set(CMAKE_DISABLE_PRECOMPILE_HEADERS ON CACHE BOOL "" FORCE)' > "$tc_tmp/daily-no-pch.cmake"
+            export CMAKE_TOOLCHAIN_FILE="$tc_tmp/daily-no-pch.cmake"
           fi
           python3 .github/scripts/check_build_warnings.py --capture-builds "$RUNNER_TEMP/daily_examples_native.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
           chmod +x examples/build_all.py
