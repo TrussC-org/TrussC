@@ -5,6 +5,7 @@
 #include <typeinfo>
 #include <unordered_map>
 #include <limits>
+#include <span>
 
 namespace trussc::internal {
 
@@ -35,7 +36,17 @@ struct ProfileStack {
     bool truncated = false;
 };
 bool profileStackContains(uintptr_t address, size_t bytes, uintptr_t begin, uintptr_t end) noexcept;
-void walkProfileStack(ProfileStack& stack, uintptr_t fp, uintptr_t begin, uintptr_t end) noexcept;
+struct ProfileCodeRange { uintptr_t begin, end; };
+void walkProfileStack(ProfileStack& stack, uintptr_t fp, uintptr_t begin, uintptr_t end,
+    uintptr_t lr = 0, std::span<const ProfileCodeRange> executable = {}) noexcept;
+// Empty means missing/rejected. Validate the file range before touching bytes.
+std::vector<uintptr_t> parseProfileFunctionStarts(std::span<const uint8_t> linkedit,
+    uint64_t fileOffset, uint64_t dataOffset, uint64_t dataSize,
+    uintptr_t textBegin, uintptr_t textEnd);
+// Inputs are already demangled; also used by Linux synthetic tests.
+ProfileFunction nameProfileFunction(uintptr_t lookup, const std::string& module,
+    uintptr_t base, const std::string& symbol, uintptr_t symbolAddress, bool stub,
+    std::span<const uintptr_t> functionStarts = {});
 
 // Session-owned symbol tables. Only cache misses resolve names after resume.
 // Samples retain indices instead of copying strings for every captured frame.

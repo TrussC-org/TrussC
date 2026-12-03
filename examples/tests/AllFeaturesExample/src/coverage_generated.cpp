@@ -660,6 +660,7 @@ static void cover_utility() {
     (void)fromBase64(af::val<const std::string>());
     (void)getLogger();
     (void)getMainThreadId();
+    (void)getObservedClasses(af::val<const Node>());
     (void)getProfile(af::val<double>());
     (void)getVersion();
     (void)hexToInt(af::val<const std::string>());
@@ -2663,6 +2664,16 @@ struct Cover_Node__HitResult : af::Scope<Node::HitResult> {
         (void)af::val<const Node::HitResult>().hit();
         (void)af::val<Node::HitResult>().localPoint;
         (void)af::val<Node::HitResult>().node;
+    }
+};
+
+struct Cover_ObservedClass : af::Scope<ObservedClass> {
+    ~Cover_ObservedClass(); // Never instantiated.
+    static void run() {
+        (void)af::val<ObservedClass>().bases;
+        (void)af::val<ObservedClass>().inheritanceAvailable;
+        (void)af::val<ObservedClass>().instances;
+        (void)af::val<ObservedClass>().type;
     }
 };
 
@@ -5563,6 +5574,7 @@ void af::coverGenerated() {
     af_generated::Cover_NetworkInterface::run();
     af_generated::Cover_Node::run();
     af_generated::Cover_Node__HitResult::run();
+    af_generated::Cover_ObservedClass::run();
     af_generated::Cover_OccludedEventArgs::run();
     af_generated::Cover_OnceGate::run();
     af_generated::Cover_Path::run();

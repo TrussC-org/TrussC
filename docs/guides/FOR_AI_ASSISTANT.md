@@ -2960,6 +2960,7 @@ bool decompress(const void * src, std::size_t nbytes, std::vector<std::uint8_t> 
 std::vector<unsigned char> fromBase64(const std::string & encoded)  // Decode a Base64 string into bytes.
 Logger & getLogger()  // Returns the global logger.
 std::thread::id getMainThreadId()  // Returns the recorded main thread identifier.
+std::vector<ObservedClass> getObservedClasses(const Node & root)  // Lists observed dynamic and base classes under a live Node, merged and sorted by full type name.
 Profile getProfile(double seconds = 0)  // Returns function, live-instance and class sample counts for a trailing window.
 const char * getVersion()  // Returns the TrussC version string.
 int hexToInt(const std::string & hexStr)  // Parse a hexadecimal string as a signed integer.
@@ -4524,6 +4525,11 @@ void Node::update()  // Called on every update step while the node is active, be
 
 ```cpp
 bool Node::HitResult::hit() const  // Returns whether the result contains a hit node.
+```
+
+### ObservedClass — An owned observed class row; see getObservedClasses for scope and thread rules.
+
+```cpp
 ```
 
 ### OccludedEventArgs — Describes a change in window visibility.
