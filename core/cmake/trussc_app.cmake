@@ -41,6 +41,12 @@ if(CMAKE_GENERATOR MATCHES "Makefiles")
     include("${CMAKE_CURRENT_LIST_DIR}/tc_shared_build.cmake")
 endif()
 
+function(_tc_app_precompile_headers target)
+    if(NOT DEFINED TRUSSC_APP_PCH OR TRUSSC_APP_PCH)
+        target_precompile_headers(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:<TrussC.h$<ANGLE-R>>")
+    endif()
+endfunction()
+
 macro(trussc_app)
     # Keep the binary deployment target and Info.plist minimum consistent,
     # including manual macOS builds that do not use the generated preset.
@@ -370,10 +376,7 @@ endif()
             target_compile_options(guest PRIVATE -O0)
         endif()
 
-        # Guest: precompile TrussC.h. The header is the dominant cost when
-        # parsing each guest .cpp (~2s for ~2700 lines), so caching it once
-        # per build dramatically shortens reload turnaround.
-        target_precompile_headers(guest PRIVATE <TrussC.h>)
+        # Guest: precompile TrussC.h. Apply after local.cmake, like the host.
         # Linux/GCC: disable STB_GNU_UNIQUE bindings for the Guest. GCC's
         # default -fgnu-unique-symbols marks Meyer's singletons (inline
         # function static locals like `static Foo& instance(){ static Foo f; }`)
@@ -766,6 +769,13 @@ file(WRITE \"${_TC_HOST_IMPORT_DEF}\" \"NAME \\\"$<TARGET_FILE_NAME:${PROJECT_NA
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/local.cmake")
         include("${CMAKE_CURRENT_SOURCE_DIR}/local.cmake")
         message(STATUS "[${PROJECT_NAME}] Loaded local.cmake")
+    endif()
+
+    # Apply after local.cmake so one project-local switch controls both targets.
+    # Restrict the PCH to C++: C and Objective-C sources retain their language.
+    _tc_app_precompile_headers(${PROJECT_NAME})
+    if(TARGET guest)
+        _tc_app_precompile_headers(guest)
     endif()
 
     # Bundle identifier for macOS / iOS. local.cmake may set TC_BUNDLE_ID

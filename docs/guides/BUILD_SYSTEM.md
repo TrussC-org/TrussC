@@ -1058,6 +1058,19 @@ target_link_directories(${PROJECT_NAME} PRIVATE ${LENSFUN_LIBRARY_DIRS})
 target_link_libraries(${PROJECT_NAME} PRIVATE ${LENSFUN_LIBRARIES})
 ```
 
+App targets precompile `<TrussC.h>` for C++ sources by default, including addon sources compiled into the target and the hot reload guest. C sources and the generated icon translation unit do not use this PCH. If a `.cpp` that does not include `TrussC.h` collides with TrussC names, or the project bundles its own stb implementation, disable PCH for both app and guest in `local.cmake`:
+
+```cmake
+# local.cmake
+set(TRUSSC_APP_PCH OFF)
+```
+
+For a source that defines a macro before `<TrussC.h>` or must not see `TrussC.h` at all, exclude just that source in `local.cmake`:
+
+```cmake
+set_source_files_properties(src/raw.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+```
+
 ### Bundle Identifier (macOS / iOS)
 
 On macOS and iOS the app's bundle identifier defaults to `com.trussc.<project name>`. Set your own one in `local.cmake` before you distribute the app, e.g. `set(TC_BUNDLE_ID "com.example.myApp")`. `trussc_app()` reads `TC_BUNDLE_ID` after including `local.cmake` and uses it for `CFBundleIdentifier` in the generated Info.plist and for the Xcode `PRODUCT_BUNDLE_IDENTIFIER` setting, so it survives `trusscli update`. macOS keys privacy permissions and user defaults by this identifier, so two apps with the same project name and the default identifier share them. Other platforms ignore `TC_BUNDLE_ID`.

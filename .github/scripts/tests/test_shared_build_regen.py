@@ -26,6 +26,7 @@ class SharedBuildRegenTests(unittest.TestCase):
         shutil.copytree(ROOT / 'core/cmake', self.core / 'cmake')
         shutil.copytree(ROOT / 'core/resources', self.core / 'resources')
         (self.core / 'include').mkdir()
+        (self.core / 'include/TrussC.h').write_text('#pragma once\n', encoding="utf-8")
         (self.core / 'tools').mkdir()
         (self.core / 'tools/template.h').write_text('#define FIXTURE_VALUE 42\n', encoding="utf-8")
         (self.core / 'core.cpp').write_text(
