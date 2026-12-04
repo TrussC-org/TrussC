@@ -9,6 +9,10 @@
 
 namespace trussc::internal {
 
+// SplitMix64 state belongs only to the sampler thread. Returns seconds in
+// [0.5, 1.5] * baseSeconds; zero is also a valid seed.
+double drawProfileInterval(uint64_t& state, double baseSeconds) noexcept;
+
 // One host-owned slot, also used by inline Node dispatch in reload guests.
 struct ProfileScope;
 std::atomic<const ProfileScope*>& currentProfileScope() noexcept;
@@ -33,6 +37,7 @@ struct ProfileScope {
 struct ProfileStack {
     std::array<uintptr_t, 256> addresses{};
     size_t count = 0;
+    size_t lrSlot = std::numeric_limits<size_t>::max(); // No inserted LR by default.
     bool truncated = false;
 };
 bool profileStackContains(uintptr_t address, size_t bytes, uintptr_t begin, uintptr_t end) noexcept;
@@ -87,6 +92,8 @@ struct ProfileSample {
     bool retired = false, dropped = false, truncated = false;
     std::vector<size_t> frames; // Leaf-first indices into ProfileSymbols::functions.
 };
+// After resume and symbolization, discard a stale LR pointing into the PC's function.
+void dropProfileLinkRegister(ProfileSample& sample, const ProfileStack& stack, const ProfileSymbols& symbols);
 void retireProfileNode(uint64_t id) noexcept;
 void expireProfileSamples(std::deque<ProfileSample>& samples, double cutoff);
 Profile aggregateProfile(const std::deque<ProfileSample>& samples, const ProfileSymbols& symbols, double begin, double end);

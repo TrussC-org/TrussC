@@ -39,6 +39,15 @@ namespace internal {
 namespace { constinit std::atomic<const ProfileScope*> profileScopeSlot{nullptr}; }
 std::atomic<const ProfileScope*>& currentProfileScope() noexcept { return profileScopeSlot; }
 
+double drawProfileInterval(uint64_t& state, double baseSeconds) noexcept {
+    uint64_t value = (state += UINT64_C(0x9e3779b97f4a7c15));
+    value = (value ^ (value >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
+    value = (value ^ (value >> 27)) * UINT64_C(0x94d049bb133111eb);
+    value ^= value >> 31;
+    const double unit = static_cast<double>(value >> 11) * 0x1.0p-53;
+    return baseSeconds * (0.5 + unit);
+}
+
 bool profileStackContains(uintptr_t address, size_t bytes, uintptr_t begin, uintptr_t end) noexcept {
     return address >= begin && address <= end && bytes <= end - address &&
         address % alignof(uintptr_t) == 0;
@@ -65,7 +74,10 @@ void walkProfileStack(ProfileStack& stack, uintptr_t fp, uintptr_t begin, uintpt
             firstReturn = stripProfileReturnAddress(reinterpret_cast<const uintptr_t*>(fp)[1]);
         if (lr != firstReturn) {
             if (stack.count == stack.addresses.size()) stack.truncated = true;
-            else stack.addresses[stack.count++] = lr;
+            else {
+                stack.lrSlot = stack.count;
+                stack.addresses[stack.count++] = lr;
+            }
         }
     }
     size_t walked = 0;
@@ -149,6 +161,15 @@ ProfileFunction nameProfileFunction(uintptr_t lookup, const std::string& module,
     }
     if (stub) result.name = "[stub] " + result.name;
     return result;
+}
+
+void dropProfileLinkRegister(ProfileSample& sample, const ProfileStack& stack, const ProfileSymbols& symbols) {
+    // Only the inserted LR is suspect; repeated FP frames represent real recursion.
+    // Use the same function-start key as aggregateProfile, not cache indices or names.
+    if (stack.lrSlot > 0 && stack.lrSlot < sample.frames.size() &&
+        symbols.functions[sample.frames[stack.lrSlot]].address ==
+            symbols.functions[sample.frames[0]].address)
+        sample.frames.erase(sample.frames.begin() + stack.lrSlot);
 }
 
 void expireProfileSamples(std::deque<ProfileSample>& samples, double cutoff) {
@@ -416,8 +437,13 @@ ProfileFunction symbolize(uintptr_t lookup, ProfilerState& state) {
     return result;
 }
 void sampleMainThread(ProfilerState& state) {
-    const auto interval = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1 / state.hz));
-    auto deadline = Clock::now() + interval;
+    uint64_t randomState = static_cast<uint64_t>(Clock::now().time_since_epoch().count());
+    const double baseSeconds = 1 / state.hz;
+    const auto interval = [&] {
+        return std::chrono::duration_cast<Clock::duration>(
+            std::chrono::duration<double>(internal::drawProfileInterval(randomState, baseSeconds)));
+    };
+    auto deadline = Clock::now() + interval();
     while (state.running.load()) {
         {
             std::unique_lock lock(state.mutex);
@@ -450,6 +476,7 @@ void sampleMainThread(ProfilerState& state) {
                 for (size_t i = 0; i < raw.count; ++i)
                     sample.frames.push_back(state.symbols.function(raw.addresses[i], i != 0,
                         [&](uintptr_t lookup) { return symbolize(lookup, state); }));
+                internal::dropProfileLinkRegister(sample, raw, state.symbols);
                 state.samples.push_back(std::move(sample));
             }
             internal::expireProfileSamples(state.samples, profileNow() - state.window);
@@ -464,8 +491,9 @@ void sampleMainThread(ProfilerState& state) {
             } catch (...) {} // Even the failure record can run out of memory.
         }
         // Skip missed deadlines rather than suspending repeatedly to catch up.
-        deadline += interval;
-        if (deadline <= Clock::now()) deadline = Clock::now() + interval;
+        deadline += interval();
+        const auto now = Clock::now();
+        if (deadline <= now) deadline = now + interval();
     }
 }
 #endif
@@ -495,8 +523,8 @@ bool startProfiling(double sampleHz, double windowSeconds) {
 #if TC_MACH_PROFILER
     if (!pthread_main_np() || !std::isfinite(sampleHz) || sampleHz <= 0 ||
         !std::isfinite(windowSeconds) || windowSeconds <= 0 ||
-        1 / sampleHz < std::chrono::duration<double>(Clock::duration(1)).count() ||
-        1 / sampleHz >= std::chrono::duration<double>(Clock::time_point::max() - Clock::now()).count()) return false;
+        0.5 / sampleHz < std::chrono::duration<double>(Clock::duration(1)).count() ||
+        1.5 / sampleHz >= std::chrono::duration<double>(Clock::time_point::max() - Clock::now()).count()) return false;
     stopProfiling();
     auto& state = profiler();
     if (state.target != MACH_PORT_NULL) mach_port_deallocate(mach_task_self(), state.target);
