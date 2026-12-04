@@ -68,7 +68,10 @@ int customized() { return 1; }
                     base = '/O1 /Ox /O2' if msvc else '-O1 -Ofast -O3'
                     debug_flag = {'Debug': ' /Zi', 'RelWithDebInfo': ' /ZI'}.get(config, '')
                     configured = '/O2' + debug_flag if msvc else '-Os -O2 -g'
+                    if msvc and config == 'RelWithDebInfo':
+                        configured += ' /Ob1'
                     production = (ROOT / 'core/cmake/trussc_app.cmake').read_text(encoding='utf-8')
+                    inlining = production[production.index('    # MSVC RelWithDebInfo'):production.index('    # Set flags in the app scope')]
                     setup = production[production.index('        # Windows: all targets embed debug info'):production.index('        # Guest: precompile TrussC.h.')] if hot_reload else ''
                     (src / 'CMakeLists.txt').write_text(f'''
 cmake_minimum_required(VERSION 3.20)
@@ -79,6 +82,7 @@ foreach(lang C CXX)
     set(CMAKE_${{lang}}_FLAGS_{config.upper()} "{configured} -DNDEBUG")
 endforeach()
 # Same app scope and ordering as trussc_app(), including hot reload off.
+{inlining}
 include("{ROOT}/core/cmake/tc_msvc_debug_info.cmake")
 add_subdirectory(core)
 add_library(host OBJECT probe.cpp probe.c)
@@ -108,6 +112,9 @@ set_source_files_properties(custom.cpp PROPERTIES
                     self.assertEqual(len(others), 5)
                     if msvc:
                         for entry in commands:
+                            if config == 'RelWithDebInfo':
+                                self.assertIn('/Ob2', entry['command'])
+                                self.assertNotIn('/Ob1', entry['command'])
                             self.assertNotRegex(entry['command'], r'/Z[iI]')
                             if config in ('Debug', 'RelWithDebInfo'):
                                 self.assertIn('/Z7', entry['command'])

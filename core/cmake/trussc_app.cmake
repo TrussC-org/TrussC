@@ -92,6 +92,15 @@ macro(trussc_app)
         project(${_TC_PROJECT_NAME} LANGUAGES C CXX)
     endif()
 
+    # MSVC RelWithDebInfo should inline like Release while keeping symbols.
+    # Set this in the app scope before core inherits it via add_subdirectory.
+    if(MSVC)
+        foreach(_tc_lang C CXX)
+            string(REPLACE "/Ob1" "/Ob2" CMAKE_${_tc_lang}_FLAGS_RELWITHDEBINFO
+                "${CMAKE_${_tc_lang}_FLAGS_RELWITHDEBINFO}")
+        endforeach()
+    endif()
+
     # Set flags in the app scope before core inherits them via add_subdirectory.
     include("${TRUSSC_DIR}/cmake/tc_msvc_debug_info.cmake")
 
