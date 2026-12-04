@@ -2693,6 +2693,7 @@ class HubApp : public App {
         if (split && monitorTab == 0) monitorTab = 1;
         if (runMonitor) {
             runMonitor->profileVisible(monitor && (monitorTab == 1 || (monitorTab == 2 && structurePaneState.view == gui2::kStructureClasses && runMonitor->snapshot().profile.running.value_or(false))), profilerPaneState.window);
+            runMonitor->profileTreeVisible(monitor && monitorTab == 1 && profilerPaneState.view == 2);
             runMonitor->structureVisible(monitor && monitorTab == 2 && structurePaneState.view == gui2::kStructureClasses);
         }
 #if defined(__APPLE__)
@@ -2821,6 +2822,7 @@ public:
         if (runMonitor) {
             if (!monitor) {
                 runMonitor->profileVisible(false, profilerPaneState.window);
+                runMonitor->profileTreeVisible(false);
                 runMonitor->structureVisible(false);
             }
             const auto snapshot = runMonitor->snapshot();

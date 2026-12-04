@@ -4,6 +4,7 @@
 #include <map>
 #include <filesystem>
 #include <string_view>
+#include <tuple>
 #ifndef _WIN32
 #include <cstdlib>
 #include <cxxabi.h>
@@ -329,6 +330,126 @@ std::vector<ProfileRow> foldStubs(std::vector<ProfileRow> functions, const std::
     for (size_t i = 0; i < functions.size(); ++i) if (!merged[i]) result.push_back(std::move(functions[i]));
     return result;
 }
+namespace {
+void sortCallRows(std::vector<ProfileRow>& rows) {
+    std::stable_sort(rows.begin(), rows.end(), [](const ProfileRow& a, const ProfileRow& b) {
+        if (a.total.value_or(0) != b.total.value_or(0)) return a.total.value_or(0) > b.total.value_or(0);
+        return a.name < b.name;
+    });
+}
+// Merge before descending so children from different occurrences merge together too.
+std::vector<ProfileRow> mergeCallRows(std::vector<ProfileRow> rows, bool byAddress) {
+    std::vector<ProfileRow> result;
+    std::map<std::tuple<bool, std::string, std::string>, size_t> indices;
+    for (auto& node : rows) {
+        if (!byAddress && node.name.starts_with("[stub] ")) {
+            node.name = withoutStub(node.name);
+            node.stub = true;
+        }
+        const auto key = byAddress && !node.address.empty()
+            ? std::make_tuple(true, node.address, std::string{})
+            : std::make_tuple(false, node.name, node.module);
+        const auto [it, inserted] = indices.emplace(key, result.size());
+        if (inserted) result.push_back(std::move(node));
+        else {
+            auto& target = result[it->second];
+            target.total = target.total.value_or(0) + node.total.value_or(0);
+            target.self = target.self.value_or(0) + node.self.value_or(0);
+            target.idle += node.idle;
+            // A real implementation takes precedence over an imported stub.
+            target.stub = target.stub && node.stub;
+            for (auto& child : node.children) target.children.push_back(std::move(child));
+        }
+    }
+    for (auto& node : result) {
+        node.children = mergeCallRows(std::move(node.children), byAddress);
+        if (!byAddress) {
+            node.idle = isIdleFunction(node.name) ? node.self.value_or(0) : 0;
+            for (const auto& child : node.children) node.idle += child.idle;
+        }
+    }
+    sortCallRows(result);
+    return result;
+}
+bool ownFrame(const ProfileRow& node, const std::string& executable) {
+    const auto name = shortFunctionName(node.name);
+    const auto entry = name.substr(0, name.find('('));
+    return node.name != "(other)" && entry != "main" && entry != "WinMain" &&
+        entry != "wWinMain" && entry != "wmain" && profileSource(node, executable) == ProfileSource::app;
+}
+double subtreeIdle(const ProfileRow& node) {
+    double idle = isIdleFunction(node.name) ? node.self.value_or(0) : 0;
+    for (const auto& child : node.children) idle += subtreeIdle(child);
+    return idle;
+}
+void projectOwn(const ProfileRow& node, const std::string& executable,
+                std::vector<ProfileRow>& roots, ProfileRow* parent) {
+    if (ownFrame(node, executable)) {
+        auto kept = node;
+        kept.children.clear();
+        kept.idle = subtreeIdle(node);
+        kept.self = isIdleFunction(node.name) ? 0 : node.self.value_or(0);
+        for (const auto& child : node.children) projectOwn(child, executable, kept.children, &kept);
+        roots.push_back(std::move(kept));
+    } else {
+        if (parent && !isIdleFunction(node.name)) parent->self = parent->self.value_or(0) + node.self.value_or(0);
+        for (const auto& child : node.children) projectOwn(child, executable, roots, parent);
+    }
+}
+// Return the only significant child without discarding anything on a failed collapse.
+std::optional<size_t> singleCallChild(const std::vector<ProfileRow>& rows, double total) {
+    std::optional<size_t> index;
+    for (size_t i = 0; i < rows.size(); ++i) {
+        if (rows[i].name == "(other)" && rows[i].total.value_or(0) <= total * .01) continue;
+        if (index) return {};
+        index = i;
+    }
+    if (index && rows[*index].name == "(other)") return {};
+    return index;
+}
+ProfileRow hideCallParent(ProfileRow node, size_t index) {
+    auto child = std::move(node.children[index]);
+    auto names = std::move(node.collapsed);
+    names.push_back(std::move(node.name));
+    names.insert(names.end(), child.collapsed.begin(), child.collapsed.end());
+    child.collapsed = std::move(names);
+    return child;
+}
+ProfileRow collapseInside(ProfileRow node, const std::string& executable) {
+    while (profileSource(node, executable) != ProfileSource::app && node.self.value_or(0) == 0) {
+        const auto child = singleCallChild(node.children, node.total.value_or(0));
+        if (!child || profileSource(node.children[*child], executable) == ProfileSource::app) break;
+        node = hideCallParent(std::move(node), *child);
+    }
+    for (auto& child : node.children) child = collapseInside(std::move(child), executable);
+    return node;
+}
+}
+std::vector<ProfileRow> prepareCallTree(std::vector<ProfileRow> tree) {
+    return mergeCallRows(std::move(tree), false);
+}
+std::vector<ProfileRow> ownCodeTree(const std::vector<ProfileRow>& tree, const std::string& executable) {
+    std::vector<ProfileRow> result;
+    for (const auto& node : tree) projectOwn(node, executable, result, nullptr);
+    return mergeCallRows(std::move(result), true);
+}
+std::vector<ProfileRow> collapseCallChains(std::vector<ProfileRow> roots, const std::string& executable) {
+    while (!roots.empty()) {
+        const auto significant = std::find_if(roots.begin(), roots.end(), [](const ProfileRow& node) {
+            return node.name != "(other)";
+        });
+        if (significant == roots.end()) break;
+        const auto root = singleCallChild(roots, significant->total.value_or(0));
+        if (!root || roots[*root].self.value_or(0) != 0) break;
+        const auto child = singleCallChild(roots[*root].children, roots[*root].total.value_or(0));
+        if (!child) break;
+        auto next = hideCallParent(std::move(roots[*root]), *child);
+        roots.clear();
+        roots.push_back(std::move(next));
+    }
+    for (auto& root : roots) root = collapseInside(std::move(root), executable);
+    return roots;
+}
 ProfileView parseProfile(const Json& json, int topN) {
     ProfileView result;
     result.status = string(json, "status");
@@ -343,6 +464,21 @@ ProfileView parseProfile(const Json& json, int topN) {
     result.functions = list(json, "functions");
     result.nodes = list(json, "nodes");
     result.classes = list(json, "classes");
+    if (json.is_object() && json.contains("callTree") && json["callTree"].is_array()) {
+        result.hasCallTree = true;
+        const auto parse = [&](const auto& recurse, const Json& value) -> ProfileRow {
+            auto node = row(value);
+            node.total = number(value, "samples");
+            node.self = number(value, "self");
+            node.id = node.address;
+            if (value.contains("children") && value["children"].is_array())
+                for (const auto& child : value["children"])
+                    if (child.is_object()) node.children.push_back(recurse(recurse, child));
+            return node;
+        };
+        for (const auto& value : json["callTree"])
+            if (value.is_object()) result.callTree.push_back(parse(parse, value));
+    }
     result.unattributed = number(json, "unattributed");
     const bool complete = json.is_object() && json.contains("classes") && json["classes"].is_array() &&
         (topN == 0 || (topN > 0 && json["classes"].size() < static_cast<size_t>(topN)));

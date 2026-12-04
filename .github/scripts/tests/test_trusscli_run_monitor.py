@@ -182,6 +182,8 @@ int main() {
     std::atomic<int> statuses{0}, quits{0}, active{0}, peak{0};
     std::atomic<int> rejected{0}, accepted{0}, classCalls{0};
     std::atomic<bool> oldClasses{false};
+    std::atomic<int> profileCalls{0}, treeCalls{0}, profileRange{0};
+    std::atomic<bool> emptyTree{false};
     server.Post("/mcp", [&](const httplib::Request& request, httplib::Response& response) {
         if (request.get_header_value("Authorization") != "Bearer " + expectedToken) {
             ++rejected;
@@ -210,6 +212,21 @@ int main() {
             assert(rpc["params"]["arguments"]["depth"] == 0);
             value = oldClasses ? Json{{"status", "error"}, {"message", "Unknown argument includeClasses"}} :
                 Json{{"classes", Json::array({{{"type", "User"}, {"instances", 2}, {"bases", Json::array()}, {"inheritanceAvailable", true}}})}};
+        } else if (name == "tc_get_profile") {
+            const auto args = rpc["params"]["arguments"];
+            const auto action = args["action"].get<std::string>();
+            const bool wantsTree = args.value("tree", false);
+            assert(!wantsTree || action == "read" || action == "stop");
+            if (action == "start") assert(args["sampleHz"] == 100 && args["windowSeconds"] == 60);
+            value = {{"supported", true}, {"running", false}, {"samples", 100}};
+            if (wantsTree) {
+                value["callTree"] = emptyTree ? Json::array() : Json::array({
+                    {{"name", "tcApp::update()"}, {"module", "App"}, {"address", "0x1"},
+                     {"samples", 100}, {"self", 100}, {"children", Json::array()}}});
+                ++treeCalls;
+            }
+            profileRange = args["seconds"].get<int>();
+            ++profileCalls;
         } else if (name == "tc_quit") { ++quits; value = {{"status", "quitting"}}; }
         else assert(false);
         const Json result = {{"jsonrpc", "2.0"}, {"id", rpc["id"]},
@@ -247,6 +264,38 @@ int main() {
     assert(snapshot.firstMemory == 10 && (!snapshot.averageFps || *snapshot.averageFps == 42.5) && snapshot.queue == 7);
     assert(snapshot.graphs.at("wave").back().value == -2);
     assert(snapshot.values.at(0)["name"] == "scene");
+    assert(profileCalls == 0);
+    monitor.profileVisible(true, 5);
+    assert(until([&] { return monitor.snapshot().profile.samples == 100; }));
+    assert(!monitor.snapshot().profile.hasCallTree && treeCalls == 0);
+    monitor.profileTreeVisible(true);
+    assert(until([&] { return monitor.snapshot().profile.hasCallTree; }));
+    assert(monitor.snapshot().profile.callTree.size() == 1);
+    const int rangeCalls = profileCalls;
+    monitor.profileVisible(true, 10);
+    assert(until([&] { return profileCalls > rangeCalls && profileRange == 10; }));
+    assert(treeCalls == 2);
+    monitor.profileTreeVisible(false);
+    const int hiddenTreeCalls = treeCalls;
+    const int beforeStop = profileCalls;
+    monitor.profileAction("stop");
+    assert(until([&] { return profileCalls > beforeStop; }));
+    assert(treeCalls == hiddenTreeCalls && monitor.snapshot().profile.hasCallTree);
+    assert(monitor.snapshot().profile.callTree.size() == 1);
+    emptyTree = true;
+    monitor.profileTreeVisible(true);
+    assert(until([&] { return monitor.snapshot().profile.callTree.empty(); }));
+    assert(monitor.snapshot().profile.hasCallTree);
+    emptyTree = false;
+    monitor.profileTreeVisible(false);
+    monitor.profileTreeVisible(true);
+    assert(until([&] { return monitor.snapshot().profile.callTree.size() == 1; }));
+    const int beforeReset = profileCalls;
+    monitor.profileAction("reset");
+    assert(until([&] { return profileCalls > beforeReset; }));
+    assert(!monitor.snapshot().profile.hasCallTree && monitor.snapshot().profile.callTree.empty());
+    monitor.profileTreeVisible(false);
+    monitor.profileVisible(false, 5);
     assert(classCalls == 0);
     monitor.structureVisible(true);
     assert(until([&] { return monitor.snapshot().classGraphRevision == 1; }));

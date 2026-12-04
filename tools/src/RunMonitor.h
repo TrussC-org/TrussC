@@ -69,6 +69,7 @@ public:
     MonitorSnapshot snapshot() const;
     void profileAction(const std::string& action);
     void profileVisible(bool visible, int seconds);
+    void profileTreeVisible(bool visible);
     void structureVisible(bool visible);
     void selectProfileNode(const std::string& id);
 private:
@@ -89,6 +90,7 @@ private:
     std::string token_;
     bool verified_ = false;
     bool profileVisible_ = false;
+    bool profileTreeVisible_ = false;
     bool structureVisible_ = false;
     unsigned structureVisibilityRevision_ = 0;
     std::atomic<bool> requested_{false};

@@ -180,6 +180,75 @@ int main() {
     assert(std::abs(*profileMilliseconds(100, 100, 5, 50) - 4) < 1e-9);
     assert(!profileMilliseconds(100, 100, 5, {}));
     assert(*profilePercent(25, 100) == 25);
+    auto parsed = parseProfile(Json::parse(R"json({"callTree":[{"name":"_Z3foov","module":"App","address":"0x1","samples":30,"self":2,"children":[{"name":"bar","address":"0x2","samples":28,"self":28}]}]})json"));
+#ifndef _WIN32
+    assert(parsed.callTree[0].name == "foo()");
+#endif
+    assert(parsed.hasCallTree && parsed.callTree[0].total == 30 && parsed.callTree[0].self == 2);
+    assert(parsed.callTree[0].id == "0x1" && parsed.callTree[0].module == "App");
+    assert(parsed.callTree[0].children[0].address == "0x2" && parsed.callTree[0].children[0].self == 28);
+    assert(parseProfile(Json{{"callTree", Json::array()}}).hasCallTree);
+    assert(!parseProfile(Json{{"callTree", nullptr}}).hasCallTree);
+    auto frame = [](std::string name, double total, double self, std::vector<ProfileRow> children = {},
+                    std::string module = "App", std::string address = "") {
+        ProfileRow r;
+        r.name = name; r.total = total; r.self = self; r.children = children;
+        r.module = module; r.address = address;
+        return r;
+    };
+    auto prepared = prepareCallTree({
+        frame("[stub] foo", 10, 1, {frame("bar", 9, 9)}),
+        frame("foo", 20, 2, {frame("bar", 18, 18)}),
+        frame("foo", 3, 3, {}, "Other")});
+    assert(prepared.size() == 2 && prepared[0].name == "foo" && prepared[0].total == 30 && prepared[0].self == 3);
+    assert(prepared[0].children.size() == 1 && prepared[0].children[0].total == 27);
+    assert(prepareCallTree({frame("[stub] foo", 1, 1)})[0].stub);
+    auto idleTree = prepareCallTree({frame("root", 100, 0, {
+        frame("middle", 100, 30, {frame("mach_msg2_trap", 70, 70, {}, "System")})})});
+    assert(idleTree[0].idle == 70 && idleTree[0].children[0].idle == 70);
+    auto own = ownCodeTree({frame("Outer::update()", 100, 5, {
+        frame("trussc::work()", 65, 10, {
+            frame("Inner::update()", 20, 20, {}, "App", "0x2"),
+            frame("std::work()", 35, 5, {
+                frame("Inner::update()", 30, 30, {}, "App", "0x2")})}),
+        frame("mach_msg2_trap", 30, 30, {}, "System")})}, "App");
+    assert(own.size() == 1 && own[0].self == 20 && own[0].total == 100 && own[0].idle == 30);
+    assert(own[0].children.size() == 1 && own[0].children[0].total == 50 && own[0].children[0].self == 50);
+    assert(ownCodeTree(idleTree, "App").size() == 1);
+    assert(ownCodeTree({frame("trussc::work()", 10, 10)}, "App").empty());
+    for (const auto* entry : {"main", "main(int, char**)", "WinMain", "wWinMain", "wmain"}) {
+        auto entryTree = ownCodeTree({frame(entry, 10, 0, {frame("tcApp::update()", 10, 10)})}, "App");
+        assert(entryTree.size() == 1 && entryTree[0].name == "tcApp::update()");
+    }
+    auto sameName = ownCodeTree({frame("parent", 10, 0, {
+        frame("trussc::a", 5, 0, {frame("child", 5, 5)}),
+        frame("trussc::b", 5, 0, {frame("child", 5, 5)})})}, "App");
+    assert(sameName[0].children.size() == 1 && sameName[0].children[0].self == 10);
+    auto appLeaf = frame("tcApp::update()", 40, 40);
+    auto nodeUpdate = frame("trussc::Node::updateTree()", 40, 0, {appLeaf});
+    auto chain = frame("trussc::windowTick()", 40, 0, {
+        frame("trussc::notify()", 40, 0, {nodeUpdate})});
+    auto loop = frame("__CFRunLoopRun", 100, 0, {
+        frame("mach_msg2_trap", 60, 60, {}, "System"), chain}, "System");
+    auto collapsed = collapseCallChains({frame("start", 100, 0, {
+        frame("main", 100, 0, {frame("sapp_run", 100, 0, {loop})}),
+        frame("(other)", 1, 1)}), frame("(other)", 1, 1)}, "App");
+    assert(collapsed.size() == 1 && collapsed[0].name == "__CFRunLoopRun");
+    assert((collapsed[0].collapsed == std::vector<std::string>{"start", "main", "sapp_run"}));
+    const auto& collapsedChain = collapsed[0].children[1];
+    assert(collapsedChain.name == "trussc::Node::updateTree()");
+    assert((collapsedChain.collapsed == std::vector<std::string>{"trussc::windowTick()", "trussc::notify()"}));
+    assert(collapsedChain.children[0].name == "tcApp::update()" && collapsedChain.children[0].collapsed.empty());
+    auto boundary = collapseCallChains({frame("trussc::begin", 10, 0, {
+        frame("trussc::self", 10, 1, {frame("trussc::after", 9, 0, {appLeaf})})}), loop}, "App");
+    assert(boundary[0].name == "trussc::self" && boundary[0].children[0].name == "trussc::after");
+    auto appBoundary = collapseCallChains({frame("trussc::begin", 10, 0, {
+        frame("Own::work()", 10, 0, {frame("trussc::after", 10, 10)})}), loop}, "App");
+    assert(appBoundary[0].name == "trussc::begin" && appBoundary[0].children[0].name == "Own::work()");
+    auto significantOther = collapseCallChains({frame("trussc::begin", 100, 0, {
+        frame("trussc::after", 98, 98), frame("(other)", 2, 2)})}, "App");
+    assert(significantOther[0].name == "trussc::begin");
+
 }
 ''', encoding="utf-8")
             driver = Path(temporary) / "driver"
@@ -261,8 +330,14 @@ int main(int argc, char** argv) {
     row.name = path.filename().string() + "+0x10";
     row.module = path.string();
     profile.functions.push_back(row);
+    ProfileRow root;
+    root.children.push_back(row);
+    profile.callTree.push_back(root);
     assert(symbolizeProfile(profile, symbolizer));
     assert(profile.functions[0].name == "[stub] memcmp");
+    assert(profile.callTree[0].children[0].name == "[stub] memcmp");
+    profile.callTree[0].children[0].name = row.name;
+    assert(symbolizeProfile(profile, symbolizer));
     assert(!symbolizeProfile(profile, symbolizer));
     assert(!symbolizer.lookup(path.string(), 0x20));
     until([&] { return batches == 2; });

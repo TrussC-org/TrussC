@@ -156,14 +156,17 @@ std::optional<std::string> AddressSymbolizer::lookup(const std::string&, uint64_
 AddressSymbolizer::~AddressSymbolizer() = default;
 bool symbolizeProfile(ProfileView& profile, AddressSymbolizer& symbolizer) {
     bool changed = false;
-    for (auto& row : profile.functions) {
+    const auto visit = [&](const auto& recurse, ProfileRow& row) -> void {
         if (auto offset = unnamedProfileOffset(row.name, row.module)) {
             if (auto name = symbolizer.lookup(row.module, *offset)) {
                 row.name = *name;
                 changed = true;
             }
         }
-    }
+        for (auto& child : row.children) recurse(recurse, child);
+    };
+    for (auto& row : profile.functions) visit(visit, row);
+    for (auto& row : profile.callTree) visit(visit, row);
     return changed;
 }
 }

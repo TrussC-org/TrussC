@@ -211,13 +211,32 @@ void RunMonitor::profileAction(const std::string& action) {
         data_.profileTree.clear();
         data_.profileLastRun = false;
     }
+    if (action == "reset") {
+        data_.profile.callTree.clear();
+        data_.profile.hasCallTree = false;
+    }
     profileActions_.push_back(action);
     wake_.notify_all();
 }
 void RunMonitor::profileVisible(bool visible, int seconds) {
     std::lock_guard lock(dataMutex_);
     profileVisible_ = visible;
-    profileSeconds_ = seconds == 0 ? 60 : seconds;
+    const int range = seconds == 0 ? 60 : seconds;
+    if (profileTreeVisible_ && profileSeconds_ != range) {
+        profileActions_.push_back("read");
+        requested_ = true;
+        wake_.notify_all();
+    }
+    profileSeconds_ = range;
+}
+void RunMonitor::profileTreeVisible(bool visible) {
+    std::lock_guard lock(dataMutex_);
+    if (visible && !profileTreeVisible_) {
+        profileActions_.push_back("read");
+        requested_ = true;
+        wake_.notify_all();
+    }
+    profileTreeVisible_ = visible;
 }
 void RunMonitor::structureVisible(bool visible) {
     std::lock_guard lock(dataMutex_);
@@ -315,6 +334,7 @@ void RunMonitor::poll() {
             const bool connected = health(time);
             std::deque<std::string> actions, selections;
             bool visible = false;
+            bool treeVisible = false;
             bool running = false;
             bool profileHasSamples = false;
             bool structure = false;
@@ -325,6 +345,7 @@ void RunMonitor::poll() {
                 actions.swap(profileActions_);
                 selections.swap(nodeSelections_);
                 visible = profileVisible_;
+                treeVisible = profileTreeVisible_;
                 structure = structureVisible_;
                 unsupported = data_.classGraphUnsupported;
                 data_.classGraphLive = connected && data_.classGraphLive;
@@ -371,6 +392,7 @@ void RunMonitor::poll() {
                         args["sampleHz"] = 100;
                         args["windowSeconds"] = 60;
                     }
+                    if (treeVisible && (action == "read" || action == "stop")) args["tree"] = true;
                     bool toolError = false;
                     const auto response = call("tc_get_profile", args, &toolError);
                     auto profile = parseProfile(response);
@@ -396,7 +418,17 @@ void RunMonitor::poll() {
                         profileChecked = true;
                         std::lock_guard dataLock(dataMutex_);
                         data_.profileUnsupported = toolError || (profile.supported && !*profile.supported);
-                        if (response.is_object()) data_.profile = std::move(profile);
+                        if (response.is_object()) {
+                            if (!profile.hasCallTree && action != "reset") {
+                                profile.callTree = std::move(data_.profile.callTree);
+                                profile.hasCallTree = data_.profile.hasCallTree;
+                            }
+                            if (action == "reset") {
+                                profile.callTree.clear();
+                                profile.hasCallTree = false;
+                            }
+                            data_.profile = std::move(profile);
+                        }
                         data_.profileTree = joinProfileTree(tree, data_.profile);
                         ++data_.profileRevision;
                     }
