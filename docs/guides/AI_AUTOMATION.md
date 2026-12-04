@@ -192,7 +192,7 @@ Window targets use the positive `id` field from `tc_list_windows`. Omit a target
 | `tc_get_status_image` | `name`, `width`, `quality` (last two optional) | Fetch an app-published image registered via `mcp::statusImage()`, downscaled + JPEG-encoded exactly like `tc_get_screenshot` |
 | `tc_get_alerts` | - | Consumes pending alerts (each alert is returned once); meant for a monitoring supervisor |
 | `tc_get_node_tree` | `window`, `id`, `depth`, `includeClasses` (all optional) | Dump the node tree (or a subtree) as JSON: per node `{type, name, id, members, derived, mods, children}`. Members are the `TC_REFLECT`ed values — rotation as Euler radians, derived rotationDeg as degrees, colors as `[r,g,b,a]` floats 0-1, Vec3 as `[x,y,z]`, enums as their label string. `mods` lists each attached Mod as `{type, members}`. `depth` defaults to 2 child levels; `0` returns only the root and `-1` removes the depth limit (~270 bytes/node — on large scenes, explore with `depth` + drill into subtrees by `id`; cut-off nodes carry a `childCount`). `includeClasses` is a boolean (default false); true adds `classes: [{type, instances, bases, inheritanceAvailable}]` for the entire selected subtree, independent of display depth. |
-| `tc_get_profile` | `action`, `seconds`, `sampleHz`, `windowSeconds`, `topN` (all optional) | **Control required**, including reads. `action`: read (default), start, stop, reset. `seconds`: trailing snapshot window, default 0 = retained window. Sampling intervals are randomized around 1/sampleHz so samples do not lock to the frame rate. Start-only `sampleHz`: positive, default 100, max 1000; `windowSeconds`: positive, default 60, max 3600. `topN`: integer 1–1000, default 20 **per list**. Returns Profile fields (`running`, `seconds`, `sampleHz`, `samples`, `dropped`, `truncated`, `functions`, `edges`, `nodes`, `classes`) plus `status`, `schemaVersion:1`, `supported`. Functions sort by self then total descending; nodes/classes by samples descending. Edges sort by samples descending, then caller name, then callee name; topN limits edges after sorting. Node IDs are decimal strings, function and edge addresses hex strings, `byPhase` follows ProfilePhase. Sampling requires macOS desktop arm64/x86-64; unsupported/failed starts return `status:"error"`, message, supported/running. Unknown fields and start settings on other actions are rejected. |
+| `tc_get_profile` | `action`, `seconds`, `sampleHz`, `windowSeconds`, `topN`, `tree`, `treeMinSamples` (all optional) | **Control required**, including reads. `action`: read (default), start, stop, reset. `seconds`: trailing snapshot window, default 0 = retained window. Sampling intervals are randomized around 1/sampleHz so samples do not lock to the frame rate. Start-only `sampleHz`: positive, default 100, max 1000; `windowSeconds`: positive, default 60, max 3600. `topN`: integer 1–1000, default 20 **per list**. Returns Profile fields (`running`, `seconds`, `sampleHz`, `samples`, `dropped`, `truncated`, `functions`, `edges`, `nodes`, `classes`) plus `status`, `schemaVersion:1`, `supported`. Functions sort by self then total descending; nodes/classes by samples descending. Edges sort by samples descending, then caller name, then callee name; topN limits edges after sorting. Node IDs are decimal strings, function and edge addresses hex strings, `byPhase` follows ProfilePhase. Sampling requires macOS desktop arm64/x86-64; unsupported/failed starts return `status:"error"`, message, supported/running. Read/stop-only `tree`: boolean, default false; `treeMinSamples`: integer ≥ 1, default 2. With `tree:true`, adds `callTree`; topN does not limit it. Unknown fields and action-incompatible settings are rejected. |
 | `tc_get_logs` | `level`, `module`, `contains`, `context`, `last`, `since` (all optional) | Recent app logs, newest last. Minimum `level`: `error`, `warning`, `notice` (default), `verbose`; exact `module`; case-insensitive `contains` substring on module + message, without regex. `last` selects the newest matching lines (default 50, max 500); `context` adds lines before/after each match ignoring filters (default 0, max 20), merged without duplicates. `since` restricts all returned entries to `seq > since` |
 | `tc_get_selected_node` | `window` (optional) | The currently selected node (same shape, no children), or `null` |
 
@@ -281,6 +281,42 @@ Profile counts cover the retained window, including retired sampled IDs in class
 
 ```json
 {"action":"read","seconds":10,"topN":20}
+```
+
+For a call tree, use `tree` (boolean, default false) and `treeMinSamples`
+(integer, default 2, minimum 1). Both fields apply only to `read` and `stop`;
+including either on `start` or `reset`, even `tree:false`, returns the existing
+error shape. Unknown fields, wrong types, and values below the minimum are errors.
+
+```json
+{"action":"read","tree":true,"treeMinSamples":5}
+```
+
+With `tree:true`, the response adds `callTree`, a root-first array of
+`{name, module, address, samples, self, children}` nodes. It uses the same retained
+samples, selected time window, function-start addresses, names, and modules as
+`functions` and `edges`. Addresses are hex strings. Each sample walks from its
+outermost frame to its leaf: `samples` counts paths through a node and `self`
+counts paths ending there. Same-address siblings merge; recursion remains nested,
+and the same function under different parents stays separate.
+
+At every level, including roots, siblings below `treeMinSamples` fold into one
+`"(other)"` node with address `"0x0"`, empty module, summed `samples` and `self`,
+and no children. The summed `self` is the folded siblings' own leaf counts.
+Siblings sort by samples descending, then name, then address. `topN` does not
+limit the tree, and there is no extra depth limit. For example, an excerpt is:
+
+```json
+{"callTree":[{"name":"main","module":"app","address":"0x100","samples":20,"self":0,"children":[
+  {"name":"update","module":"app","address":"0x200","samples":20,"self":2,"children":[
+    {"name":"work","module":"app","address":"0x300","samples":18,"self":18,"children":[]}]}]}]}
+```
+
+When `tree` is false, no `callTree` field is emitted and the flat response stays
+unchanged. `schemaVersion` remains 1. To fold nothing, set the threshold to 1:
+
+```json
+{"action":"stop","tree":true,"treeMinSamples":1}
 ```
 
 #### Hidden windows

@@ -632,13 +632,16 @@ void resetProfiling() {
     profileRetaining.store(state.running.load());
 }
 bool isProfiling() { return profiler().running.load(); }
-Profile getProfile(double seconds) {
+Profile getProfile(double seconds) { return internal::readProfile(seconds); }
+Profile internal::readProfile(double seconds, const ProfileFramesVisitor& visitor) {
     auto& state = profiler();
     std::lock_guard lock(state.mutex);
     const double end = state.running.load() ? profileNow() : state.stopped;
     const double window = std::isfinite(seconds) && seconds > 0 ? std::min(seconds, state.window) : state.window;
     internal::expireProfileSamples(state.samples, end - state.window);
-    auto result = internal::aggregateProfile(state.samples, state.symbols, std::max(state.started, end - window), end);
+    const double begin = std::max(state.started, end - window);
+    auto result = internal::aggregateProfile(state.samples, state.symbols, begin, end);
+    if (visitor) visitor(state.samples, state.symbols, begin, end);
     result.running = state.running.load();
     result.sampleHz = state.hz;
     return result;

@@ -10,6 +10,8 @@
 #include <deque>
 #include <mutex>
 #include "tcStandardTools.h"
+#include "internal/tcProfilerInternal.h"
+#include <map>
 #include "tcAnalyzeImage.h"
 #include "tcAudioTools.h"
 
@@ -85,6 +87,69 @@ Json internal::profileToJson(const Profile& p, bool supported, int top) {
     return json{{"status", "ok"}, {"schemaVersion", 1}, {"supported", supported}, {"running", p.running},
         {"seconds", p.seconds}, {"sampleHz", p.sampleHz}, {"samples", p.samples}, {"dropped", p.dropped},
         {"truncated", p.truncated}, {"functions", functions}, {"edges", edges}, {"nodes", nodes}, {"classes", classes}};
+}
+
+Json internal::profileCallTree(const std::deque<ProfileSample>& samples, const ProfileSymbols& symbols,
+    double begin, double end, uint64_t minSamples) {
+    struct TreeNode {
+        const ProfileFunction* function = nullptr;
+        uint64_t samples = 0, self = 0;
+        std::map<uintptr_t, TreeNode> children;
+    };
+    TreeNode root;
+    // Match the first retained occurrence used for names/modules by aggregateProfile.
+    std::map<uintptr_t, const ProfileFunction*> functions;
+    for (const auto& sample : samples) {
+        if (sample.retired || sample.dropped || sample.time < begin || sample.time > end) continue;
+        for (auto index : sample.frames) {
+            const auto& function = symbols.functions[index];
+            functions.try_emplace(function.address, &function);
+        }
+        auto* node = &root;
+        for (auto it = sample.frames.rbegin(); it != sample.frames.rend(); ++it) {
+            const auto address = symbols.functions[*it].address;
+            node = &node->children[address];
+            node->function = functions.at(address);
+            ++node->samples;
+        }
+        if (!sample.frames.empty()) ++node->self;
+    }
+    auto emit = [&](auto&& emit, const TreeNode& parent) -> Json {
+        Json siblings = Json::array();
+        uint64_t otherSamples = 0, otherSelf = 0;
+        for (const auto& [address, node] : parent.children) {
+            if (node.samples < minSamples) {
+                otherSamples += node.samples;
+                otherSelf += node.self;
+                continue;
+            }
+            std::ostringstream hex; hex << "0x" << std::hex << address;
+            siblings.push_back({{"name", node.function->name}, {"module", node.function->module},
+                {"address", hex.str()}, {"samples", node.samples}, {"self", node.self},
+                {"children", emit(emit, node)}});
+        }
+        if (otherSamples) siblings.push_back({{"name", "(other)"}, {"module", ""}, {"address", "0x0"},
+            {"samples", otherSamples}, {"self", otherSelf}, {"children", Json::array()}});
+        std::sort(siblings.begin(), siblings.end(), [](const Json& a, const Json& b) {
+            if (a["samples"] != b["samples"]) return a["samples"] > b["samples"];
+            if (a["name"] != b["name"]) return a["name"] < b["name"];
+            return a["address"] < b["address"];
+        });
+        return siblings;
+    };
+    return emit(emit, root);
+}
+
+Json internal::readProfileToJson(double seconds, bool supported, int topN, bool tree, uint64_t minSamples) {
+    Json callTree;
+    ProfileFramesVisitor visitor;
+    if (tree) visitor = [&](const auto& samples, const auto& symbols, double begin, double end) {
+        callTree = profileCallTree(samples, symbols, begin, end, minSamples);
+    };
+    const auto profile = readProfile(seconds, visitor);
+    auto out = profileToJson(profile, supported, topN);
+    if (tree) out["callTree"] = std::move(callTree);
+    return out;
 }
 
 Json nodeToJson(Node& node, int maxDepth, bool includeDerived) {
@@ -626,6 +691,8 @@ void registerStandardTools(Server& server) {
         .arg<double>("sampleHz", "Start only: rate (default 100, positive, max 1000 Hz)", false)
         .arg<double>("windowSeconds", "Start only: retention (default 60, positive, max 3600 seconds)", false)
         .arg<int>("topN", "Rows per list (default 20, range 1-1000)", false)
+        .arg<bool>("tree", "Read/stop only: include callTree (default false)", false)
+        .arg<int>("treeMinSamples", "Read/stop only: fold smaller siblings (default 2, minimum 1)", false)
         .bind([](const json& args) -> json {
 #if defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))
             constexpr bool supported = true;
@@ -638,12 +705,19 @@ void registerStandardTools(Server& server) {
             if (!args.is_object()) return error("Expected an object");
             for (auto it = args.begin(); it != args.end(); ++it)
                 if (it.key() != "action" && it.key() != "seconds" && it.key() != "sampleHz" &&
-                    it.key() != "windowSeconds" && it.key() != "topN") return error("Unknown field: " + it.key());
+                    it.key() != "windowSeconds" && it.key() != "topN" &&
+                    it.key() != "tree" && it.key() != "treeMinSamples") return error("Unknown field: " + it.key());
             if (args.contains("action") && !args["action"].is_string()) return error("action must be a string");
             const std::string action = args.value("action", "read");
             if (action != "read" && action != "start" && action != "stop" && action != "reset") return error("Unknown action");
             if (action != "start" && (args.contains("sampleHz") || args.contains("windowSeconds")))
                 return error("sampleHz and windowSeconds apply only to start");
+            if (action != "read" && action != "stop" && (args.contains("tree") || args.contains("treeMinSamples")))
+                return error("tree and treeMinSamples apply only to read and stop");
+            if (args.contains("tree") && !args["tree"].is_boolean()) return error("tree must be a boolean");
+            if (args.contains("treeMinSamples") &&
+                (!args["treeMinSamples"].is_number_integer() || args["treeMinSamples"] < 1))
+                return error("treeMinSamples must be an integer at least 1");
             for (const char* key : {"seconds", "sampleHz", "windowSeconds"}) {
                 if (!args.contains(key)) continue;
                 if (!args[key].is_number()) return error(std::string(key) + " must be a number");
@@ -661,8 +735,8 @@ void registerStandardTools(Server& server) {
                 return error("Could not start profiling; check rate and clock interval");
             if (action == "stop") stopProfiling();
             if (action == "reset") resetProfiling();
-            const auto p = getProfile(args.value("seconds", 0.0));
-            return trussc::internal::profileToJson(p, supported, top);
+            return trussc::internal::readProfileToJson(args.value("seconds", 0.0), supported, top,
+                args.value("tree", false), args.value("treeMinSamples", uint64_t{2}));
         });
 
     coreTool(server, "tc_get_logs", "Recent app log lines (newest last). Filter by level/module/contains, add grep-like context, page with since. Shader compile errors and missing files show up here.")

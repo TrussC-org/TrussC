@@ -2,6 +2,7 @@
 #include "../tcProfiler.h"
 #include <atomic>
 #include <deque>
+#include <functional>
 #include <typeinfo>
 #include <unordered_map>
 #include <limits>
@@ -107,5 +108,10 @@ void dropProfileLinkRegister(ProfileSample& sample, const ProfileStack& stack, c
 void retireProfileNode(uint64_t id) noexcept;
 void expireProfileSamples(std::deque<ProfileSample>& samples, double cutoff);
 Profile aggregateProfile(const std::deque<ProfileSample>& samples, const ProfileSymbols& symbols, double begin, double end);
+
+// Optional visitor runs under the store lock, over the exact aggregation window.
+using ProfileFramesVisitor = std::function<void(const std::deque<ProfileSample>&,
+    const ProfileSymbols&, double begin, double end)>;
+Profile readProfile(double seconds, const ProfileFramesVisitor& visitor = {});
 
 } // namespace trussc::internal
