@@ -78,8 +78,10 @@ file(GLOB TC_VENDOR_SOURCES   CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/incl
 # TUs that include TrussC.h first; others keep their own leading defines
 # (sokol/stb impl, WIN32_LEAN_AND_MEAN).
 set(TC_PCH_SOURCES
+    include/tc/app/tcBaseApp.cpp
     include/tc/app/tcCommandLine.cpp
     include/tc/app/tcGlobal.cpp
+    include/tc/app/tcNode.cpp
     include/tc/app/tcScreenshot.cpp
     include/tc/app/tcWindowRuntime.cpp
     include/tc/graphics/tcFboStencil.cpp
@@ -89,6 +91,7 @@ set(TC_PCH_SOURCES
     include/tc/utils/tcAnalyzeImage.cpp
     include/tc/utils/tcAsyncDialog.cpp
     include/tc/utils/tcAudioTools.cpp
+    include/tc/utils/tcJsonReflect.cpp
     include/tc/utils/tcMCP.cpp
     include/tc/utils/tcResourceLoad.cpp
     include/tc/utils/tcStandardTools.cpp

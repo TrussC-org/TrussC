@@ -2518,7 +2518,7 @@ namespace internal { void pumpAudioDiagnostics(); }
 // the launcher's cleanup below can detach the App's audio hooks (#256).
 class App;
 namespace internal {
-inline void detachAppAudio(App& app);
+void detachAppAudio(App& app);
 }
 
 namespace internal {

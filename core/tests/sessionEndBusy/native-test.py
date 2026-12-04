@@ -130,7 +130,7 @@ def orderingRegression():
             depth+=(text[end]=='{')-(text[end]=='}');end+=1
         return text[a:end]
     runtime=read('core/include/tc/app/tcWindowRuntime.cpp')
-    appHeader=read('core/include/tcBaseApp.h')
+    appSource=read('core/include/tc/app/tcBaseApp.cpp')
     prefix=r'''
     #include <atomic>
     #include <chrono>
@@ -178,7 +178,7 @@ def orderingRegression():
     namespace mcp::internal{void initializeMcp(){}}
     struct App {
     App* getRootNode(){return this;}
-    '''+body(appHeader,'    void onSetupDone() final {').replace(' final {',' {')+r'''
+    '''+body(appSource,'void App::onSetupDone() {').replace('App::onSetupDone', 'onSetupDone')+r'''
     };
     void test(){
      for(bool headlessMode:{true,false}) for(bool veto:{false,true}) {
