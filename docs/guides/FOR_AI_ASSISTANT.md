@@ -2961,7 +2961,7 @@ std::vector<unsigned char> fromBase64(const std::string & encoded)  // Decode a 
 Logger & getLogger()  // Returns the global logger.
 std::thread::id getMainThreadId()  // Returns the recorded main thread identifier.
 std::vector<ObservedClass> getObservedClasses(const Node & root)  // Lists observed dynamic and base classes under a live Node, merged and sorted by full type name.
-Profile getProfile(double seconds = 0)  // Returns function, live-instance and class sample counts for a trailing window.
+Profile getProfile(double seconds = 0)  // Returns function, call-graph edge, live-instance and class sample counts for a trailing window.
 const char * getVersion()  // Returns the TrussC version string.
 int hexToInt(const std::string & hexStr)  // Parse a hexadecimal string as a signed integer.
 unsigned int hexToUInt(const std::string & hexStr)  // Parse a hexadecimal string as an unsigned integer.
@@ -4673,6 +4673,11 @@ int Process::waitForExit() [macos,windows,linux]  // Blocks until the program ha
 ```
 
 ### ProfileClass — Sample counts for a class, including retired instances.
+
+```cpp
+```
+
+### ProfileEdge — A sampled caller-to-callee edge keyed by function-start addresses.
 
 ```cpp
 ```

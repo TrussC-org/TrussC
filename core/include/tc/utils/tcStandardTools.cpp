@@ -57,6 +57,36 @@ void writeMcpMembers(T& object, Json& out, bool includeDerived) {
 }
 }
 
+Json internal::profileToJson(const Profile& p, bool supported, int top) {
+    json functions = json::array(), edges = json::array(), nodes = json::array(), classes = json::array();
+    for (const auto& f : p.functions) {
+        if (functions.size() == static_cast<size_t>(top)) break;
+        std::ostringstream address; address << "0x" << std::hex << f.address;
+        functions.push_back({{"name", f.name}, {"module", f.module}, {"address", address.str()},
+            {"self", f.self}, {"total", f.total}});
+    }
+    for (const auto& e : p.edges) {
+        if (edges.size() == static_cast<size_t>(top)) break;
+        std::ostringstream callerAddress, calleeAddress;
+        callerAddress << "0x" << std::hex << e.callerAddress;
+        calleeAddress << "0x" << std::hex << e.calleeAddress;
+        edges.push_back({{"caller", e.caller}, {"callerAddress", callerAddress.str()},
+            {"callee", e.callee}, {"calleeAddress", calleeAddress.str()}, {"samples", e.samples}});
+    }
+    for (const auto& n : p.nodes) {
+        if (nodes.size() == static_cast<size_t>(top)) break;
+        nodes.push_back({{"id", std::to_string(n.id)}, {"type", n.type}, {"alive", n.alive},
+            {"samples", n.samples}, {"byPhase", n.byPhase}});
+    }
+    for (const auto& c : p.classes) {
+        if (classes.size() == static_cast<size_t>(top)) break;
+        classes.push_back({{"type", c.type}, {"instances", c.instances}, {"samples", c.samples}, {"byPhase", c.byPhase}});
+    }
+    return json{{"status", "ok"}, {"schemaVersion", 1}, {"supported", supported}, {"running", p.running},
+        {"seconds", p.seconds}, {"sampleHz", p.sampleHz}, {"samples", p.samples}, {"dropped", p.dropped},
+        {"truncated", p.truncated}, {"functions", functions}, {"edges", edges}, {"nodes", nodes}, {"classes", classes}};
+}
+
 Json nodeToJson(Node& node, int maxDepth, bool includeDerived) {
     Json j = Json::object();
     j["type"] = node.getTypeName();
@@ -632,25 +662,7 @@ void registerStandardTools(Server& server) {
             if (action == "stop") stopProfiling();
             if (action == "reset") resetProfiling();
             const auto p = getProfile(args.value("seconds", 0.0));
-            json functions = json::array(), nodes = json::array(), classes = json::array();
-            for (const auto& f : p.functions) {
-                if (functions.size() == static_cast<size_t>(top)) break;
-                std::ostringstream address; address << "0x" << std::hex << f.address;
-                functions.push_back({{"name", f.name}, {"module", f.module}, {"address", address.str()},
-                    {"self", f.self}, {"total", f.total}});
-            }
-            for (const auto& n : p.nodes) {
-                if (nodes.size() == static_cast<size_t>(top)) break;
-                nodes.push_back({{"id", std::to_string(n.id)}, {"type", n.type}, {"alive", n.alive},
-                    {"samples", n.samples}, {"byPhase", n.byPhase}});
-            }
-            for (const auto& c : p.classes) {
-                if (classes.size() == static_cast<size_t>(top)) break;
-                classes.push_back({{"type", c.type}, {"instances", c.instances}, {"samples", c.samples}, {"byPhase", c.byPhase}});
-            }
-            return json{{"status", "ok"}, {"schemaVersion", 1}, {"supported", supported}, {"running", p.running},
-                {"seconds", p.seconds}, {"sampleHz", p.sampleHz}, {"samples", p.samples}, {"dropped", p.dropped},
-                {"truncated", p.truncated}, {"functions", functions}, {"nodes", nodes}, {"classes", classes}};
+            return trussc::internal::profileToJson(p, supported, top);
         });
 
     coreTool(server, "tc_get_logs", "Recent app log lines (newest last). Filter by level/module/contains, add grep-like context, page with since. Shader compile errors and missing files show up here.")

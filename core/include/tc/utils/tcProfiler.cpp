@@ -160,6 +160,8 @@ Profile aggregateProfile(const std::deque<ProfileSample>& samples, const Profile
     Profile out;
     out.seconds = std::max(0.0, end - begin);
     std::map<uintptr_t, ProfileFunction> functions;
+    using EdgeKey = std::pair<uintptr_t, uintptr_t>; // Caller, callee function starts.
+    std::map<EdgeKey, ProfileEdge> edges;
     std::map<uint64_t, ProfileNode> nodes;
     std::map<std::string, ProfileClass> classes;
     std::map<std::string, std::set<uint64_t>> instances;
@@ -172,6 +174,7 @@ Profile aggregateProfile(const std::deque<ProfileSample>& samples, const Profile
         ++out.samples;
         if (sample.truncated) ++out.truncated;
         std::set<uintptr_t> seen;
+        std::set<EdgeKey> seenEdges;
         for (size_t i = 0; i < sample.frames.size(); ++i) {
             const auto& frame = symbols.functions[sample.frames[i]];
             auto [it, added] = functions.try_emplace(frame.address, frame);
@@ -179,6 +182,15 @@ Profile aggregateProfile(const std::deque<ProfileSample>& samples, const Profile
             if (added) fn.self = fn.total = 0;
             if (i == 0) ++fn.self;
             if (seen.insert(frame.address).second) ++fn.total;
+            if (i + 1 < sample.frames.size()) {
+                const auto& caller = symbols.functions[sample.frames[i + 1]];
+                const EdgeKey key{caller.address, frame.address};
+                if (seenEdges.insert(key).second) {
+                    auto [edge, inserted] = edges.try_emplace(key,
+                        ProfileEdge{caller.name, frame.name, caller.address, frame.address, 0});
+                    ++edge->second.samples;
+                }
+            }
         }
         if (sample.type == ProfileSymbols::noType) continue; // Includes GpuWait with no current Node.
         const auto& type = symbols.types[sample.type];
@@ -196,6 +208,7 @@ Profile aggregateProfile(const std::deque<ProfileSample>& samples, const Profile
         ++node.byPhase[phase];
     }
     for (auto& [address, fn] : functions) out.functions.push_back(std::move(fn));
+    for (auto& [key, edge] : edges) out.edges.push_back(std::move(edge));
     for (auto& [id, node] : nodes) out.nodes.push_back(std::move(node));
     for (auto& [type, cls] : classes) {
         cls.instances = instances[type].size();
@@ -203,6 +216,11 @@ Profile aggregateProfile(const std::deque<ProfileSample>& samples, const Profile
     }
     std::stable_sort(out.functions.begin(), out.functions.end(), [](const auto& a, const auto& b) {
         return a.self != b.self ? a.self > b.self : a.total > b.total;
+    });
+    std::stable_sort(out.edges.begin(), out.edges.end(), [](const auto& a, const auto& b) {
+        if (a.samples != b.samples) return a.samples > b.samples;
+        if (a.caller != b.caller) return a.caller < b.caller;
+        return a.callee < b.callee;
     });
     std::stable_sort(out.nodes.begin(), out.nodes.end(), [](const auto& a, const auto& b) { return a.samples > b.samples; });
     std::stable_sort(out.classes.begin(), out.classes.end(), [](const auto& a, const auto& b) { return a.samples > b.samples; });
@@ -380,10 +398,11 @@ ProfileFunction symbolize(uintptr_t lookup, ProfilerState& state) {
         if (image == state.imageFunctions.end()) {
             image = state.imageFunctions.emplace(base, readProfileImageFunctions(base)).first;
             // Once per encountered image per session, including rejected tables.
+            const auto moduleName = module.substr(module.find_last_of("/\\") + 1);
             if (image->second.starts.empty())
-                logNotice("Profiler") << module << ": LC_FUNCTION_STARTS missing or rejected; nearest-symbol fallback";
+                logNotice("Profiler") << moduleName << ": LC_FUNCTION_STARTS missing or rejected; nearest-symbol fallback";
             else
-                logNotice("Profiler") << module << ": LC_FUNCTION_STARTS usable (" << image->second.starts.size() << " starts)";
+                logVerbose("Profiler") << moduleName << ": LC_FUNCTION_STARTS usable (" << image->second.starts.size() << " starts)";
         }
         const auto& functions = image->second;
         const std::span<const uintptr_t> starts = lookup >= functions.textBegin && lookup < functions.textEnd

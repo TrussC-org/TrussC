@@ -2914,6 +2914,7 @@ struct Cover_Profile : af::Scope<Profile> {
     static void run() {
         (void)af::val<Profile>().classes;
         (void)af::val<Profile>().dropped;
+        (void)af::val<Profile>().edges;
         (void)af::val<Profile>().functions;
         (void)af::val<Profile>().nodes;
         (void)af::val<Profile>().running;
@@ -2931,6 +2932,17 @@ struct Cover_ProfileClass : af::Scope<ProfileClass> {
         (void)af::val<ProfileClass>().instances;
         (void)af::val<ProfileClass>().samples;
         (void)af::val<ProfileClass>().type;
+    }
+};
+
+struct Cover_ProfileEdge : af::Scope<ProfileEdge> {
+    ~Cover_ProfileEdge(); // Never instantiated.
+    static void run() {
+        (void)af::val<ProfileEdge>().callee;
+        (void)af::val<ProfileEdge>().calleeAddress;
+        (void)af::val<ProfileEdge>().caller;
+        (void)af::val<ProfileEdge>().callerAddress;
+        (void)af::val<ProfileEdge>().samples;
     }
 };
 
@@ -5588,6 +5600,7 @@ void af::coverGenerated() {
     af_generated::Cover_ProcessResult::run();
     af_generated::Cover_Profile::run();
     af_generated::Cover_ProfileClass::run();
+    af_generated::Cover_ProfileEdge::run();
     af_generated::Cover_ProfileFunction::run();
     af_generated::Cover_ProfileNode::run();
     af_generated::Cover_Quaternion::run();

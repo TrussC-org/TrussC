@@ -263,6 +263,59 @@ void functionStarts() {
     check(rejected(wrapping, 0, 0, wrapping.size(), UINTPTR_MAX - 0x30, UINTPTR_MAX),
           "runtime start accumulation cannot wrap past the TEXT end");
 }
+void callEdges() {
+    ProfileSymbols cache;
+    const std::array<uintptr_t, 3> starts{0x100, 0x200, 0x300};
+    int resolutions = 0;
+    auto resolve = [&](uintptr_t pc) {
+        ++resolutions;
+        const char* name = pc < 0x200 ? "main" : pc < 0x300 ? "a" : "b";
+        return nameProfileFunction(pc, "app", 0, name,
+            pc < 0x200 ? 0x100 : pc < 0x300 ? 0x200 : 0x300, false, starts);
+    };
+    auto capture = [&](std::initializer_list<uintptr_t> pcs) {
+        ProfileSample entry;
+        entry.time = 1;
+        for (auto pc : pcs) entry.frames.push_back(cache.function(pc, !entry.frames.empty(), resolve));
+        return entry;
+    };
+    auto chain = capture({0x310, 0x211, 0x111}); // Leaf-first: main -> a -> b.
+    auto out = aggregateProfile({chain}, cache, 0, 2);
+    check(out.edges.size() == 2 && out.edges[0].caller == "a" && out.edges[0].callee == "b" &&
+          out.edges[1].caller == "main" && out.edges[1].callee == "a" &&
+          out.edges[0].samples == 1 && out.edges[1].samples == 1,
+          "chain produces caller-to-callee edges with one sample each");
+    check(out.edges[0].callerAddress == 0x200 && out.edges[0].calleeAddress == 0x300 &&
+          out.edges[1].callerAddress == 0x100,
+          "edges reuse function-start keys and function row names");
+    auto recursive = capture({0x210, 0x221, 0x231});
+    out = aggregateProfile({recursive}, cache, 0, 2);
+    check(out.edges.size() == 1 && out.edges[0].caller == "a" && out.edges[0].callee == "a" &&
+          out.edges[0].samples == 1, "a -> a -> a counts its self-edge once per sample across distinct PCs");
+    auto repeated = capture({0x310, 0x211, 0x311, 0x211});
+    out = aggregateProfile({repeated, repeated}, cache, 0, 2);
+    check(out.edges.size() == 2 && out.edges[0].samples == 2 && out.edges[1].samples == 2,
+          "repeated non-self pair is deduplicated within each sample and counts two across samples");
+    const int before = resolutions;
+    out = aggregateProfile({chain, recursive, chain}, cache, 0, 2);
+    check(out.edges.size() == 3 && out.edges[0].caller == "a" && out.edges[0].callee == "b" &&
+          out.edges[1].caller == "main" && out.edges[2].callee == "a" &&
+          out.edges[0].samples == 2 && out.edges[1].samples == 2 && out.edges[2].samples == 1,
+          "edge sort uses samples descending before caller name");
+    out = aggregateProfile({chain, recursive}, cache, 0, 2);
+    check(out.edges[0].caller == "a" && out.edges[0].callee == "a" && out.edges[1].callee == "b" &&
+          out.edges[2].caller == "main", "equal edge counts sort by caller then callee name");
+    check(resolutions == before, "edge aggregation does not symbolize frames again");
+    auto dropped = chain; dropped.dropped = true;
+    auto retired = chain; retired.retired = true;
+    auto expired = chain; expired.time = -1;
+    check(aggregateProfile({dropped, retired, expired}, cache, 0, 2).edges.empty(),
+          "edges exclude dropped, retirement and out-of-window records");
+    ProfileSample empty;
+    auto leaf = capture({0x310});
+    check(aggregateProfile({empty, leaf}, cache, 0, 2).edges.empty(),
+          "empty and single-frame samples have no edges");
+}
 void mcpTool() {
     const auto previous = mcp::getToolLevel();
     auto call = [](const Json& args) {
@@ -288,7 +341,7 @@ void mcpTool() {
     const auto read = content(Json::object());
 #if defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))
     check(read["status"] == "ok" && read["supported"] == true && read["schemaVersion"] == 1 &&
-          read["functions"].is_array() && read["nodes"].is_array() && read["classes"].is_array(),
+          read["edges"].is_array() && read["functions"].is_array() && read["nodes"].is_array() && read["classes"].is_array(),
           "MCP default read returns PR1 snapshot lists");
 #else
     check(read["status"] == "error" && read["supported"] == false && read["running"] == false,
@@ -386,6 +439,7 @@ TC_CORE_TEST_MAIN() {
     linkRegister();
     offsetNames();
     functionStarts();
+    callEdges();
     mcpTool();
     cachingAndOrder();
     aggregation();
@@ -394,7 +448,7 @@ TC_CORE_TEST_MAIN() {
 #endif
     stopProfiling(); stopProfiling(); resetProfiling();
     const auto empty = getProfile();
-    check(!empty.running && empty.samples == 0 && empty.functions.empty() && empty.nodes.empty() && empty.classes.empty(),
+    check(!empty.running && empty.samples == 0 && empty.functions.empty() && empty.edges.empty() && empty.nodes.empty() && empty.classes.empty(),
           "stop/reset/read empty session");
     return failures ? 1 : 0;
 }
