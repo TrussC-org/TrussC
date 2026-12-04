@@ -141,16 +141,17 @@ editor is the IntelliSense provider:
 
 ---
 
-## 2. Build trusscli
+## 2. Build TrussC Hub
 
-Build the project creation tool (first time only).
+TrussC Hub creates, builds and runs projects (first time only):
 
-**macOS:** Double-click `tools/build_mac.command`
+**macOS:** Double-click `tools/build_mac.command` (it opens the Hub when done)
 
 **Windows:** Double-click `tools/build_win.bat`
 
 **Linux:** Run `./tools/build_linux.sh` (dependencies are installed automatically)
 
+The same program is the `trusscli` command for the terminal; `trusscli` with no arguments opens the Hub.
 For unattended builds with dependencies already installed, run `./tools/build_linux.sh --no-deps --jobs 2 --non-interactive --no-launch` (macOS: use `./tools/build_mac.command`; `--no-deps` is a no-op).
 
 ---
@@ -158,40 +159,45 @@ For unattended builds with dependencies already installed, run `./tools/build_li
 ## 3. Create a Project
 
 <p align="center">
-  <img src="images/projectGenerator_generate.png" width="500" alt="Project Generator">
+  <img src="images/hub/project.png" width="400" alt="TrussC Hub project screen">
 </p>
 
-1. Enter a **Project Name**
-2. Select a **Location** to save
-3. Choose `Cursor` or `VSCode` as **IDE**
-4. (Optional) Check **Web Build** to generate Emscripten build scripts
-5. Click **Generate Project**
+1. Click **New project**, enter a name and choose where to save it.
+2. The Hub opens the new project. **Edit in VSCode** (or your editor) opens the code.
 
 Project and binary names replace each character outside ASCII letters, digits, `_ . + -` with one `_` (a non-ASCII character such as 日 counts as one); reserved names get `app_`, and the folder keeps its name.
 
+The wrench on the project screen sets the editor, the graphics backend, the build type and extra targets
+(Web, Android, iOS). See [TrussC_Hub.md](guides/TrussC_Hub.md) for every part of the Hub.
+
 ### Web Build (WebGPU)
 
-TrussC supports browser deployment via **WebGPU** (not WebGL). To build for web:
-
-1. Check **Web Build** when generating/updating a project
-2. A `build-web.command` (macOS) or `build-web.bat` (Windows) script will be generated
-3. Run the script to build, then open `bin/<projectName>.html` in a WebGPU-compatible browser
-
-**VSCode/Cursor:** A "Build Web" task is also added. Run it via `Cmd+Shift+B` / `Ctrl+Shift+B` → "Build Web".
-
-> **Note:** WebGPU requires a modern browser (Chrome 113+, Edge 113+, or Safari 18+).
+TrussC supports browser deployment via **WebGPU** (WebGL is available as a fallback). Turn on **WEB** with
+the wrench; a **RUN Web** button appears next to RUN. It builds the project and serves it locally. Open it in a
+WebGPU-compatible browser (Chrome 113+, Edge 113+, or Safari 18+).
 
 ---
 
 ## 4. Build and Run
 
-1. Click **Open in IDE** to open the project
-2. Press `F7` to build (or `Cmd+Shift+B` / `Ctrl+Shift+B`)
-3. Press `F5` to run
+Click **RUN**. The Hub builds the project, starts it and switches to the Monitor screen, which shows the
+app's memory, frame rate and log while it runs. Click **STOP** to quit the app.
 
-That's it!
+You can also build from your editor: press `F7` to build (or `Cmd+Shift+B` / `Ctrl+Shift+B`) and `F5` to
+run under the debugger.
 
 > **Tip:** Want to see code changes reflected instantly without restarting? Add `TC_HOT_RELOAD(tcApp)` to your `tcApp.cpp` and save — the app reloads automatically. See [Hot Reload](guides/BUILD_SYSTEM.md#7-hot-reload-development) for details.
+
+### See where the time goes
+
+<p align="center">
+  <img src="images/hub/profiler-callstack.png" width="560" alt="Profiler in TrussC Hub">
+</p>
+
+While the app runs, open **PROFILER** on the Monitor screen and press **START**. After a few seconds the
+table shows which of your functions take the most time per frame, as a call tree you can expand. Nothing
+in your code needs to change. [TrussC_Hub.md › PROFILER](guides/TrussC_Hub.md#4-profiler--where-the-time-goes)
+explains the views.
 
 ---
 
@@ -208,29 +214,15 @@ examples/
 └── ...
 ```
 
-Run examples the same way:
-1. Click **Import** in Project Generator
-2. Select an example folder
-3. **Open in IDE** → `F5`
+Click **Open project** (or **Choose**) in the Hub, select an example folder, and click **RUN**.
 
 ---
 
-## 6. Update Existing Projects
+## 6. Projects from elsewhere
 
-<p align="center">
-  <img src="images/projectGenerator_update.png" width="500" alt="Project Generator - Update">
-</p>
-
-When you clone a TrussC project or example (e.g., `examples/graphics/graphicsExample`), you need to generate the IDE project files before building.
-
-1. Click **Import** and select the project folder
-2. Click **Update Project** to generate CMakeLists.txt and IDE files
-3. **Open in IDE** → Build and run
-
-This is also useful when:
-- You cloned a repository that only contains source files
-- You want to regenerate project files after changing addons
-- You want to switch IDE (e.g., VSCode → Cursor)
+A cloned TrussC project or example needs its build files before it builds. Open it in the Hub: the Hub
+generates `CMakeLists.txt`, `CMakePresets.json` and the editor files when needed, and again when you
+change addons, the editor or the targets. From a terminal, `trusscli update -p <folder>` does the same.
 
 ---
 
