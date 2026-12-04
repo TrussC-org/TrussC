@@ -74,7 +74,10 @@ void walkProfileStack(ProfileStack& stack, uintptr_t fp, uintptr_t begin, uintpt
             firstReturn = stripProfileReturnAddress(reinterpret_cast<const uintptr_t*>(fp)[1]);
         if (lr != firstReturn) {
             if (stack.count == stack.addresses.size()) stack.truncated = true;
-            else stack.addresses[stack.count++] = lr;
+            else {
+                stack.lrSlot = stack.count;
+                stack.addresses[stack.count++] = lr;
+            }
         }
     }
     size_t walked = 0;
@@ -158,6 +161,15 @@ ProfileFunction nameProfileFunction(uintptr_t lookup, const std::string& module,
     }
     if (stub) result.name = "[stub] " + result.name;
     return result;
+}
+
+void dropProfileLinkRegister(ProfileSample& sample, const ProfileStack& stack, const ProfileSymbols& symbols) {
+    // Only the inserted LR is suspect; repeated FP frames represent real recursion.
+    // Use the same function-start key as aggregateProfile, not cache indices or names.
+    if (stack.lrSlot > 0 && stack.lrSlot < sample.frames.size() &&
+        symbols.functions[sample.frames[stack.lrSlot]].address ==
+            symbols.functions[sample.frames[0]].address)
+        sample.frames.erase(sample.frames.begin() + stack.lrSlot);
 }
 
 void expireProfileSamples(std::deque<ProfileSample>& samples, double cutoff) {
@@ -464,6 +476,7 @@ void sampleMainThread(ProfilerState& state) {
                 for (size_t i = 0; i < raw.count; ++i)
                     sample.frames.push_back(state.symbols.function(raw.addresses[i], i != 0,
                         [&](uintptr_t lookup) { return symbolize(lookup, state); }));
+                internal::dropProfileLinkRegister(sample, raw, state.symbols);
                 state.samples.push_back(std::move(sample));
             }
             internal::expireProfileSamples(state.samples, profileNow() - state.window);

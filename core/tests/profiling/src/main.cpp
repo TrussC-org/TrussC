@@ -124,7 +124,7 @@ void frameWalking() {
     check(stack.count == 0 && stack.truncated, "zero return addresses cannot bypass the fixed walk-depth guard");
 }
 void linkRegister() {
-    alignas(16) const std::array<uintptr_t, 2> memory{0, 0x1200};
+    alignas(16) std::array<uintptr_t, 2> memory{0, 0x1200};
     const auto begin = reinterpret_cast<uintptr_t>(memory.data());
     const auto end = begin + sizeof(memory);
     const std::array<ProfileCodeRange, 1> executable{{{0x1000, 0x2000}}};
@@ -136,9 +136,10 @@ void linkRegister() {
     };
     auto stack = capture(0x1300, begin);
     check(stack.count == 3 && stack.addresses[0] == 0x1100 && stack.addresses[1] == 0x1300 &&
-          stack.addresses[2] == 0x1200 && !stack.truncated, "frameless leaf inserts LR between PC and FP caller");
+          stack.addresses[2] == 0x1200 && stack.lrSlot == 1 && !stack.truncated,
+          "frameless leaf records inserted LR between PC and FP caller");
     stack = capture(0x1200, begin);
-    check(stack.count == 2 && stack.addresses[1] == 0x1200 && !stack.truncated,
+    check(stack.count == 2 && stack.addresses[1] == 0x1200 && stack.lrSlot >= stack.count && !stack.truncated,
           "LR equal to first FP return is not duplicated");
     for (uintptr_t lr : {0, 0xffc, 0x2000, 0x1301}) {
         stack = capture(lr, begin);
@@ -163,10 +164,59 @@ void linkRegister() {
     auto resolve = [](uintptr_t pc) { return ProfileFunction{"fn", "app", pc, 0, 0}; };
     for (size_t i = 0; i < stack.count; ++i)
         entry.frames.push_back(cache.function(stack.addresses[i], i != 0, resolve));
+    dropProfileLinkRegister(entry, stack, cache);
     const auto out = aggregateProfile({entry}, cache, 0, 1);
     check(out.functions.size() == 3 && out.functions[0].self == 1 &&
           out.functions[2].address == 0x12ff && out.functions[2].self == 0 && out.functions[2].total == 1,
           "inserted LR contributes leaf samples to the caller total via pc minus one");
+
+    // Walk -> return-PC adjustment -> function starts -> LR filtering -> aggregation,
+    // matching the production path after resume. Different cache indices can
+    // still share a function start.
+    const std::array<uintptr_t, 3> starts{0x1100, 0x1200, 0x1300};
+    auto symbolizeStack = [&](const ProfileStack& raw) {
+        ProfileSample s;
+        for (size_t i = 0; i < raw.count; ++i)
+            s.frames.push_back(cache.function(raw.addresses[i], i != 0, [&](uintptr_t pc) {
+                return nameProfileFunction(pc, "app", 0x1000, "fn", 0, false, starts);
+            }));
+        dropProfileLinkRegister(s, raw, cache);
+        return s;
+    };
+    cache = {};
+    memory[1] = 0x1204; // The next FP caller belongs to the 0x1200 function.
+    for (uintptr_t lr : {0x1110, 0x1200}) { // Includes a return at the next function boundary.
+        stack = capture(lr, begin);
+        entry = symbolizeStack(stack);
+        const auto filtered = aggregateProfile({entry, entry, entry}, cache, 0, 1);
+        check(entry.frames.size() == 2 && filtered.functions.size() == 2 &&
+              filtered.functions[0].address == 0x1100 && filtered.functions[0].self == 3 &&
+              filtered.functions[0].total == 3 && filtered.edges.size() == 1 &&
+              filtered.edges[0].callerAddress == 0x1200 && filtered.edges[0].calleeAddress == 0x1100 &&
+              filtered.edges[0].samples == 3,
+              "same-function LR is dropped without changing self count or the next FP caller edge");
+    }
+    stack = capture(0x1304, begin);
+    entry = symbolizeStack(stack);
+    const auto leaf = aggregateProfile({entry}, cache, 0, 1);
+    check(entry.frames.size() == 3 && leaf.edges.size() == 2 &&
+          leaf.edges[0].callerAddress == 0x1200 && leaf.edges[0].calleeAddress == 0x1300 &&
+          leaf.edges[1].callerAddress == 0x1300 && leaf.edges[1].calleeAddress == 0x1100,
+          "different-function LR caller and its FP caller edges survive filtering");
+
+    alignas(16) std::array<uintptr_t, 4> recursive{};
+    const auto recursiveBegin = reinterpret_cast<uintptr_t>(recursive.data());
+    recursive = {recursiveBegin + 2 * sizeof(uintptr_t), 0x1114, 0, 0x1118};
+    stack = {};
+    stack.addresses[stack.count++] = 0x1100;
+    walkProfileStack(stack, recursiveBegin, recursiveBegin, recursiveBegin + sizeof(recursive));
+    entry = symbolizeStack(stack);
+    const auto recursion = aggregateProfile({entry, entry, entry}, cache, 0, 1);
+    check(stack.lrSlot >= stack.count && entry.frames.size() == 3 && recursion.functions.size() == 1 &&
+          recursion.functions[0].self == 3 && recursion.functions[0].total == 3 &&
+          recursion.edges.size() == 1 && recursion.edges[0].callerAddress == 0x1100 &&
+          recursion.edges[0].calleeAddress == 0x1100 && recursion.edges[0].samples == 3,
+          "real FP recursion retains one self-edge per sample without LR insertion");
 }
 void offsetNames() {
     const std::string module = "/usr/lib/system/libsystem_m.dylib";

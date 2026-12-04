@@ -37,6 +37,7 @@ struct ProfileScope {
 struct ProfileStack {
     std::array<uintptr_t, 256> addresses{};
     size_t count = 0;
+    size_t lrSlot = std::numeric_limits<size_t>::max(); // No inserted LR by default.
     bool truncated = false;
 };
 bool profileStackContains(uintptr_t address, size_t bytes, uintptr_t begin, uintptr_t end) noexcept;
@@ -91,6 +92,8 @@ struct ProfileSample {
     bool retired = false, dropped = false, truncated = false;
     std::vector<size_t> frames; // Leaf-first indices into ProfileSymbols::functions.
 };
+// After resume and symbolization, discard a stale LR pointing into the PC's function.
+void dropProfileLinkRegister(ProfileSample& sample, const ProfileStack& stack, const ProfileSymbols& symbols);
 void retireProfileNode(uint64_t id) noexcept;
 void expireProfileSamples(std::deque<ProfileSample>& samples, double cutoff);
 Profile aggregateProfile(const std::deque<ProfileSample>& samples, const ProfileSymbols& symbols, double begin, double end);
