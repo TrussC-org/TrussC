@@ -14,6 +14,33 @@ void check(bool ok, const char* description) {
     if (!ok) ++failures;
 }
 ProfileSymbols symbols;
+void measurementStats() {
+    std::deque<ProfileSample> samples;
+    check(profileSampleStorageBytes(samples) == 0, "empty sample storage is zero");
+    samples.resize(3);
+    samples[0].frames = {1, 2};
+    samples[1].frames.reserve(9);
+    samples[1].frames.push_back(3);
+    size_t frameCapacity = 0;
+    for (const auto& entry : samples) frameCapacity += entry.frames.capacity();
+    check(profileSampleStorageBytes(samples) == 3 * sizeof(ProfileSample) + frameCapacity * sizeof(size_t),
+        "sample bytes include frame capacity, including unused reserved slots");
+    samples[1].frames.clear();
+    check(profileSampleStorageBytes(samples) == 3 * sizeof(ProfileSample) + frameCapacity * sizeof(size_t),
+        "cleared frame storage retains its capacity bytes");
+    samples.pop_back();
+    check(profileSampleStorageBytes(samples) == 2 * sizeof(ProfileSample) + frameCapacity * sizeof(size_t),
+        "sample bytes exclude removed deque elements");
+    ProfileStats stats{7, 123, 40, 1000, 2000, 10};
+    stats = {};
+    check(stats.suspends == 0 && stats.totalSuspendNs == 0 && stats.maxSuspendNs == 0 &&
+        stats.retainedSampleBytes == 0 && stats.symbolBytes == 0 && stats.retainedSamples == 0,
+        "session stats reset all counters and storage fields");
+    resetProfiling();
+    const auto reset = getProfileStats();
+    check(reset.suspends == 0 && reset.totalSuspendNs == 0 && reset.maxSuspendNs == 0 &&
+        reset.retainedSampleBytes == 0 && reset.retainedSamples == 0, "profiler reset clears measurement stats");
+}
 void samplingIntervals() {
     constexpr double base = 0.01;
     constexpr size_t draws = 100000;
@@ -385,6 +412,68 @@ void callEdges() {
     check(aggregateProfile({empty, leaf}, cache, 0, 2).edges.empty(),
           "empty and single-frame samples have no edges");
 }
+void callTrees() {
+    ProfileSymbols cache;
+    cache.functions = {{"main", "app", 0x100, 0, 0}, {"a", "app", 0x200, 0, 0},
+        {"b", "app", 0x300, 0, 0}, {"b", "app", 0x400, 0, 0},
+        {"alias", "wrong", 0x300, 0, 0}};
+    auto sample = [](std::initializer_list<size_t> frames) {
+        ProfileSample s; s.time = 1; s.frames = frames; return s;
+    };
+    auto tree = [&](const std::deque<ProfileSample>& samples, uint64_t min = 1) {
+        return profileCallTree(samples, cache, 0, 2, min);
+    };
+    const auto chain = sample({2, 1, 0});
+    auto out = tree({chain, chain});
+    const auto& root = out[0];
+    const auto& a = root["children"][0];
+    const auto& b = a["children"][0];
+    check(root["name"] == "main" && root["samples"] == 2 && root["self"] == 0 &&
+          a["name"] == "a" && a["samples"] == 2 && a["self"] == 0 &&
+          b == Json{{"name", "b"}, {"module", "app"}, {"address", "0x300"},
+              {"samples", 2}, {"self", 2}, {"children", Json::array()}}, "root-first chain counts passing and leaf samples");
+    out = tree({chain, sample({4, 1, 0}), sample({2, 0})});
+    check(out[0]["children"].size() == 2 && out[0]["children"][0]["samples"] == 2 &&
+          out[0]["children"][0]["children"].size() == 1 &&
+          out[0]["children"][0]["children"][0]["name"] == "b" &&
+          out[0]["children"][0]["children"][0]["self"] == 2 &&
+          out[0]["children"][1]["name"] == "b", "same-address siblings merge; different parents keep separate paths and canonical names");
+    out = tree({sample({1, 1, 1})});
+    check(out[0]["name"] == "a" && out[0]["self"] == 0 &&
+          out[0]["children"][0]["name"] == "a" && out[0]["children"][0]["self"] == 0 &&
+          out[0]["children"][0]["children"][0]["name"] == "a" &&
+          out[0]["children"][0]["children"][0]["self"] == 1, "recursion remains nested");
+    const std::deque<ProfileSample> rare{chain, sample({3, 1, 0}), sample({2}), sample({1, 3})};
+    out = tree(rare, 2);
+    check(out.size() == 2 && out[0]["name"] == "(other)" && out[0]["samples"] == 2 &&
+          out[0]["self"] == 1 && out[0]["address"] == "0x0" && out[0]["module"] == "" &&
+          out[0]["children"].empty() && out[1]["children"][0]["children"][0]["name"] == "(other)" &&
+          out[1]["children"][0]["children"][0]["samples"] == 2 &&
+          out[1]["children"][0]["children"][0]["self"] == 2, "rare roots and inner siblings fold with summed direct self and no descendants");
+    out = tree(rare, 1);
+    check(out.size() == 3 && out[0]["name"] == "main" &&
+          out[0]["children"][0]["children"].size() == 2, "threshold one folds nothing");
+    out = tree({sample({3}), sample({2}), sample({1}), sample({0}), sample({0})});
+    check(out[0]["name"] == "main" && out[1]["name"] == "a" && out[2]["address"] == "0x300" &&
+          out[3]["address"] == "0x400", "siblings sort by samples descending then name then address");
+    auto dropped = chain; dropped.dropped = true;
+    auto retired = chain; retired.retired = true;
+    auto old = chain; old.time = -1;
+    auto future = chain; future.time = 3;
+    check(tree({dropped, retired, old, future, sample({})}).empty(), "tree filters records exactly as aggregation does");
+    check(profileCallTree({chain}, cache, 1, 1, 1).size() == 1, "tree includes both window boundaries");
+    ProfileSample deep; deep.time = 1; deep.frames.assign(256, 1);
+    auto nested = tree({deep});
+    int depth = 0;
+    while (!nested.empty()) { ++depth; nested = nested[0]["children"].get<Json>(); }
+    check(depth == 256, "tree retains all 256 captured frames");
+    const auto flat = profileToJson(aggregateProfile({chain}, cache, 0, 2), true, 1);
+    check(!flat.contains("callTree") && tree({chain})[0]["children"][0]["children"].size() == 1,
+          "flat JSON has no callTree and topN does not limit tree");
+    check(readProfileToJson(0, false, 20, false, 2).dump() == profileToJson(getProfile(), false, 20).dump(),
+          "tree false uses byte-identical flat JSON path");
+    check(readProfileToJson(0, false, 20, true, 2)["callTree"].is_array(), "live internal read includes optional callTree");
+}
 void mcpTool() {
     const auto previous = mcp::getToolLevel();
     auto call = [](const Json& args) {
@@ -402,20 +491,34 @@ void mcpTool() {
     for (const auto& args : {Json{{"action", "invalid"}}, Json{{"sampleHz", 100}}, Json{{"unknown", true}},
             Json{{"action", "start"}, {"sampleHz", 1001}}, Json{{"action", "start"}, {"windowSeconds", 3601}},
             Json{{"action", "start"}, {"sampleHz", 0}}, Json{{"seconds", -1}}, Json{{"topN", 0}},
+            Json{{"action", "start"}, {"tree", false}}, Json{{"action", "reset"}, {"tree", true}},
+            Json{{"action", "start"}, {"treeMinSamples", 2}}, Json{{"action", "reset"}, {"treeMinSamples", 1}},
+            Json{{"tree", 1}}, Json{{"tree", "true"}}, Json{{"tree", nullptr}},
+            Json{{"treeMinSamples", 0}}, Json{{"treeMinSamples", -1}}, Json{{"treeMinSamples", 1.5}},
+            Json{{"treeMinSamples", true}}, Json{{"treeMinSamples", "2"}}, Json{{"treeMinSamples", nullptr}},
             Json{{"topN", 1001}}, Json{{"topN", 1.5}}, Json{{"topN", "20"}}, Json{{"seconds", nullptr}}}) {
         const auto reply = content(args);
-        check(reply["status"] == "error" && reply.contains("supported") && reply.contains("running"),
+        check(reply["status"] == "error" && reply.contains("supported") && reply.contains("running") && reply["message"].get<std::string>().find("supported only") == std::string::npos,
               "MCP rejects invalid fields before taking action and reports capability/state");
     }
     const auto read = content(Json::object());
 #if defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))
     check(read["status"] == "ok" && read["supported"] == true && read["schemaVersion"] == 1 &&
-          read["edges"].is_array() && read["functions"].is_array() && read["nodes"].is_array() && read["classes"].is_array(),
+          !read.contains("callTree") && read["edges"].is_array() && read["functions"].is_array() && read["nodes"].is_array() && read["classes"].is_array(),
           "MCP default read returns PR1 snapshot lists");
 #else
     check(read["status"] == "error" && read["supported"] == false && read["running"] == false,
           "MCP unsupported platform reports capability/state");
 #endif
+    for (const char* action : {"read", "stop"}) {
+        const auto valid = content(Json{{"action", action}, {"tree", true}, {"treeMinSamples", 1}});
+#if defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))
+        check(valid["status"] == "ok" && valid["callTree"].is_array(), "read/stop accept tree options");
+#else
+        check(valid["message"].get<std::string>().find("supported only") != std::string::npos,
+              "read/stop accept tree options before unsupported-platform check");
+#endif
+    }
     mcp::setToolLevel(previous);
 }
 void cachingAndOrder() {
@@ -454,6 +557,36 @@ void cachingAndOrder() {
     check(out.nodes[0].id == 9 && out.nodes[0].samples == 2 && out.classes[0].type == "Z" && out.classes[0].samples == 2,
           "nodes and classes sort by samples descending");
 }
+void expiry() {
+    ProfileSample death; death.time = 6; death.id = 42; death.retired = true;
+    auto earlier = sample(5.9, 42, "Particle", ProfilePhase::Update);
+    earlier.truncated = true;
+    auto staleDeath = death; staleDeath.time = 5.9; staleDeath.id = 7;
+    ProfileSample dropped; dropped.time = 6.2; dropped.dropped = true;
+    auto staleDropped = dropped; staleDropped.time = 5.9;
+    std::deque<ProfileSample> entries{
+        sample(1, 42, "Particle", ProfilePhase::Setup), death, earlier, staleDeath, staleDropped,
+        sample(6.1, 43, "Emitter", ProfilePhase::Draw), dropped,
+        sample(7, 43, "Emitter", ProfilePhase::Update)};
+    expireProfileSamples(entries, 6);
+    check(entries.size() == 7 && entries.front().retired && entries.front().time == 6,
+          "front expiry removes expired samples and retains the exact cutoff");
+    check(entries[1].time == 5.9 && entries[2].retired && entries[3].dropped,
+          "expiry stops at the first non-expired record, retaining older records behind it");
+    const auto result = aggregateProfile(entries, symbols, 6, 6.5);
+    check(result.samples == 1 && result.dropped == 1 && result.truncated == 0,
+          "out-of-order retention gives full-scan quality counts for the query window");
+    check(result.functions.size() == 2 && result.functions[0].self == 1 && result.functions[0].total == 1 &&
+          result.functions[1].self == 0 && result.functions[1].total == 1 &&
+          result.edges.size() == 2 && result.edges[0].samples == 1 && result.edges[1].samples == 1,
+          "out-of-order captures do not inflate function or edge counts");
+    check(result.nodes.size() == 1 && result.nodes[0].id == 43 && result.nodes[0].alive &&
+          result.nodes[0].samples == 1 && result.classes.size() == 1 &&
+          result.classes[0].type == "Emitter" && result.classes[0].instances == 1 && result.classes[0].samples == 1 &&
+          result.nodes[0].byPhase[static_cast<size_t>(ProfilePhase::Draw)] == 1 &&
+          result.classes[0].byPhase[static_cast<size_t>(ProfilePhase::Draw)] == 1,
+          "stale captures and retirements leave the expected full-scan node and class counts");
+}
 void aggregation() {
     std::deque<ProfileSample> entries{
         sample(1, 0, "Particle", ProfilePhase::Setup),
@@ -479,7 +612,7 @@ void aggregation() {
           result.nodes[1].byPhase[static_cast<size_t>(ProfilePhase::Event)] == 1 &&
           result.classes[1].byPhase[static_cast<size_t>(ProfilePhase::Cleanup)] == 1, "per-phase counts");
     ProfileSample death; death.time = 8; death.id = 42; death.retired = true;
-    entries.push_front(death); // Simulates main-thread retirement preceding pending worker append.
+    entries.push_back(death);
     result = aggregateProfile(entries, symbols, 0, 7);
     check(result.nodes.size() == 2 && result.classes[0].samples == 4 && result.classes[0].instances == 2,
           "dead instance folds into class even when death is outside selected subwindow");
@@ -487,6 +620,8 @@ void aggregation() {
     check(result.samples == 3 && result.nodes.size() == 1 && result.classes[1].samples == 1,
           "trailing query selects samples without reviving dead instances");
     expireProfileSamples(entries, 6);
+    check(entries.size() == 3 && entries.front().time == 6,
+          "window expiry removes the expired prefix before aggregation");
     result = aggregateProfile(entries, symbols, 6, 9);
     check(result.samples == 1 && result.dropped == 1 && result.nodes.empty() && result.classes.empty(),
           "window expiry removes instance and class rows at exact synthetic times");
@@ -502,6 +637,7 @@ void aggregation() {
 } // namespace
 
 TC_CORE_TEST_MAIN() {
+    measurementStats();
     samplingIntervals();
     scopes();
     treeDispatch();
@@ -510,8 +646,10 @@ TC_CORE_TEST_MAIN() {
     offsetNames();
     functionStarts();
     callEdges();
+    callTrees();
     mcpTool();
     cachingAndOrder();
+    expiry();
     aggregation();
 #if !defined(__APPLE__) || defined(__EMSCRIPTEN__)
     check(!startProfiling() && !startProfiling(200, 10) && !isProfiling(), "unsupported platform returns false repeatedly");

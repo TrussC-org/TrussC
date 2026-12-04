@@ -2,9 +2,17 @@
 """Run two prebuilt benchmarks in five alternating paired rounds; no builds."""
 import argparse
 import json
+import math
 import statistics
 import subprocess
 from pathlib import Path
+
+
+def positive_finite(value):
+    number = float(value)
+    if not math.isfinite(number) or number <= 0:
+        raise argparse.ArgumentTypeError('must be finite and positive')
+    return number
 
 
 def main():
@@ -14,6 +22,8 @@ def main():
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--frames', type=int, default=6000)
     parser.add_argument('--sample', action='store_true')
+    parser.add_argument('--hz', type=positive_finite, default=100)
+    parser.add_argument('--window', type=positive_finite, default=60)
     parser.add_argument('--metric', choices=('ns_per_frame', 'process_cpu_seconds'), default='ns_per_frame')
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
@@ -22,7 +32,7 @@ def main():
         for label in (('baseline', 'candidate') if turn % 2 == 0 else ('candidate', 'baseline')):
             command = [str(getattr(args, label).resolve()), '--frames', str(args.frames)]
             if args.sample and label == 'candidate':
-                command.extend(('--sample', '--quiet'))
+                command.extend(('--sample', '--quiet', '--hz', str(args.hz), '--window', str(args.window)))
             result = subprocess.run(command, text=True, encoding='utf-8', stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT, check=True)
             (args.out / f'{turn + 1}-{label}.log').write_text(result.stdout, encoding='utf-8')
