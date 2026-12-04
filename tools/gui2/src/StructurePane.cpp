@@ -23,6 +23,17 @@ struct Box {
     std::vector<std::string> methods, members;
     std::string instance;
 };
+std::string boxBadge(const Box& box, bool classes, bool profileCurrent) {
+    if (!classes) return box.badge;
+    if (box.instances <= 0) return {};
+    std::string badge = "×" + std::to_string(box.instances);
+    if (profileCurrent) {
+        char timing[48];
+        snprintf(timing, sizeof(timing), " · %.2f ms", box.ms.value_or(0));
+        badge += timing;
+    }
+    return badge;
+}
 ImVec4 faded(ImVec4 c, float alpha) { c.w *= alpha; return c; }
 void dashedLine(ImDrawList* draw, ImVec2 a, ImVec2 b, ImU32 color) {
     const float dx = b.x - a.x, dy = b.y - a.y;
@@ -242,13 +253,11 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     std::vector<std::pair<int, int>> edges;
     std::vector<bool> conditional;
     for (const auto& e : merged) { edges.push_back(e.first); conditional.push_back(e.second); }
+    const bool profileCurrent = classes && monitor->profile.running.value_or(false);
     std::vector<Size> sizes;
     for (const auto& b : boxes) {
-        char number[48] = {};
-        if (b.ms) snprintf(number, sizeof(number), "%.2f ms", *b.ms);
-        else if (classes && b.instances >= 0 && !(b.framework && b.instances == 0)) snprintf(number, sizeof(number), "×%d", b.instances);
-        else if (!classes) snprintf(number, sizeof(number), "%s", b.badge.c_str());
-        float width = ImGui::CalcTextSize(b.name.c_str()).x + ImGui::CalcTextSize(number).x + (classes && !b.folder ? 42 : 28);
+        const std::string number = boxBadge(b, classes, profileCurrent);
+        float width = ImGui::CalcTextSize(b.name.c_str()).x + ImGui::CalcTextSize(number.c_str()).x + (classes && !b.folder ? 42 : 28);
         float height = 28;
         // Size never depends on zoom: a zoom-dependent size feeds back into fit and oscillates.
         if (classes && !b.folder && state.expandedClasses.count(b.full)) {
@@ -375,14 +384,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             dashedLine(draw, b, ImVec2(a.x, b.y), border);
             dashedLine(draw, ImVec2(a.x, b.y), a, border);
         } else draw->AddRect(a, b, border, 6 * state.zoom);
-        std::string badge;
-        if (state.zoom >= .6f) {
-            char buffer[48] = {};
-            if (box.ms) snprintf(buffer, sizeof(buffer), "%.2f ms", *box.ms);
-            else if (classes && box.instances >= 0 && !(box.framework && box.instances == 0)) snprintf(buffer, sizeof(buffer), "×%d", box.instances);
-            else if (!classes) snprintf(buffer, sizeof(buffer), "%s", box.badge.c_str());
-            badge = buffer;
-        }
+        const std::string badge = state.zoom >= .6f ? boxBadge(box, classes, profileCurrent) : "";
         std::string name = box.name;
         const float badgeWidth = ImGui::CalcTextSize(badge.c_str()).x;
         // Elide only when the full name doesn't fit.
@@ -398,6 +400,9 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         const float y = a.y + (28 * state.zoom - font) * .5f;
         draw->AddText(ImGui::GetFont(), font, ImVec2(a.x + (classes && !box.folder ? 24 : 10) * state.zoom, y), ImGui::GetColorU32(faded(box.framework ? theme().palette.textDim : theme().palette.text, opacity)), name.c_str());
         if (!badge.empty()) draw->AddText(ImGui::GetFont(), font, ImVec2(b.x - (badgeWidth + 8) * state.zoom, y), ImGui::GetColorU32(faded(theme().palette.textDim, opacity)), badge.c_str());
+        if (classes && hovered == i && name != box.name && mouse.y < a.y + 28 * state.zoom) {
+            tooltipForRect("class:" + box.full, a, ImVec2(b.x, a.y + 28 * state.zoom), box.full);
+        }
         if (classes && !box.folder) {
             // Drawn triangle: the Hub font has no arrow glyphs.
             const ImU32 chevronColor = ImGui::GetColorU32(faded(theme().palette.textDim, opacity));
@@ -436,11 +441,8 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
                             draw->AddText(ImGui::GetFont(), font, ImVec2(x, lineY), ImGui::GetColorU32(faded(theme().palette.text, opacity)), total.c_str());
                             draw->AddText(ImGui::GetFont(), font, ImVec2(x + ImGui::CalcTextSize(total.c_str()).x * state.zoom, lineY), ImGui::GetColorU32(faded(theme().palette.textDim, opacity)), self.c_str());
                         }
-                        if (canvasHover && mouse.x >= a.x && mouse.x <= b.x && mouse.y >= lineY && mouse.y < lineY + row) {
-                            ImGui::BeginTooltip();
-                            ImGui::TextUnformatted(lines[n].c_str());
-                            if (std::string(caption) == "members" && !box.instance.empty()) ImGui::TextUnformatted(box.instance.c_str());
-                            ImGui::EndTooltip();
+                        if (canvasHover && std::string(caption) == "members" && line != originalLine && mouse.x >= a.x && mouse.x <= b.x && mouse.y >= lineY && mouse.y < lineY + row) {
+                            tooltipForRect("member:" + box.full + ":" + std::to_string(n), ImVec2(a.x, lineY), ImVec2(b.x, lineY + row), lines[n]);
                         }
                         lineY += row;
                     }
@@ -458,14 +460,17 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         }
     }
     if (classes && !monitor->classGraphLive) draw->AddText(ImVec2(origin.x + 8, origin.y + 8), ImGui::GetColorU32(theme().palette.textDim), text("structure.last_run"));
-    if (hovered >= 0) {
+    if (!classes && hovered >= 0) {
         const auto& box = boxes[hovered];
-        ImGui::BeginTooltip();
-        ImGui::TextUnformatted(box.full.c_str());
-        if (classes && box.instances >= 0) ImGui::Text("×%d", box.instances);
-        if (!classes && !box.path.empty()) ImGui::TextUnformatted(box.path.c_str());
-        if (box.ms) ImGui::Text("%.2f ms/frame", *box.ms);
-        ImGui::EndTooltip();
+        const auto& rect = layout.boxes[hovered];
+        std::string tip = box.full;
+        if (!box.path.empty()) tip += "\n" + box.path;
+        if (box.ms) {
+            char timing[48];
+            snprintf(timing, sizeof(timing), "\n%.2f ms/frame", *box.ms);
+            tip += timing;
+        }
+        tooltipForRect("file:" + box.full, position(rect.x, rect.y), position(rect.x + rect.w, rect.y + rect.h), tip);
     }
     ImGui::EndChild();
 }

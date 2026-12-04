@@ -19,6 +19,7 @@
 #include "Strings.h"
 #include "Card.h"
 #include "Buttons.h"
+#include "Tooltip.h"
 #include "Logo.h"
 #include <algorithm>
 #include <atomic>
@@ -50,6 +51,11 @@ using gui2::checkbox;
 using gui2::shadowButton;
 using gui2::button;
 using gui2::smallPrimaryButton;
+using gui2::TipCell;
+using gui2::TipRow;
+using gui2::tipTextWidth;
+using gui2::tooltip;
+using gui2::tooltipRows;
 
 namespace {
 template <typename F>
@@ -160,132 +166,6 @@ bool removeButton(float size) {
     draw->AddLine(ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r), color, 1.5f);
     draw->AddLine(ImVec2(c.x - r, c.y + r), ImVec2(c.x + r, c.y - r), color, 1.5f);
     return clicked;
-}
-// ---------------------------------------------------------------------------
-// Tooltips: one frame for all of them. A small ink tag (light) or raised slate
-// tag (dark), no border or lip, radius 6, caption type, anchored below the item
-// (above when it would leave the window), shown after gui2::tooltipDelay.
-// ---------------------------------------------------------------------------
-struct TipCell {
-    std::string text;
-    float x = 0;            // column offset inside the tag
-    bool secondary = false; // dim label column
-};
-using TipRow = std::vector<TipCell>;
-// Tooltips measure and draw with an explicit caption size, independent of whatever
-// font size the caller has pushed (a tooltip is its own window).
-float tipFontSize() { return ImGui::GetStyle().FontSizeBase * theme().shape.captionScale; }
-float tipTextWidth(const std::string& text) {
-    return ImGui::GetFont()->CalcTextSizeA(tipFontSize(), FLT_MAX, 0, text.c_str()).x;
-}
-// Breaks text to maxWidth (current font): after spaces and '/', then after '-', '_'
-// or '.', and only as a last resort inside a word (UTF-8 aware).
-std::vector<std::string> wrapTooltip(const std::string& value, float maxWidth) {
-    const auto fits = [&](const std::string& text) { return tipTextWidth(text) <= maxWidth; };
-    const auto split = [](const std::string& text, const char* breaks) {
-        std::vector<std::string> pieces;
-        std::string piece;
-        for (char c : text) {
-            piece += c;
-            if (std::strchr(breaks, c)) {
-                pieces.push_back(piece);
-                piece.clear();
-            }
-        }
-        if (!piece.empty()) pieces.push_back(piece);
-        return pieces;
-    };
-    std::vector<std::string> lines;
-    std::string line;
-    const auto flush = [&] {
-        while (!line.empty() && line.back() == ' ') line.pop_back();
-        if (!line.empty()) lines.push_back(line);
-        line.clear();
-    };
-    std::function<void(const std::string&, int)> add = [&](const std::string& piece, int level) {
-        if (fits(line + piece)) {
-            line += piece;
-            return;
-        }
-        flush();
-        if (fits(piece)) {
-            line = piece;
-            return;
-        }
-        if (level == 0) {
-            for (const auto& sub : split(piece, "-_.")) add(sub, 1);
-            return;
-        }
-        // Character break: never inside a UTF-8 sequence.
-        for (size_t i = 0; i < piece.size();) {
-            size_t next = i + 1;
-            while (next < piece.size() && (static_cast<unsigned char>(piece[next]) & 0xc0) == 0x80) ++next;
-            const std::string glyph = piece.substr(i, next - i);
-            if (!fits(line + glyph)) flush();
-            line += glyph;
-            i = next;
-        }
-    };
-    size_t start = 0;
-    while (start <= value.size()) {
-        const size_t end = value.find('\n', start);
-        const std::string paragraph = value.substr(start, end == std::string::npos ? std::string::npos : end - start);
-        for (const auto& piece : split(paragraph, " /")) add(piece, 0);
-        flush();
-        if (end == std::string::npos) break;
-        start = end + 1;
-    }
-    return lines;
-}
-void tooltipFrame(const std::vector<TipRow>& rows) {
-    if (rows.empty()) return;
-    const auto& palette = theme().palette;
-    const ImVec4 fill = palette.light ? palette.cardBorder : palette.scrollbarGrab;
-    const ImVec4 ink = palette.light ? palette.textOnAccent : palette.text;
-    const ImVec4 secondary = gui2::alpha(ink, palette.light ? .65f : .7f);
-    const ImVec2 padding(8, 5);
-    const float leading = 3;
-    const float fontSize = tipFontSize();
-    const float lineHeight = fontSize;
-    float width = 0;
-    for (const auto& row : rows)
-        for (const auto& cell : row) width = (std::max)(width, cell.x + tipTextWidth(cell.text));
-    const float contentHeight = rows.size() * lineHeight + (rows.size() - 1) * leading;
-    const ImVec2 size(width + padding.x * 2, contentHeight + padding.y * 2);
-    // Below the item, left edges aligned, 6 px gap; above when it would leave the window.
-    const ImVec2 itemMin = ImGui::GetItemRectMin(), itemMax = ImGui::GetItemRectMax();
-    const auto* viewport = ImGui::GetMainViewport();
-    const float left = viewport->Pos.x + 8, right = viewport->Pos.x + viewport->Size.x - 8;
-    const float x = (std::max)(left, (std::min)(itemMin.x, right - size.x));
-    float y = itemMax.y + 6;
-    if (y + size.y > viewport->Pos.y + viewport->Size.y - 8) y = itemMin.y - 6 - size.y;
-    ImGui::SetNextWindowPos(ImVec2(x, y));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, padding);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, gui2::rowRounding);
-    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 0.0f);
-    ImGui::PushStyleColor(ImGuiCol_PopupBg, fill);
-    if (ImGui::BeginTooltip()) {
-        auto* draw = ImGui::GetWindowDrawList();
-        const ImVec2 origin = ImGui::GetCursorScreenPos();
-        for (size_t i = 0; i < rows.size(); ++i) {
-            const float rowY = origin.y + i * (lineHeight + leading);
-            for (const auto& cell : rows[i])
-                draw->AddText(ImGui::GetFont(), fontSize, ImVec2(origin.x + cell.x, rowY), ImGui::GetColorU32(cell.secondary ? secondary : ink), cell.text.c_str());
-        }
-        ImGui::Dummy(ImVec2(width, contentHeight));
-        ImGui::EndTooltip();
-    }
-    ImGui::PopStyleColor();
-    ImGui::PopStyleVar(3);
-}
-// A plain-text tooltip for the item just submitted.
-void tooltip(const std::string& value) {
-    // Every tooltip waits gui2::tooltipDelay on the item just submitted.
-    if (!ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_AllowWhenDisabled)) return;
-    const float maxWidth = (std::min)(320.0f, ImGui::GetMainViewport()->Size.x - 32) - 16;
-    std::vector<TipRow> rows;
-    for (auto& line : wrapTooltip(value, maxWidth)) rows.push_back({TipCell{std::move(line)}});
-    tooltipFrame(rows);
 }
 bool layoutButton(float size, bool wide) {
     const auto p = ImGui::GetCursorScreenPos();
@@ -1026,7 +906,7 @@ class HubApp : public App {
             }
             rows.push_back(std::move(row));
         }
-        tooltipFrame(rows);
+        tooltipRows(rows);
     }
     void shortcuts() {
         auto* state = ImGui::GetInputTextState(ImGui::GetActiveID());

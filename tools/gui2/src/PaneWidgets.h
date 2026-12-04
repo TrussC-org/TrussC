@@ -1,5 +1,6 @@
 #pragma once
 #include "Card.h"
+#include "Tooltip.h"
 #include <algorithm>
 namespace gui2 {
 inline void centeredState(const char* id) {
@@ -45,7 +46,7 @@ inline void segmented(const char* const* labels, int count, int& selected) {
             const auto b = ImGui::GetItemRectMax();
             ImGui::GetWindowDrawList()->AddLine(a, ImVec2(a.x, b.y), ImGui::GetColorU32(theme().palette.cardBorder));
         }
-        if (std::string(labels[i]) == "profiler.gpu" && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("%s", text("profiler.gpu_tip"));
+        if (std::string(labels[i]) == "profiler.gpu" && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) tooltip(text("profiler.gpu_tip"));
         ImGui::PopStyleColor(5);
     }
     const ImVec2 groupEnd = ImGui::GetItemRectMax();

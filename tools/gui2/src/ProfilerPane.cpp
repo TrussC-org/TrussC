@@ -113,7 +113,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         if (ImGui::InvisibleButton("##clear-type", closeSize)) state.typeFilter.clear();
         if (ImGui::IsItemHovered()) {
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-            ImGui::SetTooltip("Clear filter");
+            tooltip("Clear filter");
         }
         ImGui::GetWindowDrawList()->AddText(ImVec2(start.x + pad * 2 + labelSize.x, start.y + 4), ImGui::GetColorU32(theme().palette.text), "×");
         ImGui::SetCursorScreenPos(ImVec2(start.x, start.y + height));
@@ -267,7 +267,11 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         else snprintf(buffer, sizeof(buffer), "--");
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (std::max)(0.0f, ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(buffer).x));
         ImGui::TextUnformatted(buffer);
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip(text("profiler.samples"), *value);
+        if (state.view != 1) {
+            char tip[128];
+            snprintf(tip, sizeof(tip), text("profiler.samples"), *value);
+            tooltip(tip);
+        }
     };
     auto percent = [&](std::optional<double> value) {
         auto p = value ? profilePercent(*value, profile.samples) : std::nullopt;
@@ -276,7 +280,11 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         else snprintf(buffer, sizeof(buffer), "--");
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (std::max)(0.0f, ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(buffer).x));
         ImGui::TextUnformatted(buffer);
-        if (value && ImGui::IsItemHovered()) ImGui::SetTooltip(text("profiler.samples"), *value);
+        if (value && state.view != 1) {
+            char tip[128];
+            snprintf(tip, sizeof(tip), text("profiler.samples"), *value);
+            tooltip(tip);
+        }
     };
     if (state.view == 0) {
         std::function<double(const ProfileRow&)> phaseTotal = [&](const ProfileRow& row) {
@@ -296,7 +304,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
             const std::string nodeTitle = row.type + " #" + row.id;
             const bool truncated = ImGui::CalcTextSize(nodeTitle.c_str()).x + ImGui::GetTreeNodeToLabelSpacing() > ImGui::GetContentRegionAvail().x;
             const bool open = ImGui::TreeNodeEx(nodeTitle.c_str(), row.children.empty() ? ImGuiTreeNodeFlags_Leaf : 0);
-            if (truncated && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", nodeTitle.c_str());
+            if (truncated && ImGui::IsItemHovered()) tooltip(nodeTitle);
             if (ImGui::IsItemClicked()) { state.selected = row.id; monitor->selectProfileNode(row.id); }
             if (state.selected == row.id) ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, ImGui::GetColorU32(theme().palette.accentHovered));
             const auto total = std::optional<double>(phaseTotal(row));
@@ -322,7 +330,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
             ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.textDim);
             ImGui::TableNextRow();
             ImGui::TableNextColumn(); ImGui::TextDisabled("%s", text("profiler.gpu_row"));
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", text("profiler.gpu_tip"));
+            if (ImGui::IsItemHovered()) tooltip(text("profiler.gpu_tip"));
             ImGui::TableNextColumn(); numeric(gpu);
             if (visible[2]) {
                 ImGui::TableNextColumn();
@@ -334,7 +342,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         if (profile.unattributed && state.phase == 0) {
             ImGui::TableNextRow();
             ImGui::TableNextColumn(); ImGui::TextDisabled("%s", text("profiler.no_node"));
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", text("profiler.no_node_tip"));
+            if (ImGui::IsItemHovered()) tooltip(text("profiler.no_node_tip"));
             ImGui::TableNextColumn(); numeric(profile.unattributed);
             if (visible[2]) {
                 ImGui::TableNextColumn();
@@ -397,8 +405,8 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
                 else ImGui::SetClipboardText(row.name.c_str());
             }
             if (ImGui::IsItemHovered() && (truncated || view == 2)) {
-                if (view == 2) ImGui::SetTooltip("%s\n%s", fullTitle.c_str(), row.module.c_str());
-                else ImGui::SetTooltip("%s", fullTitle.c_str());
+                if (view == 2) tooltip(fullTitle + "\n" + row.module);
+                else tooltip(fullTitle);
             }
             if (visible[1]) {
                 ImGui::TableNextColumn();
@@ -408,11 +416,10 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
                     else snprintf(countText, sizeof(countText), "--");
                     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (std::max)(0.0f, ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(countText).x));
                     ImGui::TextUnformatted(countText);
-                    if (row.instances && ImGui::IsItemHovered()) ImGui::SetTooltip(text("profiler.samples"), row.self.value_or(0));
                 } else {
                     const std::string module = shortModule(row.module);
                     ImGui::TextUnformatted(module.c_str());
-                    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", row.module.c_str());
+                    if (ImGui::IsItemHovered()) tooltip(row.module);
                 }
             }
             ImGui::TableNextColumn(); numeric(phaseSamples(row), view == 1);
@@ -458,21 +465,20 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
                     ImGui::TableNextColumn();
                     ImGui::Indent(32);
                     if (state.phase != 0) ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.textDim);
-                    ImGui::TextUnformatted(methods[i].second.c_str());
-                    if (ImGui::IsItemHovered()) {
-                        const auto self = function.self ? profileMilliseconds(*function.self, profile.sampleHz, profile.seconds, snapshot.averageFps) : std::nullopt;
-                        const auto total = function.total ? profileMilliseconds(*function.total, profile.sampleHz, profile.seconds, snapshot.averageFps) : std::nullopt;
-                        ImGui::BeginTooltip();
-                        ImGui::TextUnformatted(function.name.c_str());
-                        if (self) ImGui::Text("Self: %.2f ms/frame", *self);
-                        else ImGui::TextUnformatted("Self: --");
-                        if (total) ImGui::Text("Total: %.2f ms/frame", *total);
-                        else ImGui::TextUnformatted("Total: --");
-                        ImGui::TextUnformatted(function.module.c_str());
-                        ImGui::TextUnformatted(text("profiler.method_total_tip"));
-                        if (state.phase != 0) ImGui::TextUnformatted(text("profiler.method_phase_tip"));
-                        ImGui::EndTooltip();
+                    std::string method = methods[i].second;
+                    const std::string fullMethod = method;
+                    const float methodRoom = ImGui::GetContentRegionAvail().x;
+                    const bool methodTruncated = ImGui::CalcTextSize(method.c_str()).x > methodRoom;
+                    if (methodTruncated) {
+                        while (!method.empty() && ImGui::CalcTextSize((method + "…").c_str()).x > methodRoom) {
+                            size_t end = method.size() - 1;
+                            while (end > 0 && (static_cast<unsigned char>(method[end]) & 0xc0) == 0x80) --end;
+                            method.resize(end);
+                        }
+                        method += "…";
                     }
+                    ImGui::TextUnformatted(method.c_str());
+                    if (methodTruncated) tooltip(fullMethod);
                     ImGui::Unindent(32);
                     if (visible[1]) ImGui::TableNextColumn();
                     ImGui::TableNextColumn();
@@ -513,7 +519,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
             ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.textDim);
             ImGui::TableNextRow();
             ImGui::TableNextColumn(); ImGui::TextDisabled("%s", text("profiler.gpu_row"));
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", text("profiler.gpu_tip"));
+            if (ImGui::IsItemHovered()) tooltip(text("profiler.gpu_tip"));
             if (visible[1]) ImGui::TableNextColumn();
             ImGui::TableNextColumn(); numeric(gpu);
             ImGui::TableNextColumn(); percent(gpu);
@@ -524,7 +530,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
             ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.textDim);
             ImGui::TableNextRow();
             ImGui::TableNextColumn(); ImGui::TextDisabled("%s", text("profiler.no_node"));
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", text("profiler.no_node_tip"));
+            if (ImGui::IsItemHovered()) tooltip(text("profiler.no_node_tip"));
             if (visible[1]) ImGui::TableNextColumn();
             ImGui::TableNextColumn(); numeric(profile.unattributed);
             ImGui::TableNextColumn(); percent(profile.unattributed);
