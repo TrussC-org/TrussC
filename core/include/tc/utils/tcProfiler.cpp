@@ -776,6 +776,7 @@ size_t profileSymbolStorageBytes(const ProfileSymbols& symbols) {
     bytes += profileMapBytes(symbols.elfImages);
     for (const auto& [base, image] : symbols.elfImages) {
         bytes += image.symbols.capacity() * sizeof(ProfileElfSymbol);
+        bytes += image.starts.capacity() * sizeof(uintptr_t);
         for (const auto& symbol : image.symbols) bytes += profileStringBytes(symbol.name);
     }
 #endif

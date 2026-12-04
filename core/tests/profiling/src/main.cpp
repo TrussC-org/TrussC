@@ -593,6 +593,91 @@ void aggregation() {
 }
 
 #if TC_TEST_LINUX_PROFILER
+void elfFrameHeader() {
+    // version / pcrel sdata4 pointer / udata4 count / datarel sdata4 table.
+    std::vector<uint8_t> bytes{1, 0x1b, 3, 0x3b};
+    const auto append = [&](const auto& value) {
+        const auto offset = bytes.size();
+        bytes.resize(offset + sizeof(value));
+        std::memcpy(bytes.data() + offset, &value, sizeof(value));
+    };
+    append(int32_t{0x40}); append(uint32_t{2});
+    append(int32_t{-0x100}); append(int32_t{0x50});
+    append(int32_t{-0x80}); append(int32_t{0x60});
+    const auto valid = bytes;
+    const auto starts = parseProfileElfStarts(bytes, 0x2000);
+    check(starts == std::vector<uintptr_t>{0x1f00, 0x1f80},
+        "ELF eh_frame_hdr decodes sorted datarel signed initial locations");
+    bytes.pop_back();
+    check(parseProfileElfStarts(bytes, 0x2000).empty(), "ELF truncated eh_frame_hdr rejects the entire table");
+    bytes = valid; bytes[3] = 0xbb;
+    check(parseProfileElfStarts(bytes, 0x2000).empty(), "ELF indirect eh_frame_hdr encoding is unsupported");
+    bytes = valid; bytes[3] = 0x31;
+    check(parseProfileElfStarts(bytes, 0x2000).empty(), "ELF LEB128 eh_frame_hdr encoding is unsupported");
+    bytes = valid;
+    const int32_t unsorted = -0x200;
+    std::memcpy(bytes.data() + 20, &unsorted, sizeof(unsorted));
+    check(parseProfileElfStarts(bytes, 0x2000).empty(), "ELF unsorted eh_frame_hdr fails closed");
+    check(parseProfileElfStarts(valid, 0x80).empty() && parseProfileElfStarts(valid, UINTPTR_MAX - 4).empty(),
+        "ELF eh_frame_hdr relative address underflow and section overflow fail closed");
+
+    // Exercise the real lookup with this synthetic table, including its lower bound.
+    ProfileSymbols cache;
+    const auto pc = reinterpret_cast<uintptr_t>(&tcProfilerLinuxBusy);
+    const auto named = symbolizeProfileElf(pc, cache);
+    auto& image = cache.elfImages.begin()->second;
+    image.symbols.clear();
+    image.starts = parseProfileElfStarts(valid, pc + 0x200);
+    const auto before = symbolizeProfileElf(pc, cache), nextPc = symbolizeProfileElf(pc + 1, cache);
+    check(before.address == pc && nextPc.address == pc + 1 && before.name != nextPc.name &&
+          before.name.find("+0x") != std::string::npos,
+        "ELF PC before first synthetic eh_frame_hdr entry uses distinct per-PC rows");
+    image.starts.clear();
+    check(symbolizeProfileElf(pc + 1, cache).address == pc + 1 && before.name != named.name,
+        "ELF missing eh_frame_hdr uses the PC rather than an image-base or nearest-export key");
+}
+
+uintptr_t strippedLeaf = 0, strippedReturn = 0;
+void observeStrippedCall(void* leaf, void* callerReturn) {
+    strippedLeaf = reinterpret_cast<uintptr_t>(leaf);
+    strippedReturn = reinterpret_cast<uintptr_t>(callerReturn);
+}
+void elfStrippedGuest() {
+    void* handle = dlopen(TC_PROFILING_ELF_STRIPPED_GUEST, RTLD_NOW | RTLD_LOCAL);
+    const auto run = handle ? reinterpret_cast<int(*)(void(*)(void*, void*))>(
+        dlsym(handle, "tcProfilerElfStrippedRun")) : nullptr;
+    check(run && run(observeStrippedCall) == 8 && strippedLeaf && strippedReturn,
+        "stripped DSO fixture runs a real static outer-to-inner call");
+    if (strippedLeaf && strippedReturn) {
+        ProfileSymbols cache;
+        ProfileSample entry; entry.time = 1;
+        const auto resolve = [&](uintptr_t pc) { return symbolizeProfileElf(pc, cache); };
+        entry.frames = {cache.function(strippedLeaf, false, resolve), cache.function(strippedReturn, true, resolve)};
+        const auto& inner = cache.functions[entry.frames[0]];
+        const auto& outer = cache.functions[entry.frames[1]];
+        const auto& image = cache.elfImages.begin()->second;
+        check(findProfileElfSymbol(image, strippedLeaf) == nullptr && !image.starts.empty() &&
+              inner.address == strippedLeaf && outer.address < strippedReturn && inner.address != outer.address &&
+              inner.name.starts_with("libprofilingElfStrippedGuest.so+0x") &&
+              outer.name.starts_with("libprofilingElfStrippedGuest.so+0x"),
+            "stripped static functions have distinct unnamed eh_frame_hdr starts and labels");
+        const auto out = aggregateProfile({entry}, cache, 0, 2);
+        check(out.functions.size() == 2 && out.edges.size() == 1 &&
+              out.edges[0].callerAddress == outer.address && out.edges[0].calleeAddress == inner.address &&
+              out.edges[0].callerAddress != out.edges[0].calleeAddress,
+            "stripped outer-to-inner call aggregates two function rows and no false self-edge");
+        // An extent miss must stay unnamed even when dladdr offers a nearest export.
+        auto& mutableImage = cache.elfImages.begin()->second;
+        mutableImage.symbols.clear();
+        mutableImage.starts.clear();
+        const auto exportedPc = reinterpret_cast<uintptr_t>(run) + 1;
+        const auto unnamed = symbolizeProfileElf(exportedPc, cache);
+        check(unnamed.address == exportedPc && unnamed.name.starts_with("libprofilingElfStrippedGuest.so+0x"),
+            "ELF extent miss never borrows dladdr's nearest exported name");
+    }
+    if (handle) dlclose(handle);
+}
+
 void elfSymbols() {
     // Header + null/text/symtab/strtab sections + three symbols + strings.
     constexpr size_t sectionOffset = sizeof(Elf64_Ehdr);
@@ -905,6 +990,8 @@ TC_CORE_TEST_MAIN() {
     expiry();
     aggregation();
 #if TC_TEST_LINUX_PROFILER
+    elfFrameHeader();
+    elfStrippedGuest();
     elfSymbols();
     elfGuests();
     linuxCapture();

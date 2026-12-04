@@ -20,6 +20,12 @@ REVIEWED_TARGET_OPTIONS = {
     ('profiling', 'set_target_properties',
      ('profilingElfGuest', 'PROPERTIES', 'LIBRARY_OUTPUT_DIRECTORY',
       '$<TARGET_FILE_DIR:allCoreTests>')),
+    ('profiling', 'set_target_properties',
+     ('profilingElfStrippedGuest', 'PROPERTIES', 'LIBRARY_OUTPUT_DIRECTORY',
+      '$<TARGET_FILE_DIR:allCoreTests>')),
+    # Strip only the unnamed-function fixture when no toolchain strip is available.
+    ('profiling', 'target_link_options',
+     ('profilingElfStrippedGuest', 'PRIVATE', '-Wl,-s')),
     # Test runner only: keep rAF display apps alive after main returns and
     # pass URL argv/report aborts. Does not replace any native/TrussC symbol.
     ('allCoreTests', 'target_link_options',

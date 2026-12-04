@@ -36,6 +36,63 @@ bool elfHeader(const Elf64_Ehdr& header) {
 }
 }
 
+std::vector<uintptr_t> parseProfileElfStarts(std::span<const uint8_t> bytes, uintptr_t address) {
+    // Only fixed-width, direct encodings: no CFI, LEB128, indirection or memory reads.
+    if (bytes.size() < 4 || bytes[0] != 1 || bytes.size() > UINTPTR_MAX - address) return {};
+    const auto width = [](uint8_t encoding) -> size_t {
+        if (encoding & 0x80) return 0; // DW_EH_PE_indirect.
+        const auto application = encoding & 0x70;
+        if (application != 0 && application != 0x10 && application != 0x30) return 0;
+        switch (encoding & 0x0f) {
+            case 0: return sizeof(uintptr_t); // absptr
+            case 3: case 0x0b: return 4; // udata4 / sdata4
+            case 4: case 0x0c: return 8; // udata8 / sdata8
+            default: return 0;
+        }
+    };
+    size_t cursor = 4;
+    const auto decode = [&](uint8_t encoding, uintptr_t& value) {
+        const size_t size = width(encoding);
+        if (!size || !elfRange(bytes, cursor, size)) return false;
+        const uintptr_t base = (encoding & 0x70) == 0x10 ? address + cursor :
+            (encoding & 0x70) == 0x30 ? address : 0;
+        uint64_t magnitude = 0;
+        bool negative = false;
+        if ((encoding & 0x0f) == 0x0b) {
+            int32_t data; elfRead(bytes, cursor, data);
+            negative = data < 0;
+            magnitude = negative ? -static_cast<int64_t>(data) : data;
+        } else if ((encoding & 0x0f) == 0x0c) {
+            int64_t data; elfRead(bytes, cursor, data);
+            negative = data < 0;
+            magnitude = negative ? uint64_t{0} - static_cast<uint64_t>(data) : static_cast<uint64_t>(data);
+        } else if (size == 4) {
+            uint32_t data; elfRead(bytes, cursor, data); magnitude = data;
+        } else {
+            elfRead(bytes, cursor, magnitude);
+        }
+        cursor += size;
+        if (negative ? magnitude > base : magnitude > UINTPTR_MAX - base) return false;
+        value = negative ? base - magnitude : base + magnitude;
+        return true;
+    };
+    uintptr_t ehFrame = 0, count = 0;
+    // Counts are unsigned absolute values, never relative pointers.
+    if ((bytes[2] != 0 && bytes[2] != 3 && bytes[2] != 4) ||
+        !decode(bytes[1], ehFrame) || !decode(bytes[2], count)) return {};
+    const size_t entryWidth = width(bytes[3]);
+    if (!entryWidth || count > (bytes.size() - cursor) / (2 * entryWidth)) return {};
+    std::vector<uintptr_t> starts;
+    starts.reserve(count);
+    for (uintptr_t i = 0; i < count; ++i) {
+        uintptr_t initialLocation = 0, fde = 0;
+        if (!decode(bytes[3], initialLocation) || !decode(bytes[3], fde) ||
+            (!starts.empty() && initialLocation < starts.back())) return {};
+        starts.push_back(initialLocation);
+    }
+    return starts;
+}
+
 namespace {
 // The span reader used by synthetic tests and the descriptor reader share all
 // structural checks. Only the header, section headers and naming tables are read.
@@ -152,6 +209,7 @@ struct ElfLoadedImage {
     std::string path;
     uintptr_t bias = 0, base = UINTPTR_MAX;
     std::vector<ProfileCodeRange> loads, executable;
+    Elf64_Phdr ehFrameHeader{};
 };
 ProfileElfImage readProfileElf(const ElfLoadedImage& image) {
     // Descriptor identity survives pathname replacement. Short preads reject a
@@ -163,20 +221,32 @@ ProfileElfImage readProfileElf(const ElfLoadedImage& image) {
         !elfMappedFile(image.base, info)) return {};
     if (auto hook = profileElfBeforeReadForTest.exchange(nullptr)) hook();
     size_t bytesRead = 0;
-    auto parsed = readProfileElfTables(static_cast<uint64_t>(info.st_size), image.bias,
-        [&](uint64_t offset, void* data, size_t size) {
-            // All offsets/ranges were checked against st_size before allocation.
-            auto* output = static_cast<uint8_t*>(data);
-            while (size) {
-                const size_t chunk = std::min(size, static_cast<size_t>(SSIZE_MAX));
-                const auto got = pread(fileno(file.get()), output, chunk, static_cast<off_t>(offset));
-                if (got < 0 && errno == EINTR) continue;
-                if (got <= 0) return false;
-                bytesRead += static_cast<size_t>(got);
-                output += got; offset += got; size -= static_cast<size_t>(got);
-            }
-            return true;
+    const auto read = [&](uint64_t offset, void* data, size_t size) {
+        // All offsets/ranges were checked against st_size before allocation.
+        auto* output = static_cast<uint8_t*>(data);
+        while (size) {
+            const size_t chunk = std::min(size, static_cast<size_t>(SSIZE_MAX));
+            const auto got = pread(fileno(file.get()), output, chunk, static_cast<off_t>(offset));
+            if (got < 0 && errno == EINTR) continue;
+            if (got <= 0) return false;
+            bytesRead += static_cast<size_t>(got);
+            output += got; offset += got; size -= static_cast<size_t>(got);
+        }
+        return true;
+    };
+    auto parsed = readProfileElfTables(static_cast<uint64_t>(info.st_size), image.bias, read);
+    const auto& eh = image.ehFrameHeader;
+    if (eh.p_type == PT_GNU_EH_FRAME && eh.p_offset <= static_cast<uint64_t>(info.st_size) &&
+        eh.p_filesz <= static_cast<uint64_t>(info.st_size) - eh.p_offset && eh.p_filesz <= SIZE_MAX &&
+        eh.p_vaddr <= UINTPTR_MAX - image.bias && eh.p_filesz <= UINTPTR_MAX - image.bias - eh.p_vaddr) {
+        std::vector<uint8_t> bytes(static_cast<size_t>(eh.p_filesz));
+        if (read(eh.p_offset, bytes.data(), bytes.size()))
+            parsed.starts = parseProfileElfStarts(bytes, image.bias + eh.p_vaddr);
+        std::erase_if(parsed.starts, [&](uintptr_t start) {
+            return std::none_of(image.executable.begin(), image.executable.end(),
+                [=](const auto& range) { return start >= range.begin && start < range.end; });
         });
+    }
     parsed.bytesRead = bytesRead;
     std::erase_if(parsed.symbols, [&](const auto& symbol) {
         for (const auto& range : image.executable)
@@ -207,6 +277,7 @@ ProfileFunction symbolizeProfileElf(uintptr_t lookup, ProfileSymbols& cache) {
         copy.bias = image->dlpi_addr;
         for (size_t i = 0; i < image->dlpi_phnum; ++i) {
             const auto& segment = image->dlpi_phdr[i];
+            if (segment.p_type == PT_GNU_EH_FRAME) copy.ehFrameHeader = segment;
             if (segment.p_type != PT_LOAD || segment.p_vaddr > UINTPTR_MAX - copy.bias) continue;
             const uintptr_t begin = copy.bias + segment.p_vaddr;
             if (segment.p_memsz > UINTPTR_MAX - begin) continue;
@@ -225,16 +296,14 @@ ProfileFunction symbolizeProfileElf(uintptr_t lookup, ProfileSymbols& cache) {
     if (found == cache.elfImages.end()) {
         found = cache.elfImages.emplace(image.base, readProfileElf(image)).first;
         if (found->second.symbols.empty())
-            logNotice("Profiler") << module << ": ELF symbols missing or rejected; nearest-symbol fallback";
+            logNotice("Profiler") << module << ": ELF symbols missing or rejected; unnamed start/PC fallback";
     }
     if (const auto* symbol = findProfileElfSymbol(found->second, lookup))
         return {symbol->name, module, symbol->start, 0, 0};
-    const auto symbolAddress = reinterpret_cast<uintptr_t>(dynamic.dli_saddr);
-    bool validDynamic = false;
-    for (const auto& range : image.executable)
-        validDynamic |= symbolAddress >= range.begin && symbolAddress < range.end;
-    return nameProfileFunction(lookup, module, image.base,
-        validDynamic && dynamic.dli_sname ? demangleTypeName(dynamic.dli_sname) : "",
-        validDynamic ? symbolAddress : 0, false);
+    // dladdr supplies the module path only: its nearest export has no extent.
+    const auto& starts = found->second.starts;
+    const auto after = std::upper_bound(starts.begin(), starts.end(), lookup);
+    const uintptr_t start = after == starts.begin() ? lookup : *(after - 1);
+    return nameProfileFunction(start, module, image.base, "", start, false);
 }
 } // namespace trussc::internal

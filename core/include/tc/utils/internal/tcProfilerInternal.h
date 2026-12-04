@@ -78,12 +78,14 @@ struct ProfileElfSymbol {
 };
 struct ProfileElfImage {
     std::vector<ProfileElfSymbol> symbols;
+    std::vector<uintptr_t> starts; // Decoded .eh_frame_hdr initial locations.
     size_t bytesRead = 0; // Internal read-path diagnostics, including section headers.
 };
 // One-shot cold-read hook for deterministic sampler/store-lock tests.
 extern std::atomic<void(*)()> profileElfBeforeReadForTest;
 // Empty table means missing/rejected. ELF values are translated by load bias.
 ProfileElfImage parseProfileElf(std::span<const uint8_t> bytes, uintptr_t bias);
+std::vector<uintptr_t> parseProfileElfStarts(std::span<const uint8_t> bytes, uintptr_t address);
 const ProfileElfSymbol* findProfileElfSymbol(const ProfileElfImage& image, uintptr_t lookup);
 #endif
 
