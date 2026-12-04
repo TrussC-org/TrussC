@@ -100,12 +100,28 @@ inline int tabbedSectionHeader(const char* const* labels, int count, int active 
         const bool hovered = ImGui::IsItemHovered() && count > 1 && i != active;
         ImGui::PopID();
         if (i == active) {
-            draw->PathLineTo(ImVec2(x, bottom));
+            // The first tab shares the card's left edge; later tabs hang from the top line as a U.
+            if (i == 0) draw->PathLineTo(ImVec2(x, bottom));
+            else {
+                draw->PathLineTo(ImVec2(x, lineY));
+                draw->PathArcTo(ImVec2(x + r, bottom - r), r, IM_PI, IM_PI * .5f, 16);
+            }
             draw->PathArcTo(ImVec2(x1 - r, bottom - r), r, IM_PI * .5f, 0, 16);
             draw->PathLineTo(ImVec2(x1, lineY));
             draw->PathStroke(ImGui::GetColorU32(t.palette.cardBorder), 0, border);
         } else if (hovered) {
-            draw->AddRectFilled(ImVec2(x + 2, lineY + 2), ImVec2(x1 - 2, bottom - 2), ImGui::GetColorU32(t.palette.buttonHovered), t.shape.frameRounding);
+            // Fill the shape the tab would be outlined with when selected, inside the lines.
+            const float inset = border;
+            const float inner = (std::max)(0.0f, r - inset);
+            // Clockwise: left side, top edge, bottom-right corner, then back along the bottom.
+            if (i == 0) {
+                draw->PathLineTo(ImVec2(x + inset, bottom - inset));
+                draw->PathArcTo(ImVec2(x + r, lineY + r), inner, IM_PI, IM_PI * 1.5f, 16);
+            } else draw->PathLineTo(ImVec2(x + inset, lineY + inset));
+            draw->PathLineTo(ImVec2(x1 - inset, lineY + inset));
+            draw->PathArcTo(ImVec2(x1 - r, bottom - r), inner, 0, IM_PI * .5f, 16);
+            if (i != 0) draw->PathArcTo(ImVec2(x + r, bottom - r), inner, IM_PI * .5f, IM_PI, 16);
+            draw->PathFillConvex(ImGui::GetColorU32(t.palette.buttonHovered));
         }
         draw->AddText(ImVec2(x + padding, lineY + (height - size.y) * .5f + border * .25f), ImGui::GetColorU32(i == active || hovered ? t.palette.text : t.palette.textDim), value.c_str());
         x = x1;

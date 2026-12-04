@@ -2764,6 +2764,7 @@ class HubApp : public App {
                     profilerPaneState.view = 1;
                     profilerPaneState.typeFilter.clear();
                     profilerPaneState.selected = type;
+                    profilerPaneState.expandedClasses.insert(type);
                     monitorTab = 1;
                     savePreferences();
                     redraw();

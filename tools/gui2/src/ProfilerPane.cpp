@@ -1,4 +1,5 @@
 #include "ProfilerPane.h"
+#include "../../src/ClassGraph.h"
 #include <TrussC.h>
 #include <tcxImGui.h>
 #include <imgui/imgui_internal.h>
@@ -53,10 +54,12 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     ImGui::SameLine();
     if (button("profiler.reset")) monitor->profileAction("reset");
     ImGui::SameLine();
-    const char* windows[] = {"profiler.5s", "profiler.30s", "profiler.all"};
+    const char* windows[] = {"profiler.5s", "profiler.30s", "profiler.60s"};
     int windowIndex = state.window == 5 ? 0 : state.window == 30 ? 1 : 2;
+    ImGui::PushID("range");
     segmented(windows, 3, windowIndex);
-    state.window = windowIndex == 0 ? 5 : windowIndex == 1 ? 30 : 0;
+    ImGui::PopID();
+    state.window = windowIndex == 0 ? 5 : windowIndex == 1 ? 30 : 60;
     char status[128] = {};
     if (running && profile.sampleHz && profile.seconds && profile.samples) snprintf(status, sizeof(status), text("profiler.status"), *profile.sampleHz, *profile.seconds, *profile.samples);
     else if (!running && profile.samples && *profile.samples > 0) snprintf(status, sizeof(status), "%s", text("profiler.stopped"));
@@ -84,14 +87,38 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         return;
     }
     const char* views[] = {"profiler.nodes", "profiler.classes", "profiler.functions"};
+    ImGui::PushID("view");
     segmented(views, 3, state.view);
+    ImGui::PopID();
     const char* phases[] = {"profiler.all", "profiler.update", "profiler.draw", "profiler.event", "profiler.gpu"};
     const float right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
     if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + segmentedWidth(phases, 5) <= right) ImGui::SameLine();
     ImGui::BeginDisabled(state.view == 2);
+    ImGui::PushID("phase");
     segmented(phases, 5, state.phase);
+    ImGui::PopID();
     ImGui::EndDisabled();
-    if (!state.typeFilter.empty() && ImGui::Button((std::string(text("profiler.type")) + state.typeFilter + " ×").c_str())) state.typeFilter.clear();
+    if (state.view == 0 && !state.typeFilter.empty()) {
+        ImGui::Dummy(ImVec2(0, ImGui::GetStyle().ItemSpacing.y + 4));
+        const std::string label = std::string(text("profiler.type")) + state.typeFilter;
+        const ImVec2 start = ImGui::GetCursorScreenPos();
+        const ImVec2 labelSize = ImGui::CalcTextSize(label.c_str());
+        const ImVec2 closeSize = ImGui::CalcTextSize("×");
+        const float pad = 8;
+        const float height = labelSize.y + 8;
+        const float width = labelSize.x + closeSize.x + pad * 3;
+        ImGui::GetWindowDrawList()->AddRectFilled(start, ImVec2(start.x + width, start.y + height), ImGui::GetColorU32(theme().palette.buttonHovered), height * .5f);
+        ImGui::GetWindowDrawList()->AddText(ImVec2(start.x + pad, start.y + 4), ImGui::GetColorU32(theme().palette.text), label.c_str());
+        ImGui::SetCursorScreenPos(ImVec2(start.x + pad * 2 + labelSize.x, start.y + 4));
+        if (ImGui::InvisibleButton("##clear-type", closeSize)) state.typeFilter.clear();
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            ImGui::SetTooltip("Clear filter");
+        }
+        ImGui::GetWindowDrawList()->AddText(ImVec2(start.x + pad * 2 + labelSize.x, start.y + 4), ImGui::GetColorU32(theme().palette.text), "×");
+        ImGui::SetCursorScreenPos(ImVec2(start.x, start.y + height));
+        ImGui::Dummy(ImVec2(width, 0));
+    }
     ImGui::Dummy(ImVec2(0, 8));
     if (profile.dropped.value_or(0) > 0 || profile.truncated.value_or(false)) ImGui::TextColored(theme().palette.warningText, "%s", text("profiler.dropped"));
     const char* columns[3][5] = {{"profiler.node", "profiler.total", "profiler.self", "profiler.percent", nullptr}, {"profiler.class", "profiler.count", "profiler.ms", "profiler.percent", "profiler.phases"}, {"profiler.function", "profiler.module", "profiler.self", "profiler.total", nullptr}};
@@ -145,6 +172,12 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
                 measureNumber(2, row.self, false);
                 measureNumber(3, row.total, false);
             }
+        }
+    }
+    if (state.view == 1) {
+        for (const auto& function : profile.functions) {
+            measureNumber(2, function.total, false);
+            measureNumber(3, function.total, true);
         }
     }
     if (state.view != 2) {
@@ -341,14 +374,26 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
             std::string title = view == 1 ? row.type : row.name;
             if (view == 2 && title.empty()) title = std::filesystem::path(row.module).filename().string() + " + " + row.address;
             const std::string fullTitle = title;
-            const float available = ImGui::GetContentRegionAvail().x;
+            const float available = ImGui::GetContentRegionAvail().x - (view == 1 ? 16.0f : 0.0f);
             const bool truncated = ImGui::CalcTextSize(title.c_str()).x > available;
             if (truncated) {
                 while (title.size() > 1 && ImGui::CalcTextSize((title + "…").c_str()).x > available) title.pop_back();
                 title += "…";
             }
+            if (view == 1) {
+                const auto pos = ImGui::GetCursorScreenPos();
+                const ImVec2 c(pos.x + 5, pos.y + ImGui::GetTextLineHeight() * .5f);
+                const float r = 4;
+                const auto color = ImGui::GetColorU32(theme().palette.textDim);
+                if (state.expandedClasses.count(row.type)) ImGui::GetWindowDrawList()->AddTriangleFilled(ImVec2(c.x - r, c.y - r * .6f), ImVec2(c.x + r, c.y - r * .6f), ImVec2(c.x, c.y + r * .7f), color);
+                else ImGui::GetWindowDrawList()->AddTriangleFilled(ImVec2(c.x - r * .6f, c.y - r), ImVec2(c.x - r * .6f, c.y + r), ImVec2(c.x + r * .7f, c.y), color);
+                title = "    " + title;
+            }
             if (ImGui::Selectable(title.c_str(), view == 1 && state.selected == row.type, ImGuiSelectableFlags_SpanAllColumns)) {
-                if (view == 1) { state.typeFilter = row.type; state.view = 0; }
+                if (view == 1) {
+                    state.selected = row.type;
+                    if (!state.expandedClasses.erase(row.type)) state.expandedClasses.insert(row.type);
+                }
                 else ImGui::SetClipboardText(row.name.c_str());
             }
             if (ImGui::IsItemHovered() && (truncated || view == 2)) {
@@ -391,6 +436,76 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
                 ImGui::Dummy(ImVec2(width, ImGui::GetTextLineHeight()));
             }
             if (dim) ImGui::PopStyleColor();
+            if (view == 1 && state.expandedClasses.count(row.type)) {
+                std::vector<std::pair<const ProfileRow*, std::string>> methods;
+                for (const auto& function : profile.functions) {
+                    std::string method;
+                    if (classMethodName(row.type, function.name, method)) methods.emplace_back(&function, method);
+                }
+                std::stable_sort(methods.begin(), methods.end(), [](const auto& a, const auto& b) { return a.first->total.value_or(0) > b.first->total.value_or(0); });
+                const size_t limit = state.expandedMethods.count(row.type) ? methods.size() : (std::min)(methods.size(), size_t(12));
+                ImGui::PushID(row.type.c_str());
+                if (methods.empty()) {
+                    ImGui::TableNextRow();
+                    ImGui::TableNextColumn();
+                    ImGui::Indent(32);
+                    ImGui::TextDisabled("%s", text("profiler.no_methods"));
+                    ImGui::Unindent(32);
+                }
+                for (size_t i = 0; i < limit; ++i) {
+                    const auto& function = *methods[i].first;
+                    ImGui::TableNextRow();
+                    ImGui::TableNextColumn();
+                    ImGui::Indent(32);
+                    if (state.phase != 0) ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.textDim);
+                    ImGui::TextUnformatted(methods[i].second.c_str());
+                    if (ImGui::IsItemHovered()) {
+                        const auto self = function.self ? profileMilliseconds(*function.self, profile.sampleHz, profile.seconds, snapshot.averageFps) : std::nullopt;
+                        const auto total = function.total ? profileMilliseconds(*function.total, profile.sampleHz, profile.seconds, snapshot.averageFps) : std::nullopt;
+                        ImGui::BeginTooltip();
+                        ImGui::TextUnformatted(function.name.c_str());
+                        if (self) ImGui::Text("Self: %.2f ms/frame", *self);
+                        else ImGui::TextUnformatted("Self: --");
+                        if (total) ImGui::Text("Total: %.2f ms/frame", *total);
+                        else ImGui::TextUnformatted("Total: --");
+                        ImGui::TextUnformatted(function.module.c_str());
+                        ImGui::TextUnformatted(text("profiler.method_total_tip"));
+                        if (state.phase != 0) ImGui::TextUnformatted(text("profiler.method_phase_tip"));
+                        ImGui::EndTooltip();
+                    }
+                    ImGui::Unindent(32);
+                    if (visible[1]) ImGui::TableNextColumn();
+                    ImGui::TableNextColumn();
+                    numeric(function.total, true);
+                    ImGui::TableNextColumn();
+                    percent(function.total);
+                    if (state.phase != 0) ImGui::PopStyleColor();
+                }
+                if (limit < methods.size()) {
+                    ImGui::TableNextRow();
+                    ImGui::TableNextColumn();
+                    ImGui::Indent(32);
+                    ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.textDim);
+                    const std::string more = "+" + std::to_string(methods.size() - limit) + text("profiler.more");
+                    if (ImGui::Selectable(more.c_str(), false, ImGuiSelectableFlags_SpanAllColumns)) state.expandedMethods.insert(row.type);
+                    ImGui::PopStyleColor();
+                    ImGui::Unindent(32);
+                }
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::Indent(32);
+                ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.accent);
+                char nodes[64];
+                snprintf(nodes, sizeof(nodes), text(row.instances.value_or(0) == 1 ? "profiler.show_node" : "profiler.show_nodes"), row.instances.value_or(0));
+                if (ImGui::Selectable(nodes, false, ImGuiSelectableFlags_SpanAllColumns)) {
+                    state.typeFilter = row.type;
+                    state.view = 0;
+                }
+                if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                ImGui::PopStyleColor();
+                ImGui::Unindent(32);
+                ImGui::PopID();
+            }
         }
         if (view == 1 && state.phase == 0) {
             double gpu = 0;

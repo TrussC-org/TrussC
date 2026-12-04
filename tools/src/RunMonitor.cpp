@@ -205,7 +205,7 @@ void RunMonitor::profileAction(const std::string& action) {
 void RunMonitor::profileVisible(bool visible, int seconds) {
     std::lock_guard lock(dataMutex_);
     profileVisible_ = visible;
-    profileSeconds_ = seconds;
+    profileSeconds_ = seconds == 0 ? 60 : seconds;
 }
 void RunMonitor::structureVisible(bool visible) {
     std::lock_guard lock(dataMutex_);
@@ -360,7 +360,7 @@ void RunMonitor::poll() {
                     Json args = {{"action", action}, {"seconds", seconds}, {"topN", 200}};
                     if (action == "start") {
                         args["sampleHz"] = 100;
-                        args["windowSeconds"] = 30;
+                        args["windowSeconds"] = 60;
                     }
                     bool toolError = false;
                     const auto response = call("tc_get_profile", args, &toolError);
