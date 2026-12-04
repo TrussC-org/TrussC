@@ -4,6 +4,9 @@
 #include <cstdio>
 #include <cmath>
 #include <stdexcept>
+#include <random>
+#include <map>
+#include <set>
 
 namespace {
 using namespace tc;
@@ -14,23 +17,48 @@ void check(bool ok, const char* description) {
     if (!ok) ++failures;
 }
 ProfileSymbols symbols;
-void measurementStats() {
+// Construction helpers retain the old, convenient frame-vector syntax. Every
+// read below goes through the real intern/store/count/compute path.
+using SyntheticSample = ProfileCapturedSample;
+struct SyntheticStore {
+    ProfileStacks stacks;
     std::deque<ProfileSample> samples;
-    check(profileSampleStorageBytes(samples) == 0, "empty sample storage is zero");
-    samples.resize(3);
-    samples[0].frames = {1, 2};
-    samples[1].frames.reserve(9);
-    samples[1].frames.push_back(3);
+    explicit SyntheticStore(const std::deque<SyntheticSample>& input) {
+        for (auto entry : input) storeProfileSample(samples, stacks, std::move(entry));
+    }
+};
+Profile readSyntheticProfile(const std::deque<SyntheticSample>& samples, const ProfileSymbols& symbols, double begin, double end) {
+    SyntheticStore store(samples);
+    return aggregateProfile(store.samples, symbols, begin, end);
+}
+Json syntheticTree(const std::deque<SyntheticSample>& samples, const ProfileSymbols& symbols, double begin, double end, uint64_t min) {
+    SyntheticStore store(samples);
+    return profileCallTree(store.samples, symbols, begin, end, min);
+}
+void expireSyntheticSamples(std::deque<SyntheticSample>& samples, double cutoff) {
+    SyntheticStore store(samples);
+    expireProfileSamples(store.samples, store.stacks, cutoff);
+    samples.erase(samples.begin(), samples.begin() + (samples.size() - store.samples.size()));
+}
+void measurementStats() {
+    ProfileStacks stacks;
+    std::deque<ProfileSample> samples;
+    check(profileSampleStorageBytes(samples, stacks) == 0, "empty sample storage is zero");
+    ProfileCapturedSample a; a.frames = {1, 2};
+    ProfileCapturedSample b; b.frames.reserve(9); b.frames.push_back(3);
+    storeProfileSample(samples, stacks, std::move(a));
+    storeProfileSample(samples, stacks, std::move(b));
+    storeProfileSample(samples, stacks, ProfileCapturedSample{});
     size_t frameCapacity = 0;
-    for (const auto& entry : samples) frameCapacity += entry.frames.capacity();
-    check(profileSampleStorageBytes(samples) == 3 * sizeof(ProfileSample) + frameCapacity * sizeof(size_t),
-        "sample bytes include frame capacity, including unused reserved slots");
-    samples[1].frames.clear();
-    check(profileSampleStorageBytes(samples) == 3 * sizeof(ProfileSample) + frameCapacity * sizeof(size_t),
-        "cleared frame storage retains its capacity bytes");
-    samples.pop_back();
-    check(profileSampleStorageBytes(samples) == 2 * sizeof(ProfileSample) + frameCapacity * sizeof(size_t),
-        "sample bytes exclude removed deque elements");
+    for (const auto& entry : stacks.entries) frameCapacity += entry.frames.capacity();
+    const size_t stackBytes = stacks.entries.size() * sizeof(ProfileStackEntry) + frameCapacity * sizeof(size_t)
+        + stacks.entries.bucket_count() * sizeof(void*);
+    check(profileSampleStorageBytes(samples, stacks) == 3 * sizeof(ProfileSample) + stackBytes,
+        "sample bytes include unique frame capacity, entries and hash buckets");
+    samples.back().time = 1;
+    expireProfileSamples(samples, stacks, 0.5);
+    check(samples.size() == 1 && stacks.entries.size() == 1 && samples.front().stack->frames.empty(),
+        "sample bytes exclude expired samples and freed frame entries");
     ProfileStats stats{7, 123, 40, 1000, 2000, 10};
     stats = {};
     check(stats.suspends == 0 && stats.totalSuspendNs == 0 && stats.maxSuspendNs == 0 &&
@@ -40,6 +68,209 @@ void measurementStats() {
     const auto reset = getProfileStats();
     check(reset.suspends == 0 && reset.totalSuspendNs == 0 && reset.maxSuspendNs == 0 &&
         reset.retainedSampleBytes == 0 && reset.retainedSamples == 0, "profiler reset clears measurement stats");
+}
+void interning() {
+    ProfileStacks stacks;
+    std::deque<ProfileSample> samples;
+    auto append = [&](double time, std::vector<size_t> frames, bool truncated = false) {
+        ProfileCapturedSample entry; entry.time = time; entry.frames = std::move(frames); entry.truncated = truncated;
+        storeProfileSample(samples, stacks, std::move(entry));
+    };
+    append(1, {0, 1}); append(2, {0, 1});
+    const auto* shared = samples[0].stack;
+    check(shared == samples[1].stack && shared->references == 2 && stacks.entries.size() == 1,
+        "equal frame sequences share one entry with two retained references");
+    append(3, {1, 0}); append(4, {0, 1}, true);
+    check(stacks.entries.size() == 3 && samples[2].stack != shared && samples[3].stack != shared,
+        "frame order and truncation distinguish stack entries");
+    expireProfileSamples(samples, stacks, 2);
+    check(stacks.entries.size() == 3 && samples.front().stack == shared && shared->references == 1,
+        "expiry keeps shared stack while one retained sample remains");
+    ProfileSymbols cache; cache.functions = {{"leaf", "app", 1}, {"root", "app", 2}};
+    const auto snapshot = countProfileSamples(samples, cache, 2, 4);
+    expireProfileSamples(samples, stacks, 3);
+    check(stacks.entries.size() == 2, "expiry frees shared entry when its last sample expires");
+    expireProfileSamples(samples, stacks, 5);
+    check(samples.empty() && stacks.entries.empty(), "expiry frees every last retained stack");
+    cache = {};
+    check(aggregateProfile(snapshot).samples == 3 && profileCallTree(snapshot, 1).size() == 2,
+        "snapshot owns frames and names after source expiry and symbol reset");
+    append(6, {0}); append(7, {1}); append(8, {0});
+    clearProfileSamples(samples, stacks); // The helper called by reset/restart.
+    check(samples.empty() && stacks.entries.empty() && profileSampleStorageBytes(samples, stacks) == 0,
+        "reset clears samples, all stack entries and bucket capacity");
+    ProfileCapturedSample dropped; dropped.dropped = true; dropped.frames = {0};
+    storeProfileSample(samples, stacks, std::move(dropped));
+    ProfileCapturedSample retired; retired.retired = true;
+    storeProfileSample(samples, stacks, std::move(retired));
+    check(stacks.entries.empty() && !samples[0].stack && !samples[1].stack,
+        "dropped and retirement records need no stack entry");
+}
+Profile referenceProfile(const std::deque<SyntheticSample>& samples, const ProfileSymbols& symbols, double begin, double end) {
+    Profile out;
+    out.seconds = std::max(0.0, end - begin);
+    std::map<uintptr_t, ProfileFunction> functions;
+    using EdgeKey = std::pair<uintptr_t, uintptr_t>; // Caller, callee function starts.
+    std::map<EdgeKey, ProfileEdge> edges;
+    std::map<uint64_t, ProfileNode> nodes;
+    std::map<std::string, ProfileClass> classes;
+    std::map<std::string, std::set<uint64_t>> instances;
+    std::set<uint64_t> retired;
+    // Death after a selected subwindow still determines current liveness.
+    for (const auto& sample : samples) if (sample.retired) retired.insert(sample.id);
+    for (const auto& sample : samples) {
+        if (sample.retired || sample.time < begin || sample.time > end) continue;
+        if (sample.dropped) { ++out.dropped; continue; }
+        ++out.samples;
+        if (sample.truncated) ++out.truncated;
+        std::set<uintptr_t> seen;
+        std::set<EdgeKey> seenEdges;
+        for (size_t i = 0; i < sample.frames.size(); ++i) {
+            const auto& frame = symbols.functions[sample.frames[i]];
+            auto [it, added] = functions.try_emplace(frame.address, frame);
+            auto& fn = it->second;
+            if (added) fn.self = fn.total = 0;
+            if (i == 0) ++fn.self;
+            if (seen.insert(frame.address).second) ++fn.total;
+            if (i + 1 < sample.frames.size()) {
+                const auto& caller = symbols.functions[sample.frames[i + 1]];
+                const EdgeKey key{caller.address, frame.address};
+                if (seenEdges.insert(key).second) {
+                    auto [edge, inserted] = edges.try_emplace(key,
+                        ProfileEdge{caller.name, frame.name, caller.address, frame.address, 0});
+                    ++edge->second.samples;
+                }
+            }
+        }
+        if (sample.type == ProfileSymbols::noType) continue; // Includes GpuWait with no current Node.
+        const auto& type = symbols.types[sample.type];
+        const auto phase = static_cast<size_t>(sample.phase);
+        auto& cls = classes[type];
+        cls.type = type;
+        ++cls.samples;
+        ++cls.byPhase[phase];
+        instances[type].insert(sample.id);
+        if (retired.contains(sample.id)) continue; // Fold into class only.
+        auto& node = nodes[sample.id];
+        node.id = sample.id;
+        node.type = type;
+        ++node.samples;
+        ++node.byPhase[phase];
+    }
+    for (auto& [address, fn] : functions) out.functions.push_back(std::move(fn));
+    for (auto& [key, edge] : edges) out.edges.push_back(std::move(edge));
+    for (auto& [id, node] : nodes) out.nodes.push_back(std::move(node));
+    for (auto& [type, cls] : classes) {
+        cls.instances = instances[type].size();
+        out.classes.push_back(std::move(cls));
+    }
+    std::stable_sort(out.functions.begin(), out.functions.end(), [](const auto& a, const auto& b) {
+        return a.self != b.self ? a.self > b.self : a.total > b.total;
+    });
+    std::stable_sort(out.edges.begin(), out.edges.end(), [](const auto& a, const auto& b) {
+        if (a.samples != b.samples) return a.samples > b.samples;
+        if (a.caller != b.caller) return a.caller < b.caller;
+        return a.callee < b.callee;
+    });
+    std::stable_sort(out.nodes.begin(), out.nodes.end(), [](const auto& a, const auto& b) { return a.samples > b.samples; });
+    std::stable_sort(out.classes.begin(), out.classes.end(), [](const auto& a, const auto& b) { return a.samples > b.samples; });
+    return out;
+}
+Json referenceTree(const std::deque<SyntheticSample>& samples, const ProfileSymbols& symbols,
+    double begin, double end, uint64_t minSamples) {
+    struct TreeNode {
+        const ProfileFunction* function = nullptr;
+        uint64_t samples = 0, self = 0;
+        std::map<uintptr_t, TreeNode> children;
+    };
+    TreeNode root;
+    // Match the first retained occurrence used for names/modules by aggregateProfile.
+    std::map<uintptr_t, const ProfileFunction*> functions;
+    for (const auto& sample : samples) {
+        if (sample.retired || sample.dropped || sample.time < begin || sample.time > end) continue;
+        for (auto index : sample.frames) {
+            const auto& function = symbols.functions[index];
+            functions.try_emplace(function.address, &function);
+        }
+        auto* node = &root;
+        for (auto it = sample.frames.rbegin(); it != sample.frames.rend(); ++it) {
+            const auto address = symbols.functions[*it].address;
+            node = &node->children[address];
+            node->function = functions.at(address);
+            ++node->samples;
+        }
+        if (!sample.frames.empty()) ++node->self;
+    }
+    auto emit = [&](auto&& emit, const TreeNode& parent) -> Json {
+        Json siblings = Json::array();
+        uint64_t otherSamples = 0, otherSelf = 0;
+        for (const auto& [address, node] : parent.children) {
+            if (node.samples < minSamples) {
+                otherSamples += node.samples;
+                otherSelf += node.self;
+                continue;
+            }
+            std::ostringstream hex; hex << "0x" << std::hex << address;
+            siblings.push_back({{"name", node.function->name}, {"module", node.function->module},
+                {"address", hex.str()}, {"samples", node.samples}, {"self", node.self},
+                {"children", emit(emit, node)}});
+        }
+        if (otherSamples) siblings.push_back({{"name", "(other)"}, {"module", ""}, {"address", "0x0"},
+            {"samples", otherSamples}, {"self", otherSelf}, {"children", Json::array()}});
+        std::sort(siblings.begin(), siblings.end(), [](const Json& a, const Json& b) {
+            if (a["samples"] != b["samples"]) return a["samples"] > b["samples"];
+            if (a["name"] != b["name"]) return a["name"] < b["name"];
+            return a["address"] < b["address"];
+        });
+        return siblings;
+    };
+    return emit(emit, root);
+}
+
+void equivalence() {
+    ProfileSymbols cache;
+    for (size_t i = 0; i < 80; ++i)
+        cache.functions.push_back({"name" + std::to_string(i), "module" + std::to_string(i % 3),
+            0x100 + (i % 37) * 16, 999, 888}); // Aliases deliberately disagree on names.
+    cache.types = {"A", "B", "A", "C"};
+    std::mt19937 rng(712345);
+    std::vector<std::vector<size_t>> paths(180);
+    for (auto& path : paths) {
+        const size_t depth = rng() % 45;
+        for (size_t j = 0; j < depth; ++j) path.push_back(rng() % 80);
+        if (path.size() > 3) path[2] = path[1]; // Recursion and repeated edges.
+    }
+    std::deque<SyntheticSample> input;
+    for (size_t i = 0; i < 4000; ++i) {
+        SyntheticSample entry;
+        entry.time = (i + 1) / 100.0;
+        entry.id = rng() % 200;
+        entry.type = rng() % 5;
+        if (entry.type == 4) entry.type = ProfileSymbols::noType;
+        entry.phase = static_cast<ProfilePhase>(rng() % 7);
+        entry.frames = paths[rng() % paths.size()];
+        entry.truncated = rng() % 9 == 0;
+        entry.dropped = rng() % 17 == 0;
+        entry.retired = rng() % 41 == 0;
+        input.push_back(std::move(entry));
+    }
+    // Include retained out-of-order records, exact endpoints, and deaths after a subwindow.
+    input[300].time = 0;
+    for (auto [begin, end] : {std::pair{0.0, 40.0}, {8.0, 29.0}, {10.0, 10.0}, {50.0, 60.0}}) {
+        SyntheticStore store(input);
+        const auto snapshot = countProfileSamples(store.samples, cache, begin, end);
+        const auto actual = aggregateProfile(snapshot), expected = referenceProfile(input, cache, begin, end);
+        check(profileToJson(actual, true, 100000).dump() == profileToJson(expected, true, 100000).dump(),
+            "fixed-seed weighted read equals per-sample reference for all flat rows, counts and order");
+        for (uint64_t min : {1, 2, 5, 20})
+            check(profileCallTree(snapshot, min).dump() == referenceTree(input, cache, begin, end, min).dump(),
+                "fixed-seed weighted tree equals per-sample reference including canonical names and folding");
+        check(profileToJson(actual, true, 3).dump() == profileToJson(expected, true, 3).dump(),
+            "fixed-seed reference also preserves topN and schema");
+    }
+    // A reader's callback must be able to reacquire the store lock.
+    readProfile(0, [](const ProfileReadSnapshot&) { resetProfiling(); });
+    check(true, "read visitor runs after releasing the store lock");
 }
 void samplingIntervals() {
     constexpr double base = 0.01;
@@ -59,8 +290,8 @@ void samplingIntervals() {
     check(reproducible, "same interval seed reproduces sequence including zero seed");
     check(different, "different interval seeds produce different sequences");
 }
-ProfileSample sample(double time, uint64_t id, const char* type, ProfilePhase phase) {
-    ProfileSample entry;
+SyntheticSample sample(double time, uint64_t id, const char* type, ProfilePhase phase) {
+    SyntheticSample entry;
     entry.time = time; entry.id = id; entry.type = ProfileSymbols::noType;
     // Synthetic classes have independent names, unlike the real RTTI cache.
     if (*type) { entry.type = symbols.types.size(); symbols.types.push_back(type); }
@@ -187,12 +418,12 @@ void linkRegister() {
     // Exercise the actual cache's return-PC adjustment and inclusive accounting.
     stack = capture(0x1300, begin);
     ProfileSymbols cache;
-    ProfileSample entry;
+    SyntheticSample entry;
     auto resolve = [](uintptr_t pc) { return ProfileFunction{"fn", "app", pc, 0, 0}; };
     for (size_t i = 0; i < stack.count; ++i)
         entry.frames.push_back(cache.function(stack.addresses[i], i != 0, resolve));
     dropProfileLinkRegister(entry, stack, cache);
-    const auto out = aggregateProfile({entry}, cache, 0, 1);
+    const auto out = readSyntheticProfile({entry}, cache, 0, 1);
     check(out.functions.size() == 3 && out.functions[0].self == 1 &&
           out.functions[2].address == 0x12ff && out.functions[2].self == 0 && out.functions[2].total == 1,
           "inserted LR contributes leaf samples to the caller total via pc minus one");
@@ -202,7 +433,7 @@ void linkRegister() {
     // still share a function start.
     const std::array<uintptr_t, 3> starts{0x1100, 0x1200, 0x1300};
     auto symbolizeStack = [&](const ProfileStack& raw) {
-        ProfileSample s;
+        SyntheticSample s;
         for (size_t i = 0; i < raw.count; ++i)
             s.frames.push_back(cache.function(raw.addresses[i], i != 0, [&](uintptr_t pc) {
                 return nameProfileFunction(pc, "app", 0x1000, "fn", 0, false, starts);
@@ -215,7 +446,7 @@ void linkRegister() {
     for (uintptr_t lr : {0x1110, 0x1200}) { // Includes a return at the next function boundary.
         stack = capture(lr, begin);
         entry = symbolizeStack(stack);
-        const auto filtered = aggregateProfile({entry, entry, entry}, cache, 0, 1);
+        const auto filtered = readSyntheticProfile({entry, entry, entry}, cache, 0, 1);
         check(entry.frames.size() == 2 && filtered.functions.size() == 2 &&
               filtered.functions[0].address == 0x1100 && filtered.functions[0].self == 3 &&
               filtered.functions[0].total == 3 && filtered.edges.size() == 1 &&
@@ -225,7 +456,7 @@ void linkRegister() {
     }
     stack = capture(0x1304, begin);
     entry = symbolizeStack(stack);
-    const auto leaf = aggregateProfile({entry}, cache, 0, 1);
+    const auto leaf = readSyntheticProfile({entry}, cache, 0, 1);
     check(entry.frames.size() == 3 && leaf.edges.size() == 2 &&
           leaf.edges[0].callerAddress == 0x1200 && leaf.edges[0].calleeAddress == 0x1300 &&
           leaf.edges[1].callerAddress == 0x1300 && leaf.edges[1].calleeAddress == 0x1100,
@@ -238,7 +469,7 @@ void linkRegister() {
     stack.addresses[stack.count++] = 0x1100;
     walkProfileStack(stack, recursiveBegin, recursiveBegin, recursiveBegin + sizeof(recursive));
     entry = symbolizeStack(stack);
-    const auto recursion = aggregateProfile({entry, entry, entry}, cache, 0, 1);
+    const auto recursion = readSyntheticProfile({entry, entry, entry}, cache, 0, 1);
     check(stack.lrSlot >= stack.count && entry.frames.size() == 3 && recursion.functions.size() == 1 &&
           recursion.functions[0].self == 3 && recursion.functions[0].total == 3 &&
           recursion.edges.size() == 1 && recursion.edges[0].callerAddress == 0x1100 &&
@@ -267,17 +498,17 @@ void offsetNames() {
           "invalid or out-of-image symbol address falls back without unsigned offset wrap");
     ProfileSymbols cache;
     auto resolve = [&](uintptr_t pc) { return nameProfileFunction(pc, module, 0, "tan", 0xdb8, false); };
-    ProfileSample one, two;
+    SyntheticSample one, two;
     one.frames = {cache.function(0x108c, false, resolve)};
     two.frames = {cache.function(0x10ac, false, resolve)};
-    const auto out = aggregateProfile({one, two}, cache, 0, 1);
+    const auto out = readSyntheticProfile({one, two}, cache, 0, 1);
     check(out.functions.size() == 1 && out.functions[0].self == 2 && out.functions[0].total == 2,
           "missing-table fallback never produces per-PC rows");
     const auto unnamed = [&](uintptr_t pc) { return nameProfileFunction(pc, module, 0x1000, "", 0, false); };
     cache = {};
     one.frames = {cache.function(0x108c, false, unnamed)};
     two.frames = {cache.function(0x10ac, false, unnamed)};
-    check(aggregateProfile({one, two}, cache, 0, 1).functions.size() == 1,
+    check(readSyntheticProfile({one, two}, cache, 0, 1).functions.size() == 1,
           "unnamed fallback never produces per-PC rows");
 }
 void functionStarts() {
@@ -307,18 +538,18 @@ void functionStarts() {
           "sin probe PCs near tan share their actual unexported function start");
     ProfileSymbols cache;
     auto entry = [&](uintptr_t pc, bool caller = false) {
-        ProfileSample s;
+        SyntheticSample s;
         s.frames = {cache.function(pc, caller, resolve)};
         return s;
     };
     auto a = entry(0x1114), b = entry(0x1128), c = entry(0x1140, true);
-    auto out = aggregateProfile({a, b, c}, cache, 0, 1);
+    auto out = readSyntheticProfile({a, b, c}, cache, 0, 1);
     check(out.functions.size() == 1 && out.functions[0].self == 3 && out.functions[0].total == 3,
           "several PCs in one function aggregate to one row, including adjusted return PCs");
     auto d = entry(0x1140), e = entry(0x117f);
     // A libm leaf and multiple/recursive PCs in its caller count once in total.
     d.frames.push_back(a.frames[0]); d.frames.push_back(b.frames[0]);
-    out = aggregateProfile({a, b, c, d, e}, cache, 0, 1);
+    out = readSyntheticProfile({a, b, c, d, e}, cache, 0, 1);
     check(out.functions.size() == 2 && out.functions[0].address == 0x1100 && out.functions[0].self == 3 &&
           out.functions[0].total == 4 && out.functions[1].address == 0x1140 && out.functions[1].self == 2,
           "two adjacent functions retain two rows; one caller row includes leaf samples only once");
@@ -328,10 +559,10 @@ void functionStarts() {
         const auto table = parseProfileFunctionStarts(data, fileOffset, offset, size, begin, end);
         ProfileSymbols fallback;
         auto name = [&](uintptr_t pc) { return nameProfileFunction(pc, module, 0x1000, "sin", 0x1100, false, table); };
-        ProfileSample x, y;
+        SyntheticSample x, y;
         x.frames = {fallback.function(0x1114, false, name)};
         y.frames = {fallback.function(0x1128, false, name)};
-        const auto result = aggregateProfile({x, y}, fallback, 0, 1);
+        const auto result = readSyntheticProfile({x, y}, fallback, 0, 1);
         return table.empty() && result.functions.size() == 1 && result.functions[0].name == "sin" &&
             result.functions[0].address == 0x1100 && result.functions[0].self == 2;
     };
@@ -370,13 +601,13 @@ void callEdges() {
             pc < 0x200 ? 0x100 : pc < 0x300 ? 0x200 : 0x300, false, starts);
     };
     auto capture = [&](std::initializer_list<uintptr_t> pcs) {
-        ProfileSample entry;
+        SyntheticSample entry;
         entry.time = 1;
         for (auto pc : pcs) entry.frames.push_back(cache.function(pc, !entry.frames.empty(), resolve));
         return entry;
     };
     auto chain = capture({0x310, 0x211, 0x111}); // Leaf-first: main -> a -> b.
-    auto out = aggregateProfile({chain}, cache, 0, 2);
+    auto out = readSyntheticProfile({chain}, cache, 0, 2);
     check(out.edges.size() == 2 && out.edges[0].caller == "a" && out.edges[0].callee == "b" &&
           out.edges[1].caller == "main" && out.edges[1].callee == "a" &&
           out.edges[0].samples == 1 && out.edges[1].samples == 1,
@@ -385,31 +616,31 @@ void callEdges() {
           out.edges[1].callerAddress == 0x100,
           "edges reuse function-start keys and function row names");
     auto recursive = capture({0x210, 0x221, 0x231});
-    out = aggregateProfile({recursive}, cache, 0, 2);
+    out = readSyntheticProfile({recursive}, cache, 0, 2);
     check(out.edges.size() == 1 && out.edges[0].caller == "a" && out.edges[0].callee == "a" &&
           out.edges[0].samples == 1, "a -> a -> a counts its self-edge once per sample across distinct PCs");
     auto repeated = capture({0x310, 0x211, 0x311, 0x211});
-    out = aggregateProfile({repeated, repeated}, cache, 0, 2);
+    out = readSyntheticProfile({repeated, repeated}, cache, 0, 2);
     check(out.edges.size() == 2 && out.edges[0].samples == 2 && out.edges[1].samples == 2,
           "repeated non-self pair is deduplicated within each sample and counts two across samples");
     const int before = resolutions;
-    out = aggregateProfile({chain, recursive, chain}, cache, 0, 2);
+    out = readSyntheticProfile({chain, recursive, chain}, cache, 0, 2);
     check(out.edges.size() == 3 && out.edges[0].caller == "a" && out.edges[0].callee == "b" &&
           out.edges[1].caller == "main" && out.edges[2].callee == "a" &&
           out.edges[0].samples == 2 && out.edges[1].samples == 2 && out.edges[2].samples == 1,
           "edge sort uses samples descending before caller name");
-    out = aggregateProfile({chain, recursive}, cache, 0, 2);
+    out = readSyntheticProfile({chain, recursive}, cache, 0, 2);
     check(out.edges[0].caller == "a" && out.edges[0].callee == "a" && out.edges[1].callee == "b" &&
           out.edges[2].caller == "main", "equal edge counts sort by caller then callee name");
     check(resolutions == before, "edge aggregation does not symbolize frames again");
     auto dropped = chain; dropped.dropped = true;
     auto retired = chain; retired.retired = true;
     auto expired = chain; expired.time = -1;
-    check(aggregateProfile({dropped, retired, expired}, cache, 0, 2).edges.empty(),
+    check(readSyntheticProfile({dropped, retired, expired}, cache, 0, 2).edges.empty(),
           "edges exclude dropped, retirement and out-of-window records");
-    ProfileSample empty;
+    SyntheticSample empty;
     auto leaf = capture({0x310});
-    check(aggregateProfile({empty, leaf}, cache, 0, 2).edges.empty(),
+    check(readSyntheticProfile({empty, leaf}, cache, 0, 2).edges.empty(),
           "empty and single-frame samples have no edges");
 }
 void callTrees() {
@@ -418,10 +649,10 @@ void callTrees() {
         {"b", "app", 0x300, 0, 0}, {"b", "app", 0x400, 0, 0},
         {"alias", "wrong", 0x300, 0, 0}};
     auto sample = [](std::initializer_list<size_t> frames) {
-        ProfileSample s; s.time = 1; s.frames = frames; return s;
+        SyntheticSample s; s.time = 1; s.frames = frames; return s;
     };
-    auto tree = [&](const std::deque<ProfileSample>& samples, uint64_t min = 1) {
-        return profileCallTree(samples, cache, 0, 2, min);
+    auto tree = [&](const std::deque<SyntheticSample>& samples, uint64_t min = 1) {
+        return syntheticTree(samples, cache, 0, 2, min);
     };
     const auto chain = sample({2, 1, 0});
     auto out = tree({chain, chain});
@@ -443,7 +674,7 @@ void callTrees() {
           out[0]["children"][0]["name"] == "a" && out[0]["children"][0]["self"] == 0 &&
           out[0]["children"][0]["children"][0]["name"] == "a" &&
           out[0]["children"][0]["children"][0]["self"] == 1, "recursion remains nested");
-    const std::deque<ProfileSample> rare{chain, sample({3, 1, 0}), sample({2}), sample({1, 3})};
+    const std::deque<SyntheticSample> rare{chain, sample({3, 1, 0}), sample({2}), sample({1, 3})};
     out = tree(rare, 2);
     check(out.size() == 2 && out[0]["name"] == "(other)" && out[0]["samples"] == 2 &&
           out[0]["self"] == 1 && out[0]["address"] == "0x0" && out[0]["module"] == "" &&
@@ -461,13 +692,13 @@ void callTrees() {
     auto old = chain; old.time = -1;
     auto future = chain; future.time = 3;
     check(tree({dropped, retired, old, future, sample({})}).empty(), "tree filters records exactly as aggregation does");
-    check(profileCallTree({chain}, cache, 1, 1, 1).size() == 1, "tree includes both window boundaries");
-    ProfileSample deep; deep.time = 1; deep.frames.assign(256, 1);
+    check(syntheticTree({chain}, cache, 1, 1, 1).size() == 1, "tree includes both window boundaries");
+    SyntheticSample deep; deep.time = 1; deep.frames.assign(256, 1);
     auto nested = tree({deep});
     int depth = 0;
     while (!nested.empty()) { ++depth; nested = nested[0]["children"].get<Json>(); }
     check(depth == 256, "tree retains all 256 captured frames");
-    const auto flat = profileToJson(aggregateProfile({chain}, cache, 0, 2), true, 1);
+    const auto flat = profileToJson(readSyntheticProfile({chain}, cache, 0, 2), true, 1);
     check(!flat.contains("callTree") && tree({chain})[0]["children"][0]["children"].size() == 1,
           "flat JSON has no callTree and topN does not limit tree");
     check(readProfileToJson(0, false, 20, false, 2).dump() == profileToJson(getProfile(), false, 20).dump(),
@@ -550,7 +781,7 @@ void cachingAndOrder() {
     symbols.functions.push_back({"third", "app", 300, 0, 0});
     symbols.functions.push_back({"busy", "app", 400, 0, 0});
     a.frames.push_back(extra); b.frames = {extra + 1, extra, a.frames[0]}; c.frames = b.frames;
-    const auto out = aggregateProfile({a, b, c}, symbols, 0, 4);
+    const auto out = readSyntheticProfile({a, b, c}, symbols, 0, 4);
     check(out.functions.size() == 4 && out.functions[0].address == 400 && out.functions[1].address == 100 &&
           out.functions[2].address == 300 && out.functions[3].address == 200,
           "functions sort by self descending with total descending for ties");
@@ -558,22 +789,22 @@ void cachingAndOrder() {
           "nodes and classes sort by samples descending");
 }
 void expiry() {
-    ProfileSample death; death.time = 6; death.id = 42; death.retired = true;
+    SyntheticSample death; death.time = 6; death.id = 42; death.retired = true;
     auto earlier = sample(5.9, 42, "Particle", ProfilePhase::Update);
     earlier.truncated = true;
     auto staleDeath = death; staleDeath.time = 5.9; staleDeath.id = 7;
-    ProfileSample dropped; dropped.time = 6.2; dropped.dropped = true;
+    SyntheticSample dropped; dropped.time = 6.2; dropped.dropped = true;
     auto staleDropped = dropped; staleDropped.time = 5.9;
-    std::deque<ProfileSample> entries{
+    std::deque<SyntheticSample> entries{
         sample(1, 42, "Particle", ProfilePhase::Setup), death, earlier, staleDeath, staleDropped,
         sample(6.1, 43, "Emitter", ProfilePhase::Draw), dropped,
         sample(7, 43, "Emitter", ProfilePhase::Update)};
-    expireProfileSamples(entries, 6);
+    expireSyntheticSamples(entries, 6);
     check(entries.size() == 7 && entries.front().retired && entries.front().time == 6,
           "front expiry removes expired samples and retains the exact cutoff");
     check(entries[1].time == 5.9 && entries[2].retired && entries[3].dropped,
           "expiry stops at the first non-expired record, retaining older records behind it");
-    const auto result = aggregateProfile(entries, symbols, 6, 6.5);
+    const auto result = readSyntheticProfile(entries, symbols, 6, 6.5);
     check(result.samples == 1 && result.dropped == 1 && result.truncated == 0,
           "out-of-order retention gives full-scan quality counts for the query window");
     check(result.functions.size() == 2 && result.functions[0].self == 1 && result.functions[0].total == 1 &&
@@ -588,7 +819,7 @@ void expiry() {
           "stale captures and retirements leave the expected full-scan node and class counts");
 }
 void aggregation() {
-    std::deque<ProfileSample> entries{
+    std::deque<SyntheticSample> entries{
         sample(1, 0, "Particle", ProfilePhase::Setup),
         sample(2, 0, "Particle", ProfilePhase::Update),
         sample(3, 42, "Particle", ProfilePhase::Draw),
@@ -597,9 +828,9 @@ void aggregation() {
     entries[2].truncated = true;
     auto wait = sample(6, 0, "", ProfilePhase::GpuWait);
     entries.push_back(wait);
-    ProfileSample dropped; dropped.time = 7; dropped.dropped = true;
+    SyntheticSample dropped; dropped.time = 7; dropped.dropped = true;
     entries.push_back(dropped);
-    auto result = aggregateProfile(entries, symbols, 0, 7);
+    auto result = readSyntheticProfile(entries, symbols, 0, 7);
     check(result.samples == 6 && result.dropped == 1 && result.truncated == 1, "sample quality counters");
     check(result.functions.size() == 2 && result.functions[0].self == 6 && result.functions[0].total == 6 &&
           result.functions[1].self == 0 && result.functions[1].total == 6, "recursive functions total once per sample");
@@ -611,33 +842,35 @@ void aggregation() {
           result.nodes[1].byPhase[static_cast<size_t>(ProfilePhase::Draw)] == 1 &&
           result.nodes[1].byPhase[static_cast<size_t>(ProfilePhase::Event)] == 1 &&
           result.classes[1].byPhase[static_cast<size_t>(ProfilePhase::Cleanup)] == 1, "per-phase counts");
-    ProfileSample death; death.time = 8; death.id = 42; death.retired = true;
+    SyntheticSample death; death.time = 8; death.id = 42; death.retired = true;
     entries.push_back(death);
-    result = aggregateProfile(entries, symbols, 0, 7);
+    result = readSyntheticProfile(entries, symbols, 0, 7);
     check(result.nodes.size() == 2 && result.classes[0].samples == 4 && result.classes[0].instances == 2,
           "dead instance folds into class even when death is outside selected subwindow");
-    result = aggregateProfile(entries, symbols, 4, 7);
+    result = readSyntheticProfile(entries, symbols, 4, 7);
     check(result.samples == 3 && result.nodes.size() == 1 && result.classes[1].samples == 1,
           "trailing query selects samples without reviving dead instances");
-    expireProfileSamples(entries, 6);
+    expireSyntheticSamples(entries, 6);
     check(entries.size() == 3 && entries.front().time == 6,
           "window expiry removes the expired prefix before aggregation");
-    result = aggregateProfile(entries, symbols, 6, 9);
+    result = readSyntheticProfile(entries, symbols, 6, 9);
     check(result.samples == 1 && result.dropped == 1 && result.nodes.empty() && result.classes.empty(),
           "window expiry removes instance and class rows at exact synthetic times");
-    auto gpu = aggregateProfile({sample(1, 99, "App", ProfilePhase::GpuWait)}, symbols, 0, 2);
+    auto gpu = readSyntheticProfile({sample(1, 99, "App", ProfilePhase::GpuWait)}, symbols, 0, 2);
     check(gpu.nodes[0].byPhase[static_cast<size_t>(ProfilePhase::GpuWait)] == 1 &&
           gpu.classes[0].byPhase[static_cast<size_t>(ProfilePhase::GpuWait)] == 1,
           "GPU wait phase reaches instance and class results");
-    auto idle = aggregateProfile({sample(1, 99, "App", ProfilePhase::None)}, symbols, 0, 2);
+    auto idle = readSyntheticProfile({sample(1, 99, "App", ProfilePhase::None)}, symbols, 0, 2);
     check(idle.classes[0].byPhase[static_cast<size_t>(ProfilePhase::None)] == 1, "None phase indexes the final counter");
-    expireProfileSamples(entries, 9);
+    expireSyntheticSamples(entries, 9);
     check(entries.empty(), "retirement records expire with the window");
 }
 } // namespace
 
 TC_CORE_TEST_MAIN() {
     measurementStats();
+    interning();
+    equivalence();
     samplingIntervals();
     scopes();
     treeDispatch();

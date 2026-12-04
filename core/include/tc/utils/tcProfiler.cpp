@@ -163,13 +163,42 @@ ProfileFunction nameProfileFunction(uintptr_t lookup, const std::string& module,
     return result;
 }
 
-size_t profileSampleStorageBytes(const std::deque<ProfileSample>& samples) noexcept {
+bool ProfileStackEqual::operator()(const ProfileStackEntry& a, const ProfileStackEntry& b) const noexcept {
+    return a.truncated == b.truncated && a.frames == b.frames;
+}
+bool ProfileStackEqual::operator()(const ProfileStackEntry& a, const ProfileStackKey& b) const noexcept {
+    return a.truncated == b.truncated && std::equal(a.frames.begin(), a.frames.end(), b.frames.begin(), b.frames.end());
+}
+const ProfileStackEntry* ProfileStacks::intern(std::vector<size_t>&& frames, bool truncated) {
+    // Compute the sequence hash once. Rehash/erase use the cached hash.
+    size_t hash = truncated;
+    for (size_t frame : frames) hash ^= frame + size_t(0x9e3779b9) + (hash << 6) + (hash >> 2);
+    const ProfileStackKey key{frames, truncated, hash};
+    if (auto found = entries.find(key); found != entries.end()) {
+        ++found->references;
+        return &*found;
+    }
+    return &*entries.insert(ProfileStackEntry{std::move(frames), truncated, hash, 1}).first;
+}
+void ProfileStacks::release(const ProfileStackEntry* entry) noexcept {
+    if (entry && --entry->references == 0) entries.erase(*entry);
+}
+void storeProfileSample(std::deque<ProfileSample>& samples, ProfileStacks& stacks, ProfileCapturedSample&& sample) {
+    const auto* entry = sample.retired || sample.dropped ? nullptr : stacks.intern(std::move(sample.frames), sample.truncated);
+    sample.stack = entry;
+    try { samples.push_back(static_cast<const ProfileSample&>(sample)); }
+    catch (...) { stacks.release(entry); throw; }
+}
+size_t profileSampleStorageBytes(const std::deque<ProfileSample>& samples, const ProfileStacks& stacks) noexcept {
     size_t bytes = samples.size() * sizeof(ProfileSample);
-    for (const auto& sample : samples) bytes += sample.frames.capacity() * sizeof(size_t);
+    // A default empty unordered_set may report one sentinel bucket without allocation.
+    if (stacks.entries.bucket_count() > 1) bytes += stacks.entries.bucket_count() * sizeof(void*);
+    for (const auto& entry : stacks.entries)
+        bytes += sizeof(ProfileStackEntry) + entry.frames.capacity() * sizeof(size_t);
     return bytes;
 }
 
-void dropProfileLinkRegister(ProfileSample& sample, const ProfileStack& stack, const ProfileSymbols& symbols) {
+void dropProfileLinkRegister(ProfileCapturedSample& sample, const ProfileStack& stack, const ProfileSymbols& symbols) {
     // Only the inserted LR is suspect; repeated FP frames represent real recursion.
     // Use the same function-start key as aggregateProfile, not cache indices or names.
     if (stack.lrSlot > 0 && stack.lrSlot < sample.frames.size() &&
@@ -178,49 +207,46 @@ void dropProfileLinkRegister(ProfileSample& sample, const ProfileStack& stack, c
         sample.frames.erase(sample.frames.begin() + stack.lrSlot);
 }
 
-void expireProfileSamples(std::deque<ProfileSample>& samples, double cutoff) {
-    // A retirement can precede an earlier capture; briefly retaining it is harmless:
-    // aggregation filters capture times, and stale retirements only mark already-dead IDs.
-    while (!samples.empty() && samples.front().time < cutoff) samples.pop_front();
+void expireProfileSamples(std::deque<ProfileSample>& samples, ProfileStacks& stacks, double cutoff) {
+    // Retirement/capture interleaving keeps the existing front-only expiry rule.
+    while (!samples.empty() && samples.front().time < cutoff) {
+        stacks.release(samples.front().stack);
+        samples.pop_front();
+    }
 }
 
-Profile aggregateProfile(const std::deque<ProfileSample>& samples, const ProfileSymbols& symbols, double begin, double end) {
-    Profile out;
+void clearProfileSamples(std::deque<ProfileSample>& samples, ProfileStacks& stacks) {
+    samples.clear();
+    stacks = {};
+}
+
+ProfileReadSnapshot countProfileSamples(const std::deque<ProfileSample>& samples,
+    const ProfileSymbols& symbols, double begin, double end) {
+    ProfileReadSnapshot snapshot;
+    auto& out = snapshot.profile;
     out.seconds = std::max(0.0, end - begin);
-    std::map<uintptr_t, ProfileFunction> functions;
-    using EdgeKey = std::pair<uintptr_t, uintptr_t>; // Caller, callee function starts.
-    std::map<EdgeKey, ProfileEdge> edges;
-    std::map<uint64_t, ProfileNode> nodes;
-    std::map<std::string, ProfileClass> classes;
-    std::map<std::string, std::set<uint64_t>> instances;
-    std::set<uint64_t> retired;
-    // Death after a selected subwindow still determines current liveness.
-    for (const auto& sample : samples) if (sample.retired) retired.insert(sample.id);
+    std::unordered_map<const ProfileStackEntry*, size_t> stackIndices;
+    std::vector<const ProfileStackEntry*> selected;
+    std::unordered_map<uint64_t, ProfileNode> nodes;
+    std::unordered_map<std::string, ProfileClass> classes;
+    std::unordered_map<std::string, std::unordered_set<uint64_t>> instances;
+    std::unordered_set<uint64_t> retired;
+    // One pass also collects deaths outside the selected subwindow.
     for (const auto& sample : samples) {
-        if (sample.retired || sample.time < begin || sample.time > end) continue;
+        if (sample.retired) { retired.insert(sample.id); continue; }
+        if (sample.time < begin || sample.time > end) continue;
         if (sample.dropped) { ++out.dropped; continue; }
         ++out.samples;
-        if (sample.truncated) ++out.truncated;
-        std::set<uintptr_t> seen;
-        std::set<EdgeKey> seenEdges;
-        for (size_t i = 0; i < sample.frames.size(); ++i) {
-            const auto& frame = symbols.functions[sample.frames[i]];
-            auto [it, added] = functions.try_emplace(frame.address, frame);
-            auto& fn = it->second;
-            if (added) fn.self = fn.total = 0;
-            if (i == 0) ++fn.self;
-            if (seen.insert(frame.address).second) ++fn.total;
-            if (i + 1 < sample.frames.size()) {
-                const auto& caller = symbols.functions[sample.frames[i + 1]];
-                const EdgeKey key{caller.address, frame.address};
-                if (seenEdges.insert(key).second) {
-                    auto [edge, inserted] = edges.try_emplace(key,
-                        ProfileEdge{caller.name, frame.name, caller.address, frame.address, 0});
-                    ++edge->second.samples;
-                }
+        if (sample.stack) {
+            if (sample.stack->truncated) ++out.truncated;
+            auto [it, added] = stackIndices.try_emplace(sample.stack, snapshot.stacks.size());
+            if (added) {
+                selected.push_back(sample.stack);
+                snapshot.stacks.push_back({{}, 0});
             }
+            ++snapshot.stacks[it->second].samples;
         }
-        if (sample.type == ProfileSymbols::noType) continue; // Includes GpuWait with no current Node.
+        if (sample.type == ProfileSymbols::noType) continue;
         const auto& type = symbols.types[sample.type];
         const auto phase = static_cast<size_t>(sample.phase);
         auto& cls = classes[type];
@@ -228,20 +254,58 @@ Profile aggregateProfile(const std::deque<ProfileSample>& samples, const Profile
         ++cls.samples;
         ++cls.byPhase[phase];
         instances[type].insert(sample.id);
-        if (retired.contains(sample.id)) continue; // Fold into class only.
         auto& node = nodes[sample.id];
         node.id = sample.id;
         node.type = type;
         ++node.samples;
         ++node.byPhase[phase];
     }
-    for (auto& [address, fn] : functions) out.functions.push_back(std::move(fn));
-    for (auto& [key, edge] : edges) out.edges.push_back(std::move(edge));
-    for (auto& [id, node] : nodes) out.nodes.push_back(std::move(node));
+    for (auto& [id, node] : nodes) if (!retired.contains(id)) out.nodes.push_back(std::move(node));
     for (auto& [type, cls] : classes) {
         cls.instances = instances[type].size();
         out.classes.push_back(std::move(cls));
     }
+    std::unordered_map<size_t, size_t> symbolIndices;
+    for (size_t i = 0; i < selected.size(); ++i) {
+        auto& frames = snapshot.stacks[i].frames;
+        frames.reserve(selected[i]->frames.size());
+        for (size_t index : selected[i]->frames) {
+            auto [it, added] = symbolIndices.try_emplace(index, snapshot.functions.size());
+            if (added) snapshot.functions.push_back(symbols.functions[index]);
+            frames.push_back(it->second);
+        }
+    }
+    return snapshot;
+}
+
+Profile aggregateProfile(const ProfileReadSnapshot& snapshot) {
+    Profile out = snapshot.profile;
+    std::map<uintptr_t, ProfileFunction> functions;
+    using EdgeKey = std::pair<uintptr_t, uintptr_t>;
+    std::map<EdgeKey, ProfileEdge> edges;
+    for (const auto& stack : snapshot.stacks) {
+        std::set<uintptr_t> seen;
+        std::set<EdgeKey> seenEdges;
+        for (size_t i = 0; i < stack.frames.size(); ++i) {
+            const auto& frame = snapshot.functions[stack.frames[i]];
+            auto [it, added] = functions.try_emplace(frame.address, frame);
+            auto& fn = it->second;
+            if (added) fn.self = fn.total = 0;
+            if (i == 0) fn.self += stack.samples;
+            if (seen.insert(frame.address).second) fn.total += stack.samples;
+            if (i + 1 < stack.frames.size()) {
+                const auto& caller = snapshot.functions[stack.frames[i + 1]];
+                const EdgeKey key{caller.address, frame.address};
+                if (seenEdges.insert(key).second) {
+                    auto [edge, inserted] = edges.try_emplace(key,
+                        ProfileEdge{caller.name, frame.name, caller.address, frame.address, 0});
+                    edge->second.samples += stack.samples;
+                }
+            }
+        }
+    }
+    for (auto& [address, fn] : functions) out.functions.push_back(std::move(fn));
+    for (auto& [key, edge] : edges) out.edges.push_back(std::move(edge));
     std::stable_sort(out.functions.begin(), out.functions.end(), [](const auto& a, const auto& b) {
         return a.self != b.self ? a.self > b.self : a.total > b.total;
     });
@@ -250,10 +314,17 @@ Profile aggregateProfile(const std::deque<ProfileSample>& samples, const Profile
         if (a.caller != b.caller) return a.caller < b.caller;
         return a.callee < b.callee;
     });
+    // Restore the old maps' iteration order before the stable frequency sort.
+    std::sort(out.nodes.begin(), out.nodes.end(), [](const auto& a, const auto& b) { return a.id < b.id; });
+    std::sort(out.classes.begin(), out.classes.end(), [](const auto& a, const auto& b) { return a.type < b.type; });
     std::stable_sort(out.nodes.begin(), out.nodes.end(), [](const auto& a, const auto& b) { return a.samples > b.samples; });
     std::stable_sort(out.classes.begin(), out.classes.end(), [](const auto& a, const auto& b) { return a.samples > b.samples; });
     return out;
 }
+Profile aggregateProfile(const std::deque<ProfileSample>& samples, const ProfileSymbols& symbols, double begin, double end) {
+    return aggregateProfile(countProfileSamples(samples, symbols, begin, end));
+}
+
 } // namespace internal
 
 namespace {
@@ -271,6 +342,7 @@ struct ProfilerState {
     std::condition_variable wake;
     std::thread worker;
     std::deque<internal::ProfileSample> samples;
+    internal::ProfileStacks stacks; // Same mutex and lifetime as retained samples.
     internal::ProfileStats stats; // Guarded by mutex; timing updated only after resume.
     internal::ProfileSymbols symbols; // Guarded by mutex, including reset.
     std::set<uint64_t> stoppedLiveIds; // Built once at stop, erased on retirement.
@@ -457,7 +529,7 @@ void sampleMainThread(ProfilerState& state) {
             std::unique_lock lock(state.mutex);
             if (state.wake.wait_until(lock, deadline, [&] { return !state.running.load(); })) break;
         }
-        internal::ProfileSample sample;
+        internal::ProfileCapturedSample sample;
         sample.time = profileNow();
         RawProfileSample raw; // Initialized before suspension, no dynamic storage.
         uint64_t suspendNs = 0;
@@ -496,16 +568,16 @@ void sampleMainThread(ProfilerState& state) {
                     sample.frames.push_back(state.symbols.function(raw.addresses[i], i != 0,
                         [&](uintptr_t lookup) { return symbolize(lookup, state); }));
                 internal::dropProfileLinkRegister(sample, raw, state.symbols);
-                state.samples.push_back(std::move(sample));
+                internal::storeProfileSample(state.samples, state.stacks, std::move(sample));
             }
-            internal::expireProfileSamples(state.samples, profileNow() - state.window);
+            internal::expireProfileSamples(state.samples, state.stacks, profileNow() - state.window);
         } catch (...) {
             try {
                 internal::ProfileSample missed;
                 missed.time = sample.time;
                 missed.dropped = true;
                 std::lock_guard lock(state.mutex);
-                internal::expireProfileSamples(state.samples, profileNow() - state.window);
+                internal::expireProfileSamples(state.samples, state.stacks, profileNow() - state.window);
                 if (missed.time >= state.started) state.samples.push_back(std::move(missed));
             } catch (...) {} // Even the failure record can run out of memory.
         }
@@ -535,10 +607,10 @@ ProfileStats getProfileStats() {
     auto& state = profiler();
     std::lock_guard lock(state.mutex);
     const double end = state.running.load() ? profileNow() : state.stopped;
-    expireProfileSamples(state.samples, end - state.window);
+    expireProfileSamples(state.samples, state.stacks, end - state.window);
     auto stats = state.stats;
     stats.retainedSamples = state.samples.size(); // Includes dropped/retirement records.
-    stats.retainedSampleBytes = profileSampleStorageBytes(state.samples);
+    stats.retainedSampleBytes = profileSampleStorageBytes(state.samples, state.stacks);
     const auto& symbols = state.symbols;
     stats.symbolBytes = symbols.functions.capacity() * sizeof(ProfileFunction)
         + symbols.types.capacity() * sizeof(std::string)
@@ -569,7 +641,7 @@ void retireProfileNode(uint64_t id) noexcept {
         sample.retired = true;
         const double cutoff = sample.time - state.window;
         state.samples.push_back(std::move(sample));
-        if (state.running.load()) expireProfileSamples(state.samples, cutoff);
+        if (state.running.load()) expireProfileSamples(state.samples, state.stacks, cutoff);
     } catch (...) {} // Node destruction must not throw.
 }
 } // namespace internal
@@ -625,7 +697,7 @@ void resetProfiling() {
     auto& state = profiler();
     std::lock_guard lock(state.mutex);
     state.stats = {};
-    state.samples.clear();
+    internal::clearProfileSamples(state.samples, state.stacks);
     state.symbols = {};
     state.stoppedLiveIds.clear();
     state.started = state.stopped = profileNow();
@@ -635,15 +707,19 @@ bool isProfiling() { return profiler().running.load(); }
 Profile getProfile(double seconds) { return internal::readProfile(seconds); }
 Profile internal::readProfile(double seconds, const ProfileFramesVisitor& visitor) {
     auto& state = profiler();
-    std::lock_guard lock(state.mutex);
-    const double end = state.running.load() ? profileNow() : state.stopped;
-    const double window = std::isfinite(seconds) && seconds > 0 ? std::min(seconds, state.window) : state.window;
-    internal::expireProfileSamples(state.samples, end - state.window);
-    const double begin = std::max(state.started, end - window);
-    auto result = internal::aggregateProfile(state.samples, state.symbols, begin, end);
-    if (visitor) visitor(state.samples, state.symbols, begin, end);
-    result.running = state.running.load();
-    result.sampleHz = state.hz;
+    ProfileReadSnapshot snapshot;
+    {
+        std::lock_guard lock(state.mutex);
+        const double end = state.running.load() ? profileNow() : state.stopped;
+        const double window = std::isfinite(seconds) && seconds > 0 ? std::min(seconds, state.window) : state.window;
+        internal::expireProfileSamples(state.samples, state.stacks, end - state.window);
+        const double begin = std::max(state.started, end - window);
+        snapshot = internal::countProfileSamples(state.samples, state.symbols, begin, end);
+        snapshot.profile.running = state.running.load();
+        snapshot.profile.sampleHz = state.hz;
+    }
+    auto result = internal::aggregateProfile(snapshot);
+    if (visitor) visitor(snapshot);
     return result;
 }
 } // namespace trussc
