@@ -1,5 +1,6 @@
 #pragma once
 #include <filesystem>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -47,6 +48,7 @@ std::string fileBoxBadge(const FileBox& box);
 std::vector<std::vector<std::string>> crossAreaFileBoxes(const IncludeGraph& graph,
     const std::vector<bool>& common);
 std::vector<bool> shortcutFileEdges(const IncludeGraph& graph, const std::vector<bool>& common);
+std::map<std::string, std::vector<std::string>> classFiles(const std::filesystem::path& projectDir);
 IncludeGraph buildIncludeGraph(const std::filesystem::path& projectDir,
     const std::filesystem::path& buildDir, const std::string& appTarget);
 }

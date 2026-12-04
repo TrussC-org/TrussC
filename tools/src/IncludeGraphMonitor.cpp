@@ -14,6 +14,7 @@ void IncludeGraphMonitor::request(const std::filesystem::path& projectDir,
     const std::filesystem::path& buildDir, const std::string& appTarget) {
     if (project_ != projectDir || build_ != buildDir || target_ != appTarget) {
         data_.graph = {};
+        data_.classes.clear();
         data_.projectDir = projectDir;
         ++data_.revision;
     }
@@ -53,11 +54,13 @@ void IncludeGraphMonitor::poll() {
         pending_ = false;
         lock.unlock();
         IncludeGraph graph;
-        try { graph = buildIncludeGraph(project, build, target); }
+        std::map<std::string, std::vector<std::string>> classes;
+        try { classes = classFiles(project); graph = buildIncludeGraph(project, build, target); }
         catch (const std::filesystem::filesystem_error&) { graph.possiblyStale = true; }
         lock.lock();
         if (generation != generation_) continue;
         data_.graph = std::move(graph);
+        data_.classes = std::move(classes);
         data_.loading = false;
         ++data_.revision;
     }

@@ -80,7 +80,7 @@ void dashedRoundedRect(ImDrawList* draw, ImVec2 a, ImVec2 b, float radius, ImU32
 
 }
 void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot* monitor,
-    const projectOps::IncludeGraph& files, bool hasBuild,
+    const projectOps::IncludeGraph& files, const std::map<std::string, std::vector<std::string>>& classFiles, bool hasBuild,
     const std::function<void(const std::string&)>& openFile,
     const std::function<void(const std::string&)>& showProfiler) {
     using namespace projectOps;
@@ -195,6 +195,21 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             b.name = node.displayName;
             b.full = node.type;
             b.framework = node.framework;
+            if (!b.framework) {
+                std::string name = node.type.empty() ? node.displayName : node.type;
+                std::string untemplated;
+                int depth = 0;
+                for (char c : name) {
+                    if (c == '<') ++depth;
+                    else if (c == '>' && depth > 0) --depth;
+                    else if (depth == 0) untemplated += c;
+                }
+                name = std::move(untemplated);
+                const auto scope = name.rfind("::");
+                if (scope != std::string::npos) name = name.substr(scope + 2);
+                const auto found = classFiles.find(name);
+                if (found != classFiles.end()) b.files = found->second;
+            }
             b.instances = node.instances;
             b.dashed = !node.framework && node.instances == 0;
             if (monitor->profile.running.value_or(false)) {
@@ -500,7 +515,10 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             if (classes && mouse.x < top.x + 25 * state.zoom && mouse.y < top.y + 28 * state.zoom) {
                 const auto& name = boxes[hovered].full;
                 if (!state.expandedClasses.erase(name)) state.expandedClasses.insert(name);
-            } else if (classes) state.selected = boxes[hovered].full;
+            } else if (classes) {
+                state.selected = boxes[hovered].full;
+                for (const auto& file : boxes[hovered].files) openFile(file);
+            }
             // Files: hovering already shows a box's links, so a click opens its files (header and
             // sources together) instead of pinning the selection.
             if (!classes && !toggledArea && !boxes[hovered].framework) {
@@ -510,12 +528,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             }
         }
     }
-    int focus = -1;
-    for (int i = 0; i < (int)boxes.size(); ++i) if (visible[i] && boxes[i].full == state.selected) focus = i;
-    if (!classes && focus < 0) {
-        for (int i = 0; i < static_cast<int>(boxes.size()); ++i) if (boxes[i].full == state.selected) focus = areas.representative[i];
-    }
-    if (focus < 0) focus = hovered;
+    const int focus = hovered;
     std::set<int> lit;
     if (focus >= 0) {
         lit.insert(focus);
@@ -726,8 +739,10 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             draw->AddText(ImGui::GetFont(), font, ImVec2(a.x + ((classes && !box.folder) || box.area >= 0 ? 24 : 10) * state.zoom, y), ImGui::GetColorU32(faded(box.framework ? theme().palette.textDim : theme().palette.text, opacity)), name.c_str());
             if (!badge.empty()) draw->AddText(ImGui::GetFont(), font, ImVec2(b.x - badgeWidth - 8 * state.zoom, y), ImGui::GetColorU32(faded(theme().palette.textDim, opacity)), badge.c_str());
         }
-        if (classes && hovered == i && (elided || !textVisible) && (!textVisible || mouse.y < a.y + 28 * state.zoom)) {
-            tooltipForRect("class:" + box.full, a, !textVisible ? b : ImVec2(b.x, a.y + 28 * state.zoom), box.full);
+        if (classes && hovered == i && (!box.files.empty() || elided || !textVisible) && (!textVisible || mouse.y < a.y + 28 * state.zoom)) {
+            std::string tip = box.full;
+            for (const auto& file : box.files) tip += "\n" + file;
+            tooltipForRect("class:" + box.full, a, !textVisible ? b : ImVec2(b.x, a.y + 28 * state.zoom), tip);
         }
         if ((classes && !box.folder) || box.area >= 0) {
             // Drawn triangle: the Hub font has no arrow glyphs.

@@ -50,6 +50,17 @@ std::string escaped(const fs::path& path) {
 }
 int main(int argc, char** argv) {
     assert(argc == 2);
+    const fs::path classProject = fs::path(argv[1]) / "class-files";
+    put(classProject / "src/A.h", "class A : public B {}; struct C final {}; class D; friend class E; // class Commented {};\nconst char* s = \"class Literal {};\";\ntemplate<class T> class [[nodiscard]] alignas(8) Template {};\n");
+    put(classProject / "src/A.cpp", "");
+    put(classProject / "other/A.hpp", "class A {};\n");
+    put(classProject / "build/Hidden.h", "class BuildOnly {};\n");
+    put(classProject / "addons/Hidden.h", "class AddonOnly {};\n");
+    const auto foundClasses = classFiles(classProject);
+    assert((foundClasses.at("A") == std::vector<std::string>{"other/A.hpp", "src/A.h", "src/A.cpp"}));
+    assert((foundClasses.at("C") == std::vector<std::string>{"src/A.h", "src/A.cpp"}));
+    assert(foundClasses.count("Template"));
+    for (const auto* name : {"D", "E", "Commented", "Literal", "T", "BuildOnly", "AddonOnly"}) assert(!foundClasses.count(name));
     auto reply = Json::parse(R"({"classes":[
         {"type":"Spinner","instances":3,"bases":["Particle"],"inheritanceAvailable":true},
         {"type":"Particle","instances":0,"bases":["trussc::RectNode"],"inheritanceAvailable":true},

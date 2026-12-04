@@ -645,6 +645,16 @@ class HubApp : public App {
             ++logRevision;
         }
         project = std::move(selected);
+        const auto classProjectDir = utf8ToPath(project.path);
+#if defined(__APPLE__)
+        const auto classPreset = "macos";
+#elif defined(_WIN32)
+        const auto classPreset = "windows";
+#else
+        const auto classPreset = "linux";
+#endif
+        includeGraphMonitor.buildFinished(classProjectDir, classProjectDir / ProjectGenerator::buildDirForPreset(classPreset),
+            sanitizeProjectName(classProjectDir.filename().string()));
         inlineStatus.clear();
         adbAvailable = result.adb;
         picker = false;
@@ -2647,7 +2657,7 @@ class HubApp : public App {
             const auto files = includeGraphMonitor.snapshot();
             const bool previousFramework = structurePaneState.showFramework;
             const bool previousAllLinks = structurePaneState.allLinks;
-            gui2::structurePane(structurePaneState, snapshot ? &*snapshot : nullptr, files.graph,
+            gui2::structurePane(structurePaneState, snapshot ? &*snapshot : nullptr, files.graph, files.classes,
                 files.graph.status == projectOps::IncludeGraph::Status::ok || fs::exists(utf8ToPath(project.path) / ProjectGenerator::buildDirForPreset(
 #if defined(__APPLE__)
                     "macos"

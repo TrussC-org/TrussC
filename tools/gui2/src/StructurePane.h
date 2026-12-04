@@ -21,7 +21,7 @@ struct StructurePaneState {
     std::set<std::string> collapsedFileAreas, knownFileAreas;
 };
 void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot* monitor,
-    const projectOps::IncludeGraph& files, bool hasBuild,
+    const projectOps::IncludeGraph& files, const std::map<std::string, std::vector<std::string>>& classFiles, bool hasBuild,
     const std::function<void(const std::string&)>& openFile,
     const std::function<void(const std::string&)>& showProfiler);
 }

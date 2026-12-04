@@ -152,6 +152,81 @@ std::string directives(const std::string& input) {
 }
 #endif
 }
+std::map<std::string, std::vector<std::string>> classFiles(const std::filesystem::path& projectDir) {
+    namespace fs = std::filesystem;
+    std::map<std::string, std::vector<std::string>> result;
+    const std::set<std::string> skipped = {"bin", "addons", "lib", "libs", "vendor", "vendors", "third_party", "thirdparty", "3rdparty", "external", "externals", "extern", "deps"};
+    const std::set<std::string> headers = {".h", ".hpp", ".hh", ".hxx", ".inl"};
+    const std::vector<std::string> sources = {".cpp", ".cc", ".cxx", ".mm", ".m"};
+    const std::regex definition(R"(\b(class|struct)\s+((\[\[[^\]]*\]\]|alignas\s*\([^)]*\))\s*)*([A-Za-z_][A-Za-z_0-9]*)\s*(final\s*)?([:{]))");
+    std::error_code error;
+    fs::recursive_directory_iterator it(projectDir, fs::directory_options::skip_permission_denied, error), end;
+    for (; it != end; it.increment(error)) {
+        if (error) { error.clear(); continue; }
+        const auto path = it->path();
+        if (it->is_directory(error)) {
+            const auto name = path.filename().string();
+            if ((!name.empty() && name[0] == '.') || name.rfind("build", 0) == 0 || skipped.count(name)) it.disable_recursion_pending();
+            continue;
+        }
+        if (!it->is_regular_file(error) || !headers.count(path.extension().string())) continue;
+        std::ifstream input(path, std::ios::binary);
+        std::string text{std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+        // Blank comments and literals while preserving token boundaries.
+        for (size_t i = 0; i < text.size();) {
+            size_t stop = i;
+            if (text.compare(i, 2, "//") == 0) { stop = text.find('\n', i + 2); }
+            else if (text.compare(i, 2, "/*") == 0) { stop = text.find("*/", i + 2); if (stop != std::string::npos) stop += 2; }
+            else if (text.compare(i, 2, "R\"") == 0) {
+                const auto open = text.find('(', i + 2);
+                if (open != std::string::npos && open - i <= 18) {
+                    const auto ending = ")" + text.substr(i + 2, open - i - 2) + "\"";
+                    stop = text.find(ending, open + 1);
+                    if (stop != std::string::npos) stop += ending.size();
+                }
+            } else if (text[i] == '\"' || text[i] == '\'') {
+                const char quote = text[i]; stop = i + 1;
+                while (stop < text.size()) {
+                    if (text[stop] == '\\' && stop + 1 < text.size()) stop += 2;
+                    else if (text[stop++] == quote) break;
+                }
+            }
+            if (stop == i) { ++i; continue; }
+            if (stop == std::string::npos) stop = text.size();
+            std::fill(text.begin() + i, text.begin() + stop, ' '); i = stop;
+        }
+        for (std::sregex_iterator match(text.begin(), text.end(), definition), last; match != last; ++match) {
+            const size_t start = static_cast<size_t>(match->position());
+            size_t previous = start;
+            while (previous && std::isspace(static_cast<unsigned char>(text[previous - 1]))) --previous;
+            size_t word = previous;
+            while (word && (std::isalnum(static_cast<unsigned char>(text[word - 1])) || text[word - 1] == '_')) --word;
+            if (text.substr(word, previous - word) == "friend") continue;
+            auto relative = path.lexically_relative(projectDir).generic_string();
+            auto& files = result[(*match)[4].str()];
+            files.push_back(relative);
+            for (const auto& ext : sources) {
+                auto sourcePath = path; sourcePath.replace_extension(ext);
+                if (fs::is_regular_file(sourcePath, error)) { files.push_back(sourcePath.lexically_relative(projectDir).generic_string()); break; }
+                error.clear();
+            }
+        }
+    }
+    // Sort header/source pairs by header, preserving header-first order.
+    for (auto& entry : result) {
+        auto& files = entry.second;
+        std::vector<std::vector<std::string>> pairs;
+        for (const auto& file : files) {
+            if (headers.count(fs::path(file).extension().string())) pairs.push_back({file});
+            else if (!pairs.empty()) pairs.back().push_back(file);
+        }
+        std::sort(pairs.begin(), pairs.end());
+        pairs.erase(std::unique(pairs.begin(), pairs.end()), pairs.end());
+        files.clear();
+        for (const auto& pair : pairs) files.insert(files.end(), pair.begin(), pair.end());
+    }
+    return result;
+}
 int sharedAreaThreshold(int units) {
     return (std::max)(kSharedAreaMinimum, static_cast<int>(std::ceil(kSharedAreaShare * units)));
 }
