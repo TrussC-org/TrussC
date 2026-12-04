@@ -15,6 +15,34 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 class HotReloadFlagsTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'Linux guest flags')
+    def test_guest_gnu_unique_flag(self):
+        production = (ROOT / 'core/cmake/trussc_app.cmake').read_text(encoding='utf-8')
+        setup = production[production.index('        # Linux/GCC:'):production.index('        # Guest: resolve TrussC symbols')]
+        for compiler, compiler_id in (('g++', 'GNU'), ('clang++', 'Clang')):
+            with self.subTest(compiler=compiler):
+                if not shutil.which('cmake') or not shutil.which(compiler):
+                    self.skipTest(f'CMake and {compiler} are required')
+                with tempfile.TemporaryDirectory() as tmp:
+                    src = Path(tmp)
+                    (src / 'probe.cpp').write_text('int probe() { return 42; }\n', encoding='utf-8')
+                    (src / 'CMakeLists.txt').write_text(f'''
+cmake_minimum_required(VERSION 3.20)
+project(unique_probe CXX)
+if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "{compiler_id}")
+    message(FATAL_ERROR "Unexpected compiler")
+endif()
+add_library(guest SHARED probe.cpp)
+{setup}
+''', encoding='utf-8')
+                    run_build(['cmake', '-S', str(src), '-B', str(src / 'build'),
+                               f'-DCMAKE_CXX_COMPILER={compiler}', '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON'],
+                              check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                    commands = json.loads((src / 'build/compile_commands.json').read_text(encoding='utf-8'))
+                    self.assertEqual('-fno-gnu-unique' in commands[0]['command'], compiler_id == 'GNU')
+                    run_build(['cmake', '--build', str(src / 'build'), '--target', 'guest'],
+                              check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+
     def test_guest_configuration_flags(self):
         if not shutil.which('cmake'):
             self.skipTest('CMake is required')

@@ -385,7 +385,8 @@ endif()
         # short-circuits and ImGui::CreateContext() never runs — the next
         # ImGui::GetIO() then dereferences a NULL GImGui and crashes.
         # macOS/Windows use different binding rules and aren't affected.
-        if(NOT APPLE AND NOT WIN32)
+        # Clang does not emit STB_GNU_UNIQUE by default.
+        if(NOT APPLE AND NOT WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
             target_compile_options(guest PRIVATE -fno-gnu-unique)
         endif()
         # Guest: resolve TrussC symbols at runtime from the Host process.
