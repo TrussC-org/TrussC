@@ -105,10 +105,27 @@ ProfileRow join(const ProfileRow& tree, const std::map<std::string, ProfileRow>&
 std::string shortFunctionName(const std::string& input) noexcept {
     try {
         if (input.empty() || input.starts_with("[stub]") || input.starts_with("-[") || input.starts_with("+[") || input.find("+0x") != std::string::npos) return input;
-        const auto lambda = input.find("::$_");
-        const auto clangLambda = input.find("::'lambda'");
-        const auto gccLambda = input.find("::{lambda");
-        const auto marker = (std::min)({lambda, clangLambda, gccLambda});
+        // A lambda marker counts only outside template and argument lists: in
+        // "forEachMod<X::f()::'lambda'(Mod*)>(X::f()::'lambda'(Mod*)&&)" the lambda is a
+        // template argument and a parameter type, not the function.
+        size_t marker = std::string::npos;
+        for (size_t i = 0, depth = 0, parens = 0; i < input.size(); ++i) {
+            if (input.compare(i, 8, "operator") == 0) {
+                i += 8;
+                while (i < input.size() && (input[i] == '<' || input[i] == '>' || input[i] == '=')) ++i;
+                --i;
+                continue;
+            }
+            if (input[i] == '<') ++depth;
+            else if (input[i] == '>' && depth > 0) --depth;
+            else if (input[i] == '(') ++parens;
+            else if (input[i] == ')' && parens > 0) --parens;
+            else if (depth == 0 && parens == 0 && (input.compare(i, 4, "::$_") == 0 || input.compare(i, 10, "::'lambda'") == 0 ||
+                                    input.compare(i, 9, "::{lambda") == 0)) {
+                marker = i;
+                break;
+            }
+        }
         if (marker != std::string::npos) {
             const std::string parent = input.substr(0, marker);
             const std::string shortened = shortFunctionName(parent);

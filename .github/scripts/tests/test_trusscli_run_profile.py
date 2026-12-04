@@ -34,6 +34,7 @@ int main() {
     assert(shortFunctionName("X::operator[](int)") == "X::operator[]()");
     assert(shortFunctionName("void trussc::Node::forEachMod<trussc::Mod>(std::function<void (trussc::Mod&)> const&)") == "tc::Node::forEachMod<…>()");
     assert(shortFunctionName("std::__1::vector<int, std::__1::allocator<int>> make<int>(int)") == "make<…>()");
+    assert(shortFunctionName("void trussc::Node::forEachMod<trussc::Node::updateTree()::'lambda'(trussc::Mod*)>(trussc::Node::updateTree()::'lambda'(trussc::Mod*)&&)") == "tc::Node::forEachMod<…>()");
     assert(shortFunctionName("operator new(unsigned long)") == "operator new()");
     assert(shortFunctionName("X::operator bool() const") == "X::operator bool()");
     assert(shortFunctionName("mach_msg2_trap") == "mach_msg2_trap");

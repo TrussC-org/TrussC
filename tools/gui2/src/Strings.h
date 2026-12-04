@@ -177,7 +177,7 @@ inline const char* text(const std::string& id) {
         {"profiler.idle", "(idle)"},
         {"profiler.idle_tip", "Waiting for vsync, events or locks outside any Node. Not counted in %."},
         {"profiler.outside_code", "Code outside Nodes"},
-        {"profiler.outside_code_tip", "Not a Node. Own code time (self); it is also inside the ms of the Node that calls it."},
+        {"profiler.outside_code_tip", "Not a Node. Time of its busiest method, including what that method calls. It overlaps the other rows and the ms of the Node that calls it."},
         {"profiler.count", "Count"},
         {"profiler.ms", "ms/frame"},
         {"profiler.percent", "%"},

@@ -426,11 +426,13 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
                     const auto type = classQualifier(row.type + "::__profile_method()");
                     return type == qualifier || unqualified(type) == unqualified(qualifier);
                 });
-                if (node || function.self.value_or(0) <= 0) continue;
+                if (node || function.total.value_or(0) <= 0) continue;
                 auto& group = groups[qualifier];
                 group.type = qualifier;
                 group.id = "outside-code";
-                group.self = group.self.value_or(0) + function.self.value_or(0);
+                // Inclusive: the busiest method with what it calls (Botanical::collect spends most of its
+                // time in TrussC and std), so rows may overlap each other and their calling Node.
+                group.self = (std::max)(group.self.value_or(0), function.total.value_or(0));
                 if (profileSource(function, executable) == ProfileSource::app) appQualifiers.insert(qualifier);
             }
             std::vector<ProfileRow> ownCode;
