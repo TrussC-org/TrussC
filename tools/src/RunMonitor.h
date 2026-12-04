@@ -52,6 +52,7 @@ struct MonitorSnapshot {
     ProfileView profile;
     std::vector<ProfileRow> profileTree;
     bool profileUnsupported = false;
+    std::string profileMessage; // the app's reason when the profiler is unavailable
     unsigned profileRevision = 0;
     bool profileLastRun = false;
     ClassGraph classGraph;
@@ -73,7 +74,7 @@ public:
     void structureVisible(bool visible);
     void selectProfileNode(const std::string& id);
 private:
-    nlohmann::json call(const char* name, const nlohmann::json& arguments = nlohmann::json::object(), bool* toolError = nullptr);
+    nlohmann::json call(const char* name, const nlohmann::json& arguments = nlohmann::json::object(), bool* toolError = nullptr, nlohmann::json* errorBody = nullptr);
     bool health(double time);
     void poll();
     mutable std::mutex dataMutex_;

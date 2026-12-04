@@ -176,8 +176,9 @@ MonitorSnapshot RunMonitor::snapshot() const {
     std::lock_guard lock(dataMutex_);
     return data_;
 }
-Json RunMonitor::call(const char* name, const Json& arguments, bool* toolError) {
+Json RunMonitor::call(const char* name, const Json& arguments, bool* toolError, Json* errorBody) {
     if (toolError) *toolError = false;
+    if (errorBody) *errorBody = Json{};
     if (port_ <= 0) return {};
     httplib::Client client("127.0.0.1", port_);
     client.set_connection_timeout(0, 250000);
@@ -198,6 +199,11 @@ Json RunMonitor::call(const char* name, const Json& arguments, bool* toolError) 
         const auto& result = reply.at("result");
         if (result.value("isError", false)) {
             if (toolError) *toolError = true;
+            // Errors carry {status, message, ...} in the same text content.
+            if (errorBody) {
+                try { *errorBody = Json::parse(result.at("content").at(0).at("text").get<std::string>()); }
+                catch (const Json::exception&) {}
+            }
             return {};
         }
         return Json::parse(result.at("content").at(0).at("text").get<std::string>());
@@ -394,7 +400,13 @@ void RunMonitor::poll() {
                     }
                     if (treeVisible && (action == "read" || action == "stop")) args["tree"] = true;
                     bool toolError = false;
-                    const auto response = call("tc_get_profile", args, &toolError);
+                    Json errorBody;
+                    auto response = call("tc_get_profile", args, &toolError, &errorBody);
+                    // Apps built before call trees reject the field; read again without it.
+                    if (toolError && args.contains("tree") && errorBody.value("supported", true)) {
+                        args.erase("tree");
+                        response = call("tc_get_profile", args, &toolError, &errorBody);
+                    }
                     auto profile = parseProfile(response);
                     symbolizeProfile(profile, symbolizer_);
                     if (action == "start" && response.is_object()) {
@@ -418,6 +430,7 @@ void RunMonitor::poll() {
                         profileChecked = true;
                         std::lock_guard dataLock(dataMutex_);
                         data_.profileUnsupported = toolError || (profile.supported && !*profile.supported);
+                        data_.profileMessage = data_.profileUnsupported ? errorBody.value("message", std::string{}) : std::string{};
                         if (response.is_object()) {
                             if (!profile.hasCallTree && action != "reset") {
                                 profile.callTree = std::move(data_.profile.callTree);

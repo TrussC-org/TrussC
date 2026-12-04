@@ -45,7 +45,9 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         return;
     }
     if (snapshot.profileUnsupported && !profile.samples.value_or(0)) {
-        centeredState("profiler.unsupported");
+        // The app says why (platform, Release build); older apps give no reason.
+        if (!snapshot.profileMessage.empty()) centeredText(snapshot.profileMessage.c_str());
+        else centeredState("profiler.unsupported");
         return;
     }
     const bool connected = snapshot.state == MonitorSnapshot::State::Connected;

@@ -3,14 +3,19 @@
 #include "Tooltip.h"
 #include <algorithm>
 namespace gui2 {
-inline void centeredState(const char* id) {
-    const char* label = text(id);
-    const ImVec2 size = ImGui::CalcTextSize(label);
+// Centers a literal message; text wider than the pane wraps at the pane's edge.
+inline void centeredText(const char* label) {
     const ImVec2 available = ImGui::GetContentRegionAvail();
+    const ImVec2 size = ImGui::CalcTextSize(label, nullptr, false, available.x);
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (std::max)(0.0f, (available.x - size.x) * .5f));
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (std::max)(0.0f, (available.y - size.y) * .5f));
-    ImGui::TextDisabled("%s", label);
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + size.x + 1);
+    ImGui::TextUnformatted(label);
+    ImGui::PopTextWrapPos();
+    ImGui::PopStyleColor();
 }
+inline void centeredState(const char* id) { centeredText(text(id)); }
 inline void segmented(const char* const* labels, int count, int& selected, float scale = .9f) {
     ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * scale);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
