@@ -61,6 +61,15 @@ size_t profileSymbolStorageBytes(const ProfileSymbols& symbols);
 std::atomic<void(*)()> profileMachBeforeResolveForTest{nullptr};
 #endif
 constinit std::atomic<const ProfileScope*> profileScopeSlot{nullptr};
+constinit ProfileScope profileAmbientScope{ProfileScope::Ambient{}};
+constinit std::atomic<const ProfileScope*> profileAmbientSlot{nullptr};
+void clearProfileIdle() noexcept { profileAmbientSlot.store(nullptr, std::memory_order_release); }
+void setProfileIdle(ProfileOwner owner) noexcept {
+    clearProfileIdle();
+    profileAmbientScope.instanceId = owner.id;
+    profileAmbientScope.type = owner.type;
+    profileAmbientSlot.store(&profileAmbientScope, std::memory_order_release);
+}
 std::atomic<const ProfileScope*>& currentProfileScope() noexcept { return profileScopeSlot; }
 
 double drawProfileInterval(uint64_t& state, double baseSeconds) noexcept {
@@ -261,6 +270,7 @@ ProfileReadSnapshot countProfileSamples(const std::deque<ProfileSample>& samples
         if (sample.time < begin || sample.time > end) continue;
         if (sample.dropped) { ++out.dropped; continue; }
         ++out.samples;
+        if (!sample.scoped) ++out.unattributed;
         if (sample.stack) {
             if (sample.stack->truncated) ++out.truncated;
             auto [it, added] = stackIndices.try_emplace(sample.stack, snapshot.stacks.size());
@@ -276,13 +286,13 @@ ProfileReadSnapshot countProfileSamples(const std::deque<ProfileSample>& samples
         auto& cls = classes[type];
         cls.type = type;
         ++cls.samples;
-        ++cls.byPhase[phase];
+        if (phase < cls.byPhase.size()) ++cls.byPhase[phase];
         instances[type].insert(sample.id);
         auto& node = nodes[sample.id];
         node.id = sample.id;
         node.type = type;
         ++node.samples;
-        ++node.byPhase[phase];
+        if (phase < node.byPhase.size()) ++node.byPhase[phase];
     }
     for (auto& [id, node] : nodes) if (!retired.contains(id)) out.nodes.push_back(std::move(node));
     for (auto& [type, cls] : classes) {
@@ -453,7 +463,10 @@ void captureProfileContext(internal::RawProfileSample& raw, uintptr_t pc, uintpt
     std::span<const internal::ProfileCodeRange> executable) noexcept {
     if (pc) raw.addresses[raw.count++] = pc;
     const auto* scope = internal::currentProfileScope().load(std::memory_order_acquire);
-    if (scope && internal::profileStackContains(reinterpret_cast<uintptr_t>(scope), sizeof(*scope), stackBegin, stackEnd)) {
+    if (!scope) scope = internal::profileAmbientSlot.load(std::memory_order_acquire);
+    if (scope && (scope == &internal::profileAmbientScope ||
+        internal::profileStackContains(reinterpret_cast<uintptr_t>(scope), sizeof(*scope), stackBegin, stackEnd))) {
+        raw.scoped = true;
         raw.id = scope->instanceId;
         raw.type = scope->type;
         raw.phase = scope->phase;
@@ -802,6 +815,7 @@ void sampleMainThread(ProfilerState& state) {
         try {
             sample.id = raw.id;
             sample.phase = raw.phase;
+            sample.scoped = raw.scoped;
             sample.dropped = raw.dropped;
             sample.truncated = raw.truncated;
             const auto oldFunctions = resolvedSymbols.functions.size(), oldTypes = resolvedSymbols.types.size();

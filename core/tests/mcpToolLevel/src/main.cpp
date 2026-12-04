@@ -65,6 +65,9 @@ void profileSerialization() {
     tc::internal::ProfileSymbols symbols;
     symbols.functions = {{"b", "app", 0x30}, {"a", "app", 0x2a}, {"main", "app", 0x10}};
     tc::internal::ProfileCapturedSample chain, recursion;
+    symbols.types = {"PhaseProbe"};
+    chain.scoped = true; chain.type = 0; chain.id = 123;
+    chain.phase = ProfilePhase::Event;
     chain.frames = {0, 1, 2};
     recursion.frames = {1, 1, 1};
     tc::internal::ProfileStacks stacks;
@@ -79,6 +82,12 @@ void profileSerialization() {
         {{"caller", "main"}, {"callerAddress", "0x10"}, {"callee", "a"}, {"calleeAddress", "0x2a"}, {"samples", 2}},
         {{"caller", "a"}, {"callerAddress", "0x2a"}, {"callee", "a"}, {"calleeAddress", "0x2a"}, {"samples", 1}}});
     check("profile edges have names, hex addresses, sample counts and sorted order", all["edges"] == expected);
+    check("profile unattributed agrees with C++ snapshot", profile.unattributed == 1 && all["unattributed"] == profile.unattributed);
+    const size_t phaseCount = static_cast<size_t>(ProfilePhase::Count);
+    check("profile JSON Node/class phase lengths follow enum count",
+        profile.nodes[0].byPhase.size() == phaseCount && profile.classes[0].byPhase.size() == phaseCount &&
+        all["nodes"][0]["byPhase"].size() == phaseCount && all["classes"][0]["byPhase"].size() == phaseCount &&
+        all["nodes"][0]["byPhase"][static_cast<size_t>(ProfilePhase::Event)] == 2);
     check("profile response keeps schemaVersion 1", all["schemaVersion"] == 1 && all["status"] == "ok");
     for (int top : {1, 2, 3, 1000}) {
         const auto limited = tc::internal::profileToJson(profile, true, top);

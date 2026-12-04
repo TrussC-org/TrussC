@@ -159,6 +159,7 @@ Profile referenceProfile(const std::deque<SyntheticSample>& samples, const Profi
         if (sample.retired || sample.time < begin || sample.time > end) continue;
         if (sample.dropped) { ++out.dropped; continue; }
         ++out.samples;
+        if (!sample.scoped) ++out.unattributed;
         if (sample.truncated) ++out.truncated;
         std::set<uintptr_t> seen;
         std::set<EdgeKey> seenEdges;
@@ -179,7 +180,7 @@ Profile referenceProfile(const std::deque<SyntheticSample>& samples, const Profi
                 }
             }
         }
-        if (sample.type == ProfileSymbols::noType) continue; // Includes GpuWait with no current Node.
+        if (sample.type == ProfileSymbols::noType) continue; // Includes Present with no current Node.
         const auto& type = symbols.types[sample.type];
         const auto phase = static_cast<size_t>(sample.phase);
         auto& cls = classes[type];
@@ -281,10 +282,11 @@ void equivalence() {
     for (size_t i = 0; i < 4000; ++i) {
         SyntheticSample entry;
         entry.time = (i + 1) / 100.0;
+        entry.scoped = rng() % 2;
         entry.id = rng() % 200;
         entry.type = rng() % 5;
         if (entry.type == 4) entry.type = ProfileSymbols::noType;
-        entry.phase = static_cast<ProfilePhase>(rng() % 7);
+        entry.phase = static_cast<ProfilePhase>(rng() % static_cast<size_t>(ProfilePhase::Count));
         entry.frames = paths[rng() % paths.size()];
         entry.truncated = rng() % 9 == 0;
         entry.dropped = rng() % 17 == 0;
@@ -349,6 +351,7 @@ void samplingIntervals() {
 }
 SyntheticSample sample(double time, uint64_t id, const char* type, ProfilePhase phase) {
     SyntheticSample entry;
+    entry.scoped = true;
     entry.time = time; entry.id = id; entry.type = ProfileSymbols::noType;
     // Synthetic classes have independent names, unlike the real RTTI cache.
     if (*type) { entry.type = symbols.types.size(); symbols.types.push_back(type); }
@@ -370,6 +373,11 @@ void scopes() {
             throw std::runtime_error("restore");
         } catch (const std::runtime_error&) {}
         check(currentProfileScope().load() == &outer, "exception restores outer scope");
+        {
+            ProfileScope inherited(43, &typeid(int));
+            check(inherited.phase == ProfilePhase::Update && inherited.instanceId == 43,
+                  "unphased inner scope inherits phase while its Node wins");
+        }
         resetProfiling();
         check(currentProfileScope().load() == &outer, "reset leaves active scope intact");
     }
@@ -403,6 +411,18 @@ void treeDispatch() {
         auto root = makeConstructedAppAt<DispatchRoot>(&context);
         AppOwnerScope owner(appOwner(*root));
         context.rootNode = root;
+        const std::array entries{
+            std::pair{AppEntry::Setup, ProfilePhase::Setup},
+            std::pair{AppEntry::Prelude, ProfilePhase::Prelude},
+            std::pair{AppEntry::Event, ProfilePhase::Event},
+            std::pair{AppEntry::Update, ProfilePhase::Update},
+            std::pair{AppEntry::Draw, ProfilePhase::Draw},
+            std::pair{AppEntry::AfterFrame, ProfilePhase::Event},
+            std::pair{AppEntry::Exit, ProfilePhase::Cleanup}};
+        for (const auto& [entry, phase] : entries) {
+            EntryStackGuard guard(entry);
+            checkDispatchScope(*root, phase);
+        }
         root->handleUpdate();
         check(currentProfileScope().load() == previousScope, "real tree update restores caller scope");
         root->child->destroy();
@@ -855,6 +875,33 @@ void cachingAndOrder() {
     check(out.nodes[0].id == 9 && out.nodes[0].samples == 2 && out.classes[0].type == "Z" && out.classes[0].samples == 2,
           "nodes and classes sort by samples descending");
 }
+void phaseCounters() {
+    ProfileSymbols symbols;
+    symbols.types = {"PhaseNode"};
+    std::deque<SyntheticSample> entries;
+    for (size_t i = 0; i < static_cast<size_t>(ProfilePhase::Count); ++i) {
+        SyntheticSample entry;
+        entry.scoped = true; entry.type = 0; entry.id = 321;
+        entry.phase = static_cast<ProfilePhase>(i);
+        entries.push_back(entry);
+    }
+    SyntheticSample unscoped;
+    entries.push_back(unscoped);
+    auto dropped = unscoped; dropped.dropped = true; entries.push_back(dropped);
+    const auto profile = readSyntheticProfile(entries, symbols, 0, 1);
+    const auto json = profileToJson(profile, true, 20);
+    const size_t count = static_cast<size_t>(ProfilePhase::Count);
+    check(profile.nodes[0].byPhase.size() == count && profile.classes[0].byPhase.size() == count &&
+          json["nodes"][0]["byPhase"].size() == count && json["classes"][0]["byPhase"].size() == count,
+          "Profile Node/class and JSON phase arrays follow enum count");
+    bool all = true;
+    for (size_t i = 0; i < count; ++i)
+        all &= profile.nodes[0].byPhase[i] == 1 && profile.classes[0].byPhase[i] == 1;
+    check(all, "all phases retain their own counters without a serialized sentinel");
+    check(profile.samples == count + 1 && profile.unattributed == 1 && json["unattributed"] == profile.unattributed &&
+          profile.dropped == 1, "unattributed counts accepted unscoped samples and JSON agrees");
+}
+
 void expiry() {
     SyntheticSample death; death.time = 6; death.id = 42; death.retired = true;
     auto earlier = sample(5.9, 42, "Particle", ProfilePhase::Update);
@@ -893,7 +940,7 @@ void aggregation() {
         sample(4, 43, "Emitter", ProfilePhase::Cleanup),
         sample(5, 42, "Particle", ProfilePhase::Event)};
     entries[2].truncated = true;
-    auto wait = sample(6, 0, "", ProfilePhase::GpuWait);
+    auto wait = sample(6, 0, "", ProfilePhase::Present);
     entries.push_back(wait);
     SyntheticSample dropped; dropped.time = 7; dropped.dropped = true;
     entries.push_back(dropped);
@@ -923,15 +970,190 @@ void aggregation() {
     result = readSyntheticProfile(entries, symbols, 6, 9);
     check(result.samples == 1 && result.dropped == 1 && result.nodes.empty() && result.classes.empty(),
           "window expiry removes instance and class rows at exact synthetic times");
-    auto gpu = readSyntheticProfile({sample(1, 99, "App", ProfilePhase::GpuWait)}, symbols, 0, 2);
-    check(gpu.nodes[0].byPhase[static_cast<size_t>(ProfilePhase::GpuWait)] == 1 &&
-          gpu.classes[0].byPhase[static_cast<size_t>(ProfilePhase::GpuWait)] == 1,
-          "GPU wait phase reaches instance and class results");
-    auto idle = readSyntheticProfile({sample(1, 99, "App", ProfilePhase::None)}, symbols, 0, 2);
-    check(idle.classes[0].byPhase[static_cast<size_t>(ProfilePhase::None)] == 1, "None phase indexes the final counter");
+    auto gpu = readSyntheticProfile({sample(1, 99, "App", ProfilePhase::Present)}, symbols, 0, 2);
+    check(gpu.nodes[0].byPhase[static_cast<size_t>(ProfilePhase::Present)] == 1 &&
+          gpu.classes[0].byPhase[static_cast<size_t>(ProfilePhase::Present)] == 1,
+          "Present phase reaches instance and class results");
+    auto idle = readSyntheticProfile({sample(1, 99, "App", ProfilePhase::Idle)}, symbols, 0, 2);
+    check(idle.classes[0].byPhase[static_cast<size_t>(ProfilePhase::Idle)] == 1, "Idle phase indexes its counter");
     expireSyntheticSamples(entries, 9);
     check(entries.empty(), "retirement records expire with the window");
 }
+
+#if TC_TEST_LINUX_PROFILER || TC_TEST_MACH_PROFILER
+void eventBusy() {
+    const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(100);
+    while (std::chrono::steady_clock::now() < until) std::atomic_signal_fence(std::memory_order_seq_cst);
+}
+struct HoverMod : Mod {
+    int entered = 0, left = 0;
+    void onMouseEnter() override { checkDispatchScope(*getOwner(), ProfilePhase::Event); ++entered; }
+    void onMouseLeave() override { checkDispatchScope(*getOwner(), ProfilePhase::Event); ++left; }
+};
+struct EventChild : RectNode {
+    bool pressed = false;
+    int entered = 0, left = 0;
+    EventChild() { setSize(100, 100); enableEvents(); addMod<HoverMod>(); }
+    void onMouseEnter() override {
+        checkDispatchScope(*this, ProfilePhase::Event); ++entered;
+    }
+    void onMouseLeave() override {
+        checkDispatchScope(*this, ProfilePhase::Event); ++left;
+    }
+    bool onMousePress(const MouseEventArgs&) override {
+        checkDispatchScope(*this, ProfilePhase::Event);
+        pressed = true; eventBusy(); return true;
+    }
+};
+struct EventApp : App {
+    std::shared_ptr<EventChild> child = std::make_shared<EventChild>();
+    bool heavy = false, resized = false, dropped = false;
+    EventApp() { checkDispatchScope(*this, ProfilePhase::Setup); }
+    void setup() override { addChild(child); }
+    void windowResized(int, int) override {
+        if (!heavy) return;
+        checkDispatchScope(*this, ProfilePhase::Event);
+        resized = true; eventBusy();
+    }
+    void filesDropped(const DragDropEventArgs&) override {
+        checkDispatchScope(*this, ProfilePhase::Event);
+        dropped = true; eventBusy();
+    }
+};
+void eventCapture() {
+    getMainThreadId();
+    beginRuntimeRun(); beginFrameworkLifetime();
+    auto window = std::make_shared<Window>();
+    WindowRequestAccess::bindForTests(*window, 313);
+    retainRuntimeWindow(window);
+    window->setApp<EventApp>();
+    applyPendingAppForTests(*window);
+    auto app = std::static_pointer_cast<EventApp>(window->getApp());
+    auto& context = WindowRequestAccess::context(*window);
+    context.fbWidth = context.fbHeight = 200; context.dpiScale = 1;
+    syncWindowAppSize(*window, true);
+    {
+        WindowEntryScope entry(*window, false);
+        EntryStackGuard update(AppEntry::Update);
+        app->handleUpdate();
+    }
+    const bool started = startProfiling(1000, 10);
+    check(started, "headless event capture starts");
+    if (started) {
+        sapp_event event{};
+        event.type = SAPP_EVENTTYPE_MOUSE_DOWN; event.mouse_button = SAPP_MOUSEBUTTON_LEFT;
+        event.mouse_x = event.mouse_y = 10;
+        dispatchWindowEventForTests(&event, *window);
+        auto updateHover = [&] {
+            WindowEntryScope entry(*window, false);
+            EntryStackGuard update(AppEntry::Update);
+            // The production Window listener recomputes hover after handleUpdate.
+            context.coreEvents->update.notify();
+            checkDispatchScope(*app, ProfilePhase::Update);
+        };
+        event.type = SAPP_EVENTTYPE_MOUSE_MOVE;
+        dispatchWindowEventForTests(&event, *window);
+        updateHover();
+        event.mouse_x = event.mouse_y = 150;
+        dispatchWindowEventForTests(&event, *window);
+        updateHover();
+        const auto* mod = app->child->getMod<HoverMod>();
+        check(app->child->entered == 1 && app->child->left == 1 && mod->entered == 1 && mod->left == 1,
+              "production Window updates deliver child hover enter/leave and Mods as Event");
+        app->heavy = true;
+        context.fbWidth = 240;
+        event.type = SAPP_EVENTTYPE_RESIZED;
+        dispatchWindowEventForTests(&event, *window);
+        event.type = SAPP_EVENTTYPE_FILES_DROPPED;
+        dispatchWindowEventForTests(&event, *window);
+        stopProfiling();
+        const auto profile = getProfile();
+        auto count = [&](uint64_t id, ProfilePhase phase) {
+            for (const auto& node : profile.nodes)
+                if (node.id == id) return node.byPhase[static_cast<size_t>(phase)];
+            return uint64_t{0};
+        };
+        check(app->child->pressed && count(app->child->getInstanceId(), ProfilePhase::Event) > 0,
+              "busy onMousePress samples belong to the innermost child as Event");
+        check(app->resized && app->dropped && count(app->getInstanceId(), ProfilePhase::Event) > 0,
+              "busy injected resize/drop samples belong to the App as Event");
+        // Production host-turn boundary, then a real OS wait, with no display.
+        app->heavy = false;
+        startProfiling(1000, 10);
+        const bool previousHeadless = headless::active;
+        headless::active = true;
+        {
+            HostTurnScope host;
+            enterWindowTick(*window, {313}, std::chrono::steady_clock::now(), 0.016, nullptr);
+        }
+        headless::active = previousHeadless;
+        const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(150);
+        while (std::chrono::steady_clock::now() < until)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        stopProfiling();
+        const auto idle = getProfile();
+        bool hasIdle = false;
+        for (const auto& node : idle.nodes)
+            hasIdle |= node.id == app->getInstanceId() && node.byPhase[static_cast<size_t>(ProfilePhase::Idle)] > 0;
+        check(hasIdle, "real sampler records Idle during an OS wait after the host turn");
+        beforeHostTurn();
+        check(profileAmbientSlot.load() == nullptr, "next host entry clears Idle");
+        afterHostTurn();
+    }
+    clearProfileIdle();
+    shutdownRuntime(); endFrameworkLifetime();
+}
+struct HeadlessIdleApp : App {};
+void headlessIdleCapture() {
+    beginRuntimeRun(); beginFrameworkLifetime();
+    const bool previousHeadless = headless::active;
+    headless::active = true;
+    auto& context = nonWindowContext();
+    auto* previousContext = currentWindowCtx();
+    currentWindowCtx() = &context;
+    auto app = makeConstructedAppAt<HeadlessIdleApp>(&context);
+    recordHeadlessAttachment(app, context);
+    context.rootNode = app;
+    auto listeners = registerHeadlessAppEventListeners(std::make_shared<std::weak_ptr<App>>(app));
+    {
+        AppOwnerScope owner(appOwner(*app));
+        setupNodeOnce(*app);
+    }
+    check(openWindows().empty() && appOwner(*app)->window == nullptr,
+          "production headless attachment has no retained Window");
+    const bool started = startProfiling(1000, 10);
+    check(started, "headless Idle capture starts");
+    if (started) {
+        { HostTurnScope host; }
+        const auto* idle = profileAmbientSlot.load();
+        const Node& appNode = *app;
+        check(idle && idle->instanceId == appNode.getInstanceId() && idle->type == &typeid(appNode) &&
+              idle->phase == ProfilePhase::Idle,
+              "completed host turn publishes the headless App ID/type as Idle");
+        const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(150);
+        while (std::chrono::steady_clock::now() < until)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        stopProfiling();
+        const auto profile = getProfile();
+        bool hasNode = false, hasClass = false;
+        for (const auto& node : profile.nodes) {
+            if (node.id != app->getInstanceId()) continue;
+            hasNode = node.byPhase[static_cast<size_t>(ProfilePhase::Idle)] > 0;
+            for (const auto& row : profile.classes)
+                hasClass |= row.type == node.type && row.byPhase[static_cast<size_t>(ProfilePhase::Idle)] > 0;
+        }
+        check(hasNode && hasClass, "real headless Idle samples reach App Node and class rows");
+        beforeHostTurn();
+        check(profileAmbientSlot.load() == nullptr, "next headless host entry clears Idle");
+        afterHostTurn();
+    }
+    clearProfileIdle();
+    shutdownRuntime();
+    currentWindowCtx() = previousContext;
+    headless::active = previousHeadless;
+    endFrameworkLifetime();
+}
+#endif
 
 #if TC_TEST_LINUX_PROFILER
 void elfFrameHeader() {
@@ -1371,8 +1593,13 @@ TC_CORE_TEST_MAIN() {
     callTrees();
     mcpTool();
     cachingAndOrder();
+    phaseCounters();
     expiry();
     aggregation();
+#if TC_TEST_LINUX_PROFILER || TC_TEST_MACH_PROFILER
+    eventCapture();
+    headlessIdleCapture();
+#endif
 #if TC_TEST_LINUX_PROFILER
     elfFrameHeader();
     elfStrippedGuest();
@@ -1410,7 +1637,7 @@ TC_CORE_TEST_MAIN() {
     check(!isProfiling(), "compiled-out build never runs");
     for (double seconds : {0.0, 10.0}) {
         const auto p = getProfile(seconds);
-        check(!p.running && p.seconds == 0 && p.samples == 0 && p.dropped == 0 && p.truncated == 0 &&
+        check(!p.running && p.seconds == 0 && p.samples == 0 && p.dropped == 0 && p.truncated == 0 && p.unattributed == 0 &&
             p.functions.empty() && p.edges.empty() && p.nodes.empty() && p.classes.empty(), "compiled-out profile is empty");
     }
     mcp::setToolLevel(mcp::ToolLevel::Control);

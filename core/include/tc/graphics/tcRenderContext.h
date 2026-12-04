@@ -24,6 +24,7 @@
 
 #include "tc/graphics/tcCurveTessellation.h"
 #include "tc/utils/tcTypeName.h"
+#include "tc/utils/internal/tcProfileScope.h"
 
 #include <vector>
 #include <string>
@@ -1265,12 +1266,34 @@ RenderContext& processRenderContext();
 // them back (restoreStacksAtEntryEnd) and warns under the entry point's label
 // and rate limit, so an early return can't skip it. For an event, eventName
 // (a string literal, e.g. "keyPressed()") only names it in the warning.
+#if TC_PROFILER
+inline ProfilePhase profileEntryPhase(AppEntry entry) noexcept {
+    switch (entry) {
+        case AppEntry::Setup: return ProfilePhase::Setup;
+        case AppEntry::Prelude: return ProfilePhase::Prelude;
+        case AppEntry::Update: return ProfilePhase::Update;
+        case AppEntry::Draw: return ProfilePhase::Draw;
+        case AppEntry::Event: case AppEntry::AfterFrame: return ProfilePhase::Event;
+        case AppEntry::Exit: return ProfilePhase::Cleanup;
+        case AppEntry::Count: return ProfilePhase::Count;
+    }
+    return ProfilePhase::Count;
+}
+#endif
 class EntryStackGuard {
 public:
     explicit EntryStackGuard(AppEntry entry, const char* eventName = nullptr)
-        : entry_(entry), eventName_(eventName), rc_(getDefaultContext()),
+        :
+#if TC_PROFILER
+          profile_(profileAppOwner(), profileEntryPhase(entry)),
+#endif
+          entry_(entry), eventName_(eventName), rc_(getDefaultContext()),
           matrixDepth_(rc_.getMatrixStackDepth()), styleDepth_(rc_.getStyleStackDepth()), target_(&currentTarget()),
-          previousEntry_(std::exchange(rc_.activeEntry_, entry)) {}
+          previousEntry_(std::exchange(rc_.activeEntry_, entry)) {
+#if TC_PROFILER
+        clearProfileIdle();
+#endif
+    }
     ~EntryStackGuard() {
         if (frameworkShutdown()) return;
         // present() owns Draw's stack reset. Nested update/setup/event guards
@@ -1286,6 +1309,9 @@ public:
     EntryStackGuard& operator=(const EntryStackGuard&) = delete;
 
 private:
+#if TC_PROFILER
+    ProfileScope profile_;
+#endif
     AppEntry entry_;
     const char* eventName_;
     RenderContext& rc_;

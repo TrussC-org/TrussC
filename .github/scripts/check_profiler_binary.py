@@ -18,7 +18,8 @@ def output(*command):
 
 def check(binary, core, enabled, guest_object=None):
     symbols = output('nm', '-C', str(core))
-    markers = ('sampleMainThread', 'symbolizeProfile', 'ProfileStacks::intern',
+    # Shared on every OS (the symbolizer names differ between ELF and Mach-O).
+    markers = ('sampleMainThread', 'snapshotProfile', 'ProfileStacks::intern',
                'profileScopeSlot', 'currentProfileScope()')
     for marker in markers:
         assert (marker in symbols) == enabled, (marker, enabled)

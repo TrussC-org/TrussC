@@ -119,10 +119,16 @@ struct tcApp : App {
         if (sampling && !quiet && !reported && elapsed >= 10) {
             reported = true;
             const auto profile = getProfile();
-            logNotice("Benchmark") << "samples=" << profile.samples << " dropped=" << profile.dropped << " truncated=" << profile.truncated;
+            logNotice("Benchmark") << "samples=" << profile.samples << " dropped=" << profile.dropped << " truncated=" << profile.truncated << " unattributed=" << profile.unattributed;
             for (const auto& fn : profile.functions) logNotice("Function") << fn.name << " self=" << fn.self << " total=" << fn.total;
-            for (const auto& cls : profile.classes) logNotice("Class") << cls.type << " instances=" << cls.instances << " samples=" << cls.samples
-                << " gpuWait=" << cls.byPhase[static_cast<size_t>(ProfilePhase::GpuWait)];
+            for (const auto& cls : profile.classes) {
+                std::ostringstream phases;
+                constexpr std::array phaseNames{"Setup", "Prelude", "Event", "Update", "Draw", "Submit", "Present", "Idle", "Cleanup"};
+                static_assert(phaseNames.size() == static_cast<size_t>(ProfilePhase::Count));
+                for (size_t phase = 0; phase < static_cast<size_t>(ProfilePhase::Count); ++phase)
+                    phases << " " << phaseNames[phase] << "=" << cls.byPhase[phase];
+                logNotice("Class") << cls.type << " instances=" << cls.instances << " samples=" << cls.samples << phases.str();
+            }
             for (const auto& node : profile.nodes) logNotice("Node") << node.id << " " << node.type << " samples=" << node.samples;
 #if __has_include("tc/utils/tcObservedClasses.h")
             for (const auto& cls : getObservedClasses(*this)) {
