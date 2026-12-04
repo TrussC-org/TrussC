@@ -620,14 +620,14 @@ bool captureLinux(internal::RawProfileSample& raw, double timeoutSeconds, const 
     while (sem_trywait(&capture.completion) == 0 || errno == EINTR) {}
     if (!requestLinuxCapture()) { raw.dropped = true; return false; }
     timespec deadline{};
-    clock_gettime(CLOCK_REALTIME, &deadline);
+    clock_gettime(CLOCK_MONOTONIC, &deadline);
     const auto seconds = static_cast<time_t>(timeoutSeconds);
     deadline.tv_sec += seconds;
     deadline.tv_nsec += static_cast<long>((timeoutSeconds - seconds) * 1e9);
     if (deadline.tv_nsec >= 1000000000L) { ++deadline.tv_sec; deadline.tv_nsec -= 1000000000L; }
     while (slot.status.load(std::memory_order_acquire) != internal::ProfileCaptureStatus::Complete) {
         if (!running.load()) { raw.dropped = true; return true; }
-        if (sem_timedwait(&capture.completion, &deadline) != 0 && errno != EINTR) {
+        if (sem_clockwait(&capture.completion, CLOCK_MONOTONIC, &deadline) != 0 && errno != EINTR) {
             raw.dropped = true;
             return true;
         }
