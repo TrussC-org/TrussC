@@ -46,6 +46,7 @@ using gui2::theme;
 using gui2::beginCard;
 using gui2::endCard;
 using gui2::sectionHeader;
+using gui2::checkbox;
 using gui2::shadowButton;
 using gui2::button;
 using gui2::smallPrimaryButton;
@@ -351,32 +352,6 @@ bool headerButton(const char* id, bool primary = false, float rightInset = 0) {
     }
     ImGui::PopStyleVar();
     return clicked;
-}
-bool checkbox(const char* id, bool* value, float rowHeight, float scale = .9f) {
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * scale);
-    // Keep the square at text-line height in every theme.
-    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (std::max)(0.0f, (rowHeight - ImGui::GetTextLineHeight()) * .5f));
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, 0));
-    const auto& palette = theme().palette;
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
-    ImGui::PushStyleColor(ImGuiCol_Border, palette.light ? gui2::alpha(palette.cardBorder, .35f) : palette.hairline);
-    ImGui::PushStyleColor(ImGuiCol_FrameBg, *value ? palette.accent : palette.card);
-    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, *value ? palette.accent : palette.card);
-    ImGui::PushStyleColor(ImGuiCol_FrameBgActive, *value ? palette.accent : palette.card);
-    ImGui::PushStyleColor(ImGuiCol_CheckMark, theme().palette.textOnAccent);
-    ImGui::PushStyleColor(ImGuiCol_CheckboxSelectedBg, palette.accent); // 1.93 fills checked boxes with this
-    const bool changed = ImGui::Checkbox(text(id), value);
-    if (ImGui::IsItemHovered()) {
-        const auto a = ImGui::GetItemRectMin();
-        const float side = ImGui::GetTextLineHeight();
-        ImGui::GetWindowDrawList()->AddRect(a, ImVec2(a.x + side, a.y + side),
-            ImGui::GetColorU32(palette.textDim), 4.0f);
-    }
-    ImGui::PopStyleColor(6);
-    ImGui::PopStyleVar(3);
-    ImGui::PopFont();
-    return changed;
 }
 void label(const char* id) { ImGui::TextUnformatted(text(id)); }
 // Primary colours at the secondary button's size, with a shallower lip:
@@ -713,6 +688,7 @@ class HubApp : public App {
     }
     void savePreferences() {
         try {
+            preferences["structureShowFramework"] = structurePaneState.showFramework;
             preferences["monitorTab"] = monitorTab;
             preferences.erase("profilerTab");
             preferences["profilerSplit"] = profilerSplit;
@@ -752,7 +728,9 @@ class HubApp : public App {
             lastFailed = false;
             lastSeconds = 0;
             runMonitor.reset();
+            const bool showFramework = structurePaneState.showFramework;
             structurePaneState = {};
+            structurePaneState.showFramework = showFramework;
             profilerExecutable.clear();
             graphRanges.clear();
             failureMessage.clear();
@@ -2766,6 +2744,7 @@ class HubApp : public App {
         if (monitorTab == 2) {
             const auto snapshot = runMonitor ? std::optional<projectOps::MonitorSnapshot>(runMonitor->snapshot()) : std::nullopt;
             const auto files = includeGraphMonitor.snapshot();
+            const bool previousFramework = structurePaneState.showFramework;
             gui2::structurePane(structurePaneState, snapshot ? &*snapshot : nullptr, files.graph,
                 files.graph.status == projectOps::IncludeGraph::Status::ok || fs::exists(utf8ToPath(project.path) / ProjectGenerator::buildDirForPreset(
 #if defined(__APPLE__)
@@ -2789,6 +2768,7 @@ class HubApp : public App {
                     savePreferences();
                     redraw();
                 });
+            if (previousFramework != structurePaneState.showFramework) savePreferences();
         } else gui2::profilerPane(profilerPaneState, runMonitor.get(), activeTarget == Target::Native && !buildOnlyResult, profilerExecutable);
         endCard(false);
     }
@@ -2801,6 +2781,7 @@ class HubApp : public App {
         if (runMonitor) {
             runMonitor->profileVisible(monitor && (monitorTab == 1 || (monitorTab == 2 && structurePaneState.view == 0 && runMonitor->snapshot().profile.running.value_or(false))), profilerPaneState.window);
             runMonitor->structureVisible(monitor && monitorTab == 2 && structurePaneState.view == 0);
+            runMonitor->classMembersVisible(monitor && monitorTab == 2 && structurePaneState.view == 0 && !structurePaneState.expandedClasses.empty());
         }
 #if defined(__APPLE__)
         const auto preset = "macos";
@@ -2890,6 +2871,7 @@ public:
             monitorTab = preferences.value("monitorTab", preferences.value("profilerTab", false) ? 1 : 0);
             monitorTab = (std::max)(0, (std::min)(2, monitorTab));
             profilerSplit = preferences.value("profilerSplit", false);
+            structurePaneState.showFramework = preferences.value("structureShowFramework", false);
             root = preferences.value("framework", std::string{});
             if (!projectHub::usableFramework(utf8ToPath(root))) root = projectOps::detectTcRoot(getExecutablePath());
         } catch (const std::exception& e) { log(e.what()); }

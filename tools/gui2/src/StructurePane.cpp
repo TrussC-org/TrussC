@@ -11,6 +11,7 @@
 #include <functional>
 #include <map>
 #include <set>
+#include <cstdio>
 
 namespace gui2 {
 namespace {
@@ -19,6 +20,8 @@ struct Box {
     bool framework = false, dashed = false, folder = false;
     int instances = -1;
     std::optional<double> ms;
+    std::vector<std::string> methods, members;
+    std::string instance;
 };
 ImVec4 faded(ImVec4 c, float alpha) { c.w *= alpha; return c; }
 void dashedLine(ImDrawList* draw, ImVec2 a, ImVec2 b, ImU32 color) {
@@ -44,14 +47,26 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     const char* views[] = {"structure.classes", "structure.files"};
     segmented(views, 2, state.view);
     if (previous != state.view) { state.fit = true; state.selected.clear(); }
+    const bool classes = state.view == 0;
+    const auto graph = monitor ? parseClassGraph(monitor->classGraphReply, {state.showFramework}) : ClassGraph{};
+    if (classes) {
+        ImGui::SameLine();
+        if (checkbox("structure.show_framework", &state.showFramework, ImGui::GetFrameHeight())) state.fit = true;
+        ImGui::SameLine();
+        const bool all = !graph.nodes.empty() && std::all_of(graph.nodes.begin(), graph.nodes.end(), [&](const auto& node) { return state.expandedClasses.count(node.type); });
+        if (button(all ? "structure.collapse_all" : "structure.expand_all")) {
+            if (all) state.expandedClasses.clear();
+            else for (const auto& node : graph.nodes) state.expandedClasses.insert(node.type);
+            state.fit = true;
+        }
+    }
     // Right-aligned outlined pill, sized like the profiler's Reset.
     ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .9f);
     const float fitWidth = ImGui::CalcTextSize(text("structure.fit")).x + ImGui::GetStyle().FramePadding.x * 2 + 2;
     ImGui::PopFont();
     ImGui::SameLine((std::max)(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x - fitWidth));
     if (button("structure.fit")) { state.fit = true; state.fitAll = true; }
-    const bool classes = state.view == 0;
-    const bool inheritance = monitor && monitor->classGraph.inheritanceAvailable;
+    const bool inheritance = monitor && graph.inheritanceAvailable;
     ImGui::TextDisabled("%s", text(classes ? (monitor && !inheritance && monitor->classGraphRevision ? "structure.inheritance" : "structure.class_caption") : "structure.file_caption"));
     if (!classes && files.possiblyStale) {
         ImGui::SameLine(0, 0);
@@ -63,16 +78,16 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     }
     if (classes && !state.selected.empty() && monitor) {
         std::string chain = state.selected;
-        auto current = std::find_if(monitor->classGraph.nodes.begin(), monitor->classGraph.nodes.end(), [&](const ClassNode& n) { return n.type == state.selected; });
+        auto current = std::find_if(graph.nodes.begin(), graph.nodes.end(), [&](const ClassNode& n) { return n.type == state.selected; });
         std::set<int> visited;
-        if (current != monitor->classGraph.nodes.end()) {
-            int index = static_cast<int>(current - monitor->classGraph.nodes.begin());
+        if (current != graph.nodes.end()) {
+            int index = static_cast<int>(current - graph.nodes.begin());
             chain = current->displayName;
             while (visited.insert(index).second) {
-                auto edge = std::find_if(monitor->classGraph.edges.begin(), monitor->classGraph.edges.end(), [&](const auto& e) { return e.second == index && !visited.count(e.first); });
-                if (edge == monitor->classGraph.edges.end()) break;
+                auto edge = std::find_if(graph.edges.begin(), graph.edges.end(), [&](const auto& e) { return e.second == index && !visited.count(e.first); });
+                if (edge == graph.edges.end()) break;
                 index = edge->first;
-                chain += " → " + monitor->classGraph.nodes[index].displayName;
+                chain += " → " + graph.nodes[index].displayName;
             }
         }
         ImGui::TextUnformatted(chain.c_str());
@@ -99,7 +114,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     std::vector<std::pair<int, int>> originalEdges;
     std::vector<bool> conditions;
     if (classes) {
-        for (const auto& node : monitor->classGraph.nodes) {
+        for (const auto& node : graph.nodes) {
             Box b;
             b.name = node.displayName;
             b.full = node.type;
@@ -113,9 +128,48 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
                     break;
                 }
             }
+            if (state.expandedClasses.count(node.type)) {
+                std::vector<std::pair<double, std::string>> methods;
+                for (const auto& row : monitor->profile.functions) {
+                    std::string name;
+                    if (!classMethodName(node.type, row.name, name)) continue;
+                    std::string line = name;
+                    if (monitor->profile.running.value_or(false)) {
+                        auto total = profileMilliseconds(row.total.value_or(0), monitor->profile.sampleHz, monitor->profile.seconds, monitor->averageFps);
+                        auto self = profileMilliseconds(row.self.value_or(0), monitor->profile.sampleHz, monitor->profile.seconds, monitor->averageFps);
+                        if (total && self) {
+                            char value[80];
+                            snprintf(value, sizeof(value), "  %.2f / %.2f ms", *total, *self);
+                            line += value;
+                        }
+                    }
+                    methods.emplace_back(row.total.value_or(0), line);
+                }
+                std::sort(methods.begin(), methods.end(), [](const auto& a, const auto& b) { return a.first != b.first ? a.first > b.first : a.second < b.second; });
+                for (const auto& method : methods) b.methods.push_back(method.second);
+                if (b.methods.empty()) b.methods.push_back(monitor->profileRevision ? "No methods ran" : "Profile to see methods that ran");
+                const auto own = ownClassMembers(monitor->classMembers, graph, node.type);
+                auto instance = monitor->classMembers.types.find(node.type);
+                if (instance != monitor->classMembers.types.end()) b.instance = "#" + std::to_string(instance->second.id);
+                for (auto it = own.begin(); it != own.end(); ++it) {
+                    std::function<std::string(const nlohmann::json&)> format = [&](const nlohmann::json& value) -> std::string {
+                        // Integers stay integers; floats get 2 decimals.
+                        if (value.is_number_integer()) return value.dump();
+                        if (value.is_number()) { char text[64]; snprintf(text, sizeof(text), "%.2f", value.get<double>()); return text; }
+                        if (value.is_array()) {
+                            std::string text = "[";
+                            for (const auto& item : value) { if (text.size() > 1) text += ", "; text += format(item); }
+                            return text + "]";
+                        }
+                        return value.dump();
+                    };
+                    b.members.push_back(it.key() + " = " + format(it.value()));
+                }
+                if (b.members.empty()) b.members.push_back("No reflected members (TC_REFLECT)");
+            }
             original.push_back(b);
         }
-        if (inheritance) originalEdges = monitor->classGraph.edges;
+        if (inheritance) originalEdges = graph.edges;
         conditions.resize(originalEdges.size(), false);
     } else {
         for (const auto& node : files.boxes) {
@@ -194,8 +248,18 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         if (b.ms) snprintf(number, sizeof(number), "%.2f ms", *b.ms);
         else if (classes && b.instances >= 0 && !(b.framework && b.instances == 0)) snprintf(number, sizeof(number), "×%d", b.instances);
         else if (!classes) snprintf(number, sizeof(number), "%s", b.badge.c_str());
-        const float width = ImGui::CalcTextSize(b.name.c_str()).x + ImGui::CalcTextSize(number).x + 28;
-        sizes.push_back({(std::max)(72.0f, (std::min)(220.0f, width)), 28, b.name});
+        float width = ImGui::CalcTextSize(b.name.c_str()).x + ImGui::CalcTextSize(number).x + (classes && !b.folder ? 42 : 28);
+        float height = 28;
+        // Size never depends on zoom: a zoom-dependent size feeds back into fit and oscillates.
+        if (classes && !b.folder && state.expandedClasses.count(b.full)) {
+            const float row = ImGui::GetFontSize() + 4;
+            for (const auto& line : b.methods) width = (std::max)(width, ImGui::CalcTextSize(line.c_str()).x + 20);
+            for (const auto& line : b.members) width = (std::max)(width, ImGui::CalcTextSize(line.c_str()).x + 20);
+            auto count = [&](const auto& lines, const std::string& section) { return state.expandedSections.count(b.full + section) ? lines.size() : (std::min)(size_t(12), lines.size()) + (lines.size() > 12 ? 1 : 0); };
+            height += row * (2 + count(b.methods, "methods") + count(b.members, "members")) + 8;
+            width = (std::max)(160.0f, (std::min)(300.0f, width));
+        } else width = (std::max)(72.0f, (std::min)(220.0f, width));
+        sizes.push_back({width, height, b.name});
     }
     const auto layout = layoutLayered(sizes, edges, 44, 12);
     const ImVec2 origin = ImGui::GetCursorScreenPos();
@@ -204,14 +268,20 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         if (state.canvasWidth > 0) state.fit = true;
         state.canvasWidth = available.x;
     }
+    // New data can widen boxes (ms badges, expanded sections): refit unless the user panned or zoomed.
+    if (state.autoFit && std::abs(layout.size.w - state.layoutWidth) > 1) state.fit = true;
+    state.layoutWidth = layout.size.w;
     if (state.fit && layout.size.w > 0) {
         const float widthZoom = (available.x - 24) / layout.size.w;
         const float heightZoom = layout.size.h > 0 ? (available.y - 24) / layout.size.h : 1.0f;
         state.zoom = (std::min)(1.0f, (std::max)(0.4f, state.fitAll ? (std::min)(widthZoom, heightZoom) : widthZoom));
+        // Expanded boxes must stay readable: keep zoom >= 0.75 and let the user pan instead.
+        if (classes && !state.expandedClasses.empty()) state.zoom = (std::max)(state.zoom, 0.75f);
         state.x = (std::max)(12.0f, (available.x - layout.size.w * state.zoom) * .5f);
         state.y = 12;
         state.fit = false;
         state.fitAll = false;
+        state.autoFit = true;
     }
     ImGui::InvisibleButton("##canvas-input", available, ImGuiButtonFlags_MouseButtonLeft);
     const bool canvasHover = ImGui::IsItemHovered();
@@ -219,6 +289,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     if (canvasHover && ImGui::GetIO().MouseWheel != 0) {
         const float old = state.zoom;
         state.zoom = (std::max)(0.4f, (std::min)(2.0f, old * std::pow(1.1f, ImGui::GetIO().MouseWheel)));
+        state.autoFit = false;
         state.x = mouse.x - origin.x - (mouse.x - origin.x - state.x) * state.zoom / old;
         state.y = mouse.y - origin.y - (mouse.y - origin.y - state.y) * state.zoom / old;
     }
@@ -230,13 +301,18 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         const auto b = position(r.x + r.w, r.y + r.h);
         if (canvasHover && mouse.x >= a.x && mouse.x <= b.x && mouse.y >= a.y && mouse.y <= b.y) hovered = i;
     }
-    if (canvasHover && hovered < 0 && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) { state.x += ImGui::GetIO().MouseDelta.x; state.y += ImGui::GetIO().MouseDelta.y; }
+    if (canvasHover && hovered < 0 && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) { state.x += ImGui::GetIO().MouseDelta.x; state.y += ImGui::GetIO().MouseDelta.y; state.autoFit = false; }
     if (canvasHover && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && hovered < 0) { state.fit = true; state.fitAll = true; }
     else if (canvasHover && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         if (hovered < 0) state.selected.clear();
         else if (boxes[hovered].folder) { state.expanded.insert(boxes[hovered].group); state.fit = true; }
         else {
-            state.selected = boxes[hovered].full;
+            const auto& rect = layout.boxes[hovered];
+            const auto top = position(rect.x, rect.y);
+            if (classes && mouse.x < top.x + 25 * state.zoom && mouse.y < top.y + 28 * state.zoom) {
+                const auto& name = boxes[hovered].full;
+                if (!state.expandedClasses.erase(name)) state.expandedClasses.insert(name);
+            } else state.selected = boxes[hovered].full;
             if (!classes && !boxes[hovered].framework && !boxes[hovered].path.empty()) openFile(boxes[hovered].path);
         }
     }
@@ -310,7 +386,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         std::string name = box.name;
         const float badgeWidth = ImGui::CalcTextSize(badge.c_str()).x;
         // Elide only when the full name doesn't fit.
-        const float nameRoom = rect.w - 20 - badgeWidth;
+        const float nameRoom = rect.w - (classes && !box.folder ? 34 : 20) - badgeWidth;
         const bool fits = ImGui::CalcTextSize(name.c_str()).x <= nameRoom;
         while (!fits && !name.empty() && ImGui::CalcTextSize((name + "…").c_str()).x > nameRoom) {
             size_t end = name.size() - 1;
@@ -320,8 +396,66 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         if (name != box.name) name += "…";
         const float font = ImGui::GetFontSize() * state.zoom;
         const float y = a.y + (28 * state.zoom - font) * .5f;
-        draw->AddText(ImGui::GetFont(), font, ImVec2(a.x + 10 * state.zoom, y), ImGui::GetColorU32(faded(box.framework ? theme().palette.textDim : theme().palette.text, opacity)), name.c_str());
+        draw->AddText(ImGui::GetFont(), font, ImVec2(a.x + (classes && !box.folder ? 24 : 10) * state.zoom, y), ImGui::GetColorU32(faded(box.framework ? theme().palette.textDim : theme().palette.text, opacity)), name.c_str());
         if (!badge.empty()) draw->AddText(ImGui::GetFont(), font, ImVec2(b.x - (badgeWidth + 8) * state.zoom, y), ImGui::GetColorU32(faded(theme().palette.textDim, opacity)), badge.c_str());
+        if (classes && !box.folder) {
+            // Drawn triangle: the Hub font has no arrow glyphs.
+            const ImU32 chevronColor = ImGui::GetColorU32(faded(theme().palette.textDim, opacity));
+            const ImVec2 c(a.x + 13 * state.zoom, y + font * .5f);
+            const float r = 4 * state.zoom;
+            if (state.expandedClasses.count(box.full)) draw->AddTriangleFilled(ImVec2(c.x - r, c.y - r * .6f), ImVec2(c.x + r, c.y - r * .6f), ImVec2(c.x, c.y + r * .7f), chevronColor);
+            else draw->AddTriangleFilled(ImVec2(c.x - r * .6f, c.y - r), ImVec2(c.x - r * .6f, c.y + r), ImVec2(c.x + r * .7f, c.y), chevronColor);
+            if (state.expandedClasses.count(box.full) && state.zoom >= .6f) {
+                const float row = (ImGui::GetFontSize() + 4) * state.zoom;
+                float lineY = a.y + 30 * state.zoom;
+                auto section = [&](const char* caption, const std::vector<std::string>& lines) {
+                    draw->AddText(ImGui::GetFont(), font, ImVec2(a.x + 10 * state.zoom, lineY), ImGui::GetColorU32(faded(theme().palette.textDim, opacity)), caption);
+                    lineY += row;
+                    const std::string key = box.full + caption;
+                    const size_t count = state.expandedSections.count(key) ? lines.size() : (std::min)(size_t(12), lines.size());
+                    for (size_t n = 0; n < count; ++n) {
+                        std::string line = lines[n];
+                        const auto timing = std::string(caption) == "methods" ? line.find("  ") : std::string::npos;
+                        const std::string values = timing == std::string::npos ? "" : line.substr(timing + 2);
+                        if (timing != std::string::npos) line.resize(timing);
+                        const float room = rect.w - 20 - (values.empty() ? 0 : ImGui::CalcTextSize(values.c_str()).x + 8);
+                        const std::string originalLine = line;
+                        while (!line.empty() && ImGui::CalcTextSize(line.c_str()).x > room && ImGui::CalcTextSize((line + "…").c_str()).x > room) {
+                            size_t end = line.size() - 1;
+                            while (end > 0 && (static_cast<unsigned char>(line[end]) & 0xc0) == 0x80) --end;
+                            line.resize(end);
+                        }
+                        if (line != originalLine) line += "…";
+                        const bool placeholder = lines[n] == "No methods ran" || lines[n] == "Profile to see methods that ran" || lines[n] == "No reflected members (TC_REFLECT)";
+                        draw->AddText(ImGui::GetFont(), font, ImVec2(a.x + 10 * state.zoom, lineY), ImGui::GetColorU32(faded(placeholder ? theme().palette.textDim : theme().palette.text, opacity)), line.c_str());
+                        if (!values.empty()) {
+                            const auto separator = values.find(" / ");
+                            const std::string total = values.substr(0, separator);
+                            const std::string self = separator == std::string::npos ? "" : values.substr(separator);
+                            const float x = b.x - (ImGui::CalcTextSize(values.c_str()).x + 10) * state.zoom;
+                            draw->AddText(ImGui::GetFont(), font, ImVec2(x, lineY), ImGui::GetColorU32(faded(theme().palette.text, opacity)), total.c_str());
+                            draw->AddText(ImGui::GetFont(), font, ImVec2(x + ImGui::CalcTextSize(total.c_str()).x * state.zoom, lineY), ImGui::GetColorU32(faded(theme().palette.textDim, opacity)), self.c_str());
+                        }
+                        if (canvasHover && mouse.x >= a.x && mouse.x <= b.x && mouse.y >= lineY && mouse.y < lineY + row) {
+                            ImGui::BeginTooltip();
+                            ImGui::TextUnformatted(lines[n].c_str());
+                            if (std::string(caption) == "members" && !box.instance.empty()) ImGui::TextUnformatted(box.instance.c_str());
+                            ImGui::EndTooltip();
+                        }
+                        lineY += row;
+                    }
+                    if (count < lines.size()) {
+                        const std::string more = "+" + std::to_string(lines.size() - count) + " more";
+                        draw->AddText(ImGui::GetFont(), font, ImVec2(a.x + 10 * state.zoom, lineY), ImGui::GetColorU32(faded(theme().palette.textDim, opacity)), more.c_str());
+                        if (canvasHover && mouse.x >= a.x && mouse.x <= b.x && mouse.y >= lineY && mouse.y < lineY + row && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) state.expandedSections.insert(key);
+                        lineY += row;
+                    }
+                    lineY += 4 * state.zoom;
+                };
+                section("methods", box.methods);
+                section("members", box.members);
+            }
+        }
     }
     if (classes && !monitor->classGraphLive) draw->AddText(ImVec2(origin.x + 8, origin.y + 8), ImGui::GetColorU32(theme().palette.textDim), text("structure.last_run"));
     if (hovered >= 0) {

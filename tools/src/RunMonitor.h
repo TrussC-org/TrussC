@@ -53,6 +53,9 @@ struct MonitorSnapshot {
     bool profileUnsupported = false;
     unsigned profileRevision = 0;
     ClassGraph classGraph;
+    nlohmann::json classGraphReply;
+    ClassMembers classMembers;
+    unsigned classMembersRevision = 0;
     unsigned classGraphRevision = 0;
     bool classGraphLive = false, classGraphUnsupported = false;
 };
@@ -67,6 +70,7 @@ public:
     void profileAction(const std::string& action);
     void profileVisible(bool visible, int seconds);
     void structureVisible(bool visible);
+    void classMembersVisible(bool visible);
     void selectProfileNode(const std::string& id);
 private:
     nlohmann::json call(const char* name, const nlohmann::json& arguments = nlohmann::json::object(), bool* toolError = nullptr);
@@ -86,6 +90,7 @@ private:
     bool verified_ = false;
     bool profileVisible_ = false;
     bool structureVisible_ = false;
+    bool classMembersVisible_ = false;
     unsigned structureVisibilityRevision_ = 0;
     std::atomic<bool> requested_{false};
     int profileSeconds_ = 5;

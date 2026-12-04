@@ -57,4 +57,31 @@ inline bool smallPrimaryButton(const char* id) {
     ImGui::PopFont();
     return clicked;
 }
+// Hub-styled checkbox: square at text-line height, accent fill when on.
+inline bool checkbox(const char* id, bool* value, float rowHeight, float scale = .9f) {
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * scale);
+    // Keep the square at text-line height in every theme.
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (std::max)(0.0f, (rowHeight - ImGui::GetTextLineHeight()) * .5f));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, 0));
+    const auto& palette = theme().palette;
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+    ImGui::PushStyleColor(ImGuiCol_Border, palette.light ? gui2::alpha(palette.cardBorder, .35f) : palette.hairline);
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, *value ? palette.accent : palette.card);
+    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, *value ? palette.accent : palette.card);
+    ImGui::PushStyleColor(ImGuiCol_FrameBgActive, *value ? palette.accent : palette.card);
+    ImGui::PushStyleColor(ImGuiCol_CheckMark, theme().palette.textOnAccent);
+    ImGui::PushStyleColor(ImGuiCol_CheckboxSelectedBg, palette.accent); // 1.93 fills checked boxes with this
+    const bool changed = ImGui::Checkbox(text(id), value);
+    if (ImGui::IsItemHovered()) {
+        const auto a = ImGui::GetItemRectMin();
+        const float side = ImGui::GetTextLineHeight();
+        ImGui::GetWindowDrawList()->AddRect(a, ImVec2(a.x + side, a.y + side),
+            ImGui::GetColorU32(palette.textDim), 4.0f);
+    }
+    ImGui::PopStyleColor(6);
+    ImGui::PopStyleVar(3);
+    ImGui::PopFont();
+    return changed;
+}
 }

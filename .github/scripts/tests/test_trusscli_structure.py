@@ -70,6 +70,22 @@ int main(int argc, char** argv) {
         const auto& b = classes.nodes[derived].type;
         assert((a == "Particle" && b == "Spinner") || (a == "trussc::Node" && b == "trussc::RectNode") || (a == "trussc::RectNode" && b == "Particle"));
     }
+    auto allClasses = parseClassGraph(reply, {true});
+    assert(allClasses.nodes.size() == 7);
+    for (const auto& node : allClasses.nodes) assert(!node.type.starts_with("std::"));
+    std::string method;
+    assert(classMethodName("Particle", "Particle::update()", method) && method == "update()");
+    assert(!classMethodName("Particle", "Particle::Inner::f()", method));
+    assert(classMethodName("trussc::Node", "trussc::Node::updateTree()", method));
+    assert(classMethodName("Particle<int>", "Particle<int>::update()", method));
+    auto tree = Json::parse(R"({"tree":{"type":"trussc::Node","id":1,"members":{"base":1},"children":[{"type":"Particle","id":3,"members":{"base":1,"own":2}},{"type":"Particle","id":2,"members":{"base":1,"own":3}}]}})");
+    auto members = parseClassMembers(tree);
+    assert(members.types.at("Particle").id == 2);
+    auto own = ownClassMembers(members, classes, "Particle");
+    assert(own.size() == 1 && own.at("own") == 3);
+    members.types.erase("trussc::Node");
+    own = ownClassMembers(members, classes, "Particle");
+    assert(own.size() == 1 && own.contains("own"));
     reply["classes"][0]["inheritanceAvailable"] = false;
     classes = parseClassGraph(reply);
     assert(!classes.inheritanceAvailable && classes.edges.empty() && classes.nodes.size() == 4);

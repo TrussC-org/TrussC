@@ -215,6 +215,13 @@ void RunMonitor::structureVisible(bool visible) {
     requested_ = true;
     wake_.notify_all();
 }
+void RunMonitor::classMembersVisible(bool visible) {
+    std::lock_guard lock(dataMutex_);
+    if (classMembersVisible_ == visible) return;
+    classMembersVisible_ = visible;
+    requested_ = true;
+    wake_.notify_all();
+}
 void RunMonitor::selectProfileNode(const std::string& id) {
     std::lock_guard lock(dataMutex_);
     nodeSelections_.push_back(id);
@@ -270,6 +277,7 @@ void RunMonitor::poll() {
     std::vector<ProfileRow> tree;
     bool profileChecked = false;
     auto nextClasses = started;
+    auto nextMembers = started;
     unsigned visibilityRevision = 0;
     while (!done_) {
         requested_ = false;
@@ -289,6 +297,7 @@ void RunMonitor::poll() {
             bool visible = false;
             bool running = false;
             bool structure = false;
+            bool membersVisible = false;
             bool unsupported = false;
             int seconds = 5;
             {
@@ -297,6 +306,7 @@ void RunMonitor::poll() {
                 selections.swap(nodeSelections_);
                 visible = profileVisible_;
                 structure = structureVisible_;
+                membersVisible = classMembersVisible_;
                 unsupported = data_.classGraphUnsupported;
                 data_.classGraphLive = connected && data_.classGraphLive;
                 if (visibilityRevision != structureVisibilityRevision_) {
@@ -319,12 +329,24 @@ void RunMonitor::poll() {
                         data_.classGraphLive = false;
                         ++data_.classGraphRevision;
                     } else if (response.is_object()) {
+                        data_.classGraphReply = response;
                         data_.classGraph = parseClassGraph(response);
                         data_.classGraphLive = true;
                         ++data_.classGraphRevision;
                     }
                     nextClasses = now + std::chrono::seconds(3);
                 }
+                if (membersVisible && now >= nextMembers) {
+                    const auto response = call("tc_get_node_tree", {{"depth", -1}});
+                    if (response.is_object() && response.contains("tree")) {
+                        auto members = parseClassMembers(response);
+                        std::lock_guard dataLock(dataMutex_);
+                        data_.classMembers = std::move(members);
+                        ++data_.classMembersRevision;
+                    }
+                    nextMembers = now + std::chrono::seconds(3);
+                }
+                if (!membersVisible) nextMembers = now;
                 for (const auto& selected : selections) {
                     try {
                         size_t used = 0;
