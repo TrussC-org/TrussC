@@ -2967,6 +2967,7 @@ unsigned int hexToUInt(const std::string & hexStr)  // Parse a hexadecimal strin
 void intersectRect(float x1, float y1, float w1, float h1, float x2, float y2, float w2, float h2, float & ox, float & oy, float & ow, float & oh)  // Computes the intersection of two rectangles.
 bool isMainThread()  // Reports whether the calling thread is the main thread.
 bool isProfiling()  // Returns whether the sampler is running.
+bool isProfilingSupported()  // Reports whether this build includes a sampler for this platform.
 bool isStringInString(const std::string & haystack, const std::string & needle)  // Check whether a string contains a substring.
 std::string joinString(const std::vector<std::string> & stringElements, const std::string & delimiter)  // Join strings with a delimiter.
 LogStream logAt(LogLevel level = Notice)  // Creates a log stream at the selected severity.

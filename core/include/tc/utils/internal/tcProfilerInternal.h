@@ -1,5 +1,6 @@
 #pragma once
 #include "../tcProfiler.h"
+#if TC_PROFILER
 #include "../tcJson.h"
 #include <atomic>
 #include <deque>
@@ -19,6 +20,16 @@ double drawProfileInterval(uint64_t& state, double baseSeconds) noexcept;
 // One host-owned slot, also used by inline Node dispatch in reload guests.
 struct ProfileScope;
 std::atomic<const ProfileScope*>& currentProfileScope() noexcept;
+extern constinit std::atomic<const ProfileScope*> profileScopeSlot;
+inline std::atomic<const ProfileScope*>& inlineProfileScope() noexcept {
+#if defined(TC_HOT_RELOAD_GUEST) || defined(_WIN32)
+    // Windows guests must reach host data through a function. Static addons linked
+    // into a Windows guest DLL lack the guest define and would import the slot as code.
+    return currentProfileScope();
+#else
+    return profileScopeSlot;
+#endif
+}
 static_assert(std::atomic<const ProfileScope*>::is_always_lock_free);
 struct ProfileScope {
     uint64_t instanceId;
@@ -27,11 +38,11 @@ struct ProfileScope {
     const ProfileScope* prev;
     ProfileScope(uint64_t id, const std::type_info* ti, ProfilePhase p) noexcept
         : instanceId(id), type(ti), phase(p), prev(nullptr) {
-        auto& current = currentProfileScope();
+        auto& current = inlineProfileScope();
         prev = current.load(std::memory_order_relaxed);
         current.store(this, std::memory_order_release);
     }
-    ~ProfileScope() { currentProfileScope().store(prev, std::memory_order_release); }
+    ~ProfileScope() { inlineProfileScope().store(prev, std::memory_order_release); }
     ProfileScope(const ProfileScope&) = delete;
     ProfileScope& operator=(const ProfileScope&) = delete;
 };
@@ -222,3 +233,13 @@ using ProfileFramesVisitor = std::function<void(const ProfileReadSnapshot&)>;
 Profile readProfile(double seconds, const ProfileFramesVisitor& visitor = {});
 
 } // namespace trussc::internal
+
+#else
+#include <typeinfo>
+namespace trussc::internal {
+struct ProfileScope {
+    ProfileScope(uint64_t, const std::type_info*, ProfilePhase) noexcept {}
+};
+inline void retireProfileNode(uint64_t) noexcept {}
+} // namespace trussc::internal
+#endif // TC_PROFILER

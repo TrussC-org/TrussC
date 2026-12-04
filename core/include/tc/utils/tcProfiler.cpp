@@ -1,8 +1,8 @@
 #include "tcProfiler.h"
 #include "internal/tcProfilerInternal.h"
 #include "tcLog.h"
+#if TC_PROFILER
 #include "tcTypeName.h"
-#include "tcOnceGate.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -57,7 +57,7 @@
 namespace trussc {
 namespace internal {
 size_t profileSymbolStorageBytes(const ProfileSymbols& symbols);
-namespace { constinit std::atomic<const ProfileScope*> profileScopeSlot{nullptr}; }
+constinit std::atomic<const ProfileScope*> profileScopeSlot{nullptr};
 std::atomic<const ProfileScope*>& currentProfileScope() noexcept { return profileScopeSlot; }
 
 double drawProfileInterval(uint64_t& state, double baseSeconds) noexcept {
@@ -933,6 +933,8 @@ void retireProfileNode(uint64_t id) noexcept {
 }
 } // namespace internal
 
+bool isProfilingSupported() { return TC_NATIVE_PROFILER; }
+
 bool startProfiling(double sampleHz, double windowSeconds) {
 #if TC_NATIVE_PROFILER
 #if TC_MACH_PROFILER
@@ -976,8 +978,7 @@ bool startProfiling(double sampleHz, double windowSeconds) {
     return true;
 #else
     (void)sampleHz; (void)windowSeconds;
-    static OnceGate warning;
-    if (warning.isFirstTime()) logWarning("Profiler") << "not supported on this platform yet";
+    logWarning("Profiler") << "not supported on this platform yet";
     return false;
 #endif
 }
@@ -1037,3 +1038,17 @@ Profile internal::readProfile(double seconds, const ProfileFramesVisitor& visito
     return result;
 }
 } // namespace trussc
+
+#else
+namespace trussc {
+bool isProfilingSupported() { return false; }
+bool startProfiling(double, double) {
+    logWarning("Profiler") << "Profiler is not available in this build; build with RelWithDebInfo (or Debug)";
+    return false;
+}
+void stopProfiling() {}
+void resetProfiling() {}
+bool isProfiling() { return false; }
+Profile getProfile(double) { return {}; }
+} // namespace trussc
+#endif // TC_PROFILER

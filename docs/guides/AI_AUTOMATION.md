@@ -298,6 +298,37 @@ for (const auto& e : tc::getProfile().edges)
     tc::logNotice("Profile") << e.caller << " -> " << e.callee << " " << e.samples;
 ```
 
+The profiler is included in every configuration except Release and MinSizeRel on every OS; there is no user override. `trusscli build` defaults to RelWithDebInfo; `trusscli build --release` has no profiler. For CMake, use RelWithDebInfo (or Debug); with a multi-config generator, select it at build time.
+```sh
+trusscli build
+cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
+cmake --build build --config RelWithDebInfo
+```
+
+`isProfilingSupported()` is true only for a build with the profiler and a macOS desktop arm64/x86-64 or Linux desktop x86_64/aarch64 sampler. It is false for Release/MinSizeRel, Web, iOS, Android, Windows, and unsupported architectures.
+
+```cpp
+void tcApp::keyPressed(int key) {
+    if (key != 'p') return;
+    if (!isProfilingSupported()) {
+        logNotice() << "Profiler is not available in this build (use RelWithDebInfo)";
+        return;
+    }
+    if (isProfiling()) stopProfiling();
+    else startProfiling();
+}
+```
+
+True does not guarantee start succeeds, for example if the Linux profiler signal is already taken:
+```cpp
+if (!tc::startProfiling()) tc::logNotice() << "Profiler could not start";
+```
+
+In Release/MinSizeRel, start returns false with a warning to use RelWithDebInfo (or Debug), isProfiling is false, getProfile returns an empty Profile, and stop/reset do nothing. `tc_get_profile` returns its existing error shape with `supported:false` and the same build recommendation:
+```json
+{"action":"read"}
+```
+
 `tc_get_profile` dispatches on the main thread, so a hung main thread cannot answer it. For read/stop, when the owning App has a live Window or an unowned request has exactly one open Window, the next afterFrame safe point copies an owning snapshot under the store lock; aggregation and JSON construction/serialization run on the waiting HTTP worker. If no deferred target can be resolved (including headless use or ambiguous unowned Windows), or the target is already known to be unable to present, the tool computes synchronously. Start/reset and validation errors remain synchronous. The public C++ `getProfile()` also remains synchronous. Snapshot counting, copying, and expiry still cost main-thread time; stop also waits for the sampler and scans retained Node IDs. Enable Control before calling the tool:
 
 ```cpp

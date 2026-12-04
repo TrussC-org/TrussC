@@ -59,6 +59,7 @@ void writeMcpMembers(T& object, Json& out, bool includeDerived) {
 }
 }
 
+#if TC_PROFILER
 Json internal::profileToJson(const Profile& p, bool supported, int top) {
     json functions = json::array(), edges = json::array(), nodes = json::array(), classes = json::array();
     for (const auto& f : p.functions) {
@@ -163,6 +164,8 @@ Json internal::profileSnapshotToJson(const ProfileReadSnapshot& snapshot, bool s
 Json internal::readProfileToJson(double seconds, bool supported, int topN, bool tree, uint64_t minSamples) {
     return profileSnapshotToJson(snapshotProfile(seconds), supported, topN, tree, minSamples);
 }
+
+#endif // TC_PROFILER
 
 Json nodeToJson(Node& node, int maxDepth, bool includeDerived) {
     Json j = Json::object();
@@ -706,12 +709,7 @@ void registerStandardTools(Server& server) {
         .arg<bool>("tree", "Read/stop only: include callTree (default false)", false)
         .arg<int>("treeMinSamples", "Read/stop only: fold smaller siblings (default 2, minimum 1)", false)
         .bind([](const json& args) -> json {
-#if (defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))) || \
-    (defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) && (defined(__aarch64__) || defined(__x86_64__)))
-            constexpr bool supported = true;
-#else
-            constexpr bool supported = false;
-#endif
+            const bool supported = isProfilingSupported();
             auto error = [=](const std::string& message) -> json {
                 return json{{"status", "error"}, {"message", message}, {"supported", supported}, {"running", isProfiling()}};
             };
@@ -743,6 +741,7 @@ void registerStandardTools(Server& server) {
             if (args.contains("topN") && (!args["topN"].is_number_integer() || args["topN"] < 1 || args["topN"] > 1000))
                 return error("topN must be an integer from 1 to 1000");
             const int top = args.value("topN", 20);
+#if TC_PROFILER
             if (!supported) return error("Profiling is supported only on macOS or Linux desktop (arm64/x86-64)");
             if (action == "start" && !startProfiling(args.value("sampleHz", 1000.0), args.value("windowSeconds", 60.0)))
                 return error("Could not start profiling; check rate and clock interval");
@@ -762,9 +761,9 @@ void registerStandardTools(Server& server) {
                 }
                 if (target) {
                     mcp::deferToolResultTwoStage([seconds = args.value("seconds", 0.0), top,
-                        tree = args.value("tree", false), min = args.value("treeMinSamples", uint64_t{2})] {
+                        tree = args.value("tree", false), min = args.value("treeMinSamples", uint64_t{2}), supported] {
                         auto snapshot = trussc::internal::snapshotProfile(seconds);
-                        return [snapshot = std::move(snapshot), top, tree, min] {
+                        return [snapshot = std::move(snapshot), top, tree, min, supported] {
                             return trussc::internal::profileSnapshotToJson(snapshot, supported, top, tree, min);
                         };
                     }, target);
@@ -773,6 +772,10 @@ void registerStandardTools(Server& server) {
             }
             return trussc::internal::readProfileToJson(args.value("seconds", 0.0), supported, top,
                 args.value("tree", false), args.value("treeMinSamples", uint64_t{2}));
+#else
+            (void)top;
+            return error("Profiler is not available in this build; build with RelWithDebInfo (or Debug)");
+#endif
         });
 
     coreTool(server, "tc_get_logs", "Recent app log lines (newest last). Filter by level/module/contains, add grep-like context, page with since. Shader compile errors and missing files show up here.")

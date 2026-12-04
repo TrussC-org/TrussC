@@ -8,6 +8,10 @@
 #include <map>
 #include <set>
 
+#if TC_PROFILER
+
+namespace trussc::internal { bool checkGuestProfileScope(const ProfileScope*); }
+
 #if (defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) && (defined(__aarch64__) || defined(__x86_64__)))
 #define TC_TEST_LINUX_PROFILER 1
 #include <cerrno>
@@ -351,6 +355,8 @@ void scopes() {
     {
         ProfileScope outer(0, &typeid(Node), ProfilePhase::Update);
         check(currentProfileScope().load() == &outer, "ID zero scope published while disabled");
+        check(checkGuestProfileScope(&outer) && currentProfileScope().load() == &outer,
+            "guest scope uses and restores the host slot");
         try {
             ProfileScope inner(42, &typeid(App), ProfilePhase::Draw);
             check(inner.prev == &outer && currentProfileScope().load() == &inner, "nested override");
@@ -1304,6 +1310,11 @@ void linuxCapture() {
 } // namespace
 
 TC_CORE_TEST_MAIN() {
+    check(isProfilingSupported() == static_cast<bool>(TC_TEST_LINUX_PROFILER
+#if defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))
+        || true
+#endif
+    ), "support query matches available sampler");
     measurementStats();
     interning();
     equivalence();
@@ -1336,3 +1347,38 @@ TC_CORE_TEST_MAIN() {
           "stop/reset/read empty session");
     return failures ? 1 : 0;
 }
+
+#else
+namespace {
+static_assert(std::is_empty_v<tc::internal::ProfileScope>);
+}
+TC_CORE_TEST_MAIN() {
+    using namespace tc;
+    int failures = 0;
+    auto check = [&](bool ok, const char* name) {
+        std::printf("%s: %s\n", ok ? "PASS" : "FAIL", name);
+        failures += !ok;
+    };
+    check(!isProfilingSupported(), "compiled-out build is unsupported");
+    check(!startProfiling() && !startProfiling(200, 10), "compiled-out start returns false repeatedly");
+    stopProfiling(); resetProfiling(); stopProfiling();
+    check(!isProfiling(), "compiled-out build never runs");
+    for (double seconds : {0.0, 10.0}) {
+        const auto p = getProfile(seconds);
+        check(!p.running && p.seconds == 0 && p.samples == 0 && p.dropped == 0 && p.truncated == 0 &&
+            p.functions.empty() && p.edges.empty() && p.nodes.empty() && p.classes.empty(), "compiled-out profile is empty");
+    }
+    mcp::setToolLevel(mcp::ToolLevel::Control);
+    auto& server = mcp::internal::Server::instance();
+    for (const char* action : {"read", "start", "stop", "reset"}) {
+        auto reply = json::parse(server.processMessage(json{{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/call"},
+            {"params", {{"name", "tc_get_profile"}, {"arguments", {{"action", action}}}}}}.dump()));
+        const auto result = json::parse(reply["result"]["content"][0]["text"].get<std::string>());
+        check(reply["result"].value("isError", false) && result["status"] == "error" &&
+            result["supported"] == false && result["running"] == false &&
+            result["message"].get<std::string>().find("RelWithDebInfo (or Debug)") != std::string::npos,
+            "compiled-out tc_get_profile keeps unsupported error shape and build reason");
+    }
+    return failures ? 1 : 0;
+}
+#endif // TC_PROFILER

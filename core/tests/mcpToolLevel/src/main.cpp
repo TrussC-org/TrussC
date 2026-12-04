@@ -11,7 +11,7 @@
 
 using namespace tc;
 
-#ifdef TC_PROFILE_SNAPSHOT_PROBE
+#if defined(TC_PROFILE_SNAPSHOT_PROBE) && TC_PROFILER
 namespace {
 const std::deque<tc::internal::ProfileSample>* profileProbeSamples = nullptr;
 const tc::internal::ProfileSymbols* profileProbeSymbols = nullptr;
@@ -60,6 +60,7 @@ bool callable(const std::string& name) {
     return reply.contains("result") && !reply["result"].value("isError", false);
 }
 
+#if TC_PROFILER
 void profileSerialization() {
     tc::internal::ProfileSymbols symbols;
     symbols.functions = {{"b", "app", 0x30}, {"a", "app", 0x2a}, {"main", "app", 0x10}};
@@ -91,7 +92,7 @@ void profileSerialization() {
 }
 
 void profileToolStages() {
-#ifdef TC_PROFILE_SNAPSHOT_PROBE
+#if defined(TC_PROFILE_SNAPSHOT_PROBE) && TC_PROFILER
     using namespace tc::internal;
     const auto previous = mcp::getToolLevel();
     mcp::setToolLevel(mcp::ToolLevel::Control);
@@ -186,6 +187,8 @@ void profileToolStages() {
     mcp::setToolLevel(previous);
 #endif
 }
+#endif // TC_PROFILER
+
 
 void logs() {
     const auto consoleLevel = getLogger().getConsoleLogLevel();
@@ -541,8 +544,10 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     check("ReadOnly core alerts callable", callable("tc_get_alerts"));
     check("ReadOnly logs callable", callable("tc_get_logs"));
     logs();
+#if TC_PROFILER
     profileSerialization();
     profileToolStages();
+#endif
     mcp::tool("registered_later", "").level(mcp::ToolLevel::Control).bind(handler);
     check("register after setting level stays hidden", !listed().count("registered_later") && !callable("registered_later"));
     mcp::setToolLevel(mcp::ToolLevel::Control);
