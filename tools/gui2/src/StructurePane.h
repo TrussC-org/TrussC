@@ -15,7 +15,6 @@ struct StructurePaneState {
     bool autoFit = true; // Cleared when the user pans or zooms.
     std::string selected;
     std::set<std::string> expanded;
-    std::set<std::string> expandedClasses, expandedSections;
     bool showFramework = false;
     bool allLinks = false;
     std::set<std::string> collapsedFileAreas, knownFileAreas;

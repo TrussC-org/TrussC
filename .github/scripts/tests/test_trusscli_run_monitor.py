@@ -316,7 +316,7 @@ int main() {
                             "-I", str(ROOT / "tools/src"), str(source),
                             str(ROOT / "tools/src/RunMonitor.cpp"), str(ROOT / "tools/src/RunProfile.cpp"),
                             *[str(ROOT / ("tools/src/" + name + ".cpp")) for name in
-                              ("ClassGraph", "IncludeGraph", "IncludeGraphMonitor", "GraphLayout")], "-o", str(driver)], check=True)
+                              ("ClassGraph", "IncludeGraph", "IncludeGraphMonitor", "GraphLayout", "AddressSymbolizer", "ProcessCapture")], "-o", str(driver)], check=True)
             result = subprocess.run([str(driver)], check=False)
             if result.returncode == 77:
                 self.skipTest("sandbox blocks loopback listeners")

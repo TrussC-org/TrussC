@@ -2,8 +2,6 @@
 #include <limits>
 #include <map>
 #include <set>
-#include <functional>
-#include <algorithm>
 
 namespace projectOps {
 ClassGraph parseClassGraph(const nlohmann::json& reply, ClassGraphOptions options) {
@@ -102,59 +100,6 @@ bool classMethodName(const std::string& type, const std::string& function, std::
     if (end == std::string::npos || function.find("::", prefix.size()) < end) return false;
     method = function.substr(prefix.size());
     return true;
-}
-ClassMembers parseClassMembers(const nlohmann::json& reply) {
-    ClassMembers result;
-    bool first = true;
-    std::function<void(const nlohmann::json&)> visit = [&](const nlohmann::json& node) {
-        if (!node.is_object()) return;
-        auto type = node.find("type");
-        auto id = node.find("id");
-        auto members = node.find("members");
-        if (type != node.end() && type->is_string() && id != node.end() && id->is_number_unsigned() && members != node.end() && members->is_object()) {
-            const auto name = type->get<std::string>();
-            const auto number = id->get<uint64_t>();
-            auto found = result.types.find(name);
-            if (found == result.types.end() || number < found->second.id) result.types[name] = {number, *members};
-            std::set<std::string> keys;
-            for (auto it = members->begin(); it != members->end(); ++it) keys.insert(it.key());
-            if (first) result.commonKeys = keys;
-            else {
-                std::set<std::string> common;
-                std::set_intersection(keys.begin(), keys.end(), result.commonKeys.begin(), result.commonKeys.end(), std::inserter(common, common.end()));
-                result.commonKeys = std::move(common);
-            }
-            first = false;
-        }
-        auto children = node.find("children");
-        if (children != node.end() && children->is_array()) for (const auto& child : *children) visit(child);
-    };
-    if (reply.is_object() && reply.contains("tree")) visit(reply["tree"]);
-    return result;
-}
-nlohmann::json ownClassMembers(const ClassMembers& members, const ClassGraph& graph, const std::string& type) {
-    auto found = members.types.find(type);
-    if (found == members.types.end()) return nlohmann::json::object();
-    auto result = found->second.members;
-    int index = -1;
-    for (int i = 0; i < int(graph.nodes.size()); ++i) if (graph.nodes[i].type == type) index = i;
-    std::set<int> seen;
-    std::vector<int> pending;
-    if (index >= 0) pending.push_back(index);
-    bool ancestor = false;
-    for (size_t i = 0; i < pending.size() && !ancestor; ++i) {
-        for (const auto& edge : graph.edges) if (edge.second == pending[i] && seen.insert(edge.first).second) {
-            auto base = members.types.find(graph.nodes[edge.first].type);
-            if (base != members.types.end()) {
-                for (auto it = base->second.members.begin(); it != base->second.members.end(); ++it) result.erase(it.key());
-                ancestor = true;
-                break;
-            }
-            pending.push_back(edge.first);
-        }
-    }
-    if (!ancestor) for (const auto& key : members.commonKeys) result.erase(key);
-    return result;
 }
 
 }

@@ -28,8 +28,6 @@ struct Box {
     std::string sharedReason;
     int area = -1;
     std::optional<double> ms;
-    std::vector<std::string> methods, methodFullNames, members;
-    std::string instance;
 };
 std::string boxBadge(const Box& box, bool classes, bool profileCurrent) {
     if (!classes) return box.badge;
@@ -110,13 +108,6 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     if (classes) {
         ImGui::SameLine();
         if (checkbox("structure.show_framework", &state.showFramework, ImGui::GetFrameHeight())) state.fit = true;
-        ImGui::SameLine();
-        const bool all = !graph.nodes.empty() && std::all_of(graph.nodes.begin(), graph.nodes.end(), [&](const auto& node) { return state.expandedClasses.count(node.type); });
-        if (button(all ? "structure.collapse_all" : "structure.expand_all")) {
-            if (all) state.expandedClasses.clear();
-            else for (const auto& node : graph.nodes) state.expandedClasses.insert(node.type);
-            state.fit = true;
-        }
     } else {
         ImGui::SameLine();
         if (checkbox("structure.all_links", &state.allLinks, ImGui::GetFrameHeight())) state.fit = true;
@@ -219,55 +210,6 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
                     break;
                 }
             }
-            if (state.expandedClasses.count(node.type)) {
-                std::vector<std::pair<double, std::string>> methods;
-                for (const auto& row : monitor->profile.functions) {
-                    std::string name;
-                    if (!classMethodName(node.type, row.name, name)) continue;
-                    std::string line = name;
-                    if (monitor->profile.running.value_or(false)) {
-                        auto total = profileMilliseconds(row.total.value_or(0), monitor->profile.sampleHz, monitor->profile.seconds, monitor->averageFps);
-                        auto self = profileMilliseconds(row.self.value_or(0), monitor->profile.sampleHz, monitor->profile.seconds, monitor->averageFps);
-                        if (total && self) {
-                            char value[80];
-                            snprintf(value, sizeof(value), "  %.2f / %.2f ms", *total, *self);
-                            line += value;
-                        }
-                    }
-                    methods.emplace_back(row.total.value_or(0), line);
-                }
-                std::sort(methods.begin(), methods.end(), [](const auto& a, const auto& b) { return a.first != b.first ? a.first > b.first : a.second < b.second; });
-                std::map<std::string, size_t> methodCounts;
-                for (const auto& method : methods) {
-                    const auto timing = method.second.find("  ");
-                    const std::string fullName = method.second.substr(0, timing);
-                    std::string name = shortFunctionName(fullName);
-                    const size_t count = ++methodCounts[name];
-                    if (count > 1) name += " #" + std::to_string(count);
-                    if (timing != std::string::npos) name += method.second.substr(timing);
-                    b.methods.push_back(name);
-                    b.methodFullNames.push_back(fullName);
-                }
-                if (b.methods.empty()) b.methods.push_back(monitor->profileRevision ? "No methods ran" : "Profile to see methods that ran");
-                const auto own = ownClassMembers(monitor->classMembers, graph, node.type);
-                auto instance = monitor->classMembers.types.find(node.type);
-                if (instance != monitor->classMembers.types.end()) b.instance = "#" + std::to_string(instance->second.id);
-                for (auto it = own.begin(); it != own.end(); ++it) {
-                    std::function<std::string(const nlohmann::json&)> format = [&](const nlohmann::json& value) -> std::string {
-                        // Integers stay integers; floats get 2 decimals.
-                        if (value.is_number_integer()) return value.dump();
-                        if (value.is_number()) { char text[64]; snprintf(text, sizeof(text), "%.2f", value.get<double>()); return text; }
-                        if (value.is_array()) {
-                            std::string text = "[";
-                            for (const auto& item : value) { if (text.size() > 1) text += ", "; text += format(item); }
-                            return text + "]";
-                        }
-                        return value.dump();
-                    };
-                    b.members.push_back(it.key() + " = " + format(it.value()));
-                }
-                if (b.members.empty()) b.members.push_back("No reflected members (TC_REFLECT)");
-            }
             original.push_back(b);
         }
         if (inheritance) originalEdges = graph.edges;
@@ -369,20 +311,11 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     std::vector<Size> sizes;
     for (const auto& b : boxes) {
         const std::string number = boxBadge(b, classes, profileCurrent);
-        float width = ImGui::CalcTextSize(b.name.c_str()).x + ImGui::CalcTextSize(number.c_str()).x + ((classes && !b.folder) || b.area >= 0 ? 42 : 28);
+        float width = ImGui::CalcTextSize(b.name.c_str()).x + ImGui::CalcTextSize(number.c_str()).x + (b.area >= 0 ? 42 : 28);
         float height = 28;
         // Size never depends on zoom: a zoom-dependent size feeds back into fit and oscillates.
-        if (classes && !b.folder && state.expandedClasses.count(b.full)) {
-            const float row = ImGui::GetFontSize() + 4;
-            for (const auto& line : b.methods) width = (std::max)(width, ImGui::CalcTextSize(line.c_str()).x + 20);
-            for (const auto& line : b.members) width = (std::max)(width, ImGui::CalcTextSize(line.c_str()).x + 20);
-            auto count = [&](const auto& lines, const std::string& section) { return state.expandedSections.count(b.full + section) ? lines.size() : (std::min)(size_t(12), lines.size()) + (lines.size() > 12 ? 1 : 0); };
-            height += row * (2 + count(b.methods, "methods") + count(b.members, "members")) + 8;
-            width = (std::max)(160.0f, (std::min)(300.0f, width));
-        } else {
-            const float cap = !classes && b.area >= 0 && collapsed[b.area] ? 260.0f : 220.0f;
-            width = (std::max)(72.0f, (std::min)(cap, width));
-        }
+        const float cap = !classes && b.area >= 0 && collapsed[b.area] ? 260.0f : 220.0f;
+        width = (std::max)(72.0f, (std::min)(cap, width));
         sizes.push_back({width, height, b.name});
     }
     std::vector<Size> graphSizes;
@@ -512,10 +445,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
                 state.fit = true;
                 toggledArea = true;
             }
-            if (classes && mouse.x < top.x + 25 * state.zoom && mouse.y < top.y + 28 * state.zoom) {
-                const auto& name = boxes[hovered].full;
-                if (!state.expandedClasses.erase(name)) state.expandedClasses.insert(name);
-            } else if (classes) {
+            if (classes) {
                 state.selected = boxes[hovered].full;
                 for (const auto& file : boxes[hovered].files) openFile(file);
             }
@@ -718,7 +648,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         if (textVisible) {
             std::string badge = boxBadge(box, classes, profileCurrent);
             float badgeWidth = measure(font, badge.c_str());
-            const float availableName = (rect.w - ((classes && !box.folder) || box.area >= 0 ? 34 : 20)) * state.zoom;
+            const float availableName = (rect.w - (box.area >= 0 ? 34 : 20)) * state.zoom;
             std::string name = box.name;
             // The name wins over the badge: drop badge parts from the front (type, shared)
             // and keep the last one (area size) longest.
@@ -736,7 +666,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             }
             elided = name != box.name;
             if (elided) name += "…";
-            draw->AddText(ImGui::GetFont(), font, ImVec2(a.x + ((classes && !box.folder) || box.area >= 0 ? 24 : 10) * state.zoom, y), ImGui::GetColorU32(faded(box.framework ? theme().palette.textDim : theme().palette.text, opacity)), name.c_str());
+            draw->AddText(ImGui::GetFont(), font, ImVec2(a.x + (box.area >= 0 ? 24 : 10) * state.zoom, y), ImGui::GetColorU32(faded(box.framework ? theme().palette.textDim : theme().palette.text, opacity)), name.c_str());
             if (!badge.empty()) draw->AddText(ImGui::GetFont(), font, ImVec2(b.x - badgeWidth - 8 * state.zoom, y), ImGui::GetColorU32(faded(theme().palette.textDim, opacity)), badge.c_str());
         }
         if (classes && hovered == i && (!box.files.empty() || elided || !textVisible) && (!textVisible || mouse.y < a.y + 28 * state.zoom)) {
@@ -744,61 +674,13 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             for (const auto& file : box.files) tip += "\n" + file;
             tooltipForRect("class:" + box.full, a, !textVisible ? b : ImVec2(b.x, a.y + 28 * state.zoom), tip);
         }
-        if ((classes && !box.folder) || box.area >= 0) {
+        if (box.area >= 0) {
             // Drawn triangle: the Hub font has no arrow glyphs.
             const ImU32 chevronColor = ImGui::GetColorU32(faded(theme().palette.textDim, opacity));
             const ImVec2 c(a.x + 13 * state.zoom, a.y + 14 * state.zoom);
             const float r = 4 * state.zoom;
-            if (r * 2 >= 2 && (classes ? state.expandedClasses.count(box.full) > 0 : !collapsed[box.area])) draw->AddTriangleFilled(ImVec2(c.x - r, c.y - r * .6f), ImVec2(c.x + r, c.y - r * .6f), ImVec2(c.x, c.y + r * .7f), chevronColor);
+            if (r * 2 >= 2 && !collapsed[box.area]) draw->AddTriangleFilled(ImVec2(c.x - r, c.y - r * .6f), ImVec2(c.x + r, c.y - r * .6f), ImVec2(c.x, c.y + r * .7f), chevronColor);
             else if (r * 2 >= 2) draw->AddTriangleFilled(ImVec2(c.x - r * .6f, c.y - r), ImVec2(c.x - r * .6f, c.y + r), ImVec2(c.x + r * .7f, c.y), chevronColor);
-            if (classes && state.expandedClasses.count(box.full) && font >= kMinTextPx) {
-                const float row = (ImGui::GetFontSize() + 4) * state.zoom;
-                float lineY = a.y + 30 * state.zoom;
-                auto section = [&](const char* caption, const std::vector<std::string>& lines) {
-                    if (onCanvas(ImVec2(a.x, lineY), ImVec2(b.x, lineY + font))) draw->AddText(ImGui::GetFont(), font, ImVec2(a.x + 10 * state.zoom, lineY), ImGui::GetColorU32(faded(theme().palette.textDim, opacity)), caption);
-                    lineY += row;
-                    const std::string key = box.full + caption;
-                    const size_t count = state.expandedSections.count(key) ? lines.size() : (std::min)(size_t(12), lines.size());
-                    for (size_t n = 0; n < count; ++n) {
-                        if (!onCanvas(ImVec2(a.x, lineY), ImVec2(b.x, lineY + font))) { lineY += row; continue; }
-                        std::string line = lines[n];
-                        const auto timing = std::string(caption) == "methods" ? line.find("  ") : std::string::npos;
-                        const std::string values = timing == std::string::npos ? "" : line.substr(timing + 2);
-                        if (timing != std::string::npos) line.resize(timing);
-                        const float room = (rect.w - 20) * state.zoom - (values.empty() ? 0 : measure(font, values.c_str()) + 8 * state.zoom);
-                        const std::string originalLine = line;
-                        while (!line.empty() && measure(font, line.c_str()) > room && measure(font, (line + "…").c_str()) > room) {
-                            size_t end = line.size() - 1;
-                            while (end > 0 && (static_cast<unsigned char>(line[end]) & 0xc0) == 0x80) --end;
-                            line.resize(end);
-                        }
-                        if (line != originalLine) line += "…";
-                        const bool placeholder = lines[n] == "No methods ran" || lines[n] == "Profile to see methods that ran" || lines[n] == "No reflected members (TC_REFLECT)";
-                        draw->AddText(ImGui::GetFont(), font, ImVec2(a.x + 10 * state.zoom, lineY), ImGui::GetColorU32(faded(placeholder ? theme().palette.textDim : theme().palette.text, opacity)), line.c_str());
-                        if (!values.empty()) {
-                            const auto separator = values.find(" / ");
-                            const std::string total = values.substr(0, separator);
-                            const std::string self = separator == std::string::npos ? "" : values.substr(separator);
-                            const float x = b.x - measure(font, values.c_str()) - 10 * state.zoom;
-                            draw->AddText(ImGui::GetFont(), font, ImVec2(x, lineY), ImGui::GetColorU32(faded(theme().palette.text, opacity)), total.c_str());
-                            draw->AddText(ImGui::GetFont(), font, ImVec2(x + measure(font, total.c_str()), lineY), ImGui::GetColorU32(faded(theme().palette.textDim, opacity)), self.c_str());
-                        }
-                        if (canvasHover && line != originalLine && mouse.x >= a.x && mouse.x <= b.x && mouse.y >= lineY && mouse.y < lineY + row) {
-                            tooltipForRect(std::string(caption) + ":" + box.full + ":" + std::to_string(n), ImVec2(a.x, lineY), ImVec2(b.x, lineY + row), std::string(caption) == "methods" && n < box.methodFullNames.size() ? box.methodFullNames[n] : lines[n]);
-                        }
-                        lineY += row;
-                    }
-                    if (count < lines.size()) {
-                        const std::string more = "+" + std::to_string(lines.size() - (std::min)(size_t(12), lines.size())) + text("structure.more");
-                        if (onCanvas(ImVec2(a.x, lineY), ImVec2(b.x, lineY + font))) draw->AddText(ImGui::GetFont(), font, ImVec2(a.x + 10 * state.zoom, lineY), ImGui::GetColorU32(faded(theme().palette.textDim, opacity)), more.c_str());
-                        if (canvasHover && mouse.x >= a.x && mouse.x <= b.x && mouse.y >= lineY && mouse.y < lineY + row && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) state.expandedSections.insert(key);
-                        lineY += row;
-                    }
-                    lineY += 4 * state.zoom;
-                };
-                section("methods", box.methods);
-                section("members", box.members);
-            }
         }
     }
     titleLayers.Merge(draw);

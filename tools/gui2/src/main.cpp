@@ -2694,7 +2694,6 @@ class HubApp : public App {
         if (runMonitor) {
             runMonitor->profileVisible(monitor && (monitorTab == 1 || (monitorTab == 2 && structurePaneState.view == gui2::kStructureClasses && runMonitor->snapshot().profile.running.value_or(false))), profilerPaneState.window);
             runMonitor->structureVisible(monitor && monitorTab == 2 && structurePaneState.view == gui2::kStructureClasses);
-            runMonitor->classMembersVisible(monitor && monitorTab == 2 && structurePaneState.view == gui2::kStructureClasses && !structurePaneState.expandedClasses.empty());
         }
 #if defined(__APPLE__)
         const auto preset = "macos";

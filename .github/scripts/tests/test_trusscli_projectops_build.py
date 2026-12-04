@@ -52,7 +52,7 @@ class BuildOperationTests(unittest.TestCase):
             '#pragma GCC diagnostic ignored "-Wdangling-reference"\n#endif\n'
             'namespace tc { using Json = nlohmann::json; }\n', encoding="utf-8")
         cls.driver = scratch / "driver"
-        sources = ["ProjectDist", "Dist", "ProjectRun", "RunMonitor", "RunProfile", "ClassGraph", "IncludeGraph", "IncludeGraphMonitor", "GraphLayout", "ProjectBuild", "UpdateAdvice", "ProjectOps", "ProjectGenerator", "ProjectState",
+        sources = ["ProjectDist", "Dist", "ProjectRun", "RunMonitor", "RunProfile", "AddressSymbolizer", "ClassGraph", "IncludeGraph", "IncludeGraphMonitor", "GraphLayout", "ProjectBuild", "UpdateAdvice", "ProjectOps", "ProjectGenerator", "ProjectState",
                    "BuildSetup", "BuildOutputFilter", "IdeHelper", "VsDetector",
                    "AddonVersions", "TrussCVersion", "ProcessCapture"]
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-pthread", "-Wall", "-Wextra", "-Werror",
