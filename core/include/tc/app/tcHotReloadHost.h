@@ -551,6 +551,17 @@ struct Host {
 
 private:
     bool reloadNow() {
+#if TC_PROFILER
+        // Snapshot the outgoing App without extending its lifetime across swap.
+        const auto owner = [&]() -> internal::ProfileOwner {
+            if (auto app = guest.app.lock()) {
+                const App& node = *app;
+                return {node.getInstanceId(), &typeid(node)};
+            }
+            return {};
+        }();
+        internal::ProfileScope reloadScope(owner, ProfilePhase::Event);
+#endif
         // IMPORTANT: rebuild BEFORE unloading the old Guest. On macOS/Linux,
         // overwriting a loaded dylib is safe (the old inode stays in memory).
         // If the build fails, the old App keeps running undisturbed.
