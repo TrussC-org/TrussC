@@ -11,8 +11,8 @@ inline void centeredState(const char* id) {
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (std::max)(0.0f, (available.y - size.y) * .5f));
     ImGui::TextDisabled("%s", label);
 }
-inline void segmented(const char* const* labels, int count, int& selected) {
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .9f);
+inline void segmented(const char* const* labels, int count, int& selected, float scale = .9f) {
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * scale);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.0f);
@@ -55,8 +55,8 @@ inline void segmented(const char* const* labels, int count, int& selected) {
     ImGui::PopStyleVar(3);
     ImGui::PopFont();
 }
-inline float segmentedWidth(const char* const* labels, int count) {
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .9f);
+inline float segmentedWidth(const char* const* labels, int count, float scale = .9f) {
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * scale);
     float width = 0;
     for (int i = 0; i < count; ++i) {
         width += ImGui::CalcTextSize(text(labels[i])).x + ImGui::GetStyle().FramePadding.x * 2;

@@ -2,6 +2,7 @@
 #include "ProjectName.h"
 #include "GeneratedFile.h"
 #include "ProcessCapture.h"
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 
@@ -108,6 +109,53 @@ string IdeHelper::openInIde(IdeType ideType, const string& projectPath) {
     }
 
     return "";  // Success
+}
+
+string IdeHelper::openFileInProject(IdeType ideType, const string& projectPath, const string& filePath, int line) {
+    if (ideType != IdeType::VSCode && ideType != IdeType::Cursor) return openInIde(ideType, filePath);
+    const bool vscode = ideType == IdeType::VSCode;
+    string cli = vscode ? "code" : "cursor";
+#ifdef __APPLE__
+    // Apps started from Finder get a minimal PATH, so look for the editor's CLI
+    // where its installer and Homebrew put it, then inside the app bundle.
+    const string bundle = vscode ? "Visual Studio Code.app" : "Cursor.app";
+    const string bundleCli = "/Contents/Resources/app/bin/" + cli;
+    const char* home = getenv("HOME");
+    vector<string> candidates = {"/usr/local/bin/" + cli, "/opt/homebrew/bin/" + cli, "/Applications/" + bundle + bundleCli};
+    if (home) candidates.push_back(string(home) + "/Applications/" + bundle + bundleCli);
+    cli.clear();
+    for (const auto& candidate : candidates) {
+        std::error_code error;
+        if (fs::is_regular_file(candidate, error)) {
+            cli = candidate;
+            break;
+        }
+    }
+    // No CLI found: open the file alone, as before.
+    if (cli.empty()) return openInIde(ideType, filePath);
+#endif
+    const string project = fs::absolute(projectPath).make_preferred().string();
+    const string file = fs::absolute(filePath).make_preferred().string();
+    // "code <folder> <file>" opens the folder (or focuses the window that has it)
+    // and the file in that window; -g adds the line.
+    vector<string> argv = {cli, project};
+    if (line > 0) {
+        argv.push_back("-g");
+        argv.push_back(file + ":" + to_string(line));
+    } else argv.push_back(file);
+    projectOps::ProcessOptions options;
+    options.workingDirectory = project;
+    options.inheritOutput = true;
+#ifdef _WIN32
+    options.waitForExit = false;
+    options.hideConsole = true;
+    projectOps::runProcess(argv, {}, options);
+    return "";
+#else
+    if (projectOps::runProcess(argv, {}, options).exitCode != 0)
+        return "Failed to open the file in " + string(getIdeName(ideType));
+    return "";
+#endif
 }
 
 void IdeHelper::generateXcodeSchemes(const string& path) {

@@ -12,6 +12,8 @@
 #include <map>
 
 namespace gui2 {
+// The pane's controls (START, ranges, views, phases) sit a size below the Hub's buttons.
+constexpr float kControlScale = .8f;
 static std::string shortModule(const std::string& path) {
     std::string module = std::filesystem::path(path).filename().string();
     const auto framework = path.find(".framework/");
@@ -53,7 +55,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     }
     if (connected) {
     if (running) ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x + 8, ImGui::GetStyle().FramePadding.y));
-    if (smallPrimaryButton(running ? "profiler.stop" : "profiler.start")) monitor->profileAction(running ? "stop" : "start");
+    if (smallPrimaryButton(running ? "profiler.stop" : "profiler.start", kControlScale)) monitor->profileAction(running ? "stop" : "start");
     if (running) {
         ImGui::PopStyleVar();
         const auto a = ImGui::GetItemRectMin();
@@ -61,13 +63,13 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(a.x + 9, (a.y + b.y) * .5f), 3, ImGui::GetColorU32(theme().palette.failure));
     }
     ImGui::SameLine();
-    if (button("profiler.reset")) monitor->profileAction("reset");
+    if (button("profiler.reset", kControlScale)) monitor->profileAction("reset");
     ImGui::SameLine();
     }
     const char* windows[] = {"profiler.5s", "profiler.30s", "profiler.60s"};
     int windowIndex = state.window == 5 ? 0 : state.window == 30 ? 1 : 2;
     ImGui::PushID("range");
-    segmented(windows, 3, windowIndex);
+    segmented(windows, 3, windowIndex, kControlScale);
     ImGui::PopID();
     state.window = windowIndex == 0 ? 5 : windowIndex == 1 ? 30 : 60;
     char status[128] = {};
@@ -95,16 +97,19 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         ImGui::TextDisabled("%s", text("structure.last_run"));
         ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * .5f);
     }
+    // Keep the control rows from touching now that there is no status line between them.
+    ImGui::Dummy(ImVec2(0, 2));
     const char* views[] = {"profiler.nodes", "profiler.classes", "profiler.functions"};
     ImGui::PushID("view");
-    segmented(views, 3, state.view);
+    segmented(views, 3, state.view, kControlScale);
     ImGui::PopID();
     const char* phases[] = {"profiler.all", "profiler.update", "profiler.draw", "profiler.event", "profiler.gpu"};
     const float right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
-    if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + segmentedWidth(phases, 5) <= right) ImGui::SameLine();
+    if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + segmentedWidth(phases, 5, kControlScale) <= right) ImGui::SameLine();
+    else ImGui::Dummy(ImVec2(0, 2));
     ImGui::BeginDisabled(state.view == 2);
     ImGui::PushID("phase");
-    segmented(phases, 5, state.phase);
+    segmented(phases, 5, state.phase, kControlScale);
     ImGui::PopID();
     ImGui::EndDisabled();
     if (state.view == 0 && !state.typeFilter.empty()) {

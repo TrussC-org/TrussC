@@ -2643,7 +2643,7 @@ class HubApp : public App {
                 )),
                 [this](const std::string& path) {
                     const auto ide = project.presets.hasIde ? project.presets.ide : IdeType::CMakeOnly;
-                    const auto problem = IdeHelper::openInIde(ide, (utf8ToPath(project.path) / path).string());
+                    const auto problem = IdeHelper::openFileInProject(ide, project.path, (utf8ToPath(project.path) / path).string());
                     if (!problem.empty()) error(problem);
                 },
                 [this](const std::string& type) {

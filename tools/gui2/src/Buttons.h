@@ -31,8 +31,8 @@ inline bool shadowButton(const char* id, float depth, const ImVec4& color, bool 
     }
     return clicked;
 }
-inline bool button(const char* id) {
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .9f);
+inline bool button(const char* id, float scale = .9f) {
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * scale);
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
     ImGui::PushStyleColor(ImGuiCol_Border, theme().palette.light ? gui2::alpha(theme().palette.cardBorder, .35f) : theme().palette.hairline);
     ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.text);
@@ -42,9 +42,9 @@ inline bool button(const char* id) {
     ImGui::PopFont();
     return clicked;
 }
-inline bool smallPrimaryButton(const char* id) {
+inline bool smallPrimaryButton(const char* id, float scale = .9f) {
     const auto& t = theme();
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .9f);
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * scale);
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
     ImGui::PushStyleColor(ImGuiCol_Button, t.palette.accent);
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, t.palette.accentHovered);
