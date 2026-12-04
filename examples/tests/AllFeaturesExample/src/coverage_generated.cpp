@@ -2923,6 +2923,7 @@ struct Cover_Profile : af::Scope<Profile> {
         (void)af::val<Profile>().samples;
         (void)af::val<Profile>().seconds;
         (void)af::val<Profile>().truncated;
+        (void)af::val<Profile>().unattributed;
     }
 };
 

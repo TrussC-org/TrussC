@@ -87,7 +87,7 @@ Json internal::profileToJson(const Profile& p, bool supported, int top) {
     }
     return json{{"status", "ok"}, {"schemaVersion", 1}, {"supported", supported}, {"running", p.running},
         {"seconds", p.seconds}, {"sampleHz", p.sampleHz}, {"samples", p.samples}, {"dropped", p.dropped},
-        {"truncated", p.truncated}, {"functions", functions}, {"edges", edges}, {"nodes", nodes}, {"classes", classes}};
+        {"truncated", p.truncated}, {"unattributed", p.unattributed}, {"functions", functions}, {"edges", edges}, {"nodes", nodes}, {"classes", classes}};
 }
 
 Json internal::profileCallTree(const ProfileReadSnapshot& snapshot, uint64_t minSamples) {

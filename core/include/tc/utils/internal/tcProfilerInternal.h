@@ -1,5 +1,5 @@
 #pragma once
-#include "../tcProfiler.h"
+#include "tcProfileScope.h"
 #if TC_PROFILER
 #include "../tcJson.h"
 #include <atomic>
@@ -10,42 +10,15 @@
 #include <unordered_set>
 #include <limits>
 #include <span>
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
 
 namespace trussc::internal {
 
 // SplitMix64 state belongs only to the sampler thread. Returns seconds in
 // [0.5, 1.5] * baseSeconds; zero is also a valid seed.
 double drawProfileInterval(uint64_t& state, double baseSeconds) noexcept;
-
-// One host-owned slot, also used by inline Node dispatch in reload guests.
-struct ProfileScope;
-std::atomic<const ProfileScope*>& currentProfileScope() noexcept;
-extern constinit std::atomic<const ProfileScope*> profileScopeSlot;
-inline std::atomic<const ProfileScope*>& inlineProfileScope() noexcept {
-#if defined(TC_HOT_RELOAD_GUEST) || defined(_WIN32)
-    // Windows guests must reach host data through a function. Static addons linked
-    // into a Windows guest DLL lack the guest define and would import the slot as code.
-    return currentProfileScope();
-#else
-    return profileScopeSlot;
-#endif
-}
-static_assert(std::atomic<const ProfileScope*>::is_always_lock_free);
-struct ProfileScope {
-    uint64_t instanceId;
-    const std::type_info* type;
-    ProfilePhase phase;
-    const ProfileScope* prev;
-    ProfileScope(uint64_t id, const std::type_info* ti, ProfilePhase p) noexcept
-        : instanceId(id), type(ti), phase(p), prev(nullptr) {
-        auto& current = inlineProfileScope();
-        prev = current.load(std::memory_order_relaxed);
-        current.store(this, std::memory_order_release);
-    }
-    ~ProfileScope() { inlineProfileScope().store(prev, std::memory_order_release); }
-    ProfileScope(const ProfileScope&) = delete;
-    ProfileScope& operator=(const ProfileScope&) = delete;
-};
 
 // Fixed depth is a crash guard, shared with deterministic frame-walk tests.
 struct ProfileStack {
@@ -59,8 +32,8 @@ struct ProfileStack {
 struct RawProfileSample : ProfileStack {
     uint64_t id = 0;
     const std::type_info* type = nullptr;
-    ProfilePhase phase = ProfilePhase::None;
-    bool dropped = false;
+    ProfilePhase phase = ProfilePhase::Count;
+    bool scoped = false, dropped = false;
 };
 enum class ProfileCaptureStatus { Idle, Requested, Complete };
 struct ProfileCaptureSlot {
@@ -103,6 +76,15 @@ std::vector<uintptr_t> parseProfileElfStarts(std::span<const uint8_t> bytes, uin
 const ProfileElfSymbol* findProfileElfSymbol(const ProfileElfImage& image, uintptr_t lookup);
 #endif
 
+#if defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))
+struct ProfileMachImage {
+    uintptr_t textBegin = 0, textEnd = 0;
+    std::vector<uintptr_t> starts;
+};
+// One-shot cold-lookup hook for deterministic sampler/store-lock tests.
+extern std::atomic<void(*)()> profileMachBeforeResolveForTest;
+#endif
+
 // Session-owned symbol tables. Only cache misses resolve names after resume.
 // Samples retain indices instead of copying strings for every captured frame.
 struct ProfileSymbols {
@@ -115,6 +97,9 @@ struct ProfileSymbols {
     (defined(__x86_64__) || defined(__aarch64__))
     // First mapped PT_LOAD address distinguishes concurrently retained guests.
     std::unordered_map<uintptr_t, ProfileElfImage> elfImages;
+#endif
+#if defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))
+    std::unordered_map<uintptr_t, ProfileMachImage> machImages;
 #endif
 
     template<class Resolve>
@@ -173,8 +158,8 @@ struct ProfileSample {
     double time = 0;
     uint64_t id = 0;
     size_t type = ProfileSymbols::noType;
-    ProfilePhase phase = ProfilePhase::None;
-    bool retired = false, dropped = false;
+    ProfilePhase phase = ProfilePhase::Count;
+    bool scoped = false, retired = false, dropped = false;
     const ProfileStackEntry* stack = nullptr;
 };
 // Temporary post-resume symbolization buffer, never retained in the deque.
@@ -237,9 +222,6 @@ Profile readProfile(double seconds, const ProfileFramesVisitor& visitor = {});
 #else
 #include <typeinfo>
 namespace trussc::internal {
-struct ProfileScope {
-    ProfileScope(uint64_t, const std::type_info*, ProfilePhase) noexcept {}
-};
 inline void retireProfileNode(uint64_t) noexcept {}
 } // namespace trussc::internal
 #endif // TC_PROFILER

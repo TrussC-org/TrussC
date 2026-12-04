@@ -192,7 +192,7 @@ Window targets use the positive `id` field from `tc_list_windows`. Omit a target
 | `tc_get_status_image` | `name`, `width`, `quality` (last two optional) | Fetch an app-published image registered via `mcp::statusImage()`, downscaled + JPEG-encoded exactly like `tc_get_screenshot` |
 | `tc_get_alerts` | - | Consumes pending alerts (each alert is returned once); meant for a monitoring supervisor |
 | `tc_get_node_tree` | `window`, `id`, `depth`, `includeClasses` (all optional) | Dump the node tree (or a subtree) as JSON: per node `{type, name, id, members, derived, mods, children}`. Members are the `TC_REFLECT`ed values — rotation as Euler radians, derived rotationDeg as degrees, colors as `[r,g,b,a]` floats 0-1, Vec3 as `[x,y,z]`, enums as their label string. `mods` lists each attached Mod as `{type, members}`. `depth` defaults to 2 child levels; `0` returns only the root and `-1` removes the depth limit (~270 bytes/node — on large scenes, explore with `depth` + drill into subtrees by `id`; cut-off nodes carry a `childCount`). `includeClasses` is a boolean (default false); true adds `classes: [{type, instances, bases, inheritanceAvailable}]` for the entire selected subtree, independent of display depth. |
-| `tc_get_profile` | `action`, `seconds`, `sampleHz`, `windowSeconds`, `topN`, `tree`, `treeMinSamples` (all optional) | **Control required**, including reads. `action`: read (default), start, stop, reset. `seconds`: trailing snapshot window, default 0 = retained window. Sampling intervals are randomized around 1/sampleHz so samples do not lock to the frame rate. Start-only `sampleHz`: positive, default 1000, max 1000; `windowSeconds`: positive, default 60, max 3600. `topN`: integer 1–1000, default 20 **per list**. Returns Profile fields (`running`, `seconds`, `sampleHz`, `samples`, `dropped`, `truncated`, `functions`, `edges`, `nodes`, `classes`) plus `status`, `schemaVersion:1`, `supported`. Functions sort by self then total descending; nodes/classes by samples descending. Edges sort by samples descending, then caller name, then callee name; topN limits edges after sorting. Node IDs are decimal strings, function and edge addresses hex strings, `byPhase` follows ProfilePhase. Sampling requires macOS or Linux desktop arm64/x86-64; unsupported/failed starts return `status:"error"`, message, supported/running. Read/stop-only `tree`: boolean, default false; `treeMinSamples`: integer ≥ 1, default 2. With `tree:true`, adds `callTree`; topN does not limit it. Unknown fields and action-incompatible settings are rejected. |
+| `tc_get_profile` | `action`, `seconds`, `sampleHz`, `windowSeconds`, `topN`, `tree`, `treeMinSamples` (all optional) | **Control required**, including reads. `action`: read (default), start, stop, reset. `seconds`: trailing snapshot window, default 0 = retained window. Sampling intervals are randomized around 1/sampleHz so samples do not lock to the frame rate. Start-only `sampleHz`: positive, default 1000, max 1000; `windowSeconds`: positive, default 60, max 3600. `topN`: integer 1–1000, default 20 **per list**. Returns Profile fields (`running`, `seconds`, `sampleHz`, `samples`, `dropped`, `truncated`, `unattributed`, `functions`, `edges`, `nodes`, `classes`) plus `status`, `schemaVersion:1`, `supported`. Functions sort by self then total descending; nodes/classes by samples descending. Edges sort by samples descending, then caller name, then callee name; topN limits edges after sorting. Node IDs are decimal strings, function and edge addresses hex strings, `byPhase` follows ProfilePhase. Sampling requires macOS or Linux desktop arm64/x86-64; unsupported/failed starts return `status:"error"`, message, supported/running. Read/stop-only `tree`: boolean, default false; `treeMinSamples`: integer ≥ 1, default 2. With `tree:true`, adds `callTree`; topN does not limit it. Unknown fields and action-incompatible settings are rejected. |
 | `tc_get_logs` | `level`, `module`, `contains`, `context`, `last`, `since` (all optional) | Recent app logs, newest last. Minimum `level`: `error`, `warning`, `notice` (default), `verbose`; exact `module`; case-insensitive `contains` substring on module + message, without regex. `last` selects the newest matching lines (default 50, max 500); `context` adds lines before/after each match ignoring filters (default 0, max 20), merged without duplicates. `since` restricts all returned entries to `seq > since` |
 | `tc_get_selected_node` | `window` (optional) | The currently selected node (same shape, no children), or `null` |
 
@@ -221,7 +221,7 @@ struct tcApp : tc::App {
 Linux names static and local functions from the ELF symbol table, using the same
 symbol for the demangled name and runtime function-start address. Stripped binaries
 fall back to dynamic symbols or `module+offset`. Missing or rejected ELF files use
-the same fallback. Linux GL swap `GpuWait` attribution is pending.
+the same fallback. Linux GL swap waits are attributed as `Present`.
 
 The class list is an observed runtime view. It counts exact live dynamic types in
 the selected subtree and recursively includes base types with zero instances.
@@ -296,6 +296,26 @@ sample counts, not invocation counts:
 ```cpp
 for (const auto& e : tc::getProfile().edges)
     tc::logNotice("Profile") << e.caller << " -> " << e.callee << " " << e.samples;
+```
+
+| Phase | Main-thread work |
+| --- | --- |
+| Setup | App construction and setup, including Nodes added during a frame. |
+| Prelude | Main-thread work queues, async load delivery, console and MCP processing. |
+| Event | Window/runtime events, Node input dispatch, maintenance and afterFrame listeners. |
+| Update | App and Node updates. |
+| Draw | App and Node drawing, including onRender listeners. |
+| Submit | Final rendering flush, pass end and sg_commit. |
+| Present | Swapchain acquisition, GL swap or D3D11 Present, and screenshot readback. |
+| Idle | Waiting in the OS loop after afterFrame and screenshot draining. |
+| Cleanup | App exit and Node cleanup. |
+
+Node and class byPhase arrays follow the table order and their length comes from ProfilePhase::Count; Count is a non-serialized sentinel. An unphased scope inherits its outer phase, and the innermost Node owns the sample. A mid-frame addChild whose setup() runs inside the frame appears as Setup inside that frame. GPU execution time is not measured. Present may include vsync waits; Idle is where OS-loop waiting appears.
+
+Profile::unattributed counts accepted samples with no active scope, including startup gaps or code outside framework entries. It should be small because OS-loop waits are tagged Idle. A large value warrants checking where main-thread work runs; these samples remain in samples and function/edge output.
+```cpp
+auto p = tc::getProfile();
+tc::logNotice("Profile") << p.unattributed << " / " << p.samples;
 ```
 
 The profiler is included in every configuration except Release and MinSizeRel on every OS; there is no user override. `trusscli build` defaults to RelWithDebInfo; `trusscli build --release` has no profiler. For CMake, use RelWithDebInfo (or Debug); with a multi-config generator, select it at build time.

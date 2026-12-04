@@ -2,12 +2,13 @@
 #include "tcAnnotations.h"
 #include <array>
 #include <cstdint>
+#include <cstddef>
 #include <string>
 #include <vector>
 
 namespace trussc {
 
-enum class TC_LUA_SKIP ProfilePhase : uint8_t { Setup, Update, Draw, Event, Cleanup, GpuWait, None };
+enum class TC_LUA_SKIP ProfilePhase : uint8_t { Setup, Prelude, Event, Update, Draw, Submit, Present, Idle, Cleanup, Count }; // Count is not serialized.
 
 struct TC_LUA_SKIP ProfileFunction {
     std::string name, module;
@@ -24,17 +25,18 @@ struct TC_LUA_SKIP ProfileNode {
     std::string type;
     bool alive = true;
     uint64_t samples = 0;
-    std::array<uint64_t, 7> byPhase{}; // Indexed by ProfilePhase.
+    std::array<uint64_t, static_cast<std::size_t>(ProfilePhase::Count)> byPhase{}; // Indexed by ProfilePhase.
 };
 struct TC_LUA_SKIP ProfileClass {
     std::string type;
     uint64_t instances = 0, samples = 0; // Distinct sampled IDs, including dead ones.
-    std::array<uint64_t, 7> byPhase{};
+    std::array<uint64_t, static_cast<std::size_t>(ProfilePhase::Count)> byPhase{};
 };
 struct TC_LUA_SKIP Profile {
     bool running = false;
     double seconds = 0, sampleHz = 1000;
     uint64_t samples = 0, dropped = 0, truncated = 0;
+    uint64_t unattributed = 0; // Accepted samples with no active scope.
     std::vector<ProfileFunction> functions;
     std::vector<ProfileEdge> edges;
     std::vector<ProfileNode> nodes; // Only live sampled instances; dead ones remain in classes.

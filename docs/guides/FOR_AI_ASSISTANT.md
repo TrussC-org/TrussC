@@ -5800,7 +5800,7 @@ enum PixelFormat { U8, F32 }  // Specifies the component storage type of CPU pix
 enum PointStyle { Square, Round, Pixel }  // Defines the shape used to draw point-cloud meshes.
 enum PrimitiveMode { Triangles, TriangleStrip, TriangleFan, Lines, LineStrip, LineLoop, Points }  // Selects how a mesh connects its vertices into drawing primitives.
 enum PrimitiveType { Points, Lines, LineStrip, Triangles, TriangleStrip, Quads }  // Selects the primitive topology used by vertex writers.
-enum ProfilePhase { Setup, Update, Draw, Event, Cleanup, GpuWait, None }  // The active framework dispatch phase; indexes byPhase arrays.
+enum ProfilePhase { Setup, Prelude, Event, Update, Draw, Submit, Present, Idle, Cleanup, Count }  // The active framework dispatch phase; indexes byPhase arrays.
 enum SaveError { None, AccessDenied, NoSpace, WriteFailed, Unknown }  // Identifies a save error.
 enum SendError { None, ClientNotFound, Disconnected, Timeout, QueueFull, NotRunning, AllocationFailed }  // Describes a send queue rejection or a completed send's outcome.
 enum SoundSource::Kind { Eager, Stream }  // Identifies how a sound source supplies audio data.

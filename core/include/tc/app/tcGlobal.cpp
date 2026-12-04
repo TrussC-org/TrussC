@@ -1317,6 +1317,9 @@ void reportSglStackErrors(sgl_error_t err, bool inFbo) {
 } // namespace internal
 
 void internal::endGpuFrame() {
+#if TC_PROFILER
+    internal::ProfileScope profile(internal::profileAppOwner(), ProfilePhase::Submit);
+#endif
     sgl_error_t err = sgl_error();
     internal::reportSglStackErrors(err, false);
     auto& window = internal::currentWindowContext();
@@ -1385,7 +1388,12 @@ void present() {
     if (!window.swapchainTarget.inPass)
         window.swapchainTarget.resumable = internal::currentWindowContext().coreEvents->onRender.listenerCount() != 0;
     if (!internal::ensureCurrentPass()) return;
-    window.swapchainTarget.flushLayers();
+    {
+#if TC_PROFILER
+        internal::ProfileScope profile(internal::profileAppOwner(), ProfilePhase::Submit);
+#endif
+        window.swapchainTarget.flushLayers();
+    }
     internal::currentWindowContext().coreEvents->onRender.notify();
     if (window.targetStack.size() != 1) {
         logWarning("RenderTarget") << "onRender left unfinished target scopes";
@@ -1394,6 +1402,9 @@ void present() {
             internal::popTarget(*entry.target, entry.token);
         }
     }
+#if TC_PROFILER
+    internal::ProfileScope profile(internal::profileAppOwner(), ProfilePhase::Submit);
+#endif
     const bool closing = internal::currentWindowCloseRecorded();
     const bool hidden = window.hostWindow && !window.hostWindow->isVisible() && !window.drawWhileHidden;
     window.swapchainTarget.flushLayers();
@@ -2069,8 +2080,13 @@ bool runWindowTick(std::chrono::steady_clock::time_point now, double sourceDurat
     { EntryStackGuard guard(AppEntry::AfterFrame); internal::currentWindowContext().coreEvents->afterFrame.notify(); }
     // Snapshot screenshot requests only after all listeners, including those
     // installed by App::setup(), have queued captures of this finished frame.
-    if (presentation) presentation->finish();
-    else drainPendingScreenshots();
+    {
+#if TC_PROFILER
+        ProfileScope profile(profileAppOwner(), ProfilePhase::Present);
+#endif
+        if (presentation) presentation->finish();
+        else drainPendingScreenshots();
+    }
     return true;
 }
 
