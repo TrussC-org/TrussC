@@ -2666,9 +2666,9 @@ class HubApp : public App {
         const bool split = canSplit && profilerSplit;
         if (split && monitorTab == 0) monitorTab = 1;
         if (runMonitor) {
-            runMonitor->profileVisible(monitor && (monitorTab == 1 || (monitorTab == 2 && structurePaneState.view == 0 && runMonitor->snapshot().profile.running.value_or(false))), profilerPaneState.window);
-            runMonitor->structureVisible(monitor && monitorTab == 2 && structurePaneState.view == 0);
-            runMonitor->classMembersVisible(monitor && monitorTab == 2 && structurePaneState.view == 0 && !structurePaneState.expandedClasses.empty());
+            runMonitor->profileVisible(monitor && (monitorTab == 1 || (monitorTab == 2 && structurePaneState.view == gui2::kStructureClasses && runMonitor->snapshot().profile.running.value_or(false))), profilerPaneState.window);
+            runMonitor->structureVisible(monitor && monitorTab == 2 && structurePaneState.view == gui2::kStructureClasses);
+            runMonitor->classMembersVisible(monitor && monitorTab == 2 && structurePaneState.view == gui2::kStructureClasses && !structurePaneState.expandedClasses.empty());
         }
 #if defined(__APPLE__)
         const auto preset = "macos";
@@ -2679,7 +2679,7 @@ class HubApp : public App {
 #endif
         const auto projectDir = utf8ToPath(project.path);
         const auto target = profilerExecutable.empty() ? sanitizeProjectName(projectDir.filename().string()) : profilerExecutable;
-        includeGraphMonitor.filesVisible(monitor && monitorTab == 2 && structurePaneState.view == 1,
+        includeGraphMonitor.filesVisible(monitor && monitorTab == 2 && structurePaneState.view == gui2::kStructureFiles,
             projectDir, projectDir / ProjectGenerator::buildDirForPreset(preset), target);
         if (wide) ImGui::BeginChild("##monitor-column", ImVec2(monitorColumnWidth, 0));
         runSection(true);

@@ -84,14 +84,15 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     const std::function<void(const std::string&)>& showProfiler) {
     using namespace projectOps;
     if (!state.initialized) {
-        state.view = (!monitor || monitor->state == MonitorSnapshot::State::Exited) && hasBuild ? 1 : 0;
+        // Files by default; Classes only when there is no build to read files from but a live app.
+        state.view = !hasBuild && monitor && monitor->state != MonitorSnapshot::State::Exited ? kStructureClasses : kStructureFiles;
         state.initialized = true;
     }
     const int previous = state.view;
-    const char* views[] = {"structure.classes", "structure.files"};
+    const char* views[] = {"structure.files", "structure.classes"};
     segmented(views, 2, state.view);
     if (previous != state.view) { state.fit = true; state.selected.clear(); }
-    const bool classes = state.view == 0;
+    const bool classes = state.view == kStructureClasses;
     const auto graph = monitor ? parseClassGraph(monitor->classGraphReply, {state.showFramework}) : ClassGraph{};
     auto common = classes ? std::vector<bool>{} : commonFileBoxes(files);
     const auto crossArea = classes ? std::vector<std::vector<std::string>>{} : crossAreaFileBoxes(files, common);
