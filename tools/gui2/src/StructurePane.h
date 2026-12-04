@@ -16,7 +16,7 @@ struct StructurePaneState {
     std::set<std::string> expandedClasses, expandedSections;
     bool showFramework = false;
     bool allLinks = false;
-    std::set<std::string> collapsedFileAreas;
+    std::set<std::string> collapsedFileAreas, knownFileAreas;
 };
 void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot* monitor,
     const projectOps::IncludeGraph& files, bool hasBuild,

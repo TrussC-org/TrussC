@@ -120,6 +120,49 @@ int main(int argc, char** argv) {
     tiny.edges.push_back({3, 0});
     assert(commonFileBoxes(tiny)[0]);
 
+    IncludeGraph crossAreas;
+    for (const auto* name : {"main", "tcApp", "A", "B", "C", "a", "b", "c", "shared", "internal", "d", "e"}) {
+        crossAreas.boxes.push_back({name, std::string(name) + ".h"});
+    }
+    crossAreas.edges = {{0, 1}, {1, 2}, {1, 3}, {1, 4}, {2, 5}, {3, 6}, {4, 7},
+        {5, 8}, {6, 8}, {7, 8}, {2, 10}, {2, 11}, {5, 9}, {10, 9}, {11, 9}};
+    const std::vector<bool> noShelf(crossAreas.boxes.size(), false);
+    const auto cross = crossAreaFileBoxes(crossAreas, noShelf);
+    assert(cross[8] == std::vector<std::string>({"A", "B", "C"}));
+    assert(cross[9].empty()); // Three direct includers, all inside A.
+    assert(cross[0].empty() && cross[1].empty()); // Root and spine stay in place.
+    assert(cross[2].empty() && cross[3].empty() && cross[4].empty()); // Frame owners stay.
+    auto shuffledAreas = crossAreas;
+    std::reverse(shuffledAreas.edges.begin(), shuffledAreas.edges.end());
+    assert(crossAreaFileBoxes(shuffledAreas, noShelf) == cross);
+    crossAreas.edges.erase(crossAreas.edges.begin() + 9);
+    assert(crossAreaFileBoxes(crossAreas, noShelf)[8].empty()); // Only two areas.
+    crossAreas.edges.push_back({7, 8});
+    crossAreas.edges.push_back({8, 7});
+    assert(crossAreaFileBoxes(crossAreas, noShelf)[8].empty()); // Cycle members stay.
+    crossAreas.edges.pop_back();
+    crossAreas.boxes[8].framework = true;
+    assert(crossAreaFileBoxes(crossAreas, noShelf)[8].empty()); // Addons stay.
+    crossAreas.boxes[8].framework = false;
+    auto alreadyCommon = noShelf;
+    alreadyCommon[8] = true;
+    assert(crossAreaFileBoxes(crossAreas, alreadyCommon)[8].empty());
+
+    IncludeGraph cycleAreas;
+    for (const auto* name : {"root", "A", "B", "C", "shared"}) cycleAreas.boxes.push_back({name, name});
+    cycleAreas.edges = {{0, 1}, {0, 2}, {0, 3}, {1, 2}, {2, 3}, {3, 1}, {1, 4}, {2, 4}, {3, 4}};
+    assert(crossAreaFileBoxes(cycleAreas, {})[4].empty()); // One top-level cycle unit.
+    cycleAreas.boxes.push_back({"D", "D"});
+    cycleAreas.boxes.push_back({"E", "E"});
+    cycleAreas.edges.insert(cycleAreas.edges.end(), {{0, 5}, {0, 6}, {5, 4}, {6, 4}});
+    const auto cycleShared = crossAreaFileBoxes(cycleAreas, {});
+    assert(cycleShared[4] == std::vector<std::string>({"A / B / C", "D", "E"}));
+    cycleAreas.edges.push_back({5, 4}); // Duplicate and invalid edges do not add units.
+    cycleAreas.edges.push_back({-1, 4});
+    cycleAreas.edges.push_back({99, 4});
+    assert(crossAreaFileBoxes(cycleAreas, {}) == cycleShared);
+    assert(crossAreaFileBoxes({}, {}).empty());
+
     IncludeGraph shortcuts;
     shortcuts.boxes = {{"A", ""}, {"B", ""}, {"C", ""}, {"D", ""}};
     std::vector<bool> noCommon(4, false);
@@ -501,6 +544,8 @@ char c = '\'';
     const auto areaStart = std::chrono::steady_clock::now();
     for (int iteration = 0; iteration < 100; ++iteration) {
         const auto largeCommon = commonFileBoxes(largeAreas);
+        const auto largeCrossArea = crossAreaFileBoxes(largeAreas, largeCommon);
+        assert(largeCrossArea.size() == largeAreas.boxes.size());
         const auto largeOwnership = fileOwnership(largeAreas, largeCommon);
         const auto largeShortcuts = shortcutFileEdges(largeAreas, largeCommon);
         std::vector<std::pair<int, int>> visibleEdges;

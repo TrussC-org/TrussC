@@ -1,4 +1,5 @@
 #include "IncludeGraph.h"
+#include "GraphLayout.h"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -327,6 +328,7 @@ FileOwnership fileOwnership(const IncludeGraph& graph, const std::vector<bool>& 
         for (int child : dominated[node]) frame(child, parent, depth);
     };
     frame(root, -1, 0);
+    result.spine.assign(spine.begin(), spine.begin() + count);
     std::vector<int> sorted(result.frames.size()), mapping(result.frames.size());
     for (int i = 0; i < static_cast<int>(sorted.size()); ++i) sorted[i] = i;
     std::sort(sorted.begin(), sorted.end(), [&](int a, int b) {
@@ -343,6 +345,82 @@ FileOwnership fileOwnership(const IncludeGraph& graph, const std::vector<bool>& 
         if (result.frames[i].parent >= 0) result.frames[i].parent = mapping[result.frames[i].parent];
     }
     for (int& index : result.frame) if (index >= 0) index = mapping[index];
+    return result;
+}
+std::vector<std::vector<std::string>> crossAreaFileBoxes(const IncludeGraph& graph,
+    const std::vector<bool>& common) {
+    const int count = static_cast<int>(graph.boxes.size());
+    std::vector<std::vector<std::string>> result(count);
+    std::vector<bool> shelf(count, false);
+    std::vector<bool> protectedBox(count, false);
+    std::vector<std::set<int>> includers(count);
+    std::vector<std::pair<int, int>> edges;
+    std::vector<Size> sizes;
+    for (int node = 0; node < count; ++node) {
+        shelf[node] = node < static_cast<int>(common.size()) && common[node];
+        sizes.push_back({1, 1, graph.boxes[node].name});
+    }
+    for (const auto& edge : graph.edges) {
+        if (edge.from < 0 || edge.to < 0 || edge.from >= count || edge.to >= count || edge.from == edge.to) continue;
+        includers[edge.to].insert(edge.from);
+        edges.emplace_back(edge.from, edge.to);
+    }
+    for (int node = 0; node < count; ++node) {
+        protectedBox[node] = graph.boxes[node].framework || includers[node].empty();
+    }
+    // Classify each pass against the same snapshot, then move its candidates together.
+    for (int pass = 0; pass < 3; ++pass) {
+        const auto ownership = fileOwnership(graph, shelf);
+        const auto areas = layoutFileAreas(sizes, edges, ownership, shelf, {});
+        std::vector<int> unit(count);
+        std::vector<std::string> names(count);
+        for (int node = 0; node < count; ++node) {
+            unit[node] = node;
+            names[node] = graph.boxes[node].name;
+            if (ownership.spine[node]) protectedBox[node] = true;
+            int frame = ownership.frame[node];
+            if (frame < 0) continue;
+            while (ownership.frames[frame].parent >= 0) frame = ownership.frames[frame].parent;
+            unit[node] = ownership.frames[frame].owner;
+        }
+        for (const auto& frame : ownership.frames) protectedBox[frame.owner] = true;
+        for (const auto& cycle : areas.cycles) {
+            std::vector<int> members;
+            for (const auto& part : cycle.units) {
+                for (int node : part.members) {
+                    protectedBox[node] = true;
+                    members.push_back(node);
+                }
+            }
+            if (cycle.scope >= 0) continue;
+            std::sort(members.begin(), members.end(), [&](int a, int b) {
+                if (names[a] != names[b]) return names[a] < names[b];
+                return a < b;
+            });
+            const int key = members.front();
+            std::string name;
+            for (int node : members) {
+                if (!name.empty()) name += " / ";
+                name += graph.boxes[node].name;
+                unit[node] = key;
+            }
+            names[key] = name;
+        }
+        bool changed = false;
+        for (int node = 0; node < count; ++node) {
+            if (shelf[node] || protectedBox[node]) continue;
+            std::set<int> units;
+            for (int from : includers[node]) units.insert(unit[from]);
+            if (static_cast<int>(units.size()) < kSharedAreaCount) continue;
+            for (int key : units) result[node].push_back(names[key]);
+            std::sort(result[node].begin(), result[node].end());
+            changed = true;
+        }
+        if (!changed) break;
+        for (int node = 0; node < count; ++node) {
+            if (!result[node].empty()) shelf[node] = true;
+        }
+    }
     return result;
 }
 IncludeGraph buildIncludeGraph(const fs::path& projectDir, const fs::path& buildDir, const std::string& appTarget) {

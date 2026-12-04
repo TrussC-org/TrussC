@@ -28,10 +28,15 @@ struct FileFrame {
 struct FileOwnership {
     std::vector<int> frame;
     std::vector<FileFrame> frames;
+    std::vector<bool> spine;
 };
 FileOwnership fileOwnership(const IncludeGraph& graph, const std::vector<bool>& common);
 constexpr double kCommonIncludeShare = 0.5;
 std::vector<bool> commonFileBoxes(const IncludeGraph& graph);
+constexpr int kSharedAreaCount = 3;
+// Empty means not cross-area shared; otherwise the names identify the direct includer units.
+std::vector<std::vector<std::string>> crossAreaFileBoxes(const IncludeGraph& graph,
+    const std::vector<bool>& common);
 std::vector<bool> shortcutFileEdges(const IncludeGraph& graph, const std::vector<bool>& common);
 IncludeGraph buildIncludeGraph(const std::filesystem::path& projectDir,
     const std::filesystem::path& buildDir, const std::string& appTarget);

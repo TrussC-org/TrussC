@@ -100,6 +100,101 @@ ProfileRow join(const ProfileRow& tree, const std::map<std::string, ProfileRow>&
     return result;
 }
 }
+std::string shortFunctionName(const std::string& input) noexcept {
+    try {
+        if (input.empty() || input.starts_with("[stub]") || input.starts_with("-[") || input.starts_with("+[") || input.find("+0x") != std::string::npos) return input;
+        const auto lambda = input.find("::$_");
+        const auto clangLambda = input.find("::'lambda'");
+        const auto gccLambda = input.find("::{lambda");
+        const auto marker = (std::min)({lambda, clangLambda, gccLambda});
+        if (marker != std::string::npos) {
+            const std::string parent = input.substr(0, marker);
+            const std::string shortened = shortFunctionName(parent);
+            if (shortened == parent && parent.find('(') == std::string::npos) return input;
+            return shortened + " › lambda";
+        }
+        std::string result;
+        size_t i = 0;
+        bool arguments = false;
+        while (i < input.size()) {
+            if (input.compare(i, 23, "(anonymous namespace)::") == 0) {
+                i += 23;
+                continue;
+            }
+            if (input.compare(i, 8, "trussc::") == 0) {
+                result += "tc::";
+                i += 8;
+                continue;
+            }
+            if (input.compare(i, 7, "std::__") == 0) {
+                size_t end = i + 7;
+                while (end < input.size() && input[end] >= '0' && input[end] <= '9') ++end;
+                if (end > i + 7 && input.compare(end, 2, "::") == 0) {
+                    result += "std::";
+                    i = end + 2;
+                    continue;
+                }
+            }
+            if (input.compare(i, 8, "operator") == 0) {
+                result += "operator";
+                i += 8;
+                if (input.compare(i, 2, "()") == 0 || input.compare(i, 2, "[]") == 0 || input.compare(i, 2, "->") == 0) {
+                    result += input.substr(i, 2);
+                    i += 2;
+                } else {
+                    while (i < input.size() && (input[i] == '<' || input[i] == '>' || input[i] == '=')) result += input[i++];
+                }
+                continue;
+            }
+            if (input[i] == '<') {
+                int depth = 1;
+                ++i;
+                while (i < input.size() && depth) {
+                    if (input[i] == '<') ++depth;
+                    if (input[i] == '>') --depth;
+                    ++i;
+                }
+                if (depth) return input;
+                result += "<…>";
+                continue;
+            }
+            if (input[i] == '(') {
+                int depth = 1;
+                ++i;
+                while (i < input.size() && depth) {
+                    if (input[i] == '(') ++depth;
+                    if (input[i] == ')') --depth;
+                    ++i;
+                }
+                if (depth) return input;
+                result += "()";
+                arguments = true;
+                break;
+            }
+            if (input[i] == '>' || input[i] == ')') return input;
+            result += input[i++];
+        }
+        if (!arguments) return input;
+        while (i < input.size() && input[i] == ' ') ++i;
+        while (i < input.size()) {
+            if (input.compare(i, 5, "const") == 0) i += 5;
+            else if (input.compare(i, 8, "noexcept") == 0) i += 8;
+            else if (input[i] == '&' || input[i] == ' ') ++i;
+            else return input;
+        }
+        // Function templates demangle with their return type first ("void tc::Node::forEach<…>()").
+        // Template arguments are already collapsed, so a remaining space before the name
+        // separates the return type, except in "operator new", "operator bool" and the like.
+        const auto paren = result.rfind("()");
+        const auto space = paren == std::string::npos ? std::string::npos : result.rfind(' ', paren);
+        if (space != std::string::npos && result.compare(0, space, "operator") != 0 &&
+            (space < 8 || result.compare(space - 8, 8, "operator") != 0))
+            result.erase(0, space + 1);
+        return result;
+    } catch (...) {
+        return input;
+    }
+}
 ProfileView parseProfile(const Json& json, int topN) {
     ProfileView result;
     result.status = string(json, "status");

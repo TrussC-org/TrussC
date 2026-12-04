@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <algorithm>
 #include <functional>
+#include <map>
 
 namespace gui2 {
 static std::string shortModule(const std::string& path) {
@@ -382,6 +383,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
             });
         }
         size_t shown = 0;
+        std::map<std::string, size_t> nameCounts;
         for (const auto& row : rows) {
             if (view == 2 && shown++ >= 50) break;
             ImGui::TableNextRow();
@@ -391,10 +393,19 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
             std::string title = view == 1 ? row.type : row.name;
             if (view == 2 && title.empty()) title = std::filesystem::path(row.module).filename().string() + " + " + row.address;
             const std::string fullTitle = title;
+            if (view == 2) {
+                title = shortFunctionName(title);
+                const size_t count = ++nameCounts[title];
+                if (count > 1) title += " #" + std::to_string(count);
+            }
             const float available = ImGui::GetContentRegionAvail().x - (view == 1 ? 16.0f : 0.0f);
             const bool truncated = ImGui::CalcTextSize(title.c_str()).x > available;
             if (truncated) {
-                while (title.size() > 1 && ImGui::CalcTextSize((title + "…").c_str()).x > available) title.pop_back();
+                while (!title.empty() && ImGui::CalcTextSize((title + "…").c_str()).x > available) {
+                    size_t end = title.size() - 1;
+                    while (end > 0 && (static_cast<unsigned char>(title[end]) & 0xc0) == 0x80) --end;
+                    title.resize(end);
+                }
                 title += "…";
             }
             if (view == 1) {
@@ -468,14 +479,17 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
                     ImGui::TextDisabled("%s", text("profiler.no_methods"));
                     ImGui::Unindent(32);
                 }
+                std::map<std::string, size_t> methodCounts;
                 for (size_t i = 0; i < limit; ++i) {
                     const auto& function = *methods[i].first;
                     ImGui::TableNextRow();
                     ImGui::TableNextColumn();
                     ImGui::Indent(32);
                     if (state.phase != 0) ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.textDim);
-                    std::string method = methods[i].second;
-                    const std::string fullMethod = method;
+                    const std::string fullMethod = methods[i].second;
+                    std::string method = shortFunctionName(fullMethod);
+                    const size_t count = ++methodCounts[method];
+                    if (count > 1) method += " #" + std::to_string(count);
                     const float methodRoom = ImGui::GetContentRegionAvail().x;
                     const bool methodTruncated = ImGui::CalcTextSize(method.c_str()).x > methodRoom;
                     if (methodTruncated) {

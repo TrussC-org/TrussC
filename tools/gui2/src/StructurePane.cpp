@@ -21,9 +21,10 @@ struct Box {
     int instances = -1;
     bool common = false;
     int includers = 0;
+    std::string sharedReason;
     int area = -1;
     std::optional<double> ms;
-    std::vector<std::string> methods, members;
+    std::vector<std::string> methods, methodFullNames, members;
     std::string instance;
 };
 std::string boxBadge(const Box& box, bool classes, bool profileCurrent) {
@@ -89,6 +90,18 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     if (previous != state.view) { state.fit = true; state.selected.clear(); }
     const bool classes = state.view == 0;
     const auto graph = monitor ? parseClassGraph(monitor->classGraphReply, {state.showFramework}) : ClassGraph{};
+    auto common = classes ? std::vector<bool>{} : commonFileBoxes(files);
+    const auto crossArea = classes ? std::vector<std::vector<std::string>>{} : crossAreaFileBoxes(files, common);
+    for (size_t i = 0; i < crossArea.size(); ++i) {
+        if (!crossArea[i].empty()) common[i] = true;
+    }
+    const auto ownership = classes ? FileOwnership{} : fileOwnership(files, common);
+    if (!classes && files.status == IncludeGraph::Status::ok) {
+        for (const auto& frame : ownership.frames) {
+            const auto& path = files.boxes[frame.owner].relPath;
+            if (state.knownFileAreas.insert(path).second) state.collapsedFileAreas.insert(path);
+        }
+    }
     if (classes) {
         ImGui::SameLine();
         if (checkbox("structure.show_framework", &state.showFramework, ImGui::GetFrameHeight())) state.fit = true;
@@ -102,6 +115,18 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     } else {
         ImGui::SameLine();
         if (checkbox("structure.all_links", &state.allLinks, ImGui::GetFrameHeight())) state.fit = true;
+        ImGui::SameLine();
+        const bool all = !ownership.frames.empty() && std::all_of(ownership.frames.begin(), ownership.frames.end(), [&](const auto& frame) {
+            return !state.collapsedFileAreas.count(files.boxes[frame.owner].relPath);
+        });
+        if (button(all ? "structure.collapse_all" : "structure.expand_all")) {
+            for (const auto& frame : ownership.frames) {
+                const auto& path = files.boxes[frame.owner].relPath;
+                if (all) state.collapsedFileAreas.insert(path);
+                else state.collapsedFileAreas.erase(path);
+            }
+            state.fit = true;
+        }
     }
     // Right-aligned outlined pill, sized like the profiler's Reset.
     ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .9f);
@@ -111,8 +136,6 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     if (button("structure.fit")) { state.fit = true; state.fitAll = true; }
     const bool inheritance = monitor && graph.inheritanceAvailable;
     ImGui::TextDisabled("%s", text(classes ? (monitor && !inheritance && monitor->classGraphRevision ? "structure.inheritance" : "structure.class_caption") : "structure.file_caption"));
-    const auto common = classes ? std::vector<bool>{} : commonFileBoxes(files);
-    const auto ownership = classes ? FileOwnership{} : fileOwnership(files, common);
     std::vector<int> ownerFrame(files.boxes.size(), -1);
     std::vector<bool> collapsed(ownership.frames.size(), false);
     for (int i = 0; i < static_cast<int>(ownership.frames.size()); ++i) {
@@ -129,7 +152,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     const int commonCount = static_cast<int>(std::count(common.begin(), common.end(), true));
     if (commonCount > 0) {
         ImGui::SameLine(0, 0);
-        ImGui::TextDisabled(" · %d common files below", commonCount);
+        ImGui::TextDisabled(" · %d shared files below", commonCount);
     }
     if (shortcutCount > 0) {
         ImGui::SameLine(0, 0);
@@ -215,7 +238,17 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
                     methods.emplace_back(row.total.value_or(0), line);
                 }
                 std::sort(methods.begin(), methods.end(), [](const auto& a, const auto& b) { return a.first != b.first ? a.first > b.first : a.second < b.second; });
-                for (const auto& method : methods) b.methods.push_back(method.second);
+                std::map<std::string, size_t> methodCounts;
+                for (const auto& method : methods) {
+                    const auto timing = method.second.find("  ");
+                    const std::string fullName = method.second.substr(0, timing);
+                    std::string name = shortFunctionName(fullName);
+                    const size_t count = ++methodCounts[name];
+                    if (count > 1) name += " #" + std::to_string(count);
+                    if (timing != std::string::npos) name += method.second.substr(timing);
+                    b.methods.push_back(name);
+                    b.methodFullNames.push_back(fullName);
+                }
                 if (b.methods.empty()) b.methods.push_back(monitor->profileRevision ? "No methods ran" : "Profile to see methods that ran");
                 const auto own = ownClassMembers(monitor->classMembers, graph, node.type);
                 auto instance = monitor->classMembers.types.find(node.type);
@@ -255,6 +288,13 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
                 if (edge.to == static_cast<int>(index) && edge.from >= 0 && edge.from < static_cast<int>(files.boxes.size()) && !files.boxes[edge.from].framework && edge.from != edge.to) includers.insert(edge.from);
             }
             b.includers = static_cast<int>(includers.size());
+            if (!crossArea[index].empty()) {
+                b.sharedReason = "Used from " + std::to_string(crossArea[index].size()) + " areas: ";
+                for (size_t i = 0; i < crossArea[index].size(); ++i) {
+                    if (i > 0) b.sharedReason += ", ";
+                    b.sharedReason += crossArea[index][i];
+                }
+            } else if (b.common) b.sharedReason = "Included directly by " + std::to_string(b.includers) + " files";
             b.badge = node.hasHeader ? (node.hasSource ? "h|cpp" : "h") : (node.hasSource ? "cpp" : "");
             if (b.area >= 0 && collapsed[b.area]) b.badge += " · +" + std::to_string(ownership.frames[b.area].members.size() - 1);
             if (b.common) b.badge += " · " + std::to_string(b.includers);
@@ -331,7 +371,10 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             auto count = [&](const auto& lines, const std::string& section) { return state.expandedSections.count(b.full + section) ? lines.size() : (std::min)(size_t(12), lines.size()) + (lines.size() > 12 ? 1 : 0); };
             height += row * (2 + count(b.methods, "methods") + count(b.members, "members")) + 8;
             width = (std::max)(160.0f, (std::min)(300.0f, width));
-        } else width = (std::max)(72.0f, (std::min)(220.0f, width));
+        } else {
+            const float cap = !classes && b.area >= 0 && collapsed[b.area] ? 260.0f : 220.0f;
+            width = (std::max)(72.0f, (std::min)(cap, width));
+        }
         sizes.push_back({width, height, b.name});
     }
     std::vector<Size> graphSizes;
@@ -390,7 +433,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             hiddenShortcuts.push_back(flags.second);
         }
     }
-    std::string shelfCaption = "Used by many files";
+    std::string shelfCaption = text("structure.shared");
     if (hiddenLinks) shelfCaption += " · " + std::to_string(hiddenLinks) + " links hidden";
     const float shelfY = layout.size.h + (graphBoxes.empty() ? 0 : 44);
     float shelfX = ImGui::CalcTextSize(shelfCaption.c_str()).x + 16;
@@ -511,6 +554,9 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             }
         }
     }
+    // Overlay title patches and text after edges so links cannot cross the captions.
+    ImDrawListSplitter titleLayers;
+    titleLayers.Split(draw, 2);
     for (int depth = 0; depth < 2; ++depth) {
         for (int i = 0; i < static_cast<int>(areas.frames.size()); ++i) {
             if (!areas.frameVisible[i] || (ownership.frames[i].parent >= 0 ? 1 : 0) != depth) continue;
@@ -522,6 +568,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             draw->AddRectFilled(a, b, ImGui::GetColorU32(palette.card), 8 * state.zoom);
             if (depth == 0) draw->AddRectFilled(a, b, ImGui::GetColorU32(faded(palette.accent, .04f * opacity)), 8 * state.zoom);
             draw->AddRect(a, b, ImGui::GetColorU32(faded(hoveredFrame == i ? palette.accent : palette.divider, opacity)), 8 * state.zoom);
+            titleLayers.SetCurrentChannel(draw, 1);
             const auto& owner = boxes[ownership.frames[i].owner];
             const std::string title = owner.name + " only · " + std::to_string(ownership.frames[i].members.size()) + " files";
             const float font = ImGui::GetFontSize() * theme().shape.captionScale;
@@ -534,6 +581,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             if (depth == 0) draw->AddRectFilled(ImVec2(textPos.x - 3 * state.zoom, textPos.y), ImVec2(textPos.x + width + 3 * state.zoom, textPos.y + height), ImGui::GetColorU32(faded(palette.accent, .04f * opacity)));
             draw->AddText(ImGui::GetFont(), height, textPos, ImGui::GetColorU32(faded(palette.textDim, opacity)), title.c_str());
             tooltipForRect("area:" + owner.path, textPos, ImVec2(textPos.x + width, textPos.y + height), "Files only reachable through " + owner.name + ": nothing outside this box includes them.");
+            titleLayers.SetCurrentChannel(draw, 0);
         }
     }
     for (const auto& cycle : areas.cycles) {
@@ -541,6 +589,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         const float opacity = focus >= 0 ? .35f : 1.0f;
         dashedRoundedRect(draw, position(rect.x, rect.y), position(rect.x + rect.w, rect.y + rect.h),
             8 * state.zoom, ImGui::GetColorU32(faded(theme().palette.warning, .6f * opacity)));
+        titleLayers.SetCurrentChannel(draw, 1);
         const float font = ImGui::GetFontSize() * theme().shape.captionScale * state.zoom;
         const float width = ImGui::CalcTextSize("include each other").x * theme().shape.captionScale * state.zoom;
         const auto anchor = position(rect.x + 10, rect.y);
@@ -548,6 +597,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         draw->AddRectFilled(ImVec2(titlePos.x - 3 * state.zoom, titlePos.y), ImVec2(titlePos.x + width + 3 * state.zoom, titlePos.y + font), ImGui::GetColorU32(theme().palette.card));
         if (cycle.scope >= 0 && ownership.frames[cycle.scope].parent < 0) draw->AddRectFilled(ImVec2(titlePos.x - 3 * state.zoom, titlePos.y), ImVec2(titlePos.x + width + 3 * state.zoom, titlePos.y + font), ImGui::GetColorU32(faded(theme().palette.accent, .04f * opacity)));
         draw->AddText(ImGui::GetFont(), font, titlePos, ImGui::GetColorU32(faded(theme().palette.textDim, opacity)), "include each other");
+        titleLayers.SetCurrentChannel(draw, 0);
     }
     if (commonCount) {
         const auto caption = position(0, shelfY + (28 - ImGui::GetFontSize()) * .5f);
@@ -670,8 +720,8 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
                             draw->AddText(ImGui::GetFont(), font, ImVec2(x, lineY), ImGui::GetColorU32(faded(theme().palette.text, opacity)), total.c_str());
                             draw->AddText(ImGui::GetFont(), font, ImVec2(x + ImGui::CalcTextSize(total.c_str()).x * state.zoom, lineY), ImGui::GetColorU32(faded(theme().palette.textDim, opacity)), self.c_str());
                         }
-                        if (canvasHover && std::string(caption) == "members" && line != originalLine && mouse.x >= a.x && mouse.x <= b.x && mouse.y >= lineY && mouse.y < lineY + row) {
-                            tooltipForRect("member:" + box.full + ":" + std::to_string(n), ImVec2(a.x, lineY), ImVec2(b.x, lineY + row), lines[n]);
+                        if (canvasHover && line != originalLine && mouse.x >= a.x && mouse.x <= b.x && mouse.y >= lineY && mouse.y < lineY + row) {
+                            tooltipForRect(std::string(caption) + ":" + box.full + ":" + std::to_string(n), ImVec2(a.x, lineY), ImVec2(b.x, lineY + row), std::string(caption) == "methods" && n < box.methodFullNames.size() ? box.methodFullNames[n] : lines[n]);
                         }
                         lineY += row;
                     }
@@ -688,13 +738,14 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             }
         }
     }
+    titleLayers.Merge(draw);
     if (classes && !monitor->classGraphLive) draw->AddText(ImVec2(origin.x + 8, origin.y + 8), ImGui::GetColorU32(theme().palette.textDim), text("structure.last_run"));
     if (!classes && hovered >= 0) {
         const auto& box = boxes[hovered];
         const auto& rect = layout.boxes[hovered];
         std::string tip = box.full;
         if (!box.path.empty()) tip += "\n" + box.path;
-        if (box.common) tip += "\nIncluded directly by " + std::to_string(box.includers) + " files";
+        if (box.common) tip += "\n" + box.sharedReason;
         if (box.ms) {
             char timing[48];
             snprintf(timing, sizeof(timing), "\n%.2f ms/frame", *box.ms);
