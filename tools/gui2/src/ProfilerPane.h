@@ -6,6 +6,7 @@ struct ProfilerPaneState {
     int window = 5;
     int view = 1;
     int phase = 0;
+    int codeFilter = 0;
     std::string typeFilter, selected;
     std::set<std::string> expandedClasses, expandedMethods;
 };

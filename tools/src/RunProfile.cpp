@@ -2,6 +2,8 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <filesystem>
+#include <string_view>
 
 namespace projectOps {
 using Json = nlohmann::json;
@@ -194,6 +196,92 @@ std::string shortFunctionName(const std::string& input) noexcept {
     } catch (...) {
         return input;
     }
+}
+namespace {
+std::string withoutStub(const std::string& name) {
+    return name.starts_with("[stub] ") ? name.substr(7) : name;
+}
+}
+bool isIdleFunction(const std::string& name) {
+    auto leaf = withoutStub(name);
+    leaf = leaf.substr(0, leaf.find('('));
+    while (!leaf.empty() && leaf.back() == ' ') leaf.pop_back();
+    static constexpr std::string_view waits[] = {
+        "mach_msg2_trap", "mach_msg_trap", "semaphore_wait_trap", "semaphore_timedwait_trap",
+        "__psynch_cvwait", "__psynch_mutexwait", "__semwait_signal", "__ulock_wait", "__ulock_wait2",
+        "__select", "kevent", "kevent64", "kevent_id", "__workq_kernreturn", "poll", "__pselect",
+        "NtWaitForSingleObject", "NtWaitForMultipleObjects", "ZwWaitForSingleObject", "ZwWaitForMultipleObjects",
+        "NtDelayExecution", "NtUserMsgWaitForMultipleObjectsEx", "NtUserGetMessage", "NtUserWaitMessage",
+        "epoll_wait", "epoll_pwait", "ppoll", "select", "pselect", "nanosleep", "clock_nanosleep", "futex",
+        "__futex_abstimed_wait_common", "__futex_abstimed_wait_common64", "pthread_cond_wait", "pthread_cond_timedwait"
+    };
+    return std::find(std::begin(waits), std::end(waits), leaf) != std::end(waits);
+}
+double idleSamples(const ProfileView& profile) {
+    double idle = 0;
+    for (const auto& function : profile.functions)
+        if (isIdleFunction(function.name)) idle += function.self.value_or(0);
+    return (std::min)(idle, profile.unattributed.value_or(0));
+}
+ProfileSource profileSource(const ProfileRow& row, const std::string& executable) {
+    if (!row.module.empty() && std::filesystem::path(row.module).filename() != std::filesystem::path(executable).filename())
+        return ProfileSource::system;
+    // Classify the display name: template functions demangle with a leading return type
+    // ("void trussc::Node::forEach<...>(...)"), which shortFunctionName removes.
+    const auto raw = withoutStub(row.name);
+    const auto name = raw.starts_with("-[") || raw.starts_with("+[") ? raw : shortFunctionName(raw);
+    for (const auto* prefix : {"trussc::", "tc::", "sg_", "_sg_", "sapp_", "_sapp_", "sgl_", "_sgl_",
+                              "saudio_", "_saudio_", "sfetch_", "stbi_", "stbtt_", "-[_sapp_", "+[_sapp_"})
+        if (name.starts_with(prefix)) return ProfileSource::trussc;
+    if (name.starts_with("tcx::") || name.starts_with("ImGui") ||
+        (name.size() > 2 && name.starts_with("Im") && name[2] >= 'A' && name[2] <= 'Z')) return ProfileSource::addon;
+    for (const auto* prefix : {"std::", "__cxx", "nlohmann::", "fmt::", "boost::", "__gnu_cxx::",
+                              "operator new", "operator delete", "_malloc", "malloc", "free", "memcpy", "memmove", "memset"})
+        if (name.starts_with(prefix)) return ProfileSource::library;
+    return ProfileSource::app;
+}
+std::string classQualifier(const std::string& name) {
+    // Share the template, return type, operator and lambda parsing used by display names.
+    const auto shortened = shortFunctionName(withoutStub(name));
+    const auto arguments = shortened.find('(');
+    const auto scope = shortened.rfind("::", arguments);
+    return scope == std::string::npos ? std::string{} : shortened.substr(0, scope);
+}
+std::vector<ProfileRow> foldStubs(std::vector<ProfileRow> functions) {
+    return foldStubs(std::move(functions), "");
+}
+std::vector<ProfileRow> foldStubs(std::vector<ProfileRow> functions, const std::string& executable) {
+    std::vector<bool> merged(functions.size(), false);
+    for (size_t i = 0; i < functions.size(); ++i) {
+        auto& stub = functions[i];
+        if (!stub.name.starts_with("[stub] ")) continue;
+        const auto name = withoutStub(stub.name);
+        size_t target = functions.size();
+        for (size_t j = 0; j < functions.size(); ++j) {
+            if (i == j || merged[j] || functions[j].name != name) continue;
+            // Executables have no suffix on macOS/Linux and .exe on Windows.
+            // Never merge unrelated shared-library implementations of the same symbol.
+            const std::filesystem::path module(functions[j].module);
+            const bool appModule = !executable.empty()
+                ? module.filename() == std::filesystem::path(executable).filename()
+                : (module.extension().empty() || module.extension() == ".exe") && functions[j].module.find(".framework/") == std::string::npos;
+            if (functions[j].module != stub.module && !appModule) continue;
+            if (target == functions.size() || functions[j].module == stub.module) target = j;
+            if (functions[j].module == stub.module) break;
+        }
+        if (target != functions.size()) {
+            auto& row = functions[target];
+            if (stub.self) row.self = row.self.value_or(0) + *stub.self;
+            if (stub.total) row.total = (std::max)(row.total.value_or(0), *stub.total);
+            merged[i] = true;
+        } else {
+            stub.name = name;
+            stub.stub = true;
+        }
+    }
+    std::vector<ProfileRow> result;
+    for (size_t i = 0; i < functions.size(); ++i) if (!merged[i]) result.push_back(std::move(functions[i]));
+    return result;
 }
 ProfileView parseProfile(const Json& json, int topN) {
     ProfileView result;

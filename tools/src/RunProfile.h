@@ -10,6 +10,7 @@ struct ProfileRow {
     std::string id, type, name, module, address;
     std::optional<double> self, total, instances;
     std::optional<bool> alive;
+    bool stub = false;
     std::array<std::optional<double>, 7> byPhase{};
     std::vector<ProfileRow> children;
 };
@@ -19,6 +20,14 @@ struct ProfileView {
     std::string status;
     std::vector<ProfileRow> functions, nodes, classes;
 };
+enum class ProfileSource { app, trussc, addon, library, system };
+bool isIdleFunction(const std::string& name);
+double idleSamples(const ProfileView& profile);
+ProfileSource profileSource(const ProfileRow& row, const std::string& executable);
+std::string classQualifier(const std::string& name);
+std::vector<ProfileRow> foldStubs(std::vector<ProfileRow> functions);
+// The pane knows the executable, so dotted names and framework binaries need no inference.
+std::vector<ProfileRow> foldStubs(std::vector<ProfileRow> functions, const std::string& executable);
 std::string shortFunctionName(const std::string& demangled) noexcept;
 ProfileView parseProfile(const nlohmann::json& json, int topN = 200);
 std::vector<ProfileRow> parseNodeTree(const nlohmann::json& json);
