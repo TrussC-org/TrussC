@@ -92,6 +92,16 @@ struct ProfileSample {
     bool retired = false, dropped = false, truncated = false;
     std::vector<size_t> frames; // Leaf-first indices into ProfileSymbols::functions.
 };
+// Internal benchmark diagnostics; all fields reset with the session.
+struct ProfileStats {
+    uint64_t suspends = 0, totalSuspendNs = 0, maxSuspendNs = 0;
+    size_t retainedSampleBytes = 0, symbolBytes = 0, retainedSamples = 0;
+};
+// Capacity accounting, excluding deque block slack and allocator metadata.
+size_t profileSampleStorageBytes(const std::deque<ProfileSample>& samples) noexcept;
+// Call on the main thread. Takes the store lock and computes storage on demand.
+ProfileStats getProfileStats();
+
 // After resume and symbolization, discard a stale LR pointing into the PC's function.
 void dropProfileLinkRegister(ProfileSample& sample, const ProfileStack& stack, const ProfileSymbols& symbols);
 void retireProfileNode(uint64_t id) noexcept;

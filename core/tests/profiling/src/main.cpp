@@ -14,6 +14,33 @@ void check(bool ok, const char* description) {
     if (!ok) ++failures;
 }
 ProfileSymbols symbols;
+void measurementStats() {
+    std::deque<ProfileSample> samples;
+    check(profileSampleStorageBytes(samples) == 0, "empty sample storage is zero");
+    samples.resize(3);
+    samples[0].frames = {1, 2};
+    samples[1].frames.reserve(9);
+    samples[1].frames.push_back(3);
+    size_t frameCapacity = 0;
+    for (const auto& entry : samples) frameCapacity += entry.frames.capacity();
+    check(profileSampleStorageBytes(samples) == 3 * sizeof(ProfileSample) + frameCapacity * sizeof(size_t),
+        "sample bytes include frame capacity, including unused reserved slots");
+    samples[1].frames.clear();
+    check(profileSampleStorageBytes(samples) == 3 * sizeof(ProfileSample) + frameCapacity * sizeof(size_t),
+        "cleared frame storage retains its capacity bytes");
+    samples.pop_back();
+    check(profileSampleStorageBytes(samples) == 2 * sizeof(ProfileSample) + frameCapacity * sizeof(size_t),
+        "sample bytes exclude removed deque elements");
+    ProfileStats stats{7, 123, 40, 1000, 2000, 10};
+    stats = {};
+    check(stats.suspends == 0 && stats.totalSuspendNs == 0 && stats.maxSuspendNs == 0 &&
+        stats.retainedSampleBytes == 0 && stats.symbolBytes == 0 && stats.retainedSamples == 0,
+        "session stats reset all counters and storage fields");
+    resetProfiling();
+    const auto reset = getProfileStats();
+    check(reset.suspends == 0 && reset.totalSuspendNs == 0 && reset.maxSuspendNs == 0 &&
+        reset.retainedSampleBytes == 0 && reset.retainedSamples == 0, "profiler reset clears measurement stats");
+}
 void samplingIntervals() {
     constexpr double base = 0.01;
     constexpr size_t draws = 100000;
@@ -502,6 +529,7 @@ void aggregation() {
 } // namespace
 
 TC_CORE_TEST_MAIN() {
+    measurementStats();
     samplingIntervals();
     scopes();
     treeDispatch();

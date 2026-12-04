@@ -1,5 +1,10 @@
 #include <TrussC.h>
 #include <chrono>
+#include <cerrno>
+#include <cmath>
+#ifdef TC_BENCH_PROFILE_API
+#include "tc/utils/internal/tcProfilerInternal.h"
+#endif
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -13,6 +18,7 @@ using namespace tc;
 using Clock = std::chrono::steady_clock;
 int frameLimit = 6000;
 double durationLimit = 0;
+double sampleHz = 100, windowSeconds = 60;
 bool sampling = false, churn = false, quiet = false;
 Clock::time_point updateStart, drawStart, runStart;
 double updateNs = 0, drawNs = 0;
@@ -58,12 +64,20 @@ struct tcApp : App {
 #ifdef TC_BENCH_PROFILE_API
     void summary(const char* label) {
         const auto p = getProfile();
+        const auto stats = internal::getProfileStats();
         std::string classes;
         for (const auto& c : p.classes) classes += " [" + c.type + " instances=" + std::to_string(c.instances)
             + " samples=" + std::to_string(c.samples) + "]";
         logNotice("Benchmark") << label << " elapsed=" << std::chrono::duration<double>(Clock::now() - runStart).count()
             << " window=" << p.seconds << " samples=" << p.samples << " dropped=" << p.dropped
-            << " truncated=" << p.truncated << classes;
+            << " truncated=" << p.truncated
+            << " suspends=" << stats.suspends
+            << " mean_suspend_ns=" << (stats.suspends ? static_cast<double>(stats.totalSuspendNs) / stats.suspends : 0)
+            << " max_suspend_ns=" << stats.maxSuspendNs
+            << " retained_sample_bytes=" << stats.retainedSampleBytes
+            << " symbol_bytes=" << stats.symbolBytes
+            << " bytes_per_sample=" << (stats.retainedSamples ? static_cast<double>(stats.retainedSampleBytes) / stats.retainedSamples : 0)
+            << classes;
     }
 #endif
     void setup() override {
@@ -85,7 +99,7 @@ struct tcApp : App {
         runStart = Clock::now();
         cpuStart = std::clock();
 #ifdef TC_BENCH_PROFILE_API
-        if (sampling && !startProfiling()) { logError("Benchmark") << "sampler unavailable"; exitApp(1); }
+        if (sampling && !startProfiling(sampleHz, windowSeconds)) { logError("Benchmark") << "sampler unavailable"; exitApp(1); }
 #endif
     }
     void update() override {
@@ -124,12 +138,13 @@ struct tcApp : App {
     }
     void cleanup() override {
         for (const auto& particle : particles) checksum += particle->value;
-#ifdef TC_BENCH_PROFILE_API
-        if (sampling && !quiet) summary("final");
-        stopProfiling();
-#endif
+        // Keep final diagnostic aggregation out of the process overhead metrics.
         const double processCpu = static_cast<double>(std::clock() - cpuStart) / CLOCKS_PER_SEC;
         const double elapsed = std::chrono::duration<double>(Clock::now() - runStart).count();
+#ifdef TC_BENCH_PROFILE_API
+        if (sampling) summary("final");
+        stopProfiling();
+#endif
         std::printf("{\"frames\":%llu,\"update_ns\":%.3f,\"draw_ns\":%.3f,\"ns_per_frame\":%.3f,\"checksum\":%.6f,\"process_cpu_seconds\":%.6f,\"wall_seconds\":%.6f}\n",
             static_cast<unsigned long long>(measuredFrames), updateNs, drawNs,
             measuredFrames ? (updateNs + drawNs) / measuredFrames : 0, checksum, processCpu, elapsed);
@@ -140,6 +155,15 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--frames") && i + 1 < argc) frameLimit = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--duration") && i + 1 < argc) durationLimit = std::atof(argv[++i]);
+        else if ((!std::strcmp(argv[i], "--hz") || !std::strcmp(argv[i], "--window")) && i + 1 < argc) {
+            const bool hz = !std::strcmp(argv[i], "--hz");
+            const char* value = argv[++i];
+            char* end = nullptr;
+            errno = 0;
+            const double number = std::strtod(value, &end);
+            if (end == value || *end || errno == ERANGE || !std::isfinite(number) || number <= 0) return 2;
+            (hz ? sampleHz : windowSeconds) = number;
+        }
         else if (!std::strcmp(argv[i], "--sample")) sampling = true;
         else if (!std::strcmp(argv[i], "--churn")) churn = true;
         else if (!std::strcmp(argv[i], "--quiet")) quiet = true;

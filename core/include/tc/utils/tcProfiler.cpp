@@ -163,6 +163,12 @@ ProfileFunction nameProfileFunction(uintptr_t lookup, const std::string& module,
     return result;
 }
 
+size_t profileSampleStorageBytes(const std::deque<ProfileSample>& samples) noexcept {
+    size_t bytes = samples.size() * sizeof(ProfileSample);
+    for (const auto& sample : samples) bytes += sample.frames.capacity() * sizeof(size_t);
+    return bytes;
+}
+
 void dropProfileLinkRegister(ProfileSample& sample, const ProfileStack& stack, const ProfileSymbols& symbols) {
     // Only the inserted LR is suspect; repeated FP frames represent real recursion.
     // Use the same function-start key as aggregateProfile, not cache indices or names.
@@ -264,6 +270,7 @@ struct ProfilerState {
     std::condition_variable wake;
     std::thread worker;
     std::deque<internal::ProfileSample> samples;
+    internal::ProfileStats stats; // Guarded by mutex; timing updated only after resume.
     internal::ProfileSymbols symbols; // Guarded by mutex, including reset.
     std::set<uint64_t> stoppedLiveIds; // Built once at stop, erased on retirement.
     std::atomic<bool> running{false};
@@ -452,6 +459,9 @@ void sampleMainThread(ProfilerState& state) {
         internal::ProfileSample sample;
         sample.time = profileNow();
         RawProfileSample raw; // Initialized before suspension, no dynamic storage.
+        uint64_t suspendNs = 0;
+        bool resumed = false;
+        const auto suspendBegin = Clock::now();
         if (thread_suspend(state.target) == KERN_SUCCESS) {
             // No locks, allocation, logging, ObjC or symbolization in this window.
             captureSuspended(state, raw);
@@ -461,6 +471,9 @@ void sampleMainThread(ProfilerState& state) {
                 state.running.store(false);
                 return;
             }
+            const auto suspendEnd = Clock::now(); // Target has resumed.
+            resumed = true;
+            suspendNs = std::chrono::duration_cast<std::chrono::nanoseconds>(suspendEnd - suspendBegin).count();
         } else raw.dropped = true;
         try {
             sample.id = raw.id;
@@ -469,6 +482,11 @@ void sampleMainThread(ProfilerState& state) {
             sample.truncated = raw.truncated;
             std::lock_guard lock(state.mutex);
             if (sample.time >= state.started) {
+                if (resumed) {
+                    ++state.stats.suspends;
+                    state.stats.totalSuspendNs += suspendNs;
+                    state.stats.maxSuspendNs = std::max(state.stats.maxSuspendNs, suspendNs);
+                }
                 // RTTI/loader work happens only on cache misses, after resume.
                 // Reset owns this same lock, so indices always match the tables.
                 sample.type = state.symbols.type(raw.type, internal::demangleTypeName);
@@ -500,6 +518,42 @@ void sampleMainThread(ProfilerState& state) {
 } // namespace
 
 namespace internal {
+namespace {
+size_t profileStringBytes(const std::string& text) {
+    // Inline string storage is already included in its containing object.
+    const auto data = reinterpret_cast<uintptr_t>(text.data());
+    const auto object = reinterpret_cast<uintptr_t>(&text);
+    return data >= object && data < object + sizeof(text) ? 0 : text.capacity() + 1;
+}
+template<class Map> size_t profileMapBytes(const Map& map) {
+    // Values and bucket capacity; implementation-specific node/allocator overhead excluded.
+    return map.size() * sizeof(typename Map::value_type) + map.bucket_count() * sizeof(void*);
+}
+}
+ProfileStats getProfileStats() {
+    auto& state = profiler();
+    std::lock_guard lock(state.mutex);
+    const double end = state.running.load() ? profileNow() : state.stopped;
+    expireProfileSamples(state.samples, end - state.window);
+    auto stats = state.stats;
+    stats.retainedSamples = state.samples.size(); // Includes dropped/retirement records.
+    stats.retainedSampleBytes = profileSampleStorageBytes(state.samples);
+    const auto& symbols = state.symbols;
+    stats.symbolBytes = symbols.functions.capacity() * sizeof(ProfileFunction)
+        + symbols.types.capacity() * sizeof(std::string)
+        + profileMapBytes(symbols.lookups) + profileMapBytes(symbols.typeLookups);
+    for (const auto& fn : symbols.functions)
+        stats.symbolBytes += profileStringBytes(fn.name) + profileStringBytes(fn.module);
+    for (const auto& type : symbols.types) stats.symbolBytes += profileStringBytes(type);
+#if TC_MACH_PROFILER
+    stats.symbolBytes += state.executable.capacity() * sizeof(ProfileCodeRange)
+        + state.stubs.capacity() * sizeof(ProfileCodeRange) + profileMapBytes(state.imageFunctions);
+    for (const auto& [base, image] : state.imageFunctions)
+        stats.symbolBytes += image.starts.capacity() * sizeof(uintptr_t);
+#endif
+    return stats;
+}
+
 void retireProfileNode(uint64_t id) noexcept {
     if (!profileRetaining.load(std::memory_order_relaxed)) return;
     auto& state = profiler();
@@ -569,6 +623,7 @@ void stopProfiling() {
 void resetProfiling() {
     auto& state = profiler();
     std::lock_guard lock(state.mutex);
+    state.stats = {};
     state.samples.clear();
     state.symbols = {};
     state.stoppedLiveIds.clear();
