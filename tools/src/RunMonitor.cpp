@@ -1,4 +1,5 @@
 #include "RunMonitor.h"
+#include <string_view>
 #include <impl/httplib.h>
 #include <algorithm>
 #include <cmath>
@@ -183,9 +184,16 @@ Json RunMonitor::call(const char* name, const Json& arguments, bool* toolError, 
     if (port_ <= 0) return {};
     httplib::Client client("127.0.0.1", port_);
     client.set_connection_timeout(0, 250000);
-    client.set_read_timeout(0, 750000);
     client.set_write_timeout(0, 750000);
-    client.set_max_timeout(1000);
+    // Profile reads aggregate off the app's main thread and can take seconds on large
+    // windows (call trees); everything else answers within a frame.
+    if (std::string_view(name) == "tc_get_profile") {
+        client.set_read_timeout(6, 0);
+        client.set_max_timeout(6000);
+    } else {
+        client.set_read_timeout(0, 750000);
+        client.set_max_timeout(1000);
+    }
     const Json request = {{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/call"},
         {"params", {{"name", name}, {"arguments", arguments}}}};
     auto response = client.Post("/mcp", {{"Authorization", "Bearer " + token_}}, request.dump(), "application/json");

@@ -205,7 +205,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             b.dashed = !node.framework && node.instances == 0;
             if (monitor->profile.running.value_or(false)) {
                 for (const auto& row : monitor->profile.classes) if (row.type == node.type && row.self) {
-                    const double samples = (std::max)(0.0, *row.self - row.byPhase[5].value_or(0));
+                    const double samples = (std::max)(0.0, *row.self - projectOps::waitingPhaseSamples(row));
                     b.ms = profileMilliseconds(samples, monitor->profile.sampleHz, monitor->profile.seconds, monitor->averageFps);
                     break;
                 }

@@ -6,6 +6,11 @@
 #include <vector>
 
 namespace projectOps {
+// byPhase slots in core's order (schema 1, 9 entries). Replies from older apps (7 entries:
+// Setup, Update, Draw, Event, Cleanup, GpuWait, None) are mapped into these slots when parsed.
+enum ProfilePhaseSlot : size_t {
+    phaseSetup, phasePrelude, phaseEvent, phaseUpdate, phaseDraw, phaseSubmit, phasePresent, phaseIdle, phaseCleanup, phaseSlotCount
+};
 struct ProfileRow {
     std::string id, type, name, module, address;
     std::optional<double> self, total, instances;
@@ -13,7 +18,7 @@ struct ProfileRow {
     bool stub = false;
     double idle = 0;
     std::vector<std::string> collapsed;
-    std::array<std::optional<double>, 7> byPhase{};
+    std::array<std::optional<double>, phaseSlotCount> byPhase{};
     std::vector<ProfileRow> children;
 };
 struct ProfileView {
@@ -26,6 +31,8 @@ struct ProfileView {
 };
 enum class ProfileSource { app, trussc, addon, library, system };
 bool isIdleFunction(const std::string& name);
+// Samples in the waiting phases (Present: display/vsync, Idle: the OS loop between frames).
+double waitingPhaseSamples(const ProfileRow& row);
 double idleSamples(const ProfileView& profile);
 ProfileSource profileSource(const ProfileRow& row, const std::string& executable);
 std::string classQualifier(const std::string& name);

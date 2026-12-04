@@ -208,8 +208,8 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     const char* columns[3][5] = {{"profiler.node", "profiler.total", "profiler.self", "profiler.percent", nullptr}, {"profiler.class", "profiler.count", "profiler.ms", "profiler.percent", "profiler.phases"}, {"profiler.function", "profiler.total", "profiler.self", "profiler.percent", nullptr}};
     auto phaseSamples = [&](const ProfileRow& row) -> std::optional<double> {
         if (state.view == 2) return row.self;
-        if (state.phase == 0) return row.self ? std::optional<double>((std::max)(0.0, *row.self - row.byPhase[5].value_or(0))) : std::nullopt;
-        const int indices[] = {0, 1, 2, 3, 5};
+        if (state.phase == 0) return row.self ? std::optional<double>((std::max)(0.0, *row.self - waitingPhaseSamples(row))) : std::nullopt;
+        const size_t indices[] = {0, phaseUpdate, phaseDraw, phaseEvent, phasePresent};
         return row.byPhase[indices[state.phase]];
     };
     // The table reads at the controls' size: long call paths fit and more rows show.
@@ -270,7 +270,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     }
     if (state.view != 2) {
         double gpu = 0;
-        for (const auto& row : profile.classes) gpu += row.byPhase[5].value_or(0);
+        for (const auto& row : profile.classes) gpu += row.byPhase[phasePresent].value_or(0);
         measureNumber(state.view == 0 ? 1 : 2, gpu, false);
         if (state.view == 0) {
             measureNumber(1, outside, false);
@@ -428,7 +428,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         for (const auto& root : snapshot.profileTree) drawNode(root, 0, true);
         if (state.phase == 0) {
             double gpu = 0;
-            for (const auto& row : profile.classes) gpu += row.byPhase[5].value_or(0);
+            for (const auto& row : profile.classes) gpu += row.byPhase[phasePresent].value_or(0);
             ImGui::PushStyleColor(ImGuiCol_Text, faint);
             ImGui::TableNextRow();
             ImGui::TableNextColumn(); ImGui::TextDisabled("%s", text("profiler.gpu_row"));
@@ -648,7 +648,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
             ImGui::TableNextColumn(); percent(phaseSamples(row), true);
             if (view == 1 && visible[4]) {
                 ImGui::TableNextColumn();
-                const int indices[] = {1, 2, 3, 5};
+                const size_t indices[] = {phaseUpdate, phaseDraw, phaseEvent, phasePresent};
                 const ImVec4 colors[] = {theme().palette.accent, theme().palette.warningText, theme().palette.failure, theme().palette.textDim};
                 const auto start = ImGui::GetCursorScreenPos();
                 const float width = ImGui::GetContentRegionAvail().x;
@@ -750,7 +750,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         }
         if (view == 1 && state.phase == 0) {
             double gpu = 0;
-            for (const auto& row : profile.classes) gpu += row.byPhase[5].value_or(0);
+            for (const auto& row : profile.classes) gpu += row.byPhase[phasePresent].value_or(0);
             ImGui::PushStyleColor(ImGuiCol_Text, faint);
             ImGui::TableNextRow();
             ImGui::TableNextColumn(); ImGui::TextDisabled("%s", text("profiler.gpu_row"));

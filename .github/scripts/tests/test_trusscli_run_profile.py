@@ -70,6 +70,16 @@ int main() {
         assert(cold.functions[0].name == "trussc::internal::pop() [cold.1]");
         assert(profileSource(cold.functions[0], "") == ProfileSource::trussc);
     }
+    {
+        // 9 phases map straight; 7 (older apps) land in the matching slots, None dropped.
+        auto now = parseProfile(Json::parse(R"json({"classes":[{"type":"A","samples":45,"byPhase":[1,2,3,4,5,6,7,8,9]}]})json"));
+        assert(now.classes[0].byPhase[phaseUpdate] == 4 && now.classes[0].byPhase[phasePresent] == 7 && now.classes[0].byPhase[phaseCleanup] == 9);
+        assert(waitingPhaseSamples(now.classes[0]) == 15);
+        auto old = parseProfile(Json::parse(R"json({"classes":[{"type":"A","samples":28,"byPhase":[1,2,3,4,5,6,7]}]})json"));
+        const auto& p = old.classes[0].byPhase;
+        assert(p[phaseSetup] == 1 && p[phaseUpdate] == 2 && p[phaseDraw] == 3 && p[phaseEvent] == 4 && p[phaseCleanup] == 5 && p[phasePresent] == 6);
+        assert(!p[phasePrelude] && !p[phaseSubmit] && !p[phaseIdle]);
+    }
     auto idleView = parseProfile(Json::parse(R"json({"samples":100,"unattributed":60,"functions":[
         {"name":"mach_msg2_trap","self":50,"total":90}, {"name":"poll(int)","self":30},
         {"name":"draw()","self":20}]})json"));

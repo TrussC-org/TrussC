@@ -79,11 +79,14 @@ ProfileRow row(const Json& value) {
     if (value.is_object()) {
         const auto phases = value.find("byPhase");
         if (phases != value.end() && phases->is_array()) {
-            for (size_t i = 0; i < result.byPhase.size() && i < phases->size(); ++i) {
-                if ((*phases)[i].is_number()) {
-                    double count = (*phases)[i].get<double>();
-                    if (std::isfinite(count) && count >= 0) result.byPhase[i] = count;
-                }
+            // 7 entries: an app from before the 9-phase split; None has no slot.
+            static constexpr size_t legacy[] = {phaseSetup, phaseUpdate, phaseDraw, phaseEvent, phaseCleanup, phasePresent, phaseSlotCount};
+            const bool old = phases->size() == 7;
+            for (size_t i = 0; i < phases->size(); ++i) {
+                const size_t slot = old ? legacy[i] : i;
+                if (slot >= result.byPhase.size() || !(*phases)[i].is_number()) continue;
+                double count = (*phases)[i].get<double>();
+                if (std::isfinite(count) && count >= 0) result.byPhase[slot] = count;
             }
         }
     }
@@ -261,6 +264,9 @@ bool isIdleFunction(const std::string& name) {
         "__futex_abstimed_wait_common", "__futex_abstimed_wait_common64", "pthread_cond_wait", "pthread_cond_timedwait"
     };
     return std::find(std::begin(waits), std::end(waits), leaf) != std::end(waits);
+}
+double waitingPhaseSamples(const ProfileRow& row) {
+    return row.byPhase[phasePresent].value_or(0) + row.byPhase[phaseIdle].value_or(0);
 }
 double idleSamples(const ProfileView& profile) {
     double idle = 0;
