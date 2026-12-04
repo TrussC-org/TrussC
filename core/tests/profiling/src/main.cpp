@@ -2,6 +2,7 @@
 #include "tc/utils/internal/tcProfilerInternal.h"
 #include "../../common/tcCoreTest.h"
 #include <cstdio>
+#include <cmath>
 #include <stdexcept>
 
 namespace {
@@ -13,6 +14,24 @@ void check(bool ok, const char* description) {
     if (!ok) ++failures;
 }
 ProfileSymbols symbols;
+void samplingIntervals() {
+    constexpr double base = 0.01;
+    constexpr size_t draws = 100000;
+    uint64_t first = 0, repeat = 0, second = 1;
+    double sum = 0;
+    bool bounded = true, reproducible = true, different = false;
+    for (size_t i = 0; i < draws; ++i) {
+        const double interval = drawProfileInterval(first, base);
+        bounded &= interval >= 0.5 * base && interval <= 1.5 * base;
+        reproducible &= interval == drawProfileInterval(repeat, base);
+        different |= interval != drawProfileInterval(second, base);
+        sum += interval;
+    }
+    check(bounded, "randomized intervals stay within 0.5 to 1.5 times base");
+    check(std::abs(sum / draws - base) < 0.02 * base, "randomized interval mean stays within 2 percent of base");
+    check(reproducible, "same interval seed reproduces sequence including zero seed");
+    check(different, "different interval seeds produce different sequences");
+}
 ProfileSample sample(double time, uint64_t id, const char* type, ProfilePhase phase) {
     ProfileSample entry;
     entry.time = time; entry.id = id; entry.type = ProfileSymbols::noType;
@@ -433,6 +452,7 @@ void aggregation() {
 } // namespace
 
 TC_CORE_TEST_MAIN() {
+    samplingIntervals();
     scopes();
     treeDispatch();
     frameWalking();

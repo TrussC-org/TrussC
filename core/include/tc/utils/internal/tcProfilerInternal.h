@@ -9,6 +9,10 @@
 
 namespace trussc::internal {
 
+// SplitMix64 state belongs only to the sampler thread. Returns seconds in
+// [0.5, 1.5] * baseSeconds; zero is also a valid seed.
+double drawProfileInterval(uint64_t& state, double baseSeconds) noexcept;
+
 // One host-owned slot, also used by inline Node dispatch in reload guests.
 struct ProfileScope;
 std::atomic<const ProfileScope*>& currentProfileScope() noexcept;
