@@ -1,5 +1,6 @@
 #include <TrussC.h>
 #include "../../common/tcCoreTest.h"
+#include "tc/utils/internal/tcProfilerInternal.h"
 #include "../../common/tcDisplayTest.h"
 #include <cstdio>
 #include <set>
@@ -34,6 +35,32 @@ json call(const std::string& name) {
 bool callable(const std::string& name) {
     const auto reply = call(name);
     return reply.contains("result") && !reply["result"].value("isError", false);
+}
+
+void profileSerialization() {
+    tc::internal::ProfileSymbols symbols;
+    symbols.functions = {{"b", "app", 0x30}, {"a", "app", 0x2a}, {"main", "app", 0x10}};
+    tc::internal::ProfileSample chain, recursion;
+    chain.frames = {0, 1, 2};
+    recursion.frames = {1, 1, 1};
+    const auto profile = tc::internal::aggregateProfile({chain, chain, recursion}, symbols, 0, 1);
+    // The tool uses this exact serializer after platform/action validation.
+    const auto all = tc::internal::profileToJson(profile, true, 20);
+    const json expected = json::array({
+        {{"caller", "a"}, {"callerAddress", "0x2a"}, {"callee", "b"}, {"calleeAddress", "0x30"}, {"samples", 2}},
+        {{"caller", "main"}, {"callerAddress", "0x10"}, {"callee", "a"}, {"calleeAddress", "0x2a"}, {"samples", 2}},
+        {{"caller", "a"}, {"callerAddress", "0x2a"}, {"callee", "a"}, {"calleeAddress", "0x2a"}, {"samples", 1}}});
+    check("profile edges have names, hex addresses, sample counts and sorted order", all["edges"] == expected);
+    check("profile response keeps schemaVersion 1", all["schemaVersion"] == 1 && all["status"] == "ok");
+    for (int top : {1, 2, 3, 1000}) {
+        const auto limited = tc::internal::profileToJson(profile, true, top);
+        check("profile topN limits sorted edges and functions independently",
+            limited["edges"].size() == std::min(size_t(top), profile.edges.size()) &&
+            limited["functions"].size() == std::min(size_t(top), profile.functions.size()) &&
+            limited["edges"][0] == expected[0]);
+    }
+    check("empty profile serializes an edges array",
+        tc::internal::profileToJson(Profile{}, true, 20)["edges"] == json::array());
 }
 
 void logs() {
@@ -390,6 +417,7 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     check("ReadOnly core alerts callable", callable("tc_get_alerts"));
     check("ReadOnly logs callable", callable("tc_get_logs"));
     logs();
+    profileSerialization();
     mcp::tool("registered_later", "").level(mcp::ToolLevel::Control).bind(handler);
     check("register after setting level stays hidden", !listed().count("registered_later") && !callable("registered_later"));
     mcp::setToolLevel(mcp::ToolLevel::Control);

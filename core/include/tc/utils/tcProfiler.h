@@ -14,6 +14,11 @@ struct TC_LUA_SKIP ProfileFunction {
     uintptr_t address = 0;
     uint64_t self = 0, total = 0;
 };
+struct TC_LUA_SKIP ProfileEdge {
+    std::string caller, callee;
+    uintptr_t callerAddress = 0, calleeAddress = 0;
+    uint64_t samples = 0;
+};
 struct TC_LUA_SKIP ProfileNode {
     uint64_t id = 0;
     std::string type;
@@ -31,6 +36,7 @@ struct TC_LUA_SKIP Profile {
     double seconds = 0, sampleHz = 100;
     uint64_t samples = 0, dropped = 0, truncated = 0;
     std::vector<ProfileFunction> functions;
+    std::vector<ProfileEdge> edges;
     std::vector<ProfileNode> nodes; // Only live sampled instances; dead ones remain in classes.
     std::vector<ProfileClass> classes;
 };
@@ -43,6 +49,7 @@ TC_LUA_SKIP void resetProfiling();
 TC_LUA_SKIP bool isProfiling();
 // Zero selects the retained window; positive seconds selects its trailing part.
 // Functions: self descending, then total descending. Nodes/classes: samples descending.
+// Edges: samples descending, then caller name, then callee name.
 TC_LUA_SKIP Profile getProfile(double seconds = 0);
 
 } // namespace trussc
