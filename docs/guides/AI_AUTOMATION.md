@@ -218,8 +218,10 @@ struct tcApp : tc::App {
 };
 ```
 
-Linux names currently use demangled `dladdr` dynamic symbols or a module-base `module+0x0` row. There is
-no API for ELF local/static symbol lookup or Linux GL swap `GpuWait` attribution.
+Linux names static and local functions from the ELF symbol table, using the same
+symbol for the demangled name and runtime function-start address. Stripped binaries
+fall back to dynamic symbols or `module+offset`. Missing or rejected ELF files use
+the same fallback. Linux GL swap `GpuWait` attribution is pending.
 
 The class list is an observed runtime view. It counts exact live dynamic types in
 the selected subtree and recursively includes base types with zero instances.

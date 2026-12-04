@@ -11,14 +11,19 @@
 #if (defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) && (defined(__aarch64__) || defined(__x86_64__)))
 #define TC_TEST_LINUX_PROFILER 1
 #include <cerrno>
+#include <cstring>
+#include <dlfcn.h>
+#include <elf.h>
+#include <filesystem>
+#include <bit>
 #include <csignal>
 #include <poll.h>
 #include <pthread.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
-// Exported fixture: slice 1 intentionally resolves dynamic symbols only.
-extern "C" __attribute__((noinline, visibility("default"))) uint64_t tcProfilerLinuxBusy(uint64_t value) {
+// Internal linkage deliberately excludes this function from dladdr.
+static __attribute__((noinline)) uint64_t tcProfilerLinuxBusy(uint64_t value) {
     for (unsigned i = 0; i < 2000000; ++i) {
         value = value * 1664525 + 1013904223;
         asm volatile("" : "+r"(value));
@@ -916,6 +921,266 @@ void aggregation() {
 }
 
 #if TC_TEST_LINUX_PROFILER
+void elfFrameHeader() {
+    // version / pcrel sdata4 pointer / udata4 count / datarel sdata4 table.
+    std::vector<uint8_t> bytes{1, 0x1b, 3, 0x3b};
+    const auto append = [&](const auto& value) {
+        const auto offset = bytes.size();
+        bytes.resize(offset + sizeof(value));
+        std::memcpy(bytes.data() + offset, &value, sizeof(value));
+    };
+    append(int32_t{0x40}); append(uint32_t{2});
+    append(int32_t{-0x100}); append(int32_t{0x50});
+    append(int32_t{-0x80}); append(int32_t{0x60});
+    const auto valid = bytes;
+    const auto starts = parseProfileElfStarts(bytes, 0x2000);
+    check(starts == std::vector<uintptr_t>{0x1f00, 0x1f80},
+        "ELF eh_frame_hdr decodes sorted datarel signed initial locations");
+    bytes.pop_back();
+    check(parseProfileElfStarts(bytes, 0x2000).empty(), "ELF truncated eh_frame_hdr rejects the entire table");
+    bytes = valid; bytes[3] = 0xbb;
+    check(parseProfileElfStarts(bytes, 0x2000).empty(), "ELF indirect eh_frame_hdr encoding is unsupported");
+    bytes = valid; bytes[3] = 0x31;
+    check(parseProfileElfStarts(bytes, 0x2000).empty(), "ELF LEB128 eh_frame_hdr encoding is unsupported");
+    bytes = valid;
+    const int32_t unsorted = -0x200;
+    std::memcpy(bytes.data() + 20, &unsorted, sizeof(unsorted));
+    check(parseProfileElfStarts(bytes, 0x2000).empty(), "ELF unsorted eh_frame_hdr fails closed");
+    check(parseProfileElfStarts(valid, 0x80).empty() && parseProfileElfStarts(valid, UINTPTR_MAX - 4).empty(),
+        "ELF eh_frame_hdr relative address underflow and section overflow fail closed");
+
+    // Exercise the real lookup with this synthetic table, including its lower bound.
+    ProfileSymbols cache;
+    const auto pc = reinterpret_cast<uintptr_t>(&tcProfilerLinuxBusy);
+    const auto named = symbolizeProfileElf(pc, cache);
+    auto& image = cache.elfImages.begin()->second;
+    image.symbols.clear();
+    image.starts = parseProfileElfStarts(valid, pc + 0x200);
+    const auto before = symbolizeProfileElf(pc, cache), nextPc = symbolizeProfileElf(pc + 1, cache);
+    check(before.address == pc && nextPc.address == pc + 1 && before.name != nextPc.name &&
+          before.name.find("+0x") != std::string::npos,
+        "ELF PC before first synthetic eh_frame_hdr entry uses distinct per-PC rows");
+    image.starts.clear();
+    check(symbolizeProfileElf(pc + 1, cache).address == pc + 1 && before.name != named.name,
+        "ELF missing eh_frame_hdr uses the PC rather than an image-base or nearest-export key");
+}
+
+uintptr_t strippedLeaf = 0, strippedReturn = 0;
+void observeStrippedCall(void* leaf, void* callerReturn) {
+    strippedLeaf = reinterpret_cast<uintptr_t>(leaf);
+    strippedReturn = reinterpret_cast<uintptr_t>(callerReturn);
+}
+void elfStrippedGuest() {
+    void* handle = dlopen(TC_PROFILING_ELF_STRIPPED_GUEST, RTLD_NOW | RTLD_LOCAL);
+    const auto run = handle ? reinterpret_cast<int(*)(void(*)(void*, void*))>(
+        dlsym(handle, "tcProfilerElfStrippedRun")) : nullptr;
+    check(run && run(observeStrippedCall) == 8 && strippedLeaf && strippedReturn,
+        "stripped DSO fixture runs a real static outer-to-inner call");
+    if (strippedLeaf && strippedReturn) {
+        ProfileSymbols cache;
+        SyntheticSample entry; entry.time = 1;
+        const auto resolve = [&](uintptr_t pc) { return symbolizeProfileElf(pc, cache); };
+        entry.frames = {cache.function(strippedLeaf, false, resolve), cache.function(strippedReturn, true, resolve)};
+        const auto& inner = cache.functions[entry.frames[0]];
+        const auto& outer = cache.functions[entry.frames[1]];
+        const auto& image = cache.elfImages.begin()->second;
+        check(findProfileElfSymbol(image, strippedLeaf) == nullptr && !image.starts.empty() &&
+              inner.address == strippedLeaf && outer.address < strippedReturn && inner.address != outer.address &&
+              inner.name.starts_with("libprofilingElfStrippedGuest.so+0x") &&
+              outer.name.starts_with("libprofilingElfStrippedGuest.so+0x"),
+            "stripped static functions have distinct unnamed eh_frame_hdr starts and labels");
+        const auto out = readSyntheticProfile({entry}, cache, 0, 2);
+        check(out.functions.size() == 2 && out.edges.size() == 1 &&
+              out.edges[0].callerAddress == outer.address && out.edges[0].calleeAddress == inner.address &&
+              out.edges[0].callerAddress != out.edges[0].calleeAddress,
+            "stripped outer-to-inner call aggregates two function rows and no false self-edge");
+        // An extent miss must stay unnamed even when dladdr offers a nearest export.
+        auto& mutableImage = cache.elfImages.begin()->second;
+        mutableImage.symbols.clear();
+        mutableImage.starts.clear();
+        const auto exportedPc = reinterpret_cast<uintptr_t>(run) + 1;
+        const auto unnamed = symbolizeProfileElf(exportedPc, cache);
+        check(unnamed.address == exportedPc && unnamed.name.starts_with("libprofilingElfStrippedGuest.so+0x"),
+            "ELF extent miss never borrows dladdr's nearest exported name");
+    }
+    if (handle) dlclose(handle);
+}
+
+void elfSymbols() {
+    // Header + null/text/symtab/strtab sections + three symbols + strings.
+    constexpr size_t sectionOffset = sizeof(Elf64_Ehdr);
+    constexpr size_t symbolOffset = sectionOffset + 4 * sizeof(Elf64_Shdr);
+    constexpr size_t stringOffset = symbolOffset + 3 * sizeof(Elf64_Sym);
+    const char strings[] = "\0_ZL5sizedv\0_ZL7unsizedv";
+    std::vector<uint8_t> bytes(stringOffset + sizeof(strings));
+    auto put = [&](size_t offset, const auto& value) { std::memcpy(bytes.data() + offset, &value, sizeof(value)); };
+    Elf64_Ehdr header{};
+    std::memcpy(header.e_ident, ELFMAG, SELFMAG);
+    header.e_ident[EI_CLASS] = ELFCLASS64;
+    header.e_ident[EI_DATA] = std::endian::native == std::endian::little ? ELFDATA2LSB : ELFDATA2MSB;
+    header.e_ident[EI_VERSION] = EV_CURRENT;
+    header.e_version = EV_CURRENT;
+#if defined(__x86_64__)
+    header.e_machine = EM_X86_64;
+#else
+    header.e_machine = EM_AARCH64;
+#endif
+    header.e_type = ET_DYN; header.e_ehsize = sizeof(header);
+    header.e_shoff = sectionOffset; header.e_shentsize = sizeof(Elf64_Shdr); header.e_shnum = 4;
+    put(0, header);
+    Elf64_Shdr text{};
+    text.sh_type = SHT_PROGBITS; text.sh_flags = SHF_ALLOC | SHF_EXECINSTR;
+    text.sh_addr = 0x100; text.sh_size = 0x40; // File bytes are immaterial to this parser test.
+    put(sectionOffset + sizeof(text), text);
+    Elf64_Shdr symbols{};
+    symbols.sh_type = SHT_SYMTAB; symbols.sh_offset = symbolOffset;
+    symbols.sh_size = 3 * sizeof(Elf64_Sym); symbols.sh_entsize = sizeof(Elf64_Sym); symbols.sh_link = 3;
+    put(sectionOffset + 2 * sizeof(symbols), symbols);
+    Elf64_Shdr strtab{};
+    strtab.sh_type = SHT_STRTAB; strtab.sh_offset = stringOffset; strtab.sh_size = sizeof(strings);
+    put(sectionOffset + 3 * sizeof(strtab), strtab);
+    Elf64_Sym sized{}, unsized{};
+    sized.st_name = 1; sized.st_info = ELF64_ST_INFO(STB_LOCAL, STT_FUNC);
+    sized.st_shndx = 1; sized.st_value = 0x100; sized.st_size = 0x10;
+    unsized = sized; unsized.st_name = 12; unsized.st_value = 0x120; unsized.st_size = 0;
+    put(symbolOffset + sizeof(sized), sized); put(symbolOffset + 2 * sizeof(sized), unsized);
+    std::memcpy(bytes.data() + stringOffset, strings, sizeof(strings));
+    const auto valid = bytes;
+    const auto image = parseProfileElf(bytes, 0x1000);
+    const auto* a = findProfileElfSymbol(image, 0x110f);
+    const auto* b = findProfileElfSymbol(image, 0x113f);
+    check(a && a->start == 0x1100 && a->name == "sized()", "ELF local sized symbol supplies the name and biased start together");
+    check(b && b->start == 0x1120 && b->name == "unsized()", "ELF size-zero symbol extends to its executable section end");
+    check(!findProfileElfSymbol(image, 0x1110) && !findProfileElfSymbol(image, 0x111f) &&
+          !findProfileElfSymbol(image, 0x1140), "ELF sized-symbol gaps and section-end addresses have no match");
+    auto rejected = [&] {
+        const auto parsed = parseProfileElf(bytes, 0x1000);
+        const auto* match = findProfileElfSymbol(parsed, 0x1101);
+        const auto fallback = match ? ProfileFunction{match->name, "app", match->start, 0, 0} :
+            nameProfileFunction(0x1101, "app", 0x1000, "dynamic", 0x1100, false);
+        return parsed.symbols.empty() && fallback.name == "dynamic" && fallback.address == 0x1100;
+    };
+    bytes.resize(sizeof(header) - 1); check(rejected(), "ELF truncated header falls back safely");
+    bytes = valid; header.e_shoff = bytes.size() + 1; put(0, header);
+    check(rejected(), "ELF section offset past EOF falls back safely");
+    bytes = valid; sized.st_name = sizeof(strings); put(symbolOffset + sizeof(sized), sized);
+    check(rejected(), "ELF string index past table falls back safely");
+    bytes = valid; bytes.back() = 'x'; check(rejected(), "ELF unterminated symbol string falls back safely");
+    bytes = valid; bytes[EI_CLASS] = ELFCLASS32; check(rejected(), "ELF wrong class falls back safely");
+    bytes = valid; header.e_shoff = sectionOffset; header.e_machine = EM_NONE; put(0, header);
+    check(rejected(), "ELF wrong machine falls back safely");
+    bytes = valid; bytes[EI_DATA] = ELFDATANONE; check(rejected(), "ELF wrong byte order falls back safely");
+    bytes = valid; symbols.sh_entsize = sizeof(Elf64_Sym) - 1; put(sectionOffset + 2 * sizeof(symbols), symbols);
+    check(rejected(), "ELF invalid symbol entry size falls back safely");
+    bytes = valid; symbols.sh_entsize = sizeof(Elf64_Sym); symbols.sh_link = 4; put(sectionOffset + 2 * sizeof(symbols), symbols);
+    check(rejected(), "ELF invalid linked string section falls back safely");
+    bytes = valid; text.sh_flags = SHF_ALLOC; put(sectionOffset + sizeof(text), text);
+    check(rejected(), "ELF functions outside executable sections are excluded");
+    bytes = valid; symbols.sh_link = 3; symbols.sh_type = SHT_DYNSYM; put(sectionOffset + 2 * sizeof(symbols), symbols);
+    check(parseProfileElf(bytes, 0).symbols.size() == 2, "ELF dynsym uses the same validated symbol path without a PIE bias");
+    check(parseProfileElf(valid, UINTPTR_MAX - 0x100).symbols.empty(), "ELF runtime address overflow is rejected");
+
+    // Many aliases share one long string in the input. The retained index must
+    // own just the selected name, rather than one name allocation per alias.
+    bytes = valid;
+    std::memcpy(&symbols, valid.data() + sectionOffset + 2 * sizeof(symbols), sizeof(symbols));
+    std::memcpy(&strtab, valid.data() + sectionOffset + 3 * sizeof(strtab), sizeof(strtab));
+    std::memcpy(&sized, valid.data() + symbolOffset + sizeof(sized), sizeof(sized));
+    const std::string longName(16384, 'x');
+    symbols.sh_size = 4096 * sizeof(Elf64_Sym);
+    strtab.sh_offset = symbolOffset + symbols.sh_size;
+    strtab.sh_size = longName.size() + 2;
+    bytes.resize(strtab.sh_offset + strtab.sh_size);
+    put(sectionOffset + 2 * sizeof(symbols), symbols);
+    put(sectionOffset + 3 * sizeof(strtab), strtab);
+    for (size_t i = 0; i < 4096; ++i) put(symbolOffset + i * sizeof(sized), sized);
+    bytes[strtab.sh_offset] = 0;
+    std::memcpy(bytes.data() + strtab.sh_offset + 1, longName.c_str(), longName.size() + 1);
+    const auto aliases = parseProfileElf(bytes, 0x1000);
+    size_t storedNameBytes = 0;
+    for (const auto& symbol : aliases.symbols) storedNameBytes += symbol.name.size() + 1;
+    check(aliases.symbols.size() == 1 && aliases.symbols[0].name == longName &&
+          storedNameBytes == longName.size() + 1, "ELF aliases of one long name store exactly one name's bytes");
+
+    ProfileSymbols cache;
+    const auto pc = reinterpret_cast<uintptr_t>(&tcProfilerLinuxBusy);
+    Dl_info dynamic{};
+    check(dladdr(reinterpret_cast<void*>(pc), &dynamic) && !dynamic.dli_sname,
+        "static busy fixture has no dladdr dynamic name or export requirement");
+    const auto resolved = symbolizeProfileElf(pc, cache);
+    check(resolved.address == pc && resolved.name == "tcProfilerLinuxBusy(unsigned long)",
+        "running PIE ELF lookup resolves the exact static fixture start and name");
+    const auto imageCount = cache.elfImages.size();
+    symbolizeProfileElf(pc + 1, cache);
+    check(imageCount == 1 && cache.elfImages.size() == imageCount, "different PCs reuse one parsed ELF image");
+}
+
+void elfGuests() {
+    char directory[] = "/tmp/tc-profiler-elf-XXXXXX";
+    if (!mkdtemp(directory)) { check(false, "create ELF guest temp directory"); return; }
+    const auto first = std::filesystem::path(directory) / "guest-1.so";
+    const auto second = std::filesystem::path(directory) / "guest-2.so";
+    std::filesystem::copy_file(TC_PROFILING_ELF_GUEST, first);
+    std::filesystem::copy_file(TC_PROFILING_ELF_GUEST, second);
+    const auto fixtureSize = std::filesystem::file_size(second);
+    std::filesystem::resize_file(second, fixtureSize + 8 * 1024 * 1024); // Unrelated sparse tail.
+    void* one = dlopen(first.c_str(), RTLD_NOW | RTLD_LOCAL);
+    void* two = dlopen(second.c_str(), RTLD_NOW | RTLD_LOCAL);
+    auto address = [](void* handle) -> uintptr_t {
+        if (!handle) return 0;
+        const auto get = reinterpret_cast<void*(*)()>(dlsym(handle, "tcProfilerElfGuestAddress"));
+        return get ? reinterpret_cast<uintptr_t>(get()) : 0;
+    };
+    const auto pc1 = address(one), pc2 = address(two);
+    check(pc1 && pc2 && pc1 != pc2, "two retained guest generations have distinct load addresses");
+    if (pc1 && pc2) {
+        ProfileSymbols cache;
+        const auto a = symbolizeProfileElf(pc1, cache), b = symbolizeProfileElf(pc2, cache);
+        check(a.name == "tcProfilerElfGuest(int)" && b.name == a.name && a.address != b.address && cache.elfImages.size() == 2,
+            "guest generations cache separate ELF names and biased starts");
+        bool namingReadsOnly = cache.elfImages.size() == 2;
+        size_t expectedReadBytes = 0;
+        for (const auto& [base, image] : cache.elfImages) {
+            if (!expectedReadBytes) expectedReadBytes = image.bytesRead;
+            namingReadsOnly &= image.bytesRead == expectedReadBytes && image.bytesRead > 0 && image.bytesRead < fixtureSize;
+        }
+        check(namingReadsOnly && b.name == "tcProfilerElfGuest(int)",
+            "ELF sparse trailing region resolves names with exactly the unpadded fixture's read bytes");
+        // Same code/layout at the old path, but a different inode: reject it.
+        const auto replacement = std::filesystem::path(directory) / "replacement.so";
+        std::filesystem::copy_file(TC_PROFILING_ELF_GUEST, replacement);
+        std::filesystem::rename(replacement, first);
+        ProfileSymbols fresh;
+        const auto mismatched = symbolizeProfileElf(pc1, fresh);
+        check(mismatched.name != a.name && fresh.elfImages.size() == 1 && fresh.elfImages.begin()->second.symbols.empty(),
+            "replaced guest file is rejected even with identical executable bytes");
+        check(symbolizeProfileElf(pc1 + 1, fresh).name != a.name && fresh.elfImages.size() == 1,
+            "rejected guest image is cached across different PCs");
+        std::filesystem::remove(first);
+        std::filesystem::remove(second);
+        check(symbolizeProfileElf(pc1, cache).name == a.name && symbolizeProfileElf(pc2, cache).name == b.name,
+            "parsed retained guests keep their names after unlink");
+        ProfileSymbols missing;
+        check(symbolizeProfileElf(pc2, missing).name != b.name && missing.elfImages.begin()->second.symbols.empty(),
+            "first lookup after guest unlink falls back safely");
+    }
+    if (two) dlclose(two);
+    if (one) dlclose(one);
+    std::filesystem::remove_all(directory);
+}
+
+std::atomic<bool> elfReadOnSampler{false}, elfReadStoreAvailable{false};
+void observeColdElfRead() {
+    elfReadOnSampler.store(syscall(SYS_gettid) != getpid());
+    // A regression holding the store mutex deadlocks this rendezvous and fails
+    // the test process timeout; there is no sleep or elapsed-time assertion.
+    std::thread reader([] {
+        (void)getProfile();
+        elfReadStoreAvailable.store(true);
+    });
+    reader.join();
+}
+
 volatile sig_atomic_t straySignals = 0;
 void strayProfileSignal(int) { straySignals = 1; }
 void linuxCapture() {
@@ -939,9 +1204,10 @@ void linuxCapture() {
     std::thread wrongThread([&] { offMain = startProfiling(); });
     wrongThread.join();
     check(!offMain, "Linux start requires main thread");
+    profileElfBeforeReadForTest.store(observeColdElfRead);
     const bool started = startProfiling(500, 10);
     check(started && isProfiling(), "Linux real capture starts");
-    if (!started) return;
+    if (!started) { profileElfBeforeReadForTest.store(nullptr); return; }
     sigaction(signal, nullptr, &restored);
     check((restored.sa_flags & (SA_SIGINFO | SA_RESTART)) == (SA_SIGINFO | SA_RESTART),
         "Linux handler installs SA_SIGINFO and SA_RESTART");
@@ -956,19 +1222,22 @@ void linuxCapture() {
             errnoPreserved &= errno == EDOM;
             const auto profile = getProfile();
             for (const auto& fn : profile.functions)
-                if (fn.name == "tcProfilerLinuxBusy" && fn.self > 0) found = true;
+                if (fn.name == "tcProfilerLinuxBusy(unsigned long)" && fn.self > 0) found = true;
         }
     }
     (void)work;
     check(errnoPreserved, "capture preserves main-thread errno");
     const auto profile = getProfile();
     check(found && profile.samples > 0 && !profile.functions.empty(),
-        "known busy main-thread function has real self samples and a nonempty stack");
+        "static busy main-thread function has a demangled ELF name and real self samples");
     check(!profile.nodes.empty() && profile.nodes[0].id == 123 &&
         profile.nodes[0].byPhase[static_cast<size_t>(ProfilePhase::Update)] > 0,
         "Linux capture copies scope ID, RTTI and phase");
     check(getProfileStats().suspends > 0, "Linux capture updates shared diagnostics");
     stopProfiling();
+    profileElfBeforeReadForTest.store(nullptr);
+    check(elfReadOnSampler.load() && elfReadStoreAvailable.load(),
+        "cold ELF parse runs on the sampler while another thread can read the profile store");
     sigaction(signal, nullptr, &restored);
     check(restored.sa_handler == original.sa_handler &&
         (restored.sa_flags & (SA_SIGINFO | SA_RESTART)) == (original.sa_flags & (SA_SIGINFO | SA_RESTART)),
@@ -1052,6 +1321,10 @@ TC_CORE_TEST_MAIN() {
     expiry();
     aggregation();
 #if TC_TEST_LINUX_PROFILER
+    elfFrameHeader();
+    elfStrippedGuest();
+    elfSymbols();
+    elfGuests();
     linuxCapture();
 #endif
 #if !(defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))) && !TC_TEST_LINUX_PROFILER

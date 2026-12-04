@@ -73,6 +73,25 @@ ProfileFunction nameProfileFunction(uintptr_t lookup, const std::string& module,
     uintptr_t base, const std::string& symbol, uintptr_t symbolAddress, bool stub,
     std::span<const uintptr_t> functionStarts = {});
 
+#if defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) && \
+    (defined(__x86_64__) || defined(__aarch64__))
+struct ProfileElfSymbol {
+    uintptr_t start = 0, end = 0;
+    std::string name;
+};
+struct ProfileElfImage {
+    std::vector<ProfileElfSymbol> symbols;
+    std::vector<uintptr_t> starts; // Decoded .eh_frame_hdr initial locations.
+    size_t bytesRead = 0; // Internal read-path diagnostics, including section headers.
+};
+// One-shot cold-read hook for deterministic sampler/store-lock tests.
+extern std::atomic<void(*)()> profileElfBeforeReadForTest;
+// Empty table means missing/rejected. ELF values are translated by load bias.
+ProfileElfImage parseProfileElf(std::span<const uint8_t> bytes, uintptr_t bias);
+std::vector<uintptr_t> parseProfileElfStarts(std::span<const uint8_t> bytes, uintptr_t address);
+const ProfileElfSymbol* findProfileElfSymbol(const ProfileElfImage& image, uintptr_t lookup);
+#endif
+
 // Session-owned symbol tables. Only cache misses resolve names after resume.
 // Samples retain indices instead of copying strings for every captured frame.
 struct ProfileSymbols {
@@ -81,6 +100,11 @@ struct ProfileSymbols {
     std::vector<std::string> types;
     std::unordered_map<uintptr_t, size_t> lookups;
     std::unordered_map<const std::type_info*, size_t> typeLookups;
+#if defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) && \
+    (defined(__x86_64__) || defined(__aarch64__))
+    // First mapped PT_LOAD address distinguishes concurrently retained guests.
+    std::unordered_map<uintptr_t, ProfileElfImage> elfImages;
+#endif
 
     template<class Resolve>
     size_t function(uintptr_t pc, bool returnAddress, Resolve&& resolve) {
@@ -102,6 +126,11 @@ struct ProfileSymbols {
         return index;
     }
 };
+
+#if defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) && \
+    (defined(__x86_64__) || defined(__aarch64__))
+ProfileFunction symbolizeProfileElf(uintptr_t lookup, ProfileSymbols& cache);
+#endif
 
 // Entries have stable addresses across table rehashes. Only retained samples
 // own references; readers copy selected stacks before releasing the store lock.
