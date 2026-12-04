@@ -91,48 +91,58 @@ Json internal::profileToJson(const Profile& p, bool supported, int top) {
 
 Json internal::profileCallTree(const ProfileReadSnapshot& snapshot, uint64_t minSamples) {
     struct TreeNode {
-        const ProfileFunction* function = nullptr;
         uint64_t samples = 0, self = 0;
-        std::map<uintptr_t, TreeNode> children;
+        std::map<uint32_t, TreeNode> children;
     };
+    const ProfileDenseFunctions dense(snapshot);
+    std::vector<std::string> addresses;
+    addresses.reserve(dense.functions.size());
+    for (const auto* function : dense.functions) {
+        std::ostringstream hex; hex << "0x" << std::hex << function->address;
+        addresses.push_back(hex.str());
+    }
     TreeNode root;
-    // Match the first retained occurrence used for names/modules by aggregateProfile.
-    std::map<uintptr_t, const ProfileFunction*> functions;
-    for (const auto& sample : snapshot.stacks) {
-        for (auto index : sample.frames) {
-            const auto& function = snapshot.functions[index];
-            functions.try_emplace(function.address, &function);
-        }
+    for (const auto& stack : snapshot.stacks) {
         auto* node = &root;
-        for (auto it = sample.frames.rbegin(); it != sample.frames.rend(); ++it) {
-            const auto address = snapshot.functions[*it].address;
-            node = &node->children[address];
-            node->function = functions.at(address);
-            node->samples += sample.samples;
+        for (auto it = stack.frames.rbegin(); it != stack.frames.rend(); ++it) {
+            node = &node->children[dense.indices[*it]];
+            node->samples += stack.samples;
         }
-        if (!sample.frames.empty()) node->self += sample.samples;
+        if (!stack.frames.empty()) node->self += stack.samples;
     }
     auto emit = [&](auto&& emit, const TreeNode& parent) -> Json {
-        Json siblings = Json::array();
-        uint64_t otherSamples = 0, otherSelf = 0;
-        for (const auto& [address, node] : parent.children) {
+        struct Row {
+            const TreeNode* node;
+            const std::string *name, *module, *address;
+        };
+        std::vector<Row> rows;
+        rows.reserve(parent.children.size() + 1);
+        TreeNode other;
+        for (const auto& [index, node] : parent.children) {
             if (node.samples < minSamples) {
-                otherSamples += node.samples;
-                otherSelf += node.self;
-                continue;
+                other.samples += node.samples;
+                other.self += node.self;
+            } else {
+                const auto* function = dense.functions[index];
+                rows.push_back({&node, &function->name, &function->module, &addresses[index]});
             }
-            std::ostringstream hex; hex << "0x" << std::hex << address;
-            siblings.push_back({{"name", node.function->name}, {"module", node.function->module},
-                {"address", hex.str()}, {"samples", node.samples}, {"self", node.self},
-                {"children", emit(emit, node)}});
         }
-        if (otherSamples) siblings.push_back({{"name", "(other)"}, {"module", ""}, {"address", "0x0"},
-            {"samples", otherSamples}, {"self", otherSelf}, {"children", Json::array()}});
-        std::sort(siblings.begin(), siblings.end(), [](const Json& a, const Json& b) {
-            if (a["samples"] != b["samples"]) return a["samples"] > b["samples"];
-            if (a["name"] != b["name"]) return a["name"] < b["name"];
-            return a["address"] < b["address"];
+        const std::string otherName = "(other)", otherModule, otherAddress = "0x0";
+        if (other.samples) rows.push_back({&other, &otherName, &otherModule, &otherAddress});
+        std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) {
+            if (a.node->samples != b.node->samples) return a.node->samples > b.node->samples;
+            if (*a.name != *b.name) return *a.name < *b.name;
+            return *a.address < *b.address;
         });
+        Json siblings = Json::array();
+        for (const auto& row : rows) {
+            Json child{{"name", *row.name}, {"module", *row.module}, {"address", *row.address},
+                {"samples", row.node->samples}, {"self", row.node->self}};
+            // Emit after ordering lightweight rows, moving children into place.
+            // The previous initializer-list form also moved its rvalue children.
+            child["children"] = emit(emit, *row.node);
+            siblings.push_back(std::move(child));
+        }
         return siblings;
     };
     return emit(emit, root);
@@ -143,16 +153,15 @@ Json internal::profileCallTree(const std::deque<ProfileSample>& samples, const P
     return internal::profileCallTree(countProfileSamples(samples, symbols, begin, end), minSamples);
 }
 
-Json internal::readProfileToJson(double seconds, bool supported, int topN, bool tree, uint64_t minSamples) {
-    Json callTree;
-    ProfileFramesVisitor visitor;
-    if (tree) visitor = [&](const ProfileReadSnapshot& snapshot) {
-        callTree = internal::profileCallTree(snapshot, minSamples);
-    };
-    const auto profile = readProfile(seconds, visitor);
-    auto out = profileToJson(profile, supported, topN);
-    if (tree) out["callTree"] = std::move(callTree);
+Json internal::profileSnapshotToJson(const ProfileReadSnapshot& snapshot, bool supported, int topN,
+    bool tree, uint64_t minSamples) {
+    auto out = profileToJson(aggregateProfile(snapshot), supported, topN);
+    if (tree) out["callTree"] = profileCallTree(snapshot, minSamples);
     return out;
+}
+
+Json internal::readProfileToJson(double seconds, bool supported, int topN, bool tree, uint64_t minSamples) {
+    return profileSnapshotToJson(snapshotProfile(seconds), supported, topN, tree, minSamples);
 }
 
 Json nodeToJson(Node& node, int maxDepth, bool includeDerived) {
@@ -687,7 +696,7 @@ void registerStandardTools(Server& server) {
             return result;
         });
 
-    coreTool(server, "tc_get_profile", "Main-thread sampling profile (macOS desktop). Control grant required for every action. Returns top functions (self, then total descending), nodes and classes (samples descending).")
+    coreTool(server, "tc_get_profile", "Main-thread sampling profile (macOS/Linux desktop). Control grant required for every action. Returns top functions (self, then total descending), nodes and classes (samples descending).")
         .level(ToolLevel::Control)
         .arg<std::string>("action", "read (default), start, stop, or reset", false)
         .arg<double>("seconds", "Trailing snapshot seconds (default 0: retained window)", false)
@@ -697,7 +706,8 @@ void registerStandardTools(Server& server) {
         .arg<bool>("tree", "Read/stop only: include callTree (default false)", false)
         .arg<int>("treeMinSamples", "Read/stop only: fold smaller siblings (default 2, minimum 1)", false)
         .bind([](const json& args) -> json {
-#if defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))
+#if (defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))) || \
+    (defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) && (defined(__aarch64__) || defined(__x86_64__)))
             constexpr bool supported = true;
 #else
             constexpr bool supported = false;
@@ -733,11 +743,34 @@ void registerStandardTools(Server& server) {
             if (args.contains("topN") && (!args["topN"].is_number_integer() || args["topN"] < 1 || args["topN"] > 1000))
                 return error("topN must be an integer from 1 to 1000");
             const int top = args.value("topN", 20);
-            if (!supported) return error("Profiling is supported only on macOS desktop arm64/x86-64");
+            if (!supported) return error("Profiling is supported only on macOS or Linux desktop arm64/x86-64");
             if (action == "start" && !startProfiling(args.value("sampleHz", 1000.0), args.value("windowSeconds", 60.0)))
                 return error("Could not start profiling; check rate and clock interval");
             if (action == "stop") stopProfiling();
             if (action == "reset") resetProfiling();
+            if (action == "read" || action == "stop") {
+                // Resolving a target may fail in headless/unowned multiwindow use.
+                // Preserve the synchronous tool path there, including direct tests.
+                const void* target = nullptr;
+                try { target = mcp::internal::resolveDeferredTarget(nullptr); }
+                catch (const std::runtime_error&) {}
+                if (target) {
+                    const auto& ctx = *static_cast<const trussc::internal::WindowContext*>(target);
+                    // A known non-presenting Window cannot reach afterFrame.
+                    if ((ctx.hostWindow->isOccluded() && !ctx.drawWhileHidden) ||
+                        ctx.lifecycleSuspended || ctx.fbWidth <= 0 || ctx.fbHeight <= 0) target = nullptr;
+                }
+                if (target) {
+                    mcp::deferToolResultTwoStage([seconds = args.value("seconds", 0.0), top,
+                        tree = args.value("tree", false), min = args.value("treeMinSamples", uint64_t{2})] {
+                        auto snapshot = trussc::internal::snapshotProfile(seconds);
+                        return [snapshot = std::move(snapshot), top, tree, min] {
+                            return trussc::internal::profileSnapshotToJson(snapshot, supported, top, tree, min);
+                        };
+                    }, target);
+                    return nullptr;
+                }
+            }
             return trussc::internal::readProfileToJson(args.value("seconds", 0.0), supported, top,
                 args.value("tree", false), args.value("treeMinSamples", uint64_t{2}));
         });

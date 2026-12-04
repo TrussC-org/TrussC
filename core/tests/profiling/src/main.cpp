@@ -8,6 +8,27 @@
 #include <map>
 #include <set>
 
+#if (defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) && (defined(__aarch64__) || defined(__x86_64__)))
+#define TC_TEST_LINUX_PROFILER 1
+#include <cerrno>
+#include <csignal>
+#include <poll.h>
+#include <pthread.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+
+// Exported fixture: slice 1 intentionally resolves dynamic symbols only.
+extern "C" __attribute__((noinline, visibility("default"))) uint64_t tcProfilerLinuxBusy(uint64_t value) {
+    for (unsigned i = 0; i < 2000000; ++i) {
+        value = value * 1664525 + 1013904223;
+        asm volatile("" : "+r"(value));
+    }
+    return value;
+}
+#else
+#define TC_TEST_LINUX_PROFILER 0
+#endif
+
 namespace {
 using namespace tc;
 using namespace tc::internal;
@@ -268,6 +289,26 @@ void equivalence() {
         check(profileToJson(actual, true, 3).dump() == profileToJson(expected, true, 3).dump(),
             "fixed-seed reference also preserves topN and schema");
     }
+    // Many unique paths reuse the same small dense table, with long recursive
+    // runs and repeated A->B / B->A edges in each sample.
+    std::deque<SyntheticSample> shared;
+    for (size_t i = 0; i < 1200; ++i) {
+        SyntheticSample sample;
+        sample.time = 1;
+        sample.frames = {i % 80, (i / 80) % 80};
+        for (size_t j = 0; j < 128; ++j) sample.frames.push_back(j % 2 ? 1 : 0);
+        sample.frames.insert(sample.frames.end(), 64, 0);
+        shared.push_back(std::move(sample));
+    }
+    SyntheticStore sharedStore(shared);
+    const auto sharedSnapshot = countProfileSamples(sharedStore.samples, cache, 0, 2);
+    check(sharedSnapshot.stacks.size() == shared.size(), "dense stamp fixture has many unique stacks sharing functions");
+    check(profileToJson(aggregateProfile(sharedSnapshot), true, 100000).dump() ==
+        profileToJson(referenceProfile(shared, cache, 0, 2), true, 100000).dump(),
+        "dense function and edge stamps preserve deep recursion and once-per-sample counts");
+    for (uint64_t min : {1, 2, 20})
+        check(profileCallTree(sharedSnapshot, min).dump() == referenceTree(shared, cache, 0, 2, min).dump(),
+            "dense tree preserves shared functions, deep recursion and folding");
     // A reader's callback must be able to reacquire the store lock.
     readProfile(0, [](const ProfileReadSnapshot&) { resetProfiling(); });
     check(true, "read visitor runs after releasing the store lock");
@@ -734,7 +775,7 @@ void mcpTool() {
               "MCP rejects invalid fields before taking action and reports capability/state");
     }
     const auto read = content(Json::object());
-#if defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))
+#if (defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))) || TC_TEST_LINUX_PROFILER
     check(read["status"] == "ok" && read["supported"] == true && read["schemaVersion"] == 1 &&
           !read.contains("callTree") && read["edges"].is_array() && read["functions"].is_array() && read["nodes"].is_array() && read["classes"].is_array(),
           "MCP default read returns PR1 snapshot lists");
@@ -744,13 +785,20 @@ void mcpTool() {
 #endif
     for (const char* action : {"read", "stop"}) {
         const auto valid = content(Json{{"action", action}, {"tree", true}, {"treeMinSamples", 1}});
-#if defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))
+#if (defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))) || TC_TEST_LINUX_PROFILER
         check(valid["status"] == "ok" && valid["callTree"].is_array(), "read/stop accept tree options");
 #else
         check(valid["message"].get<std::string>().find("supported only") != std::string::npos,
               "read/stop accept tree options before unsupported-platform check");
 #endif
     }
+#if TC_TEST_LINUX_PROFILER
+    const auto started = content(Json{{"action", "start"}});
+    check(started["status"] == "ok" && started["supported"] == true && started["running"] == true,
+        "MCP starts Linux profiling with unchanged defaults");
+    const auto stopped = content(Json{{"action", "stop"}});
+    check(stopped["status"] == "ok" && stopped["running"] == false, "MCP stops Linux profiling");
+#endif
     mcp::setToolLevel(previous);
 }
 void cachingAndOrder() {
@@ -866,6 +914,124 @@ void aggregation() {
     expireSyntheticSamples(entries, 9);
     check(entries.empty(), "retirement records expire with the window");
 }
+
+#if TC_TEST_LINUX_PROFILER
+volatile sig_atomic_t straySignals = 0;
+void strayProfileSignal(int) { straySignals = 1; }
+void linuxCapture() {
+    const int signal = SIGRTMIN + 4;
+    struct sigaction original{}, occupied{}, restored{};
+    check(sigaction(signal, nullptr, &original) == 0 && original.sa_handler == SIG_DFL,
+        "reserved signal initially has default disposition");
+    occupied.sa_handler = strayProfileSignal;
+    sigemptyset(&occupied.sa_mask);
+    check(sigaction(signal, &occupied, nullptr) == 0, "install occupied signal fixture");
+    check(!startProfiling(), "occupied signal fails closed");
+    sigaction(signal, nullptr, &restored);
+    check(restored.sa_handler == strayProfileSignal, "failed start preserves application handler");
+    sigaction(signal, &original, nullptr);
+    sigset_t reserved, originalMask;
+    sigemptyset(&reserved); sigaddset(&reserved, signal);
+    pthread_sigmask(SIG_BLOCK, &reserved, &originalMask);
+    check(!startProfiling(), "blocked signal fails closed");
+    pthread_sigmask(SIG_SETMASK, &originalMask, nullptr);
+    bool offMain = true;
+    std::thread wrongThread([&] { offMain = startProfiling(); });
+    wrongThread.join();
+    check(!offMain, "Linux start requires main thread");
+    const bool started = startProfiling(500, 10);
+    check(started && isProfiling(), "Linux real capture starts");
+    if (!started) return;
+    sigaction(signal, nullptr, &restored);
+    check((restored.sa_flags & (SA_SIGINFO | SA_RESTART)) == (SA_SIGINFO | SA_RESTART),
+        "Linux handler installs SA_SIGINFO and SA_RESTART");
+    bool found = false, errnoPreserved = true;
+    uint64_t work = 1;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    {
+        ProfileScope scope(123, &typeid(DispatchChild), ProfilePhase::Update);
+        while (!found && std::chrono::steady_clock::now() < deadline) {
+            errno = EDOM;
+            work = tcProfilerLinuxBusy(work);
+            errnoPreserved &= errno == EDOM;
+            const auto profile = getProfile();
+            for (const auto& fn : profile.functions)
+                if (fn.name == "tcProfilerLinuxBusy" && fn.self > 0) found = true;
+        }
+    }
+    (void)work;
+    check(errnoPreserved, "capture preserves main-thread errno");
+    const auto profile = getProfile();
+    check(found && profile.samples > 0 && !profile.functions.empty(),
+        "known busy main-thread function has real self samples and a nonempty stack");
+    check(!profile.nodes.empty() && profile.nodes[0].id == 123 &&
+        profile.nodes[0].byPhase[static_cast<size_t>(ProfilePhase::Update)] > 0,
+        "Linux capture copies scope ID, RTTI and phase");
+    check(getProfileStats().suspends > 0, "Linux capture updates shared diagnostics");
+    stopProfiling();
+    sigaction(signal, nullptr, &restored);
+    check(restored.sa_handler == original.sa_handler &&
+        (restored.sa_flags & (SA_SIGINFO | SA_RESTART)) == (original.sa_flags & (SA_SIGINFO | SA_RESTART)),
+        "stop restores the previous signal action");
+    sigaction(signal, &occupied, nullptr);
+    syscall(SYS_tgkill, getpid(), getpid(), signal);
+    check(straySignals == 1, "safe stray tgkill after stop reaches restored test handler");
+    sigaction(signal, &original, nullptr);
+    check(startProfiling(500, 10), "Linux start/stop/start succeeds");
+
+    // A helper waits for captures while main is blocked in the actual syscall;
+    // no assertion depends on elapsed time. It always writes to release main.
+    for (bool usePoll : {false, true}) {
+        int pipeFds[2];
+        if (pipe(pipeFds) != 0) { check(false, "create EINTR smoke pipe"); break; }
+        std::atomic<bool> entering{false}, interrupted{false};
+        const auto before = getProfileStats().suspends;
+        bool captured = false;
+        std::thread writer([&] {
+            while (!entering.load(std::memory_order_acquire)) std::this_thread::yield();
+            const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+            while (std::chrono::steady_clock::now() < limit) {
+                if (getProfileStats().suspends >= before + 5 && (!usePoll || interrupted.load())) { captured = true; break; }
+                std::this_thread::yield();
+            }
+            const char byte = 'x';
+            ssize_t written;
+            do written = write(pipeFds[1], &byte, 1); while (written < 0 && errno == EINTR);
+            close(pipeFds[1]);
+        });
+        entering.store(true, std::memory_order_release);
+        int pollResult = 1;
+        unsigned interruptions = 0;
+        if (usePoll) {
+            pollfd fds[]{{pipeFds[0], POLLIN, 0}};
+            do {
+                pollResult = poll(fds, 1, 10000);
+                if (pollResult < 0 && errno == EINTR) { ++interruptions; interrupted.store(true); }
+            } while (pollResult < 0 && errno == EINTR);
+        }
+        char byte = 0;
+        const auto bytes = read(pipeFds[0], &byte, 1); // Deliberately no retry: SA_RESTART.
+        writer.join();
+        close(pipeFds[0]);
+        check(captured && bytes == 1 && byte == 'x' && pollResult == 1,
+            usePoll ? "poll retry loop completes during profiling" : "pipe read restarts during profiling");
+        if (usePoll) check(interruptions > 0, "poll smoke exercises an actual EINTR retry");
+    }
+    // Mask after start: a single outstanding request must time out, count drops,
+    // and be drained safely by stop rather than delivered under SIG_DFL.
+    pthread_sigmask(SIG_BLOCK, &reserved, nullptr);
+    const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (getProfile().dropped < 2 && std::chrono::steady_clock::now() < limit) std::this_thread::yield();
+    check(getProfile().dropped >= 2, "masked capture times out and counts missed intervals");
+    stopProfiling();
+    sigset_t pending;
+    sigpending(&pending);
+    check(!sigismember(&pending, signal), "stop drains a delayed outstanding profiler signal");
+    pthread_sigmask(SIG_SETMASK, &originalMask, nullptr);
+    check(startProfiling(500, 10), "restart after an outstanding request succeeds");
+    stopProfiling();
+}
+#endif
 } // namespace
 
 TC_CORE_TEST_MAIN() {
@@ -885,7 +1051,10 @@ TC_CORE_TEST_MAIN() {
     cachingAndOrder();
     expiry();
     aggregation();
-#if !defined(__APPLE__) || defined(__EMSCRIPTEN__)
+#if TC_TEST_LINUX_PROFILER
+    linuxCapture();
+#endif
+#if !(defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))) && !TC_TEST_LINUX_PROFILER
     check(!startProfiling() && !startProfiling(200, 10) && !isProfiling(), "unsupported platform returns false repeatedly");
 #endif
     stopProfiling(); stopProfiling(); resetProfiling();

@@ -42,7 +42,7 @@ struct TC_LUA_SKIP Profile {
 };
 
 // Main-thread API. Start replaces the session; stop freezes its window; reset
-// clears data without changing whether the sampler runs. macOS desktop only.
+// clears data without changing whether the sampler runs. macOS/Linux desktop arm64/x86-64.
 TC_LUA_SKIP bool startProfiling(double sampleHz = 1000, double windowSeconds = 60);
 TC_LUA_SKIP void stopProfiling();
 TC_LUA_SKIP void resetProfiling();

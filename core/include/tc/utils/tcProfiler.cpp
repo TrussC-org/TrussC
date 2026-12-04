@@ -34,6 +34,23 @@
 #define TC_MACH_PROFILER 0
 #endif
 
+#if defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) && \
+    (defined(__x86_64__) || defined(__aarch64__))
+#define TC_LINUX_PROFILER 1
+#include <cerrno>
+#include <csignal>
+#include <dlfcn.h>
+#include <link.h>
+#include <pthread.h>
+#include <semaphore.h>
+#include <sys/syscall.h>
+#include <ucontext.h>
+#include <unistd.h>
+#else
+#define TC_LINUX_PROFILER 0
+#endif
+#define TC_NATIVE_PROFILER (TC_MACH_PROFILER || TC_LINUX_PROFILER)
+
 namespace trussc {
 namespace internal {
 namespace { constinit std::atomic<const ProfileScope*> profileScopeSlot{nullptr}; }
@@ -278,34 +295,76 @@ ProfileReadSnapshot countProfileSamples(const std::deque<ProfileSample>& samples
     return snapshot;
 }
 
+ProfileDenseFunctions::ProfileDenseFunctions(const ProfileReadSnapshot& snapshot) {
+    indices.resize(snapshot.functions.size());
+    std::vector<size_t> order(snapshot.functions.size());
+    for (size_t i = 0; i < order.size(); ++i) order[i] = i;
+    std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
+        return snapshot.functions[a].address < snapshot.functions[b].address;
+    });
+    for (size_t index : order) {
+        const auto& function = snapshot.functions[index];
+        if (functions.empty() || functions.back()->address != function.address)
+            functions.push_back(&function);
+        indices[index] = static_cast<uint32_t>(functions.size() - 1);
+    }
+}
+
 Profile aggregateProfile(const ProfileReadSnapshot& snapshot) {
     Profile out = snapshot.profile;
-    std::map<uintptr_t, ProfileFunction> functions;
-    using EdgeKey = std::pair<uintptr_t, uintptr_t>;
-    std::map<EdgeKey, ProfileEdge> edges;
+    const ProfileDenseFunctions dense(snapshot);
+    out.functions.reserve(dense.functions.size());
+    for (const auto* function : dense.functions) {
+        out.functions.push_back(*function);
+        out.functions.back().self = out.functions.back().total = 0;
+    }
+    std::vector<uint32_t> seen(dense.functions.size());
+    struct EdgeCount {
+        uint64_t key, samples = 0;
+        size_t caller, callee;
+        uint32_t stamp = 0;
+    };
+    std::unordered_map<uint64_t, size_t> edgeIndices;
+    std::vector<EdgeCount> edges;
+    uint32_t stamp = 0;
     for (const auto& stack : snapshot.stacks) {
-        std::set<uintptr_t> seen;
-        std::set<EdgeKey> seenEdges;
+        // No limit on stack count: recycle stamps if the ordinal wraps.
+        if (++stamp == 0) {
+            std::fill(seen.begin(), seen.end(), 0);
+            for (auto& edge : edges) edge.stamp = 0;
+            stamp = 1;
+        }
         for (size_t i = 0; i < stack.frames.size(); ++i) {
-            const auto& frame = snapshot.functions[stack.frames[i]];
-            auto [it, added] = functions.try_emplace(frame.address, frame);
-            auto& fn = it->second;
-            if (added) fn.self = fn.total = 0;
+            const uint32_t index = dense.indices[stack.frames[i]];
+            auto& fn = out.functions[index];
             if (i == 0) fn.self += stack.samples;
-            if (seen.insert(frame.address).second) fn.total += stack.samples;
+            if (seen[index] != stamp) {
+                seen[index] = stamp;
+                fn.total += stack.samples;
+            }
             if (i + 1 < stack.frames.size()) {
-                const auto& caller = snapshot.functions[stack.frames[i + 1]];
-                const EdgeKey key{caller.address, frame.address};
-                if (seenEdges.insert(key).second) {
-                    auto [edge, inserted] = edges.try_emplace(key,
-                        ProfileEdge{caller.name, frame.name, caller.address, frame.address, 0});
-                    edge->second.samples += stack.samples;
+                const uint32_t callerIndex = dense.indices[stack.frames[i + 1]];
+                const uint64_t key = (uint64_t(callerIndex) << 32) | index;
+                auto [it, added] = edgeIndices.try_emplace(key, edges.size());
+                // Keep symbol indices until row building, so counting never
+                // constructs strings and preserves the first pair's alias labels.
+                if (added) edges.push_back({key, 0, stack.frames[i + 1], stack.frames[i], 0});
+                auto& edge = edges[it->second];
+                if (edge.stamp != stamp) {
+                    edge.stamp = stamp;
+                    edge.samples += stack.samples;
                 }
             }
         }
     }
-    for (auto& [address, fn] : functions) out.functions.push_back(std::move(fn));
-    for (auto& [key, edge] : edges) out.edges.push_back(std::move(edge));
+    // Dense indices are address ordered, so key order is the old pair-map order.
+    std::sort(edges.begin(), edges.end(), [](const auto& a, const auto& b) { return a.key < b.key; });
+    out.edges.reserve(edges.size());
+    for (const auto& edge : edges) {
+        const auto& caller = snapshot.functions[edge.caller];
+        const auto& callee = snapshot.functions[edge.callee];
+        out.edges.push_back({caller.name, callee.name, caller.address, callee.address, edge.samples});
+    }
     std::stable_sort(out.functions.begin(), out.functions.end(), [](const auto& a, const auto& b) {
         return a.self != b.self ? a.self > b.self : a.total > b.total;
     });
@@ -337,6 +396,22 @@ struct ProfileImageFunctions {
     std::vector<uintptr_t> starts;
 };
 #endif
+#if TC_LINUX_PROFILER
+// The handler-visible slot (including semaphore and code ranges) is never freed.
+struct LinuxProfileCapture {
+    internal::ProfileCaptureSlot slot;
+    sem_t completion{};
+    bool semaphoreReady = false, installed = false;
+    struct sigaction previous{};
+    int signal = 0;
+    pid_t pid = 0, tid = 0;
+    unsigned nextGeneration = 0;
+    uintptr_t stackBegin = 0, stackEnd = 0;
+    std::vector<internal::ProfileCodeRange> executable;
+};
+constinit LinuxProfileCapture* linuxCapture = nullptr;
+void releaseLinuxCapture() noexcept;
+#endif
 struct ProfilerState {
     std::mutex mutex;
     std::condition_variable wake;
@@ -358,13 +433,36 @@ struct ProfilerState {
         profileRetaining.store(false);
         running.store(false);
         wake.notify_all();
+#if TC_LINUX_PROFILER
+        if (linuxCapture && linuxCapture->semaphoreReady) sem_post(&linuxCapture->completion);
+#endif
         if (worker.joinable()) worker.join();
+#if TC_LINUX_PROFILER
+        releaseLinuxCapture();
+#endif
 #if TC_MACH_PROFILER
         if (target != MACH_PORT_NULL) mach_port_deallocate(mach_task_self(), target);
 #endif
     }
 };
 ProfilerState& profiler() { static ProfilerState state; return state; }
+
+#if TC_NATIVE_PROFILER
+void captureProfileContext(internal::RawProfileSample& raw, uintptr_t pc, uintptr_t fp,
+    uintptr_t lr, uintptr_t stackBegin, uintptr_t stackEnd,
+    std::span<const internal::ProfileCodeRange> executable) noexcept {
+    if (pc) raw.addresses[raw.count++] = pc;
+    const auto* scope = internal::currentProfileScope().load(std::memory_order_acquire);
+    if (scope && internal::profileStackContains(reinterpret_cast<uintptr_t>(scope), sizeof(*scope), stackBegin, stackEnd)) {
+        raw.id = scope->instanceId;
+        raw.type = scope->type;
+        raw.phase = scope->phase;
+    }
+    // x86-64 has no LR; its zero value leaves the FP-only walk unchanged.
+    internal::walkProfileStack(raw, fp, stackBegin, stackEnd, lr, executable);
+    if (raw.count == 0) raw.dropped = true;
+}
+#endif
 
 #if TC_MACH_PROFILER
 ProfileImageFunctions readProfileImageFunctions(uintptr_t base) {
@@ -450,13 +548,7 @@ void collectProfileImageRanges(ProfilerState& state) {
         }
     }
 }
-struct RawProfileSample : internal::ProfileStack {
-    uint64_t id = 0;
-    const std::type_info* type = nullptr;
-    ProfilePhase phase = ProfilePhase::None;
-    bool dropped = false;
-};
-void captureSuspended(const ProfilerState& state, RawProfileSample& raw) {
+void captureSuspended(const ProfilerState& state, internal::RawProfileSample& raw) {
     uintptr_t pc = 0, fp = 0, lr = 0;
 #if defined(__aarch64__)
     arm_thread_state64_t registers{};
@@ -478,16 +570,7 @@ void captureSuspended(const ProfilerState& state, RawProfileSample& raw) {
     pc = registers.__rip;
     fp = registers.__rbp;
 #endif
-    if (pc) raw.addresses[raw.count++] = pc;
-    const auto* scope = internal::currentProfileScope().load(std::memory_order_acquire);
-    if (scope && internal::profileStackContains(reinterpret_cast<uintptr_t>(scope), sizeof(*scope), state.stackBegin, state.stackEnd)) {
-        raw.id = scope->instanceId;
-        raw.type = scope->type;
-        raw.phase = scope->phase;
-    }
-    // x86-64 has no LR; its zero value leaves the FP-only walk unchanged.
-    internal::walkProfileStack(raw, fp, state.stackBegin, state.stackEnd, lr, state.executable);
-    if (raw.count == 0) raw.dropped = true;
+    captureProfileContext(raw, pc, fp, lr, state.stackBegin, state.stackEnd, state.executable);
 }
 ProfileFunction symbolize(uintptr_t lookup, ProfilerState& state) {
     Dl_info info{};
@@ -516,6 +599,170 @@ ProfileFunction symbolize(uintptr_t lookup, ProfilerState& state) {
     } else { result.address = 0; result.name = "[unresolved]"; }
     return result;
 }
+#endif // TC_MACH_PROFILER
+
+#if TC_LINUX_PROFILER
+void linuxProfileHandler(int signal, siginfo_t* info, void* context) noexcept {
+    const int savedErrno = errno;
+    auto& capture = *linuxCapture;
+    auto& slot = capture.slot;
+    const unsigned generation = slot.generation.load(std::memory_order_acquire);
+    if (signal == capture.signal && info && info->si_code == SI_TKILL &&
+        info->si_pid == capture.pid && syscall(SYS_gettid) == capture.tid && generation &&
+        slot.status.load(std::memory_order_acquire) == internal::ProfileCaptureStatus::Requested &&
+        slot.requestGeneration == generation) {
+        const auto& registers = static_cast<ucontext_t*>(context)->uc_mcontext;
+#if defined(__aarch64__)
+        const uintptr_t pc = registers.pc, fp = registers.regs[29], lr = registers.regs[30];
+#else
+        const uintptr_t pc = registers.gregs[REG_RIP], fp = registers.gregs[REG_RBP], lr = 0;
+#endif
+        captureProfileContext(slot.raw, pc, fp, lr, capture.stackBegin, capture.stackEnd, capture.executable);
+        slot.status.store(internal::ProfileCaptureStatus::Complete, std::memory_order_release);
+        sem_post(&capture.completion);
+    }
+    errno = savedErrno;
+}
+
+void releaseLinuxCapture() noexcept {
+    if (!linuxCapture || !linuxCapture->installed) return;
+    auto& capture = *linuxCapture;
+    capture.slot.generation.store(0, std::memory_order_release);
+    // Called on main after joining the sender. Drain a request delayed by a
+    // user signal mask before restoring SIG_DFL (whose RT-signal action kills).
+    sigset_t reserved, previousMask;
+    sigemptyset(&reserved);
+    sigaddset(&reserved, capture.signal);
+    const int maskError = pthread_sigmask(SIG_BLOCK, &reserved, &previousMask);
+    if (!maskError) {
+        const timespec noWait{};
+        while (sigtimedwait(&reserved, nullptr, &noWait) >= 0 || errno == EINTR) {}
+    }
+    if (sigaction(capture.signal, &capture.previous, nullptr) != 0)
+        logWarning("Profiler") << "could not restore Linux profiler signal disposition";
+    capture.installed = false;
+    if (!maskError) pthread_sigmask(SIG_SETMASK, &previousMask, nullptr);
+}
+
+bool requestLinuxCapture() {
+    auto& capture = *linuxCapture;
+    auto& slot = capture.slot;
+    slot.raw = {};
+    slot.requestGeneration = slot.generation.load(std::memory_order_acquire);
+    slot.status.store(internal::ProfileCaptureStatus::Requested, std::memory_order_release);
+    if (syscall(SYS_tgkill, capture.pid, capture.tid, capture.signal) == 0) return true;
+    slot.status.store(internal::ProfileCaptureStatus::Idle, std::memory_order_release);
+    logWarning("Profiler") << "could not send Linux profiler signal: " << std::strerror(errno);
+    return false;
+}
+
+bool prepareLinuxCapture() {
+    if (!linuxCapture) linuxCapture = new LinuxProfileCapture;
+    auto& capture = *linuxCapture;
+    auto fail = [](const char* message) { logWarning("Profiler") << message; return false; };
+    capture.signal = SIGRTMIN + 4; // Avoid the commonly used first real-time signal.
+    if (capture.signal > SIGRTMAX) return fail("Linux profiler real-time signal unavailable");
+    sigset_t mask, pending;
+    if (pthread_sigmask(SIG_SETMASK, nullptr, &mask) != 0 || sigpending(&pending) != 0)
+        return fail("could not query Linux profiler signal mask");
+    if (sigismember(&mask, capture.signal) || sigismember(&pending, capture.signal))
+        return fail("Linux profiler signal is blocked or pending on main thread");
+    if (sigaction(capture.signal, nullptr, &capture.previous) != 0)
+        return fail("could not query Linux profiler signal disposition");
+    if (capture.previous.sa_handler != SIG_DFL) return fail("Linux profiler signal is already in use");
+    pthread_attr_t attributes;
+    if (pthread_getattr_np(pthread_self(), &attributes) != 0)
+        return fail("could not query Linux main stack attributes");
+    void* stack = nullptr;
+    size_t bytes = 0;
+    const int stackError = pthread_attr_getstack(&attributes, &stack, &bytes);
+    pthread_attr_destroy(&attributes);
+    const auto begin = reinterpret_cast<uintptr_t>(stack);
+    if (stackError || !begin || !bytes || bytes > UINTPTR_MAX - begin)
+        return fail("could not query Linux main stack range");
+    capture.stackBegin = begin;
+    capture.stackEnd = begin + bytes;
+    capture.pid = getpid();
+    capture.tid = static_cast<pid_t>(syscall(SYS_gettid));
+    capture.executable.clear();
+#if defined(__aarch64__)
+    dl_iterate_phdr([](dl_phdr_info* image, size_t, void* opaque) {
+        auto& ranges = *static_cast<std::vector<internal::ProfileCodeRange>*>(opaque);
+        for (size_t i = 0; i < image->dlpi_phnum; ++i) {
+            const auto& segment = image->dlpi_phdr[i];
+            if (segment.p_type != PT_LOAD || !(segment.p_flags & PF_X) ||
+                segment.p_vaddr > UINTPTR_MAX - image->dlpi_addr) continue;
+            const uintptr_t address = image->dlpi_addr + segment.p_vaddr;
+            if (segment.p_memsz <= UINTPTR_MAX - address)
+                ranges.push_back({address, address + segment.p_memsz});
+        }
+        return 0;
+    }, &capture.executable);
+#endif
+    if (!capture.semaphoreReady) {
+        if (sem_init(&capture.completion, 0, 0) != 0) return fail("could not initialize Linux profiler semaphore");
+        capture.semaphoreReady = true;
+    }
+    while (sem_trywait(&capture.completion) == 0 || errno == EINTR) {}
+    capture.slot.status.store(internal::ProfileCaptureStatus::Idle);
+    if (++capture.nextGeneration == 0) ++capture.nextGeneration;
+    capture.slot.generation.store(capture.nextGeneration, std::memory_order_release);
+    struct sigaction action{};
+    action.sa_sigaction = linuxProfileHandler;
+    action.sa_flags = SA_SIGINFO | SA_RESTART;
+    sigemptyset(&action.sa_mask);
+    if (sigaction(capture.signal, &action, nullptr) != 0) {
+        capture.slot.generation.store(0);
+        return fail("could not install Linux profiler signal handler");
+    }
+    capture.installed = true;
+    // A first main-thread request makes send failures a synchronous start error.
+    if (!requestLinuxCapture()) { releaseLinuxCapture(); return false; }
+    capture.slot.status.store(internal::ProfileCaptureStatus::Idle);
+    return true;
+}
+
+bool captureLinux(internal::RawProfileSample& raw, double timeoutSeconds, const std::atomic<bool>& running) {
+    auto& capture = *linuxCapture;
+    auto& slot = capture.slot;
+    // Never reuse the raw slot while an earlier handler may still write it.
+    if (slot.status.load(std::memory_order_acquire) == internal::ProfileCaptureStatus::Requested) {
+        raw.dropped = true;
+        return true;
+    }
+    // A late completion was already counted as dropped at its deadline.
+    while (sem_trywait(&capture.completion) == 0 || errno == EINTR) {}
+    if (!requestLinuxCapture()) { raw.dropped = true; return false; }
+    timespec deadline{};
+    clock_gettime(CLOCK_MONOTONIC, &deadline);
+    const auto seconds = static_cast<time_t>(timeoutSeconds);
+    deadline.tv_sec += seconds;
+    deadline.tv_nsec += static_cast<long>((timeoutSeconds - seconds) * 1e9);
+    if (deadline.tv_nsec >= 1000000000L) { ++deadline.tv_sec; deadline.tv_nsec -= 1000000000L; }
+    while (slot.status.load(std::memory_order_acquire) != internal::ProfileCaptureStatus::Complete) {
+        if (!running.load()) { raw.dropped = true; return true; }
+        if (sem_clockwait(&capture.completion, CLOCK_MONOTONIC, &deadline) != 0 && errno != EINTR) {
+            raw.dropped = true;
+            return true;
+        }
+    }
+    raw = slot.raw;
+    slot.status.store(internal::ProfileCaptureStatus::Idle, std::memory_order_release);
+    return true;
+}
+
+ProfileFunction symbolize(uintptr_t lookup, ProfilerState&) {
+    Dl_info info{};
+    if (dladdr(reinterpret_cast<void*>(lookup), &info))
+        return internal::nameProfileFunction(lookup, info.dli_fname ? info.dli_fname : "",
+            reinterpret_cast<uintptr_t>(info.dli_fbase),
+            info.dli_sname ? internal::demangleTypeName(info.dli_sname) : "",
+            reinterpret_cast<uintptr_t>(info.dli_saddr), false);
+    return {"[unresolved]", "", 0, 0, 0};
+}
+#endif // TC_LINUX_PROFILER
+
+#if TC_NATIVE_PROFILER
 void sampleMainThread(ProfilerState& state) {
     uint64_t randomState = static_cast<uint64_t>(Clock::now().time_since_epoch().count());
     const double baseSeconds = 1 / state.hz;
@@ -531,10 +778,11 @@ void sampleMainThread(ProfilerState& state) {
         }
         internal::ProfileCapturedSample sample;
         sample.time = profileNow();
-        RawProfileSample raw; // Initialized before suspension, no dynamic storage.
+        internal::RawProfileSample raw; // Initialized before suspension, no dynamic storage.
         uint64_t suspendNs = 0;
         bool resumed = false;
         const auto suspendBegin = Clock::now();
+#if TC_MACH_PROFILER
         if (thread_suspend(state.target) == KERN_SUCCESS) {
             // No locks, allocation, logging, ObjC or symbolization in this window.
             captureSuspended(state, raw);
@@ -548,6 +796,11 @@ void sampleMainThread(ProfilerState& state) {
             resumed = true;
             suspendNs = std::chrono::duration_cast<std::chrono::nanoseconds>(suspendEnd - suspendBegin).count();
         } else raw.dropped = true;
+#else
+        if (!captureLinux(raw, baseSeconds, state.running)) state.running.store(false);
+        resumed = !raw.dropped;
+        if (resumed) suspendNs = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - suspendBegin).count();
+#endif
         try {
             sample.id = raw.id;
             sample.phase = raw.phase;
@@ -647,18 +900,28 @@ void retireProfileNode(uint64_t id) noexcept {
 } // namespace internal
 
 bool startProfiling(double sampleHz, double windowSeconds) {
+#if TC_NATIVE_PROFILER
 #if TC_MACH_PROFILER
-    if (!pthread_main_np() || !std::isfinite(sampleHz) || sampleHz <= 0 ||
+    const bool mainThread = pthread_main_np();
+#else
+    const bool mainThread = syscall(SYS_gettid) == getpid();
+#endif
+    if (!mainThread || !std::isfinite(sampleHz) || sampleHz <= 0 ||
         !std::isfinite(windowSeconds) || windowSeconds <= 0 ||
         0.5 / sampleHz < std::chrono::duration<double>(Clock::duration(1)).count() ||
         1.5 / sampleHz >= std::chrono::duration<double>(Clock::time_point::max() - Clock::now()).count()) return false;
     stopProfiling();
     auto& state = profiler();
+#if TC_MACH_PROFILER
     if (state.target != MACH_PORT_NULL) mach_port_deallocate(mach_task_self(), state.target);
     state.target = mach_thread_self();
     state.stackEnd = reinterpret_cast<uintptr_t>(pthread_get_stackaddr_np(pthread_self()));
     state.stackBegin = state.stackEnd - pthread_get_stacksize_np(pthread_self());
     collectProfileImageRanges(state);
+#else
+    try { if (!prepareLinuxCapture()) return false; }
+    catch (...) { releaseLinuxCapture(); logWarning("Profiler") << "could not prepare Linux profiler capture"; return false; }
+#endif
     {
         std::lock_guard lock(state.mutex);
         state.hz = sampleHz;
@@ -668,7 +931,14 @@ bool startProfiling(double sampleHz, double windowSeconds) {
     state.running.store(true);
     profileRetaining.store(true);
     try { state.worker = std::thread(sampleMainThread, std::ref(state)); }
-    catch (...) { state.running.store(false); profileRetaining.store(false); return false; }
+    catch (...) {
+        state.running.store(false); profileRetaining.store(false);
+#if TC_LINUX_PROFILER
+        releaseLinuxCapture();
+        logWarning("Profiler") << "could not start Linux profiler sampler thread";
+#endif
+        return false;
+    }
     return true;
 #else
     (void)sampleHz; (void)windowSeconds;
@@ -684,7 +954,13 @@ void stopProfiling() {
         if (state.running.exchange(false)) state.stopped = profileNow();
     }
     state.wake.notify_all();
+#if TC_LINUX_PROFILER
+    if (linuxCapture && linuxCapture->semaphoreReady) sem_post(&linuxCapture->completion);
+#endif
     if (state.worker.joinable()) state.worker.join();
+#if TC_LINUX_PROFILER
+    releaseLinuxCapture();
+#endif
     std::lock_guard lock(state.mutex);
     state.stoppedLiveIds.clear();
     // One scan per stop, rather than one full-window scan per Node destructor.
@@ -705,7 +981,7 @@ void resetProfiling() {
 }
 bool isProfiling() { return profiler().running.load(); }
 Profile getProfile(double seconds) { return internal::readProfile(seconds); }
-Profile internal::readProfile(double seconds, const ProfileFramesVisitor& visitor) {
+internal::ProfileReadSnapshot internal::snapshotProfile(double seconds) {
     auto& state = profiler();
     ProfileReadSnapshot snapshot;
     {
@@ -718,6 +994,10 @@ Profile internal::readProfile(double seconds, const ProfileFramesVisitor& visito
         snapshot.profile.running = state.running.load();
         snapshot.profile.sampleHz = state.hz;
     }
+    return snapshot;
+}
+Profile internal::readProfile(double seconds, const ProfileFramesVisitor& visitor) {
+    auto snapshot = snapshotProfile(seconds);
     auto result = internal::aggregateProfile(snapshot);
     if (visitor) visitor(snapshot);
     return result;

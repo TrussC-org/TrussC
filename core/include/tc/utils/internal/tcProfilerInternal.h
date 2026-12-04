@@ -43,6 +43,23 @@ struct ProfileStack {
     size_t lrSlot = std::numeric_limits<size_t>::max(); // No inserted LR by default.
     bool truncated = false;
 };
+// Capture owns no dynamic storage. Both backends publish these fields before
+// the sampler resolves RTTI or symbols and enters the shared sample store.
+struct RawProfileSample : ProfileStack {
+    uint64_t id = 0;
+    const std::type_info* type = nullptr;
+    ProfilePhase phase = ProfilePhase::None;
+    bool dropped = false;
+};
+enum class ProfileCaptureStatus { Idle, Requested, Complete };
+struct ProfileCaptureSlot {
+    RawProfileSample raw;
+    std::atomic<ProfileCaptureStatus> status{ProfileCaptureStatus::Idle};
+    std::atomic<unsigned> generation{0}; // Zero disables capture.
+    unsigned requestGeneration = 0;
+};
+static_assert(std::atomic<ProfileCaptureStatus>::is_always_lock_free);
+static_assert(std::atomic<unsigned>::is_always_lock_free);
 bool profileStackContains(uintptr_t address, size_t bytes, uintptr_t begin, uintptr_t end) noexcept;
 struct ProfileCodeRange { uintptr_t begin, end; };
 void walkProfileStack(ProfileStack& stack, uintptr_t fp, uintptr_t begin, uintptr_t end,
@@ -154,6 +171,16 @@ struct ProfileReadSnapshot {
     std::vector<ProfileCountedStack> stacks; // First selected occurrence order.
     std::vector<ProfileFunction> functions; // Only referenced symbol rows, no store pointers.
 };
+// Address-ordered dense rows; aliases map to their first observed symbol row.
+// This view borrows only from its owning snapshot, never from the store.
+struct ProfileDenseFunctions {
+    std::vector<uint32_t> indices;
+    std::vector<const ProfileFunction*> functions;
+    explicit ProfileDenseFunctions(const ProfileReadSnapshot& snapshot);
+};
+// Main-stage snapshot only; aggregation remains independent of profiler state.
+ProfileReadSnapshot snapshotProfile(double seconds);
+Json profileSnapshotToJson(const ProfileReadSnapshot&, bool supported, int topN, bool tree, uint64_t minSamples);
 // Count records/attribution and copy only selected unique paths and symbols.
 ProfileReadSnapshot countProfileSamples(const std::deque<ProfileSample>& samples,
     const ProfileSymbols& symbols, double begin, double end);
