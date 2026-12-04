@@ -39,6 +39,7 @@ struct MemoryGrowthAlert { double windowMinutes, riseMB, mbPerMinute; std::optio
 struct MonitorSnapshot {
     enum class State { Connecting, Connected, Unavailable, Exited };
     enum class MemoryKind { Unknown, Private, Rss };
+    int64_t pid = 0;
     State state = State::Connecting;
     MemoryKind memoryKind = MemoryKind::Unknown;
     MonitorSeries cpu, memory, fps;

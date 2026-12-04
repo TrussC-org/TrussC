@@ -217,7 +217,7 @@ int main() {
             const auto action = args["action"].get<std::string>();
             const bool wantsTree = args.value("tree", false);
             assert(!wantsTree || action == "read" || action == "stop");
-            if (action == "start") assert(args["sampleHz"] == 100 && args["windowSeconds"] == 60);
+            if (action == "start") assert(args["sampleHz"] == 100 && args["windowSeconds"] == 30);
             value = {{"supported", true}, {"running", false}, {"samples", 100}};
             if (wantsTree) {
                 value["callTree"] = emptyTree ? Json::array() : Json::array({

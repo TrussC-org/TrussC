@@ -12,6 +12,7 @@
 #include "ProjectAddons.h"
 #include <ctime>
 #include "RunMonitor.h"
+#include "SourceLocator.h"
 #include "IncludeGraphMonitor.h"
 #include "ProjectName.h"
 #include "GeneratedFile.h"
@@ -400,7 +401,21 @@ class HubApp : public App {
     std::unique_ptr<projectOps::CancelHandle> cancel;
     std::future<std::string> openLog;
     // Files to open in the IDE, one at a time off the UI thread (the editor CLI can take seconds).
-    std::deque<std::string> pendingOpens;
+    std::deque<std::pair<std::string, int>> pendingOpens;
+    using SourceKey = std::tuple<int64_t, std::string, std::vector<std::string>>;
+    struct SourceJob {
+        std::future<gui2::SourceLocations> future;
+        std::optional<gui2::SourceLocations> result;
+    };
+    std::map<SourceKey, SourceJob> sourceJobs;
+    struct AddressLocations {
+        std::mutex mutex;
+        std::map<std::string, std::optional<std::pair<std::string, int>>> locations;
+    };
+    std::shared_ptr<AddressLocations> sourceAddresses = std::make_shared<AddressLocations>();
+    int64_t sourcePid = 0;
+    std::string sourceProject;
+
     std::future<std::string> openingFile;
     std::future<projectOps::Result> operation; // Join before releasing its handle/log state.
     std::string createdPath;
@@ -2672,7 +2687,7 @@ class HubApp : public App {
 #endif
                 )),
                 [this](const std::string& path) {
-                    pendingOpens.push_back((utf8ToPath(project.path) / path).string());
+                    pendingOpens.emplace_back((utf8ToPath(project.path) / path).string(), 0);
                 },
                 [this](const std::string& type) {
                     profilerPaneState.view = 1;
@@ -2684,7 +2699,48 @@ class HubApp : public App {
                     redraw();
                 });
             if (previousFramework != structurePaneState.showFramework || previousAllLinks != structurePaneState.allLinks) savePreferences();
-        } else gui2::profilerPane(profilerPaneState, runMonitor.get(), activeTarget == Target::Native && !buildOnlyResult, profilerExecutable);
+        } else {
+            const auto files = includeGraphMonitor.snapshot();
+            const auto pid = runMonitor ? runMonitor->snapshot().pid : 0;
+            if (sourcePid != pid || sourceProject != project.path) {
+                sourceJobs.clear();
+                sourceAddresses = std::make_shared<AddressLocations>();
+                sourcePid = pid;
+                sourceProject = project.path;
+            }
+            const auto ide = project.presets.hasIde ? project.presets.ide : IdeType::CMakeOnly;
+            gui2::ProfilerSourceContext source;
+            source.classFiles = &files.classes;
+            source.openLabel = ide == IdeType::CMakeOnly ? text("profiler.open_source")
+                : std::string(text("profiler.open_in")) + IdeHelper::getIdeName(ide);
+            source.resolve = [this](gui2::SourceOpenRequest request) -> std::optional<gui2::SourceLocations> {
+                if (request.files.empty() && (request.pid <= 0 || request.address.empty())) return gui2::SourceLocations{};
+                const SourceKey key{request.pid, request.address, request.files};
+                auto [entry, inserted] = sourceJobs.try_emplace(key);
+                if (inserted) entry->second.future = detachedFuture([request, projectPath = project.path, cache = sourceAddresses] {
+                    gui2::SourceLocations result;
+                    std::optional<std::pair<std::string, int>> location;
+                    if (request.pid > 0 && !request.address.empty()) {
+                        std::lock_guard lock(cache->mutex);
+                        auto [address, fresh] = cache->locations.try_emplace(request.address);
+                        if (fresh) address->second = projectOps::locateAddress(request.pid, request.address);
+                        location = address->second;
+                    }
+                    if (location) {
+                        auto path = projectOps::findProjectSource(utf8ToPath(projectPath), location->first, request.files);
+                        if (!path.empty()) result.emplace_back((utf8ToPath(projectPath) / path).string(), location->second);
+                    }
+                    if (result.empty()) for (const auto& path : request.files)
+                        result.emplace_back((utf8ToPath(projectPath) / path).string(), 0);
+                    return result;
+                });
+                return entry->second.result;
+            };
+            source.open = [this](const gui2::SourceLocations& locations) {
+                for (const auto& location : locations) pendingOpens.push_back(location);
+            };
+            gui2::profilerPane(profilerPaneState, runMonitor.get(), activeTarget == Target::Native && !buildOnlyResult, profilerExecutable, source);
+        }
         endCard(false);
     }
     void monitorView() {
@@ -2855,6 +2911,13 @@ public:
             copiedDeadline = {};
             changed = true;
         }
+        for (auto& [key, job] : sourceJobs) {
+            if (job.future.valid() && job.future.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+                try { job.result = job.future.get(); }
+                catch (...) { job.result = gui2::SourceLocations{}; }
+                changed = true;
+            }
+        }
         if (openingFile.valid() && openingFile.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             changed = true;
             auto problem = openingFile.get();
@@ -2863,7 +2926,7 @@ public:
         if (!openingFile.valid() && !pendingOpens.empty()) {
             const auto ide = project.presets.hasIde ? project.presets.ide : IdeType::CMakeOnly;
             openingFile = detachedFuture([ide, projectPath = project.path, file = pendingOpens.front()] {
-                return IdeHelper::openFileInProject(ide, projectPath, file);
+                return IdeHelper::openFileInProject(ide, projectPath, file.first, file.second);
             });
             pendingOpens.pop_front();
         }

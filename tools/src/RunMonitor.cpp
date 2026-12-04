@@ -151,6 +151,7 @@ void RunMonitor::start(int64_t pid, int port, const std::string& token) {
         auto profileTree = std::move(data_.profileTree);
         const auto profileRevision = data_.profileRevision;
         data_ = MonitorSnapshot{};
+        data_.pid = pid;
         data_.profile = std::move(profile);
         data_.profileTree = std::move(profileTree);
         data_.profileRevision = profileRevision;
@@ -227,7 +228,7 @@ void RunMonitor::profileAction(const std::string& action) {
 void RunMonitor::profileVisible(bool visible, int seconds) {
     std::lock_guard lock(dataMutex_);
     profileVisible_ = visible;
-    const int range = seconds == 0 ? 60 : seconds;
+    const int range = seconds == 0 ? 30 : seconds;
     if (profileTreeVisible_ && profileSeconds_ != range) {
         profileActions_.push_back("read");
         requested_ = true;
@@ -396,7 +397,8 @@ void RunMonitor::poll() {
                     Json args = {{"action", action}, {"seconds", seconds}, {"topN", 200}};
                     if (action == "start") {
                         args["sampleHz"] = 100;
-                        args["windowSeconds"] = 60;
+                        // The Hub reads at most 30 s; a shorter retained window halves memory and read cost.
+                        args["windowSeconds"] = 30;
                     }
                     if (treeVisible && (action == "read" || action == "stop")) args["tree"] = true;
                     bool toolError = false;

@@ -1,4 +1,5 @@
 #pragma once
+#include <cmath>
 #include "Theme.h"
 #include <algorithm>
 #include "Strings.h"
@@ -110,8 +111,9 @@ inline int tabbedSectionHeader(const char* const* labels, int count, int active 
             draw->PathLineTo(ImVec2(x1, lineY));
             draw->PathStroke(ImGui::GetColorU32(t.palette.cardBorder), 0, border);
         } else if (hovered) {
-            // Fill the shape the tab would be outlined with when selected, inside the lines.
-            const float inset = border;
+            // Fill the shape the tab would be outlined with when selected, up to the inner edge of
+            // the lines (a stroke reaches half its width inside), so no gap shows against them.
+            const float inset = border * .5f;
             const float inner = (std::max)(0.0f, r - inset);
             // Clockwise: left side, top edge, bottom-right corner, then back along the bottom.
             if (i == 0) {
@@ -123,7 +125,14 @@ inline int tabbedSectionHeader(const char* const* labels, int count, int active 
             if (i != 0) draw->PathArcTo(ImVec2(x + r, bottom - r), inner, IM_PI * .5f, IM_PI, 16);
             draw->PathFillConvex(ImGui::GetColorU32(t.palette.buttonHovered));
         }
-        draw->AddText(ImVec2(x + padding, lineY + (height - size.y) * .5f + border * .25f), ImGui::GetColorU32(i == active || hovered ? t.palette.text : t.palette.textDim), value.c_str());
+        // Uppercase titles center on the capitals' height, not the line box (whose descender
+        // room would sit them low); other scripts keep the line box.
+        float textY = lineY + (height - size.y) * .5f + border * .25f;
+        if (ascii) {
+            if (const auto* glyph = ImGui::GetFontBaked()->FindGlyph('H'); glyph && glyph->Y1 > glyph->Y0)
+                textY = (lineY + bottom) * .5f - (glyph->Y0 + glyph->Y1) * .5f;
+        }
+        draw->AddText(ImVec2(x + padding, std::round(textY)), ImGui::GetColorU32(i == active || hovered ? t.palette.text : t.palette.textDim), value.c_str());
         x = x1;
     }
     draw->PopClipRect();

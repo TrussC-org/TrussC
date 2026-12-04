@@ -1,6 +1,7 @@
 #pragma once
 #include "../../src/RunMonitor.h"
 #include <set>
+#include <functional>
 namespace gui2 {
 struct ProfilerPaneState {
     int window = 5;
@@ -14,5 +15,18 @@ struct ProfilerPaneState {
     std::string typeFilter, selected;
     std::set<std::string> expandedClasses, expandedMethods;
 };
-void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, bool supportedTarget, const std::string& executable);
+struct SourceOpenRequest {
+    std::vector<std::string> files;
+    std::string address;
+    int64_t pid = 0;
+};
+using SourceLocations = std::vector<std::pair<std::string, int>>;
+struct ProfilerSourceContext {
+    const std::map<std::string, std::vector<std::string>>* classFiles = nullptr;
+    std::string openLabel;
+    // nullopt while background resolution is pending; empty means no source.
+    std::function<std::optional<SourceLocations>(SourceOpenRequest)> resolve;
+    std::function<void(const SourceLocations&)> open;
+};
+void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, bool supportedTarget, const std::string& executable, const ProfilerSourceContext& source);
 }
