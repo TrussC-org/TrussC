@@ -2992,7 +2992,7 @@ void setLogLevel(LogLevel level)  // Sets all three log output thresholds togeth
 void setSystemLogLevel(LogLevel level)  // Sets the minimum severity for system log output.
 const std::string & shortTypeName(const std::type_info & ti)  // Returns a readable type name without its outer qualification.
 std::vector<std::string> splitString(const std::string & source, const std::string & delimiter, bool ignoreEmpty = false, bool trim = false)  // Split a string at a delimiter.
-bool startProfiling(double sampleHz = 100, double windowSeconds = 60)  // Starts macOS main-thread sampling; returns whether it started.
+bool startProfiling(double sampleHz = 1000, double windowSeconds = 60)  // Starts macOS main-thread sampling at 1000 Hz by default; returns whether it started.
 void stopProfiling()  // Stops sampling and preserves the last window.
 void stringReplace(std::string & input, const std::string & searchStr, const std::string & replaceStr)  // Replace substrings in place.
 std::size_t stringTimesInString(const std::string & haystack, const std::string & needle)  // Count occurrences of a substring.

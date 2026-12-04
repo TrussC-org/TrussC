@@ -89,8 +89,7 @@ Json internal::profileToJson(const Profile& p, bool supported, int top) {
         {"truncated", p.truncated}, {"functions", functions}, {"edges", edges}, {"nodes", nodes}, {"classes", classes}};
 }
 
-Json internal::profileCallTree(const std::deque<ProfileSample>& samples, const ProfileSymbols& symbols,
-    double begin, double end, uint64_t minSamples) {
+Json internal::profileCallTree(const ProfileReadSnapshot& snapshot, uint64_t minSamples) {
     struct TreeNode {
         const ProfileFunction* function = nullptr;
         uint64_t samples = 0, self = 0;
@@ -99,20 +98,19 @@ Json internal::profileCallTree(const std::deque<ProfileSample>& samples, const P
     TreeNode root;
     // Match the first retained occurrence used for names/modules by aggregateProfile.
     std::map<uintptr_t, const ProfileFunction*> functions;
-    for (const auto& sample : samples) {
-        if (sample.retired || sample.dropped || sample.time < begin || sample.time > end) continue;
+    for (const auto& sample : snapshot.stacks) {
         for (auto index : sample.frames) {
-            const auto& function = symbols.functions[index];
+            const auto& function = snapshot.functions[index];
             functions.try_emplace(function.address, &function);
         }
         auto* node = &root;
         for (auto it = sample.frames.rbegin(); it != sample.frames.rend(); ++it) {
-            const auto address = symbols.functions[*it].address;
+            const auto address = snapshot.functions[*it].address;
             node = &node->children[address];
             node->function = functions.at(address);
-            ++node->samples;
+            node->samples += sample.samples;
         }
-        if (!sample.frames.empty()) ++node->self;
+        if (!sample.frames.empty()) node->self += sample.samples;
     }
     auto emit = [&](auto&& emit, const TreeNode& parent) -> Json {
         Json siblings = Json::array();
@@ -140,11 +138,16 @@ Json internal::profileCallTree(const std::deque<ProfileSample>& samples, const P
     return emit(emit, root);
 }
 
+Json internal::profileCallTree(const std::deque<ProfileSample>& samples, const ProfileSymbols& symbols,
+    double begin, double end, uint64_t minSamples) {
+    return internal::profileCallTree(countProfileSamples(samples, symbols, begin, end), minSamples);
+}
+
 Json internal::readProfileToJson(double seconds, bool supported, int topN, bool tree, uint64_t minSamples) {
     Json callTree;
     ProfileFramesVisitor visitor;
-    if (tree) visitor = [&](const auto& samples, const auto& symbols, double begin, double end) {
-        callTree = profileCallTree(samples, symbols, begin, end, minSamples);
+    if (tree) visitor = [&](const ProfileReadSnapshot& snapshot) {
+        callTree = internal::profileCallTree(snapshot, minSamples);
     };
     const auto profile = readProfile(seconds, visitor);
     auto out = profileToJson(profile, supported, topN);
@@ -688,7 +691,7 @@ void registerStandardTools(Server& server) {
         .level(ToolLevel::Control)
         .arg<std::string>("action", "read (default), start, stop, or reset", false)
         .arg<double>("seconds", "Trailing snapshot seconds (default 0: retained window)", false)
-        .arg<double>("sampleHz", "Start only: rate (default 100, positive, max 1000 Hz)", false)
+        .arg<double>("sampleHz", "Start only: rate (default 1000, positive, max 1000 Hz)", false)
         .arg<double>("windowSeconds", "Start only: retention (default 60, positive, max 3600 seconds)", false)
         .arg<int>("topN", "Rows per list (default 20, range 1-1000)", false)
         .arg<bool>("tree", "Read/stop only: include callTree (default false)", false)
@@ -731,7 +734,7 @@ void registerStandardTools(Server& server) {
                 return error("topN must be an integer from 1 to 1000");
             const int top = args.value("topN", 20);
             if (!supported) return error("Profiling is supported only on macOS desktop arm64/x86-64");
-            if (action == "start" && !startProfiling(args.value("sampleHz", 100.0), args.value("windowSeconds", 60.0)))
+            if (action == "start" && !startProfiling(args.value("sampleHz", 1000.0), args.value("windowSeconds", 60.0)))
                 return error("Could not start profiling; check rate and clock interval");
             if (action == "stop") stopProfiling();
             if (action == "reset") resetProfiling();

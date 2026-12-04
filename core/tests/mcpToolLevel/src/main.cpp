@@ -40,10 +40,14 @@ bool callable(const std::string& name) {
 void profileSerialization() {
     tc::internal::ProfileSymbols symbols;
     symbols.functions = {{"b", "app", 0x30}, {"a", "app", 0x2a}, {"main", "app", 0x10}};
-    tc::internal::ProfileSample chain, recursion;
+    tc::internal::ProfileCapturedSample chain, recursion;
     chain.frames = {0, 1, 2};
     recursion.frames = {1, 1, 1};
-    const auto profile = tc::internal::aggregateProfile({chain, chain, recursion}, symbols, 0, 1);
+    tc::internal::ProfileStacks stacks;
+    std::deque<tc::internal::ProfileSample> samples;
+    for (auto entry : {chain, chain, recursion})
+        tc::internal::storeProfileSample(samples, stacks, std::move(entry));
+    const auto profile = tc::internal::aggregateProfile(samples, symbols, 0, 1);
     // The tool uses this exact serializer after platform/action validation.
     const auto all = tc::internal::profileToJson(profile, true, 20);
     const json expected = json::array({

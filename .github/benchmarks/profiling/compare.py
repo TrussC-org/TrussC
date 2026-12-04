@@ -22,7 +22,7 @@ def main():
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--frames', type=int, default=6000)
     parser.add_argument('--sample', action='store_true')
-    parser.add_argument('--hz', type=positive_finite, default=100)
+    parser.add_argument('--hz', type=positive_finite, default=1000)
     parser.add_argument('--window', type=positive_finite, default=60)
     parser.add_argument('--metric', choices=('ns_per_frame', 'process_cpu_seconds'), default='ns_per_frame')
     args = parser.parse_args()
