@@ -79,14 +79,10 @@ ProfileRow row(const Json& value) {
     if (value.is_object()) {
         const auto phases = value.find("byPhase");
         if (phases != value.end() && phases->is_array()) {
-            // 7 entries: an app from before the 9-phase split; None has no slot.
-            static constexpr size_t legacy[] = {phaseSetup, phaseUpdate, phaseDraw, phaseEvent, phaseCleanup, phasePresent, phaseSlotCount};
-            const bool old = phases->size() == 7;
-            for (size_t i = 0; i < phases->size(); ++i) {
-                const size_t slot = old ? legacy[i] : i;
-                if (slot >= result.byPhase.size() || !(*phases)[i].is_number()) continue;
+            for (size_t i = 0; i < phases->size() && i < result.byPhase.size(); ++i) {
+                if (!(*phases)[i].is_number()) continue;
                 double count = (*phases)[i].get<double>();
-                if (std::isfinite(count) && count >= 0) result.byPhase[slot] = count;
+                if (std::isfinite(count) && count >= 0) result.byPhase[i] = count;
             }
         }
     }
@@ -268,11 +264,19 @@ bool isIdleFunction(const std::string& name) {
 double waitingPhaseSamples(const ProfileRow& row) {
     return row.byPhase[phasePresent].value_or(0) + row.byPhase[phaseIdle].value_or(0);
 }
-double idleSamples(const ProfileView& profile) {
+double phaseIdleSamples(const ProfileView& profile) {
     double idle = 0;
+    for (const auto& row : profile.classes) idle += row.byPhase[phaseIdle].value_or(0);
+    return idle;
+}
+double idleSamples(const ProfileView& profile) {
+    // Core attributes the wait between frames to the App's Idle phase; idle leaves beyond that
+    // can only come from unattributed samples (a wait outside any scope).
+    const double phase = phaseIdleSamples(profile);
+    double leaves = 0;
     for (const auto& function : profile.functions)
-        if (isIdleFunction(function.name)) idle += function.self.value_or(0);
-    return (std::min)(idle, profile.unattributed.value_or(0));
+        if (isIdleFunction(function.name)) leaves += function.self.value_or(0);
+    return phase + std::clamp(leaves - phase, 0.0, profile.unattributed.value_or(0));
 }
 ProfileSource profileSource(const ProfileRow& row, const std::string& executable) {
     if (!row.stub && !row.name.starts_with("[stub] ") && !row.module.empty() && std::filesystem::path(row.module).filename() != std::filesystem::path(executable).filename())

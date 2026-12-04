@@ -71,14 +71,9 @@ int main() {
         assert(profileSource(cold.functions[0], "") == ProfileSource::trussc);
     }
     {
-        // 9 phases map straight; 7 (older apps) land in the matching slots, None dropped.
         auto now = parseProfile(Json::parse(R"json({"classes":[{"type":"A","samples":45,"byPhase":[1,2,3,4,5,6,7,8,9]}]})json"));
         assert(now.classes[0].byPhase[phaseUpdate] == 4 && now.classes[0].byPhase[phasePresent] == 7 && now.classes[0].byPhase[phaseCleanup] == 9);
         assert(waitingPhaseSamples(now.classes[0]) == 15);
-        auto old = parseProfile(Json::parse(R"json({"classes":[{"type":"A","samples":28,"byPhase":[1,2,3,4,5,6,7]}]})json"));
-        const auto& p = old.classes[0].byPhase;
-        assert(p[phaseSetup] == 1 && p[phaseUpdate] == 2 && p[phaseDraw] == 3 && p[phaseEvent] == 4 && p[phaseCleanup] == 5 && p[phasePresent] == 6);
-        assert(!p[phasePrelude] && !p[phaseSubmit] && !p[phaseIdle]);
     }
     auto idleView = parseProfile(Json::parse(R"json({"samples":100,"unattributed":60,"functions":[
         {"name":"mach_msg2_trap","self":50,"total":90}, {"name":"poll(int)","self":30},
@@ -88,6 +83,11 @@ int main() {
     assert(idleSamples(idleView) == 80);
     idleView.unattributed.reset();
     assert(idleSamples(idleView) == 0);
+    // The wait between frames counted in the App's Idle phase; only 5 idle-leaf samples are unattributed.
+    auto phased = parseProfile(Json::parse(R"json({"samples":100,"unattributed":10,
+        "classes":[{"type":"tcApp","samples":90,"byPhase":[0,0,0,10,5,0,0,75,0]}],
+        "functions":[{"name":"mach_msg2_trap","self":80}]})json"));
+    assert(phaseIdleSamples(phased) == 75 && idleSamples(phased) == 80);
     assert(idleSamples(ProfileView{}) == 0);
     assert(!profilePercent(10, 0) && !profilePercent(10, -1));
     ProfileRow sourceRow;

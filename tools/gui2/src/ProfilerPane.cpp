@@ -79,7 +79,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     };
     const double idle = idleSamples(profile);
     const std::optional<double> busy = profile.samples ? std::optional<double>(*profile.samples - idle) : std::nullopt;
-    const std::optional<double> outside = profile.unattributed ? std::optional<double>(*profile.unattributed - idle) : std::nullopt;
+    const std::optional<double> outside = profile.unattributed ? std::optional<double>((std::max)(0.0, *profile.unattributed - (idle - phaseIdleSamples(profile)))) : std::nullopt;
     const auto functions = foldStubs(profile.functions, executable);
     // Nothing to profile until the app answers (still building or starting).
     if (snapshot.state == MonitorSnapshot::State::Connecting && !profile.samples) {
