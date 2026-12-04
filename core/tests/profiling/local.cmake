@@ -1,4 +1,10 @@
-# dladdr in Linux slice 1 can name only dynamic symbols. Export this fixture.
+# ELF naming does not require exporting the static busy fixture.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
-    target_link_options(${PROJECT_NAME} PRIVATE "-Wl,--export-dynamic-symbol=tcProfilerLinuxBusy")
+    add_library(profilingElfGuest SHARED "${CMAKE_CURRENT_LIST_DIR}/fixtures/elfGuest.cpp")
+    # Keep the fixture with the executable, not in a disposable build tree.
+    set_target_properties(profilingElfGuest PROPERTIES
+        LIBRARY_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:${PROJECT_NAME}>")
+    add_dependencies(${PROJECT_NAME} profilingElfGuest)
+    set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/src/main.cpp" APPEND PROPERTY
+        COMPILE_DEFINITIONS TC_PROFILING_ELF_GUEST="$<TARGET_FILE:profilingElfGuest>")
 endif()

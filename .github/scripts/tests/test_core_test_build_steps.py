@@ -16,6 +16,10 @@ from check_build_warnings import run_build
 # per entry: linking/compiling an interceptor affects every entry in that binary.
 # Keep exact operations here, not a blanket exemption for a test directory.
 REVIEWED_TARGET_OPTIONS = {
+    # Only places the ELF naming fixture beside its test executable; no interception.
+    ('profiling', 'set_target_properties',
+     ('profilingElfGuest', 'PROPERTIES', 'LIBRARY_OUTPUT_DIRECTORY',
+      '$<TARGET_FILE_DIR:allCoreTests>')),
     # Test runner only: keep rAF display apps alive after main returns and
     # pass URL argv/report aborts. Does not replace any native/TrussC symbol.
     ('allCoreTests', 'target_link_options',

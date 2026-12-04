@@ -50,9 +50,13 @@
 #define TC_LINUX_PROFILER 0
 #endif
 #define TC_NATIVE_PROFILER (TC_MACH_PROFILER || TC_LINUX_PROFILER)
+#if TC_LINUX_PROFILER
+#include "internal/tcProfilerElf.h"
+#endif
 
 namespace trussc {
 namespace internal {
+size_t profileSymbolStorageBytes(const ProfileSymbols& symbols);
 namespace { constinit std::atomic<const ProfileScope*> profileScopeSlot{nullptr}; }
 std::atomic<const ProfileScope*>& currentProfileScope() noexcept { return profileScopeSlot; }
 
@@ -637,19 +641,16 @@ bool captureLinux(internal::RawProfileSample& raw, double timeoutSeconds, const 
     return true;
 }
 
-ProfileFunction symbolize(uintptr_t lookup, ProfilerState&) {
-    Dl_info info{};
-    if (dladdr(reinterpret_cast<void*>(lookup), &info))
-        return internal::nameProfileFunction(lookup, info.dli_fname ? info.dli_fname : "",
-            reinterpret_cast<uintptr_t>(info.dli_fbase),
-            info.dli_sname ? internal::demangleTypeName(info.dli_sname) : "",
-            reinterpret_cast<uintptr_t>(info.dli_saddr), false);
-    return {"[unresolved]", "", 0, 0, 0};
-}
 #endif // TC_LINUX_PROFILER
 
 #if TC_NATIVE_PROFILER
 void sampleMainThread(ProfilerState& state) {
+#if TC_LINUX_PROFILER
+    // Private to this sampler lifetime. Reset can discard store indices while
+    // parsing proceeds; only fresh indices are published under the store lock.
+    internal::ProfileSymbols resolvedSymbols;
+    size_t resolvedBytes = 0;
+#endif
     uint64_t randomState = static_cast<uint64_t>(Clock::now().time_since_epoch().count());
     const double baseSeconds = 1 / state.hz;
     const auto interval = [&] {
@@ -692,6 +693,16 @@ void sampleMainThread(ProfilerState& state) {
             sample.phase = raw.phase;
             sample.dropped = raw.dropped;
             sample.truncated = raw.truncated;
+#if TC_LINUX_PROFILER
+            const auto oldFunctions = resolvedSymbols.functions.size(), oldTypes = resolvedSymbols.types.size();
+            const size_t resolvedType = resolvedSymbols.type(raw.type, internal::demangleTypeName);
+            std::array<size_t, 256> resolvedFrames{};
+            for (size_t i = 0; i < raw.count; ++i)
+                resolvedFrames[i] = resolvedSymbols.function(raw.addresses[i], i != 0,
+                    [&](uintptr_t lookup) { return internal::symbolizeProfileElf(lookup, resolvedSymbols); });
+            if (oldFunctions != resolvedSymbols.functions.size() || oldTypes != resolvedSymbols.types.size())
+                resolvedBytes = internal::profileSymbolStorageBytes(resolvedSymbols);
+#endif
             std::lock_guard lock(state.mutex);
             if (sample.time >= state.started) {
                 if (resumed) {
@@ -699,13 +710,21 @@ void sampleMainThread(ProfilerState& state) {
                     state.stats.totalSuspendNs += suspendNs;
                     state.stats.maxSuspendNs = std::max(state.stats.maxSuspendNs, suspendNs);
                 }
-                // RTTI/loader work happens only on cache misses, after resume.
                 // Reset owns this same lock, so indices always match the tables.
+#if TC_LINUX_PROFILER
+                state.stats.symbolBytes = resolvedBytes;
+                sample.type = state.symbols.type(raw.type, [&](const char*) { return resolvedSymbols.types[resolvedType]; });
+#else
                 sample.type = state.symbols.type(raw.type, internal::demangleTypeName);
+#endif
                 sample.frames.reserve(raw.count);
                 for (size_t i = 0; i < raw.count; ++i)
                     sample.frames.push_back(state.symbols.function(raw.addresses[i], i != 0,
+#if TC_LINUX_PROFILER
+                        [&](uintptr_t) { return resolvedSymbols.functions[resolvedFrames[i]]; }));
+#else
                         [&](uintptr_t lookup) { return symbolize(lookup, state); }));
+#endif
                 internal::dropProfileLinkRegister(sample, raw, state.symbols);
                 state.samples.push_back(std::move(sample));
             }
@@ -725,6 +744,10 @@ void sampleMainThread(ProfilerState& state) {
         const auto now = Clock::now();
         if (deadline <= now) deadline = now + interval();
     }
+#if TC_LINUX_PROFILER
+    std::lock_guard lock(state.mutex);
+    state.stats.symbolBytes = 0; // The sampler-owned cache is about to be freed.
+#endif
 }
 #endif
 } // namespace
@@ -742,6 +765,22 @@ template<class Map> size_t profileMapBytes(const Map& map) {
     return map.size() * sizeof(typename Map::value_type) + map.bucket_count() * sizeof(void*);
 }
 }
+size_t profileSymbolStorageBytes(const ProfileSymbols& symbols) {
+    size_t bytes = symbols.functions.capacity() * sizeof(ProfileFunction)
+        + symbols.types.capacity() * sizeof(std::string)
+        + profileMapBytes(symbols.lookups) + profileMapBytes(symbols.typeLookups);
+    for (const auto& fn : symbols.functions)
+        bytes += profileStringBytes(fn.name) + profileStringBytes(fn.module);
+    for (const auto& type : symbols.types) bytes += profileStringBytes(type);
+#if TC_LINUX_PROFILER
+    bytes += profileMapBytes(symbols.elfImages);
+    for (const auto& [base, image] : symbols.elfImages) {
+        bytes += image.symbols.capacity() * sizeof(ProfileElfSymbol);
+        for (const auto& symbol : image.symbols) bytes += profileStringBytes(symbol.name);
+    }
+#endif
+    return bytes;
+}
 ProfileStats getProfileStats() {
     auto& state = profiler();
     std::lock_guard lock(state.mutex);
@@ -750,13 +789,7 @@ ProfileStats getProfileStats() {
     auto stats = state.stats;
     stats.retainedSamples = state.samples.size(); // Includes dropped/retirement records.
     stats.retainedSampleBytes = profileSampleStorageBytes(state.samples);
-    const auto& symbols = state.symbols;
-    stats.symbolBytes = symbols.functions.capacity() * sizeof(ProfileFunction)
-        + symbols.types.capacity() * sizeof(std::string)
-        + profileMapBytes(symbols.lookups) + profileMapBytes(symbols.typeLookups);
-    for (const auto& fn : symbols.functions)
-        stats.symbolBytes += profileStringBytes(fn.name) + profileStringBytes(fn.module);
-    for (const auto& type : symbols.types) stats.symbolBytes += profileStringBytes(type);
+    stats.symbolBytes += profileSymbolStorageBytes(state.symbols);
 #if TC_MACH_PROFILER
     stats.symbolBytes += state.executable.capacity() * sizeof(ProfileCodeRange)
         + state.stubs.capacity() * sizeof(ProfileCodeRange) + profileMapBytes(state.imageFunctions);
