@@ -131,8 +131,8 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     ImGui::SameLine((std::max)(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x - fitWidth));
     if (button("structure.fit")) { state.fit = true; state.fitAll = true; }
     const bool inheritance = monitor && graph.inheritanceAvailable;
-    // Files has no caption line: the picture explains itself. Only an actionable stale warning shows.
-    if (classes) ImGui::TextDisabled("%s", text(monitor && !inheritance && monitor->classGraphRevision ? "structure.inheritance" : "structure.class_caption"));
+    // No caption lines: the pictures explain themselves. Only actionable warnings show.
+    if (classes && monitor && !inheritance && monitor->classGraphRevision) ImGui::TextDisabled("%s", text("structure.inheritance"));
     else if (files.possiblyStale) ImGui::TextColored(theme().palette.warningText, "%s", text("structure.stale_line"));
     std::vector<int> ownerFrame(files.boxes.size(), -1);
     std::vector<bool> collapsed(ownership.frames.size(), false);

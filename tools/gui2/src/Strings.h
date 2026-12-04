@@ -119,8 +119,6 @@ inline const char* text(const std::string& id) {
         {"structure.shared", "Shared"},
         {"structure.expand_all", "Expand all"},
         {"structure.collapse_all", "Collapse all"},
-        {"structure.class_caption", "Base classes above, derived below"},
-        {"structure.file_caption", "Files on top include the ones below"},
         {"structure.stale", " · may be out of date, rebuild to refresh"},
         {"structure.stale_line", "May be out of date, rebuild to refresh"},
         {"structure.unresolved_one", " · %d include not resolved"},

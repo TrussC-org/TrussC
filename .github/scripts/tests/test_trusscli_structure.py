@@ -802,7 +802,7 @@ char c = '\'';
         end = monitor.index("void RunMonitor::profileAction", start)
         monitor = monitor[:start] + r'''
 Json structureTestReply(const char*, const Json&, bool*);
-Json RunMonitor::call(const char* name, const Json& arguments, bool* toolError) {
+Json RunMonitor::call(const char* name, const Json& arguments, bool* toolError, Json*) {
     return structureTestReply(name, arguments, toolError);
 }
 ''' + monitor[end:]
