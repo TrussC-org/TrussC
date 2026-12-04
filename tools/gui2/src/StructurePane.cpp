@@ -20,6 +20,7 @@ constexpr float kMinTextPx = 3.0f;
 float canvasFont(float px) { return std::round(px * 2.0f) * 0.5f; }
 struct Box {
     std::string name, full, path, badge, group;
+    std::vector<std::string> files; // Files view: every file in the box, opened together on click.
     bool framework = false, dashed = false, folder = false;
     int instances = -1;
     bool common = false, unreached = false;
@@ -263,6 +264,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             b.name = node.name;
             b.full = node.name;
             b.path = node.relPath;
+            if (index < files.boxFiles.size()) b.files = files.boxFiles[index];
             b.framework = node.framework;
             b.common = common[index];
             b.unreached = ownership.unreached[index];
@@ -498,8 +500,14 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             if (classes && mouse.x < top.x + 25 * state.zoom && mouse.y < top.y + 28 * state.zoom) {
                 const auto& name = boxes[hovered].full;
                 if (!state.expandedClasses.erase(name)) state.expandedClasses.insert(name);
-            } else if (!toggledArea) state.selected = boxes[hovered].full;
-            if (!classes && !toggledArea && !boxes[hovered].framework && !boxes[hovered].path.empty()) openFile(boxes[hovered].path);
+            } else if (classes) state.selected = boxes[hovered].full;
+            // Files: hovering already shows a box's links, so a click opens its files (header and
+            // sources together) instead of pinning the selection.
+            if (!classes && !toggledArea && !boxes[hovered].framework) {
+                const auto& box = boxes[hovered];
+                if (!box.files.empty()) for (const auto& file : box.files) openFile(file);
+                else if (!box.path.empty()) openFile(box.path);
+            }
         }
     }
     int focus = -1;
@@ -784,7 +792,8 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         const auto& box = boxes[hovered];
         const auto& rect = layout.boxes[hovered];
         std::string tip = box.full;
-        if (!box.path.empty()) tip += "\n" + box.path;
+        if (box.files.empty() && !box.path.empty()) tip += "\n" + box.path;
+        for (const auto& file : box.files) tip += "\n" + file;
         if (box.common) tip += "\n" + box.sharedReason;
         if (box.ms) {
             char timing[48];

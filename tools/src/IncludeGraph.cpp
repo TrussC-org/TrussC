@@ -653,6 +653,7 @@ IncludeGraph buildIncludeGraph(const fs::path& projectDir, const fs::path& build
         if (!best.empty()) implementations[path] = best;
     }
     std::map<std::string, FileBox> groups;
+    std::map<std::string, std::vector<std::string>> groupFiles;
     std::map<fs::path, std::string> keys;
     auto classify = [&](const fs::path& path) {
         std::string key = frameworkGroup(path);
@@ -682,6 +683,7 @@ IncludeGraph buildIncludeGraph(const fs::path& projectDir, const fs::path& build
         box.sourceCount = source(path) ? 1 : 0;
         box.entry = entries.contains(path);
         if (keys.contains(path)) return;
+        if (!box.framework) groupFiles[key].push_back(path.lexically_relative(project).generic_string());
         auto [it, inserted] = groups.try_emplace(key, box);
         if (!inserted) {
             if (box.hasHeader && (!it->second.hasHeader || box.relPath < it->second.relPath)) it->second.relPath = box.relPath;
@@ -700,6 +702,12 @@ IncludeGraph buildIncludeGraph(const fs::path& projectDir, const fs::path& build
     std::map<std::string, int> indices;
     for (const auto& [key, box] : groups) {
         indices[key] = int(result.boxes.size());
+        auto boxFiles = groupFiles[key];
+        std::sort(boxFiles.begin(), boxFiles.end(), [](const std::string& a, const std::string& b) {
+            const bool ha = header(a), hb = header(b);
+            return ha != hb ? ha : a < b;
+        });
+        result.boxFiles.push_back(std::move(boxFiles));
         result.boxes.push_back(box);
     }
     std::map<std::pair<int, int>, FileEdge> edges;

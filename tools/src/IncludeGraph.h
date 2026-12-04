@@ -20,6 +20,8 @@ struct IncludeGraph {
     Status status = Status::notBuilt;
     std::vector<FileBox> boxes;
     std::vector<FileEdge> edges;
+    // Per box: project-relative paths of every file it holds, headers first (empty for frameworks).
+    std::vector<std::vector<std::string>> boxFiles;
     int unresolvedIncludes = 0;
     bool possiblyStale = false;
 };
