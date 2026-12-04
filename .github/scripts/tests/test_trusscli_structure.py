@@ -119,6 +119,38 @@ int main(int argc, char** argv) {
     tiny.edges.push_back({3, 0});
     assert(commonFileBoxes(tiny)[0]);
 
+    IncludeGraph shortcuts;
+    shortcuts.boxes = {{"A", ""}, {"B", ""}, {"C", ""}, {"D", ""}};
+    std::vector<bool> noCommon(4, false);
+    shortcuts.edges = {{0, 1}, {1, 2}, {0, 2}};
+    assert(shortcutFileEdges(shortcuts, noCommon) == std::vector<bool>({false, false, true}));
+    shortcuts.edges = {{0, 1}, {1, 2}, {2, 3}, {0, 3}};
+    assert(shortcutFileEdges(shortcuts, noCommon) == std::vector<bool>({false, false, false, true}));
+    shortcuts.edges = {{0, 1}, {0, 2}, {1, 3}, {2, 3}};
+    assert(shortcutFileEdges(shortcuts, noCommon) == std::vector<bool>(4, false));
+    shortcuts.edges.push_back({0, 3, true});
+    assert(shortcutFileEdges(shortcuts, noCommon) == std::vector<bool>({false, false, false, false, true}));
+    shortcuts.edges = {{0, 1, true}, {1, 2, true}, {0, 2}};
+    assert(shortcutFileEdges(shortcuts, noCommon) == std::vector<bool>({false, false, true}));
+    shortcuts.edges = {{1, 2}, {2, 1}, {0, 1}, {0, 2}};
+    assert(shortcutFileEdges(shortcuts, noCommon) == std::vector<bool>(4, false));
+    // Reaching D through B -> C would require an internal cycle edge.
+    shortcuts.edges = {{1, 2}, {2, 1}, {0, 1}, {2, 3}, {0, 3}};
+    assert(shortcutFileEdges(shortcuts, noCommon) == std::vector<bool>(5, false));
+    // A path through the same member of a cycle still proves a shortcut.
+    shortcuts.edges.push_back({1, 3});
+    assert(shortcutFileEdges(shortcuts, noCommon) == std::vector<bool>({false, false, false, false, true, false}));
+    shortcuts.edges = {{0, 1}, {1, 2}, {0, 2}, {0, 0}, {-1, 2}, {0, 4}};
+    assert(shortcutFileEdges(shortcuts, noCommon) == std::vector<bool>({false, false, true, false, false, false}));
+    for (int commonBox = 0; commonBox < 3; ++commonBox) {
+        auto shelf = noCommon;
+        shelf[commonBox] = true;
+        assert(shortcutFileEdges(shortcuts, shelf) == std::vector<bool>(6, false));
+    }
+    assert(shortcutFileEdges({}, {}).empty());
+    std::reverse(shortcuts.edges.begin(), shortcuts.edges.end());
+    assert(shortcutFileEdges(shortcuts, noCommon) == std::vector<bool>({false, false, false, true, false, false}));
+
     const fs::path root = argv[1];
     const auto project = root / "project space";
     const auto build = project / "build-macos";

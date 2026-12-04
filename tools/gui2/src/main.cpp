@@ -569,6 +569,7 @@ class HubApp : public App {
     void savePreferences() {
         try {
             preferences["structureShowFramework"] = structurePaneState.showFramework;
+            preferences["structureAllLinks"] = structurePaneState.allLinks;
             preferences["monitorTab"] = monitorTab;
             preferences.erase("profilerTab");
             preferences["profilerSplit"] = profilerSplit;
@@ -609,8 +610,10 @@ class HubApp : public App {
             lastSeconds = 0;
             runMonitor.reset();
             const bool showFramework = structurePaneState.showFramework;
+            const bool allLinks = structurePaneState.allLinks;
             structurePaneState = {};
             structurePaneState.showFramework = showFramework;
+            structurePaneState.allLinks = allLinks;
             profilerExecutable.clear();
             graphRanges.clear();
             failureMessage.clear();
@@ -2627,6 +2630,7 @@ class HubApp : public App {
             const auto snapshot = runMonitor ? std::optional<projectOps::MonitorSnapshot>(runMonitor->snapshot()) : std::nullopt;
             const auto files = includeGraphMonitor.snapshot();
             const bool previousFramework = structurePaneState.showFramework;
+            const bool previousAllLinks = structurePaneState.allLinks;
             gui2::structurePane(structurePaneState, snapshot ? &*snapshot : nullptr, files.graph,
                 files.graph.status == projectOps::IncludeGraph::Status::ok || fs::exists(utf8ToPath(project.path) / ProjectGenerator::buildDirForPreset(
 #if defined(__APPLE__)
@@ -2651,7 +2655,7 @@ class HubApp : public App {
                     savePreferences();
                     redraw();
                 });
-            if (previousFramework != structurePaneState.showFramework) savePreferences();
+            if (previousFramework != structurePaneState.showFramework || previousAllLinks != structurePaneState.allLinks) savePreferences();
         } else gui2::profilerPane(profilerPaneState, runMonitor.get(), activeTarget == Target::Native && !buildOnlyResult, profilerExecutable);
         endCard(false);
     }
@@ -2755,6 +2759,7 @@ public:
             monitorTab = (std::max)(0, (std::min)(2, monitorTab));
             profilerSplit = preferences.value("profilerSplit", false);
             structurePaneState.showFramework = preferences.value("structureShowFramework", false);
+            structurePaneState.allLinks = preferences.value("structureAllLinks", false);
             root = preferences.value("framework", std::string{});
             if (!projectHub::usableFramework(utf8ToPath(root))) root = projectOps::detectTcRoot(getExecutablePath());
         } catch (const std::exception& e) { log(e.what()); }

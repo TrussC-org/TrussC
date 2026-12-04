@@ -94,6 +94,7 @@ inline const char* text(const std::string& id) {
         {"structure.files", "Files"},
         {"structure.fit", "Fit"},
         {"structure.show_framework", "Core"},
+        {"structure.all_links", "All links"},
         {"structure.expand_all", "Expand all"},
         {"structure.collapse_all", "Collapse all"},
         {"structure.class_caption", "Base classes above, derived below"},

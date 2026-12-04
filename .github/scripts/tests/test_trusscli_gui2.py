@@ -55,7 +55,10 @@ struct PreferencesFixture {
     bool mcp = true, healthOpen = true;
     int monitorTab = 0;
     bool profilerSplit = false;
-    struct { bool showFramework = false; } structurePaneState;
+    struct {
+        bool showFramework = false;
+        bool allLinks = false;
+    } structurePaneState;
     void log(const std::string& message) { throw std::runtime_error(message); }
     // No window in the fixture: defaultHealthOpen() takes its no-window branch.
     static constexpr float monitorSplitWidth = 680.0f;
@@ -105,6 +108,23 @@ int main(int argc, char** argv) {
         restored.loadRecents();
         std::cout << tc::Json{{"migrated", migrated}, {"restored", restored.monitorTab},
             {"legacyDropped", !restored.preferences.contains("profilerTab")}};
+    } else if (mode == "structure_links") {
+        PreferencesFixture first;
+        first.loadRecents();
+        const bool defaultOff = !first.structurePaneState.allLinks;
+        first.structurePaneState.allLinks = true;
+        first.savePreferences();
+        PreferencesFixture second;
+        std::ifstream(projectHub::preferencesPath()) >> second.preferences;
+        second.loadRecents();
+        const bool restoredOn = second.structurePaneState.allLinks;
+        second.structurePaneState.allLinks = false;
+        second.savePreferences();
+        PreferencesFixture third;
+        std::ifstream(projectHub::preferencesPath()) >> third.preferences;
+        third.loadRecents();
+        std::cout << tc::Json{{"defaultOff", defaultOff}, {"restoredOn", restoredOn},
+            {"restoredOff", !third.structurePaneState.allLinks}};
     } else if (mode == "appearance_recents") {
         PreferencesFixture first;
         for (int i = 0; i < 25; ++i) {
@@ -212,6 +232,10 @@ int main(int argc, char** argv) {
         self.assertEqual(result["loaded"], [str(i) for i in range(20)])
         self.assertTrue(result["dark"])
         self.assertTrue(result["unknownLight"])
+
+    def test_structure_all_links_roundtrip(self):
+        self.assertEqual(self.call("structure_links"), {
+            "defaultOff": True, "restoredOn": True, "restoredOff": True})
 
     def test_create_unicode_and_inspect_without_writes(self):
         self.assertTrue(self.call("create")["success"])

@@ -3,6 +3,7 @@
 #include <cctype>
 #include <cmath>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <set>
 #include <sstream>
@@ -169,6 +170,77 @@ std::vector<bool> commonFileBoxes(const IncludeGraph& graph) {
         for (int j : includers[i]) if (!graph.boxes[j].framework) ++direct;
         const int threshold = (std::max)(3, static_cast<int>(std::ceil(kCommonIncludeShare * candidates)));
         result[i] = direct >= threshold;
+    }
+    return result;
+}
+std::vector<bool> shortcutFileEdges(const IncludeGraph& graph, const std::vector<bool>& common) {
+    const int count = static_cast<int>(graph.boxes.size());
+    std::vector<bool> result(graph.edges.size(), false);
+    auto nonCommon = [&](int node) {
+        return node >= 0 && node < count && (static_cast<size_t>(node) >= common.size() || !common[node]);
+    };
+    std::vector<std::vector<int>> children(count);
+    for (const auto& edge : graph.edges) {
+        if (nonCommon(edge.from) && nonCommon(edge.to)) children[edge.from].push_back(edge.to);
+    }
+    // Tarjan's SCCs identify the edges that must remain visible in cycles.
+    std::vector<int> index(count, -1);
+    std::vector<int> low(count);
+    std::vector<int> component(count, -1);
+    std::vector<int> stack;
+    std::vector<bool> active(count, false);
+    int nextIndex = 0;
+    int components = 0;
+    std::function<void(int)> visit = [&](int node) {
+        index[node] = nextIndex;
+        low[node] = nextIndex;
+        ++nextIndex;
+        stack.push_back(node);
+        active[node] = true;
+        for (int child : children[node]) {
+            if (index[child] < 0) {
+                visit(child);
+                low[node] = (std::min)(low[node], low[child]);
+            } else if (active[child]) low[node] = (std::min)(low[node], index[child]);
+        }
+        if (low[node] != index[node]) return;
+        while (!stack.empty()) {
+            const int member = stack.back();
+            stack.pop_back();
+            active[member] = false;
+            component[member] = components;
+            if (member == node) break;
+        }
+        ++components;
+    };
+    for (int node = 0; node < count; ++node) {
+        if (nonCommon(node) && index[node] < 0) visit(node);
+    }
+    // Follow only condensation edges, preserving their original endpoints.
+    // An alternate path must not require travel inside a cyclic component.
+    std::vector<std::vector<bool>> reachable(count, std::vector<bool>(count, false));
+    for (int node = 0; node < count; ++node) {
+        for (int child : children[node]) {
+            if (component[node] != component[child]) reachable[node][child] = true;
+        }
+    }
+    for (int via = 0; via < count; ++via) {
+        for (int from = 0; from < count; ++from) {
+            if (!reachable[from][via]) continue;
+            for (int to = 0; to < count; ++to) {
+                if (reachable[via][to]) reachable[from][to] = true;
+            }
+        }
+    }
+    for (size_t i = 0; i < graph.edges.size(); ++i) {
+        const auto& edge = graph.edges[i];
+        if (!nonCommon(edge.from) || !nonCommon(edge.to) || component[edge.from] == component[edge.to]) continue;
+        for (int child : children[edge.from]) {
+            if (component[edge.from] != component[child] && reachable[child][edge.to]) {
+                result[i] = true;
+                break;
+            }
+        }
     }
     return result;
 }

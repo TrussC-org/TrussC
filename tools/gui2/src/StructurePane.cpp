@@ -72,6 +72,9 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             else for (const auto& node : graph.nodes) state.expandedClasses.insert(node.type);
             state.fit = true;
         }
+    } else {
+        ImGui::SameLine();
+        if (checkbox("structure.all_links", &state.allLinks, ImGui::GetFrameHeight())) state.fit = true;
     }
     // Right-aligned outlined pill, sized like the profiler's Reset.
     ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .9f);
@@ -82,10 +85,16 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     const bool inheritance = monitor && graph.inheritanceAvailable;
     ImGui::TextDisabled("%s", text(classes ? (monitor && !inheritance && monitor->classGraphRevision ? "structure.inheritance" : "structure.class_caption") : "structure.file_caption"));
     const auto common = classes ? std::vector<bool>{} : commonFileBoxes(files);
+    const auto shortcuts = classes ? std::vector<bool>{} : shortcutFileEdges(files, common);
+    const int shortcutCount = state.allLinks ? 0 : static_cast<int>(std::count(shortcuts.begin(), shortcuts.end(), true));
     const int commonCount = static_cast<int>(std::count(common.begin(), common.end(), true));
     if (commonCount > 0) {
         ImGui::SameLine(0, 0);
         ImGui::TextDisabled(" · %d common files below", commonCount);
+    }
+    if (shortcutCount > 0) {
+        ImGui::SameLine(0, 0);
+        ImGui::TextDisabled(" · %d shortcut links hidden", shortcutCount);
     }
     if (!classes && files.possiblyStale) {
         ImGui::SameLine(0, 0);
@@ -259,6 +268,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         mapping[i] = groupIndex[key];
     }
     std::map<std::pair<int, int>, bool> merged;
+    std::map<std::pair<int, int>, bool> mergedShortcuts;
     for (size_t i = 0; i < originalEdges.size(); ++i) {
         const auto e = originalEdges[i];
         if (e.first < 0 || e.second < 0 || e.first >= (int)mapping.size() || e.second >= (int)mapping.size()) continue;
@@ -266,10 +276,18 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         if (key.first == key.second) continue;
         auto inserted = merged.emplace(key, conditions[i]);
         if (!inserted.second) inserted.first->second = inserted.first->second && conditions[i];
+        const bool shortcut = !classes && !state.allLinks && shortcuts[i];
+        auto insertedShortcut = mergedShortcuts.emplace(key, shortcut);
+        if (!insertedShortcut.second) insertedShortcut.first->second = insertedShortcut.first->second && shortcut;
     }
     std::vector<std::pair<int, int>> edges;
     std::vector<bool> conditional;
-    for (const auto& e : merged) { edges.push_back(e.first); conditional.push_back(e.second); }
+    std::vector<bool> hiddenShortcuts;
+    for (const auto& e : merged) {
+        edges.push_back(e.first);
+        conditional.push_back(e.second);
+        hiddenShortcuts.push_back(mergedShortcuts.at(e.first));
+    }
     const bool profileCurrent = classes && monitor->profile.running.value_or(false);
     std::vector<Size> sizes;
     for (const auto& b : boxes) {
@@ -298,7 +316,9 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     }
     std::vector<std::pair<int, int>> graphEdges;
     int hiddenLinks = 0;
-    for (const auto& edge : edges) {
+    for (size_t i = 0; i < edges.size(); ++i) {
+        if (hiddenShortcuts[i]) continue;
+        const auto& edge = edges[i];
         if (!boxes[edge.first].common && !boxes[edge.second].common) graphEdges.emplace_back(graphIndex[edge.first], graphIndex[edge.second]);
     }
     for (const auto& edge : originalEdges) {
@@ -410,13 +430,14 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     const float liveAlpha = classes && !monitor->classGraphLive ? .5f : 1.0f;
     for (size_t i = 0; i < edges.size(); ++i) {
         const auto& edge = edges[i];
+        if (hiddenShortcuts[i] && (focus < 0 || (edge.first != focus && edge.second != focus))) continue;
         if ((boxes[edge.first].common || boxes[edge.second].common) && !(focus >= 0 && boxes[focus].common && edge.second == focus)) continue;
         if (focus >= 0 && boxes[focus].common && edge.second != focus) continue;
         const auto& from = layout.boxes[edges[i].first];
         const auto& to = layout.boxes[edges[i].second];
         const auto a = position(from.x + from.w * .5f, from.y + from.h);
         const auto b = position(to.x + to.w * .5f, to.y);
-        const float alpha = liveAlpha * (focus >= 0 && (!lit.count(edges[i].first) || !lit.count(edges[i].second)) ? .35f : 1.0f);
+        const float alpha = liveAlpha * (hiddenShortcuts[i] ? .4f : 1.0f) * (focus >= 0 && (!lit.count(edges[i].first) || !lit.count(edges[i].second)) ? .35f : 1.0f);
         const ImU32 color = ImGui::GetColorU32(faded(theme().palette.cardBorder, alpha));
         const float mid = (a.y + b.y) * .5f;
         if (!conditional[i]) draw->AddBezierCubic(a, ImVec2(a.x, mid), ImVec2(b.x, mid), b, color, 1);
