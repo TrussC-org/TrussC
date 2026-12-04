@@ -368,7 +368,7 @@ void RunMonitor::poll() {
                 for (const auto& action : actions) {
                     Json args = {{"action", action}, {"seconds", seconds}, {"topN", 200}};
                     if (action == "start") {
-                        args["sampleHz"] = 1000;
+                        args["sampleHz"] = 100;
                         args["windowSeconds"] = 60;
                     }
                     bool toolError = false;
