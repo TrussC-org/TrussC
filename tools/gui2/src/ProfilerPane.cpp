@@ -325,7 +325,10 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
             ImGui::TableNextColumn();
             ImGui::PushID(row.id.c_str());
             if (hottest && depth < 3) ImGui::SetNextItemOpen(true, ImGuiCond_Once);
-            const std::string nodeTitle = row.type + " #" + row.id;
+            // Named Nodes (Node::setName) read by name; the rest by type and id.
+            std::string type = row.type;
+            if (type.rfind("trussc::", 0) == 0) type = "tc::" + type.substr(8);
+            const std::string nodeTitle = row.name.empty() ? type + " #" + row.id : row.name + "  ·  " + type;
             const bool truncated = ImGui::CalcTextSize(nodeTitle.c_str()).x + ImGui::GetTreeNodeToLabelSpacing() > ImGui::GetContentRegionAvail().x;
             const bool open = ImGui::TreeNodeEx(nodeTitle.c_str(), row.children.empty() ? ImGuiTreeNodeFlags_Leaf : 0);
             if (truncated && ImGui::IsItemHovered()) tooltip(nodeTitle);
