@@ -697,7 +697,8 @@ void registerStandardTools(Server& server) {
         .arg<bool>("tree", "Read/stop only: include callTree (default false)", false)
         .arg<int>("treeMinSamples", "Read/stop only: fold smaller siblings (default 2, minimum 1)", false)
         .bind([](const json& args) -> json {
-#if defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))
+#if (defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))) || \
+    (defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) && (defined(__aarch64__) || defined(__x86_64__)))
             constexpr bool supported = true;
 #else
             constexpr bool supported = false;
@@ -733,7 +734,7 @@ void registerStandardTools(Server& server) {
             if (args.contains("topN") && (!args["topN"].is_number_integer() || args["topN"] < 1 || args["topN"] > 1000))
                 return error("topN must be an integer from 1 to 1000");
             const int top = args.value("topN", 20);
-            if (!supported) return error("Profiling is supported only on macOS desktop arm64/x86-64");
+            if (!supported) return error("Profiling is supported only on macOS or Linux desktop arm64/x86-64");
             if (action == "start" && !startProfiling(args.value("sampleHz", 1000.0), args.value("windowSeconds", 60.0)))
                 return error("Could not start profiling; check rate and clock interval");
             if (action == "stop") stopProfiling();
