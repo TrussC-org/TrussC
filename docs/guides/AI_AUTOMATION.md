@@ -192,9 +192,34 @@ Window targets use the positive `id` field from `tc_list_windows`. Omit a target
 | `tc_get_status_image` | `name`, `width`, `quality` (last two optional) | Fetch an app-published image registered via `mcp::statusImage()`, downscaled + JPEG-encoded exactly like `tc_get_screenshot` |
 | `tc_get_alerts` | - | Consumes pending alerts (each alert is returned once); meant for a monitoring supervisor |
 | `tc_get_node_tree` | `window`, `id`, `depth`, `includeClasses` (all optional) | Dump the node tree (or a subtree) as JSON: per node `{type, name, id, members, derived, mods, children}`. Members are the `TC_REFLECT`ed values — rotation as Euler radians, derived rotationDeg as degrees, colors as `[r,g,b,a]` floats 0-1, Vec3 as `[x,y,z]`, enums as their label string. `mods` lists each attached Mod as `{type, members}`. `depth` defaults to 2 child levels; `0` returns only the root and `-1` removes the depth limit (~270 bytes/node — on large scenes, explore with `depth` + drill into subtrees by `id`; cut-off nodes carry a `childCount`). `includeClasses` is a boolean (default false); true adds `classes: [{type, instances, bases, inheritanceAvailable}]` for the entire selected subtree, independent of display depth. |
-| `tc_get_profile` | `action`, `seconds`, `sampleHz`, `windowSeconds`, `topN` (all optional) | **Control required**, including reads. `action`: read (default), start, stop, reset. `seconds`: trailing snapshot window, default 0 = retained window. Sampling intervals are randomized around 1/sampleHz so samples do not lock to the frame rate. Start-only `sampleHz`: positive, default 100, max 1000; `windowSeconds`: positive, default 60, max 3600. `topN`: integer 1–1000, default 20 **per list**. Returns Profile fields (`running`, `seconds`, `sampleHz`, `samples`, `dropped`, `truncated`, `functions`, `edges`, `nodes`, `classes`) plus `status`, `schemaVersion:1`, `supported`. Functions sort by self then total descending; nodes/classes by samples descending. Edges sort by samples descending, then caller name, then callee name; topN limits edges after sorting. Node IDs are decimal strings, function and edge addresses hex strings, `byPhase` follows ProfilePhase. Sampling requires macOS desktop arm64/x86-64; unsupported/failed starts return `status:"error"`, message, supported/running. Unknown fields and start settings on other actions are rejected. |
+| `tc_get_profile` | `action`, `seconds`, `sampleHz`, `windowSeconds`, `topN` (all optional) | **Control required**, including reads. `action`: read (default), start, stop, reset. `seconds`: trailing snapshot window, default 0 = retained window. Sampling intervals are randomized around 1/sampleHz so samples do not lock to the frame rate. Start-only `sampleHz`: positive, default 100, max 1000; `windowSeconds`: positive, default 60, max 3600. `topN`: integer 1–1000, default 20 **per list**. Returns Profile fields (`running`, `seconds`, `sampleHz`, `samples`, `dropped`, `truncated`, `functions`, `edges`, `nodes`, `classes`) plus `status`, `schemaVersion:1`, `supported`. Functions sort by self then total descending; nodes/classes by samples descending. Edges sort by samples descending, then caller name, then callee name; topN limits edges after sorting. Node IDs are decimal strings, function and edge addresses hex strings, `byPhase` follows ProfilePhase. Sampling requires macOS or Linux desktop arm64/x86-64; unsupported/failed starts return `status:"error"`, message, supported/running. Unknown fields and start settings on other actions are rejected. |
 | `tc_get_logs` | `level`, `module`, `contains`, `context`, `last`, `since` (all optional) | Recent app logs, newest last. Minimum `level`: `error`, `warning`, `notice` (default), `verbose`; exact `module`; case-insensitive `contains` substring on module + message, without regex. `last` selects the newest matching lines (default 50, max 500); `context` adds lines before/after each match ignoring filters (default 0, max 20), merged without duplicates. `since` restricts all returned entries to `seq > since` |
 | `tc_get_selected_node` | `window` (optional) | The currently selected node (same shape, no children), or `null` |
+
+On Linux, profiling interrupts the main thread with the reserved real-time signal
+`SIGRTMIN + 4`, installed with `SA_RESTART`. `poll`, `select`, `epoll_wait`,
+`nanosleep`/`clock_nanosleep`, and socket calls with a receive/send timeout can
+still return early with `EINTR`; retry interrupted waits. Include `<poll.h>` and
+`<cerrno>` on Linux for this example:
+
+```cpp
+struct tcApp : tc::App {
+    void update() override { int n; do n = ::poll(nullptr, 0, 1); while (n < 0 && errno == EINTR); }
+};
+```
+
+Linux start fails with a warning if the signal is occupied or blocked on main.
+There is no API to select another signal. Keep it reserved until stop; concurrent
+application changes to its handler or mask are unsupported. Stop in cleanup:
+
+```cpp
+struct tcApp : tc::App {
+    void cleanup() override { tc::stopProfiling(); }
+};
+```
+
+Linux names currently use demangled `dladdr` dynamic symbols or a module-base `module+0x0` row. There is
+no API for ELF local/static symbol lookup or Linux GL swap `GpuWait` attribution.
 
 The class list is an observed runtime view. It counts exact live dynamic types in
 the selected subtree and recursively includes base types with zero instances.

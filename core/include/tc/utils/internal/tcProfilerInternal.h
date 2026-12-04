@@ -40,6 +40,23 @@ struct ProfileStack {
     size_t lrSlot = std::numeric_limits<size_t>::max(); // No inserted LR by default.
     bool truncated = false;
 };
+// Capture owns no dynamic storage. Both backends publish these fields before
+// the sampler resolves RTTI or symbols and enters the shared sample store.
+struct RawProfileSample : ProfileStack {
+    uint64_t id = 0;
+    const std::type_info* type = nullptr;
+    ProfilePhase phase = ProfilePhase::None;
+    bool dropped = false;
+};
+enum class ProfileCaptureStatus { Idle, Requested, Complete };
+struct ProfileCaptureSlot {
+    RawProfileSample raw;
+    std::atomic<ProfileCaptureStatus> status{ProfileCaptureStatus::Idle};
+    std::atomic<unsigned> generation{0}; // Zero disables capture.
+    unsigned requestGeneration = 0;
+};
+static_assert(std::atomic<ProfileCaptureStatus>::is_always_lock_free);
+static_assert(std::atomic<unsigned>::is_always_lock_free);
 bool profileStackContains(uintptr_t address, size_t bytes, uintptr_t begin, uintptr_t end) noexcept;
 struct ProfileCodeRange { uintptr_t begin, end; };
 void walkProfileStack(ProfileStack& stack, uintptr_t fp, uintptr_t begin, uintptr_t end,
