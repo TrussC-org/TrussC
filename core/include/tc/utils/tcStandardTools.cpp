@@ -691,7 +691,7 @@ void registerStandardTools(Server& server) {
         .level(ToolLevel::Control)
         .arg<std::string>("action", "read (default), start, stop, or reset", false)
         .arg<double>("seconds", "Trailing snapshot seconds (default 0: retained window)", false)
-        .arg<double>("sampleHz", "Start only: rate (default 100, positive, max 1000 Hz)", false)
+        .arg<double>("sampleHz", "Start only: rate (default 1000, positive, max 1000 Hz)", false)
         .arg<double>("windowSeconds", "Start only: retention (default 60, positive, max 3600 seconds)", false)
         .arg<int>("topN", "Rows per list (default 20, range 1-1000)", false)
         .arg<bool>("tree", "Read/stop only: include callTree (default false)", false)
@@ -734,7 +734,7 @@ void registerStandardTools(Server& server) {
                 return error("topN must be an integer from 1 to 1000");
             const int top = args.value("topN", 20);
             if (!supported) return error("Profiling is supported only on macOS desktop arm64/x86-64");
-            if (action == "start" && !startProfiling(args.value("sampleHz", 100.0), args.value("windowSeconds", 60.0)))
+            if (action == "start" && !startProfiling(args.value("sampleHz", 1000.0), args.value("windowSeconds", 60.0)))
                 return error("Could not start profiling; check rate and clock interval");
             if (action == "stop") stopProfiling();
             if (action == "reset") resetProfiling();

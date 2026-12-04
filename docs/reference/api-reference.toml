@@ -67384,7 +67384,7 @@ void tcApp::setup() { tc::mcp::setToolLevel(tc::mcp::ToolLevel::ReadOnly); }
 ```json
 {"includeClasses":true,"depth":2}
 ```
-- `tc_get_profile` requires Control for read/start/stop/reset. All fields are optional: action (string, default `read`), seconds (finite nonnegative number, default 0 = retained window), sampleHz (start only, positive number up to 1000, default 100), windowSeconds (start only, positive number up to 3600, default 60), topN (integer 1–1000, default 20 per list). Unknown fields and action-incompatible fields are errors. It returns the PR1 Profile fields plus status, schemaVersion:1 and supported; IDs are decimal strings, addresses are hex strings, and byPhase follows ProfilePhase. Functions sort by self then total descending; nodes/classes sort by samples descending. macOS desktop arm64/x86-64 supports sampling; unsupported platforms and failed starts return status:error with supported/running. The rate, retention, and row limits are MCP budgets; public C++ calls retain their existing validation.
+- `tc_get_profile` requires Control for read/start/stop/reset. All fields are optional: action (string, default `read`), seconds (finite nonnegative number, default 0 = retained window), sampleHz (start only, positive number up to 1000, default 1000), windowSeconds (start only, positive number up to 3600, default 60), topN (integer 1–1000, default 20 per list). Unknown fields and action-incompatible fields are errors. It returns the PR1 Profile fields plus status, schemaVersion:1 and supported; IDs are decimal strings, addresses are hex strings, and byPhase follows ProfilePhase. Functions sort by self then total descending; nodes/classes sort by samples descending. macOS desktop arm64/x86-64 supports sampling; unsupported platforms and failed starts return status:error with supported/running. The rate, retention, and row limits are MCP budgets; public C++ calls retain their existing validation.
 - `tree` (boolean, default false) and `treeMinSamples` (integer, default 2, minimum 1) apply only to read/stop; start/reset reject either field. Wrong types, out-of-range values, and unknown fields return status:error. With tree:true, callTree is a root-first array of {name, module, address, samples, self, children}, using the same retained samples, time window, names, modules, and hex function-start addresses as functions/edges. samples counts paths through a node; self counts leaves. Same-address siblings merge; recursion nests; different parents keep separate paths. At every level, including roots, siblings below treeMinSamples fold into one "(other)" node (address "0x0", empty module, summed samples/self, empty children). Siblings sort by samples descending, then name, then address. topN does not limit the tree; there is no extra depth limit. With tree:false no callTree is emitted; schemaVersion stays 1.
 ```json
 {"action":"read","tree":true,"treeMinSamples":5}
@@ -67431,7 +67431,7 @@ void tcApp::setup() { tc::mcp::setToolLevel(tc::mcp::ToolLevel::ReadOnly); }
 ```json
 {"includeClasses":true,"depth":2}
 ```
-- `tc_get_profile` は read/start/stop/reset のすべてに Control が必要です。全フィールドは省略できます。action は文字列で既定値は `read`、seconds は有限の非負数で既定値 0 は保存範囲全体、sampleHz は start 専用の正数で上限 1000、既定値 100、windowSeconds は start 専用の正数で上限 3600、既定値 60、topN は整数 1–1000 で各リストの既定値は 20 です。未知のフィールドとアクションに適用できないフィールドはエラーになります。PR1 の Profile フィールドに status、schemaVersion:1、supported を加えて返します。ID は十進文字列、アドレスは十六進文字列で、byPhase は ProfilePhase の順です。関数は self、同数なら total の降順、Node とクラスは samples の降順です。macOS デスクトップ arm64/x86-64 に対応し、非対応環境と開始失敗では supported/running を含む status:error を返します。頻度、保存時間、行数の上限は MCP 用で、公開 C++ API の検証は従来どおりです。
+- `tc_get_profile` は read/start/stop/reset のすべてに Control が必要です。全フィールドは省略できます。action は文字列で既定値は `read`、seconds は有限の非負数で既定値 0 は保存範囲全体、sampleHz は start 専用の正数で上限 1000、既定値 1000、windowSeconds は start 専用の正数で上限 3600、既定値 60、topN は整数 1–1000 で各リストの既定値は 20 です。未知のフィールドとアクションに適用できないフィールドはエラーになります。PR1 の Profile フィールドに status、schemaVersion:1、supported を加えて返します。ID は十進文字列、アドレスは十六進文字列で、byPhase は ProfilePhase の順です。関数は self、同数なら total の降順、Node とクラスは samples の降順です。macOS デスクトップ arm64/x86-64 に対応し、非対応環境と開始失敗では supported/running を含む status:error を返します。頻度、保存時間、行数の上限は MCP 用で、公開 C++ API の検証は従来どおりです。
 - `tree` は真偽値で既定値は false、`treeMinSamples` は 1 以上の整数で既定値は 2 です。read/stop 専用で、start/reset にどちらかを指定するとエラーになります。型違い、範囲外、未知のフィールドも status:error を返します。tree:true では callTree を追加し、{name, module, address, samples, self, children} のルートからの配列を返します。functions/edges と同じ保存サンプル、時間範囲、名前、モジュール、十六進文字列の関数開始アドレスを使います。samples は通過サンプル数、self はその位置が末端のサンプル数です。同じアドレスの兄弟を統合し、再帰は入れ子、異なる親の経路は別に保ちます。ルートを含む各階層で treeMinSamples 未満の兄弟を一つの "(other)" にまとめます。アドレスは "0x0"、module は空、samples/self は合計、children は空です。samples の降順、名前、アドレスの順で並べます。topN は適用せず、追加の深さ制限はありません。tree:false では callTree を付けず、schemaVersion は 1 のままです。
 ```json
 {"action":"read","tree":true,"treeMinSamples":5}
@@ -67478,7 +67478,7 @@ void tcApp::setup() { tc::mcp::setToolLevel(tc::mcp::ToolLevel::ReadOnly); }
 ```json
 {"includeClasses":true,"depth":2}
 ```
-- `tc_get_profile`의 read/start/stop/reset에는 모두 Control이 필요합니다. 모든 필드는 생략할 수 있습니다. action은 문자열이며 기본값은 `read`입니다. seconds는 유한한 음이 아닌 숫자이며 기본값 0은 보존 구간 전체입니다. sampleHz는 start 전용 양수이며 최대 1000, 기본값 100입니다. windowSeconds는 start 전용 양수이며 최대 3600, 기본값 60입니다. topN은 1–1000 정수이며 각 목록의 기본값은 20입니다. 알 수 없거나 해당 동작에 적용할 수 없는 필드는 오류를 반환합니다. PR1 Profile 필드와 status, schemaVersion:1, supported를 반환합니다. ID는 십진 문자열, 주소는 십육진 문자열이며 byPhase는 ProfilePhase 순서를 따릅니다. 함수는 self, 같은 값이면 total 내림차순이며 Node와 클래스는 samples 내림차순입니다. macOS 데스크톱 arm64/x86-64를 지원하며 미지원 환경과 시작 실패는 supported/running이 포함된 status:error를 반환합니다. 빈도, 보존 시간, 행 수의 제한은 MCP 전용이며 공개 C++ API는 기존 검증을 유지합니다.
+- `tc_get_profile`의 read/start/stop/reset에는 모두 Control이 필요합니다. 모든 필드는 생략할 수 있습니다. action은 문자열이며 기본값은 `read`입니다. seconds는 유한한 음이 아닌 숫자이며 기본값 0은 보존 구간 전체입니다. sampleHz는 start 전용 양수이며 최대 1000, 기본값 1000입니다. windowSeconds는 start 전용 양수이며 최대 3600, 기본값 60입니다. topN은 1–1000 정수이며 각 목록의 기본값은 20입니다. 알 수 없거나 해당 동작에 적용할 수 없는 필드는 오류를 반환합니다. PR1 Profile 필드와 status, schemaVersion:1, supported를 반환합니다. ID는 십진 문자열, 주소는 십육진 문자열이며 byPhase는 ProfilePhase 순서를 따릅니다. 함수는 self, 같은 값이면 total 내림차순이며 Node와 클래스는 samples 내림차순입니다. macOS 데스크톱 arm64/x86-64를 지원하며 미지원 환경과 시작 실패는 supported/running이 포함된 status:error를 반환합니다. 빈도, 보존 시간, 행 수의 제한은 MCP 전용이며 공개 C++ API는 기존 검증을 유지합니다.
 - `tree`는 불리언이며 기본값은 false이고, `treeMinSamples`는 1 이상 정수이며 기본값은 2입니다. read/stop 전용이며 start/reset에 어느 필드든 지정하면 오류를 반환합니다. 잘못된 타입, 범위 밖 값, 알 수 없는 필드도 status:error를 반환합니다. tree:true이면 {name, module, address, samples, self, children} 노드의 루트 우선 배열인 callTree를 추가합니다. functions/edges와 같은 보존 샘플, 시간 구간, 이름, 모듈, 십육진 문자열 함수 시작 주소를 사용합니다. samples는 통과 샘플 수이며 self는 해당 노드에서 끝나는 샘플 수입니다. 같은 주소의 형제를 합치고 재귀는 중첩하며 다른 부모의 경로는 따로 유지합니다. 루트를 포함한 모든 계층에서 treeMinSamples 미만인 형제를 하나의 "(other)"로 합칩니다. 주소는 "0x0", module은 빈 문자열, samples/self는 합계, children은 빈 배열입니다. samples 내림차순, 이름, 주소 순서로 정렬합니다. topN은 트리에 적용하지 않으며 추가 깊이 제한은 없습니다. tree:false이면 callTree를 추가하지 않고 schemaVersion은 1을 유지합니다.
 ```json
 {"action":"read","tree":true,"treeMinSamples":5}
@@ -75165,9 +75165,9 @@ related = ["mcp::ToolArg"]
 
 ["startProfiling"]
 category = "utility"
-description.en = "Starts macOS main-thread sampling; returns whether it started."
-description.ja = "macOS のメインスレッドのサンプリングを開始し、開始できたかを返します。"
-description.ko = "macOS 메인 스레드 샘플링을 시작하고 시작 여부를 반환합니다."
+description.en = "Starts macOS main-thread sampling at 1000 Hz by default; returns whether it started."
+description.ja = "macOS のメインスレッドのサンプリングを既定値 1000 Hz で開始し、開始できたかを返します。"
+description.ko = "macOS 메인 스레드 샘플링을 기본값 1000 Hz로 시작하고 시작 여부를 반환합니다."
 details.en = "Sampling intervals are randomized around 1/sampleHz so samples do not lock to the frame rate. Call on the main thread. GPU execution time is not measured; no GPU execution timing API exists here. GpuWait counts main-thread samples waiting for the GPU during macOS swapchain acquisition. Per-phase arrays use static_cast<size_t>(ProfilePhase::GpuWait). Counts estimate elapsed time, not invocation counts.\n\nmacOS desktop arm64/x86-64 is supported. Other platforms return false and warn once. sampleHz and windowSeconds must be finite and positive; the interval must fit the clock. Starting again replaces the session.\n\n```cpp\nstruct tcApp : tc::App {\n    void setup() override { if (!tc::startProfiling()) tc::logNotice(\"Profile\") << \"unavailable\"; }\n};\n```\n\nStop before hot reload unloads any guest code: RTTI names are resolved after the main thread resumes.\n```cpp\nstruct tcApp : tc::App {\n    void cleanup() override { tc::stopProfiling(); }\n};\n```"
 details.ja = "サンプルがフレームレートに同期しないように、サンプリング間隔を 1/sampleHz の前後でランダム化します。 メインスレッドで呼び出してください。GPU の実行時間は計測しません。GPU の実行時間を取得する API はありません。GpuWait は macOS のスワップチェーン取得中にメインスレッドが GPU を待つサンプル数です。フェーズ配列には static_cast<size_t>(ProfilePhase::GpuWait) でアクセスします。サンプル数は経過時間の推定で、呼び出し回数ではありません。\n\nmacOS デスクトップの arm64/x86-64 に対応します。他のプラットフォームでは false を返し、一度だけ警告します。sampleHz と windowSeconds は有限の正数で、間隔はクロックで表現できる必要があります。再度開始するとセッションを置き換えます。\n\n```cpp\nstruct tcApp : tc::App {\n    void setup() override { if (!tc::startProfiling()) tc::logNotice(\"Profile\") << \"unavailable\"; }\n};\n```\n\nホットリロードで guest のコードをアンロードする前に停止してください。RTTI 名はメインスレッドの再開後に解決します。\n```cpp\nstruct tcApp : tc::App {\n    void cleanup() override { tc::stopProfiling(); }\n};\n```"
 details.ko = "샘플이 프레임 속도에 동기화되지 않도록 샘플링 간격을 1/sampleHz 전후로 무작위화합니다. 메인 스레드에서 호출합니다. GPU 실행 시간은 측정하지 않습니다. GPU 실행 시간을 가져오는 API는 없습니다. GpuWait는 macOS 스왑체인 획득 중 메인 스레드가 GPU를 기다리는 샘플 수입니다. 단계 배열에는 static_cast<size_t>(ProfilePhase::GpuWait)로 접근합니다. 샘플 수는 경과 시간의 추정치이며 호출 횟수가 아닙니다.\n\nmacOS 데스크톱 arm64/x86-64를 지원합니다. 다른 플랫폼에서는 false를 반환하고 한 번 경고합니다. sampleHz와 windowSeconds는 유한한 양수여야 하며 간격은 클록으로 표현 가능해야 합니다. 다시 시작하면 세션을 교체합니다.\n\n```cpp\nstruct tcApp : tc::App {\n    void setup() override { if (!tc::startProfiling()) tc::logNotice(\"Profile\") << \"unavailable\"; }\n};\n```\n\n핫 리로드로 guest 코드를 언로드하기 전에 중지합니다. RTTI 이름은 메인 스레드 재개 후 해석합니다.\n```cpp\nstruct tcApp : tc::App {\n    void cleanup() override { tc::stopProfiling(); }\n};\n```"
@@ -75320,9 +75320,9 @@ description.ko = "선택된 실제 경과 구간을 초 단위로 나타냅니�
 
 ["Profile::sampleHz"]
 category = "utility"
-description.en = "Requested sampling frequency in Hz."
-description.ja = "要求したサンプリング周波数を Hz で示します。"
-description.ko = "요청한 샘플링 주파수를 Hz로 나타냅니다."
+description.en = "Requested sampling frequency in Hz; defaults to 1000."
+description.ja = "要求したサンプリング周波数を Hz で示します。既定値は 1000 です。"
+description.ko = "요청한 샘플링 주파수를 Hz로 나타냅니다. 기본값은 1000입니다."
 
 ["Profile::samples"]
 category = "utility"

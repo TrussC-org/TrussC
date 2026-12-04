@@ -347,7 +347,7 @@ struct ProfilerState {
     internal::ProfileSymbols symbols; // Guarded by mutex, including reset.
     std::set<uint64_t> stoppedLiveIds; // Built once at stop, erased on retirement.
     std::atomic<bool> running{false};
-    double hz = 100, window = 60, started = 0, stopped = 0;
+    double hz = 1000, window = 60, started = 0, stopped = 0;
 #if TC_MACH_PROFILER
     thread_t target = MACH_PORT_NULL;
     uintptr_t stackBegin = 0, stackEnd = 0;

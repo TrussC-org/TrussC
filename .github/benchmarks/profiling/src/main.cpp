@@ -18,7 +18,7 @@ using namespace tc;
 using Clock = std::chrono::steady_clock;
 int frameLimit = 6000;
 double durationLimit = 0;
-double sampleHz = 100, windowSeconds = 60;
+double sampleHz = 1000, windowSeconds = 60;
 bool sampling = false, churn = false, quiet = false;
 Clock::time_point updateStart, drawStart, runStart;
 double updateNs = 0, drawNs = 0;

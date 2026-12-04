@@ -704,6 +704,7 @@ void callTrees() {
     check(readProfileToJson(0, false, 20, false, 2).dump() == profileToJson(getProfile(), false, 20).dump(),
           "tree false uses byte-identical flat JSON path");
     check(readProfileToJson(0, false, 20, true, 2)["callTree"].is_array(), "live internal read includes optional callTree");
+    check(Profile{}.sampleHz == 1000 && getProfile().sampleHz == 1000, "public and session defaults are 1000 Hz");
 }
 void mcpTool() {
     const auto previous = mcp::getToolLevel();

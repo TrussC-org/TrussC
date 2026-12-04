@@ -33,7 +33,7 @@ struct TC_LUA_SKIP ProfileClass {
 };
 struct TC_LUA_SKIP Profile {
     bool running = false;
-    double seconds = 0, sampleHz = 100;
+    double seconds = 0, sampleHz = 1000;
     uint64_t samples = 0, dropped = 0, truncated = 0;
     std::vector<ProfileFunction> functions;
     std::vector<ProfileEdge> edges;
@@ -43,7 +43,7 @@ struct TC_LUA_SKIP Profile {
 
 // Main-thread API. Start replaces the session; stop freezes its window; reset
 // clears data without changing whether the sampler runs. macOS desktop only.
-TC_LUA_SKIP bool startProfiling(double sampleHz = 100, double windowSeconds = 60);
+TC_LUA_SKIP bool startProfiling(double sampleHz = 1000, double windowSeconds = 60);
 TC_LUA_SKIP void stopProfiling();
 TC_LUA_SKIP void resetProfiling();
 TC_LUA_SKIP bool isProfiling();
