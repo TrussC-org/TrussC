@@ -289,6 +289,26 @@ void equivalence() {
         check(profileToJson(actual, true, 3).dump() == profileToJson(expected, true, 3).dump(),
             "fixed-seed reference also preserves topN and schema");
     }
+    // Many unique paths reuse the same small dense table, with long recursive
+    // runs and repeated A->B / B->A edges in each sample.
+    std::deque<SyntheticSample> shared;
+    for (size_t i = 0; i < 1200; ++i) {
+        SyntheticSample sample;
+        sample.time = 1;
+        sample.frames = {i % 80, (i / 80) % 80};
+        for (size_t j = 0; j < 128; ++j) sample.frames.push_back(j % 2 ? 1 : 0);
+        sample.frames.insert(sample.frames.end(), 64, 0);
+        shared.push_back(std::move(sample));
+    }
+    SyntheticStore sharedStore(shared);
+    const auto sharedSnapshot = countProfileSamples(sharedStore.samples, cache, 0, 2);
+    check(sharedSnapshot.stacks.size() == shared.size(), "dense stamp fixture has many unique stacks sharing functions");
+    check(profileToJson(aggregateProfile(sharedSnapshot), true, 100000).dump() ==
+        profileToJson(referenceProfile(shared, cache, 0, 2), true, 100000).dump(),
+        "dense function and edge stamps preserve deep recursion and once-per-sample counts");
+    for (uint64_t min : {1, 2, 20})
+        check(profileCallTree(sharedSnapshot, min).dump() == referenceTree(shared, cache, 0, 2, min).dump(),
+            "dense tree preserves shared functions, deep recursion and folding");
     // A reader's callback must be able to reacquire the store lock.
     readProfile(0, [](const ProfileReadSnapshot&) { resetProfiling(); });
     check(true, "read visitor runs after releasing the store lock");

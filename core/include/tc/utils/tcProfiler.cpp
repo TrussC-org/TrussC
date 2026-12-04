@@ -295,34 +295,76 @@ ProfileReadSnapshot countProfileSamples(const std::deque<ProfileSample>& samples
     return snapshot;
 }
 
+ProfileDenseFunctions::ProfileDenseFunctions(const ProfileReadSnapshot& snapshot) {
+    indices.resize(snapshot.functions.size());
+    std::vector<size_t> order(snapshot.functions.size());
+    for (size_t i = 0; i < order.size(); ++i) order[i] = i;
+    std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
+        return snapshot.functions[a].address < snapshot.functions[b].address;
+    });
+    for (size_t index : order) {
+        const auto& function = snapshot.functions[index];
+        if (functions.empty() || functions.back()->address != function.address)
+            functions.push_back(&function);
+        indices[index] = static_cast<uint32_t>(functions.size() - 1);
+    }
+}
+
 Profile aggregateProfile(const ProfileReadSnapshot& snapshot) {
     Profile out = snapshot.profile;
-    std::map<uintptr_t, ProfileFunction> functions;
-    using EdgeKey = std::pair<uintptr_t, uintptr_t>;
-    std::map<EdgeKey, ProfileEdge> edges;
+    const ProfileDenseFunctions dense(snapshot);
+    out.functions.reserve(dense.functions.size());
+    for (const auto* function : dense.functions) {
+        out.functions.push_back(*function);
+        out.functions.back().self = out.functions.back().total = 0;
+    }
+    std::vector<uint32_t> seen(dense.functions.size());
+    struct EdgeCount {
+        uint64_t key, samples = 0;
+        size_t caller, callee;
+        uint32_t stamp = 0;
+    };
+    std::unordered_map<uint64_t, size_t> edgeIndices;
+    std::vector<EdgeCount> edges;
+    uint32_t stamp = 0;
     for (const auto& stack : snapshot.stacks) {
-        std::set<uintptr_t> seen;
-        std::set<EdgeKey> seenEdges;
+        // No limit on stack count: recycle stamps if the ordinal wraps.
+        if (++stamp == 0) {
+            std::fill(seen.begin(), seen.end(), 0);
+            for (auto& edge : edges) edge.stamp = 0;
+            stamp = 1;
+        }
         for (size_t i = 0; i < stack.frames.size(); ++i) {
-            const auto& frame = snapshot.functions[stack.frames[i]];
-            auto [it, added] = functions.try_emplace(frame.address, frame);
-            auto& fn = it->second;
-            if (added) fn.self = fn.total = 0;
+            const uint32_t index = dense.indices[stack.frames[i]];
+            auto& fn = out.functions[index];
             if (i == 0) fn.self += stack.samples;
-            if (seen.insert(frame.address).second) fn.total += stack.samples;
+            if (seen[index] != stamp) {
+                seen[index] = stamp;
+                fn.total += stack.samples;
+            }
             if (i + 1 < stack.frames.size()) {
-                const auto& caller = snapshot.functions[stack.frames[i + 1]];
-                const EdgeKey key{caller.address, frame.address};
-                if (seenEdges.insert(key).second) {
-                    auto [edge, inserted] = edges.try_emplace(key,
-                        ProfileEdge{caller.name, frame.name, caller.address, frame.address, 0});
-                    edge->second.samples += stack.samples;
+                const uint32_t callerIndex = dense.indices[stack.frames[i + 1]];
+                const uint64_t key = (uint64_t(callerIndex) << 32) | index;
+                auto [it, added] = edgeIndices.try_emplace(key, edges.size());
+                // Keep symbol indices until row building, so counting never
+                // constructs strings and preserves the first pair's alias labels.
+                if (added) edges.push_back({key, 0, stack.frames[i + 1], stack.frames[i], 0});
+                auto& edge = edges[it->second];
+                if (edge.stamp != stamp) {
+                    edge.stamp = stamp;
+                    edge.samples += stack.samples;
                 }
             }
         }
     }
-    for (auto& [address, fn] : functions) out.functions.push_back(std::move(fn));
-    for (auto& [key, edge] : edges) out.edges.push_back(std::move(edge));
+    // Dense indices are address ordered, so key order is the old pair-map order.
+    std::sort(edges.begin(), edges.end(), [](const auto& a, const auto& b) { return a.key < b.key; });
+    out.edges.reserve(edges.size());
+    for (const auto& edge : edges) {
+        const auto& caller = snapshot.functions[edge.caller];
+        const auto& callee = snapshot.functions[edge.callee];
+        out.edges.push_back({caller.name, callee.name, caller.address, callee.address, edge.samples});
+    }
     std::stable_sort(out.functions.begin(), out.functions.end(), [](const auto& a, const auto& b) {
         return a.self != b.self ? a.self > b.self : a.total > b.total;
     });
@@ -939,7 +981,7 @@ void resetProfiling() {
 }
 bool isProfiling() { return profiler().running.load(); }
 Profile getProfile(double seconds) { return internal::readProfile(seconds); }
-Profile internal::readProfile(double seconds, const ProfileFramesVisitor& visitor) {
+internal::ProfileReadSnapshot internal::snapshotProfile(double seconds) {
     auto& state = profiler();
     ProfileReadSnapshot snapshot;
     {
@@ -952,6 +994,10 @@ Profile internal::readProfile(double seconds, const ProfileFramesVisitor& visito
         snapshot.profile.running = state.running.load();
         snapshot.profile.sampleHz = state.hz;
     }
+    return snapshot;
+}
+Profile internal::readProfile(double seconds, const ProfileFramesVisitor& visitor) {
+    auto snapshot = snapshotProfile(seconds);
     auto result = internal::aggregateProfile(snapshot);
     if (visitor) visitor(snapshot);
     return result;
