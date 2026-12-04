@@ -1,10 +1,13 @@
 #include "GraphLayout.h"
+#include "IncludeGraph.h"
+#include <map>
+#include <set>
 #include <algorithm>
 #include <functional>
 
 namespace projectOps {
 GraphLayout layoutLayered(const std::vector<Size>& sizes,
-    const std::vector<std::pair<int, int>>& edges, float layerGap, float siblingGap) {
+    const std::vector<std::pair<int, int>>& edges, float layerGap, float siblingGap, bool wrapLeaves) {
     GraphLayout result;
     const int count = int(sizes.size());
     result.boxes.resize(count);
@@ -83,6 +86,41 @@ GraphLayout layoutLayered(const std::vector<Size>& sizes,
     // End on a top-down pass so each row follows its parents. An upward pass last
     // lets a lone child row drag a box away from its siblings' parent.
     for (size_t i = 1; i < rows.size(); ++i) reorder(rows[i], parents);
+    if (wrapLeaves) {
+        auto rowWidth = [&](const std::vector<int>& row) {
+            float width = 0;
+            for (int node : row) width += std::max(0.0f, sizes[node].w) + siblingGap;
+            return row.empty() ? 0.0f : width - siblingGap;
+        };
+        std::vector<std::vector<int>> wrapped;
+        for (size_t i = 0; i < rows.size(); ++i) {
+            float otherWidth = 0;
+            for (size_t j = 0; j < rows.size(); ++j) if (i != j) otherWidth = std::max(otherWidth, rowWidth(rows[j]));
+            const float limit = std::max(600.0f, 1.6f * otherWidth);
+            if (rowWidth(rows[i]) <= limit) {
+                wrapped.push_back(rows[i]);
+                continue;
+            }
+            std::vector<int> row, leaves;
+            for (int node : rows[i]) {
+                if (original[node].empty()) leaves.push_back(node);
+                else row.push_back(node);
+            }
+            float width = rowWidth(row);
+            for (int node : leaves) {
+                const float next = std::max(0.0f, sizes[node].w) + (row.empty() ? 0 : siblingGap);
+                if (!row.empty() && width + next > limit) {
+                    wrapped.push_back(row);
+                    row.clear();
+                    width = 0;
+                }
+                width += std::max(0.0f, sizes[node].w) + (row.empty() ? 0 : siblingGap);
+                row.push_back(node);
+            }
+            if (!row.empty()) wrapped.push_back(row);
+        }
+        rows = std::move(wrapped);
+    }
     float y = 0;
     float minimumX = 0;
     for (const auto& row : rows) {
@@ -142,4 +180,106 @@ GraphLayout layoutLayered(const std::vector<Size>& sizes,
     result.size.h = y - layerGap;
     return result;
 }
+FileAreaLayout layoutFileAreas(const std::vector<Size>& sizes,
+    const std::vector<std::pair<int, int>>& edges, const FileOwnership& ownership,
+    const std::vector<bool>& common, const std::vector<bool>& collapsed) {
+    FileAreaLayout result;
+    const int count = static_cast<int>(sizes.size());
+    const int frameCount = static_cast<int>(ownership.frames.size());
+    result.graph.boxes.resize(count);
+    result.frames.resize(frameCount);
+    result.frameVisible.assign(frameCount, false);
+    result.representative.resize(count);
+    auto isCollapsed = [&](int frame) {
+        return frame < static_cast<int>(collapsed.size()) && collapsed[frame];
+    };
+    auto isCommon = [&](int node) {
+        return node < static_cast<int>(common.size()) && common[node];
+    };
+    for (int node = 0; node < count; ++node) {
+        result.representative[node] = node;
+        for (int frame = ownership.frame[node]; frame >= 0; frame = ownership.frames[frame].parent) {
+            if (isCollapsed(frame)) result.representative[node] = ownership.frames[frame].owner;
+        }
+    }
+    struct Unit {
+        int box = -1;
+        int frame = -1;
+    };
+    std::function<Size(int)> arrange = [&](int scope) {
+        std::vector<Unit> units;
+        std::vector<Size> unitSizes;
+        std::vector<int> unitForBox(count, -1);
+        std::map<int, int> frameUnits;
+        std::vector<int> nodeOrder;
+        if (scope >= 0) nodeOrder.push_back(ownership.frames[scope].owner);
+        for (int node = 0; node < count; ++node) {
+            if (scope < 0 || node != ownership.frames[scope].owner) nodeOrder.push_back(node);
+        }
+        for (int node : nodeOrder) {
+            if (isCommon(node) || result.representative[node] != node) continue;
+            int frame = ownership.frame[node];
+            if (frame >= 0 && isCollapsed(frame)) frame = ownership.frames[frame].parent;
+            int child = -1;
+            while (frame >= 0 && frame != scope) {
+                child = frame;
+                frame = ownership.frames[frame].parent;
+            }
+            if (frame != scope) continue;
+            if (child < 0) {
+                unitForBox[node] = static_cast<int>(units.size());
+                units.push_back({node, -1});
+                unitSizes.push_back(sizes[node]);
+            } else {
+                if (!frameUnits.count(child)) {
+                    frameUnits[child] = static_cast<int>(units.size());
+                    units.push_back({-1, child});
+                    auto size = arrange(child);
+                    size.key = sizes[ownership.frames[child].owner].key;
+                    unitSizes.push_back(size);
+                }
+                unitForBox[node] = frameUnits.at(child);
+            }
+        }
+        std::set<std::pair<int, int>> uniqueEdges;
+        for (const auto& [from, to] : edges) {
+            if (from < 0 || to < 0 || from >= count || to >= count) continue;
+            const int a = unitForBox[result.representative[from]];
+            const int b = unitForBox[result.representative[to]];
+            if (a >= 0 && b >= 0 && a != b) uniqueEdges.emplace(a, b);
+        }
+        const std::vector<std::pair<int, int>> unitEdges(uniqueEdges.begin(), uniqueEdges.end());
+        const auto layout = layoutLayered(unitSizes, unitEdges, 44, 12, true);
+        const float padding = scope < 0 ? 0 : 10;
+        for (size_t i = 0; i < units.size(); ++i) {
+            auto rect = layout.boxes[i];
+            rect.x += padding;
+            rect.y += padding;
+            if (units[i].box >= 0) result.graph.boxes[units[i].box] = rect;
+            else {
+                const int child = units[i].frame;
+                for (int node : ownership.frames[child].members) {
+                    result.graph.boxes[node].x += rect.x;
+                    result.graph.boxes[node].y += rect.y;
+                }
+                for (int nested = 0; nested < frameCount; ++nested) {
+                    int ancestor = nested;
+                    while (ancestor >= 0 && ancestor != child) ancestor = ownership.frames[ancestor].parent;
+                    if (ancestor != child || !result.frameVisible[nested]) continue;
+                    result.frames[nested].x += rect.x;
+                    result.frames[nested].y += rect.y;
+                }
+            }
+        }
+        Size size = {layout.size.w + padding * 2, layout.size.h + padding * 2, ""};
+        if (scope >= 0) {
+            result.frames[scope] = {0, 0, size.w, size.h};
+            result.frameVisible[scope] = true;
+        }
+        return size;
+    };
+    result.graph.size = arrange(-1);
+    return result;
+}
+
 }

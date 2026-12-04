@@ -20,6 +20,16 @@ struct IncludeGraph {
     int unresolvedIncludes = 0;
     bool possiblyStale = false;
 };
+struct FileFrame {
+    int owner = -1;
+    int parent = -1;
+    std::vector<int> members;
+};
+struct FileOwnership {
+    std::vector<int> frame;
+    std::vector<FileFrame> frames;
+};
+FileOwnership fileOwnership(const IncludeGraph& graph, const std::vector<bool>& common);
 constexpr double kCommonIncludeShare = 0.5;
 std::vector<bool> commonFileBoxes(const IncludeGraph& graph);
 std::vector<bool> shortcutFileEdges(const IncludeGraph& graph, const std::vector<bool>& common);

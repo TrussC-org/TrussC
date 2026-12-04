@@ -244,6 +244,107 @@ std::vector<bool> shortcutFileEdges(const IncludeGraph& graph, const std::vector
     }
     return result;
 }
+FileOwnership fileOwnership(const IncludeGraph& graph, const std::vector<bool>& common) {
+    const int count = static_cast<int>(graph.boxes.size());
+    const int root = count;
+    FileOwnership result;
+    result.frame.assign(count, -1);
+    std::vector<std::vector<int>> children(count + 1), parents(count + 1);
+    auto included = [&](int node) {
+        return node >= 0 && node < count && (node >= static_cast<int>(common.size()) || !common[node]);
+    };
+    for (const auto& edge : graph.edges) {
+        if (!included(edge.from) || !included(edge.to)) continue;
+        children[edge.from].push_back(edge.to);
+        parents[edge.to].push_back(edge.from);
+    }
+    for (int node = 0; node < count; ++node) {
+        if (!included(node) || !parents[node].empty()) continue;
+        children[root].push_back(node);
+        parents[node].push_back(root);
+    }
+    std::vector<bool> seen(count + 1, false);
+    std::vector<int> order;
+    std::function<void(int)> visit = [&](int node) {
+        seen[node] = true;
+        for (int child : children[node]) if (!seen[child]) visit(child);
+        order.push_back(node);
+    };
+    visit(root);
+    std::reverse(order.begin(), order.end());
+    std::vector<int> rank(count + 1, -1), idom(count + 1, -1);
+    for (int i = 0; i < static_cast<int>(order.size()); ++i) rank[order[i]] = i;
+    idom[root] = root;
+    // Cooper-Harvey-Kennedy: intersect known dominator chains in reverse postorder.
+    auto intersect = [&](int a, int b) {
+        while (a != b) {
+            while (rank[a] > rank[b]) a = idom[a];
+            while (rank[b] > rank[a]) b = idom[b];
+        }
+        return a;
+    };
+    bool changed = true;
+    while (changed) {
+        changed = false;
+        for (size_t i = 1; i < order.size(); ++i) {
+            const int node = order[i];
+            int owner = -1;
+            for (int parent : parents[node]) {
+                if (idom[parent] < 0) continue;
+                owner = owner < 0 ? parent : intersect(owner, parent);
+            }
+            if (idom[node] == owner) continue;
+            idom[node] = owner;
+            changed = true;
+        }
+    }
+    std::vector<std::vector<int>> dominated(count + 1), members(count + 1);
+    for (int node = 0; node < count; ++node) if (idom[node] >= 0) dominated[idom[node]].push_back(node);
+    std::function<void(int)> collect = [&](int node) {
+        if (node != root) members[node].push_back(node);
+        for (int child : dominated[node]) {
+            collect(child);
+            members[node].insert(members[node].end(), members[child].begin(), members[child].end());
+        }
+        std::sort(members[node].begin(), members[node].end());
+    };
+    collect(root);
+    // The common entry chain is the spine, ending at the first dominator branch.
+    std::vector<bool> spine(count + 1, false);
+    int entry = root;
+    while (dominated[entry].size() == 1) {
+        entry = dominated[entry].front();
+        spine[entry] = true;
+    }
+    std::function<void(int, int, int)> frame = [&](int node, int parent, int depth) {
+        if (node != root && !spine[node] && members[node].size() >= 2 && depth < 2) {
+            const int index = static_cast<int>(result.frames.size());
+            result.frames.push_back({node, parent, members[node]});
+            parent = index;
+            ++depth;
+        }
+        if (node != root) result.frame[node] = parent;
+        for (int child : dominated[node]) frame(child, parent, depth);
+    };
+    frame(root, -1, 0);
+    std::vector<int> sorted(result.frames.size()), mapping(result.frames.size());
+    for (int i = 0; i < static_cast<int>(sorted.size()); ++i) sorted[i] = i;
+    std::sort(sorted.begin(), sorted.end(), [&](int a, int b) {
+        const int x = result.frames[a].owner;
+        const int y = result.frames[b].owner;
+        if (graph.boxes[x].name != graph.boxes[y].name) return graph.boxes[x].name < graph.boxes[y].name;
+        if (graph.boxes[x].relPath != graph.boxes[y].relPath) return graph.boxes[x].relPath < graph.boxes[y].relPath;
+        return x < y;
+    });
+    for (int i = 0; i < static_cast<int>(sorted.size()); ++i) mapping[sorted[i]] = i;
+    auto frames = result.frames;
+    for (int i = 0; i < static_cast<int>(sorted.size()); ++i) {
+        result.frames[i] = frames[sorted[i]];
+        if (result.frames[i].parent >= 0) result.frames[i].parent = mapping[result.frames[i].parent];
+    }
+    for (int& index : result.frame) if (index >= 0) index = mapping[index];
+    return result;
+}
 IncludeGraph buildIncludeGraph(const fs::path& projectDir, const fs::path& buildDir, const std::string& appTarget) {
     IncludeGraph result;
 #ifdef _WIN32

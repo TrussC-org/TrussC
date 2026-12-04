@@ -4,6 +4,7 @@
 #include <vector>
 
 namespace projectOps {
+struct FileOwnership;
 struct Size {
     float w = 0, h = 0;
     std::string key; // Name for ordering ties; index breaks equal-name ties.
@@ -15,5 +16,15 @@ struct GraphLayout {
     std::vector<int> reversed; // Original edge indices; only layering reverses them.
 };
 GraphLayout layoutLayered(const std::vector<Size>& boxSizes,
-    const std::vector<std::pair<int, int>>& edges, float layerGap, float siblingGap);
+    const std::vector<std::pair<int, int>>& edges, float layerGap, float siblingGap, bool wrapLeaves = false);
+struct FileAreaLayout {
+    GraphLayout graph;
+    std::vector<GraphRect> frames;
+    std::vector<bool> frameVisible;
+    std::vector<int> representative;
+};
+// Sizes and ownership use the original file indices; common boxes are placed on the shelf by the caller.
+FileAreaLayout layoutFileAreas(const std::vector<Size>& sizes,
+    const std::vector<std::pair<int, int>>& edges, const FileOwnership& ownership,
+    const std::vector<bool>& common, const std::vector<bool>& collapsed);
 }

@@ -24,6 +24,7 @@ class StructureTest(unittest.TestCase):
 #include <fstream>
 #include <iostream>
 #include <random>
+#include <set>
 using namespace projectOps;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
@@ -150,6 +151,135 @@ int main(int argc, char** argv) {
     assert(shortcutFileEdges({}, {}).empty());
     std::reverse(shortcuts.edges.begin(), shortcuts.edges.end());
     assert(shortcutFileEdges(shortcuts, noCommon) == std::vector<bool>({false, false, false, true, false, false}));
+
+    IncludeGraph owned;
+    owned.boxes = {{"main", ""}, {"tcApp", ""}, {"A", ""}, {"B", ""},
+        {"a1", ""}, {"a2", ""}, {"a3", ""}, {"b1", ""}};
+    owned.edges = {{0, 1}, {1, 2}, {1, 3}, {2, 4}, {2, 5}, {4, 6}, {3, 7}};
+    std::vector<bool> ownedCommon(8, false);
+    auto ownership = fileOwnership(owned, ownedCommon);
+    assert(ownership.frames.size() == 3);
+    assert(ownership.frames[0].owner == 2 && ownership.frames[0].parent == -1);
+    assert(ownership.frames[0].members == std::vector<int>({2, 4, 5, 6}));
+    assert(ownership.frames[1].owner == 3 && ownership.frames[1].members == std::vector<int>({3, 7}));
+    assert(ownership.frames[2].owner == 4 && ownership.frames[2].parent == 0);
+    assert(ownership.frames[2].members == std::vector<int>({4, 6}));
+    assert(ownership.frame == std::vector<int>({-1, -1, 0, 1, 2, 0, 2, 1}));
+    owned.edges.push_back({3, 5, true});
+    ownership = fileOwnership(owned, ownedCommon);
+    assert(ownership.frame[5] == -1);
+    assert(ownership.frames[0].members == std::vector<int>({2, 4, 6}));
+    owned.edges.push_back({1, 6});
+    assert(fileOwnership(owned, ownedCommon).frame[6] == -1);
+    owned.edges.pop_back();
+    owned.boxes.push_back({"common", ""});
+    ownedCommon.push_back(true);
+    owned.edges.push_back({8, 4});
+    owned.edges.push_back({4, 8});
+    auto withCommon = fileOwnership(owned, ownedCommon);
+    assert(withCommon.frame[8] == -1);
+    for (size_t i = 0; i < ownership.frame.size(); ++i) assert(withCommon.frame[i] == ownership.frame[i]);
+    ownership = withCommon;
+    owned.edges.push_back({6, 4});
+    assert(fileOwnership(owned, ownedCommon).frame == ownership.frame);
+    owned.boxes.push_back({"a4", ""});
+    ownedCommon.push_back(false);
+    owned.edges.push_back({6, 9});
+    ownership = fileOwnership(owned, ownedCommon);
+    assert(ownership.frames.size() == 3 && ownership.frame[9] == ownership.frame[6]);
+    std::reverse(owned.edges.begin(), owned.edges.end());
+    assert(fileOwnership(owned, ownedCommon).frame == ownership.frame);
+    IncludeGraph diamond;
+    diamond.boxes = {{"root", ""}, {"A", ""}, {"B", ""}, {"x", ""}, {"y", ""}, {"z", ""}};
+    diamond.edges = {{0, 1}, {0, 2}, {1, 3}, {1, 4}, {3, 5}, {4, 5}};
+    const auto diamondOwnership = fileOwnership(diamond, {});
+    assert(diamondOwnership.frames.size() == 1);
+    assert(diamondOwnership.frames[0].members == std::vector<int>({1, 3, 4, 5}));
+    IncludeGraph disconnected;
+    disconnected.boxes = {{"A", ""}, {"a", ""}, {"B", ""}, {"b", ""}, {"cycle1", ""}, {"cycle2", ""}};
+    disconnected.edges = {{0, 1}, {2, 3}, {4, 5}, {5, 4}};
+    const auto disconnectedOwnership = fileOwnership(disconnected, {});
+    assert(disconnectedOwnership.frames.size() == 2);
+    assert(disconnectedOwnership.frame[4] == -1 && disconnectedOwnership.frame[5] == -1);
+    assert(fileOwnership({}, {}).frames.empty());
+
+    std::vector<Size> areaSizes;
+    std::vector<std::pair<int, int>> areaEdges;
+    for (const auto& file : owned.boxes) areaSizes.push_back({100, 28, file.name});
+    for (const auto& include : owned.edges) areaEdges.emplace_back(include.from, include.to);
+    auto overlaps = [](const GraphRect& a, const GraphRect& b) {
+        return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    };
+    auto contains = [](const GraphRect& a, const GraphRect& b) {
+        return b.x >= a.x + 10 && b.y >= a.y + 10 && b.x + b.w <= a.x + a.w - 10 + .001f && b.y + b.h <= a.y + a.h - 10 + .001f;
+    };
+    auto checkAreas = [&](const FileAreaLayout& areas) {
+        for (size_t i = 0; i < areas.frames.size(); ++i) {
+            if (!areas.frameVisible[i]) continue;
+            const auto& frame = ownership.frames[i];
+            const auto& rect = areas.frames[i];
+            if (frame.parent >= 0) assert(contains(areas.frames[frame.parent], rect));
+            for (int member : frame.members) {
+                if (areas.representative[member] == member) assert(contains(rect, areas.graph.boxes[member]));
+            }
+            for (size_t j = 0; j < areas.graph.boxes.size(); ++j) {
+                if (ownedCommon[j] || areas.representative[j] != static_cast<int>(j)) continue;
+                if (std::find(frame.members.begin(), frame.members.end(), j) == frame.members.end()) assert(!overlaps(rect, areas.graph.boxes[j]));
+            }
+            for (size_t j = 0; j < i; ++j) {
+                if (!areas.frameVisible[j] || frame.parent == static_cast<int>(j) || ownership.frames[j].parent == static_cast<int>(i)) continue;
+                assert(!overlaps(rect, areas.frames[j]));
+            }
+            for (int member : frame.members) {
+                if (areas.representative[member] == member) assert(areas.graph.boxes[frame.owner].y <= areas.graph.boxes[member].y);
+            }
+        }
+        for (size_t i = 0; i < areaSizes.size(); ++i) {
+            if (ownedCommon[i] || areas.representative[i] != static_cast<int>(i)) continue;
+            for (size_t j = 0; j < i; ++j) {
+                if (!ownedCommon[j] && areas.representative[j] == static_cast<int>(j)) assert(!overlaps(areas.graph.boxes[i], areas.graph.boxes[j]));
+            }
+        }
+    };
+    const auto areas = layoutFileAreas(areaSizes, areaEdges, ownership, ownedCommon, {});
+    checkAreas(areas);
+    const auto areasAgain = layoutFileAreas(areaSizes, areaEdges, ownership, ownedCommon, {});
+    auto equalRect = [](const GraphRect& a, const GraphRect& b) {
+        return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
+    };
+    for (size_t i = 0; i < areas.frames.size(); ++i) assert(equalRect(areas.frames[i], areasAgain.frames[i]));
+    for (size_t i = 0; i < areas.graph.boxes.size(); ++i) assert(equalRect(areas.graph.boxes[i], areasAgain.graph.boxes[i]));
+    for (int mask = 0; mask < 8; ++mask) {
+        std::vector<bool> collapsedAreas = {bool(mask & 1), bool(mask & 2), bool(mask & 4)};
+        const auto collapsedLayout = layoutFileAreas(areaSizes, areaEdges, ownership, ownedCommon, collapsedAreas);
+        checkAreas(collapsedLayout);
+        if (mask & 1) {
+            assert(!collapsedLayout.frameVisible[0] && !collapsedLayout.frameVisible[2]);
+            for (int member : ownership.frames[0].members) assert(collapsedLayout.representative[member] == 2);
+        } else if (mask & 4) {
+            assert(collapsedLayout.frameVisible[0] && !collapsedLayout.frameVisible[2]);
+            assert(collapsedLayout.representative[6] == 4 && collapsedLayout.representative[9] == 4);
+        }
+    }
+    std::vector<Size> wideSizes = {{100, 28, "root"}};
+    std::vector<std::pair<int, int>> wideEdges;
+    for (int i = 1; i <= 15; ++i) {
+        wideSizes.push_back({100, 28, std::to_string(i)});
+        wideEdges.emplace_back(0, i);
+    }
+    const auto wrapped = layoutLayered(wideSizes, wideEdges, 44, 12, true);
+    std::set<float> leafRows;
+    for (int i = 1; i <= 15; ++i) leafRows.insert(wrapped.boxes[i].y);
+    assert(leafRows.size() == 3);
+    for (float row : leafRows) {
+        float left = wrapped.size.w;
+        float right = 0;
+        for (int i = 1; i <= 15; ++i) if (wrapped.boxes[i].y == row) {
+            left = std::min(left, wrapped.boxes[i].x);
+            right = std::max(right, wrapped.boxes[i].x + wrapped.boxes[i].w);
+        }
+        assert(right - left <= 600);
+    }
 
     const fs::path root = argv[1];
     const auto project = root / "project space";
@@ -286,6 +416,29 @@ char c = '\'';
     std::mt19937 random(7);
     for (int i = 0; i < 150; ++i) sizes.push_back({float(72 + random() % 108), 28, std::to_string(i)});
     for (int i = 0; i < 300; ++i) edges.emplace_back(random() % 150, random() % 150);
+    IncludeGraph largeAreas;
+    for (int i = 0; i < 150; ++i) largeAreas.boxes.push_back({std::to_string(i), ""});
+    largeAreas.edges.push_back({0, 1});
+    for (int i = 2; i < 150; ++i) {
+        const int parent = i < 14 ? 1 : 2 + (i - 14) % 12;
+        largeAreas.edges.push_back({parent, i});
+        if (i >= 26) largeAreas.edges.push_back({14 + (i - 26) % 12, i, true});
+    }
+    const auto areaStart = std::chrono::steady_clock::now();
+    for (int iteration = 0; iteration < 100; ++iteration) {
+        const auto largeCommon = commonFileBoxes(largeAreas);
+        const auto largeOwnership = fileOwnership(largeAreas, largeCommon);
+        const auto largeShortcuts = shortcutFileEdges(largeAreas, largeCommon);
+        std::vector<std::pair<int, int>> visibleEdges;
+        for (size_t i = 0; i < largeAreas.edges.size(); ++i) {
+            if (!largeShortcuts[i]) visibleEdges.emplace_back(largeAreas.edges[i].from, largeAreas.edges[i].to);
+        }
+        const auto compound = layoutFileAreas(sizes, visibleEdges, largeOwnership, largeCommon, {});
+        assert(compound.frames.size() >= 12 && compound.graph.size.w > 0);
+    }
+    const double areaMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - areaStart).count() / 100;
+    std::cout << "150 files ownership / shortcuts / compound layout: " << areaMs << " ms per update\n";
+    assert(areaMs < 10);
     const auto start = std::chrono::steady_clock::now();
     for (int i = 0; i < 100; ++i) check(layoutLayered(sizes, edges, 44, 12));
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() / 100;
