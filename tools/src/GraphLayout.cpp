@@ -6,6 +6,27 @@
 #include <functional>
 
 namespace projectOps {
+void layoutFileShelf(GraphLayout& layout, const std::vector<Size>& sizes,
+    const std::vector<int>& nodes, float captionWidth, float y, float width) {
+    if (nodes.empty()) return;
+    const float startX = captionWidth + 16;
+    const float limit = std::max(600.0f, width);
+    float x = startX;
+    float rowHeight = 0;
+    for (int node : nodes) {
+        const auto& size = sizes[node];
+        if (x > startX && x + size.w > limit) {
+            x = startX;
+            y += rowHeight + 12;
+            rowHeight = 0;
+        }
+        layout.boxes[node] = {x, y, size.w, size.h};
+        layout.size.w = std::max(layout.size.w, x + size.w);
+        rowHeight = std::max(rowHeight, size.h);
+        x += size.w + 12;
+    }
+    layout.size.h = y + rowHeight;
+}
 GraphLayout layoutLayered(const std::vector<Size>& sizes,
     const std::vector<std::pair<int, int>>& edges, float layerGap, float siblingGap, bool wrapLeaves) {
     GraphLayout result;

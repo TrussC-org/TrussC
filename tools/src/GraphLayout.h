@@ -17,6 +17,9 @@ struct GraphLayout {
 };
 GraphLayout layoutLayered(const std::vector<Size>& boxSizes,
     const std::vector<std::pair<int, int>>& edges, float layerGap, float siblingGap, bool wrapLeaves = false);
+// Append a shelf, reserving captionWidth to the left of every row. width is the main graph width.
+void layoutFileShelf(GraphLayout& layout, const std::vector<Size>& sizes,
+    const std::vector<int>& nodes, float captionWidth, float y, float width);
 struct FileCycleUnit {
     GraphRect rect;
     std::vector<int> members;

@@ -450,31 +450,22 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     snprintf(caption, sizeof(caption), text(commonCount == 1 ? "structure.shared_shelf_file" : "structure.shared_shelf_files"), commonCount);
     std::string shelfCaption = caption;
     if (hiddenLinks) shelfCaption += " · " + std::to_string(hiddenLinks) + " " + text(hiddenLinks == 1 ? "structure.hidden_link" : "structure.hidden_links");
+    const float shelfWidth = layout.size.w;
     const float shelfY = layout.size.h + (graphBoxes.empty() ? 0 : 44);
-    float shelfX = ImGui::CalcTextSize(shelfCaption.c_str()).x + 16;
+    std::vector<int> sharedNodes;
     for (int i = 0; i < static_cast<int>(boxes.size()); ++i) {
-        if (!boxes[i].common) continue;
-        layout.boxes[i] = {shelfX, shelfY, sizes[i].w, sizes[i].h};
-        shelfX += sizes[i].w + 12;
+        if (boxes[i].common) sharedNodes.push_back(i);
     }
-    if (commonCount) {
-        layout.size.w = (std::max)(layout.size.w, shelfX - 12);
-        layout.size.h = shelfY + 28;
-    }
+    layoutFileShelf(layout, sizes, sharedNodes, ImGui::CalcTextSize(shelfCaption.c_str()).x, shelfY, shelfWidth);
     const int unreachedCount = static_cast<int>(std::count(ownership.unreached.begin(), ownership.unreached.end(), true));
     snprintf(caption, sizeof(caption), text(unreachedCount == 1 ? "structure.unreached_file" : "structure.unreached_files"), unreachedCount);
     const std::string unreachedCaption = caption;
     const float unreachedY = layout.size.h + (layout.size.h > 0 ? 44 : 0);
-    float unreachedX = ImGui::CalcTextSize(unreachedCaption.c_str()).x + 16;
+    std::vector<int> unreachedNodes;
     for (int i = 0; i < static_cast<int>(boxes.size()); ++i) {
-        if (!boxes[i].unreached) continue;
-        layout.boxes[i] = {unreachedX, unreachedY, sizes[i].w, sizes[i].h};
-        unreachedX += sizes[i].w + 12;
+        if (boxes[i].unreached) unreachedNodes.push_back(i);
     }
-    if (unreachedCount) {
-        layout.size.w = (std::max)(layout.size.w, unreachedX - 12);
-        layout.size.h = unreachedY + 28;
-    }
+    layoutFileShelf(layout, sizes, unreachedNodes, ImGui::CalcTextSize(unreachedCaption.c_str()).x, unreachedY, shelfWidth);
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     const ImVec2 available = ImGui::GetContentRegionAvail();
     if (std::abs(available.x - state.canvasWidth) > 1) {

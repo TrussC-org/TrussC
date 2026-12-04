@@ -159,6 +159,8 @@ std::string fileBoxBadge(const FileBox& box) {
     const auto ext = std::filesystem::path(box.relPath).extension().string();
     if (shader(box.relPath)) return ext.substr(1);
     if (box.hasHeader) {
+        const auto shaderPath = std::filesystem::path(box.relPath).replace_extension();
+        if (shader(shaderPath)) return shaderPath.extension().string().substr(1) + "|h";
         if (box.sourceCount > 1) return "h|" + std::to_string(box.sourceCount) + " cpp";
         return box.hasSource ? "h|cpp" : "h";
     }
@@ -268,13 +270,27 @@ FileOwnership fileOwnership(const IncludeGraph& graph, const std::vector<bool>& 
     FileOwnership result;
     result.frame.assign(count, -1);
     std::vector<std::vector<int>> children(count + 1), parents(count + 1);
+    std::vector<bool> hasIncluders(count, false);
     auto included = [&](int node) {
         return node >= 0 && node < count && (node >= static_cast<int>(common.size()) || !common[node]);
     };
     for (const auto& edge : graph.edges) {
+        if (edge.from >= 0 && edge.from < count && edge.to >= 0 && edge.to < count && edge.from != edge.to)
+            hasIncluders[edge.to] = true;
         if (!included(edge.from) || !included(edge.to)) continue;
         children[edge.from].push_back(edge.to);
         parents[edge.to].push_back(edge.from);
+    }
+    // Linked implementations participate in ownership through their project headers.
+    // Keep these reverse edges local: they are not includes or drawn links.
+    for (const auto& edge : graph.edges) {
+        if (!included(edge.from) || !included(edge.to) || edge.from == edge.to) continue;
+        const auto& implementation = graph.boxes[edge.from];
+        const auto& headerBox = graph.boxes[edge.to];
+        if (!implementation.hasSource || implementation.entry || hasIncluders[edge.from] ||
+            !headerBox.hasHeader || headerBox.framework) continue;
+        children[edge.to].push_back(edge.from);
+        parents[edge.from].push_back(edge.to);
     }
     bool hasEntry = false;
     for (int node = 0; node < count; ++node) if (included(node) && graph.boxes[node].entry) hasEntry = true;
@@ -541,6 +557,19 @@ IncludeGraph buildIncludeGraph(const fs::path& projectDir, const fs::path& build
         }
     }
     std::map<fs::path, std::vector<std::pair<fs::path, bool>>> includes;
+    auto shaderSource = [&](const std::string& name) -> fs::path {
+        if (!name.ends_with(".h")) return {};
+        const auto operand = name.substr(0, name.size() - 2);
+        std::vector<fs::path> suffixMatches, filenameMatches;
+        for (const auto& candidate : files) {
+            if (!shader(candidate) || candidate.filename() != fs::path(operand).filename()) continue;
+            filenameMatches.push_back(candidate);
+            const auto relative = candidate.lexically_relative(project).generic_string();
+            if (relative == operand || relative.ends_with("/" + operand)) suffixMatches.push_back(candidate);
+        }
+        const auto& matches = suffixMatches.empty() ? filenameMatches : suffixMatches;
+        return matches.size() == 1 ? matches.front() : fs::path{};
+    };
     std::set<fs::path> entries;
     const std::regex entryPattern(R"(\bint\s+main\s*\(|\bWinMain\s*\()");
     for (const auto& path : files) {
@@ -589,6 +618,10 @@ IncludeGraph buildIncludeGraph(const fs::path& projectDir, const fs::path& build
                         }
                     }
                 }
+                if (resolved.empty() || !files.contains(resolved)) {
+                    const auto matchingShader = shaderSource(name);
+                    if (!matchingShader.empty()) resolved = matchingShader;
+                }
                 if (resolved.empty()) {
                     ++result.unresolvedIncludes;
                     continue;
@@ -599,6 +632,10 @@ IncludeGraph buildIncludeGraph(const fs::path& projectDir, const fs::path& build
     }
     std::map<fs::path, fs::path> implementations;
     for (const auto& path : files) {
+        if (shader(path)) {
+            const fs::path generated(path.string() + ".h");
+            if (files.contains(generated)) implementations[path] = generated;
+        }
         if (!source(path) || entries.contains(path)) continue;
         bool sameStem = false;
         for (const auto& candidate : files) {

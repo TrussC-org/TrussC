@@ -121,6 +121,25 @@ int main(int argc, char** argv) {
     entries.boxes[3].entry = true;
     assert(fileOwnership(entries, {}).unreached == std::vector<bool>(5, false));
 
+    IncludeGraph linked;
+    for (const auto* name : {"main", "Hub", "Ops", "main2", "Buttons", "Unused", "orphan", "framework"})
+        linked.boxes.push_back({name, name});
+    linked.boxes[0].entry = true;
+    for (int node : {0, 3, 6}) linked.boxes[node].hasSource = true;
+    for (int node : {1, 2, 4, 5, 7}) linked.boxes[node].hasHeader = true;
+    linked.boxes[7].framework = true;
+    linked.edges = {{0, 1}, {0, 2}, {3, 1}, {3, 2}, {3, 4}, {6, 7}};
+    const auto linkedOwnership = fileOwnership(linked, {});
+    assert(linkedOwnership.unreached == std::vector<bool>({false, false, false, false, false, true, true, true}));
+    const auto& linkedFrame = linkedOwnership.frames[linkedOwnership.frame[3]];
+    assert(linkedFrame.owner == 3 && linkedFrame.parent == -1); // Hub and Ops meet at the main spine.
+    assert(linked.edges.size() == 6 && !edge(linked, "Hub", "main2", false));
+    auto commonHeaders = std::vector<bool>(8, false);
+    commonHeaders[1] = commonHeaders[2] = commonHeaders[4] = true;
+    assert(fileOwnership(linked, commonHeaders).unreached[3]);
+    linked.edges.push_back({5, 3}); // A real includer prevents synthetic ownership parents.
+    assert(fileOwnership(linked, {}).unreached[3]);
+
     IncludeGraph commonGraph;
     commonGraph.boxes.push_back({"TrussC", "", true});
     commonGraph.boxes.push_back({"tcxAddon", "", true});
@@ -467,7 +486,78 @@ int main(int argc, char** argv) {
         assert(right - left <= 600);
     }
 
+    // Both shelves wrap to the original graph width and reserve the caption on every row.
+    std::vector<Size> shelfSizes(18, {100, 28, ""});
+    shelfSizes[0].h = 40;
+    GraphLayout shelves;
+    shelves.boxes.resize(shelfSizes.size());
+    shelves.size = {580, 100, ""};
+    layoutFileShelf(shelves, shelfSizes, {0, 1, 2, 3, 4, 5, 6, 7, 8}, 120, 144, 580);
+    assert(shelves.boxes[0].x == 136 && shelves.boxes[4].x == 136);
+    assert(shelves.boxes[4].y == 196 && shelves.boxes[8].y == 236);
+    assert(shelves.size.w <= 600 && shelves.size.h == 264);
+    layoutFileShelf(shelves, shelfSizes, {9, 10, 11, 12, 13, 14, 15, 16, 17}, 100, 308, 800);
+    assert(shelves.boxes[15].x == 116 && shelves.boxes[15].y == 348);
+    assert(shelves.size.w <= 800 && shelves.size.h == 376);
+    const auto shelfHeight = shelves.size.h;
+    layoutFileShelf(shelves, shelfSizes, {}, 100, 1000, 600);
+    assert(shelves.size.h == shelfHeight);
+
     const fs::path root = argv[1];
+    const auto linkedProject = root / "linked";
+    put(linkedProject / "src/main.cpp", "#include \"Hub.h\"\nint main() {}\n");
+    put(linkedProject / "src/Hub.h", "void runHub();\n");
+    put(linkedProject / "src/main2.cpp", "#include \"Hub.h\"\n#include \"Buttons.h\"\nvoid runHub() {}\n");
+    put(linkedProject / "src/Buttons.h", "");
+    put(linkedProject / "src/Unused.h", "");
+    put(linkedProject / "build/CMakeFiles/App.dir/main.cpp.o.d", "obj: ../src/main.cpp ../src/Hub.h\n");
+    const auto linkedFiles = buildIncludeGraph(linkedProject, "build", "App");
+    const auto linkedFilesOwnership = fileOwnership(linkedFiles, {});
+    assert(!linkedFilesOwnership.unreached[box(linkedFiles, "main2")]);
+    assert(!linkedFilesOwnership.unreached[box(linkedFiles, "Buttons")]);
+    assert(linkedFilesOwnership.unreached[box(linkedFiles, "Unused")]);
+    assert(!edge(linkedFiles, "Hub", "main2", false));
+
+    const auto shaders = root / "shaders";
+    std::string shaderMain = "int main() {}\n";
+    std::string shaderDeps = "obj: ../src/main.cpp";
+    for (const auto* ext : {"glsl", "vert", "frag", "metal", "hlsl", "wgsl"}) {
+        const std::string filename = std::string("effect_") + ext + "." + ext;
+        put(shaders / "src/shaders" / filename, "");
+        put(shaders / "build/shaders" / (filename + ".h"), "");
+        shaderMain += "#include \"shaders/" + filename + ".h\"\n";
+        shaderDeps += " shaders/" + filename + ".h";
+    }
+    put(shaders / "src/shaders/develop.glsl", "");
+    put(shaders / "src/shaders/develop.glsl.h", "");
+    put(shaders / "src/shaders/missing.glsl", "");
+    put(shaders / "src/shaders/fallback.glsl", "");
+    put(shaders / "src/other/effect_glsl.glsl", ""); // Path suffix wins over duplicate filename.
+    shaderMain += "#include \"shaders/develop.glsl.h\"\n#include \"shaders/missing.glsl.h\"\n#include \"fallback.glsl.h\"\n";
+    shaderDeps += " ../src/shaders/develop.glsl.h\n";
+    put(shaders / "src/main.cpp", shaderMain);
+    put(shaders / "build/CMakeFiles/App.dir/main.cpp.o.d", shaderDeps);
+    const auto shaderGraph = buildIncludeGraph(shaders, "build", "App");
+    assert(shaderGraph.unresolvedIncludes == 0 && shaderGraph.boxes.size() == 11);
+    const auto shaderOwnership = fileOwnership(shaderGraph, {});
+    for (int node = 0; node < int(shaderGraph.boxes.size()); ++node) {
+        const auto& shaderBox = shaderGraph.boxes[node];
+        assert(shaderOwnership.unreached[node] == (shaderBox.relPath == "src/other/effect_glsl.glsl"));
+        if (shaderBox.relPath == "src/shaders/develop.glsl.h") {
+            assert(shaderBox.name == "develop.glsl" && shaderBox.hasHeader);
+            assert(fileBoxBadge(shaderBox) == "glsl|h");
+        }
+        assert(shaderBox.relPath != "src/shaders/develop.glsl");
+    }
+    // An ambiguous filename remains unresolved, as does an ambiguous path suffix.
+    put(shaders / "src/shaders/clash.glsl", "");
+    put(shaders / "src/other/clash.glsl", "");
+    shaderMain += "#include \"clash.glsl.h\"\n";
+    put(shaders / "src/main.cpp", shaderMain);
+    assert(buildIncludeGraph(shaders, "build", "App").unresolvedIncludes == 1);
+    put(shaders / "src/other/shaders/missing.glsl", "");
+    assert(buildIncludeGraph(shaders, "build", "App").unresolvedIncludes == 2);
+
     const auto merging = root / "merging";
     const auto mergeBuild = merging / "build";
     const std::vector<std::pair<std::string, std::string>> mergeFiles = {
