@@ -179,6 +179,8 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         const int indices[] = {0, 1, 2, 3, 5};
         return row.byPhase[indices[state.phase]];
     };
+    // The table reads at the controls' size: long call paths fit and more rows show.
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * kControlScale);
     ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(8, 4));
     const float padding = ImGui::GetStyle().CellPadding.x * 2;
     float widths[5] = {};
@@ -276,6 +278,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         ImGui::PopID();
         ImGui::PopStyleColor(2);
         ImGui::PopStyleVar();
+        ImGui::PopFont();
         if (lastRun) ImGui::PopStyleVar();
         return;
     }
@@ -736,6 +739,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     ImGui::PopID();
     ImGui::PopStyleColor(2);
     ImGui::PopStyleVar();
+    ImGui::PopFont();
     if (lastRun) ImGui::PopStyleVar();
 }
 }
