@@ -157,7 +157,9 @@ public:
 
     Node() : instanceId_(internal::nextNodeInstanceId()) { internal::nodeCount()++; }
     virtual ~Node() {
+#if TC_PROFILER
         if (!profileRetired_) internal::retireProfileNode(instanceId_);
+#endif
         cancelAllAsyncTimers();  // stop + await any in-flight async callbacks
         for (auto& [t, m] : mods_) m->onDestroy();  // mod cleanup on node destruction
         internal::nodeCount()--;
@@ -884,7 +886,9 @@ private:
     // with its own subtree (pre-order: parents before children). Nodes and
     // mods already set up are skipped, so a subtree is never set up twice.
     void setupTree() {
+#if TC_PROFILER
         internal::ProfileScope profileScope(instanceId_, &typeid(*this), ProfilePhase::Setup);
+#endif
         setupOnce();
         forEachMod([](Mod* m) { setupMod(*m); });
         auto childrenSnapshot = children_;
@@ -948,7 +952,9 @@ private:
     // Recursively update self and child nodes
     void updateTree() {
         if (!isActive_) return;
+#if TC_PROFILER
         internal::ProfileScope profileScope(instanceId_, &typeid(*this), ProfilePhase::Update);
+#endif
 
         // Remove dead children before processing
         sweepDeadChildren();
@@ -1003,7 +1009,9 @@ private:
 
     // Recursively call cleanup() on this node and all descendants
     void cleanupTree() {
+#if TC_PROFILER
         internal::ProfileScope profileScope(instanceId_, &typeid(*this), ProfilePhase::Cleanup);
+#endif
         // Cleanup children first (depth-first, like destructors). Snapshot
         // because a child's cleanup() may reach back and mutate this node's
         // children_ (uncommon but legal — e.g. a child that unregisters
@@ -1035,14 +1043,18 @@ private:
         dead_ = true;
         steps.run("node cleanup hook", [&] { onCleanupStart(); });
         steps.run("node cleanup", [&] { cleanup(); });
+#if TC_PROFILER
         internal::retireProfileNode(instanceId_);
         profileRetired_ = true;
+#endif
     }
 
     // Recursively draw self and child nodes
     void drawTree() {
         if (!isActive_) return;
+#if TC_PROFILER
         internal::ProfileScope profileScope(instanceId_, &typeid(*this), ProfilePhase::Draw);
+#endif
 
         // Stamp the camera scope this node is being drawn under (pointer
         // compare first — steady state is one assignment skip per frame).
@@ -1676,7 +1688,9 @@ private:
     // tree are set up at once, with this context current.
     bool liveRoot_ = false;
     internal::WindowContext* liveContext_ = nullptr;
+#if TC_PROFILER
     bool profileRetired_ = false; // cleanupTree already recorded retirement.
+#endif
     std::atomic<bool> dead_{false};  // Marked for removal by destroy() (atomic: destroy() is thread-safe)
     std::string name_;            // Optional instance name (see getName())
     const uint64_t instanceId_;   // Per-process unique id, fixed at construction

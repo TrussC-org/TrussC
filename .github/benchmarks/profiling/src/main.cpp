@@ -2,7 +2,7 @@
 #include <chrono>
 #include <cerrno>
 #include <cmath>
-#ifdef TC_BENCH_PROFILE_API
+#if defined(TC_BENCH_PROFILE_API) && TC_PROFILER
 #include "tc/utils/internal/tcProfilerInternal.h"
 #endif
 #include <cstdio>
@@ -61,7 +61,7 @@ struct tcApp : App {
     std::shared_ptr<Boundary> finish;
     bool reported = false;
     double nextSummary = 60;
-#ifdef TC_BENCH_PROFILE_API
+#if defined(TC_BENCH_PROFILE_API) && TC_PROFILER
     void summary(const char* label) {
         const auto p = getProfile();
         const auto stats = internal::getProfileStats();
@@ -111,7 +111,7 @@ struct tcApp : App {
             auto replacement = std::make_shared<Spinner>(); particles[slot] = replacement;
             removeChild(finish); addChild(replacement); addChild(finish);
         }
-#ifdef TC_BENCH_PROFILE_API
+#if defined(TC_BENCH_PROFILE_API) && TC_PROFILER
         if (sampling && !quiet && elapsed >= nextSummary) {
             summary("periodic");
             nextSummary = elapsed + 60;
@@ -141,7 +141,7 @@ struct tcApp : App {
         // Keep final diagnostic aggregation out of the process overhead metrics.
         const double processCpu = static_cast<double>(std::clock() - cpuStart) / CLOCKS_PER_SEC;
         const double elapsed = std::chrono::duration<double>(Clock::now() - runStart).count();
-#ifdef TC_BENCH_PROFILE_API
+#if defined(TC_BENCH_PROFILE_API) && TC_PROFILER
         if (sampling) summary("final");
         stopProfiling();
 #endif
