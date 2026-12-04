@@ -86,6 +86,9 @@ elseif(UNIX)
     target_link_options(trusscli PRIVATE "$<$<CONFIG:MinSizeRel>:-s>")
 endif()
 
+# RunProfile and its asynchronous address symbolizer (src/*.cpp is also auto-discovered).
+target_sources(trusscli PRIVATE src/RunProfile.cpp src/AddressSymbolizer.cpp)
+
 # Keep Hub sources together while compiling them into the CLI target.
 file(GLOB hub_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/gui2/src/*.cpp")
 target_sources(trusscli PRIVATE ${hub_sources})

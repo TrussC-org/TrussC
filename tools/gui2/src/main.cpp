@@ -395,6 +395,7 @@ class HubApp : public App {
     bool consoleScrollbarDrag = false;
     ImVec2 consoleSize;
     std::mutex logMutex;
+    std::string pendingEcho; // Partial output line not yet echoed to the terminal log (logMutex).
     std::unique_ptr<projectOps::CancelHandle> cancel;
     std::future<std::string> openLog;
     std::future<projectOps::Result> operation; // Join before releasing its handle/log state.
@@ -529,7 +530,22 @@ class HubApp : public App {
 
     bool busy() const { return operation.valid() || dialogOpen; }
     void log(const std::string& message, projectOps::MessageKind kind = projectOps::MessageKind::Log) {
-        logNotice("TrussC Hub") << message;
+        // Build output arrives in fragments (progress dots, "50", "%"). Echo it to the terminal
+        // log one complete line at a time instead of one notice per fragment.
+        const bool output = kind == projectOps::MessageKind::Output || kind == projectOps::MessageKind::ErrorOutput;
+        std::vector<std::string> echo;
+        {
+            std::lock_guard<std::mutex> lock(logMutex);
+            if (output) pendingEcho += message;
+            else {
+                if (!pendingEcho.empty()) pendingEcho += "\n";
+                pendingEcho += message + "\n";
+            }
+            for (size_t end; (end = pendingEcho.find('\n')) != std::string::npos; pendingEcho.erase(0, end + 1)) {
+                if (end > 0) echo.push_back(pendingEcho.substr(0, end));
+            }
+        }
+        for (const auto& line : echo) logNotice("TrussC Hub") << line;
         std::lock_guard<std::mutex> lock(logMutex);
         if (clearInlineLog) {
             details.clear();

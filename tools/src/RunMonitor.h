@@ -1,6 +1,7 @@
 #pragma once
 #include <nlohmann/json.hpp>
 #include "RunProfile.h"
+#include "AddressSymbolizer.h"
 #include "ClassGraph.h"
 #include <atomic>
 #include <condition_variable>
@@ -83,6 +84,7 @@ private:
     std::atomic<bool> done_{false};
     std::thread worker_;
     MonitorSnapshot data_;
+    AddressSymbolizer symbolizer_;
     MemoryHistory memoryHistory_;
     FpsAverage fpsAverage_;
     int64_t pid_ = 0;

@@ -4,10 +4,37 @@
 #include <map>
 #include <filesystem>
 #include <string_view>
+#ifndef _WIN32
+#include <cstdlib>
+#include <cxxabi.h>
+#endif
 
 namespace projectOps {
 using Json = nlohmann::json;
 namespace {
+// The sampler demangles names, but compiler clones ("_ZN...E.cold.1", ".llvm.123") fail
+// there and arrive mangled. Retry without the clone suffix so they read and classify normally.
+std::string demangled(const std::string& name) {
+#ifdef _WIN32
+    return name;
+#else
+    const bool mangled = name.starts_with("_Z") || name.starts_with("__Z");
+    if (!mangled) return name;
+    std::string symbol = name.starts_with("__Z") ? name.substr(1) : name;
+    std::string suffix;
+    const auto dot = symbol.find('.');
+    if (dot != std::string::npos) {
+        suffix = " [" + symbol.substr(dot + 1) + "]";
+        symbol.resize(dot);
+    }
+    int status = 0;
+    char* text = abi::__cxa_demangle(symbol.c_str(), nullptr, nullptr, &status);
+    if (status != 0 || !text) return name;
+    std::string result = text;
+    std::free(text);
+    return result + suffix;
+#endif
+}
 std::optional<double> number(const Json& object, const char* key) {
     if (!object.is_object()) return {};
     const auto it = object.find(key);
@@ -40,7 +67,7 @@ ProfileRow row(const Json& value) {
     ProfileRow result;
     result.id = id(value);
     result.type = string(value, "type");
-    result.name = string(value, "name");
+    result.name = demangled(string(value, "name"));
     result.module = string(value, "module");
     result.address = string(value, "address");
     result.self = number(value, "samples");
@@ -241,7 +268,7 @@ double idleSamples(const ProfileView& profile) {
     return (std::min)(idle, profile.unattributed.value_or(0));
 }
 ProfileSource profileSource(const ProfileRow& row, const std::string& executable) {
-    if (!row.module.empty() && std::filesystem::path(row.module).filename() != std::filesystem::path(executable).filename())
+    if (!row.stub && !row.name.starts_with("[stub] ") && !row.module.empty() && std::filesystem::path(row.module).filename() != std::filesystem::path(executable).filename())
         return ProfileSource::system;
     // Classify the display name: template functions demangle with a leading return type
     // ("void trussc::Node::forEach<...>(...)"), which shortFunctionName removes.
@@ -255,7 +282,7 @@ ProfileSource profileSource(const ProfileRow& row, const std::string& executable
     for (const auto* prefix : {"std::", "__cxx", "nlohmann::", "fmt::", "boost::", "__gnu_cxx::",
                               "operator new", "operator delete", "_malloc", "malloc", "free", "memcpy", "memmove", "memset"})
         if (name.starts_with(prefix)) return ProfileSource::library;
-    return ProfileSource::app;
+    return row.stub || row.name.starts_with("[stub] ") ? ProfileSource::system : ProfileSource::app;
 }
 std::string classQualifier(const std::string& name) {
     // Share the template, return type, operator and lambda parsing used by display names.
@@ -276,14 +303,16 @@ std::vector<ProfileRow> foldStubs(std::vector<ProfileRow> functions, const std::
         size_t target = functions.size();
         for (size_t j = 0; j < functions.size(); ++j) {
             if (i == j || merged[j] || functions[j].name != name) continue;
-            // Executables have no suffix on macOS/Linux and .exe on Windows.
-            // Never merge unrelated shared-library implementations of the same symbol.
-            const std::filesystem::path module(functions[j].module);
-            const bool appModule = !executable.empty()
-                ? module.filename() == std::filesystem::path(executable).filename()
-                : (module.extension().empty() || module.extension() == ".exe") && functions[j].module.find(".framework/") == std::string::npos;
-            if (functions[j].module != stub.module && !appModule) continue;
-            if (target == functions.size() || functions[j].module == stub.module) target = j;
+            // Prefer the same image, then an imported implementation, then the executable.
+            const auto rank = [&](size_t index) {
+                if (functions[index].module == stub.module) return 0;
+                const std::filesystem::path candidate(functions[index].module);
+                const bool app = !executable.empty()
+                    ? candidate.filename() == std::filesystem::path(executable).filename()
+                    : (candidate.extension().empty() || candidate.extension() == ".exe") && functions[index].module.find(".framework/") == std::string::npos;
+                return app ? 2 : 1;
+            };
+            if (target == functions.size() || rank(j) < rank(target)) target = j;
             if (functions[j].module == stub.module) break;
         }
         if (target != functions.size()) {

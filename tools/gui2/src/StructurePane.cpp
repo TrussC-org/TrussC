@@ -139,7 +139,9 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     ImGui::SameLine((std::max)(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x - fitWidth));
     if (button("structure.fit")) { state.fit = true; state.fitAll = true; }
     const bool inheritance = monitor && graph.inheritanceAvailable;
-    ImGui::TextDisabled("%s", text(classes ? (monitor && !inheritance && monitor->classGraphRevision ? "structure.inheritance" : "structure.class_caption") : "structure.file_caption"));
+    // Files has no caption line: the picture explains itself. Only an actionable stale warning shows.
+    if (classes) ImGui::TextDisabled("%s", text(monitor && !inheritance && monitor->classGraphRevision ? "structure.inheritance" : "structure.class_caption"));
+    else if (files.possiblyStale) ImGui::TextColored(theme().palette.warningText, "%s", text("structure.stale_line"));
     std::vector<int> ownerFrame(files.boxes.size(), -1);
     std::vector<bool> collapsed(ownership.frames.size(), false);
     for (int i = 0; i < static_cast<int>(ownership.frames.size()); ++i) {
@@ -147,29 +149,8 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         ownerFrame[owner] = i;
         collapsed[i] = state.collapsedFileAreas.count(files.boxes[owner].relPath) > 0;
     }
-    if (!ownership.frames.empty()) {
-        ImGui::SameLine(0, 0);
-        ImGui::TextDisabled(" · %d %s", static_cast<int>(ownership.frames.size()), text(ownership.frames.size() == 1 ? "structure.area" : "structure.areas"));
-    }
     const auto shortcuts = classes ? std::vector<bool>{} : shortcutFileEdges(files, common);
-    const int shortcutCount = state.allLinks ? 0 : static_cast<int>(std::count(shortcuts.begin(), shortcuts.end(), true));
     const int commonCount = static_cast<int>(std::count(common.begin(), common.end(), true));
-    if (commonCount > 0) {
-        ImGui::SameLine(0, 0);
-        ImGui::TextDisabled(" · %d %s", commonCount, text(commonCount == 1 ? "structure.shared_file" : "structure.shared_files"));
-    }
-    if (shortcutCount > 0) {
-        ImGui::SameLine(0, 0);
-        ImGui::TextDisabled(" · %d %s", shortcutCount, text(shortcutCount == 1 ? "structure.shortcut_link" : "structure.shortcut_links"));
-    }
-    if (!classes && files.possiblyStale) {
-        ImGui::SameLine(0, 0);
-        ImGui::TextColored(theme().palette.warningText, "%s", text("structure.stale"));
-    }
-    if (!classes && files.unresolvedIncludes > 0) {
-        ImGui::SameLine(0, 0);
-        ImGui::TextDisabled(text(files.unresolvedIncludes == 1 ? "structure.unresolved_one" : "structure.unresolved"), files.unresolvedIncludes);
-    }
     if (classes && !state.selected.empty() && monitor) {
         std::string chain = state.selected;
         auto current = std::find_if(graph.nodes.begin(), graph.nodes.end(), [&](const ClassNode& n) { return n.type == state.selected; });
@@ -188,8 +169,6 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         ImGui::SameLine();
         if (button("structure.show_profiler")) showProfiler(state.selected);
     }
-    const ImVec2 captionEnd(ImGui::GetItemRectMax().x, ImGui::GetItemRectMin().y);
-    auto* captionDraw = ImGui::GetWindowDrawList();
     ImGui::BeginChild("##structure-canvas", ImVec2(0, 0), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     if (classes && (!monitor || (monitor->classGraphRevision == 0 && !monitor->classGraphUnsupported))) {
         centeredState("structure.no_app");
@@ -423,10 +402,6 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         for (const auto& edge : files.edges) if (edge.fromHeader) headerEdges.emplace_back(edge.from, edge.to);
         areas = layoutFileAreas(sizes, areaEdges, ownership, common, collapsed, ImGui::GetFontSize() * theme().shape.captionScale, headerEdges);
         layout = areas.graph;
-        if (!areas.cycles.empty()) {
-            const std::string cycleCaption = " · " + std::to_string(areas.cycles.size()) + " " + text(areas.cycles.size() == 1 ? "structure.cycle" : "structure.cycles");
-            captionDraw->AddText(captionEnd, ImGui::GetColorU32(theme().palette.textDim), cycleCaption.c_str());
-        }
         for (int i = 0; i < static_cast<int>(boxes.size()); ++i) visible[i] = areas.representative[i] == i;
         std::map<std::pair<int, int>, std::pair<bool, bool>> routed;
         for (size_t i = 0; i < edges.size(); ++i) {

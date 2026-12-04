@@ -887,6 +887,6 @@ int main() {
                             "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "core/include"),
                             "-I", str(ROOT / "tools/src"), str(source), str(patched),
                             *[str(ROOT / ("tools/src/" + name + ".cpp")) for name in
-                              ("RunProfile", "ClassGraph", "IncludeGraph", "IncludeGraphMonitor", "GraphLayout")],
+                              ("RunProfile", "AddressSymbolizer", "ProcessCapture", "ClassGraph", "IncludeGraph", "IncludeGraphMonitor", "GraphLayout")],
                             "-o", str(driver)], check=True)
             subprocess.run([str(driver)], check=True)

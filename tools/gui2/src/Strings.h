@@ -122,6 +122,7 @@ inline const char* text(const std::string& id) {
         {"structure.class_caption", "Base classes above, derived below"},
         {"structure.file_caption", "Files on top include the ones below"},
         {"structure.stale", " · may be out of date, rebuild to refresh"},
+        {"structure.stale_line", "May be out of date, rebuild to refresh"},
         {"structure.unresolved_one", " · %d include not resolved"},
         {"structure.unresolved", " · %d includes not resolved"},
         {"structure.no_app", "Run the app to see its classes"},

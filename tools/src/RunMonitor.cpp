@@ -295,6 +295,22 @@ void RunMonitor::poll() {
         requested_ = false;
         const auto now = std::chrono::steady_clock::now();
         const double time = std::chrono::duration<double>(now - started).count();
+        // Resolve pending names even after sampling stops. File checks and lookups
+        // happen outside dataMutex_ so snapshot() on the UI thread stays quick.
+        ProfileView pendingProfile;
+        unsigned pendingRevision;
+        {
+            std::lock_guard dataLock(dataMutex_);
+            pendingProfile = data_.profile;
+            pendingRevision = data_.profileRevision;
+        }
+        if (symbolizeProfile(pendingProfile, symbolizer_)) {
+            std::lock_guard dataLock(dataMutex_);
+            if (data_.profileRevision == pendingRevision) {
+                data_.profile = std::move(pendingProfile);
+                ++data_.profileRevision;
+            }
+        }
         if (now >= nextMemoryRead) {
             auto available = availablePhysicalMB();
             std::lock_guard lock(dataMutex_);
@@ -379,6 +395,7 @@ void RunMonitor::poll() {
                     bool toolError = false;
                     const auto response = call("tc_get_profile", args, &toolError);
                     auto profile = parseProfile(response);
+                    symbolizeProfile(profile, symbolizer_);
                     if (action == "start" && response.is_object()) {
                         tree = parseNodeTree(call("tc_get_node_tree", {{"depth", -1}}));
                         lastTree = now;
