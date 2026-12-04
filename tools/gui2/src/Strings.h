@@ -93,7 +93,7 @@ inline const char* text(const std::string& id) {
         {"structure.classes", "Classes"},
         {"structure.files", "Files"},
         {"structure.fit", "Fit"},
-        {"structure.show_framework", "TrussC classes"},
+        {"structure.show_framework", "Core"},
         {"structure.expand_all", "Expand all"},
         {"structure.collapse_all", "Collapse all"},
         {"structure.class_caption", "Base classes above, derived below"},
