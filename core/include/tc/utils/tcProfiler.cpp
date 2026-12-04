@@ -179,8 +179,9 @@ void dropProfileLinkRegister(ProfileSample& sample, const ProfileStack& stack, c
 }
 
 void expireProfileSamples(std::deque<ProfileSample>& samples, double cutoff) {
-    // A retirement can arrive before the worker appends an earlier capture.
-    std::erase_if(samples, [=](const auto& sample) { return sample.time < cutoff; });
+    // A retirement can precede an earlier capture; briefly retaining it is harmless:
+    // aggregation filters capture times, and stale retirements only mark already-dead IDs.
+    while (!samples.empty() && samples.front().time < cutoff) samples.pop_front();
 }
 
 Profile aggregateProfile(const std::deque<ProfileSample>& samples, const ProfileSymbols& symbols, double begin, double end) {

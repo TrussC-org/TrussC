@@ -481,6 +481,36 @@ void cachingAndOrder() {
     check(out.nodes[0].id == 9 && out.nodes[0].samples == 2 && out.classes[0].type == "Z" && out.classes[0].samples == 2,
           "nodes and classes sort by samples descending");
 }
+void expiry() {
+    ProfileSample death; death.time = 6; death.id = 42; death.retired = true;
+    auto earlier = sample(5.9, 42, "Particle", ProfilePhase::Update);
+    earlier.truncated = true;
+    auto staleDeath = death; staleDeath.time = 5.9; staleDeath.id = 7;
+    ProfileSample dropped; dropped.time = 6.2; dropped.dropped = true;
+    auto staleDropped = dropped; staleDropped.time = 5.9;
+    std::deque<ProfileSample> entries{
+        sample(1, 42, "Particle", ProfilePhase::Setup), death, earlier, staleDeath, staleDropped,
+        sample(6.1, 43, "Emitter", ProfilePhase::Draw), dropped,
+        sample(7, 43, "Emitter", ProfilePhase::Update)};
+    expireProfileSamples(entries, 6);
+    check(entries.size() == 7 && entries.front().retired && entries.front().time == 6,
+          "front expiry removes expired samples and retains the exact cutoff");
+    check(entries[1].time == 5.9 && entries[2].retired && entries[3].dropped,
+          "expiry stops at the first non-expired record, retaining older records behind it");
+    const auto result = aggregateProfile(entries, symbols, 6, 6.5);
+    check(result.samples == 1 && result.dropped == 1 && result.truncated == 0,
+          "out-of-order retention gives full-scan quality counts for the query window");
+    check(result.functions.size() == 2 && result.functions[0].self == 1 && result.functions[0].total == 1 &&
+          result.functions[1].self == 0 && result.functions[1].total == 1 &&
+          result.edges.size() == 2 && result.edges[0].samples == 1 && result.edges[1].samples == 1,
+          "out-of-order captures do not inflate function or edge counts");
+    check(result.nodes.size() == 1 && result.nodes[0].id == 43 && result.nodes[0].alive &&
+          result.nodes[0].samples == 1 && result.classes.size() == 1 &&
+          result.classes[0].type == "Emitter" && result.classes[0].instances == 1 && result.classes[0].samples == 1 &&
+          result.nodes[0].byPhase[static_cast<size_t>(ProfilePhase::Draw)] == 1 &&
+          result.classes[0].byPhase[static_cast<size_t>(ProfilePhase::Draw)] == 1,
+          "stale captures and retirements leave the expected full-scan node and class counts");
+}
 void aggregation() {
     std::deque<ProfileSample> entries{
         sample(1, 0, "Particle", ProfilePhase::Setup),
@@ -506,7 +536,7 @@ void aggregation() {
           result.nodes[1].byPhase[static_cast<size_t>(ProfilePhase::Event)] == 1 &&
           result.classes[1].byPhase[static_cast<size_t>(ProfilePhase::Cleanup)] == 1, "per-phase counts");
     ProfileSample death; death.time = 8; death.id = 42; death.retired = true;
-    entries.push_front(death); // Simulates main-thread retirement preceding pending worker append.
+    entries.push_back(death);
     result = aggregateProfile(entries, symbols, 0, 7);
     check(result.nodes.size() == 2 && result.classes[0].samples == 4 && result.classes[0].instances == 2,
           "dead instance folds into class even when death is outside selected subwindow");
@@ -514,6 +544,8 @@ void aggregation() {
     check(result.samples == 3 && result.nodes.size() == 1 && result.classes[1].samples == 1,
           "trailing query selects samples without reviving dead instances");
     expireProfileSamples(entries, 6);
+    check(entries.size() == 3 && entries.front().time == 6,
+          "window expiry removes the expired prefix before aggregation");
     result = aggregateProfile(entries, symbols, 6, 9);
     check(result.samples == 1 && result.dropped == 1 && result.nodes.empty() && result.classes.empty(),
           "window expiry removes instance and class rows at exact synthetic times");
@@ -540,6 +572,7 @@ TC_CORE_TEST_MAIN() {
     callEdges();
     mcpTool();
     cachingAndOrder();
+    expiry();
     aggregation();
 #if !defined(__APPLE__) || defined(__EMSCRIPTEN__)
     check(!startProfiling() && !startProfiling(200, 10) && !isProfiling(), "unsupported platform returns false repeatedly");
