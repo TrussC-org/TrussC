@@ -12,6 +12,13 @@
 
 namespace trussc::internal { bool checkGuestProfileScope(const ProfileScope*); }
 
+#if defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))
+#include <pthread.h>
+#define TC_TEST_MACH_PROFILER 1
+#else
+#define TC_TEST_MACH_PROFILER 0
+#endif
+
 #if (defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) && (defined(__aarch64__) || defined(__x86_64__)))
 #define TC_TEST_LINUX_PROFILER 1
 #include <cerrno>
@@ -1307,6 +1314,41 @@ void linuxCapture() {
     stopProfiling();
 }
 #endif
+
+#if TC_TEST_MACH_PROFILER
+std::atomic<bool> machResolveOnSampler{false}, machResolveStoreAvailable{false};
+void observeColdMachResolve() {
+    machResolveOnSampler.store(!pthread_main_np());
+    // Joining a store reader deadlocks if cold resolution holds the store mutex.
+    // The test runner's process timeout catches that regression.
+    std::thread reader([] {
+        (void)getProfile();
+        (void)getProfileStats();
+        machResolveStoreAvailable.store(true);
+    });
+    reader.join();
+}
+void machResolution() {
+    ProfileScope scope(123, &typeid(DispatchChild), ProfilePhase::Update);
+    profileMachBeforeResolveForTest.store(observeColdMachResolve);
+    const bool started = startProfiling(500, 10);
+    check(started, "Mach real capture starts for cold-resolution rendezvous");
+    if (started) {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while (getProfile().nodes.empty() && std::chrono::steady_clock::now() < deadline)
+            std::this_thread::yield();
+        const auto profile = getProfile();
+        check(profile.samples > 0 && !profile.functions.empty() && !profile.nodes.empty() &&
+              profile.nodes[0].id == 123 && profile.nodes[0].type == "(anonymous namespace)::DispatchChild",
+            "Mach capture publishes resolved frames and demangled RTTI");
+        check(getProfileStats().symbolBytes > 0, "Mach capture publishes symbol storage bytes");
+    }
+    stopProfiling();
+    profileMachBeforeResolveForTest.store(nullptr);
+    check(machResolveOnSampler.load() && machResolveStoreAvailable.load(),
+        "cold Mach resolution runs on the sampler while another thread can read the profile store and stats");
+}
+#endif
 } // namespace
 
 TC_CORE_TEST_MAIN() {
@@ -1337,6 +1379,9 @@ TC_CORE_TEST_MAIN() {
     elfSymbols();
     elfGuests();
     linuxCapture();
+#endif
+#if TC_TEST_MACH_PROFILER
+    machResolution();
 #endif
 #if !(defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))) && !TC_TEST_LINUX_PROFILER
     check(!startProfiling() && !startProfiling(200, 10) && !isProfiling(), "unsupported platform returns false repeatedly");

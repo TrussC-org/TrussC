@@ -10,6 +10,9 @@
 #include <unordered_set>
 #include <limits>
 #include <span>
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
 
 namespace trussc::internal {
 
@@ -103,6 +106,15 @@ std::vector<uintptr_t> parseProfileElfStarts(std::span<const uint8_t> bytes, uin
 const ProfileElfSymbol* findProfileElfSymbol(const ProfileElfImage& image, uintptr_t lookup);
 #endif
 
+#if defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))
+struct ProfileMachImage {
+    uintptr_t textBegin = 0, textEnd = 0;
+    std::vector<uintptr_t> starts;
+};
+// One-shot cold-lookup hook for deterministic sampler/store-lock tests.
+extern std::atomic<void(*)()> profileMachBeforeResolveForTest;
+#endif
+
 // Session-owned symbol tables. Only cache misses resolve names after resume.
 // Samples retain indices instead of copying strings for every captured frame.
 struct ProfileSymbols {
@@ -115,6 +127,9 @@ struct ProfileSymbols {
     (defined(__x86_64__) || defined(__aarch64__))
     // First mapped PT_LOAD address distinguishes concurrently retained guests.
     std::unordered_map<uintptr_t, ProfileElfImage> elfImages;
+#endif
+#if defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))
+    std::unordered_map<uintptr_t, ProfileMachImage> machImages;
 #endif
 
     template<class Resolve>
