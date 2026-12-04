@@ -249,10 +249,71 @@ FileAreaLayout layoutFileAreas(const std::vector<Size>& sizes,
             if (a >= 0 && b >= 0 && a != b) uniqueEdges.emplace(a, b);
         }
         const std::vector<std::pair<int, int>> unitEdges(uniqueEdges.begin(), uniqueEdges.end());
-        const auto layout = layoutLayered(unitSizes, unitEdges, 44, 12, true);
+        // Condense cycles in this container before layering its units.
+        const int unitCount = static_cast<int>(units.size());
+        std::vector<std::vector<int>> children(unitCount), components;
+        for (const auto& [a, b] : unitEdges) children[a].push_back(b);
+        std::vector<int> index(unitCount, -1), low(unitCount), component(unitCount, -1), stack;
+        std::vector<bool> active(unitCount, false);
+        int nextIndex = 0;
+        std::function<void(int)> visit = [&](int node) {
+            index[node] = nextIndex;
+            low[node] = nextIndex;
+            ++nextIndex;
+            stack.push_back(node);
+            active[node] = true;
+            for (int child : children[node]) {
+                if (index[child] < 0) {
+                    visit(child);
+                    low[node] = std::min(low[node], low[child]);
+                } else if (active[child]) low[node] = std::min(low[node], index[child]);
+            }
+            if (low[node] != index[node]) return;
+            components.emplace_back();
+            while (!stack.empty()) {
+                const int member = stack.back();
+                stack.pop_back();
+                active[member] = false;
+                component[member] = static_cast<int>(components.size()) - 1;
+                components.back().push_back(member);
+                if (member == node) break;
+            }
+        };
+        for (int node = 0; node < unitCount; ++node) {
+            if (index[node] < 0) visit(node);
+        }
+        std::vector<Size> groupSizes;
+        std::vector<GraphRect> localRects(unitCount);
+        for (auto& members : components) {
+            std::sort(members.begin(), members.end(), [&](int a, int b) {
+                if (unitSizes[a].key != unitSizes[b].key) return unitSizes[a].key < unitSizes[b].key;
+                return a < b;
+            });
+            if (members.size() == 1) {
+                const int node = members.front();
+                groupSizes.push_back(unitSizes[node]);
+                localRects[node] = {0, 0, unitSizes[node].w, unitSizes[node].h};
+                continue;
+            }
+            float x = 8;
+            float height = 0;
+            for (int node : members) {
+                localRects[node] = {x, 24, unitSizes[node].w, unitSizes[node].h};
+                x += unitSizes[node].w + 12;
+                height = std::max(height, unitSizes[node].h);
+            }
+            groupSizes.push_back({x - 12 + 8, height + 32, unitSizes[members.front()].key});
+        }
+        std::set<std::pair<int, int>> groupEdges;
+        for (const auto& [a, b] : unitEdges) {
+            if (component[a] != component[b]) groupEdges.emplace(component[a], component[b]);
+        }
+        const auto layout = layoutLayered(groupSizes, {groupEdges.begin(), groupEdges.end()}, 44, 12, true);
         const float padding = scope < 0 ? 0 : 10;
         for (size_t i = 0; i < units.size(); ++i) {
-            auto rect = layout.boxes[i];
+            auto rect = localRects[i];
+            rect.x += layout.boxes[component[i]].x;
+            rect.y += layout.boxes[component[i]].y;
             rect.x += padding;
             rect.y += padding;
             if (units[i].box >= 0) result.graph.boxes[units[i].box] = rect;
@@ -262,6 +323,17 @@ FileAreaLayout layoutFileAreas(const std::vector<Size>& sizes,
                     result.graph.boxes[node].x += rect.x;
                     result.graph.boxes[node].y += rect.y;
                 }
+                for (auto& cycle : result.cycles) {
+                    int ancestor = cycle.scope;
+                    while (ancestor >= 0 && ancestor != child) ancestor = ownership.frames[ancestor].parent;
+                    if (ancestor != child) continue;
+                    cycle.rect.x += rect.x;
+                    cycle.rect.y += rect.y;
+                    for (auto& unit : cycle.units) {
+                        unit.rect.x += rect.x;
+                        unit.rect.y += rect.y;
+                    }
+                }
                 for (int nested = 0; nested < frameCount; ++nested) {
                     int ancestor = nested;
                     while (ancestor >= 0 && ancestor != child) ancestor = ownership.frames[ancestor].parent;
@@ -270,6 +342,24 @@ FileAreaLayout layoutFileAreas(const std::vector<Size>& sizes,
                     result.frames[nested].y += rect.y;
                 }
             }
+        }
+        for (size_t group = 0; group < components.size(); ++group) {
+            if (components[group].size() < 2) continue;
+            FileCycle cycle;
+            cycle.scope = scope;
+            cycle.rect = layout.boxes[group];
+            cycle.rect.x += padding;
+            cycle.rect.y += padding;
+            for (int node : components[group]) {
+                FileCycleUnit unit;
+                unit.rect = localRects[node];
+                unit.rect.x += cycle.rect.x;
+                unit.rect.y += cycle.rect.y;
+                if (units[node].box >= 0) unit.members.push_back(units[node].box);
+                else unit.members = ownership.frames[units[node].frame].members;
+                cycle.units.push_back(std::move(unit));
+            }
+            result.cycles.push_back(std::move(cycle));
         }
         Size size = {layout.size.w + padding * 2, layout.size.h + padding * 2, ""};
         if (scope >= 0) {

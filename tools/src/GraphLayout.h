@@ -17,11 +17,21 @@ struct GraphLayout {
 };
 GraphLayout layoutLayered(const std::vector<Size>& boxSizes,
     const std::vector<std::pair<int, int>>& edges, float layerGap, float siblingGap, bool wrapLeaves = false);
+struct FileCycleUnit {
+    GraphRect rect;
+    std::vector<int> members;
+};
+struct FileCycle {
+    GraphRect rect;
+    int scope = -1; // Containing ownership frame, or the top level.
+    std::vector<FileCycleUnit> units;
+};
 struct FileAreaLayout {
     GraphLayout graph;
     std::vector<GraphRect> frames;
     std::vector<bool> frameVisible;
     std::vector<int> representative;
+    std::vector<FileCycle> cycles;
 };
 // Sizes and ownership use the original file indices; common boxes are placed on the shelf by the caller.
 FileAreaLayout layoutFileAreas(const std::vector<Size>& sizes,

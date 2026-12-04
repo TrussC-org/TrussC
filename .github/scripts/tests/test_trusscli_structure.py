@@ -249,6 +249,64 @@ int main(int argc, char** argv) {
     };
     for (size_t i = 0; i < areas.frames.size(); ++i) assert(equalRect(areas.frames[i], areasAgain.frames[i]));
     for (size_t i = 0; i < areas.graph.boxes.size(); ++i) assert(equalRect(areas.graph.boxes[i], areasAgain.graph.boxes[i]));
+    const std::vector<Size> cycleSizes = {{100, 28, "parent"}, {100, 28, "C"},
+        {100, 28, "A"}, {100, 28, "B"}, {100, 28, "child"}};
+    const std::vector<std::pair<int, int>> cycleEdges = {{0, 1}, {1, 2}, {2, 3}, {3, 1}, {2, 4}};
+    FileOwnership cycleOwnership;
+    cycleOwnership.frame.assign(5, -1);
+    auto checkCycle = [&](const FileAreaLayout& cycleLayout) {
+        assert(cycleLayout.cycles.size() == 1);
+        const auto& boxes = cycleLayout.graph.boxes;
+        const auto& rect = cycleLayout.cycles[0].rect;
+        assert(boxes[1].y == boxes[2].y && boxes[2].y == boxes[3].y);
+        assert(boxes[0].y + boxes[0].h < rect.y);
+        assert(boxes[4].y > rect.y + rect.h);
+        assert(boxes[2].x < boxes[3].x && boxes[3].x < boxes[1].x);
+        for (int node : {1, 2, 3}) {
+            assert(boxes[node].x >= rect.x + 8 && boxes[node].y == rect.y + 24);
+            assert(boxes[node].x + boxes[node].w <= rect.x + rect.w - 8);
+        }
+    };
+    checkCycle(layoutFileAreas(cycleSizes, cycleEdges, cycleOwnership, {}, {}));
+    cycleOwnership.frame.assign(5, 0);
+    cycleOwnership.frames = {{0, -1, {0, 1, 2, 3, 4}}};
+    const auto innerCycle = layoutFileAreas(cycleSizes, cycleEdges, cycleOwnership, {}, {});
+    checkCycle(innerCycle);
+    assert(contains(innerCycle.frames[0], innerCycle.cycles[0].rect));
+    // Moving a frame also moves its enclosed cycle and arc endpoints.
+    const std::vector<Size> nestedCycleSizes = {{100, 28, "root"}, {100, 28, "owner"},
+        {100, 28, "A"}, {100, 28, "B"}, {100, 28, "C"}, {100, 28, "leaf"}};
+    const std::vector<std::pair<int, int>> nestedCycleEdges = {{0, 1}, {1, 2}, {2, 3}, {3, 4}, {4, 2}, {4, 5}};
+    FileOwnership nestedCycleOwnership;
+    nestedCycleOwnership.frame = {-1, 0, 0, 0, 0, 0};
+    nestedCycleOwnership.frames = {{1, -1, {1, 2, 3, 4, 5}}};
+    const auto nestedCycle = layoutFileAreas(nestedCycleSizes, nestedCycleEdges, nestedCycleOwnership, {}, {});
+    assert(nestedCycle.cycles.size() == 1);
+    assert(contains(nestedCycle.frames[0], nestedCycle.cycles[0].rect));
+    for (const auto& unit : nestedCycle.cycles[0].units) {
+        assert(equalRect(unit.rect, nestedCycle.graph.boxes[unit.members.front()]));
+    }
+    // A child frame participates in its container's SCC as a single unit.
+    cycleOwnership.frame = {-1, 0, -1, -1, 0};
+    cycleOwnership.frames = {{1, -1, {1, 4}}};
+    const auto framedCycle = layoutFileAreas(cycleSizes, cycleEdges, cycleOwnership, {}, {});
+    assert(framedCycle.cycles.size() == 1 && framedCycle.frameVisible[0]);
+    const auto& groupRect = framedCycle.cycles[0].rect;
+    const auto& frameRect = framedCycle.frames[0];
+    assert(frameRect.x >= groupRect.x + 8 && frameRect.y == groupRect.y + 24);
+    assert(frameRect.x + frameRect.w <= groupRect.x + groupRect.w - 8);
+    assert(frameRect.y + frameRect.h <= groupRect.y + groupRect.h - 8);
+    auto checkSameCycle = [&](const FileAreaLayout& other) {
+        assert(equalRect(groupRect, other.cycles[0].rect));
+        assert(equalRect(frameRect, other.frames[0]));
+        for (size_t i = 0; i < cycleSizes.size(); ++i) {
+            assert(equalRect(framedCycle.graph.boxes[i], other.graph.boxes[i]));
+        }
+    };
+    checkSameCycle(layoutFileAreas(cycleSizes, cycleEdges, cycleOwnership, {}, {}));
+    auto shuffledCycleEdges = cycleEdges;
+    std::reverse(shuffledCycleEdges.begin(), shuffledCycleEdges.end());
+    checkSameCycle(layoutFileAreas(cycleSizes, shuffledCycleEdges, cycleOwnership, {}, {}));
     for (int mask = 0; mask < 8; ++mask) {
         std::vector<bool> collapsedAreas = {bool(mask & 1), bool(mask & 2), bool(mask & 4)};
         const auto collapsedLayout = layoutFileAreas(areaSizes, areaEdges, ownership, ownedCommon, collapsedAreas);

@@ -47,6 +47,32 @@ void dashedLine(ImDrawList* draw, ImVec2 a, ImVec2 b, ImU32 color) {
         draw->AddLine(ImVec2(a.x + dx * t / length, a.y + dy * t / length), ImVec2(a.x + dx * end / length, a.y + dy * end / length), color);
     }
 }
+void dashedRoundedRect(ImDrawList* draw, ImVec2 a, ImVec2 b, float radius, ImU32 color) {
+    draw->PathRect(a, b, radius);
+    const std::vector<ImVec2> path(draw->_Path.Data, draw->_Path.Data + draw->_Path.Size);
+    draw->PathClear();
+    float distance = 0;
+    for (size_t i = 0; i < path.size(); ++i) {
+        const auto start = path[i];
+        const auto end = path[(i + 1) % path.size()];
+        const float dx = end.x - start.x;
+        const float dy = end.y - start.y;
+        const float length = std::sqrt(dx * dx + dy * dy);
+        float offset = 0;
+        while (offset < length) {
+            const float phase = std::fmod(distance, 8.0f);
+            const float step = (std::min)(length - offset, (phase < 4 ? 4 : 8) - phase);
+            if (phase < 4) {
+                draw->AddLine(ImVec2(start.x + dx * offset / length, start.y + dy * offset / length),
+                    ImVec2(start.x + dx * (offset + step) / length, start.y + dy * (offset + step) / length), color);
+            }
+            offset += step;
+            distance += step;
+        }
+    }
+    draw->PathClear();
+}
+
 }
 void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot* monitor,
     const projectOps::IncludeGraph& files, bool hasBuild,
@@ -135,6 +161,8 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         ImGui::SameLine();
         if (button("structure.show_profiler")) showProfiler(state.selected);
     }
+    const ImVec2 captionEnd(ImGui::GetItemRectMax().x, ImGui::GetItemRectMin().y);
+    auto* captionDraw = ImGui::GetWindowDrawList();
     ImGui::BeginChild("##structure-canvas", ImVec2(0, 0), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     if (classes && (!monitor || (monitor->classGraphRevision == 0 && !monitor->classGraphUnsupported))) {
         centeredState("structure.no_app");
@@ -338,6 +366,10 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         for (size_t i = 0; i < edges.size(); ++i) if (!hiddenShortcuts[i]) areaEdges.push_back(edges[i]);
         areas = layoutFileAreas(sizes, areaEdges, ownership, common, collapsed);
         layout = areas.graph;
+        if (!areas.cycles.empty()) {
+            const std::string cycleCaption = " · " + std::to_string(areas.cycles.size()) + " cycles";
+            captionDraw->AddText(captionEnd, ImGui::GetColorU32(theme().palette.textDim), cycleCaption.c_str());
+        }
         for (int i = 0; i < static_cast<int>(boxes.size()); ++i) visible[i] = areas.representative[i] == i;
         std::map<std::pair<int, int>, std::pair<bool, bool>> routed;
         for (size_t i = 0; i < edges.size(); ++i) {
@@ -442,7 +474,13 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     std::set<int> lit;
     if (focus >= 0) {
         lit.insert(focus);
-        for (int direction = 0; direction < 2 && !boxes[focus].common; ++direction) {
+        if (!classes) {
+            for (const auto& [from, to] : edges) {
+                if (from == focus) lit.insert(to);
+                if (to == focus) lit.insert(from);
+            }
+        }
+        for (int direction = 0; classes && direction < 2 && !boxes[focus].common; ++direction) {
             std::vector<int> pending{focus};
             std::set<int> seen{focus};
             while (!pending.empty()) {
@@ -482,11 +520,20 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             const auto a = position(rect.x, rect.y);
             const auto b = position(rect.x + rect.w, rect.y + rect.h);
             const auto& palette = theme().palette;
+            const float opacity = focus >= 0 ? .35f : 1.0f;
             // Translucent nested fills let the accent tint stack.
-            if (depth == 0) draw->AddRectFilled(a, b, ImGui::GetColorU32(palette.card), 8 * state.zoom);
-            draw->AddRectFilled(a, b, ImGui::GetColorU32(faded(palette.accent, .04f)), 8 * state.zoom);
-            draw->AddRect(a, b, ImGui::GetColorU32(hoveredFrame == i ? palette.accent : palette.divider), 8 * state.zoom);
+            if (depth == 0) draw->AddRectFilled(a, b, ImGui::GetColorU32(faded(palette.card, opacity)), 8 * state.zoom);
+            draw->AddRectFilled(a, b, ImGui::GetColorU32(faded(palette.accent, .04f * opacity)), 8 * state.zoom);
+            draw->AddRect(a, b, ImGui::GetColorU32(faded(hoveredFrame == i ? palette.accent : palette.divider, opacity)), 8 * state.zoom);
         }
+    }
+    for (const auto& cycle : areas.cycles) {
+        const auto& rect = cycle.rect;
+        const float opacity = focus >= 0 ? .35f : 1.0f;
+        dashedRoundedRect(draw, position(rect.x, rect.y), position(rect.x + rect.w, rect.y + rect.h),
+            8 * state.zoom, ImGui::GetColorU32(faded(theme().palette.warning, .6f * opacity)));
+        draw->AddText(ImGui::GetFont(), ImGui::GetFontSize() * theme().shape.captionScale * state.zoom,
+            position(rect.x + 8, rect.y + 4), ImGui::GetColorU32(faded(theme().palette.textDim, opacity)), "include each other");
     }
     if (commonCount) {
         const auto caption = position(0, shelfY + (28 - ImGui::GetFontSize()) * .5f);
@@ -495,16 +542,34 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     const float liveAlpha = classes && !monitor->classGraphLive ? .5f : 1.0f;
     for (size_t i = 0; i < edges.size(); ++i) {
         const auto& edge = edges[i];
-        if (hiddenShortcuts[i] && (focus < 0 || (edge.first != focus && edge.second != focus))) continue;
-        if ((boxes[edge.first].common || boxes[edge.second].common) && !(focus >= 0 && boxes[focus].common && edge.second == focus)) continue;
-        if (focus >= 0 && boxes[focus].common && edge.second != focus) continue;
+        if (!classes && focus >= 0) {
+            if (edge.first != focus && edge.second != focus) continue;
+        } else {
+            if (hiddenShortcuts[i] && (focus < 0 || (edge.first != focus && edge.second != focus))) continue;
+            if ((boxes[edge.first].common || boxes[edge.second].common) && !(focus >= 0 && boxes[focus].common && edge.second == focus)) continue;
+            if (focus >= 0 && boxes[focus].common && edge.second != focus) continue;
+        }
         const auto& from = layout.boxes[edges[i].first];
         const auto& to = layout.boxes[edges[i].second];
-        const auto a = position(from.x + from.w * .5f, from.y + from.h);
-        const auto b = position(to.x + to.w * .5f, to.y);
-        const float alpha = liveAlpha * (hiddenShortcuts[i] ? .4f : 1.0f) * (focus >= 0 && (!lit.count(edges[i].first) || !lit.count(edges[i].second)) ? .35f : 1.0f);
+        auto a = position(from.x + from.w * .5f, from.y + from.h);
+        auto b = position(to.x + to.w * .5f, to.y);
+        const float alpha = classes ? liveAlpha * (focus >= 0 && (!lit.count(edges[i].first) || !lit.count(edges[i].second)) ? .35f : 1.0f) : 1.0f;
         const ImU32 color = ImGui::GetColorU32(faded(theme().palette.cardBorder, alpha));
-        const float mid = (a.y + b.y) * .5f;
+        float mid = (a.y + b.y) * .5f;
+        for (const auto& cycle : areas.cycles) {
+            const FileCycleUnit* source = nullptr;
+            const FileCycleUnit* target = nullptr;
+            for (const auto& unit : cycle.units) {
+                if (std::find(unit.members.begin(), unit.members.end(), edge.first) != unit.members.end()) source = &unit;
+                if (std::find(unit.members.begin(), unit.members.end(), edge.second) != unit.members.end()) target = &unit;
+            }
+            if (!source || !target || source == target) continue;
+            const bool top = source->rect.x < target->rect.x;
+            a = position(source->rect.x + source->rect.w * .5f, source->rect.y + (top ? 0 : source->rect.h));
+            b = position(target->rect.x + target->rect.w * .5f, target->rect.y + (top ? 0 : target->rect.h));
+            mid = position(0, top ? cycle.rect.y + 18 : cycle.rect.y + cycle.rect.h - 2).y;
+            break;
+        }
         if (!conditional[i]) draw->AddBezierCubic(a, ImVec2(a.x, mid), ImVec2(b.x, mid), b, color, 1);
         else {
             ImVec2 last = a;
