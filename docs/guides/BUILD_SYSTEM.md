@@ -1010,6 +1010,12 @@ The Project Generator automatically sets `CMAKE_OSX_DEPLOYMENT_TARGET=14.0` in b
 
 TrussC defaults to **RelWithDebInfo** (Release with Debug Info). This provides optimized performance (`-O2`) while keeping debug symbols for stack traces and breakpoint debugging. We believe this is the best default for creative coding — you get near-Release speed without losing the ability to debug.
 
+RelWithDebInfo on MSVC now inlines like Release (`/Ob2`); use Debug for step-by-step debugging:
+
+```bash
+trusscli build --debug
+```
+
 `trusscli build` and `trusscli run` remember the last explicit `--debug`,
 `--release`, or `--relwithdebinfo` flag for each native project. Without a flag,
 they reuse that type, or use RelWithDebInfo when none is saved. Each build
