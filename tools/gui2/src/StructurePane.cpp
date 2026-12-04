@@ -19,6 +19,8 @@ struct Box {
     std::string name, full, path, badge, group;
     bool framework = false, dashed = false, folder = false;
     int instances = -1;
+    bool common = false;
+    int includers = 0;
     std::optional<double> ms;
     std::vector<std::string> methods, members;
     std::string instance;
@@ -79,6 +81,12 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     if (button("structure.fit")) { state.fit = true; state.fitAll = true; }
     const bool inheritance = monitor && graph.inheritanceAvailable;
     ImGui::TextDisabled("%s", text(classes ? (monitor && !inheritance && monitor->classGraphRevision ? "structure.inheritance" : "structure.class_caption") : "structure.file_caption"));
+    const auto common = classes ? std::vector<bool>{} : commonFileBoxes(files);
+    const int commonCount = static_cast<int>(std::count(common.begin(), common.end(), true));
+    if (commonCount > 0) {
+        ImGui::SameLine(0, 0);
+        ImGui::TextDisabled(" · %d common files below", commonCount);
+    }
     if (!classes && files.possiblyStale) {
         ImGui::SameLine(0, 0);
         ImGui::TextColored(theme().palette.warningText, "%s", text("structure.stale"));
@@ -183,13 +191,21 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         if (inheritance) originalEdges = graph.edges;
         conditions.resize(originalEdges.size(), false);
     } else {
-        for (const auto& node : files.boxes) {
+        for (size_t index = 0; index < files.boxes.size(); ++index) {
+            const auto& node = files.boxes[index];
             Box b;
             b.name = node.name;
             b.full = node.name;
             b.path = node.relPath;
             b.framework = node.framework;
+            b.common = common[index];
+            std::set<int> includers;
+            for (const auto& edge : files.edges) {
+                if (edge.to == static_cast<int>(index) && edge.from >= 0 && edge.from < static_cast<int>(files.boxes.size()) && !files.boxes[edge.from].framework && edge.from != edge.to) includers.insert(edge.from);
+            }
+            b.includers = static_cast<int>(includers.size());
             b.badge = node.hasHeader ? (node.hasSource ? "h|cpp" : "h") : (node.hasSource ? "cpp" : "");
+            if (b.common) b.badge += " · " + std::to_string(b.includers);
             original.push_back(b);
         }
         for (const auto& e : files.edges) { originalEdges.emplace_back(e.from, e.to); conditions.push_back(e.conditional); }
@@ -210,6 +226,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         }
     } else if (original.size() > 40) {
         for (int i = 0; i < (int)original.size(); ++i) {
+            if (original[i].common) continue;
             const auto path = std::filesystem::path(original[i].path);
             auto it = path.begin();
             if (it == path.end() || *it != "src") continue;
@@ -270,7 +287,41 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         } else width = (std::max)(72.0f, (std::min)(220.0f, width));
         sizes.push_back({width, height, b.name});
     }
-    const auto layout = layoutLayered(sizes, edges, 44, 12);
+    std::vector<Size> graphSizes;
+    std::vector<int> graphIndex(boxes.size(), -1);
+    std::vector<int> graphBoxes;
+    for (int i = 0; i < static_cast<int>(boxes.size()); ++i) {
+        if (boxes[i].common) continue;
+        graphIndex[i] = static_cast<int>(graphSizes.size());
+        graphBoxes.push_back(i);
+        graphSizes.push_back(sizes[i]);
+    }
+    std::vector<std::pair<int, int>> graphEdges;
+    int hiddenLinks = 0;
+    for (const auto& edge : edges) {
+        if (!boxes[edge.first].common && !boxes[edge.second].common) graphEdges.emplace_back(graphIndex[edge.first], graphIndex[edge.second]);
+    }
+    for (const auto& edge : originalEdges) {
+        if (edge.first >= 0 && edge.second >= 0 && edge.first < static_cast<int>(original.size()) && edge.second < static_cast<int>(original.size()) && original[edge.first].common && !original[edge.second].common) ++hiddenLinks;
+    }
+    const auto graphLayout = layoutLayered(graphSizes, graphEdges, 44, 12);
+    GraphLayout layout;
+    layout.size = graphLayout.size;
+    layout.boxes.resize(boxes.size());
+    for (size_t i = 0; i < graphBoxes.size(); ++i) layout.boxes[graphBoxes[i]] = graphLayout.boxes[i];
+    std::string shelfCaption = "Used by many files";
+    if (hiddenLinks) shelfCaption += " · " + std::to_string(hiddenLinks) + " links hidden";
+    const float shelfY = layout.size.h + (graphBoxes.empty() ? 0 : 44);
+    float shelfX = ImGui::CalcTextSize(shelfCaption.c_str()).x + 16;
+    for (int i = 0; i < static_cast<int>(boxes.size()); ++i) {
+        if (!boxes[i].common) continue;
+        layout.boxes[i] = {shelfX, shelfY, sizes[i].w, sizes[i].h};
+        shelfX += sizes[i].w + 12;
+    }
+    if (commonCount) {
+        layout.size.w = (std::max)(layout.size.w, shelfX - 12);
+        layout.size.h = shelfY + 28;
+    }
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     const ImVec2 available = ImGui::GetContentRegionAvail();
     if (std::abs(available.x - state.canvasWidth) > 1) {
@@ -331,22 +382,36 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     std::set<int> lit;
     if (focus >= 0) {
         lit.insert(focus);
-        for (int direction = 0; direction < 2; ++direction) {
+        for (int direction = 0; direction < 2 && !boxes[focus].common; ++direction) {
             std::vector<int> pending{focus};
             std::set<int> seen{focus};
             while (!pending.empty()) {
                 int node = pending.back();
                 pending.pop_back();
                 for (const auto& e : edges) {
+                    if (boxes[e.first].common || boxes[e.second].common) continue;
                     int next = direction == 0 && e.first == node ? e.second : direction == 1 && e.second == node ? e.first : -1;
                     if (next >= 0 && seen.insert(next).second) { lit.insert(next); pending.push_back(next); }
                 }
             }
         }
     }
+    if (focus >= 0) {
+        for (const auto& edge : edges) {
+            if (boxes[focus].common && edge.second == focus) lit.insert(edge.first);
+            if (!boxes[focus].common && edge.first == focus && boxes[edge.second].common) lit.insert(edge.second);
+        }
+    }
     auto* draw = ImGui::GetWindowDrawList();
+    if (commonCount) {
+        const auto caption = position(0, shelfY + (28 - ImGui::GetFontSize()) * .5f);
+        draw->AddText(ImGui::GetFont(), ImGui::GetFontSize() * state.zoom, caption, ImGui::GetColorU32(theme().palette.textDim), shelfCaption.c_str());
+    }
     const float liveAlpha = classes && !monitor->classGraphLive ? .5f : 1.0f;
     for (size_t i = 0; i < edges.size(); ++i) {
+        const auto& edge = edges[i];
+        if ((boxes[edge.first].common || boxes[edge.second].common) && !(focus >= 0 && boxes[focus].common && edge.second == focus)) continue;
+        if (focus >= 0 && boxes[focus].common && edge.second != focus) continue;
         const auto& from = layout.boxes[edges[i].first];
         const auto& to = layout.boxes[edges[i].second];
         const auto a = position(from.x + from.w * .5f, from.y + from.h);
@@ -465,6 +530,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         const auto& rect = layout.boxes[hovered];
         std::string tip = box.full;
         if (!box.path.empty()) tip += "\n" + box.path;
+        if (box.common) tip += "\nIncluded directly by " + std::to_string(box.includers) + " files";
         if (box.ms) {
             char timing[48];
             snprintf(timing, sizeof(timing), "\n%.2f ms/frame", *box.ms);

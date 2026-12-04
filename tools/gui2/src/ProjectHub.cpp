@@ -300,9 +300,13 @@ std::string openFile(const fs::path& file) {
         }).detach();
         return {};
 #else
-        const char* command = "open";
+        // macOS hands .log files to Console.app, which reads as the system log.
+        // Open them in the default text editor instead.
+        std::vector<std::string> command = {"open"};
+        if (path.extension() == ".log") command.push_back("-t");
+        command.push_back(pathToUtf8(path));
         std::string output;
-        auto result = projectOps::runProcess({command, pathToUtf8(path)},
+        auto result = projectOps::runProcess(command,
             [&](const char* data, size_t size) { output.append(data, size); });
         if (result.exitCode == 0) return {};
         return "Could not open file: " + pathToUtf8(path) + "\n" + output;

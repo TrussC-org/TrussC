@@ -147,7 +147,14 @@ int RunMonitor::choosePort() {
 void RunMonitor::start(int64_t pid, int port, const std::string& token) {
     {
         std::lock_guard lock(dataMutex_);
+        auto profile = std::move(data_.profile);
+        auto profileTree = std::move(data_.profileTree);
+        const auto profileRevision = data_.profileRevision;
         data_ = MonitorSnapshot{};
+        data_.profile = std::move(profile);
+        data_.profileTree = std::move(profileTree);
+        data_.profileRevision = profileRevision;
+        data_.profileLastRun = data_.profile.samples.value_or(0) > 0;
         memoryHistory_ = MemoryHistory{};
     }
     done_ = false;
@@ -199,6 +206,11 @@ Json RunMonitor::call(const char* name, const Json& arguments, bool* toolError) 
 void RunMonitor::profileAction(const std::string& action) {
     if (action != "start" && action != "stop" && action != "reset") return;
     std::lock_guard lock(dataMutex_);
+    if (action == "start") {
+        data_.profile = {};
+        data_.profileTree.clear();
+        data_.profileLastRun = false;
+    }
     profileActions_.push_back(action);
     wake_.notify_all();
 }
@@ -296,6 +308,7 @@ void RunMonitor::poll() {
             std::deque<std::string> actions, selections;
             bool visible = false;
             bool running = false;
+            bool profileHasSamples = false;
             bool structure = false;
             bool membersVisible = false;
             bool unsupported = false;
@@ -315,6 +328,7 @@ void RunMonitor::poll() {
                 }
                 seconds = profileSeconds_;
                 running = data_.profile.running.value_or(false);
+                profileHasSamples = data_.profile.samples.value_or(0) > 0;
             }
             if (connected) {
                 if (structure && !unsupported && now >= nextClasses) {
@@ -354,8 +368,8 @@ void RunMonitor::poll() {
                         if (used == selected.size()) call("tc_select_node", {{"id", nodeId}});
                     } catch (const std::exception&) {}
                 }
-                if (visible && !profileChecked && actions.empty()) actions.push_back("read");
-                if (visible && running && actions.empty()) actions.push_back("read");
+                if (visible && !profileChecked && actions.empty() && !profileHasSamples) actions.push_back("read");
+                if (visible && running && profileChecked && actions.empty()) actions.push_back("read");
                 for (const auto& action : actions) {
                     Json args = {{"action", action}, {"seconds", seconds}, {"topN", 200}};
                     if (action == "start") {

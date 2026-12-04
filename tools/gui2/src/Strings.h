@@ -114,7 +114,6 @@ inline const char* text(const std::string& id) {
         {"profiler.30s", "30 s"},
         {"profiler.60s", "60 s"},
         {"profiler.all", "All"},
-        {"profiler.status", "%.0f Hz · %.1f s · %.0f samples"},
         {"profiler.stopped", "Stopped"},
         {"profiler.nodes", "Nodes"},
         {"profiler.classes", "Classes"},

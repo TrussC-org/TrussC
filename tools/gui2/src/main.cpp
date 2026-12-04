@@ -830,7 +830,9 @@ class HubApp : public App {
         if (target == Target::Web) input.target = projectOps::RunTarget::Web;
         if (target == Target::Android) input.target = projectOps::RunTarget::Android;
         if (target == Target::Ios) input.build.targetPreset = "ios";
-        runMonitor = target == Target::Native && mcp && !buildOnly ? std::make_shared<projectOps::RunMonitor>() : nullptr;
+        if (target == Target::Native && mcp && !buildOnly) {
+            if (!runMonitor) runMonitor = std::make_shared<projectOps::RunMonitor>();
+        } else runMonitor.reset();
         graphRanges.clear();
         input.monitor = runMonitor;
         if (target == Target::Native) {

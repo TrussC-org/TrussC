@@ -95,6 +95,30 @@ int main(int argc, char** argv) {
     assert(parseClassGraph(Json::array()).nodes.empty());
     assert(parseClassGraph(Json{{"classes", false}}).nodes.empty());
 
+    IncludeGraph commonGraph;
+    commonGraph.boxes.push_back({"TrussC", "", true});
+    commonGraph.boxes.push_back({"tcxAddon", "", true});
+    commonGraph.boxes.push_back({"popular", ""});
+    commonGraph.boxes.push_back({"less", ""});
+    for (int i = 0; i < 10; ++i) commonGraph.boxes.push_back({std::to_string(i), ""});
+    commonGraph.boxes.push_back({"root", ""});
+    for (int i = 0; i < 10; ++i) {
+        commonGraph.edges.push_back({14, i + 4});
+        commonGraph.edges.push_back({i + 4, 0});
+        commonGraph.edges.push_back({i + 4, 1});
+        if (i < 6) commonGraph.edges.push_back({i + 4, 2});
+        if (i < 4) commonGraph.edges.push_back({i + 4, 3});
+    }
+    auto common = commonFileBoxes(commonGraph);
+    assert(common[0] && !common[1] && common[2] && !common[3]);
+    for (int i = 4; i < 14; ++i) assert(!common[i]);
+    IncludeGraph tiny;
+    tiny.boxes = {{"header", ""}, {"a", ""}, {"b", ""}, {"c", ""}};
+    tiny.edges = {{1, 0}, {2, 0}};
+    assert(!commonFileBoxes(tiny)[0]);
+    tiny.edges.push_back({3, 0});
+    assert(commonFileBoxes(tiny)[0]);
+
     const fs::path root = argv[1];
     const auto project = root / "project space";
     const auto build = project / "build-macos";

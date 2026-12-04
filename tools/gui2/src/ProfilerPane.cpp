@@ -38,11 +38,19 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         centeredState("profiler.no_app");
         return;
     }
-    if (snapshot.profileUnsupported) {
+    if (snapshot.profileUnsupported && !profile.samples.value_or(0)) {
         centeredState("profiler.unsupported");
         return;
     }
-    const bool running = profile.running.value_or(false);
+    const bool connected = snapshot.state == MonitorSnapshot::State::Connected;
+    const bool running = connected && !snapshot.profileLastRun && profile.running.value_or(false);
+    const bool hasData = profile.samples.value_or(0) > 0;
+    const bool lastRun = !connected || snapshot.profileLastRun;
+    if (!connected && !hasData && snapshot.state != MonitorSnapshot::State::Connecting) {
+        centeredState(snapshot.state == MonitorSnapshot::State::Exited ? "profiler.no_app" : "profiler.lost");
+        return;
+    }
+    if (connected) {
     if (running) ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x + 8, ImGui::GetStyle().FramePadding.y));
     if (smallPrimaryButton(running ? "profiler.stop" : "profiler.start")) monitor->profileAction(running ? "stop" : "start");
     if (running) {
@@ -54,6 +62,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     ImGui::SameLine();
     if (button("profiler.reset")) monitor->profileAction("reset");
     ImGui::SameLine();
+    }
     const char* windows[] = {"profiler.5s", "profiler.30s", "profiler.60s"};
     int windowIndex = state.window == 5 ? 0 : state.window == 30 ? 1 : 2;
     ImGui::PushID("range");
@@ -61,18 +70,13 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     ImGui::PopID();
     state.window = windowIndex == 0 ? 5 : windowIndex == 1 ? 30 : 60;
     char status[128] = {};
-    if (running && profile.sampleHz && profile.seconds && profile.samples) snprintf(status, sizeof(status), text("profiler.status"), *profile.sampleHz, *profile.seconds, *profile.samples);
-    else if (!running && profile.samples && *profile.samples > 0) snprintf(status, sizeof(status), "%s", text("profiler.stopped"));
+    if (!running && profile.samples && *profile.samples > 0) snprintf(status, sizeof(status), "%s", text("profiler.stopped"));
     if (status[0]) {
         const float end = ImGui::GetItemRectMax().x;
         const float right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
         const float width = ImGui::CalcTextSize(status).x;
         if (end + ImGui::GetStyle().ItemSpacing.x + width <= right) ImGui::SameLine(right - width - ImGui::GetWindowPos().x);
         ImGui::TextDisabled("%s", status);
-    }
-    if (snapshot.state == MonitorSnapshot::State::Unavailable || snapshot.state == MonitorSnapshot::State::Exited) {
-        centeredState("profiler.lost");
-        return;
     }
     if (!profile.samples || (!running && *profile.samples == 0)) {
         centeredState(running ? "profiler.collecting" : "profiler.ready");
@@ -85,6 +89,10 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     if (running && *profile.samples == 0) {
         centeredState("profiler.empty");
         return;
+    }
+    if (lastRun) {
+        ImGui::TextDisabled("%s", text("structure.last_run"));
+        ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * .5f);
     }
     const char* views[] = {"profiler.nodes", "profiler.classes", "profiler.functions"};
     ImGui::PushID("view");
@@ -220,6 +228,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         ImGui::PopID();
         ImGui::PopStyleColor(2);
         ImGui::PopStyleVar();
+        if (lastRun) ImGui::PopStyleVar();
         return;
     }
     for (int i = 0; i < count; ++i) {
@@ -305,7 +314,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
             const bool truncated = ImGui::CalcTextSize(nodeTitle.c_str()).x + ImGui::GetTreeNodeToLabelSpacing() > ImGui::GetContentRegionAvail().x;
             const bool open = ImGui::TreeNodeEx(nodeTitle.c_str(), row.children.empty() ? ImGuiTreeNodeFlags_Leaf : 0);
             if (truncated && ImGui::IsItemHovered()) tooltip(nodeTitle);
-            if (ImGui::IsItemClicked()) { state.selected = row.id; monitor->selectProfileNode(row.id); }
+            if (ImGui::IsItemClicked() && !lastRun) { state.selected = row.id; monitor->selectProfileNode(row.id); }
             if (state.selected == row.id) ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, ImGui::GetColorU32(theme().palette.accentHovered));
             const auto total = std::optional<double>(phaseTotal(row));
             const auto self = phaseSamples(row);
@@ -541,5 +550,6 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     ImGui::PopID();
     ImGui::PopStyleColor(2);
     ImGui::PopStyleVar();
+    if (lastRun) ImGui::PopStyleVar();
 }
 }

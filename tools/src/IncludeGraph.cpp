@@ -1,6 +1,7 @@
 #include "IncludeGraph.h"
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <fstream>
 #include <map>
 #include <set>
@@ -143,6 +144,33 @@ std::string directives(const std::string& input) {
     return out;
 }
 #endif
+}
+std::vector<bool> commonFileBoxes(const IncludeGraph& graph) {
+    const int count = static_cast<int>(graph.boxes.size());
+    std::vector<std::set<int>> includers(count);
+    for (const auto& edge : graph.edges) {
+        if (edge.from < 0 || edge.to < 0 || edge.from >= count || edge.to >= count || edge.from == edge.to) continue;
+        includers[edge.to].insert(edge.from);
+    }
+    std::vector<bool> result(count, false);
+    for (int i = 0; i < count; ++i) {
+        const auto& box = graph.boxes[i];
+        if (box.framework) {
+            result[i] = box.name == "TrussC";
+            continue;
+        }
+        if (includers[i].empty()) continue;
+        int candidates = 0;
+        int direct = 0;
+        for (int j = 0; j < count; ++j) {
+            if (j == i || graph.boxes[j].framework || includers[j].empty()) continue;
+            ++candidates;
+        }
+        for (int j : includers[i]) if (!graph.boxes[j].framework) ++direct;
+        const int threshold = (std::max)(3, static_cast<int>(std::ceil(kCommonIncludeShare * candidates)));
+        result[i] = direct >= threshold;
+    }
+    return result;
 }
 IncludeGraph buildIncludeGraph(const fs::path& projectDir, const fs::path& buildDir, const std::string& appTarget) {
     IncludeGraph result;

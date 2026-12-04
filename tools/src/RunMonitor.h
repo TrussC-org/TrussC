@@ -52,6 +52,7 @@ struct MonitorSnapshot {
     std::vector<ProfileRow> profileTree;
     bool profileUnsupported = false;
     unsigned profileRevision = 0;
+    bool profileLastRun = false;
     ClassGraph classGraph;
     nlohmann::json classGraphReply;
     ClassMembers classMembers;

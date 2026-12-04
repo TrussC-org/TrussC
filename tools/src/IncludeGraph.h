@@ -20,6 +20,8 @@ struct IncludeGraph {
     int unresolvedIncludes = 0;
     bool possiblyStale = false;
 };
+constexpr double kCommonIncludeShare = 0.5;
+std::vector<bool> commonFileBoxes(const IncludeGraph& graph);
 IncludeGraph buildIncludeGraph(const std::filesystem::path& projectDir,
     const std::filesystem::path& buildDir, const std::string& appTarget);
 }
