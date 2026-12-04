@@ -6,6 +6,7 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/tc_fetch_quiet.cmake")
 
 # Start with C/CXX only — OBJC/OBJCXX enabled after project() if on macOS
 project(TrussC LANGUAGES C CXX)
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/tc_msvc_debug_info.cmake")
 # Toolchain variables (ANDROID, APPLE) are available after project()
 if(APPLE AND NOT ANDROID)
     enable_language(OBJC OBJCXX)
@@ -148,6 +149,11 @@ set(TC_ALL_SOURCES
 source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${TC_ALL_SOURCES})
 
 add_library(TrussC STATIC ${TC_ALL_SOURCES})
+
+# VS compiles a project's files serially without /MP; Ninja runs one process per file.
+if(MSVC AND CMAKE_GENERATOR MATCHES "Visual Studio")
+    target_compile_options(TrussC PRIVATE /MP)
+endif()
 
 # Highway remains private to the standalone tcSimd implementation TU.
 # Source INCLUDE_DIRECTORIES cannot mark vendor headers as system headers.
@@ -325,11 +331,15 @@ elseif(TC_PLATFORM_WINDOWS)
     # Bake the INCLUDE/LIB environment variable paths from configure time into the build system.
     # In a Ninja+MSVC environment, running cmake --build <dir> (not via a preset) leaves
     # the environment variables unset, causing errors where headers and libraries cannot be found.
-    if(DEFINED ENV{INCLUDE})
-        target_include_directories(TrussC SYSTEM PUBLIC $ENV{INCLUDE})
-    endif()
-    if(DEFINED ENV{LIB})
-        target_link_directories(TrussC PUBLIC $ENV{LIB})
+    # Visual Studio generators get INCLUDE/LIB from the MSBuild toolset, and baking them would make
+    # the shared core vcxproj depend on the configuring shell (vcvars vs IDE), rebuilding all of core.
+    if(NOT CMAKE_GENERATOR MATCHES "Visual Studio")
+        if(DEFINED ENV{INCLUDE})
+            target_include_directories(TrussC SYSTEM PUBLIC $ENV{INCLUDE})
+        endif()
+        if(DEFINED ENV{LIB})
+            target_link_directories(TrussC PUBLIC $ENV{LIB})
+        endif()
     endif()
     target_link_libraries(TrussC PUBLIC
         d3d11
