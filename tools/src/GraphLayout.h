@@ -23,6 +23,7 @@ struct FileCycleUnit {
 };
 struct FileCycle {
     GraphRect rect;
+    bool headerCycle = false;
     int scope = -1; // Containing ownership frame, or the top level.
     std::vector<FileCycleUnit> units;
 };
@@ -33,10 +34,11 @@ struct FileAreaLayout {
     std::vector<int> representative;
     std::vector<FileCycle> cycles;
 };
-// Sizes and ownership use the original file indices; common boxes are placed on the shelf by the caller.
+// Sizes and ownership use original file indices; common and unreached boxes go on caller shelves.
 FileAreaLayout layoutFileAreas(const std::vector<Size>& sizes,
     const std::vector<std::pair<int, int>>& edges, const FileOwnership& ownership,
-    const std::vector<bool>& common, const std::vector<bool>& collapsed, float captionHeight = 14);
+    const std::vector<bool>& common, const std::vector<bool>& collapsed, float captionHeight = 14,
+    const std::vector<std::pair<int, int>>& headerEdges = {});
 struct FileEdgeRoute {
     float ax, ay, bx, by, midY;
 };

@@ -182,7 +182,8 @@ GraphLayout layoutLayered(const std::vector<Size>& sizes,
 }
 FileAreaLayout layoutFileAreas(const std::vector<Size>& sizes,
     const std::vector<std::pair<int, int>>& edges, const FileOwnership& ownership,
-    const std::vector<bool>& common, const std::vector<bool>& collapsed, float captionHeight) {
+    const std::vector<bool>& common, const std::vector<bool>& collapsed, float captionHeight,
+    const std::vector<std::pair<int, int>>& headerEdges) {
     FileAreaLayout result;
     const int count = static_cast<int>(sizes.size());
     const int frameCount = static_cast<int>(ownership.frames.size());
@@ -194,12 +195,31 @@ FileAreaLayout layoutFileAreas(const std::vector<Size>& sizes,
         return frame < static_cast<int>(collapsed.size()) && collapsed[frame];
     };
     auto isCommon = [&](int node) {
-        return node < static_cast<int>(common.size()) && common[node];
+        return (node < static_cast<int>(common.size()) && common[node]) ||
+            (node < static_cast<int>(ownership.unreached.size()) && ownership.unreached[node]);
     };
     for (int node = 0; node < count; ++node) {
         result.representative[node] = node;
         for (int frame = ownership.frame[node]; frame >= 0; frame = ownership.frames[frame].parent) {
             if (isCollapsed(frame)) result.representative[node] = ownership.frames[frame].owner;
+        }
+    }
+    // Membership uses file reachability, so dominated descendants do not join a cycle.
+    std::vector<std::vector<int>> children(count);
+    for (const auto& [a, b] : edges) {
+        if (a >= 0 && b >= 0 && a < count && b < count && !isCommon(a) && !isCommon(b)) children[a].push_back(b);
+    }
+    std::vector<std::vector<bool>> reachable(count, std::vector<bool>(count, false));
+    for (int start = 0; start < count; ++start) {
+        std::vector<int> pending{start};
+        reachable[start][start] = true;
+        while (!pending.empty()) {
+            const int node = pending.back();
+            pending.pop_back();
+            for (int child : children[node]) if (!reachable[start][child]) {
+                reachable[start][child] = true;
+                pending.push_back(child);
+            }
         }
     }
     struct Unit {
@@ -282,6 +302,29 @@ FileAreaLayout layoutFileAreas(const std::vector<Size>& sizes,
         for (int node = 0; node < unitCount; ++node) {
             if (index[node] < 0) visit(node);
         }
+        std::vector<std::vector<int>> cycleMembersForUnit(unitCount), cycleFiles(components.size());
+        for (size_t group = 0; group < components.size(); ++group) {
+            if (components[group].size() < 2) continue;
+            int seed = -1;
+            for (const auto& [a, b] : edges) {
+                if (a < 0 || b < 0 || a >= count || b >= count) continue;
+                const int x = unitForBox[a], y = unitForBox[b];
+                if (x >= 0 && y >= 0 && x != y && component[x] == static_cast<int>(group) &&
+                    component[y] == static_cast<int>(group) && reachable[b][a]) { seed = a; break; }
+            }
+            if (seed < 0) continue;
+            for (int member = 0; member < count; ++member) {
+                if (reachable[seed][member] && reachable[member][seed]) cycleFiles[group].push_back(member);
+                const int unit = unitForBox[member];
+                if (unit >= 0 && component[unit] == static_cast<int>(group) && reachable[seed][member] && reachable[member][seed]) cycleMembersForUnit[unit].push_back(member);
+            }
+            for (int unit : components[group]) {
+                if (units[unit].frame < 0) continue;
+                float width = 0;
+                for (int member : cycleMembersForUnit[unit]) width += sizes[member].w + 12;
+                unitSizes[unit].w = std::max(unitSizes[unit].w, width - 12);
+            }
+        }
         std::vector<Size> groupSizes;
         std::vector<GraphRect> localRects(unitCount);
         for (auto& members : components) {
@@ -300,7 +343,7 @@ FileAreaLayout layoutFileAreas(const std::vector<Size>& sizes,
             for (int node : members) {
                 localRects[node] = {x, 24, unitSizes[node].w, unitSizes[node].h};
                 x += unitSizes[node].w + 12;
-                height = std::max(height, unitSizes[node].h);
+                height = std::max(height, unitSizes[node].h + (units[node].frame >= 0 ? 44 : 0));
             }
             groupSizes.push_back({x - 12 + 8, height + 32, unitSizes[members.front()].key});
         }
@@ -319,6 +362,9 @@ FileAreaLayout layoutFileAreas(const std::vector<Size>& sizes,
             if (units[i].box >= 0) result.graph.boxes[units[i].box] = rect;
             else {
                 const int child = units[i].frame;
+                const bool inCycle = components[component[i]].size() > 1;
+                // Keep the owner in the cycle strip and hang its area below it.
+                if (inCycle) rect.y += 44;
                 for (int node : ownership.frames[child].members) {
                     result.graph.boxes[node].x += rect.x;
                     result.graph.boxes[node].y += rect.y;
@@ -341,6 +387,15 @@ FileAreaLayout layoutFileAreas(const std::vector<Size>& sizes,
                     result.frames[nested].x += rect.x;
                     result.frames[nested].y += rect.y;
                 }
+                if (inCycle) {
+                    float width = -12;
+                    for (int member : cycleMembersForUnit[i]) width += sizes[member].w + 12;
+                    float x = rect.x + (rect.w - width) * .5f;
+                    for (int member : cycleMembersForUnit[i]) {
+                        result.graph.boxes[member] = {x, rect.y - 44, sizes[member].w, sizes[member].h};
+                        x += sizes[member].w + 12;
+                    }
+                }
             }
         }
         for (size_t group = 0; group < components.size(); ++group) {
@@ -350,15 +405,40 @@ FileAreaLayout layoutFileAreas(const std::vector<Size>& sizes,
             cycle.rect = layout.boxes[group];
             cycle.rect.x += padding;
             cycle.rect.y += padding + (scope < 0 ? 0 : captionHeight);
+            float bottom = cycle.rect.y + 24;
+            std::vector<int> cycleMembers;
             for (int node : components[group]) {
-                FileCycleUnit unit;
-                unit.rect = localRects[node];
-                unit.rect.x += cycle.rect.x;
-                unit.rect.y += cycle.rect.y;
-                if (units[node].box >= 0) unit.members.push_back(units[node].box);
-                else unit.members = ownership.frames[units[node].frame].members;
-                cycle.units.push_back(std::move(unit));
+                for (int member : cycleMembersForUnit[node]) {
+                    FileCycleUnit unit;
+                    unit.rect = result.graph.boxes[member];
+                    unit.members.push_back(member);
+                    bottom = std::max(bottom, unit.rect.y + unit.rect.h);
+                    cycleMembers.push_back(member);
+                    cycle.units.push_back(std::move(unit));
+                }
             }
+            if (cycle.units.size() < 2) continue;
+            cycle.rect.h = bottom + 8 - cycle.rect.y;
+            cycle.headerCycle = true;
+            for (int start : cycleFiles[group]) {
+                std::set<int> seen{start};
+                std::vector<int> pending{start};
+                while (!pending.empty()) {
+                    const int node = pending.back();
+                    pending.pop_back();
+                    for (const auto& [a, b] : headerEdges) {
+                        if (a == node && std::find(cycleFiles[group].begin(), cycleFiles[group].end(), b) != cycleFiles[group].end() && seen.insert(b).second) pending.push_back(b);
+                    }
+                }
+                if (seen.size() != cycleFiles[group].size()) { cycle.headerCycle = false; break; }
+            }
+            // A containing SCC replaces any partial group found inside a child area.
+            result.cycles.erase(std::remove_if(result.cycles.begin(), result.cycles.end(), [&](const FileCycle& inner) {
+                for (const auto& unit : inner.units) for (int member : unit.members) {
+                    if (std::find(cycleMembers.begin(), cycleMembers.end(), member) != cycleMembers.end()) return true;
+                }
+                return false;
+            }), result.cycles.end());
             result.cycles.push_back(std::move(cycle));
         }
         Size size = {layout.size.w + padding * 2, layout.size.h + padding * 2 + (scope < 0 ? 0 : captionHeight), ""};

@@ -19,7 +19,7 @@ struct Box {
     std::string name, full, path, badge, group;
     bool framework = false, dashed = false, folder = false;
     int instances = -1;
-    bool common = false;
+    bool common = false, unreached = false;
     int includers = 0;
     std::string sharedReason;
     int area = -1;
@@ -145,18 +145,18 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     }
     if (!ownership.frames.empty()) {
         ImGui::SameLine(0, 0);
-        ImGui::TextDisabled(" · %d areas", static_cast<int>(ownership.frames.size()));
+        ImGui::TextDisabled(" · %d %s", static_cast<int>(ownership.frames.size()), text(ownership.frames.size() == 1 ? "structure.area" : "structure.areas"));
     }
     const auto shortcuts = classes ? std::vector<bool>{} : shortcutFileEdges(files, common);
     const int shortcutCount = state.allLinks ? 0 : static_cast<int>(std::count(shortcuts.begin(), shortcuts.end(), true));
     const int commonCount = static_cast<int>(std::count(common.begin(), common.end(), true));
     if (commonCount > 0) {
         ImGui::SameLine(0, 0);
-        ImGui::TextDisabled(" · %d shared files below", commonCount);
+        ImGui::TextDisabled(" · %d %s", commonCount, text(commonCount == 1 ? "structure.shared_file" : "structure.shared_files"));
     }
     if (shortcutCount > 0) {
         ImGui::SameLine(0, 0);
-        ImGui::TextDisabled(" · %d shortcut links hidden", shortcutCount);
+        ImGui::TextDisabled(" · %d %s", shortcutCount, text(shortcutCount == 1 ? "structure.shortcut_link" : "structure.shortcut_links"));
     }
     if (!classes && files.possiblyStale) {
         ImGui::SameLine(0, 0);
@@ -164,7 +164,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     }
     if (!classes && files.unresolvedIncludes > 0) {
         ImGui::SameLine(0, 0);
-        ImGui::TextDisabled(text("structure.unresolved"), files.unresolvedIncludes);
+        ImGui::TextDisabled(text(files.unresolvedIncludes == 1 ? "structure.unresolved_one" : "structure.unresolved"), files.unresolvedIncludes);
     }
     if (classes && !state.selected.empty() && monitor) {
         std::string chain = state.selected;
@@ -282,6 +282,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             b.path = node.relPath;
             b.framework = node.framework;
             b.common = common[index];
+            b.unreached = ownership.unreached[index];
             b.area = ownerFrame[index];
             std::set<int> includers;
             for (const auto& edge : files.edges) {
@@ -294,8 +295,15 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
                     if (i > 0) b.sharedReason += ", ";
                     b.sharedReason += crossArea[index][i];
                 }
-            } else if (b.common) b.sharedReason = "Included directly by " + std::to_string(b.includers) + " files";
-            b.badge = node.hasHeader ? (node.hasSource ? "h|cpp" : "h") : (node.hasSource ? "cpp" : "");
+            } else if (b.common) b.sharedReason = "Included directly by " + std::to_string(b.includers) + " " + text(b.includers == 1 ? "structure.file" : "structure.files_count");
+            b.badge = fileBoxBadge(node);
+            std::set<int> sharedIncludees;
+            for (const auto& edge : files.edges) if (edge.from == static_cast<int>(index) && edge.to >= 0 && edge.to < static_cast<int>(common.size()) && common[edge.to]) sharedIncludees.insert(edge.to);
+            if (!sharedIncludees.empty()) {
+                char badge[64];
+                snprintf(badge, sizeof(badge), text("structure.shared_badge"), static_cast<int>(sharedIncludees.size()));
+                b.badge += " · " + std::string(badge);
+            }
             if (b.area >= 0 && collapsed[b.area]) b.badge += " · +" + std::to_string(ownership.frames[b.area].members.size() - 1);
             if (b.common) b.badge += " · " + std::to_string(b.includers);
             original.push_back(b);
@@ -314,10 +322,10 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             for (int child : children[i]) if (children[child].empty() && parents[child] == 1) leaves.push_back(child);
             std::sort(leaves.begin(), leaves.end(), [&](int a, int b) { return original[a].instances != original[b].instances ? original[a].instances > original[b].instances : original[a].full < original[b].full; });
             const std::string key = "class:" + original[i].full;
-            if (leaves.size() > 8 && !state.expanded.count(key)) for (size_t j = 8; j < leaves.size(); ++j) groups[key].push_back(leaves[j]);
+            if (leaves.size() > 8) for (size_t j = 8; j < leaves.size(); ++j) groups[key].push_back(leaves[j]);
         }
     }
-    for (const auto& group : groups) for (int i : group.second) folded[i] = group.first;
+    for (const auto& group : groups) if (!state.expanded.count(group.first)) for (int i : group.second) folded[i] = group.first;
     std::vector<Box> boxes;
     std::vector<int> mapping(original.size(), -1);
     std::map<std::string, int> groupIndex;
@@ -329,7 +337,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             Box b;
             b.folder = true;
             b.group = key;
-            b.name = classes ? "+" + std::to_string(groups[key].size()) + " more" : key.substr(7) + "/";
+            b.name = classes ? "+" + std::to_string(groups[key].size()) + text("structure.more") : key.substr(7) + "/";
             b.full = b.name;
             groupIndex[key] = (int)boxes.size();
             boxes.push_back(b);
@@ -381,7 +389,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     std::vector<int> graphIndex(boxes.size(), -1);
     std::vector<int> graphBoxes;
     for (int i = 0; i < static_cast<int>(boxes.size()); ++i) {
-        if (boxes[i].common) continue;
+        if (boxes[i].common || boxes[i].unreached) continue;
         graphIndex[i] = static_cast<int>(graphSizes.size());
         graphBoxes.push_back(i);
         graphSizes.push_back(sizes[i]);
@@ -407,10 +415,12 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     } else {
         std::vector<std::pair<int, int>> areaEdges;
         for (size_t i = 0; i < edges.size(); ++i) if (!hiddenShortcuts[i]) areaEdges.push_back(edges[i]);
-        areas = layoutFileAreas(sizes, areaEdges, ownership, common, collapsed, ImGui::GetFontSize() * theme().shape.captionScale);
+        std::vector<std::pair<int, int>> headerEdges;
+        for (const auto& edge : files.edges) if (edge.fromHeader) headerEdges.emplace_back(edge.from, edge.to);
+        areas = layoutFileAreas(sizes, areaEdges, ownership, common, collapsed, ImGui::GetFontSize() * theme().shape.captionScale, headerEdges);
         layout = areas.graph;
         if (!areas.cycles.empty()) {
-            const std::string cycleCaption = " · " + std::to_string(areas.cycles.size()) + " cycles";
+            const std::string cycleCaption = " · " + std::to_string(areas.cycles.size()) + " " + text(areas.cycles.size() == 1 ? "structure.cycle" : "structure.cycles");
             captionDraw->AddText(captionEnd, ImGui::GetColorU32(theme().palette.textDim), cycleCaption.c_str());
         }
         for (int i = 0; i < static_cast<int>(boxes.size()); ++i) visible[i] = areas.representative[i] == i;
@@ -433,8 +443,10 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             hiddenShortcuts.push_back(flags.second);
         }
     }
-    std::string shelfCaption = text("structure.shared");
-    if (hiddenLinks) shelfCaption += " · " + std::to_string(hiddenLinks) + " links hidden";
+    char caption[128];
+    snprintf(caption, sizeof(caption), text(commonCount == 1 ? "structure.shared_shelf_file" : "structure.shared_shelf_files"), commonCount);
+    std::string shelfCaption = caption;
+    if (hiddenLinks) shelfCaption += " · " + std::to_string(hiddenLinks) + " " + text(hiddenLinks == 1 ? "structure.hidden_link" : "structure.hidden_links");
     const float shelfY = layout.size.h + (graphBoxes.empty() ? 0 : 44);
     float shelfX = ImGui::CalcTextSize(shelfCaption.c_str()).x + 16;
     for (int i = 0; i < static_cast<int>(boxes.size()); ++i) {
@@ -445,6 +457,20 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     if (commonCount) {
         layout.size.w = (std::max)(layout.size.w, shelfX - 12);
         layout.size.h = shelfY + 28;
+    }
+    const int unreachedCount = static_cast<int>(std::count(ownership.unreached.begin(), ownership.unreached.end(), true));
+    snprintf(caption, sizeof(caption), text(unreachedCount == 1 ? "structure.unreached_file" : "structure.unreached_files"), unreachedCount);
+    const std::string unreachedCaption = caption;
+    const float unreachedY = layout.size.h + (layout.size.h > 0 ? 44 : 0);
+    float unreachedX = ImGui::CalcTextSize(unreachedCaption.c_str()).x + 16;
+    for (int i = 0; i < static_cast<int>(boxes.size()); ++i) {
+        if (!boxes[i].unreached) continue;
+        layout.boxes[i] = {unreachedX, unreachedY, sizes[i].w, sizes[i].h};
+        unreachedX += sizes[i].w + 12;
+    }
+    if (unreachedCount) {
+        layout.size.w = (std::max)(layout.size.w, unreachedX - 12);
+        layout.size.h = unreachedY + 28;
     }
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     const ImVec2 available = ImGui::GetContentRegionAvail();
@@ -570,7 +596,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             draw->AddRect(a, b, ImGui::GetColorU32(faded(hoveredFrame == i ? palette.accent : palette.divider, opacity)), 8 * state.zoom);
             titleLayers.SetCurrentChannel(draw, 1);
             const auto& owner = boxes[ownership.frames[i].owner];
-            const std::string title = owner.name + " only · " + std::to_string(ownership.frames[i].members.size()) + " files";
+            const std::string title = owner.name + text("structure.only") + std::to_string(ownership.frames[i].members.size()) + " " + text(ownership.frames[i].members.size() == 1 ? "structure.file" : "structure.files_count");
             const float font = ImGui::GetFontSize() * theme().shape.captionScale;
             const ImVec2 titleSize = ImGui::CalcTextSize(title.c_str());
             const float width = titleSize.x * theme().shape.captionScale * state.zoom;
@@ -588,20 +614,24 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         const auto& rect = cycle.rect;
         const float opacity = focus >= 0 ? .35f : 1.0f;
         dashedRoundedRect(draw, position(rect.x, rect.y), position(rect.x + rect.w, rect.y + rect.h),
-            8 * state.zoom, ImGui::GetColorU32(faded(theme().palette.warning, .6f * opacity)));
+            8 * state.zoom, ImGui::GetColorU32(faded(cycle.headerCycle ? theme().palette.warning : theme().palette.textDim, .6f * opacity)));
         titleLayers.SetCurrentChannel(draw, 1);
         const float font = ImGui::GetFontSize() * theme().shape.captionScale * state.zoom;
-        const float width = ImGui::CalcTextSize("include each other").x * theme().shape.captionScale * state.zoom;
+        const char* cycleTitle = text(cycle.headerCycle ? "structure.header_cycle" : "structure.source_cycle");
+        const float width = ImGui::CalcTextSize(cycleTitle).x * theme().shape.captionScale * state.zoom;
         const auto anchor = position(rect.x + 10, rect.y);
         const ImVec2 titlePos(anchor.x, anchor.y - font * .5f);
         draw->AddRectFilled(ImVec2(titlePos.x - 3 * state.zoom, titlePos.y), ImVec2(titlePos.x + width + 3 * state.zoom, titlePos.y + font), ImGui::GetColorU32(theme().palette.card));
         if (cycle.scope >= 0 && ownership.frames[cycle.scope].parent < 0) draw->AddRectFilled(ImVec2(titlePos.x - 3 * state.zoom, titlePos.y), ImVec2(titlePos.x + width + 3 * state.zoom, titlePos.y + font), ImGui::GetColorU32(faded(theme().palette.accent, .04f * opacity)));
-        draw->AddText(ImGui::GetFont(), font, titlePos, ImGui::GetColorU32(faded(theme().palette.textDim, opacity)), "include each other");
+        draw->AddText(ImGui::GetFont(), font, titlePos, ImGui::GetColorU32(faded(theme().palette.textDim, opacity)), cycleTitle);
         titleLayers.SetCurrentChannel(draw, 0);
     }
     if (commonCount) {
         const auto caption = position(0, shelfY + (28 - ImGui::GetFontSize()) * .5f);
         draw->AddText(ImGui::GetFont(), ImGui::GetFontSize() * state.zoom, caption, ImGui::GetColorU32(theme().palette.textDim), shelfCaption.c_str());
+    }
+    if (unreachedCount) {
+        draw->AddText(ImGui::GetFont(), ImGui::GetFontSize() * state.zoom, position(0, unreachedY + (28 - ImGui::GetFontSize()) * .5f), ImGui::GetColorU32(theme().palette.textDim), unreachedCaption.c_str());
     }
     areas.graph = layout;
     const float liveAlpha = classes && !monitor->classGraphLive ? .5f : 1.0f;
@@ -611,7 +641,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             if (edge.first != focus && edge.second != focus) continue;
         } else {
             if (hiddenShortcuts[i] && (focus < 0 || (edge.first != focus && edge.second != focus))) continue;
-            if ((boxes[edge.first].common || boxes[edge.second].common) && !(focus >= 0 && boxes[focus].common && edge.second == focus)) continue;
+            if ((boxes[edge.first].common || boxes[edge.second].common || boxes[edge.first].unreached || boxes[edge.second].unreached) && !(focus >= 0 && boxes[focus].common && edge.second == focus)) continue;
             if (focus >= 0 && boxes[focus].common && edge.second != focus) continue;
         }
         const auto& from = layout.boxes[edges[i].first];
@@ -620,6 +650,29 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         auto b = position(to.x + to.w * .5f, to.y);
         const float alpha = classes ? liveAlpha * (focus >= 0 && (!lit.count(edges[i].first) || !lit.count(edges[i].second)) ? .35f : 1.0f) : 1.0f;
         const ImU32 color = ImGui::GetColorU32(faded(theme().palette.cardBorder, alpha));
+        bool mutualCycle = false;
+        if (!classes && std::find(edges.begin(), edges.end(), std::make_pair(edge.second, edge.first)) != edges.end()) {
+            for (const auto& cycle : areas.cycles) {
+                bool hasFrom = false, hasTo = false;
+                for (const auto& unit : cycle.units) for (int member : unit.members) {
+                    hasFrom |= member == edge.first;
+                    hasTo |= member == edge.second;
+                }
+                mutualCycle |= hasFrom && hasTo;
+            }
+        }
+        if (mutualCycle) {
+            if (edge.first > edge.second) continue;
+            const bool right = from.x < to.x;
+            a = position(from.x + (right ? from.w : 0), from.y + from.h * .5f);
+            b = position(to.x + (right ? 0 : to.w), to.y + to.h * .5f);
+            draw->AddLine(a, b, color);
+            const float r = 4 * state.zoom;
+            const float sign = right ? 1.0f : -1.0f;
+            draw->AddTriangleFilled(a, ImVec2(a.x + sign * r, a.y - r), ImVec2(a.x + sign * r, a.y + r), color);
+            draw->AddTriangleFilled(b, ImVec2(b.x - sign * r, b.y - r), ImVec2(b.x - sign * r, b.y + r), color);
+            continue;
+        }
         float mid = (a.y + b.y) * .5f;
         if (!classes) {
             const auto route = routeFileEdge(areas, edge.first, edge.second);
@@ -726,7 +779,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
                         lineY += row;
                     }
                     if (count < lines.size()) {
-                        const std::string more = "+" + std::to_string(lines.size() - count) + " more";
+                        const std::string more = "+" + std::to_string(lines.size() - (std::min)(size_t(12), lines.size())) + text("structure.more");
                         draw->AddText(ImGui::GetFont(), font, ImVec2(a.x + 10 * state.zoom, lineY), ImGui::GetColorU32(faded(theme().palette.textDim, opacity)), more.c_str());
                         if (canvasHover && mouse.x >= a.x && mouse.x <= b.x && mouse.y >= lineY && mouse.y < lineY + row && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) state.expandedSections.insert(key);
                         lineY += row;

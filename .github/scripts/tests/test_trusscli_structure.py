@@ -96,6 +96,31 @@ int main(int argc, char** argv) {
     assert(parseClassGraph(Json::array()).nodes.empty());
     assert(parseClassGraph(Json{{"classes", false}}).nodes.empty());
 
+    assert(sharedAreaThreshold(0) == 3 && sharedAreaThreshold(10) == 3);
+    assert(sharedAreaThreshold(11) == 4 && sharedAreaThreshold(20) == 6);
+    for (const auto* ext : {"glsl", "vert", "frag", "metal", "hlsl", "wgsl"}) {
+        FileBox shader{"shader", std::string("src/shader.") + ext};
+        shader.hasHeader = true;
+        assert(fileBoxBadge(shader) == ext);
+    }
+    IncludeGraph entries;
+    for (const auto* name : {"main", "header", "leaf", "unused", "unusedLeaf"}) entries.boxes.push_back({name, name});
+    entries.boxes[0].entry = true;
+    entries.edges = {{0, 1}, {1, 2}, {3, 4}, {3, 1}};
+    const auto entryOwnership = fileOwnership(entries, {});
+    assert(entryOwnership.unreached == std::vector<bool>({false, false, false, true, true}));
+    assert(entryOwnership.spine[0] && entryOwnership.spine[1] && entryOwnership.spine[2]);
+    assert(entryOwnership.frame[3] == -1 && entryOwnership.frame[4] == -1);
+    assert(!entryOwnership.spine[3] && !entryOwnership.spine[4]);
+    assert(entryOwnership.frames.empty());
+    const auto entryLayout = layoutFileAreas(std::vector<Size>(5, {100, 28, ""}), {{0, 1}, {1, 2}, {3, 4}}, entryOwnership, {}, {});
+    assert(entryLayout.graph.boxes[3].w == 0 && entryLayout.graph.boxes[4].w == 0);
+    entries.boxes[0].entry = false;
+    assert(fileOwnership(entries, {}).unreached == std::vector<bool>(5, false));
+    entries.boxes[0].entry = true;
+    entries.boxes[3].entry = true;
+    assert(fileOwnership(entries, {}).unreached == std::vector<bool>(5, false));
+
     IncludeGraph commonGraph;
     commonGraph.boxes.push_back({"TrussC", "", true});
     commonGraph.boxes.push_back({"tcxAddon", "", true});
@@ -147,6 +172,18 @@ int main(int argc, char** argv) {
     auto alreadyCommon = noShelf;
     alreadyCommon[8] = true;
     assert(crossAreaFileBoxes(crossAreas, alreadyCommon)[8].empty());
+
+    auto unreachedShared = crossAreas;
+    unreachedShared.boxes[0].entry = true;
+    unreachedShared.edges = {{0, 1}, {1, 8}, {2, 8}, {3, 8}, {4, 8}};
+    assert(crossAreaFileBoxes(unreachedShared, {})[8].empty());
+    // Eleven loose top-level units need four distinct includer units.
+    IncludeGraph scaledShared;
+    for (int i = 0; i < 11; ++i) scaledShared.boxes.push_back({std::to_string(i), ""});
+    scaledShared.edges = {{0, 10}, {1, 10}, {2, 10}};
+    assert(crossAreaFileBoxes(scaledShared, {})[10].empty());
+    scaledShared.edges.push_back({3, 10});
+    assert(crossAreaFileBoxes(scaledShared, {})[10].size() == 4);
 
     IncludeGraph cycleAreas;
     for (const auto* name : {"root", "A", "B", "C", "shared"}) cycleAreas.boxes.push_back({name, name});
@@ -310,6 +347,13 @@ int main(int argc, char** argv) {
             assert(boxes[node].x + boxes[node].w <= rect.x + rect.w - 8);
         }
     };
+    const auto sourceCycle = layoutFileAreas(cycleSizes, cycleEdges, cycleOwnership, {}, {});
+    assert(sourceCycle.cycles.size() == 1 && !sourceCycle.cycles[0].headerCycle);
+    const auto headerCycle = layoutFileAreas(cycleSizes, cycleEdges, cycleOwnership, {}, {}, 14, cycleEdges);
+    assert(headerCycle.cycles.size() == 1 && headerCycle.cycles[0].headerCycle);
+    auto partialHeaders = cycleEdges;
+    partialHeaders.erase(std::remove(partialHeaders.begin(), partialHeaders.end(), std::make_pair(3, 1)), partialHeaders.end());
+    assert(!layoutFileAreas(cycleSizes, cycleEdges, cycleOwnership, {}, {}, 14, partialHeaders).cycles[0].headerCycle);
     checkCycle(layoutFileAreas(cycleSizes, cycleEdges, cycleOwnership, {}, {}));
     cycleOwnership.frame.assign(5, 0);
     cycleOwnership.frames = {{0, -1, {0, 1, 2, 3, 4}}};
@@ -336,9 +380,14 @@ int main(int argc, char** argv) {
     assert(framedCycle.cycles.size() == 1 && framedCycle.frameVisible[0]);
     const auto& groupRect = framedCycle.cycles[0].rect;
     const auto& frameRect = framedCycle.frames[0];
-    assert(frameRect.x >= groupRect.x + 8 && frameRect.y == groupRect.y + 24);
+    assert(frameRect.x >= groupRect.x + 8 && frameRect.y > groupRect.y + groupRect.h);
     assert(frameRect.x + frameRect.w <= groupRect.x + groupRect.w - 8);
-    assert(frameRect.y + frameRect.h <= groupRect.y + groupRect.h - 8);
+    assert(!contains(groupRect, frameRect));
+    assert(framedCycle.graph.boxes[1].y >= groupRect.y && framedCycle.graph.boxes[1].y + 28 <= groupRect.y + groupRect.h);
+    assert(!contains(groupRect, framedCycle.graph.boxes[4]));
+    std::set<int> actualCycle;
+    for (const auto& unit : framedCycle.cycles[0].units) actualCycle.insert(unit.members.begin(), unit.members.end());
+    assert(actualCycle == std::set<int>({1, 2, 3}));
     auto checkSameCycle = [&](const FileAreaLayout& other) {
         assert(equalRect(groupRect, other.cycles[0].rect));
         assert(equalRect(frameRect, other.frames[0]));
@@ -366,6 +415,26 @@ int main(int argc, char** argv) {
     auto shuffledCycleEdges = cycleEdges;
     std::reverse(shuffledCycleEdges.begin(), shuffledCycleEdges.end());
     checkSameCycle(layoutFileAreas(cycleSizes, shuffledCycleEdges, cycleOwnership, {}, {}));
+    // A cycle can contain several members from the same dominated area.
+    IncludeGraph spanningCycle;
+    for (const auto* name : {"main", "A", "B", "C", "branch", "leaf"}) spanningCycle.boxes.push_back({name, name});
+    spanningCycle.boxes[0].entry = true;
+    spanningCycle.edges = {{0, 1}, {1, 2}, {2, 3}, {3, 1}, {1, 4}, {2, 5}};
+    const auto spanningOwnership = fileOwnership(spanningCycle, {});
+    std::vector<std::pair<int, int>> spanningEdges;
+    for (const auto& link : spanningCycle.edges) spanningEdges.emplace_back(link.from, link.to);
+    const auto spanning = layoutFileAreas(std::vector<Size>(6, {100, 28, ""}), spanningEdges, spanningOwnership, {}, {});
+    assert(spanning.cycles.size() == 1);
+    const auto& spanningRect = spanning.cycles[0].rect;
+    for (int member : {1, 2, 3}) {
+        const auto& rect = spanning.graph.boxes[member];
+        assert(rect.y >= spanningRect.y && rect.y + rect.h <= spanningRect.y + spanningRect.h);
+    }
+    assert(!overlaps(spanningRect, spanning.graph.boxes[5]));
+    for (size_t frame = 0; frame < spanning.frames.size(); ++frame) if (spanning.frameVisible[frame]) assert(!overlaps(spanningRect, spanning.frames[frame]));
+    checkEndpoints(spanning, spanningEdges);
+    const auto collapsedSpanning = layoutFileAreas(std::vector<Size>(6, {100, 28, ""}), spanningEdges, spanningOwnership, {}, std::vector<bool>(spanningOwnership.frames.size(), true), 14, spanningEdges);
+    assert(collapsedSpanning.cycles.size() == 1 && collapsedSpanning.cycles[0].headerCycle);
     for (int mask = 0; mask < 8; ++mask) {
         std::vector<bool> collapsedAreas = {bool(mask & 1), bool(mask & 2), bool(mask & 4)};
         const auto collapsedLayout = layoutFileAreas(areaSizes, areaEdges, ownership, ownedCommon, collapsedAreas);
@@ -399,6 +468,60 @@ int main(int argc, char** argv) {
     }
 
     const fs::path root = argv[1];
+    const auto merging = root / "merging";
+    const auto mergeBuild = merging / "build";
+    const std::vector<std::pair<std::string, std::string>> mergeFiles = {
+        {"src/main.cpp", "#include \"ProjectOps.h\"\n#include \"../lib/foo/include/x.h\"\nint main() {}\n"},
+        {"src/ProjectOps.h", "#include \"Other.h\"\n"},
+        {"src/ProjectOps.cpp", "#include \"ProjectOps.h\"\n"},
+        {"src/ProjectOpsAction.cpp", "#include \"ProjectOps.h\"\n#include \"Other.h\"\n"},
+        {"src/ProjectOpsAddons.cpp", "#include \"ProjectOps.h\"\n"},
+        {"src/ProjectOpsMain.cpp", "#include \"ProjectOps.h\"\nint main() {}\n"},
+        {"src/ProjectOpsString.cpp", "#include \"ProjectOps.h\"\n// int main()\nconst char* s = R\"(int main() {})\";\n"},
+        {"src/Win.cpp", "int WinMain() {}\n"},
+        {"src/Other.h", "#include \"ProjectOps.h\"\n"},
+        {"src/Unused.cpp", ""},
+        {"src/ProjectOpsBuild.h", ""},
+        {"src/ProjectOpsBuildMore.cpp", "#include \"ProjectOps.h\"\n#include \"ProjectOpsBuild.h\"\n#include \"../other/ProjectOpsBuild.h\"\n"},
+        {"other/ProjectOpsBuild.h", ""},
+        {"lib/foo/include/x.h", "#include \"missing-vendor.h\"\n"},
+        {"lib/foo/include/y.h", ""},
+        {"nested/VENDOR/bar/include/x.h", ""},
+        {"lib/direct.h", ""},
+        {"src/effect.glsl", ""},
+    };
+    std::string mergeDeps = "obj:";
+    for (const auto& [path, contents] : mergeFiles) {
+        put(merging / path, contents);
+        mergeDeps += " " + escaped(merging / path);
+    }
+    put(mergeBuild / "CMakeFiles/App.dir/main.cpp.o.d", mergeDeps + "\n");
+    const auto mergedGraph = buildIncludeGraph(merging, mergeBuild, "App");
+    assert(mergedGraph.status == IncludeGraph::Status::ok && mergedGraph.unresolvedIncludes == 0);
+    const auto& ops = mergedGraph.boxes[box(mergedGraph, "ProjectOps")];
+    assert(ops.relPath == "src/ProjectOps.h" && ops.sourceCount == 4 && !ops.entry);
+    assert(fileBoxBadge(ops) == "h|4 cpp");
+    assert(box(mergedGraph, "ProjectOpsBuildMore") == -1);
+    int implementationHeaders = 0;
+    for (const auto& node : mergedGraph.boxes) if (node.name == "ProjectOpsBuild") {
+        ++implementationHeaders;
+        assert(node.sourceCount == (node.relPath == "other/ProjectOpsBuild.h" ? 1 : 0));
+    }
+    assert(implementationHeaders == 2);
+    assert(box(mergedGraph, "ProjectOpsAction") == -1 && box(mergedGraph, "ProjectOpsString") == -1);
+    assert(mergedGraph.boxes[box(mergedGraph, "main")].entry);
+    assert(mergedGraph.boxes[box(mergedGraph, "ProjectOpsMain")].entry);
+    assert(mergedGraph.boxes[box(mergedGraph, "Win")].entry);
+    for (const auto* name : {"foo", "bar", "lib"}) {
+        const auto& vendor = mergedGraph.boxes[box(mergedGraph, name)];
+        assert(vendor.framework && vendor.vendored);
+    }
+    assert(fileBoxBadge(mergedGraph.boxes[box(mergedGraph, "effect")]) == "glsl");
+    for (const auto& link : mergedGraph.edges) {
+        if (link.from == box(mergedGraph, "ProjectOps") && link.to == box(mergedGraph, "Other")) assert(link.fromHeader);
+    }
+    assert(fileOwnership(mergedGraph, {}).unreached[box(mergedGraph, "Unused")]);
+
     const auto project = root / "project space";
     const auto build = project / "build-macos";
     const auto dep = build / "CMakeFiles/App.dir/src/main.cpp.o.d";
@@ -454,10 +577,15 @@ char c = '\'';
     assert(graph.unresolvedIncludes == 1);
     assert(graph.boxes.size() == 7);
     const auto& merged = graph.boxes[box(graph, "Model")];
-    assert(merged.hasHeader && merged.hasSource && merged.relPath == "src/Model.h");
+    assert(merged.hasHeader && merged.hasSource && merged.sourceCount == 1 && merged.relPath == "src/Model.h");
+    assert(fileBoxBadge(merged) == "h|cpp");
     assert(graph.boxes[box(graph, "TrussC")].framework);
     assert(graph.boxes[box(graph, "tcxOsc")].framework);
     assert(edge(graph, "main", "Model", false));
+    for (const auto& link : graph.edges) {
+        if (link.from == box(graph, "main")) assert(!link.fromHeader);
+        if (link.from == box(graph, "Model") && link.to == box(graph, "TrussC")) assert(link.fromHeader);
+    }
     assert(edge(graph, "main", "space name", false));
     assert(edge(graph, "main", "Conditional", true));
     assert(edge(graph, "main", "TrussC", false));

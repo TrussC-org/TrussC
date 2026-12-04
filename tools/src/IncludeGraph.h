@@ -7,10 +7,13 @@ namespace projectOps {
 struct FileBox {
     std::string name, relPath; // Header path when merged, otherwise source path.
     bool framework = false, hasHeader = false, hasSource = false;
+    bool entry = false, vendored = false;
+    int sourceCount = 0;
 };
 struct FileEdge {
     int from = 0, to = 0;
     bool conditional = false;
+    bool fromHeader = false;
 };
 struct IncludeGraph {
     enum class Status { ok, notBuilt, unsupported };
@@ -29,11 +32,15 @@ struct FileOwnership {
     std::vector<int> frame;
     std::vector<FileFrame> frames;
     std::vector<bool> spine;
+    std::vector<bool> unreached;
 };
 FileOwnership fileOwnership(const IncludeGraph& graph, const std::vector<bool>& common);
 constexpr double kCommonIncludeShare = 0.5;
 std::vector<bool> commonFileBoxes(const IncludeGraph& graph);
-constexpr int kSharedAreaCount = 3;
+constexpr int kSharedAreaMinimum = 3;
+constexpr double kSharedAreaShare = 0.3;
+int sharedAreaThreshold(int units);
+std::string fileBoxBadge(const FileBox& box);
 // Empty means not cross-area shared; otherwise the names identify the direct includer units.
 std::vector<std::vector<std::string>> crossAreaFileBoxes(const IncludeGraph& graph,
     const std::vector<bool>& common);

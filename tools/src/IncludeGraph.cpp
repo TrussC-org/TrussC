@@ -6,12 +6,17 @@
 #include <fstream>
 #include <functional>
 #include <map>
+#include <regex>
 #include <set>
 #include <sstream>
 
 namespace projectOps {
 namespace {
 namespace fs = std::filesystem;
+bool shader(const fs::path& path) {
+    const auto ext = path.extension().string();
+    return ext == ".glsl" || ext == ".vert" || ext == ".frag" || ext == ".metal" || ext == ".hlsl" || ext == ".wgsl";
+}
 #ifndef _WIN32
 std::string read(const fs::path& path) {
     std::ifstream input(path, std::ios::binary);
@@ -147,6 +152,18 @@ std::string directives(const std::string& input) {
 }
 #endif
 }
+int sharedAreaThreshold(int units) {
+    return (std::max)(kSharedAreaMinimum, static_cast<int>(std::ceil(kSharedAreaShare * units)));
+}
+std::string fileBoxBadge(const FileBox& box) {
+    const auto ext = std::filesystem::path(box.relPath).extension().string();
+    if (shader(box.relPath)) return ext.substr(1);
+    if (box.hasHeader) {
+        if (box.sourceCount > 1) return "h|" + std::to_string(box.sourceCount) + " cpp";
+        return box.hasSource ? "h|cpp" : "h";
+    }
+    return box.hasSource ? "cpp" : "";
+}
 std::vector<bool> commonFileBoxes(const IncludeGraph& graph) {
     const int count = static_cast<int>(graph.boxes.size());
     std::vector<std::set<int>> includers(count);
@@ -259,8 +276,10 @@ FileOwnership fileOwnership(const IncludeGraph& graph, const std::vector<bool>& 
         children[edge.from].push_back(edge.to);
         parents[edge.to].push_back(edge.from);
     }
+    bool hasEntry = false;
+    for (int node = 0; node < count; ++node) if (included(node) && graph.boxes[node].entry) hasEntry = true;
     for (int node = 0; node < count; ++node) {
-        if (!included(node) || !parents[node].empty()) continue;
+        if (!included(node) || (hasEntry ? !graph.boxes[node].entry : !parents[node].empty())) continue;
         children[root].push_back(node);
         parents[node].push_back(root);
     }
@@ -272,6 +291,8 @@ FileOwnership fileOwnership(const IncludeGraph& graph, const std::vector<bool>& 
         order.push_back(node);
     };
     visit(root);
+    result.unreached.resize(count, false);
+    for (int node = 0; node < count; ++node) result.unreached[node] = included(node) && !seen[node];
     std::reverse(order.begin(), order.end());
     std::vector<int> rank(count + 1, -1), idom(count + 1, -1);
     for (int i = 0; i < static_cast<int>(order.size()); ++i) rank[order[i]] = i;
@@ -406,12 +427,19 @@ std::vector<std::vector<std::string>> crossAreaFileBoxes(const IncludeGraph& gra
             }
             names[key] = name;
         }
+        std::set<int> topUnits;
+        for (int node = 0; node < count; ++node) {
+            if (!shelf[node] && !ownership.unreached[node]) topUnits.insert(unit[node]);
+        }
+        const int threshold = sharedAreaThreshold(static_cast<int>(topUnits.size()));
         bool changed = false;
         for (int node = 0; node < count; ++node) {
-            if (shelf[node] || protectedBox[node]) continue;
+            if (shelf[node] || protectedBox[node] || ownership.unreached[node]) continue;
             std::set<int> units;
-            for (int from : includers[node]) units.insert(unit[from]);
-            if (static_cast<int>(units.size()) < kSharedAreaCount) continue;
+            for (int from : includers[node]) {
+                if (!shelf[from] && !ownership.unreached[from]) units.insert(unit[from]);
+            }
+            if (static_cast<int>(units.size()) < threshold) continue;
             for (int key : units) result[node].push_back(names[key]);
             std::sort(result[node].begin(), result[node].end());
             changed = true;
@@ -453,6 +481,21 @@ IncludeGraph buildIncludeGraph(const fs::path& projectDir, const fs::path& build
         // A project may itself live in an addon's examples directory. Only
         // descendants of that project, not its parent directories, classify it.
         const auto full = under(path, project) ? "/" + path.lexically_relative(project).generic_string() : path.generic_string();
+        if (under(path, project)) {
+            const auto relative = path.lexically_relative(project);
+            fs::path prefix;
+            static const std::set<std::string> vendorDirs = {"lib", "libs", "vendor", "vendors", "third_party", "thirdparty", "3rdparty", "external", "externals", "extern", "deps"};
+            for (auto it = relative.begin(); it != relative.end(); ++it) {
+                if (std::next(it) == relative.end()) break;
+                prefix /= *it;
+                auto name = it->string();
+                std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return std::tolower(c); });
+                if (!vendorDirs.contains(name)) continue;
+                const auto child = std::next(it);
+                if (std::next(child) != relative.end()) prefix /= *child;
+                return "vendor:" + prefix.generic_string();
+            }
+        }
         const auto addon = full.find("/addons/");
         if (addon != std::string::npos) {
             const auto begin = addon + 8;
@@ -494,51 +537,17 @@ IncludeGraph buildIncludeGraph(const fs::path& projectDir, const fs::path& build
             }
             if (!it->is_regular_file(error)) continue;
             const auto path = normalized(it->path());
-            if (own(path) && (source(path) || header(path))) files.insert(path);
+            if (own(path) && (source(path) || header(path) || shader(path))) files.insert(path);
         }
     }
-    std::map<std::string, FileBox> groups;
-    std::map<fs::path, std::string> keys;
-    auto classify = [&](const fs::path& path) {
-        std::string key = frameworkGroup(path);
-        FileBox box;
-        if (key.starts_with("addon:")) {
-            box.name = key.substr(6);
-            box.framework = true;
-        } else if (key == "core") {
-            box.name = "TrussC";
-            box.framework = true;
-        } else if (own(path)) {
-            if (!header(path) && !source(path)) return;
-            auto stem = path;
-            stem.replace_extension();
-            key = "project:" + stem.generic_string();
-            box.name = path.stem().string();
-            box.relPath = path.lexically_relative(project).generic_string();
-        } else return;
-        box.hasHeader = header(path);
-        box.hasSource = source(path);
-        auto [it, inserted] = groups.try_emplace(key, box);
-        if (!inserted) {
-            if (box.hasHeader && (!it->second.hasHeader || box.relPath < it->second.relPath)) it->second.relPath = box.relPath;
-            it->second.hasHeader |= box.hasHeader;
-            it->second.hasSource |= box.hasSource;
-        }
-        keys[path] = key;
-    };
-    for (const auto& path : deps) classify(path);
+    std::map<fs::path, std::vector<std::pair<fs::path, bool>>> includes;
+    std::set<fs::path> entries;
+    const std::regex entryPattern(R"(\bint\s+main\s*\(|\bWinMain\s*\()");
     for (const auto& path : files) {
-        classify(path);
-        if (source(path) && !covered.contains(path)) result.possiblyStale = true;
+        if (source(path) && std::regex_search(directives(read(path)), entryPattern)) entries.insert(path);
     }
-    std::map<std::string, int> indices;
-    for (const auto& [key, box] : groups) {
-        indices[key] = int(result.boxes.size());
-        result.boxes.push_back(box);
-    }
-    std::map<std::pair<int, int>, bool> edges;
     for (const auto& path : files) {
-        if (!keys.contains(path) || groups.at(keys.at(path)).framework) continue;
+        if (!own(path) || (!source(path) && !header(path) && !shader(path))) continue;
         std::istringstream lines(directives(read(path)));
         std::string line;
         int nesting = 0;
@@ -584,16 +593,94 @@ IncludeGraph buildIncludeGraph(const fs::path& projectDir, const fs::path& build
                     ++result.unresolvedIncludes;
                     continue;
                 }
-                if (!keys.contains(resolved)) continue; // System/SDK dependency.
-                const int from = indices.at(keys.at(path));
-                const int to = indices.at(keys.at(resolved));
-                if (from == to) continue;
-                auto [it, inserted] = edges.try_emplace({from, to}, nesting > 0);
-                if (!inserted) it->second = it->second && nesting > 0;
+                includes[path].push_back({resolved, nesting > 0});
             }
         }
     }
-    for (const auto& [edge, conditional] : edges) result.edges.push_back({edge.first, edge.second, conditional});
+    std::map<fs::path, fs::path> implementations;
+    for (const auto& path : files) {
+        if (!source(path) || entries.contains(path)) continue;
+        bool sameStem = false;
+        for (const auto& candidate : files) {
+            if (header(candidate) && candidate.parent_path() == path.parent_path() && candidate.stem() == path.stem()) sameStem = true;
+        }
+        if (sameStem) continue;
+        fs::path best;
+        for (const auto& [candidate, conditional] : includes[path]) {
+            if (!files.contains(candidate) || !header(candidate)) continue;
+            const auto stem = candidate.stem().string();
+            if (stem.size() < 3 || !path.stem().string().starts_with(stem)) continue;
+            if (best.empty() || stem.size() > best.stem().string().size() ||
+                (stem.size() == best.stem().string().size() && candidate < best)) best = candidate;
+        }
+        if (!best.empty()) implementations[path] = best;
+    }
+    std::map<std::string, FileBox> groups;
+    std::map<fs::path, std::string> keys;
+    auto classify = [&](const fs::path& path) {
+        std::string key = frameworkGroup(path);
+        FileBox box;
+        if (key.starts_with("vendor:")) {
+            box.name = fs::path(key.substr(7)).filename().string();
+            box.framework = true;
+            box.vendored = true;
+        } else if (key.starts_with("addon:")) {
+            box.name = key.substr(6);
+            box.framework = true;
+        } else if (key == "core") {
+            box.name = "TrussC";
+            box.framework = true;
+        } else if (own(path)) {
+            if (!header(path) && !source(path) && !shader(path)) return;
+            auto stem = implementations.contains(path) ? implementations.at(path) : path;
+            stem.replace_extension();
+            key = "project:" + stem.generic_string();
+            if (entries.contains(path)) key += ":entry:" + path.extension().string();
+            const auto primary = implementations.contains(path) ? implementations.at(path) : path;
+            box.name = primary.stem().string();
+            box.relPath = primary.lexically_relative(project).generic_string();
+        } else return;
+        box.hasHeader = header(path);
+        box.hasSource = source(path);
+        box.sourceCount = source(path) ? 1 : 0;
+        box.entry = entries.contains(path);
+        if (keys.contains(path)) return;
+        auto [it, inserted] = groups.try_emplace(key, box);
+        if (!inserted) {
+            if (box.hasHeader && (!it->second.hasHeader || box.relPath < it->second.relPath)) it->second.relPath = box.relPath;
+            it->second.hasHeader |= box.hasHeader;
+            it->second.hasSource |= box.hasSource;
+            it->second.sourceCount += box.sourceCount;
+            it->second.entry |= box.entry;
+        }
+        keys[path] = key;
+    };
+    for (const auto& path : deps) classify(path);
+    for (const auto& path : files) {
+        classify(path);
+        if (source(path) && !covered.contains(path)) result.possiblyStale = true;
+    }
+    std::map<std::string, int> indices;
+    for (const auto& [key, box] : groups) {
+        indices[key] = int(result.boxes.size());
+        result.boxes.push_back(box);
+    }
+    std::map<std::pair<int, int>, FileEdge> edges;
+    for (const auto& [path, links] : includes) {
+        if (!keys.contains(path)) continue;
+        for (const auto& [resolved, conditional] : links) {
+            if (!keys.contains(resolved)) continue;
+            const int from = indices.at(keys.at(path));
+            const int to = indices.at(keys.at(resolved));
+            if (from == to) continue;
+            auto [it, inserted] = edges.try_emplace({from, to}, FileEdge{from, to, conditional, header(path)});
+            if (!inserted) {
+                it->second.conditional &= conditional;
+                it->second.fromHeader |= header(path);
+            }
+        }
+    }
+    for (const auto& [key, edge] : edges) result.edges.push_back(edge);
     return result;
 #endif
 }
