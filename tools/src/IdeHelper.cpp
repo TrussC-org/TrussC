@@ -120,16 +120,20 @@ string IdeHelper::openFileInProject(IdeType ideType, const string& projectPath, 
     // where its installer and Homebrew put it, then inside the app bundle.
     const string bundle = vscode ? "Visual Studio Code.app" : "Cursor.app";
     const string bundleCli = "/Contents/Resources/app/bin/" + cli;
+    // The bundle's own CLI comes first: a "code" shim on PATH can belong to another
+    // editor (Cursor installs one), so PATH shims count only if they lead into this bundle.
     const char* home = getenv("HOME");
-    vector<string> candidates = {"/usr/local/bin/" + cli, "/opt/homebrew/bin/" + cli, "/Applications/" + bundle + bundleCli};
+    vector<string> candidates = {"/Applications/" + bundle + bundleCli};
     if (home) candidates.push_back(string(home) + "/Applications/" + bundle + bundleCli);
+    candidates.push_back("/usr/local/bin/" + cli);
+    candidates.push_back("/opt/homebrew/bin/" + cli);
     cli.clear();
-    for (const auto& candidate : candidates) {
+    for (size_t i = 0; i < candidates.size(); ++i) {
         std::error_code error;
-        if (fs::is_regular_file(candidate, error)) {
-            cli = candidate;
-            break;
-        }
+        if (!fs::is_regular_file(candidates[i], error)) continue;
+        if (i >= candidates.size() - 2 && fs::canonical(candidates[i], error).string().find("/" + bundle + "/") == string::npos) continue;
+        cli = candidates[i];
+        break;
     }
     // No CLI found: open the file alone, as before.
     if (cli.empty()) return openInIde(ideType, filePath);

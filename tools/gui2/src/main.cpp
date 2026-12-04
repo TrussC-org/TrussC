@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <atomic>
 #include <fstream>
+#include <deque>
 #include <future>
 #include <thread>
 #include <chrono>
@@ -398,6 +399,9 @@ class HubApp : public App {
     std::string pendingEcho; // Partial output line not yet echoed to the terminal log (logMutex).
     std::unique_ptr<projectOps::CancelHandle> cancel;
     std::future<std::string> openLog;
+    // Files to open in the IDE, one at a time off the UI thread (the editor CLI can take seconds).
+    std::deque<std::string> pendingOpens;
+    std::future<std::string> openingFile;
     std::future<projectOps::Result> operation; // Join before releasing its handle/log state.
     std::string createdPath;
     bool duplicateOperation = false;
@@ -2668,9 +2672,7 @@ class HubApp : public App {
 #endif
                 )),
                 [this](const std::string& path) {
-                    const auto ide = project.presets.hasIde ? project.presets.ide : IdeType::CMakeOnly;
-                    const auto problem = IdeHelper::openFileInProject(ide, project.path, (utf8ToPath(project.path) / path).string());
-                    if (!problem.empty()) error(problem);
+                    pendingOpens.push_back((utf8ToPath(project.path) / path).string());
                 },
                 [this](const std::string& type) {
                     profilerPaneState.view = 1;
@@ -2852,6 +2854,18 @@ public:
         if (copiedDeadline != Clock::time_point{} && now >= copiedDeadline) {
             copiedDeadline = {};
             changed = true;
+        }
+        if (openingFile.valid() && openingFile.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            changed = true;
+            auto problem = openingFile.get();
+            if (!problem.empty()) error(problem);
+        }
+        if (!openingFile.valid() && !pendingOpens.empty()) {
+            const auto ide = project.presets.hasIde ? project.presets.ide : IdeType::CMakeOnly;
+            openingFile = detachedFuture([ide, projectPath = project.path, file = pendingOpens.front()] {
+                return IdeHelper::openFileInProject(ide, projectPath, file);
+            });
+            pendingOpens.pop_front();
         }
         if (openLog.valid() && openLog.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             changed = true;
