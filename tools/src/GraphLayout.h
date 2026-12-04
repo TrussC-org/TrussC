@@ -36,5 +36,9 @@ struct FileAreaLayout {
 // Sizes and ownership use the original file indices; common boxes are placed on the shelf by the caller.
 FileAreaLayout layoutFileAreas(const std::vector<Size>& sizes,
     const std::vector<std::pair<int, int>>& edges, const FileOwnership& ownership,
-    const std::vector<bool>& common, const std::vector<bool>& collapsed);
+    const std::vector<bool>& common, const std::vector<bool>& collapsed, float captionHeight = 14);
+struct FileEdgeRoute {
+    float ax, ay, bx, by, midY;
+};
+FileEdgeRoute routeFileEdge(const FileAreaLayout& layout, int from, int to);
 }

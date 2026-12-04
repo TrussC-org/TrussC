@@ -182,7 +182,7 @@ GraphLayout layoutLayered(const std::vector<Size>& sizes,
 }
 FileAreaLayout layoutFileAreas(const std::vector<Size>& sizes,
     const std::vector<std::pair<int, int>>& edges, const FileOwnership& ownership,
-    const std::vector<bool>& common, const std::vector<bool>& collapsed) {
+    const std::vector<bool>& common, const std::vector<bool>& collapsed, float captionHeight) {
     FileAreaLayout result;
     const int count = static_cast<int>(sizes.size());
     const int frameCount = static_cast<int>(ownership.frames.size());
@@ -315,7 +315,7 @@ FileAreaLayout layoutFileAreas(const std::vector<Size>& sizes,
             rect.x += layout.boxes[component[i]].x;
             rect.y += layout.boxes[component[i]].y;
             rect.x += padding;
-            rect.y += padding;
+            rect.y += padding + (scope < 0 ? 0 : captionHeight);
             if (units[i].box >= 0) result.graph.boxes[units[i].box] = rect;
             else {
                 const int child = units[i].frame;
@@ -349,7 +349,7 @@ FileAreaLayout layoutFileAreas(const std::vector<Size>& sizes,
             cycle.scope = scope;
             cycle.rect = layout.boxes[group];
             cycle.rect.x += padding;
-            cycle.rect.y += padding;
+            cycle.rect.y += padding + (scope < 0 ? 0 : captionHeight);
             for (int node : components[group]) {
                 FileCycleUnit unit;
                 unit.rect = localRects[node];
@@ -361,7 +361,7 @@ FileAreaLayout layoutFileAreas(const std::vector<Size>& sizes,
             }
             result.cycles.push_back(std::move(cycle));
         }
-        Size size = {layout.size.w + padding * 2, layout.size.h + padding * 2, ""};
+        Size size = {layout.size.w + padding * 2, layout.size.h + padding * 2 + (scope < 0 ? 0 : captionHeight), ""};
         if (scope >= 0) {
             result.frames[scope] = {0, 0, size.w, size.h};
             result.frameVisible[scope] = true;
@@ -370,6 +370,29 @@ FileAreaLayout layoutFileAreas(const std::vector<Size>& sizes,
     };
     result.graph.size = arrange(-1);
     return result;
+}
+
+FileEdgeRoute routeFileEdge(const FileAreaLayout& layout, int from, int to) {
+    const auto& sourceBox = layout.graph.boxes[from];
+    const auto& targetBox = layout.graph.boxes[to];
+    FileEdgeRoute route{sourceBox.x + sourceBox.w * .5f, sourceBox.y + sourceBox.h,
+        targetBox.x + targetBox.w * .5f, targetBox.y, 0};
+    route.midY = (route.ay + route.by) * .5f;
+    for (const auto& cycle : layout.cycles) {
+        const FileCycleUnit* source = nullptr;
+        const FileCycleUnit* target = nullptr;
+        for (const auto& unit : cycle.units) {
+            if (std::find(unit.members.begin(), unit.members.end(), from) != unit.members.end()) source = &unit;
+            if (std::find(unit.members.begin(), unit.members.end(), to) != unit.members.end()) target = &unit;
+        }
+        if (!source || !target || source == target) continue;
+        const bool top = source->rect.x < target->rect.x;
+        route.ay = sourceBox.y + (top ? 0 : sourceBox.h);
+        route.by = targetBox.y + (top ? 0 : targetBox.h);
+        route.midY = top ? cycle.rect.y + 18 : cycle.rect.y + cycle.rect.h - 2;
+        break;
+    }
+    return route;
 }
 
 }

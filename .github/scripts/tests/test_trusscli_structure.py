@@ -303,6 +303,22 @@ int main(int argc, char** argv) {
             assert(equalRect(framedCycle.graph.boxes[i], other.graph.boxes[i]));
         }
     };
+    auto checkEndpoints = [&](const FileAreaLayout& layout, const std::vector<std::pair<int, int>>& links) {
+        for (const auto& edge : links) {
+            const int from = layout.representative[edge.first];
+            const int to = layout.representative[edge.second];
+            if (from == to) continue;
+            const auto route = routeFileEdge(layout, from, to);
+            const auto& a = layout.graph.boxes[from];
+            const auto& b = layout.graph.boxes[to];
+            assert(route.ax >= a.x && route.ax <= a.x + a.w && (route.ay == a.y || route.ay == a.y + a.h));
+            assert(route.bx >= b.x && route.bx <= b.x + b.w && (route.by == b.y || route.by == b.y + b.h));
+        }
+    };
+    checkEndpoints(framedCycle, cycleEdges);
+    checkEndpoints(layoutFileAreas(cycleSizes, cycleEdges, cycleOwnership, {}, {true}), cycleEdges);
+    checkEndpoints(innerCycle, cycleEdges);
+    checkEndpoints(nestedCycle, nestedCycleEdges);
     checkSameCycle(layoutFileAreas(cycleSizes, cycleEdges, cycleOwnership, {}, {}));
     auto shuffledCycleEdges = cycleEdges;
     std::reverse(shuffledCycleEdges.begin(), shuffledCycleEdges.end());

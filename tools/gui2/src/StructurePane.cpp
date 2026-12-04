@@ -364,7 +364,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     } else {
         std::vector<std::pair<int, int>> areaEdges;
         for (size_t i = 0; i < edges.size(); ++i) if (!hiddenShortcuts[i]) areaEdges.push_back(edges[i]);
-        areas = layoutFileAreas(sizes, areaEdges, ownership, common, collapsed);
+        areas = layoutFileAreas(sizes, areaEdges, ownership, common, collapsed, ImGui::GetFontSize() * theme().shape.captionScale);
         layout = areas.graph;
         if (!areas.cycles.empty()) {
             const std::string cycleCaption = " · " + std::to_string(areas.cycles.size()) + " cycles";
@@ -415,9 +415,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     if (state.fit && layout.size.w > 0) {
         const float widthZoom = (available.x - 24) / layout.size.w;
         const float heightZoom = layout.size.h > 0 ? (available.y - 24) / layout.size.h : 1.0f;
-        state.zoom = (std::min)(1.0f, (std::max)(0.4f, state.fitAll ? (std::min)(widthZoom, heightZoom) : widthZoom));
-        // Expanded boxes must stay readable: keep zoom >= 0.75 and let the user pan instead.
-        if (classes && !state.expandedClasses.empty()) state.zoom = (std::max)(state.zoom, 0.75f);
+        state.zoom = (std::min)(1.0f, (std::max)(0.2f, state.fitAll ? (std::min)(widthZoom, heightZoom) : widthZoom));
         state.x = (std::max)(12.0f, (available.x - layout.size.w * state.zoom) * .5f);
         state.y = 12;
         state.fit = false;
@@ -429,7 +427,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     const ImVec2 mouse = ImGui::GetIO().MousePos;
     if (canvasHover && ImGui::GetIO().MouseWheel != 0) {
         const float old = state.zoom;
-        state.zoom = (std::max)(0.4f, (std::min)(2.0f, old * std::pow(1.1f, ImGui::GetIO().MouseWheel)));
+        state.zoom = (std::max)(0.2f, (std::min)(2.0f, old * std::pow(1.1f, ImGui::GetIO().MouseWheel)));
         state.autoFit = false;
         state.x = mouse.x - origin.x - (mouse.x - origin.x - state.x) * state.zoom / old;
         state.y = mouse.y - origin.y - (mouse.y - origin.y - state.y) * state.zoom / old;
@@ -521,10 +519,21 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             const auto b = position(rect.x + rect.w, rect.y + rect.h);
             const auto& palette = theme().palette;
             const float opacity = focus >= 0 ? .35f : 1.0f;
-            // Translucent nested fills let the accent tint stack.
-            if (depth == 0) draw->AddRectFilled(a, b, ImGui::GetColorU32(faded(palette.card, opacity)), 8 * state.zoom);
-            draw->AddRectFilled(a, b, ImGui::GetColorU32(faded(palette.accent, .04f * opacity)), 8 * state.zoom);
+            draw->AddRectFilled(a, b, ImGui::GetColorU32(palette.card), 8 * state.zoom);
+            if (depth == 0) draw->AddRectFilled(a, b, ImGui::GetColorU32(faded(palette.accent, .04f * opacity)), 8 * state.zoom);
             draw->AddRect(a, b, ImGui::GetColorU32(faded(hoveredFrame == i ? palette.accent : palette.divider, opacity)), 8 * state.zoom);
+            const auto& owner = boxes[ownership.frames[i].owner];
+            const std::string title = owner.name + " only · " + std::to_string(ownership.frames[i].members.size()) + " files";
+            const float font = ImGui::GetFontSize() * theme().shape.captionScale;
+            const ImVec2 titleSize = ImGui::CalcTextSize(title.c_str());
+            const float width = titleSize.x * theme().shape.captionScale * state.zoom;
+            const float height = font * state.zoom;
+            const auto titlePos = position(rect.x + 10, rect.y);
+            const ImVec2 textPos(titlePos.x, titlePos.y - height * .5f);
+            draw->AddRectFilled(ImVec2(textPos.x - 3 * state.zoom, textPos.y), ImVec2(textPos.x + width + 3 * state.zoom, textPos.y + height), ImGui::GetColorU32(palette.card));
+            if (depth == 0) draw->AddRectFilled(ImVec2(textPos.x - 3 * state.zoom, textPos.y), ImVec2(textPos.x + width + 3 * state.zoom, textPos.y + height), ImGui::GetColorU32(faded(palette.accent, .04f * opacity)));
+            draw->AddText(ImGui::GetFont(), height, textPos, ImGui::GetColorU32(faded(palette.textDim, opacity)), title.c_str());
+            tooltipForRect("area:" + owner.path, textPos, ImVec2(textPos.x + width, textPos.y + height), "Files only reachable through " + owner.name + ": nothing outside this box includes them.");
         }
     }
     for (const auto& cycle : areas.cycles) {
@@ -532,13 +541,19 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         const float opacity = focus >= 0 ? .35f : 1.0f;
         dashedRoundedRect(draw, position(rect.x, rect.y), position(rect.x + rect.w, rect.y + rect.h),
             8 * state.zoom, ImGui::GetColorU32(faded(theme().palette.warning, .6f * opacity)));
-        draw->AddText(ImGui::GetFont(), ImGui::GetFontSize() * theme().shape.captionScale * state.zoom,
-            position(rect.x + 8, rect.y + 4), ImGui::GetColorU32(faded(theme().palette.textDim, opacity)), "include each other");
+        const float font = ImGui::GetFontSize() * theme().shape.captionScale * state.zoom;
+        const float width = ImGui::CalcTextSize("include each other").x * theme().shape.captionScale * state.zoom;
+        const auto anchor = position(rect.x + 10, rect.y);
+        const ImVec2 titlePos(anchor.x, anchor.y - font * .5f);
+        draw->AddRectFilled(ImVec2(titlePos.x - 3 * state.zoom, titlePos.y), ImVec2(titlePos.x + width + 3 * state.zoom, titlePos.y + font), ImGui::GetColorU32(theme().palette.card));
+        if (cycle.scope >= 0 && ownership.frames[cycle.scope].parent < 0) draw->AddRectFilled(ImVec2(titlePos.x - 3 * state.zoom, titlePos.y), ImVec2(titlePos.x + width + 3 * state.zoom, titlePos.y + font), ImGui::GetColorU32(faded(theme().palette.accent, .04f * opacity)));
+        draw->AddText(ImGui::GetFont(), font, titlePos, ImGui::GetColorU32(faded(theme().palette.textDim, opacity)), "include each other");
     }
     if (commonCount) {
         const auto caption = position(0, shelfY + (28 - ImGui::GetFontSize()) * .5f);
         draw->AddText(ImGui::GetFont(), ImGui::GetFontSize() * state.zoom, caption, ImGui::GetColorU32(theme().palette.textDim), shelfCaption.c_str());
     }
+    areas.graph = layout;
     const float liveAlpha = classes && !monitor->classGraphLive ? .5f : 1.0f;
     for (size_t i = 0; i < edges.size(); ++i) {
         const auto& edge = edges[i];
@@ -556,19 +571,11 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         const float alpha = classes ? liveAlpha * (focus >= 0 && (!lit.count(edges[i].first) || !lit.count(edges[i].second)) ? .35f : 1.0f) : 1.0f;
         const ImU32 color = ImGui::GetColorU32(faded(theme().palette.cardBorder, alpha));
         float mid = (a.y + b.y) * .5f;
-        for (const auto& cycle : areas.cycles) {
-            const FileCycleUnit* source = nullptr;
-            const FileCycleUnit* target = nullptr;
-            for (const auto& unit : cycle.units) {
-                if (std::find(unit.members.begin(), unit.members.end(), edge.first) != unit.members.end()) source = &unit;
-                if (std::find(unit.members.begin(), unit.members.end(), edge.second) != unit.members.end()) target = &unit;
-            }
-            if (!source || !target || source == target) continue;
-            const bool top = source->rect.x < target->rect.x;
-            a = position(source->rect.x + source->rect.w * .5f, source->rect.y + (top ? 0 : source->rect.h));
-            b = position(target->rect.x + target->rect.w * .5f, target->rect.y + (top ? 0 : target->rect.h));
-            mid = position(0, top ? cycle.rect.y + 18 : cycle.rect.y + cycle.rect.h - 2).y;
-            break;
+        if (!classes) {
+            const auto route = routeFileEdge(areas, edge.first, edge.second);
+            a = position(route.ax, route.ay);
+            b = position(route.bx, route.by);
+            mid = position(0, route.midY).y;
         }
         if (!conditional[i]) draw->AddBezierCubic(a, ImVec2(a.x, mid), ImVec2(b.x, mid), b, color, 1);
         else {
@@ -588,8 +595,8 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         const auto a = position(rect.x, rect.y);
         const auto b = position(rect.x + rect.w, rect.y + rect.h);
         const float opacity = liveAlpha * (focus >= 0 && !lit.count(i) ? .35f : 1.0f);
-        if (!box.framework) draw->AddRectFilled(a, b, ImGui::GetColorU32(faded(theme().palette.card, opacity)), 6 * state.zoom);
-        if (box.ms && monitor->averageFps) {
+        if (state.zoom >= .35f && !box.framework) draw->AddRectFilled(a, b, ImGui::GetColorU32(faded(theme().palette.card, opacity)), 6 * state.zoom);
+        if (state.zoom >= .35f && box.ms && monitor->averageFps) {
             const double pct = *box.ms * *monitor->averageFps / 10;
             auto color = pct >= 25 ? theme().palette.failure : pct >= 10 ? theme().palette.warning : theme().palette.accent;
             draw->AddRectFilled(a, b, ImGui::GetColorU32(faded(color, opacity * (pct >= 10 ? .35f : .15f))), 6 * state.zoom);
@@ -601,6 +608,10 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             dashedLine(draw, b, ImVec2(a.x, b.y), border);
             dashedLine(draw, ImVec2(a.x, b.y), a, border);
         } else draw->AddRect(a, b, border, 6 * state.zoom);
+        if (state.zoom < .35f) {
+            if (hovered == i) tooltipForRect("box:" + box.full, a, b, box.full);
+            continue;
+        }
         const bool showBadge = state.zoom >= .6f || (box.area >= 0 && collapsed[box.area]);
         const std::string badge = showBadge ? boxBadge(box, classes, profileCurrent) : "";
         std::string name = box.name;
