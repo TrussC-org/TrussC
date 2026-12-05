@@ -192,7 +192,7 @@ Window targets use the positive `id` field from `tc_list_windows`. Omit a target
 | `tc_get_status_image` | `name`, `width`, `quality` (last two optional) | Fetch an app-published image registered via `mcp::statusImage()`, downscaled + JPEG-encoded exactly like `tc_get_screenshot` |
 | `tc_get_alerts` | - | Consumes pending alerts (each alert is returned once); meant for a monitoring supervisor |
 | `tc_get_node_tree` | `window`, `id`, `depth`, `includeClasses` (all optional) | Dump the node tree (or a subtree) as JSON: per node `{type, name, id, members, derived, mods, children}`. Members are the `TC_REFLECT`ed values — rotation as Euler radians, derived rotationDeg as degrees, colors as `[r,g,b,a]` floats 0-1, Vec3 as `[x,y,z]`, enums as their label string. `mods` lists each attached Mod as `{type, members}`. `depth` defaults to 2 child levels; `0` returns only the root and `-1` removes the depth limit (~270 bytes/node — on large scenes, explore with `depth` + drill into subtrees by `id`; cut-off nodes carry a `childCount`). `includeClasses` is a boolean (default false); true adds `classes: [{type, instances, bases, inheritanceAvailable}]` for the entire selected subtree, independent of display depth. |
-| `tc_get_profile` | `action`, `seconds`, `sampleHz`, `windowSeconds`, `topN` (all optional) | **Control required**, including reads. `action`: read (default), start, stop, reset. `seconds`: trailing snapshot window, default 0 = retained window. Sampling intervals are randomized around 1/sampleHz so samples do not lock to the frame rate. Start-only `sampleHz`: positive, default 100, max 1000; `windowSeconds`: positive, default 60, max 3600. `topN`: integer 1–1000, default 20 **per list**. Returns Profile fields (`running`, `seconds`, `sampleHz`, `samples`, `dropped`, `truncated`, `functions`, `edges`, `nodes`, `classes`) plus `status`, `schemaVersion:1`, `supported`. Functions sort by self then total descending; nodes/classes by samples descending. Edges sort by samples descending, then caller name, then callee name; topN limits edges after sorting. Node IDs are decimal strings, function and edge addresses hex strings, `byPhase` follows ProfilePhase. Sampling requires macOS or Linux desktop arm64/x86-64, or Windows x64 (MSVC or clang-cl builds); unsupported/failed starts return `status:"error"`, message, supported/running. Unknown fields and start settings on other actions are rejected. |
+| `tc_get_profile` | `action`, `seconds`, `sampleHz`, `windowSeconds`, `topN`, `tree`, `treeMinSamples` (all optional) | **Control required**, including reads. `action`: read (default), start, stop, reset. `seconds`: trailing snapshot window, default 0 = retained window. Sampling intervals are randomized around 1/sampleHz so samples do not lock to the frame rate. Start-only `sampleHz`: positive, default 1000, max 1000; `windowSeconds`: positive, default 60, max 3600. `topN`: integer 1–1000, default 20 **per list**. Returns Profile fields (`running`, `seconds`, `sampleHz`, `samples`, `dropped`, `truncated`, `unattributed`, `functions`, `edges`, `nodes`, `classes`) plus `status`, `schemaVersion:1`, `supported`. Functions sort by self then total descending; nodes/classes by samples descending. Edges sort by samples descending, then caller name, then callee name; topN limits edges after sorting. Node IDs are decimal strings, function and edge addresses hex strings, `byPhase` follows ProfilePhase. Sampling requires macOS or Linux desktop arm64/x86-64, or Windows x64 (MSVC or clang-cl builds); unsupported/failed starts return `status:"error"`, message, supported/running. Read/stop-only `tree`: boolean, default false; `treeMinSamples`: integer ≥ 1, default 2. With `tree:true`, adds `callTree`; topN does not limit it. Unknown fields and action-incompatible settings are rejected. |
 | `tc_get_logs` | `level`, `module`, `contains`, `context`, `last`, `since` (all optional) | Recent app logs, newest last. Minimum `level`: `error`, `warning`, `notice` (default), `verbose`; exact `module`; case-insensitive `contains` substring on module + message, without regex. `last` selects the newest matching lines (default 50, max 500); `context` adds lines before/after each match ignoring filters (default 0, max 20), merged without duplicates. `since` restricts all returned entries to `seq > since` |
 | `tc_get_selected_node` | `window` (optional) | The currently selected node (same shape, no children), or `null` |
 
@@ -218,8 +218,10 @@ struct tcApp : tc::App {
 };
 ```
 
-Linux names currently use demangled `dladdr` dynamic symbols or a module-base `module+0x0` row. There is
-no API for ELF local/static symbol lookup or Linux GL swap `GpuWait` attribution.
+Linux names static and local functions from the ELF symbol table, using the same
+symbol for the demangled name and runtime function-start address. Stripped binaries
+fall back to dynamic symbols or `module+offset`. Missing or rejected ELF files use
+the same fallback. Linux GL swap waits are attributed as `Present`.
 
 On Windows x64 the sampler suspends the main thread, copies its live stack, resumes it, and
 then unwinds the copy with the x64 unwind tables, so frame pointers are not needed. Names come
@@ -228,8 +230,10 @@ matching PDB shows `module+0xOFFSET` rows keyed by function start. Hot-reload gu
 `/PDBALTPATH:none`, so their frames currently use offsets. A guest reloaded at the same base
 during one profiling session can reuse rows cached for the previous image; reset or restart
 profiling after a reload. DbgHelp options are process-wide: while sampling runs, the profiler's
-options (local symbols only) also apply to other DbgHelp users in the process. Windows ARM64 and
-D3D11 `GpuWait` attribution are not supported yet.
+options (local symbols only) also apply to other DbgHelp users in the process. DbgHelp is
+single-threaded, so using it from elsewhere in the process (minidump writers, other stack walkers)
+while profiling is unsupported. D3D11 swap waits are attributed as `Present`. Windows ARM64 is not
+supported yet.
 
 The class list is an observed runtime view. It counts exact live dynamic types in
 the selected subtree and recursively includes base types with zero instances.
@@ -306,7 +310,58 @@ for (const auto& e : tc::getProfile().edges)
     tc::logNotice("Profile") << e.caller << " -> " << e.callee << " " << e.samples;
 ```
 
-`tc_get_profile` executes on the main thread, so a hung main thread cannot answer it. Enable Control before calling the tool:
+| Phase | Main-thread work |
+| --- | --- |
+| Setup | App construction and setup, including Nodes added during a frame. |
+| Prelude | Main-thread work queues, async load delivery, console and MCP processing. |
+| Event | Window/runtime events, Node input dispatch, maintenance and afterFrame listeners. |
+| Update | App and Node updates. |
+| Draw | App and Node drawing, including onRender listeners. |
+| Submit | Final rendering flush, pass end and sg_commit. |
+| Present | Waiting for the display to give or take a buffer: swapchain acquire, swapchain pass begin, swap/Present, and screenshot readback. Wait placement depends on the backend and driver. |
+| Idle | Waiting in the OS loop after afterFrame and screenshot draining. |
+| Cleanup | App exit and Node cleanup. |
+
+Node and class byPhase arrays follow the table order and their length comes from ProfilePhase::Count; Count is a non-serialized sentinel. An unphased scope inherits its outer phase, and the innermost Node owns the sample. A mid-frame addChild whose setup() runs inside the frame appears as Setup inside that frame. GPU execution time is not measured. Present may include vsync waits; Idle is where OS-loop waiting appears.
+
+Profile::unattributed counts accepted samples with no active scope, including startup gaps or code outside framework entries. It should be small because OS-loop waits are tagged Idle. A large value warrants checking where main-thread work runs; these samples remain in samples and function/edge output.
+```cpp
+auto p = tc::getProfile();
+tc::logNotice("Profile") << p.unattributed << " / " << p.samples;
+```
+
+The profiler is included in every configuration except Release and MinSizeRel on every OS; there is no user override. `trusscli build` defaults to RelWithDebInfo; `trusscli build --release` has no profiler. For CMake, use RelWithDebInfo (or Debug); with a multi-config generator, select it at build time.
+```sh
+trusscli build
+cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
+cmake --build build --config RelWithDebInfo
+```
+
+`isProfilingSupported()` is true only for a build with the profiler and a macOS desktop arm64/x86-64 or Linux desktop x86_64/aarch64 sampler. It is false for Release/MinSizeRel, Web, iOS, Android, Windows, and unsupported architectures.
+
+```cpp
+void tcApp::keyPressed(int key) {
+    if (key != 'p') return;
+    if (!isProfilingSupported()) {
+        logNotice() << "Profiler is not available in this build (use RelWithDebInfo)";
+        return;
+    }
+    if (isProfiling()) stopProfiling();
+    else startProfiling();
+}
+```
+
+True does not guarantee start succeeds, for example if the Linux profiler signal is already taken:
+```cpp
+if (!tc::startProfiling()) tc::logNotice() << "Profiler could not start";
+```
+
+In Release/MinSizeRel, start returns false with a warning to use RelWithDebInfo (or Debug), isProfiling is false, getProfile returns an empty Profile, and stop/reset do nothing. `tc_get_profile` returns its existing error shape with `supported:false` and the same build recommendation:
+```json
+{"action":"read"}
+```
+
+`tc_get_profile` dispatches on the main thread, so a hung main thread cannot answer it. For read/stop, when the owning App has a live Window or an unowned request has exactly one open Window, the next afterFrame safe point copies an owning snapshot under the store lock; aggregation and JSON construction/serialization run on the waiting HTTP worker. If no deferred target can be resolved (including headless use or ambiguous unowned Windows), or the target is already known to be unable to present, the tool computes synchronously. Start/reset and validation errors remain synchronous. The public C++ `getProfile()` also remains synchronous. Snapshot counting, copying, and expiry still cost main-thread time; stop also waits for the sampler and scans retained Node IDs. Enable Control before calling the tool:
 
 ```cpp
 void tcApp::setup() { tc::mcp::setToolLevel(tc::mcp::ToolLevel::Control); }
@@ -316,6 +371,42 @@ Profile counts cover the retained window, including retired sampled IDs in class
 
 ```json
 {"action":"read","seconds":10,"topN":20}
+```
+
+For a call tree, use `tree` (boolean, default false) and `treeMinSamples`
+(integer, default 2, minimum 1). Both fields apply only to `read` and `stop`;
+including either on `start` or `reset`, even `tree:false`, returns the existing
+error shape. Unknown fields, wrong types, and values below the minimum are errors.
+
+```json
+{"action":"read","tree":true,"treeMinSamples":5}
+```
+
+With `tree:true`, the response adds `callTree`, a root-first array of
+`{name, module, address, samples, self, children}` nodes. It uses the same retained
+samples, selected time window, function-start addresses, names, and modules as
+`functions` and `edges`. Addresses are hex strings. Each sample walks from its
+outermost frame to its leaf: `samples` counts paths through a node and `self`
+counts paths ending there. Same-address siblings merge; recursion remains nested,
+and the same function under different parents stays separate.
+
+At every level, including roots, siblings below `treeMinSamples` fold into one
+`"(other)"` node with address `"0x0"`, empty module, summed `samples` and `self`,
+and no children. The summed `self` is the folded siblings' own leaf counts.
+Siblings sort by samples descending, then name, then address. `topN` does not
+limit the tree, and there is no extra depth limit. For example, an excerpt is:
+
+```json
+{"callTree":[{"name":"main","module":"app","address":"0x100","samples":20,"self":0,"children":[
+  {"name":"update","module":"app","address":"0x200","samples":20,"self":2,"children":[
+    {"name":"work","module":"app","address":"0x300","samples":18,"self":18,"children":[]}]}]}]}
+```
+
+When `tree` is false, no `callTree` field is emitted and the flat response stays
+unchanged. `schemaVersion` remains 1. To fold nothing, set the threshold to 1:
+
+```json
+{"action":"stop","tree":true,"treeMinSamples":1}
 ```
 
 #### Hidden windows

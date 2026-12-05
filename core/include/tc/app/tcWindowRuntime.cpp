@@ -256,6 +256,9 @@ struct Runtime {
     RetiringGeneration* retiringGenerations = nullptr;
     std::vector<std::weak_ptr<AppOwner>> owners;
     BufferReadbackQueue readbacks;
+#if TC_PROFILER
+    uint32_t lastProfileWindow = 0;
+#endif
     bool stopping = false, notifyingQuit = false, quitPending = false;
     RuntimeEvents events;
     std::vector<fs::path> pendingOpenedFiles;
@@ -759,6 +762,38 @@ thread_local AppOwnerScope* selectedAppOwner = nullptr;
 std::shared_ptr<AppOwner> currentAppOwner() noexcept {
     return selectedAppOwner ? selectedAppOwner->owner_ : std::shared_ptr<AppOwner>{};
 }
+#if TC_PROFILER
+ProfileOwner profileAppOwner() noexcept {
+    auto owner = currentAppOwner();
+    auto* context = currentWindowCtx();
+    // WindowEntryScope can select the receiver of reentrant input while the
+    // caller's AppOwnerScope remains selected. Use the receiver's context.
+    if (owner && (!context || owner->context == context)) {
+        if (auto* app = owner->app) return {app->getInstanceId(), &typeid(*app)};
+        return {};
+    }
+    if (context) {
+        if (auto root = context->rootNode.lock()) {
+            const Node& node = *root; // Named lvalue: typeid does not evaluate a call.
+            return {node.getInstanceId(), &typeid(node)};
+        }
+    }
+    if (owner && owner->app) {
+        const auto& app = *owner->app;
+        return {app.getInstanceId(), &typeid(app)};
+    }
+    return {};
+}
+ProfileOwner profileWindowOwner(uint32_t id) noexcept {
+    for (const auto& window : runtime().windows) {
+        if (window->isOpen() && WindowRequestAccess::binding(*window).handle.id == id) {
+            if (auto* app = WindowRequestAccess::appForProfiling(*window))
+                return {app->getInstanceId(), &typeid(*app)};
+        }
+    }
+    return {};
+}
+#endif
 AppOwnerScope::AppOwnerScope(std::shared_ptr<AppOwner> owner) noexcept
     : previous_(selectedAppOwner), owner_(std::move(owner)), previousRegistration_(mcp::internal::registrationOwner()) {
     selectedAppOwner = this;
@@ -777,6 +812,9 @@ AppCallbackScope::AppCallbackScope(std::shared_ptr<AppOwner> owner) : worker_(ow
     if (!isMainThread()) {
         return;
     }
+#if TC_PROFILER
+    if (auto* app = owner->app) profile_.emplace(app->getInstanceId(), &typeid(*app));
+#endif
     ++runtime().entries;
     mainEntry_ = true;
     previous_ = currentWindowCtx();
@@ -1054,6 +1092,12 @@ void requireAppConstruction(const App* app) {
     // Known gap: an App subobject inside T other than T's own App base can
     // pass this range check and run its constructor body before the outer
     // construction fails. Such member/base composition is unsupported.
+#if TC_PROFILER
+    // The typed factory publishes Setup before construction. The Node base has
+    // now assigned the final ID; retain the factory's complete derived type.
+    if (auto* scope = const_cast<ProfileScope*>(inlineProfileScope().load(std::memory_order_relaxed));
+        scope && scope->phase == ProfilePhase::Setup) scope->instanceId = app->getInstanceId();
+#endif
     ticket->claimed = true; // One base constructor per factory, including nested construction.
 }
 void completeAppConstruction(App& app) noexcept {
@@ -1260,10 +1304,10 @@ sg_swapchain acquireBoundSwapchain(void* user) {
     if (!user) return {};  // the adapter cleared its user during teardown
     auto& b = WindowRequestAccess::binding(*static_cast<Window*>(user));
     if (!b.bound || !b.operations || !b.operations->acquireSwapchain) return {};
-#if defined(SOKOL_METAL) && TARGET_OS_OSX
+#if TC_PROFILER
     const auto* app = WindowRequestAccess::appForProfiling(*static_cast<Window*>(user));
     ProfileScope profileScope(app ? app->getInstanceId() : 0,
-                              app ? &typeid(*app) : nullptr, ProfilePhase::GpuWait);
+                              app ? &typeid(*app) : nullptr, ProfilePhase::Present);
 #endif
     const auto swapchain = b.operations->acquireSwapchain(b.handle, b.user);
     if (swapchain.width > 0 && swapchain.height > 0) {
@@ -1454,6 +1498,9 @@ void processQueues() {
 #endif
 }
 void processMaintenance() {
+#if TC_PROFILER
+    ProfileScope profileEntry(profileAppOwner(), ProfilePhase::Event);
+#endif
     TeardownSteps steps;
     auto listeners = FrameworkEventAccess::snapshot(runtime().maintenance);
     FrameworkEventAccess::forEachOwned(listeners, [&](auto& callback, auto enter) {
@@ -1507,6 +1554,9 @@ bool reloadSafePoint() noexcept {
     return isMainThread() && !runtime().stopping && runtime().pollingReload;
 }
 void beforeHostTurn() noexcept {
+#if TC_PROFILER
+    clearProfileIdle();
+#endif
     auto& state = coordinator();
     if (state.turns++ || state.entries || state.servicing || state.stopping) return;
     if (processPendingQuit()) return;
@@ -1568,6 +1618,29 @@ void afterHostTurn() noexcept {
     if (sg_isvalid() && sgl.id) sgl_set_context(sgl);
     sapp_tc_gl_restore(native);
     state.servicing = false;
+#if TC_PROFILER
+    if (!inlineProfileScope().load(std::memory_order_relaxed)) {
+        auto owner = profileWindowOwner(state.lastProfileWindow);
+        if (!owner.type) {
+            for (const auto& window : state.windows) {
+                if (!window->isOpen()) continue;
+                if (auto* app = WindowRequestAccess::appForProfiling(*window)) {
+                    owner = {app->getInstanceId(), &typeid(*app)};
+                    break;
+                }
+            }
+        }
+        if (!owner.type) {
+            if (auto* context = nonWindowContextIfInitialized()) {
+                if (auto root = context->rootNode.lock()) {
+                    const Node& app = *root;
+                    owner = {app.getInstanceId(), &typeid(app)};
+                }
+            }
+        }
+        setProfileIdle(owner);
+    }
+#endif
 }
 bool currentWindowCloseRecorded() {
     auto* window = currentWindowContext().hostWindow;
@@ -2328,6 +2401,9 @@ void singleWindowEvent(const sapp_event* event) noexcept {
     });
 }
 void windowEvent(const sapp_event* event, sapp_tc_window handle, void* user) noexcept {
+#if TC_PROFILER
+    clearProfileIdle();
+#endif
     if (event && (event->type == SAPP_EVENTTYPE_QUIT_REQUESTED || event->type == SAPP_EVENTTYPE_TC_DEVICE_LOST)) {
         if (event->type == SAPP_EVENTTYPE_QUIT_REQUESTED) {
             runtime().quitPending = false;
@@ -2338,6 +2414,9 @@ void windowEvent(const sapp_event* event, sapp_tc_window handle, void* user) noe
     enterWindowEvent(event, handle, user);
 }
 void enterWindowEvent(const sapp_event* event, sapp_tc_window handle, void* user, const WindowEventContext* testContext) noexcept {
+#if TC_PROFILER
+    clearProfileIdle();
+#endif
     // Admission belongs to the native init predicate. Desktop init callbacks
     // may synchronously deliver events, as they did through the legacy client.
     TeardownSteps steps;
@@ -2369,6 +2448,9 @@ void enterWindowEvent(const sapp_event* event, sapp_tc_window handle, void* user
         }
         WindowEntryScope entry(*window, false, false, false);
         if (!entry) return;
+#if TC_PROFILER
+        ProfileScope profileEntry(profileAppOwner(), ProfilePhase::Event);
+#endif
         observeWindowVisibility(WindowRequestAccess::context(*window), event->type);
         restoreWindowContext(&WindowRequestAccess::context(*window));
         if (!coordinator().bootstrapping && event->type != SAPP_EVENTTYPE_SUSPENDED && event->type != SAPP_EVENTTYPE_RESUMED &&
@@ -2382,10 +2464,16 @@ void enterWindowEvent(const sapp_event* event, sapp_tc_window handle, void* user
 }
 bool enterWindowTick(Window& window, sapp_tc_window handle, std::chrono::steady_clock::time_point now,
                      double duration, const WindowTickPresentation* presentation) {
+#if TC_PROFILER
+    clearProfileIdle();
+#endif
     if (WindowRequestAccess::binding(window).handle.id != handle.id) return false;
     WindowEntryScope entry(window, true);
     if (!entry) return false;
     auto& ctx = WindowRequestAccess::context(window);
+#if TC_PROFILER
+    coordinator().lastProfileWindow = handle.id;
+#endif
     syncWindowAppSize(window);
     const auto& metadata = WindowRequestAccess::binding(window).metadata;
     const bool gated = (window.isOccluded() && !ctx.drawWhileHidden) || ctx.fbWidth <= 0 || ctx.fbHeight <= 0;

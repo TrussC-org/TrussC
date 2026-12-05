@@ -668,6 +668,7 @@ static void cover_utility() {
     (void)intersectRect(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>());
     (void)isMainThread();
     (void)isProfiling();
+    (void)isProfilingSupported();
     (void)isStringInString(af::val<const std::string>(), af::val<const std::string>());
     (void)joinString(af::val<const std::vector<std::string>>(), af::val<const std::string>());
     (void)logAt(af::val<LogLevel>());
@@ -2920,6 +2921,7 @@ struct Cover_Profile : af::Scope<Profile> {
         (void)af::val<Profile>().samples;
         (void)af::val<Profile>().seconds;
         (void)af::val<Profile>().truncated;
+        (void)af::val<Profile>().unattributed;
     }
 };
 

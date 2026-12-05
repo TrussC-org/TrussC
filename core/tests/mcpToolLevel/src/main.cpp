@@ -1,5 +1,6 @@
 #include <TrussC.h>
 #include "../../common/tcCoreTest.h"
+#include "../../common/tcWindowTest.h"
 #include "tc/utils/internal/tcProfilerInternal.h"
 #include "../../common/tcDisplayTest.h"
 #include <cstdio>
@@ -9,6 +10,28 @@
 #endif
 
 using namespace tc;
+
+#if defined(TC_PROFILE_SNAPSHOT_PROBE) && TC_PROFILER
+namespace {
+const std::deque<tc::internal::ProfileSample>* profileProbeSamples = nullptr;
+const tc::internal::ProfileSymbols* profileProbeSymbols = nullptr;
+std::thread::id profileSnapshotThread;
+int profileSnapshotCalls = 0;
+}
+// The asm labels give the linker names; C++ linkage avoids -Wreturn-type-c-linkage.
+tc::internal::ProfileReadSnapshot realSnapshot(double)
+    asm("__real__ZN6trussc8internal15snapshotProfileEd");
+tc::internal::ProfileReadSnapshot wrapSnapshot(double)
+    asm("__wrap__ZN6trussc8internal15snapshotProfileEd");
+tc::internal::ProfileReadSnapshot wrapSnapshot(double seconds) {
+    if (!profileProbeSamples) return realSnapshot(seconds);
+    profileSnapshotThread = std::this_thread::get_id();
+    ++profileSnapshotCalls;
+    auto snapshot = tc::internal::countProfileSamples(*profileProbeSamples, *profileProbeSymbols, 0, 1);
+    snapshot.profile.sampleHz = 1000;
+    return snapshot;
+}
+#endif
 
 namespace {
 int failures = 0;
@@ -37,13 +60,21 @@ bool callable(const std::string& name) {
     return reply.contains("result") && !reply["result"].value("isError", false);
 }
 
+#if TC_PROFILER
 void profileSerialization() {
     tc::internal::ProfileSymbols symbols;
     symbols.functions = {{"b", "app", 0x30}, {"a", "app", 0x2a}, {"main", "app", 0x10}};
-    tc::internal::ProfileSample chain, recursion;
+    tc::internal::ProfileCapturedSample chain, recursion;
+    symbols.types = {"PhaseProbe"};
+    chain.scoped = true; chain.type = 0; chain.id = 123;
+    chain.phase = ProfilePhase::Event;
     chain.frames = {0, 1, 2};
     recursion.frames = {1, 1, 1};
-    const auto profile = tc::internal::aggregateProfile({chain, chain, recursion}, symbols, 0, 1);
+    tc::internal::ProfileStacks stacks;
+    std::deque<tc::internal::ProfileSample> samples;
+    for (auto entry : {chain, chain, recursion})
+        tc::internal::storeProfileSample(samples, stacks, std::move(entry));
+    const auto profile = tc::internal::aggregateProfile(samples, symbols, 0, 1);
     // The tool uses this exact serializer after platform/action validation.
     const auto all = tc::internal::profileToJson(profile, true, 20);
     const json expected = json::array({
@@ -51,6 +82,12 @@ void profileSerialization() {
         {{"caller", "main"}, {"callerAddress", "0x10"}, {"callee", "a"}, {"calleeAddress", "0x2a"}, {"samples", 2}},
         {{"caller", "a"}, {"callerAddress", "0x2a"}, {"callee", "a"}, {"calleeAddress", "0x2a"}, {"samples", 1}}});
     check("profile edges have names, hex addresses, sample counts and sorted order", all["edges"] == expected);
+    check("profile unattributed agrees with C++ snapshot", profile.unattributed == 1 && all["unattributed"] == profile.unattributed);
+    const size_t phaseCount = static_cast<size_t>(ProfilePhase::Count);
+    check("profile JSON Node/class phase lengths follow enum count",
+        profile.nodes[0].byPhase.size() == phaseCount && profile.classes[0].byPhase.size() == phaseCount &&
+        all["nodes"][0]["byPhase"].size() == phaseCount && all["classes"][0]["byPhase"].size() == phaseCount &&
+        all["nodes"][0]["byPhase"][static_cast<size_t>(ProfilePhase::Event)] == 2);
     check("profile response keeps schemaVersion 1", all["schemaVersion"] == 1 && all["status"] == "ok");
     for (int top : {1, 2, 3, 1000}) {
         const auto limited = tc::internal::profileToJson(profile, true, top);
@@ -62,6 +99,105 @@ void profileSerialization() {
     check("empty profile serializes an edges array",
         tc::internal::profileToJson(Profile{}, true, 20)["edges"] == json::array());
 }
+
+void profileToolStages() {
+#if defined(TC_PROFILE_SNAPSHOT_PROBE) && TC_PROFILER
+    using namespace tc::internal;
+    const auto previous = mcp::getToolLevel();
+    mcp::setToolLevel(mcp::ToolLevel::Control);
+    mcp::internal::resetHttpChannel();
+    ProfileSymbols symbols;
+    ProfileStacks stacks;
+    std::deque<ProfileSample> samples;
+    auto populate = [&] {
+        symbols.functions = {{"b", "app", 0x30}, {"a", "app", 0x2a}, {"main", "app", 0x10}};
+        for (auto frames : {std::vector<size_t>{0, 1, 2}, {0, 1, 2}, {1, 1, 1}}) {
+            ProfileCapturedSample sample; sample.frames = std::move(frames);
+            storeProfileSample(samples, stacks, std::move(sample));
+        }
+    };
+    populate();
+    profileProbeSamples = &samples;
+    profileProbeSymbols = &symbols;
+    auto expected = profileToJson(aggregateProfile(samples, symbols, 0, 1), true, 20);
+    expected["sampleHz"] = 1000.0;
+    const auto flat = expected.dump();
+    expected["callTree"] = profileCallTree(samples, symbols, 0, 1, 1);
+    const auto tree = expected.dump();
+    auto enqueue = [](json args) {
+        auto promise = std::make_shared<std::promise<mcp::internal::ReplyThunk>>();
+        auto future = promise->get_future();
+        const auto body = json{{"jsonrpc", "2.0"}, {"id", "profile-stages"}, {"method", "tools/call"},
+            {"params", {{"name", "tc_get_profile"}, {"arguments", args}}}}.dump();
+        mcp::internal::getHttpChannel().send(mcp::McpRequest{body, promise});
+        mcp::processHttpQueue();
+        return future;
+    };
+    auto content = [](mcp::internal::ReplyThunk reply) {
+        const auto envelope = json::parse(reply());
+        return envelope["result"]["content"][0]["text"].get<std::string>();
+    };
+    for (const char* action : {"read", "stop"}) for (bool includeTree : {false, true}) {
+        auto fallback = enqueue({{"action", action}, {"tree", includeTree}, {"treeMinSamples", 1}});
+        check("headless profile read/stop completes synchronously", fallback.wait_for(std::chrono::seconds(0)) == std::future_status::ready);
+        check("headless tool profile matches synthetic reference bytes", content(fallback.get()) == (includeTree ? tree : flat));
+    }
+    {
+        auto headlessOwner = std::make_shared<AppOwner>();
+        AppOwnerScope scope(headlessOwner);
+        auto headless = enqueue(json::object());
+        check("headless App owner uses synchronous profile fallback", content(headless.get()) == flat);
+    }
+    {
+        tcCoreTest::WindowFixture receiver;
+        auto* target = &WindowRequestAccess::context(*receiver.window);
+        target->fbWidth = target->fbHeight = 64;
+        auto invalid = enqueue({{"tree", "yes"}});
+        const auto error = json::parse(content(invalid.get()));
+        check("profile validation error is unchanged and never deferred", error["status"] == "error" &&
+            error["message"] == "tree must be a boolean" && error["supported"] == true && error["running"] == false);
+        for (bool includeTree : {false, true}) {
+            const int before = profileSnapshotCalls;
+            auto read = enqueue({{"tree", includeTree}, {"treeMinSamples", 1}});
+            auto stop = enqueue({{"action", "stop"}, {"tree", includeTree}, {"treeMinSamples", 1}});
+            check("overlapping profile read/stop wait for afterFrame snapshot", profileSnapshotCalls == before &&
+                read.wait_for(std::chrono::seconds(0)) == std::future_status::timeout &&
+                stop.wait_for(std::chrono::seconds(0)) == std::future_status::timeout);
+            mcp::internal::drainDeferredResponses(target);
+            check("profile main stages copy on the dispatch thread", profileSnapshotCalls == before + 2 &&
+                profileSnapshotThread == std::this_thread::get_id());
+            // Destroy both synthetic and real state after the main stage. The
+            // worker must retain every path/name/count without consulting either.
+            clearProfileSamples(samples, stacks);
+            symbols = {};
+            resetProfiling();
+            auto first = std::async(std::launch::async, content, read.get());
+            auto second = std::async(std::launch::async, content, stop.get());
+            check("deferred worker replies own their snapshot across reset and overlap",
+                first.get() == (includeTree ? tree : flat) && second.get() == (includeTree ? tree : flat));
+            populate();
+        }
+        target->fbWidth = 0;
+        auto unavailable = enqueue(json::object());
+        check("non-presenting window uses synchronous profile fallback", content(unavailable.get()) == flat);
+        target->fbWidth = 64;
+        WindowRequestAccess::binding(*receiver.window).metadata.hidden = true;
+        auto hidden = enqueue(json::object());
+        check("hidden window uses synchronous profile fallback", content(hidden.get()) == flat);
+        WindowRequestAccess::binding(*receiver.window).metadata.hidden = false;
+        // Unowned ambiguous windows retain the same synchronous fallback.
+        tcCoreTest::WindowFixture peer(102);
+        auto ambiguous = enqueue(json::object());
+        check("ambiguous unowned windows use synchronous profile fallback", content(ambiguous.get()) == flat);
+    }
+    profileProbeSamples = nullptr;
+    profileProbeSymbols = nullptr;
+    mcp::internal::resetDeferralState();
+    mcp::setToolLevel(previous);
+#endif
+}
+#endif // TC_PROFILER
+
 
 void logs() {
     const auto consoleLevel = getLogger().getConsoleLogLevel();
@@ -417,7 +553,10 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     check("ReadOnly core alerts callable", callable("tc_get_alerts"));
     check("ReadOnly logs callable", callable("tc_get_logs"));
     logs();
+#if TC_PROFILER
     profileSerialization();
+    profileToolStages();
+#endif
     mcp::tool("registered_later", "").level(mcp::ToolLevel::Control).bind(handler);
     check("register after setting level stays hidden", !listed().count("registered_later") && !callable("registered_later"));
     mcp::setToolLevel(mcp::ToolLevel::Control);

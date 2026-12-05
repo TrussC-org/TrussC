@@ -1,5 +1,9 @@
 #if defined(SOKOL_APP_TC_IMPL) && !defined(SOKOL_APP_TC_IMPL_INCLUDED)
 #define SOKOL_APP_TC_IMPL_INCLUDED (1)
+#if TC_PROFILER
+// [TrussC] Internal, compiled-out profiler hooks for native presentation boundaries.
+#include "tc/utils/internal/tcProfileScope.h"
+#endif
 #endif
 #ifndef SOKOL_APP_TC_INCLUDED
 /*
@@ -8560,6 +8564,10 @@ static void _sapp_tc_win32_observe_occlusion(_sapp_tc_window_t* w, bool occluded
 }
 
 static void _sapp_tc_win32_swap(_sapp_tc_window_t* w) {
+#if TC_PROFILER
+    // [TrussC] Attribute native presentation, including a blocking Present.
+    trussc::internal::ProfileScope profile(trussc::internal::profileWindowOwner(w->win_id), trussc::ProfilePhase::Present);
+#endif
 #if defined(SOKOL_VULKAN)
     _sapp_tc_vk_present();
     if (_sapp_tc.vk.swapchain_valid)
@@ -12530,6 +12538,10 @@ static bool _sapp_tc_x11_make_current(_sapp_tc_window_t* w) {
 }
 
 static void _sapp_tc_x11_swap(_sapp_tc_window_t* w) {
+#if TC_PROFILER
+    // [TrussC] GL/EGL swap can wait for vsync after the App callback returns.
+    trussc::internal::ProfileScope profile(trussc::internal::profileWindowOwner(w->win_id), trussc::ProfilePhase::Present);
+#endif
 #if defined(SOKOL_GLES3)
     // A callback may have activated another window; present this window's surface.
     if (!_sapp_tc_x11_make_current(w)) return;

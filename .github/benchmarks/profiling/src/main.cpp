@@ -2,7 +2,7 @@
 #include <chrono>
 #include <cerrno>
 #include <cmath>
-#ifdef TC_BENCH_PROFILE_API
+#if defined(TC_BENCH_PROFILE_API) && TC_PROFILER
 #include "tc/utils/internal/tcProfilerInternal.h"
 #endif
 #include <cstdio>
@@ -18,7 +18,7 @@ using namespace tc;
 using Clock = std::chrono::steady_clock;
 int frameLimit = 6000;
 double durationLimit = 0;
-double sampleHz = 100, windowSeconds = 60;
+double sampleHz = 1000, windowSeconds = 60;
 bool sampling = false, churn = false, quiet = false;
 Clock::time_point updateStart, drawStart, runStart;
 double updateNs = 0, drawNs = 0;
@@ -61,7 +61,7 @@ struct tcApp : App {
     std::shared_ptr<Boundary> finish;
     bool reported = false;
     double nextSummary = 60;
-#ifdef TC_BENCH_PROFILE_API
+#if defined(TC_BENCH_PROFILE_API) && TC_PROFILER
     void summary(const char* label) {
         const auto p = getProfile();
         const auto stats = internal::getProfileStats();
@@ -112,7 +112,7 @@ struct tcApp : App {
             auto replacement = std::make_shared<Spinner>(); particles[slot] = replacement;
             removeChild(finish); addChild(replacement); addChild(finish);
         }
-#ifdef TC_BENCH_PROFILE_API
+#if defined(TC_BENCH_PROFILE_API) && TC_PROFILER
         if (sampling && !quiet && elapsed >= nextSummary) {
             summary("periodic");
             nextSummary = elapsed + 60;
@@ -120,10 +120,16 @@ struct tcApp : App {
         if (sampling && !quiet && !reported && elapsed >= 10) {
             reported = true;
             const auto profile = getProfile();
-            logNotice("Benchmark") << "samples=" << profile.samples << " dropped=" << profile.dropped << " truncated=" << profile.truncated;
+            logNotice("Benchmark") << "samples=" << profile.samples << " dropped=" << profile.dropped << " truncated=" << profile.truncated << " unattributed=" << profile.unattributed;
             for (const auto& fn : profile.functions) logNotice("Function") << fn.name << " self=" << fn.self << " total=" << fn.total;
-            for (const auto& cls : profile.classes) logNotice("Class") << cls.type << " instances=" << cls.instances << " samples=" << cls.samples
-                << " gpuWait=" << cls.byPhase[static_cast<size_t>(ProfilePhase::GpuWait)];
+            for (const auto& cls : profile.classes) {
+                std::ostringstream phases;
+                constexpr std::array phaseNames{"Setup", "Prelude", "Event", "Update", "Draw", "Submit", "Present", "Idle", "Cleanup"};
+                static_assert(phaseNames.size() == static_cast<size_t>(ProfilePhase::Count));
+                for (size_t phase = 0; phase < static_cast<size_t>(ProfilePhase::Count); ++phase)
+                    phases << " " << phaseNames[phase] << "=" << cls.byPhase[phase];
+                logNotice("Class") << cls.type << " instances=" << cls.instances << " samples=" << cls.samples << phases.str();
+            }
             for (const auto& node : profile.nodes) logNotice("Node") << node.id << " " << node.type << " samples=" << node.samples;
 #if __has_include("tc/utils/tcObservedClasses.h")
             for (const auto& cls : getObservedClasses(*this)) {
@@ -142,7 +148,7 @@ struct tcApp : App {
         // Keep final diagnostic aggregation out of the process overhead metrics.
         const double processCpu = static_cast<double>(std::clock() - cpuStart) / CLOCKS_PER_SEC;
         const double elapsed = std::chrono::duration<double>(Clock::now() - runStart).count();
-#ifdef TC_BENCH_PROFILE_API
+#if defined(TC_BENCH_PROFILE_API) && TC_PROFILER
         if (sampling) summary("final");
         stopProfiling();
 #endif

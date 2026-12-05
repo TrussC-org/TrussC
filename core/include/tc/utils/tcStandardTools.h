@@ -33,6 +33,11 @@ namespace internal { struct WindowContext; }
 namespace internal {
 // Shared with synthetic Linux tests; topN is validated by the tool handler.
 Json profileToJson(const Profile& profile, bool supported, int topN);
+struct ProfileSample;
+struct ProfileSymbols;
+Json profileCallTree(const std::deque<ProfileSample>& samples, const ProfileSymbols& symbols,
+    double begin, double end, uint64_t minSamples);
+Json readProfileToJson(double seconds, bool supported, int topN, bool tree, uint64_t minSamples);
 
 template <class T>
 inline void reflectMembersToJson(T& obj, Json& out, bool includeDerived) {

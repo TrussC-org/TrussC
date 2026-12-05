@@ -1,37 +1,24 @@
 #pragma once
-#include "../tcProfiler.h"
+#include "tcProfileScope.h"
+#if TC_PROFILER
+#include "../tcJson.h"
 #include <atomic>
 #include <deque>
+#include <functional>
 #include <typeinfo>
 #include <unordered_map>
+#include <unordered_set>
 #include <limits>
 #include <span>
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
 
 namespace trussc::internal {
 
 // SplitMix64 state belongs only to the sampler thread. Returns seconds in
 // [0.5, 1.5] * baseSeconds; zero is also a valid seed.
 double drawProfileInterval(uint64_t& state, double baseSeconds) noexcept;
-
-// One host-owned slot, also used by inline Node dispatch in reload guests.
-struct ProfileScope;
-std::atomic<const ProfileScope*>& currentProfileScope() noexcept;
-static_assert(std::atomic<const ProfileScope*>::is_always_lock_free);
-struct ProfileScope {
-    uint64_t instanceId;
-    const std::type_info* type;
-    ProfilePhase phase;
-    const ProfileScope* prev;
-    ProfileScope(uint64_t id, const std::type_info* ti, ProfilePhase p) noexcept
-        : instanceId(id), type(ti), phase(p), prev(nullptr) {
-        auto& current = currentProfileScope();
-        prev = current.load(std::memory_order_relaxed);
-        current.store(this, std::memory_order_release);
-    }
-    ~ProfileScope() { currentProfileScope().store(prev, std::memory_order_release); }
-    ProfileScope(const ProfileScope&) = delete;
-    ProfileScope& operator=(const ProfileScope&) = delete;
-};
 
 // Fixed depth is a crash guard, shared with deterministic frame-walk tests.
 struct ProfileStack {
@@ -45,8 +32,8 @@ struct ProfileStack {
 struct RawProfileSample : ProfileStack {
     uint64_t id = 0;
     const std::type_info* type = nullptr;
-    ProfilePhase phase = ProfilePhase::None;
-    bool dropped = false;
+    ProfilePhase phase = ProfilePhase::Count;
+    bool scoped = false, dropped = false;
 };
 enum class ProfileCaptureStatus { Idle, Requested, Complete };
 struct ProfileCaptureSlot {
@@ -81,6 +68,34 @@ ProfileFunction nameProfileFunction(uintptr_t lookup, const std::string& module,
     uintptr_t base, const std::string& symbol, uintptr_t symbolAddress, bool stub,
     std::span<const uintptr_t> functionStarts = {});
 
+#if defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) && \
+    (defined(__x86_64__) || defined(__aarch64__))
+struct ProfileElfSymbol {
+    uintptr_t start = 0, end = 0;
+    std::string name;
+};
+struct ProfileElfImage {
+    std::vector<ProfileElfSymbol> symbols;
+    std::vector<uintptr_t> starts; // Decoded .eh_frame_hdr initial locations.
+    size_t bytesRead = 0; // Internal read-path diagnostics, including section headers.
+};
+// One-shot cold-read hook for deterministic sampler/store-lock tests.
+extern std::atomic<void(*)()> profileElfBeforeReadForTest;
+// Empty table means missing/rejected. ELF values are translated by load bias.
+ProfileElfImage parseProfileElf(std::span<const uint8_t> bytes, uintptr_t bias);
+std::vector<uintptr_t> parseProfileElfStarts(std::span<const uint8_t> bytes, uintptr_t address);
+const ProfileElfSymbol* findProfileElfSymbol(const ProfileElfImage& image, uintptr_t lookup);
+#endif
+
+#if defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))
+struct ProfileMachImage {
+    uintptr_t textBegin = 0, textEnd = 0;
+    std::vector<uintptr_t> starts;
+};
+// One-shot cold-lookup hook for deterministic sampler/store-lock tests.
+extern std::atomic<void(*)()> profileMachBeforeResolveForTest;
+#endif
+
 // Session-owned symbol tables. Only cache misses resolve names after resume.
 // Samples retain indices instead of copying strings for every captured frame.
 struct ProfileSymbols {
@@ -89,6 +104,14 @@ struct ProfileSymbols {
     std::vector<std::string> types;
     std::unordered_map<uintptr_t, size_t> lookups;
     std::unordered_map<const std::type_info*, size_t> typeLookups;
+#if defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) && \
+    (defined(__x86_64__) || defined(__aarch64__))
+    // First mapped PT_LOAD address distinguishes concurrently retained guests.
+    std::unordered_map<uintptr_t, ProfileElfImage> elfImages;
+#endif
+#if defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))
+    std::unordered_map<uintptr_t, ProfileMachImage> machImages;
+#endif
 
     template<class Resolve>
     size_t function(uintptr_t pc, bool returnAddress, Resolve&& resolve) {
@@ -111,30 +134,106 @@ struct ProfileSymbols {
     }
 };
 
-// Retirement records share the sample window; no Node ownership is needed.
+#if defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) && \
+    (defined(__x86_64__) || defined(__aarch64__))
+ProfileFunction symbolizeProfileElf(uintptr_t lookup, ProfileSymbols& cache);
+#endif
+
+// Entries have stable addresses across table rehashes. Only retained samples
+// own references; readers copy selected stacks before releasing the store lock.
+struct ProfileStackEntry {
+    std::vector<size_t> frames; // Leaf-first symbol indices.
+    bool truncated = false;
+    size_t hash = 0;
+    mutable size_t references = 0;
+};
+struct ProfileStackKey { std::span<const size_t> frames; bool truncated; size_t hash; };
+struct ProfileStackHash {
+    using is_transparent = void;
+    size_t operator()(const ProfileStackEntry& entry) const noexcept { return entry.hash; }
+    size_t operator()(const ProfileStackKey& key) const noexcept { return key.hash; }
+};
+struct ProfileStackEqual {
+    using is_transparent = void;
+    bool operator()(const ProfileStackEntry& a, const ProfileStackEntry& b) const noexcept;
+    bool operator()(const ProfileStackEntry& a, const ProfileStackKey& b) const noexcept;
+    bool operator()(const ProfileStackKey& a, const ProfileStackEntry& b) const noexcept { return (*this)(b, a); }
+};
+struct ProfileStacks {
+    std::unordered_set<ProfileStackEntry, ProfileStackHash, ProfileStackEqual> entries;
+    const ProfileStackEntry* intern(std::vector<size_t>&& frames, bool truncated);
+    void release(const ProfileStackEntry* entry) noexcept;
+};
+// Retirement/dropped records have no stack and require no interning.
 struct ProfileSample {
     double time = 0;
     uint64_t id = 0;
     size_t type = ProfileSymbols::noType;
-    ProfilePhase phase = ProfilePhase::None;
-    bool retired = false, dropped = false, truncated = false;
-    std::vector<size_t> frames; // Leaf-first indices into ProfileSymbols::functions.
+    ProfilePhase phase = ProfilePhase::Count;
+    bool scoped = false, retired = false, dropped = false;
+    const ProfileStackEntry* stack = nullptr;
 };
+// Temporary post-resume symbolization buffer, never retained in the deque.
+struct ProfileCapturedSample : ProfileSample {
+    bool truncated = false;
+    std::vector<size_t> frames;
+};
+// Intern + push is transactional: a failed deque allocation releases its reference.
+void storeProfileSample(std::deque<ProfileSample>& samples, ProfileStacks& stacks, ProfileCapturedSample&& sample);
 // Internal benchmark diagnostics; all fields reset with the session.
 struct ProfileStats {
     uint64_t suspends = 0, totalSuspendNs = 0, maxSuspendNs = 0;
     size_t retainedSampleBytes = 0, symbolBytes = 0, retainedSamples = 0;
     size_t maxStackCopyBytes = 0; // Windows: largest stack copy taken while suspended.
 };
-// Capacity accounting, excluding deque block slack and allocator metadata.
-size_t profileSampleStorageBytes(const std::deque<ProfileSample>& samples) noexcept;
+// Sample objects + unique entry objects/frame capacities + hash bucket capacity.
+// Excludes deque block slack and implementation-specific node/allocator overhead.
+size_t profileSampleStorageBytes(const std::deque<ProfileSample>& samples, const ProfileStacks& stacks) noexcept;
 // Call on the main thread. Takes the store lock and computes storage on demand.
 ProfileStats getProfileStats();
 
 // After resume and symbolization, discard a stale LR pointing into the PC's function.
-void dropProfileLinkRegister(ProfileSample& sample, const ProfileStack& stack, const ProfileSymbols& symbols);
+void dropProfileLinkRegister(ProfileCapturedSample& sample, const ProfileStack& stack, const ProfileSymbols& symbols);
 void retireProfileNode(uint64_t id) noexcept;
-void expireProfileSamples(std::deque<ProfileSample>& samples, double cutoff);
+void expireProfileSamples(std::deque<ProfileSample>& samples, ProfileStacks& stacks, double cutoff);
+// Reset/restart discard records and their stack table together.
+void clearProfileSamples(std::deque<ProfileSample>& samples, ProfileStacks& stacks);
+
+struct ProfileCountedStack {
+    std::vector<size_t> frames; // Indices into the snapshot's compact symbol rows.
+    uint64_t samples = 0;
+};
+struct ProfileReadSnapshot {
+    Profile profile; // Quality and attribution counts; functions/edges computed later.
+    std::vector<ProfileCountedStack> stacks; // First selected occurrence order.
+    std::vector<ProfileFunction> functions; // Only referenced symbol rows, no store pointers.
+};
+// Address-ordered dense rows; aliases map to their first observed symbol row.
+// This view borrows only from its owning snapshot, never from the store.
+struct ProfileDenseFunctions {
+    std::vector<uint32_t> indices;
+    std::vector<const ProfileFunction*> functions;
+    explicit ProfileDenseFunctions(const ProfileReadSnapshot& snapshot);
+};
+// Main-stage snapshot only; aggregation remains independent of profiler state.
+ProfileReadSnapshot snapshotProfile(double seconds);
+Json profileSnapshotToJson(const ProfileReadSnapshot&, bool supported, int topN, bool tree, uint64_t minSamples);
+// Count records/attribution and copy only selected unique paths and symbols.
+ProfileReadSnapshot countProfileSamples(const std::deque<ProfileSample>& samples,
+    const ProfileSymbols& symbols, double begin, double end);
+Profile aggregateProfile(const ProfileReadSnapshot& snapshot);
+Json profileCallTree(const ProfileReadSnapshot& snapshot, uint64_t minSamples);
 Profile aggregateProfile(const std::deque<ProfileSample>& samples, const ProfileSymbols& symbols, double begin, double end);
 
+// The visitor and all function/edge/tree computation run AFTER releasing the lock.
+using ProfileFramesVisitor = std::function<void(const ProfileReadSnapshot&)>;
+Profile readProfile(double seconds, const ProfileFramesVisitor& visitor = {});
+
 } // namespace trussc::internal
+
+#else
+#include <typeinfo>
+namespace trussc::internal {
+inline void retireProfileNode(uint64_t) noexcept {}
+} // namespace trussc::internal
+#endif // TC_PROFILER
