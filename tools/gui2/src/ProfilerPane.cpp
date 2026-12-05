@@ -77,7 +77,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     auto classSourcePopup = [&](const std::string& type) {
         sourcePopup(type, !type.starts_with("tc::") && !type.starts_with("trussc::"));
     };
-    const auto frameFps = snapshot.profileFps ? snapshot.profileFps : snapshot.averageFps;
+    const auto frameFps = snapshot.frameFps();
     const double idle = idleSamples(profile);
     double present = 0;
     for (const auto& row : profile.classes) present += row.byPhase[phasePresent].value_or(0);
@@ -190,14 +190,19 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         ImGui::Dummy(ImVec2(width, 0));
     }
     if (profile.dropped.value_or(0) > 0 || profile.truncated.value_or(false)) ImGui::TextColored(theme().palette.warningText, "%s", text("profiler.dropped"));
-    // Hot reload builds the app's code unoptimized: say so next to its numbers.
-    const bool hotReload = std::any_of(profile.functions.begin(), profile.functions.end(), [&](const ProfileRow& row) {
-        return !row.module.empty() && appModule(row.module, executable)
-            && std::filesystem::path(row.module).filename() != std::filesystem::path(executable).filename();
-    });
+    // Hot reload: say so next to the numbers (and when the app's code is unoptimized).
+    // MSVC guests keep the configured optimization (trussc_app.cmake adds -O0 only for GCC/Clang).
+    bool hotReload = false, unoptimized = false;
+    for (const auto& row : profile.functions) {
+        if (row.module.empty() || !appModule(row.module, executable)) continue;
+        const auto name = std::filesystem::path(row.module).filename().string();
+        if (name == std::filesystem::path(executable).filename().string()) continue;
+        hotReload = true;
+        unoptimized = unoptimized || !name.starts_with("guest.dll");
+    }
     if (hotReload) {
-        ImGui::TextDisabled("%s", text("profiler.hot_reload"));
-        if (ImGui::IsItemHovered()) tooltip(text("profiler.hot_reload_tip"));
+        ImGui::TextDisabled("%s", text(unoptimized ? "profiler.hot_reload_o0" : "profiler.hot_reload"));
+        if (ImGui::IsItemHovered()) tooltip(text(unoptimized ? "profiler.hot_reload_o0_tip" : "profiler.hot_reload_tip"));
     }
     if (state.view == 2) {
         if (!profile.hasCallTree) {

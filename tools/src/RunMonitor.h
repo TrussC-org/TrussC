@@ -52,6 +52,7 @@ struct MonitorSnapshot {
     // Mean measured fps over the profile's range: profile ms/frame divide by it (the whole-run
     // average drifts when the window was covered or the frame rate changed earlier).
     std::optional<double> profileFps;
+    std::optional<double> frameFps() const { return profileFps ? profileFps : averageFps; }
     double elapsed = 0;
     ProfileView profile;
     std::vector<ProfileRow> profileTree;

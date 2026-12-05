@@ -206,7 +206,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             if (monitor->profile.running.value_or(false)) {
                 for (const auto& row : monitor->profile.classes) if (row.type == node.type && row.self) {
                     const double samples = (std::max)(0.0, *row.self - projectOps::waitingPhaseSamples(row));
-                    b.ms = profileMilliseconds(samples, monitor->profile.sampleHz, monitor->profile.seconds, (monitor->profileFps ? monitor->profileFps : monitor->averageFps));
+                    b.ms = profileMilliseconds(samples, monitor->profile.sampleHz, monitor->profile.seconds, monitor->frameFps());
                     break;
                 }
             }
@@ -629,8 +629,8 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         const auto b = position(rect.x + rect.w, rect.y + rect.h);
         const float opacity = liveAlpha * (focus >= 0 && !lit.count(i) ? .35f : 1.0f);
         if (!box.framework) draw->AddRectFilled(a, b, ImGui::GetColorU32(faded(theme().palette.card, opacity)), 6 * state.zoom);
-        if (box.ms && (monitor->profileFps ? monitor->profileFps : monitor->averageFps)) {
-            const double pct = *box.ms * *(monitor->profileFps ? monitor->profileFps : monitor->averageFps) / 10;
+        if (box.ms && monitor->frameFps()) {
+            const double pct = *box.ms * *monitor->frameFps() / 10;
             auto color = pct >= 25 ? theme().palette.failure : pct >= 10 ? theme().palette.warning : theme().palette.accent;
             draw->AddRectFilled(a, b, ImGui::GetColorU32(faded(color, opacity * (pct >= 10 ? .35f : .15f))), 6 * state.zoom);
         }
