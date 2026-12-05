@@ -26,6 +26,7 @@ namespace trussc::internal { bool checkGuestProfileScope(const ProfileScope*); }
 #include <dlfcn.h>
 #include <elf.h>
 #include <filesystem>
+#include <fstream>
 #include <bit>
 #include <csignal>
 #include <poll.h>
@@ -1357,6 +1358,198 @@ void elfStrippedGuest() {
     if (handle) dlclose(handle);
 }
 
+void elfPlt() {
+    constexpr size_t sectionOffset = sizeof(Elf64_Ehdr), sectionCount = 9;
+    constexpr size_t dataOffset = sectionOffset + sectionCount * sizeof(Elf64_Shdr);
+    const char sectionNames[] = "\0.text\0.plt\0.plt.sec\0.plt.got\0.rela.plt\0.dynsym\0.dynstr\0.shstrtab";
+    const char names[] = "\0getpid\0getppid\0textFunction";
+    const size_t namesOffset = dataOffset + sizeof(sectionNames);
+    const size_t symbolsOffset = namesOffset + sizeof(names);
+    const size_t relocationsOffset = symbolsOffset + 4 * sizeof(Elf64_Sym);
+    std::vector<uint8_t> bytes(relocationsOffset + 2 * sizeof(Elf64_Rela));
+    const auto put = [&](size_t offset, const auto& value) { std::memcpy(bytes.data() + offset, &value, sizeof(value)); };
+    Elf64_Ehdr header{};
+    std::memcpy(header.e_ident, ELFMAG, SELFMAG);
+    header.e_ident[EI_CLASS] = ELFCLASS64;
+    header.e_ident[EI_DATA] = std::endian::native == std::endian::little ? ELFDATA2LSB : ELFDATA2MSB;
+    header.e_ident[EI_VERSION] = EV_CURRENT; header.e_version = EV_CURRENT;
+#if defined(__x86_64__)
+    header.e_machine = EM_X86_64;
+    constexpr size_t pltHeader = 16;
+    constexpr auto jumpSlot = R_X86_64_JUMP_SLOT;
+#else
+    header.e_machine = EM_AARCH64;
+    constexpr size_t pltHeader = 32;
+    constexpr auto jumpSlot = R_AARCH64_JUMP_SLOT;
+#endif
+    header.e_type = ET_DYN; header.e_ehsize = sizeof(header);
+    header.e_shoff = sectionOffset; header.e_shentsize = sizeof(Elf64_Shdr);
+    header.e_shnum = sectionCount; header.e_shstrndx = 8;
+    put(0, header);
+    std::memcpy(bytes.data() + dataOffset, sectionNames, sizeof(sectionNames));
+    std::memcpy(bytes.data() + namesOffset, names, sizeof(names));
+    std::array<Elf64_Shdr, sectionCount> sections{};
+    const auto section = [&](size_t index, size_t name, uint32_t type, size_t offset, size_t size) {
+        auto& value = sections[index];
+        value.sh_name = name; value.sh_type = type; value.sh_offset = offset; value.sh_size = size;
+    };
+    section(1, 1, SHT_PROGBITS, 0, 0x40);
+    section(2, 7, SHT_PROGBITS, 0, pltHeader + 32);
+    section(3, 12, SHT_PROGBITS, 0, 32);
+    section(4, 21, SHT_PROGBITS, 0, 16);
+    for (size_t i = 1; i <= 4; ++i) {
+        sections[i].sh_addr = i * 0x100;
+        sections[i].sh_flags = SHF_ALLOC | SHF_EXECINSTR;
+        sections[i].sh_entsize = 16;
+    }
+    section(5, 30, SHT_RELA, relocationsOffset, 2 * sizeof(Elf64_Rela));
+    sections[5].sh_entsize = sizeof(Elf64_Rela); sections[5].sh_link = 6;
+    section(6, 40, SHT_DYNSYM, symbolsOffset, 4 * sizeof(Elf64_Sym));
+    sections[6].sh_entsize = sizeof(Elf64_Sym); sections[6].sh_link = 7;
+    section(7, 48, SHT_STRTAB, namesOffset, sizeof(names));
+    section(8, 56, SHT_STRTAB, dataOffset, sizeof(sectionNames));
+    const auto putSections = [&] { std::memcpy(bytes.data() + sectionOffset, sections.data(), sizeof(sections)); };
+    putSections();
+    Elf64_Sym imported{}; imported.st_name = 1; imported.st_info = ELF64_ST_INFO(STB_GLOBAL, STT_FUNC);
+    put(symbolsOffset + sizeof(imported), imported);
+    auto text = imported; text.st_name = 16; text.st_shndx = 1; text.st_value = 0x100; text.st_size = 0x40;
+    put(symbolsOffset + 2 * sizeof(text), text);
+    Elf64_Rela relocation{}; relocation.r_info = ELF64_R_INFO(1, jumpSlot);
+    put(relocationsOffset, relocation);
+    imported.st_name = 8;
+    put(symbolsOffset + 3 * sizeof(imported), imported);
+    auto secondRelocation = relocation; secondRelocation.r_info = ELF64_R_INFO(3, jumpSlot);
+    put(relocationsOffset + sizeof(secondRelocation), secondRelocation);
+    const auto valid = bytes;
+    const auto resolve = [&](uintptr_t pc) {
+        const auto image = parseProfileElf(bytes, 0x1000);
+        if (auto stub = nameProfileElfStub(image, pc, "/tmp/app", 0x1000)) return *stub;
+        const auto* symbol = findProfileElfSymbol(image, pc);
+        return symbol ? ProfileFunction{symbol->name, "/tmp/app", symbol->start, 0, 0} : ProfileFunction{};
+    };
+    const auto entry = resolve(0x1200 + pltHeader + 7);
+    check(entry.name == "[stub] getpid" && entry.address == 0x1200 + pltHeader &&
+        resolve(entry.address + 15).address == entry.address, "ELF PLT entry uses the imported target and one entry-start row");
+    check(resolve(entry.address + 23).name == "[stub] getppid" && resolve(entry.address + 23).address == entry.address + 16,
+        "ELF second PLT entry indexes its own relocation and symbol");
+#if defined(__x86_64__)
+    check(resolve(0x1309).name == "[stub] getpid" && resolve(0x1309).address == 0x1300,
+        "ELF .plt.sec indexes JUMP_SLOT relocations without a header");
+#endif
+    check(resolve(0x1207).name == "[stub] app+0x200" && resolve(0x120f).address == 0x1200,
+        "ELF PLT header uses one section fallback row");
+    check(resolve(0x1407).name == "[stub] app+0x400" && resolve(0x140f).address == 0x1400,
+        "ELF .plt.got uses one section fallback row");
+    check(resolve(0x1107).name == "textFunction" && resolve(0x1107).address == 0x1100,
+        "ELF PLT detection leaves text functions unchanged");
+    const auto fallback = [&] { return resolve(0x1200 + pltHeader + 7).name == "[stub] app+0x200"; };
+    sections[5].sh_size -= 1; putSections();
+    check(fallback(), "ELF truncated relocation entry falls back to its PLT section");
+    bytes = valid; bytes.pop_back();
+    check(fallback(), "ELF relocation section truncated at EOF retains its PLT section");
+    bytes = valid; relocation.r_info = ELF64_R_INFO(4, jumpSlot); put(relocationsOffset, relocation);
+    check(fallback(), "ELF out-of-range relocation symbol index falls back safely");
+    bytes = valid; relocation.r_info = ELF64_R_INFO(1, 0); put(relocationsOffset, relocation);
+    check(fallback(), "ELF non-JUMP_SLOT relocation falls back safely");
+    bytes = valid; sections[5].sh_size = 2 * sizeof(Elf64_Rela); sections[2].sh_size += 1; putSections();
+    check(fallback(), "ELF unknown PLT layout falls back to its section");
+    bytes = valid; header.e_shstrndx = SHN_XINDEX; sections[0].sh_link = 8;
+    sections[2].sh_size = pltHeader + 32; put(0, header); putSections();
+    check(resolve(0x1200 + pltHeader + 7).name == "[stub] getpid", "ELF extended section-name index locates PLT names");
+    bytes = valid; sections[2].sh_name = sizeof(sectionNames); putSections();
+    check(!nameProfileElfStub(parseProfileElf(bytes, 0x1000), 0x1207, "app", 0x1000),
+        "ELF out-of-range section-name index is ignored safely");
+
+    // A mixed relocation order cannot establish PLT slot order. Missing names
+    // also require a whole-section fallback, including the first .plt.sec slot.
+    const auto wholeSectionFallback = [&] {
+        const auto image = parseProfileElf(bytes, 0x1000);
+        for (const auto& plt : image.plt) {
+            if (!plt.targets.empty()) return false;
+            const auto first = nameProfileElfStub(image, plt.start + plt.headerSize + 1, "app", 0x1000);
+            const auto last = nameProfileElfStub(image, plt.end - 1, "app", 0x1000);
+            if (!first || !last || first->address != plt.start || last->address != plt.start ||
+                first->name != last->name || first->name == "[stub] getpid") return false;
+        }
+        return !image.plt.empty() && image.pltNames.empty();
+    };
+    bytes = valid;
+#if defined(__x86_64__)
+    secondRelocation.r_info = ELF64_R_INFO(0, R_X86_64_IRELATIVE);
+#else
+    secondRelocation.r_info = ELF64_R_INFO(0, R_AARCH64_IRELATIVE);
+#endif
+    put(relocationsOffset + sizeof(secondRelocation), secondRelocation);
+    check(wholeSectionFallback(), "ELF mixed JUMP_SLOT and IRELATIVE order uses only section rows without shifted names");
+    bytes = valid; imported.st_name = 0; put(symbolsOffset + 3 * sizeof(imported), imported);
+    check(wholeSectionFallback(), "ELF empty target name makes every slot fall back with no named row sharing the section key");
+
+    bytes = valid;
+    std::memcpy(sections.data(), valid.data() + sectionOffset, sizeof(sections));
+    constexpr size_t repeatedCount = 2048;
+    const std::string longTarget(16384, 'x');
+    sections[2].sh_size = pltHeader + repeatedCount * 16;
+    sections[3].sh_size = repeatedCount * 16;
+    sections[5].sh_size = repeatedCount * sizeof(Elf64_Rela);
+    sections[7].sh_offset = relocationsOffset + sections[5].sh_size;
+    sections[7].sh_size = longTarget.size() + 2;
+    bytes.resize(sections[7].sh_offset + sections[7].sh_size);
+    putSections();
+    bytes[sections[7].sh_offset] = 0;
+    std::memcpy(bytes.data() + sections[7].sh_offset + 1, longTarget.c_str(), longTarget.size() + 1);
+    imported.st_name = 1;
+    put(symbolsOffset + sizeof(imported), imported);
+    put(symbolsOffset + 2 * sizeof(imported), Elf64_Sym{});
+    put(symbolsOffset + 3 * sizeof(imported), imported);
+    relocation.r_info = ELF64_R_INFO(1, jumpSlot);
+    for (size_t i = 0; i < repeatedCount; ++i) put(relocationsOffset + i * sizeof(relocation), relocation);
+    const auto shared = parseProfileElf(bytes, 0x1000);
+    check(shared.pltNames.size() == 1 && shared.pltNames.front() == longTarget &&
+        shared.plt.front().targets.size() == repeatedCount &&
+        std::all_of(shared.plt.front().targets.begin(), shared.plt.front().targets.end(),
+            [](size_t index) { return index == 0; }),
+        "ELF repeated long PLT target stores one demangled name and shared per-entry indices");
+    sections[2].sh_size = pltHeader + 32; sections[3].sh_size = 32; putSections();
+    const auto unusable = parseProfileElf(bytes, 0x1000);
+    check(unusable.pltNames.capacity() == 0 && std::all_of(unusable.plt.begin(), unusable.plt.end(),
+        [](const auto& plt) { return plt.targets.empty(); }),
+        "ELF mismatched PLT layouts build no target strings");
+    sections[2].sh_name = 0; sections[3].sh_name = 0; putSections();
+    check(parseProfileElf(bytes, 0x1000).pltNames.capacity() == 0,
+        "ELF absent usable PLT sections build no target strings");
+
+    // Resolve and call the executable's actual imported libc entry when present.
+    const auto expectedPid = getpid();
+    std::ifstream file("/proc/self/exe", std::ios::binary);
+    bytes.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+    Elf64_Ehdr ownHeader{};
+    if (bytes.size() >= sizeof(ownHeader)) std::memcpy(&ownHeader, bytes.data(), sizeof(ownHeader));
+    Dl_info dynamic{};
+    check(dladdr(reinterpret_cast<void*>(&tcProfilerLinuxBusy), &dynamic), "ELF real PLT test locates executable base");
+    const auto base = reinterpret_cast<uintptr_t>(dynamic.dli_fbase);
+    const auto own = parseProfileElf(bytes, ownHeader.e_type == ET_DYN ? base : 0);
+    bool called = false;
+    const bool hasSecurePlt = std::any_of(own.plt.begin(), own.plt.end(), [](const auto& plt) {
+        return plt.headerSize == 0 && !plt.targets.empty();
+    });
+    for (const auto& plt : own.plt) {
+        // CET .plt holds lazy resolver entries; BIND_NOW can leave that resolver
+        // unavailable. Calls go through .plt.sec when it exists.
+        if (hasSecurePlt && plt.headerSize) continue;
+        for (size_t i = 0; i < plt.targets.size(); ++i) {
+            if (own.pltNames[plt.targets[i]] != "getpid") continue;
+            const uintptr_t address = plt.start + plt.headerSize + i * 16;
+            check(reinterpret_cast<pid_t(*)()>(address)() == expectedPid, "ELF real imported getpid call runs through its PLT entry");
+            ProfileSymbols cache;
+            const auto named = symbolizeProfileElf(address + 1, cache);
+            check(named.name == "[stub] getpid" && named.address == address,
+                "ELF real PLT hit resolves with stub prefix and entry-start address");
+            called = true;
+        }
+    }
+    if (!called) std::printf("SKIP: executable has no recognized getpid PLT entry (%zu PLT sections); synthetic coverage retained\n", own.plt.size());
+}
+
 void elfSymbols() {
     // Header + null/text/symtab/strtab sections + three symbols + strings.
     constexpr size_t sectionOffset = sizeof(Elf64_Ehdr);
@@ -1467,8 +1660,8 @@ void elfSymbols() {
 }
 
 void elfGuests() {
-    char directory[] = "/tmp/tc-profiler-elf-XXXXXX";
-    if (!mkdtemp(directory)) { check(false, "create ELF guest temp directory"); return; }
+    auto directory = (std::filesystem::temp_directory_path() / "tc-profiler-elf-XXXXXX").string();
+    if (!mkdtemp(directory.data())) { check(false, "create ELF guest temp directory"); return; }
     const auto first = std::filesystem::path(directory) / "guest-1.so";
     const auto second = std::filesystem::path(directory) / "guest-2.so";
     std::filesystem::copy_file(TC_PROFILING_ELF_GUEST, first);
@@ -1722,6 +1915,7 @@ TC_CORE_TEST_MAIN() {
     elfFrameHeader();
     elfStrippedGuest();
     elfSymbols();
+    elfPlt();
     elfGuests();
     linuxCapture();
 #endif

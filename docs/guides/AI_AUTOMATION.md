@@ -223,6 +223,8 @@ symbol for the demangled name and runtime function-start address. Stripped binar
 fall back to dynamic symbols or `module+offset`. Missing or rejected ELF files use
 the same fallback. Linux GL swap waits are attributed as `Present`.
 
+Linux PLT hits use the same `[stub]` prefix as macOS stubs: `[stub] <target>` for a recognized `.plt` or `.plt.sec` entry, or `[stub] <module>+0x<offset>` for a section fallback, including `.plt.got` and PLT headers. The row address is the entry start when named, otherwise the section start.
+
 The class list is an observed runtime view. It counts exact live dynamic types in
 the selected subtree and recursively includes base types with zero instances.
 Detached/deleted Nodes, Mods and other helper objects are outside this traversal.

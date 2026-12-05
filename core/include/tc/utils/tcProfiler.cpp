@@ -890,6 +890,10 @@ size_t profileSymbolStorageBytes(const ProfileSymbols& symbols) {
     for (const auto& [base, image] : symbols.elfImages) {
         bytes += image.symbols.capacity() * sizeof(ProfileElfSymbol);
         bytes += image.starts.capacity() * sizeof(uintptr_t);
+        bytes += image.plt.capacity() * sizeof(ProfileElfPlt);
+        bytes += image.pltNames.capacity() * sizeof(std::string);
+        for (const auto& name : image.pltNames) bytes += profileStringBytes(name);
+        for (const auto& plt : image.plt) bytes += plt.targets.capacity() * sizeof(size_t);
         for (const auto& symbol : image.symbols) bytes += profileStringBytes(symbol.name);
     }
 #endif

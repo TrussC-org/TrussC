@@ -63,7 +63,14 @@ struct ProfileElfSymbol {
     uintptr_t start = 0, end = 0;
     std::string name;
 };
+struct ProfileElfPlt {
+    uintptr_t start = 0, end = 0;
+    size_t headerSize = 0;
+    std::vector<size_t> targets; // Indices into pltNames; empty means section fallback.
+};
 struct ProfileElfImage {
+    std::vector<ProfileElfPlt> plt;
+    std::vector<std::string> pltNames; // One demangled name per distinct dynamic st_name.
     std::vector<ProfileElfSymbol> symbols;
     std::vector<uintptr_t> starts; // Decoded .eh_frame_hdr initial locations.
     size_t bytesRead = 0; // Internal read-path diagnostics, including section headers.
@@ -73,6 +80,8 @@ extern std::atomic<void(*)()> profileElfBeforeReadForTest;
 // Empty table means missing/rejected. ELF values are translated by load bias.
 ProfileElfImage parseProfileElf(std::span<const uint8_t> bytes, uintptr_t bias);
 std::vector<uintptr_t> parseProfileElfStarts(std::span<const uint8_t> bytes, uintptr_t address);
+std::optional<ProfileFunction> nameProfileElfStub(const ProfileElfImage& image, uintptr_t lookup,
+    const std::string& module, uintptr_t base);
 const ProfileElfSymbol* findProfileElfSymbol(const ProfileElfImage& image, uintptr_t lookup);
 #endif
 
