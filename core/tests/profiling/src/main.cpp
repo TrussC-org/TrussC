@@ -26,6 +26,59 @@ extern "C" __attribute__((noinline, visibility("default"))) uint64_t tcProfilerL
 #define TC_TEST_LINUX_PROFILER 0
 #endif
 
+#if defined(_WIN32) && defined(_MSC_VER) && defined(_M_X64) && !defined(_M_ARM64EC)
+#define TC_TEST_WIN_PROFILER 1
+#include <windows.h>
+#include <filesystem>
+#include <thread>
+// Fixtures for real main-thread sampling. Each function does work after its
+// call so the optimizer cannot turn the chain into tail calls.
+extern "C" __declspec(noinline) uint64_t tcProfilerWinLeaf(uint64_t value) {
+    // No calls and no stack use: x64 MSVC emits no unwind data for it in
+    // optimized builds, exercising the [RSP] return-address path.
+    for (unsigned i = 0; i < 4000000; ++i) value = (value * 1664525 + 1013904223) ^ (value >> 7);
+    return value;
+}
+extern "C" __declspec(noinline) uint64_t tcProfilerWinChainC(uint64_t value) {
+    volatile uint64_t sink = value;
+    for (unsigned i = 0; i < 4000000; ++i) sink = sink * 1664525 + 1013904223;
+    return sink;
+}
+extern "C" __declspec(noinline) uint64_t tcProfilerWinChainB(uint64_t value) {
+    volatile uint64_t after = tcProfilerWinChainC(value);
+    return after ^ (after >> 3);
+}
+extern "C" __declspec(noinline) uint64_t tcProfilerWinChainA(uint64_t value) {
+    volatile uint64_t after = tcProfilerWinChainB(value + 1);
+    return after ^ (after >> 5);
+}
+extern "C" __declspec(noinline) uint64_t tcProfilerWinLeafCaller(uint64_t value) {
+    volatile uint64_t after = tcProfilerWinLeaf(value);
+    return after + 3;
+}
+// Captures the current context and stack, then unwinds the copy.
+extern "C" __declspec(noinline) size_t tcProfilerWinCopyUnwind(tc::internal::ProfileStack& stack,
+    std::vector<uint8_t>& copy) {
+    CONTEXT context{};
+    RtlCaptureContext(&context);
+    const auto* tib = reinterpret_cast<const NT_TIB*>(NtCurrentTeb());
+    const uintptr_t base = reinterpret_cast<uintptr_t>(tib->StackBase);
+    const size_t bytes = base - context.Rsp;
+    copy.assign(bytes + tc::internal::winProfileCopySlack, 0);
+    std::memcpy(copy.data(), reinterpret_cast<const void*>(context.Rsp), bytes);
+    stack.addresses[stack.count++] = context.Rip;
+    tc::internal::unwindProfileStackCopy(stack, &context, copy.data(), bytes, context.Rsp);
+    return bytes;
+}
+extern "C" __declspec(noinline) size_t tcProfilerWinCopyUnwindCaller(tc::internal::ProfileStack& stack,
+    std::vector<uint8_t>& copy) {
+    volatile size_t bytes = tcProfilerWinCopyUnwind(stack, copy);
+    return bytes + 0;
+}
+#else
+#define TC_TEST_WIN_PROFILER 0
+#endif
+
 namespace {
 using namespace tc;
 using namespace tc::internal;
@@ -456,7 +509,7 @@ void mcpTool() {
               "MCP rejects invalid fields before taking action and reports capability/state");
     }
     const auto read = content(Json::object());
-#if (defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))) || TC_TEST_LINUX_PROFILER
+#if (defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))) || TC_TEST_LINUX_PROFILER || TC_TEST_WIN_PROFILER
     check(read["status"] == "ok" && read["supported"] == true && read["schemaVersion"] == 1 &&
           read["edges"].is_array() && read["functions"].is_array() && read["nodes"].is_array() && read["classes"].is_array(),
           "MCP default read returns PR1 snapshot lists");
@@ -470,6 +523,13 @@ void mcpTool() {
         "MCP starts Linux profiling with unchanged defaults");
     const auto stopped = content(Json{{"action", "stop"}});
     check(stopped["status"] == "ok" && stopped["running"] == false, "MCP stops Linux profiling");
+#endif
+#if TC_TEST_WIN_PROFILER
+    const auto winStarted = content(Json{{"action", "start"}});
+    check(winStarted["status"] == "ok" && winStarted["supported"] == true && winStarted["running"] == true,
+        "MCP starts Windows profiling with unchanged defaults");
+    const auto winStopped = content(Json{{"action", "stop"}});
+    check(winStopped["status"] == "ok" && winStopped["running"] == false, "MCP stops Windows profiling");
 #endif
     mcp::setToolLevel(previous);
 }
@@ -704,6 +764,165 @@ void linuxCapture() {
     stopProfiling();
 }
 #endif
+
+#if TC_TEST_WIN_PROFILER
+// Function pointers may target incremental-link thunks (jmp rel32); follow them.
+uintptr_t codeAddress(const void* function) {
+    auto address = reinterpret_cast<uintptr_t>(function);
+    for (int i = 0; i < 4; ++i) {
+        const auto* bytes = reinterpret_cast<const uint8_t*>(address);
+        if (bytes[0] != 0xE9) break;
+        int32_t offset;
+        std::memcpy(&offset, bytes + 1, sizeof(offset));
+        address = address + 5 + offset;
+    }
+    return address;
+}
+// Address range of a fixture: [start, end) from unwind data, or [start, start + 1)
+// for a leaf without unwind data (any PC inside then maps via the PDB symbol).
+bool inFunction(uintptr_t pc, const void* function) {
+    const uintptr_t start = codeAddress(function);
+    DWORD64 base = 0;
+    if (const auto* entry = RtlLookupFunctionEntry(start, &base, nullptr))
+        return pc >= base + entry->BeginAddress && pc < base + entry->EndAddress;
+    return pc >= start && pc < start + 4096;
+}
+const ProfileFunction* findFunction(const Profile& profile, const void* function) {
+    const uintptr_t start = codeAddress(function);
+    for (const auto& fn : profile.functions) if (fn.address == start) return &fn;
+    return nullptr;
+}
+bool hasEdge(const Profile& profile, const void* caller, const void* callee) {
+    const uintptr_t from = codeAddress(caller), to = codeAddress(callee);
+    for (const auto& edge : profile.edges)
+        if (edge.callerAddress == from && edge.calleeAddress == to && edge.samples > 0) return true;
+    return false;
+}
+bool exePdbPresent() {
+    wchar_t path[MAX_PATH * 2];
+    const DWORD length = GetModuleFileNameW(nullptr, path, static_cast<DWORD>(std::size(path)));
+    if (!length || length >= std::size(path)) return false;
+    auto pdb = std::filesystem::path(std::wstring(path, length));
+    pdb.replace_extension(L".pdb");
+    std::error_code error;
+    return std::filesystem::exists(pdb, error);
+}
+template<class Work> Profile sampleWhile(Work&& work, const std::function<bool(const Profile&)>& done) {
+    uint64_t value = 1;
+    Profile profile;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (std::chrono::steady_clock::now() < deadline) {
+        value = work(value);
+        profile = getProfile();
+        if (done(profile)) break;
+    }
+    (void)value;
+    return profile;
+}
+void windowsCapture() {
+    // Deterministic unwinder check on the current thread, independent of timing.
+    {
+        ProfileStack stack;
+        std::vector<uint8_t> copy;
+        const size_t bytes = tcProfilerWinCopyUnwindCaller(stack, copy);
+        bool sawCaller = false, sawSelf = false;
+        for (size_t i = 0; i < stack.count; ++i) {
+            sawSelf |= inFunction(stack.addresses[i], reinterpret_cast<const void*>(&tcProfilerWinCopyUnwind));
+            sawCaller |= i > 0 && inFunction(stack.addresses[i] - 1, reinterpret_cast<const void*>(&tcProfilerWinCopyUnwindCaller));
+        }
+        std::printf("INFO: copied-stack unwind depth=%zu bytes=%zu truncated=%d\n", stack.count, bytes, stack.truncated ? 1 : 0);
+        check(sawSelf && sawCaller && !stack.truncated && stack.count > 3,
+            "copied-stack unwind walks the capturing function, its caller and reaches the thread entry");
+    }
+    bool offMain = true;
+    std::thread wrongThread([&] { offMain = startProfiling(); });
+    wrongThread.join();
+    check(!offMain, "Windows start requires main thread");
+    const bool started = startProfiling(1000, 10);
+    check(started && isProfiling(), "Windows real capture starts");
+    if (!started) return;
+    const bool names = exePdbPresent();
+    const auto* chainA = reinterpret_cast<const void*>(&tcProfilerWinChainA);
+    const auto* chainB = reinterpret_cast<const void*>(&tcProfilerWinChainB);
+    const auto* chainC = reinterpret_cast<const void*>(&tcProfilerWinChainC);
+    Profile profile;
+    {
+        ProfileScope scope(123, &typeid(DispatchChild), ProfilePhase::Update);
+        profile = sampleWhile(tcProfilerWinChainA, [&](const Profile& p) {
+            const auto* c = findFunction(p, chainC);
+            return c && c->self >= 5 && hasEdge(p, chainA, chainB) && hasEdge(p, chainB, chainC);
+        });
+    }
+    const auto* busy = findFunction(profile, chainC);
+    check(busy && busy->self > 0 && profile.samples > 0, "known busy main-thread function has real self samples");
+    if (names) check(busy && busy->name == "tcProfilerWinChainC", "busy function is named from the PDB");
+    else std::printf("INFO: no PDB next to the test executable; name checks skipped\n");
+    check(hasEdge(profile, chainA, chainB) && hasEdge(profile, chainB, chainC),
+        "copied-stack unwind yields the a -> b -> c call edges");
+    check(!profile.nodes.empty() && profile.nodes[0].id == 123 &&
+        profile.nodes[0].byPhase[static_cast<size_t>(ProfilePhase::Update)] > 0,
+        "Windows capture copies scope ID, RTTI and phase");
+    const auto stats = getProfileStats();
+    std::printf("INFO: suspends=%llu mean_suspend_ns=%.0f max_suspend_ns=%llu max_stack_copy_bytes=%zu\n",
+        static_cast<unsigned long long>(stats.suspends),
+        stats.suspends ? static_cast<double>(stats.totalSuspendNs) / stats.suspends : 0.0,
+        static_cast<unsigned long long>(stats.maxSuspendNs), stats.maxStackCopyBytes);
+    check(stats.suspends > 0 && stats.maxStackCopyBytes > 0, "Windows capture updates shared diagnostics");
+
+    resetProfiling();
+    const auto* leaf = reinterpret_cast<const void*>(&tcProfilerWinLeaf);
+    const auto* leafCaller = reinterpret_cast<const void*>(&tcProfilerWinLeafCaller);
+    profile = sampleWhile(tcProfilerWinLeafCaller, [&](const Profile& p) {
+        const auto* fn = findFunction(p, leaf);
+        return fn && fn->self >= 5 && hasEdge(p, leafCaller, leaf);
+    });
+    DWORD64 leafBase = 0;
+    const bool leafHasUnwind = RtlLookupFunctionEntry(codeAddress(leaf), &leafBase, nullptr) != nullptr;
+    std::printf("INFO: leaf fixture has unwind data: %d\n", leafHasUnwind ? 1 : 0);
+    if (names || leafHasUnwind) {
+        const auto* fn = findFunction(profile, leaf);
+        check(fn && fn->self > 0 && hasEdge(profile, leafCaller, leaf),
+            "leaf function is sampled with its caller edge");
+    } else {
+        bool callerSeen = false;
+        for (const auto& fn : profile.functions) callerSeen |= fn.address == codeAddress(leafCaller) && fn.total > 0;
+        check(callerSeen, "leaf without unwind data or PDB still reaches its caller");
+    }
+
+    stopProfiling();
+    check(!isProfiling(), "Windows stop ends sampling");
+    check(startProfiling(500, 10), "Windows start/stop/start succeeds");
+    profile = sampleWhile(tcProfilerWinChainA, [](const Profile& p) { return p.samples >= 5; });
+    check(profile.samples >= 5, "restarted session samples again");
+
+    // Stop from another thread while the main thread is busy being sampled.
+    std::atomic<bool> stopped{false};
+    std::thread stopper([&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        stopProfiling();
+        stopped.store(true);
+    });
+    uint64_t work = 1;
+    const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (!stopped.load() && std::chrono::steady_clock::now() < limit) work = tcProfilerWinChainA(work);
+    stopper.join();
+    (void)work;
+    check(stopped.load() && !isProfiling(), "stop while the main thread is busy completes");
+
+    // No stray suspension: the main thread's suspend count is zero after stop.
+    HANDLE mainThread = nullptr;
+    DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &mainThread,
+        THREAD_SUSPEND_RESUME, FALSE, 0);
+    DWORD previous = static_cast<DWORD>(-1);
+    std::thread probe([&] {
+        previous = SuspendThread(mainThread);
+        if (previous != static_cast<DWORD>(-1)) ResumeThread(mainThread);
+    });
+    probe.join();
+    if (mainThread) CloseHandle(mainThread);
+    check(previous == 0, "no stray suspension remains on the main thread after stop");
+}
+#endif
 } // namespace
 
 TC_CORE_TEST_MAIN() {
@@ -723,7 +942,10 @@ TC_CORE_TEST_MAIN() {
 #if TC_TEST_LINUX_PROFILER
     linuxCapture();
 #endif
-#if !(defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))) && !TC_TEST_LINUX_PROFILER
+#if TC_TEST_WIN_PROFILER
+    windowsCapture();
+#endif
+#if !(defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))) && !TC_TEST_LINUX_PROFILER && !TC_TEST_WIN_PROFILER
     check(!startProfiling() && !startProfiling(200, 10) && !isProfiling(), "unsupported platform returns false repeatedly");
 #endif
     stopProfiling(); stopProfiling(); resetProfiling();
