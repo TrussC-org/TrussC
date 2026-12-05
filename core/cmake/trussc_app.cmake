@@ -407,6 +407,8 @@ endif()
         # macOS/Linux use flat namespace lookup; Windows uses import library.
         if(APPLE)
             target_link_options(guest PRIVATE -undefined dynamic_lookup)
+            # The guest bypasses TrussC's PUBLIC link usage requirements.
+            target_link_options(guest PRIVATE "$<$<AND:$<PLATFORM_ID:Darwin>,$<NOT:$<CONFIG:Release,MinSizeRel>>>:LINKER:-no_deduplicate>")
         elseif(WIN32)
             # Windows: Guest imports Host symbols via a separate library (below).
         else()
