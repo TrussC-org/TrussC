@@ -227,6 +227,13 @@ int main() {
     assert(own[0].children.size() == 1 && own[0].children[0].total == 50 && own[0].children[0].self == 50);
     assert(ownCodeTree(idleTree, "App").size() == 1);
     assert(ownCodeTree({frame("trussc::work()", 10, 10)}, "App").empty());
+    // Windows: the Hub passes the bare target name; MSVC lambdas start with a backquote; the CRT entry is not app code.
+    assert(executableModule("C:/p/bin/HubWin.EXE", "HubWin") && appModule("C:/p/bin/HubWin.exe", "HubWin"));
+    assert(!executableModule("C:/p/bin/HubWinX.exe", "HubWin") && !executableModule("x.exe", ""));
+    ProfileRow lambda; lambda.name = "`trussc::Window::prepareAppEvents'::`2'::<lambda_2>::operator()"; lambda.module = "HubWin.exe";
+    assert(profileSource(lambda, "HubWin") == ProfileSource::trussc);
+    auto crt = ownCodeTree(prepareCallTree({frame("__scrt_common_main_seh", 10, 0, {frame("invoke_main", 10, 0, {frame("tcApp::update()", 10, 10, {}, "HubWin.exe")}, "HubWin.exe")}, "HubWin.exe")}), "HubWin");
+    assert(crt.size() == 1 && crt[0].name == "tcApp::update()");
     // Hot reload: the guest library's numbered copies are the app's code.
     assert(appModule("/p/build-macos/libguest.dylib.3.tmp.so", "/p/bin/App.app/Contents/MacOS/App"));
     assert(appModule("C:/p/build/guest.dll.0.tmp.dll", "App.exe") && appModule("libguest.so", "App"));

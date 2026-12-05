@@ -1,5 +1,6 @@
 #include "RunProfile.h"
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <map>
 #include <filesystem>
@@ -280,9 +281,20 @@ double idleSamples(const ProfileView& profile) {
         if (isIdleFunction(function.name)) leaves += function.self.value_or(0);
     return phase + std::clamp(leaves - phase, 0.0, profile.unattributed.value_or(0));
 }
+bool executableModule(const std::string& module, const std::string& executable) {
+    const auto name = std::filesystem::path(module).filename().string();
+    const auto exe = std::filesystem::path(executable).filename().string();
+    if (exe.empty()) return false;
+    if (name == exe) return true;
+    // The Hub passes the bare target name; Windows module paths end in ".exe" (any case).
+    const auto withExe = exe + ".exe";
+    return name.size() == withExe.size() && std::equal(name.begin(), name.end(), withExe.begin(), [](char a, char b) {
+        return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
+    });
+}
 bool appModule(const std::string& module, const std::string& executable) {
     const auto name = std::filesystem::path(module).filename().string();
-    if (name == std::filesystem::path(executable).filename().string()) return true;
+    if (executableModule(module, executable)) return true;
     // Hot reload keeps the app's code in the guest library, loaded from a numbered copy
     // ("libguest.dylib.3.tmp.so", "guest.dll.3.tmp.dll").
     for (const char* guest : {"libguest.dylib", "libguest.so", "guest.dll"})
@@ -294,7 +306,9 @@ ProfileSource profileSource(const ProfileRow& row, const std::string& executable
         return ProfileSource::system;
     // Classify the display name: template functions demangle with a leading return type
     // ("void trussc::Node::forEach<...>(...)"), which shortFunctionName removes.
-    const auto raw = withoutStub(row.name);
+    auto raw = withoutStub(row.name);
+    // MSVC names lambdas "`trussc::Window::prepareAppEvents'::`2'::<lambda_1>::operator()".
+    if (raw.starts_with("`")) raw.erase(0, raw.find_first_not_of('`'));
     const auto name = raw.starts_with("-[") || raw.starts_with("+[") ? raw : shortFunctionName(raw);
     for (const auto* prefix : {"trussc::", "tc::", "sg_", "_sg_", "sapp_", "_sapp_", "sgl_", "_sgl_",
                               "saudio_", "_saudio_", "sfetch_", "stbi_", "stbtt_", "-[_sapp_", "+[_sapp_"})
@@ -401,8 +415,11 @@ std::vector<ProfileRow> mergeCallRows(std::vector<ProfileRow> rows, bool byAddre
 bool ownFrame(const ProfileRow& node, const std::string& executable) {
     const auto name = shortFunctionName(node.name);
     const auto entry = name.substr(0, name.find('('));
-    return node.name != "(other)" && entry != "main" && entry != "_start" && entry != "WinMain" &&
-        entry != "wWinMain" && entry != "wmain" && profileSource(node, executable) == ProfileSource::app;
+    // Program entries (and the CRT frames above them) are not interesting and would swallow everything.
+    for (const char* skip : {"main", "_start", "WinMain", "wWinMain", "wmain", "__scrt_common_main_seh",
+                             "__scrt_common_main", "invoke_main", "mainCRTStartup", "WinMainCRTStartup", "wWinMainCRTStartup", "wmainCRTStartup"})
+        if (entry == skip) return false;
+    return node.name != "(other)" && profileSource(node, executable) == ProfileSource::app;
 }
 double subtreeIdle(const ProfileRow& node) {
     if (isIdleFunction(node.name)) return node.total.value_or(0);

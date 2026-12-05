@@ -194,9 +194,8 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     // MSVC guests keep the configured optimization (trussc_app.cmake adds -O0 only for GCC/Clang).
     bool hotReload = false, unoptimized = false;
     for (const auto& row : profile.functions) {
-        if (row.module.empty() || !appModule(row.module, executable)) continue;
+        if (row.module.empty() || !appModule(row.module, executable) || executableModule(row.module, executable)) continue;
         const auto name = std::filesystem::path(row.module).filename().string();
-        if (name == std::filesystem::path(executable).filename().string()) continue;
         hotReload = true;
         unoptimized = unoptimized || !name.starts_with("guest.dll");
     }
