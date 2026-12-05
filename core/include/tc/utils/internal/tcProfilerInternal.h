@@ -63,6 +63,8 @@ void unwindProfileStackCopy(ProfileStack& stack, const void* context, uint8_t* c
 std::vector<uintptr_t> parseProfileFunctionStarts(std::span<const uint8_t> linkedit,
     uint64_t fileOffset, uint64_t dataOffset, uint64_t dataSize,
     uintptr_t textBegin, uintptr_t textEnd);
+// Non-ILT names pass through; malformed ILT names return nullopt.
+std::optional<std::string_view> parseProfileIltTarget(std::string_view symbol);
 // Inputs are already demangled; also used by Linux synthetic tests.
 ProfileFunction nameProfileFunction(uintptr_t lookup, const std::string& module,
     uintptr_t base, const std::string& symbol, uintptr_t symbolAddress, bool stub,

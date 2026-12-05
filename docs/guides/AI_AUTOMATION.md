@@ -229,7 +229,9 @@ On Windows x64 the sampler suspends the main thread, copies its live stack, resu
 then unwinds the copy with the x64 unwind tables, so frame pointers are not needed. Names come
 from local PDBs through DbgHelp (no symbol server, `_NT_SYMBOL_PATH` ignored). A module without a
 matching PDB, such as a system DLL, is named from its export table when an export starts the
-function; other functions show `module+0xOFFSET` rows keyed by function start. Hot-reload guests link with
+function; other functions show `module+0xOFFSET` rows keyed by function start.
+Incremental-link thunks show as `[stub] <target>` with the target undecorated; parsing or
+undecoration failures show `[stub] <module>+0x<offset>`. Hot-reload guests link with
 `/PDBALTPATH:none`, so their frames currently use offsets. DbgHelp options are process-wide: while sampling runs, the profiler's
 options (local symbols only) also apply to other DbgHelp users in the process. DbgHelp is
 single-threaded, so using it from elsewhere in the process (minidump writers, other stack walkers)

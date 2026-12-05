@@ -261,6 +261,24 @@ std::vector<uintptr_t> parseProfileFunctionStarts(std::span<const uint8_t> linke
     return {}; // Require a terminator, even if the last delta was complete.
 }
 
+std::optional<std::string_view> parseProfileIltTarget(std::string_view symbol) {
+    if (!symbol.starts_with("ILT+")) return symbol;
+    size_t cursor = 4;
+    const size_t digits = cursor;
+    while (cursor < symbol.size() && symbol[cursor] >= '0' && symbol[cursor] <= '9') ++cursor;
+    if (cursor == digits || cursor == symbol.size() || symbol[cursor] != '(') return std::nullopt;
+    const size_t begin = ++cursor;
+    size_t depth = 1;
+    for (; cursor < symbol.size(); ++cursor) {
+        if (symbol[cursor] == '(') ++depth;
+        else if (symbol[cursor] == ')' && --depth == 0) {
+            if (cursor == begin || cursor + 1 != symbol.size()) return std::nullopt;
+            return symbol.substr(begin, cursor - begin);
+        }
+    }
+    return std::nullopt;
+}
+
 ProfileFunction nameProfileFunction(uintptr_t lookup, const std::string& module,
     uintptr_t base, const std::string& symbol, uintptr_t symbolAddress, bool stub,
     std::span<const uintptr_t> functionStarts) {
@@ -528,6 +546,8 @@ struct WinProfileSymbolizer {
     using UnloadModuleFn = BOOL(WINAPI*)(HANDLE, DWORD64);
     using ModuleInfoFn = BOOL(WINAPI*)(HANDLE, DWORD64, PIMAGEHLP_MODULEW64);
     using FromAddrFn = BOOL(WINAPI*)(HANDLE, DWORD64, PDWORD64, PSYMBOL_INFOW);
+    using UndecorateFn = DWORD(WINAPI*)(PCSTR, PSTR, DWORD, DWORD);
+    UndecorateFn undecorate = nullptr;
     HMODULE library = nullptr;
     HANDLE process = nullptr; // Private real handle: a distinct DbgHelp session key.
     bool ready = false;
@@ -1021,6 +1041,7 @@ bool initializeWindowsSymbols(WinProfileSymbolizer& dbg) {
         !load(dbg.setOptions, "SymSetOptions") || !load(dbg.getOptions, "SymGetOptions") ||
         !load(dbg.loadModule, "SymLoadModuleExW") || !load(dbg.unloadModule, "SymUnloadModule64") ||
         !load(dbg.moduleInfo, "SymGetModuleInfoW64") || !load(dbg.fromAddr, "SymFromAddrW")) return false;
+    load(dbg.undecorate, "UnDecorateSymbolName"); // Optional: ILT names fall back to stub offsets.
     if (!DuplicateHandle(GetCurrentProcess(), GetCurrentProcess(), GetCurrentProcess(), &dbg.process,
             PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, 0)) { dbg.process = nullptr; return false; }
     // Local symbols only: no symbol server, no _NT_SYMBOL_PATH. No SYMOPT_EXACT_SYMBOLS:
@@ -1113,6 +1134,20 @@ ProfileFunction resolveProfileFunction(uintptr_t lookup, internal::ProfileSymbol
         if (dbg.fromAddr(dbg.process, lookup, &displacement, info) && info->NameLen) {
             symbol = narrowProfileText(info->Name, std::min<size_t>(info->NameLen, info->MaxNameLen));
             symbolAddress = static_cast<uintptr_t>(info->Address);
+            if (symbol.starts_with("ILT+")) {
+                // Keep the thunk start as row identity, never the target function.
+                auto row = internal::nameProfileFunction(symbolAddress, module->path, base, "", 0, true);
+                if (const auto target = internal::parseProfileIltTarget(symbol); target && dbg.undecorate) {
+                    const std::string mangled(*target);
+                    // Reuse the existing DbgHelp symbol-name buffer and its bound.
+                    auto* text = reinterpret_cast<char*>(buffer);
+                    const DWORD length = dbg.undecorate(mangled.c_str(), text,
+                        static_cast<DWORD>(sizeof(buffer)), UNDNAME_NAME_ONLY);
+                    if (length && std::string_view(text, length) != mangled)
+                        row.name = "[stub] " + std::string(text, length);
+                }
+                return row;
+            }
         }
     }
     // The unwind-table start rejects a nearest-export guess for internal functions.
