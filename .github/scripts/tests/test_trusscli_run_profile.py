@@ -234,6 +234,10 @@ int main() {
     assert(profileSource(lambda, "HubWin") == ProfileSource::trussc);
     auto crt = ownCodeTree(prepareCallTree({frame("__scrt_common_main_seh", 10, 0, {frame("invoke_main", 10, 0, {frame("tcApp::update()", 10, 10, {}, "HubWin.exe")}, "HubWin.exe")}, "HubWin.exe")}), "HubWin");
     assert(crt.size() == 1 && crt[0].name == "tcApp::update()");
+    // Windows incremental-link thunks come as "[stub] <target>", even for the app's own functions: never My code rows.
+    auto thunks = ownCodeTree(prepareCallTree({frame("tcApp::update()", 10, 2, {
+        frame("[stub] tcApp::helper()", 5, 5, {}, "HubWin.exe"), frame("[stub] trussc::Node::endDraw", 3, 3, {}, "HubWin.exe")}, "HubWin.exe")}), "HubWin");
+    assert(thunks.size() == 1 && thunks[0].children.empty() && thunks[0].self == 10);
     // Hot reload: a changed guest function at a reused address stays its own row (address + module + name).
     auto reused = ownCodeTree(prepareCallTree({frame("main", 20, 0, {
         frame("tcApp::update()", 10, 10, {}, "libguest.dylib.0.tmp.so", "0x10"),
