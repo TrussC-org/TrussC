@@ -19,6 +19,7 @@ struct ProfilerPaneState {
 struct SourceOpenRequest {
     std::vector<std::string> files;
     std::string address;
+    std::string module;  // with the address: a hot reload can reuse an address in a new guest copy
     int64_t pid = 0;
 };
 using SourceLocations = std::vector<std::pair<std::string, int>>;

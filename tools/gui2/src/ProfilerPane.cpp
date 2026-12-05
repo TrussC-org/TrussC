@@ -35,7 +35,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     }
     auto snapshot = monitor->snapshot();
     const auto& profile = snapshot.profile;
-    auto sourcePopup = [&](const std::string& type, bool allowed, const std::string& address = std::string{}) {
+    auto sourcePopup = [&](const std::string& type, bool allowed, const std::string& address = std::string{}, const std::string& module = std::string{}) {
         // Include every table cell in the context hit area without changing left-click behavior.
         if (const auto* table = ImGui::GetCurrentTable()) {
             const auto a = ImGui::GetItemRectMin();
@@ -63,6 +63,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         }
         if (allowed && snapshot.state != MonitorSnapshot::State::Exited && !snapshot.profileLastRun) {
             request.address = address;
+            request.module = module;
             request.pid = snapshot.pid;
         }
         std::optional<SourceLocations> locations = SourceLocations{};
@@ -190,18 +191,15 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         ImGui::Dummy(ImVec2(width, 0));
     }
     if (profile.dropped.value_or(0) > 0 || profile.truncated.value_or(false)) ImGui::TextColored(theme().palette.warningText, "%s", text("profiler.dropped"));
-    // Hot reload: say so next to the numbers (and when the app's code is unoptimized).
-    // MSVC guests keep the configured optimization (trussc_app.cmake adds -O0 only for GCC/Clang).
-    bool hotReload = false, unoptimized = false;
-    for (const auto& row : profile.functions) {
-        if (row.module.empty() || !appModule(row.module, executable) || executableModule(row.module, executable)) continue;
-        const auto name = std::filesystem::path(row.module).filename().string();
-        hotReload = true;
-        unoptimized = unoptimized || !name.starts_with("guest.dll");
-    }
-    if (hotReload) {
-        ImGui::TextDisabled("%s", text(unoptimized ? "profiler.hot_reload_o0" : "profiler.hot_reload"));
-        if (ImGui::IsItemHovered()) tooltip(text(unoptimized ? "profiler.hot_reload_o0_tip" : "profiler.hot_reload_tip"));
+    // Hot reload builds the app's code unoptimized with GCC/Clang (MSVC guests keep the configured
+    // optimization): say so next to the numbers.
+    const bool unoptimized = std::any_of(profile.functions.begin(), profile.functions.end(), [&](const ProfileRow& row) {
+        if (row.module.empty() || !appModule(row.module, executable) || executableModule(row.module, executable)) return false;
+        return !std::filesystem::path(row.module).filename().string().starts_with("guest.dll");
+    });
+    if (unoptimized) {
+        ImGui::TextDisabled("%s", text("profiler.hot_reload_o0"));
+        if (ImGui::IsItemHovered()) tooltip(text("profiler.hot_reload_o0_tip"));
     }
     if (state.view == 2) {
         if (!profile.hasCallTree) {
@@ -526,7 +524,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
                 const float x = end.x + ImGui::GetTreeNodeToLabelSpacing() + ImGui::CalcTextSize(title.c_str()).x;
                 ImGui::GetWindowDrawList()->AddText(ImVec2(x, end.y), ImGui::GetColorU32(faint), suffix.c_str());
             }
-            sourcePopup(classQualifier(row.name), app && !other, row.address);
+            sourcePopup(classQualifier(row.name), app && !other, row.address, row.module);
             ImGui::TableNextColumn(); numeric(total);
             if (visible[2]) { ImGui::TableNextColumn(); numeric(row.self); }
             ImGui::TableNextColumn(); percent(total > 0 && !isIdleFunction(row.name) ? std::optional<double>(total) : std::nullopt, true);

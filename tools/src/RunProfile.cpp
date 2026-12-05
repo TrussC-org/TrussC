@@ -386,8 +386,10 @@ std::vector<ProfileRow> mergeCallRows(std::vector<ProfileRow> rows, bool byAddre
             node.name = withoutStub(node.name);
             node.stub = true;
         }
+        // A hot reload can map a changed guest function at a reused address: the module (.N.tmp
+        // copy) or name tells them apart, so an address alone never merges two functions.
         const auto key = byAddress && !node.address.empty()
-            ? std::make_tuple(true, node.address, std::string{})
+            ? std::make_tuple(true, node.address + '\n' + node.module, node.name)
             : std::make_tuple(false, node.name, node.module);
         const auto [it, inserted] = indices.emplace(key, result.size());
         if (inserted) result.push_back(std::move(node));

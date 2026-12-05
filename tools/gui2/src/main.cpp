@@ -2735,14 +2735,14 @@ class HubApp : public App {
                 : std::string(text("profiler.open_in")) + IdeHelper::getIdeName(ide);
             source.resolve = [this](gui2::SourceOpenRequest request) -> std::optional<gui2::SourceLocations> {
                 if (request.files.empty() && (request.pid <= 0 || request.address.empty())) return gui2::SourceLocations{};
-                const SourceKey key{request.pid, request.address, request.files};
+                const SourceKey key{request.pid, request.address + '\n' + request.module, request.files};
                 auto [entry, inserted] = sourceJobs.try_emplace(key);
                 if (inserted) entry->second.future = detachedFuture([request, projectPath = project.path, cache = sourceAddresses] {
                     gui2::SourceLocations result;
                     std::optional<std::pair<std::string, int>> location;
                     if (request.pid > 0 && !request.address.empty()) {
                         std::lock_guard lock(cache->mutex);
-                        auto [address, fresh] = cache->locations.try_emplace(request.address);
+                        auto [address, fresh] = cache->locations.try_emplace(request.address + '\n' + request.module);
                         if (fresh) address->second = projectOps::locateAddress(request.pid, request.address);
                         location = address->second;
                     }

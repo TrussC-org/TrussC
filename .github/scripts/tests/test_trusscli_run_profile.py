@@ -234,6 +234,11 @@ int main() {
     assert(profileSource(lambda, "HubWin") == ProfileSource::trussc);
     auto crt = ownCodeTree(prepareCallTree({frame("__scrt_common_main_seh", 10, 0, {frame("invoke_main", 10, 0, {frame("tcApp::update()", 10, 10, {}, "HubWin.exe")}, "HubWin.exe")}, "HubWin.exe")}), "HubWin");
     assert(crt.size() == 1 && crt[0].name == "tcApp::update()");
+    // Hot reload: a changed guest function at a reused address stays its own row (address + module + name).
+    auto reused = ownCodeTree(prepareCallTree({frame("main", 20, 0, {
+        frame("tcApp::update()", 10, 10, {}, "libguest.dylib.0.tmp.so", "0x10"),
+        frame("tcApp::draw()", 10, 10, {}, "libguest.dylib.1.tmp.so", "0x10")})}), "App");
+    assert(reused.size() == 2);
     // Hot reload: the guest library's numbered copies are the app's code.
     assert(appModule("/p/build-macos/libguest.dylib.3.tmp.so", "/p/bin/App.app/Contents/MacOS/App"));
     assert(appModule("C:/p/build/guest.dll.0.tmp.dll", "App.exe") && appModule("libguest.so", "App"));
