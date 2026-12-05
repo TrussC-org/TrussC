@@ -18,7 +18,19 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
     endif()
     set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/src/main.cpp" APPEND PROPERTY
         COMPILE_DEFINITIONS TC_PROFILING_ELF_STRIPPED_GUEST="$<TARGET_FILE:profilingElfStrippedGuest>")
+    foreach(generation 0 1)
+        add_library(profilingReload${generation} SHARED EXCLUDE_FROM_ALL
+            "${CMAKE_CURRENT_LIST_DIR}/fixtures/reloadSymbols.cpp")
+        target_compile_definitions(profilingReload${generation} PRIVATE GENERATION=${generation})
+        target_compile_options(profilingReload${generation} PRIVATE -O0)
+        set_target_properties(profilingReload${generation} PROPERTIES
+            LIBRARY_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:${PROJECT_NAME}>")
+        set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/src/main.cpp" APPEND PROPERTY
+            COMPILE_DEFINITIONS TC_PROFILING_RELOAD_${generation}="$<TARGET_FILE:profilingReload${generation}>")
+    endforeach()
     add_custom_target(profilingFixtures DEPENDS
+        "$<$<NOT:$<CONFIG:Release,MinSizeRel>>:profilingReload0>"
+        "$<$<NOT:$<CONFIG:Release,MinSizeRel>>:profilingReload1>"
         "$<$<NOT:$<CONFIG:Release,MinSizeRel>>:profilingElfGuest>"
         "$<$<NOT:$<CONFIG:Release,MinSizeRel>>:profilingElfStrippedGuest>")
     add_dependencies(${PROJECT_NAME} profilingFixtures)

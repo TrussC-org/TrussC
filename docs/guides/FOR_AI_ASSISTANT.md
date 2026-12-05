@@ -4695,7 +4695,7 @@ int Process::waitForExit() [macos,windows,linux]  // Blocks until the program ha
 ```cpp
 ```
 
-### ProfileEdge — A sampled caller-to-callee edge keyed by function-start addresses.
+### ProfileEdge — A sampled caller-to-callee edge keyed by each function’s address, module and name.
 
 ```cpp
 ```

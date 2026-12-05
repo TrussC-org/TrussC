@@ -13,6 +13,7 @@
 #include <mutex>
 #include <set>
 #include <thread>
+#include <tuple>
 #include <charconv>
 #include <cstring>
 
@@ -81,6 +82,10 @@
 namespace trussc {
 namespace internal {
 size_t profileSymbolStorageBytes(const ProfileSymbols& symbols);
+namespace { constinit std::atomic<uint64_t> profileImagesEpoch{0}; }
+static_assert(std::atomic<uint64_t>::is_always_lock_free);
+void profileImagesChanged() noexcept { profileImagesEpoch.fetch_add(1, std::memory_order_relaxed); }
+uint64_t profileImageEpoch() noexcept { return profileImagesEpoch.load(std::memory_order_relaxed); }
 #if TC_MACH_PROFILER
 std::atomic<void(*)()> profileMachBeforeResolveForTest{nullptr};
 #endif
@@ -401,12 +406,14 @@ ProfileDenseFunctions::ProfileDenseFunctions(const ProfileReadSnapshot& snapshot
     indices.resize(snapshot.functions.size());
     std::vector<size_t> order(snapshot.functions.size());
     for (size_t i = 0; i < order.size(); ++i) order[i] = i;
-    std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
-        return snapshot.functions[a].address < snapshot.functions[b].address;
-    });
+    const auto key = [&](size_t i) {
+        const auto& function = snapshot.functions[i];
+        return std::tie(function.address, function.module, function.name);
+    };
+    std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return key(a) < key(b); });
     for (size_t index : order) {
         const auto& function = snapshot.functions[index];
-        if (functions.empty() || functions.back()->address != function.address)
+        if (functions.empty() || std::tie(functions.back()->address, functions.back()->module, functions.back()->name) != key(index))
             functions.push_back(&function);
         indices[index] = static_cast<uint32_t>(functions.size() - 1);
     }
@@ -449,7 +456,7 @@ Profile aggregateProfile(const ProfileReadSnapshot& snapshot) {
                 const uint64_t key = (uint64_t(callerIndex) << 32) | index;
                 auto [it, added] = edgeIndices.try_emplace(key, edges.size());
                 // Keep symbol indices until row building, so counting never
-                // constructs strings and preserves the first pair's alias labels.
+                // constructs strings.
                 if (added) edges.push_back({key, 0, stack.frames[i + 1], stack.frames[i], 0});
                 auto& edge = edges[it->second];
                 if (edge.stamp != stamp) {
@@ -459,7 +466,7 @@ Profile aggregateProfile(const ProfileReadSnapshot& snapshot) {
             }
         }
     }
-    // Dense indices are address ordered, so key order is the old pair-map order.
+    // Dense indices order by function identity, so edges follow caller/callee key order.
     std::sort(edges.begin(), edges.end(), [](const auto& a, const auto& b) { return a.key < b.key; });
     out.edges.reserve(edges.size());
     for (const auto& edge : edges) {
@@ -503,7 +510,9 @@ struct LinuxProfileCapture {
     pid_t pid = 0, tid = 0;
     unsigned nextGeneration = 0;
     uintptr_t stackBegin = 0, stackEnd = 0;
-    std::vector<internal::ProfileCodeRange> executable;
+    std::vector<internal::ProfileCodeRange> executable; // Initial main-thread snapshot.
+    std::vector<internal::ProfileCodeRange> samplerExecutable; // Never freed while a late handler can read it.
+    std::span<const internal::ProfileCodeRange> requestExecutable; // Published with Requested.
 };
 constinit LinuxProfileCapture* linuxCapture = nullptr;
 void releaseLinuxCapture() noexcept;
@@ -672,9 +681,11 @@ internal::ProfileMachImage readProfileImageFunctions(uintptr_t base) {
     return result;
 }
 
-void collectProfileImageRanges(ProfilerState& state) {
-    // Snapshot on the main thread before starting the worker. No dyld calls or
-    // allocation while suspended. Restart profiling after loading new images.
+struct ProfileImageRanges {
+    std::vector<internal::ProfileCodeRange> executable, stubs;
+};
+template<class Ranges> void collectProfileImageRanges(Ranges& state) {
+    // Main before worker start, or sampler before suspension; never under store lock.
     state.executable.clear();
     state.stubs.clear();
     const auto count = _dyld_image_count();
@@ -705,7 +716,7 @@ void collectProfileImageRanges(ProfilerState& state) {
         }
     }
 }
-void captureSuspended(const ProfilerState& state, internal::RawProfileSample& raw) {
+void captureSuspended(const ProfilerState& state, internal::RawProfileSample& raw, const ProfileImageRanges& ranges) {
     uintptr_t pc = 0, fp = 0, lr = 0;
 #if defined(__aarch64__)
     arm_thread_state64_t registers{};
@@ -727,9 +738,9 @@ void captureSuspended(const ProfilerState& state, internal::RawProfileSample& ra
     pc = registers.__rip;
     fp = registers.__rbp;
 #endif
-    captureProfileContext(raw, pc, fp, lr, state.stackBegin, state.stackEnd, state.executable);
+    captureProfileContext(raw, pc, fp, lr, state.stackBegin, state.stackEnd, ranges.executable);
 }
-ProfileFunction resolveProfileFunction(uintptr_t lookup, internal::ProfileSymbols& cache, const ProfilerState& state) {
+ProfileFunction resolveProfileFunction(uintptr_t lookup, internal::ProfileSymbols& cache, const ProfileImageRanges& state) {
     if (auto hook = internal::profileMachBeforeResolveForTest.exchange(nullptr)) hook();
     Dl_info info{};
     ProfileFunction result;
@@ -739,7 +750,7 @@ ProfileFunction resolveProfileFunction(uintptr_t lookup, internal::ProfileSymbol
         auto image = cache.machImages.find(base);
         if (image == cache.machImages.end()) {
             image = cache.machImages.emplace(base, readProfileImageFunctions(base)).first;
-            // Once per encountered image per sampler lifetime, including rejected tables.
+            // Once per encountered image per epoch, including rejected tables.
             const auto moduleName = module.substr(module.find_last_of("/\\") + 1);
             if (image->second.starts.empty())
                 logNotice("Profiler") << moduleName << ": LC_FUNCTION_STARTS missing or rejected; nearest-symbol fallback";
@@ -775,7 +786,7 @@ void linuxProfileHandler(int signal, siginfo_t* info, void* context) noexcept {
 #else
         const uintptr_t pc = registers.gregs[REG_RIP], fp = registers.gregs[REG_RBP], lr = 0;
 #endif
-        captureProfileContext(slot.raw, pc, fp, lr, capture.stackBegin, capture.stackEnd, capture.executable);
+        captureProfileContext(slot.raw, pc, fp, lr, capture.stackBegin, capture.stackEnd, capture.requestExecutable);
         slot.status.store(internal::ProfileCaptureStatus::Complete, std::memory_order_release);
         sem_post(&capture.completion);
     }
@@ -814,6 +825,24 @@ bool requestLinuxCapture() {
     return false;
 }
 
+void collectLinuxProfileImageRanges(std::vector<internal::ProfileCodeRange>& ranges) {
+    ranges.clear();
+#if defined(__aarch64__)
+    dl_iterate_phdr([](dl_phdr_info* image, size_t, void* opaque) {
+        auto& ranges = *static_cast<std::vector<internal::ProfileCodeRange>*>(opaque);
+        for (size_t i = 0; i < image->dlpi_phnum; ++i) {
+            const auto& segment = image->dlpi_phdr[i];
+            if (segment.p_type != PT_LOAD || !(segment.p_flags & PF_X) ||
+                segment.p_vaddr > UINTPTR_MAX - image->dlpi_addr) continue;
+            const uintptr_t address = image->dlpi_addr + segment.p_vaddr;
+            if (segment.p_memsz <= UINTPTR_MAX - address)
+                ranges.push_back({address, address + segment.p_memsz});
+        }
+        return 0;
+    }, &ranges);
+#endif
+}
+
 bool prepareLinuxCapture() {
     if (!linuxCapture) linuxCapture = new LinuxProfileCapture;
     auto& capture = *linuxCapture;
@@ -842,21 +871,8 @@ bool prepareLinuxCapture() {
     capture.stackEnd = begin + bytes;
     capture.pid = getpid();
     capture.tid = static_cast<pid_t>(syscall(SYS_gettid));
-    capture.executable.clear();
-#if defined(__aarch64__)
-    dl_iterate_phdr([](dl_phdr_info* image, size_t, void* opaque) {
-        auto& ranges = *static_cast<std::vector<internal::ProfileCodeRange>*>(opaque);
-        for (size_t i = 0; i < image->dlpi_phnum; ++i) {
-            const auto& segment = image->dlpi_phdr[i];
-            if (segment.p_type != PT_LOAD || !(segment.p_flags & PF_X) ||
-                segment.p_vaddr > UINTPTR_MAX - image->dlpi_addr) continue;
-            const uintptr_t address = image->dlpi_addr + segment.p_vaddr;
-            if (segment.p_memsz <= UINTPTR_MAX - address)
-                ranges.push_back({address, address + segment.p_memsz});
-        }
-        return 0;
-    }, &capture.executable);
-#endif
+    collectLinuxProfileImageRanges(capture.executable);
+    capture.requestExecutable = capture.executable;
     if (!capture.semaphoreReady) {
         if (sem_init(&capture.completion, 0, 0) != 0) return fail("could not initialize Linux profiler semaphore");
         capture.semaphoreReady = true;
@@ -880,7 +896,8 @@ bool prepareLinuxCapture() {
     return true;
 }
 
-bool captureLinux(internal::RawProfileSample& raw, double timeoutSeconds, const std::atomic<bool>& running) {
+bool captureLinux(internal::RawProfileSample& raw, double timeoutSeconds, const std::atomic<bool>& running,
+    std::span<const internal::ProfileCodeRange> executable) {
     auto& capture = *linuxCapture;
     auto& slot = capture.slot;
     // Never reuse the raw slot while an earlier handler may still write it.
@@ -890,6 +907,7 @@ bool captureLinux(internal::RawProfileSample& raw, double timeoutSeconds, const 
     }
     // A late completion was already counted as dropped at its deadline.
     while (sem_trywait(&capture.completion) == 0 || errno == EINTR) {}
+    capture.requestExecutable = executable;
     if (!requestLinuxCapture()) { raw.dropped = true; return false; }
     timespec deadline{};
     clock_gettime(CLOCK_MONOTONIC, &deadline);
@@ -1136,6 +1154,15 @@ void sampleMainThread(ProfilerState& state) {
     // parsing proceeds; only fresh indices are published under the store lock.
     internal::ProfileSymbols resolvedSymbols;
     size_t resolvedBytes = 0;
+#if TC_MACH_PROFILER
+    ProfileImageRanges imageRanges{state.executable, state.stubs};
+    uint64_t rangesEpoch = 0;
+#elif TC_LINUX_PROFILER
+    auto& imageRanges = linuxCapture->samplerExecutable;
+    imageRanges = linuxCapture->executable;
+    // A timed-out handler may still borrow the previous ranges; defer replacement.
+    uint64_t rangesEpoch = 0;
+#endif
     uint64_t randomState = static_cast<uint64_t>(Clock::now().time_since_epoch().count());
     const double baseSeconds = 1 / state.hz;
     const auto interval = [&] {
@@ -1158,6 +1185,32 @@ void sampleMainThread(ProfilerState& state) {
     if (!timer) timer = CreateWaitableTimerExW(nullptr, nullptr, 0, TIMER_ALL_ACCESS);
     struct CloseTimer { HANDLE handle; ~CloseTimer() { if (handle) CloseHandle(handle); } } closeTimer{timer};
 #endif
+    // Called before capture and again after resume, outside the store lock.
+    // A capture before dlclose may still resolve against replacement/missing code.
+    const auto refreshImages = [&] {
+        const bool changed = resolvedSymbols.refreshImages();
+        if (changed) resolvedBytes = internal::profileSymbolStorageBytes(resolvedSymbols);
+#if TC_MACH_PROFILER
+        (void)changed;
+        if (rangesEpoch != resolvedSymbols.imageEpoch) {
+            collectProfileImageRanges(imageRanges);
+            rangesEpoch = resolvedSymbols.imageEpoch;
+        }
+#elif TC_LINUX_PROFILER
+        (void)changed;
+        if (rangesEpoch != resolvedSymbols.imageEpoch &&
+            linuxCapture->slot.status.load(std::memory_order_acquire) != internal::ProfileCaptureStatus::Requested) {
+            collectLinuxProfileImageRanges(imageRanges);
+            rangesEpoch = resolvedSymbols.imageEpoch;
+        }
+#elif TC_WIN_PROFILER
+        if (changed) {
+            for (const auto& [base, module] : state.dbghelp.modules)
+                if (state.dbghelp.ready && module.symbols) state.dbghelp.unloadModule(state.dbghelp.process, base);
+            state.dbghelp.modules.clear();
+        }
+#endif
+    };
     auto deadline = Clock::now() + interval();
     while (state.running.load()) {
 #if TC_WIN_PROFILER
@@ -1182,6 +1235,8 @@ void sampleMainThread(ProfilerState& state) {
             std::unique_lock lock(state.mutex);
             if (state.wake.wait_until(lock, deadline, [&] { return !state.running.load(); })) break;
         }
+        try { refreshImages(); }
+        catch (...) { state.running.store(false); break; }
         internal::ProfileCapturedSample sample;
         sample.time = profileNow();
         internal::RawProfileSample raw; // Initialized before suspension, no dynamic storage.
@@ -1191,7 +1246,7 @@ void sampleMainThread(ProfilerState& state) {
 #if TC_MACH_PROFILER
         if (thread_suspend(state.target) == KERN_SUCCESS) {
             // No locks, allocation, logging, ObjC or symbolization in this window.
-            captureSuspended(state, raw);
+            captureSuspended(state, raw, imageRanges);
             if (thread_resume(state.target) != KERN_SUCCESS) {
                 // Do not symbolize or take the store lock if resume failed:
                 // the target may still own allocator/loader/store locks.
@@ -1225,11 +1280,12 @@ void sampleMainThread(ProfilerState& state) {
             if (raw.count == 0) raw.dropped = true;
         } else raw.dropped = true;
 #else
-        if (!captureLinux(raw, baseSeconds, state.running)) state.running.store(false);
+        if (!captureLinux(raw, baseSeconds, state.running, imageRanges)) state.running.store(false);
         resumed = !raw.dropped;
         if (resumed) suspendNs = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - suspendBegin).count();
 #endif
         try {
+            refreshImages();
             sample.id = raw.id;
             sample.phase = raw.phase;
             sample.scoped = raw.scoped;
@@ -1240,7 +1296,13 @@ void sampleMainThread(ProfilerState& state) {
             std::array<size_t, 256> resolvedFrames{};
             for (size_t i = 0; i < raw.count; ++i)
                 resolvedFrames[i] = resolvedSymbols.function(raw.addresses[i], i != 0,
-                    [&](uintptr_t lookup) { return resolveProfileFunction(lookup, resolvedSymbols, state); });
+                    [&](uintptr_t lookup) { return resolveProfileFunction(lookup, resolvedSymbols,
+#if TC_MACH_PROFILER
+                        imageRanges
+#else
+                        state
+#endif
+                    ); });
             if (oldFunctions != resolvedSymbols.functions.size() || oldTypes != resolvedSymbols.types.size())
                 resolvedBytes = internal::profileSymbolStorageBytes(resolvedSymbols);
             std::lock_guard lock(state.mutex);
@@ -1255,11 +1317,16 @@ void sampleMainThread(ProfilerState& state) {
                 }
                 // Reset owns this same lock, so indices always match the tables.
                 state.stats.symbolBytes = resolvedBytes;
-                sample.type = state.symbols.type(raw.type, [&](const char*) { return resolvedSymbols.types[resolvedType]; });
-                sample.frames.reserve(raw.count);
-                for (size_t i = 0; i < raw.count; ++i)
-                    sample.frames.push_back(state.symbols.function(raw.addresses[i], i != 0,
-                        [&](uintptr_t) { return resolvedSymbols.functions[resolvedFrames[i]]; }));
+                // Publish stable sampler indices, including across image epochs. The
+                // store has no second raw-address cache to return a stale row.
+                while (state.symbols.functions.size() < resolvedSymbols.functions.size()) {
+                    const auto index = state.symbols.functions.size();
+                    state.symbols.functions.push_back(resolvedSymbols.functions[index]);
+                }
+                while (state.symbols.types.size() < resolvedSymbols.types.size())
+                    state.symbols.types.push_back(resolvedSymbols.types[state.symbols.types.size()]);
+                sample.type = resolvedType;
+                sample.frames.assign(resolvedFrames.begin(), resolvedFrames.begin() + raw.count);
                 internal::dropProfileLinkRegister(sample, raw, state.symbols);
                 internal::storeProfileSample(state.samples, state.stacks, std::move(sample));
             }
