@@ -236,6 +236,7 @@ options (local symbols only) also apply to other DbgHelp users in the process. D
 single-threaded, so using it from elsewhere in the process (minidump writers, other stack walkers)
 while profiling is unsupported. D3D11 swap waits are attributed as `Present`. Windows ARM64 is not
 supported yet.
+If `ResumeThread` fails, store locking and DbgHelp cleanup are skipped, but local cache destruction still frees heap memory and can block on an allocator lock held by the suspended main thread, leaving `stopProfiling()` waiting to join.
 
 The class list is an observed runtime view. It counts exact live dynamic types in
 the selected subtree and recursively includes base types with zero instances.

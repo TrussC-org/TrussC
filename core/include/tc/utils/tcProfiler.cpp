@@ -1193,6 +1193,8 @@ void sampleMainThread(ProfilerState& state) {
             if (thread_resume(state.target) != KERN_SUCCESS) {
                 // Do not symbolize or take the store lock if resume failed:
                 // the target may still own allocator/loader/store locks.
+                // Local cache destruction still frees heap memory and can block
+                // on the suspended target, leaving stopProfiling() waiting to join.
                 state.running.store(false);
                 return;
             }
@@ -1206,7 +1208,9 @@ void sampleMainThread(ProfilerState& state) {
             captureWindowsSuspended(capture, raw);
             if (ResumeThread(capture.thread) == static_cast<DWORD>(-1)) {
                 // The target may still own allocator/loader/store locks: no
-                // symbolization, store lock or logging here. Stop reports it.
+                // symbolization, store lock or logging here; DbgHelp cleanup is skipped.
+                // Local cache destruction still frees heap memory and can block
+                // on the suspended target, leaving stopProfiling() waiting to join.
                 capture.resumeFailed = true;
                 state.running.store(false);
                 return; // Skip the loop's final store-lock update as well.
