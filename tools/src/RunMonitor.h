@@ -49,6 +49,9 @@ struct MonitorSnapshot {
     std::map<std::string, MonitorSeries> graphs;
     nlohmann::json values = nlohmann::json::array();
     std::optional<double> queue, firstMemory, lastMemory, averageFps, lastSample;
+    // Mean measured fps over the profile's range: profile ms/frame divide by it (the whole-run
+    // average drifts when the window was covered or the frame rate changed earlier).
+    std::optional<double> profileFps;
     double elapsed = 0;
     ProfileView profile;
     std::vector<ProfileRow> profileTree;
@@ -102,6 +105,7 @@ private:
 // Pure history operations also used by headless tests.
 std::optional<double> monitorMemoryBytes(const nlohmann::json& health, MonitorSnapshot::MemoryKind& kind);
 void appendMonitorPoint(MonitorSeries& series, double time, std::optional<double> value);
+std::optional<double> recentAverage(const MonitorSeries& series, double seconds);
 void appendMemoryHistory(MemoryHistory& history, double time, std::optional<double> value);
 std::optional<MemoryGrowthAlert> monitorGrowthAlert(const MemoryHistory& history, double now);
 std::optional<double> availablePhysicalMB();

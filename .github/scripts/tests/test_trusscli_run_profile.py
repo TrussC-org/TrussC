@@ -227,6 +227,12 @@ int main() {
     assert(own[0].children.size() == 1 && own[0].children[0].total == 50 && own[0].children[0].self == 50);
     assert(ownCodeTree(idleTree, "App").size() == 1);
     assert(ownCodeTree({frame("trussc::work()", 10, 10)}, "App").empty());
+    // Hot reload: the guest library's numbered copies are the app's code.
+    assert(appModule("/p/build-macos/libguest.dylib.3.tmp.so", "/p/bin/App.app/Contents/MacOS/App"));
+    assert(appModule("C:/p/build/guest.dll.0.tmp.dll", "App.exe") && appModule("libguest.so", "App"));
+    assert(!appModule("libguestbook.dylib", "App") && !appModule("libSystem.B.dylib", "App"));
+    auto guestOwn = ownCodeTree(prepareCallTree({frame("main", 10, 0, {frame("tcApp::update()", 10, 10, {}, "libguest.dylib.0.tmp.so")})}), "App");
+    assert(guestOwn.size() == 1 && guestOwn[0].name == "tcApp::update()");
     // Linux: unnamed glibc stubs under __poll belong to the wait; the executable's _start is not app code.
     auto linuxWait = prepareCallTree({frame("_start", 100, 0, {frame("main", 100, 0, {
         frame("tcApp::draw()", 100, 10, {frame("__poll", 90, 0, {frame("libc.so.6+0x8ef40", 90, 90, {}, "libc.so.6")}, "libc.so.6")})}, "App")}, "App")});

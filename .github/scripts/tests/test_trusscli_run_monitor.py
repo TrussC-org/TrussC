@@ -111,6 +111,9 @@ int main() {
     assert(series.front().time == 5);
     appendMonitorPoint(series, 126, std::nullopt);
     assert(!series.back().value);
+    // Last 5 s (121..125, 126 has no value): mean 123; nothing for an empty series or range.
+    assert(recentAverage(series, 5) == 123);
+    assert(!recentAverage(MonitorSeries{}, 5) && !recentAverage(series, 0));
     auto history = [](int end, const std::function<std::optional<double>(int)>& sample) {
         MemoryHistory h;
         for (int i = 0; i <= end; ++i) appendMemoryHistory(h, i, sample(i));

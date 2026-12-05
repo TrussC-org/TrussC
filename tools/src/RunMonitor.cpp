@@ -55,6 +55,16 @@ void appendMonitorPoint(MonitorSeries& series, double time, std::optional<double
     series.push_back({time, value});
     while (!series.empty() && series.front().time < time - 120) series.pop_front();
 }
+std::optional<double> recentAverage(const MonitorSeries& series, double seconds) {
+    if (series.empty() || !(seconds > 0)) return {};
+    const double from = series.back().time - seconds;
+    double sum = 0;
+    int count = 0;
+    for (auto it = series.rbegin(); it != series.rend() && it->time >= from; ++it)
+        if (it->value && std::isfinite(*it->value)) { sum += *it->value; ++count; }
+    if (!count) return {};
+    return sum / count;
+}
 void appendMemoryHistory(MemoryHistory& history, double time, std::optional<double> value) {
     if (!history.firstSample) history.firstSample = time;
     appendMonitorPoint(history.raw, time, value);
@@ -298,6 +308,7 @@ bool RunMonitor::health(double time) {
     }
     fpsAverage_.add(time, fps, data_.maxFrameMs.has_value());
     data_.averageFps = fpsAverage_.value();
+    data_.profileFps = recentAverage(data_.fps, data_.profile.seconds.value_or(5));
     if (verified_ && memory && fps) data_.lastSample = time;
     return verified_;
 }

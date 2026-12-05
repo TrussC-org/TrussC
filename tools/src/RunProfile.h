@@ -34,6 +34,7 @@ bool isIdleFunction(const std::string& name);
 double waitingPhaseSamples(const ProfileRow& row);
 double phaseIdleSamples(const ProfileView& profile);  // samples in the Idle phase of any class
 double idleSamples(const ProfileView& profile);       // Idle phase + idle leaves among unattributed samples
+bool appModule(const std::string& module, const std::string& executable);  // the executable or a hot-reload guest
 ProfileSource profileSource(const ProfileRow& row, const std::string& executable);
 std::string classQualifier(const std::string& name);
 std::vector<ProfileRow> foldStubs(std::vector<ProfileRow> functions);

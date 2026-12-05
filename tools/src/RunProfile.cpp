@@ -280,8 +280,17 @@ double idleSamples(const ProfileView& profile) {
         if (isIdleFunction(function.name)) leaves += function.self.value_or(0);
     return phase + std::clamp(leaves - phase, 0.0, profile.unattributed.value_or(0));
 }
+bool appModule(const std::string& module, const std::string& executable) {
+    const auto name = std::filesystem::path(module).filename().string();
+    if (name == std::filesystem::path(executable).filename().string()) return true;
+    // Hot reload keeps the app's code in the guest library, loaded from a numbered copy
+    // ("libguest.dylib.3.tmp.so", "guest.dll.3.tmp.dll").
+    for (const char* guest : {"libguest.dylib", "libguest.so", "guest.dll"})
+        if (name == guest || name.starts_with(std::string(guest) + ".")) return true;
+    return false;
+}
 ProfileSource profileSource(const ProfileRow& row, const std::string& executable) {
-    if (!row.stub && !row.name.starts_with("[stub] ") && !row.module.empty() && std::filesystem::path(row.module).filename() != std::filesystem::path(executable).filename())
+    if (!row.stub && !row.name.starts_with("[stub] ") && !row.module.empty() && !appModule(row.module, executable))
         return ProfileSource::system;
     // Classify the display name: template functions demangle with a leading return type
     // ("void trussc::Node::forEach<...>(...)"), which shortFunctionName removes.
@@ -321,7 +330,7 @@ std::vector<ProfileRow> foldStubs(std::vector<ProfileRow> functions, const std::
                 if (functions[index].module == stub.module) return 0;
                 const std::filesystem::path candidate(functions[index].module);
                 const bool app = !executable.empty()
-                    ? candidate.filename() == std::filesystem::path(executable).filename()
+                    ? appModule(functions[index].module, executable)
                     : (candidate.extension().empty() || candidate.extension() == ".exe") && functions[index].module.find(".framework/") == std::string::npos;
                 return app ? 2 : 1;
             };

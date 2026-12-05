@@ -77,6 +77,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     auto classSourcePopup = [&](const std::string& type) {
         sourcePopup(type, !type.starts_with("tc::") && !type.starts_with("trussc::"));
     };
+    const auto frameFps = snapshot.profileFps ? snapshot.profileFps : snapshot.averageFps;
     const double idle = idleSamples(profile);
     double present = 0;
     for (const auto& row : profile.classes) present += row.byPhase[phasePresent].value_or(0);
@@ -189,6 +190,15 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         ImGui::Dummy(ImVec2(width, 0));
     }
     if (profile.dropped.value_or(0) > 0 || profile.truncated.value_or(false)) ImGui::TextColored(theme().palette.warningText, "%s", text("profiler.dropped"));
+    // Hot reload builds the app's code unoptimized: say so next to its numbers.
+    const bool hotReload = std::any_of(profile.functions.begin(), profile.functions.end(), [&](const ProfileRow& row) {
+        return !row.module.empty() && appModule(row.module, executable)
+            && std::filesystem::path(row.module).filename() != std::filesystem::path(executable).filename();
+    });
+    if (hotReload) {
+        ImGui::TextDisabled("%s", text("profiler.hot_reload"));
+        if (ImGui::IsItemHovered()) tooltip(text("profiler.hot_reload_tip"));
+    }
     if (state.view == 2) {
         if (!profile.hasCallTree) {
             centeredState("profiler.tree_loading");
@@ -236,7 +246,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         : state.phase == 4 ? std::optional<double>(present) : busy;
     auto measureNumber = [&](int column, std::optional<double> value, bool percentage) {
         char buffer[64];
-        const auto number = percentage ? (value ? profilePercent(*value, basis) : std::nullopt) : (value ? profileMilliseconds(*value, profile.sampleHz, profile.seconds, snapshot.averageFps) : std::nullopt);
+        const auto number = percentage ? (value ? profilePercent(*value, basis) : std::nullopt) : (value ? profileMilliseconds(*value, profile.sampleHz, profile.seconds, frameFps) : std::nullopt);
         if (number) snprintf(buffer, sizeof(buffer), percentage ? "%.1f%%" : "%.2f", *number);
         else snprintf(buffer, sizeof(buffer), "--");
         measure(column, buffer);
@@ -352,7 +362,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     ImGui::PushStyleColor(ImGuiCol_TextDisabled, faint);
     auto numeric = [&](std::optional<double> value, bool = false) {
         if (!value) { ImGui::TextDisabled("--"); return; }
-        auto ms = profileMilliseconds(*value, profile.sampleHz, profile.seconds, snapshot.averageFps);
+        auto ms = profileMilliseconds(*value, profile.sampleHz, profile.seconds, frameFps);
         char buffer[32];
         if (ms) snprintf(buffer, sizeof(buffer), "%.2f", *ms);
         else snprintf(buffer, sizeof(buffer), "--");
@@ -374,8 +384,8 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
             const float height = ImGui::GetTextLineHeight();
             auto* draw = ImGui::GetWindowDrawList();
             draw->AddRectFilled(start, ImVec2(start.x + full, start.y + height), ImGui::GetColorU32(alpha(theme().palette.textDim, .08f)), 3.0f);
-            const auto ms = profileMilliseconds(*value, profile.sampleHz, profile.seconds, snapshot.averageFps);
-            const double framePercent = ms && snapshot.averageFps ? *ms * *snapshot.averageFps / 10 : 0;
+            const auto ms = profileMilliseconds(*value, profile.sampleHz, profile.seconds, frameFps);
+            const double framePercent = ms && frameFps ? *ms * *frameFps / 10 : 0;
             const auto color = framePercent >= 25 ? alpha(theme().palette.failure, .45f) : framePercent >= 10 ? alpha(theme().palette.warning, .45f) : alpha(theme().palette.accent, .25f);
             const float width = full * static_cast<float>((std::clamp)(*p / 100.0, 0.0, 1.0));
             if (width > 0) draw->AddRectFilled(start, ImVec2(start.x + width, start.y + height), ImGui::GetColorU32(color), 3.0f);
