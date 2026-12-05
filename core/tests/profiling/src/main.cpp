@@ -1107,6 +1107,69 @@ void eventCapture() {
     clearProfileIdle();
     shutdownRuntime(); endFrameworkLifetime();
 }
+// Abort the fake acquire before touching graphics: the production beginPass
+// entry and its scope still run, and the real sampler observes the blocked begin.
+struct FakePassComplete {};
+void swapchainBeginCapture() {
+    beginRuntimeRun(); beginFrameworkLifetime();
+    auto window = std::make_shared<Window>();
+    WindowRequestAccess::bindForTests(*window, 314);
+    retainRuntimeWindow(window);
+    window->setApp<EventApp>();
+    applyPendingAppForTests(*window);
+    auto app = std::static_pointer_cast<EventApp>(window->getApp());
+    auto& context = WindowRequestAccess::context(*window);
+    context.acquireSwapchainUser = app.get();
+    context.acquireSwapchain = [](void* user) -> sg_swapchain {
+        checkDispatchScope(*static_cast<App*>(user), ProfilePhase::Present);
+        eventBusy();
+        throw FakePassComplete{};
+    };
+    const bool started = startProfiling(1000, 10);
+    check(started, "headless swapchain begin capture starts");
+    if (started) {
+        WindowEntryScope entry(*window, false);
+        EntryStackGuard draw(AppEntry::Draw);
+        auto& target = context.swapchainTarget;
+        auto* previousTarget = context.currentTarget;
+        context.currentTarget = &target;
+        const Node& child = *app->child;
+        ProfileScope node(child.getInstanceId(), &typeid(child), ProfilePhase::Draw);
+        try { target.beginPass(TargetPassStart::Initial); }
+        catch (const FakePassComplete&) {}
+        check(currentProfileScope().load() == &node,
+              "swapchain begin restores the calling Node Draw scope after unwinding");
+        // Transfer targets are offscreen and expose a begin callback without a GPU.
+        RenderTarget offscreen;
+        offscreen.passKind = TargetPassKind::Transfer;
+        offscreen.owner = app->child.get();
+        offscreen.beginTransfer = [](void* user) {
+            checkDispatchScope(*static_cast<Node*>(user), ProfilePhase::Draw);
+            eventBusy();
+        };
+        context.currentTarget = &offscreen;
+        offscreen.beginPass(TargetPassStart::Initial);
+        context.currentTarget = previousTarget;
+    }
+    stopProfiling();
+    if (started) {
+        const auto profile = getProfile();
+        auto count = [&](uint64_t id, ProfilePhase phase) {
+            for (const auto& node : profile.nodes)
+                if (node.id == id) return node.byPhase[static_cast<size_t>(phase)];
+            return uint64_t{0};
+        };
+        check(count(app->getInstanceId(), ProfilePhase::Present) > 0 &&
+              count(app->child->getInstanceId(), ProfilePhase::Present) == 0,
+              "blocked swapchain begin under Node Draw samples the App as Present");
+        check(count(app->child->getInstanceId(), ProfilePhase::Draw) > 0,
+              "offscreen pass begin retains Node Draw samples");
+    }
+    context.acquireSwapchain = nullptr;
+    context.acquireSwapchainUser = nullptr;
+    clearProfileIdle();
+    shutdownRuntime(); endFrameworkLifetime();
+}
 struct HeadlessIdleApp : App {};
 void headlessIdleCapture() {
     beginRuntimeRun(); beginFrameworkLifetime();
@@ -1652,6 +1715,7 @@ TC_CORE_TEST_MAIN() {
 #if TC_TEST_LINUX_PROFILER || TC_TEST_MACH_PROFILER
     eventCapture();
     headlessIdleCapture();
+    swapchainBeginCapture();
     reloadWaitCapture();
 #endif
 #if TC_TEST_LINUX_PROFILER
