@@ -1137,14 +1137,18 @@ ProfileFunction resolveProfileFunction(uintptr_t lookup, internal::ProfileSymbol
             if (symbol.starts_with("ILT+")) {
                 // Keep the thunk start as row identity, never the target function.
                 auto row = internal::nameProfileFunction(symbolAddress, module->path, base, "", 0, true);
-                if (const auto target = internal::parseProfileIltTarget(symbol); target && dbg.undecorate) {
-                    const std::string mangled(*target);
-                    // Reuse the existing DbgHelp symbol-name buffer and its bound.
-                    auto* text = reinterpret_cast<char*>(buffer);
-                    const DWORD length = dbg.undecorate(mangled.c_str(), text,
-                        static_cast<DWORD>(sizeof(buffer)), UNDNAME_NAME_ONLY);
-                    if (length && std::string_view(text, length) != mangled)
-                        row.name = "[stub] " + std::string(text, length);
+                if (const auto target = internal::parseProfileIltTarget(symbol)) {
+                    // extern "C" targets are not decorated: keep the raw target when
+                    // undecoration is unavailable, fails or returns it unchanged.
+                    std::string name(*target);
+                    if (dbg.undecorate) {
+                        // Reuse the existing DbgHelp symbol-name buffer and its bound.
+                        auto* text = reinterpret_cast<char*>(buffer);
+                        const DWORD length = dbg.undecorate(name.c_str(), text,
+                            static_cast<DWORD>(sizeof(buffer)), UNDNAME_NAME_ONLY);
+                        if (length) name.assign(text, length);
+                    }
+                    row.name = "[stub] " + name;
                 }
                 return row;
             }

@@ -657,6 +657,8 @@ void iltTargets() {
           "?_Delete_this@?$_Ref_count_obj2@Foo@@", "ILT extracts a mangled target");
     check(parseProfileIltTarget("ILT+7(?nested(one(two))@@)") == "?nested(one(two))@@",
           "ILT preserves balanced nested parentheses in the target");
+    check(parseProfileIltTarget("ILT+123(sg_apply_bindings)") == "sg_apply_bindings",
+          "ILT extracts an undecorated extern C target");
     for (const auto* malformed : {"ILT+7?foo@@", "ILT+7(?foo@@", "ILT+7(?foo)tail",
             "ILT+7(?foo))", "ILT+7(?foo(bar)", "ILT+7()", "ILT+(?foo)", "ILT+x(?foo)"})
         check(!parseProfileIltTarget(malformed), "malformed or empty ILT target is rejected");
