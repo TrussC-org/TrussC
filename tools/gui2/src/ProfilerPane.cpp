@@ -198,6 +198,8 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         if (!state.callTreeRevision || *state.callTreeRevision != snapshot.profileRevision ||
             state.callTreeFilter != state.codeFilter || state.callTreeExecutable != executable) {
             auto tree = prepareCallTree(profile.callTree);
+            state.callTreeIdle = 0;
+            for (const auto& root : tree) state.callTreeIdle += root.idle;
             state.callTree = state.codeFilter == 1 ? ownCodeTree(tree, executable) : collapseCallChains(std::move(tree), executable);
             state.callTreeRevision = snapshot.profileRevision;
             state.callTreeFilter = state.codeFilter;
@@ -228,7 +230,10 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     auto measure = [&](int column, const char* value) {
         widths[column] = (std::max)(widths[column], ImGui::CalcTextSize(value).x);
     };
-    const std::optional<double> basis = state.view != 2 && state.phase == 4 ? std::optional<double>(present) : busy;
+    // Callstack rows leave out only the wait leaves they contain, so its % leaves out the same.
+    const std::optional<double> basis = state.view == 2
+        ? (profile.samples ? std::optional<double>((std::max)(0.0, *profile.samples - state.callTreeIdle)) : std::nullopt)
+        : state.phase == 4 ? std::optional<double>(present) : busy;
     auto measureNumber = [&](int column, std::optional<double> value, bool percentage) {
         char buffer[64];
         const auto number = percentage ? (value ? profilePercent(*value, basis) : std::nullopt) : (value ? profileMilliseconds(*value, profile.sampleHz, profile.seconds, snapshot.averageFps) : std::nullopt);
@@ -525,8 +530,8 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         for (size_t i = 0; i < state.callTree.size(); ++i) drawCall(state.callTree[i], 0, i, i == best);
         if (state.codeFilter == 1) {
             double roots = 0;
-            for (const auto& row : state.callTree) roots += row.total.value_or(0);
-            const double remainder = busy.value_or(0) - roots;
+            for (const auto& row : state.callTree) roots += (std::max)(0.0, row.total.value_or(0) - row.idle);
+            const double remainder = basis.value_or(0) - roots;
             ImGui::PushStyleColor(ImGuiCol_Text, faint);
             if (remainder > 0) {
                 ImGui::TableNextRow(); ImGui::TableNextColumn(); ImGui::TextDisabled("%s", text("profiler.not_your_code"));
@@ -537,8 +542,8 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
             }
             ImGui::TableNextRow(); ImGui::TableNextColumn(); ImGui::TextDisabled("%s", text("profiler.idle"));
             if (ImGui::IsItemHovered()) tooltip(text("profiler.idle_tip"));
-            ImGui::TableNextColumn(); numeric(idle);
-            if (visible[2]) { ImGui::TableNextColumn(); numeric(idle); }
+            ImGui::TableNextColumn(); numeric(state.callTreeIdle);
+            if (visible[2]) { ImGui::TableNextColumn(); numeric(state.callTreeIdle); }
             ImGui::TableNextColumn(); percent(std::nullopt);
             ImGui::PopStyleColor();
         }

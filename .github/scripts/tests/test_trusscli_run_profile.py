@@ -59,7 +59,8 @@ int main() {
          "NtWaitForSingleObject", "NtWaitForMultipleObjects", "ZwWaitForSingleObject", "ZwWaitForMultipleObjects",
          "NtDelayExecution", "NtUserMsgWaitForMultipleObjectsEx", "NtUserGetMessage", "NtUserWaitMessage",
          "epoll_wait", "epoll_pwait", "ppoll", "select", "pselect", "nanosleep", "clock_nanosleep", "futex",
-         "__futex_abstimed_wait_common", "__futex_abstimed_wait_common64", "pthread_cond_wait", "pthread_cond_timedwait"}) {
+         "__futex_abstimed_wait_common", "__futex_abstimed_wait_common64", "pthread_cond_wait", "pthread_cond_timedwait",
+         "__poll", "__ppoll", "__nanosleep", "pthread_cond_clockwait", "sem_wait", "sem_timedwait", "sem_clockwait"}) {
         assert(isIdleFunction(wait));
         assert(isIdleFunction(std::string("[stub] ") + wait + "(int, void*)"));
     }
@@ -226,7 +227,15 @@ int main() {
     assert(own[0].children.size() == 1 && own[0].children[0].total == 50 && own[0].children[0].self == 50);
     assert(ownCodeTree(idleTree, "App").size() == 1);
     assert(ownCodeTree({frame("trussc::work()", 10, 10)}, "App").empty());
-    for (const auto* entry : {"main", "main(int, char**)", "WinMain", "wWinMain", "wmain"}) {
+    // Linux: unnamed glibc stubs under __poll belong to the wait; the executable's _start is not app code.
+    auto linuxWait = prepareCallTree({frame("_start", 100, 0, {frame("main", 100, 0, {
+        frame("tcApp::draw()", 100, 10, {frame("__poll", 90, 0, {frame("libc.so.6+0x8ef40", 90, 90, {}, "libc.so.6")}, "libc.so.6")})}, "App")}, "App")});
+    assert(linuxWait[0].idle == 90);
+    const auto& stub = linuxWait[0].children[0].children[0].children[0].children[0];
+    assert(stub.name == "libc.so.6+0x8ef40" && stub.idle == 90);
+    auto linuxOwn = ownCodeTree(linuxWait, "App");
+    assert(linuxOwn.size() == 1 && linuxOwn[0].name == "tcApp::draw()" && linuxOwn[0].self == 10 && linuxOwn[0].idle == 90);
+    for (const auto* entry : {"main", "_start", "main(int, char**)", "WinMain", "wWinMain", "wmain"}) {
         auto entryTree = ownCodeTree({frame(entry, 10, 0, {frame("tcApp::update()", 10, 10)})}, "App");
         assert(entryTree.size() == 1 && entryTree[0].name == "tcApp::update()");
     }

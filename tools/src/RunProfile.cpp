@@ -257,7 +257,9 @@ bool isIdleFunction(const std::string& name) {
         "NtWaitForSingleObject", "NtWaitForMultipleObjects", "ZwWaitForSingleObject", "ZwWaitForMultipleObjects",
         "NtDelayExecution", "NtUserMsgWaitForMultipleObjectsEx", "NtUserGetMessage", "NtUserWaitMessage",
         "epoll_wait", "epoll_pwait", "ppoll", "select", "pselect", "nanosleep", "clock_nanosleep", "futex",
-        "__futex_abstimed_wait_common", "__futex_abstimed_wait_common64", "pthread_cond_wait", "pthread_cond_timedwait"
+        "__futex_abstimed_wait_common", "__futex_abstimed_wait_common64", "pthread_cond_wait", "pthread_cond_timedwait",
+        // glibc exports these waits under a GLOBAL "__" name beside the WEAK public alias.
+        "__poll", "__ppoll", "__nanosleep", "pthread_cond_clockwait", "sem_wait", "sem_timedwait", "sem_clockwait"
     };
     return std::find(std::begin(waits), std::end(waits), leaf) != std::end(waits);
 }
@@ -347,6 +349,11 @@ void sortCallRows(std::vector<ProfileRow>& rows) {
         return a.name < b.name;
     });
 }
+// Callees of a wait are waiting too (glibc's syscall stubs under __poll are unnamed).
+void markIdle(ProfileRow& node) {
+    node.idle = node.total.value_or(0);
+    for (auto& child : node.children) markIdle(child);
+}
 // Merge before descending so children from different occurrences merge together too.
 std::vector<ProfileRow> mergeCallRows(std::vector<ProfileRow> rows, bool byAddress) {
     std::vector<ProfileRow> result;
@@ -374,8 +381,9 @@ std::vector<ProfileRow> mergeCallRows(std::vector<ProfileRow> rows, bool byAddre
     for (auto& node : result) {
         node.children = mergeCallRows(std::move(node.children), byAddress);
         if (!byAddress) {
-            node.idle = isIdleFunction(node.name) ? node.self.value_or(0) : 0;
-            for (const auto& child : node.children) node.idle += child.idle;
+            node.idle = 0;
+            if (isIdleFunction(node.name)) markIdle(node);
+            else for (const auto& child : node.children) node.idle += child.idle;
         }
     }
     sortCallRows(result);
@@ -384,11 +392,12 @@ std::vector<ProfileRow> mergeCallRows(std::vector<ProfileRow> rows, bool byAddre
 bool ownFrame(const ProfileRow& node, const std::string& executable) {
     const auto name = shortFunctionName(node.name);
     const auto entry = name.substr(0, name.find('('));
-    return node.name != "(other)" && entry != "main" && entry != "WinMain" &&
+    return node.name != "(other)" && entry != "main" && entry != "_start" && entry != "WinMain" &&
         entry != "wWinMain" && entry != "wmain" && profileSource(node, executable) == ProfileSource::app;
 }
 double subtreeIdle(const ProfileRow& node) {
-    double idle = isIdleFunction(node.name) ? node.self.value_or(0) : 0;
+    if (isIdleFunction(node.name)) return node.total.value_or(0);
+    double idle = 0;
     for (const auto& child : node.children) idle += subtreeIdle(child);
     return idle;
 }
@@ -402,7 +411,9 @@ void projectOwn(const ProfileRow& node, const std::string& executable,
         for (const auto& child : node.children) projectOwn(child, executable, kept.children, &kept);
         roots.push_back(std::move(kept));
     } else {
-        if (parent && !isIdleFunction(node.name)) parent->self = parent->self.value_or(0) + node.self.value_or(0);
+        // subtreeIdle already counted a whole wait subtree in the own ancestor.
+        if (isIdleFunction(node.name)) return;
+        if (parent) parent->self = parent->self.value_or(0) + node.self.value_or(0);
         for (const auto& child : node.children) projectOwn(child, executable, roots, parent);
     }
 }

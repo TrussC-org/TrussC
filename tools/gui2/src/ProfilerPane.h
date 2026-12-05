@@ -12,6 +12,7 @@ struct ProfilerPaneState {
     int callTreeFilter = -1;
     std::string callTreeExecutable;
     std::vector<projectOps::ProfileRow> callTree;
+    double callTreeIdle = 0;  // wait samples in the whole tree (the Callstack % leaves them out)
     std::string typeFilter, selected;
     std::set<std::string> expandedClasses, expandedMethods;
 };
