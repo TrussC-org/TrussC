@@ -659,6 +659,13 @@ void iltTargets() {
           "ILT preserves balanced nested parentheses in the target");
     check(parseProfileIltTarget("ILT+123(sg_apply_bindings)") == "sg_apply_bindings",
           "ILT extracts an undecorated extern C target");
+    check(parseProfileIltTarget("@ILT+155645(?currentWindowContext@internal@trussc@@YAAEAUWindowContext@12@XZ)") ==
+          "?currentWindowContext@internal@trussc@@YAAEAUWindowContext@12@XZ",
+          "raw DbgHelp ILT name with a leading @ extracts the decorated target");
+    check(parseProfileIltTarget("@ILT+5(sg_apply_bindings)") == "sg_apply_bindings",
+          "raw DbgHelp ILT name extracts an extern C target");
+    for (const auto* malformed : {"@ILT+5(sg_apply_bindings", "@ILT+(x)", "@ILT+5()", "@ILT+155645(?currentWindowContextinternaltrusscYAAEAUWindowContext"})
+        check(!parseProfileIltTarget(malformed), "malformed raw ILT target is rejected");
     for (const auto* malformed : {"ILT+7?foo@@", "ILT+7(?foo@@", "ILT+7(?foo)tail",
             "ILT+7(?foo))", "ILT+7(?foo(bar)", "ILT+7()", "ILT+(?foo)", "ILT+x(?foo)"})
         check(!parseProfileIltTarget(malformed), "malformed or empty ILT target is rejected");

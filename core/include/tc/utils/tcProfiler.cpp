@@ -262,8 +262,10 @@ std::vector<uintptr_t> parseProfileFunctionStarts(std::span<const uint8_t> linke
 }
 
 std::optional<std::string_view> parseProfileIltTarget(std::string_view symbol) {
-    if (!symbol.starts_with("ILT+")) return symbol;
-    size_t cursor = 4;
+    // Raw (not undecorated) DbgHelp names carry a leading '@': "@ILT+5(target)".
+    const size_t prefix = symbol.starts_with("@ILT+") ? 5 : symbol.starts_with("ILT+") ? 4 : 0;
+    if (!prefix) return symbol;
+    size_t cursor = prefix;
     const size_t digits = cursor;
     while (cursor < symbol.size() && symbol[cursor] >= '0' && symbol[cursor] <= '9') ++cursor;
     if (cursor == digits || cursor == symbol.size() || symbol[cursor] != '(') return std::nullopt;
@@ -1049,7 +1051,9 @@ bool initializeWindowsSymbols(WinProfileSymbolizer& dbg) {
     // Mismatched PDBs are still rejected by the module checks in windowsModule().
     // Options are process-wide in DbgHelp; restored at cleanup.
     dbg.previousOptions = dbg.getOptions();
-    dbg.setOptions(SYMOPT_UNDNAME | SYMOPT_FAIL_CRITICAL_ERRORS | SYMOPT_NO_PROMPTS |
+    // No SYMOPT_UNDNAME: it also rewrites ILT thunk names and drops their
+    // closing parenthesis. Names are undecorated per row with UnDecorateSymbolName.
+    dbg.setOptions(SYMOPT_FAIL_CRITICAL_ERRORS | SYMOPT_NO_PROMPTS |
         SYMOPT_IGNORE_NT_SYMPATH | SYMOPT_IGNORE_CVREC | SYMOPT_DISABLE_SYMSRV_AUTODETECTION);
     // Bound (path buffer): longer executable paths fall back to the current directory.
     wchar_t exe[MAX_PATH * 2];
@@ -1134,24 +1138,26 @@ ProfileFunction resolveProfileFunction(uintptr_t lookup, internal::ProfileSymbol
         if (dbg.fromAddr(dbg.process, lookup, &displacement, info) && info->NameLen) {
             symbol = narrowProfileText(info->Name, std::min<size_t>(info->NameLen, info->MaxNameLen));
             symbolAddress = static_cast<uintptr_t>(info->Address);
-            if (symbol.starts_with("ILT+")) {
+            // PDB private and extern "C" names are already plain: keep the input when
+            // undecoration is unavailable, fails or returns it unchanged.
+            const auto undecorate = [&](std::string name) {
+                if (dbg.undecorate) {
+                    // Reuse the existing DbgHelp symbol-name buffer and its bound.
+                    auto* text = reinterpret_cast<char*>(buffer);
+                    const DWORD length = dbg.undecorate(name.c_str(), text,
+                        static_cast<DWORD>(sizeof(buffer)), UNDNAME_NAME_ONLY);
+                    if (length) name.assign(text, length);
+                }
+                return name;
+            };
+            if (symbol.starts_with("ILT+") || symbol.starts_with("@ILT+")) {
                 // Keep the thunk start as row identity, never the target function.
                 auto row = internal::nameProfileFunction(symbolAddress, module->path, base, "", 0, true);
-                if (const auto target = internal::parseProfileIltTarget(symbol)) {
-                    // extern "C" targets are not decorated: keep the raw target when
-                    // undecoration is unavailable, fails or returns it unchanged.
-                    std::string name(*target);
-                    if (dbg.undecorate) {
-                        // Reuse the existing DbgHelp symbol-name buffer and its bound.
-                        auto* text = reinterpret_cast<char*>(buffer);
-                        const DWORD length = dbg.undecorate(name.c_str(), text,
-                            static_cast<DWORD>(sizeof(buffer)), UNDNAME_NAME_ONLY);
-                        if (length) name.assign(text, length);
-                    }
-                    row.name = "[stub] " + name;
-                }
+                if (const auto target = internal::parseProfileIltTarget(symbol))
+                    row.name = "[stub] " + undecorate(std::string(*target));
                 return row;
             }
+            symbol = undecorate(std::move(symbol));
         }
     }
     // The unwind-table start rejects a nearest-export guess for internal functions.
