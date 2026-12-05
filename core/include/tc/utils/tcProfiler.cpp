@@ -68,6 +68,9 @@
 #ifndef SYMOPT_DISABLE_SYMSRV_AUTODETECTION
 #define SYMOPT_DISABLE_SYMSRV_AUTODETECTION 0x02000000
 #endif
+#ifndef UNDNAME_NO_PTR64
+#define UNDNAME_NO_PTR64 0x20000
+#endif
 #ifndef SYMOPT_IGNORE_CVREC
 #define SYMOPT_IGNORE_CVREC 0x00000080
 #endif
@@ -259,6 +262,26 @@ std::vector<uintptr_t> parseProfileFunctionStarts(std::span<const uint8_t> linke
         address = next;
     }
     return {}; // Require a terminator, even if the last delta was complete.
+}
+
+std::optional<std::string_view> parseProfileIltTarget(std::string_view symbol) {
+    // Raw (not undecorated) DbgHelp names carry a leading '@': "@ILT+5(target)".
+    const size_t prefix = symbol.starts_with("@ILT+") ? 5 : symbol.starts_with("ILT+") ? 4 : 0;
+    if (!prefix) return symbol;
+    size_t cursor = prefix;
+    const size_t digits = cursor;
+    while (cursor < symbol.size() && symbol[cursor] >= '0' && symbol[cursor] <= '9') ++cursor;
+    if (cursor == digits || cursor == symbol.size() || symbol[cursor] != '(') return std::nullopt;
+    const size_t begin = ++cursor;
+    size_t depth = 1;
+    for (; cursor < symbol.size(); ++cursor) {
+        if (symbol[cursor] == '(') ++depth;
+        else if (symbol[cursor] == ')' && --depth == 0) {
+            if (cursor == begin || cursor + 1 != symbol.size()) return std::nullopt;
+            return symbol.substr(begin, cursor - begin);
+        }
+    }
+    return std::nullopt;
 }
 
 ProfileFunction nameProfileFunction(uintptr_t lookup, const std::string& module,
@@ -528,6 +551,8 @@ struct WinProfileSymbolizer {
     using UnloadModuleFn = BOOL(WINAPI*)(HANDLE, DWORD64);
     using ModuleInfoFn = BOOL(WINAPI*)(HANDLE, DWORD64, PIMAGEHLP_MODULEW64);
     using FromAddrFn = BOOL(WINAPI*)(HANDLE, DWORD64, PDWORD64, PSYMBOL_INFOW);
+    using UndecorateFn = DWORD(WINAPI*)(PCSTR, PSTR, DWORD, DWORD);
+    UndecorateFn undecorate = nullptr;
     HMODULE library = nullptr;
     HANDLE process = nullptr; // Private real handle: a distinct DbgHelp session key.
     bool ready = false;
@@ -1021,6 +1046,7 @@ bool initializeWindowsSymbols(WinProfileSymbolizer& dbg) {
         !load(dbg.setOptions, "SymSetOptions") || !load(dbg.getOptions, "SymGetOptions") ||
         !load(dbg.loadModule, "SymLoadModuleExW") || !load(dbg.unloadModule, "SymUnloadModule64") ||
         !load(dbg.moduleInfo, "SymGetModuleInfoW64") || !load(dbg.fromAddr, "SymFromAddrW")) return false;
+    load(dbg.undecorate, "UnDecorateSymbolName"); // Optional: ILT names fall back to stub offsets.
     if (!DuplicateHandle(GetCurrentProcess(), GetCurrentProcess(), GetCurrentProcess(), &dbg.process,
             PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, 0)) { dbg.process = nullptr; return false; }
     // Local symbols only: no symbol server, no _NT_SYMBOL_PATH. No SYMOPT_EXACT_SYMBOLS:
@@ -1028,7 +1054,9 @@ bool initializeWindowsSymbols(WinProfileSymbolizer& dbg) {
     // Mismatched PDBs are still rejected by the module checks in windowsModule().
     // Options are process-wide in DbgHelp; restored at cleanup.
     dbg.previousOptions = dbg.getOptions();
-    dbg.setOptions(SYMOPT_UNDNAME | SYMOPT_FAIL_CRITICAL_ERRORS | SYMOPT_NO_PROMPTS |
+    // No SYMOPT_UNDNAME: it also rewrites ILT thunk names and drops their
+    // closing parenthesis. Names are undecorated per row with UnDecorateSymbolName.
+    dbg.setOptions(SYMOPT_FAIL_CRITICAL_ERRORS | SYMOPT_NO_PROMPTS |
         SYMOPT_IGNORE_NT_SYMPATH | SYMOPT_IGNORE_CVREC | SYMOPT_DISABLE_SYMSRV_AUTODETECTION);
     // Bound (path buffer): longer executable paths fall back to the current directory.
     wchar_t exe[MAX_PATH * 2];
@@ -1113,6 +1141,26 @@ ProfileFunction resolveProfileFunction(uintptr_t lookup, internal::ProfileSymbol
         if (dbg.fromAddr(dbg.process, lookup, &displacement, info) && info->NameLen) {
             symbol = narrowProfileText(info->Name, std::min<size_t>(info->NameLen, info->MaxNameLen));
             symbolAddress = static_cast<uintptr_t>(info->Address);
+            // PDB private and extern "C" names are already plain: keep the input when
+            // undecoration is unavailable, fails or returns it unchanged.
+            const auto undecorate = [&](std::string name) {
+                if (dbg.undecorate) {
+                    // Reuse the existing DbgHelp symbol-name buffer and its bound.
+                    auto* text = reinterpret_cast<char*>(buffer);
+                    const DWORD length = dbg.undecorate(name.c_str(), text,
+                        static_cast<DWORD>(sizeof(buffer)), UNDNAME_NAME_ONLY | UNDNAME_NO_PTR64);
+                    if (length) name.assign(text, length);
+                }
+                return name;
+            };
+            if (symbol.starts_with("ILT+") || symbol.starts_with("@ILT+")) {
+                // Keep the thunk start as row identity, never the target function.
+                auto row = internal::nameProfileFunction(symbolAddress, module->path, base, "", 0, true);
+                if (const auto target = internal::parseProfileIltTarget(symbol))
+                    row.name = "[stub] " + undecorate(std::string(*target));
+                return row;
+            }
+            symbol = undecorate(std::move(symbol));
         }
     }
     // The unwind-table start rejects a nearest-export guess for internal functions.

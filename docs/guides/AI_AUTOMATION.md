@@ -196,6 +196,8 @@ Window targets use the positive `id` field from `tc_list_windows`. Omit a target
 | `tc_get_logs` | `level`, `module`, `contains`, `context`, `last`, `since` (all optional) | Recent app logs, newest last. Minimum `level`: `error`, `warning`, `notice` (default), `verbose`; exact `module`; case-insensitive `contains` substring on module + message, without regex. `last` selects the newest matching lines (default 50, max 500); `context` adds lines before/after each match ignoring filters (default 0, max 20), merged without duplicates. `since` restricts all returned entries to `seq > since` |
 | `tc_get_selected_node` | `window` (optional) | The currently selected node (same shape, no children), or `null` |
 
+GCC/Clang builds outside Release/MinSizeRel preserve frame pointers; Apple macOS builds also link with `-no_deduplicate` so identical functions keep their own names, while Release/MinSizeRel keep deduplication.
+
 On Linux, profiling interrupts the main thread with the reserved real-time signal
 `SIGRTMIN + 4`, installed with `SA_RESTART`. `poll`, `select`, `epoll_wait`,
 `nanosleep`/`clock_nanosleep`, and socket calls with a receive/send timeout can
@@ -227,7 +229,9 @@ On Windows x64 the sampler suspends the main thread, copies its live stack, resu
 then unwinds the copy with the x64 unwind tables, so frame pointers are not needed. Names come
 from local PDBs through DbgHelp (no symbol server, `_NT_SYMBOL_PATH` ignored). A module without a
 matching PDB, such as a system DLL, is named from its export table when an export starts the
-function; other functions show `module+0xOFFSET` rows keyed by function start. Hot-reload guests link with
+function; other functions show `module+0xOFFSET` rows keyed by function start.
+Incremental-link thunks show as `[stub] <target>`, with a decorated C++ target undecorated and an
+`extern "C"` target kept as is; only a thunk name that cannot be parsed shows `[stub] <module>+0x<offset>`. Hot-reload guests link with
 `/PDBALTPATH:none`, so their frames currently use offsets. DbgHelp options are process-wide: while sampling runs, the profiler's
 options (local symbols only) also apply to other DbgHelp users in the process. DbgHelp is
 single-threaded, so using it from elsewhere in the process (minidump writers, other stack walkers)

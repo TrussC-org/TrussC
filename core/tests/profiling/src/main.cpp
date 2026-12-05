@@ -652,6 +652,26 @@ void offsetNames() {
     check(readSyntheticProfile({one, two}, cache, 0, 1).functions.size() == 1,
           "unnamed fallback never produces per-PC rows");
 }
+void iltTargets() {
+    check(parseProfileIltTarget("ILT+126305(?_Delete_this@?$_Ref_count_obj2@Foo@@)") ==
+          "?_Delete_this@?$_Ref_count_obj2@Foo@@", "ILT extracts a mangled target");
+    check(parseProfileIltTarget("ILT+7(?nested(one(two))@@)") == "?nested(one(two))@@",
+          "ILT preserves balanced nested parentheses in the target");
+    check(parseProfileIltTarget("ILT+123(sg_apply_bindings)") == "sg_apply_bindings",
+          "ILT extracts an undecorated extern C target");
+    check(parseProfileIltTarget("@ILT+155645(?currentWindowContext@internal@trussc@@YAAEAUWindowContext@12@XZ)") ==
+          "?currentWindowContext@internal@trussc@@YAAEAUWindowContext@12@XZ",
+          "raw DbgHelp ILT name with a leading @ extracts the decorated target");
+    check(parseProfileIltTarget("@ILT+5(sg_apply_bindings)") == "sg_apply_bindings",
+          "raw DbgHelp ILT name extracts an extern C target");
+    for (const auto* malformed : {"@ILT+5(sg_apply_bindings", "@ILT+(x)", "@ILT+5()", "@ILT+155645(?currentWindowContextinternaltrusscYAAEAUWindowContext"})
+        check(!parseProfileIltTarget(malformed), "malformed raw ILT target is rejected");
+    for (const auto* malformed : {"ILT+7?foo@@", "ILT+7(?foo@@", "ILT+7(?foo)tail",
+            "ILT+7(?foo))", "ILT+7(?foo(bar)", "ILT+7()", "ILT+(?foo)", "ILT+x(?foo)"})
+        check(!parseProfileIltTarget(malformed), "malformed or empty ILT target is rejected");
+    check(parseProfileIltTarget("ordinaryFunction(int)") == "ordinaryFunction(int)",
+          "non-ILT symbol passes through unchanged");
+}
 void functionStarts() {
     // Two-byte first ULEB, adjacent functions, and legal zero alignment padding.
     const std::array<uint8_t, 7> bytes{0xff, 0x80, 0x02, 0x40, 0x40, 0, 0};
@@ -2234,6 +2254,7 @@ TC_CORE_TEST_MAIN() {
     frameWalking();
     linkRegister();
     offsetNames();
+    iltTargets();
     functionStarts();
     callEdges();
     callTrees();
