@@ -224,8 +224,8 @@ void storeProfileSample(std::deque<ProfileSample>& samples, ProfileStacks& stack
 }
 size_t profileSampleStorageBytes(const std::deque<ProfileSample>& samples, const ProfileStacks& stacks) noexcept {
     size_t bytes = samples.size() * sizeof(ProfileSample);
-    // A default empty unordered_set may report one sentinel bucket without allocation.
-    if (stacks.entries.bucket_count() > 1) bytes += stacks.entries.bucket_count() * sizeof(void*);
+    // Buckets count only with entries: empty sets report 1 (libstdc++) or 8 (MSVC) buckets.
+    if (!stacks.entries.empty()) bytes += stacks.entries.bucket_count() * sizeof(void*);
     for (const auto& entry : stacks.entries)
         bytes += sizeof(ProfileStackEntry) + entry.frames.capacity() * sizeof(size_t);
     return bytes;
