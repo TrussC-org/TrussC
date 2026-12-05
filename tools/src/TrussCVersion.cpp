@@ -151,6 +151,31 @@ static GitResult git(std::vector<std::string> args) {
     return result;
 }
 
+std::string trusscliSourceId(const std::string& root) {
+    if (root.empty()) return {};
+    // The drift check runs on every command: without Git it is silently skipped,
+    // never reported as a spawn failure.
+    if (projectOps::findExecutable("git").empty()) return {};
+    try {
+        auto result = git({"-C", root, "rev-parse", "HEAD:tools/src", "HEAD:tools/CMakeLists.txt", "HEAD:tools/addons.make", "HEAD:tools/icon", "HEAD:tools/gui2"});
+        if (result.first != 0) return {};
+        std::istringstream objects(result.second);
+        std::string id;
+        std::string object;
+        for (int i = 0; i < 5; ++i) {
+            if (!(objects >> object)) return {};
+            if (i) id += '|';
+            id += object;
+        }
+        return id;
+    } catch (const std::exception&) { return {}; }
+}
+bool hasTrusscliSourceDrift(const std::string& root, const std::string& version, const std::string& sourceId) {
+    if (version == "unknown" || sourceId.empty()) return false;
+    const auto current = trusscliSourceId(root);
+    return !current.empty() && current != sourceId;
+}
+
 static std::string missingRefMessage(const Spec& spec) {
     return "Ref '" + spec.ref + "' was not found in " + spec.owner + "/" + spec.repo +
         ".\nCheck the tag or branch name, or use an existing commit ID.";
@@ -591,10 +616,21 @@ static fs::path fetchVersion(const Spec& spec, fs::path destination, bool addon,
 std::string readBounded(const fs::path& path, size_t limit) {
     std::ifstream file(path, std::ios::binary);
     if (!file || !fs::is_regular_file(path)) throw std::runtime_error("cannot read " + path.string());
-    std::string text(limit + 1, '\0');
-    file.read(text.data(), static_cast<std::streamsize>(text.size()));
-    if (static_cast<size_t>(file.gcount()) > limit) throw std::runtime_error(path.filename().string() + " exceeds the " + std::to_string(limit) + "-byte limit");
-    text.resize(static_cast<size_t>(file.gcount()));
+    // Read in chunks up to limit + 1 bytes. Allocating limit + 1 up front
+    // zero-fills the whole bound (16 MiB for most callers) for every small
+    // file, which cost ~25 ms per addon.json on Windows.
+    std::string text;
+    const size_t chunk = 64 * 1024;
+    while (text.size() <= limit) {
+        const size_t want = std::min(chunk, limit + 1 - text.size());
+        const size_t offset = text.size();
+        text.resize(offset + want);
+        file.read(text.data() + offset, static_cast<std::streamsize>(want));
+        const size_t got = static_cast<size_t>(file.gcount());
+        text.resize(offset + got);
+        if (got < want) break;
+    }
+    if (text.size() > limit) throw std::runtime_error(path.filename().string() + " exceeds the " + std::to_string(limit) + "-byte limit");
     return text;
 }
 

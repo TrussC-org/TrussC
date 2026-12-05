@@ -7,15 +7,20 @@
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
+#include <filesystem>
+#include <mutex>
+#include <sstream>
 
 #ifdef _WIN32
 #include "BuildSetup.h"   // quoteWindowsArgument
 #include <windows.h>
 #include <cwchar>
+#include <filesystem>
 #include <io.h>
 #else
 #include <fcntl.h>
 #include <poll.h>
+#include <pwd.h>
 #include <signal.h>
 #include <spawn.h>
 #include <sys/wait.h>
@@ -32,6 +37,104 @@ static void spawnDiagnostic(const string& message) {
 }
 
 namespace projectOps {
+string findExecutable(const string& program) {
+    namespace fs = std::filesystem;
+    auto usable = [](const fs::path& path) {
+        error_code error;
+        if (!fs::is_regular_file(path, error)) return false;
+#ifdef _WIN32
+        return true;
+#else
+        return access(path.c_str(), X_OK) == 0;
+#endif
+    };
+    vector<string> extensions{""};
+#ifdef _WIN32
+    if (fs::path(program).extension().empty()) extensions = {".exe", ".cmd", ".bat", ".com"};
+    constexpr char separator = ';';
+#else
+    constexpr char separator = ':';
+#endif
+    vector<fs::path> directories;
+    if (fs::path(program).has_parent_path()) directories.push_back({});
+    else if (const char* path = getenv("PATH")) {
+        istringstream stream(path);
+        string directory;
+        while (getline(stream, directory, separator)) {
+#ifdef _WIN32
+            if (directory.size() >= 2 && directory.front() == '"' && directory.back() == '"')
+                directory = directory.substr(1, directory.size() - 2);
+#endif
+            directories.emplace_back(directory.empty() ? "." : directory);
+        }
+    }
+    for (const auto& directory : directories) {
+        for (const auto& extension : extensions) {
+            const fs::path candidate = directory / (program + extension);
+            if (usable(candidate)) return fs::absolute(candidate).string();
+        }
+    }
+    return {};
+}
+
+void ensureTargetEnvironment(CancelHandle* cancel) {
+#ifndef _WIN32
+    static mutex environmentMutex;
+    static bool attempted = false;
+    lock_guard<mutex> lock(environmentMutex);
+    if (attempted || (cancel && cancel->stopRequested())) return;
+    const vector<string> names = {"EMSDK", "ANDROID_HOME", "ANDROID_SDK_ROOT", "JAVA_HOME", "PATH"};
+    bool missing = false;
+    for (const auto& name : names) {
+        const char* value = getenv(name.c_str());
+        missing |= !value || !*value;
+    }
+    if (!missing) return;
+    attempted = true;
+    const char* shellValue = getenv("SHELL");
+    string shell = shellValue ? shellValue : "";
+    if (shell.empty()) {
+        const auto* login = getpwuid(getuid());
+        if (login && login->pw_shell) shell = login->pw_shell;
+    }
+    if (shell.empty()) return;
+    ProcessOptions options;
+    options.cancel = cancel;
+    options.timeout = chrono::seconds(5);
+    string output;
+    // Fixed shell text only; no project paths or caller-provided commands.
+    ScopedDiagnostics quiet({});
+    const auto child = runProcess({shell, "-lc",
+        R"(printf '\0'; printf '%s\0' "$EMSDK" "$ANDROID_HOME" "$ANDROID_SDK_ROOT" "$JAVA_HOME" "$PATH")"},
+        [&](const char* data, size_t size) {
+            if (output.size() + size <= 1024 * 1024) output.append(data, size);
+        }, options);
+    if (child.exitCode != 0 || child.stopped) return;
+    vector<string> values;
+    // Ignore login-shell banners before our leading NUL marker.
+    const size_t marker = output.find('\0');
+    if (marker == string::npos) return;
+    size_t start = marker + 1;
+    for (size_t end = output.find('\0', start); end != string::npos; end = output.find('\0', start)) {
+        values.push_back(output.substr(start, end - start));
+        start = end + 1;
+    }
+    if (values.size() != names.size()) return;
+    for (size_t i = 0; i < names.size(); ++i) {
+        const char* current = getenv(names[i].c_str());
+        if (values[i].empty()) continue;
+        if (names[i] == "PATH" && current && *current) {
+            const string combined = values[i] + ":" + current;
+            setenv("PATH", combined.c_str(), 1);
+        } else if (!current || !*current) {
+            setenv(names[i].c_str(), values[i].c_str(), 1);
+        }
+    }
+#else
+    (void)cancel;
+#endif
+}
+
 struct ProcessRunner {
     static void state(CancelHandle* handle, ProcessState value) {
         if (handle) handle->state_ = value;
@@ -115,7 +218,10 @@ static BOOL CALLBACK closeChildWindow(HWND window, LPARAM context) {
 ProcessResult runProcess(const vector<string>& argv,
     const function<void(const char*, size_t)>& onData, const ProcessOptions& options) {
     ProcessResult result;
-    auto* handle = options.cancel;
+    CancelHandle timeoutHandle;
+    const bool hasTimeout = options.timeout.count() > 0;
+    const auto deadline = chrono::steady_clock::now() + options.timeout;
+    auto* handle = options.cancel ? options.cancel : (hasTimeout ? &timeoutHandle : nullptr);
     const bool ownGroup = handle != nullptr;
     if (handle && handle->stopRequested()) { result.stopped = true; return result; }
     if (argv.empty()) return result;
@@ -158,8 +264,17 @@ ProcessResult runProcess(const vector<string>& argv,
         posix_spawnattr_setpgroup(&attributes, 0);
         posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETPGROUP);
     }
+    vector<string> childEnvironment;
+    for (char** entry = environ; *entry; ++entry) {
+        const string value = *entry;
+        if (!options.environment.count(value.substr(0, value.find('=')))) childEnvironment.push_back(value);
+    }
+    for (const auto& [key, value] : options.environment) childEnvironment.push_back(key + "=" + value);
+    vector<char*> environmentPointers;
+    for (auto& value : childEnvironment) environmentPointers.push_back(value.data());
+    environmentPointers.push_back(nullptr);
     pid_t pid = 0;
-    if (!error) error = posix_spawnp(&pid, cargv[0], &actions, &attributes, cargv.data(), environ);
+    if (!error) error = posix_spawnp(&pid, cargv[0], &actions, &attributes, cargv.data(), environmentPointers.data());
     posix_spawnattr_destroy(&attributes);
     posix_spawn_file_actions_destroy(&actions);
     if (fds[1] >= 0) close(fds[1]);
@@ -193,10 +308,10 @@ ProcessResult runProcess(const vector<string>& argv,
         SetHandleInformation(readEnd, HANDLE_FLAG_INHERIT, 0);
     }
     HANDLE job = ownGroup ? CreateJobObjectW(nullptr, nullptr) : nullptr;
-    STARTUPINFOA startup = {};
+    STARTUPINFOW startup = {};
     startup.cb = sizeof(startup);
-    startup.dwFlags = STARTF_USESTDHANDLES;
-    if (ownGroup && options.hideConsole && GetConsoleCP() == 0) {
+    startup.dwFlags = options.newConsole ? 0 : STARTF_USESTDHANDLES;
+    if (options.hideConsole && GetConsoleCP() == 0) {
         startup.dwFlags |= STARTF_USESHOWWINDOW;
         startup.wShowWindow = SW_HIDE;
     }
@@ -213,11 +328,41 @@ ProcessResult runProcess(const vector<string>& argv,
     // CLI children retain the console group so Ctrl-C reaches their own
     // handlers exactly as before; GUI/layer children get an isolated group.
     if (ownGroup) flags |= CREATE_NEW_PROCESS_GROUP;
-    if (GetConsoleCP() == 0) flags |= ownGroup ? CREATE_NEW_CONSOLE : CREATE_NO_WINDOW;
+    if (options.newConsole) flags |= CREATE_NEW_CONSOLE;
+    else if (options.noConsole || (!options.waitForExit && options.hideConsole)) flags |= CREATE_NO_WINDOW;
+    else if (GetConsoleCP() == 0) flags |= ownGroup ? CREATE_NEW_CONSOLE : CREATE_NO_WINDOW;
+    vector<wchar_t> environmentBlock;
+    if (!options.environment.empty()) {
+        const auto environmentLess = [](const wstring& left, const wstring& right) {
+            return _wcsicmp(left.c_str(), right.c_str()) < 0;
+        };
+        map<wstring, wstring, decltype(environmentLess)> entries(environmentLess);
+        wchar_t* inherited = GetEnvironmentStringsW();
+        if (inherited) {
+            for (const wchar_t* entry = inherited; *entry; entry += wcslen(entry) + 1) {
+                const wstring value = entry;
+                const auto separator = value.find(L'=', value[0] == L'=' ? 1 : 0);
+                entries[value.substr(0, separator)] = value.substr(separator + 1);
+            }
+            FreeEnvironmentStringsW(inherited);
+        }
+        for (const auto& [key, value] : options.environment)
+            entries[wstring(key.begin(), key.end())] = wstring(value.begin(), value.end());
+        for (const auto& [key, value] : entries) {
+            const wstring entry = key + L"=" + value;
+            environmentBlock.insert(environmentBlock.end(), entry.begin(), entry.end());
+            environmentBlock.push_back(0);
+        }
+        environmentBlock.push_back(0);
+        flags |= CREATE_UNICODE_ENVIRONMENT;
+    }
     PROCESS_INFORMATION process = {};
-    const BOOL started = (!ownGroup || job) && CreateProcessA(application.empty() ? nullptr : application.c_str(),
-        commandLine.data(), nullptr, nullptr, TRUE, flags, nullptr,
-        options.workingDirectory.empty() ? nullptr : options.workingDirectory.c_str(), &startup, &process);
+    const auto wideApplication = filesystem::path(application).wstring();
+    auto wideCommandLine = filesystem::path(commandLine).wstring();
+    const auto wideDirectory = filesystem::path(options.workingDirectory).wstring();
+    const BOOL started = (!ownGroup || job) && CreateProcessW(wideApplication.empty() ? nullptr : wideApplication.c_str(),
+        wideCommandLine.data(), nullptr, nullptr, TRUE, flags, environmentBlock.empty() ? nullptr : environmentBlock.data(),
+        wideDirectory.empty() ? nullptr : wideDirectory.c_str(), &startup, &process);
     if (writeEnd) CloseHandle(writeEnd);
     if (!started || (job && !AssignProcessToJobObject(job, process.hProcess))) {
         if (started) { TerminateProcess(process.hProcess, 1); CloseHandle(process.hProcess); CloseHandle(process.hThread); }
@@ -228,16 +373,40 @@ ProcessResult runProcess(const vector<string>& argv,
     }
     ResumeThread(process.hThread);
     CloseHandle(process.hThread);
+    if (!options.waitForExit && !ownGroup) {
+        if (readEnd) CloseHandle(readEnd);
+        CloseHandle(process.hProcess);
+        result.exitCode = 0;
+        return result;
+    }
 #endif
     ProcessRunner::state(handle, ProcessState::Running);
-    bool stopSent = false, forceSent = false;
+    if (options.spawned) {
+#ifndef _WIN32
+        options.spawned(pid);
+#else
+        options.spawned(process.dwProcessId);
+#endif
+    }
+    if (options.started) options.started();
+    bool stopSent = false, forceSent = false, signalSent = false, mcpAccepted = false;
     chrono::steady_clock::time_point requestedAt;
     auto checkStop = [&]() {
+        if (hasTimeout && chrono::steady_clock::now() >= deadline) {
+            result.timedOut = true;
+            handle->forceStop();
+        }
         if (handle && handle->stopRequested() && !stopSent) {
             stopSent = true;
             result.stopped = true;
-            requestedAt = chrono::steady_clock::now();
             ProcessRunner::state(handle, ProcessState::StopRequested);
+            mcpAccepted = options.gracefulStop && options.gracefulStop();
+            requestedAt = chrono::steady_clock::now();
+        }
+        if (stopSent && !signalSent && !(handle && handle->forceRequested()) && (!mcpAccepted ||
+            chrono::steady_clock::now() - requestedAt >= stopGracePeriod)) {
+            signalSent = true;
+            requestedAt = chrono::steady_clock::now();
 #ifndef _WIN32
             sendSignal(SIGTERM);
 #else
@@ -259,7 +428,7 @@ ProcessResult runProcess(const vector<string>& argv,
             else TerminateProcess(process.hProcess, 1);
 #endif
         }
-        if (stopSent && chrono::steady_clock::now() - requestedAt >= stopGracePeriod)
+        if (signalSent && chrono::steady_clock::now() - requestedAt >= stopGracePeriod)
             ProcessRunner::state(handle, ProcessState::StillRunning);
     };
     char buffer[4096];

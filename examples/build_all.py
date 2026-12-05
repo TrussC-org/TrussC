@@ -12,7 +12,7 @@ from collections import deque
 from pathlib import Path
 import time
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / ".github/scripts"))
 from check_build_warnings import run_build
 
 # =============================================================================
@@ -403,7 +403,7 @@ def get_platform_info():
             "os": "macos",
             "build_dir": "build-macos",
             "cmake_generator": None,
-            "pg_bin_path": ["tools", "bin", "trusscli.app", "Contents", "MacOS", "trusscli"]
+            "pg_bin_path": ["tools", "bin", "TrussC Hub.app", "Contents", "MacOS", "TrussC Hub"]
         }
     else:
         return {
@@ -420,7 +420,7 @@ def find_project_generator(root_dir, platform_info):
     search_paths = [
         os.path.join(root_dir, *platform_info["pg_bin_path"]),
         os.path.join(root_dir, "tools", "bin", exe_name),
-        os.path.join(root_dir, "tools", "bin", "trusscli.app", "Contents", "MacOS", "trusscli"),
+        os.path.join(root_dir, "tools", "bin", "TrussC Hub.app", "Contents", "MacOS", "TrussC Hub"),
         os.path.join(root_dir, "tools", "bin", "Release", exe_name),
     ]
 
@@ -865,7 +865,7 @@ def run_combined_core_tests(tests, pg_bin, platform_info, args):
         binary, stage = build_test_project(runner_dir, pg_bin, platform_info, args,
                                            progress=build_progress)
         if binary and platform_info["os"] == "linux":
-            cmd = [sys.executable, os.path.join(ROOT_DIR, "tools", "check_core_test_symbols.py"),
+            cmd = [sys.executable, os.path.join(ROOT_DIR, ".github", "scripts", "check_core_test_symbols.py"),
                    os.path.join(runner_dir, platform_info["build_dir"])]
             if not run_command(cmd, cwd=ROOT_DIR, verbose=verbose):
                 stage = "duplicate-symbols"

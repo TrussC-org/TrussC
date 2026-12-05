@@ -14,6 +14,7 @@
 //     `trusscli build` re-pins them in CMakePresets.json (see ProjectBuild.cpp).
 
 #include "VsDetector.h"
+#include "ProjectGenerator.h"
 
 #include <functional>
 #include <string>
@@ -60,12 +61,30 @@ ConfigureInputs inspectBuildFolder(const std::string& projectDir,
 // The build folders `trusscli clean` removes (when they exist): the native
 // preset's folder and a plain "build", or with --all every preset's folder
 // (xcode-ios for ios) and "build".
-std::vector<std::string> buildFoldersToClean(const std::string& nativePreset, bool all);
+inline std::vector<std::string> buildFoldersToClean(const std::string& nativePreset, bool all) {
+    std::vector<std::string> dirs;
+    if (all) {
+        for (const std::string& preset : ProjectGenerator::allPresetNames()) {
+            dirs.push_back(ProjectGenerator::buildDirForPreset(preset));
+        }
+    } else if (!nativePreset.empty()) {
+        dirs.push_back(ProjectGenerator::buildDirForPreset(nativePreset));
+    }
+    dirs.push_back("build");
+    return dirs;
+}
 
-// The generated build scripts `trusscli clean --all` removes as well (when
-// they exist): every preset's ProjectGenerator::buildScriptsForPreset().
-// None without --all.
-std::vector<std::string> buildScriptsToClean(bool all);
+// Generated build scripts are removed only with --all.
+inline std::vector<std::string> buildScriptsToClean(bool all) {
+    std::vector<std::string> files;
+    if (!all) return files;
+    for (const std::string& preset : ProjectGenerator::allPresetNames()) {
+        for (const std::string& script : ProjectGenerator::buildScriptsForPreset(preset)) {
+            files.push_back(script);
+        }
+    }
+    return files;
+}
 
 // Pinned toolchain paths in a CMakePresets.json.
 struct ToolchainCheck {

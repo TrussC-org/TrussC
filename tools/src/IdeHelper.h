@@ -21,6 +21,12 @@ public:
     // Returns empty string on success, error message on failure
     static std::string openInIde(IdeType ideType, const std::string& path);
 
+    // Open one file of a project. VS Code and Cursor open the project folder first
+    // (reusing the window that already has it) and the file inside it, at `line`
+    // when > 0. Other IDEs fall back to openInIde(file).
+    static std::string openFileInProject(IdeType ideType, const std::string& projectPath,
+        const std::string& filePath, int line = 0);
+
     // Generate Xcode Debug/Release schemes
     static void generateXcodeSchemes(const std::string& path);
 

@@ -32,13 +32,12 @@ inline void exitApp(int code);
 
 namespace internal {
 // Subscribes the App's audioOut() / audioIn() hooks, right after its first
-// setup() has returned (App::onSetupDone(), #426). Defined below the App
-// class.
-inline void attachAppAudio(App& app);
+// setup() has returned (App::onSetupDone(), #426). Defined in tcBaseApp.cpp.
+void attachAppAudio(App& app);
 // Detach and wait wherever the framework lets an App go (exit, hot reload,
 // closing a secondary window): after exit(), before cleanup() (#698).
-// Defined below the App class.
-inline void detachAppAudio(App& app);
+// Defined in tcBaseApp.cpp.
+void detachAppAudio(App& app);
 // True once the framework has begun the App's cleanup (#698): Window::setApp()
 // refuses such an App. Defined below the App class.
 inline bool appRanCleanup(const App& app);
@@ -62,23 +61,9 @@ constexpr int appAudioPriority = audio::priority::Generator - 1;
 
 class App : public RectNode {
 public:
-    App() {
-        internal::requireAppConstruction(this);
-        // The audio hooks are not subscribed here: the audio thread could
-        // then call audioOut() before setup() has prepared its state, even
-        // before the derived constructor has finished. They are subscribed
-        // right after the first setup() returns (onSetupDone()), so an App
-        // that is never run gets no audio callbacks (#426).
+    App();
 
-        // Not registered as a window's scene-graph root here: the root is
-        // held weakly (getRootNode()), and weak_from_this() is empty until
-        // the constructor returns. Whoever creates the App through a
-        // shared_ptr registers it: Window attachment for windowed Apps
-        // (runApp, hot reload and secondary windows), runHeadlessApp for
-        // the headless root.
-    }
-
-    ~App() override { internal::retireAppOwner(constructorTicket_.owner); }
+    ~App() override;
 
     // -------------------------------------------------------------------------
     // Size (synchronized with window)
@@ -129,6 +114,8 @@ public:
     Window* getWindow() const;
 
 private:
+    bool shortAppMouseBaseCalled_ = false; // Set only by the deprecated base short forms.
+
     std::atomic<bool> exitRequested_{false}; // Legacy observation only; requestExit routes through exitApp().
     bool unownedSetSizeWarned_ = false;   // setSize() warned once: no shared_ptr owns this App
 
@@ -160,19 +147,88 @@ public:
     // modifiers. See MouseEventArgs / ScrollEventArgs for the coordinate rules.
 
     // Rich form (canonical) + simple form (convenience, oF-style). The default
-    // rich impl forwards to the simple one — override either. The simple form
+    // rich impl forwards to the deprecated simple one until v1.0. The simple form
     // gets screen-space pos (== e.pos at app level) and an int button.
-    virtual void mousePressed(const MouseEventArgs& e) { mousePressed(e.pos, e.button); }
-    virtual void mousePressed(Vec2 pos, int button) { (void)pos; (void)button; }
+    virtual void mousePressed(const MouseEventArgs& e) {
+        shortAppMouseBaseCalled_ = false;
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable: 4996)
+#else
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
+        mousePressed(e.pos, static_cast<int>(e.button));
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#else
+#pragma GCC diagnostic pop
+#endif
+        if (!shortAppMouseBaseCalled_) {
+            static OnceGate warned;
+            if (warned.isFirstTime()) logWarning("App") << "mousePressed(Vec2, int) is deprecated and will be removed in v1.0. Use mousePressed(const MouseEventArgs& e) and e.button (MouseButton).";
+        }
+    }
+    [[deprecated("mousePressed(Vec2, int) is deprecated and will be removed in v1.0. Use mousePressed(const MouseEventArgs& e) and e.button (MouseButton).")]]
+    virtual void mousePressed(Vec2 pos, int button) {
+        (void)pos; (void)button;
+        shortAppMouseBaseCalled_ = true;
+    }
 
-    virtual void mouseReleased(const MouseEventArgs& e) { mouseReleased(e.pos, e.button); }
-    virtual void mouseReleased(Vec2 pos, int button) { (void)pos; (void)button; }
+    virtual void mouseReleased(const MouseEventArgs& e) {
+        shortAppMouseBaseCalled_ = false;
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable: 4996)
+#else
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
+        mouseReleased(e.pos, static_cast<int>(e.button));
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#else
+#pragma GCC diagnostic pop
+#endif
+        if (!shortAppMouseBaseCalled_) {
+            static OnceGate warned;
+            if (warned.isFirstTime()) logWarning("App") << "mouseReleased(Vec2, int) is deprecated and will be removed in v1.0. Use mouseReleased(const MouseEventArgs& e) and e.button (MouseButton).";
+        }
+    }
+    [[deprecated("mouseReleased(Vec2, int) is deprecated and will be removed in v1.0. Use mouseReleased(const MouseEventArgs& e) and e.button (MouseButton).")]]
+    virtual void mouseReleased(Vec2 pos, int button) {
+        (void)pos; (void)button;
+        shortAppMouseBaseCalled_ = true;
+    }
 
     virtual void mouseMoved(const MouseMoveEventArgs& e) { mouseMoved(e.pos); }
     virtual void mouseMoved(Vec2 pos) { (void)pos; }
 
-    virtual void mouseDragged(const MouseDragEventArgs& e) { mouseDragged(e.pos, e.button); }
-    virtual void mouseDragged(Vec2 pos, int button) { (void)pos; (void)button; }
+    virtual void mouseDragged(const MouseDragEventArgs& e) {
+        shortAppMouseBaseCalled_ = false;
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable: 4996)
+#else
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
+        mouseDragged(e.pos, static_cast<int>(e.button));
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#else
+#pragma GCC diagnostic pop
+#endif
+        if (!shortAppMouseBaseCalled_) {
+            static OnceGate warned;
+            if (warned.isFirstTime()) logWarning("App") << "mouseDragged(Vec2, int) is deprecated and will be removed in v1.0. Use mouseDragged(const MouseDragEventArgs& e) and e.button (MouseButton).";
+        }
+    }
+    [[deprecated("mouseDragged(Vec2, int) is deprecated and will be removed in v1.0. Use mouseDragged(const MouseDragEventArgs& e) and e.button (MouseButton).")]]
+    virtual void mouseDragged(Vec2 pos, int button) {
+        (void)pos; (void)button;
+        shortAppMouseBaseCalled_ = true;
+    }
 
     virtual void mouseScrolled(const ScrollEventArgs& e) { mouseScrolled(e.scroll); }
     virtual void mouseScrolled(Vec2 delta) { (void)delta; }
@@ -205,9 +261,12 @@ public:
     // -------------------------------------------------------------------------
 
     virtual void filesDropped(const DragDropEventArgs& e) { filesDropped(e.files); }
-    virtual void filesDropped(const std::vector<std::string>& files) {
+    virtual void filesDropped(const std::vector<std::filesystem::path>& files) {
         (void)files;
     }
+
+    // v0.9: reject old callbacks even when the user's declaration omits override.
+    TC_LUA_SKIP virtual void filesDropped(const std::vector<std::string>&) = delete;
 
     // -------------------------------------------------------------------------
     // Exit event
@@ -262,30 +321,16 @@ private:
 
     // Node's post-setup hook: subscribe audioOut() / audioIn() now that the
     // first setup() has returned (#426). final: apps override setup().
-    void onSetupDone() final {
-        // Only a Window's root can end synchronously here. A descendant's
-        // setup must return through the live tree before the outer turn ends it.
-        if (getRootNode() == this && internal::processPendingQuit()) return;
-        internal::attachAppAudio(*this);
-        // The main App's setup() has now made its code grant (windowed or
-        // headless: both runners register this root before setup). Secondary apps
-        // and hot reload guests must not repeat process startup.
-        internal::AppOwnerScope process({});
-        mcp::internal::initializeMcp();
-        internal::finishFilesOpenedSetup(*this);
-    }
+    void onSetupDone() final;
 
     // Node's pre-cleanup hook: an App added as a child ends with its
     // subtree's cleanupTree(), so its audio hooks are detached there too.
-    void onCleanupStart() final {
-        Node::onCleanupStart();
-        internal::detachAppAudio(*this);
-    }
+    void onCleanupStart() final;
 
     // Node's pre-setup hook: resolve the data path root before setup() runs,
     // not in _setup_cb (on iOS the executable path may not be available that
     // early). getDataPath() also resolves it on first use from any thread.
-    void onSetupStart() final { internal::resolveDataPathRootOnce(); }
+    void onSetupStart() final;
 
     // Framework lifecycle, next to Node's setupCalled_: true once the
     // framework has begun teardown, before running cleanup()
@@ -318,17 +363,17 @@ public:
     }
 
     bool handleMousePressed(const MouseEventArgs& e) {
-        internal::MouseDispatchScope dispatch(internal::currentWindowContext(), e.button);
-        if (!dispatch.current(e.button)) return false;
+        internal::MouseDispatchScope dispatch(internal::currentWindowContext(), static_cast<int>(e.button));
+        if (!dispatch.current(static_cast<int>(e.button))) return false;
         mousePressed(e);
-        return dispatch.current(e.button) && !e.consumed && bool(dispatchMousePress(e));
+        return dispatch.current(static_cast<int>(e.button)) && !e.consumed && bool(dispatchMousePress(e));
     }
 
     bool handleMouseReleased(const MouseEventArgs& e) {
         internal::MouseDispatchScope dispatch(internal::currentWindowContext());
-        if (!dispatch.current(e.button)) return false;
+        if (!dispatch.current(static_cast<int>(e.button))) return false;
         mouseReleased(e);
-        return dispatch.current(e.button) && !e.consumed && bool(dispatchMouseRelease(e));
+        return dispatch.current(static_cast<int>(e.button)) && !e.consumed && bool(dispatchMouseRelease(e));
     }
 
     bool handleMouseMoved(const MouseMoveEventArgs& e) {
@@ -365,20 +410,20 @@ protected:
     using RectNode::onMouseRelease;
     using RectNode::onMouseDrag;
     bool onMousePress(const MouseEventArgs& e) override {
-        internal::MouseDispatchScope dispatch(internal::currentWindowContext(), e.button);
-        if (!dispatch.current(e.button)) return false;
+        internal::MouseDispatchScope dispatch(internal::currentWindowContext(), static_cast<int>(e.button));
+        if (!dispatch.current(static_cast<int>(e.button))) return false;
         MouseEventArgs args = e;
         RectNode::mousePressed.notify(args);
-        if (!dispatch.current(e.button)) return false;
-        return onMousePress(e.pos, e.button) || args.consumed;
+        if (!dispatch.current(static_cast<int>(e.button))) return false;
+        return Node::onMousePress(e) || args.consumed;
     }
     bool onMouseRelease(const MouseEventArgs& e) override {
         internal::MouseDispatchScope dispatch(internal::currentWindowContext());
-        if (!dispatch.current(e.button)) return false;
+        if (!dispatch.current(static_cast<int>(e.button))) return false;
         MouseEventArgs args = e;
         RectNode::mouseReleased.notify(args);
-        if (!dispatch.current(e.button)) return false;
-        return onMouseRelease(e.pos, e.button) || args.consumed;
+        if (!dispatch.current(static_cast<int>(e.button))) return false;
+        return Node::onMouseRelease(e) || args.consumed;
     }
     bool onMouseDrag(const MouseDragEventArgs& e) override {
         internal::MouseDispatchScope dispatch(internal::currentWindowContext());
@@ -386,7 +431,7 @@ protected:
         MouseDragEventArgs args = e;
         RectNode::mouseDragged.notify(args);
         if (!dispatch.current()) return false;
-        return onMouseDrag(e.pos, e.button) || args.consumed;
+        return Node::onMouseDrag(e) || args.consumed;
     }
 
 public:
@@ -414,47 +459,6 @@ public:
 };
 
 namespace internal {
-// Subscribe the App's audioOut / audioIn hooks to the AudioEngine. Runs once,
-// from App::onSetupDone(), right after the App's first setup() has returned:
-// internal::setupNodeOnce() runs it on the App's first update or draw (the
-// main App, a secondary window's App, every hot reload generation) and in
-// runHeadlessApp(). So the audio thread
-// never runs them before or during setup(). They run at appAudioPriority,
-// ahead of the default-priority listeners setup() may have subscribed first,
-// as when the App constructor subscribed them. Idempotent (a hook already
-// subscribed is kept as it is, not re-subscribed), and a no-op once the App's
-// lifecycle has ended (detachAppAudio()): an App runs once, its hooks are
-// never subscribed again. Main thread.
-inline void attachAppAudio(App& app) {
-    if (app.cleanupCalled_) return;
-    if (!app.audioOutListener_.isConnected()) {
-        app.audioOutListener_ = AudioEngine::getInstance().audioOut.listen(
-            [&app](AudioOutBuffer& b) { app.audioOut(b); }, appAudioPriority);
-    }
-    if (!app.audioInListener_.isConnected()) {
-        app.audioInListener_ = AudioEngine::getInstance().audioIn.listen(
-            [&app](AudioInBuffer& b) { app.audioIn(b); }, appAudioPriority);
-    }
-}
-
-// Detach the App's audioOut / audioIn hooks, then wait for a callback that is
-// already running on the audio thread (Event does not wait on disconnect).
-// Afterwards nothing on the audio thread reaches the App, so it can be
-// cleaned up and destroyed. The wait has no time limit: a listener that never returns hangs
-// the teardown (with an error in the log after one second) instead of
-// letting the App be destroyed under it. Main thread; returns at once when no
-// audio is running.
-//
-// Every framework path calls it before cleanup(), so it also records that
-// the App's lifecycle ended: Window::setApp() refuses it from then on, and
-// its hooks are never subscribed again.
-inline void detachAppAudio(App& app) {
-    app.cleanupCalled_ = true;
-    app.audioOutListener_.disconnect();
-    app.audioInListener_.disconnect();
-    waitForAudioCallbacksNoTimeout();
-}
-
 inline bool appRanCleanup(const App& app) {
     return app.cleanupCalled_;
 }

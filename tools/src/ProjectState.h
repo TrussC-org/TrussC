@@ -29,17 +29,22 @@
 // (ProjectSettings::webKept etc.).
 
 #include "ProjectGenerator.h"
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <vector>
 
 // What an existing CMakePresets.json says about how the project was generated.
 struct PresetState {
+    std::string buildType = "RelWithDebInfo";
     bool found = false;     // the file exists and parses as a JSON object
     bool web = false;       // a "web" configure preset exists
     bool android = false;   // an "android" configure preset exists
     bool ios = false;       // an "ios" configure preset exists (macOS only;
                             // elsewhere it is dropped with a warning)
+    // Native graphics preference; unsupported saved choices are preserved but
+    // use the current host default when generating native presets.
+    std::string graphics = "default";
     // TC_WEB_BACKEND of the web preset, as CMake builds it: 0 = WGPU (unset or
     // exactly "WGPU"), 1 = GLES3 (any other value; not "GLES3" is warned).
     // Read from a string or from the {"type": ..., "value": ...} form.
@@ -70,15 +75,17 @@ PresetState parsePresetState(const std::string& jsonText);
 // Read <projectPath>/CMakePresets.json. A missing file gives found == false
 // and no warning; an unreadable or unparsable one gives found == false and a
 // warning.
-PresetState readPresetState(const std::string& projectPath);
+PresetState readPresetState(const std::filesystem::path& projectPath);
 
 // Generation options given explicitly on the command line. An unset value
 // keeps what the project already has.
 struct GenerationFlags {
     std::optional<bool> web;
+    std::optional<int> webBackend;
     std::optional<bool> android;
     std::optional<bool> ios;
     std::optional<IdeType> ide;
+    std::optional<std::string> graphics;
 };
 
 // Handle one target argument: --web / --android / --ios turn a target on,
@@ -133,3 +140,11 @@ std::vector<std::string> leftoversOfDroppedTargets(const std::string& projectPat
 // "IDE cursor, targets: native, web (WebGPU)". ios is named on macOS only,
 // the only host that writes its preset.
 std::string describeGenerationOptions(const ProjectSettings& settings);
+
+// Shared graphics preferences for CLI and GUI callers.
+std::string graphicsPlatform();
+std::vector<std::string> graphicsChoices(const std::string& platform);
+bool hasVulkanSdk();
+std::string effectiveGraphics(const std::string& choice);
+std::string describeGraphics(const std::string& choice);
+std::string validateGraphics(const std::string& choice);

@@ -1,0 +1,34 @@
+#pragma once
+#include "../../src/RunMonitor.h"
+#include <set>
+#include <functional>
+namespace gui2 {
+struct ProfilerPaneState {
+    int window = 5;
+    int view = 2; // 0 Nodes, 1 Classes, 2 Callstack
+    int phase = 0;
+    int codeFilter = 1;
+    std::optional<unsigned> callTreeRevision;
+    int callTreeFilter = -1;
+    std::string callTreeExecutable;
+    std::vector<projectOps::ProfileRow> callTree;
+    double callTreeIdle = 0;  // wait samples in the whole tree (the Callstack % leaves them out)
+    std::string typeFilter, selected;
+    std::set<std::string> expandedClasses, expandedMethods;
+};
+struct SourceOpenRequest {
+    std::vector<std::string> files;
+    std::string address;
+    std::string module;  // with the address: a hot reload can reuse an address in a new guest copy
+    int64_t pid = 0;
+};
+using SourceLocations = std::vector<std::pair<std::string, int>>;
+struct ProfilerSourceContext {
+    const std::map<std::string, std::vector<std::string>>* classFiles = nullptr;
+    std::string openLabel;
+    // nullopt while background resolution is pending; empty means no source.
+    std::function<std::optional<SourceLocations>(SourceOpenRequest)> resolve;
+    std::function<void(const SourceLocations&)> open;
+};
+void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, bool supportedTarget, const std::string& executable, const ProfilerSourceContext& source);
+}

@@ -1,5 +1,7 @@
 #include <TrussC.h>
 #include "../../common/tcCoreTest.h"
+#include "../../common/tcWindowTest.h"
+#include "tc/utils/internal/tcProfilerInternal.h"
 #include "../../common/tcDisplayTest.h"
 #include <cstdio>
 #include <set>
@@ -8,6 +10,28 @@
 #endif
 
 using namespace tc;
+
+#if defined(TC_PROFILE_SNAPSHOT_PROBE) && TC_PROFILER
+namespace {
+const std::deque<tc::internal::ProfileSample>* profileProbeSamples = nullptr;
+const tc::internal::ProfileSymbols* profileProbeSymbols = nullptr;
+std::thread::id profileSnapshotThread;
+int profileSnapshotCalls = 0;
+}
+// The asm labels give the linker names; C++ linkage avoids -Wreturn-type-c-linkage.
+tc::internal::ProfileReadSnapshot realSnapshot(double)
+    asm("__real__ZN6trussc8internal15snapshotProfileEd");
+tc::internal::ProfileReadSnapshot wrapSnapshot(double)
+    asm("__wrap__ZN6trussc8internal15snapshotProfileEd");
+tc::internal::ProfileReadSnapshot wrapSnapshot(double seconds) {
+    if (!profileProbeSamples) return realSnapshot(seconds);
+    profileSnapshotThread = std::this_thread::get_id();
+    ++profileSnapshotCalls;
+    auto snapshot = tc::internal::countProfileSamples(*profileProbeSamples, *profileProbeSymbols, 0, 1);
+    snapshot.profile.sampleHz = 1000;
+    return snapshot;
+}
+#endif
 
 namespace {
 int failures = 0;
@@ -36,6 +60,257 @@ bool callable(const std::string& name) {
     return reply.contains("result") && !reply["result"].value("isError", false);
 }
 
+#if TC_PROFILER
+void profileSerialization() {
+    tc::internal::ProfileSymbols symbols;
+    symbols.functions = {{"b", "app", 0x30}, {"a", "app", 0x2a}, {"main", "app", 0x10}};
+    tc::internal::ProfileCapturedSample chain, recursion;
+    symbols.types = {"PhaseProbe"};
+    chain.scoped = true; chain.type = 0; chain.id = 123;
+    chain.phase = ProfilePhase::Event;
+    chain.frames = {0, 1, 2};
+    recursion.frames = {1, 1, 1};
+    tc::internal::ProfileStacks stacks;
+    std::deque<tc::internal::ProfileSample> samples;
+    for (auto entry : {chain, chain, recursion})
+        tc::internal::storeProfileSample(samples, stacks, std::move(entry));
+    const auto profile = tc::internal::aggregateProfile(samples, symbols, 0, 1);
+    // The tool uses this exact serializer after platform/action validation.
+    const auto all = tc::internal::profileToJson(profile, true, 20);
+    const json expected = json::array({
+        {{"caller", "a"}, {"callerAddress", "0x2a"}, {"callee", "b"}, {"calleeAddress", "0x30"}, {"samples", 2}},
+        {{"caller", "main"}, {"callerAddress", "0x10"}, {"callee", "a"}, {"calleeAddress", "0x2a"}, {"samples", 2}},
+        {{"caller", "a"}, {"callerAddress", "0x2a"}, {"callee", "a"}, {"calleeAddress", "0x2a"}, {"samples", 1}}});
+    check("profile edges have names, hex addresses, sample counts and sorted order", all["edges"] == expected);
+    check("profile unattributed agrees with C++ snapshot", profile.unattributed == 1 && all["unattributed"] == profile.unattributed);
+    const size_t phaseCount = static_cast<size_t>(ProfilePhase::Count);
+    check("profile JSON Node/class phase lengths follow enum count",
+        profile.nodes[0].byPhase.size() == phaseCount && profile.classes[0].byPhase.size() == phaseCount &&
+        all["nodes"][0]["byPhase"].size() == phaseCount && all["classes"][0]["byPhase"].size() == phaseCount &&
+        all["nodes"][0]["byPhase"][static_cast<size_t>(ProfilePhase::Event)] == 2);
+    check("profile response keeps schemaVersion 1", all["schemaVersion"] == 1 && all["status"] == "ok");
+    for (int top : {1, 2, 3, 1000}) {
+        const auto limited = tc::internal::profileToJson(profile, true, top);
+        check("profile topN limits sorted edges and functions independently",
+            limited["edges"].size() == std::min(size_t(top), profile.edges.size()) &&
+            limited["functions"].size() == std::min(size_t(top), profile.functions.size()) &&
+            limited["edges"][0] == expected[0]);
+    }
+    check("empty profile serializes an edges array",
+        tc::internal::profileToJson(Profile{}, true, 20)["edges"] == json::array());
+}
+
+void profileToolStages() {
+#if defined(TC_PROFILE_SNAPSHOT_PROBE) && TC_PROFILER
+    using namespace tc::internal;
+    const auto previous = mcp::getToolLevel();
+    mcp::setToolLevel(mcp::ToolLevel::Control);
+    mcp::internal::resetHttpChannel();
+    ProfileSymbols symbols;
+    ProfileStacks stacks;
+    std::deque<ProfileSample> samples;
+    auto populate = [&] {
+        symbols.functions = {{"b", "app", 0x30}, {"a", "app", 0x2a}, {"main", "app", 0x10}};
+        for (auto frames : {std::vector<size_t>{0, 1, 2}, {0, 1, 2}, {1, 1, 1}}) {
+            ProfileCapturedSample sample; sample.frames = std::move(frames);
+            storeProfileSample(samples, stacks, std::move(sample));
+        }
+    };
+    populate();
+    profileProbeSamples = &samples;
+    profileProbeSymbols = &symbols;
+    auto expected = profileToJson(aggregateProfile(samples, symbols, 0, 1), true, 20);
+    expected["sampleHz"] = 1000.0;
+    const auto flat = expected.dump();
+    expected["callTree"] = profileCallTree(samples, symbols, 0, 1, 1);
+    const auto tree = expected.dump();
+    auto enqueue = [](json args) {
+        auto promise = std::make_shared<std::promise<mcp::internal::ReplyThunk>>();
+        auto future = promise->get_future();
+        const auto body = json{{"jsonrpc", "2.0"}, {"id", "profile-stages"}, {"method", "tools/call"},
+            {"params", {{"name", "tc_get_profile"}, {"arguments", args}}}}.dump();
+        mcp::internal::getHttpChannel().send(mcp::McpRequest{body, promise});
+        mcp::processHttpQueue();
+        return future;
+    };
+    auto content = [](mcp::internal::ReplyThunk reply) {
+        const auto envelope = json::parse(reply());
+        return envelope["result"]["content"][0]["text"].get<std::string>();
+    };
+    for (const char* action : {"read", "stop"}) for (bool includeTree : {false, true}) {
+        auto fallback = enqueue({{"action", action}, {"tree", includeTree}, {"treeMinSamples", 1}});
+        check("headless profile read/stop completes synchronously", fallback.wait_for(std::chrono::seconds(0)) == std::future_status::ready);
+        check("headless tool profile matches synthetic reference bytes", content(fallback.get()) == (includeTree ? tree : flat));
+    }
+    {
+        auto headlessOwner = std::make_shared<AppOwner>();
+        AppOwnerScope scope(headlessOwner);
+        auto headless = enqueue(json::object());
+        check("headless App owner uses synchronous profile fallback", content(headless.get()) == flat);
+    }
+    {
+        tcCoreTest::WindowFixture receiver;
+        auto* target = &WindowRequestAccess::context(*receiver.window);
+        target->fbWidth = target->fbHeight = 64;
+        auto invalid = enqueue({{"tree", "yes"}});
+        const auto error = json::parse(content(invalid.get()));
+        check("profile validation error is unchanged and never deferred", error["status"] == "error" &&
+            error["message"] == "tree must be a boolean" && error["supported"] == true && error["running"] == false);
+        for (bool includeTree : {false, true}) {
+            const int before = profileSnapshotCalls;
+            auto read = enqueue({{"tree", includeTree}, {"treeMinSamples", 1}});
+            auto stop = enqueue({{"action", "stop"}, {"tree", includeTree}, {"treeMinSamples", 1}});
+            check("overlapping profile read/stop wait for afterFrame snapshot", profileSnapshotCalls == before &&
+                read.wait_for(std::chrono::seconds(0)) == std::future_status::timeout &&
+                stop.wait_for(std::chrono::seconds(0)) == std::future_status::timeout);
+            mcp::internal::drainDeferredResponses(target);
+            check("profile main stages copy on the dispatch thread", profileSnapshotCalls == before + 2 &&
+                profileSnapshotThread == std::this_thread::get_id());
+            // Destroy both synthetic and real state after the main stage. The
+            // worker must retain every path/name/count without consulting either.
+            clearProfileSamples(samples, stacks);
+            symbols = {};
+            resetProfiling();
+            auto first = std::async(std::launch::async, content, read.get());
+            auto second = std::async(std::launch::async, content, stop.get());
+            check("deferred worker replies own their snapshot across reset and overlap",
+                first.get() == (includeTree ? tree : flat) && second.get() == (includeTree ? tree : flat));
+            populate();
+        }
+        target->fbWidth = 0;
+        auto unavailable = enqueue(json::object());
+        check("non-presenting window uses synchronous profile fallback", content(unavailable.get()) == flat);
+        target->fbWidth = 64;
+        WindowRequestAccess::binding(*receiver.window).metadata.hidden = true;
+        auto hidden = enqueue(json::object());
+        check("hidden window uses synchronous profile fallback", content(hidden.get()) == flat);
+        WindowRequestAccess::binding(*receiver.window).metadata.hidden = false;
+        // Unowned ambiguous windows retain the same synchronous fallback.
+        tcCoreTest::WindowFixture peer(102);
+        auto ambiguous = enqueue(json::object());
+        check("ambiguous unowned windows use synchronous profile fallback", content(ambiguous.get()) == flat);
+    }
+    profileProbeSamples = nullptr;
+    profileProbeSymbols = nullptr;
+    mcp::internal::resetDeferralState();
+    mcp::setToolLevel(previous);
+#endif
+}
+#endif // TC_PROFILER
+
+
+void logs() {
+    const auto consoleLevel = getLogger().getConsoleLogLevel();
+    setConsoleLogLevel(LogLevel::Silent);
+    mcp::internal::startLogCapture();
+    auto read = [](json args = json::object()) {
+        const auto reply = request("tools/call", {{"name", "tc_get_logs"}, {"arguments", args}});
+        return json::parse(reply["result"]["content"][0]["text"].get<std::string>());
+    };
+    for (int i = 0; i < 2005; ++i) logNotice(i < 5 ? "Evicted" : i == 5 ? "Oldest" : "Ring") << i;
+    check("log default last is 50", read()["entries"].size() == 50);
+    auto result = read({{"last", 500}});
+    check("log ring wraps at 2000 and counts dropped entries", result["dropped"] == 5 &&
+          result["lastSeq"] == 2005 && result["entries"].size() == 500 &&
+          result["entries"].front()["seq"] == 1506);
+    check("log ring retains exactly the newest 2000 entries",
+          read({{"module", "Evicted"}})["entries"].empty() &&
+          read({{"module", "Oldest"}})["entries"].size() == 1);
+    const auto wrapped = read({{"contains", "Ring"}, {"since", 0}, {"last", 500}, {"context", 20}});
+    check("last limits matching lines, context may add older lines", wrapped["entries"].size() == 520);
+    mcp::internal::stopLogCapture();
+    logError("Absent") << "not captured";
+    check("stopped log capture releases ring", read()["entries"].empty() && read()["lastSeq"] == 0);
+    mcp::internal::startLogCapture();
+    logVerbose("Shader") << "before";
+    logError("Shader") << "Compile FAILED";
+    logNotice("Other") << "middle";
+    logWarning("Shader") << "missing file";
+    logVerbose("Other") << "after";
+    check("default log level excludes verbose", read()["entries"].size() == 3);
+    check("error minimum filters warnings", read({{"level", "error"}})["entries"].size() == 1);
+    check("warning minimum includes errors", read({{"level", "warning"}})["entries"].size() == 2);
+    check("verbose minimum includes all lines", read({{"level", "verbose"}})["entries"].size() == 5);
+    check("module filter is exact", read({{"module", "shader"}})["entries"].empty() &&
+          read({{"module", "Shader"}})["entries"].size() == 2);
+    check("contains searches module and message without case", read({{"contains", "sHaDeR"}})["entries"].size() == 2 &&
+          read({{"contains", "fAiLeD"}})["entries"].size() == 1 &&
+          read({{"contains", ".*"}})["entries"].empty());
+    result = read({{"module", "Shader"}, {"level", "warning"}, {"context", 1}});
+    check("overlapping context merges without duplicates", result["entries"].size() == 5 &&
+          result["entries"][0]["context"] == true && result["entries"][1]["context"] == false &&
+          result["entries"][2]["context"] == true && result["entries"][3]["context"] == false);
+    check("last selects newest matching lines", read({{"last", 1}})["entries"][0]["seq"] == 4);
+    const auto cursor = read()["lastSeq"];
+    logError("Shader") << "new";
+    result = read({{"since", cursor}, {"context", 20}});
+    check("since pages strictly after cursor including context", result["entries"].size() == 1 &&
+          result["entries"][0]["seq"] == 6 && read({{"since", result["lastSeq"]}})["entries"].empty());
+    result = read({{"since", uint64_t(9223372036854775808ULL)}});
+    check("unsigned since above INT64_MAX returns no entries without error",
+          result.contains("entries") && result["entries"].empty() && !result.contains("status"));
+    for (auto args : {json{{"last", 501}}, json{{"last", 0}}, json{{"context", 21}},
+                      json{{"context", -1}}, json{{"level", "fatal"}}, json{{"since", -1}},
+                      json{{"last", uint64_t(4294967297)}}, json{{"context", 1.5}},
+                      json{{"since", 1.5}}, json{{"last", "50"}}}) {
+        const auto reply = request("tools/call", {{"name", "tc_get_logs"}, {"arguments", args}});
+        check("invalid log limits return tool errors", reply["result"].value("isError", false));
+    }
+    logError("Tail") << std::string(5000, 'a') << "searchable tail";
+    result = read({{"contains", "searchable tail"}});
+    check("log search uses full messages before reply truncation", result["entries"].size() == 1 &&
+          result["entries"][0]["message"].get<std::string>().size() == 4096);
+    const std::string large(10000, '\x01');
+    const auto beforeLarge = read()["lastSeq"].get<uint64_t>();
+    for (int i = 0; i < 100; ++i) logError("Large") << large;
+    result = read({{"last", 500}});
+    const auto reply = request("tools/call", {{"name", "tc_get_logs"}, {"arguments", {{"last", 500}}}});
+    check("log reply is bounded after nested JSON escaping", reply.dump().size() < 256 * 1024 + 1024 &&
+          result["entries"].size() < 100 && result["entries"].back()["message"].get<std::string>().size() == 4096);
+    std::set<uint64_t> returned;
+    for (const auto& entry : result["entries"]) returned.insert(entry["seq"].get<uint64_t>());
+    bool cursorRetainsMatches = returned.count(beforeLarge + 100) != 0;
+    for (uint64_t seq = beforeLarge + 1; seq <= beforeLarge + 100; ++seq)
+        if (!returned.count(seq)) cursorRetainsMatches &= result["lastSeq"].get<uint64_t>() < seq;
+    check("clipped reply keeps newest matches and cursor does not skip omitted matches", cursorRetainsMatches);
+    logError("UTF8") << std::string(4095, 'a') << "日本語";
+    check("message truncation preserves UTF-8", read({{"last", 1}})["entries"][0]["message"].get<std::string>().size() == 4095);
+    logError("UTF8") << std::string(4093, 'a') << "😀";
+    check("four-byte UTF-8 truncation does not fabricate a replacement character",
+          read({{"last", 1}})["entries"][0]["message"].get<std::string>() == std::string(4093, 'a'));
+    logError("Bytes") << std::string(4096, '\xff');
+    check("invalid log bytes follow MCP replacement within the message bound",
+          read({{"last", 1}})["entries"][0]["message"].get<std::string>().size() <= 4096);
+    mcp::internal::stopLogCapture();
+    mcp::internal::startLogCapture();
+    logError("Shader") << "Compile FAILED";
+    for (int i = 0; i < 20; ++i) logVerbose("Worker") << std::string(4096, '\\');
+    result = read({{"level", "error"}, {"module", "Shader"}, {"context", 20}, {"last", 1}});
+    bool contextOrdered = true;
+    for (size_t i = 1; i < result["entries"].size(); ++i)
+        contextOrdered &= result["entries"][i - 1]["seq"].get<uint64_t>() < result["entries"][i]["seq"].get<uint64_t>();
+    check("reply clipping reserves room for the match before verbose context",
+          !result["entries"].empty() && result["entries"][0]["message"] == "Compile FAILED" &&
+          result["entries"][0]["context"] == false && result["entries"].size() > 1 &&
+          result["entries"].size() < 21 && contextOrdered && result["entries"].back()["seq"] == 21);
+#ifndef __EMSCRIPTEN__
+    // Web builds have no pthreads.
+    mcp::internal::stopLogCapture();
+    mcp::internal::startLogCapture();
+    auto emit = [] { for (int i = 0; i < 100; ++i) logNotice("Worker") << i; };
+    std::thread first(emit), second(emit);
+    first.join();
+    second.join();
+    result = read({{"last", 500}});
+    bool ordered = result["entries"].size() == 200;
+    for (size_t i = 0; i < result["entries"].size(); ++i)
+        ordered &= result["entries"][i]["seq"] == i + 1;
+    check("log listener captures worker threads with unique ordered sequences", ordered);
+#endif
+    mcp::internal::stopLogCapture();
+    setConsoleLogLevel(consoleLevel);
+}
+
 #ifndef __EMSCRIPTEN__
 // Display-test modes exercise startup after the main App has run setup().
 bool grantInSetup = false;
@@ -45,6 +320,9 @@ mcp::ToolLevel expectedEnvGrant = mcp::ToolLevel::Public;
 struct EnvGrantApp : App {
     void setup() override {
         envSetupRan = true;
+        if (expectedEnvGrant == mcp::ToolLevel::Public && !grantInSetup)
+            check("health-only initialize omits standard instructions",
+                  !request("initialize")["result"].contains("instructions"));
         check("environment does not raise the code grant",
               mcp::getToolLevel() == expectedEnvGrant);
         check("screenshots require a code grant", bool(listed().count("tc_get_screenshot")) ==
@@ -158,11 +436,32 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
 #endif
     // Run the same exposure contract on native and Web; only HTTP is native.
     check("initial grant is Public", mcp::getToolLevel() == mcp::ToolLevel::Public);
+    mcp::addInstructions("");
     // First use may be from a hot reload guest; core tools must remain host-owned.
     int owner;
     mcp::internal::setRegistrationOwner(&owner);
-    check("Public lists only built-in health", listed() == std::set<std::string>{"tc_get_health"});
+    mcp::addInstructions("Early app section.");
+    const auto initial = request("initialize")["result"];
     check("core initialization preserves registration owner", mcp::internal::registrationOwner() == &owner);
+    mcp::internal::setRegistrationOwner(nullptr);
+    check("initialize uses serverInfo with unchanged identity",
+          initial["serverInfo"] == json{{"name", "TrussC App"}, {"version", getVersion()}} &&
+          !initial.contains("server"));
+    check("instructions can be registered before core registry initialization",
+          initial["instructions"] == "Early app section.");
+    mcp::internal::removeRegistrationsOwnedBy(&owner);
+    check("Public without app sections omits instructions",
+          !request("initialize")["result"].contains("instructions"));
+    mcp::addInstructions("App first.");
+    mcp::addInstructions("");
+    check("app-only Public instructions contain no TrussC guidance",
+          request("initialize")["result"]["instructions"] == "App first.");
+    mcp::addInstructions("App second.");
+    check("next initialize sees ordered additions separated by a blank line",
+          request("initialize")["result"]["instructions"] == "App first.\n\nApp second.");
+    mcp::internal::setRegistrationOwner(&owner);
+    check("Public lists only built-in health", listed() == std::set<std::string>{"tc_get_health"});
+    mcp::addInstructions("Guest section.");
     mcp::tool("guest_level_probe", "").bind([]() -> json { return true; });
     mcp::internal::setRegistrationOwner(nullptr);
 
@@ -181,19 +480,45 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     mcp::tool("tc_get_health", "replacement").bind(handler);
     check("reserved prefix logs errors without throwing", rejectedLogs == 2);
     check("reserved prefix is not registered", !mcp::hasTool("tc_rejected"));
-    check("rejected replacement does not run", callable("tc_get_health") && invoked == 0);
+    const auto healthReply = call("tc_get_health");
+    const auto healthContent = json::parse(healthReply["result"]["content"][0]["text"].get<std::string>());
+    // Health may report no Window; its metadata still identifies the core handler.
+    check("rejected replacement does not run", healthContent.contains("pid") &&
+          healthContent.contains("buildKind") && invoked == 0);
     check("tcx prefix is allowed", callable("tcx_probe"));
 
-    const std::set<std::string> controls = {"tc_quit", "tc_mouse_move", "tc_mouse_press",
+    const std::set<std::string> controls = {"tc_get_profile", "tc_quit", "tc_mouse_move", "tc_mouse_press",
         "tc_mouse_release", "tc_mouse_click", "tc_mouse_scroll", "tc_key_press",
-        "tc_key_release", "tc_select_node", "tc_set_node_members"};
+        "tc_key_release", "tc_type_text", "tc_select_node", "tc_set_node_members"};
     mcp::setToolLevel(mcp::ToolLevel::Control);
     const auto all = listed();
+    std::vector<std::string> ordered;
+    const auto orderedReply = request("tools/list");
+    for (const auto& entry : orderedReply["result"]["tools"])
+        if (entry["name"].get<std::string>().starts_with("tc_")) ordered.push_back(entry["name"]);
+    const std::vector<std::string> first = {"tc_get_screenshot", "tc_get_node_tree", "tc_get_profile", "tc_get_logs", "tc_list_windows",
+        "tc_mouse_move", "tc_mouse_press", "tc_mouse_release", "tc_mouse_click", "tc_mouse_scroll",
+        "tc_key_press", "tc_key_release", "tc_type_text", "tc_set_node_members"};
+    check("standard tools begin with inspection and actions in registration order",
+          ordered.size() >= first.size() && std::equal(first.begin(), first.end(), ordered.begin()));
+
     for (auto grant : {mcp::ToolLevel::Public, mcp::ToolLevel::ReadOnly, mcp::ToolLevel::Control,
                        mcp::ToolLevel::ReadOnly, mcp::ToolLevel::Public}) {
         mcp::setToolLevel(grant);
         check("getter returns current grant", mcp::getToolLevel() == grant);
         const auto names = listed();
+        const auto instructions = request("initialize")["result"]["instructions"].get<std::string>();
+        const std::string appSections = "App first.\n\nApp second.\n\nGuest section.";
+        std::string expected = appSections;
+        if (grant != mcp::ToolLevel::Public) {
+            expected = "TrussC app (C++ creative-coding framework, openFrameworks-like, namespace tc). Tool results are JSON text or image content; failures carry isError and a message.\n"
+                "Look: tc_get_screenshot returns the next rendered frame as an image (use width=512, format \"jpg\" while iterating). tc_save_screenshot only writes a file. tc_get_node_tree shows the live scene: the default depth is 2; drill in by id. tc_get_logs shows errors the screen can't (shader compile errors, missing files).\n";
+            if (grant == mcp::ToolLevel::Control)
+                expected += "Act: tc_mouse_*, tc_key_* and tc_type_text inject real input events; tc_set_node_members changes a node's live values without a rebuild (not saved to source). After each action take tc_get_screenshot again; it captures the next rendered frame.\n";
+            expected += "Units: input coordinates and tc_list_windows width/height use app window units, origin top-left (points by default, pixels in pixel-perfect mode); rotation in radians (rotationDeg in degrees); colors RGBA 0-1.\n"
+                "Nothing here edits source code. If a trussc_search tool is available, use it for TrussC API questions instead of guessing from openFrameworks.\n\n" + appSections;
+        }
+        check("instructions match level, default first, app sections in order", instructions == expected);
         check("user tool defaults to Public", names.count("public_probe") && callable("public_probe"));
         for (const auto& name : all) {
             if (name.rfind("tc_", 0) != 0) continue;
@@ -226,6 +551,12 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
         {"jsonrpc", "2.0"}, {"id", "level-test"}, {"result", expectedResult}});
     check("ReadOnly core status callable", callable("tc_get_status"));
     check("ReadOnly core alerts callable", callable("tc_get_alerts"));
+    check("ReadOnly logs callable", callable("tc_get_logs"));
+    logs();
+#if TC_PROFILER
+    profileSerialization();
+    profileToolStages();
+#endif
     mcp::tool("registered_later", "").level(mcp::ToolLevel::Control).bind(handler);
     check("register after setting level stays hidden", !listed().count("registered_later") && !callable("registered_later"));
     mcp::setToolLevel(mcp::ToolLevel::Control);
@@ -233,6 +564,8 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     mcp::tool("after_grant", "").level(mcp::ToolLevel::Control).bind(handler);
     check("register after grant is immediately exposed", listed().count("after_grant") && callable("after_grant"));
     mcp::internal::removeRegistrationsOwnedBy(&owner);
+    check("reload cleanup drops guest instructions",
+          request("initialize")["result"]["instructions"].get<std::string>().find("Guest section.") == std::string::npos);
     check("reload cleanup drops guest tool", !mcp::hasTool("guest_level_probe"));
     check("reload cleanup preserves grant and core tools", mcp::getToolLevel() == mcp::ToolLevel::Control && mcp::hasTool("tc_get_health") && mcp::hasTool("tc_mouse_click"));
     aliases();

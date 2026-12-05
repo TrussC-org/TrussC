@@ -732,6 +732,19 @@ glTF 2.0 / GLB model loader using cgltf.
 
 Hap video codec for fast GPU-accelerated playback.
 
+`HapPlayer::getPixels()` is always empty. For pixels, draw the video into an
+Fbo and check the return value of `fbo.readPixels(pixels)`; see
+[tcxHap README › Read Hap frames as pixels](../../addons/tcxHap/README.md#read-hap-frames-as-pixels).
+
+```cpp
+fbo.begin();
+hap.draw(0, 0);
+fbo.end();
+if (fbo.readPixels(pixels)) {
+    // use pixels
+}
+```
+
 Playback requires GPU support for the movie's BC-compressed texture format.
 On iOS, TrussC's Metal backend enables BC texture formats when the GPU reports
 BC support (Hap1 and Hap Q playback checked on an iPhone 16 in the #645
@@ -889,6 +902,13 @@ before granting a level. The first opener decides the address.
 
 Without a code grant or a dev build, core and official addons expose nothing
 beyond the loopback health exception. Third-party addons may register Public
-tools; check the startup exposure log or `tools/list` after opting in to a
-listener. See [AI_AUTOMATION.md](AI_AUTOMATION.md) for grants, custom Public
+tools; check the Verbose MCP tool list or `tools/list` after opting in to a
+listener. The Notice exposure line reports the level and tool count. To log the
+full name list, enable Verbose logging in `tcApp::setup()`:
+
+```cpp
+void setup() override { setLogLevel(LogLevel::Verbose); }
+```
+
+See [AI_AUTOMATION.md](AI_AUTOMATION.md) for grants, custom Public
 listeners, compatibility aliases, and the supervisor model.

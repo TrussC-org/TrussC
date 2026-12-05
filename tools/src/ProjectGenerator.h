@@ -1,6 +1,7 @@
 #pragma once
 
 #include "IdeHelper.h"
+#include "ProcessCapture.h"
 #include "VsDetector.h"
 #include <string>
 #include <vector>
@@ -19,6 +20,8 @@ struct ProjectSettings {
     bool generateWebBuild = false;
     bool generateAndroidBuild = false;
     bool generateIosBuild = false;
+    // Empty keeps the saved choice; "default" explicitly selects the platform default.
+    std::string graphics;
     int webBackend = 0;  // 0: WebGPU, 1: WebGL
     int selectedVsIndex = 0;
     std::vector<VsVersionInfo> installedVsVersions;
@@ -72,6 +75,8 @@ public:
     using ConfigureOutputCallback =
         std::function<void(const std::string& buildDir, const std::string& output, int result)>;
 
+    static std::string detectEmscriptenToolchain();
+
     explicit ProjectGenerator(const ProjectSettings& settings);
 
     // Set by the GUI entry point: child processes run hidden instead of on
@@ -80,7 +85,8 @@ public:
 
     // A build operation routes nested regeneration commands through its owned
     // launcher. Other update callers retain their existing execution policy.
-    using CommandRunner = std::function<std::pair<int, std::string>(const std::string&)>;
+    using CommandRunner = std::function<std::pair<int, std::string>(
+        const std::vector<std::string>&, const projectOps::ProcessOptions&)>;
     static inline thread_local CommandRunner commandRunner;
 
     // Set log callback for progress messages
@@ -127,6 +133,8 @@ public:
     // target kept from the saved presets (ProjectSettings::webKept etc.)
     // whose configure failed. One message per problem, without "Warning: ".
     const std::vector<std::string>& getWarnings() const { return warnings_; }
+
+    static std::string renderCMakeLists(const std::string& projectName);
 
 private:
     ProjectSettings settings_;

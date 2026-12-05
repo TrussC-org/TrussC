@@ -57,6 +57,10 @@ trusscli update -p path/to/myProject --ios
 # Drop a target again (also --no-android / --no-ios)
 trusscli update -p path/to/myProject --no-web
 
+# List graphics backends, then select one for native builds
+trusscli update -p path/to/myProject --graphics
+trusscli update -p path/to/myProject --graphics vulkan
+
 # Switch the IDE (vscode, cursor, xcode, vs, cmake)
 trusscli update -p path/to/myProject --ide cursor
 
@@ -66,6 +70,18 @@ trusscli update -p path/to/myProject --tc-root path/to/TrussC
 # Generate a new project
 trusscli new path/to/myNewApp
 ```
+
+On Linux, project creation prints a short result and the next command:
+
+```text
+$ trusscli new myApp
+Created myApp (/home/me/Documents/trussc-projects/myApp)
+Configured (linux). Full log: build-linux/build.log
+Next: cd myApp && trusscli run
+```
+
+`trusscli update` uses the same configure summary. Both commands save full CMake
+output to the target's `build.log`; add `--verbose` to show it on screen too.
 
 Project and binary names replace each character outside ASCII letters, digits, `_ . + -` with one `_` (a non-ASCII character such as 日 counts as one); reserved names get `app_`, and the folder keeps its name.
 
@@ -149,6 +165,29 @@ per hour without authentication), use a full ID or install Git:
 
 ```bash
 trusscli use <40-character-commit-id>
+```
+
+### Run a Web build locally or on the LAN
+
+`trusscli run --web` builds the Web project and starts a server on localhost.
+Use `--host` to listen on all interfaces, or `--host <addr>` to listen on a
+specific address. For a native run, `--host` prints a warning and is ignored.
+
+```bash
+trusscli run --web
+trusscli run --web --host
+trusscli run --web --host 127.0.0.1
+```
+
+The server uses emrun when available, otherwise Python's HTTP server. A `Network:`
+URL is printed for each up, non-loopback, non-link-local address the server listens
+on, so with `--host` there is one line per network adapter.
+
+emrun listens on IPv4 only, so with emrun installed an IPv6 `--host` value such as
+`::1` fails to start. Pass an IPv4 address instead:
+
+```bash
+trusscli run --web --host 192.168.1.20
 ```
 
 ### Build a cloned project and download missing sources
@@ -421,7 +460,23 @@ Notes:
 - trusscli detects the NDK from `ANDROID_NDK_HOME` or `$ANDROID_HOME/ndk/`.
 - APK signing uses `~/.android/debug.keystore`. If missing, APK packaging is skipped and only the .so is built.
 - Touch input: On Android, touch events are delivered via `touchPressed()`/`touchMoved()`/`touchReleased()`. Touch-as-mouse is ON by default: the first finger down also drives the mouse (one `mousePressed`, then `mouseDragged`, then one `mouseReleased` when it lifts); other fingers only produce touch events. Call `setTouchAsMouse(false)` in `setup()` to receive touch events only.
-- Data files: Use `adb push` to transfer assets to the app's internal storage.
+- Data files: At any depth, files named `.DS_Store`, `._*` (AppleDouble metadata), `Thumbs.db`, `desktop.ini`, `*~` (editor backups), `*.swp`, and `*.swo`, and entire `.git/`, `.svn/`, `.hg/`, and `__pycache__/` directories are excluded from `bin/data`. Everything else is packaged, including `.gitkeep`, `.gitignore`, `.env`, and dot-directories such as `.config/`. `bin/data` is packaged into the APK and copied to `<internalDataPath>/data` before app setup on first launch and after an APK update with changed data. Load files normally:
+
+```cpp
+void tcApp::setup() {
+    Image image;
+    image.load("foo.png");
+}
+```
+
+Large data folders slow those launches and use storage twice (APK assets and copied files). Keep packaged data read-only; save user files with `getUserDataPath()` because updates replace the entire data folder:
+
+```cpp
+void tcApp::setup() {
+    saveTextFile(getUserDataPath("settings.txt"), "ready");
+}
+```
+
 - **If `cmake --preset android` fails after trusscli update**, try running the command manually from the terminal.
 
 **Custom AndroidManifest.xml:**
@@ -738,6 +793,213 @@ Generated shader headers reach consumers through the `<name>_shaders` INTERFACE 
 
 Shader files using compute features (dispatch or storage buffers) use the suffix `*.compute.glsl` under `src/`, whether they contain `@cs`, `@vs`/`@fs`, or both. CMake rejects storage-buffer declarations in plain `.glsl` files and reports the required `.compute.glsl` filename. They have a separate sokol-shdc target set with `glsl310es` for GLES compute; ordinary `.glsl` graphics sources keep `glsl300es` for WebGL2. Include the resulting `*.compute.glsl.h` and pass its descriptor function to `ComputeShader::load()` or `Shader::load()` for its program. Both 300ES graphics and 310ES compute require a GLES 3.1 or later context when used together.
 
+### Experimental Vulkan build (Linux and Windows)
+
+The experimental Vulkan backend presents one X11 or Win32 window with depth
+and MSAA. Select the graphics backend for a native project with trusscli:
+
+```bash
+trusscli update --graphics vulkan
+trusscli build
+```
+
+Vulkan requires a GPU/driver with `VK_EXT_descriptor_buffer`; many Intel integrated GPUs on Windows do not provide it. To use the platform's default backend, rebuild with:
+
+```bash
+trusscli update --graphics default
+trusscli build
+```
+
+Check extension support with `vulkaninfo`, which ships with the Vulkan SDK. On Windows:
+
+```bat
+vulkaninfo | findstr descriptor_buffer
+```
+
+On Linux:
+
+```bash
+vulkaninfo | grep descriptor_buffer
+```
+
+List this platform's choices without changing files:
+
+```bash
+trusscli update --graphics
+```
+
+`default` follows TrussC's platform default, which may change in a future major
+version. Explicit names pin it: Windows accepts `d3d11` and `vulkan`, macOS
+`metal`, Linux desktop `opengl` and `vulkan`, Raspberry Pi `gles` and `vulkan`.
+A project without a setting uses `default`. Omitting `--graphics` preserves it.
+The choice is stored as `vendor.trussc.graphics` in `CMakePresets.json` and
+native presets receive `TC_GFX_BACKEND`. Web, Android and iOS presets retain
+their own backends; Web continues to use `TC_WEB_BACKEND`.
+
+The installed Windows Vulkan SDK must provide headers, the loader library and
+the Khronos validation layer; there is no TrussC API to install these tools.
+The pinned sokol-shdc generates SPIR-V for both platforms.
+
+For raw CMake, select a native preset explicitly (use `windows` on Windows):
+
+```bash
+cmake --preset linux -DTC_GFX_BACKEND=vulkan
+cmake --build --preset linux
+```
+
+A raw override is temporary: the next managed configure restores the saved
+project choice; this also applies to `cmake --preset web -DTC_WEB_BACKEND=GLES3`.
+To keep Vulkan selected, use `trusscli update --graphics vulkan`.
+`dist` builds with the saved backend; `dist --no-build` packages the existing
+binary without checking its backend. To rebuild before packaging:
+
+```bash
+trusscli dist
+```
+
+Vulkan ships as beta in v0.9 and does not support GPU-to-CPU readback in this
+version. The following paths intentionally fail with a warning:
+
+- Window capture: `grabScreen`, `saveScreenshot`, and `saveScreenshotAsync`.
+- Fbo readback: `Fbo::readPixels`, `readPixelsFloat`, `copyTo` (Image output),
+  and `readStencil`. There is no `Fbo::toImage` API; use `copyTo` on a supported backend.
+- `StorageBuffer::read` with a nonzero byte count and `readAsync` on allocated
+  storage. Synchronous reads return `false`; asynchronous reads deliver deferred failure.
+- MCP screenshot tools and `tc_analyze_image` with window or Fbo sources.
+  Analysis of CPU-resident Images or files does not require GPU readback.
+- `ScreenRecorder` and `VideoWriter` fed from a window or an Fbo. CPU-supplied
+  `Pixels` do not require GPU readback. `ScreenRecorder` stops at the first
+  readback failure; `VideoWriter` retains the Fbo readback failure.
+
+For capture work, rebuild with the platform's default backend (GL on Linux,
+D3D11 on Windows). There is no runtime backend switch; restore the default
+graphics backend in the existing project:
+
+```bash
+trusscli update --graphics default
+trusscli build
+```
+
+```powershell
+trusscli update --graphics default
+trusscli build --debug
+```
+
+Windows Vulkan always uses the client size in pixels. `highDpi(false)` behaves
+as `highDpi(true)` and logs one Warning at window creation; request high DPI
+explicitly when launching your tcApp. Mouse positions and window sizes stay in
+logical points, as with any high-DPI window. X11 already uses window pixels for its framebuffer.
+
+```cpp
+int main() {
+    return tc::runApp<tcApp>(tc::WindowSettings{}.setHighDpi(true));
+}
+```
+
+The Vulkan backend allows one native window. Every additional `createWindow()`
+request returns `nullptr` and logs a Warning. Use the launch window in your tcApp:
+
+```cpp
+void tcApp::setup() {
+    getWindow()->setTitle("Vulkan single window");
+}
+```
+
+Debug Vulkan builds enable the debug-utils extension required by sokol-gfx.
+Enable the installed validation layer when running an app:
+
+```bash
+VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation ./bin/emptyExample
+```
+
+The `vulkanSingleWindow` test exercises 24 resizes, WM_DELETE/WM_CLOSE and
+`exitApp()` close, stable sokol resource counts, 4x MSAA and hidden drawing.
+On Windows, enable validation in PowerShell before launching the smoke:
+
+```powershell
+$env:VK_INSTANCE_LAYERS = "VK_LAYER_KHRONOS_validation"
+$env:VK_LOADER_DEBUG = "layer"
+```
+
+For controlled validation, the live runner clears inherited layer settings and
+uses an empty settings file; the Windows device sheet applies the same setup.
+Run the smoke through the validator (add `--probe /path/to/libvulkanHostProbe.so` on Linux):
+
+```bash
+python core/tests/vulkanSingleWindow/validate.py --binary core/tests/vulkanSingleWindow/bin/vulkanSingleWindow --log smoke.log
+```
+
+`core/tests/vulkanSingleWindow/validate.py` checks Linux live runs with its
+LD_PRELOAD probe, or Windows app/host logs with `--windows --check-log
+--exit-code N`. Windows checks recreation logs and validation-clean stencil
+draws; native object counts, injected WSI results and native stencil-reference
+observation are Linux-only. There is no Vulkan pixel readback API yet.
+Real GPUs and display sessions still need verification; multiple Vulkan
+windows have no supported API yet.
+
+### Vulkan per-frame upload budget
+
+On Vulkan, one frame can upload at most **64 MiB** of texture/buffer data from
+CPU to GPU by default, shared with transient draw uploads. Past that limit,
+an edge-triggered warning is logged, the upload is skipped, and the texture keeps
+its previous content. Each target warns once per overflow episode and reports
+"recovered after N skipped uploads" on its next successful upload. Earlier
+successful uploads in that frame remain applied.
+
+One 4K RGBA frame (4096 × 2160, about 32 MiB) fits; two in the same frame exceed
+64 MiB. For larger uploads, raise the limit before `runApp<tcApp>()`:
+
+```cpp
+WindowSettings settings;
+settings.setVulkanUploadSize(128 * 1024 * 1024);
+runApp<tcApp>(settings);
+```
+
+Graphics startup reads this setting once. With two frames in flight, the default
+reserves 128 MiB plus sokol's 4 MiB copy staging in host-visible memory for the
+app's lifetime. Increasing the limit increases that reservation proportionally.
+GL, Metal, and D3D11 have no such per-frame upload limit; the setter has no effect
+on other backends.
+
+ShaderStream, sgl, and ImGui vertex/index draws still use their existing transient
+write path: overflow drops those writes, so drawing can use old or uninitialized
+buffer contents. ImGui font and image texture updates sent in a frame that exceeds
+the limit can stay garbled until ImGui rebuilds its atlas, because ImGui treats
+them as uploaded. Raise `setVulkanUploadSize()` before startup as shown here:
+
+```cpp
+WindowSettings settings;
+settings.setVulkanUploadSize(128 * 1024 * 1024);
+runApp<tcApp>(settings);
+```
+
+### Vulkan per-frame uniform draw budget
+
+Vulkan reserves **64 MiB per frame** for shader uniforms by default, separately
+from its upload staging budget. Each uniform block per draw takes a
+256-byte-aligned slice. For blocks of at most 256 bytes, 64 × 1024 × 1024 / 256
+= **262,144 single-block draws**; a draw with two blocks uses two slices, allowing
+about **131,072 draws**. Larger blocks consume more space, and other rendering
+in the same frame shares this budget.
+
+Vulkan does not grow this buffer. Overflow drops affected draws for that frame
+and logs one Warning when an overflow episode starts. Consecutive overflowing
+frames stay quiet; the first clean frame logs one recovery Notice with the
+number of overflowing frames. Raise the reservation before startup for heavier
+scenes:
+
+```cpp
+RuntimeSettings runtime;
+runtime.reserveUniformBuffer(128 * 1024 * 1024);
+runApp<tcApp>(WindowSettings{}, runtime);
+```
+
+With two frames in flight, the default reserves **128 MiB of host-visible
+memory for the app's lifetime**; the example reserves 256 MiB. This is in
+addition to staging memory. `reserveUniformBuffer()` overrides the default;
+zero or less selects the default. GL and D3D11 have no such uniform ring limit.
+Metal and WebGPU start at 1 MiB per frame and grow on demand.
+
 ### macOS Deployment Target
 
 TrussC requires **macOS 14.0 (Sonoma)** or later. This is because sokol's display backend uses `CADisplayLink` and `CAFrameRateRange` (introduced in macOS 14.0) for proper frame rate control, including ProMotion 120Hz support.
@@ -747,6 +1009,12 @@ The Project Generator automatically sets `CMAKE_OSX_DEPLOYMENT_TARGET=14.0` in b
 ### TrussC build types
 
 TrussC defaults to **RelWithDebInfo** (Release with Debug Info). This provides optimized performance (`-O2`) while keeping debug symbols for stack traces and breakpoint debugging. We believe this is the best default for creative coding — you get near-Release speed without losing the ability to debug.
+
+RelWithDebInfo on MSVC inlines like Release (`/Ob2`); use Debug for step-by-step debugging:
+
+```bash
+trusscli build --debug
+```
 
 `trusscli build` and `trusscli run` remember the last explicit `--debug`,
 `--release`, or `--relwithdebinfo` flag for each native project. Without a flag,
@@ -908,7 +1176,7 @@ On the next build, cmake reconfigures back to a single static binary. The `TC_RU
   ```
   A hot-reload guest fails to compile with `hot reload is not supported here:` followed by the reason. The macro expands to nothing in ordinary builds and in the host, even when `main.cpp` includes the same header. Remove `TC_HOT_RELOAD` to build the app normally. `tcxHap` uses this macro on Windows because its snappy dependency is not linked into the guest.
 - **Supported platforms**: macOS (`.dylib`), Linux (`.so`), Windows (`.dll`). Wasm / iOS / Android fall back to static mode automatically.
-- **Windows guest state**: the guest DLL compiles its own copy of every header-inline variable, so framework state that host and app code share lives in the host behind non-inline functions ([Architecture §5.G](../architecture/README.md#g-one-instance-per-process-header-inline-state)): MCP tools, events, timers, audio, recording, the main-thread queue, `setFps()` / `redraw()`, the clip / fov defaults, touch-as-mouse, the data path root, bitmap-font glyphs, the overlay (tcxImGui) queries, the debug counters behind `getNodeCount()` / `getTextureCount()` / `getFboCount()`, the current window context and the secondary windows' double-attach guard (so guest code sees the host's release when a window closes; a closed App is not attached again, so after that you attach a new App) all reach the host from a Windows guest too, and guest code sees the host's `WindowSettings::pixelPerfect` and sokol_gl budget. The GPU caches (FBO contexts and pipelines, IBL bake pipelines, font atlases and samplers) are the host's as well, so a reload reuses them instead of filling the host's sokol pools with a new set each time. What each module still keeps for itself is listed in `tools/header_state_allowlist.txt` with the reason it is harmless: small derived caches (demangled type names). Warn-once gates (`static OnceGate`) are per module too; after a reload a warning can show once more. Addons' own header-inline state is the guest's by design.
+- **Windows guest state**: the guest DLL compiles its own copy of every header-inline variable, so framework state that host and app code share lives in the host behind non-inline functions ([Architecture §5.G](../architecture/README.md#g-one-instance-per-process-header-inline-state)): MCP tools, events, timers, audio, recording, the main-thread queue, `setFps()` / `redraw()`, the clip / fov defaults, touch-as-mouse, the data path root, bitmap-font glyphs, the overlay (tcxImGui) queries, the debug counters behind `getNodeCount()` / `getTextureCount()` / `getFboCount()`, the current window context and the secondary windows' double-attach guard (so guest code sees the host's release when a window closes; a closed App is not attached again, so after that you attach a new App) all reach the host from a Windows guest too, and guest code sees the host's `WindowSettings::pixelPerfect` and sokol_gl budget. The GPU caches (FBO contexts and pipelines, IBL bake pipelines, font atlases and samplers) are the host's as well, so a reload reuses them instead of filling the host's sokol pools with a new set each time. What each module still keeps for itself is listed in `.github/scripts/header_state_allowlist.txt` with the reason it is harmless: small derived caches (demangled type names). Warn-once gates (`static OnceGate`) are per module too; after a reload a warning can show once more. Addons' own header-inline state is the guest's by design.
 - **Comment style**: Use `//` to disable. `/* */` block comments are not detected by the cmake scanner.
 - **Build tool**: `trusscli build` handles hot reload state changes in one step. Raw `cmake --build` may require building twice when toggling `TC_HOT_RELOAD` on/off.
 - **Build errors**: If the code doesn't compile, the previous version keeps running. Fix the error and save again.

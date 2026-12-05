@@ -8,7 +8,7 @@
 //   - the screen gets a one-line progress bar (a dot per 5 %), only the lines
 //     that are not known noise, and a short summary at the end.
 // It has no dependency on the rest of trusscli, so the tests feed it fixtures
-// directly (tools/tests/test_build_output_filter.py).
+// directly (.github/scripts/tests/test_build_output_filter.py).
 //
 // Hidden lines (known noise only; everything else passes through):
 //   - CMake configure lines "-- ..."
@@ -21,6 +21,7 @@
 //     vcvars banner and the vswhere "not recognized" probe line (update)
 //   - the compiler command line right after Ninja's "FAILED: <target>"
 
+#include <functional>
 #include <cstddef>
 #include <cstdint>
 #include <ostream>
@@ -32,12 +33,32 @@ class BuildOutputFilter {
 public:
     enum class Phase { Build, Configure };
 
+    enum class FailureStage { Unknown, Configure, Compile, Link };
+    struct Failure {
+        FailureStage stage = FailureStage::Unknown;
+        std::string firstErrorFile;
+        std::string missingHeader;
+    };
+    const Failure& failure() const { return failure_; }
+
+    struct Progress {
+        long compiledFiles = 0;
+        long totalFiles = -1;
+        // The build tool's own percent (Ninja [n/total], Make [ NN%]), the same
+        // number the CLI's dots follow; -1 when the tool reports none (Xcode).
+        int percent = -1;
+        std::string firstError; // Original diagnostic, including its full location.
+        std::string firstErrorLocation;
+    };
+    using ProgressCallback = std::function<void(const Progress&)>;
+
     struct Options {
         Phase phase = Phase::Build;
         bool verbose = false;           // pass every line through, no progress or summary
         std::string project;            // name shown in "Building <project> ..."
         long totalFiles = -1;           // compile steps in a full build; -1 if unknown
         std::string logDisplayPath;     // shown in "Full log: ..." ("" = not shown)
+        ProgressCallback progress;      // Optional structured GUI output (G7).
     };
 
     // screen: where the short output goes. log: receives the raw bytes (may be null).
@@ -65,7 +86,8 @@ private:
     };
 
     void handleLine(std::string line);
-    void classifyDiagnostic(const std::string& line);
+    void classifyDiagnostic(const std::string& line, const std::string& original);
+    void notifyProgress();
     void advanceProgressTo(int percent);
     void dot();
     void closeProgressLine();
@@ -83,7 +105,11 @@ private:
     int presetBlock_ = 0;           // CMake's "Preset ... variables:" block: 1 after the header, 2 in the body
     bool sawPercent_ = false;       // progress is read from the build tool, not counted
     long compiled_ = 0;
+    int percent_ = -1;              // highest build-tool percent seen; -1 = none
     Diagnostics diag_;
+    Failure failure_;
+    std::string firstError_, firstErrorLocation_;
+    std::string failureOutput_; // Original visible output when no compiler diagnostic exists.
 };
 
 // Number of entries in a compile_commands.json (the compile steps of a full

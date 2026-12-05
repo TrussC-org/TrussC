@@ -49,7 +49,7 @@ public:
         auto* glyph = font_.atlasManager_->getOrLoadGlyph(codepoint);
         if (!glyph || !glyph->isValid()) return;
         const float s = 1.0f / font_.dpiScale_;
-        float x = 0, baseline = font_.getAscent();
+        float x = 0, baseline = 0;
         if (alignToInk_) {
             const auto center = font_.getGlyphInkBox(codepoint).getCenter();
             x = -center.x;
@@ -57,9 +57,7 @@ public:
         } else {
             if (alignH_ == Direction::Center) x = -glyph->getAdvance() * s / 2;
             if (alignH_ == Direction::Right) x = -glyph->getAdvance() * s;
-            if (alignV_ == Direction::Baseline) baseline = 0;
-            if (alignV_ == Direction::Center) baseline -= font_.getLineHeight() / 2;
-            if (alignV_ == Direction::Bottom) baseline -= font_.getLineHeight();
+            baseline = font_.firstBaselineOffset(font_.getLineHeight(), alignV_);
             // Grid fit uses the final model, including the batch transform.
             if (font_.gridFitLands(matrix)) baseline = std::round(baseline);
         }
@@ -181,6 +179,7 @@ private:
         std::vector<std::unique_ptr<Buffers>> uploads;
         Buffers* gpu = nullptr;
         bool dirty = true;
+        internal::TransientUploadState uploadState;
         bool upload() {
             if (!dirty) return gpu != nullptr;
             // Bound (abi): sg_draw counts and buffer byte sizes use signed int.
@@ -222,7 +221,7 @@ private:
             sg_write_buffer_desc write{};
             write.src.data = {vertices.data(), bytes};
             write.dst.buffer = buffers->staging;
-            sg_write_buffer_transient(&write);
+            if (!uploadState.write(write, "GlyphBatch")) return false;
             sg_copy_buffer_to_buffer_desc copy{};
             copy.src.buffer = buffers->staging;
             copy.dst.buffer = buffers->vertices;

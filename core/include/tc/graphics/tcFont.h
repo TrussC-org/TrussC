@@ -1394,8 +1394,8 @@ public:
     int getOversampling() const { return oversample_; }
 
     // Round each baseline to a whole pixel at draw time. With the default
-    // Direction::Top the baseline lands at y + ascent, and a fractional ascent
-    // drags every glyph bitmap on the line off the pixel grid -- the horizontal
+    // Direction::Top the baseline lands at y + halfLeading + ascent. A
+    // fractional offset drags every glyph bitmap on the line off the pixel grid -- the horizontal
     // strokes then smear no matter how good the atlas is. Snapping the baseline
     // is what lets the atlas's own alignment reach the screen.
     //
@@ -1964,22 +1964,13 @@ protected:
             }
         };
 
-        float offsetY = 0;
         const float lineH = getLineHeight();
-        float totalTextH = lineH * lineWidths.size();
-        float ascent = getAscent();
-        switch (v) {
-            case Direction::Top:      offsetY = 0; break;
-            case Direction::Baseline: offsetY = -ascent; break;
-            case Direction::Center:   offsetY = -totalTextH / 2; break;
-            case Direction::Bottom:   offsetY = -totalTextH; break;
-            default: break;
-        }
+        const float baselineOffset = firstBaselineOffset(lineH * lineWidths.size(), v);
 
         // Baseline of line n. Accumulated from the anchor, then snapped once --
         // see fitY() for why stepping by a snapped line height is wrong.
         auto baselineOf = [&](int lineIdx) -> float {
-            return y + fitY(offsetY + ascent + lineH * (float)lineIdx, matrix);
+            return y + fitY(baselineOffset + lineH * (float)lineIdx, matrix);
         };
 
         int currentLine = 0;
@@ -2220,6 +2211,9 @@ protected:
             default:                colX0 = x; break;
         }
 
+        // Vertical text uses em cells along a column, not horizontal line
+        // boxes: getLineHeight() spaces columns across x. Horizontal hhea
+        // lineGap/half-leading therefore does not alter these cell anchors.
         auto colYStart = [&](size_t i) -> float {
             const float ch = (i < colHeights.size()) ? colHeights[i] : 0.f;
             switch (v) {
@@ -2790,8 +2784,8 @@ protected:
 
     // Snap a baseline offset to the pixel grid.
     //
-    // Callers must pass the offset ACCUMULATED from the anchor (ascent +
-    // n * lineHeight), not a per-line delta, and must round once. Rounding the
+    // Callers must pass the offset ACCUMULATED from the anchor (first baseline
+    // offset + n * lineHeight), not a per-line delta, and must round once. Rounding the
     // line height instead and stepping by it would compound: at lineHeight
     // 11.66 the block would run 0, 12, 24, 36 and end a whole pixel below where
     // the text is supposed to be. Accumulating first gives 0, 12, 23, 35 --
@@ -2821,18 +2815,9 @@ protected:
             default: break;
         }
 
-        // Vertical offset
-        float ascent = getAscent();
-        float descent = getDescent();
-        float totalHeight = ascent - descent;
-
-        switch (v) {
-            case Direction::Top:      offsetY = 0; break;
-            case Direction::Baseline: offsetY = -ascent; break;
-            case Direction::Center:   offsetY = -totalHeight / 2; break;
-            case Direction::Bottom:   offsetY = -totalHeight; break;
-            default: break;
-        }
+        // Offset of the glyph metric box's top; subclasses add ascent to
+        // obtain the first baseline, as in the horizontal draw path.
+        offsetY = firstBaselineOffset(getHeight(text), v) - getAscent();
 
         return Vec2(offsetX, offsetY);
     }
@@ -2900,6 +2885,18 @@ public:
     }
 
 private:
+    // CSS half-leading: distribute the space outside ascent/descent equally
+    // above and below each horizontal line's metric box. Baseline alignment
+    // continues to anchor the first baseline directly.
+    float firstBaselineOffset(float blockHeight, Direction v) const {
+        if (v == Direction::Baseline) return 0;
+        const float halfLeading = (getLineHeight() - (getAscent() - getDescent())) / 2;
+        float baseline = halfLeading + getAscent();
+        if (v == Direction::Center) baseline -= blockHeight / 2;
+        if (v == Direction::Bottom) baseline -= blockHeight;
+        return baseline;
+    }
+
     friend class GlyphBatch;
     std::shared_ptr<internal::FontAtlasManager> atlasManager_;
     internal::FontCacheKey cacheKey_;

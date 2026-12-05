@@ -1,0 +1,54 @@
+#pragma once
+#include <nlohmann/json.hpp>
+#include <array>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace projectOps {
+// byPhase slots in core's order (schema 1, 9 entries).
+enum ProfilePhaseSlot : size_t {
+    phaseSetup, phasePrelude, phaseEvent, phaseUpdate, phaseDraw, phaseSubmit, phasePresent, phaseIdle, phaseCleanup, phaseSlotCount
+};
+struct ProfileRow {
+    std::string id, type, name, module, address;
+    std::optional<double> self, total, instances;
+    std::optional<bool> alive;
+    bool stub = false;
+    double idle = 0;
+    std::vector<std::string> collapsed;
+    std::array<std::optional<double>, phaseSlotCount> byPhase{};
+    std::vector<ProfileRow> children;
+};
+struct ProfileView {
+    std::optional<bool> supported, running, truncated;
+    std::optional<double> schemaVersion, seconds, sampleHz, samples, dropped, unattributed;
+    std::string status;
+    std::vector<ProfileRow> functions, nodes, classes;
+    std::vector<ProfileRow> callTree;
+    bool hasCallTree = false;
+};
+enum class ProfileSource { app, trussc, addon, library, system };
+bool isIdleFunction(const std::string& name);
+// Samples in the waiting phases (Present: display/vsync, Idle: the OS loop between frames).
+double waitingPhaseSamples(const ProfileRow& row);
+double phaseIdleSamples(const ProfileView& profile);  // samples in the Idle phase of any class
+double idleSamples(const ProfileView& profile);       // Idle phase + idle leaves among unattributed samples
+bool executableModule(const std::string& module, const std::string& executable);  // the app executable itself
+bool appModule(const std::string& module, const std::string& executable);  // the executable or a hot-reload guest
+ProfileSource profileSource(const ProfileRow& row, const std::string& executable);
+std::string classQualifier(const std::string& name);
+std::vector<ProfileRow> foldStubs(std::vector<ProfileRow> functions);
+// The pane knows the executable, so dotted names and framework binaries need no inference.
+std::vector<ProfileRow> foldStubs(std::vector<ProfileRow> functions, const std::string& executable);
+std::vector<ProfileRow> prepareCallTree(std::vector<ProfileRow> tree);
+std::vector<ProfileRow> ownCodeTree(const std::vector<ProfileRow>& tree, const std::string& executable);
+std::vector<ProfileRow> collapseCallChains(std::vector<ProfileRow> roots, const std::string& executable);
+std::string shortFunctionName(const std::string& demangled) noexcept;
+ProfileView parseProfile(const nlohmann::json& json, int topN = 200);
+std::vector<ProfileRow> parseNodeTree(const nlohmann::json& json);
+std::vector<ProfileRow> joinProfileTree(const std::vector<ProfileRow>& tree, const ProfileView& profile);
+std::optional<double> profileMilliseconds(double samples, std::optional<double> sampleHz,
+                                          std::optional<double> seconds, std::optional<double> fps);
+std::optional<double> profilePercent(double samples, std::optional<double> totalSamples);
+}

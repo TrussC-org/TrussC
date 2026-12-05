@@ -12,7 +12,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT/'tools/tests'))
+sys.path.insert(0, str(ROOT/'.github/scripts/tests'))
 from test_web_window_controls import body
 
 include = Path(os.environ.get('TC_NATIVE_GATES_INCLUDE', ROOT/'core/include/sokol'))

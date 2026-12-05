@@ -41,7 +41,7 @@ On the Air, additionally run `allCoreTests renderRegression --self-check`.
 Its pointMeshTransform.fbo assertion requires **12x12 = 144 attachment pixels
 per point even at DPI 2**, where the base records 24x24 = 576. The screen
 retains 24x24 device pixels with pixelPerfect off. Every backend records its own
-base and compares head, then runs `tools/adjudicate_render_pr4a.py <base>
+base and compares head, then runs `.github/scripts/adjudicate_render_pr4a.py <base>
 <base.compare> --output <report.json>` (requires Pillow). This checks the
 three-name allowlist, samples, masks, changed regions, Fbo alpha and unchanged
 tolerances. The ordinary comparator must still fail on the three intentional

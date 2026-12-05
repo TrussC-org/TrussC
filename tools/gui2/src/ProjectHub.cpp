@@ -3,19 +3,119 @@
 #include "TrussCVersion.h"
 #include "TrussC.h"
 #include "tc/utils/tcFileIO.h"
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
+#include <thread>
+#include <cstdio>
+#include <cwchar>
 #ifdef _WIN32
 #include <windows.h>
 #include <shlobj.h>
 #include <shellapi.h>
+#include <dwmapi.h>
+#elif defined(__APPLE__)
+#include <objc/runtime.h>
+#include <objc/message.h>
 #endif
 
 namespace projectHub {
 namespace fs = std::filesystem;
 using tc::pathToUtf8;
 using tc::utf8ToPath;
+
+int maxWindowContentHeight() {
+#ifdef _WIN32
+    // Match the DPI awareness used when sokol creates its Windows window.
+    HMODULE user32 = GetModuleHandleW(L"user32.dll");
+    using SetAwareness = BOOL(WINAPI*)(void*);
+    auto setAwareness = reinterpret_cast<SetAwareness>(GetProcAddress(user32, "SetProcessDpiAwarenessContext"));
+    if (setAwareness) setAwareness(reinterpret_cast<void*>(static_cast<intptr_t>(-4)));
+    else SetProcessDPIAware();
+    RECT work{};
+    if (!SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0)) return 0;
+    using GetSystemDpi = UINT(WINAPI*)();
+    auto getDpi = reinterpret_cast<GetSystemDpi>(GetProcAddress(user32, "GetDpiForSystem"));
+    const UINT dpi = getDpi ? getDpi() : 96;
+    const float scale = dpi ? dpi / 96.0f : 1.0f;
+    return static_cast<int>((work.bottom - work.top) / scale - 40 - 16);
+#else
+    return 0;
+#endif
+}
+
+void fitWindowToWorkArea() {
+#ifdef _WIN32
+    // Windows places a new window at its cascade position, which can push a window
+    // that fits the work area's height past the taskbar: move it back inside.
+    struct Search { DWORD pid; HWND found; } search{GetCurrentProcessId(), nullptr};
+    EnumWindows([](HWND hwnd, LPARAM param) -> BOOL {
+        auto* s = reinterpret_cast<Search*>(param);
+        DWORD pid = 0;
+        GetWindowThreadProcessId(hwnd, &pid);
+        wchar_t name[32] = {};
+        GetClassNameW(hwnd, name, 32);
+        if (pid != s->pid || wcscmp(name, L"SOKOLAPP_TC") != 0 || GetWindow(hwnd, GW_OWNER)) return TRUE;
+        s->found = hwnd;
+        return FALSE;
+    }, reinterpret_cast<LPARAM>(&search));
+    if (!search.found) return;
+    MONITORINFO monitor{};
+    monitor.cbSize = sizeof(monitor);
+    if (!GetMonitorInfoW(MonitorFromWindow(search.found, MONITOR_DEFAULTTOPRIMARY), &monitor)) return;
+    RECT frame{};
+    if (!GetWindowRect(search.found, &frame)) return;
+    const RECT& work = monitor.rcWork;
+    if (frame.bottom <= work.bottom && frame.top >= work.top) return;
+    const LONG top = (std::max)(work.top, work.bottom - (frame.bottom - frame.top));
+    SetWindowPos(search.found, nullptr, frame.left, top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+#endif
+}
+
+void setWindowAppearance(bool dark) {
+#ifdef _WIN32
+    struct Search { DWORD pid; HWND found; } search{GetCurrentProcessId(), nullptr};
+    EnumWindows([](HWND hwnd, LPARAM param) -> BOOL {
+        auto* s = reinterpret_cast<Search*>(param);
+        DWORD pid = 0;
+        GetWindowThreadProcessId(hwnd, &pid);
+        wchar_t name[32] = {};
+        GetClassNameW(hwnd, name, 32);
+        if (pid != s->pid || wcscmp(name, L"SOKOLAPP_TC") != 0 || GetWindow(hwnd, GW_OWNER)) return TRUE;
+        s->found = hwnd;
+        return FALSE;
+    }, reinterpret_cast<LPARAM>(&search));
+    if (!search.found) return;
+    BOOL value = dark ? TRUE : FALSE;
+    if (FAILED(DwmSetWindowAttribute(search.found, 20, &value, sizeof(value))))
+        DwmSetWindowAttribute(search.found, 19, &value, sizeof(value));
+#elif defined(__APPLE__)
+    using Send = id (*)(id, SEL);
+    using SendArg = id (*)(id, SEL, id);
+    using SendString = id (*)(id, SEL, const char*);
+    using SendIndex = id (*)(id, SEL, unsigned long);
+    using SendCount = unsigned long (*)(id, SEL);
+    using SendVoid = void (*)(id, SEL, id);
+    auto send = reinterpret_cast<Send>(objc_msgSend);
+    auto sendArg = reinterpret_cast<SendArg>(objc_msgSend);
+    auto sendString = reinterpret_cast<SendString>(objc_msgSend);
+    auto sendIndex = reinterpret_cast<SendIndex>(objc_msgSend);
+    auto sendCount = reinterpret_cast<SendCount>(objc_msgSend);
+    auto sendVoid = reinterpret_cast<SendVoid>(objc_msgSend);
+    id app = send(reinterpret_cast<id>(objc_getClass("NSApplication")), sel_registerName("sharedApplication"));
+    id windows = send(app, sel_registerName("windows"));
+    id name = sendString(reinterpret_cast<id>(objc_getClass("NSString")), sel_registerName("stringWithUTF8String:"), dark ? "NSAppearanceNameDarkAqua" : "NSAppearanceNameAqua");
+    id appearance = sendArg(reinterpret_cast<id>(objc_getClass("NSAppearance")), sel_registerName("appearanceNamed:"), name);
+    const auto count = sendCount(windows, sel_registerName("count"));
+    for (unsigned long i = 0; i < count; ++i) {
+        id window = sendIndex(windows, sel_registerName("objectAtIndex:"), i);
+        sendVoid(window, sel_registerName("setAppearance:"), appearance);
+    }
+#else
+    (void)dark;
+#endif
+}
 
 bool usableFramework(const fs::path& root) {
     return !root.empty() && fs::is_regular_file(root / "core/cmake/trussc_app.cmake");
@@ -27,12 +127,18 @@ Snapshot inspect(const fs::path& input, const std::string& fallbackRoot) {
     });
     try {
         auto path = fs::absolute(input).lexically_normal();
+        if (!fs::is_directory(path / "src")) {
+            auto root = projectOps::detectProjectRoot(pathToUtf8(path));
+            if (root.empty()) {
+                out.path = pathToUtf8(path);
+                out.name = pathToUtf8(path.filename());
+                out.error = "Project folder must contain src/: " + out.path;
+                return out;
+            }
+            path = utf8ToPath(root).lexically_normal();
+        }
         out.path = pathToUtf8(path);
         out.name = pathToUtf8(path.filename());
-        if (!fs::is_directory(path / "src")) {
-            out.error = "Project folder must contain src/: " + out.path;
-            return out;
-        }
         out.error = ProjectGenerator::validateProject(out.path);
         if (!out.error.empty()) return out;
         out.presets = readPresetState(out.path);
@@ -57,6 +163,7 @@ Snapshot inspect(const fs::path& input, const std::string& fallbackRoot) {
                 if (out.root.empty()) out.root = fallbackRoot;
             }
             if (usableFramework(utf8ToPath(out.root))) out.commit = trusscVersion::commitAt(utf8ToPath(out.root));
+            if (out.commit == "unknown") out.commit.clear();
         } catch (const std::exception& e) { out.diagnostics.push_back(e.what()); }
         std::istringstream lines(fs::exists(path / "addons.make") ?
             trusscVersion::readBounded(path / "addons.make", 16 * 1024 * 1024) : "");
@@ -140,8 +247,8 @@ fs::path documentsDirectory() {
 fs::path preferencesPath() { return homeDirectory() / ".trussc/gui2.json"; }
 bool defaultIsFramework(const fs::path& directory) {
     if (!fs::is_directory(directory / "core")) return false;
-    for (const char* tool : {"trusscli", "trusscli.exe", "trusscli.app",
-                             "tools/bin/trusscli", "tools/bin/trusscli.exe", "tools/bin/trusscli.app"}) {
+    for (const char* tool : {"trusscli", "trusscli.exe", "TrussC Hub.app",
+                             "tools/bin/trusscli", "tools/bin/trusscli.exe", "tools/bin/TrussC Hub.app"}) {
         if (fs::exists(directory / tool)) return true;
     }
     return false;
@@ -154,18 +261,58 @@ std::string revealFolder(const fs::path& directory) {
         auto result = reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
         if (result > 32) return {};
 #else
-#ifdef __APPLE__
-        const char* command = "open";
+#ifndef __APPLE__
+        std::thread([path] {
+            try {
+                auto result = projectOps::runProcess({"xdg-open", pathToUtf8(path)}, {});
+                if (result.exitCode != 0) std::fprintf(stderr, "xdg-open failed for %s\n", pathToUtf8(path).c_str());
+            } catch (const std::exception& e) { std::fprintf(stderr, "xdg-open: %s\n", e.what()); }
+        }).detach();
+        return {};
 #else
-        const char* command = "xdg-open";
-#endif
+        const char* command = "open";
         std::string output;
         auto result = projectOps::runProcess({command, pathToUtf8(path)},
             [&](const char* data, size_t size) { output.append(data, size); });
         if (result.exitCode == 0) return {};
         return "Could not open folder: " + pathToUtf8(path) + "\n" + output;
 #endif
+#endif
         return "Could not open folder: " + pathToUtf8(path);
+    } catch (const std::exception& e) { return e.what(); }
+}
+std::string openFile(const fs::path& file) {
+    try {
+        if (!fs::is_regular_file(file)) return "File not found: " + pathToUtf8(file);
+        auto path = fs::absolute(file);
+#ifdef _WIN32
+        const auto com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+        auto result = reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
+        if (SUCCEEDED(com)) CoUninitialize();
+        if (result > 32) return {};
+#else
+#ifndef __APPLE__
+        std::thread([path] {
+            try {
+                auto result = projectOps::runProcess({"xdg-open", pathToUtf8(path)}, {});
+                if (result.exitCode != 0) std::fprintf(stderr, "xdg-open failed for %s\n", pathToUtf8(path).c_str());
+            } catch (const std::exception& e) { std::fprintf(stderr, "xdg-open: %s\n", e.what()); }
+        }).detach();
+        return {};
+#else
+        // macOS hands .log files to Console.app, which reads as the system log.
+        // Open them in the default text editor instead.
+        std::vector<std::string> command = {"open"};
+        if (path.extension() == ".log") command.push_back("-t");
+        command.push_back(pathToUtf8(path));
+        std::string output;
+        auto result = projectOps::runProcess(command,
+            [&](const char* data, size_t size) { output.append(data, size); });
+        if (result.exitCode == 0) return {};
+        return "Could not open file: " + pathToUtf8(path) + "\n" + output;
+#endif
+#endif
+        return "Could not open file: " + pathToUtf8(path);
     } catch (const std::exception& e) { return e.what(); }
 }
 std::string japaneseFont() {

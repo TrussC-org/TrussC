@@ -52,6 +52,61 @@ json reply(std::future<mcp::internal::ReplyThunk>& future) {
 TC_CORE_TEST_MAIN() {
     try {
         auto& server = mcp::internal::Server::instance();
+        auto rpc = [&](const std::string& method, const json& params) {
+            return json::parse(server.processMessage(json{{"jsonrpc", "2.0"}, {"id", 1709},
+                {"method", method}, {"params", params}}.dump()));
+        };
+        check("ping returns an empty object", rpc("ping", json::object())["result"] == json::object());
+        for (const auto* version : {"2025-06-18", "2025-03-26", "2024-11-05", "unknown"}) {
+            const auto initialized = rpc("initialize", {{"protocolVersion", version}})["result"];
+            check("initialize negotiates supported version", initialized["protocolVersion"] ==
+                  (std::string(version) == "unknown" ? "2025-06-18" : version));
+            check("capabilities are objects", initialized["capabilities"]["tools"].is_object() &&
+                  initialized["capabilities"]["resources"].is_object());
+        }
+        check("missing version defaults to latest", rpc("initialize", json::object())["result"]["protocolVersion"] == "2025-06-18");
+        for (auto method : {"tools/call", "resources/read"}) {
+            auto missing = json::parse(server.processMessage(json{{"jsonrpc", "2.0"}, {"id", 1709}, {"method", method}}.dump()));
+            check("missing params is invalid params", missing["error"]["code"] == -32602);
+            for (const json& params : {json(nullptr), json(42), json::array(), json::object(),
+                                       json{{"name", 42}, {"uri", 42}}})
+                check("invalid params or selector is invalid params", rpc(method, params)["error"]["code"] == -32602);
+        }
+        mcp::setToolLevel(mcp::ToolLevel::Public);
+        mcp::resource("test://text", "text").bind([] { return "hello"; });
+        mcp::resource("test://binary", "binary").mime("application/octet-stream").base64().bind([] { return "AAEC"; });
+        const auto listed = rpc("resources/list", json::object())["result"]["resources"];
+        for (const auto& entry : listed)
+            if (entry["uri"] == "test://text") check("empty MIME type omitted", !entry.contains("mimeType"));
+        auto textResource = rpc("resources/read", {{"uri", "test://text"}})["result"]["contents"][0];
+        auto binaryResource = rpc("resources/read", {{"uri", "test://binary"}})["result"]["contents"][0];
+        check("text resource uses text", textResource["text"] == "hello" && !textResource.contains("blob"));
+        check("base64 resource uses blob", binaryResource["blob"] == "AAEC" && !binaryResource.contains("text"));
+        mcp::internal::Server orderedServer;
+        mcp::Tool first, second;
+        first.name = "z_first";
+        second.name = "a_second";
+        first.handler = second.handler = [](const json&) { return json(true); };
+        int orderOwner;
+        mcp::internal::setRegistrationOwner(&orderOwner);
+        orderedServer.registerTool(first);
+        mcp::internal::setRegistrationOwner(nullptr);
+        orderedServer.registerTool(second);
+        orderedServer.registerTool(second);
+        auto orderedNames = [&] {
+            return json::parse(orderedServer.processMessage(
+                R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"))["result"]["tools"];
+        };
+        auto ordered = orderedNames();
+        check("registration order survives replacement without duplicates", ordered.size() == 2 &&
+              ordered[0]["name"] == "z_first" && ordered[1]["name"] == "a_second");
+        orderedServer.removeOwnedBy(&orderOwner);
+        orderedServer.registerTool(first);
+        ordered = orderedNames();
+        check("retired tools re-register at the end", ordered.size() == 2 &&
+              ordered[0]["name"] == "a_second" && ordered[1]["name"] == "z_first");
+        const auto badArguments = rpc("tools/call", {{"name", "tc_get_health"}, {"arguments", nullptr}});
+        check("invalid arguments use a tool error", badArguments["result"]["isError"] == true);
         // Invalid ids must never reach a tool or the deferred-id store.
         bool idToolCalled = false;
         mcp::tool("id_probe", "").bind([&]() -> json {
@@ -113,13 +168,13 @@ TC_CORE_TEST_MAIN() {
         auto unknown = json::parse(server.processMessage(request("missing_tool", "unknown")));
         check("unknown tool remains a JSON-RPC error",
               unknown == json{{"jsonrpc", "2.0"}, {"id", "unknown"},
-                  {"error", {{"code", -32601}, {"message", "Tool not found: missing_tool"}}}});
+                  {"error", {{"code", -32602}, {"message", "Tool not found: missing_tool"}}}});
         const json ownError = {{"status", "error"}, {"message", "tool's own error"}};
         mcp::tool("own_error", "").bind([ownError]() { return ownError; });
         auto own = json::parse(server.processMessage(request("own_error", 684)));
         check("tool's own error content stays unchanged",
               own == json{{"jsonrpc", "2.0"}, {"id", 684},
-                  {"result", {{"content", {{{"type", "text"}, {"text", ownError.dump()}}}}}}});
+                  {"result", {{"content", {{{"type", "text"}, {"text", ownError.dump()}}}}, {"isError", true}}}});
 
 #ifndef __EMSCRIPTEN__
         auto window = internal::prepareLaunchWindow(WindowSettings{});

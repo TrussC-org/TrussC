@@ -6,6 +6,7 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/tc_fetch_quiet.cmake")
 
 # Start with C/CXX only — OBJC/OBJCXX enabled after project() if on macOS
 project(TrussC LANGUAGES C CXX)
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/tc_msvc_debug_info.cmake")
 # Toolchain variables (ANDROID, APPLE) are available after project()
 if(APPLE AND NOT ANDROID)
     enable_language(OBJC OBJCXX)
@@ -75,6 +76,33 @@ file(GLOB TC_UTILS_SOURCES    CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/incl
 # Vendored single-file libs (e.g. lz4 for tc::compress)
 file(GLOB TC_VENDOR_SOURCES   CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/include/lz4/*.c)
 
+# TUs that include TrussC.h first; others keep their own leading defines
+# (sokol/stb impl, WIN32_LEAN_AND_MEAN).
+set(TC_PCH_SOURCES
+    include/tc/app/tcBaseApp.cpp
+    include/tc/app/tcCommandLine.cpp
+    include/tc/app/tcGlobal.cpp
+    include/tc/app/tcNode.cpp
+    include/tc/app/tcScreenshot.cpp
+    include/tc/app/tcWindowRuntime.cpp
+    include/tc/graphics/tcFboStencil.cpp
+    include/tc/graphics/tcPixels.cpp
+    include/tc/graphics/tcRenderContext.cpp
+    include/tc/graphics/tcResourceLoadGraphics.cpp
+    include/tc/utils/tcAnalyzeImage.cpp
+    include/tc/utils/tcAsyncDialog.cpp
+    include/tc/utils/tcAudioTools.cpp
+    include/tc/utils/tcJsonReflect.cpp
+    include/tc/utils/tcMCP.cpp
+    include/tc/utils/tcResourceLoad.cpp
+    include/tc/utils/tcStandardTools.cpp
+    platform/win/tcFbo_win.cpp
+    platform/win/tcPlatform_win.cpp
+    platform/win/tcStorageBuffer_win.cpp
+    platform/win/tcVideoPlayer_win.cpp
+    platform/win/tcWindowWin.cpp
+)
+
 # Platform-specific source files
 if(TC_PLATFORM_EMSCRIPTEN)
     file(GLOB TC_PLATFORM_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/platform/web/*.cpp)
@@ -122,6 +150,11 @@ source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${TC_ALL_SOURCES})
 
 add_library(TrussC STATIC ${TC_ALL_SOURCES})
 
+# VS compiles a project's files serially without /MP; Ninja runs one process per file.
+if(MSVC AND CMAKE_GENERATOR MATCHES "Visual Studio")
+    target_compile_options(TrussC PRIVATE /MP)
+endif()
+
 # Highway remains private to the standalone tcSimd implementation TU.
 # Source INCLUDE_DIRECTORIES cannot mark vendor headers as system headers.
 if(MSVC)
@@ -142,6 +175,29 @@ if(WIN32)
 endif()
 
 add_library(tc::TrussC ALIAS TrussC)
+
+# Configuration alone controls the profiler, including multi-config generators.
+# PUBLIC keeps inline Node scopes identical in core, apps, addons and reload guests.
+target_compile_definitions(TrussC PUBLIC TC_PROFILER=$<IF:$<CONFIG:Release,MinSizeRel>,0,1>)
+
+# Sampling walks frame pointers in core, addons and application callbacks.
+if(NOT MSVC AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(TrussC PUBLIC "$<$<AND:$<NOT:$<CONFIG:Release,MinSizeRel>>,$<COMPILE_LANGUAGE:C,CXX,OBJC,OBJCXX>>:-fno-omit-frame-pointer>")
+endif()
+
+# ld64 otherwise folds identical functions and may report a different symbol's name.
+target_link_options(TrussC PUBLIC "$<$<AND:$<PLATFORM_ID:Darwin>,$<NOT:$<CONFIG:Release,MinSizeRel>>>:LINKER:-no_deduplicate>")
+
+# Other compilers await measurement: .mm/OBJCXX, universal builds, GCC .gch size, Emscripten.
+if(MSVC)
+    target_precompile_headers(TrussC PRIVATE <TrussC.h>)
+    list(TRANSFORM TC_PCH_SOURCES PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/")
+    foreach(TC_SOURCE IN LISTS TC_ALL_SOURCES)
+        if(NOT TC_SOURCE IN_LIST TC_PCH_SOURCES)
+            set_source_files_properties("${TC_SOURCE}" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+        endif()
+    endforeach()
+endif()
 
 # Only tcMCP.cpp includes this private build flag. A source COMPILE_DEFINITIONS
 # property also rewrites the shared flags.make, rebuilding every core object
@@ -269,10 +325,17 @@ elseif(TC_PLATFORM_MACOS)
     target_compile_options(TrussC PRIVATE -fobjc-arc)
 
 elseif(TC_PLATFORM_WINDOWS)
+    if(TC_GFX_BACKEND STREQUAL "vulkan")
+        find_package(Vulkan)
+        if(NOT Vulkan_FOUND)
+            message(FATAL_ERROR "Error: Vulkan SDK not found. Install it from https://vulkan.lunarg.com/sdk/home and configure again.\n${Vulkan_NOT_FOUND_MESSAGE}")
+        endif()
+        target_link_libraries(TrussC PUBLIC Vulkan::Vulkan)
+    endif()
     # WIN32_LEAN_AND_MEAN: reduce the weight of including windows.h
     # NOMINMAX: avoid conflicts with std::min / std::max
     target_compile_definitions(TrussC PUBLIC
-        SOKOL_D3D11
+        SOKOL_${TC_GRAPHICS_BACKEND}
         WIN32_LEAN_AND_MEAN
         NOMINMAX
         _USE_MATH_DEFINES
@@ -280,11 +343,15 @@ elseif(TC_PLATFORM_WINDOWS)
     # Bake the INCLUDE/LIB environment variable paths from configure time into the build system.
     # In a Ninja+MSVC environment, running cmake --build <dir> (not via a preset) leaves
     # the environment variables unset, causing errors where headers and libraries cannot be found.
-    if(DEFINED ENV{INCLUDE})
-        target_include_directories(TrussC SYSTEM PUBLIC $ENV{INCLUDE})
-    endif()
-    if(DEFINED ENV{LIB})
-        target_link_directories(TrussC PUBLIC $ENV{LIB})
+    # Visual Studio generators get INCLUDE/LIB from the MSBuild toolset, and baking them would make
+    # the shared core vcxproj depend on the configuring shell (vcvars vs IDE), rebuilding all of core.
+    if(NOT CMAKE_GENERATOR MATCHES "Visual Studio")
+        if(DEFINED ENV{INCLUDE})
+            target_include_directories(TrussC SYSTEM PUBLIC $ENV{INCLUDE})
+        endif()
+        if(DEFINED ENV{LIB})
+            target_link_directories(TrussC PUBLIC $ENV{LIB})
+        endif()
     endif()
     target_link_libraries(TrussC PUBLIC
         d3d11
@@ -310,9 +377,15 @@ elseif(TC_PLATFORM_WINDOWS)
 
 elseif(TC_PLATFORM_LINUX)
     target_link_libraries(TrussC PUBLIC PkgConfig::TC_JPEG)
-    target_compile_definitions(TrussC PUBLIC SOKOL_GLCORE)
+    target_compile_definitions(TrussC PUBLIC SOKOL_${TC_GRAPHICS_BACKEND})
     find_package(X11 REQUIRED)
-    find_package(OpenGL REQUIRED)
+    if(TC_GFX_BACKEND STREQUAL "vulkan")
+        find_package(Vulkan REQUIRED)
+        set(_TC_LINUX_GFX_LIBRARIES Vulkan::Vulkan)
+    else()
+        find_package(OpenGL REQUIRED)
+        set(_TC_LINUX_GFX_LIBRARIES ${OPENGL_LIBRARIES})
+    endif()
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(GTK3 REQUIRED gtk+-3.0)
     # FFmpeg for VideoPlayer and audio decoding
@@ -331,7 +404,7 @@ elseif(TC_PLATFORM_LINUX)
         ${X11_LIBRARIES}
         ${X11_Xi_LIB}
         ${X11_Xcursor_LIB}
-        ${OPENGL_LIBRARIES}
+        ${_TC_LINUX_GFX_LIBRARIES}
         ${GTK3_LIBRARIES}
         ${FFMPEG_LIBRARIES}
         ${GSTREAMER_LIBRARIES}
@@ -395,8 +468,13 @@ endif()
 #   Linux: .png (embedded for every X11 window)
 # =============================================================================
 
+# Optional second argument: the icon directory (default: <source dir>/icon).
 function(trussc_setup_icon TARGET_NAME)
-    set(ICON_DIR "${CMAKE_CURRENT_SOURCE_DIR}/icon")
+    if(ARGC GREATER 1)
+        set(ICON_DIR "${ARGV1}")
+    else()
+        set(ICON_DIR "${CMAKE_CURRENT_SOURCE_DIR}/icon")
+    endif()
     set(DEFAULT_DIR "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/resources")
 
     if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
@@ -831,7 +909,7 @@ function(_trussc_apply_windows_icon TARGET_NAME ICON_FILE)
     get_filename_component(ICON_FILENAME "${ICON_FILE}" NAME)
     set(RC_FILE "${CMAKE_CURRENT_BINARY_DIR}/${TARGET_NAME}_icon.rc")
 
-    file(WRITE "${RC_FILE}" "IDI_ICON1 ICON \"${ICON_FILE}\"\n")
+    file(WRITE "${RC_FILE}" "#pragma code_page(65001)\nIDI_ICON1 ICON \"${ICON_FILE}\"\n")
 
     target_sources(${TARGET_NAME} PRIVATE "${RC_FILE}")
 endfunction()
