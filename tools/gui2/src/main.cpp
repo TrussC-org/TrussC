@@ -395,6 +395,7 @@ class HubApp : public App {
     size_t logRevision = 0, consoleRevision = 0;
     size_t consoleBytes = 0;
     bool consoleScrollbarDrag = false;
+    bool consoleAway = false;  // scrolled off the bottom since Follow turned off
     ImVec2 consoleSize;
     std::mutex logMutex;
     std::string pendingEcho; // Partial output line not yet echoed to the terminal log (logMutex).
@@ -824,6 +825,7 @@ class HubApp : public App {
             followLatest = true;
             consoleBytes = 0;
             consoleScrollbarDrag = false;
+            consoleAway = false;
             {
                 std::lock_guard<std::mutex> lock(logMutex);
                 details.clear();
@@ -2109,7 +2111,10 @@ class HubApp : public App {
         const float followWidth = ImGui::GetTextLineHeight() + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize(text("monitor.follow")).x;
         ImGui::PopFont();
         const bool followLabel = ImGui::GetCursorPosX() + followWidth + 8 <= copyLeft;
-        const bool resumed = checkbox("monitor.follow", &followLatest, gui2::headerRowHeight(), .9f, followLabel) && followLatest;
+        // With no room even for the box (three tabs at 400 px) it is left out: scrolling back
+        // to the bottom resumes following anyway.
+        const bool followBox = ImGui::GetCursorPosX() + followWidth - ImGui::CalcTextSize(text("monitor.follow")).x * .9f + 8 <= copyLeft;
+        const bool resumed = followBox && checkbox("monitor.follow", &followLatest, gui2::headerRowHeight(), .9f, followLabel) && followLatest;
         {
             std::lock_guard lock(logMutex);
             if (consoleRevision != logRevision) { consoleText = details; consoleRevision = logRevision; }
@@ -2194,6 +2199,10 @@ class HubApp : public App {
         const bool scrolledUp = (ImGui::IsWindowHovered() && io.MouseWheel > 0)
             || (consoleScrollbarDrag && ImGui::IsMouseDragging(ImGuiMouseButton_Left) && io.MouseDelta.y < 0);
         if (!resumed && scrolledUp) followLatest = false;
+        // Scrolling back down to the end resumes following, like a terminal.
+        if (followLatest) consoleAway = false;
+        else if (ImGui::GetScrollY() < ImGui::GetScrollMaxY() - 1) consoleAway = true;
+        else if (consoleAway && !scrolledUp) { followLatest = true; consoleAway = false; }
         if (followLatest) ImGui::SetScrollHereY(1.0f);
         ImGui::EndChild();
         ImGui::PopFont();
@@ -2349,13 +2358,16 @@ class HubApp : public App {
             draw->AddText(ImGui::GetFont(), fontSize, ImVec2(labelX, origin.y + size.y + 4),
                 labelColor, label.c_str());
         }
-        bool previousValid = false;
+        bool previousValid = false, started = false;
         ImVec2 previous;
         for (const auto& point : series) {
             if (!point.value) { previousValid = false; continue; }
             const ImVec2 position(left + float((point.time - end + span) / span) * (rightEdge - left), y(*point.value));
             if (previousValid) draw->AddLine(previous, position, ImGui::GetColorU32(theme().palette.graphLine), 2);
-            else if (position.x > left) draw->AddLine(ImVec2(left, position.y), position, ImGui::GetColorU32(theme().palette.graphLine), 2);
+            // Only the first sample reaches back to the left edge; after a gap (a reload, a stall)
+            // the line resumes at the sample.
+            else if (!started && position.x > left) draw->AddLine(ImVec2(left, position.y), position, ImGui::GetColorU32(theme().palette.graphLine), 2);
+            started = true;
 
             previous = position;
             previousValid = true;
