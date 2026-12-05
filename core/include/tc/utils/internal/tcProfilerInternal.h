@@ -9,6 +9,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <limits>
+#include <memory>
 #include <span>
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
@@ -65,8 +66,17 @@ std::vector<uintptr_t> parseProfileFunctionStarts(std::span<const uint8_t> linke
     uintptr_t textBegin, uintptr_t textEnd);
 // Non-ILT names pass through; malformed ILT names return nullopt.
 std::optional<std::string_view> parseProfileIltTarget(std::string_view symbol);
+// Internal symbol provenance; public function rows keep their existing layout.
+struct ProfileResolvedFunction : ProfileFunction {
+    bool knownSymbol;
+    ProfileResolvedFunction(ProfileFunction row = {}, bool known = true)
+        : ProfileFunction(std::move(row)), knownSymbol(known) {}
+};
+// Null for unknown/runtime rows. One immutable owning name per published symbol,
+// shared by detached read snapshots, including across reset/restart.
+std::shared_ptr<const std::string> profileEntrySymbol(const ProfileFunction& row, bool knownSymbol = true);
 // Inputs are already demangled; also used by Linux synthetic tests.
-ProfileFunction nameProfileFunction(uintptr_t lookup, const std::string& module,
+ProfileResolvedFunction nameProfileFunction(uintptr_t lookup, const std::string& module,
     uintptr_t base, const std::string& symbol, uintptr_t symbolAddress, bool stub,
     std::span<const uintptr_t> functionStarts = {});
 
@@ -116,6 +126,7 @@ uint64_t profileImageEpoch() noexcept;
 struct ProfileSymbols {
     static constexpr size_t noType = std::numeric_limits<size_t>::max();
     std::vector<ProfileFunction> functions;
+    std::vector<std::shared_ptr<const std::string>> entrySymbols; // Parallel immutable eligible names.
     uint64_t imageEpoch = 0;
     std::vector<std::string> types;
     std::unordered_map<uintptr_t, size_t> lookups;
@@ -151,7 +162,13 @@ struct ProfileSymbols {
         const uintptr_t lookup = pc - (returnAddress && pc != 0 ? 1 : 0);
         if (auto it = lookups.find(lookup); it != lookups.end()) return it->second;
         const size_t index = functions.size();
-        functions.push_back(resolve(lookup));
+        auto row = resolve(lookup);
+        bool known = true; // Synthetic/public rows have no resolver provenance.
+        if constexpr (requires { row.knownSymbol; }) known = row.knownSymbol;
+        auto entry = profileEntrySymbol(row, known);
+        functions.push_back(std::move(row));
+        try { entrySymbols.push_back(std::move(entry)); }
+        catch (...) { functions.pop_back(); throw; }
         lookups.emplace(lookup, index);
         return index;
     }
@@ -168,7 +185,7 @@ struct ProfileSymbols {
 
 #if defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) && \
     (defined(__x86_64__) || defined(__aarch64__))
-ProfileFunction symbolizeProfileElf(uintptr_t lookup, ProfileSymbols& cache);
+ProfileResolvedFunction symbolizeProfileElf(uintptr_t lookup, ProfileSymbols& cache);
 #endif
 
 // Entries have stable addresses across table rehashes. Only retained samples
@@ -235,7 +252,17 @@ struct ProfileCountedStack {
     std::vector<size_t> frames; // Indices into the snapshot's compact symbol rows.
     uint64_t samples = 0;
 };
+struct ProfileEntryCount {
+    size_t function = ProfileSymbols::noType; // Outermost eligible function, or none.
+    uint64_t samples = 0;
+};
+struct ProfileThreadEntries {
+    std::vector<ProfileEntryCount> stacks; // Unique retained stacks and live counts; no sample scan.
+};
 struct ProfileReadSnapshot {
+    std::vector<ProfileThreadEntries> threadEntries; // Parallel to profile.threads; whole retained window.
+    std::vector<std::shared_ptr<const std::string>> entrySymbols; // Needed names, owned once at publish.
+    bool main = true; // Non-main snapshots suppress main-only edges.
     Profile profile; // Quality and attribution counts; functions/edges computed later.
     std::vector<ProfileCountedStack> stacks; // First selected occurrence order.
     std::vector<ProfileFunction> functions; // Only referenced symbol rows, no store pointers.
@@ -248,7 +275,16 @@ struct ProfileDenseFunctions {
     explicit ProfileDenseFunctions(const ProfileReadSnapshot& snapshot);
 };
 // Main-stage snapshot only; aggregation remains independent of profiler state.
-ProfileReadSnapshot snapshotProfile(double seconds);
+ProfileReadSnapshot snapshotProfile(double seconds, uint64_t thread = 0);
+// Main-stage validation, before a control action such as stop.
+void validateProfileThread(uint64_t thread);
+// Platform discovery supplies an incarnation token that changes when a native
+// ID is reused. Rows persist until start replaces the run; reset keeps IDs.
+uint64_t registerProfileThread(uint64_t native, uint64_t incarnation, std::string name);
+// Post-capture seam: timestamps must be chronological for each thread. Symbols
+// are interned into the shared session tables; all Node attribution is stripped.
+void appendProfileThreadSample(uint64_t thread, ProfileCapturedSample sample,
+    std::span<const ProfileFunction> functions);
 Json profileSnapshotToJson(const ProfileReadSnapshot&, bool supported, int topN, bool tree, uint64_t minSamples);
 // Count records/attribution and copy only selected unique paths and symbols.
 ProfileReadSnapshot countProfileSamples(const std::deque<ProfileSample>& samples,

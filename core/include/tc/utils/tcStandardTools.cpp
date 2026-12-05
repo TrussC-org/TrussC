@@ -21,6 +21,7 @@
 #include "../graphics/tcPixels.h"
 #include "stb/stb_image_write.h"
 #include <cmath>
+#include <charconv>
 #include <cstdlib>
 #include <limits>
 #include <sstream>
@@ -85,7 +86,14 @@ Json internal::profileToJson(const Profile& p, bool supported, int top) {
         if (classes.size() == static_cast<size_t>(top)) break;
         classes.push_back({{"type", c.type}, {"instances", c.instances}, {"samples", c.samples}, {"byPhase", c.byPhase}});
     }
-    return json{{"status", "ok"}, {"schemaVersion", 1}, {"supported", supported}, {"running", p.running},
+    json threads = json::array();
+    for (const auto& t : p.threads) {
+        // OS labels can contain malformed UTF-8. Sanitize before returning the
+        // JSON value too, so direct consumers can serialize it with strict dump.
+        const auto name = json::parse(json(t.name).dump(-1, ' ', false, json::error_handler_t::replace));
+        threads.push_back({{"id", std::to_string(t.id)}, {"name", name}, {"entry", json::parse(json(t.entry).dump(-1, ' ', false, json::error_handler_t::replace))}, {"samples", t.samples}, {"main", t.main}});
+    }
+    return json{{"threads", threads}, {"status", "ok"}, {"schemaVersion", 1}, {"supported", supported}, {"running", p.running},
         {"seconds", p.seconds}, {"sampleHz", p.sampleHz}, {"samples", p.samples}, {"dropped", p.dropped},
         {"truncated", p.truncated}, {"unattributed", p.unattributed}, {"functions", functions}, {"edges", edges}, {"nodes", nodes}, {"classes", classes}};
 }
@@ -161,8 +169,8 @@ Json internal::profileSnapshotToJson(const ProfileReadSnapshot& snapshot, bool s
     return out;
 }
 
-Json internal::readProfileToJson(double seconds, bool supported, int topN, bool tree, uint64_t minSamples) {
-    return profileSnapshotToJson(snapshotProfile(seconds), supported, topN, tree, minSamples);
+Json internal::readProfileToJson(double seconds, bool supported, int topN, bool tree, uint64_t minSamples, uint64_t thread) {
+    return profileSnapshotToJson(snapshotProfile(seconds, thread), supported, topN, tree, minSamples);
 }
 
 #endif // TC_PROFILER
@@ -703,6 +711,7 @@ void registerStandardTools(Server& server) {
         .level(ToolLevel::Control)
         .arg<std::string>("action", "read (default), start, stop, or reset", false)
         .arg<double>("seconds", "Trailing snapshot seconds (default 0: retained window)", false)
+        .arg<std::string>("thread", "Read/stop only: decimal profiler thread ID (omitted: main)", false)
         .arg<double>("sampleHz", "Start only: rate (default 1000, positive, max 1000 Hz)", false)
         .arg<double>("windowSeconds", "Start only: retention (default 60, positive, max 3600 seconds)", false)
         .arg<int>("topN", "Rows per list (default 20, range 1-1000)", false)
@@ -717,7 +726,7 @@ void registerStandardTools(Server& server) {
             for (auto it = args.begin(); it != args.end(); ++it)
                 if (it.key() != "action" && it.key() != "seconds" && it.key() != "sampleHz" &&
                     it.key() != "windowSeconds" && it.key() != "topN" &&
-                    it.key() != "tree" && it.key() != "treeMinSamples") return error("Unknown field: " + it.key());
+                    it.key() != "tree" && it.key() != "treeMinSamples" && it.key() != "thread") return error("Unknown field: " + it.key());
             if (args.contains("action") && !args["action"].is_string()) return error("action must be a string");
             const std::string action = args.value("action", "read");
             if (action != "read" && action != "start" && action != "stop" && action != "reset") return error("Unknown action");
@@ -725,6 +734,15 @@ void registerStandardTools(Server& server) {
                 return error("sampleHz and windowSeconds apply only to start");
             if (action != "read" && action != "stop" && (args.contains("tree") || args.contains("treeMinSamples")))
                 return error("tree and treeMinSamples apply only to read and stop");
+            uint64_t thread = 0;
+            if (args.contains("thread")) {
+                if (action != "read" && action != "stop") return error("thread applies only to read and stop");
+                if (!args["thread"].is_string()) return error("thread must be a decimal string");
+                const auto& text = args["thread"].get_ref<const std::string&>();
+                const auto parsed = std::from_chars(text.data(), text.data() + text.size(), thread);
+                if (text.empty() || parsed.ec != std::errc{} || parsed.ptr != text.data() + text.size() || !thread)
+                    return error("thread must be a positive decimal profiler ID");
+            }
             if (args.contains("tree") && !args["tree"].is_boolean()) return error("tree must be a boolean");
             if (args.contains("treeMinSamples") &&
                 (!args["treeMinSamples"].is_number_integer() || args["treeMinSamples"] < 1))
@@ -745,6 +763,8 @@ void registerStandardTools(Server& server) {
             if (!supported) return error("Profiling is supported only on macOS or Linux desktop (arm64/x86-64) and Windows x64");
             if (action == "start" && !startProfiling(args.value("sampleHz", 1000.0), args.value("windowSeconds", 60.0)))
                 return error("Could not start profiling; check rate and clock interval");
+            try { trussc::internal::validateProfileThread(thread); }
+            catch (const std::invalid_argument& e) { return error(e.what()); }
             if (action == "stop") stopProfiling();
             if (action == "reset") resetProfiling();
             if (action == "read" || action == "stop") {
@@ -761,8 +781,8 @@ void registerStandardTools(Server& server) {
                 }
                 if (target) {
                     mcp::deferToolResultTwoStage([seconds = args.value("seconds", 0.0), top,
-                        tree = args.value("tree", false), min = args.value("treeMinSamples", uint64_t{2}), supported] {
-                        auto snapshot = trussc::internal::snapshotProfile(seconds);
+                        tree = args.value("tree", false), min = args.value("treeMinSamples", uint64_t{2}), supported, thread] {
+                        auto snapshot = trussc::internal::snapshotProfile(seconds, thread);
                         return [snapshot = std::move(snapshot), top, tree, min, supported] {
                             return trussc::internal::profileSnapshotToJson(snapshot, supported, top, tree, min);
                         };
@@ -771,9 +791,9 @@ void registerStandardTools(Server& server) {
                 }
             }
             return trussc::internal::readProfileToJson(args.value("seconds", 0.0), supported, top,
-                args.value("tree", false), args.value("treeMinSamples", uint64_t{2}));
+                args.value("tree", false), args.value("treeMinSamples", uint64_t{2}), thread);
 #else
-            (void)top;
+            (void)top; (void)thread;
             return error("Profiler is not available in this build; build with RelWithDebInfo (or Debug)");
 #endif
         });

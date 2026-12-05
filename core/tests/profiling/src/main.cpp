@@ -9,6 +9,47 @@
 #include <set>
 #include <tuple>
 
+#if defined(__linux__)
+#include <fstream>
+#include <sys/syscall.h>
+#include <unistd.h>
+namespace naming_fixture {
+static std::string comm() {
+    std::ifstream file("/proc/self/task/" + std::to_string(syscall(SYS_gettid)) + "/comm");
+    std::string name; std::getline(file, name); return name;
+}
+class OscReceiver : public tc::Thread {
+public:
+    using Thread::Thread;
+    std::promise<std::string> result;
+    ~OscReceiver() { waitForThread(); }
+    void threadedFunction() override { result.set_value(comm()); }
+};
+template<class Check> void run(Check check) {
+    for (const auto& name : {std::string(), std::string("img-loader"), std::string("12345678901234567890"), std::string("abcdefghijklmnあ")}) {
+        OscReceiver worker(name);
+        const auto expected = name.empty() ? "OscReceiver" : name == "abcdefghijklmnあ" ? "abcdefghijklmn" : name.substr(0, 15);
+        int warnings = 0;
+        auto log = tc::getLogger().onLog.listen([&](tc::LogEventArgs& e) {
+            if (e.level == tc::LogLevel::Warning && e.message.find("Thread name truncated") != std::string::npos) ++warnings;
+        });
+        auto result = worker.result.get_future(); worker.startThread();
+        check(result.get() == expected && worker.getThreadName() == expected, "Thread name: native comm and recorded name");
+        worker.waitForThread();
+        check(warnings == (name.size() > 15 ? 1 : 0), "one warning per truncated naming call");
+    }
+    OscReceiver worker("initial"); worker.setThreadName("loader");
+    check(worker.getThreadName() == "loader", "set/getThreadName before start");
+    auto result = worker.result.get_future(); worker.startThread();
+    check(result.get() == "loader", "configured name applied by worker"); worker.waitForThread();
+    std::promise<std::string> raw; auto value = raw.get_future();
+    std::thread thread([&] { tc::setCurrentThreadName("osc-recv"); raw.set_value(comm()); });
+    check(value.get() == "osc-recv", "raw std::thread calling-thread name"); thread.join();
+    check(tc::internal::defaultThreadName("Thread") == "tc-thread", "stable empty/base default");
+}
+}
+#endif
+
 #if TC_PROFILER
 
 namespace trussc::internal { bool checkGuestProfileScope(const ProfileScope*); }
@@ -867,6 +908,261 @@ void callTrees() {
     check(readProfileToJson(0, false, 20, true, 2)["callTree"].is_array(), "live internal read includes optional callTree");
     check(Profile{}.sampleHz == 1000 && getProfile().sampleHz == 1000, "public and session defaults are 1000 Hz");
 }
+void threadSelection() {
+#if TC_TEST_LINUX_PROFILER || TC_TEST_MACH_PROFILER || TC_TEST_WIN_PROFILER
+    if (!isProfilingSupported()) return;
+    check(startProfiling(100, 10), "thread selection starts a run");
+    const double early = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    const auto a = registerProfileThread(71, 1, "worker-a");
+    const auto b = registerProfileThread(72, 1, "worker-b");
+    check(a != b && a > 0 && b > a, "positive distinct monotonic thread IDs");
+    check(registerProfileThread(71, 1, "worker-a-renamed") == a, "name refresh preserves identity");
+    const std::vector<ProfileFunction> functions{{"a-leaf", "synthetic", 0xa1}, {"a-root", "synthetic", 0xa2},
+        {"b-leaf", "synthetic", 0xb1}, {"b-root", "synthetic", 0xb2}};
+    auto append = [&](uint64_t thread, double time, std::vector<size_t> frames, bool dropped = false, bool truncated = false) {
+        ProfileCapturedSample sample;
+        sample.time = time; sample.frames = std::move(frames); sample.dropped = dropped; sample.truncated = truncated;
+        // The seam must strip even accidentally supplied main attribution.
+        sample.id = 99; sample.type = 0; sample.phase = ProfilePhase::Draw; sample.scoped = true;
+        appendProfileThreadSample(thread, std::move(sample), functions);
+    };
+    append(a, early, {0, 1}); append(b, early, {2, 3});
+    std::this_thread::sleep_for(std::chrono::milliseconds(60));
+    const double late = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    append(a, late, {0, 1}, false, true); append(a, late, {}, true); append(b, late, {2, 3});
+    const double beforeStop = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    stopProfiling();
+    const auto main = getProfile();
+    const auto explicitMain = getProfile(0, main.threads.front().id);
+    check(internal::profileToJson(main, true, 1000) == internal::profileToJson(explicitMain, true, 1000) &&
+        std::none_of(main.functions.begin(), main.functions.end(), [](const auto& f) { return f.module == "synthetic"; }),
+        "omitted thread preserves main snapshot");
+    const auto pa = getProfile(0, a), pb = getProfile(0, b);
+    check(pa.samples == 2 && pa.dropped == 1 && pa.truncated == 1 && pa.unattributed == 2 &&
+        pb.samples == 2 && pb.functions.front().name == "b-leaf" && pa.functions.front().name == "a-leaf",
+        "selected functions and quality counts belong to each worker");
+    check(pa.nodes.empty() && pa.classes.empty() && pa.edges.empty(), "worker has no main-only attribution");
+    const auto ta = profileCallTree(snapshotProfile(0, a), 1).dump();
+    const auto tb = profileCallTree(snapshotProfile(0, b), 1).dump();
+    check(ta.find("a-leaf") != std::string::npos && ta.find("b-leaf") == std::string::npos &&
+        tb.find("b-leaf") != std::string::npos && tb.find("a-leaf") == std::string::npos, "selected trees remain distinct");
+    // Anchor at stop, not at the later (potentially expensive Debug) aggregation.
+    const double tail = beforeStop - late + 0.02;
+    const auto recent = getProfile(tail, a);
+    check(recent.samples == 1 && recent.threads[1].samples == 1 && recent.threads[2].samples == 1 &&
+        pa.threads[1].samples == 2 && pa.threads[2].samples == 2, "per-thread counts follow trailing request window");
+    const auto reused = registerProfileThread(71, 2, "new-incarnation");
+    check(reused > b && getProfile(0, a).samples == 2 && getProfile(0, reused).samples == 0,
+        "native ID reuse gets new identity while exited row remains selectable");
+    resetProfiling();
+    const auto cleared = getProfile(0, a);
+    check(cleared.samples == 0 && cleared.threads.size() == 4 && cleared.threads[1].id == a &&
+        std::all_of(cleared.threads.begin(), cleared.threads.end(), [](const auto& t) { return t.samples == 0; }),
+        "reset keeps thread identities and clears all counts");
+    bool threw = false;
+    try { (void)getProfile(0, UINT64_MAX); } catch (const std::invalid_argument&) { threw = true; }
+    check(threw, "unknown explicit thread throws invalid_argument");
+    check(startProfiling(100, 10), "restart creates a new run");
+    threw = false;
+    try { (void)getProfile(0, a); } catch (const std::invalid_argument&) { threw = true; }
+    check(threw && isProfiling() && getProfile().threads.front().id > reused, "stale selection throws without stopping new run");
+    stopProfiling();
+    check(getProfile().threads.size() == 1 && getProfile().threads.front().main, "production captures only main and excludes sampler");
+    check(startProfiling(100, 0.03), "short retention run starts");
+    const auto shortLived = registerProfileThread(73, 1, "exited");
+    const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    append(shortLived, now, {0, 1});
+    const auto mainId = getProfile().threads.front().id;
+    resetProfiling();
+    check(getProfile().threads.front().id == mainId && getProfile(0, shortLived).samples == 0 && isProfiling(),
+        "running reset keeps identities and clears worker counts");
+    const double afterReset = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    append(shortLived, afterReset, {0, 1});
+    std::this_thread::sleep_for(std::chrono::milliseconds(60));
+    const auto expired = getProfile(0, shortLived);
+    check(expired.samples == 0 && expired.functions.empty() && expired.threads.size() == 2 && expired.threads[1].id == shortLived && expired.threads[1].entry.empty(),
+        "expiry clears samples and stacks while retaining exited thread row");
+    stopProfiling();
+#endif
+}
+
+void threadEntryReadCost() {
+#if TC_TEST_LINUX_PROFILER
+    if (!std::getenv("TC_THREAD_ENTRY_BENCH")) return;
+    using namespace internal;
+    for (size_t perThread : {1000u, 10000u}) {
+        startProfiling(1, 60);
+        const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        const std::vector<ProfileFunction> symbols{{"leaf", "fixture", 1}, {"Worker::run()", "fixture", 2}, {"start_thread", "fixture", 3}};
+        for (size_t t = 0; t < 16; ++t) {
+            const auto id = registerProfileThread(9000 + t, 1, "");
+            for (size_t i = 0; i < perThread; ++i) {
+                ProfileCapturedSample sample; sample.time = now; sample.frames = {0, 1, 2};
+                appendProfileThreadSample(id, std::move(sample), symbols);
+            }
+        }
+        stopProfiling();
+        double copyUs = 0, computeUs = 0;
+        for (int i = 0; i < 31; ++i) {
+            const auto begin = std::chrono::steady_clock::now();
+            auto snapshot = snapshotProfile(0);
+            const auto copied = std::chrono::steady_clock::now();
+            const auto profile = aggregateProfile(snapshot);
+            const auto end = std::chrono::steady_clock::now();
+            if (i) {
+                copyUs += std::chrono::duration<double, std::micro>(copied - begin).count();
+                computeUs += std::chrono::duration<double, std::micro>(end - copied).count();
+            }
+            if (i == 0) check(profile.threads[1].entry == "Worker::run()", "synthetic stored runtime roots resolve through read snapshot");
+        }
+        std::printf("ENTRY_READ threads=16 samples_per_thread=%zu depth=3 reads=30 snapshot_us=%.3f compute_us=%.3f total_us=%.3f\n",
+            perThread, copyUs / 30, computeUs / 30, (copyUs + computeUs) / 30);
+    }
+    resetProfiling();
+#endif
+}
+
+// Opt in separately: the review shape stresses distinct deep paths, not sample count alone.
+void threadEntryDeepReadCost() {
+#if TC_TEST_LINUX_PROFILER
+    if (!std::getenv("TC_THREAD_ENTRY_DEEP_BENCH")) return;
+    using namespace internal;
+    startProfiling(1, 60);
+    const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    stopProfiling();
+    std::vector<ProfileFunction> symbols;
+    for (size_t i = 0; i < 64; ++i) {
+        auto name = "EntryBench::function" + std::to_string(i) + "(std::string const&, std::vector<unsigned long>)";
+        name.resize(69, ' ');
+        symbols.push_back({name, "fixture", i + 1});
+    }
+    for (size_t t = 0; t < 8; ++t) {
+        const auto id = registerProfileThread(19000 + t, 1, "");
+        for (size_t i = 0; i < 60000; ++i) {
+            const size_t path = i % 4096;
+            ProfileCapturedSample sample; sample.time = now;
+            sample.frames = {path % 64, path / 64, t};
+            for (size_t depth = 3; depth < 32; ++depth) sample.frames.push_back((path + depth) % 64);
+            appendProfileThreadSample(id, std::move(sample), symbols);
+        }
+    }
+    double copyUs = 0, computeUs = 0;
+    for (int i = 0; i < 6; ++i) {
+        const auto begin = std::chrono::steady_clock::now();
+        auto snapshot = snapshotProfile(0);
+        const auto copied = std::chrono::steady_clock::now();
+        const auto profile = aggregateProfile(snapshot);
+        const auto end = std::chrono::steady_clock::now();
+        if (i) {
+            copyUs += std::chrono::duration<double, std::micro>(copied - begin).count();
+            computeUs += std::chrono::duration<double, std::micro>(end - copied).count();
+        }
+        if (!i) check(profile.threads.size() == 9 && profile.threads[1].samples == 60000 && !profile.threads[1].entry.empty(),
+            "deep entry benchmark retains all thread samples and entries");
+    }
+    std::printf("ENTRY_DEEP_READ threads=8 samples_per_thread=60000 paths_per_thread=4096 depth=32 names=64 name_bytes=69 reads=5 snapshot_us=%.3f compute_us=%.3f total_us=%.3f\n",
+        copyUs / 5, computeUs / 5, (copyUs + computeUs) / 5);
+    resetProfiling();
+#endif
+}
+
+void threadEntries() {
+    using namespace internal;
+#if TC_TEST_LINUX_PROFILER
+    check(startProfiling(1, 60), "entry fixture starts");
+    const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    stopProfiling();
+    const auto a = registerProfileThread(8100, 1, "");
+    const auto b = registerProfileThread(8101, 1, "");
+    const std::vector<ProfileFunction> symbols{{"leaf", "app", 1}, {"Worker::run()", "app", 2},
+        {"std::__invoke<void>()", "runtime", 3}, {"std::thread::_State_impl<X>::_M_run()", "runtime", 4},
+        {"start_thread", "runtime", 5}, {"thread_start", "runtime", 6}, {"Alpha::run()", "app", 7},
+        {"trussc::Thread::startThread()::{lambda()#1}::operator()()", "runtime", 8}, {"_pthread_start", "runtime", 9},
+        {"[unresolved]", "", 0}, {"_start", "runtime", 10}};
+    auto append = [&](uint64_t id, std::vector<size_t> frames) {
+        ProfileCapturedSample sample; sample.time = now; sample.frames = std::move(frames);
+        appendProfileThreadSample(id, std::move(sample), symbols);
+    };
+    append(a, {0, 1, 2, 3, 4, 5}); append(a, {0, 1, 2, 3, 4, 5}); append(a, {0, 6, 7, 8});
+    append(b, {0, 6, 7, 8}); append(b, {0, 6, 7, 8}); append(b, {0, 1, 2, 3, 4, 5});
+    auto snapshot = snapshotProfile(0);
+    auto profile = aggregateProfile(snapshot);
+    check(profile.threads[1].entry == "Worker::run()" && profile.threads[2].entry == "Alpha::run()",
+        "per-thread live stack counts choose entries independently despite shared interner references");
+    append(a, {0, 6, 7, 8});
+    check(getProfile().threads[1].entry == "Alpha::run()", "entry ties use lexical symbol order");
+    check(getProfile(std::numeric_limits<double>::min()).threads[1].samples == 0 &&
+        getProfile(std::numeric_limits<double>::min()).threads[1].entry == "Alpha::run()",
+        "entry label uses retained window even when the requested sub-window has no samples");
+    const auto c = registerProfileThread(8102, 1, "");
+    append(c, {0, 9, 10});
+    check(getProfile(0, c).threads.back().entry == "leaf", "stored unresolved and CRT roots cannot override an application symbol");
+    const auto d = registerProfileThread(8103, 1, "");
+    append(d, {9});
+    check(getProfile(0, d).threads.back().entry.empty(), "stored unresolved-only stack has no entry");
+    resetProfiling();
+    check(getProfile().threads[1].entry.empty() && aggregateProfile(snapshot).threads[1].entry == "Worker::run()",
+        "reset clears live stack counts while detached snapshots retain their own symbol names");
+#endif
+    // Exercise resolver provenance, including a fallback whose text looks like a real symbol.
+    const auto fallback = nameProfileFunction(0x1000, "libc.so.6", 0x1000, "", 0, false);
+    const auto namedLikeFallback = nameProfileFunction(0x1000, "app", 0x1000, "libc.so.6+0x0", 0x1000, false);
+    check(!fallback.knownSymbol && namedLikeFallback.knownSymbol &&
+        !profileEntrySymbol(fallback, fallback.knownSymbol) && profileEntrySymbol(namedLikeFallback, namedLikeFallback.knownSymbol),
+        "module-offset eligibility uses resolver provenance rather than guessing from label text");
+    ProfileSymbols resolved;
+    resolved.function(0x1000, false, [&](uintptr_t) { return fallback; });
+    resolved.function(0x2000, false, [&](uintptr_t) { return namedLikeFallback; });
+    check(!resolved.entrySymbols[0] && resolved.entrySymbols[1],
+        "symbol cache preserves known-symbol provenance when preparing immutable entry names");
+    auto entryFor = [&](std::vector<ProfileResolvedFunction> frames) {
+        ProfileReadSnapshot input;
+        input.profile.threads.push_back({1, "", 1, false, {}});
+        ProfileEntryCount entry; entry.samples = 1;
+        for (auto frame = frames.rbegin(); frame != frames.rend(); ++frame) {
+            if (auto name = profileEntrySymbol(*frame, frame->knownSymbol)) {
+                entry.function = 0; input.entrySymbols.push_back(std::move(name)); break;
+            }
+        }
+        input.threadEntries.push_back({{entry}});
+        return aggregateProfile(input).threads[0].entry;
+    };
+    for (const auto* root : {"[unresolved]", "[stub] app_fn", "_start", "__libc_start_main", "__libc_start_call_main",
+            "mainCRTStartup", "WinMainCRTStartup", "__scrt_common_main_seh", "invoke_main", "start"}) {
+        check(entryFor({ProfileFunction{"app_fn", "app", 1}, ProfileFunction{root, "runtime", 2}}) == "app_fn",
+            "unknown, stub and platform CRT startup roots do not override app_fn");
+    }
+    check(entryFor({ProfileFunction{"app_fn", "app", 1}, fallback}) == "app_fn", "app_fn wins over module-offset fallback");
+    check(entryFor({ProfileFunction{"[unresolved]", "", 0}}).empty() && entryFor({fallback}).empty(),
+        "unknown-only stacks have empty entries");
+    check(entryFor({ProfileFunction{"my_start_thread_app", "app", 1}}) == "my_start_thread_app",
+        "application symbols merely containing runtime words remain eligible");
+}
+
+void coreThreadNames() {
+#if TC_TEST_LINUX_PROFILER
+    auto comm = [] {
+        std::ifstream file("/proc/self/task/" + std::to_string(syscall(SYS_gettid)) + "/comm");
+        std::string name; std::getline(file, name); return name;
+    };
+    struct Worker : Thread {
+        std::function<std::string()> readName;
+        std::promise<std::string> name;
+        void threadedFunction() override { name.set_value(readName()); }
+    } worker;
+    worker.readName = comm;
+    auto result = worker.name.get_future(); worker.startThread();
+    check(result.get() == "Worker", "tc::Thread native Linux comm name");
+    worker.waitForThread();
+    std::promise<std::string> schedulerName;
+    auto scheduled = schedulerName.get_future();
+    const auto owner = internal::AsyncScheduler::newOwner();
+    internal::AsyncScheduler::get().after(owner, 0, [&] { schedulerName.set_value(comm()); });
+    check(scheduled.get() == "tc-scheduler", "scheduler native Linux comm name");
+    internal::AsyncScheduler::get().cancelOwner(owner);
+#endif
+}
+
 void mcpTool() {
     const auto previous = mcp::getToolLevel();
     auto call = [](const Json& args) {
@@ -1958,6 +2254,9 @@ void linuxCapture() {
     check(!profile.nodes.empty() && profile.nodes[0].id == 123 &&
         profile.nodes[0].byPhase[static_cast<size_t>(ProfilePhase::Update)] > 0,
         "Linux capture copies scope ID, RTTI and phase");
+    check(!profile.threads.empty() && !profile.threads[0].entry.empty() && profile.threads[0].entry != "_start" &&
+        profile.threads[0].entry != "__libc_start_main" && profile.threads[0].entry != "__libc_start_call_main",
+        "real busy-main capture chooses a known application entry rather than CRT startup");
     check(getProfileStats().suspends > 0, "Linux capture updates shared diagnostics");
     elfReadOnSampler.store(false); elfReadStoreAvailable.store(false);
     profileElfBeforeReadForTest.store(observeColdElfRead);
@@ -2259,6 +2558,14 @@ TC_CORE_TEST_MAIN() {
     callEdges();
     callTrees();
     mcpTool();
+    threadSelection();
+    coreThreadNames();
+#if defined(__linux__)
+    naming_fixture::run(check);
+#endif
+    threadEntries();
+    threadEntryReadCost();
+    threadEntryDeepReadCost();
     cachingAndOrder();
     phaseCounters();
     expiry();
@@ -2307,6 +2614,9 @@ TC_CORE_TEST_MAIN() {
         std::printf("%s: %s\n", ok ? "PASS" : "FAIL", name);
         failures += !ok;
     };
+#if defined(__linux__)
+    naming_fixture::run(check);
+#endif
     check(!isProfilingSupported(), "compiled-out build is unsupported");
     check(!startProfiling() && !startProfiling(200, 10), "compiled-out start returns false repeatedly");
     stopProfiling(); resetProfiling(); stopProfiling();
