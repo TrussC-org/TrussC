@@ -306,7 +306,7 @@ for (const auto& e : tc::getProfile().edges)
 | Update | App and Node updates. |
 | Draw | App and Node drawing, including onRender listeners. |
 | Submit | Final rendering flush, pass end and sg_commit. |
-| Present | Swapchain acquisition, GL swap or D3D11 Present, and screenshot readback. |
+| Present | Waiting for the display to give or take a buffer: swapchain acquire, swapchain pass begin, swap/Present, and screenshot readback. Wait placement depends on the backend and driver. |
 | Idle | Waiting in the OS loop after afterFrame and screenshot draining. |
 | Cleanup | App exit and Node cleanup. |
 

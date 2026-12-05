@@ -45,6 +45,10 @@ static __attribute__((noinline)) uint64_t tcProfilerLinuxBusy(uint64_t value) {
 #define TC_TEST_LINUX_PROFILER 0
 #endif
 
+#if TC_TEST_LINUX_PROFILER || TC_TEST_MACH_PROFILER
+#include "../fixtures/reloadHost.h"
+#endif
+
 namespace {
 using namespace tc;
 using namespace tc::internal;
@@ -1103,6 +1107,69 @@ void eventCapture() {
     clearProfileIdle();
     shutdownRuntime(); endFrameworkLifetime();
 }
+// Abort the fake acquire before touching graphics: the production beginPass
+// entry and its scope still run, and the real sampler observes the blocked begin.
+struct FakePassComplete {};
+void swapchainBeginCapture() {
+    beginRuntimeRun(); beginFrameworkLifetime();
+    auto window = std::make_shared<Window>();
+    WindowRequestAccess::bindForTests(*window, 314);
+    retainRuntimeWindow(window);
+    window->setApp<EventApp>();
+    applyPendingAppForTests(*window);
+    auto app = std::static_pointer_cast<EventApp>(window->getApp());
+    auto& context = WindowRequestAccess::context(*window);
+    context.acquireSwapchainUser = app.get();
+    context.acquireSwapchain = [](void* user) -> sg_swapchain {
+        checkDispatchScope(*static_cast<App*>(user), ProfilePhase::Present);
+        eventBusy();
+        throw FakePassComplete{};
+    };
+    const bool started = startProfiling(1000, 10);
+    check(started, "headless swapchain begin capture starts");
+    if (started) {
+        WindowEntryScope entry(*window, false);
+        EntryStackGuard draw(AppEntry::Draw);
+        auto& target = context.swapchainTarget;
+        auto* previousTarget = context.currentTarget;
+        context.currentTarget = &target;
+        const Node& child = *app->child;
+        ProfileScope node(child.getInstanceId(), &typeid(child), ProfilePhase::Draw);
+        try { target.beginPass(TargetPassStart::Initial); }
+        catch (const FakePassComplete&) {}
+        check(currentProfileScope().load() == &node,
+              "swapchain begin restores the calling Node Draw scope after unwinding");
+        // Transfer targets are offscreen and expose a begin callback without a GPU.
+        RenderTarget offscreen;
+        offscreen.passKind = TargetPassKind::Transfer;
+        offscreen.owner = app->child.get();
+        offscreen.beginTransfer = [](void* user) {
+            checkDispatchScope(*static_cast<Node*>(user), ProfilePhase::Draw);
+            eventBusy();
+        };
+        context.currentTarget = &offscreen;
+        offscreen.beginPass(TargetPassStart::Initial);
+        context.currentTarget = previousTarget;
+    }
+    stopProfiling();
+    if (started) {
+        const auto profile = getProfile();
+        auto count = [&](uint64_t id, ProfilePhase phase) {
+            for (const auto& node : profile.nodes)
+                if (node.id == id) return node.byPhase[static_cast<size_t>(phase)];
+            return uint64_t{0};
+        };
+        check(count(app->getInstanceId(), ProfilePhase::Present) > 0 &&
+              count(app->child->getInstanceId(), ProfilePhase::Present) == 0,
+              "blocked swapchain begin under Node Draw samples the App as Present");
+        check(count(app->child->getInstanceId(), ProfilePhase::Draw) > 0,
+              "offscreen pass begin retains Node Draw samples");
+    }
+    context.acquireSwapchain = nullptr;
+    context.acquireSwapchainUser = nullptr;
+    clearProfileIdle();
+    shutdownRuntime(); endFrameworkLifetime();
+}
 struct HeadlessIdleApp : App {};
 void headlessIdleCapture() {
     beginRuntimeRun(); beginFrameworkLifetime();
@@ -1153,6 +1220,55 @@ void headlessIdleCapture() {
     headless::active = previousHeadless;
     endFrameworkLifetime();
 }
+
+// Drive the real host poll/build-wait entry without a display or a compiler.
+void reloadWaitCapture() {
+    namespace fs = std::filesystem;
+    beginRuntimeRun(); beginFrameworkLifetime();
+    auto app = makeConstructedApp<HeadlessIdleApp>();
+    hot_reload::Host host;
+    host.guest.app = app;
+    host.initialized = true;
+    const auto directory = fs::temp_directory_path() /
+        ("tc-profile-reload-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::create_directories(directory);
+    const auto command = directory / "mock-cmake";
+    // A failed build retains the App and avoids needing a graphics backend.
+    std::ofstream(command) << "#!/bin/sh\nsleep 0.15\nexit 1\n";
+    fs::permissions(command, fs::perms::owner_all);
+    std::ofstream(directory / "CMakeCache.txt") << "CMAKE_COMMAND:INTERNAL=" << command.string() << '\n';
+    host.buildDir = directory.string();
+    host.coreLibPath = (directory / "missing-core").string();
+    bool published = false;
+    auto listener = getLogger().onLog.listen([&](LogEventArgs& e) {
+        if (e.message.find("Rebuilding guest...") == std::string::npos) return;
+        const auto* scope = profileScopeSlot.load();
+        const App& node = *app;
+        published = scope && scope->instanceId == node.getInstanceId() &&
+            scope->type == &typeid(node) && scope->phase == ProfilePhase::Event;
+    });
+    static hot_reload::Host* polling = nullptr;
+    polling = &host;
+    const bool started = startProfiling(1000, 10);
+    check(started, "hot-reload wait capture starts");
+    host.reload();
+    setHostReloadPoll(+[] { polling->poll(); });
+    beforeHostTurn();
+    check(published && profileScopeSlot.load() == nullptr,
+          "reload entry publishes outgoing App/Event and restores the caller scope");
+    afterHostTurn();
+    setHostReloadPoll(nullptr); polling = nullptr;
+    stopProfiling();
+    bool sampled = false;
+    for (const auto& node : getProfile().nodes)
+        sampled |= node.id == app->getInstanceId() && node.byPhase[static_cast<size_t>(ProfilePhase::Event)] > 0;
+    check(sampled && host.getApp() == app.get() && host.reloadCount == 0,
+          "real host build wait samples carry App/Event and failed build retains App");
+    clearProfileIdle();
+    fs::remove_all(directory);
+    shutdownRuntime(); endFrameworkLifetime();
+}
+
 #endif
 
 #if TC_TEST_LINUX_PROFILER
@@ -1599,6 +1715,8 @@ TC_CORE_TEST_MAIN() {
 #if TC_TEST_LINUX_PROFILER || TC_TEST_MACH_PROFILER
     eventCapture();
     headlessIdleCapture();
+    swapchainBeginCapture();
+    reloadWaitCapture();
 #endif
 #if TC_TEST_LINUX_PROFILER
     elfFrameHeader();

@@ -933,6 +933,12 @@ void RenderTarget::beginPass(TargetPassStart reason) {
     auto& window = currentWindowContext();
     assert(window.currentTarget == this && !inPass);
     if (passKind == TargetPassKind::Swapchain && !admitRootSwapchainPass()) return;
+#if TC_PROFILER
+    // Drivers may throttle at acquire or sg_begin_pass, whichever opens the buffer.
+    std::optional<ProfileScope> profile;
+    if (passKind == TargetPassKind::Swapchain)
+        profile.emplace(profileAppOwner(), ProfilePhase::Present);
+#endif
     if (frameEpoch != window.renderEpoch) {
         frameEpoch = window.renderEpoch;
         passStartedThisFrame = false;
