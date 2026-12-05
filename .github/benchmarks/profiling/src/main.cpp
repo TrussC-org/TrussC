@@ -76,6 +76,7 @@ struct tcApp : App {
             << " max_suspend_ns=" << stats.maxSuspendNs
             << " retained_sample_bytes=" << stats.retainedSampleBytes
             << " symbol_bytes=" << stats.symbolBytes
+            << " max_stack_copy_bytes=" << stats.maxStackCopyBytes
             << " bytes_per_sample=" << (stats.retainedSamples ? static_cast<double>(stats.retainedSampleBytes) / stats.retainedSamples : 0)
             << classes;
     }

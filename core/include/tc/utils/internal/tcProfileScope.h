@@ -9,9 +9,11 @@ struct ProfileScope;
 std::atomic<const ProfileScope*>& currentProfileScope() noexcept;
 extern constinit std::atomic<const ProfileScope*> profileScopeSlot;
 inline std::atomic<const ProfileScope*>& inlineProfileScope() noexcept {
-#if defined(TC_HOT_RELOAD_GUEST) || defined(_WIN32)
+#if defined(TC_HOT_RELOAD_GUEST) || defined(TC_PROFILE_SCOPE_CALL)
     // Windows guests must reach host data through a function. Static addons linked
-    // into a Windows guest DLL lack the guest define and would import the slot as code.
+    // into a Windows guest DLL lack the guest define and would import the slot as
+    // code, so hot-reload Windows builds set TC_PROFILE_SCOPE_CALL on TrussC's
+    // public definitions. Plain Windows apps keep the inline slot.
     return currentProfileScope();
 #else
     return profileScopeSlot;

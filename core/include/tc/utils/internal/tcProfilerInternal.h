@@ -48,6 +48,17 @@ bool profileStackContains(uintptr_t address, size_t bytes, uintptr_t begin, uint
 struct ProfileCodeRange { uintptr_t begin, end; };
 void walkProfileStack(ProfileStack& stack, uintptr_t fp, uintptr_t begin, uintptr_t end,
     uintptr_t lr = 0, std::span<const ProfileCodeRange> executable = {}) noexcept;
+#if defined(_WIN32) && defined(_MSC_VER) && defined(_M_X64) && !defined(_M_ARM64EC)
+// Zeroed bytes after the copied stack; a corrupt unwind reads zeros, not other heap.
+inline constexpr size_t winProfileCopySlack = 64 * 1024;
+// Windows x64: unwinds a copy of the stack [originalRsp, originalRsp + bytes)
+// with RtlVirtualUnwind. context points to a CONTEXT captured at originalRsp;
+// stack-pointing registers and copied words are rewritten into the copy first,
+// so the unwinder never reads the live stack. The leaf PC must already be in
+// stack.addresses[0]. Call only while the source thread is running normally.
+void unwindProfileStackCopy(ProfileStack& stack, const void* context, uint8_t* copy,
+    size_t bytes, uintptr_t originalRsp) noexcept;
+#endif
 // Empty means missing/rejected. Validate the file range before touching bytes.
 std::vector<uintptr_t> parseProfileFunctionStarts(std::span<const uint8_t> linkedit,
     uint64_t fileOffset, uint64_t dataOffset, uint64_t dataSize,
@@ -182,6 +193,7 @@ void storeProfileSample(std::deque<ProfileSample>& samples, ProfileStacks& stack
 struct ProfileStats {
     uint64_t suspends = 0, totalSuspendNs = 0, maxSuspendNs = 0;
     size_t retainedSampleBytes = 0, symbolBytes = 0, retainedSamples = 0;
+    size_t maxStackCopyBytes = 0; // Windows: largest stack copy taken while suspended.
 };
 // Sample objects + unique entry objects/frame capacities + hash bucket capacity.
 // Excludes deque block slack and implementation-specific node/allocator overhead.
