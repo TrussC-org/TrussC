@@ -1144,13 +1144,12 @@ void eventCapture() {
         // Production host-turn boundary, then a real OS wait, with no display.
         app->heavy = false;
         startProfiling(1000, 10);
-        const bool previousHeadless = headless::active;
-        headless::active = true;
+        // A zero-sized framebuffer gates drawing without a graphics context.
+        context.fbWidth = context.fbHeight = 0;
         {
             HostTurnScope host;
             enterWindowTick(*window, {313}, std::chrono::steady_clock::now(), 0.016, nullptr);
         }
-        headless::active = previousHeadless;
         const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(150);
         while (std::chrono::steady_clock::now() < until)
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
