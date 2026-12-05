@@ -16,6 +16,7 @@
 // =============================================================================
 
 #include <TrussC.h>
+#include "tc/utils/tcThreadName.h"
 #include <deque>
 #include <mutex>
 #include <thread>
@@ -752,6 +753,8 @@ public:
         try {
             credit = std::make_shared<Credit>();
             return pool_.enqueue([fn = std::move(fn), credit] {
+                thread_local const bool named = [] { trussc::setCurrentThreadName("mcp-worker"); return true; }();
+                (void)named;
                 fn();
             });
         } catch (...) {
@@ -1079,6 +1082,7 @@ void startHttpServerImpl(int port, const std::string& host,
     internal::getHttpPort().store(actualPort);
     httpListenerConfig() = {port, host, opener};
     internal::getHttpThread() = std::make_unique<std::thread>([]() {
+        trussc::setCurrentThreadName("mcp-http");
         internal::getHttpServer()->listen_after_bind();
     });
     svr->wait_until_ready();
