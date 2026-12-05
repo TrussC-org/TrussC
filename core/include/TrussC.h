@@ -118,6 +118,7 @@
 
 // TrussC file dialogs
 #include "tc/utils/tcFileDialog.h"
+#include "tc/utils/tcBrowser.h"
 
 // TrussC JSON/XML
 #include "tc/utils/tcJson.h"
@@ -2519,7 +2520,7 @@ namespace internal { void pumpAudioDiagnostics(); }
 // the launcher's cleanup below can detach the App's audio hooks (#256).
 class App;
 namespace internal {
-inline void detachAppAudio(App& app);
+void detachAppAudio(App& app);
 }
 
 namespace internal {
@@ -2542,6 +2543,10 @@ namespace internal {
     // Host launcher state; survives cleanup so runApp can report a failed start.
     bool& appSetupCalled();   // defined in tcGlobal.cpp (one copy for host and hot-reload guest)
 
+    #ifdef __ANDROID__
+    void copyAndroidDataAssets();
+    #endif
+
     inline void _setup_cb_impl() {
         installWindowExitSignals();
         // Record the main thread id while we are guaranteed to be on it.
@@ -2551,6 +2556,9 @@ namespace internal {
 
         // TRUSSC_LOG_FILE was opened before sapp_run() (openEnvLogFile above).
 
+        #ifdef __ANDROID__
+        copyAndroidDataAssets();
+        #endif
         refreshSelectedWindowMetadata();
         setup();
         appSetupCalled() = true;

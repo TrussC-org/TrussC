@@ -215,6 +215,16 @@ jobs:
         shell: bash
         run: python3 .github/scripts/check_build_warnings.py "$RUNNER_TEMP/daily_tools_native.log"
 
+      # sccache can't cache /Yc or /Yu, and the example, addon and core test
+      # steps build core once per project. Set after trusscli so its build is unchanged.
+      - name: Disable precompiled headers (sccache)
+        if: matrix.launcher == 'sccache'
+        shell: bash
+        run: |
+          tc_tmp="$(cygpath -m "$RUNNER_TEMP")"
+          echo 'set(CMAKE_DISABLE_PRECOMPILE_HEADERS ON CACHE BOOL "" FORCE)' > "$tc_tmp/daily-no-pch.cmake"
+          echo "CMAKE_TOOLCHAIN_FILE=$tc_tmp/daily-no-pch.cmake" >> "$GITHUB_ENV"
+
       - name: Build every example
         id: daily_examples_native
         env:

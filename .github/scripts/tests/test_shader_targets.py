@@ -1,5 +1,7 @@
 """Offline shader target contract checks (#820)."""
 from pathlib import Path
+import os
+import itertools
 import re
 import shutil
 import subprocess
@@ -82,6 +84,133 @@ trussc_compile_shaders(fixture "${CMAKE_CURRENT_SOURCE_DIR}/src")
                 self.assertEqual(build('vk'), updated)
                 configure('gl')
                 self.assertEqual(build('gl'), updated)
+
+    @unittest.skipIf(sys.platform == 'win32', 'requires Unix Makefiles/Ninja with a Unix compiler')
+    def test_unchanged_shared_header_does_not_recompile_consumers(self):
+        # Exercise the real helper/compiler, including recovery of a deleted
+        # header. A stamp-only OUTPUT would miss that recovery with Makefiles.
+        for generator, separate_output in itertools.product(('Unix Makefiles', 'Ninja'), (False, True)):
+            if not shutil.which('make' if generator == 'Unix Makefiles' else 'ninja'):
+                continue
+            with self.subTest(generator=generator, separate_output=separate_output), probe_directory('tc reuse ') as temporary:
+                project = Path(temporary)
+                core = project / 'core'
+                shaders = core / 'shaders'
+                shaders.mkdir(parents=True)
+                shader = shaders / 'probe.glsl'
+                output = core / 'include' if separate_output else shaders
+                output_option = ' OUTPUT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/include"' if separate_output else ''
+                shutil.copyfile(ROOT / 'core/tests/hotReloadLifecycle/src/shaders/reloadProbe.glsl', shader)
+                (core / 'consumer.cpp').write_text(
+                    '#include "sokol_gfx.h"\n#include "probe.glsl.h"\n'
+                    'int fixture() { return 42; }\n', encoding='utf-8')
+                (core / 'CMakeLists.txt').write_text(f'''
+include([==[{ROOT.as_posix()}/core/cmake/trussc_shaders.cmake]==])
+trussc_compile_shaders(fixture "${{CMAKE_CURRENT_SOURCE_DIR}}/shaders"{output_option})
+add_library(consumer STATIC consumer.cpp)
+target_include_directories(consumer PRIVATE [==[{ROOT.as_posix()}/core/include/sokol]==])
+target_compile_definitions(consumer PRIVATE SOKOL_GLCORE)
+target_link_libraries(consumer PRIVATE fixture_shaders)
+''', encoding='utf-8')
+                def build(directory, configure=True):
+                    # Explicitly hand shared Make rules back to this app, as
+                    # trussc_app's ownership guard does in production.
+                    if configure:
+                        run_build(['cmake', '-S', str(directory.parent), '-B', str(directory)],
+                                  check=True, text=True, echo=False)
+                    return run_build(['cmake', '--build', str(directory), '--config', 'Release'],
+                                     check=True, text=True, echo=False).stdout
+
+                apps = (project / 'first', project / 'nested/second')
+                first, second = (app / 'build' for app in apps)
+                shared = project / 'shared' if generator == 'Unix Makefiles' else first / 'core'
+                core_binary = str(shared) if generator == 'Unix Makefiles' else '${CMAKE_BINARY_DIR}/core'
+                header = output / 'probe.glsl.h'
+                object_file = None
+                for app, directory in zip(apps, (first, second)):
+                    app.mkdir(parents=True)
+                    (app / 'CMakeLists.txt').write_text(f'''
+cmake_minimum_required(VERSION 3.20)
+project(shader_reuse CXX)
+add_subdirectory([==[{core.as_posix()}]==] "{core_binary}")
+''', encoding='utf-8')
+                    run_build(['cmake', '-S', str(app), '-B', str(directory), '-G', generator],
+                              check=True, text=True, echo=False)
+                    if object_file:
+                        # Rewriting shared rules must not delete their source-tree header.
+                        self.assertEqual(header.read_bytes(), contents)
+                        self.assertEqual(header.stat().st_mtime_ns, header_mtime)
+                    build(directory, configure=False)
+                    if object_file:
+                        self.assertEqual(header.stat().st_mtime_ns, header_mtime)
+                        self.assertEqual(object_file.stat().st_mtime_ns, object_mtime)
+                    else:
+                        objects = list(shared.rglob('consumer.cpp.o'))
+                        self.assertEqual(len(objects), 1)
+                        object_file = objects[0]
+                        object_mtime = object_file.stat().st_mtime_ns
+                        contents = header.read_bytes()
+                        header_mtime = header.stat().st_mtime_ns
+
+                # Make the header deterministically older than its inputs, then
+                # edit only a comment to force generation with identical output.
+                epoch = 1600000000000000000
+                os.utime(header, ns=(epoch, epoch))
+                shader.write_text(shader.read_text(encoding='utf-8') + '\n// Reuse probe.\n', encoding='utf-8')
+                self.assertIn('Compiling shader:', build(first))
+                self.assertEqual(header.stat().st_mtime_ns, epoch)
+                self.assertEqual(header.read_bytes(), contents)
+                self.assertEqual(object_file.stat().st_mtime_ns, object_mtime)
+                self.assertNotIn('Compiling shader:', build(first, configure=False))
+                build(second)
+                self.assertEqual(header.stat().st_mtime_ns, epoch)
+                self.assertEqual(object_file.stat().st_mtime_ns, object_mtime)
+
+                # A real shader edit must regenerate and recompile in the same build.
+                shader.write_text(shader.read_text(encoding='utf-8').replace(
+                    'gl_Position = position;', 'gl_Position = position * 0.5;'), encoding='utf-8')
+                build(first)
+                self.assertNotEqual(header.read_bytes(), contents)
+                self.assertNotEqual(object_file.stat().st_mtime_ns, object_mtime)
+                changed = header.read_bytes()
+                header.unlink()
+                build(first, configure=False)
+                self.assertEqual(header.read_bytes(), changed)
+
+    def test_core_mp_is_private_and_visual_studio_only(self):
+        source = (ROOT / 'core/CMakeLists.txt').read_text(encoding='utf-8')
+        block = source[source.index('# VS compiles a project'):
+                       source.index('# Highway remains private')]
+        for msvc, generator in itertools.product((False, True), ('Ninja', 'Visual Studio 18 2026')):
+            with self.subTest(msvc=msvc, generator=generator), probe_directory('tc mp ') as temporary:
+                project = Path(temporary)
+                (project / 'probe.cpp').write_text('int probe() { return 42; }\n', encoding='utf-8')
+                (project / 'pch.h').write_text('#pragma once\n', encoding='utf-8')
+                (project / 'CMakeLists.txt').write_text(f'''
+cmake_minimum_required(VERSION 3.20)
+project(core_mp CXX)
+add_library(TrussC STATIC probe.cpp)
+target_compile_options(TrussC PRIVATE /utf-8)
+target_precompile_headers(TrussC PRIVATE pch.h)
+set(saved_generator "${{CMAKE_GENERATOR}}")
+set(saved_msvc "${{MSVC}}")
+set(MSVC {'TRUE' if msvc else 'FALSE'})
+set(CMAKE_GENERATOR "{generator}")
+{block}
+set(CMAKE_GENERATOR "${{saved_generator}}")
+set(MSVC "${{saved_msvc}}")
+get_target_property(options TrussC COMPILE_OPTIONS)
+get_target_property(interface_options TrussC INTERFACE_COMPILE_OPTIONS)
+get_target_property(pch TrussC PRECOMPILE_HEADERS)
+file(WRITE "${{CMAKE_BINARY_DIR}}/properties" "${{options}}\\n${{interface_options}}\\n${{pch}}\\n")
+''', encoding='utf-8')
+                run_build(['cmake', '-S', str(project), '-B', str(project / 'build')],
+                          check=True, text=True, echo=False)
+                options, public_options, pch = (project / 'build/properties').read_text(encoding='utf-8').splitlines()
+                expected = ['/utf-8'] + (['/MP'] if msvc and 'Visual Studio' in generator else [])
+                self.assertEqual(options.split(';'), expected)
+                self.assertEqual(public_options, 'interface_options-NOTFOUND')
+                self.assertEqual(pch, (project / 'pch.h').as_posix())
 
     def test_plain_glsl_storage_requires_compute_suffix(self):
         module = ROOT / 'core/cmake/trussc_shaders.cmake'

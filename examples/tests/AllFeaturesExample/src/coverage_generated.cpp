@@ -801,6 +801,8 @@ static void cover_window_system() {
 #endif
     (void)isFullscreen();
     (void)isRecording();
+    (void)launchBrowser(af::val<const std::string>());
+    (void)launchBrowser(af::val<const std::string>(), af::val<const std::vector<std::string>>());
     (void)recordingFrameCount();
     (void)recordingPath();
     (void)redraw(af::val<int>());

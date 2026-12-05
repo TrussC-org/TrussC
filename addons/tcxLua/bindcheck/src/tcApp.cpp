@@ -25,7 +25,7 @@ void tcApp::setup() {
     shader.load(binding_test_triangles_shader_desc);
     (*lua)["bindingTestShader"] = &shader;
     tcxLua::runFile(*lua, getDataPath("bindcheck.lua"));
-    (*lua)["bindingTestShader"] = sol::nil;
+    (*lua)["bindingTestShader"] = sol::lua_nil;
     std::error_code error;
     fs::remove_all(temp, error);
 

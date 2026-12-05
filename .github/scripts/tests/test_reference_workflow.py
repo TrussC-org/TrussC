@@ -230,15 +230,20 @@ class StructureAstTests(unittest.TestCase):
         self.assertEqual(exported.read_bytes(), self.ast.read_bytes())
 
     def test_lua_skip_applies_to_one_overload(self):
+        for name in ("parseJson", "launchBrowser"):
+            with self.subTest(name=name):
+                self.check_lua_skip_overload(name)
+
+    def check_lua_skip_overload(self, name):
         header = self.directory / 'core/include/TrussC.h'
-        header.parent.mkdir(parents=True)
-        header.write_text('Json parseJson(const std::string&);\n'
-                          'TC_LUA_SKIP LoadResult parseJson(const std::string&, Json&);\n', encoding='utf-8')
+        header.parent.mkdir(parents=True, exist_ok=True)
+        header.write_text(f'Json {name}(const std::string&);\n'
+                          f'TC_LUA_SKIP LoadResult {name}(const std::string&, Json&);\n', encoding='utf-8')
         functions = []
         for index, (result, args) in enumerate([
                 ('Json', [('const std::string &', 'text')]),
                 ('LoadResult', [('const std::string &', 'text'), ('Json &', 'out')])]):
-            function = {'kind': 'FunctionDecl', 'name': 'parseJson',
+            function = {'kind': 'FunctionDecl', 'name': name,
                         'loc': {'file': str(header)},
                         'type': {'qualType': result + ' (' + ', '.join(t for t, _ in args) + ')'},
                         'inner': [{'kind': 'ParmVarDecl', 'name': name, 'type': {'qualType': t}}
@@ -251,14 +256,14 @@ class StructureAstTests(unittest.TestCase):
                                        'loc': {'file': str(header)}, 'inner': functions}), encoding='utf-8')
         result = self.run_structure('--json', str(self.output))
         self.assertEqual(result.returncode, 0, result.stderr)
-        entry = json.loads(self.output.read_text(encoding='utf-8'))['parseJson']
+        entry = json.loads(self.output.read_text(encoding='utf-8'))[name]
         self.assertFalse(entry.get('lua_skip'))
         self.assertFalse(entry['signatures'][0].get('lua_skip'))
         self.assertTrue(entry['signatures'][1]['lua_skip'])
         bindings = subprocess.run(['node', str(ROOT / 'addons/tcxLua/tools/luagen/luagen.js'),
                                    str(self.output)], capture_output=True, text=True, encoding='utf-8', check=True)
-        self.assertIn('return trussc::parseJson(text);', bindings.stdout)
-        self.assertNotIn('trussc::parseJson(text, out)', bindings.stdout)
+        self.assertIn(f'return trussc::{name}(text);', bindings.stdout)
+        self.assertNotIn(f'trussc::{name}(text, out)', bindings.stdout)
 
     def test_unrelated_overload_metadata_is_unchanged(self):
         header = self.directory / 'core/include/TrussC.h'

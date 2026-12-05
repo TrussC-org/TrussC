@@ -155,15 +155,8 @@ public:
     using Ptr = std::shared_ptr<Node>;
     using WeakPtr = std::weak_ptr<Node>;
 
-    Node() : instanceId_(internal::nextNodeInstanceId()) { internal::nodeCount()++; }
-    virtual ~Node() {
-#if TC_PROFILER
-        if (!profileRetired_) internal::retireProfileNode(instanceId_);
-#endif
-        cancelAllAsyncTimers();  // stop + await any in-flight async callbacks
-        for (auto& [t, m] : mods_) m->onDestroy();  // mod cleanup on node destruction
-        internal::nodeCount()--;
-    }
+    Node();
+    virtual ~Node();
 
     // -------------------------------------------------------------------------
     // Lifecycle (overridable)
