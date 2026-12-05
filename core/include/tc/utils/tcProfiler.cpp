@@ -68,6 +68,9 @@
 #ifndef SYMOPT_DISABLE_SYMSRV_AUTODETECTION
 #define SYMOPT_DISABLE_SYMSRV_AUTODETECTION 0x02000000
 #endif
+#ifndef UNDNAME_NO_PTR64
+#define UNDNAME_NO_PTR64 0x20000
+#endif
 #ifndef SYMOPT_IGNORE_CVREC
 #define SYMOPT_IGNORE_CVREC 0x00000080
 #endif
@@ -1145,7 +1148,7 @@ ProfileFunction resolveProfileFunction(uintptr_t lookup, internal::ProfileSymbol
                     // Reuse the existing DbgHelp symbol-name buffer and its bound.
                     auto* text = reinterpret_cast<char*>(buffer);
                     const DWORD length = dbg.undecorate(name.c_str(), text,
-                        static_cast<DWORD>(sizeof(buffer)), UNDNAME_NAME_ONLY);
+                        static_cast<DWORD>(sizeof(buffer)), UNDNAME_NAME_ONLY | UNDNAME_NO_PTR64);
                     if (length) name.assign(text, length);
                 }
                 return name;
