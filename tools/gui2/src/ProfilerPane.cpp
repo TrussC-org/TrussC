@@ -78,7 +78,11 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         sourcePopup(type, !type.starts_with("tc::") && !type.starts_with("trussc::"));
     };
     const double idle = idleSamples(profile);
-    const std::optional<double> busy = profile.samples ? std::optional<double>(*profile.samples - idle) : std::nullopt;
+    double present = 0;
+    for (const auto& row : profile.classes) present += row.byPhase[phasePresent].value_or(0);
+    // % is a share of busy time: the Idle and Present waits are left out. The Present filter
+    // shows each row's share of the Present wait instead.
+    const std::optional<double> busy = profile.samples ? std::optional<double>((std::max)(0.0, *profile.samples - idle - present)) : std::nullopt;
     const std::optional<double> outside = profile.unattributed ? std::optional<double>((std::max)(0.0, *profile.unattributed - (idle - phaseIdleSamples(profile)))) : std::nullopt;
     const auto functions = foldStubs(profile.functions, executable);
     // Nothing to profile until the app answers (still building or starting).
@@ -224,9 +228,10 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     auto measure = [&](int column, const char* value) {
         widths[column] = (std::max)(widths[column], ImGui::CalcTextSize(value).x);
     };
+    const std::optional<double> basis = state.view != 2 && state.phase == 4 ? std::optional<double>(present) : busy;
     auto measureNumber = [&](int column, std::optional<double> value, bool percentage) {
         char buffer[64];
-        const auto number = percentage ? (value ? profilePercent(*value, busy) : std::nullopt) : (value ? profileMilliseconds(*value, profile.sampleHz, profile.seconds, snapshot.averageFps) : std::nullopt);
+        const auto number = percentage ? (value ? profilePercent(*value, basis) : std::nullopt) : (value ? profileMilliseconds(*value, profile.sampleHz, profile.seconds, snapshot.averageFps) : std::nullopt);
         if (number) snprintf(buffer, sizeof(buffer), percentage ? "%.1f%%" : "%.2f", *number);
         else snprintf(buffer, sizeof(buffer), "--");
         measure(column, buffer);
@@ -279,7 +284,6 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         measureNumber(state.view == 0 ? 1 : 2, idle, false);
         measureNumber(2, idle, false);
         measureNumber(2, outside, false);
-        measureNumber(3, gpu, true);
         measureNumber(3, outside, true);
     }
     // The % column carries a bar: give its number room to sit inside the bar instead of touching its ends.
@@ -358,7 +362,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     // The bar lives in the % column: the full cell is 100 % of busy time (a faint track shows
     // that length); its color says how much of a frame the row costs.
     auto percent = [&](std::optional<double> value, bool bar = false) {
-        auto p = value ? profilePercent(*value, busy) : std::nullopt;
+        auto p = value ? profilePercent(*value, basis) : std::nullopt;
         if (bar && p) {
             const auto start = ImGui::GetCursorScreenPos();
             const float full = ImGui::GetContentRegionAvail().x;
@@ -438,7 +442,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
                 ImGui::TableNextColumn();
                 numeric(gpu);
             }
-            ImGui::TableNextColumn(); percent(gpu);
+            ImGui::TableNextColumn(); percent(std::nullopt);
             ImGui::PopStyleColor();
         }
         if (profile.unattributed && state.phase == 0) {
@@ -757,7 +761,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
             if (ImGui::IsItemHovered()) tooltip(text("profiler.gpu_tip"));
             if (visible[1]) ImGui::TableNextColumn();
             ImGui::TableNextColumn(); numeric(gpu);
-            ImGui::TableNextColumn(); percent(gpu);
+            ImGui::TableNextColumn(); percent(std::nullopt);
             ImGui::PopStyleColor();
         }
         // Busy samples outside any Node, followed by the excluded idle samples.

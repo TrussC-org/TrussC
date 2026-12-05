@@ -148,7 +148,7 @@ inline const char* text(const std::string& id) {
         {"profiler.draw", "Draw"},
         {"profiler.event", "Event"},
         {"profiler.gpu", "Present"},
-        {"profiler.gpu_tip", "Waiting to present the frame to the display (vsync). Usually not your code."},
+        {"profiler.gpu_tip", "Waiting to present the frame to the display (vsync). Usually not your code. Not counted in %."},
         {"profiler.type", "Type: "},
         {"profiler.no_methods", "No methods of this class ran"},
         {"profiler.method_total_tip", "Includes time in functions it calls"},
