@@ -58,7 +58,8 @@ inline bool smallPrimaryButton(const char* id, float scale = .9f) {
     return clicked;
 }
 // Hub-styled checkbox: square at text-line height, accent fill when on.
-inline bool checkbox(const char* id, bool* value, float rowHeight, float scale = .9f) {
+// showLabel false draws only the box (the label becomes its tooltip), for rows too narrow for it.
+inline bool checkbox(const char* id, bool* value, float rowHeight, float scale = .9f, bool showLabel = true) {
     ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * scale);
     // Keep the square at text-line height in every theme.
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (std::max)(0.0f, (rowHeight - ImGui::GetTextLineHeight()) * .5f));
@@ -72,7 +73,8 @@ inline bool checkbox(const char* id, bool* value, float rowHeight, float scale =
     ImGui::PushStyleColor(ImGuiCol_FrameBgActive, *value ? palette.accent : palette.card);
     ImGui::PushStyleColor(ImGuiCol_CheckMark, theme().palette.textOnAccent);
     ImGui::PushStyleColor(ImGuiCol_CheckboxSelectedBg, palette.accent); // 1.93 fills checked boxes with this
-    const bool changed = ImGui::Checkbox(text(id), value);
+    const bool changed = ImGui::Checkbox(showLabel ? text(id) : (std::string("##") + id).c_str(), value);
+    if (!showLabel && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", text(id));
     if (ImGui::IsItemHovered()) {
         const auto a = ImGui::GetItemRectMin();
         const float side = ImGui::GetTextLineHeight();

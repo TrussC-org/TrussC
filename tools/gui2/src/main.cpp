@@ -2098,16 +2098,24 @@ class HubApp : public App {
             const int clicked = gui2::tabbedSectionHeader(tabs, 3, monitorTab);
             if (clicked >= 0 && clicked != monitorTab) { monitorTab = clicked; savePreferences(); redraw(); }
         }
-        // Follow sits 12 px right of the tab, on the actions' row.
+        // Follow sits 12 px right of the tab, on the actions' row; when the tabs leave no room for
+        // its label before Copy, only the box shows (the label becomes its tooltip).
         ImGui::SameLine(0, 12);
         ImGui::SetCursorPosY(gui2::headerRowY());
-        const bool resumed = checkbox("monitor.follow", &followLatest, gui2::headerRowHeight()) && followLatest;
+        const float copyInset = canSplit && !split ? gui2::headerRowHeight() + 6 : 0;
+        const float copyLeft = ImGui::GetWindowContentRegionMax().x - copyInset
+            - (secondaryWidth("monitor.copy") - ImGui::GetStyle().FramePadding.x * 2 + 20);
+        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .9f);
+        const float followWidth = ImGui::GetTextLineHeight() + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize(text("monitor.follow")).x;
+        ImGui::PopFont();
+        const bool followLabel = ImGui::GetCursorPosX() + followWidth + 8 <= copyLeft;
+        const bool resumed = checkbox("monitor.follow", &followLatest, gui2::headerRowHeight(), .9f, followLabel) && followLatest;
         {
             std::lock_guard lock(logMutex);
             if (consoleRevision != logRevision) { consoleText = details; consoleRevision = logRevision; }
         }
         ImGui::BeginDisabled(consoleText.empty());
-        if (headerButton("monitor.copy", false, canSplit && !split ? gui2::headerRowHeight() + 6 : 0)) ImGui::OpenPopup("##console-copy");
+        if (headerButton("monitor.copy", false, copyInset)) ImGui::OpenPopup("##console-copy");
         const ImVec2 copyAnchor(ImGui::GetItemRectMax().x, ImGui::GetItemRectMax().y + 4);
         ImGui::EndDisabled();
         ImGui::SetNextWindowPos(copyAnchor, ImGuiCond_Appearing, ImVec2(1, 0));
