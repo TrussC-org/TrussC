@@ -227,8 +227,9 @@ Linux PLT hits use the same `[stub]` prefix as macOS stubs: `[stub] <target>` fo
 
 On Windows x64 the sampler suspends the main thread, copies its live stack, resumes it, and
 then unwinds the copy with the x64 unwind tables, so frame pointers are not needed. Names come
-from local PDBs through DbgHelp (no symbol server, `_NT_SYMBOL_PATH` ignored); a module without a
-matching PDB shows `module+0xOFFSET` rows keyed by function start. Hot-reload guests link with
+from local PDBs through DbgHelp (no symbol server, `_NT_SYMBOL_PATH` ignored). A module without a
+matching PDB, such as a system DLL, is named from its export table when an export starts the
+function; other functions show `module+0xOFFSET` rows keyed by function start. Hot-reload guests link with
 `/PDBALTPATH:none`, so their frames currently use offsets. A guest reloaded at the same base
 during one profiling session can reuse rows cached for the previous image; reset or restart
 profiling after a reload. DbgHelp options are process-wide: while sampling runs, the profiler's

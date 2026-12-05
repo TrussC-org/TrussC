@@ -1005,10 +1005,12 @@ bool initializeWindowsSymbols(WinProfileSymbolizer& dbg) {
         !load(dbg.moduleInfo, "SymGetModuleInfoW64") || !load(dbg.fromAddr, "SymFromAddrW")) return false;
     if (!DuplicateHandle(GetCurrentProcess(), GetCurrentProcess(), GetCurrentProcess(), &dbg.process,
             PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, 0)) { dbg.process = nullptr; return false; }
-    // Local symbols only: no symbol server, no _NT_SYMBOL_PATH, mismatched PDBs rejected.
+    // Local symbols only: no symbol server, no _NT_SYMBOL_PATH. No SYMOPT_EXACT_SYMBOLS:
+    // it also disables the export-table fallback, leaving system DLL waits unnamed.
+    // Mismatched PDBs are still rejected by the module checks in windowsModule().
     // Options are process-wide in DbgHelp; restored at cleanup.
     dbg.previousOptions = dbg.getOptions();
-    dbg.setOptions(SYMOPT_UNDNAME | SYMOPT_FAIL_CRITICAL_ERRORS | SYMOPT_NO_PROMPTS | SYMOPT_EXACT_SYMBOLS |
+    dbg.setOptions(SYMOPT_UNDNAME | SYMOPT_FAIL_CRITICAL_ERRORS | SYMOPT_NO_PROMPTS |
         SYMOPT_IGNORE_NT_SYMPATH | SYMOPT_IGNORE_CVREC | SYMOPT_DISABLE_SYMSRV_AUTODETECTION);
     // Bound (path buffer): longer executable paths fall back to the current directory.
     wchar_t exe[MAX_PATH * 2];
