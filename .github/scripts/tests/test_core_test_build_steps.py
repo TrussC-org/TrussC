@@ -23,6 +23,22 @@ REVIEWED_TARGET_OPTIONS = {
     ('profiling', 'set_target_properties',
      ('profilingElfStrippedGuest', 'PROPERTIES', 'LIBRARY_OUTPUT_DIRECTORY',
       '$<TARGET_FILE_DIR:allCoreTests>')),
+    # Hot-reload symbol fixtures: two -O0 libraries placed beside the test
+    # executable; options apply only to those fixture targets.
+    ('profiling', 'target_compile_definitions',
+     ('profilingReload0', 'PRIVATE', 'GENERATION=0')),
+    ('profiling', 'target_compile_options',
+     ('profilingReload0', 'PRIVATE', '-O0')),
+    ('profiling', 'set_target_properties',
+     ('profilingReload0', 'PROPERTIES', 'LIBRARY_OUTPUT_DIRECTORY',
+      '$<TARGET_FILE_DIR:allCoreTests>')),
+    ('profiling', 'target_compile_definitions',
+     ('profilingReload1', 'PRIVATE', 'GENERATION=1')),
+    ('profiling', 'target_compile_options',
+     ('profilingReload1', 'PRIVATE', '-O0')),
+    ('profiling', 'set_target_properties',
+     ('profilingReload1', 'PROPERTIES', 'LIBRARY_OUTPUT_DIRECTORY',
+      '$<TARGET_FILE_DIR:allCoreTests>')),
     # Strip only the unnamed-function fixture when no toolchain strip is available.
     ('profiling', 'target_link_options',
      ('profilingElfStrippedGuest', 'PRIVATE', '-Wl,-s')),

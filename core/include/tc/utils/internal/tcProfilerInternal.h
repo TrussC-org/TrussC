@@ -105,11 +105,16 @@ struct ProfileMachImage {
 extern std::atomic<void(*)()> profileMachBeforeResolveForTest;
 #endif
 
+// Loader notifications never touch profiler state or initialize the sampler.
+void profileImagesChanged() noexcept;
+uint64_t profileImageEpoch() noexcept;
+
 // Session-owned symbol tables. Only cache misses resolve names after resume.
 // Samples retain indices instead of copying strings for every captured frame.
 struct ProfileSymbols {
     static constexpr size_t noType = std::numeric_limits<size_t>::max();
     std::vector<ProfileFunction> functions;
+    uint64_t imageEpoch = 0;
     std::vector<std::string> types;
     std::unordered_map<uintptr_t, size_t> lookups;
     std::unordered_map<const std::type_info*, size_t> typeLookups;
@@ -122,6 +127,22 @@ struct ProfileSymbols {
     std::unordered_map<uintptr_t, ProfileMachImage> machImages;
 #endif
 
+    // Sampler only, after resume and before any store lock. Retain resolved rows.
+    bool refreshImages() {
+        const auto epoch = profileImageEpoch();
+        if (epoch == imageEpoch) return false;
+        lookups.clear();
+        typeLookups.clear(); // Guest RTTI addresses can also be reused.
+#if defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) && \
+    (defined(__x86_64__) || defined(__aarch64__))
+        elfImages.clear();
+#endif
+#if defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))
+        machImages.clear();
+#endif
+        imageEpoch = epoch;
+        return true;
+    }
     template<class Resolve>
     size_t function(uintptr_t pc, bool returnAddress, Resolve&& resolve) {
         // Return PCs point after the call; pc - 1 stays in the caller.
@@ -217,7 +238,7 @@ struct ProfileReadSnapshot {
     std::vector<ProfileCountedStack> stacks; // First selected occurrence order.
     std::vector<ProfileFunction> functions; // Only referenced symbol rows, no store pointers.
 };
-// Address-ordered dense rows; aliases map to their first observed symbol row.
+// Dense rows ordered by (address, module, name); identical functions share a row.
 // This view borrows only from its owning snapshot, never from the store.
 struct ProfileDenseFunctions {
     std::vector<uint32_t> indices;
@@ -244,5 +265,6 @@ Profile readProfile(double seconds, const ProfileFramesVisitor& visitor = {});
 #include <typeinfo>
 namespace trussc::internal {
 inline void retireProfileNode(uint64_t) noexcept {}
+inline void profileImagesChanged() noexcept {}
 } // namespace trussc::internal
 #endif // TC_PROFILER

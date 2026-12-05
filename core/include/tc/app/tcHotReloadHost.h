@@ -47,6 +47,7 @@ extern char** environ;
 #include <string>
 #include <vector>
 #include <cstdlib>
+#include "../utils/internal/tcProfilerInternal.h"
 #include "internal/tcWindowsBuildOutput.h"
 #include "internal/tcHotReloadScan.h"
 #include "internal/tcPosixBuildOutput.h"
@@ -88,6 +89,7 @@ struct GuestLibrary {
 #else
         dlclose(library);
 #endif
+        internal::profileImagesChanged();
     }
     bool load(const string& path) {
         if (!isMainThread()) return false;
@@ -118,11 +120,12 @@ struct GuestLibrary {
             try { fs::remove(tempPath); } catch (...) {}
             return false;
         }
+        internal::profileImagesChanged();
         createApp = (CreateAppFn)GetProcAddress(handle, "tcHotReloadCreateApp");
         destroyApp = (DestroyAppFn)GetProcAddress(handle, "tcHotReloadDestroyApp");
         if (!createApp || !destroyApp) {
             logError("HotReload") << "GetProcAddress failed";
-            FreeLibrary(handle);
+            closeLibrary(handle);
             handle = nullptr;
             try { fs::remove(tempPath); } catch (...) {}
             return false;
@@ -134,11 +137,12 @@ struct GuestLibrary {
             try { fs::remove(tempPath); } catch (...) {}
             return false;
         }
+        internal::profileImagesChanged();
         createApp = (CreateAppFn)dlsym(handle, "tcHotReloadCreateApp");
         destroyApp = (DestroyAppFn)dlsym(handle, "tcHotReloadDestroyApp");
         if (!createApp || !destroyApp) {
             logError("HotReload") << "dlsym failed: " << dlerror();
-            dlclose(handle);
+            closeLibrary(handle);
             handle = nullptr;
             try { fs::remove(tempPath); } catch (...) {}
             return false;

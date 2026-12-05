@@ -210,12 +210,10 @@ struct tcApp : tc::App {
 
 Linux start fails with a warning if the signal is occupied or blocked on main.
 There is no API to select another signal. Keep it reserved until stop; concurrent
-application changes to its handler or mask are unsupported. Stop in cleanup:
+application changes to its handler or mask are unsupported. Stop when the session ends:
 
 ```cpp
-struct tcApp : tc::App {
-    void cleanup() override { tc::stopProfiling(); }
-};
+tc::stopProfiling();
 ```
 
 Linux names static and local functions from the ELF symbol table, using the same
@@ -227,16 +225,36 @@ Linux PLT hits use the same `[stub]` prefix as macOS stubs: `[stub] <target>` fo
 
 On Windows x64 the sampler suspends the main thread, copies its live stack, resumes it, and
 then unwinds the copy with the x64 unwind tables, so frame pointers are not needed. Names come
-from local PDBs through DbgHelp (no symbol server, `_NT_SYMBOL_PATH` ignored); a module without a
-matching PDB shows `module+0xOFFSET` rows keyed by function start. Hot-reload guests link with
-`/PDBALTPATH:none`, so their frames currently use offsets. A guest reloaded at the same base
-during one profiling session can reuse rows cached for the previous image; reset or restart
-profiling after a reload. DbgHelp options are process-wide: while sampling runs, the profiler's
+from local PDBs through DbgHelp (no symbol server, `_NT_SYMBOL_PATH` ignored). A module without a
+matching PDB, such as a system DLL, is named from its export table when an export starts the
+function; other functions show `module+0xOFFSET` rows keyed by function start. Hot-reload guests link with
+`/PDBALTPATH:none`, so their frames currently use offsets. DbgHelp options are process-wide: while sampling runs, the profiler's
 options (local symbols only) also apply to other DbgHelp users in the process. DbgHelp is
 single-threaded, so using it from elsewhere in the process (minidump writers, other stack walkers)
 while profiling is unsupported. D3D11 swap waits are attributed as `Present`. Windows ARM64 is not
 supported yet.
 If `ResumeThread` fails, store locking and DbgHelp cleanup are skipped, but local cache destruction still frees heap memory and can block on an allocator lock held by the suspended main thread, leaving `stopProfiling()` waiting to join.
+
+Profiling can continue across hot reloads. After each guest unload/load, the sampler
+refreshes symbols and executable ranges; stored samples retain their resolved names.
+Each function has one row keyed by `(address, module, name)`, shared by edges and call trees.
+Across reload generations, unchanged functions merge; rows at the same address stay
+separate only when the name or module differs.
+Caution: a sample captured before unload and resolved afterward can still encounter
+missing or replacement code, including RTTI. This rare race is not synchronized with the loader.
+
+```cpp
+auto profile = tc::getProfile();
+```
+
+Caution: macOS/Linux hot-reload guests intentionally use `-O0` for faster iteration,
+so user-code timings are unoptimized. MSVC guests keep configured optimization
+(`/O2` in RelWithDebInfo). For real costs, disable hot reload (remove `TC_HOT_RELOAD`)
+and profile a normal RelWithDebInfo build:
+
+```sh
+trusscli build --relwithdebinfo
+```
 
 The class list is an observed runtime view. It counts exact live dynamic types in
 the selected subtree and recursively includes base types with zero instances.
@@ -303,8 +321,8 @@ ring while keeping its 4096-sample limit and L/R mono average.
 
 
 `edges` contains `{caller, callerAddress, callee, calleeAddress, samples}` objects.
-Caller and callee reuse the function rows' names and address keys. Adjacent captured
-frames produce caller -> callee edges; each address pair, including a recursive
+Caller and callee reuse the function rows' `(address, module, name)` keys. Adjacent captured
+frames produce caller -> callee edges; each caller/callee key pair, including a recursive
 self-edge, counts once per sample. Edges have no `byPhase` breakdown. These are
 sample counts, not invocation counts:
 

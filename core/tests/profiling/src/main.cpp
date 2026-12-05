@@ -7,6 +7,7 @@
 #include <random>
 #include <map>
 #include <set>
+#include <tuple>
 
 #if TC_PROFILER
 
@@ -200,11 +201,15 @@ void interning() {
     check(stacks.entries.empty() && !samples[0].stack && !samples[1].stack,
         "dropped and retirement records need no stack entry");
 }
+using ReferenceFunctionKey = std::tuple<uintptr_t, std::string, std::string>;
+ReferenceFunctionKey referenceFunctionKey(const ProfileFunction& function) {
+    return {function.address, function.module, function.name};
+}
 Profile referenceProfile(const std::deque<SyntheticSample>& samples, const ProfileSymbols& symbols, double begin, double end) {
     Profile out;
     out.seconds = std::max(0.0, end - begin);
-    std::map<uintptr_t, ProfileFunction> functions;
-    using EdgeKey = std::pair<uintptr_t, uintptr_t>; // Caller, callee function starts.
+    std::map<ReferenceFunctionKey, ProfileFunction> functions;
+    using EdgeKey = std::pair<ReferenceFunctionKey, ReferenceFunctionKey>;
     std::map<EdgeKey, ProfileEdge> edges;
     std::map<uint64_t, ProfileNode> nodes;
     std::map<std::string, ProfileClass> classes;
@@ -218,18 +223,18 @@ Profile referenceProfile(const std::deque<SyntheticSample>& samples, const Profi
         ++out.samples;
         if (!sample.scoped) ++out.unattributed;
         if (sample.truncated) ++out.truncated;
-        std::set<uintptr_t> seen;
+        std::set<ReferenceFunctionKey> seen;
         std::set<EdgeKey> seenEdges;
         for (size_t i = 0; i < sample.frames.size(); ++i) {
             const auto& frame = symbols.functions[sample.frames[i]];
-            auto [it, added] = functions.try_emplace(frame.address, frame);
+            auto [it, added] = functions.try_emplace(referenceFunctionKey(frame), frame);
             auto& fn = it->second;
             if (added) fn.self = fn.total = 0;
             if (i == 0) ++fn.self;
-            if (seen.insert(frame.address).second) ++fn.total;
+            if (seen.insert(referenceFunctionKey(frame)).second) ++fn.total;
             if (i + 1 < sample.frames.size()) {
                 const auto& caller = symbols.functions[sample.frames[i + 1]];
-                const EdgeKey key{caller.address, frame.address};
+                const EdgeKey key{referenceFunctionKey(caller), referenceFunctionKey(frame)};
                 if (seenEdges.insert(key).second) {
                     auto [edge, inserted] = edges.try_emplace(key,
                         ProfileEdge{caller.name, frame.name, caller.address, frame.address, 0});
@@ -276,20 +281,20 @@ Json referenceTree(const std::deque<SyntheticSample>& samples, const ProfileSymb
     struct TreeNode {
         const ProfileFunction* function = nullptr;
         uint64_t samples = 0, self = 0;
-        std::map<uintptr_t, TreeNode> children;
+        std::map<ReferenceFunctionKey, TreeNode> children;
     };
     TreeNode root;
     // Match the first retained occurrence used for names/modules by aggregateProfile.
-    std::map<uintptr_t, const ProfileFunction*> functions;
+    std::map<ReferenceFunctionKey, const ProfileFunction*> functions;
     for (const auto& sample : samples) {
         if (sample.retired || sample.dropped || sample.time < begin || sample.time > end) continue;
         for (auto index : sample.frames) {
             const auto& function = symbols.functions[index];
-            functions.try_emplace(function.address, &function);
+            functions.try_emplace(referenceFunctionKey(function), &function);
         }
         auto* node = &root;
         for (auto it = sample.frames.rbegin(); it != sample.frames.rend(); ++it) {
-            const auto address = symbols.functions[*it].address;
+            const auto address = referenceFunctionKey(symbols.functions[*it]);
             node = &node->children[address];
             node->function = functions.at(address);
             ++node->samples;
@@ -305,7 +310,7 @@ Json referenceTree(const std::deque<SyntheticSample>& samples, const ProfileSymb
                 otherSelf += node.self;
                 continue;
             }
-            std::ostringstream hex; hex << "0x" << std::hex << address;
+            std::ostringstream hex; hex << "0x" << std::hex << node.function->address;
             siblings.push_back({{"name", node.function->name}, {"module", node.function->module},
                 {"address", hex.str()}, {"samples", node.samples}, {"self", node.self},
                 {"children", emit(emit, node)}});
@@ -783,7 +788,7 @@ void callTrees() {
     ProfileSymbols cache;
     cache.functions = {{"main", "app", 0x100, 0, 0}, {"a", "app", 0x200, 0, 0},
         {"b", "app", 0x300, 0, 0}, {"b", "app", 0x400, 0, 0},
-        {"alias", "wrong", 0x300, 0, 0}};
+        {"b", "app", 0x300, 0, 0}};
     auto sample = [](std::initializer_list<size_t> frames) {
         SyntheticSample s; s.time = 1; s.frames = frames; return s;
     };
@@ -804,7 +809,7 @@ void callTrees() {
           out[0]["children"][0]["children"].size() == 1 &&
           out[0]["children"][0]["children"][0]["name"] == "b" &&
           out[0]["children"][0]["children"][0]["self"] == 2 &&
-          out[0]["children"][1]["name"] == "b", "same-address siblings merge; different parents keep separate paths and canonical names");
+          out[0]["children"][1]["name"] == "b", "identical functions merge; different parents keep separate paths");
     out = tree({sample({1, 1, 1})});
     check(out[0]["name"] == "a" && out[0]["self"] == 0 &&
           out[0]["children"][0]["name"] == "a" && out[0]["children"][0]["self"] == 0 &&
@@ -1719,6 +1724,102 @@ void elfSymbols() {
     check(imageCount == 1 && cache.elfImages.size() == imageCount, "different PCs reuse one parsed ELF image");
 }
 
+void elfReloadSymbols() {
+    ProfileSymbols cache;
+    cache.refreshImages();
+    const auto resolve = [&](uintptr_t pc) { return symbolizeProfileElf(pc, cache); };
+    const auto open = [](const char* path) { return dlopen(path, RTLD_NOW | RTLD_LOCAL); };
+    const auto address = [](void* handle) -> uintptr_t {
+        const auto get = handle ? reinterpret_cast<void*(*)()>(dlsym(handle, "profilerReloadAddress")) : nullptr;
+        return get ? reinterpret_cast<uintptr_t>(get()) : 0;
+    };
+    void* first = open(TC_PROFILING_RELOAD_0);
+    profileImagesChanged(); // Same hook as the host after successful load.
+    cache.refreshImages();
+    const auto pc0 = address(first);
+    check(pc0 != 0, "reload generation zero loads");
+    if (!pc0) { if (first) hot_reload::GuestLibrary::closeLibrary(first); return; }
+    const auto index0 = cache.function(pc0, false, resolve);
+    check(cache.functions[index0].name == "profilerGenerationZero(int)", "reload resolves generation zero local symbol");
+    cache.type(&typeid(HeadlessIdleApp), demangleTypeName);
+    hot_reload::GuestLibrary::closeLibrary(first); // Also exercises the production unload hook.
+    void* second = open(TC_PROFILING_RELOAD_1);
+    const auto pc1 = address(second);
+    check(pc1 != 0, "reload generation one loads");
+    if (pc0 == pc1) {
+        check(cache.function(pc1, false, resolve) == index0,
+            "same-PC reload reproduces stale address cache before epoch refresh");
+    } else std::printf("SKIP: loader did not reuse guest PC; deterministic reused-PC coverage follows\n");
+    profileImagesChanged();
+    check(cache.refreshImages() && cache.lookups.empty() && cache.elfImages.empty() && cache.typeLookups.empty(),
+        "epoch refresh clears address, RTTI and ELF caches on resolver side");
+    if (pc1) {
+        const auto index1 = cache.function(pc1, false, resolve);
+        check(!cache.elfImages.empty() && cache.functions[index1].name == "profilerGenerationOne(int)",
+            "next resolution re-reads generation one ELF local symbol");
+        check(cache.functions[index0].name == "profilerGenerationZero(int)", "old resolved rows retain generation zero name");
+    }
+    if (second) hot_reload::GuestLibrary::closeLibrary(second);
+
+    // Exercise unchanged hosts and each way a reused guest start can differ.
+    for (int variant = 0; variant < 3; ++variant) {
+        ProfileSymbols rows;
+        rows.refreshImages();
+        const auto root = rows.function(200, false, [](uintptr_t) { return ProfileFunction{"hostRoot", "app", 200}; });
+        const auto before = rows.function(100, false, [](uintptr_t) { return ProfileFunction{"busy", "app", 100}; });
+        profileImagesChanged();
+        rows.refreshImages();
+        const auto after = rows.function(100, false, [&](uintptr_t) {
+            return ProfileFunction{variant == 1 ? "renamed" : "busy", variant == 2 ? "guest-2" : "app", 100};
+        });
+        const auto rootAfter = rows.function(200, false, [](uintptr_t) { return ProfileFunction{"hostRoot", "app", 200}; });
+        std::deque<SyntheticSample> samples;
+        for (int i = 0; i < 5; ++i) {
+            SyntheticSample sample; sample.time = 1;
+            sample.frames = i < 2 ? std::vector<size_t>{before, root} : std::vector<size_t>{after, rootAfter};
+            samples.push_back(std::move(sample));
+        }
+        SyntheticStore stored(samples);
+        const auto captured = countProfileSamples(stored.samples, rows, 0, 2);
+        const auto result = aggregateProfile(captured);
+        const auto paths = profileCallTree(captured, 1);
+        if (variant == 0) {
+            check(result.functions.size() == 2 && result.functions[0].self == 5 && result.functions[0].total == 5,
+                "unchanged host function merges pre/post reload counts into one row");
+            check(result.edges.size() == 1 && result.edges[0].samples == 5 && paths.size() == 1 &&
+                paths[0]["samples"] == 5 && paths[0]["children"].size() == 1 && paths[0]["children"][0]["self"] == 5,
+                "unchanged host edge and tree node merge pre/post reload counts");
+        } else {
+            check(result.functions.size() == 3 && result.functions[0].self == 3 && result.functions[1].self == 2 &&
+                result.edges.size() == 2 && result.edges[0].samples == 3 && result.edges[1].samples == 2 &&
+                paths.size() == 1 && paths[0]["children"].size() == 2,
+                variant == 1 ? "same address with different name keeps rows, edges and tree nodes separate" :
+                    "same address with different module keeps rows, edges and tree nodes separate");
+        }
+    }
+
+    // Deterministic same-address rows also cover loaders that choose a new base.
+    ProfileSymbols same;
+    same.refreshImages();
+    const auto oldIndex = same.function(100, false, [](uintptr_t) { return ProfileFunction{"oldGuest", "guest", 100, 0, 0}; });
+    SyntheticStore store({});
+    ProfileCapturedSample oldSample; oldSample.time = 1; oldSample.frames = {oldIndex};
+    storeProfileSample(store.samples, store.stacks, std::move(oldSample));
+    profileImagesChanged();
+    check(same.refreshImages(), "inactive profiler accepts reload notification");
+    const auto newIndex = same.function(100, false, [](uintptr_t) { return ProfileFunction{"newGuest", "guest", 100, 0, 0}; });
+    ProfileCapturedSample newSample; newSample.time = 2; newSample.frames = {newIndex};
+    storeProfileSample(store.samples, store.stacks, std::move(newSample));
+    const auto snapshot = countProfileSamples(store.samples, same, 0, 3);
+    const auto profile = aggregateProfile(snapshot);
+    check(oldIndex != newIndex && snapshot.functions.size() == 2 && profile.functions.size() == 2 &&
+        profile.functions[0].name == "newGuest" && profile.functions[1].name == "oldGuest",
+        "stored samples and aggregation preserve both names at a reused function address");
+    const auto tree = profileCallTree(snapshot, 1).dump();
+    check(tree.find("oldGuest") != std::string::npos && tree.find("newGuest") != std::string::npos,
+        "call tree preserves both reload generations at the same address");
+}
+
 void elfGuests() {
     auto directory = (std::filesystem::temp_directory_path() / "tc-profiler-elf-XXXXXX").string();
     if (!mkdtemp(directory.data())) { check(false, "create ELF guest temp directory"); return; }
@@ -1838,6 +1939,24 @@ void linuxCapture() {
         profile.nodes[0].byPhase[static_cast<size_t>(ProfilePhase::Update)] > 0,
         "Linux capture copies scope ID, RTTI and phase");
     check(getProfileStats().suspends > 0, "Linux capture updates shared diagnostics");
+    elfReadOnSampler.store(false); elfReadStoreAvailable.store(false);
+    profileElfBeforeReadForTest.store(observeColdElfRead);
+    profileImagesChanged();
+    uint64_t beforeReload = 0;
+    for (const auto& fn : profile.functions)
+        if (fn.name == "tcProfilerLinuxBusy(unsigned long)") beforeReload = fn.self;
+    bool retainedAcrossEpoch = false;
+    const auto reloadDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (!retainedAcrossEpoch && std::chrono::steady_clock::now() < reloadDeadline) {
+        tcProfilerLinuxBusy(7);
+        size_t busyRows = 0;
+        uint64_t busySamples = 0;
+        for (const auto& fn : getProfile().functions)
+            if (fn.name == "tcProfilerLinuxBusy(unsigned long)" && fn.self) { ++busyRows; busySamples += fn.self; }
+        retainedAcrossEpoch = busyRows == 1 && busySamples > beforeReload && elfReadOnSampler.load();
+    }
+    check(retainedAcrossEpoch && elfReadOnSampler.load() && elfReadStoreAvailable.load(),
+        "running sampler refreshes outside store lock and merges unchanged host samples across reload");
     stopProfiling();
     profileElfBeforeReadForTest.store(nullptr);
     check(elfReadOnSampler.load() && elfReadStoreAvailable.load(),
@@ -2136,6 +2255,7 @@ TC_CORE_TEST_MAIN() {
     elfStrippedGuest();
     elfSymbols();
     elfPlt();
+    elfReloadSymbols();
     elfGuests();
     linuxCapture();
 #endif
