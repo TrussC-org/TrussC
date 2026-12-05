@@ -112,10 +112,65 @@ ProfileElfImage readProfileElfTables(uint64_t fileSize, uintptr_t bias, Read&& r
         count > SIZE_MAX / sizeof(Elf64_Shdr)) return {};
     std::vector<Elf64_Shdr> sections(static_cast<size_t>(count));
     if (!read(header.e_shoff, sections.data(), sections.size() * sizeof(Elf64_Shdr))) return {};
+    // RELA contents are optional naming data; reject malformed ranges locally below.
     for (size_t i = 1; i < sections.size(); ++i) {
         const auto& section = sections[i];
-        if ((section.sh_type != SHT_NOBITS && !range(section.sh_offset, section.sh_size)) ||
+        if ((section.sh_type != SHT_NOBITS && section.sh_type != SHT_RELA && !range(section.sh_offset, section.sh_size)) ||
             section.sh_size > UINT64_MAX - section.sh_addr) return {};
+    }
+    ProfileElfImage result;
+    const uint64_t namesIndex = header.e_shstrndx == SHN_XINDEX ? first.sh_link : header.e_shstrndx;
+    std::vector<uint8_t> sectionNames;
+    if (namesIndex < sections.size() && sections[namesIndex].sh_type == SHT_STRTAB &&
+        range(sections[namesIndex].sh_offset, sections[namesIndex].sh_size)) {
+        const auto& names = sections[namesIndex];
+        sectionNames.resize(static_cast<size_t>(names.sh_size));
+        if (!read(names.sh_offset, sectionNames.data(), sectionNames.size())) sectionNames.clear();
+    }
+    const auto sectionName = [&](const Elf64_Shdr& section) -> std::string_view {
+        if (section.sh_name >= sectionNames.size()) return {};
+        const char* name = reinterpret_cast<const char*>(sectionNames.data() + section.sh_name);
+        const auto* end = static_cast<const char*>(std::memchr(name, 0, sectionNames.size() - section.sh_name));
+        return end ? std::string_view(name, end - name) : std::string_view{};
+    };
+    const Elf64_Shdr* relocations = nullptr;
+    for (const auto& section : sections) {
+        const auto name = sectionName(section);
+        if (name == ".rela.plt" && section.sh_type == SHT_RELA && range(section.sh_offset, section.sh_size) &&
+            section.sh_entsize == sizeof(Elf64_Rela) && section.sh_size % sizeof(Elf64_Rela) == 0)
+            relocations = &section;
+        if ((name == ".plt" || name == ".plt.sec" || name == ".plt.got") &&
+            section.sh_type == SHT_PROGBITS && (section.sh_flags & SHF_ALLOC) && (section.sh_flags & SHF_EXECINSTR) &&
+            section.sh_addr <= UINTPTR_MAX - bias && section.sh_size <= UINTPTR_MAX - bias - section.sh_addr) {
+            const size_t headerSize = name == ".plt" ? (header.e_machine == EM_X86_64 ? 16 : 32) : 0;
+            result.plt.push_back({bias + section.sh_addr, bias + section.sh_addr + section.sh_size, headerSize, {}});
+        }
+    }
+    // Establish a usable slot layout and uniform relocation order before naming targets.
+    std::vector<size_t> usablePlt;
+    if (relocations) {
+        const auto targetCount = relocations->sh_size / sizeof(Elf64_Rela);
+        for (size_t i = 0; i < result.plt.size(); ++i) {
+            const auto& plt = result.plt[i];
+            const auto section = std::find_if(sections.begin(), sections.end(), [&](const auto& value) {
+                return value.sh_addr == plt.start - bias &&
+                    (sectionName(value) == ".plt" || sectionName(value) == ".plt.sec");
+            });
+            if (section != sections.end() && (sectionName(*section) != ".plt.sec" || header.e_machine == EM_X86_64) &&
+                (section->sh_entsize == 0 || section->sh_entsize == 16) &&
+                plt.end - plt.start >= plt.headerSize &&
+                (plt.end - plt.start - plt.headerSize) / 16 == targetCount &&
+                (plt.end - plt.start - plt.headerSize) % 16 == 0) usablePlt.push_back(i);
+        }
+    }
+    std::vector<Elf64_Rela> pltRelocations;
+    if (!usablePlt.empty()) {
+        pltRelocations.resize(static_cast<size_t>(relocations->sh_size / sizeof(Elf64_Rela)));
+        if (!read(relocations->sh_offset, pltRelocations.data(), pltRelocations.size() * sizeof(Elf64_Rela)) ||
+            !std::all_of(pltRelocations.begin(), pltRelocations.end(), [&](const auto& relocation) {
+                return ELF64_R_TYPE(relocation.r_info) ==
+                    (header.e_machine == EM_X86_64 ? R_X86_64_JUMP_SLOT : R_AARCH64_JUMP_SLOT);
+            })) pltRelocations.clear();
     }
     struct Candidate { uintptr_t start, end; std::string_view name; };
     std::vector<Candidate> candidates;
@@ -132,6 +187,27 @@ ProfileElfImage readProfileElfTables(uint64_t fileSize, uintptr_t bias, Read&& r
         auto& names = stringTables.emplace_back(static_cast<size_t>(strings.sh_size));
         if (!read(table.sh_offset, entries.data(), entries.size()) ||
             !read(strings.sh_offset, names.data(), names.size())) return {};
+        if (!pltRelocations.empty() && table.sh_type == SHT_DYNSYM &&
+            relocations->sh_link == static_cast<size_t>(&table - sections.data())) {
+            std::vector<size_t> targets;
+            std::unordered_map<size_t, size_t> nameIndices;
+            for (const auto& relocation : pltRelocations) {
+                Elf64_Sym symbol{};
+                if (ELF64_R_SYM(relocation.r_info) >= entries.size() / sizeof(symbol) ||
+                    !elfRead(entries, ELF64_R_SYM(relocation.r_info) * sizeof(symbol), symbol) ||
+                    symbol.st_name >= names.size()) break;
+                const char* name = reinterpret_cast<const char*>(names.data() + symbol.st_name);
+                if (!*name || !std::memchr(name, 0, names.size() - symbol.st_name)) break;
+                const auto [found, inserted] = nameIndices.emplace(symbol.st_name, result.pltNames.size());
+                if (inserted) result.pltNames.push_back(demangleTypeName(name));
+                if (result.pltNames[found->second].empty()) break;
+                targets.push_back(found->second);
+            }
+            // A section has either all entry names or one section row, so keys cannot alias.
+            if (targets.size() == pltRelocations.size()) {
+                for (const auto i : usablePlt) result.plt[i].targets = targets;
+            } else result.pltNames.clear();
+        }
         for (size_t offset = 0; offset < entries.size(); offset += sizeof(Elf64_Sym)) {
             Elf64_Sym symbol{};
             if (!elfRead(entries, offset, symbol) || symbol.st_name >= strings.sh_size) return {};
@@ -161,11 +237,10 @@ ProfileElfImage readProfileElfTables(uint64_t fileSize, uintptr_t bias, Read&& r
     candidates.erase(std::unique(candidates.begin(), candidates.end(), [](const auto& a, const auto& b) {
         return a.start == b.start;
     }), candidates.end());
-    ProfileElfImage result;
     result.symbols.reserve(candidates.size());
     for (const auto& symbol : candidates)
         result.symbols.push_back({symbol.start, symbol.end, demangleTypeName(symbol.name.data())});
-    // Bound zero-size functions as well as overlaps at the next distinct start.
+    // Bound (symbol extent): zero-size functions and overlaps end at the next distinct start.
     for (size_t i = 1; i < result.symbols.size(); ++i)
         result.symbols[i - 1].end = std::min(result.symbols[i - 1].end, result.symbols[i].start);
     return result;
@@ -178,6 +253,21 @@ ProfileElfImage parseProfileElf(std::span<const uint8_t> bytes, uintptr_t bias) 
         if (size) std::memcpy(data, bytes.data() + offset, size);
         return true;
     });
+}
+
+std::optional<ProfileFunction> nameProfileElfStub(const ProfileElfImage& image, uintptr_t lookup,
+    const std::string& module, uintptr_t base) {
+    for (const auto& plt : image.plt) {
+        if (lookup < plt.start || lookup >= plt.end) continue;
+        const auto offset = lookup - plt.start;
+        if (offset >= plt.headerSize && (offset - plt.headerSize) / 16 < plt.targets.size()) {
+            const auto index = (offset - plt.headerSize) / 16;
+            return ProfileFunction{"[stub] " + image.pltNames[plt.targets[index]], module,
+                plt.start + plt.headerSize + index * 16, 0, 0};
+        }
+        return nameProfileFunction(plt.start, module, base, "", plt.start, true);
+    }
+    return std::nullopt;
 }
 
 const ProfileElfSymbol* findProfileElfSymbol(const ProfileElfImage& image, uintptr_t lookup) {
@@ -248,6 +338,11 @@ ProfileElfImage readProfileElf(const ElfLoadedImage& image) {
         });
     }
     parsed.bytesRead = bytesRead;
+    std::erase_if(parsed.plt, [&](const auto& plt) {
+        return std::none_of(image.executable.begin(), image.executable.end(), [&](const auto& range) {
+            return plt.start >= range.begin && plt.end <= range.end;
+        });
+    });
     std::erase_if(parsed.symbols, [&](const auto& symbol) {
         for (const auto& range : image.executable)
             if (symbol.start >= range.begin && symbol.end <= range.end) return false;
@@ -298,6 +393,7 @@ ProfileFunction symbolizeProfileElf(uintptr_t lookup, ProfileSymbols& cache) {
         if (found->second.symbols.empty())
             logNotice("Profiler") << module << ": ELF symbols missing or rejected; unnamed start/PC fallback";
     }
+    if (auto stub = nameProfileElfStub(found->second, lookup, module, image.base)) return *stub;
     if (const auto* symbol = findProfileElfSymbol(found->second, lookup))
         return {symbol->name, module, symbol->start, 0, 0};
     // dladdr supplies the module path only: its nearest export has no extent.

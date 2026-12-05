@@ -3,6 +3,7 @@
 #include "tcLog.h"
 #if TC_PROFILER
 #include "tcTypeName.h"
+#include "tcThread.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -49,7 +50,30 @@
 #else
 #define TC_LINUX_PROFILER 0
 #endif
-#define TC_NATIVE_PROFILER (TC_MACH_PROFILER || TC_LINUX_PROFILER)
+
+// x64 only: ARM64 Windows cannot be validated yet and stays unsupported.
+// MSVC-compatible compilers only: the copied-stack unwind relies on SEH.
+#if defined(_WIN32) && defined(_MSC_VER) && defined(_M_X64) && !defined(_M_ARM64EC)
+#define TC_WIN_PROFILER 1
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <dbghelp.h>
+// Missing from some SDK headers.
+#ifndef SYMOPT_DISABLE_SYMSRV_AUTODETECTION
+#define SYMOPT_DISABLE_SYMSRV_AUTODETECTION 0x02000000
+#endif
+#ifndef SYMOPT_IGNORE_CVREC
+#define SYMOPT_IGNORE_CVREC 0x00000080
+#endif
+#else
+#define TC_WIN_PROFILER 0
+#endif
+#define TC_NATIVE_PROFILER (TC_MACH_PROFILER || TC_LINUX_PROFILER || TC_WIN_PROFILER)
 #if TC_LINUX_PROFILER
 #include "internal/tcProfilerElf.h"
 #endif
@@ -128,6 +152,67 @@ void walkProfileStack(ProfileStack& stack, uintptr_t fp, uintptr_t begin, uintpt
         fp = next;
     }
 }
+
+#if TC_WIN_PROFILER
+namespace {
+// No C++ objects with destructors here: the body runs under SEH.
+void unwindWindowsCopySeh(ProfileStack& stack, CONTEXT& context, uintptr_t begin, uintptr_t end) noexcept {
+    __try {
+        uintptr_t previous = context.Rsp;
+        for (;;) {
+            if (context.Rsp < begin || context.Rsp >= end || context.Rsp % sizeof(uintptr_t)) {
+                stack.truncated = true; return;
+            }
+            // Frames after the leaf hold return addresses: look up RIP - 1 so a
+            // call ending its function (noreturn) stays in the caller's entry.
+            const bool returnAddress = stack.count > 1;
+            const DWORD64 lookup = context.Rip - (returnAddress ? 1 : 0);
+            DWORD64 imageBase = 0;
+            const auto* function = RtlLookupFunctionEntry(lookup, &imageBase, nullptr);
+            if (function) {
+                void* handlerData = nullptr;
+                DWORD64 establisher = 0;
+                // Keep the exact PC unless it lies past the entry (the noreturn case).
+                const DWORD64 control = context.Rip < imageBase + function->EndAddress ? context.Rip : lookup;
+                RtlVirtualUnwind(UNW_FLAG_NHANDLER, imageBase, control, const_cast<PRUNTIME_FUNCTION>(function),
+                    &context, &handlerData, &establisher, nullptr);
+            } else if (stack.count == 1) {
+                // Leaf functions have no unwind data: the return address is at [RSP].
+                context.Rip = *reinterpret_cast<const DWORD64*>(context.Rsp);
+                context.Rsp += sizeof(DWORD64);
+            } else {
+                stack.truncated = true; return; // No unwind data mid-stack (JIT, corrupt).
+            }
+            if (!context.Rip) return; // Reached the thread entry.
+            // The copy's last word may legitimately be consumed; anything beyond is invalid.
+            if (context.Rsp <= previous || context.Rsp > end) { stack.truncated = true; return; }
+            previous = context.Rsp;
+            if (stack.count == stack.addresses.size()) { stack.truncated = true; return; }
+            stack.addresses[stack.count++] = context.Rip;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        stack.truncated = true;
+    }
+}
+}
+void unwindProfileStackCopy(ProfileStack& stack, const void* source, uint8_t* copy,
+    size_t bytes, uintptr_t originalRsp) noexcept {
+    if (!source || !copy || !bytes || stack.count == 0) return;
+    CONTEXT context = *static_cast<const CONTEXT*>(source);
+    const uintptr_t begin = reinterpret_cast<uintptr_t>(copy);
+    const auto translate = [&](DWORD64& value) {
+        if (value >= originalRsp && value - originalRsp < bytes) value = value - originalRsp + begin;
+    };
+    // Saved frame pointers and stack-pointing nonvolatile registers.
+    for (DWORD64* reg : {&context.Rax, &context.Rcx, &context.Rdx, &context.Rbx, &context.Rbp, &context.Rsi,
+            &context.Rdi, &context.R8, &context.R9, &context.R10, &context.R11, &context.R12, &context.R13,
+            &context.R14, &context.R15}) translate(*reg);
+    context.Rsp = begin;
+    auto* words = reinterpret_cast<DWORD64*>(copy);
+    for (size_t i = 0; i < bytes / sizeof(DWORD64); ++i) translate(words[i]);
+    unwindWindowsCopySeh(stack, context, begin, begin + bytes);
+}
+#endif
 
 std::vector<uintptr_t> parseProfileFunctionStarts(std::span<const uint8_t> linkedit,
     uint64_t fileOffset, uint64_t dataOffset, uint64_t dataSize,
@@ -224,8 +309,8 @@ void storeProfileSample(std::deque<ProfileSample>& samples, ProfileStacks& stack
 }
 size_t profileSampleStorageBytes(const std::deque<ProfileSample>& samples, const ProfileStacks& stacks) noexcept {
     size_t bytes = samples.size() * sizeof(ProfileSample);
-    // A default empty unordered_set may report one sentinel bucket without allocation.
-    if (stacks.entries.bucket_count() > 1) bytes += stacks.entries.bucket_count() * sizeof(void*);
+    // Buckets count only with entries: empty sets report 1 (libstdc++) or 8 (MSVC) buckets.
+    if (!stacks.entries.empty()) bytes += stacks.entries.bucket_count() * sizeof(void*);
     for (const auto& entry : stacks.entries)
         bytes += sizeof(ProfileStackEntry) + entry.frames.capacity() * sizeof(size_t);
     return bytes;
@@ -423,6 +508,54 @@ struct LinuxProfileCapture {
 constinit LinuxProfileCapture* linuxCapture = nullptr;
 void releaseLinuxCapture() noexcept;
 #endif
+#if TC_WIN_PROFILER
+// DbgHelp is loaded at runtime and used only on the sampler thread, after resume.
+struct WinProfileSymbolizer {
+    using InitializeFn = BOOL(WINAPI*)(HANDLE, PCWSTR, BOOL);
+    using CleanupFn = BOOL(WINAPI*)(HANDLE);
+    using OptionsFn = DWORD(WINAPI*)(DWORD);
+    using GetOptionsFn = DWORD(WINAPI*)();
+    using LoadModuleFn = DWORD64(WINAPI*)(HANDLE, HANDLE, PCWSTR, PCWSTR, DWORD64, DWORD, PMODLOAD_DATA, DWORD);
+    using UnloadModuleFn = BOOL(WINAPI*)(HANDLE, DWORD64);
+    using ModuleInfoFn = BOOL(WINAPI*)(HANDLE, DWORD64, PIMAGEHLP_MODULEW64);
+    using FromAddrFn = BOOL(WINAPI*)(HANDLE, DWORD64, PDWORD64, PSYMBOL_INFOW);
+    HMODULE library = nullptr;
+    HANDLE process = nullptr; // Private real handle: a distinct DbgHelp session key.
+    bool ready = false;
+    DWORD previousOptions = 0;
+    InitializeFn initialize = nullptr;
+    CleanupFn cleanup = nullptr;
+    OptionsFn setOptions = nullptr;
+    GetOptionsFn getOptions = nullptr;
+    LoadModuleFn loadModule = nullptr;
+    UnloadModuleFn unloadModule = nullptr;
+    ModuleInfoFn moduleInfo = nullptr;
+    FromAddrFn fromAddr = nullptr;
+    struct Module {
+        std::string path;
+        DWORD timestamp = 0, size = 0;
+        bool symbols = false; // PDB loaded and matching the mapped image.
+    };
+    std::unordered_map<uintptr_t, Module> modules; // By image base.
+};
+struct WinProfileCapture {
+    HANDLE thread = nullptr; // Real handle to the main thread.
+    // Manual-reset stop signal: the default 15.6 ms wait granularity of
+    // condition variables caps sampling near 64 Hz, so the sampler waits on a
+    // high-resolution waitable timer together with this event instead.
+    HANDLE stop = nullptr;
+    const NT_TIB* tib = nullptr;
+    uintptr_t stackBase = 0;
+    // Preallocated outside the suspended window; sized to the stack reservation,
+    // plus zeroed slack so a corrupt unwind cannot read past the allocation
+    // (see winProfileCopySlack).
+    std::vector<uint8_t> copy;
+    size_t copied = 0;
+    uintptr_t rsp = 0;
+    CONTEXT context{};
+    bool resumeFailed = false;
+};
+#endif
 struct ProfilerState {
     std::mutex mutex;
     std::condition_variable wake;
@@ -439,10 +572,18 @@ struct ProfilerState {
     uintptr_t stackBegin = 0, stackEnd = 0;
     std::vector<internal::ProfileCodeRange> executable, stubs;
 #endif
+#if TC_WIN_PROFILER
+    WinProfileCapture win;
+    // Sampler thread only; mutable so the shared resolve signature stays const.
+    mutable WinProfileSymbolizer dbghelp;
+#endif
     ~ProfilerState() {
         profileRetaining.store(false);
         running.store(false);
         wake.notify_all();
+#if TC_WIN_PROFILER
+        if (win.stop) SetEvent(win.stop);
+#endif
 #if TC_LINUX_PROFILER
         if (linuxCapture && linuxCapture->semaphoreReady) sem_post(&linuxCapture->completion);
 #endif
@@ -452,6 +593,10 @@ struct ProfilerState {
 #endif
 #if TC_MACH_PROFILER
         if (target != MACH_PORT_NULL) mach_port_deallocate(mach_task_self(), target);
+#endif
+#if TC_WIN_PROFILER
+        if (win.thread) CloseHandle(win.thread);
+        if (win.stop) CloseHandle(win.stop);
 #endif
     }
 };
@@ -769,6 +914,220 @@ ProfileFunction resolveProfileFunction(uintptr_t lookup, internal::ProfileSymbol
 }
 #endif // TC_LINUX_PROFILER
 
+#if TC_WIN_PROFILER
+// Runs while the main thread is suspended: no heap, locks, logging, loader,
+// DbgHelp or Rtl unwind calls. Only register/TIB reads and a bounded memcpy.
+void captureWindowsSuspended(WinProfileCapture& capture, internal::RawProfileSample& raw) noexcept {
+    capture.copied = 0;
+    capture.context.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
+    // GetThreadContext also waits until the asynchronous suspension completes.
+    if (!GetThreadContext(capture.thread, &capture.context)) { raw.dropped = true; return; }
+    const uintptr_t rsp = capture.context.Rsp;
+    // StackLimit is the lowest committed page; everything from RSP up to the
+    // base is committed, so the guard page is never touched.
+    const auto limit = reinterpret_cast<uintptr_t>(
+        static_cast<void* const volatile&>(capture.tib->StackLimit));
+    if (rsp % sizeof(uintptr_t) || rsp < limit || rsp >= capture.stackBase ||
+        capture.copy.size() <= internal::winProfileCopySlack ||
+        capture.stackBase - rsp > capture.copy.size() - internal::winProfileCopySlack) {
+        raw.dropped = true; return;
+    }
+    const size_t bytes = capture.stackBase - rsp;
+    std::memcpy(capture.copy.data(), reinterpret_cast<const void*>(rsp), bytes);
+    capture.copied = bytes;
+    capture.rsp = rsp;
+    if (capture.context.Rip) raw.addresses[raw.count++] = capture.context.Rip;
+    const auto* scope = internal::currentProfileScope().load(std::memory_order_acquire);
+    if (!scope) scope = internal::profileAmbientSlot.load(std::memory_order_acquire);
+    if (scope && (scope == &internal::profileAmbientScope ||
+        internal::profileStackContains(reinterpret_cast<uintptr_t>(scope), sizeof(*scope), rsp, capture.stackBase))) {
+        raw.scoped = true;
+        raw.id = scope->instanceId;
+        raw.type = scope->type;
+        raw.phase = scope->phase;
+    }
+}
+
+std::string narrowProfileText(const wchar_t* text, size_t length) {
+    if (!length) return {};
+    const int bytes = WideCharToMultiByte(CP_UTF8, 0, text, static_cast<int>(length), nullptr, 0, nullptr, nullptr);
+    std::string out(bytes > 0 ? bytes : 0, '\0');
+    if (bytes > 0) WideCharToMultiByte(CP_UTF8, 0, text, static_cast<int>(length), out.data(), bytes, nullptr, nullptr);
+    return out;
+}
+
+struct WinImageHeader { DWORD timestamp = 0, size = 0; bool valid = false; };
+// The module may unload concurrently; SEH turns a stale read into "no header".
+WinImageHeader readWindowsImageHeader(uintptr_t base) noexcept {
+    WinImageHeader result;
+    __try {
+        const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+        if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew <= 0) return result;
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
+        if (nt->Signature != IMAGE_NT_SIGNATURE || nt->OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC) return result;
+        result.timestamp = nt->FileHeader.TimeDateStamp;
+        result.size = nt->OptionalHeader.SizeOfImage;
+        result.valid = true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { result.valid = false; }
+    return result;
+}
+
+// Primary function start for an address: follows chained unwind info so split
+// function fragments map to the function that owns them. 0 without unwind data.
+uintptr_t windowsFunctionStart(uintptr_t address, uintptr_t& imageBase) noexcept {
+    uintptr_t start = 0;
+    __try {
+        DWORD64 base = 0;
+        const RUNTIME_FUNCTION* function = RtlLookupFunctionEntry(address, &base, nullptr);
+        // Bound (corrupt or cyclic unwind data): MSVC emits one chain link per split fragment.
+        for (int depth = 0; function && depth < 32; ++depth) {
+            const auto* info = reinterpret_cast<const uint8_t*>(base + function->UnwindData);
+            if (!((info[0] >> 3) & UNW_FLAG_CHAININFO)) break;
+            const size_t codes = (static_cast<size_t>(info[2]) + 1) & ~size_t(1);
+            function = reinterpret_cast<const RUNTIME_FUNCTION*>(info + 4 + codes * 2);
+        }
+        if (function) { start = base + function->BeginAddress; imageBase = base; }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { start = 0; }
+    return start;
+}
+
+bool initializeWindowsSymbols(WinProfileSymbolizer& dbg) {
+    if (dbg.ready) return true;
+    if (!dbg.library) dbg.library = LoadLibraryExW(L"dbghelp.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!dbg.library) return false;
+    auto load = [&](auto& fn, const char* name) {
+        fn = reinterpret_cast<std::remove_reference_t<decltype(fn)>>(GetProcAddress(dbg.library, name));
+        return fn != nullptr;
+    };
+    if (!load(dbg.initialize, "SymInitializeW") || !load(dbg.cleanup, "SymCleanup") ||
+        !load(dbg.setOptions, "SymSetOptions") || !load(dbg.getOptions, "SymGetOptions") ||
+        !load(dbg.loadModule, "SymLoadModuleExW") || !load(dbg.unloadModule, "SymUnloadModule64") ||
+        !load(dbg.moduleInfo, "SymGetModuleInfoW64") || !load(dbg.fromAddr, "SymFromAddrW")) return false;
+    if (!DuplicateHandle(GetCurrentProcess(), GetCurrentProcess(), GetCurrentProcess(), &dbg.process,
+            PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, 0)) { dbg.process = nullptr; return false; }
+    // Local symbols only: no symbol server, no _NT_SYMBOL_PATH, mismatched PDBs rejected.
+    // Options are process-wide in DbgHelp; restored at cleanup.
+    dbg.previousOptions = dbg.getOptions();
+    dbg.setOptions(SYMOPT_UNDNAME | SYMOPT_FAIL_CRITICAL_ERRORS | SYMOPT_NO_PROMPTS | SYMOPT_EXACT_SYMBOLS |
+        SYMOPT_IGNORE_NT_SYMPATH | SYMOPT_IGNORE_CVREC | SYMOPT_DISABLE_SYMSRV_AUTODETECTION);
+    // Bound (path buffer): longer executable paths fall back to the current directory.
+    wchar_t exe[MAX_PATH * 2];
+    const DWORD length = GetModuleFileNameW(nullptr, exe, static_cast<DWORD>(std::size(exe)));
+    std::wstring searchPath = length && length < std::size(exe) ? std::wstring(exe, length) : std::wstring();
+    if (const auto slash = searchPath.find_last_of(L"\\/"); slash != std::wstring::npos) searchPath.resize(slash);
+    else searchPath.clear();
+    if (searchPath.empty()) searchPath = L".";
+    if (!dbg.initialize(dbg.process, searchPath.c_str(), FALSE)) {
+        dbg.setOptions(dbg.previousOptions);
+        CloseHandle(dbg.process); dbg.process = nullptr;
+        return false;
+    }
+    dbg.ready = true;
+    return true;
+}
+
+void releaseWindowsSymbols(WinProfileSymbolizer& dbg) noexcept {
+    if (dbg.ready) {
+        dbg.cleanup(dbg.process);
+        dbg.setOptions(dbg.previousOptions);
+        dbg.ready = false;
+    }
+    if (dbg.process) { CloseHandle(dbg.process); dbg.process = nullptr; }
+    dbg.modules.clear();
+    // The library stays loaded for the process lifetime; FreeLibrary is not needed.
+}
+
+const WinProfileSymbolizer::Module* windowsModule(WinProfileSymbolizer& dbg, uintptr_t base) {
+    const auto header = readWindowsImageHeader(base);
+    if (!header.valid) return nullptr;
+    auto it = dbg.modules.find(base);
+    if (it != dbg.modules.end() && it->second.timestamp == header.timestamp && it->second.size == header.size)
+        return &it->second;
+    // A new image at a reused base (hot reload): replace the stale registration.
+    if (it != dbg.modules.end()) {
+        if (dbg.ready && it->second.symbols) dbg.unloadModule(dbg.process, base);
+        dbg.modules.erase(it);
+    }
+    WinProfileSymbolizer::Module module;
+    module.timestamp = header.timestamp;
+    module.size = header.size;
+    // Bound (path buffer): a longer module path keeps an empty name and no symbols.
+    wchar_t path[MAX_PATH * 2];
+    const DWORD length = GetModuleFileNameW(reinterpret_cast<HMODULE>(base), path, static_cast<DWORD>(std::size(path)));
+    if (length && length < std::size(path)) module.path = narrowProfileText(path, length);
+    if (dbg.ready && length && length < std::size(path) &&
+        dbg.loadModule(dbg.process, nullptr, path, nullptr, base, header.size, nullptr, 0)) {
+        IMAGEHLP_MODULEW64 info{};
+        info.SizeOfStruct = sizeof(info);
+        // DbgHelp reads the file on disk; reject it if that is no longer the mapped image.
+        module.symbols = dbg.moduleInfo(dbg.process, base, &info) && info.TimeDateStamp == header.timestamp &&
+            info.ImageSize == header.size && !info.PdbUnmatched && !info.DbgUnmatched &&
+            (info.SymType == SymPdb || info.SymType == SymExport);
+        if (!module.symbols) dbg.unloadModule(dbg.process, base);
+    }
+    return &dbg.modules.emplace(base, std::move(module)).first->second;
+}
+
+// Sampler thread only, before the store lock (DbgHelp and the loader may lock).
+ProfileFunction resolveProfileFunction(uintptr_t lookup, internal::ProfileSymbols&, const ProfilerState& state) {
+    auto& dbg = state.dbghelp;
+    uintptr_t base = 0;
+    const uintptr_t start = windowsFunctionStart(lookup, base);
+    if (!base) {
+        HMODULE handle = nullptr;
+        if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                reinterpret_cast<LPCWSTR>(lookup), &handle)) base = reinterpret_cast<uintptr_t>(handle);
+    }
+    if (!base) return {"[unresolved]", "", 0, 0, 0};
+    const auto* module = windowsModule(dbg, base);
+    if (!module) return {"[unresolved]", "", 0, 0, 0};
+    std::string symbol;
+    uintptr_t symbolAddress = 0;
+    if (module->symbols) {
+        // Bound (symbol name): longer names are truncated by DbgHelp.
+        alignas(SYMBOL_INFOW) uint8_t buffer[sizeof(SYMBOL_INFOW) + 512 * sizeof(wchar_t)]{};
+        auto* info = reinterpret_cast<SYMBOL_INFOW*>(buffer);
+        info->SizeOfStruct = sizeof(SYMBOL_INFOW);
+        info->MaxNameLen = 512;
+        DWORD64 displacement = 0;
+        if (dbg.fromAddr(dbg.process, lookup, &displacement, info) && info->NameLen) {
+            symbol = narrowProfileText(info->Name, std::min<size_t>(info->NameLen, info->MaxNameLen));
+            symbolAddress = static_cast<uintptr_t>(info->Address);
+        }
+    }
+    // The unwind-table start rejects a nearest-export guess for internal functions.
+    const uintptr_t starts[1] = {start};
+    return internal::nameProfileFunction(lookup, module->path, base, symbol, symbolAddress, false,
+        start ? std::span<const uintptr_t>(starts) : std::span<const uintptr_t>{});
+}
+
+bool prepareWindowsCapture(WinProfileCapture& capture) {
+    auto fail = [](const char* message) { logWarning("Profiler") << message; return false; };
+    if (capture.resumeFailed) return fail("Windows profiler disabled after a failed thread resume");
+    if (capture.thread) { CloseHandle(capture.thread); capture.thread = nullptr; }
+    if (!DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &capture.thread,
+            THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, 0)) {
+        capture.thread = nullptr;
+        return fail("could not open the Windows main thread for profiling");
+    }
+    capture.tib = reinterpret_cast<const NT_TIB*>(NtCurrentTeb());
+    capture.stackBase = reinterpret_cast<uintptr_t>(capture.tib->StackBase);
+    MEMORY_BASIC_INFORMATION region{};
+    if (!VirtualQuery(capture.tib->StackLimit, &region, sizeof(region)) || !region.AllocationBase ||
+        reinterpret_cast<uintptr_t>(region.AllocationBase) >= capture.stackBase)
+        return fail("could not query the Windows main stack range");
+    const size_t reserve = capture.stackBase - reinterpret_cast<uintptr_t>(region.AllocationBase);
+    if (capture.copy.size() != reserve + internal::winProfileCopySlack) {
+        try { capture.copy.assign(reserve + internal::winProfileCopySlack, 0); }
+        catch (...) { capture.copy.clear(); return fail("could not allocate the Windows profiler stack copy"); }
+    }
+    if (!capture.stop) capture.stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (!capture.stop || !ResetEvent(capture.stop)) return fail("could not create the Windows profiler stop event");
+    capture.copied = 0;
+    return true;
+}
+#endif
+
 #if TC_NATIVE_PROFILER
 void sampleMainThread(ProfilerState& state) {
     // Private to this sampler lifetime. Reset can discard store indices while
@@ -781,8 +1140,42 @@ void sampleMainThread(ProfilerState& state) {
         return std::chrono::duration_cast<Clock::duration>(
             std::chrono::duration<double>(internal::drawProfileInterval(randomState, baseSeconds)));
     };
+#if TC_WIN_PROFILER
+    // DbgHelp lives on this thread only; failure leaves module+offset names.
+    if (!initializeWindowsSymbols(state.dbghelp))
+        logWarning("Profiler") << "DbgHelp unavailable; Windows profile uses module offsets";
+    struct ReleaseSymbols {
+        ProfilerState& state;
+        // No store lock: DbgHelp is sampler-thread-only. After a failed resume
+        // the main thread may hold the loader lock, so leave DbgHelp alone.
+        ~ReleaseSymbols() { if (!state.win.resumeFailed) releaseWindowsSymbols(state.dbghelp); }
+    } releaseSymbols{state};
+    // Condition variable waits have 15.6 ms granularity on Windows, which caps
+    // sampling near 64 Hz. Falls back to a default timer before Windows 10 1803.
+    HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+    if (!timer) timer = CreateWaitableTimerExW(nullptr, nullptr, 0, TIMER_ALL_ACCESS);
+    struct CloseTimer { HANDLE handle; ~CloseTimer() { if (handle) CloseHandle(handle); } } closeTimer{timer};
+#endif
     auto deadline = Clock::now() + interval();
     while (state.running.load()) {
+#if TC_WIN_PROFILER
+        if (timer) {
+            const auto remaining = std::chrono::duration_cast<std::chrono::nanoseconds>(deadline - Clock::now()).count();
+            if (remaining > 0) {
+                LARGE_INTEGER due{};
+                due.QuadPart = -std::max<long long>(1, remaining / 100); // Relative, 100 ns units.
+                const HANDLE handles[2] = {state.win.stop, timer};
+                if (!SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE) ||
+                    WaitForMultipleObjects(2, handles, FALSE, INFINITE) != WAIT_OBJECT_0 + 1) {
+                    if (!state.running.load()) break;
+                    // Timer failure: fall back to the condition variable for this interval.
+                    std::unique_lock lock(state.mutex);
+                    if (state.wake.wait_until(lock, deadline, [&] { return !state.running.load(); })) break;
+                }
+            }
+            if (!state.running.load()) break;
+        } else
+#endif
         {
             std::unique_lock lock(state.mutex);
             if (state.wake.wait_until(lock, deadline, [&] { return !state.running.load(); })) break;
@@ -800,12 +1193,34 @@ void sampleMainThread(ProfilerState& state) {
             if (thread_resume(state.target) != KERN_SUCCESS) {
                 // Do not symbolize or take the store lock if resume failed:
                 // the target may still own allocator/loader/store locks.
+                // Local cache destruction still frees heap memory and can block
+                // on the suspended target, leaving stopProfiling() waiting to join.
                 state.running.store(false);
                 return;
             }
             const auto suspendEnd = Clock::now(); // Target has resumed.
             resumed = true;
             suspendNs = std::chrono::duration_cast<std::chrono::nanoseconds>(suspendEnd - suspendBegin).count();
+        } else raw.dropped = true;
+#elif TC_WIN_PROFILER
+        auto& capture = state.win;
+        if (SuspendThread(capture.thread) != static_cast<DWORD>(-1)) {
+            captureWindowsSuspended(capture, raw);
+            if (ResumeThread(capture.thread) == static_cast<DWORD>(-1)) {
+                // The target may still own allocator/loader/store locks: no
+                // symbolization, store lock or logging here; DbgHelp cleanup is skipped.
+                // Local cache destruction still frees heap memory and can block
+                // on the suspended target, leaving stopProfiling() waiting to join.
+                capture.resumeFailed = true;
+                state.running.store(false);
+                return; // Skip the loop's final store-lock update as well.
+            }
+            const auto suspendEnd = Clock::now(); // Target has resumed.
+            resumed = true;
+            suspendNs = std::chrono::duration_cast<std::chrono::nanoseconds>(suspendEnd - suspendBegin).count();
+            if (!raw.dropped && capture.copied)
+                internal::unwindProfileStackCopy(raw, &capture.context, capture.copy.data(), capture.copied, capture.rsp);
+            if (raw.count == 0) raw.dropped = true;
         } else raw.dropped = true;
 #else
         if (!captureLinux(raw, baseSeconds, state.running)) state.running.store(false);
@@ -832,6 +1247,9 @@ void sampleMainThread(ProfilerState& state) {
                     ++state.stats.suspends;
                     state.stats.totalSuspendNs += suspendNs;
                     state.stats.maxSuspendNs = std::max(state.stats.maxSuspendNs, suspendNs);
+#if TC_WIN_PROFILER
+                    state.stats.maxStackCopyBytes = std::max(state.stats.maxStackCopyBytes, state.win.copied);
+#endif
                 }
                 // Reset owns this same lock, so indices always match the tables.
                 state.stats.symbolBytes = resolvedBytes;
@@ -890,6 +1308,10 @@ size_t profileSymbolStorageBytes(const ProfileSymbols& symbols) {
     for (const auto& [base, image] : symbols.elfImages) {
         bytes += image.symbols.capacity() * sizeof(ProfileElfSymbol);
         bytes += image.starts.capacity() * sizeof(uintptr_t);
+        bytes += image.plt.capacity() * sizeof(ProfileElfPlt);
+        bytes += image.pltNames.capacity() * sizeof(std::string);
+        for (const auto& name : image.pltNames) bytes += profileStringBytes(name);
+        for (const auto& plt : image.plt) bytes += plt.targets.capacity() * sizeof(size_t);
         for (const auto& symbol : image.symbols) bytes += profileStringBytes(symbol.name);
     }
 #endif
@@ -941,6 +1363,8 @@ bool startProfiling(double sampleHz, double windowSeconds) {
 #if TC_NATIVE_PROFILER
 #if TC_MACH_PROFILER
     const bool mainThread = pthread_main_np();
+#elif TC_WIN_PROFILER
+    const bool mainThread = isMainThread();
 #else
     const bool mainThread = syscall(SYS_gettid) == getpid();
 #endif
@@ -956,6 +1380,9 @@ bool startProfiling(double sampleHz, double windowSeconds) {
     state.stackEnd = reinterpret_cast<uintptr_t>(pthread_get_stackaddr_np(pthread_self()));
     state.stackBegin = state.stackEnd - pthread_get_stacksize_np(pthread_self());
     collectProfileImageRanges(state);
+#elif TC_WIN_PROFILER
+    try { if (!prepareWindowsCapture(state.win)) return false; }
+    catch (...) { logWarning("Profiler") << "could not prepare Windows profiler capture"; return false; }
 #else
     try { if (!prepareLinuxCapture()) return false; }
     catch (...) { releaseLinuxCapture(); logWarning("Profiler") << "could not prepare Linux profiler capture"; return false; }
@@ -974,6 +1401,9 @@ bool startProfiling(double sampleHz, double windowSeconds) {
 #if TC_LINUX_PROFILER
         releaseLinuxCapture();
         logWarning("Profiler") << "could not start Linux profiler sampler thread";
+#endif
+#if TC_WIN_PROFILER
+        logWarning("Profiler") << "could not start Windows profiler sampler thread";
 #endif
         return false;
     }
@@ -994,9 +1424,16 @@ void stopProfiling() {
 #if TC_LINUX_PROFILER
     if (linuxCapture && linuxCapture->semaphoreReady) sem_post(&linuxCapture->completion);
 #endif
+#if TC_WIN_PROFILER
+    if (state.win.stop) SetEvent(state.win.stop);
+#endif
     if (state.worker.joinable()) state.worker.join();
 #if TC_LINUX_PROFILER
     releaseLinuxCapture();
+#endif
+#if TC_WIN_PROFILER
+    if (state.win.resumeFailed)
+        logWarning("Profiler") << "Windows profiler stopped: could not resume the main thread";
 #endif
     std::lock_guard lock(state.mutex);
     state.stoppedLiveIds.clear();

@@ -699,7 +699,7 @@ void registerStandardTools(Server& server) {
             return result;
         });
 
-    coreTool(server, "tc_get_profile", "Main-thread sampling profile (macOS or Linux desktop, arm64/x86-64). Control grant required for every action. Returns top functions (self, then total descending), nodes and classes (samples descending).")
+    coreTool(server, "tc_get_profile", "Main-thread sampling profile (macOS or Linux desktop arm64/x86-64, Windows x64). Control grant required for every action. Returns top functions (self, then total descending), nodes and classes (samples descending).")
         .level(ToolLevel::Control)
         .arg<std::string>("action", "read (default), start, stop, or reset", false)
         .arg<double>("seconds", "Trailing snapshot seconds (default 0: retained window)", false)
@@ -742,7 +742,7 @@ void registerStandardTools(Server& server) {
                 return error("topN must be an integer from 1 to 1000");
             const int top = args.value("topN", 20);
 #if TC_PROFILER
-            if (!supported) return error("Profiling is supported only on macOS or Linux desktop (arm64/x86-64)");
+            if (!supported) return error("Profiling is supported only on macOS or Linux desktop (arm64/x86-64) and Windows x64");
             if (action == "start" && !startProfiling(args.value("sampleHz", 1000.0), args.value("windowSeconds", 60.0)))
                 return error("Could not start profiling; check rate and clock interval");
             if (action == "stop") stopProfiling();

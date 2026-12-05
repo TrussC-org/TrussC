@@ -44,7 +44,7 @@ struct TC_LUA_SKIP Profile {
 };
 
 // Main-thread API. Start replaces the session; stop freezes its window; reset
-// clears data without changing whether the sampler runs. macOS/Linux desktop arm64/x86-64.
+// clears data without changing whether the sampler runs. macOS/Linux desktop arm64/x86-64, Windows x64 (MSVC/clang-cl).
 // Included in every configuration except Release and MinSizeRel.
 // Build/platform capability only; a supported sampler can still fail to start.
 TC_LUA_SKIP bool isProfilingSupported();
