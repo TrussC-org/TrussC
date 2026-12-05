@@ -49,6 +49,10 @@ bool profileStackContains(uintptr_t address, size_t bytes, uintptr_t begin, uint
 struct ProfileCodeRange { uintptr_t begin, end; };
 void walkProfileStack(ProfileStack& stack, uintptr_t fp, uintptr_t begin, uintptr_t end,
     uintptr_t lr = 0, std::span<const ProfileCodeRange> executable = {}) noexcept;
+// No main scope/ambient reads. Unknown bounds retain only PC, marked truncated.
+void captureProfileOtherContext(RawProfileSample& raw, uintptr_t pc, uintptr_t fp,
+    uintptr_t lr, uintptr_t begin, uintptr_t end,
+    std::span<const ProfileCodeRange> executable) noexcept;
 #if defined(_WIN32) && defined(_MSC_VER) && defined(_M_X64) && !defined(_M_ARM64EC)
 // Zeroed bytes after the copied stack; a corrupt unwind reads zeros, not other heap.
 inline constexpr size_t winProfileCopySlack = 64 * 1024;

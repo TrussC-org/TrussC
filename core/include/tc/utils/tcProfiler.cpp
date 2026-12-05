@@ -24,6 +24,7 @@
 #if TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))
 #define TC_MACH_PROFILER 1
 #include <mach/mach.h>
+#include <mach/thread_info.h>
 #include <mach/thread_status.h>
 #include <pthread.h>
 #include <dlfcn.h>
@@ -161,6 +162,15 @@ void walkProfileStack(ProfileStack& stack, uintptr_t fp, uintptr_t begin, uintpt
         if (next <= fp) { stack.truncated = true; break; }
         fp = next;
     }
+}
+
+void captureProfileOtherContext(RawProfileSample& raw, uintptr_t pc, uintptr_t fp,
+    uintptr_t lr, uintptr_t begin, uintptr_t end,
+    std::span<const ProfileCodeRange> executable) noexcept {
+    if (pc) raw.addresses[raw.count++] = pc;
+    if (begin && begin < end) walkProfileStack(raw, fp, begin, end, lr, executable);
+    else raw.truncated = true;
+    if (!raw.count) raw.dropped = true;
 }
 
 #if TC_WIN_PROFILER
@@ -823,6 +833,94 @@ internal::ProfileMachImage readProfileImageFunctions(uintptr_t base) {
 struct ProfileImageRanges {
     std::vector<internal::ProfileCodeRange> executable, stubs;
 };
+
+struct MachProfileThread {
+    thread_t port = MACH_PORT_NULL; // Borrowed from the owning task_threads result.
+    uint64_t native = 0, incarnation = 0, id = 0;
+    uintptr_t stackBegin = 0, stackEnd = 0;
+};
+struct MachProfileDiscovery {
+    thread_act_array_t ports = nullptr;
+    mach_msg_type_number_t count = 0;
+    std::vector<MachProfileThread> threads;
+    MachProfileDiscovery() = default;
+    MachProfileDiscovery(const MachProfileDiscovery&) = delete;
+    MachProfileDiscovery& operator=(const MachProfileDiscovery&) = delete;
+    ~MachProfileDiscovery() {
+        // task_threads gives one send-right reference per entry, even for main/self.
+        for (mach_msg_type_number_t i = 0; i < count; ++i)
+            mach_port_deallocate(mach_task_self(), ports[i]);
+        if (ports) vm_deallocate(mach_task_self(), reinterpret_cast<vm_address_t>(ports),
+            static_cast<vm_size_t>(count) * sizeof(thread_t));
+    }
+    void swap(MachProfileDiscovery& other) noexcept {
+        std::swap(ports, other.ports);
+        std::swap(count, other.count);
+        threads.swap(other.threads);
+    }
+};
+struct MachProfileSamplerPort {
+    thread_t port = mach_thread_self();
+    ~MachProfileSamplerPort() { mach_port_deallocate(mach_task_self(), port); }
+};
+
+// Sampler only, outside every suspend window and store lock. Holding a send
+// right pins the Mach identity, not the lifetime of its pthread or stack.
+void discoverMachProfileThreads(ProfilerState& state, thread_t sampler,
+    MachProfileDiscovery& current, uint64_t& nextIncarnation) {
+    MachProfileDiscovery next;
+    if (task_threads(mach_task_self(), &next.ports, &next.count) != KERN_SUCCESS) return;
+    next.threads.reserve(next.count);
+    for (mach_msg_type_number_t i = 0; i < next.count; ++i) {
+        const thread_t port = next.ports[i];
+        if (port == sampler) continue;
+        thread_identifier_info_data_t identity{};
+        mach_msg_type_number_t count = THREAD_IDENTIFIER_INFO_COUNT;
+        if (thread_info(port, THREAD_IDENTIFIER_INFO, reinterpret_cast<thread_info_t>(&identity), &count)
+                != KERN_SUCCESS || count < THREAD_IDENTIFIER_INFO_COUNT) continue;
+        std::string name;
+        thread_extended_info_data_t extended{};
+        count = THREAD_EXTENDED_INFO_COUNT;
+        if (thread_info(port, THREAD_EXTENDED_INFO, reinterpret_cast<thread_info_t>(&extended), &count)
+                == KERN_SUCCESS && count >= THREAD_EXTENDED_INFO_COUNT)
+            name.assign(extended.pth_name, strnlen(extended.pth_name, sizeof(extended.pth_name)));
+        // This is an OS mapping, never a cast/guess of pthread_t from a port/tid.
+        // A concurrent pthread exit can still invalidate this metadata snapshot.
+        const pthread_t pthread = pthread_from_mach_thread_np(port);
+        MachProfileThread target;
+        target.port = port;
+        target.native = identity.thread_id;
+        if (pthread) {
+            char text[64]{};
+            if (pthread_getname_np(pthread, text, sizeof(text)) == 0) name = text;
+            target.stackEnd = reinterpret_cast<uintptr_t>(pthread_get_stackaddr_np(pthread));
+            const size_t bytes = pthread_get_stacksize_np(pthread);
+            if (bytes && bytes <= target.stackEnd) target.stackBegin = target.stackEnd - bytes;
+            else target.stackEnd = 0;
+        } // No pthread mapping: leaf PC only, marked truncated; no guessed bounds.
+        if (port == state.target) {
+            std::lock_guard lock(state.mutex);
+            state.mainThread.name = std::move(name);
+            continue; // Main keeps its original unconditional capture and bounds.
+        }
+        const auto previous = std::find_if(current.threads.begin(), current.threads.end(), [&](const auto& old) {
+            return old.port == port && old.native == target.native;
+        });
+        target.incarnation = previous != current.threads.end() ? previous->incarnation : nextIncarnation++;
+        target.id = internal::registerProfileThread(target.native, target.incarnation, std::move(name));
+        next.threads.push_back(target);
+    }
+    current.swap(next); // Releases old send rights/array, including exited threads.
+}
+
+bool machProfileThreadRunning(thread_t port) noexcept {
+    thread_basic_info_data_t info{};
+    mach_msg_type_number_t count = THREAD_BASIC_INFO_COUNT;
+    // Best effort: runnable/preemption and the state-change-before-suspend race
+    // remain. Sleepers (and failed queries) are skipped, not dropped captures.
+    return thread_info(port, THREAD_BASIC_INFO, reinterpret_cast<thread_info_t>(&info), &count)
+        == KERN_SUCCESS && count >= THREAD_BASIC_INFO_COUNT && info.run_state == TH_STATE_RUNNING;
+}
 template<class Ranges> void collectProfileImageRanges(Ranges& state) {
     // Main before worker start, or sampler before suspension; never under store lock.
     state.executable.clear();
@@ -855,12 +953,13 @@ template<class Ranges> void collectProfileImageRanges(Ranges& state) {
         }
     }
 }
-void captureSuspended(const ProfilerState& state, internal::RawProfileSample& raw, const ProfileImageRanges& ranges) {
+void captureSuspended(thread_t target, uintptr_t stackBegin, uintptr_t stackEnd, bool main,
+    internal::RawProfileSample& raw, const ProfileImageRanges& ranges) noexcept {
     uintptr_t pc = 0, fp = 0, lr = 0;
 #if defined(__aarch64__)
     arm_thread_state64_t registers{};
     mach_msg_type_number_t count = ARM_THREAD_STATE64_COUNT;
-    if (thread_get_state(state.target, ARM_THREAD_STATE64,
+    if (thread_get_state(target, ARM_THREAD_STATE64,
                          reinterpret_cast<thread_state_t>(&registers), &count) != KERN_SUCCESS) {
         raw.dropped = true; return;
     }
@@ -870,14 +969,15 @@ void captureSuspended(const ProfilerState& state, internal::RawProfileSample& ra
 #else
     x86_thread_state64_t registers{};
     mach_msg_type_number_t count = x86_THREAD_STATE64_COUNT;
-    if (thread_get_state(state.target, x86_THREAD_STATE64,
+    if (thread_get_state(target, x86_THREAD_STATE64,
                          reinterpret_cast<thread_state_t>(&registers), &count) != KERN_SUCCESS) {
         raw.dropped = true; return;
     }
     pc = registers.__rip;
     fp = registers.__rbp;
 #endif
-    captureProfileContext(raw, pc, fp, lr, state.stackBegin, state.stackEnd, ranges.executable);
+    if (main) captureProfileContext(raw, pc, fp, lr, stackBegin, stackEnd, ranges.executable);
+    else internal::captureProfileOtherContext(raw, pc, fp, lr, stackBegin, stackEnd, ranges.executable);
 }
 internal::ProfileResolvedFunction resolveProfileFunction(uintptr_t lookup, internal::ProfileSymbols& cache, const ProfileImageRanges& state) {
     if (auto hook = internal::profileMachBeforeResolveForTest.exchange(nullptr)) hook();
@@ -1320,6 +1420,11 @@ void sampleMainThread(ProfilerState& state) {
 #if TC_MACH_PROFILER
     ProfileImageRanges imageRanges{state.executable, state.stubs};
     uint64_t rangesEpoch = 0;
+    MachProfileSamplerPort samplerPort;
+    MachProfileDiscovery machThreads;
+    uint64_t nextIncarnation = 1;
+    size_t rotation = 0;
+    auto nextDiscovery = Clock::now();
 #elif TC_LINUX_PROFILER
     auto& imageRanges = linuxCapture->samplerExecutable;
     imageRanges = linuxCapture->executable;
@@ -1374,6 +1479,11 @@ void sampleMainThread(ProfilerState& state) {
         }
 #endif
     };
+#if TC_MACH_PROFILER
+    try { discoverMachProfileThreads(state, samplerPort.port, machThreads, nextIncarnation); }
+    catch (...) { state.running.store(false); return; }
+    nextDiscovery = Clock::now() + std::chrono::milliseconds(100);
+#endif
     auto deadline = Clock::now() + interval();
     while (state.running.load()) {
 #if TC_WIN_PROFILER
@@ -1400,6 +1510,22 @@ void sampleMainThread(ProfilerState& state) {
         }
         try { refreshImages(); }
         catch (...) { state.running.store(false); break; }
+#if TC_MACH_PROFILER
+        if (Clock::now() >= nextDiscovery) {
+            try { discoverMachProfileThreads(state, samplerPort.port, machThreads, nextIncarnation); }
+            catch (...) { state.running.store(false); break; }
+            nextDiscovery = Clock::now() + std::chrono::milliseconds(100);
+        }
+        const size_t others = machThreads.threads.size();
+        if (others) rotation %= others;
+        // One shared tick: unconditional main first, then a rotating non-main
+        // order. Never wait a new interval per target or catch up overdue ticks.
+        for (size_t captureIndex = 0; captureIndex <= others && state.running.load(); ++captureIndex) {
+        const auto* other = captureIndex ? &machThreads.threads[(rotation + captureIndex - 1) % others] : nullptr;
+        if (other && !machProfileThreadRunning(other->port)) continue;
+        const uint64_t selectedThread = other ? other->id : 0;
+        const thread_t target = other ? other->port : state.target;
+#endif
         internal::ProfileCapturedSample sample;
         sample.time = profileNow();
         internal::RawProfileSample raw; // Initialized before suspension, no dynamic storage.
@@ -1407,10 +1533,11 @@ void sampleMainThread(ProfilerState& state) {
         bool resumed = false;
         const auto suspendBegin = Clock::now();
 #if TC_MACH_PROFILER
-        if (thread_suspend(state.target) == KERN_SUCCESS) {
+        if (thread_suspend(target) == KERN_SUCCESS) {
             // No locks, allocation, logging, ObjC or symbolization in this window.
-            captureSuspended(state, raw, imageRanges);
-            if (thread_resume(state.target) != KERN_SUCCESS) {
+            captureSuspended(target, other ? other->stackBegin : state.stackBegin,
+                other ? other->stackEnd : state.stackEnd, !other, raw, imageRanges);
+            if (thread_resume(target) != KERN_SUCCESS) {
                 // Do not symbolize or take the store lock if resume failed:
                 // the target may still own allocator/loader/store locks.
                 // Local cache destruction still frees heap memory and can block
@@ -1497,7 +1624,16 @@ void sampleMainThread(ProfilerState& state) {
                 sample.frames.reserve(raw.count);
                 for (size_t i = 0; i < raw.count; ++i) sample.frames.push_back(state.samplerFunctions[resolvedFrames[i]]);
                 internal::dropProfileLinkRegister(sample, raw, state.symbols);
+#if TC_MACH_PROFILER
+                auto& row = selectedThread ? state.threads.at(selectedThread) : state.mainThread;
+                if (selectedThread) {
+                    sample.id = 0; sample.type = internal::ProfileSymbols::noType;
+                    sample.phase = ProfilePhase::Count; sample.scoped = false; sample.retired = false;
+                }
+                storeThreadSample(row, state.stacks, state.symbols, std::move(sample));
+#else
                 storeThreadSample(state.mainThread, state.stacks, state.symbols, std::move(sample));
+#endif
             }
             state.expireSamples(profileNow() - state.window);
         } catch (...) {
@@ -1507,9 +1643,20 @@ void sampleMainThread(ProfilerState& state) {
                 missed.dropped = true;
                 std::lock_guard lock(state.mutex);
                 state.expireSamples(profileNow() - state.window);
-                if (missed.time >= state.started) state.mainThread.samples.push_back(std::move(missed));
+                if (missed.time >= state.started) {
+#if TC_MACH_PROFILER
+                    auto& row = selectedThread ? state.threads.at(selectedThread) : state.mainThread;
+                    row.samples.push_back(std::move(missed));
+#else
+                    state.mainThread.samples.push_back(std::move(missed));
+#endif
+                }
             } catch (...) {} // Even the failure record can run out of memory.
         }
+#if TC_MACH_PROFILER
+        }
+        if (others) rotation = (rotation + 1) % others;
+#endif
         // Skip missed deadlines rather than suspending repeatedly to catch up.
         deadline += interval();
         const auto now = Clock::now();

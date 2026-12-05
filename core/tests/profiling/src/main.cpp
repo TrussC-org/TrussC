@@ -8,6 +8,7 @@
 #include <map>
 #include <set>
 #include <tuple>
+#include <condition_variable>
 
 #if defined(__linux__)
 #include <fstream>
@@ -563,6 +564,26 @@ void frameWalking() {
     stack = {}; walkProfileStack(stack, begin, begin, end);
     check(stack.count == 0 && stack.truncated, "zero return addresses cannot bypass the fixed walk-depth guard");
 }
+void otherContext() {
+    ProfileScope scope(123, &typeid(DispatchChild), ProfilePhase::Draw);
+    alignas(16) std::array<uintptr_t, 2> frame{0, 0x1200};
+    const auto begin = reinterpret_cast<uintptr_t>(frame.data());
+    const std::array<ProfileCodeRange, 1> executable{{{0x1000, 0x2000}}};
+    RawProfileSample raw;
+    captureProfileOtherContext(raw, 0x1100, begin, 0x1300, begin, begin + sizeof(frame), executable);
+    check(raw.count == 3 && raw.addresses[0] == 0x1100 && raw.addresses[1] == 0x1300 &&
+        raw.addresses[2] == 0x1200 && raw.lrSlot == 1 && !raw.truncated && !raw.dropped,
+        "other-thread context reuses guarded FP and LR walk");
+    check(!raw.scoped && !raw.id && !raw.type && raw.phase == ProfilePhase::Count,
+        "other-thread context ignores active main scope");
+    raw = {};
+    captureProfileOtherContext(raw, 0x1100, 1, 0x1300, 0, 0, executable);
+    check(raw.count == 1 && raw.addresses[0] == 0x1100 && raw.truncated && !raw.dropped,
+        "unknown bounds preserve only leaf without dereferencing foreign frame");
+    raw = {};
+    captureProfileOtherContext(raw, 0, 1, 0x1300, 0, 0, executable);
+    check(raw.count == 0 && raw.truncated && raw.dropped, "missing leaf and bounds produce dropped capture");
+}
 void linkRegister() {
     alignas(16) std::array<uintptr_t, 2> memory{0, 0x1200};
     const auto begin = reinterpret_cast<uintptr_t>(memory.data());
@@ -948,15 +969,18 @@ void threadSelection() {
         tb.find("b-leaf") != std::string::npos && tb.find("a-leaf") == std::string::npos, "selected trees remain distinct");
     // Anchor at stop, not at the later (potentially expensive Debug) aggregation.
     const double tail = beforeStop - late + 0.02;
+    const auto row = [](const Profile& p, uint64_t id) -> const ProfileThread& {
+        return *std::find_if(p.threads.begin(), p.threads.end(), [=](const auto& t) { return t.id == id; });
+    };
     const auto recent = getProfile(tail, a);
-    check(recent.samples == 1 && recent.threads[1].samples == 1 && recent.threads[2].samples == 1 &&
-        pa.threads[1].samples == 2 && pa.threads[2].samples == 2, "per-thread counts follow trailing request window");
+    check(recent.samples == 1 && row(recent, a).samples == 1 && row(recent, b).samples == 1 &&
+        row(pa, a).samples == 2 && row(pa, b).samples == 2, "per-thread counts follow trailing request window");
     const auto reused = registerProfileThread(71, 2, "new-incarnation");
     check(reused > b && getProfile(0, a).samples == 2 && getProfile(0, reused).samples == 0,
         "native ID reuse gets new identity while exited row remains selectable");
     resetProfiling();
     const auto cleared = getProfile(0, a);
-    check(cleared.samples == 0 && cleared.threads.size() == 4 && cleared.threads[1].id == a &&
+    check(cleared.samples == 0 && cleared.threads.size() == main.threads.size() + 1 && row(cleared, a).id == a &&
         std::all_of(cleared.threads.begin(), cleared.threads.end(), [](const auto& t) { return t.samples == 0; }),
         "reset keeps thread identities and clears all counts");
     bool threw = false;
@@ -967,7 +991,13 @@ void threadSelection() {
     try { (void)getProfile(0, a); } catch (const std::invalid_argument&) { threw = true; }
     check(threw && isProfiling() && getProfile().threads.front().id > reused, "stale selection throws without stopping new run");
     stopProfiling();
+#if TC_TEST_MACH_PROFILER
+    const auto production = getProfile();
+    check(production.threads.front().main && std::none_of(production.threads.begin(), production.threads.end(),
+        [](const auto& t) { return t.name == "tc-profiler"; }), "production excludes Mach sampler");
+#else
     check(getProfile().threads.size() == 1 && getProfile().threads.front().main, "production captures only main and excludes sampler");
+#endif
     check(startProfiling(100, 0.03), "short retention run starts");
     const auto shortLived = registerProfileThread(73, 1, "exited");
     const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -980,7 +1010,7 @@ void threadSelection() {
     append(shortLived, afterReset, {0, 1});
     std::this_thread::sleep_for(std::chrono::milliseconds(60));
     const auto expired = getProfile(0, shortLived);
-    check(expired.samples == 0 && expired.functions.empty() && expired.threads.size() == 2 && expired.threads[1].id == shortLived && expired.threads[1].entry.empty(),
+    check(expired.samples == 0 && expired.functions.empty() && expired.threads.size() >= 2 && row(expired, shortLived).id == shortLived && row(expired, shortLived).entry.empty(),
         "expiry clears samples and stacks while retaining exited thread row");
     stopProfiling();
 #endif
@@ -2503,6 +2533,70 @@ void windowsCapture() {
 }
 #endif
 #if TC_TEST_MACH_PROFILER
+// Keep a distinct function start even when dladdr cannot name a local symbol.
+__attribute__((noinline)) void tcProfilerMachSpin(const std::atomic<bool>& stop) {
+    uint64_t value = 1;
+    while (!stop.load(std::memory_order_relaxed)) {
+        value = value * 1664525 + 1013904223;
+        asm volatile("" : "+r"(value));
+    }
+}
+void machOtherThreads() {
+    std::atomic<bool> quit{false};
+    std::promise<void> spinningReady, sleepingReady;
+    std::mutex sleepMutex;
+    std::condition_variable sleepWake;
+    std::thread spinner([&] {
+        pthread_setname_np("prof-spin");
+        spinningReady.set_value();
+        tcProfilerMachSpin(quit);
+    });
+    std::thread sleeper([&] {
+        pthread_setname_np("prof-sleep");
+        std::unique_lock lock(sleepMutex);
+        sleepingReady.set_value();
+        sleepWake.wait(lock, [&] { return quit.load(); });
+    });
+    spinningReady.get_future().wait();
+    sleepingReady.get_future().wait();
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    check(startProfiling(1000, 10), "Mach all-thread capture starts");
+    {
+        ProfileScope mainScope(123, &typeid(DispatchChild), ProfilePhase::Update);
+        for (int i = 0; i < 10; ++i) eventBusy();
+    }
+    stopProfiling(); // Freeze results while both worker incarnations are alive.
+    const auto main = getProfile();
+    const auto spin = std::find_if(main.threads.begin(), main.threads.end(), [](const auto& t) { return t.name == "prof-spin"; });
+    const auto sleep = std::find_if(main.threads.begin(), main.threads.end(), [](const auto& t) { return t.name == "prof-sleep"; });
+    check(spin != main.threads.end() && sleep != main.threads.end(), "Mach discovery lists named busy and sleeping threads");
+    if (spin != main.threads.end() && sleep != main.threads.end()) {
+        const auto worker = getProfile(0, spin->id);
+        check(spin->samples > 20 && worker.samples == spin->samples &&
+            std::any_of(worker.functions.begin(), worker.functions.end(), [](const auto& f) {
+                return f.address == reinterpret_cast<uintptr_t>(&tcProfilerMachSpin);
+            }), "Mach spinning worker has samples and its own selected functions");
+        check(sleep->samples <= 2 && getProfile(0, sleep->id).dropped == 0,
+            "Mach sleeping worker is listed with approximately zero samples and no drops");
+        check(worker.nodes.empty() && worker.classes.empty() && worker.edges.empty() &&
+            worker.unattributed == worker.samples && profileToJson(worker, true, 1000).dump().find("\"byPhase\":") == std::string::npos,
+            "Mach worker never inherits main Node or phase attribution");
+        std::printf("MACH_THREADS spin=%llu sleep=%llu threads=%zu\n",
+            static_cast<unsigned long long>(spin->samples), static_cast<unsigned long long>(sleep->samples), main.threads.size());
+    }
+    check(main.samples > 20 && !main.nodes.empty() &&
+        profileToJson(main, true, 1000) == profileToJson(getProfile(0, main.threads.front().id), true, 1000) &&
+        std::none_of(main.functions.begin(), main.functions.end(), [](const auto& f) {
+            return f.address == reinterpret_cast<uintptr_t>(&tcProfilerMachSpin);
+        }),
+        "Mach main keeps implicit/explicit output and its own scoped functions");
+    check(std::none_of(main.threads.begin(), main.threads.end(), [](const auto& t) { return t.name == "tc-profiler"; }),
+        "Mach sampler never becomes an observed row");
+    { std::lock_guard lock(sleepMutex); quit.store(true); }
+    sleepWake.notify_all();
+    spinner.join();
+    sleeper.join();
+}
 std::atomic<bool> machResolveOnSampler{false}, machResolveStoreAvailable{false};
 void observeColdMachResolve() {
     machResolveOnSampler.store(!pthread_main_np());
@@ -2539,6 +2633,9 @@ void machResolution() {
 } // namespace
 
 TC_CORE_TEST_MAIN() {
+#if TC_TEST_MACH_PROFILER
+    if (std::getenv("TC_MACH_THREADS_ONLY")) { machOtherThreads(); return failures ? 1 : 0; }
+#endif
     check(isProfilingSupported() == static_cast<bool>(TC_TEST_LINUX_PROFILER || TC_TEST_WIN_PROFILER
 #if defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))
         || true
@@ -2551,6 +2648,7 @@ TC_CORE_TEST_MAIN() {
     scopes();
     treeDispatch();
     frameWalking();
+    otherContext();
     linkRegister();
     offsetNames();
     iltTargets();
@@ -2592,6 +2690,7 @@ TC_CORE_TEST_MAIN() {
 #endif
 #if TC_TEST_MACH_PROFILER
     machResolution();
+    machOtherThreads();
 #endif
 #if !(defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))) && !TC_TEST_LINUX_PROFILER && !TC_TEST_WIN_PROFILER
     check(!startProfiling() && !startProfiling(200, 10) && !isProfiling(), "unsupported platform returns false repeatedly");

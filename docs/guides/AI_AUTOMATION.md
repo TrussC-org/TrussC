@@ -362,7 +362,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build --config RelWithDebInfo
 ```
 
-`isProfilingSupported()` is true only for a build with the profiler and a macOS desktop arm64/x86-64 or Linux desktop x86_64/aarch64 sampler. It is false for Release/MinSizeRel, Web, iOS, Android, Windows, and unsupported architectures.
+`isProfilingSupported()` is true only for a build with the profiler and a macOS/Linux desktop arm64/x86-64 sampler or Windows x64 built with MSVC or clang-cl. It is false for Release/MinSizeRel, Web, iOS, Android, Windows ARM64/ARM64EC/MinGW, and unsupported architectures.
 
 ```cpp
 void tcApp::keyPressed(int key) {
@@ -386,7 +386,7 @@ In Release/MinSizeRel, start returns false with a warning to use RelWithDebInfo 
 {"action":"read"}
 ```
 
-Select an ID returned by the current run; omit `thread` to preserve the main-thread view. The current platform sampler captures main only.
+Select an ID returned by the current run; omit `thread` to preserve the main-thread view. macOS samples all process threads by default, including audio, and excludes the sampler. Main retains elapsed-time sampling, including waits; other threads contribute best-effort running samples only. Linux and Windows currently capture and list main only. Threads and OS names refresh at start and about every 100 ms; exited and zero-sample rows remain selectable until the next start. Non-main functions and quality counts describe that thread, with empty nodes/classes/edges and no Node/phase attribution.
 
 ```json
 {"name":"tc_get_profile","arguments":{"action":"read","seconds":10}}
@@ -397,6 +397,22 @@ Caution: after start replaces a run, refresh the list before reusing an ID; an i
 
 ```json
 {"name":"tc_get_profile","arguments":{"action":"read"}}
+```
+
+Caution: the macOS running-state check happens before suspension and can race with a state change; these counts are not exact scheduled CPU time. Sleeping threads are skipped without a dropped record. A thread that exits between discovery passes can be missed.
+```cpp
+auto p = tc::getProfile(10);
+for (const auto& t : p.threads) if (!t.main) tc::logNotice("Running samples") << t.samples;
+```
+
+Caution: missing pthread stack bounds produce a leaf-only truncated sample; system code without frame pointers can also produce incomplete stacks. Suspending any thread, including audio or a lock owner, can delay real-time output; device audio validation is still required.
+```json
+{"name":"tc_get_profile","arguments":{"action":"read","thread":"1"}}
+```
+
+Caution: if thread_resume fails on macOS, further capture stops. Local cache destruction can still block on an allocator lock held by the suspended target, so stopProfiling can wait indefinitely. This existing exceptional failure is not recoverable here.
+```cpp
+tc::stopProfiling();
 ```
 
 `tc_get_profile` dispatches on the main thread, so a hung main thread cannot answer it. For read/stop, when the owning App has a live Window or an unowned request has exactly one open Window, the next afterFrame safe point copies an owning snapshot under the store lock; aggregation and JSON construction/serialization run on the waiting HTTP worker. If no deferred target can be resolved (including headless use or ambiguous unowned Windows), or the target is already known to be unable to present, the tool computes synchronously. Start/reset and validation errors remain synchronous. The public C++ `getProfile()` also remains synchronous. Snapshot counting, copying, and expiry still cost main-thread time; stop also waits for the sampler and scans retained Node IDs. Enable Control before calling the tool:
