@@ -73,6 +73,8 @@ namespace trussc::internal { bool checkGuestProfileScope(const ProfileScope*); }
 #include <bit>
 #include <csignal>
 #include <poll.h>
+#include <dirent.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -991,10 +993,10 @@ void threadSelection() {
     try { (void)getProfile(0, a); } catch (const std::invalid_argument&) { threw = true; }
     check(threw && isProfiling() && getProfile().threads.front().id > reused, "stale selection throws without stopping new run");
     stopProfiling();
-#if TC_TEST_MACH_PROFILER
+#if TC_TEST_MACH_PROFILER || TC_TEST_LINUX_PROFILER
     const auto production = getProfile();
     check(production.threads.front().main && std::none_of(production.threads.begin(), production.threads.end(),
-        [](const auto& t) { return t.name == "tc-profiler"; }), "production excludes Mach sampler");
+        [](const auto& t) { return t.name == "tc-profiler"; }), "production excludes sampler");
 #else
     check(getProfile().threads.size() == 1 && getProfile().threads.front().main, "production captures only main and excludes sampler");
 #endif
@@ -1115,14 +1117,17 @@ void threadEntries() {
     };
     append(a, {0, 1, 2, 3, 4, 5}); append(a, {0, 1, 2, 3, 4, 5}); append(a, {0, 6, 7, 8});
     append(b, {0, 6, 7, 8}); append(b, {0, 6, 7, 8}); append(b, {0, 1, 2, 3, 4, 5});
+    const auto row = [](const Profile& p, uint64_t id) {
+        return *std::find_if(p.threads.begin(), p.threads.end(), [=](const auto& t) { return t.id == id; });
+    };
     auto snapshot = snapshotProfile(0);
     auto profile = aggregateProfile(snapshot);
-    check(profile.threads[1].entry == "Worker::run()" && profile.threads[2].entry == "Alpha::run()",
+    check(row(profile, a).entry == "Worker::run()" && row(profile, b).entry == "Alpha::run()",
         "per-thread live stack counts choose entries independently despite shared interner references");
     append(a, {0, 6, 7, 8});
-    check(getProfile().threads[1].entry == "Alpha::run()", "entry ties use lexical symbol order");
-    check(getProfile(std::numeric_limits<double>::min()).threads[1].samples == 0 &&
-        getProfile(std::numeric_limits<double>::min()).threads[1].entry == "Alpha::run()",
+    check(row(getProfile(), a).entry == "Alpha::run()", "entry ties use lexical symbol order");
+    check(row(getProfile(std::numeric_limits<double>::min()), a).samples == 0 &&
+        row(getProfile(std::numeric_limits<double>::min()), a).entry == "Alpha::run()",
         "entry label uses retained window even when the requested sub-window has no samples");
     const auto c = registerProfileThread(8102, 1, "");
     append(c, {0, 9, 10});
@@ -1131,7 +1136,7 @@ void threadEntries() {
     append(d, {9});
     check(getProfile(0, d).threads.back().entry.empty(), "stored unresolved-only stack has no entry");
     resetProfiling();
-    check(getProfile().threads[1].entry.empty() && aggregateProfile(snapshot).threads[1].entry == "Worker::run()",
+    check(row(getProfile(), a).entry.empty() && row(aggregateProfile(snapshot), a).entry == "Worker::run()",
         "reset clears live stack counts while detached snapshots retain their own symbol names");
 #endif
     // Exercise resolver provenance, including a fallback whose text looks like a real symbol.
@@ -2237,8 +2242,7 @@ void strayProfileSignal(int) { straySignals = 1; }
 void linuxCapture() {
     const int signal = SIGRTMIN + 4;
     struct sigaction original{}, occupied{}, restored{};
-    check(sigaction(signal, nullptr, &original) == 0 && original.sa_handler == SIG_DFL,
-        "reserved signal initially has default disposition");
+    check(sigaction(signal, nullptr, &original) == 0, "reserved signal disposition is readable");
     occupied.sa_handler = strayProfileSignal;
     sigemptyset(&occupied.sa_mask);
     check(sigaction(signal, &occupied, nullptr) == 0, "install occupied signal fixture");
@@ -2311,13 +2315,10 @@ void linuxCapture() {
     check(elfReadOnSampler.load() && elfReadStoreAvailable.load(),
         "cold ELF parse runs on the sampler while another thread can read the profile store");
     sigaction(signal, nullptr, &restored);
-    check(restored.sa_handler == original.sa_handler &&
-        (restored.sa_flags & (SA_SIGINFO | SA_RESTART)) == (original.sa_flags & (SA_SIGINFO | SA_RESTART)),
-        "stop restores the previous signal action");
-    sigaction(signal, &occupied, nullptr);
+    check((restored.sa_flags & (SA_SIGINFO | SA_RESTART)) == (SA_SIGINFO | SA_RESTART),
+        "stop retains the host-owned signal handler");
     syscall(SYS_tgkill, getpid(), getpid(), signal);
-    check(straySignals == 1, "safe stray tgkill after stop reaches restored test handler");
-    sigaction(signal, &original, nullptr);
+    check(!isProfiling(), "late signal after stop is inert");
     check(startProfiling(500, 10), "Linux start/stop/start succeeds");
 
     // A helper waits for captures while main is blocked in the actual syscall;
@@ -2367,11 +2368,326 @@ void linuxCapture() {
     stopProfiling();
     sigset_t pending;
     sigpending(&pending);
-    check(!sigismember(&pending, signal), "stop drains a delayed outstanding profiler signal");
+    check(sigismember(&pending, signal), "stop retains a masked pending request under the lifetime handler");
     pthread_sigmask(SIG_SETMASK, &originalMask, nullptr);
     check(startProfiling(500, 10), "restart after an outstanding request succeeds");
     stopProfiling();
 }
+
+static __attribute__((noinline)) uint64_t tcProfilerLinuxWorker(uint64_t value) {
+    for (unsigned i = 0; i < 10000; ++i) {
+        value = value * 1664525 + 1013904223;
+        asm volatile("" : "+r"(value));
+    }
+    return value;
+}
+void linuxOtherThreads() {
+    std::atomic<bool> done{false}, unblock{false}, blockedReady{false};
+    std::atomic<pid_t> spinTid{0};
+    std::thread spin([&] {
+        setCurrentThreadName("prof-spin");
+        spinTid.store(static_cast<pid_t>(syscall(SYS_gettid)));
+        uint64_t work = 1;
+        while (!done.load()) {
+            errno = EDOM;
+            work = tcProfilerLinuxWorker(work);
+            if (errno != EDOM) std::abort();
+        }
+    });
+    std::mutex sleepMutex;
+    std::condition_variable sleepWake;
+    std::thread sleeper([&] {
+        setCurrentThreadName("prof-sleep");
+        std::unique_lock lock(sleepMutex);
+        sleepWake.wait(lock, [&] { return done.load(); });
+    });
+    std::thread blocked([&] {
+        setCurrentThreadName("prof-blocked");
+        sigset_t mask; sigemptyset(&mask); sigaddset(&mask, SIGRTMIN + 4);
+        pthread_sigmask(SIG_BLOCK, &mask, nullptr);
+        blockedReady.store(true);
+        uint64_t work = 1;
+        while (!done.load()) {
+            work = tcProfilerLinuxWorker(work);
+            if (unblock.exchange(false)) pthread_sigmask(SIG_UNBLOCK, &mask, nullptr);
+        }
+    });
+    while (!blockedReady.load() || !spinTid.load()) std::this_thread::yield();
+    const int directory = open(("/proc/self/task/" + std::to_string(spinTid.load())).c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    const int staleStat = openat(directory, "stat", O_RDONLY | O_CLOEXEC);
+    check(directory >= 0 && staleStat >= 0, "pin a real worker incarnation for exit validation");
+    check(startProfiling(1000, 30), "Linux all-thread run starts");
+    const auto burn = [](int milliseconds) {
+        const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(milliseconds);
+        ProfileScope scope(987, &typeid(DispatchChild), ProfilePhase::Update);
+        while (std::chrono::steady_clock::now() < end) tcProfilerLinuxBusy(7);
+    };
+    burn(500);
+    auto initial = getProfile();
+    const auto idFor = [](const Profile& profile, const char* name) {
+        for (const auto& t : profile.threads) if (t.name == name) return t.id;
+        return uint64_t{0};
+    };
+    const auto spinId = idFor(initial, "prof-spin"), sleepId = idFor(initial, "prof-sleep"), blockedId = idFor(initial, "prof-blocked");
+    check(spinId && sleepId && blockedId, "discovery includes named busy, sleeping and signal-blocked workers");
+    if (spinId && sleepId && blockedId) {
+        const auto busy = getProfile(0, spinId), sleep = getProfile(0, sleepId), blockedProfile = getProfile(0, blockedId);
+        bool ownFunction = false;
+        for (const auto& f : busy.functions) if (f.name.find("tcProfilerLinuxWorker") != std::string::npos && f.self) ownFunction = true;
+        check(busy.samples > 10 && ownFunction, "spinning worker has samples in its own function");
+        check(sleep.samples <= 2, "sleeping worker has approximately zero running samples");
+        check(blockedProfile.samples == 0 && blockedProfile.dropped > 0, "blocked worker produces drops without hanging or unmasking");
+        check(busy.unattributed == busy.samples && busy.nodes.empty() && busy.classes.empty() && busy.edges.empty(),
+            "worker never inherits main scope, phase or edges");
+        std::printf("LINUX_THREADS busy=%llu sleep=%llu blocked_drops=%llu\n",
+            static_cast<unsigned long long>(busy.samples), static_cast<unsigned long long>(sleep.samples),
+            static_cast<unsigned long long>(blockedProfile.dropped));
+    }
+    // Repeated create/exit uses the same name, never the name as an identity.
+    for (int wave = 0; wave < 6; ++wave) {
+        std::atomic<bool> exit{false};
+        std::thread churn([&] { setCurrentThreadName("prof-churn"); while (!exit.load()) tcProfilerLinuxWorker(3); });
+        burn(160);
+        exit.store(true); churn.join();
+        burn(20);
+    }
+    const auto churnProfile = getProfile();
+    std::set<uint64_t> churnIds;
+    for (const auto& t : churnProfile.threads) if (t.name == "prof-churn") churnIds.insert(t.id);
+    check(churnIds.size() == 6, "each discovered churn incarnation gets a distinct retained ID");
+    // Same native ID/new incarnation is exercised deterministically, without
+    // changing kernel pid_max or requiring millions of thread creations.
+    const auto reusedA = registerProfileThread(spinTid.load(), 900001, "reuse-fixture");
+    const auto reusedB = registerProfileThread(spinTid.load(), 900002, "reuse-fixture");
+    check(reusedA != reusedB, "same native tid with new incarnation gets a new profiler ID");
+    for (int iteration = 0; iteration < 10; ++iteration) {
+        stopProfiling();
+        check(startProfiling(1000, 30), "restart with pending worker signal succeeds");
+        burn(30);
+    }
+    burn(150);
+    const auto pendingId = idFor(getProfile(), "prof-blocked");
+    check(pendingId && getProfile(0, pendingId).dropped > 0, "pending worker stays dropped across sessions");
+    unblock.store(true);
+    burn(300);
+    check(pendingId && getProfile(0, pendingId).samples > 0, "late canceled delivery is consumed and subsequent requests capture the worker");
+    { std::lock_guard lock(sleepMutex); done.store(true); }
+    sleepWake.notify_all();
+    spin.join(); sleeper.join(); blocked.join();
+    const int reopened = openat(directory, "stat", O_RDONLY | O_CLOEXEC);
+    check(reopened < 0, "task-relative reopen rejects the exited incarnation");
+    if (reopened >= 0) close(reopened);
+    char stale[4096]{};
+    const auto staleBytes = pread(staleStat, stale, sizeof(stale) - 1, 0);
+    const char* end = staleBytes > 0 ? std::strrchr(stale, ')') : nullptr;
+    std::printf("LINUX_EXIT stale_stat_bytes=%lld state=%c retained_dir_reopen=%d\n",
+        static_cast<long long>(staleBytes), end ? end[2] : '?', reopened);
+    close(staleStat); close(directory);
+    burn(150);
+    stopProfiling();
+    const auto frozen = getProfile();
+    check(idFor(frozen, "prof-spin") != 0 && idFor(frozen, "prof-blocked") != 0, "exited worker rows remain selectable");
+    const auto explicitMain = getProfile(0, frozen.threads.front().id);
+    check(explicitMain.samples == frozen.samples && explicitMain.dropped == frozen.dropped, "implicit and explicit main reads match");
+    check(std::none_of(frozen.threads.begin(), frozen.threads.end(), [](const auto& t) { return t.name == "tc-profiler"; }), "Linux sampler is excluded");
+}
+
+void linuxCaptureRetirement() {
+    const auto fdCount = [] {
+        DIR* directory = opendir("/proc/self/fd");
+        if (!directory) return -1;
+        int count = 0;
+        while (const auto* entry = readdir(directory))
+            if (entry->d_name[0] != '.') ++count;
+        closedir(directory);
+        return count;
+    };
+    const auto waitUntil = [](const auto& predicate) {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        while (!predicate()) {
+            if (std::chrono::steady_clock::now() >= deadline) return false;
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        return true;
+    };
+    const int before = fdCount();
+    check(before >= 0, "count descriptors before continuous-session churn");
+    std::atomic<bool> done{false}, ready{false}, unblock{false}, pending{false};
+    std::thread blocked([&] {
+        setCurrentThreadName("prof-fd-pending");
+        sigset_t mask; sigemptyset(&mask); sigaddset(&mask, SIGRTMIN + 4);
+        pthread_sigmask(SIG_BLOCK, &mask, nullptr);
+        ready.store(true);
+        while (!done.load()) {
+            tcProfilerLinuxWorker(5);
+            sigset_t signals; sigpending(&signals);
+            pending.store(sigismember(&signals, SIGRTMIN + 4) == 1);
+            if (unblock.exchange(false)) pthread_sigmask(SIG_UNBLOCK, &mask, nullptr);
+        }
+    });
+    while (!ready.load()) std::this_thread::yield();
+    const bool started = startProfiling(1000, 1);
+    check(started, "continuous-session descriptor churn starts with a one-second window");
+    if (!started) { done.store(true); blocked.join(); return; }
+    uint64_t blockedId = 0;
+    check(waitUntil([&] {
+        for (const auto& row : getProfile().threads)
+            if (row.name == "prof-fd-pending") blockedId = row.id;
+        return blockedId && pending.load() && getProfile(0, blockedId).dropped > 0;
+    }), "live worker has an outstanding blocked request before retirement scans");
+    // Include capture FDs for other live threads owned by the full test suite.
+    // Use the minimum over two discovery intervals to exclude transient opens.
+    int baseline = fdCount();
+    for (int i = 0; i < 20; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        const int n = fdCount();
+        if (n >= 0 && (baseline < 0 || n < baseline)) baseline = n;
+    }
+    check(baseline >= before + 2, "session descriptor baseline includes the live pending worker");
+    std::set<uint64_t> retained;
+    for (int wave = 0; wave < 10; ++wave) {
+        std::atomic<bool> exit{false};
+        std::vector<std::thread> workers;
+        for (int i = 0; i < 4; ++i) workers.emplace_back([&] {
+            setCurrentThreadName("prof-fd-churn");
+            while (!exit.load()) tcProfilerLinuxWorker(3);
+        });
+        std::this_thread::sleep_for(std::chrono::milliseconds(230));
+        check(waitUntil([&] {
+            for (const auto& row : getProfile().threads)
+                if (row.name == "prof-fd-churn") retained.insert(row.id);
+            return retained.size() == static_cast<size_t>((wave + 1) * 4);
+        }), "all four worker incarnations are discovered in each churn wave");
+        exit.store(true);
+        for (auto& worker : workers) worker.join();
+        std::this_thread::sleep_for(std::chrono::milliseconds(120));
+        // Discovery's temporary descriptors may overlap a count, so wait for a
+        // count between discovery passes. The pending worker remains alive.
+        check(waitUntil([&] { const int n = fdCount(); return n >= 0 && n <= baseline; }),
+            "exited capture descriptors return to the live-session baseline");
+        int pipeFds[2];
+        const bool opened = pipe(pipeFds) == 0;
+        check(opened, "unrelated pipe creation succeeds between churn waves");
+        if (opened) { close(pipeFds[0]); close(pipeFds[1]); }
+        check(isProfiling() && pending.load() && blockedId && getProfile(0, blockedId).dropped > 0,
+            "discovery preserves the live worker's pending request throughout churn");
+        std::printf("LINUX_FD_CHURN wave=%d baseline=%d fds=%d retained=%zu pending=%d\n",
+            wave + 1, baseline, fdCount(), retained.size(), pending.load() ? 1 : 0);
+    }
+    bool selectable = retained.size() == 40;
+    for (auto id : retained) {
+        try { selectable &= getProfile(0, id).running; }
+        catch (const std::invalid_argument&) { selectable = false; }
+    }
+    check(selectable, "all 40 exited rows remain selectable while profiling continues beyond the sample window");
+    unblock.store(true);
+    check(waitUntil([&] { return blockedId && getProfile(0, blockedId).samples > 0; }),
+        "retained live request delivers and the same worker row receives fresh samples");
+    done.store(true); blocked.join();
+    check(waitUntil([&] { const int n = fdCount(); return n >= 0 && n <= baseline - 2; }),
+        "last exited worker releases capture FDs without stopping or resetting profiling");
+    check(isProfiling(), "descriptor retirement leaves the profiling session running");
+    stopProfiling();
+}
+
+// Isolated process mode: register this callback before constructing ProfilerState,
+// so it runs after that state's static destructor has joined/canceled the sender.
+struct LinuxLateTeardown {
+    std::atomic<bool> ready{false}, deliver{false};
+    std::atomic<pid_t> tid{0};
+    std::thread worker;
+};
+LinuxLateTeardown* lateTeardown = nullptr;
+void deliverAfterLinuxProfilerTeardown() {
+    lateTeardown->deliver.store(true);
+    lateTeardown->worker.join();
+    delete lateTeardown;
+    std::puts("LINUX_TEARDOWN late signal delivered after ProfilerState destruction");
+}
+void linuxLateTeardown() {
+    lateTeardown = new LinuxLateTeardown;
+    std::atexit(deliverAfterLinuxProfilerTeardown);
+    lateTeardown->worker = std::thread([] {
+        setCurrentThreadName("prof-late-exit");
+        sigset_t signal; sigemptyset(&signal); sigaddset(&signal, SIGRTMIN + 4);
+        pthread_sigmask(SIG_BLOCK, &signal, nullptr);
+        lateTeardown->tid.store(static_cast<pid_t>(syscall(SYS_gettid)));
+        lateTeardown->ready.store(true);
+        while (!lateTeardown->deliver.load()) tcProfilerLinuxWorker(5);
+        pthread_sigmask(SIG_UNBLOCK, &signal, nullptr);
+    });
+    while (!lateTeardown->ready.load()) std::this_thread::yield();
+    check(startProfiling(1000, 10), "teardown session starts");
+    const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(200);
+    while (std::chrono::steady_clock::now() < end) tcProfilerLinuxBusy(5);
+    bool dropped = false;
+    for (const auto& t : getProfile().threads)
+        if (t.name == "prof-late-exit") dropped = getProfile(0, t.id).dropped > 0;
+    check(dropped, "teardown leaves a blocked worker request outstanding");
+    std::exit(failures ? 1 : 0); // Runs ProfilerState destructor before delivery callback.
+}
+
+void linuxWaitAndStateCosts() {
+    for (bool usePoll : {true, false}) {
+        std::atomic<bool> stop{false};
+        uint64_t interruptions = 0, waits = 0;
+        std::thread waiter([&] {
+            setCurrentThreadName(usePoll ? "prof-poll" : "prof-nanosleep");
+            while (!stop.load()) {
+                const auto busyEnd = std::chrono::steady_clock::now() + std::chrono::microseconds(50);
+                while (std::chrono::steady_clock::now() < busyEnd) std::atomic_signal_fence(std::memory_order_seq_cst);
+                ++waits;
+                if (usePoll) {
+                    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(1);
+                    int result;
+                    do {
+                        const auto left = std::chrono::duration_cast<std::chrono::microseconds>(deadline - std::chrono::steady_clock::now()).count();
+                        result = poll(nullptr, 0, static_cast<int>(std::max<int64_t>(0, (left + 999) / 1000)));
+                        if (result < 0 && errno == EINTR) ++interruptions;
+                    } while (result < 0 && errno == EINTR);
+                } else {
+                    timespec remaining{0, 1000000};
+                    while (nanosleep(&remaining, &remaining) != 0 && errno == EINTR) ++interruptions;
+                }
+            }
+        });
+        check(startProfiling(1000, 30), "filtered scratch wait run starts");
+        std::this_thread::sleep_for(std::chrono::seconds(2));
+        stop.store(true); waiter.join(); stopProfiling();
+        std::printf("LINUX_EINTR site=%s waits=%llu eintr=%llu seconds=2 filter=R\n", usePoll ? "poll" : "nanosleep",
+            static_cast<unsigned long long>(waits), static_cast<unsigned long long>(interruptions));
+    }
+    for (int count : {6, 32, 128}) {
+        std::atomic<bool> stop{false};
+        std::vector<std::thread> workers;
+        std::vector<pid_t> tids(static_cast<size_t>(count));
+        std::atomic<int> ready{0};
+        for (int i = 0; i < count; ++i) workers.emplace_back([&, i] {
+            tids[i] = static_cast<pid_t>(syscall(SYS_gettid)); ready.fetch_add(1);
+            while (!stop.load()) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        });
+        while (ready.load() != count) std::this_thread::yield();
+        std::vector<int> fds;
+        for (auto tid : tids) fds.push_back(open(("/proc/self/task/" + std::to_string(tid) + "/stat").c_str(), O_RDONLY | O_CLOEXEC));
+        check(std::all_of(fds.begin(), fds.end(), [](int fd) { return fd >= 0; }), "preopen state-check benchmark descriptors");
+        check(startProfiling(1000, 30), "state-check thread-count run starts without a cap");
+        std::this_thread::sleep_for(std::chrono::milliseconds(160));
+        stopProfiling();
+        check(getProfile().threads.size() >= static_cast<size_t>(count + 1), "all benchmark threads are discovered without a cap");
+        std::vector<double> scans;
+        for (int repeat = 0; repeat < 200; ++repeat) {
+            const auto begin = std::chrono::steady_clock::now();
+            for (int fd : fds) (void)profileLinuxThreadRunning(fd);
+            scans.push_back(std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - begin).count());
+        }
+        std::sort(scans.begin(), scans.end());
+        std::printf("LINUX_STATE threads=%d scans=200 scan_us_p50=%.3f p99=%.3f max=%.3f per_check_us=%.3f core_percent_at_1000Hz=%.3f\n",
+            count, scans[100], scans[198], scans.back(), scans[100] / count, scans[100] / 10);
+        for (int fd : fds) close(fd);
+        stop.store(true); for (auto& t : workers) t.join();
+    }
+}
+
 #endif
 
 #if TC_TEST_WIN_PROFILER
@@ -2633,6 +2949,10 @@ void machResolution() {
 } // namespace
 
 TC_CORE_TEST_MAIN() {
+#if TC_TEST_LINUX_PROFILER
+    if (std::getenv("TC_LINUX_TEARDOWN_ONLY")) linuxLateTeardown();
+    if (std::getenv("TC_LINUX_THREADS_ONLY")) { linuxOtherThreads(); linuxCaptureRetirement(); linuxWaitAndStateCosts(); return failures ? 1 : 0; }
+#endif
 #if TC_TEST_MACH_PROFILER
     if (std::getenv("TC_MACH_THREADS_ONLY")) { machOtherThreads(); return failures ? 1 : 0; }
 #endif
@@ -2684,6 +3004,9 @@ TC_CORE_TEST_MAIN() {
     elfReloadSymbols();
     elfGuests();
     linuxCapture();
+    linuxOtherThreads();
+    linuxCaptureRetirement();
+    linuxWaitAndStateCosts();
 #endif
 #if TC_TEST_WIN_PROFILER
     windowsCapture();

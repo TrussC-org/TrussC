@@ -177,7 +177,7 @@ void profileThreadSelection() {
     check("MCP stale thread rejects stop and leaves new run active", stale["status"] == "error" && stale["running"] == true && isProfiling());
     stopProfiling();
     const auto main = read(json::object());
-#if defined(__APPLE__) && TARGET_OS_OSX
+#if (defined(__APPLE__) && TARGET_OS_OSX) || defined(__linux__)
     check("MCP default read lists main first", !main["threads"].empty() && main["threads"][0]["main"] == true);
 #else
     check("MCP default read lists only main in production", main["threads"].size() == 1 && main["threads"][0]["main"] == true);

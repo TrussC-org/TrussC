@@ -1843,7 +1843,9 @@ private:
         pfd.fd = fd_;
         pfd.events = POLLIN;
         pfd.revents = 0;
-        if (poll(&pfd, 1, 0) <= 0) return false;
+        int ready;
+        do { ready = poll(&pfd, 1, 0); } while (ready < 0 && errno == EINTR);
+        if (ready <= 0) return false;
         return (pfd.revents & (POLLHUP | POLLERR)) != 0;
     }
 

@@ -43,6 +43,10 @@
     (defined(__x86_64__) || defined(__aarch64__))
 #define TC_LINUX_PROFILER 1
 #include <cerrno>
+#include <dirent.h>
+#include <fcntl.h>
+#include <fstream>
+#include <sstream>
 #include <csignal>
 #include <dlfcn.h>
 #include <link.h>
@@ -593,20 +597,35 @@ inline std::string currentThreadName() {
 double profileNow() { return std::chrono::duration<double>(Clock::now().time_since_epoch()).count(); }
 std::atomic<bool> profileRetaining{false};
 #if TC_LINUX_PROFILER
-// The handler-visible slot (including semaphore and code ranges) is never freed.
-struct LinuxProfileCapture {
+// Nodes are published before tgkill and unlinked only with a reader grace period.
+// Outstanding requests on live threads survive stop/restart, including metadata.
+struct LinuxProfileTarget {
     internal::ProfileCaptureSlot slot;
-    sem_t completion{};
-    bool semaphoreReady = false, installed = false;
-    struct sigaction previous{};
-    int signal = 0;
-    pid_t pid = 0, tid = 0;
-    unsigned nextGeneration = 0;
+    std::atomic<LinuxProfileTarget*> next{nullptr};
+    pid_t tid = 0;
+    int directory = -1, stat = -1;
+    uint64_t id = 0, incarnation = 0;
+    bool main = false, observed = false;
     uintptr_t stackBegin = 0, stackEnd = 0;
-    std::vector<internal::ProfileCodeRange> executable; // Initial main-thread snapshot.
-    std::vector<internal::ProfileCodeRange> samplerExecutable; // Never freed while a late handler can read it.
-    std::span<const internal::ProfileCodeRange> requestExecutable; // Published with Requested.
+    std::vector<internal::ProfileCodeRange> executable, mappings;
+    std::span<const internal::ProfileCodeRange> requestExecutable, requestMappings;
+    ~LinuxProfileTarget() {
+        if (stat >= 0) close(stat);
+        if (directory >= 0) close(directory);
+    }
 };
+struct LinuxProfileCapture {
+    sem_t completion{}; // Host-owned for process lifetime, including late posts.
+    bool semaphoreReady = false, installed = false;
+    int signal = 0;
+    pid_t pid = 0;
+    unsigned nextGeneration = 0;
+    LinuxProfileTarget main;
+    std::atomic<LinuxProfileTarget*> targets{nullptr};
+    std::atomic<unsigned> readers{0};
+    std::vector<internal::ProfileCodeRange> executable, samplerExecutable;
+};
+static_assert(std::atomic<LinuxProfileTarget*>::is_always_lock_free);
 constinit LinuxProfileCapture* linuxCapture = nullptr;
 void releaseLinuxCapture() noexcept;
 #endif
@@ -1012,55 +1031,94 @@ internal::ProfileResolvedFunction resolveProfileFunction(uintptr_t lookup, inter
 #if TC_LINUX_PROFILER
 void linuxProfileHandler(int signal, siginfo_t* info, void* context) noexcept {
     const int savedErrno = errno;
-    auto& capture = *linuxCapture;
-    auto& slot = capture.slot;
-    const unsigned generation = slot.generation.load(std::memory_order_acquire);
-    if (signal == capture.signal && info && info->si_code == SI_TKILL &&
-        info->si_pid == capture.pid && syscall(SYS_gettid) == capture.tid && generation &&
-        slot.status.load(std::memory_order_acquire) == internal::ProfileCaptureStatus::Requested &&
-        slot.requestGeneration == generation) {
-        const auto& registers = static_cast<ucontext_t*>(context)->uc_mcontext;
+    auto& capture = *linuxCapture; // Published before installing the lifetime handler.
+    capture.readers.fetch_add(1); // seq_cst pairs with unlink + grace-period reads.
+    if (signal == capture.signal && info && info->si_code == SI_TKILL && info->si_pid == capture.pid) {
+        const auto tid = static_cast<pid_t>(syscall(SYS_gettid));
+        for (auto* target = capture.targets.load(); target; target = target->next.load()) {
+            if (target->tid != tid) continue;
+            auto& slot = target->slot;
+            if (slot.status.load(std::memory_order_acquire) != internal::ProfileCaptureStatus::Requested) break;
+            const unsigned generation = slot.generation.load(std::memory_order_acquire);
+            if (generation && slot.requestGeneration == generation) {
+                const auto& registers = static_cast<ucontext_t*>(context)->uc_mcontext;
 #if defined(__aarch64__)
-        const uintptr_t pc = registers.pc, fp = registers.regs[29], lr = registers.regs[30];
+                const uintptr_t pc = registers.pc, fp = registers.regs[29], lr = registers.regs[30], sp = registers.sp;
 #else
-        const uintptr_t pc = registers.gregs[REG_RIP], fp = registers.gregs[REG_RBP], lr = 0;
+                const uintptr_t pc = registers.gregs[REG_RIP], fp = registers.gregs[REG_RBP], lr = 0,
+                    sp = registers.gregs[REG_RSP];
 #endif
-        captureProfileContext(slot.raw, pc, fp, lr, capture.stackBegin, capture.stackEnd, capture.requestExecutable);
-        slot.status.store(internal::ProfileCaptureStatus::Complete, std::memory_order_release);
-        sem_post(&capture.completion);
+                if (target->main) captureProfileContext(slot.raw, pc, fp, lr,
+                    target->stackBegin, target->stackEnd, target->requestExecutable);
+                else {
+                    uintptr_t begin = 0, end = 0;
+                    // Fixed metadata prepared by the sender; no container mutation.
+                    for (size_t i = 0; i < target->requestMappings.size(); ++i) {
+                        const auto range = target->requestMappings[i];
+                        if (sp >= range.begin && sp < range.end) { begin = range.begin; end = range.end; break; }
+                    }
+                    internal::captureProfileOtherContext(slot.raw, pc, fp, lr, begin, end, target->requestExecutable);
+                }
+            } // A canceled request is consumed without reading stack/scope metadata.
+            slot.status.store(internal::ProfileCaptureStatus::Complete, std::memory_order_release);
+            sem_post(&capture.completion);
+            break;
+        }
     }
+    capture.readers.fetch_sub(1);
     errno = savedErrno;
 }
 
+// Opening through the pinned task directory rejects an exited incarnation even
+// when its old stat FD still reports R/X. Never re-open by the numeric tid here.
+bool linuxProfileTargetAlive(const LinuxProfileTarget& target) {
+    const int fd = openat(target.directory, "stat", O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return false;
+    close(fd);
+    return true;
+}
+bool linuxProfileThreadRunning(int fd) noexcept {
+    // Bound (stat prefix): only the state after the final comm ')' is needed; leave room for termination.
+    char text[4096];
+    ssize_t bytes;
+    do { bytes = pread(fd, text, sizeof(text) - 1, 0); } while (bytes < 0 && errno == EINTR);
+    if (bytes <= 0) return false;
+    text[bytes] = 0;
+    const char* end = std::strrchr(text, ')');
+    return end && end[1] == ' ' && end[2] == 'R'; // Best effort, includes runnable.
+}
 void releaseLinuxCapture() noexcept {
     if (!linuxCapture || !linuxCapture->installed) return;
     auto& capture = *linuxCapture;
-    capture.slot.generation.store(0, std::memory_order_release);
-    // Called on main after joining the sender. Drain a request delayed by a
-    // user signal mask before restoring SIG_DFL (whose RT-signal action kills).
-    sigset_t reserved, previousMask;
-    sigemptyset(&reserved);
-    sigaddset(&reserved, capture.signal);
-    const int maskError = pthread_sigmask(SIG_BLOCK, &reserved, &previousMask);
-    if (!maskError) {
-        const timespec noWait{};
-        while (sigtimedwait(&reserved, nullptr, &noWait) >= 0 || errno == EINTR) {}
+    // Sender has joined. Cancel first; an already executing handler may finish.
+    for (auto* t = capture.targets.load(); t; t = t->next.load()) t->slot.generation.store(0);
+    while (capture.readers.load()) std::this_thread::yield();
+    auto* previous = &capture.main;
+    auto* target = previous->next.load();
+    while (target) {
+        auto* next = target->next.load();
+        if (target->slot.status.load() != internal::ProfileCaptureStatus::Requested || !linuxProfileTargetAlive(*target)) {
+            previous->next.store(next);
+            // A handler may have read the old link before unlinking. New readers
+            // see the new chain; do not destroy its node until old readers finish.
+            while (capture.readers.load()) std::this_thread::yield();
+            delete target;
+        } else previous = target; // Live pending request: keep slot and all metadata.
+        target = next;
     }
-    if (sigaction(capture.signal, &capture.previous, nullptr) != 0)
-        logWarning("Profiler") << "could not restore Linux profiler signal disposition";
-    capture.installed = false;
-    if (!maskError) pthread_sigmask(SIG_SETMASK, &previousMask, nullptr);
+    // Never restore SIG_DFL, drain another thread, or change any signal mask.
 }
 
-bool requestLinuxCapture() {
+bool requestLinuxCapture(LinuxProfileTarget& target) {
     auto& capture = *linuxCapture;
-    auto& slot = capture.slot;
+    auto& slot = target.slot;
     slot.raw = {};
-    slot.requestGeneration = slot.generation.load(std::memory_order_acquire);
+    if (++capture.nextGeneration == 0) ++capture.nextGeneration;
+    slot.requestGeneration = capture.nextGeneration;
+    slot.generation.store(slot.requestGeneration, std::memory_order_release);
     slot.status.store(internal::ProfileCaptureStatus::Requested, std::memory_order_release);
-    if (syscall(SYS_tgkill, capture.pid, capture.tid, capture.signal) == 0) return true;
+    if (syscall(SYS_tgkill, capture.pid, target.tid, capture.signal) == 0) return true;
     slot.status.store(internal::ProfileCaptureStatus::Idle, std::memory_order_release);
-    logWarning("Profiler") << "could not send Linux profiler signal: " << std::strerror(errno);
     return false;
 }
 
@@ -1086,16 +1144,18 @@ bool prepareLinuxCapture() {
     if (!linuxCapture) linuxCapture = new LinuxProfileCapture;
     auto& capture = *linuxCapture;
     auto fail = [](const char* message) { logWarning("Profiler") << message; return false; };
-    capture.signal = SIGRTMIN + 4; // Avoid the commonly used first real-time signal.
+    if (!capture.installed) capture.signal = SIGRTMIN + 4; // Avoid the commonly used first real-time signal.
     if (capture.signal > SIGRTMAX) return fail("Linux profiler real-time signal unavailable");
     sigset_t mask, pending;
     if (pthread_sigmask(SIG_SETMASK, nullptr, &mask) != 0 || sigpending(&pending) != 0)
         return fail("could not query Linux profiler signal mask");
     if (sigismember(&mask, capture.signal) || sigismember(&pending, capture.signal))
         return fail("Linux profiler signal is blocked or pending on main thread");
-    if (sigaction(capture.signal, nullptr, &capture.previous) != 0)
+    struct sigaction previous{};
+    if (sigaction(capture.signal, nullptr, &previous) != 0)
         return fail("could not query Linux profiler signal disposition");
-    if (capture.previous.sa_handler != SIG_DFL) return fail("Linux profiler signal is already in use");
+    if (capture.installed ? previous.sa_sigaction != linuxProfileHandler : previous.sa_handler != SIG_DFL)
+        return fail("Linux profiler signal is already in use");
     pthread_attr_t attributes;
     if (pthread_getattr_np(pthread_self(), &attributes) != 0)
         return fail("could not query Linux main stack attributes");
@@ -1106,57 +1166,65 @@ bool prepareLinuxCapture() {
     const auto begin = reinterpret_cast<uintptr_t>(stack);
     if (stackError || !begin || !bytes || bytes > UINTPTR_MAX - begin)
         return fail("could not query Linux main stack range");
-    capture.stackBegin = begin;
-    capture.stackEnd = begin + bytes;
-    capture.pid = getpid();
-    capture.tid = static_cast<pid_t>(syscall(SYS_gettid));
+    capture.main.stackBegin = begin;
+    capture.main.stackEnd = begin + bytes;
+    if (!capture.installed) capture.pid = getpid();
+    capture.main.tid = static_cast<pid_t>(syscall(SYS_gettid));
+    capture.main.main = true;
+    capture.targets.store(&capture.main);
     collectLinuxProfileImageRanges(capture.executable);
-    capture.requestExecutable = capture.executable;
+
     if (!capture.semaphoreReady) {
         if (sem_init(&capture.completion, 0, 0) != 0) return fail("could not initialize Linux profiler semaphore");
         capture.semaphoreReady = true;
     }
     while (sem_trywait(&capture.completion) == 0 || errno == EINTR) {}
-    capture.slot.status.store(internal::ProfileCaptureStatus::Idle);
-    if (++capture.nextGeneration == 0) ++capture.nextGeneration;
-    capture.slot.generation.store(capture.nextGeneration, std::memory_order_release);
+    // Main may still have an outstanding canceled request. Do not rearm it.
+    if (capture.main.slot.status.load() != internal::ProfileCaptureStatus::Requested)
+        capture.main.executable = capture.executable;
+    capture.main.requestExecutable = capture.main.executable;
     struct sigaction action{};
     action.sa_sigaction = linuxProfileHandler;
     action.sa_flags = SA_SIGINFO | SA_RESTART;
     sigemptyset(&action.sa_mask);
     if (sigaction(capture.signal, &action, nullptr) != 0) {
-        capture.slot.generation.store(0);
+        capture.main.slot.generation.store(0);
         return fail("could not install Linux profiler signal handler");
     }
     capture.installed = true;
-    // A first main-thread request makes send failures a synchronous start error.
-    if (!requestLinuxCapture()) { releaseLinuxCapture(); return false; }
-    capture.slot.status.store(internal::ProfileCaptureStatus::Idle);
+    // Main is the calling thread, so this probe completes synchronously.
+    if (capture.main.slot.status.load() != internal::ProfileCaptureStatus::Requested) {
+        if (!requestLinuxCapture(capture.main)) { releaseLinuxCapture(); return false; }
+        capture.main.slot.status.store(internal::ProfileCaptureStatus::Idle);
+    }
     return true;
 }
 
-bool captureLinux(internal::RawProfileSample& raw, double timeoutSeconds, const std::atomic<bool>& running,
-    std::span<const internal::ProfileCodeRange> executable) {
+// All candidates share the tick deadline. A blocked thread cannot add a fresh
+// full interval to the cost of every subsequent candidate.
+bool captureLinux(LinuxProfileTarget& target, internal::RawProfileSample& raw,
+    Clock::time_point deadline, const std::atomic<bool>& running,
+    const std::vector<internal::ProfileCodeRange>& executable,
+    const std::vector<internal::ProfileCodeRange>& mappings) {
     auto& capture = *linuxCapture;
-    auto& slot = capture.slot;
-    // Never reuse the raw slot while an earlier handler may still write it.
+    auto& slot = target.slot;
     if (slot.status.load(std::memory_order_acquire) == internal::ProfileCaptureStatus::Requested) {
         raw.dropped = true;
         return true;
     }
-    // A late completion was already counted as dropped at its deadline.
     while (sem_trywait(&capture.completion) == 0 || errno == EINTR) {}
-    capture.requestExecutable = executable;
-    if (!requestLinuxCapture()) { raw.dropped = true; return false; }
-    timespec deadline{};
-    clock_gettime(CLOCK_MONOTONIC, &deadline);
-    const auto seconds = static_cast<time_t>(timeoutSeconds);
-    deadline.tv_sec += seconds;
-    deadline.tv_nsec += static_cast<long>((timeoutSeconds - seconds) * 1e9);
-    if (deadline.tv_nsec >= 1000000000L) { ++deadline.tv_sec; deadline.tv_nsec -= 1000000000L; }
+    try {
+        target.executable = executable;
+        if (!target.main) target.mappings = mappings;
+    } catch (...) { raw.dropped = true; return true; }
+    target.requestExecutable = target.executable;
+    target.requestMappings = target.mappings;
+    if (!requestLinuxCapture(target)) { raw.dropped = true; return target.main ? false : true; }
+    const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(deadline.time_since_epoch()).count();
+    const timespec timeout{static_cast<time_t>(ns / 1000000000), static_cast<long>(ns % 1000000000)};
     while (slot.status.load(std::memory_order_acquire) != internal::ProfileCaptureStatus::Complete) {
         if (!running.load()) { raw.dropped = true; return true; }
-        if (sem_clockwait(&capture.completion, CLOCK_MONOTONIC, &deadline) != 0 && errno != EINTR) {
+        if (sem_clockwait(&capture.completion, CLOCK_MONOTONIC, &timeout) != 0 && errno != EINTR) {
             raw.dropped = true;
             return true;
         }
@@ -1164,6 +1232,96 @@ bool captureLinux(internal::RawProfileSample& raw, double timeoutSeconds, const 
     raw = slot.raw;
     slot.status.store(internal::ProfileCaptureStatus::Idle, std::memory_order_release);
     return true;
+}
+
+void collectLinuxProfileMappings(std::vector<internal::ProfileCodeRange>& mappings) {
+    std::ifstream input("/proc/self/maps");
+    std::vector<internal::ProfileCodeRange> next;
+    std::string line;
+    while (std::getline(input, line)) {
+        std::istringstream row(line);
+        uintptr_t begin = 0, end = 0;
+        char dash = 0;
+        std::string permissions;
+        if (row >> std::hex >> begin >> dash >> end >> permissions && dash == '-' &&
+            !permissions.empty() && permissions[0] == 'r' && begin < end) next.push_back({begin, end});
+    }
+    mappings.swap(next);
+}
+void discoverLinuxProfileThreads(ProfilerState& state, std::vector<LinuxProfileTarget*>& threads,
+    uint64_t& nextIncarnation, std::vector<internal::ProfileCodeRange>& mappings) {
+    auto& capture = *linuxCapture;
+    threads.clear();
+    auto* previous = &capture.main;
+    for (auto* target = previous->next.load(); target;) {
+        auto* next = target->next.load();
+        int fd;
+        do { fd = openat(target->directory, "stat", O_RDONLY | O_CLOEXEC); } while (fd < 0 && errno == EINTR);
+        const bool gone = fd < 0 && (errno == ENOENT || errno == ESRCH);
+        if (fd >= 0) close(fd);
+        // Only disappearance confirms death; transient query failures retain the
+        // incarnation. Reopening also rejects cached stat metadata after exit.
+        if (gone) {
+            target->slot.generation.store(0);
+            while (capture.readers.load()) std::this_thread::yield();
+            // The task is gone and any handler reader has finished. An undelivered
+            // request died with the task, so there is no outstanding delivery.
+            target->slot.status.store(internal::ProfileCaptureStatus::Idle);
+            previous->next.store(next);
+            // Readers that loaded the old link must leave before node/FD release.
+            while (capture.readers.load()) std::this_thread::yield();
+            delete target;
+        } else previous = target; // Includes every live pending request.
+        target = next;
+    }
+    DIR* directory = opendir("/proc/self/task");
+    if (!directory) return;
+    struct CloseDirectory { DIR* value; ~CloseDirectory() { closedir(value); } } owner{directory};
+    collectLinuxProfileMappings(mappings);
+    const auto sampler = static_cast<pid_t>(syscall(SYS_gettid));
+    while (const auto* entry = readdir(directory)) {
+        pid_t tid = 0;
+        const auto* end = entry->d_name + std::strlen(entry->d_name);
+        if (std::from_chars(entry->d_name, end, tid).ec != std::errc{} || tid <= 0 || tid == sampler) continue;
+        LinuxProfileTarget* target = nullptr;
+        for (auto* old = capture.main.next.load(); old; old = old->next.load()) {
+            if (old->tid == tid && linuxProfileTargetAlive(*old)) { target = old; break; }
+        }
+        const int task = target ? target->directory : openat(dirfd(directory), entry->d_name, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        if (task < 0) continue;
+        struct TaskOwner { int fd; ~TaskOwner() { if (fd >= 0) close(fd); } } taskOwner{target ? -1 : task};
+        // Bound (task comm): truncate the display name to 255 bytes plus termination; identity uses the task directory.
+        char name[256]{};
+        const int comm = openat(task, "comm", O_RDONLY | O_CLOEXEC);
+        if (comm >= 0) {
+            ssize_t n;
+            do { n = read(comm, name, sizeof(name) - 1); } while (n < 0 && errno == EINTR);
+            close(comm);
+            if (n > 0 && name[n - 1] == '\n') name[n - 1] = 0;
+        }
+        if (tid == capture.main.tid) {
+            std::lock_guard lock(state.mutex);
+            state.mainThread.name = name;
+            continue;
+        }
+        if (!target) {
+            auto next = std::make_unique<LinuxProfileTarget>();
+            next->tid = tid;
+            next->directory = task;
+            taskOwner.fd = -1;
+            next->stat = openat(task, "stat", O_RDONLY | O_CLOEXEC);
+            if (next->stat < 0) continue;
+            next->next.store(capture.main.next.load());
+            target = next.release();
+            capture.main.next.store(target);
+        }
+        if (!target->observed) {
+            target->incarnation = nextIncarnation++;
+            target->observed = true;
+        }
+        target->id = internal::registerProfileThread(tid, target->incarnation, name);
+        threads.push_back(target);
+    }
 }
 
 internal::ProfileResolvedFunction resolveProfileFunction(uintptr_t lookup, internal::ProfileSymbols& cache, const ProfilerState&) {
@@ -1426,9 +1584,15 @@ void sampleMainThread(ProfilerState& state) {
     size_t rotation = 0;
     auto nextDiscovery = Clock::now();
 #elif TC_LINUX_PROFILER
+    std::vector<LinuxProfileTarget*> linuxThreads;
+    std::vector<internal::ProfileCodeRange> mappings;
+    uint64_t nextIncarnation = 1;
+    size_t rotation = 0;
+    auto nextDiscovery = Clock::now();
+    for (auto* t = linuxCapture->main.next.load(); t; t = t->next.load()) t->observed = false;
     auto& imageRanges = linuxCapture->samplerExecutable;
     imageRanges = linuxCapture->executable;
-    // A timed-out handler may still borrow the previous ranges; defer replacement.
+    // Every outstanding request owns its own immutable range snapshot.
     uint64_t rangesEpoch = 0;
 #endif
     uint64_t randomState = static_cast<uint64_t>(Clock::now().time_since_epoch().count());
@@ -1466,8 +1630,7 @@ void sampleMainThread(ProfilerState& state) {
         }
 #elif TC_LINUX_PROFILER
         (void)changed;
-        if (rangesEpoch != resolvedSymbols.imageEpoch &&
-            linuxCapture->slot.status.load(std::memory_order_acquire) != internal::ProfileCaptureStatus::Requested) {
+        if (rangesEpoch != resolvedSymbols.imageEpoch) {
             collectLinuxProfileImageRanges(imageRanges);
             rangesEpoch = resolvedSymbols.imageEpoch;
         }
@@ -1481,6 +1644,11 @@ void sampleMainThread(ProfilerState& state) {
     };
 #if TC_MACH_PROFILER
     try { discoverMachProfileThreads(state, samplerPort.port, machThreads, nextIncarnation); }
+    catch (...) { state.running.store(false); return; }
+    nextDiscovery = Clock::now() + std::chrono::milliseconds(100);
+#endif
+#if TC_LINUX_PROFILER
+    try { discoverLinuxProfileThreads(state, linuxThreads, nextIncarnation, mappings); }
     catch (...) { state.running.store(false); return; }
     nextDiscovery = Clock::now() + std::chrono::milliseconds(100);
 #endif
@@ -1525,6 +1693,19 @@ void sampleMainThread(ProfilerState& state) {
         if (other && !machProfileThreadRunning(other->port)) continue;
         const uint64_t selectedThread = other ? other->id : 0;
         const thread_t target = other ? other->port : state.target;
+#elif TC_LINUX_PROFILER
+        if (Clock::now() >= nextDiscovery) {
+            try { discoverLinuxProfileThreads(state, linuxThreads, nextIncarnation, mappings); }
+            catch (...) { state.running.store(false); break; }
+            nextDiscovery = Clock::now() + std::chrono::milliseconds(100);
+        }
+        const size_t others = linuxThreads.size();
+        if (others) rotation %= others;
+        const auto captureDeadline = Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(baseSeconds));
+        for (size_t captureIndex = 0; captureIndex <= others && state.running.load(); ++captureIndex) {
+        auto* other = captureIndex ? linuxThreads[(rotation + captureIndex - 1) % others] : nullptr;
+        if (other && !linuxProfileThreadRunning(other->stat)) continue;
+        const uint64_t selectedThread = other ? other->id : 0;
 #endif
         internal::ProfileCapturedSample sample;
         sample.time = profileNow();
@@ -1570,7 +1751,10 @@ void sampleMainThread(ProfilerState& state) {
             if (raw.count == 0) raw.dropped = true;
         } else raw.dropped = true;
 #else
-        if (!captureLinux(raw, baseSeconds, state.running, imageRanges)) state.running.store(false);
+        if (!captureLinux(other ? *other : linuxCapture->main, raw, captureDeadline,
+            state.running, imageRanges, mappings)) state.running.store(false);
+        // A retained stat descriptor alone is not an incarnation-liveness check.
+        if (other && !linuxProfileTargetAlive(*other)) continue;
         resumed = !raw.dropped;
         if (resumed) suspendNs = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - suspendBegin).count();
 #endif
@@ -1624,7 +1808,7 @@ void sampleMainThread(ProfilerState& state) {
                 sample.frames.reserve(raw.count);
                 for (size_t i = 0; i < raw.count; ++i) sample.frames.push_back(state.samplerFunctions[resolvedFrames[i]]);
                 internal::dropProfileLinkRegister(sample, raw, state.symbols);
-#if TC_MACH_PROFILER
+#if TC_MACH_PROFILER || TC_LINUX_PROFILER
                 auto& row = selectedThread ? state.threads.at(selectedThread) : state.mainThread;
                 if (selectedThread) {
                     sample.id = 0; sample.type = internal::ProfileSymbols::noType;
@@ -1644,7 +1828,7 @@ void sampleMainThread(ProfilerState& state) {
                 std::lock_guard lock(state.mutex);
                 state.expireSamples(profileNow() - state.window);
                 if (missed.time >= state.started) {
-#if TC_MACH_PROFILER
+#if TC_MACH_PROFILER || TC_LINUX_PROFILER
                     auto& row = selectedThread ? state.threads.at(selectedThread) : state.mainThread;
                     row.samples.push_back(std::move(missed));
 #else
@@ -1653,7 +1837,7 @@ void sampleMainThread(ProfilerState& state) {
                 }
             } catch (...) {} // Even the failure record can run out of memory.
         }
-#if TC_MACH_PROFILER
+#if TC_MACH_PROFILER || TC_LINUX_PROFILER
         }
         if (others) rotation = (rotation + 1) % others;
 #endif
@@ -1669,6 +1853,9 @@ void sampleMainThread(ProfilerState& state) {
 } // namespace
 
 namespace internal {
+#if TC_LINUX_PROFILER
+bool profileLinuxThreadRunning(int fd) noexcept { return linuxProfileThreadRunning(fd); }
+#endif
 namespace {
 size_t profileStringBytes(const std::string& text) {
     // Inline string storage is already included in its containing object.

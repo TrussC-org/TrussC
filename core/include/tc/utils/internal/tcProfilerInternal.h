@@ -86,6 +86,8 @@ ProfileResolvedFunction nameProfileFunction(uintptr_t lookup, const std::string&
 
 #if defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) && \
     (defined(__x86_64__) || defined(__aarch64__))
+// Production state predicate, also used by the headless cost probe.
+bool profileLinuxThreadRunning(int fd) noexcept;
 struct ProfileElfSymbol {
     uintptr_t start = 0, end = 0;
     std::string name;
