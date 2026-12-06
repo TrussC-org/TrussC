@@ -2475,9 +2475,18 @@ void linuxOtherThreads() {
     { std::lock_guard lock(sleepMutex); done.store(true); }
     sleepWake.notify_all();
     spin.join(); sleeper.join(); blocked.join();
-    const int reopened = openat(directory, "stat", O_RDONLY | O_CLOEXEC);
-    check(reopened < 0, "task-relative reopen rejects the exited incarnation");
-    if (reopened >= 0) close(reopened);
+    // pthread_join returns at CLONE_CHILD_CLEARTID; /proc/self/task/<tid> can stay
+    // until the kernel reaps the task, so wait for the reopen to fail.
+    int reopened = -1;
+    const auto reapDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+    while (true) {
+        reopened = openat(directory, "stat", O_RDONLY | O_CLOEXEC);
+        if (reopened < 0 && errno != EINTR) break;
+        if (reopened >= 0) close(reopened);
+        if (std::chrono::steady_clock::now() >= reapDeadline) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    check(reopened < 0 && (errno == ENOENT || errno == ESRCH), "task-relative reopen rejects the exited incarnation");
     char stale[4096]{};
     const auto staleBytes = pread(staleStat, stale, sizeof(stale) - 1, 0);
     const char* end = staleBytes > 0 ? std::strrchr(stale, ')') : nullptr;
