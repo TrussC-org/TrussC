@@ -240,6 +240,12 @@ while profiling is unsupported. D3D11 swap waits are attributed as `Present`. Wi
 supported yet.
 If `ResumeThread` fails, store locking and DbgHelp cleanup are skipped, but local cache destruction still frees heap memory and can block on an allocator lock held by the suspended main thread, leaving `stopProfiling()` waiting to join.
 
+Restart after a resume-failure warning is allowed (macOS and Windows); if the app then hangs, a thread stayed suspended — restart the app.
+
+```cpp
+if (!tc::isProfiling()) tc::startProfiling();
+```
+
 Profiling can continue across hot reloads. After each guest unload/load, the sampler
 refreshes symbols and executable ranges; stored samples retain their resolved names.
 Each function has one row keyed by `(address, module, name)`, shared by edges and call trees.

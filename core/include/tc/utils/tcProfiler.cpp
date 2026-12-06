@@ -1767,7 +1767,8 @@ internal::ProfileResolvedFunction resolveProfileFunction(uintptr_t lookup, inter
 
 bool prepareWindowsCapture(WinProfileCapture& capture) {
     auto fail = [](const char* message) { logWarning("Profiler") << message; return false; };
-    if (capture.resumeFailed) return fail("Windows profiler disabled after a failed thread resume");
+    // A restart after a failed resume is allowed; its warning was already delivered.
+    capture.resumeFailed = false;
     if (capture.thread) { CloseHandle(capture.thread); capture.thread = nullptr; }
     if (!DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &capture.thread,
             THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, 0)) {
