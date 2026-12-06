@@ -386,7 +386,9 @@ In Release/MinSizeRel, start returns false with a warning to use RelWithDebInfo 
 {"action":"read"}
 ```
 
-Select an ID returned by the current run; omit `thread` to preserve the main-thread view. macOS samples all process threads by default, including audio, and excludes the sampler. Main retains elapsed-time sampling, including waits; other threads contribute best-effort running samples only. Linux and Windows currently capture and list main only. Threads and OS names refresh at start and about every 100 ms; exited and zero-sample rows remain selectable until the next start. Non-main functions and quality counts describe that thread, with empty nodes/classes/edges and no Node/phase attribution.
+Select an ID returned by the current run; omit `thread` to preserve the main-thread view. macOS samples all process threads by default, including audio, and excludes the sampler. Main retains elapsed-time sampling, including waits; other threads contribute best-effort running samples only. Linux currently captures and lists main only.
+Windows x64 (MSVC/clang-cl) samples all process threads by default, including audio, and excludes the sampler; main keeps elapsed-time sampling and non-main threads contribute best-effort Running/Ready samples only. If the NT thread-state adapter is unavailable, Windows warns and falls back to main-only capture.
+Threads and OS names refresh at start and about every 100 ms; exited and zero-sample rows remain selectable until the next start. Non-main functions and quality counts describe that thread, with empty nodes/classes/edges and no Node/phase attribution.
 
 ```json
 {"name":"tc_get_profile","arguments":{"action":"read","seconds":10}}
@@ -398,6 +400,8 @@ Caution: after start replaces a run, refresh the list before reusing an ID; an i
 ```json
 {"name":"tc_get_profile","arguments":{"action":"read"}}
 ```
+
+Windows uses one NT state snapshot per tick before sequential captures; a state change or snapshot age can affect running attribution. Suspending audio or a lock-owning worker can delay output; real-device audio validation remains required. A failed Windows ResumeThread stops further capture and retains the existing possible teardown wait on a suspended allocator/loader-lock owner.
 
 Caution: the macOS running-state check happens before suspension and can race with a state change; these counts are not exact scheduled CPU time. Sleeping threads are skipped without a dropped record. A thread that exits between discovery passes can be missed.
 ```cpp
