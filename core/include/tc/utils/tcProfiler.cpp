@@ -98,6 +98,9 @@ namespace trussc {
 namespace internal {
 size_t profileSymbolStorageBytes(const ProfileSymbols& symbols);
 std::atomic<void(*)()> profileSamplerDiscoveryForTest{nullptr};
+#if TC_WIN_PROFILER
+std::atomic<uint64_t> profileWindowsNtQueries{0};
+#endif
 namespace { constinit std::atomic<uint64_t> profileImagesEpoch{0}; }
 static_assert(std::atomic<uint64_t>::is_always_lock_free);
 void profileImagesChanged() noexcept { profileImagesEpoch.fetch_add(1, std::memory_order_relaxed); }
@@ -124,6 +127,13 @@ double drawProfileInterval(uint64_t& state, double baseSeconds) noexcept {
     value ^= value >> 31;
     const double unit = static_cast<double>(value >> 11) * 0x1.0p-53;
     return baseSeconds * (0.5 + unit);
+}
+
+std::chrono::steady_clock::time_point nextProfileDeadline(
+    std::chrono::steady_clock::time_point deadline, std::chrono::steady_clock::time_point now,
+    std::chrono::steady_clock::duration interval) noexcept {
+    deadline += interval;
+    return now - deadline > interval ? now + interval : deadline;
 }
 
 bool profileStackContains(uintptr_t address, size_t bytes, uintptr_t begin, uintptr_t end) noexcept {
@@ -1463,7 +1473,6 @@ struct WinProfileNt {
     ThreadFn information = nullptr;
     DescriptionFn description = nullptr;
     std::vector<uint8_t> buffer;
-    internal::profile_win::ThreadLookup threadStates;
     bool available = true;
     WinProfileNt() {
         const auto nt = GetModuleHandleW(L"ntdll.dll");
@@ -1475,7 +1484,7 @@ struct WinProfileNt {
         if (kernel) description = reinterpret_cast<DescriptionFn>(GetProcAddress(kernel, "GetThreadDescription"));
     }
     void disable() {
-        if (available) logWarning("Profiler") << "Windows NT thread-state adapter unavailable; profiling main only";
+        if (available) logWarning("Profiler") << "Windows NT thread-discovery adapter unavailable; profiling main only";
         available = false;
     }
     bool snapshot(std::span<const uint8_t>& rows) {
@@ -1485,6 +1494,7 @@ struct WinProfileNt {
         if (buffer.empty()) buffer.resize(64 * 1024);
         for (;;) {
             ULONG used = 0;
+            internal::profileWindowsNtQueries.fetch_add(1, std::memory_order_relaxed);
             const LONG status = system(5, buffer.data(), static_cast<ULONG>(buffer.size()), &used);
             if (status == static_cast<LONG>(0xc0000004UL)) { // STATUS_INFO_LENGTH_MISMATCH
                 const size_t wanted = std::max(size_t(used), buffer.size() + buffer.size() / 2);
@@ -1497,7 +1507,6 @@ struct WinProfileNt {
                 !internal::profile_win::processThreads({buffer.data(), used}, GetCurrentProcessId(), rows)) {
                 disable(); return false;
             }
-            threadStates.update(rows); // Decode/index once, outside every suspend window.
             return true;
         }
     }
@@ -1518,6 +1527,7 @@ struct WinProfileThread {
     HANDLE handle = nullptr;
     const NT_TIB* tib = nullptr;
     uint64_t native = 0, created = 0, incarnation = 0, id = 0;
+    internal::profile_win::CycleCheck cycles;
     WinProfileThread() = default;
     WinProfileThread(const WinProfileThread&) = delete;
     WinProfileThread& operator=(const WinProfileThread&) = delete;
@@ -1527,6 +1537,7 @@ struct WinProfileThread {
         std::swap(handle, other.handle); std::swap(tib, other.tib);
         std::swap(native, other.native); std::swap(created, other.created);
         std::swap(incarnation, other.incarnation); std::swap(id, other.id);
+        std::swap(cycles, other.cycles);
     }
 };
 // Foreign TEB metadata reads are guarded even outside suspension. A retained
@@ -1585,10 +1596,14 @@ void discoverWindowsProfileThreads(ProfilerState& state, WinProfileNt& nt,
     if (capacity > state.win.copy.size()) state.win.copy.assign(capacity, 0); // Pre-touch before suspension.
     current.swap(next); // Close old/exited handles outside suspension and store lock.
 }
-bool windowsProfileThreadRunning(const WinProfileThread& target,
-    const internal::profile_win::ThreadLookup& states) noexcept {
+bool windowsProfileThreadRunning(WinProfileThread& target) noexcept {
     if (WaitForSingleObject(target.handle, 0) != WAIT_TIMEOUT) return false;
-    return states.running(target.native, target.created);
+    return target.cycles.running([&](uint64_t& value) noexcept {
+        ULONG64 cycles = 0;
+        if (!QueryThreadCycleTime(target.handle, &cycles)) return false;
+        value = cycles;
+        return true;
+    });
 }
 
 struct WinImageHeader { DWORD timestamp = 0, size = 0; bool valid = false; };
@@ -1960,13 +1975,12 @@ void runProfileSampler(ProfilerState& state, const char*& stage) {
         const uint64_t selectedThread = other ? other->id : 0;
 #endif
 #if TC_WIN_PROFILER
-        std::span<const uint8_t> threadStates;
         {
-            stage = "sampler stopped during Windows snapshot/discovery";
-            // Exactly one process-state snapshot per shared tick. Discovery uses
-            // the same snapshot whenever its 100 ms refresh is due.
-            if (nt.snapshot(threadStates) && Clock::now() >= nextDiscovery) {
-                discoverWindowsProfileThreads(state, nt, threadStates, winThreads, nextIncarnation);
+            if (Clock::now() >= nextDiscovery) {
+                stage = "sampler stopped during Windows thread discovery";
+                std::span<const uint8_t> rows;
+                // NT state is never used to decide whether a target is running.
+                if (nt.snapshot(rows)) discoverWindowsProfileThreads(state, nt, rows, winThreads, nextIncarnation);
                 nextDiscovery = Clock::now() + std::chrono::milliseconds(100);
             }
             if (state.win.requiredCopy > state.win.copy.size())
@@ -1975,8 +1989,8 @@ void runProfileSampler(ProfilerState& state, const char*& stage) {
         const size_t others = nt.available ? winThreads.size() : 0;
         if (others) rotation %= others;
         for (size_t captureIndex = 0; captureIndex <= others && state.running.load(); ++captureIndex) {
-        const auto* other = captureIndex ? &winThreads[(rotation + captureIndex - 1) % others] : nullptr;
-        if (other && !windowsProfileThreadRunning(*other, nt.threadStates)) continue;
+        auto* other = captureIndex ? &winThreads[(rotation + captureIndex - 1) % others] : nullptr;
+        if (other && !windowsProfileThreadRunning(*other)) continue;
         const uint64_t selectedThread = other ? other->id : 0;
         const HANDLE target = other ? other->handle : state.win.thread;
 #endif
@@ -2124,10 +2138,9 @@ void runProfileSampler(ProfilerState& state, const char*& stage) {
         }
         if (others) rotation = (rotation + 1) % others;
 #endif
-        // Skip missed deadlines rather than suspending repeatedly to catch up.
-        deadline += interval();
-        const auto now = Clock::now();
-        if (deadline <= now) deadline = now + interval();
+        // All backends keep cadence through small overruns. A long stall drops
+        // the backlog rather than suspending repeatedly to catch up.
+        deadline = internal::nextProfileDeadline(deadline, Clock::now(), interval());
     }
     stage = "sampler stopped during final store update";
     std::lock_guard lock(state.mutex);

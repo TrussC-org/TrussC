@@ -459,6 +459,136 @@ void samplingIntervals() {
     check(reproducible, "same interval seed reproduces sequence including zero seed");
     check(different, "different interval seeds produce different sequences");
 }
+void samplingCadence() {
+    using Clock = std::chrono::steady_clock;
+    using namespace std::chrono;
+    const Clock::time_point origin{};
+    check(nextProfileDeadline(origin, origin + microseconds(1100), milliseconds(1)) == origin + milliseconds(1),
+        "small overrun retains the next deadline");
+    check(nextProfileDeadline(origin, origin + milliseconds(2), milliseconds(1)) == origin + milliseconds(1),
+        "exactly one interval behind retains cadence");
+    const auto afterStall = nextProfileDeadline(origin, origin + milliseconds(50), milliseconds(1));
+    check(afterStall == origin + milliseconds(51) &&
+        nextProfileDeadline(afterStall, afterStall + microseconds(200), milliseconds(1)) == origin + milliseconds(52),
+        "long stall resynchronizes to a future tick without a catch-up burst");
+
+    // Virtual clock: real randomized intervals, sub-interval work, and periodic
+    // wake latency sufficient to overrun a short interval. No scheduler noise.
+    uint64_t seed = 0;
+    auto step = [&] { return duration_cast<Clock::duration>(duration<double>(drawProfileInterval(seed, .001))); };
+    auto deadline = origin + step(), now = origin;
+    constexpr int ticks = 100000;
+    for (int i = 0; i < ticks; ++i) {
+        now = std::max(now, deadline) + microseconds(i % 4 == 0 ? 550 : 0);
+        now += microseconds(200);
+        deadline = nextProfileDeadline(deadline, now, step());
+    }
+    const double hz = ticks / duration<double>(now - origin).count();
+    std::printf("CADENCE virtual_hz=%.3f requested_hz=1000 work_us=200 periodic_wake_delay_us=550\n", hz);
+    check(std::abs(hz - 1000) < 20, "sub-interval work with small overruns preserves requested cadence within 2 percent");
+}
+
+#if TC_TEST_LINUX_PROFILER || TC_TEST_WIN_PROFILER
+void knownDutyWorkers() {
+    using Clock = std::chrono::steady_clock;
+    constexpr double hz = 1000;
+    const std::array<const char*, 3> names{"duty-spin", "duty-20pct", "duty-sleep"};
+    std::atomic<bool> quit{false};
+    std::array<std::promise<void>, 3> ready;
+    std::array<std::thread, 3> workers;
+    std::array<std::atomic<uint64_t>, 3> sinks{};
+#if TC_TEST_WIN_PROFILER
+    std::array<DWORD, 3> nativeIds{};
+#endif
+    std::mutex mutex;
+    std::condition_variable wake;
+    for (size_t i = 0; i < workers.size(); ++i) workers[i] = std::thread([&, i] {
+        setCurrentThreadName(names[i]);
+#if TC_TEST_WIN_PROFILER
+        nativeIds[i] = GetCurrentThreadId();
+#endif
+        ready[i].set_value();
+        if (i == 2) {
+            std::unique_lock lock(mutex);
+            wake.wait(lock, [&] { return quit.load(); });
+            return;
+        }
+        uint64_t value = 1;
+        while (!quit.load()) {
+            const auto until = Clock::now() + std::chrono::milliseconds(2);
+            do {
+                for (int n = 0; n < 256; ++n) value = (value * 1664525 + 1013904223) ^ (value >> 7);
+                sinks[i].store(value, std::memory_order_relaxed);
+            } while (Clock::now() < until && !quit.load());
+            if (i == 1) std::this_thread::sleep_for(std::chrono::milliseconds(8));
+        }
+    });
+    for (auto& worker : ready) worker.get_future().wait();
+#if TC_TEST_WIN_PROFILER
+    std::array<HANDLE, 3> cpuHandles{};
+    for (size_t i = 0; i < workers.size(); ++i)
+        cpuHandles[i] = OpenThread(THREAD_QUERY_INFORMATION, FALSE, nativeIds[i]);
+#endif
+    const auto cpuSeconds = [&](size_t i, double& value) {
+#if TC_TEST_WIN_PROFILER
+        FILETIME created{}, exited{}, kernel{}, user{};
+        if (!GetThreadTimes(cpuHandles[i], &created, &exited, &kernel, &user)) return false;
+        value = (((uint64_t(kernel.dwHighDateTime) << 32) | kernel.dwLowDateTime) +
+            ((uint64_t(user.dwHighDateTime) << 32) | user.dwLowDateTime)) * 1e-7;
+#else
+        clockid_t clock{};
+        timespec time{};
+        if (pthread_getcpuclockid(workers[i].native_handle(), &clock) || clock_gettime(clock, &time)) return false;
+        value = time.tv_sec + time.tv_nsec * 1e-9;
+#endif
+        return true;
+    };
+    check(startProfiling(hz, 10), "known-duty worker capture starts at 1000 Hz");
+    std::this_thread::sleep_for(std::chrono::milliseconds(150)); // Discover and warm symbol caches.
+    resetProfiling();
+    std::array<double, 3> cpuBegin{}, cpuEnd{};
+    bool clocks = true;
+    for (size_t i = 0; i < workers.size(); ++i) clocks &= cpuSeconds(i, cpuBegin[i]);
+#if TC_TEST_WIN_PROFILER
+    const auto ntBegin = profileWindowsNtQueries.load();
+#endif
+    const auto begin = Clock::now();
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    const double seconds = std::chrono::duration<double>(Clock::now() - begin).count();
+    for (size_t i = 0; i < workers.size(); ++i) clocks &= cpuSeconds(i, cpuEnd[i]);
+#if TC_TEST_WIN_PROFILER
+    const auto ntCalls = profileWindowsNtQueries.load() - ntBegin;
+#endif
+    stopProfiling();
+    const auto profile = getProfile();
+    check(clocks, "known-duty worker CPU clocks are readable");
+    const char* platform = TC_TEST_WIN_PROFILER ? "WINDOWS" : "LINUX";
+    std::array<double, 3> shares{};
+    for (size_t i = 0; i < workers.size(); ++i) {
+        const auto row = std::find_if(profile.threads.begin(), profile.threads.end(), [&](const auto& t) { return t.name == names[i]; });
+        check(row != profile.threads.end(), "known-duty worker is discovered, including the sleeper");
+        const uint64_t samples = row == profile.threads.end() ? 0 : row->samples;
+        shares[i] = samples / (hz * seconds);
+        const double fraction = (cpuEnd[i] - cpuBegin[i]) / seconds;
+        const double relativeError = clocks && fraction > 0 ? (shares[i] - fraction) / fraction : std::numeric_limits<double>::quiet_NaN();
+        std::printf("DUTY_%s worker=%s samples=%llu hz=%.0f seconds=%.6f share=%.6f cpu_fraction=%.6f relative_error=%+.6f\n",
+            platform, names[i], static_cast<unsigned long long>(samples), hz, seconds, shares[i], fraction, relativeError);
+    }
+    std::printf("DUTY_%s main_hz=%.3f cpu_source=%s\n", platform, profile.samples / seconds,
+        TC_TEST_WIN_PROFILER ? "GetThreadTimes(kernel+user)" : "CLOCK_THREAD_CPUTIME_ID");
+#if TC_TEST_WIN_PROFILER
+    std::printf("DUTY_WINDOWS nt_query_calls=%llu nt_queries_per_second=%.3f\n",
+        static_cast<unsigned long long>(ntCalls), ntCalls / seconds);
+    // Shares and main Hz depend on scheduler capacity: printed above, not asserted.
+    check(shares[0] > 0, "Windows known-duty spinner is sampled");
+    check(shares[2] * hz * seconds <= 2, "Windows known-duty sleeper has approximately zero samples");
+    for (auto handle : cpuHandles) if (handle) CloseHandle(handle);
+#endif
+    { std::lock_guard lock(mutex); quit.store(true); }
+    wake.notify_all();
+    for (auto& worker : workers) worker.join();
+}
+#endif
 SyntheticSample sample(double time, uint64_t id, const char* type, ProfilePhase phase) {
     SyntheticSample entry;
     entry.scoped = true;
@@ -3317,9 +3447,8 @@ void windowsWireLogic() {
     }
     std::span<const uint8_t> rows;
     check(processThreads(wire, 42, rows) && rows.size() == 3 * threadBytes &&
-        thread(rows, 1).tid == 101 && thread(rows, 1).created == 901 &&
-        running(thread(rows, 0).state) && running(thread(rows, 1).state) && !running(thread(rows, 2).state),
-        "Windows NT x64 parser selects the process and Ready/Running identities");
+        thread(rows, 1).tid == 101 && thread(rows, 1).created == 901,
+        "Windows NT x64 parser selects process/thread identities regardless of state");
     check(!processThreads(wire, 999, rows) && rows.empty(), "Windows NT absent process has no stale rows");
     for (size_t size = 0; size < wire.size(); ++size)
         check(!processThreads({wire.data(), size}, 42, rows), "Windows NT rejects every truncated header/thread array");
@@ -3328,33 +3457,29 @@ void windowsWireLogic() {
     put(0, uint32_t(processHeaderBytes + 1)); check(!processThreads(wire, 42, rows), "Windows NT rejects unaligned records");
     put(0, uint32_t(processHeaderBytes)); put(process + 4, UINT32_MAX);
     check(!processThreads(wire, 42, rows), "Windows NT rejects oversized thread counts");
-    // Reverse native-ID order exercises sorting; mixed states exercise every lookup.
-    constexpr size_t population = 4096;
-    std::vector<uint8_t> many(population * threadBytes);
-    const auto setRow = [&](size_t i, uint64_t tid, uint64_t created, uint32_t state) {
-        auto* row = many.data() + i * threadBytes;
-        std::memcpy(row + 48, &tid, sizeof(tid));
-        std::memcpy(row + 16, &created, sizeof(created));
-        std::memcpy(row + 68, &state, sizeof(state));
+    CycleCheck cycles;
+    const auto probe = [&](uint64_t c0, uint64_t c1, int failAt, bool expected, int expectedReads) {
+        int reads = 0;
+        const bool result = cycles.running([&](uint64_t& value) noexcept {
+            ++reads;
+            value = reads == 1 ? c0 : c1;
+            return reads != failAt;
+        });
+        check(result == expected && reads == expectedReads, "Windows cycle gate decision and read count");
     };
-    for (size_t i = 0; i < population; ++i)
-        setRow(i, population - i, 900 + i, uint32_t(i % 6));
-    ThreadLookup lookup;
-    lookup.update(many);
-    bool matches = true;
-    for (size_t i = 0; i < population; ++i) {
-        matches &= lookup.running(population - i, 900 + i) == running(uint32_t(i % 6));
-        matches &= !lookup.running(population - i, 900 + population + i);
-    }
-    check(matches && !lookup.running(0, 900) && !lookup.running(population + 1, 900),
-        "Windows lookup finds all 4096 unsorted identities with Ready/Running policy and rejects absent identities");
-    // Rebuild the next tick with a reused TID: old creation time must not qualify.
-    setRow(1, population - 1, 90000, 2);
-    lookup.update(many);
-    check(!lookup.running(population - 1, 901) && lookup.running(population - 1, 90000),
-        "Windows lookup rejects a reused TID's old creation time after snapshot refresh");
-    lookup.update({});
-    check(!lookup.running(population - 1, 90000), "Windows empty snapshot clears previous lookup entries");
+    probe(0, 1, 0, true, 2); // First observation, including a zero baseline.
+    probe(1, 99, 0, false, 1); // Did not run since previous check.
+    probe(5, 5, 0, false, 2); // Ran earlier, waiting/ready now.
+    probe(5, 99, 0, false, 1); // The second read became the baseline.
+    probe(7, 8, 1, false, 1); // c0 error preserves the last good baseline.
+    check(cycles.previous == 5, "Windows first-read failure preserves baseline");
+    probe(7, 8, 2, false, 2); // c1 error conservatively saves c0.
+    check(cycles.previous == 7, "Windows second-read failure saves first read");
+    probe(7, 8, 0, false, 1);
+    probe(8, 9, 0, true, 2); // Recovers after errors.
+    probe(10, 9, 0, false, 2); // A non-increasing pair never authorizes suspension.
+    CycleCheck replacement;
+    check(!replacement.observed, "Windows new thread identity has no previous-cycle observation");
     check(copyBytes(0x1800, 0x1000, 0x2000) == 0x800 && !copyBytes(0x1801, 0x1000, 0x2000) &&
         !copyBytes(0x800, 0x1000, 0x2000) && !copyBytes(0x2000, 0x1000, 0x2000) &&
         !copyBytes(0x2000, 0x3000, 0x1000), "Windows copy bounds reject guard, misalignment and invalid ranges");
@@ -3367,10 +3492,10 @@ void windowsWireLogic() {
 TC_CORE_TEST_MAIN() {
 #if TC_TEST_LINUX_PROFILER
     if (std::getenv("TC_LINUX_TEARDOWN_ONLY")) linuxLateTeardown();
-    if (std::getenv("TC_LINUX_THREADS_ONLY")) { samplerExitDiagnostics(); linuxOtherThreads(); linuxCaptureRetirement(); linuxCpuClockPrefilter(); linuxWaitAndStateCosts(); return failures ? 1 : 0; }
+    if (std::getenv("TC_LINUX_THREADS_ONLY")) { samplerExitDiagnostics(); linuxOtherThreads(); linuxCaptureRetirement(); linuxCpuClockPrefilter(); linuxWaitAndStateCosts(); samplingCadence(); knownDutyWorkers(); return failures ? 1 : 0; }
 #endif
 #if TC_TEST_WIN_PROFILER
-    if (std::getenv("TC_WIN_THREADS_ONLY")) { windowsOtherThreads(); return failures ? 1 : 0; }
+    if (std::getenv("TC_WIN_THREADS_ONLY")) { windowsWireLogic(); windowsOtherThreads(); knownDutyWorkers(); return failures ? 1 : 0; }
 #endif
     windowsWireLogic();
 #if TC_TEST_MACH_PROFILER
@@ -3385,6 +3510,7 @@ TC_CORE_TEST_MAIN() {
     interning();
     equivalence();
     samplingIntervals();
+    samplingCadence();
     scopes();
     treeDispatch();
     frameWalking();
@@ -3436,6 +3562,9 @@ TC_CORE_TEST_MAIN() {
 #if TC_TEST_WIN_PROFILER
     windowsCapture();
     windowsOtherThreads();
+#endif
+#if TC_TEST_LINUX_PROFILER || TC_TEST_WIN_PROFILER
+    knownDutyWorkers();
 #endif
 #if TC_TEST_MACH_PROFILER
     machResolution();
