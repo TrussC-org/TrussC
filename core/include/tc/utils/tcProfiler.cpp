@@ -27,6 +27,7 @@
 #include <mach/thread_info.h>
 #include <mach/thread_status.h>
 #include <pthread.h>
+#include <pthread/qos.h>
 #include <dlfcn.h>
 #include <mach-o/dyld.h>
 #include <mach-o/loader.h>
@@ -1714,6 +1715,10 @@ bool prepareWindowsCapture(WinProfileCapture& capture) {
 
 #if TC_NATIVE_PROFILER
 void sampleMainThread(ProfilerState& state) {
+#if TC_MACH_PROFILER
+    // It holds other threads suspended, so descheduling here stretches their pauses (seen up to 4.4 ms).
+    (void)pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+#endif
     setCurrentThreadName("tc-profiler");
     // Private to this sampler lifetime. Reset can discard store indices while
     // parsing proceeds; only fresh indices are published under the store lock.
