@@ -38,13 +38,15 @@ struct TC_LUA_SKIP ProfileThread {
     uint64_t samples = 0;
     bool main = false;
     std::string entry; // Label from the whole retained window, independent of the seconds sub-window.
+    double cpuSeconds = 0; // OS user + kernel CPU in the request window; about 100 ms resolution.
+    bool alive = true; // False after observed exit/retirement; main stays true.
 };
 struct TC_LUA_SKIP Profile {
     bool running = false;
     double seconds = 0, sampleHz = 1000;
     uint64_t samples = 0, dropped = 0, truncated = 0;
     uint64_t unattributed = 0; // Accepted samples with no active scope.
-    std::vector<ProfileThread> threads; // Main first, then ID; counts use the request window.
+    std::vector<ProfileThread> threads; // Main first, then ID; counts and CPU time use the request window.
     std::vector<ProfileFunction> functions;
     std::vector<ProfileEdge> edges; // Main only; empty when selecting another thread.
     std::vector<ProfileNode> nodes; // Only live sampled instances; dead ones remain in classes.

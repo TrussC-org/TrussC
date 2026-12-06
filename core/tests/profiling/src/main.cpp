@@ -59,6 +59,7 @@ namespace trussc::internal { bool checkGuestProfileScope(const ProfileScope*); }
 
 #if defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))
 #include <pthread.h>
+#include <mach/mach.h>
 #define TC_TEST_MACH_PROFILER 1
 #else
 #define TC_TEST_MACH_PROFILER 0
@@ -98,6 +99,7 @@ static __attribute__((noinline)) uint64_t tcProfilerLinuxBusy(uint64_t value) {
 #if defined(_WIN32) && defined(_MSC_VER) && defined(_M_X64) && !defined(_M_ARM64EC)
 #define TC_TEST_WIN_PROFILER 1
 #include <windows.h>
+#include <intrin.h>
 #include <filesystem>
 #include <thread>
 // Fixtures for real main-thread sampling. Each function does work after its
@@ -488,7 +490,7 @@ void samplingCadence() {
     check(std::abs(hz - 1000) < 20, "sub-interval work with small overruns preserves requested cadence within 2 percent");
 }
 
-#if TC_TEST_LINUX_PROFILER || TC_TEST_WIN_PROFILER
+#if TC_TEST_LINUX_PROFILER || TC_TEST_MACH_PROFILER || TC_TEST_WIN_PROFILER
 void knownDutyWorkers() {
     using Clock = std::chrono::steady_clock;
     constexpr double hz = 1000;
@@ -531,10 +533,16 @@ void knownDutyWorkers() {
 #endif
     const auto cpuSeconds = [&](size_t i, double& value) {
 #if TC_TEST_WIN_PROFILER
-        FILETIME created{}, exited{}, kernel{}, user{};
-        if (!GetThreadTimes(cpuHandles[i], &created, &exited, &kernel, &user)) return false;
-        value = (((uint64_t(kernel.dwHighDateTime) << 32) | kernel.dwLowDateTime) +
-            ((uint64_t(user.dwHighDateTime) << 32) | user.dwLowDateTime)) * 1e-7;
+        ULONG64 cycles = 0;
+        if (!QueryThreadCycleTime(cpuHandles[i], &cycles)) return false;
+        value = static_cast<double>(cycles); // Convert using the whole-window TSC reference below.
+#elif TC_TEST_MACH_PROFILER
+        thread_basic_info_data_t info{};
+        mach_msg_type_number_t count = THREAD_BASIC_INFO_COUNT;
+        if (thread_info(pthread_mach_thread_np(workers[i].native_handle()), THREAD_BASIC_INFO,
+                reinterpret_cast<thread_info_t>(&info), &count) != KERN_SUCCESS) return false;
+        value = info.user_time.seconds + info.system_time.seconds +
+            (info.user_time.microseconds + info.system_time.microseconds) * 1e-6;
 #else
         clockid_t clock{};
         timespec time{};
@@ -551,31 +559,64 @@ void knownDutyWorkers() {
     for (size_t i = 0; i < workers.size(); ++i) clocks &= cpuSeconds(i, cpuBegin[i]);
 #if TC_TEST_WIN_PROFILER
     const auto ntBegin = profileWindowsNtQueries.load();
+    _mm_lfence();
+    const auto tscBegin = __rdtsc();
 #endif
     const auto begin = Clock::now();
     std::this_thread::sleep_for(std::chrono::seconds(3));
     const double seconds = std::chrono::duration<double>(Clock::now() - begin).count();
+#if TC_TEST_WIN_PROFILER
+    _mm_lfence();
+    const auto tscEnd = __rdtsc();
+#endif
     for (size_t i = 0; i < workers.size(); ++i) clocks &= cpuSeconds(i, cpuEnd[i]);
+#if TC_TEST_WIN_PROFILER
+    // Independent long-window reference: thread cycles / elapsed TSC cycles.
+    for (size_t i = 0; i < workers.size(); ++i) {
+        cpuBegin[i] *= seconds / double(tscEnd - tscBegin);
+        cpuEnd[i] *= seconds / double(tscEnd - tscBegin);
+    }
+#endif
 #if TC_TEST_WIN_PROFILER
     const auto ntCalls = profileWindowsNtQueries.load() - ntBegin;
 #endif
-    stopProfiling();
     const auto profile = getProfile();
+    const auto subwindow = getProfile(1);
+    check(!profile.threads.empty() && profile.threads.front().cpuSeconds > 0 && profile.threads.front().alive,
+        "main has positive OS CPU time and remains alive");
     check(clocks, "known-duty worker CPU clocks are readable");
-    const char* platform = TC_TEST_WIN_PROFILER ? "WINDOWS" : "LINUX";
+    const char* platform = TC_TEST_WIN_PROFILER ? "WINDOWS" : TC_TEST_MACH_PROFILER ? "MACOS" : "LINUX";
     std::array<double, 3> shares{};
     for (size_t i = 0; i < workers.size(); ++i) {
         const auto row = std::find_if(profile.threads.begin(), profile.threads.end(), [&](const auto& t) { return t.name == names[i]; });
         check(row != profile.threads.end(), "known-duty worker is discovered, including the sleeper");
+        if (row == profile.threads.end()) continue;
         const uint64_t samples = row == profile.threads.end() ? 0 : row->samples;
         shares[i] = samples / (hz * seconds);
         const double fraction = (cpuEnd[i] - cpuBegin[i]) / seconds;
         const double relativeError = clocks && fraction > 0 ? (shares[i] - fraction) / fraction : std::numeric_limits<double>::quiet_NaN();
-        std::printf("DUTY_%s worker=%s samples=%llu hz=%.0f seconds=%.6f share=%.6f cpu_fraction=%.6f relative_error=%+.6f\n",
-            platform, names[i], static_cast<unsigned long long>(samples), hz, seconds, shares[i], fraction, relativeError);
+        const double cpu = row == profile.threads.end() ? 0 : row->cpuSeconds;
+        check(row != profile.threads.end() && row->alive, "live worker reports alive=true");
+        if (i == 0) check(cpu > 0, "spinner has positive OS CPU time");
+        if (i == 2) check(cpu <= 0.002, "sleeper OS CPU time is approximately zero");
+#if TC_TEST_LINUX_PROFILER
+        if (i < 2) check(std::abs(cpu - fraction * seconds) <= 0.05 * fraction * seconds,
+            "worker CPU seconds match measured OS CPU within 5 percent");
+        const auto sub = std::find_if(subwindow.threads.begin(), subwindow.threads.end(), [&](const auto& t) { return t.id == row->id; });
+        if (i < 2) check(sub != subwindow.threads.end() && std::abs(sub->cpuSeconds - fraction) <= 0.05,
+            "one-second sub-window returns its CPU share rather than retention total");
+#endif
+        std::printf("DUTY_%s worker=%s samples=%llu hz=%.0f seconds=%.6f share=%.6f cpu_fraction=%.6f cpuSeconds=%.6f sub_cpuSeconds=%.6f relative_error=%+.6f\n",
+            platform, names[i], static_cast<unsigned long long>(samples), hz, seconds, shares[i], fraction, cpu,
+            subwindow.threads[static_cast<size_t>(row - profile.threads.begin())].cpuSeconds, relativeError);
+#if TC_TEST_WIN_PROFILER
+        std::printf("DUTY_WINDOWS_CYCLES worker=%s window=%.6f cycle_cpuSeconds=%.6f cycle_fraction=%.6f reference_cpuSeconds=%.6f reference_fraction=%.6f\n",
+            names[i], profile.seconds, cpu, profile.seconds > 0 ? cpu / profile.seconds : 0,
+            cpuEnd[i] - cpuBegin[i], fraction);
+#endif
     }
     std::printf("DUTY_%s main_hz=%.3f cpu_source=%s\n", platform, profile.samples / seconds,
-        TC_TEST_WIN_PROFILER ? "GetThreadTimes(kernel+user)" : "CLOCK_THREAD_CPUTIME_ID");
+        TC_TEST_WIN_PROFILER ? "QueryThreadCycleTime(session-TSC-calibration); cpu_fraction=whole-window-thread-cycles/TSC-cycles" : TC_TEST_MACH_PROFILER ? "THREAD_BASIC_INFO" : "CLOCK_THREAD_CPUTIME_ID");
 #if TC_TEST_WIN_PROFILER
     std::printf("DUTY_WINDOWS nt_query_calls=%llu nt_queries_per_second=%.3f\n",
         static_cast<unsigned long long>(ntCalls), ntCalls / seconds);
@@ -587,6 +628,20 @@ void knownDutyWorkers() {
     { std::lock_guard lock(mutex); quit.store(true); }
     wake.notify_all();
     for (auto& worker : workers) worker.join();
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    const auto exited = getProfile();
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    const auto later = getProfile();
+    for (const auto& row : exited.threads) {
+        if (row.name != names[0]) continue;
+        const auto last = std::find_if(later.threads.begin(), later.threads.end(), [&](const auto& t) { return t.id == row.id; });
+        check(!row.alive && last != later.threads.end() && !last->alive, "exited worker reports alive=false");
+        check(row.cpuSeconds > 0 && last != later.threads.end() && last->cpuSeconds == row.cpuSeconds,
+            "exited worker preserves its last cumulative CPU value");
+        std::printf("DUTY_%s exited_cpuSeconds=%.6f later_cpuSeconds=%.6f alive=%d main_cpuSeconds=%.6f\n",
+            platform, row.cpuSeconds, last == later.threads.end() ? 0 : last->cpuSeconds, row.alive, exited.threads.front().cpuSeconds);
+    }
+    stopProfiling();
 }
 #endif
 SyntheticSample sample(double time, uint64_t id, const char* type, ProfilePhase phase) {
@@ -3499,7 +3554,7 @@ TC_CORE_TEST_MAIN() {
 #endif
     windowsWireLogic();
 #if TC_TEST_MACH_PROFILER
-    if (std::getenv("TC_MACH_THREADS_ONLY")) { machOtherThreads(); return failures ? 1 : 0; }
+    if (std::getenv("TC_MACH_THREADS_ONLY")) { machOtherThreads(); knownDutyWorkers(); return failures ? 1 : 0; }
 #endif
     check(isProfilingSupported() == static_cast<bool>(TC_TEST_LINUX_PROFILER || TC_TEST_WIN_PROFILER
 #if defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))
@@ -3563,7 +3618,7 @@ TC_CORE_TEST_MAIN() {
     windowsCapture();
     windowsOtherThreads();
 #endif
-#if TC_TEST_LINUX_PROFILER || TC_TEST_WIN_PROFILER
+#if TC_TEST_LINUX_PROFILER || TC_TEST_MACH_PROFILER || TC_TEST_WIN_PROFILER
     knownDutyWorkers();
 #endif
 #if TC_TEST_MACH_PROFILER
@@ -3594,6 +3649,7 @@ TC_CORE_TEST_MAIN() {
 #if defined(__linux__)
     naming_fixture::run(check);
 #endif
+    check(ProfileThread{}.cpuSeconds == 0, "compiled-out thread CPU field exists and defaults to zero");
     check(!isProfilingSupported(), "compiled-out build is unsupported");
     check(!startProfiling() && !startProfiling(200, 10), "compiled-out start returns false repeatedly");
     stopProfiling(); resetProfiling(); stopProfiling();

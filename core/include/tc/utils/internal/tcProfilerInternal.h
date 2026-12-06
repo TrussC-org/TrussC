@@ -101,7 +101,7 @@ bool profileLinuxThreadRunning(int fd) noexcept;
 struct ProfileLinuxCpuClock {
     int clockId = 0;
     uint64_t previous = 0;
-    bool active = false, observed = false;
+    bool active = false, observed = false, lastReadValid = false;
     void bind(int tid) noexcept;
     void retire() noexcept { active = false; observed = false; }
     bool advanced() noexcept;
