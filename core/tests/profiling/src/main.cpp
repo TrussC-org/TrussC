@@ -490,10 +490,34 @@ void samplingCadence() {
     check(std::abs(hz - 1000) < 20, "sub-interval work with small overruns preserves requested cadence within 2 percent");
 }
 
-#if TC_TEST_LINUX_PROFILER || TC_TEST_MACH_PROFILER || TC_TEST_WIN_PROFILER
-void knownDutyWorkers() {
-    using Clock = std::chrono::steady_clock;
+void cpuTimelineWindows() {
     using internal::profileCpuSeconds;
+    for (double duty : {1.0, 0.5}) {
+        std::deque<std::pair<double, double>> points;
+        for (int i = 0; i <= 60; ++i) {
+            const double t = 10 + i * 0.1 + ((i * 17 % 41) - 20) * 0.001;
+            points.emplace_back(t, duty * t);
+        }
+        for (double tail : {0.007, 0.043, 0.119}) {
+            const double end = points.back().first + tail;
+            for (double window : {0.25, 1.0, 3.0}) {
+                const double begin = end - window;
+                const double actual = profileCpuSeconds(points, true, begin, end);
+                std::printf("CPU_TIMELINE duty=%.2f window=%.2f tail=%.3f actual=%.9f expected=%.9f\n",
+                    duty, window, tail, actual, duty * window);
+                check(std::abs(actual - duty * window) <= 0.001,
+                    "interpolated CPU window matches synthetic duty within 1 ms");
+                check(actual <= window + 1e-12, "synthetic CPU never exceeds one CPU second per second");
+            }
+        }
+        const double begin = points.front().first - 0.3;
+        const double end = points.back().first + 0.043;
+        check(std::abs(profileCpuSeconds(points, true, begin, end) - duty * (end - points.front().first)) <= 0.001,
+            "thread born mid-window excludes CPU before its first read");
+        const double exitBegin = points.front().first + 0.037;
+        check(std::abs(profileCpuSeconds(points, false, exitBegin, end) - duty * (points.back().first - exitBegin)) <= 0.001,
+            "thread exited mid-window interpolates start and freezes at last read");
+    }
     const std::deque<std::pair<double, double>> points{{2, 10}, {3, 10.5}};
     check(profileCpuSeconds(points, true, 0, 4) == 1, "thread first seen inside window is never extrapolated backwards");
     check(profileCpuSeconds(points, false, 0, 4) == 0.5 && profileCpuSeconds(points, false, 0, 5) == 0.5,
@@ -504,7 +528,12 @@ void knownDutyWorkers() {
         profileCpuSeconds({{2, 10}, {3, 9}}, true, 0, 4) == 0, "CPU tail rate is clamped to zero through one");
     check(profileCpuSeconds({{2, 10}, {3, 10.5}}, true, 3.75, 4) == 0.125,
         "CPU tail extrapolation counts only the part inside a window that starts after the last point");
-    check(profileCpuSeconds(points, true, 0, 2.5) == 0, "CPU end search ignores future points");
+    check(profileCpuSeconds(points, true, 0, 2.5) == 0.25, "CPU end boundary interpolates between bracketing points");
+}
+
+#if TC_TEST_LINUX_PROFILER || TC_TEST_MACH_PROFILER || TC_TEST_WIN_PROFILER
+void knownDutyWorkers() {
+    using Clock = std::chrono::steady_clock;
     constexpr double hz = 1000;
     const std::array<const char*, 3> names{"duty-spin", "duty-20pct", "duty-sleep"};
     std::atomic<bool> quit{false};
@@ -616,6 +645,10 @@ void knownDutyWorkers() {
     const auto oneSnapshot = internal::snapshotProfile(oneSeconds);
 #if TC_TEST_WIN_PROFILER
     // Independent long-window reference: thread cycles / elapsed TSC cycles.
+    const double sessionSecondsPerCycle = internal::profileWindowsSecondsPerCycleForTest.load();
+    std::array<double, 3> oneCycleReference{};
+    for (size_t i = 0; i < workers.size(); ++i)
+        oneCycleReference[i] = (cpuOneEnd[i] - cpuOneBegin[i]) * sessionSecondsPerCycle;
     for (size_t i = 0; i < workers.size(); ++i) {
         cpuBegin[i] *= seconds / double(tscEnd - tscBegin);
         cpuEnd[i] *= seconds / double(tscEnd - tscBegin);
@@ -663,6 +696,11 @@ void knownDutyWorkers() {
             subwindow.threads[static_cast<size_t>(row - profile.threads.begin())].cpuSeconds, relativeError);
         std::printf("DUTY_%s_CPU_REFERENCE worker=%s window=%.6f cpuSeconds=%.6f reference_cpuSeconds=%.6f\n",
             platform, names[i], profile.seconds, cpu, cpuEnd[i] - cpuBegin[i]);
+#if TC_TEST_WIN_PROFILER
+        std::printf("DUTY_WINDOWS_ONE_CPU_REFERENCE worker=%s oneSeconds=%.6f cpuSeconds=%.6f cycle_reference_cpuSeconds=%.6f session_seconds_per_cycle=%.12g\n",
+            names[i], oneSeconds, subwindow.threads[static_cast<size_t>(row - profile.threads.begin())].cpuSeconds,
+            oneCycleReference[i], sessionSecondsPerCycle);
+#endif
     }
     std::printf("DUTY_%s main_hz=%.3f cpu_source=%s\n", platform, profile.samples / seconds,
         TC_TEST_WIN_PROFILER ? "QueryThreadCycleTime(session-TSC-calibration); cpu_fraction=whole-window-thread-cycles/TSC-cycles" : TC_TEST_MACH_PROFILER ? "THREAD_BASIC_INFO" : "CLOCK_THREAD_CPUTIME_ID");
@@ -3687,6 +3725,8 @@ void windowsWireLogic() {
 }
 
 TC_CORE_TEST_MAIN() {
+    cpuTimelineWindows();
+    if (std::getenv("TC_CPU_TIMELINE_ONLY")) return failures ? 1 : 0;
 #if TC_TEST_LINUX_PROFILER
     if (std::getenv("TC_LINUX_TEARDOWN_ONLY")) linuxLateTeardown();
     if (std::getenv("TC_LINUX_THREADS_ONLY")) { samplerExitDiagnostics(); linuxOtherThreads(); linuxCaptureRetirement(); linuxCpuClockPrefilter(); linuxWaitAndStateCosts(); samplingCadence(); knownDutyWorkers(); return failures ? 1 : 0; }

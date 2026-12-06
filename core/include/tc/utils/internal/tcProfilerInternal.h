@@ -62,6 +62,7 @@ void captureProfileOtherContext(RawProfileSample& raw, uintptr_t pc, uintptr_t f
 #if defined(_WIN32) && defined(_MSC_VER) && defined(_M_X64) && !defined(_M_ARM64EC)
 // Counts actual NT system-query calls (including buffer growth retries).
 extern std::atomic<uint64_t> profileWindowsNtQueries;
+extern std::atomic<double> profileWindowsSecondsPerCycleForTest;
 // Zeroed bytes after the copied stack; a corrupt unwind reads zeros, not other heap.
 inline constexpr size_t winProfileCopySlack = 64 * 1024;
 // Windows x64: unwinds a copy of the stack [originalRsp, originalRsp + bytes)

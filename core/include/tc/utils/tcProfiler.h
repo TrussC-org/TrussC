@@ -38,7 +38,7 @@ struct TC_LUA_SKIP ProfileThread {
     uint64_t samples = 0;
     bool main = false;
     std::string entry; // Label from the whole retained window, independent of the seconds sub-window.
-    double cpuSeconds = 0; // OS user + kernel CPU in the request window; discovery-interval resolution with stale-tail extrapolation.
+    double cpuSeconds = 0; // CPU in the request window, interpolated between discovery reads; CPU before the first read (about one discovery interval after thread/profiling start) is excluded.
     bool alive = true; // False after observed exit/retirement; main stays true.
 };
 struct TC_LUA_SKIP Profile {

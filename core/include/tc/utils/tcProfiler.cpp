@@ -101,6 +101,7 @@ size_t profileSymbolStorageBytes(const ProfileSymbols& symbols);
 std::atomic<void(*)()> profileSamplerDiscoveryForTest{nullptr};
 #if TC_WIN_PROFILER
 std::atomic<uint64_t> profileWindowsNtQueries{0};
+std::atomic<double> profileWindowsSecondsPerCycleForTest{0};
 #endif
 namespace { constinit std::atomic<uint64_t> profileImagesEpoch{0}; }
 static_assert(std::atomic<uint64_t>::is_always_lock_free);
@@ -587,21 +588,22 @@ Profile aggregateProfile(const std::deque<ProfileSample>& samples, const Profile
 }
 
 double profileCpuSeconds(const std::deque<std::pair<double, double>>& cpu, bool alive, double begin, double end) {
-    if (cpu.empty() || end < cpu.front().first) return 0;
-    const auto after = std::upper_bound(cpu.begin(), cpu.end(), end,
-        [](double t, const auto& p) { return t < p.first; });
-    const auto last = std::prev(after);
-    const auto boundary = std::upper_bound(cpu.begin(), after, begin,
-        [](double t, const auto& p) { return t < p.first; });
-    double seconds = last->second - (boundary == cpu.begin() ? cpu.front() : *std::prev(boundary)).second;
-    if (alive && last != cpu.begin()) {
-        const auto previous = std::prev(last);
-        const double interval = last->first - previous->first;
-        const double rate = interval > 0 ? (last->second - previous->second) / interval : 0;
-        // Only the stale tail inside the request window: never before begin.
-        seconds += std::clamp(rate, 0.0, 1.0) * (end - std::max(begin, last->first));
-    }
-    return std::max(0.0, seconds);
+    if (cpu.empty()) return 0;
+    const auto cumAt = [&](double t) {
+        const auto after = std::upper_bound(cpu.begin(), cpu.end(), t,
+            [](double time, const auto& p) { return time < p.first; });
+        if (after == cpu.begin()) return cpu.front().second;
+        const auto before = std::prev(after);
+        if (after != cpu.end())
+            return before->second + (after->second - before->second) *
+                ((t - before->first) / (after->first - before->first));
+        if (!alive || before == cpu.begin()) return before->second;
+        const auto previous = std::prev(before);
+        const double interval = before->first - previous->first;
+        const double rate = interval > 0 ? (before->second - previous->second) / interval : 0;
+        return before->second + std::clamp(rate, 0.0, 1.0) * (t - before->first);
+    };
+    return std::max(0.0, cumAt(end) - cumAt(begin));
 }
 
 } // namespace internal
@@ -1953,6 +1955,7 @@ void runProfileSampler(ProfilerState& state, const char*& stage) {
     };
 #if TC_WIN_PROFILER
     const double secondsPerCycle = windowsProfileSecondsPerCycle();
+    internal::profileWindowsSecondsPerCycleForTest.store(secondsPerCycle);
     WinProfileNt nt;
     std::vector<WinProfileThread> winThreads;
     uint64_t nextIncarnation = 1;
