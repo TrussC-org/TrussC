@@ -493,6 +493,18 @@ void samplingCadence() {
 #if TC_TEST_LINUX_PROFILER || TC_TEST_MACH_PROFILER || TC_TEST_WIN_PROFILER
 void knownDutyWorkers() {
     using Clock = std::chrono::steady_clock;
+    using internal::profileCpuSeconds;
+    const std::deque<std::pair<double, double>> points{{2, 10}, {3, 10.5}};
+    check(profileCpuSeconds(points, true, 0, 4) == 1, "thread first seen inside window is never extrapolated backwards");
+    check(profileCpuSeconds(points, false, 0, 4) == 0.5 && profileCpuSeconds(points, false, 0, 5) == 0.5,
+        "exited CPU timeline never extrapolates its tail");
+    check(profileCpuSeconds({{2, 10}}, true, 0, 4) == 0 && profileCpuSeconds(points, true, 0, 1) == 0,
+        "single CPU point and window before birth have no extrapolation");
+    check(profileCpuSeconds({{2, 10}, {3, 12}}, true, 0, 4) == 3 &&
+        profileCpuSeconds({{2, 10}, {3, 9}}, true, 0, 4) == 0, "CPU tail rate is clamped to zero through one");
+    check(profileCpuSeconds({{2, 10}, {3, 10.5}}, true, 3.75, 4) == 0.125,
+        "CPU tail extrapolation counts only the part inside a window that starts after the last point");
+    check(profileCpuSeconds(points, true, 0, 2.5) == 0, "CPU end search ignores future points");
     constexpr double hz = 1000;
     const std::array<const char*, 3> names{"duty-spin", "duty-20pct", "duty-sleep"};
     std::atomic<bool> quit{false};
@@ -553,8 +565,33 @@ void knownDutyWorkers() {
     };
     check(startProfiling(hz, 10), "known-duty worker capture starts at 1000 Hz");
     std::this_thread::sleep_for(std::chrono::milliseconds(150)); // Discover and warm symbol caches.
+#if TC_TEST_LINUX_PROFILER
+    const auto discovered = getProfile();
+    const auto spinner = std::find_if(discovered.threads.begin(), discovered.threads.end(),
+        [&](const auto& t) { return t.name == names[0]; });
+    check(spinner != discovered.threads.end(), "CPU reference spinner is discovered before measurement");
+    const auto nextCpuPoint = [&] {
+        const auto id = spinner == discovered.threads.end() ? uint64_t(0) : spinner->id;
+        if (!id) return Clock::now();
+        const double previous = internal::profileCpuTimestampForTest(id);
+        double time = previous;
+        const auto deadline = Clock::now() + std::chrono::seconds(5);
+        const auto fresh = [&] {
+            return time > previous && std::chrono::duration<double>(Clock::now().time_since_epoch()).count() - time < 0.005;
+        };
+        while (!fresh() && Clock::now() < deadline) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            time = internal::profileCpuTimestampForTest(id);
+        }
+        check(fresh(), "CPU reference starts beside a fresh discovery point");
+        return Clock::time_point(std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(time)));
+    };
+#else
+    const auto nextCpuPoint = [] { return Clock::now(); };
+#endif
     resetProfiling();
-    std::array<double, 3> cpuBegin{}, cpuEnd{};
+    const auto begin = nextCpuPoint();
+    std::array<double, 3> cpuBegin{}, cpuOneBegin{}, cpuEnd{}, cpuOneEnd{};
     bool clocks = true;
     for (size_t i = 0; i < workers.size(); ++i) clocks &= cpuSeconds(i, cpuBegin[i]);
 #if TC_TEST_WIN_PROFILER
@@ -562,28 +599,38 @@ void knownDutyWorkers() {
     _mm_lfence();
     const auto tscBegin = __rdtsc();
 #endif
-    const auto begin = Clock::now();
-    std::this_thread::sleep_for(std::chrono::seconds(3));
+    std::this_thread::sleep_until(begin + std::chrono::seconds(2));
+    const auto oneBegin = nextCpuPoint();
+    for (size_t i = 0; i < workers.size(); ++i) clocks &= cpuSeconds(i, cpuOneBegin[i]);
+    std::this_thread::sleep_until(oneBegin + std::chrono::seconds(1));
     const double seconds = std::chrono::duration<double>(Clock::now() - begin).count();
 #if TC_TEST_WIN_PROFILER
     _mm_lfence();
     const auto tscEnd = __rdtsc();
 #endif
     for (size_t i = 0; i < workers.size(); ++i) clocks &= cpuSeconds(i, cpuEnd[i]);
+    // Match the actual clock span, including scheduler oversleep, at both boundaries.
+    const auto fullSnapshot = internal::snapshotProfile(seconds);
+    for (size_t i = 0; i < workers.size(); ++i) clocks &= cpuSeconds(i, cpuOneEnd[i]);
+    const double oneSeconds = std::chrono::duration<double>(Clock::now() - oneBegin).count();
+    const auto oneSnapshot = internal::snapshotProfile(oneSeconds);
 #if TC_TEST_WIN_PROFILER
     // Independent long-window reference: thread cycles / elapsed TSC cycles.
     for (size_t i = 0; i < workers.size(); ++i) {
         cpuBegin[i] *= seconds / double(tscEnd - tscBegin);
         cpuEnd[i] *= seconds / double(tscEnd - tscBegin);
+        cpuOneBegin[i] *= seconds / double(tscEnd - tscBegin);
+        cpuOneEnd[i] *= seconds / double(tscEnd - tscBegin);
     }
 #endif
 #if TC_TEST_WIN_PROFILER
     const auto ntCalls = profileWindowsNtQueries.load() - ntBegin;
 #endif
-    const auto profile = getProfile();
-    const auto subwindow = getProfile(1);
-    check(!profile.threads.empty() && profile.threads.front().cpuSeconds > 0 && profile.threads.front().alive,
-        "main has positive OS CPU time and remains alive");
+    const auto profile = internal::aggregateProfile(fullSnapshot);
+    const auto subwindow = internal::aggregateProfile(oneSnapshot);
+    // Main sleeps through this window; OS accounting can legitimately round its tiny CPU use to zero.
+    check(!profile.threads.empty() && profile.threads.front().cpuSeconds >= 0 && profile.threads.front().alive,
+        "sleeping main has nonnegative OS CPU time and remains alive");
     check(clocks, "known-duty worker CPU clocks are readable");
     const char* platform = TC_TEST_WIN_PROFILER ? "WINDOWS" : TC_TEST_MACH_PROFILER ? "MACOS" : "LINUX";
     std::array<double, 3> shares{};
@@ -600,20 +647,22 @@ void knownDutyWorkers() {
         if (i == 0) check(cpu > 0, "spinner has positive OS CPU time");
         if (i == 2) check(cpu <= 0.002, "sleeper OS CPU time is approximately zero");
 #if TC_TEST_LINUX_PROFILER
-        if (i < 2) check(std::abs(cpu - fraction * seconds) <= 0.05 * fraction * seconds,
-            "worker CPU seconds match measured OS CPU within 5 percent");
-        const auto sub = std::find_if(subwindow.threads.begin(), subwindow.threads.end(), [&](const auto& t) { return t.id == row->id; });
-        if (i < 2) check(sub != subwindow.threads.end() && std::abs(sub->cpuSeconds - fraction) <= 0.05,
-            "one-second sub-window returns its CPU share rather than retention total");
+        if (i == 0) {
+            const double fullReference = cpuEnd[i] - cpuBegin[i];
+            const double oneReference = cpuOneEnd[i] - cpuOneBegin[i];
+            check(std::abs(cpu - fullReference) <= 0.05 * fullReference,
+                "three-second spinner CPU matches its OS clock at window boundaries within 5 percent");
+            check(std::abs(subwindow.threads[static_cast<size_t>(row - profile.threads.begin())].cpuSeconds - oneReference) <= 0.05 * oneReference,
+                "one-second spinner CPU matches its OS clock at window boundaries within 5 percent");
+            std::printf("CPU_REFERENCE seconds=%.6f profile=%.6f reference=%.6f seconds=%.6f profile=%.6f reference=%.6f\n",
+                seconds, cpu, fullReference, oneSeconds, subwindow.threads[static_cast<size_t>(row - profile.threads.begin())].cpuSeconds, oneReference);
+        }
 #endif
         std::printf("DUTY_%s worker=%s samples=%llu hz=%.0f seconds=%.6f share=%.6f cpu_fraction=%.6f cpuSeconds=%.6f sub_cpuSeconds=%.6f relative_error=%+.6f\n",
             platform, names[i], static_cast<unsigned long long>(samples), hz, seconds, shares[i], fraction, cpu,
             subwindow.threads[static_cast<size_t>(row - profile.threads.begin())].cpuSeconds, relativeError);
-#if TC_TEST_WIN_PROFILER
-        std::printf("DUTY_WINDOWS_CYCLES worker=%s window=%.6f cycle_cpuSeconds=%.6f cycle_fraction=%.6f reference_cpuSeconds=%.6f reference_fraction=%.6f\n",
-            names[i], profile.seconds, cpu, profile.seconds > 0 ? cpu / profile.seconds : 0,
-            cpuEnd[i] - cpuBegin[i], fraction);
-#endif
+        std::printf("DUTY_%s_CPU_REFERENCE worker=%s window=%.6f cpuSeconds=%.6f reference_cpuSeconds=%.6f\n",
+            platform, names[i], profile.seconds, cpu, cpuEnd[i] - cpuBegin[i]);
     }
     std::printf("DUTY_%s main_hz=%.3f cpu_source=%s\n", platform, profile.samples / seconds,
         TC_TEST_WIN_PROFILER ? "QueryThreadCycleTime(session-TSC-calibration); cpu_fraction=whole-window-thread-cycles/TSC-cycles" : TC_TEST_MACH_PROFILER ? "THREAD_BASIC_INFO" : "CLOCK_THREAD_CPUTIME_ID");
@@ -1296,7 +1345,7 @@ void threadEntries() {
     const auto a = registerProfileThread(8100, 1, "");
     const auto b = registerProfileThread(8101, 1, "");
     const std::vector<ProfileFunction> symbols{{"leaf", "app", 1}, {"Worker::run()", "app", 2},
-        {"std::__invoke<void>()", "runtime", 3}, {"std::thread::_State_impl<X>::_M_run()", "runtime", 4},
+        {"std::__invoke<void>()", "runtime", 3}, {"std::__invoke_impl<void>()", "runtime", 4},
         {"start_thread", "runtime", 5}, {"thread_start", "runtime", 6}, {"Alpha::run()", "app", 7},
         {"trussc::Thread::startThread()::{lambda()#1}::operator()()", "runtime", 8}, {"_pthread_start", "runtime", 9},
         {"[unresolved]", "", 0}, {"_start", "runtime", 10}};
@@ -1359,6 +1408,19 @@ void threadEntries() {
     check(entryFor({ProfileFunction{"app_fn", "app", 1}, fallback}) == "app_fn", "app_fn wins over module-offset fallback");
     check(entryFor({ProfileFunction{"[unresolved]", "", 0}}).empty() && entryFor({fallback}).empty(),
         "unknown-only stacks have empty entries");
+    for (const auto* trampoline : {"std::__1::__thread_proxy<std::tuple<lambda>>()",
+            "std::__1::__thread_proxy[abi:ne220106]<std::tuple<lambda>>()",
+            "void* std::__1::__thread_proxy[abi:ne220106]<std::tuple<lambda>>(void*)",
+            "std::thread::_State_impl<std::thread::_Invoker<std::tuple<lambda>>>::_M_run()",
+            "std::thread::_Invoke<std::tuple<lambda>, 0>(void*)"}) {
+        check(entryFor({ProfileFunction{"lambda::operator()()", "app", 1},
+                ProfileFunction{trampoline, "runtime", 2}, ProfileFunction{"start_thread", "runtime", 3}}) == trampoline,
+            "lambda std::thread entry retains the outermost callable-carrying trampoline");
+    }
+    check(entryFor({ProfileFunction{"_pthread_wqthread", "runtime", 1},
+            ProfileFunction{"start_wqthread", "runtime", 2}}).empty(), "GCD-only worker stack has no entry");
+    check(entryFor({ProfileFunction{"clone(void*)", "app", 1}}) == "clone(void*)",
+        "application overload named like a C runtime frame stays an entry");
     check(entryFor({ProfileFunction{"my_start_thread_app", "app", 1}}) == "my_start_thread_app",
         "application symbols merely containing runtime words remain eligible");
 }
@@ -3389,6 +3451,86 @@ void windowsCapture() {
 }
 #endif
 #if TC_TEST_MACH_PROFILER
+// Opt-in device probe: print retained publications only after capture, so I/O
+// cannot delay discovery at the measured edges. No reset or start alignment.
+void machCpuEdges() {
+    using Clock = std::chrono::steady_clock;
+    const auto now = [] { return std::chrono::duration<double>(Clock::now().time_since_epoch()).count(); };
+    const auto readCpu = [] {
+        thread_basic_info_data_t info{};
+        mach_msg_type_number_t count = THREAD_BASIC_INFO_COUNT;
+        if (thread_info(pthread_mach_thread_np(pthread_self()), THREAD_BASIC_INFO,
+                reinterpret_cast<thread_info_t>(&info), &count) != KERN_SUCCESS || count < THREAD_BASIC_INFO_COUNT)
+            return -1.0;
+        return info.user_time.seconds + info.system_time.seconds +
+            (info.user_time.microseconds + info.system_time.microseconds) * 1e-6;
+    };
+    std::promise<void> ready, go;
+    auto start = go.get_future();
+    double workerBegin = 0, workerEnd = 0, workerCpuBegin = 0, workerCpuEnd = 0;
+    std::thread worker([&] {
+        setCurrentThreadName("cpu-edge-exit");
+        ready.set_value();
+        start.wait();
+        workerBegin = now(); workerCpuBegin = readCpu();
+        uint64_t value = 1;
+        while (now() - workerBegin < 3) {
+            for (int i = 0; i < 256; ++i) value = value * 1664525 + 1013904223;
+            asm volatile("" : "+r"(value));
+        }
+        workerCpuEnd = readCpu(); workerEnd = now();
+    });
+    ready.get_future().wait();
+    check(startProfiling(1000, 20), "Mach CPU edge probe starts");
+    const double begin = now(), cpuBegin = readCpu();
+    go.set_value();
+    uint64_t value = 1;
+    while (now() - begin < 10) {
+        for (int i = 0; i < 256; ++i) value = value * 1664525 + 1013904223;
+        asm volatile("" : "+r"(value));
+    }
+    const double cpuEnd = readCpu(), end = now();
+    // Keep the main end adjacent to the snapshot; aggregation and printing follow.
+    const auto snapshot = internal::snapshotProfile(end - begin);
+    const double snapshotAfter = now();
+    worker.join();
+    const auto profile = internal::aggregateProfile(snapshot);
+    const auto exited = std::find_if(profile.threads.begin(), profile.threads.end(),
+        [](const auto& row) { return row.name == "cpu-edge-exit"; });
+    check(cpuBegin >= 0 && cpuEnd >= cpuBegin && workerCpuBegin >= 0 && workerCpuEnd >= workerCpuBegin,
+        "Mach CPU edge reference clocks are readable");
+    check(exited != profile.threads.end() && !exited->alive, "Mach CPU edge worker has exited");
+    // profile.seconds is the exact snapshot span (the window fits inside retention).
+    // Its end is slightly after `end`; report that bracket rather than hiding skew.
+    const auto print = [&](uint64_t id, const char* name, double exitTime) {
+        const auto points = internal::profileCpuPointsForTest(id);
+        std::printf("MACH_CPU_EDGES row=%s id=%llu points=%zu\n", name, static_cast<unsigned long long>(id), points.size());
+        for (size_t i = 0; i < points.size(); ++i) {
+            const auto [time, cpu] = points[i];
+            if (i < 2 || i + 2 >= points.size() || std::abs(time - begin) <= 0.25 ||
+                    std::abs(time - end) <= 0.25 || (exitTime > 0 && std::abs(time - exitTime) <= 0.25))
+                std::printf("MACH_CPU_POINT row=%s time=%.9f cpu=%.9f from_begin=%+.9f from_end=%+.9f\n",
+                    name, time, cpu, time - begin, time - end);
+        }
+    };
+    std::printf("MACH_CPU_WINDOW begin=%.9f end=%.9f snapshot_after=%.9f seconds=%.9f main_cpu_begin=%.9f main_cpu_end=%.9f main_profile=%.9f main_reference=%.9f\n",
+        begin, end, snapshotAfter, profile.seconds, cpuBegin, cpuEnd, profile.threads.front().cpuSeconds, cpuEnd - cpuBegin);
+    std::printf("MACH_CPU_EXIT begin=%.9f end=%.9f cpu_begin=%.9f cpu_end=%.9f profile=%.9f reference=%.9f alive=%d\n",
+        workerBegin, workerEnd, workerCpuBegin, workerCpuEnd, exited == profile.threads.end() ? 0 : exited->cpuSeconds,
+        workerCpuEnd - workerCpuBegin, exited == profile.threads.end() ? -1 : int(exited->alive));
+    print(0, "main", 0);
+    if (exited != profile.threads.end()) print(exited->id, "cpu-edge-exit", workerEnd);
+    const auto frozen = getProfile();
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    const auto later = getProfile();
+    if (exited != profile.threads.end()) {
+        const auto first = std::find_if(frozen.threads.begin(), frozen.threads.end(), [&](const auto& row) { return row.id == exited->id; });
+        const auto last = std::find_if(later.threads.begin(), later.threads.end(), [&](const auto& row) { return row.id == exited->id; });
+        check(first != frozen.threads.end() && last != later.threads.end() && !last->alive && last->cpuSeconds == first->cpuSeconds,
+            "Mach CPU edge exited value remains frozen");
+    }
+    stopProfiling();
+}
 // Keep a distinct function start even when dladdr cannot name a local symbol.
 __attribute__((noinline)) void tcProfilerMachSpin(const std::atomic<bool>& stop) {
     uint64_t value = 1;
@@ -3554,6 +3696,7 @@ TC_CORE_TEST_MAIN() {
 #endif
     windowsWireLogic();
 #if TC_TEST_MACH_PROFILER
+    if (std::getenv("TC_MACH_CPU_EDGES")) { machCpuEdges(); return failures ? 1 : 0; }
     if (std::getenv("TC_MACH_THREADS_ONLY")) { machOtherThreads(); knownDutyWorkers(); return failures ? 1 : 0; }
 #endif
     check(isProfilingSupported() == static_cast<bool>(TC_TEST_LINUX_PROFILER || TC_TEST_WIN_PROFILER

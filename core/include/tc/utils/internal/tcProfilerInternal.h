@@ -331,6 +331,10 @@ struct ProfileDenseFunctions {
     std::vector<const ProfileFunction*> functions;
     explicit ProfileDenseFunctions(const ProfileReadSnapshot& snapshot);
 };
+double profileCpuTimestampForTest(uint64_t thread);
+std::deque<std::pair<double, double>> profileCpuPointsForTest(uint64_t thread);
+double profileCpuSeconds(const std::deque<std::pair<double, double>>& cpu, bool alive, double begin, double end);
+
 // Main-stage snapshot only; aggregation remains independent of profiler state.
 ProfileReadSnapshot snapshotProfile(double seconds, uint64_t thread = 0);
 // Main-stage validation, before a control action such as stop.

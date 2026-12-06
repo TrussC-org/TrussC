@@ -483,8 +483,12 @@ static bool runtimeThreadEntry(const std::string& name) {
             "__scrt_common_main_seh", "invoke_main", "start"}) {
         if (name == symbol || name.starts_with(std::string(symbol) + "(")) return true;
     }
-    for (const auto* prefix : {"std::thread::_State_impl", "std::__thread_proxy", "std::invoke", "std::__invoke",
-            "std::thread::_Invoke", "std::__1::__thread_proxy", "std::__1::__thread_execute", "std::__1::invoke", "std::__1::__invoke",
+    // C runtime frames only: an application overload such as clone(void*) stays eligible.
+    for (const auto* symbol : {"start_wqthread", "_pthread_wqthread", "clone", "clone3"})
+        if (name == symbol) return true;
+    // std::thread trampolines remain eligible: template arguments identify the callable.
+    for (const auto* prefix : {"std::invoke", "std::__invoke",
+            "std::__1::__thread_execute", "std::__1::invoke", "std::__1::__invoke",
             "trussc::Thread::startThread", "tc::Thread::startThread"}) {
         if (name.starts_with(prefix)) return true;
     }
@@ -580,6 +584,24 @@ Profile aggregateProfile(const ProfileReadSnapshot& snapshot) {
 }
 Profile aggregateProfile(const std::deque<ProfileSample>& samples, const ProfileSymbols& symbols, double begin, double end) {
     return aggregateProfile(countProfileSamples(samples, symbols, begin, end));
+}
+
+double profileCpuSeconds(const std::deque<std::pair<double, double>>& cpu, bool alive, double begin, double end) {
+    if (cpu.empty() || end < cpu.front().first) return 0;
+    const auto after = std::upper_bound(cpu.begin(), cpu.end(), end,
+        [](double t, const auto& p) { return t < p.first; });
+    const auto last = std::prev(after);
+    const auto boundary = std::upper_bound(cpu.begin(), after, begin,
+        [](double t, const auto& p) { return t < p.first; });
+    double seconds = last->second - (boundary == cpu.begin() ? cpu.front() : *std::prev(boundary)).second;
+    if (alive && last != cpu.begin()) {
+        const auto previous = std::prev(last);
+        const double interval = last->first - previous->first;
+        const double rate = interval > 0 ? (last->second - previous->second) / interval : 0;
+        // Only the stale tail inside the request window: never before begin.
+        seconds += std::clamp(rate, 0.0, 1.0) * (end - std::max(begin, last->first));
+    }
+    return std::max(0.0, seconds);
 }
 
 } // namespace internal
@@ -820,11 +842,6 @@ void publishProfileCpu(ProfilerState& state, uint64_t id, double time, double cp
     if (time > 0) row.cpu.emplace_back(time, cpu);
     row.alive = alive;
 }
-double profileCpuAt(const ProfileThreadData& row, double time) {
-    const auto point = std::upper_bound(row.cpu.begin(), row.cpu.end(), time,
-        [](double t, const auto& p) { return t < p.first; });
-    return (point == row.cpu.begin() ? row.cpu.front() : *std::prev(point)).second;
-}
 
 
 // Logger listeners are application code. Refuse reentrant control calls while
@@ -948,6 +965,7 @@ struct MachProfileThread {
     thread_t port = MACH_PORT_NULL; // Borrowed from the owning task_threads result.
     uint64_t native = 0, incarnation = 0, id = 0;
     uintptr_t stackBegin = 0, stackEnd = 0;
+    std::pair<double, double> lastCpu{}; // Keep successful per-tick reads through exit.
 };
 struct MachProfileDiscovery {
     thread_act_array_t ports = nullptr;
@@ -976,13 +994,21 @@ struct MachProfileSamplerPort {
 
 // Sampler only, outside every suspend window and store lock. Holding a send
 // right pins the Mach identity, not the lifetime of its pthread or stack.
-void publishMachProfileCpu(ProfilerState& state, thread_t port, uint64_t id) {
+bool readMachProfileCpu(thread_t port, std::pair<double, double>& cpu, int* runState = nullptr) {
     thread_basic_info_data_t info{};
     mach_msg_type_number_t count = THREAD_BASIC_INFO_COUNT;
     if (thread_info(port, THREAD_BASIC_INFO, reinterpret_cast<thread_info_t>(&info), &count) == KERN_SUCCESS &&
-            count >= THREAD_BASIC_INFO_COUNT)
-        publishProfileCpu(state, id, profileNow(), info.user_time.seconds + info.system_time.seconds +
-            (info.user_time.microseconds + info.system_time.microseconds) * 1e-6);
+            count >= THREAD_BASIC_INFO_COUNT) {
+        cpu = {profileNow(), info.user_time.seconds + info.system_time.seconds +
+            (info.user_time.microseconds + info.system_time.microseconds) * 1e-6};
+        if (runState) *runState = info.run_state;
+        return true;
+    }
+    return false;
+}
+void publishMachProfileCpu(ProfilerState& state, thread_t port, uint64_t id) {
+    std::pair<double, double> cpu{};
+    if (readMachProfileCpu(port, cpu)) publishProfileCpu(state, id, cpu.first, cpu.second);
 }
 void discoverMachProfileThreads(ProfilerState& state, thread_t sampler,
     MachProfileDiscovery& current, uint64_t& nextIncarnation) {
@@ -1030,22 +1056,26 @@ void discoverMachProfileThreads(ProfilerState& state, thread_t sampler,
         });
         target.incarnation = previous != current.threads.end() ? previous->incarnation : nextIncarnation++;
         target.id = internal::registerProfileThread(target.native, target.incarnation, std::move(name));
-        publishMachProfileCpu(state, port, target.id);
+        if (previous != current.threads.end()) target.lastCpu = previous->lastCpu;
+        if (readMachProfileCpu(port, target.lastCpu))
+            publishProfileCpu(state, target.id, target.lastCpu.first, target.lastCpu.second);
         next.threads.push_back(target);
     }
-    for (const auto& old : current.threads)
-        if (std::none_of(next.threads.begin(), next.threads.end(), [&](const auto& t) { return t.id == old.id; }))
-            publishProfileCpu(state, old.id, 0, 0, false);
+    for (auto& old : current.threads)
+        if (std::none_of(next.threads.begin(), next.threads.end(), [&](const auto& t) { return t.id == old.id; })) {
+            // A dead port may reject this read. Retain the last successful tick
+            // instead of dropping it and freezing at the previous discovery.
+            readMachProfileCpu(old.port, old.lastCpu);
+            publishProfileCpu(state, old.id, old.lastCpu.first, old.lastCpu.second, false);
+        }
     current.swap(next); // Releases old send rights/array, including exited threads.
 }
 
-bool machProfileThreadRunning(thread_t port) noexcept {
-    thread_basic_info_data_t info{};
-    mach_msg_type_number_t count = THREAD_BASIC_INFO_COUNT;
+bool machProfileThreadRunning(MachProfileThread& target) noexcept {
+    int runState = 0;
     // Best effort: runnable/preemption and the state-change-before-suspend race
     // remain. Sleepers (and failed queries) are skipped, not dropped captures.
-    return thread_info(port, THREAD_BASIC_INFO, reinterpret_cast<thread_info_t>(&info), &count)
-        == KERN_SUCCESS && count >= THREAD_BASIC_INFO_COUNT && info.run_state == TH_STATE_RUNNING;
+    return readMachProfileCpu(target.port, target.lastCpu, &runState) && runState == TH_STATE_RUNNING;
 }
 template<class Ranges> void collectProfileImageRanges(Ranges& state) {
     // Main before worker start, or sampler before suspension; never under store lock.
@@ -2029,8 +2059,8 @@ void runProfileSampler(ProfilerState& state, const char*& stage) {
         // One shared tick: unconditional main first, then a rotating non-main
         // order. Never wait a new interval per target or catch up overdue ticks.
         for (size_t captureIndex = 0; captureIndex <= others && state.running.load(); ++captureIndex) {
-        const auto* other = captureIndex ? &machThreads.threads[(rotation + captureIndex - 1) % others] : nullptr;
-        if (other && !machProfileThreadRunning(other->port)) continue;
+        auto* other = captureIndex ? &machThreads.threads[(rotation + captureIndex - 1) % others] : nullptr;
+        if (other && !machProfileThreadRunning(*other)) continue;
         const uint64_t selectedThread = other ? other->id : 0;
         const thread_t target = other ? other->port : state.target;
 #elif TC_LINUX_PROFILER
@@ -2573,6 +2603,17 @@ bool isProfiling() {
     flushProfileSamplerWarning(state);
     return state.running.load();
 }
+double internal::profileCpuTimestampForTest(uint64_t thread) {
+    auto& state = profiler();
+    std::lock_guard lock(state.mutex);
+    const auto& cpu = state.threads.at(thread).cpu;
+    return cpu.empty() ? 0 : cpu.back().first;
+}
+std::deque<std::pair<double, double>> internal::profileCpuPointsForTest(uint64_t thread) {
+    auto& state = profiler();
+    std::lock_guard lock(state.mutex);
+    return (!thread || thread == state.mainThread.id ? state.mainThread : state.threads.at(thread)).cpu;
+}
 Profile getProfile(double seconds, uint64_t thread) { return internal::aggregateProfile(internal::snapshotProfile(seconds, thread)); }
 internal::ProfileReadSnapshot internal::snapshotProfile(double seconds, uint64_t thread) {
     auto& state = profiler();
@@ -2595,7 +2636,7 @@ internal::ProfileReadSnapshot internal::snapshotProfile(double seconds, uint64_t
             if (!row.id) return;
             const auto first = std::lower_bound(row.acceptedTimes.begin(), row.acceptedTimes.end(), begin);
             const auto last = std::upper_bound(first, row.acceptedTimes.end(), end);
-            snapshot.profile.threads.push_back({row.id, row.name, static_cast<uint64_t>(last - first), isMain, {}, row.cpu.empty() ? 0 : std::max(0.0, profileCpuAt(row, end) - profileCpuAt(row, begin)), isMain || row.alive});
+            snapshot.profile.threads.push_back({row.id, row.name, static_cast<uint64_t>(last - first), isMain, {}, profileCpuSeconds(row.cpu, row.alive, begin, end), isMain || row.alive});
             auto& entries = snapshot.threadEntries.emplace_back();
             entries.stacks.reserve(row.liveStacks.size());
             for (const auto& [stack, entry] : row.liveStacks) {
