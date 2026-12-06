@@ -1879,6 +1879,11 @@ bool prepareWindowsCapture(WinProfileCapture& capture) {
 #endif
 
 #if TC_NATIVE_PROFILER
+#if TC_MACH_PROFILER
+// Mach discovery is cheap and new pthreads report their stack bounds at once,
+// so short-lived workers get full stacks; Linux and Windows keep ~100 ms.
+constexpr auto machDiscoveryInterval = std::chrono::milliseconds(10);
+#endif
 void runProfileSampler(ProfilerState& state, const char*& stage) {
 #if TC_MACH_PROFILER
     // It holds other threads suspended, so descheduling here stretches their pauses (seen up to 4.4 ms).
@@ -1967,7 +1972,7 @@ void runProfileSampler(ProfilerState& state, const char*& stage) {
     stage = "sampler stopped during Mach thread discovery";
     if (auto hook = internal::profileSamplerDiscoveryForTest.exchange(nullptr)) hook();
     discoverMachProfileThreads(state, samplerPort.port, machThreads, nextIncarnation);
-    nextDiscovery = Clock::now() + std::chrono::milliseconds(100);
+    nextDiscovery = Clock::now() + machDiscoveryInterval;
 #endif
 #if TC_LINUX_PROFILER
     stage = "sampler stopped during Linux thread discovery";
@@ -2017,7 +2022,7 @@ void runProfileSampler(ProfilerState& state, const char*& stage) {
             stage = "sampler stopped during Mach thread discovery";
             if (auto hook = internal::profileSamplerDiscoveryForTest.exchange(nullptr)) hook();
             discoverMachProfileThreads(state, samplerPort.port, machThreads, nextIncarnation);
-            nextDiscovery = Clock::now() + std::chrono::milliseconds(100);
+            nextDiscovery = Clock::now() + machDiscoveryInterval;
         }
         const size_t others = machThreads.threads.size();
         if (others) rotation %= others;
