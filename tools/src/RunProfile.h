@@ -26,6 +26,9 @@ struct ProfileThread {
     bool main = false;
 };
 std::string profileThreadLabel(const ProfileThread& thread);
+// The user's callable inside a std::thread start trampoline (inlined there in optimized builds), or nullopt.
+std::optional<std::string> threadCallable(const std::string& demangled);
+std::string threadCallableLabel(const std::string& callable);
 struct ProfileView {
     std::optional<bool> supported, running, truncated;
     std::optional<double> schemaVersion, seconds, sampleHz, samples, dropped, unattributed;

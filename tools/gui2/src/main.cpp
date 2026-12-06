@@ -2772,6 +2772,7 @@ class HubApp : public App {
         if (runMonitor) {
             runMonitor->profileVisible(monitor && (monitorTab == 1 || (monitorTab == 2 && structurePaneState.view == gui2::kStructureClasses && runMonitor->snapshot().profile.running.value_or(false))), profilerPaneState.window);
             runMonitor->profileTreeVisible(monitor && monitorTab == 1 && profilerPaneState.view == 2);
+            runMonitor->profileThreadTrees(monitor && monitorTab == 1 && profilerPaneState.view == 2 ? profilerPaneState.openThreads : std::vector<std::string>{});
             runMonitor->structureVisible(monitor && monitorTab == 2 && structurePaneState.view == gui2::kStructureClasses);
         }
 #if defined(__APPLE__)
@@ -2901,6 +2902,7 @@ public:
             if (!monitor) {
                 runMonitor->profileVisible(false, profilerPaneState.window);
                 runMonitor->profileTreeVisible(false);
+                runMonitor->profileThreadTrees({});
                 runMonitor->structureVisible(false);
             }
             const auto snapshot = runMonitor->snapshot();

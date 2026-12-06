@@ -257,6 +257,17 @@ int main() {
     assert(profileSource(lambda, "HubWin") == ProfileSource::trussc);
     auto crt = ownCodeTree(prepareCallTree({frame("__scrt_common_main_seh", 10, 0, {frame("invoke_main", 10, 0, {frame("tcApp::update()", 10, 10, {}, "HubWin.exe")}, "HubWin.exe")}, "HubWin.exe")}), "HubWin");
     assert(crt.size() == 1 && crt[0].name == "tcApp::update()");
+    // std::thread trampolines: the user's callable is read from the template arguments (it was inlined there).
+    assert(threadCallable("void* std::__1::__thread_proxy[abi:ne220106]<std::__1::tuple<std::__1::unique_ptr<std::__1::__thread_struct, std::__1::default_delete<std::__1::__thread_struct>>, tcApp::setup()::$_0>>(void*)") == std::string("tcApp::setup()::$_0"));
+    assert(threadCallable("std::thread::_State_impl<std::thread::_Invoker<std::tuple<Worker::run()::{lambda()#1}>>>::_M_run()") == std::string("Worker::run()::{lambda()#1}"));
+    assert(!threadCallable("std::thread::_Invoke<std::tuple<void (__cdecl*)(int), int>, 0, 1>"));  // a function pointer names no function
+    assert(!threadCallable("void* std::__1::__thread_proxy[abi:ne220106]<std::__1::tuple<std::__1::unique_ptr<std::__1::__thread_struct, std::__1::default_delete<std::__1::__thread_struct>>, trussc::Thread::start()::$_0>>(void*)"));
+    assert(!threadCallable("tcApp::update()"));
+    assert(threadCallableLabel("tcApp::setup()::$_0") == "tcApp::setup lambda");
+    ProfileThread unnamedLambda{"7", "", "void* std::__1::__thread_proxy[abi:ne220106]<std::__1::tuple<std::__1::unique_ptr<std::__1::__thread_struct, std::__1::default_delete<std::__1::__thread_struct>>, tcApp::setup()::$_0>>(void*)", 3, false};
+    assert(profileThreadLabel(unnamedLambda) == "(unnamed) tcApp::setup lambda");
+    auto proxied = ownCodeTree(prepareCallTree({frame(unnamedLambda.entry, 10, 2, {frame("std::sin", 8, 8, {}, "App")}, "App")}), "App");
+    assert(proxied.size() == 1 && proxied[0].name == "tcApp::setup()::$_0" && proxied[0].self == 10);
     // Windows incremental-link thunks come as "[stub] <target>", even for the app's own functions: never My code rows.
     auto thunks = ownCodeTree(prepareCallTree({frame("tcApp::update()", 10, 2, {
         frame("[stub] tcApp::helper()", 5, 5, {}, "HubWin.exe"), frame("[stub] trussc::Node::endDraw", 3, 3, {}, "HubWin.exe")}, "HubWin.exe")}), "HubWin");
