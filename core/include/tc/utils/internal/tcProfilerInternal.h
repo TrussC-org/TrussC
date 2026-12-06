@@ -3,6 +3,7 @@
 #if TC_PROFILER
 #include "../tcJson.h"
 #include <atomic>
+#include <chrono>
 #include <deque>
 #include <functional>
 #include <typeinfo>
@@ -11,6 +12,7 @@
 #include <limits>
 #include <memory>
 #include <span>
+#include <iosfwd>
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
 #endif
@@ -20,6 +22,10 @@ namespace trussc::internal {
 // SplitMix64 state belongs only to the sampler thread. Returns seconds in
 // [0.5, 1.5] * baseSeconds; zero is also a valid seed.
 double drawProfileInterval(uint64_t& state, double baseSeconds) noexcept;
+// Preserve phase for small overruns; discard a backlog exceeding one interval.
+std::chrono::steady_clock::time_point nextProfileDeadline(
+    std::chrono::steady_clock::time_point deadline, std::chrono::steady_clock::time_point now,
+    std::chrono::steady_clock::duration interval) noexcept;
 
 // Fixed depth is a crash guard, shared with deterministic frame-walk tests.
 struct ProfileStack {
@@ -54,6 +60,8 @@ void captureProfileOtherContext(RawProfileSample& raw, uintptr_t pc, uintptr_t f
     uintptr_t lr, uintptr_t begin, uintptr_t end,
     std::span<const ProfileCodeRange> executable) noexcept;
 #if defined(_WIN32) && defined(_MSC_VER) && defined(_M_X64) && !defined(_M_ARM64EC)
+// Counts actual NT system-query calls (including buffer growth retries).
+extern std::atomic<uint64_t> profileWindowsNtQueries;
 // Zeroed bytes after the copied stack; a corrupt unwind reads zeros, not other heap.
 inline constexpr size_t winProfileCopySlack = 64 * 1024;
 // Windows x64: unwinds a copy of the stack [originalRsp, originalRsp + bytes)
@@ -93,18 +101,14 @@ bool profileLinuxThreadRunning(int fd) noexcept;
 struct ProfileLinuxCpuClock {
     int clockId = 0;
     uint64_t previous = 0;
-    bool active = false, observed = false;
+    bool active = false, observed = false, lastReadValid = false;
     void bind(int tid) noexcept;
     void retire() noexcept { active = false; observed = false; }
     bool advanced() noexcept;
     bool observe(bool success, uint64_t value) noexcept;
 };
-// Returns true only when different raw contents required a new parse.
-struct ProfileLinuxMappings {
-    std::string bytes;
-    std::vector<ProfileCodeRange> ranges;
-    bool update(std::string next);
-};
+// Shared stream path for procfs collection and deterministic maps fixtures.
+std::vector<ProfileCodeRange> parseLinuxProfileMappings(std::istream& input);
 struct ProfileElfSymbol {
     uintptr_t start = 0, end = 0;
     std::string name;

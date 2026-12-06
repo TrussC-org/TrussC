@@ -2975,6 +2975,8 @@ struct Cover_ProfileNode : af::Scope<ProfileNode> {
 struct Cover_ProfileThread : af::Scope<ProfileThread> {
     ~Cover_ProfileThread(); // Never instantiated.
     static void run() {
+        (void)af::val<ProfileThread>().alive;
+        (void)af::val<ProfileThread>().cpuSeconds;
         (void)af::val<ProfileThread>().entry;
         (void)af::val<ProfileThread>().id;
         (void)af::val<ProfileThread>().main;

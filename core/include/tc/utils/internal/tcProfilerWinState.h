@@ -1,8 +1,6 @@
 #pragma once
 // Private Windows x64 NT wire layout. Kept independent of Windows headers so
 // malformed snapshots and stack-copy arithmetic can be tested on every host.
-#include <algorithm>
-#include <vector>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -36,32 +34,26 @@ inline bool processThreads(std::span<const uint8_t> bytes, uint64_t pid,
     }
     return false;
 }
-struct Thread { uint64_t tid, created; uint32_t state; };
+struct Thread { uint64_t tid, created; };
 inline Thread thread(std::span<const uint8_t> rows, size_t index) noexcept {
     const auto row = rows.subspan(index * threadBytes, threadBytes);
-    return {read<uint64_t>(row, 48), read<uint64_t>(row, 16), read<uint32_t>(row, 68)};
+    return {read<uint64_t>(row, 48), read<uint64_t>(row, 16)};
 }
-inline bool running(uint32_t state) noexcept { return state == 1 || state == 2; } // Ready / Running
-// Rebuilt once per snapshot, before any target is suspended. Retain capacity
-// across ticks and sort full identities so a reused native ID cannot match an
-// earlier incarnation. Every snapshot row remains eligible for lookup.
-class ThreadLookup {
-    std::vector<Thread> entries;
-    static bool before(const Thread& a, const Thread& b) noexcept {
-        return a.tid < b.tid || (a.tid == b.tid && a.created < b.created);
-    }
-public:
-    void update(std::span<const uint8_t> rows) {
-        entries.clear();
-        entries.reserve(rows.size() / threadBytes);
-        for (size_t i = 0; i < rows.size() / threadBytes; ++i) entries.push_back(thread(rows, i));
-        std::sort(entries.begin(), entries.end(), before);
-    }
-    bool running(uint64_t tid, uint64_t created) const noexcept {
-        const Thread key{tid, created, 0};
-        const auto row = std::lower_bound(entries.begin(), entries.end(), key, before);
-        return row != entries.end() && row->tid == tid && row->created == created &&
-            profile_win::running(row->state);
+// Retained with the handle/creation identity across discovery refreshes. Reads
+// happen before suspension; an error never authorizes a capture. Injectable so
+// the actual gate, including read failures, is exercised on every host.
+struct CycleCheck {
+    uint64_t previous = 0;
+    bool observed = false;
+    template<class Read> bool running(Read&& readCycles) noexcept {
+        uint64_t c0 = 0, c1 = 0;
+        if (!readCycles(c0)) return false;
+        const bool unchanged = observed && c0 == previous;
+        previous = c0;
+        observed = true;
+        if (unchanged || !readCycles(c1)) return false;
+        previous = c1;
+        return c1 > c0;
     }
 };
 inline size_t copyBytes(uintptr_t rsp, uintptr_t limit, uintptr_t base) noexcept {

@@ -96,6 +96,12 @@ void profileSerialization() {
             limited["functions"].size() == std::min(size_t(top), profile.functions.size()) &&
             limited["edges"][0] == expected[0]);
     }
+    Profile threadFields;
+    threadFields.threads = {{17, "live", 3, false, {}, 1.25, true}, {18, "exited", 2, false, {}, 0.5, false}};
+    const auto serialized = tc::internal::profileToJson(threadFields, true, 20);
+    for (size_t i = 0; i < threadFields.threads.size(); ++i)
+        check("MCP preserves live/exited thread CPU seconds and alive", serialized["threads"][i]["cpuSeconds"] == threadFields.threads[i].cpuSeconds &&
+            serialized["threads"][i]["alive"] == threadFields.threads[i].alive);
     check("empty profile serializes an edges array",
         tc::internal::profileToJson(Profile{}, true, 20)["edges"] == json::array());
 }
@@ -149,6 +155,12 @@ void profileThreadSelection() {
     check("OS thread labels escape controls and replace invalid UTF-8", findThread(response, worker)["name"] == std::string("odd\"\n\t\x01\xef\xbf\xbd") &&
         json::parse(response.dump()) == response);
     const auto stopped = read({{"action", "stop"}, {"thread", std::to_string(other)}});
+    const auto cpp = tc::getProfile();
+    for (const auto& row : cpp.threads) {
+        const auto& jsonRow = findThread(stopped, row.id);
+        check("MCP thread CPU seconds and liveness match C++", jsonRow.contains("cpuSeconds") && jsonRow.contains("alive") &&
+            jsonRow["cpuSeconds"] == row.cpuSeconds && jsonRow["alive"] == row.alive);
+    }
     check("valid stop freezes selected thread and returns entire list", stopped["status"] == "ok" && stopped["running"] == false &&
         stopped["threads"].size() >= response["threads"].size() && stopped["functions"][0]["name"] == "other-leaf");
     {

@@ -20,7 +20,6 @@
 #include <tuple>
 #include <charconv>
 #include <cstring>
-#include <string_view>
 
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
@@ -51,6 +50,7 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <fstream>
+#include <sstream>
 #include <csignal>
 #include <dlfcn.h>
 #include <link.h>
@@ -75,6 +75,7 @@
 #endif
 #include <windows.h>
 #include <dbghelp.h>
+#include <intrin.h>
 #include "internal/tcProfilerWinState.h"
 // Missing from some SDK headers.
 #ifndef SYMOPT_DISABLE_SYMSRV_AUTODETECTION
@@ -98,6 +99,9 @@ namespace trussc {
 namespace internal {
 size_t profileSymbolStorageBytes(const ProfileSymbols& symbols);
 std::atomic<void(*)()> profileSamplerDiscoveryForTest{nullptr};
+#if TC_WIN_PROFILER
+std::atomic<uint64_t> profileWindowsNtQueries{0};
+#endif
 namespace { constinit std::atomic<uint64_t> profileImagesEpoch{0}; }
 static_assert(std::atomic<uint64_t>::is_always_lock_free);
 void profileImagesChanged() noexcept { profileImagesEpoch.fetch_add(1, std::memory_order_relaxed); }
@@ -124,6 +128,13 @@ double drawProfileInterval(uint64_t& state, double baseSeconds) noexcept {
     value ^= value >> 31;
     const double unit = static_cast<double>(value >> 11) * 0x1.0p-53;
     return baseSeconds * (0.5 + unit);
+}
+
+std::chrono::steady_clock::time_point nextProfileDeadline(
+    std::chrono::steady_clock::time_point deadline, std::chrono::steady_clock::time_point now,
+    std::chrono::steady_clock::duration interval) noexcept {
+    deadline += interval;
+    return now - deadline > interval ? now + interval : deadline;
 }
 
 bool profileStackContains(uintptr_t address, size_t bytes, uintptr_t begin, uintptr_t end) noexcept {
@@ -617,6 +628,7 @@ struct LinuxProfileTarget {
     LinuxProfileStatCounters* statCounters = nullptr; // Stable store row; sampler writes only.
     uint64_t id = 0, incarnation = 0;
     bool main = false, observed = false;
+    std::pair<double, double> lastCpu{}; // Sampler-only latest successful prefilter read.
     uintptr_t stackBegin = 0, stackEnd = 0;
     std::vector<internal::ProfileCodeRange> executable, mappings;
     std::span<const internal::ProfileCodeRange> requestExecutable, requestMappings;
@@ -703,6 +715,8 @@ struct ProfileThreadData {
     // Accepted timestamps only: random-access bounds give window counts without
     // scanning stacks, including when retirement records interleave with capture.
     std::deque<double> acceptedTimes;
+    std::deque<std::pair<double, double>> cpu; // (wall timestamp, cumulative OS CPU seconds).
+    bool alive = true;
     // Shared interner references are process-wide; these counts belong to this row.
     std::unordered_map<const internal::ProfileStackEntry*, internal::ProfileEntryCount> liveStacks;
 };
@@ -730,6 +744,8 @@ void storeThreadSample(ProfileThreadData& thread, internal::ProfileStacks& stack
     }
 }
 void expireThreadSamples(ProfileThreadData& thread, internal::ProfileStacks& stacks, double cutoff) {
+    // Keep one predecessor for nearest-or-earlier CPU window boundaries.
+    while (thread.cpu.size() > 1 && thread.cpu[1].first <= cutoff) thread.cpu.pop_front();
     // Preserve front-only expiry for interleaved main capture/retirement records.
     while (!thread.samples.empty() && thread.samples.front().time < cutoff) {
         const auto* stack = thread.samples.front().stack;
@@ -796,6 +812,20 @@ struct ProfilerState {
     }
 };
 ProfilerState& profiler() { static ProfilerState state; return state; }
+// Sampler only, after OS reads and outside every suspend window. Publish under
+// the existing store lock; discovery owns the ordinary ~100 ms timeline cadence.
+void publishProfileCpu(ProfilerState& state, uint64_t id, double time, double cpu, bool alive = true) {
+    std::lock_guard lock(state.mutex);
+    auto& row = id ? state.threads.at(id) : state.mainThread;
+    if (time > 0) row.cpu.emplace_back(time, cpu);
+    row.alive = alive;
+}
+double profileCpuAt(const ProfileThreadData& row, double time) {
+    const auto point = std::upper_bound(row.cpu.begin(), row.cpu.end(), time,
+        [](double t, const auto& p) { return t < p.first; });
+    return (point == row.cpu.begin() ? row.cpu.front() : *std::prev(point)).second;
+}
+
 
 // Logger listeners are application code. Refuse reentrant control calls while
 // delivering diagnostics (in particular stop/start must never join this worker).
@@ -946,8 +976,17 @@ struct MachProfileSamplerPort {
 
 // Sampler only, outside every suspend window and store lock. Holding a send
 // right pins the Mach identity, not the lifetime of its pthread or stack.
+void publishMachProfileCpu(ProfilerState& state, thread_t port, uint64_t id) {
+    thread_basic_info_data_t info{};
+    mach_msg_type_number_t count = THREAD_BASIC_INFO_COUNT;
+    if (thread_info(port, THREAD_BASIC_INFO, reinterpret_cast<thread_info_t>(&info), &count) == KERN_SUCCESS &&
+            count >= THREAD_BASIC_INFO_COUNT)
+        publishProfileCpu(state, id, profileNow(), info.user_time.seconds + info.system_time.seconds +
+            (info.user_time.microseconds + info.system_time.microseconds) * 1e-6);
+}
 void discoverMachProfileThreads(ProfilerState& state, thread_t sampler,
     MachProfileDiscovery& current, uint64_t& nextIncarnation) {
+    publishMachProfileCpu(state, state.target, 0);
     MachProfileDiscovery next;
     if (const auto error = task_threads(mach_task_self(), &next.ports, &next.count); error != KERN_SUCCESS) {
         warnProfileSampler("macOS thread discovery failed; retaining previous snapshot", mach_error_string(error));
@@ -991,8 +1030,12 @@ void discoverMachProfileThreads(ProfilerState& state, thread_t sampler,
         });
         target.incarnation = previous != current.threads.end() ? previous->incarnation : nextIncarnation++;
         target.id = internal::registerProfileThread(target.native, target.incarnation, std::move(name));
+        publishMachProfileCpu(state, port, target.id);
         next.threads.push_back(target);
     }
+    for (const auto& old : current.threads)
+        if (std::none_of(next.threads.begin(), next.threads.end(), [&](const auto& t) { return t.id == old.id; }))
+            publishProfileCpu(state, old.id, 0, 0, false);
     current.swap(next); // Releases old send rights/array, including exited threads.
 }
 
@@ -1234,6 +1277,7 @@ bool prepareLinuxCapture() {
     capture.main.stackEnd = begin + bytes;
     if (!capture.installed) capture.pid = getpid();
     capture.main.tid = static_cast<pid_t>(syscall(SYS_gettid));
+    capture.main.cpuClock.bind(capture.main.tid);
     capture.main.main = true;
     capture.targets.store(&capture.main);
     collectLinuxProfileImageRanges(capture.executable);
@@ -1310,19 +1354,24 @@ void captureLinux(LinuxProfileTarget& target, internal::RawProfileSample& raw,
     return;
 }
 
-void collectLinuxProfileMappings(internal::ProfileLinuxMappings& mappings) {
-    // Read every discovery: procfs metadata does not track mmap/munmap changes.
+void collectLinuxProfileMappings(std::vector<internal::ProfileCodeRange>& mappings) {
     std::ifstream input("/proc/self/maps");
-    std::string bytes;
-    char buffer[8192];
-    while (input.read(buffer, sizeof(buffer)) || input.gcount())
-        bytes.append(buffer, static_cast<size_t>(input.gcount()));
-    mappings.update(std::move(bytes));
+    auto next = internal::parseLinuxProfileMappings(input);
+    mappings.swap(next);
+}
+void publishLinuxProfileCpu(ProfilerState& state, LinuxProfileTarget& target, bool alive = true) {
+    if (alive) {
+        timespec value{};
+        if (clock_gettime(target.cpuClock.clockId, &value) == 0)
+            target.lastCpu = {profileNow(), value.tv_sec + value.tv_nsec * 1e-9};
+    }
+    publishProfileCpu(state, target.main ? 0 : target.id, target.lastCpu.first, target.lastCpu.second, alive);
 }
 void discoverLinuxProfileThreads(ProfilerState& state, std::vector<LinuxProfileTarget*>& threads,
-    uint64_t& nextIncarnation, internal::ProfileLinuxMappings& mappings) {
+    uint64_t& nextIncarnation, std::vector<internal::ProfileCodeRange>& mappings) {
     auto& capture = *linuxCapture;
     threads.clear();
+    publishLinuxProfileCpu(state, capture.main);
     auto* previous = &capture.main;
     for (auto* target = previous->next.load(); target;) {
         auto* next = target->next.load();
@@ -1333,6 +1382,7 @@ void discoverLinuxProfileThreads(ProfilerState& state, std::vector<LinuxProfileT
         // Only disappearance confirms death; transient query failures retain the
         // incarnation. Reopening also rejects cached stat metadata after exit.
         if (gone) {
+            publishLinuxProfileCpu(state, *target, false);
             target->slot.generation.store(0);
             while (capture.readers.load()) std::this_thread::yield();
             // The task is gone and any handler reader has finished. An undelivered
@@ -1401,6 +1451,7 @@ void discoverLinuxProfileThreads(ProfilerState& state, std::vector<LinuxProfileT
             if (!counters) counters = std::make_unique<LinuxProfileStatCounters>();
             target->statCounters = counters.get();
         }
+        publishLinuxProfileCpu(state, *target);
         threads.push_back(target);
     }
 }
@@ -1467,7 +1518,6 @@ struct WinProfileNt {
     ThreadFn information = nullptr;
     DescriptionFn description = nullptr;
     std::vector<uint8_t> buffer;
-    internal::profile_win::ThreadLookup threadStates;
     bool available = true;
     WinProfileNt() {
         const auto nt = GetModuleHandleW(L"ntdll.dll");
@@ -1479,7 +1529,7 @@ struct WinProfileNt {
         if (kernel) description = reinterpret_cast<DescriptionFn>(GetProcAddress(kernel, "GetThreadDescription"));
     }
     void disable() {
-        if (available) logWarning("Profiler") << "Windows NT thread-state adapter unavailable; profiling main only";
+        if (available) logWarning("Profiler") << "Windows NT thread-discovery adapter unavailable; profiling main only";
         available = false;
     }
     bool snapshot(std::span<const uint8_t>& rows) {
@@ -1489,6 +1539,7 @@ struct WinProfileNt {
         if (buffer.empty()) buffer.resize(64 * 1024);
         for (;;) {
             ULONG used = 0;
+            internal::profileWindowsNtQueries.fetch_add(1, std::memory_order_relaxed);
             const LONG status = system(5, buffer.data(), static_cast<ULONG>(buffer.size()), &used);
             if (status == static_cast<LONG>(0xc0000004UL)) { // STATUS_INFO_LENGTH_MISMATCH
                 const size_t wanted = std::max(size_t(used), buffer.size() + buffer.size() / 2);
@@ -1501,7 +1552,6 @@ struct WinProfileNt {
                 !internal::profile_win::processThreads({buffer.data(), used}, GetCurrentProcessId(), rows)) {
                 disable(); return false;
             }
-            threadStates.update(rows); // Decode/index once, outside every suspend window.
             return true;
         }
     }
@@ -1522,6 +1572,8 @@ struct WinProfileThread {
     HANDLE handle = nullptr;
     const NT_TIB* tib = nullptr;
     uint64_t native = 0, created = 0, incarnation = 0, id = 0;
+    internal::profile_win::CycleCheck cycles;
+    std::pair<double, double> lastCpu{}; // Latest successful tick read, published at discovery cadence.
     WinProfileThread() = default;
     WinProfileThread(const WinProfileThread&) = delete;
     WinProfileThread& operator=(const WinProfileThread&) = delete;
@@ -1531,6 +1583,7 @@ struct WinProfileThread {
         std::swap(handle, other.handle); std::swap(tib, other.tib);
         std::swap(native, other.native); std::swap(created, other.created);
         std::swap(incarnation, other.incarnation); std::swap(id, other.id);
+        std::swap(cycles, other.cycles); std::swap(lastCpu, other.lastCpu);
     }
 };
 // Foreign TEB metadata reads are guarded even outside suspension. A retained
@@ -1547,8 +1600,30 @@ size_t windowsStackReservation(const NT_TIB* tib) noexcept {
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
     return 0;
 }
+// QueryThreadCycleTime uses TSC-based accounting on current Windows x64.
+// Calibrate once on the sampler, before its first observation or capture.
+double windowsProfileSecondsPerCycle() {
+    LARGE_INTEGER frequency{}, begin{}, end{};
+    if (!QueryPerformanceFrequency(&frequency) || !QueryPerformanceCounter(&begin))
+        throw std::runtime_error("Windows profiler TSC calibration failed");
+    _mm_lfence();
+    const auto first = __rdtsc();
+    std::this_thread::sleep_for(std::chrono::milliseconds(15));
+    _mm_lfence();
+    const auto last = __rdtsc();
+    if (!QueryPerformanceCounter(&end) || frequency.QuadPart <= 0 ||
+        end.QuadPart <= begin.QuadPart || last <= first)
+        throw std::runtime_error("Windows profiler TSC calibration failed");
+    return (double(end.QuadPart - begin.QuadPart) / frequency.QuadPart) / double(last - first);
+}
+void publishWindowsProfileCpu(ProfilerState& state, HANDLE handle, uint64_t id, double secondsPerCycle) {
+    ULONG64 cycles = 0;
+    if (QueryThreadCycleTime(handle, &cycles))
+        publishProfileCpu(state, id, profileNow(), cycles * secondsPerCycle);
+}
 void discoverWindowsProfileThreads(ProfilerState& state, WinProfileNt& nt,
-    std::span<const uint8_t> rows, std::vector<WinProfileThread>& current, uint64_t& nextIncarnation) {
+    std::span<const uint8_t> rows, std::vector<WinProfileThread>& current, uint64_t& nextIncarnation,
+    double secondsPerCycle) {
     std::vector<WinProfileThread> next;
     next.reserve(rows.size() / internal::profile_win::threadBytes);
     size_t capacity = state.win.copy.size();
@@ -1584,15 +1659,25 @@ void discoverWindowsProfileThreads(ProfilerState& state, WinProfileNt& nt,
         }
         capacity = std::max(capacity, windowsStackReservation(target.tib));
         target.id = internal::registerProfileThread(target.native, target.incarnation, nt.name(target.handle));
+        if (target.lastCpu.first)
+            publishProfileCpu(state, target.id, target.lastCpu.first, target.lastCpu.second);
+        else publishWindowsProfileCpu(state, target.handle, target.id, secondsPerCycle);
         next.push_back(std::move(target));
     }
     if (capacity > state.win.copy.size()) state.win.copy.assign(capacity, 0); // Pre-touch before suspension.
+    for (const auto& old : current)
+        if (old.handle) publishProfileCpu(state, old.id, old.lastCpu.first, old.lastCpu.second, false);
     current.swap(next); // Close old/exited handles outside suspension and store lock.
 }
-bool windowsProfileThreadRunning(const WinProfileThread& target,
-    const internal::profile_win::ThreadLookup& states) noexcept {
+bool windowsProfileThreadRunning(WinProfileThread& target, double secondsPerCycle) noexcept {
     if (WaitForSingleObject(target.handle, 0) != WAIT_TIMEOUT) return false;
-    return states.running(target.native, target.created);
+    return target.cycles.running([&](uint64_t& value) noexcept {
+        ULONG64 cycles = 0;
+        if (!QueryThreadCycleTime(target.handle, &cycles)) return false;
+        value = cycles;
+        target.lastCpu = {profileNow(), cycles * secondsPerCycle};
+        return true;
+    });
 }
 
 struct WinImageHeader { DWORD timestamp = 0, size = 0; bool valid = false; };
@@ -1767,7 +1852,8 @@ internal::ProfileResolvedFunction resolveProfileFunction(uintptr_t lookup, inter
 
 bool prepareWindowsCapture(WinProfileCapture& capture) {
     auto fail = [](const char* message) { logWarning("Profiler") << message; return false; };
-    if (capture.resumeFailed) return fail("Windows profiler disabled after a failed thread resume");
+    // A restart after a failed resume is allowed; its warning was already delivered.
+    capture.resumeFailed = false;
     if (capture.thread) { CloseHandle(capture.thread); capture.thread = nullptr; }
     if (!DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &capture.thread,
             THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, 0)) {
@@ -1793,6 +1879,11 @@ bool prepareWindowsCapture(WinProfileCapture& capture) {
 #endif
 
 #if TC_NATIVE_PROFILER
+#if TC_MACH_PROFILER
+// Mach discovery is cheap and new pthreads report their stack bounds at once,
+// so short-lived workers get full stacks; Linux and Windows keep ~100 ms.
+constexpr auto machDiscoveryInterval = std::chrono::milliseconds(10);
+#endif
 void runProfileSampler(ProfilerState& state, const char*& stage) {
 #if TC_MACH_PROFILER
     // It holds other threads suspended, so descheduling here stretches their pauses (seen up to 4.4 ms).
@@ -1814,7 +1905,7 @@ void runProfileSampler(ProfilerState& state, const char*& stage) {
     auto nextDiscovery = Clock::now();
 #elif TC_LINUX_PROFILER
     std::vector<LinuxProfileTarget*> linuxThreads;
-    internal::ProfileLinuxMappings mappings;
+    std::vector<internal::ProfileCodeRange> mappings;
     uint64_t nextIncarnation = 1;
     size_t rotation = 0;
     auto nextDiscovery = Clock::now();
@@ -1831,6 +1922,7 @@ void runProfileSampler(ProfilerState& state, const char*& stage) {
             std::chrono::duration<double>(internal::drawProfileInterval(randomState, baseSeconds)));
     };
 #if TC_WIN_PROFILER
+    const double secondsPerCycle = windowsProfileSecondsPerCycle();
     WinProfileNt nt;
     std::vector<WinProfileThread> winThreads;
     uint64_t nextIncarnation = 1;
@@ -1880,7 +1972,7 @@ void runProfileSampler(ProfilerState& state, const char*& stage) {
     stage = "sampler stopped during Mach thread discovery";
     if (auto hook = internal::profileSamplerDiscoveryForTest.exchange(nullptr)) hook();
     discoverMachProfileThreads(state, samplerPort.port, machThreads, nextIncarnation);
-    nextDiscovery = Clock::now() + std::chrono::milliseconds(100);
+    nextDiscovery = Clock::now() + machDiscoveryInterval;
 #endif
 #if TC_LINUX_PROFILER
     stage = "sampler stopped during Linux thread discovery";
@@ -1893,7 +1985,8 @@ void runProfileSampler(ProfilerState& state, const char*& stage) {
         stage = "sampler stopped during Windows thread discovery";
         if (auto hook = internal::profileSamplerDiscoveryForTest.exchange(nullptr)) hook();
         std::span<const uint8_t> rows;
-        if (nt.snapshot(rows)) discoverWindowsProfileThreads(state, nt, rows, winThreads, nextIncarnation);
+        publishWindowsProfileCpu(state, state.win.thread, 0, secondsPerCycle);
+        if (nt.snapshot(rows)) discoverWindowsProfileThreads(state, nt, rows, winThreads, nextIncarnation, secondsPerCycle);
         nextDiscovery = Clock::now() + std::chrono::milliseconds(100);
     }
 #endif
@@ -1929,7 +2022,7 @@ void runProfileSampler(ProfilerState& state, const char*& stage) {
             stage = "sampler stopped during Mach thread discovery";
             if (auto hook = internal::profileSamplerDiscoveryForTest.exchange(nullptr)) hook();
             discoverMachProfileThreads(state, samplerPort.port, machThreads, nextIncarnation);
-            nextDiscovery = Clock::now() + std::chrono::milliseconds(100);
+            nextDiscovery = Clock::now() + machDiscoveryInterval;
         }
         const size_t others = machThreads.threads.size();
         if (others) rotation %= others;
@@ -1953,7 +2046,10 @@ void runProfileSampler(ProfilerState& state, const char*& stage) {
         for (size_t captureIndex = 0; captureIndex <= others && state.running.load(); ++captureIndex) {
         auto* other = captureIndex ? linuxThreads[(rotation + captureIndex - 1) % others] : nullptr;
         if (other) {
-            if (!other->cpuClock.advanced()) {
+            const bool advanced = other->cpuClock.advanced();
+            if (other->cpuClock.lastReadValid)
+                other->lastCpu = {profileNow(), other->cpuClock.previous * 1e-9};
+            if (!advanced) {
                 other->statCounters->skipped.fetch_add(1, std::memory_order_relaxed);
                 continue;
             }
@@ -1963,13 +2059,13 @@ void runProfileSampler(ProfilerState& state, const char*& stage) {
         const uint64_t selectedThread = other ? other->id : 0;
 #endif
 #if TC_WIN_PROFILER
-        std::span<const uint8_t> threadStates;
         {
-            stage = "sampler stopped during Windows snapshot/discovery";
-            // Exactly one process-state snapshot per shared tick. Discovery uses
-            // the same snapshot whenever its 100 ms refresh is due.
-            if (nt.snapshot(threadStates) && Clock::now() >= nextDiscovery) {
-                discoverWindowsProfileThreads(state, nt, threadStates, winThreads, nextIncarnation);
+            if (Clock::now() >= nextDiscovery) {
+                stage = "sampler stopped during Windows thread discovery";
+                std::span<const uint8_t> rows;
+                // NT state is never used to decide whether a target is running.
+                publishWindowsProfileCpu(state, state.win.thread, 0, secondsPerCycle);
+                if (nt.snapshot(rows)) discoverWindowsProfileThreads(state, nt, rows, winThreads, nextIncarnation, secondsPerCycle);
                 nextDiscovery = Clock::now() + std::chrono::milliseconds(100);
             }
             if (state.win.requiredCopy > state.win.copy.size())
@@ -1978,8 +2074,8 @@ void runProfileSampler(ProfilerState& state, const char*& stage) {
         const size_t others = nt.available ? winThreads.size() : 0;
         if (others) rotation %= others;
         for (size_t captureIndex = 0; captureIndex <= others && state.running.load(); ++captureIndex) {
-        const auto* other = captureIndex ? &winThreads[(rotation + captureIndex - 1) % others] : nullptr;
-        if (other && !windowsProfileThreadRunning(*other, nt.threadStates)) continue;
+        auto* other = captureIndex ? &winThreads[(rotation + captureIndex - 1) % others] : nullptr;
+        if (other && !windowsProfileThreadRunning(*other, secondsPerCycle)) continue;
         const uint64_t selectedThread = other ? other->id : 0;
         const HANDLE target = other ? other->handle : state.win.thread;
 #endif
@@ -2031,7 +2127,7 @@ void runProfileSampler(ProfilerState& state, const char*& stage) {
         } else raw.dropped = true;
 #else
         captureLinux(other ? *other : linuxCapture->main, raw, captureDeadline,
-            state.running, imageRanges, mappings.ranges);
+            state.running, imageRanges, mappings);
         // A retained stat descriptor alone is not an incarnation-liveness check.
         if (other && !linuxProfileTargetAlive(*other)) continue;
         resumed = !raw.dropped;
@@ -2127,10 +2223,9 @@ void runProfileSampler(ProfilerState& state, const char*& stage) {
         }
         if (others) rotation = (rotation + 1) % others;
 #endif
-        // Skip missed deadlines rather than suspending repeatedly to catch up.
-        deadline += interval();
-        const auto now = Clock::now();
-        if (deadline <= now) deadline = now + interval();
+        // All backends keep cadence through small overruns. A long stall drops
+        // the backlog rather than suspending repeatedly to catch up.
+        deadline = internal::nextProfileDeadline(deadline, Clock::now(), interval());
     }
     stage = "sampler stopped during final store update";
     std::lock_guard lock(state.mutex);
@@ -2169,49 +2264,25 @@ bool ProfileLinuxCpuClock::observe(bool success, uint64_t value) noexcept {
     return changed;
 }
 bool ProfileLinuxCpuClock::advanced() noexcept {
+    lastReadValid = false;
     if (!active) return false; // Retired incarnations never issue a clock read.
     timespec value{};
     const bool success = clock_gettime(clockId, &value) == 0;
+    lastReadValid = success;
     return observe(success, static_cast<uint64_t>(value.tv_sec) * 1000000000 + value.tv_nsec);
 }
-bool ProfileLinuxMappings::update(std::string next) {
-    if (next == bytes) return false;
-    std::vector<ProfileCodeRange> parsed;
-    const auto whitespace = [](char c) {
-        return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\f' || c == '\v';
-    };
-    std::string_view remaining(next);
-    while (!remaining.empty()) {
-        const auto newline = remaining.find('\n');
-        auto line = remaining.substr(0, newline);
-        remaining.remove_prefix(newline == std::string_view::npos ? remaining.size() : newline + 1);
-        const auto skip = [&] { while (!line.empty() && whitespace(line.front())) line.remove_prefix(1); };
-        const auto hex = [&](uintptr_t& value) {
-            skip();
-            bool negative = false;
-            if (!line.empty() && (line.front() == '+' || line.front() == '-')) {
-                negative = line.front() == '-'; line.remove_prefix(1);
-            }
-            if (line.size() >= 2 && line[0] == '0' && (line[1] == 'x' || line[1] == 'X')) line.remove_prefix(2);
-            const auto result = std::from_chars(line.data(), line.data() + line.size(), value, 16);
-            if (result.ec != std::errc{}) return false;
-            line.remove_prefix(static_cast<size_t>(result.ptr - line.data()));
-            if (negative) value = uintptr_t{0} - value;
-            return true;
-        };
+std::vector<ProfileCodeRange> parseLinuxProfileMappings(std::istream& input) {
+    std::vector<ProfileCodeRange> next;
+    std::string line;
+    while (std::getline(input, line)) {
+        std::istringstream row(line);
         uintptr_t begin = 0, end = 0;
-        if (!hex(begin)) continue;
-        skip();
-        if (line.empty() || line.front() != '-') continue;
-        line.remove_prefix(1);
-        if (!hex(end)) continue;
-        skip();
-        if (!line.empty() && line.front() == 'r' && begin < end) parsed.push_back({begin, end});
+        char dash = 0;
+        std::string permissions;
+        if (row >> std::hex >> begin >> dash >> end >> permissions && dash == '-' &&
+            !permissions.empty() && permissions[0] == 'r' && begin < end) next.push_back({begin, end});
     }
-    // Capture copies these ranges into the target before publishing its request.
-    ranges.swap(parsed);
-    bytes.swap(next);
-    return true;
+    return next;
 }
 #endif
 size_t profileStringBytes(const std::string& text) {
@@ -2487,8 +2558,9 @@ void resetProfiling() {
 #endif
     state.mainThread.samples.clear();
     state.mainThread.acceptedTimes.clear();
+    state.mainThread.cpu.clear();
     state.mainThread.liveStacks = decltype(state.mainThread.liveStacks){};
-    for (auto& [id, thread] : state.threads) { thread.samples.clear(); thread.acceptedTimes.clear(); thread.liveStacks = decltype(thread.liveStacks){}; }
+    for (auto& [id, thread] : state.threads) { thread.samples.clear(); thread.acceptedTimes.clear(); thread.cpu.clear(); thread.liveStacks = decltype(thread.liveStacks){}; }
     state.stacks = {};
     state.symbols = {};
     state.samplerFunctions.clear();
@@ -2523,7 +2595,7 @@ internal::ProfileReadSnapshot internal::snapshotProfile(double seconds, uint64_t
             if (!row.id) return;
             const auto first = std::lower_bound(row.acceptedTimes.begin(), row.acceptedTimes.end(), begin);
             const auto last = std::upper_bound(first, row.acceptedTimes.end(), end);
-            snapshot.profile.threads.push_back({row.id, row.name, static_cast<uint64_t>(last - first), isMain, {}});
+            snapshot.profile.threads.push_back({row.id, row.name, static_cast<uint64_t>(last - first), isMain, {}, row.cpu.empty() ? 0 : std::max(0.0, profileCpuAt(row, end) - profileCpuAt(row, begin)), isMain || row.alive});
             auto& entries = snapshot.threadEntries.emplace_back();
             entries.stacks.reserve(row.liveStacks.size());
             for (const auto& [stack, entry] : row.liveStacks) {
