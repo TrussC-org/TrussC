@@ -13,6 +13,7 @@
 
 #if defined(__linux__)
 #include <fstream>
+#include <sstream>
 #include <sys/syscall.h>
 #include <unistd.h>
 namespace naming_fixture {
@@ -1967,6 +1968,88 @@ void elfPlt() {
     if (!called) std::printf("SKIP: executable has no recognized getpid PLT entry (%zu PLT sections); synthetic coverage retained\n", own.plt.size());
 }
 
+void linuxMappingsAndStorage() {
+    const std::vector<std::string> lines{
+        "7f100000-7f101000 r-xp 00000000 08:01 123 /tmp/a file with spaces.so",
+        "7f102000-7f103000 rw-p 00001000 08:01 123 /tmp/a.so (deleted)",
+        "7ffe0000-7fff0000 rw-p 00000000 00:00 0 [stack]",
+        "7ffd0000-7ffe0000 r-xp 00000000 00:00 0 [vdso]",
+        "1000-2000 rw-p 00000000 00:00 0",
+        "2000-3000 ---p 00000000 00:00 0",
+        "3000-4000 r--p 0 00:00 0 /" + std::string(20000, 'x'),
+        "", "missing fields", "1000", "1000-", "1000-2000", "1000-2000   ",
+        "1000-2000 r", "1000-2000 r--p", "2000-1000 rw-p", "1000-1000 r",
+        "  0x1000 - 0X2000\tr--p", "+1000-+2000 r", "1000:2000 r",
+        "100000000000000000000000-2000 r", "1000-20000000000000000000000 r"
+    };
+    ProfileLinuxMappings cache;
+    for (const auto& line : lines) {
+        std::istringstream old(line);
+        uintptr_t begin = 0, end = 0;
+        char dash = 0;
+        std::string permissions;
+        const bool accepted = static_cast<bool>(old >> std::hex >> begin >> dash >> end >> permissions)
+            && dash == '-' && !permissions.empty() && permissions[0] == 'r' && begin < end;
+        cache.update(line);
+        check(cache.ranges.size() == (accepted ? 1u : 0u) && (!accepted ||
+            (cache.ranges[0].begin == begin && cache.ranges[0].end == end)),
+            "Linux maps handwritten parser agrees with the previous stream parser");
+    }
+    const std::string bytes = lines[0] + "\n" + lines[1] + "\n" + lines[5] + "\n" + lines[6];
+    check(cache.update(bytes) && cache.ranges.size() == 3, "maps parses complete buffers including final unterminated line");
+    const auto* parsed = cache.ranges.data();
+    const auto snapshot = cache.ranges; // Same ownership boundary as a capture request.
+    check(!cache.update(bytes) && parsed == cache.ranges.data(), "identical whole bytes reuse the parsed ranges");
+    auto changed = bytes;
+    changed[changed.find("r-xp")] = '-';
+    check(cache.update(changed) && cache.ranges.size() == 2 && snapshot.size() == 3 &&
+          snapshot[0].begin == 0x7f100000, "same-size changed bytes reparse without mutating a request snapshot");
+    changed += "\n";
+    check(cache.update(changed) && cache.ranges.size() == 2, "even changes outside parsed fields invalidate raw-byte reuse");
+    check(cache.update("") && cache.ranges.empty() && !cache.update(""), "empty reads clear ranges and are reusable");
+
+    ProfileSymbols symbols;
+    const auto exact = [&] {
+        check(profileSymbolStorageBytes(symbols) == recountProfileSymbolStorageBytes(symbols),
+              "incremental Linux symbol bytes equal an independent full traversal");
+    };
+    exact();
+    for (uintptr_t i = 1; i <= 80; ++i) {
+        symbols.function(i, false, [=](uintptr_t pc) {
+            return ProfileFunction{std::string(i % 2 ? 90 : 4, 'n'), std::string(100, 'm'), pc};
+        });
+        exact(); // Includes vector growth, SSO, entry strings and map rehashes.
+    }
+    symbols.type(&typeid(int), [](const char*) { return std::string(200, 't'); }); exact();
+    symbols.type(&typeid(double), [](const char*) { return std::string("short"); }); exact();
+    symbols.type(&typeid(int), [](const char*) { return std::string("unused"); }); exact();
+    symbols.function(1, false, [](uintptr_t pc) { return ProfileFunction{"unused", "app", pc}; }); exact();
+    const auto image = [] {
+        ProfileElfImage result;
+        result.symbols.reserve(20);
+        result.symbols.push_back({1, 2, std::string(150, 's')});
+        result.symbols.push_back({2, 3, "short"});
+        result.starts = {1, 2, 3};
+        result.pltNames = {std::string(90, 'p'), "short"};
+        result.plt.push_back({10, 100, 16, {0, 1, 0}});
+        return result;
+    };
+    symbols.addElfImage(1, image()); exact();
+    symbols.addElfImage(2, image()); exact();
+    symbols.addElfImage(1, image()); exact(); // An existing image is retained.
+    profileImagesChanged();
+    check(symbols.refreshImages() && symbols.elfImages.empty(), "image refresh removes cached ELF storage");
+    exact();
+    check(!symbols.refreshImages(), "unchanged image epoch retains caches"); exact();
+    symbols.addElfImage(1, image()); exact();
+    symbols.function(1, false, [](uintptr_t pc) { return ProfileFunction{"replacement", "app", pc}; }); exact();
+    symbols.type(&typeid(int), [](const char*) { return std::string(250, 'r'); }); exact();
+    profileImagesChanged(); symbols.refreshImages(); exact();
+    symbols = {}; exact(); // Same reset operation as the shared profile store.
+    symbols.addElfImage(3, image()); exact();
+    symbols.function(1, false, [](uintptr_t pc) { return ProfileFunction{std::string(90, 'n'), "app", pc}; }); exact();
+}
+
 void elfSymbols() {
     // Header + null/text/symtab/strtab sections + three symbols + strings.
     constexpr size_t sectionOffset = sizeof(Elf64_Ehdr);
@@ -3148,6 +3231,7 @@ TC_CORE_TEST_MAIN() {
 #endif
 #endif
 #if TC_TEST_LINUX_PROFILER
+    linuxMappingsAndStorage();
     elfFrameHeader();
     elfStrippedGuest();
     elfSymbols();

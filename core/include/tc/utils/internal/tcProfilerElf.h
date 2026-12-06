@@ -389,7 +389,8 @@ ProfileResolvedFunction symbolizeProfileElf(uintptr_t lookup, ProfileSymbols& ca
     const std::string module = hasDynamic && dynamic.dli_fname ? dynamic.dli_fname : image.path;
     auto found = cache.elfImages.find(image.base);
     if (found == cache.elfImages.end()) {
-        found = cache.elfImages.emplace(image.base, readProfileElf(image)).first;
+        cache.addElfImage(image.base, readProfileElf(image));
+        found = cache.elfImages.find(image.base);
         if (found->second.symbols.empty())
             logNotice("Profiler") << module << ": ELF symbols missing or rejected; unnamed start/PC fallback";
     }

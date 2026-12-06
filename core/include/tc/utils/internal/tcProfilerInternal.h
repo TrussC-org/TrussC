@@ -88,6 +88,12 @@ ProfileResolvedFunction nameProfileFunction(uintptr_t lookup, const std::string&
     (defined(__x86_64__) || defined(__aarch64__))
 // Production state predicate, also used by the headless cost probe.
 bool profileLinuxThreadRunning(int fd) noexcept;
+// Returns true only when different raw contents required a new parse.
+struct ProfileLinuxMappings {
+    std::string bytes;
+    std::vector<ProfileCodeRange> ranges;
+    bool update(std::string next);
+};
 struct ProfileElfSymbol {
     uintptr_t start = 0, end = 0;
     std::string name;
@@ -104,6 +110,7 @@ struct ProfileElfImage {
     std::vector<uintptr_t> starts; // Decoded .eh_frame_hdr initial locations.
     size_t bytesRead = 0; // Internal read-path diagnostics, including section headers.
 };
+size_t profileElfStorageBytes(const ProfileElfImage& image);
 // One-shot cold-read hook for deterministic sampler/store-lock tests.
 extern std::atomic<void(*)()> profileElfBeforeReadForTest;
 // Empty table means missing/rejected. ELF values are translated by load bias.
@@ -126,6 +133,7 @@ extern std::atomic<void(*)()> profileMachBeforeResolveForTest;
 // Loader notifications never touch profiler state or initialize the sampler.
 void profileImagesChanged() noexcept;
 uint64_t profileImageEpoch() noexcept;
+size_t profileStringBytes(const std::string& text);
 
 // Session-owned symbol tables. Only cache misses resolve names after resume.
 // Samples retain indices instead of copying strings for every captured frame.
@@ -137,10 +145,25 @@ struct ProfileSymbols {
     std::vector<std::string> types;
     std::unordered_map<uintptr_t, size_t> lookups;
     std::unordered_map<const std::type_info*, size_t> typeLookups;
+    // Append-only rows retain their string allocations across image refreshes.
+    // Container capacities/buckets are read in O(1); only nested storage is summed.
+    size_t stringBytes = 0;
+    void accountFunction(size_t index) {
+        const auto& fn = functions[index];
+        stringBytes += profileStringBytes(fn.name) + profileStringBytes(fn.module);
+        if (const auto& entry = entrySymbols[index])
+            stringBytes += sizeof(std::string) + profileStringBytes(*entry);
+    }
+    void accountType(size_t index) { stringBytes += profileStringBytes(types[index]); }
 #if defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) && \
     (defined(__x86_64__) || defined(__aarch64__))
     // First mapped PT_LOAD address distinguishes concurrently retained guests.
     std::unordered_map<uintptr_t, ProfileElfImage> elfImages;
+    size_t elfBytes = 0;
+    void addElfImage(uintptr_t base, ProfileElfImage image) {
+        const auto [it, inserted] = elfImages.emplace(base, std::move(image));
+        if (inserted) elfBytes += profileElfStorageBytes(it->second);
+    }
 #endif
 #if defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))
     std::unordered_map<uintptr_t, ProfileMachImage> machImages;
@@ -155,6 +178,7 @@ struct ProfileSymbols {
 #if defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) && \
     (defined(__x86_64__) || defined(__aarch64__))
         elfImages.clear();
+        elfBytes = 0;
 #endif
 #if defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))
         machImages.clear();
@@ -175,6 +199,7 @@ struct ProfileSymbols {
         functions.push_back(std::move(row));
         try { entrySymbols.push_back(std::move(entry)); }
         catch (...) { functions.pop_back(); throw; }
+        accountFunction(index);
         lookups.emplace(lookup, index);
         return index;
     }
@@ -184,10 +209,14 @@ struct ProfileSymbols {
         if (auto it = typeLookups.find(ti); it != typeLookups.end()) return it->second;
         const size_t index = types.size();
         types.push_back(resolve(ti->name()));
+        accountType(index);
         typeLookups.emplace(ti, index);
         return index;
     }
 };
+size_t profileSymbolStorageBytes(const ProfileSymbols& symbols);
+// Reference traversal for storage-accounting regression tests.
+size_t recountProfileSymbolStorageBytes(const ProfileSymbols& symbols);
 
 #if defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) && \
     (defined(__x86_64__) || defined(__aarch64__))

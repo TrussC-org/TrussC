@@ -410,7 +410,9 @@ Caution: after start replaces a run, refresh the list before reusing an ID; an i
 
 Windows uses one NT state snapshot per tick before sequential captures; a state change or snapshot age can affect running attribution. Suspending audio or a lock-owning worker can delay output; real-device audio validation remains required. A failed Windows ResumeThread stops further capture and retains the existing possible teardown wait on a suspended allocator/loader-lock owner.
 
-Caution: macOS checks running state before suspension; Linux preads a retained task stat FD and accepts R (running/runnable). Both can race with a state change; these counts are not exact scheduled CPU time. Sleeping threads are skipped without a dropped record. A thread that exits between discovery passes can be missed.
+On macOS the sampler runs at the main thread’s QoS (user-interactive) because it suspends running threads; other platforms keep the default priority.
+
+Caution: macOS checks running state before suspension; Linux preads a retained task stat FD and accepts R (running/runnable). Both can race with a state change; these counts are not exact scheduled CPU time. Sleeping threads are skipped without a dropped record. Threads shorter than the ~100 ms discovery interval can be missed.
 ```cpp
 auto p = tc::getProfile(10);
 for (const auto& t : p.threads) if (!t.main) tc::logNotice("Running samples") << t.samples;

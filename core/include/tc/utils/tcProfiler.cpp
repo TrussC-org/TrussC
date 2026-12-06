@@ -18,6 +18,7 @@
 #include <tuple>
 #include <charconv>
 #include <cstring>
+#include <string_view>
 
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
@@ -47,7 +48,6 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <fstream>
-#include <sstream>
 #include <csignal>
 #include <dlfcn.h>
 #include <link.h>
@@ -1236,22 +1236,17 @@ bool captureLinux(LinuxProfileTarget& target, internal::RawProfileSample& raw,
     return true;
 }
 
-void collectLinuxProfileMappings(std::vector<internal::ProfileCodeRange>& mappings) {
+void collectLinuxProfileMappings(internal::ProfileLinuxMappings& mappings) {
+    // Read every discovery: procfs metadata does not track mmap/munmap changes.
     std::ifstream input("/proc/self/maps");
-    std::vector<internal::ProfileCodeRange> next;
-    std::string line;
-    while (std::getline(input, line)) {
-        std::istringstream row(line);
-        uintptr_t begin = 0, end = 0;
-        char dash = 0;
-        std::string permissions;
-        if (row >> std::hex >> begin >> dash >> end >> permissions && dash == '-' &&
-            !permissions.empty() && permissions[0] == 'r' && begin < end) next.push_back({begin, end});
-    }
-    mappings.swap(next);
+    std::string bytes;
+    char buffer[8192];
+    while (input.read(buffer, sizeof(buffer)) || input.gcount())
+        bytes.append(buffer, static_cast<size_t>(input.gcount()));
+    mappings.update(std::move(bytes));
 }
 void discoverLinuxProfileThreads(ProfilerState& state, std::vector<LinuxProfileTarget*>& threads,
-    uint64_t& nextIncarnation, std::vector<internal::ProfileCodeRange>& mappings) {
+    uint64_t& nextIncarnation, internal::ProfileLinuxMappings& mappings) {
     auto& capture = *linuxCapture;
     threads.clear();
     auto* previous = &capture.main;
@@ -1734,7 +1729,7 @@ void sampleMainThread(ProfilerState& state) {
     auto nextDiscovery = Clock::now();
 #elif TC_LINUX_PROFILER
     std::vector<LinuxProfileTarget*> linuxThreads;
-    std::vector<internal::ProfileCodeRange> mappings;
+    internal::ProfileLinuxMappings mappings;
     uint64_t nextIncarnation = 1;
     size_t rotation = 0;
     auto nextDiscovery = Clock::now();
@@ -1933,7 +1928,7 @@ void sampleMainThread(ProfilerState& state) {
         } else raw.dropped = true;
 #else
         if (!captureLinux(other ? *other : linuxCapture->main, raw, captureDeadline,
-            state.running, imageRanges, mappings)) state.running.store(false);
+            state.running, imageRanges, mappings.ranges)) state.running.store(false);
         // A retained stat descriptor alone is not an incarnation-liveness check.
         if (other && !linuxProfileTargetAlive(*other)) continue;
         resumed = !raw.dropped;
@@ -1982,9 +1977,12 @@ void sampleMainThread(ProfilerState& state) {
                     catch (...) { state.symbols.functions.pop_back(); throw; }
                     try { state.samplerFunctions.push_back(sharedIndex); }
                     catch (...) { state.symbols.entrySymbols.pop_back(); state.symbols.functions.pop_back(); throw; }
+                    state.symbols.accountFunction(sharedIndex);
                 }
-                while (state.symbols.types.size() < resolvedSymbols.types.size())
+                while (state.symbols.types.size() < resolvedSymbols.types.size()) {
                     state.symbols.types.push_back(resolvedSymbols.types[state.symbols.types.size()]);
+                    state.symbols.accountType(state.symbols.types.size() - 1);
+                }
                 sample.type = resolvedType;
                 sample.frames.reserve(raw.count);
                 for (size_t i = 0; i < raw.count; ++i) sample.frames.push_back(state.samplerFunctions[resolvedFrames[i]]);
@@ -2036,20 +2034,59 @@ void sampleMainThread(ProfilerState& state) {
 namespace internal {
 #if TC_LINUX_PROFILER
 bool profileLinuxThreadRunning(int fd) noexcept { return linuxProfileThreadRunning(fd); }
+bool ProfileLinuxMappings::update(std::string next) {
+    if (next == bytes) return false;
+    std::vector<ProfileCodeRange> parsed;
+    const auto whitespace = [](char c) {
+        return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\f' || c == '\v';
+    };
+    std::string_view remaining(next);
+    while (!remaining.empty()) {
+        const auto newline = remaining.find('\n');
+        auto line = remaining.substr(0, newline);
+        remaining.remove_prefix(newline == std::string_view::npos ? remaining.size() : newline + 1);
+        const auto skip = [&] { while (!line.empty() && whitespace(line.front())) line.remove_prefix(1); };
+        const auto hex = [&](uintptr_t& value) {
+            skip();
+            bool negative = false;
+            if (!line.empty() && (line.front() == '+' || line.front() == '-')) {
+                negative = line.front() == '-'; line.remove_prefix(1);
+            }
+            if (line.size() >= 2 && line[0] == '0' && (line[1] == 'x' || line[1] == 'X')) line.remove_prefix(2);
+            const auto result = std::from_chars(line.data(), line.data() + line.size(), value, 16);
+            if (result.ec != std::errc{}) return false;
+            line.remove_prefix(static_cast<size_t>(result.ptr - line.data()));
+            if (negative) value = uintptr_t{0} - value;
+            return true;
+        };
+        uintptr_t begin = 0, end = 0;
+        if (!hex(begin)) continue;
+        skip();
+        if (line.empty() || line.front() != '-') continue;
+        line.remove_prefix(1);
+        if (!hex(end)) continue;
+        skip();
+        if (!line.empty() && line.front() == 'r' && begin < end) parsed.push_back({begin, end});
+    }
+    // Capture copies these ranges into the target before publishing its request.
+    ranges.swap(parsed);
+    bytes.swap(next);
+    return true;
+}
 #endif
-namespace {
 size_t profileStringBytes(const std::string& text) {
     // Inline string storage is already included in its containing object.
     const auto data = reinterpret_cast<uintptr_t>(text.data());
     const auto object = reinterpret_cast<uintptr_t>(&text);
     return data >= object && data < object + sizeof(text) ? 0 : text.capacity() + 1;
 }
+namespace {
 template<class Map> size_t profileMapBytes(const Map& map) {
     // Values and bucket capacity; implementation-specific node/allocator overhead excluded.
     return map.size() * sizeof(typename Map::value_type) + map.bucket_count() * sizeof(void*);
 }
 }
-size_t profileSymbolStorageBytes(const ProfileSymbols& symbols) {
+size_t recountProfileSymbolStorageBytes(const ProfileSymbols& symbols) {
     size_t bytes = symbols.functions.capacity() * sizeof(ProfileFunction)
         + symbols.types.capacity() * sizeof(std::string)
         + profileMapBytes(symbols.lookups) + profileMapBytes(symbols.typeLookups);
@@ -2076,6 +2113,29 @@ size_t profileSymbolStorageBytes(const ProfileSymbols& symbols) {
         bytes += image.starts.capacity() * sizeof(uintptr_t);
 #endif
     return bytes;
+}
+#if TC_LINUX_PROFILER
+size_t profileElfStorageBytes(const ProfileElfImage& image) {
+    size_t bytes = image.symbols.capacity() * sizeof(ProfileElfSymbol)
+        + image.starts.capacity() * sizeof(uintptr_t)
+        + image.plt.capacity() * sizeof(ProfileElfPlt)
+        + image.pltNames.capacity() * sizeof(std::string);
+    for (const auto& name : image.pltNames) bytes += profileStringBytes(name);
+    for (const auto& plt : image.plt) bytes += plt.targets.capacity() * sizeof(size_t);
+    for (const auto& symbol : image.symbols) bytes += profileStringBytes(symbol.name);
+    return bytes;
+}
+#endif
+size_t profileSymbolStorageBytes(const ProfileSymbols& symbols) {
+#if TC_LINUX_PROFILER
+    return symbols.functions.capacity() * sizeof(ProfileFunction)
+        + symbols.types.capacity() * sizeof(std::string)
+        + symbols.entrySymbols.capacity() * sizeof(std::shared_ptr<const std::string>)
+        + profileMapBytes(symbols.lookups) + profileMapBytes(symbols.typeLookups)
+        + profileMapBytes(symbols.elfImages) + symbols.stringBytes + symbols.elfBytes;
+#else
+    return recountProfileSymbolStorageBytes(symbols);
+#endif
 }
 ProfileStats getProfileStats() {
     auto& state = profiler();
@@ -2143,6 +2203,7 @@ void appendProfileThreadSample(uint64_t thread, ProfileCapturedSample sample,
             state.symbols.functions.push_back(fn);
             try { state.symbols.entrySymbols.push_back(std::move(entry)); }
             catch (...) { state.symbols.functions.pop_back(); throw; }
+            state.symbols.accountFunction(index);
         } else index = static_cast<size_t>(found - state.symbols.functions.begin());
     }
     sample.id = 0; sample.type = ProfileSymbols::noType;
