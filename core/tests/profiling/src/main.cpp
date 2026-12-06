@@ -994,7 +994,7 @@ void threadSelection() {
     try { (void)getProfile(0, a); } catch (const std::invalid_argument&) { threw = true; }
     check(threw && isProfiling() && getProfile().threads.front().id > reused, "stale selection throws without stopping new run");
     stopProfiling();
-#if TC_TEST_MACH_PROFILER || TC_TEST_LINUX_PROFILER
+#if TC_TEST_MACH_PROFILER || TC_TEST_LINUX_PROFILER || TC_TEST_WIN_PROFILER
     const auto production = getProfile();
     check(production.threads.front().main && std::none_of(production.threads.begin(), production.threads.end(),
         [](const auto& t) { return t.name == "tc-profiler"; }), "production excludes sampler");

@@ -177,11 +177,12 @@ void profileThreadSelection() {
     check("MCP stale thread rejects stop and leaves new run active", stale["status"] == "error" && stale["running"] == true && isProfiling());
     stopProfiling();
     const auto main = read(json::object());
-#if (defined(__APPLE__) && TARGET_OS_OSX) || defined(__linux__)
+#if (defined(__APPLE__) && TARGET_OS_OSX) || defined(__linux__) || \
+    (defined(_WIN32) && defined(_MSC_VER) && defined(_M_X64) && !defined(_M_ARM64EC))
     check("MCP default read lists main first", !main["threads"].empty() && main["threads"][0]["main"] == true);
 #else
     check("MCP default read lists only main in production", main["threads"].size() == 1 && main["threads"][0]["main"] == true);
-    check("MCP Linux/Windows capture remains main only", response["threads"].size() == 3);
+    check("MCP capture remains main only without an all-thread sampler", response["threads"].size() == 3);
 #endif
     mcp::setToolLevel(previous);
 }
