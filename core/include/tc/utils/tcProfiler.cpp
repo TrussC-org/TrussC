@@ -20,7 +20,6 @@
 #include <tuple>
 #include <charconv>
 #include <cstring>
-#include <string_view>
 
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
@@ -51,6 +50,7 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <fstream>
+#include <sstream>
 #include <csignal>
 #include <dlfcn.h>
 #include <link.h>
@@ -1310,17 +1310,13 @@ void captureLinux(LinuxProfileTarget& target, internal::RawProfileSample& raw,
     return;
 }
 
-void collectLinuxProfileMappings(internal::ProfileLinuxMappings& mappings) {
-    // Read every discovery: procfs metadata does not track mmap/munmap changes.
+void collectLinuxProfileMappings(std::vector<internal::ProfileCodeRange>& mappings) {
     std::ifstream input("/proc/self/maps");
-    std::string bytes;
-    char buffer[8192];
-    while (input.read(buffer, sizeof(buffer)) || input.gcount())
-        bytes.append(buffer, static_cast<size_t>(input.gcount()));
-    mappings.update(std::move(bytes));
+    auto next = internal::parseLinuxProfileMappings(input);
+    mappings.swap(next);
 }
 void discoverLinuxProfileThreads(ProfilerState& state, std::vector<LinuxProfileTarget*>& threads,
-    uint64_t& nextIncarnation, internal::ProfileLinuxMappings& mappings) {
+    uint64_t& nextIncarnation, std::vector<internal::ProfileCodeRange>& mappings) {
     auto& capture = *linuxCapture;
     threads.clear();
     auto* previous = &capture.main;
@@ -1815,7 +1811,7 @@ void runProfileSampler(ProfilerState& state, const char*& stage) {
     auto nextDiscovery = Clock::now();
 #elif TC_LINUX_PROFILER
     std::vector<LinuxProfileTarget*> linuxThreads;
-    internal::ProfileLinuxMappings mappings;
+    std::vector<internal::ProfileCodeRange> mappings;
     uint64_t nextIncarnation = 1;
     size_t rotation = 0;
     auto nextDiscovery = Clock::now();
@@ -2032,7 +2028,7 @@ void runProfileSampler(ProfilerState& state, const char*& stage) {
         } else raw.dropped = true;
 #else
         captureLinux(other ? *other : linuxCapture->main, raw, captureDeadline,
-            state.running, imageRanges, mappings.ranges);
+            state.running, imageRanges, mappings);
         // A retained stat descriptor alone is not an incarnation-liveness check.
         if (other && !linuxProfileTargetAlive(*other)) continue;
         resumed = !raw.dropped;
@@ -2175,44 +2171,18 @@ bool ProfileLinuxCpuClock::advanced() noexcept {
     const bool success = clock_gettime(clockId, &value) == 0;
     return observe(success, static_cast<uint64_t>(value.tv_sec) * 1000000000 + value.tv_nsec);
 }
-bool ProfileLinuxMappings::update(std::string next) {
-    if (next == bytes) return false;
-    std::vector<ProfileCodeRange> parsed;
-    const auto whitespace = [](char c) {
-        return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\f' || c == '\v';
-    };
-    std::string_view remaining(next);
-    while (!remaining.empty()) {
-        const auto newline = remaining.find('\n');
-        auto line = remaining.substr(0, newline);
-        remaining.remove_prefix(newline == std::string_view::npos ? remaining.size() : newline + 1);
-        const auto skip = [&] { while (!line.empty() && whitespace(line.front())) line.remove_prefix(1); };
-        const auto hex = [&](uintptr_t& value) {
-            skip();
-            bool negative = false;
-            if (!line.empty() && (line.front() == '+' || line.front() == '-')) {
-                negative = line.front() == '-'; line.remove_prefix(1);
-            }
-            if (line.size() >= 2 && line[0] == '0' && (line[1] == 'x' || line[1] == 'X')) line.remove_prefix(2);
-            const auto result = std::from_chars(line.data(), line.data() + line.size(), value, 16);
-            if (result.ec != std::errc{}) return false;
-            line.remove_prefix(static_cast<size_t>(result.ptr - line.data()));
-            if (negative) value = uintptr_t{0} - value;
-            return true;
-        };
+std::vector<ProfileCodeRange> parseLinuxProfileMappings(std::istream& input) {
+    std::vector<ProfileCodeRange> next;
+    std::string line;
+    while (std::getline(input, line)) {
+        std::istringstream row(line);
         uintptr_t begin = 0, end = 0;
-        if (!hex(begin)) continue;
-        skip();
-        if (line.empty() || line.front() != '-') continue;
-        line.remove_prefix(1);
-        if (!hex(end)) continue;
-        skip();
-        if (!line.empty() && line.front() == 'r' && begin < end) parsed.push_back({begin, end});
+        char dash = 0;
+        std::string permissions;
+        if (row >> std::hex >> begin >> dash >> end >> permissions && dash == '-' &&
+            !permissions.empty() && permissions[0] == 'r' && begin < end) next.push_back({begin, end});
     }
-    // Capture copies these ranges into the target before publishing its request.
-    ranges.swap(parsed);
-    bytes.swap(next);
-    return true;
+    return next;
 }
 #endif
 size_t profileStringBytes(const std::string& text) {

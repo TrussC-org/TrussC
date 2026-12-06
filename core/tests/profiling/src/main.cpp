@@ -2053,44 +2053,36 @@ void elfPlt() {
 }
 
 void linuxMappingsAndStorage() {
-    const std::vector<std::string> lines{
-        "7f100000-7f101000 r-xp 00000000 08:01 123 /tmp/a file with spaces.so",
-        "7f102000-7f103000 rw-p 00001000 08:01 123 /tmp/a.so (deleted)",
-        "7ffe0000-7fff0000 rw-p 00000000 00:00 0 [stack]",
-        "7ffd0000-7ffe0000 r-xp 00000000 00:00 0 [vdso]",
-        "1000-2000 rw-p 00000000 00:00 0",
-        "2000-3000 ---p 00000000 00:00 0",
-        "3000-4000 r--p 0 00:00 0 /" + std::string(20000, 'x'),
-        "", "missing fields", "1000", "1000-", "1000-2000", "1000-2000   ",
-        "1000-2000 r", "1000-2000 r--p", "2000-1000 rw-p", "1000-1000 r",
-        "  0x1000 - 0X2000\tr--p", "+1000-+2000 r", "1000:2000 r",
-        "100000000000000000000000-2000 r", "1000-20000000000000000000000 r"
+    const std::string bytes =
+        "7f100000-7f101000 r-xp 00000000 08:01 123 /tmp/a file with spaces.so\n"
+        "7f102000-7f103000 rw-p 00001000 08:01 123 /tmp/a.so (deleted)\n"
+        "7ffe0000-7fff0000 rw-p 00000000 00:00 0 [stack]\n"
+        "7ffd0000-7ffe0000 r-xp 00000000 00:00 0 [vdso]\n"
+        "1000-2000 rw-p 00000000 00:00 0\n"
+        "2000-3000 ---p 00000000 00:00 0\n"
+        "3000-4000 r--p 0 00:00 0 /" + std::string(20000, 'x') + "\n"
+        "missing fields\n1000-\n1000-2000\n2000-1000 rw-p\n1000-1000 r\n"
+        "5000-6000 r--p 0 00:00 0 /last line without newline";
+    std::istringstream input(bytes);
+    auto ranges = parseLinuxProfileMappings(input);
+    const std::vector<ProfileCodeRange> expected{
+        {0x7f100000, 0x7f101000}, {0x7f102000, 0x7f103000},
+        {0x7ffe0000, 0x7fff0000}, {0x7ffd0000, 0x7ffe0000},
+        {0x1000, 0x2000}, {0x3000, 0x4000}, {0x5000, 0x6000}
     };
-    ProfileLinuxMappings cache;
-    for (const auto& line : lines) {
-        std::istringstream old(line);
-        uintptr_t begin = 0, end = 0;
-        char dash = 0;
-        std::string permissions;
-        const bool accepted = static_cast<bool>(old >> std::hex >> begin >> dash >> end >> permissions)
-            && dash == '-' && !permissions.empty() && permissions[0] == 'r' && begin < end;
-        cache.update(line);
-        check(cache.ranges.size() == (accepted ? 1u : 0u) && (!accepted ||
-            (cache.ranges[0].begin == begin && cache.ranges[0].end == end)),
-            "Linux maps handwritten parser agrees with the previous stream parser");
-    }
-    const std::string bytes = lines[0] + "\n" + lines[1] + "\n" + lines[5] + "\n" + lines[6];
-    check(cache.update(bytes) && cache.ranges.size() == 3, "maps parses complete buffers including final unterminated line");
-    const auto* parsed = cache.ranges.data();
-    const auto snapshot = cache.ranges; // Same ownership boundary as a capture request.
-    check(!cache.update(bytes) && parsed == cache.ranges.data(), "identical whole bytes reuse the parsed ranges");
-    auto changed = bytes;
-    changed[changed.find("r-xp")] = '-';
-    check(cache.update(changed) && cache.ranges.size() == 2 && snapshot.size() == 3 &&
-          snapshot[0].begin == 0x7f100000, "same-size changed bytes reparse without mutating a request snapshot");
-    changed += "\n";
-    check(cache.update(changed) && cache.ranges.size() == 2, "even changes outside parsed fields invalidate raw-byte reuse");
-    check(cache.update("") && cache.ranges.empty() && !cache.update(""), "empty reads clear ranges and are reusable");
+    check(ranges.size() == expected.size() &&
+        std::equal(ranges.begin(), ranges.end(), expected.begin(), expected.end(),
+            [](const auto& a, const auto& b) { return a.begin == b.begin && a.end == b.end; }),
+        "Linux stream maps parser handles spaces, deleted files, stack, vdso, anonymous, long and unterminated lines");
+    const auto snapshot = ranges; // Same ownership boundary as a capture request.
+    std::istringstream changed("9000-a000 rw-p 0 00:00 0");
+    ranges = parseLinuxProfileMappings(changed);
+    check(ranges.size() == 1 && ranges[0].begin == 0x9000 &&
+          snapshot.size() == expected.size() && snapshot[0].begin == 0x7f100000,
+        "fresh stream maps parse preserves a request-owned snapshot");
+    std::istringstream empty;
+    ranges = parseLinuxProfileMappings(empty);
+    check(ranges.empty(), "empty maps stream clears ranges");
 
     ProfileSymbols symbols;
     const auto exact = [&] {

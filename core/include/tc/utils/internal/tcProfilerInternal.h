@@ -11,6 +11,7 @@
 #include <limits>
 #include <memory>
 #include <span>
+#include <iosfwd>
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
 #endif
@@ -99,12 +100,8 @@ struct ProfileLinuxCpuClock {
     bool advanced() noexcept;
     bool observe(bool success, uint64_t value) noexcept;
 };
-// Returns true only when different raw contents required a new parse.
-struct ProfileLinuxMappings {
-    std::string bytes;
-    std::vector<ProfileCodeRange> ranges;
-    bool update(std::string next);
-};
+// Shared stream path for procfs collection and deterministic maps fixtures.
+std::vector<ProfileCodeRange> parseLinuxProfileMappings(std::istream& input);
 struct ProfileElfSymbol {
     uintptr_t start = 0, end = 0;
     std::string name;
