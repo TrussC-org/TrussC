@@ -1202,6 +1202,88 @@ void coreThreadNames() {
 #endif
 }
 
+#if TC_TEST_LINUX_PROFILER
+void throwSamplerDiscovery() { throw std::runtime_error("injected sampler discovery failure"); }
+void throwUnknownSamplerDiscovery() { throw 17; }
+void samplerExitDiagnostics() {
+    stopProfiling();
+    const auto previous = mcp::getToolLevel();
+    mcp::setToolLevel(mcp::ToolLevel::Control);
+    std::atomic<unsigned> warnings{0};
+    std::atomic<bool> hasReason{false}, reentrantSafe{false};
+    auto listener = getLogger().onLog.listen([&](LogEventArgs& e) {
+        if (e.level != LogLevel::Warning || e.message.find("sampler stopped during Linux thread discovery") == std::string::npos) return;
+        const bool reason = e.message.find("injected sampler discovery failure") != std::string::npos ||
+            e.message.find("unknown exception") != std::string::npos;
+        hasReason.store(reason);
+        // Application listeners can call profiler controls. They must not join
+        // the delivering sampler or recursively dispatch another diagnostic.
+        const bool stopped = !isProfiling();
+        stopProfiling(); resetProfiling();
+        reentrantSafe.store(stopped && !startProfiling());
+        warnings.fetch_add(1);
+    });
+    for (unsigned attempt = 0; attempt < 3; ++attempt) {
+        hasReason.store(false); reentrantSafe.store(false);
+        if (attempt != 1)
+            profileSamplerDiscoveryForTest.store(attempt == 2 ? throwUnknownSamplerDiscovery : throwSamplerDiscovery);
+        check(startProfiling(1000, 10), "exception fixture starts sampler");
+        if (attempt == 1) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            check(isProfiling(), "restart is running before periodic discovery injection");
+            profileSamplerDiscoveryForTest.store(throwSamplerDiscovery);
+        }
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        while (isProfiling() && std::chrono::steady_clock::now() < deadline) std::this_thread::yield();
+        check(!isProfiling(), "sampler exception clears isProfiling without stop");
+        const auto reply = Json::parse(mcp::internal::Server::instance().processMessage(
+            Json{{"jsonrpc", "2.0"}, {"id", "sampler-exit"}, {"method", "tools/call"},
+                {"params", {{"name", "tc_get_profile"}, {"arguments", {{"action", "read"}}}}}}.dump()));
+        const auto result = Json::parse(reply["result"]["content"][0]["text"].get<std::string>());
+        check(result["running"] == false, "MCP read reports sampler death without stop");
+        stopProfiling(); // Joins warning delivery before checking listener state.
+        check(warnings.load() == attempt + 1 && hasReason.load(), "sampler exit warning repeats with exception reason");
+        check(reentrantSafe.load(), "sampler exit listener can query and cannot reenter profiler controls");
+        profileSamplerDiscoveryForTest.store(nullptr);
+        check(startProfiling(1000, 10), "profiling restarts after sampler exception");
+        // Poll: initial discovery can take longer than one tick on a loaded machine.
+        const auto sampleDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        while (isProfiling() && getProfile().samples == 0 && std::chrono::steady_clock::now() < sampleDeadline)
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        check(isProfiling() && getProfile().samples > 0, "restarted sampler captures samples");
+        stopProfiling();
+    }
+    // Compare a real sampled Node across normal and exceptional stops. Its
+    // destructor must retire retained samples even after sampler failure.
+    for (const bool abnormal : {false, true}) {
+        auto node = std::make_unique<Node>();
+        const auto id = node->getInstanceId();
+        check(startProfiling(1000, 10), "retirement fixture starts sampler");
+        const auto alive = [&] {
+            const auto profile = getProfile();
+            return std::any_of(profile.nodes.begin(), profile.nodes.end(),
+                [&](const auto& row) { return row.id == id && row.alive; });
+        };
+        {
+            ProfileScope scope(id, &typeid(Node), ProfilePhase::Update);
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+            while (!alive() && std::chrono::steady_clock::now() < deadline) std::this_thread::yield();
+            check(alive(), "retirement fixture samples live Node before stop");
+            if (abnormal) {
+                profileSamplerDiscoveryForTest.store(throwSamplerDiscovery);
+                while (isProfiling() && std::chrono::steady_clock::now() < deadline) std::this_thread::yield();
+                check(!isProfiling(), "periodic discovery failure stops sampled Node session");
+            }
+        }
+        stopProfiling();
+        check(alive(), "stopped session retains live Node");
+        node.reset();
+        check(!alive(), "Node destruction retires samples after normal or abnormal stop");
+    }
+    mcp::setToolLevel(previous);
+}
+#endif
+
 void mcpTool() {
     const auto previous = mcp::getToolLevel();
     auto call = [](const Json& args) {
@@ -3293,7 +3375,7 @@ void windowsWireLogic() {
 TC_CORE_TEST_MAIN() {
 #if TC_TEST_LINUX_PROFILER
     if (std::getenv("TC_LINUX_TEARDOWN_ONLY")) linuxLateTeardown();
-    if (std::getenv("TC_LINUX_THREADS_ONLY")) { linuxOtherThreads(); linuxCaptureRetirement(); linuxCpuClockPrefilter(); linuxWaitAndStateCosts(); return failures ? 1 : 0; }
+    if (std::getenv("TC_LINUX_THREADS_ONLY")) { samplerExitDiagnostics(); linuxOtherThreads(); linuxCaptureRetirement(); linuxCpuClockPrefilter(); linuxWaitAndStateCosts(); return failures ? 1 : 0; }
 #endif
 #if TC_TEST_WIN_PROFILER
     if (std::getenv("TC_WIN_THREADS_ONLY")) { windowsOtherThreads(); return failures ? 1 : 0; }
@@ -3322,6 +3404,9 @@ TC_CORE_TEST_MAIN() {
     callEdges();
     callTrees();
     mcpTool();
+#if TC_TEST_LINUX_PROFILER
+    samplerExitDiagnostics();
+#endif
     threadSelection();
     coreThreadNames();
 #if defined(__linux__)

@@ -141,6 +141,9 @@ struct ProfileMachImage {
 extern std::atomic<void(*)()> profileMachBeforeResolveForTest;
 #endif
 
+// One-shot sampler discovery hook; runs outside suspend windows and the store lock.
+extern std::atomic<void(*)()> profileSamplerDiscoveryForTest;
+
 // Loader notifications never touch profiler state or initialize the sampler.
 void profileImagesChanged() noexcept;
 uint64_t profileImageEpoch() noexcept;
