@@ -71,6 +71,7 @@
 #endif
 #include <windows.h>
 #include <dbghelp.h>
+#include "internal/tcProfilerWinState.h"
 // Missing from some SDK headers.
 #ifndef SYMOPT_DISABLE_SYMSRV_AUTODETECTION
 #define SYMOPT_DISABLE_SYMSRV_AUTODETECTION 0x02000000
@@ -673,7 +674,7 @@ struct WinProfileCapture {
     // plus zeroed slack so a corrupt unwind cannot read past the allocation
     // (see winProfileCopySlack).
     std::vector<uint8_t> copy;
-    size_t copied = 0;
+    size_t copied = 0, requiredCopy = 0;
     uintptr_t rsp = 0;
     CONTEXT context{};
     bool resumeFailed = false;
@@ -1330,37 +1331,40 @@ internal::ProfileResolvedFunction resolveProfileFunction(uintptr_t lookup, inter
 #endif // TC_LINUX_PROFILER
 
 #if TC_WIN_PROFILER
-// Runs while the main thread is suspended: no heap, locks, logging, loader,
-// DbgHelp or Rtl unwind calls. Only register/TIB reads and a bounded memcpy.
-void captureWindowsSuspended(WinProfileCapture& capture, internal::RawProfileSample& raw) noexcept {
+// Runs under SEH with no destructors: a foreign TEB/stack can disappear on
+// exit. No heap, locks, logging, loader, DbgHelp or unwind-table lookup here.
+void captureWindowsSuspended(WinProfileCapture& capture, HANDLE thread, const NT_TIB* tib,
+    bool main, internal::RawProfileSample& raw) noexcept {
     capture.copied = 0;
     capture.context.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
-    // GetThreadContext also waits until the asynchronous suspension completes.
-    if (!GetThreadContext(capture.thread, &capture.context)) { raw.dropped = true; return; }
-    const uintptr_t rsp = capture.context.Rsp;
-    // StackLimit is the lowest committed page; everything from RSP up to the
-    // base is committed, so the guard page is never touched.
-    const auto limit = reinterpret_cast<uintptr_t>(
-        static_cast<void* const volatile&>(capture.tib->StackLimit));
-    if (rsp % sizeof(uintptr_t) || rsp < limit || rsp >= capture.stackBase ||
-        capture.copy.size() <= internal::winProfileCopySlack ||
-        capture.stackBase - rsp > capture.copy.size() - internal::winProfileCopySlack) {
-        raw.dropped = true; return;
-    }
-    const size_t bytes = capture.stackBase - rsp;
-    std::memcpy(capture.copy.data(), reinterpret_cast<const void*>(rsp), bytes);
-    capture.copied = bytes;
-    capture.rsp = rsp;
-    if (capture.context.Rip) raw.addresses[raw.count++] = capture.context.Rip;
-    const auto* scope = internal::currentProfileScope().load(std::memory_order_acquire);
-    if (!scope) scope = internal::profileAmbientSlot.load(std::memory_order_acquire);
-    if (scope && (scope == &internal::profileAmbientScope ||
-        internal::profileStackContains(reinterpret_cast<uintptr_t>(scope), sizeof(*scope), rsp, capture.stackBase))) {
-        raw.scoped = true;
-        raw.id = scope->instanceId;
-        raw.type = scope->type;
-        raw.phase = scope->phase;
-    }
+    // This also waits for the asynchronous suspension to complete.
+    if (!GetThreadContext(thread, &capture.context)) { raw.dropped = true; return; }
+    __try {
+        const uintptr_t rsp = capture.context.Rsp;
+        const auto base = reinterpret_cast<uintptr_t>(static_cast<void* const volatile&>(tib->StackBase));
+        const auto limit = reinterpret_cast<uintptr_t>(static_cast<void* const volatile&>(tib->StackLimit));
+        // StackLimit excludes the guard page; read both current TIB bounds.
+        const size_t bytes = internal::profile_win::copyBytes(rsp, limit, base);
+        if (!internal::profile_win::copyFits(bytes, capture.copy.size(), internal::winProfileCopySlack)) {
+            capture.requiredCopy = std::max(capture.requiredCopy,
+                internal::profile_win::copyCapacity(bytes, internal::winProfileCopySlack));
+            raw.dropped = true; return;
+        }
+        std::memcpy(capture.copy.data(), reinterpret_cast<const void*>(rsp), bytes);
+        capture.copied = bytes;
+        capture.rsp = rsp;
+        if (capture.context.Rip) raw.addresses[raw.count++] = capture.context.Rip;
+        if (!main) return; // Never borrow the main scope/ambient slot for workers.
+        const auto* scope = internal::currentProfileScope().load(std::memory_order_acquire);
+        if (!scope) scope = internal::profileAmbientSlot.load(std::memory_order_acquire);
+        if (scope && (scope == &internal::profileAmbientScope ||
+            internal::profileStackContains(reinterpret_cast<uintptr_t>(scope), sizeof(*scope), rsp, base))) {
+            raw.scoped = true;
+            raw.id = scope->instanceId;
+            raw.type = scope->type;
+            raw.phase = scope->phase;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { raw.dropped = true; }
 }
 
 std::string narrowProfileText(const wchar_t* text, size_t length) {
@@ -1369,6 +1373,146 @@ std::string narrowProfileText(const wchar_t* text, size_t length) {
     std::string out(bytes > 0 ? bytes : 0, '\0');
     if (bytes > 0) WideCharToMultiByte(CP_UTF8, 0, text, static_cast<int>(length), out.data(), bytes, nullptr, nullptr);
     return out;
+}
+
+// All NT entry points and private ABI types stay in this Windows-only adapter.
+// SystemProcessInformation x64 header/thread offsets live in the tested parser.
+struct WinProfileNt {
+    using SystemFn = LONG(NTAPI*)(ULONG, void*, ULONG, ULONG*);
+    using ThreadFn = LONG(NTAPI*)(HANDLE, ULONG, void*, ULONG, ULONG*);
+    using DescriptionFn = HRESULT(WINAPI*)(HANDLE, PWSTR*);
+    struct BasicThread { LONG status; void* teb; HANDLE process, thread; ULONG_PTR affinity; LONG priority, basePriority; };
+    static_assert(sizeof(BasicThread) == 48 && offsetof(BasicThread, teb) == 8);
+    SystemFn system = nullptr;
+    ThreadFn information = nullptr;
+    DescriptionFn description = nullptr;
+    std::vector<uint8_t> buffer;
+    internal::profile_win::ThreadLookup threadStates;
+    bool available = true;
+    WinProfileNt() {
+        const auto nt = GetModuleHandleW(L"ntdll.dll");
+        const auto kernel = GetModuleHandleW(L"kernel32.dll");
+        if (nt) {
+            system = reinterpret_cast<SystemFn>(GetProcAddress(nt, "NtQuerySystemInformation"));
+            information = reinterpret_cast<ThreadFn>(GetProcAddress(nt, "NtQueryInformationThread"));
+        }
+        if (kernel) description = reinterpret_cast<DescriptionFn>(GetProcAddress(kernel, "GetThreadDescription"));
+    }
+    void disable() {
+        if (available) logWarning("Profiler") << "Windows NT thread-state adapter unavailable; profiling main only";
+        available = false;
+    }
+    bool snapshot(std::span<const uint8_t>& rows) {
+        rows = {};
+        if (!available) return false;
+        if (!system || !information) { disable(); return false; }
+        if (buffer.empty()) buffer.resize(64 * 1024);
+        for (;;) {
+            ULONG used = 0;
+            const LONG status = system(5, buffer.data(), static_cast<ULONG>(buffer.size()), &used);
+            if (status == static_cast<LONG>(0xc0000004UL)) { // STATUS_INFO_LENGTH_MISMATCH
+                const size_t wanted = std::max(size_t(used), buffer.size() + buffer.size() / 2);
+                // Bound (NT API length): snapshot byte lengths must fit ULONG before resizing/casting.
+                if (wanted > std::numeric_limits<ULONG>::max()) { disable(); return false; }
+                buffer.resize(wanted); // Sampler only, outside suspension.
+                continue;
+            }
+            if (status < 0 || used > buffer.size() ||
+                !internal::profile_win::processThreads({buffer.data(), used}, GetCurrentProcessId(), rows)) {
+                disable(); return false;
+            }
+            threadStates.update(rows); // Decode/index once, outside every suspend window.
+            return true;
+        }
+    }
+    const NT_TIB* tib(HANDLE handle) const noexcept {
+        BasicThread basic{};
+        ULONG used = 0;
+        return information(handle, 0, &basic, sizeof(basic), &used) >= 0 && used >= sizeof(basic)
+            ? static_cast<const NT_TIB*>(basic.teb) : nullptr;
+    }
+    std::string name(HANDLE handle) const {
+        PWSTR text = nullptr;
+        if (!description || FAILED(description(handle, &text)) || !text) return {};
+        struct FreeText { PWSTR text; ~FreeText() { LocalFree(text); } } freeText{text};
+        return narrowProfileText(text, wcslen(text));
+    }
+};
+struct WinProfileThread {
+    HANDLE handle = nullptr;
+    const NT_TIB* tib = nullptr;
+    uint64_t native = 0, created = 0, incarnation = 0, id = 0;
+    WinProfileThread() = default;
+    WinProfileThread(const WinProfileThread&) = delete;
+    WinProfileThread& operator=(const WinProfileThread&) = delete;
+    WinProfileThread(WinProfileThread&& other) noexcept { swap(other); }
+    ~WinProfileThread() { if (handle) CloseHandle(handle); }
+    void swap(WinProfileThread& other) noexcept {
+        std::swap(handle, other.handle); std::swap(tib, other.tib);
+        std::swap(native, other.native); std::swap(created, other.created);
+        std::swap(incarnation, other.incarnation); std::swap(id, other.id);
+    }
+};
+// Foreign TEB metadata reads are guarded even outside suspension. A retained
+// handle pins the thread object, but does not keep an exited thread's TEB alive.
+size_t windowsStackReservation(const NT_TIB* tib) noexcept {
+    __try {
+        const auto base = reinterpret_cast<uintptr_t>(static_cast<void* const volatile&>(tib->StackBase));
+        const auto limit = static_cast<void* const volatile&>(tib->StackLimit);
+        MEMORY_BASIC_INFORMATION region{};
+        if (VirtualQuery(limit, &region, sizeof(region)) && region.AllocationBase &&
+            reinterpret_cast<uintptr_t>(region.AllocationBase) < base)
+            return internal::profile_win::copyCapacity(base - reinterpret_cast<uintptr_t>(region.AllocationBase),
+                internal::winProfileCopySlack);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return 0;
+}
+void discoverWindowsProfileThreads(ProfilerState& state, WinProfileNt& nt,
+    std::span<const uint8_t> rows, std::vector<WinProfileThread>& current, uint64_t& nextIncarnation) {
+    std::vector<WinProfileThread> next;
+    next.reserve(rows.size() / internal::profile_win::threadBytes);
+    size_t capacity = state.win.copy.size();
+    const DWORD sampler = GetCurrentThreadId(), main = GetThreadId(state.win.thread);
+    for (size_t i = 0; i < rows.size() / internal::profile_win::threadBytes; ++i) {
+        const auto identity = internal::profile_win::thread(rows, i);
+        // Bound (OpenThread identity): native IDs must fit the DWORD API argument.
+        if (identity.tid == sampler || identity.tid > MAXDWORD) continue;
+        if (identity.tid == main) {
+            auto name = nt.name(state.win.thread);
+            std::lock_guard lock(state.mutex);
+            state.mainThread.name = std::move(name);
+            continue;
+        }
+        WinProfileThread target;
+        const auto previous = std::find_if(current.begin(), current.end(), [&](const auto& old) {
+            return old.native == identity.tid && old.created == identity.created &&
+                WaitForSingleObject(old.handle, 0) == WAIT_TIMEOUT;
+        });
+        if (previous != current.end()) target.swap(*previous);
+        else {
+            target.handle = OpenThread(THREAD_QUERY_INFORMATION | THREAD_GET_CONTEXT |
+                THREAD_SUSPEND_RESUME | SYNCHRONIZE, FALSE, static_cast<DWORD>(identity.tid));
+            if (!target.handle) continue;
+            FILETIME created{}, exited{}, kernel{}, user{};
+            if (!GetThreadTimes(target.handle, &created, &exited, &kernel, &user) ||
+                ((uint64_t(created.dwHighDateTime) << 32) | created.dwLowDateTime) != identity.created ||
+                WaitForSingleObject(target.handle, 0) != WAIT_TIMEOUT) continue;
+            target.native = identity.tid; target.created = identity.created;
+            target.incarnation = nextIncarnation++;
+            target.tib = nt.tib(target.handle);
+            if (!target.tib) continue;
+        }
+        capacity = std::max(capacity, windowsStackReservation(target.tib));
+        target.id = internal::registerProfileThread(target.native, target.incarnation, nt.name(target.handle));
+        next.push_back(std::move(target));
+    }
+    if (capacity > state.win.copy.size()) state.win.copy.assign(capacity, 0); // Pre-touch before suspension.
+    current.swap(next); // Close old/exited handles outside suspension and store lock.
+}
+bool windowsProfileThreadRunning(const WinProfileThread& target,
+    const internal::profile_win::ThreadLookup& states) noexcept {
+    if (WaitForSingleObject(target.handle, 0) != WAIT_TIMEOUT) return false;
+    return states.running(target.native, target.created);
 }
 
 struct WinImageHeader { DWORD timestamp = 0, size = 0; bool valid = false; };
@@ -1563,7 +1707,7 @@ bool prepareWindowsCapture(WinProfileCapture& capture) {
     }
     if (!capture.stop) capture.stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     if (!capture.stop || !ResetEvent(capture.stop)) return fail("could not create the Windows profiler stop event");
-    capture.copied = 0;
+    capture.copied = capture.requiredCopy = 0;
     return true;
 }
 #endif
@@ -1602,6 +1746,11 @@ void sampleMainThread(ProfilerState& state) {
             std::chrono::duration<double>(internal::drawProfileInterval(randomState, baseSeconds)));
     };
 #if TC_WIN_PROFILER
+    WinProfileNt nt;
+    std::vector<WinProfileThread> winThreads;
+    uint64_t nextIncarnation = 1;
+    size_t rotation = 0;
+    auto nextDiscovery = Clock::now();
     // DbgHelp lives on this thread only; failure leaves module+offset names.
     if (!initializeWindowsSymbols(state.dbghelp))
         logWarning("Profiler") << "DbgHelp unavailable; Windows profile uses module offsets";
@@ -1651,6 +1800,13 @@ void sampleMainThread(ProfilerState& state) {
     try { discoverLinuxProfileThreads(state, linuxThreads, nextIncarnation, mappings); }
     catch (...) { state.running.store(false); return; }
     nextDiscovery = Clock::now() + std::chrono::milliseconds(100);
+#endif
+#if TC_WIN_PROFILER
+    try {
+        std::span<const uint8_t> rows;
+        if (nt.snapshot(rows)) discoverWindowsProfileThreads(state, nt, rows, winThreads, nextIncarnation);
+        nextDiscovery = Clock::now() + std::chrono::milliseconds(100);
+    } catch (...) { state.running.store(false); return; }
 #endif
     auto deadline = Clock::now() + interval();
     while (state.running.load()) {
@@ -1707,6 +1863,26 @@ void sampleMainThread(ProfilerState& state) {
         if (other && !linuxProfileThreadRunning(other->stat)) continue;
         const uint64_t selectedThread = other ? other->id : 0;
 #endif
+#if TC_WIN_PROFILER
+        std::span<const uint8_t> threadStates;
+        try {
+            // Exactly one process-state snapshot per shared tick. Discovery uses
+            // the same snapshot whenever its 100 ms refresh is due.
+            if (nt.snapshot(threadStates) && Clock::now() >= nextDiscovery) {
+                discoverWindowsProfileThreads(state, nt, threadStates, winThreads, nextIncarnation);
+                nextDiscovery = Clock::now() + std::chrono::milliseconds(100);
+            }
+            if (state.win.requiredCopy > state.win.copy.size())
+                state.win.copy.assign(state.win.requiredCopy, 0);
+        } catch (...) { state.running.store(false); break; }
+        const size_t others = nt.available ? winThreads.size() : 0;
+        if (others) rotation %= others;
+        for (size_t captureIndex = 0; captureIndex <= others && state.running.load(); ++captureIndex) {
+        const auto* other = captureIndex ? &winThreads[(rotation + captureIndex - 1) % others] : nullptr;
+        if (other && !windowsProfileThreadRunning(*other, nt.threadStates)) continue;
+        const uint64_t selectedThread = other ? other->id : 0;
+        const HANDLE target = other ? other->handle : state.win.thread;
+#endif
         internal::ProfileCapturedSample sample;
         sample.time = profileNow();
         internal::RawProfileSample raw; // Initialized before suspension, no dynamic storage.
@@ -1732,9 +1908,9 @@ void sampleMainThread(ProfilerState& state) {
         } else raw.dropped = true;
 #elif TC_WIN_PROFILER
         auto& capture = state.win;
-        if (SuspendThread(capture.thread) != static_cast<DWORD>(-1)) {
-            captureWindowsSuspended(capture, raw);
-            if (ResumeThread(capture.thread) == static_cast<DWORD>(-1)) {
+        if (SuspendThread(target) != static_cast<DWORD>(-1)) {
+            captureWindowsSuspended(capture, target, other ? other->tib : capture.tib, !other, raw);
+            if (ResumeThread(target) == static_cast<DWORD>(-1)) {
                 // The target may still own allocator/loader/store locks: no
                 // symbolization, store lock or logging here; DbgHelp cleanup is skipped.
                 // Local cache destruction still frees heap memory and can block
@@ -1808,7 +1984,7 @@ void sampleMainThread(ProfilerState& state) {
                 sample.frames.reserve(raw.count);
                 for (size_t i = 0; i < raw.count; ++i) sample.frames.push_back(state.samplerFunctions[resolvedFrames[i]]);
                 internal::dropProfileLinkRegister(sample, raw, state.symbols);
-#if TC_MACH_PROFILER || TC_LINUX_PROFILER
+#if TC_MACH_PROFILER || TC_LINUX_PROFILER || TC_WIN_PROFILER
                 auto& row = selectedThread ? state.threads.at(selectedThread) : state.mainThread;
                 if (selectedThread) {
                     sample.id = 0; sample.type = internal::ProfileSymbols::noType;
@@ -1828,7 +2004,7 @@ void sampleMainThread(ProfilerState& state) {
                 std::lock_guard lock(state.mutex);
                 state.expireSamples(profileNow() - state.window);
                 if (missed.time >= state.started) {
-#if TC_MACH_PROFILER || TC_LINUX_PROFILER
+#if TC_MACH_PROFILER || TC_LINUX_PROFILER || TC_WIN_PROFILER
                     auto& row = selectedThread ? state.threads.at(selectedThread) : state.mainThread;
                     row.samples.push_back(std::move(missed));
 #else
@@ -1837,7 +2013,7 @@ void sampleMainThread(ProfilerState& state) {
                 }
             } catch (...) {} // Even the failure record can run out of memory.
         }
-#if TC_MACH_PROFILER || TC_LINUX_PROFILER
+#if TC_MACH_PROFILER || TC_LINUX_PROFILER || TC_WIN_PROFILER
         }
         if (others) rotation = (rotation + 1) % others;
 #endif
@@ -2070,7 +2246,7 @@ void stopProfiling() {
 #endif
 #if TC_WIN_PROFILER
     if (state.win.resumeFailed)
-        logWarning("Profiler") << "Windows profiler stopped: could not resume the main thread";
+        logWarning("Profiler") << "Windows profiler stopped: could not resume a target thread";
 #endif
     std::lock_guard lock(state.mutex);
     state.stoppedLiveIds.clear();

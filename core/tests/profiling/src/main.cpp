@@ -1,5 +1,6 @@
 #include <TrussC.h>
 #include "tc/utils/internal/tcProfilerInternal.h"
+#include "tc/utils/internal/tcProfilerWinState.h"
 #include "../../common/tcCoreTest.h"
 #include <cstdio>
 #include <cmath>
@@ -2744,6 +2745,82 @@ template<class Work> Profile sampleWhile(Work&& work, const std::function<bool(c
     (void)value;
     return profile;
 }
+std::atomic<uint64_t> winSpinResult{0};
+__declspec(noinline) void tcProfilerWinOtherSpin(const std::atomic<bool>& stop) {
+    uint64_t value = 1;
+    while (!stop.load(std::memory_order_relaxed)) value = tcProfilerWinChainA(value);
+    winSpinResult.store(value, std::memory_order_relaxed);
+}
+void windowsOtherThreads() {
+    std::atomic<bool> quit{false};
+    std::promise<void> spinningReady, sleepingReady;
+    std::mutex sleepMutex;
+    std::condition_variable sleepWake;
+    std::thread spinner([&] {
+        setCurrentThreadName("prof-spin");
+        spinningReady.set_value();
+        tcProfilerWinOtherSpin(quit);
+    });
+    std::thread sleeper([&] {
+        setCurrentThreadName("prof-sleep");
+        std::unique_lock lock(sleepMutex);
+        sleepingReady.set_value();
+        sleepWake.wait(lock, [&] { return quit.load(); });
+    });
+    spinningReady.get_future().wait();
+    sleepingReady.get_future().wait();
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    check(startProfiling(1000, 10), "Windows all-thread capture starts");
+    {
+        ProfileScope mainScope(123, &typeid(DispatchChild), ProfilePhase::Update);
+        for (int i = 0; i < 10; ++i) eventBusy();
+    }
+    stopProfiling();
+    const auto main = getProfile();
+    const auto spin = std::find_if(main.threads.begin(), main.threads.end(), [](const auto& t) { return t.name == "prof-spin"; });
+    const auto sleep = std::find_if(main.threads.begin(), main.threads.end(), [](const auto& t) { return t.name == "prof-sleep"; });
+    check(spin != main.threads.end() && sleep != main.threads.end(), "Windows discovery lists named busy and sleeping threads");
+    if (spin != main.threads.end() && sleep != main.threads.end()) {
+        const auto worker = getProfile(0, spin->id);
+        check(spin->samples > 20 && worker.samples == spin->samples &&
+            findFunction(worker, reinterpret_cast<const void*>(&tcProfilerWinOtherSpin)), "Windows spinning worker has samples and its own functions");
+        check(sleep->samples <= 2 && getProfile(0, sleep->id).dropped == 0,
+            "Windows sleeping worker has approximately zero samples and no drops");
+        check(worker.nodes.empty() && worker.classes.empty() && worker.edges.empty() &&
+            worker.unattributed == worker.samples && profileToJson(worker, true, 1000).dump().find("\"byPhase\":") == std::string::npos,
+            "Windows worker never inherits main Node or phase attribution");
+        std::printf("WIN_THREADS spin=%llu sleep=%llu threads=%zu\n",
+            static_cast<unsigned long long>(spin->samples), static_cast<unsigned long long>(sleep->samples), main.threads.size());
+    }
+    check(main.samples > 20 && !main.nodes.empty() &&
+        profileToJson(main, true, 1000) == profileToJson(getProfile(0, main.threads.front().id), true, 1000) &&
+        std::none_of(main.functions.begin(), main.functions.end(), [](const auto& f) {
+            return f.address == reinterpret_cast<uintptr_t>(&tcProfilerWinOtherSpin);
+        }), "Windows main keeps implicit/explicit output and its scoped functions");
+    check(std::none_of(main.threads.begin(), main.threads.end(), [](const auto& t) { return t.name == "tc-profiler"; }),
+        "Windows sampler is excluded");
+    { std::lock_guard lock(sleepMutex); quit.store(true); }
+    sleepWake.notify_all();
+    spinner.join(); sleeper.join();
+
+    check(startProfiling(1000, 10), "Windows churn capture starts");
+    std::set<uint64_t> ids;
+    for (int i = 0; i < 4; ++i) {
+        std::thread worker([] {
+            setCurrentThreadName("prof-churn");
+            std::this_thread::sleep_for(std::chrono::milliseconds(250));
+        });
+        for (int j = 0; j < 3; ++j) eventBusy();
+        worker.join();
+        const auto snapshot = getProfile();
+        for (const auto& t : snapshot.threads) if (t.name == "prof-churn") ids.insert(t.id);
+    }
+    stopProfiling();
+    const auto churn = getProfile();
+    check(ids.size() == 4, "Windows churn creates a distinct profiler identity for every incarnation");
+    for (const auto id : ids) check(getProfile(0, id).threads.size() == churn.threads.size(),
+        "Windows exited thread rows remain selectable");
+}
 void windowsCapture() {
     // Deterministic unwinder check on the current thread, independent of timing.
     {
@@ -2948,11 +3025,76 @@ void machResolution() {
 #endif
 } // namespace
 
+void windowsWireLogic() {
+    using namespace trussc::internal::profile_win;
+    std::vector<uint8_t> wire(processHeaderBytes * 2 + threadBytes * 3);
+    const auto put = [&](size_t offset, auto value) { std::memcpy(wire.data() + offset, &value, sizeof(value)); };
+    put(0, uint32_t(processHeaderBytes)); put(80, uint64_t(7));
+    const size_t process = processHeaderBytes;
+    put(process + 4, uint32_t(3)); put(process + 80, uint64_t(42));
+    for (size_t i = 0; i < 3; ++i) {
+        const size_t row = process * 2 + i * threadBytes;
+        put(row + 16, uint64_t(900 + i)); put(row + 48, uint64_t(100 + i));
+        put(row + 68, uint32_t(i + 1));
+    }
+    std::span<const uint8_t> rows;
+    check(processThreads(wire, 42, rows) && rows.size() == 3 * threadBytes &&
+        thread(rows, 1).tid == 101 && thread(rows, 1).created == 901 &&
+        running(thread(rows, 0).state) && running(thread(rows, 1).state) && !running(thread(rows, 2).state),
+        "Windows NT x64 parser selects the process and Ready/Running identities");
+    check(!processThreads(wire, 999, rows) && rows.empty(), "Windows NT absent process has no stale rows");
+    for (size_t size = 0; size < wire.size(); ++size)
+        check(!processThreads({wire.data(), size}, 42, rows), "Windows NT rejects every truncated header/thread array");
+    put(0, uint32_t(8)); check(!processThreads(wire, 42, rows), "Windows NT rejects short next offsets");
+    put(0, uint32_t(wire.size() + 8)); check(!processThreads(wire, 42, rows), "Windows NT rejects out-of-buffer offsets");
+    put(0, uint32_t(processHeaderBytes + 1)); check(!processThreads(wire, 42, rows), "Windows NT rejects unaligned records");
+    put(0, uint32_t(processHeaderBytes)); put(process + 4, UINT32_MAX);
+    check(!processThreads(wire, 42, rows), "Windows NT rejects oversized thread counts");
+    // Reverse native-ID order exercises sorting; mixed states exercise every lookup.
+    constexpr size_t population = 4096;
+    std::vector<uint8_t> many(population * threadBytes);
+    const auto setRow = [&](size_t i, uint64_t tid, uint64_t created, uint32_t state) {
+        auto* row = many.data() + i * threadBytes;
+        std::memcpy(row + 48, &tid, sizeof(tid));
+        std::memcpy(row + 16, &created, sizeof(created));
+        std::memcpy(row + 68, &state, sizeof(state));
+    };
+    for (size_t i = 0; i < population; ++i)
+        setRow(i, population - i, 900 + i, uint32_t(i % 6));
+    ThreadLookup lookup;
+    lookup.update(many);
+    bool matches = true;
+    for (size_t i = 0; i < population; ++i) {
+        matches &= lookup.running(population - i, 900 + i) == running(uint32_t(i % 6));
+        matches &= !lookup.running(population - i, 900 + population + i);
+    }
+    check(matches && !lookup.running(0, 900) && !lookup.running(population + 1, 900),
+        "Windows lookup finds all 4096 unsorted identities with Ready/Running policy and rejects absent identities");
+    // Rebuild the next tick with a reused TID: old creation time must not qualify.
+    setRow(1, population - 1, 90000, 2);
+    lookup.update(many);
+    check(!lookup.running(population - 1, 901) && lookup.running(population - 1, 90000),
+        "Windows lookup rejects a reused TID's old creation time after snapshot refresh");
+    lookup.update({});
+    check(!lookup.running(population - 1, 90000), "Windows empty snapshot clears previous lookup entries");
+    check(copyBytes(0x1800, 0x1000, 0x2000) == 0x800 && !copyBytes(0x1801, 0x1000, 0x2000) &&
+        !copyBytes(0x800, 0x1000, 0x2000) && !copyBytes(0x2000, 0x1000, 0x2000) &&
+        !copyBytes(0x2000, 0x3000, 0x1000), "Windows copy bounds reject guard, misalignment and invalid ranges");
+    check(copyFits(4096, 8192, 4096) && !copyFits(4097, 8192, 4096) &&
+        !copyFits(0, 8192, 4096) && !copyFits(1, 4096, 4096) && !copyFits(1, 0, 4096) &&
+        copyCapacity(4096, 4096) == 8192 && !copyCapacity(SIZE_MAX, 4096) && !copyCapacity(0, 4096),
+        "Windows copy capacity includes slack without overflow and drops insufficient copies");
+}
+
 TC_CORE_TEST_MAIN() {
 #if TC_TEST_LINUX_PROFILER
     if (std::getenv("TC_LINUX_TEARDOWN_ONLY")) linuxLateTeardown();
     if (std::getenv("TC_LINUX_THREADS_ONLY")) { linuxOtherThreads(); linuxCaptureRetirement(); linuxWaitAndStateCosts(); return failures ? 1 : 0; }
 #endif
+#if TC_TEST_WIN_PROFILER
+    if (std::getenv("TC_WIN_THREADS_ONLY")) { windowsOtherThreads(); return failures ? 1 : 0; }
+#endif
+    windowsWireLogic();
 #if TC_TEST_MACH_PROFILER
     if (std::getenv("TC_MACH_THREADS_ONLY")) { machOtherThreads(); return failures ? 1 : 0; }
 #endif
@@ -3010,6 +3152,7 @@ TC_CORE_TEST_MAIN() {
 #endif
 #if TC_TEST_WIN_PROFILER
     windowsCapture();
+    windowsOtherThreads();
 #endif
 #if TC_TEST_MACH_PROFILER
     machResolution();
