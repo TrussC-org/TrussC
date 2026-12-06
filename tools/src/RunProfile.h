@@ -24,6 +24,8 @@ struct ProfileThread {
     std::string id, name, entry;
     double samples = 0;
     bool main = false;
+    std::optional<double> cpuSeconds;  // OS-measured CPU time in the window (a lower bound once exited)
+    std::optional<bool> alive;         // false: exited
 };
 std::string profileThreadLabel(const ProfileThread& thread);
 // The user's callable inside a std::thread start trampoline (inlined there in optimized builds), or nullopt.

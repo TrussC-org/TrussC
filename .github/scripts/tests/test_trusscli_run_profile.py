@@ -40,7 +40,7 @@ int main() {
     assert(profileThreadLabel(threadProfile.threads[2]) == "(unnamed) oscLoop");
 #endif
     assert(profileThreadLabel(threadProfile.threads[3]) == "(unnamed) #4");
-    assert(profileThreadLabel({"5", "", "ns::X::operator()(int)", 1, false}) == "(unnamed) ns::X::operator()");
+    assert(profileThreadLabel({"5", "", "ns::X::operator()(int)", 1, false, std::nullopt, std::nullopt}) == "(unnamed) ns::X::operator()");
     assert(parseProfile(Json::object()).threads.empty());
     assert(parseProfile(Json{{"threads", nullptr}}).threads.empty());
     assert(parseAtosSymbol("Foo::bar(int) (in App) (foo.cpp:42)") == "Foo::bar(int)");
@@ -257,6 +257,10 @@ int main() {
     assert(profileSource(lambda, "HubWin") == ProfileSource::trussc);
     auto crt = ownCodeTree(prepareCallTree({frame("__scrt_common_main_seh", 10, 0, {frame("invoke_main", 10, 0, {frame("tcApp::update()", 10, 10, {}, "HubWin.exe")}, "HubWin.exe")}, "HubWin.exe")}), "HubWin");
     assert(crt.size() == 1 && crt[0].name == "tcApp::update()");
+    // cpuSeconds / alive per thread (absent on older cores).
+    auto cpu = parseProfile(Json::parse(R"json({"threads":[{"id":"1","name":"","entry":"","samples":5,"main":true,"cpuSeconds":0.2,"alive":true},
+        {"id":"2","name":"w","entry":"","samples":1,"main":false,"cpuSeconds":0.05,"alive":false},{"id":"3","name":"x","entry":"","samples":1,"main":false}]})json"));
+    assert(cpu.threads.size() == 3 && cpu.threads[0].cpuSeconds == 0.2 && cpu.threads[1].alive == false && !cpu.threads[2].cpuSeconds && !cpu.threads[2].alive);
     // std::thread trampolines: the user's callable is read from the template arguments (it was inlined there).
     assert(threadCallable("void* std::__1::__thread_proxy[abi:ne220106]<std::__1::tuple<std::__1::unique_ptr<std::__1::__thread_struct, std::__1::default_delete<std::__1::__thread_struct>>, tcApp::setup()::$_0>>(void*)") == std::string("tcApp::setup()::$_0"));
     assert(threadCallable("std::thread::_State_impl<std::thread::_Invoker<std::tuple<Worker::run()::{lambda()#1}>>>::_M_run()") == std::string("Worker::run()::{lambda()#1}"));
@@ -264,7 +268,7 @@ int main() {
     assert(!threadCallable("void* std::__1::__thread_proxy[abi:ne220106]<std::__1::tuple<std::__1::unique_ptr<std::__1::__thread_struct, std::__1::default_delete<std::__1::__thread_struct>>, trussc::Thread::start()::$_0>>(void*)"));
     assert(!threadCallable("tcApp::update()"));
     assert(threadCallableLabel("tcApp::setup()::$_0") == "tcApp::setup lambda");
-    ProfileThread unnamedLambda{"7", "", "void* std::__1::__thread_proxy[abi:ne220106]<std::__1::tuple<std::__1::unique_ptr<std::__1::__thread_struct, std::__1::default_delete<std::__1::__thread_struct>>, tcApp::setup()::$_0>>(void*)", 3, false};
+    ProfileThread unnamedLambda{"7", "", "void* std::__1::__thread_proxy[abi:ne220106]<std::__1::tuple<std::__1::unique_ptr<std::__1::__thread_struct, std::__1::default_delete<std::__1::__thread_struct>>, tcApp::setup()::$_0>>(void*)", 3, false, std::nullopt, std::nullopt};
     assert(profileThreadLabel(unnamedLambda) == "(unnamed) tcApp::setup lambda");
     auto proxied = ownCodeTree(prepareCallTree({frame(unnamedLambda.entry, 10, 2, {frame("std::sin", 8, 8, {}, "App")}, "App")}), "App");
     assert(proxied.size() == 1 && proxied[0].name == "tcApp::setup()::$_0" && proxied[0].self == 10);

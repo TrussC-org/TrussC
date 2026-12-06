@@ -166,6 +166,8 @@ inline const char* text(const std::string& id) {
         {"profiler.stopped_unexpectedly", "The profiler stopped; see CONSOLE"},
         {"profiler.quiet_threads", "+%d quiet threads"},
         {"profiler.thread_share_tip", "Share of one CPU core"},
+        {"profiler.thread_cpu", "CPU: %.1f%% of one core"},
+        {"profiler.thread_exited", "%d exited (their CPU time may read a little low)"},
         {"profiler.hot_reload_o0", "Hot reload: your code runs unoptimized"},
         {"profiler.hot_reload_o0_tip", "Hot reload builds your code without optimization so it reloads fast. Profile a normal build (no TC_HOT_RELOAD) for real numbers."},
         {"profiler.gpu_row", "(present)"},

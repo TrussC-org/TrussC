@@ -579,7 +579,11 @@ ProfileView parseProfile(const Json& json, int topN) {
             if (threadId.empty() || threadId.find_first_not_of("0123456789") != std::string::npos ||
                 !value.contains("name") || !value["name"].is_string() ||
                 !value.contains("entry") || !value["entry"].is_string() || !samples || !main) continue;
-            result.threads.push_back({threadId, string(value, "name"), demangled(string(value, "entry")), *samples, *main});
+            ProfileThread thread{threadId, string(value, "name"), demangled(string(value, "entry")), *samples, *main, std::nullopt, std::nullopt};
+            thread.cpuSeconds = number(value, "cpuSeconds");
+            if (thread.cpuSeconds && *thread.cpuSeconds < 0) thread.cpuSeconds.reset();
+            thread.alive = boolean(value, "alive");
+            result.threads.push_back(std::move(thread));
         }
     }
     result.functions = list(json, "functions");
