@@ -66,6 +66,8 @@ namespace trussc::internal { bool checkGuestProfileScope(const ProfileScope*); }
 
 #if (defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) && (defined(__aarch64__) || defined(__x86_64__)))
 #define TC_TEST_LINUX_PROFILER 1
+#include <sys/resource.h>
+#include <sched.h>
 #include <cerrno>
 #include <cstring>
 #include <dlfcn.h>
@@ -2720,6 +2722,116 @@ void linuxLateTeardown() {
     std::exit(failures ? 1 : 0); // Runs ProfilerState destructor before delivery callback.
 }
 
+void linuxCpuClockPrefilter() {
+    ProfileLinuxCpuClock clock;
+    check(!clock.advanced(), "unbound Linux CPU clock never reads a numeric tid");
+    clock.bind(static_cast<int>(syscall(SYS_gettid)));
+    check(clock.observe(true, 0), "first CPU clock observation always reaches stat, including zero");
+    check(!clock.observe(true, 0), "unchanged CPU clock skips stat");
+    check(clock.observe(true, 1), "CPU clock advance reaches stat");
+    check(clock.observe(false, 0) && clock.previous == 1, "CPU clock error reaches stat and preserves last successful value");
+    check(!clock.observe(true, 1), "unchanged clock after an error still skips stat");
+    clock.retire();
+    check(!clock.advanced() && !clock.active && !clock.observed, "retired incarnation disables clock reads and its baseline");
+    clock.bind(static_cast<int>(syscall(SYS_gettid)));
+    check(clock.observe(true, 1), "a new incarnation always starts without the old clock baseline");
+
+    cpu_set_t allowed;
+    const bool affinity = sched_getaffinity(0, sizeof(allowed), &allowed) == 0;
+    int cpu = -1;
+    if (affinity) for (int i = 0; i < CPU_SETSIZE; ++i) if (CPU_ISSET(i, &allowed)) { cpu = i; break; }
+    if (cpu < 0) { std::puts("LINUX_STARVED unavailable: affinity query failed"); return; }
+    std::atomic<bool> done{false};
+    std::atomic<int> ready{0};
+    std::atomic<pid_t> lowTid{0};
+    std::atomic<bool> feasible{true};
+    std::atomic<int> normalNice{0}, lowNice{0};
+    const auto spin = [&](bool low) {
+        setCurrentThreadName(low ? "prof-low-nice" : "prof-normal");
+        cpu_set_t set; CPU_ZERO(&set); CPU_SET(cpu, &set);
+        if (sched_setaffinity(0, sizeof(set), &set) != 0 ||
+            (low && setpriority(PRIO_PROCESS, 0, 19) != 0)) feasible.store(false);
+        errno = 0;
+        const int effectiveNice = getpriority(PRIO_PROCESS, 0);
+        if (errno != 0) feasible.store(false);
+        (low ? lowNice : normalNice).store(effectiveNice);
+        if (low) lowTid.store(static_cast<pid_t>(syscall(SYS_gettid)));
+        ready.fetch_add(1);
+        while (!done.load()) tcProfilerLinuxWorker(3);
+    };
+    std::mutex idleMutex;
+    std::condition_variable idleWake;
+    std::thread idle([&] {
+        setCurrentThreadName("prof-clock-idle");
+        std::unique_lock lock(idleMutex);
+        ready.fetch_add(1);
+        idleWake.wait(lock, [&] { return done.load(); });
+    });
+    std::thread normal(spin, false), low(spin, true);
+    while (ready.load() != 3) std::this_thread::yield();
+    const bool priorityDifference = lowNice.load() > normalNice.load();
+    const int directory = open(("/proc/self/task/" + std::to_string(lowTid.load())).c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    const int stat = openat(directory, "stat", O_RDONLY | O_CLOEXEC);
+    check(directory >= 0 && stat >= 0, "retain starved worker task before binding its CPU clock");
+    ProfileLinuxCpuClock starved;
+    if (stat >= 0) starved.bind(lowTid.load());
+    check(startProfiling(1000, 10), "CPU clock starvation session starts");
+    size_t skippedR = 0, ran = 0;
+    auto next = std::chrono::steady_clock::now();
+    for (int i = 0; i < 1000; ++i) {
+        next += std::chrono::milliseconds(1);
+        std::this_thread::sleep_until(next);
+        const bool advanced = starved.advanced();
+        const bool running = profileLinuxThreadRunning(stat);
+        skippedR += !advanced && running;
+        ran += advanced;
+    }
+    stopProfiling();
+    uint64_t normalSamples = 0, lowSamples = 0;
+    ProfileLinuxStatReads idleReads, lowReads;
+    const auto stats = getProfileStats();
+    for (const auto& t : getProfile().threads) {
+        if (t.name == "prof-normal") normalSamples = t.samples;
+        const auto reads = stats.linuxStatReads.find(t.id);
+        if (t.name == "prof-low-nice") {
+            lowSamples = t.samples;
+            if (reads != stats.linuxStatReads.end()) lowReads = reads->second;
+        }
+        if (t.name == "prof-clock-idle" && reads != stats.linuxStatReads.end()) idleReads = reads->second;
+    }
+    check(idleReads.skipped > 100 && idleReads.performed > 0,
+        "production CPU-clock prefilter skips idle thread stat reads");
+    if (feasible.load() && priorityDifference) {
+        check(skippedR > 100 && ran > 0, "runnable starved thread is skipped until it actually runs");
+        check(lowReads.skipped > 100 && lowReads.performed > 0,
+            "production CPU-clock prefilter skips starved runnable thread stat reads");
+        check(normalSamples > 10 && lowSamples < normalSamples / 4,
+            "Linux non-main samples exclude runnable CPU-wait time under starvation");
+    } else if (!feasible.load()) std::puts("LINUX_STARVED unavailable: affinity/setpriority/getpriority failed; starvation assertions skipped");
+    else std::printf("LINUX_STARVED unavailable: no effective priority difference (normal_nice=%d low_nice=%d); starvation assertions skipped\n",
+        normalNice.load(), lowNice.load());
+    { std::lock_guard lock(idleMutex); done.store(true); }
+    idleWake.notify_one();
+    normal.join(); low.join(); idle.join();
+    // Match discovery: a retained directory must reject reopening before retire.
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+    int reopened;
+    do {
+        reopened = openat(directory, "stat", O_RDONLY | O_CLOEXEC);
+        if (reopened >= 0) { close(reopened); std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
+    } while (reopened >= 0 && std::chrono::steady_clock::now() < deadline);
+    check(reopened < 0, "retained starved incarnation is gone before clock retirement");
+    starved.retire();
+    for (int i = 0; i < 10; ++i) check(!starved.advanced(), "retired clock cannot query a reused numeric tid");
+    close(stat); close(directory);
+    std::printf("LINUX_STARVED checks=1000 R_skipped=%zu clock_advanced=%zu normal_samples=%llu low_samples=%llu feasible=%d\n",
+        skippedR, ran, static_cast<unsigned long long>(normalSamples), static_cast<unsigned long long>(lowSamples), feasible.load());
+    std::printf("LINUX_PREFILTER idle_skipped=%llu idle_stat=%llu starved_skipped=%llu starved_stat=%llu normal_nice=%d low_nice=%d ratio_assertion=%s\n",
+        static_cast<unsigned long long>(idleReads.skipped), static_cast<unsigned long long>(idleReads.performed),
+        static_cast<unsigned long long>(lowReads.skipped), static_cast<unsigned long long>(lowReads.performed),
+        normalNice.load(), lowNice.load(), feasible.load() && priorityDifference ? "ran" : "skipped");
+}
+
 void linuxWaitAndStateCosts() {
     for (bool usePoll : {true, false}) {
         std::atomic<bool> stop{false};
@@ -2747,7 +2859,7 @@ void linuxWaitAndStateCosts() {
         check(startProfiling(1000, 30), "filtered scratch wait run starts");
         std::this_thread::sleep_for(std::chrono::seconds(2));
         stop.store(true); waiter.join(); stopProfiling();
-        std::printf("LINUX_EINTR site=%s waits=%llu eintr=%llu seconds=2 filter=R\n", usePoll ? "poll" : "nanosleep",
+        std::printf("LINUX_EINTR site=%s waits=%llu eintr=%llu seconds=2 filter=cpu-clock+R\n", usePoll ? "poll" : "nanosleep",
             static_cast<unsigned long long>(waits), static_cast<unsigned long long>(interruptions));
     }
     for (int count : {6, 32, 128}) {
@@ -3181,7 +3293,7 @@ void windowsWireLogic() {
 TC_CORE_TEST_MAIN() {
 #if TC_TEST_LINUX_PROFILER
     if (std::getenv("TC_LINUX_TEARDOWN_ONLY")) linuxLateTeardown();
-    if (std::getenv("TC_LINUX_THREADS_ONLY")) { linuxOtherThreads(); linuxCaptureRetirement(); linuxWaitAndStateCosts(); return failures ? 1 : 0; }
+    if (std::getenv("TC_LINUX_THREADS_ONLY")) { linuxOtherThreads(); linuxCaptureRetirement(); linuxCpuClockPrefilter(); linuxWaitAndStateCosts(); return failures ? 1 : 0; }
 #endif
 #if TC_TEST_WIN_PROFILER
     if (std::getenv("TC_WIN_THREADS_ONLY")) { windowsOtherThreads(); return failures ? 1 : 0; }
@@ -3241,6 +3353,7 @@ TC_CORE_TEST_MAIN() {
     linuxCapture();
     linuxOtherThreads();
     linuxCaptureRetirement();
+    linuxCpuClockPrefilter();
     linuxWaitAndStateCosts();
 #endif
 #if TC_TEST_WIN_PROFILER

@@ -412,7 +412,7 @@ Windows uses one NT state snapshot per tick before sequential captures; a state 
 
 On macOS the sampler runs at the main thread’s QoS (user-interactive) because it suspends running threads; other platforms keep the default priority.
 
-Caution: macOS checks running state before suspension; Linux preads a retained task stat FD and accepts R (running/runnable). Both can race with a state change; these counts are not exact scheduled CPU time. Sleeping threads are skipped without a dropped record. Threads shorter than the ~100 ms discovery interval can be missed.
+Caution: macOS checks running state before suspension; Linux samples non-main threads only when their CPU clock advanced since the previous check and a retained task stat FD reports R. Time spent runnable but waiting for a CPU is not counted for non-main threads. The first observation and clock read errors fall through to the stat check. Both can race with a state change; these counts are not exact scheduled CPU time. Sleeping threads are skipped without a dropped record. Threads shorter than the ~100 ms discovery interval can be missed.
 ```cpp
 auto p = tc::getProfile(10);
 for (const auto& t : p.threads) if (!t.main) tc::logNotice("Running samples") << t.samples;

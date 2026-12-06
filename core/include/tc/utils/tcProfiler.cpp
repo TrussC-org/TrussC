@@ -599,6 +599,9 @@ inline std::string currentThreadName() {
 double profileNow() { return std::chrono::duration<double>(Clock::now().time_since_epoch()).count(); }
 std::atomic<bool> profileRetaining{false};
 #if TC_LINUX_PROFILER
+struct LinuxProfileStatCounters {
+    std::atomic<uint64_t> skipped{0}, performed{0};
+};
 // Nodes are published before tgkill and unlinked only with a reader grace period.
 // Outstanding requests on live threads survive stop/restart, including metadata.
 struct LinuxProfileTarget {
@@ -606,12 +609,15 @@ struct LinuxProfileTarget {
     std::atomic<LinuxProfileTarget*> next{nullptr};
     pid_t tid = 0;
     int directory = -1, stat = -1;
+    internal::ProfileLinuxCpuClock cpuClock;
+    LinuxProfileStatCounters* statCounters = nullptr; // Stable store row; sampler writes only.
     uint64_t id = 0, incarnation = 0;
     bool main = false, observed = false;
     uintptr_t stackBegin = 0, stackEnd = 0;
     std::vector<internal::ProfileCodeRange> executable, mappings;
     std::span<const internal::ProfileCodeRange> requestExecutable, requestMappings;
     ~LinuxProfileTarget() {
+        cpuClock.retire();
         if (stat >= 0) close(stat);
         if (directory >= 0) close(directory);
     }
@@ -685,6 +691,9 @@ struct ProfileThreadData {
     uint64_t id = 0;
     std::string name;
     uint64_t native = 0, incarnation = 0;
+#if TC_LINUX_PROFILER
+    std::unique_ptr<LinuxProfileStatCounters> statCounters;
+#endif
     std::deque<internal::ProfileSample> samples;
     // Accepted timestamps only: random-access bounds give window counts without
     // scanning stacks, including when retirement records interleave with capture.
@@ -1308,6 +1317,10 @@ void discoverLinuxProfileThreads(ProfilerState& state, std::vector<LinuxProfileT
             taskOwner.fd = -1;
             next->stat = openat(task, "stat", O_RDONLY | O_CLOEXEC);
             if (next->stat < 0) continue;
+            // Validate against the pinned directory, never a fresh numeric path.
+            // A reused tid gets a new target and an unobserved clock baseline.
+            if (!linuxProfileTargetAlive(*next)) continue;
+            next->cpuClock.bind(tid);
             next->next.store(capture.main.next.load());
             target = next.release();
             capture.main.next.store(target);
@@ -1317,6 +1330,12 @@ void discoverLinuxProfileThreads(ProfilerState& state, std::vector<LinuxProfileT
             target->observed = true;
         }
         target->id = internal::registerProfileThread(tid, target->incarnation, name);
+        {
+            std::lock_guard lock(state.mutex);
+            auto& counters = state.threads.at(target->id).statCounters;
+            if (!counters) counters = std::make_unique<LinuxProfileStatCounters>();
+            target->statCounters = counters.get();
+        }
         threads.push_back(target);
     }
 }
@@ -1860,7 +1879,14 @@ void sampleMainThread(ProfilerState& state) {
         const auto captureDeadline = Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(baseSeconds));
         for (size_t captureIndex = 0; captureIndex <= others && state.running.load(); ++captureIndex) {
         auto* other = captureIndex ? linuxThreads[(rotation + captureIndex - 1) % others] : nullptr;
-        if (other && !linuxProfileThreadRunning(other->stat)) continue;
+        if (other) {
+            if (!other->cpuClock.advanced()) {
+                other->statCounters->skipped.fetch_add(1, std::memory_order_relaxed);
+                continue;
+            }
+            other->statCounters->performed.fetch_add(1, std::memory_order_relaxed);
+            if (!linuxProfileThreadRunning(other->stat)) continue;
+        }
         const uint64_t selectedThread = other ? other->id : 0;
 #endif
 #if TC_WIN_PROFILER
@@ -2034,6 +2060,27 @@ void sampleMainThread(ProfilerState& state) {
 namespace internal {
 #if TC_LINUX_PROFILER
 bool profileLinuxThreadRunning(int fd) noexcept { return linuxProfileThreadRunning(fd); }
+void ProfileLinuxCpuClock::bind(int tid) noexcept {
+    // MAKE_THREAD_CPUCLOCK(tid, CPUCLOCK_SCHED); unsigned shift avoids UB.
+    clockId = static_cast<clockid_t>((~static_cast<unsigned>(tid) << 3) | 6U);
+    previous = 0;
+    observed = false;
+    active = true;
+}
+bool ProfileLinuxCpuClock::observe(bool success, uint64_t value) noexcept {
+    if (!active) return false;
+    if (!success) return true; // Conservative: stat still decides on errors.
+    const bool changed = !observed || value != previous;
+    previous = value;
+    observed = true;
+    return changed;
+}
+bool ProfileLinuxCpuClock::advanced() noexcept {
+    if (!active) return false; // Retired incarnations never issue a clock read.
+    timespec value{};
+    const bool success = clock_gettime(clockId, &value) == 0;
+    return observe(success, static_cast<uint64_t>(value.tv_sec) * 1000000000 + value.tv_nsec);
+}
 bool ProfileLinuxMappings::update(std::string next) {
     if (next == bytes) return false;
     std::vector<ProfileCodeRange> parsed;
@@ -2148,6 +2195,11 @@ ProfileStats getProfileStats() {
         + state.mainThread.acceptedTimes.size() * sizeof(double)
         + (state.mainThread.liveStacks.empty() ? 0 : profileMapBytes(state.mainThread.liveStacks));
     for (auto& [id, row] : state.threads) {
+#if TC_LINUX_PROFILER
+        if (row.statCounters) stats.linuxStatReads[id] = {
+            row.statCounters->skipped.load(std::memory_order_relaxed),
+            row.statCounters->performed.load(std::memory_order_relaxed)};
+#endif
         stats.retainedSamples += row.samples.size();
         stats.retainedSampleBytes += row.samples.size() * sizeof(ProfileSample) + row.acceptedTimes.size() * sizeof(double)
             + (row.liveStacks.empty() ? 0 : profileMapBytes(row.liveStacks));
@@ -2326,6 +2378,12 @@ void resetProfiling() {
     auto& state = profiler();
     std::lock_guard lock(state.mutex);
     state.stats = {};
+#if TC_LINUX_PROFILER
+    for (auto& [id, thread] : state.threads) if (thread.statCounters) {
+        thread.statCounters->skipped.store(0, std::memory_order_relaxed);
+        thread.statCounters->performed.store(0, std::memory_order_relaxed);
+    }
+#endif
     state.mainThread.samples.clear();
     state.mainThread.acceptedTimes.clear();
     state.mainThread.liveStacks = decltype(state.mainThread.liveStacks){};

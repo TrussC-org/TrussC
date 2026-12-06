@@ -88,6 +88,17 @@ ProfileResolvedFunction nameProfileFunction(uintptr_t lookup, const std::string&
     (defined(__x86_64__) || defined(__aarch64__))
 // Production state predicate, also used by the headless cost probe.
 bool profileLinuxThreadRunning(int fd) noexcept;
+// Sampler-owned, bound only after validating a pinned task directory. Numeric
+// CPU clocks are advisory; capture still validates the retained incarnation.
+struct ProfileLinuxCpuClock {
+    int clockId = 0;
+    uint64_t previous = 0;
+    bool active = false, observed = false;
+    void bind(int tid) noexcept;
+    void retire() noexcept { active = false; observed = false; }
+    bool advanced() noexcept;
+    bool observe(bool success, uint64_t value) noexcept;
+};
 // Returns true only when different raw contents required a new parse.
 struct ProfileLinuxMappings {
     std::string bytes;
@@ -265,10 +276,14 @@ struct ProfileCapturedSample : ProfileSample {
 // Intern + push is transactional: a failed deque allocation releases its reference.
 void storeProfileSample(std::deque<ProfileSample>& samples, ProfileStacks& stacks, ProfileCapturedSample&& sample);
 // Internal benchmark diagnostics; all fields reset with the session.
+struct ProfileLinuxStatReads {
+    uint64_t skipped = 0, performed = 0;
+};
 struct ProfileStats {
     uint64_t suspends = 0, totalSuspendNs = 0, maxSuspendNs = 0;
     size_t retainedSampleBytes = 0, symbolBytes = 0, retainedSamples = 0;
     size_t maxStackCopyBytes = 0; // Windows: largest stack copy taken while suspended.
+    std::unordered_map<uint64_t, ProfileLinuxStatReads> linuxStatReads; // By profiler thread ID.
 };
 // Sample objects + unique entry objects/frame capacities + hash bucket capacity.
 // Excludes deque block slack and implementation-specific node/allocator overhead.
