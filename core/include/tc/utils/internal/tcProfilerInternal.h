@@ -9,6 +9,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <limits>
+#include <memory>
 #include <span>
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
@@ -48,6 +49,10 @@ bool profileStackContains(uintptr_t address, size_t bytes, uintptr_t begin, uint
 struct ProfileCodeRange { uintptr_t begin, end; };
 void walkProfileStack(ProfileStack& stack, uintptr_t fp, uintptr_t begin, uintptr_t end,
     uintptr_t lr = 0, std::span<const ProfileCodeRange> executable = {}) noexcept;
+// No main scope/ambient reads. Unknown bounds retain only PC, marked truncated.
+void captureProfileOtherContext(RawProfileSample& raw, uintptr_t pc, uintptr_t fp,
+    uintptr_t lr, uintptr_t begin, uintptr_t end,
+    std::span<const ProfileCodeRange> executable) noexcept;
 #if defined(_WIN32) && defined(_MSC_VER) && defined(_M_X64) && !defined(_M_ARM64EC)
 // Zeroed bytes after the copied stack; a corrupt unwind reads zeros, not other heap.
 inline constexpr size_t winProfileCopySlack = 64 * 1024;
@@ -65,13 +70,41 @@ std::vector<uintptr_t> parseProfileFunctionStarts(std::span<const uint8_t> linke
     uintptr_t textBegin, uintptr_t textEnd);
 // Non-ILT names pass through; malformed ILT names return nullopt.
 std::optional<std::string_view> parseProfileIltTarget(std::string_view symbol);
+// Internal symbol provenance; public function rows keep their existing layout.
+struct ProfileResolvedFunction : ProfileFunction {
+    bool knownSymbol;
+    ProfileResolvedFunction(ProfileFunction row = {}, bool known = true)
+        : ProfileFunction(std::move(row)), knownSymbol(known) {}
+};
+// Null for unknown/runtime rows. One immutable owning name per published symbol,
+// shared by detached read snapshots, including across reset/restart.
+std::shared_ptr<const std::string> profileEntrySymbol(const ProfileFunction& row, bool knownSymbol = true);
 // Inputs are already demangled; also used by Linux synthetic tests.
-ProfileFunction nameProfileFunction(uintptr_t lookup, const std::string& module,
+ProfileResolvedFunction nameProfileFunction(uintptr_t lookup, const std::string& module,
     uintptr_t base, const std::string& symbol, uintptr_t symbolAddress, bool stub,
     std::span<const uintptr_t> functionStarts = {});
 
 #if defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) && \
     (defined(__x86_64__) || defined(__aarch64__))
+// Production state predicate, also used by the headless cost probe.
+bool profileLinuxThreadRunning(int fd) noexcept;
+// Sampler-owned, bound only after validating a pinned task directory. Numeric
+// CPU clocks are advisory; capture still validates the retained incarnation.
+struct ProfileLinuxCpuClock {
+    int clockId = 0;
+    uint64_t previous = 0;
+    bool active = false, observed = false;
+    void bind(int tid) noexcept;
+    void retire() noexcept { active = false; observed = false; }
+    bool advanced() noexcept;
+    bool observe(bool success, uint64_t value) noexcept;
+};
+// Returns true only when different raw contents required a new parse.
+struct ProfileLinuxMappings {
+    std::string bytes;
+    std::vector<ProfileCodeRange> ranges;
+    bool update(std::string next);
+};
 struct ProfileElfSymbol {
     uintptr_t start = 0, end = 0;
     std::string name;
@@ -88,6 +121,7 @@ struct ProfileElfImage {
     std::vector<uintptr_t> starts; // Decoded .eh_frame_hdr initial locations.
     size_t bytesRead = 0; // Internal read-path diagnostics, including section headers.
 };
+size_t profileElfStorageBytes(const ProfileElfImage& image);
 // One-shot cold-read hook for deterministic sampler/store-lock tests.
 extern std::atomic<void(*)()> profileElfBeforeReadForTest;
 // Empty table means missing/rejected. ELF values are translated by load bias.
@@ -107,23 +141,43 @@ struct ProfileMachImage {
 extern std::atomic<void(*)()> profileMachBeforeResolveForTest;
 #endif
 
+// One-shot sampler discovery hook; runs outside suspend windows and the store lock.
+extern std::atomic<void(*)()> profileSamplerDiscoveryForTest;
+
 // Loader notifications never touch profiler state or initialize the sampler.
 void profileImagesChanged() noexcept;
 uint64_t profileImageEpoch() noexcept;
+size_t profileStringBytes(const std::string& text);
 
 // Session-owned symbol tables. Only cache misses resolve names after resume.
 // Samples retain indices instead of copying strings for every captured frame.
 struct ProfileSymbols {
     static constexpr size_t noType = std::numeric_limits<size_t>::max();
     std::vector<ProfileFunction> functions;
+    std::vector<std::shared_ptr<const std::string>> entrySymbols; // Parallel immutable eligible names.
     uint64_t imageEpoch = 0;
     std::vector<std::string> types;
     std::unordered_map<uintptr_t, size_t> lookups;
     std::unordered_map<const std::type_info*, size_t> typeLookups;
+    // Append-only rows retain their string allocations across image refreshes.
+    // Container capacities/buckets are read in O(1); only nested storage is summed.
+    size_t stringBytes = 0;
+    void accountFunction(size_t index) {
+        const auto& fn = functions[index];
+        stringBytes += profileStringBytes(fn.name) + profileStringBytes(fn.module);
+        if (const auto& entry = entrySymbols[index])
+            stringBytes += sizeof(std::string) + profileStringBytes(*entry);
+    }
+    void accountType(size_t index) { stringBytes += profileStringBytes(types[index]); }
 #if defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) && \
     (defined(__x86_64__) || defined(__aarch64__))
     // First mapped PT_LOAD address distinguishes concurrently retained guests.
     std::unordered_map<uintptr_t, ProfileElfImage> elfImages;
+    size_t elfBytes = 0;
+    void addElfImage(uintptr_t base, ProfileElfImage image) {
+        const auto [it, inserted] = elfImages.emplace(base, std::move(image));
+        if (inserted) elfBytes += profileElfStorageBytes(it->second);
+    }
 #endif
 #if defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))
     std::unordered_map<uintptr_t, ProfileMachImage> machImages;
@@ -138,6 +192,7 @@ struct ProfileSymbols {
 #if defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) && \
     (defined(__x86_64__) || defined(__aarch64__))
         elfImages.clear();
+        elfBytes = 0;
 #endif
 #if defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))
         machImages.clear();
@@ -151,7 +206,14 @@ struct ProfileSymbols {
         const uintptr_t lookup = pc - (returnAddress && pc != 0 ? 1 : 0);
         if (auto it = lookups.find(lookup); it != lookups.end()) return it->second;
         const size_t index = functions.size();
-        functions.push_back(resolve(lookup));
+        auto row = resolve(lookup);
+        bool known = true; // Synthetic/public rows have no resolver provenance.
+        if constexpr (requires { row.knownSymbol; }) known = row.knownSymbol;
+        auto entry = profileEntrySymbol(row, known);
+        functions.push_back(std::move(row));
+        try { entrySymbols.push_back(std::move(entry)); }
+        catch (...) { functions.pop_back(); throw; }
+        accountFunction(index);
         lookups.emplace(lookup, index);
         return index;
     }
@@ -161,14 +223,18 @@ struct ProfileSymbols {
         if (auto it = typeLookups.find(ti); it != typeLookups.end()) return it->second;
         const size_t index = types.size();
         types.push_back(resolve(ti->name()));
+        accountType(index);
         typeLookups.emplace(ti, index);
         return index;
     }
 };
+size_t profileSymbolStorageBytes(const ProfileSymbols& symbols);
+// Reference traversal for storage-accounting regression tests.
+size_t recountProfileSymbolStorageBytes(const ProfileSymbols& symbols);
 
 #if defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) && \
     (defined(__x86_64__) || defined(__aarch64__))
-ProfileFunction symbolizeProfileElf(uintptr_t lookup, ProfileSymbols& cache);
+ProfileResolvedFunction symbolizeProfileElf(uintptr_t lookup, ProfileSymbols& cache);
 #endif
 
 // Entries have stable addresses across table rehashes. Only retained samples
@@ -213,10 +279,14 @@ struct ProfileCapturedSample : ProfileSample {
 // Intern + push is transactional: a failed deque allocation releases its reference.
 void storeProfileSample(std::deque<ProfileSample>& samples, ProfileStacks& stacks, ProfileCapturedSample&& sample);
 // Internal benchmark diagnostics; all fields reset with the session.
+struct ProfileLinuxStatReads {
+    uint64_t skipped = 0, performed = 0;
+};
 struct ProfileStats {
     uint64_t suspends = 0, totalSuspendNs = 0, maxSuspendNs = 0;
     size_t retainedSampleBytes = 0, symbolBytes = 0, retainedSamples = 0;
     size_t maxStackCopyBytes = 0; // Windows: largest stack copy taken while suspended.
+    std::unordered_map<uint64_t, ProfileLinuxStatReads> linuxStatReads; // By profiler thread ID.
 };
 // Sample objects + unique entry objects/frame capacities + hash bucket capacity.
 // Excludes deque block slack and implementation-specific node/allocator overhead.
@@ -235,7 +305,17 @@ struct ProfileCountedStack {
     std::vector<size_t> frames; // Indices into the snapshot's compact symbol rows.
     uint64_t samples = 0;
 };
+struct ProfileEntryCount {
+    size_t function = ProfileSymbols::noType; // Outermost eligible function, or none.
+    uint64_t samples = 0;
+};
+struct ProfileThreadEntries {
+    std::vector<ProfileEntryCount> stacks; // Unique retained stacks and live counts; no sample scan.
+};
 struct ProfileReadSnapshot {
+    std::vector<ProfileThreadEntries> threadEntries; // Parallel to profile.threads; whole retained window.
+    std::vector<std::shared_ptr<const std::string>> entrySymbols; // Needed names, owned once at publish.
+    bool main = true; // Non-main snapshots suppress main-only edges.
     Profile profile; // Quality and attribution counts; functions/edges computed later.
     std::vector<ProfileCountedStack> stacks; // First selected occurrence order.
     std::vector<ProfileFunction> functions; // Only referenced symbol rows, no store pointers.
@@ -248,7 +328,16 @@ struct ProfileDenseFunctions {
     explicit ProfileDenseFunctions(const ProfileReadSnapshot& snapshot);
 };
 // Main-stage snapshot only; aggregation remains independent of profiler state.
-ProfileReadSnapshot snapshotProfile(double seconds);
+ProfileReadSnapshot snapshotProfile(double seconds, uint64_t thread = 0);
+// Main-stage validation, before a control action such as stop.
+void validateProfileThread(uint64_t thread);
+// Platform discovery supplies an incarnation token that changes when a native
+// ID is reused. Rows persist until start replaces the run; reset keeps IDs.
+uint64_t registerProfileThread(uint64_t native, uint64_t incarnation, std::string name);
+// Post-capture seam: timestamps must be chronological for each thread. Symbols
+// are interned into the shared session tables; all Node attribution is stripped.
+void appendProfileThreadSample(uint64_t thread, ProfileCapturedSample sample,
+    std::span<const ProfileFunction> functions);
 Json profileSnapshotToJson(const ProfileReadSnapshot&, bool supported, int topN, bool tree, uint64_t minSamples);
 // Count records/attribution and copy only selected unique paths and symbols.
 ProfileReadSnapshot countProfileSamples(const std::deque<ProfileSample>& samples,

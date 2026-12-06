@@ -1,6 +1,10 @@
 #include "tcProfiler.h"
 #include "internal/tcProfilerInternal.h"
 #include "tcLog.h"
+#include "tcThreadName.h"
+#include <stdexcept>
+#include <cstdio>
+#include <system_error>
 #if TC_PROFILER
 #include "tcTypeName.h"
 #include "tcThread.h"
@@ -16,14 +20,18 @@
 #include <tuple>
 #include <charconv>
 #include <cstring>
+#include <string_view>
 
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
 #if TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))
 #define TC_MACH_PROFILER 1
 #include <mach/mach.h>
+#include <mach/mach_error.h>
+#include <mach/thread_info.h>
 #include <mach/thread_status.h>
 #include <pthread.h>
+#include <pthread/qos.h>
 #include <dlfcn.h>
 #include <mach-o/dyld.h>
 #include <mach-o/loader.h>
@@ -40,6 +48,9 @@
     (defined(__x86_64__) || defined(__aarch64__))
 #define TC_LINUX_PROFILER 1
 #include <cerrno>
+#include <dirent.h>
+#include <fcntl.h>
+#include <fstream>
 #include <csignal>
 #include <dlfcn.h>
 #include <link.h>
@@ -64,6 +75,7 @@
 #endif
 #include <windows.h>
 #include <dbghelp.h>
+#include "internal/tcProfilerWinState.h"
 // Missing from some SDK headers.
 #ifndef SYMOPT_DISABLE_SYMSRV_AUTODETECTION
 #define SYMOPT_DISABLE_SYMSRV_AUTODETECTION 0x02000000
@@ -85,6 +97,7 @@
 namespace trussc {
 namespace internal {
 size_t profileSymbolStorageBytes(const ProfileSymbols& symbols);
+std::atomic<void(*)()> profileSamplerDiscoveryForTest{nullptr};
 namespace { constinit std::atomic<uint64_t> profileImagesEpoch{0}; }
 static_assert(std::atomic<uint64_t>::is_always_lock_free);
 void profileImagesChanged() noexcept { profileImagesEpoch.fetch_add(1, std::memory_order_relaxed); }
@@ -159,6 +172,15 @@ void walkProfileStack(ProfileStack& stack, uintptr_t fp, uintptr_t begin, uintpt
         if (next <= fp) { stack.truncated = true; break; }
         fp = next;
     }
+}
+
+void captureProfileOtherContext(RawProfileSample& raw, uintptr_t pc, uintptr_t fp,
+    uintptr_t lr, uintptr_t begin, uintptr_t end,
+    std::span<const ProfileCodeRange> executable) noexcept {
+    if (pc) raw.addresses[raw.count++] = pc;
+    if (begin && begin < end) walkProfileStack(raw, fp, begin, end, lr, executable);
+    else raw.truncated = true;
+    if (!raw.count) raw.dropped = true;
 }
 
 #if TC_WIN_PROFILER
@@ -284,10 +306,10 @@ std::optional<std::string_view> parseProfileIltTarget(std::string_view symbol) {
     return std::nullopt;
 }
 
-ProfileFunction nameProfileFunction(uintptr_t lookup, const std::string& module,
+ProfileResolvedFunction nameProfileFunction(uintptr_t lookup, const std::string& module,
     uintptr_t base, const std::string& symbol, uintptr_t symbolAddress, bool stub,
     std::span<const uintptr_t> functionStarts) {
-    ProfileFunction result;
+    ProfileResolvedFunction result;
     result.module = module;
     const auto after = std::upper_bound(functionStarts.begin(), functionStarts.end(), lookup);
     const bool hasStart = !stub && after != functionStarts.begin();
@@ -297,6 +319,7 @@ ProfileFunction nameProfileFunction(uintptr_t lookup, const std::string& module,
     result.address = stub ? lookup : hasStart ? *(after - 1) : validSymbol ? symbolAddress : base;
     const bool named = !stub && !symbol.empty() && validSymbol &&
         (!hasStart || symbolAddress == result.address);
+    result.knownSymbol = named;
     result.name = named ? symbol : module.substr(module.find_last_of("/\\") + 1);
     if (!named) {
         const uintptr_t offset = result.address - base;
@@ -442,8 +465,39 @@ ProfileDenseFunctions::ProfileDenseFunctions(const ProfileReadSnapshot& snapshot
     }
 }
 
+// Match wrappers, not arbitrary application symbols containing these words.
+static bool runtimeThreadEntry(const std::string& name) {
+    for (const auto* symbol : {"thread_start", "start_thread", "_pthread_start", "RtlUserThreadStart", "BaseThreadInitThunk",
+            "_start", "__libc_start_main", "__libc_start_call_main", "mainCRTStartup", "WinMainCRTStartup",
+            "__scrt_common_main_seh", "invoke_main", "start"}) {
+        if (name == symbol || name.starts_with(std::string(symbol) + "(")) return true;
+    }
+    for (const auto* prefix : {"std::thread::_State_impl", "std::__thread_proxy", "std::invoke", "std::__invoke",
+            "std::thread::_Invoke", "std::__1::__thread_proxy", "std::__1::__thread_execute", "std::__1::invoke", "std::__1::__invoke",
+            "trussc::Thread::startThread", "tc::Thread::startThread"}) {
+        if (name.starts_with(prefix)) return true;
+    }
+    return false;
+}
+std::shared_ptr<const std::string> profileEntrySymbol(const ProfileFunction& row, bool knownSymbol) {
+    if (!knownSymbol || row.name.empty() || row.name == "[unresolved]" || row.name.starts_with("[stub] ") ||
+        runtimeThreadEntry(row.name)) return {};
+    return std::make_shared<const std::string>(row.name);
+}
+static std::string threadEntry(const ProfileThreadEntries& input,
+    const std::vector<std::shared_ptr<const std::string>>& symbols) {
+    // Views borrow immutable snapshot-owned names; only the winner is copied.
+    std::map<std::string_view, uint64_t> votes; // Lexical tie break, independent of capture order.
+    for (const auto& stack : input.stacks)
+        if (stack.function != ProfileSymbols::noType) votes[*symbols[stack.function]] += stack.samples;
+    std::string_view best; uint64_t count = 0;
+    for (const auto& [name, samples] : votes) if (samples > count) { best = name; count = samples; }
+    return std::string(best);
+}
 Profile aggregateProfile(const ProfileReadSnapshot& snapshot) {
     Profile out = snapshot.profile;
+    for (size_t i = 0; i < snapshot.threadEntries.size(); ++i)
+        out.threads[i].entry = threadEntry(snapshot.threadEntries[i], snapshot.entrySymbols);
     const ProfileDenseFunctions dense(snapshot);
     out.functions.reserve(dense.functions.size());
     for (const auto* function : dense.functions) {
@@ -510,6 +564,7 @@ Profile aggregateProfile(const ProfileReadSnapshot& snapshot) {
     std::sort(out.classes.begin(), out.classes.end(), [](const auto& a, const auto& b) { return a.type < b.type; });
     std::stable_sort(out.nodes.begin(), out.nodes.end(), [](const auto& a, const auto& b) { return a.samples > b.samples; });
     std::stable_sort(out.classes.begin(), out.classes.end(), [](const auto& a, const auto& b) { return a.samples > b.samples; });
+    if (!snapshot.main) out.edges.clear();
     return out;
 }
 Profile aggregateProfile(const std::deque<ProfileSample>& samples, const ProfileSymbols& symbols, double begin, double end) {
@@ -520,23 +575,70 @@ Profile aggregateProfile(const std::deque<ProfileSample>& samples, const Profile
 
 namespace {
 using Clock = std::chrono::steady_clock;
+inline std::string currentThreadName() {
+#if defined(__linux__) || defined(__APPLE__)
+    char name[64]{};
+    if (pthread_getname_np(pthread_self(), name, sizeof(name)) == 0) return name;
+#elif defined(_WIN32)
+    using GetDescription = HRESULT (WINAPI*)(HANDLE, PWSTR*);
+    static const auto get = reinterpret_cast<GetDescription>(
+        GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetThreadDescription"));
+    PWSTR name = nullptr;
+    if (get && SUCCEEDED(get(GetCurrentThread(), &name)) && name) {
+        const int bytes = WideCharToMultiByte(CP_UTF8, 0, name, -1, nullptr, 0, nullptr, nullptr);
+        std::string result;
+        try {
+            if (bytes > 0) {
+                result.resize(bytes);
+                WideCharToMultiByte(CP_UTF8, 0, name, -1, result.data(), bytes, nullptr, nullptr);
+                result.pop_back();
+            }
+        } catch (...) { LocalFree(name); throw; }
+        LocalFree(name);
+        return result;
+    }
+#endif
+    return {};
+}
 double profileNow() { return std::chrono::duration<double>(Clock::now().time_since_epoch()).count(); }
 std::atomic<bool> profileRetaining{false};
 #if TC_LINUX_PROFILER
-// The handler-visible slot (including semaphore and code ranges) is never freed.
-struct LinuxProfileCapture {
-    internal::ProfileCaptureSlot slot;
-    sem_t completion{};
-    bool semaphoreReady = false, installed = false;
-    struct sigaction previous{};
-    int signal = 0;
-    pid_t pid = 0, tid = 0;
-    unsigned nextGeneration = 0;
-    uintptr_t stackBegin = 0, stackEnd = 0;
-    std::vector<internal::ProfileCodeRange> executable; // Initial main-thread snapshot.
-    std::vector<internal::ProfileCodeRange> samplerExecutable; // Never freed while a late handler can read it.
-    std::span<const internal::ProfileCodeRange> requestExecutable; // Published with Requested.
+struct LinuxProfileStatCounters {
+    std::atomic<uint64_t> skipped{0}, performed{0};
 };
+// Nodes are published before tgkill and unlinked only with a reader grace period.
+// Outstanding requests on live threads survive stop/restart, including metadata.
+struct LinuxProfileTarget {
+    internal::ProfileCaptureSlot slot;
+    std::atomic<LinuxProfileTarget*> next{nullptr};
+    pid_t tid = 0;
+    int directory = -1, stat = -1;
+    internal::ProfileLinuxCpuClock cpuClock;
+    LinuxProfileStatCounters* statCounters = nullptr; // Stable store row; sampler writes only.
+    uint64_t id = 0, incarnation = 0;
+    bool main = false, observed = false;
+    uintptr_t stackBegin = 0, stackEnd = 0;
+    std::vector<internal::ProfileCodeRange> executable, mappings;
+    std::span<const internal::ProfileCodeRange> requestExecutable, requestMappings;
+    ~LinuxProfileTarget() {
+        cpuClock.retire();
+        if (stat >= 0) close(stat);
+        if (directory >= 0) close(directory);
+    }
+};
+struct LinuxProfileCapture {
+    sem_t completion{}; // Host-owned for process lifetime, including late posts.
+    bool semaphoreReady = false, installed = false;
+    std::atomic<int> semaphoreError{0}; // Handler publishes errors; sampler diagnoses them.
+    int signal = 0;
+    pid_t pid = 0;
+    unsigned nextGeneration = 0;
+    LinuxProfileTarget main;
+    std::atomic<LinuxProfileTarget*> targets{nullptr};
+    std::atomic<unsigned> readers{0};
+    std::vector<internal::ProfileCodeRange> executable, samplerExecutable;
+};
+static_assert(std::atomic<LinuxProfileTarget*>::is_always_lock_free);
 constinit LinuxProfileCapture* linuxCapture = nullptr;
 void releaseLinuxCapture() noexcept;
 #endif
@@ -584,23 +686,78 @@ struct WinProfileCapture {
     // plus zeroed slack so a corrupt unwind cannot read past the allocation
     // (see winProfileCopySlack).
     std::vector<uint8_t> copy;
-    size_t copied = 0;
+    size_t copied = 0, requiredCopy = 0;
     uintptr_t rsp = 0;
     CONTEXT context{};
     bool resumeFailed = false;
 };
 #endif
+struct ProfileThreadData {
+    uint64_t id = 0;
+    std::string name;
+    uint64_t native = 0, incarnation = 0;
+#if TC_LINUX_PROFILER
+    std::unique_ptr<LinuxProfileStatCounters> statCounters;
+#endif
+    std::deque<internal::ProfileSample> samples;
+    // Accepted timestamps only: random-access bounds give window counts without
+    // scanning stacks, including when retirement records interleave with capture.
+    std::deque<double> acceptedTimes;
+    // Shared interner references are process-wide; these counts belong to this row.
+    std::unordered_map<const internal::ProfileStackEntry*, internal::ProfileEntryCount> liveStacks;
+};
+uint64_t nextProfileThreadId = 1; // Main-stage only, never reset during the process.
+void storeThreadSample(ProfileThreadData& thread, internal::ProfileStacks& stacks,
+    const internal::ProfileSymbols& symbols, internal::ProfileCapturedSample sample) {
+    const bool accepted = !sample.dropped && !sample.retired;
+    if (accepted) thread.acceptedTimes.push_back(sample.time);
+    try { internal::storeProfileSample(thread.samples, stacks, std::move(sample)); }
+    catch (...) { if (accepted) thread.acceptedTimes.pop_back(); throw; }
+    if (accepted) {
+        const auto* stack = thread.samples.back().stack;
+        try {
+            auto [it, added] = thread.liveStacks.try_emplace(stack);
+            if (added) {
+                for (auto frame = stack->frames.rbegin(); frame != stack->frames.rend(); ++frame) {
+                    if (symbols.entrySymbols[*frame]) { it->second.function = *frame; break; }
+                }
+            }
+            ++it->second.samples;
+        } catch (...) {
+            // Keep counts, timestamps and interner references transactional.
+            thread.samples.pop_back(); stacks.release(stack); thread.acceptedTimes.pop_back(); throw;
+        }
+    }
+}
+void expireThreadSamples(ProfileThreadData& thread, internal::ProfileStacks& stacks, double cutoff) {
+    // Preserve front-only expiry for interleaved main capture/retirement records.
+    while (!thread.samples.empty() && thread.samples.front().time < cutoff) {
+        const auto* stack = thread.samples.front().stack;
+        if (stack) {
+            const auto it = thread.liveStacks.find(stack);
+            if (--it->second.samples == 0) thread.liveStacks.erase(it);
+        }
+        stacks.release(stack);
+        thread.samples.pop_front();
+    }
+    while (!thread.acceptedTimes.empty() && thread.acceptedTimes.front() < cutoff)
+        thread.acceptedTimes.pop_front();
+}
 struct ProfilerState {
     std::mutex mutex;
     std::condition_variable wake;
     std::thread worker;
-    std::deque<internal::ProfileSample> samples;
+    ProfileThreadData mainThread;
+    std::map<uint64_t, ProfileThreadData> threads;
     internal::ProfileStacks stacks; // Same mutex and lifetime as retained samples.
     internal::ProfileStats stats; // Guarded by mutex; timing updated only after resume.
+    std::vector<size_t> samplerFunctions; // Sampler indices -> shared symbol rows.
     internal::ProfileSymbols symbols; // Guarded by mutex, including reset.
     std::set<uint64_t> stoppedLiveIds; // Built once at stop, erased on retirement.
     std::atomic<bool> running{false};
-    double hz = 1000, window = 60, started = 0, stopped = 0;
+    double hz = 1000, window = 60, started = 0;
+    std::atomic<double> stopped{0}; // Abnormal exits publish without taking the store lock.
+    std::atomic<const char*> deferredWarning{nullptr}; // Static reason only; failed resume cannot allocate.
 #if TC_MACH_PROFILER
     thread_t target = MACH_PORT_NULL;
     uintptr_t stackBegin = 0, stackEnd = 0;
@@ -611,6 +768,10 @@ struct ProfilerState {
     // Sampler thread only; mutable so the shared resolve signature stays const.
     mutable WinProfileSymbolizer dbghelp;
 #endif
+    void expireSamples(double cutoff) {
+        expireThreadSamples(mainThread, stacks, cutoff);
+        for (auto& [id, row] : threads) expireThreadSamples(row, stacks, cutoff);
+    }
     ~ProfilerState() {
         profileRetaining.store(false);
         running.store(false);
@@ -635,6 +796,49 @@ struct ProfilerState {
     }
 };
 ProfilerState& profiler() { static ProfilerState state; return state; }
+
+// Logger listeners are application code. Refuse reentrant control calls while
+// delivering diagnostics (in particular stop/start must never join this worker).
+static_assert(std::atomic<double>::is_always_lock_free);
+thread_local bool profileDiagnostic = false;
+void warnProfileSampler(const char* reason, const char* detail = nullptr) noexcept {
+    if (profileDiagnostic) return;
+    profileDiagnostic = true;
+    try {
+        std::string message = "[Profiler] ";
+        message += reason;
+        if (detail) { message += ": "; message += detail; }
+        getLogger().log(LogLevel::Warning, message);
+    } catch (...) {
+        // Preserve the reason even if allocation or an application listener fails.
+        std::fputs("[Profiler] ", stderr); // log-check: allow (diagnostic fallback)
+        std::fputs(reason, stderr); // log-check: allow (diagnostic fallback)
+        if (detail) {
+            std::fputs(": ", stderr); // log-check: allow (diagnostic fallback)
+            std::fputs(detail, stderr); // log-check: allow (diagnostic fallback)
+        }
+        std::fputc('\n', stderr);
+    }
+    profileDiagnostic = false;
+}
+void markProfileSamplerStopped(ProfilerState& state) noexcept {
+    state.stopped.store(profileNow());
+    profileRetaining.store(false);
+    state.running.store(false);
+}
+void flushProfileSamplerWarning(ProfilerState& state) {
+    if (profileDiagnostic) return;
+#if TC_MACH_PROFILER
+    if (!pthread_main_np()) return;
+#elif TC_LINUX_PROFILER
+    if (syscall(SYS_gettid) != getpid()) return;
+#elif TC_WIN_PROFILER
+    if (!isMainThread()) return;
+#endif
+    // Before any store lock or join: failed-resume teardown may itself block.
+    if (const char* reason = state.deferredWarning.exchange(nullptr))
+        warnProfileSampler(reason);
+}
 
 #if TC_NATIVE_PROFILER
 void captureProfileContext(internal::RawProfileSample& raw, uintptr_t pc, uintptr_t fp,
@@ -709,6 +913,97 @@ internal::ProfileMachImage readProfileImageFunctions(uintptr_t base) {
 struct ProfileImageRanges {
     std::vector<internal::ProfileCodeRange> executable, stubs;
 };
+
+struct MachProfileThread {
+    thread_t port = MACH_PORT_NULL; // Borrowed from the owning task_threads result.
+    uint64_t native = 0, incarnation = 0, id = 0;
+    uintptr_t stackBegin = 0, stackEnd = 0;
+};
+struct MachProfileDiscovery {
+    thread_act_array_t ports = nullptr;
+    mach_msg_type_number_t count = 0;
+    std::vector<MachProfileThread> threads;
+    MachProfileDiscovery() = default;
+    MachProfileDiscovery(const MachProfileDiscovery&) = delete;
+    MachProfileDiscovery& operator=(const MachProfileDiscovery&) = delete;
+    ~MachProfileDiscovery() {
+        // task_threads gives one send-right reference per entry, even for main/self.
+        for (mach_msg_type_number_t i = 0; i < count; ++i)
+            mach_port_deallocate(mach_task_self(), ports[i]);
+        if (ports) vm_deallocate(mach_task_self(), reinterpret_cast<vm_address_t>(ports),
+            static_cast<vm_size_t>(count) * sizeof(thread_t));
+    }
+    void swap(MachProfileDiscovery& other) noexcept {
+        std::swap(ports, other.ports);
+        std::swap(count, other.count);
+        threads.swap(other.threads);
+    }
+};
+struct MachProfileSamplerPort {
+    thread_t port = mach_thread_self();
+    ~MachProfileSamplerPort() { mach_port_deallocate(mach_task_self(), port); }
+};
+
+// Sampler only, outside every suspend window and store lock. Holding a send
+// right pins the Mach identity, not the lifetime of its pthread or stack.
+void discoverMachProfileThreads(ProfilerState& state, thread_t sampler,
+    MachProfileDiscovery& current, uint64_t& nextIncarnation) {
+    MachProfileDiscovery next;
+    if (const auto error = task_threads(mach_task_self(), &next.ports, &next.count); error != KERN_SUCCESS) {
+        warnProfileSampler("macOS thread discovery failed; retaining previous snapshot", mach_error_string(error));
+        return;
+    }
+    next.threads.reserve(next.count);
+    for (mach_msg_type_number_t i = 0; i < next.count; ++i) {
+        const thread_t port = next.ports[i];
+        if (port == sampler) continue;
+        thread_identifier_info_data_t identity{};
+        mach_msg_type_number_t count = THREAD_IDENTIFIER_INFO_COUNT;
+        if (thread_info(port, THREAD_IDENTIFIER_INFO, reinterpret_cast<thread_info_t>(&identity), &count)
+                != KERN_SUCCESS || count < THREAD_IDENTIFIER_INFO_COUNT) continue;
+        std::string name;
+        thread_extended_info_data_t extended{};
+        count = THREAD_EXTENDED_INFO_COUNT;
+        if (thread_info(port, THREAD_EXTENDED_INFO, reinterpret_cast<thread_info_t>(&extended), &count)
+                == KERN_SUCCESS && count >= THREAD_EXTENDED_INFO_COUNT)
+            name.assign(extended.pth_name, strnlen(extended.pth_name, sizeof(extended.pth_name)));
+        // This is an OS mapping, never a cast/guess of pthread_t from a port/tid.
+        // A concurrent pthread exit can still invalidate this metadata snapshot.
+        const pthread_t pthread = pthread_from_mach_thread_np(port);
+        MachProfileThread target;
+        target.port = port;
+        target.native = identity.thread_id;
+        if (pthread) {
+            char text[64]{};
+            if (pthread_getname_np(pthread, text, sizeof(text)) == 0) name = text;
+            target.stackEnd = reinterpret_cast<uintptr_t>(pthread_get_stackaddr_np(pthread));
+            const size_t bytes = pthread_get_stacksize_np(pthread);
+            if (bytes && bytes <= target.stackEnd) target.stackBegin = target.stackEnd - bytes;
+            else target.stackEnd = 0;
+        } // No pthread mapping: leaf PC only, marked truncated; no guessed bounds.
+        if (port == state.target) {
+            std::lock_guard lock(state.mutex);
+            state.mainThread.name = std::move(name);
+            continue; // Main keeps its original unconditional capture and bounds.
+        }
+        const auto previous = std::find_if(current.threads.begin(), current.threads.end(), [&](const auto& old) {
+            return old.port == port && old.native == target.native;
+        });
+        target.incarnation = previous != current.threads.end() ? previous->incarnation : nextIncarnation++;
+        target.id = internal::registerProfileThread(target.native, target.incarnation, std::move(name));
+        next.threads.push_back(target);
+    }
+    current.swap(next); // Releases old send rights/array, including exited threads.
+}
+
+bool machProfileThreadRunning(thread_t port) noexcept {
+    thread_basic_info_data_t info{};
+    mach_msg_type_number_t count = THREAD_BASIC_INFO_COUNT;
+    // Best effort: runnable/preemption and the state-change-before-suspend race
+    // remain. Sleepers (and failed queries) are skipped, not dropped captures.
+    return thread_info(port, THREAD_BASIC_INFO, reinterpret_cast<thread_info_t>(&info), &count)
+        == KERN_SUCCESS && count >= THREAD_BASIC_INFO_COUNT && info.run_state == TH_STATE_RUNNING;
+}
 template<class Ranges> void collectProfileImageRanges(Ranges& state) {
     // Main before worker start, or sampler before suspension; never under store lock.
     state.executable.clear();
@@ -741,12 +1036,13 @@ template<class Ranges> void collectProfileImageRanges(Ranges& state) {
         }
     }
 }
-void captureSuspended(const ProfilerState& state, internal::RawProfileSample& raw, const ProfileImageRanges& ranges) {
+void captureSuspended(thread_t target, uintptr_t stackBegin, uintptr_t stackEnd, bool main,
+    internal::RawProfileSample& raw, const ProfileImageRanges& ranges) noexcept {
     uintptr_t pc = 0, fp = 0, lr = 0;
 #if defined(__aarch64__)
     arm_thread_state64_t registers{};
     mach_msg_type_number_t count = ARM_THREAD_STATE64_COUNT;
-    if (thread_get_state(state.target, ARM_THREAD_STATE64,
+    if (thread_get_state(target, ARM_THREAD_STATE64,
                          reinterpret_cast<thread_state_t>(&registers), &count) != KERN_SUCCESS) {
         raw.dropped = true; return;
     }
@@ -756,19 +1052,20 @@ void captureSuspended(const ProfilerState& state, internal::RawProfileSample& ra
 #else
     x86_thread_state64_t registers{};
     mach_msg_type_number_t count = x86_THREAD_STATE64_COUNT;
-    if (thread_get_state(state.target, x86_THREAD_STATE64,
+    if (thread_get_state(target, x86_THREAD_STATE64,
                          reinterpret_cast<thread_state_t>(&registers), &count) != KERN_SUCCESS) {
         raw.dropped = true; return;
     }
     pc = registers.__rip;
     fp = registers.__rbp;
 #endif
-    captureProfileContext(raw, pc, fp, lr, state.stackBegin, state.stackEnd, ranges.executable);
+    if (main) captureProfileContext(raw, pc, fp, lr, stackBegin, stackEnd, ranges.executable);
+    else internal::captureProfileOtherContext(raw, pc, fp, lr, stackBegin, stackEnd, ranges.executable);
 }
-ProfileFunction resolveProfileFunction(uintptr_t lookup, internal::ProfileSymbols& cache, const ProfileImageRanges& state) {
+internal::ProfileResolvedFunction resolveProfileFunction(uintptr_t lookup, internal::ProfileSymbols& cache, const ProfileImageRanges& state) {
     if (auto hook = internal::profileMachBeforeResolveForTest.exchange(nullptr)) hook();
     Dl_info info{};
-    ProfileFunction result;
+    internal::ProfileResolvedFunction result;
     if (dladdr(reinterpret_cast<void*>(lookup), &info)) {
         const uintptr_t base = reinterpret_cast<uintptr_t>(info.dli_fbase);
         const std::string module = info.dli_fname ? info.dli_fname : "";
@@ -790,7 +1087,7 @@ ProfileFunction resolveProfileFunction(uintptr_t lookup, internal::ProfileSymbol
         result = internal::nameProfileFunction(lookup, module, base,
             info.dli_sname ? internal::demangleTypeName(info.dli_sname) : "",
             reinterpret_cast<uintptr_t>(info.dli_saddr), stub, starts);
-    } else { result.address = 0; result.name = "[unresolved]"; }
+    } else { result.address = 0; result.name = "[unresolved]"; result.knownSymbol = false; }
     return result;
 }
 #endif // TC_MACH_PROFILER
@@ -798,55 +1095,94 @@ ProfileFunction resolveProfileFunction(uintptr_t lookup, internal::ProfileSymbol
 #if TC_LINUX_PROFILER
 void linuxProfileHandler(int signal, siginfo_t* info, void* context) noexcept {
     const int savedErrno = errno;
-    auto& capture = *linuxCapture;
-    auto& slot = capture.slot;
-    const unsigned generation = slot.generation.load(std::memory_order_acquire);
-    if (signal == capture.signal && info && info->si_code == SI_TKILL &&
-        info->si_pid == capture.pid && syscall(SYS_gettid) == capture.tid && generation &&
-        slot.status.load(std::memory_order_acquire) == internal::ProfileCaptureStatus::Requested &&
-        slot.requestGeneration == generation) {
-        const auto& registers = static_cast<ucontext_t*>(context)->uc_mcontext;
+    auto& capture = *linuxCapture; // Published before installing the lifetime handler.
+    capture.readers.fetch_add(1); // seq_cst pairs with unlink + grace-period reads.
+    if (signal == capture.signal && info && info->si_code == SI_TKILL && info->si_pid == capture.pid) {
+        const auto tid = static_cast<pid_t>(syscall(SYS_gettid));
+        for (auto* target = capture.targets.load(); target; target = target->next.load()) {
+            if (target->tid != tid) continue;
+            auto& slot = target->slot;
+            if (slot.status.load(std::memory_order_acquire) != internal::ProfileCaptureStatus::Requested) break;
+            const unsigned generation = slot.generation.load(std::memory_order_acquire);
+            if (generation && slot.requestGeneration == generation) {
+                const auto& registers = static_cast<ucontext_t*>(context)->uc_mcontext;
 #if defined(__aarch64__)
-        const uintptr_t pc = registers.pc, fp = registers.regs[29], lr = registers.regs[30];
+                const uintptr_t pc = registers.pc, fp = registers.regs[29], lr = registers.regs[30], sp = registers.sp;
 #else
-        const uintptr_t pc = registers.gregs[REG_RIP], fp = registers.gregs[REG_RBP], lr = 0;
+                const uintptr_t pc = registers.gregs[REG_RIP], fp = registers.gregs[REG_RBP], lr = 0,
+                    sp = registers.gregs[REG_RSP];
 #endif
-        captureProfileContext(slot.raw, pc, fp, lr, capture.stackBegin, capture.stackEnd, capture.requestExecutable);
-        slot.status.store(internal::ProfileCaptureStatus::Complete, std::memory_order_release);
-        sem_post(&capture.completion);
+                if (target->main) captureProfileContext(slot.raw, pc, fp, lr,
+                    target->stackBegin, target->stackEnd, target->requestExecutable);
+                else {
+                    uintptr_t begin = 0, end = 0;
+                    // Fixed metadata prepared by the sender; no container mutation.
+                    for (size_t i = 0; i < target->requestMappings.size(); ++i) {
+                        const auto range = target->requestMappings[i];
+                        if (sp >= range.begin && sp < range.end) { begin = range.begin; end = range.end; break; }
+                    }
+                    internal::captureProfileOtherContext(slot.raw, pc, fp, lr, begin, end, target->requestExecutable);
+                }
+            } // A canceled request is consumed without reading stack/scope metadata.
+            slot.status.store(internal::ProfileCaptureStatus::Complete, std::memory_order_release);
+            if (sem_post(&capture.completion) != 0) capture.semaphoreError.store(errno, std::memory_order_release);
+            break;
+        }
     }
+    capture.readers.fetch_sub(1);
     errno = savedErrno;
 }
 
+// Opening through the pinned task directory rejects an exited incarnation even
+// when its old stat FD still reports R/X. Never re-open by the numeric tid here.
+bool linuxProfileTargetAlive(const LinuxProfileTarget& target) {
+    const int fd = openat(target.directory, "stat", O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return false;
+    close(fd);
+    return true;
+}
+bool linuxProfileThreadRunning(int fd) noexcept {
+    // Bound (stat prefix): only the state after the final comm ')' is needed; leave room for termination.
+    char text[4096];
+    ssize_t bytes;
+    do { bytes = pread(fd, text, sizeof(text) - 1, 0); } while (bytes < 0 && errno == EINTR);
+    if (bytes <= 0) return false;
+    text[bytes] = 0;
+    const char* end = std::strrchr(text, ')');
+    return end && end[1] == ' ' && end[2] == 'R'; // Best effort, includes runnable.
+}
 void releaseLinuxCapture() noexcept {
     if (!linuxCapture || !linuxCapture->installed) return;
     auto& capture = *linuxCapture;
-    capture.slot.generation.store(0, std::memory_order_release);
-    // Called on main after joining the sender. Drain a request delayed by a
-    // user signal mask before restoring SIG_DFL (whose RT-signal action kills).
-    sigset_t reserved, previousMask;
-    sigemptyset(&reserved);
-    sigaddset(&reserved, capture.signal);
-    const int maskError = pthread_sigmask(SIG_BLOCK, &reserved, &previousMask);
-    if (!maskError) {
-        const timespec noWait{};
-        while (sigtimedwait(&reserved, nullptr, &noWait) >= 0 || errno == EINTR) {}
+    // Sender has joined. Cancel first; an already executing handler may finish.
+    for (auto* t = capture.targets.load(); t; t = t->next.load()) t->slot.generation.store(0);
+    while (capture.readers.load()) std::this_thread::yield();
+    auto* previous = &capture.main;
+    auto* target = previous->next.load();
+    while (target) {
+        auto* next = target->next.load();
+        if (target->slot.status.load() != internal::ProfileCaptureStatus::Requested || !linuxProfileTargetAlive(*target)) {
+            previous->next.store(next);
+            // A handler may have read the old link before unlinking. New readers
+            // see the new chain; do not destroy its node until old readers finish.
+            while (capture.readers.load()) std::this_thread::yield();
+            delete target;
+        } else previous = target; // Live pending request: keep slot and all metadata.
+        target = next;
     }
-    if (sigaction(capture.signal, &capture.previous, nullptr) != 0)
-        logWarning("Profiler") << "could not restore Linux profiler signal disposition";
-    capture.installed = false;
-    if (!maskError) pthread_sigmask(SIG_SETMASK, &previousMask, nullptr);
+    // Never restore SIG_DFL, drain another thread, or change any signal mask.
 }
 
-bool requestLinuxCapture() {
+bool requestLinuxCapture(LinuxProfileTarget& target) {
     auto& capture = *linuxCapture;
-    auto& slot = capture.slot;
+    auto& slot = target.slot;
     slot.raw = {};
-    slot.requestGeneration = slot.generation.load(std::memory_order_acquire);
+    if (++capture.nextGeneration == 0) ++capture.nextGeneration;
+    slot.requestGeneration = capture.nextGeneration;
+    slot.generation.store(slot.requestGeneration, std::memory_order_release);
     slot.status.store(internal::ProfileCaptureStatus::Requested, std::memory_order_release);
-    if (syscall(SYS_tgkill, capture.pid, capture.tid, capture.signal) == 0) return true;
+    if (syscall(SYS_tgkill, capture.pid, target.tid, capture.signal) == 0) return true;
     slot.status.store(internal::ProfileCaptureStatus::Idle, std::memory_order_release);
-    logWarning("Profiler") << "could not send Linux profiler signal: " << std::strerror(errno);
     return false;
 }
 
@@ -872,16 +1208,18 @@ bool prepareLinuxCapture() {
     if (!linuxCapture) linuxCapture = new LinuxProfileCapture;
     auto& capture = *linuxCapture;
     auto fail = [](const char* message) { logWarning("Profiler") << message; return false; };
-    capture.signal = SIGRTMIN + 4; // Avoid the commonly used first real-time signal.
+    if (!capture.installed) capture.signal = SIGRTMIN + 4; // Avoid the commonly used first real-time signal.
     if (capture.signal > SIGRTMAX) return fail("Linux profiler real-time signal unavailable");
     sigset_t mask, pending;
     if (pthread_sigmask(SIG_SETMASK, nullptr, &mask) != 0 || sigpending(&pending) != 0)
         return fail("could not query Linux profiler signal mask");
     if (sigismember(&mask, capture.signal) || sigismember(&pending, capture.signal))
         return fail("Linux profiler signal is blocked or pending on main thread");
-    if (sigaction(capture.signal, nullptr, &capture.previous) != 0)
+    struct sigaction previous{};
+    if (sigaction(capture.signal, nullptr, &previous) != 0)
         return fail("could not query Linux profiler signal disposition");
-    if (capture.previous.sa_handler != SIG_DFL) return fail("Linux profiler signal is already in use");
+    if (capture.installed ? previous.sa_sigaction != linuxProfileHandler : previous.sa_handler != SIG_DFL)
+        return fail("Linux profiler signal is already in use");
     pthread_attr_t attributes;
     if (pthread_getattr_np(pthread_self(), &attributes) != 0)
         return fail("could not query Linux main stack attributes");
@@ -892,103 +1230,221 @@ bool prepareLinuxCapture() {
     const auto begin = reinterpret_cast<uintptr_t>(stack);
     if (stackError || !begin || !bytes || bytes > UINTPTR_MAX - begin)
         return fail("could not query Linux main stack range");
-    capture.stackBegin = begin;
-    capture.stackEnd = begin + bytes;
-    capture.pid = getpid();
-    capture.tid = static_cast<pid_t>(syscall(SYS_gettid));
+    capture.main.stackBegin = begin;
+    capture.main.stackEnd = begin + bytes;
+    if (!capture.installed) capture.pid = getpid();
+    capture.main.tid = static_cast<pid_t>(syscall(SYS_gettid));
+    capture.main.main = true;
+    capture.targets.store(&capture.main);
     collectLinuxProfileImageRanges(capture.executable);
-    capture.requestExecutable = capture.executable;
+
     if (!capture.semaphoreReady) {
         if (sem_init(&capture.completion, 0, 0) != 0) return fail("could not initialize Linux profiler semaphore");
         capture.semaphoreReady = true;
     }
     while (sem_trywait(&capture.completion) == 0 || errno == EINTR) {}
-    capture.slot.status.store(internal::ProfileCaptureStatus::Idle);
-    if (++capture.nextGeneration == 0) ++capture.nextGeneration;
-    capture.slot.generation.store(capture.nextGeneration, std::memory_order_release);
+    if (errno != EAGAIN) throw std::system_error(errno, std::generic_category(), "Linux profiler semaphore drain");
+    // Main may still have an outstanding canceled request. Do not rearm it.
+    if (capture.main.slot.status.load() != internal::ProfileCaptureStatus::Requested)
+        capture.main.executable = capture.executable;
+    capture.main.requestExecutable = capture.main.executable;
     struct sigaction action{};
     action.sa_sigaction = linuxProfileHandler;
     action.sa_flags = SA_SIGINFO | SA_RESTART;
     sigemptyset(&action.sa_mask);
     if (sigaction(capture.signal, &action, nullptr) != 0) {
-        capture.slot.generation.store(0);
+        capture.main.slot.generation.store(0);
         return fail("could not install Linux profiler signal handler");
     }
     capture.installed = true;
-    // A first main-thread request makes send failures a synchronous start error.
-    if (!requestLinuxCapture()) { releaseLinuxCapture(); return false; }
-    capture.slot.status.store(internal::ProfileCaptureStatus::Idle);
+    // Main is the calling thread, so this probe completes synchronously.
+    if (capture.main.slot.status.load() != internal::ProfileCaptureStatus::Requested) {
+        if (!requestLinuxCapture(capture.main)) { releaseLinuxCapture(); return fail("could not signal Linux profiler main-thread probe"); }
+        capture.main.slot.status.store(internal::ProfileCaptureStatus::Idle);
+    }
     return true;
 }
 
-bool captureLinux(internal::RawProfileSample& raw, double timeoutSeconds, const std::atomic<bool>& running,
-    std::span<const internal::ProfileCodeRange> executable) {
+// All candidates share the tick deadline. A blocked thread cannot add a fresh
+// full interval to the cost of every subsequent candidate.
+void captureLinux(LinuxProfileTarget& target, internal::RawProfileSample& raw,
+    Clock::time_point deadline, const std::atomic<bool>& running,
+    const std::vector<internal::ProfileCodeRange>& executable,
+    const std::vector<internal::ProfileCodeRange>& mappings) {
     auto& capture = *linuxCapture;
-    auto& slot = capture.slot;
-    // Never reuse the raw slot while an earlier handler may still write it.
+    if (const int error = capture.semaphoreError.exchange(0))
+        throw std::system_error(error, std::generic_category(), "Linux profiler handler semaphore post");
+    auto& slot = target.slot;
     if (slot.status.load(std::memory_order_acquire) == internal::ProfileCaptureStatus::Requested) {
         raw.dropped = true;
-        return true;
+        return;
     }
-    // A late completion was already counted as dropped at its deadline.
     while (sem_trywait(&capture.completion) == 0 || errno == EINTR) {}
-    capture.requestExecutable = executable;
-    if (!requestLinuxCapture()) { raw.dropped = true; return false; }
-    timespec deadline{};
-    clock_gettime(CLOCK_MONOTONIC, &deadline);
-    const auto seconds = static_cast<time_t>(timeoutSeconds);
-    deadline.tv_sec += seconds;
-    deadline.tv_nsec += static_cast<long>((timeoutSeconds - seconds) * 1e9);
-    if (deadline.tv_nsec >= 1000000000L) { ++deadline.tv_sec; deadline.tv_nsec -= 1000000000L; }
+    if (errno != EAGAIN) throw std::system_error(errno, std::generic_category(), "Linux profiler semaphore drain");
+    try {
+        target.executable = executable;
+        if (!target.main) target.mappings = mappings;
+    } catch (const std::exception& e) { warnProfileSampler("Linux capture snapshot dropped", e.what()); raw.dropped = true; return; }
+    catch (...) { warnProfileSampler("Linux capture snapshot dropped: unknown exception"); raw.dropped = true; return; }
+    target.requestExecutable = target.executable;
+    target.requestMappings = target.mappings;
+    if (!requestLinuxCapture(target)) {
+        raw.dropped = true;
+        if (target.main) throw std::system_error(errno, std::generic_category(), "Linux profiler main-thread signal delivery");
+        return; // An exiting worker does not stop the sampler.
+    }
+    const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(deadline.time_since_epoch()).count();
+    const timespec timeout{static_cast<time_t>(ns / 1000000000), static_cast<long>(ns % 1000000000)};
     while (slot.status.load(std::memory_order_acquire) != internal::ProfileCaptureStatus::Complete) {
-        if (!running.load()) { raw.dropped = true; return true; }
-        if (sem_clockwait(&capture.completion, CLOCK_MONOTONIC, &deadline) != 0 && errno != EINTR) {
+        if (!running.load()) { raw.dropped = true; return; }
+        if (sem_clockwait(&capture.completion, CLOCK_MONOTONIC, &timeout) != 0 && errno != EINTR) {
             raw.dropped = true;
-            return true;
+            if (errno != ETIMEDOUT) throw std::system_error(errno, std::generic_category(), "Linux profiler semaphore wait");
+            return;
         }
     }
+    if (const int error = capture.semaphoreError.exchange(0))
+        throw std::system_error(error, std::generic_category(), "Linux profiler handler semaphore post");
     raw = slot.raw;
     slot.status.store(internal::ProfileCaptureStatus::Idle, std::memory_order_release);
-    return true;
+    return;
 }
 
-ProfileFunction resolveProfileFunction(uintptr_t lookup, internal::ProfileSymbols& cache, const ProfilerState&) {
+void collectLinuxProfileMappings(internal::ProfileLinuxMappings& mappings) {
+    // Read every discovery: procfs metadata does not track mmap/munmap changes.
+    std::ifstream input("/proc/self/maps");
+    std::string bytes;
+    char buffer[8192];
+    while (input.read(buffer, sizeof(buffer)) || input.gcount())
+        bytes.append(buffer, static_cast<size_t>(input.gcount()));
+    mappings.update(std::move(bytes));
+}
+void discoverLinuxProfileThreads(ProfilerState& state, std::vector<LinuxProfileTarget*>& threads,
+    uint64_t& nextIncarnation, internal::ProfileLinuxMappings& mappings) {
+    auto& capture = *linuxCapture;
+    threads.clear();
+    auto* previous = &capture.main;
+    for (auto* target = previous->next.load(); target;) {
+        auto* next = target->next.load();
+        int fd;
+        do { fd = openat(target->directory, "stat", O_RDONLY | O_CLOEXEC); } while (fd < 0 && errno == EINTR);
+        const bool gone = fd < 0 && (errno == ENOENT || errno == ESRCH);
+        if (fd >= 0) close(fd);
+        // Only disappearance confirms death; transient query failures retain the
+        // incarnation. Reopening also rejects cached stat metadata after exit.
+        if (gone) {
+            target->slot.generation.store(0);
+            while (capture.readers.load()) std::this_thread::yield();
+            // The task is gone and any handler reader has finished. An undelivered
+            // request died with the task, so there is no outstanding delivery.
+            target->slot.status.store(internal::ProfileCaptureStatus::Idle);
+            previous->next.store(next);
+            // Readers that loaded the old link must leave before node/FD release.
+            while (capture.readers.load()) std::this_thread::yield();
+            delete target;
+        } else previous = target; // Includes every live pending request.
+        target = next;
+    }
+    DIR* directory = opendir("/proc/self/task");
+    if (!directory) return;
+    struct CloseDirectory { DIR* value; ~CloseDirectory() { closedir(value); } } owner{directory};
+    collectLinuxProfileMappings(mappings);
+    const auto sampler = static_cast<pid_t>(syscall(SYS_gettid));
+    while (const auto* entry = readdir(directory)) {
+        pid_t tid = 0;
+        const auto* end = entry->d_name + std::strlen(entry->d_name);
+        if (std::from_chars(entry->d_name, end, tid).ec != std::errc{} || tid <= 0 || tid == sampler) continue;
+        LinuxProfileTarget* target = nullptr;
+        for (auto* old = capture.main.next.load(); old; old = old->next.load()) {
+            if (old->tid == tid && linuxProfileTargetAlive(*old)) { target = old; break; }
+        }
+        const int task = target ? target->directory : openat(dirfd(directory), entry->d_name, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        if (task < 0) continue;
+        struct TaskOwner { int fd; ~TaskOwner() { if (fd >= 0) close(fd); } } taskOwner{target ? -1 : task};
+        // Bound (task comm): truncate the display name to 255 bytes plus termination; identity uses the task directory.
+        char name[256]{};
+        const int comm = openat(task, "comm", O_RDONLY | O_CLOEXEC);
+        if (comm >= 0) {
+            ssize_t n;
+            do { n = read(comm, name, sizeof(name) - 1); } while (n < 0 && errno == EINTR);
+            close(comm);
+            if (n > 0 && name[n - 1] == '\n') name[n - 1] = 0;
+        }
+        if (tid == capture.main.tid) {
+            std::lock_guard lock(state.mutex);
+            state.mainThread.name = name;
+            continue;
+        }
+        if (!target) {
+            auto next = std::make_unique<LinuxProfileTarget>();
+            next->tid = tid;
+            next->directory = task;
+            taskOwner.fd = -1;
+            next->stat = openat(task, "stat", O_RDONLY | O_CLOEXEC);
+            if (next->stat < 0) continue;
+            // Validate against the pinned directory, never a fresh numeric path.
+            // A reused tid gets a new target and an unobserved clock baseline.
+            if (!linuxProfileTargetAlive(*next)) continue;
+            next->cpuClock.bind(tid);
+            next->next.store(capture.main.next.load());
+            target = next.release();
+            capture.main.next.store(target);
+        }
+        if (!target->observed) {
+            target->incarnation = nextIncarnation++;
+            target->observed = true;
+        }
+        target->id = internal::registerProfileThread(tid, target->incarnation, name);
+        {
+            std::lock_guard lock(state.mutex);
+            auto& counters = state.threads.at(target->id).statCounters;
+            if (!counters) counters = std::make_unique<LinuxProfileStatCounters>();
+            target->statCounters = counters.get();
+        }
+        threads.push_back(target);
+    }
+}
+
+internal::ProfileResolvedFunction resolveProfileFunction(uintptr_t lookup, internal::ProfileSymbols& cache, const ProfilerState&) {
     return internal::symbolizeProfileElf(lookup, cache);
 }
 #endif // TC_LINUX_PROFILER
 
 #if TC_WIN_PROFILER
-// Runs while the main thread is suspended: no heap, locks, logging, loader,
-// DbgHelp or Rtl unwind calls. Only register/TIB reads and a bounded memcpy.
-void captureWindowsSuspended(WinProfileCapture& capture, internal::RawProfileSample& raw) noexcept {
+// Runs under SEH with no destructors: a foreign TEB/stack can disappear on
+// exit. No heap, locks, logging, loader, DbgHelp or unwind-table lookup here.
+void captureWindowsSuspended(WinProfileCapture& capture, HANDLE thread, const NT_TIB* tib,
+    bool main, internal::RawProfileSample& raw) noexcept {
     capture.copied = 0;
     capture.context.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
-    // GetThreadContext also waits until the asynchronous suspension completes.
-    if (!GetThreadContext(capture.thread, &capture.context)) { raw.dropped = true; return; }
-    const uintptr_t rsp = capture.context.Rsp;
-    // StackLimit is the lowest committed page; everything from RSP up to the
-    // base is committed, so the guard page is never touched.
-    const auto limit = reinterpret_cast<uintptr_t>(
-        static_cast<void* const volatile&>(capture.tib->StackLimit));
-    if (rsp % sizeof(uintptr_t) || rsp < limit || rsp >= capture.stackBase ||
-        capture.copy.size() <= internal::winProfileCopySlack ||
-        capture.stackBase - rsp > capture.copy.size() - internal::winProfileCopySlack) {
-        raw.dropped = true; return;
-    }
-    const size_t bytes = capture.stackBase - rsp;
-    std::memcpy(capture.copy.data(), reinterpret_cast<const void*>(rsp), bytes);
-    capture.copied = bytes;
-    capture.rsp = rsp;
-    if (capture.context.Rip) raw.addresses[raw.count++] = capture.context.Rip;
-    const auto* scope = internal::currentProfileScope().load(std::memory_order_acquire);
-    if (!scope) scope = internal::profileAmbientSlot.load(std::memory_order_acquire);
-    if (scope && (scope == &internal::profileAmbientScope ||
-        internal::profileStackContains(reinterpret_cast<uintptr_t>(scope), sizeof(*scope), rsp, capture.stackBase))) {
-        raw.scoped = true;
-        raw.id = scope->instanceId;
-        raw.type = scope->type;
-        raw.phase = scope->phase;
-    }
+    // This also waits for the asynchronous suspension to complete.
+    if (!GetThreadContext(thread, &capture.context)) { raw.dropped = true; return; }
+    __try {
+        const uintptr_t rsp = capture.context.Rsp;
+        const auto base = reinterpret_cast<uintptr_t>(static_cast<void* const volatile&>(tib->StackBase));
+        const auto limit = reinterpret_cast<uintptr_t>(static_cast<void* const volatile&>(tib->StackLimit));
+        // StackLimit excludes the guard page; read both current TIB bounds.
+        const size_t bytes = internal::profile_win::copyBytes(rsp, limit, base);
+        if (!internal::profile_win::copyFits(bytes, capture.copy.size(), internal::winProfileCopySlack)) {
+            capture.requiredCopy = std::max(capture.requiredCopy,
+                internal::profile_win::copyCapacity(bytes, internal::winProfileCopySlack));
+            raw.dropped = true; return;
+        }
+        std::memcpy(capture.copy.data(), reinterpret_cast<const void*>(rsp), bytes);
+        capture.copied = bytes;
+        capture.rsp = rsp;
+        if (capture.context.Rip) raw.addresses[raw.count++] = capture.context.Rip;
+        if (!main) return; // Never borrow the main scope/ambient slot for workers.
+        const auto* scope = internal::currentProfileScope().load(std::memory_order_acquire);
+        if (!scope) scope = internal::profileAmbientSlot.load(std::memory_order_acquire);
+        if (scope && (scope == &internal::profileAmbientScope ||
+            internal::profileStackContains(reinterpret_cast<uintptr_t>(scope), sizeof(*scope), rsp, base))) {
+            raw.scoped = true;
+            raw.id = scope->instanceId;
+            raw.type = scope->type;
+            raw.phase = scope->phase;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { raw.dropped = true; }
 }
 
 std::string narrowProfileText(const wchar_t* text, size_t length) {
@@ -997,6 +1453,146 @@ std::string narrowProfileText(const wchar_t* text, size_t length) {
     std::string out(bytes > 0 ? bytes : 0, '\0');
     if (bytes > 0) WideCharToMultiByte(CP_UTF8, 0, text, static_cast<int>(length), out.data(), bytes, nullptr, nullptr);
     return out;
+}
+
+// All NT entry points and private ABI types stay in this Windows-only adapter.
+// SystemProcessInformation x64 header/thread offsets live in the tested parser.
+struct WinProfileNt {
+    using SystemFn = LONG(NTAPI*)(ULONG, void*, ULONG, ULONG*);
+    using ThreadFn = LONG(NTAPI*)(HANDLE, ULONG, void*, ULONG, ULONG*);
+    using DescriptionFn = HRESULT(WINAPI*)(HANDLE, PWSTR*);
+    struct BasicThread { LONG status; void* teb; HANDLE process, thread; ULONG_PTR affinity; LONG priority, basePriority; };
+    static_assert(sizeof(BasicThread) == 48 && offsetof(BasicThread, teb) == 8);
+    SystemFn system = nullptr;
+    ThreadFn information = nullptr;
+    DescriptionFn description = nullptr;
+    std::vector<uint8_t> buffer;
+    internal::profile_win::ThreadLookup threadStates;
+    bool available = true;
+    WinProfileNt() {
+        const auto nt = GetModuleHandleW(L"ntdll.dll");
+        const auto kernel = GetModuleHandleW(L"kernel32.dll");
+        if (nt) {
+            system = reinterpret_cast<SystemFn>(GetProcAddress(nt, "NtQuerySystemInformation"));
+            information = reinterpret_cast<ThreadFn>(GetProcAddress(nt, "NtQueryInformationThread"));
+        }
+        if (kernel) description = reinterpret_cast<DescriptionFn>(GetProcAddress(kernel, "GetThreadDescription"));
+    }
+    void disable() {
+        if (available) logWarning("Profiler") << "Windows NT thread-state adapter unavailable; profiling main only";
+        available = false;
+    }
+    bool snapshot(std::span<const uint8_t>& rows) {
+        rows = {};
+        if (!available) return false;
+        if (!system || !information) { disable(); return false; }
+        if (buffer.empty()) buffer.resize(64 * 1024);
+        for (;;) {
+            ULONG used = 0;
+            const LONG status = system(5, buffer.data(), static_cast<ULONG>(buffer.size()), &used);
+            if (status == static_cast<LONG>(0xc0000004UL)) { // STATUS_INFO_LENGTH_MISMATCH
+                const size_t wanted = std::max(size_t(used), buffer.size() + buffer.size() / 2);
+                // Bound (NT API length): snapshot byte lengths must fit ULONG before resizing/casting.
+                if (wanted > std::numeric_limits<ULONG>::max()) { disable(); return false; }
+                buffer.resize(wanted); // Sampler only, outside suspension.
+                continue;
+            }
+            if (status < 0 || used > buffer.size() ||
+                !internal::profile_win::processThreads({buffer.data(), used}, GetCurrentProcessId(), rows)) {
+                disable(); return false;
+            }
+            threadStates.update(rows); // Decode/index once, outside every suspend window.
+            return true;
+        }
+    }
+    const NT_TIB* tib(HANDLE handle) const noexcept {
+        BasicThread basic{};
+        ULONG used = 0;
+        return information(handle, 0, &basic, sizeof(basic), &used) >= 0 && used >= sizeof(basic)
+            ? static_cast<const NT_TIB*>(basic.teb) : nullptr;
+    }
+    std::string name(HANDLE handle) const {
+        PWSTR text = nullptr;
+        if (!description || FAILED(description(handle, &text)) || !text) return {};
+        struct FreeText { PWSTR text; ~FreeText() { LocalFree(text); } } freeText{text};
+        return narrowProfileText(text, wcslen(text));
+    }
+};
+struct WinProfileThread {
+    HANDLE handle = nullptr;
+    const NT_TIB* tib = nullptr;
+    uint64_t native = 0, created = 0, incarnation = 0, id = 0;
+    WinProfileThread() = default;
+    WinProfileThread(const WinProfileThread&) = delete;
+    WinProfileThread& operator=(const WinProfileThread&) = delete;
+    WinProfileThread(WinProfileThread&& other) noexcept { swap(other); }
+    ~WinProfileThread() { if (handle) CloseHandle(handle); }
+    void swap(WinProfileThread& other) noexcept {
+        std::swap(handle, other.handle); std::swap(tib, other.tib);
+        std::swap(native, other.native); std::swap(created, other.created);
+        std::swap(incarnation, other.incarnation); std::swap(id, other.id);
+    }
+};
+// Foreign TEB metadata reads are guarded even outside suspension. A retained
+// handle pins the thread object, but does not keep an exited thread's TEB alive.
+size_t windowsStackReservation(const NT_TIB* tib) noexcept {
+    __try {
+        const auto base = reinterpret_cast<uintptr_t>(static_cast<void* const volatile&>(tib->StackBase));
+        const auto limit = static_cast<void* const volatile&>(tib->StackLimit);
+        MEMORY_BASIC_INFORMATION region{};
+        if (VirtualQuery(limit, &region, sizeof(region)) && region.AllocationBase &&
+            reinterpret_cast<uintptr_t>(region.AllocationBase) < base)
+            return internal::profile_win::copyCapacity(base - reinterpret_cast<uintptr_t>(region.AllocationBase),
+                internal::winProfileCopySlack);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return 0;
+}
+void discoverWindowsProfileThreads(ProfilerState& state, WinProfileNt& nt,
+    std::span<const uint8_t> rows, std::vector<WinProfileThread>& current, uint64_t& nextIncarnation) {
+    std::vector<WinProfileThread> next;
+    next.reserve(rows.size() / internal::profile_win::threadBytes);
+    size_t capacity = state.win.copy.size();
+    const DWORD sampler = GetCurrentThreadId(), main = GetThreadId(state.win.thread);
+    for (size_t i = 0; i < rows.size() / internal::profile_win::threadBytes; ++i) {
+        const auto identity = internal::profile_win::thread(rows, i);
+        // Bound (OpenThread identity): native IDs must fit the DWORD API argument.
+        if (identity.tid == sampler || identity.tid > MAXDWORD) continue;
+        if (identity.tid == main) {
+            auto name = nt.name(state.win.thread);
+            std::lock_guard lock(state.mutex);
+            state.mainThread.name = std::move(name);
+            continue;
+        }
+        WinProfileThread target;
+        const auto previous = std::find_if(current.begin(), current.end(), [&](const auto& old) {
+            return old.native == identity.tid && old.created == identity.created &&
+                WaitForSingleObject(old.handle, 0) == WAIT_TIMEOUT;
+        });
+        if (previous != current.end()) target.swap(*previous);
+        else {
+            target.handle = OpenThread(THREAD_QUERY_INFORMATION | THREAD_GET_CONTEXT |
+                THREAD_SUSPEND_RESUME | SYNCHRONIZE, FALSE, static_cast<DWORD>(identity.tid));
+            if (!target.handle) continue;
+            FILETIME created{}, exited{}, kernel{}, user{};
+            if (!GetThreadTimes(target.handle, &created, &exited, &kernel, &user) ||
+                ((uint64_t(created.dwHighDateTime) << 32) | created.dwLowDateTime) != identity.created ||
+                WaitForSingleObject(target.handle, 0) != WAIT_TIMEOUT) continue;
+            target.native = identity.tid; target.created = identity.created;
+            target.incarnation = nextIncarnation++;
+            target.tib = nt.tib(target.handle);
+            if (!target.tib) continue;
+        }
+        capacity = std::max(capacity, windowsStackReservation(target.tib));
+        target.id = internal::registerProfileThread(target.native, target.incarnation, nt.name(target.handle));
+        next.push_back(std::move(target));
+    }
+    if (capacity > state.win.copy.size()) state.win.copy.assign(capacity, 0); // Pre-touch before suspension.
+    current.swap(next); // Close old/exited handles outside suspension and store lock.
+}
+bool windowsProfileThreadRunning(const WinProfileThread& target,
+    const internal::profile_win::ThreadLookup& states) noexcept {
+    if (WaitForSingleObject(target.handle, 0) != WAIT_TIMEOUT) return false;
+    return states.running(target.native, target.created);
 }
 
 struct WinImageHeader { DWORD timestamp = 0, size = 0; bool valid = false; };
@@ -1117,7 +1713,7 @@ const WinProfileSymbolizer::Module* windowsModule(WinProfileSymbolizer& dbg, uin
 }
 
 // Sampler thread only, before the store lock (DbgHelp and the loader may lock).
-ProfileFunction resolveProfileFunction(uintptr_t lookup, internal::ProfileSymbols&, const ProfilerState& state) {
+internal::ProfileResolvedFunction resolveProfileFunction(uintptr_t lookup, internal::ProfileSymbols&, const ProfilerState& state) {
     auto& dbg = state.dbghelp;
     uintptr_t base = 0;
     const uintptr_t start = windowsFunctionStart(lookup, base);
@@ -1126,9 +1722,9 @@ ProfileFunction resolveProfileFunction(uintptr_t lookup, internal::ProfileSymbol
         if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                 reinterpret_cast<LPCWSTR>(lookup), &handle)) base = reinterpret_cast<uintptr_t>(handle);
     }
-    if (!base) return {"[unresolved]", "", 0, 0, 0};
+    if (!base) return {{"[unresolved]", "", 0, 0, 0}, false};
     const auto* module = windowsModule(dbg, base);
-    if (!module) return {"[unresolved]", "", 0, 0, 0};
+    if (!module) return {{"[unresolved]", "", 0, 0, 0}, false};
     std::string symbol;
     uintptr_t symbolAddress = 0;
     if (module->symbols) {
@@ -1191,13 +1787,19 @@ bool prepareWindowsCapture(WinProfileCapture& capture) {
     }
     if (!capture.stop) capture.stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     if (!capture.stop || !ResetEvent(capture.stop)) return fail("could not create the Windows profiler stop event");
-    capture.copied = 0;
+    capture.copied = capture.requiredCopy = 0;
     return true;
 }
 #endif
 
 #if TC_NATIVE_PROFILER
-void sampleMainThread(ProfilerState& state) {
+void runProfileSampler(ProfilerState& state, const char*& stage) {
+#if TC_MACH_PROFILER
+    // It holds other threads suspended, so descheduling here stretches their pauses (seen up to 4.4 ms).
+    if (const int error = pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0))
+        warnProfileSampler("macOS sampler QoS request failed; sampling continues");
+#endif
+    setCurrentThreadName("tc-profiler");
     // Private to this sampler lifetime. Reset can discard store indices while
     // parsing proceeds; only fresh indices are published under the store lock.
     internal::ProfileSymbols resolvedSymbols;
@@ -1205,10 +1807,21 @@ void sampleMainThread(ProfilerState& state) {
 #if TC_MACH_PROFILER
     ProfileImageRanges imageRanges{state.executable, state.stubs};
     uint64_t rangesEpoch = 0;
+    MachProfileSamplerPort samplerPort;
+    MachProfileDiscovery machThreads;
+    uint64_t nextIncarnation = 1;
+    size_t rotation = 0;
+    auto nextDiscovery = Clock::now();
 #elif TC_LINUX_PROFILER
+    std::vector<LinuxProfileTarget*> linuxThreads;
+    internal::ProfileLinuxMappings mappings;
+    uint64_t nextIncarnation = 1;
+    size_t rotation = 0;
+    auto nextDiscovery = Clock::now();
+    for (auto* t = linuxCapture->main.next.load(); t; t = t->next.load()) t->observed = false;
     auto& imageRanges = linuxCapture->samplerExecutable;
     imageRanges = linuxCapture->executable;
-    // A timed-out handler may still borrow the previous ranges; defer replacement.
+    // Every outstanding request owns its own immutable range snapshot.
     uint64_t rangesEpoch = 0;
 #endif
     uint64_t randomState = static_cast<uint64_t>(Clock::now().time_since_epoch().count());
@@ -1218,6 +1831,11 @@ void sampleMainThread(ProfilerState& state) {
             std::chrono::duration<double>(internal::drawProfileInterval(randomState, baseSeconds)));
     };
 #if TC_WIN_PROFILER
+    WinProfileNt nt;
+    std::vector<WinProfileThread> winThreads;
+    uint64_t nextIncarnation = 1;
+    size_t rotation = 0;
+    auto nextDiscovery = Clock::now();
     // DbgHelp lives on this thread only; failure leaves module+offset names.
     if (!initializeWindowsSymbols(state.dbghelp))
         logWarning("Profiler") << "DbgHelp unavailable; Windows profile uses module offsets";
@@ -1246,8 +1864,7 @@ void sampleMainThread(ProfilerState& state) {
         }
 #elif TC_LINUX_PROFILER
         (void)changed;
-        if (rangesEpoch != resolvedSymbols.imageEpoch &&
-            linuxCapture->slot.status.load(std::memory_order_acquire) != internal::ProfileCaptureStatus::Requested) {
+        if (rangesEpoch != resolvedSymbols.imageEpoch) {
             collectLinuxProfileImageRanges(imageRanges);
             rangesEpoch = resolvedSymbols.imageEpoch;
         }
@@ -1259,8 +1876,30 @@ void sampleMainThread(ProfilerState& state) {
         }
 #endif
     };
+#if TC_MACH_PROFILER
+    stage = "sampler stopped during Mach thread discovery";
+    if (auto hook = internal::profileSamplerDiscoveryForTest.exchange(nullptr)) hook();
+    discoverMachProfileThreads(state, samplerPort.port, machThreads, nextIncarnation);
+    nextDiscovery = Clock::now() + std::chrono::milliseconds(100);
+#endif
+#if TC_LINUX_PROFILER
+    stage = "sampler stopped during Linux thread discovery";
+    if (auto hook = internal::profileSamplerDiscoveryForTest.exchange(nullptr)) hook();
+    discoverLinuxProfileThreads(state, linuxThreads, nextIncarnation, mappings);
+    nextDiscovery = Clock::now() + std::chrono::milliseconds(100);
+#endif
+#if TC_WIN_PROFILER
+    {
+        stage = "sampler stopped during Windows thread discovery";
+        if (auto hook = internal::profileSamplerDiscoveryForTest.exchange(nullptr)) hook();
+        std::span<const uint8_t> rows;
+        if (nt.snapshot(rows)) discoverWindowsProfileThreads(state, nt, rows, winThreads, nextIncarnation);
+        nextDiscovery = Clock::now() + std::chrono::milliseconds(100);
+    }
+#endif
     auto deadline = Clock::now() + interval();
     while (state.running.load()) {
+        stage = "sampler stopped while waiting for the next tick";
 #if TC_WIN_PROFILER
         if (timer) {
             const auto remaining = std::chrono::duration_cast<std::chrono::nanoseconds>(deadline - Clock::now()).count();
@@ -1283,8 +1922,68 @@ void sampleMainThread(ProfilerState& state) {
             std::unique_lock lock(state.mutex);
             if (state.wake.wait_until(lock, deadline, [&] { return !state.running.load(); })) break;
         }
-        try { refreshImages(); }
-        catch (...) { state.running.store(false); break; }
+        stage = "sampler stopped during image refresh";
+        refreshImages();
+#if TC_MACH_PROFILER
+        if (Clock::now() >= nextDiscovery) {
+            stage = "sampler stopped during Mach thread discovery";
+            if (auto hook = internal::profileSamplerDiscoveryForTest.exchange(nullptr)) hook();
+            discoverMachProfileThreads(state, samplerPort.port, machThreads, nextIncarnation);
+            nextDiscovery = Clock::now() + std::chrono::milliseconds(100);
+        }
+        const size_t others = machThreads.threads.size();
+        if (others) rotation %= others;
+        // One shared tick: unconditional main first, then a rotating non-main
+        // order. Never wait a new interval per target or catch up overdue ticks.
+        for (size_t captureIndex = 0; captureIndex <= others && state.running.load(); ++captureIndex) {
+        const auto* other = captureIndex ? &machThreads.threads[(rotation + captureIndex - 1) % others] : nullptr;
+        if (other && !machProfileThreadRunning(other->port)) continue;
+        const uint64_t selectedThread = other ? other->id : 0;
+        const thread_t target = other ? other->port : state.target;
+#elif TC_LINUX_PROFILER
+        if (Clock::now() >= nextDiscovery) {
+            stage = "sampler stopped during Linux thread discovery";
+            if (auto hook = internal::profileSamplerDiscoveryForTest.exchange(nullptr)) hook();
+            discoverLinuxProfileThreads(state, linuxThreads, nextIncarnation, mappings);
+            nextDiscovery = Clock::now() + std::chrono::milliseconds(100);
+        }
+        const size_t others = linuxThreads.size();
+        if (others) rotation %= others;
+        const auto captureDeadline = Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(baseSeconds));
+        for (size_t captureIndex = 0; captureIndex <= others && state.running.load(); ++captureIndex) {
+        auto* other = captureIndex ? linuxThreads[(rotation + captureIndex - 1) % others] : nullptr;
+        if (other) {
+            if (!other->cpuClock.advanced()) {
+                other->statCounters->skipped.fetch_add(1, std::memory_order_relaxed);
+                continue;
+            }
+            other->statCounters->performed.fetch_add(1, std::memory_order_relaxed);
+            if (!linuxProfileThreadRunning(other->stat)) continue;
+        }
+        const uint64_t selectedThread = other ? other->id : 0;
+#endif
+#if TC_WIN_PROFILER
+        std::span<const uint8_t> threadStates;
+        {
+            stage = "sampler stopped during Windows snapshot/discovery";
+            // Exactly one process-state snapshot per shared tick. Discovery uses
+            // the same snapshot whenever its 100 ms refresh is due.
+            if (nt.snapshot(threadStates) && Clock::now() >= nextDiscovery) {
+                discoverWindowsProfileThreads(state, nt, threadStates, winThreads, nextIncarnation);
+                nextDiscovery = Clock::now() + std::chrono::milliseconds(100);
+            }
+            if (state.win.requiredCopy > state.win.copy.size())
+                state.win.copy.assign(state.win.requiredCopy, 0);
+        }
+        const size_t others = nt.available ? winThreads.size() : 0;
+        if (others) rotation %= others;
+        for (size_t captureIndex = 0; captureIndex <= others && state.running.load(); ++captureIndex) {
+        const auto* other = captureIndex ? &winThreads[(rotation + captureIndex - 1) % others] : nullptr;
+        if (other && !windowsProfileThreadRunning(*other, nt.threadStates)) continue;
+        const uint64_t selectedThread = other ? other->id : 0;
+        const HANDLE target = other ? other->handle : state.win.thread;
+#endif
+        stage = "sampler stopped during capture";
         internal::ProfileCapturedSample sample;
         sample.time = profileNow();
         internal::RawProfileSample raw; // Initialized before suspension, no dynamic storage.
@@ -1292,15 +1991,17 @@ void sampleMainThread(ProfilerState& state) {
         bool resumed = false;
         const auto suspendBegin = Clock::now();
 #if TC_MACH_PROFILER
-        if (thread_suspend(state.target) == KERN_SUCCESS) {
+        if (thread_suspend(target) == KERN_SUCCESS) {
             // No locks, allocation, logging, ObjC or symbolization in this window.
-            captureSuspended(state, raw, imageRanges);
-            if (thread_resume(state.target) != KERN_SUCCESS) {
+            captureSuspended(target, other ? other->stackBegin : state.stackBegin,
+                other ? other->stackEnd : state.stackEnd, !other, raw, imageRanges);
+            if (thread_resume(target) != KERN_SUCCESS) {
                 // Do not symbolize or take the store lock if resume failed:
                 // the target may still own allocator/loader/store locks.
                 // Local cache destruction still frees heap memory and can block
                 // on the suspended target, leaving stopProfiling() waiting to join.
-                state.running.store(false);
+                state.deferredWarning.store("macOS sampler stopped: could not resume a target thread");
+                markProfileSamplerStopped(state);
                 return;
             }
             const auto suspendEnd = Clock::now(); // Target has resumed.
@@ -1309,15 +2010,16 @@ void sampleMainThread(ProfilerState& state) {
         } else raw.dropped = true;
 #elif TC_WIN_PROFILER
         auto& capture = state.win;
-        if (SuspendThread(capture.thread) != static_cast<DWORD>(-1)) {
-            captureWindowsSuspended(capture, raw);
-            if (ResumeThread(capture.thread) == static_cast<DWORD>(-1)) {
+        if (SuspendThread(target) != static_cast<DWORD>(-1)) {
+            captureWindowsSuspended(capture, target, other ? other->tib : capture.tib, !other, raw);
+            if (ResumeThread(target) == static_cast<DWORD>(-1)) {
                 // The target may still own allocator/loader/store locks: no
                 // symbolization, store lock or logging here; DbgHelp cleanup is skipped.
                 // Local cache destruction still frees heap memory and can block
                 // on the suspended target, leaving stopProfiling() waiting to join.
                 capture.resumeFailed = true;
-                state.running.store(false);
+                state.deferredWarning.store("Windows sampler stopped: could not resume a target thread");
+                markProfileSamplerStopped(state);
                 return; // Skip the loop's final store-lock update as well.
             }
             const auto suspendEnd = Clock::now(); // Target has resumed.
@@ -1328,7 +2030,10 @@ void sampleMainThread(ProfilerState& state) {
             if (raw.count == 0) raw.dropped = true;
         } else raw.dropped = true;
 #else
-        if (!captureLinux(raw, baseSeconds, state.running, imageRanges)) state.running.store(false);
+        captureLinux(other ? *other : linuxCapture->main, raw, captureDeadline,
+            state.running, imageRanges, mappings.ranges);
+        // A retained stat descriptor alone is not an incarnation-liveness check.
+        if (other && !linuxProfileTargetAlive(*other)) continue;
         resumed = !raw.dropped;
         if (resumed) suspendNs = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - suspendBegin).count();
 #endif
@@ -1367,58 +2072,168 @@ void sampleMainThread(ProfilerState& state) {
                 state.stats.symbolBytes = resolvedBytes;
                 // Publish stable sampler indices, including across image epochs. The
                 // store has no second raw-address cache to return a stale row.
-                while (state.symbols.functions.size() < resolvedSymbols.functions.size()) {
-                    const auto index = state.symbols.functions.size();
+                while (state.samplerFunctions.size() < resolvedSymbols.functions.size()) {
+                    const auto index = state.samplerFunctions.size();
+                    const auto sharedIndex = state.symbols.functions.size();
                     state.symbols.functions.push_back(resolvedSymbols.functions[index]);
+                    try { state.symbols.entrySymbols.push_back(resolvedSymbols.entrySymbols[index]); }
+                    catch (...) { state.symbols.functions.pop_back(); throw; }
+                    try { state.samplerFunctions.push_back(sharedIndex); }
+                    catch (...) { state.symbols.entrySymbols.pop_back(); state.symbols.functions.pop_back(); throw; }
+                    state.symbols.accountFunction(sharedIndex);
                 }
-                while (state.symbols.types.size() < resolvedSymbols.types.size())
+                while (state.symbols.types.size() < resolvedSymbols.types.size()) {
                     state.symbols.types.push_back(resolvedSymbols.types[state.symbols.types.size()]);
+                    state.symbols.accountType(state.symbols.types.size() - 1);
+                }
                 sample.type = resolvedType;
-                sample.frames.assign(resolvedFrames.begin(), resolvedFrames.begin() + raw.count);
+                sample.frames.reserve(raw.count);
+                for (size_t i = 0; i < raw.count; ++i) sample.frames.push_back(state.samplerFunctions[resolvedFrames[i]]);
                 internal::dropProfileLinkRegister(sample, raw, state.symbols);
-                internal::storeProfileSample(state.samples, state.stacks, std::move(sample));
+#if TC_MACH_PROFILER || TC_LINUX_PROFILER || TC_WIN_PROFILER
+                auto& row = selectedThread ? state.threads.at(selectedThread) : state.mainThread;
+                if (selectedThread) {
+                    sample.id = 0; sample.type = internal::ProfileSymbols::noType;
+                    sample.phase = ProfilePhase::Count; sample.scoped = false; sample.retired = false;
+                }
+                storeThreadSample(row, state.stacks, state.symbols, std::move(sample));
+#else
+                storeThreadSample(state.mainThread, state.stacks, state.symbols, std::move(sample));
+#endif
             }
-            internal::expireProfileSamples(state.samples, state.stacks, profileNow() - state.window);
+            state.expireSamples(profileNow() - state.window);
         } catch (...) {
+            try { throw; }
+            catch (const std::exception& e) { warnProfileSampler("sample dropped during symbolization/store", e.what()); }
+            catch (...) { warnProfileSampler("sample dropped during symbolization/store: unknown exception"); }
             try {
                 internal::ProfileSample missed;
                 missed.time = sample.time;
                 missed.dropped = true;
                 std::lock_guard lock(state.mutex);
-                internal::expireProfileSamples(state.samples, state.stacks, profileNow() - state.window);
-                if (missed.time >= state.started) state.samples.push_back(std::move(missed));
-            } catch (...) {} // Even the failure record can run out of memory.
+                state.expireSamples(profileNow() - state.window);
+                if (missed.time >= state.started) {
+#if TC_MACH_PROFILER || TC_LINUX_PROFILER || TC_WIN_PROFILER
+                    auto& row = selectedThread ? state.threads.at(selectedThread) : state.mainThread;
+                    row.samples.push_back(std::move(missed));
+#else
+                    state.mainThread.samples.push_back(std::move(missed));
+#endif
+                }
+            } catch (const std::exception& e) { warnProfileSampler("could not store dropped sample", e.what()); }
+            catch (...) { warnProfileSampler("could not store dropped sample: unknown exception"); }
         }
+#if TC_MACH_PROFILER || TC_LINUX_PROFILER || TC_WIN_PROFILER
+        }
+        if (others) rotation = (rotation + 1) % others;
+#endif
         // Skip missed deadlines rather than suspending repeatedly to catch up.
         deadline += interval();
         const auto now = Clock::now();
         if (deadline <= now) deadline = now + interval();
     }
+    stage = "sampler stopped during final store update";
     std::lock_guard lock(state.mutex);
     state.stats.symbolBytes = 0; // The sampler-owned cache is about to be freed.
+}
+void sampleMainThread(ProfilerState& state) noexcept {
+    const char* stage = "sampler stopped during initialization";
+    try { runProfileSampler(state, stage); }
+    catch (const std::exception& e) {
+        markProfileSamplerStopped(state);
+        warnProfileSampler(stage, e.what());
+    } catch (...) {
+        markProfileSamplerStopped(state);
+        warnProfileSampler(stage, "unknown exception");
+    }
 }
 #endif
 } // namespace
 
 namespace internal {
-namespace {
+#if TC_LINUX_PROFILER
+bool profileLinuxThreadRunning(int fd) noexcept { return linuxProfileThreadRunning(fd); }
+void ProfileLinuxCpuClock::bind(int tid) noexcept {
+    // MAKE_THREAD_CPUCLOCK(tid, CPUCLOCK_SCHED); unsigned shift avoids UB.
+    clockId = static_cast<clockid_t>((~static_cast<unsigned>(tid) << 3) | 6U);
+    previous = 0;
+    observed = false;
+    active = true;
+}
+bool ProfileLinuxCpuClock::observe(bool success, uint64_t value) noexcept {
+    if (!active) return false;
+    if (!success) return true; // Conservative: stat still decides on errors.
+    const bool changed = !observed || value != previous;
+    previous = value;
+    observed = true;
+    return changed;
+}
+bool ProfileLinuxCpuClock::advanced() noexcept {
+    if (!active) return false; // Retired incarnations never issue a clock read.
+    timespec value{};
+    const bool success = clock_gettime(clockId, &value) == 0;
+    return observe(success, static_cast<uint64_t>(value.tv_sec) * 1000000000 + value.tv_nsec);
+}
+bool ProfileLinuxMappings::update(std::string next) {
+    if (next == bytes) return false;
+    std::vector<ProfileCodeRange> parsed;
+    const auto whitespace = [](char c) {
+        return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\f' || c == '\v';
+    };
+    std::string_view remaining(next);
+    while (!remaining.empty()) {
+        const auto newline = remaining.find('\n');
+        auto line = remaining.substr(0, newline);
+        remaining.remove_prefix(newline == std::string_view::npos ? remaining.size() : newline + 1);
+        const auto skip = [&] { while (!line.empty() && whitespace(line.front())) line.remove_prefix(1); };
+        const auto hex = [&](uintptr_t& value) {
+            skip();
+            bool negative = false;
+            if (!line.empty() && (line.front() == '+' || line.front() == '-')) {
+                negative = line.front() == '-'; line.remove_prefix(1);
+            }
+            if (line.size() >= 2 && line[0] == '0' && (line[1] == 'x' || line[1] == 'X')) line.remove_prefix(2);
+            const auto result = std::from_chars(line.data(), line.data() + line.size(), value, 16);
+            if (result.ec != std::errc{}) return false;
+            line.remove_prefix(static_cast<size_t>(result.ptr - line.data()));
+            if (negative) value = uintptr_t{0} - value;
+            return true;
+        };
+        uintptr_t begin = 0, end = 0;
+        if (!hex(begin)) continue;
+        skip();
+        if (line.empty() || line.front() != '-') continue;
+        line.remove_prefix(1);
+        if (!hex(end)) continue;
+        skip();
+        if (!line.empty() && line.front() == 'r' && begin < end) parsed.push_back({begin, end});
+    }
+    // Capture copies these ranges into the target before publishing its request.
+    ranges.swap(parsed);
+    bytes.swap(next);
+    return true;
+}
+#endif
 size_t profileStringBytes(const std::string& text) {
     // Inline string storage is already included in its containing object.
     const auto data = reinterpret_cast<uintptr_t>(text.data());
     const auto object = reinterpret_cast<uintptr_t>(&text);
     return data >= object && data < object + sizeof(text) ? 0 : text.capacity() + 1;
 }
+namespace {
 template<class Map> size_t profileMapBytes(const Map& map) {
     // Values and bucket capacity; implementation-specific node/allocator overhead excluded.
     return map.size() * sizeof(typename Map::value_type) + map.bucket_count() * sizeof(void*);
 }
 }
-size_t profileSymbolStorageBytes(const ProfileSymbols& symbols) {
+size_t recountProfileSymbolStorageBytes(const ProfileSymbols& symbols) {
     size_t bytes = symbols.functions.capacity() * sizeof(ProfileFunction)
         + symbols.types.capacity() * sizeof(std::string)
         + profileMapBytes(symbols.lookups) + profileMapBytes(symbols.typeLookups);
     for (const auto& fn : symbols.functions)
         bytes += profileStringBytes(fn.name) + profileStringBytes(fn.module);
+    bytes += symbols.entrySymbols.capacity() * sizeof(std::shared_ptr<const std::string>);
+    for (const auto& entry : symbols.entrySymbols) if (entry) bytes += sizeof(std::string) + profileStringBytes(*entry);
     for (const auto& type : symbols.types) bytes += profileStringBytes(type);
 #if TC_LINUX_PROFILER
     bytes += profileMapBytes(symbols.elfImages);
@@ -1439,20 +2254,108 @@ size_t profileSymbolStorageBytes(const ProfileSymbols& symbols) {
 #endif
     return bytes;
 }
+#if TC_LINUX_PROFILER
+size_t profileElfStorageBytes(const ProfileElfImage& image) {
+    size_t bytes = image.symbols.capacity() * sizeof(ProfileElfSymbol)
+        + image.starts.capacity() * sizeof(uintptr_t)
+        + image.plt.capacity() * sizeof(ProfileElfPlt)
+        + image.pltNames.capacity() * sizeof(std::string);
+    for (const auto& name : image.pltNames) bytes += profileStringBytes(name);
+    for (const auto& plt : image.plt) bytes += plt.targets.capacity() * sizeof(size_t);
+    for (const auto& symbol : image.symbols) bytes += profileStringBytes(symbol.name);
+    return bytes;
+}
+#endif
+size_t profileSymbolStorageBytes(const ProfileSymbols& symbols) {
+#if TC_LINUX_PROFILER
+    return symbols.functions.capacity() * sizeof(ProfileFunction)
+        + symbols.types.capacity() * sizeof(std::string)
+        + symbols.entrySymbols.capacity() * sizeof(std::shared_ptr<const std::string>)
+        + profileMapBytes(symbols.lookups) + profileMapBytes(symbols.typeLookups)
+        + profileMapBytes(symbols.elfImages) + symbols.stringBytes + symbols.elfBytes;
+#else
+    return recountProfileSymbolStorageBytes(symbols);
+#endif
+}
 ProfileStats getProfileStats() {
     auto& state = profiler();
     std::lock_guard lock(state.mutex);
-    const double end = state.running.load() ? profileNow() : state.stopped;
-    expireProfileSamples(state.samples, state.stacks, end - state.window);
+    const double end = state.running.load() ? profileNow() : state.stopped.load();
+    state.expireSamples(end - state.window);
     auto stats = state.stats;
-    stats.retainedSamples = state.samples.size(); // Includes dropped/retirement records.
-    stats.retainedSampleBytes = profileSampleStorageBytes(state.samples, state.stacks);
+    stats.retainedSamples = state.mainThread.samples.size(); // Includes dropped/retirement records.
+    stats.retainedSampleBytes = profileSampleStorageBytes(state.mainThread.samples, state.stacks)
+        + state.mainThread.acceptedTimes.size() * sizeof(double)
+        + (state.mainThread.liveStacks.empty() ? 0 : profileMapBytes(state.mainThread.liveStacks));
+    for (auto& [id, row] : state.threads) {
+#if TC_LINUX_PROFILER
+        if (row.statCounters) stats.linuxStatReads[id] = {
+            row.statCounters->skipped.load(std::memory_order_relaxed),
+            row.statCounters->performed.load(std::memory_order_relaxed)};
+#endif
+        stats.retainedSamples += row.samples.size();
+        stats.retainedSampleBytes += row.samples.size() * sizeof(ProfileSample) + row.acceptedTimes.size() * sizeof(double)
+            + (row.liveStacks.empty() ? 0 : profileMapBytes(row.liveStacks));
+    }
+    stats.symbolBytes += state.samplerFunctions.capacity() * sizeof(size_t);
     stats.symbolBytes += profileSymbolStorageBytes(state.symbols);
 #if TC_MACH_PROFILER
     stats.symbolBytes += state.executable.capacity() * sizeof(ProfileCodeRange)
         + state.stubs.capacity() * sizeof(ProfileCodeRange);
 #endif
     return stats;
+}
+
+void validateProfileThread(uint64_t thread) {
+    auto& state = profiler();
+    std::lock_guard lock(state.mutex);
+    if (thread && thread != state.mainThread.id && !state.threads.contains(thread))
+        throw std::invalid_argument("Unknown profiler thread ID");
+}
+uint64_t registerProfileThread(uint64_t native, uint64_t incarnation, std::string name) {
+    auto& state = profiler();
+    std::lock_guard lock(state.mutex);
+    if (!state.mainThread.id) throw std::invalid_argument("No profiler run");
+    for (auto& [id, row] : state.threads) {
+        if (row.native == native && row.incarnation == incarnation) {
+            row.name = std::move(name);
+            return id;
+        }
+    }
+    const auto id = nextProfileThreadId++;
+    ProfileThreadData row;
+    row.id = id; row.native = native; row.incarnation = incarnation; row.name = std::move(name);
+    state.threads.emplace(id, std::move(row));
+    return id;
+}
+void appendProfileThreadSample(uint64_t thread, ProfileCapturedSample sample,
+    std::span<const ProfileFunction> functions) {
+    auto& state = profiler();
+    std::lock_guard lock(state.mutex);
+    auto it = state.threads.find(thread);
+    if (it == state.threads.end()) throw std::invalid_argument("Unknown non-main profiler thread ID");
+    if (!it->second.samples.empty() && sample.time < it->second.samples.back().time)
+        throw std::invalid_argument("Profiler samples must be chronological");
+    for (auto& index : sample.frames) {
+        if (index >= functions.size()) throw std::invalid_argument("Unknown profiler symbol index");
+        const auto& fn = functions[index];
+        auto found = std::find_if(state.symbols.functions.begin(), state.symbols.functions.end(), [&](const auto& f) {
+            return f.address == fn.address && f.module == fn.module && f.name == fn.name;
+        });
+        if (found == state.symbols.functions.end()) {
+            index = state.symbols.functions.size();
+            auto entry = profileEntrySymbol(fn);
+            state.symbols.functions.push_back(fn);
+            try { state.symbols.entrySymbols.push_back(std::move(entry)); }
+            catch (...) { state.symbols.functions.pop_back(); throw; }
+            state.symbols.accountFunction(index);
+        } else index = static_cast<size_t>(found - state.symbols.functions.begin());
+    }
+    sample.id = 0; sample.type = ProfileSymbols::noType;
+    sample.phase = ProfilePhase::Count; sample.scoped = false; sample.retired = false;
+    storeThreadSample(it->second, state.stacks, state.symbols, std::move(sample));
+    const double end = state.running.load() ? profileNow() : state.stopped.load();
+    expireThreadSamples(it->second, state.stacks, end - state.window);
 }
 
 void retireProfileNode(uint64_t id) noexcept {
@@ -1464,12 +2367,12 @@ void retireProfileNode(uint64_t id) noexcept {
         if (!state.running.load()) {
             if (!state.stoppedLiveIds.erase(id)) return;
         }
-        sample.time = state.running.load() ? profileNow() : state.stopped;
+        sample.time = state.running.load() ? profileNow() : state.stopped.load();
         sample.id = id;
         sample.retired = true;
         const double cutoff = sample.time - state.window;
-        state.samples.push_back(std::move(sample));
-        if (state.running.load()) expireProfileSamples(state.samples, state.stacks, cutoff);
+        state.mainThread.samples.push_back(std::move(sample));
+        if (state.running.load()) state.expireSamples(cutoff);
     } catch (...) {} // Node destruction must not throw.
 }
 } // namespace internal
@@ -1477,6 +2380,7 @@ void retireProfileNode(uint64_t id) noexcept {
 bool isProfilingSupported() { return TC_NATIVE_PROFILER; }
 
 bool startProfiling(double sampleHz, double windowSeconds) {
+    if (profileDiagnostic) return false;
 #if TC_NATIVE_PROFILER
 #if TC_MACH_PROFILER
     const bool mainThread = pthread_main_np();
@@ -1499,13 +2403,19 @@ bool startProfiling(double sampleHz, double windowSeconds) {
     collectProfileImageRanges(state);
 #elif TC_WIN_PROFILER
     try { if (!prepareWindowsCapture(state.win)) return false; }
-    catch (...) { logWarning("Profiler") << "could not prepare Windows profiler capture"; return false; }
+    catch (const std::exception& e) { warnProfileSampler("could not prepare Windows profiler capture", e.what()); return false; }
+    catch (...) { warnProfileSampler("could not prepare Windows profiler capture: unknown exception"); return false; }
 #else
     try { if (!prepareLinuxCapture()) return false; }
-    catch (...) { releaseLinuxCapture(); logWarning("Profiler") << "could not prepare Linux profiler capture"; return false; }
+    catch (const std::exception& e) { releaseLinuxCapture(); warnProfileSampler("could not prepare Linux profiler capture", e.what()); return false; }
+    catch (...) { releaseLinuxCapture(); warnProfileSampler("could not prepare Linux profiler capture: unknown exception"); return false; }
 #endif
     {
         std::lock_guard lock(state.mutex);
+        state.mainThread = {};
+        state.mainThread.id = nextProfileThreadId++;
+        state.mainThread.name = currentThreadName();
+        state.threads.clear();
         state.hz = sampleHz;
         state.window = windowSeconds;
     }
@@ -1514,14 +2424,13 @@ bool startProfiling(double sampleHz, double windowSeconds) {
     profileRetaining.store(true);
     try { state.worker = std::thread(sampleMainThread, std::ref(state)); }
     catch (...) {
-        state.running.store(false); profileRetaining.store(false);
+        markProfileSamplerStopped(state);
 #if TC_LINUX_PROFILER
         releaseLinuxCapture();
-        logWarning("Profiler") << "could not start Linux profiler sampler thread";
 #endif
-#if TC_WIN_PROFILER
-        logWarning("Profiler") << "could not start Windows profiler sampler thread";
-#endif
+        try { throw; }
+        catch (const std::exception& e) { warnProfileSampler("could not start profiler sampler thread", e.what()); }
+        catch (...) { warnProfileSampler("could not start profiler sampler thread: unknown exception"); }
         return false;
     }
     return true;
@@ -1532,7 +2441,9 @@ bool startProfiling(double sampleHz, double windowSeconds) {
 #endif
 }
 void stopProfiling() {
+    if (profileDiagnostic) return;
     auto& state = profiler();
+    flushProfileSamplerWarning(state);
     {
         std::lock_guard lock(state.mutex);
         if (state.running.exchange(false)) state.stopped = profileNow();
@@ -1548,40 +2459,82 @@ void stopProfiling() {
 #if TC_LINUX_PROFILER
     releaseLinuxCapture();
 #endif
-#if TC_WIN_PROFILER
-    if (state.win.resumeFailed)
-        logWarning("Profiler") << "Windows profiler stopped: could not resume the main thread";
-#endif
+    flushProfileSamplerWarning(state);
     std::lock_guard lock(state.mutex);
+    // Join has destroyed the sampler cache, including on exceptional exits.
+    // Finalize here: failed resume must never acquire the store on the sampler.
+    state.stats.symbolBytes = 0;
     state.stoppedLiveIds.clear();
     // One scan per stop, rather than one full-window scan per Node destructor.
-    for (const auto& sample : state.samples)
+    for (const auto& sample : state.mainThread.samples)
         if (!sample.retired && sample.type != internal::ProfileSymbols::noType) state.stoppedLiveIds.insert(sample.id);
-    for (const auto& sample : state.samples)
+    for (const auto& sample : state.mainThread.samples)
         if (sample.retired) state.stoppedLiveIds.erase(sample.id);
+    // Abnormal exits disable retirement until this stopped-session index is ready.
+    profileRetaining.store(!state.stoppedLiveIds.empty());
 }
 void resetProfiling() {
+    if (profileDiagnostic) return;
     auto& state = profiler();
+    flushProfileSamplerWarning(state);
     std::lock_guard lock(state.mutex);
     state.stats = {};
-    internal::clearProfileSamples(state.samples, state.stacks);
+#if TC_LINUX_PROFILER
+    for (auto& [id, thread] : state.threads) if (thread.statCounters) {
+        thread.statCounters->skipped.store(0, std::memory_order_relaxed);
+        thread.statCounters->performed.store(0, std::memory_order_relaxed);
+    }
+#endif
+    state.mainThread.samples.clear();
+    state.mainThread.acceptedTimes.clear();
+    state.mainThread.liveStacks = decltype(state.mainThread.liveStacks){};
+    for (auto& [id, thread] : state.threads) { thread.samples.clear(); thread.acceptedTimes.clear(); thread.liveStacks = decltype(thread.liveStacks){}; }
+    state.stacks = {};
     state.symbols = {};
+    state.samplerFunctions.clear();
     state.stoppedLiveIds.clear();
     state.started = state.stopped = profileNow();
     profileRetaining.store(state.running.load());
 }
-bool isProfiling() { return profiler().running.load(); }
-Profile getProfile(double seconds) { return internal::readProfile(seconds); }
-internal::ProfileReadSnapshot internal::snapshotProfile(double seconds) {
+bool isProfiling() {
     auto& state = profiler();
+    flushProfileSamplerWarning(state);
+    return state.running.load();
+}
+Profile getProfile(double seconds, uint64_t thread) { return internal::aggregateProfile(internal::snapshotProfile(seconds, thread)); }
+internal::ProfileReadSnapshot internal::snapshotProfile(double seconds, uint64_t thread) {
+    auto& state = profiler();
+    flushProfileSamplerWarning(state);
     ProfileReadSnapshot snapshot;
     {
         std::lock_guard lock(state.mutex);
-        const double end = state.running.load() ? profileNow() : state.stopped;
+        if (thread && thread != state.mainThread.id && !state.threads.contains(thread))
+            throw std::invalid_argument("Unknown profiler thread ID");
+        const double end = state.running.load() ? profileNow() : state.stopped.load();
         const double window = std::isfinite(seconds) && seconds > 0 ? std::min(seconds, state.window) : state.window;
-        internal::expireProfileSamples(state.samples, state.stacks, end - state.window);
+        state.expireSamples(end - state.window);
         const double begin = std::max(state.started, end - window);
-        snapshot = internal::countProfileSamples(state.samples, state.symbols, begin, end);
+        const bool main = !thread || thread == state.mainThread.id;
+        const auto& selected = main ? state.mainThread : state.threads.at(thread);
+        snapshot = internal::countProfileSamples(selected.samples, state.symbols, begin, end);
+        snapshot.main = main;
+        std::unordered_map<size_t, size_t> entryIndices;
+        auto addRow = [&](const ProfileThreadData& row, bool isMain) {
+            if (!row.id) return;
+            const auto first = std::lower_bound(row.acceptedTimes.begin(), row.acceptedTimes.end(), begin);
+            const auto last = std::upper_bound(first, row.acceptedTimes.end(), end);
+            snapshot.profile.threads.push_back({row.id, row.name, static_cast<uint64_t>(last - first), isMain, {}});
+            auto& entries = snapshot.threadEntries.emplace_back();
+            entries.stacks.reserve(row.liveStacks.size());
+            for (const auto& [stack, entry] : row.liveStacks) {
+                if (entry.function == ProfileSymbols::noType) continue;
+                auto [it, added] = entryIndices.try_emplace(entry.function, snapshot.entrySymbols.size());
+                if (added) snapshot.entrySymbols.push_back(state.symbols.entrySymbols[entry.function]);
+                entries.stacks.push_back({it->second, entry.samples});
+            }
+        };
+        addRow(state.mainThread, true);
+        for (const auto& [id, row] : state.threads) addRow(row, false);
         snapshot.profile.running = state.running.load();
         snapshot.profile.sampleHz = state.hz;
     }
@@ -1605,6 +2558,9 @@ bool startProfiling(double, double) {
 void stopProfiling() {}
 void resetProfiling() {}
 bool isProfiling() { return false; }
-Profile getProfile(double) { return {}; }
+Profile getProfile(double, uint64_t thread) {
+    if (thread) throw std::invalid_argument("Unknown profiler thread ID");
+    return {};
+}
 } // namespace trussc
 #endif // TC_PROFILER
