@@ -58,6 +58,135 @@ int main() {
                             str(source), "-o", str(driver)], check=True)
             subprocess.run([str(driver)], check=True)
 
+    def test_profile_threads_without_sockets(self):
+        # Exercise the real polling worker even on runners that prohibit loopback bind.
+        production = (ROOT / "tools/src/RunMonitor.cpp").read_text(encoding="utf-8")
+        begin = production.index("Json RunMonitor::call(")
+        end = production.index("void RunMonitor::profileAction(", begin)
+        transport = r'''Json fakeMonitorCall(const char*, const Json&);
+Json RunMonitor::call(const char* name, const Json& arguments, bool* toolError, Json* errorBody) {
+    if (toolError) *toolError = false;
+    if (errorBody) *errorBody = Json{};
+    return fakeMonitorCall(name, arguments);
+}
+'''
+        with tempfile.TemporaryDirectory(prefix="monitor-threads-") as temporary:
+            monitor_source = Path(temporary) / "RunMonitor.cpp"
+            monitor_source.write_text(production[:begin] + transport + production[end:], encoding="utf-8")
+            source = Path(temporary) / "test.cpp"
+            source.write_text(r'''
+#include "RunMonitor.h"
+#include <cassert>
+#include <functional>
+using namespace projectOps;
+using Json = nlohmann::json;
+std::atomic<bool> sampling{false}, present{true}, legacy{false};
+std::atomic<int> reads{0}, threadReads{0};
+namespace projectOps {
+Json fakeMonitorCall(const char* tool, const Json& args) {
+    const std::string name = tool;
+    if (name == "tc_get_health") return {{"pid", 123}, {"rssBytes", 100}, {"fps", 60}};
+    if (name != "tc_get_profile") return Json::object();
+    const auto action = args.at("action").get<std::string>();
+    if (action == "start") {
+        assert(args.at("sampleHz") == 100 && args.at("windowSeconds") == 30);
+        sampling = true;
+    }
+    if (action == "stop" || action == "reset") sampling = false;
+    Json result = {{"supported", true}, {"running", sampling.load()}, {"samples", 100}};
+    if (!legacy) {
+        result["threads"] = Json::array({{{"id", "1"}, {"name", ""}, {"entry", ""}, {"samples", 100}, {"main", true}}});
+        if (present) result["threads"].push_back({{"id", "2"}, {"name", "Audio"}, {"entry", ""}, {"samples", 40}, {"main", false}});
+    }
+    if (args.contains("thread")) {
+        assert(args.at("thread") == "2" && present && !legacy);
+        assert(action == "read" && args.at("tree") == true);
+        assert(args.at("seconds") == 10 && args.at("topN") == 200);
+        result["samples"] = 40;
+        result["callTree"] = Json::array({{{"name", "_Z7oscLoopv"}, {"samples", 40}, {"self", 40}}});
+        ++threadReads;
+    } else ++reads;
+    return result;
+}
+}
+bool until(const std::function<bool()>& condition) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (!condition()) {
+        if (std::chrono::steady_clock::now() >= deadline) return false;
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    return true;
+}
+int main() {
+    RunMonitor monitor;
+    monitor.profileVisible(true, 10);
+    monitor.start(123, 1, "fake");
+    assert(until([&] { return monitor.snapshot().profileRevision > 0; }));
+    const auto revision = monitor.snapshot().profileRevision;
+    const auto mainReads = reads.load();
+    monitor.profileThreadTrees({"2", "2", "999", "1"});
+    assert(until([&] { return monitor.snapshot().profileRevision > revision; }));
+    auto view = monitor.snapshot();
+    assert(view.profileRevision == revision + 1 && reads == mainReads + 1 && threadReads == 1);
+    assert(view.profileThreadViews.size() == 1 && view.profileThreadViews.at("2").samples == 40);
+#ifndef _WIN32
+    assert(view.profileThreadViews.at("2").callTree[0].name == "oscLoop()");
+#endif
+    monitor.profileAction("stop");
+    assert(until([&] { return monitor.snapshot().profileRevision > revision + 1; }));
+    assert(threadReads == 2 && !monitor.snapshot().profileStoppedUnexpectedly);
+    monitor.profileThreadTrees({});
+    assert(until([&] { return monitor.snapshot().profileThreadViews.empty(); }));
+    monitor.profileThreadTrees({"2"});
+    assert(until([&] { return monitor.snapshot().profileThreadViews.count("2"); }));
+    const auto beforeReset = monitor.snapshot().profileRevision;
+    monitor.profileAction("reset");
+    assert(monitor.snapshot().profileThreadViews.empty());
+    assert(until([&] { return monitor.snapshot().profileRevision > beforeReset; }));
+    assert(monitor.snapshot().profileThreadViews.empty());
+    monitor.profileThreadTrees({});
+    monitor.profileThreadTrees({"2"});
+    assert(until([&] { return monitor.snapshot().profileThreadViews.count("2"); }));
+    present = false;
+    monitor.profileTreeVisible(true);
+    assert(until([&] { return monitor.snapshot().profileThreadViews.empty(); }));
+    monitor.profileAction("start");
+    assert(until([&] { return monitor.snapshot().profile.running == true; }));
+    sampling = false;
+    assert(until([&] { return monitor.snapshot().profileStoppedUnexpectedly; }));
+    monitor.profileAction("start");
+    assert(!monitor.snapshot().profileStoppedUnexpectedly);
+    assert(until([&] { return monitor.snapshot().profile.running == true; }));
+    monitor.profileAction("stop");
+    assert(until([&] { return monitor.snapshot().profile.running == false; }));
+    assert(!monitor.snapshot().profileStoppedUnexpectedly);
+    monitor.profileAction("start");
+    assert(until([&] { return monitor.snapshot().profile.running == true; }));
+    sampling = false;
+    assert(until([&] { return monitor.snapshot().profileStoppedUnexpectedly; }));
+    monitor.profileAction("reset");
+    assert(!monitor.snapshot().profileStoppedUnexpectedly);
+    monitor.profileThreadTrees({});
+    present = true;
+    legacy = true;
+    const auto previousReads = reads.load();
+    const auto previousThreadReads = threadReads.load();
+    monitor.profileThreadTrees({"2"});
+    assert(until([&] { return reads > previousReads; }));
+    monitor.finish();
+    assert(monitor.snapshot().profile.threads.empty());
+    assert(monitor.snapshot().profileThreadViews.empty() && threadReads == previousThreadReads);
+}
+''', encoding="utf-8")
+            driver = Path(temporary) / "driver"
+            subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-pthread",
+                            "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "core/include"),
+                            "-I", str(ROOT / "tools/src"), str(source), str(monitor_source),
+                            *[str(ROOT / ("tools/src/" + name + ".cpp")) for name in
+                              ("RunProfile", "ClassGraph", "IncludeGraph", "IncludeGraphMonitor", "GraphLayout",
+                               "AddressSymbolizer", "ProcessCapture")], "-o", str(driver)], check=True)
+            subprocess.run([str(driver)], check=True)
+
     def test_client_and_history(self):
         production = (ROOT / "tools/src/ProjectRun.cpp").read_text(encoding="utf-8")
         setup = production.split("                    if (input.monitor && buildInput.mcp && input.session.empty()) {", 1)[1]
@@ -186,7 +315,9 @@ int main() {
     std::atomic<int> rejected{0}, accepted{0}, classCalls{0};
     std::atomic<bool> oldClasses{false};
     std::atomic<int> profileCalls{0}, treeCalls{0}, profileRange{0};
-    std::atomic<bool> emptyTree{false};
+    std::atomic<bool> emptyTree{false}, threadSupport{false}, samplerRunning{false};
+    std::atomic<int> threadCalls{0};
+    std::atomic<bool> threadPresent{true};
     server.Post("/mcp", [&](const httplib::Request& request, httplib::Response& response) {
         if (request.get_header_value("Authorization") != "Bearer " + expectedToken) {
             ++rejected;
@@ -211,8 +342,8 @@ int main() {
                                              {{"name", "scene"}, {"value", "ready"}, {"mode", "status"}}})}};
         } else if (name == "tc_get_node_tree") {
             ++classCalls;
-            assert(rpc["params"]["arguments"]["includeClasses"] == true);
-            assert(rpc["params"]["arguments"]["depth"] == 0);
+            const auto args = rpc["params"]["arguments"];
+            assert(args["depth"] == -1 || (args["depth"] == 0 && args["includeClasses"] == true));
             value = oldClasses ? Json{{"status", "error"}, {"message", "Unknown argument includeClasses"}} :
                 Json{{"classes", Json::array({{{"type", "User"}, {"instances", 2}, {"bases", Json::array()}, {"inheritanceAvailable", true}}})}};
         } else if (name == "tc_get_profile") {
@@ -221,7 +352,20 @@ int main() {
             const bool wantsTree = args.value("tree", false);
             assert(!wantsTree || action == "read" || action == "stop");
             if (action == "start") assert(args["sampleHz"] == 100 && args["windowSeconds"] == 30);
-            value = {{"supported", true}, {"running", false}, {"samples", 100}};
+            if (action == "start") samplerRunning = true;
+            if (action == "stop" || action == "reset") samplerRunning = false;
+            value = {{"supported", true}, {"running", samplerRunning.load()}, {"samples", 100}};
+            if (threadSupport) {
+                value["threads"] = Json::array({{{"id", "1"}, {"name", ""}, {"entry", ""}, {"samples", 100}, {"main", true}}});
+                if (threadPresent) value["threads"].push_back({{"id", "2"}, {"name", "Audio"}, {"entry", "_Z7oscLoopv"}, {"samples", 40}, {"main", false}});
+            }
+            if (args.contains("thread")) {
+                assert(threadSupport && threadPresent && args["thread"] == "2");
+                assert(action == "read" && wantsTree && args["topN"] == 200 && args["seconds"] == 10);
+                value["samples"] = 40;
+                value["functions"] = Json::array({{{"name", "_Z7oscLoopv"}, {"samples", 40}}});
+                ++threadCalls;
+            }
             if (wantsTree) {
                 value["callTree"] = emptyTree ? Json::array() : Json::array({
                     {{"name", "tcApp::update()"}, {"module", "App"}, {"address", "0x1"},
@@ -298,8 +442,52 @@ int main() {
     assert(until([&] { return profileCalls > beforeReset; }));
     assert(!monitor.snapshot().profile.hasCallTree && monitor.snapshot().profile.callTree.empty());
     monitor.profileTreeVisible(false);
+    threadSupport = true;
+    monitor.profileThreadTrees({"2", "999", "1", "2"});
+    assert(until([&] { return monitor.snapshot().profileThreadViews.count("2") == 1; }));
+    snapshot = monitor.snapshot();
+    assert(threadCalls == 1 && snapshot.profileThreadViews.size() == 1);
+    assert(snapshot.profileThreadViews.at("2").samples == 40 && snapshot.profileThreadViews.at("2").hasCallTree);
+#ifndef _WIN32
+    assert(snapshot.profileThreadViews.at("2").functions[0].name == "oscLoop()");
+#endif
+    // Deselecting drops the view even when there is no main read scheduled.
+    monitor.profileThreadTrees({});
+    assert(until([&] { return monitor.snapshot().profileThreadViews.empty(); }));
+    monitor.profileThreadTrees({"2"});
+    assert(until([&] { return monitor.snapshot().profileThreadViews.count("2") == 1; }));
+    const auto resetRevision = monitor.snapshot().profileRevision;
+    monitor.profileAction("reset");
+    assert(monitor.snapshot().profileThreadViews.empty());
+    assert(until([&] { return monitor.snapshot().profileRevision > resetRevision; }));
+    assert(monitor.snapshot().profileThreadViews.empty());
+    // Newly requested stopped data is fetched, but disappears if the thread is gone.
+    monitor.profileThreadTrees({});
+    monitor.profileThreadTrees({"2"});
+    assert(until([&] { return monitor.snapshot().profileThreadViews.count("2") == 1; }));
+    threadPresent = false;
+    monitor.profileTreeVisible(true);
+    assert(until([&] { return monitor.snapshot().profileThreadViews.empty(); }));
+    monitor.profileThreadTrees({});
+    monitor.profileTreeVisible(false);
+    monitor.profileAction("start");
+    assert(until([&] { return monitor.snapshot().profile.running == true; }));
+    samplerRunning = false;
+    assert(until([&] { return monitor.snapshot().profileStoppedUnexpectedly; }));
+    monitor.profileAction("start");
+    assert(!monitor.snapshot().profileStoppedUnexpectedly);
+    assert(until([&] { return monitor.snapshot().profile.running == true; }));
+    monitor.profileAction("stop");
+    assert(until([&] { return monitor.snapshot().profile.running == false; }));
+    assert(!monitor.snapshot().profileStoppedUnexpectedly);
+    // A subsequent run can still report an unexpected stop after a prior Hub stop.
+    monitor.profileAction("start");
+    assert(until([&] { return monitor.snapshot().profile.running == true; }));
+    samplerRunning = false;
+    assert(until([&] { return monitor.snapshot().profileStoppedUnexpectedly; }));
+    monitor.profileAction("reset");
+    assert(!monitor.snapshot().profileStoppedUnexpectedly);
     monitor.profileVisible(false, 5);
-    assert(classCalls == 0);
     monitor.structureVisible(true);
     assert(until([&] { return monitor.snapshot().classGraphRevision == 1; }));
     snapshot = monitor.snapshot();

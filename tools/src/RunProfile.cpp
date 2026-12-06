@@ -499,6 +499,16 @@ std::vector<ProfileRow> collapseCallChains(std::vector<ProfileRow> roots, const 
     for (auto& root : roots) root = collapseInside(std::move(root), executable);
     return roots;
 }
+std::string profileThreadLabel(const ProfileThread& thread) {
+    if (thread.main) return "Main";
+    if (!thread.name.empty()) return thread.name;
+    if (thread.entry.empty()) return "(unnamed) #" + thread.id;
+    auto name = shortFunctionName(thread.entry);
+    // shortFunctionName reduces the argument list to (); keep operator() in the name.
+    const auto arguments = name.rfind("()");
+    if (arguments != std::string::npos) name.erase(arguments, 2);
+    return "(unnamed) " + name;
+}
 ProfileView parseProfile(const Json& json, int topN) {
     ProfileView result;
     result.status = string(json, "status");
@@ -510,6 +520,18 @@ ProfileView parseProfile(const Json& json, int topN) {
     result.sampleHz = number(json, "sampleHz");
     result.samples = number(json, "samples");
     result.dropped = number(json, "dropped");
+    if (json.is_object() && json.contains("threads") && json["threads"].is_array()) {
+        for (const auto& value : json["threads"]) {
+            if (!value.is_object()) continue;
+            const auto threadId = string(value, "id");
+            const auto samples = number(value, "samples");
+            const auto main = boolean(value, "main");
+            if (threadId.empty() || threadId.find_first_not_of("0123456789") != std::string::npos ||
+                !value.contains("name") || !value["name"].is_string() ||
+                !value.contains("entry") || !value["entry"].is_string() || !samples || !main) continue;
+            result.threads.push_back({threadId, string(value, "name"), demangled(string(value, "entry")), *samples, *main});
+        }
+    }
     result.functions = list(json, "functions");
     result.nodes = list(json, "nodes");
     result.classes = list(json, "classes");

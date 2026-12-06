@@ -56,6 +56,8 @@ struct MonitorSnapshot {
     double elapsed = 0;
     ProfileView profile;
     std::vector<ProfileRow> profileTree;
+    std::map<std::string, ProfileView> profileThreadViews;
+    bool profileStoppedUnexpectedly = false;
     bool profileUnsupported = false;
     std::string profileMessage; // the app's reason when the profiler is unavailable
     unsigned profileRevision = 0;
@@ -76,6 +78,7 @@ public:
     void profileAction(const std::string& action);
     void profileVisible(bool visible, int seconds);
     void profileTreeVisible(bool visible);
+    void profileThreadTrees(std::vector<std::string> ids);
     void structureVisible(bool visible);
     void selectProfileNode(const std::string& id);
 private:
@@ -97,6 +100,7 @@ private:
     bool verified_ = false;
     bool profileVisible_ = false;
     bool profileTreeVisible_ = false;
+    std::vector<std::string> profileThreadIds_;
     bool structureVisible_ = false;
     unsigned structureVisibilityRevision_ = 0;
     std::atomic<bool> requested_{false};

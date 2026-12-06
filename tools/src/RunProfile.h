@@ -20,11 +20,18 @@ struct ProfileRow {
     std::array<std::optional<double>, phaseSlotCount> byPhase{};
     std::vector<ProfileRow> children;
 };
+struct ProfileThread {
+    std::string id, name, entry;
+    double samples = 0;
+    bool main = false;
+};
+std::string profileThreadLabel(const ProfileThread& thread);
 struct ProfileView {
     std::optional<bool> supported, running, truncated;
     std::optional<double> schemaVersion, seconds, sampleHz, samples, dropped, unattributed;
     std::string status;
     std::vector<ProfileRow> functions, nodes, classes;
+    std::vector<ProfileThread> threads;
     std::vector<ProfileRow> callTree;
     bool hasCallTree = false;
 };

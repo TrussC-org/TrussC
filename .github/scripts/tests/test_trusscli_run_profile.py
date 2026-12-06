@@ -20,6 +20,29 @@ class RunProfileTest(unittest.TestCase):
 using namespace projectOps;
 using Json = nlohmann::json;
 int main() {
+    auto threadProfile = parseProfile(Json::parse(R"json({"threads":[
+        {"id":"1","name":"ignored","entry":"","samples":100,"main":true},
+        {"id":"2","name":"Audio","entry":"","samples":40,"main":false},
+        {"id":"3","name":"","entry":"_Z7oscLoopv","samples":20,"main":false},
+        {"id":"4","name":"","entry":"","samples":0,"main":false},
+        null, 5, {}, {"id":5,"name":"bad","entry":"","samples":1,"main":false},
+        {"id":"bad","name":"bad","entry":"","samples":1,"main":false},
+        {"id":"6","name":7,"entry":"","samples":1,"main":false},
+        {"id":"7","name":"","entry":false,"samples":1,"main":false},
+        {"id":"8","name":"","entry":"","samples":-1,"main":false},
+        {"id":"9","name":"","entry":"","samples":1,"main":"false"}]})json"));
+    assert(threadProfile.threads.size() == 4);
+    assert(threadProfile.threads[0].id == "1" && threadProfile.threads[0].samples == 100);
+    assert(profileThreadLabel(threadProfile.threads[0]) == "Main");
+    assert(profileThreadLabel(threadProfile.threads[1]) == "Audio");
+#ifndef _WIN32
+    assert(threadProfile.threads[2].entry == "oscLoop()");
+    assert(profileThreadLabel(threadProfile.threads[2]) == "(unnamed) oscLoop");
+#endif
+    assert(profileThreadLabel(threadProfile.threads[3]) == "(unnamed) #4");
+    assert(profileThreadLabel({"5", "", "ns::X::operator()(int)", 1, false}) == "(unnamed) ns::X::operator()");
+    assert(parseProfile(Json::object()).threads.empty());
+    assert(parseProfile(Json{{"threads", nullptr}}).threads.empty());
     assert(parseAtosSymbol("Foo::bar(int) (in App) (foo.cpp:42)") == "Foo::bar(int)");
     assert(parseAtosSymbol("DYLD-STUB$$memcmp (in bvlgari-copy) + 4") == "[stub] memcmp");
     assert(parseAtosSymbol("DYLD-STUB$$__sincosf_stret (in App)") == "[stub] __sincosf_stret");
