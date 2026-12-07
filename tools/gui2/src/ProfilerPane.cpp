@@ -237,8 +237,8 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
             return;
         }
     }
-    // Column 5 (Parent %) sits after % but before Phases (column 4, Classes only).
-    const char* columns[3][6] = {{"profiler.node", "profiler.total", "profiler.self", "profiler.percent", nullptr, "profiler.parent_percent"}, {"profiler.class", "profiler.sampled", "profiler.ms", "profiler.percent", "profiler.phases", "profiler.parent_percent"}, {"profiler.function", "profiler.total", "profiler.self", "profiler.percent", nullptr, "profiler.parent_percent"}};
+    // Column 5 (Parent %) sits after %; Callstack and Nodes only (Classes rows have no parent).
+    const char* columns[3][6] = {{"profiler.node", "profiler.total", "profiler.self", "profiler.percent", nullptr, "profiler.parent_percent"}, {"profiler.class", "profiler.sampled", "profiler.ms", "profiler.percent", "profiler.phases", nullptr}, {"profiler.function", "profiler.total", "profiler.self", "profiler.percent", nullptr, "profiler.parent_percent"}};
     auto phaseSamples = [&](const ProfileRow& row) -> std::optional<double> {
         if (state.view == 2) return row.self;
         if (state.phase == 0) return row.self ? std::optional<double>((std::max)(0.0, *row.self - waitingPhaseSamples(row))) : std::nullopt;
@@ -341,7 +341,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     measure(5, "100.0%");
     widths[5] += kParentGap;
     // Self is opt-in (right-click the header): ms and % are what most questions need.
-    bool visible[6] = {true, true, state.view == 1 || state.showSelf, true, true, state.showParent};
+    bool visible[6] = {true, true, state.view == 1 || state.showSelf, true, true, state.showParent && state.view != 1};
     auto requiredWidth = [&]() {
         float width = 120 + padding;
         for (int i = 1; i < logicalCount; ++i) {
@@ -407,10 +407,10 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
                 tooltip(sampled);
             } else if (tip) tooltip(text(tip));
         }
-        if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) ImGui::OpenPopup("##profile-columns");
+        if (state.view != 1 && ImGui::IsItemClicked(ImGuiMouseButton_Right)) ImGui::OpenPopup("##profile-columns");
     }
     if (ImGui::BeginPopup("##profile-columns")) {
-        if (state.view != 1) ImGui::MenuItem(text("profiler.show_self"), nullptr, &state.showSelf);
+        ImGui::MenuItem(text("profiler.show_self"), nullptr, &state.showSelf);
         ImGui::MenuItem(text("profiler.show_parent"), nullptr, &state.showParent);
         ImGui::EndPopup();
     }
@@ -888,7 +888,6 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
             }
             ImGui::TableNextColumn(); numeric(phaseSamples(row));
             ImGui::TableNextColumn(); percent(phaseSamples(row), true);
-            parentShare(std::nullopt, std::nullopt);
             if (view == 1 && visible[4]) {
                 ImGui::TableNextColumn();
                 const size_t indices[] = {phaseUpdate, phaseDraw, phaseEvent, phasePresent};
@@ -956,8 +955,6 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
                     numeric(function.total);
                     ImGui::TableNextColumn();
                     percent(function.total, true);
-                    // Methods include their callees while the class row is its own time, so a share would pass 100 %.
-                    parentShare(std::nullopt, std::nullopt);
                     if (state.phase != 0) ImGui::PopStyleColor();
                 }
                 if (limit < methods.size()) {

@@ -76,7 +76,7 @@ The profiler measures how much time each part of your code takes, so you can fin
 Press **START**, use the app for a few seconds, and read the table. The range buttons (1 s / 5 s / 30 s)
 choose how many recent seconds the numbers cover. Times are **milliseconds per frame**; **%** is the share
 of one CPU core, in every view, so a child never shows more than its parent.
-Right-click a column header to add **Parent %**, each row's share of the row it sits under.
+In Callstack and Nodes, right-click a column header to add **Parent %**, each row's share of the row it sits under.
 
 The profiler samples the app 1000 times a second (1000 Hz) and records which functions were running.
 It does not slow the app down noticeably and needs no changes to your code. It works in the default
