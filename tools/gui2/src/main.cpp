@@ -935,7 +935,7 @@ class HubApp : public App {
     projectOps::UpdateAdvice updateAdvice;
     bool buildOnlyResult = false;
     void shortcutTooltip(const char* kind) {
-        if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal)) return;
+        if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_NoSharedDelay)) return;
         const bool mac = ImGui::GetIO().ConfigMacOSXBehaviors;
         const std::string id = kind;
         // A label (empty = the hovered button itself) and its alternative shortcuts.
@@ -1284,7 +1284,7 @@ class HubApp : public App {
             const bool active = ImGui::IsItemActive();
             if (ImGui::IsItemHovered()) {
                 ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-                if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) tooltip(homeShortened(path).c_str());
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_NoSharedDelay)) tooltip(homeShortened(path).c_str());
             }
             auto* draw = ImGui::GetWindowDrawList();
             if (rowHovered || active) draw->AddRectFilled(ImVec2(pos.x - 4, pos.y), ImVec2(pos.x + width, pos.y + height),

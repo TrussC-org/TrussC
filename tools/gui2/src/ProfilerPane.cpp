@@ -203,7 +203,12 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         return !std::filesystem::path(row.module).filename().string().starts_with("guest.dll");
     });
     if (unoptimized) {
-        ImGui::TextDisabled("%s", text("profiler.hot_reload_o0"));
+        ImGui::Dummy(ImVec2(0, ImGui::GetStyle().ItemSpacing.y));
+        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
+        ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.textDim);
+        ImGui::TextUnformatted(text("profiler.hot_reload_o0"));
+        ImGui::PopStyleColor();
+        ImGui::PopFont();
         if (ImGui::IsItemHovered()) tooltip(text("profiler.hot_reload_o0_tip"));
     }
     const bool threaded = std::count_if(profile.threads.begin(), profile.threads.end(), [](const auto& thread) { return thread.samples > 0; }) >= 2;
@@ -380,7 +385,11 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         if (ImGui::IsItemHovered()) {
             const char* tip = logical == 1 && state.view != 1 ? "profiler.total_tip" : logical == 2 && state.view != 1 ? "profiler.self_tip" :
                 logical == 2 ? "profiler.ms_tip" : state.view == 1 && logical == 1 ? "profiler.sampled_tip" : nullptr;
-            if (tip) tooltip(text(tip));
+            if (tip && state.view == 1 && logical == 1) {
+                char sampled[96];
+                snprintf(sampled, sizeof(sampled), text(tip), text(windows[windowIndex]));
+                tooltip(sampled);
+            } else if (tip) tooltip(text(tip));
         }
         if (state.view != 1 && ImGui::IsItemClicked(ImGuiMouseButton_Right)) ImGui::OpenPopup("##profile-columns");
     }
@@ -402,11 +411,6 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         else snprintf(buffer, sizeof(buffer), "--");
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (std::max)(0.0f, ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(buffer).x));
         ImGui::TextUnformatted(buffer);
-        if (state.view != 1) {
-            char tip[128];
-            snprintf(tip, sizeof(tip), text("profiler.samples"), *value);
-            tooltip(tip);
-        }
     };
     // The bar lives in the % column: the full cell is 100 % of busy time (a faint track shows
     // that length); its color says how much of a frame the row costs.
@@ -429,11 +433,6 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         else snprintf(buffer, sizeof(buffer), "--");
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (std::max)(0.0f, ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(buffer).x - kPercentInset));
         ImGui::TextUnformatted(buffer);
-        if (value && state.view != 1) {
-            char tip[128];
-            snprintf(tip, sizeof(tip), text("profiler.samples"), *value);
-            tooltip(tip);
-        }
     };
     if (state.view == 0) {
         std::function<double(const ProfileRow&)> phaseTotal = [&](const ProfileRow& row) {

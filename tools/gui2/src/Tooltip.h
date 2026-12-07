@@ -123,14 +123,14 @@ inline void tooltipFrame(const std::vector<TipRow>& rows, ImVec2 itemMin, ImVec2
 // A plain-text tooltip for the item just submitted.
 inline void tooltip(const std::string& value) {
     // Every tooltip waits gui2::tooltipDelay on the item just submitted.
-    if (!ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_AllowWhenDisabled)) return;
+    if (!ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_NoSharedDelay | ImGuiHoveredFlags_AllowWhenDisabled)) return;
     const float maxWidth = (std::min)(320.0f, ImGui::GetMainViewport()->Size.x - 32) - 16;
     std::vector<TipRow> rows;
     for (auto& line : wrapTooltip(value, maxWidth)) rows.push_back({TipCell{std::move(line)}});
     tooltipFrame(rows, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
 }
 inline void tooltipRows(const std::vector<TipRow>& rows) {
-    if (!ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_AllowWhenDisabled)) return;
+    if (!ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_NoSharedDelay | ImGuiHoveredFlags_AllowWhenDisabled)) return;
     tooltipFrame(rows, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
 }
 inline void tooltipForRect(const std::string& key, ImVec2 min, ImVec2 max, const std::string& value) {
