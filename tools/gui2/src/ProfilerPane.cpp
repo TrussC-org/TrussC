@@ -825,7 +825,14 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
                 title = "    " + title;
             }
             if (view == 1 && state.selected == row.type) ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, ImGui::GetColorU32(theme().palette.accentSoft));
-            if (ImGui::Selectable(title.c_str(), false, ImGuiSelectableFlags_SpanAllColumns)) {
+            // The label alone is not unique: the same type can sit in both lists, and long names
+            // truncate to the same text. Scope the row by section and type.
+            ImGui::PushID(outsideCode ? "outside" : "class");
+            ImGui::PushID(row.type.c_str());
+            const bool rowClicked = ImGui::Selectable(title.c_str(), false, ImGuiSelectableFlags_SpanAllColumns);
+            ImGui::PopID();
+            ImGui::PopID();
+            if (rowClicked) {
                 if (view == 1) {
                     state.selected = row.type;
                     if (!state.expandedClasses.erase(row.type)) state.expandedClasses.insert(row.type);
