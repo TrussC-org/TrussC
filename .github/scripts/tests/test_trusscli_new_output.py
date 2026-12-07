@@ -188,6 +188,9 @@ class MissingTargetTests(unittest.TestCase):
                 if target == 'ios' and sys.platform != 'darwin':
                     # The host check comes before the project's target list.
                     self.assertEqual(result.stderr, "Error: iOS builds require macOS.\n")
+                elif command == 'run' and target == 'web' and result.stderr.startswith('Emscripten not found'):
+                    # run --web checks the toolchain first; hosts without emsdk stop there.
+                    self.assertEqual(result.stderr, "Emscripten not found (EMSDK is not set and emcc is not on PATH)\n")
                 else:
                     self.assertEqual(result.stderr, f"Error: this project has no {target} target. "
                                      f"Run 'trusscli update --{target}' first.\n")

@@ -250,6 +250,26 @@ bool suffixButton(const char* id, float scale = .9f) {
 }
 // A section header's action: compact button, right-aligned on the header row
 // (call right after sectionHeader()). Its top margin equals its right margin.
+// Copy as a clipboard icon (two overlapping sheets) for header rows too narrow for its label.
+bool copyIconButton(float rightInset = 0) {
+    const float size = gui2::headerRowHeight();
+    ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - size - rightInset);
+    ImGui::SetCursorPosY(gui2::headerRowY());
+    const bool clicked = ImGui::InvisibleButton(text("monitor.copy"), ImVec2(size, size));
+    const bool hovered = ImGui::IsItemHovered();
+    const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+    auto* draw = ImGui::GetWindowDrawList();
+    const ImU32 border = ImGui::GetColorU32(theme().palette.divider);
+    draw->AddRect(a, b, border, size * .5f, 0, 1.2f);
+    const ImU32 color = ImGui::GetColorU32(hovered ? theme().palette.text : theme().palette.textDim);
+    // Back sheet up-left, front sheet down-right, offset on both axes.
+    const float s = size * .27f, cx = (a.x + b.x) * .5f, cy = (a.y + b.y) * .5f, k = .35f;
+    draw->AddRect(ImVec2(cx - s, cy - s), ImVec2(cx + s * k, cy + s * k), color, 1.5f, 0, 1.3f);
+    draw->AddRectFilled(ImVec2(cx - s * k, cy - s * k), ImVec2(cx + s, cy + s), ImGui::GetColorU32(theme().palette.card), 1.5f);
+    draw->AddRect(ImVec2(cx - s * k, cy - s * k), ImVec2(cx + s, cy + s), color, 1.5f, 0, 1.3f);
+    if (hovered) tooltip(text("monitor.copy"));
+    return clicked;
+}
 bool headerButton(const char* id, bool primary = false, float rightInset = 0) {
     const float rowHeight = gui2::headerRowHeight();
     ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .9f);
@@ -2205,23 +2225,19 @@ class HubApp : public App {
         // With no room even for the box (three tabs at 400 px) it is left out: scrolling back
         // to the bottom resumes following anyway.
         const bool followBox = ImGui::GetCursorPosX() + followWidth - ImGui::CalcTextSize(text("monitor.follow")).x * .9f + 8 <= copyLeft;
+        // At the narrowest widths three tabs leave no room for the Copy label: it becomes an icon.
+        const bool copyLabel = ImGui::GetCursorPosX() - 12 + 8 <= copyLeft;
         const bool resumed = followBox && checkbox("monitor.follow", &followLatest, gui2::headerRowHeight(), .9f, followLabel) && followLatest;
         {
             std::lock_guard lock(logMutex);
             if (consoleRevision != logRevision) { consoleText = homeShortened(details); consoleRevision = logRevision; }
         }
+        bool openCopy = false;
+        ImVec2 copyAnchor;
         ImGui::BeginDisabled(consoleText.empty());
-        if (headerButton("monitor.copy", false, copyInset)) ImGui::OpenPopup("##console-copy");
-        const ImVec2 copyAnchor(ImGui::GetItemRectMax().x, ImGui::GetItemRectMax().y + 4);
+        openCopy = copyLabel ? headerButton("monitor.copy", false, copyInset) : copyIconButton(copyInset);
+        copyAnchor = ImVec2(ImGui::GetItemRectMax().x, ImGui::GetItemRectMax().y + 4);
         ImGui::EndDisabled();
-        ImGui::SetNextWindowPos(copyAnchor, ImGuiCond_Appearing, ImVec2(1, 0));
-        if (ImGui::BeginPopup("##console-copy")) {
-            ImGui::TextColored(theme().palette.textDim, "%s", text("monitor.copy_last"));
-            if (ImGui::Selectable(text("monitor.copy_10"))) copyText(lastLines(consoleText, 10));
-            if (ImGui::Selectable(text("monitor.copy_100"))) copyText(lastLines(consoleText, 100));
-            if (ImGui::Selectable(text("monitor.copy_all"))) copyText(consoleText);
-            ImGui::EndPopup();
-        }
         if (!split) profilerSplitIcon(canSplit, false);
         // The console starts 8 px below the tab, like every card.
         ImGui::SetCursorPosY(gui2::contentTopY());
@@ -2299,6 +2315,15 @@ class HubApp : public App {
         ImGui::PopFont();
         ImGui::PopStyleVar(3);
         ImGui::PopStyleColor(4);
+        if (openCopy) ImGui::OpenPopup("##console-copy");
+        ImGui::SetNextWindowPos(copyAnchor, ImGuiCond_Appearing, ImVec2(1, 0));
+        if (ImGui::BeginPopup("##console-copy")) {
+            ImGui::TextColored(theme().palette.textDim, "%s", text("monitor.copy_last"));
+            if (ImGui::Selectable(text("monitor.copy_10"))) copyText(lastLines(consoleText, 10));
+            if (ImGui::Selectable(text("monitor.copy_100"))) copyText(lastLines(consoleText, 100));
+            if (ImGui::Selectable(text("monitor.copy_all"))) copyText(consoleText);
+            ImGui::EndPopup();
+        }
         endCard(false);
     }
     void recovery() {

@@ -2,11 +2,63 @@
 #include "ProjectName.h"
 #include "GeneratedFile.h"
 #include "ProcessCapture.h"
+#ifdef _WIN32
+#include "BuildSetup.h"   // quoteWindowsArgument
+#include "VsDetector.h"
+#include <windows.h>
+#include <shellapi.h>
+#endif
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
 
 using namespace std;
+
+#ifdef _WIN32
+// Readable text for a Win32 error code.
+static string windowsErrorText(DWORD code) {
+    wchar_t* buffer = nullptr;
+    const DWORD length = FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
+        nullptr, code, 0, reinterpret_cast<LPWSTR>(&buffer), 0, nullptr);
+    string text;
+    if (length && buffer) {
+        wstring wide(buffer, length);
+        while (!wide.empty() && (wide.back() == L'\r' || wide.back() == L'\n' || wide.back() == L' ')) wide.pop_back();
+        text = fs::path(wide).string();
+    }
+    if (buffer) LocalFree(buffer);
+    return (text.empty() ? "error" : text) + " (" + to_string(code) + ")";
+}
+
+// Starts `program` with `arguments` without waiting for it and without touching
+// its console (a GUI app). Empty on success; otherwise why it could not start.
+static string launchDetachedWindows(const fs::path& program, const vector<string>& arguments, const fs::path& workingDirectory) {
+    wstring commandLine = fs::path(quoteWindowsArgument(program.string())).wstring();
+    for (const auto& argument : arguments) commandLine += L" " + fs::path(quoteWindowsArgument(argument)).wstring();
+    const wstring application = program.wstring();
+    const wstring directory = workingDirectory.wstring();
+    STARTUPINFOW startup = {};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process = {};
+    if (!CreateProcessW(application.c_str(), commandLine.data(), nullptr, nullptr, FALSE, CREATE_UNICODE_ENVIRONMENT,
+            nullptr, directory.empty() ? nullptr : directory.c_str(), &startup, &process))
+        return windowsErrorText(GetLastError());
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    return "";
+}
+
+// devenv.exe of the newest Visual Studio installation that has one, or empty.
+static fs::path findDevenv() {
+    for (const auto& vs : VsDetector::detectInstalledVersions()) {   // newest first
+        if (vs.installPath.empty()) continue;
+        const fs::path devenv = fs::path(vs.installPath) / "Common7" / "IDE" / "devenv.exe";
+        error_code error;
+        if (fs::is_regular_file(devenv, error)) return devenv;
+    }
+    return {};
+}
+#endif
 
 string IdeHelper::openInIde(IdeType ideType, const string& projectPath) {
     const string path = fs::absolute(projectPath).string();
@@ -54,26 +106,48 @@ string IdeHelper::openInIde(IdeType ideType, const string& projectPath) {
     const fs::path nativePath = fs::path(path).make_preferred();
     switch (ideType) {
         case IdeType::VSCode:
-        case IdeType::Cursor:
+        case IdeType::Cursor: {
             options.hideConsole = true;
-            projectOps::runProcess({(ideType == IdeType::VSCode) ? "code" : "cursor", nativePath.string()}, {}, options);
+            const string name = (ideType == IdeType::VSCode) ? "code" : "cursor";
+            // runProcess reports a program it cannot start (not on PATH) as exit code -1.
+            if (projectOps::runProcess({name, nativePath.string()}, {}, options).exitCode != 0)
+                return string(getIdeName(ideType)) + " not found (could not start \"" + name + "\")";
             return "";
+        }
         case IdeType::Xcode:
             return "Xcode is not available on Windows";
         case IdeType::VisualStudio: {
-            if (isFile) { projectOps::runProcess({"explorer.exe", nativePath.string()}, {}, options); return ""; }
-            // Open the solution with its registered application.
-            fs::path vsPath = nativePath / "vs";
-            if (fs::exists(vsPath)) {
-                for (const auto& entry : fs::directory_iterator(vsPath)) {
-                    string name = entry.path().filename().string();
-                    if (name.find(".sln") != string::npos) {
-                        projectOps::runProcess({"explorer.exe", fs::path(entry.path()).make_preferred().string()}, {}, options);
-                        return "";
+            // A solution file is opened by devenv.exe itself: explorer.exe asks "Choose an app"
+            // for .slnx when the user has no explicit association.
+            fs::path solution;
+            if (isFile) solution = nativePath;
+            else {
+                const fs::path vsPath = nativePath / "vs";
+                error_code error;
+                if (fs::exists(vsPath, error)) {
+                    for (const auto& entry : fs::directory_iterator(vsPath, error)) {
+                        if (entry.path().filename().string().find(".sln") != string::npos) {
+                            solution = fs::path(entry.path()).make_preferred();
+                            break;
+                        }
                     }
                 }
+                if (solution.empty()) return "Visual Studio project not found. Run Update first.";
             }
-            return "Visual Studio project not found. Run Update first.";
+            const fs::path devenv = findDevenv();
+            if (!devenv.empty()) {
+                const string problem = launchDetachedWindows(devenv, {solution.string()}, fs::path(options.workingDirectory));
+                if (!problem.empty()) return "Failed to start Visual Studio: " + problem;
+                return "";
+            }
+            // No devenv.exe found: let Windows open it with the registered application.
+            const wstring wideSolution = solution.wstring();
+            const wstring wideDirectory = fs::path(options.workingDirectory).wstring();
+            const auto result = reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", wideSolution.c_str(), nullptr,
+                wideDirectory.empty() ? nullptr : wideDirectory.c_str(), SW_SHOWNORMAL));
+            if (result <= 32)
+                return "Failed to open " + solution.filename().string() + ": Visual Studio (devenv.exe) was not found and no application is registered for it (ShellExecute code " + to_string(static_cast<long long>(result)) + ")";
+            return "";
         }
         case IdeType::CMakeOnly:
             if (isFile) { projectOps::runProcess({"explorer.exe", nativePath.string()}, {}, options); return ""; }
@@ -155,7 +229,8 @@ string IdeHelper::openFileInProject(IdeType ideType, const string& projectPath, 
 #ifdef _WIN32
     options.waitForExit = false;
     options.hideConsole = true;
-    projectOps::runProcess(argv, {}, options);
+    if (projectOps::runProcess(argv, {}, options).exitCode != 0)
+        return string(getIdeName(ideType)) + " not found (could not start \"" + cli + "\")";
     return "";
 #else
     // Fire-and-forget, as in openInIde: an editor CLI may wait for its window.
