@@ -185,6 +185,31 @@ vector<ThreadGroup> threadGroups(const ProfileView& profile, optional<double> ma
     stable_sort(groups.begin(), groups.end(), [](const ThreadGroup& a, const ThreadGroup& b) { return a.main && !b.main; });
     return groups;
 }
+// Process entry frames above the app's loop: _start, libc's start, main, sokol's run loop.
+// The terminal has no "expand hottest" click, so `all` starts below them (like `entry` skipping).
+bool entryFrame(const ProfileRow& row) {
+    const auto& name = row.name;
+    static const char* const names[] = {"_start", "main", "__libc_start_main", "sapp_run", "WinMain", "wWinMain", "wmain", "start"};
+    for (const auto* entry : names) if (name == entry || name.rfind(string(entry) + "(", 0) == 0) return true;
+    if (name.rfind("_sapp_", 0) == 0 && name.find("run_loop") != string::npos) return true;
+    const auto module = row.module.substr(row.module.find_last_of("/\\") + 1);
+    if (name.rfind(module + "+0x", 0) == 0 && (module.rfind("libc.", 0) == 0 || module.rfind("libdyld", 0) == 0)) return true;
+    return false;
+}
+vector<ProfileRow> skipEntryChain(vector<ProfileRow> rows) {
+    for (;;) {
+        // The chain is the one significant root; "(other)" and tiny stragglers beside it are dropped.
+        const ProfileRow* chain = nullptr;
+        double rest = 0, chainBusy = 0;
+        for (const auto& row : rows) {
+            const bool other = row.name == "(other)" && row.module.empty();
+            if (!other && entryFrame(row) && (!chain || busyTime(row) > chainBusy)) { chain = &row; chainBusy = busyTime(row); }
+            else rest += busyTime(row);
+        }
+        if (!chain || chain->children.empty() || rest > chainBusy * 0.05) return rows;
+        rows = chain->children;
+    }
+}
 double callTreeIdle(const vector<ProfileRow>& tree) {
     double idle = 0;
     for (const auto& root : tree) idle += root.idle;
@@ -281,7 +306,7 @@ vector<string> renderProfileReport(const ProfileReportInput& input, const Profil
     vector<ProfileRow> tree = prepareCallTree(view.callTree);
     const double treeIdle = callTreeIdle(tree);
     const optional<double> callBusy = profile.samples ? optional<double>((max)(0.0, *profile.samples - callTreeIdle(prepareCallTree(profile.callTree)))) : nullopt;
-    vector<ProfileRow> rows = options.allCode ? collapseCallChains(tree, executable) : ownCodeTree(tree, executable);
+    vector<ProfileRow> rows = options.allCode ? skipEntryChain(collapseCallChains(tree, executable)) : ownCodeTree(tree, executable);
     // Other threads: tree samples map onto the thread's OS-measured CPU time (1 on Main).
     double timeScale = 1.0;
     string threadLabel = "main thread";

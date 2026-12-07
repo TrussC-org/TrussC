@@ -5,6 +5,7 @@
 #include "ProjectGenerator.h"
 #include "PresetRoot.h"
 #include <deque>
+#include <functional>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -664,14 +665,12 @@ Result run(const RunInput& input, const LogCallback& callback, CancelHandle* can
                             token += "0123456789abcdef"[byte >> 4];
                             token += "0123456789abcdef"[byte & 0xf];
                         }
-                        if (input.monitor) {
-                            options.spawned = [monitor = input.monitor, port, token](int64_t pid) { monitor->start(pid, port, token); };
-                            options.gracefulStop = [monitor = input.monitor] { return monitor->quit(); };
-                        } else if (port > 0) {
-                            // CLI run: the same port + token protection as the Hub, noted in run-mcp.json
-                            // so `trusscli profile` can attach without typing a port.
-                            mcpInfo = runMcpInfoPath(projectPath);
-                            options.spawned = [mcpInfo, port, token, projectName](int64_t pid) {
+                        // CLI run: the same port + token protection as the Hub, noted in run-mcp.json
+                        // so `trusscli profile` (or a script) can attach without typing a port.
+                        if (port > 0 && (!input.monitor || input.mcpInfo)) mcpInfo = runMcpInfoPath(projectPath);
+                        std::function<void(int64_t)> writeInfo;
+                        if (!mcpInfo.empty()) {
+                            writeInfo = [mcpInfo, port, token, projectName](int64_t pid) {
                                 // The configured type from the build folder's cache (the remembered type may be implicit).
                                 string buildType;
                                 ifstream cache(mcpInfo.parent_path() / "CMakeCache.txt");
@@ -681,6 +680,15 @@ Result run(const RunInput& input, const LogCallback& callback, CancelHandle* can
                                 ofstream out(mcpInfo, ios::binary | ios::trunc);
                                 out << nlohmann::json{{"pid", pid}, {"port", port}, {"token", token}, {"name", projectName}, {"buildType", buildType}}.dump() << "\n";
                             };
+                        }
+                        if (input.monitor) {
+                            options.spawned = [monitor = input.monitor, port, token, writeInfo](int64_t pid) {
+                                monitor->start(pid, port, token);
+                                if (writeInfo) writeInfo(pid);
+                            };
+                            options.gracefulStop = [monitor = input.monitor] { return monitor->quit(); };
+                        } else if (writeInfo) {
+                            options.spawned = writeInfo;
                         }
                         if (port > 0) {
                             options.environment = {{"TRUSSC_MCP_PORT", to_string(port)},

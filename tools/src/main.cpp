@@ -35,6 +35,9 @@
 #include <csignal>
 #include <cerrno>
 #include <thread>
+#include <atomic>
+#include <deque>
+#include <mutex>
 #ifndef _WIN32
 #include <spawn.h>
 #include <fcntl.h>
@@ -3006,6 +3009,7 @@ static void printRunHelp() {
          << "      --release              Release configuration (-O3, no debug info)\n"
          << "                            Native: remember type flags; otherwise reuse the saved type (default RelWithDebInfo).\n"
          << "      --mcp                  Enable MCP development tools for this build\n"
+         << "      --profile              Also open the profiler on Tab (implies --mcp; not with --release)\n"
          << "      --warnings             Enable -Wall -Wextra on your app's sources\n"
          << "  -y, --yes                  Download missing versions/addons without asking\n"
          << "  -j, --jobs <N>             Run at most N compile jobs at once\n"
@@ -3023,6 +3027,11 @@ static void stopTargetRun(int) {
     if (targetRunCancel) targetRunCancel->requestStop();
 }
 
+static char liveProfilerLoop(projectOps::RunMonitor& monitor, const projectOps::ProfileReportInput& base,
+                             projectOps::ProfileReportOptions& options, int seconds, bool allowTab,
+                             const atomic<bool>* stop, bool* samplerStopped);
+static void interruptWatch(int);
+
 static int cmdRun(const vector<string>& args) {
     string explicitPath;
     string target; // "", "web", "android", "ios"
@@ -3031,6 +3040,7 @@ static int cmdRun(const vector<string>& args) {
     string session; // display session backend: "labwc", "x11", ""
     string buildType;  // "" = default; else Debug/Release/RelWithDebInfo
     bool mcp = false;
+    bool profile = false;   // console <-> profiler on Tab (implies --mcp)
     bool warnings = false;
     bool verbose = false;   // full build output on screen
     bool yes = false;
@@ -3080,6 +3090,7 @@ static int cmdRun(const vector<string>& args) {
             buildType = bt;
         }
         else if (a == "--mcp") mcp = true;
+        else if (a == "--profile") { profile = true; mcp = true; }
         else if (a == "--warnings") warnings = true;
         else if (a == "-p" || a == "--path") {
             if (!needValue(i, a, explicitPath)) return 1;
@@ -3099,6 +3110,25 @@ static int cmdRun(const vector<string>& args) {
         cerr << "Error: 'run --ios' is not yet implemented; use 'trusscli build --ios' and run from Xcode.\n";
         return 1;
     }
+    string profileProjectName, profileBuildType = buildType;
+    if (profile) {
+        // The profiler is compiled out of Release (TC_PROFILER 0): refuse before the build, not after.
+        if (!target.empty()) { cerr << "Error: --profile is for native runs only.\n"; return 1; }
+        const string projectPath = explicitPath.empty() ? projectOps::detectProjectRoot() : explicitPath;
+        if (projectPath.empty()) { cerr << "Error: not inside a TrussC project.\n"; return 1; }
+        profileProjectName = sanitizeProjectName(fs::canonical(projectPath).filename().string());
+        if (buildType.empty()) {
+            // No flag: the remembered type is what the build folder was configured with.
+            ifstream cache(projectOps::runMcpInfoPath(projectPath).parent_path() / "CMakeCache.txt");
+            for (string line; getline(cache, line);)
+                if (line.rfind("CMAKE_BUILD_TYPE:", 0) == 0 && line.find('=') != string::npos) profileBuildType = line.substr(line.find('=') + 1);
+        }
+        if (profileBuildType == "Release") {
+            cerr << "Error: --profile needs a build with the profiler: use --relwithdebinfo (or --debug); --release has none"
+                 << (buildType.empty() ? " (the remembered type is Release)" : "") << ".\n";
+            return 1;
+        }
+    }
     {
         projectOps::RunInput input;
         if (target == "web") input.target = projectOps::RunTarget::Web;
@@ -3116,6 +3146,27 @@ static int cmdRun(const vector<string>& args) {
         input.build.confirmFetch = confirmBuildFetch(yes);
         input.session = session;
         input.inheritOutput = true;
+        // --profile: capture the app's output (the Hub's pipe path) so the profiler screen can hold it.
+        shared_ptr<projectOps::RunMonitor> monitor;
+        mutex heldMutex;
+        deque<string> held;
+        atomic<bool> profilerShown{false}, appDone{false};
+        bool samplerStopped = false, samplerStarted = false;
+        if (profile) {
+            monitor = make_shared<projectOps::RunMonitor>();
+            input.monitor = monitor;
+            input.inheritOutput = false;
+            input.mcpInfo = true;
+        }
+        auto output = [&](const string& text, projectOps::MessageKind kind) {
+            if (profilerShown && kind != projectOps::MessageKind::Warning) {
+                lock_guard lock(heldMutex);
+                held.push_back(text);
+                if (held.size() > 32768) held.pop_front();
+                return;
+            }
+            printProjectMessage(text, kind);
+        };
         projectOps::CancelHandle cancel;
         struct RestoreSignals {
             using Handler = void (*)(int);
@@ -3135,7 +3186,69 @@ static int cmdRun(const vector<string>& args) {
             restore.terminate = std::signal(SIGTERM, stopTargetRun);
             restore.active = true;
         }
-        auto result = projectOps::run(input, printProjectMessage, target.empty() ? nullptr : &cancel);
+        thread keys;
+        void (*previousInterrupt)(int) = nullptr;
+        if (profile) {
+            // Ctrl+C reaches the app itself (same process group); trusscli only has to survive long
+            // enough to restore the terminal when run() returns.
+            previousInterrupt = std::signal(SIGINT, interruptWatch);
+            keys = thread([&] {
+                terminal::RawMode raw;
+                projectOps::ProfileReportOptions options;
+                options.styled = stdoutIsTty() && !getenv("NO_COLOR");
+                projectOps::ProfileReportInput base;
+                base.appName = profileProjectName;
+                base.buildType = profileBuildType;
+                while (!appDone) {
+                    if (!samplerStarted && monitor->snapshot().state == projectOps::MonitorSnapshot::State::Connected) {
+                        monitor->profileVisible(true, 5);
+                        monitor->profileTreeVisible(true);
+                        monitor->profileAction("start");
+                        samplerStarted = true;
+                        output("[profile] sampler on, 1000 Hz, 30 s window - press Tab for the profiler\n", projectOps::MessageKind::Output);
+                    }
+                    const auto key = terminal::readKey(200);
+                    if (!key || *key != '\t' || !samplerStarted) continue;
+                    profilerShown = true;
+                    char reason = 0;
+                    {
+                        terminal::AlternateScreen screen;
+                        reason = liveProfilerLoop(*monitor, base, options, 5, true, &appDone, &samplerStopped);
+                    }
+                    profilerShown = false;
+                    deque<string> lines;
+                    { lock_guard lock(heldMutex); lines.swap(held); }
+                    if (reason == '\t' || reason == 0) {
+                        size_t count = 0;
+                        for (const auto& text : lines) count += static_cast<size_t>(std::count(text.begin(), text.end(), '\n'));
+                        cout << "[profile] back to console; " << count << " lines arrived while you were away" << (count ? ":" : "") << "\n";
+                    }
+                    for (const auto& text : lines) printProjectMessage(text, projectOps::MessageKind::Output);
+                }
+            });
+        }
+        auto result = projectOps::run(input, output, target.empty() ? nullptr : &cancel);
+        if (profile) {
+            appDone = true;
+            keys.join();
+            std::signal(SIGINT, previousInterrupt);
+            cout << "App exited (code " << result.exitCode << ")\n";
+            // The terminal's "last run" pane: the report once, if the sampler was still on.
+            const auto snapshot = monitor->snapshot();
+            if (samplerStarted && !samplerStopped && snapshot.profile.samples.value_or(0) > 0) {
+                projectOps::ProfileReportOptions options;
+                options.styled = stdoutIsTty() && !getenv("NO_COLOR");
+                projectOps::ProfileReportInput report;
+                report.appName = profileProjectName;
+                report.buildType = profileBuildType;
+                report.pid = snapshot.pid;
+                report.profile = &snapshot.profile;
+                report.nodeTree = &snapshot.profileTree;
+                report.fps = snapshot.frameFps();
+                cout << "\n";
+                for (const auto& line : renderProfileReport(report, options)) cout << line << "\n";
+            }
+        }
         if (result.updateAdvice) cerr << "Hint: " << result.updateAdvice.detail
             << " Try 'trusscli update', then run again.\n";
         return result.exitCode;
@@ -3193,6 +3306,95 @@ static bool processAlive(int64_t pid) {
 static volatile std::sig_atomic_t watchInterrupted = 0;
 static void interruptWatch(int) { watchInterrupted = 1; }
 
+// The live screen (profile --watch, and the profiler side of run --profile). Draws into the
+// current (alternate) screen until a key ends it: returns 'q' (quit), '\t' (back to the console,
+// allowTab only), 'x' (lost the app) or 0 (interrupted / *stop set).
+static char liveProfilerLoop(projectOps::RunMonitor& monitor, const projectOps::ProfileReportInput& base,
+                             projectOps::ProfileReportOptions& options, int seconds, bool allowTab,
+                             const atomic<bool>* stop, bool* samplerStopped) {
+    using namespace projectOps;
+    auto render = [&](const MonitorSnapshot& snapshot, ProfileReportInput& input) {
+        input.profile = &snapshot.profile;
+        input.nodeTree = &snapshot.profileTree;
+        input.fps = snapshot.frameFps();
+        return renderProfileReport(input, options);
+    };
+    bool stopPressed = false;
+    char result = 0;
+    auto nextDraw = chrono::steady_clock::now();
+    while (!watchInterrupted && !(stop && stop->load())) {
+        const auto now = chrono::steady_clock::now();
+        bool redraw = now >= nextDraw;
+        if (!redraw) {
+            const auto wait = chrono::duration_cast<chrono::milliseconds>(nextDraw - now).count();
+            if (const auto key = terminal::readKey(wait < 1 ? 1 : static_cast<int>(wait))) {
+                redraw = true;
+                switch (*key) {
+                    case 'q': case 'Q': result = allowTab ? '\t' : 'q'; break;
+                    case '\t': if (allowTab) result = '\t'; else redraw = false; break;
+                    case 's': case 'S':
+                        if (monitor.snapshot().profile.running.value_or(false)) { monitor.profileAction("stop"); stopPressed = true; }
+                        else { monitor.profileAction("start"); stopPressed = false; }
+                        break;
+                    case 'r': case 'R': monitor.profileAction("reset"); break;
+                    case '1': options.view = ProfileReportView::Callstack; break;
+                    case '2': options.view = ProfileReportView::Nodes; break;
+                    case '3': options.view = ProfileReportView::Classes; break;
+                    case 'm': case 'M': options.allCode = !options.allCode; break;
+                    default: redraw = false; break;
+                }
+            }
+        }
+        if (result) break;
+        if (!redraw) continue;
+        if (now >= nextDraw) nextDraw = now + chrono::seconds(1);
+        const auto size = terminal::size();
+        options.width = (max)(40, size.columns);
+        const auto snapshot = monitor.snapshot();
+        if (snapshot.state == MonitorSnapshot::State::Exited) { result = 'x'; break; }
+        const auto& profile = snapshot.profile;
+        const bool running = profile.running.value_or(false);
+        const bool connected = snapshot.state == MonitorSnapshot::State::Connected;
+        auto input = base;
+        auto body = render(snapshot, input);
+        // Line 1: state; line 2: the active view and filter; then the report, legend last.
+        string state = !connected ? "lost connection" : running ? "* sampling" : stopPressed ? "stopped" : snapshot.profileStoppedUnexpectedly ? "stopped by another client" : "stopped";
+        if (!connected && snapshot.lastSample && snapshot.elapsed - *snapshot.lastSample > 10) { result = 'x'; break; }
+        char clock[16];
+        const auto wall = chrono::system_clock::to_time_t(chrono::system_clock::now());
+        strftime(clock, sizeof(clock), "%H:%M:%S", localtime(&wall));
+        string busy;
+        if (input.fps && *input.fps > 0 && profile.samples) {
+            double idle = 0;
+            for (const auto& root : prepareCallTree(profile.callTree)) idle += root.idle;
+            const auto ms = profileMilliseconds((max)(0.0, *profile.samples - idle), profile.sampleHz, profile.seconds, input.fps);
+            char text[64];
+            snprintf(text, sizeof(text), "%.0f fps  busy %.1f/%.1f ms", *input.fps, ms.value_or(0), 1000.0 / *input.fps);
+            busy = text;
+        }
+        string head = " " + base.appName + "  PROFILER  " + state + "  last " + to_string(seconds) + " s   " + busy;
+        const string clockText = string(clock) + " ";
+        if (head.size() + clockText.size() < static_cast<size_t>(options.width)) head += string(options.width - head.size() - clockText.size(), ' ');
+        head += clockText;
+        auto tab = [&](ProfileReportView view, const char* label, char key) {
+            return options.view == view ? string("[") + key + "] " + label : string(" ") + key + "  " + label;
+        };
+        string tabs = " " + tab(ProfileReportView::Callstack, "Callstack", '1') + "   " + tab(ProfileReportView::Nodes, "Nodes", '2') + "   " + tab(ProfileReportView::Classes, "Classes", '3');
+        if (options.view == ProfileReportView::Callstack) tabs += options.allCode ? "        my code | [all]" : "        [my code] | all";
+        vector<string> lines{head, tabs, string(static_cast<size_t>(options.width), '-')};
+        const size_t bodyRows = size.rows > 6 ? static_cast<size_t>(size.rows) - 5 : 1;
+        for (size_t i = 0; i < body.size() && i < bodyRows; ++i) lines.push_back(" " + body[i]);
+        while (lines.size() < static_cast<size_t>(size.rows) - 2) lines.push_back("");
+        lines.push_back(string(static_cast<size_t>(options.width), '-'));
+        lines.push_back(allowTab ? " Tab console  s stop/start  r reset  1 2 3 view  m my/all" : " q quit  s stop/start  r reset  1 2 3 view  m my/all");
+        string frame = "\x1b[H";
+        for (size_t i = 0; i < lines.size(); ++i) frame += lines[i] + "\x1b[K" + (i + 1 < lines.size() ? "\n" : "");
+        terminal::write(frame);
+    }
+    if (samplerStopped) *samplerStopped = stopPressed;
+    return result;
+}
+
 static int watchProfile(projectOps::RunMonitor& monitor, projectOps::ProfileReportInput base,
                         projectOps::ProfileReportOptions options, int seconds, bool wasRunning) {
     using namespace projectOps;
@@ -3234,83 +3436,13 @@ static int watchProfile(projectOps::RunMonitor& monitor, projectOps::ProfileRepo
         return 0;
     }
     terminal::RawMode raw;
-    terminal::AlternateScreen screen;
-    bool stopPressed = false;
-    auto nextDraw = chrono::steady_clock::now();
-    bool lost = false;
-    while (!watchInterrupted) {
-        const auto now = chrono::steady_clock::now();
-        bool redraw = now >= nextDraw;
-        if (!redraw) {
-            const auto wait = chrono::duration_cast<chrono::milliseconds>(nextDraw - now).count();
-            if (const auto key = terminal::readKey(wait < 1 ? 1 : static_cast<int>(wait))) {
-                redraw = true;
-                switch (*key) {
-                    case 'q': case 'Q': watchInterrupted = 1; break;
-                    case 's': case 'S':
-                        if (monitor.snapshot().profile.running.value_or(false)) { monitor.profileAction("stop"); stopPressed = true; }
-                        else { monitor.profileAction("start"); stopPressed = false; }
-                        break;
-                    case 'r': case 'R': monitor.profileAction("reset"); break;
-                    case '1': options.view = ProfileReportView::Callstack; break;
-                    case '2': options.view = ProfileReportView::Nodes; break;
-                    case '3': options.view = ProfileReportView::Classes; break;
-                    case 'm': case 'M': options.allCode = !options.allCode; break;
-                    default: redraw = false; break;
-                }
-            }
-        }
-        if (!redraw) continue;
-        if (now >= nextDraw) nextDraw = now + chrono::seconds(1);
-        const auto size = terminal::size();
-        options.width = (max)(40, size.columns);
-        const auto snapshot = monitor.snapshot();
-        if (snapshot.state == MonitorSnapshot::State::Exited) { lost = true; break; }
-        const auto& profile = snapshot.profile;
-        const bool running = profile.running.value_or(false);
-        const bool connected = snapshot.state == MonitorSnapshot::State::Connected;
-        auto input = base;
-        auto body = render(snapshot, input);
-        // Line 1: state; line 2: the active view and filter; then the report, legend last.
-        string state = !connected ? "lost connection" : running ? "* sampling" : stopPressed ? "stopped" : snapshot.profileStoppedUnexpectedly ? "stopped by another client" : "stopped";
-        if (!connected && snapshot.lastSample && snapshot.elapsed - *snapshot.lastSample > 10) { lost = true; break; }
-        char clock[16];
-        const auto wall = chrono::system_clock::to_time_t(chrono::system_clock::now());
-        strftime(clock, sizeof(clock), "%H:%M:%S", localtime(&wall));
-        string busy;
-        if (input.fps && *input.fps > 0 && profile.samples) {
-            double idle = 0;
-            for (const auto& root : prepareCallTree(profile.callTree)) idle += root.idle;
-            const auto ms = profileMilliseconds((max)(0.0, *profile.samples - idle), profile.sampleHz, profile.seconds, input.fps);
-            char text[64];
-            snprintf(text, sizeof(text), "%.0f fps  busy %.1f/%.1f ms", *input.fps, ms.value_or(0), 1000.0 / *input.fps);
-            busy = text;
-        }
-        string head = " " + base.appName + "  PROFILER  " + state + "  last " + to_string(seconds) + " s   " + busy;
-        const string clockText = string(clock) + " ";
-        if (head.size() + clockText.size() < static_cast<size_t>(options.width)) head += string(options.width - head.size() - clockText.size(), ' ');
-        head += clockText;
-        auto tab = [&](ProfileReportView view, const char* label, char key) {
-            return options.view == view ? string("[") + key + "] " + label : string(" ") + key + "  " + label;
-        };
-        string tabs = " " + tab(ProfileReportView::Callstack, "Callstack", '1') + "   " + tab(ProfileReportView::Nodes, "Nodes", '2') + "   " + tab(ProfileReportView::Classes, "Classes", '3');
-        if (options.view == ProfileReportView::Callstack) tabs += options.allCode ? "        my code | [all]" : "        [my code] | all";
-        vector<string> lines{head, tabs, string(static_cast<size_t>(options.width), '-')};
-        const size_t bodyRows = size.rows > 6 ? static_cast<size_t>(size.rows) - 5 : 1;
-        for (size_t i = 0; i < body.size() && i < bodyRows; ++i) lines.push_back(" " + body[i]);
-        while (lines.size() < static_cast<size_t>(size.rows) - 2) lines.push_back("");
-        lines.push_back(string(static_cast<size_t>(options.width), '-'));
-        lines.push_back(" q quit  s stop/start  r reset  1 2 3 view  m my/all");
-        string frame = "\x1b[H";
-        for (size_t i = 0; i < lines.size(); ++i) frame += lines[i] + "\x1b[K" + (i + 1 < lines.size() ? "\n" : "");
-        terminal::write(frame);
+    char result = 0;
+    {
+        terminal::AlternateScreen screen;
+        result = liveProfilerLoop(monitor, base, options, seconds, false, nullptr, nullptr);
     }
     leaveAsFound();
-    if (lost) {
-        // Destructors run after return; print on the normal screen then.
-        struct Later { ~Later() { cerr << "Lost connection to the app\n"; } } later;
-        return 1;
-    }
+    if (result == 'x') { cerr << "Lost connection to the app\n"; return 1; }
     return 0;
 }
 

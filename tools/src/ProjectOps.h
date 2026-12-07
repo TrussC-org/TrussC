@@ -95,6 +95,7 @@ struct RunInput {
     std::string session; // Linux display session: empty, "x11", or "labwc".
     // Session startup and teardown are not covered by CancelHandle Stop, and the GUI does not let users pick a session (the session path is only for starting a display server on devices like a Raspberry Pi).
     bool inheritOutput = false; // Native CLI apps keep their terminal streams.
+    bool mcpInfo = false; // CLI `run --profile`: note pid/port/token in run-mcp.json even with an in-process monitor.
 };
 
 // Native distribution settings. Front ends supply interactive --init prompts.
