@@ -431,12 +431,13 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         }
         if (state.view != 1 && ImGui::IsItemClicked(ImGuiMouseButton_Right)) ImGui::OpenPopup("##profile-columns");
     }
+    ImGui::PopStyleColor();
+    // After the header's dim text colour, so the items read like other menus.
     if (const bool open = beginCompactContextMenu("##profile-columns", false)) {
         ImGui::MenuItem(text("profiler.show_self"), nullptr, &state.showSelf);
         ImGui::MenuItem(text("profiler.show_parent"), nullptr, &state.showParent);
         endCompactContextMenu(open);
     }
-    ImGui::PopStyleColor();
     ImGui::PushStyleColor(ImGuiCol_TextDisabled, faint);
     auto numeric = [&](std::optional<double> value, bool = false) {
         if (!value) { ImGui::TextDisabled("--"); return; }
