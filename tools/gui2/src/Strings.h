@@ -157,7 +157,7 @@ inline const char* text(const std::string& id) {
         {"profiler.show_node", "Show %.0f node →"},
         {"profiler.show_nodes", "Show %.0f nodes →"},
         {"profiler.no_app", "Run the app to profile it"},
-        {"profiler.unsupported", "This app has no profiler. It needs macOS and a newer TrussC"},
+        {"profiler.unsupported", "This app has no profiler. It needs a newer TrussC and a desktop build that is not Release (macOS, Linux, Windows x64)"},
         {"profiler.lost", "Lost connection to the app"},
         {"profiler.collecting", "Collecting samples"},
         {"profiler.ready", "Press START to see where time goes"},

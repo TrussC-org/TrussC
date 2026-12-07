@@ -165,6 +165,7 @@ src/                  # Platform-specific implementations
 - [Architecture](docs/architecture/README.md) - Design philosophy and architecture
 - [CONTRIBUTING.md](.github/CONTRIBUTING.md) - How changes are proposed, decided and merged
 - [BUILD_SYSTEM.md](docs/guides/BUILD_SYSTEM.md) - CMake build system details
+- [WEB_BUILD.md](docs/guides/WEB_BUILD.md) - Building and running TrussC apps in the browser (WebAssembly)
 - [DISTRIBUTION.md](docs/guides/DISTRIBUTION.md) - Packaging an app for other machines (`trusscli dist`)
 - [ROADMAP.md](docs/ROADMAP.md) - Development roadmap
 

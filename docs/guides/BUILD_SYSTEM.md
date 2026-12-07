@@ -1,14 +1,14 @@
 # TrussC Build System
 
-TrussC uses a modern CMake-based build system designed to be automated via the **Project Generator**.
+TrussC uses a modern CMake-based build system designed to be driven by **TrussC Hub** (GUI) and `trusscli` (CLI), which create and update projects.
 
 > ⚠️ **IMPORTANT**
 >
 > **Do NOT edit `CMakeLists.txt` or `CMakePresets.json` manually.**
-> These files are regenerated every time by the Project Generator and your changes will be lost.
+> These files are regenerated every time by TrussC Hub / `trusscli update` and your changes will be lost.
 >
-> - To add addons: Edit `addons.make` or use the Project Generator GUI.
-> - To change project settings: Use the Project Generator.
+> - To add addons: Edit `addons.make` or use `trusscli addon add` / the Hub's addon list, then update the project.
+> - To change project settings: Use TrussC Hub or `trusscli update` (for example `--web`, `--ide`).
 > - For project-specific CMake config: Create `local.cmake` in your project root (see [Section 6](#6-project-local-cmake-config-localcmake)).
 
 ---
@@ -24,19 +24,19 @@ sudo apt install libjpeg-dev
 Configure fails if the package is missing or lacks `JCS_EXT_RGBA`; there is no
 stb fallback for JPEG on Linux. Other image formats and other platforms keep stb_image.
 
-## 1. Project Generator
+## 1. Creating and Updating Projects
 
-The **Project Generator** is the core tool for managing TrussC projects. It handles:
+Projects are created and updated by **TrussC Hub** (GUI) and `trusscli` (CLI). They handle:
 - Creating new projects
 - Updating existing projects (e.g. after TrussC updates)
 - Managing addons (`addons.make`)
-- Generating IDE project files (VSCode, Xcode, Visual Studio)
-- Configuring Web (WASM) builds
+- Generating IDE project files (VSCode, Cursor, Xcode, Visual Studio)
+- Configuring Web (WASM), Android and iOS builds
 
-### GUI Mode
-Run the `projectGenerator` app (built from `tools/`).
-- **Create:** Select a name and path, choose addons, and click "Generate".
-- **Update:** Use "Import" to select an existing project folder, modify settings, and click "Update".
+### GUI Mode (TrussC Hub)
+Open TrussC Hub.
+- **Create:** Click "New project" and choose a name and location. Add addons afterwards from the project's ADDONS list.
+- **Update:** Click "Open project" (or pick one under "Recent projects"), then use **Update project** to regenerate the project files after changing settings or addons.
 
 ### CLI Mode (Automation)
 `trusscli` can be run from the command line for automation or headless environments.
@@ -713,7 +713,7 @@ tcxBox2d
 tcxOsc
 ```
 
-Then run **Project Generator** (Update) to apply changes.
+Then run `trusscli update` (or **Update project** in TrussC Hub) to apply changes.
 
 ### Creating Addons
 An addon is simply a folder in `TrussC/addons/`.
@@ -742,7 +742,7 @@ The `trussc_app()` CMake macro (in `core/cmake/trussc_app.cmake`) handles:
 *   Loading `local.cmake` if it exists (see below)
 *   Configuring platform-specific bundles (macOS .app, Windows resource files)
 
-The **Project Generator** ensures that `CMakePresets.json` is correctly configured with the absolute path to your TrussC installation (`TRUSSC_DIR`), so you can move your project folder anywhere without breaking the build.
+`trusscli` (and TrussC Hub) ensure that `CMakePresets.json` is correctly configured with the absolute path to your TrussC installation (`TRUSSC_DIR`), so you can move your project folder anywhere without breaking the build.
 
 Generated shader headers reach consumers through the `<name>_shaders` INTERFACE target, which carries both their include directory and generation dependency, including for shader-less apps. `TrussC` links `TrussC_shaders` PUBLIC; hot reload host and guest explicitly link the core, app and loaded addon shader targets. After calling `trussc_compile_shaders(...)`, a new addon links its shader target with `target_link_libraries(${ADDON_NAME} PUBLIC ${ADDON_NAME}_shaders)` (use `INTERFACE` for a header-only addon). Headers remain in their source-tree locations; the separate docs bootstrap builds `TrussC_shaders_gen`. With Ninja and an MSVC-style compiler (Windows), `trussc_shader_object_depends()` also lists the generated headers as object dependencies of the consuming sources, so an edited shader recompiles them in the same build; core, apps and the addon loader call it for you. It does not cover a precompiled header, so a core shader header reached only through the PCH can still need a second build there.
 
@@ -959,7 +959,7 @@ Metal and WebGPU start at 1 MiB per frame and grow on demand.
 
 TrussC requires **macOS 14.0 (Sonoma)** or later. This is because sokol's display backend uses `CADisplayLink` and `CAFrameRateRange` (introduced in macOS 14.0) for proper frame rate control, including ProMotion 120Hz support.
 
-The Project Generator automatically sets `CMAKE_OSX_DEPLOYMENT_TARGET=14.0` in both the `macos` and `xcode` presets.
+`trusscli` / TrussC Hub automatically set `CMAKE_OSX_DEPLOYMENT_TARGET=14.0` in both the `macos` and `xcode` presets.
 
 ### TrussC build types
 
@@ -1054,7 +1054,7 @@ On macOS and iOS the app's bundle identifier defaults to `com.trussc.<project na
 
 ## 7. Hot Reload (Development)
 
-Edit C++ code and see changes reflected in a running app within seconds — no restart needed.
+Edit C++ code and see changes reflected in a running app within seconds. Changes apply while the app keeps running, without quitting and rebuilding.
 
 ### Quick Start
 

@@ -17,17 +17,10 @@ Built on C++20 + sokol, it's simple to write and runs cross-platform.
 
 ### Docs search for your own AI (MCP, beta)
 
-Connect the TrussC docs search server to your AI tool.
-Your AI can then find the right docs from a rough question, even when you don't know the API name.
+Connect TrussC's docs search to your AI tool via MCP and ask it questions. Questions are logged to improve search; don't include personal or secret information.
 
 - URL: `https://api.trussc.org/mcp` (Streamable HTTP)
 - Claude Code: `claude mcp add --transport http --scope user trussc-docs https://api.trussc.org/mcp`
-- claude.ai: add the URL above as a custom connector.
-- Other AI tools: any MCP client that supports Streamable HTTP can use the URL.
-
-You can ask in plain words, including what you want to make, not only API names.
-
-This is a beta service, so it can be slow or unavailable at busy times.
 
 To improve search, queries are logged, kept for about six months and then deleted. IP addresses are stored only as salted hashes, never as they are. Requests reach the server through Cloudflare, which relays the whole connection, including your IP address. Search queries are sent to Jev (typesafe.ai) to pick the relevant docs; IP addresses are not sent. For the chat assistant on trussc.org, the answers are logged too, and the conversation is also processed by Anthropic (Claude). Don't include personal information, passwords or other secrets, or private code.
 
@@ -44,8 +37,7 @@ To improve search, queries are logged, kept for about six months and then delete
 | Windows | Visual Studio 2022 |
 | Linux | GCC 10+ or Clang 10+ |
 
-The iOS minimum is 16.4 for Metal BC texture support detection; floating-point `std::format` is also available.
-Run `trusscli update` to apply this deployment target to an existing iOS project.
+The iOS minimum is 16.4 for Metal BC texture support detection.
 
 **CMake** is also required. Please install it — without it the build may fail
 in some cases:
