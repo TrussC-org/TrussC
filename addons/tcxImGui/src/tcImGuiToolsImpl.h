@@ -37,6 +37,20 @@ int64_t windowIdFor(ImGuiContext* ctx) {
     return -1;
 }
 
+namespace {
+// withContext() changes only ImGui's context. Address the owning core Window
+// explicitly, using the same lookup as the tool's windowId response.
+void requestWidgetRedraw(ImGuiContext* ctx) {
+    const auto windowId = windowIdFor(ctx);
+    for (tc::Window* w : tc::internal::openWindows()) {
+        if (tc::internal::WindowRequestAccess::creationId(*w) != windowId) continue;
+        auto& loop = tc::internal::WindowRequestAccess::context(*w).loop;
+        loop.redrawCount = std::max(loop.redrawCount, 1);
+        return;
+    }
+}
+} // namespace
+
 std::vector<std::pair<int64_t, ImGuiContext*>> orderedContexts() {
     std::vector<std::pair<int64_t, ImGuiContext*>> out;
     for (auto& [ctx, cs] : detail::contexts()) out.emplace_back(windowIdFor(ctx), ctx);
@@ -572,6 +586,7 @@ void registerImGuiTools() {
             }
 
             withContext(ref.ctx, [&] { clickWidget(*ref.widget); });
+            requestWidgetRedraw(ref.ctx);
             return json{
                 {"status", "ok"},
                 {"label", ref.widget->label},
@@ -643,6 +658,7 @@ void registerImGuiTools() {
                 auto pending = detail::queueValue(ctx, w.id, w.value.kind, w.value.dataType, w.value.components,
                                                   std::move(bytes), detail::kPendingValueLifetime,
                                                   detail::kValueCheckDeadline, nullptr);
+                requestWidgetRedraw(ctx);
                 const void* token = pending.get();
                 pending->onDone = [token]() { tc::mcp::internal::drainDeferredResponses(token); };
                 std::string panel = w.windowName;
@@ -676,6 +692,7 @@ void registerImGuiTools() {
             std::string text = args.at("text").is_string() ? args.at("text").get<std::string>()
                                                             : args.at("text").dump();
             withContext(ref.ctx, [&] { inputText(*ref.widget, text); });
+            requestWidgetRedraw(ref.ctx);
             return json{
                 {"status", "ok"},
                 {"label", ref.widget->label},
@@ -727,6 +744,7 @@ void registerImGuiTools() {
             }
 
             withContext(ref.ctx, [&] { clickWidget(*w); });
+            requestWidgetRedraw(ref.ctx);
 
             bool wasChecked = (w->statusFlags & ImGuiItemStatusFlags_Checked) != 0;
             return json{

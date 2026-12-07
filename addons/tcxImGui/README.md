@@ -236,6 +236,8 @@ void tcApp::setup() {
 | `tcx_imgui_input` | `label`, `text`, `window`, `windowId` (optional) | Set a widget's value: for widgets that hold a value (and text fields); buttons and other items without a variable are pressed with `tcx_imgui_click`. A value widget gets `text` as JSON in the reported variable form (`SliderAngle`: radians), written into its variable and read back (see [Setting values](#setting-values)); a text field gets `text` typed in |
 | `tcx_imgui_checkbox` | `label`, `value`, `window`, `windowId` (optional) | Toggle or set a checkbox |
 
+`tcx_imgui_click` also works in `EVENT_DRIVEN` apps, requesting a redraw on the widget's owning Window.
+
 `window` is the ImGui window (panel) name. `windowId` is the OS window as
 the positive native ID returned by `tc_list_windows`. Actions may omit it only
 when exactly one Window is open; zero is not an alias. Widget listing may omit
