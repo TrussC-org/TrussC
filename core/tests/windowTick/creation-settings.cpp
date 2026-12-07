@@ -209,6 +209,16 @@ void _sapp_tc_log(...) {}
 
 namespace trussc {
 struct Window;
+struct Platform {
+    static constexpr bool isWeb() { return false; }
+    static constexpr bool isMacOS() {
+#if defined(TEST_MAC)
+        return true;
+#else
+        return false;
+#endif
+    }
+};
 #define TC_LUA_SKIP
 struct Log { template<class T> Log& operator<<(const T&) { return *this; } };
 Log logError(const char*) { return {}; } Log logWarning(const char*) { return {}; }
@@ -258,18 +268,23 @@ Window::~Window() {
 int main() {
     using namespace trussc;
     _sapp_tc.app.desc.sample_count=4;
+    sapp_desc launch{};
+    check("main opaque by default", !_sapp_tc_normalize_main_window(&launch).transparent);
+    launch.alpha=true;
+    check("main transparency reaches native record", _sapp_tc_normalize_main_window(&launch).transparent);
     // All combinations, multiple simultaneously live peers and a zero-initialized
     // native descriptor. No OS SDK, display or GPU is claimed by this fixture.
-    for (int interval:{0,1,2,3}) for (bool full:{false,true}) for (bool decorated:{false,true}) {
+    for (int interval:{0,1,2,3}) for (bool full:{false,true}) for (bool decorated:{false,true}) for (bool transparent:{false,true}) {
         calls.clear();
         WindowSettings settings; settings.setFullscreen(full).setSwapInterval(interval);
-        settings.width=640;settings.height=480;settings.decorated=decorated;
+        settings.width=640;settings.height=480;settings.decorated=decorated; settings.setTransparent(transparent);
         auto first=internal::createSecondaryWindow(settings);
         check("secondary creation succeeded",bool(first)); if(!first) continue;
         auto* firstState=static_cast<AdapterState*>(first->native_);
         auto* w=_sapp_tc_lookup(firstState->win);
         check("descriptor fullscreen forwarded",w->desc.fullscreen==full);
         check("descriptor interval forwarded",w->desc.swap_interval==interval);
+        check("descriptor transparency follows platform",w->desc.transparent==(transparent && Platform::isMacOS()));
 #if defined(TEST_WIN)
         check("native fullscreen applied",w->fullscreen==full);
 #elif !defined(TEST_MAC)
@@ -280,6 +295,8 @@ int main() {
         int effective=interval>0?interval:1;
         check("mac fullscreen primary collection behavior", w->window->collectionBehavior & NSWindowCollectionBehaviorFullScreenPrimary);
         check("mac per-window interval",w->swap_interval==effective);
+        check("mac layer opacity follows own setting",w->layer->opaque==!transparent);
+        check("mac capture drawable remains readable",!w->layer->framebufferOnly);
         check("mac display link rate applied",w->link->preferredFrameRateRange.preferred==120.0f/effective);
         check("mac deferred desired matches creation", w->fullscreen_state.desired==full);
         check("mac creation defers until normal tick", !w->nativeFullscreen && !w->fullscreen &&
@@ -327,11 +344,13 @@ int main() {
         _sapp_tc_x11_pace_periodic(w,w->refresh_period);
         check("X11 refresh timer retained",w->earliest_next>10);
 #endif
-        WindowSettings peer; peer.fullscreen=!full;peer.swapInterval=4;
+        WindowSettings peer; peer.fullscreen=!full;peer.swapInterval=4; peer.setTransparent(!transparent);
         auto second=internal::createSecondaryWindow(peer);
         check("independent peer creation",bool(second));
         auto* p=second?_sapp_tc_lookup(static_cast<AdapterState*>(second->native_)->win):nullptr;
 #if defined(TEST_MAC)
+        check("mac peer transparency independent",p && p->desc.transparent==!transparent && p->layer->opaque==transparent &&
+              w->desc.transparent==transparent && w->layer->opaque==!transparent);
         if(p) { _sapp_tc_reconcile_fullscreen(p); _sapp_tc_mac_fullscreen_terminal(p,!full); }
 #endif
 #if defined(TEST_MAC) || defined(TEST_WIN)

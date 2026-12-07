@@ -227,6 +227,10 @@ void tcxLuaGenShard_10(const std::shared_ptr<sol::state>& lua) {
         sol::meta_function::equal_to, [](trussc::Deliver a, trussc::Deliver b){ return a == b; },
         "Inline", sol::var(trussc::Deliver::Inline),
         "Main", sol::var(trussc::Deliver::Main));
+    {
+        sol::usertype<trussc::FocusEventArgs> t = lua->new_usertype<trussc::FocusEventArgs>("FocusEventArgs");
+        t["focused"] = &trussc::FocusEventArgs::focused;
+    }
 }
 #ifdef _MSC_VER
 #pragma warning(pop)
