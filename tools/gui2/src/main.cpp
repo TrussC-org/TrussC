@@ -1688,6 +1688,7 @@ class HubApp : public App {
         ImGui::EndDisabled();
         ImGui::PopStyleVar();
         if (!inMonitor) hubMessage();
+        if (!inMonitor && inlineOperation && operation.valid() && runCardOperation()) inlineProgress();
         if (!inMonitor && !operation.valid() && !inlineStatus.empty()) {
             ImGui::TextColored(theme().palette.textDim, "%s", inlineStatus.c_str());
         }
@@ -1862,6 +1863,21 @@ class HubApp : public App {
         ImGui::EndDisabled();
         endCompactContextMenu(true);
     }
+    // Clean, Update and Export start from the Run card and report there.
+    bool runCardOperation() const { return cleanOperation || updateOperation || exportOperation; }
+
+    void inlineProgress() {
+        const auto p = ImGui::GetCursorScreenPos();
+        const float radius = 5.0f;
+        const float angle = static_cast<float>(ImGui::GetTime() * 6.0);
+        auto* draw = ImGui::GetWindowDrawList();
+        draw->PathArcTo(ImVec2(p.x + radius, p.y + ImGui::GetTextLineHeight() * 0.5f), radius, angle, angle + 4.5f, 16);
+        draw->PathStroke(ImGui::GetColorU32(theme().palette.textDim), 0, 2.0f);
+        ImGui::Dummy(ImVec2(radius * 2, ImGui::GetTextLineHeight()));
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s", status.c_str());
+    }
+
     void addonsCard() {
         beginCard("##addons", gui2::fillHeight(120.0f));
         // Same header row as the Console card: title tab + compact action.
@@ -1890,17 +1906,7 @@ class HubApp : public App {
             picker = false;
             confirmation.reset();
         }
-        if (inlineOperation && operation.valid()) {
-            const auto p = ImGui::GetCursorScreenPos();
-            const float radius = 5.0f;
-            const float angle = static_cast<float>(ImGui::GetTime() * 6.0);
-            auto* draw = ImGui::GetWindowDrawList();
-            draw->PathArcTo(ImVec2(p.x + radius, p.y + ImGui::GetTextLineHeight() * 0.5f), radius, angle, angle + 4.5f, 16);
-            draw->PathStroke(ImGui::GetColorU32(theme().palette.textDim), 0, 2.0f);
-            ImGui::Dummy(ImVec2(radius * 2, ImGui::GetTextLineHeight()));
-            ImGui::SameLine();
-            ImGui::TextDisabled("%s", status.c_str());
-        }
+        if (inlineOperation && operation.valid() && !runCardOperation()) inlineProgress();
         if (!picker) {
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 2));
             ImGui::BeginChild("##installed", ImVec2(0, 0));
