@@ -1550,7 +1550,8 @@ class HubApp : public App {
             if (project.presets.ios) targetButton("hub.build_ios", "hub.ios_tip", Target::Ios, true);
 #endif
         }
-        if (!targetRow) nextControl(editWidth + ImGui::GetStyle().ItemSpacing.x + folderWidth);
+        // Edit, Open folder and Export wrap together.
+        if (!targetRow) nextControl(editWidth + folderWidth + exportWidth + 2 * ImGui::GetStyle().ItemSpacing.x);
         ImGui::BeginDisabled(busy());
         if (suffixButton(editLabel)) {
             if (!project.presets.hasIde && (!preferences.contains("setup") || !preferences["setup"].is_object() || !preferences["setup"].contains("ide"))) {

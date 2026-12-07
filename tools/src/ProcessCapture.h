@@ -67,6 +67,13 @@ struct ProcessResult {
 ProcessResult runProcess(const std::vector<std::string>& argv,
     const std::function<void(const char*, size_t)>& onData = {},
     const ProcessOptions& options = {});
+#ifndef _WIN32
+// Editor, terminal and file-manager launchers: start argv in its own session and
+// return without waiting for it, since some wrappers (gnome-terminal --wait, editor
+// CLIs on first start) only exit when their window closes. Empty on success;
+// otherwise why the program could not be started. Its exit code is never seen.
+std::string launchDetached(const std::vector<std::string>& argv, const std::string& workingDirectory = {});
+#endif
 }
 
 // CLI passthrough uses the same launcher, retaining its foreground group and

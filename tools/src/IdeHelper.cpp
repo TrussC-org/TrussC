@@ -83,25 +83,27 @@ string IdeHelper::openInIde(IdeType ideType, const string& projectPath) {
             break;
     }
 #else
-    // Linux
+    // Linux: launchers are fire-and-forget. Only a program that cannot be started
+    // counts as a failure; its exit code (e.g. gnome-terminal --wait when the
+    // window closes) is never seen.
+    string problem;
     switch (ideType) {
         case IdeType::VSCode:
-            argv = {"code", path};
-            break;
         case IdeType::Cursor:
-            argv = {"cursor", path};
+            problem = projectOps::launchDetached({ideType == IdeType::VSCode ? "code" : "cursor", path}, options.workingDirectory);
             break;
         case IdeType::Xcode:
             return "Xcode is not available on Linux";
         case IdeType::VisualStudio:
             return "Visual Studio is not available on Linux";
         case IdeType::CMakeOnly:
-            if (isFile) { argv = {"xdg-open", path}; break; }
-            if (projectOps::runProcess({"x-terminal-emulator", "--working-directory=" + path}, {}, options).exitCode == 0)
-                return "";
-            argv = {"gnome-terminal", "--working-directory=" + path};
+            if (isFile) { problem = projectOps::launchDetached({"xdg-open", path}, options.workingDirectory); break; }
+            problem = projectOps::launchDetached({"x-terminal-emulator", "--working-directory=" + path}, path);
+            if (!problem.empty()) problem = projectOps::launchDetached({"gnome-terminal", "--working-directory=" + path}, path);
             break;
     }
+    if (!problem.empty()) return "Failed to open project in " + string(getIdeName(ideType)) + ": " + problem;
+    return "";
 #endif
 
     if (!argv.empty() && projectOps::runProcess(argv, {}, options).exitCode != 0) {
@@ -156,8 +158,9 @@ string IdeHelper::openFileInProject(IdeType ideType, const string& projectPath, 
     projectOps::runProcess(argv, {}, options);
     return "";
 #else
-    if (projectOps::runProcess(argv, {}, options).exitCode != 0)
-        return "Failed to open the file in " + string(getIdeName(ideType));
+    // Fire-and-forget, as in openInIde: an editor CLI may wait for its window.
+    if (auto problem = projectOps::launchDetached(argv, options.workingDirectory); !problem.empty())
+        return "Failed to open the file in " + string(getIdeName(ideType)) + ": " + problem;
     return "";
 #endif
 }

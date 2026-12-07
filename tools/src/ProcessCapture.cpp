@@ -2,6 +2,7 @@
 #include "OperationLog.h"
 #include "WindowsCommand.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cctype>
 #include <cstdlib>
@@ -212,6 +213,68 @@ static BOOL CALLBACK closeChildWindow(HWND window, LPARAM context) {
     child.found = true;
     PostMessageW(window, WM_CLOSE, 0, 0);
     return TRUE;
+}
+#endif
+
+#ifndef _WIN32
+string launchDetached(const vector<string>& argv, const string& workingDirectory) {
+    if (argv.empty()) return "Nothing to start";
+    const string program = argv[0].find('/') != string::npos ? argv[0] : findExecutable(argv[0]);
+    if (program.empty()) return argv[0] + " not found";
+    // Everything the children use is prepared before fork: they only make
+    // async-signal-safe calls.
+    vector<char*> cargv;
+    for (const auto& argument : argv) cargv.push_back(const_cast<char*>(argument.c_str()));
+    cargv.push_back(nullptr);
+    const char* directory = workingDirectory.empty() ? nullptr : workingDirectory.c_str();
+    const long maxDescriptor = std::min(sysconf(_SC_OPEN_MAX) > 0 ? sysconf(_SC_OPEN_MAX) : 1024L, 65536L);
+    // The grandchild reports a failed chdir/exec through this pipe; a successful
+    // exec closes it (close-on-exec), so the parent reads end-of-file.
+    int report[2];
+    if (pipe(report) != 0) return string("pipe: ") + strerror(errno);
+    fcntl(report[0], F_SETFD, FD_CLOEXEC);
+    fcntl(report[1], F_SETFD, FD_CLOEXEC);
+    const pid_t child = fork();
+    if (child < 0) {
+        const int error = errno;
+        close(report[0]);
+        close(report[1]);
+        return string("fork: ") + strerror(error);
+    }
+    if (child == 0) {
+        close(report[0]);
+        setsid();
+        const pid_t grandchild = fork();
+        if (grandchild == 0) {
+            // Keep only stdio and the report pipe: the launched app must not hold
+            // the Hub's sockets or pipes open.
+            for (long fd = 3; fd < maxDescriptor; ++fd) if (fd != report[1]) close(static_cast<int>(fd));
+            int error = 0;
+            if (directory && chdir(directory) != 0) error = errno;
+            else {
+                execve(program.c_str(), cargv.data(), environ);
+                error = errno;
+            }
+            ssize_t ignored = write(report[1], &error, sizeof error);
+            (void)ignored;
+            _exit(127);
+        }
+        if (grandchild < 0) {
+            const int error = errno;
+            ssize_t ignored = write(report[1], &error, sizeof error);
+            (void)ignored;
+        }
+        _exit(0);
+    }
+    close(report[1]);
+    int status = 0;
+    while (waitpid(child, &status, 0) < 0 && errno == EINTR) {}
+    int error = 0;
+    ssize_t got;
+    while ((got = read(report[0], &error, sizeof error)) < 0 && errno == EINTR) {}
+    close(report[0]);
+    if (got == static_cast<ssize_t>(sizeof error)) return argv[0] + ": " + strerror(error);
+    return {};
 }
 #endif
 
