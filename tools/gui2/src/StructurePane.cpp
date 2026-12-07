@@ -684,7 +684,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         }
     }
     titleLayers.Merge(draw);
-    if (classes && !monitor->classGraphLive) draw->AddText(ImVec2(origin.x + 8, origin.y + 8), ImGui::GetColorU32(theme().palette.textDim), text("structure.last_run"));
+    if (classes && !monitor->classGraphLive) draw->AddText(ImGui::GetFont(), ImGui::GetFontSize() * theme().shape.captionScale, ImVec2(origin.x + 8, origin.y + 8), ImGui::GetColorU32(theme().palette.textDim), text("structure.last_run"));
     if (!classes && hovered >= 0) {
         const auto& box = boxes[hovered];
         const auto& rect = layout.boxes[hovered];

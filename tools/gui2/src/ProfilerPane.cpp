@@ -14,7 +14,7 @@
 namespace gui2 {
 // The pane's controls (START, ranges, views, phases) sit a size below the Hub's buttons.
 constexpr float kControlScale = .8f;
-// Categorical phase colours (Classes -> Phases bar and its legend); never the failure red.
+// Categorical phase colors (Classes -> Phases bar and its legend); never the failure red.
 static ImVec4 phaseColor(int phase) {
     const auto& palette = theme().palette;
     const ImVec4 colors[] = {palette.accent, palette.accent2, palette.warning, palette.textDim};
@@ -453,7 +453,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         if (state.view != 1 && ImGui::IsItemClicked(ImGuiMouseButton_Right)) ImGui::OpenPopup("##profile-columns");
     }
     ImGui::PopStyleColor();
-    // After the header's dim text colour, so the items read like other menus.
+    // After the header's dim text color, so the items read like other menus.
     if (const bool open = beginCompactContextMenu("##profile-columns", false)) {
         ImGui::MenuItem(text("profiler.show_self"), nullptr, &state.showSelf);
         ImGui::MenuItem(text("profiler.show_parent"), nullptr, &state.showParent);

@@ -49,6 +49,11 @@ public:
         int percent = -1;
         std::string firstError; // Original diagnostic, including its full location.
         std::string firstErrorLocation;
+        // For a front end that writes its own closing line (a progress callback
+        // suppresses the "Failed:" and "ERROR:" lines of a failed build).
+        long errorCount = 0;            // compile errors, plus one for a failed link
+        std::string errorFiles;         // "a.cpp, b.cpp, +1 more"; empty when none is known
+        std::string logPath;            // logDisplayPath
     };
     using ProgressCallback = std::function<void(const Progress&)>;
 
@@ -93,6 +98,7 @@ private:
     void closeProgressLine();
     void printLine(const std::string& line);
     void printDiagnosticSummary();
+    void printWarningSummary();
 
     std::ostream& screen_;
     std::ostream* log_;

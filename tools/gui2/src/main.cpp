@@ -305,7 +305,7 @@ bool headerButton(const char* id, bool primary = false, float rightInset = 0) {
     return clicked;
 }
 void label(const char* id) { ImGui::TextUnformatted(text(id)); }
-// Primary colours at the secondary button's size, with a shallower lip:
+// Primary colors at the secondary button's size, with a shallower lip:
 // per-target Run/Build actions under RUN.
 bool primaryButton(const char* id, bool compact = false, bool bold = false, float width = 0) {
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, compact ? ImVec2(20, ImGui::GetStyle().FramePadding.y) : ImVec2(20, 8));
@@ -687,9 +687,10 @@ class HubApp : public App {
             writeGeneratedFile(path, preferences.dump(2));
         } catch (const std::exception& e) { log(e.what()); }
     }
-    void error(const std::string& message) {
+    // `logged` replaces `message` in the console when it differs (the closing line of a failed build).
+    void error(const std::string& message, const std::string& logged = {}) {
         updateAdvice = {};
-        log(message);
+        log(logged.empty() ? message : logged);
         failed = true;
         status = text("monitor.failed");
         if (!monitor) { hubDiagnostic = message; hubWarning = false; }
@@ -1017,7 +1018,7 @@ class HubApp : public App {
         else shortcuts = {{"", mac ? std::vector<const char*>{"⌘.", "⇧F5"} : std::vector<const char*>{"Shift+F5"}}};
         float labelWidth = 0;
         for (const auto& shortcut : shortcuts) labelWidth = (std::max)(labelWidth, tipTextWidth(shortcut.label));
-        // Labels dim, keys in the primary colour 12 px right of them; alternatives 8 px apart.
+        // Labels dim, keys in the primary color 12 px right of them; alternatives 8 px apart.
         std::vector<TipRow> rows;
         for (const auto& shortcut : shortcuts) {
             TipRow row;
@@ -1533,7 +1534,7 @@ class HubApp : public App {
             }
             // A spanner: TrussC is a steel truss, so the setup tool is a spanner.
             // No outline; hovering tints a round underlay.
-            // 2 px up: RUN's lip puts its visual centre above the row's centre.
+            // 2 px up: RUN's lip puts its visual center above the row's center.
             const ImVec2 center(pos.x + size * .5f, pos.y + size * .5f - 2.0f);
             const ImU32 fill = ImGui::GetColorU32(hovered ? theme().palette.buttonHovered : theme().palette.card);
             const ImU32 ink = ImGui::GetColorU32(hovered ? theme().palette.text : theme().palette.textDim);
@@ -1774,8 +1775,8 @@ class HubApp : public App {
         for (char& c : value) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
         return value;
     }
-    // Status chips never wear the title's colours: the default state is the quietest,
-    // a deliberate pin is the one coloured non-error chip.
+    // Status chips never wear the title's colors: the default state is the quietest,
+    // a deliberate pin is the one colored non-error chip.
     enum class Chip { Latest, Origin, Pinned, Warning, Failure };
     void chip(const std::string& value, Chip kind) {
         const auto& palette = theme().palette;
@@ -2381,6 +2382,7 @@ class HubApp : public App {
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .85f);
         ImGui::TextColored(theme().palette.textDim, "%s", name.c_str());
         ImGui::PopFont();
+        if (metric == GraphMetric::Memory && ImGui::IsItemHovered()) tooltip(text("monitor.memory_tip"));
         if (maxFrameMs) {
             ImGui::SameLine();
             ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .8f);
@@ -2514,6 +2516,8 @@ class HubApp : public App {
         const bool waiting = operation.valid() && !appStarted;
         // Narrow: collapsed while building, then the project's default once the app runs.
         if (!wide && operation.valid() && !healthManualDuringRun) healthOpen = appStarted && defaultHealthOpen();
+        // No run has produced a sample (e.g. the build failed): show the one-line form, not two empty plots.
+        const bool healthShown = healthOpen && (data.lastSample || operation.valid());
         using State = projectOps::MonitorSnapshot::State;
         const char* state = waiting ? "monitor.waiting_app" : data.state == State::Connected ? "monitor.connected" :
             data.state == State::Unavailable ? "monitor.unavailable" :
@@ -2557,7 +2561,7 @@ class HubApp : public App {
         }
         graphHeight = wide ? (std::clamp)(60.0f + (ImGui::GetContentRegionAvail().y - rowsHeight) / count, 60.0f, 180.0f) : 60.0f;
         const float height = wide ? gui2::fillHeight() : 0;
-        beginCard("##monitor-graphs", healthOpen ? height : 0);
+        beginCard("##monitor-graphs", healthShown ? height : 0);
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 3));
         const auto header = ImGui::GetCursorScreenPos();
         const float headerWidth = ImGui::GetContentRegionAvail().x;
@@ -2597,12 +2601,12 @@ class HubApp : public App {
         }
         if (toggleHealth) {
             if (operation.valid()) healthManualDuringRun = true;
-            healthOpen = !healthOpen;
+            healthOpen = !healthShown;
         }
         const ImVec2 chevron(header.x + headerWidth - 7, rowY + headerHeight * .5f - 2);
         auto* draw = ImGui::GetWindowDrawList();
         const auto chevronColor = ImGui::GetColorU32(theme().palette.textDim);
-        if (healthOpen) {
+        if (healthShown) {
             draw->AddLine(ImVec2(chevron.x - 4, chevron.y - 2), ImVec2(chevron.x, chevron.y + 2), chevronColor, 1.5f);
             draw->AddLine(ImVec2(chevron.x, chevron.y + 2), ImVec2(chevron.x + 4, chevron.y - 2), chevronColor, 1.5f);
         } else {
@@ -2610,8 +2614,8 @@ class HubApp : public App {
             draw->AddLine(ImVec2(chevron.x + 2, chevron.y), ImVec2(chevron.x - 2, chevron.y + 4), chevronColor, 1.5f);
         }
         ImGui::SetCursorScreenPos(afterHeader);
-        if (!healthOpen) ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
-        if (!healthOpen || showState) {
+        if (!healthShown) ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
+        if (!healthShown || showState) {
             const auto dot = ImGui::GetCursorScreenPos();
             ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(dot.x + 4, dot.y + ImGui::GetTextLineHeight() * .5f), 4, ImGui::GetColorU32(waiting ? gui2::alpha(color, .6f) : color));
             ImGui::Dummy(ImVec2(8, ImGui::GetTextLineHeight()));
@@ -2620,7 +2624,7 @@ class HubApp : public App {
                 ImGui::TextColored(color, "%s", text(state));
             }
         }
-        if (!healthOpen) {
+        if (!healthShown) {
             const auto integer = [](const projectOps::MonitorSeries& series) {
                 if (series.empty() || !series.back().value) return std::string(text("monitor.compact_missing"));
                 char value[32];
@@ -2785,7 +2789,24 @@ class HubApp : public App {
         if (failed) {
             const auto& message = activeTarget == Target::Native && !progress.firstError.empty() ? progress.firstError : failureMessage;
             // Display only: build.log keeps the full paths.
-            if (diagnosticSource != message) { diagnosticSource = message; diagnostic = asciiQuotes(homeShortened(message)); }
+            if (diagnosticSource != message) {
+                diagnosticSource = message;
+                diagnostic = asciiQuotes(homeShortened(message));
+                diagnosticFile.clear();
+                diagnosticLine = 0;
+                // "path:line[:col]" at the start of the first line (the original, not the home-shortened text).
+                const std::string first = message.substr(0, message.find('\n'));
+                for (size_t colon = first.find(':'); colon != std::string::npos; colon = first.find(':', colon + 1)) {
+                    size_t digits = colon + 1;
+                    while (digits < first.size() && std::isdigit(static_cast<unsigned char>(first[digits]))) ++digits;
+                    if (digits == colon + 1 || (digits < first.size() && first[digits] != ':' && first[digits] != ' ')) continue;
+                    fs::path file = utf8ToPath(first.substr(0, colon));
+                    if (file.is_relative()) file = utf8ToPath(project.path) / file;
+                    std::error_code exists;
+                    if (fs::is_regular_file(file, exists)) { diagnosticFile = file.string(); diagnosticLine = std::atoi(first.c_str() + colon + 1); }
+                    break;
+                }
+            }
             const ImVec2 padding(12, 7);
             // InputText reserves scrollbar width even when the scrollbar is hidden.
             const float wrapWidth = ImGui::GetContentRegionAvail().x - padding.x - ImGui::GetStyle().ScrollbarSize;
@@ -2805,6 +2826,18 @@ class HubApp : public App {
             }
             ImGui::PopStyleColor(2);
             ImGui::PopStyleVar(3);
+            if (child && !message.empty() && !diagnosticFile.empty() && diagnosticLine > 0
+                && ImGui::IsMouseHoveringRect(child->Pos, ImVec2(child->Pos.x + child->Size.x, child->Pos.y + child->Size.y))
+                && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows)) {
+                // Click (not a drag or a double-click that selects text) opens the file at the error's line.
+                const auto ide = project.presets.hasIde ? project.presets.ide : IdeType::CMakeOnly;
+                const bool atLine = ide == IdeType::VSCode || ide == IdeType::Cursor;
+                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                tooltip(ide == IdeType::CMakeOnly ? std::string(text("profiler.open_source"))
+                    : std::string(text("monitor.open_at_line")) + IdeHelper::getIdeName(ide) + (atLine ? " at line " + std::to_string(diagnosticLine) : ""));
+                if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && ImGui::GetIO().MouseClickedCount[0] == 1 && !ImGui::IsMouseDragPastThreshold(ImGuiMouseButton_Left))
+                    pendingOpens.emplace_back(diagnosticFile, diagnosticLine);
+            }
             if (updateAdvice) recovery();
         }
     }
@@ -2939,7 +2972,8 @@ class HubApp : public App {
             else console(false, canSplit);
         }
     }
-    std::string failureMessage, diagnostic, diagnosticSource;
+    std::string failureMessage, diagnostic, diagnosticSource, diagnosticFile;
+    int diagnosticLine = 0;
 
 public:
     void setup() override {
@@ -3165,12 +3199,27 @@ public:
                 std::lock_guard<std::mutex> lock(logMutex);
                 if (runStarted) runSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - *runStarted).count();
             }
-            log(std::string(text("monitor.exit_code")) + std::to_string(result.exitCode));
+            // A failed build ends with one line owned by the GUI instead of the filter's summary and "Exit code:".
+            std::string buildClosing;
+            if (!inlineOperation && !result.stopped && !result.success && !ranApp) {
+                BuildOutputFilter::Progress last;
+                { std::lock_guard<std::mutex> lock(logMutex); last = buildProgress; }
+                // Without the filter's data (no build.log, another kind of failure) the old lines stay.
+                if (!last.logPath.empty()) {
+                    buildClosing = "Build failed";
+                    if (last.errorCount > 0) {
+                        buildClosing += ": " + std::to_string(last.errorCount) + (last.errorCount == 1 ? " error" : " errors");
+                        if (!last.errorFiles.empty()) buildClosing += " in " + last.errorFiles;
+                    }
+                    buildClosing += " (exit code " + std::to_string(result.exitCode) + "). Full log: " + last.logPath;
+                }
+            }
+            if (buildClosing.empty()) log(std::string(text("monitor.exit_code")) + std::to_string(result.exitCode));
             if (!inlineOperation) failureMessage = result.failureReason;
             bool buildFailed = false;
             if (result.stopped) status = text("monitor.stopped");
             else if (!result.success) {
-                error(result.failureReason);
+                error(result.failureReason, buildClosing);
                 // Name what failed: the build, or the app that ran and exited (inline operations keep "Failed").
                 if (!inlineOperation) {
                     buildFailed = !ranApp;

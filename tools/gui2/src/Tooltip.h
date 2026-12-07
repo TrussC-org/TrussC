@@ -13,8 +13,8 @@ struct TipCell {
     std::string text;
     float x = 0;            // column offset inside the tag
     bool secondary = false; // dim label column
-    bool swatch = false;    // a small colour square before the text
-    ImVec4 color{};         // the swatch colour
+    bool swatch = false;    // a small color square before the text
+    ImVec4 color{};         // the swatch color
 };
 using TipRow = std::vector<TipCell>;
 // Tooltips measure and draw with an explicit caption size, independent of whatever
