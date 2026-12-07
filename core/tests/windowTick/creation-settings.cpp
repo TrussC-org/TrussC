@@ -107,7 +107,9 @@ _sapp_tc_window_t* _sapp_tc_mac_fail(_sapp_tc_window_t* w,const char*) { dispose
 bool _sapp_tc_win32_trust_hidden_signals() { return true; }
 bool _sapp_tc_mac_trust_hidden_signals() { return true; }
 bool _sapp_tc_x11_trust_hidden_signals() { return true; }
-int _sapp_tc_mac_pixel_format(sapp_pixel_format) { return 1; }
+using MTLPixelFormat=int;
+constexpr MTLPixelFormat MTLPixelFormatRGB10A2Unorm=1, MTLPixelFormatBGRA8Unorm=2;
+const void* MTLCreateSystemDefaultDevice() { return (const void*)1; }
 void initialize(_sapp_tc_window_t* w) {
     w->initialized=true; w->win_width=w->fb_width=w->desc.width;
     w->win_height=w->fb_height=w->desc.height; calls.push_back("dimensions");
@@ -270,6 +272,23 @@ int main() {
     _sapp_tc.app.desc.sample_count=4;
     sapp_desc launch{};
     check("main opaque by default", !_sapp_tc_normalize_main_window(&launch).transparent);
+#if defined(TEST_MAC)
+    for (bool transparent : {false, true}) {
+        _sapp_tc.app.desc.alpha = transparent;
+        check("mac main creation succeeded", _sapp_tc_mac_create_main_window());
+        auto* main = _sapp_tc.app.main;
+        if (main) {
+            check(transparent ? "mac transparent main uses BGRA8" : "mac opaque main keeps RGB10A2",
+                  main->color_format == (transparent ? SAPP_PIXELFORMAT_BGRA8 : SAPP_PIXELFORMAT_RGB10A2));
+            check("mac main layer format follows descriptor",
+                  main->layer->pixelFormat == (transparent ? MTLPixelFormatBGRA8Unorm : MTLPixelFormatRGB10A2Unorm));
+            check("mac main layer opacity follows descriptor", main->layer->opaque == !transparent);
+            check("mac main capture drawable remains readable", !main->layer->framebufferOnly);
+            dispose(main);
+            _sapp_tc.app.main = nullptr;
+        }
+    }
+#endif
     launch.alpha=true;
     check("main transparency reaches native record", _sapp_tc_normalize_main_window(&launch).transparent);
     // All combinations, multiple simultaneously live peers and a zero-initialized

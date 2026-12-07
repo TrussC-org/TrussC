@@ -16,6 +16,8 @@ from PIL import Image
 args = argparse.ArgumentParser()
 args.add_argument('--build-dir', type=Path, required=True)
 args.add_argument('--output-dir', type=Path, required=True)
+args.add_argument('--chrome', default='/usr/bin/google-chrome',
+                  help='Chrome executable passed to the browser harness')
 args.add_argument('--adapter', choices=('swiftshader', 'default'), default='swiftshader',
                   help='Use default for later hardware device checks')
 options = args.parse_args()
@@ -27,7 +29,7 @@ for opaque in (False, True):
     page = 'index.html?opaque' if opaque else 'index.html'
     screenshot = options.output_dir / ('opaque.png' if opaque else 'transparent.png')
     subprocess.run([sys.executable, str(harness), '--build-dir', str(options.build_dir.resolve()),
-                    '--profile-dir', str(options.build_dir.resolve()), '--adapter', options.adapter, '--page', page,
+                    '--profile-dir', str(options.build_dir.resolve()), '--chrome', options.chrome, '--adapter', options.adapter, '--page', page,
                     '--screenshot', str(screenshot.resolve())], check=True)
     image = Image.open(screenshot).convert('RGB')
     pixels = [image.getpixel((x, 16)) for x in (16, 48, 80)]

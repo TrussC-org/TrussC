@@ -46485,7 +46485,7 @@ void tcApp::draw() {
 | --- | --- |
 | Web, WebGL2 | Alpha context, premultiplied alpha |
 | Web, WebGPU | Premultiplied surface compositing |
-| macOS, decorated or undecorated | Non-opaque NSWindow and Metal layer, clear background |
+| macOS, decorated or undecorated | Non-opaque NSWindow and Metal layer, clear background; a transparent main window uses 8-bit color (BGRA8) |
 | Windows, Linux, Raspberry Pi, iOS, Android | Opaque; `logWarning` on every requested transparent window |
 
 - A colored clear with alpha 0, such as `clear(1, 0, 0, 0)`, is wrong: transparent pixels need zero RGB for premultiplied compositing. Use `clear()`:
@@ -46579,7 +46579,7 @@ void tcApp::draw() {
 | --- | --- |
 | Web、WebGL2 | アルファ付きコンテキスト、乗算済みアルファ |
 | Web、WebGPU | 乗算済みアルファによる合成 |
-| macOS、装飾あり・なし | 非不透明の NSWindow と Metal レイヤー、透明な背景 |
+| macOS、装飾あり・なし | 非不透明の NSWindow と Metal レイヤー、透明な背景です。透明なメインウィンドウは 8-bit カラー（BGRA8）を使用します。 |
 | Windows、Linux、Raspberry Pi、iOS、Android | 不透明です。透過を要求したウィンドウの作成ごとに `logWarning` を出します |
 
 - `clear(1, 0, 0, 0)` のような色付きのアルファ 0 の消去は誤りです。乗算済みアルファの合成では、透明なピクセルの RGB も 0 にする必要があります。`clear()` を使います。
@@ -46673,7 +46673,7 @@ void tcApp::draw() {
 | --- | --- |
 | Web, WebGL2 | 알파 컨텍스트, 사전 곱셈 알파 |
 | Web, WebGPU | 사전 곱셈 알파 합성 |
-| macOS, 장식 유무 모두 | 불투명하지 않은 NSWindow와 Metal 레이어, 투명 배경 |
+| macOS, 장식 유무 모두 | 불투명하지 않은 NSWindow와 Metal 레이어, 투명 배경을 사용합니다. 투명한 메인 창은 8-bit 색상(BGRA8)을 사용합니다. |
 | Windows, Linux, Raspberry Pi, iOS, Android | 불투명합니다. 투명을 요청한 창을 만들 때마다 `logWarning`을 출력합니다 |
 
 - `clear(1, 0, 0, 0)`처럼 색이 있는 알파 0 지우기는 잘못된 사용입니다. 사전 곱셈 알파 합성에서는 투명 픽셀의 RGB도 0이어야 합니다. `clear()`를 사용합니다.

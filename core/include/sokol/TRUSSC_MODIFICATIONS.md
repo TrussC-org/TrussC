@@ -1618,3 +1618,4 @@ The native corner clipping and shadow policy are unchanged (decorated shadow
 on, borderless shadow off). `framebufferOnly = NO` remains for captureWindow.
 No gfx/GL blend factors, capture paths, runtime transparency API or click-through
 behavior change. Other platforms warn per requested window and stay opaque.
+Transparent macOS main windows use BGRA8 for Metal alpha compositing; opaque main windows keep RGB10A2.

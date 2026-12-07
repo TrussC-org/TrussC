@@ -25,16 +25,16 @@ struct tcApp : App {
         if (companions) {
             for (bool transparent : {true, false}) {
                 auto window = createWindow(WindowSettings{}.setSize(288, 192).setHighDpi(false)
-                    .setDecorated(!transparent).setTransparent(transparent)
-                    .setTitle(transparent ? "transparent-undecorated" : "opaque-decorated"));
+                    .setDecorated(false).setTransparent(transparent)
+                    .setTitle(transparent ? "transparent-undecorated" : "opaque-undecorated"));
                 if (window) { window->setApp<tcApp>(false); windows.push_back(window); }
             }
         }
 #endif
     }
     void keyPressed(int key) override {
-        if (key == 'q') exitApp();
-        if (key == 's') {
+        if (key == 'Q') exitApp();
+        if (key == 'S') {
             captureRequested = true;
             saveScreenshot(getWindow()->getTitle() + ".screenshot.png");
         }
@@ -105,7 +105,7 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     if (argc > 1 && std::string(argv[1]) == "--manual") {
         manualMode = true;
         return tc::runApp<tcApp>(tc::WindowSettings{}.setSize(288, 192).setHighDpi(false)
-            .setTransparent(true).setTitle("transparent-decorated"));
+            .setDecorated(true).setTransparent(true).setTitle("main-transparent-decorated"));
     }
 #if defined(__linux__) && !defined(__ANDROID__)
     if (argc > 1 && std::string(argv[1]) == "--display") {

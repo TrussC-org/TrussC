@@ -5240,7 +5240,8 @@ static bool _sapp_tc_mac_create_main_window(void) {
     native.fullscreen = d->fullscreen;
     native.draw_while_hidden = d->_tc_draw_while_hidden > 0;
     native.title_limit = 256;           /* legacy macOS title storage, terminator included */
-    native.color_format = SAPP_PIXELFORMAT_RGB10A2;   /* TrussC 10-bit output */
+    // [TrussC] Transparent main windows need BGRA8 for Metal alpha compositing.
+    native.color_format = native.window.transparent ? SAPP_PIXELFORMAT_BGRA8 : SAPP_PIXELFORMAT_RGB10A2;
     native.depth_format = SAPP_PIXELFORMAT_DEPTH_STENCIL;
     native.center_on_create = true;
     _sapp_tc_mac_window_attrs attrs = {};
