@@ -446,6 +446,7 @@ class HubApp : public App {
     std::string pendingEcho; // Partial output line not yet echoed to the terminal log (logMutex).
     std::unique_ptr<projectOps::CancelHandle> cancel;
     std::future<std::string> openLog;
+    std::future<std::string> openingProject; // Editor / folder / terminal launch; CLIs such as `code` can block.
     // Files to open in the IDE, one at a time off the UI thread (the editor CLI can take seconds).
     std::deque<std::pair<std::string, int>> pendingOpens;
     using SourceKey = std::tuple<int64_t, std::string, std::vector<std::string>>;
@@ -508,6 +509,21 @@ class HubApp : public App {
     Clock::time_point loadStarted{};
     bool openingShown = false;
     bool loadingProject() const { return projectLoad.valid(); }
+    // Off the UI thread, so a slow editor CLI does not stall the Hub. The result is
+    // reported from update(). terminal: CMakeOnly opens a terminal instead of the folder.
+    void openProjectAsync(IdeType ide, bool terminal) {
+        if (openingProject.valid()) return;
+        const auto lifetime = alive;
+        openingProject = detachedFuture([ide, terminal, path = project.path, lifetime, this] {
+            std::string problem;
+            try {
+                problem = ide != IdeType::CMakeOnly || terminal ? IdeHelper::openInIde(ide, path)
+                                                                : projectHub::revealFolder(utf8ToPath(path));
+            } catch (const std::exception& e) { problem = e.what(); }
+            runOnMainThread([lifetime, this] { if (lifetime->load()) redraw(2); });
+            return problem;
+        });
+    }
     void launchSelect(const fs::path& path) {
         const auto framework = root;
         const auto lifetime = alive;
@@ -699,6 +715,7 @@ class HubApp : public App {
             graphRanges.clear();
             failureMessage.clear();
             diagnostic.clear();
+            diagnosticSource.clear();
             ranApp = false;
             runSeconds = 0;
             runStarted.reset();
@@ -867,6 +884,7 @@ class HubApp : public App {
         if (!inlineOperation) {
             failureMessage.clear();
             diagnostic.clear();
+            diagnosticSource.clear();
             monitor = true;
             home = false;
             followLatest = true;
@@ -1538,10 +1556,7 @@ class HubApp : public App {
                 ImGui::OpenPopup("##setup-popup");
             }
             else {
-                std::string problem;
-                if (ide != IdeType::CMakeOnly) problem = IdeHelper::openInIde(ide, project.path);
-                else problem = projectHub::revealFolder(utf8ToPath(project.path));
-                if (!problem.empty()) error(problem); else hubDiagnostic.clear();
+                openProjectAsync(ide, false);
             }
         }
         if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
@@ -1667,9 +1682,7 @@ class HubApp : public App {
         ImGui::EndDisabled();
         nextControl(folderWidth);
         if (button(folderLabel)) {
-            auto problem = shift ? IdeHelper::openInIde(IdeType::CMakeOnly, project.path) :
-                projectHub::revealFolder(utf8ToPath(project.path));
-            if (!problem.empty()) error(problem); else hubDiagnostic.clear();
+            openProjectAsync(IdeType::CMakeOnly, shift);
         }
         nextControl(exportWidth);
         ImGui::BeginDisabled(busy() || project.path.empty());
@@ -2731,7 +2744,8 @@ class HubApp : public App {
         }
         if (failed) {
             const auto& message = activeTarget == Target::Native && !progress.firstError.empty() ? progress.firstError : failureMessage;
-            if (diagnostic != message) diagnostic = message;
+            // Display only: build.log keeps the full paths.
+            if (diagnosticSource != message) { diagnosticSource = message; diagnostic = homeShortened(message); }
             const ImVec2 padding(12, 7);
             // InputText reserves scrollbar width even when the scrollbar is hidden.
             const float wrapWidth = ImGui::GetContentRegionAvail().x - padding.x - ImGui::GetStyle().ScrollbarSize;
@@ -2885,7 +2899,7 @@ class HubApp : public App {
             else console(false, canSplit);
         }
     }
-    std::string failureMessage, diagnostic;
+    std::string failureMessage, diagnostic, diagnosticSource;
 
 public:
     void setup() override {
@@ -3026,6 +3040,11 @@ public:
             });
             pendingOpens.pop_front();
         }
+        if (openingProject.valid() && openingProject.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            changed = true;
+            auto problem = openingProject.get();
+            if (!problem.empty()) error(problem); else hubDiagnostic.clear();
+        }
         if (openLog.valid() && openLog.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             changed = true;
             auto problem = openLog.get();
@@ -3049,6 +3068,7 @@ public:
             failed = false;
             failureMessage.clear();
             diagnostic.clear();
+            diagnosticSource.clear();
             switch (phase) {
                 case projectOps::OperationPhase::Configuring: status = text(activeTarget == Target::Web ? "monitor.building" : "monitor.configuring"); break;
                 case projectOps::OperationPhase::Building: status = text("monitor.building"); break;
