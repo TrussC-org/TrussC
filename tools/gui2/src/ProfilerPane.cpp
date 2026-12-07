@@ -83,8 +83,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     const double idle = idleSamples(profile);
     double present = 0;
     for (const auto& row : profile.classes) present += row.byPhase[phasePresent].value_or(0);
-    // % is a share of busy time: the Idle and Present waits are left out. The Present filter
-    // shows each row's share of the Present wait instead.
+    // busy (ms headers only): samples without the Idle and Present waits. % is the share of one core.
     const std::optional<double> busy = profile.samples ? std::optional<double>((std::max)(0.0, *profile.samples - idle - present)) : std::nullopt;
     const std::optional<double> outside = profile.unattributed ? std::optional<double>((std::max)(0.0, *profile.unattributed - (idle - phaseIdleSamples(profile)))) : std::nullopt;
     const auto functions = foldStubs(profile.functions, executable);
@@ -253,10 +252,10 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     auto measure = [&](int column, const char* value) {
         widths[column] = (std::max)(widths[column], ImGui::CalcTextSize(value).x);
     };
-    // Callstack rows leave out only the wait leaves they contain, so its % leaves out the same.
-    const std::optional<double> basis = state.view == 2
-        ? (profile.samples ? std::optional<double>((std::max)(0.0, *profile.samples - state.callTreeIdle)) : std::nullopt)
-        : state.phase == 4 ? std::optional<double>(present) : busy;
+    // % is the share of one CPU core: samples / (sampleHz x seconds), in every view and phase.
+    const std::optional<double> basis = profile.sampleHz && profile.seconds ? std::optional<double>(*profile.sampleHz * *profile.seconds) : std::nullopt;
+    // The Callstack rows leave out only the wait leaves they contain.
+    const std::optional<double> callBusy = profile.samples ? std::optional<double>((std::max)(0.0, *profile.samples - state.callTreeIdle)) : std::nullopt;
     auto measureNumber = [&](int column, std::optional<double> value, bool percentage) {
         char buffer[64];
         const auto number = percentage ? (value ? profilePercent(*value, basis) : std::nullopt) : (value ? profileMilliseconds(*value, profile.sampleHz, profile.seconds, frameFps) : std::nullopt);
@@ -299,12 +298,11 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
             for (const auto& thread : profile.threads) {
                 if (thread.samples > 0 && !thread.main) totals[profileThreadLabel(thread)] += thread.samples;
             }
-            if (profile.sampleHz && profile.seconds) {
-                const double coreSamples = *profile.sampleHz * *profile.seconds;
+            if (basis) {
                 for (const auto& [label, samples] : totals) {
                     (void)label;
                     measureNumber(1, samples, false);
-                    const auto share = profilePercent(samples, coreSamples);
+                    const auto share = profilePercent(samples, basis);
                     if (share) { char buffer[64]; snprintf(buffer, sizeof(buffer), "%.1f%%", *share); measure(3, buffer); }
                 }
             }
@@ -384,7 +382,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         ImGui::TableHeader(text(columns[state.view][logical]));
         if (ImGui::IsItemHovered()) {
             const char* tip = logical == 1 && state.view != 1 ? "profiler.total_tip" : logical == 2 && state.view != 1 ? "profiler.self_tip" :
-                logical == 2 ? "profiler.ms_tip" : state.view == 1 && logical == 1 ? "profiler.sampled_tip" : nullptr;
+                logical == 2 ? "profiler.ms_tip" : logical == 3 ? "profiler.percent_tip" : state.view == 1 && logical == 1 ? "profiler.sampled_tip" : nullptr;
             if (tip && state.view == 1 && logical == 1) {
                 char sampled[96];
                 snprintf(sampled, sizeof(sampled), text(tip), text(windows[windowIndex]));
@@ -412,10 +410,10 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (std::max)(0.0f, ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(buffer).x));
         ImGui::TextUnformatted(buffer);
     };
-    // The bar lives in the % column: the full cell is 100 % of busy time (a faint track shows
+    // The bar lives in the % column: the full cell is 100 % of one core (a faint track shows
     // that length); its color says how much of a frame the row costs.
-    auto percent = [&](std::optional<double> value, bool bar = false, std::optional<double> denominator = std::nullopt) {
-        auto p = value ? profilePercent(*value, denominator ? denominator : basis) : std::nullopt;
+    auto percent = [&](std::optional<double> value, bool bar = false) {
+        auto p = value ? profilePercent(*value, basis) : std::nullopt;
         if (bar && p) {
             const auto start = ImGui::GetCursorScreenPos();
             const float full = ImGui::GetContentRegionAvail().x;
@@ -521,7 +519,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
             return best;
         };
         // timeScale turns a thread's samples into its OS-measured CPU time (1 on Main).
-        std::function<void(const ProfileRow&, int, size_t, bool, std::optional<double>, double)> drawCall = [&](const ProfileRow& row, int depth, size_t index, bool hottest, std::optional<double> callBasis, double timeScale) {
+        std::function<void(const ProfileRow&, int, size_t, bool, double)> drawCall = [&](const ProfileRow& row, int depth, size_t index, bool hottest, double timeScale) {
             const bool other = row.name == "(other)" && row.module.empty();
             const double total = busyTime(row);
             const bool app = profileSource(row, executable) == ProfileSource::app;
@@ -559,12 +557,12 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
             sourcePopup(classQualifier(row.name), app && !other, row.address, row.module);
             ImGui::TableNextColumn(); numeric(total * timeScale);
             if (visible[2]) { ImGui::TableNextColumn(); numeric(row.self ? std::optional<double>(*row.self * timeScale) : std::nullopt); }
-            ImGui::TableNextColumn(); percent(total > 0 && !isIdleFunction(row.name) ? std::optional<double>(total) : std::nullopt, true, callBasis);
+            ImGui::TableNextColumn(); percent(total > 0 && !isIdleFunction(row.name) ? std::optional<double>(total * timeScale) : std::nullopt, true);
             if (dim) ImGui::PopStyleColor();
             if (open) {
                 const size_t best = hottestIndex(row.children);
                 for (size_t i = 0; i < row.children.size(); ++i)
-                    drawCall(row.children[i], depth + 1, i, hottest && i == best && (state.codeFilter == 1 || !app), callBasis, timeScale);
+                    drawCall(row.children[i], depth + 1, i, hottest && i == best && (state.codeFilter == 1 || !app), timeScale);
                 ImGui::TreePop();
             }
             ImGui::PopID();
@@ -577,13 +575,13 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
                 return;
             }
             const size_t best = hottestIndex(state.callTree);
-            for (size_t i = 0; i < state.callTree.size(); ++i) drawCall(state.callTree[i], 0, i, i == best, basis, 1.0);
+            for (size_t i = 0; i < state.callTree.size(); ++i) drawCall(state.callTree[i], 0, i, i == best, 1.0);
             if (state.codeFilter == 1) {
                 // Under a thread row the footer lines up with the children's labels, not their arrows.
                 if (threaded) ImGui::Indent(ImGui::GetTreeNodeToLabelSpacing());
                 double roots = 0;
                 for (const auto& row : state.callTree) roots += busyTime(row);
-                const double remainder = basis.value_or(0) - roots;
+                const double remainder = callBusy.value_or(0) - roots;
                 ImGui::PushStyleColor(ImGuiCol_Text, faint);
                 if (remainder > 0) {
                     ImGui::TableNextRow(); ImGui::TableNextColumn(); ImGui::TextDisabled("%s", text("profiler.not_your_code"));
@@ -621,7 +619,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
                 if (thread.alive && !*thread.alive) ++it->exited;
             }
             for (auto& group : groups) {
-                if (group.main) group.samples = basis.value_or(group.sampled);
+                if (group.main) group.samples = callBusy.value_or(group.sampled);
                 else group.samples = group.cpuSeconds && profile.sampleHz ? *group.cpuSeconds * *profile.sampleHz : group.sampled;
             }
             // Rows keep the place they first got (by samples then), so they don't jump under the
@@ -635,7 +633,6 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
                 return static_cast<int>(std::find(state.threadOrder.begin(), state.threadOrder.end(), group.label) - state.threadOrder.begin());
             };
             std::stable_sort(groups.begin(), groups.end(), [&](const Group& a, const Group& b) { return rank(a) < rank(b); });
-            const std::optional<double> coreBasis = profile.sampleHz && profile.seconds ? std::optional<double>(*profile.sampleHz * *profile.seconds) : std::nullopt;
             auto drawGroup = [&](const Group& group) {
                 ImGui::PushID(group.main ? "main-thread" : group.label.c_str());
                 ImGui::TableNextRow(); ImGui::TableNextColumn();
@@ -666,7 +663,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
                 }
                 ImGui::TableNextColumn(); numeric(group.samples);
                 if (visible[2]) ImGui::TableNextColumn();
-                ImGui::TableNextColumn(); percent(group.samples, true, coreBasis.value_or(0));
+                ImGui::TableNextColumn(); percent(group.samples, true);
                 if (open) {
                     if (group.main) { ImGui::PushID(group.members.front()->id.c_str()); drawMain(); ImGui::PopID(); }
                     else {
@@ -686,18 +683,16 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
                         if (loading) { ImGui::TableNextRow(); ImGui::TableNextColumn(); ImGui::TextDisabled("%s", text("profiler.tree_loading")); }
                         else {
                             roots = prepareCallTree(std::move(roots));
-                            // The tree comes from its own read: take the basis from it, not from the row's
-                            // samples (a slightly different moment), so its top rows read 100 %, not 100.6 %.
+                            // The tree comes from its own read; timeScale maps its samples onto the row's.
                             double treeBusy = 0;
                             for (const auto& root : roots) treeBusy += (std::max)(0.0, root.total.value_or(0) - root.idle);
-                            const std::optional<double> threadBasis = treeBusy;
                             // Function time = the thread's CPU time × its share of the thread's samples.
                             const double timeScale = group.cpuSeconds && treeBusy > 0 ? group.samples / treeBusy : 1.0;
                             roots = state.codeFilter == 1 ? ownCodeTree(roots, executable) : collapseCallChains(std::move(roots), executable);
                             if (roots.empty()) { ImGui::TableNextRow(); ImGui::TableNextColumn(); ImGui::TextDisabled("%s", text(state.codeFilter == 1 ? "profiler.tree_empty_own" : "profiler.tree_empty")); }
                             ImGui::PushID(group.members.front()->id.c_str());
                             const size_t best = hottestIndex(roots);
-                            for (size_t i = 0; i < roots.size(); ++i) drawCall(roots[i], 0, i, i == best, threadBasis, timeScale);
+                            for (size_t i = 0; i < roots.size(); ++i) drawCall(roots[i], 0, i, i == best, timeScale);
                             ImGui::PopID();
                         }
                     }
@@ -722,11 +717,11 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
                 if (ImGui::IsItemHovered()) tooltip(text("profiler.all_threads_tip"));
                 ImGui::TableNextColumn();
                 if (visible[2]) ImGui::TableNextColumn();
-                ImGui::TableNextColumn(); percent(total, true, coreBasis.value_or(0));
+                ImGui::TableNextColumn(); percent(total, true);
             }
             std::vector<const Group*> quiet;
             for (const auto& group : groups) {
-                const auto share = profilePercent(group.samples, coreBasis);
+                const auto share = profilePercent(group.samples, basis);
                 // In above 1 %, out below 0.5 %: a thread near the line doesn't flicker between the lists.
                 if (share && *share >= 1.0) state.loudThreads.insert(group.label);
                 else if (!share || *share < 0.5) state.loudThreads.erase(group.label);

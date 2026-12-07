@@ -194,6 +194,7 @@ inline const char* text(const std::string& id) {
         {"profiler.sampled_tip", "Instances seen in %s"},
         {"profiler.ms", "ms"},
         {"profiler.percent", "%"},
+        {"profiler.percent_tip", "Share of one CPU core"},
         {"profiler.phases", "Phases"},
         {"profiler.self", "Self"},
         {"profiler.total", "ms"},
