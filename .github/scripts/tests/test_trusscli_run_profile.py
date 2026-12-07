@@ -353,6 +353,85 @@ int main() {
                               ("ClassGraph", "IncludeGraph", "IncludeGraphMonitor", "GraphLayout")], "-o", str(driver)], check=True)
             subprocess.run([str(driver)], check=True)
 
+    def test_report(self):
+        """trusscli profile's text renderer: Hub row sets, 80 columns, footer and thread table."""
+        with tempfile.TemporaryDirectory(prefix="run-profile-report-") as temporary:
+            source = Path(temporary) / "test.cpp"
+            source.write_text(r'''
+#include "ProfileReport.h"
+#include <cassert>
+#include <iostream>
+using namespace projectOps;
+int main() {
+    auto frame = [](std::string name, double total, double self, std::vector<ProfileRow> children = {},
+                    std::string module = "App") {
+        ProfileRow r;
+        r.name = name; r.total = total; r.self = self; r.children = children; r.module = module;
+        return r;
+    };
+    ProfileView profile;
+    profile.supported = true; profile.running = false; profile.hasCallTree = true;
+    profile.sampleHz = 1000; profile.seconds = 5; profile.samples = 5000;
+    // main -> tcApp::draw (own) -> trussc::drawCircle (library) -> leaf; plus a wait leaf.
+    profile.callTree = {frame("main", 5000, 0, {
+        frame("tcApp::draw()", 2000, 200, {
+            frame("trussc::drawCircle(float, float, float)", 1800, 1800, {}, "App"),
+        }),
+        frame("tcApp::update()", 500, 500),
+        frame("__poll", 2500, 2500, {}, "libc.so.6")})};
+    profile.threads = {{"1", "", "", 5000, true, 2.5, true}, {"2", "Audio", "", 200, false, 0.4, true},
+                       {"3", "", "", 10, false, 0.01, true}};
+    ProfileReportInput input;
+    input.appName = "App"; input.pid = 42; input.profile = &profile; input.fps = 60;
+    ProfileReportOptions options;
+    auto lines = renderProfileReport(input, options);
+    for (const auto& line : lines) std::cerr << line << "\n";
+    for (const auto& line : lines) assert(line.size() <= 80 + 6);  // "  idle" may trail a wait row
+    auto find = [&](const std::string& text) {
+        for (const auto& line : lines) if (line.find(text) != std::string::npos) return line;
+        return std::string();
+    };
+    // Header: 5 s, 5000 samples, fps and the frame budget.
+    assert(find("App  main thread  5.0 s  5000 samples  60 fps = 16.7 ms/frame") != "");
+    // My code: draw 2000 samples = 400 ms/s / 60 fps = 6.67 ms/frame, 40 % of one core; update 500 = 1.67.
+    assert(find("tcApp::draw()").find("6.67") != std::string::npos);
+    assert(find("tcApp::draw()").find("40.0") != std::string::npos);
+    assert(find("tcApp::update()").find("1.67") != std::string::npos);
+    // Library frames are hidden in "my code"; the wait leaf is idle, not "not your code".
+    assert(find("drawCircle") == "");
+    assert(find("(not your code)") == "");
+    assert(find("(idle)").find("8.33") != std::string::npos);
+    // Thread table: Main 2500 busy samples = 50 %, Audio 0.4 s CPU = 8 %, thread 3 is quiet, all = 2.91 s = 58.2 %.
+    assert(find("THREADS") != "" && find("CPU of one core") != "");
+    assert(find("Main").find("50.0%") != std::string::npos);
+    assert(find("Audio").find("8.0%") != std::string::npos);
+    assert(find("+1 quiet threads") != "");
+    assert(find("All threads").find("58.2%") != std::string::npos);
+    // --all keeps the library frame.
+    options.allCode = true;
+    lines = renderProfileReport(input, options);
+    assert(find("drawCircle") != "");
+    assert(find("CALLSTACK  all") != "");
+    // --thread: id, unique label prefix (case-insensitive), ambiguity.
+    std::string error;
+    assert(resolveProfileThread(profile, "2", &error) == "2");
+    assert(resolveProfileThread(profile, "aud", &error) == "2");
+    assert(resolveProfileThread(profile, "(unnamed) #3", &error) == "3");
+    assert(resolveProfileThread(profile, "nothing", &error) == "" && error.find("No thread matches") == 0);
+    return 0;
+}
+''', encoding="utf-8")
+            driver = Path(temporary) / "driver"
+            subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-Wall", "-Wextra", "-Werror",
+                            "-I", str(ROOT / "core/include"), "-I", str(ROOT / "tools/src"), str(source),
+                            str(ROOT / "tools/src/ProfileReport.cpp"),
+                            str(ROOT / "tools/src/RunProfile.cpp"),
+                            str(ROOT / "tools/src/AddressSymbolizer.cpp"),
+                            str(ROOT / "tools/src/ProcessCapture.cpp"),
+                            *[str(ROOT / ("tools/src/" + name + ".cpp")) for name in
+                              ("ClassGraph", "IncludeGraph", "IncludeGraphMonitor", "GraphLayout")], "-o", str(driver)], check=True)
+            subprocess.run([str(driver)], check=True)
+
     def test_symbolizer_worker(self):
         with tempfile.TemporaryDirectory(prefix="profile-symbolizer-") as temporary:
             source = Path(temporary) / "test.cpp"

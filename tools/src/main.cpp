@@ -3272,10 +3272,14 @@ static int cmdProfile(const vector<string>& args) {
     if (pid == 0) {
         // --port: ask the app who it is (RunMonitor verifies every answer against the pid).
         monitor->start(0, port, token);
-        const auto health = monitor->callTool("tc_get_health");
+        bool toolError = false;
+        nlohmann::json errorBody;
+        const auto health = monitor->callTool("tc_get_health", nlohmann::json::object(), &toolError, &errorBody);
         monitor->finish();
         if (!health.is_object() || !health.contains("pid")) {
-            cerr << "Error: no TrussC dev build answers on port " << port << "\n";
+            if (toolError) cerr << "tc_get_health failed: " << errorBody.dump() << "\n";
+            cerr << "Error: no TrussC dev build answers on port " << port << " without a token.\n"
+                 << "An app started by 'trusscli run --mcp' has one: run 'trusscli profile' inside its project instead.\n";
             return 2;
         }
         pid = health.value("pid", int64_t{0});
@@ -3310,9 +3314,33 @@ static int cmdProfile(const vector<string>& args) {
         snapshotWhen([](const MonitorSnapshot& s) { return s.profile.running.value_or(false); }, 5);
     }
     this_thread::sleep_for(chrono::seconds(seconds));
+    // --thread resolves against the threads seen while sampling; its tree is read with the stop.
+    string threadId;
+    if (!thread.empty()) {
+        snapshot = snapshotWhen([](const MonitorSnapshot& s) { return !s.profile.threads.empty(); }, 3);
+        string error;
+        threadId = resolveProfileThread(snapshot.profile, thread, &error);
+        if (threadId.empty()) {
+            if (!wasRunning) monitor->profileAction("stop");
+            monitor->finish();
+            cerr << "\nError: " << error << "\n";
+            return 1;
+        }
+        monitor->profileThreadTrees({threadId});
+    }
     const auto revision = monitor->snapshot().profileRevision;
     if (!wasRunning) monitor->profileAction("stop");  // the stop read carries the tree
     snapshot = snapshotWhen([&](const MonitorSnapshot& s) { return s.profileRevision > revision; }, 15);
+    // Frames the app could not name are symbolized on the monitor's thread (addr2line/atos),
+    // which bumps the revision once more; give that a moment when there are any.
+    function<bool(const vector<ProfileRow>&)> unresolved = [&](const vector<ProfileRow>& rows) {
+        for (const auto& row : rows) if (row.name.empty() || row.name == "[unresolved]" || unresolved(row.children)) return true;
+        return false;
+    };
+    if (unresolved(snapshot.profile.callTree)) {
+        const auto symbolRevision = snapshot.profileRevision;
+        snapshot = snapshotWhen([&](const MonitorSnapshot& s) { return s.profileRevision > symbolRevision; }, 4);
+    }
     if (!json) cout << " done.\n\n";
     if (json) {
         const auto reply = monitor->callTool("tc_get_profile", {{"action", "read"}, {"seconds", seconds}, {"topN", 200}, {"tree", true}});
@@ -3321,12 +3349,7 @@ static int cmdProfile(const vector<string>& args) {
         cout << reply.dump(2) << "\n";
         return 0;
     }
-    string threadId;
-    if (!thread.empty()) {
-        string error;
-        threadId = resolveProfileThread(snapshot.profile, thread, &error);
-        if (threadId.empty()) { cerr << "Error: " << error << "\n"; monitor->finish(); return 1; }
-        monitor->profileThreadTrees({threadId});
+    if (!threadId.empty()) {
         snapshot = snapshotWhen([&](const MonitorSnapshot& s) {
             const auto found = s.profileThreadViews.find(threadId);
             return found != s.profileThreadViews.end() && found->second.hasCallTree;

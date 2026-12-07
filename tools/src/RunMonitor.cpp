@@ -206,7 +206,11 @@ Json RunMonitor::call(const char* name, const Json& arguments, bool* toolError, 
     }
     const Json request = {{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/call"},
         {"params", {{"name", name}, {"arguments", arguments}}}};
-    auto response = client.Post("/mcp", {{"Authorization", "Bearer " + token_}}, request.dump(), "application/json");
+    // A token-less dev build (not launched by trusscli, see `profile --port`) gets no header:
+    // httplib refuses the trailing space of an empty "Bearer " value.
+    httplib::Headers headers;
+    if (!token_.empty()) headers.emplace("Authorization", "Bearer " + token_);
+    auto response = client.Post("/mcp", headers, request.dump(), "application/json");
     if (!response || response->status != 200) return {};
     try {
         const auto reply = Json::parse(response->body);

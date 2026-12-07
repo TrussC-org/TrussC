@@ -17,14 +17,28 @@ struct Style {
 constexpr int kMsWidth = 8, kPercentWidth = 6, kSelfWidth = 8;
 constexpr int kNumericWidth = kMsWidth + kPercentWidth + kSelfWidth;
 
+// Columns are counted in code points: names may carry "›" or "…" from shortFunctionName.
+size_t columns(const string& text) {
+    size_t count = 0;
+    for (unsigned char c : text) if ((c & 0xc0) != 0x80) ++count;
+    return count;
+}
 string fit(string text, size_t width) {
-    if (text.size() <= width) return text + string(width - text.size(), ' ');
+    const size_t shown = columns(text);
+    if (shown <= width) return text + string(width - shown, ' ');
     if (width < 4) return text.substr(0, width);
-    return text.substr(0, width - 3) + "...";
+    size_t end = 0, seen = 0;
+    while (end < text.size() && seen < width - 3) {
+        ++end;
+        while (end < text.size() && (static_cast<unsigned char>(text[end]) & 0xc0) == 0x80) ++end;
+        ++seen;
+    }
+    return text.substr(0, end) + "...";
 }
 string right(const string& text, int width) {
-    if (static_cast<int>(text.size()) >= width) return text;
-    return string(width - text.size(), ' ') + text;
+    const int shown = static_cast<int>(columns(text));
+    if (shown >= width) return text;
+    return string(static_cast<size_t>(width - shown), ' ') + text;
 }
 string number(optional<double> value, const char* format) {
     if (!value) return "--";
@@ -292,7 +306,12 @@ vector<string> renderProfileReport(const ProfileReportInput& input, const Profil
     if (options.view == ProfileReportView::Callstack) {
         out.push_back(style.bold(tableHeader(string("CALLSTACK  ") + (options.allCode ? "all" : "my code"), options.width)));
         if (!view.hasCallTree) out.push_back(style.dim("(call tree needs a newer TrussC)"));
-        else if (rows.empty()) out.push_back(style.dim(options.allCode ? "(no samples in the call tree)" : "(none of your code was sampled; --all shows the rest)"));
+        else if (rows.empty()) {
+            // Other threads often show CPU time (OS-measured) without a single stack sample: short bursts between sleeps.
+            string empty = options.allCode ? "(no stack samples on this thread in the window)" : "(none of your code was sampled; --all shows the rest)";
+            if (threaded && view.samples) empty = "(no stack samples on this thread in the window; " + number(view.samples, "%.0f") + " sampled, CPU time is OS-measured)";
+            out.push_back(style.dim(empty));
+        }
         else renderCallRows(out, rows, 0, true, timeScale, scale, executable, options, style);
         if (!options.allCode && !threaded && view.hasCallTree) {
             double roots = 0;
@@ -320,7 +339,7 @@ vector<string> renderProfileReport(const ProfileReportInput& input, const Profil
         // Classes: count, ms/frame, % — sorted by time in the chosen phase.
         const int nameWidth = (max)(12, options.width - kNumericWidth);
         auto classRow = [&](const string& name, const string& count, const string& ms, const string& percent) {
-            return fit(name, static_cast<size_t>(nameWidth)) + right(count, kMsWidth) + right(ms, kMsWidth) + right(percent, kPercentWidth);
+            return fit(name, static_cast<size_t>(nameWidth - 1)) + right(count, kMsWidth) + right(ms, kMsWidth + 1) + right(percent, kPercentWidth);
         };
         out.push_back(style.bold(classRow("CLASSES  phase: " + phaseName(options.phase), "count", "ms/frame", "%")));
         vector<const ProfileRow*> sorted;
@@ -340,6 +359,7 @@ vector<string> renderProfileReport(const ProfileReportInput& input, const Profil
         out.push_back("");
         for (auto& line : renderProfileThreads(input, options)) out.push_back(std::move(line));
     }
+    for (auto& line : out) line.erase(line.find_last_not_of(' ') + 1);
     return out;
 }
 } // namespace projectOps
