@@ -62,3 +62,10 @@ inline std::string homeShortened(std::string text) {
     }
     return text;
 }
+// Display only: GCC's curly quotes are missing from some fonts and would show as "?".
+inline std::string asciiQuotes(std::string text) {
+    static const std::pair<const char*, char> map[] = {{"\xE2\x80\x98", '\''}, {"\xE2\x80\x99", '\''}, {"\xE2\x80\x9C", '"'}, {"\xE2\x80\x9D", '"'}};
+    for (const auto& [from, to] : map)
+        for (size_t at = text.find(from); at != std::string::npos; at = text.find(from, at + 1)) text.replace(at, 3, 1, to);
+    return text;
+}

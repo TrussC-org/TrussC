@@ -927,14 +927,15 @@ class HubApp : public App {
             std::lock_guard<std::mutex> lock(logMutex);
             clearInlineLog = true;
         }
-        operation = std::async(std::launch::async, [action] {
+        const auto lifetime = alive;
+        operation = std::async(std::launch::async, [action, lifetime, this] {
             setCurrentThreadName("hub-operation");
-            try { return action(); }
-            catch (const std::exception& e) {
-                projectOps::Result result;
-                result.failureReason = e.what();
-                return result;
-            }
+            projectOps::Result result;
+            try { result = action(); }
+            catch (const std::exception& e) { result.failureReason = e.what(); }
+            // The Hub is event-driven: wake it so the finished state shows without a pointer move.
+            runOnMainThread([lifetime, this] { if (lifetime->load()) redraw(2); });
+            return result;
         });
     }
     projectOps::UpdateInput updateInput() {
@@ -2230,7 +2231,7 @@ class HubApp : public App {
         const bool resumed = followBox && checkbox("monitor.follow", &followLatest, gui2::headerRowHeight(), .9f, followLabel) && followLatest;
         {
             std::lock_guard lock(logMutex);
-            if (consoleRevision != logRevision) { consoleText = homeShortened(details); consoleRevision = logRevision; }
+            if (consoleRevision != logRevision) { consoleText = asciiQuotes(homeShortened(details)); consoleRevision = logRevision; }
         }
         bool openCopy = false;
         ImVec2 copyAnchor;
@@ -2774,7 +2775,7 @@ class HubApp : public App {
         if (failed) {
             const auto& message = activeTarget == Target::Native && !progress.firstError.empty() ? progress.firstError : failureMessage;
             // Display only: build.log keeps the full paths.
-            if (diagnosticSource != message) { diagnosticSource = message; diagnostic = homeShortened(message); }
+            if (diagnosticSource != message) { diagnosticSource = message; diagnostic = asciiQuotes(homeShortened(message)); }
             const ImVec2 padding(12, 7);
             // InputText reserves scrollbar width even when the scrollbar is hidden.
             const float wrapWidth = ImGui::GetContentRegionAvail().x - padding.x - ImGui::GetStyle().ScrollbarSize;

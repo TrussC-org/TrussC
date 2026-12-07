@@ -194,7 +194,11 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         ImGui::SetCursorScreenPos(ImVec2(start.x, start.y + height));
         ImGui::Dummy(ImVec2(width, 0));
     }
-    if (profile.dropped.value_or(0) > 0 || profile.truncated.value_or(false)) ImGui::TextColored(theme().palette.warningText, "%s", text("profiler.dropped"));
+    if (profile.dropped.value_or(0) > 0 || profile.truncated.value_or(false)) {
+        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
+        ImGui::TextColored(theme().palette.warningText, "%s", text("profiler.dropped"));
+        ImGui::PopFont();
+    }
     // Hot reload builds the app's code unoptimized with GCC/Clang (MSVC guests keep the configured
     // optimization): say so next to the numbers.
     const bool unoptimized = std::any_of(profile.functions.begin(), profile.functions.end(), [&](const ProfileRow& row) {

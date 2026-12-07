@@ -562,7 +562,8 @@ void BuildOutputFilter::end(int exitCode, double seconds) {
         line.swap(partial_);
         handleLine(std::move(line));
     }
-    if (exitCode != 0 && firstError_.empty() && !failureOutput_.empty()) {
+    const bool signalled = exitCode < 0 || exitCode == 137 || exitCode == 143;
+    if (exitCode != 0 && firstError_.empty() && (!failureOutput_.empty() || signalled)) {
         firstError_ = preferredFailureExcerpt(failureOutput_, exitCode);
         notifyProgress();
     }

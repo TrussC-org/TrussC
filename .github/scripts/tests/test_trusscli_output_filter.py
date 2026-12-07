@@ -98,6 +98,13 @@ class FilterTests(unittest.TestCase):
         self.screen(source, "--exit", "1", "--events", str(events))
         self.assertNotIn("Build was stopped", events.read_text(encoding="utf-8"))
 
+    def test_stopped_build_with_only_progress_lines_says_stopped(self):
+        events = Path(self.scratch) / "events.txt"
+        for code in ("-1", "143"):
+            with self.subTest(exit=code):
+                self.screen("[1/3] Building CXX object a.cpp.o\n", "--exit", code, "--events", str(events))
+                self.assertIn("Build was stopped", events.read_text(encoding="utf-8"))
+
     def test_structured_xcode_unknown_total_and_msvc_location(self):
         events = Path(self.scratch) / "events.txt"
         source = ("CompileC /b/a.o /s/a.cpp normal arm64 c++ com.apple.compilers.llvm.clang.1_0.compiler\n"
