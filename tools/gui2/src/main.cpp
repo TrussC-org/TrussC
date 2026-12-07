@@ -22,6 +22,7 @@
 #include "Buttons.h"
 #include "Tooltip.h"
 #include "Logo.h"
+#include "HomePath.h"
 #include <algorithm>
 #include <atomic>
 #include <fstream>
@@ -294,8 +295,9 @@ bool beginCompactContextMenu(const char* id = nullptr) {
     return opened;
 }
 // A local path as secondary info: caption font, dim, middle-ellipsized.
-void localPathText(const std::string& value) {
+void localPathText(const std::string& full) {
     ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
+    const auto value = homeShortened(full);
     auto path = value;
     const float width = ImGui::GetContentRegionAvail().x;
     while (path.size() > 8 && ImGui::CalcTextSize(path.c_str()).x > width) {
@@ -1068,17 +1070,18 @@ class HubApp : public App {
         ImGui::PopFont();
         const auto insetPadding = theme().shape.framePadding;
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
-        std::string path = project.path;
+        const std::string shownPath = homeShortened(project.path);
+        std::string path = shownPath;
         const float pathWidth = ImGui::GetContentRegionAvail().x - 12;
         while (path.size() > 8 && ImGui::CalcTextSize(path.c_str()).x > pathWidth) path.erase(path.size() / 2, 1);
-        if (path != project.path && path.size() > 3) path.replace(path.size() / 2 - 1, 3, "...");
+        if (path != shownPath && path.size() > 3) path.replace(path.size() / 2 - 1, 3, "...");
         const auto pathPos = ImGui::GetCursorScreenPos();
         const auto pathSize = ImGui::CalcTextSize(path.c_str());
         if (ImGui::InvisibleButton("##project-path", ImVec2(pathSize.x + 12, pathSize.y + 4))) copyText(project.path);
         const bool pathHover = ImGui::IsItemHovered();
         if (pathHover) {
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-            tooltip(project.path.c_str());
+            tooltip(shownPath.c_str());
             ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(pathPos.x - 6, pathPos.y), ImVec2(pathPos.x + pathSize.x + 6, pathPos.y + pathSize.y + 4), ImGui::GetColorU32(theme().palette.inset), theme().shape.insetRounding);
         }
         ImGui::GetWindowDrawList()->AddText(ImVec2(pathPos.x, pathPos.y + 2), ImGui::GetColorU32(pathHover ? theme().palette.text : theme().palette.textDim), path.c_str());
@@ -1105,7 +1108,7 @@ class HubApp : public App {
         }
         ImGui::PopFont();
         std::string summary = text("setup.default_version");
-        if (!project.localRoot.empty()) summary = project.localRoot;
+        if (!project.localRoot.empty()) summary = homeShortened(project.localRoot);
         else if (!project.pin.empty()) summary = std::string(text("app.title")) + " " + project.pin;
         else if (!project.commit.empty()) summary += " · " + project.commit.substr(0, 7);
         const std::string fullSummary = summary;
@@ -1279,7 +1282,7 @@ class HubApp : public App {
             const bool active = ImGui::IsItemActive();
             if (ImGui::IsItemHovered()) {
                 ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-                if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) tooltip(path.c_str());
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) tooltip(homeShortened(path).c_str());
             }
             auto* draw = ImGui::GetWindowDrawList();
             if (rowHovered || active) draw->AddRectFilled(ImVec2(pos.x - 4, pos.y), ImVec2(pos.x + width, pos.y + height),
@@ -2117,7 +2120,7 @@ class HubApp : public App {
         const bool resumed = followBox && checkbox("monitor.follow", &followLatest, gui2::headerRowHeight(), .9f, followLabel) && followLatest;
         {
             std::lock_guard lock(logMutex);
-            if (consoleRevision != logRevision) { consoleText = details; consoleRevision = logRevision; }
+            if (consoleRevision != logRevision) { consoleText = homeShortened(details); consoleRevision = logRevision; }
         }
         ImGui::BeginDisabled(consoleText.empty());
         if (headerButton("monitor.copy", false, copyInset)) ImGui::OpenPopup("##console-copy");

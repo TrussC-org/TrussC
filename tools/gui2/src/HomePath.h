@@ -1,0 +1,48 @@
+#pragma once
+#include <algorithm>
+#include <cstdlib>
+#include <string>
+#include <vector>
+#ifndef _WIN32
+#include <pwd.h>
+#include <unistd.h>
+#endif
+
+// Paths on screen show the user's home as "~" so screenshots and shared logs don't carry
+// the account name. Both $HOME and the account's real home count: the Hub may run with a
+// different HOME (tests, screenshots) while resolved paths point into the real one.
+inline const std::vector<std::string>& homeDirectories() {
+    static const std::vector<std::string> homes = [] {
+        std::vector<std::string> result;
+        auto add = [&](std::string home) {
+            while (home.size() > 1 && (home.back() == '/' || home.back() == '\\')) home.pop_back();
+            if (home.size() > 1 && std::find(result.begin(), result.end(), home) == result.end()) result.push_back(home);
+        };
+#ifdef _WIN32
+        if (const char* profile = std::getenv("USERPROFILE")) {
+            std::string home = profile;
+            add(home);
+            std::replace(home.begin(), home.end(), '\\', '/');
+            add(home);
+        }
+#else
+        if (const char* home = std::getenv("HOME")) add(home);
+        if (const passwd* account = getpwuid(getuid()); account && account->pw_dir) add(account->pw_dir);
+#endif
+        // Longest first, so a home inside another (a test HOME under the real one) wins.
+        std::sort(result.begin(), result.end(), [](const auto& a, const auto& b) { return a.size() > b.size(); });
+        return result;
+    }();
+    return homes;
+}
+inline std::string homeShortened(std::string text) {
+    for (const auto& home : homeDirectories()) {
+        for (size_t at = text.find(home); at != std::string::npos; at = text.find(home, at + 1)) {
+            const size_t end = at + home.size();
+            // Only whole path components: "/Users/al" must not shorten "/Users/alice".
+            if (end < text.size() && text[end] != '/' && text[end] != '\\') continue;
+            text.replace(at, home.size(), "~");
+        }
+    }
+    return text;
+}
