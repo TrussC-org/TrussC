@@ -3321,7 +3321,11 @@ static int cmdProfile(const vector<string>& args) {
         string error;
         threadId = resolveProfileThread(snapshot.profile, thread, &error);
         if (threadId.empty()) {
-            if (!wasRunning) monitor->profileAction("stop");
+            // Leave the sampler as found: the queued stop needs a poll tick before finish() joins.
+            if (!wasRunning) {
+                monitor->profileAction("stop");
+                snapshotWhen([](const MonitorSnapshot& s) { return !s.profile.running.value_or(true); }, 3);
+            }
             monitor->finish();
             cerr << "\nError: " << error << "\n";
             return 1;
