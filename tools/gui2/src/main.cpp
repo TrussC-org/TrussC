@@ -515,6 +515,7 @@ class HubApp : public App {
         if (openingProject.valid()) return;
         const auto lifetime = alive;
         openingProject = detachedFuture([ide, terminal, path = project.path, lifetime, this] {
+            setCurrentThreadName("hub-open");
             std::string problem;
             try {
                 problem = ide != IdeType::CMakeOnly || terminal ? IdeHelper::openInIde(ide, path)
