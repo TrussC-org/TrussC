@@ -46,8 +46,8 @@ int main(int argc, char** argv) {
         std::cout << projectOps::androidPackageName(argv[2]);
         return 0;
     }
-    const bool distOperation = mode == "dist" || mode.starts_with("dist-");
-    if (mode.starts_with("dist-")) mode.erase(0, 5);
+    const bool distOperation = mode == "pack" || mode.starts_with("pack-");
+    if (mode.starts_with("pack-")) mode.erase(0, 5);
     const bool runOperation = mode == "run" || mode.starts_with("run-");
     if (mode.starts_with("run-")) mode.erase(0, 4);
     const bool androidRun = mode == "android" || mode.starts_with("android-");

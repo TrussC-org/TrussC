@@ -43,7 +43,7 @@ namespace fs = std::filesystem;
 namespace projectOps {
 // Next to build.log in the native build folder. Volatile by design: overwritten
 // per GUI run and gone when the build folder is recreated (Graphics switch,
-// clean, regenerate). bin/ would ship it with `trusscli dist`.
+// clean, regenerate). bin/ would ship it with `trusscli pack`.
 fs::path runMonitorLogPath(const string& projectPath) {
     return fs::path(projectPath) / ProjectGenerator::buildDirForPreset(kNativePreset ? kNativePreset : "") / "run-monitor.log";
 }

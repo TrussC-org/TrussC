@@ -106,7 +106,9 @@ struct DistOperation {
     }
     int distInit(const string& projectPath, const string& projectName,
                         string appName, string appVersion, string author, bool authorGiven) {
-        const fs::path configPath = fs::path(projectPath) / "dist.json";
+        vector<string> warnings;
+        const fs::path configPath = dist::configPath(fs::path(projectPath), warnings);
+        for (const string& warning : warnings) emit(warning, MessageKind::Warning);
         if (fs::exists(configPath)) {
             cerr << "Error: " << configPath.string() << " already exists (not overwritten).\n";
             return 1;
@@ -142,7 +144,7 @@ struct DistOperation {
             cerr << "Error: cannot write " << configPath.string() << "\n";
             return 1;
         }
-        cout << "Wrote dist.json. Edit it for include / exclude / licenses, then run 'trusscli dist'.\n"
+        cout << "Wrote pack.json. Edit it for include / exclude / licenses, then run 'trusscli pack'.\n"
              << "  eulaFile  your license terms, shipped as EULA.txt; \"\" = EULA.txt in the project\n"
              << "            folder if there is one (a file named here must exist)\n"
              << "  include   [{\"from\": \"../tools/node\", \"to\": \"data/tools/node\"}]  files from outside bin/data\n"
@@ -369,7 +371,7 @@ struct DistOperation {
     }
 
     // Builds a pacman package (<pkgname>-<version>-1-<arch>.pkg.tar.zst) of the
-    // dist folder with makepkg, next to it. The PKGBUILD and makepkg's work go to
+    // pack folder with makepkg, next to it. The PKGBUILD and makepkg's work go to
     // a <folder>-pacman/ folder, removed on success and kept on failure. Returns
     // the package path, or empty with `error`.
     fs::path buildPacmanPackage(const dist::PlanInput& input, const dist::Plan& plan,
@@ -431,7 +433,7 @@ struct DistOperation {
         return built;
     }
 
-    // Builds <package>_<version>_<arch>.deb of the dist folder with dpkg-deb, next
+    // Builds <package>_<version>_<arch>.deb of the pack folder with dpkg-deb, next
     // to it. The package tree is staged in a <folder>-deb/ folder (removed on
     // success, kept on failure); its ELF files are stripped of debug info, and
     // dpkg-shlibdeps names the packages (with minimum versions) that provide the
@@ -536,7 +538,7 @@ struct DistOperation {
         const string projectPath = explicitPath.empty() ? detectProjectRoot() : explicitPath;
         if (projectPath.empty() || !fs::is_directory(projectPath)) {
             cerr << "Error: not inside a TrussC project.\n"
-                 << "Use 'trusscli dist -p <path>' or run from inside a project.\n";
+                 << "Use 'trusscli pack -p <path>' or run from inside a project.\n";
             return 1;
         }
         error_code ec;
@@ -567,9 +569,11 @@ struct DistOperation {
             return 1;
         }
 
-        // --- Settings: dist.json, then the command line ---
+        // --- Settings: pack.json, then the command line ---
         dist::Config config;
-        const fs::path configPath = projectDir / "dist.json";
+        vector<string> configWarnings;
+        const fs::path configPath = dist::configPath(projectDir, configWarnings);
+        for (const string& warning : configWarnings) emit(warning, MessageKind::Warning);
         const bool haveConfig = fs::exists(configPath);
         if (haveConfig) {
             ifstream file(configPath, ios::binary);
@@ -577,7 +581,7 @@ struct DistOperation {
             text << file.rdbuf();
             vector<string> warnings;
             string error;
-            if (!dist::parseConfig(text.str(), config, warnings, error)) {
+            if (!dist::parseConfig(text.str(), config, warnings, error, configPath.filename().string())) {
                 cerr << "Error: " << error << "\n";
                 return 1;
             }
@@ -592,7 +596,7 @@ struct DistOperation {
             string version;
             if (!dist::normalizeVersion(config.version, version)) {
                 cerr << "Error: the version must be three numbers like 1.2.0 (got \"" << config.version << "\").\n"
-                     << "Set it in dist.json \"version\" or with --app-version.\n";
+                     << "Set it in pack.json \"version\" or with --app-version.\n";
                 return 1;
             }
             config.version = version;
@@ -622,7 +626,7 @@ struct DistOperation {
             const string type = readCacheValue(buildDir / "CMakeCache.txt", "CMAKE_BUILD_TYPE");
             if (type == "Debug") {
                 cerr << "Error: the existing build is a Debug build; it cannot be shipped.\n"
-                     << "Run 'trusscli dist' without --no-build, or build with --relwithdebinfo / --release.\n";
+                     << "Run 'trusscli pack' without --no-build, or build with --relwithdebinfo / --release.\n";
                 return 1;
             }
             if (release && !type.empty() && type != "Release") {
@@ -695,11 +699,11 @@ struct DistOperation {
         {
             // An error here would leave an empty path, and the package folder would
             // then be replaced relative to the current directory: stop instead.
-            const fs::path requested = fs::absolute(outputDir.empty() ? (projectDir / "dist") : fs::path(outputDir), ec);
+            const fs::path requested = fs::absolute(outputDir.empty() ? (projectDir / "pack") : fs::path(outputDir), ec);
             if (!ec) input.outputDir = fs::weakly_canonical(requested, ec);
             if (ec || input.outputDir.empty() || !input.outputDir.is_absolute()) {
                 cerr << "Error: cannot resolve the output folder "
-                     << (outputDir.empty() ? (projectDir / "dist").string() : outputDir) << ": "
+                     << (outputDir.empty() ? (projectDir / "pack").string() : outputDir) << ": "
                      << (ec ? ec.message() : string("not an absolute path")) << "\n";
                 return 1;
             }
@@ -731,7 +735,7 @@ struct DistOperation {
         fs::path makensis;
         if (installer && input.platform == dist::Platform::Windows) {
             if (config.installer.showEula && plan.eulaSource.empty()) {
-                cerr << "Error: dist.json \"installer.showEula\" needs an EULA: create EULA.txt in the "
+                cerr << "Error: pack.json \"installer.showEula\" needs an EULA: create EULA.txt in the "
                         "project folder with your license terms (or set \"eulaFile\").\n";
                 return 1;
             }
@@ -763,6 +767,17 @@ struct DistOperation {
         if (ec) {
             cerr << "Error: cannot create the output folder " << input.outputDir.string() << ": " << ec.message() << "\n";
             return 1;
+        }
+        // Only the default pack/ folder gets an ignore-all file: an --output
+        // folder may be the project itself or another repository.
+        const fs::path ignorePath = input.outputDir / ".gitignore";
+        if (outputDir.empty() && !fs::exists(fs::symlink_status(ignorePath, ec))) {
+            ofstream ignore(ignorePath, ios::binary);
+            ignore << "*\n";
+            if (!ignore) {
+                cerr << "Error: cannot write " << ignorePath.string() << "\n";
+                return 1;
+            }
         }
         if (!dist::writePackage(input, plan, error)) {
             cerr << "Error: " << error << "\n";
@@ -861,8 +876,8 @@ struct DistOperation {
         if (!setupPath.empty()) cout << "  " << setupPath.string() << "\n";
         if (!plan.excluded.empty()) cout << "  " << plan.excluded.size() << " file(s) left out by exclude\n";
         if (!haveConfig) {
-            cout << "No dist.json: used name \"" << config.name << "\", version " << config.version
-                 << ". Run 'trusscli dist --init' to set them.\n";
+            cout << "No pack.json: used name \"" << config.name << "\", version " << config.version
+                 << ". Run 'trusscli pack --init' to set them.\n";
         }
 #ifdef __linux__
         if (!setupPath.empty() && linuxFormat == dist::LinuxPackageFormat::Pacman) {
@@ -877,7 +892,7 @@ struct DistOperation {
         } else if (!installer) {
             cout << "Note: the folder runs on " << input.platformTag
                  << " with the same libraries installed. For other people, prefer\n"
-                 << "'trusscli dist --installer': the package manager then installs what it needs.\n";
+                 << "'trusscli pack --installer': the package manager then installs what it needs.\n";
         }
 #endif
 #ifdef __APPLE__
@@ -899,9 +914,9 @@ struct DistOperation {
 
 Result dist(const DistInput& input, const LogCallback& callback) {
     Result result;
-    // Bound (long dist transcripts): retain at most 2 MiB and 32768 entries, including the truncation notice.
+    // Bound (long pack transcripts): retain at most 2 MiB and 32768 entries, including the truncation notice.
     constexpr size_t maxLogBytes = 2 * 1024 * 1024, maxLogEntries = 32768;
-    const string notice = "[Earlier dist output truncated]\n";
+    const string notice = "[Earlier pack output truncated]\n";
     deque<string> retained;
     size_t bytes = 0;
     bool truncated = false;
@@ -930,7 +945,7 @@ Result dist(const DistInput& input, const LogCallback& callback) {
     } catch (const DistStopped& stopped) {
         result.stopped = true;
         result.exitCode = stopped.exitCode;
-        result.failureReason = "Dist stopped";
+        result.failureReason = "Pack stopped";
     } catch (const exception& error) {
         emit(string("Error: ") + error.what() + "\n", MessageKind::ErrorOutput);
     }

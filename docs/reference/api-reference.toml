@@ -51567,16 +51567,43 @@ details.en = '''
 - On macOS, Windows, Linux and iOS, returns the parent directory of `getExecutablePath()` as an `fs::path`; a trailing separator is not added.
 - If the executable path is empty, Windows and iOS return an empty path, while Linux returns `"."`.
 - For executable-path lookup and its platform limits, see `getExecutablePath`.
+```cpp
+void tcApp::setup() { auto path = getExecutableDir(); }
+```
+
+Package executable-relative files with `trusscli pack --release`. Packaging reads `pack.json` and writes to `pack/`; the Hub action is Pack. Until v1.0.0, `dist` is a deprecated alias and `dist.json` is a warning-producing fallback; `pack.json` takes precedence when both exist. When only `dist.json` exists, rename it before packaging:
+```sh
+mv dist.json pack.json
+trusscli pack --release
+```
 '''
 details.ja = '''
 - macOS、Windows、Linux、iOS では、`getExecutablePath()` の親ディレクトリを `fs::path` で返します。末尾の区切り文字は追加しません。
 - 実行ファイルのパスが空の場合、Windows と iOS は空のパスを返し、Linux は `"."` を返します。
 - 実行ファイルのパスの取得方法とプラットフォームごとの制限については `getExecutablePath` を参照してください。
+```cpp
+void tcApp::setup() { auto path = getExecutableDir(); }
+```
+
+実行ファイルを基準にしたファイルは `trusscli pack --release` でパッケージ化します。`pack.json` を読み込み、`pack/` に出力します。Hub のボタン名は Pack です。v1.0.0 までは `dist` が非推奨の別名として残り、`pack.json` がない場合は警告付きで `dist.json` を読み込みます。両方ある場合は `pack.json` を優先します。`dist.json` だけがある場合は、パッケージ化する前に名前を変更します。
+```sh
+mv dist.json pack.json
+trusscli pack --release
+```
 '''
 details.ko = '''
 - macOS, Windows, Linux, iOS에서는 `getExecutablePath()`의 상위 디렉터리를 `fs::path`로 반환하며 끝에 구분자를 추가하지 않습니다.
 - 실행 파일 경로가 비어 있으면 Windows와 iOS는 빈 경로를 반환하고 Linux는 `"."`을 반환합니다.
 - 실행 파일 경로 조회 방법과 플랫폼별 제한은 `getExecutablePath`를 참조하세요.
+```cpp
+void tcApp::setup() { auto path = getExecutableDir(); }
+```
+
+실행 파일 기준의 파일은 `trusscli pack --release`로 패키징합니다. `pack.json`을 읽고 `pack/`에 출력합니다. Hub 버튼 이름은 Pack입니다. v1.0.0까지 `dist`는 더 이상 권장하지 않는 별칭으로 남고 `pack.json`이 없으면 경고와 함께 `dist.json`을 읽습니다. 두 파일이 있으면 `pack.json`을 우선합니다. `dist.json`만 있으면 패키징 전에 이름을 변경합니다.
+```sh
+mv dist.json pack.json
+trusscli pack --release
+```
 '''
 related = ["getExecutablePath", "setDataPathToResources"]
 platform_note.en = '''

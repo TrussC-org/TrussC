@@ -1555,7 +1555,7 @@ class HubApp : public App {
             if (project.presets.ios) targetButton("hub.build_ios", "hub.ios_tip", Target::Ios, true);
 #endif
         }
-        // Edit, Open folder and Export wrap together.
+        // Edit, Open folder and Pack wrap together.
         if (!targetRow) nextControl(editWidth + folderWidth + exportWidth + 2 * ImGui::GetStyle().ItemSpacing.x);
         ImGui::BeginDisabled(busy());
         if (suffixButton(editLabel)) {
@@ -1696,7 +1696,7 @@ class HubApp : public App {
         nextControl(exportWidth);
         ImGui::BeginDisabled(busy() || project.path.empty());
         if (button("hub.export") && !loadingProject()) {
-            // Same work as `trusscli dist --release`: output goes to <project>/dist.
+            // Same work as `trusscli pack --release`: output goes to <project>/pack.
             projectOps::DistInput input;
             input.release = true;
             input.build = {};
@@ -1886,7 +1886,7 @@ class HubApp : public App {
         ImGui::EndDisabled();
         endCompactContextMenu(true);
     }
-    // Clean, Update and Export start from the Run card and report there;
+    // Clean, Update and Pack start from the Run card and report there;
     // Duplicate reports on the Project card. Only addon changes report under ADDONS.
     bool runCardOperation() const { return cleanOperation || updateOperation || exportOperation; }
 
@@ -3156,8 +3156,8 @@ public:
                 status = inlineStatus;
             }
             if (wasExportOperation && result.success && !project.path.empty()) {
-                // Show the packaged app; a failure to open the folder is not an export failure.
-                auto problem = projectHub::revealFolder(utf8ToPath(project.path) / "dist");
+                // Show the packaged app; a failure to open the folder is not a packing failure.
+                auto problem = projectHub::revealFolder(utf8ToPath(project.path) / "pack");
                 if (!problem.empty()) log(problem);
             }
             if (!inlineOperation && result.success && (result.builtOnly || activeTarget == Target::Ios)) completionMessage = result.message;

@@ -40,6 +40,7 @@ got with `git clone`, downloaded or received from someone.
   memory and FPS, the profiler and the live classes.
 - **Edit in VSCode / Open folder** — open the project in your editor or in the file manager. The Edit
   button is named after the editor set with the wrench.
+- **Pack** — packages a Release build into `<project>/pack/`, using `pack.json`. The action shows **Packing…**, then **Packed**, and opens the output folder. It runs the same operation as `trusscli pack --release`; see [PACK.md](PACK.md).
 - **ADDONS** — the project's addons. **+ Add** searches the official list and the registry.
 - The wrench opens the project's settings:
   - **EDITOR** — the editor the Edit button opens.

@@ -721,7 +721,7 @@ while True:
     @unittest.skipUnless(sys.platform == "linux", "Linux packaging fixtures")
     def test_dist_archive_and_installer_stop_cooperatively(self):
         for step in ("cmake", "strip", "dpkg-shlibdeps", "dpkg-deb"):
-            mode = "dist-stop" if step == "cmake" else "dist-installer-stop"
+            mode = "pack-stop" if step == "cmake" else "pack-installer-stop"
             with self.subTest(step=step):
                 if step != "cmake" and not host_uses_deb():
                     self.skipTest("installer cancellation requires Debian packaging")
@@ -731,7 +731,7 @@ while True:
                 self.assertFalse(report["success"], report)
                 self.assertTrue(report["stopped"], report)
                 self.assert_children_exited()
-                self.assertFalse(list((self.project / "dist").glob("*.tar.gz")))
+                self.assertFalse(list((self.project / "pack").glob("*.tar.gz")))
                 shutil.rmtree(self.build_dir)
                 shutil.rmtree(self.base / "fake-bin")
                 shutil.rmtree(self.app.parent)
@@ -741,29 +741,29 @@ while True:
     @unittest.skipUnless(sys.platform == "linux", "Linux packaging fixtures")
     def test_dist_stopped_preserves_previous_package_and_archive(self):
         self.dist_fixture()
-        report = self.operate("dist")
+        report = self.operate("pack")
         self.assertTrue(report["success"], report)
-        package = next((self.project / "dist").glob("*/sample")).parent
+        package = next((self.project / "pack").glob("*/sample")).parent
         sentinel = package / "previous-package"
         sentinel.write_text("previous complete package", encoding="utf-8")
         archive = package.with_name(package.name + ".tar.gz")
         archive.write_text("previous complete archive", encoding="utf-8")
-        before = {str(path.relative_to(self.project / "dist")): path.read_bytes()
-                  for path in (self.project / "dist").rglob("*") if path.is_file()}
-        for mode in ("dist-pre-stopped", "dist-pre-stopped-archive", "dist-packaging-stop"):
+        before = {str(path.relative_to(self.project / "pack")): path.read_bytes()
+                  for path in (self.project / "pack").rglob("*") if path.is_file()}
+        for mode in ("pack-pre-stopped", "pack-pre-stopped-archive", "pack-packaging-stop"):
             with self.subTest(mode=mode):
                 report = self.operate(mode)
                 self.assertTrue(report["stopped"], report)
                 self.assertFalse(report["success"], report)
                 self.assertEqual(before, {
-                    str(path.relative_to(self.project / "dist")): path.read_bytes()
-                    for path in (self.project / "dist").rglob("*") if path.is_file()})
+                    str(path.relative_to(self.project / "pack")): path.read_bytes()
+                    for path in (self.project / "pack").rglob("*") if path.is_file()})
         self.assertFalse(self.ready.exists())
 
     @unittest.skipUnless(sys.platform == "linux", "Linux packaging fixtures")
     def test_dist_still_running_requires_force(self):
         self.dist_fixture(ignore=True)
-        report = self.operate("dist-force")
+        report = self.operate("pack-force")
         self.assertTrue(report["stillRunning"], report)
         self.assertTrue(report["appAliveBeforeForce"], report)
         self.assertTrue(report["stopped"], report)
@@ -776,21 +776,21 @@ while True:
         # Existing-build packaging keeps the original streaming addon reader.
         (self.project / "addons.make").write_text(
             "#" + "x" * (17 * 1024 * 1024) + "\n", encoding="utf-8")
-        (self.project / "dist.json").write_text('{"unknownOption":true}', encoding="utf-8")
-        report = self.operate("dist")
+        (self.project / "pack.json").write_text('{"unknownOption":true}', encoding="utf-8")
+        report = self.operate("pack")
         self.assertTrue(report["success"], report)
         self.assertEqual(report["error"], "")
         self.assertTrue(any(event["kind"] == 1 and "unknownOption" in event["message"]
                             for event in report["events"]), report)
         self.assertIn("Packaged sample 0.1.0", report["output"])
-        self.assertTrue(list((self.project / "dist").glob("*/sample")))
+        self.assertTrue(list((self.project / "pack").glob("*/sample")))
 
     @unittest.skipUnless(sys.platform == "linux", "Linux packaging fixtures")
     def test_dist_declined_fetch_stays_offline(self):
         self.env["TRUSSC_DIR"] = str(ROOT)
         self.env["TRUSSC_CACHE_DIR"] = str(self.base / "empty-cache")
         (self.project / ".trussc-version").write_text("vMissing\n", encoding="utf-8")
-        report = self.operate("dist-fetch")
+        report = self.operate("pack-fetch")
         self.assertTrue(report["fetchAsked"], report)
         self.assertFalse(report["success"], report)
         self.assertIn("version is unavailable", report["error"])
@@ -799,7 +799,7 @@ while True:
     @unittest.skipUnless(sys.platform == "linux", "Linux packaging fixtures")
     def test_dist_build_uses_cancel_handle(self):
         self.dist_fixture()
-        report = self.operate("dist-build-stop")
+        report = self.operate("pack-build-stop")
         self.assertTrue(report["stopped"], report)
         self.assertFalse(report["success"], report)
         self.assert_children_exited()

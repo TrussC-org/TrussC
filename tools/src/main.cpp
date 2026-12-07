@@ -2253,7 +2253,7 @@ static int cmdAddon(const vector<string>& args) {
 enum class InfoFormat { Human, Plain, Json };
 enum class InfoSection { All, Project, Targets, Addons, Licenses };
 
-// Defined with `dist` below; `info licenses` reports the same sources.
+// Defined with `pack` below; `info licenses` reports the same sources.
 static vector<pair<string, fs::path>> projectAddonDirs(const string& projectPath, const string& tcRoot);
 
 static void printInfoHelp() {
@@ -2268,7 +2268,7 @@ static void printInfoHelp() {
          << "  project                    Project name, path, TrussC root\n"
          << "  targets                    Enabled build targets\n"
          << "  addons                     Addons listed in addons.make\n"
-         << "  licenses                   License files 'trusscli dist' would collect (not in 'all')\n"
+         << "  licenses                   License files 'trusscli pack' would collect (not in 'all')\n"
          << "\n"
          << "Options:\n"
          << "  -p, --path <path>          Operate on a specific project path\n"
@@ -2426,15 +2426,19 @@ static int cmdInfo(const vector<string>& args) {
         }
         const fs::path projectDir = fs::absolute(projectPath);
         dist::Config config;
-        if (ifstream file{projectDir / "dist.json", ios::binary}) {
+        vector<string> configWarnings;
+        const fs::path configPath = dist::configPath(projectDir, configWarnings);
+        for (const string& warning : configWarnings) cerr << "Warning: " << warning << "\n";
+        if (ifstream file{configPath, ios::binary}) {
             stringstream text;
             text << file.rdbuf();
             vector<string> warnings;
             string error;
-            if (!dist::parseConfig(text.str(), config, warnings, error)) {
+            if (!dist::parseConfig(text.str(), config, warnings, error, configPath.filename().string())) {
                 cerr << "Error: " << error << "\n";
                 return 1;
             }
+            for (const string& warning : warnings) cerr << "Warning: " << warning << "\n";
         }
         const auto sources = dist::collectLicenses(
             resolvedTcRoot, projectAddonDirs(projectPath, resolvedTcRoot), config.licenses, projectDir);
@@ -3139,14 +3143,14 @@ static int cmdRun(const vector<string>& args) {
 }
 
 // =============================================================================
-// Subcommand: dist
+// Subcommand: pack
 // =============================================================================
 
 static void printDistHelp() {
-    cout << "Usage: trusscli dist [options]\n"
+    cout << "Usage: trusscli pack [options]\n"
          << "\n"
          << "Package the TrussC project in the current directory so it runs on another\n"
-         << "machine: a self-contained folder in dist/, optionally archived.\n"
+         << "machine: a self-contained folder in pack/, optionally archived.\n"
          << "\n"
          << "Options:\n"
          << "      --release              Build as Release instead of RelWithDebInfo (no symbols)\n"
@@ -3157,9 +3161,9 @@ static void printDistHelp() {
          << "                             derivatives, .deb on Debian/Ubuntu and derivatives)\n"
          << "      --no-build             Package the existing build (refuses a Debug build)\n"
          << "      --dry-run              List what would go into the package, change nothing\n"
-         << "      --init                 Write a dist.json template (never overwrites) and stop\n"
-         << "  -o, --output <dir>         Output folder (default: dist/ in the project)\n"
-         << "      --app-name <name>      With --init: no question; otherwise overrides dist.json\n"
+         << "      --init                 Write a pack.json template (never overwrites) and stop\n"
+         << "  -o, --output <dir>         Output folder (default: pack/ in the project)\n"
+         << "      --app-name <name>      With --init: no question; otherwise overrides pack.json\n"
          << "      --app-version <x.y.z>  Same, for the version (a leading 'v' is dropped)\n"
          << "      --app-author <name>    Same, for the author\n"
          << "  -j, --jobs <N>             As in 'trusscli build'\n"
@@ -3168,7 +3172,7 @@ static void printDistHelp() {
          << "  -h, --help                 Show this help\n"
          << "\n"
          << "The package is <name>-<version>-<platform>-<arch>/ with the executable, bin/data\n"
-         << "(minus dist.json \"exclude\"), dist.json \"include\" entries, the VC++ runtime\n"
+         << "(minus pack.json \"exclude\"), pack.json \"include\" entries, the VC++ runtime\n"
          << "DLLs the app imports (Windows), licenses/ and THIRD_PARTY_NOTICES.txt.\n"
          << "Windows .pdb symbols go to <name>-<version>-<platform>-<arch>-symbols/, beside it.\n"
          << "On macOS bin/data goes into the bundle's Contents/Resources/data and the bundle\n"
@@ -3178,13 +3182,13 @@ static void printDistHelp() {
          << "A Linux package installs the app to /opt/<package>/ with a Start menu entry,\n"
          << "and the package manager installs the libraries it needs.\n"
          << "\n"
-         << "Settings come from dist.json in the project folder (optional; see --init):\n"
+         << "Settings come from pack.json in the project folder (optional; see --init):\n"
          << "name, version, author, eulaFile, include, exclude, licenses, and installer\n"
          << "(showEula, showNotices). Your license terms (eulaFile, or EULA.txt in the\n"
          << "project folder) go into the package as EULA.txt. The Windows installer asks\n"
          << "about shortcuts and starting at login.\n"
          << "trusscli collects the license files it finds; checking them is up to you.\n"
-         << "More: docs/guides/DISTRIBUTION.md\n";
+         << "More: docs/guides/PACK.md\n";
 }
 
 static bool stdinIsTty() {
@@ -3237,7 +3241,7 @@ static int cmdDist(const vector<string>& args) {
 #endif
         }
         else if (a == "--web" || a == "--android" || a == "--ios") {
-            cerr << "Error: dist packages the native build only; " << a << " is not supported yet.\n";
+            cerr << "Error: pack packages the native build only; " << a << " is not supported yet.\n";
             return 1;
         }
         else if (a == "-o" || a == "--output") { if (!needValue(i, a, outputDir)) return 1; }
@@ -3250,7 +3254,7 @@ static int cmdDist(const vector<string>& args) {
         else if (a == "-p" || a == "--path") { if (!needValue(i, a, explicitPath)) return 1; }
         else {
             cerr << "Error: unknown option '" << a << "'\n"
-                 << "Run 'trusscli dist --help' for usage.\n";
+                 << "Run 'trusscli pack --help' for usage.\n";
             return 1;
         }
     }
@@ -3298,7 +3302,8 @@ _trusscli() {
         'clean:Delete build directories'
         'build:Build the project'
         'run:Build and launch the project'
-        'dist:Package the project to run on another machine'
+        'pack:Package the project to run on another machine'
+        'dist:deprecated alias of pack, removed in v1.0.0'
         'version:Show version (trusscli + current TrussC)'
         'completion:Generate shell completion script'
     )
@@ -3368,7 +3373,7 @@ _trusscli() {
             _describe 'option' cp_opts
             _files -/
             ;;
-        update|build|run|clean|dist)
+        update|build|run|clean|pack|dist)
             case "$words[CURRENT-1]" in
                 -p|--path|--tc-root)
                     _files -/
@@ -3389,7 +3394,7 @@ _trusscli() {
             esac
             local -a opts
             case "$words[2]" in
-                dist)   opts=('--release:Release build' '--archive:Also write a zip / tar.gz' '--installer:Also build an installer (setup.exe, pacman package or .deb)' '--zip:Also write a zip / tar.gz' '--no-build:Package the existing build' '--dry-run:List the package contents only' '--init:Write a dist.json template' '-o:Output folder' '--output:Output folder' '--app-name:App name' '--app-version:App version' '--app-author:App author' '-j:Parallel jobs' '--jobs:Parallel jobs' '--verbose:Full build output' '-p:Project path' '--path:Project path') ;;
+                pack|dist)   opts=('--release:Release build' '--archive:Also write a zip / tar.gz' '--installer:Also build an installer (setup.exe, pacman package or .deb)' '--zip:Also write a zip / tar.gz' '--no-build:Package the existing build' '--dry-run:List the package contents only' '--init:Write a pack.json template' '-o:Output folder' '--output:Output folder' '--app-name:App name' '--app-version:App version' '--app-author:App author' '-j:Parallel jobs' '--jobs:Parallel jobs' '--verbose:Full build output' '-p:Project path' '--path:Project path') ;;
                 update) opts=('--verbose:Full configure output' '-p:Project path' '--path:Project path' '--web:Enable web' '--android:Enable android' '--ios:Enable ios' '--no-web:Disable web' '--no-android:Disable android' '--no-ios:Disable ios' '--graphics:Graphics backend' '--ide:IDE type' '--tc-root:TrussC root') ;;
                 build)  opts=('--web:Web build' '--android:Android build' '--ios:iOS build' '--debug:Debug build type' '--relwithdebinfo:RelWithDebInfo build type' '--release:Release build type' '--clean:Clean first' '--dry-run:Print cmake commands only' '--mcp:MCP development build' '--warnings:Enable -Wall -Wextra' '-j:Parallel jobs' '--jobs:Parallel jobs' '-p:Project path' '--path:Project path') ;;
                 run)    opts=('--web:Web' '--android:Android' '--ios:iOS' '--session:Display session' '--debug:Debug build type' '--relwithdebinfo:RelWithDebInfo build type' '--release:Release build type' '--mcp:MCP development build' '--warnings:Enable -Wall -Wextra' '-j:Parallel jobs' '--jobs:Parallel jobs' '-p:Project path' '--path:Project path') ;;
@@ -3429,7 +3434,7 @@ _trusscli() {
     }
 
     if [[ $cword -eq 1 ]]; then
-        COMPREPLY=($(compgen -W "open new cp update upgrade addon info doctor clean build run dist version completion" -- "$cur"))
+        COMPREPLY=($(compgen -W "open new cp update upgrade addon info doctor clean build run pack dist version completion" -- "$cur"))
         return
     fi
 
@@ -3471,7 +3476,7 @@ _trusscli() {
                 COMPREPLY=($(compgen -d -- "$cur"))
             fi
             ;;
-        update|build|run|clean|dist)
+        update|build|run|clean|pack|dist)
             case "$prev" in
                 -p|--path|--tc-root|-o|--output)
                     COMPREPLY=($(compgen -d -- "$cur"))
@@ -3495,7 +3500,7 @@ _trusscli() {
                 build)  COMPREPLY=($(compgen -W "--web --android --ios --debug --relwithdebinfo --release --clean --dry-run --mcp --warnings -j --jobs -p --path" -- "$cur")) ;;
                 run)    COMPREPLY=($(compgen -W "--web --android --ios --session --debug --relwithdebinfo --release --mcp --warnings -j --jobs -p --path" -- "$cur")) ;;
                 clean)  COMPREPLY=($(compgen -W "--all -p --path" -- "$cur")) ;;
-                dist)   COMPREPLY=($(compgen -W "--release --archive --zip --installer --no-build --dry-run --init -o --output --app-name --app-version --app-author -j --jobs --verbose -p --path" -- "$cur")) ;;
+                pack|dist)   COMPREPLY=($(compgen -W "--release --archive --zip --installer --no-build --dry-run --init -o --output --app-name --app-version --app-author -j --jobs --verbose -p --path" -- "$cur")) ;;
             esac
             ;;
         info)
@@ -3567,7 +3572,8 @@ static void printTopHelp() {
          << "  clean                          Delete build directories\n"
          << "  build                          Build the project\n"
          << "  run                            Build and launch the project\n"
-         << "  dist                           Package the project to run on another machine\n"
+         << "  pack                           Package the project to run on another machine\n"
+         << "  dist                           deprecated alias of pack, removed in v1.0.0\n"
          << "  version                        Show version (trusscli + current TrussC)\n"
          << "\n"
          << "Common options (per subcommand):\n"
@@ -3796,7 +3802,11 @@ int main(int argc, char* argv[]) try {
     if (first == "clean")  return cmdClean(subArgs);
     if (first == "build")      return cmdBuild(subArgs);
     if (first == "run")        return cmdRun(subArgs);
-    if (first == "dist")       return cmdDist(subArgs);
+    if (first == "dist") {
+        cerr << "dist is deprecated; use trusscli pack (removed in v1.0.0)\n";
+        return cmdDist(subArgs);
+    }
+    if (first == "pack")       return cmdDist(subArgs);
     if (first == "completion") return cmdCompletion(subArgs);
 
     cerr << "Error: unknown command '" << first << "'\n"

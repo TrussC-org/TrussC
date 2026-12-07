@@ -805,11 +805,11 @@ cmake --build --preset linux
 A raw override is temporary: the next managed configure restores the saved
 project choice; this also applies to `cmake --preset web -DTC_WEB_BACKEND=GLES3`.
 To keep Vulkan selected, use `trusscli update --graphics vulkan`.
-`dist` builds with the saved backend; `dist --no-build` packages the existing
+`pack` builds with the saved backend; `pack --no-build` packages the existing
 binary without checking its backend. To rebuild before packaging:
 
 ```bash
-trusscli dist
+trusscli pack
 ```
 
 Vulkan ships as beta in v0.9 and does not support GPU-to-CPU readback in this
@@ -984,7 +984,7 @@ trusscli run
 The machine-local choice lives in `CMakePresets.json` under
 `vendor.trussc.buildType`, alongside the `use-local` marker, and survives
 `trusscli update` and `trusscli clean`. Web uses MinSizeRel and Android uses
-Release independently of this choice. `dist` selects its own build type and
+Release independently of this choice. `pack` selects its own build type and
 leaves the saved choice unchanged. There is no tcApp API for this CLI setting.
 
 | Build Type | Optimization | Debug Symbols | assert() | Use Case |
