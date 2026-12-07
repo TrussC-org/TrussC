@@ -351,7 +351,7 @@ int main() {
             const auto action = args["action"].get<std::string>();
             const bool wantsTree = args.value("tree", false);
             assert(!wantsTree || action == "read" || action == "stop");
-            if (action == "start") assert(args["sampleHz"] == 100 && args["windowSeconds"] == 30);
+            if (action == "start") assert(args["sampleHz"] == 1000 && args["windowSeconds"] == 30);
             if (action == "start") samplerRunning = true;
             if (action == "stop" || action == "reset") samplerRunning = false;
             value = {{"supported", true}, {"running", samplerRunning.load()}, {"samples", 100}};
