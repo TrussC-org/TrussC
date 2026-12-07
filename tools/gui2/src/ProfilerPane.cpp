@@ -700,6 +700,25 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
                 }
                 ImGui::PopID();
             };
+            // The whole app first: its CPU as a share of one core (can pass 100 % on several cores).
+            // OS-measured CPU time when every thread has it, else the rows' own sums.
+            {
+                bool measured = true;
+                double cpu = 0;
+                for (const auto& thread : profile.threads) {
+                    if (!thread.cpuSeconds) { measured = false; break; }
+                    cpu += *thread.cpuSeconds;
+                }
+                double total = 0;
+                if (measured && profile.sampleHz) total = cpu * *profile.sampleHz;
+                else for (const auto& group : groups) total += group.samples;
+                ImGui::TableNextRow(); ImGui::TableNextColumn();
+                ImGui::TreeNodeEx("##all-threads", ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen, "%s", text("profiler.all_threads"));
+                if (ImGui::IsItemHovered()) tooltip(text("profiler.all_threads_tip"));
+                ImGui::TableNextColumn();
+                if (visible[2]) ImGui::TableNextColumn();
+                ImGui::TableNextColumn(); percent(total, true, coreBasis.value_or(0));
+            }
             std::vector<const Group*> quiet;
             for (const auto& group : groups) {
                 const auto share = profilePercent(group.samples, coreBasis);
