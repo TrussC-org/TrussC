@@ -289,10 +289,14 @@ assert(runApp<int>()==23 && internal::gpuUniformBufferReserve==0); }
         execute(r'''
 #include <nlohmann/json.hpp>
 #include <cassert>
+#include <optional>
 using json=nlohmann::json;
 struct Context { float dpiScale=2; };
 struct Window { int id; Context ctx; const char* getTitle(){return "smoke";} int getWidth(){return 100;}
-int getHeight(){return 80;} bool isOccluded(){return false;} } a{17},b{29};
+int getHeight(){return 80;} bool isOccluded(){return false;} bool isFullscreen(){return id==29;} } a{17},b{29};
+struct IVec2 { int x, y; };
+std::optional<IVec2> windowToolPosition(const Window& w){
+    return w.id==17 ? std::optional<IVec2>(IVec2{-5,7}) : std::nullopt; }
 namespace trussc::internal {
 auto openWindows(){return std::vector<Window*>{&a,&b};}
 struct WindowRequestAccess {
@@ -303,7 +307,9 @@ json list() ''' + listing[listing.index('{'):] + r'''
 int main(){auto rows=list().at("windows");assert(rows.size()==2);
 assert(rows[0].at("id")==17 && rows[1].at("id")==29);
 assert(rows[0].at("dpiScale")==2 && rows[1].at("dpiScale")==2);
-assert(!rows[0].contains("index") && !rows[1].contains("index"));}
+assert(!rows[0].contains("index") && !rows[1].contains("index"));
+assert(rows[0].at("x")==-5 && rows[0].at("y")==7 && rows[1].at("x").is_null() && rows[1].at("y").is_null());
+assert(rows[0].at("fullscreen")==false && rows[1].at("fullscreen")==true);}
 ''')
 
 

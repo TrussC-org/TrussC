@@ -183,7 +183,7 @@ Window targets use the positive `id` field from `tc_list_windows`. Omit a target
 | `tc_get_screenshot` | `format`, `width`, `quality`, `window` (all optional) | Screenshot as an MCP image content block (rendered inline by MCP clients) plus a text metadata block. Defaults to full-resolution lossless PNG; pass `width` for a downscaled monitoring thumbnail (aspect preserved, never upscales, clamped 16-4096) and `format: "jpg"` (+ `quality`, default 75) for small payloads. `window` is a positive ID from `tc_list_windows`; omit it only when exactly one Window is open. Zero is invalid. Cheap to poll. Metadata includes `dpiScale`. Each Window is captured inside its own frame, so it must be visible: see [Hidden windows](#hidden-windows) |
 | `tc_get_stencil` | `fbo`, `width`? | Owned Fbo stencil as a grayscale PNG MCP image plus metadata. `fbo` is a debug name or index from `tc_list_fbos`, with the same lookup as `tc_analyze_image`. Optional positive `width` downsizes with nearest-neighbor sampling, preserving aspect ratio and never upscaling. Metadata: `{width,height,sourceWidth,sourceHeight,format:"R8",encoding:"png",origin:"top-left",interpretation:"exact"\|"preview",frame,target:{fbo:index}}`. Full resolution preserves stencil bytes; resized output is a preview. Readback runs after the frame on the render thread; encoding runs on the HTTP worker with the existing capture timeout. Window/main targets, MSAA Fbos and unsupported backend readback (including synchronous WebGPU) return errors. PNG only. |
 | `tc_save_screenshot` | `path`, `window`? | Writes an image file to disk (format follows the filename) and returns the path and status, without image content. Optional positive `window` ID from `tc_list_windows`; omission requires exactly one open Window. The target Window must be visible, as for `tc_get_screenshot` |
-| `tc_list_windows` | (none) | List open windows: `{windows: [{id, title, width, height, dpiScale, occluded}]}`. Every `id` is a positive native Window ID; there is no default Window or zero alias. `occluded` is `true` while the OS reports that window hidden (`Window::isOccluded()`). Use the id as the `window` arg above |
+| `tc_list_windows` | (none) | List open windows: `{windows: [{id, title, x, y, width, height, fullscreen, dpiScale, occluded}]}`. Width/height are logical window units (points) in all modes, including pixel-perfect mode. Position `x`/`y` are `null` when unavailable (Web, iOS, Android, headless, or a binding without a position query). Every `id` is a positive native Window ID; there is no default Window or zero alias. `occluded` is `true` while the OS reports that window hidden (`Window::isOccluded()`). Use the id as the `window` arg above |
 | `tc_get_audio_state` | `devices` (optional, default `true`) | Audio engine diagnostics, read-only (never starts the engine): `running`; `output` `{device, default, backend, sampleRate, channels, requestedBufferSize, periodFrames, deviceSampleRate, deviceChannels, maxPolyphony}` (`requestedBufferSize` = `AudioSettings::bufferSize` as asked, 0 = backend default; `periodFrames` = the period the device granted); `input` `{running, device, sampleRate}` (the `getMicInput()` microphone); `playingSounds` (position and duration in seconds) `[{slot, path (resolved, the same string as `getPath()` and the logs, UTF-8), streaming, position, duration, volume, pan, speed, loop, paused, level}]` (`level` = the playback's output peak in the last callback); `master` `{peak, rms, clippedSamples}` (linear, measured before the clamp); `dropped` `{total, polyphonyLimit, streamLimit, decoderError, notRunning}` (plays refused since startup; `polyphonyLimit` = the `maxPolyphony` cap reached (0 unless a cap is set)); `thread` `{cpuUsage, cpuUsagePeak}` (fraction of audio-thread time: mix time / audio time over ~0.5 s of audio, 1.0 = a callback took as long as the audio it produced; `cpuUsagePeak` = the worst single callback, > 1 = a dropout); `devices` `{playback, capture}` lists. Meters and levels read 0 while the engine is not running. Pass `devices: false` to skip the enumeration when polling (it can be slow on some backends). Same numbers as `AudioEngine::getStats()` / `getPlayingSounds()` |
 | `tc_get_audio_spectrum` | `n`?, `window`?, `channels`?, `fmin`?, `fmax`?, `peaks`? | Full output FFT: `n` is a power of two from 64 up to the two-second ring length (default 1024); `window` is `hann` (default) or `blackmanharris`; `channels` is `mix` (default, all-channel average) or `each`; `peaks` defaults to 3. Returns `{sampleRate, n, binHz, framesWritten, channels: [{peak, rms, peaks: [{hz, dbfs}], spectrum}]}`. Peak/RMS are linear; spectrum is amplitude dBFS rounded to one decimal, with `null` for zero amplitude (−∞). All n/2+1 bins are returned unless inclusive `fmin`/`fmax` bounds select a range. Bin frequencies start at `ceil(fmin / binHz) * binHz`. Peaks use coherent-gain normalization and frequency interpolation. |
 | `tc_save_audio_capture` | `path`, `seconds`? | Save the last `seconds` (default 1.0), ending at the call, as float32 WAV. Returns `{path, sampleRate, channels, frames, framesWritten}`. Relative paths resolve through `getDataPath()`; missing directories are created; paths without a `.wav` extension get `.wav` appended with a log warning. Duration is capped by the two-second ring and available history. Use `AudioRecorder` for longer recordings. |
@@ -268,6 +268,65 @@ The video counterpart of `tc_save_screenshot` — capture the window to a video 
 |------|-----------|-------------|
 | `tc_start_recording` | `window`, `path`, `duration`, `fps`, `codec` (all optional) | Start recording the addressed Window. `window` is a positive ID; omission requires exactly one open Window. Omit `path` for a timestamped `recording-<timestamp>.mp4` (`.mov` for ProRes) in the data dir; relative paths resolve under the data dir. `duration` (seconds) makes a fixed-length clip that **auto-stops and finalizes itself** at exactly that length (omit or `0` = unlimited). `fps` is the target frame rate (default 60; ProMotion frames are decimated to it). `codec` is `h264` (default) / `hevc` / `prores422` / `prores4444`. Returns `{status, path (resolved), fps, codec}` plus `duration` when a fixed length was set |
 | `tc_stop_recording` | (none) | Stop the current recording and finalize the file. A manual stop **always wins** over a pending fixed `duration` — it finalizes immediately at the current length. Returns `{status, recording:false, path, frames, length}` (`length` = measured output seconds). Finalization or an earlier append failure returns `status:"error"` and `message`. An idle recorder retains any automatic-stop failure; otherwise it returns `{status:"ok", recording:false, message:"not recording"}` |
+
+### Moving and resizing windows over MCP
+
+`tc_set_window` requires Control. Enable it in your app:
+
+```cpp
+void tcApp::setup() {
+    mcp::setToolLevel(mcp::ToolLevel::Control);
+}
+```
+
+| Tool | Arguments | Result |
+|------|-----------|--------|
+| `tc_set_window` | `window`, `x`, `y`, `width`, `height`, `fullscreen` (all optional) | Move, resize, or switch fullscreen in one call. Omit `window` only with exactly one open Window. Returns `{status: "ok", window, applied: {x, y, width, height, fullscreen}}` and, when needed, `unsupported: {field: reason}` for each requested field the backend cannot apply. |
+
+```json
+{"name":"tc_set_window","arguments":{"x":100,"y":80,"width":400,"height":700}}
+```
+
+Width and height use logical window units (points) in every mode, including
+pixel-perfect mode, matching `tc_list_windows`. Position uses the decorated frame's
+top-left in OS screen coordinates relative to the primary screen; negative
+coordinates are valid, including (-1,-1). When position is unavailable (Web,
+iOS, Android, headless, or a binding without a position query), both
+`tc_list_windows` and `tc_set_window`'s `applied` return `"x": null, "y": null`.
+Numeric fields must be JSON integers: width/height in 1..32767 and x/y in
+-32768..32767 logical units on every platform. Linux additionally
+enforces X11's signed 16-bit positions and unsigned 16-bit pixel extents after
+DPI conversion. Invalid input and unknown or ambiguous targets are errors;
+validation happens before any changes.
+
+The result observes the actual state after three target frames or 250 ms,
+whichever comes first. WM clamping is returned as observed, without an error.
+A WM that never answers leaves the observed state unchanged. A window that
+closes during the wait returns a tool error. A later WM transition can finish
+after the reply; call `tc_list_windows` again to observe it. This bounded wait
+also works for an occluded window that renders no frames.
+
+Geometry is refused while fullscreen or entering/leaving fullscreen, with a
+reason per field. Leave fullscreen, wait until it is windowed, then move or
+resize. A combined call applies geometry before entering fullscreen. The
+equivalent app-side ordering, starting with a windowed WindowSettings, is:
+
+```cpp
+void tcApp::setup() {
+    tc::setWindowSizeLogical(400, 700); getWindow()->setFullscreen(true);
+}
+```
+
+Web and mobile cannot move or resize an OS window through this tool; their
+page layout or screen owns the size. MCP cannot provide the user gesture
+needed to enter browser fullscreen (leaving it is allowed), and mobile
+fullscreen is screen controlled.
+These fields return `unsupported` with a reason. There is no move/resize API
+for these platforms. Headless mode has no desktop window control API.
+
+This version's Linux backend uses X11, including Xwayland. It has no native
+Wayland backend or API; native Wayland positioning cannot be provided by
+setting a different MCP argument. Use an X11/Xwayland session for this tool.
 
 ### MCP Control tools and text input
 
