@@ -286,32 +286,7 @@ Itanium targets use runtime RTTI; MSVC/clang-cl and unknown RTTI kinds return
 void tcApp::update() { for (const auto& c : tc::getObservedClasses(*this)) if (!c.inheritanceAvailable) tc::logNotice("Class") << c.type << " bases unavailable"; }
 ```
 
-For an offline text view, save the replies from the same running process through
-the existing authenticated MCP connection. The tree needs ReadOnly; the profile
-still needs Control. Include the appropriate `window` ID if several are open:
-
-```json
-{"includeClasses":true,"depth":2}
-{"action":"read","seconds":10,"topN":1000}
-```
-
-Then run the script on the two saved payloads (JSON-RPC wrappers also work):
-
-```bash
-python3 tools/scripts/codegraph.py tree.json profile.json
-```
-
-The viewer joins instance heat by ID and type, and class heat by full name.
-Live `instances` differs from `ProfileClass.instances` (distinct sampled IDs,
-including retired instances). Heat uses the process-wide profile window even
-for a selected subtree; it is not a sum of the displayed tree. Missing or
-topN-omitted rows display `n/a`. Profile-only classes retain heat without invented
-scene parentage or live counts. Separate requests can straddle attachment changes;
-capture them close together in one run, and use tree-only mode when heat is absent:
-
-```bash
-python3 tools/scripts/codegraph.py tree.json
-```
+The TrussC Hub's STRUCTURE tab shows this tree together with class heat from `tc_get_profile`.
 
 For `tc_get_health` leak graphs, skip snapshots without `privateBytes`; no private-memory measurement API is available on Web. In C++, skip a zero result:
 ```cpp
