@@ -134,7 +134,7 @@ trussc_app()
             assert not errors, errors
             concurrent = [r for r in rows if r['label'].startswith('concurrent-')]
             assert sum(r['core_tus'] for r in concurrent) == 1, concurrent
-            assert max(r['lock_wait_seconds'] for r in concurrent) > 0.1, concurrent
+            assert max(r.get('lock_wait_seconds', 0) for r in concurrent) > 0.1, concurrent
         finally:
             os.utime(core_source, ns=(stat.st_atime_ns, stat.st_mtime_ns))
         row = build(0, 'final-no-change')

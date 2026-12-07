@@ -1163,6 +1163,10 @@ A normal Host build also builds the Guest. A Guest-only reload never builds or
 relinks the Host, even when `main.cpp` includes app headers or generated shader
 headers that changed. On Windows, the Guest uses a separate import library
 generated from the core export definitions, without depending on the Host target.
+The first Windows hot-reload build for a shared core entry generates those
+definitions (`trussc_exports_<config>.def`) once, which takes a few minutes
+(about 160 s on a 4-core laptop); later builds and other apps on the same entry
+reuse them.
 Under Windows hot reload the Guest imports only TrussC core symbols; app code
 shared between Host and Guest goes in the Guest or in an addon.
 On Windows, a failed guest build prints a visibility reminder: functions in `main.cpp` and host-only libraries must be moved or linked into the guest to be usable there.

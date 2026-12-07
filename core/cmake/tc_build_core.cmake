@@ -1,10 +1,14 @@
 # The only writer of a shared core entry. Manual builds should use this runner too.
 include("${request}")
 file(MAKE_DIRECTORY "${root}" "${entry}")
-message(STATUS "[TrussC core] Waiting for ${root}/core.lock")
-# Bound (core writer wait): 600 s allows a cold build; timeout fails this invocation without entering the entry.
-file(LOCK "${root}/core.lock" GUARD PROCESS TIMEOUT 600)
-message(STATUS "[TrussC core] Acquired ${root}/core.lock")
+# Report the wait only when another build holds the lock.
+file(LOCK "${root}/core.lock" GUARD PROCESS TIMEOUT 0 RESULT_VARIABLE lock_result)
+if(NOT lock_result STREQUAL "0")
+    message(STATUS "[TrussC core] Waiting for ${root}/core.lock")
+    # Bound (core writer wait): 600 s allows a cold build; timeout fails this invocation without entering the entry.
+    file(LOCK "${root}/core.lock" GUARD PROCESS TIMEOUT 600)
+    message(STATUS "[TrussC core] Acquired ${root}/core.lock")
+endif()
 function(tc_run)
     execute_process(COMMAND ${ARGV} RESULT_VARIABLE rc)
     if(NOT "${rc}" STREQUAL "0")
