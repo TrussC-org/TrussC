@@ -94,6 +94,14 @@ projectOps::ProcessResult projectOps::runProcess(const std::vector<std::string>&
     const std::function<void(const char*, size_t)>&, const projectOps::ProcessOptions&) {
     return {};
 }
+#ifdef _WIN32
+#include "BuildSetup.h"
+#include "VsDetector.h"
+std::string quoteWindowsArgument(const std::string& argument) { return argument; }
+std::vector<VsVersionInfo> VsDetector::detectInstalledVersions() { return {}; }
+#else
+std::string projectOps::launchDetached(const std::vector<std::string>&, const std::string&) { return {}; }
+#endif
 int main(int argc, char** argv) {
     if (argc != 2) return 1;
     IdeHelper::generateXcodeSchemes(argv[1]);
