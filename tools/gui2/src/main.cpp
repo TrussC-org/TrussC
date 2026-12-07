@@ -371,7 +371,7 @@ class HubApp : public App {
     bool adbAvailable = false;
     enum class Target { Native, Web, Android, Ios };
     Target activeTarget = Target::Native, lastTarget = Target::Native;
-    bool lastWasBuild = false;
+    bool lastWasBuild = false, lastBuildFailed = false;
     std::string completionMessage;
     double lastSeconds = 0;
     std::chrono::steady_clock::time_point operationStarted;
@@ -1125,7 +1125,8 @@ class HubApp : public App {
             if (layoutButton(iconSize, wide))
                 if (auto* window = getWindow()) window->setSize(wide ? 400 : (std::max)(window->getWidth(), 960), window->getHeight());
             ImGui::SameLine();
-            ImGui::BeginDisabled(!monitor && !operation.valid() && lastStatus.empty());
+            const bool monitorDisabled = !monitor && !operation.valid() && lastStatus.empty();
+            ImGui::BeginDisabled(monitorDisabled);
             if (button(monitor ? "monitor.back" : "nav.monitor_short")) {
                 if (monitor) { monitor = false; home = project.path.empty(); }
                 else {
@@ -1134,6 +1135,7 @@ class HubApp : public App {
                 }
             }
             ImGui::EndDisabled();
+            if (monitorDisabled && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) tooltip(text("nav.monitor_tip"));
             if (monitor && ImGui::CalcTextSize((std::string(text("monitor.project")) + project.name).c_str()).x > buttonX - ImGui::CalcTextSize(text("nav.monitor")).x - 2 * ImGui::GetStyle().ItemSpacing.x) {
                 ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.textDim);
                 wrapped(project.name);
@@ -1190,23 +1192,39 @@ class HubApp : public App {
         }
         ImGui::PopFont();
         if (inlineOperation && operation.valid() && duplicateOperation) inlineProgress();
-        std::string summary = text("setup.default_version");
-        if (!project.localRoot.empty()) summary = homeShortened(project.localRoot);
-        else if (!project.pin.empty()) summary = std::string(text("app.title")) + " " + project.pin;
-        else if (!project.commit.empty()) summary += " · " + project.commit.substr(0, 7);
+        // "TrussC · <label> (<source>)": the default framework, a pinned version or a local checkout.
+        const std::string trusscLabel = std::string(text("app.title")) + " · ";
+        std::string summary;
+        if (!project.localRoot.empty()) summary = trusscLabel + homeShortened(project.localRoot) + text("project.source_local");
+        else if (!project.pin.empty()) summary = trusscLabel + project.pin + text("project.source_pinned");
+        else {
+            summary = trusscLabel + (project.root.empty() ? std::string(text("project.source_default_name")) : homeShortened(project.root) + text("project.source_default"));
+            if (!project.commit.empty()) summary += " · " + project.commit.substr(0, 7);
+        }
         const std::string fullSummary = summary;
-        while (summary.size() > 8 && ImGui::CalcTextSize(summary.c_str()).x > pathWidth) summary.erase(summary.size() / 2, 1);
+        // Room for the version menu's triangle after the text.
+        const float arrowSize = ImGui::GetStyle().FontSizeBase * theme().shape.captionScale * .6f;
+        const float arrowGap = 5;
+        const float summaryWidth = pathWidth - arrowSize - arrowGap;
+        while (summary.size() > 8 && ImGui::CalcTextSize(summary.c_str()).x > summaryWidth) summary.erase(summary.size() / 2, 1);
         if (summary != fullSummary && summary.size() > 3) summary.replace(summary.size() / 2 - 1, 3, "...");
         const auto captionStart = ImGui::GetCursorScreenPos();
         ImGui::BeginGroup();
         captionText(summary);
         ImGui::EndGroup();
-        const auto captionSize = ImGui::GetItemRectSize();
+        const auto textSize = ImGui::GetItemRectSize();
+        const ImVec2 captionSize(textSize.x + arrowGap + arrowSize, textSize.y);
         ImGui::SetCursorScreenPos(captionStart);
         const bool versionClick = ImGui::InvisibleButton("##trussc-version-menu", captionSize);
+        {
+            // A small down triangle, so the click-to-open menu is discoverable.
+            const float cx = captionStart.x + textSize.x + arrowGap + arrowSize * .5f, cy = captionStart.y + textSize.y * .5f;
+            ImGui::GetWindowDrawList()->AddTriangleFilled(ImVec2(cx - arrowSize * .5f, cy - arrowSize * .3f), ImVec2(cx + arrowSize * .5f, cy - arrowSize * .3f),
+                ImVec2(cx, cy + arrowSize * .3f), ImGui::GetColorU32(ImGuiCol_TextDisabled));
+        }
         if (ImGui::IsItemHovered()) {
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-            ImGui::GetWindowDrawList()->AddLine(ImVec2(captionStart.x, captionStart.y + captionSize.y), ImVec2(captionStart.x + captionSize.x, captionStart.y + captionSize.y), ImGui::GetColorU32(theme().palette.textDim));
+            ImGui::GetWindowDrawList()->AddLine(ImVec2(captionStart.x, captionStart.y + captionSize.y), ImVec2(captionStart.x + textSize.x, captionStart.y + captionSize.y), ImGui::GetColorU32(theme().palette.textDim));
         }
         if (versionClick) ImGui::OpenPopup("##version-popup");
         if (beginCompactContextMenu("##version-popup")) {
@@ -1742,7 +1760,7 @@ class HubApp : public App {
         }
         if (!inMonitor && !operation.valid() && !lastStatus.empty()) {
             ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .8f);
-            ImGui::TextColored(theme().palette.textDim, "%s", text(lastWasBuild && lastTarget != Target::Native ? "hub.last_build" : "hub.last_run"));
+            ImGui::TextColored(theme().palette.textDim, "%s", text(lastBuildFailed || (lastWasBuild && lastTarget != Target::Native) ? "hub.last_build" : "hub.last_run"));
             if (lastTarget != Target::Native) {
                 ImGui::SameLine(0, ImGui::CalcTextSize(" ").x);
                 const char* targetId = lastTarget == Target::Web ? "hub.target_web" : lastTarget == Target::Android ? "hub.target_android" : "hub.target_ios";
@@ -2714,7 +2732,10 @@ class HubApp : public App {
             // fallback for tools without a percent (Xcode).
             const bool toolPercent = progress.percent >= 0;
             if (toolPercent || progress.totalFiles > 0) {
-                std::string counts = text(toolPercent ? "monitor.progress_percent" : "monitor.progress");
+                // Unknown total: say only how many files compiled.
+                const char* countsKey = !toolPercent ? "monitor.progress" : progress.totalFiles > 0 ? "monitor.progress_percent"
+                    : progress.compiledFiles == 1 ? "monitor.progress_percent_one" : "monitor.progress_percent_unknown";
+                std::string counts = text(countsKey);
                 const auto fill = [&](const char* key, long value) {
                     const auto at = counts.find(key);
                     if (at != std::string::npos) counts.replace(at, std::strlen(key), std::to_string(value));
@@ -3166,9 +3187,16 @@ public:
             }
             log(std::string(text("monitor.exit_code")) + std::to_string(result.exitCode));
             if (!inlineOperation) failureMessage = result.failureReason;
+            bool buildFailed = false;
             if (result.stopped) status = text("monitor.stopped");
-            else if (!result.success) error(result.failureReason);
-            else {
+            else if (!result.success) {
+                error(result.failureReason);
+                // Name what failed: the build, or the app that ran and exited (inline operations keep "Failed").
+                if (!inlineOperation) {
+                    buildFailed = !ranApp;
+                    status = buildFailed ? text("monitor.build_failed") : std::string(text("monitor.app_exited")) + std::to_string(result.exitCode);
+                }
+            } else {
                 failed = false;
                 status = text(result.builtOnly || activeTarget == Target::Ios ? "monitor.built" : buildOnlyResult ? "hub.built" : "monitor.finished");
             }
@@ -3191,6 +3219,7 @@ public:
                     text(result.builtOnly || activeTarget == Target::Ios || buildOnlyResult ? "hub.last_built" : "monitor.finished");
                 lastTarget = activeTarget;
                 lastWasBuild = buildOnlyResult || result.builtOnly;
+                lastBuildFailed = buildFailed;
                 if (!completionMessage.empty()) lastStatus += " · " + completionMessage;
                 lastFailed = !result.success && !result.stopped;
                 lastMonitorStatus = status;

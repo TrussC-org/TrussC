@@ -14,6 +14,30 @@
 namespace gui2 {
 // The pane's controls (START, ranges, views, phases) sit a size below the Hub's buttons.
 constexpr float kControlScale = .8f;
+// Categorical phase colours (Classes -> Phases bar and its legend); never the failure red.
+static ImVec4 phaseColor(int phase) {
+    const auto& palette = theme().palette;
+    const ImVec4 colors[] = {palette.accent, palette.accent2, palette.warning, palette.textDim};
+    return colors[phase];
+}
+// One row of "[swatch] Name [N%]" cells joined by " ·"; Present only when it has a share.
+static TipRow phaseLegend(const double* shares) {
+    const char* names[] = {"profiler.update", "profiler.draw", "profiler.event", "profiler.gpu"};
+    TipRow row;
+    float x = 0;
+    const int count = !shares || shares[3] >= .5 ? 4 : 3;
+    for (int i = 0; i < count; ++i) {
+        std::string label = text(names[i]);
+        if (shares) label += " " + std::to_string(static_cast<int>(shares[i] + .5)) + "%";
+        if (shares && i < count - 1) label += " ·";
+        TipCell cell{label, x};
+        cell.swatch = true;
+        cell.color = phaseColor(i);
+        x += tipCellWidth(cell) + tipTextWidth(shares ? " " : "    ");
+        row.push_back(std::move(cell));
+    }
+    return row;
+}
 static void functionTooltip(const std::string& name, const projectOps::ProfileRow& function) {
     std::vector<TipRow> rows;
     for (auto& line : wrapTooltip(name + "\n" + homeShortened(function.module), 304.0f)) rows.push_back({TipCell{std::move(line)}});
@@ -107,16 +131,12 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         return;
     }
     if (connected) {
-    if (running) ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x + 8, ImGui::GetStyle().FramePadding.y));
     if (smallPrimaryButton(running ? "profiler.stop" : "profiler.start", kControlScale)) {
         if (!running) state.threadOrder.clear();   // a new session starts with a fresh row order
         monitor->profileAction(running ? "stop" : "start");
     }
     if (running) {
-        ImGui::PopStyleVar();
-        const auto a = ImGui::GetItemRectMin();
-        const auto b = ImGui::GetItemRectMax();
-        ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(a.x + 9, (a.y + b.y) * .5f), 3, ImGui::GetColorU32(theme().palette.failure));
+        tooltip(text("profiler.stop_tip"));
     }
     ImGui::SameLine();
     if (button("profiler.reset", kControlScale)) monitor->profileAction("reset");
@@ -428,6 +448,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
                 snprintf(sampled, sizeof(sampled), text(tip), text(windows[windowIndex]));
                 tooltip(sampled);
             } else if (tip) tooltip(text(tip));
+            else if (state.view == 1 && logical == 4) tooltipRows({phaseLegend(nullptr)});
         }
         if (state.view != 1 && ImGui::IsItemClicked(ImGuiMouseButton_Right)) ImGui::OpenPopup("##profile-columns");
     }
@@ -914,7 +935,6 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
             if (view == 1 && visible[4]) {
                 ImGui::TableNextColumn();
                 const size_t indices[] = {phaseUpdate, phaseDraw, phaseEvent, phasePresent};
-                const ImVec4 colors[] = {theme().palette.accent, theme().palette.warningText, theme().palette.failure, theme().palette.textDim};
                 const auto start = ImGui::GetCursorScreenPos();
                 const float width = ImGui::GetContentRegionAvail().x;
                 const double total = row.self.value_or(0);
@@ -922,11 +942,16 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
                 if (total > 0) {
                     for (int i = 0; i < 4; ++i) {
                         const float part = width * static_cast<float>(row.byPhase[indices[i]].value_or(0) / total);
-                        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(x, start.y + 4), ImVec2(x + part, start.y + 10), ImGui::GetColorU32(colors[i]));
+                        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(x, start.y + 4), ImVec2(x + part, start.y + 10), ImGui::GetColorU32(phaseColor(i)));
                         x += part;
                     }
                 }
                 ImGui::Dummy(ImVec2(width, ImGui::GetTextLineHeight()));
+                if (total > 0 && ImGui::IsItemHovered()) {
+                    double shares[4];
+                    for (int i = 0; i < 4; ++i) shares[i] = 100.0 * row.byPhase[indices[i]].value_or(0) / total;
+                    tooltipRows({phaseLegend(shares)});
+                }
             }
             if (view == 1 && state.expandedClasses.count(row.type)) {
                 std::vector<std::pair<const ProfileRow*, std::string>> methods;

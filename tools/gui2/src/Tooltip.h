@@ -13,6 +13,8 @@ struct TipCell {
     std::string text;
     float x = 0;            // column offset inside the tag
     bool secondary = false; // dim label column
+    bool swatch = false;    // a small colour square before the text
+    ImVec4 color{};         // the swatch colour
 };
 using TipRow = std::vector<TipCell>;
 // Tooltips measure and draw with an explicit caption size, independent of whatever
@@ -21,6 +23,9 @@ inline float tipFontSize() { return ImGui::GetStyle().FontSizeBase * theme().sha
 inline float tipTextWidth(const std::string& text) {
     return ImGui::GetFont()->CalcTextSizeA(tipFontSize(), FLT_MAX, 0, text.c_str()).x;
 }
+// Room a swatch takes before its text: the square plus a gap.
+inline float tipSwatchWidth() { return tipFontSize() * .7f + 4; }
+inline float tipCellWidth(const TipCell& cell) { return (cell.swatch ? tipSwatchWidth() : 0) + tipTextWidth(cell.text); }
 // Breaks text to maxWidth (current font): after spaces and '/', then after '-', '_'
 // or '.', and only as a last resort inside a word (UTF-8 aware).
 inline std::vector<std::string> wrapTooltip(const std::string& value, float maxWidth) {
@@ -92,7 +97,7 @@ inline void tooltipFrame(const std::vector<TipRow>& rows, ImVec2 itemMin, ImVec2
     const float lineHeight = fontSize;
     float width = 0;
     for (const auto& row : rows)
-        for (const auto& cell : row) width = (std::max)(width, cell.x + tipTextWidth(cell.text));
+        for (const auto& cell : row) width = (std::max)(width, cell.x + tipCellWidth(cell));
     const float contentHeight = rows.size() * lineHeight + (rows.size() - 1) * leading;
     const ImVec2 size(width + padding.x * 2, contentHeight + padding.y * 2);
     // Below the item, left edges aligned, 6 px gap; above when it would leave the window.
@@ -111,8 +116,16 @@ inline void tooltipFrame(const std::vector<TipRow>& rows, ImVec2 itemMin, ImVec2
         const ImVec2 origin = ImGui::GetCursorScreenPos();
         for (size_t i = 0; i < rows.size(); ++i) {
             const float rowY = origin.y + i * (lineHeight + leading);
-            for (const auto& cell : rows[i])
-                draw->AddText(ImGui::GetFont(), fontSize, ImVec2(origin.x + cell.x, rowY), ImGui::GetColorU32(cell.secondary ? secondary : ink), cell.text.c_str());
+            for (const auto& cell : rows[i]) {
+                float textX = origin.x + cell.x;
+                if (cell.swatch) {
+                    const float size = fontSize * .7f;
+                    const float top = rowY + (fontSize - size) * .5f;
+                    draw->AddRectFilled(ImVec2(textX, top), ImVec2(textX + size, top + size), ImGui::GetColorU32(cell.color), 1.5f);
+                    textX += tipSwatchWidth();
+                }
+                draw->AddText(ImGui::GetFont(), fontSize, ImVec2(textX, rowY), ImGui::GetColorU32(cell.secondary ? secondary : ink), cell.text.c_str());
+            }
         }
         ImGui::Dummy(ImVec2(width, contentHeight));
         ImGui::EndTooltip();
