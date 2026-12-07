@@ -454,6 +454,7 @@ class HubApp : public App {
     std::unique_ptr<projectOps::CancelHandle> cancel;
     std::future<std::string> openLog;
     std::future<std::string> openingProject; // Editor / folder / terminal launch; CLIs such as `code` can block.
+    Clock::time_point openStarted{}; // A launch returns at once, so a double click would open the editor twice.
     // Files to open in the IDE, one at a time off the UI thread (the editor CLI can take seconds).
     std::deque<std::pair<std::string, int>> pendingOpens;
     using SourceKey = std::tuple<int64_t, std::string, std::vector<std::string>>;
@@ -520,7 +521,8 @@ class HubApp : public App {
     // Off the UI thread, so a slow editor CLI does not stall the Hub. The result is
     // reported from update(). terminal: CMakeOnly opens a terminal instead of the folder.
     void openProjectAsync(IdeType ide, bool terminal) {
-        if (openingProject.valid()) return;
+        if (openingProject.valid() || Clock::now() - openStarted < std::chrono::milliseconds(1500)) return;
+        openStarted = Clock::now();
         const auto lifetime = alive;
         openingProject = detachedFuture("hub-open", [ide, terminal, path = project.path, lifetime, this] {
             std::string problem;
@@ -3114,7 +3116,11 @@ public:
         if (openingProject.valid() && openingProject.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             changed = true;
             auto problem = openingProject.get();
-            if (!problem.empty()) error(problem); else hubDiagnostic.clear();
+            if (!problem.empty()) {
+                openStarted = {}; // A failed launch can be retried at once.
+                error(problem);
+            }
+            else hubDiagnostic.clear();
         }
         if (openLog.valid() && openLog.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             changed = true;
