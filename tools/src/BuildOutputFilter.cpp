@@ -529,6 +529,23 @@ void BuildOutputFilter::printDiagnosticSummary() {
     }
 }
 
+// Start the excerpt at the first real error (compiler error, linker failure) so
+// leading "note:" and "warning:" lines don't hide it; with none, keep it whole.
+string BuildOutputFilter::preferredFailureExcerpt(const string& output) {
+    static const char* kMarkers[] = {"error:", "fatal error:", "undefined reference", "Undefined symbols",
+                                     "ld: ", "linker command failed"};
+    size_t from = 0;
+    while (from < output.size()) {
+        size_t end = output.find('\n', from);
+        if (end == string::npos) end = output.size();
+        const string line = output.substr(from, end - from);
+        for (const char* marker : kMarkers)
+            if (line.find(marker) != string::npos) return output.substr(from);
+        from = end + 1;
+    }
+    return output;
+}
+
 void BuildOutputFilter::end(int exitCode, double seconds) {
     if (!partial_.empty()) {
         string line;
@@ -536,7 +553,7 @@ void BuildOutputFilter::end(int exitCode, double seconds) {
         handleLine(std::move(line));
     }
     if (exitCode != 0 && firstError_.empty() && !failureOutput_.empty()) {
-        firstError_ = failureOutput_;
+        firstError_ = preferredFailureExcerpt(failureOutput_);
         notifyProgress();
     }
     if (options_.verbose) {
