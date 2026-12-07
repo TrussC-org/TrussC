@@ -76,6 +76,80 @@ static bool isValue(const nlohmann::json& e, const char* widget, const nlohmann:
     return e.is_object() && e.value("widget", "") == widget && e.contains("value") && e["value"] == value;
 }
 
+// Visible labels preserve full IDs for disambiguation and replies.
+static void testHiddenLabels() {
+    ImGuiHarness h;
+    tcx::imgui::resetTouched();
+    int folder = 0, a = 0, b = 0, save = 0, saveAlt = 0;
+    bool checked = false;
+    char text[32]{};
+    h.setUi([&] {
+        ImGui::SetNextWindowPos({0, 0});
+        ImGui::SetNextWindowSize({500, 500});
+        ImGui::Begin("Hidden labels");
+        if (ImGui::Button("Open folder###open-folder")) ++folder;
+        if (ImGui::Button("Open###a")) ++a;
+        if (ImGui::Button("Open###b")) ++b;
+        if (ImGui::Button("Save")) ++save;
+        if (ImGui::Button("Save###alt")) ++saveAlt;
+        ImGui::Button("##hidden");
+        ImGui::Button("Plain");
+        ImGui::Checkbox("Enabled##enabled", &checked);
+        ImGui::InputText("Name###name", text, sizeof(text));
+        ImGui::End();
+    });
+    h.frames(3);
+    auto widgets = callTool(h, "tcx_imgui_get_widgets", nlohmann::json::object())["widgets"];
+    auto listed = [&](const char* id, const char* label) {
+        return std::any_of(widgets.begin(), widgets.end(), [&](const auto& w) {
+            return w.value("id", "") == id && w.value("label", "?") == label;
+        });
+    };
+    check("hidden labels: listing splits triple hash", listed("Open folder###open-folder", "Open folder"));
+    check("hidden labels: ID-only widget remains listed", listed("##hidden", ""));
+    check("hidden labels: plain label has no extra id", std::any_of(widgets.begin(), widgets.end(), [](const auto& w) {
+        return w.value("label", "") == "Plain" && !w.contains("id");
+    }));
+    for (const char* label : {"Open folder", "Open folder###open-folder"}) {
+        auto r = callTool(h, "tcx_imgui_click", {{"label", label}});
+        h.frames(4);
+        check("hidden labels: click accepts visible and full label",
+              r.value("status", "") == "ok" && r.value("label", "") == "Open folder" &&
+              r.value("id", "") == "Open folder###open-folder");
+    }
+    check("hidden labels: both folder clicks run", folder == 2);
+    auto r = callTool(h, "tcx_imgui_click", {{"label", "Open"}});
+    check("hidden labels: ambiguous reply names both full labels", r.value("status", "") == "error" &&
+          r.value("message", "").find("Ambiguous") != std::string::npos &&
+          r.value("message", "").find("Open###a") != std::string::npos &&
+          r.value("message", "").find("Open###b") != std::string::npos);
+    r = callTool(h, "tcx_imgui_click", {{"label", "Open###b"}});
+    h.frames(4);
+    check("hidden labels: full label disambiguates", r.value("status", "") == "ok" && a == 0 && b == 1);
+    r = callTool(h, "tcx_imgui_click", {{"label", "Save"}});
+    h.frames(4);
+    check("hidden labels: exact full label wins over visible text",
+          r.value("status", "") == "ok" && save == 1 && saveAlt == 0);
+    r = callTool(h, "tcx_imgui_checkbox", {{"label", "Enabled"}, {"value", true}});
+    h.frames(4);
+    check("hidden labels: checkbox reply splits double hash", checked && r.value("label", "") == "Enabled" &&
+          r.value("id", "") == "Enabled##enabled");
+    r = callTool(h, "tcx_imgui_checkbox", {{"label", "Enabled##enabled"}, {"value", true}});
+    check("hidden labels: no-change reply preserves id", r.value("action", "") == "no_change" &&
+          r.value("label", "") == "Enabled" && r.value("id", "") == "Enabled##enabled");
+    auto touched = callTool(h, "tcx_imgui_get_touched", nlohmann::json::object())["widgets"];
+    check("hidden labels: touched reply splits label", std::any_of(touched.begin(), touched.end(), [](const auto& w) {
+        return w.value("label", "") == "Enabled" && w.value("id", "") == "Enabled##enabled";
+    }));
+    r = callTool(h, "tcx_imgui_input", {{"label", "Enabled"}, {"text", false}});
+    check("hidden labels: deferred value reply uses resolved full label", !checked &&
+          r.value("label", "") == "Enabled" && r.value("id", "") == "Enabled##enabled");
+    r = callTool(h, "tcx_imgui_input", {{"label", "Name"}, {"text", "hello"}});
+    h.frames(6);
+    check("hidden labels: text input reply splits label", std::strcmp(text, "hello") == 0 &&
+          r.value("label", "") == "Name" && r.value("id", "") == "Name###name");
+}
+
 // ---------------------------------------------------------------------------
 // Menus: a toggle item reports its new state; headers and action items are
 // not recorded.
@@ -1667,6 +1741,7 @@ int main(int argc, char** argv) {
     testToolLevels();
     tc::mcp::setToolLevel(tc::mcp::ToolLevel::Control);
     testEventDrivenTools();
+    testHiddenLabels();
     testUtf8Capture();
     testMenus();
     testPanel();

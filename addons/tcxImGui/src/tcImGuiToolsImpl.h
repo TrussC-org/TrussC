@@ -38,6 +38,10 @@ int64_t windowIdFor(ImGuiContext* ctx) {
 }
 
 namespace {
+std::string visibleLabel(const std::string& label) {
+    return label.substr(0, label.find("##"));
+}
+
 // withContext() changes only ImGui's context. Address the owning core Window
 // explicitly, using the same lookup as the tool's windowId response.
 void requestWidgetRedraw(ImGuiContext* ctx) {
@@ -72,15 +76,18 @@ WidgetRef findWidget(const std::string& label,
         }
         windowId = tc::internal::WindowRequestAccess::creationId(*windows.front());
     }
-    std::vector<WidgetRef> found;
+    // An exact full label wins, so "Open" still finds a plain "Open" button
+    // next to "Open###b"; otherwise match the visible text.
+    std::vector<WidgetRef> found, visible;
     for (auto& [wid, ctx] : orderedContexts()) {
         if (windowId >= 0 && wid != windowId) continue;
         for (auto& w : detail::contexts()[ctx].lastFrame) {
-            if (w.label != label) continue;
             if (!window.empty() && w.windowName != window) continue;
-            found.push_back({&w, ctx});
+            if (w.label == label) found.push_back({&w, ctx});
+            else if (visibleLabel(w.label) == label) visible.push_back({&w, ctx});
         }
     }
+    if (found.empty()) found = visible;
 
     if (found.empty()) {
         outError = "Widget '" + label + "' not found";
@@ -92,10 +99,10 @@ WidgetRef findWidget(const std::string& label,
         outError = "Ambiguous label '" + label + "' found in: ";
         for (size_t i = 0; i < found.size(); i++) {
             if (i) outError += ", ";
-            outError += "'" + found[i].widget->windowName + "' (windowId " +
+            outError += "'" + found[i].widget->label + "' in '" + found[i].widget->windowName + "' (windowId " +
                         std::to_string(windowIdFor(found[i].ctx)) + ")";
         }
-        outError += ". Specify 'window' (and 'windowId' across OS windows).";
+        outError += ". Specify the full label with ##id, 'window', or 'windowId' across OS windows.";
         return {};
     }
     return found[0];
@@ -300,7 +307,8 @@ bool drawnLastFrame(const TouchedWidget& t) {
 nlohmann::json touchedWidgetsJson() {
     nlohmann::json arr = nlohmann::json::array();
     for (auto& t : detail::touched()) {
-        nlohmann::json e = {{"label", t.label}, {"window", t.windowName}};
+        nlohmann::json e = {{"label", visibleLabel(t.label)}, {"window", t.windowName}};
+        if (e["label"] != t.label) e["id"] = t.label;
         int64_t wid = t.ctx ? windowIdFor(t.ctx) : -1;
         e["windowId"] = wid >= 0 ? nlohmann::json(wid) : nlohmann::json(nullptr);
         addValueFields(e, t.value);
@@ -402,7 +410,8 @@ std::string otherButtonMessage(const std::string& label, int buttonValue, int wa
 nlohmann::json injectionResult(ImGuiContext* ctx, const std::shared_ptr<PendingValue>& p,
                                       const std::string& label, const std::string& window) {
     using State = PendingValue::State;
-    nlohmann::json r = {{"label", label}, {"window", window}};
+    nlohmann::json r = {{"label", visibleLabel(label)}, {"window", window}};
+    if (r["label"] != label) r["id"] = label;
     int64_t wid = windowIdFor(ctx);
     r["windowId"] = wid >= 0 ? nlohmann::json(wid) : nlohmann::json(nullptr);
     auto error = [&](const std::string& message) {
@@ -497,12 +506,14 @@ void registerImGuiTools() {
                     if (!window.empty() && w.windowName != window) continue;
 
                     json entry = {
-                        {"label", w.label},
+                        {"label", visibleLabel(w.label)},
                         {"window", w.windowName},
                         {"windowId", wid},
                         {"type", classifyWidget(w.statusFlags)},
                         {"rect", detail::rectToJson(w.rect)}
                     };
+
+                    if (entry["label"] != w.label) entry["id"] = w.label;
 
                     // Add checked state if checkbox
                     if (w.statusFlags & ImGuiItemStatusFlags_Checkable) {
@@ -555,7 +566,7 @@ void registerImGuiTools() {
     // tcx_imgui_click — click a widget by label
     tc::mcp::tool("tcx_imgui_click", "Click an ImGui widget by label. A composite widget (DragFloat3, SliderInt2, InputFloat4, ColorEdit4, ColorPicker4, ...) returns an error: a click would hit one of its parts; set its value with tcx_imgui_input")
         .level(tc::mcp::ToolLevel::Control)
-        .arg<std::string>("label", "Widget label text")
+        .arg<std::string>("label", "Widget label text: visible text; the full label with ##id also works")
         .arg<std::string>("window", "ImGui window (panel) name (optional, required if label is ambiguous)", false)
         .arg<int64_t>("windowId", "Positive native Window ID from tc_list_windows; omission requires exactly one open Window", false)
         .bind(std::function<json(const json&)>([](const json& args) -> json {
@@ -587,19 +598,21 @@ void registerImGuiTools() {
 
             withContext(ref.ctx, [&] { clickWidget(*ref.widget); });
             requestWidgetRedraw(ref.ctx);
-            return json{
+            json result{
                 {"status", "ok"},
-                {"label", ref.widget->label},
+                {"label", visibleLabel(ref.widget->label)},
                 {"window", ref.widget->windowName},
                 {"windowId", windowIdFor(ref.ctx)}
             };
+            if (result["label"] != ref.widget->label) result["id"] = ref.widget->label;
+            return result;
         }));
 
     // tcx_imgui_input — set the value of a widget: value widgets through the
     // value hook, text fields by typing
     tc::mcp::tool("tcx_imgui_input", "Set the value of an ImGui widget. For widgets that hold a value (and text fields); buttons and other items without a variable are pressed with tcx_imgui_click. Value widgets (slider, drag, number input, SliderAngle, color, checkbox, combo, radio, list box, MenuItem/Selectable with a bool*; composites such as DragFloat3 and ColorEdit4 included): text is the value as JSON, in the form tcx_imgui_get_widgets / tcx_imgui_get_touched report (the variable's form) — a number; an array for a composite ([x, y, z]; colors [r, g, b(, a)] as floats 0-1, raw HSV with colorSpace hsv); true/false for a bool; the item index for Combo/ListBox; for a RadioButton(int*), that button's own value (buttonValue in tcx_imgui_get_widgets): target the button whose value you want, another value is refused; radians for SliderAngle. It is written into the app's variable on the widget's next frame, and the widget returns true in that frame (so if (ImGui::DragFloat(\"x\", &x)) node->setX(x); and recompute-on-change code run once; the Edited flag is not set), unless the variable already held the value (then nothing changes and the reply is ok). status ok (with the value read back) means the variable held it at the widget's return and still held it in the next frame; if the app changed it by then (a clamp, a converting setter), ok with a message and the value it holds; if the widget is not drawn in that next frame, or its window renders no frame until 4 s after the call, the read-back at return stands. Errors (nothing written): wrong shape or type (component count, not a number, out of the type's range), the widget not drawn in the frame after the call (collapsed, closed or hidden), disabled (BeginDisabled, a disabled MenuItem/Selectable) or read-only, a RadioButton given another button's value, no variable (a button, an action MenuItem, RadioButton(label, bool): press it with tcx_imgui_click), the widget running more than 2 s after the call (a window rendering slower than one frame per 2 s). Errors after the write: a hand edit in the same frame; the old value back in the next frame (app code that ignores the return value and copies its own value in every frame: such a widget cannot be set from MCP). No clamping to the widget's min/max. Not recorded in tcx_imgui_get_touched. Text fields (InputText): text replaces the text, typed as keystrokes")
         .level(tc::mcp::ToolLevel::Control)
-        .arg<std::string>("label", "Widget label")
+        .arg<std::string>("label", "Widget label: visible text; the full label with ##id also works")
         .arg<std::string>("text", "Value widgets: the reported variable value as JSON (5, 0.25, [1, 2, 3], true, an index); SliderAngle takes radians, although it displays degrees. Text fields: the replacement text")
         .arg<std::string>("window", "ImGui window (panel) name (optional)", false)
         .arg<int64_t>("windowId", "Positive native Window ID from tc_list_windows; omission requires exactly one open Window", false)
@@ -643,8 +656,9 @@ void registerImGuiTools() {
                     int wanted = 0;
                     std::memcpy(&wanted, bytes.data(), sizeof(wanted));
                     if (wanted != w.value.buttonValue) {
-                        json r = {{"status", "error"}, {"label", label}, {"window", w.windowName},
+                        json r = {{"status", "error"}, {"label", visibleLabel(w.label)}, {"window", w.windowName},
                                   {"windowId", windowIdFor(ref.ctx)}};
+                        if (r["label"] != w.label) r["id"] = w.label;
                         detail::addValueFields(r, w.value);
                         r["message"] = detail::otherButtonMessage(label, w.value.buttonValue, wanted);
                         return r;
@@ -662,6 +676,7 @@ void registerImGuiTools() {
                 const void* token = pending.get();
                 pending->onDone = [token]() { tc::mcp::internal::drainDeferredResponses(token); };
                 std::string panel = w.windowName;
+                label = w.label; // Preserve the full label for the deferred reply.
                 tc::mcp::deferToolResultUntilAfterFrame([ctx, pending, label, panel]() -> json {
                     return detail::injectionResult(ctx, pending, label, panel);
                 }, token);
@@ -693,19 +708,21 @@ void registerImGuiTools() {
                                                             : args.at("text").dump();
             withContext(ref.ctx, [&] { inputText(*ref.widget, text); });
             requestWidgetRedraw(ref.ctx);
-            return json{
+            json result{
                 {"status", "ok"},
-                {"label", ref.widget->label},
+                {"label", visibleLabel(ref.widget->label)},
                 {"text", text},
                 {"window", ref.widget->windowName},
                 {"windowId", windowIdFor(ref.ctx)}
             };
+            if (result["label"] != ref.widget->label) result["id"] = ref.widget->label;
+            return result;
         }));
 
     // tcx_imgui_checkbox — toggle or set a checkbox
     tc::mcp::tool("tcx_imgui_checkbox", "Toggle an ImGui checkbox")
         .level(tc::mcp::ToolLevel::Control)
-        .arg<std::string>("label", "Checkbox label")
+        .arg<std::string>("label", "Checkbox label: visible text; the full label with ##id also works")
         .arg<bool>("value", "Desired state (true/false)", false)
         .arg<std::string>("window", "ImGui window (panel) name (optional)", false)
         .arg<int64_t>("windowId", "Positive native Window ID from tc_list_windows; omission requires exactly one open Window", false)
@@ -734,12 +751,14 @@ void registerImGuiTools() {
                 bool desired = args.at("value").get<bool>();
                 bool current = (w->statusFlags & ImGuiItemStatusFlags_Checked) != 0;
                 if (desired == current) {
-                    return json{
+                    json result{
                         {"status", "ok"},
-                        {"label", w->label},
+                        {"label", visibleLabel(w->label)},
                         {"checked", current},
                         {"action", "no_change"}
                     };
+                    if (result["label"] != w->label) result["id"] = w->label;
+                    return result;
                 }
             }
 
@@ -747,13 +766,15 @@ void registerImGuiTools() {
             requestWidgetRedraw(ref.ctx);
 
             bool wasChecked = (w->statusFlags & ImGuiItemStatusFlags_Checked) != 0;
-            return json{
+            json result{
                 {"status", "ok"},
-                {"label", w->label},
+                {"label", visibleLabel(w->label)},
                 {"checked", !wasChecked},
                 {"window", w->windowName},
                 {"windowId", windowIdFor(ref.ctx)}
             };
+            if (result["label"] != w->label) result["id"] = w->label;
+            return result;
         }));
 
     tc::logNotice() << "[MCP] ImGui tools registered (tcx_imgui_get_widgets, tcx_imgui_get_touched, tcx_imgui_reset_touched, tcx_imgui_click, tcx_imgui_input, tcx_imgui_checkbox)";
