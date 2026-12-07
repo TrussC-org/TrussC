@@ -46,7 +46,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
                 ImGui::IsMouseHoveringRect(ImVec2(table->InnerClipRect.Min.x, a.y - padding),
                                          ImVec2(table->InnerClipRect.Max.x, b.y + padding))) ImGui::OpenPopup("##source");
         }
-        if (!ImGui::BeginPopupContextItem("##source")) return;
+        if (!beginCompactContextMenu("##source")) return;
         SourceOpenRequest request;
         // Remove template arguments before stripping namespaces (arguments can contain ::).
         std::string name;
@@ -74,7 +74,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         if (!enabled && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
             ImGui::SetTooltip("%s", text(locations ? "profiler.source_missing" : "profiler.source_loading"));
         }
-        ImGui::EndPopup();
+        endCompactContextMenu(true);
     };
     auto classSourcePopup = [&](const std::string& type) {
         sourcePopup(type, !type.starts_with("tc::") && !type.starts_with("trussc::"));
@@ -253,7 +253,12 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     const int logicalCount = 6;
     for (int i = 1; i < logicalCount; ++i) {
         if (!columns[state.view][i]) continue;
-        widths[i] = ImGui::CalcTextSize(text(columns[state.view][i])).x + ImGui::GetFontSize();
+        if (i == 5) {
+            // Parent % is a quiet column: its header is set in the caption size so it does not widen it.
+            ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * kControlScale * theme().shape.captionScale);
+            widths[i] = ImGui::CalcTextSize(text(columns[state.view][i])).x + ImGui::GetFontSize();
+            ImGui::PopFont();
+        } else widths[i] = ImGui::CalcTextSize(text(columns[state.view][i])).x + ImGui::GetFontSize();
     }
     auto measure = [&](int column, const char* value) {
         widths[column] = (std::max)(widths[column], ImGui::CalcTextSize(value).x);
@@ -336,9 +341,9 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     // The % column carries a bar: give its number room to sit inside the bar instead of touching its ends.
     constexpr float kPercentInset = 6;
     widths[3] += kPercentInset * 2;
-    // Parent % is plain faint text (no bar) set apart from the % column by a little extra gap on its left.
-    constexpr float kParentGap = 10;
-    measure(5, "100.0%");
+    // Parent % is plain faint text (no bar), whole percents; a small gap on its left sets it apart from %.
+    constexpr float kParentGap = 3;
+    measure(5, "100%");
     widths[5] += kParentGap;
     // Self is opt-in (right-click the header): ms and % are what most questions need.
     bool visible[6] = {true, true, state.view == 1 || state.showSelf, true, true, state.showParent && state.view != 1};
@@ -392,12 +397,23 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         const int logical = displayToLogical[i];
         ImGui::TableSetColumnIndex(i);
         if (logical > 0) {
+            if (logical == 5) ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * kControlScale * theme().shape.captionScale);
             const float width = ImGui::CalcTextSize(text(columns[state.view][logical])).x + ImGui::GetFontSize();
+            if (logical == 5) ImGui::PopFont();
             ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (std::max)(0.0f, ImGui::GetContentRegionAvail().x - width));
         }
-        if (logical == 5) ImGui::PushStyleColor(ImGuiCol_Text, faint);
+        if (logical == 5) {
+            // Smaller header, on the same baseline as its neighbours.
+            const float fullHeight = ImGui::GetTextLineHeight();
+            ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * kControlScale * theme().shape.captionScale);
+            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (fullHeight - ImGui::GetTextLineHeight()) * .8f);
+            ImGui::PushStyleColor(ImGuiCol_Text, faint);
+        }
         ImGui::TableHeader(text(columns[state.view][logical]));
-        if (logical == 5) ImGui::PopStyleColor();
+        if (logical == 5) {
+            ImGui::PopStyleColor();
+            ImGui::PopFont();
+        }
         if (ImGui::IsItemHovered()) {
             const char* tip = logical == 5 ? "profiler.parent_percent_tip" : logical == 1 && state.view != 1 ? "profiler.total_tip" : logical == 2 && state.view != 1 ? "profiler.self_tip" :
                 logical == 2 ? "profiler.ms_tip" : logical == 3 ? "profiler.percent_tip" : state.view == 1 && logical == 1 ? "profiler.sampled_tip" : nullptr;
@@ -409,10 +425,10 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         }
         if (state.view != 1 && ImGui::IsItemClicked(ImGuiMouseButton_Right)) ImGui::OpenPopup("##profile-columns");
     }
-    if (ImGui::BeginPopup("##profile-columns")) {
+    if (const bool open = beginCompactContextMenu("##profile-columns", false)) {
         ImGui::MenuItem(text("profiler.show_self"), nullptr, &state.showSelf);
         ImGui::MenuItem(text("profiler.show_parent"), nullptr, &state.showParent);
-        ImGui::EndPopup();
+        endCompactContextMenu(open);
     }
     ImGui::PopStyleColor();
     ImGui::PushStyleColor(ImGuiCol_TextDisabled, faint);
@@ -452,7 +468,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         if (!visible[5]) return;
         ImGui::TableNextColumn();
         char buffer[32];
-        if (value && parent && *parent > 0) snprintf(buffer, sizeof(buffer), "%.1f%%", *value / *parent * 100);
+        if (value && parent && *parent > 0) snprintf(buffer, sizeof(buffer), "%.0f%%", *value / *parent * 100);
         else snprintf(buffer, sizeof(buffer), "--");
         ImGui::PushStyleColor(ImGuiCol_Text, dimRow ? faint : theme().palette.textDim);
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (std::max)(0.0f, ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(buffer).x));

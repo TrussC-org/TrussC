@@ -70,4 +70,25 @@ inline float segmentedWidth(const char* const* labels, int count, float scale = 
     ImGui::PopFont();
     return width;
 }
+inline void endCompactContextMenu(bool opened) {
+    if (opened) ImGui::EndPopup();
+    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar(3);
+    ImGui::PopFont();
+}
+// Compact right-click/popup menu look (caption font, light border). Pairs with endCompactContextMenu(opened).
+// onItem: also open on a right-click of the previous item (BeginPopupContextItem); false = BeginPopup for explicit OpenPopup only.
+inline bool beginCompactContextMenu(const char* id = nullptr, bool onItem = true) {
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale * .92f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10, 7));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8, 5));
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
+    ImGui::PushStyleColor(ImGuiCol_Border, theme().palette.light ? gui2::alpha(theme().palette.cardBorder, .35f) : theme().palette.hairline);
+    ImGui::PushStyleColor(ImGuiCol_Separator, theme().palette.divider);
+    const bool opened = onItem ? ImGui::BeginPopupContextItem(id) : ImGui::BeginPopup(id);
+    if (!opened) endCompactContextMenu(false);
+    // Escape dismisses the menu like a native context menu.
+    else if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) ImGui::CloseCurrentPopup();
+    return opened;
+}
 }

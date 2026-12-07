@@ -19,6 +19,7 @@
 #include "BuildPreferences.h"
 #include "Strings.h"
 #include "Card.h"
+#include "PaneWidgets.h"
 #include "Buttons.h"
 #include "Tooltip.h"
 #include "Logo.h"
@@ -51,6 +52,8 @@ using gui2::beginCard;
 using gui2::endCard;
 using gui2::sectionHeader;
 using gui2::checkbox;
+using gui2::beginCompactContextMenu;
+using gui2::endCompactContextMenu;
 using gui2::shadowButton;
 using gui2::button;
 using gui2::smallPrimaryButton;
@@ -340,25 +343,6 @@ void captionText(const std::string& value) {
 
 void caption(const char* id) { captionText(text(id)); }
 
-void endCompactContextMenu(bool opened) {
-    if (opened) ImGui::EndPopup();
-    ImGui::PopStyleColor(2);
-    ImGui::PopStyleVar(3);
-    ImGui::PopFont();
-}
-bool beginCompactContextMenu(const char* id = nullptr) {
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale * .92f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10, 7));
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8, 5));
-    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
-    ImGui::PushStyleColor(ImGuiCol_Border, theme().palette.light ? gui2::alpha(theme().palette.cardBorder, .35f) : theme().palette.hairline);
-    ImGui::PushStyleColor(ImGuiCol_Separator, theme().palette.divider);
-    const bool opened = ImGui::BeginPopupContextItem(id);
-    if (!opened) endCompactContextMenu(false);
-    // Escape dismisses the menu like a native context menu.
-    else if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) ImGui::CloseCurrentPopup();
-    return opened;
-}
 // A local path as secondary info: caption font, dim, middle-ellipsized.
 void localPathText(const std::string& full) {
     ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
@@ -2318,12 +2302,12 @@ class HubApp : public App {
         ImGui::PopStyleColor(4);
         if (openCopy) ImGui::OpenPopup("##console-copy");
         ImGui::SetNextWindowPos(copyAnchor, ImGuiCond_Appearing, ImVec2(1, 0));
-        if (ImGui::BeginPopup("##console-copy")) {
+        if (beginCompactContextMenu("##console-copy", false)) {
             ImGui::TextColored(theme().palette.textDim, "%s", text("monitor.copy_last"));
             if (ImGui::Selectable(text("monitor.copy_10"))) copyText(lastLines(consoleText, 10));
             if (ImGui::Selectable(text("monitor.copy_100"))) copyText(lastLines(consoleText, 100));
             if (ImGui::Selectable(text("monitor.copy_all"))) copyText(consoleText);
-            ImGui::EndPopup();
+            endCompactContextMenu(true);
         }
         endCard(false);
     }
