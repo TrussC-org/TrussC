@@ -37,9 +37,6 @@ endif()
 
 # trussc_compile_shaders() (also used by core and addons)
 include("${CMAKE_CURRENT_LIST_DIR}/trussc_shaders.cmake")
-if(CMAKE_GENERATOR MATCHES "Makefiles")
-    include("${CMAKE_CURRENT_LIST_DIR}/tc_shared_build.cmake")
-endif()
 
 macro(trussc_app)
     # Keep the binary deployment target and Info.plist minimum consistent,
@@ -93,7 +90,7 @@ macro(trussc_app)
     endif()
 
     # MSVC RelWithDebInfo should inline like Release while keeping symbols.
-    # Set this in the app scope before core inherits it via add_subdirectory.
+    # Set this in the app scope before forwarding to core.
     if(MSVC)
         foreach(_tc_lang C CXX)
             string(REPLACE "/Ob1" "/Ob2" CMAKE_${_tc_lang}_FLAGS_RELWITHDEBINFO
@@ -101,69 +98,20 @@ macro(trussc_app)
         endforeach()
     endif()
 
-    # Set flags in the app scope before core inherits them via add_subdirectory.
+    # Set flags in the app scope before forwarding to core.
     include("${TRUSSC_DIR}/cmake/tc_msvc_debug_info.cmake")
 
-    # C++20
-    set(CMAKE_CXX_STANDARD 20)
-    set(CMAKE_CXX_STANDARD_REQUIRED ON)
-
-    # Add TrussC (shared build directory for faster subsequent builds)
-    # Separate directories per platform to avoid conflicts (e.g. Dropbox sync)
-    if(EMSCRIPTEN)
-        set(_TC_BUILD_DIR "${TRUSSC_DIR}/build-web")
-    elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
-        set(_TC_BUILD_DIR "${TRUSSC_DIR}/build-ios")
-    elseif(ANDROID)
-        set(_TC_BUILD_DIR "${TRUSSC_DIR}/build-android")
-    elseif(APPLE)
-        set(_TC_BUILD_DIR "${TRUSSC_DIR}/build-macos")
-    elseif(WIN32)
-        set(_TC_BUILD_DIR "${TRUSSC_DIR}/build-windows")
-    else()
-        set(_TC_BUILD_DIR "${TRUSSC_DIR}/build-linux")
+    # Default to C++20
+    if(NOT DEFINED CMAKE_CXX_STANDARD)
+        set(CMAKE_CXX_STANDARD 20)
     endif()
-    if(TC_GFX_BACKEND STREQUAL "vulkan" AND NOT EMSCRIPTEN AND NOT ANDROID
-            AND NOT APPLE)
-        string(APPEND _TC_BUILD_DIR "-vulkan")
-    endif()
-    # Ninja keeps its build log in each app's own build tree, so a shared
-    # TrussC folder is rebuilt by every app that builds into it. Under Ninja,
-    # TrussC builds into a per-app folder instead (#372). Makefiles, Xcode and
-    # Visual Studio keep the shared folder above.
-    if(CMAKE_GENERATOR MATCHES "Ninja")
-        set(_TC_BUILD_DIR "${CMAKE_BINARY_DIR}/trussc")
-    endif()
-    # CMake's Makefile generators (Unix, MinGW, MSYS and NMake) share rules
-    # with paths relative to the configuring app, so switching apps must
-    # regenerate them (#885). Visual Studio and Xcode keep the shared folder
-    # without this mechanism; Ninja uses the per-app folder above.
-    if(CMAKE_GENERATOR MATCHES "Makefiles")
-        # The timestamp dependency handles ordinary switches; a build-time
-        # content check also catches equal timestamps.
-        set(_TC_CONFIGURE_STAMP "${_TC_BUILD_DIR}/.tc_configure_owner")
-        tc_shared_build_read_owner("${_TC_CONFIGURE_STAMP}" _TC_CONFIGURE_OWNER)
-        # Repeated configures/builds of the same app leave this input alone.
-        if(NOT "${_TC_CONFIGURE_OWNER}" STREQUAL "${CMAKE_BINARY_DIR}")
-            file(WRITE "${_TC_CONFIGURE_STAMP}" "${CMAKE_BINARY_DIR}")
-        endif()
-        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-            "${_TC_CONFIGURE_STAMP}")
-        add_custom_target(_tc_shared_build_check
-            COMMAND "${CMAKE_COMMAND}"
-                "-DTC_SHARED_STAMP=${_TC_CONFIGURE_STAMP}"
-                "-DTC_SHARED_OWNER=${CMAKE_BINARY_DIR}"
-                -P "${TRUSSC_DIR}/cmake/tc_check_shared_build.cmake"
-            VERBATIM)
-        # Defer target guarding until all app/core/addon/guest targets exist.
-        # Freeze the path now: DEFER runs in the top-level directory scope.
-        cmake_language(EVAL CODE "
-            cmake_language(DEFER DIRECTORY [==[${CMAKE_SOURCE_DIR}]==]
-                CALL tc_shared_build_guard_targets [==[${CMAKE_SOURCE_DIR}]==])")
+    if(NOT DEFINED CMAKE_CXX_STANDARD_REQUIRED)
+        set(CMAKE_CXX_STANDARD_REQUIRED ON)
     endif()
 
+    # Independent shared core; capture before the hot-reload block.
     if(NOT TARGET TrussC)
-        add_subdirectory(${TRUSSC_DIR} ${_TC_BUILD_DIR})
+        include("${TRUSSC_DIR}/cmake/tc_core_setup.cmake")
     endif()
 
     # Source files (auto-collect from src/ recursively if not specified)
@@ -336,6 +284,7 @@ endif()
 
         # Guest: shared library with user code
         add_library(guest SHARED ${_TC_GUEST_SOURCES})
+        add_dependencies(guest tc_core_ready)
         target_include_directories(guest PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}/src"
         )
@@ -452,7 +401,7 @@ endif()
             # WINDOWS_EXPORT_ALL_SYMBOLS does not scan symbols in a static lib, so
             # extract the symbols from TrussC.lib with dumpbin and generate a .def file.
             set(_TC_DEF_SCRIPT "${CMAKE_BINARY_DIR}/_tc_gen_exports.cmake")
-            set(_TC_DEF_FILE "${CMAKE_BINARY_DIR}/trussc_exports.def")
+            set(_TC_DEF_FILE "${CMAKE_BINARY_DIR}/trussc_exports_$<CONFIG>.def")
             file(WRITE "${_TC_DEF_SCRIPT}"
 "# Extract all exported symbols from TrussC.lib and generate the .def
 set(LIB_FILE \"\${LIB_FILE}\")
@@ -461,10 +410,15 @@ set(DUMPBIN \"\${DUMPBIN}\")
 
 execute_process(
     COMMAND \${DUMPBIN} /LINKERMEMBER:1 \${LIB_FILE}
+    RESULT_VARIABLE DUMP_RC
     OUTPUT_VARIABLE DUMP_OUT
     ERROR_QUIET
     OUTPUT_STRIP_TRAILING_WHITESPACE
 )
+
+if(NOT DUMP_RC EQUAL 0)
+    message(FATAL_ERROR \"dumpbin failed: \${DUMP_RC}\")
+endif()
 
 # Extract symbol names from the public symbols section
 # A symbol line is \"  <hex offset> symbol-name\" at the start of a line.
@@ -536,7 +490,7 @@ message(\"  [HotReload] Generated \${DEF_FILE} with \${SYM_COUNT} symbols\")
                     -DDEF_FILE=${_TC_DEF_FILE}
                     -DDUMPBIN=${_TC_DUMPBIN}
                     -P "${_TC_DEF_SCRIPT}"
-                DEPENDS TrussC
+                DEPENDS tc_core_ready "$<TARGET_FILE:TrussC>"
                 COMMENT "[HotReload] Generating export definitions from TrussC.lib"
                 VERBATIM
             )

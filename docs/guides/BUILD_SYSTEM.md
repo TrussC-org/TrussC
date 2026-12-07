@@ -1053,6 +1053,41 @@ cmake --build --preset macos --parallel
 
 ## 6. Project-Local CMake Config (`local.cmake`)
 
+Core is built independently and shared at
+`${TRUSSC_DIR}/build-core/<platform>-<backend>-<generator>/<config>` (for example,
+`linux-glcore-ninja/RelWithDebInfo`). Android adds its ABI after the platform;
+multi-config generators use one tree without the final config directory.
+The app's settings are forwarded to core; if they differ from last time, core
+rebuilds incrementally. Identical settings reuse the entry across apps; hot reload
+on/off uses that same entry. Different flags or compilers can rebuild an entry
+in place. Generator platform/toolset changes may require deleting that entry
+with builds stopped. No compiler/version fingerprint is maintained.
+
+Core shaders and objects live in the entry. The runner serializes core configure
+and build with a lock per root (including its configurations). Use the runner
+request in the app build's `tc_core/request.cmake` for manual core builds, rather
+than building the shared tree directly. Avoid concurrent app builds while editing
+core. App linking runs after the lock is released and reads the shared archive.
+`trusscli` carries its resolved job count into the nested build. Manual Make
+builds pass their numeric `-j` budget through `MAKEFLAGS`; for manual Ninja or
+IDE builds, set `CMAKE_BUILD_PARALLEL_LEVEL=N` to carry a budget into custom
+commands as well as the outer build.
+
+Existing `core/build-<platform>` folders are left untouched and unused. With all
+builds stopped, they may be deleted manually after the first successful new build.
+For a one-time migration check, keep an old folder, build two apps through the new
+path, and verify the old folder's timestamps are unchanged before deleting it.
+`TrussC` is now an imported target: core implementation changes belong in an
+explicit `${TRUSSC_CORE_DIR}/core-local.cmake` hook, with `TRUSSC_CORE_DIR` set before
+`trussc_app()`. Alternatively, a project-root `core-local.cmake.in` is configured
+with `@ONLY` into an isolated `${CMAKE_CURRENT_BINARY_DIR}/test-core/core-local.cmake`;
+this survives `trusscli update` regenerating `CMakeLists.txt`. Use
+`@CMAKE_CURRENT_SOURCE_DIR@` for paths to project sources in that template.
+App `local.cmake` continues to run afterward. Core-local directory
+and cache variables are unavailable to apps; `TC_ROOT` and normalized platform /
+backend variables remain available. IDEs have a `TrussC_sources` browsing target;
+core build settings are in its independent project.
+
 For project-specific build settings that don't belong in a shared addon, you can create a `local.cmake` file in your project root. It is automatically included by `trussc_app()` after addons are applied.
 
 This is useful for:

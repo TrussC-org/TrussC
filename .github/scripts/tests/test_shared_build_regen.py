@@ -1,4 +1,4 @@
-"""Offline shared-build regeneration regression (#885), without the full core."""
+"""Offline shared-core ownership, settings restoration and same-build relinking."""
 import os
 from pathlib import Path
 import shutil
@@ -8,59 +8,45 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / ".github/scripts"))
+sys.path.insert(0, str(ROOT / '.github/scripts'))
 from check_build_warnings import run_build
 
 
-@unittest.skipUnless(shutil.which('cmake') and shutil.which('make'),
-                     'requires CMake and Make')
+@unittest.skipUnless(shutil.which('cmake') and shutil.which('make'), 'CMake and Make required')
 class SharedBuildRegenTests(unittest.TestCase):
     def setUp(self):
-        self.scratch = tempfile.TemporaryDirectory(dir=ROOT)
+        self.scratch = tempfile.TemporaryDirectory(dir=ROOT, prefix='build shared fixture 日本語 ')
         self.addCleanup(self.scratch.cleanup)
         self.root = Path(self.scratch.name)
         self.core = self.root / 'core'
-        platform = 'macos' if sys.platform == 'darwin' else (
-            'windows' if sys.platform == 'win32' else 'linux')
-        self.shared = self.core / f'build-{platform}'
         shutil.copytree(ROOT / 'core/cmake', self.core / 'cmake')
         shutil.copytree(ROOT / 'core/resources', self.core / 'resources')
         (self.core / 'include').mkdir()
-        (self.core / 'tools').mkdir()
-        (self.core / 'tools/template.h').write_text('#define FIXTURE_VALUE 42\n', encoding="utf-8")
-        (self.core / 'core.cpp').write_text(
-            '#include "generated.h"\nint fixture() { return FIXTURE_VALUE; }\n', encoding="utf-8")
-        # A source-tree output with a tool dependency reproduces shader rules
-        # whose relative paths belong to the last app that configured the core.
+        (self.core / 'include/TrussC.h').write_text('#pragma once\n', encoding='utf-8')
+        (self.core / 'core.cpp').write_text('int fixture() { return FIXTURE_VALUE; }\n', encoding='utf-8')
         (self.core / 'CMakeLists.txt').write_text('''
 cmake_minimum_required(VERSION 3.20)
+include("${CMAKE_BINARY_DIR}/tc_app_settings.cmake" OPTIONAL)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_BINARY_DIR}/tc_app_settings.cmake")
 project(TrussC LANGUAGES C CXX)
-add_custom_command(OUTPUT "${CMAKE_CURRENT_SOURCE_DIR}/include/generated.h"
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-        "${CMAKE_CURRENT_SOURCE_DIR}/tools/template.h"
-        "${CMAKE_CURRENT_SOURCE_DIR}/include/generated.h"
-    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tools/template.h" VERBATIM)
-add_custom_target(TrussC_shaders_gen
-    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/include/generated.h")
 add_library(TrussC_shaders INTERFACE)
-add_dependencies(TrussC_shaders TrussC_shaders_gen)
-target_include_directories(TrussC_shaders INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include")
 add_library(TrussC STATIC core.cpp)
-add_library(tc::TrussC ALIAS TrussC)
+include("${TRUSSC_CORE_DIR}/core-local.cmake" OPTIONAL)
 target_link_libraries(TrussC PUBLIC TrussC_shaders)
-include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/use_addon.cmake")
-function(trussc_setup_icon target)
-endfunction()
-function(trussc_setup_manifest target)
-endfunction()
-''', encoding="utf-8")
-        self.apps = [self.root / 'addons/addon/nested/first', self.core / 'tests/second']
-        self.third_app = self.root / 'throwaway/third'
-        for app in [*self.apps, self.third_app]:
+target_compile_definitions(TrussC PRIVATE FIXTURE_VALUE=$<IF:$<BOOL:${TRUSSC_MCP_DEV}>,43,42>)
+target_include_directories(TrussC PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+export(TARGETS TrussC TrussC_shaders FILE "${CMAKE_BINARY_DIR}/TrussCCoreTargets.cmake")
+set(_tc_shader_headers "")
+configure_file(cmake/TrussCCoreConfig.cmake.in TrussCCoreConfig.cmake @ONLY)
+file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/CoreArtifacts-$<CONFIG>.cmake"
+    CONTENT "set(archive [==[$<TARGET_FILE:TrussC>]==])\\nset(headers)\\n")
+file(APPEND "${CMAKE_BINARY_DIR}/configure-calls" "configure\\n")
+''', encoding='utf-8')
+        self.apps = [self.root / 'nested/first', self.root / 'second']
+        for app in self.apps:
             (app / 'src').mkdir(parents=True)
-            (app / 'src/main.cpp').write_text(
-                '#include "generated.h"\nint fixture();\n'
-                'int main() { return fixture() == FIXTURE_VALUE ? 0 : 1; }\n', encoding="utf-8")
+            (app / 'src/main.cpp').write_text('int fixture();\nint main() { return fixture(); }\n', encoding='utf-8')
+            (app / 'src/guest.cpp').write_text('int guest_fixture() { return 42; }\n', encoding='utf-8')
             (app / 'CMakeLists.txt').write_text(f'''
 cmake_minimum_required(VERSION 3.20)
 project({app.name} LANGUAGES C CXX)
@@ -68,228 +54,219 @@ set(TRUSSC_DIR "{self.core.as_posix()}")
 include("${{TRUSSC_DIR}}/cmake/trussc_app.cmake")
 trussc_app()
 file(APPEND "${{CMAKE_BINARY_DIR}}/configure-calls" "configure\\n")
-''', encoding="utf-8")
+''', encoding='utf-8')
 
     def command(self, *args):
-        runner = run_build if str(args[0]) == "cmake" else subprocess.run
-        result = runner(list(map(str, args)), capture_output=True, text=True, timeout=30, encoding="utf-8")
+        result = run_build(list(map(str, args)), capture_output=True, text=True, timeout=60, echo=False)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return result.stdout
 
-    def configure(self, app, generator):
-        self.command('cmake', '-S', app, '-B', app / 'build', '-G', generator)
+    def configure(self, app, generator='Unix Makefiles', config='RelWithDebInfo', *settings):
+        self.command('cmake', '-S', app, '-B', app / 'build', '-G', generator,
+                     f'-DCMAKE_BUILD_TYPE={config}', *settings)
+        platform = 'macos' if sys.platform == 'darwin' else 'windows' if sys.platform == 'win32' else 'linux'
+        backend = 'metal' if platform == 'macos' else 'd3d11' if platform == 'windows' else 'glcore'
+        root = self.core / f'build-core/{platform}-{backend}-{generator.lower().replace(" ", "-")}'
+        return root if generator == 'Ninja Multi-Config' else root / config
 
-    def build(self, app):
-        self.command('cmake', '--build', app / 'build')
-        executable = app / 'bin' / app.name
+    def build(self, app, config='RelWithDebInfo'):
+        return self.command('cmake', '--build', app / 'build', '--config', config)
+
+    def objects(self, entry):
+        return {p: p.stat().st_mtime_ns for p in entry.rglob('*') if p.suffix in ('.o', '.obj')}
+
+    def count(self, directory):
+        return (directory / 'configure-calls').read_text(encoding='utf-8').count('configure\n')
+
+    def check_reuse(self, generator):
+        first, second = self.apps
+        entry = self.configure(first, generator)
+        self.build(first)
+        before = self.objects(entry)
+        self.assertTrue(before)
+        self.configure(second, generator)
+        self.build(second)
+        self.assertEqual(before, self.objects(entry), 'second app recompiled core')
+        core_count = self.count(entry)
+        app_objects = {app: self.objects(app / 'build') for app in self.apps}
+        for snapshot in app_objects.values():
+            self.assertTrue(snapshot)
+        settings_time = (entry / 'tc_app_settings.cmake').stat().st_mtime_ns
+        for app in (first, second, first):
+            count = self.count(app / 'build')
+            self.build(app)
+            self.assertEqual(self.count(app / 'build'), count)
+            self.assertEqual(self.count(entry), core_count)
+            self.assertEqual(self.objects(app / 'build'), app_objects[app])
+            self.assertEqual(before, self.objects(entry))
+            self.assertEqual((entry / 'tc_app_settings.cmake').stat().st_mtime_ns, settings_time)
+        # Same invocation must rebuild the archive and relink the executable.
+        (self.core / 'core.cpp').write_text('int fixture() { return 44; }\n', encoding='utf-8')
+        self.build(first)
+        exe = first / 'bin/first'
         if sys.platform == 'darwin':
-            executable = app / 'bin' / f'{app.name}.app' / 'Contents/MacOS' / app.name
-        self.command(executable)
+            exe = first / 'bin/first.app/Contents/MacOS/first'
+        self.assertEqual(subprocess.run([str(exe)]).returncode, 44)
 
-    def retry_build(self, app, target=None, expect_failure=False):
-        args = ['cmake', '--build', str(app / 'build')]
-        if target:
-            args += ['--target', target]
-        result = run_build(args, capture_output=True, text=True, timeout=30, encoding="utf-8")
-        output = result.stdout + result.stderr
-        self.assertNotIn('No rule to make target', output)
-        self.assertNotIn('No such file or directory', output)
-        self.assertNotIn('cd:', output)
-        if expect_failure:
-            self.assertNotEqual(result.returncode, 0, output)
-        if result.returncode:
-            diagnostic = (f'TrussC: core/{self.shared.name} was regenerated by another app; '
-                          'build again to reconfigure (#885)')
-            self.assertIn(diagnostic, [line.strip() for line in output.splitlines()])
-            self.assertEqual(output.count(f'TrussC: core/{self.shared.name}'), 1, output)
-            self.command(*args)
-        return result.returncode
+    def test_make_alternate_apps_and_same_build_relink(self):
+        self.check_reuse('Unix Makefiles')
 
-    def configure_count(self, app):
-        return (app / 'build/configure-calls').read_text(encoding="utf-8").count('configure\n')
+    @unittest.skipUnless(shutil.which('ninja'), 'Ninja required')
+    def test_ninja_alternate_apps_and_same_build_relink(self):
+        self.check_reuse('Ninja')
 
-    def test_make_switches_regenerate_without_recompiling_core(self):
-        self.check_serial_switches(self.apps)
+    @unittest.skipUnless(shutil.which('ninja'), 'Ninja required')
+    def test_multi_config_uses_one_tree(self):
+        app = self.apps[0]
+        entry = self.configure(app, 'Ninja Multi-Config')
+        for config in ('Debug', 'RelWithDebInfo'):
+            self.build(app, config)
+            self.assertTrue({p: t for p, t in self.objects(entry).items() if config in p.parts}, config)
+        before = self.objects(entry)
+        for config in ('Debug', 'RelWithDebInfo'):
+            self.build(app, config)
+            self.assertEqual(before, self.objects(entry))
 
-    def test_make_switches_regenerate_in_reverse_depth_order(self):
-        self.check_serial_switches(self.apps[::-1])
+    def test_make_config_switch_reuses_both_entries(self):
+        app = self.apps[0]
+        entries = {}
+        for config in ('Debug', 'RelWithDebInfo', 'Debug', 'RelWithDebInfo'):
+            entry = self.configure(app, config=config)
+            self.build(app, config)
+            self.assertTrue(self.objects(entry), config)
+            if config in entries:
+                self.assertEqual(entries[config], self.objects(entry))
+            entries[config] = self.objects(entry)
 
-    def test_deleted_last_owner_build_directory_regenerates(self):
+    def test_settings_restored_on_build_and_default_off(self):
         first, second = self.apps
-        for app in self.apps:
-            self.configure(app, 'Unix Makefiles')
-            self.build(app)
-        self.configure(self.third_app, 'Unix Makefiles')
-        stamp = self.shared / '.tc_configure_owner'
-        deleted_build = self.third_app / 'build'
-        self.assertEqual(stamp.read_text(encoding="utf-8"), str(deleted_build))
-        shutil.rmtree(deleted_build)
-        self.assertFalse(deleted_build.exists())
-
-        # B may recover immediately or emit the ownership hint once, then
-        # recover. A must then switch back without another failed build.
-        for app in (second, first):
-            count = self.configure_count(app)
-            result = self.retry_build(app)
-            if app == first:
-                self.assertEqual(result, 0, 'A failed after B recovered')
-            self.assertEqual(self.configure_count(app), count + 1)
-            self.assertEqual(stamp.read_text(encoding="utf-8"), str(app / 'build'))
-            self.build(app)
-            self.assertEqual(self.configure_count(app), count + 1)
-        self.assertFalse(deleted_build.exists())
-
-    def check_serial_switches(self, apps):
-        first, second = apps
-        shared = self.shared
-        stamp = shared / '.tc_configure_owner'
-        self.configure(first, 'Unix Makefiles')
+        entry = self.configure(first, 'Unix Makefiles', 'RelWithDebInfo', '-DTRUSSC_MCP_DEV=ON')
         self.build(first)
-        self.configure(second, 'Unix Makefiles')
+        self.configure(second)
         self.build(second)
-        core_object = shared / 'CMakeFiles/TrussC.dir/core.cpp.o'
-        before = core_object.stat().st_mtime_ns
-        for app in (first, second):
-            count = self.configure_count(app)
+        for app, expected in ((first, 43), (second, 42), (first, 43)):
             self.build(app)
-            self.assertEqual(self.configure_count(app), count + 1)
-            self.assertEqual(stamp.read_text(encoding="utf-8"), str(app / 'build'))
-            self.assertEqual(core_object.stat().st_mtime_ns, before)
-            same_count = self.configure_count(app)
-            same_mtime = stamp.stat().st_mtime_ns
-            self.build(app)
-            self.assertEqual(self.configure_count(app), same_count)
-            self.assertEqual(stamp.stat().st_mtime_ns, same_mtime)
+            exe = app / 'bin' / app.name
+            if sys.platform == 'darwin':
+                exe = app / 'bin' / f'{app.name}.app/Contents/MacOS' / app.name
+            self.assertEqual(subprocess.run([str(exe)]).returncode, expected)
+        self.assertIn('TRUSSC_MCP_DEV:STRING=ON', (entry / 'CMakeCache.txt').read_text())
 
-        count = self.configure_count(second)
-        previous_mtime = stamp.stat().st_mtime_ns
-        self.build(second)
-        self.assertEqual(self.configure_count(second), count)
-        self.assertEqual(stamp.stat().st_mtime_ns, previous_mtime)
-
-    def test_same_app_configure_does_not_rewrite_stamp(self):
-        app = self.apps[0]
-        self.configure(app, 'Unix Makefiles')
-        stamp = self.shared / '.tc_configure_owner'
-        self.assertEqual(stamp.read_text(encoding="utf-8"), str(app / 'build'))
-        # A known timestamp detects rewrites without relying on sleep duration
-        # or the filesystem clock having advanced between configure calls.
-        os.utime(stamp, ns=(1600000000000000000, 1600000000000000000))
-        previous_mtime = stamp.stat().st_mtime_ns
-        self.configure(app, 'Unix Makefiles')
-        self.assertEqual(stamp.stat().st_mtime_ns, previous_mtime)
-        self.build(app)
-        self.assertEqual(self.configure_count(app), 2)
-
-    def test_equal_timestamp_owner_change_fails_safely_then_regenerates(self):
+    @unittest.skipUnless(shutil.which('clang++') and shutil.which('clang'), 'Clang required')
+    def test_compiler_reset_reapplies_app_settings(self):
         first, second = self.apps
-        shared = self.shared
-        stamp = shared / '.tc_configure_owner'
-        self.configure(first, 'Unix Makefiles')
+        self.configure(first)
         self.build(first)
-        core_object = shared / 'CMakeFiles/TrussC.dir/core.cpp.o'
-        before = core_object.stat().st_mtime_ns
-        # Check direct core and shader builds as well as the default app graph.
-        for target in (None, 'TrussC', 'TrussC_shaders_gen'):
-            with self.subTest(target=target):
-                self.configure(second, 'Unix Makefiles')
-                self.build(second)
-                epoch = stamp.stat().st_mtime_ns
-                outputs = (first / 'build/Makefile',
-                           first / 'build/CMakeFiles/cmake.check_cache')
-                for path in (stamp, *outputs):
-                    os.utime(path, ns=(epoch, epoch))
-                count = self.configure_count(first)
-                # retry_build requires the one diagnostic, then a successful retry.
-                self.retry_build(first, target, expect_failure=True)
-                self.assertEqual(self.configure_count(first), count + 1)
-                self.assertEqual(stamp.read_text(encoding="utf-8"), str(first / 'build'))
-                self.build(first)
-                self.assertEqual(self.configure_count(first), count + 1)
-                self.assertEqual(core_object.stat().st_mtime_ns, before)
+        entry = self.configure(second, 'Unix Makefiles', 'RelWithDebInfo',
+                               f'-DCMAKE_C_COMPILER={shutil.which("clang")}',
+                               f'-DCMAKE_CXX_COMPILER={shutil.which("clang++")}',
+                               '-DTRUSSC_MCP_DEV=ON')
+        self.build(second)
+        cache = (entry / 'CMakeCache.txt').read_text()
+        self.assertIn('TRUSSC_MCP_DEV:STRING=ON', cache)
+        self.assertIn(f'CMAKE_CXX_COMPILER:STRING={shutil.which("clang++")}', cache)
+        self.assertIn('CMAKE_BUILD_TYPE:STRING=RelWithDebInfo', cache)
 
-    def test_content_mismatch_with_older_stamp_primes_next_reconfigure(self):
+    def test_settings_preserve_lists_brackets_and_literal_variables(self):
         app = self.apps[0]
-        self.configure(app, 'Unix Makefiles')
-        self.build(app)
-        stamp = self.shared / '.tc_configure_owner'
-        stamp.write_text(str(self.apps[1] / 'build'), encoding="utf-8")
-        os.utime(stamp, ns=(1600000000000000000, 1600000000000000000))
-        count = self.configure_count(app)
-        result = run_build(['cmake', '--build', str(app / 'build')],
-                                capture_output=True, text=True, timeout=30, encoding="utf-8")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertNotIn('No rule to make target', result.stdout + result.stderr)
-        self.assertIn('build again to reconfigure (#885)',
-                      ' '.join((result.stdout + result.stderr).split()))
-        self.assertEqual(self.configure_count(app), count)
-        for output in ('Makefile', 'CMakeFiles/cmake.check_cache'):
-            self.assertGreater(stamp.stat().st_mtime_ns,
-                               (app / 'build' / output).stat().st_mtime_ns)
-        self.build(app)
-        self.assertEqual(self.configure_count(app), count + 1)
-        self.build(app)
-        self.assertEqual(self.configure_count(app), count + 1)
+        entry = self.configure(app, 'Unix Makefiles', 'Custom',
+                               '-DCMAKE_CXX_FLAGS_CUSTOM=-DVALUE="a;b]=]c${literal}@TC_ROOT@"')
+        settings = (entry / 'tc_app_settings.cmake').read_text()
+        self.assertIn('a;b]=]c${literal}@TC_ROOT@', settings)
+        self.assertIn('[==[', settings)
 
-    def test_same_app_build_rerun_rebuild_cache_and_guest(self):
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'Linux hot reload fixture')
+    def test_hot_reload_toggle_keeps_core_objects_and_settings(self):
         app = self.apps[0]
-        self.configure(app, 'Unix Makefiles')
+        entry = self.configure(app)
         self.build(app)
-        cmakelists = app / 'CMakeLists.txt'
-        cmakelists.write_text(cmakelists.read_text(encoding="utf-8") + '\n# Trigger make reconfigure\n', encoding="utf-8")
-        # Exercise cmake --build -> make -> cmake --check-build-system.
-        self.build(app)
-        self.assertEqual(self.configure_count(app), 2)
-        self.command('make', '-C', app / 'build', 'rebuild_cache')
-        self.assertEqual(self.configure_count(app), 3)
-        self.build(app)
-        self.assertEqual(self.configure_count(app), 3)
-
-        (self.core / 'include/TrussC.h').write_text('#pragma once\n', encoding="utf-8")
-        for other in self.apps:
-            (other / 'src/guest.cpp').write_text(
-                '#define TC_HOT_RELOAD\nint guest_fixture() { return 42; }\n', encoding="utf-8")
-            self.configure(other, 'Unix Makefiles')
-            self.build(other)
-        for other in self.apps:
-            count = self.configure_count(other)
-            self.command('cmake', '--build', other / 'build', '--target', 'guest')
-            self.assertEqual(self.configure_count(other), count + 1)
-            cmakelists = other / 'CMakeLists.txt'
-            cmakelists.write_text(cmakelists.read_text(encoding="utf-8") + '\n# Guest reconfigure\n', encoding="utf-8")
-            self.command('cmake', '--build', other / 'build', '--target', 'guest')
-            self.assertEqual(self.configure_count(other), count + 2)
-            self.command('cmake', '--build', other / 'build', '--target', 'guest')
-            self.assertEqual(self.configure_count(other), count + 2)
-
-    def test_oversized_owner_is_replaced_during_configure_and_build(self):
-        app = self.apps[0]
-        self.configure(app, 'Unix Makefiles')
-        self.build(app)
-        stamp = self.shared / '.tc_configure_owner'
-        # A valid prefix plus excess bytes must not pass an owner comparison.
-        oversized = str(app / 'build') + 'x' * 8192
-        stamp.write_text(oversized, encoding="utf-8")
-        self.configure(app, 'Unix Makefiles')
-        self.assertEqual(stamp.read_text(encoding="utf-8"), str(app / 'build'))
-        stamp.write_text(oversized, encoding="utf-8")
-        epoch = (app / 'build/Makefile').stat().st_mtime_ns
-        for path in (stamp, app / 'build/CMakeFiles/cmake.check_cache'):
-            os.utime(path, ns=(epoch, epoch))
-        self.retry_build(app, expect_failure=True)
-        self.assertEqual(stamp.read_text(encoding="utf-8"), str(app / 'build'))
-        self.build(app)
-
-    @unittest.skipUnless(shutil.which('ninja'), 'requires Ninja')
-    def test_ninja_keeps_per_app_core_without_owner_stamp(self):
-        for app in self.apps:
-            self.configure(app, 'Ninja')
+        before = self.objects(entry)
+        self.assertTrue(before)
+        settings = (entry / 'tc_app_settings.cmake').read_bytes()
+        for hot in ('ON', 'OFF', 'ON'):
+            (app / 'src/guest.cpp').write_text(
+                ('#define TC_HOT_RELOAD\n' if hot == 'ON' else '') + 'int guest_fixture() { return 42; }\n')
+            self.configure(app)
             self.build(app)
-            self.assertTrue((app / 'build/trussc').is_dir())
-            self.assertFalse((app / 'build/trussc/.tc_configure_owner').exists())
-        for app in self.apps:
-            self.build(app)
-            self.assertEqual(self.configure_count(app), 1)
-        self.assertFalse(self.shared.exists())
+            self.assertEqual(before, self.objects(entry))
+            self.assertEqual(settings, (entry / 'tc_app_settings.cmake').read_bytes())
+
+    def test_compile_properties_and_unset_state(self):
+        first, second = self.apps
+        entry = self.configure(first, 'Unix Makefiles', 'RelWithDebInfo',
+                               '-DCMAKE_POSITION_INDEPENDENT_CODE=ON',
+                               '-DCMAKE_CXX_EXTENSIONS=OFF', '-DCMAKE_C_EXTENSIONS=OFF',
+                               '-DCMAKE_CXX_STANDARD=23', '-DCMAKE_C_STANDARD=11',
+                               '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON',
+                               '-DCMAKE_CXX_VISIBILITY_PRESET=hidden',
+                               '-DCMAKE_VISIBILITY_INLINES_HIDDEN=ON')
+        flags = (entry / 'CMakeFiles/TrussC.dir/flags.make').read_text()
+        for flag in ('-fPIC', '-std=c++23', '-fvisibility=hidden', '-fvisibility-inlines-hidden'):
+            self.assertIn(flag, flags)
+        self.assertTrue((entry / 'compile_commands.json').is_file())
+        self.configure(second)
+        settings = (entry / 'tc_app_settings.cmake').read_text()
+        for name in ('POSITION_INDEPENDENT_CODE', 'CXX_EXTENSIONS', 'C_EXTENSIONS', 'C_STANDARD'):
+            self.assertIn(f'unset(CMAKE_{name} CACHE)', settings)
+        flags = (entry / 'CMakeFiles/TrussC.dir/flags.make').read_text()
+        self.assertNotIn('-fPIC', flags)
+        self.assertNotIn('-std=c++23', flags)
+
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'Linux pinned Make probe')
+    def test_pinned_make_without_make_on_path(self):
+        app = self.apps[0]
+        path = self.root / 'path'
+        path.mkdir()
+        for name in ('sh', 'uname', 'c++', 'cc', 'gcc', 'g++', 'as', 'ld', 'ar', 'ranlib'):
+            binary = shutil.which(name)
+            if binary:
+                (path / name).symlink_to(binary)
+        self.command('env', '-u', 'CMAKE_C_COMPILER_LAUNCHER', '-u', 'CMAKE_CXX_COMPILER_LAUNCHER', f'PATH={path}', shutil.which('cmake'), '-S', app,
+                     '-B', app / 'build', '-G', 'Unix Makefiles',
+                     f'-DCMAKE_MAKE_PROGRAM={shutil.which("make")}',
+                     '-DCMAKE_BUILD_TYPE=RelWithDebInfo')
+        entries = list((self.core / 'build-core').rglob('tc_app_settings.cmake'))
+        self.assertEqual(len(entries), 1)
+        self.assertIn(shutil.which('make'), entries[0].read_text())
+
+    def test_private_hook_survives_trusscli_update(self):
+        app = self.apps[0]
+        hook = 'target_compile_definitions(TrussC PRIVATE PRIVATE_HOOK)\n'
+        (app / 'core-local.cmake.in').write_text(hook)
+        self.command(ROOT / 'tools/bin/trusscli', 'update', '-p', app,
+                     '--tc-root', ROOT, '--ide', 'cmake')
+        self.command('cmake', '-S', app, '-B', app / 'build',
+                     '-G', 'Unix Makefiles', f'-DTRUSSC_DIR={self.core}',
+                     '-DCMAKE_BUILD_TYPE=RelWithDebInfo')
+        entry = app / 'build/test-core/RelWithDebInfo'
+        self.assertIn('PRIVATE_HOOK', (entry / 'CMakeFiles/TrussC.dir/flags.make').read_text())
+        self.assertEqual((entry.parent / 'core-local.cmake').read_text(), hook)
+
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'POSIX fake Make')
+    def test_nested_parallel_budget(self):
+        import json
+        fake = self.root / 'fake-make'
+        output = self.root / 'make.json'
+        fake.write_text(f'#!{sys.executable}\nimport json,os,sys\nfrom pathlib import Path\nPath({str(output)!r}).write_text(json.dumps([sys.argv,os.environ.get("MAKEFLAGS")]))\n')
+        fake.chmod(0o755)
+        entry = self.root / 'entry'
+        entry.mkdir()
+        (entry / 'CMakeCache.txt').write_text(f'CMAKE_GENERATOR:INTERNAL=Unix Makefiles\nCMAKE_MAKE_PROGRAM:FILEPATH={fake}\nCMAKE_PROJECT_NAME:STATIC=fixture\n')
+        settings = self.root / 'settings.cmake'
+        settings.write_text('')
+        request = self.root / 'request.cmake'
+        request.write_text(f'set(root "{self.root}")\nset(entry "{entry}")\nset(settings "{settings}")\n')
+        for flags, level, expected in (('-j2 --jobserver-auth=3,4', '8', '-j2'),
+                                       ('--jobs=3', '', '-j3'), ('', '2', '-j2'), ('', '', None)):
+            self.command('env', f'MAKEFLAGS={flags}', f'CMAKE_BUILD_PARALLEL_LEVEL={level}',
+                         'cmake', f'-Drequest={request}', '-Dmode=build', '-Dconfig=Debug',
+                         '-P', ROOT / 'core/cmake/tc_build_core.cmake')
+            argv, inherited = json.loads(output.read_text())
+            self.assertIsNone(inherited)
+            if expected:
+                self.assertIn(expected, argv)
+            else:
+                self.assertFalse(any(arg.startswith('-j') for arg in argv), argv)
 
 
 if __name__ == '__main__':

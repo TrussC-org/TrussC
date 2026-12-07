@@ -57,7 +57,7 @@ else:
     shutil.copyfile(args[0], args[3])
 ''', encoding='utf-8')
             script.chmod(0o755)
-        core = (ROOT / 'core/CMakeLists.txt').read_text(encoding='utf-8')
+        core = (ROOT / 'core/cmake/trussc_app_helpers.cmake').read_text(encoding='utf-8')
         functions = core[core.index('function(trussc_setup_icon '):core.index('# trussc_setup_manifest(')]
         # Redirect only the fixed macOS installation root to our local fixtures.
         functions = functions.replace('/Applications/', self.applications.as_posix() + '/')

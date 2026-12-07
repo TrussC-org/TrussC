@@ -1347,18 +1347,15 @@ def main():
         print("")
 
     if args.clean:
-        trussc_dir = os.path.join(ROOT_DIR, "core")
         if args.verbose:
-            Colors.print("Cleaning TrussC shared build...", Colors.YELLOW)
-        if not args.web_only:
-            shared_build = os.path.join(trussc_dir, platform_info["build_dir"])
-            if os.path.exists(shared_build):
-                shutil.rmtree(shared_build)
-        
+            Colors.print("Cleaning TrussC shared builds (stop other builds first)...", Colors.YELLOW)
+        platforms = [] if args.web_only else [platform_info["os"]]
         if args.web:
-            web_build = os.path.join(trussc_dir, "build-web")
-            if os.path.exists(web_build):
-                shutil.rmtree(web_build)
+            platforms.append("web")
+        for core_platform in platforms:
+            for shared_build in (Path(ROOT_DIR) / "core/build-core").glob(core_platform + "-*"):
+                if shared_build.is_dir():
+                    shutil.rmtree(shared_build)
 
     success_count = 0
     failed_count = 0

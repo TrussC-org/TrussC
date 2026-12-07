@@ -130,6 +130,24 @@ class CoreTestRunnerTests(unittest.TestCase):
                 self.assertEqual("-DCMAKE_EXPORT_COMPILE_COMMANDS=ON" in commands.call_args_list[1].args[0],
                                  system == "linux" and name == "allCoreTests")
 
+    def test_project_update_keeps_generated_recipe(self):
+        project = Path(self.project("privateCore", own=True))
+        recipe = 'set(TRUSSC_CORE_DIR "${CMAKE_CURRENT_BINARY_DIR}/test-core")\n'
+        (project / "CMakeLists.txt.in").write_text(recipe)
+
+        def command(args, **kwargs):
+            if args[0] == "pg":
+                (project / "CMakeLists.txt").write_text("# generated project\n")
+            elif args[:2] == ["cmake", "-S"]:
+                self.assertEqual((project / "CMakeLists.txt").read_text(), "# generated project\n")
+            return True
+
+        with patch.object(runner, "run_command", side_effect=command), \
+                patch.object(runner, "update_target_flags", return_value=[]), \
+                patch.object(runner, "find_test_binary", return_value="fake"):
+            self.assertEqual(runner.build_test_project(str(project), "pg", self.platform,
+                                                       self.options), ("fake", None))
+
     def test_registered_daily_test_skips_pr_and_runs_daily(self):
         regular = self.project("regular")
         daily = self.project("daily", daily=True)

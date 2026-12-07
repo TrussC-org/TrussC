@@ -1,0 +1,41 @@
+# The only writer of a shared core entry. Manual builds should use this runner too.
+include("${request}")
+file(MAKE_DIRECTORY "${root}" "${entry}")
+message(STATUS "[TrussC core] Waiting for ${root}/core.lock")
+# Bound (core writer wait): 600 s allows a cold build; timeout fails this invocation without entering the entry.
+file(LOCK "${root}/core.lock" GUARD PROCESS TIMEOUT 600)
+message(STATUS "[TrussC core] Acquired ${root}/core.lock")
+function(tc_run)
+    execute_process(COMMAND ${ARGV} RESULT_VARIABLE rc)
+    if(NOT "${rc}" STREQUAL "0")
+        message(FATAL_ERROR "TrussC core command failed (${rc}): ${ARGV}")
+    endif()
+endfunction()
+tc_run("${CMAKE_COMMAND}" -E copy_if_different "${settings}" "${entry}/tc_app_settings.cmake")
+if(mode STREQUAL "configure" OR NOT EXISTS "${entry}/CMakeCache.txt")
+    tc_run("${CMAKE_COMMAND}" -S "${core}" -B "${entry}"
+        -C "${entry}/tc_app_settings.cmake" ${generator_args} "-DTRUSSC_CORE_DIR:PATH=${root}")
+endif()
+if(mode STREQUAL "build")
+    set(native_args)
+    if(ios_xcode)
+        set(sdk "$ENV{PLATFORM_NAME}")
+        if(NOT sdk MATCHES "^(iphoneos|iphonesimulator)$")
+            message(FATAL_ERROR "Missing/unsupported invoking Xcode SDK: ${sdk}")
+        endif()
+        set(native_args -- -sdk "${sdk}")
+    endif()
+    # Make carries outer --parallel/-j in MAKEFLAGS; it takes precedence over
+    # the environment default. Never pass its closed jobserver descriptors.
+    set(jobs "$ENV{CMAKE_BUILD_PARALLEL_LEVEL}")
+    if("$ENV{MAKEFLAGS}" MATCHES "(^|[ ])(-j[ ]*|--jobs[= ]|--parallel[= ])([0-9]+)($|[ ])")
+        set(jobs "${CMAKE_MATCH_3}")
+    endif()
+    set(parallel_args)
+    if(jobs MATCHES "^[1-9][0-9]*$")
+        set(parallel_args --parallel "${jobs}")
+    endif()
+    # Use the resolved budget explicitly; an empty parallel-level environment
+    # value would otherwise request unlimited Make jobs instead of its default.
+    tc_run("${CMAKE_COMMAND}" -E env --unset=MAKEFLAGS --unset=CMAKE_BUILD_PARALLEL_LEVEL "${CMAKE_COMMAND}" --build "${entry}" --config "${config}" --target TrussC ${parallel_args} ${native_args})
+endif()
