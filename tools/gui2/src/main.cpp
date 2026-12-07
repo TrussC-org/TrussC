@@ -514,6 +514,7 @@ class HubApp : public App {
     std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>>(true);
     Clock::time_point loadStarted{};
     bool openingShown = false;
+    bool folderShift = false; // Shift as the Open folder button last showed it.
     bool loadingProject() const { return projectLoad.valid(); }
     // Off the UI thread, so a slow editor CLI does not stall the Hub. The result is
     // reported from update(). terminal: CMakeOnly opens a terminal instead of the folder.
@@ -1407,7 +1408,11 @@ class HubApp : public App {
             inMonitor ? &theme().palette.tintSky : &theme().palette.tintLilac);
         if (inMonitor || (operation.valid() && !inlineOperation)) monitorSummary();
         const bool shift = ImGui::GetIO().KeyShift;
-        const char* folderLabel = shift ? "hub.open_terminal" : "hub.open_folder";
+        // The label (and so the ImGui ID) changes with Shift. Hold it while the mouse button is down, so
+        // a Shift+click whose Shift lands in the same frame as the press still hits this button; the
+        // action reads Shift at the click itself.
+        if (!ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsMouseReleased(ImGuiMouseButton_Left)) folderShift = shift;
+        const char* folderLabel = folderShift ? "hub.open_terminal" : "hub.open_folder";
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6, theme().shape.itemSpacing.y));
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .9f);
         const float mcpWidth = ImGui::CalcTextSize(text("hub.mcp")).x + ImGui::GetTextLineHeight() + ImGui::GetStyle().ItemInnerSpacing.x;
