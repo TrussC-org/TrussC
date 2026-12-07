@@ -2601,7 +2601,8 @@ class HubApp : public App {
         }
         if (toggleHealth) {
             if (operation.valid()) healthManualDuringRun = true;
-            healthOpen = !healthShown;
+            if (!healthShown) healthOpen = false; // Collapsed for lack of a sample: a click opens it.
+            healthOpen = !healthOpen;
         }
         const ImVec2 chevron(header.x + headerWidth - 7, rowY + headerHeight * .5f - 2);
         auto* draw = ImGui::GetWindowDrawList();
