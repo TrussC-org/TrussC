@@ -4,6 +4,7 @@
 #include "ProcessCapture.h"
 #include "GeneratedFile.h"
 #include "PromptInput.h"
+#include "SystemTar.h"
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <chrono>
@@ -305,8 +306,11 @@ static auto encode = [](const std::string& text) {
 };
 
 static void extractArchive(const fs::path& archive, const fs::path& tree) {
-    auto names = archiveCommand({"tar", "-P", "-tzf", archive.string()});
-    auto details = archiveCommand({"tar", "-P", "--numeric-owner", "-tvzf", archive.string()});
+    const auto tar = trusscliArchive::tarExecutable();
+    // Preserve absolute member names in both listings so safePath can reject
+    // them. Do not pass -P when extracting the validated relative paths.
+    auto names = archiveCommand({tar, "-P", "-tzf", archive.string()});
+    auto details = archiveCommand({tar, "-P", "--numeric-owner", "-tvzf", archive.string()});
     if (names.first != 0 || details.first != 0) {
         throw std::runtime_error("cannot read TrussC archive: " + names.second + details.second);
     }
@@ -372,7 +376,7 @@ static void extractArchive(const fs::path& archive, const fs::path& tree) {
         }
     }
     if (top.empty() || std::getline(detailLines, detail)) throw std::runtime_error("invalid TrussC archive listing");
-    auto extracted = archiveCommand({"tar", "-xzf", archive.string(), "--strip-components=1", "-C", tree.string()});
+    auto extracted = archiveCommand({tar, "-xzf", archive.string(), "--strip-components=1", "-C", tree.string()});
     if (extracted.first != 0) throw std::runtime_error("TrussC archive extraction failed: " + extracted.second);
 }
 
