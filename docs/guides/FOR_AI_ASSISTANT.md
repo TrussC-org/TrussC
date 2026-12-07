@@ -1581,7 +1581,7 @@ int main() {
 
 - Fbo mipmaps cost extra GPU passes at every `end()`. Leave them off (the default) unless the Fbo is drawn much smaller than its size: `fbo.allocate(1920, 1080);` (`Fbo::allocate`).
 - Input feels late on Windows: `settings.setMaxFrameLatency(1);` gives the lowest input latency on D3D11, at the cost of less CPU/GPU overlap (`WindowSettings::setMaxFrameLatency`).
-- Video decoding speed depends on the codec and the OS; see "Which video formats play fast on each OS?" in this section.
+- Video decoding speed depends on the codec and the OS; see "Video plays slowly? Formats that play fast on each OS" in this section.
 
 ### How do I reduce memory use? (fonts, sound, video, buffers)
 
@@ -1687,9 +1687,9 @@ void tcApp::update() {
 }
 ```
 
-### Which video formats play fast on each OS? (hardware decoding, HAP)
+### Video plays slowly? Formats that play fast on each OS (hardware decoding, HAP)
 
-`VideoPlayer` uses each OS's own video system, so decoding speed depends on the OS and the codec more than on TrussC.
+When a video plays slowly or stutters, check the codec first. `VideoPlayer` uses each OS's own video system, so decoding speed depends on the OS and the codec more than on TrussC.
 
 - macOS and iOS use AVFoundation, Windows uses Media Foundation, and Web uses the browser's video element. They choose hardware decoding on their own.
 - Linux uses FFmpeg. `setUseHwAccel` (on by default) tries CUDA, VAAPI, VDPAU, V4L2M2M and DRM in order and falls back to software decoding.
@@ -1807,7 +1807,7 @@ Because TrussC ships as full source, including its sokol fork, **you can optimiz
 
 ### How low-end can it run? (Raspberry Pi, phones, battery)
 
-Graphics apps need OpenGL ES 3.0 or newer, so on Raspberry Pi that means a Pi 4 or Pi 5; both are regular test devices. Older VideoCore IV boards such as the Pi Zero and Pi 3 only offer OpenGL ES 2.0, so they cannot run graphics apps; a headless app (`runHeadlessApp`) needs no GPU and still runs there. Video on Raspberry Pi is covered in "Which video formats play fast on each OS?" in this section.
+Graphics apps need OpenGL ES 3.0 or newer, so on Raspberry Pi that means a Pi 4 or Pi 5; both are regular test devices. Older VideoCore IV boards such as the Pi Zero and Pi 3 only offer OpenGL ES 2.0, so they cannot run graphics apps; a headless app (`runHeadlessApp`) needs no GPU and still runs there. Video on Raspberry Pi is covered in "Video plays slowly? Formats that play fast on each OS" in this section.
 
 Field experience from the TrussC authors, not measured guarantees:
 - The TrussC Project Generator (the trusscli GUI) runs event-driven and barely uses battery when left open.
