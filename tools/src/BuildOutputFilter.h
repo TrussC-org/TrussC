@@ -109,7 +109,7 @@ private:
     Diagnostics diag_;
     Failure failure_;
     std::string firstError_, firstErrorLocation_;
-    static std::string preferredFailureExcerpt(const std::string& output);
+    static std::string preferredFailureExcerpt(const std::string& output, int exitCode);
     std::string failureOutput_; // Original visible output when no compiler diagnostic exists.
 };
 

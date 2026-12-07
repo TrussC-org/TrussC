@@ -84,6 +84,20 @@ class FilterTests(unittest.TestCase):
         self.assertIn(error, report)
         self.assertLess(len(report), 66 * 1024)
 
+    def test_killed_build_without_error_shows_tail_not_leading_notes(self):
+        events = Path(self.scratch) / "events.txt"
+        notes = "note: parameter passing for argument of type 'std::pair<float, float>' changed in GCC 10.1\n"
+        source = (notes * 20 + "[50/60] Building CXX object a.cpp.o\n"
+                  "ld: warning: something harmless\n" + "\n" + "Terminated\n")
+        self.screen(source, "--exit", "-1", "--events", str(events))
+        report = events.read_text(encoding="utf-8")
+        self.assertIn("Build was stopped (killed or out of memory).", report)
+        self.assertIn("Terminated", report)
+        # The excerpt is the stop line plus the output's tail, so the real cause at the end is in it.
+        self.assertIn("Terminated", report.split("Build was stopped (killed or out of memory).", 1)[1])
+        self.screen(source, "--exit", "1", "--events", str(events))
+        self.assertNotIn("Build was stopped", events.read_text(encoding="utf-8"))
+
     def test_structured_xcode_unknown_total_and_msvc_location(self):
         events = Path(self.scratch) / "events.txt"
         source = ("CompileC /b/a.o /s/a.cpp normal arm64 c++ com.apple.compilers.llvm.clang.1_0.compiler\n"
