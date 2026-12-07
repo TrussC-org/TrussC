@@ -20,6 +20,7 @@ struct ProfileReportOptions {
     int depth = 4;          // tree depth shown (1 = roots only)
     int width = 80;         // columns
     size_t maxSiblings = 8; // more siblings fold into "... N more"
+    size_t maxThreads = 5;  // thread rows besides Main; the rest fold into "+N more threads"; 0 = all
     bool styled = false;    // SGR bold/dim; off when piped or NO_COLOR
 };
 struct ProfileReportInput {
@@ -39,4 +40,6 @@ std::vector<std::string> renderProfileThreads(const ProfileReportInput& input, c
 // Resolves --thread <id|label> against the profile's thread list: an exact id, else the unique
 // label prefix (case-insensitive). Empty when nothing or more than one thread matches.
 std::string resolveProfileThread(const ProfileView& profile, const std::string& query, std::string* error = nullptr);
+// "llvmpipe-3" -> "llvmpipe": numbered pool members share one thread row.
+std::string threadPoolLabel(const std::string& label);
 }

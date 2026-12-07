@@ -169,7 +169,7 @@ vector<ThreadGroup> threadGroups(const ProfileView& profile, optional<double> ma
     vector<ThreadGroup> groups;
     for (const auto& thread : profile.threads) {
         if (thread.samples <= 0 && thread.cpuSeconds.value_or(0) <= 0) continue;
-        const auto label = profileThreadLabel(thread);
+        const auto label = threadPoolLabel(profileThreadLabel(thread));
         auto it = find_if(groups.begin(), groups.end(), [&](const ThreadGroup& group) { return !thread.main && !group.main && group.label == label; });
         if (it == groups.end()) { groups.push_back({label, thread.main}); it = prev(groups.end()); }
         ++it->members;
@@ -192,6 +192,14 @@ double callTreeIdle(const vector<ProfileRow>& tree) {
 }
 } // namespace
 
+string threadPoolLabel(const string& label) {
+    // A trailing "-<digits>" (llvmpipe-3, worker-12) is a pool index; "#4" ids and lone names stay.
+    const auto dash = label.find_last_of('-');
+    if (dash == string::npos || dash == 0 || dash + 1 >= label.size()) return label;
+    for (size_t i = dash + 1; i < label.size(); ++i) if (!isdigit(static_cast<unsigned char>(label[i]))) return label;
+    return label.substr(0, dash);
+}
+
 std::string resolveProfileThread(const ProfileView& profile, const string& query, string* error) {
     if (error) error->clear();
     for (const auto& thread : profile.threads) if (thread.id == query) return thread.id;
@@ -201,6 +209,7 @@ std::string resolveProfileThread(const ProfileView& profile, const string& query
     for (const auto& thread : profile.threads) {
         if (thread.main) continue;
         if (lower(profileThreadLabel(thread)).rfind(needle, 0) == 0) matches.push_back(&thread);
+        else if (lower(threadPoolLabel(profileThreadLabel(thread))) == needle) matches.push_back(&thread);
     }
     if (matches.size() == 1) return matches.front()->id;
     if (error) {
@@ -228,16 +237,21 @@ vector<string> renderProfileThreads(const ProfileReportInput& input, const Profi
     if (groups.empty()) return out;
     auto share = [&](double samples) { return number(profilePercent(samples, basis), "%.1f%%"); };
     out.push_back(style.bold(fit("THREADS", static_cast<size_t>(options.width) - 16) + right("CPU of one core", 16)));
-    size_t quiet = 0;
+    size_t quiet = 0, shown = 0, more = 0;
+    double moreSamples = 0;
     for (const auto& group : groups) {
         const auto percent = profilePercent(group.samples, basis);
         if (!group.main && (!percent || *percent < 1.0)) { quiet += group.members; continue; }
+        // A terminal has no scrollbar: the loudest rows, then one line for the rest.
+        if (!group.main && options.maxThreads && shown >= options.maxThreads) { more += group.members; moreSamples += group.samples; continue; }
+        if (!group.main) ++shown;
         string label = group.label + (group.members > 1 ? " x" + to_string(group.members) : "");
         string line = fit(label, static_cast<size_t>(options.width) - 8) + right(share(group.samples), 8);
         if (group.exited) line += "   " + to_string(group.exited) + " exited";
         const bool gone = !group.main && group.exited == group.members;
         out.push_back(gone ? style.dim(line) : line);
     }
+    if (more) out.push_back(style.dim(fit("+" + to_string(more) + " more threads", static_cast<size_t>(options.width) - 8) + right(share(moreSamples), 8)));
     if (quiet) out.push_back(style.dim("+" + to_string(quiet) + " quiet threads"));
     // The whole app as a share of one core: OS CPU time when every thread has it, else the rows' sums.
     bool measured = !profile.threads.empty();
@@ -305,7 +319,7 @@ vector<string> renderProfileReport(const ProfileReportInput& input, const Profil
 
     if (options.view == ProfileReportView::Callstack) {
         out.push_back(style.bold(tableHeader(string("CALLSTACK  ") + (options.allCode ? "all" : "my code"), options.width)));
-        if (!view.hasCallTree) out.push_back(style.dim("(call tree needs a newer TrussC)"));
+        if (!view.hasCallTree) out.push_back(style.dim(view.samples.value_or(0) > 0 ? "(call tree needs a newer TrussC)" : "(collecting ...)"));
         else if (rows.empty()) {
             // Other threads often show CPU time (OS-measured) without a single stack sample: short bursts between sleeps.
             string empty = options.allCode ? "(no stack samples on this thread in the window)" : "(none of your code was sampled; --all shows the rest)";

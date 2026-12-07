@@ -672,8 +672,14 @@ Result run(const RunInput& input, const LogCallback& callback, CancelHandle* can
                             // so `trusscli profile` can attach without typing a port.
                             mcpInfo = runMcpInfoPath(projectPath);
                             options.spawned = [mcpInfo, port, token, projectName](int64_t pid) {
+                                // The configured type from the build folder's cache (the remembered type may be implicit).
+                                string buildType;
+                                ifstream cache(mcpInfo.parent_path() / "CMakeCache.txt");
+                                for (string line; getline(cache, line);) {
+                                    if (line.rfind("CMAKE_BUILD_TYPE:", 0) == 0 && line.find('=') != string::npos) buildType = line.substr(line.find('=') + 1);
+                                }
                                 ofstream out(mcpInfo, ios::binary | ios::trunc);
-                                out << nlohmann::json{{"pid", pid}, {"port", port}, {"token", token}, {"name", projectName}}.dump() << "\n";
+                                out << nlohmann::json{{"pid", pid}, {"port", port}, {"token", token}, {"name", projectName}, {"buildType", buildType}}.dump() << "\n";
                             };
                         }
                         if (port > 0) {
