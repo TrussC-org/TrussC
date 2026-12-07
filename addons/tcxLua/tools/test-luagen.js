@@ -17,6 +17,16 @@ const data = {
         platforms: ['windows'], signatures: [{ ret: 'Derived', args: [] },
             { ret: 'Derived', args: [{ type: 'const Derived &', isRef: true, isConst: true }] }] },
     'Derived::onLoad': { kind: 'field', name: 'onLoad', owner: 'Derived', type: 'Event<LoadResult>' },
+    'Derived::buffer': { kind: 'method', name: 'buffer', owner: 'Derived', signatures: [
+        { ret: 'size_t', args: [{ type: 'float *', isPointer: true }, { type: 'size_t' }] },
+        { ret: 'size_t', args: [{ type: 'std::span<float>' }] },
+        { ret: 'size_t', tmpl: true, args: [{ type: 'R &&' }] },
+    ] },
+    buffer: { kind: 'func', name: 'buffer', signatures: [
+        { ret: 'size_t', args: [{ type: 'float *', isPointer: true }, { type: 'size_t' }] },
+        { ret: 'size_t', args: [{ type: 'std::span<float>' }] },
+        { ret: 'size_t', tmpl: true, args: [{ type: 'R &&' }] },
+    ] },
     Base: { id: 'Base', kind: 'type', name: 'Base' },
     'Base::Result': { id: 'Base::Result', kind: 'type', name: 'Result', owner: 'Base' },
     'Derived::Result': { id: 'Derived::Result', kind: 'type', name: 'Result', owner: 'Derived', declaredIn: 'Base' },
@@ -58,6 +68,8 @@ assert.doesNotMatch(types, /DerivedResult|new_usertype<[^>]*Derived::Result>/);
 assert.doesNotMatch(types, /registry\(\)|registered\.as|\(\*lua\)\["Derived"\] = t;/);
 assert.match(types, /t\["onLoad"\] = tcx_lua_detail::eventProperty<trussc::Derived>\(&trussc::Derived::onLoad\);/);
 const funcs = generate('luagen/luagen.js');
+assert.doesNotMatch(types, /t\["buffer"\]/);
+assert.doesNotMatch(funcs, /set_function\("buffer"/);
 for (const generated of [types, funcs]) {
     assert.match(generated, /#ifdef _MSC_VER\n#pragma warning\(push\)\n#pragma warning\(disable: 4996\)\n#else/);
     assert.match(generated, /#ifdef _MSC_VER\n#pragma warning\(pop\)\n#else/);
