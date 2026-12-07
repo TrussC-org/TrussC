@@ -24,7 +24,9 @@ static void cover_animation() {
 
 static void cover_audioengine() {
     (void)getAudioAnalysisBuffer(af::val<float *>(), af::val<size_t>());
+    (void)getAudioAnalysisBuffer(af::val<std::span<float>>());
     (void)getMicAnalysisBuffer(af::val<float *>(), af::val<size_t>());
+    (void)getMicAnalysisBuffer(af::val<std::span<float>>());
     (void)getMicInput();
     (void)initAudio();
     (void)shutdownAudio();
@@ -1014,6 +1016,7 @@ struct Cover_AudioEngine : af::Scope<AudioEngine> {
         (void)af::val<AudioEngine>().audioOut;
         (void)af::val<AudioEngine>().close();
         (void)af::val<AudioEngine>().getAnalysisBuffer(af::val<float *>(), af::val<size_t>());
+        (void)af::val<AudioEngine>().getAnalysisBuffer(af::val<std::span<float>>());
         (void)af::val<const AudioEngine>().getBufferSize();
         (void)af::val<const AudioEngine>().getChannels();
         (void)af::val<AudioEngine>().getInstance();
@@ -2434,6 +2437,7 @@ struct Cover_MicInput : af::Scope<MicInput> {
         (void)MicInput();
         (void)af::val<MicInput>().close();
         (void)af::val<MicInput>().getBuffer(af::val<float *>(), af::val<size_t>());
+        (void)af::val<MicInput>().getBuffer(af::val<std::span<float>>());
         (void)af::val<const MicInput>().getDeviceName();
         (void)af::val<const MicInput>().getSampleRate();
         (void)af::val<const MicInput>().isConnected();
@@ -3953,17 +3957,22 @@ struct Cover_SoundBuffer : af::Scope<SoundBuffer> {
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS)
         (void)af::val<SoundBuffer>().loadAacFromMemory(af::val<const void *>(), af::val<size_t>());
+        (void)af::val<SoundBuffer>().loadAacFromMemory(af::val<std::span<const uint8_t>>());
 #endif
         (void)af::val<SoundBuffer>().loadAsync(af::val<const fs::path>());
         (void)af::val<SoundBuffer>().loadFlac(af::val<const fs::path>());
         (void)af::val<SoundBuffer>().loadFlacFromMemory(af::val<const void *>(), af::val<size_t>());
+        (void)af::val<SoundBuffer>().loadFlacFromMemory(af::val<std::span<const uint8_t>>());
         (void)af::val<SoundBuffer>().loadMp3(af::val<const fs::path>());
         (void)af::val<SoundBuffer>().loadMp3FromMemory(af::val<const void *>(), af::val<size_t>());
+        (void)af::val<SoundBuffer>().loadMp3FromMemory(af::val<std::span<const uint8_t>>());
         (void)af::val<SoundBuffer>().loadOgg(af::val<const fs::path>());
         (void)af::val<SoundBuffer>().loadOggFromMemory(af::val<const void *>(), af::val<size_t>());
+        (void)af::val<SoundBuffer>().loadOggFromMemory(af::val<std::span<const uint8_t>>());
         (void)af::val<SoundBuffer>().loadPcmFromMemory(af::val<const void *>(), af::val<size_t>(), af::val<int>(), af::val<int>(), af::val<int>(), af::val<bool>());
         (void)af::val<SoundBuffer>().loadWav(af::val<const fs::path>());
         (void)af::val<SoundBuffer>().loadWavFromMemory(af::val<const void *>(), af::val<size_t>());
+        (void)af::val<SoundBuffer>().loadWavFromMemory(af::val<std::span<const uint8_t>>());
         (void)af::val<SoundBuffer>().mixFrom(af::val<const SoundBuffer>(), af::val<size_t>(), af::val<float>());
         (void)af::val<SoundBuffer>().numSamples;
         (void)af::val<SoundBuffer>().onLoad;
