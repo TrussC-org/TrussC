@@ -352,7 +352,7 @@ ProfileElfImage readProfileElf(const ElfLoadedImage& image) {
 }
 }
 
-ProfileFunction symbolizeProfileElf(uintptr_t lookup, ProfileSymbols& cache) {
+ProfileResolvedFunction symbolizeProfileElf(uintptr_t lookup, ProfileSymbols& cache) {
     struct Search { uintptr_t pc; ElfLoadedImage image; } search{lookup, {}};
     dl_iterate_phdr([](dl_phdr_info* image, size_t, void* context) {
         auto& search = *static_cast<Search*>(context);
@@ -383,19 +383,20 @@ ProfileFunction symbolizeProfileElf(uintptr_t lookup, ProfileSymbols& cache) {
         return 1;
     }, &search);
     const auto& image = search.image;
-    if (image.path.empty()) return {"[unresolved]", "", 0, 0, 0};
+    if (image.path.empty()) return {{"[unresolved]", "", 0, 0, 0}, false};
     Dl_info dynamic{};
     const bool hasDynamic = dladdr(reinterpret_cast<void*>(lookup), &dynamic) != 0;
     const std::string module = hasDynamic && dynamic.dli_fname ? dynamic.dli_fname : image.path;
     auto found = cache.elfImages.find(image.base);
     if (found == cache.elfImages.end()) {
-        found = cache.elfImages.emplace(image.base, readProfileElf(image)).first;
+        cache.addElfImage(image.base, readProfileElf(image));
+        found = cache.elfImages.find(image.base);
         if (found->second.symbols.empty())
             logNotice("Profiler") << module << ": ELF symbols missing or rejected; unnamed start/PC fallback";
     }
-    if (auto stub = nameProfileElfStub(found->second, lookup, module, image.base)) return *stub;
+    if (auto stub = nameProfileElfStub(found->second, lookup, module, image.base)) return {*stub, false};
     if (const auto* symbol = findProfileElfSymbol(found->second, lookup))
-        return {symbol->name, module, symbol->start, 0, 0};
+        return {{symbol->name, module, symbol->start, 0, 0}, true};
     // dladdr supplies the module path only: its nearest export has no extent.
     const auto& starts = found->second.starts;
     const auto after = std::upper_bound(starts.begin(), starts.end(), lookup);

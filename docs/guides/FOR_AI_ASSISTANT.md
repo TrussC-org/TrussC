@@ -2978,7 +2978,7 @@ std::vector<unsigned char> fromBase64(const std::string & encoded)  // Decode a 
 Logger & getLogger()  // Returns the global logger.
 std::thread::id getMainThreadId()  // Returns the recorded main thread identifier.
 std::vector<ObservedClass> getObservedClasses(const Node & root)  // Lists observed dynamic and base classes under a live Node, merged and sorted by full type name.
-Profile getProfile(double seconds = 0)  // Returns function, call-graph edge, live-instance and class sample counts for a trailing window.
+Profile getProfile(double seconds = 0, uint64_t thread = 0)  // Returns function, call-graph edge, live-instance and class sample counts for a trailing window.
 const char * getVersion()  // Returns the TrussC version string.
 int hexToInt(const std::string & hexStr)  // Parse a hexadecimal string as a signed integer.
 unsigned int hexToUInt(const std::string & hexStr)  // Parse a hexadecimal string as an unsigned integer.
@@ -3004,13 +3004,14 @@ void resetProfiling()  // Clears samples without changing the running state.
 void runOnMainThread(std::function<void ()> fn) [+1]  // Dispatches a callback to the main thread.
 ProcessResult runProcess(const std::vector<std::string> & args, const fs::path & workingDir = fs::path()) [macos,windows,linux]  // Runs an external program and waits for it to finish.
 void setConsoleLogLevel(LogLevel level)  // Sets the minimum severity for console output.
+void setCurrentThreadName(const std::string & name)  // Names the calling thread, including raw std::thread workers, in every build. Windows uses SetThreadDescription with UTF-8 conversion; unsupported platforms retain a local record and make no OS call. This does not register a profiler thread.
 void setFileLogLevel(LogLevel level)  // Sets the minimum severity for log file output.
 SaveResult setLogFile(const fs::path & path)  // Opens a file for the global logger's output.
 void setLogLevel(LogLevel level)  // Sets all three log output thresholds together.
 void setSystemLogLevel(LogLevel level)  // Sets the minimum severity for system log output.
 const std::string & shortTypeName(const std::type_info & ti)  // Returns a readable type name without its outer qualification.
 std::vector<std::string> splitString(const std::string & source, const std::string & delimiter, bool ignoreEmpty = false, bool trim = false)  // Split a string at a delimiter.
-bool startProfiling(double sampleHz = 1000, double windowSeconds = 60)  // Starts macOS/Linux/Windows x64 main-thread sampling at 1000 Hz by default; returns whether it started.
+bool startProfiling(double sampleHz = 1000, double windowSeconds = 60)  // Starts sampling at 1000 Hz by default and returns whether it started. macOS, Linux, and Windows x64 (MSVC/clang-cl) sample all process threads by default, including audio, and exclude the sampler. Main retains elapsed-time sampling, including waits; other threads contribute best-effort running samples only. Windows samples non-main threads only if CPU cycle time advanced since the previous check and is advancing at the check (running now). The NT snapshot refreshes thread identities about every 100 ms, never running state. If the Windows NT thread-discovery adapter is unavailable, Windows warns and falls back to main-only capture.
 void stopProfiling()  // Stops sampling and preserves the last window.
 void stringReplace(std::string & input, const std::string & searchStr, const std::string & replaceStr)  // Replace substrings in place.
 std::size_t stringTimesInString(const std::string & haystack, const std::string & needle)  // Count occurrences of a substring.
@@ -4710,6 +4711,11 @@ int Process::waitForExit() [macos,windows,linux]  // Blocks until the program ha
 ```cpp
 ```
 
+### ProfileThread — One observed profiler thread: stable ID, OS name, entry symbol, window sample count, and main flag. macOS, Linux, and Windows x64 (MSVC/clang-cl) sample all process threads by default, including audio, and exclude the sampler. Main retains elapsed-time sampling, including waits; other threads contribute best-effort running samples only. Windows samples non-main threads only if CPU cycle time advanced since the previous check and is advancing at the check (running now). The NT snapshot refreshes thread identities about every 100 ms, never running state. If the Windows NT thread-discovery adapter is unavailable, Windows warns and falls back to main-only capture. cpuSeconds is CPU time in the requested window (about 10 ms resolution on macOS, about 100 ms on Linux and Windows), with the stale tail extrapolated for live threads; alive becomes false after observed exit/retirement, while main stays true.
+
+```cpp
+```
+
 ### Quaternion — A quaternion for representing three-dimensional rotations.
 
 ```cpp
@@ -5268,8 +5274,10 @@ void Texture::updateCompressed(const void * data, size_t dataSize)  // Recreates
 ```cpp
 std::thread::id Thread::getMainThreadId() [macos,windows,linux,android,ios]  // Returns the recorded main thread ID.
 std::thread::id Thread::getThreadId() const [macos,windows,linux,android,ios]  // Returns the underlying worker thread ID.
+std::string Thread::getThreadName() const [macos,windows,linux,android,ios]  // Returns the configured name before start and the name set or derived at start afterward; this is not a live OS query. Read while stopped or after synchronizing startup; do not race configuration or start.
 bool Thread::isCurrentThreadTheMainThread() [macos,windows,linux,android,ios]  // Returns whether the calling thread is the main thread.
 bool Thread::isThreadRunning() const [macos,windows,linux,android,ios]  // Returns the thread's running flag.
+void Thread::setThreadName(const std::string & name) [macos,windows,linux,android,ios]  // Sets the name before starting; join a previous run before changing it. An empty name selects the automatic class name. No warning is issued for unnamed workers.
 void Thread::sleep(unsigned long milliseconds) [macos,windows,linux,android,ios]  // Pauses the calling thread for a duration in milliseconds.
 void Thread::startThread() [macos,windows,linux,android,ios]  // Starts a worker that runs threadedFunction().
 void Thread::stopThread() [macos,windows,linux,android,ios]  // Requests that the worker stop.

@@ -748,6 +748,7 @@ void tcxLua::setTrussCGeneratedBindings(const std::shared_ptr<sol::state>& lua) 
         [](float L, float a_lab, float b_lab, float alpha) { return trussc::setColorOKLab(L, a_lab, b_lab, alpha); }
     ));
     lua->set_function("setConsoleLogLevel", [](trussc::LogLevel level) { return trussc::setConsoleLogLevel(level); });
+    lua->set_function("setCurrentThreadName", [](const std::string & name) { return trussc::setCurrentThreadName(name); });
     lua->set_function("setCursor", [](trussc::Cursor cursor) { return trussc::setCursor(cursor); });
     lua->set_function("setCurveResolution", [](int n) { return trussc::setCurveResolution(n); });
     lua->set_function("setCurveTolerance", [](float pixels) { return trussc::setCurveTolerance(pixels); });

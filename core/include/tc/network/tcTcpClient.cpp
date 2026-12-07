@@ -3,6 +3,7 @@
 // =============================================================================
 
 #include "tc/network/tcTcpClient.h"
+#include "tc/utils/tcThreadName.h"
 #include <stdexcept>
 #ifndef _WIN32
 #include <sys/socket.h>
@@ -386,6 +387,7 @@ void TcpClient::State::connectAsync(const std::string& host, int port) {
     asyncConnecting_ = true; // Published before the worker can start.
     if (useThread_) {
         keptThreads_.start(connectThread_, [state = shared_from_this(), host, port, attempt] {
+            trussc::setCurrentThreadName("tcp-connect");
             state->connectThreadFunc(host, port, attempt);
         });
     } else {
@@ -797,6 +799,7 @@ bool TcpClient::State::drainSendChannel(const std::shared_ptr<ClientSendChannel>
 }
 
 void TcpClient::State::writerThreadFunc(std::shared_ptr<ClientSendChannel> ch, AliveToken alive) {
+    trussc::setCurrentThreadName("tcp-write");
     tcpWorkerState = this;
     {
         std::lock_guard<std::mutex> lock(ch->mutex);
@@ -975,6 +978,7 @@ bool TcpClient::State::processPlainNetworkStep(const AliveToken& alive) {
 }
 
 void TcpClient::State::receiveThreadFunc(unsigned generation, AliveToken alive) {
+    trussc::setCurrentThreadName("tcp-read");
     tcpWorkerState = this;
     // running_ alone cannot end this loop when a listener on this thread
     // reconnects: connect() lets go of this thread (the client keeps it for

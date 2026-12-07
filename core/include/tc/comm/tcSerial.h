@@ -1,4 +1,5 @@
 #pragma once
+#include "tc/utils/tcThreadName.h"
 #include <span>
 #include "tc/utils/tcAnnotations.h"
 
@@ -1376,6 +1377,7 @@ private:
 #if defined(_WIN32)
         const HANDLE port = handle_;
         rx->worker = std::thread([rx, port] {
+            trussc::setCurrentThreadName("serial-read");
             // Bound (security): 4096-byte device reads bound per-read storage and work. Overflow continues in the next read.
             uint8_t data[4096];
             OVERLAPPED operation{};
@@ -1430,6 +1432,7 @@ private:
 #else
         const int port = fd_;
         rx->worker = std::thread([rx, port] {
+            trussc::setCurrentThreadName("serial-read");
             // Bound (security): 4096-byte device reads bound per-read storage and work. Overflow continues in the next read.
             uint8_t data[4096];
             while (!rx->stop.load()) {
@@ -1840,7 +1843,9 @@ private:
         pfd.fd = fd_;
         pfd.events = POLLIN;
         pfd.revents = 0;
-        if (poll(&pfd, 1, 0) <= 0) return false;
+        int ready;
+        do { ready = poll(&pfd, 1, 0); } while (ready < 0 && errno == EINTR);
+        if (ready <= 0) return false;
         return (pfd.revents & (POLLHUP | POLLERR)) != 0;
     }
 

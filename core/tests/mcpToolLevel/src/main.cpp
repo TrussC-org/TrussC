@@ -19,12 +19,12 @@ std::thread::id profileSnapshotThread;
 int profileSnapshotCalls = 0;
 }
 // The asm labels give the linker names; C++ linkage avoids -Wreturn-type-c-linkage.
-tc::internal::ProfileReadSnapshot realSnapshot(double)
-    asm("__real__ZN6trussc8internal15snapshotProfileEd");
-tc::internal::ProfileReadSnapshot wrapSnapshot(double)
-    asm("__wrap__ZN6trussc8internal15snapshotProfileEd");
-tc::internal::ProfileReadSnapshot wrapSnapshot(double seconds) {
-    if (!profileProbeSamples) return realSnapshot(seconds);
+tc::internal::ProfileReadSnapshot realSnapshot(double, uint64_t)
+    asm("__real__ZN6trussc8internal15snapshotProfileEdm");
+tc::internal::ProfileReadSnapshot wrapSnapshot(double, uint64_t)
+    asm("__wrap__ZN6trussc8internal15snapshotProfileEdm");
+tc::internal::ProfileReadSnapshot wrapSnapshot(double seconds, uint64_t thread) {
+    if (!profileProbeSamples) return realSnapshot(seconds, thread);
     profileSnapshotThread = std::this_thread::get_id();
     ++profileSnapshotCalls;
     auto snapshot = tc::internal::countProfileSamples(*profileProbeSamples, *profileProbeSymbols, 0, 1);
@@ -96,8 +96,107 @@ void profileSerialization() {
             limited["functions"].size() == std::min(size_t(top), profile.functions.size()) &&
             limited["edges"][0] == expected[0]);
     }
+    Profile threadFields;
+    threadFields.threads = {{17, "live", 3, false, {}, 1.25, true}, {18, "exited", 2, false, {}, 0.5, false}};
+    const auto serialized = tc::internal::profileToJson(threadFields, true, 20);
+    for (size_t i = 0; i < threadFields.threads.size(); ++i)
+        check("MCP preserves live/exited thread CPU seconds and alive", serialized["threads"][i]["cpuSeconds"] == threadFields.threads[i].cpuSeconds &&
+            serialized["threads"][i]["alive"] == threadFields.threads[i].alive);
     check("empty profile serializes an edges array",
         tc::internal::profileToJson(Profile{}, true, 20)["edges"] == json::array());
+}
+
+void profileThreadSelection() {
+    if (!isProfilingSupported()) return;
+    using namespace tc::internal;
+    const auto previous = mcp::getToolLevel();
+    mcp::setToolLevel(mcp::ToolLevel::Control);
+    auto read = [](json args) {
+        const auto response = request("tools/call", {{"name", "tc_get_profile"}, {"arguments", args}});
+        return json::parse(response["result"]["content"][0]["text"].get<std::string>());
+    };
+    check("MCP thread run starts", startProfiling(100, 10));
+    const std::string odd = std::string("odd\"\n\t\x01") + char(0xff);
+    const auto worker = registerProfileThread(811, 1, odd);
+    const auto other = registerProfileThread(812, 1, "other");
+    const std::vector<ProfileFunction> functions{{"worker-leaf", "test", 0x101}, {"worker-root", "test", 0x102},
+        {"other-leaf", "test", 0x201}};
+    ProfileCapturedSample sample;
+    sample.time = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    sample.frames = {0, 1}; sample.scoped = true; sample.type = 0; sample.id = 4; sample.phase = ProfilePhase::Draw;
+    appendProfileThreadSample(worker, sample, functions);
+    sample.frames = {2}; appendProfileThreadSample(other, sample, functions);
+    for (const auto& bad : {json(17), json(1.5), json(true), json(nullptr), json("audio"), json(""), json("0"),
+            json("-1"), json("+1"), json(" 1"), json("1x"), json("18446744073709551616"), json("18446744073709551615")}) {
+        const auto response = read({{"action", "stop"}, {"thread", bad}});
+        check("invalid thread is rejected before stop side effect", response["status"] == "error" && response["running"] == true && isProfiling());
+    }
+    for (const char* action : {"start", "reset"}) {
+        const auto response = read({{"action", action}, {"thread", std::to_string(worker)}});
+        check("thread rejected on start/reset without clearing counts", response["status"] == "error" && isProfiling() && getProfile(0, worker).samples == 1);
+    }
+    const auto findThread = [](const json& result, uint64_t id) -> const json& {
+        const auto& rows = result["threads"];
+        return *std::find_if(rows.begin(), rows.end(), [=](const auto& row) {
+            return row["id"] == std::to_string(id);
+        });
+    };
+    const auto response = read({{"thread", std::to_string(worker)}, {"tree", true}, {"treeMinSamples", 1}, {"topN", 1}});
+    check("MCP selected worker has functions/tree and empty main attribution", response["status"] == "ok" && response["samples"] == 1 &&
+        response["unattributed"] == 1 && response["functions"][0]["name"] == "worker-leaf" && !response["callTree"].empty() &&
+        response["nodes"].empty() && response["classes"].empty() && response["edges"].empty());
+    check("MCP complete thread list ignores topN, main first then IDs", response["threads"].size() >= 3 &&
+        response["threads"][0]["main"] == true && findThread(response, worker)["id"] == std::to_string(worker) &&
+        findThread(response, other)["id"] == std::to_string(other) && findThread(response, worker)["samples"] == 1 &&
+        std::is_sorted(response["threads"].begin(), response["threads"].end(), [](const auto& a, const auto& b) {
+            return std::stoull(a["id"].template get<std::string>()) < std::stoull(b["id"].template get<std::string>());
+        }));
+    check("MCP entry belongs to every row independently of selection", findThread(response, worker)["entry"] == "worker-root" && findThread(response, other)["entry"] == "other-leaf");
+    check("OS thread labels escape controls and replace invalid UTF-8", findThread(response, worker)["name"] == std::string("odd\"\n\t\x01\xef\xbf\xbd") &&
+        json::parse(response.dump()) == response);
+    const auto stopped = read({{"action", "stop"}, {"thread", std::to_string(other)}});
+    const auto cpp = tc::getProfile();
+    for (const auto& row : cpp.threads) {
+        const auto& jsonRow = findThread(stopped, row.id);
+        check("MCP thread CPU seconds and liveness match C++", jsonRow.contains("cpuSeconds") && jsonRow.contains("alive") &&
+            jsonRow["cpuSeconds"] == row.cpuSeconds && jsonRow["alive"] == row.alive);
+    }
+    check("valid stop freezes selected thread and returns entire list", stopped["status"] == "ok" && stopped["running"] == false &&
+        stopped["threads"].size() >= response["threads"].size() && stopped["functions"][0]["name"] == "other-leaf");
+    {
+        tcCoreTest::WindowFixture receiver;
+        auto* target = &WindowRequestAccess::context(*receiver.window);
+        target->fbWidth = target->fbHeight = 64;
+        auto promise = std::make_shared<std::promise<mcp::internal::ReplyThunk>>();
+        auto future = promise->get_future();
+        const auto body = json{{"jsonrpc", "2.0"}, {"id", "selected-stages"}, {"method", "tools/call"},
+            {"params", {{"name", "tc_get_profile"}, {"arguments", {{"thread", std::to_string(worker)}, {"tree", true}, {"treeMinSamples", 1}}}}}}.dump();
+        mcp::internal::getHttpChannel().send(mcp::McpRequest{body, promise});
+        mcp::processHttpQueue();
+        check("selected thread read waits for deferred main stage", future.wait_for(std::chrono::seconds(0)) == std::future_status::timeout);
+        mcp::internal::drainDeferredResponses(target);
+        resetProfiling();
+        auto thunk = future.get();
+        auto finished = std::async(std::launch::async, [thunk = std::move(thunk)] { return json::parse(thunk()); });
+        const auto envelope = finished.get();
+        const auto selected = json::parse(envelope["result"]["content"][0]["text"].get<std::string>());
+        check("selected deferred tree and thread list survive reset", selected["samples"] == 1 && selected["threads"].size() == stopped["threads"].size() &&
+            selected["functions"][0]["name"] == "worker-leaf" && selected["edges"].empty() && !selected["callTree"].empty());
+        mcp::internal::resetDeferralState();
+    }
+    check("MCP thread replacement starts", startProfiling(100, 10));
+    const auto stale = read({{"action", "stop"}, {"thread", std::to_string(worker)}});
+    check("MCP stale thread rejects stop and leaves new run active", stale["status"] == "error" && stale["running"] == true && isProfiling());
+    stopProfiling();
+    const auto main = read(json::object());
+#if (defined(__APPLE__) && TARGET_OS_OSX) || defined(__linux__) || \
+    (defined(_WIN32) && defined(_MSC_VER) && defined(_M_X64) && !defined(_M_ARM64EC))
+    check("MCP default read lists main first", !main["threads"].empty() && main["threads"][0]["main"] == true);
+#else
+    check("MCP default read lists only main in production", main["threads"].size() == 1 && main["threads"][0]["main"] == true);
+    check("MCP capture remains main only without an all-thread sampler", response["threads"].size() == 3);
+#endif
+    mcp::setToolLevel(previous);
 }
 
 void profileToolStages() {
@@ -556,6 +655,7 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
 #if TC_PROFILER
     profileSerialization();
     profileToolStages();
+    profileThreadSelection();
 #endif
     mcp::tool("registered_later", "").level(mcp::ToolLevel::Control).bind(handler);
     check("register after setting level stays hidden", !listed().count("registered_later") && !callable("registered_later"));
