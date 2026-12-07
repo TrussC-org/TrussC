@@ -6,7 +6,7 @@ Usage:
 
 The Hub must be a build with MCP enabled (trusscli build --mcp) so its tools answer at Control
 level. It runs with a temporary HOME that holds the demo project (hubTour/, created from
-hubTour/src next to this script) and a link to this TrussC checkout, so the shots show neither
+hubTour/src next to this script) and a local clone of this TrussC commit, so the shots show neither
 your recent projects nor paths with your user name. It drives the UI through the Hub's own MCP endpoint: widgets are found by label, so small
 layout changes don't break the script. macOS only for now (the profiler samples on macOS).
 
@@ -89,8 +89,16 @@ def main():
 
     home = pathlib.Path(tempfile.mkdtemp(prefix="hub-shots-"))
     env = dict(os.environ, HOME=str(home), TRUSSC_MCP_PORT=str(PORT))
-    (home / "TrussC").symlink_to(ROOT)
-    # Point the Hub at the link so the shots show it instead of this checkout's real path.
+    # A local clone of this commit (objects shared, nothing downloaded) rather than a link: the Hub
+    # resolves links, which would show this checkout's real path instead of ~/TrussC.
+    subprocess.run(["git", "clone", "-q", "--shared", str(ROOT), str(home / "TrussC")], check=True)
+    subprocess.run(["git", "-C", str(home / "TrussC"), "checkout", "-q", "--detach",
+                    subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], check=True,
+                                   capture_output=True, text=True).stdout.strip()], check=True)
+    shdc = ROOT / "core/tools/sokol-shdc"
+    if shdc.is_dir():  # reuse the shader compiler this checkout already has instead of fetching it
+        shutil.copytree(shdc, home / "TrussC/core/tools/sokol-shdc")
+    # Point the Hub at the clone so the shots show ~/TrussC.
     (home / ".trussc").mkdir()
     (home / ".trussc/gui2.json").write_text(json.dumps({"framework": str(home / "TrussC")}))
     project = home / "hubTour"
@@ -114,7 +122,7 @@ def main():
         shot("project")
 
         click("##run-button")
-        find("STOP", wait=300)          # built and running
+        find("Log", wait=600)           # the HEALTH card's Log link shows once the app runs
         time.sleep(4)
         click("##monitor-layout")       # two columns
         time.sleep(1)
