@@ -24,6 +24,7 @@
 #include "Tooltip.h"
 #include "Logo.h"
 #include "HomePath.h"
+#include "DiagnosticLocation.h"
 #include <algorithm>
 #include <atomic>
 #include <fstream>
@@ -2795,17 +2796,12 @@ class HubApp : public App {
                 diagnostic = asciiQuotes(homeShortened(message));
                 diagnosticFile.clear();
                 diagnosticLine = 0;
-                // "path:line[:col]" at the start of the first line (the original, not the home-shortened text).
-                const std::string first = message.substr(0, message.find('\n'));
-                for (size_t colon = first.find(':'); colon != std::string::npos; colon = first.find(':', colon + 1)) {
-                    size_t digits = colon + 1;
-                    while (digits < first.size() && std::isdigit(static_cast<unsigned char>(first[digits]))) ++digits;
-                    if (digits == colon + 1 || (digits < first.size() && first[digits] != ':' && first[digits] != ' ')) continue;
-                    fs::path file = utf8ToPath(first.substr(0, colon));
+                // The error's file and line, from the original (not the home-shortened) text.
+                if (const auto location = diagnosticLocation(message); location.line > 0) {
+                    fs::path file = utf8ToPath(location.path);
                     if (file.is_relative()) file = utf8ToPath(project.path) / file;
                     std::error_code exists;
-                    if (fs::is_regular_file(file, exists)) { diagnosticFile = file.string(); diagnosticLine = std::atoi(first.c_str() + colon + 1); }
-                    break;
+                    if (fs::is_regular_file(file, exists)) { diagnosticFile = pathToUtf8(file); diagnosticLine = location.line; }
                 }
             }
             const ImVec2 padding(12, 7);
