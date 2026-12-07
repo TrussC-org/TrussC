@@ -89,7 +89,7 @@ Json fakeMonitorCall(const char* tool, const Json& args) {
     if (name != "tc_get_profile") return Json::object();
     const auto action = args.at("action").get<std::string>();
     if (action == "start") {
-        assert(args.at("sampleHz") == 100 && args.at("windowSeconds") == 30);
+        assert(args.at("sampleHz") == 1000 && args.at("windowSeconds") == 30);
         sampling = true;
     }
     if (action == "stop" || action == "reset") sampling = false;
