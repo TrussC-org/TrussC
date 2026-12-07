@@ -415,7 +415,7 @@ void RunMonitor::poll() {
                 for (const auto& action : actions) {
                     Json args = {{"action", action}, {"seconds", seconds}, {"topN", 200}};
                     if (action == "start") {
-                        args["sampleHz"] = 100;
+                        args["sampleHz"] = 1000;
                         // The Hub reads at most 30 s; a shorter retained window halves memory and read cost.
                         args["windowSeconds"] = 30;
                     }
