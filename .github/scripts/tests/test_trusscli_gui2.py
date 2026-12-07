@@ -369,7 +369,7 @@ int main(int argc, char** argv) {
                     self.assertEqual(data["vendor"]["trussc"]["buildType"], value)
                 if cli.is_file():
                     result = subprocess.run([str(cli), "build", "-p", str(self.project), "--dry-run"],
-                                            env=self.env, capture_output=True, text=True)
+                                            env=self.env, capture_output=True, text=True, encoding='utf-8')
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                     self.assertIn("Config: " + value + ",", result.stdout)
 
@@ -449,7 +449,7 @@ class OpenCommand(unittest.TestCase):
             for args, expected in (([], "Usage: trusscli open <dir>"),
                                    ([missing], "does not exist"),
                                    ([temporary], "not inside a TrussC project")):
-                result = subprocess.run([cli, "open", *args], capture_output=True, text=True)
+                result = subprocess.run([cli, "open", *args], capture_output=True, text=True, encoding='utf-8')
                 self.assertEqual(result.returncode, 1)
                 self.assertIn(expected, result.stdout + result.stderr)
 
@@ -497,9 +497,9 @@ endmacro()
                     build = base / f"build-{len(list(base.glob('build-*')))}"
                     completed = subprocess.run(["cmake", "-S", str(source), "-B", str(build),
                                                 f"-DCMAKE_BUILD_TYPE={build_type}", *flags],
-                                               capture_output=True, text=True)
+                                               capture_output=True, text=True, encoding='utf-8')
                     self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
-                    self.assertEqual(Path((build / "output.txt").read_text()), expected)
+                    self.assertEqual(Path((build / "output.txt").read_text(encoding='utf-8')), expected)
 
 
 if __name__ == "__main__":

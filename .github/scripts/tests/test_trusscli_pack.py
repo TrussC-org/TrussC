@@ -28,7 +28,7 @@ class PackTests(unittest.TestCase):
 
     def cli(self, *args, rc=0):
         result = subprocess.run([str(CLI), *args], cwd=self.project, env=self.env,
-                                capture_output=True, text=True)
+                                capture_output=True, text=True, encoding='utf-8')
         self.assertEqual(result.returncode, rc, result.stdout + result.stderr)
         return result.stdout + result.stderr
 

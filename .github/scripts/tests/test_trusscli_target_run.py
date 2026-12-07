@@ -79,14 +79,14 @@ esac''')
             ('abc\tdevice product:x\ndef\tdevice\n', ['abc', 'def']),
             ('abc\tunauthorized\ndef\toffline\n* daemon started successfully\n', [])):
             result = subprocess.run([str(self.driver), 'android-devices', text],
-                                    capture_output=True, text=True, check=True)
+                                    capture_output=True, text=True, encoding='utf-8', check=True)
             self.assertEqual(json.loads(result.stdout), expected)
 
     def test_package_fallback_matches_cmake(self):
         for name, expected in [('example-basic', 'example_basic'), ('9.app+name', 'app9_app_name'),
                                ('_Name', '_Name'), ('Normal12', 'Normal12')]:
             result = subprocess.run([str(self.driver), 'android-package', name],
-                                    capture_output=True, text=True, check=True)
+                                    capture_output=True, text=True, encoding='utf-8', check=True)
             self.assertEqual(result.stdout, 'com.trussc.' + expected)
 
     def test_web_missing_emscripten(self):
@@ -106,7 +106,7 @@ esac''')
         self.assertEqual(report['message'], f'adb not found — built {self.apk}')
         self.assertTrue(self.apk.exists())
         result = subprocess.run([str(CLI), 'run', '--android', '-p', str(self.project)],
-                                env=self.env, capture_output=True, text=True, timeout=30)
+                                env=self.env, capture_output=True, text=True, encoding='utf-8', timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn(f'adb not found — built {self.apk}', result.stdout)
 
@@ -120,7 +120,7 @@ esac''')
         report = self.operate('run-android')
         self.assertFalse(report['success'])
         self.assertIn('Several Android devices connected; set ANDROID_SERIAL to one of: one, two', report['error'])
-        self.assertNotIn('install', (self.base / 'adb-calls').read_text())
+        self.assertNotIn('install', (self.base / 'adb-calls').read_text(encoding='utf-8'))
 
     def test_android_sdk_selection_manifest_launch_and_logs(self):
         self.fixture()
@@ -137,7 +137,7 @@ esac''')
         self.assertTrue(report['success'], report)
         self.assertFalse(report['builtOnly'])
         self.assertIn('LOGCAT', report['output'])
-        calls = (self.base / 'adb-calls').read_text().splitlines()
+        calls = (self.base / 'adb-calls').read_text(encoding='utf-8').splitlines()
         self.assertTrue(all(line.startswith('-s two ') for line in calls[1:]), calls)
         self.assertIn('-s two shell monkey -p org.custom.app -c android.intent.category.LAUNCHER 1', calls)
         self.assertIn('-s two logcat --pid=123', calls)
@@ -150,13 +150,13 @@ esac''')
         self.assertTrue(report['stopped'], report)
         self.assertFalse(report['success'])
         self.assertIn('-s serial1 shell am force-stop com.trussc.sample',
-                      (self.base / 'adb-calls').read_text())
+                      (self.base / 'adb-calls').read_text(encoding='utf-8'))
 
     def test_android_app_exit_ends_logcat(self):
         self.fixture()
         self.adb(logcat='echo LOGCAT; while :; do /bin/sleep 1; done')
         script = self.commands / 'adb'
-        script.write_text(script.read_text().replace("pidof) printf '123\\n'", '''pidof)
+        script.write_text(script.read_text(encoding='utf-8').replace("pidof) printf '123\\n'", '''pidof)
                 if [ -f "$ADB_CALLS.pid" ]; then exit 1; fi
                 : > "$ADB_CALLS.pid"
                 printf '123\\n' '''), encoding='utf-8')
@@ -167,7 +167,7 @@ esac''')
 
     def web_fixture(self):
         self.fixture()
-        presets = json.loads((self.project / 'CMakePresets.json').read_text())
+        presets = json.loads((self.project / 'CMakePresets.json').read_text(encoding='utf-8'))
         presets['configurePresets'][0]['name'] = 'web'
         presets['configurePresets'][0]['binaryDir'] = '${sourceDir}/build-web'
         presets['buildPresets'] = [{'name': 'web', 'configurePreset': 'web'}]
@@ -198,7 +198,7 @@ esac''')
         report = self.operate('run-web')
         self.assertTrue(report['success'], report)
         self.assertIn('emrun not found, using python3 http.server', report['output'])
-        url = (self.base / 'browser-args').read_text()
+        url = (self.base / 'browser-args').read_text(encoding='utf-8')
         self.assertEqual(url, 'http://127.0.0.1:8000/sample.html')
         self.assertIn('Open ' + url + ' in your browser.', report['output'])
 
@@ -216,8 +216,8 @@ esac''')
             tool = self.script(name, body).rename(tools / name)
             report = self.operate('run-android')
             self.assertTrue(report['success'], report)
-            self.assertIn('shell monkey -p org.apk.package', (self.base / 'adb-calls').read_text())
-            self.assertNotIn('shell monkey -p org.manifest.package', (self.base / 'adb-calls').read_text())
+            self.assertIn('shell monkey -p org.apk.package', (self.base / 'adb-calls').read_text(encoding='utf-8'))
+            self.assertNotIn('shell monkey -p org.manifest.package', (self.base / 'adb-calls').read_text(encoding='utf-8'))
             tool.unlink()
 
     def test_web_host_reaches_emrun(self):
@@ -227,7 +227,7 @@ esac''')
         for host in ('127.0.0.1', '0.0.0.0', '192.0.2.10', '::1'):
             report = self.operate('run-web', '', '', host)
             self.assertTrue(report['success'], report)
-            self.assertEqual((self.base / 'server-args').read_text().splitlines(),
+            self.assertEqual((self.base / 'server-args').read_text(encoding='utf-8').splitlines(),
                              ['--hostname', host, str(self.project / 'bin/sample.html')])
             if host == '192.0.2.10':
                 self.assertIn('Network: http://192.0.2.10:6931/sample.html', report['output'])
@@ -237,7 +237,7 @@ esac''')
     @unittest.skipUnless(sys.platform == 'darwin', 'iOS builds require macOS')
     def test_ios_build_reports_app_and_xcode_project(self):
         self.fixture()
-        presets = json.loads((self.project / 'CMakePresets.json').read_text())
+        presets = json.loads((self.project / 'CMakePresets.json').read_text(encoding='utf-8'))
         presets['configurePresets'][0]['name'] = 'ios'
         presets['configurePresets'][0]['binaryDir'] = '${sourceDir}/xcode-ios'
         presets['buildPresets'] = [{'name': 'ios', 'configurePreset': 'ios'}]

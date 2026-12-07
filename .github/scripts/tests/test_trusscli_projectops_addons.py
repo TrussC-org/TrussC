@@ -109,7 +109,7 @@ class AddonOperationTests(unittest.TestCase):
         self.assertIn("Already up to date.", "".join(result["logs"]))
         completed = subprocess.run([str(versions.CLI), "addon", "pull", "tcxPull",
                                     "--tc-root", str(self.source)], env=self.env,
-                                   capture_output=True, text=True)
+                                   capture_output=True, text=True, encoding='utf-8')
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual(completed.stdout, "Pulling tcxPull ...\nAlready up to date.\n")
         self.assertEqual(completed.stderr, "")
