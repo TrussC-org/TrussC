@@ -642,7 +642,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
                     ImGui::TableNextColumn(); numeric(remainder);
                     if (visible[2]) { ImGui::TableNextColumn(); numeric(remainder); }
                     ImGui::TableNextColumn(); percent(remainder);
-                    parentShare(remainder, parentTime);
+                    parentShare(remainder, parentTime, true);
                 }
                 ImGui::TableNextRow(); ImGui::TableNextColumn(); ImGui::TextDisabled("%s", text("profiler.idle"));
                 if (ImGui::IsItemHovered()) tooltip(text("profiler.idle_tip"));
