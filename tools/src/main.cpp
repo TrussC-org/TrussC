@@ -11,6 +11,8 @@
 #include "VsDetector.h"
 #include "BuildOutputFilter.h"
 #include "ProcessCapture.h"
+#include "RunMonitor.h"
+#include "ProfileReport.h"
 #include "Dist.h"
 #include "TrussCVersion.h"
 #include "AddonVersions.h"
@@ -30,6 +32,8 @@
 #include <iomanip>
 #include <chrono>
 #include <csignal>
+#include <cerrno>
+#include <thread>
 #ifndef _WIN32
 #include <spawn.h>
 #include <fcntl.h>
@@ -3139,6 +3143,215 @@ static int cmdRun(const vector<string>& args) {
 }
 
 // =============================================================================
+// Subcommand: profile
+// =============================================================================
+
+static void printProfileHelp() {
+    cout << "Usage: trusscli profile [options]\n"
+         << "\n"
+         << "Attach to the dev build that 'trusscli run --mcp' launched in this project,\n"
+         << "sample it and print one report: your code's call tree, what the rest of the\n"
+         << "frame went to, and the threads. Numbers match the TrussC Hub's profiler.\n"
+         << "\n"
+         << "Options:\n"
+         << "      --seconds <N>          Sample for N seconds (default 5, max 30)\n"
+         << "      --thread <id|name>     One other thread's call tree (default: main thread)\n"
+         << "      --view <v>             callstack (default), nodes, or classes\n"
+         << "      --all                  Every frame (TrussC, libraries), not only your code\n"
+         << "      --phase <p>            nodes/classes only: all, update, draw, event, present\n"
+         << "      --depth <N>            Tree depth (default 4)\n"
+         << "      --json                 Print the raw tc_get_profile reply instead\n"
+         << "      --port <port>          Attach to a dev build trusscli did not launch\n"
+         << "  -p, --path <path>          Operate on a specific project path\n"
+         << "  -h, --help                 Show this help\n"
+         << "\n"
+         << "The sampler is left as found: started only if it was stopped, then stopped\n"
+         << "again. % is the share of one CPU core; ms/frame uses the measured fps.\n";
+}
+
+static bool processAlive(int64_t pid) {
+    if (pid <= 0) return false;
+#ifdef _WIN32
+    HANDLE handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid));
+    if (!handle) return GetLastError() == ERROR_ACCESS_DENIED;
+    DWORD code = 0;
+    const bool alive = GetExitCodeProcess(handle, &code) && code == STILL_ACTIVE;
+    CloseHandle(handle);
+    return alive;
+#else
+    return kill(static_cast<pid_t>(pid), 0) == 0 || errno == EPERM;
+#endif
+}
+
+static int cmdProfile(const vector<string>& args) {
+    using namespace projectOps;
+    string explicitPath, thread, view = "callstack", phase = "all";
+    int seconds = 5, depth = 4, port = 0;
+    bool allCode = false, json = false;
+    auto needValue = [&](size_t& i, const string& opt, string& out) -> bool {
+        if (i + 1 >= args.size()) { cerr << "Error: " << opt << " requires a value\n"; return false; }
+        out = args[++i];
+        return true;
+    };
+    auto needInt = [&](size_t& i, const string& opt, int& out, int low, int high) -> bool {
+        string text;
+        if (!needValue(i, opt, text)) return false;
+        try { out = stoi(text); } catch (const exception&) { out = low - 1; }
+        if (out < low || out > high) {
+            cerr << "Error: " << opt << " takes a number from " << low << " to " << high << "\n";
+            return false;
+        }
+        return true;
+    };
+    for (size_t i = 0; i < args.size(); ++i) {
+        const string& a = args[i];
+        if (a == "-h" || a == "--help") { printProfileHelp(); return 0; }
+        else if (a == "--seconds") { if (!needInt(i, a, seconds, 1, 30)) return 1; }
+        else if (a == "--depth") { if (!needInt(i, a, depth, 1, 64)) return 1; }
+        else if (a == "--port") { if (!needInt(i, a, port, 1, 65535)) return 1; }
+        else if (a == "--thread") { if (!needValue(i, a, thread)) return 1; }
+        else if (a == "--view") { if (!needValue(i, a, view)) return 1; }
+        else if (a == "--phase") { if (!needValue(i, a, phase)) return 1; }
+        else if (a == "--all") allCode = true;
+        else if (a == "--json") json = true;
+        else if (a == "-p" || a == "--path") { if (!needValue(i, a, explicitPath)) return 1; }
+        else {
+            cerr << "Error: unknown option '" << a << "'\n"
+                 << "Run 'trusscli profile --help' for usage.\n";
+            return 1;
+        }
+    }
+    ProfileReportOptions options;
+    if (view == "callstack") options.view = ProfileReportView::Callstack;
+    else if (view == "nodes") options.view = ProfileReportView::Nodes;
+    else if (view == "classes") options.view = ProfileReportView::Classes;
+    else { cerr << "Error: --view takes callstack, nodes, or classes\n"; return 1; }
+    const map<string, ProfileReportPhase> phases = {{"all", ProfileReportPhase::All}, {"update", ProfileReportPhase::Update},
+        {"draw", ProfileReportPhase::Draw}, {"event", ProfileReportPhase::Event}, {"present", ProfileReportPhase::Present}};
+    if (!phases.count(phase)) { cerr << "Error: --phase takes all, update, draw, event, or present\n"; return 1; }
+    options.phase = phases.at(phase);
+    options.allCode = allCode;
+    options.depth = depth;
+    options.styled = stdoutIsTty() && !getenv("NO_COLOR");
+
+    // Attach: run-mcp.json from `trusscli run --mcp`, or --port for any dev build.
+    int64_t pid = 0;
+    string token, name;
+    if (port == 0) {
+        const string projectPath = explicitPath.empty() ? detectProjectRoot() : explicitPath;
+        if (projectPath.empty()) {
+            cerr << "Error: not inside a TrussC project.\n"
+                 << "Use 'trusscli profile -p <path>' or run from inside a project.\n";
+            return 2;
+        }
+        const auto infoPath = runMcpInfoPath(projectPath);
+        const char* missing = "No running app from 'trusscli run --mcp' in this project (--port to attach to another dev build)\n";
+        ifstream in(infoPath, ios::binary);
+        if (!in) { cerr << missing; return 2; }
+        try {
+            const auto info = nlohmann::json::parse(in);
+            pid = info.value("pid", int64_t{0});
+            port = info.value("port", 0);
+            token = info.value("token", string{});
+            name = info.value("name", string{});
+        } catch (const exception&) { cerr << missing; return 2; }
+        if (!processAlive(pid)) {
+            cerr << missing << "(pid " << pid << " has exited)\n";
+            return 2;
+        }
+    }
+    auto monitor = make_shared<RunMonitor>();
+    auto snapshotWhen = [&](auto predicate, double timeoutSeconds) {
+        const auto deadline = chrono::steady_clock::now() + chrono::milliseconds(static_cast<int>(timeoutSeconds * 1000));
+        for (;;) {
+            auto snapshot = monitor->snapshot();
+            if (predicate(snapshot) || chrono::steady_clock::now() >= deadline) return snapshot;
+            this_thread::sleep_for(chrono::milliseconds(100));
+        }
+    };
+    if (pid == 0) {
+        // --port: ask the app who it is (RunMonitor verifies every answer against the pid).
+        monitor->start(0, port, token);
+        const auto health = monitor->callTool("tc_get_health");
+        monitor->finish();
+        if (!health.is_object() || !health.contains("pid")) {
+            cerr << "Error: no TrussC dev build answers on port " << port << "\n";
+            return 2;
+        }
+        pid = health.value("pid", int64_t{0});
+        monitor = make_shared<RunMonitor>();
+#ifdef __linux__
+        error_code ec;
+        const auto exe = fs::read_symlink("/proc/" + to_string(pid) + "/exe", ec);
+        if (!ec) name = exe.filename().string();
+#endif
+    }
+    monitor->start(pid, port, token);
+    monitor->profileVisible(true, seconds);
+    monitor->profileTreeVisible(true);
+    auto snapshot = snapshotWhen([](const MonitorSnapshot& s) { return s.state == MonitorSnapshot::State::Connected; }, 12);
+    if (snapshot.state != MonitorSnapshot::State::Connected) {
+        cerr << "Error: could not connect to " << (name.empty() ? "the app" : name) << " (pid " << pid << ") on port " << port << "\n";
+        return 2;
+    }
+    // The first read tells whether the profiler exists and whether it is already sampling.
+    snapshot = snapshotWhen([](const MonitorSnapshot& s) { return s.profileRevision > 0 || s.profileUnsupported; }, 10);
+    if (snapshot.profileUnsupported) {
+        cerr << "Error: " << (snapshot.profileMessage.empty() ? "the profiler is not available in this build" : snapshot.profileMessage) << "\n";
+        return 2;
+    }
+    const bool wasRunning = snapshot.profile.running.value_or(false);
+    if (!json) {
+        cout << (wasRunning ? "Reading " : "Sampling ") << (name.empty() ? "pid " + to_string(pid) : name + " (pid " + to_string(pid) + ")")
+             << " for " << seconds << " s ..." << flush;
+    }
+    if (!wasRunning) {
+        monitor->profileAction("start");
+        snapshotWhen([](const MonitorSnapshot& s) { return s.profile.running.value_or(false); }, 5);
+    }
+    this_thread::sleep_for(chrono::seconds(seconds));
+    const auto revision = monitor->snapshot().profileRevision;
+    if (!wasRunning) monitor->profileAction("stop");  // the stop read carries the tree
+    snapshot = snapshotWhen([&](const MonitorSnapshot& s) { return s.profileRevision > revision; }, 15);
+    if (!json) cout << " done.\n\n";
+    if (json) {
+        const auto reply = monitor->callTool("tc_get_profile", {{"action", "read"}, {"seconds", seconds}, {"topN", 200}, {"tree", true}});
+        monitor->finish();
+        if (!reply.is_object()) { cerr << "Error: the app did not answer tc_get_profile\n"; return 2; }
+        cout << reply.dump(2) << "\n";
+        return 0;
+    }
+    string threadId;
+    if (!thread.empty()) {
+        string error;
+        threadId = resolveProfileThread(snapshot.profile, thread, &error);
+        if (threadId.empty()) { cerr << "Error: " << error << "\n"; monitor->finish(); return 1; }
+        monitor->profileThreadTrees({threadId});
+        snapshot = snapshotWhen([&](const MonitorSnapshot& s) {
+            const auto found = s.profileThreadViews.find(threadId);
+            return found != s.profileThreadViews.end() && found->second.hasCallTree;
+        }, 15);
+    }
+    monitor->finish();
+    ProfileReportInput input;
+    input.appName = name;
+    input.pid = pid;
+    input.profile = &snapshot.profile;
+    input.nodeTree = &snapshot.profileTree;
+    input.fps = snapshot.frameFps();
+    if (!threadId.empty()) {
+        const auto found = snapshot.profileThreadViews.find(threadId);
+        if (found == snapshot.profileThreadViews.end()) { cerr << "Error: the app did not deliver thread " << threadId << "'s call tree\n"; return 1; }
+        input.threadView = &found->second;
+        input.threadId = threadId;
+    }
+    for (const auto& line : renderProfileReport(input, options)) cout << line << "\n";
+    if (!options.allCode && options.view == ProfileReportView::Callstack)
+        cout << "\n--all: TrussC/library frames   --view nodes|classes   --thread <name>   --json\n";
+    return 0;
+}
+
+// =============================================================================
 // Subcommand: dist
 // =============================================================================
 
@@ -3298,6 +3511,7 @@ _trusscli() {
         'clean:Delete build directories'
         'build:Build the project'
         'run:Build and launch the project'
+        'profile:Profile the running dev app in the terminal'
         'dist:Package the project to run on another machine'
         'version:Show version (trusscli + current TrussC)'
         'completion:Generate shell completion script'
@@ -3393,6 +3607,7 @@ _trusscli() {
                 update) opts=('--verbose:Full configure output' '-p:Project path' '--path:Project path' '--web:Enable web' '--android:Enable android' '--ios:Enable ios' '--no-web:Disable web' '--no-android:Disable android' '--no-ios:Disable ios' '--graphics:Graphics backend' '--ide:IDE type' '--tc-root:TrussC root') ;;
                 build)  opts=('--web:Web build' '--android:Android build' '--ios:iOS build' '--debug:Debug build type' '--relwithdebinfo:RelWithDebInfo build type' '--release:Release build type' '--clean:Clean first' '--dry-run:Print cmake commands only' '--mcp:MCP development build' '--warnings:Enable -Wall -Wextra' '-j:Parallel jobs' '--jobs:Parallel jobs' '-p:Project path' '--path:Project path') ;;
                 run)    opts=('--web:Web' '--android:Android' '--ios:iOS' '--session:Display session' '--debug:Debug build type' '--relwithdebinfo:RelWithDebInfo build type' '--release:Release build type' '--mcp:MCP development build' '--warnings:Enable -Wall -Wextra' '-j:Parallel jobs' '--jobs:Parallel jobs' '-p:Project path' '--path:Project path') ;;
+                profile) opts=('--seconds:Sample for N seconds' '--thread:Thread id or name' '--view:callstack, nodes, classes' '--all:Every frame, not only your code' '--phase:all, update, draw, event, present' '--depth:Tree depth' '--json:Raw tc_get_profile reply' '--port:Attach to a dev build by port' '-p:Project path' '--path:Project path') ;;
                 clean)  opts=('--all:Delete all build dirs' '-p:Project path' '--path:Project path') ;;
             esac
             _describe 'option' opts
@@ -3429,7 +3644,7 @@ _trusscli() {
     }
 
     if [[ $cword -eq 1 ]]; then
-        COMPREPLY=($(compgen -W "open new cp update upgrade addon info doctor clean build run dist version completion" -- "$cur"))
+        COMPREPLY=($(compgen -W "open new cp update upgrade addon info doctor clean build run profile dist version completion" -- "$cur"))
         return
     fi
 
@@ -3567,6 +3782,7 @@ static void printTopHelp() {
          << "  clean                          Delete build directories\n"
          << "  build                          Build the project\n"
          << "  run                            Build and launch the project\n"
+         << "  profile                        Profile the running dev app in the terminal\n"
          << "  dist                           Package the project to run on another machine\n"
          << "  version                        Show version (trusscli + current TrussC)\n"
          << "\n"
@@ -3796,6 +4012,7 @@ int main(int argc, char* argv[]) try {
     if (first == "clean")  return cmdClean(subArgs);
     if (first == "build")      return cmdBuild(subArgs);
     if (first == "run")        return cmdRun(subArgs);
+    if (first == "profile")    return cmdProfile(subArgs);
     if (first == "dist")       return cmdDist(subArgs);
     if (first == "completion") return cmdCompletion(subArgs);
 

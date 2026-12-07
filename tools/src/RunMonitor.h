@@ -81,6 +81,8 @@ public:
     void profileThreadTrees(std::vector<std::string> ids);
     void structureVisible(bool visible);
     void selectProfileNode(const std::string& id);
+    // One tool call outside the poll loop (trusscli profile --json). Serialized with polling.
+    nlohmann::json callTool(const char* name, const nlohmann::json& arguments = nlohmann::json::object(), bool* toolError = nullptr, nlohmann::json* errorBody = nullptr);
 private:
     nlohmann::json call(const char* name, const nlohmann::json& arguments = nlohmann::json::object(), bool* toolError = nullptr, nlohmann::json* errorBody = nullptr);
     bool health(double time);

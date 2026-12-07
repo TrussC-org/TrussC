@@ -228,6 +228,10 @@ Json RunMonitor::call(const char* name, const Json& arguments, bool* toolError, 
         return Json::parse(result.at("content").at(0).at("text").get<std::string>());
     } catch (const Json::exception&) { return {}; }
 }
+Json RunMonitor::callTool(const char* name, const Json& arguments, bool* toolError, Json* errorBody) {
+    std::lock_guard lock(requestMutex_);
+    return call(name, arguments, toolError, errorBody);
+}
 void RunMonitor::profileAction(const std::string& action) {
     if (action != "start" && action != "stop" && action != "reset") return;
     std::lock_guard lock(dataMutex_);

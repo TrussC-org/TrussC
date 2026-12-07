@@ -153,6 +153,8 @@ Result run(const RunInput& input, const LogCallback& log = {}, CancelHandle* can
 // Where a GUI run (captured output) writes the app's output: next to build.log in
 // the native build folder; the CLI writes none.
 std::filesystem::path runMonitorLogPath(const std::string& projectPath);
+// Where `trusscli run --mcp` notes the running app ({pid, port, token, name}) for `trusscli profile`.
+std::filesystem::path runMcpInfoPath(const std::string& projectPath);
 Result dist(const DistInput& input, const LogCallback& log = {});
 void collectAddonDependencies(const std::string& root, const std::string& name,
     std::set<std::string>& seen, std::vector<std::string>& out);

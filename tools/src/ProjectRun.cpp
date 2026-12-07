@@ -48,6 +48,12 @@ fs::path runMonitorLogPath(const string& projectPath) {
     return fs::path(projectPath) / ProjectGenerator::buildDirForPreset(kNativePreset ? kNativePreset : "") / "run-monitor.log";
 }
 
+// Beside run-monitor.log, same lifetime: written when the CLI launches a dev build with
+// --mcp, removed when the app exits. `trusscli profile` attaches through it.
+fs::path runMcpInfoPath(const string& projectPath) {
+    return fs::path(projectPath) / ProjectGenerator::buildDirForPreset(kNativePreset ? kNativePreset : "") / "run-mcp.json";
+}
+
 #ifdef __linux__
 struct SessionTempDirectory {
     char path[sizeof("/tmp/trusscli-session-XXXXXX")] = "/tmp/trusscli-session-XXXXXX";
@@ -648,7 +654,8 @@ Result run(const RunInput& input, const LogCallback& callback, CancelHandle* can
                         if (buildInput.phase) buildInput.phase(OperationPhase::Running);
                     };
                     options.inheritOutput = input.inheritOutput;
-                    if (input.monitor && buildInput.mcp && input.session.empty()) {
+                    fs::path mcpInfo;
+                    if (buildInput.mcp && input.session.empty()) {
                         const int port = RunMonitor::choosePort();
                         random_device random;
                         string token;
@@ -657,8 +664,18 @@ Result run(const RunInput& input, const LogCallback& callback, CancelHandle* can
                             token += "0123456789abcdef"[byte >> 4];
                             token += "0123456789abcdef"[byte & 0xf];
                         }
-                        options.spawned = [monitor = input.monitor, port, token](int64_t pid) { monitor->start(pid, port, token); };
-                        options.gracefulStop = [monitor = input.monitor] { return monitor->quit(); };
+                        if (input.monitor) {
+                            options.spawned = [monitor = input.monitor, port, token](int64_t pid) { monitor->start(pid, port, token); };
+                            options.gracefulStop = [monitor = input.monitor] { return monitor->quit(); };
+                        } else if (port > 0) {
+                            // CLI run: the same port + token protection as the Hub, noted in run-mcp.json
+                            // so `trusscli profile` can attach without typing a port.
+                            mcpInfo = runMcpInfoPath(projectPath);
+                            options.spawned = [mcpInfo, port, token, projectName](int64_t pid) {
+                                ofstream out(mcpInfo, ios::binary | ios::trunc);
+                                out << nlohmann::json{{"pid", pid}, {"port", port}, {"token", token}, {"name", projectName}}.dump() << "\n";
+                            };
+                        }
                         if (port > 0) {
                             options.environment = {{"TRUSSC_MCP_PORT", to_string(port)},
                                 {"TRUSSC_MCP_HOST", "127.0.0.1"}, {"TRUSSC_MCP_TOKEN", token}, {"TRUSSC_MCP", "1"}};
@@ -692,6 +709,7 @@ Result run(const RunInput& input, const LogCallback& callback, CancelHandle* can
                         emit("Launching " + projectName + " ...\n", MessageKind::Output);
                         child = launch({binPath});
                     }
+                    if (!mcpInfo.empty()) { error_code ignored; fs::remove(mcpInfo, ignored); }
                     result.exitCode = child.exitCode;
                     result.stopped = child.stopped;
                     result.success = child.exitCode == 0 && !child.stopped;
