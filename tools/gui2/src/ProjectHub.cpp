@@ -263,6 +263,7 @@ std::string revealFolder(const fs::path& directory) {
 #else
 #ifndef __APPLE__
         std::thread([path] {
+            trussc::setCurrentThreadName("hub-xdg-open");
             try {
                 auto result = projectOps::runProcess({"xdg-open", pathToUtf8(path)}, {});
                 if (result.exitCode != 0) std::fprintf(stderr, "xdg-open failed for %s\n", pathToUtf8(path).c_str());
@@ -293,6 +294,7 @@ std::string openFile(const fs::path& file) {
 #else
 #ifndef __APPLE__
         std::thread([path] {
+            trussc::setCurrentThreadName("hub-xdg-open");
             try {
                 auto result = projectOps::runProcess({"xdg-open", pathToUtf8(path)}, {});
                 if (result.exitCode != 0) std::fprintf(stderr, "xdg-open failed for %s\n", pathToUtf8(path).c_str());

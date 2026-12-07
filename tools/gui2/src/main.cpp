@@ -61,12 +61,14 @@ using gui2::tooltip;
 using gui2::tooltipRows;
 
 namespace {
+// name: the worker's thread name (Linux allows 15 bytes), shown by the profiler and debuggers.
 template <typename F>
-auto detachedFuture(F work) -> std::future<decltype(work())> {
+auto detachedFuture(const char* name, F work) -> std::future<decltype(work())> {
     using Result = decltype(work());
     auto promise = std::make_shared<std::promise<Result>>();
     auto future = promise->get_future();
-    std::thread([promise, work] {
+    std::thread([name, promise, work] {
+        setCurrentThreadName(name);
         try { promise->set_value(work()); }
         catch (...) { promise->set_exception(std::current_exception()); }
     }).detach();
@@ -514,8 +516,7 @@ class HubApp : public App {
     void openProjectAsync(IdeType ide, bool terminal) {
         if (openingProject.valid()) return;
         const auto lifetime = alive;
-        openingProject = detachedFuture([ide, terminal, path = project.path, lifetime, this] {
-            setCurrentThreadName("hub-open");
+        openingProject = detachedFuture("hub-open", [ide, terminal, path = project.path, lifetime, this] {
             std::string problem;
             try {
                 problem = ide != IdeType::CMakeOnly || terminal ? IdeHelper::openInIde(ide, path)
@@ -531,7 +532,7 @@ class HubApp : public App {
         loadStarted = Clock::now();
         openingShown = false;
         loadingPath = path;
-        projectLoad = detachedFuture([path, framework, lifetime, this] {
+        projectLoad = detachedFuture("hub-load", [path, framework, lifetime, this] {
             ProjectLoad result;
             result.path = path;
             try {
@@ -907,6 +908,7 @@ class HubApp : public App {
             clearInlineLog = true;
         }
         operation = std::async(std::launch::async, [action] {
+            setCurrentThreadName("hub-operation");
             try { return action(); }
             catch (const std::exception& e) {
                 projectOps::Result result;
@@ -1800,7 +1802,7 @@ class HubApp : public App {
         }
         if (a.explicitSelection && a.kind == projectOps::AddonEntry::Kind::External && !tagCache.count(key) && !(tagError && tagErrorKey == key) && !tagFuture.valid()) {
             tagKey = key;
-            tagFuture = detachedFuture([a] { return projectOps::listAddonTags(a.owner, a.name); });
+            tagFuture = detachedFuture("hub-tags", [a] { return projectOps::listAddonTags(a.owner, a.name); });
         }
         ImGui::BeginDisabled(busy());
         auto open = [&] {
@@ -1912,7 +1914,7 @@ class HubApp : public App {
                 registry = projectOps::readRegistryCache();
             }
             if (picker && !registryFuture.valid() && (registry.mtime == fs::file_time_type{} || fs::file_time_type::clock::now() - registry.mtime > std::chrono::hours(24))) {
-                registryFuture = detachedFuture([] { return projectOps::refreshRegistry(); });
+                registryFuture = detachedFuture("hub-registry", [] { return projectOps::refreshRegistry(); });
             }
         }
         ImGui::EndDisabled();
@@ -2552,7 +2554,7 @@ class HubApp : public App {
             ImGui::SetCursorScreenPos(ImVec2(linkX, rowY + (headerHeight - ImGui::GetTextLineHeight()) * .5f));
             ImGui::PushStyleColor(ImGuiCol_Text, theme().palette.accentText);
             if (ImGui::TextLink(text("hub.last_log")) && !openLog.valid())
-                openLog = detachedFuture([logPath] { return projectHub::openFile(logPath); });
+                openLog = detachedFuture("hub-log", [logPath] { return projectHub::openFile(logPath); });
             ImGui::PopStyleColor();
             const float rightX = linkX + ImGui::GetItemRectSize().x + gap;
             ImGui::PopFont();
@@ -2826,7 +2828,7 @@ class HubApp : public App {
                 if (request.files.empty() && (request.pid <= 0 || request.address.empty())) return gui2::SourceLocations{};
                 const SourceKey key{request.pid, request.address + '\n' + request.module, request.files};
                 auto [entry, inserted] = sourceJobs.try_emplace(key);
-                if (inserted) entry->second.future = detachedFuture([request, projectPath = project.path, cache = sourceAddresses] {
+                if (inserted) entry->second.future = detachedFuture("hub-source", [request, projectPath = project.path, cache = sourceAddresses] {
                     gui2::SourceLocations result;
                     std::optional<std::pair<std::string, int>> location;
                     if (request.pid > 0 && !request.address.empty()) {
@@ -3036,7 +3038,7 @@ public:
         }
         if (!openingFile.valid() && !pendingOpens.empty()) {
             const auto ide = project.presets.hasIde ? project.presets.ide : IdeType::CMakeOnly;
-            openingFile = detachedFuture([ide, projectPath = project.path, file = pendingOpens.front()] {
+            openingFile = detachedFuture("hub-openfile", [ide, projectPath = project.path, file = pendingOpens.front()] {
                 return IdeHelper::openFileInProject(ide, projectPath, file.first, file.second);
             });
             pendingOpens.pop_front();
