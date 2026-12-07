@@ -1,8 +1,11 @@
 #pragma once
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <string>
 #include <vector>
+#include <filesystem>
+#include <system_error>
 #ifndef _WIN32
 #include <pwd.h>
 #include <unistd.h>
@@ -14,9 +17,16 @@
 inline const std::vector<std::string>& homeDirectories() {
     static const std::vector<std::string> homes = [] {
         std::vector<std::string> result;
-        auto add = [&](std::string home) {
+        auto addOne = [&](std::string home) {
             while (home.size() > 1 && (home.back() == '/' || home.back() == '\\')) home.pop_back();
             if (home.size() > 1 && std::find(result.begin(), result.end(), home) == result.end()) result.push_back(home);
+        };
+        // A home behind a symlink (macOS /var -> /private/var) appears resolved in canonical paths.
+        auto add = [&](const std::string& home) {
+            addOne(home);
+            std::error_code error;
+            const auto resolved = std::filesystem::canonical(home, error);
+            if (!error) addOne(resolved.string());
         };
 #ifdef _WIN32
         if (const char* profile = std::getenv("USERPROFILE")) {
@@ -39,8 +49,14 @@ inline std::string homeShortened(std::string text) {
     for (const auto& home : homeDirectories()) {
         for (size_t at = text.find(home); at != std::string::npos; at = text.find(home, at + 1)) {
             const size_t end = at + home.size();
-            // Only whole path components: "/Users/al" must not shorten "/Users/alice".
+            // Only whole path components: "/Users/al" must not shorten "/Users/alice", and
+            // "/var/x" must not shorten inside "/private/var/x".
             if (end < text.size() && text[end] != '/' && text[end] != '\\') continue;
+            if (at > 0) {
+                const char before = text[at - 1];
+                if (std::isalnum(static_cast<unsigned char>(before)) || before == '/' || before == '\\' || before == '.' ||
+                    before == '_' || before == '-' || before == '~') continue;
+            }
             text.replace(at, home.size(), "~");
         }
     }

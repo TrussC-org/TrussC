@@ -19,7 +19,7 @@ class HomePathTest(unittest.TestCase):
 #include "HomePath.h"
 #include <cassert>
 int main(int argc, char** argv) {
-    assert(argc == 2);
+    assert(argc == 3);
     const std::string home = argv[1];
     assert(homeShortened(home + "/hubTour") == "~/hubTour");
     assert(homeShortened(home) == "~");
@@ -27,15 +27,20 @@ int main(int argc, char** argv) {
     // Only whole path components.
     assert(homeShortened(home + "x/hubTour") == home + "x/hubTour");
     assert(homeShortened("/elsewhere/project") == "/elsewhere/project");
+    // Never in the middle of another path ("/private" + home), but the resolved home counts.
+    assert(homeShortened("/private" + home + "/x") == "/private" + home + "/x");
+    assert(homeShortened(std::string(argv[2]) + "/x") == "~/x");
     return 0;
 }
 ''', encoding="utf-8")
             binary = root / "test"
             subprocess.run(["c++", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "tools/gui2/src"),
                             str(source), "-o", str(binary)], check=True)
-            home = root / "fake home"
-            home.mkdir()
-            subprocess.run([str(binary), str(home)], check=True, env=dict(os.environ, HOME=str(home)))
+            real = root / "real home"
+            real.mkdir()
+            home = root / "linked home"
+            home.symlink_to(real)  # HOME behind a symlink, like macOS /var -> /private/var
+            subprocess.run([str(binary), str(home), str(real.resolve())], check=True, env=dict(os.environ, HOME=str(home)))
 
 
 if __name__ == "__main__":

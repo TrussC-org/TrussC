@@ -261,6 +261,14 @@ int main() {
     auto cpu = parseProfile(Json::parse(R"json({"threads":[{"id":"1","name":"","entry":"","samples":5,"main":true,"cpuSeconds":0.2,"alive":true},
         {"id":"2","name":"w","entry":"","samples":1,"main":false,"cpuSeconds":0.05,"alive":false},{"id":"3","name":"x","entry":"","samples":1,"main":false}]})json"));
     assert(cpu.threads.size() == 3 && cpu.threads[0].cpuSeconds == 0.2 && cpu.threads[1].alive == false && !cpu.threads[2].cpuSeconds && !cpu.threads[2].alive);
+    // Compiler-split cold parts keep their function's identity (clang " (.cold.1)", GCC " [clone .cold]").
+    assert(withoutCloneSuffix("Particles::step(float) (.cold.2)") == "Particles::step(float)");
+    assert(withoutCloneSuffix("foo() [clone .isra.0] [clone .cold]") == "foo()");
+    assert(withoutCloneSuffix("tcApp::update()") == "tcApp::update()");
+    ProfileRow coldTrussc; coldTrussc.module = "App";
+    coldTrussc.name = "bool trussc::internal::appendTargetRecording<std::__1::vector<trussc::internal::DeferredShaderDraw, std::__1::allocator<trussc::internal::DeferredShaderDraw>>, trussc::internal::DeferredShaderDraw>(trussc::internal::RenderTarget&, std::__1::vector<trussc::internal::DeferredShaderDraw, std::__1::allocator<trussc::internal::DeferredShaderDraw>>&, trussc::internal::DeferredShaderDraw&&) (.cold.1)";
+    assert(profileSource(coldTrussc, "App") == ProfileSource::trussc);
+    assert(shortFunctionName("Particles::step(float) (.cold.2)") == "Particles::step()");
     // std::thread trampolines: the user's callable is read from the template arguments (it was inlined there).
     assert(threadCallable("void* std::__1::__thread_proxy[abi:ne220106]<std::__1::tuple<std::__1::unique_ptr<std::__1::__thread_struct, std::__1::default_delete<std::__1::__thread_struct>>, tcApp::setup()::$_0>>(void*)") == std::string("tcApp::setup()::$_0"));
     assert(threadCallable("std::thread::_State_impl<std::thread::_Invoker<std::tuple<Worker::run()::{lambda()#1}>>>::_M_run()") == std::string("Worker::run()::{lambda()#1}"));

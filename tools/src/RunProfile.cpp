@@ -130,8 +130,26 @@ ProfileRow join(const ProfileRow& tree, const std::map<std::string, ProfileRow>&
     return result;
 }
 }
-std::string shortFunctionName(const std::string& input) noexcept {
+// Compiler-split parts of a function carry a suffix after the signature: clang's
+// " (.cold.1)", GCC's " [clone .cold]" / " [clone .isra.0]". They are the same function.
+std::string withoutCloneSuffix(std::string name) {
+    for (bool changed = true; changed;) {
+        changed = false;
+        while (!name.empty() && name.back() == ' ') name.pop_back();
+        if (name.ends_with(")")) {
+            const auto open = name.rfind(" (.");
+            if (open != std::string::npos && name.find(')', open) == name.size() - 1) { name.resize(open); changed = true; continue; }
+        }
+        if (name.ends_with("]")) {
+            const auto open = name.rfind(" [clone ");
+            if (open != std::string::npos && name.find(']', open) == name.size() - 1) { name.resize(open); changed = true; }
+        }
+    }
+    return name;
+}
+std::string shortFunctionName(const std::string& original) noexcept {
     try {
+        const std::string input = withoutCloneSuffix(original);
         if (input.empty() || input.starts_with("[stub]") || input.starts_with("-[") || input.starts_with("+[") || input.find("+0x") != std::string::npos) return input;
         // A lambda marker counts only outside template and argument lists: in
         // "forEachMod<X::f()::'lambda'(Mod*)>(X::f()::'lambda'(Mod*)&&)" the lambda is a
@@ -239,7 +257,7 @@ std::string shortFunctionName(const std::string& input) noexcept {
             result.erase(0, space + 1);
         return result;
     } catch (...) {
-        return input;
+        return original;
     }
 }
 namespace {
@@ -352,7 +370,7 @@ ProfileSource profileSource(const ProfileRow& row, const std::string& executable
         return ProfileSource::system;
     // Classify the display name: template functions demangle with a leading return type
     // ("void trussc::Node::forEach<...>(...)"), which shortFunctionName removes.
-    auto raw = withoutStub(row.name);
+    auto raw = withoutCloneSuffix(withoutStub(row.name));
     // MSVC names lambdas "`trussc::Window::prepareAppEvents'::`2'::<lambda_1>::operator()".
     if (raw.starts_with("`")) raw.erase(0, raw.find_first_not_of('`'));
     const auto name = raw.starts_with("-[") || raw.starts_with("+[") ? raw : shortFunctionName(raw);

@@ -57,6 +57,7 @@ std::vector<ProfileRow> prepareCallTree(std::vector<ProfileRow> tree);
 std::vector<ProfileRow> ownCodeTree(const std::vector<ProfileRow>& tree, const std::string& executable);
 std::vector<ProfileRow> collapseCallChains(std::vector<ProfileRow> roots, const std::string& executable);
 std::string shortFunctionName(const std::string& demangled) noexcept;
+std::string withoutCloneSuffix(std::string name);  // drops " (.cold.1)" / " [clone .cold]"
 ProfileView parseProfile(const nlohmann::json& json, int topN = 200);
 std::vector<ProfileRow> parseNodeTree(const nlohmann::json& json);
 std::vector<ProfileRow> joinProfileTree(const std::vector<ProfileRow>& tree, const ProfileView& profile);
