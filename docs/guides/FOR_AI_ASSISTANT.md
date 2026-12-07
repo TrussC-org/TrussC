@@ -3081,8 +3081,8 @@ void setBeepVolume(float vol)  // Set the beep volume.
 ### AudioEngine
 
 ```cpp
-size_t getAudioAnalysisBuffer(float * outBuffer, size_t numSamples)  // Copies recent mixed output samples for analysis.
-size_t getMicAnalysisBuffer(float * outBuffer, size_t numSamples)  // Copies recent samples from the shared microphone input.
+size_t getAudioAnalysisBuffer(float * outBuffer, size_t numSamples) [+2]  // Copies recent mixed output samples for analysis.
+size_t getMicAnalysisBuffer(float * outBuffer, size_t numSamples) [+2]  // Copies recent samples from the shared microphone input.
 MicInput & getMicInput()  // Returns the shared microphone input instance.
 void initAudio()  // Initializes the shared audio output engine.
 void shutdownAudio()  // Shuts down the global audio engine.
@@ -3397,7 +3397,7 @@ void App::windowResized(int width, int height)  // Called when the window size c
 
 ```cpp
 void AudioEngine::close()  // Stops and closes the audio output device (alias of shutdown).
-size_t AudioEngine::getAnalysisBuffer(float * outBuffer, size_t numSamples)  // Copies recent audio output into a mono analysis buffer.
+size_t AudioEngine::getAnalysisBuffer(float * outBuffer, size_t numSamples) [+2]  // Copies recent audio output into a mono analysis buffer.
 int AudioEngine::getBufferSize() const  // Returns the requested audio buffer size.
 int AudioEngine::getChannels() const  // Returns the engine output channel count.
 AudioEngine & AudioEngine::getInstance()  // Returns the global AudioEngine singleton.
@@ -4339,7 +4339,7 @@ void Mesh::uploadToGpu() const  // Uploads mesh data to the GPU vertex and index
 
 ```cpp
 void MicInput::close()  // Stops microphone capture (alias of stop).
-size_t MicInput::getBuffer(float * outBuffer, size_t numSamples)  // Copies the latest microphone samples.
+size_t MicInput::getBuffer(float * outBuffer, size_t numSamples) [+2]  // Copies the latest microphone samples.
 std::string MicInput::getDeviceName() const  // Returns the capture device name.
 int MicInput::getSampleRate() const  // Returns the stored microphone sample rate.
 bool MicInput::isConnected() const  // Returns whether the microphone is open and capturing (alias of isRunning).
@@ -5001,17 +5001,17 @@ fs::path SoundBuffer::getPath() const  // Return the resolved path of the last s
 bool SoundBuffer::isLoading() const  // Returns whether an asynchronous audio load is pending.
 LoadResult SoundBuffer::load(const fs::path & path)  // Decode an audio file into the buffer.
 LoadResult SoundBuffer::loadAac(const fs::path & path) [macos,windows,linux,ios,web]  // Decode an AAC or M4A file into the buffer.
-LoadResult SoundBuffer::loadAacFromMemory(const void * data, size_t dataSize) [macos,windows,linux,ios]  // Decode AAC data from memory.
+LoadResult SoundBuffer::loadAacFromMemory(const void * data, size_t dataSize) [+2] [macos,windows,linux,ios]  // Decode AAC data from memory.
 void SoundBuffer::loadAsync(const fs::path & path)  // Starts asynchronous loading of decoded audio data.
 LoadResult SoundBuffer::loadFlac(const fs::path & path)  // Decode a FLAC file into the buffer.
-LoadResult SoundBuffer::loadFlacFromMemory(const void * data, size_t dataSize)  // Decode FLAC data from memory.
+LoadResult SoundBuffer::loadFlacFromMemory(const void * data, size_t dataSize) [+2]  // Decode FLAC data from memory.
 LoadResult SoundBuffer::loadMp3(const fs::path & path)  // Decode an MP3 file into the buffer.
-LoadResult SoundBuffer::loadMp3FromMemory(const void * data, size_t dataSize)  // Decode MP3 data from memory.
+LoadResult SoundBuffer::loadMp3FromMemory(const void * data, size_t dataSize) [+2]  // Decode MP3 data from memory.
 LoadResult SoundBuffer::loadOgg(const fs::path & path)  // Decode an OGG Vorbis file into the buffer.
-LoadResult SoundBuffer::loadOggFromMemory(const void * data, size_t dataSize)  // Decode OGG Vorbis data from memory.
-LoadResult SoundBuffer::loadPcmFromMemory(const void * data, size_t dataSize, int numChannels, int rate, int bitsPerSample = 16, bool bigEndian = false)  // Copy raw interleaved PCM from memory into the buffer.
+LoadResult SoundBuffer::loadOggFromMemory(const void * data, size_t dataSize) [+2]  // Decode OGG Vorbis data from memory.
+LoadResult SoundBuffer::loadPcmFromMemory(const void * data, size_t dataSize, int numChannels, int rate, int bitsPerSample = 16, bool bigEndian = false) [+1]  // Copy raw interleaved PCM from memory into the buffer.
 LoadResult SoundBuffer::loadWav(const fs::path & path)  // Decode a WAV file into the buffer.
-LoadResult SoundBuffer::loadWavFromMemory(const void * data, size_t dataSize)  // Decode WAV data from memory.
+LoadResult SoundBuffer::loadWavFromMemory(const void * data, size_t dataSize) [+2]  // Decode WAV data from memory.
 void SoundBuffer::mixFrom(const SoundBuffer & other, size_t offsetSamples, float volume = 1.0)  // Add samples from another buffer into this buffer.
 ```
 
