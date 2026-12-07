@@ -92,6 +92,9 @@ When the app runs more than one thread, the top level is a list of thread rows:
 - Each row's figure is its share of one CPU core. Threads with the same label are grouped into one row
   marked **×N**, and threads that are quiet (under about 1 %) are tucked into a **+N quiet threads** row.
 - A thread that has exited is drawn faint; its time still counts.
+- A thread you didn't name is labeled by the first function of yours it runs, such as
+  **(unnamed) tcApp::setup lambda**. Name it with `setCurrentThreadName("physics")`. Worker threads that
+  the system starts for its own libraries are grouped as **(system threads)**.
 - Expanding a thread row fetches that thread's call tree from the app.
 
 - **My code** (default) shows only your app's functions: `tcApp::update()`, `tcApp::draw()`, event handlers

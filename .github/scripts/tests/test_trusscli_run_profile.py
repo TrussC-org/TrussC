@@ -261,6 +261,11 @@ int main() {
     auto cpu = parseProfile(Json::parse(R"json({"threads":[{"id":"1","name":"","entry":"","samples":5,"main":true,"cpuSeconds":0.2,"alive":true},
         {"id":"2","name":"w","entry":"","samples":1,"main":false,"cpuSeconds":0.05,"alive":false},{"id":"3","name":"x","entry":"","samples":1,"main":false}]})json"));
     assert(cpu.threads.size() == 3 && cpu.threads[0].cpuSeconds == 0.2 && cpu.threads[1].alive == false && !cpu.threads[2].cpuSeconds && !cpu.threads[2].alive);
+    // The OS's worker threads share one label so they group into one row.
+    for (const auto* entry : {"__workq_kernreturn", "_dispatch_workloop_worker_thread", "start_wqthread", "RtlUserThreadStart"})
+        assert(profileThreadLabel({"9", "", entry, 1, false, std::nullopt, std::nullopt}) == "(system threads)");
+    assert(profileThreadLabel({"9", "", "oscLoop()", 1, false, std::nullopt, std::nullopt}) == "(unnamed) oscLoop");
+    assert(profileThreadLabel({"9", "", "_MyApp::worker()", 1, false, std::nullopt, std::nullopt}) == "(unnamed) _MyApp::worker");
     // Compiler-split cold parts keep their function's identity (clang " (.cold.1)", GCC " [clone .cold]").
     assert(withoutCloneSuffix("Particles::step(float) (.cold.2)") == "Particles::step(float)");
     assert(withoutCloneSuffix("foo() [clone .isra.0] [clone .cold]") == "foo()");

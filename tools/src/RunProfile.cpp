@@ -572,6 +572,13 @@ std::string profileThreadLabel(const ProfileThread& thread) {
     if (thread.entry.empty()) return "(unnamed) #" + thread.id;
     if (auto callable = threadCallable(thread.entry)) return "(unnamed) " + threadCallableLabel(*callable);
     auto name = shortFunctionName(thread.entry);
+    // The OS's own worker threads (GCD / workqueue, thread pools started by system libraries)
+    // start in reserved C names ("_dispatch_…", "__workq_kernreturn", "start_wqthread"): one row.
+    const auto bare = name.substr(0, name.find('('));
+    if (bare.find("::") == std::string::npos &&
+        (bare.starts_with("_") || bare == "start_wqthread" || bare == "thread_start" || bare == "start_thread" ||
+         bare == "RtlUserThreadStart" || bare == "BaseThreadInitThunk" || isIdleFunction(thread.entry)))
+        return "(system threads)";
     // shortFunctionName reduces the argument list to (); keep operator() in the name.
     const auto arguments = name.rfind("()");
     if (arguments != std::string::npos) name.erase(arguments, 2);
