@@ -1673,8 +1673,9 @@ class HubApp : public App {
         nextControl(exportWidth);
         ImGui::BeginDisabled(busy() || project.path.empty());
         if (button("hub.export") && !loadingProject()) {
-            // Same work as `trusscli dist`: output goes to <project>/dist.
+            // Same work as `trusscli dist --release`: output goes to <project>/dist.
             projectOps::DistInput input;
+            input.release = true;
             input.build = {};
             input.build.update = updateInput();
             input.build.confirmFetch = [](const std::vector<std::string>&) { return false; };
