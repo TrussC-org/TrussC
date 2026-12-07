@@ -11,7 +11,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-from PIL import Image
+from PIL import PngImagePlugin
 
 args = argparse.ArgumentParser()
 args.add_argument('--build-dir', type=Path, required=True)
@@ -31,13 +31,14 @@ for opaque in (False, True):
     subprocess.run([sys.executable, str(harness), '--build-dir', str(options.build_dir.resolve()),
                     '--profile-dir', str(options.build_dir.resolve()), '--chrome', options.chrome, '--adapter', options.adapter, '--page', page,
                     '--screenshot', str(screenshot.resolve())], check=True)
-    image = Image.open(screenshot).convert('RGB')
+    with open(screenshot, 'rb') as png:
+        image = PngImagePlugin.PngImageFile(png).convert('RGB')
     pixels = [image.getpixel((x, 16)) for x in (16, 48, 80)]
     expected = [(0, 0, 0), (255, 0, 0), (128, 0, 0)] if opaque else [(20, 80, 160), (255, 0, 0), (138, 40, 80)]
     passed = all(abs(actual - target) <= 2 for pixel, reference in zip(pixels, expected)
                  for actual, target in zip(pixel, reference))
     result = dict(opaque=opaque, pixels=pixels, expected=expected, passed=passed)
-    (options.output_dir / ('opaque.json' if opaque else 'transparent.json')).write_text(json.dumps(result, indent=2) + '\n')
+    (options.output_dir / ('opaque.json' if opaque else 'transparent.json')).write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
     print(('PASS' if passed else 'FAIL') + ' composited page ' + json.dumps(result), flush=True)
     if not passed:
         raise SystemExit(1)
