@@ -8,6 +8,7 @@
 #ifdef __linux__
 
 #include "TrussC.h"
+#include "tc/utils/tcThreadName.h"
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -693,6 +694,7 @@ void TCVideoPlayerImpl::presentDueFrames(VideoPlayer* player, double targetPts) 
 }
 
 void TCVideoPlayerImpl::decodeThread() {
+    trussc::setCurrentThreadName("video-decode");
     while (!shouldStop_) {
         // Wait if paused or queue is full
         {

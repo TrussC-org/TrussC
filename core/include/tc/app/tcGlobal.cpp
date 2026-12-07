@@ -23,6 +23,7 @@
 // =============================================================================
 
 #include <TrussC.h>
+#include "tc/utils/tcThreadName.h"
 #include "impl/tcImageDecode.h"
 #include "tc/gpu/detail/tcTextureUploadStaging.h"
 #include "internal/tcBuildOutputCapture.h"
@@ -2399,6 +2400,12 @@ SaveResult Logger::setLogFile(const fs::path& path) {
 }
 
 namespace internal {
+void logTruncatedThreadName(const std::string& name, size_t limit) {
+    if (!loggerDestroyed.load()) logWarning("Thread") << "Thread name truncated to " << limit << " bytes: " << name;
+}
+}
+
+namespace internal {
 // Declared in tcThread.h, which is included before tcLog.h and cannot log.
 void logThreadNotWaited() {
     // A global or static Thread still running at exit can be destroyed after
@@ -2762,7 +2769,7 @@ AsyncScheduler::AsyncScheduler() {
     }
 #endif
     try {
-        worker_ = std::thread([this] { run(); });
+        worker_ = std::thread([this] { setCurrentThreadName("tc-scheduler"); run(); });
     } catch (...) {
         closeWaitHandles();
         throw;

@@ -9,6 +9,7 @@
 // =============================================================================
 
 #include "tcProcess.h"
+#include "tc/utils/tcThreadName.h"
 #include "tcLog.h"
 
 #include <algorithm>
@@ -611,6 +612,7 @@ bool Process::startAsync(const std::vector<std::string>& args, const fs::path& w
 
     const auto startedAt = std::chrono::steady_clock::now();
     worker_ = std::thread([state = state_, startedAt] {
+        trussc::setCurrentThreadName("tc-process");
         state->workerId.store(std::this_thread::get_id());
         internal::ProcessLineSplitter splitters[2];
         auto emitter = [state](bool isStderr) {

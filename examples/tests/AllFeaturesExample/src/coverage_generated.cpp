@@ -661,7 +661,7 @@ static void cover_utility() {
     (void)getLogger();
     (void)getMainThreadId();
     (void)getObservedClasses(af::val<const Node>());
-    (void)getProfile(af::val<double>());
+    (void)getProfile(af::val<double>(), af::val<uint64_t>());
     (void)getVersion();
     (void)hexToInt(af::val<const std::string>());
     (void)hexToUInt(af::val<const std::string>());
@@ -689,6 +689,7 @@ static void cover_utility() {
     (void)runProcess(af::val<const std::vector<std::string>>(), af::val<const fs::path>());
 #endif
     (void)setConsoleLogLevel(af::val<LogLevel>());
+    (void)setCurrentThreadName(af::val<const std::string>());
     (void)setFileLogLevel(af::val<LogLevel>());
     (void)setLogFile(af::val<const fs::path>());
     (void)setLogLevel(af::val<LogLevel>());
@@ -2922,6 +2923,7 @@ struct Cover_Profile : af::Scope<Profile> {
         (void)af::val<Profile>().sampleHz;
         (void)af::val<Profile>().samples;
         (void)af::val<Profile>().seconds;
+        (void)af::val<Profile>().threads;
         (void)af::val<Profile>().truncated;
         (void)af::val<Profile>().unattributed;
     }
@@ -2967,6 +2969,19 @@ struct Cover_ProfileNode : af::Scope<ProfileNode> {
         (void)af::val<ProfileNode>().id;
         (void)af::val<ProfileNode>().samples;
         (void)af::val<ProfileNode>().type;
+    }
+};
+
+struct Cover_ProfileThread : af::Scope<ProfileThread> {
+    ~Cover_ProfileThread(); // Never instantiated.
+    static void run() {
+        (void)af::val<ProfileThread>().alive;
+        (void)af::val<ProfileThread>().cpuSeconds;
+        (void)af::val<ProfileThread>().entry;
+        (void)af::val<ProfileThread>().id;
+        (void)af::val<ProfileThread>().main;
+        (void)af::val<ProfileThread>().name;
+        (void)af::val<ProfileThread>().samples;
     }
 };
 
@@ -4363,10 +4378,16 @@ struct Cover_Thread : af::Scope<Thread> {
         (void)af::val<const Thread>().getThreadId();
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
+        (void)af::val<const Thread>().getThreadName();
+#endif
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<Thread>().isCurrentThreadTheMainThread();
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<const Thread>().isThreadRunning();
+#endif
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
+        (void)af::val<Thread>().setThreadName(af::val<const std::string>());
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<Thread>().sleep(af::val<unsigned long>());
@@ -5605,6 +5626,7 @@ void af::coverGenerated() {
     af_generated::Cover_ProfileEdge::run();
     af_generated::Cover_ProfileFunction::run();
     af_generated::Cover_ProfileNode::run();
+    af_generated::Cover_ProfileThread::run();
     af_generated::Cover_Quaternion::run();
     af_generated::Cover_Ray::run();
     af_generated::Cover_Ray__Hit::run();
