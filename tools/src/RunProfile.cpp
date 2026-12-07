@@ -301,6 +301,52 @@ bool appModule(const std::string& module, const std::string& executable) {
         if (name == guest || name.starts_with(std::string(guest) + ".")) return true;
     return false;
 }
+std::optional<std::string> threadCallable(const std::string& name) {
+    // The C++ runtime starts a std::thread in a template trampoline; an optimized build inlines the
+    // user's callable into it, so the callable only survives as a template argument:
+    //   libc++     std::__thread_proxy<std::tuple<std::unique_ptr<std::__thread_struct>, F, Args...>>
+    //   libstdc++  std::thread::_State_impl<std::thread::_Invoker<std::tuple<F, Args...>>>::_M_run()
+    //   MSVC       std::thread::_Invoke<std::tuple<F, Args...>, 0>
+    if (name.find("__thread_proxy") == std::string::npos && name.find("thread::_State_impl") == std::string::npos &&
+        name.find("thread::_Invoke") == std::string::npos) return std::nullopt;
+    const auto tuple = name.find("tuple<");
+    if (tuple == std::string::npos) return std::nullopt;
+    int depth = 0, parens = 0;
+    std::string argument;
+    // Walk the tuple's top-level arguments: the first one outside std:: is the callable (libc++ puts its
+    // own unique_ptr<__thread_struct> first). A TrussC callable or a bare function pointer names no app code.
+    for (size_t i = tuple + 6; i < name.size(); ++i) {
+        const char c = name[i];
+        if ((c == ',' || c == '>') && depth == 0 && parens == 0) {
+            const auto first = argument.find_first_not_of(' ');
+            const auto trimmed = first == std::string::npos ? std::string{} : argument.substr(first);
+            argument.clear();
+            if (trimmed.starts_with("std::") && c == ',') continue;
+            if (trimmed.empty() || trimmed.starts_with("std::") || trimmed.starts_with("trussc::") ||
+                trimmed.starts_with("tc::") || trimmed.find("*)") != std::string::npos) return std::nullopt;
+            return trimmed;
+        }
+        if (c == '(') ++parens;
+        else if (c == ')') --parens;
+        else if (c == '<') ++depth;
+        else if (c == '>') --depth;
+        argument += c;
+    }
+    return std::nullopt;
+}
+std::string threadCallableLabel(const std::string& callable) {
+    // "tcApp::setup()::$_0" / "tcApp::setup()::'lambda'()" read as "tcApp::setup lambda".
+    for (const char* marker : {"::$_", "::'lambda", "::<lambda_", "::{lambda"}) {
+        const auto at = callable.find(marker);
+        if (at == std::string::npos) continue;
+        auto scope = shortFunctionName(callable.substr(0, at));
+        if (scope.ends_with("()")) scope.resize(scope.size() - 2);
+        return scope + " lambda";
+    }
+    auto name = shortFunctionName(callable);
+    if (name.ends_with("()")) name.resize(name.size() - 2);
+    return name;
+}
 ProfileSource profileSource(const ProfileRow& row, const std::string& executable) {
     if (!row.stub && !row.name.starts_with("[stub] ") && !row.module.empty() && !appModule(row.module, executable))
         return ProfileSource::system;
@@ -382,6 +428,9 @@ std::vector<ProfileRow> mergeCallRows(std::vector<ProfileRow> rows, bool byAddre
     std::vector<ProfileRow> result;
     std::map<std::tuple<bool, std::string, std::string>, size_t> indices;
     for (auto& node : rows) {
+        if (!byAddress) {
+            if (auto callable = threadCallable(node.name)) node.name = *callable;
+        }
         if (!byAddress && node.name.starts_with("[stub] ")) {
             node.name = withoutStub(node.name);
             node.stub = true;
@@ -499,6 +548,17 @@ std::vector<ProfileRow> collapseCallChains(std::vector<ProfileRow> roots, const 
     for (auto& root : roots) root = collapseInside(std::move(root), executable);
     return roots;
 }
+std::string profileThreadLabel(const ProfileThread& thread) {
+    if (thread.main) return "Main";
+    if (!thread.name.empty()) return thread.name;
+    if (thread.entry.empty()) return "(unnamed) #" + thread.id;
+    if (auto callable = threadCallable(thread.entry)) return "(unnamed) " + threadCallableLabel(*callable);
+    auto name = shortFunctionName(thread.entry);
+    // shortFunctionName reduces the argument list to (); keep operator() in the name.
+    const auto arguments = name.rfind("()");
+    if (arguments != std::string::npos) name.erase(arguments, 2);
+    return "(unnamed) " + name;
+}
 ProfileView parseProfile(const Json& json, int topN) {
     ProfileView result;
     result.status = string(json, "status");
@@ -510,6 +570,22 @@ ProfileView parseProfile(const Json& json, int topN) {
     result.sampleHz = number(json, "sampleHz");
     result.samples = number(json, "samples");
     result.dropped = number(json, "dropped");
+    if (json.is_object() && json.contains("threads") && json["threads"].is_array()) {
+        for (const auto& value : json["threads"]) {
+            if (!value.is_object()) continue;
+            const auto threadId = string(value, "id");
+            const auto samples = number(value, "samples");
+            const auto main = boolean(value, "main");
+            if (threadId.empty() || threadId.find_first_not_of("0123456789") != std::string::npos ||
+                !value.contains("name") || !value["name"].is_string() ||
+                !value.contains("entry") || !value["entry"].is_string() || !samples || !main) continue;
+            ProfileThread thread{threadId, string(value, "name"), demangled(string(value, "entry")), *samples, *main, std::nullopt, std::nullopt};
+            thread.cpuSeconds = number(value, "cpuSeconds");
+            if (thread.cpuSeconds && *thread.cpuSeconds < 0) thread.cpuSeconds.reset();
+            thread.alive = boolean(value, "alive");
+            result.threads.push_back(std::move(thread));
+        }
+    }
     result.functions = list(json, "functions");
     result.nodes = list(json, "nodes");
     result.classes = list(json, "classes");

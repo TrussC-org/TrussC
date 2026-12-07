@@ -231,6 +231,10 @@ Json RunMonitor::call(const char* name, const Json& arguments, bool* toolError, 
 void RunMonitor::profileAction(const std::string& action) {
     if (action != "start" && action != "stop" && action != "reset") return;
     std::lock_guard lock(dataMutex_);
+    if (action == "start" || action == "reset") {
+        data_.profileStoppedUnexpectedly = false;
+        data_.profileThreadViews.clear();
+    }
     if (action == "start") {
         data_.profile = {};
         data_.profileTree.clear();
@@ -247,7 +251,7 @@ void RunMonitor::profileVisible(bool visible, int seconds) {
     std::lock_guard lock(dataMutex_);
     profileVisible_ = visible;
     const int range = seconds == 0 ? 30 : seconds;
-    if (profileTreeVisible_ && profileSeconds_ != range) {
+    if ((profileTreeVisible_ || !profileThreadIds_.empty()) && profileSeconds_ != range) {
         profileActions_.push_back("read");
         requested_ = true;
         wake_.notify_all();
@@ -262,6 +266,18 @@ void RunMonitor::profileTreeVisible(bool visible) {
         wake_.notify_all();
     }
     profileTreeVisible_ = visible;
+}
+void RunMonitor::profileThreadTrees(std::vector<std::string> ids) {
+    std::sort(ids.begin(), ids.end());
+    ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+    std::lock_guard lock(dataMutex_);
+    if (ids == profileThreadIds_) return;
+    if (std::any_of(ids.begin(), ids.end(), [&](const auto& id) {
+        return std::find(profileThreadIds_.begin(), profileThreadIds_.end(), id) == profileThreadIds_.end();
+    })) profileActions_.push_back("read");
+    profileThreadIds_ = std::move(ids);
+    requested_ = true;
+    wake_.notify_all();
 }
 void RunMonitor::structureVisible(bool visible) {
     std::lock_guard lock(dataMutex_);
@@ -328,24 +344,35 @@ void RunMonitor::poll() {
     bool profileChecked = false;
     auto nextClasses = started;
     unsigned visibilityRevision = 0;
+    bool observedRunning = false;
+    std::string lastHubAction;
     while (!done_) {
         requested_ = false;
         const auto now = std::chrono::steady_clock::now();
         const double time = std::chrono::duration<double>(now - started).count();
         // Resolve pending names even after sampling stops. File checks and lookups
         // happen outside dataMutex_ so snapshot() on the UI thread stays quick.
+        bool profileChanged = false;
         ProfileView pendingProfile;
+        std::map<std::string, ProfileView> pendingThreadViews;
         unsigned pendingRevision;
         {
             std::lock_guard dataLock(dataMutex_);
             pendingProfile = data_.profile;
+            pendingThreadViews = data_.profileThreadViews;
             pendingRevision = data_.profileRevision;
         }
-        if (symbolizeProfile(pendingProfile, symbolizer_)) {
+        bool symbolsChanged = symbolizeProfile(pendingProfile, symbolizer_);
+        for (auto& [id, view] : pendingThreadViews) {
+            (void)id;
+            symbolsChanged = symbolizeProfile(view, symbolizer_) || symbolsChanged;
+        }
+        if (symbolsChanged) {
             std::lock_guard dataLock(dataMutex_);
             if (data_.profileRevision == pendingRevision) {
                 data_.profile = std::move(pendingProfile);
-                ++data_.profileRevision;
+                data_.profileThreadViews = std::move(pendingThreadViews);
+                profileChanged = true;
             }
         }
         if (now >= nextMemoryRead) {
@@ -366,12 +393,17 @@ void RunMonitor::poll() {
             bool structure = false;
             bool unsupported = false;
             int seconds = 5;
+            std::vector<std::string> threadIds;
             {
                 std::lock_guard dataLock(dataMutex_);
                 actions.swap(profileActions_);
                 selections.swap(nodeSelections_);
                 visible = profileVisible_;
                 treeVisible = profileTreeVisible_;
+                threadIds = profileThreadIds_;
+                profileChanged = std::erase_if(data_.profileThreadViews, [&](const auto& entry) {
+                    return std::find(threadIds.begin(), threadIds.end(), entry.first) == threadIds.end();
+                }) > 0 || profileChanged;
                 structure = structureVisible_;
                 unsupported = data_.classGraphUnsupported;
                 data_.classGraphLive = connected && data_.classGraphLive;
@@ -422,6 +454,7 @@ void RunMonitor::poll() {
                     if (treeVisible && (action == "read" || action == "stop")) args["tree"] = true;
                     bool toolError = false;
                     Json errorBody;
+                    if (action == "start" || action == "stop" || action == "reset") lastHubAction = action;
                     auto response = call("tc_get_profile", args, &toolError, &errorBody);
                     // Apps built before call trees reject the field; read again without it.
                     if (toolError && args.contains("tree") && errorBody.value("supported", true)) {
@@ -447,12 +480,36 @@ void RunMonitor::poll() {
                             lastTree = now;
                         }
                     }
+                    std::map<std::string, ProfileView> threadViews;
+                    if (response.is_object() && (action == "read" || action == "stop")) {
+                        for (const auto& id : threadIds) {
+                            const auto found = std::find_if(profile.threads.begin(), profile.threads.end(), [&](const auto& thread) {
+                                return thread.id == id && !thread.main;
+                            });
+                            if (found == profile.threads.end()) continue;
+                            auto view = parseProfile(call("tc_get_profile", {{"action", "read"}, {"seconds", seconds},
+                                {"topN", 200}, {"tree", true}, {"thread", id}}));
+                            symbolizeProfile(view, symbolizer_);
+                            threadViews.emplace(id, std::move(view));
+                        }
+                    }
                     if (response.is_object() || toolError) {
                         profileChecked = true;
                         std::lock_guard dataLock(dataMutex_);
                         data_.profileUnsupported = toolError || (profile.supported && !*profile.supported);
                         data_.profileMessage = data_.profileUnsupported ? errorBody.value("message", std::string{}) : std::string{};
                         if (response.is_object()) {
+                            if (profile.running) {
+                                if (observedRunning && !*profile.running && lastHubAction != "stop" && lastHubAction != "reset")
+                                    data_.profileStoppedUnexpectedly = true;
+                                observedRunning = *profile.running;
+                            }
+                            if (action == "start" || action == "reset") data_.profileStoppedUnexpectedly = false;
+                            // UI requests can change while the HTTP calls are in flight.
+                            std::erase_if(threadViews, [&](const auto& entry) {
+                                return std::find(profileThreadIds_.begin(), profileThreadIds_.end(), entry.first) == profileThreadIds_.end();
+                            });
+                            data_.profileThreadViews = std::move(threadViews);
                             if (!profile.hasCallTree && action != "reset") {
                                 profile.callTree = std::move(data_.profile.callTree);
                                 profile.hasCallTree = data_.profile.hasCallTree;
@@ -464,7 +521,7 @@ void RunMonitor::poll() {
                             data_.profile = std::move(profile);
                         }
                         data_.profileTree = joinProfileTree(tree, data_.profile);
-                        ++data_.profileRevision;
+                        profileChanged = true;
                     }
                 }
             }
@@ -496,6 +553,10 @@ void RunMonitor::poll() {
                     else ++it;
                 }
             }
+        }
+        if (profileChanged) {
+            std::lock_guard dataLock(dataMutex_);
+            ++data_.profileRevision;
         }
         if (now >= nextHealth) nextHealth += std::chrono::seconds(1);
         if (nextHealth < std::chrono::steady_clock::now()) nextHealth = std::chrono::steady_clock::now();

@@ -29,6 +29,7 @@ static void functionTooltip(const std::string& name, const projectOps::ProfileRo
 }
 void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, bool supportedTarget, const std::string& executable, const ProfilerSourceContext& source) {
     using namespace projectOps;
+    state.openThreads.clear();
     if (!monitor || !supportedTarget) {
         centeredState(supportedTarget ? "profiler.no_app" : "profiler.unsupported");
         return;
@@ -126,6 +127,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     segmented(windows, 3, windowIndex, kControlScale);
     ImGui::PopID();
     state.window = windowIndex == 0 ? 1 : windowIndex == 1 ? 5 : 30;
+    if (snapshot.profileStoppedUnexpectedly) ImGui::TextColored(theme().palette.warningText, "%s", text("profiler.stopped_unexpectedly"));
     if (!profile.samples || (!running && *profile.samples == 0)) {
         centeredState(running ? "profiler.collecting" : "profiler.ready");
         return;
@@ -201,14 +203,15 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         ImGui::TextDisabled("%s", text("profiler.hot_reload_o0"));
         if (ImGui::IsItemHovered()) tooltip(text("profiler.hot_reload_o0_tip"));
     }
+    const bool threaded = std::count_if(profile.threads.begin(), profile.threads.end(), [](const auto& thread) { return thread.samples > 0; }) >= 2;
     if (state.view == 2) {
-        if (!profile.hasCallTree) {
+        if (!profile.hasCallTree && !threaded) {
             centeredState("profiler.tree_loading");
             if (lastRun) ImGui::PopStyleVar();
             return;
         }
-        if (!state.callTreeRevision || *state.callTreeRevision != snapshot.profileRevision ||
-            state.callTreeFilter != state.codeFilter || state.callTreeExecutable != executable) {
+        if (profile.hasCallTree && (!state.callTreeRevision || *state.callTreeRevision != snapshot.profileRevision ||
+            state.callTreeFilter != state.codeFilter || state.callTreeExecutable != executable)) {
             auto tree = prepareCallTree(profile.callTree);
             state.callTreeIdle = 0;
             for (const auto& root : tree) state.callTreeIdle += root.idle;
@@ -217,7 +220,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
             state.callTreeFilter = state.codeFilter;
             state.callTreeExecutable = executable;
         }
-        if (state.callTree.empty()) {
+        if (state.callTree.empty() && !threaded) {
             centeredState("profiler.tree_empty");
             if (lastRun) ImGui::PopStyleVar();
             return;
@@ -283,6 +286,21 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         for (const auto& row : state.callTree) measureCall(row);
         measureNumber(1, busy, false);
         measureNumber(1, idle, false);
+        if (threaded) {
+            std::map<std::string, double> totals;
+            for (const auto& thread : profile.threads) {
+                if (thread.samples > 0 && !thread.main) totals[profileThreadLabel(thread)] += thread.samples;
+            }
+            if (profile.sampleHz && profile.seconds) {
+                const double coreSamples = *profile.sampleHz * *profile.seconds;
+                for (const auto& [label, samples] : totals) {
+                    (void)label;
+                    measureNumber(1, samples, false);
+                    const auto share = profilePercent(samples, coreSamples);
+                    if (share) { char buffer[64]; snprintf(buffer, sizeof(buffer), "%.1f%%", *share); measure(3, buffer); }
+                }
+            }
+        }
     }
     if (state.view == 1) {
         for (const auto& function : functions) {
@@ -389,8 +407,8 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     };
     // The bar lives in the % column: the full cell is 100 % of busy time (a faint track shows
     // that length); its color says how much of a frame the row costs.
-    auto percent = [&](std::optional<double> value, bool bar = false) {
-        auto p = value ? profilePercent(*value, basis) : std::nullopt;
+    auto percent = [&](std::optional<double> value, bool bar = false, std::optional<double> denominator = std::nullopt) {
+        auto p = value ? profilePercent(*value, denominator ? denominator : basis) : std::nullopt;
         if (bar && p) {
             const auto start = ImGui::GetCursorScreenPos();
             const float full = ImGui::GetContentRegionAvail().x;
@@ -500,7 +518,8 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
                 if (rows[i].name != "(other)" && (best == rows.size() || busyTime(rows[i]) > busyTime(rows[best]))) best = i;
             return best;
         };
-        std::function<void(const ProfileRow&, int, size_t, bool)> drawCall = [&](const ProfileRow& row, int depth, size_t index, bool hottest) {
+        // timeScale turns a thread's samples into its OS-measured CPU time (1 on Main).
+        std::function<void(const ProfileRow&, int, size_t, bool, std::optional<double>, double)> drawCall = [&](const ProfileRow& row, int depth, size_t index, bool hottest, std::optional<double> callBasis, double timeScale) {
             const bool other = row.name == "(other)" && row.module.empty();
             const double total = busyTime(row);
             const bool app = profileSource(row, executable) == ProfileSource::app;
@@ -536,39 +555,192 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
                 ImGui::GetWindowDrawList()->AddText(ImVec2(x, end.y), ImGui::GetColorU32(faint), suffix.c_str());
             }
             sourcePopup(classQualifier(row.name), app && !other, row.address, row.module);
-            ImGui::TableNextColumn(); numeric(total);
-            if (visible[2]) { ImGui::TableNextColumn(); numeric(row.self); }
-            ImGui::TableNextColumn(); percent(total > 0 && !isIdleFunction(row.name) ? std::optional<double>(total) : std::nullopt, true);
+            ImGui::TableNextColumn(); numeric(total * timeScale);
+            if (visible[2]) { ImGui::TableNextColumn(); numeric(row.self ? std::optional<double>(*row.self * timeScale) : std::nullopt); }
+            ImGui::TableNextColumn(); percent(total > 0 && !isIdleFunction(row.name) ? std::optional<double>(total) : std::nullopt, true, callBasis);
             if (dim) ImGui::PopStyleColor();
             if (open) {
                 const size_t best = hottestIndex(row.children);
                 for (size_t i = 0; i < row.children.size(); ++i)
-                    drawCall(row.children[i], depth + 1, i, hottest && i == best && (state.codeFilter == 1 || !app));
+                    drawCall(row.children[i], depth + 1, i, hottest && i == best && (state.codeFilter == 1 || !app), callBasis, timeScale);
                 ImGui::TreePop();
             }
             ImGui::PopID();
             ImGui::PopID();
         };
-        const size_t best = hottestIndex(state.callTree);
-        for (size_t i = 0; i < state.callTree.size(); ++i) drawCall(state.callTree[i], 0, i, i == best);
-        if (state.codeFilter == 1) {
-            double roots = 0;
-            for (const auto& row : state.callTree) roots += (std::max)(0.0, row.total.value_or(0) - row.idle);
-            const double remainder = basis.value_or(0) - roots;
-            ImGui::PushStyleColor(ImGuiCol_Text, faint);
-            if (remainder > 0) {
-                ImGui::TableNextRow(); ImGui::TableNextColumn(); ImGui::TextDisabled("%s", text("profiler.not_your_code"));
-                if (ImGui::IsItemHovered()) tooltip(text("profiler.not_your_code_tip"));
-                ImGui::TableNextColumn(); numeric(remainder);
-                if (visible[2]) { ImGui::TableNextColumn(); numeric(remainder); }
-                ImGui::TableNextColumn(); percent(remainder);
+        auto drawMain = [&]() {
+            if (!profile.hasCallTree || state.callTree.empty()) {
+                ImGui::TableNextRow(); ImGui::TableNextColumn();
+                ImGui::TextDisabled("%s", text(profile.hasCallTree ? "profiler.tree_empty" : "profiler.tree_loading"));
+                return;
             }
-            ImGui::TableNextRow(); ImGui::TableNextColumn(); ImGui::TextDisabled("%s", text("profiler.idle"));
-            if (ImGui::IsItemHovered()) tooltip(text("profiler.idle_tip"));
-            ImGui::TableNextColumn(); numeric(state.callTreeIdle);
-            if (visible[2]) { ImGui::TableNextColumn(); numeric(state.callTreeIdle); }
-            ImGui::TableNextColumn(); percent(std::nullopt);
-            ImGui::PopStyleColor();
+            const size_t best = hottestIndex(state.callTree);
+            for (size_t i = 0; i < state.callTree.size(); ++i) drawCall(state.callTree[i], 0, i, i == best, basis, 1.0);
+            if (state.codeFilter == 1) {
+                double roots = 0;
+                for (const auto& row : state.callTree) roots += busyTime(row);
+                const double remainder = basis.value_or(0) - roots;
+                ImGui::PushStyleColor(ImGuiCol_Text, faint);
+                if (remainder > 0) {
+                    ImGui::TableNextRow(); ImGui::TableNextColumn(); ImGui::TextDisabled("%s", text("profiler.not_your_code"));
+                    if (ImGui::IsItemHovered()) tooltip(text("profiler.not_your_code_tip"));
+                    ImGui::TableNextColumn(); numeric(remainder);
+                    if (visible[2]) { ImGui::TableNextColumn(); numeric(remainder); }
+                    ImGui::TableNextColumn(); percent(remainder);
+                }
+                ImGui::TableNextRow(); ImGui::TableNextColumn(); ImGui::TextDisabled("%s", text("profiler.idle"));
+                if (ImGui::IsItemHovered()) tooltip(text("profiler.idle_tip"));
+                ImGui::TableNextColumn(); numeric(state.callTreeIdle);
+                if (visible[2]) { ImGui::TableNextColumn(); numeric(state.callTreeIdle); }
+                ImGui::TableNextColumn(); percent(std::nullopt);
+                ImGui::PopStyleColor();
+            }
+        };
+        if (!threaded) drawMain();
+        else {
+            // samples: the row's time in sample units. Other threads use the OS-measured CPU time when core
+            // sends it (cpuSeconds × sampleHz), so short or bursty threads don't depend on sampling luck.
+            struct Group {
+                std::string label; bool main = false; double samples = 0; double sampled = 0;
+                std::optional<double> cpuSeconds = 0.0; size_t exited = 0; std::vector<const ProfileThread*> members;
+            };
+            std::vector<Group> groups;
+            for (const auto& thread : profile.threads) {
+                if (thread.samples <= 0 && thread.cpuSeconds.value_or(0) <= 0) continue;
+                const auto label = profileThreadLabel(thread);
+                auto it = std::find_if(groups.begin(), groups.end(), [&](const Group& group) { return !thread.main && !group.main && group.label == label; });
+                if (it == groups.end()) { groups.push_back({label, thread.main}); it = std::prev(groups.end()); }
+                it->members.push_back(&thread);
+                it->sampled += thread.samples;
+                it->cpuSeconds = it->cpuSeconds && thread.cpuSeconds ? std::optional<double>(*it->cpuSeconds + *thread.cpuSeconds) : std::nullopt;
+                if (thread.alive && !*thread.alive) ++it->exited;
+            }
+            for (auto& group : groups) {
+                if (group.main) group.samples = basis.value_or(group.sampled);
+                else group.samples = group.cpuSeconds && profile.sampleHz ? *group.cpuSeconds * *profile.sampleHz : group.sampled;
+            }
+            // Rows keep the place they first got (by samples then), so they don't jump under the
+            // pointer on every refresh; new threads are appended.
+            std::stable_sort(groups.begin(), groups.end(), [](const Group& a, const Group& b) { return a.samples > b.samples; });
+            for (const auto& group : groups)
+                if (!group.main && std::find(state.threadOrder.begin(), state.threadOrder.end(), group.label) == state.threadOrder.end())
+                    state.threadOrder.push_back(group.label);
+            auto rank = [&](const Group& group) {
+                if (group.main) return -1;
+                return static_cast<int>(std::find(state.threadOrder.begin(), state.threadOrder.end(), group.label) - state.threadOrder.begin());
+            };
+            std::stable_sort(groups.begin(), groups.end(), [&](const Group& a, const Group& b) { return rank(a) < rank(b); });
+            const std::optional<double> coreBasis = profile.sampleHz && profile.seconds ? std::optional<double>(*profile.sampleHz * *profile.seconds) : std::nullopt;
+            auto drawGroup = [&](const Group& group) {
+                ImGui::PushID(group.main ? "main-thread" : group.label.c_str());
+                ImGui::TableNextRow(); ImGui::TableNextColumn();
+                if (group.main) ImGui::SetNextItemOpen(true, ImGuiCond_Once);
+                const std::string label = group.label + (group.members.size() > 1 ? " ×" + std::to_string(group.members.size()) : "");
+                // Every member exited: still shown (its time counts), but faint.
+                const bool gone = !group.main && group.exited == group.members.size();
+                if (gone) ImGui::PushStyleColor(ImGuiCol_Text, faint);
+                const bool open = ImGui::TreeNodeEx("##thread", 0, "%s", label.c_str());
+                if (gone) ImGui::PopStyleColor();
+                if (ImGui::IsItemHovered()) {
+                    std::string tip = text("profiler.thread_share_tip");
+                    std::string ids;
+                    for (size_t i = 0; i < group.members.size() && i < 6; ++i) ids += (i ? ", " : "") + group.members[i]->id;
+                    if (group.members.size() > 6) ids += ", …";
+                    tip += "\n" + (group.members.size() > 1 ? std::to_string(group.members.size()) + " threads · ids " : std::string("id ")) + ids;
+                    if (group.main && group.cpuSeconds && profile.seconds && *profile.seconds > 0) {
+                        char cpu[96];
+                        snprintf(cpu, sizeof(cpu), text("profiler.thread_cpu"), *group.cpuSeconds / *profile.seconds * 100);
+                        tip += "\n" + std::string(cpu);
+                    }
+                    if (group.exited) {
+                        char exited[96];
+                        snprintf(exited, sizeof(exited), text("profiler.thread_exited"), static_cast<int>(group.exited));
+                        tip += "\n" + std::string(exited);
+                    }
+                    tooltip(tip);
+                }
+                ImGui::TableNextColumn(); numeric(group.samples);
+                if (visible[2]) ImGui::TableNextColumn();
+                ImGui::TableNextColumn(); percent(group.samples, true, coreBasis.value_or(0));
+                if (open) {
+                    if (group.main) { ImGui::PushID(group.members.front()->id.c_str()); drawMain(); ImGui::PopID(); }
+                    else {
+                        bool loading = false;
+                        std::vector<ProfileRow> roots;
+                        for (const auto* member : group.members) {
+                            state.openThreads.push_back(member->id);
+                            const auto found = snapshot.profileThreadViews.find(member->id);
+                            if (found == snapshot.profileThreadViews.end() || !found->second.hasCallTree) { loading = true; continue; }
+                            auto& cache = state.threadTrees[member->id];
+                            if (!cache.revision || *cache.revision != snapshot.profileRevision || cache.filter != state.codeFilter || cache.executable != executable) {
+                                cache.roots = prepareCallTree(found->second.callTree);
+                                cache.revision = snapshot.profileRevision; cache.filter = state.codeFilter; cache.executable = executable;
+                            }
+                            roots.insert(roots.end(), cache.roots.begin(), cache.roots.end());
+                        }
+                        if (loading) { ImGui::TableNextRow(); ImGui::TableNextColumn(); ImGui::TextDisabled("%s", text("profiler.tree_loading")); }
+                        else {
+                            roots = prepareCallTree(std::move(roots));
+                            // The tree comes from its own read: take the basis from it, not from the row's
+                            // samples (a slightly different moment), so its top rows read 100 %, not 100.6 %.
+                            double treeBusy = 0;
+                            for (const auto& root : roots) treeBusy += (std::max)(0.0, root.total.value_or(0) - root.idle);
+                            const std::optional<double> threadBasis = treeBusy;
+                            // Function time = the thread's CPU time × its share of the thread's samples.
+                            const double timeScale = group.cpuSeconds && treeBusy > 0 ? group.samples / treeBusy : 1.0;
+                            roots = state.codeFilter == 1 ? ownCodeTree(roots, executable) : collapseCallChains(std::move(roots), executable);
+                            if (roots.empty()) { ImGui::TableNextRow(); ImGui::TableNextColumn(); ImGui::TextDisabled("%s", text("profiler.tree_empty")); }
+                            ImGui::PushID(group.members.front()->id.c_str());
+                            const size_t best = hottestIndex(roots);
+                            for (size_t i = 0; i < roots.size(); ++i) drawCall(roots[i], 0, i, i == best, threadBasis, timeScale);
+                            ImGui::PopID();
+                        }
+                    }
+                    ImGui::TreePop();
+                }
+                ImGui::PopID();
+            };
+            // The whole app first: its CPU as a share of one core (can pass 100 % on several cores).
+            // OS-measured CPU time when every thread has it, else the rows' own sums.
+            {
+                bool measured = true;
+                double cpu = 0;
+                for (const auto& thread : profile.threads) {
+                    if (!thread.cpuSeconds) { measured = false; break; }
+                    cpu += *thread.cpuSeconds;
+                }
+                double total = 0;
+                if (measured && profile.sampleHz) total = cpu * *profile.sampleHz;
+                else for (const auto& group : groups) total += group.samples;
+                ImGui::TableNextRow(); ImGui::TableNextColumn();
+                ImGui::TreeNodeEx("##all-threads", ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen, "%s", text("profiler.all_threads"));
+                if (ImGui::IsItemHovered()) tooltip(text("profiler.all_threads_tip"));
+                ImGui::TableNextColumn();
+                if (visible[2]) ImGui::TableNextColumn();
+                ImGui::TableNextColumn(); percent(total, true, coreBasis.value_or(0));
+            }
+            std::vector<const Group*> quiet;
+            for (const auto& group : groups) {
+                const auto share = profilePercent(group.samples, coreBasis);
+                // In above 1 %, out below 0.5 %: a thread near the line doesn't flicker between the lists.
+                if (share && *share >= 1.0) state.loudThreads.insert(group.label);
+                else if (!share || *share < 0.5) state.loudThreads.erase(group.label);
+                if (!group.main && !state.loudThreads.count(group.label)) quiet.push_back(&group);
+                else drawGroup(group);
+            }
+            if (!quiet.empty()) {
+                size_t quietCount = 0;
+                for (const auto* group : quiet) quietCount += group->members.size();
+                char label[128]; snprintf(label, sizeof(label), text("profiler.quiet_threads"), static_cast<int>(quietCount));
+                ImGui::TableNextRow(); ImGui::TableNextColumn();
+                if (ImGui::TreeNodeEx("##quiet-threads", 0, "%s", label)) {
+                    for (const auto* group : quiet) drawGroup(*group);
+                    ImGui::TreePop();
+                }
+            }
+            std::erase_if(state.threadTrees, [&](const auto& item) {
+                return std::none_of(profile.threads.begin(), profile.threads.end(), [&](const auto& thread) { return thread.id == item.first; });
+            });
         }
     } else {
         const int view = state.view;

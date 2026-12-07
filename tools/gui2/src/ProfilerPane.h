@@ -14,6 +14,16 @@ struct ProfilerPaneState {
     std::string callTreeExecutable;
     std::vector<projectOps::ProfileRow> callTree;
     double callTreeIdle = 0;  // wait samples in the whole tree (the Callstack % leaves them out)
+    struct ThreadTree {
+        std::optional<unsigned> revision;
+        int filter = -1;
+        std::string executable;
+        std::vector<projectOps::ProfileRow> roots;
+    };
+    std::map<std::string, ThreadTree> threadTrees;
+    std::vector<std::string> openThreads;
+    std::vector<std::string> threadOrder;   // thread rows keep their place across refreshes
+    std::set<std::string> loudThreads;      // shown outside "+N quiet threads" (hysteresis)
     std::string typeFilter, selected;
     std::set<std::string> expandedClasses, expandedMethods;
 };

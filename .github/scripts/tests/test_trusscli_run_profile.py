@@ -20,6 +20,29 @@ class RunProfileTest(unittest.TestCase):
 using namespace projectOps;
 using Json = nlohmann::json;
 int main() {
+    auto threadProfile = parseProfile(Json::parse(R"json({"threads":[
+        {"id":"1","name":"ignored","entry":"","samples":100,"main":true},
+        {"id":"2","name":"Audio","entry":"","samples":40,"main":false},
+        {"id":"3","name":"","entry":"_Z7oscLoopv","samples":20,"main":false},
+        {"id":"4","name":"","entry":"","samples":0,"main":false},
+        null, 5, {}, {"id":5,"name":"bad","entry":"","samples":1,"main":false},
+        {"id":"bad","name":"bad","entry":"","samples":1,"main":false},
+        {"id":"6","name":7,"entry":"","samples":1,"main":false},
+        {"id":"7","name":"","entry":false,"samples":1,"main":false},
+        {"id":"8","name":"","entry":"","samples":-1,"main":false},
+        {"id":"9","name":"","entry":"","samples":1,"main":"false"}]})json"));
+    assert(threadProfile.threads.size() == 4);
+    assert(threadProfile.threads[0].id == "1" && threadProfile.threads[0].samples == 100);
+    assert(profileThreadLabel(threadProfile.threads[0]) == "Main");
+    assert(profileThreadLabel(threadProfile.threads[1]) == "Audio");
+#ifndef _WIN32
+    assert(threadProfile.threads[2].entry == "oscLoop()");
+    assert(profileThreadLabel(threadProfile.threads[2]) == "(unnamed) oscLoop");
+#endif
+    assert(profileThreadLabel(threadProfile.threads[3]) == "(unnamed) #4");
+    assert(profileThreadLabel({"5", "", "ns::X::operator()(int)", 1, false, std::nullopt, std::nullopt}) == "(unnamed) ns::X::operator()");
+    assert(parseProfile(Json::object()).threads.empty());
+    assert(parseProfile(Json{{"threads", nullptr}}).threads.empty());
     assert(parseAtosSymbol("Foo::bar(int) (in App) (foo.cpp:42)") == "Foo::bar(int)");
     assert(parseAtosSymbol("DYLD-STUB$$memcmp (in bvlgari-copy) + 4") == "[stub] memcmp");
     assert(parseAtosSymbol("DYLD-STUB$$__sincosf_stret (in App)") == "[stub] __sincosf_stret");
@@ -234,6 +257,21 @@ int main() {
     assert(profileSource(lambda, "HubWin") == ProfileSource::trussc);
     auto crt = ownCodeTree(prepareCallTree({frame("__scrt_common_main_seh", 10, 0, {frame("invoke_main", 10, 0, {frame("tcApp::update()", 10, 10, {}, "HubWin.exe")}, "HubWin.exe")}, "HubWin.exe")}), "HubWin");
     assert(crt.size() == 1 && crt[0].name == "tcApp::update()");
+    // cpuSeconds / alive per thread (absent on older cores).
+    auto cpu = parseProfile(Json::parse(R"json({"threads":[{"id":"1","name":"","entry":"","samples":5,"main":true,"cpuSeconds":0.2,"alive":true},
+        {"id":"2","name":"w","entry":"","samples":1,"main":false,"cpuSeconds":0.05,"alive":false},{"id":"3","name":"x","entry":"","samples":1,"main":false}]})json"));
+    assert(cpu.threads.size() == 3 && cpu.threads[0].cpuSeconds == 0.2 && cpu.threads[1].alive == false && !cpu.threads[2].cpuSeconds && !cpu.threads[2].alive);
+    // std::thread trampolines: the user's callable is read from the template arguments (it was inlined there).
+    assert(threadCallable("void* std::__1::__thread_proxy[abi:ne220106]<std::__1::tuple<std::__1::unique_ptr<std::__1::__thread_struct, std::__1::default_delete<std::__1::__thread_struct>>, tcApp::setup()::$_0>>(void*)") == std::string("tcApp::setup()::$_0"));
+    assert(threadCallable("std::thread::_State_impl<std::thread::_Invoker<std::tuple<Worker::run()::{lambda()#1}>>>::_M_run()") == std::string("Worker::run()::{lambda()#1}"));
+    assert(!threadCallable("std::thread::_Invoke<std::tuple<void (__cdecl*)(int), int>, 0, 1>"));  // a function pointer names no function
+    assert(!threadCallable("void* std::__1::__thread_proxy[abi:ne220106]<std::__1::tuple<std::__1::unique_ptr<std::__1::__thread_struct, std::__1::default_delete<std::__1::__thread_struct>>, trussc::Thread::start()::$_0>>(void*)"));
+    assert(!threadCallable("tcApp::update()"));
+    assert(threadCallableLabel("tcApp::setup()::$_0") == "tcApp::setup lambda");
+    ProfileThread unnamedLambda{"7", "", "void* std::__1::__thread_proxy[abi:ne220106]<std::__1::tuple<std::__1::unique_ptr<std::__1::__thread_struct, std::__1::default_delete<std::__1::__thread_struct>>, tcApp::setup()::$_0>>(void*)", 3, false, std::nullopt, std::nullopt};
+    assert(profileThreadLabel(unnamedLambda) == "(unnamed) tcApp::setup lambda");
+    auto proxied = ownCodeTree(prepareCallTree({frame(unnamedLambda.entry, 10, 2, {frame("std::sin", 8, 8, {}, "App")}, "App")}), "App");
+    assert(proxied.size() == 1 && proxied[0].name == "tcApp::setup()::$_0" && proxied[0].self == 10);
     // Windows incremental-link thunks come as "[stub] <target>", even for the app's own functions: never My code rows.
     auto thunks = ownCodeTree(prepareCallTree({frame("tcApp::update()", 10, 2, {
         frame("[stub] tcApp::helper()", 5, 5, {}, "HubWin.exe"), frame("[stub] trussc::Node::endDraw", 3, 3, {}, "HubWin.exe")}, "HubWin.exe")}), "HubWin");
