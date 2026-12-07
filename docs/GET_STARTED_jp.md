@@ -3,8 +3,6 @@
 TrussC は openFrameworks にインスパイアされた軽量なクリエイティブコーディングフレームワークです。
 C++20 + sokol で構築されており、シンプルに書けてクロスプラットフォームで動作します。
 
-`.trussc-version` または `trusscli use` で、プロジェクトの TrussC バージョンを固定できます。詳しくは [BUILD_SYSTEM.md › Build with a project’s pinned TrussC version](guides/BUILD_SYSTEM.md#build-with-a-projects-pinned-trussc-version) をご覧ください。プロジェクトをクローンしたあとの `trusscli build` は、キャッシュにない TrussC や addon をダウンロードする前に確認します。スクリプトや CI では `trusscli build --yes` を使います。詳しくは [BUILD_SYSTEM.md › Build a cloned project and download missing sources](guides/BUILD_SYSTEM.md#build-a-cloned-project-and-download-missing-sources) をご覧ください。
-
 ---
 
 ## AI アシスタント
@@ -67,7 +65,15 @@ sudo apt install cmake
 > ビルドが通ることがあります。とはいえ確実なフォールバックとして入れておくことを推奨
 > します。どの CMake が検出されているかは `trusscli doctor` で確認できます。
 
+### Windows 11: スマート アプリ コントロール
+
+スマート アプリ コントロール（Smart App Control）が有効だと、ビルドしたばかりの署名のないプログラム
+（`trusscli.exe` や TrussC のサンプルを含む）が、ビルドに成功していても実行をブロックされることがあります。
+ビルドしたアプリが起動しないときは、[INSTALLATION_WINDOWS.md › Smart App Control](guides/INSTALLATION_WINDOWS.md#1-smart-app-control-windows-11)（英語）をご覧ください。
+
 ### Linux の依存パッケージ
+
+> **デスクトップのない Linux の場合:** Raspberry Pi OS Lite や Orange Pi など、コンソールだけの環境は [HEADLESS_LINUX.md](guides/HEADLESS_LINUX.md)（英語）をご覧ください。
 
 Linux では追加の開発パッケージが必要です。ヘルパースクリプトでチェック＆インストールできます:
 
@@ -83,16 +89,11 @@ Linux では追加の開発パッケージが必要です。ヘルパースク�
 
 > **注意:** ビルドスクリプト（`tools/build_linux.sh`）実行時にも自動でこのチェックが走ります。
 
-Linux の JPEG デコードには、システムの **libjpeg-turbo** (`pkg-config libjpeg`) が必要です。
-インストーラーは `libjpeg-dev`（Ubuntu: `libjpeg-turbo8-dev`、Debian/Pi OS: `libjpeg62-turbo-dev`）も含みます。
-手動で入れる場合:
+JPEG の読み込みに使う **libjpeg-turbo**（`libjpeg-dev`）もこのスクリプトが入れます。手動で入れる場合:
 
 ```bash
 sudo apt install libjpeg-dev
 ```
-
-パッケージがない場合や `JCS_EXT_RGBA` がない場合は configure が失敗します。
-Linux の JPEG に stb フォールバックはありません。他の画像形式・プラットフォームは stb_image を使います。
 
 ### エディタのセットアップ
 
@@ -115,7 +116,8 @@ Linux の JPEG に stb フォールバックはありません。他の画像形
 
 ## 2. TrussC Hub のビルド
 
-TrussC Hub はプロジェクトの作成・ビルド・実行を行うアプリです（初回のみビルドします）。
+TrussC Hub は、プロジェクトの作成・ビルド・実行を行うアプリです。
+ビルドとは、ソースコードから実行できるアプリを作る作業のことです。最初に一度だけ、Hub 自体をビルドします。
 
 **macOS:** `tools/build_mac.command` をダブルクリック（ビルドが終わると Hub が開きます）
 
@@ -124,7 +126,6 @@ TrussC Hub はプロジェクトの作成・ビルド・実行を行うアプリ
 **Linux:** `./tools/build_linux.sh` を実行（依存パッケージは自動でインストールされます）
 
 同じプログラムがターミナル用の `trusscli` コマンドにもなります。引数なしの `trusscli` は Hub を開きます。
-依存パッケージ導入済みの無人ビルドには `./tools/build_linux.sh --no-deps --jobs 2 --non-interactive --no-launch` を使います（macOS は `./tools/build_mac.command`、`--no-deps` は何もしません）。
 
 ---
 
@@ -135,39 +136,39 @@ TrussC Hub はプロジェクトの作成・ビルド・実行を行うアプリ
 </p>
 
 1. **New project** をクリックし、名前を入力して保存先を選びます。
-2. Hub が新しいプロジェクトを開きます。**Edit in VSCode**（またはお使いのエディタ）でコードを開けます。
+2. Hub が新しいプロジェクトを開きます。**Edit in VSCode** を押すと、エディタでコードが開きます（ボタンの表記は、設定したエディタによって変わります）。
 
-プロジェクト名・バイナリー名は ASCII 英数字と `_ . + -` 以外の文字を 1 文字ずつ `_` に置き換え（日本語の「日」も 1 文字として扱います）、予約名には `app_` を付けます。フォルダー名は変わりません。
+プロジェクト画面のレンチのアイコンから、エディタ、グラフィックスバックエンド、ビルドタイプ、追加のターゲット
+（Web、Android、iOS）を設定できます。Hub の各画面の使い方は [TrussC_Hub.md（英語）](guides/TrussC_Hub.md) で説明しています。
 
-プロジェクト画面のレンチで、エディタ、グラフィックスバックエンド、ビルドタイプ、追加のターゲット
-（Web、Android、iOS）を設定できます。Hub の各部分は [TrussC_Hub.md](guides/TrussC_Hub.md) で説明しています。
+### Web ビルド
 
-### Web ビルド (WebGPU)
-
-TrussC は **WebGPU**（フォールバックとして WebGL も利用可能）によるブラウザデプロイをサポートしています。レンチで **WEB** をオンにすると、
-RUN の隣に **RUN Web** ボタンが現れます。プロジェクトをビルドし、localhost で配信します。WebGPU 対応ブラウザ
-（Chrome 113+、Edge 113+、Safari 18+）で開いてください。
+TrussC のプロジェクトは、ブラウザで動く Web 版としてもビルドできます。Web ビルドは **WebGPU**（フォールバックとして WebGL）を使い、
+あらかじめ [Emscripten](https://emscripten.org/) のインストールが必要です。手順と注意点は [WEB_BUILD.md](guides/WEB_BUILD.md)（英語）をご覧ください。
 
 ---
 
 ## 4. ビルドと実行
 
 **RUN** をクリックします。Hub がプロジェクトをビルドして起動し、Monitor 画面に切り替わります。
-Monitor 画面には、アプリの実行中のメモリ、フレームレート、ログが表示されます。**STOP** でアプリを終了します。
+Monitor 画面には、実行中のアプリのメモリ使用量、フレームレート、ログが表示されます。**STOP** でアプリを終了します。
+
+コードを変更したら、アプリを終了してもう一度 **RUN** を押します。変更した部分だけがリビルド（ビルドし直し）されて、アプリが起動します。
 
 エディタからビルドすることもできます。`F7` でビルド（または `Cmd+Shift+B` / `Ctrl+Shift+B`）、`F5` でデバッガ付きで実行します。
 
-> **ヒント:** コードの変更を再起動なしですぐに反映したいときは、`tcApp.cpp` に `TC_HOT_RELOAD(tcApp)` を追加して保存するだけで、アプリが自動でリロードされます。詳しくは [Hot Reload](guides/BUILD_SYSTEM.md#7-hot-reload-development) をご覧ください。
+> **ヒント:** アプリを終了してリビルドしなくても、プログラムを実行したままコードの変更を反映できる「ホットリロード」という機能があります。`tcApp.cpp` の `#include "tcApp.h"` の下に `TC_HOT_RELOAD(tcApp)` を追記すると有効になり、それ以降はソースを保存するたびに数秒で反映されます。詳しくは [Hot Reload](guides/BUILD_SYSTEM.md#7-hot-reload-development) をご覧ください。
 
-### 時間がどこで使われているかを見る
+### プロファイラで、負荷の重い処理を見つけ出す
 
 <p align="center">
   <img src="images/hub/profiler-callstack.png" width="560" alt="TrussC Hub のプロファイラ">
 </p>
 
-アプリの実行中に Monitor 画面の **PROFILER** を開き、**START** を押します。数秒たつと、どの関数が 1 フレームあたり
-どれだけ時間を使っているかが、展開できるコールツリーの表で見られます。コードを変更する必要はありません。
-各ビューは [TrussC_Hub.md › PROFILER](guides/TrussC_Hub.md#4-profiler--where-the-time-goes) で説明しています。
+アプリの動作が重いときは、プロファイラ（どの処理にどれだけ時間がかかっているかを計測するツール）で原因を探せます。
+アプリの実行中に Monitor 画面の **PROFILER** タブを開き、**START** を押してください。数秒たつと、関数ごとの
+1 フレームあたりの処理時間が表に並びます。行を展開すると、その関数が呼び出している関数をたどれます。
+コードを変更する必要はありません。各ビューの見方は [TrussC_Hub.md › PROFILER](guides/TrussC_Hub.md#4-profiler--where-the-time-goes) で説明しています。
 
 ---
 
@@ -184,15 +185,20 @@ examples/
 └── ...
 ```
 
-Hub で **Open project**（または **Choose**）をクリックし、サンプルのフォルダを選んで **RUN** をクリックします。
+Hub で **Open project**（プロジェクト画面では **Choose**）をクリックしてサンプルのフォルダを選ぶか、サンプルのプロジェクトフォルダ
+（例えば `examples/graphics/graphicsExample`）を Hub のウィンドウにドロップしてください。
+**RUN** ボタンを押すと、ビルドのあとプログラムが実行されます。
 
 ---
 
-## 6. 他の場所から来たプロジェクト
+## 6. git clone やダウンロードで入手したプロジェクトを開く
 
-クローンした TrussC プロジェクトやサンプルは、ビルドの前にビルド用ファイルが必要です。Hub で開くと、
-必要なときに `CMakeLists.txt`、`CMakePresets.json`、エディタ用ファイルを生成し、addon・エディタ・ターゲットを
-変更したときにも再生成します。ターミナルからは `trusscli update -p <folder>` で同じことができます。
+GitHub から `git clone` したプロジェクト、ZIP でダウンロードしたプロジェクト、他の人から受け取ったプロジェクトも、
+サンプルと同じ手順で開けます。Hub で開いて **RUN** を押してください。
+
+こうしたプロジェクトには、ビルドに必要なファイル（`CMakeLists.txt`、`CMakePresets.json`、エディタ用のファイル）が
+入っていないことがあります。足りないファイルは Hub が自動で生成します。うまくビルドできないときは、レンチのメニューの
+**Update project** で生成し直してください。ターミナルからは `trusscli update -p <フォルダ>` で同じことができます。
 
 ---
 
@@ -271,7 +277,7 @@ void tcApp::mousePressed(Vec2 pos, int button) {
 
 ## 8. アプリアイコン
 
-`icon/` フォルダにアイコンファイルを配置します。PNG は 1024×1024 の正方形を使ってください。小さい PNG は macOS/iOS で 1024×1024 に拡大され、ぼやけます:
+`icon/` フォルダにアイコンファイルを置くと、アプリのアイコンになります。PNG は 1024×1024 の正方形を使ってください。
 
 ```
 myProject/
@@ -283,21 +289,13 @@ myProject/
 └── CMakeLists.txt
 ```
 
-**macOS:**
-- `.icns` - 従来のアイコン形式（古い macOS に必要）
-- `.icon` - macOS 26 Tahoe 以降の新形式（Xcode の Icon Composer で作成、actool が必要）
-- 両方配置すると、両方のバージョンに対応できます
-- 上記形式が使えない場合、`.png` を構成時に `sips` + `iconutil` で変換します（フル Xcode は不要）。ツールがない場合や失敗時は警告を出し、TrussC の既定アイコンを使います。
-- `icon/` が空なら、警告なしで既定アイコンを使います。
+- **macOS:** `.icns`（従来の形式）と `.icon`（macOS 26 Tahoe 以降の形式、Xcode の Icon Composer で作成）。両方置けます。`.png` だけでも自動で変換されます。
+- **Windows:** `.ico`。`.png` から自動で変換するには ImageMagick 7 が必要です。
+- **Linux / iOS:** `.png` をそのまま使います。
 
-**iOS:** `.png` を構成時に `sips` で 1024×1024 にリサイズし、ビルド先に保存します。PNG がない場合は 1024×1024 の TrussC 既定アイコンを使います。`sips` がない場合や失敗時は警告を出し、既定アイコンを使います。
+`icon/` が空の場合は、TrussC の既定アイコンになります。変換の詳細は [BUILD_SYSTEM.md › App Icon](guides/BUILD_SYSTEM.md#app-icon)（英語）をご覧ください。
 
-**Windows:**
-- `.ico` - Windows アイコン形式。`icon/` 内のユーザーの `.ico` は PNG より優先されます。
-- `.png` - 構成時に ImageMagick 7（`magick`）でビルド先の `<target>_icon.ico` に変換します。`icon/` 内には書き込みません。PNG の SHA-256 が変わらなければ変換結果を再利用し、PNG を編集すると再構成・再変換されます。正方形でない PNG には警告を出します。ImageMagick がない場合や変換失敗時は警告を出し、`default.ico` を使います。
-
-**Linux:** glob 順で最初の `.png` をビルド時に実行ファイルへ埋め込み、すべての X11 ウィンドウ（XWayland を含む）に使います。PNG がなければ既定の TrussC アイコンを埋め込みます。PNG の編集・追加・削除で再構成されます。画像変換ツールは不要です。 1024 px を推奨します。それより大きい画像は、縦横比を保ち、長辺が 1024 px になるよう自動的に縮小します。
-
+---
 
 ## 9. 展示・常設での運用
 
@@ -323,5 +321,7 @@ myProject/
 ## 次のステップ
 
 基本に慣れてきたら、応用的な使い方の例を [RECIPES_jp.md](RECIPES_jp.md) にまとめています：スマートフォンの操作パネル、CLI ツール、常駐アプリです。
+
+プロジェクトごとに使う TrussC のバージョンを固定したいときは、[BUILD_SYSTEM.md › Build with a project’s pinned TrussC version](guides/BUILD_SYSTEM.md#build-with-a-projects-pinned-trussc-version)（英語）をご覧ください。
 
 困ったら、[DEBUGGING.md（英語）](guides/DEBUGGING.md) でログの確認、よくある症状への対処、クラッシュ箇所の調べ方を確認してください。

@@ -3,8 +3,6 @@
 TrussC is a lightweight creative coding framework inspired by openFrameworks.
 Built on C++20 + sokol, it's simple to write and runs cross-platform.
 
-Pin a project’s TrussC version with `.trussc-version` or `trusscli use`; see [BUILD_SYSTEM.md › Build with a project’s pinned TrussC version](guides/BUILD_SYSTEM.md#build-with-a-projects-pinned-trussc-version).
-
 ---
 
 ## AI Assistant
@@ -71,13 +69,9 @@ sudo apt install cmake
 
 ### Windows 11: Smart App Control
 
-When enabled, Smart App Control can block freshly built unsigned executables,
-including `trusscli.exe` and TrussC examples, even after a successful build.
-To identify a block, open **Event Viewer → Applications and Services Logs →
-Microsoft → Windows → CodeIntegrity → Operational** and look for event **3077**
-with **"Smart App Control Block"**. The setting is under **Windows Security →
-App & browser control → Smart App Control**. Turning it **Off** is a **one-way
-switch**: turning it back on requires reinstalling Windows.
+Smart App Control can block the unsigned programs you have just built, including `trusscli.exe` and the
+TrussC examples, even though the build succeeded. If a built app does not start, see
+[INSTALLATION_WINDOWS.md › Smart App Control](guides/INSTALLATION_WINDOWS.md#1-smart-app-control-windows-11).
 
 ### Linux Dependencies
 
@@ -97,16 +91,11 @@ This will list any missing packages and ask to install them. Use `-y` to skip th
 
 > **Note:** The build script (`tools/build_linux.sh`) also runs this check automatically.
 
-Linux JPEG decoding requires the system **libjpeg-turbo** through `pkg-config libjpeg`.
-The installer includes `libjpeg-dev` (Ubuntu: `libjpeg-turbo8-dev`;
-Debian/Pi OS: `libjpeg62-turbo-dev`). To install it manually:
+The script also installs **libjpeg-turbo** (`libjpeg-dev`), which TrussC uses to load JPEG images. To install it manually:
 
 ```bash
 sudo apt install libjpeg-dev
 ```
-
-Configure fails if the package is missing or lacks `JCS_EXT_RGBA`; there is no
-stb fallback for JPEG on Linux. Other image formats and other platforms keep stb_image.
 
 ### Editor Setup
 
@@ -143,7 +132,8 @@ editor is the IntelliSense provider:
 
 ## 2. Build TrussC Hub
 
-TrussC Hub creates, builds and runs projects (first time only):
+TrussC Hub is the app that creates, builds and runs projects. Building means turning source code into
+an app you can run. The Hub itself is built once, the first time:
 
 **macOS:** Double-click `tools/build_mac.command` (it opens the Hub when done)
 
@@ -152,7 +142,6 @@ TrussC Hub creates, builds and runs projects (first time only):
 **Linux:** Run `./tools/build_linux.sh` (dependencies are installed automatically)
 
 The same program is the `trusscli` command for the terminal; `trusscli` with no arguments opens the Hub.
-For unattended builds with dependencies already installed, run `./tools/build_linux.sh --no-deps --jobs 2 --non-interactive --no-launch` (macOS: use `./tools/build_mac.command`; `--no-deps` is a no-op).
 
 ---
 
@@ -163,41 +152,43 @@ For unattended builds with dependencies already installed, run `./tools/build_li
 </p>
 
 1. Click **New project**, enter a name and choose where to save it.
-2. The Hub opens the new project. **Edit in VSCode** (or your editor) opens the code.
+2. The Hub opens the new project. **Edit in VSCode** opens the code in your editor (the button is named after the editor you set).
 
-Project and binary names replace each character outside ASCII letters, digits, `_ . + -` with one `_` (a non-ASCII character such as 日 counts as one); reserved names get `app_`, and the folder keeps its name.
+The wrench icon on the project screen sets the editor, the graphics backend, the build type and extra targets
+(Web, Android, iOS). [TrussC_Hub.md](guides/TrussC_Hub.md) explains each screen of the Hub.
 
-The wrench on the project screen sets the editor, the graphics backend, the build type and extra targets
-(Web, Android, iOS). See [TrussC_Hub.md](guides/TrussC_Hub.md) for every part of the Hub.
+### Web Build
 
-### Web Build (WebGPU)
-
-TrussC supports browser deployment via **WebGPU** (WebGL is available as a fallback). Turn on **WEB** with
-the wrench; a **RUN Web** button appears next to RUN. It builds the project and serves it locally. Open it in a
-WebGPU-compatible browser (Chrome 113+, Edge 113+, or Safari 18+).
+A TrussC project can also be built as a Web version that runs in the browser. Web builds use **WebGPU**
+(with WebGL as a fallback) and need [Emscripten](https://emscripten.org/) installed first. For the steps
+and caveats, see [WEB_BUILD.md](guides/WEB_BUILD.md).
 
 ---
 
 ## 4. Build and Run
 
 Click **RUN**. The Hub builds the project, starts it and switches to the Monitor screen, which shows the
-app's memory, frame rate and log while it runs. Click **STOP** to quit the app.
+running app's memory use, frame rate and log. Click **STOP** to quit the app.
+
+After you change the code, quit the app and click **RUN** again. Only the changed parts are rebuilt
+(built again) before the app starts.
 
 You can also build from your editor: press `F7` to build (or `Cmd+Shift+B` / `Ctrl+Shift+B`) and `F5` to
 run under the debugger.
 
-> **Tip:** Want to see code changes reflected instantly without restarting? Add `TC_HOT_RELOAD(tcApp)` to your `tcApp.cpp` and save — the app reloads automatically. See [Hot Reload](guides/BUILD_SYSTEM.md#7-hot-reload-development) for details.
+> **Tip:** Hot reload applies code changes while the program keeps running, so you don't have to quit the app and rebuild. To turn it on, add `TC_HOT_RELOAD(tcApp)` below `#include "tcApp.h"` in `tcApp.cpp`. From then on, each time you save a source file the change shows up within a few seconds. See [Hot Reload](guides/BUILD_SYSTEM.md#7-hot-reload-development) for details.
 
-### See where the time goes
+### Find the heavy parts with the profiler
 
 <p align="center">
   <img src="images/hub/profiler-callstack.png" width="560" alt="Profiler in TrussC Hub">
 </p>
 
-While the app runs, open **PROFILER** on the Monitor screen and press **START**. After a few seconds the
-table shows which of your functions take the most time per frame, as a call tree you can expand. Nothing
-in your code needs to change. [TrussC_Hub.md › PROFILER](guides/TrussC_Hub.md#4-profiler--where-the-time-goes)
-explains the views.
+When the app feels slow, the profiler (a tool that measures how much time each part of the code takes)
+helps you find the cause. While the app runs, open the **PROFILER** tab on the Monitor screen and press
+**START**. After a few seconds the table lists the time each function takes per frame. Expand a row to
+follow the functions it calls. Nothing in your code needs to change.
+[TrussC_Hub.md › PROFILER](guides/TrussC_Hub.md#4-profiler--where-the-time-goes) explains the views.
 
 ---
 
@@ -214,15 +205,21 @@ examples/
 └── ...
 ```
 
-Click **Open project** (or **Choose**) in the Hub, select an example folder, and click **RUN**.
+In the Hub, click **Open project** (**Choose** on the project screen) and select an example folder, or drop
+an example's project folder (for example `examples/graphics/graphicsExample`) on the Hub window.
+Press **RUN**: the Hub builds the example and runs it.
 
 ---
 
-## 6. Projects from elsewhere
+## 6. Open a project you cloned, downloaded or received
 
-A cloned TrussC project or example needs its build files before it builds. Open it in the Hub: the Hub
-generates `CMakeLists.txt`, `CMakePresets.json` and the editor files when needed, and again when you
-change addons, the editor or the targets. From a terminal, `trusscli update -p <folder>` does the same.
+A project you got with `git clone` from GitHub, downloaded as a ZIP or received from someone else opens
+the same way as an example. Open it in the Hub and press **RUN**.
+
+Such a project may come without the files a build needs (`CMakeLists.txt`, `CMakePresets.json` and the
+editor files). The Hub generates the missing ones for you. If the build does not work, choose
+**Update project** in the wrench menu to generate them again. From a terminal,
+`trusscli update -p <folder>` does the same.
 
 ---
 
@@ -301,7 +298,7 @@ void tcApp::mousePressed(Vec2 pos, int button) {
 
 ## 8. App Icon
 
-Place icon files in the `icon/` folder. For PNG input, use a 1024×1024 square image; smaller PNGs are scaled up to 1024 on macOS/iOS and look blurry:
+Put icon files in the `icon/` folder to give the app its icon. For a PNG, use a 1024×1024 square image.
 
 ```
 myProject/
@@ -313,21 +310,13 @@ myProject/
 └── CMakeLists.txt
 ```
 
-**macOS:**
-- `.icns` - Traditional icon format (required for older macOS)
-- `.icon` - New format for macOS 26 Tahoe+ (created with Xcode's Icon Composer, requires actool)
-- Both can coexist for compatibility across macOS versions
-- Otherwise, a `.png` is converted at configure time with `sips` + `iconutil` (no full Xcode required); missing or failing tools produce a warning and use the default TrussC icon.
-- An empty `icon/` uses the default icon without a warning.
+- **macOS:** `.icns` (the traditional format) and `.icon` (macOS 26 Tahoe and later, made with Xcode's Icon Composer). You can provide both. A `.png` alone is converted automatically.
+- **Windows:** `.ico`. Converting a `.png` automatically needs ImageMagick 7.
+- **Linux / iOS:** a `.png` is used as it is.
 
-**iOS:** A `.png` is resized to 1024×1024 at configure time with `sips`, inside the build tree. Without a PNG, the 1024×1024 TrussC default is used; missing or failing `sips` warns and uses that default.
+With an empty `icon/`, the app gets the default TrussC icon. For the conversion details, see [BUILD_SYSTEM.md › App Icon](guides/BUILD_SYSTEM.md#app-icon).
 
-**Windows:**
-- `.ico` - Windows icon format; a user file in `icon/` takes priority over PNG
-- `.png` - Converted at configure time with ImageMagick 7 (`magick`) to `<target>_icon.ico` in the build tree; nothing is written into `icon/`. The result is reused while the PNG's SHA-256 is unchanged; PNG edits trigger reconfiguration and conversion. A non-square PNG produces a warning. Missing or failing ImageMagick warns and uses `default.ico`.
-
-**Linux:** The first `.png` in glob order is embedded in the executable at build time and used for every X11 window (also under XWayland). Without a PNG, the default TrussC icon is embedded. PNG edits, additions, and removals trigger reconfiguration. No image conversion tool is needed. 1024 px is recommended; larger images are automatically scaled down to a 1024 px longest side, preserving aspect ratio.
-
+---
 
 ## 9. Deploying an Installation
 
@@ -348,5 +337,7 @@ peer that stops reading does not stall rendering. The default send timeout is
 ## Next steps
 
 Once the basics feel familiar, [RECIPES.md](RECIPES.md) shows some applied uses: a phone control panel, a CLI tool and a resident app.
+
+To fix the TrussC version a project uses, see [BUILD_SYSTEM.md › Build with a project’s pinned TrussC version](guides/BUILD_SYSTEM.md#build-with-a-projects-pinned-trussc-version).
 
 If you get stuck, follow [DEBUGGING.md](guides/DEBUGGING.md) for logs, common symptoms, and finding a crash.

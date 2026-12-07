@@ -169,26 +169,7 @@ trusscli use <40-character-commit-id>
 
 ### Run a Web build locally or on the LAN
 
-`trusscli run --web` builds the Web project and starts a server on localhost.
-Use `--host` to listen on all interfaces, or `--host <addr>` to listen on a
-specific address. For a native run, `--host` prints a warning and is ignored.
-
-```bash
-trusscli run --web
-trusscli run --web --host
-trusscli run --web --host 127.0.0.1
-```
-
-The server uses emrun when available, otherwise Python's HTTP server. A `Network:`
-URL is printed for each up, non-loopback, non-link-local address the server listens
-on, so with `--host` there is one line per network adapter.
-
-emrun listens on IPv4 only, so with emrun installed an IPv6 `--host` value such as
-`::1` fails to start. Pass an IPv4 address instead:
-
-```bash
-trusscli run --web --host 192.168.1.20
-```
+See [WEB_BUILD.md › Run locally or on the LAN](WEB_BUILD.md#run-locally-or-on-the-lan).
 
 ### Build a cloned project and download missing sources
 
@@ -410,33 +391,7 @@ Done: 2 files, 42 up to date (0m30s). Full log: build-linux/build.log
 Warnings and errors keep the compiler's own format, so tools that read them (`file:line: error:` or MSVC `file(line): error C…`) keep working. `trusscli build` no longer passes the child's terminal through, so compiler colors are off in both modes; the log has the plain text.
 
 **Web Build (WASM):**
-The Web preset uses Ninja on Windows and Unix Makefiles on macOS/Linux,
-matching the native presets. On Windows, trusscli automatically uses the
-Ninja bundled with the detected Visual Studio installation (the **C++ CMake
-tools for Windows** component). Otherwise, `ninja` must be on `PATH`.
-The Web preset pins only the Ninja executable; Emscripten supplies the
-compiler, and no Visual Studio developer shell is needed. Do not assume
-the Emscripten SDK provides Ninja.
-
-Before `trusscli update --web` or a manual Web build, activate the SDK in
-the terminal you will build from: run `emsdk_env.bat` in cmd (its environment
-persists in that cmd session), `./emsdk_env.ps1` in PowerShell, or
-`source ./emsdk_env.sh` in Git Bash, from the SDK directory. With `MSYSTEM`
-inherited from Git Bash, `emsdk_env.bat` only prints Bash exports; use the
-shell script in Git Bash.
-
-The Project Generator creates a helper script (`build-web.command`, `build-web.bat`, or `build-web.sh`) in your project folder. This script automatically handles Emscripten environment setup.
-
-```bash
-./build-web.command
-```
-
-Or manually using CMake:
-```bash
-# Requires Emscripten SDK to be set up
-cmake --preset web
-cmake --build --preset web --parallel
-```
+See [WEB_BUILD.md](WEB_BUILD.md) for Emscripten setup, building, running and the WebGPU / WebGL choice.
 
 **Android Build (beta):**
 
