@@ -2974,6 +2974,10 @@ public:
         if (operation.valid() && !inlineOperation && cancel && !cancel->stopRequested()) {
             std::lock_guard<std::mutex> lock(logMutex);
             // A live run owns the card: a failure left by an earlier run never shows beside it.
+            // WORKAROUND, to be replaced: this clears the symptom every frame. The path that leaves
+            // `failed` set after a killed build (Pi report: exit -1, then a healthy new run while the
+            // Project page kept "Build failed") is still unknown — start() already resets it. Find
+            // where the stale state comes from and fix it there, then remove these three lines.
             failed = false;
             failureMessage.clear();
             diagnostic.clear();
