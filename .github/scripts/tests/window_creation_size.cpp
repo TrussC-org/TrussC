@@ -28,6 +28,7 @@ struct Descriptor {
     int width = 0, height = 0, x = 0, y = 0, sample_count = 1;
     int _tc_pixel_width = 0, _tc_pixel_height = 0;
     bool borderless=false, _tc_borderless=false, high_dpi = true, no_high_dpi = false;
+    bool transparent=false, alpha=false;
     int swap_interval = 1, max_frame_latency = 0, _tc_draw_while_hidden = 0;
     bool fullscreen = false, hidden = false, _tc_start_hidden = false;
     int event_cb = 0, tick_cb = 0;
@@ -37,8 +38,20 @@ struct Descriptor {
 };
 using sapp_desc = Descriptor;
 using sapp_tc_window_desc = Descriptor;
-struct Settings { int width = 0, height = 0; bool pixelPerfect = false, highDpi = true, decorated=true, fullscreen=false, visible=true; int swapInterval=1,sampleCount=1,maxFrameLatency=2; std::string title="probe"; };
-struct Platform { static constexpr bool isDesktop() { return true; } };
+struct Settings { int width = 0, height = 0; bool pixelPerfect = false, highDpi = true, decorated=true, fullscreen=false, visible=true, transparent=false; int swapInterval=1,sampleCount=1,maxFrameLatency=2; std::string title="probe"; };
+struct Platform {
+    static constexpr bool isDesktop() { return true; }
+    static constexpr bool isMacOS() {
+#ifdef TEST_MAC
+        return true;
+#else
+        return false;
+#endif
+    }
+    static constexpr bool isWeb() { return false; }
+};
+struct Log { void operator<<(const char*) {} };
+Log logWarning(const char*) { return {}; }
 float displayScale = 1, renderScale = 1, preWindowScale = 1;
 bool enabled = false;
 bool pixelPerfectMode() { return enabled; }
@@ -199,6 +212,10 @@ void XGetWindowAttributes(void*, int, XWindowAttributes* attributes) {
 X11_DIMENSIONS
 #endif
 int main(int argc, char** argv) {
+    Settings transparency;
+    assert(!internal::buildNativeWindowDescriptor(transparency,false).transparent);
+    transparency.transparent=true;
+    assert(internal::buildNativeWindowDescriptor(transparency,false).transparent==Platform::isMacOS());
     for (bool pixels : {false, true}) for (bool highDpi : {true, false})
     for (float dpi : {1.0f, 1.25f, 1.5f, 1.75f, 2.0f}) for (Size requested : {Size{640,400}, Size{480,320}, Size{1001,667}, Size{1,3}})
     for (bool mainWindow : {false, true}) {

@@ -46288,26 +46288,26 @@ description.ja = "起動時のアプリケーションウィンドウを設定�
 description.ko = "시작 시 애플리케이션 윈도우를 설정한다."
 details.en = '''
 - Pass a `WindowSettings` value to `runApp<tcApp>()` for the first window, or to `createWindow()` for another one. Each setter returns the same settings object, so calls can be chained.
-- Defaults: size 1280 × 720, title `"TrussC App"`, `highDpi` on, `pixelPerfect` off, `sampleCount` 4 (MSAA), `fullscreen` off, `decorated` on.
+- Defaults: size 1280 × 720, title `"TrussC App"`, `highDpi` on, `pixelPerfect` off, `sampleCount` 4 (MSAA), `fullscreen` off, `decorated` on, `transparent` off.
 - Normally sizes and drawing coordinates use logical pixels. With `pixelPerfect`, the requested size is treated as framebuffer pixels and drawing coordinates match the framebuffer. In v0.8.0 this setting applies to the whole app: the launch window's setting is used for every window, and a secondary window's own setting does not change its coordinate mode.
 - Turning `decorated` off requests a borderless window on desktop platforms.
 - `swapInterval` defaults to `1`, which syncs presentation to the display. Zero is treated as `1` on desktop and iOS; Web and Android ignore this setting. `setSwapInterval()` sets presentation separately from the update and draw rates.
 '''
 details.ja = '''
 - 最初のウィンドウなら `runApp<tcApp>()` に、ほかのウィンドウなら `createWindow()` に `WindowSettings` を渡します。各セッターは同じ設定オブジェクトを返すため、続けて呼べます。
-- 既定値は、サイズ 1280 × 720、タイトル `"TrussC App"`、`highDpi` オン、`pixelPerfect` オフ、`sampleCount` 4（MSAA）、`fullscreen` オフ、`decorated` オンです。
+- 既定値は、サイズ 1280 × 720、タイトル `"TrussC App"`、`highDpi` オン、`pixelPerfect` オフ、`sampleCount` 4（MSAA）、`fullscreen` オフ、`decorated` オン、`transparent` オフです。
 - 通常、サイズと描画の座標は論理ピクセルです。`pixelPerfect` にすると、指定したサイズをフレームバッファのピクセルとして扱い、描画の座標もフレームバッファに合わせます。v0.8.0 ではこの設定はアプリ全体に効きます。起動時のウィンドウの設定がすべてのウィンドウに使われ、2 つ目以降のウィンドウの設定で座標の扱いは変わりません。
 - `decorated` をオフにすると、デスクトップでは枠のないウィンドウを要求します。
 - `swapInterval` の既定値は `1` で、画面の更新に表示を合わせます。デスクトップと iOS では `0` を `1` として扱います。Web と Android はこの設定を無視します。`setSwapInterval()` は、update や draw のレートとは別に表示のタイミングを設定します。
 '''
 details.ko = '''
 - 첫 창이라면 `runApp<tcApp>()`에, 다른 창이라면 `createWindow()`에 `WindowSettings`를 넘깁니다. 각 setter는 같은 설정 객체를 반환하므로 이어서 호출할 수 있습니다.
-- 기본값은 크기 1280 × 720, 제목 `"TrussC App"`, `highDpi` 켜짐, `pixelPerfect` 꺼짐, `sampleCount` 4(MSAA), `fullscreen` 꺼짐, `decorated` 켜짐입니다.
+- 기본값은 크기 1280 × 720, 제목 `"TrussC App"`, `highDpi` 켜짐, `pixelPerfect` 꺼짐, `sampleCount` 4(MSAA), `fullscreen` 꺼짐, `decorated` 켜짐, `transparent` 꺼짐입니다.
 - 보통 크기와 그리기 좌표는 논리 픽셀입니다. `pixelPerfect`를 켜면 지정한 크기를 프레임버퍼 픽셀로 다루고, 그리기 좌표도 프레임버퍼에 맞춥니다. v0.8.0에서는 이 설정이 앱 전체에 적용됩니다. 시작 시 창의 설정이 모든 창에 쓰이며, 두 번째 이후 창의 설정으로는 좌표 방식이 바뀌지 않습니다.
 - `decorated`를 끄면 데스크톱에서 테두리 없는 창을 요청합니다.
 - `swapInterval`의 기본값은 `1`이며 화면 갱신에 표시를 맞춥니다. 데스크톱과 iOS에서는 `0`을 `1`로 처리합니다. Web과 Android는 이 설정을 무시합니다. `setSwapInterval()`은 update나 draw 빈도와 별개로 표시 타이밍을 설정합니다.
 '''
-related = ["RuntimeSettings", "runApp", "setWindowSize", "setWindowTitle", "HeadlessSettings", "WindowSettings::setResourcePoolSize", "WindowSettings::setShaderPoolSize", "WindowSettings::setPipelinePoolSize"]
+related = ["WindowSettings::setTransparent", "RuntimeSettings", "runApp", "setWindowSize", "setWindowTitle", "HeadlessSettings", "WindowSettings::setResourcePoolSize", "WindowSettings::setShaderPoolSize", "WindowSettings::setPipelinePoolSize"]
 snippet = '''
 int main() {
     WindowSettings settings;
@@ -46455,6 +46455,315 @@ details.ko = '''
 - `enabled`를 `decorated`에 설정합니다. 외관과 플랫폼별 동작은 `WindowSettings::decorated`에 설명되어 있습니다.
 - `WindowSettings&`를 반환합니다. 설정 함수의 공통 동작은 `WindowSettings::setSize`에 설명되어 있습니다.
 '''
+
+["WindowSettings::setTransparent"]
+description.en = "Requests transparent window compositing at creation."
+description.ja = "作成時にウィンドウの透過合成を要求します。"
+description.ko = "생성 시 창의 투명 합성을 요청합니다."
+details.en = '''
+- Stores `enabled` in `transparent` (default `false`) and returns `WindowSettings&`. Each window reads it at creation; it cannot be changed at runtime.
+
+- `clear()` with no arguments and normal drawing already work: the cleared area shows through.
+
+```cpp
+// main.cpp
+int main() {
+    WindowSettings settings;
+    settings.setTransparent(true);
+    return runApp<tcApp>(settings);
+}
+
+// tcApp.cpp
+void tcApp::draw() {
+    clear();
+    setColor(1, 0.5f, 0.2f, 0.8f);
+    drawCircle(120, 120, 80);
+}
+```
+
+| Platform | Transparent surface |
+| --- | --- |
+| Web, WebGL2 | Alpha context, premultiplied alpha |
+| Web, WebGPU | Premultiplied surface compositing |
+| macOS, decorated or undecorated | Non-opaque NSWindow and Metal layer, clear background; a transparent main window uses 8-bit color (BGRA8) |
+| Windows, Linux, Raspberry Pi, iOS, Android | Opaque; `logWarning` on every requested transparent window |
+
+- A colored clear with alpha 0, such as `clear(1, 0, 0, 0)`, is wrong: transparent pixels need zero RGB for premultiplied compositing. Use `clear()`:
+
+```cpp
+// tcApp.cpp
+void tcApp::draw() {
+    // Wrong: clear(1, 0, 0, 0);
+    clear();
+    setColor(1, 0, 0, 0.5f);
+    drawCircle(120, 120, 80);
+}
+```
+
+- ImGui drawn directly to the screen breaks alpha over transparent pixels. Include `<tcxImGui.h>`, set up offscreen rendering, clear the Fbo to transparent black, and draw it with a white tint:
+
+```cpp
+// tcApp.h (inside class tcApp : public App)
+Fbo uiLayer;
+tcx::imgui::ImGuiManager ui;
+
+// tcApp.cpp
+void tcApp::setup() {
+    uiLayer.allocate(960, 600);
+    ui.setupOffscreen();
+}
+
+void tcApp::draw() {
+    clear();
+    uiLayer.begin(0, 0, 0, 0);
+    {
+        auto scope = ui.scoped();
+        ImGui::Text("UI");
+    }
+    uiLayer.end();
+    setColor(1);
+    uiLayer.draw(0, 0);
+}
+```
+
+- To embed the build in your own page, use the generated JavaScript and Wasm as below (`mySketch.js` is your build name). The default shell paints `#000`, making transparency look black:
+
+```html
+<style>
+  body { background: #1450a0; }
+  canvas { background: transparent; }
+</style>
+<canvas id="canvas"></canvas>
+<script>
+  var Module = {canvas: document.getElementById('canvas')};
+</script>
+<script src="mySketch.js"></script>
+```
+
+- Clicks do not pass through transparent pixels.
+
+- Special pipelines (custom shaders, Custom blend, translucent PBR and similar) do not guarantee premultiplied output; draw translucent overlays with normal Alpha blending:
+
+```cpp
+// tcApp.cpp
+void tcApp::draw() {
+    clear();
+    setBlendMode(BlendMode::Alpha);
+    setColor(1, 0, 0, 0.5f);
+    drawCircle(120, 120, 80);
+}
+```
+'''
+details.ja = '''
+- `enabled` を `transparent`（既定値 `false`）に保存し、`WindowSettings&` を返します。各ウィンドウの作成時に読み取り、実行中には変更できません。
+
+- 引数なしの `clear()` と通常の描画で透過できます。消去した領域から背後が見えます。
+
+```cpp
+// main.cpp
+int main() {
+    WindowSettings settings;
+    settings.setTransparent(true);
+    return runApp<tcApp>(settings);
+}
+
+// tcApp.cpp
+void tcApp::draw() {
+    clear();
+    setColor(1, 0.5f, 0.2f, 0.8f);
+    drawCircle(120, 120, 80);
+}
+```
+
+| プラットフォーム | 透過サーフェス |
+| --- | --- |
+| Web、WebGL2 | アルファ付きコンテキスト、乗算済みアルファ |
+| Web、WebGPU | 乗算済みアルファによる合成 |
+| macOS、装飾あり・なし | 非不透明の NSWindow と Metal レイヤー、透明な背景です。透明なメインウィンドウは 8-bit カラー（BGRA8）を使用します。 |
+| Windows、Linux、Raspberry Pi、iOS、Android | 不透明です。透過を要求したウィンドウの作成ごとに `logWarning` を出します |
+
+- `clear(1, 0, 0, 0)` のような色付きのアルファ 0 の消去は誤りです。乗算済みアルファの合成では、透明なピクセルの RGB も 0 にする必要があります。`clear()` を使います。
+
+```cpp
+// tcApp.cpp
+void tcApp::draw() {
+    // Wrong: clear(1, 0, 0, 0);
+    clear();
+    setColor(1, 0, 0, 0.5f);
+    drawCircle(120, 120, 80);
+}
+```
+
+- ImGui を画面に直接描くと、透明部分のアルファが崩れます。`<tcxImGui.h>` をインクルードし、オフスクリーン描画を設定して Fbo を透明な黒で消去し、白の色指定で描きます。
+
+```cpp
+// tcApp.h (inside class tcApp : public App)
+Fbo uiLayer;
+tcx::imgui::ImGuiManager ui;
+
+// tcApp.cpp
+void tcApp::setup() {
+    uiLayer.allocate(960, 600);
+    ui.setupOffscreen();
+}
+
+void tcApp::draw() {
+    clear();
+    uiLayer.begin(0, 0, 0, 0);
+    {
+        auto scope = ui.scoped();
+        ImGui::Text("UI");
+    }
+    uiLayer.end();
+    setColor(1);
+    uiLayer.draw(0, 0);
+}
+```
+
+- 自分のページに埋め込むには、生成された JavaScript と Wasm を次のように使います（`mySketch.js` はビルド名に置き換えます）。既定のシェルは `#000` で塗るため、透過部分が黒く見えます。
+
+```html
+<style>
+  body { background: #1450a0; }
+  canvas { background: transparent; }
+</style>
+<canvas id="canvas"></canvas>
+<script>
+  var Module = {canvas: document.getElementById('canvas')};
+</script>
+<script src="mySketch.js"></script>
+```
+
+- 透明なピクセルでもクリックは背後に通りません。
+
+- 独自シェーダー、Custom ブレンド、半透明の PBR などの特殊なパイプラインは乗算済み出力を保証しません。半透明のオーバーレイには通常の Alpha ブレンドを使います。
+
+```cpp
+// tcApp.cpp
+void tcApp::draw() {
+    clear();
+    setBlendMode(BlendMode::Alpha);
+    setColor(1, 0, 0, 0.5f);
+    drawCircle(120, 120, 80);
+}
+```
+'''
+details.ko = '''
+- `enabled`를 `transparent`(기본값 `false`)에 저장하고 `WindowSettings&`를 반환합니다. 각 창을 생성할 때 읽으며 실행 중에는 변경할 수 없습니다.
+
+- 인자 없는 `clear()`와 일반 그리기로 투명하게 표시합니다. 지운 영역을 통해 뒤쪽이 보입니다.
+
+```cpp
+// main.cpp
+int main() {
+    WindowSettings settings;
+    settings.setTransparent(true);
+    return runApp<tcApp>(settings);
+}
+
+// tcApp.cpp
+void tcApp::draw() {
+    clear();
+    setColor(1, 0.5f, 0.2f, 0.8f);
+    drawCircle(120, 120, 80);
+}
+```
+
+| 플랫폼 | 투명 표면 |
+| --- | --- |
+| Web, WebGL2 | 알파 컨텍스트, 사전 곱셈 알파 |
+| Web, WebGPU | 사전 곱셈 알파 합성 |
+| macOS, 장식 유무 모두 | 불투명하지 않은 NSWindow와 Metal 레이어, 투명 배경을 사용합니다. 투명한 메인 창은 8-bit 색상(BGRA8)을 사용합니다. |
+| Windows, Linux, Raspberry Pi, iOS, Android | 불투명합니다. 투명을 요청한 창을 만들 때마다 `logWarning`을 출력합니다 |
+
+- `clear(1, 0, 0, 0)`처럼 색이 있는 알파 0 지우기는 잘못된 사용입니다. 사전 곱셈 알파 합성에서는 투명 픽셀의 RGB도 0이어야 합니다. `clear()`를 사용합니다.
+
+```cpp
+// tcApp.cpp
+void tcApp::draw() {
+    // Wrong: clear(1, 0, 0, 0);
+    clear();
+    setColor(1, 0, 0, 0.5f);
+    drawCircle(120, 120, 80);
+}
+```
+
+- ImGui를 화면에 직접 그리면 투명 픽셀의 알파가 깨집니다. `<tcxImGui.h>`를 포함하고 오프스크린 그리기를 설정한 다음 Fbo를 투명 검정으로 지우고 흰색 틴트로 그립니다.
+
+```cpp
+// tcApp.h (inside class tcApp : public App)
+Fbo uiLayer;
+tcx::imgui::ImGuiManager ui;
+
+// tcApp.cpp
+void tcApp::setup() {
+    uiLayer.allocate(960, 600);
+    ui.setupOffscreen();
+}
+
+void tcApp::draw() {
+    clear();
+    uiLayer.begin(0, 0, 0, 0);
+    {
+        auto scope = ui.scoped();
+        ImGui::Text("UI");
+    }
+    uiLayer.end();
+    setColor(1);
+    uiLayer.draw(0, 0);
+}
+```
+
+- 직접 만든 페이지에 삽입하려면 생성된 JavaScript와 Wasm을 다음과 같이 사용합니다(`mySketch.js`를 빌드 이름으로 바꿉니다). 기본 셸은 `#000`으로 칠하므로 투명 영역이 검게 보입니다.
+
+```html
+<style>
+  body { background: #1450a0; }
+  canvas { background: transparent; }
+</style>
+<canvas id="canvas"></canvas>
+<script>
+  var Module = {canvas: document.getElementById('canvas')};
+</script>
+<script src="mySketch.js"></script>
+```
+
+- 투명 픽셀에서도 클릭은 뒤쪽으로 통과하지 않습니다.
+
+- 사용자 셰이더, Custom 블렌드, 반투명 PBR 등의 특수 파이프라인은 사전 곱셈 출력을 보장하지 않습니다. 반투명 오버레이는 일반 Alpha 블렌딩으로 그립니다.
+
+```cpp
+// tcApp.cpp
+void tcApp::draw() {
+    clear();
+    setBlendMode(BlendMode::Alpha);
+    setColor(1, 0, 0, 0.5f);
+    drawCircle(120, 120, 80);
+}
+```
+'''
+related = ["WindowSettings::transparent", "WindowSettings::setDecorated", "BlendMode", "Fbo", "clear"]
+snippet = '''
+// main.cpp
+int main() {
+    WindowSettings settings;
+    settings.setTransparent(true);
+    return runApp<tcApp>(settings);
+}
+
+// tcApp.cpp
+void tcApp::draw() {
+    clear();
+    setColor(1, 0.5f, 0.2f, 0.8f);
+    drawCircle(120, 120, 80);
+}
+'''
+
+["WindowSettings::transparent"]
+description.en = "Creation-time transparency request; defaults to false. See setTransparent for compositing and platform support."
+description.ja = "作成時の透過の要求です。既定値は false です。合成と対応プラットフォームは setTransparent を参照してください。"
+description.ko = "생성 시 투명 요청입니다. 기본값은 false입니다. 합성과 플랫폼 지원은 setTransparent를 참조합니다."
+related = ["WindowSettings::setTransparent"]
 
 ["WindowSettings::setFullscreen"]
 description.en = "Sets whether the Window starts in fullscreen."

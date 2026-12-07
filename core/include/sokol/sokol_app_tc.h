@@ -2439,6 +2439,7 @@ typedef struct sapp_tc_window_desc {
     int width, height;          /* content size in logical points (0 = 640x480) */
     int _tc_pixel_width, _tc_pixel_height; /* TrussC internal framebuffer overrides */
     const char* title;
+    bool transparent;          /* [TrussC] macOS: non-opaque window and Metal layer (#1738) */
     bool borderless;            /* no title bar / decorations */
     bool no_high_dpi;           /* true: framebuffer = logical size (dpi_scale 1) */
     int sample_count;           /* MSAA sample count (0 = 1) */
@@ -4545,11 +4546,20 @@ static void _sapp_tc_mac_apply_decoration(_sapp_tc_window_t* w) {
         [[window standardWindowButton:NSWindowZoomButton]        setHidden:YES];
 
         // macOS (Tahoe+) auto-rounds window corners; the Metal layer is square,
-        // so paint the backdrop black and drop the shadow to avoid a glowing
-        // corner/edge highlight.
-        window.backgroundColor = [NSColor blackColor];
-        window.opaque = YES;
+        // so paint the opaque backdrop black and drop the shadow to avoid a
+        // glowing corner/edge highlight. [TrussC] Transparent windows retain
+        // the clear backdrop below instead (#1738).
+        if (!w->desc.transparent) {
+            window.backgroundColor = [NSColor blackColor];
+            window.opaque = YES;
+        }
         window.hasShadow = NO;
+    }
+    // [TrussC] Apply after either decoration path, including runtime chrome
+    // changes; transparency itself remains a per-window creation setting (#1738).
+    if (w->desc.transparent) {
+        window.opaque = NO;
+        window.backgroundColor = [NSColor clearColor];
     }
     [window setContentSize:content_size];
 }
@@ -5094,7 +5104,8 @@ static _sapp_tc_window_t* _sapp_tc_mac_create_window_ex(const _sapp_tc_native_de
                                   backing:NSBackingStoreBuffered defer:NO];
     if (w->window == nil) return _sapp_tc_mac_fail(w, "NSWindow initWithContentRect returned nil (no NSError available)");
     // [TrussC] Match runtime borderless chrome before showing either window kind (#1639).
-    if (w->desc.borderless) _sapp_tc_mac_apply_decoration(w);
+    // [TrussC] Decorated transparent windows need the clear backdrop too (#1738).
+    if (w->desc.borderless || w->desc.transparent) _sapp_tc_mac_apply_decoration(w);
     w->window.collectionBehavior |= NSWindowCollectionBehaviorFullScreenPrimary;
     w->window.releasedWhenClosed = NO;  /* the object must outlive performClose */
     if (w->desc._tc_pixel_width > 0 || w->desc._tc_pixel_height > 0) {
@@ -5123,7 +5134,7 @@ static _sapp_tc_window_t* _sapp_tc_mac_create_window_ex(const _sapp_tc_native_de
     if (w->layer == nil) return _sapp_tc_mac_fail(w, "CAMetalLayer layer returned nil (no NSError available)");
     w->layer.device = dev;
     w->layer.pixelFormat = w->color_fmt;
-    w->layer.opaque = YES;
+    w->layer.opaque = !w->desc.transparent; // [TrussC] per-window compositing (#1738)
     if (attrs->nearest_magnification) w->layer.magnificationFilter = kCAFilterNearest;
     w->layer.framebufferOnly = NO;      /* [TrussC] captureWindow() reads the drawable (#879) */
     view.wantsLayer = YES;
@@ -5229,7 +5240,8 @@ static bool _sapp_tc_mac_create_main_window(void) {
     native.fullscreen = d->fullscreen;
     native.draw_while_hidden = d->_tc_draw_while_hidden > 0;
     native.title_limit = 256;           /* legacy macOS title storage, terminator included */
-    native.color_format = SAPP_PIXELFORMAT_RGB10A2;   /* TrussC 10-bit output */
+    // [TrussC] Transparent main windows need BGRA8 for Metal alpha compositing.
+    native.color_format = native.window.transparent ? SAPP_PIXELFORMAT_BGRA8 : SAPP_PIXELFORMAT_RGB10A2;
     native.depth_format = SAPP_PIXELFORMAT_DEPTH_STENCIL;
     native.center_on_create = true;
     _sapp_tc_mac_window_attrs attrs = {};
