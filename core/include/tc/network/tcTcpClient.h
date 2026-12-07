@@ -300,6 +300,8 @@ public:
     // Idle send deadline, default 60 seconds; 0 waits indefinitely.
     void setSendTimeout(float seconds);
     // TCP connect deadline, default 0 (the OS deadline). Does not cover DNS or TLS.
+    // If the peer may be powered off (installations), set a few seconds: the OS deadline is
+    // about 127 s on Linux, so a retry could wait that long. Connect by IP to skip DNS.
     void setConnectTimeout(float seconds);
     // Same high-water mark as TcpServer: 16 MB; 0 is unlimited. A single
     // payload may exceed the mark. send() waits for room; sendAsync() refuses it.
