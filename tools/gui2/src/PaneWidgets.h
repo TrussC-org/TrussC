@@ -2,6 +2,7 @@
 #include "Card.h"
 #include "Tooltip.h"
 #include <algorithm>
+#include "HomePath.h"
 namespace gui2 {
 // Centers a literal message; text wider than the pane wraps at the pane's edge.
 inline void centeredText(const char* label) {

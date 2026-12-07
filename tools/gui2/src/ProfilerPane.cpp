@@ -16,7 +16,7 @@ namespace gui2 {
 constexpr float kControlScale = .8f;
 static void functionTooltip(const std::string& name, const projectOps::ProfileRow& function) {
     std::vector<TipRow> rows;
-    for (auto& line : wrapTooltip(name + "\n" + function.module, 304.0f)) rows.push_back({TipCell{std::move(line)}});
+    for (auto& line : wrapTooltip(name + "\n" + homeShortened(function.module), 304.0f)) rows.push_back({TipCell{std::move(line)}});
     if (function.stub) rows.push_back({TipCell{"stub", 0, true}});
     if (!function.collapsed.empty()) {
         rows.push_back({TipCell{"Called via:"}});
