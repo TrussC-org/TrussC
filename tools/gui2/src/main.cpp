@@ -822,6 +822,8 @@ class HubApp : public App {
         operationStarted = std::chrono::steady_clock::now();
         queueSince.reset();
         if (!inlineOperation) {
+            failureMessage.clear();
+            diagnostic.clear();
             monitor = true;
             home = false;
             followLatest = true;
@@ -1612,6 +1614,7 @@ class HubApp : public App {
                 saved["graphics"] = flags.graphics.value_or(project.presets.graphics);
                 savePreferences();
                 status = text("update.status");
+                updateOperation = true;
                 start([this, input] { return projectOps::update(input, callback()); }, Presentation::Inline);
             }
             endCompactContextMenu(true);
@@ -1710,7 +1713,7 @@ class HubApp : public App {
     }
     bool addonPullEnabled = false;
     std::string addonPullReason;
-    bool cleanOperation = false;
+    bool cleanOperation = false, updateOperation = false;
     void addonMenu(const projectOps::AddonEntry& a) {
         if (loadingProject()) return;
         if (!beginCompactContextMenu("##addon-popup")) return;
@@ -3030,9 +3033,14 @@ public:
             if (!inlineOperation) failureMessage = result.failureReason;
             if (result.stopped) status = text("monitor.stopped");
             else if (!result.success) error(result.failureReason);
-            else status = text(result.builtOnly || activeTarget == Target::Ios ? "monitor.built" : buildOnlyResult ? "hub.built" : "monitor.finished");
-            if (inlineOperation && wasCleanOperation) {
-                inlineStatus = result.success ? result.message : result.failureReason;
+            else {
+                failed = false;
+                status = text(result.builtOnly || activeTarget == Target::Ios ? "monitor.built" : buildOnlyResult ? "hub.built" : "monitor.finished");
+            }
+            const bool wasUpdateOperation = updateOperation;
+            updateOperation = false;
+            if (inlineOperation && (wasCleanOperation || wasUpdateOperation)) {
+                inlineStatus = result.success ? (wasUpdateOperation ? text("update.done") : result.message) : result.failureReason;
                 status = inlineStatus;
             }
             if (!inlineOperation && result.success && (result.builtOnly || activeTarget == Target::Ios)) completionMessage = result.message;

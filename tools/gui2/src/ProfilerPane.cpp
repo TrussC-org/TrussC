@@ -109,7 +109,10 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     }
     if (connected) {
     if (running) ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x + 8, ImGui::GetStyle().FramePadding.y));
-    if (smallPrimaryButton(running ? "profiler.stop" : "profiler.start", kControlScale)) monitor->profileAction(running ? "stop" : "start");
+    if (smallPrimaryButton(running ? "profiler.stop" : "profiler.start", kControlScale)) {
+        if (!running) state.threadOrder.clear();   // a new session starts with a fresh row order
+        monitor->profileAction(running ? "stop" : "start");
+    }
     if (running) {
         ImGui::PopStyleVar();
         const auto a = ImGui::GetItemRectMin();
@@ -221,12 +224,12 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
             state.callTreeExecutable = executable;
         }
         if (state.callTree.empty() && !threaded) {
-            centeredState("profiler.tree_empty");
+            centeredState(state.codeFilter == 1 ? "profiler.tree_empty_own" : "profiler.tree_empty");
             if (lastRun) ImGui::PopStyleVar();
             return;
         }
     }
-    const char* columns[3][5] = {{"profiler.node", "profiler.total", "profiler.self", "profiler.percent", nullptr}, {"profiler.class", "profiler.count", "profiler.ms", "profiler.percent", "profiler.phases"}, {"profiler.function", "profiler.total", "profiler.self", "profiler.percent", nullptr}};
+    const char* columns[3][5] = {{"profiler.node", "profiler.total", "profiler.self", "profiler.percent", nullptr}, {"profiler.class", "profiler.sampled", "profiler.ms", "profiler.percent", "profiler.phases"}, {"profiler.function", "profiler.total", "profiler.self", "profiler.percent", nullptr}};
     auto phaseSamples = [&](const ProfileRow& row) -> std::optional<double> {
         if (state.view == 2) return row.self;
         if (state.phase == 0) return row.self ? std::optional<double>((std::max)(0.0, *row.self - waitingPhaseSamples(row))) : std::nullopt;
@@ -376,7 +379,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         ImGui::TableHeader(text(columns[state.view][logical]));
         if (ImGui::IsItemHovered()) {
             const char* tip = logical == 1 && state.view != 1 ? "profiler.total_tip" : logical == 2 && state.view != 1 ? "profiler.self_tip" :
-                logical == 2 ? "profiler.ms_tip" : nullptr;
+                logical == 2 ? "profiler.ms_tip" : state.view == 1 && logical == 1 ? "profiler.sampled_tip" : nullptr;
             if (tip) tooltip(text(tip));
         }
         if (state.view != 1 && ImGui::IsItemClicked(ImGuiMouseButton_Right)) ImGui::OpenPopup("##profile-columns");
@@ -571,12 +574,14 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         auto drawMain = [&]() {
             if (!profile.hasCallTree || state.callTree.empty()) {
                 ImGui::TableNextRow(); ImGui::TableNextColumn();
-                ImGui::TextDisabled("%s", text(profile.hasCallTree ? "profiler.tree_empty" : "profiler.tree_loading"));
+                ImGui::TextDisabled("%s", text(!profile.hasCallTree ? "profiler.tree_loading" : state.codeFilter == 1 ? "profiler.tree_empty_own" : "profiler.tree_empty"));
                 return;
             }
             const size_t best = hottestIndex(state.callTree);
             for (size_t i = 0; i < state.callTree.size(); ++i) drawCall(state.callTree[i], 0, i, i == best, basis, 1.0);
             if (state.codeFilter == 1) {
+                // Under a thread row the footer lines up with the children's labels, not their arrows.
+                if (threaded) ImGui::Indent(ImGui::GetTreeNodeToLabelSpacing());
                 double roots = 0;
                 for (const auto& row : state.callTree) roots += busyTime(row);
                 const double remainder = basis.value_or(0) - roots;
@@ -594,6 +599,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
                 if (visible[2]) { ImGui::TableNextColumn(); numeric(state.callTreeIdle); }
                 ImGui::TableNextColumn(); percent(std::nullopt);
                 ImGui::PopStyleColor();
+                if (threaded) ImGui::Unindent(ImGui::GetTreeNodeToLabelSpacing());
             }
         };
         if (!threaded) drawMain();
@@ -689,7 +695,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
                             // Function time = the thread's CPU time × its share of the thread's samples.
                             const double timeScale = group.cpuSeconds && treeBusy > 0 ? group.samples / treeBusy : 1.0;
                             roots = state.codeFilter == 1 ? ownCodeTree(roots, executable) : collapseCallChains(std::move(roots), executable);
-                            if (roots.empty()) { ImGui::TableNextRow(); ImGui::TableNextColumn(); ImGui::TextDisabled("%s", text("profiler.tree_empty")); }
+                            if (roots.empty()) { ImGui::TableNextRow(); ImGui::TableNextColumn(); ImGui::TextDisabled("%s", text(state.codeFilter == 1 ? "profiler.tree_empty_own" : "profiler.tree_empty")); }
                             ImGui::PushID(group.members.front()->id.c_str());
                             const size_t best = hottestIndex(roots);
                             for (size_t i = 0; i < roots.size(); ++i) drawCall(roots[i], 0, i, i == best, threadBasis, timeScale);
