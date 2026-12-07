@@ -203,6 +203,49 @@ float secondaryWidth(const char* id) {
     ImGui::PopFont();
     return width;
 }
+// A secondary button whose label "Name (Suffix)" draws the parenthesised part in a
+// smaller font, like RUN's build type. ImGui and MCP see the whole label; the
+// ID stays "##edit-button" whatever the editor. No parentheses: a plain button.
+float suffixButtonWidth(const char* id, float scale = .9f) {
+    const std::string full = text(id);
+    const auto split = full.find(" (");
+    if (split == std::string::npos) return secondaryWidth(id);
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * scale);
+    const float size = ImGui::GetFontSize();
+    const float width = ImGui::CalcTextSize(full.substr(0, split).c_str()).x
+        + ImGui::GetFont()->CalcTextSizeA(size * .75f, FLT_MAX, 0, full.c_str() + split).x
+        + ImGui::GetStyle().FramePadding.x * 2;
+    ImGui::PopFont();
+    return width;
+}
+bool suffixButton(const char* id, float scale = .9f) {
+    const std::string full = text(id);
+    const auto split = full.find(" (");
+    if (split == std::string::npos) return button(id, scale);
+    const std::string main = full.substr(0, split), suffix = full.substr(split);
+    const float width = suffixButtonWidth(id, scale);
+    ImGui::PushID("##edit-button");
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * scale);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+    ImGui::PushStyleColor(ImGuiCol_Border, theme().palette.light ? gui2::alpha(theme().palette.cardBorder, .35f) : theme().palette.hairline);
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0, 0, 0, 0)); // The real text is drawn below.
+    const bool clicked = shadowButton(id, 0, theme().palette.cardBorder, false, width);
+    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar();
+    const float fontSize = ImGui::GetFontSize(), suffixSize = fontSize * .75f;
+    const ImVec2 mainSize = ImGui::CalcTextSize(main.c_str());
+    const ImVec2 suffixExtent = ImGui::GetFont()->CalcTextSizeA(suffixSize, FLT_MAX, 0, suffix.c_str());
+    const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+    const ImVec2 pos(a.x + (b.x - a.x - mainSize.x - suffixExtent.x) * .5f, a.y + (b.y - a.y - mainSize.y) * .5f);
+    const float baseline = ImGui::GetFont()->GetFontBaked(fontSize)->Ascent - ImGui::GetFont()->GetFontBaked(suffixSize)->Ascent;
+    auto* draw = ImGui::GetWindowDrawList();
+    const ImU32 color = ImGui::GetColorU32(theme().palette.text);
+    draw->AddText(pos, color, main.c_str());
+    draw->AddText(ImGui::GetFont(), suffixSize, ImVec2(pos.x + mainSize.x, pos.y + baseline), color, suffix.c_str());
+    ImGui::PopFont();
+    ImGui::PopID();
+    return clicked;
+}
 // A section header's action: compact button, right-aligned on the header row
 // (call right after sectionHeader()). Its top margin equals its right margin.
 bool headerButton(const char* id, bool primary = false, float rightInset = 0) {
@@ -1344,8 +1387,9 @@ class HubApp : public App {
         ImGui::PopFont();
         const auto ide = project.presets.hasIde ? project.presets.ide : IdeType::CMakeOnly;
         const char* editLabel = ide == IdeType::VSCode ? "setup.edit_vscode" : ide == IdeType::Cursor ? "setup.edit_cursor" : ide == IdeType::Xcode ? "setup.edit_xcode" : ide == IdeType::VisualStudio ? "setup.edit_vs" : "setup.edit_none";
-        const float editWidth = secondaryWidth(editLabel);
+        const float editWidth = suffixButtonWidth(editLabel);
         const float folderWidth = secondaryWidth(folderLabel);
+        const float exportWidth = secondaryWidth("hub.export");
         const float rowRight = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
         const auto nextControl = [&](float width) {
             if (ImGui::GetItemRectMax().x + 6 + width <= rowRight) ImGui::SameLine();
@@ -1486,7 +1530,7 @@ class HubApp : public App {
         }
         if (!targetRow) nextControl(editWidth + ImGui::GetStyle().ItemSpacing.x + folderWidth);
         ImGui::BeginDisabled(busy());
-        if (button(editLabel)) {
+        if (suffixButton(editLabel)) {
             if (!project.presets.hasIde && (!preferences.contains("setup") || !preferences["setup"].is_object() || !preferences["setup"].contains("ide"))) {
                 setupPopupPos = ImVec2(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + 4);
                 setupPopupPivot = ImVec2(0, 0);
@@ -1626,6 +1670,21 @@ class HubApp : public App {
                 projectHub::revealFolder(utf8ToPath(project.path));
             if (!problem.empty()) error(problem); else hubDiagnostic.clear();
         }
+        nextControl(exportWidth);
+        ImGui::BeginDisabled(busy() || project.path.empty());
+        if (button("hub.export") && !loadingProject()) {
+            // Same work as `trusscli dist`: output goes to <project>/dist.
+            projectOps::DistInput input;
+            input.build = {};
+            input.build.update = updateInput();
+            input.build.confirmFetch = [](const std::vector<std::string>&) { return false; };
+            useFallback();
+            status = text("export.status");
+            exportOperation = true;
+            start([this, input] { return projectOps::dist(input, callback()); }, Presentation::Inline);
+        }
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) tooltip(text("hub.export_tooltip"));
+        ImGui::EndDisabled();
         ImGui::PopStyleVar();
         if (!inMonitor) hubMessage();
         if (!inMonitor && !operation.valid() && !inlineStatus.empty()) {
@@ -1713,7 +1772,7 @@ class HubApp : public App {
     }
     bool addonPullEnabled = false;
     std::string addonPullReason;
-    bool cleanOperation = false, updateOperation = false;
+    bool cleanOperation = false, updateOperation = false, exportOperation = false;
     void addonMenu(const projectOps::AddonEntry& a) {
         if (loadingProject()) return;
         if (!beginCompactContextMenu("##addon-popup")) return;
@@ -3047,9 +3106,16 @@ public:
             }
             const bool wasUpdateOperation = updateOperation;
             updateOperation = false;
-            if (inlineOperation && (wasCleanOperation || wasUpdateOperation)) {
-                inlineStatus = result.success ? (wasUpdateOperation ? text("update.done") : result.message) : result.failureReason;
+            const bool wasExportOperation = exportOperation;
+            exportOperation = false;
+            if (inlineOperation && (wasCleanOperation || wasUpdateOperation || wasExportOperation)) {
+                inlineStatus = result.success ? (wasUpdateOperation ? text("update.done") : wasExportOperation ? text("export.done") : result.message) : result.failureReason;
                 status = inlineStatus;
+            }
+            if (wasExportOperation && result.success && !project.path.empty()) {
+                // Show the packaged app; a failure to open the folder is not an export failure.
+                auto problem = projectHub::revealFolder(utf8ToPath(project.path) / "dist");
+                if (!problem.empty()) log(problem);
             }
             if (!inlineOperation && result.success && (result.builtOnly || activeTarget == Target::Ios)) completionMessage = result.message;
             if (!inlineOperation) {
