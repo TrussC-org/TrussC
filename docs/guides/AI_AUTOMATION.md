@@ -362,7 +362,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build --config RelWithDebInfo
 ```
 
-`isProfilingSupported()` is true only for a build with the profiler and a macOS desktop arm64/x86-64 or Linux desktop x86_64/aarch64 sampler. It is false for Release/MinSizeRel, Web, iOS, Android, Windows, and unsupported architectures.
+`isProfilingSupported()` is true only for a build with the profiler and a macOS desktop arm64/x86-64, Linux desktop x86_64/aarch64, or Windows x64 (MSVC or clang-cl) sampler. It is false for Release/MinSizeRel, Web, iOS, Android, Windows ARM64 and MinGW builds, and unsupported architectures.
 
 ```cpp
 void tcApp::keyPressed(int key) {
