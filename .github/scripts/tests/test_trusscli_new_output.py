@@ -185,8 +185,12 @@ class MissingTargetTests(unittest.TestCase):
             with self.subTest(command=command, target=target):
                 result = self.cli(command, '--' + target, cwd=project)
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-                self.assertEqual(result.stderr, f"Error: this project has no {target} target. "
-                                 f"Run 'trusscli update --{target}' first.\n")
+                if target == 'ios' and sys.platform != 'darwin':
+                    # The host check comes before the project's target list.
+                    self.assertEqual(result.stderr, "Error: iOS builds require macOS.\n")
+                else:
+                    self.assertEqual(result.stderr, f"Error: this project has no {target} target. "
+                                     f"Run 'trusscli update --{target}' first.\n")
                 self.assertNotIn('Hint:', result.stderr)
                 self.assertNotIn('Config:', result.stdout)
                 self.assertNotIn('No such preset', result.stdout + result.stderr)

@@ -85,7 +85,9 @@ class WebHostTests(unittest.TestCase):
                         port = 6931 if emrun else 8000
                         self.assertIn(f'Network: http://{host}:{port}/sampleApp.html', result.stdout)
                     if not emrun:
-                        self.assertIn('Open http://localhost:8000/sampleApp.html', result.stdout)
+                        browser = ('localhost' if host in ('0.0.0.0', '::')
+                                   else f'[{host}]' if ':' in host else host)
+                        self.assertIn(f'Open http://{browser}:8000/sampleApp.html', result.stdout)
 
     def test_native_warns_and_still_launches(self):
         for flags in (['--host'], ['--host', '127.0.0.1']):
