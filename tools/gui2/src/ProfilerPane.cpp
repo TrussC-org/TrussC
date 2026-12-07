@@ -279,12 +279,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     const int logicalCount = 6;
     for (int i = 1; i < logicalCount; ++i) {
         if (!columns[state.view][i]) continue;
-        if (i == 5) {
-            // Parent % is a quiet column: its header is set in the caption size so it does not widen it.
-            ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * kControlScale * theme().shape.captionScale);
-            widths[i] = ImGui::CalcTextSize(text(columns[state.view][i])).x + ImGui::GetFontSize();
-            ImGui::PopFont();
-        } else widths[i] = ImGui::CalcTextSize(text(columns[state.view][i])).x + ImGui::GetFontSize();
+        widths[i] = ImGui::CalcTextSize(text(columns[state.view][i])).x + ImGui::GetFontSize();
     }
     auto measure = [&](int column, const char* value) {
         widths[column] = (std::max)(widths[column], ImGui::CalcTextSize(value).x);
@@ -423,23 +418,15 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         const int logical = displayToLogical[i];
         ImGui::TableSetColumnIndex(i);
         if (logical > 0) {
-            if (logical == 5) ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * kControlScale * theme().shape.captionScale);
             const float width = ImGui::CalcTextSize(text(columns[state.view][logical])).x + ImGui::GetFontSize();
-            if (logical == 5) ImGui::PopFont();
             ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (std::max)(0.0f, ImGui::GetContentRegionAvail().x - width));
         }
         if (logical == 5) {
-            // Smaller header, on the same baseline as its neighbours.
-            const float fullHeight = ImGui::GetTextLineHeight();
-            ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * kControlScale * theme().shape.captionScale);
-            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (fullHeight - ImGui::GetTextLineHeight()) * .8f);
+            // Same size as its neighbours, only fainter.
             ImGui::PushStyleColor(ImGuiCol_Text, faint);
         }
         ImGui::TableHeader(text(columns[state.view][logical]));
-        if (logical == 5) {
-            ImGui::PopStyleColor();
-            ImGui::PopFont();
-        }
+        if (logical == 5) ImGui::PopStyleColor();
         if (ImGui::IsItemHovered()) {
             const char* tip = logical == 5 ? "profiler.parent_percent_tip" : logical == 1 && state.view != 1 ? "profiler.total_tip" : logical == 2 && state.view != 1 ? "profiler.self_tip" :
                 logical == 2 ? "profiler.ms_tip" : logical == 3 ? "profiler.percent_tip" : state.view == 1 && logical == 1 ? "profiler.sampled_tip" : nullptr;
