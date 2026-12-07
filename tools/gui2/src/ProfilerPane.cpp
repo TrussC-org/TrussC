@@ -306,7 +306,8 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     // The % column carries a bar: give its number room to sit inside the bar instead of touching its ends.
     constexpr float kPercentInset = 6;
     widths[3] += kPercentInset * 2;
-    bool visible[5] = {true, true, true, true, true};
+    // Self is opt-in (right-click the header): ms and % are what most questions need.
+    bool visible[5] = {true, true, state.view == 1 || state.showSelf, true, true};
     auto requiredWidth = [&]() {
         float width = 120 + padding;
         for (int i = 1; i < logicalCount; ++i) {
@@ -355,6 +356,16 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
             ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (std::max)(0.0f, ImGui::GetContentRegionAvail().x - width));
         }
         ImGui::TableHeader(text(columns[state.view][logical]));
+        if (ImGui::IsItemHovered()) {
+            const char* tip = logical == 1 && state.view != 1 ? "profiler.total_tip" : logical == 2 && state.view != 1 ? "profiler.self_tip" :
+                logical == 2 ? "profiler.ms_tip" : nullptr;
+            if (tip) tooltip(text(tip));
+        }
+        if (state.view != 1 && ImGui::IsItemClicked(ImGuiMouseButton_Right)) ImGui::OpenPopup("##profile-columns");
+    }
+    if (ImGui::BeginPopup("##profile-columns")) {
+        ImGui::MenuItem(text("profiler.show_self"), nullptr, &state.showSelf);
+        ImGui::EndPopup();
     }
     ImGui::PopStyleColor();
     // Rows not worth attention use a clearly fainter text than the header's textDim, so they

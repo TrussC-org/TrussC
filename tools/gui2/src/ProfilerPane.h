@@ -8,6 +8,7 @@ struct ProfilerPaneState {
     int view = 2; // 0 Nodes, 1 Classes, 2 Callstack
     int phase = 0;
     int codeFilter = 1;
+    bool showSelf = false;  // Self column (Nodes, Callstack): off by default, right-click the header to show it
     std::optional<unsigned> callTreeRevision;
     int callTreeFilter = -1;
     std::string callTreeExecutable;

@@ -76,8 +76,8 @@ There are three views. Start with **Callstack**.
   <img src="../images/hub/profiler-callstack.png" width="560" alt="Callstack view">
 </p>
 
-A tree of who calls whom. **Total** is the time in a function including everything it calls; **Self** is
-the time in the function's own code.
+A tree of who calls whom. **ms** is the time per frame in a function including everything it calls.
+Right-click the header to add **Self**, the time in the function's own code only.
 
 - **My code** (default) shows only your app's functions: `tcApp::update()`, `tcApp::draw()`, event handlers
   and anything else TrussC calls in your code. Time spent inside TrussC, the standard library or the system
@@ -93,8 +93,8 @@ the time in the function's own code.
   <img src="../images/hub/profiler-nodes.png" width="560" alt="Nodes view">
 </p>
 
-Time per Node in your scene tree: **Total** includes the Node's children, **Self** is the Node's own
-`update()`/`draw()` and events. Clicking a row also selects that Node in the running app.
+Time per Node in your scene tree: **ms** includes the Node's children; **Self** (right-click the header to
+show it) is the Node's own `update()`/`draw()` and events. Clicking a row also selects that Node in the running app.
 
 Give Nodes a name and the view becomes much easier to read:
 
