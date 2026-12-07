@@ -478,6 +478,14 @@ class HubApp : public App {
     struct SelectionDiagnostic { fs::path path; std::string reason; std::string log; };
     std::optional<SelectionDiagnostic> selectionDiagnostic;
     std::string inlineStatus;
+    // After Pack: an Open link next to inlineStatus, and why revealing failed.
+    bool packedLink = false;
+    std::string packNote;
+    void revealPack() {
+        auto problem = projectHub::revealFolder(utf8ToPath(project.path) / "pack");
+        if (!problem.empty()) log(problem);
+        packNote = problem.empty() ? "" : text("export.reveal_failed");
+    }
     bool graphicsUpdate = false, graphicsSdkWarning = false;
     std::string driftRevision;
     const bool androidHome = hasSetupEnvironment("ANDROID_HOME");
@@ -745,6 +753,7 @@ class HubApp : public App {
         includeGraphMonitor.buildFinished(classProjectDir, classProjectDir / ProjectGenerator::buildDirForPreset(classPreset),
             sanitizeProjectName(classProjectDir.filename().string()));
         inlineStatus.clear();
+        packedLink = false;
         adbAvailable = result.adb;
         picker = false;
         versionInputOpen = false;
@@ -882,6 +891,7 @@ class HubApp : public App {
         redraw();
         inlineOperation = presentation == Presentation::Inline;
         inlineStatus.clear();
+        packedLink = false;
         failed = false;
         updateAdvice = {};
         forceDeclined = false;
@@ -1719,6 +1729,16 @@ class HubApp : public App {
         if (!inMonitor && inlineOperation && operation.valid() && runCardOperation()) inlineProgress();
         if (!inMonitor && !operation.valid() && !inlineStatus.empty()) {
             ImGui::TextColored(theme().palette.textDim, "%s", inlineStatus.c_str());
+            if (packedLink) {
+                ImGui::SameLine(0, 0);
+                ImGui::TextColored(theme().palette.textDim, " · ");
+                ImGui::SameLine(0, 0);
+                if (ImGui::TextLink((std::string(text("export.open")) + "##pack-open").c_str())) revealPack();
+                if (!packNote.empty()) {
+                    ImGui::SameLine();
+                    ImGui::TextColored(theme().palette.textDim, "%s", packNote.c_str());
+                }
+            }
         }
         if (!inMonitor && !operation.valid() && !lastStatus.empty()) {
             ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .8f);
@@ -3162,8 +3182,8 @@ public:
             }
             if (wasExportOperation && result.success && !project.path.empty()) {
                 // Show the packaged app; a failure to open the folder is not a packing failure.
-                auto problem = projectHub::revealFolder(utf8ToPath(project.path) / "pack");
-                if (!problem.empty()) log(problem);
+                packedLink = true;
+                revealPack();
             }
             if (!inlineOperation && result.success && (result.builtOnly || activeTarget == Target::Ios)) completionMessage = result.message;
             if (!inlineOperation) {
