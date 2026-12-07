@@ -129,7 +129,11 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     segmented(windows, 3, windowIndex, kControlScale);
     ImGui::PopID();
     state.window = windowIndex == 0 ? 1 : windowIndex == 1 ? 5 : 30;
-    if (snapshot.profileStoppedUnexpectedly) ImGui::TextColored(theme().palette.warningText, "%s", text("profiler.stopped_unexpectedly"));
+    if (snapshot.profileStoppedUnexpectedly) {
+        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
+        ImGui::TextColored(theme().palette.warningText, "%s", text("profiler.stopped_unexpectedly"));
+        ImGui::PopFont();
+    }
     if (!profile.samples || (!running && *profile.samples == 0)) {
         centeredState(running ? "profiler.collecting" : "profiler.ready");
         return;
@@ -143,7 +147,9 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
         return;
     }
     if (lastRun) {
+        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
         ImGui::TextDisabled("%s", text("structure.last_run"));
+        ImGui::PopFont();
         ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * .5f);
     }
     // Keep the control rows from touching now that there is no status line between them.
