@@ -2973,6 +2973,10 @@ public:
         }
         if (operation.valid() && !inlineOperation && cancel && !cancel->stopRequested()) {
             std::lock_guard<std::mutex> lock(logMutex);
+            // A live run owns the card: a failure left by an earlier run never shows beside it.
+            failed = false;
+            failureMessage.clear();
+            diagnostic.clear();
             switch (phase) {
                 case projectOps::OperationPhase::Configuring: status = text(activeTarget == Target::Web ? "monitor.building" : "monitor.configuring"); break;
                 case projectOps::OperationPhase::Building: status = text("monitor.building"); break;

@@ -530,20 +530,30 @@ void BuildOutputFilter::printDiagnosticSummary() {
 }
 
 // Start the excerpt at the first real error (compiler error, linker failure) so
-// leading "note:" and "warning:" lines don't hide it; with none, keep it whole.
-string BuildOutputFilter::preferredFailureExcerpt(const string& output) {
+// leading "note:" and "warning:" lines don't hide it. With none, keep the last
+// lines, where kills and out-of-memory messages appear, and say if the build was stopped.
+string BuildOutputFilter::preferredFailureExcerpt(const string& output, int exitCode) {
     static const char* kMarkers[] = {"error:", "fatal error:", "undefined reference", "Undefined symbols",
                                      "ld: ", "linker command failed"};
+    std::vector<string> tail;
     size_t from = 0;
     while (from < output.size()) {
         size_t end = output.find('\n', from);
         if (end == string::npos) end = output.size();
         const string line = output.substr(from, end - from);
-        for (const char* marker : kMarkers)
-            if (line.find(marker) != string::npos) return output.substr(from);
+        if (line.find("note:") == string::npos && line.find("warning:") == string::npos)
+            for (const char* marker : kMarkers)
+                if (line.find(marker) != string::npos) return output.substr(from);
+        if (line.find_first_not_of(" \t\r") != string::npos) tail.push_back(line);
         from = end + 1;
     }
-    return output;
+    string excerpt;
+    // -1 / negative: the process was signalled; 137 / 143: SIGKILL / SIGTERM seen through a shell.
+    if (exitCode < 0 || exitCode == 137 || exitCode == 143)
+        excerpt = "Build was stopped (killed or out of memory).\n";
+    for (size_t i = tail.size() > 8 ? tail.size() - 8 : 0; i < tail.size(); i++)
+        excerpt += tail[i] + (i + 1 < tail.size() ? "\n" : "");
+    return excerpt;
 }
 
 void BuildOutputFilter::end(int exitCode, double seconds) {
@@ -553,7 +563,7 @@ void BuildOutputFilter::end(int exitCode, double seconds) {
         handleLine(std::move(line));
     }
     if (exitCode != 0 && firstError_.empty() && !failureOutput_.empty()) {
-        firstError_ = preferredFailureExcerpt(failureOutput_);
+        firstError_ = preferredFailureExcerpt(failureOutput_, exitCode);
         notifyProgress();
     }
     if (options_.verbose) {
