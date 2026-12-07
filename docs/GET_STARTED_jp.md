@@ -113,16 +113,17 @@ Linux の JPEG に stb フォールバックはありません。他の画像形
 
 ---
 
-## 2. trusscli のビルド
+## 2. TrussC Hub のビルド
 
-プロジェクト作成ツールをビルドします（初回のみ）。
+TrussC Hub はプロジェクトの作成・ビルド・実行を行うアプリです（初回のみビルドします）。
 
-**macOS:** `tools/build_mac.command` をダブルクリック
+**macOS:** `tools/build_mac.command` をダブルクリック（ビルドが終わると Hub が開きます）
 
 **Windows:** `tools/build_win.bat` をダブルクリック
 
-**Linux:** `./tools/build_linux.sh` を実行（依存パッケージは自動でチェック・インストール）
+**Linux:** `./tools/build_linux.sh` を実行（依存パッケージは自動でインストールされます）
 
+同じプログラムがターミナル用の `trusscli` コマンドにもなります。引数なしの `trusscli` は Hub を開きます。
 依存パッケージ導入済みの無人ビルドには `./tools/build_linux.sh --no-deps --jobs 2 --non-interactive --no-launch` を使います（macOS は `./tools/build_mac.command`、`--no-deps` は何もしません）。
 
 ---
@@ -130,40 +131,43 @@ Linux の JPEG に stb フォールバックはありません。他の画像形
 ## 3. プロジェクトの作成
 
 <p align="center">
-  <img src="images/projectGenerator_generate.png" width="500" alt="Project Generator">
+  <img src="images/hub/project.png" width="400" alt="TrussC Hub のプロジェクト画面">
 </p>
 
-1. **Project Name** にプロジェクト名を入力
-2. **Location** に保存先を選択
-3. **IDE** で `Cursor` または `VSCode` を選択
-4. （オプション）**Web Build** にチェックで Emscripten ビルドスクリプトを生成
-5. **Generate Project** をクリック
+1. **New project** をクリックし、名前を入力して保存先を選びます。
+2. Hub が新しいプロジェクトを開きます。**Edit in VSCode**（またはお使いのエディタ）でコードを開けます。
 
 プロジェクト名・バイナリー名は ASCII 英数字と `_ . + -` 以外の文字を 1 文字ずつ `_` に置き換え（日本語の「日」も 1 文字として扱います）、予約名には `app_` を付けます。フォルダー名は変わりません。
 
+プロジェクト画面のレンチで、エディタ、グラフィックスバックエンド、ビルドタイプ、追加のターゲット
+（Web、Android、iOS）を設定できます。Hub の各部分は [TrussC_Hub.md](guides/TrussC_Hub.md) で説明しています。
+
 ### Web ビルド (WebGPU)
 
-TrussC は **WebGPU**（WebGL ではない）によるブラウザデプロイをサポートしています。Web 向けにビルドするには:
-
-1. プロジェクト生成/更新時に **Web Build** にチェック
-2. `build-web.command` (macOS) または `build-web.bat` (Windows) スクリプトが生成される
-3. スクリプトを実行してビルドし、WebGPU 対応ブラウザで `bin/<プロジェクト名>.html` を開く
-
-`trusscli run --web` は localhost で配信し、LAN から開くには `--host`、特定のアドレスだけで待ち受けるには `--host <addr>` を指定します。
-
-**VSCode/Cursor:** "Build Web" タスクも追加されます。`Cmd+Shift+B` / `Ctrl+Shift+B` → "Build Web" で実行できます。
-
-> **注意:** WebGPU には最新のブラウザ（Chrome 113+、Edge 113+、Safari 18+）が必要です。
+TrussC は **WebGPU**（フォールバックとして WebGL も利用可能）によるブラウザデプロイをサポートしています。レンチで **WEB** をオンにすると、
+RUN の隣に **RUN Web** ボタンが現れます。プロジェクトをビルドし、localhost で配信します。WebGPU 対応ブラウザ
+（Chrome 113+、Edge 113+、Safari 18+）で開いてください。
 
 ---
 
 ## 4. ビルドと実行
 
-1. **Open in IDE** をクリックしてプロジェクトを開く
-2. `F7` でビルド（または `Cmd+Shift+B` / `Ctrl+Shift+B`）
-3. `F5` で実行
+**RUN** をクリックします。Hub がプロジェクトをビルドして起動し、Monitor 画面に切り替わります。
+Monitor 画面には、アプリの実行中のメモリ、フレームレート、ログが表示されます。**STOP** でアプリを終了します。
 
-以上です！
+エディタからビルドすることもできます。`F7` でビルド（または `Cmd+Shift+B` / `Ctrl+Shift+B`）、`F5` でデバッガ付きで実行します。
+
+> **ヒント:** コードの変更を再起動なしですぐに反映したいときは、`tcApp.cpp` に `TC_HOT_RELOAD(tcApp)` を追加して保存するだけで、アプリが自動でリロードされます。詳しくは [Hot Reload](guides/BUILD_SYSTEM.md#7-hot-reload-development) をご覧ください。
+
+### 時間がどこで使われているかを見る
+
+<p align="center">
+  <img src="images/hub/profiler-callstack.png" width="560" alt="TrussC Hub のプロファイラ">
+</p>
+
+アプリの実行中に Monitor 画面の **PROFILER** を開き、**START** を押します。数秒たつと、どの関数が 1 フレームあたり
+どれだけ時間を使っているかが、展開できるコールツリーの表で見られます。コードを変更する必要はありません。
+各ビューは [TrussC_Hub.md › PROFILER](guides/TrussC_Hub.md#4-profiler--where-the-time-goes) で説明しています。
 
 ---
 
@@ -180,29 +184,15 @@ examples/
 └── ...
 ```
 
-サンプルも同じ方法で実行できます:
-1. Project Generator で **Import** をクリック
-2. サンプルフォルダを選択
-3. **Open in IDE** → `F5`
+Hub で **Open project**（または **Choose**）をクリックし、サンプルのフォルダを選んで **RUN** をクリックします。
 
 ---
 
-## 6. 既存プロジェクトの更新
+## 6. 他の場所から来たプロジェクト
 
-<p align="center">
-  <img src="images/projectGenerator_update.png" width="500" alt="Project Generator - Update">
-</p>
-
-TrussC プロジェクトやサンプル（例: `examples/graphics/graphicsExample`）をクローンした場合、ビルド前に IDE プロジェクトファイルを生成する必要があります。
-
-1. **Import** をクリックしてプロジェクトフォルダを選択
-2. **Update Project** をクリックして CMakeLists.txt と IDE ファイルを生成
-3. **Open in IDE** → ビルドして実行
-
-以下の場合にも便利です:
-- ソースファイルのみを含むリポジトリをクローンした場合
-- アドオンを変更した後にプロジェクトファイルを再生成したい場合
-- IDE を切り替えたい場合（例: VSCode → Cursor）
+クローンした TrussC プロジェクトやサンプルは、ビルドの前にビルド用ファイルが必要です。Hub で開くと、
+必要なときに `CMakeLists.txt`、`CMakePresets.json`、エディタ用ファイルを生成し、addon・エディタ・ターゲットを
+変更したときにも再生成します。ターミナルからは `trusscli update -p <folder>` で同じことができます。
 
 ---
 

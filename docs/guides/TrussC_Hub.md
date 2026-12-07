@@ -64,9 +64,14 @@ Press **START**, use the app for a few seconds, and read the table. The range bu
 choose how many recent seconds the numbers cover. Times are **milliseconds per frame**; **%** is the share
 of the time the app was busy (waiting for vsync or for events is left out).
 
-The profiler samples the app's main thread many times a second and records which functions were running.
+The profiler samples the app 1000 times a second (1000 Hz) and records which functions were running.
 It does not slow the app down noticeably and needs no changes to your code. It works in the default
 RelWithDebInfo build; Release builds leave it out.
+
+**With hot reload, read the numbers with care.** On macOS and Linux a hot reload build compiles your app's
+code at `-O0` (no optimization) so it reloads fast, so your functions look slower than they really are. The
+profiler shows a "Hot reload: your code runs unoptimized" note when this applies. For real numbers, profile
+a normal (non-hot-reload) build.
 
 There are three views. Start with **Callstack**.
 
@@ -77,7 +82,17 @@ There are three views. Start with **Callstack**.
 </p>
 
 A tree of who calls whom. **ms** is the time per frame in a function including everything it calls.
-Right-click the header to add **Self**, the time in the function's own code only.
+**Self**, the time in the function's own code only, is opt-in: right-click the column header to add it.
+
+When the app runs more than one thread, the top level is a list of thread rows:
+
+- **All threads** comes first: the CPU used by the whole app, as a share of one core (over 100 % when it
+  uses several cores).
+- **Main** is next and is open by default. The other threads follow.
+- Each row's figure is its share of one CPU core. Threads with the same label are grouped into one row
+  marked **×N**, and threads that are quiet (under about 1 %) are tucked into a **+N quiet threads** row.
+- A thread that has exited is drawn faint; its time still counts.
+- Expanding a thread row fetches that thread's call tree from the app.
 
 - **My code** (default) shows only your app's functions: `tcApp::update()`, `tcApp::draw()`, event handlers
   and anything else TrussC calls in your code. Time spent inside TrussC, the standard library or the system
