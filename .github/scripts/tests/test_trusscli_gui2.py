@@ -24,6 +24,7 @@ class HubOperations(unittest.TestCase):
             '#pragma once\n#include <nlohmann/json.hpp>\n'
             '#include "tc/utils/tcFileIO.h"\n'
             'namespace trussc { using Json = nlohmann::json; }\n'
+            'namespace trussc { inline void setCurrentThreadName(const std::string&) {} }\n'
             'namespace tc = trussc;\n'
             '#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ >= 13\n'
             '#pragma GCC diagnostic ignored "-Wdangling-reference"\n'
