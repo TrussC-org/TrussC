@@ -1152,6 +1152,7 @@ class HubApp : public App {
             ImGui::TextColored(theme().palette.textDim, "%s", text("project.or_drop"));
         }
         ImGui::PopFont();
+        if (inlineOperation && operation.valid() && duplicateOperation) inlineProgress();
         std::string summary = text("setup.default_version");
         if (!project.localRoot.empty()) summary = homeShortened(project.localRoot);
         else if (!project.pin.empty()) summary = std::string(text("app.title")) + " " + project.pin;
@@ -1863,7 +1864,8 @@ class HubApp : public App {
         ImGui::EndDisabled();
         endCompactContextMenu(true);
     }
-    // Clean, Update and Export start from the Run card and report there.
+    // Clean, Update and Export start from the Run card and report there;
+    // Duplicate reports on the Project card. Only addon changes report under ADDONS.
     bool runCardOperation() const { return cleanOperation || updateOperation || exportOperation; }
 
     void inlineProgress() {
@@ -1906,7 +1908,7 @@ class HubApp : public App {
             picker = false;
             confirmation.reset();
         }
-        if (inlineOperation && operation.valid() && !runCardOperation()) inlineProgress();
+        if (inlineOperation && operation.valid() && !runCardOperation() && !duplicateOperation) inlineProgress();
         if (!picker) {
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 2));
             ImGui::BeginChild("##installed", ImVec2(0, 0));
