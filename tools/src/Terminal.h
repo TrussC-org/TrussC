@@ -23,6 +23,7 @@ private:
     bool active_ = false;
 #ifdef _WIN32
     unsigned long inputMode_ = 0, outputMode_ = 0;
+    unsigned int outputCodePage_ = 0;
 #else
     char saved_[128]; // termios, kept opaque to the header
 #endif

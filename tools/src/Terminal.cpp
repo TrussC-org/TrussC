@@ -45,6 +45,8 @@ RawMode::RawMode() {
     if (!GetConsoleMode(in, &inMode) || !GetConsoleMode(out, &outMode)) return;
     inputMode_ = inMode;
     outputMode_ = outMode;
+    outputCodePage_ = GetConsoleOutputCP();
+    SetConsoleOutputCP(CP_UTF8);
     SetConsoleMode(in, (inMode & ~(ENABLE_LINE_INPUT | ENABLE_ECHO_INPUT)) | ENABLE_PROCESSED_INPUT | ENABLE_VIRTUAL_TERMINAL_INPUT);
     SetConsoleMode(out, outMode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
     active_ = true;
@@ -62,6 +64,7 @@ RawMode::RawMode() {
 RawMode::~RawMode() {
     if (!active_) return;
 #ifdef _WIN32
+    if (outputCodePage_) SetConsoleOutputCP(outputCodePage_);
     SetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), inputMode_);
     SetConsoleMode(GetStdHandle(STD_OUTPUT_HANDLE), outputMode_);
 #else
@@ -80,7 +83,18 @@ std::optional<char> readKey(int timeoutMs) {
     DWORD count = 0;
     if (!ReadConsoleInputA(in, &record, 1, &count) || count == 0) return std::nullopt;
     if (record.EventType != KEY_EVENT || !record.Event.KeyEvent.bKeyDown) return std::nullopt;
-    const char c = record.Event.KeyEvent.uChar.AsciiChar;
+    const auto& key = record.Event.KeyEvent;
+    switch (key.wVirtualKeyCode) {
+        case VK_UP: return static_cast<char>('A' | 0x80);
+        case VK_DOWN: return static_cast<char>('B' | 0x80);
+        case VK_RIGHT: return static_cast<char>('C' | 0x80);
+        case VK_LEFT: return static_cast<char>('D' | 0x80);
+        case VK_HOME: return static_cast<char>('H' | 0x80);
+        case VK_END: return static_cast<char>('F' | 0x80);
+        case VK_PRIOR: return static_cast<char>(0x85);
+        case VK_NEXT: return static_cast<char>(0x86);
+    }
+    const char c = key.uChar.AsciiChar;
     return c ? std::optional<char>(c) : std::nullopt;
 #else
     pollfd fd{STDIN_FILENO, POLLIN, 0};
@@ -89,11 +103,17 @@ std::optional<char> readKey(int timeoutMs) {
     if (read(STDIN_FILENO, &c, 1) != 1) return std::nullopt;
     if (c != 0x1b) return c;
     // Escape sequence: swallow it, hand back its last byte marked so it cannot match a letter key.
-    char last = 0;
+    char last = 0, digit = 0;
     pollfd more{STDIN_FILENO, POLLIN, 0};
     while (poll(&more, 1, 10) > 0 && read(STDIN_FILENO, &c, 1) == 1) {
         last = c;
+        if (c >= '0' && c <= '9') digit = c;
         if ((c >= 'A' && c <= 'Z') || c == '~') break;
+    }
+    if (last == '~') {
+        if (digit == '5' || digit == '6') return static_cast<char>(0x80 | (digit - '0'));
+        if (digit == '1' || digit == '7') last = 'H';
+        if (digit == '4' || digit == '8') last = 'F';
     }
     return static_cast<char>(last | 0x80);
 #endif

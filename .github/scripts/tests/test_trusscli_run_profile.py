@@ -93,6 +93,12 @@ int main() {
         auto cold = parseProfile(Json::parse(R"json({"functions":[{"name":"_ZN6trussc8internal3popEv.cold.1","samples":1}]})json"));
         assert(cold.functions[0].name == "trussc::internal::pop() [cold.1]");
         assert(profileSource(cold.functions[0], "") == ProfileSource::trussc);
+        auto dollar = parseProfile(Json::parse(R"json({"functions":[{"name":"_ZN6trussc8internal3popEv$special","samples":1}]})json"));
+        assert(dollar.functions[0].name == "trussc::internal::pop() [$special]");
+        assert(profileSource(dollar.functions[0], "") == ProfileSource::trussc);
+        auto lambda = parseProfile(Json::parse(R"json({"functions":[{"name":"_ZZN6trussc8internal15profileCallTreeERKNS0_19ProfileReadSnapshotEyENK3$_0clIRS4_EEN8nlohmann16json_abi_v3_12_010basic_jsonINSt3__13mapENSA_6vectorENSA_12basic_stringIcNSA_11char_traitsIcEENSA_9allocatorIcEEEEbxydSG_NS8_14adl_serializerENSC_IhNSG_IhEEEEvEEOT_RKZNS0_15profileCallTreeES3_yE8TreeNode","samples":1}]})json"));
+        assert(lambda.functions[0].name.find("trussc::internal::profileCallTree(") != std::string::npos);
+        assert(profileSource(lambda.functions[0], "") == ProfileSource::trussc);
     }
     {
         auto now = parseProfile(Json::parse(R"json({"classes":[{"type":"A","samples":45,"byPhase":[1,2,3,4,5,6,7,8,9]}]})json"));
@@ -363,6 +369,14 @@ int main() {
 #include <iostream>
 using namespace projectOps;
 int main() {
+    assert(profileGraphTop({1.9, 2.1}, 2, 2) == 5); // 1.2 * 2.1 exceeds 2.5
+    assert(profileGraphTop({1.9, 2.0}, 2, 2) == 2.5);
+    assert(profileGraphTop({0.2}, 2, 2) == 2);
+    assert(profileGraphTop({100, 0.2}, 0, 2) == 2);
+    assert(renderProfileGraph({0}, 1, 1, 2, 16.7, false, 16.7)[0] == "⠀");
+    auto graph = renderProfileGraph({0, 0.25, 0.5, 1}, 2, 1, 1, 1, false);
+    assert(graph.size() == 1 && graph[0] == "⢀⣼");
+    assert(renderProfileGraph({0, 0}, 1, 1, 1, 1, false)[0] == "⠀");
     auto frame = [](std::string name, double total, double self, std::vector<ProfileRow> children = {},
                     std::string module = "App") {
         ProfileRow r;
@@ -407,6 +421,11 @@ int main() {
     assert(find("Audio").find("8.0%") != std::string::npos);
     assert(find("+1 quiet threads") != "");
     assert(find("All threads").find("58.2%") != std::string::npos);
+    options.styled = true;
+    lines = renderProfileReport(input, options);
+    assert(find("CALLSTACK").find("\x1b[30;42m") != std::string::npos);
+    assert(find("tcApp::draw()").find("\x1b[32m") != std::string::npos);
+    options.styled = false;
     // --all starts below the entry chain (main) and keeps the library frame: draw's own self is 0.67, not 6.67.
     options.allCode = true;
     lines = renderProfileReport(input, options);

@@ -11,6 +11,7 @@ namespace {
 struct Style {
     bool on = false;
     string bold(const string& text) const { return on ? "\x1b[1m" + text + "\x1b[0m" : text; }
+    string reverse(const string& text) const { return on ? "\x1b[30;42m" + text + "\x1b[0m" : text; }
     string dim(const string& text) const { return on ? "\x1b[2m" + text + "\x1b[0m" : text; }
 };
 // Column widths of the numeric block: ms/frame, %, self.
@@ -60,8 +61,24 @@ struct Scale {
         return number(profilePercent(*samples, basis()), "%.1f");
     }
 };
+thread_local double frameBudget = 0;
 // One table row: label (indented), ms/frame, %, self. Empty strings leave a column blank.
-string tableRow(const string& label, const string& ms, const string& percent, const string& self, int width) {
+string tableRow(const string& label, const string& ms, const string& percent, const string& self, int width, bool styled = false) {
+    if (styled) {
+        int barWidth = (max)(0, (min)(10, width - 55));
+        double value = 0; try { value = stod(percent); } catch (...) {}
+        const int filled = (max)(0, (min)(barWidth, static_cast<int>(round(value * barWidth / 100.0))));
+        string bar;
+        if (barWidth && percent != "" && percent != "-") {
+            const char* color = value < 50 ? "32" : value < 80 ? "33" : "31";
+            bar = " [\x1b[" + string(color) + "m" + string(filled, '|') + "\x1b[0m" + string(barWidth - filled, ' ') + "]";
+        }
+        const int nameWidth = (max)(12, width - kNumericWidth - (bar.empty() ? 0 : barWidth + 3));
+        double millis = 0; try { millis = stod(ms); } catch (...) {}
+        const double heat = frameBudget > 0 ? millis / frameBudget : 0;
+        const string pct = heat >= 0.5 ? "\x1b[" + string(heat >= 0.8 ? "31" : "33") + "m" + right(percent, kPercentWidth) + "\x1b[0m" : right(percent, kPercentWidth);
+        return fit(label, nameWidth) + right(ms, kMsWidth) + bar + pct + "\x1b[2m" + right(self, kSelfWidth) + "\x1b[0m";
+    }
     const int nameWidth = (max)(12, width - kNumericWidth);
     return fit(label, static_cast<size_t>(nameWidth)) + right(ms, kMsWidth) + right(percent, kPercentWidth) + right(self, kSelfWidth);
 }
@@ -71,8 +88,8 @@ string tableHeader(const string& title, int width, bool withSelf = true) {
 double busyTime(const ProfileRow& row) { return (max)(0.0, row.total.value_or(0) - row.idle); }
 
 void renderCallRows(vector<string>& out, const vector<ProfileRow>& rows, int depth, bool hottestPath, double timeScale,
-                    const Scale& scale, const string& executable, const ProfileReportOptions& options, const Style& style) {
-    if (depth >= options.depth) return;
+                    const Scale& scale, const string& executable, const ProfileReportOptions& options, const Style& style, const string& parent = "", const string& guides = "") {
+    if (!options.live && depth >= options.depth) return;
     vector<const ProfileRow*> sorted;
     for (const auto& row : rows) sorted.push_back(&row);
     stable_sort(sorted.begin(), sorted.end(), [](const ProfileRow* a, const ProfileRow* b) { return busyTime(*a) > busyTime(*b); });
@@ -97,14 +114,27 @@ void renderCallRows(vector<string>& out, const vector<ProfileRow>& rows, int dep
         string title = other ? row.name : shortFunctionName(fullTitle);
         if (!row.collapsed.empty()) title += " +" + to_string(row.collapsed.size());
         const optional<double> shown = total > 0 && !idle ? optional<double>(total * timeScale) : nullopt;
-        string line = tableRow(indent + title, scale.ms(total * timeScale), scale.percent(shown),
-                               other ? "" : scale.ms(row.self ? optional<double>(*row.self * timeScale) : nullopt), options.width);
+        const string path = parent + "/" + to_string(row.name.size()) + ":" + row.name;
+        const bool open = options.expanded && options.expanded->count(path) ? options.expanded->at(path) : (!options.userExpansion && hottestPath && i == best && depth + 1 < options.depth);
+        if (options.liveRows) options.liveRows->push_back({path, parent, !row.children.empty(), open});
+        const string prefix = options.styled && depth ? guides + (i + 1 == sorted.size() ? "└─" : "├─") : indent;
+        string line = tableRow(prefix + title, scale.ms(total * timeScale), scale.percent(shown),
+                               other ? "" : scale.ms(row.self ? optional<double>(*row.self * timeScale) : nullopt), options.width, options.styled);
         if (idle) line += "  idle";
         const bool hot = hottestPath && i == best;
-        out.push_back(dim ? style.dim(line) : hot ? style.bold(line) : line);
-        renderCallRows(out, row.children, depth + 1, hot, timeScale, scale, executable, options, style);
+        if (options.styled) {
+            if (!prefix.empty()) line.replace(0, prefix.size(), style.dim(prefix));
+            const auto pos = line.find(title);
+            if (pos != string::npos) {
+                const string painted = dim ? (!app && !other && !idle ? "\x1b[2;36m" + title + "\x1b[0m" : style.dim(title)) : hot ? style.bold(title) : title;
+                line.replace(pos, title.size(), painted);
+            }
+        }
+        out.push_back(line);
+        if (!options.live || open) renderCallRows(out, row.children, depth + 1, hot, timeScale, scale, executable, options, style, path, guides + (depth ? (i + 1 == sorted.size() ? "  " : "│ ") : ""));
     }
     if (rest) {
+        if (options.liveRows) options.liveRows->push_back({parent + "/...more", parent, false, false});
         out.push_back(style.dim(tableRow(indent + "... " + to_string(rest) + " more", scale.ms(restSamples * timeScale), "", "", options.width)));
     }
 }
@@ -121,8 +151,8 @@ double nodeTotal(const ProfileRow& row, ProfileReportPhase phase) {
     return total;
 }
 void renderNodeRows(vector<string>& out, const vector<ProfileRow>& rows, int depth, const Scale& scale,
-                    const ProfileReportOptions& options, const Style& style) {
-    if (depth >= options.depth) return;
+                    const ProfileReportOptions& options, const Style& style, const string& parent = "", const string& guides = "") {
+    if (!options.live && depth >= options.depth) return;
     vector<const ProfileRow*> sorted;
     for (const auto& row : rows) sorted.push_back(&row);
     stable_sort(sorted.begin(), sorted.end(), [&](const ProfileRow* a, const ProfileRow* b) {
@@ -139,12 +169,24 @@ void renderNodeRows(vector<string>& out, const vector<ProfileRow>& rows, int dep
         if (!row.type.empty()) title += (title.empty() ? "" : "  .  ") + row.type;
         if (row.name.empty() && !row.id.empty()) title += " #" + row.id;
         if (row.alive && !*row.alive) title += " (gone)";
-        const string line = tableRow(indent + title, scale.ms(total), scale.percent(total > 0 ? optional<double>(total) : nullopt),
-                                     scale.ms(phaseSamples(row, options.phase)), options.width);
-        out.push_back(total == 0 ? style.dim(line) : i == 0 ? style.bold(line) : line);
-        renderNodeRows(out, row.children, depth + 1, scale, options, style);
+        const string path = parent + "/" + to_string(row.name.size()) + ":" + row.name;
+        const bool open = options.expanded && options.expanded->count(path) ? options.expanded->at(path) : (!options.userExpansion && i == 0 && depth + 1 < options.depth);
+        if (options.liveRows) options.liveRows->push_back({path, parent, !row.children.empty(), open});
+        const string prefix = options.styled && depth ? guides + (i + 1 == sorted.size() ? "└─" : "├─") : indent;
+        string line = tableRow(prefix + title, scale.ms(total), scale.percent(total > 0 ? optional<double>(total) : nullopt),
+                                     scale.ms(phaseSamples(row, options.phase)), options.width, options.styled);
+        if (options.styled) {
+            if (!prefix.empty()) line.replace(0, prefix.size(), style.dim(prefix));
+            const auto pos = line.find(title);
+            if (pos != string::npos) line.replace(pos, title.size(), total == 0 ? style.dim(title) : i == 0 ? style.bold(title) : title);
+        }
+        out.push_back(line);
+        if (!options.live || open) renderNodeRows(out, row.children, depth + 1, scale, options, style, path, guides + (depth ? (i + 1 == sorted.size() ? "  " : "│ ") : ""));
     }
-    if (rest) out.push_back(style.dim(tableRow(indent + "... " + to_string(rest) + " more", scale.ms(restSamples), "", "", options.width)));
+    if (rest) {
+        if (options.liveRows) options.liveRows->push_back({parent + "/...more", parent, false, false});
+        out.push_back(style.dim(tableRow(indent + "... " + to_string(rest) + " more", scale.ms(restSamples), "", "", options.width)));
+    }
 }
 
 string phaseName(ProfileReportPhase phase) {
@@ -253,6 +295,7 @@ vector<string> renderProfileThreads(const ProfileReportInput& input, const Profi
     vector<string> out;
     if (!input.profile) return out;
     const auto& profile = *input.profile;
+    frameBudget = input.fps && *input.fps > 0 ? 1000.0 / *input.fps : 0;
     const Style style{options.styled};
     const Scale scale{profile, input.fps};
     const auto basis = scale.basis();
@@ -261,7 +304,7 @@ vector<string> renderProfileThreads(const ProfileReportInput& input, const Profi
     const auto groups = threadGroups(profile, callBusy);
     if (groups.empty()) return out;
     auto share = [&](double samples) { return number(profilePercent(samples, basis), "%.1f%%"); };
-    out.push_back(style.bold(fit("THREADS", static_cast<size_t>(options.width) - 16) + right("CPU of one core", 16)));
+    out.push_back(style.reverse(fit("THREADS", static_cast<size_t>(options.width) - 16) + right("CPU of one core", 16)));
     size_t quiet = 0, shown = 0, more = 0;
     double moreSamples = 0;
     for (const auto& group : groups) {
@@ -271,7 +314,7 @@ vector<string> renderProfileThreads(const ProfileReportInput& input, const Profi
         if (!group.main && options.maxThreads && shown >= options.maxThreads) { more += group.members; moreSamples += group.samples; continue; }
         if (!group.main) ++shown;
         string label = group.label + (group.members > 1 ? " x" + to_string(group.members) : "");
-        string line = fit(label, static_cast<size_t>(options.width) - 8) + right(share(group.samples), 8);
+        string line = options.styled ? tableRow(label, "", number(percent, "%.1f"), "", options.width, true) : fit(label, static_cast<size_t>(options.width) - 8) + right(share(group.samples), 8);
         if (group.exited) line += "   " + to_string(group.exited) + " exited";
         const bool gone = !group.main && group.exited == group.members;
         out.push_back(gone ? style.dim(line) : line);
@@ -288,7 +331,108 @@ vector<string> renderProfileThreads(const ProfileReportInput& input, const Profi
     double total = 0;
     if (measured && profile.sampleHz) total = cpu * *profile.sampleHz;
     else for (const auto& group : groups) total += group.samples;
-    out.push_back(fit("All threads", static_cast<size_t>(options.width) - 8) + right(share(total), 8));
+    out.push_back(options.styled ? tableRow("All threads", "", number(profilePercent(total, basis), "%.1f"), "", options.width, true) : fit("All threads", static_cast<size_t>(options.width) - 8) + right(share(total), 8));
+    return out;
+}
+
+ProfileHistoryPoint profileHistoryPoint(const ProfileReportInput& input) {
+    ProfileHistoryPoint point;
+    if (!input.profile) return point;
+    const auto& profile = *input.profile;
+    const Scale scale{profile, input.fps};
+    const double busy = (max)(0.0, profile.samples.value_or(0) - callTreeIdle(prepareCallTree(profile.callTree)));
+    point.frameMs = profileMilliseconds(busy, profile.sampleHz, profile.seconds, input.fps).value_or(0);
+    if (input.fps && *input.fps > 0) point.budgetMs = 1000.0 / *input.fps;
+    bool measured = !profile.threads.empty(); double cpu = 0, total = 0;
+    for (const auto& thread : profile.threads) { if (!thread.cpuSeconds) measured = false; else cpu += *thread.cpuSeconds; }
+    if (measured && profile.sampleHz) total = cpu * *profile.sampleHz;
+    else for (const auto& group : threadGroups(profile, busy)) total += group.samples;
+    point.cpuPercent = profilePercent(total, scale.basis()).value_or(0);
+    return point;
+}
+
+double profileGraphTop(const vector<double>& values, int width, double minimum) {
+    double peak = 0;
+    const size_t count = (min)(values.size(), static_cast<size_t>((max)(0, width)) * 2);
+    for (size_t i = values.size() - count; i < values.size(); ++i)
+        if (isfinite(values[i])) peak = (max)(peak, values[i]);
+    const double target = (max)(minimum, peak * 1.2);
+    if (target <= 0) return 1;
+    const double magnitude = pow(10.0, floor(log10(target)));
+    for (double step : {1.0, 2.0, 2.5, 5.0, 10.0})
+        if (step * magnitude >= target) return step * magnitude;
+    return 10 * magnitude;
+}
+
+vector<string> renderProfileGraph(const vector<double>& values, int width, int height, double top, double threshold, bool styled, double guide) {
+    vector<string> lines((max)(0, height));
+    if (width <= 0 || height <= 0 || top <= 0) return lines;
+    const size_t count = (min)(values.size(), static_cast<size_t>(width * 2));
+    const size_t first = values.size() - count;
+    const int padding = width * 2 - static_cast<int>(count);
+    const int bits[2][4] = {{1, 2, 4, 64}, {8, 16, 32, 128}};
+    for (int y = 0; y < height; ++y) for (int x = 0; x < width; ++x) {
+        int mask = 0; double peak = 0;
+        for (int side = 0; side < 2; ++side) {
+            int index = x * 2 + side - padding;
+            double value = index >= 0 ? values[first + static_cast<size_t>(index)] : 0;
+            peak = (max)(peak, value);
+            int dots = (max)(0, (min)(height * 4, static_cast<int>(round(value / top * height * 4))));
+            for (int dot = 0; dot < 4; ++dot)
+                if ((height - 1 - y) * 4 + (3 - dot) < dots) mask |= bits[side][dot];
+        }
+        const unsigned code = 0x2800 + mask;
+        string glyph; glyph += static_cast<char>(0xe0 | (code >> 12)); glyph += static_cast<char>(0x80 | ((code >> 6) & 63)); glyph += static_cast<char>(0x80 | (code & 63));
+        const bool guideRow = guide > 0 && guide <= top && static_cast<int>((height * 4 - 1) - round(guide / top * (height * 4 - 1))) / 4 == y;
+        if (guideRow && !mask) glyph = "·";
+        if (styled) {
+            const char* color = mask ? (threshold > 0 && peak / threshold >= .8 ? "31" : threshold > 0 && peak / threshold >= .5 ? "33" : "32") : guideRow ? "2" : "0";
+            glyph = "\x1b[" + string(color) + "m" + glyph + "\x1b[0m";
+        }
+        lines[y] += glyph;
+    }
+    return lines;
+}
+
+vector<string> renderProfileMeters(const ProfileReportInput& input, const ProfileReportOptions& options) {
+    vector<string> out;
+    if (!input.profile) return out;
+    const auto& profile = *input.profile;
+    const Scale scale{profile, input.fps};
+    double idle = callTreeIdle(prepareCallTree(profile.callTree));
+    double busy = (max)(0.0, profile.samples.value_or(0) - idle);
+    const auto groups = threadGroups(profile, busy);
+    size_t labelWidth = 5, shownGroups = 0;
+    for (const auto& group : groups) {
+        if (!group.main && shownGroups++ >= 3) continue;
+        const string label = group.main ? "Main" : group.label + (group.members > 1 ? " ×" + to_string(group.members) : "");
+        labelWidth = (max)(labelWidth, columns(label));
+    }
+    labelWidth = (min)(size_t(24), labelWidth);
+    auto meter = [&](const string& label, double percent, const string& value, const string& suffix = "") {
+        int width = (max)(0, options.width - static_cast<int>(labelWidth) - 3 - static_cast<int>(columns(value) + columns(suffix)));
+        int filled = (max)(0, (min)(width, static_cast<int>(round(width * percent / 100.0))));
+        string bars(filled, '|');
+        if (options.styled) bars = "\x1b[" + string(percent < 50 ? "32" : percent < 80 ? "33" : "31") + "m" + bars + "\x1b[0m";
+        out.push_back(fit(label, labelWidth) + "[" + bars + string(width - filled, ' ') + " " + value + "]" + suffix);
+    };
+    if (input.fps && *input.fps > 0) {
+        auto ms = profileMilliseconds(busy, profile.sampleHz, profile.seconds, input.fps);
+        double budget = 1000.0 / *input.fps;
+        meter("Frame", ms.value_or(0) / budget * 100, number(ms, "%.1f") + "/" + number(budget, "%.1f") + " ms", " fps " + number(input.fps, "%.0f"));
+    }
+    size_t others = 0;
+    for (const auto& group : groups) {
+        if (!group.main && others++ >= 3) continue;
+        const double pct = profilePercent(group.samples, scale.basis()).value_or(0);
+        meter(group.main ? "Main" : group.label + (group.members > 1 ? " ×" + to_string(group.members) : ""), pct, number(pct, "%.1f%%"));
+    }
+    bool measured = !profile.threads.empty(); double cpu = 0, total = 0;
+    for (const auto& thread : profile.threads) { if (!thread.cpuSeconds) measured = false; else cpu += *thread.cpuSeconds; }
+    if (measured && profile.sampleHz) total = cpu * *profile.sampleHz;
+    else for (const auto& group : groups) total += group.samples;
+    const double pct = profilePercent(total, scale.basis()).value_or(0);
+    meter("All", pct, number(pct, "%.1f%%"));
     return out;
 }
 
@@ -296,6 +440,7 @@ vector<string> renderProfileReport(const ProfileReportInput& input, const Profil
     vector<string> out;
     if (!input.profile) return out;
     const auto& profile = *input.profile;
+    frameBudget = input.fps && *input.fps > 0 ? 1000.0 / *input.fps : 0;
     const Style style{options.styled};
     const Scale scale{profile, input.fps};
     const string& executable = input.appName;
@@ -322,7 +467,7 @@ vector<string> renderProfileReport(const ProfileReportInput& input, const Profil
     }
 
     // Header: who, how long, and the frame budget the ms/frame column is measured against.
-    {
+    if (!options.live) {
         string line = input.appName;
         if (!input.buildType.empty()) line += "  " + input.buildType;
         line += "  " + threadLabel;
@@ -343,7 +488,7 @@ vector<string> renderProfileReport(const ProfileReportInput& input, const Profil
     }
 
     if (options.view == ProfileReportView::Callstack) {
-        out.push_back(style.bold(tableHeader(string("CALLSTACK  ") + (options.allCode ? "all" : "my code"), options.width)));
+        out.push_back(style.reverse(tableHeader(string("CALLSTACK  ") + (options.allCode ? "all" : "my code"), options.width)));
         if (!view.hasCallTree) out.push_back(style.dim(view.samples.value_or(0) > 0 ? "(call tree needs a newer TrussC)" : "(collecting ...)"));
         else if (rows.empty()) {
             // Other threads often show CPU time (OS-measured) without a single stack sample: short bursts between sleeps.
@@ -356,21 +501,25 @@ vector<string> renderProfileReport(const ProfileReportInput& input, const Profil
             double roots = 0;
             for (const auto& row : rows) roots += busyTime(row);
             const double remainder = callBusy.value_or(0) - roots;
-            if (remainder > 0) out.push_back(style.dim(tableRow("(not your code)", scale.ms(remainder), scale.percent(remainder), "", options.width)));
+            if (remainder > 0) { if (options.liveRows) options.liveRows->push_back({"/(not your code)", "", false, false}); out.push_back(style.dim(tableRow("(not your code)", scale.ms(remainder), scale.percent(remainder), "", options.width))); }
+            if (options.liveRows) options.liveRows->push_back({"/(idle)", "", false, false});
             out.push_back(style.dim(tableRow("(idle)", scale.ms(treeIdle), "-", "", options.width)));
         }
     } else if (options.view == ProfileReportView::Nodes) {
-        out.push_back(style.bold(tableHeader("NODES  phase: " + phaseName(options.phase), options.width)));
+        out.push_back(style.reverse(tableHeader("NODES  phase: " + phaseName(options.phase), options.width)));
         if (!input.nodeTree || input.nodeTree->empty()) out.push_back(style.dim("(no node tree)"));
         else renderNodeRows(out, *input.nodeTree, 0, scale, options, style);
         if (options.phase == ProfileReportPhase::All) {
             double present = 0;
             for (const auto& row : profile.classes) present += row.byPhase[phasePresent].value_or(0);
+            if (options.liveRows) options.liveRows->push_back({"/(present)", "", false, false});
             out.push_back(style.dim(tableRow("(present)", scale.ms(present), "-", "", options.width)));
             if (profile.unattributed) {
                 const double idle = idleSamples(profile);
                 const double outside = (max)(0.0, *profile.unattributed - (idle - phaseIdleSamples(profile)));
+                if (options.liveRows) options.liveRows->push_back({"/(outside nodes)", "", false, false});
                 out.push_back(style.dim(tableRow("(outside nodes)", scale.ms(outside), scale.percent(outside), "", options.width)));
+                if (options.liveRows) options.liveRows->push_back({"/(idle)", "", false, false});
                 out.push_back(style.dim(tableRow("(idle)", scale.ms(idle), "-", "", options.width)));
             }
         }
@@ -380,7 +529,9 @@ vector<string> renderProfileReport(const ProfileReportInput& input, const Profil
         auto classRow = [&](const string& name, const string& count, const string& ms, const string& percent) {
             return fit(name, static_cast<size_t>(nameWidth - 1)) + right(count, kMsWidth) + right(ms, kMsWidth + 1) + right(percent, kPercentWidth);
         };
-        out.push_back(style.bold(classRow("CLASSES  phase: " + phaseName(options.phase), "count", "ms/frame", "%")));
+        out.push_back(style.reverse(options.styled
+            ? tableHeader("CLASSES  phase: " + phaseName(options.phase) + "  count", options.width, false)
+            : classRow("CLASSES  phase: " + phaseName(options.phase), "count", "ms/frame", "%")));
         vector<const ProfileRow*> sorted;
         for (const auto& row : profile.classes) sorted.push_back(&row);
         stable_sort(sorted.begin(), sorted.end(), [&](const ProfileRow* a, const ProfileRow* b) {
@@ -390,13 +541,38 @@ vector<string> renderProfileReport(const ProfileReportInput& input, const Profil
         for (const auto* row : sorted) {
             const auto samples = phaseSamples(*row, options.phase);
             if (samples.value_or(0) <= 0) continue;
-            out.push_back(classRow(row->name.empty() ? row->type : row->name, number(row->instances, "%.0f"), scale.ms(samples), scale.percent(samples)));
+            if (options.liveRows) options.liveRows->push_back({"/" + row->name + row->type, "", false, false});
+            const string name = row->name.empty() ? row->type : row->name;
+            out.push_back(options.styled ? tableRow(name + "  " + number(row->instances, "%.0f"), scale.ms(samples), scale.percent(samples), "", options.width, true) : classRow(name, number(row->instances, "%.0f"), scale.ms(samples), scale.percent(samples)));
         }
     }
 
-    if (!threaded) {
+    if (!threaded && !options.live) {
         out.push_back("");
         for (auto& line : renderProfileThreads(input, options)) out.push_back(std::move(line));
+    }
+    if (options.styled) {
+        auto barPercent = [](const string& line, size_t end) {
+            string tail = line.substr(end + 1);
+            if (tail.compare(0, 2, "\x1b[") == 0) { auto m = tail.find('m'); if (m != string::npos) tail.erase(0, m + 1); }
+            try { return stod(tail); } catch (...) { return 0.0; }
+        };
+        double hottest = 0;
+        for (const auto& line : out) {
+            auto end = line.find(']');
+            if (end == string::npos || line.find("[\x1b[") == string::npos) continue;
+            hottest = (max)(hottest, barPercent(line, end));
+        }
+        for (auto& line : out) {
+            auto start = line.find("[\x1b["); auto end = line.find(']', start);
+            if (start == string::npos || end == string::npos || hottest <= 0) continue;
+            const double value = barPercent(line, end);
+            auto colorEnd = line.find('m', start); auto reset = line.find("\x1b[0m", colorEnd);
+            if (colorEnd == string::npos || reset == string::npos || reset > end) continue;
+            const size_t width = reset - colorEnd - 1 + end - (reset + 4);
+            const size_t filled = (min)(width, static_cast<size_t>(round(value / hottest * width)));
+            line.replace(colorEnd + 1, end - colorEnd - 1, string(filled, '|') + "\x1b[0m" + string(width - filled, ' '));
+        }
     }
     for (auto& line : out) line.erase(line.find_last_not_of(' ') + 1);
     return out;

@@ -31,7 +31,32 @@ std::string demangled(const std::string& name) {
     }
     int status = 0;
     char* text = abi::__cxa_demangle(symbol.c_str(), nullptr, nullptr, &status);
-    if (status != 0 || !text) return name;
+    // Darwin can append a dollar-delimited linker suffix. Try the complete
+    // symbol first: Clang also uses dollars inside valid lambda names.
+    if (status != 0 || !text) {
+        std::free(text);
+        const auto dollar = symbol.rfind('$');
+        if (dollar == std::string::npos) return name;
+        const auto base = symbol.substr(0, dollar);
+        text = abi::__cxa_demangle(base.c_str(), nullptr, nullptr, &status);
+        if (status != 0 || !text) {
+            std::free(text);
+            // Clang's local lambda encoding embeds $_0 in a length-prefixed
+            // identifier; older system demanglers may reject the whole name.
+            // Recover the enclosing function and retain the lambda identity.
+            const auto local = symbol.find("ENK", 3);
+            if (!symbol.starts_with("_ZZ") || local == std::string::npos || dollar <= local + 3)
+                return name;
+            const auto length = symbol.substr(local + 3, dollar - local - 3);
+            if (length.empty() || !std::all_of(length.begin(), length.end(), [](unsigned char c) { return std::isdigit(c); }))
+                return name;
+            const auto parent = "_Z" + symbol.substr(3, local - 3);
+            text = abi::__cxa_demangle(parent.c_str(), nullptr, nullptr, &status);
+            if (status != 0 || !text) { std::free(text); return name; }
+            const auto lambdaEnd = symbol.find_first_not_of("0123456789_", dollar + 1);
+            suffix = " [lambda " + symbol.substr(dollar, lambdaEnd - dollar) + "]" + suffix;
+        } else suffix = " [" + symbol.substr(dollar) + "]" + suffix;
+    }
     std::string result = text;
     std::free(text);
     return result + suffix;

@@ -13,6 +13,7 @@ namespace projectOps {
 enum class ProfileReportView { Callstack, Nodes, Classes };
 // Phase filter for Nodes/Classes, in the Hub's order.
 enum class ProfileReportPhase { All, Update, Draw, Event, Present };
+struct ProfileLiveRow { std::string path, parent; bool children = false, open = false; };
 struct ProfileReportOptions {
     ProfileReportView view = ProfileReportView::Callstack;
     ProfileReportPhase phase = ProfileReportPhase::All;
@@ -21,6 +22,10 @@ struct ProfileReportOptions {
     int width = 80;         // columns
     size_t maxSiblings = 8; // more siblings fold into "... N more"
     size_t maxThreads = 5;  // thread rows besides Main; the rest fold into "+N more threads"; 0 = all
+    bool live = false;
+    bool userExpansion = false;
+    const std::map<std::string, bool>* expanded = nullptr;
+    std::vector<ProfileLiveRow>* liveRows = nullptr;
     bool styled = false;    // SGR bold/dim; off when piped or NO_COLOR
 };
 struct ProfileReportInput {
@@ -35,6 +40,11 @@ struct ProfileReportInput {
     std::string threadId;
 };
 std::vector<std::string> renderProfileReport(const ProfileReportInput& input, const ProfileReportOptions& options);
+struct ProfileHistoryPoint { double frameMs = 0, cpuPercent = 0, budgetMs = 0; };
+ProfileHistoryPoint profileHistoryPoint(const ProfileReportInput& input);
+double profileGraphTop(const std::vector<double>& values, int width, double floor);
+std::vector<std::string> renderProfileGraph(const std::vector<double>& values, int width, int height, double top, double threshold, bool styled, double guide = 0);
+std::vector<std::string> renderProfileMeters(const ProfileReportInput& input, const ProfileReportOptions& options);
 // The thread table alone (also part of renderProfileReport's main report).
 std::vector<std::string> renderProfileThreads(const ProfileReportInput& input, const ProfileReportOptions& options);
 // Resolves --thread <id|label> against the profile's thread list: an exact id, else the unique

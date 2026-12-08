@@ -3034,7 +3034,7 @@ static void stopTargetRun(int) {
 
 static char liveProfilerLoop(projectOps::RunMonitor& monitor, const projectOps::ProfileReportInput& base,
                              projectOps::ProfileReportOptions& options, int seconds, bool allowTab,
-                             const atomic<bool>* stop, bool* samplerStopped);
+                             const atomic<bool>* stop, bool* samplerStopped, int interval = 2);
 static void interruptWatch(int);
 
 static int cmdRun(const vector<string>& args) {
@@ -3280,9 +3280,10 @@ static void printProfileHelp() {
          << "      --phase <p>            nodes/classes only: all, update, draw, event, present\n"
          << "      --depth <N>            Tree depth (default 4)\n"
          << "      --all-threads          Every thread row (default: the 5 loudest, then +N more)\n"
-         << "      --watch                Live view, redrawn every second (q quits; s stop/start,\n"
+         << "      --watch                Live view, redrawn every 2 seconds (q quits; s stop/start,\n"
          << "                             r reset, 1 2 3 view, m my code/all). Not a TTY: a dated\n"
-         << "                             plain report every --seconds seconds until Ctrl+C\n"
+         << "                             plain report every --interval seconds until Ctrl+C\n"
+         << "      --interval <N>         Watch refresh interval in seconds (default 2, 1-60)\n"
          << "      --json                 Print the raw tc_get_profile reply instead\n"
          << "      --port <port>          Attach to a dev build trusscli did not launch\n"
          << "  -p, --path <path>          Operate on a specific project path\n"
@@ -3315,93 +3316,169 @@ static void interruptWatch(int) { watchInterrupted = 1; }
 // current (alternate) screen until a key ends it: returns 'q' (quit), '\t' (back to the console,
 // allowTab only), 'x' (lost the app) or 0 (interrupted / *stop set).
 static char liveProfilerLoop(projectOps::RunMonitor& monitor, const projectOps::ProfileReportInput& base,
-                             projectOps::ProfileReportOptions& options, int seconds, bool allowTab,
-                             const atomic<bool>* stop, bool* samplerStopped) {
+                             projectOps::ProfileReportOptions& options, int /*seconds*/, bool allowTab,
+                             const atomic<bool>* stop, bool* samplerStopped, int interval) {
     using namespace projectOps;
-    auto render = [&](const MonitorSnapshot& snapshot, ProfileReportInput& input) {
-        input.profile = &snapshot.profile;
-        input.nodeTree = &snapshot.profileTree;
-        input.fps = snapshot.frameFps();
-        return renderProfileReport(input, options);
-    };
     bool stopPressed = false;
     char result = 0;
+    map<string, bool> expanded;
+    vector<ProfileLiveRow> rows;
+    string selected;
+    size_t cursor = 0, offset = 0;
+    options.live = true;
+    options.expanded = &expanded;
+    options.liveRows = &rows;
+    auto snapshot = monitor.snapshot();
+    vector<ProfileHistoryPoint> history;
     auto nextDraw = chrono::steady_clock::now();
     while (!watchInterrupted && !(stop && stop->load())) {
         const auto now = chrono::steady_clock::now();
         bool redraw = now >= nextDraw;
-        if (!redraw) {
+        if (redraw) {
+            snapshot = monitor.snapshot();
+            if (snapshot.profile.running.value_or(false)) {
+                auto sampleInput = base; sampleInput.profile = &snapshot.profile; sampleInput.fps = snapshot.frameFps();
+                history.push_back(profileHistoryPoint(sampleInput));
+                if (history.size() > 600) history.erase(history.begin());
+            }
+            nextDraw = now + chrono::seconds(interval);
+        } else {
             const auto wait = chrono::duration_cast<chrono::milliseconds>(nextDraw - now).count();
-            if (const auto key = terminal::readKey(wait < 1 ? 1 : static_cast<int>(wait))) {
+            if (const auto key = terminal::readKey(static_cast<int>((max)(int64_t(1), (min)(int64_t(200), wait))))) {
                 redraw = true;
-                switch (*key) {
+                const unsigned char k = static_cast<unsigned char>(*key);
+                switch (k) {
                     case 'q': case 'Q': result = allowTab ? '\t' : 'q'; break;
                     case '\t': if (allowTab) result = '\t'; else redraw = false; break;
                     case 's': case 'S':
-                        if (monitor.snapshot().profile.running.value_or(false)) { monitor.profileAction("stop"); stopPressed = true; }
+                        if (snapshot.profile.running.value_or(false)) { monitor.profileAction("stop"); stopPressed = true; }
                         else { monitor.profileAction("start"); stopPressed = false; }
                         break;
-                    case 'r': case 'R': monitor.profileAction("reset"); break;
-                    case '1': options.view = ProfileReportView::Callstack; break;
-                    case '2': options.view = ProfileReportView::Nodes; break;
-                    case '3': options.view = ProfileReportView::Classes; break;
+                    case 'r': case 'R': monitor.profileAction("reset"); history.clear(); break;
+                    case '1': options.view = ProfileReportView::Callstack; selected.clear(); cursor = offset = 0; break;
+                    case '2': options.view = ProfileReportView::Nodes; selected.clear(); cursor = offset = 0; break;
+                    case '3': options.view = ProfileReportView::Classes; selected.clear(); cursor = offset = 0; break;
                     case 'm': case 'M': options.allCode = !options.allCode; break;
+                    case '+': case '-': {
+                        const int rates[] = {1, 2, 3, 5, 10};
+                        if (k == '+') { for (int rate : rates) if (rate > interval) { interval = rate; break; } }
+                        else { for (int i = 4; i >= 0; --i) if (rates[i] < interval) { interval = rates[i]; break; } }
+                        nextDraw = now + chrono::seconds(interval); break;
+                    }
+                    case 'k': case 0xc1: if (cursor) --cursor; selected = cursor < rows.size() ? rows[cursor].path : ""; break;
+                    case 'j': case 0xc2: if (cursor + 1 < rows.size()) ++cursor; selected = cursor < rows.size() ? rows[cursor].path : ""; break;
+                    case 0x85: cursor = cursor > 10 ? cursor - 10 : 0; selected = rows.empty() ? "" : rows[cursor].path; break;
+                    case 0x86: if (!rows.empty()) { cursor = (min)(cursor + 10, rows.size() - 1); selected = rows[cursor].path; } break;
+                    case 0xc8: cursor = 0; selected = rows.empty() ? "" : rows[0].path; break;
+                    case 0xc6: if (!rows.empty()) { cursor = rows.size() - 1; selected = rows[cursor].path; } break;
+                    case 'l': case '\r': case '\n': case 0xc3:
+                        if (cursor < rows.size() && rows[cursor].children) { if (!options.userExpansion) { for (const auto& row : rows) if (row.open) expanded[row.path] = true; options.userExpansion = true; } expanded[rows[cursor].path] = true; } break;
+                    case 'h': case 0xc4:
+                        if (cursor < rows.size()) {
+                            if (rows[cursor].children && rows[cursor].open) { if (!options.userExpansion) { for (const auto& row : rows) if (row.open) expanded[row.path] = true; options.userExpansion = true; } expanded[rows[cursor].path] = false; }
+                            else if (!rows[cursor].parent.empty()) selected = rows[cursor].parent;
+                        } break;
                     default: redraw = false; break;
                 }
             }
         }
         if (result) break;
         if (!redraw) continue;
-        if (now >= nextDraw) nextDraw = now + chrono::seconds(1);
+        if (snapshot.state == MonitorSnapshot::State::Exited) { result = 'x'; break; }
+        if (snapshot.state != MonitorSnapshot::State::Connected && snapshot.lastSample && snapshot.elapsed - *snapshot.lastSample > 10) { result = 'x'; break; }
         const auto size = terminal::size();
         options.width = (max)(40, size.columns);
-        const auto snapshot = monitor.snapshot();
-        if (snapshot.state == MonitorSnapshot::State::Exited) { result = 'x'; break; }
-        const auto& profile = snapshot.profile;
-        const bool running = profile.running.value_or(false);
-        const bool connected = snapshot.state == MonitorSnapshot::State::Connected;
-        auto input = base;
-        auto body = render(snapshot, input);
-        // Line 1: state; line 2: the active view and filter; then the report, legend last.
-        string state = !connected ? "lost connection" : running ? "* sampling" : stopPressed ? "stopped" : snapshot.profileStoppedUnexpectedly ? "stopped by another client" : "stopped";
-        if (!connected && snapshot.lastSample && snapshot.elapsed - *snapshot.lastSample > 10) { result = 'x'; break; }
-        char clock[16];
-        const auto wall = chrono::system_clock::to_time_t(chrono::system_clock::now());
-        strftime(clock, sizeof(clock), "%H:%M:%S", localtime(&wall));
-        string busy;
-        if (input.fps && *input.fps > 0 && profile.samples) {
-            double idle = 0;
-            for (const auto& root : prepareCallTree(profile.callTree)) idle += root.idle;
-            const auto ms = profileMilliseconds((max)(0.0, *profile.samples - idle), profile.sampleHz, profile.seconds, input.fps);
-            char text[64];
-            snprintf(text, sizeof(text), "%.0f fps  busy %.1f/%.1f ms", *input.fps, ms.value_or(0), 1000.0 / *input.fps);
-            busy = text;
+        auto input = base; input.profile = &snapshot.profile; input.nodeTree = &snapshot.profileTree; input.fps = snapshot.frameFps();
+        rows.clear();
+        auto body = renderProfileReport(input, options);
+        if (!selected.empty()) {
+            auto it = find_if(rows.begin(), rows.end(), [&](const ProfileLiveRow& row) { return row.path == selected; });
+            if (it != rows.end()) cursor = static_cast<size_t>(it - rows.begin());
         }
-        string head = " " + base.appName + "  PROFILER  " + state + "  last " + to_string(seconds) + " s   " + busy;
-        const string clockText = string(clock) + " ";
-        if (head.size() + clockText.size() < static_cast<size_t>(options.width)) head += string(options.width - head.size() - clockText.size(), ' ');
-        head += clockText;
-        auto tab = [&](ProfileReportView view, const char* label, char key) {
-            return options.view == view ? string("[") + key + "] " + label : string(" ") + key + "  " + label;
-        };
-        string tabs = " " + tab(ProfileReportView::Callstack, "Callstack", '1') + "   " + tab(ProfileReportView::Nodes, "Nodes", '2') + "   " + tab(ProfileReportView::Classes, "Classes", '3');
-        if (options.view == ProfileReportView::Callstack) tabs += options.allCode ? "        my code | [all]" : "        [my code] | all";
-        vector<string> lines{head, tabs, string(static_cast<size_t>(options.width), '-')};
-        const size_t bodyRows = size.rows > 6 ? static_cast<size_t>(size.rows) - 5 : 1;
-        for (size_t i = 0; i < body.size() && i < bodyRows; ++i) lines.push_back(" " + body[i]);
-        while (lines.size() < static_cast<size_t>(size.rows) - 2) lines.push_back("");
-        lines.push_back(string(static_cast<size_t>(options.width), '-'));
-        lines.push_back(allowTab ? " Tab console  s stop/start  r reset  1 2 3 view  m my/all" : " q quit  s stop/start  r reset  1 2 3 view  m my/all");
+        if (!rows.empty()) { cursor = (min)(cursor, rows.size() - 1); selected = rows[cursor].path; }
+        else { cursor = 0; selected.clear(); }
+        const bool running = snapshot.profile.running.value_or(false);
+        char clock[16]; const auto wall = chrono::system_clock::to_time_t(chrono::system_clock::now());
+        strftime(clock, sizeof(clock), "%H:%M:%S", localtime(&wall));
+        string title = " " + base.appName + "  " + base.buildType + "  " + (running ? "● sampling" : "● stopped") + "  every " + to_string(interval) + " s";
+        if (title.size() + 10 < static_cast<size_t>(options.width)) title += string(options.width - title.size() - 10, ' ');
+        title += string(" ") + clock + " ";
+        if (options.styled) {
+            const auto dot = title.find("●");
+            if (dot != string::npos) title.replace(dot, string("●").size(), string(running ? "\x1b[32m●\x1b[30m" : "\x1b[31m●\x1b[30m"));
+            title = "\x1b[30;46m" + title + "\x1b[0m";
+        }
+        vector<string> lines{title};
+        auto meters = renderProfileMeters(input, options); lines.insert(lines.end(), meters.begin(), meters.end());
+        if (size.rows >= 20) {
+            const int graphHeight = size.rows < 28 ? 2 : 3;
+            const int graphWidth = (max)(1, options.width - 44);
+            auto graph = [&](const string& label, bool frameGraph) {
+                vector<double> values;
+                const double budget = history.empty() ? 0 : history.back().budgetMs;
+                for (const auto& point : history) values.push_back(frameGraph ? point.frameMs : point.cpuPercent);
+                const double top = profileGraphTop(values, graphWidth, frameGraph ? 2 : 10);
+                auto graphLines = renderProfileGraph(values, graphWidth, graphHeight, top, frameGraph ? budget : 100, options.styled, frameGraph ? budget : 0);
+                char info[64]; snprintf(info, sizeof(info), frameGraph ? " %.1f ms  ↑%.1f" : " %.1f%%  ↑%.1f", values.empty() ? 0 : values.back(), top);
+                string detail = info;
+                if (frameGraph && budget > top) {
+                    char hint[40]; snprintf(hint, sizeof(hint), "  budget %.1f ms", budget);
+                    detail += options.styled ? string("\x1b[2m") + hint + "\x1b[0m" : hint;
+                }
+                const int middle = graphHeight / 2;
+                for (int i = 0; i < graphHeight; ++i) lines.push_back((i == middle ? label + string(6 - label.size(), ' ') : string(6, ' ')) + graphLines[i] + (i == middle ? detail : ""));
+            };
+            graph("Frame", true); graph("CPU", false);
+            if (size.rows >= 28) {
+                string span = "      ← " + to_string((min)(history.size(), static_cast<size_t>(graphWidth * 2)) * static_cast<size_t>(interval)) + " s";
+                lines.push_back(options.styled ? "\x1b[2m" + span + "\x1b[0m" : span);
+            }
+        }
+        auto tab = [&](ProfileReportView view, const string& label) { return options.styled && options.view == view ? "\x1b[7m" + label + "\x1b[0m" : label; };
+        string tabs = tab(ProfileReportView::Callstack, "1 Callstack") + "  " + tab(ProfileReportView::Nodes, "2 Nodes") + "  " + tab(ProfileReportView::Classes, "3 Classes");
+        if (options.view == ProfileReportView::Callstack) tabs += "  m  " + (options.styled && !options.allCode ? string("\x1b[7mmy code\x1b[0m") : "my code") + " | " + (options.styled && options.allCode ? string("\x1b[7mall\x1b[0m") : "all");
+        lines.push_back(tabs);
+        if (!body.empty()) lines.push_back(body[0]);
+        const size_t available = size.rows > static_cast<int>(lines.size()) + 1 ? size.rows - lines.size() - 1 : 0;
+        if (cursor < offset) offset = cursor;
+        if (available && cursor >= offset + available) offset = cursor - available + 1;
+        for (size_t i = offset; i < rows.size() && i < offset + available && i + 1 < body.size(); ++i) {
+            string line = body[i + 1];
+            if (i == cursor && options.styled) {
+                string plain; size_t columns = 0;
+                for (size_t p = 0; p < line.size();) {
+                    if (line[p] == '\x1b' && p + 1 < line.size() && line[p + 1] == '[') {
+                        p = line.find('m', p); if (p == string::npos) break; ++p; continue;
+                    }
+                    if ((static_cast<unsigned char>(line[p]) & 0xc0) != 0x80) ++columns;
+                    plain += line[p++];
+                }
+                if (columns < static_cast<size_t>(options.width)) plain += string(options.width - columns, ' ');
+                line = "\x1b[30;46m" + plain + "\x1b[0m";
+            }
+            lines.push_back(line);
+        }
+        if (rows.empty() && body.size() > 1 && available) lines.push_back(body[1]);
+        while (lines.size() + 1 < static_cast<size_t>(size.rows)) lines.push_back("");
+        vector<pair<string,string>> keys = {{"↑↓", "Move"}, {"→←", "Open/Close"}, {"1-3", "View"}, {"m", "My/All"}, {"s", "Stop"}, {"r", "Reset"}, {"+-", "Rate"}, {allowTab ? "Tab" : "q", allowTab ? "Console" : "Quit"}};
+        string bar; size_t used = 0;
+        for (const auto& item : keys) {
+            size_t length = item.first.size() + item.second.size() + 2;
+            if (used + length > static_cast<size_t>(options.width)) break;
+            bar += options.styled ? "\x1b[37;40m" + item.first + "\x1b[30;46m " + item.second + " \x1b[0m" : item.first + " " + item.second + " "; used += length;
+        }
+        lines.push_back(bar);
         string frame = "\x1b[H";
         for (size_t i = 0; i < lines.size(); ++i) frame += lines[i] + "\x1b[K" + (i + 1 < lines.size() ? "\n" : "");
         terminal::write(frame);
     }
+    options.live = false; options.userExpansion = false; options.expanded = nullptr; options.liveRows = nullptr;
     if (samplerStopped) *samplerStopped = stopPressed;
     return result;
 }
 
 static int watchProfile(projectOps::RunMonitor& monitor, projectOps::ProfileReportInput base,
-                        projectOps::ProfileReportOptions options, int seconds, bool wasRunning) {
+                        projectOps::ProfileReportOptions options, int seconds, bool wasRunning, int interval) {
     using namespace projectOps;
     watchInterrupted = 0;
     const auto previousInterrupt = std::signal(SIGINT, interruptWatch);
@@ -3435,7 +3512,7 @@ static int watchProfile(projectOps::RunMonitor& monitor, projectOps::ProfileRepo
             cout << "=== " << stamp << "\n";
             for (const auto& line : render(snapshot, base)) cout << line << "\n";
             cout << "\n" << flush;
-            for (int i = 0; i < seconds * 10 && !watchInterrupted; ++i) this_thread::sleep_for(chrono::milliseconds(100));
+            for (int i = 0; i < interval * 10 && !watchInterrupted; ++i) this_thread::sleep_for(chrono::milliseconds(100));
         }
         leaveAsFound();
         return 0;
@@ -3444,7 +3521,7 @@ static int watchProfile(projectOps::RunMonitor& monitor, projectOps::ProfileRepo
     char result = 0;
     {
         terminal::AlternateScreen screen;
-        result = liveProfilerLoop(monitor, base, options, seconds, false, nullptr, nullptr);
+        result = liveProfilerLoop(monitor, base, options, seconds, false, nullptr, nullptr, interval);
     }
     leaveAsFound();
     if (result == 'x') { cerr << "Lost connection to the app\n"; return 1; }
@@ -3454,7 +3531,7 @@ static int watchProfile(projectOps::RunMonitor& monitor, projectOps::ProfileRepo
 static int cmdProfile(const vector<string>& args) {
     using namespace projectOps;
     string explicitPath, thread, view = "callstack", phase = "all";
-    int seconds = 5, depth = 4, port = 0;
+    int seconds = 5, depth = 4, port = 0, interval = 2;
     bool allCode = false, json = false, watch = false, allThreads = false;
     auto needValue = [&](size_t& i, const string& opt, string& out) -> bool {
         if (i + 1 >= args.size()) { cerr << "Error: " << opt << " requires a value\n"; return false; }
@@ -3475,6 +3552,7 @@ static int cmdProfile(const vector<string>& args) {
         const string& a = args[i];
         if (a == "-h" || a == "--help") { printProfileHelp(); return 0; }
         else if (a == "--seconds") { if (!needInt(i, a, seconds, 1, 30)) return 1; }
+        else if (a == "--interval") { if (!needInt(i, a, interval, 1, 60)) return 1; }
         else if (a == "--depth") { if (!needInt(i, a, depth, 1, 64)) return 1; }
         else if (a == "--port") { if (!needInt(i, a, port, 1, 65535)) return 1; }
         else if (a == "--thread") { if (!needValue(i, a, thread)) return 1; }
@@ -3584,7 +3662,7 @@ static int cmdProfile(const vector<string>& args) {
         input.appName = name;
         input.buildType = buildType;
         input.pid = pid;
-        const int code = watchProfile(*monitor, input, options, seconds, wasRunning);
+        const int code = watchProfile(*monitor, input, options, seconds, wasRunning, interval);
         monitor->finish();
         return code;
     }
@@ -3919,7 +3997,7 @@ _trusscli() {
                 update) opts=('--verbose:Full configure output' '-p:Project path' '--path:Project path' '--web:Enable web' '--android:Enable android' '--ios:Enable ios' '--no-web:Disable web' '--no-android:Disable android' '--no-ios:Disable ios' '--graphics:Graphics backend' '--ide:IDE type' '--tc-root:TrussC root') ;;
                 build)  opts=('--web:Web build' '--android:Android build' '--ios:iOS build' '--debug:Debug build type' '--relwithdebinfo:RelWithDebInfo build type' '--release:Release build type' '--clean:Clean first' '--dry-run:Print cmake commands only' '--mcp:MCP development build' '--warnings:Enable -Wall -Wextra' '-j:Parallel jobs' '--jobs:Parallel jobs' '-p:Project path' '--path:Project path') ;;
                 run)    opts=('--web:Web' '--android:Android' '--ios:iOS' '--session:Display session' '--debug:Debug build type' '--relwithdebinfo:RelWithDebInfo build type' '--release:Release build type' '--mcp:MCP development build' '--warnings:Enable -Wall -Wextra' '-j:Parallel jobs' '--jobs:Parallel jobs' '-p:Project path' '--path:Project path') ;;
-                profile) opts=('--seconds:Sample for N seconds' '--thread:Thread id or name' '--view:callstack, nodes, classes' '--all:Every frame, not only your code' '--all-threads:Every thread row' '--watch:Live view' '--phase:all, update, draw, event, present' '--depth:Tree depth' '--json:Raw tc_get_profile reply' '--port:Attach to a dev build by port' '-p:Project path' '--path:Project path') ;;
+                profile) opts=('--seconds:Sample for N seconds' '--thread:Thread id or name' '--view:callstack, nodes, classes' '--all:Every frame, not only your code' '--all-threads:Every thread row' '--watch:Live view' '--interval:Watch refresh interval' '--phase:all, update, draw, event, present' '--depth:Tree depth' '--json:Raw tc_get_profile reply' '--port:Attach to a dev build by port' '-p:Project path' '--path:Project path') ;;
                 clean)  opts=('--all:Delete all build dirs' '-p:Project path' '--path:Project path') ;;
             esac
             _describe 'option' opts
