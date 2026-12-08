@@ -59,7 +59,7 @@ inline Theme draftingTheme(bool paper, bool cyanotype) {
     p.window = token(0xdfddd5, 0x080b0f, 0x182e4f);
     p.card = token(0xe8e6df, 0x121922, 0x182e4f);
     p.inset = token(0xd5d3ca, 0x0d1218, 0x11233b);
-    p.console = token(0x11171d, 0x0f151c, 0x102036);
+    p.console = token(0x11171d, 0x0f151c, 0x0e1c31);
     p.consoleText = rgb(cyanotype ? 0xebf2fa : 0xe6edf3);
     p.text = token(0x16181a, 0xe6edf3, 0xebf2fa);
     p.textDim = token(0x4d545a, 0x8696a5, 0xa8bbd3);
