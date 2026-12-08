@@ -2477,6 +2477,10 @@ typedef struct sapp_tc_window_metadata {
 } sapp_tc_window_metadata;
 SOKOL_APP_API_DECL bool sapp_tc_window_close_recorded(sapp_tc_window win);
 SOKOL_APP_API_DECL bool sapp_tc_window_read_metadata(sapp_tc_window win, sapp_tc_window_metadata* out);
+#if defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
+// [TrussC] Private observation query; never updates drawing dimensions or metadata.
+SOKOL_APP_API_DECL bool sapp_tc_window_x11_read_client_size(sapp_tc_window win, int* width, int* height);
+#endif
 SOKOL_APP_API_DECL sapp_tc_window sapp_tc_create_window(const sapp_tc_window_desc* desc);
 SOKOL_APP_API_DECL void sapp_tc_destroy_window(sapp_tc_window win);
 /* ask for the window to be closed, like a click on its close button: sets a
@@ -18841,6 +18845,19 @@ extern "C" bool sapp_tc_window_close_recorded(sapp_tc_window win) {
     return false;
 #endif
 }
+
+#if defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
+// [TrussC] One native query for an observed window-control reply, without a tick.
+extern "C" bool sapp_tc_window_x11_read_client_size(sapp_tc_window win, int* width, int* height) {
+    const auto* w = _sapp_tc_lookup(win);
+    if (!w || !width || !height) return false;
+    XWindowAttributes attributes{};
+    if (!XGetWindowAttributes(_sapp_tc.display, w->xwin, &attributes) ||
+        attributes.width <= 0 || attributes.height <= 0) return false;
+    *width = attributes.width; *height = attributes.height;
+    return true;
+}
+#endif
 
 extern "C" bool sapp_tc_window_read_metadata(sapp_tc_window win, sapp_tc_window_metadata* out) {
     if (!out) return false;

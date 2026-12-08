@@ -4,6 +4,7 @@
 #include "../../common/tcDisplayTest.h"
 #include <cstdio>
 #include <limits>
+#include <thread>
 
 namespace {
 #ifndef __EMSCRIPTEN__
@@ -47,7 +48,7 @@ json applied(tc::Window& window, const json& args) {
     for (int i = 0; i < 3; ++i) frame(window);
     return content(finish(future));
 }
-int px = 10, py = 20, controls = 0;
+int px = 10, py = 20, controls = 0, clientSizeQueries = 0;
 bool full = false;
 void install(tcCoreTest::InjectedWindow& native) {
     native.operations.position = [](const tc::Window&) { return IVec2{px, py}; };
@@ -78,6 +79,28 @@ struct DisplayApp : App {
     void setup() override {
         mcp::setToolLevel(mcp::ToolLevel::Control);
         deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+        auto& window = *internal::openWindows().front();
+        const auto& binding = internal::WindowRequestAccess::binding(window);
+        if (binding.operations->readClientSize) {
+            // Stay in setup: no native tick may refresh drawing dimensions.
+            auto resize = queue({{"width", 360}, {"height", 260}});
+            int width = 0, height = 0;
+            bool observed = false;
+            const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+            do {
+                observed = binding.operations->readClientSize(binding.handle, binding.user, width, height);
+                if (observed && (width != binding.metadata.fb_width || height != binding.metadata.fb_height)) break;
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            } while (std::chrono::steady_clock::now() < until);
+            // A WM may delay or clamp the request. Assert the native observation,
+            // including the old size if it has not changed by this bounded wait.
+            const float scale = binding.metadata.dpi_scale > 0 ? binding.metadata.dpi_scale : 1;
+            mcp::internal::drainDeferredResponses(nullptr, false, std::chrono::steady_clock::time_point::max());
+            const auto state = content(finish(resize));
+            check("native no-frame deadline matches observed client size", observed &&
+                state["applied"]["width"] == int(float(width) / scale + 0.5f) &&
+                state["applied"]["height"] == int(float(height) / scale + 0.5f));
+        }
     }
     void update() override {
         if (std::chrono::steady_clock::now() >= deadline) {
@@ -126,6 +149,12 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     auto list = content(immediate("tc_list_windows", json::object()))["windows"][0];
     check("list includes position, size and fullscreen", list["x"] == px && list["y"] == py &&
         list["width"] == 640 && list["height"] == 480 && list["fullscreen"] == false);
+    const auto ids = json::array({internal::WindowRequestAccess::creationId(window)}).dump();
+    for (const char* tool : {"tc_set_window", "tc_mouse_move", "tc_get_node_tree"}) {
+        const auto missing = immediate(tool, {{"window", 9}, {"x", 1}, {"y", 2}});
+        check("unknown ID names the missing Window and available IDs", missing["result"].value("isError", false) &&
+            missing["result"]["content"][0]["text"] == "no Window 9; available IDs: " + ids);
+    }
     for (const char* field : {"x", "y", "width", "height"}) {
         for (const json& value : {json(nullptr), json(true), json("1"), json(1.5), json(1.0),
                 json::array(), json::object(), json(1e100), json(std::numeric_limits<uint64_t>::max()),
@@ -167,6 +196,9 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     auto blocked = applied(window, {{"x", 1}, {"height", 20}, {"fullscreen", false}});
     check("fullscreen geometry gets individual refusal; exit still applies", blocked["unsupported"].contains("x") &&
         blocked["unsupported"].contains("height") && blocked["applied"]["fullscreen"] == false);
+    check("fullscreen refusal text has no leading separator", blocked["unsupported"]["x"] ==
+        "ignored while fullscreen; call it once isFullscreen() returns false" &&
+        blocked["unsupported"]["height"] == blocked["unsupported"]["x"]);
     auto combined = applied(window, {{"x", 100}, {"y", 80}, {"width", 400}, {"height", 700}, {"fullscreen", true}});
     check("combined call applies geometry before entering fullscreen", combined["applied"] ==
         json{{"x", 100}, {"y", 80}, {"width", 400}, {"height", 700}, {"fullscreen", true}});
@@ -178,9 +210,11 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
         unsupported["applied"]["x"] == 100 && unsupported["applied"]["width"] == 450);
     install(native);
     native.operations.fullscreenPhase = [](const tc::Window&) -> uint32_t { return 1; };
-    check("entering fullscreen refuses geometry", applied(window, {{"width", 300}})["unsupported"].contains("width"));
+    check("entering fullscreen refusal text", applied(window, {{"width", 300}})["unsupported"]["width"] ==
+        "ignored: the window is entering fullscreen");
     native.operations.fullscreenPhase = [](const tc::Window&) -> uint32_t { return 3; };
-    check("leaving fullscreen refuses geometry", applied(window, {{"y", 10}})["unsupported"].contains("y"));
+    check("leaving fullscreen refusal text", applied(window, {{"y", 10}})["unsupported"]["y"] ==
+        "ignored: the window is still leaving fullscreen; call it once isFullscreen() returns false");
     install(native);
     // Simulate a WM clamp and delayed native metadata, independent of sleep.
     auto pending = queue({{"width", 500}});
@@ -189,10 +223,32 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     check("observation waits a few frames", pending.wait_for(std::chrono::seconds(0)) != std::future_status::ready);
     frame(window);
     check("reports WM clamp without error", content(finish(pending))["applied"]["width"] == 480);
-    pending = queue({{"x", 123}});
+    applied(window, {{"width", 450}, {"height", 350}});
+    pending = queue({{"x", 123}, {"width", 600}, {"height", 300}});
+    // Emulate X11: the draw record stays at 450x350 until a native tick, while
+    // the server already has 1200x600 client pixels at the target's 2x DPI.
+    native.metadata.fb_width = 900; native.metadata.fb_height = 700;
+    native.metadata.width = 450; native.metadata.height = 350;
+    native.metadata.dpi_scale = 2;
     native.metadata.occluded = true;
+    native.operations.readClientSize = [](sapp_tc_window, void*, int& width, int& height) {
+        ++clientSizeQueries;
+        width = 1200; height = 600; return true;
+    };
+    clientSizeQueries = 0;
+    check("native resize precedes frame-updated Window size", window.getWidth() == 450 && window.getHeight() == 350);
     mcp::internal::drainDeferredResponses(nullptr, false, std::chrono::steady_clock::time_point::max());
-    check("no-frame timeout reports current state", content(finish(pending))["applied"]["x"] == 123);
+    check("no-frame timeout reports native size at target DPI", content(finish(pending))["applied"] ==
+        json{{"x", 123}, {"y", 80}, {"width", 600}, {"height", 300}, {"fullscreen", false}});
+    check("one size query per reply", clientSizeQueries == 1);
+    check("reply does not publish native size into Window or metadata", window.getWidth() == 450 &&
+        window.getHeight() == 350 && native.metadata.fb_width == 900 && native.metadata.fb_height == 700 &&
+        internal::WindowRequestAccess::binding(window).metadata.fb_width == 900 &&
+        internal::WindowRequestAccess::binding(window).metadata.fb_height == 700);
+    native.operations.readClientSize = nullptr;
+    native.metadata.dpi_scale = 1;
+    native.metadata.fb_width = native.metadata.width = 600;
+    native.metadata.fb_height = native.metadata.height = 300;
     pending = queue({{"width", 490}});
     const auto readMetadata = native.operations.readMetadata;
     native.operations.readMetadata = [](sapp_tc_window, void*, sapp_tc_window_metadata&) { return false; };
@@ -214,8 +270,12 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
         install(other);
         const auto ambiguous = immediate("tc_set_window", {{"x", 1}});
         check("ambiguous target rejected", ambiguous.contains("error") || ambiguous["result"].value("isError", false));
+        const auto bothIds = json::array({internal::WindowRequestAccess::creationId(window),
+            internal::WindowRequestAccess::creationId(peer)}).dump();
+        check("omitted ambiguous ID keeps its instruction", ambiguous["result"]["content"][0]["text"] ==
+            "Specify a Window ID; available IDs: " + bothIds);
         auto named = applied(peer, {{"window", internal::WindowRequestAccess::creationId(peer)}, {"width", 210}});
-        check("explicit window targets peer", named["applied"]["width"] == 210 && window.getWidth() == 480);
+        check("explicit window targets peer", named["applied"]["width"] == 210 && window.getWidth() == 450);
         pending = queue({{"window", internal::WindowRequestAccess::creationId(peer)}, {"x", 42}});
         mcp::internal::retireDeferredTarget(&internal::WindowRequestAccess::context(peer));
         internal::WindowRequestAccess::unbind(peer);

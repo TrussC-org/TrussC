@@ -289,18 +289,26 @@ void tcApp::setup() {
 
 Width and height use logical window units (points) in every mode, including
 pixel-perfect mode, matching `tc_list_windows`. Position uses the decorated frame's
-top-left in OS screen coordinates relative to the primary screen; negative
-coordinates are valid, including (-1,-1). When position is unavailable (Web,
+top-left where the window manager exposes frame extents, otherwise the client
+origin (including Xwayland under labwc, where decorations are outside X).
+OS screen coordinates are physical pixels on Windows, points on macOS, and
+pixels on X11, relative to the primary screen; negative coordinates are valid,
+including (-1,-1). On Windows 10/11, x/y refer to the frame rect including the
+invisible resize border (about 7–8 px at 100%), so the visible left edge starts
+a few pixels right of x. When position is unavailable (Web,
 iOS, Android, headless, or a binding without a position query), both
 `tc_list_windows` and `tc_set_window`'s `applied` return `"x": null, "y": null`.
 Numeric fields must be JSON integers: width/height in 1..32767 and x/y in
--32768..32767 logical units on every platform. Linux additionally
+-32768..32767 as integer values in OS screen coordinates. Linux additionally
 enforces X11's signed 16-bit positions and unsigned 16-bit pixel extents after
 DPI conversion. Invalid input and unknown or ambiguous targets are errors;
 validation happens before any changes.
 
 The result observes the actual state after three target frames or 250 ms,
-whichever comes first. WM clamping is returned as observed, without an error.
+whichever comes first, measured from when the app's main loop handles the request.
+This is not an end-to-end response-time bound: a main loop blocked in present
+can delay request handling and the reply, including for `tc_list_windows`.
+WM clamping is returned as observed, without an error.
 A WM that never answers leaves the observed state unchanged. A window that
 closes during the wait returns a tool error. A later WM transition can finish
 after the reply; call `tc_list_windows` again to observe it. This bounded wait

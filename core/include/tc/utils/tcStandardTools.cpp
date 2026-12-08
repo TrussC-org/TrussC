@@ -106,6 +106,19 @@ std::optional<IVec2> windowToolPosition(const Window& w) {
     return w.getPosition();
 }
 
+IVec2 windowToolReplySize(const Window& w) {
+    const auto& b = trussc::internal::WindowRequestAccess::binding(w);
+    int width = 0, height = 0;
+    if (b.operations && b.operations->readClientSize &&
+        b.operations->readClientSize(b.handle, b.user, width, height)) {
+        // Match the X11 tick's logical-size conversion using this target's DPI.
+        // These observations belong only to the reply, never to drawing metadata.
+        const float scale = b.metadata.dpi_scale > 0.0f ? b.metadata.dpi_scale : 1.0f;
+        return {int(float(width) / scale + 0.5f), int(float(height) / scale + 0.5f)};
+    }
+    return {w.getWidth(), w.getHeight()};
+}
+
 int inputInteger(const json& a, const char* name, int minimum, int maximum) {
     auto it = a.find(name);
     if (it != a.end() && it->is_number_integer()) {
@@ -357,7 +370,8 @@ struct InputTarget {
             ids.push_back(candidate);
             if (candidate == id || (!args.contains("window") && windows.size() == 1)) target = window;
         }
-        if (!target) throw InputArgumentError("Specify a Window ID; available IDs: " + ids.dump());
+        if (!target) throw InputArgumentError((args.contains("window") ?
+            "no Window " + std::to_string(id) : "Specify a Window ID") + "; available IDs: " + ids.dump());
         return *target;
     }
     trussc::Window& window;
@@ -615,11 +629,11 @@ void registerStandardTools(Server& server) {
             return json{{"windows", arr}};
         }));
 
-    coreTool(server, "tc_set_window", "Move, resize or change fullscreen on a Window. Returns observed logical size (points in all modes, including pixel-perfect mode), OS screen position and fullscreen after three frames or 250 ms, including any WM clamping. Position x/y in applied are null when unavailable (Web, iOS, Android, headless or a binding without a position query). Unsupported fields have individual reasons. Geometry is ignored during fullscreen transitions; leave fullscreen and call again once windowed.")
+    coreTool(server, "tc_set_window", "Move, resize or change fullscreen on a Window. Returns observed logical size (points in all modes, including pixel-perfect mode), OS screen position and fullscreen after three target frames or 250 ms from when the app's main loop handles the request, including any WM clamping. A blocked main loop can delay handling and the reply beyond that bound. Position x/y in applied are null when unavailable (Web, iOS, Android, headless or a binding without a position query). On Windows 10/11, x/y refer to the frame rect including the invisible resize border (about 7-8 px at 100%), so the visible left edge starts a few pixels right of x. Unsupported fields have individual reasons. Geometry is ignored during fullscreen transitions; leave fullscreen and call again once windowed.")
         .level(ToolLevel::Control)
         .arg<int>("window", "Positive Window ID; omit only with exactly one open window", false)
-        .arg<int>("x", "Decorated frame left in OS screen coordinates; -32768..32767 logical units", false)
-        .arg<int>("y", "Decorated frame top in OS screen coordinates; -32768..32767 logical units", false)
+        .arg<int>("x", "Decorated frame left where the WM exposes frame extents, otherwise client origin; OS screen coordinates (physical pixels on Windows, points on macOS, pixels on X11); integer value -32768..32767", false)
+        .arg<int>("y", "Decorated frame top where the WM exposes frame extents, otherwise client origin; OS screen coordinates (physical pixels on Windows, points on macOS, pixels on X11); integer value -32768..32767", false)
         .arg<int>("width", "Width in logical window units (points) in all modes, including pixel-perfect mode; 1..32767", false)
         .arg<int>("height", "Height in logical window units (points) in all modes, including pixel-perfect mode; 1..32767", false)
         .arg<bool>("fullscreen", "Requested fullscreen state", false)
@@ -672,7 +686,8 @@ void registerStandardTools(Server& server) {
                 } else if (ops && (full ? !ops->setFullscreen : position ? (!ops->setPosition || !ops->position) : !ops->setSize)) {
                     reason = "The window backend does not support this field";
                 }
-                if (!reason && !full) reason = geometryReason;
+                // The shared log suffix starts with a separator after the API name.
+                if (!reason && !full && geometryReason) reason = geometryReason + 1;
                 if (reason) unsupported[field] = reason;
             }
             {
@@ -701,10 +716,11 @@ void registerStandardTools(Server& server) {
                     if (!trussc::internal::refreshWindowMetadata(*target))
                         return json{{"status", "error"}, {"message", "window backend is no longer available"}};
                     const auto position = windowToolPosition(*target);
+                    const auto size = windowToolReplySize(*target);
                     json result{{"status", "ok"}, {"window", id},
                         {"applied", {{"x", position ? json(position->x) : json(nullptr)},
                                      {"y", position ? json(position->y) : json(nullptr)},
-                                     {"width", target->getWidth()}, {"height", target->getHeight()},
+                                     {"width", size.x}, {"height", size.y},
                                      {"fullscreen", target->isFullscreen()}}}};
                     if (!unsupported.empty()) result["unsupported"] = unsupported;
                     return result;
