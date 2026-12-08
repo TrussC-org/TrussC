@@ -8,7 +8,7 @@ its memory and frame rate, its log, which code is heavy (the profiler) and how i
      the hubTour demo project; rerun it after UI changes instead of editing images by hand. -->
 
 <p align="center">
-  <img src="../images/hub/overview.png" width="720" alt="TrussC Hub: project on the left, a running app's profiler on the right">
+  <img src="../images/hub/overview.png" width="720" alt="TrussC Hub: a running app's health and console">
 </p>
 
 ## 1. Start the Hub

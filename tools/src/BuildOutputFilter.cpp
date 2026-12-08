@@ -268,7 +268,9 @@ BuildOutputFilter::BuildOutputFilter(ostream& screen, ostream* log, const Option
     : screen_(screen), log_(log), options_(options) {}
 
 void BuildOutputFilter::notifyProgress() {
-    if (options_.progress) options_.progress({compiled_, options_.totalFiles, percent_, firstError_, firstErrorLocation_});
+    if (!options_.progress) return;
+    options_.progress({compiled_, options_.totalFiles, percent_, firstError_, firstErrorLocation_,
+                       diag_.errors + (diag_.linkFailed ? 1 : 0), namesText(diag_.errorFiles), options_.logDisplayPath});
 }
 
 void BuildOutputFilter::begin() {
@@ -522,6 +524,10 @@ void BuildOutputFilter::printDiagnosticSummary() {
             screen_ << '\n';
         }
     }
+    printWarningSummary();
+}
+
+void BuildOutputFilter::printWarningSummary() {
     if (diag_.warnings > 0) {
         screen_ << "WARNING: " << diag_.warnings;
         if (!diag_.warningFiles.empty()) screen_ << " (" << namesText(diag_.warningFiles) << ")";
@@ -572,15 +578,20 @@ void BuildOutputFilter::end(int exitCode, double seconds) {
         return;
     }
     const bool ok = exitCode == 0;
+    // A front end with a progress callback (and a log to point to) writes the closing line of a failed build itself.
+    const bool ownClosing = !ok && options_.progress && !options_.logDisplayPath.empty();
+    if (ownClosing) notifyProgress();
     const string logPart = options_.logDisplayPath.empty()
         ? "" : " Full log: " + options_.logDisplayPath;
 
     if (options_.phase == Phase::Configure) {
         if (!ok) {
             closeProgressLine();
-            screen_ << "Failed: configure stopped";
-            if (seconds >= 0) screen_ << " (" << formatElapsed(seconds) << ")";
-            screen_ << "." << logPart << '\n';
+            if (!ownClosing) {
+                screen_ << "Failed: configure stopped";
+                if (seconds >= 0) screen_ << " (" << formatElapsed(seconds) << ")";
+                screen_ << "." << logPart << '\n';
+            }
         }
         screen_.flush();
         return;
@@ -601,6 +612,11 @@ void BuildOutputFilter::end(int exitCode, double seconds) {
         }
     } else {
         what = compiled_ == 0 ? "stopped before compiling" : "stopped after " + filesText(compiled_);
+    }
+    if (ownClosing) {
+        printWarningSummary();
+        screen_.flush();
+        return;
     }
     screen_ << (ok ? "Done: " : "Failed: ") << what << " (" << formatElapsed(seconds) << ")."
             << logPart << '\n';

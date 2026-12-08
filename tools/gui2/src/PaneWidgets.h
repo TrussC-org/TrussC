@@ -18,11 +18,11 @@ inline void centeredText(const char* label) {
 }
 inline void centeredState(const char* id) { centeredText(text(id)); }
 inline void segmented(const char* const* labels, int count, int& selected, float scale = .9f) {
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * scale);
+    pushMono(scale, true);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.0f);
-    constexpr float rounding = 3.0f;
+    const float rounding = corner(3);
     // Labels repeat across controls ("All"), so scope the IDs by the first label.
     ImGui::PushID(labels[0]);
     ImVec2 groupStart = ImGui::GetCursorScreenPos();
@@ -36,7 +36,8 @@ inline void segmented(const char* const* labels, int count, int& selected, float
         const bool disabled = (ImGui::GetCurrentContext()->CurrentItemFlags & ImGuiItemFlags_Disabled) != 0;
         const bool hovered = !disabled && ImGui::IsMouseHoveringRect(p, q) && ImGui::IsWindowHovered();
         const bool held = hovered && ImGui::IsMouseDown(ImGuiMouseButton_Left);
-        const ImVec4 fill = held ? theme().palette.accentActive : active ? (hovered ? theme().palette.accentHovered : theme().palette.accent) : (hovered ? theme().palette.buttonHovered : theme().palette.card);
+        ImVec4 fill = held ? theme().palette.accentActive : active ? (hovered ? theme().palette.accentHovered : theme().palette.accent) : (hovered ? theme().palette.buttonHovered : theme().palette.card);
+        if (active && !theme().palette.light) fill = mixInk(theme().palette.card, fill, .82f);
         ImDrawFlags corners = ImDrawFlags_RoundCornersNone;
         if (i == 0) corners |= ImDrawFlags_RoundCornersLeft;
         if (i == count - 1) corners |= ImDrawFlags_RoundCornersRight;
@@ -50,19 +51,19 @@ inline void segmented(const char* const* labels, int count, int& selected, float
         if (i) {
             const auto a = ImGui::GetItemRectMin();
             const auto b = ImGui::GetItemRectMax();
-            ImGui::GetWindowDrawList()->AddLine(a, ImVec2(a.x, b.y), ImGui::GetColorU32(theme().palette.cardBorder));
+            ImGui::GetWindowDrawList()->AddLine(a, ImVec2(a.x, b.y), ImGui::GetColorU32(theme().palette.buttonBorder));
         }
         if (std::string(labels[i]) == "profiler.gpu" && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) tooltip(text("profiler.gpu_tip"));
         ImGui::PopStyleColor(5);
     }
     const ImVec2 groupEnd = ImGui::GetItemRectMax();
-    ImGui::GetWindowDrawList()->AddRect(groupStart, groupEnd, ImGui::GetColorU32(theme().palette.cardBorder), rounding);
+    ImGui::GetWindowDrawList()->AddRect(groupStart, groupEnd, ImGui::GetColorU32(theme().palette.buttonBorder), rounding);
     ImGui::PopID();
     ImGui::PopStyleVar(3);
     ImGui::PopFont();
 }
 inline float segmentedWidth(const char* const* labels, int count, float scale = .9f) {
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * scale);
+    pushMono(scale, true);
     float width = 0;
     for (int i = 0; i < count; ++i) {
         width += ImGui::CalcTextSize(text(labels[i])).x + ImGui::GetStyle().FramePadding.x * 2;
@@ -83,7 +84,7 @@ inline bool beginCompactContextMenu(const char* id = nullptr, bool onItem = true
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10, 7));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8, 5));
     ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
-    ImGui::PushStyleColor(ImGuiCol_Border, theme().palette.light ? gui2::alpha(theme().palette.cardBorder, .35f) : theme().palette.hairline);
+    ImGui::PushStyleColor(ImGuiCol_Border, theme().palette.hairline);
     ImGui::PushStyleColor(ImGuiCol_Separator, theme().palette.divider);
     const bool opened = onItem ? ImGui::BeginPopupContextItem(id) : ImGui::BeginPopup(id);
     if (!opened) endCompactContextMenu(false);

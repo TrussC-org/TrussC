@@ -124,6 +124,7 @@ def main():
         click("##run-button")
         find("Log", wait=600)           # the HEALTH card's Log link shows once the app runs
         time.sleep(4)
+        shot("overview")                # the Monitor screen as it opens after RUN: HEALTH and the running app's console
         click("##monitor-layout")       # two columns
         time.sleep(1)
         shot("monitor")
@@ -132,7 +133,6 @@ def main():
         click("START")
         time.sleep(options.profile_seconds)
         shot("profiler-callstack")
-        shot("overview")
         click("Nodes")
         time.sleep(1.5)
         shot("profiler-nodes")

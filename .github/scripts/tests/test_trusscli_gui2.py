@@ -45,6 +45,7 @@ namespace gui2 {
 struct Palette { bool light = true; };
 struct Theme { Palette palette; };
 Theme current;
+bool cyanotypeForced() { return false; }
 void setDark(bool dark) { current.palette.light = !dark; }
 }
 const gui2::Theme& theme() { return gui2::current; }
@@ -71,6 +72,13 @@ struct PreferencesFixture {
 #include "ProjectHub.h"
 #include "GeneratedFile.h"
 #include "BuildPreferences.h"
+#include "EmbeddedFonts.h"
+namespace gui2::embeddedFonts {
+const Face InterRegular{nullptr, 0};
+const Face InterSemiBold{nullptr, 0};
+const Face JetBrainsMonoRegular{nullptr, 0};
+const Face JetBrainsMonoMedium{nullptr, 0};
+}
 #include <fstream>
 #include <iostream>
 void writeGeneratedFile(const std::filesystem::path& path, const std::string& text) {
@@ -369,7 +377,7 @@ int main(int argc, char** argv) {
                     self.assertEqual(data["vendor"]["trussc"]["buildType"], value)
                 if cli.is_file():
                     result = subprocess.run([str(cli), "build", "-p", str(self.project), "--dry-run"],
-                                            env=self.env, capture_output=True, text=True, encoding='utf-8')
+                                            env=self.env, capture_output=True, text=True, encoding="utf-8")
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                     self.assertIn("Config: " + value + ",", result.stdout)
 
@@ -449,7 +457,7 @@ class OpenCommand(unittest.TestCase):
             for args, expected in (([], "Usage: trusscli open <dir>"),
                                    ([missing], "does not exist"),
                                    ([temporary], "not inside a TrussC project")):
-                result = subprocess.run([cli, "open", *args], capture_output=True, text=True, encoding='utf-8')
+                result = subprocess.run([cli, "open", *args], capture_output=True, text=True, encoding="utf-8")
                 self.assertEqual(result.returncode, 1)
                 self.assertIn(expected, result.stdout + result.stderr)
 
@@ -474,6 +482,9 @@ class WindowsRegressionStructure(unittest.TestCase):
             for name in ("src/main.cpp", "gui2/src/main.cpp", "src/Hub.rc.in"):
                 (source / name).touch()
             shutil.copyfile(ROOT / "tools/CMakeLists.txt", source / "CMakeLists.txt")
+            shutil.copytree(ROOT / "tools/gui2/fonts", source / "gui2/fonts")
+            (base / "docs").mkdir()
+            shutil.copyfile(ROOT / "docs/LICENSE.md", base / "docs/LICENSE.md")
             core = base / "core"
             (core / "cmake").mkdir(parents=True)
             (core / "cmake/trussc_app.cmake").write_text('''
@@ -497,9 +508,9 @@ endmacro()
                     build = base / f"build-{len(list(base.glob('build-*')))}"
                     completed = subprocess.run(["cmake", "-S", str(source), "-B", str(build),
                                                 f"-DCMAKE_BUILD_TYPE={build_type}", *flags],
-                                               capture_output=True, text=True, encoding='utf-8')
+                                               capture_output=True, text=True, encoding="utf-8")
                     self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
-                    self.assertEqual(Path((build / "output.txt").read_text(encoding='utf-8')), expected)
+                    self.assertEqual(Path((build / "output.txt").read_text(encoding="utf-8")), expected)
 
 
 if __name__ == "__main__":

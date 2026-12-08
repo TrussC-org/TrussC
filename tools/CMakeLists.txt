@@ -88,8 +88,33 @@ endif()
 
 # Keep Hub sources together while compiling them into the CLI target.
 file(GLOB hub_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/gui2/src/*.cpp")
-target_sources(trusscli PRIVATE ${hub_sources})
-target_include_directories(trusscli PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/gui2/src")
+function(embed_bytes path symbol type)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${path}")
+    file(READ "${path}" hex HEX)
+    # Wrap the generated initializer at eight bytes per line.
+    string(REGEX REPLACE "(................)" "\\1\n" hex "${hex}")
+    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," bytes "${hex}")
+    # A sentinel allows empty inputs while keeping the reported size exact.
+    string(APPEND embedded_source
+        "static const unsigned char ${symbol}Bytes[] = {\n${bytes}0};\n"
+        "const ${type} ${symbol}{${symbol}Bytes, sizeof(${symbol}Bytes) - 1};\n")
+    set(embedded_source "${embedded_source}" PARENT_SCOPE)
+endfunction()
+
+set(embedded_source "#include \"EmbeddedFonts.h\"\n#include \"EmbeddedLicenses.h\"\nnamespace gui2::embeddedFonts {\n")
+foreach(face IN ITEMS Inter-Regular Inter-SemiBold JetBrainsMono-Regular JetBrainsMono-Medium)
+    string(REPLACE "-" "" symbol "${face}")
+    embed_bytes("${CMAKE_CURRENT_SOURCE_DIR}/gui2/fonts/${face}.ttf" "${symbol}" Face)
+endforeach()
+string(APPEND embedded_source "}\nnamespace embeddedLicenses {\n")
+embed_bytes("${CMAKE_CURRENT_SOURCE_DIR}/../docs/LICENSE.md" TrussC Notice)
+embed_bytes("${CMAKE_CURRENT_SOURCE_DIR}/gui2/fonts/Inter-LICENSE.txt" Inter Notice)
+embed_bytes("${CMAKE_CURRENT_SOURCE_DIR}/gui2/fonts/JetBrainsMono-OFL.txt" JetBrainsMono Notice)
+string(APPEND embedded_source "}\n")
+set(embedded_cpp "${CMAKE_CURRENT_BINARY_DIR}/EmbeddedResources.cpp")
+file(CONFIGURE OUTPUT "${embedded_cpp}" CONTENT "${embedded_source}" @ONLY)
+target_sources(trusscli PRIVATE ${hub_sources} "${embedded_cpp}")
+target_include_directories(trusscli PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/gui2/src" "${CMAKE_CURRENT_SOURCE_DIR}/src")
 set_source_files_properties(gui2/src/main.cpp PROPERTIES COMPILE_DEFINITIONS
     "TRUSSCLI_VERSION=\"${TRUSSCLI_VERSION_STR}\";TRUSSCLI_SOURCE_ID=\"${TRUSSCLI_SOURCE_ID_STR}\"")
 if(APPLE)
