@@ -111,6 +111,45 @@ file(APPEND "${{CMAKE_BINARY_DIR}}/configure-calls" "configure\\n")
     def test_make_alternate_apps_and_same_build_relink(self):
         self.check_reuse('Unix Makefiles')
 
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'Linux path alias regression')
+    def test_path_aliases_keep_first_settings_and_compiler_driver(self):
+        first, second = self.apps
+        # Make's own recursive invocation cannot quote a make-program path
+        # containing spaces; keep tool aliases separate from the app fixture.
+        tool_scratch = tempfile.TemporaryDirectory(dir=ROOT, prefix='build-path-alias-')
+        self.addCleanup(tool_scratch.cleanup)
+        links = Path(tool_scratch.name)
+        paths = {name: Path(shutil.which(binary)).resolve() for name, binary in
+                 (('CMAKE_MAKE_PROGRAM', 'make'), ('CMAKE_C_COMPILER', 'cc'),
+                  ('CMAKE_CXX_COMPILER', 'c++'))}
+        toolchain = self.root / 'toolchain.cmake'
+        toolchain.write_text('# Path alias fixture\n', encoding='utf-8')
+        paths['CMAKE_TOOLCHAIN_FILE'] = toolchain
+        aliases = {}
+        for name, target in paths.items():
+            alias = links / {'CMAKE_C_COMPILER': 'cc', 'CMAKE_CXX_COMPILER': 'c++'}.get(name, target.name)
+            alias.symlink_to(target)
+            aliases[name] = alias
+        entry = self.configure(first, 'Unix Makefiles', 'RelWithDebInfo',
+                               *(f'-D{name}={path}' for name, path in aliases.items()))
+        self.build(first)
+        settings = entry / 'tc_app_settings.cmake'
+        original = settings.read_bytes()
+        stamp = settings.stat().st_mtime_ns
+        objects = self.objects(entry)
+        self.configure(second, 'Unix Makefiles', 'RelWithDebInfo',
+                       *(f'-D{name}={path}' for name, path in paths.items()))
+        self.assertNotIn("This app's core settings differ", self.configure_output)
+        core_count = self.count(entry)
+        for app in (second, first, second):
+            self.assertNotIn("This app's core settings differ", self.build(app))
+            self.assertEqual(self.count(entry), core_count, 'path alias reconfigured core')
+            self.assertEqual(self.objects(entry), objects)
+            self.assertEqual(settings.read_bytes(), original)
+            self.assertEqual(settings.stat().st_mtime_ns, stamp)
+            cache = (entry / 'CMakeCache.txt').read_text(encoding='utf-8')
+            self.assertIn(f'CMAKE_CXX_COMPILER:FILEPATH={aliases["CMAKE_CXX_COMPILER"]}\n', cache)
+
     @unittest.skipUnless(shutil.which('ninja'), 'Ninja required')
     def test_ninja_alternate_apps_and_same_build_relink(self):
         self.check_reuse('Ninja')
