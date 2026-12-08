@@ -1,5 +1,6 @@
 #include <TrussC.h>
 #include "internal/tcAppearance.h"
+#include <cstdlib>
 #include <mutex>
 #if defined(__linux__) && !defined(__ANDROID__)
 #include "internal/tcPendingAppearance.h"
@@ -15,11 +16,16 @@ struct AppearanceState {
 #if defined(__linux__) && !defined(__ANDROID__)
     internal::PendingAppearance firstAnswer;
 #endif
-    ~AppearanceState() { internal::stopSystemAppearance(); }
 };
 AppearanceState& appearanceState() {
-    static AppearanceState state;
-    return state;
+    // Runtime's exit hook and late static destructors can still stop the
+    // watcher. Keep its mutex alive, like Runtime and the resource-load host.
+    static auto* state = [] {
+        auto* value = new AppearanceState;
+        std::atexit(internal::stopSystemAppearance);
+        return value;
+    }();
+    return *state;
 }
 Appearance resolved(Appearance appearance) {
     return appearance == Appearance::Dark ? Appearance::Dark : Appearance::Light;
