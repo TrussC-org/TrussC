@@ -21,6 +21,10 @@ const { execSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '../..');                 // trussc/
 const INCLUDE = path.join(ROOT, 'core/include');
+// Shader headers are generated into the core build tree, not core/include.
+// regenerate.sh builds them under build-regenerate; TC_GENERATED_INCLUDE overrides.
+const GENERATED_INCLUDE = process.env.TC_GENERATED_INCLUDE ||
+    path.join(ROOT, 'docs/scripts/build-regenerate/generated/include');
 const argv = process.argv.slice(2);
 const argVal = (f) => { const i = argv.indexOf(f); return i >= 0 ? argv[i + 1] : null; };
 
@@ -60,7 +64,7 @@ function dumpAst() {
         process.platform === 'darwin' ? 'SOKOL_METAL'
         : process.platform === 'win32' ? 'SOKOL_D3D11'
         : 'SOKOL_GLCORE');
-    const args = ['-std=c++20', '-DNDEBUG', `-D${backend}`, '-I', INCLUDE, '-Xclang', '-ast-dump=json',
+    const args = ['-std=c++20', '-DNDEBUG', `-D${backend}`, '-I', INCLUDE, '-I', GENERATED_INCLUDE, '-Xclang', '-ast-dump=json',
         '-Xclang', '-ast-dump-filter=trussc', '-fsyntax-only', ...extra, tmp];
     process.stderr.write('structure: running clang AST dump…\n');
     // Bound (local tooling): capture at most 1 GiB of compiler output; a larger dump fails with an explicit message.
@@ -75,7 +79,7 @@ function dumpAst() {
         if (e.code || (e.status == null && !err)) dumpFailure(e.message || String(e));
         process.stderr.write(`structure: clang AST dump FAILED using CXX=${CXX}: ${e.message || `exit status ${e.status}`}\n`);
         if (/fatal error:/.test(err)) {
-            process.stderr.write('structure: hint: core/include/tc/gpu/shaders/*.glsl.h may be missing; generate the shaders first with docs/scripts/regenerate.sh --shaders-only.\n');
+            process.stderr.write(`structure: hint: generated shader headers may be missing under ${GENERATED_INCLUDE}; generate them first with docs/scripts/regenerate.sh --shaders-only.\n`);
         }
         if (/unrecognized command-line option/.test(err)) {
             process.stderr.write('structure: that compiler is not clang -- this dump requires clang (-Xclang -ast-dump=json).\n'

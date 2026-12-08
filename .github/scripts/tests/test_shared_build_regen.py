@@ -278,6 +278,8 @@ file(APPEND "${{CMAKE_BINARY_DIR}}/configure-calls" "configure\\n")
         self.assertEqual(len(entries), 1)
         self.assertIn(shutil.which('make'), entries[0].read_text(encoding='utf-8'))
 
+    @unittest.skipUnless(Path(os.environ.get('TRUSSCLI', ROOT / 'tools/bin/trusscli')).is_file(),
+                         'build trusscli and set TRUSSCLI')
     def test_private_hook_survives_trusscli_update(self):
         app = self.apps[0]
         hook = 'target_compile_definitions(TrussC PRIVATE PRIVATE_HOOK)\n'
