@@ -373,10 +373,14 @@ int main() {
     assert(profileGraphTop({1.9, 2.0}, 2, 2) == 2.5);
     assert(profileGraphTop({0.2}, 2, 2) == 2);
     assert(profileGraphTop({100, 0.2}, 0, 2) == 2);
-    assert(renderProfileGraph({0}, 1, 1, 2, 16.7, false, 16.7)[0] == "⠀");
-    auto graph = renderProfileGraph({0, 0.25, 0.5, 1}, 2, 1, 1, 1, false);
-    assert(graph.size() == 1 && graph[0] == "⢀⣼");
-    assert(renderProfileGraph({0, 0}, 1, 1, 1, 1, false)[0] == "⠀");
+    assert(renderProfileGraph({0}, 1, 1, 2, 16.7, false, 16.7)[0] == " "); // budget above the scale: no guide
+    auto graph = renderProfileGraph({0, 0.25, 0.5, 1}, 4, 1, 1, 1, false);
+    assert(graph.size() == 1 && graph[0] == " ▂▄█");
+    assert(renderProfileGraph({1}, 3, 1, 1, 1, false)[0] == "  █"); // newest point at the right edge
+    auto tall = renderProfileGraph({0.5, 0.75}, 2, 2, 1, 1, false);
+    assert(tall[0] == " ▄" && tall[1] == "██");
+    auto guided = renderProfileGraph({0}, 1, 2, 2, 1, false, 1);
+    assert(guided[0] == "·" && guided[1] == " ");
     auto frame = [](std::string name, double total, double self, std::vector<ProfileRow> children = {},
                     std::string module = "App") {
         ProfileRow r;

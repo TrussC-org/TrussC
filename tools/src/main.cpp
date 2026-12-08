@@ -3330,6 +3330,7 @@ static char liveProfilerLoop(projectOps::RunMonitor& monitor, const projectOps::
     options.liveRows = &rows;
     auto snapshot = monitor.snapshot();
     vector<ProfileHistoryPoint> history;
+    bool showGraphs = true;
     auto nextDraw = chrono::steady_clock::now();
     while (!watchInterrupted && !(stop && stop->load())) {
         const auto now = chrono::steady_clock::now();
@@ -3359,6 +3360,7 @@ static char liveProfilerLoop(projectOps::RunMonitor& monitor, const projectOps::
                     case '2': options.view = ProfileReportView::Nodes; selected.clear(); cursor = offset = 0; break;
                     case '3': options.view = ProfileReportView::Classes; selected.clear(); cursor = offset = 0; break;
                     case 'm': case 'M': options.allCode = !options.allCode; break;
+                    case 'g': case 'G': showGraphs = !showGraphs; break;
                     case '+': case '-': {
                         const int rates[] = {1, 2, 3, 5, 10};
                         if (k == '+') { for (int rate : rates) if (rate > interval) { interval = rate; break; } }
@@ -3410,7 +3412,7 @@ static char liveProfilerLoop(projectOps::RunMonitor& monitor, const projectOps::
         }
         vector<string> lines{title};
         auto meters = renderProfileMeters(input, options); lines.insert(lines.end(), meters.begin(), meters.end());
-        if (size.rows >= 20) {
+        if (showGraphs && size.rows >= 20) {
             const int graphHeight = size.rows < 28 ? 2 : 3;
             const int graphWidth = (max)(1, options.width - 44);
             auto graph = [&](const string& label, bool frameGraph) {
@@ -3430,7 +3432,7 @@ static char liveProfilerLoop(projectOps::RunMonitor& monitor, const projectOps::
             };
             graph("Frame", true); graph("CPU", false);
             if (size.rows >= 28) {
-                string span = "      ← " + to_string((min)(history.size(), static_cast<size_t>(graphWidth * 2)) * static_cast<size_t>(interval)) + " s";
+                string span = "      ← " + to_string((min)(history.size(), static_cast<size_t>(graphWidth)) * static_cast<size_t>(interval)) + " s";
                 lines.push_back(options.styled ? "\x1b[2m" + span + "\x1b[0m" : span);
             }
         }
@@ -3460,7 +3462,7 @@ static char liveProfilerLoop(projectOps::RunMonitor& monitor, const projectOps::
         }
         if (rows.empty() && body.size() > 1 && available) lines.push_back(body[1]);
         while (lines.size() + 1 < static_cast<size_t>(size.rows)) lines.push_back("");
-        vector<pair<string,string>> keys = {{"↑↓", "Move"}, {"→←", "Open/Close"}, {"1-3", "View"}, {"m", "My/All"}, {"s", "Stop"}, {"r", "Reset"}, {"+-", "Rate"}, {allowTab ? "Tab" : "q", allowTab ? "Console" : "Quit"}};
+        vector<pair<string,string>> keys = {{"↑↓", "Move"}, {"→←", "Open/Close"}, {"1-3", "View"}, {"m", "My/All"}, {"g", "Graph"}, {"s", "Stop"}, {"r", "Reset"}, {"+-", "Rate"}, {allowTab ? "Tab" : "q", allowTab ? "Console" : "Quit"}};
         string bar; size_t used = 0;
         for (const auto& item : keys) {
             size_t length = item.first.size() + item.second.size() + 2;

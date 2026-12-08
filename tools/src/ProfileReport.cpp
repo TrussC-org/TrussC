@@ -353,7 +353,7 @@ ProfileHistoryPoint profileHistoryPoint(const ProfileReportInput& input) {
 
 double profileGraphTop(const vector<double>& values, int width, double minimum) {
     double peak = 0;
-    const size_t count = (min)(values.size(), static_cast<size_t>((max)(0, width)) * 2);
+    const size_t count = (min)(values.size(), static_cast<size_t>((max)(0, width)));
     for (size_t i = values.size() - count; i < values.size(); ++i)
         if (isfinite(values[i])) peak = (max)(peak, values[i]);
     const double target = (max)(minimum, peak * 1.2);
@@ -365,28 +365,24 @@ double profileGraphTop(const vector<double>& values, int width, double minimum) 
 }
 
 vector<string> renderProfileGraph(const vector<double>& values, int width, int height, double top, double threshold, bool styled, double guide) {
+    // An area graph of block elements, one point per column, eight levels per row; the newest point at the right.
     vector<string> lines((max)(0, height));
     if (width <= 0 || height <= 0 || top <= 0) return lines;
-    const size_t count = (min)(values.size(), static_cast<size_t>(width * 2));
+    static const char* blocks[9] = {" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"};
+    const size_t count = (min)(values.size(), static_cast<size_t>(width));
     const size_t first = values.size() - count;
-    const int padding = width * 2 - static_cast<int>(count);
-    const int bits[2][4] = {{1, 2, 4, 64}, {8, 16, 32, 128}};
+    const int padding = width - static_cast<int>(count);
+    const int guideRow = guide > 0 && guide <= top ? (height - 1) - (min)(height - 1, static_cast<int>(guide / top * height)) : -1;
     for (int y = 0; y < height; ++y) for (int x = 0; x < width; ++x) {
-        int mask = 0; double peak = 0;
-        for (int side = 0; side < 2; ++side) {
-            int index = x * 2 + side - padding;
-            double value = index >= 0 ? values[first + static_cast<size_t>(index)] : 0;
-            peak = (max)(peak, value);
-            int dots = (max)(0, (min)(height * 4, static_cast<int>(round(value / top * height * 4))));
-            for (int dot = 0; dot < 4; ++dot)
-                if ((height - 1 - y) * 4 + (3 - dot) < dots) mask |= bits[side][dot];
-        }
-        const unsigned code = 0x2800 + mask;
-        string glyph; glyph += static_cast<char>(0xe0 | (code >> 12)); glyph += static_cast<char>(0x80 | ((code >> 6) & 63)); glyph += static_cast<char>(0x80 | (code & 63));
-        const bool guideRow = guide > 0 && guide <= top && static_cast<int>((height * 4 - 1) - round(guide / top * (height * 4 - 1))) / 4 == y;
-        if (guideRow && !mask) glyph = "·";
+        const int index = x - padding;
+        const double value = index >= 0 && isfinite(values[first + static_cast<size_t>(index)]) ? values[first + static_cast<size_t>(index)] : 0;
+        const int levels = (max)(0, (min)(height * 8, static_cast<int>(round(value / top * height * 8))));
+        const int fill = (max)(0, (min)(8, levels - (height - 1 - y) * 8));
+        string glyph = blocks[fill];
+        const bool guideCell = y == guideRow && fill == 0;
+        if (guideCell) glyph = "·";
         if (styled) {
-            const char* color = mask ? (threshold > 0 && peak / threshold >= .8 ? "31" : threshold > 0 && peak / threshold >= .5 ? "33" : "32") : guideRow ? "2" : "0";
+            const char* color = fill ? (threshold > 0 && value / threshold >= .8 ? "31" : threshold > 0 && value / threshold >= .5 ? "33" : "32") : guideCell ? "2" : "0";
             glyph = "\x1b[" + string(color) + "m" + glyph + "\x1b[0m";
         }
         lines[y] += glyph;
