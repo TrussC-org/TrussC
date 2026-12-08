@@ -189,7 +189,7 @@ int main() {
 
     def test_client_and_history(self):
         production = (ROOT / "tools/src/ProjectRun.cpp").read_text(encoding="utf-8")
-        setup = production.split("                    if (input.monitor && buildInput.mcp && input.session.empty()) {", 1)[1]
+        setup = production.split("                    if (buildInput.mcp && input.session.empty()) {", 1)[1]
         setup = setup.split("                    auto launch =", 1)[0]
         with tempfile.TemporaryDirectory(prefix="run-monitor-") as temporary:
             source = Path(temporary) / "test.cpp"
@@ -205,8 +205,12 @@ int main() {
 #include <random>
 using namespace projectOps;
 using Json = nlohmann::json;
+// ProjectRun.cpp is not linked: the copied setup only needs the run-mcp.json path (unused here, no mcpInfo).
+std::filesystem::path projectOps::runMcpInfoPath(const std::string& projectPath) { return std::filesystem::path(projectPath) / "run-mcp.json"; }
 ProcessOptions prepareMonitor(std::shared_ptr<RunMonitor> monitor) {
     using namespace std;
+    const string projectPath = ".", projectName = "test";
+    std::filesystem::path mcpInfo;
     RunInput input;
     input.monitor = monitor;
     BuildInput buildInput;

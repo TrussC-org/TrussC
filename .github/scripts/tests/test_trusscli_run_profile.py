@@ -407,10 +407,11 @@ int main() {
     assert(find("Audio").find("8.0%") != std::string::npos);
     assert(find("+1 quiet threads") != "");
     assert(find("All threads").find("58.2%") != std::string::npos);
-    // --all keeps the library frame.
+    // --all starts below the entry chain (main) and keeps the library frame: draw's own self is 0.67, not 6.67.
     options.allCode = true;
     lines = renderProfileReport(input, options);
-    assert(find("drawCircle") != "");
+    for (const auto& line : lines) assert(line.rfind("main ", 0) != 0);
+    assert(find("tcApp::draw()").find("0.67") != std::string::npos);
     assert(find("CALLSTACK  all") != "");
     // --thread: id, unique label prefix (case-insensitive), ambiguity.
     std::string error;
