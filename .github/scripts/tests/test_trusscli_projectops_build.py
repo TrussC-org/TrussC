@@ -134,13 +134,13 @@ class BuildOperationTests(unittest.TestCase):
         (self.project / "budget.cmake").write_text(
             'file(WRITE "${CMAKE_CURRENT_LIST_DIR}/budget.txt" "$ENV{CMAKE_BUILD_PARALLEL_LEVEL}")\n',
             encoding="utf-8")
-        with (self.project / "CMakeLists.txt").open("a") as recipe:
+        with (self.project / "CMakeLists.txt").open("a", encoding='utf-8') as recipe:
             recipe.write('add_custom_target(budget ALL COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_SOURCE_DIR}/budget.cmake")\n')
         self.env.update(CMAKE_BUILD_PARALLEL_LEVEL="8", MAKEFLAGS="-j8")
         report = self.operate()
         self.assertTrue(report["success"], report)
         # The driver requests one job, overriding the inherited defaults.
-        self.assertEqual((self.project / "budget.txt").read_text(), "1")
+        self.assertEqual((self.project / "budget.txt").read_text(encoding='utf-8'), "1")
 
     @unittest.skipUnless(sys.platform == "linux", "fake tools on PATH")
     def test_update_build_and_run_in_special_character_path(self):

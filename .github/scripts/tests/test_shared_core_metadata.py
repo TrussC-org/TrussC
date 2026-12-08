@@ -20,10 +20,10 @@ class SharedCoreMetadataTests(unittest.TestCase):
             core = Path(directory) / 'core'
             (app / 'tc_core').mkdir(parents=True)
             core.mkdir()
-            (app / 'compile_commands.json').write_text('[{"file":"main.cpp"}]')
+            (app / 'compile_commands.json').write_text('[{"file":"main.cpp"}]', encoding='utf-8')
             self.assertEqual(load_compile_commands(app), [{'file': 'main.cpp'}])
-            (core / 'compile_commands.json').write_text('[{"file":"tcWindowRuntime.cpp"}]')
-            (app / 'tc_core/entry.txt').write_text(str(core) + '\n')
+            (core / 'compile_commands.json').write_text('[{"file":"tcWindowRuntime.cpp"}]', encoding='utf-8')
+            (app / 'tc_core/entry.txt').write_text(str(core) + '\n', encoding='utf-8')
             self.assertEqual([e['file'] for e in load_compile_commands(app)],
                              ['main.cpp', 'tcWindowRuntime.cpp'])
 
@@ -36,16 +36,16 @@ class SharedCoreMetadataTests(unittest.TestCase):
             core.mkdir()
             (app / 'compile_commands.json').write_text(json.dumps([
                 {'file': 'tcGlobal.cpp', 'command': '-Icore/build-linux/generated'},
-                {'file': 'main.cpp'}]))
+                {'file': 'main.cpp'}]), encoding='utf-8')
             (core / 'compile_commands.json').write_text(json.dumps([
-                {'file': 'tcGlobal.cpp', 'command': '-I' + str(core / 'generated/include')}]))
-            (app / 'tc_core/entry.txt').write_text(str(core) + '\n')
-            (core / 'CMakeCache.txt').write_text('CMAKE_BUILD_TYPE:STRING=Release\n')
+                {'file': 'tcGlobal.cpp', 'command': '-I' + str(core / 'generated/include')}]), encoding='utf-8')
+            (app / 'tc_core/entry.txt').write_text(str(core) + '\n', encoding='utf-8')
+            (core / 'CMakeCache.txt').write_text('CMAKE_BUILD_TYPE:STRING=Release\n', encoding='utf-8')
             archive = core / 'libTrussC.a'
             (core / 'CoreArtifacts-Release.cmake').write_text(
-                f'set(archive [==[{archive}]==])\n')
+                f'set(archive [==[{archive}]==])\n', encoding='utf-8')
             (app / 'CMakeFiles/allCoreTests.dir/link.txt').write_text(
-                'c++ main.o -o app /stale/core/build-linux/libTrussC.a relative/libaddon.a /stale/core/build-linux/libTrussC.a -ldl')
+                'c++ main.o -o app /stale/core/build-linux/libTrussC.a relative/libaddon.a /stale/core/build-linux/libTrussC.a -ldl', encoding='utf-8')
             self.assertEqual(core_entry(app), core)
             self.assertEqual(core_archive(app), archive)
             self.assertEqual(core_generated_include(app), core / 'generated/include')
@@ -63,7 +63,7 @@ class SharedCoreMetadataTests(unittest.TestCase):
             root = Path(directory)
             (root / 'core/cmake').mkdir(parents=True)
             (root / 'core/cmake/trussc_shaders.cmake').write_text(
-                '_TC_SOKOL_SHDC_SHA256_linux "' + '0' * 64 + '"')
+                '_TC_SOKOL_SHDC_SHA256_linux "' + '0' * 64 + '"', encoding='utf-8')
             for present in (False, True):
                 if present:
                     path = root / 'core/tools/sokol-shdc/sokol-shdc'

@@ -160,7 +160,7 @@ file(APPEND "${{CMAKE_BINARY_DIR}}/configure-calls" "configure\\n")
             if sys.platform == 'darwin':
                 exe = app / 'bin' / f'{app.name}.app/Contents/MacOS' / app.name
             self.assertEqual(subprocess.run([str(exe)]).returncode, expected)
-        self.assertIn('TRUSSC_MCP_DEV:STRING=ON', (entry / 'CMakeCache.txt').read_text())
+        self.assertIn('TRUSSC_MCP_DEV:STRING=ON', (entry / 'CMakeCache.txt').read_text(encoding='utf-8'))
 
     @unittest.skipUnless(shutil.which('clang++') and shutil.which('clang'), 'Clang required')
     def test_compiler_reset_reapplies_app_settings(self):
@@ -172,7 +172,7 @@ file(APPEND "${{CMAKE_BINARY_DIR}}/configure-calls" "configure\\n")
                                f'-DCMAKE_CXX_COMPILER={shutil.which("clang++")}',
                                '-DTRUSSC_MCP_DEV=ON')
         self.build(second)
-        cache = (entry / 'CMakeCache.txt').read_text()
+        cache = (entry / 'CMakeCache.txt').read_text(encoding='utf-8')
         self.assertIn('TRUSSC_MCP_DEV:STRING=ON', cache)
         self.assertIn(f'CMAKE_CXX_COMPILER:STRING={shutil.which("clang++")}', cache)
         self.assertIn('CMAKE_BUILD_TYPE:STRING=RelWithDebInfo', cache)
@@ -181,7 +181,7 @@ file(APPEND "${{CMAKE_BINARY_DIR}}/configure-calls" "configure\\n")
         app = self.apps[0]
         entry = self.configure(app, 'Unix Makefiles', 'Custom',
                                '-DCMAKE_CXX_FLAGS_CUSTOM=-DVALUE="a;b]=]c${literal}@TC_ROOT@"')
-        settings = (entry / 'tc_app_settings.cmake').read_text()
+        settings = (entry / 'tc_app_settings.cmake').read_text(encoding='utf-8')
         self.assertIn('a;b]=]c${literal}@TC_ROOT@', settings)
         self.assertIn('[==[', settings)
 
@@ -195,7 +195,7 @@ file(APPEND "${{CMAKE_BINARY_DIR}}/configure-calls" "configure\\n")
         settings = (entry / 'tc_app_settings.cmake').read_bytes()
         for hot in ('ON', 'OFF', 'ON'):
             (app / 'src/guest.cpp').write_text(
-                ('#define TC_HOT_RELOAD\n' if hot == 'ON' else '') + 'int guest_fixture() { return 42; }\n')
+                ('#define TC_HOT_RELOAD\n' if hot == 'ON' else '') + 'int guest_fixture() { return 42; }\n', encoding='utf-8')
             self.configure(app)
             self.build(app)
             self.assertEqual(before, self.objects(entry))
@@ -210,15 +210,15 @@ file(APPEND "${{CMAKE_BINARY_DIR}}/configure-calls" "configure\\n")
                                '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON',
                                '-DCMAKE_CXX_VISIBILITY_PRESET=hidden',
                                '-DCMAKE_VISIBILITY_INLINES_HIDDEN=ON')
-        flags = (entry / 'CMakeFiles/TrussC.dir/flags.make').read_text()
+        flags = (entry / 'CMakeFiles/TrussC.dir/flags.make').read_text(encoding='utf-8')
         for flag in ('-fPIC', '-std=c++23', '-fvisibility=hidden', '-fvisibility-inlines-hidden'):
             self.assertIn(flag, flags)
         self.assertTrue((entry / 'compile_commands.json').is_file())
         self.configure(second)
-        settings = (entry / 'tc_app_settings.cmake').read_text()
+        settings = (entry / 'tc_app_settings.cmake').read_text(encoding='utf-8')
         for name in ('POSITION_INDEPENDENT_CODE', 'CXX_EXTENSIONS', 'C_EXTENSIONS', 'C_STANDARD'):
             self.assertIn(f'unset(CMAKE_{name} CACHE)', settings)
-        flags = (entry / 'CMakeFiles/TrussC.dir/flags.make').read_text()
+        flags = (entry / 'CMakeFiles/TrussC.dir/flags.make').read_text(encoding='utf-8')
         self.assertNotIn('-fPIC', flags)
         self.assertNotIn('-std=c++23', flags)
 
@@ -237,38 +237,38 @@ file(APPEND "${{CMAKE_BINARY_DIR}}/configure-calls" "configure\\n")
                      '-DCMAKE_BUILD_TYPE=RelWithDebInfo')
         entries = list((self.core / 'build-core').rglob('tc_app_settings.cmake'))
         self.assertEqual(len(entries), 1)
-        self.assertIn(shutil.which('make'), entries[0].read_text())
+        self.assertIn(shutil.which('make'), entries[0].read_text(encoding='utf-8'))
 
     def test_private_hook_survives_trusscli_update(self):
         app = self.apps[0]
         hook = 'target_compile_definitions(TrussC PRIVATE PRIVATE_HOOK)\n'
-        (app / 'core-local.cmake.in').write_text(hook)
+        (app / 'core-local.cmake.in').write_text(hook, encoding='utf-8')
         self.command(os.environ.get('TRUSSCLI', ROOT / 'tools/bin/trusscli'), 'update', '-p', app,
                      '--tc-root', ROOT, '--ide', 'cmake')
         self.command('cmake', '-S', app, '-B', app / 'build',
                      '-G', 'Unix Makefiles', f'-DTRUSSC_DIR={self.core}',
                      '-DCMAKE_BUILD_TYPE=RelWithDebInfo')
         entry = app / 'build/test-core/RelWithDebInfo'
-        self.assertIn('PRIVATE_HOOK', (entry / 'CMakeFiles/TrussC.dir/flags.make').read_text())
-        self.assertEqual((entry.parent / 'core-local.cmake').read_text(), hook)
+        self.assertIn('PRIVATE_HOOK', (entry / 'CMakeFiles/TrussC.dir/flags.make').read_text(encoding='utf-8'))
+        self.assertEqual((entry.parent / 'core-local.cmake').read_text(encoding='utf-8'), hook)
 
     @unittest.skipUnless(sys.platform.startswith('linux'), 'POSIX fake Make')
     def test_nested_parallel_budget(self):
         import json
         fake = self.root / 'fake-make'
         output = self.root / 'make.json'
-        fake.write_text(f'#!{sys.executable}\nimport json,os,sys\nfrom pathlib import Path\nPath({str(output)!r}).write_text(json.dumps([sys.argv,os.environ.get("MAKEFLAGS")]))\n')
+        fake.write_text(f'#!{sys.executable}\nimport json,os,sys\nfrom pathlib import Path\nPath({str(output)!r}).write_text(json.dumps([sys.argv,os.environ.get("MAKEFLAGS")]))\n', encoding='utf-8')
         fake.chmod(0o755)
         entry = self.root / 'entry'
         entry.mkdir()
-        (entry / 'CMakeCache.txt').write_text(f'CMAKE_GENERATOR:INTERNAL=Unix Makefiles\nCMAKE_MAKE_PROGRAM:FILEPATH={fake}\nCMAKE_PROJECT_NAME:STATIC=fixture\n')
+        (entry / 'CMakeCache.txt').write_text(f'CMAKE_GENERATOR:INTERNAL=Unix Makefiles\nCMAKE_MAKE_PROGRAM:FILEPATH={fake}\nCMAKE_PROJECT_NAME:STATIC=fixture\n', encoding='utf-8')
         settings = self.root / 'settings.cmake'
-        settings.write_text('')
+        settings.write_text('', encoding='utf-8')
         request = self.root / 'request.cmake'
-        request.write_text(f'set(root "{self.root}")\nset(entry "{entry}")\nset(settings "{settings}")\n')
+        request.write_text(f'set(root "{self.root}")\nset(entry "{entry}")\nset(settings "{settings}")\n', encoding='utf-8')
         # CMake's host query can differ from Python's affinity-aware CPU count.
         query = self.root / 'cores.cmake'
-        query.write_text('cmake_host_system_information(RESULT n QUERY NUMBER_OF_LOGICAL_CORES)\nmessage("${n}")\n')
+        query.write_text('cmake_host_system_information(RESULT n QUERY NUMBER_OF_LOGICAL_CORES)\nmessage("${n}")\n', encoding='utf-8')
         cores = self.command('cmake', '-P', query).strip()
         for flags, level, expected in (('-j2 --jobserver-auth=3,4', '8', '-j2'),
                                        ('--jobs=3', '', '-j3'), ('', '2', '-j2'), ('', '', None),
@@ -278,7 +278,7 @@ file(APPEND "${{CMAKE_BINARY_DIR}}/configure-calls" "configure\\n")
             self.command('env', f'MAKEFLAGS={flags}', f'CMAKE_BUILD_PARALLEL_LEVEL={level}',
                          'cmake', f'-Drequest={request}', '-Dmode=build', '-Dconfig=Debug',
                          '-P', ROOT / 'core/cmake/tc_build_core.cmake')
-            argv, inherited = json.loads(output.read_text())
+            argv, inherited = json.loads(output.read_text(encoding='utf-8'))
             self.assertIsNone(inherited)
             if expected:
                 self.assertIn(expected, argv)
@@ -292,12 +292,12 @@ file(APPEND "${{CMAKE_BINARY_DIR}}/configure-calls" "configure\\n")
         holder.write_text(f'''file(LOCK "{self.root}/core.lock" GUARD PROCESS)
 file(WRITE "{ready}" "ready")
 execute_process(COMMAND "${{CMAKE_COMMAND}}" -E sleep 4)
-''')
+''', encoding='utf-8')
         request = self.root / 'request.cmake'
-        request.write_text(f'set(root "{self.root}")\nset(entry "{self.root}/entry")\n')
+        request.write_text(f'set(root "{self.root}")\nset(entry "{self.root}/entry")\n', encoding='utf-8')
         # Exercise the real failure path without a ten-minute unit-test wait.
         runner = self.root / 'timeout.cmake'
-        runner.write_text((ROOT / 'core/cmake/tc_build_core.cmake').read_text().replace('TIMEOUT 600', 'TIMEOUT 1'))
+        runner.write_text((ROOT / 'core/cmake/tc_build_core.cmake').read_text(encoding='utf-8').replace('TIMEOUT 600', 'TIMEOUT 1'), encoding='utf-8')
         with subprocess.Popen(['cmake', '-P', str(holder)]) as process:
             try:
                 deadline = time.monotonic() + 5

@@ -1,6 +1,6 @@
 # Capture app settings here, before any guest/hot-reload modifications.
+get_filename_component(TRUSSC_DIR "${TRUSSC_DIR}" ABSOLUTE BASE_DIR "${CMAKE_SOURCE_DIR}")
 include("${TRUSSC_DIR}/cmake/tc_platform.cmake")
-get_filename_component(TRUSSC_DIR "${TRUSSC_DIR}" ABSOLUTE)
 get_filename_component(TC_ROOT "${TRUSSC_DIR}/.." ABSOLUTE)
 if(NOT DEFINED TRUSSC_MCP_DEV)
     set(TRUSSC_MCP_DEV OFF)

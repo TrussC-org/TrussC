@@ -44,9 +44,9 @@ def main():
     def run(label, command):
         lines, events = [], {}
         start = time.monotonic()
-        with (args.output / f'{label}.log').open('w') as log:
+        with (args.output / f'{label}.log').open('w', encoding='utf-8') as log:
             process = subprocess.Popen([str(args.wrapper), *map(str, command)], stdout=subprocess.PIPE,
-                                       stderr=subprocess.STDOUT, text=True)
+                                       stderr=subprocess.STDOUT, text=True, encoding='utf-8')
             for line in process.stdout:
                 log.write(line)
                 log.flush()
@@ -80,7 +80,7 @@ project({app.name} LANGUAGES C CXX)
 set(TRUSSC_DIR "{ROOT.as_posix()}/core")
 include("${{TRUSSC_DIR}}/cmake/trussc_app.cmake")
 trussc_app()
-''')
+''', encoding='utf-8')
 
         def configure(index, label):
             return run(label, ['cmake', '-S', apps[index], '-B', builds[index], '-G', args.generator,
@@ -102,15 +102,15 @@ trussc_app()
             assert objects() == before
         settings = (entry / 'tc_app_settings.cmake').read_bytes()
         source = apps[0] / 'src/tcApp.cpp'
-        original = source.read_text()
+        original = source.read_text(encoding='utf-8')
         for hot in ('on', 'off', 'on'):
-            source.write_text(original + ('\nTC_HOT_RELOAD(tcApp)\n' if hot == 'on' else ''))
+            source.write_text(original + ('\nTC_HOT_RELOAD(tcApp)\n' if hot == 'on' else ''), encoding='utf-8')
             configure(0, f'hot-{hot}-configure-{len(rows)}')
             row = build(0, f'hot-{hot}-build-{len(rows)}')
             assert row['core_tus'] == row['shader_runs'] == 0, row
             assert objects() == before
             assert (entry / 'tc_app_settings.cmake').read_bytes() == settings
-        source.write_text(original)
+        source.write_text(original, encoding='utf-8')
         configure(0, 'normal-configure')
         build(0, 'normal-build')
         # Invalidate one real TU; the runner lock must compile it exactly once.
@@ -139,10 +139,10 @@ trussc_app()
             os.utime(core_source, ns=(stat.st_atime_ns, stat.st_mtime_ns))
         row = build(0, 'final-no-change')
         assert row['core_tus'] == row['app_tus'] == row['shader_runs'] == 0, row
-        members = subprocess.check_output(['ar', 't', str(entry / 'libTrussC.a')], text=True).splitlines()
+        members = subprocess.check_output(['ar', 't', str(entry / 'libTrussC.a')], text=True, encoding='utf-8').splitlines()
         assert members and len(members) == len(set(members)), members
         row['archive_members'] = len(members)
-    (args.output / 'results.json').write_text(json.dumps(rows, indent=2) + '\n')
+    (args.output / 'results.json').write_text(json.dumps(rows, indent=2) + '\n', encoding='utf-8')
 
 
 if __name__ == '__main__':

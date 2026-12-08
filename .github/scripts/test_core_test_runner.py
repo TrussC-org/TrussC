@@ -133,13 +133,13 @@ class CoreTestRunnerTests(unittest.TestCase):
     def test_project_update_keeps_generated_recipe(self):
         project = Path(self.project("privateCore", own=True))
         recipe = 'set(TRUSSC_CORE_DIR "${CMAKE_CURRENT_BINARY_DIR}/test-core")\n'
-        (project / "CMakeLists.txt.in").write_text(recipe)
+        (project / "CMakeLists.txt.in").write_text(recipe, encoding='utf-8')
 
         def command(args, **kwargs):
             if args[0] == "pg":
-                (project / "CMakeLists.txt").write_text("# generated project\n")
+                (project / "CMakeLists.txt").write_text("# generated project\n", encoding='utf-8')
             elif args[:2] == ["cmake", "-S"]:
-                self.assertEqual((project / "CMakeLists.txt").read_text(), "# generated project\n")
+                self.assertEqual((project / "CMakeLists.txt").read_text(encoding='utf-8'), "# generated project\n")
             return True
 
         with patch.object(runner, "run_command", side_effect=command), \

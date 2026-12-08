@@ -39,6 +39,10 @@ endif()
 include("${CMAKE_CURRENT_LIST_DIR}/trussc_shaders.cmake")
 
 macro(trussc_app)
+    # Resolve source-relative core paths before deriving any app/core paths.
+    get_filename_component(TRUSSC_DIR "${TRUSSC_DIR}" ABSOLUTE
+        BASE_DIR "${CMAKE_SOURCE_DIR}")
+
     # Keep the binary deployment target and Info.plist minimum consistent,
     # including manual macOS builds that do not use the generated preset.
     if(APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS" AND NOT CMAKE_OSX_DEPLOYMENT_TARGET)

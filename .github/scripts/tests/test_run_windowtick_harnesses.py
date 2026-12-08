@@ -26,12 +26,12 @@ class PrerequisiteVerdicts(unittest.TestCase):
             metadata = root / 'core/tests/allCoreTests/build-linux'
             metadata.mkdir(parents=True)
             old = metadata / 'compile_commands.json'
-            old.write_text('stale app metadata')
+            old.write_text('stale app metadata', encoding='utf-8')
             with patch.object(runner, 'ROOT', root), patch.object(runner, 'WORK', work), \
                     patch.object(runner, 'preflight_shdc'), \
                     patch.object(runner, 'run', return_value=(0, '')):
                 self.assertEqual(runner.prerequisites({}), (work / 'build/windowTick', None))
-            self.assertEqual(old.read_text(), 'stale app metadata')
+            self.assertEqual(old.read_text(encoding='utf-8'), 'stale app metadata')
             self.assertEqual(list(metadata.iterdir()), [old])
 
     def test_configure_build_and_timeout_fail(self):
