@@ -260,7 +260,7 @@ float suffixButtonWidth(const char* id, float scale = .9f) {
     gui2::pushMono(scale, true);
     const float size = ImGui::GetFontSize();
     const float width = ImGui::CalcTextSize(full.substr(0, split).c_str()).x
-        + ImGui::GetFont()->CalcTextSizeA(size * .75f, FLT_MAX, 0, full.c_str() + split).x
+        + ImGui::GetFont()->CalcTextSizeA(size * theme().shape.suffixScale, FLT_MAX, 0, full.c_str() + split).x
         + ImGui::GetStyle().FramePadding.x * 2;
     ImGui::PopFont();
     return width;
@@ -279,7 +279,7 @@ bool suffixButton(const char* id, float scale = .9f) {
     const bool clicked = actionButton(id, width);
     ImGui::PopStyleColor(2);
     ImGui::PopStyleVar();
-    const float fontSize = ImGui::GetFontSize(), suffixSize = fontSize * .75f;
+    const float fontSize = ImGui::GetFontSize(), suffixSize = fontSize * theme().shape.suffixScale;
     const ImVec2 mainSize = ImGui::CalcTextSize(main.c_str());
     const ImVec2 suffixExtent = ImGui::GetFont()->CalcTextSizeA(suffixSize, FLT_MAX, 0, suffix.c_str());
     const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
@@ -417,6 +417,26 @@ class HubApp : public App {
     ImFont* headingFont = nullptr;
     projectHub::Snapshot project;
     Json preferences = Json::object();
+    int zoomIndex = 2;
+    static constexpr float zoomSteps[6] = {.8f, .9f, 1.f, 1.1f, 1.25f, 1.5f};
+    float uiZoom() const { return zoomSteps[zoomIndex]; }
+    void applyUiZoom() {
+        auto& style = ImGui::GetStyle();
+        static const ImGuiStyle baseStyle = style;
+        style = baseStyle;
+        gui2::mutableTheme().shape = gui2::draftingTheme(theme().palette.light, gui2::cyanotypeForced()).shape;
+        gui2::applyTheme(style, theme());
+        style.ScaleAllSizes(uiZoom());
+        style.WindowBorderSize = 0;
+        style.ChildBorderSize = style.FrameBorderSize = style.PopupBorderSize = 1;
+        style.FontScaleMain = uiZoom();
+        auto& shape = gui2::mutableTheme().shape;
+        shape.windowPadding.x *= uiZoom(); shape.windowPadding.y *= uiZoom();
+        shape.cardPadding.x *= uiZoom(); shape.cardPadding.y *= uiZoom();
+        shape.framePadding.x *= uiZoom(); shape.framePadding.y *= uiZoom();
+        shape.itemSpacing.x *= uiZoom(); shape.itemSpacing.y *= uiZoom();
+        shape.sectionGap *= uiZoom();
+    }
     std::vector<std::string> recents;
     std::string root, details, status = text("hub.ready");
     bool home = true, mcp = true, failed = false, dialogOpen = false;
@@ -743,6 +763,7 @@ class HubApp : public App {
     }
     void savePreferences() {
         try {
+            preferences["uiZoom"] = uiZoom();
             preferences["structureShowFramework"] = structurePaneState.showFramework;
             preferences["structureAllLinks"] = structurePaneState.allLinks;
             preferences["monitorTab"] = monitorTab;
@@ -1109,12 +1130,27 @@ class HubApp : public App {
         tooltipRows(rows);
     }
     void shortcuts() {
+        const auto zoomFlags = ImGuiInputFlags_RouteGlobal;
+        int nextZoom = zoomIndex;
+        if (ImGui::Shortcut(ImGuiMod_Shortcut | ImGuiKey_Equal, zoomFlags) ||
+            ImGui::Shortcut(ImGuiMod_Shortcut | ImGuiMod_Shift | ImGuiKey_Equal, zoomFlags) ||
+            ImGui::Shortcut(ImGuiMod_Shortcut | ImGuiKey_KeypadAdd, zoomFlags)) ++nextZoom;
+        if (ImGui::Shortcut(ImGuiMod_Shortcut | ImGuiKey_Minus, zoomFlags) ||
+            ImGui::Shortcut(ImGuiMod_Shortcut | ImGuiKey_KeypadSubtract, zoomFlags)) --nextZoom;
+        if (ImGui::Shortcut(ImGuiMod_Shortcut | ImGuiKey_0, zoomFlags)) nextZoom = 2;
+        nextZoom = (std::clamp)(nextZoom, 0, 5);
+        if (nextZoom != zoomIndex) {
+            zoomIndex = nextZoom;
+            applyUiZoom();
+            savePreferences();
+            redraw(3);
+        }
         auto* state = ImGui::GetInputTextState(ImGui::GetActiveID());
         if (dialogOpen || (state && !(state->Flags & ImGuiInputTextFlags_ReadOnly))) return;
         const auto flags = ImGuiInputFlags_RouteGlobal;
         if (!gui2::cyanotypeForced() && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_D, flags)) {
             gui2::setDark(theme().palette.light);
-            gui2::applyTheme(ImGui::GetStyle(), theme());
+            applyUiZoom();
             projectHub::setWindowAppearance(!theme().palette.light);
             savePreferences();
             redraw();
@@ -1181,7 +1217,7 @@ class HubApp : public App {
         ImGui::TextColored(theme().palette.accentText, "%s", text(home ? "nav.home" : monitor ? "nav.monitor" : "nav.hub"));
         if (!home) {
             const float iconSize = rowHeight;
-            const bool wide = ImGui::GetWindowWidth() >= monitorSplitWidth;
+            const bool wide = ImGui::GetWindowWidth() >= monitorSplitWidth * uiZoom();
             const float buttonX = ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - 2 * iconSize - ImGui::GetStyle().ItemSpacing.x;
             if (monitor) {
                 const float gap = ImGui::CalcTextSize(" ").x;
@@ -1222,7 +1258,7 @@ class HubApp : public App {
                 tooltip((std::string(text(navLabel)) + "\n" + text("nav.monitor_tip")).c_str());
             float nextTop = rowTop + rowHeight + gui2::draftSpacing::cardGap;
             // monitorView chooses its columns using the width of ##content.
-            if (monitor && ImGui::GetContentRegionAvail().x >= monitorSplitWidth)
+            if (monitor && ImGui::GetContentRegionAvail().x >= monitorSplitWidth * uiZoom())
                 nextTop -= gui2::monitorCaptionInkInset();
             ImGui::SetCursorPosY(std::ceil(nextTop));
             if (monitor) return;
@@ -1524,7 +1560,7 @@ class HubApp : public App {
             const char* runLabel = text(shift ? "hub.build" : "hub.run");
             const std::string suffix = project.presets.buildType == "RelWithDebInfo" ? "" : " (" + project.presets.buildType + ")";
             const float fontSize = ImGui::GetFontSize();
-            const float suffixSize = fontSize * .75f;
+            const float suffixSize = fontSize * theme().shape.suffixScale;
             const ImVec2 labelSize = ImGui::CalcTextSize(runLabel);
             const ImVec2 suffixExtent = ImGui::GetFont()->CalcTextSizeA(suffixSize, FLT_MAX, 0, suffix.c_str());
             const float width = (std::max)(runWidth, labelSize.x + suffixExtent.x + 40);
@@ -2574,7 +2610,7 @@ class HubApp : public App {
     // HEALTH is not remembered: it starts open, except on a low, narrow window.
     bool defaultHealthOpen() {
         auto* window = getWindow();
-        return !(window && window->getWidth() < monitorSplitWidth && window->getHeight() < 640);
+        return !(window && window->getWidth() < monitorSplitWidth * uiZoom() && window->getHeight() < 640);
     }
     void monitorGraphs(bool wide = false) {
         if (!runMonitor) { caption("monitor.off"); return; }
@@ -3017,7 +3053,7 @@ class HubApp : public App {
     }
     void monitorView() {
         constexpr float monitorColumnWidth = 360.0f;
-        const bool wide = ImGui::GetWindowWidth() >= monitorSplitWidth;
+        const bool wide = ImGui::GetWindowWidth() >= monitorSplitWidth * uiZoom();
         const bool canSplit = wide && ImGui::GetWindowWidth() >= 1600;
         const bool split = canSplit && profilerSplit;
         if (split && monitorTab == 0) monitorTab = 1;
@@ -3167,6 +3203,10 @@ public:
             if (preferences.contains("recents") && preferences["recents"].is_array())
                 for (const auto& item : preferences["recents"]) if (item.is_string()) recents.push_back(item.get<std::string>());
             if (recents.size() > 20) recents.resize(20);
+            if (preferences.contains("uiZoom") && preferences["uiZoom"].is_number()) {
+                const float saved = preferences["uiZoom"].get<float>();
+                for (int i = 0; i < 6; ++i) if (std::abs(saved - zoomSteps[i]) < .001f) zoomIndex = i;
+            }
             monitorTab = preferences.value("monitorTab", preferences.value("profilerTab", false) ? 1 : 0);
             monitorTab = (std::max)(0, (std::min)(2, monitorTab));
             profilerSplit = preferences.value("profilerSplit", false);
@@ -3179,7 +3219,7 @@ public:
         refreshDrift();
         const bool savedDark = preferences.contains("appearance") && preferences["appearance"].is_string() && preferences["appearance"] == "dark";
         gui2::setDark(savedDark || (forcedDark && std::string(forcedDark) == "1"));
-        gui2::applyTheme(ImGui::GetStyle(), theme());
+        applyUiZoom();
         ProjectGenerator::runChildrenHidden = true;
         filesOpenedListener = runtime().events().filesOpened.listen([this](FilesOpenedEventArgs& args) {
             if (!args.files.empty()) select(args.files.front());
@@ -3273,8 +3313,8 @@ public:
             auto problem = openLog.get();
             if (!problem.empty()) error(problem);
         }
-        if (auto* window = getWindow(); window && window->getWidth() < 360)
-            window->setSize(360, window->getHeight());
+        if (auto* window = getWindow(); window && window->getWidth() < 400 * uiZoom())
+            window->setSize(static_cast<int>(400 * uiZoom()), window->getHeight());
         if (!windowFitted) {
             changed = true;
             windowFitted = true;
@@ -3496,12 +3536,12 @@ public:
         ImGui::SetNextWindowPos(ImVec2(0, 0));
         ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
         ImGui::Begin("##hub", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
-        const bool projectWide = !home && !monitor && ImGui::GetWindowWidth() >= monitorSplitWidth;
+        const bool projectWide = !home && !monitor && ImGui::GetWindowWidth() >= monitorSplitWidth * uiZoom();
         if (projectWide) {
             card(true);
             gui2::beginBodyFrame();
             ImGui::SetCursorPosY(ImGui::GetCursorPosY() + gui2::captionOffset());
-            ImGui::BeginChild("##project-left", ImVec2(360, 0));
+            ImGui::BeginChild("##project-left", ImVec2(400 * uiZoom(), 0));
             card(false, true);
             shortcuts();
             ImGui::BeginChild("##content", ImVec2(0, 0));

@@ -91,7 +91,7 @@ inline void tooltipFrame(const std::vector<TipRow>& rows, ImVec2 itemMin, ImVec2
     const auto& palette = theme().palette;
     const ImVec4 fill = palette.text;
     const ImVec4 ink = palette.window;
-    const ImVec4 secondary = gui2::alpha(ink, palette.light ? .65f : .7f);
+    const ImVec4 secondary = palette.textDim;
     const ImVec2 padding(8, 5);
     const float leading = 3;
     const float fontSize = tipFontSize();

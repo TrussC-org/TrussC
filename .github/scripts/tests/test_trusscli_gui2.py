@@ -36,7 +36,7 @@ class HubOperations(unittest.TestCase):
         load = gui[gui.index("        mcp = true;"):gui.index("        recents.erase(")]
         cap = gui[gui.index("        recents.erase("):gui.index("        home = false;", gui.index("        recents.erase("))]
         load_recents = gui[gui.index('            if (preferences.contains("recents")'):gui.index('            root = preferences.value("framework"')]
-        appearance = gui[gui.index('        const bool savedDark ='):gui.index('        gui2::applyTheme(ImGui::GetStyle(), theme());', gui.index('        const bool savedDark ='))].replace('savedDark || (forcedDark && std::string(forcedDark) == "1")', 'savedDark')
+        appearance = gui[gui.index('        const bool savedDark ='):gui.index('        applyUiZoom();', gui.index('        const bool savedDark ='))].replace('savedDark || (forcedDark && std::string(forcedDark) == "1")', 'savedDark')
         toggle = gui[gui.index("            healthOpen = !healthOpen;"):gui.index('        const ImVec2 chevron')].split("        }", 1)[0]
         default_open = gui[gui.index("    bool defaultHealthOpen() {"):gui.index("    void monitorGraphs(")]
         fixture = """
@@ -56,6 +56,9 @@ struct PreferencesFixture {
     struct { std::string path; } project;
     bool mcp = true, healthOpen = true;
     int monitorTab = 0;
+    int zoomIndex = 2;
+    static constexpr float zoomSteps[6] = {.8f, .9f, 1.f, 1.1f, 1.25f, 1.5f};
+    float uiZoom() const { return zoomSteps[zoomIndex]; }
     bool profilerSplit = false;
     struct {
         bool showFramework = false;

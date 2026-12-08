@@ -16,7 +16,7 @@
 namespace gui2 {
 namespace {
 constexpr float kMinZoom = 0.05f;
-constexpr float kMinTextPx = 3.0f;
+constexpr float kMinTextPx = 11.0f;
 float canvasFont(float px) { return std::round(px * 2.0f) * 0.5f; }
 struct Box {
     std::string name, full, path, badge, group;
