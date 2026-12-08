@@ -476,7 +476,13 @@ class VersionTests(unittest.TestCase):
                 jobs = next(p for p in data["buildPresets"] if p["name"] == NATIVE)["jobs"]
                 self.assertIsInstance(jobs, int)
                 self.assertGreater(jobs, 0)
-                self.assertIn("--parallel=" + str(jobs), self.cli("build", "--dry-run"))
+                # Available RAM can change after the presets were generated.
+                output = self.cli("build", "--dry-run")
+                parallel = [arg for line in output.splitlines()
+                            if line.startswith("[dry-run]") and "--build" in line.split()
+                            for arg in line.split() if arg.startswith("--parallel")]
+                self.assertEqual(len(parallel), 1, output)
+                self.assertRegex(parallel[0], r"^--parallel=[1-9][0-9]*$", output)
         self.cli("clean")
         self.assertEqual(json.loads(presets_file.read_text(encoding="utf-8"))["vendor"]["trussc"]["buildType"], "Release")
         self.assertIn("Config: Release, " + {"linux": "opengl", "windows": "d3d11", "macos": "metal"}[NATIVE], self.cli("build"))

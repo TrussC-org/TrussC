@@ -1,7 +1,9 @@
 """Headless LF/atomic-write regressions for #761 PR-D; set TRUSSCLI to test."""
 
+import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -52,20 +54,40 @@ class WriteTests(unittest.TestCase):
             self.assertNotIn(b"\r", data, name)
             self.assertFalse(name.endswith(".tmp"), name)
 
+    def assert_regenerated_snapshot_equal(self, before, after):
+        # RAM-derived jobs may change during regeneration. Preserve byte-for-byte
+        # comparison of every other field, including preset formatting.
+        jobs_line = re.compile(rb'^(\s*"jobs": )([1-9][0-9]*)(,?)$', re.MULTILINE)
+
+        def normalize(files):
+            files = dict(files)
+            data = files["CMakePresets.json"]
+            jobs = [preset["jobs"] for preset in json.loads(data)["buildPresets"]]
+            self.assertTrue(jobs)
+            for value in jobs:
+                self.assertIs(type(value), int)
+                self.assertGreaterEqual(value, 1)
+            # Only the generated build-preset jobs lines may be normalized.
+            self.assertEqual([int(match[1]) for match in jobs_line.findall(data)], jobs)
+            files["CMakePresets.json"] = jobs_line.sub(rb'\g<1>1\g<3>', data)
+            return files
+
+        self.assertEqual(normalize(before), normalize(after))
+
     def test_update_add_remove_are_lf_and_repeatable(self):
         self.cli("update", "--ide", "cmake")
         before = self.snapshot()
         self.assert_lf(before)
         self.cli("update")
-        self.assertEqual(before, self.snapshot())
+        self.assert_regenerated_snapshot_equal(before, self.snapshot())
         self.cli("addon", "add", "tcxOsc")
         self.assertIn(b"tcxOsc\n", (self.project / "addons.make").read_bytes())
         added = self.snapshot()
         self.assert_lf(added)
         self.cli("update")
-        self.assertEqual(added, self.snapshot())
+        self.assert_regenerated_snapshot_equal(added, self.snapshot())
         self.cli("addon", "remove", "tcxOsc")
-        self.assertEqual(before, self.snapshot())
+        self.assert_regenerated_snapshot_equal(before, self.snapshot())
         self.assert_lf(self.snapshot())
 
     @unittest.skipIf(sys.platform == "win32", "symlinks need privileges on Windows")
@@ -173,7 +195,7 @@ class WriteTests(unittest.TestCase):
             self.assertIn(name, before)
         self.assertTrue(os.access(self.project / "build-web.sh", os.X_OK))
         self.cli("update", env=env)
-        self.assertEqual(before, self.snapshot())
+        self.assert_regenerated_snapshot_equal(before, self.snapshot())
         for name in outputs:
             with self.subTest(name=name):
                 blocker = self.project / (name + ".tmp")
@@ -185,7 +207,7 @@ class WriteTests(unittest.TestCase):
                     self.assertEqual((self.project / name).read_bytes(), before[name])
                 finally:
                     shutil.rmtree(blocker)
-                self.assertEqual(before, self.snapshot())
+                self.assert_regenerated_snapshot_equal(before, self.snapshot())
 
     @unittest.skipUnless(os.name == "posix" and Path("/dev/full").exists(),
                          "requires /dev/full")
