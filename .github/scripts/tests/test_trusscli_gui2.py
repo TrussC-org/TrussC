@@ -202,7 +202,7 @@ int main(int argc, char** argv) {
     def setUp(self):
         temp = tempfile.TemporaryDirectory(prefix="gui2-project-")
         self.addCleanup(temp.cleanup)
-        self.base = Path(temp.name)
+        self.base = Path(temp.name).resolve()
         self.framework = self.base / "framework"
         (self.framework / "core/cmake").mkdir(parents=True)
         (self.framework / "core/cmake/trussc_app.cmake").touch()

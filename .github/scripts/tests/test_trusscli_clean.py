@@ -22,7 +22,7 @@ class CleanTests(unittest.TestCase):
     def setUp(self):
         self.scratch = tempfile.TemporaryDirectory(prefix="clean-test-")
         self.addCleanup(self.scratch.cleanup)
-        self.base = Path(self.scratch.name)
+        self.base = Path(self.scratch.name).resolve()
         self.project = self.base / "sample project"
         (self.project / "src/scenes/menu").mkdir(parents=True)
         for folder in BUILD_DIRS:

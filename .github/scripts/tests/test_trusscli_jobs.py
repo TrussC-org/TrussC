@@ -73,12 +73,11 @@ class JobsTests(unittest.TestCase):
                 parallel = self.parallel_args(build)
                 self.assertEqual(len(parallel), 1, out)
                 self.assertNotIn("(-j)", out)
-                if sys.platform == "linux":
-                    # Linux sizes the job count by available RAM.
-                    value = parallel[0].partition("=")[2]
-                    self.assertTrue(parallel[0] == "--parallel" or int(value) >= 1, out)
-                else:
-                    self.assertEqual(parallel, ["--parallel"], out)
+                # BuildPreferences.h chooses a positive count on every host,
+                # using CPU count + 2 and, on Linux/macOS, a RAM limit. Check
+                # the automatic argument's form: available RAM can change
+                # between this process and the CLI's measurement.
+                self.assertRegex(parallel[0], r"^--parallel=[1-9][0-9]*$", out)
 
     def test_invalid_job_counts_are_errors(self):
         for args in (["-j", "0"], ["-j", "abc"], ["-j"], ["--jobs="], ["-j", "-1"],
