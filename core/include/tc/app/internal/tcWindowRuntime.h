@@ -68,6 +68,8 @@ struct WindowNativeOperations {
     bool (*closeRecorded)(sapp_tc_window, void*) = nullptr;
     bool (*sendEvent)(sapp_tc_window, void*, sapp_event*) = nullptr;
     void (*bringToFront)(Window&) = nullptr;
+    // Optional native client pixels for control replies only, independent of drawing metadata.
+    bool (*readClientSize)(sapp_tc_window, void*, int&, int&) = nullptr;
 };
 struct WindowBinding {
     sapp_tc_window handle{};

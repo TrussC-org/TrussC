@@ -1311,7 +1311,13 @@ const WindowNativeOperations& productionWindowOperations() {
     static const WindowNativeOperations operations{readMetadata, acquireSwapchain, activate,
         nativeWindowSetTitle, nativeWindowSetSize, nativeWindowSetPosition, nativeWindowPosition,
         nativeWindowSetFullscreen, nativeWindowFullscreenPhase, nativeWindowToggleFullscreen, closeRecorded, sendEvent,
-        nativeWindowBringToFront};
+        nativeWindowBringToFront
+#if defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
+        , [](sapp_tc_window handle, void*, int& width, int& height) {
+            return sapp_tc_window_x11_read_client_size(handle, &width, &height);
+        }
+#endif
+    };
     return operations;
 }
 void publishWindowMetadata(Window& window, const sapp_tc_window_metadata& metadata) {

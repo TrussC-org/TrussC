@@ -372,6 +372,7 @@ public:
     static void setPixelSize(Window& w, int width, int height, WindowGeometryCall call = WindowGeometryCall::GlobalSize) { w.control(WindowControl::PixelSize, width, height, nullptr, call); }
     static void setSize(Window& w, int width, int height, WindowGeometryCall call) { w.control(WindowControl::Size, width, height, nullptr, call); }
     static void setPosition(Window& w, int x, int y, WindowGeometryCall call) { w.control(WindowControl::Position, x, y, nullptr, call); }
+    static WindowFullscreenPhase fullscreenPhase(const Window& w) { return w.fullscreenPhase(); }
     static bool ignoreGeometry(Window& w, WindowGeometryCall call) {
         return ignoreFullscreenGeometry(w.fullscreenPhase(), call, !internal::supportsSecondaryWindows() ? nullptr : &w.title_);
     }

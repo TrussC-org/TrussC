@@ -3,8 +3,62 @@
 // Included only by the platform TU that compiles Dear ImGui.
 #include "tcxImGui.h"
 #include "tcImGuiToolsImpl.h"
+#if defined(_WIN32)
+#include <windows.h>
+#include <imm.h>
+#pragma comment(lib, "imm32")
+#endif
 
 namespace tcx::imgui {
+
+#if defined(_WIN32)
+namespace detail {
+// The HWND of the window whose context is current: a secondary window's own
+// handle, else the main window's.
+inline HWND currentWindowHwnd() {
+    auto& context = tc::internal::currentWindowContext();
+    if (context.hostWindow) {
+        const auto handle = tc::internal::WindowRequestAccess::binding(*context.hostWindow).handle;
+        if (handle.id) {
+            if (auto hwnd = (HWND)sapp_tc_window_win32_get_hwnd(handle)) return hwnd;
+        }
+    }
+    return (HWND)sapp_win32_get_hwnd();
+}
+
+// Places the IME composition and candidate windows at the text cursor.
+// ImGui's built-in Win32 handler uses logical units; IMM wants client pixels.
+inline void setWin32ImeData(ImGuiContext* context, ImGuiViewport* viewport, ImGuiPlatformImeData* data) {
+    HWND hwnd = (HWND)viewport->PlatformHandleRaw;
+    if (!hwnd || !data->WantVisible) return;
+    HIMC himc = ::ImmGetContext(hwnd);
+    if (!himc) return;
+    (void)context;
+    const ImVec2 framebufferScale = ImGui::GetIO().DisplayFramebufferScale;
+    const float scale = framebufferScale.x > 0.0f ? framebufferScale.x : 1.0f;
+    const LONG x = (LONG)(data->InputPos.x * scale);
+    const LONG y = (LONG)(data->InputPos.y * scale);
+    const LONG lineHeight = (LONG)(data->InputLineHeight * scale);
+    COMPOSITIONFORM composition = {};
+    composition.dwStyle = CFS_FORCE_POSITION;
+    composition.ptCurrentPos.x = x;
+    composition.ptCurrentPos.y = y;
+    ::ImmSetCompositionWindow(himc, &composition);
+    // Keep the candidate list off the line being edited.
+    CANDIDATEFORM candidate = {};
+    candidate.dwIndex = 0;
+    candidate.dwStyle = CFS_EXCLUDE;
+    candidate.ptCurrentPos.x = x;
+    candidate.ptCurrentPos.y = y;
+    candidate.rcArea.left = x;
+    candidate.rcArea.top = y;
+    candidate.rcArea.right = x + 1;
+    candidate.rcArea.bottom = y + lineHeight;
+    ::ImmSetCandidateWindow(himc, &candidate);
+    ::ImmReleaseContext(hwnd, himc);
+}
+} // namespace detail
+#endif
 
 void ImGuiManager::setup() { setup(0); }
 
@@ -193,6 +247,10 @@ bool ImGuiManager::begin() {
     attempts_.push_back(accepted);
     if (accepted) {
         synchronous_ = target.isFbo;
+#if defined(_WIN32)
+        // The IME handler runs at EndFrame and needs this window's HWND.
+        if (!target.isFbo) ImGui::GetMainViewport()->PlatformHandleRaw = (void*)detail::currentWindowHwnd();
+#endif
         beginFrame();
     }
     return accepted;
@@ -267,6 +325,10 @@ void ImGuiManager::initializeContext_(int initialVertices) {
     simguiCtx_ = simgui_tc_make_context(&desc);
     simgui_tc_set_context(simguiCtx_);
     imguiCtx_ = ImGui::GetCurrentContext();
+#if defined(_WIN32)
+    // An offscreen (Fbo) UI has no window of its own to place an IME at.
+    if (!offscreenOwner_) ImGui::GetPlatformIO().Platform_SetImeDataFn = &detail::setWin32ImeData;
+#endif
     setContextOwner(imguiCtx_, &tc::internal::currentWindowContext());
     initialized_ = true;
 }

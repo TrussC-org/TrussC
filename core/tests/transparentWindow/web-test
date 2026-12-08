@@ -1,1 +1,0 @@
-Browser canvas-alpha regression; run run.py against WGPU and GLES3 builds.

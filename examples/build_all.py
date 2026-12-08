@@ -1185,7 +1185,7 @@ def main():
     parser.add_argument('--addons', nargs='+', help="With --addon-tests-only: select addon names instead of the full suite")
     parser.add_argument('--include-daily', action='store_true', help="With --addon-tests-only or --core-tests-only: also run harnesses marked daily-only (the daily workflow passes this)")
     parser.add_argument('--core-tests-only', action='store_true', help="Build AND RUN every core/tests/*/ harness (console, non-zero exit fails). Daily-only harnesses are skipped unless --include-daily is given. No-op if none exist. With --web also, with --web-only instead: build the ones with a web-test marker for WebAssembly and run them under node.")
-    parser.add_argument('--shard', metavar='N/M', default='1/1', help="With --core-tests-only: run shard N of M (CI splits the core tests over M jobs). Shard 1 builds and runs the own-binary and unit tests; the combined tests, sorted by name, are dealt round-robin over shards 2..M (all in shard 1 when M is 1). Default 1/1: everything.")
+    parser.add_argument('--shard', metavar='N/M', default='1/1', help="With --core-tests-only: run shard N of M (CI splits the core tests over M jobs). Shard 1 builds and runs the unit tests; the own-binary tests, sorted by name, are dealt round-robin over all M shards, and the combined tests over shards 2..M (all in shard 1 when M is 1). Default 1/1: everything.")
     parser.add_argument('--verbose', action='store_true', help="Show the full output of every build and test (CI uses this). The default prints a dot line, diagnostics, FAIL lines and a summary; the full output is in build-logs/ either way.")
     args = parser.parse_args()
     global VERBOSE
@@ -1296,8 +1296,13 @@ def main():
             args.core_test_select = selected
             all_combined = [t for t in all_combined if os.path.basename(t) in selected]
             combined = [t for t in combined if os.path.basename(t) in selected]
+            # Each own-binary test is a full project build (about 100 s on
+            # Windows), so deal them over every shard instead of shard 1 alone.
+            own = [t for i, t in enumerate(sorted(own, key=os.path.basename))
+                   if 1 + i % shards == shard]
+            own.sort(key=lambda t: os.path.basename(t) == "hotReloadLifecycle")
             if shard != 1:
-                own, unit_tests, web_tests = [], [], []
+                unit_tests, web_tests = [], []
             Colors.print(f"Shard {shard}/{shards}: {len(all_combined)} combined, "
                          f"{len(own)} own-binary, {len(unit_tests)} unit test(s)", Colors.YELLOW)
         if all_combined:

@@ -132,8 +132,9 @@ jobs:
         preset: [macos, windows, linux]
         # The core tests are split over three jobs per OS (#806):
         # build_all.py --shard N/3. Shard 1 also builds AllFeaturesExample and
-        # runs the trusscli/tooling checks and the own-binary and unit tests;
-        # shards 2 and 3 build and run half of the combined tests each.
+        # runs the trusscli/tooling checks and the unit tests; shards 2 and 3
+        # build and run half of the combined tests each. The own-binary tests
+        # are dealt over all three shards.
         shard: [1, 2, 3]
         include:
           - preset: macos
