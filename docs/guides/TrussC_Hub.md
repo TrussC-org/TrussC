@@ -8,7 +8,7 @@ its memory and frame rate, its log, which code is heavy (the profiler) and how i
      the hubTour demo project; rerun it after UI changes instead of editing images by hand. -->
 
 <p align="center">
-  <img src="../images/hub/overview.png" width="720" alt="TrussC Hub: project on the left, a running app's profiler on the right">
+  <img src="../images/hub/overview.png" width="720" alt="TrussC Hub: a running app's health and console">
 </p>
 
 ## 1. Start the Hub
@@ -73,7 +73,7 @@ RUN switches to the Monitor screen. The button at the top right toggles between 
 
 The profiler measures how much time each part of your code takes, so you can find the heavy parts.
 
-Press **START**, use the app for a few seconds, and read the table. The range buttons (1 s / 5 s / 30 s)
+Press **START**, use the app for a few seconds, and read the table. **PAUSE** stops sampling; the app keeps running. The range buttons (1 s / 5 s / 30 s)
 choose how many recent seconds the numbers cover. Times are **milliseconds per frame**; **%** is the share
 of one CPU core, in every view, so a child never shows more than its parent.
 In Callstack and Nodes, right-click a column header to add **Parent %**, each row's share of the row it sits under.

@@ -1,5 +1,6 @@
 #include "TrussC.h"
 #include "Hub.h"
+#include "EmbeddedLicenses.h"
 #include "ProjectGenerator.h"
 #include "ProjectOps.h"
 #include "ProjectAddons.h"
@@ -4096,6 +4097,7 @@ static void printTopHelp() {
          << "  -p, --path <path>              Operate on a specific project path\n"
          << "      --tc-root <path>           Path to TrussC root directory\n"
          << "  -h, --help                     Show command-specific help\n"
+         << "      --licenses                 Print TrussC and bundled font license notices\n"
          << "  -v, --version                  Show version (trusscli + current TrussC)\n"
          << "\n"
          << "Examples:\n"
@@ -4257,6 +4259,17 @@ int main(int argc, char* argv[]) try {
     const string& first = args[0];
     if (first == "-h" || first == "--help" || first == "help") {
         printTopHelp();
+        return 0;
+    }
+    if (first == "--licenses") {
+        auto print = [](const embeddedLicenses::Notice& notice) {
+            cout.write(reinterpret_cast<const char*>(notice.data), notice.size);
+        };
+        print(embeddedLicenses::TrussC);
+        cout << "\n## Inter\n\n";
+        print(embeddedLicenses::Inter);
+        cout << "\n## JetBrains Mono\n\n";
+        print(embeddedLicenses::JetBrainsMono);
         return 0;
     }
     if (first == "-v" || first == "--version" || first == "version") {
