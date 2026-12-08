@@ -1294,6 +1294,8 @@ class HubApp : public App {
             if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + width <= rowRight) ImGui::SameLine();
         };
         ImGui::BeginDisabled(busy() || loadingProject());
+        // Same tight 6 px gap as the Edit / Open folder / Pack row.
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6, theme().shape.itemSpacing.y));
         if (button("project.new_short")) newProject();
         shortcutTooltip("new");
         nextControl(secondaryWidth("project.choose_short"));
@@ -1302,6 +1304,7 @@ class HubApp : public App {
         nextControl(secondaryWidth("project.duplicate"));
         if (button("project.duplicate")) duplicateProject();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) tooltip(text("project.duplicate_tip"));
+        ImGui::PopStyleVar();
         ImGui::EndDisabled();
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .8f);
         if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + ImGui::CalcTextSize(text("project.or_drop")).x <= rowRight) {
