@@ -81,6 +81,17 @@ libjpeg-turbo binaries should retain the applicable upstream notices.
 
 Updates must change the shader compiler commit and all five host binary hashes together, preserving the `metal_sim` and `wgsl` outputs used by TrussC.
 
+### TrussC Hub Fonts
+
+The Hub app (`tools/`) embeds these fonts in its binary. Apps built with TrussC do not include them. `trusscli --licenses` prints these notices.
+
+| Library | Version | Pinned / vendored in | Upstream | License | Author/Organization |
+|---------|---------|----------------------|----------|---------|---------------------|
+| **Inter** | 4.1 (font version 4.001; Regular and SemiBold, Latin subset) | `tools/gui2/fonts/` | https://github.com/rsms/inter | SIL Open Font License 1.1 | The Inter Project Authors |
+| **JetBrains Mono** | 2.304 (Regular and Medium, Latin subset) | `tools/gui2/fonts/` | https://github.com/JetBrains/JetBrainsMono | SIL Open Font License 1.1 | The JetBrains Mono Project Authors |
+
+The subsets keep Latin, punctuation and the symbols the Hub draws. Japanese and other scripts come from the OS font at run time.
+
 ### Addon Dependencies (Optional)
 
 These libraries are only included if you use the corresponding addon.
@@ -383,6 +394,14 @@ for the changes and upgrade procedure.
 ### curl License (libcurl)
 
 libcurl is under the curl License, an MIT-style license (Copyright (c) 1996-2026 Daniel Stenberg, and many contributors). Full text: [COPYING](https://github.com/curl/curl/blob/curl-8_23_0/COPYING).
+
+---
+
+### SIL Open Font License 1.1 (Inter, JetBrains Mono)
+
+The full licence texts, with each project's copyright notice, ship next to the fonts:
+- [Inter-LICENSE.txt](../tools/gui2/fonts/Inter-LICENSE.txt): Copyright (c) 2016 The Inter Project Authors.
+- [JetBrainsMono-OFL.txt](../tools/gui2/fonts/JetBrainsMono-OFL.txt): Copyright 2020 The JetBrains Mono Project Authors.
 
 ---
 

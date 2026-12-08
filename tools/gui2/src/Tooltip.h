@@ -20,8 +20,9 @@ using TipRow = std::vector<TipCell>;
 // Tooltips measure and draw with an explicit caption size, independent of whatever
 // font size the caller has pushed (a tooltip is its own window).
 inline float tipFontSize() { return ImGui::GetStyle().FontSizeBase * theme().shape.captionScale; }
+inline ImFont* tipFont() { return draftSans; }
 inline float tipTextWidth(const std::string& text) {
-    return ImGui::GetFont()->CalcTextSizeA(tipFontSize(), FLT_MAX, 0, text.c_str()).x;
+    return tipFont()->CalcTextSizeA(tipFontSize(), FLT_MAX, 0, text.c_str()).x;
 }
 // Room a swatch takes before its text: the square plus a gap.
 inline float tipSwatchWidth() { return tipFontSize() * .7f + 4; }
@@ -88,8 +89,8 @@ inline std::vector<std::string> wrapTooltip(const std::string& value, float maxW
 inline void tooltipFrame(const std::vector<TipRow>& rows, ImVec2 itemMin, ImVec2 itemMax) {
     if (rows.empty()) return;
     const auto& palette = theme().palette;
-    const ImVec4 fill = palette.light ? palette.cardBorder : palette.scrollbarGrab;
-    const ImVec4 ink = palette.light ? palette.textOnAccent : palette.text;
+    const ImVec4 fill = palette.text;
+    const ImVec4 ink = palette.window;
     const ImVec4 secondary = gui2::alpha(ink, palette.light ? .65f : .7f);
     const ImVec2 padding(8, 5);
     const float leading = 3;
@@ -108,7 +109,7 @@ inline void tooltipFrame(const std::vector<TipRow>& rows, ImVec2 itemMin, ImVec2
     if (y + size.y > viewport->Pos.y + viewport->Size.y - 8) y = itemMin.y - 6 - size.y;
     ImGui::SetNextWindowPos(ImVec2(x, y));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, padding);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, gui2::rowRounding);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, gui2::rowRounding());
     ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 0.0f);
     ImGui::PushStyleColor(ImGuiCol_PopupBg, fill);
     if (ImGui::BeginTooltip()) {
@@ -121,10 +122,10 @@ inline void tooltipFrame(const std::vector<TipRow>& rows, ImVec2 itemMin, ImVec2
                 if (cell.swatch) {
                     const float size = fontSize * .7f;
                     const float top = rowY + (fontSize - size) * .5f;
-                    draw->AddRectFilled(ImVec2(textX, top), ImVec2(textX + size, top + size), ImGui::GetColorU32(cell.color), 1.5f);
+                    draw->AddRectFilled(ImVec2(textX, top), ImVec2(textX + size, top + size), ImGui::GetColorU32(cell.color), corner(1.5f));
                     textX += tipSwatchWidth();
                 }
-                draw->AddText(ImGui::GetFont(), fontSize, ImVec2(textX, rowY), ImGui::GetColorU32(cell.secondary ? secondary : ink), cell.text.c_str());
+                draw->AddText(tipFont(), fontSize, ImVec2(textX, rowY), ImGui::GetColorU32(cell.secondary ? secondary : ink), cell.text.c_str());
             }
         }
         ImGui::Dummy(ImVec2(width, contentHeight));

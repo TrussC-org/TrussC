@@ -125,7 +125,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         }
     }
     // Right-aligned outlined pill, sized like the profiler's Reset.
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .9f);
+    pushMono(.9f, true);
     const float fitWidth = ImGui::CalcTextSize(text("structure.fit")).x + ImGui::GetStyle().FramePadding.x * 2 + 2;
     ImGui::PopFont();
     ImGui::SameLine((std::max)(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x - fitWidth));
@@ -518,9 +518,9 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             const auto b = position(rect.x + rect.w, rect.y + rect.h);
             const auto& palette = theme().palette;
             const float opacity = focus >= 0 ? .35f : 1.0f;
-            draw->AddRectFilled(a, b, ImGui::GetColorU32(palette.card), 8 * state.zoom);
-            if (depth == 0) draw->AddRectFilled(a, b, ImGui::GetColorU32(faded(palette.accent, .04f * opacity)), 8 * state.zoom);
-            draw->AddRect(a, b, ImGui::GetColorU32(faded(hoveredFrame == i ? palette.accent : palette.divider, opacity)), 8 * state.zoom);
+            draw->AddRectFilled(a, b, ImGui::GetColorU32(palette.card), corner(8) * state.zoom);
+            if (depth == 0) draw->AddRectFilled(a, b, ImGui::GetColorU32(faded(palette.accent, .04f * opacity)), corner(8) * state.zoom);
+            draw->AddRect(a, b, ImGui::GetColorU32(faded(hoveredFrame == i ? palette.accent : palette.divider, opacity)), corner(8) * state.zoom);
             titleLayers.SetCurrentChannel(draw, 1);
             const auto& owner = boxes[ownership.frames[i].owner];
             const std::string title = owner.name + text("structure.only") + std::to_string(ownership.frames[i].members.size()) + " " + text(ownership.frames[i].members.size() == 1 ? "structure.file" : "structure.files_count");
@@ -628,11 +628,11 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         const auto a = position(rect.x, rect.y);
         const auto b = position(rect.x + rect.w, rect.y + rect.h);
         const float opacity = liveAlpha * (focus >= 0 && !lit.count(i) ? .35f : 1.0f);
-        if (!box.framework) draw->AddRectFilled(a, b, ImGui::GetColorU32(faded(theme().palette.card, opacity)), 6 * state.zoom);
+        if (!box.framework) draw->AddRectFilled(a, b, ImGui::GetColorU32(faded(theme().palette.card, opacity)), corner(6) * state.zoom);
         if (box.ms && monitor->frameFps()) {
             const double pct = *box.ms * *monitor->frameFps() / 10;
             auto color = pct >= 25 ? theme().palette.failure : pct >= 10 ? theme().palette.warning : theme().palette.accent;
-            draw->AddRectFilled(a, b, ImGui::GetColorU32(faded(color, opacity * (pct >= 10 ? .35f : .15f))), 6 * state.zoom);
+            draw->AddRectFilled(a, b, ImGui::GetColorU32(faded(color, opacity * (pct >= 10 ? .35f : .15f))), corner(6) * state.zoom);
         }
         const ImU32 border = ImGui::GetColorU32(faded(box.framework ? theme().palette.cardBorder : theme().palette.accent, opacity));
         if (box.dashed) {
@@ -640,7 +640,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             dashedLine(draw, ImVec2(b.x, a.y), b, border);
             dashedLine(draw, b, ImVec2(a.x, b.y), border);
             dashedLine(draw, ImVec2(a.x, b.y), a, border);
-        } else draw->AddRect(a, b, border, 6 * state.zoom);
+        } else draw->AddRect(a, b, border, corner(6) * state.zoom);
         const float font = canvasFont(ImGui::GetFontSize() * state.zoom);
         const float y = a.y + (28 * state.zoom - font) * .5f;
         const bool textVisible = font >= kMinTextPx && onCanvas(ImVec2(a.x, y), ImVec2(b.x, y + font));
