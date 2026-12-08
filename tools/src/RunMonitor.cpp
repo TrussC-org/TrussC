@@ -471,7 +471,9 @@ void RunMonitor::poll() {
                     }
                     auto profile = parseProfile(response);
                     symbolizeProfile(profile, symbolizer_);
-                    if (action == "start" && response.is_object()) {
+                    // Read the tree on start, and also when attaching to a profiler someone else started
+                    // (trusscli profile only reads), retrying an empty tree every 5 s.
+                    if (response.is_object() && (action == "start" || (tree.empty() && now - lastTree >= std::chrono::seconds(5)))) {
                         tree = parseNodeTree(call("tc_get_node_tree", {{"depth", -1}}));
                         lastTree = now;
                     }
