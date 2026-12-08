@@ -6,6 +6,7 @@
 #include <cstdio>
 #define IME_CHECK(condition) do { if (!(condition)) { ++failures; std::fprintf(stderr, "FAIL: %s\n", #condition); } } while (false)
 #include <limits>
+#include "manual.h"
 
 using namespace tc;
 namespace {
@@ -101,7 +102,14 @@ void exerciseReentrantCancel(bool fromRaw) {
     IME_CHECK(rawSeen.size() == (fromRaw ? 1u : 2u));
 }
 }
-TC_CORE_TEST_MAIN() {
+TC_CORE_TEST_MAIN(int argc, char** argv) {
+    if (argc > 1 && std::string(argv[1]) == "--manual") {
+        for (int i = 2; i < argc; ++i) {
+            if (std::string(argv[i]) == "--pixel-perfect") imeManual::pixelPerfect = true;
+            if (std::string(argv[i]) == "--no-high-dpi") imeManual::highDpi = false;
+        }
+        return tc::runApp<imeManual::ManualApp>(imeManual::settings("IME A"));
+    }
     decode(); exerciseEvents(); exerciseReentrantCancel(false); exerciseReentrantCancel(true);
     return failures ? 1 : 0;
 }
