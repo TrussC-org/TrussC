@@ -1,12 +1,10 @@
 #pragma once
 #include <TrussC.h>
 #include <cstdio>
-#include "native_trace.h"
 
 namespace imeManual {
 using namespace tc;
 inline bool pixelPerfect = false, highDpi = true;
-inline bool traceNative = false;
 inline WindowSettings settings(const char* title) {
     return WindowSettings{}.setTitle(title).setSize(900, 420)
         .setPixelPerfect(pixelPerfect).setHighDpi(highDpi);
@@ -46,18 +44,9 @@ struct ManualApp : App {
     std::weak_ptr<App> peer;
     std::shared_ptr<Window> companion;
     EventListener compositionListener;
-    EventListener rawFocusListener;
-    NativeTrace nativeTrace;
     explicit ManualApp(bool first = true, std::weak_ptr<App> other = {}) : primary(first), peer(other) {}
     void setup() override {
         getWindow()->setQuitOnClose(false);
-        if (traceNative) nativeTrace.install(*getWindow(), primary ? "IME A" : "IME B");
-        if (traceNative) rawFocusListener = events().rawEvent.listen([this](const sapp_event& e) {
-            if (e.type != SAPP_EVENTTYPE_FOCUSED && e.type != SAPP_EVENTTYPE_UNFOCUSED) return;
-            std::printf("%s raw-focus=%d core_focus_before=%d\n", getWindow()->getTitle().c_str(),
-                e.type == SAPP_EVENTTYPE_FOCUSED, getWindow()->isFocused());
-            std::fflush(stdout);
-        });
         compositionListener = events().imeComposition.listen([this](ImeCompositionEventArgs& e) {
             composition = e;
             std::string line = getWindow()->getTitle() + " snapshot text=" + Json(utf8(e.text)).dump() +
@@ -85,11 +74,7 @@ struct ManualApp : App {
         getWindow()->setImeCaretRect(caret);
     }
     void mousePressed(Vec2 pos, int) override { anchor = pos; pinned = true; }
-    void update() override {
-        if (traceNative) nativeTrace.probe(*getWindow(), "before-caret");
-        placeCaret();
-        if (traceNative) nativeTrace.probe(*getWindow(), "after-caret");
-    }
+    void update() override { placeCaret(); }
     void keyPressed(int key) override {
         if (key == SAPP_KEYCODE_F1) {
             inlineMode = !inlineMode;
