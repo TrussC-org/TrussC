@@ -75883,7 +75883,7 @@ description.en = "Enables IME for this window; enabled by default."
 description.ja = "このウィンドウの IME を有効にする。既定は有効。"
 description.ko = "이 창의 IME를 켠다. 기본값은 켜짐."
 details.en = '''
-- IME is enabled by default. Each window keeps its own configuration; enabling retains the selected input source/mode. Disable and close cancel marked text; focus loss lets the OS commit it to this window through `charInput`. Ordinary character input remains available while IME is disabled. Call on the main thread.
+- IME is enabled by default. Each window keeps its own configuration; enabling retains the selected input source/mode. Disable and close cancel marked text; focus loss lets the OS commit it to this window through `charInput`. On Windows with System presentation, clicking another window of the same app while composing commits the marked text to the original window and does not move focus on that first click, the same as standard OS text fields; with Inline presentation the first click moves focus. Ordinary character input remains available while IME is disabled. Call on the main thread.
 - While IME is on, keys consumed by the IME do not reliably reach `keyPressed`. For an app driven by keyboard shortcuts, disable IME:
 ```cpp
 void tcApp::setup() { getWindow()->setImeEnabled(false); }
@@ -75899,7 +75899,7 @@ void tcApp::setup() { getWindow()->setImeEnabled(false); }
 There is no core IME implementation yet on the platforms marked above, and no reconversion or surrounding-text replacement API. Native presentation hints can vary by IME; verify the requested presentation with the target IME.
 '''
 details.ja = '''
-- 既定は有効です。設定はウィンドウごとに独立し、有効にしても入力ソースやモードは変更しません。無効化とクローズでは未確定文字をキャンセルします。フォーカス喪失時は OS の動作に従って確定し、このウィンドウの `charInput` に届きます。無効化中も通常の文字入力は続きます。メインスレッドで呼んでください。
+- 既定は有効です。設定はウィンドウごとに独立し、有効にしても入力ソースやモードは変更しません。無効化とクローズでは未確定文字をキャンセルします。フォーカス喪失時は OS の動作に従って確定し、このウィンドウの `charInput` に届きます。Windows の System 表示では、変換中に同じアプリの別のウィンドウをクリックすると、未確定文字は元のウィンドウに確定され、その 1 回目のクリックではフォーカスは移りません（OS の標準の入力欄と同じです）。Inline 表示では 1 回目のクリックでフォーカスが移ります。無効化中も通常の文字入力は続きます。メインスレッドで呼んでください。
 - IME が有効な間、IME が消費したキーは `keyPressed` に届かないことがあります。ショートカット中心のアプリでは IME を無効にしてください。
 ```cpp
 void tcApp::setup() { getWindow()->setImeEnabled(false); }
@@ -75915,7 +75915,7 @@ void tcApp::setup() { getWindow()->setImeEnabled(false); }
 上記で未実装とした環境には core IME 実装がなく、再変換や周辺テキスト置換の API もありません。表示指定の反映は IME によって異なるため、対象の IME で確認してください。
 '''
 details.ko = '''
-- 기본값은 켜짐입니다. 창마다 설정이 독립적이며 켜도 입력 소스나 모드는 바꾸지 않습니다. 끄거나 닫으면 미확정 문자를 취소합니다. 포커스를 잃으면 OS 동작에 따라 확정하여 이 창의 `charInput`으로 전달합니다. 꺼진 동안에도 일반 문자 입력은 유지됩니다. 메인 스레드에서 호출하세요.
+- 기본값은 켜짐입니다. 창마다 설정이 독립적이며 켜도 입력 소스나 모드는 바꾸지 않습니다. 끄거나 닫으면 미확정 문자를 취소합니다. 포커스를 잃으면 OS 동작에 따라 확정하여 이 창의 `charInput`으로 전달합니다. Windows의 System 표시에서는 조합 중에 같은 앱의 다른 창을 클릭하면 미확정 문자가 원래 창에 확정되고, 그 첫 번째 클릭에서는 포커스가 이동하지 않습니다(OS 표준 입력란과 같습니다). Inline 표시에서는 첫 번째 클릭에서 포커스가 이동합니다. 꺼진 동안에도 일반 문자 입력은 유지됩니다. 메인 스레드에서 호출하세요.
 - IME가 켜져 있으면 IME가 소비한 키가 `keyPressed`에 전달되지 않을 수 있습니다. 단축키 중심 앱에서는 IME를 끄세요.
 ```cpp
 void tcApp::setup() { getWindow()->setImeEnabled(false); }
