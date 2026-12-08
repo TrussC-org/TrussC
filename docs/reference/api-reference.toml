@@ -54218,9 +54218,12 @@ One call costs about 3–7 ms on desktop GPUs and about 15 ms on a Raspberry Pi 
 Native opaque windows return alpha 255 everywhere, with RGB matching the screen. Transparent macOS windows (`WindowSettings::setTransparent(true)`) return straight RGBA: RGB is un-premultiplied with rounding, and alpha 0 becomes `(0, 0, 0, 0)`. This applies to `grabScreen()`, screenshot files and MCP screenshots; Fbo readback is unchanged.
 
 ```cpp
-struct tcApp : tc::App {
-    void keyPressed(int key) override { if (key == 'S') tc::saveScreenshot("frame.png"); }
-};
+// tcApp.cpp
+void tcApp::keyPressed(int key) {
+    if (key == 'S') {
+        saveScreenshot("frame.png");
+    }
+}
 ```
 
 - Vulkan beta in v0.9 does not support this readback path; it intentionally fails with a warning. For capture work, clear the Vulkan override and rebuild with the platform's default backend (there is no runtime backend switch):
@@ -54267,9 +54270,12 @@ public:
 ネイティブの不透明ウィンドウでは、全ピクセルのアルファは255で、RGBは画面と一致します。macOSの透明ウィンドウ（`WindowSettings::setTransparent(true)`）ではストレートRGBAを返します。RGBは丸め付きでアンプリマルチプライし、アルファ0は `(0, 0, 0, 0)` になります。`grabScreen()`、スクリーンショットファイル、MCPのスクリーンショットに適用し、Fboの読み戻しは変更しません。
 
 ```cpp
-struct tcApp : tc::App {
-    void keyPressed(int key) override { if (key == 'S') tc::saveScreenshot("frame.png"); }
-};
+// tcApp.cpp
+void tcApp::keyPressed(int key) {
+    if (key == 'S') {
+        saveScreenshot("frame.png");
+    }
+}
 ```
 
 - v0.9 の Vulkan ベータ版はこの読み戻し経路に対応しておらず、警告を出して意図的に失敗します。キャプチャには Vulkan の指定を外し、プラットフォーム標準のバックエンドで再ビルドしてください（実行時にバックエンドを切り替える API はありません）。
@@ -54316,9 +54322,12 @@ public:
 네이티브 불투명 윈도우에서는 모든 픽셀의 알파가 255이며 RGB는 화면과 일치합니다. macOS 투명 윈도우(`WindowSettings::setTransparent(true)`)에서는 스트레이트 RGBA를 반환합니다. RGB는 반올림하여 언프리멀티플라이하며 알파 0은 `(0, 0, 0, 0)`이 됩니다. `grabScreen()`, 스크린샷 파일, MCP 스크린샷에 적용하며 Fbo 읽기는 변경하지 않습니다.
 
 ```cpp
-struct tcApp : tc::App {
-    void keyPressed(int key) override { if (key == 'S') tc::saveScreenshot("frame.png"); }
-};
+// tcApp.cpp
+void tcApp::keyPressed(int key) {
+    if (key == 'S') {
+        saveScreenshot("frame.png");
+    }
+}
 ```
 
 - v0.9의 Vulkan 베타는 이 읽기 경로를 지원하지 않으며 경고와 함께 의도적으로 실패합니다. 캡처 작업에는 Vulkan 지정을 해제하고 플랫폼 기본 백엔드로 다시 빌드합니다(실행 중 백엔드를 전환하는 API는 없습니다).
@@ -57648,9 +57657,12 @@ details.en = '''
 Native opaque windows return alpha 255 everywhere, with RGB matching the screen. Transparent macOS windows (`WindowSettings::setTransparent(true)`) return straight RGBA: RGB is un-premultiplied with rounding, and alpha 0 becomes `(0, 0, 0, 0)`. This applies to `grabScreen()`, screenshot files and MCP screenshots; Fbo readback is unchanged.
 
 ```cpp
-struct tcApp : tc::App {
-    void keyPressed(int key) override { if (key == 'S') tc::saveScreenshot("frame.png"); }
-};
+// tcApp.cpp
+void tcApp::keyPressed(int key) {
+    if (key == 'S') {
+        saveScreenshot("frame.png");
+    }
+}
 ```
 
 - Vulkan beta in v0.9 does not support this readback path; it intentionally fails with a warning. For capture work, clear the Vulkan override and rebuild with the platform's default backend (there is no runtime backend switch):
@@ -57677,9 +57689,12 @@ details.ja = '''
 ネイティブの不透明ウィンドウでは、全ピクセルのアルファは255で、RGBは画面と一致します。macOSの透明ウィンドウ（`WindowSettings::setTransparent(true)`）ではストレートRGBAを返します。RGBは丸め付きでアンプリマルチプライし、アルファ0は `(0, 0, 0, 0)` になります。`grabScreen()`、スクリーンショットファイル、MCPのスクリーンショットに適用し、Fboの読み戻しは変更しません。
 
 ```cpp
-struct tcApp : tc::App {
-    void keyPressed(int key) override { if (key == 'S') tc::saveScreenshot("frame.png"); }
-};
+// tcApp.cpp
+void tcApp::keyPressed(int key) {
+    if (key == 'S') {
+        saveScreenshot("frame.png");
+    }
+}
 ```
 
 - v0.9 の Vulkan ベータ版はこの読み戻し経路に対応しておらず、警告を出して意図的に失敗します。キャプチャには Vulkan の指定を外し、プラットフォーム標準のバックエンドで再ビルドしてください（実行時にバックエンドを切り替える API はありません）。
@@ -57706,9 +57721,12 @@ details.ko = '''
 네이티브 불투명 윈도우에서는 모든 픽셀의 알파가 255이며 RGB는 화면과 일치합니다. macOS 투명 윈도우(`WindowSettings::setTransparent(true)`)에서는 스트레이트 RGBA를 반환합니다. RGB는 반올림하여 언프리멀티플라이하며 알파 0은 `(0, 0, 0, 0)`이 됩니다. `grabScreen()`, 스크린샷 파일, MCP 스크린샷에 적용하며 Fbo 읽기는 변경하지 않습니다.
 
 ```cpp
-struct tcApp : tc::App {
-    void keyPressed(int key) override { if (key == 'S') tc::saveScreenshot("frame.png"); }
-};
+// tcApp.cpp
+void tcApp::keyPressed(int key) {
+    if (key == 'S') {
+        saveScreenshot("frame.png");
+    }
+}
 ```
 
 - v0.9의 Vulkan 베타는 이 읽기 경로를 지원하지 않으며 경고와 함께 의도적으로 실패합니다. 캡처 작업에는 Vulkan 지정을 해제하고 플랫폼 기본 백엔드로 다시 빌드합니다(실행 중 백엔드를 전환하는 API는 없습니다).

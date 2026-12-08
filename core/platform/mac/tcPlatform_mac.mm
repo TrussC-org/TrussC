@@ -449,7 +449,7 @@ bool captureWindow(Pixels& outPixels) {
     }
     // Read opacity only after successful capture, from its drawable's layer:
     // transparent and opaque secondary windows may coexist.
-    const bool transparent = !drawable.layer.opaque;
+    const bool transparent = drawable != nil && !drawable.layer.opaque;
     outPixels = std::move(result->pixels);
     internal::normalizeWindowCaptureAlpha(outPixels.getData(),
         outPixels.getTotalBytes() / 4, transparent);
