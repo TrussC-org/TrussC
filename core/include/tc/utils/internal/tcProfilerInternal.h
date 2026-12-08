@@ -56,9 +56,10 @@ struct ProfileCodeRange { uintptr_t begin, end; };
 void walkProfileStack(ProfileStack& stack, uintptr_t fp, uintptr_t begin, uintptr_t end,
     uintptr_t lr = 0, std::span<const ProfileCodeRange> executable = {}) noexcept;
 // No main scope/ambient reads. Unknown bounds retain only PC, marked truncated.
+// macOS requires caller-owned copy storage; other platforms ignore it.
 void captureProfileOtherContext(RawProfileSample& raw, uintptr_t pc, uintptr_t fp,
     uintptr_t lr, uintptr_t begin, uintptr_t end,
-    std::span<const ProfileCodeRange> executable) noexcept;
+    std::span<const ProfileCodeRange> executable, std::span<uint8_t> copy = {}) noexcept;
 #if defined(_WIN32) && defined(_MSC_VER) && defined(_M_X64) && !defined(_M_ARM64EC)
 // Counts actual NT system-query calls (including buffer growth retries).
 extern std::atomic<uint64_t> profileWindowsNtQueries;
@@ -144,6 +145,11 @@ struct ProfileMachImage {
 };
 // One-shot cold-lookup hook for deterministic sampler/store-lock tests.
 extern std::atomic<void(*)()> profileMachBeforeResolveForTest;
+// Optional benchmark observer, called for non-main samples after resume.
+extern std::atomic<void(*)(uint64_t, size_t, bool)> profileMachSampleForTest;
+inline constexpr size_t machProfileStackCopyBytes = 32 * 1024;
+// No locks or allocation: usable immediately after a failed resume.
+bool profileMachThreadGone(uint32_t port, int resumeError) noexcept;
 #endif
 
 // One-shot sampler discovery hook; runs outside suspend windows and the store lock.

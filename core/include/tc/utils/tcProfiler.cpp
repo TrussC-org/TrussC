@@ -26,6 +26,7 @@
 #if TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))
 #define TC_MACH_PROFILER 1
 #include <mach/mach.h>
+#include <mach/mach_vm.h>
 #include <mach/mach_error.h>
 #include <mach/thread_info.h>
 #include <mach/thread_status.h>
@@ -109,6 +110,7 @@ void profileImagesChanged() noexcept { profileImagesEpoch.fetch_add(1, std::memo
 uint64_t profileImageEpoch() noexcept { return profileImagesEpoch.load(std::memory_order_relaxed); }
 #if TC_MACH_PROFILER
 std::atomic<void(*)()> profileMachBeforeResolveForTest{nullptr};
+std::atomic<void(*)(uint64_t, size_t, bool)> profileMachSampleForTest{nullptr};
 #endif
 constinit std::atomic<const ProfileScope*> profileScopeSlot{nullptr};
 constinit ProfileScope profileAmbientScope{ProfileScope::Ambient{}};
@@ -152,16 +154,25 @@ uintptr_t stripProfileReturnAddress(uintptr_t address) noexcept {
 #endif
 }
 }
-void walkProfileStack(ProfileStack& stack, uintptr_t fp, uintptr_t begin, uintptr_t end,
-    uintptr_t lr, std::span<const ProfileCodeRange> executable) noexcept {
+// Frame pointers retain original addresses; only the address used to read a
+// frame is translated into the copy. Bounds always describe the readable prefix.
+void walkProfileStackImpl(ProfileStack& stack, uintptr_t fp, uintptr_t begin, uintptr_t end,
+    uintptr_t lr, std::span<const ProfileCodeRange> executable, const uint8_t* copy = nullptr) noexcept {
+    const auto readFrame = [=](uintptr_t address, uintptr_t (&frame)[2]) noexcept {
+        const auto* source = copy ? copy + (address - begin) : reinterpret_cast<const uint8_t*>(address);
+        std::memcpy(frame, source, sizeof(frame));
+    };
     lr = stripProfileReturnAddress(lr);
     if (lr && lr % 4 == 0 && std::any_of(executable.begin(), executable.end(),
             [=](const auto& range) { return lr >= range.begin && lr < range.end; })) {
         // Frameless arm64 leaves leave their caller in LR rather than [FP + 8].
         // Check bounds before touching the first frame, just like the walk.
         uintptr_t firstReturn = 0;
-        if (fp && profileStackContains(fp, 2 * sizeof(uintptr_t), begin, end))
-            firstReturn = stripProfileReturnAddress(reinterpret_cast<const uintptr_t*>(fp)[1]);
+        uintptr_t frame[2];
+        if (fp && profileStackContains(fp, sizeof(frame), begin, end)) {
+            readFrame(fp, frame);
+            firstReturn = stripProfileReturnAddress(frame[1]);
+        }
         if (lr != firstReturn) {
             if (stack.count == stack.addresses.size()) stack.truncated = true;
             else {
@@ -176,7 +187,8 @@ void walkProfileStack(ProfileStack& stack, uintptr_t fp, uintptr_t begin, uintpt
             !profileStackContains(fp, 2 * sizeof(uintptr_t), begin, end)) {
             stack.truncated = true; break;
         }
-        const auto* frame = reinterpret_cast<const uintptr_t*>(fp);
+        uintptr_t frame[2];
+        readFrame(fp, frame);
         const uintptr_t next = frame[0];
         const uintptr_t returnAddress = stripProfileReturnAddress(frame[1]);
         if (returnAddress) stack.addresses[stack.count++] = returnAddress;
@@ -186,12 +198,53 @@ void walkProfileStack(ProfileStack& stack, uintptr_t fp, uintptr_t begin, uintpt
     }
 }
 
+void walkProfileStack(ProfileStack& stack, uintptr_t fp, uintptr_t begin, uintptr_t end,
+    uintptr_t lr, std::span<const ProfileCodeRange> executable) noexcept {
+    walkProfileStackImpl(stack, fp, begin, end, lr, executable);
+}
+
+#if TC_MACH_PROFILER
+size_t copyProfileMachStack(uintptr_t fp, uintptr_t begin, uintptr_t end, std::span<uint8_t> copy) noexcept {
+    size_t copied = 0;
+    if (begin && begin < end && fp && profileStackContains(fp, 2 * sizeof(uintptr_t), begin, end) && !copy.empty()) {
+        const size_t bytes = std::min<size_t>(end - fp, copy.size());
+        mach_vm_size_t actual = 0;
+        // _pthread_terminate can unmap a suspended thread's stack. One
+        // protected read normally; failed bulk reads retry page by page to
+        // salvage only a contiguous readable prefix, never stale bytes.
+        if (mach_vm_read_overwrite(mach_task_self(), fp, bytes,
+                reinterpret_cast<mach_vm_address_t>(copy.data()), &actual) == KERN_SUCCESS && actual == bytes) {
+            copied = bytes;
+        } else {
+            while (copied < bytes) {
+                const size_t chunk = std::min<size_t>(bytes - copied,
+                    vm_page_size - (fp + copied) % vm_page_size);
+                actual = 0;
+                if (mach_vm_read_overwrite(mach_task_self(), fp + copied, chunk,
+                        reinterpret_cast<mach_vm_address_t>(copy.data() + copied), &actual) != KERN_SUCCESS ||
+                        actual != chunk) break;
+                copied += chunk;
+            }
+        }
+    }
+    return copied;
+}
+#endif
+
 void captureProfileOtherContext(RawProfileSample& raw, uintptr_t pc, uintptr_t fp,
     uintptr_t lr, uintptr_t begin, uintptr_t end,
-    std::span<const ProfileCodeRange> executable) noexcept {
+    std::span<const ProfileCodeRange> executable, std::span<uint8_t> copy) noexcept {
     if (pc) raw.addresses[raw.count++] = pc;
-    if (begin && begin < end) walkProfileStack(raw, fp, begin, end, lr, executable);
-    else raw.truncated = true;
+    if (begin && begin < end) {
+#if TC_MACH_PROFILER
+        const size_t copied = copyProfileMachStack(fp, begin, end, copy);
+        // Even when no bytes survive, retain PC/LR and flag an unreadable FP.
+        walkProfileStackImpl(raw, fp, fp, fp + copied, lr, executable, copy.data());
+#else
+        (void)copy;
+        walkProfileStackImpl(raw, fp, begin, end, lr, executable);
+#endif
+    } else raw.truncated = true;
     if (!raw.count) raw.dropped = true;
 }
 
@@ -797,7 +850,8 @@ struct ProfilerState {
     std::atomic<bool> running{false};
     double hz = 1000, window = 60, started = 0;
     std::atomic<double> stopped{0}; // Abnormal exits publish without taking the store lock.
-    std::atomic<const char*> deferredWarning{nullptr}; // Static reason only; failed resume cannot allocate.
+    std::atomic<const char*> deferredWarning{nullptr}; // Published after the numeric code; no allocation.
+    std::atomic<uint32_t> resumeError{0};
 #if TC_MACH_PROFILER
     thread_t target = MACH_PORT_NULL;
     uintptr_t stackBegin = 0, stackEnd = 0;
@@ -885,8 +939,19 @@ void flushProfileSamplerWarning(ProfilerState& state) {
     if (!isMainThread()) return;
 #endif
     // Before any store lock or join: failed-resume teardown may itself block.
-    if (const char* reason = state.deferredWarning.exchange(nullptr))
-        warnProfileSampler(reason);
+    if (const char* reason = state.deferredWarning.exchange(nullptr)) {
+        // The caller is outside the suspended window. Never format on the sampler
+        // after an unconfirmed resume: the target could still own libc locks.
+        char detail[256];
+        const auto error = state.resumeError.load();
+#if TC_MACH_PROFILER
+        std::snprintf(detail, sizeof(detail), "kern_return_t=%u (%s)", error,
+            mach_error_string(static_cast<kern_return_t>(error)));
+#else
+        std::snprintf(detail, sizeof(detail), "GetLastError=%u", error);
+#endif
+        warnProfileSampler(reason, detail);
+    }
 }
 
 #if TC_NATIVE_PROFILER
@@ -967,6 +1032,7 @@ struct MachProfileThread {
     thread_t port = MACH_PORT_NULL; // Borrowed from the owning task_threads result.
     uint64_t native = 0, incarnation = 0, id = 0;
     uintptr_t stackBegin = 0, stackEnd = 0;
+    bool gone = false; // Confirmed exited after a failed resume.
     std::pair<double, double> lastCpu{}; // Keep successful per-tick reads through exit.
 };
 struct MachProfileDiscovery {
@@ -1077,7 +1143,7 @@ bool machProfileThreadRunning(MachProfileThread& target) noexcept {
     int runState = 0;
     // Best effort: runnable/preemption and the state-change-before-suspend race
     // remain. Sleepers (and failed queries) are skipped, not dropped captures.
-    return readMachProfileCpu(target.port, target.lastCpu, &runState) && runState == TH_STATE_RUNNING;
+    return !target.gone && readMachProfileCpu(target.port, target.lastCpu, &runState) && runState == TH_STATE_RUNNING;
 }
 template<class Ranges> void collectProfileImageRanges(Ranges& state) {
     // Main before worker start, or sampler before suspension; never under store lock.
@@ -1111,8 +1177,13 @@ template<class Ranges> void collectProfileImageRanges(Ranges& state) {
         }
     }
 }
+struct MachProfileStackCopy {
+    std::array<uint8_t, internal::machProfileStackCopyBytes> bytes{};
+    uintptr_t fp = 0, lr = 0;
+    size_t copied = 0;
+};
 void captureSuspended(thread_t target, uintptr_t stackBegin, uintptr_t stackEnd, bool main,
-    internal::RawProfileSample& raw, const ProfileImageRanges& ranges) noexcept {
+    internal::RawProfileSample& raw, const ProfileImageRanges& ranges, MachProfileStackCopy& copy) noexcept {
     uintptr_t pc = 0, fp = 0, lr = 0;
 #if defined(__aarch64__)
     arm_thread_state64_t registers{};
@@ -1135,7 +1206,13 @@ void captureSuspended(thread_t target, uintptr_t stackBegin, uintptr_t stackEnd,
     fp = registers.__rbp;
 #endif
     if (main) captureProfileContext(raw, pc, fp, lr, stackBegin, stackEnd, ranges.executable);
-    else internal::captureProfileOtherContext(raw, pc, fp, lr, stackBegin, stackEnd, ranges.executable);
+    else {
+        if (pc) raw.addresses[raw.count++] = pc;
+        copy.fp = fp; copy.lr = lr;
+        copy.copied = internal::copyProfileMachStack(fp, stackBegin, stackEnd, copy.bytes);
+        if (!stackBegin || stackBegin >= stackEnd) raw.truncated = true;
+        if (!raw.count) raw.dropped = true;
+    }
 }
 internal::ProfileResolvedFunction resolveProfileFunction(uintptr_t lookup, internal::ProfileSymbols& cache, const ProfileImageRanges& state) {
     if (auto hook = internal::profileMachBeforeResolveForTest.exchange(nullptr)) hook();
@@ -1604,6 +1681,7 @@ struct WinProfileThread {
     HANDLE handle = nullptr;
     const NT_TIB* tib = nullptr;
     uint64_t native = 0, created = 0, incarnation = 0, id = 0;
+    bool gone = false;
     internal::profile_win::CycleCheck cycles;
     std::pair<double, double> lastCpu{}; // Latest successful tick read, published at discovery cadence.
     WinProfileThread() = default;
@@ -1615,6 +1693,7 @@ struct WinProfileThread {
         std::swap(handle, other.handle); std::swap(tib, other.tib);
         std::swap(native, other.native); std::swap(created, other.created);
         std::swap(incarnation, other.incarnation); std::swap(id, other.id);
+        std::swap(gone, other.gone);
         std::swap(cycles, other.cycles); std::swap(lastCpu, other.lastCpu);
     }
 };
@@ -1702,7 +1781,7 @@ void discoverWindowsProfileThreads(ProfilerState& state, WinProfileNt& nt,
     current.swap(next); // Close old/exited handles outside suspension and store lock.
 }
 bool windowsProfileThreadRunning(WinProfileThread& target, double secondsPerCycle) noexcept {
-    if (WaitForSingleObject(target.handle, 0) != WAIT_TIMEOUT) return false;
+    if (target.gone || WaitForSingleObject(target.handle, 0) != WAIT_TIMEOUT) return false;
     return target.cycles.running([&](uint64_t& value) noexcept {
         ULONG64 cycles = 0;
         if (!QueryThreadCycleTime(target.handle, &cycles)) return false;
@@ -1932,6 +2011,9 @@ void runProfileSampler(ProfilerState& state, const char*& stage) {
     uint64_t rangesEpoch = 0;
     MachProfileSamplerPort samplerPort;
     MachProfileDiscovery machThreads;
+    // Preallocated and faulted in before the first suspension. The measured
+    // 52-frame worker spans 14.25 KiB; 32 KiB leaves room for larger frames.
+    MachProfileStackCopy stackCopy;
     uint64_t nextIncarnation = 1;
     size_t rotation = 0;
     auto nextDiscovery = Clock::now();
@@ -2123,36 +2205,62 @@ void runProfileSampler(ProfilerState& state, const char*& stage) {
         if (thread_suspend(target) == KERN_SUCCESS) {
             // No locks, allocation, logging, ObjC or symbolization in this window.
             captureSuspended(target, other ? other->stackBegin : state.stackBegin,
-                other ? other->stackEnd : state.stackEnd, !other, raw, imageRanges);
-            if (thread_resume(target) != KERN_SUCCESS) {
+                other ? other->stackEnd : state.stackEnd, !other, raw, imageRanges, stackCopy);
+            const auto resumeError = thread_resume(target);
+            if (resumeError != KERN_SUCCESS && other && internal::profileMachThreadGone(target, resumeError)) {
+                // A dead thread cannot hold locks or remain suspended. Keep this
+                // tick's dropped sample, skip the stale target, refresh next tick.
+                raw = {};
+                raw.dropped = true;
+                other->gone = true;
+                nextDiscovery = Clock::time_point::min();
+            } else if (resumeError != KERN_SUCCESS) {
                 // Do not symbolize or take the store lock if resume failed:
                 // the target may still own allocator/loader/store locks.
                 // Local cache destruction still frees heap memory and can block
                 // on the suspended target, leaving stopProfiling() waiting to join.
+                state.resumeError.store(static_cast<uint32_t>(resumeError));
                 state.deferredWarning.store("macOS sampler stopped: could not resume a target thread");
                 markProfileSamplerStopped(state);
                 return;
             }
             const auto suspendEnd = Clock::now(); // Target has resumed.
-            resumed = true;
+            resumed = resumeError == KERN_SUCCESS;
             suspendNs = std::chrono::duration_cast<std::chrono::nanoseconds>(suspendEnd - suspendBegin).count();
+            if (other && resumed) {
+                if (!raw.dropped && !raw.truncated)
+                    internal::walkProfileStackImpl(raw, stackCopy.fp, stackCopy.fp,
+                        stackCopy.fp + stackCopy.copied, stackCopy.lr, imageRanges.executable, stackCopy.bytes.data());
+                if (auto hook = internal::profileMachSampleForTest.load()) hook(suspendNs, raw.count, raw.truncated);
+            }
         } else raw.dropped = true;
 #elif TC_WIN_PROFILER
         auto& capture = state.win;
         if (SuspendThread(target) != static_cast<DWORD>(-1)) {
             captureWindowsSuspended(capture, target, other ? other->tib : capture.tib, !other, raw);
-            if (ResumeThread(target) == static_cast<DWORD>(-1)) {
+            const auto resumeResult = ResumeThread(target);
+            const DWORD resumeError = resumeResult == static_cast<DWORD>(-1) ? GetLastError() : ERROR_SUCCESS;
+            // Thread handles stay valid after exit. A signaled object proves it
+            // cannot still be suspended, independently of the failure code.
+            if (resumeResult == static_cast<DWORD>(-1) && other &&
+                    WaitForSingleObject(target, 0) == WAIT_OBJECT_0) {
+                raw = {};
+                raw.dropped = true;
+                other->gone = true;
+                nextDiscovery = Clock::time_point::min();
+            } else if (resumeResult == static_cast<DWORD>(-1)) {
                 // The target may still own allocator/loader/store locks: no
                 // symbolization, store lock or logging here; DbgHelp cleanup is skipped.
                 // Local cache destruction still frees heap memory and can block
                 // on the suspended target, leaving stopProfiling() waiting to join.
                 capture.resumeFailed = true;
+                state.resumeError.store(resumeError);
                 state.deferredWarning.store("Windows sampler stopped: could not resume a target thread");
                 markProfileSamplerStopped(state);
                 return; // Skip the loop's final store-lock update as well.
             }
             const auto suspendEnd = Clock::now(); // Target has resumed.
-            resumed = true;
+            resumed = resumeResult != static_cast<DWORD>(-1);
             suspendNs = std::chrono::duration_cast<std::chrono::nanoseconds>(suspendEnd - suspendBegin).count();
             if (!raw.dropped && capture.copied)
                 internal::unwindProfileStackCopy(raw, &capture.context, capture.copy.data(), capture.copied, capture.rsp);
@@ -2279,6 +2387,28 @@ void sampleMainThread(ProfilerState& state) noexcept {
 } // namespace
 
 namespace internal {
+#if TC_MACH_PROFILER
+bool profileMachThreadGone(uint32_t port, int resumeError) noexcept {
+    const auto goneError = [](kern_return_t error) {
+        return error == KERN_TERMINATED || error == MACH_SEND_INVALID_DEST;
+    };
+    if (!goneError(resumeError) && resumeError != KERN_INVALID_ARGUMENT) return false;
+    thread_basic_info_data_t info{};
+    mach_msg_type_number_t count = THREAD_BASIC_INFO_COUNT;
+    const auto error = thread_info(port, THREAD_BASIC_INFO, reinterpret_cast<thread_info_t>(&info), &count);
+    if (goneError(error)) return true;
+    // This is a retained, previously suspended thread right, so its name
+    // cannot be reused for another object. With the valid BASIC_INFO flavor
+    // and count above, XNU returns INVALID_ARGUMENT only when it cannot convert
+    // the port to a thread (thread_info / thread_info_internal in XNU).
+    // Observed on macOS 26: even after pthread_join, the defunct port can still
+    // report SEND rather than DEAD_NAME. Requiring DEAD_NAME loses this race.
+    mach_port_type_t type = 0;
+    return error == KERN_INVALID_ARGUMENT &&
+        mach_port_type(mach_task_self(), port, &type) == KERN_SUCCESS &&
+        (type & (MACH_PORT_TYPE_SEND | MACH_PORT_TYPE_DEAD_NAME));
+}
+#endif
 #if TC_LINUX_PROFILER
 bool profileLinuxThreadRunning(int fd) noexcept { return linuxProfileThreadRunning(fd); }
 void ProfileLinuxCpuClock::bind(int tid) noexcept {
