@@ -345,7 +345,7 @@ bool captionTextButton(const char* id, float rightInset) {
     return clicked;
 }
 bool headerButton(const char* id, bool primary = false, float rightInset = 0, bool captionBand = false) {
-    if (captionBand && !primary) return captionTextButton(id, rightInset);
+    if (captionBand) return captionTextButton(id, rightInset);  // + Add and Done alike
     const float rowHeight = gui2::headerRowHeight();
     gui2::pushMono(.9f, true);
     const float labelHeight = ImGui::GetTextLineHeight();
@@ -1678,12 +1678,11 @@ class HubApp : public App {
                 const float gripAngle = 225.0f * rad, jawAngle = (225.0f - 25.0f) * rad;
                 const ImVec2 grip(std::cos(gripAngle), std::sin(gripAngle));
                 const ImVec2 jaw(std::cos(jawAngle), std::sin(jawAngle));
-                // As an outline the head needs more weight than the filled glyph had: larger, with a wider jaw.
-                const float headR = size * .24f, gripHalf = size * .065f, slotHalf = headR * .36f;
-                const ImVec2 head(center.x + grip.x * size * .14f, center.y + grip.y * size * .14f);
-                const ImVec2 tail(center.x - grip.x * size * .33f, center.y - grip.y * size * .33f);
-                // The jaw is a deep U: straight walls from the rim to just past the head's centre.
-                const ImVec2 jawIn(head.x - jaw.x * headR * .2f, head.y - jaw.y * headR * .2f);
+                // Same proportions as the filled glyph, so the outline keeps its silhouette.
+                const float headR = size * .2f, gripHalf = size * .08f, slotHalf = headR * .45f;
+                const ImVec2 head(center.x + grip.x * size * .17f, center.y + grip.y * size * .17f);
+                const ImVec2 tail(center.x - grip.x * size * .32f, center.y - grip.y * size * .32f);
+                const ImVec2 jawIn(head.x + jaw.x * headR * .1f, head.y + jaw.y * headR * .1f);
                 const float handleAngle = gripAngle - 180.0f * rad;  // 45 degrees: keeps the arcs below increasing
                 const float gripSpread = std::asin(gripHalf / headR), slotSpread = std::asin(slotHalf / headR);
                 const auto at = [](ImVec2 c, float r, float a) { return ImVec2(c.x + std::cos(a) * r, c.y + std::sin(a) * r); };
