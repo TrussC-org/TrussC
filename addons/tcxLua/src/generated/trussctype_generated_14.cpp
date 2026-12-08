@@ -256,6 +256,10 @@ void tcxLuaGenShard_14(const std::shared_ptr<sol::state>& lua) {
         t["cancel"] = &trussc::DeviceLostEventArgs::cancel;
         t["reason"] = &trussc::DeviceLostEventArgs::reason;
     }
+    {
+        sol::usertype<trussc::BackPressedEventArgs> t = lua->new_usertype<trussc::BackPressedEventArgs>("BackPressedEventArgs");
+        t["cancel"] = &trussc::BackPressedEventArgs::cancel;
+    }
 }
 #ifdef _MSC_VER
 #pragma warning(pop)

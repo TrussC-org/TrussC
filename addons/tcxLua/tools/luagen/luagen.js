@@ -34,6 +34,7 @@ const PRIM = new Set([
 // An arg is bindable unless it's a raw pointer, a C array, or a non-const
 // reference to a primitive (a real out-param). (shared_ptr<T> isn't isPointer.)
 function argBindable(a) {
+    if (/\bstd::span\s*</.test(a.type)) return false; // non-owning C++ buffers have no Lua representation
     if (a.isArray) return false;
     if (a.isPointer) return false;
     // An rvalue ref is a move-in param. Lua has no move semantics, and sol2

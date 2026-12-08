@@ -24,6 +24,9 @@
 //   sound.setLoop(true);
 // =============================================================================
 
+#include <span>
+#include <ranges>
+#include <type_traits>
 #include <string>
 #include <vector>
 #include <memory>
@@ -201,9 +204,32 @@ public:
 
     // Memory-based decoders. Format must be known (no extension to sniff).
     LoadResult loadWavFromMemory(const void* data, size_t dataSize);
+
+    TC_LUA_SKIP LoadResult loadWavFromMemory(std::span<const uint8_t> data) { return loadWavFromMemory(data.data(), data.size_bytes()); }
+
+    template<std::ranges::contiguous_range R> requires (std::ranges::sized_range<R> && std::is_same_v<std::ranges::range_value_t<R>, uint8_t>)
+    TC_LUA_SKIP LoadResult loadWavFromMemory(R&& data) { return loadWavFromMemory(std::span<const uint8_t>(data)); }
+
     LoadResult loadMp3FromMemory(const void* data, size_t dataSize);
+
+    TC_LUA_SKIP LoadResult loadMp3FromMemory(std::span<const uint8_t> data) { return loadMp3FromMemory(data.data(), data.size_bytes()); }
+
+    template<std::ranges::contiguous_range R> requires (std::ranges::sized_range<R> && std::is_same_v<std::ranges::range_value_t<R>, uint8_t>)
+    TC_LUA_SKIP LoadResult loadMp3FromMemory(R&& data) { return loadMp3FromMemory(std::span<const uint8_t>(data)); }
+
     LoadResult loadFlacFromMemory(const void* data, size_t dataSize);
+
+    TC_LUA_SKIP LoadResult loadFlacFromMemory(std::span<const uint8_t> data) { return loadFlacFromMemory(data.data(), data.size_bytes()); }
+
+    template<std::ranges::contiguous_range R> requires (std::ranges::sized_range<R> && std::is_same_v<std::ranges::range_value_t<R>, uint8_t>)
+    TC_LUA_SKIP LoadResult loadFlacFromMemory(R&& data) { return loadFlacFromMemory(std::span<const uint8_t>(data)); }
+
     LoadResult loadOggFromMemory(const void* data, size_t dataSize);
+
+    TC_LUA_SKIP LoadResult loadOggFromMemory(std::span<const uint8_t> data) { return loadOggFromMemory(data.data(), data.size_bytes()); }
+
+    template<std::ranges::contiguous_range R> requires (std::ranges::sized_range<R> && std::is_same_v<std::ranges::range_value_t<R>, uint8_t>)
+    TC_LUA_SKIP LoadResult loadOggFromMemory(R&& data) { return loadOggFromMemory(std::span<const uint8_t>(data)); }
 
     // Load AAC/M4A file (platform-specific implementation)
     // Fails on unsupported platforms
@@ -212,6 +238,11 @@ public:
     // Load AAC data from memory (platform-specific implementation)
     // Fails on unsupported platforms
     TC_PLATFORMS("macos,windows,linux,ios") LoadResult loadAacFromMemory(const void* data, size_t dataSize);
+
+    TC_LUA_SKIP TC_PLATFORMS("macos,windows,linux,ios") LoadResult loadAacFromMemory(std::span<const uint8_t> data) { return loadAacFromMemory(data.data(), data.size_bytes()); }
+
+    template<std::ranges::contiguous_range R> requires (std::ranges::sized_range<R> && std::is_same_v<std::ranges::range_value_t<R>, uint8_t>)
+    TC_LUA_SKIP TC_PLATFORMS("macos,windows,linux,ios") LoadResult loadAacFromMemory(R&& data) { return loadAacFromMemory(std::span<const uint8_t>(data)); }
 
     // -------------------------------------------------------------------------
     // ADTS header utilities (for raw AAC from MOV containers)
@@ -326,6 +357,10 @@ public:
 
         return LoadResult::success();
     }
+
+    // Exclude C arrays so legacy pointer calls keep their byte-count argument.
+    template<std::ranges::contiguous_range R> requires (std::ranges::sized_range<R> && std::is_same_v<std::ranges::range_value_t<R>, uint8_t> && !std::is_array_v<std::remove_reference_t<R>>)
+    TC_LUA_SKIP LoadResult loadPcmFromMemory(R&& data, int numChannels, int rate, int bitsPerSample = 16, bool bigEndian = false) { auto bytes = std::span<const uint8_t>(data); return loadPcmFromMemory(bytes.data(), bytes.size_bytes(), numChannels, rate, bitsPerSample, bigEndian); }
 
     float getDuration() const override {
         if (sampleRate == 0) return 0;
@@ -1238,6 +1273,11 @@ public:
     // stopped. Reuses the last successful copy if concurrent writes prevent a snapshot.
     size_t getAnalysisBuffer(float* outBuffer, size_t numSamples);
 
+    TC_LUA_SKIP size_t getAnalysisBuffer(std::span<float> destination) { return getAnalysisBuffer(destination.data(), destination.size()); }
+
+    template<std::ranges::contiguous_range R> requires (std::ranges::sized_range<R> && std::is_same_v<std::ranges::range_value_t<R>, float> && !std::is_const_v<std::remove_reference_t<std::ranges::range_reference_t<R>>>)
+    TC_LUA_SKIP size_t getAnalysisBuffer(R&& destination) { return getAnalysisBuffer(std::span<float>(destination)); }
+
     // Add new playback instance. Accepts any SoundSource — eager
     // SoundBuffer or streaming SoundStream. For streams, also allocates a
     // StreamInstance (decoder + ring buffer) and registers it with the
@@ -2041,6 +2081,11 @@ inline size_t getAudioAnalysisBuffer(float* outBuffer, size_t numSamples) {
     return AudioEngine::getInstance().getAnalysisBuffer(outBuffer, numSamples);
 }
 
+TC_LUA_SKIP inline size_t getAudioAnalysisBuffer(std::span<float> destination) { return getAudioAnalysisBuffer(destination.data(), destination.size()); }
+
+template<std::ranges::contiguous_range R> requires (std::ranges::sized_range<R> && std::is_same_v<std::ranges::range_value_t<R>, float> && !std::is_const_v<std::remove_reference_t<std::ranges::range_reference_t<R>>>)
+TC_LUA_SKIP inline size_t getAudioAnalysisBuffer(R&& destination) { return getAudioAnalysisBuffer(std::span<float>(destination)); }
+
 // ---------------------------------------------------------------------------
 // Microphone Input (miniaudio-based)
 // ---------------------------------------------------------------------------
@@ -2111,6 +2156,11 @@ public:
     // Returns: Actual number of samples retrieved
     size_t getBuffer(float* outBuffer, size_t numSamples);
 
+    TC_LUA_SKIP size_t getBuffer(std::span<float> destination) { return getBuffer(destination.data(), destination.size()); }
+
+    template<std::ranges::contiguous_range R> requires (std::ranges::sized_range<R> && std::is_same_v<std::ranges::range_value_t<R>, float> && !std::is_const_v<std::remove_reference_t<std::ranges::range_reference_t<R>>>)
+    TC_LUA_SKIP size_t getBuffer(R&& destination) { return getBuffer(std::span<float>(destination)); }
+
     // State
     bool isRunning() const;
     int getSampleRate() const { return sampleRate_; }
@@ -2145,6 +2195,11 @@ MicInput& getMicInput();
 inline size_t getMicAnalysisBuffer(float* outBuffer, size_t numSamples) {
     return getMicInput().getBuffer(outBuffer, numSamples);
 }
+
+TC_LUA_SKIP inline size_t getMicAnalysisBuffer(std::span<float> destination) { return getMicAnalysisBuffer(destination.data(), destination.size()); }
+
+template<std::ranges::contiguous_range R> requires (std::ranges::sized_range<R> && std::is_same_v<std::ranges::range_value_t<R>, float> && !std::is_const_v<std::remove_reference_t<std::ranges::range_reference_t<R>>>)
+TC_LUA_SKIP inline size_t getMicAnalysisBuffer(R&& destination) { return getMicAnalysisBuffer(std::span<float>(destination)); }
 
 namespace internal {
 class SoundStreamAccess {

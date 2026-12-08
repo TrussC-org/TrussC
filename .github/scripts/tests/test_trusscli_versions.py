@@ -107,7 +107,8 @@ class VersionTests(unittest.TestCase):
 
     def advance(self):
         marker = self.source / "revision"
-        marker.write_text(marker.read_text(encoding="utf-8") + "next\n" if marker.exists() else "next\n", encoding="utf-8")
+        marker.write_text(marker.read_text(encoding="utf-8") + "next\n" if marker.exists() else "next\n", encoding="utf-8",
+                          newline="\n")
         self.git("-C", self.source, "add", ".")
         self.git("-C", self.source, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
                  "commit", "-m", "advance")
