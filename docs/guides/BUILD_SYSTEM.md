@@ -670,7 +670,7 @@ int main() {
     return TC_RUN_APP(tcApp, settings);
 }
 ```
-`TC_RUN_APP` is a drop-in replacement for `tc::runApp<>()` that adds support for [hot reload](#7-hot-reload-development). In normal builds it behaves identically to `runApp<>()` with zero overhead.
+`TC_RUN_APP` is a drop-in replacement for `tc::runApp<>()` that adds support for [hot reload](#8-hot-reload-development). In normal builds it behaves identically to `runApp<>()` with zero overhead.
 
 > **Migration note:** If your project uses the older `tc::runApp<tcApp>(settings)` syntax, replace it with `TC_RUN_APP(tcApp, settings)`. Both work, but `TC_RUN_APP` enables hot reload when you opt in later.
 
@@ -1053,40 +1053,6 @@ cmake --build --preset macos --parallel
 
 ## 6. Project-Local CMake Config (`local.cmake`)
 
-Core is built independently and shared at
-`${TRUSSC_DIR}/build-core/<platform>-<backend>-<generator>/<config>` (for example,
-`linux-glcore-ninja/RelWithDebInfo`). Android adds its ABI after the platform;
-multi-config generators use one tree without the final config directory.
-The app's settings are forwarded to core; if they differ from last time, core
-rebuilds incrementally. Identical settings reuse the entry across apps; hot reload
-on/off uses that same entry. Different flags or compilers can rebuild an entry
-in place. Generator platform/toolset changes may require deleting that entry
-with builds stopped. No compiler/version fingerprint is maintained.
-
-Core shaders and objects live in the entry. The runner serializes core configure
-and build with a lock per root (including its configurations). Use the runner
-request in the app build's `tc_core/request.cmake` for manual core builds, rather
-than building the shared tree directly. Avoid concurrent app builds while editing
-core. App linking runs after the lock is released and reads the shared archive.
-`trusscli` carries its resolved job count into the nested build. Manual Make
-builds pass their numeric `-j` budget through `MAKEFLAGS`; for manual Ninja or
-IDE builds, set `CMAKE_BUILD_PARALLEL_LEVEL=N` to carry a budget into custom
-commands as well as the outer build.
-
-Existing `core/build-<platform>` folders are left untouched and unused. With all
-builds stopped, they may be deleted manually after the first successful new build.
-For a one-time migration check, keep an old folder, build two apps through the new
-path, and verify the old folder's timestamps are unchanged before deleting it.
-`TrussC` is now an imported target: core implementation changes belong in an
-explicit `${TRUSSC_CORE_DIR}/core-local.cmake` hook, with `TRUSSC_CORE_DIR` set before
-`trussc_app()`. Alternatively, a project-root `core-local.cmake.in` is configured
-with `@ONLY` into an isolated `${CMAKE_CURRENT_BINARY_DIR}/test-core/core-local.cmake`;
-this survives `trusscli update` regenerating `CMakeLists.txt`. Use
-`@CMAKE_CURRENT_SOURCE_DIR@` for paths to project sources in that template.
-App `local.cmake` continues to run afterward. Core-local directory
-and cache variables are unavailable to apps; `TC_ROOT` and normalized platform /
-backend variables remain available. IDEs have a `TrussC_sources` browsing target;
-core build settings are in its independent project.
 
 For project-specific build settings that don't belong in a shared addon, you can create a `local.cmake` file in your project root. It is automatically included by `trussc_app()` after addons are applied.
 
@@ -1132,7 +1098,170 @@ On macOS and iOS the app's bundle identifier defaults to `com.trussc.<project na
 
 ---
 
-## 7. Hot Reload (Development)
+## 7. Shared core build (`core/build-core`)
+
+TrussC itself (the "core") is compiled once on your machine and shared by your
+apps that use the same TrussC installation and build configuration. The first
+build of a new configuration compiles the core and can take a few minutes.
+Later apps reuse it when their core settings match. Both `trusscli` and IDE
+builds do this automatically. Hot reload on or off uses the same core.
+
+The compiled library, object files, and generated shader headers live inside
+your TrussC folder:
+
+```text
+TrussC/core/build-core/<platform>-<backend>-<generator>/<configuration>/
+  linux-glcore-unix-makefiles/RelWithDebInfo/
+  macos-metal-xcode/                (one folder for all Xcode configurations)
+```
+
+The generator is the CMake build tool, such as Make or Xcode. Visual Studio
+also keeps all configurations in one folder. Android folder names include the
+CPU architecture (ABI), such as `android-arm64-v8a`.
+
+You can delete `TrussC/core/build-core` or any of its build subfolders while no
+build is running; the next build recreates it on demand. Stop all builds first:
+
+```bash
+rm -rf TrussC/core/build-core       # macOS / Linux
+```
+
+```bat
+rmdir /s /q TrussC\core\build-core
+```
+
+Old `TrussC/core/build-linux`, `build-macos`, `build-windows`, and `build-web`
+folders are unused. With builds stopped, delete them to free space:
+
+```bash
+rm -rf TrussC/core/build-linux TrussC/core/build-macos TrussC/core/build-web
+```
+
+```bat
+rmdir /s /q TrussC\core\build-windows
+```
+
+### Two builds at once
+
+Only one build can configure or compile a shared core at a time. A second
+build prints a message and waits for the first to finish:
+
+```text
+[TrussC core] Waiting for .../core.lock; another build is using the shared TrussC core
+```
+
+The lock is released automatically when the other build ends. After a
+10-minute wait, the waiting build stops. Wait for the other build to finish
+(or stop it), then build again. A leftover unlocked `core.lock` file is harmless.
+
+### After changing the compiler
+
+TrussC does not automatically detect compiler version changes. If an update
+causes link errors or unexpected behavior, stop all builds and delete the
+shared core once, then build again:
+
+```bash
+rm -rf TrussC/core/build-core
+trusscli build -p path/to/myApp
+```
+
+Changing a Visual Studio platform or toolset (`-A` or `-T`) can also require
+removing its core folder. With builds stopped, for example:
+
+```bat
+rmdir /s /q TrussC\core\build-core\windows-d3d11-visual-studio-17-2022
+```
+
+### Building without trusscli
+
+`trusscli build` passes its job count to the core. Make builds also pass a
+numeric `-j` job count. A bare Make `-j` uses `CMAKE_BUILD_PARALLEL_LEVEL`
+when set, or the machine's logical CPU count otherwise. For manual Ninja or IDE
+builds, set `CMAKE_BUILD_PARALLEL_LEVEL` so the core receives the same limit:
+
+```bash
+CMAKE_BUILD_PARALLEL_LEVEL=8 cmake --build build-linux --parallel 8
+```
+
+```bat
+set "CMAKE_BUILD_PARALLEL_LEVEL=8" && cmake --build build-windows --parallel 8
+```
+
+### Different settings per app
+
+Apps share a core folder when their platform, graphics backend, generator,
+and configuration match. The core uses the compiler, flags, and options of
+the app that last built it. A different setting prints a message and rebuilds
+the affected core files. Switching between apps with different settings can
+rebuild those files each time.
+
+For a private core that survives `trusscli update`, create a file named
+`core-local.cmake.in` in the project root. A comment is enough:
+
+```cmake
+# Build this project's core separately from other apps.
+```
+
+This puts the core in the app's build folder under `test-core`, instead of
+`TrussC/core/build-core`. It is rebuilt on demand if that folder is deleted
+with builds stopped:
+
+```bash
+rm -rf path/to/myApp/build-linux/test-core
+```
+
+For a custom location, a manual configure can seed `TRUSSC_CORE_DIR` in the
+CMake cache before `trussc_app()` runs. For example, from a Linux project:
+
+```bash
+cmake --preset linux -DTRUSSC_CORE_DIR=/absolute/path/to/myApp-core
+trusscli build
+```
+
+The setting lasts until the app's build folder is removed. `trusscli update`
+removes that folder, so run the configure command again after an update.
+`local.cmake` runs too late to choose the core folder. An environment variable
+named `TRUSSC_CORE_DIR` is not read, and edits to the generated
+`CMakePresets.json` are overwritten. Use `core-local.cmake.in` for persistent
+project isolation.
+
+### For TrussC contributors
+
+`TrussC` is an imported library target: it refers to a library built by a
+separate CMake project. To change core implementation settings for one app,
+use its `core-local.cmake.in`. The template runs inside the core project;
+`@CMAKE_CURRENT_SOURCE_DIR@` expands to the app's source folder:
+
+```cmake
+# core-local.cmake.in in the app's root
+target_compile_definitions(TrussC PRIVATE MY_CORE_CHECK=1)
+target_sources(TrussC PRIVATE "@CMAKE_CURRENT_SOURCE_DIR@/core-check.cpp")
+```
+
+An explicitly selected `TRUSSC_CORE_DIR` can instead contain a
+`core-local.cmake` file. Core-local variables stay inside the core project;
+app-specific settings still belong in the app's `local.cmake`. The IDE's
+`TrussC_sources` target is for browsing core sources; core compilation settings
+belong to the separate core project.
+
+For a manual core build, use the app's generated request so the build takes
+the same lock. From the app's root, for example:
+
+```bash
+cmake -Drequest="$PWD/build-linux/tc_core/request.cmake" -Dmode=build -Dconfig=RelWithDebInfo -P /path/to/TrussC/core/cmake/tc_build_core.cmake
+```
+
+While editing core sources or settings, finish each app build before starting
+another. The lock ends before app compilation and linking, which still read
+the shared library. For example, run builds sequentially:
+
+```bash
+trusscli build -p path/to/appA && trusscli build -p path/to/appB
+```
+
+---
+
+## 8. Hot Reload (Development)
 
 Edit C++ code and see changes reflected in a running app within seconds — no restart needed.
 

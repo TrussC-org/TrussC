@@ -62,8 +62,8 @@ file(APPEND "${{CMAKE_BINARY_DIR}}/configure-calls" "configure\\n")
         return result.stdout
 
     def configure(self, app, generator='Unix Makefiles', config='RelWithDebInfo', *settings):
-        self.command('cmake', '-S', app, '-B', app / 'build', '-G', generator,
-                     f'-DCMAKE_BUILD_TYPE={config}', *settings)
+        self.configure_output = self.command('cmake', '-S', app, '-B', app / 'build', '-G', generator,
+                                             f'-DCMAKE_BUILD_TYPE={config}', *settings)
         platform = 'macos' if sys.platform == 'darwin' else 'windows' if sys.platform == 'win32' else 'linux'
         backend = 'metal' if platform == 'macos' else 'd3d11' if platform == 'windows' else 'glcore'
         root = self.core / f'build-core/{platform}-{backend}-{generator.lower().replace(" ", "-")}'
@@ -141,11 +141,21 @@ file(APPEND "${{CMAKE_BINARY_DIR}}/configure-calls" "configure\\n")
     def test_settings_restored_on_build_and_default_off(self):
         first, second = self.apps
         entry = self.configure(first, 'Unix Makefiles', 'RelWithDebInfo', '-DTRUSSC_MCP_DEV=ON')
-        self.build(first)
+        # Exact output lines protect NOTICE visibility: STATUS adds a leading "-- ".
+        self.assertIn('[TrussC core] Building the shared TrussC core for the first time '
+                      '(once per machine and configuration)...', self.configure_output.splitlines())
+        changed = (f"[TrussC core] This app's core settings differ from the last build "
+                   f"(compiler, flags or options); reconfiguring {entry}. Affected core files rebuild. "
+                   "To keep a private core per app, see BUILD_SYSTEM.md > Shared core build > "
+                   "Different settings per app.")
+        self.assertNotIn("This app's core settings differ", self.configure_output)
+        self.assertNotIn('for the first time', self.build(first))
         self.configure(second)
+        self.assertIn(changed, self.configure_output.splitlines())
         self.build(second)
         for app, expected in ((first, 43), (second, 42), (first, 43)):
-            self.build(app)
+            self.assertIn(changed, self.build(app).splitlines())
+            self.assertNotIn("This app's core settings differ", self.build(app))
             exe = app / 'bin' / app.name
             if sys.platform == 'darwin':
                 exe = app / 'bin' / f'{app.name}.app/Contents/MacOS' / app.name
@@ -233,7 +243,7 @@ file(APPEND "${{CMAKE_BINARY_DIR}}/configure-calls" "configure\\n")
         app = self.apps[0]
         hook = 'target_compile_definitions(TrussC PRIVATE PRIVATE_HOOK)\n'
         (app / 'core-local.cmake.in').write_text(hook)
-        self.command(ROOT / 'tools/bin/trusscli', 'update', '-p', app,
+        self.command(os.environ.get('TRUSSCLI', ROOT / 'tools/bin/trusscli'), 'update', '-p', app,
                      '--tc-root', ROOT, '--ide', 'cmake')
         self.command('cmake', '-S', app, '-B', app / 'build',
                      '-G', 'Unix Makefiles', f'-DTRUSSC_DIR={self.core}',
@@ -256,8 +266,15 @@ file(APPEND "${{CMAKE_BINARY_DIR}}/configure-calls" "configure\\n")
         settings.write_text('')
         request = self.root / 'request.cmake'
         request.write_text(f'set(root "{self.root}")\nset(entry "{entry}")\nset(settings "{settings}")\n')
+        # CMake's host query can differ from Python's affinity-aware CPU count.
+        query = self.root / 'cores.cmake'
+        query.write_text('cmake_host_system_information(RESULT n QUERY NUMBER_OF_LOGICAL_CORES)\nmessage("${n}")\n')
+        cores = self.command('cmake', '-P', query).strip()
         for flags, level, expected in (('-j2 --jobserver-auth=3,4', '8', '-j2'),
-                                       ('--jobs=3', '', '-j3'), ('', '2', '-j2'), ('', '', None)):
+                                       ('--jobs=3', '', '-j3'), ('', '2', '-j2'), ('', '', None),
+                                       ('-j', '', '-j' + cores), ('-j', '8', '-j8'),
+                                       ('--jobs', '', '-j' + cores),
+                                       ('--parallel', '', '-j' + cores)):
             self.command('env', f'MAKEFLAGS={flags}', f'CMAKE_BUILD_PARALLEL_LEVEL={level}',
                          'cmake', f'-Drequest={request}', '-Dmode=build', '-Dconfig=Debug',
                          '-P', ROOT / 'core/cmake/tc_build_core.cmake')
@@ -267,6 +284,38 @@ file(APPEND "${{CMAKE_BINARY_DIR}}/configure-calls" "configure\\n")
                 self.assertIn(expected, argv)
             else:
                 self.assertFalse(any(arg.startswith('-j') for arg in argv), argv)
+
+    def test_contended_lock_timeout_explains_recovery(self):
+        import time
+        ready = self.root / 'ready'
+        holder = self.root / 'hold.cmake'
+        holder.write_text(f'''file(LOCK "{self.root}/core.lock" GUARD PROCESS)
+file(WRITE "{ready}" "ready")
+execute_process(COMMAND "${{CMAKE_COMMAND}}" -E sleep 4)
+''')
+        request = self.root / 'request.cmake'
+        request.write_text(f'set(root "{self.root}")\nset(entry "{self.root}/entry")\n')
+        # Exercise the real failure path without a ten-minute unit-test wait.
+        runner = self.root / 'timeout.cmake'
+        runner.write_text((ROOT / 'core/cmake/tc_build_core.cmake').read_text().replace('TIMEOUT 600', 'TIMEOUT 1'))
+        with subprocess.Popen(['cmake', '-P', str(holder)]) as process:
+            try:
+                deadline = time.monotonic() + 5
+                while not ready.exists() and time.monotonic() < deadline:
+                    time.sleep(.01)
+                self.assertTrue(ready.exists())
+                result = run_build(['cmake', f'-Drequest={request}', '-P', str(runner)], text=True, echo=False)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f'[TrussC core] Waiting for {self.root}/core.lock; '
+                              'another build is using the shared TrussC core', result.stdout.splitlines())
+                output = ' '.join(result.stdout.split())
+                for text in ('[TrussC core] Waiting for', str(self.root / 'core.lock'),
+                             '10 minutes', 'Wait for it to finish (or stop it), then build again.'):
+                    self.assertIn(text, output)
+                self.assertNotIn('file error locking file', output)
+                self.assertNotIn('stale lock', output)
+            finally:
+                process.wait(timeout=10)
 
 
 if __name__ == '__main__':
