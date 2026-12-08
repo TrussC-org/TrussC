@@ -1,4 +1,6 @@
 {
+  "blendModes.screen": {"maxPixels": 2084, "reason": "window captures export alpha 255 for opaque windows (#1740); RGB unchanged"},
+  "fboClearLoad.screen": {"maxPixels": 47616, "reason": "window captures export alpha 255 for opaque windows (#1740); RGB unchanged"},
   "cpuNormalMirror.fbo": {"maxPixels": 1, "reason": "y-down rasterization in GL Fbos rounds one interpolated shading value by 1 LSB"},
   "cpuNormalNonUniform.fbo": {"maxPixels": 1, "reason": "y-down rasterization in GL Fbos rounds one interpolated shading value by 1 LSB"},
   "cpuNormalRotated.fbo": {"maxPixels": 1, "reason": "y-down rasterization in GL Fbos rounds one interpolated shading value by 1 LSB"},

@@ -54215,7 +54215,16 @@ public:
 
 One call costs about 3–7 ms on desktop GPUs and about 15 ms on a Raspberry Pi at 720p, mostly waiting for the GPU, so reading less doesn't make it much cheaper; prefer calling on demand rather than every frame.
 
-On macOS, iOS and Windows, the main window uses RGB10A2, so its stored alpha has four levels (0, 85, 170, 255) and readback returns those values. On-screen appearance is unaffected: the view is opaque and rendering does not use destination alpha for color. For exact alpha, draw into an Fbo and use `Fbo::readPixels()` or `Fbo::save()`. Linux GLCORE windows and secondary desktop windows store 8-bit alpha; Linux EGL may omit the alpha channel.
+Native opaque windows return alpha 255 everywhere, with RGB matching the screen. Transparent macOS windows (`WindowSettings::setTransparent(true)`) return straight RGBA: RGB is un-premultiplied with rounding, and alpha 0 becomes `(0, 0, 0, 0)`. This applies to `grabScreen()`, screenshot files and MCP screenshots; Fbo readback is unchanged.
+
+```cpp
+// tcApp.cpp
+void tcApp::keyPressed(int key) {
+    if (key == 'S') {
+        saveScreenshot("frame.png");
+    }
+}
+```
 
 - Vulkan beta in v0.9 does not support this readback path; it intentionally fails with a warning. For capture work, clear the Vulkan override and rebuild with the platform's default backend (there is no runtime backend switch):
 
@@ -54258,7 +54267,16 @@ public:
 
 1回の呼び出しはデスクトップ GPU で約3〜7 ms、Raspberry Pi の720pで約15 msかかる。大半は GPU の待機時間なので、読み出し量を減らしてもあまり安くならない。毎フレームではなく、必要なときだけ呼ぶ。
 
-macOS・iOS・Windows のメインウィンドウは RGB10A2 を使うため、保存されるアルファ値は4段階（0, 85, 170, 255）で、読み戻しもこの値になります。ビューは不透明で、描画先のアルファ値を色の計算に使わないため、画面の見た目には影響しません。正確なアルファ値が必要な場合は Fbo に描画し、`Fbo::readPixels()` または `Fbo::save()` を使います。Linux GLCORE のウィンドウとデスクトップの副ウィンドウは8-bit アルファを保存しますが、Linux EGL ではアルファチャンネルがない場合があります。
+ネイティブの不透明ウィンドウでは、全ピクセルのアルファは255で、RGBは画面と一致します。macOSの透明ウィンドウ（`WindowSettings::setTransparent(true)`）ではストレートRGBAを返します。RGBは丸め付きでアンプリマルチプライし、アルファ0は `(0, 0, 0, 0)` になります。`grabScreen()`、スクリーンショットファイル、MCPのスクリーンショットに適用し、Fboの読み戻しは変更しません。
+
+```cpp
+// tcApp.cpp
+void tcApp::keyPressed(int key) {
+    if (key == 'S') {
+        saveScreenshot("frame.png");
+    }
+}
+```
 
 - v0.9 の Vulkan ベータ版はこの読み戻し経路に対応しておらず、警告を出して意図的に失敗します。キャプチャには Vulkan の指定を外し、プラットフォーム標準のバックエンドで再ビルドしてください（実行時にバックエンドを切り替える API はありません）。
 
@@ -54301,7 +54319,16 @@ public:
 
 호출 한 번은 데스크톱 GPU에서 약 3–7 ms, Raspberry Pi의 720p에서 약 15 ms가 든다. 대부분 GPU를 기다리는 시간이므로 읽는 양을 줄여도 비용이 크게 줄지 않는다. 매 프레임보다 필요할 때만 호출하는 편이 좋다.
 
-macOS, iOS, Windows의 메인 윈도우는 RGB10A2를 사용하므로 저장되는 알파 값은 4단계(0, 85, 170, 255)이며 읽어올 때도 이 값을 반환합니다. 뷰가 불투명하고 색 계산에 대상 알파를 사용하지 않으므로 화면의 모습에는 영향이 없습니다. 정확한 알파 값이 필요하면 Fbo에 그린 뒤 `Fbo::readPixels()` 또는 `Fbo::save()`를 사용합니다. Linux GLCORE 윈도우와 데스크톱의 보조 윈도우는 8-bit 알파를 저장하지만 Linux EGL에서는 알파 채널이 없을 수 있습니다.
+네이티브 불투명 윈도우에서는 모든 픽셀의 알파가 255이며 RGB는 화면과 일치합니다. macOS 투명 윈도우(`WindowSettings::setTransparent(true)`)에서는 스트레이트 RGBA를 반환합니다. RGB는 반올림하여 언프리멀티플라이하며 알파 0은 `(0, 0, 0, 0)`이 됩니다. `grabScreen()`, 스크린샷 파일, MCP 스크린샷에 적용하며 Fbo 읽기는 변경하지 않습니다.
+
+```cpp
+// tcApp.cpp
+void tcApp::keyPressed(int key) {
+    if (key == 'S') {
+        saveScreenshot("frame.png");
+    }
+}
+```
 
 - v0.9의 Vulkan 베타는 이 읽기 경로를 지원하지 않으며 경고와 함께 의도적으로 실패합니다. 캡처 작업에는 Vulkan 지정을 해제하고 플랫폼 기본 백엔드로 다시 빌드합니다(실행 중 백엔드를 전환하는 API는 없습니다).
 
@@ -57627,7 +57654,16 @@ details.en = '''
 - Native capture and encoding run later during frame processing; the checked write uses a temporary file and replacement, and a write failure logs one Error.
 - In App code it uses the App's own window; elsewhere it needs exactly one open window, and otherwise logs an error and does nothing (see `events`).
 
-For window readback alpha precision and the Fbo alternative for exact alpha, see `grabScreen`.
+Native opaque windows return alpha 255 everywhere, with RGB matching the screen. Transparent macOS windows (`WindowSettings::setTransparent(true)`) return straight RGBA: RGB is un-premultiplied with rounding, and alpha 0 becomes `(0, 0, 0, 0)`. This applies to `grabScreen()`, screenshot files and MCP screenshots; Fbo readback is unchanged.
+
+```cpp
+// tcApp.cpp
+void tcApp::keyPressed(int key) {
+    if (key == 'S') {
+        saveScreenshot("frame.png");
+    }
+}
+```
 
 - Vulkan beta in v0.9 does not support this readback path; it intentionally fails with a warning. For capture work, clear the Vulkan override and rebuild with the platform's default backend (there is no runtime backend switch):
 
@@ -57650,7 +57686,16 @@ details.ja = '''
 - ネイティブ環境のキャプチャとエンコードは、その後のフレーム処理中に実行します。書き込み結果を確認しながら一時ファイルから置き換え、書き込みの失敗は Error を 1 件記録します。
 - App のコードではその App のウィンドウが対象です。それ以外の場所では、開いているウィンドウがちょうど 1 つのときだけ動き、そうでなければエラーを記録して何もしません（`events` を参照）。
 
-ウィンドウの読み戻しのアルファ精度と、正確なアルファ値に Fbo を使う方法は `grabScreen` を参照してください。
+ネイティブの不透明ウィンドウでは、全ピクセルのアルファは255で、RGBは画面と一致します。macOSの透明ウィンドウ（`WindowSettings::setTransparent(true)`）ではストレートRGBAを返します。RGBは丸め付きでアンプリマルチプライし、アルファ0は `(0, 0, 0, 0)` になります。`grabScreen()`、スクリーンショットファイル、MCPのスクリーンショットに適用し、Fboの読み戻しは変更しません。
+
+```cpp
+// tcApp.cpp
+void tcApp::keyPressed(int key) {
+    if (key == 'S') {
+        saveScreenshot("frame.png");
+    }
+}
+```
 
 - v0.9 の Vulkan ベータ版はこの読み戻し経路に対応しておらず、警告を出して意図的に失敗します。キャプチャには Vulkan の指定を外し、プラットフォーム標準のバックエンドで再ビルドしてください（実行時にバックエンドを切り替える API はありません）。
 
@@ -57673,7 +57718,16 @@ details.ko = '''
 - 네이티브 환경의 캡처와 인코딩은 이후 프레임 처리 중 실행합니다. 쓰기 결과를 확인하며 임시 파일에서 교체하고 쓰기에 실패하면 Error 한 건을 기록합니다.
 - App 코드에서는 그 App의 창이 대상입니다. 그 밖의 곳에서는 열린 창이 정확히 하나일 때만 동작하며, 그렇지 않으면 오류를 기록하고 아무 동작도 하지 않습니다(`events` 참조).
 
-윈도우 읽기의 알파 정밀도와 정확한 알파 값을 위해 Fbo를 사용하는 방법은 `grabScreen`을 참조합니다.
+네이티브 불투명 윈도우에서는 모든 픽셀의 알파가 255이며 RGB는 화면과 일치합니다. macOS 투명 윈도우(`WindowSettings::setTransparent(true)`)에서는 스트레이트 RGBA를 반환합니다. RGB는 반올림하여 언프리멀티플라이하며 알파 0은 `(0, 0, 0, 0)`이 됩니다. `grabScreen()`, 스크린샷 파일, MCP 스크린샷에 적용하며 Fbo 읽기는 변경하지 않습니다.
+
+```cpp
+// tcApp.cpp
+void tcApp::keyPressed(int key) {
+    if (key == 'S') {
+        saveScreenshot("frame.png");
+    }
+}
+```
 
 - v0.9의 Vulkan 베타는 이 읽기 경로를 지원하지 않으며 경고와 함께 의도적으로 실패합니다. 캡처 작업에는 Vulkan 지정을 해제하고 플랫폼 기본 백엔드로 다시 빌드합니다(실행 중 백엔드를 전환하는 API는 없습니다).
 

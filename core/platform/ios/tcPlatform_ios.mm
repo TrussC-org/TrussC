@@ -3,6 +3,7 @@
 // =============================================================================
 
 #include "TrussC.h"
+#include "../tcWindowCaptureAlpha.h"
 
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
@@ -299,6 +300,8 @@ bool captureWindow(Pixels& outPixels) {
         }
     }
 
+    internal::normalizeWindowCaptureAlpha(outPixels.getData(),
+        outPixels.getTotalBytes() / 4, false);
     return true;
 }
 

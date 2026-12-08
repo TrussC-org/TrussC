@@ -3,6 +3,7 @@
 // =============================================================================
 
 #include "TrussC.h"
+#include "../tcWindowCaptureAlpha.h"
 
 #ifdef __ANDROID__
 
@@ -422,6 +423,8 @@ bool captureWindow(Pixels& outPixels) {
         memcpy(&data[bottomRow], rowBuffer.data(), layout.rowBytes);
     }
 
+    internal::normalizeWindowCaptureAlpha(outPixels.getData(),
+        outPixels.getTotalBytes() / 4, false);
     return true;
 }
 

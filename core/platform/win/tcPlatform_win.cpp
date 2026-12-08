@@ -3,6 +3,7 @@
 // =============================================================================
 
 #include "TrussC.h"
+#include "../tcWindowCaptureAlpha.h"
 
 #if defined(_WIN32)
 
@@ -517,6 +518,8 @@ bool captureWindow(Pixels& outPixels) {
     context->Unmap(stagingTexture, 0);
     stagingTexture->Release();
 
+    internal::normalizeWindowCaptureAlpha(outPixels.getData(),
+        outPixels.getTotalBytes() / 4, false);
     return true;
 #endif
 }
