@@ -1342,7 +1342,7 @@ public:
 #elif defined(__ANDROID__)
         // No-op: Android writes are synchronous bulk transfers
 #else
-        tcdrain(fd_);
+        while (tcdrain(fd_) < 0 && errno == EINTR) {}
 #endif
     }
 

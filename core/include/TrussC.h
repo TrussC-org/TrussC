@@ -116,6 +116,7 @@
 
 // TrussC file dialogs
 #include "tc/utils/tcFileDialog.h"
+#include "tc/utils/tcBrowser.h"
 
 // TrussC JSON/XML
 #include "tc/utils/tcJson.h"
@@ -2361,6 +2362,7 @@ struct WindowSettings {
     bool visible = true;
     // Desktop windows start hidden without being shown for even one frame.
     WindowSettings& setVisible(bool enabled) { visible = enabled; return *this; }
+    bool transparent = false;  // Creation-time page/desktop compositing (Web and macOS)
     bool decorated = true;  // false: borderless/chromeless window (no title bar)
     int swapInterval = 1;  // VSync: 1 = on (default); 0 is treated as 1 on desktop/iOS, ignored on Web/Android
     int maxFrameLatency = 2;  // Windows D3D11 only; other backends ignore this setting
@@ -2404,6 +2406,13 @@ struct WindowSettings {
     // still take keyboard focus and be closed programmatically (exitApp()).
     WindowSettings& setDecorated(bool enabled) {
         decorated = enabled;
+        return *this;
+    }
+
+    // Read at creation, independently for each window. Unsupported platforms
+    // keep an opaque surface and warn for every requested transparent window.
+    WindowSettings& setTransparent(bool enabled) {
+        transparent = enabled;
         return *this;
     }
 
@@ -2520,7 +2529,7 @@ namespace internal { void pumpAudioDiagnostics(); }
 // the launcher's cleanup below can detach the App's audio hooks (#256).
 class App;
 namespace internal {
-inline void detachAppAudio(App& app);
+void detachAppAudio(App& app);
 }
 
 namespace internal {
@@ -2543,6 +2552,10 @@ namespace internal {
     // Host launcher state; survives cleanup so runApp can report a failed start.
     bool& appSetupCalled();   // defined in tcGlobal.cpp (one copy for host and hot-reload guest)
 
+    #ifdef __ANDROID__
+    void copyAndroidDataAssets();
+    #endif
+
     inline void _setup_cb_impl() {
         installWindowExitSignals();
         // Record the main thread id while we are guaranteed to be on it.
@@ -2552,6 +2565,9 @@ namespace internal {
 
         // TRUSSC_LOG_FILE was opened before sapp_run() (openEnvLogFile above).
 
+        #ifdef __ANDROID__
+        copyAndroidDataAssets();
+        #endif
         refreshSelectedWindowMetadata();
         setup();
         appSetupCalled() = true;
@@ -2644,6 +2660,11 @@ inline sapp_tc_window_desc buildNativeWindowDescriptor(const WindowSettings& set
     }
     d.title = settings.title.c_str();
     d.borderless = !settings.decorated;
+    if constexpr (Platform::isMacOS() || Platform::isWeb()) {
+        d.transparent = settings.transparent;
+    } else if (settings.transparent) {
+        logWarning("Window") << "WindowSettings::setTransparent(): not supported on this platform; window stays opaque";
+    }
     d.no_high_dpi = !settings.highDpi;
     d.fullscreen = settings.fullscreen;
     d.hidden = !settings.visible;
@@ -2686,6 +2707,10 @@ inline sapp_desc buildWindowDescriptor(const WindowSettings& settings, Window* t
     desc.sample_count = window.sample_count;
     desc.fullscreen = window.fullscreen;
     desc._tc_borderless = window.borderless;
+    desc.alpha = window.transparent;
+#ifdef __EMSCRIPTEN__
+    desc.html5.premultiplied_alpha = window.transparent;
+#endif
     if constexpr (Platform::isDesktop()) desc._tc_start_hidden = window.hidden;
     else if (window.hidden) logNotice("Window") << "WindowSettings::setVisible(): unsupported on this platform";
     desc.swap_interval = window.swap_interval;

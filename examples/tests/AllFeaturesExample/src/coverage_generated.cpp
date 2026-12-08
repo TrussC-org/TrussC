@@ -24,7 +24,9 @@ static void cover_animation() {
 
 static void cover_audioengine() {
     (void)getAudioAnalysisBuffer(af::val<float *>(), af::val<size_t>());
+    (void)getAudioAnalysisBuffer(af::val<std::span<float>>());
     (void)getMicAnalysisBuffer(af::val<float *>(), af::val<size_t>());
+    (void)getMicAnalysisBuffer(af::val<std::span<float>>());
     (void)getMicInput();
     (void)initAudio();
     (void)shutdownAudio();
@@ -798,6 +800,8 @@ static void cover_window_system() {
 #endif
     (void)isFullscreen();
     (void)isRecording();
+    (void)launchBrowser(af::val<const std::string>());
+    (void)launchBrowser(af::val<const std::string>(), af::val<const std::vector<std::string>>());
     (void)recordingFrameCount();
     (void)recordingPath();
     (void)redraw(af::val<int>());
@@ -1015,6 +1019,7 @@ struct Cover_AudioEngine : af::Scope<AudioEngine> {
         (void)af::val<AudioEngine>().audioOut;
         (void)af::val<AudioEngine>().close();
         (void)af::val<AudioEngine>().getAnalysisBuffer(af::val<float *>(), af::val<size_t>());
+        (void)af::val<AudioEngine>().getAnalysisBuffer(af::val<std::span<float>>());
         (void)af::val<const AudioEngine>().getBufferSize();
         (void)af::val<const AudioEngine>().getChannels();
         (void)af::val<AudioEngine>().getInstance();
@@ -2435,6 +2440,7 @@ struct Cover_MicInput : af::Scope<MicInput> {
         (void)MicInput();
         (void)af::val<MicInput>().close();
         (void)af::val<MicInput>().getBuffer(af::val<float *>(), af::val<size_t>());
+        (void)af::val<MicInput>().getBuffer(af::val<std::span<float>>());
         (void)af::val<const MicInput>().getDeviceName();
         (void)af::val<const MicInput>().getSampleRate();
         (void)af::val<const MicInput>().isConnected();
@@ -3871,17 +3877,22 @@ struct Cover_SoundBuffer : af::Scope<SoundBuffer> {
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS)
         (void)af::val<SoundBuffer>().loadAacFromMemory(af::val<const void *>(), af::val<size_t>());
+        (void)af::val<SoundBuffer>().loadAacFromMemory(af::val<std::span<const uint8_t>>());
 #endif
         (void)af::val<SoundBuffer>().loadAsync(af::val<const fs::path>());
         (void)af::val<SoundBuffer>().loadFlac(af::val<const fs::path>());
         (void)af::val<SoundBuffer>().loadFlacFromMemory(af::val<const void *>(), af::val<size_t>());
+        (void)af::val<SoundBuffer>().loadFlacFromMemory(af::val<std::span<const uint8_t>>());
         (void)af::val<SoundBuffer>().loadMp3(af::val<const fs::path>());
         (void)af::val<SoundBuffer>().loadMp3FromMemory(af::val<const void *>(), af::val<size_t>());
+        (void)af::val<SoundBuffer>().loadMp3FromMemory(af::val<std::span<const uint8_t>>());
         (void)af::val<SoundBuffer>().loadOgg(af::val<const fs::path>());
         (void)af::val<SoundBuffer>().loadOggFromMemory(af::val<const void *>(), af::val<size_t>());
+        (void)af::val<SoundBuffer>().loadOggFromMemory(af::val<std::span<const uint8_t>>());
         (void)af::val<SoundBuffer>().loadPcmFromMemory(af::val<const void *>(), af::val<size_t>(), af::val<int>(), af::val<int>(), af::val<int>(), af::val<bool>());
         (void)af::val<SoundBuffer>().loadWav(af::val<const fs::path>());
         (void)af::val<SoundBuffer>().loadWavFromMemory(af::val<const void *>(), af::val<size_t>());
+        (void)af::val<SoundBuffer>().loadWavFromMemory(af::val<std::span<const uint8_t>>());
         (void)af::val<SoundBuffer>().mixFrom(af::val<const SoundBuffer>(), af::val<size_t>(), af::val<float>());
         (void)af::val<SoundBuffer>().numSamples;
         (void)af::val<SoundBuffer>().onLoad;
@@ -5301,11 +5312,13 @@ struct Cover_WindowSettings : af::Scope<WindowSettings> {
         (void)af::val<WindowSettings>().setSize(af::val<int>(), af::val<int>());
         (void)af::val<WindowSettings>().setSwapInterval(af::val<int>());
         (void)af::val<WindowSettings>().setTitle(af::val<const std::string>());
+        (void)af::val<WindowSettings>().setTransparent(af::val<bool>());
         (void)af::val<WindowSettings>().setVisible(af::val<bool>());
         (void)af::val<WindowSettings>().setVulkanUploadSize(af::val<size_t>());
         (void)af::val<WindowSettings>().shaderPoolSize;
         (void)af::val<WindowSettings>().swapInterval;
         (void)af::val<WindowSettings>().title;
+        (void)af::val<WindowSettings>().transparent;
         (void)af::val<WindowSettings>().visible;
         (void)af::val<WindowSettings>().vulkanUploadSize;
         (void)af::val<WindowSettings>().width;

@@ -988,12 +988,12 @@ void tcxLua::setTypeBindings(const std::shared_ptr<sol::state>& lua){
         "loadOgg", &SoundBuffer::loadOgg,
         "loadWav", &SoundBuffer::loadWav,
         "loadMp3", &SoundBuffer::loadMp3,
-        "loadMp3FromMemory", &SoundBuffer::loadMp3FromMemory,
+        "loadMp3FromMemory", static_cast<LoadResult (SoundBuffer::*)(const void*, size_t)>(&SoundBuffer::loadMp3FromMemory),
         "loadAac", &SoundBuffer::loadAac,
-        "loadAacFromMemory", &SoundBuffer::loadAacFromMemory,
+        "loadAacFromMemory", static_cast<LoadResult (SoundBuffer::*)(const void*, size_t)>(&SoundBuffer::loadAacFromMemory),
         "getAdtsSampleRateIndex", sol::var(&SoundBuffer::getAdtsSampleRateIndex),
         "createAdtsHeader", sol::var(&SoundBuffer::createAdtsHeader),
-        "loadPcmFromMemory", &SoundBuffer::loadPcmFromMemory,
+        "loadPcmFromMemory", static_cast<LoadResult (SoundBuffer::*)(const void*, size_t, int, int, int, bool)>(&SoundBuffer::loadPcmFromMemory),
         "getDuration", &SoundBuffer::getDuration,
         "generateSineWave", &SoundBuffer::generateSineWave,
         "generateSquareWave", &SoundBuffer::generateSquareWave,
@@ -1042,7 +1042,7 @@ void tcxLua::setTypeBindings(const std::shared_ptr<sol::state>& lua){
         },
         "getMaxPolyphony", &AudioEngine::getMaxPolyphony,
         "getStats", &AudioEngine::getStats,
-        "getAnalysisBuffer", &AudioEngine::getAnalysisBuffer,
+        "getAnalysisBuffer", static_cast<size_t (AudioEngine::*)(float*, size_t)>(&AudioEngine::getAnalysisBuffer),
         // play() now has two overloads (SoundSource and SoundBuffer);
         // resolve to the SoundSource one explicitly. The SoundBuffer
         // overload is reachable transparently by upcast in C++ but Lua
@@ -1075,7 +1075,7 @@ void tcxLua::setTypeBindings(const std::shared_ptr<sol::state>& lua){
         "isStarting", &MicInput::isStarting,
         "start", &MicInput::start,
         "stop", &MicInput::stop,
-        "getBuffer", &MicInput::getBuffer,
+        "getBuffer", static_cast<size_t (MicInput::*)(float*, size_t)>(&MicInput::getBuffer),
         "isRunning", &MicInput::isRunning,
         "getSampleRate", &MicInput::getSampleRate,
         "onAudioData", &MicInput::onAudioData,

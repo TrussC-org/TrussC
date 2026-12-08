@@ -293,6 +293,7 @@ Reference for oF users finding equivalent features in TrussC.
 | `ofGetWindowMode` | `isFullscreen()` |  |
 | `ofGetKeyPressed` | `isKeyPressed(key)` |  |
 | `ofGetMousePressed` | `isMousePressed()` |  |
+| `ofLaunchBrowser` | `launchBrowser(url)` |  |
 | `ofSystemLoadDialog` | `loadDialog(title, message, defaultPath, folderSelection)` |  |
 | `ofSystemSaveDialog` | `saveDialog(title, message, defaultPath, defaultName)` |  |
 | `ofSetFullscreen` | `setFullscreen(full)` |  |

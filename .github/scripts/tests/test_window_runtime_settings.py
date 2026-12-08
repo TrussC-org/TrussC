@@ -262,7 +262,9 @@ int main(){
         execute('#include <string>\n#include <memory>\n#include <cassert>\n#include <type_traits>\n'
                 '#include <sokol/sokol_app_tc.h>\n#define TC_LUA_SKIP\nclass Window;\n'
                 'int warnings=0; struct Log { void operator<<(const char*) {} };\n'
-                'Log logWarning(const char*) { ++warnings; return {}; }\n' + settings + runtime + body(header, 'inline sapp_tc_window_desc buildNativeWindowDescriptor(') + r'''
+                'Log logWarning(const char*) { ++warnings; return {}; }\n'
+                'struct Platform { static constexpr bool isMacOS() { return false; }\n'
+                'static constexpr bool isWeb() { return false; } };\n' + settings + runtime + body(header, 'inline sapp_tc_window_desc buildNativeWindowDescriptor(') + r'''
 namespace internal { int gpuUniformBufferReserve=0; }
 void configure(const RuntimeSettings& runtime) { ''' + assignment + r''' }
 template<class T> int runApp(const WindowSettings&, const RuntimeSettings& r) { configure(r); return 23; }
@@ -275,6 +277,12 @@ assert(buildNativeWindowDescriptor(window,false).max_frame_latency==value); }
 assert(warnings==0);
 for (int value : {-1,0,17,17}) { window.setMaxFrameLatency(value); assert(window.maxFrameLatency==2); }
 assert(warnings==4);
+assert(!window.transparent && !buildNativeWindowDescriptor(window,false).transparent);
+assert(&window.setTransparent(true)==&window && window.transparent);
+for (int i=0;i<2;++i) assert(!buildNativeWindowDescriptor(window,false).transparent);
+assert(warnings==6); // Unsupported requests warn on every creation.
+window.setTransparent(false);
+assert(!buildNativeWindowDescriptor(window,false).transparent && warnings==6);
 RuntimeSettings runtime; assert(runtime.uniformBufferReserve==0);
 assert(&runtime.reserveUniformBuffer(4096)==&runtime); configure(runtime);
 assert(internal::gpuUniformBufferReserve==4096);

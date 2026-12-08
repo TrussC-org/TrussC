@@ -78,6 +78,7 @@ int main() {
         decoration = re.sub(r'\[\[window standardWindowButton:(\w+)\]\s+setHidden:(YES|NO)\];',
                             r'window->buttons[\1] = \2;', decoration)
         decoration = decoration.replace('[NSColor blackColor]', '1')
+        decoration = decoration.replace('[NSColor clearColor]', '2')
         decoration = decoration.replace('[window setContentSize:content_size];',
                                         'window->contentView.frame.size = content_size;')
         fixture = r'''
@@ -98,7 +99,7 @@ struct NSWindow {
     int titleVisibility=NSWindowTitleVisible, backgroundColor=0;
     struct { struct { NSSize size; } frame; } contentView;
 };
-struct _sapp_tc_window_t { struct { bool borderless=false; } desc; NSWindow* window; };
+struct _sapp_tc_window_t { struct { bool borderless=false, transparent=false; } desc; NSWindow* window; };
 constexpr auto nil=nullptr;
 _sapp_tc_window_t* _sapp_tc_mac_fail(_sapp_tc_window_t*, const char*) { assert(false); return nullptr; }
 ''' + decoration + r'''
@@ -119,6 +120,7 @@ int main() {
         assert(launched.movableByWindowBackground==toggled.movableByWindowBackground);
         assert(launched.hasShadow==toggled.hasShadow && launched.opaque==toggled.opaque);
         assert(launched.backgroundColor==toggled.backgroundColor);
+        assert(launched.opaque && launched.backgroundColor==1); // Opaque borderless backdrop stays black.
         for (int i=0;i<3;++i) assert(launched.buttons[i]==toggled.buttons[i]);
         assert(launched.contentView.frame.size.width==960 && launched.contentView.frame.size.height==600);
         // Immediate fullscreen requires Resizable; no decoration toggle intervenes.
@@ -127,12 +129,25 @@ int main() {
         _sapp_tc_window_t control{{false},nullptr};
         create(&control,decorated);
         assert(decorated.styleMask==0xf && !decorated.titlebarAppearsTransparent);
+        for (bool borderless : {false,true}) {
+            NSWindow clearLaunch, clearToggle;
+            // Start opaque with a black backdrop so both assignments are required.
+            clearLaunch.opaque=clearToggle.opaque=true;
+            clearLaunch.backgroundColor=clearToggle.backgroundColor=1;
+            _sapp_tc_window_t transparentLaunch{{borderless,true},nullptr},
+                              transparentRuntime{{borderless,true},&clearToggle};
+            create(&transparentLaunch,clearLaunch);
+            _sapp_tc_mac_apply_decoration(&transparentRuntime);
+            assert(!clearLaunch.opaque && clearLaunch.backgroundColor==2);
+            assert(!clearToggle.opaque && clearToggle.backgroundColor==2);
+            assert(clearLaunch.hasShadow==!borderless && clearToggle.hasShadow==!borderless);
+        }
     }
 }
 '''
         execute(fixture)
         # Restore the original creation path, including its zero style mask.
-        old = 'if (w->desc.borderless) _sapp_tc_mac_apply_decoration(w);'
+        old = 'if (w->desc.borderless || w->desc.transparent) _sapp_tc_mac_apply_decoration(w);'
         self.assertIn(old, fixture)
         mutant = fixture.replace(old, '').replace(
             'w->window = &native;',

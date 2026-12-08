@@ -277,6 +277,10 @@ void tcxLuaGenShard_04(const std::shared_ptr<sol::state>& lua) {
         sol::usertype<trussc::FilesOpenedEventArgs> t = lua->new_usertype<trussc::FilesOpenedEventArgs>("FilesOpenedEventArgs");
         t["files"] = &trussc::FilesOpenedEventArgs::files;
     }
+    {
+        sol::usertype<trussc::FilesOpenedEventArgs> t = lua->new_usertype<trussc::FilesOpenedEventArgs>("FilesOpenedEventArgs");
+        t["files"] = &trussc::FilesOpenedEventArgs::files;
+    }
 }
 #ifdef _MSC_VER
 #pragma warning(pop)

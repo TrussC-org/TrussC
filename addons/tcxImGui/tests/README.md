@@ -122,3 +122,17 @@ real ImGui manager with a live TrussC Window. The case focuses an InputText and
 checks character queue order, UTF-8 text, key/text separation, modifier/control
 filtering, and typed character capture before App delivery on explicit frames.
 The default console run continues to use the CPU harness.
+
+## Event-driven MCP input
+
+The default CPU run uses an addressed Window and the core event-driven draw
+predicate to verify that MCP label clicks, checkbox clicks, and text input
+request their first frame and apply without external input. It also checks the
+initial request for value injection and that an unrelated current Window stays
+idle. Subsequent mouse/text frames follow the existing ImGui queue behavior.
+
+`bin/tests --event-driven-click` runs the display counterpart: an app with
+`setIndependentFps(VSYNC, EVENT_DRIVEN)` bootstraps its button, then sends one
+in-process MCP label click. Independent updates observe the count with a bounded
+poll loop; they request no redraws. The button must run exactly once without a
+mouse tool or real input.

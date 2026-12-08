@@ -92,6 +92,18 @@ macro(trussc_app)
         project(${_TC_PROJECT_NAME} LANGUAGES C CXX)
     endif()
 
+    # MSVC RelWithDebInfo should inline like Release while keeping symbols.
+    # Set this in the app scope before core inherits it via add_subdirectory.
+    if(MSVC)
+        foreach(_tc_lang C CXX)
+            string(REPLACE "/Ob1" "/Ob2" CMAKE_${_tc_lang}_FLAGS_RELWITHDEBINFO
+                "${CMAKE_${_tc_lang}_FLAGS_RELWITHDEBINFO}")
+        endforeach()
+    endif()
+
+    # Set flags in the app scope before core inherits them via add_subdirectory.
+    include("${TRUSSC_DIR}/cmake/tc_msvc_debug_info.cmake")
+
     # C++20
     set(CMAKE_CXX_STANDARD 20)
     set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -352,13 +364,10 @@ endif()
         if(_TC_PUB_LINK_DIRS)
             target_link_directories(guest PRIVATE ${_TC_PUB_LINK_DIRS})
         endif()
-        # Windows: embed debug info into the .obj (/Z7), don't generate a PDB.
-        # If the debugger locks guest.pdb, the rebuild on hot reload fails.
-        # Replace CMake's default /Zi with /Z7 to avoid a D9025 warning.
+        # Windows: all targets embed debug info in Debug/RelWithDebInfo.
+        # Keep guest debug info in other configurations too, and preserve its
+        # link-time PDB settings for hot reload.
         if(MSVC)
-            foreach(_cfg DEBUG RELWITHDEBINFO)
-                string(REGEX REPLACE "/Z[iI]" "/Z7" CMAKE_CXX_FLAGS_${_cfg} "${CMAKE_CXX_FLAGS_${_cfg}}")
-            endforeach()
             target_compile_options(guest PRIVATE /Z7)
             set_target_properties(guest PROPERTIES LINK_FLAGS "/DEBUG /PDBALTPATH:none")
         endif()
@@ -385,7 +394,8 @@ endif()
         # short-circuits and ImGui::CreateContext() never runs — the next
         # ImGui::GetIO() then dereferences a NULL GImGui and crashes.
         # macOS/Windows use different binding rules and aren't affected.
-        if(NOT APPLE AND NOT WIN32)
+        # Clang does not emit STB_GNU_UNIQUE by default.
+        if(NOT APPLE AND NOT WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
             target_compile_options(guest PRIVATE -fno-gnu-unique)
         endif()
         # Guest: resolve TrussC symbols at runtime from the Host process.
@@ -1026,9 +1036,28 @@ file(WRITE \"${_TC_HOST_IMPORT_DEF}\" \"NAME \\\"$<TARGET_FILE_NAME:${PROJECT_NA
                 message(STATUS "[${PROJECT_NAME}] Android res dir enabled (${_TC_RD})")
             endforeach()
 
+            # Data changes must also trigger packaging when no C++ source changed.
+            file(GLOB_RECURSE _TC_ANDROID_DATA FOLLOW_SYMLINKS CONFIGURE_DEPENDS LIST_DIRECTORIES false
+                "${CMAKE_CURRENT_SOURCE_DIR}/bin/data/*")
+            set_property(TARGET ${PROJECT_NAME} APPEND PROPERTY LINK_DEPENDS ${_TC_ANDROID_DATA})
+            # A changed file list (including deletion of the last file) forces a relink.
+            file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/android-data-files.txt"
+                CONTENT "${_TC_ANDROID_DATA}")
+            set_property(TARGET ${PROJECT_NAME} APPEND PROPERTY LINK_DEPENDS
+                "${CMAKE_CURRENT_BINARY_DIR}/android-data-files.txt"
+                "${_TC_HR_TRUSSC_DIR}/cmake/tc_android_assets.cmake")
+            set(_TC_ASSETS_DIR "${CMAKE_CURRENT_BINARY_DIR}/apk_assets")
             add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
                 ${_TC_PRE_CMDS}
+                COMMAND ${CMAKE_COMMAND}
+                    "-DDATA_DIR=${CMAKE_CURRENT_SOURCE_DIR}/bin/data"
+                    "-DASSETS_DIR=${_TC_ASSETS_DIR}"
+                    -P "${_TC_HR_TRUSSC_DIR}/cmake/tc_android_assets.cmake"
+                # Override aapt's default ignore rules; no staged name is .DS_Store.
                 COMMAND ${_TC_AAPT} package -f
+                    -A "${_TC_ASSETS_DIR}"
+                    --ignore-assets ".DS_Store"
+                    -0 png -0 jpg -0 jpeg -0 ogg -0 mp3 -0 wav -0 mp4 -0 ttf -0 otf
                     -M "${_TC_MANIFEST_OUT}"
                     -I "${_TC_ANDROID_JAR}"
                     ${_TC_AAPT_EXTRA_ARGS}

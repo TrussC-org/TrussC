@@ -263,6 +263,10 @@ void tcxLuaGenShard_14(const std::shared_ptr<sol::state>& lua) {
         sol::usertype<trussc::CloseRequestEventArgs> t = lua->new_usertype<trussc::CloseRequestEventArgs>("CloseRequestEventArgs");
         t["cancel"] = &trussc::CloseRequestEventArgs::cancel;
     }
+    {
+        sol::usertype<trussc::BackPressedEventArgs> t = lua->new_usertype<trussc::BackPressedEventArgs>("BackPressedEventArgs");
+        t["cancel"] = &trussc::BackPressedEventArgs::cancel;
+    }
 }
 #ifdef _MSC_VER
 #pragma warning(pop)
