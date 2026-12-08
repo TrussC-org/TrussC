@@ -313,7 +313,13 @@ file(APPEND "${{CMAKE_BINARY_DIR}}/configure-calls" "configure\\n")
                                        ('--jobs=3', '', '-j3'), ('', '2', '-j2'), ('', '', None),
                                        ('-j', '', '-j' + cores), ('-j', '8', '-j8'),
                                        ('--jobs', '', '-j' + cores),
-                                       ('--parallel', '', '-j' + cores)):
+                                       ('--parallel', '', '-j' + cores),
+                                       ('j', '', '-j' + cores), ('sj', '', '-j' + cores),
+                                       ('s --jobserver-fds=3,4 -j', '', '-j' + cores),
+                                       ('sj', '8', '-j8'), ('sj -j2', '8', '-j2'),
+                                       ('s', '', None), ('ks', '', None),
+                                       ('ks', '2', '-j2'),
+                                       ('s j', '', None), ('jobs=3', '', None)):
             self.command('env', f'MAKEFLAGS={flags}', f'CMAKE_BUILD_PARALLEL_LEVEL={level}',
                          'cmake', f'-Drequest={request}', '-Dmode=build', '-Dconfig=Debug',
                          '-P', ROOT / 'core/cmake/tc_build_core.cmake')

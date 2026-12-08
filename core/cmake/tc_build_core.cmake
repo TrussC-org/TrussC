@@ -85,8 +85,10 @@ if(mode STREQUAL "build")
     set(jobs "$ENV{CMAKE_BUILD_PARALLEL_LEVEL}")
     if("$ENV{MAKEFLAGS}" MATCHES "(^|[ ])(-j[ ]*|--jobs[= ]|--parallel[= ])([0-9]+)($|[ ])")
         set(jobs "${CMAKE_MATCH_3}")
-    elseif("$ENV{MAKEFLAGS}" MATCHES "(^|[ ])(-j|--jobs|--parallel)($|[ ])"
+    elseif(("$ENV{MAKEFLAGS}" MATCHES "(^|[ ])(-j|--jobs|--parallel)($|[ ])"
+            OR "$ENV{MAKEFLAGS}" MATCHES "^[A-Za-z]*j[A-Za-z]*($|[ ])")
             AND NOT jobs MATCHES "^[1-9][0-9]*$")
+        # Make 3.81 can encode bare -j in its first, dash-less flag cluster.
         # Bare Make -j has no numeric budget. Keep an environment limit when
         # supplied; otherwise use the host CPU count instead of running serially.
         # Bound (host CPU count): cap a bare -j request at the number of logical cores.
