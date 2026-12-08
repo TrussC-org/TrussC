@@ -256,10 +256,6 @@ void tcxLuaGenShard_11(const std::shared_ptr<sol::state>& lua) {
         sol::usertype<trussc::ClipboardPastedEventArgs> t = lua->new_usertype<trussc::ClipboardPastedEventArgs>("ClipboardPastedEventArgs");
         t["text"] = &trussc::ClipboardPastedEventArgs::text;
     }
-    {
-        sol::usertype<trussc::EnumLabelSpan> t = lua->new_usertype<trussc::EnumLabelSpan>("EnumLabelSpan");
-        t["count"] = &trussc::EnumLabelSpan::count;
-    }
 }
 #ifdef _MSC_VER
 #pragma warning(pop)

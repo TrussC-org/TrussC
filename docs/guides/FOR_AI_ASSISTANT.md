@@ -3293,6 +3293,7 @@ void exitApp(int code = 0)  // Requests orderly app shutdown with an exit code; 
 float exp2(float x) [std]  // Returns two raised to the given power.
 std::vector<std::string> getCommandLineArgs()  // Returns the process command-line arguments as UTF-8 strings, including the executable.
 int getResourceLoadConcurrency()  // Returns how many resource loads can prepare at once.
+Appearance getSystemAppearance()  // Returns the cached system appearance as Light or Dark, never Auto.
 const std::string & getWindowTitle()  // Returns the current Window title.
 HALF_TAU  // Represents half a turn in radians.
 bool isWindowOccluded()  // Reports whether the current Window is hidden by native visibility signals.
@@ -3345,6 +3346,7 @@ void setAndroidForegroundService(bool enabled)  // Opts in to Android mediaPlayb
 void setDrawWhileHidden(bool allow)  // Keeps desktop windows drawing while hidden for Spout/Syphon/NDI or recording; has no effect on iOS/Android.
 void setResourceLoadConcurrency(int count)  // Sets how many resource loads can prepare at once.
 void setUpdateWhileHidden(bool allow)  // Controls updates while hidden: pause desktop work or opt in to Android background CPU work; iOS opt-in is not supported yet.
+void setWindowAppearance(Appearance appearance) [macos,windows,linux]  // Sets native chrome appearance for the App token's window or the sole open window.
 float tanh(float x) [std]  // Returns the hyperbolic tangent.
 TAU  // Represents one full turn in radians.
 Top  // Provides the shorthand constant for Direction::Top.
@@ -3381,6 +3383,11 @@ void App::touchPressed(const TouchEventArgs & touch)  // Called when one or more
 void App::touchReleased(const TouchEventArgs & touch)  // Called when fingers lift off the screen, or when the OS cancels the touches.
 void App::windowFocusChanged(bool focused)  // Called when this App's window gains or loses keyboard focus.
 void App::windowResized(int width, int height)  // Called when the window size changes, and once at startup before setup().
+```
+
+### AppearanceEventArgs — Carries the resolved process appearance after a system change.
+
+```cpp
 ```
 
 ### AudioDeviceChangedArgs — Carries information about the audio device opened by the engine.
@@ -5643,6 +5650,7 @@ void Window::close()  // Requests closure of this window.
 void Window::destroyApp()  // Removes the App from this window and leaves the window open and empty.
 CoreEvents & Window::events()  // Returns this window's event collection.
 std::shared_ptr<App> Window::getApp() const  // Returns the App currently attached to this window.
+Appearance Window::getAppearance() const  // Returns this window's requested appearance, initially Auto.
 float Window::getFps() const  // Returns this window's measured update rate.
 int Window::getHeight() const  // Returns this window's content height.
 IVec2 Window::getPosition() const [macos,windows,linux]  // Reads this window’s position in OS screen coordinates; use it on desktop when you need the decorated frame location. Returns (-1, -1) when unavailable.
@@ -5656,6 +5664,7 @@ bool Window::isOccluded() const  // Returns whether this window is explicitly hi
 bool Window::isOpen() const  // Returns whether this window is open.
 bool Window::isVisible() const  // Returns this open window's requested visibility.
 void Window::setApp(Args &&... args)  // Creates a new App of the given class and puts it in this window.
+void Window::setAppearance(Appearance appearance) [macos,windows,linux]  // Sets this window's requested native chrome appearance, initially Auto.
 void Window::setClearColor(const Color & c)  // Sets this window's background clear color.
 void Window::setDrawWhileHidden(bool allow)  // Keeps desktop windows drawing while hidden for Spout/Syphon/NDI or recording; has no effect on iOS/Android.
 void Window::setFps(float fps)  // Sets this window's target frame rate.
@@ -5748,6 +5757,7 @@ ToolBuilder & mcp::ToolBuilder::level(ToolLevel value)  // Sets the access level
 ## Enums
 
 ```cpp
+enum Appearance { Auto, Light, Dark }  // Selects automatic, light, or dark native window appearance.
 enum AudioBackend { Default, Null, WASAPI, DirectSound, WinMM, CoreAudio, PulseAudio, ALSA, JACK, AAudio, OpenSLES, WebAudio }  // Selects the audio engine backend.
 enum AudioContentType { Default, Music }  // Selects the AAudio output content type for background music.
 enum AudioInitFailure { None, NoBackend, DeviceOpen, DeviceStart }  // Identifies the stage at which audio initialization failed.

@@ -522,11 +522,6 @@ void beginRuntimeRun() {
     ++state.epoch;
     state.servicedTurn = false;
     state.stopping = false;
-    // Pin the main thread before any watcher thread can post: the first
-    // getMainThreadId() caller is latched as main, and a watcher's first
-    // answer (Linux) would otherwise claim it.
-    (void)Thread::getMainThreadId();
-    startSystemAppearance();
     bufferReadbacks().start();
     state.sessionQueried = state.sessionCommitted = false;
     state.quitPending = false;

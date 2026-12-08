@@ -47,6 +47,10 @@ void startSystemAppearance() {
     auto& state = appearanceState();
     std::lock_guard lock(state.mutex);
     if (state.token) return;
+    // Start from the App loop or an explicit query, never descriptor creation
+    // (Android builds its descriptor on a different thread). Pin this caller
+    // before the native worker can make the first main-thread delivery.
+    (void)Thread::getMainThreadId();
     state.token = std::make_shared<std::atomic<bool>>(true);
     state.testOverride.store(false);
 #if defined(__linux__) && !defined(__ANDROID__)
