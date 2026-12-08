@@ -75764,91 +75764,307 @@ related = ["mcp::ToolArg"]
 
 ["Appearance"]
 description.en = "Selects automatic, light, or dark native window appearance."
-description.ja = "ウィンドウの外観を自動・ライト・ダークから選ぶ。"
-description.ko = "윈도우 외관을 자동, 밝게, 어둡게 중에서 선택한다."
+description.ja = "ウィンドウの外観を自動・ライト・ダークから選びます。"
+description.ko = "윈도우 외관을 자동, 밝게, 어둡게 중에서 선택합니다."
 value_desc.Auto.en = "Follow the system for window chrome."
-value_desc.Auto.ja = "ウィンドウの外観をシステムに合わせる。"
-value_desc.Auto.ko = "윈도우 외관을 시스템 설정에 맞춘다."
+value_desc.Auto.ja = "ウィンドウの外観をシステムに合わせます。"
+value_desc.Auto.ko = "윈도우 외관을 시스템 설정에 맞춥니다."
 value_desc.Light.en = "Light appearance."
-value_desc.Light.ja = "ライトの外観。"
-value_desc.Light.ko = "밝은 외관."
+value_desc.Light.ja = "ライトの外観です。"
+value_desc.Light.ko = "밝은 외관입니다."
 value_desc.Dark.en = "Dark appearance."
-value_desc.Dark.ja = "ダークの外観。"
-value_desc.Dark.ko = "어두운 외관."
+value_desc.Dark.ja = "ダークの外観です。"
+value_desc.Dark.ko = "어두운 외관입니다."
+snippet = '''
+void tcApp::setup() {
+    Appearance requested = Appearance::Auto;
+    setWindowAppearance(requested);
+}
+'''
 
 ["getSystemAppearance"]
 description.en = "Returns the cached system appearance as Light or Dark, never Auto."
-description.ja = "キャッシュされたシステムの外観を Light または Dark で返す。Auto は返さない。"
-description.ko = "캐시된 시스템 외관을 Light 또는 Dark로 반환하며 Auto는 반환하지 않는다."
+description.ja = "キャッシュされたシステムの外観を Light または Dark で返します。Auto は返しません。"
+description.ko = "캐시된 시스템 외관을 Light 또는 Dark로 반환하며 Auto는 반환하지 않습니다."
 details.en = '''
 - On Linux the first answer may arrive just after startup. An early getSystemAppearance() waits up to 0.3 s and returns the answer if available; otherwise it returns provisional Light, and the real value arrives through appearanceChanged if it differs from the cache. An answer already returned by the query does not notify again.
+
+Read once in setup(), then update the colors through appearanceChanged instead of polling every frame. Keep the listener as a tcApp.h member; use these colors in draw().
+
+```cpp
+// tcApp.h (inside class tcApp : public App)
+EventListener appearanceListener;
+Color backgroundColor;
+Color foregroundColor;
+
+// tcApp.cpp
+void tcApp::setup() {
+    bool dark = getSystemAppearance() == Appearance::Dark;
+    backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+    foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+    appearanceListener = runtime().events().appearanceChanged.listen([this](AppearanceEventArgs& e) {
+        bool dark = e.appearance == Appearance::Dark;
+        backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+        foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+    });
+}
+```
+
 - The first call initializes the process watcher. Later calls read the cache. An unavailable setting resolves to Light, including Linux portal color-scheme 0 and macOS without NSApp.
 - Desktop and Web changes reach runtime().events().appearanceChanged on the main thread, including runs with zero windows. Core never overrides the app-level system appearance.
 - iOS and Android sample their cheap native configuration on each query; change events are not implemented there. Headless runs safely return Light when native configuration is unavailable.
 '''
 details.ja = '''
 - Linux では初回の値が起動直後に届く場合があります。早期の getSystemAppearance() は最大 0.3 秒待ち、取得できればその値を返します。間に合わなければ暫定の Light を返し、実際の値がキャッシュと異なる場合は appearanceChanged で届きます。問い合わせで返した値と同じ値を再通知しません。
+
+毎フレーム問い合わせず、setup() で一度読み、その後は appearanceChanged で配色を更新します。リスナーは tcApp.h のメンバーとして保持し、この配色を draw() で使います。
+
+```cpp
+// tcApp.h (inside class tcApp : public App)
+EventListener appearanceListener;
+Color backgroundColor;
+Color foregroundColor;
+
+// tcApp.cpp
+void tcApp::setup() {
+    bool dark = getSystemAppearance() == Appearance::Dark;
+    backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+    foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+    appearanceListener = runtime().events().appearanceChanged.listen([this](AppearanceEventArgs& e) {
+        bool dark = e.appearance == Appearance::Dark;
+        backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+        foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+    });
+}
+```
+
 - 初回呼び出しでプロセスの監視を初期化し、以降はキャッシュを読みます。設定を取得できない場合、Linux portal の値 0、macOS で NSApp がない場合は Light です。
 - デスクトップと Web の変更はウィンドウが 0 個でも、メインスレッドで runtime().events().appearanceChanged に届きます。コアはアプリ全体の外観を上書きしません。
 - iOS と Android は問い合わせごとに軽量なネイティブ設定を読み、変更イベントは未実装です。ヘッドレス実行で設定を取得できなければ安全に Light を返します。
 '''
 details.ko = '''
 - Linux에서는 첫 응답이 시작 직후에 도착할 수 있습니다. 이른 getSystemAppearance() 호출은 최대 0.3초 기다리고 응답이 있으면 그 값을 반환합니다. 시간이 초과되면 임시 Light를 반환하며 실제 값이 캐시와 다르면 appearanceChanged로 전달됩니다. 조회에서 이미 반환한 값과 같은 값은 다시 알리지 않습니다.
+
+매 프레임 조회하지 않고 setup()에서 한 번 읽은 다음 appearanceChanged로 색상을 갱신합니다. 리스너는 tcApp.h의 멤버로 보관하며 이 색상을 draw()에서 사용합니다.
+
+```cpp
+// tcApp.h (inside class tcApp : public App)
+EventListener appearanceListener;
+Color backgroundColor;
+Color foregroundColor;
+
+// tcApp.cpp
+void tcApp::setup() {
+    bool dark = getSystemAppearance() == Appearance::Dark;
+    backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+    foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+    appearanceListener = runtime().events().appearanceChanged.listen([this](AppearanceEventArgs& e) {
+        bool dark = e.appearance == Appearance::Dark;
+        backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+        foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+    });
+}
+```
+
 - 첫 호출은 프로세스 감시를 초기화하고 이후에는 캐시를 읽습니다. 설정을 얻을 수 없거나 Linux portal 값이 0이거나 macOS에 NSApp이 없으면 Light입니다.
 - 데스크톱과 Web의 변경은 윈도우가 없어도 메인 스레드에서 runtime().events().appearanceChanged로 전달됩니다. 코어는 앱 전체 외관을 덮어쓰지 않습니다.
 - iOS와 Android는 조회할 때마다 가벼운 네이티브 설정을 읽으며 변경 이벤트는 구현하지 않습니다. 헤드리스 실행에서 설정을 얻을 수 없으면 안전하게 Light를 반환합니다.
 '''
 related = ["Appearance", "RuntimeEvents::appearanceChanged", "setWindowAppearance"]
+snippet = '''
+// tcApp.h (inside class tcApp : public App)
+Color backgroundColor;
+Color foregroundColor;
+
+// tcApp.cpp
+void tcApp::setup() {
+    bool dark = getSystemAppearance() == Appearance::Dark;
+    backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+    foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+}
+'''
 
 ["AppearanceEventArgs"]
 description.en = "Carries the resolved process appearance after a system change."
-description.ja = "システム変更後のプロセスの外観を伝える。"
-description.ko = "시스템 변경 후 결정된 프로세스 외관을 전달한다."
+description.ja = "システム変更後のプロセスの外観を伝えます。"
+description.ko = "시스템 변경 후 결정된 프로세스 외관을 전달합니다."
+snippet = '''
+// tcApp.h (inside class tcApp : public App)
+EventListener appearanceListener;
+Color backgroundColor;
+Color foregroundColor;
+
+// tcApp.cpp
+void tcApp::setup() {
+    bool dark = getSystemAppearance() == Appearance::Dark;
+    backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+    foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+    appearanceListener = runtime().events().appearanceChanged.listen([this](AppearanceEventArgs& e) {
+        bool dark = e.appearance == Appearance::Dark;
+        backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+        foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+    });
+}
+'''
 
 ["AppearanceEventArgs::appearance"]
 description.en = "The new system appearance: Light or Dark, never Auto."
-description.ja = "新しいシステムの外観。Light または Dark で、Auto にはならない。"
-description.ko = "새 시스템 외관이며 Light 또는 Dark이고 Auto가 되지 않는다."
+description.ja = "新しいシステムの外観です。Light または Dark で、Auto にはなりません。"
+description.ko = "새 시스템 외관이며 Light 또는 Dark이고 Auto가 되지 않습니다."
+snippet = '''
+// tcApp.h (inside class tcApp : public App)
+EventListener appearanceListener;
+Color backgroundColor;
+Color foregroundColor;
+
+// tcApp.cpp
+void tcApp::setup() {
+    bool dark = getSystemAppearance() == Appearance::Dark;
+    backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+    foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+    appearanceListener = runtime().events().appearanceChanged.listen([this](AppearanceEventArgs& e) {
+        bool dark = e.appearance == Appearance::Dark;
+        backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+        foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+    });
+}
+'''
 
 ["RuntimeEvents::appearanceChanged"]
 description.en = "Fires on the main thread once per resolved system appearance change."
-description.ja = "システムの外観の実際の変更ごとに、メインスレッドで 1 回通知する。"
-description.ko = "결정된 시스템 외관이 실제로 바뀔 때마다 메인 스레드에서 한 번 알린다."
+description.ja = "システムの外観の実際の変更ごとに、メインスレッドで 1 回通知します。"
+description.ko = "결정된 시스템 외관이 실제로 바뀔 때마다 메인 스레드에서 한 번 알립니다."
 details.en = '''
 - On Linux the first answer may arrive just after startup. An early getSystemAppearance() waits up to 0.3 s and returns the answer if available; otherwise it returns provisional Light, and the real value arrives through appearanceChanged if it differs from the cache. An answer already returned by the query does not notify again.
+
+Read once in setup(), then update the colors through appearanceChanged instead of polling every frame. Keep the listener as a tcApp.h member; use these colors in draw().
+
+```cpp
+// tcApp.h (inside class tcApp : public App)
+EventListener appearanceListener;
+Color backgroundColor;
+Color foregroundColor;
+
+// tcApp.cpp
+void tcApp::setup() {
+    bool dark = getSystemAppearance() == Appearance::Dark;
+    backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+    foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+    appearanceListener = runtime().events().appearanceChanged.listen([this](AppearanceEventArgs& e) {
+        bool dark = e.appearance == Appearance::Dark;
+        backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+        foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+    });
+}
+```
+
 - Listen through runtime().events(), including in App code. This process event works with zero windows; there is no per-window appearance event. Equal resolved values do not notify. The cache and Auto window chrome are updated before listeners run.
 - Uses the standard Event listener priorities, ownership, and hot-reload cleanup. Keep the returned EventListener alive. A window override does not change the system value or send this event.
 - macOS observes NSApp.effectiveAppearance; Windows watches the theme registry key; Linux uses the desktop portal SettingChanged signal on a dedicated GLib context; Web uses prefers-color-scheme. iOS and Android do not send change events.
 '''
 details.ja = '''
 - Linux では初回の値が起動直後に届く場合があります。早期の getSystemAppearance() は最大 0.3 秒待ち、取得できればその値を返します。間に合わなければ暫定の Light を返し、実際の値がキャッシュと異なる場合は appearanceChanged で届きます。問い合わせで返した値と同じ値を再通知しません。
+
+毎フレーム問い合わせず、setup() で一度読み、その後は appearanceChanged で配色を更新します。リスナーは tcApp.h のメンバーとして保持し、この配色を draw() で使います。
+
+```cpp
+// tcApp.h (inside class tcApp : public App)
+EventListener appearanceListener;
+Color backgroundColor;
+Color foregroundColor;
+
+// tcApp.cpp
+void tcApp::setup() {
+    bool dark = getSystemAppearance() == Appearance::Dark;
+    backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+    foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+    appearanceListener = runtime().events().appearanceChanged.listen([this](AppearanceEventArgs& e) {
+        bool dark = e.appearance == Appearance::Dark;
+        backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+        foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+    });
+}
+```
+
 - App 内でも runtime().events() から購読します。ウィンドウが 0 個でも動作するプロセスイベントで、ウィンドウごとの外観イベントはありません。同じ値では通知しません。通知前にキャッシュと Auto のウィンドウ外観を更新します。
-- 通常の Event の優先度、所有権、ホットリロード時の解除を使います。返された EventListener を保持してください。ウィンドウの上書き設定はシステム値を変更せず、このイベントも発生させません。
+- 通常の Event の優先度、所有権、ホットリロード時の解除を使います。返された EventListener をメンバーとして保持します。ウィンドウの上書き設定はシステム値を変更せず、このイベントも発生させません。
 - macOS は NSApp.effectiveAppearance、Windows はレジストリ、Linux は専用 GLib コンテキストで portal の SettingChanged、Web は prefers-color-scheme を監視します。iOS と Android は変更イベントを送りません。
 '''
 details.ko = '''
 - Linux에서는 첫 응답이 시작 직후에 도착할 수 있습니다. 이른 getSystemAppearance() 호출은 최대 0.3초 기다리고 응답이 있으면 그 값을 반환합니다. 시간이 초과되면 임시 Light를 반환하며 실제 값이 캐시와 다르면 appearanceChanged로 전달됩니다. 조회에서 이미 반환한 값과 같은 값은 다시 알리지 않습니다.
+
+매 프레임 조회하지 않고 setup()에서 한 번 읽은 다음 appearanceChanged로 색상을 갱신합니다. 리스너는 tcApp.h의 멤버로 보관하며 이 색상을 draw()에서 사용합니다.
+
+```cpp
+// tcApp.h (inside class tcApp : public App)
+EventListener appearanceListener;
+Color backgroundColor;
+Color foregroundColor;
+
+// tcApp.cpp
+void tcApp::setup() {
+    bool dark = getSystemAppearance() == Appearance::Dark;
+    backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+    foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+    appearanceListener = runtime().events().appearanceChanged.listen([this](AppearanceEventArgs& e) {
+        bool dark = e.appearance == Appearance::Dark;
+        backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+        foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+    });
+}
+```
+
 - App 코드에서도 runtime().events()로 구독합니다. 윈도우가 없어도 동작하는 프로세스 이벤트이며 윈도우별 외관 이벤트는 없습니다. 같은 값은 알리지 않습니다. 알리기 전에 캐시와 Auto 윈도우 외관을 갱신합니다.
-- 표준 Event 우선순위, 소유권, 핫 리로드 정리를 사용합니다. 반환된 EventListener를 보관하세요. 윈도우 외관 재정의는 시스템 값이나 이 이벤트를 변경하지 않습니다.
+- 표준 Event 우선순위, 소유권, 핫 리로드 정리를 사용합니다. 반환된 EventListener를 멤버로 보관합니다. 윈도우 외관 재정의는 시스템 값이나 이 이벤트를 변경하지 않습니다.
 - macOS는 NSApp.effectiveAppearance, Windows는 레지스트리, Linux는 전용 GLib 컨텍스트의 portal SettingChanged, Web은 prefers-color-scheme을 감시합니다. iOS와 Android는 변경 이벤트를 보내지 않습니다.
 '''
 related = ["getSystemAppearance", "AppearanceEventArgs", "Window::setAppearance"]
 
 ["Window::setAppearance"]
 description.en = "Sets this window's requested native chrome appearance, initially Auto."
-description.ja = "このウィンドウの外観の指定値を設定する。初期値は Auto。"
-description.ko = "이 윈도우의 요청된 기본 외관을 설정한다. 초기값은 Auto이다."
+description.ja = "このウィンドウの外観の指定値を設定します。初期値は Auto です。"
+description.ko = "이 윈도우의 요청된 네이티브 외관을 설정합니다. 초기값은 Auto입니다."
 details.en = '''
+- Windows and X11 title bars now follow the OS dark mode by default, even without a call. To keep the old light look, request Light in setup():
+
+```cpp
+void tcApp::setup() {
+    if (auto window = getWindow()) {
+        window->setAppearance(Appearance::Light);
+    }
+}
+```
+
 - Applies to main and secondary windows, including a request stored before native creation. Auto follows the system. macOS sets NSWindow.appearance; Windows sets immersive dark title bars; X11 sets _GTK_THEME_VARIANT and updates Auto on system changes.
 - On X11 the title bar follows only if the window manager honors _GTK_THEME_VARIANT. GNOME (mutter) ignores it and follows the desktop color scheme, so Auto still matches the system there, but a forced Light or Dark does not change the title bar.
 - Wayland, Web, iOS and Android have no native chrome operation. The requested value is still stored. This never sets app-level appearance or generates a system appearance event.
 '''
 details.ja = '''
+- Windows と X11 のタイトルバーは、呼び出しがなくても既定で OS のダークモードに追従するようになりました。以前のライトの外観を保つには、setup() で Light を指定します。
+
+```cpp
+void tcApp::setup() {
+    if (auto window = getWindow()) {
+        window->setAppearance(Appearance::Light);
+    }
+}
+```
+
 - メインと追加ウィンドウに適用し、ネイティブ作成前の指定も保持します。Auto はシステムに従います。macOS は NSWindow.appearance、Windows はタイトルバーのダーク設定、X11 は _GTK_THEME_VARIANT を設定し、Auto はシステム変更に追従します。
 - X11 でタイトルバーが変わるかはウィンドウマネージャー次第です。GNOME（mutter）はこの指定を無視してデスクトップの配色に従うため、Auto はシステムと一致しますが、Light / Dark の強制ではタイトルバーは変わりません。
 - Wayland、Web、iOS、Android のネイティブ外観操作はありませんが、指定値は保持します。アプリ全体の外観は変更せず、システム外観イベントも発生させません。
 '''
 details.ko = '''
+- Windows와 X11의 제목 표시줄은 호출하지 않아도 이제 기본적으로 OS 다크 모드를 따릅니다. 이전의 밝은 외관을 유지하려면 setup()에서 Light를 지정합니다.
+
+```cpp
+void tcApp::setup() {
+    if (auto window = getWindow()) {
+        window->setAppearance(Appearance::Light);
+    }
+}
+```
+
 - 기본 및 보조 윈도우에 적용하며 네이티브 생성 전 요청도 보관합니다. Auto는 시스템을 따릅니다. macOS는 NSWindow.appearance, Windows는 제목 표시줄 다크 설정, X11은 _GTK_THEME_VARIANT를 설정하고 Auto는 시스템 변경을 따릅니다.
 - X11에서 제목 표시줄이 바뀌는지는 윈도우 매니저에 따라 다릅니다. GNOME(mutter)은 이 값을 무시하고 데스크톱 색 구성을 따르므로 Auto는 시스템과 일치하지만, Light/Dark 강제는 제목 표시줄을 바꾸지 않습니다.
 - Wayland, Web, iOS, Android에는 네이티브 외관 작업이 없지만 요청값은 보관합니다. 앱 전체 외관을 설정하거나 시스템 외관 이벤트를 발생시키지 않습니다.
@@ -75857,14 +76073,65 @@ related = ["Window::getAppearance", "setWindowAppearance", "Appearance"]
 
 ["Window::getAppearance"]
 description.en = "Returns this window's requested appearance, initially Auto."
-description.ja = "このウィンドウの外観の指定値を返す。初期値は Auto。"
-description.ko = "이 윈도우의 요청된 외관을 반환한다. 초기값은 Auto이다."
+description.ja = "このウィンドウの外観の指定値を返します。初期値は Auto です。"
+description.ko = "이 윈도우의 요청된 외관을 반환합니다. 초기값은 Auto입니다."
 related = ["Window::setAppearance", "getSystemAppearance"]
+details.en = '''
+- Returns the stored request, so Auto stays Auto even when the system is dark. Query it on the main thread.
+'''
+details.ja = '''
+- 保存された指定値を返すため、システムがダークでも Auto は Auto のままです。メインスレッドで読みます。
+'''
+details.ko = '''
+- 저장된 요청값을 반환하므로 시스템이 어두운 모드여도 Auto는 Auto로 유지됩니다. 메인 스레드에서 읽습니다.
+'''
+snippet = '''
+void tcApp::setup() {
+    if (auto window = getWindow()) {
+        Appearance requested = window->getAppearance();
+        bool followsSystem = requested == Appearance::Auto;
+        logNotice() << "Follows system: " << followsSystem;
+    }
+}
+'''
 
 ["setWindowAppearance"]
 description.en = "Sets native chrome appearance for the App token's window or the sole open window."
-description.ja = "App トークンのウィンドウ、または唯一開いているウィンドウの外観を設定する。"
-description.ko = "App 토큰의 윈도우 또는 유일하게 열린 윈도우의 기본 외관을 설정한다."
+description.ja = "App トークンのウィンドウ、または唯一開いているウィンドウの外観を設定します。"
+description.ko = "App 토큰의 윈도우 또는 유일하게 열린 윈도우의 네이티브 외관을 설정합니다."
+details.en = '''
+- Windows and X11 title bars now follow the OS dark mode by default, even without a call. To keep the old light look, request Light in setup():
+
+```cpp
+void tcApp::setup() {
+    setWindowAppearance(Appearance::Light);
+}
+```
+
+- In App code this targets the App token's window. Outside App code it requires exactly one open window; otherwise it logs an error and does nothing. Auto follows the system; Light and Dark request a fixed appearance. On X11, window managers such as GNOME (mutter) may ignore the request. Wayland, Web, iOS, and Android only store it. This does not change the system appearance or send appearanceChanged.
+'''
+details.ja = '''
+- Windows と X11 のタイトルバーは、呼び出しがなくても既定で OS のダークモードに追従するようになりました。以前のライトの外観を保つには、setup() で Light を指定します。
+
+```cpp
+void tcApp::setup() {
+    setWindowAppearance(Appearance::Light);
+}
+```
+
+- App 内では App トークンのウィンドウを対象にします。App 外では開いているウィンドウが 1 個の場合だけ動作し、それ以外はエラーを記録して何もしません。Auto はシステムに追従し、Light と Dark は外観を固定する指定です。X11 では GNOME（mutter）などのウィンドウマネージャーが指定を無視する場合があります。Wayland、Web、iOS、Android は指定値だけを保持します。システムの外観は変更せず、appearanceChanged も通知しません。
+'''
+details.ko = '''
+- Windows와 X11의 제목 표시줄은 호출하지 않아도 이제 기본적으로 OS 다크 모드를 따릅니다. 이전의 밝은 외관을 유지하려면 setup()에서 Light를 지정합니다.
+
+```cpp
+void tcApp::setup() {
+    setWindowAppearance(Appearance::Light);
+}
+```
+
+- App 코드에서는 App 토큰의 창을 대상으로 합니다. App 밖에서는 열린 창이 정확히 하나일 때만 동작하며, 그렇지 않으면 오류를 기록하고 아무 동작도 하지 않습니다. Auto는 시스템을 따르며 Light와 Dark는 고정된 외관을 요청합니다. X11에서는 GNOME(mutter) 등의 창 관리자가 요청을 무시할 수 있습니다. Wayland, Web, iOS, Android에서는 요청값만 보관합니다. 시스템 외관을 변경하거나 appearanceChanged를 보내지 않습니다.
+'''
 related = ["Window::setAppearance", "setWindowTitle"]
 
 ["launchBrowser"]
