@@ -166,6 +166,8 @@ Hover a box to highlight its links. Click a box to open its files in your editor
 
 ## 6. Tips
 
+- **Zoom the Hub:** press Cmd+=, Cmd+- or Cmd+0 (Ctrl on Windows/Linux) to increase, decrease or reset UI size.
+
 - **Name your Nodes** with `setName()` (see above).
 - **Profile what you care about:** start the profiler, then go to the scene or action that feels slow.
 - **Compare before and after:** Reset clears the numbers; keep the range the same.

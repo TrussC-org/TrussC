@@ -7,7 +7,7 @@ struct Shape {
     float windowRounding, childRounding, frameRounding, insetRounding, grabRounding, popupRounding;
     float childBorder, frameBorder, popupBorder;
     ImVec2 windowPadding, cardPadding, framePadding, itemSpacing;
-    float sectionGap, headerScale, captionScale, titleScale, graphLabelScale;
+    float sectionGap, headerScale, captionScale, titleScale, graphLabelScale, monoScale, suffixScale;
 };
 struct Palette {
     ImVec4 window, card, cardBorder, inset, insetHovered, console, consoleText;
@@ -47,9 +47,12 @@ inline Theme draftingTheme(bool paper, bool cyanotype) {
     s.sectionGap = draftSpacing::cardGap;
     s.itemSpacing = {draftSpacing::cardGap, 10};
     s.childBorder = s.frameBorder = s.popupBorder = 1;
-    s.headerScale = s.captionScale = .8f;
+    s.headerScale = .88f;
+    s.captionScale = .82f;
+    s.monoScale = .97f;
+    s.suffixScale = .80f;
     s.titleScale = 1.3f;
-    s.graphLabelScale = .68f;
+    s.graphLabelScale = .72f;
 
     auto& p = t.palette;
     const auto token = [&](unsigned draft, unsigned cerulean, unsigned cyan) {
@@ -58,12 +61,12 @@ inline Theme draftingTheme(bool paper, bool cyanotype) {
     // Cyanotype follows the trussc.org blueprint: cards are the page colour, separated by light rules only.
     p.window = token(0xdfddd5, 0x080b0f, 0x182e4f);
     p.card = token(0xe8e6df, 0x121922, 0x182e4f);
-    p.inset = token(0xd5d3ca, 0x0d1218, 0x11233b);
-    p.console = token(0x11171d, 0x0f151c, 0x102036);
+    p.inset = token(0xd5d3ca, 0x0b1016, 0x0f1f36);
+    p.console = token(0x11171d, 0x0f151c, 0x0e1c31);
     p.consoleText = rgb(cyanotype ? 0xebf2fa : 0xe6edf3);
     p.text = token(0x16181a, 0xe6edf3, 0xebf2fa);
     p.textDim = token(0x4d545a, 0x8696a5, 0xa8bbd3);
-    p.textSubtle = token(0x7c838a, 0x56646f, 0x7891b3);
+    p.textSubtle = token(0x5b6269, 0x84929e, 0x8099bb);
     p.buttonBorder = p.hairline = p.graphGuide = p.divider = token(0xa9a79e, 0x2f3e4c, 0x486998);
     const auto rule = [&](float strength) { return mixInk(p.card, p.text, strength); };
     p.cardBorder = paper ? mixInk(p.window, p.text, .55f) : cyanotype ? p.text : p.hairline;
@@ -115,7 +118,7 @@ inline Theme& mutableTheme() {
 inline const Theme& theme() { return mutableTheme(); }
 inline void pushMono(float scale, bool control = false) {
     ImGui::PushFont(control ? draftControl : draftMono,
-        ImGui::GetStyle().FontSizeBase * scale * .92f);
+        ImGui::GetStyle().FontSizeBase * scale * theme().shape.monoScale);
 }
 inline void setDark(bool dark) {
     if (!cyanotypeForced()) mutableTheme() = draftingTheme(!dark, false);
@@ -132,9 +135,8 @@ inline float rowRounding() { return corner(6); }
 // Seconds the mouse rests on an item before its tooltip shows (ImGui's normal hover
 // delay); the app schedules its event-driven redraw from the same value.
 inline constexpr float tooltipDelay = 0.6f;
-// Disabled run actions (RUN and the per-target buttons) stay blue and fade a
-// little further than other disabled controls (DisabledAlpha .5).
-inline constexpr float runDisabledAlpha = 0.45f;
+// Disabled run actions remain distinguishable while retaining readable contrast.
+inline constexpr float runDisabledAlpha = 0.7f;
 inline void applyTheme(ImGuiStyle& s, const Theme& t) {
     s.WindowRounding = t.shape.windowRounding;
     s.ChildRounding = t.shape.childRounding;
@@ -155,7 +157,7 @@ inline void applyTheme(ImGuiStyle& s, const Theme& t) {
     s.ScrollbarSize = 16;
     s.ScrollbarPadding = 6;
     s.ScrollbarRounding = t.shape.grabRounding;
-    s.DisabledAlpha = .5f;
+    s.DisabledAlpha = .7f;
     s.SeparatorTextBorderSize = 0;
     // Group headings (picker: In your addons folder / Registry) start on the cards' left edge.
     s.SeparatorTextPadding = ImVec2(0, s.SeparatorTextPadding.y);

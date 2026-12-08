@@ -13,7 +13,7 @@
 
 namespace gui2 {
 // The pane's controls (START, ranges, views, phases) sit a size below the Hub's buttons.
-constexpr float kControlScale = .8f;
+constexpr float kControlScale = .86f;
 // Categorical phase colors (Classes -> Phases bar and its legend); never the failure red.
 static ImVec4 phaseColor(int phase) {
     const auto& palette = theme().palette;

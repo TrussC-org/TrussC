@@ -260,7 +260,7 @@ float suffixButtonWidth(const char* id, float scale = .9f) {
     gui2::pushMono(scale, true);
     const float size = ImGui::GetFontSize();
     const float width = ImGui::CalcTextSize(full.substr(0, split).c_str()).x
-        + ImGui::GetFont()->CalcTextSizeA(size * .75f, FLT_MAX, 0, full.c_str() + split).x
+        + ImGui::GetFont()->CalcTextSizeA(size * theme().shape.suffixScale, FLT_MAX, 0, full.c_str() + split).x
         + ImGui::GetStyle().FramePadding.x * 2;
     ImGui::PopFont();
     return width;
@@ -279,7 +279,7 @@ bool suffixButton(const char* id, float scale = .9f) {
     const bool clicked = actionButton(id, width);
     ImGui::PopStyleColor(2);
     ImGui::PopStyleVar();
-    const float fontSize = ImGui::GetFontSize(), suffixSize = fontSize * .75f;
+    const float fontSize = ImGui::GetFontSize(), suffixSize = fontSize * theme().shape.suffixScale;
     const ImVec2 mainSize = ImGui::CalcTextSize(main.c_str());
     const ImVec2 suffixExtent = ImGui::GetFont()->CalcTextSizeA(suffixSize, FLT_MAX, 0, suffix.c_str());
     const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
@@ -315,7 +315,37 @@ bool copyIconButton(float rightInset = 0) {
     if (hovered) tooltip(text("monitor.copy"));
     return clicked;
 }
+// A text action sitting on a section rule, like the site's "CODE ›": accent caption text, no box.
+bool captionTextButton(const char* id, float rightInset) {
+    auto* window = ImGui::GetCurrentWindow();
+    std::string label = text(id);
+    for (auto& c : label) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    gui2::pushMono(theme().shape.headerScale, true);
+    const ImVec2 size = ImGui::CalcTextSize(label.c_str());
+    const float pad = 6;
+    const float width = size.x + pad * 2;
+    ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - width - rightInset);
+    ImGui::PushClipRect(window->OuterRectClipped.Min, window->OuterRectClipped.Max, false);
+    const float ruleY = window->Pos.y + gui2::captionOffset();
+    ImGui::SetCursorPosY(gui2::captionOffset() - std::floor(size.y * .5f) - 2);
+    const auto pos = ImGui::GetCursorScreenPos();
+    const bool clicked = ImGui::InvisibleButton(id, ImVec2(width, size.y + 4));
+    const bool hovered = ImGui::IsItemHovered();
+    const bool disabled = (ImGui::GetCurrentContext()->CurrentItemFlags & ImGuiItemFlags_Disabled) != 0;
+    auto* draw = window->DrawList;
+    // Break the rule under the label, then draw the label centred on it.
+    draw->AddRectFilled({pos.x, ruleY - 1}, {pos.x + width, ruleY + 2}, ImGui::GetColorU32(theme().palette.card));
+    const auto& palette = theme().palette;
+    const ImVec4 ink = disabled ? palette.textDim : hovered ? palette.text : palette.accentText;
+    const float textY = gui2::captionTextY(ruleY + .5f, size.y, true);
+    draw->AddText(ImVec2(pos.x + pad, textY), ImGui::GetColorU32(ink), label.c_str());
+    if (hovered && !disabled) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    ImGui::PopClipRect();
+    ImGui::PopFont();
+    return clicked;
+}
 bool headerButton(const char* id, bool primary = false, float rightInset = 0, bool captionBand = false) {
+    if (captionBand) return captionTextButton(id, rightInset);  // + Add and Done alike
     const float rowHeight = gui2::headerRowHeight();
     gui2::pushMono(.9f, true);
     const float labelHeight = ImGui::GetTextLineHeight();
@@ -417,6 +447,26 @@ class HubApp : public App {
     ImFont* headingFont = nullptr;
     projectHub::Snapshot project;
     Json preferences = Json::object();
+    int zoomIndex = 2;
+    static constexpr float zoomSteps[6] = {.8f, .9f, 1.f, 1.1f, 1.25f, 1.5f};
+    float uiZoom() const { return zoomSteps[zoomIndex]; }
+    void applyUiZoom() {
+        auto& style = ImGui::GetStyle();
+        static const ImGuiStyle baseStyle = style;
+        style = baseStyle;
+        gui2::mutableTheme().shape = gui2::draftingTheme(theme().palette.light, gui2::cyanotypeForced()).shape;
+        gui2::applyTheme(style, theme());
+        style.ScaleAllSizes(uiZoom());
+        style.WindowBorderSize = 0;
+        style.ChildBorderSize = style.FrameBorderSize = style.PopupBorderSize = 1;
+        style.FontScaleMain = uiZoom();
+        auto& shape = gui2::mutableTheme().shape;
+        shape.windowPadding.x *= uiZoom(); shape.windowPadding.y *= uiZoom();
+        shape.cardPadding.x *= uiZoom(); shape.cardPadding.y *= uiZoom();
+        shape.framePadding.x *= uiZoom(); shape.framePadding.y *= uiZoom();
+        shape.itemSpacing.x *= uiZoom(); shape.itemSpacing.y *= uiZoom();
+        shape.sectionGap *= uiZoom();
+    }
     std::vector<std::string> recents;
     std::string root, details, status = text("hub.ready");
     bool home = true, mcp = true, failed = false, dialogOpen = false;
@@ -743,6 +793,7 @@ class HubApp : public App {
     }
     void savePreferences() {
         try {
+            preferences["uiZoom"] = uiZoom();
             preferences["structureShowFramework"] = structurePaneState.showFramework;
             preferences["structureAllLinks"] = structurePaneState.allLinks;
             preferences["monitorTab"] = monitorTab;
@@ -1109,12 +1160,27 @@ class HubApp : public App {
         tooltipRows(rows);
     }
     void shortcuts() {
+        const auto zoomFlags = ImGuiInputFlags_RouteGlobal;
+        int nextZoom = zoomIndex;
+        if (ImGui::Shortcut(ImGuiMod_Shortcut | ImGuiKey_Equal, zoomFlags) ||
+            ImGui::Shortcut(ImGuiMod_Shortcut | ImGuiMod_Shift | ImGuiKey_Equal, zoomFlags) ||
+            ImGui::Shortcut(ImGuiMod_Shortcut | ImGuiKey_KeypadAdd, zoomFlags)) ++nextZoom;
+        if (ImGui::Shortcut(ImGuiMod_Shortcut | ImGuiKey_Minus, zoomFlags) ||
+            ImGui::Shortcut(ImGuiMod_Shortcut | ImGuiKey_KeypadSubtract, zoomFlags)) --nextZoom;
+        if (ImGui::Shortcut(ImGuiMod_Shortcut | ImGuiKey_0, zoomFlags)) nextZoom = 2;
+        nextZoom = (std::clamp)(nextZoom, 0, 5);
+        if (nextZoom != zoomIndex) {
+            zoomIndex = nextZoom;
+            applyUiZoom();
+            savePreferences();
+            redraw(3);
+        }
         auto* state = ImGui::GetInputTextState(ImGui::GetActiveID());
         if (dialogOpen || (state && !(state->Flags & ImGuiInputTextFlags_ReadOnly))) return;
         const auto flags = ImGuiInputFlags_RouteGlobal;
         if (!gui2::cyanotypeForced() && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_D, flags)) {
             gui2::setDark(theme().palette.light);
-            gui2::applyTheme(ImGui::GetStyle(), theme());
+            applyUiZoom();
             projectHub::setWindowAppearance(!theme().palette.light);
             savePreferences();
             redraw();
@@ -1181,7 +1247,7 @@ class HubApp : public App {
         ImGui::TextColored(theme().palette.accentText, "%s", text(home ? "nav.home" : monitor ? "nav.monitor" : "nav.hub"));
         if (!home) {
             const float iconSize = rowHeight;
-            const bool wide = ImGui::GetWindowWidth() >= monitorSplitWidth;
+            const bool wide = ImGui::GetWindowWidth() >= monitorSplitWidth * uiZoom();
             const float buttonX = ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - 2 * iconSize - ImGui::GetStyle().ItemSpacing.x;
             if (monitor) {
                 const float gap = ImGui::CalcTextSize(" ").x;
@@ -1222,7 +1288,7 @@ class HubApp : public App {
                 tooltip((std::string(text(navLabel)) + "\n" + text("nav.monitor_tip")).c_str());
             float nextTop = rowTop + rowHeight + gui2::draftSpacing::cardGap;
             // monitorView chooses its columns using the width of ##content.
-            if (monitor && ImGui::GetContentRegionAvail().x >= monitorSplitWidth)
+            if (monitor && ImGui::GetContentRegionAvail().x >= monitorSplitWidth * uiZoom())
                 nextTop -= gui2::monitorCaptionInkInset();
             ImGui::SetCursorPosY(std::ceil(nextTop));
             if (monitor) return;
@@ -1258,6 +1324,8 @@ class HubApp : public App {
             if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + width <= rowRight) ImGui::SameLine();
         };
         ImGui::BeginDisabled(busy() || loadingProject());
+        // Same tight 6 px gap as the Edit / Open folder / Pack row.
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6, theme().shape.itemSpacing.y));
         if (button("project.new_short")) newProject();
         shortcutTooltip("new");
         nextControl(secondaryWidth("project.choose_short"));
@@ -1266,6 +1334,7 @@ class HubApp : public App {
         nextControl(secondaryWidth("project.duplicate"));
         if (button("project.duplicate")) duplicateProject();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) tooltip(text("project.duplicate_tip"));
+        ImGui::PopStyleVar();
         ImGui::EndDisabled();
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .8f);
         if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + ImGui::CalcTextSize(text("project.or_drop")).x <= rowRight) {
@@ -1524,7 +1593,7 @@ class HubApp : public App {
             const char* runLabel = text(shift ? "hub.build" : "hub.run");
             const std::string suffix = project.presets.buildType == "RelWithDebInfo" ? "" : " (" + project.presets.buildType + ")";
             const float fontSize = ImGui::GetFontSize();
-            const float suffixSize = fontSize * .75f;
+            const float suffixSize = fontSize * theme().shape.suffixScale;
             const ImVec2 labelSize = ImGui::CalcTextSize(runLabel);
             const ImVec2 suffixExtent = ImGui::GetFont()->CalcTextSizeA(suffixSize, FLT_MAX, 0, suffix.c_str());
             const float width = (std::max)(runWidth, labelSize.x + suffixExtent.x + 40);
@@ -1603,24 +1672,30 @@ class HubApp : public App {
             const ImU32 ink = ImGui::GetColorU32(hovered ? theme().palette.text : theme().palette.textDim);
             if (hovered) draw->AddCircleFilled(center, size * .5f, fill);
             {
-                // Grip from bottom-right to top-left; the open jaw at the top-left is
-                // turned slightly toward horizontal, like a real open-end spanner.
-                // Real spanners turn the jaw 15 degrees; 25 reads better at icon size.
-                const float jawTurn = 25.0f;
-                const float gripAngle = 225.0f * 3.14159265f / 180.0f;
-                const float jawAngle = (225.0f - jawTurn) * 3.14159265f / 180.0f;
+                // Outline of the original filled spanner: grip from bottom-right to top-left, the open jaw
+                // turned 25 degrees off the grip (real spanners use 15; 25 reads better at icon size).
+                const float rad = 3.14159265f / 180.0f;
+                const float gripAngle = 225.0f * rad, jawAngle = (225.0f - 25.0f) * rad;
                 const ImVec2 grip(std::cos(gripAngle), std::sin(gripAngle));
                 const ImVec2 jaw(std::cos(jawAngle), std::sin(jawAngle));
-                const float headR = size * .2f;
+                // Same proportions as the filled glyph, so the outline keeps its silhouette.
+                const float headR = size * .2f, gripHalf = size * .08f, slotHalf = headR * .45f;
                 const ImVec2 head(center.x + grip.x * size * .17f, center.y + grip.y * size * .17f);
                 const ImVec2 tail(center.x - grip.x * size * .32f, center.y - grip.y * size * .32f);
-                draw->AddLine(head, tail, ink, size * .16f);
-                draw->AddCircleFilled(tail, size * .08f, ink);
-                draw->AddCircleFilled(head, headR, ink);
                 const ImVec2 jawIn(head.x + jaw.x * headR * .1f, head.y + jaw.y * headR * .1f);
-                const ImVec2 jawOut(head.x + jaw.x * headR * 1.6f, head.y + jaw.y * headR * 1.6f);
-                draw->AddLine(jawIn, jawOut, fill, headR * .9f);
-                draw->AddCircleFilled(jawIn, headR * .45f, fill);
+                const float handleAngle = gripAngle - 180.0f * rad;  // 45 degrees: keeps the arcs below increasing
+                const float gripSpread = std::asin(gripHalf / headR), slotSpread = std::asin(slotHalf / headR);
+                const auto at = [](ImVec2 c, float r, float a) { return ImVec2(c.x + std::cos(a) * r, c.y + std::sin(a) * r); };
+                draw->PathClear();
+                // Head rim from the grip's upper edge round to the jaw's first side.
+                draw->PathArcTo(head, headR, handleAngle + gripSpread, jawAngle - slotSpread, 16);
+                // Into the slot, round its inner end, back out.
+                draw->PathArcTo(jawIn, slotHalf, jawAngle - 90.0f * rad, jawAngle - 270.0f * rad, 10);
+                // Rest of the rim down to the grip's lower edge.
+                draw->PathArcTo(head, headR, jawAngle + slotSpread, handleAngle - gripSpread + 360.0f * rad, 16);
+                // Down the grip, round the tail, back up.
+                draw->PathArcTo(tail, gripHalf, handleAngle - 90.0f * rad, handleAngle + 90.0f * rad, 8);
+                draw->PathStroke(ink, ImDrawFlags_Closed, 1.2f);
             }
             ImGui::EndDisabled();
         }
@@ -2581,7 +2656,7 @@ class HubApp : public App {
     // HEALTH is not remembered: it starts open, except on a low, narrow window.
     bool defaultHealthOpen() {
         auto* window = getWindow();
-        return !(window && window->getWidth() < monitorSplitWidth && window->getHeight() < 640);
+        return !(window && window->getWidth() < monitorSplitWidth * uiZoom() && window->getHeight() < 640);
     }
     void monitorGraphs(bool wide = false) {
         if (!runMonitor) { caption("monitor.off"); return; }
@@ -3024,7 +3099,7 @@ class HubApp : public App {
     }
     void monitorView() {
         constexpr float monitorColumnWidth = 360.0f;
-        const bool wide = ImGui::GetWindowWidth() >= monitorSplitWidth;
+        const bool wide = ImGui::GetWindowWidth() >= monitorSplitWidth * uiZoom();
         const bool canSplit = wide && ImGui::GetWindowWidth() >= 1600;
         const bool split = canSplit && profilerSplit;
         if (split && monitorTab == 0) monitorTab = 1;
@@ -3046,20 +3121,22 @@ class HubApp : public App {
         includeGraphMonitor.filesVisible(monitor && monitorTab == 2 && structurePaneState.view == gui2::kStructureFiles,
             projectDir, projectDir / ProjectGenerator::buildDirForPreset(preset), target);
         if (wide) ImGui::BeginChild("##monitor-column", ImVec2(monitorColumnWidth, 0));
-        if (wide) ImGui::SetCursorPosY(ImGui::GetCursorPosY() + gui2::captionOffset());
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + gui2::captionOffset());
         const bool hasGraphs = activeTarget == Target::Native && !buildOnlyResult && runMonitor;
         runSection(true, wide && !hasGraphs);
         if (wide) {
             if (hasGraphs) monitorGraphs(true);
             ImGui::EndChild();
-            ImGui::SameLine();
+            ImGui::SameLine(0, 0);
+            gui2::bodyColumnRule(ImGui::GetCursorScreenPos().x);
             ImGui::BeginChild("##console-column", ImVec2(0, 0));
             if (split) {
                 const float left = (std::max)(420.0f, (std::min)(ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x - 460.0f, (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * .5f));
                 ImGui::BeginChild("##console-split", ImVec2(left, 0));
                 console(true);
                 ImGui::EndChild();
-                ImGui::SameLine();
+                ImGui::SameLine(0, 0);
+                gui2::bodyColumnRule(ImGui::GetCursorScreenPos().x);
                 ImGui::BeginChild("##profiler-split", ImVec2(0, 0));
                 profilerCard(true, canSplit);
                 ImGui::EndChild();
@@ -3172,6 +3249,10 @@ public:
             if (preferences.contains("recents") && preferences["recents"].is_array())
                 for (const auto& item : preferences["recents"]) if (item.is_string()) recents.push_back(item.get<std::string>());
             if (recents.size() > 20) recents.resize(20);
+            if (preferences.contains("uiZoom") && preferences["uiZoom"].is_number()) {
+                const float saved = preferences["uiZoom"].get<float>();
+                for (int i = 0; i < 6; ++i) if (std::abs(saved - zoomSteps[i]) < .001f) zoomIndex = i;
+            }
             monitorTab = preferences.value("monitorTab", preferences.value("profilerTab", false) ? 1 : 0);
             monitorTab = (std::max)(0, (std::min)(2, monitorTab));
             profilerSplit = preferences.value("profilerSplit", false);
@@ -3184,7 +3265,7 @@ public:
         refreshDrift();
         const bool savedDark = preferences.contains("appearance") && preferences["appearance"].is_string() && preferences["appearance"] == "dark";
         gui2::setDark(savedDark || (forcedDark && std::string(forcedDark) == "1"));
-        gui2::applyTheme(ImGui::GetStyle(), theme());
+        applyUiZoom();
         ProjectGenerator::runChildrenHidden = true;
         filesOpenedListener = runtime().events().filesOpened.listen([this](FilesOpenedEventArgs& args) {
             if (!args.files.empty()) select(args.files.front());
@@ -3278,8 +3359,8 @@ public:
             auto problem = openLog.get();
             if (!problem.empty()) error(problem);
         }
-        if (auto* window = getWindow(); window && window->getWidth() < 360)
-            window->setSize(360, window->getHeight());
+        if (auto* window = getWindow(); window && window->getWidth() < 400 * uiZoom())
+            window->setSize(static_cast<int>(400 * uiZoom()), window->getHeight());
         if (!windowFitted) {
             changed = true;
             windowFitted = true;
@@ -3501,20 +3582,28 @@ public:
         ImGui::SetNextWindowPos(ImVec2(0, 0));
         ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
         ImGui::Begin("##hub", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
-        const bool projectWide = !home && !monitor && ImGui::GetWindowWidth() >= monitorSplitWidth;
+        const bool projectWide = !home && !monitor && ImGui::GetWindowWidth() >= monitorSplitWidth * uiZoom();
         if (projectWide) {
             card(true);
-            ImGui::BeginChild("##project-left", ImVec2(360, 0));
+            gui2::beginBodyFrame();
+            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + gui2::captionOffset());
+            ImGui::BeginChild("##project-left", ImVec2(400 * uiZoom(), 0));
             card(false, true);
             shortcuts();
             ImGui::BeginChild("##content", ImVec2(0, 0));
             runSection(false);
             ImGui::EndChild();
             ImGui::EndChild();
-            ImGui::SameLine();
+            ImGui::SameLine(0, 0);
+            gui2::bodyColumnRule(ImGui::GetCursorScreenPos().x);
+            ImGui::SetCursorPosY(ImGui::GetCursorPosY() - gui2::captionOffset());
             addonsCard();
+            gui2::endBodyFrame();
         } else {
-        card();
+        card(true);
+        gui2::beginBodyFrame();
+        if (!monitor) ImGui::SetCursorPosY(ImGui::GetCursorPosY() + gui2::captionOffset());
+        if (!monitor) card(false, true);
         shortcuts();
         ImGui::BeginChild("##content", ImVec2(0, 0));
         if (home) homeView();
@@ -3522,6 +3611,7 @@ public:
         else hubView();
         if (home) hubMessage();
         ImGui::EndChild();
+        gui2::endBodyFrame();
         }
         ImGui::End();
         copiedChip();

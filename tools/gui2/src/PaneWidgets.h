@@ -20,53 +20,36 @@ inline void centeredState(const char* id) { centeredText(text(id)); }
 inline void segmented(const char* const* labels, int count, int& selected, float scale = .9f) {
     pushMono(scale, true);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.0f);
-    const float rounding = corner(3);
-    // Labels repeat across controls ("All"), so scope the IDs by the first label.
     ImGui::PushID(labels[0]);
-    ImVec2 groupStart = ImGui::GetCursorScreenPos();
     for (int i = 0; i < count; ++i) {
         if (i) ImGui::SameLine();
-        const bool active = selected == i;
-        // Paint the fill ourselves so the end segments follow the outline's rounded corners.
         const ImVec2 p = ImGui::GetCursorScreenPos();
-        const ImVec2 textSize = ImGui::CalcTextSize(text(labels[i]));
-        const ImVec2 q(p.x + textSize.x + ImGui::GetStyle().FramePadding.x * 2, p.y + textSize.y + ImGui::GetStyle().FramePadding.y * 2);
+        const ImVec2 size = ImGui::CalcTextSize(text(labels[i]));
+        const float pad = ImGui::GetStyle().FramePadding.x;
+        // The first option starts flush with the column, like the rows of text around it.
+        const float lead = i ? pad : 0;
+        const float height = size.y + ImGui::GetStyle().FramePadding.y * 2 + 3;
+        ImGui::PushID(i);
+        if (ImGui::InvisibleButton("##option", ImVec2(size.x + lead + pad, height))) selected = i;
         const bool disabled = (ImGui::GetCurrentContext()->CurrentItemFlags & ImGuiItemFlags_Disabled) != 0;
-        const bool hovered = !disabled && ImGui::IsMouseHoveringRect(p, q) && ImGui::IsWindowHovered();
-        const bool held = hovered && ImGui::IsMouseDown(ImGuiMouseButton_Left);
-        ImVec4 fill = held ? theme().palette.accentActive : active ? (hovered ? theme().palette.accentHovered : theme().palette.accent) : (hovered ? theme().palette.buttonHovered : theme().palette.card);
-        if (active && !theme().palette.light) fill = mixInk(theme().palette.card, fill, .82f);
-        ImDrawFlags corners = ImDrawFlags_RoundCornersNone;
-        if (i == 0) corners |= ImDrawFlags_RoundCornersLeft;
-        if (i == count - 1) corners |= ImDrawFlags_RoundCornersRight;
-        ImGui::GetWindowDrawList()->AddRectFilled(p, q, ImGui::GetColorU32(fill), rounding, corners);
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0, 0, 0, 0));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0, 0, 0, 0));
-        ImGui::PushStyleColor(ImGuiCol_Text, active ? theme().palette.textOnAccent : theme().palette.text);
-        ImGui::PushStyleColor(ImGuiCol_Border, active ? theme().palette.accentActive : theme().palette.cardBorder);
-        if (ImGui::Button(text(labels[i]))) selected = i;
-        if (i) {
-            const auto a = ImGui::GetItemRectMin();
-            const auto b = ImGui::GetItemRectMax();
-            ImGui::GetWindowDrawList()->AddLine(a, ImVec2(a.x, b.y), ImGui::GetColorU32(theme().palette.buttonBorder));
-        }
+        const bool hovered = !disabled && ImGui::IsItemHovered();
+        auto* draw = ImGui::GetWindowDrawList();
+        const float y = p.y + ImGui::GetStyle().FramePadding.y;
+        if (i) draw->AddLine(ImVec2(p.x, y + size.y * .2f), ImVec2(p.x, y + size.y * .8f), ImGui::GetColorU32(theme().palette.divider));
+        draw->AddText(ImVec2(p.x + lead, y), ImGui::GetColorU32(disabled ? theme().palette.textDim : (selected == i || hovered ? theme().palette.text : theme().palette.textDim)), text(labels[i]));
+        if (selected == i && !disabled) draw->AddRectFilled(ImVec2(p.x + lead, y + size.y + 1), ImVec2(p.x + lead + size.x, y + size.y + 3), ImGui::GetColorU32(theme().palette.accentText));
         if (std::string(labels[i]) == "profiler.gpu" && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) tooltip(text("profiler.gpu_tip"));
-        ImGui::PopStyleColor(5);
+        ImGui::PopID();
     }
-    const ImVec2 groupEnd = ImGui::GetItemRectMax();
-    ImGui::GetWindowDrawList()->AddRect(groupStart, groupEnd, ImGui::GetColorU32(theme().palette.buttonBorder), rounding);
     ImGui::PopID();
-    ImGui::PopStyleVar(3);
+    ImGui::PopStyleVar();
     ImGui::PopFont();
 }
 inline float segmentedWidth(const char* const* labels, int count, float scale = .9f) {
     pushMono(scale, true);
     float width = 0;
     for (int i = 0; i < count; ++i) {
-        width += ImGui::CalcTextSize(text(labels[i])).x + ImGui::GetStyle().FramePadding.x * 2;
+        width += ImGui::CalcTextSize(text(labels[i])).x + ImGui::GetStyle().FramePadding.x * (i ? 2 : 1);
     }
     ImGui::PopFont();
     return width;
@@ -80,7 +63,7 @@ inline void endCompactContextMenu(bool opened) {
 // Compact right-click/popup menu look (caption font, light border). Pairs with endCompactContextMenu(opened).
 // onItem: also open on a right-click of the previous item (BeginPopupContextItem); false = BeginPopup for explicit OpenPopup only.
 inline bool beginCompactContextMenu(const char* id = nullptr, bool onItem = true) {
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale * .92f);
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10, 7));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8, 5));
     ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
