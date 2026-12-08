@@ -141,6 +141,7 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
         for (int i = 2; i < argc; ++i) {
             if (std::string(argv[i]) == "--pixel-perfect") imeManual::pixelPerfect = true;
             if (std::string(argv[i]) == "--no-high-dpi") imeManual::highDpi = false;
+            if (std::string(argv[i]) == "--trace-native") imeManual::traceNative = true;
         }
         return tc::runApp<imeManual::ManualApp>(imeManual::settings("IME A"));
     }
