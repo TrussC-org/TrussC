@@ -3932,21 +3932,6 @@ void machDeadThreadResume() {
 }
 #endif
 
-#if TC_TEST_WIN_PROFILER
-void windowsDeadThreadResume() {
-    HANDLE handle = nullptr;
-    std::thread worker([] {});
-    check(DuplicateHandle(GetCurrentProcess(), worker.native_handle(), GetCurrentProcess(), &handle,
-        THREAD_SUSPEND_RESUME | SYNCHRONIZE, FALSE, 0) != 0, "retain Windows worker handle for exit probe");
-    worker.join();
-    if (!handle) return;
-    const auto result = ResumeThread(handle);
-    const auto error = result == static_cast<DWORD>(-1) ? GetLastError() : ERROR_SUCCESS;
-    std::printf("Windows exited-thread probe: ResumeThread=%lu, GetLastError=%lu\n", result, error);
-    check(WaitForSingleObject(handle, 0) == WAIT_OBJECT_0, "exited Windows thread is signaled after resume probe");
-    CloseHandle(handle);
-}
-#endif
 
 } // namespace
 
@@ -3961,9 +3946,6 @@ TC_CORE_TEST_MAIN() {
 #if TC_TEST_MACH_PROFILER
         machStackCopy();
         machDeadThreadResume();
-#endif
-#if TC_TEST_WIN_PROFILER
-        windowsDeadThreadResume();
 #endif
         samplerThreadChurn();
         return failures ? 1 : 0;
@@ -3986,9 +3968,6 @@ TC_CORE_TEST_MAIN() {
 #if TC_TEST_MACH_PROFILER
     machStackCopy();
     machDeadThreadResume();
-#endif
-#if TC_TEST_WIN_PROFILER
-    windowsDeadThreadResume();
 #endif
     check(isProfilingSupported() == static_cast<bool>(TC_TEST_LINUX_PROFILER || TC_TEST_WIN_PROFILER
 #if defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))

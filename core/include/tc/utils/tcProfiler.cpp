@@ -1681,7 +1681,6 @@ struct WinProfileThread {
     HANDLE handle = nullptr;
     const NT_TIB* tib = nullptr;
     uint64_t native = 0, created = 0, incarnation = 0, id = 0;
-    bool gone = false;
     internal::profile_win::CycleCheck cycles;
     std::pair<double, double> lastCpu{}; // Latest successful tick read, published at discovery cadence.
     WinProfileThread() = default;
@@ -1693,7 +1692,6 @@ struct WinProfileThread {
         std::swap(handle, other.handle); std::swap(tib, other.tib);
         std::swap(native, other.native); std::swap(created, other.created);
         std::swap(incarnation, other.incarnation); std::swap(id, other.id);
-        std::swap(gone, other.gone);
         std::swap(cycles, other.cycles); std::swap(lastCpu, other.lastCpu);
     }
 };
@@ -1781,7 +1779,7 @@ void discoverWindowsProfileThreads(ProfilerState& state, WinProfileNt& nt,
     current.swap(next); // Close old/exited handles outside suspension and store lock.
 }
 bool windowsProfileThreadRunning(WinProfileThread& target, double secondsPerCycle) noexcept {
-    if (target.gone || WaitForSingleObject(target.handle, 0) != WAIT_TIMEOUT) return false;
+    if (WaitForSingleObject(target.handle, 0) != WAIT_TIMEOUT) return false;
     return target.cycles.running([&](uint64_t& value) noexcept {
         ULONG64 cycles = 0;
         if (!QueryThreadCycleTime(target.handle, &cycles)) return false;
@@ -2238,17 +2236,11 @@ void runProfileSampler(ProfilerState& state, const char*& stage) {
         auto& capture = state.win;
         if (SuspendThread(target) != static_cast<DWORD>(-1)) {
             captureWindowsSuspended(capture, target, other ? other->tib : capture.tib, !other, raw);
-            const auto resumeResult = ResumeThread(target);
-            const DWORD resumeError = resumeResult == static_cast<DWORD>(-1) ? GetLastError() : ERROR_SUCCESS;
-            // Thread handles stay valid after exit. A signaled object proves it
-            // cannot still be suspended, independently of the failure code.
-            if (resumeResult == static_cast<DWORD>(-1) && other &&
-                    WaitForSingleObject(target, 0) == WAIT_OBJECT_0) {
-                raw = {};
-                raw.dropped = true;
-                other->gone = true;
-                nextDiscovery = Clock::time_point::min();
-            } else if (resumeResult == static_cast<DWORD>(-1)) {
+            // ResumeThread on a thread that has already exited succeeds on Windows 11
+            // (verified on device), and the stack copy is guarded by __try, so an exiting
+            // thread needs no special case here: any failure is a real one.
+            if (ResumeThread(target) == static_cast<DWORD>(-1)) {
+                const DWORD resumeError = GetLastError();
                 // The target may still own allocator/loader/store locks: no
                 // symbolization, store lock or logging here; DbgHelp cleanup is skipped.
                 // Local cache destruction still frees heap memory and can block
@@ -2260,7 +2252,7 @@ void runProfileSampler(ProfilerState& state, const char*& stage) {
                 return; // Skip the loop's final store-lock update as well.
             }
             const auto suspendEnd = Clock::now(); // Target has resumed.
-            resumed = resumeResult != static_cast<DWORD>(-1);
+            resumed = true;
             suspendNs = std::chrono::duration_cast<std::chrono::nanoseconds>(suspendEnd - suspendBegin).count();
             if (!raw.dropped && capture.copied)
                 internal::unwindProfileStackCopy(raw, &capture.context, capture.copy.data(), capture.copied, capture.rsp);
