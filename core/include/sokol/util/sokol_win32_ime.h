@@ -129,20 +129,33 @@ static void _sapp_tc_win32_ime_message(_sapp_tc_window_t* w, UINT msg, WPARAM ac
         w->ime_context_active = active != 0;
         w->ime_context_flags = flags;
         flags = _sapp_tc_win32_ime_flags(w, flags);
-        _sapp_tc_win32_ime_position(w);
+        if (active) _sapp_tc_win32_ime_position(w);
         return;
     }
     if (msg == WM_IME_ENDCOMPOSITION) { _sapp_tc_win32_ime_clear(w); return; }
-    if (w->ime_disabled || GetFocus() != w->hwnd) return;
-    _sapp_tc_win32_ime_position(w);
-    if (msg == WM_IME_STARTCOMPOSITION) { w->ime_active = true; return; }
+    if (w->ime_disabled) return;
+    if (GetFocus() == w->hwnd) {
+        _sapp_tc_win32_ime_position(w);
+        if (msg == WM_IME_STARTCOMPOSITION) { w->ime_active = true; return; }
+    }
     const sapp_tc_window handle{w->win_id};
     if (flags & GCS_RESULTSTR) {
-        // DefWindowProc handles the result through WM_IME_CHAR -> WM_CHAR.
-        // Never read/emit GCS_RESULTSTR here or suppress the next ordinary key.
+        // A focus-loss result still belongs to this HWND even if GetFocus()
+        // already names the next window. System retains the default path;
+        // Inline consumes COMPOSITION and must deliver the result itself.
+        std::vector<uint16_t> result;
+        if (w->ime_inline) {
+            _sapp_tc_imm_context context(w->hwnd);
+            if (context.value && !_sapp_tc_imm_read(context.value, GCS_RESULTSTR, result)) result.clear();
+        }
         _sapp_tc_win32_ime_clear(w);
-        if (!(w = _sapp_tc_lookup(handle)) || w->ime_disabled || GetFocus() != w->hwnd) return;
+        for (uint16_t unit : result) {
+            if (!(w = _sapp_tc_lookup(handle)) || w->ime_disabled) return;
+            _sapp_tc_win32_char_event(w, unit, false);
+        }
+        if (!(w = _sapp_tc_lookup(handle)) || w->ime_disabled) return;
     }
+    if (GetFocus() != w->hwnd) return;
     if (!(flags & (GCS_COMPSTR | GCS_CURSORPOS | GCS_COMPATTR | GCS_COMPCLAUSE))) return;
     _sapp_tc_ime_snapshot snapshot;
     {

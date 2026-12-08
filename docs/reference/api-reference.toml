@@ -75883,7 +75883,7 @@ description.en = "Enables IME for this window; enabled by default."
 description.ja = "このウィンドウの IME を有効にする。既定は有効。"
 description.ko = "이 창의 IME를 켠다. 기본값은 켜짐."
 details.en = '''
-- IME is enabled by default. Each window keeps its own configuration; enabling retains the selected input source/mode. Disable cancels marked text while ordinary character input remains available. Call on the main thread.
+- IME is enabled by default. Each window keeps its own configuration; enabling retains the selected input source/mode. Disable and close cancel marked text; focus loss lets the OS commit it to this window through `charInput`. Ordinary character input remains available while IME is disabled. Call on the main thread.
 - While IME is on, keys consumed by the IME do not reliably reach `keyPressed`. For an app driven by keyboard shortcuts, disable IME:
 ```cpp
 void tcApp::setup() { getWindow()->setImeEnabled(false); }
@@ -75899,7 +75899,7 @@ void tcApp::setup() { getWindow()->setImeEnabled(false); }
 There is no core IME implementation yet on the platforms marked above, and no reconversion or surrounding-text replacement API. Native presentation hints can vary by IME; verify the requested presentation with the target IME.
 '''
 details.ja = '''
-- 既定は有効です。設定はウィンドウごとに独立し、有効にしても入力ソースやモードは変更しません。無効化すると未確定文字をキャンセルしますが、通常の文字入力は続きます。メインスレッドで呼んでください。
+- 既定は有効です。設定はウィンドウごとに独立し、有効にしても入力ソースやモードは変更しません。無効化とクローズでは未確定文字をキャンセルします。フォーカス喪失時は OS の動作に従って確定し、このウィンドウの `charInput` に届きます。無効化中も通常の文字入力は続きます。メインスレッドで呼んでください。
 - IME が有効な間、IME が消費したキーは `keyPressed` に届かないことがあります。ショートカット中心のアプリでは IME を無効にしてください。
 ```cpp
 void tcApp::setup() { getWindow()->setImeEnabled(false); }
@@ -75915,7 +75915,7 @@ void tcApp::setup() { getWindow()->setImeEnabled(false); }
 上記で未実装とした環境には core IME 実装がなく、再変換や周辺テキスト置換の API もありません。表示指定の反映は IME によって異なるため、対象の IME で確認してください。
 '''
 details.ko = '''
-- 기본값은 켜짐입니다. 창마다 설정이 독립적이며 켜도 입력 소스나 모드는 바꾸지 않습니다. 끄면 미확정 문자를 취소하지만 일반 문자 입력은 유지됩니다. 메인 스레드에서 호출하세요.
+- 기본값은 켜짐입니다. 창마다 설정이 독립적이며 켜도 입력 소스나 모드는 바꾸지 않습니다. 끄거나 닫으면 미확정 문자를 취소합니다. 포커스를 잃으면 OS 동작에 따라 확정하여 이 창의 `charInput`으로 전달합니다. 꺼진 동안에도 일반 문자 입력은 유지됩니다. 메인 스레드에서 호출하세요.
 - IME가 켜져 있으면 IME가 소비한 키가 `keyPressed`에 전달되지 않을 수 있습니다. 단축키 중심 앱에서는 IME를 끄세요.
 ```cpp
 void tcApp::setup() { getWindow()->setImeEnabled(false); }
@@ -76016,7 +76016,7 @@ description.ja = "このウィンドウの未確定文字全体を通知する�
 description.ko = "이 창의 미확정 문자 전체 스냅샷을 알린다."
 details.en = '''
 - Each event is the full uncommitted snapshot, even in System mode. `text` is UTF-32; `caret`, `selection.start/end`, and every segment `start/end` count Unicode scalars, with half-open ranges. They do not count bytes, UTF-16 units or grapheme clusters. `segments` may be empty; unknown styling is Unspecified. Without a target range, selection is empty at the caret.
-- An empty snapshot clears marked text on end, commit, focus loss, disable or close. Commit clears it before committed scalars arrive once through `charInput`. Do not insert marked text into the committed buffer. Keep it separately:
+- An empty snapshot clears marked text on end, commit, focus loss, disable or close. Focus loss lets the OS commit to the losing window; disable and close cancel. Commit clears marked text before committed scalars arrive once through `charInput`. Do not insert marked text into the committed buffer. Keep it separately:
 ```cpp
 compositionListener = getWindow()->events().imeComposition.listen(
     [this](ImeCompositionEventArgs& e) { marked = e.text; });
@@ -76025,7 +76025,7 @@ compositionListener = getWindow()->events().imeComposition.listen(
 '''
 details.ja = '''
 - System でも未確定文字全体のスナップショットが届きます。`text` は UTF-32 です。`caret`、`selection.start/end`、各 segment の `start/end` は Unicode スカラー値単位の半開区間であり、バイト数、UTF-16 単位数、書記素数ではありません。`segments` は空でもよく、不明な装飾は Unspecified です。対象範囲がなければ選択はキャレット位置の空範囲です。
-- 終了、確定、フォーカス喪失、無効化、クローズで空のスナップショットになります。確定時は先に合成を消去し、確定文字は `charInput` に一度だけ届きます。未確定文字を確定バッファに挿入せず、別に保持してください。
+- 終了、確定、フォーカス喪失、無効化、クローズで空のスナップショットになります。フォーカス喪失時は OS の動作に従って元のウィンドウに確定し、無効化とクローズではキャンセルします。確定時は先に合成を消去し、確定文字は `charInput` に一度だけ届きます。未確定文字を確定バッファに挿入せず、別に保持してください。
 ```cpp
 compositionListener = getWindow()->events().imeComposition.listen(
     [this](ImeCompositionEventArgs& e) { marked = e.text; });
@@ -76034,7 +76034,7 @@ compositionListener = getWindow()->events().imeComposition.listen(
 '''
 details.ko = '''
 - System에서도 미확정 문자 전체 스냅샷을 받습니다. `text`는 UTF-32입니다. `caret`, `selection.start/end`, 각 segment의 `start/end`는 Unicode 스칼라 값 단위의 반개구간이며 바이트, UTF-16 단위, 자소 수가 아닙니다. `segments`는 비어 있을 수 있고 알 수 없는 스타일은 Unspecified입니다. 대상 범위가 없으면 선택은 커서 위치의 빈 범위입니다.
-- 종료, 확정, 포커스 상실, 끄기, 닫기에서 빈 스냅샷이 됩니다. 확정 시 먼저 조합을 지우고 확정 문자는 `charInput`으로 한 번만 전달됩니다. 미확정 문자를 확정 버퍼에 넣지 말고 별도로 보관하세요.
+- 종료, 확정, 포커스 상실, 끄기, 닫기에서 빈 스냅샷이 됩니다. 포커스를 잃으면 OS 동작에 따라 원래 창에 확정하고, 끄거나 닫으면 취소합니다. 확정 시 먼저 조합을 지우고 확정 문자는 `charInput`으로 한 번만 전달됩니다. 미확정 문자를 확정 버퍼에 넣지 말고 별도로 보관하세요.
 ```cpp
 compositionListener = getWindow()->events().imeComposition.listen(
     [this](ImeCompositionEventArgs& e) { marked = e.text; });

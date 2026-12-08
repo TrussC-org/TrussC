@@ -99,6 +99,10 @@ struct ManualApp : App {
         std::fflush(stdout);
         if (e.codepoint >= 32 && e.codepoint != 127) committed += char32_t(e.codepoint);
     }
+    void windowFocusChanged(bool focused) override {
+        std::printf("%s focus=%d\n", getWindow()->getTitle().c_str(), focused);
+        std::fflush(stdout);
+    }
     void draw() override {
         clear(0.08f, 0.09f, 0.12f); setColor(1, 1, 1);
         char state[256];
@@ -108,7 +112,7 @@ struct ManualApp : App {
         drawBitmapString(state, 8, 8);
         drawBitmapString("F1 System/Inline | F2 IME on/off | F3 caret | Backspace delete", 8, 32);
         drawBitmapString("F4 toggle OTHER window IME | F5 arm close on next nonempty snapshot", 8, 56);
-        drawBitmapString("Click to place caret near any edge. Escape cancels. Resize while composing.", 8, 80);
+        drawBitmapString("Click to place caret. Focus loss commits; Escape, F2 off and close cancel.", 8, 80);
         float markedX = caret.x - (inlineMode ? getBitmapStringWidth(utf8(composition.text.substr(0, composition.caret))) : 0);
         drawBitmapString(utf8(committed), markedX - getBitmapStringWidth(utf8(committed)), caret.y);
         if (inlineMode) {

@@ -8808,16 +8808,28 @@ static LRESULT _sapp_tc_wndproc_impl(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
         case WM_IME_STARTCOMPOSITION:
         case WM_IME_COMPOSITION:
         case WM_IME_ENDCOMPOSITION:
-        case WM_IME_SETCONTEXT:
+        case WM_IME_SETCONTEXT: {
+            const bool inline_composition = w->ime_inline &&
+                (msg == WM_IME_STARTCOMPOSITION || msg == WM_IME_COMPOSITION);
             _sapp_tc_win32_ime_message(w, msg, wParam, lParam);
+            // The TSF-based Microsoft IME can ignore the SETCONTEXT UI mask.
+            // Inline owns preedit and results; the default procedure would
+            // show its composition window and generate committed WM_IME_CHARs.
+            if (inline_composition) return 0;
             return DefWindowProcW(hwnd, msg, wParam, lParam);
+        }
+        case WM_IME_CHAR:
+            if (w->ime_inline) return 0; // result already delivered by Inline
+            break;
         case WM_SETFOCUS:
             _sapp_tc_win32_ime_position(w);
             _sapp_tc_win32_app_event(w, SAPP_EVENTTYPE_FOCUSED);
             break;
         case WM_KILLFOCUS: {
             const sapp_tc_window handle{w->win_id};
-            _sapp_tc_win32_ime_cancel(w);
+            // Let Windows finish/commit naturally. Calling IMM here can
+            // reactivate the losing window and consume the activating click.
+            _sapp_tc_win32_ime_clear(w);
             if ((w = _sapp_tc_lookup(handle))) _sapp_tc_win32_app_event(w, SAPP_EVENTTYPE_UNFOCUSED);
             break;
         }

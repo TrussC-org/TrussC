@@ -113,7 +113,7 @@ using WPARAM = uintptr_t;
 using WCHAR = uint16_t;
 constexpr bool TRUE=true;
 constexpr UINT WM_IME_STARTCOMPOSITION=1, WM_IME_COMPOSITION=2, WM_IME_ENDCOMPOSITION=3,
-    WM_IME_SETCONTEXT=4, WM_CHAR=5, WM_SETFOCUS=6, WM_KILLFOCUS=7;
+    WM_IME_SETCONTEXT=4, WM_CHAR=5, WM_SETFOCUS=6, WM_KILLFOCUS=7, WM_IME_CHAR=8;
 constexpr int SAPP_EVENTTYPE_TC_IME_COMPOSITION=1, SAPP_EVENTTYPE_CHAR=2,
     SAPP_EVENTTYPE_FOCUSED=3, SAPP_EVENTTYPE_UNFOCUSED=4;
 constexpr DWORD GCS_COMPSTR=8, GCS_COMPATTR=16, GCS_COMPCLAUSE=32, GCS_CURSORPOS=128,
@@ -142,6 +142,8 @@ int focused=1, acquisitions=0, releases=0, cancels=0, associations=0;
 std::string nativeOrder;
 std::function<void()> cancelHook;
 std::vector<uint16_t> text{0x65E5,0xD83D,0xDE00,0x672C};
+std::vector<uint16_t> result{0x65E5,0xD83D,0xDE00,0x672C};
+int resultReads=0;
 std::vector<uint8_t> attributes{0,1,1,2};
 std::vector<uint32_t> clauses{0,1,3,4};
 LONG cursor=3;
@@ -161,16 +163,17 @@ void ImmNotifyIME(HIMC, DWORD action, DWORD value, DWORD) {
     if(cancelHook)cancelHook();
 }
 LONG ImmGetCompositionStringW(HIMC, DWORD kind, void* data, DWORD capacity) {
-    assert(kind!=GCS_RESULTSTR); // commits may never be read here
+    if (kind==GCS_RESULTSTR) ++resultReads;
     if (kind==GCS_CURSORPOS) return cursor;
     const void* source=nullptr; size_t size=0;
     if (kind==GCS_COMPSTR) {source=text.data();size=text.size()*2;}
+    if (kind==GCS_RESULTSTR) {source=result.data();size=result.size()*2;}
     if (kind==GCS_COMPATTR) {source=attributes.data();size=attributes.size();}
     if (kind==GCS_COMPCLAUSE) {source=clauses.data();size=clauses.size()*4;}
     if (negativeLength) return -1;
     if (!data && kind==GCS_COMPATTR && attributeLength!=-2) return attributeLength;
     if (!data && kind==GCS_COMPCLAUSE && clauseLength!=-2) return clauseLength;
-    if (!data) return LONG(size + (oddLength && kind==GCS_COMPSTR ? 1 : 0));
+    if (!data) return LONG(size + (oddLength && (kind==GCS_COMPSTR || kind==GCS_RESULTSTR) ? 1 : 0));
     if (kind==GCS_COMPATTR || kind==GCS_COMPCLAUSE) ++metadataReads;
     assert(capacity>=size); std::memcpy(data,source,size);
     return LONG(size - (shortRead ? 1 : 0));
@@ -190,7 +193,15 @@ void _sapp_tc_win32_app_event(_sapp_tc_window_t* w, int type) {sapp_event e{};e.
 LPARAM defaultFlags=0;
 struct ContextUpdate {HWND hwnd; WPARAM active; LPARAM flags;};
 std::vector<ContextUpdate> contextUpdates;
+int dispatch(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
+bool defaultResult=false;
+std::vector<UINT> defaultMessages;
 int DefWindowProcW(HWND hwnd, UINT msg, WPARAM active, LPARAM flags) {
+    defaultMessages.push_back(msg);
+    // Record the OS commit chain as well as the production WM_CHAR branch.
+    if(defaultResult && msg==WM_IME_COMPOSITION && (flags&GCS_RESULTSTR))
+        for(auto unit : result) dispatch(hwnd,WM_IME_CHAR,unit,0);
+    if(msg==WM_IME_CHAR) dispatch(hwnd,WM_CHAR,active,0);
     defaultFlags=flags;
     if(msg==WM_IME_SETCONTEXT) contextUpdates.push_back({hwnd,active,flags});
     return 77;
@@ -221,16 +232,28 @@ int main() {
             if(closeOnSnapshot) { windows[w->hwnd]=nullptr;delete w; }
         } else if(e->type==SAPP_EVENTTYPE_CHAR) {++committed;chars.push_back(e->char_code);order.push_back(2);}
     };
-    // Defaults and two independent carets at 100/150%; logical and pixel units.
+    // Defaults and two independent carets at 100/125/150%; logical and pixel units.
     assert(!first->ime_disabled && !first->ime_inline);
-    for(float dpi : {1.f,1.5f}) {
+    for(float dpi : {1.f,1.25f,1.5f}) {
         nativeScale=dpi;first->dpi_scale=dpi;
         _sapp_tc_win32_ime_configure(first,true,false,true,20,30,1,18,false);
-        assert(compositions[1].ptCurrentPos.x==LONG(20*dpi));
-        assert(candidates[1].rcArea.bottom==LONG(48*dpi));
+        assert(compositions[1].ptCurrentPos.x==LONG(std::round(20*dpi)));
+        assert(candidates[1].rcArea.bottom==LONG(std::round(48*dpi)));
         _sapp_tc_win32_ime_configure(first,true,false,true,20*dpi,30*dpi,dpi,18*dpi,true);
-        assert(compositions[1].ptCurrentPos.y==LONG(30*dpi));
+        assert(compositions[1].ptCurrentPos.y==LONG(std::round(30*dpi)));
     }
+    // The reported bottom-right caret at 125% stays in client pixels in both
+    // forms, with a separate exclusion rectangle rather than a screen origin.
+    nativeScale=1.25f;first->dpi_scale=1.25f;
+    _sapp_tc_win32_ime_configure(first,true,true,true,868,388,1,18,false);
+    assert(compositions[1].dwStyle==CFS_FORCE_POSITION);
+    assert(compositions[1].ptCurrentPos.x==1085 && compositions[1].ptCurrentPos.y==485);
+    assert(candidates[1].dwIndex==0 && candidates[1].dwStyle==CFS_EXCLUDE);
+    assert(candidates[1].ptCurrentPos.x==1085 && candidates[1].ptCurrentPos.y==508);
+    assert(candidates[1].rcArea.left==1085 && candidates[1].rcArea.top==485);
+    assert(candidates[1].rcArea.right==1086 && candidates[1].rcArea.bottom==508);
+    nativeScale=1.5f;first->dpi_scale=1.5f;
+    _sapp_tc_win32_ime_configure(first,true,false,true,20,30,1,18,false);
     _sapp_tc_win32_ime_configure(peer,true,true,true,100,200,1,20,false);
     assert(candidates[2].rcArea.left==0); // background setters are retained only
     focused=2;dispatch(2,WM_SETFOCUS);focused=1;
@@ -300,7 +323,11 @@ int main() {
     assert(contexts[1]==reinterpret_cast<HIMC>(101) && associations==toggles+1);
     dispatch(1,WM_CHAR,'b');assert(chars==U"😀ab");
     dispatch(1,WM_IME_COMPOSITION,0,GCS_COMPSTR);
+    const int focusAcquisitions=acquisitions, focusCancels=cancels, focusAssociations=associations;
+    // SETCONTEXT(false) may arrive while GetFocus still names the old HWND.
+    dispatch(1,WM_IME_SETCONTEXT,0,ISC_SHOWUICOMPOSITIONWINDOW|1);
     focused=2;dispatch(1,WM_KILLFOCUS);
+    assert(acquisitions==focusAcquisitions && cancels==focusCancels && associations==focusAssociations);
     assert(cleared==3 && committed==3 && !first->ime_active);
     dispatch(1,WM_IME_COMPOSITION,0,GCS_COMPSTR);assert(marked==3);
     dispatch(2,WM_SETFOCUS);dispatch(2,WM_IME_STARTCOMPOSITION);dispatch(2,WM_IME_COMPOSITION,0,GCS_COMPSTR);
@@ -322,7 +349,7 @@ int main() {
     // Closing while composing cancels without synthesizing committed text.
     focused=1;dispatch(1,WM_IME_COMPOSITION,0,GCS_COMPSTR);
     _sapp_tc_win32_ime_cancel(first);assert(!first->ime_active && committed==3 && cleared==5);
-    assert(cancels>=3 && acquisitions==releases);
+    assert(cancels==2 && acquisitions==releases);
     // A listener disabling IME on nonempty preedit receives a nested clear.
     auto normalReceiver=receiver;
     std::vector<size_t> nestedSnapshots;
@@ -338,6 +365,74 @@ int main() {
     assert((nestedSnapshots==std::vector<size_t>{3,0}));
     assert(first->ime_disabled && !first->ime_active && contexts[1]==nullptr && committed==3);
     assert(acquisitions==releases);
+    // Full Inline/System commits and focus transitions in both directions.
+    // No IMM operation is allowed during focus loss: model a provider that
+    // would reactivate the old HWND if our code called cancellation there.
+    peer=new _sapp_tc_window_t{};peer->win_id=22;peer->hwnd=2;windows[2]=peer;
+    std::u32string markedText[3];
+    receiver=[&](_sapp_tc_window_t* w,sapp_event* e) {
+        if(e->type==SAPP_EVENTTYPE_TC_IME_COMPOSITION)
+            markedText[w->hwnd]=static_cast<const _sapp_tc_ime_snapshot*>(e->_tc_ime_composition)->text;
+        if(e->type==SAPP_EVENTTYPE_CHAR) {
+            assert(markedText[w->hwnd].empty());
+            ++committed;chars.push_back(e->char_code);
+        }
+    };
+    for(bool inlineMode : {false,true}) {
+        for(bool resultAfterFocusLoss : {false,true}) {
+            for(int old : {1,2}) {
+                focused=old;
+                auto* losing=windows[old];
+                _sapp_tc_win32_ime_configure(losing,true,inlineMode,true,868,388,1,18,false);
+                dispatch(old,WM_IME_SETCONTEXT,1,ISC_SHOWUICOMPOSITIONWINDOW|1);
+                defaultMessages.clear();
+                const auto startResult=dispatch(old,WM_IME_STARTCOMPOSITION);
+                const auto compositionResult=dispatch(old,WM_IME_COMPOSITION,0,GCS_COMPSTR);
+                assert(startResult==(inlineMode ? 0 : 77) && compositionResult==(inlineMode ? 0 : 77));
+                assert(std::count(defaultMessages.begin(),defaultMessages.end(),WM_IME_STARTCOMPOSITION)==(inlineMode ? 0 : 1));
+                assert(std::count(defaultMessages.begin(),defaultMessages.end(),WM_IME_COMPOSITION)==(inlineMode ? 0 : 1));
+                assert(markedText[old]==U"日😀本");
+                auto commitResult=[&] {
+                    const int before=committed, reads=resultReads;
+                    chars.clear();defaultMessages.clear();defaultResult=true;
+                    dispatch(old,WM_IME_COMPOSITION,0,GCS_RESULTSTR);
+                    assert(chars==U"日😀本" && committed==before+3);
+                    assert(resultReads==reads+(inlineMode ? 2 : 0));
+                    assert(std::count(defaultMessages.begin(),defaultMessages.end(),WM_IME_COMPOSITION)==(inlineMode ? 0 : 1));
+                    if(inlineMode) {
+                        // Extra IME_CHARs cannot generate duplicate WM_CHARs.
+                        for(auto unit : result) assert(dispatch(old,WM_IME_CHAR,unit)==0);
+                        assert(committed==before+3 && defaultMessages.empty());
+                    }
+                    dispatch(old,WM_IME_ENDCOMPOSITION);
+                    dispatch(old,WM_CHAR,'a');assert(chars==U"日😀本a");
+                    defaultResult=false;
+                };
+                if(!resultAfterFocusLoss) commitResult();
+                const int gets=acquisitions, drops=cancels, binds=associations;
+                cancelHook=[&]{focused=old;};
+                dispatch(old,WM_IME_SETCONTEXT,0,ISC_SHOWUICOMPOSITIONWINDOW|1);
+                focused=3-old;dispatch(old,WM_KILLFOCUS);
+                assert(focused==3-old && acquisitions==gets && cancels==drops && associations==binds);
+                assert(!losing->ime_active && markedText[old].empty());
+                cancelHook={};
+                // Results can arrive before or after keyboard focus moves.
+                if(resultAfterFocusLoss) commitResult();
+                dispatch(3-old,WM_SETFOCUS);
+                assert(focused==3-old);
+            }
+        }
+    }
+    // A failed Inline read emits no partial/zero-filled result.
+    focused=1;_sapp_tc_win32_ime_configure(first,true,true,false,0,0,0,0,false);
+    const int beforeBadResult=committed;
+    for(int failure=0;failure<3;++failure) {
+        oddLength=failure==0;shortRead=failure==1;negativeLength=failure==2;
+        dispatch(1,WM_IME_COMPOSITION,0,GCS_RESULTSTR);
+    }
+    oddLength=shortRead=negativeLength=false;
+    assert(committed==beforeBadResult && acquisitions==releases);
+    windows[2]=nullptr;delete peer;
     windows[1]=nullptr;delete first;
 }
 '''

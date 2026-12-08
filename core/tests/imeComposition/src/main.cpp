@@ -101,6 +101,40 @@ void exerciseReentrantCancel(bool fromRaw) {
     IME_CHECK(!rawSeen.empty() && rawSeen.back().empty());
     IME_CHECK(rawSeen.size() == (fromRaw ? 1u : 2u));
 }
+void exerciseFocusCommit(bool resultAfterFocusLoss) {
+    tcCoreTest::WindowFixture first(17424), second(17425);
+    auto& a = *first.window; auto& b = *second.window;
+    tcCoreTest::InjectedWindow nativeA(a, 17424), nativeB(b, 17425);
+    auto observer = internal::makeConstructedAppAt<App>(&a.ctx_);
+    internal::AppOwnerScope owner(internal::appOwner(*observer));
+    std::u32string marked, committedA, committedB;
+    auto composition = a.events().imeComposition.listen([&](ImeCompositionEventArgs& e) { marked = e.text; });
+    auto charsA = a.events().charInput.listen([&](CharEventArgs& e) {
+        IME_CHECK(marked.empty()); committedA += char32_t(e.codepoint);
+    });
+    auto charsB = b.events().charInput.listen([&](CharEventArgs& e) { committedB += char32_t(e.codepoint); });
+    auto snapshot = _sapp_tc_ime_decode({0x65E5, 0xD83D, 0xDE00}, 3, {}, {});
+    _sapp_tc_ime_snapshot empty;
+    sapp_event event{}; event.type = SAPP_EVENTTYPE_TC_IME_COMPOSITION; event._tc_ime_composition = &snapshot;
+    IME_CHECK(nativeA.send(event) && marked == U"日😀");
+    auto loseFocus = [&] {
+        sapp_event focus{}; focus.type = SAPP_EVENTTYPE_UNFOCUSED;
+        IME_CHECK(nativeA.send(focus));
+        focus.type = SAPP_EVENTTYPE_FOCUSED;
+        IME_CHECK(nativeB.send(focus));
+    };
+    // The virtual producer models the OS commit, including a result addressed
+    // to A after B gains focus. Focus loss must not block A's final charInput.
+    if (resultAfterFocusLoss) loseFocus();
+    event._tc_ime_composition = &empty; IME_CHECK(nativeA.send(event));
+    event = {}; event.type = SAPP_EVENTTYPE_CHAR;
+    for (char32_t scalar : std::u32string_view(U"日😀")) {
+        event.char_code = scalar; IME_CHECK(nativeA.send(event));
+    }
+    if (!resultAfterFocusLoss) loseFocus();
+    event.char_code = 'b'; IME_CHECK(nativeB.send(event));
+    IME_CHECK(marked.empty() && committedA == U"日😀" && committedB == U"b");
+}
 }
 TC_CORE_TEST_MAIN(int argc, char** argv) {
     if (argc > 1 && std::string(argv[1]) == "--manual") {
@@ -111,5 +145,6 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
         return tc::runApp<imeManual::ManualApp>(imeManual::settings("IME A"));
     }
     decode(); exerciseEvents(); exerciseReentrantCancel(false); exerciseReentrantCancel(true);
+    exerciseFocusCommit(false); exerciseFocusCommit(true);
     return failures ? 1 : 0;
 }

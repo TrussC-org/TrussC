@@ -1626,8 +1626,11 @@ The TrussC-owned Windows record and wndproc handle IMM composition snapshots,
 caret/candidate positioning in client pixels, and context association toggles.
 `util/sokol_win32_ime.h` owns that boundary; `util/sokol_ime.h` validates UTF-16,
 cursor, attributes and clauses without OS dependencies. Marked text uses a
-synchronous private event payload; committed text remains on WM_CHAR only.
-Focus loss, disable and teardown cancel without synthesizing characters.
-Inline presentation clears only ISC_SHOWUICOMPOSITIONWINDOW. Context associations
+synchronous private event payload. System commits retain WM_IME_CHAR → WM_CHAR;
+Inline consumes STARTCOMPOSITION/COMPOSITION and reads GCS_RESULTSTR into the same
+character delivery helper, suppressing WM_IME_CHAR forwarding to avoid duplicates.
+Focus loss lets Windows commit without an IMM call during deactivation; disable
+and teardown still cancel. Inline also clears ISC_SHOWUICOMPOSITIONWINDOW.
+Context associations
 are borrowed and restored with ImmAssociateContextEx; input mode is never changed.
 Core links imm32. Other native backends and upstream sokol_app.h remain unchanged.
