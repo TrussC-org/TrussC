@@ -55,22 +55,23 @@ inline Theme draftingTheme(bool paper, bool cyanotype) {
     const auto token = [&](unsigned draft, unsigned cerulean, unsigned cyan) {
         return rgb(paper ? draft : cyanotype ? cyan : cerulean);
     };
-    p.window = token(0xdfddd5, 0x080b0f, 0x0f2f52);
-    p.card = token(0xe8e6df, 0x121922, 0x143a63);
-    p.inset = token(0xd5d3ca, 0x0d1218, 0x0c2848);
-    p.console = token(0x11171d, 0x0f151c, 0x0a2038);
-    p.consoleText = rgb(cyanotype ? 0xeaf2fb : 0xe6edf3);
-    p.text = token(0x16181a, 0xe6edf3, 0xeaf2fb);
-    p.textDim = token(0x4d545a, 0x8696a5, 0xa3bcd6);
-    p.textSubtle = token(0x7c838a, 0x56646f, 0x6f8db0);
-    p.buttonBorder = p.hairline = p.graphGuide = p.divider = token(0xa9a79e, 0x2f3e4c, 0x3d6a9c);
+    // Cyanotype follows the trussc.org blueprint: cards are the page colour, separated by light rules only.
+    p.window = token(0xdfddd5, 0x080b0f, 0x182e4f);
+    p.card = token(0xe8e6df, 0x121922, 0x182e4f);
+    p.inset = token(0xd5d3ca, 0x0d1218, 0x11233b);
+    p.console = token(0x11171d, 0x0f151c, 0x102036);
+    p.consoleText = rgb(cyanotype ? 0xebf2fa : 0xe6edf3);
+    p.text = token(0x16181a, 0xe6edf3, 0xebf2fa);
+    p.textDim = token(0x4d545a, 0x8696a5, 0xa8bbd3);
+    p.textSubtle = token(0x7c838a, 0x56646f, 0x7891b3);
+    p.buttonBorder = p.hairline = p.graphGuide = p.divider = token(0xa9a79e, 0x2f3e4c, 0x486998);
     const auto rule = [&](float strength) { return mixInk(p.card, p.text, strength); };
-    p.cardBorder = paper ? mixInk(p.window, p.text, .55f) : p.hairline;
+    p.cardBorder = paper ? mixInk(p.window, p.text, .55f) : cyanotype ? p.text : p.hairline;
     p.insetHovered = p.buttonHovered = rule(.09f);
     p.buttonActive = rule(.16f);
     p.button = p.card;
-    p.accent = token(0x0a6fae, 0x1aa3e8, 0xffc94d);
-    p.accentHovered = token(0x1aa3e8, 0x5cc2f5, 0xffd97a);
+    p.accent = token(0x0a6fae, 0x1aa3e8, 0xf7cb64);
+    p.accentHovered = token(0x1aa3e8, 0x5cc2f5, 0xf9da88);
     p.accentActive = token(0x075a8e, 0x0c7fbd, 0xe0a92e);
     p.textOnAccent = token(0xffffff, 0x03131d, 0x1a1400);
     p.graphLine = p.accentText = paper ? p.accent : p.accentHovered;
