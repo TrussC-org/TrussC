@@ -318,6 +318,9 @@ bool copyIconButton(float rightInset = 0) {
 // A text action sitting on a section rule, like the site's "CODE ›": accent caption text, no box.
 bool captionTextButton(const char* id, float rightInset) {
     auto* window = ImGui::GetCurrentWindow();
+    // Measure the rule before pushing the caption font: captionOffset() depends on the current font,
+    // and the rule itself was placed by beginCaptionCard under the body font.
+    const float offset = gui2::captionOffset();
     std::string label = text(id);
     for (auto& c : label) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
     gui2::pushMono(theme().shape.headerScale, true);
@@ -326,8 +329,8 @@ bool captionTextButton(const char* id, float rightInset) {
     const float width = size.x + pad * 2;
     ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - width - rightInset);
     ImGui::PushClipRect(window->OuterRectClipped.Min, window->OuterRectClipped.Max, false);
-    const float ruleY = window->Pos.y + gui2::captionOffset();
-    ImGui::SetCursorPosY(gui2::captionOffset() - std::floor(size.y * .5f) - 2);
+    const float ruleY = window->Pos.y + offset;
+    ImGui::SetCursorPosY(offset - std::floor(size.y * .5f) - 2);
     const auto pos = ImGui::GetCursorScreenPos();
     const bool clicked = ImGui::InvisibleButton(id, ImVec2(width, size.y + 4));
     const bool hovered = ImGui::IsItemHovered();
@@ -1325,7 +1328,7 @@ class HubApp : public App {
         };
         ImGui::BeginDisabled(busy() || loadingProject());
         // Same tight 6 px gap as the Edit / Open folder / Pack row.
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6, theme().shape.itemSpacing.y));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6 * uiZoom(), theme().shape.itemSpacing.y));
         if (button("project.new_short")) newProject();
         shortcutTooltip("new");
         nextControl(secondaryWidth("project.choose_short"));
@@ -1565,7 +1568,7 @@ class HubApp : public App {
         // action reads Shift at the click itself.
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsMouseReleased(ImGuiMouseButton_Left)) folderShift = shift;
         const char* folderLabel = folderShift ? "hub.open_terminal" : "hub.open_folder";
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6, theme().shape.itemSpacing.y));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6 * uiZoom(), theme().shape.itemSpacing.y));
         gui2::pushMono(.9f, true);
         const float mcpWidth = ImGui::CalcTextSize(text("hub.mcp")).x + ImGui::GetTextLineHeight() + ImGui::GetStyle().ItemInnerSpacing.x;
         ImGui::PopFont();
@@ -1576,7 +1579,7 @@ class HubApp : public App {
         const float exportWidth = secondaryWidth("hub.export");
         const float rowRight = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
         const auto nextControl = [&](float width) {
-            if (ImGui::GetItemRectMax().x + 6 + width <= rowRight) ImGui::SameLine();
+            if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + width <= rowRight) ImGui::SameLine();
         };
         const float runWidth = (std::max)(ImGui::CalcTextSize(text("monitor.stop")).x, ImGui::CalcTextSize(text("hub.build")).x) + 40;
         if (operation.valid() && !inlineOperation) {
@@ -1718,7 +1721,12 @@ class HubApp : public App {
 #endif
         }
         // Edit, Open folder and Pack wrap together.
-        if (!targetRow) nextControl(editWidth + folderWidth + exportWidth + 2 * ImGui::GetStyle().ItemSpacing.x);
+        if (!targetRow) {
+            // Sharing the RUN / STOP row, the Edit group sits a section gap away from the Monitor check.
+            const float groupGap = theme().shape.itemSpacing.x * 1.5f;
+            const float groupWidth = editWidth + folderWidth + exportWidth + 2 * ImGui::GetStyle().ItemSpacing.x;
+            if (ImGui::GetItemRectMax().x + groupGap + groupWidth <= rowRight) ImGui::SameLine(0, groupGap);
+        }
         ImGui::BeginDisabled(busy());
         if (suffixButton(editLabel)) {
             if (!project.presets.hasIde && (!preferences.contains("setup") || !preferences["setup"].is_object() || !preferences["setup"].contains("ide"))) {

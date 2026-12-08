@@ -184,8 +184,9 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     state.view = viewOrder[(std::clamp)(shownView, 0, 2)];
     const char* phases[] = {"profiler.all", "profiler.update", "profiler.draw", "profiler.event", "profiler.gpu"};
     const float right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
-    if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + segmentedWidth(phases, 5, kControlScale) <= right) ImGui::SameLine();
-    else ImGui::Dummy(ImVec2(0, 2));
+    // Groups on one line sit well apart so their dividers don't read as one long group; wrapped rows need no extra gap.
+    const float groupGap = ImGui::GetStyle().ItemSpacing.x * 3;
+    if (ImGui::GetItemRectMax().x + groupGap + segmentedWidth(phases, 5, kControlScale) <= right) ImGui::SameLine(0, groupGap);
     ImGui::BeginDisabled(state.view == 2);
     ImGui::PushID("phase");
     segmented(phases, 5, state.phase, kControlScale);
@@ -193,8 +194,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, boo
     ImGui::EndDisabled();
     if (state.view == 2) {
         const char* filters[] = {"profiler.all", "profiler.my_code"};
-        if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + segmentedWidth(filters, 2, kControlScale) <= right) ImGui::SameLine();
-        else ImGui::Dummy(ImVec2(0, 2));
+        if (ImGui::GetItemRectMax().x + groupGap + segmentedWidth(filters, 2, kControlScale) <= right) ImGui::SameLine(0, groupGap);
         ImGui::PushID("code-filter");
         segmented(filters, 2, state.codeFilter, kControlScale);
         ImGui::PopID();
