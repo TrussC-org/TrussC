@@ -1603,24 +1603,17 @@ class HubApp : public App {
             const ImU32 ink = ImGui::GetColorU32(hovered ? theme().palette.text : theme().palette.textDim);
             if (hovered) draw->AddCircleFilled(center, size * .5f, fill);
             {
-                // Grip from bottom-right to top-left; the open jaw at the top-left is
-                // turned slightly toward horizontal, like a real open-end spanner.
-                // Real spanners turn the jaw 15 degrees; 25 reads better at icon size.
-                const float jawTurn = 25.0f;
-                const float gripAngle = 225.0f * 3.14159265f / 180.0f;
-                const float jawAngle = (225.0f - jawTurn) * 3.14159265f / 180.0f;
-                const ImVec2 grip(std::cos(gripAngle), std::sin(gripAngle));
-                const ImVec2 jaw(std::cos(jawAngle), std::sin(jawAngle));
-                const float headR = size * .2f;
-                const ImVec2 head(center.x + grip.x * size * .17f, center.y + grip.y * size * .17f);
-                const ImVec2 tail(center.x - grip.x * size * .32f, center.y - grip.y * size * .32f);
-                draw->AddLine(head, tail, ink, size * .16f);
-                draw->AddCircleFilled(tail, size * .08f, ink);
-                draw->AddCircleFilled(head, headR, ink);
-                const ImVec2 jawIn(head.x + jaw.x * headR * .1f, head.y + jaw.y * headR * .1f);
-                const ImVec2 jawOut(head.x + jaw.x * headR * 1.6f, head.y + jaw.y * headR * 1.6f);
-                draw->AddLine(jawIn, jawOut, fill, headR * .9f);
-                draw->AddCircleFilled(jawIn, headR * .45f, fill);
+                // Open jaw and handle, drawn with the same light stroke as the header icons.
+                const float k = size / 30.0f;
+                const ImVec2 points[] = {
+                    {center.x - 9*k, center.y - 10*k}, {center.x - 4*k, center.y - 9*k},
+                    {center.x - 2*k, center.y - 5*k}, {center.x - 3*k, center.y - 2*k},
+                    {center.x + 9*k, center.y + 9*k}, {center.x + 7*k, center.y + 11*k},
+                    {center.x - 5*k, center.y}, {center.x - 8*k, center.y + 1*k},
+                    {center.x - 11*k, center.y - 3*k}, {center.x - 11*k, center.y - 7*k},
+                    {center.x - 7*k, center.y - 4*k}, {center.x - 5*k, center.y - 6*k}
+                };
+                draw->AddPolyline(points, IM_ARRAYSIZE(points), ink, ImDrawFlags_Closed, 1.2f);
             }
             ImGui::EndDisabled();
         }
@@ -3046,20 +3039,22 @@ class HubApp : public App {
         includeGraphMonitor.filesVisible(monitor && monitorTab == 2 && structurePaneState.view == gui2::kStructureFiles,
             projectDir, projectDir / ProjectGenerator::buildDirForPreset(preset), target);
         if (wide) ImGui::BeginChild("##monitor-column", ImVec2(monitorColumnWidth, 0));
-        if (wide) ImGui::SetCursorPosY(ImGui::GetCursorPosY() + gui2::captionOffset());
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + gui2::captionOffset());
         const bool hasGraphs = activeTarget == Target::Native && !buildOnlyResult && runMonitor;
         runSection(true, wide && !hasGraphs);
         if (wide) {
             if (hasGraphs) monitorGraphs(true);
             ImGui::EndChild();
-            ImGui::SameLine();
+            ImGui::SameLine(0, 0);
+            gui2::bodyColumnRule(ImGui::GetCursorScreenPos().x);
             ImGui::BeginChild("##console-column", ImVec2(0, 0));
             if (split) {
                 const float left = (std::max)(420.0f, (std::min)(ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x - 460.0f, (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * .5f));
                 ImGui::BeginChild("##console-split", ImVec2(left, 0));
                 console(true);
                 ImGui::EndChild();
-                ImGui::SameLine();
+                ImGui::SameLine(0, 0);
+                gui2::bodyColumnRule(ImGui::GetCursorScreenPos().x);
                 ImGui::BeginChild("##profiler-split", ImVec2(0, 0));
                 profilerCard(true, canSplit);
                 ImGui::EndChild();
@@ -3504,6 +3499,8 @@ public:
         const bool projectWide = !home && !monitor && ImGui::GetWindowWidth() >= monitorSplitWidth;
         if (projectWide) {
             card(true);
+            gui2::beginBodyFrame();
+            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + gui2::captionOffset());
             ImGui::BeginChild("##project-left", ImVec2(360, 0));
             card(false, true);
             shortcuts();
@@ -3511,10 +3508,16 @@ public:
             runSection(false);
             ImGui::EndChild();
             ImGui::EndChild();
-            ImGui::SameLine();
+            ImGui::SameLine(0, 0);
+            gui2::bodyColumnRule(ImGui::GetCursorScreenPos().x);
+            ImGui::SetCursorPosY(ImGui::GetCursorPosY() - gui2::captionOffset());
             addonsCard();
+            gui2::endBodyFrame();
         } else {
-        card();
+        card(true);
+        gui2::beginBodyFrame();
+        if (!monitor) ImGui::SetCursorPosY(ImGui::GetCursorPosY() + gui2::captionOffset());
+        if (!monitor) card(false, true);
         shortcuts();
         ImGui::BeginChild("##content", ImVec2(0, 0));
         if (home) homeView();
@@ -3522,6 +3525,7 @@ public:
         else hubView();
         if (home) hubMessage();
         ImGui::EndChild();
+        gui2::endBodyFrame();
         }
         ImGui::End();
         copiedChip();

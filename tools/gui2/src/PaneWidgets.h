@@ -22,7 +22,7 @@ inline void segmented(const char* const* labels, int count, int& selected, float
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.0f);
-    const float rounding = corner(3);
+    const float rounding = actionRounding;
     // Labels repeat across controls ("All"), so scope the IDs by the first label.
     ImGui::PushID(labels[0]);
     ImVec2 groupStart = ImGui::GetCursorScreenPos();
@@ -38,9 +38,10 @@ inline void segmented(const char* const* labels, int count, int& selected, float
         const bool held = hovered && ImGui::IsMouseDown(ImGuiMouseButton_Left);
         ImVec4 fill = held ? theme().palette.accentActive : active ? (hovered ? theme().palette.accentHovered : theme().palette.accent) : (hovered ? theme().palette.buttonHovered : theme().palette.card);
         if (active && !theme().palette.light) fill = mixInk(theme().palette.card, fill, .82f);
-        ImDrawFlags corners = ImDrawFlags_RoundCornersNone;
+        ImDrawFlags corners = 0;
         if (i == 0) corners |= ImDrawFlags_RoundCornersLeft;
         if (i == count - 1) corners |= ImDrawFlags_RoundCornersRight;
+        if (!corners) corners = ImDrawFlags_RoundCornersNone;
         ImGui::GetWindowDrawList()->AddRectFilled(p, q, ImGui::GetColorU32(fill), rounding, corners);
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0, 0, 0, 0));

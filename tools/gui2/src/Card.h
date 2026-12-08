@@ -5,16 +5,47 @@
 #include "Strings.h"
 
 namespace gui2 {
+inline float captionOffset();
+// The body owns one surface and outline; section children only draw their top rules.
+inline bool bodyFrameMode = false;
+inline ImVec2 bodyFrameMin, bodyFrameMax;
+inline void beginBodyFrame() {
+    bodyFrameMode = true;
+    const ImVec2 p = ImGui::GetCursorScreenPos(), avail = ImGui::GetContentRegionAvail();
+    bodyFrameMin = ImVec2(p.x, p.y + captionOffset());
+    bodyFrameMax = ImVec2(p.x + avail.x, p.y + avail.y);
+    auto* draw = ImGui::GetWindowDrawList();
+    draw->AddRectFilled(bodyFrameMin, bodyFrameMax, ImGui::GetColorU32(theme().palette.card));
+    draw->AddRect(ImVec2(bodyFrameMin.x + .5f, bodyFrameMin.y + .5f),
+                  ImVec2(bodyFrameMax.x - .5f, bodyFrameMax.y - .5f), ImGui::GetColorU32(theme().palette.cardBorder));
+}
+inline void endBodyFrame() { bodyFrameMode = false; }
+// Rules are 1 px filled rectangles that stop inside the outline, so joints neither overshoot nor double up.
+inline void bodyRule(ImDrawList* draw, float x0, float x1, float y) {
+    x0 = (std::max)(x0, bodyFrameMin.x + 1); x1 = (std::min)(x1, bodyFrameMax.x - 1);
+    y = std::floor(y);
+    if (x1 > x0) draw->AddRectFilled(ImVec2(x0, y), ImVec2(x1, y + 1), ImGui::GetColorU32(theme().palette.cardBorder));
+}
+inline void bodyColumnRule(float x) {
+    x = std::floor(x);
+    ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(x, bodyFrameMin.y + 1), ImVec2(x + 1, bodyFrameMax.y - 1), ImGui::GetColorU32(theme().palette.cardBorder));
+}
 inline bool beginCard(const char* id, float height = 0, ImGuiChildFlags extra = 0, const ImVec4* bg = nullptr, const ImVec4* borderColor = nullptr) {
     const auto& t = theme();
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, bg ? *bg : t.palette.card);
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, bodyFrameMode ? ImVec4(0, 0, 0, 0) : bg ? *bg : t.palette.card);
     ImGui::PushStyleColor(ImGuiCol_Border, borderColor ? *borderColor : t.palette.cardBorder);
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, t.shape.childRounding);
     ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, t.shape.childBorder);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, t.shape.cardPadding);
-    auto flags = ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding | extra;
+    auto flags = ImGuiChildFlags_AlwaysUseWindowPadding | extra;
+    if (!bodyFrameMode) flags |= ImGuiChildFlags_Borders;
     if (height == 0) flags |= ImGuiChildFlags_AutoResizeY;
     ImGui::BeginChild(id, ImVec2(0, height), flags);
+    if (bodyFrameMode && !borderColor) {
+        const auto rect = ImGui::GetCurrentWindow()->Rect();
+        if (rect.Min.y > bodyFrameMin.y + 1)
+            bodyRule(ImGui::GetWindowDrawList(), rect.Min.x, rect.Max.x, rect.Min.y);
+    }
     return true;
 }
 // trailingGap leaves exactly shape.sectionGap below the card (the window margin).
@@ -22,7 +53,9 @@ inline void endCard(bool trailingGap = true) {
     ImGui::EndChild();
     ImGui::PopStyleVar(3);
     ImGui::PopStyleColor(2);
-    if (trailingGap) {
+    if (bodyFrameMode) {
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() - ImGui::GetStyle().ItemSpacing.y);
+    } else if (trailingGap) {
         // EndChild already advanced the cursor by ItemSpacing.y and the Dummy adds
         // it again: step back once so the gap is exactly sectionGap. (Style vars
         // can't bridge EndChild: a push inside the child popped in the parent
@@ -91,8 +124,13 @@ inline void beginCaptionCard(const char* id, float height = 0) {
     captionFrameLineY = top.y + theme().shape.childBorder * .5f;
     auto* draw = window->DrawList;
     draw->PushClipRect(window->OuterRectClipped.Min, window->OuterRectClipped.Max, false);
-    draw->AddRectFilled(top, rect.Max, ImGui::GetColorU32(theme().palette.card), theme().shape.childRounding);
-    draw->AddRect(top, rect.Max, ImGui::GetColorU32(theme().palette.cardBorder), theme().shape.childRounding);
+    if (bodyFrameMode) {
+        if (top.y > bodyFrameMin.y + 1)
+            bodyRule(draw, top.x, rect.Max.x, top.y);
+    } else {
+        draw->AddRectFilled(top, rect.Max, ImGui::GetColorU32(theme().palette.card), theme().shape.childRounding);
+        draw->AddRect(top, rect.Max, ImGui::GetColorU32(theme().palette.cardBorder), theme().shape.childRounding);
+    }
     draw->PopClipRect();
 }
 inline float headerRowHeight() {
