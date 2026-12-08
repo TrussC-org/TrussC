@@ -22,6 +22,7 @@ const { execSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '../..');                 // trussc/
 const INCLUDE = path.join(ROOT, 'core/include');
 // Shader headers are generated into the core build tree, not core/include.
+// Search it first so stale headers left in core/include by older builds lose.
 // regenerate.sh builds them under build-regenerate; TC_GENERATED_INCLUDE overrides.
 const GENERATED_INCLUDE = process.env.TC_GENERATED_INCLUDE ||
     path.join(ROOT, 'docs/scripts/build-regenerate/generated/include');
@@ -64,7 +65,7 @@ function dumpAst() {
         process.platform === 'darwin' ? 'SOKOL_METAL'
         : process.platform === 'win32' ? 'SOKOL_D3D11'
         : 'SOKOL_GLCORE');
-    const args = ['-std=c++20', '-DNDEBUG', `-D${backend}`, '-I', INCLUDE, '-I', GENERATED_INCLUDE, '-Xclang', '-ast-dump=json',
+    const args = ['-std=c++20', '-DNDEBUG', `-D${backend}`, '-I', GENERATED_INCLUDE, '-I', INCLUDE, '-Xclang', '-ast-dump=json',
         '-Xclang', '-ast-dump-filter=trussc', '-fsyntax-only', ...extra, tmp];
     process.stderr.write('structure: running clang AST dump…\n');
     // Bound (local tooling): capture at most 1 GiB of compiler output; a larger dump fails with an explicit message.
