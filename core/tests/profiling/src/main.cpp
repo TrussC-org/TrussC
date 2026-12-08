@@ -60,6 +60,7 @@ namespace trussc::internal { bool checkGuestProfileScope(const ProfileScope*); }
 #if defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))
 #include <pthread.h>
 #include <mach/mach.h>
+#include <mach/mach_vm.h>
 #define TC_TEST_MACH_PROFILER 1
 #else
 #define TC_TEST_MACH_PROFILER 0
@@ -843,12 +844,13 @@ void frameWalking() {
     check(stack.count == 0 && stack.truncated, "zero return addresses cannot bypass the fixed walk-depth guard");
 }
 void otherContext() {
+    std::array<uint8_t, 1024> copy{};
     ProfileScope scope(123, &typeid(DispatchChild), ProfilePhase::Draw);
     alignas(16) std::array<uintptr_t, 2> frame{0, 0x1200};
     const auto begin = reinterpret_cast<uintptr_t>(frame.data());
     const std::array<ProfileCodeRange, 1> executable{{{0x1000, 0x2000}}};
     RawProfileSample raw;
-    captureProfileOtherContext(raw, 0x1100, begin, 0x1300, begin, begin + sizeof(frame), executable);
+    captureProfileOtherContext(raw, 0x1100, begin, 0x1300, begin, begin + sizeof(frame), executable, copy);
     check(raw.count == 3 && raw.addresses[0] == 0x1100 && raw.addresses[1] == 0x1300 &&
         raw.addresses[2] == 0x1200 && raw.lrSlot == 1 && !raw.truncated && !raw.dropped,
         "other-thread context reuses guarded FP and LR walk");
@@ -3724,7 +3726,248 @@ void windowsWireLogic() {
         "Windows copy capacity includes slack without overflow and drops insufficient copies");
 }
 
+namespace {
+// Runs in the normal CI suite; the environment switch also permits repeated
+// isolated stress runs without the unrelated profiler fixtures.
+void samplerThreadChurn() {
+#if TC_TEST_LINUX_PROFILER || TC_TEST_MACH_PROFILER || TC_TEST_WIN_PROFILER
+    stopProfiling(); resetProfiling();
+    std::atomic<unsigned> resumeWarnings{0};
+    auto listener = getLogger().onLog.listen([&](LogEventArgs& e) {
+        if (e.level == LogLevel::Warning && e.message.find("could not resume") != std::string::npos)
+            resumeWarnings.fetch_add(1);
+    });
+    check(startProfiling(1000, 10), "thread churn starts profiling");
+    std::atomic<bool> finished{false};
+    std::atomic<unsigned> completed{0};
+    std::thread churn([&] {
+        const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        do {
+            std::array<std::thread, 8> workers;
+            for (size_t i = 0; i < workers.size(); ++i) workers[i] = std::thread([&, i] {
+                setCurrentThreadName("profile-churn");
+                const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(2 + i * 2);
+                uint64_t work = i + 1;
+                do {
+                    for (unsigned n = 0; n < 1000; ++n) {
+                        work = work * 1664525 + 1013904223;
+                        std::atomic_signal_fence(std::memory_order_seq_cst);
+                    }
+                } while (std::chrono::steady_clock::now() < end);
+                if (work) completed.fetch_add(1);
+            });
+            for (auto& worker : workers) worker.join();
+        } while (std::chrono::steady_clock::now() < end);
+        finished.store(true);
+    });
+    while (!finished.load()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    churn.join();
+    // Query before stop: it flushes any deferred failed-resume warning as well.
+    check(isProfiling(), "sampler remains running after short-lived thread churn");
+    stopProfiling();
+    const auto profile = getProfile();
+    check(completed.load() >= 80, "churn exercised many short-lived threads");
+    check(profile.samples > 0 && std::any_of(profile.threads.begin(), profile.threads.end(),
+        [](const auto& t) { return !t.main && t.name == "profile-churn" && t.samples > 0; }),
+        "sampler captured main and short-lived worker samples");
+    check(resumeWarnings.load() == 0, "thread churn emits no could-not-resume warning");
+    resetProfiling();
+#endif
+}
+
+#if TC_TEST_MACH_PROFILER
+// Opt-in end-to-end cost probe: TC_MACH_SAMPLER_BENCH=1 (shallow) or 48 (deep).
+// Fixed storage and the observer are touched only after the target resumes.
+namespace mach_bench {
+std::array<uint64_t, 20000> windows;
+std::atomic<bool> collecting{false}, exit{false};
+std::atomic<thread_t> sampler{MACH_PORT_NULL};
+std::atomic<uintptr_t> span{0};
+size_t count = 0, frames = 0, truncated = 0;
+void observe(uint64_t ns, size_t depth, bool cut) {
+    if (collecting.load() && count < windows.size()) {
+        windows[count++] = ns; frames += depth; truncated += cut;
+    }
+}
+__attribute__((noinline)) void worker(unsigned depth, uintptr_t root = 0) {
+    volatile uintptr_t padding[32]{};
+    const auto fp = reinterpret_cast<uintptr_t>(__builtin_frame_address(0));
+    if (!root) root = fp;
+    if (depth) worker(depth - 1, root);
+    else {
+        span.store(root - fp);
+        while (!exit.load(std::memory_order_relaxed)) {
+            padding[0] = padding[0] + 1;
+            std::atomic_signal_fence(std::memory_order_seq_cst);
+        }
+    }
+    // Force real frames and prevent tail calls.
+    padding[1] = padding[0];
+}
+double cpu() {
+    thread_basic_info_data_t info{};
+    mach_msg_type_number_t n = THREAD_BASIC_INFO_COUNT;
+    const auto result = thread_info(sampler.load(), THREAD_BASIC_INFO,
+        reinterpret_cast<thread_info_t>(&info), &n);
+    check(result == KERN_SUCCESS, "read sampler CPU time");
+    return info.user_time.seconds + info.system_time.seconds +
+        (info.user_time.microseconds + info.system_time.microseconds) * 1e-6;
+}
+void run(unsigned depth) {
+    stopProfiling(); resetProfiling();
+    count = frames = truncated = 0; exit.store(false);
+    std::thread target([=] { setCurrentThreadName("profile-bench"); worker(depth); });
+    profileSamplerDiscoveryForTest.store(+[] {
+        if (sampler.load() == MACH_PORT_NULL) sampler.store(mach_thread_self());
+    });
+    profileMachSampleForTest.store(observe);
+    check(startProfiling(1000, 10), "benchmark starts at 1000 Hz");
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+    const auto begin = std::chrono::steady_clock::now();
+    const double before = cpu();
+    collecting.store(true);
+    std::this_thread::sleep_for(std::chrono::seconds(5));
+    collecting.store(false);
+    const double after = cpu();
+    const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
+    stopProfiling(); // Joins observer before reading its non-atomic counters.
+    profileMachSampleForTest.store(nullptr);
+    exit.store(true); target.join();
+    mach_port_deallocate(mach_task_self(), sampler.exchange(MACH_PORT_NULL));
+    check(count > 1000, "benchmark collected enough non-main samples");
+    std::sort(windows.begin(), windows.begin() + count);
+    double sum = 0; for (size_t i = 0; i < count; ++i) sum += windows[i];
+    std::printf("BENCH depth=%u span=%zu samples=%zu mean_ns=%.1f p99_ns=%llu sampler_cpu_pct=%.3f frames=%.2f truncated_pct=%.3f\n",
+        depth, size_t(span.load()), count, sum / std::max<size_t>(1, count),
+        static_cast<unsigned long long>(windows[count ? (count - 1) * 99 / 100 : 0]),
+        (after - before) / elapsed * 100, double(frames) / std::max<size_t>(1, count),
+        double(truncated) / std::max<size_t>(1, count) * 100);
+    resetProfiling();
+}
+}
+
+void machStackCopy() {
+    mach_vm_address_t memory = 0;
+    const size_t page = vm_page_size;
+    check(mach_vm_allocate(mach_task_self(), &memory, page * 2, VM_FLAGS_ANYWHERE) == KERN_SUCCESS,
+        "allocate protected stack-copy fixture");
+    if (!memory) return;
+    const uintptr_t fp = memory + page - 32;
+    auto* frames = reinterpret_cast<uintptr_t*>(fp);
+    frames[0] = fp + 16; frames[1] = 0x1200;
+    frames[2] = fp + 32; frames[3] = 0x1300;
+    frames[4] = 0; frames[5] = 0x1400;
+    std::array<uint8_t, machProfileStackCopyBytes> copy{};
+    const auto capture = [&](size_t bytes) {
+        RawProfileSample raw;
+        captureProfileOtherContext(raw, 0x1100, fp, 0, memory, memory + page * 2, {},
+            std::span<uint8_t>(copy).first(bytes));
+        return raw;
+    };
+    auto raw = capture(copy.size());
+    check(raw.count == 4 && raw.addresses[3] == 0x1400 && !raw.truncated,
+        "bulk stack copy translates original frame pointers into copied storage");
+    raw = capture(32);
+    check(raw.count == 3 && raw.addresses[2] == 0x1300 && raw.truncated,
+        "copy limit preserves prefix and marks frames outside the window truncated");
+    check(mach_vm_deallocate(mach_task_self(), memory + page, page) == KERN_SUCCESS,
+        "unmap stack-copy tail page");
+    std::fill(copy.begin(), copy.end(), 0xff); // Failed reads must not consume stale bytes.
+    raw = capture(copy.size());
+    check(raw.count == 3 && raw.addresses[2] == 0x1300 && raw.truncated,
+        "failed bulk copy salvages readable partial first page before unmapped tail");
+    frames[2] = 0;
+    raw = capture(copy.size());
+    check(raw.count == 3 && !raw.truncated,
+        "unmapped tail does not truncate a chain that ends in the readable prefix");
+    check(mach_vm_deallocate(mach_task_self(), memory, page) == KERN_SUCCESS,
+        "unmap entire stack-copy fixture");
+    raw = capture(copy.size());
+    check(raw.count == 1 && raw.truncated && !raw.dropped,
+        "fully unmapped stack retains leaf and never consumes stale copy data");
+}
+
+void machDeadThreadResume() {
+    std::atomic<bool> finish{false};
+    std::thread worker([&] { while (!finish.load()) std::this_thread::yield(); });
+    const auto port = pthread_mach_thread_np(worker.native_handle());
+    // Own the send right past pthread teardown, exactly as task_threads does.
+    check(mach_port_mod_refs(mach_task_self(), port, MACH_PORT_RIGHT_SEND, 1) == KERN_SUCCESS,
+        "retain Mach worker port for exit probe");
+    check(!profileMachThreadGone(port, KERN_INVALID_ARGUMENT) &&
+        !profileMachThreadGone(port, KERN_TERMINATED) &&
+        !profileMachThreadGone(port, MACH_SEND_INVALID_DEST), "live thread never qualifies as gone");
+    const auto suspended = thread_suspend(port);
+    // No check()/stdio until the target has resumed.
+    const bool suspendedGone = profileMachThreadGone(port, KERN_INVALID_ARGUMENT) ||
+        profileMachThreadGone(port, KERN_TERMINATED) || profileMachThreadGone(port, MACH_SEND_INVALID_DEST);
+    const auto resumed = suspended == KERN_SUCCESS ? thread_resume(port) : KERN_FAILURE;
+    check(suspended == KERN_SUCCESS && resumed == KERN_SUCCESS && !suspendedGone,
+        "live suspended thread never qualifies as gone");
+    finish.store(true);
+    worker.join();
+    const auto resume = thread_resume(port);
+    thread_basic_info_data_t info{};
+    mach_msg_type_number_t count = THREAD_BASIC_INFO_COUNT;
+    const auto query = thread_info(port, THREAD_BASIC_INFO, reinterpret_cast<thread_info_t>(&info), &count);
+    std::printf("Mach exited-thread probe: resume=%d, thread_info=%d\n", resume, query);
+    check(resume != KERN_SUCCESS && profileMachThreadGone(port, resume),
+        "real exited thread is confirmed safe after resume failure");
+    check(!profileMachThreadGone(port, KERN_FAILURE), "unrelated resume error remains fatal");
+    mach_port_deallocate(mach_task_self(), port);
+    mach_vm_address_t stack = 0;
+    const auto allocated = mach_vm_allocate(mach_task_self(), &stack, vm_page_size, VM_FLAGS_ANYWHERE);
+    check(allocated == KERN_SUCCESS, "allocate stack teardown fixture");
+    if (allocated == KERN_SUCCESS) {
+        const auto protectedStack = mach_vm_protect(mach_task_self(), stack, vm_page_size, FALSE, VM_PROT_NONE);
+        if (protectedStack == KERN_SUCCESS) {
+            RawProfileSample raw;
+            std::array<uint8_t, machProfileStackCopyBytes> copy{};
+            captureProfileOtherContext(raw, 0x1000, stack, 0, stack, stack + vm_page_size, {}, copy);
+            check(raw.count == 1 && raw.truncated && !raw.dropped,
+                "inaccessible terminating stack retains leaf without dereferencing freed memory");
+        } else check(false, "protect stack teardown fixture");
+        mach_vm_deallocate(mach_task_self(), stack, vm_page_size);
+    }
+}
+#endif
+
+#if TC_TEST_WIN_PROFILER
+void windowsDeadThreadResume() {
+    HANDLE handle = nullptr;
+    std::thread worker([] {});
+    check(DuplicateHandle(GetCurrentProcess(), worker.native_handle(), GetCurrentProcess(), &handle,
+        THREAD_SUSPEND_RESUME | SYNCHRONIZE, FALSE, 0) != 0, "retain Windows worker handle for exit probe");
+    worker.join();
+    if (!handle) return;
+    const auto result = ResumeThread(handle);
+    const auto error = result == static_cast<DWORD>(-1) ? GetLastError() : ERROR_SUCCESS;
+    std::printf("Windows exited-thread probe: ResumeThread=%lu, GetLastError=%lu\n", result, error);
+    check(WaitForSingleObject(handle, 0) == WAIT_OBJECT_0, "exited Windows thread is signaled after resume probe");
+    CloseHandle(handle);
+}
+#endif
+
+} // namespace
+
 TC_CORE_TEST_MAIN() {
+#if TC_TEST_MACH_PROFILER
+    if (const char* depth = std::getenv("TC_MACH_SAMPLER_BENCH")) {
+        mach_bench::run(static_cast<unsigned>(std::strtoul(depth, nullptr, 10)));
+        return failures ? 1 : 0;
+    }
+#endif
+    if (std::getenv("TC_SAMPLER_CHURN_ONLY")) {
+#if TC_TEST_MACH_PROFILER
+        machStackCopy();
+        machDeadThreadResume();
+#endif
+#if TC_TEST_WIN_PROFILER
+        windowsDeadThreadResume();
+#endif
+        samplerThreadChurn();
+        return failures ? 1 : 0;
+    }
     cpuTimelineWindows();
     if (std::getenv("TC_CPU_TIMELINE_ONLY")) return failures ? 1 : 0;
 #if TC_TEST_LINUX_PROFILER
@@ -3738,6 +3981,14 @@ TC_CORE_TEST_MAIN() {
 #if TC_TEST_MACH_PROFILER
     if (std::getenv("TC_MACH_CPU_EDGES")) { machCpuEdges(); return failures ? 1 : 0; }
     if (std::getenv("TC_MACH_THREADS_ONLY")) { machOtherThreads(); knownDutyWorkers(); return failures ? 1 : 0; }
+#endif
+    samplerThreadChurn();
+#if TC_TEST_MACH_PROFILER
+    machStackCopy();
+    machDeadThreadResume();
+#endif
+#if TC_TEST_WIN_PROFILER
+    windowsDeadThreadResume();
 #endif
     check(isProfilingSupported() == static_cast<bool>(TC_TEST_LINUX_PROFILER || TC_TEST_WIN_PROFILER
 #if defined(__APPLE__) && TARGET_OS_OSX && (defined(__aarch64__) || defined(__x86_64__))
