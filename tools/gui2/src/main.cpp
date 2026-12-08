@@ -710,8 +710,13 @@ class HubApp : public App {
     }
     void refreshDrift() {
         driftRevision.clear();
-        if (trusscVersion::hasTrusscliSourceDrift(root, TRUSSCLI_VERSION, TRUSSCLI_SOURCE_ID)) {
-            auto revision = trusscVersion::commitAt(utf8ToPath(root));
+        // The banner says this binary is older than the checkout it was built from, like the CLI's
+        // note: compare against that checkout, not the saved default framework (another worktree
+        // or version picked for new projects says nothing about this binary).
+        const auto source = projectOps::detectTcRoot(getExecutablePath());
+        if (source.empty()) return;
+        if (trusscVersion::hasTrusscliSourceDrift(source, TRUSSCLI_VERSION, TRUSSCLI_SOURCE_ID)) {
+            auto revision = trusscVersion::commitAt(utf8ToPath(source));
             if (revision != "unknown") driftRevision = revision;
         }
     }
