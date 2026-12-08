@@ -94,13 +94,13 @@ def main():
     subprocess.run(["git", "clone", "-q", "--shared", str(ROOT), str(home / "TrussC")], check=True)
     subprocess.run(["git", "-C", str(home / "TrussC"), "checkout", "-q", "--detach",
                     subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], check=True,
-                                   capture_output=True, text=True).stdout.strip()], check=True)
+                                   capture_output=True, text=True, encoding='utf-8').stdout.strip()], check=True)
     shdc = ROOT / "core/tools/sokol-shdc"
     if shdc.is_dir():  # reuse the shader compiler this checkout already has instead of fetching it
         shutil.copytree(shdc, home / "TrussC/core/tools/sokol-shdc")
     # Point the Hub at the clone so the shots show ~/TrussC.
     (home / ".trussc").mkdir()
-    (home / ".trussc/gui2.json").write_text(json.dumps({"framework": str(home / "TrussC")}))
+    (home / ".trussc/gui2.json").write_text(json.dumps({"framework": str(home / "TrussC")}), encoding='utf-8')
     project = home / "hubTour"
     subprocess.run([options.hub, "new", str(project), "--tc-root", str(home / "TrussC")], env=env, check=True,
                    stdout=subprocess.DEVNULL)

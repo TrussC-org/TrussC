@@ -1826,36 +1826,64 @@ details.ko = '''
 
 ["AudioEngine::getAnalysisBuffer"]
 description.en = "Copies recent audio output into a mono analysis buffer."
-description.ja = "直近の音声出力をモノラルの解析バッファにコピーする。"
-description.ko = "최근 오디오 출력을 모노 분석 버퍼로 복사한다."
+description.ja = "直近の音声出力をモノラルの解析バッファにコピーします。"
+description.ko = "최근 오디오 출력을 모노 분석 버퍼로 복사합니다."
 details.en = '''
+- `getAnalysisBuffer(span<float>)` also accepts writable contiguous, sized float ranges such as `vector<float>` and `array<float, N>`. It forwards the element count, returns the actual capped count (0 when stopped), and does not resize the buffer. Only the returned prefix is valid; the unused suffix is unchanged.
 - Writes up to `min(numSamples, 4096)` floats to `outBuffer`, ordered from oldest to newest; provide enough writable space.
 - Samples are taken after output clamping. Mono output is copied directly; output with two or more channels uses the average of channels 0 and 1 and ignores the remaining channels.
 - Returns the number of samples written, or `0` when uninitialized or stopped, when `outBuffer` is null, or when `numSamples` is zero.
 - Missing startup samples are padded with leading zeros. If concurrent writes prevent a snapshot, the previous successful copy is reused.
 - Can be called from any thread, but takes a reader mutex and allocates snapshot storage; the audio callback writes the history without locks.
 - Reads the same two-second history stored separately for each channel as the MCP-only tools `tc_get_audio_spectrum` (FFT size, window, channels, frequency range, and peak count) and `tc_save_audio_capture` (recent output as float32 WAV). The global wrapper is `getAudioAnalysisBuffer()`.
+
+```cpp
+void tcApp::update() {
+    vector<float> samples(512);
+    size_t count = AudioEngine::getInstance().getAnalysisBuffer(samples);
+    logNotice() << count;
+}
+```
 '''
 details.ja = '''
+- `getAnalysisBuffer(span<float>)` は `vector<float>` や `array<float, N>` など、書き込み可能な連続要素とサイズを持つ float 範囲も受け取ります。要素数を渡し、実際に取得した上限内の数を返します（停止中は 0）。バッファはリサイズしません。返された数の先頭要素だけが有効で、未使用の末尾は変更しません。
 - `outBuffer` に最大 `min(numSamples, 4096)` 個の float を古い順に書き込みます。十分な書き込み領域を用意してください。
 - 出力を制限した後のサンプルを取得します。モノラル出力はそのままコピーし、2 チャンネル以上ではチャンネル 0 と 1 の平均を使い、残りのチャンネルは使いません。
 - 書き込んだサンプル数を返します。未初期化または停止中の場合、`outBuffer` が null の場合、`numSamples` が 0 の場合は `0` を返します。
 - 起動直後に不足するサンプルは先頭を 0 で埋めます。同時書き込みでコピーを取得できない場合は、直前に成功したコピーを再利用します。
 - どのスレッドからでも呼べますが、読み取り用のミューテックスを取り、コピー用のメモリを確保します。オーディオコールバックはロックせずに履歴を書き込みます。
 - MCP 専用ツールの `tc_get_audio_spectrum`（FFT サイズ、窓、チャンネル、周波数範囲、ピーク数を指定可能）と `tc_save_audio_capture`（直近の出力を float32 WAV として保存）と同じ、チャンネルごとに保存した 2 秒間の履歴を読みます。グローバル関数のラッパーは `getAudioAnalysisBuffer()` です。
+
+```cpp
+void tcApp::update() {
+    vector<float> samples(512);
+    size_t count = AudioEngine::getInstance().getAnalysisBuffer(samples);
+    logNotice() << count;
+}
+```
 '''
 details.ko = '''
-- `outBuffer`에 최대 `min(numSamples, 4096)`개의 float를 오래된 순서로 기록합니다. 충분한 쓰기 공간을 준비하세요.
+- `getAnalysisBuffer(span<float>)`는 `vector<float>`나 `array<float, N>`처럼 쓰기 가능한 연속 요소와 크기를 가진 float 범위도 받습니다. 요소 수를 전달하고 상한 내에서 실제로 가져온 수를 반환합니다(정지 중에는 0). 버퍼 크기는 바꾸지 않습니다. 반환된 수만큼의 앞부분만 유효하며 사용하지 않은 뒷부분은 유지합니다.
+- `outBuffer`에 최대 `min(numSamples, 4096)`개의 float를 오래된 순서로 기록합니다. 충분한 쓰기 공간을 준비하십시오.
 - 출력 제한 이후의 샘플을 가져옵니다. 모노 출력은 그대로 복사하며, 두 채널 이상이면 채널 0과 1의 평균을 사용하고 나머지 채널은 사용하지 않습니다.
 - 기록한 샘플 수를 반환합니다. 초기화되지 않았거나 정지한 경우, `outBuffer`가 null인 경우, `numSamples`가 0인 경우에는 `0`을 반환합니다.
 - 시작 직후 부족한 샘플은 앞부분을 0으로 채웁니다. 동시 쓰기로 복사본을 얻지 못하면 이전에 성공한 복사본을 재사용합니다.
 - 어느 스레드에서든 호출할 수 있지만 읽기용 뮤텍스를 잠그고 복사본 저장 공간을 할당합니다. 오디오 콜백은 잠금 없이 기록을 씁니다.
 - MCP 전용 도구인 `tc_get_audio_spectrum`(FFT 크기, 윈도, 채널, 주파수 범위, 피크 수 지정 가능)과 `tc_save_audio_capture`(최근 출력을 float32 WAV로 저장)와 같은 채널별 2초 기록을 읽습니다. 전역 래퍼는 `getAudioAnalysisBuffer()`입니다.
+
+```cpp
+void tcApp::update() {
+    vector<float> samples(512);
+    size_t count = AudioEngine::getInstance().getAnalysisBuffer(samples);
+    logNotice() << count;
+}
+```
 '''
 snippet = '''
-void tcApp::draw() {
-    float samples[1024];
-    auto count = AudioEngine::getInstance().getAnalysisBuffer(samples, 1024);
+void tcApp::update() {
+    vector<float> samples(512);
+    size_t count = AudioEngine::getInstance().getAnalysisBuffer(samples);
+    logNotice() << count;
 }
 '''
 
@@ -19992,27 +20020,55 @@ details.ko = '''
 
 ["MicInput::getBuffer"]
 description.en = "Copies the latest microphone samples."
-description.ja = "最新のマイク入力サンプルをコピーする。"
-description.ko = "최신 마이크 입력 샘플을 복사한다."
+description.ja = "最新のマイク入力サンプルをコピーします。"
+description.ko = "최신 마이크 입력 샘플을 복사합니다."
 details.en = '''
+- `getBuffer(span<float>)` also accepts writable contiguous, sized float ranges such as `vector<float>` and `array<float, N>`. It forwards the element count, returns the actual capped count (0 when stopped), and does not resize the buffer. Only the returned prefix is valid; the unused suffix is unchanged.
 - Copies the latest `min(numSamples, 4096)` mono floating-point samples into `outBuffer`, from oldest to newest. Provide space for that many floats; the return value is the number copied.
 - Returns `0` when capture is not running, `outBuffer` is null, or `numSamples` is zero. Reading does not consume samples; unwritten ring positions initially contain zeros, and new input overwrites the oldest samples.
 - Copying is protected by a mutex shared with capture writes. See `MicInput::startAsync` for the main-thread rules for handle operations.
+
+```cpp
+void tcApp::update() {
+    vector<float> samples(512);
+    size_t count = getMicInput().getBuffer(samples);
+    logNotice() << count;
+}
+```
 '''
 details.ja = '''
+- `getBuffer(span<float>)` は `vector<float>` や `array<float, N>` など、書き込み可能な連続要素とサイズを持つ float 範囲も受け取ります。要素数を渡し、実際に取得した上限内の数を返します（停止中は 0）。バッファはリサイズしません。返された数の先頭要素だけが有効で、未使用の末尾は変更しません。
 - 最新の `min(numSamples, 4096)` 個のモノラル浮動小数点サンプルを、古い順に `outBuffer` へコピーします。その個数の float を格納できる領域を用意してください。コピーした個数を返します。
 - 入力が動作中でない場合、`outBuffer` が null の場合、または `numSamples` がゼロの場合は `0` を返します。読み取りでサンプルは消費されません。リング内の未書き込み位置は最初はゼロで、新しい入力は最も古いサンプルを上書きします。
 - コピー処理は、入力の書き込みと共有するミューテックスで保護されます。ハンドル操作のメインスレッド規則は `MicInput::startAsync` を参照してください。
+
+```cpp
+void tcApp::update() {
+    vector<float> samples(512);
+    size_t count = getMicInput().getBuffer(samples);
+    logNotice() << count;
+}
+```
 '''
 details.ko = '''
+- `getBuffer(span<float>)`는 `vector<float>`나 `array<float, N>`처럼 쓰기 가능한 연속 요소와 크기를 가진 float 범위도 받습니다. 요소 수를 전달하고 상한 내에서 실제로 가져온 수를 반환합니다(정지 중에는 0). 버퍼 크기는 바꾸지 않습니다. 반환된 수만큼의 앞부분만 유효하며 사용하지 않은 뒷부분은 유지합니다.
 - 최신 `min(numSamples, 4096)`개의 모노 부동소수점 샘플을 오래된 순서대로 `outBuffer`에 복사합니다. 해당 개수의 float를 저장할 공간을 준비해야 합니다. 복사한 개수를 반환합니다.
 - 캡처가 실행 중이 아니거나 `outBuffer`가 null이거나 `numSamples`가 0이면 `0`을 반환합니다. 읽어도 샘플은 소모되지 않습니다. 링에서 아직 기록하지 않은 위치는 처음에 0이며 새 입력이 가장 오래된 샘플을 덮어씁니다.
-- 복사는 캡처 쓰기와 공유하는 뮤텍스로 보호합니다. 핸들 작업의 메인 스레드 규칙은 `MicInput::startAsync`를 참조하세요.
+- 복사는 캡처 쓰기와 공유하는 뮤텍스로 보호합니다. 핸들 작업의 메인 스레드 규칙은 `MicInput::startAsync`를 참조하십시오.
+
+```cpp
+void tcApp::update() {
+    vector<float> samples(512);
+    size_t count = getMicInput().getBuffer(samples);
+    logNotice() << count;
+}
+```
 '''
 snippet = '''
-void tcApp::draw() {
-    float samples[512] = {};
-    size_t count = getMicInput().getBuffer(samples, 512);
+void tcApp::update() {
+    vector<float> samples(512);
+    size_t count = getMicInput().getBuffer(samples);
+    logNotice() << count;
 }
 '''
 
@@ -31756,22 +31812,61 @@ platform_note.ko = '''
 
 ["SoundBuffer::loadAacFromMemory"]
 description.en = "Decode AAC data from memory."
-description.ja = "メモリ上のAACデータをデコードする。"
-description.ko = "메모리의 AAC 데이터를 디코딩한다."
+description.ja = "メモリ上のAACデータをデコードします。"
+description.ko = "메모리의 AAC 데이터를 디코딩합니다."
 details.en = '''
+- `loadAacFromMemory(span<const uint8_t>)` also accepts a contiguous, sized byte range such as `vector<uint8_t>` or `array<uint8_t, N>`. It forwards the byte count to the pointer overload; format validation and failure behavior are unchanged.
 - `data` points to encoded data and `dataSize` is its size in bytes; decoding completes before returning a `LoadResult`.
 - See `SoundBuffer::loadWavFromMemory` for input lifetime and `SoundBuffer::load` for cancellation and threading rules.
 - On any failure, previous PCM and audio metadata are preserved; no partial sound is published. Full loads have no length limit. Past 256 MiB decoded PCM, one process-lifetime Notice recommends `SoundStream::loadStream()` / `Sound::loadStream()` for long tracks. Local files and encoded memory inputs, including HAP-extracted audio, have no fixed encoded-size cap; decoder integer and format ranges still apply. Allocation failure is a clean Error.
+
+```cpp
+void tcApp::setup() {
+    FileReader reader;
+    if (!reader.open("sounds/chime.aac")) return;
+    vector<uint8_t> bytes(reader.remaining());
+    bytes.resize(reader.read(bytes.data(), bytes.size()));
+    SoundBuffer buffer;
+    auto result = buffer.loadAacFromMemory(bytes);
+    if (!result) logError("SoundBuffer") << result.message;
+}
+```
 '''
 details.ja = '''
+- `loadAacFromMemory(span<const uint8_t>)` は `vector<uint8_t>` や `array<uint8_t, N>` など、連続した要素とサイズを持つバイト範囲も受け取ります。バイト数をポインター版へ渡し、形式の検証と失敗時の動作を保持します。
 - `data` はエンコード済みデータへのポインター、`dataSize` はバイト数です。デコードを完了してから `LoadResult` を返します。
 - 入力の有効期間は `SoundBuffer::loadWavFromMemory`、キャンセルとスレッドの扱いは `SoundBuffer::load` を参照してください。
 - どの失敗でも以前のPCMと音声メタデータを保持し、部分的な音声を公開しません。全体読み込みには長さの上限はありません。デコード済みPCMが256 MiBを超えると、プロセスで一度だけNoticeを出し、長い曲には `SoundStream::loadStream()` / `Sound::loadStream()` を推奨します。ローカルファイルと HAP 抽出音声を含む符号化済みメモリ入力に固定サイズ上限はありません。デコーダーの整数表現範囲と形式上の制約は適用されます。メモリ確保の失敗はErrorとして安全に失敗します。
+
+```cpp
+void tcApp::setup() {
+    FileReader reader;
+    if (!reader.open("sounds/chime.aac")) return;
+    vector<uint8_t> bytes(reader.remaining());
+    bytes.resize(reader.read(bytes.data(), bytes.size()));
+    SoundBuffer buffer;
+    auto result = buffer.loadAacFromMemory(bytes);
+    if (!result) logError("SoundBuffer") << result.message;
+}
+```
 '''
 details.ko = '''
+- `loadAacFromMemory(span<const uint8_t>)`는 `vector<uint8_t>`나 `array<uint8_t, N>`처럼 연속 요소와 크기를 가진 바이트 범위도 받습니다. 바이트 수를 포인터 오버로드에 전달하며 형식 검증과 실패 동작을 유지합니다.
 - `data`는 인코딩된 데이터의 포인터이고 `dataSize`는 바이트 수입니다. 디코딩을 완료한 뒤 `LoadResult`를 반환합니다.
-- 입력의 유효 기간은 `SoundBuffer::loadWavFromMemory`를, 취소 및 스레드 규칙은 `SoundBuffer::load`를 참조하세요.
+- 입력의 유효 기간은 `SoundBuffer::loadWavFromMemory`를, 취소 및 스레드 규칙은 `SoundBuffer::load`를 참조하십시오.
 - 모든 실패 시 이전 PCM과 오디오 메타데이터를 보존하며 부분적인 사운드를 공개하지 않습니다. 전체 로드에는 길이 제한이 없습니다. 디코딩된 PCM이 256 MiB를 넘으면 프로세스에서 한 번만 Notice를 기록하며 긴 트랙에는 `SoundStream::loadStream()` / `Sound::loadStream()`을 권장합니다. 로컬 파일과 HAP 추출 오디오를 포함한 인코딩된 메모리 입력에는 고정 크기 제한이 없습니다. 디코더의 정수 표현 범위와 형식 제약은 적용됩니다. 메모리 할당 실패는 안전하게 Error로 처리합니다.
+
+```cpp
+void tcApp::setup() {
+    FileReader reader;
+    if (!reader.open("sounds/chime.aac")) return;
+    vector<uint8_t> bytes(reader.remaining());
+    bytes.resize(reader.read(bytes.data(), bytes.size()));
+    SoundBuffer buffer;
+    auto result = buffer.loadAacFromMemory(bytes);
+    if (!result) logError("SoundBuffer") << result.message;
+}
+```
 '''
 platform_note.en = '''
 - Implemented with AudioToolbox on macOS/iOS, Media Foundation on Windows, and GStreamer on Linux.
@@ -31808,19 +31903,58 @@ details.ko = '''
 
 ["SoundBuffer::loadFlacFromMemory"]
 description.en = "Decode FLAC data from memory."
-description.ja = "メモリ上のFLACデータをデコードする。"
-description.ko = "메모리의 FLAC 데이터를 디코딩한다."
+description.ja = "メモリ上のFLACデータをデコードします。"
+description.ko = "메모리의 FLAC 데이터를 디코딩합니다."
 details.en = '''
+- `loadFlacFromMemory(span<const uint8_t>)` also accepts a contiguous, sized byte range such as `vector<uint8_t>` or `array<uint8_t, N>`. It forwards the byte count to the pointer overload; format validation and failure behavior are unchanged.
 - Decodes `dataSize` bytes of encoded FLAC at `data` through miniaudio, preserving the source channel count and sample rate.
 - Returns `LoadResult`; see `SoundBuffer::loadWavFromMemory` for the shared memory-loading contract.
+
+```cpp
+void tcApp::setup() {
+    FileReader reader;
+    if (!reader.open("sounds/chime.flac")) return;
+    vector<uint8_t> bytes(reader.remaining());
+    bytes.resize(reader.read(bytes.data(), bytes.size()));
+    SoundBuffer buffer;
+    auto result = buffer.loadFlacFromMemory(bytes);
+    if (!result) logError("SoundBuffer") << result.message;
+}
+```
 '''
 details.ja = '''
+- `loadFlacFromMemory(span<const uint8_t>)` は `vector<uint8_t>` や `array<uint8_t, N>` など、連続した要素とサイズを持つバイト範囲も受け取ります。バイト数をポインター版へ渡し、形式の検証と失敗時の動作を保持します。
 - `data` にある `dataSize` バイトのエンコード済みFLACをminiaudioでデコードし、元のチャンネル数とサンプルレートを保持します。
 - `LoadResult` を返します。メモリ読み込みの共通事項は `SoundBuffer::loadWavFromMemory` を参照してください。
+
+```cpp
+void tcApp::setup() {
+    FileReader reader;
+    if (!reader.open("sounds/chime.flac")) return;
+    vector<uint8_t> bytes(reader.remaining());
+    bytes.resize(reader.read(bytes.data(), bytes.size()));
+    SoundBuffer buffer;
+    auto result = buffer.loadFlacFromMemory(bytes);
+    if (!result) logError("SoundBuffer") << result.message;
+}
+```
 '''
 details.ko = '''
+- `loadFlacFromMemory(span<const uint8_t>)`는 `vector<uint8_t>`나 `array<uint8_t, N>`처럼 연속 요소와 크기를 가진 바이트 범위도 받습니다. 바이트 수를 포인터 오버로드에 전달하며 형식 검증과 실패 동작을 유지합니다.
 - `data`에 있는 `dataSize`바이트의 인코딩된 FLAC을 miniaudio로 디코딩하며 원본 채널 수와 샘플레이트를 유지합니다.
-- `LoadResult`를 반환합니다. 공통 메모리 로드 규칙은 `SoundBuffer::loadWavFromMemory`를 참조하세요.
+- `LoadResult`를 반환합니다. 공통 메모리 로드 규칙은 `SoundBuffer::loadWavFromMemory`를 참조하십시오.
+
+```cpp
+void tcApp::setup() {
+    FileReader reader;
+    if (!reader.open("sounds/chime.flac")) return;
+    vector<uint8_t> bytes(reader.remaining());
+    bytes.resize(reader.read(bytes.data(), bytes.size()));
+    SoundBuffer buffer;
+    auto result = buffer.loadFlacFromMemory(bytes);
+    if (!result) logError("SoundBuffer") << result.message;
+}
+```
 '''
 
 ["SoundBuffer::loadMp3"]
@@ -31842,19 +31976,58 @@ details.ko = '''
 
 ["SoundBuffer::loadMp3FromMemory"]
 description.en = "Decode MP3 data from memory."
-description.ja = "メモリ上のMP3データをデコードする。"
-description.ko = "메모리의 MP3 데이터를 디코딩한다."
+description.ja = "メモリ上のMP3データをデコードします。"
+description.ko = "메모리의 MP3 데이터를 디코딩합니다."
 details.en = '''
+- `loadMp3FromMemory(span<const uint8_t>)` also accepts a contiguous, sized byte range such as `vector<uint8_t>` or `array<uint8_t, N>`. It forwards the byte count to the pointer overload; format validation and failure behavior are unchanged.
 - Decodes `dataSize` bytes of encoded MP3 at `data` through miniaudio, preserving the source channel count and sample rate.
 - Returns `LoadResult`; see `SoundBuffer::loadWavFromMemory` for the shared memory-loading contract.
+
+```cpp
+void tcApp::setup() {
+    FileReader reader;
+    if (!reader.open("sounds/chime.mp3")) return;
+    vector<uint8_t> bytes(reader.remaining());
+    bytes.resize(reader.read(bytes.data(), bytes.size()));
+    SoundBuffer buffer;
+    auto result = buffer.loadMp3FromMemory(bytes);
+    if (!result) logError("SoundBuffer") << result.message;
+}
+```
 '''
 details.ja = '''
+- `loadMp3FromMemory(span<const uint8_t>)` は `vector<uint8_t>` や `array<uint8_t, N>` など、連続した要素とサイズを持つバイト範囲も受け取ります。バイト数をポインター版へ渡し、形式の検証と失敗時の動作を保持します。
 - `data` にある `dataSize` バイトのエンコード済みMP3をminiaudioでデコードし、元のチャンネル数とサンプルレートを保持します。
 - `LoadResult` を返します。メモリ読み込みの共通事項は `SoundBuffer::loadWavFromMemory` を参照してください。
+
+```cpp
+void tcApp::setup() {
+    FileReader reader;
+    if (!reader.open("sounds/chime.mp3")) return;
+    vector<uint8_t> bytes(reader.remaining());
+    bytes.resize(reader.read(bytes.data(), bytes.size()));
+    SoundBuffer buffer;
+    auto result = buffer.loadMp3FromMemory(bytes);
+    if (!result) logError("SoundBuffer") << result.message;
+}
+```
 '''
 details.ko = '''
+- `loadMp3FromMemory(span<const uint8_t>)`는 `vector<uint8_t>`나 `array<uint8_t, N>`처럼 연속 요소와 크기를 가진 바이트 범위도 받습니다. 바이트 수를 포인터 오버로드에 전달하며 형식 검증과 실패 동작을 유지합니다.
 - `data`에 있는 `dataSize`바이트의 인코딩된 MP3를 miniaudio로 디코딩하며 원본 채널 수와 샘플레이트를 유지합니다.
-- `LoadResult`를 반환합니다. 공통 메모리 로드 규칙은 `SoundBuffer::loadWavFromMemory`를 참조하세요.
+- `LoadResult`를 반환합니다. 공통 메모리 로드 규칙은 `SoundBuffer::loadWavFromMemory`를 참조하십시오.
+
+```cpp
+void tcApp::setup() {
+    FileReader reader;
+    if (!reader.open("sounds/chime.mp3")) return;
+    vector<uint8_t> bytes(reader.remaining());
+    bytes.resize(reader.read(bytes.data(), bytes.size()));
+    SoundBuffer buffer;
+    auto result = buffer.loadMp3FromMemory(bytes);
+    if (!result) logError("SoundBuffer") << result.message;
+}
+```
 '''
 
 ["SoundBuffer::loadOgg"]
@@ -31876,57 +32049,126 @@ details.ko = '''
 
 ["SoundBuffer::loadOggFromMemory"]
 description.en = "Decode OGG Vorbis data from memory."
-description.ja = "メモリ上のOGG Vorbisデータをデコードする。"
-description.ko = "메모리의 OGG Vorbis 데이터를 디코딩한다."
+description.ja = "メモリ上のOGG Vorbisデータをデコードします。"
+description.ko = "메모리의 OGG Vorbis 데이터를 디코딩합니다."
 details.en = '''
+- `loadOggFromMemory(span<const uint8_t>)` also accepts a contiguous, sized byte range such as `vector<uint8_t>` or `array<uint8_t, N>`. It forwards the byte count to the pointer overload; format validation and failure behavior are unchanged.
 - Decodes `dataSize` bytes of encoded OGG Vorbis at `data` through stb_vorbis, preserving the source channel count and sample rate.
 - Null input or `dataSize == 0` returns `LoadError::DecodeFailed`; the decoder receives `dataSize` converted to `int`, without a range check.
 - Returns `LoadResult`; see `SoundBuffer::loadWavFromMemory` for the shared memory-loading contract.
+
+```cpp
+void tcApp::setup() {
+    FileReader reader;
+    if (!reader.open("sounds/chime.ogg")) return;
+    vector<uint8_t> bytes(reader.remaining());
+    bytes.resize(reader.read(bytes.data(), bytes.size()));
+    SoundBuffer buffer;
+    auto result = buffer.loadOggFromMemory(bytes);
+    if (!result) logError("SoundBuffer") << result.message;
+}
+```
 '''
 details.ja = '''
+- `loadOggFromMemory(span<const uint8_t>)` は `vector<uint8_t>` や `array<uint8_t, N>` など、連続した要素とサイズを持つバイト範囲も受け取ります。バイト数をポインター版へ渡し、形式の検証と失敗時の動作を保持します。
 - `data` にある `dataSize` バイトのエンコード済みOGG Vorbisをstb_vorbisでデコードし、元のチャンネル数とサンプルレートを保持します。
 - nullの入力または `dataSize == 0` は `LoadError::DecodeFailed` を返します。デコーダには、範囲を確認せず `dataSize` を `int` に変換して渡します。
 - `LoadResult` を返します。メモリ読み込みの共通事項は `SoundBuffer::loadWavFromMemory` を参照してください。
+
+```cpp
+void tcApp::setup() {
+    FileReader reader;
+    if (!reader.open("sounds/chime.ogg")) return;
+    vector<uint8_t> bytes(reader.remaining());
+    bytes.resize(reader.read(bytes.data(), bytes.size()));
+    SoundBuffer buffer;
+    auto result = buffer.loadOggFromMemory(bytes);
+    if (!result) logError("SoundBuffer") << result.message;
+}
+```
 '''
 details.ko = '''
+- `loadOggFromMemory(span<const uint8_t>)`는 `vector<uint8_t>`나 `array<uint8_t, N>`처럼 연속 요소와 크기를 가진 바이트 범위도 받습니다. 바이트 수를 포인터 오버로드에 전달하며 형식 검증과 실패 동작을 유지합니다.
 - `data`에 있는 `dataSize`바이트의 인코딩된 OGG Vorbis를 stb_vorbis로 디코딩하며 원본 채널 수와 샘플레이트를 유지합니다.
 - null 입력 또는 `dataSize == 0`은 `LoadError::DecodeFailed`를 반환합니다. 범위를 확인하지 않고 `dataSize`를 `int`로 변환해 디코더에 전달합니다.
-- `LoadResult`를 반환합니다. 공통 메모리 로드 규칙은 `SoundBuffer::loadWavFromMemory`를 참조하세요.
+- `LoadResult`를 반환합니다. 공통 메모리 로드 규칙은 `SoundBuffer::loadWavFromMemory`를 참조하십시오.
+
+```cpp
+void tcApp::setup() {
+    FileReader reader;
+    if (!reader.open("sounds/chime.ogg")) return;
+    vector<uint8_t> bytes(reader.remaining());
+    bytes.resize(reader.read(bytes.data(), bytes.size()));
+    SoundBuffer buffer;
+    auto result = buffer.loadOggFromMemory(bytes);
+    if (!result) logError("SoundBuffer") << result.message;
+}
+```
 '''
 
 ["SoundBuffer::loadPcmFromMemory"]
 description.en = "Copy raw interleaved PCM from memory into the buffer."
-description.ja = "メモリ上の生のインターリーブPCMをバッファにコピーする。"
-description.ko = "메모리의 원시 인터리브 PCM을 버퍼로 복사한다."
+description.ja = "メモリ上の生のインターリーブPCMをバッファにコピーします。"
+description.ko = "메모리의 원시 인터리브 PCM을 버퍼로 복사합니다."
 details.en = '''
+- `loadPcmFromMemory(range, channels, rate, bitsPerSample, bigEndian)` accepts a contiguous, sized byte range such as `vector<uint8_t>`, `array<uint8_t, N>`, or `span<const uint8_t>`. C arrays use the pointer overload with an explicit byte count. The range overload forwards the byte count; format validation and failure behavior are unchanged.
 - `dataSize` is in bytes, `numChannels` is the channel count, and `rate` is the sample rate in Hz; `bitsPerSample` defaults to 16 and `bigEndian` defaults to false.
 - Supports signed 16-bit integers, converted by division by 32768, and 32-bit floats, copied without clipping; `bigEndian = true` reverses each sample's bytes.
 - Requires whole frames of `(bitsPerSample / 8) * numChannels` bytes. Unsupported bit depths or fewer than one channel return `LoadError::UnsupportedFormat`; incomplete frames or excessive sample counts return `LoadError::DecodeFailed`.
 - These validation failures preserve samples and audio metadata; `rate` and the input pointer are not validated.
 - On success, copies the data, sets `channels`, `sampleRate`, and `numSamples`, and returns a successful `LoadResult`; the input need only remain valid during the call.
 - See `SoundBuffer::load` for cancellation, path clearing, and threading rules.
+
+```cpp
+void tcApp::setup() {
+    vector<uint8_t> pcm{0, 32, 0, 224};
+    SoundBuffer buffer;
+    auto result = buffer.loadPcmFromMemory(pcm, 1, 44100);
+    if (!result) logError("SoundBuffer") << result.message;
+}
+```
 '''
 details.ja = '''
+- `loadPcmFromMemory(range, channels, rate, bitsPerSample, bigEndian)` は `vector<uint8_t>`、`array<uint8_t, N>`、`span<const uint8_t>` など、連続した要素とサイズを持つバイト範囲を受け取ります。C配列にはバイト数を明示してポインター版を使用します。範囲版はバイト数を渡し、形式の検証と失敗時の動作を保持します。
 - `dataSize` はバイト数、`numChannels` はチャンネル数、`rate` はHz単位のサンプルレートです。`bitsPerSample` の既定値は16、`bigEndian` の既定値はfalseです。
 - 符号付き16ビット整数は32768で割って変換し、32ビットfloatはクリップせずコピーします。`bigEndian = true` の場合は各サンプルのバイト順を反転します。
 - 1フレームは `(bitsPerSample / 8) * numChannels` バイトで、データはフレーム単位で割り切れる必要があります。非対応のビット深度や1未満のチャンネル数は `LoadError::UnsupportedFormat`、不完全なフレームや過大なサンプル数は `LoadError::DecodeFailed` を返します。
 - これらの検証に失敗すると、サンプルと音声メタデータを保持します。`rate` と入力ポインターは検証しません。
 - 成功時はデータをコピーし、`channels`、`sampleRate`、`numSamples` を設定して、成功した `LoadResult` を返します。入力は呼び出し中だけ有効であれば問題ありません。
 - キャンセル、パスの消去、スレッドの扱いは `SoundBuffer::load` を参照してください。
+
+```cpp
+void tcApp::setup() {
+    vector<uint8_t> pcm{0, 32, 0, 224};
+    SoundBuffer buffer;
+    auto result = buffer.loadPcmFromMemory(pcm, 1, 44100);
+    if (!result) logError("SoundBuffer") << result.message;
+}
+```
 '''
 details.ko = '''
+- `loadPcmFromMemory(range, channels, rate, bitsPerSample, bigEndian)`는 `vector<uint8_t>`, `array<uint8_t, N>`, `span<const uint8_t>`처럼 연속 요소와 크기를 가진 바이트 범위를 받습니다. C 배열은 바이트 수를 명시하여 포인터 오버로드를 사용합니다. 범위 오버로드는 바이트 수를 전달하며 형식 검증과 실패 동작을 유지합니다.
 - `dataSize`는 바이트 수이고 `numChannels`는 채널 수이며 `rate`는 Hz 단위 샘플레이트입니다. `bitsPerSample`의 기본값은 16이고 `bigEndian`의 기본값은 false입니다.
 - 부호 있는 16비트 정수는 32768로 나누어 변환하며 32비트 float는 클리핑 없이 복사합니다. `bigEndian = true`이면 각 샘플의 바이트 순서를 뒤집습니다.
 - 한 프레임은 `(bitsPerSample / 8) * numChannels`바이트이며 데이터는 완전한 프레임으로 구성되어야 합니다. 미지원 비트 깊이나 1 미만의 채널 수는 `LoadError::UnsupportedFormat`을, 불완전한 프레임이나 과도한 샘플 수는 `LoadError::DecodeFailed`를 반환합니다.
 - 이러한 검증에 실패하면 샘플과 오디오 메타데이터를 보존합니다. `rate`와 입력 포인터는 검증하지 않습니다.
 - 성공하면 데이터를 복사하고 `channels`, `sampleRate`, `numSamples`를 설정한 뒤 성공한 `LoadResult`를 반환합니다. 입력은 호출 중에만 유효하면 됩니다.
-- 취소, 경로 초기화, 스레드 규칙은 `SoundBuffer::load`를 참조하세요.
+- 취소, 경로 초기화, 스레드 규칙은 `SoundBuffer::load`를 참조하십시오.
+
+```cpp
+void tcApp::setup() {
+    vector<uint8_t> pcm{0, 32, 0, 224};
+    SoundBuffer buffer;
+    auto result = buffer.loadPcmFromMemory(pcm, 1, 44100);
+    if (!result) logError("SoundBuffer") << result.message;
+}
+```
 '''
 snippet = '''
 void tcApp::setup() {
-    float data[] = {0.0f, 0.25f, 0.0f, -0.25f};
+    vector<uint8_t> pcm{0, 32, 0, 224};
     SoundBuffer buffer;
-    auto result = buffer.loadPcmFromMemory(data, sizeof(data), 1, 44100, 32);
+    auto result = buffer.loadPcmFromMemory(pcm, 1, 44100);
     if (!result) logError("SoundBuffer") << result.message;
 }
 '''
@@ -31957,25 +32199,64 @@ void tcApp::setup() {
 
 ["SoundBuffer::loadWavFromMemory"]
 description.en = "Decode WAV data from memory."
-description.ja = "メモリ上のWAVデータをデコードする。"
-description.ko = "메모리의 WAV 데이터를 디코딩한다."
+description.ja = "メモリ上のWAVデータをデコードします。"
+description.ko = "메모리의 WAV 데이터를 디코딩합니다."
 details.en = '''
+- `loadWavFromMemory(span<const uint8_t>)` also accepts a contiguous, sized byte range such as `vector<uint8_t>` or `array<uint8_t, N>`. It forwards the byte count to the pointer overload; format validation and failure behavior are unchanged.
 - `data` points to an encoded WAV file, including its header, and `dataSize` is its size in bytes; miniaudio produces interleaved float PCM with the source channel count and sample rate.
 - Encoded-memory loaders finish decoding before returning and do not retain the input pointer; keep the input valid throughout the call.
 - WAV, MP3, FLAC, and OGG memory loaders return a successful `LoadResult` on success or `LoadError::DecodeFailed` on failure, preserving existing samples and audio metadata on failure.
 - See `SoundBuffer::load` for cancellation, path clearing, and threading rules.
+
+```cpp
+void tcApp::setup() {
+    FileReader reader;
+    if (!reader.open("sounds/chime.wav")) return;
+    vector<uint8_t> bytes(reader.remaining());
+    bytes.resize(reader.read(bytes.data(), bytes.size()));
+    SoundBuffer buffer;
+    auto result = buffer.loadWavFromMemory(bytes);
+    if (!result) logError("SoundBuffer") << result.message;
+}
+```
 '''
 details.ja = '''
+- `loadWavFromMemory(span<const uint8_t>)` は `vector<uint8_t>` や `array<uint8_t, N>` など、連続した要素とサイズを持つバイト範囲も受け取ります。バイト数をポインター版へ渡し、形式の検証と失敗時の動作を保持します。
 - `data` はヘッダーを含むエンコード済みWAVファイルへのポインター、`dataSize` はバイト数です。miniaudioが元のチャンネル数とサンプルレートで、チャンネルが交互に並ぶfloat PCMを生成します。
 - エンコード済みメモリのローダーは、デコードを完了してから戻り、入力ポインターを保持しません。呼び出し中は入力を有効に保ってください。
 - WAV、MP3、FLAC、OGGのメモリローダーは、成功時に成功した `LoadResult`、失敗時に `LoadError::DecodeFailed` を返し、失敗時は既存のサンプルと音声メタデータを保持します。
 - キャンセル、パスの消去、スレッドの扱いは `SoundBuffer::load` を参照してください。
+
+```cpp
+void tcApp::setup() {
+    FileReader reader;
+    if (!reader.open("sounds/chime.wav")) return;
+    vector<uint8_t> bytes(reader.remaining());
+    bytes.resize(reader.read(bytes.data(), bytes.size()));
+    SoundBuffer buffer;
+    auto result = buffer.loadWavFromMemory(bytes);
+    if (!result) logError("SoundBuffer") << result.message;
+}
+```
 '''
 details.ko = '''
+- `loadWavFromMemory(span<const uint8_t>)`는 `vector<uint8_t>`나 `array<uint8_t, N>`처럼 연속 요소와 크기를 가진 바이트 범위도 받습니다. 바이트 수를 포인터 오버로드에 전달하며 형식 검증과 실패 동작을 유지합니다.
 - `data`는 헤더를 포함한 인코딩된 WAV 파일의 포인터이고 `dataSize`는 바이트 수입니다. miniaudio가 원본 채널 수와 샘플레이트로 채널이 번갈아 배치된 float PCM을 생성합니다.
 - 인코딩된 메모리 로더는 디코딩을 완료한 뒤 반환하며 입력 포인터를 보관하지 않습니다. 호출 중에는 입력을 유효하게 유지해야 합니다.
 - WAV, MP3, FLAC, OGG 메모리 로더는 성공 시 성공한 `LoadResult`를, 실패 시 `LoadError::DecodeFailed`를 반환하며 실패하면 기존 샘플과 오디오 메타데이터를 보존합니다.
-- 취소, 경로 초기화, 스레드 규칙은 `SoundBuffer::load`를 참조하세요.
+- 취소, 경로 초기화, 스레드 규칙은 `SoundBuffer::load`를 참조하십시오.
+
+```cpp
+void tcApp::setup() {
+    FileReader reader;
+    if (!reader.open("sounds/chime.wav")) return;
+    vector<uint8_t> bytes(reader.remaining());
+    bytes.resize(reader.read(bytes.data(), bytes.size()));
+    SoundBuffer buffer;
+    auto result = buffer.loadWavFromMemory(bytes);
+    if (!result) logError("SoundBuffer") << result.message;
+}
+```
 '''
 
 ["SoundBuffer::mixFrom"]
@@ -50600,32 +50881,59 @@ related = ["getWindowSize", "getWindowWidth", "getFramebufferWidth"]
 category = "audioengine"
 keywords = ["fft", "spectrum", "samples", "waveform", "visualization"]
 description.en = "Copies recent mixed output samples for analysis."
-description.ja = "解析用に最近のミックス出力サンプルをコピーする。"
-description.ko = "분석을 위해 최근 믹싱 출력 샘플을 복사한다."
+description.ja = "解析用に最近のミックス出力サンプルをコピーします。"
+description.ko = "분석을 위해 최근 믹싱 출력 샘플을 복사합니다."
 details.en = '''
+- `getAudioAnalysisBuffer(span<float>)` also accepts writable contiguous, sized float ranges such as `vector<float>` and `array<float, N>`. It forwards the element count, returns the actual capped count (0 when stopped), and does not resize the buffer. Only the returned prefix is valid; the unused suffix is unchanged.
 - `getAudioAnalysisBuffer(outBuffer, numSamples)` writes at most 4096 mono float samples into caller-owned storage and returns the number written. Provide space for that many samples; the function returns 0 without writing when the engine is uninitialized, the pointer is null, or the requested count is 0.
 - Samples are ordered from oldest to newest and come from the output after `Sound` voices, `audioOut` listeners, and clipping. Stereo or multichannel output uses the average of channels 0 and 1; mono output uses channel 0.
 - Missing startup history is filled with zeros. If concurrent writes prevent a snapshot, the function reuses the last successfully copied history and still returns the capped requested count.
 - Reads are safe from any thread, but serialize readers with a mutex and allocate temporary snapshot storage. Audio-listener restrictions are described in `AudioEngine`.
+
+```cpp
+void tcApp::update() {
+    vector<float> samples(512);
+    size_t count = getAudioAnalysisBuffer(samples);
+    logNotice() << count;
+}
+```
 '''
 details.ja = '''
+- `getAudioAnalysisBuffer(span<float>)` は `vector<float>` や `array<float, N>` など、書き込み可能な連続要素とサイズを持つ float 範囲も受け取ります。要素数を渡し、実際に取得した上限内の数を返します（停止中は 0）。バッファはリサイズしません。返された数の先頭要素だけが有効で、未使用の末尾は変更しません。
 - `getAudioAnalysisBuffer(outBuffer, numSamples)` は、呼び出し側が用意した領域に最大 4096 個のモノラル float サンプルを書き込み、その数を返します。そのサンプル数を格納できる領域を用意してください。エンジンが未初期化の場合、ポインタが null の場合、要求数が 0 の場合は、何も書かずに 0 を返します。
 - サンプルは古い順に並び、`Sound` のボイス、`audioOut` のリスナー、クリップ処理を通った出力です。ステレオや多チャンネル出力ではチャンネル 0 と 1 の平均を使い、モノラルではチャンネル 0 を使います。
 - 起動直後に不足する履歴は 0 で埋めます。同時書き込みのため履歴を取得できない場合は、最後に正常にコピーした履歴を再利用し、上限を適用した要求数を返します。
 - どのスレッドからでも安全に読み取れますが、読み取り同士はミューテックスで順に処理され、一時的な履歴の保存領域を確保します。オーディオのリスナー内での制約は `AudioEngine` を参照してください。
+
+```cpp
+void tcApp::update() {
+    vector<float> samples(512);
+    size_t count = getAudioAnalysisBuffer(samples);
+    logNotice() << count;
+}
+```
 '''
 details.ko = '''
+- `getAudioAnalysisBuffer(span<float>)`는 `vector<float>`나 `array<float, N>`처럼 쓰기 가능한 연속 요소와 크기를 가진 float 범위도 받습니다. 요소 수를 전달하고 상한 내에서 실제로 가져온 수를 반환합니다(정지 중에는 0). 버퍼 크기는 바꾸지 않습니다. 반환된 수만큼의 앞부분만 유효하며 사용하지 않은 뒷부분은 유지합니다.
 - `getAudioAnalysisBuffer(outBuffer, numSamples)`는 호출자가 준비한 저장 공간에 최대 4096개의 모노 float 샘플을 쓰고 기록한 수를 반환합니다. 해당 샘플 수를 담을 공간을 준비해야 합니다. 엔진이 초기화되지 않았거나 포인터가 null이거나 요청 수가 0이면 아무것도 쓰지 않고 0을 반환합니다.
 - 샘플은 오래된 순서로 정렬되며 `Sound` 보이스, `audioOut` 리스너, 클리핑을 거친 출력입니다. 스테레오나 다채널 출력에서는 채널 0과 1의 평균을 사용하고 모노 출력에서는 채널 0을 사용합니다.
 - 시작 직후 부족한 기록은 0으로 채웁니다. 동시 쓰기로 기록을 가져오지 못하면 마지막으로 성공한 복사 기록을 재사용하며 제한을 적용한 요청 수를 반환합니다.
-- 어느 스레드에서나 안전하게 읽을 수 있지만 읽기 작업끼리는 뮤텍스로 순서대로 처리하며 임시 기록 저장 공간을 할당합니다. 오디오 리스너 내부의 제약은 `AudioEngine`을 참조하세요.
+- 어느 스레드에서나 안전하게 읽을 수 있지만 읽기 작업끼리는 뮤텍스로 순서대로 처리하며 임시 기록 저장 공간을 할당합니다. 오디오 리스너 내부의 제약은 `AudioEngine`을 참조하십시오.
+
+```cpp
+void tcApp::update() {
+    vector<float> samples(512);
+    size_t count = getAudioAnalysisBuffer(samples);
+    logNotice() << count;
+}
+```
 '''
 related = ["fftReal", "fftMagnitude", "applyWindow", "AudioEngine::getAnalysisBuffer"]
 snippet = '''
 void tcApp::update() {
-    float samples[1024];
-    size_t count = getAudioAnalysisBuffer(samples, 1024);
-    // Analyze the first count samples.
+    vector<float> samples(512);
+    size_t count = getAudioAnalysisBuffer(samples);
+    logNotice() << count;
 }
 '''
 
@@ -51567,16 +51875,43 @@ details.en = '''
 - On macOS, Windows, Linux and iOS, returns the parent directory of `getExecutablePath()` as an `fs::path`; a trailing separator is not added.
 - If the executable path is empty, Windows and iOS return an empty path, while Linux returns `"."`.
 - For executable-path lookup and its platform limits, see `getExecutablePath`.
+```cpp
+void tcApp::setup() { auto path = getExecutableDir(); }
+```
+
+Package executable-relative files with `trusscli pack --release`. Packaging reads `pack.json` and writes to `pack/`; the Hub action is Pack. Until v1.0.0, `dist` is a deprecated alias and `dist.json` is a warning-producing fallback; `pack.json` takes precedence when both exist. When only `dist.json` exists, rename it before packaging:
+```sh
+mv dist.json pack.json
+trusscli pack --release
+```
 '''
 details.ja = '''
 - macOS、Windows、Linux、iOS では、`getExecutablePath()` の親ディレクトリを `fs::path` で返します。末尾の区切り文字は追加しません。
 - 実行ファイルのパスが空の場合、Windows と iOS は空のパスを返し、Linux は `"."` を返します。
 - 実行ファイルのパスの取得方法とプラットフォームごとの制限については `getExecutablePath` を参照してください。
+```cpp
+void tcApp::setup() { auto path = getExecutableDir(); }
+```
+
+実行ファイルを基準にしたファイルは `trusscli pack --release` でパッケージ化します。`pack.json` を読み込み、`pack/` に出力します。Hub のボタン名は Pack です。v1.0.0 までは `dist` が非推奨の別名として残り、`pack.json` がない場合は警告付きで `dist.json` を読み込みます。両方ある場合は `pack.json` を優先します。`dist.json` だけがある場合は、パッケージ化する前に名前を変更します。
+```sh
+mv dist.json pack.json
+trusscli pack --release
+```
 '''
 details.ko = '''
 - macOS, Windows, Linux, iOS에서는 `getExecutablePath()`의 상위 디렉터리를 `fs::path`로 반환하며 끝에 구분자를 추가하지 않습니다.
 - 실행 파일 경로가 비어 있으면 Windows와 iOS는 빈 경로를 반환하고 Linux는 `"."`을 반환합니다.
 - 실행 파일 경로 조회 방법과 플랫폼별 제한은 `getExecutablePath`를 참조하세요.
+```cpp
+void tcApp::setup() { auto path = getExecutableDir(); }
+```
+
+실행 파일 기준의 파일은 `trusscli pack --release`로 패키징합니다. `pack.json`을 읽고 `pack/`에 출력합니다. Hub 버튼 이름은 Pack입니다. v1.0.0까지 `dist`는 더 이상 권장하지 않는 별칭으로 남고 `pack.json`이 없으면 경고와 함께 `dist.json`을 읽습니다. 두 파일이 있으면 `pack.json`을 우선합니다. `dist.json`만 있으면 패키징 전에 이름을 변경합니다.
+```sh
+mv dist.json pack.json
+trusscli pack --release
+```
 '''
 related = ["getExecutablePath", "setDataPathToResources"]
 platform_note.en = '''
@@ -52475,29 +52810,56 @@ related = ["getMemoryUsage", "getSokolMemoryBytes"]
 category = "audioengine"
 keywords = ["microphone", "samples", "fft", "waveform"]
 description.en = "Copies recent samples from the shared microphone input."
-description.ja = "共有マイク入力から最近のサンプルをコピーする。"
-description.ko = "공유 마이크 입력에서 최근 샘플을 복사한다."
+description.ja = "共有マイク入力から最近のサンプルをコピーします。"
+description.ko = "공유 마이크 입력에서 최근 샘플을 복사합니다."
 details.en = '''
+- `getMicAnalysisBuffer(span<float>)` also accepts writable contiguous, sized float ranges such as `vector<float>` and `array<float, N>`. It forwards the element count, returns the actual capped count (0 when stopped), and does not resize the buffer. Only the returned prefix is valid; the unused suffix is unchanged.
 - This calls `getMicInput().getBuffer(outBuffer, numSamples)`. Start capture first; the function does not open the microphone.
 - It copies up to 4096 mono float samples into caller-owned storage, from oldest to newest, and returns the capped requested count. Provide space for that many samples; startup history not yet captured is zero-filled.
 - It returns 0 without writing when capture is not running, `outBuffer` is null, or `numSamples` is 0. Instance threading and capture lifetime are described in `MicInput`.
+
+```cpp
+void tcApp::update() {
+    vector<float> samples(512);
+    size_t count = getMicAnalysisBuffer(samples);
+    logNotice() << count;
+}
+```
 '''
 details.ja = '''
+- `getMicAnalysisBuffer(span<float>)` は `vector<float>` や `array<float, N>` など、書き込み可能な連続要素とサイズを持つ float 範囲も受け取ります。要素数を渡し、実際に取得した上限内の数を返します（停止中は 0）。バッファはリサイズしません。返された数の先頭要素だけが有効で、未使用の末尾は変更しません。
 - `getMicInput().getBuffer(outBuffer, numSamples)` を呼びます。この関数はマイクを開かないため、先に入力を開始してください。
 - 呼び出し側が用意した領域に最大 4096 個のモノラル float サンプルを古い順にコピーし、上限を適用した要求数を返します。そのサンプル数を格納できる領域を用意してください。起動直後の未取得の履歴は 0 で埋めます。
 - 入力が動作していない場合、`outBuffer` が null の場合、`numSamples` が 0 の場合は、何も書かずに 0 を返します。インスタンスのスレッドの扱いと入力の寿命は `MicInput` を参照してください。
+
+```cpp
+void tcApp::update() {
+    vector<float> samples(512);
+    size_t count = getMicAnalysisBuffer(samples);
+    logNotice() << count;
+}
+```
 '''
 details.ko = '''
+- `getMicAnalysisBuffer(span<float>)`는 `vector<float>`나 `array<float, N>`처럼 쓰기 가능한 연속 요소와 크기를 가진 float 범위도 받습니다. 요소 수를 전달하고 상한 내에서 실제로 가져온 수를 반환합니다(정지 중에는 0). 버퍼 크기는 바꾸지 않습니다. 반환된 수만큼의 앞부분만 유효하며 사용하지 않은 뒷부분은 유지합니다.
 - `getMicInput().getBuffer(outBuffer, numSamples)`를 호출합니다. 이 함수는 마이크를 열지 않으므로 먼저 입력을 시작해야 합니다.
 - 호출자가 준비한 저장 공간에 최대 4096개의 모노 float 샘플을 오래된 순서로 복사하고 제한을 적용한 요청 수를 반환합니다. 해당 샘플 수를 담을 공간을 준비해야 합니다. 시작 직후 아직 캡처하지 못한 기록은 0으로 채웁니다.
-- 입력이 실행 중이 아니거나 `outBuffer`가 null이거나 `numSamples`가 0이면 아무것도 쓰지 않고 0을 반환합니다. 인스턴스의 스레드 처리와 입력 수명은 `MicInput`을 참조하세요.
+- 입력이 실행 중이 아니거나 `outBuffer`가 null이거나 `numSamples`가 0이면 아무것도 쓰지 않고 0을 반환합니다. 인스턴스의 스레드 처리와 입력 수명은 `MicInput`을 참조하십시오.
+
+```cpp
+void tcApp::update() {
+    vector<float> samples(512);
+    size_t count = getMicAnalysisBuffer(samples);
+    logNotice() << count;
+}
+```
 '''
 related = ["getMicInput", "fftReal", "fftMagnitude", "MicInput::getBuffer"]
 snippet = '''
 void tcApp::update() {
-    float samples[1024];
-    size_t count = getMicAnalysisBuffer(samples, 1024);
-    // Analyze the first count samples.
+    vector<float> samples(512);
+    size_t count = getMicAnalysisBuffer(samples);
+    logNotice() << count;
 }
 '''
 

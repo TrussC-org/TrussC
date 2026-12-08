@@ -198,10 +198,10 @@ class MissingTargetTests(unittest.TestCase):
                 self.assertNotIn('Config:', result.stdout)
                 self.assertNotIn('No such preset', result.stdout + result.stderr)
                 self.assertFalse((project / 'cmake-calls').exists())
-        # dist uses only native builds and accepts no cross-target flag.
-        result = self.cli('dist', '--web', cwd=project)
+        # pack uses only native builds and accepts no cross-target flag.
+        result = self.cli('pack', '--web', cwd=project)
         self.assertEqual(result.returncode, 1)
-        self.assertIn("dist packages the native build only; --web is not supported yet.", result.stderr)
+        self.assertIn("pack packages the native build only; --web is not supported yet.", result.stderr)
 
     def test_missing_target_with_tc_root_leaves_project_untouched(self):
         project = self.base / 'nativeOnly'

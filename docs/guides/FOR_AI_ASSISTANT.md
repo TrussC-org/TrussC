@@ -1445,9 +1445,20 @@ trusscli doctor                Check the dev environment
 trusscli clean                 Delete build directories (--all: every target's, incl. xcode-ios, and the generated build-web.* scripts)
 trusscli build                 Build (auto-selects native; configures first when the build folder has no CMake cache; -j N caps parallel jobs; --dry-run prints the cmake commands). Prints a short progress line, warnings/errors and a Done:/Failed: summary; the full output is in <build folder>/build.log; --verbose shows it all on screen
 trusscli run                   Build and launch
+trusscli pack                  Package the native app into pack/ (pack.json; --release / --archive / --installer / --init)
 trusscli version               Show version (trusscli + current TrussC)
 ```
 Common options: `-p, --path <path>`, `--tc-root <path>`, `-h, --help` (per-command help).
+
+Packaging uses `pack.json`; the Hub button is **Pack**. Until v1.0.0, `dist` remains a deprecated alias and `dist.json` is a warning-producing fallback when `pack.json` is absent. When both exist, `pack.json` wins. When only `dist.json` exists, rename it before packaging:
+
+```sh
+mv dist.json pack.json
+trusscli pack --release
+```
+
+See [PACK.md](PACK.md) for packaging and installer options.
+
 Project and binary names replace each character outside ASCII letters, digits, `_ . + -` with one `_` (a non-ASCII character such as 日 counts as one); reserved names get `app_`, and the folder keeps its name.
 
 Examples: `trusscli new myApp -a tcxOsc -a tcxIME` / `trusscli new ./apps/myApp --web` / `trusscli update -p ./apps/myApp`.
@@ -1581,7 +1592,7 @@ int main() {
 
 - Fbo mipmaps cost extra GPU passes at every `end()`. Leave them off (the default) unless the Fbo is drawn much smaller than its size: `fbo.allocate(1920, 1080);` (`Fbo::allocate`).
 - Input feels late on Windows: `settings.setMaxFrameLatency(1);` gives the lowest input latency on D3D11, at the cost of less CPU/GPU overlap (`WindowSettings::setMaxFrameLatency`).
-- Video decoding speed depends on the codec and the OS; see "Which video formats play fast on each OS?" in this section.
+- Video decoding speed depends on the codec and the OS; see "Video plays slowly? Formats that play fast on each OS" in this section.
 
 ### How do I reduce memory use? (fonts, sound, video, buffers)
 
@@ -1687,9 +1698,9 @@ void tcApp::update() {
 }
 ```
 
-### Which video formats play fast on each OS? (hardware decoding, HAP)
+### Video plays slowly? Formats that play fast on each OS (hardware decoding, HAP)
 
-`VideoPlayer` uses each OS's own video system, so decoding speed depends on the OS and the codec more than on TrussC.
+When a video plays slowly or stutters, check the codec first. `VideoPlayer` uses each OS's own video system, so decoding speed depends on the OS and the codec more than on TrussC.
 
 - macOS and iOS use AVFoundation, Windows uses Media Foundation, and Web uses the browser's video element. They choose hardware decoding on their own.
 - Linux uses FFmpeg. `setUseHwAccel` (on by default) tries CUDA, VAAPI, VDPAU, V4L2M2M and DRM in order and falls back to software decoding.
@@ -1750,7 +1761,7 @@ void tcApp::draw() {
 `trusscli build` uses RelWithDebInfo (-O2 with debug info) by default, which is fast enough for everyday work and still debuggable. Release mainly removes debug info and makes the binary smaller; the speed gain over the default is usually small.
 
 ```bash
-trusscli build --release   # -O3, no debug info: use for distribution (DISTRIBUTION.md)
+trusscli build --release   # -O3, no debug info: use for distribution (PACK.md)
 trusscli build --debug     # -O0 -g: slow, for stepping through code in a debugger
 ```
 
@@ -1807,7 +1818,7 @@ Because TrussC ships as full source, including its sokol fork, **you can optimiz
 
 ### How low-end can it run? (Raspberry Pi, phones, battery)
 
-Graphics apps need OpenGL ES 3.0 or newer, so on Raspberry Pi that means a Pi 4 or Pi 5; both are regular test devices. Older VideoCore IV boards such as the Pi Zero and Pi 3 only offer OpenGL ES 2.0, so they cannot run graphics apps; a headless app (`runHeadlessApp`) needs no GPU and still runs there. Video on Raspberry Pi is covered in "Which video formats play fast on each OS?" in this section.
+Graphics apps need OpenGL ES 3.0 or newer, so on Raspberry Pi that means a Pi 4 or Pi 5; both are regular test devices. Older VideoCore IV boards such as the Pi Zero and Pi 3 only offer OpenGL ES 2.0, so they cannot run graphics apps; a headless app (`runHeadlessApp`) needs no GPU and still runs there. Video on Raspberry Pi is covered in "Video plays slowly? Formats that play fast on each OS" in this section.
 
 Field experience from the TrussC authors, not measured guarantees:
 - The TrussC Hub (the trusscli GUI) runs event-driven and barely uses battery when left open.
@@ -3089,8 +3100,8 @@ void setBeepVolume(float vol)  // Set the beep volume.
 ### AudioEngine
 
 ```cpp
-size_t getAudioAnalysisBuffer(float * outBuffer, size_t numSamples)  // Copies recent mixed output samples for analysis.
-size_t getMicAnalysisBuffer(float * outBuffer, size_t numSamples)  // Copies recent samples from the shared microphone input.
+size_t getAudioAnalysisBuffer(float * outBuffer, size_t numSamples) [+2]  // Copies recent mixed output samples for analysis.
+size_t getMicAnalysisBuffer(float * outBuffer, size_t numSamples) [+2]  // Copies recent samples from the shared microphone input.
 MicInput & getMicInput()  // Returns the shared microphone input instance.
 void initAudio()  // Initializes the shared audio output engine.
 void shutdownAudio()  // Shuts down the global audio engine.
@@ -3405,7 +3416,7 @@ void App::windowResized(int width, int height)  // Called when the window size c
 
 ```cpp
 void AudioEngine::close()  // Stops and closes the audio output device (alias of shutdown).
-size_t AudioEngine::getAnalysisBuffer(float * outBuffer, size_t numSamples)  // Copies recent audio output into a mono analysis buffer.
+size_t AudioEngine::getAnalysisBuffer(float * outBuffer, size_t numSamples) [+2]  // Copies recent audio output into a mono analysis buffer.
 int AudioEngine::getBufferSize() const  // Returns the requested audio buffer size.
 int AudioEngine::getChannels() const  // Returns the engine output channel count.
 AudioEngine & AudioEngine::getInstance()  // Returns the global AudioEngine singleton.
@@ -4347,7 +4358,7 @@ void Mesh::uploadToGpu() const  // Uploads mesh data to the GPU vertex and index
 
 ```cpp
 void MicInput::close()  // Stops microphone capture (alias of stop).
-size_t MicInput::getBuffer(float * outBuffer, size_t numSamples)  // Copies the latest microphone samples.
+size_t MicInput::getBuffer(float * outBuffer, size_t numSamples) [+2]  // Copies the latest microphone samples.
 std::string MicInput::getDeviceName() const  // Returns the capture device name.
 int MicInput::getSampleRate() const  // Returns the stored microphone sample rate.
 bool MicInput::isConnected() const  // Returns whether the microphone is open and capturing (alias of isRunning).
@@ -5044,17 +5055,17 @@ fs::path SoundBuffer::getPath() const  // Return the resolved path of the last s
 bool SoundBuffer::isLoading() const  // Returns whether an asynchronous audio load is pending.
 LoadResult SoundBuffer::load(const fs::path & path)  // Decode an audio file into the buffer.
 LoadResult SoundBuffer::loadAac(const fs::path & path) [macos,windows,linux,ios,web]  // Decode an AAC or M4A file into the buffer.
-LoadResult SoundBuffer::loadAacFromMemory(const void * data, size_t dataSize) [macos,windows,linux,ios]  // Decode AAC data from memory.
+LoadResult SoundBuffer::loadAacFromMemory(const void * data, size_t dataSize) [+2] [macos,windows,linux,ios]  // Decode AAC data from memory.
 void SoundBuffer::loadAsync(const fs::path & path)  // Starts asynchronous loading of decoded audio data.
 LoadResult SoundBuffer::loadFlac(const fs::path & path)  // Decode a FLAC file into the buffer.
-LoadResult SoundBuffer::loadFlacFromMemory(const void * data, size_t dataSize)  // Decode FLAC data from memory.
+LoadResult SoundBuffer::loadFlacFromMemory(const void * data, size_t dataSize) [+2]  // Decode FLAC data from memory.
 LoadResult SoundBuffer::loadMp3(const fs::path & path)  // Decode an MP3 file into the buffer.
-LoadResult SoundBuffer::loadMp3FromMemory(const void * data, size_t dataSize)  // Decode MP3 data from memory.
+LoadResult SoundBuffer::loadMp3FromMemory(const void * data, size_t dataSize) [+2]  // Decode MP3 data from memory.
 LoadResult SoundBuffer::loadOgg(const fs::path & path)  // Decode an OGG Vorbis file into the buffer.
-LoadResult SoundBuffer::loadOggFromMemory(const void * data, size_t dataSize)  // Decode OGG Vorbis data from memory.
-LoadResult SoundBuffer::loadPcmFromMemory(const void * data, size_t dataSize, int numChannels, int rate, int bitsPerSample = 16, bool bigEndian = false)  // Copy raw interleaved PCM from memory into the buffer.
+LoadResult SoundBuffer::loadOggFromMemory(const void * data, size_t dataSize) [+2]  // Decode OGG Vorbis data from memory.
+LoadResult SoundBuffer::loadPcmFromMemory(const void * data, size_t dataSize, int numChannels, int rate, int bitsPerSample = 16, bool bigEndian = false) [+1]  // Copy raw interleaved PCM from memory into the buffer.
 LoadResult SoundBuffer::loadWav(const fs::path & path)  // Decode a WAV file into the buffer.
-LoadResult SoundBuffer::loadWavFromMemory(const void * data, size_t dataSize)  // Decode WAV data from memory.
+LoadResult SoundBuffer::loadWavFromMemory(const void * data, size_t dataSize) [+2]  // Decode WAV data from memory.
 void SoundBuffer::mixFrom(const SoundBuffer & other, size_t offsetSamples, float volume = 1.0)  // Add samples from another buffer into this buffer.
 ```
 

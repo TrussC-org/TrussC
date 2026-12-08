@@ -7,6 +7,19 @@ C++20 + sokol で構築されており、シンプルに書けてクロスプラ
 
 ## AI アシスタント
 
+### AI に、動いているアプリを見てもらう・操作してもらう
+
+アプリを `trusscli run --mcp` で起動して、お使いの AI ツールをつなぎます。すると AI が、アプリを動かしたまま、スクリーンショットを撮ったり、クリックやキー入力をしたり、ノードツリーを見たり、tcxImGui の値を変えたりできます。AI が自分の書いたコードの結果を、自分で確かめられます。
+
+```bash
+TRUSSC_MCP_PORT=8080 trusscli run --mcp
+claude mcp add --transport http my-app http://127.0.0.1:8080/mcp
+```
+
+2 行目は Claude Code の場合です。Streamable HTTP に対応した MCP クライアントなら、同じアドレスでつなげます。AI ができることの一覧と、配布するアプリで安全に使う方法は [AI_AUTOMATION.md](guides/AI_AUTOMATION.md)（英語）を参照してください。
+
+### TrussC Assistant（Gemini）
+
 <p align="center">
   <a href="https://gemini.google.com/gem/16aq3ccVPl33j6xSMyE7MWXDjaZvauL0I">
     <img src="images/TrussC_assistant.png" width="400" alt="TrussC Assistant">
@@ -128,7 +141,7 @@ TrussC Hub は、プロジェクトの作成・ビルド・実行を行うアプ
 </p>
 
 1. **New project** をクリックし、名前を入力して保存先を選びます。
-2. Hub が新しいプロジェクトを開きます。**Edit in VSCode** を押すと、エディタでコードが開きます（ボタンの表記は、設定したエディタによって変わります）。
+2. Hub が新しいプロジェクトを開きます。**Edit (VSCode)** を押すと、エディタでコードが開きます（ボタンの表記は、設定したエディタによって変わります）。
 
 プロジェクト画面のレンチのアイコンから、エディタ、グラフィックスバックエンド、ビルドタイプ、追加のターゲット
 （Web、Android、iOS）を設定できます。Hub の各画面の使い方は [TrussC_Hub.md（英語）](guides/TrussC_Hub.md) で説明しています。

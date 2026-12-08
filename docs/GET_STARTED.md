@@ -7,6 +7,19 @@ Built on C++20 + sokol, it's simple to write and runs cross-platform.
 
 ## AI Assistant
 
+### Let your AI see and control your app
+
+Run your app with `trusscli run --mcp` and connect your AI tool to it. The AI can then take screenshots, click and type, look at the node tree, and change tcxImGui values while the app runs, so it can check its own work.
+
+```bash
+TRUSSC_MCP_PORT=8080 trusscli run --mcp
+claude mcp add --transport http my-app http://127.0.0.1:8080/mcp
+```
+
+The second line is for Claude Code; any MCP client that supports Streamable HTTP can use the same address. See [AI_AUTOMATION.md](guides/AI_AUTOMATION.md) for what your AI can do and how to keep it safe in apps you ship.
+
+### TrussC Assistant (Gemini)
+
 <p align="center">
   <a href="https://gemini.google.com/gem/16aq3ccVPl33j6xSMyE7MWXDjaZvauL0I">
     <img src="images/TrussC_assistant.png" width="400" alt="TrussC Assistant">
@@ -144,7 +157,7 @@ The same program is the `trusscli` command for the terminal; `trusscli` with no 
 </p>
 
 1. Click **New project**, enter a name and choose where to save it.
-2. The Hub opens the new project. **Edit in VSCode** opens the code in your editor (the button is named after the editor you set).
+2. The Hub opens the new project. **Edit (VSCode)** opens the code in your editor (the button is named after the editor you set).
 
 The wrench icon on the project screen sets the editor, the graphics backend, the build type and extra targets
 (Web, Android, iOS). [TrussC_Hub.md](guides/TrussC_Hub.md) explains each screen of the Hub.

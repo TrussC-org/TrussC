@@ -137,7 +137,7 @@ class BuildScriptOptionsTests(unittest.TestCase):
         self.stub('git', 'exit 0\n')
         result = subprocess.run([os.environ['TRUSSCLI'], 'upgrade', '--tc-root',
                                  str(framework), '--jobs', '2'], env=self.env,
-                                text=True, capture_output=True, timeout=30)
+                                text=True, encoding='utf-8', capture_output=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.calls.read_text(encoding='utf-8').splitlines(),
                          ['--no-deps', '--non-interactive', '--no-launch', '--jobs', '2'])

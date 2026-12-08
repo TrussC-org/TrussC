@@ -166,7 +166,7 @@ int main(int argc, char** argv) {
         self.assertIn('Config: Release, android (gles)', self.cli('build', '--android', '--dry-run'))
         (self.app / 'bin').mkdir(exist_ok=True)
         (self.app / 'bin/app').write_text('fixture', encoding='utf-8')
-        self.assertIn('Config: RelWithDebInfo, vulkan (experimental)', self.cli('dist'))
+        self.assertIn('Config: RelWithDebInfo, vulkan (experimental)', self.cli('pack'))
         self.cli('update', '--graphics', 'default', rc=1, FAKE_CONFIGURE_RC='2')
 
     def test_help_and_completions(self):

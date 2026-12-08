@@ -1,7 +1,7 @@
 #pragma once
 
 // =============================================================================
-// Dist - `trusscli dist`: package a built project to run on another machine
+// Dist - `trusscli pack`: package a built project to run on another machine
 // (#1272). Everything here is plain logic over files, without running the
 // build, so core/tests/trusscliDist can test it; tools/src/main.cpp (cmdDist)
 // builds the project and drives it.
@@ -27,7 +27,7 @@ namespace dist {
 namespace fs = std::filesystem;
 
 // -----------------------------------------------------------------------------
-// dist.json
+// pack.json
 // -----------------------------------------------------------------------------
 
 struct IncludeEntry {
@@ -40,7 +40,7 @@ struct LicenseEntry {
     std::string file;   // relative to the project folder, or absolute
 };
 
-// dist.json "installer" (used with --installer). Shortcuts and start at
+// pack.json "installer" (used with --installer). Shortcuts and start at
 // login are not here: the installer asks the person installing.
 struct InstallerOptions {
     bool showEula = false;      // EULA.txt as an acceptance page (needs an EULA)
@@ -65,13 +65,16 @@ constexpr const char* kDefaultEula = "EULA.txt";   // in the project folder
 // "© <year> <author>", or "" without an author.
 std::string copyrightLine(const std::string& author);
 
-// Parses dist.json. Unknown keys and keys of a later phase add a warning and
+// Parses pack.json. Unknown keys and keys of a later phase add a warning and
 // are otherwise ignored. Returns false with `error` for invalid JSON or a
 // known key of the wrong type.
 bool parseConfig(const std::string& text, Config& out, std::vector<std::string>& warnings,
-                 std::string& error);
+                 std::string& error, const std::string& filename = "pack.json");
 
-// The dist.json that `trusscli dist --init` writes.
+// Select pack.json, falling back to dist.json until v1.0.0. Warnings repeat per use.
+fs::path configPath(const fs::path& projectDir, std::vector<std::string>& warnings);
+
+// The pack.json that `trusscli pack --init` writes.
 std::string configTemplate(const std::string& name, const std::string& version,
                            const std::string& author);
 
@@ -129,7 +132,7 @@ fs::path findVcRuntimeDir(const fs::path& vsInstallPath, const std::string& arch
 // -----------------------------------------------------------------------------
 
 struct LicenseSource {
-    std::string component;          // "TrussC", "tcxGltf", or a dist.json name
+    std::string component;          // "TrussC", "tcxGltf", or a pack.json name
     std::string declared;           // addon.json "license" (the addon's own), may be ""
     std::vector<fs::path> files;    // notice files found
     std::string note;               // shown when files is empty
@@ -141,8 +144,8 @@ struct LicenseSource {
 // (case-insensitive), sorted.
 std::vector<fs::path> findNoticeFiles(const fs::path& dir);
 
-// What `dist` and `info licenses` report: TrussC core, then the addons in
-// the order given, then dist.json "licenses" (relative to projectDir).
+// What `pack` and `info licenses` report: TrussC core, then the addons in
+// the order given, then pack.json "licenses" (relative to projectDir).
 // An addon named in the Addon column of TrussC's docs/LICENSE.md tables has
 // its dependencies' notices there (inCoreList), so no file of its own is a gap
 // only for the other addons.
@@ -217,7 +220,7 @@ struct Plan {
     std::string executableName;             // Windows / Linux: the executable in the package
 };
 
-// Works out what goes where, reading bin/ and the dist.json entries but
+// Works out what goes where, reading bin/ and the pack.json entries but
 // writing nothing. False with `error` when the build is missing or cannot be
 // shipped (a debug CRT, a missing include source or eulaFile, ...).
 // The EULA (eulaFile, or EULA.txt in the project folder when present) goes to
@@ -276,7 +279,7 @@ bool isUtf8Text(const std::string& bytes);
 // -----------------------------------------------------------------------------
 // Linux packages (--installer)
 // -----------------------------------------------------------------------------
-// The package installs the dist folder to /opt/<package>/, links
+// The package installs the pack folder to /opt/<package>/, links
 // /usr/bin/<package> to the launcher, and adds a Start menu entry and its
 // icon. Its dependencies are the distribution packages that own the shared
 // libraries the app loads, so the package manager installs them too.
@@ -317,13 +320,13 @@ struct PacmanInput {
     std::string description;
     std::string arch;       // pacmanArch
     std::vector<std::string> depends;
-    fs::path packageDir;    // the dist folder, installed to /opt/<pkgname>
+    fs::path packageDir;    // the pack folder, installed to /opt/<pkgname>
     std::string launcher;   // file name of the launcher in packageDir
     fs::path desktopFile;   // written by desktopEntry
     fs::path icon;          // PNG, any size (goes to /usr/share/pixmaps)
 };
 
-// A PKGBUILD that packages the already-built dist folder (no build step).
+// A PKGBUILD that packages the already-built pack folder (no build step).
 std::string pkgbuild(const PacmanInput& input);
 
 // dpkg's architecture name: "x64" -> "amd64", "arm64" -> "arm64", "x86" -> "i386".

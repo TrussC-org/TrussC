@@ -240,7 +240,7 @@ class BuildOutputTests(unittest.TestCase):
         before = (self.project / "CMakePresets.json").read_bytes()
         for args, value in (((), "RelWithDebInfo"), (("--release",), "Release")):
             # Packaging can fail on the missing fixture executable after build.
-            self.cli("dist", *args)
+            self.cli("pack", *args)
             self.assertIn("--config " + value, self.calls()[-1])
             self.assertEqual((self.project / "CMakePresets.json").read_bytes(), before)
 

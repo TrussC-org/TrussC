@@ -533,6 +533,14 @@ class HubApp : public App {
     struct SelectionDiagnostic { fs::path path; std::string reason; std::string log; };
     std::optional<SelectionDiagnostic> selectionDiagnostic;
     std::string inlineStatus;
+    // After Pack: an Open link next to inlineStatus, and why revealing failed.
+    bool packedLink = false;
+    std::string packNote;
+    void revealPack() {
+        auto problem = projectHub::revealFolder(utf8ToPath(project.path) / "pack");
+        if (!problem.empty()) log(problem);
+        packNote = problem.empty() ? "" : text("export.reveal_failed");
+    }
     bool graphicsUpdate = false, graphicsSdkWarning = false;
     std::string driftRevision;
     const bool androidHome = hasSetupEnvironment("ANDROID_HOME");
@@ -804,6 +812,7 @@ class HubApp : public App {
         includeGraphMonitor.buildFinished(classProjectDir, classProjectDir / ProjectGenerator::buildDirForPreset(classPreset),
             sanitizeProjectName(classProjectDir.filename().string()));
         inlineStatus.clear();
+        packedLink = false;
         adbAvailable = result.adb;
         picker = false;
         versionInputOpen = false;
@@ -941,6 +950,7 @@ class HubApp : public App {
         redraw();
         inlineOperation = presentation == Presentation::Inline;
         inlineStatus.clear();
+        packedLink = false;
         failed = false;
         updateAdvice = {};
         forceDeclined = false;
@@ -1627,7 +1637,7 @@ class HubApp : public App {
             if (project.presets.ios) targetButton("hub.build_ios", "hub.ios_tip", Target::Ios, true);
 #endif
         }
-        // Edit, Open folder and Export wrap together.
+        // Edit, Open folder and Pack wrap together.
         if (!targetRow) nextControl(editWidth + folderWidth + exportWidth + 2 * ImGui::GetStyle().ItemSpacing.x);
         ImGui::BeginDisabled(busy());
         if (suffixButton(editLabel)) {
@@ -1768,7 +1778,7 @@ class HubApp : public App {
         nextControl(exportWidth);
         ImGui::BeginDisabled(busy() || project.path.empty());
         if (button("hub.export") && !loadingProject()) {
-            // Same work as `trusscli dist --release`: output goes to <project>/dist.
+            // Same work as `trusscli pack --release`: output goes to <project>/pack.
             projectOps::DistInput input;
             input.release = true;
             input.build = {};
@@ -1786,6 +1796,16 @@ class HubApp : public App {
         if (!inMonitor && inlineOperation && operation.valid() && runCardOperation()) inlineProgress();
         if (!inMonitor && !operation.valid() && !inlineStatus.empty()) {
             ImGui::TextColored(theme().palette.textDim, "%s", inlineStatus.c_str());
+            if (packedLink) {
+                ImGui::SameLine(0, 0);
+                ImGui::TextColored(theme().palette.textDim, " · ");
+                ImGui::SameLine(0, 0);
+                if (ImGui::TextLink((std::string(text("export.open")) + "##pack-open").c_str())) revealPack();
+                if (!packNote.empty()) {
+                    ImGui::SameLine();
+                    ImGui::TextColored(theme().palette.textDim, "%s", packNote.c_str());
+                }
+            }
         }
         if (!inMonitor && !operation.valid() && !lastStatus.empty()) {
             ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * .8f);
@@ -1958,7 +1978,7 @@ class HubApp : public App {
         ImGui::EndDisabled();
         endCompactContextMenu(true);
     }
-    // Clean, Update and Export start from the Run card and report there;
+    // Clean, Update and Pack start from the Run card and report there;
     // Duplicate reports on the Project card. Only addon changes report under ADDONS.
     bool runCardOperation() const { return cleanOperation || updateOperation || exportOperation; }
 
@@ -3367,9 +3387,9 @@ public:
                 status = inlineStatus;
             }
             if (wasExportOperation && result.success && !project.path.empty()) {
-                // Show the packaged app; a failure to open the folder is not an export failure.
-                auto problem = projectHub::revealFolder(utf8ToPath(project.path) / "dist");
-                if (!problem.empty()) log(problem);
+                // Show the packaged app; a failure to open the folder is not a packing failure.
+                packedLink = true;
+                revealPack();
             }
             if (!inlineOperation && result.success && (result.builtOnly || activeTarget == Target::Ios)) completionMessage = result.message;
             if (!inlineOperation) {
