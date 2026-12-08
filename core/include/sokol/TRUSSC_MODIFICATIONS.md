@@ -1619,3 +1619,15 @@ on, borderless shadow off). `framebufferOnly = NO` remains for captureWindow.
 No gfx/GL blend factors, capture paths, runtime transparency API or click-through
 behavior change. Other platforms warn per requested window and stay opaque.
 Transparent macOS main windows use BGRA8 for Metal alpha compositing; opaque main windows keep RGB10A2.
+
+## Per-window Windows IME (#1742, step 1)
+
+The TrussC-owned Windows record and wndproc handle IMM composition snapshots,
+caret/candidate positioning in client pixels, and context association toggles.
+`util/sokol_win32_ime.h` owns that boundary; `util/sokol_ime.h` validates UTF-16,
+cursor, attributes and clauses without OS dependencies. Marked text uses a
+synchronous private event payload; committed text remains on WM_CHAR only.
+Focus loss, disable and teardown cancel without synthesizing characters.
+Inline presentation clears only ISC_SHOWUICOMPOSITIONWINDOW. Context associations
+are borrowed and restored with ImmAssociateContextEx; input mode is never changed.
+Core links imm32. Other native backends and upstream sokol_app.h remain unchanged.

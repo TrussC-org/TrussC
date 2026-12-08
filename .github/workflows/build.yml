@@ -384,6 +384,11 @@ jobs:
         shell: bash
         run: python3 .github/scripts/tests/test_window_pixel_size.py -v
 
+      - name: Windows IME boundary regression checks
+        if: runner.os == 'Linux' && matrix.shard == 1
+        shell: bash
+        run: python3 .github/scripts/tests/test_windows_ime.py -v
+
       # The windowTick fixture generators must account for every _sapp_tc_*
       # helper they copy from sokol; offline and fast (the linked harnesses
       # themselves stay local-only).

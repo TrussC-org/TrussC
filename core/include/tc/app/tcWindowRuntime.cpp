@@ -1,6 +1,7 @@
 #include <TrussC.h>
 #include "tc/utils/internal/tcAsyncDialog.h"
 #include "tc/app/internal/tcCommandLine.h"
+#include "sokol/util/sokol_ime.h"
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #endif
@@ -19,6 +20,27 @@ Window::Window()
     ctx_.deferredResponseTarget = &ctx_;
     clearColorSet_ = true;
     internal::WindowRequestAccess::prepareInitialBindings(*this);
+}
+
+void Window::syncIme() {
+    if (isOpen()) sapp_tc_window_set_ime(binding_.handle, imeEnabled_, imePresentation_ == ImePresentation::Inline,
+        imeHasCaret_, imeCaretRect_.x, imeCaretRect_.y, imeCaretRect_.width, imeCaretRect_.height, internal::pixelPerfectMode());
+}
+void Window::setImeEnabled(bool enabled) {
+    if (exitDelivered_) return;
+    imeEnabled_ = enabled;
+    syncIme();
+}
+void Window::setImePresentation(ImePresentation presentation) {
+    if (exitDelivered_) return;
+    imePresentation_ = presentation;
+    syncIme();
+}
+void Window::setImeCaretRect(Rect rect) {
+    if (exitDelivered_ || !std::isfinite(rect.x) || !std::isfinite(rect.y) ||
+        !std::isfinite(rect.width) || !std::isfinite(rect.height) || rect.width < 0 || rect.height < 0) return;
+    imeCaretRect_ = rect; imeHasCaret_ = true;
+    syncIme();
 }
 
 bool Window::injectInput(const InputEvent& input, const std::string& tag) {
@@ -739,7 +761,7 @@ CoreEvents& unavailableWindowEvents() {
             auto disable = [](auto&... event) { (FrameworkEventAccess::disableSubscriptions(event), ...); };
             disable(events.update, events.draw, events.onRender, events.afterFrame,
                 events.exit, events.hotReloadUnload, events.exitRequested, events.backPressed, events.deviceLost,
-                events.keyPressed, events.keyReleased, events.charInput, events.mousePressed, events.mouseReleased,
+                events.keyPressed, events.keyReleased, events.charInput, events.imeComposition, events.mousePressed, events.mouseReleased,
                 events.mouseMoved, events.mouseDragged, events.mouseScrolled, events.windowResized,
                 events.occludedChanged, events.focusChanged, events.filesDropped, events.clipboardPasted, events.closeRequested,
                 events.touchPressed, events.touchMoved, events.touchReleased, events.rawEvent);
@@ -1358,6 +1380,7 @@ bool bindNativeWindow(uint32_t id, void* user) noexcept {
     try {
         auto& window = *static_cast<Window*>(user);
         if (!bindWindow(window, {id}, productionWindowOperations(), nullptr)) return false;
+        WindowRequestAccess::syncIme(window);
 #if defined(__linux__) && !defined(__ANDROID__) && (defined(SOKOL_GLCORE) || defined(SOKOL_GLES3) || defined(SOKOL_VULKAN))
         nativeWindowSetClass(id);
 #endif
@@ -1639,6 +1662,7 @@ WindowEntryScope::~WindowEntryScope() noexcept { leave(); }
             case SAPP_EVENTTYPE_KEY_DOWN:          return "keyPressed()";
             case SAPP_EVENTTYPE_KEY_UP:            return "keyReleased()";
             case SAPP_EVENTTYPE_CHAR:              return "charInput()";
+            case SAPP_EVENTTYPE_TC_IME_COMPOSITION: return "imeComposition";
             case SAPP_EVENTTYPE_MOUSE_DOWN:        return "mousePressed()";
             case SAPP_EVENTTYPE_MOUSE_UP:          return "mouseReleased()";
             case SAPP_EVENTTYPE_MOUSE_ENTER:
@@ -1732,6 +1756,11 @@ VisibilityDelivery prepareWindowVisibilityDelivery(Window& window, sapp_event_ty
         const bool visibilityChanged = visibility == VisibilityDelivery::RawThenTyped;
         const auto visibilityRevision = WindowRequestAccess::binding(window).visibilityRevision;
         auto currentVisibility = [&] { return WindowRequestAccess::binding(window).visibilityRevision == visibilityRevision; };
+        // A nested cancellation supersedes this snapshot for raw and typed listeners.
+        const bool composition = ev->type == SAPP_EVENTTYPE_TC_IME_COMPOSITION && ev->_tc_ime_composition;
+        auto& compositionRevision = WindowRequestAccess::binding(window).imeCompositionRevision;
+        const auto revision = composition ? ++compositionRevision : compositionRevision;
+        auto currentComposition = [&] { return compositionRevision == revision; };
         WindowCallbackTimeScope callbackTime;
         // Each event is an entry point (#349): the listeners, the App's
         // handler and the Node handlers it reaches leave the stacks as they
@@ -1830,7 +1859,10 @@ VisibilityDelivery prepareWindowVisibilityDelivery(Window& window, sapp_event_ty
             return valid ? Vec2(x, y) - previous : Vec2(0, 0);
         };
         // Notify raw event listeners (used by addons like tcxImGui)
-        if (!delivery.drop) window.events().rawEvent.notify(*ev);
+        if (!delivery.drop) {
+            if (composition) GuardedEventDelivery<const sapp_event>::notify(window.events().rawEvent, *ev, currentComposition);
+            else window.events().rawEvent.notify(*ev);
+        }
         if (visibilityChanged && currentVisibility()) {
             logNotice("Window") << (hidden ? "Window is hidden" : "Window is visible");
             OccludedEventArgs args; args.occluded = hidden;
@@ -2177,6 +2209,17 @@ VisibilityDelivery prepareWindowVisibilityDelivery(Window& window, sapp_event_ty
             case SAPP_EVENTTYPE_QUIT_REQUESTED:
                 if (!dispatchExitRequested()) sapp_cancel_quit();
                 break;
+            case SAPP_EVENTTYPE_TC_IME_COMPOSITION: {
+                if (!composition || !currentComposition()) break;
+                const auto& snapshot = *static_cast<const _sapp_tc_ime_snapshot*>(ev->_tc_ime_composition);
+                ImeCompositionEventArgs args;
+                args.text = snapshot.text; args.caret = snapshot.caret;
+                args.selection = {snapshot.selection_start, snapshot.selection_end};
+                for (const auto& segment : snapshot.segments)
+                    args.segments.push_back({segment.start, segment.end, static_cast<ImeCompositionEventArgs::Style>(segment.style)});
+                GuardedEventDelivery<ImeCompositionEventArgs>::notify(window.events().imeComposition, args, currentComposition);
+                break;
+            }
             case SAPP_EVENTTYPE_CHAR: {
                 CharEventArgs args;
                 args.codepoint = ev->char_code;
@@ -2251,6 +2294,7 @@ static inline bool validInjectedWindowEvent(const sapp_event& e) {
         case SAPP_EVENTTYPE_RESTORED: case SAPP_EVENTTYPE_FOCUSED: case SAPP_EVENTTYPE_UNFOCUSED:
         case SAPP_EVENTTYPE_SUSPENDED: case SAPP_EVENTTYPE_RESUMED: case SAPP_EVENTTYPE_QUIT_REQUESTED:
         case SAPP_EVENTTYPE_CLIPBOARD_PASTED: case SAPP_EVENTTYPE_FILES_DROPPED: case SAPP_EVENTTYPE_TC_DEVICE_LOST:
+        case SAPP_EVENTTYPE_TC_IME_COMPOSITION:
         case SAPP_EVENTTYPE_TC_REDRAW_REQUESTED:
         case SAPP_EVENTTYPE_TC_RESIZE_REDRAW_REQUESTED:
         case _SAPP_EVENTTYPE_NUM: case _SAPP_EVENTTYPE_FORCE_U32: return false;
