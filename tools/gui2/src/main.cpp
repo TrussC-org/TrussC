@@ -315,7 +315,37 @@ bool copyIconButton(float rightInset = 0) {
     if (hovered) tooltip(text("monitor.copy"));
     return clicked;
 }
+// A text action sitting on a section rule, like the site's "CODE ›": accent caption text, no box.
+bool captionTextButton(const char* id, float rightInset) {
+    auto* window = ImGui::GetCurrentWindow();
+    std::string label = text(id);
+    for (auto& c : label) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    gui2::pushMono(theme().shape.headerScale, true);
+    const ImVec2 size = ImGui::CalcTextSize(label.c_str());
+    const float pad = 6;
+    const float width = size.x + pad * 2;
+    ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - width - rightInset);
+    ImGui::PushClipRect(window->OuterRectClipped.Min, window->OuterRectClipped.Max, false);
+    const float ruleY = window->Pos.y + gui2::captionOffset();
+    ImGui::SetCursorPosY(gui2::captionOffset() - std::floor(size.y * .5f) - 2);
+    const auto pos = ImGui::GetCursorScreenPos();
+    const bool clicked = ImGui::InvisibleButton(id, ImVec2(width, size.y + 4));
+    const bool hovered = ImGui::IsItemHovered();
+    const bool disabled = (ImGui::GetCurrentContext()->CurrentItemFlags & ImGuiItemFlags_Disabled) != 0;
+    auto* draw = window->DrawList;
+    // Break the rule under the label, then draw the label centred on it.
+    draw->AddRectFilled({pos.x, ruleY - 1}, {pos.x + width, ruleY + 2}, ImGui::GetColorU32(theme().palette.card));
+    const auto& palette = theme().palette;
+    const ImVec4 ink = disabled ? palette.textDim : hovered ? palette.text : palette.accentText;
+    const float textY = gui2::captionTextY(ruleY + .5f, size.y, true);
+    draw->AddText(ImVec2(pos.x + pad, textY), ImGui::GetColorU32(ink), label.c_str());
+    if (hovered && !disabled) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    ImGui::PopClipRect();
+    ImGui::PopFont();
+    return clicked;
+}
 bool headerButton(const char* id, bool primary = false, float rightInset = 0, bool captionBand = false) {
+    if (captionBand && !primary) return captionTextButton(id, rightInset);
     const float rowHeight = gui2::headerRowHeight();
     gui2::pushMono(.9f, true);
     const float labelHeight = ImGui::GetTextLineHeight();
@@ -1642,17 +1672,31 @@ class HubApp : public App {
             const ImU32 ink = ImGui::GetColorU32(hovered ? theme().palette.text : theme().palette.textDim);
             if (hovered) draw->AddCircleFilled(center, size * .5f, fill);
             {
-                // Open jaw and handle, drawn with the same light stroke as the header icons.
-                const float k = size / 30.0f;
-                const ImVec2 points[] = {
-                    {center.x - 9*k, center.y - 10*k}, {center.x - 4*k, center.y - 9*k},
-                    {center.x - 2*k, center.y - 5*k}, {center.x - 3*k, center.y - 2*k},
-                    {center.x + 9*k, center.y + 9*k}, {center.x + 7*k, center.y + 11*k},
-                    {center.x - 5*k, center.y}, {center.x - 8*k, center.y + 1*k},
-                    {center.x - 11*k, center.y - 3*k}, {center.x - 11*k, center.y - 7*k},
-                    {center.x - 7*k, center.y - 4*k}, {center.x - 5*k, center.y - 6*k}
-                };
-                draw->AddPolyline(points, IM_ARRAYSIZE(points), ink, ImDrawFlags_Closed, 1.2f);
+                // Outline of the original filled spanner: grip from bottom-right to top-left, the open jaw
+                // turned 25 degrees off the grip (real spanners use 15; 25 reads better at icon size).
+                const float rad = 3.14159265f / 180.0f;
+                const float gripAngle = 225.0f * rad, jawAngle = (225.0f - 25.0f) * rad;
+                const ImVec2 grip(std::cos(gripAngle), std::sin(gripAngle));
+                const ImVec2 jaw(std::cos(jawAngle), std::sin(jawAngle));
+                // As an outline the head needs more weight than the filled glyph had: larger, with a wider jaw.
+                const float headR = size * .24f, gripHalf = size * .065f, slotHalf = headR * .36f;
+                const ImVec2 head(center.x + grip.x * size * .14f, center.y + grip.y * size * .14f);
+                const ImVec2 tail(center.x - grip.x * size * .33f, center.y - grip.y * size * .33f);
+                // The jaw is a deep U: straight walls from the rim to just past the head's centre.
+                const ImVec2 jawIn(head.x - jaw.x * headR * .2f, head.y - jaw.y * headR * .2f);
+                const float handleAngle = gripAngle - 180.0f * rad;  // 45 degrees: keeps the arcs below increasing
+                const float gripSpread = std::asin(gripHalf / headR), slotSpread = std::asin(slotHalf / headR);
+                const auto at = [](ImVec2 c, float r, float a) { return ImVec2(c.x + std::cos(a) * r, c.y + std::sin(a) * r); };
+                draw->PathClear();
+                // Head rim from the grip's upper edge round to the jaw's first side.
+                draw->PathArcTo(head, headR, handleAngle + gripSpread, jawAngle - slotSpread, 16);
+                // Into the slot, round its inner end, back out.
+                draw->PathArcTo(jawIn, slotHalf, jawAngle - 90.0f * rad, jawAngle - 270.0f * rad, 10);
+                // Rest of the rim down to the grip's lower edge.
+                draw->PathArcTo(head, headR, jawAngle + slotSpread, handleAngle - gripSpread + 360.0f * rad, 16);
+                // Down the grip, round the tail, back up.
+                draw->PathArcTo(tail, gripHalf, handleAngle - 90.0f * rad, handleAngle + 90.0f * rad, 8);
+                draw->PathStroke(ink, ImDrawFlags_Closed, 1.2f);
             }
             ImGui::EndDisabled();
         }
