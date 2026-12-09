@@ -950,18 +950,12 @@ public:
 protected:
     // Override pipeline creation for LUT-specific layout
     sg_pipeline_desc createPipelineDesc() override {
-        sg_pipeline_desc desc = {};
+        sg_pipeline_desc desc = Shader::createPipelineDesc();
+        desc.layout = {};
 
         // LUT shader uses position(2) + texcoord(2)
         desc.layout.attrs[0].format = SG_VERTEXFORMAT_FLOAT2;  // position
         desc.layout.attrs[1].format = SG_VERTEXFORMAT_FLOAT2;  // texcoord
-
-        // Alpha blending
-        desc.colors[0].blend.enabled = true;
-        desc.colors[0].blend.src_factor_rgb = SG_BLENDFACTOR_SRC_ALPHA;
-        desc.colors[0].blend.dst_factor_rgb = SG_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
-        desc.colors[0].blend.src_factor_alpha = SG_BLENDFACTOR_ONE;
-        desc.colors[0].blend.dst_factor_alpha = SG_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
 
         desc.index_type = SG_INDEXTYPE_UINT16;
         desc.label = "lut_shader_pipeline";

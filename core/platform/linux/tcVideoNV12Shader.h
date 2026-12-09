@@ -70,9 +70,9 @@ private:
 
 protected:
     sg_pipeline_desc createPipelineDesc() override {
-        sg_pipeline_desc desc = {};
+        sg_pipeline_desc desc = Shader::createPipelineDesc();
+        desc.layout = {};
         desc.layout.attrs[0].format = SG_VERTEXFORMAT_FLOAT2;
-        desc.colors[0].blend.enabled = false;
         desc.index_type = SG_INDEXTYPE_UINT16;
         desc.label = "tc_nv12_pipeline";
         return desc;
