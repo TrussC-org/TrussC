@@ -4026,6 +4026,11 @@ void Image::setDirty()  // Marks the image as needing a texture update.
 void Image::update()  // Uploads pending CPU pixel changes to the texture.
 ```
 
+### ImeCompositionEventArgs — A full marked-text snapshot with Unicode scalar offsets.
+
+```cpp
+```
+
 ### InputEvent — Copies input to send to a Window with Window::injectInput.
 
 ```cpp
@@ -4697,6 +4702,11 @@ Vec3 Quaternion::toEuler() const  // Converts this quaternion to Euler angles.
 Mat4 Quaternion::toMatrix() const  // Converts this quaternion to a rotation matrix.
 ```
 
+### Range — A half-open Unicode scalar range in text.
+
+```cpp
+```
+
 ### Ray — Represents a ray for hit testing and picking.
 
 ```cpp
@@ -4884,6 +4894,11 @@ void ScrollContainer::updateScrollBounds()  // Recalculates the scroll limits fr
 
 ```cpp
 void ScrollEventArgs::syncLegacy()  // Copies the scroll amounts into legacy scroll fields.
+```
+
+### Segment — A half-open marked-text range with a native style hint.
+
+```cpp
 ```
 
 ### SendResult — Contains the immediate result of an asynchronous send request.
@@ -5669,6 +5684,9 @@ void Window::setClearColor(const Color & c)  // Sets this window's background cl
 void Window::setDrawWhileHidden(bool allow)  // Keeps desktop windows drawing while hidden for Spout/Syphon/NDI or recording; has no effect on iOS/Android.
 void Window::setFps(float fps)  // Sets this window's target frame rate.
 void Window::setFullscreen(bool full)  // Sets this window's fullscreen mode.
+void Window::setImeCaretRect(Rect rect)  // Positions composition and candidates at this window’s caret line.
+void Window::setImeEnabled(bool enabled)  // Enables IME for this window; enabled by default.
+void Window::setImePresentation(ImePresentation presentation)  // Chooses OS or application drawing of marked text for this window.
 void Window::setIndependentFps(float updateFps, float drawFps)  // Sets separate update and drawing rates for this window.
 void Window::setPosition(int x, int y) [macos,windows,linux]  // Move this window on the desktop, in screen coordinates with the primary display's top-left at (0, 0); a display left of or above the primary one has negative coordinates. To fill a second display, move the window there first and then call setFullscreen — fullscreen covers the display the window is currently on
 void Window::setQuitOnClose(bool enabled)  // Sets whether closing this window also quits the process.
@@ -5778,6 +5796,8 @@ enum EaseMode { In, Out, InOut }  // Selects the direction of an easing curve.
 enum EaseType { Linear, Quad, Cubic, Quart, Quint, Sine, Expo, Circ, Back, Elastic, Bounce, Custom }  // Selects an easing curve family.
 enum EasyCam::Modifier { None, Shift, Ctrl, Alt, Super }  // Specifies a modifier key for camera mouse control.
 enum ImageType { Color, Grayscale }  // Defines color and grayscale image types.
+enum ImeCompositionEventArgs::Style { Unspecified, Input, Converted, Target, Error }  // Unspecified, Input, Converted, Target and Error marked-text hints.
+enum ImePresentation { System, Inline }  // System draws preedit with the OS; Inline requests app-drawn preedit.
 enum KinsokuLevel { Off, PunctuationOnly, Standard }  // Selects Japanese line-breaking restrictions for text wrapping.
 enum LayoutDirection { Vertical, Horizontal }  // Selects the stacking axis for child layout.
 enum LightType { Directional, Point, Spot }  // Identifies a directional, point, or spot light.

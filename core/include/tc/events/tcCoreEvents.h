@@ -39,6 +39,7 @@ public:
     Event<KeyEventArgs> keyReleased{EventPriority::BeforeApp};
 
     Event<CharEventArgs> charInput{EventPriority::BeforeApp};
+    Event<ImeCompositionEventArgs> imeComposition;
 
     // Mouse (one struct per kind so no field is ever meaningless)
     Event<MouseEventArgs> mousePressed{EventPriority::BeforeApp};

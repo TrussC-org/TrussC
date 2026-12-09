@@ -5,6 +5,7 @@
 // =============================================================================
 
 #include <cstdint>
+#include <cstddef>
 #include <vector>
 #include <string>
 #include <filesystem>
@@ -35,6 +36,21 @@ enum class MouseButton {
 // ---------------------------------------------------------------------------
 // Keyboard event arguments
 // ---------------------------------------------------------------------------
+enum class ImePresentation { System, Inline };
+
+// Full marked-text snapshot. All offsets count Unicode scalars; ranges are
+// half-open. Empty text ends/cancels composition. Commits use charInput only.
+struct ImeCompositionEventArgs {
+    struct Range { size_t start = 0, end = 0; };
+    enum class Style { Unspecified, Input, Converted, Target, Error };
+    struct Segment { size_t start = 0, end = 0; Style style = Style::Unspecified; };
+    std::u32string text;
+    size_t caret = 0;
+    Range selection;
+    std::vector<Segment> segments;
+    bool consumed = false;
+};
+
 struct CharEventArgs {
     uint32_t codepoint = 0;
     bool isRepeat = false;

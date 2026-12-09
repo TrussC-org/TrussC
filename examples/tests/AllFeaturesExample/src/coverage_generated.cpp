@@ -1415,6 +1415,7 @@ struct Cover_CoreEvents : af::Scope<CoreEvents> {
         (void)af::val<CoreEvents>().filesDropped;
         (void)af::val<CoreEvents>().focusChanged;
         (void)af::val<CoreEvents>().hotReloadUnload;
+        (void)af::val<CoreEvents>().imeComposition;
         (void)af::val<CoreEvents>().keyPressed;
         (void)af::val<CoreEvents>().keyReleased;
         (void)af::val<CoreEvents>().mouseDragged;
@@ -1979,6 +1980,34 @@ struct Cover_Image : af::Scope<Image> {
         (void)af::val<Image>().setWrapU(af::val<TextureWrap>());
         (void)af::val<Image>().setWrapV(af::val<TextureWrap>());
         (void)af::val<Image>().update();
+    }
+};
+
+struct Cover_ImeCompositionEventArgs : af::Scope<ImeCompositionEventArgs> {
+    ~Cover_ImeCompositionEventArgs(); // Never instantiated.
+    static void run() {
+        (void)af::val<ImeCompositionEventArgs>().caret;
+        (void)af::val<ImeCompositionEventArgs>().consumed;
+        (void)af::val<ImeCompositionEventArgs>().segments;
+        (void)af::val<ImeCompositionEventArgs>().selection;
+        (void)af::val<ImeCompositionEventArgs>().text;
+    }
+};
+
+struct Cover_ImeCompositionEventArgs__Range : af::Scope<ImeCompositionEventArgs::Range> {
+    ~Cover_ImeCompositionEventArgs__Range(); // Never instantiated.
+    static void run() {
+        (void)af::val<ImeCompositionEventArgs::Range>().end;
+        (void)af::val<ImeCompositionEventArgs::Range>().start;
+    }
+};
+
+struct Cover_ImeCompositionEventArgs__Segment : af::Scope<ImeCompositionEventArgs::Segment> {
+    ~Cover_ImeCompositionEventArgs__Segment(); // Never instantiated.
+    static void run() {
+        (void)af::val<ImeCompositionEventArgs::Segment>().end;
+        (void)af::val<ImeCompositionEventArgs::Segment>().start;
+        (void)af::val<ImeCompositionEventArgs::Segment>().style;
     }
 };
 
@@ -5270,6 +5299,9 @@ struct Cover_Window : af::Scope<Window> {
         (void)af::val<Window>().setDrawWhileHidden(af::val<bool>());
         (void)af::val<Window>().setFps(af::val<float>());
         (void)af::val<Window>().setFullscreen(af::val<bool>());
+        (void)af::val<Window>().setImeCaretRect(af::val<Rect>());
+        (void)af::val<Window>().setImeEnabled(af::val<bool>());
+        (void)af::val<Window>().setImePresentation(af::val<ImePresentation>());
         (void)af::val<Window>().setIndependentFps(af::val<float>(), af::val<float>());
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
         (void)af::val<Window>().setPosition(af::val<int>(), af::val<int>());
@@ -5513,6 +5545,9 @@ void af::coverGenerated() {
     af_generated::Cover_IVec3::run();
     af_generated::Cover_IesProfile::run();
     af_generated::Cover_Image::run();
+    af_generated::Cover_ImeCompositionEventArgs::run();
+    af_generated::Cover_ImeCompositionEventArgs__Range::run();
+    af_generated::Cover_ImeCompositionEventArgs__Segment::run();
     af_generated::Cover_InputEvent::run();
     af_generated::Cover_InputModifiers::run();
     af_generated::Cover_JsonReadReflector::run();
