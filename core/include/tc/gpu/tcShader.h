@@ -118,6 +118,16 @@ public:
 
         // Capture the subclass recipe; attachment compatibility is resolved at draw.
         sg_pipeline_desc pipDesc = createPipelineDesc();
+        if (usesTargetBlendMode_()) {
+            const auto baseline = Shader::createPipelineDesc().colors[0].blend;
+            const auto& blend = pipDesc.colors[0].blend;
+            if (blend.enabled != baseline.enabled ||
+                blend.src_factor_rgb != baseline.src_factor_rgb || blend.dst_factor_rgb != baseline.dst_factor_rgb ||
+                blend.op_rgb != baseline.op_rgb || blend.src_factor_alpha != baseline.src_factor_alpha ||
+                blend.dst_factor_alpha != baseline.dst_factor_alpha || blend.op_alpha != baseline.op_alpha) {
+                logWarning("Shader") << "createPipelineDesc() blend state is ignored; use setBlendMode() or setCustomBlendDesc()";
+            }
+        }
         pipDesc.shader = shader;
 
         recipe_ = pipDesc;
@@ -404,8 +414,7 @@ public:
         }
         if (!scoped) begin();
         try {
-            refreshPipelineRecipes_();
-            const auto selection = vertexPipelineRecipe_.select(internal::currentTarget());
+            const auto selection = selectDrawPipeline_(true);
             if (selection.raw.id) {
                 internal::DeferredShaderDraw draw;
                 draw.stencilDescKey = internal::currentTarget().stencilDescKey;
@@ -551,7 +560,7 @@ protected:
         desc.depth.write_enabled = false;
         desc.cull_mode = SG_CULLMODE_NONE;
 
-        // Default alpha blending
+        // Base default for load-time diagnostics; draws use the target blend state.
         desc.colors[0].blend.enabled = true;
         desc.colors[0].blend.src_factor_rgb = SG_BLENDFACTOR_SRC_ALPHA;
         desc.colors[0].blend.dst_factor_rgb = SG_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
@@ -576,12 +585,31 @@ protected:
     virtual void setupBindings(sg_bindings& bind) {}
 
     internal::PipelineSelection selectPipelineForCurrentTarget_() {
-        refreshPipelineRecipes_();
-        return pipelineRecipe_.select(internal::currentTarget());
+        return selectDrawPipeline_(false);
     }
     sg_pipeline pipelineForCurrentTarget() { return selectPipelineForCurrentTarget_().raw; }
 
 private:
+    // FullscreenShader retains its explicit overwrite recipe.
+    virtual bool usesTargetBlendMode_() const { return true; }
+
+    internal::PipelineSelection selectDrawPipeline_(bool generated) {
+        refreshPipelineRecipes_();
+        auto& target = internal::currentTarget();
+        auto& recipe = generated ? vertexPipelineRecipe_ : pipelineRecipe_;
+        if (!usesTargetBlendMode_()) return recipe.select(target);
+        const auto mode = target.currentBlendMode;
+        const uint64_t variant = uint64_t(internal::PipelineRole::Shader) | (uint64_t(mode) << 8) |
+            (uint64_t(mode == BlendMode::Custom ? target.customBlendId : 0) << 32);
+        const auto selected = target.selectPipeline({recipe.revision(), variant}, [&] {
+            auto desc = recipe.key().desc;
+            desc.colors[0].blend = internal::blendState2D(mode, target.customBlendDesc);
+            desc.depth.write_enabled = desc.depth.write_enabled && internal::blendModeWritesDepth(mode);
+            return internal::PipelineKey::raw(internal::PipelineRole::Shader, desc);
+        });
+        return {selected.immediate, selected.raw, target.resources().rawCache};
+    }
+
     // Subclasses can write recipe_ directly. Compare its snapshot before the
     // last-selection fast path; rebuild both variants only after a change.
     void refreshPipelineRecipes_() {
@@ -729,6 +757,8 @@ inline void popShader() {
 // FullscreenShader - Fullscreen effect shader (position + texcoord layout)
 // ---------------------------------------------------------------------------
 class FullscreenShader : public Shader {
+    bool usesTargetBlendMode_() const override { return false; }
+
 public:
     FullscreenShader() = default;
 

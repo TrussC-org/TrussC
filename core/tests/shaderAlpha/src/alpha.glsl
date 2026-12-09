@@ -14,3 +14,22 @@ out vec4 frag_color;
 void main() { frag_color = tint; }
 @end
 @program alpha alpha_vs alpha_fs
+
+// Attribute-less covering triangle, also used by the documented overlay recipe.
+@vs overlay_vs
+out vec2 uv;
+void main() {
+    vec2 position = vec2(float((gl_VertexIndex << 1) & 2), float(gl_VertexIndex & 2));
+    gl_Position = vec4(position * 2.0 - 1.0, 0.0, 1.0);
+    uv = position;
+}
+@end
+@fs overlay_fs
+in vec2 uv;
+out vec4 frag_color;
+void main() {
+    float glow = 1.0 - smoothstep(0.4, 0.9, length(uv * 2.0 - 1.0));
+    frag_color = vec4(0.8, 0.4, 0.2, 0.25 * glow);
+}
+@end
+@program overlay overlay_vs overlay_fs

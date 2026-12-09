@@ -1,4 +1,4 @@
-// #1741: custom Shader coverage accumulates in the target alpha channel.
+// #1741 / #1755: custom Shader blending and target alpha accumulation.
 #include <TrussC.h>
 #include "../../common/tcCoreTest.h"
 #include "../../common/tcDisplayTest.h"
@@ -58,8 +58,130 @@ void pixelChecks() {
     }
     completed = true;
 }
+struct LegacyBlendShader : Shader {
+    sg_pipeline_desc createPipelineDesc() override {
+        auto desc = Shader::createPipelineDesc();
+        desc.colors[0].blend.enabled = false;
+        return desc;
+    }
+};
+void warningChecks() {
+    int warnings = 0;
+    auto listener = getLogger().onLog.listen([&](LogEventArgs& event) {
+        if (event.level == LogLevel::Warning && event.message.find("createPipelineDesc() blend") != std::string::npos &&
+            event.message.find("setBlendMode()") != std::string::npos &&
+            event.message.find("setCustomBlendDesc()") != std::string::npos) ++warnings;
+    });
+    LegacyBlendShader legacy;
+    check("legacy shader first load", legacy.load(alpha_shader_desc));
+    check("legacy shader second load", legacy.load(alpha_shader_desc));
+    check("blend override warns every load", warnings == 2);
+    Fbo target;
+    target.allocate(16,16);
+    target.begin();
+    setBlendMode(BlendMode::Add);
+    ShaderVertex quad[] = {{-1,-1,0,0,0,1,0,0,0.25f}, {1,-1,0,0,0,1,0,0,0.25f},
+        {1,1,0,0,0,1,0,0,0.25f}, {-1,1,0,0,0,1,0,0,0.25f}};
+    legacy.submitVertices(quad,4,PrimitiveType::Quads);
+    const auto desc = sg_query_pipeline_desc(internal::currentTarget().deferredShaderDraws.back().pipeline);
+    check("subclass blend ignored at draw", desc.colors[0].blend.enabled &&
+        desc.colors[0].blend.dst_factor_rgb == SG_BLENDFACTOR_ONE);
+    target.end();
+    check("draw does not repeat load warning", warnings == 2);
+    resetBlendMode();
+}
+BlendDesc customBlend() {
+    BlendDesc desc;
+    desc.rgb = {BlendFactor::One, BlendFactor::One, BlendOp::Maximum};
+    desc.alpha = {BlendFactor::One, BlendFactor::One, BlendOp::Add};
+    return desc;
+}
+Color expectedBlend(int scenario) {
+    if (scenario == 0) return Color(0.35f, 0.175f, 0.0875f, 0.4375f);
+    if (scenario == 2) return Color(0.8f, 0.4f, 0.2f, 0.5f);
+    return Color(0.4f, 0.2f, 0.1f, 0.5f);
+}
+void blendScene(Shader& shader, bool generated, int scenario) {
+    clear();
+    setCustomBlendDesc(customBlend());
+    setBlendMode(scenario == 0 || scenario == 3 ? BlendMode::Alpha :
+        scenario == 1 ? BlendMode::Add : BlendMode::Custom);
+    shader.begin();
+    for (int i = 0; i < 2; ++i) {
+        if (scenario == 3 && i == 1) setBlendMode(BlendMode::Add);
+        if (generated) shader.drawVertices(3);
+        else {
+            ShaderVertex quad[] = {
+                {-1,-1,0,0,0,0.8f,0.4f,0.2f,0.25f}, {1,-1,0,0,0,0.8f,0.4f,0.2f,0.25f},
+                {1,1,0,0,0,0.8f,0.4f,0.2f,0.25f}, {-1,1,0,0,0,0.8f,0.4f,0.2f,0.25f}};
+            shader.submitVertices(quad, 4, PrimitiveType::Quads);
+        }
+    }
+    shader.end();
+    // Both the selected mode and the custom descriptor must already be captured.
+    setCustomBlendDesc(BlendDesc{});
+    setBlendMode(BlendMode::Disabled);
+}
+void expectBlend(const Pixels& pixels, int scenario, bool alpha) {
+    const auto actual = pixels.getColor(pixels.getWidth()/2, pixels.getHeight()/2);
+    const auto expected = expectedBlend(scenario);
+    std::printf("blend scenario=%d actual=%g,%g,%g,%g expected=%g,%g,%g,%g\n", scenario,
+        actual.r, actual.g, actual.b, actual.a, expected.r, expected.g, expected.b, expected.a);
+    auto matches = [](float a, float b) { return std::abs(a-b) <= 2.f/255; };
+    check("shader blend RGB", matches(actual.r,expected.r) && matches(actual.g,expected.g) && matches(actual.b,expected.b));
+    if (alpha) check("shader blend alpha", matches(actual.a,expected.a));
+}
+void blendFboChecks() {
+    warningChecks();
+    for (bool generated : {false, true}) {
+        Shader shader;
+        check("blend shader loads", shader.load(generated ? overlay_shader_desc : alpha_shader_desc));
+        Fbo fbo;
+        fbo.allocate(32, 16);
+        for (int scenario = 0; scenario < 4; ++scenario) {
+            std::printf("Fbo generated=%d scenario=%d\n", generated, scenario);
+            fbo.begin();
+            blendScene(shader, generated, scenario);
+            fbo.end();
+            Pixels pixels;
+            pixels.allocate(32,16,4);
+            check("blend Fbo readback", fbo.readPixels(pixels.getData()));
+            expectBlend(pixels, scenario, true);
+        }
+        // Shapes and custom shaders accumulate identical Add alpha on a clear canvas.
+        fbo.begin();
+        clear();
+        setBlendMode(BlendMode::Add);
+        setColor(0.8f,0.4f,0.2f,0.25f);
+        drawRect(0,0,32,16);
+        drawRect(0,0,32,16);
+        fbo.end();
+        Pixels pixels;
+        pixels.allocate(32,16,4);
+        check("shape Add readback", fbo.readPixels(pixels.getData()));
+        expectBlend(pixels, 1, true);
+    }
+    resetBlendMode();
+}
 class AlphaApp : public App {
-    void draw() override { pixelChecks(); exitApp(); }
+    Shader mesh_, generated_;
+    EventListener capture_;
+    int scene_ = 0;
+    void setup() override {
+        check("window mesh loads", mesh_.load(alpha_shader_desc));
+        check("window generated loads", generated_.load(overlay_shader_desc));
+        capture_ = events().afterFrame.listen([this] {
+            std::printf("window generated=%d scenario=%d\n", scene_ >= 4, scene_%4);
+            Pixels pixels;
+            check("window blend readback", grabScreen(pixels));
+            if (pixels.isAllocated()) expectBlend(pixels, scene_%4, false);
+            if (++scene_ == 8) { completed = true; exitApp(); }
+        });
+    }
+    void draw() override {
+        if (scene_ == 0) { pixelChecks(); blendFboChecks(); completed = false; }
+        blendScene(scene_ < 4 ? mesh_ : generated_, scene_ >= 4, scene_%4);
+    }
 };
 #if defined(TC_SHADER_ALPHA_EGL) && defined(SOKOL_GLCORE)
 int runSurfaceless() {
@@ -105,10 +227,13 @@ int runSurfaceless() {
     sgl_desc_t gl = {}; sgl_setup(&gl);
     {
         // Fbo commands use a real recording context, but never a swapchain.
+        internal::RenderContext render;
         internal::WindowContext owner;
+        owner.render = &render;
         auto* previous = internal::currentWindowCtx();
         internal::currentWindowCtx() = &owner;
         pixelChecks();
+        blendFboChecks();
         sg_commit();
         internal::currentWindowCtx() = previous;
     }

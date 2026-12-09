@@ -122,10 +122,8 @@ inline sg_blend_op blendOp(BlendOp op) {
 // Pixel format / sample count / depth format are left at defaults on purpose: sgl
 // fills them from the target's context, so the same desc is correct for swapchain
 // AND any FBO format. Keep these in sync with tcGlobal.cpp until that is unified.
-inline sg_pipeline_desc pipeDesc2D(BlendMode mode, bool depthTest = false, const BlendDesc& custom = {}) {
-    sg_pipeline_desc d = {};
-    d.colors[0].write_mask = SG_COLORMASK_RGBA;   // write alpha too (sgl defaults to RGB-only)
-    auto& b = d.colors[0].blend;
+inline sg_blend_state blendState2D(BlendMode mode, const BlendDesc& custom = {}) {
+    sg_blend_state b = {};
     switch (mode) {
         case BlendMode::Alpha:    // normal alpha; alpha channel ACCUMULATES (unified)
             b.enabled = true;
@@ -145,8 +143,6 @@ inline sg_pipeline_desc pipeDesc2D(BlendMode mode, bool depthTest = false, const
             // transparent one it tends to black — an accepted limitation (fixed-function
             // can't express the exact Multiply for arbitrary backdrop alpha).
             b.enabled = true;
-            d.shader = sglPremultShader();
-            d.layout = sglColorVertexLayout();
             b.src_factor_rgb   = SG_BLENDFACTOR_DST_COLOR; b.dst_factor_rgb   = SG_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
             b.src_factor_alpha = SG_BLENDFACTOR_ONE;       b.dst_factor_alpha = SG_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
             break;
@@ -156,8 +152,6 @@ inline sg_pipeline_desc pipeDesc2D(BlendMode mode, bool depthTest = false, const
             // for ANY backdrop alpha (the premult algebra collapses the Adobe blend-in-
             // group formula to this fixed-function form). Alpha composites as over.
             b.enabled = true;
-            d.shader = sglPremultShader();
-            d.layout = sglColorVertexLayout();
             b.src_factor_rgb   = SG_BLENDFACTOR_ONE;       b.dst_factor_rgb   = SG_BLENDFACTOR_ONE_MINUS_SRC_COLOR;
             b.src_factor_alpha = SG_BLENDFACTOR_ONE;       b.dst_factor_alpha = SG_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
             break;
@@ -170,10 +164,6 @@ inline sg_pipeline_desc pipeDesc2D(BlendMode mode, bool depthTest = false, const
             break;
         case BlendMode::Custom:
             b.enabled = true;
-            if (custom.premultiplySource) {
-                d.shader = sglPremultShader();
-                d.layout = sglColorVertexLayout();
-            }
             b.src_factor_rgb = blendFactor(custom.rgb.src);
             b.dst_factor_rgb = blendFactor(custom.rgb.dst);
             b.op_rgb = blendOp(custom.rgb.op);
@@ -185,6 +175,18 @@ inline sg_pipeline_desc pipeDesc2D(BlendMode mode, bool depthTest = false, const
         default:
             b.enabled = false;
             break;
+    }
+    return b;
+}
+
+inline sg_pipeline_desc pipeDesc2D(BlendMode mode, bool depthTest = false, const BlendDesc& custom = {}) {
+    sg_pipeline_desc d = {};
+    d.colors[0].write_mask = SG_COLORMASK_RGBA;
+    d.colors[0].blend = blendState2D(mode, custom);
+    if (mode == BlendMode::Multiply || mode == BlendMode::Screen ||
+        (mode == BlendMode::Custom && custom.premultiplySource)) {
+        d.shader = sglPremultShader();
+        d.layout = sglColorVertexLayout();
     }
     // Blended draws can rejoin the scene's depth buffer after a blend change;
     // order-independent modes leave the stored depth unchanged.
