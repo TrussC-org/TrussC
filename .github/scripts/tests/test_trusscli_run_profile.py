@@ -1,5 +1,6 @@
 """Headless tests for the provisional profiler adapter."""
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -9,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 class RunProfileTest(unittest.TestCase):
+    @unittest.skipIf(shutil.which(os.environ.get("CXX", "c++")) is None, "builds its driver with a GCC/Clang-style c++")
     def test_adapter(self):
         with tempfile.TemporaryDirectory(prefix="run-profile-") as temporary:
             source = Path(temporary) / "test.cpp"
@@ -353,6 +355,7 @@ int main() {
                               ("ClassGraph", "IncludeGraph", "IncludeGraphMonitor", "GraphLayout")], "-o", str(driver)], check=True)
             subprocess.run([str(driver)], check=True)
 
+    @unittest.skipIf(shutil.which(os.environ.get("CXX", "c++")) is None, "builds its driver with a GCC/Clang-style c++")
     def test_symbolizer_worker(self):
         with tempfile.TemporaryDirectory(prefix="profile-symbolizer-") as temporary:
             source = Path(temporary) / "test.cpp"

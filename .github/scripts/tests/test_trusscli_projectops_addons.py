@@ -15,6 +15,7 @@ import test_trusscli_versions as versions
 ROOT = Path(__file__).resolve().parents[3]
 
 
+@unittest.skipIf(shutil.which(os.environ.get("CXX", "c++")) is None, "builds its driver with a GCC/Clang-style c++")
 class AddonOperationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

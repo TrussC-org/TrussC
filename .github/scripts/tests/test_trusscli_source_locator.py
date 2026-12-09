@@ -1,5 +1,6 @@
 """Headless tests for profiler source lookup."""
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -9,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 class SourceLocatorTest(unittest.TestCase):
+    @unittest.skipIf(shutil.which(os.environ.get("CXX", "c++")) is None, "builds its driver with a GCC/Clang-style c++")
     def test_source_locator(self):
         with tempfile.TemporaryDirectory(prefix="source-locator-") as temporary:
             root = Path(temporary)

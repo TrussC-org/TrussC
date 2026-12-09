@@ -1,6 +1,7 @@
 """Shared offline Update evidence and build diagnostic classification; no CMake runs."""
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -9,6 +10,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[3]
 
 
+@unittest.skipIf(shutil.which(os.environ.get("CXX", "c++")) is None, "builds its driver with a GCC/Clang-style c++")
 class UpdateAdviceTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -231,6 +231,13 @@ Json RunMonitor::call(const char* name, const Json& arguments, bool* toolError, 
 void RunMonitor::profileAction(const std::string& action) {
     if (action != "start" && action != "stop" && action != "reset") return;
     std::lock_guard lock(dataMutex_);
+    if (action == "start" || action == "stop") {
+        // Starting the profiler loads symbols and sample buffers (about 100 MB on
+        // Windows), and stopping frees them: a step, not a leak. Growth is judged
+        // again from here on, so the step never reads as steady growth.
+        memoryHistory_ = MemoryHistory{{}, {}, {}, memoryHistory_.availableMB};
+        data_.memoryGrowth.reset();
+    }
     if (action == "start" || action == "reset") {
         data_.profileStoppedUnexpectedly = false;
         data_.profileThreadViews.clear();

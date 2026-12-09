@@ -14,6 +14,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[3]
 
 
+@unittest.skipIf(shutil.which(os.environ.get("CXX", "c++")) is None, "builds its driver with a GCC/Clang-style c++")
 class HubOperations(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -468,6 +469,13 @@ class WindowsRegressionStructure(unittest.TestCase):
         self.assertLess(helper.index('json::parse(contents)'), helper.index('writeGeneratedFile(path,'))
 
     def test_explicit_output_directory_overrides_per_config_defaults(self):
+        # A single-config generator: Visual Studio, the Windows default, evaluates
+        # $<TARGET_FILE_DIR> once per config and writes output.txt several times.
+        generator = []
+        if os.name == "nt":
+            if shutil.which("ninja") is None:
+                self.skipTest("needs Ninja on Windows (the default generator is multi-config)")
+            generator = ["-G", "Ninja"]
         with tempfile.TemporaryDirectory(prefix="hub-cmake-output-") as temporary:
             base = Path(temporary)
             source = base / "tools"
@@ -500,7 +508,7 @@ endmacro()
             ):
                 with self.subTest(build_type=build_type, flags=flags):
                     build = base / f"build-{len(list(base.glob('build-*')))}"
-                    completed = subprocess.run(["cmake", "-S", str(source), "-B", str(build),
+                    completed = subprocess.run(["cmake", *generator, "-S", str(source), "-B", str(build),
                                                 f"-DCMAKE_BUILD_TYPE={build_type}", *flags],
                                                capture_output=True, text=True, encoding="utf-8")
                     self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)

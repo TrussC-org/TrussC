@@ -1,5 +1,6 @@
 """Headless structure graph adapters, background cache and layered layout."""
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -9,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 class StructureTest(unittest.TestCase):
+    @unittest.skipIf(shutil.which(os.environ.get("CXX", "c++")) is None, "builds its driver with a GCC/Clang-style c++")
     def test_graphs(self):
         with tempfile.TemporaryDirectory(prefix="structure-") as temporary:
             source = Path(temporary) / "test.cpp"
@@ -795,6 +797,7 @@ char c = '\'';
                             "-o", str(driver)], check=True)
             subprocess.run([str(driver), str(Path(temporary) / "fixture")], check=True)
 
+    @unittest.skipIf(shutil.which(os.environ.get("CXX", "c++")) is None, "builds its driver with a GCC/Clang-style c++")
     def test_class_worker_without_sockets(self):
         # Replace only transport; run the production worker and locking unchanged.
         monitor = (ROOT / "tools/src/RunMonitor.cpp").read_text(encoding="utf-8")

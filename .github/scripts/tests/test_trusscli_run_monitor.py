@@ -1,5 +1,6 @@
 """Owned-child MCP client with an in-process loopback fake server."""
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -58,6 +59,7 @@ int main() {
                             str(source), "-o", str(driver)], check=True)
             subprocess.run([str(driver)], check=True)
 
+    @unittest.skipIf(shutil.which(os.environ.get("CXX", "c++")) is None, "builds its driver with a GCC/Clang-style c++")
     def test_profile_threads_without_sockets(self):
         # Exercise the real polling worker even on runners that prohibit loopback bind.
         production = (ROOT / "tools/src/RunMonitor.cpp").read_text(encoding="utf-8")
@@ -187,6 +189,7 @@ int main() {
                                "AddressSymbolizer", "ProcessCapture")], "-o", str(driver)], check=True)
             subprocess.run([str(driver)], check=True)
 
+    @unittest.skipIf(shutil.which(os.environ.get("CXX", "c++")) is None, "builds its driver with a GCC/Clang-style c++")
     def test_client_and_history(self):
         production = (ROOT / "tools/src/ProjectRun.cpp").read_text(encoding="utf-8")
         setup = production.split("                    if (input.monitor && buildInput.mcp && input.session.empty()) {", 1)[1]

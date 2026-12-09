@@ -164,6 +164,10 @@ splits between update, draw and events. **Code outside Nodes** lists your own cl
 
 Hover a box to highlight its links. Click a box to open its files in your editor.
 
+On Windows (MSVC), STRUCTURE is partial for now: **Files** shows "Not available here yet", because the
+include data it reads is not written there, and **Classes** shows each Node class with its instance count and time
+but without the inheritance lines.
+
 ## 6. Tips
 
 - **Zoom the Hub:** press Cmd+=, Cmd+- or Cmd+0 (Ctrl on Windows/Linux) to increase, decrease or reset UI size.
