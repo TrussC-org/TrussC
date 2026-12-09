@@ -80,6 +80,7 @@ public:
     Event<void> hotReloadUnload;
     Event<ConsoleEventArgs> console;
     Event<FilesOpenedEventArgs> filesOpened;
+    Event<AppearanceEventArgs> appearanceChanged;
 };
 
 class Runtime {

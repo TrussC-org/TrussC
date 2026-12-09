@@ -1,4 +1,5 @@
 #include <TrussC.h>
+#include "internal/tcAppearance.h"
 #include "tc/utils/internal/tcAsyncDialog.h"
 #include "tc/app/internal/tcCommandLine.h"
 #include "sokol/util/sokol_ime.h"
@@ -336,6 +337,23 @@ void notifyRequestListeners(const Snapshot& saved, T& aggregate, const char* nam
     });
 }
 }
+void dispatchAppearanceChanged(Appearance appearance) {
+    if (runtimeEnding()) return;
+    RuntimeActivityScope activity;
+    AppOwnerScope process({});
+    WindowContextScope context(nullptr);
+    AppearanceEventArgs args{appearance};
+    auto saved = FrameworkEventAccess::snapshot(runtime().events.appearanceChanged);
+    TeardownSteps steps;
+    FrameworkEventAccess::forEachOwned(saved, [&](auto& callback, auto enter) {
+        steps.run("Runtime appearanceChanged listener", [&] {
+            enter([&] {
+                EntryStackGuard listener(AppEntry::Event, "appearanceChanged");
+                callback(args);
+            });
+        });
+    });
+}
 void dispatchConsoleEvent(ConsoleEventArgs& args) {
     RuntimeActivityScope activity;
     AppOwnerScope process({});
@@ -610,6 +628,7 @@ void shutdownRuntime() noexcept {
     if (state.stopping) return;
     if (!state.stopping) state.endingWindows.swap(state.windows);
     state.stopping = true;
+    stopSystemAppearance();
     bufferReadbacks().shutdown();
     TeardownSteps steps;
 #if defined(__APPLE__) && TARGET_OS_OSX
@@ -1386,6 +1405,8 @@ bool bindNativeWindow(uint32_t id, void* user) noexcept {
     try {
         auto& window = *static_cast<Window*>(user);
         if (!bindWindow(window, {id}, productionWindowOperations(), nullptr)) return false;
+        startSystemAppearance();
+        applyNativeWindowAppearance(window);
         WindowRequestAccess::syncIme(window);
 #if defined(__linux__) && !defined(__ANDROID__) && (defined(SOKOL_GLCORE) || defined(SOKOL_GLES3) || defined(SOKOL_VULKAN))
         nativeWindowSetClass(id);

@@ -3,6 +3,7 @@
 // =============================================================================
 
 #include "TrussC.h"
+#include "tc/app/internal/tcAppearance.h"
 #include "../tcWindowCaptureAlpha.h"
 
 #ifdef __ANDROID__
@@ -644,6 +645,47 @@ struct JniScope {
 };
 
 } // anonymous namespace
+
+namespace internal {
+// Mobile samples Configuration.uiMode on demand and has no change event.
+Appearance startNativeAppearanceWatcher(AppearanceToken) {
+    JniScope jni;
+    if (!jni) return Appearance::Light;
+    auto* env = jni.env;
+    if (env->PushLocalFrame(16) < 0) {
+        env->ExceptionClear();
+        return Appearance::Light;
+    }
+    const auto appearance = [&]() -> Appearance {
+        auto activityClass = env->GetObjectClass(jni.activity());
+        if (!activityClass) return Appearance::Light;
+        auto getResources = env->GetMethodID(activityClass, "getResources", "()Landroid/content/res/Resources;");
+        if (!getResources) return Appearance::Light;
+        auto resources = env->CallObjectMethod(jni.activity(), getResources);
+        if (env->ExceptionCheck() || !resources) return Appearance::Light;
+        auto resourcesClass = env->GetObjectClass(resources);
+        if (!resourcesClass) return Appearance::Light;
+        auto getConfiguration = env->GetMethodID(resourcesClass, "getConfiguration", "()Landroid/content/res/Configuration;");
+        if (!getConfiguration) return Appearance::Light;
+        auto configuration = env->CallObjectMethod(resources, getConfiguration);
+        if (env->ExceptionCheck() || !configuration) return Appearance::Light;
+        auto configurationClass = env->GetObjectClass(configuration);
+        if (!configurationClass) return Appearance::Light;
+        auto uiMode = env->GetFieldID(configurationClass, "uiMode", "I");
+        if (!uiMode) return Appearance::Light;
+        const jint mode = env->GetIntField(configuration, uiMode);
+        constexpr jint UI_MODE_NIGHT_MASK = 0x30;
+        constexpr jint UI_MODE_NIGHT_YES = 0x20;
+        return (mode & UI_MODE_NIGHT_MASK) == UI_MODE_NIGHT_YES ? Appearance::Dark : Appearance::Light;
+    }();
+    const bool failed = env->ExceptionCheck();
+    if (failed) env->ExceptionClear();
+    env->PopLocalFrame(nullptr);
+    return failed ? Appearance::Light : appearance;
+}
+void stopNativeAppearanceWatcher() noexcept {}
+void applyNativeWindowAppearance(Window&) {}
+} // namespace internal
 
 // Start from setup()/a visible callback: Android 12+ rejects background starts.
 void setAndroidForegroundService(bool enabled) {

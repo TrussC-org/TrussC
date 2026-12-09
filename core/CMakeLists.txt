@@ -344,6 +344,8 @@ elseif(TC_PLATFORM_WINDOWS)
     target_link_libraries(TrussC PUBLIC
         d3d11
         dxgi
+        dwmapi
+        advapi32
         dxguid
         comdlg32
         shell32

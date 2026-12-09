@@ -304,6 +304,7 @@ namespace internal {
 // RenderContext class (holds drawing state)
 #include "tc/graphics/tcRenderContext.h"
 #include "tc/app/internal/tcWindowRuntime.h"
+#include "tc/app/internal/tcAppearance.h"
 
 // Global mouse state + window-space getters (mouseX/Y, getGlobalMouseX, ...)
 #include "tc/app/tcMouseGlobal.h"
@@ -1556,6 +1557,9 @@ inline void setWindowTitle(const std::string& title) {
 
 }
 
+// Set native chrome on the App token's Window or the sole open Window.
+TC_PLATFORMS("macos,windows,linux") void setWindowAppearance(Appearance appearance);
+
 // App callbacks use their Window; other callers need exactly one open Window.
 const std::string& getWindowTitle();
 bool isWindowOccluded();
@@ -2559,6 +2563,7 @@ namespace internal {
         // isMainThread() / runOnMainThread() / the Node main-thread asserts all
         // key off this. (sokol's init_cb runs on the main thread.)
         getMainThreadId();
+        startSystemAppearance();
 
         // TRUSSC_LOG_FILE was opened before sapp_run() (openEnvLogFile above).
 

@@ -9,9 +9,14 @@
 #include <vector>
 #include <string>
 #include <filesystem>
+#include "../app/tcAppearance.h"
 #include "tcMath.h"   // Vec2
 
 namespace trussc {
+
+struct AppearanceEventArgs {
+    Appearance appearance = Appearance::Light;
+};
 
 // Process-level open request: no window, position, or consumption flag.
 struct FilesOpenedEventArgs {

@@ -124,6 +124,7 @@ void tcxLua::setEventBindings(const std::shared_ptr<sol::state>& lua) {
     TCXLUA_EVENT(ExitRequestEventArgs);
     TCXLUA_EVENT(DeviceLostEventArgs);
     TCXLUA_EVENT(FilesOpenedEventArgs);
+    TCXLUA_EVENT(AppearanceEventArgs);
     TCXLUA_EVENT(KeyEventArgs);
     TCXLUA_EVENT(MouseEventArgs);
     TCXLUA_EVENT(MouseMoveEventArgs);
