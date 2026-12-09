@@ -14,11 +14,25 @@ TCBUILD=/path/to/tcbuild.sh
 '
 ```
 
-They use the generated compiler/link metadata in
-`core/tests/allCoreTests/build-linux` and the core library in `core/build-linux`.
-The render harness resolves archives relative to that link metadata and builds
-the `tcxImGui` target there if its required archive is missing. Build, compile,
-link, and assertion failures return a nonzero status.
+The runner builds a small prerequisite and supplies its fresh metadata directly:
+
+```sh
+"$TCBUILD" python3 .github/scripts/run_windowtick_harnesses.py --json results.json
+```
+
+Standalone probes default to app metadata in
+`core/tests/allCoreTests/build-linux`. Set `TC_CORE_TEST_BUILD` to use another
+app build and `TC_CORE_TEST_LINK_TARGET` to its executable target (default:
+`allCoreTests`). Existing per-probe build overrides remain available.
+The shared `.github/scripts/compile_commands.py` helper follows that app's
+`tc_core/entry.txt` for the core compilation database, archive manifest, and
+generated includes. Core commands supersede stale copies in the app database;
+link commands retain their dependency libraries but use the pointed-to core
+archive. Missing pointers fail explicitly when resolving artifacts. An old
+`core/build-<platform>` tree is never a fallback.
+The runner leaves existing allCoreTests metadata untouched. Build, compile,
+link, and assertion failures return a nonzero status. Late-window remains opt-in
+with `--include-late-window`.
 
 These Linux checks need a C++20 compiler and the normal TrussC development
 libraries, plus EGL and Mesa software rendering. They need no display server:

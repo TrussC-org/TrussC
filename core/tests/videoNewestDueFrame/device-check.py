@@ -119,14 +119,26 @@ def main():
     cmake = bench / 'CMakeLists.txt'
     text = cmake.read_text(encoding='utf-8').replace('trussc_app(NAME trussc-benchmark)', '''file(GLOB device_runner "${CMAKE_CURRENT_SOURCE_DIR}/src/bench/*.cpp")
 trussc_app(NAME trussc-benchmark SOURCES src/main.cpp src/tcApp.cpp ${device_runner} src/scenes/VideoPlay10.cpp)''')
-    cmake.write_text(text + '''
+    hook = bench / 'core-local.cmake.in'
+    hook.write_text('''
 get_target_property(device_sources TrussC SOURCES)
-list(REMOVE_ITEM device_sources "${TRUSSC_DIR}/platform/linux/tcVideoPlayer_linux.cpp")
+list(REMOVE_ITEM device_sources "${CMAKE_CURRENT_SOURCE_DIR}/platform/linux/tcVideoPlayer_linux.cpp")
 set_property(TARGET TrussC PROPERTY SOURCES "${device_sources}")
-target_sources(TrussC PRIVATE "${VIDEO_SAMPLE_SOURCE}")
-set_source_files_properties("${VIDEO_SAMPLE_SOURCE}" DIRECTORY "${TRUSSC_DIR}"
-    PROPERTIES INCLUDE_DIRECTORIES "${TRUSSC_DIR}/platform/linux")
+target_sources(TrussC PRIVATE "@VIDEO_SAMPLE_SOURCE@")
+set_source_files_properties("@VIDEO_SAMPLE_SOURCE@" PROPERTIES
+    INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/platform/linux")
 ''', encoding='utf-8')
+    setup = '''set(TRUSSC_CORE_DIR "${CMAKE_CURRENT_BINARY_DIR}/test-core")
+file(MAKE_DIRECTORY "${TRUSSC_CORE_DIR}")
+configure_file(core-local.cmake.in "${TRUSSC_CORE_DIR}/core-local.cmake" @ONLY)
+'''
+    # Historical baselines still customize an ordinary add_subdirectory target.
+    legacy = hook.read_text(encoding='utf-8').replace('@VIDEO_SAMPLE_SOURCE@', '${VIDEO_SAMPLE_SOURCE}')
+    legacy = legacy.replace('${CMAKE_CURRENT_SOURCE_DIR}/platform/linux', '${TRUSSC_DIR}/platform/linux')
+    legacy = legacy.replace(' PROPERTIES', ' DIRECTORY "${TRUSSC_DIR}" PROPERTIES')
+    cmake.write_text(text.replace('file(GLOB device_runner', setup + 'file(GLOB device_runner') + '''
+if(NOT EXISTS "${TRUSSC_DIR}/cmake/tc_core_setup.cmake")
+''' + legacy + '\nendif()\n', encoding='utf-8')
     wrapper = Path(os.environ.get('TCBUILD', str(Path.home() / 'TrussC-dev/trussc-ai-tools/tcbuild.sh')))
     binaries = {}
     for variant, checkout in (('base', base), ('fix', root)):

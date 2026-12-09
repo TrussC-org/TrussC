@@ -396,10 +396,14 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
 
     string cmake = findCMake();
 
-    string parallelArg = trusscliBuild::parallelBuildArg(jobs, out);
+    const string buildJobs = to_string(trusscliBuild::parallelBuildJobs(jobs, false, out));
 
     // cmake --build --preset <target> --parallel[=N] --config <type> [--clean-first]
-    vector<string> cmd = {cmake, "--build", "--preset", targetPreset, parallelArg};
+    // Ninja does not export --parallel to custom commands. Carry the same
+    // budget to the independent core build, without an inherited Make jobserver.
+    vector<string> cmd = {cmake, "-E", "env", "--unset=MAKEFLAGS",
+        "CMAKE_BUILD_PARALLEL_LEVEL=" + buildJobs,
+        cmake, "--build", "--preset", targetPreset, "--parallel=" + buildJobs};
     // --config only affects multi-config generators (Xcode, Visual Studio). The
     // native presets are single-config (Unix Makefiles / Ninja), where --config
     // is silently ignored; there the build type is fixed at configure time by

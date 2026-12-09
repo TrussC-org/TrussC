@@ -4,14 +4,17 @@ from pathlib import Path
 import json, os, shlex, subprocess, time, sys
 root=Path.cwd();out=root/ os.environ.get('TC_C3_EVIDENCE','.verification/c3');scratch=root/ os.environ.get('TC_C3_SCRATCH','.build/c3') /'session';scratch.mkdir(parents=True,exist_ok=True)
 build=root/'core/tests/allCoreTests/build-linux'
-entry=next(e for e in json.loads((build/'compile_commands.json').read_text(encoding='utf-8')) if e['file'].endswith('tcWindowRuntime.cpp'))
+sys.path.insert(0, str(root / '.github/scripts'))
+from compile_commands import load_compile_commands, load_link_libraries, probe_build
+build = probe_build(build)
+entry=next(e for e in load_compile_commands(build) if e['file'].endswith('tcWindowRuntime.cpp'))
 args=shlex.split(entry['command']);compiler=args.pop(0);flags=[];skip=False
 for a in args:
  if skip:skip=False;continue
  if a=='-o':skip=True;continue
  if a=='-c' or a.endswith('tcWindowRuntime.cpp') or a.startswith(('-O','-g')):continue
  flags.append(a)
-link=shlex.split((build/'CMakeFiles/allCoreTests.dir/link.txt').read_text(encoding='utf-8'));libs=link[next(i for i,a in enumerate(link) if a.endswith('libTrussC.a')):]
+libs = load_link_libraries(build)
 sanitized='--tsan' in sys.argv
 objects=[]
 if sanitized:

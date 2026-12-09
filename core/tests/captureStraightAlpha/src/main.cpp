@@ -1,7 +1,7 @@
 #include <TrussC.h>
 #include "../../common/tcCoreTest.h"
 #include "../../common/tcDisplayTest.h"
-#include "../../../../platform/tcWindowCaptureAlpha.h"
+#include "../../../platform/tcWindowCaptureAlpha.h"
 #include <cmath>
 #include <cstdio>
 #include <cstring>

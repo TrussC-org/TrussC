@@ -130,6 +130,18 @@ class BuildOperationTests(unittest.TestCase):
         self.assertNotEqual(report["exitCode"], 0)
         self.assertIn("error:", (self.build_dir / "build.log").read_text(encoding="utf-8"))
 
+    def test_build_parallel_budget_reaches_nested_commands(self):
+        (self.project / "budget.cmake").write_text(
+            'file(WRITE "${CMAKE_CURRENT_LIST_DIR}/budget.txt" "$ENV{CMAKE_BUILD_PARALLEL_LEVEL}")\n',
+            encoding="utf-8")
+        with (self.project / "CMakeLists.txt").open("a", encoding='utf-8') as recipe:
+            recipe.write('add_custom_target(budget ALL COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_SOURCE_DIR}/budget.cmake")\n')
+        self.env.update(CMAKE_BUILD_PARALLEL_LEVEL="8", MAKEFLAGS="-j8")
+        report = self.operate()
+        self.assertTrue(report["success"], report)
+        # The driver requests one job, overriding the inherited defaults.
+        self.assertEqual((self.project / "budget.txt").read_text(encoding='utf-8'), "1")
+
     @unittest.skipUnless(sys.platform == "linux", "fake tools on PATH")
     def test_update_build_and_run_in_special_character_path(self):
         folder = self.base / "a&b space 日本語 $(touch MARKER) `touch MARKER`"
@@ -183,7 +195,7 @@ elif "--build" not in sys.argv:
         self.assertTrue(all(cwd == str(self.project) for cwd, _ in calls), calls)
         self.assertEqual([args for _, args in calls[:2]],
                          [["--preset", "linux"], ["--preset", "linux"]])
-        self.assertTrue(all(args[:3] == ["--build", "--preset", "linux"]
+        self.assertTrue(all(args[args.index("--build"):args.index("--build")+3] == ["--build", "--preset", "linux"]
                             for _, args in calls[2:]), calls)
 
     def child_fixture(self, ignore=False, parent_exits=False):
@@ -670,7 +682,7 @@ while True:
                 'import os, sys\nfrom pathlib import Path\n'
                 'if Path(sys.argv[0]).name != os.environ["DIST_STEP"]:\n'
                 '    sys.exit(0)\n'
-                'if Path(sys.argv[0]).name == "cmake" and "-E" in sys.argv[1:]:\n'
+                'if Path(sys.argv[0]).name == "cmake" and sys.argv[1:3] == ["-E", "tar"]:\n'
                 '    (Path(sys.argv[3]) / sys.argv[-2]).write_text("partial archive")\n'
                 + rest, encoding="utf-8")
             (self.base / "fake-bin" / tool).chmod(0o755)

@@ -17,7 +17,11 @@ out.mkdir(parents=True, exist_ok=True)
 evidence = Path(os.environ.get('TC_C2_REVIEW_EVIDENCE', out)).resolve()
 evidence.mkdir(parents=True, exist_ok=True)
 build = root / 'core/tests/allCoreTests/build-linux'
-entry = next(e for e in json.loads((build / 'compile_commands.json').read_text(encoding="utf-8"))
+import sys
+sys.path.insert(0, str(root / '.github/scripts'))
+from compile_commands import load_compile_commands, load_link_libraries, probe_build
+build = probe_build(build)
+entry = next(e for e in load_compile_commands(build)
              if e['file'].endswith('tcWindowRuntime.cpp'))
 command = shlex.split(entry['command']); compiler = command.pop(0)
 flags = []; skip = False
@@ -27,8 +31,7 @@ for flag in command:
     if flag == '-c' or flag.endswith('tcWindowRuntime.cpp') or flag.startswith(('-O', '-g')): continue
     flags.append(flag)
 flags = ['-I'+str(root/'core/include'), *flags, '-O1', '-g1']
-link = shlex.split((build / 'CMakeFiles/allCoreTests.dir/link.txt').read_text(encoding="utf-8"))
-libs = link[next(i for i, value in enumerate(link) if value.endswith('libTrussC.a')):]
+libs = load_link_libraries(build)
 objects = []
 if args.tsan or args.asan:
     flags += ['-fsanitize='+('thread' if args.tsan else 'address'), '-fno-omit-frame-pointer', '-fno-pie']
