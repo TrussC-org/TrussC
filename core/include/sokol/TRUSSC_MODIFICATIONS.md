@@ -1602,3 +1602,35 @@ sensor/input events prevent a timeout. Foreground Choreographer is unchanged.
 Android `sapp_tc_window_occluded` also reports a missing EGL surface as hidden.
 No pbuffer or GPU support is added to background updates. The TrussC callback
 skips GPU queues/readbacks; app updates must avoid all GPU work while hidden.
+
+
+## Transparent window creation (#1738, 2026-12-08)
+
+`WindowSettings::setTransparent` feeds the existing `sapp_desc.alpha` and Web
+`html5.premultiplied_alpha` inputs. The existing WebGL2 context attributes and
+WebGPU premultiplied surface selection are unchanged. Opaque defaults remain.
+`sapp_tc_window_desc.transparent` and `_sapp_tc_normalize_main_window` carry the
+creation-time request independently for main and secondary macOS windows.
+`_sapp_tc_mac_apply_decoration` sets a requested transparent NSWindow non-opaque
+with a clear background after either decoration path; its Metal layer is also
+non-opaque. Opaque borderless windows retain the Tahoe black-corner workaround.
+The native corner clipping and shadow policy are unchanged (decorated shadow
+on, borderless shadow off). `framebufferOnly = NO` remains for captureWindow.
+No gfx/GL blend factors, capture paths, runtime transparency API or click-through
+behavior change. Other platforms warn per requested window and stay opaque.
+Transparent macOS main windows use BGRA8 for Metal alpha compositing; opaque main windows keep RGB10A2.
+
+## Per-window Windows IME (#1742, step 1)
+
+The TrussC-owned Windows record and wndproc handle IMM composition snapshots,
+caret/candidate positioning in client pixels, and context association toggles.
+`util/sokol_win32_ime.h` owns that boundary; `util/sokol_ime.h` validates UTF-16,
+cursor, attributes and clauses without OS dependencies. Marked text uses a
+synchronous private event payload. System commits retain WM_IME_CHAR → WM_CHAR;
+Inline consumes STARTCOMPOSITION/COMPOSITION and reads GCS_RESULTSTR into the same
+character delivery helper, suppressing WM_IME_CHAR forwarding to avoid duplicates.
+Focus loss lets Windows commit without an IMM call during deactivation; disable
+and teardown still cancel. Inline also clears ISC_SHOWUICOMPOSITIONWINDOW.
+Context associations
+are borrowed and restored with ImmAssociateContextEx; input mode is never changed.
+Core links imm32. Other native backends and upstream sokol_app.h remain unchanged.

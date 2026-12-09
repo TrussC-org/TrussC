@@ -1,0 +1,1 @@
+Links EGL directly for a headless Fbo readback; allCoreTests wraps eglMakeCurrent for eglWindowSurfaces, so it must not share a binary with other tests.

@@ -324,7 +324,7 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
           healthContent.contains("buildKind") && invoked == 0);
     check("tcx prefix is allowed", callable("tcx_probe"));
 
-    const std::set<std::string> controls = {"tc_quit", "tc_mouse_move", "tc_mouse_press",
+    const std::set<std::string> controls = {"tc_quit", "tc_set_window", "tc_mouse_move", "tc_mouse_press",
         "tc_mouse_release", "tc_mouse_click", "tc_mouse_scroll", "tc_key_press",
         "tc_key_release", "tc_type_text", "tc_select_node", "tc_set_node_members"};
     mcp::setToolLevel(mcp::ToolLevel::Control);
@@ -333,7 +333,7 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     const auto orderedReply = request("tools/list");
     for (const auto& entry : orderedReply["result"]["tools"])
         if (entry["name"].get<std::string>().starts_with("tc_")) ordered.push_back(entry["name"]);
-    const std::vector<std::string> first = {"tc_get_screenshot", "tc_get_node_tree", "tc_get_logs", "tc_list_windows",
+    const std::vector<std::string> first = {"tc_get_screenshot", "tc_get_node_tree", "tc_get_logs", "tc_list_windows", "tc_set_window",
         "tc_mouse_move", "tc_mouse_press", "tc_mouse_release", "tc_mouse_click", "tc_mouse_scroll",
         "tc_key_press", "tc_key_release", "tc_type_text", "tc_set_node_members"};
     check("standard tools begin with inspection and actions in registration order",

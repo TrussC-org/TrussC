@@ -6,7 +6,11 @@ ROOT=Path(__file__).resolve().parents[3]
 BUILD=Path(os.environ.get('TC_EVENT_CONVERTER_BUILD',ROOT/'core/tests/allCoreTests/build-linux'))
 OUT=Path(os.environ.get('TC_EVENT_CONVERTER_OUTPUT',ROOT/'.verification/cp3-events'))
 OUT.mkdir(parents=True,exist_ok=True)
-entries=json.loads((BUILD/'compile_commands.json').read_text(encoding='utf-8'))
+import sys
+sys.path.insert(0, str(ROOT / '.github/scripts'))
+from compile_commands import load_compile_commands, load_link_libraries, probe_build
+BUILD = probe_build(BUILD)
+entries=load_compile_commands(BUILD)
 entry=next(e for e in entries if e['file'].endswith('tcWindowRuntime.cpp'))
 args=shlex.split(entry['command']);compiler=args.pop(0);flags=[];skip=False
 for a in args:
@@ -15,8 +19,7 @@ for a in args:
     if a=='-c' or a.endswith('tcWindowRuntime.cpp') or a.startswith(('-O','-g')):continue
     flags.append(a)
 flags=['-I'+str(ROOT/'core/include'),'-I'+str(ROOT/'core/include/tc/app'),'-I'+str(ROOT/'core/include/tc/utils'),*flags,'-O0','-g0']
-link=shlex.split((BUILD/'CMakeFiles/allCoreTests.dir/link.txt').read_text(encoding='utf-8'))
-libs=link[next(i for i,a in enumerate(link) if a.endswith('libTrussC.a')):]
+libs = load_link_libraries(BUILD)
 if archive:=os.environ.get('TC_PROBE_ARCHIVE'): libs[0]=archive
 pch=None
 if os.environ.get('TC_EVENT_CONVERTER_PCH'):

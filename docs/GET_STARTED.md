@@ -9,6 +9,19 @@ Pin a project’s TrussC version with `.trussc-version` or `trusscli use`; see [
 
 ## AI Assistant
 
+### Let your AI see and control your app
+
+Run your app with `trusscli run --mcp` and connect your AI tool to it. The AI can then take screenshots, click and type, look at the node tree, and change tcxImGui values while the app runs, so it can check its own work.
+
+```bash
+TRUSSC_MCP_PORT=8080 trusscli run --mcp
+claude mcp add --transport http my-app http://127.0.0.1:8080/mcp
+```
+
+The second line is for Claude Code; any MCP client that supports Streamable HTTP can use the same address. See [AI_AUTOMATION.md](guides/AI_AUTOMATION.md) for what your AI can do and how to keep it safe in apps you ship.
+
+### TrussC Assistant (Gemini)
+
 <p align="center">
   <a href="https://gemini.google.com/gem/16aq3ccVPl33j6xSMyE7MWXDjaZvauL0I">
     <img src="images/TrussC_assistant.png" width="400" alt="TrussC Assistant">
@@ -171,7 +184,7 @@ Project and binary names replace each character outside ASCII letters, digits, `
 
 ### Web Build (WebGPU)
 
-TrussC supports browser deployment via **WebGPU** (not WebGL). To build for web:
+TrussC builds for the browser with **WebGPU** by default. A WebGL 2 backend is also available (`TC_WEB_BACKEND=GLES3`; see [BUILD_SYSTEM.md](guides/BUILD_SYSTEM.md)). To build for web:
 
 1. Check **Web Build** when generating/updating a project
 2. A `build-web.command` (macOS) or `build-web.bat` (Windows) script will be generated
@@ -191,7 +204,7 @@ TrussC supports browser deployment via **WebGPU** (not WebGL). To build for web:
 
 That's it!
 
-> **Tip:** Want to see code changes reflected instantly without restarting? Add `TC_HOT_RELOAD(tcApp)` to your `tcApp.cpp` and save — the app reloads automatically. See [Hot Reload](guides/BUILD_SYSTEM.md#7-hot-reload-development) for details.
+> **Tip:** Want to see code changes reflected instantly without restarting? Add `TC_HOT_RELOAD(tcApp)` to your `tcApp.cpp` and save — the app reloads automatically. See [Hot Reload](guides/BUILD_SYSTEM.md#8-hot-reload-development) for details.
 
 ---
 

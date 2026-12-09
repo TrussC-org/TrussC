@@ -73,6 +73,12 @@ public:
     // Remove the App at the next boundary, keeping the window and settings.
     void destroyApp() { requestApp({}); }
     void setQuitOnClose(bool enabled) { if (!exitDelivered_) quitOnClose_ = enabled; }
+    // Per-window IME configuration. Windows implements native behavior; other
+    // platforms retain these settings until their native implementation lands.
+    void setImeEnabled(bool enabled);
+    void setImePresentation(ImePresentation presentation);
+    // App content coordinates: logical points, or pixels in pixelPerfect mode.
+    void setImeCaretRect(Rect rect);
     std::shared_ptr<App> getApp() const { return app_; }
 
     // This window's event stream (mousePressed / keyPressed / charInput / draw / ...).
@@ -90,6 +96,8 @@ public:
     bool isOpen() const { return binding_.bound; }
 
     void setTitle(const std::string& title);
+    TC_PLATFORMS("macos,windows,linux") void setAppearance(Appearance appearance);
+    Appearance getAppearance() const;
     // Last title set via WindowSettings/setTitle (for window listing/tooling).
     const std::string& getTitle() const { return title_; }
     // Always logical points for every Window, regardless of pixelPerfect.
@@ -256,6 +264,7 @@ public:
     std::shared_ptr<App> app_;               // set via setApp (may be null)
     void* native_ = nullptr;                 // platform-side state
 private:
+    Appearance appearance_ = Appearance::Auto;
     struct OwnedState {
         OwnedState();
         internal::WindowContext context;
@@ -286,6 +295,11 @@ public:
     internal::WindowRegistryEntry registryEntry_{this};
 
 private:
+    bool imeEnabled_ = true;
+    ImePresentation imePresentation_ = ImePresentation::System;
+    Rect imeCaretRect_;
+    bool imeHasCaret_ = false;
+    void syncIme();
     IVec2 control(internal::WindowControl op, int x = 0, int y = 0,
                   const std::string* title = nullptr,
                   internal::WindowGeometryCall call = internal::WindowGeometryCall::WindowSize);
@@ -348,6 +362,7 @@ namespace internal {
 // VideoPlayer to its platform code.
 class WindowRequestAccess {
 public:
+    static void syncIme(Window& w) { w.syncIme(); }
     // Internal tree/context access for framework plumbing and in-repo fixtures.
     static WindowContext& context(Window& w) { return w.context(); }
     static void dispatchMousePressToTree(Window& w, const MouseEventArgs& e) { w.dispatchMousePressToTree(e); }
@@ -369,6 +384,7 @@ public:
     static void setPixelSize(Window& w, int width, int height, WindowGeometryCall call = WindowGeometryCall::GlobalSize) { w.control(WindowControl::PixelSize, width, height, nullptr, call); }
     static void setSize(Window& w, int width, int height, WindowGeometryCall call) { w.control(WindowControl::Size, width, height, nullptr, call); }
     static void setPosition(Window& w, int x, int y, WindowGeometryCall call) { w.control(WindowControl::Position, x, y, nullptr, call); }
+    static WindowFullscreenPhase fullscreenPhase(const Window& w) { return w.fullscreenPhase(); }
     static bool ignoreGeometry(Window& w, WindowGeometryCall call) {
         return ignoreFullscreenGeometry(w.fullscreenPhase(), call, !internal::supportsSecondaryWindows() ? nullptr : &w.title_);
     }
@@ -688,6 +704,7 @@ inline void Window::teardown() noexcept {
     internal::TeardownSteps steps;
     auto* previous = internal::currentWindowCtx();
     internal::currentWindowCtx() = &ctx_;
+    steps.run("window IME cancellation", [&] { sapp_tc_window_cancel_ime(binding_.handle); });
     // The App loses its Window and root before any ending callback. The native
     // and GPU resources remain usable until all App and owner teardown finishes.
     binding_.bound = false;

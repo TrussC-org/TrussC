@@ -8,8 +8,14 @@
 #include <cstring>
 #include <string>
 namespace trussc::internal { void setExitReasonIfEmpty(const char*) {} }
-struct Settings { int width, height; bool pixelPerfect; bool highDpi = true, decorated=true, fullscreen=false, visible=true; int swapInterval=1,sampleCount=1,maxFrameLatency=2; std::string title="probe"; };
-struct Platform { static constexpr bool isDesktop() { return true; } };
+struct Settings { int width, height; bool pixelPerfect; bool highDpi = true, decorated=true, fullscreen=false, visible=true, transparent=false; int swapInterval=1,sampleCount=1,maxFrameLatency=2; std::string title="probe"; };
+struct Platform {
+    static constexpr bool isDesktop() { return true; }
+    static constexpr bool isMacOS() { return false; }
+    static constexpr bool isWeb() { return false; }
+};
+struct Log { void operator<<(const char*) {} };
+Log logWarning(const char*) { return {}; }
 float getDisplayScaleFactor() { return 2; }
 namespace internal {
 SHARED_DESCRIPTOR

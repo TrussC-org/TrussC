@@ -171,7 +171,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: |
-            core/build-${{ matrix.preset }}
+            core/build-core
             tools/build
           key: ${{ runner.os }}-${{ env.RUNNER_IMAGE }}-build-v5-${{ hashFiles('core/**/*.h', 'core/**/*.cpp', 'core/**/*.mm') }}
           restore-keys: |
@@ -215,6 +215,16 @@ jobs:
         shell: bash
         run: python3 .github/scripts/check_build_warnings.py "$RUNNER_TEMP/daily_tools_native.log"
 
+      # sccache can't cache /Yc or /Yu, and the example, addon and core test
+      # steps build core once per project. Set after trusscli so its build is unchanged.
+      - name: Disable precompiled headers (sccache)
+        if: matrix.launcher == 'sccache'
+        shell: bash
+        run: |
+          tc_tmp="$(cygpath -m "$RUNNER_TEMP")"
+          echo 'set(CMAKE_DISABLE_PRECOMPILE_HEADERS ON CACHE BOOL "" FORCE)' > "$tc_tmp/daily-no-pch.cmake"
+          echo "CMAKE_TOOLCHAIN_FILE=$tc_tmp/daily-no-pch.cmake" >> "$GITHUB_ENV"
+
       - name: Build every example
         id: daily_examples_native
         env:
@@ -222,12 +232,6 @@ jobs:
         shell: bash
         run: |
           if [ "$RUNNER_OS" != "Windows" ]; then unset VERBOSE; fi
-          if [ "${{ matrix.launcher }}" = "sccache" ]; then
-            # sccache can't cache /Yc or /Yu, and the sweep builds core once per example.
-            tc_tmp="$(cygpath -m "$RUNNER_TEMP")"
-            echo 'set(CMAKE_DISABLE_PRECOMPILE_HEADERS ON CACHE BOOL "" FORCE)' > "$tc_tmp/daily-no-pch.cmake"
-            export CMAKE_TOOLCHAIN_FILE="$tc_tmp/daily-no-pch.cmake"
-          fi
           python3 .github/scripts/check_build_warnings.py --capture-builds "$RUNNER_TEMP/daily_examples_native.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
           chmod +x examples/build_all.py
           ./examples/build_all.py --verbose --exclude-addons tcxBox2d
@@ -372,7 +376,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: |
-            core/build-web
+            core/build-core
             tools/build
           key: web-build-v3-${{ hashFiles('core/**/*.h', 'core/**/*.cpp') }}
           restore-keys: |

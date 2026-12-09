@@ -1382,7 +1382,24 @@ trusscli update -p path/to/myProject --android   # adds the android preset
 cmake --preset android
 cmake --build --preset android                    # → bin/android/<project>.apk
 ```
-Backend is GLES3. APK signing uses `~/.android/debug.keystore` (without it, only the `.so` is built). Use `adb install -r ...` to deploy, `adb push` for data files. Permissions: the bundled manifest is all-inclusive, so for store builds drop an `android/AndroidManifest.xml.in` and strip the permissions you don't use.
+Backend is GLES3. APK signing uses `~/.android/debug.keystore` (without it, only the `.so` is built). Use `adb install -r ...` to deploy. Permissions: the bundled manifest is all-inclusive, so for store builds drop an `android/AndroidManifest.xml.in` and strip the permissions you don't use.
+
+Android packages `bin/data` into the APK and copies it to `<internalDataPath>/data` before app setup on first launch and after an APK update with changed data. Load files normally:
+
+```cpp
+void tcApp::setup() {
+    Image image;
+    image.load("foo.png");
+}
+```
+
+Large data folders slow those launches and use storage twice (APK assets and copied files). Updates replace the whole data folder; save user files with `getUserDataPath()`:
+
+```cpp
+void tcApp::setup() {
+    saveTextFile(getUserDataPath("settings.txt"), "ready");
+}
+```
 
 ### How do I build for iOS?
 
@@ -1564,7 +1581,7 @@ int main() {
 
 - Fbo mipmaps cost extra GPU passes at every `end()`. Leave them off (the default) unless the Fbo is drawn much smaller than its size: `fbo.allocate(1920, 1080);` (`Fbo::allocate`).
 - Input feels late on Windows: `settings.setMaxFrameLatency(1);` gives the lowest input latency on D3D11, at the cost of less CPU/GPU overlap (`WindowSettings::setMaxFrameLatency`).
-- Video decoding speed depends on the codec and the OS; see "Which video formats play fast on each OS?" in this section.
+- Video decoding speed depends on the codec and the OS; see "Video plays slowly? Formats that play fast on each OS" in this section.
 
 ### How do I reduce memory use? (fonts, sound, video, buffers)
 
@@ -1670,9 +1687,9 @@ void tcApp::update() {
 }
 ```
 
-### Which video formats play fast on each OS? (hardware decoding, HAP)
+### Video plays slowly? Formats that play fast on each OS (hardware decoding, HAP)
 
-`VideoPlayer` uses each OS's own video system, so decoding speed depends on the OS and the codec more than on TrussC.
+When a video plays slowly or stutters, check the codec first. `VideoPlayer` uses each OS's own video system, so decoding speed depends on the OS and the codec more than on TrussC.
 
 - macOS and iOS use AVFoundation, Windows uses Media Foundation, and Web uses the browser's video element. They choose hardware decoding on their own.
 - Linux uses FFmpeg. `setUseHwAccel` (on by default) tries CUDA, VAAPI, VDPAU, V4L2M2M and DRM in order and falls back to software decoding.
@@ -1790,7 +1807,7 @@ Because TrussC ships as full source, including its sokol fork, **you can optimiz
 
 ### How low-end can it run? (Raspberry Pi, phones, battery)
 
-Graphics apps need OpenGL ES 3.0 or newer, so on Raspberry Pi that means a Pi 4 or Pi 5; both are regular test devices. Older VideoCore IV boards such as the Pi Zero and Pi 3 only offer OpenGL ES 2.0, so they cannot run graphics apps; a headless app (`runHeadlessApp`) needs no GPU and still runs there. Video on Raspberry Pi is covered in "Which video formats play fast on each OS?" in this section.
+Graphics apps need OpenGL ES 3.0 or newer, so on Raspberry Pi that means a Pi 4 or Pi 5; both are regular test devices. Older VideoCore IV boards such as the Pi Zero and Pi 3 only offer OpenGL ES 2.0, so they cannot run graphics apps; a headless app (`runHeadlessApp`) needs no GPU and still runs there. Video on Raspberry Pi is covered in "Video plays slowly? Formats that play fast on each OS" in this section.
 
 Field experience from the TrussC authors, not measured guarantees:
 - The TrussC Project Generator (the trusscli GUI) runs event-driven and barely uses battery when left open.
@@ -3064,8 +3081,8 @@ void setBeepVolume(float vol)  // Set the beep volume.
 ### AudioEngine
 
 ```cpp
-size_t getAudioAnalysisBuffer(float * outBuffer, size_t numSamples)  // Copies recent mixed output samples for analysis.
-size_t getMicAnalysisBuffer(float * outBuffer, size_t numSamples)  // Copies recent samples from the shared microphone input.
+size_t getAudioAnalysisBuffer(float * outBuffer, size_t numSamples) [+2]  // Copies recent mixed output samples for analysis.
+size_t getMicAnalysisBuffer(float * outBuffer, size_t numSamples) [+2]  // Copies recent samples from the shared microphone input.
 MicInput & getMicInput()  // Returns the shared microphone input instance.
 void initAudio()  // Initializes the shared audio output engine.
 void shutdownAudio()  // Shuts down the global audio engine.
@@ -3276,6 +3293,7 @@ void exitApp(int code = 0)  // Requests orderly app shutdown with an exit code; 
 float exp2(float x) [std]  // Returns two raised to the given power.
 std::vector<std::string> getCommandLineArgs()  // Returns the process command-line arguments as UTF-8 strings, including the executable.
 int getResourceLoadConcurrency()  // Returns how many resource loads can prepare at once.
+Appearance getSystemAppearance()  // Returns the cached system appearance as Light or Dark, never Auto.
 const std::string & getWindowTitle()  // Returns the current Window title.
 HALF_TAU  // Represents half a turn in radians.
 bool isWindowOccluded()  // Reports whether the current Window is hidden by native visibility signals.
@@ -3328,6 +3346,7 @@ void setAndroidForegroundService(bool enabled)  // Opts in to Android mediaPlayb
 void setDrawWhileHidden(bool allow)  // Keeps desktop windows drawing while hidden for Spout/Syphon/NDI or recording; has no effect on iOS/Android.
 void setResourceLoadConcurrency(int count)  // Sets how many resource loads can prepare at once.
 void setUpdateWhileHidden(bool allow)  // Controls updates while hidden: pause desktop work or opt in to Android background CPU work; iOS opt-in is not supported yet.
+void setWindowAppearance(Appearance appearance) [macos,windows,linux]  // Sets native chrome appearance for the App token's window or the sole open window.
 float tanh(float x) [std]  // Returns the hyperbolic tangent.
 TAU  // Represents one full turn in radians.
 Top  // Provides the shorthand constant for Direction::Top.
@@ -3366,6 +3385,11 @@ void App::windowFocusChanged(bool focused)  // Called when this App's window gai
 void App::windowResized(int width, int height)  // Called when the window size changes, and once at startup before setup().
 ```
 
+### AppearanceEventArgs — Carries the resolved process appearance after a system change.
+
+```cpp
+```
+
 ### AudioDeviceChangedArgs — Carries information about the audio device opened by the engine.
 
 ```cpp
@@ -3380,7 +3404,7 @@ void App::windowResized(int width, int height)  // Called when the window size c
 
 ```cpp
 void AudioEngine::close()  // Stops and closes the audio output device (alias of shutdown).
-size_t AudioEngine::getAnalysisBuffer(float * outBuffer, size_t numSamples)  // Copies recent audio output into a mono analysis buffer.
+size_t AudioEngine::getAnalysisBuffer(float * outBuffer, size_t numSamples) [+2]  // Copies recent audio output into a mono analysis buffer.
 int AudioEngine::getBufferSize() const  // Returns the requested audio buffer size.
 int AudioEngine::getChannels() const  // Returns the engine output channel count.
 AudioEngine & AudioEngine::getInstance()  // Returns the global AudioEngine singleton.
@@ -4002,6 +4026,11 @@ void Image::setDirty()  // Marks the image as needing a texture update.
 void Image::update()  // Uploads pending CPU pixel changes to the texture.
 ```
 
+### ImeCompositionEventArgs — A full marked-text snapshot with Unicode scalar offsets.
+
+```cpp
+```
+
 ### InputEvent — Copies input to send to a Window with Window::injectInput.
 
 ```cpp
@@ -4322,7 +4351,7 @@ void Mesh::uploadToGpu() const  // Uploads mesh data to the GPU vertex and index
 
 ```cpp
 void MicInput::close()  // Stops microphone capture (alias of stop).
-size_t MicInput::getBuffer(float * outBuffer, size_t numSamples)  // Copies the latest microphone samples.
+size_t MicInput::getBuffer(float * outBuffer, size_t numSamples) [+2]  // Copies the latest microphone samples.
 std::string MicInput::getDeviceName() const  // Returns the capture device name.
 int MicInput::getSampleRate() const  // Returns the stored microphone sample rate.
 bool MicInput::isConnected() const  // Returns whether the microphone is open and capturing (alias of isRunning).
@@ -4673,6 +4702,11 @@ Vec3 Quaternion::toEuler() const  // Converts this quaternion to Euler angles.
 Mat4 Quaternion::toMatrix() const  // Converts this quaternion to a rotation matrix.
 ```
 
+### Range — A half-open Unicode scalar range in text.
+
+```cpp
+```
+
 ### Ray — Represents a ray for hit testing and picking.
 
 ```cpp
@@ -4862,6 +4896,11 @@ void ScrollContainer::updateScrollBounds()  // Recalculates the scroll limits fr
 void ScrollEventArgs::syncLegacy()  // Copies the scroll amounts into legacy scroll fields.
 ```
 
+### Segment — A half-open marked-text range with a native style hint.
+
+```cpp
+```
+
 ### SendResult — Contains the immediate result of an asynchronous send request.
 
 ```cpp
@@ -4984,17 +5023,17 @@ fs::path SoundBuffer::getPath() const  // Return the resolved path of the last s
 bool SoundBuffer::isLoading() const  // Returns whether an asynchronous audio load is pending.
 LoadResult SoundBuffer::load(const fs::path & path)  // Decode an audio file into the buffer.
 LoadResult SoundBuffer::loadAac(const fs::path & path) [macos,windows,linux,ios,web]  // Decode an AAC or M4A file into the buffer.
-LoadResult SoundBuffer::loadAacFromMemory(const void * data, size_t dataSize) [macos,windows,linux,ios]  // Decode AAC data from memory.
+LoadResult SoundBuffer::loadAacFromMemory(const void * data, size_t dataSize) [+2] [macos,windows,linux,ios]  // Decode AAC data from memory.
 void SoundBuffer::loadAsync(const fs::path & path)  // Starts asynchronous loading of decoded audio data.
 LoadResult SoundBuffer::loadFlac(const fs::path & path)  // Decode a FLAC file into the buffer.
-LoadResult SoundBuffer::loadFlacFromMemory(const void * data, size_t dataSize)  // Decode FLAC data from memory.
+LoadResult SoundBuffer::loadFlacFromMemory(const void * data, size_t dataSize) [+2]  // Decode FLAC data from memory.
 LoadResult SoundBuffer::loadMp3(const fs::path & path)  // Decode an MP3 file into the buffer.
-LoadResult SoundBuffer::loadMp3FromMemory(const void * data, size_t dataSize)  // Decode MP3 data from memory.
+LoadResult SoundBuffer::loadMp3FromMemory(const void * data, size_t dataSize) [+2]  // Decode MP3 data from memory.
 LoadResult SoundBuffer::loadOgg(const fs::path & path)  // Decode an OGG Vorbis file into the buffer.
-LoadResult SoundBuffer::loadOggFromMemory(const void * data, size_t dataSize)  // Decode OGG Vorbis data from memory.
-LoadResult SoundBuffer::loadPcmFromMemory(const void * data, size_t dataSize, int numChannels, int rate, int bitsPerSample = 16, bool bigEndian = false)  // Copy raw interleaved PCM from memory into the buffer.
+LoadResult SoundBuffer::loadOggFromMemory(const void * data, size_t dataSize) [+2]  // Decode OGG Vorbis data from memory.
+LoadResult SoundBuffer::loadPcmFromMemory(const void * data, size_t dataSize, int numChannels, int rate, int bitsPerSample = 16, bool bigEndian = false) [+1]  // Copy raw interleaved PCM from memory into the buffer.
 LoadResult SoundBuffer::loadWav(const fs::path & path)  // Decode a WAV file into the buffer.
-LoadResult SoundBuffer::loadWavFromMemory(const void * data, size_t dataSize)  // Decode WAV data from memory.
+LoadResult SoundBuffer::loadWavFromMemory(const void * data, size_t dataSize) [+2]  // Decode WAV data from memory.
 void SoundBuffer::mixFrom(const SoundBuffer & other, size_t offsetSamples, float volume = 1.0)  // Add samples from another buffer into this buffer.
 ```
 
@@ -5626,6 +5665,7 @@ void Window::close()  // Requests closure of this window.
 void Window::destroyApp()  // Removes the App from this window and leaves the window open and empty.
 CoreEvents & Window::events()  // Returns this window's event collection.
 std::shared_ptr<App> Window::getApp() const  // Returns the App currently attached to this window.
+Appearance Window::getAppearance() const  // Returns this window's requested appearance, initially Auto.
 float Window::getFps() const  // Returns this window's measured update rate.
 int Window::getHeight() const  // Returns this window's content height.
 IVec2 Window::getPosition() const [macos,windows,linux]  // Reads this window’s position in OS screen coordinates; use it on desktop when you need the decorated frame location. Returns (-1, -1) when unavailable.
@@ -5639,10 +5679,14 @@ bool Window::isOccluded() const  // Returns whether this window is explicitly hi
 bool Window::isOpen() const  // Returns whether this window is open.
 bool Window::isVisible() const  // Returns this open window's requested visibility.
 void Window::setApp(Args &&... args)  // Creates a new App of the given class and puts it in this window.
+void Window::setAppearance(Appearance appearance) [macos,windows,linux]  // Sets this window's requested native chrome appearance, initially Auto.
 void Window::setClearColor(const Color & c)  // Sets this window's background clear color.
 void Window::setDrawWhileHidden(bool allow)  // Keeps desktop windows drawing while hidden for Spout/Syphon/NDI or recording; has no effect on iOS/Android.
 void Window::setFps(float fps)  // Sets this window's target frame rate.
 void Window::setFullscreen(bool full)  // Sets this window's fullscreen mode.
+void Window::setImeCaretRect(Rect rect)  // Positions composition and candidates at this window’s caret line.
+void Window::setImeEnabled(bool enabled)  // Enables IME for this window; enabled by default.
+void Window::setImePresentation(ImePresentation presentation)  // Chooses OS or application drawing of marked text for this window.
 void Window::setIndependentFps(float updateFps, float drawFps)  // Sets separate update and drawing rates for this window.
 void Window::setPosition(int x, int y) [macos,windows,linux]  // Move this window on the desktop, in screen coordinates with the primary display's top-left at (0, 0); a display left of or above the primary one has negative coordinates. To fill a second display, move the window there first and then call setFullscreen — fullscreen covers the display the window is currently on
 void Window::setQuitOnClose(bool enabled)  // Sets whether closing this window also quits the process.
@@ -5670,6 +5714,7 @@ WindowSettings & WindowSettings::setShaderPoolSize(int count)  // Sets the start
 WindowSettings & WindowSettings::setSize(int w, int h)  // Sets the initial window dimensions.
 WindowSettings & WindowSettings::setSwapInterval(int interval)  // Sets the requested VSync presentation interval.
 WindowSettings & WindowSettings::setTitle(const std::string & t)  // Sets the initial window title.
+WindowSettings & WindowSettings::setTransparent(bool enabled)  // Requests transparent window compositing at creation.
 WindowSettings & WindowSettings::setVisible(bool enabled)  // Sets whether a window starts visible.
 WindowSettings & WindowSettings::setVulkanUploadSize(size_t bytes)  // Sets Vulkan's startup per-frame CPU-to-GPU upload limit; default 64 MiB, ignored by other backends.
 ```
@@ -5730,6 +5775,7 @@ ToolBuilder & mcp::ToolBuilder::level(ToolLevel value)  // Sets the access level
 ## Enums
 
 ```cpp
+enum Appearance { Auto, Light, Dark }  // Selects automatic, light, or dark native window appearance.
 enum AudioBackend { Default, Null, WASAPI, DirectSound, WinMM, CoreAudio, PulseAudio, ALSA, JACK, AAudio, OpenSLES, WebAudio }  // Selects the audio engine backend.
 enum AudioContentType { Default, Music }  // Selects the AAudio output content type for background music.
 enum AudioInitFailure { None, NoBackend, DeviceOpen, DeviceStart }  // Identifies the stage at which audio initialization failed.
@@ -5750,6 +5796,8 @@ enum EaseMode { In, Out, InOut }  // Selects the direction of an easing curve.
 enum EaseType { Linear, Quad, Cubic, Quart, Quint, Sine, Expo, Circ, Back, Elastic, Bounce, Custom }  // Selects an easing curve family.
 enum EasyCam::Modifier { None, Shift, Ctrl, Alt, Super }  // Specifies a modifier key for camera mouse control.
 enum ImageType { Color, Grayscale }  // Defines color and grayscale image types.
+enum ImeCompositionEventArgs::Style { Unspecified, Input, Converted, Target, Error }  // Unspecified, Input, Converted, Target and Error marked-text hints.
+enum ImePresentation { System, Inline }  // System draws preedit with the OS; Inline requests app-drawn preedit.
 enum KinsokuLevel { Off, PunctuationOnly, Standard }  // Selects Japanese line-breaking restrictions for text wrapping.
 enum LayoutDirection { Vertical, Horizontal }  // Selects the stacking axis for child layout.
 enum LightType { Directional, Point, Spot }  // Identifies a directional, point, or spot light.

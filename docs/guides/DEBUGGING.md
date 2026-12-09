@@ -4,11 +4,13 @@
 
 When a TrussC app misbehaves, start with its log. Check the terminal, VS Code Terminal/Debug Console, or Xcode debug console. On Android, use Android Studio's Logcat window or `adb logcat -s TrussC`.
 
-Windows Release builds hide the console; to keep it, define `TRUSSC_SHOW_CONSOLE` for the whole target in `local.cmake`, which also reaches the precompiled `<TrussC.h>`:
+Windows Release builds hide the console; to keep it, add this to `local.cmake`:
 
 ```cmake
 # local.cmake
-target_compile_definitions(${PROJECT_NAME} PRIVATE TRUSSC_SHOW_CONSOLE)
+if(WIN32)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE TRUSSC_SHOW_CONSOLE)
+endif()
 ```
 
 Desktop console and file lines have this format (produced by `logError("tcApp") << "Could not load image";`):

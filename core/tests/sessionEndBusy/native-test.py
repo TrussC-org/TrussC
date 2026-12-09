@@ -130,7 +130,7 @@ def orderingRegression():
             depth+=(text[end]=='{')-(text[end]=='}');end+=1
         return text[a:end]
     runtime=read('core/include/tc/app/tcWindowRuntime.cpp')
-    appHeader=read('core/include/tcBaseApp.h')
+    appSource=read('core/include/tc/app/tcBaseApp.cpp')
     prefix=r'''
     #include <atomic>
     #include <chrono>
@@ -178,7 +178,7 @@ def orderingRegression():
     namespace mcp::internal{void initializeMcp(){}}
     struct App {
     App* getRootNode(){return this;}
-    '''+body(appHeader,'    void onSetupDone() final {').replace(' final {',' {')+r'''
+    '''+body(appSource,'void App::onSetupDone() {').replace('App::onSetupDone', 'onSetupDone')+r'''
     };
     void test(){
      for(bool headlessMode:{true,false}) for(bool veto:{false,true}) {
@@ -325,6 +325,7 @@ Context* nonWindowContextIfInitialized() { return nullptr; }
 void endAppAttachment(std::shared_ptr<int>, Context&) {}
 void retireAppOwner(std::shared_ptr<Owner>) { state.owners.pop_back(); }
 void cancelLogoutWatchdog() {}
+void stopSystemAppearance() noexcept {}
 void destroySessionAuthority(void* authority) { if (authority) ++authorityDisposals; }
 bool sg_isvalid() { return true; }
 void sapp_tc_gl_activate_idle() {}
@@ -335,6 +336,7 @@ void sapp_tc_gl_activate_idle() {}
 }
 void sapp_tc_gl_activate_idle() {}
 template<class T> void sapp_tc_destroy_window(T) { ++sappDisposals; }
+template<class T> void sapp_tc_window_cancel_ime(T) {}
 ''' + body('core/include/tc/app/tcWindow.h', 'inline void Window::teardown() noexcept {') + r'''
 }
 int main() {

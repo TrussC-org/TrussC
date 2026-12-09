@@ -157,7 +157,7 @@ for (const failure of [
     } catch (error) { if (error !== stopped) throw error; }
     assert.equal(status, 1);
     if (failure.stderr.startsWith('fatal error:')) {
-        assert.match(stderr, /hint:.*core\/include\/tc\/gpu\/shaders\/\*\.glsl\.h.*generate the shaders first/);
+        assert.match(stderr, /hint: generated shader headers may be missing under .*generated\/include; generate them first with docs\/scripts\/regenerate\.sh --shaders-only/);
     }
     if (failure.code) {
         assert.match(stderr, /AST dump could not be read\/parsed: clang output exceeded the 1073741824-byte capture limit/);

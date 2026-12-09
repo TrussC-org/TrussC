@@ -48,3 +48,6 @@ persistent encoder, so this seam fixture applies only to the updated header.
 The runner also extracts the swapchain depth/stencil adapter into `store_mock.mm`.
 It verifies LOAD/STORE for continued depth and stencil, the configured initial
 stencil clear/default discard, and the absence of stencil on depth-only targets.
+
+The project-root `core-local.cmake.in` installs the private core hook in the
+app build’s `test-core` directory, including after `trusscli update`.

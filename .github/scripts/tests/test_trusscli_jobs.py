@@ -73,7 +73,11 @@ class JobsTests(unittest.TestCase):
                 parallel = self.parallel_args(build)
                 self.assertEqual(len(parallel), 1, out)
                 self.assertNotIn("(-j)", out)
-                if sys.platform == "linux":
+                if sys.platform == "win32":
+                    # Windows has no RAM probe: the default is CPU count + 2,
+                    # regardless of CMAKE_BUILD_PARALLEL_LEVEL (6259ca219).
+                    self.assertEqual(parallel, [f"--parallel={max(1, os.cpu_count() or 0) + 2}"], out)
+                elif sys.platform == "linux":
                     # Linux sizes the job count by available RAM.
                     value = parallel[0].partition("=")[2]
                     self.assertTrue(parallel[0] == "--parallel" or int(value) >= 1, out)

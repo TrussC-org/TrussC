@@ -3,6 +3,7 @@
 // =============================================================================
 
 #include "TrussC.h"
+#include "../tcWindowCaptureAlpha.h"
 #include <mutex>
 #include <vector>
 
@@ -401,6 +402,9 @@ bool captureWindow(Pixels& outPixels) {
         return false;
     }
     internal::CapturePrefixScope capturePhase;
+    // The scope acquires the drawable for a pending/never-opened pass. Retain
+    // the same drawable that captureWindowAsync selects below.
+    id<CAMetalDrawable> drawable = (__bridge id<CAMetalDrawable>)internal::windowCaptureSource().drawable;
     // Synchronous wrapper over the async primitive: issue the capture and block
     // until the pixels land. Screenshots / MCP / exit use this — they need the
     // bytes before returning (so the file is written / the response is ready).
@@ -443,7 +447,12 @@ bool captureWindow(Pixels& outPixels) {
         logError("Screenshot") << "Metal window capture readback failed";
         return false;
     }
+    // Read opacity only after successful capture, from its drawable's layer:
+    // transparent and opaque secondary windows may coexist.
+    const bool transparent = drawable != nil && !drawable.layer.opaque;
     outPixels = std::move(result->pixels);
+    internal::normalizeWindowCaptureAlpha(outPixels.getData(),
+        outPixels.getTotalBytes() / 4, transparent);
     return true;
 }
 

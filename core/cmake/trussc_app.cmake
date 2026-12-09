@@ -37,9 +37,6 @@ endif()
 
 # trussc_compile_shaders() (also used by core and addons)
 include("${CMAKE_CURRENT_LIST_DIR}/trussc_shaders.cmake")
-if(CMAKE_GENERATOR MATCHES "Makefiles")
-    include("${CMAKE_CURRENT_LIST_DIR}/tc_shared_build.cmake")
-endif()
 
 function(_tc_app_precompile_headers target)
     if(NOT DEFINED TRUSSC_APP_PCH OR TRUSSC_APP_PCH)
@@ -48,6 +45,10 @@ function(_tc_app_precompile_headers target)
 endfunction()
 
 macro(trussc_app)
+    # Resolve source-relative core paths before deriving any app/core paths.
+    get_filename_component(TRUSSC_DIR "${TRUSSC_DIR}" ABSOLUTE
+        BASE_DIR "${CMAKE_SOURCE_DIR}")
+
     # Keep the binary deployment target and Info.plist minimum consistent,
     # including manual macOS builds that do not use the generated preset.
     if(APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS" AND NOT CMAKE_OSX_DEPLOYMENT_TARGET)
@@ -98,66 +99,29 @@ macro(trussc_app)
         project(${_TC_PROJECT_NAME} LANGUAGES C CXX)
     endif()
 
-    # C++20
-    set(CMAKE_CXX_STANDARD 20)
-    set(CMAKE_CXX_STANDARD_REQUIRED ON)
-
-    # Add TrussC (shared build directory for faster subsequent builds)
-    # Separate directories per platform to avoid conflicts (e.g. Dropbox sync)
-    if(EMSCRIPTEN)
-        set(_TC_BUILD_DIR "${TRUSSC_DIR}/build-web")
-    elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
-        set(_TC_BUILD_DIR "${TRUSSC_DIR}/build-ios")
-    elseif(ANDROID)
-        set(_TC_BUILD_DIR "${TRUSSC_DIR}/build-android")
-    elseif(APPLE)
-        set(_TC_BUILD_DIR "${TRUSSC_DIR}/build-macos")
-    elseif(WIN32)
-        set(_TC_BUILD_DIR "${TRUSSC_DIR}/build-windows")
-    else()
-        set(_TC_BUILD_DIR "${TRUSSC_DIR}/build-linux")
-    endif()
-    if(TC_GFX_BACKEND STREQUAL "vulkan" AND NOT EMSCRIPTEN AND NOT ANDROID
-            AND NOT APPLE)
-        string(APPEND _TC_BUILD_DIR "-vulkan")
-    endif()
-    # Ninja keeps its build log in each app's own build tree, so a shared
-    # TrussC folder is rebuilt by every app that builds into it. Under Ninja,
-    # TrussC builds into a per-app folder instead (#372). Makefiles, Xcode and
-    # Visual Studio keep the shared folder above.
-    if(CMAKE_GENERATOR MATCHES "Ninja")
-        set(_TC_BUILD_DIR "${CMAKE_BINARY_DIR}/trussc")
-    endif()
-    # CMake's Makefile generators (Unix, MinGW, MSYS and NMake) share rules
-    # with paths relative to the configuring app, so switching apps must
-    # regenerate them (#885). Visual Studio and Xcode keep the shared folder
-    # without this mechanism; Ninja uses the per-app folder above.
-    if(CMAKE_GENERATOR MATCHES "Makefiles")
-        # The timestamp dependency handles ordinary switches; a build-time
-        # content check also catches equal timestamps.
-        set(_TC_CONFIGURE_STAMP "${_TC_BUILD_DIR}/.tc_configure_owner")
-        tc_shared_build_read_owner("${_TC_CONFIGURE_STAMP}" _TC_CONFIGURE_OWNER)
-        # Repeated configures/builds of the same app leave this input alone.
-        if(NOT "${_TC_CONFIGURE_OWNER}" STREQUAL "${CMAKE_BINARY_DIR}")
-            file(WRITE "${_TC_CONFIGURE_STAMP}" "${CMAKE_BINARY_DIR}")
-        endif()
-        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-            "${_TC_CONFIGURE_STAMP}")
-        add_custom_target(_tc_shared_build_check
-            COMMAND "${CMAKE_COMMAND}"
-                "-DTC_SHARED_STAMP=${_TC_CONFIGURE_STAMP}"
-                "-DTC_SHARED_OWNER=${CMAKE_BINARY_DIR}"
-                -P "${TRUSSC_DIR}/cmake/tc_check_shared_build.cmake"
-            VERBATIM)
-        # Defer target guarding until all app/core/addon/guest targets exist.
-        # Freeze the path now: DEFER runs in the top-level directory scope.
-        cmake_language(EVAL CODE "
-            cmake_language(DEFER DIRECTORY [==[${CMAKE_SOURCE_DIR}]==]
-                CALL tc_shared_build_guard_targets [==[${CMAKE_SOURCE_DIR}]==])")
+    # MSVC RelWithDebInfo should inline like Release while keeping symbols.
+    # Set this in the app scope before forwarding to core.
+    if(MSVC)
+        foreach(_tc_lang C CXX)
+            string(REPLACE "/Ob1" "/Ob2" CMAKE_${_tc_lang}_FLAGS_RELWITHDEBINFO
+                "${CMAKE_${_tc_lang}_FLAGS_RELWITHDEBINFO}")
+        endforeach()
     endif()
 
+    # Set flags in the app scope before forwarding to core.
+    include("${TRUSSC_DIR}/cmake/tc_msvc_debug_info.cmake")
+
+    # Default to C++20
+    if(NOT DEFINED CMAKE_CXX_STANDARD)
+        set(CMAKE_CXX_STANDARD 20)
+    endif()
+    if(NOT DEFINED CMAKE_CXX_STANDARD_REQUIRED)
+        set(CMAKE_CXX_STANDARD_REQUIRED ON)
+    endif()
+
+    # Independent shared core; capture before the hot-reload block.
     if(NOT TARGET TrussC)
-        add_subdirectory(${TRUSSC_DIR} ${_TC_BUILD_DIR})
+        include("${TRUSSC_DIR}/cmake/tc_core_setup.cmake")
     endif()
 
     # Source files (auto-collect from src/ recursively if not specified)
@@ -330,6 +294,7 @@ endif()
 
         # Guest: shared library with user code
         add_library(guest SHARED ${_TC_GUEST_SOURCES})
+        add_dependencies(guest tc_core_ready)
         target_include_directories(guest PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}/src"
         )
@@ -358,13 +323,10 @@ endif()
         if(_TC_PUB_LINK_DIRS)
             target_link_directories(guest PRIVATE ${_TC_PUB_LINK_DIRS})
         endif()
-        # Windows: embed debug info into the .obj (/Z7), don't generate a PDB.
-        # If the debugger locks guest.pdb, the rebuild on hot reload fails.
-        # Replace CMake's default /Zi with /Z7 to avoid a D9025 warning.
+        # Windows: all targets embed debug info in Debug/RelWithDebInfo.
+        # Keep guest debug info in other configurations too, and preserve its
+        # link-time PDB settings for hot reload.
         if(MSVC)
-            foreach(_cfg DEBUG RELWITHDEBINFO)
-                string(REGEX REPLACE "/Z[iI]" "/Z7" CMAKE_CXX_FLAGS_${_cfg} "${CMAKE_CXX_FLAGS_${_cfg}}")
-            endforeach()
             target_compile_options(guest PRIVATE /Z7)
             set_target_properties(guest PROPERTIES LINK_FLAGS "/DEBUG /PDBALTPATH:none")
         endif()
@@ -388,7 +350,8 @@ endif()
         # short-circuits and ImGui::CreateContext() never runs — the next
         # ImGui::GetIO() then dereferences a NULL GImGui and crashes.
         # macOS/Windows use different binding rules and aren't affected.
-        if(NOT APPLE AND NOT WIN32)
+        # Clang does not emit STB_GNU_UNIQUE by default.
+        if(NOT APPLE AND NOT WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
             target_compile_options(guest PRIVATE -fno-gnu-unique)
         endif()
         # Guest: resolve TrussC symbols at runtime from the Host process.
@@ -445,7 +408,7 @@ endif()
             # WINDOWS_EXPORT_ALL_SYMBOLS does not scan symbols in a static lib, so
             # extract the symbols from TrussC.lib with dumpbin and generate a .def file.
             set(_TC_DEF_SCRIPT "${CMAKE_BINARY_DIR}/_tc_gen_exports.cmake")
-            set(_TC_DEF_FILE "${CMAKE_BINARY_DIR}/trussc_exports.def")
+            set(_TC_DEF_FILE "${CMAKE_BINARY_DIR}/trussc_exports_$<CONFIG>.def")
             file(WRITE "${_TC_DEF_SCRIPT}"
 "# Extract all exported symbols from TrussC.lib and generate the .def
 set(LIB_FILE \"\${LIB_FILE}\")
@@ -454,10 +417,15 @@ set(DUMPBIN \"\${DUMPBIN}\")
 
 execute_process(
     COMMAND \${DUMPBIN} /LINKERMEMBER:1 \${LIB_FILE}
+    RESULT_VARIABLE DUMP_RC
     OUTPUT_VARIABLE DUMP_OUT
     ERROR_QUIET
     OUTPUT_STRIP_TRAILING_WHITESPACE
 )
+
+if(NOT DUMP_RC EQUAL 0)
+    message(FATAL_ERROR \"dumpbin failed: \${DUMP_RC}\")
+endif()
 
 # Extract symbol names from the public symbols section
 # A symbol line is \"  <hex offset> symbol-name\" at the start of a line.
@@ -529,7 +497,7 @@ message(\"  [HotReload] Generated \${DEF_FILE} with \${SYM_COUNT} symbols\")
                     -DDEF_FILE=${_TC_DEF_FILE}
                     -DDUMPBIN=${_TC_DUMPBIN}
                     -P "${_TC_DEF_SCRIPT}"
-                DEPENDS TrussC
+                DEPENDS tc_core_ready "$<TARGET_FILE:TrussC>"
                 COMMENT "[HotReload] Generating export definitions from TrussC.lib"
                 VERBATIM
             )
@@ -1036,9 +1004,28 @@ file(WRITE \"${_TC_HOST_IMPORT_DEF}\" \"NAME \\\"$<TARGET_FILE_NAME:${PROJECT_NA
                 message(STATUS "[${PROJECT_NAME}] Android res dir enabled (${_TC_RD})")
             endforeach()
 
+            # Data changes must also trigger packaging when no C++ source changed.
+            file(GLOB_RECURSE _TC_ANDROID_DATA FOLLOW_SYMLINKS CONFIGURE_DEPENDS LIST_DIRECTORIES false
+                "${CMAKE_CURRENT_SOURCE_DIR}/bin/data/*")
+            set_property(TARGET ${PROJECT_NAME} APPEND PROPERTY LINK_DEPENDS ${_TC_ANDROID_DATA})
+            # A changed file list (including deletion of the last file) forces a relink.
+            file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/android-data-files.txt"
+                CONTENT "${_TC_ANDROID_DATA}")
+            set_property(TARGET ${PROJECT_NAME} APPEND PROPERTY LINK_DEPENDS
+                "${CMAKE_CURRENT_BINARY_DIR}/android-data-files.txt"
+                "${_TC_HR_TRUSSC_DIR}/cmake/tc_android_assets.cmake")
+            set(_TC_ASSETS_DIR "${CMAKE_CURRENT_BINARY_DIR}/apk_assets")
             add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
                 ${_TC_PRE_CMDS}
+                COMMAND ${CMAKE_COMMAND}
+                    "-DDATA_DIR=${CMAKE_CURRENT_SOURCE_DIR}/bin/data"
+                    "-DASSETS_DIR=${_TC_ASSETS_DIR}"
+                    -P "${_TC_HR_TRUSSC_DIR}/cmake/tc_android_assets.cmake"
+                # Override aapt's default ignore rules; no staged name is .DS_Store.
                 COMMAND ${_TC_AAPT} package -f
+                    -A "${_TC_ASSETS_DIR}"
+                    --ignore-assets ".DS_Store"
+                    -0 png -0 jpg -0 jpeg -0 ogg -0 mp3 -0 wav -0 mp4 -0 ttf -0 otf
                     -M "${_TC_MANIFEST_OUT}"
                     -I "${_TC_ANDROID_JAR}"
                     ${_TC_AAPT_EXTRA_ARGS}

@@ -24,7 +24,9 @@ static void cover_animation() {
 
 static void cover_audioengine() {
     (void)getAudioAnalysisBuffer(af::val<float *>(), af::val<size_t>());
+    (void)getAudioAnalysisBuffer(af::val<std::span<float>>());
     (void)getMicAnalysisBuffer(af::val<float *>(), af::val<size_t>());
+    (void)getMicAnalysisBuffer(af::val<std::span<float>>());
     (void)getMicInput();
     (void)initAudio();
     (void)shutdownAudio();
@@ -502,6 +504,7 @@ static void cover_other() {
     (void)exitApp(af::val<int>());
     (void)getCommandLineArgs();
     (void)getResourceLoadConcurrency();
+    (void)getSystemAppearance();
     (void)getWindowTitle();
     (void)isWindowOccluded();
     (void)onScreenshotSave();
@@ -516,6 +519,9 @@ static void cover_other() {
     (void)setDrawWhileHidden(af::val<bool>());
     (void)setResourceLoadConcurrency(af::val<int>());
     (void)setUpdateWhileHidden(af::val<bool>());
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
+    (void)setWindowAppearance(af::val<Appearance>());
+#endif
 }
 
 static void cover_platform() {
@@ -974,6 +980,13 @@ struct Cover_App : af::Scope<App> {
     }
 };
 
+struct Cover_AppearanceEventArgs : af::Scope<AppearanceEventArgs> {
+    ~Cover_AppearanceEventArgs(); // Never instantiated.
+    static void run() {
+        (void)af::val<AppearanceEventArgs>().appearance;
+    }
+};
+
 struct Cover_AudioDeviceChangedArgs : af::Scope<AudioDeviceChangedArgs> {
     ~Cover_AudioDeviceChangedArgs(); // Never instantiated.
     static void run() {
@@ -1006,6 +1019,7 @@ struct Cover_AudioEngine : af::Scope<AudioEngine> {
         (void)af::val<AudioEngine>().audioOut;
         (void)af::val<AudioEngine>().close();
         (void)af::val<AudioEngine>().getAnalysisBuffer(af::val<float *>(), af::val<size_t>());
+        (void)af::val<AudioEngine>().getAnalysisBuffer(af::val<std::span<float>>());
         (void)af::val<const AudioEngine>().getBufferSize();
         (void)af::val<const AudioEngine>().getChannels();
         (void)af::val<AudioEngine>().getInstance();
@@ -1401,6 +1415,7 @@ struct Cover_CoreEvents : af::Scope<CoreEvents> {
         (void)af::val<CoreEvents>().filesDropped;
         (void)af::val<CoreEvents>().focusChanged;
         (void)af::val<CoreEvents>().hotReloadUnload;
+        (void)af::val<CoreEvents>().imeComposition;
         (void)af::val<CoreEvents>().keyPressed;
         (void)af::val<CoreEvents>().keyReleased;
         (void)af::val<CoreEvents>().mouseDragged;
@@ -1968,6 +1983,34 @@ struct Cover_Image : af::Scope<Image> {
     }
 };
 
+struct Cover_ImeCompositionEventArgs : af::Scope<ImeCompositionEventArgs> {
+    ~Cover_ImeCompositionEventArgs(); // Never instantiated.
+    static void run() {
+        (void)af::val<ImeCompositionEventArgs>().caret;
+        (void)af::val<ImeCompositionEventArgs>().consumed;
+        (void)af::val<ImeCompositionEventArgs>().segments;
+        (void)af::val<ImeCompositionEventArgs>().selection;
+        (void)af::val<ImeCompositionEventArgs>().text;
+    }
+};
+
+struct Cover_ImeCompositionEventArgs__Range : af::Scope<ImeCompositionEventArgs::Range> {
+    ~Cover_ImeCompositionEventArgs__Range(); // Never instantiated.
+    static void run() {
+        (void)af::val<ImeCompositionEventArgs::Range>().end;
+        (void)af::val<ImeCompositionEventArgs::Range>().start;
+    }
+};
+
+struct Cover_ImeCompositionEventArgs__Segment : af::Scope<ImeCompositionEventArgs::Segment> {
+    ~Cover_ImeCompositionEventArgs__Segment(); // Never instantiated.
+    static void run() {
+        (void)af::val<ImeCompositionEventArgs::Segment>().end;
+        (void)af::val<ImeCompositionEventArgs::Segment>().start;
+        (void)af::val<ImeCompositionEventArgs::Segment>().style;
+    }
+};
+
 struct Cover_InputEvent : af::Scope<InputEvent> {
     ~Cover_InputEvent(); // Never instantiated.
     static void run() {
@@ -2426,6 +2469,7 @@ struct Cover_MicInput : af::Scope<MicInput> {
         (void)MicInput();
         (void)af::val<MicInput>().close();
         (void)af::val<MicInput>().getBuffer(af::val<float *>(), af::val<size_t>());
+        (void)af::val<MicInput>().getBuffer(af::val<std::span<float>>());
         (void)af::val<const MicInput>().getDeviceName();
         (void)af::val<const MicInput>().getSampleRate();
         (void)af::val<const MicInput>().isConnected();
@@ -3288,6 +3332,7 @@ struct Cover_Runtime : af::Scope<Runtime> {
 struct Cover_RuntimeEvents : af::Scope<RuntimeEvents> {
     ~Cover_RuntimeEvents(); // Never instantiated.
     static void run() {
+        (void)af::val<RuntimeEvents>().appearanceChanged;
         (void)af::val<RuntimeEvents>().console;
         (void)af::val<RuntimeEvents>().deviceLost;
         (void)af::val<RuntimeEvents>().exitRequested;
@@ -3861,17 +3906,22 @@ struct Cover_SoundBuffer : af::Scope<SoundBuffer> {
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS)
         (void)af::val<SoundBuffer>().loadAacFromMemory(af::val<const void *>(), af::val<size_t>());
+        (void)af::val<SoundBuffer>().loadAacFromMemory(af::val<std::span<const uint8_t>>());
 #endif
         (void)af::val<SoundBuffer>().loadAsync(af::val<const fs::path>());
         (void)af::val<SoundBuffer>().loadFlac(af::val<const fs::path>());
         (void)af::val<SoundBuffer>().loadFlacFromMemory(af::val<const void *>(), af::val<size_t>());
+        (void)af::val<SoundBuffer>().loadFlacFromMemory(af::val<std::span<const uint8_t>>());
         (void)af::val<SoundBuffer>().loadMp3(af::val<const fs::path>());
         (void)af::val<SoundBuffer>().loadMp3FromMemory(af::val<const void *>(), af::val<size_t>());
+        (void)af::val<SoundBuffer>().loadMp3FromMemory(af::val<std::span<const uint8_t>>());
         (void)af::val<SoundBuffer>().loadOgg(af::val<const fs::path>());
         (void)af::val<SoundBuffer>().loadOggFromMemory(af::val<const void *>(), af::val<size_t>());
+        (void)af::val<SoundBuffer>().loadOggFromMemory(af::val<std::span<const uint8_t>>());
         (void)af::val<SoundBuffer>().loadPcmFromMemory(af::val<const void *>(), af::val<size_t>(), af::val<int>(), af::val<int>(), af::val<int>(), af::val<bool>());
         (void)af::val<SoundBuffer>().loadWav(af::val<const fs::path>());
         (void)af::val<SoundBuffer>().loadWavFromMemory(af::val<const void *>(), af::val<size_t>());
+        (void)af::val<SoundBuffer>().loadWavFromMemory(af::val<std::span<const uint8_t>>());
         (void)af::val<SoundBuffer>().mixFrom(af::val<const SoundBuffer>(), af::val<size_t>(), af::val<float>());
         (void)af::val<SoundBuffer>().numSamples;
         (void)af::val<SoundBuffer>().onLoad;
@@ -5227,6 +5277,7 @@ struct Cover_Window : af::Scope<Window> {
         (void)af::val<Window>().destroyApp();
         (void)af::val<Window>().events();
         (void)af::val<const Window>().getApp();
+        (void)af::val<const Window>().getAppearance();
         (void)af::val<const Window>().getFps();
         (void)af::val<const Window>().getHeight();
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
@@ -5241,10 +5292,16 @@ struct Cover_Window : af::Scope<Window> {
         (void)af::val<const Window>().isOccluded();
         (void)af::val<const Window>().isOpen();
         (void)af::val<const Window>().isVisible();
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
+        (void)af::val<Window>().setAppearance(af::val<Appearance>());
+#endif
         (void)af::val<Window>().setClearColor(af::val<const Color>());
         (void)af::val<Window>().setDrawWhileHidden(af::val<bool>());
         (void)af::val<Window>().setFps(af::val<float>());
         (void)af::val<Window>().setFullscreen(af::val<bool>());
+        (void)af::val<Window>().setImeCaretRect(af::val<Rect>());
+        (void)af::val<Window>().setImeEnabled(af::val<bool>());
+        (void)af::val<Window>().setImePresentation(af::val<ImePresentation>());
         (void)af::val<Window>().setIndependentFps(af::val<float>(), af::val<float>());
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
         (void)af::val<Window>().setPosition(af::val<int>(), af::val<int>());
@@ -5287,11 +5344,13 @@ struct Cover_WindowSettings : af::Scope<WindowSettings> {
         (void)af::val<WindowSettings>().setSize(af::val<int>(), af::val<int>());
         (void)af::val<WindowSettings>().setSwapInterval(af::val<int>());
         (void)af::val<WindowSettings>().setTitle(af::val<const std::string>());
+        (void)af::val<WindowSettings>().setTransparent(af::val<bool>());
         (void)af::val<WindowSettings>().setVisible(af::val<bool>());
         (void)af::val<WindowSettings>().setVulkanUploadSize(af::val<size_t>());
         (void)af::val<WindowSettings>().shaderPoolSize;
         (void)af::val<WindowSettings>().swapInterval;
         (void)af::val<WindowSettings>().title;
+        (void)af::val<WindowSettings>().transparent;
         (void)af::val<WindowSettings>().visible;
         (void)af::val<WindowSettings>().vulkanUploadSize;
         (void)af::val<WindowSettings>().width;
@@ -5429,6 +5488,7 @@ void af::coverGenerated() {
     af_generated::cover_window_input();
     af_generated::cover_window_system();
     af_generated::Cover_App::run();
+    af_generated::Cover_AppearanceEventArgs::run();
     af_generated::Cover_AudioDeviceChangedArgs::run();
     af_generated::Cover_AudioDeviceInfo::run();
     af_generated::Cover_AudioEngine::run();
@@ -5485,6 +5545,9 @@ void af::coverGenerated() {
     af_generated::Cover_IVec3::run();
     af_generated::Cover_IesProfile::run();
     af_generated::Cover_Image::run();
+    af_generated::Cover_ImeCompositionEventArgs::run();
+    af_generated::Cover_ImeCompositionEventArgs__Range::run();
+    af_generated::Cover_ImeCompositionEventArgs__Segment::run();
     af_generated::Cover_InputEvent::run();
     af_generated::Cover_InputModifiers::run();
     af_generated::Cover_JsonReadReflector::run();

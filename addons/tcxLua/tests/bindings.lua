@@ -25,6 +25,19 @@ local function checkPixels(p)
     assert(p:getWidth() == 2 and p:getHeight() == 2)
 end
 return {
+    {'Appearance cache and requested Window override', function()
+        local appearance = getSystemAppearance()
+        assert(appearance == Appearance.Light or appearance == Appearance.Dark)
+        local window = Window()
+        assert(window:getAppearance() == Appearance.Auto)
+        if type(Window.setAppearance) == 'function' then
+            for _, value in ipairs({Appearance.Dark, Appearance.Light, Appearance.Auto}) do
+                noValues(window:setAppearance(value))
+                assert(window:getAppearance() == value)
+            end
+        end
+        return true
+    end},
     {'Mat3/Mat4.set preserve fractions; tryInvert returns bool, Mat4', function()
         local a, b = Mat3(), Mat4()
         noValues(a:set(0, 1, 0.25))

@@ -9,6 +9,19 @@ C++20 + sokol で構築されており、シンプルに書けてクロスプラ
 
 ## AI アシスタント
 
+### AI に、動いているアプリを見てもらう・操作してもらう
+
+アプリを `trusscli run --mcp` で起動して、お使いの AI ツールをつなぎます。すると AI が、アプリを動かしたまま、スクリーンショットを撮ったり、クリックやキー入力をしたり、ノードツリーを見たり、tcxImGui の値を変えたりできます。AI が自分の書いたコードの結果を、自分で確かめられます。
+
+```bash
+TRUSSC_MCP_PORT=8080 trusscli run --mcp
+claude mcp add --transport http my-app http://127.0.0.1:8080/mcp
+```
+
+2 行目は Claude Code の場合です。Streamable HTTP に対応した MCP クライアントなら、同じアドレスでつなげます。AI ができることの一覧と、配布するアプリで安全に使う方法は [AI_AUTOMATION.md](guides/AI_AUTOMATION.md)（英語）を参照してください。
+
+### TrussC Assistant（Gemini）
+
 <p align="center">
   <a href="https://gemini.google.com/gem/16aq3ccVPl33j6xSMyE7MWXDjaZvauL0I">
     <img src="images/TrussC_assistant.png" width="400" alt="TrussC Assistant">
@@ -143,7 +156,7 @@ Linux の JPEG に stb フォールバックはありません。他の画像形
 
 ### Web ビルド (WebGPU)
 
-TrussC は **WebGPU**（WebGL ではない）によるブラウザデプロイをサポートしています。Web 向けにビルドするには:
+TrussC はブラウザ向けに、既定では **WebGPU** でビルドします。WebGL 2 のバックエンドも使えます（`TC_WEB_BACKEND=GLES3`。[BUILD_SYSTEM.md](guides/BUILD_SYSTEM.md)（英語）を参照）。Web 向けにビルドするには:
 
 1. プロジェクト生成/更新時に **Web Build** にチェック
 2. `build-web.command` (macOS) または `build-web.bat` (Windows) スクリプトが生成される
