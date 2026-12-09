@@ -429,6 +429,19 @@ struct TargetCameraScope {
     bool depthTestEnabled = false;
 };
 
+// A viewport owns its camera and clipping scopes until it is popped.
+struct TargetViewportScope {
+    uint64_t token;
+    ScissorRect viewport;
+    Vec2 logicalOrigin, logicalSize;
+    TargetCameraState camera;
+    std::vector<TargetCameraScope> cameraStack;
+    ScissorRect scissor;
+    std::vector<ScissorRect> scissorStack;
+    ImmediateSelection selectedPipeline;
+    bool automaticViewport, automaticScreenProjection, depthTestEnabled, explicitViewport;
+};
+
 uint64_t nextTargetOwnerId();
 struct WindowContext;
 enum class TargetPassKind { Swapchain, PublicFbo, Fixed, Transfer };
@@ -486,6 +499,35 @@ struct RenderTarget {
     Mat4 currentMatrix = Mat4::identity();
     std::vector<Mat4> matrixStack;
     ScissorRect viewport = {0, 0, 0, 0, false};
+    // Explicit scopes keep source units: pixel round-trips can turn 15 into
+    // 14 at scales such as 1.2. Automatic full-target extents still follow DPI.
+    Vec2 viewportLogicalOrigin, viewportLogicalSize;
+    bool explicitViewport = false;
+    std::vector<TargetViewportScope> viewportStack;
+    uint64_t nextViewportToken = 1;
+    void restoreViewport() {
+        auto saved = std::move(viewportStack.back());
+        viewportStack.pop_back();
+        viewport = saved.viewport;
+        viewportLogicalOrigin = saved.logicalOrigin;
+        viewportLogicalSize = saved.logicalSize;
+        explicitViewport = saved.explicitViewport;
+        camera = std::move(saved.camera);
+        cameraStack = std::move(saved.cameraStack);
+        currentScissor = saved.scissor;
+        scissorStack = std::move(saved.scissorStack);
+        selectedPipeline = saved.selectedPipeline;
+        automaticViewport = saved.automaticViewport;
+        automaticScreenProjection = saved.automaticScreenProjection;
+        depthTestEnabled = saved.depthTestEnabled;
+    }
+    void discardViewports(bool perFrame = false) {
+        if (viewportStack.empty()) return;
+        static OnceGate leaked{1.0};
+        if (!perFrame || leaked.isFirstTime())
+            logWarning("Viewport") << "discarded unmatched viewport pushes (leaked depth " << viewportStack.size() << ")";
+        while (!viewportStack.empty()) restoreViewport();
+    }
     // Only beginFrame opts into resize-following screen state. Application
     // camera/viewport choices opt out independently until the next frame.
     bool automaticScreenProjection = false;

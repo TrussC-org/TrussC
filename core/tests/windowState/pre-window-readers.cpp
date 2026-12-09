@@ -52,9 +52,9 @@ void readers(const char* phase) {
                 failed += getWindowHeight() != internal::framebufferToLogical(height,scale);
                 failed += getWindowSize() != Vec2(internal::framebufferToLogical(width,scale),internal::framebufferToLogical(height,scale));
                 failed += !same(getAspectRatio(),height > 0 ? float(width)/height : 0.f);
-                failed += getWidth() != drawingWidth;
-                failed += getHeight() != drawingHeight;
-                failed += getSize() != Vec2(drawingWidth,drawingHeight);
+                failed += getViewportWidth() != drawingWidth;
+                failed += getViewportHeight() != drawingHeight;
+                failed += getViewportSize() != Vec2(drawingWidth,drawingHeight);
                 failed += internal::targetPixelScale() != drawingScale;
                 failed += internal::targetLogicalSize() != Vec2(1001/drawingScale,667/drawingScale);
                 failed += internal::framebufferToLogical(width,getDpiScale()) != int(width/(publicDpi > 0 ? publicDpi : 1.f));
