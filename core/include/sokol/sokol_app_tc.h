@@ -1522,6 +1522,7 @@ typedef enum sapp_event_type {
     SAPP_EVENTTYPE_TC_DEVICE_LOST,      // TrussC: shared D3D11 device lost (once per run)
     SAPP_EVENTTYPE_TC_REDRAW_REQUESTED, // TrussC: native content invalidation
     SAPP_EVENTTYPE_TC_RESIZE_REDRAW_REQUESTED, // TrussC: native resize needs a follow-up present
+    SAPP_EVENTTYPE_TC_IME_COMPOSITION,  // [TrussC] synchronous, per-window marked-text snapshot
     _SAPP_EVENTTYPE_NUM,
     _SAPP_EVENTTYPE_FORCE_U32 = 0x7FFFFFFF
 } sapp_event_type;
@@ -1749,6 +1750,7 @@ typedef struct sapp_event {
     int framebuffer_width;              // = window_width * dpi_scale
     int framebuffer_height;             // = window_height * dpi_scale
     uint32_t device_lost_reason;       // [TrussC] GetDeviceRemovedReason HRESULT bits, TC_DEVICE_LOST only
+    const void* _tc_ime_composition;    // [TrussC] private snapshot, valid only during delivery
 } sapp_event;
 
 /*
@@ -2478,6 +2480,10 @@ typedef struct sapp_tc_window_metadata {
 } sapp_tc_window_metadata;
 SOKOL_APP_API_DECL bool sapp_tc_window_close_recorded(sapp_tc_window win);
 SOKOL_APP_API_DECL bool sapp_tc_window_read_metadata(sapp_tc_window win, sapp_tc_window_metadata* out);
+#if defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
+// [TrussC] Private observation query; never updates drawing dimensions or metadata.
+SOKOL_APP_API_DECL bool sapp_tc_window_x11_read_client_size(sapp_tc_window win, int* width, int* height);
+#endif
 SOKOL_APP_API_DECL sapp_tc_window sapp_tc_create_window(const sapp_tc_window_desc* desc);
 SOKOL_APP_API_DECL void sapp_tc_destroy_window(sapp_tc_window win);
 /* ask for the window to be closed, like a click on its close button: sets a
@@ -2493,6 +2499,10 @@ SOKOL_APP_API_DECL int sapp_window_height(sapp_tc_window win);
 SOKOL_APP_API_DECL int sapp_tc_window_framebuffer_width(sapp_tc_window win);   /* pixels */
 SOKOL_APP_API_DECL int sapp_tc_window_framebuffer_height(sapp_tc_window win);
 SOKOL_APP_API_DECL float sapp_tc_window_dpi_scale(sapp_tc_window win);         /* fb / logical, ONE source */
+// [TrussC] Host-only per-window IME boundary; inert outside Windows for now.
+SOKOL_APP_API_DECL void sapp_tc_window_set_ime(sapp_tc_window win, bool enabled, bool inline_preedit,
+    bool has_caret, float x, float y, float width, float height, bool pixel_perfect);
+SOKOL_APP_API_DECL void sapp_tc_window_cancel_ime(sapp_tc_window win);
 SOKOL_APP_API_DECL int sapp_window_sample_count(sapp_tc_window win);
 /* Native visibility flags used by drawable admission. Secondary gated
    callbacks consult TrussC's update policy without acquiring a drawable:
@@ -7502,6 +7512,7 @@ uint32_t sapp_tc_window_gl_framebuffer(sapp_tc_window win) { _SOKOL_UNUSED(win);
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <imm.h>
 #include <windowsx.h>   /* GET_X_LPARAM / GET_Y_LPARAM */
 #include <shellapi.h>   /* DragAcceptFiles / DragQueryFileW */
 #if defined(SOKOL_VULKAN)
@@ -7518,6 +7529,7 @@ uint32_t sapp_tc_window_gl_framebuffer(sapp_tc_window win) { _SOKOL_UNUSED(win);
 #if defined(_MSC_VER)
 #pragma comment (lib, "kernel32")
 #pragma comment (lib, "user32")
+#pragma comment (lib, "imm32")
 #pragma comment (lib, "shell32")
 #pragma comment (lib, "gdi32")
 #pragma comment (lib, "dxgi")
@@ -7568,6 +7580,11 @@ typedef struct _sapp_tc_window_t : _sapp_tc_native_window_t {
     float mouse_dx, mouse_dy;
     uint8_t capture_mask;       /* SetCapture refcount by button bit */
     WCHAR surrogate;            /* WM_CHAR high-surrogate accumulator */
+    bool ime_disabled, ime_inline, ime_has_caret, ime_pixel_perfect, ime_active;
+    bool ime_context_active;
+    LPARAM ime_context_flags;   /* original activation options, including candidate UI */
+    float ime_x, ime_y, ime_width, ime_height;
+    HIMC ime_saved_context;     /* borrowed association; never owned/destroyed here */
     bool from_modal;           /* source shim data, never a window role */
     bool cancel_tick;          /* client aborted init before its first frame */
     bool resize_pending;       /* sampled extent awaits admitted drawable resizing */
@@ -8382,6 +8399,8 @@ static void _sapp_tc_win32_char_event(_sapp_tc_window_t* w, uint32_t c, bool rep
     _sapp_tc_send(w, &e);
 }
 
+#include "util/sokol_win32_ime.h"
+
 static _sapp_tc_event_result _sapp_tc_win32_app_event(_sapp_tc_window_t* w, sapp_event_type type) {
     sapp_event e;
     memset(&e, 0, sizeof(e));
@@ -8790,12 +8809,34 @@ static LRESULT _sapp_tc_wndproc_impl(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
                 _sapp_tc_win32_app_event(w, now_hidden ? SAPP_EVENTTYPE_SUSPENDED : SAPP_EVENTTYPE_RESUMED);
             break;
         }
+        case WM_IME_STARTCOMPOSITION:
+        case WM_IME_COMPOSITION:
+        case WM_IME_ENDCOMPOSITION:
+        case WM_IME_SETCONTEXT: {
+            const bool inline_composition = w->ime_inline &&
+                (msg == WM_IME_STARTCOMPOSITION || msg == WM_IME_COMPOSITION);
+            _sapp_tc_win32_ime_message(w, msg, wParam, lParam);
+            // The TSF-based Microsoft IME can ignore the SETCONTEXT UI mask.
+            // Inline owns preedit and results; the default procedure would
+            // show its composition window and generate committed WM_IME_CHARs.
+            if (inline_composition) return 0;
+            return DefWindowProcW(hwnd, msg, wParam, lParam);
+        }
+        case WM_IME_CHAR:
+            if (w->ime_inline) return 0; // result already delivered by Inline
+            break;
         case WM_SETFOCUS:
+            _sapp_tc_win32_ime_position(w);
             _sapp_tc_win32_app_event(w, SAPP_EVENTTYPE_FOCUSED);
             break;
-        case WM_KILLFOCUS:
-            _sapp_tc_win32_app_event(w, SAPP_EVENTTYPE_UNFOCUSED);
+        case WM_KILLFOCUS: {
+            const sapp_tc_window handle{w->win_id};
+            // Let Windows finish/commit naturally. Calling IMM here can
+            // reactivate the losing window and consume the activating click.
+            _sapp_tc_win32_ime_clear(w);
+            if ((w = _sapp_tc_lookup(handle))) _sapp_tc_win32_app_event(w, SAPP_EVENTTYPE_UNFOCUSED);
             break;
+        }
         case WM_SETCURSOR:
             if (LOWORD(lParam) == HTCLIENT) {
                 _sapp_tc_win32_apply_cursor(_sapp_tc.app.current_cursor,
@@ -8811,6 +8852,7 @@ static LRESULT _sapp_tc_wndproc_impl(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
                          r->right - r->left, r->bottom - r->top,
                          SWP_NOZORDER | SWP_NOACTIVATE);
             _sapp_tc_win32_update_refresh(w);
+            _sapp_tc_win32_ime_position(w);
             break;
         }
         case WM_LBUTTONDOWN:
@@ -8878,6 +8920,14 @@ static LRESULT _sapp_tc_wndproc_impl(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
             break;
         case WM_KEYDOWN:
         case WM_SYSKEYDOWN:
+            /* Keys the IME consumes while composing arrive as VK_PROCESSKEY
+               with the real scancode. They belong to the composition, not the
+               app: reporting the commit Enter as Enter made text fields close
+               before the committed WM_CHARs arrived. Skip them (DefWindowProc
+               below still sees the message), as GLFW and SDL do. */
+            if (wParam == VK_PROCESSKEY) {
+                break;
+            }
             /* 9-bit scancode incl. the extended bit (distinguishes L/R
                Ctrl/Alt and keypad Enter); SYS variants fall through to
                DefWindowProc below so Alt+F4 etc. keep working */
@@ -9050,6 +9100,12 @@ static bool _sapp_tc_win32_create_native_window(_sapp_tc_window_t* w, const wcha
 static void _sapp_tc_win32_unwind(_sapp_tc_window_t* w) {
     if (!w) return;
     w->ready = false;
+    const bool ime_was_active = w->ime_active;
+    w->ime_active = false;
+    if (w->hwnd && (ime_was_active || GetFocus() == w->hwnd)) {
+        _sapp_tc_imm_context context(w->hwnd);
+        if (context.value) ImmNotifyIME(context.value, NI_COMPOSITIONSTR, CPS_CANCEL, 0);
+    }
     for (int i = 0; i < _SAPP_TC_MAX_WINDOWS; ++i)
         if (_sapp_tc.windows[i] == w) _sapp_tc.windows[i] = 0;
     if (_sapp_tc.app.main == w) { _sapp_tc.app.main = 0; _sapp_tc.app.desc.window_title = 0; }
@@ -18710,6 +18766,25 @@ extern "C" sapp_tc_gl_state sapp_tc_gl_save(void) { return {}; }
 extern "C" void sapp_tc_gl_restore(sapp_tc_gl_state) {}
 #endif
 
+// [TrussC] Unsupported platforms keep the common Window configuration only.
+extern "C" void sapp_tc_window_set_ime(sapp_tc_window win, bool enabled, bool inline_preedit,
+    bool has_caret, float x, float y, float width, float height, bool pixel_perfect) {
+#if defined(_WIN32)
+    if (auto* w = _sapp_tc_lookup(win))
+        _sapp_tc_win32_ime_configure(w, enabled, inline_preedit, has_caret, x, y, width, height, pixel_perfect);
+#else
+    (void)win; (void)enabled; (void)inline_preedit; (void)has_caret;
+    (void)x; (void)y; (void)width; (void)height; (void)pixel_perfect;
+#endif
+}
+extern "C" void sapp_tc_window_cancel_ime(sapp_tc_window win) {
+#if defined(_WIN32)
+    if (auto* w = _sapp_tc_lookup(win)) _sapp_tc_win32_ime_cancel(w);
+#else
+    (void)win;
+#endif
+}
+
 // Decoration requests made in fullscreen change only the windowed restore state.
 extern "C" void sapp_tc_window_set_decorated(sapp_tc_window win, bool decorated) {
 #if defined(_WIN32)
@@ -18853,6 +18928,19 @@ extern "C" bool sapp_tc_window_close_recorded(sapp_tc_window win) {
     return false;
 #endif
 }
+
+#if defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
+// [TrussC] One native query for an observed window-control reply, without a tick.
+extern "C" bool sapp_tc_window_x11_read_client_size(sapp_tc_window win, int* width, int* height) {
+    const auto* w = _sapp_tc_lookup(win);
+    if (!w || !width || !height) return false;
+    XWindowAttributes attributes{};
+    if (!XGetWindowAttributes(_sapp_tc.display, w->xwin, &attributes) ||
+        attributes.width <= 0 || attributes.height <= 0) return false;
+    *width = attributes.width; *height = attributes.height;
+    return true;
+}
+#endif
 
 extern "C" bool sapp_tc_window_read_metadata(sapp_tc_window win, sapp_tc_window_metadata* out) {
     if (!out) return false;

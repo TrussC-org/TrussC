@@ -54215,7 +54215,16 @@ public:
 
 One call costs about 3–7 ms on desktop GPUs and about 15 ms on a Raspberry Pi at 720p, mostly waiting for the GPU, so reading less doesn't make it much cheaper; prefer calling on demand rather than every frame.
 
-On macOS, iOS and Windows, the main window uses RGB10A2, so its stored alpha has four levels (0, 85, 170, 255) and readback returns those values. On-screen appearance is unaffected: the view is opaque and rendering does not use destination alpha for color. For exact alpha, draw into an Fbo and use `Fbo::readPixels()` or `Fbo::save()`. Linux GLCORE windows and secondary desktop windows store 8-bit alpha; Linux EGL may omit the alpha channel.
+Native opaque windows return alpha 255 everywhere, with RGB matching the screen. Transparent macOS windows (`WindowSettings::setTransparent(true)`) return straight RGBA: RGB is un-premultiplied with rounding, and alpha 0 becomes `(0, 0, 0, 0)`. This applies to `grabScreen()`, screenshot files and MCP screenshots; Fbo readback is unchanged.
+
+```cpp
+// tcApp.cpp
+void tcApp::keyPressed(int key) {
+    if (key == 'S') {
+        saveScreenshot("frame.png");
+    }
+}
+```
 
 - Vulkan beta in v0.9 does not support this readback path; it intentionally fails with a warning. For capture work, clear the Vulkan override and rebuild with the platform's default backend (there is no runtime backend switch):
 
@@ -54258,7 +54267,16 @@ public:
 
 1回の呼び出しはデスクトップ GPU で約3〜7 ms、Raspberry Pi の720pで約15 msかかる。大半は GPU の待機時間なので、読み出し量を減らしてもあまり安くならない。毎フレームではなく、必要なときだけ呼ぶ。
 
-macOS・iOS・Windows のメインウィンドウは RGB10A2 を使うため、保存されるアルファ値は4段階（0, 85, 170, 255）で、読み戻しもこの値になります。ビューは不透明で、描画先のアルファ値を色の計算に使わないため、画面の見た目には影響しません。正確なアルファ値が必要な場合は Fbo に描画し、`Fbo::readPixels()` または `Fbo::save()` を使います。Linux GLCORE のウィンドウとデスクトップの副ウィンドウは8-bit アルファを保存しますが、Linux EGL ではアルファチャンネルがない場合があります。
+ネイティブの不透明ウィンドウでは、全ピクセルのアルファは255で、RGBは画面と一致します。macOSの透明ウィンドウ（`WindowSettings::setTransparent(true)`）ではストレートRGBAを返します。RGBは丸め付きでアンプリマルチプライし、アルファ0は `(0, 0, 0, 0)` になります。`grabScreen()`、スクリーンショットファイル、MCPのスクリーンショットに適用し、Fboの読み戻しは変更しません。
+
+```cpp
+// tcApp.cpp
+void tcApp::keyPressed(int key) {
+    if (key == 'S') {
+        saveScreenshot("frame.png");
+    }
+}
+```
 
 - v0.9 の Vulkan ベータ版はこの読み戻し経路に対応しておらず、警告を出して意図的に失敗します。キャプチャには Vulkan の指定を外し、プラットフォーム標準のバックエンドで再ビルドしてください（実行時にバックエンドを切り替える API はありません）。
 
@@ -54301,7 +54319,16 @@ public:
 
 호출 한 번은 데스크톱 GPU에서 약 3–7 ms, Raspberry Pi의 720p에서 약 15 ms가 든다. 대부분 GPU를 기다리는 시간이므로 읽는 양을 줄여도 비용이 크게 줄지 않는다. 매 프레임보다 필요할 때만 호출하는 편이 좋다.
 
-macOS, iOS, Windows의 메인 윈도우는 RGB10A2를 사용하므로 저장되는 알파 값은 4단계(0, 85, 170, 255)이며 읽어올 때도 이 값을 반환합니다. 뷰가 불투명하고 색 계산에 대상 알파를 사용하지 않으므로 화면의 모습에는 영향이 없습니다. 정확한 알파 값이 필요하면 Fbo에 그린 뒤 `Fbo::readPixels()` 또는 `Fbo::save()`를 사용합니다. Linux GLCORE 윈도우와 데스크톱의 보조 윈도우는 8-bit 알파를 저장하지만 Linux EGL에서는 알파 채널이 없을 수 있습니다.
+네이티브 불투명 윈도우에서는 모든 픽셀의 알파가 255이며 RGB는 화면과 일치합니다. macOS 투명 윈도우(`WindowSettings::setTransparent(true)`)에서는 스트레이트 RGBA를 반환합니다. RGB는 반올림하여 언프리멀티플라이하며 알파 0은 `(0, 0, 0, 0)`이 됩니다. `grabScreen()`, 스크린샷 파일, MCP 스크린샷에 적용하며 Fbo 읽기는 변경하지 않습니다.
+
+```cpp
+// tcApp.cpp
+void tcApp::keyPressed(int key) {
+    if (key == 'S') {
+        saveScreenshot("frame.png");
+    }
+}
+```
 
 - v0.9의 Vulkan 베타는 이 읽기 경로를 지원하지 않으며 경고와 함께 의도적으로 실패합니다. 캡처 작업에는 Vulkan 지정을 해제하고 플랫폼 기본 백엔드로 다시 빌드합니다(실행 중 백엔드를 전환하는 API는 없습니다).
 
@@ -57627,7 +57654,16 @@ details.en = '''
 - Native capture and encoding run later during frame processing; the checked write uses a temporary file and replacement, and a write failure logs one Error.
 - In App code it uses the App's own window; elsewhere it needs exactly one open window, and otherwise logs an error and does nothing (see `events`).
 
-For window readback alpha precision and the Fbo alternative for exact alpha, see `grabScreen`.
+Native opaque windows return alpha 255 everywhere, with RGB matching the screen. Transparent macOS windows (`WindowSettings::setTransparent(true)`) return straight RGBA: RGB is un-premultiplied with rounding, and alpha 0 becomes `(0, 0, 0, 0)`. This applies to `grabScreen()`, screenshot files and MCP screenshots; Fbo readback is unchanged.
+
+```cpp
+// tcApp.cpp
+void tcApp::keyPressed(int key) {
+    if (key == 'S') {
+        saveScreenshot("frame.png");
+    }
+}
+```
 
 - Vulkan beta in v0.9 does not support this readback path; it intentionally fails with a warning. For capture work, clear the Vulkan override and rebuild with the platform's default backend (there is no runtime backend switch):
 
@@ -57650,7 +57686,16 @@ details.ja = '''
 - ネイティブ環境のキャプチャとエンコードは、その後のフレーム処理中に実行します。書き込み結果を確認しながら一時ファイルから置き換え、書き込みの失敗は Error を 1 件記録します。
 - App のコードではその App のウィンドウが対象です。それ以外の場所では、開いているウィンドウがちょうど 1 つのときだけ動き、そうでなければエラーを記録して何もしません（`events` を参照）。
 
-ウィンドウの読み戻しのアルファ精度と、正確なアルファ値に Fbo を使う方法は `grabScreen` を参照してください。
+ネイティブの不透明ウィンドウでは、全ピクセルのアルファは255で、RGBは画面と一致します。macOSの透明ウィンドウ（`WindowSettings::setTransparent(true)`）ではストレートRGBAを返します。RGBは丸め付きでアンプリマルチプライし、アルファ0は `(0, 0, 0, 0)` になります。`grabScreen()`、スクリーンショットファイル、MCPのスクリーンショットに適用し、Fboの読み戻しは変更しません。
+
+```cpp
+// tcApp.cpp
+void tcApp::keyPressed(int key) {
+    if (key == 'S') {
+        saveScreenshot("frame.png");
+    }
+}
+```
 
 - v0.9 の Vulkan ベータ版はこの読み戻し経路に対応しておらず、警告を出して意図的に失敗します。キャプチャには Vulkan の指定を外し、プラットフォーム標準のバックエンドで再ビルドしてください（実行時にバックエンドを切り替える API はありません）。
 
@@ -57673,7 +57718,16 @@ details.ko = '''
 - 네이티브 환경의 캡처와 인코딩은 이후 프레임 처리 중 실행합니다. 쓰기 결과를 확인하며 임시 파일에서 교체하고 쓰기에 실패하면 Error 한 건을 기록합니다.
 - App 코드에서는 그 App의 창이 대상입니다. 그 밖의 곳에서는 열린 창이 정확히 하나일 때만 동작하며, 그렇지 않으면 오류를 기록하고 아무 동작도 하지 않습니다(`events` 참조).
 
-윈도우 읽기의 알파 정밀도와 정확한 알파 값을 위해 Fbo를 사용하는 방법은 `grabScreen`을 참조합니다.
+네이티브 불투명 윈도우에서는 모든 픽셀의 알파가 255이며 RGB는 화면과 일치합니다. macOS 투명 윈도우(`WindowSettings::setTransparent(true)`)에서는 스트레이트 RGBA를 반환합니다. RGB는 반올림하여 언프리멀티플라이하며 알파 0은 `(0, 0, 0, 0)`이 됩니다. `grabScreen()`, 스크린샷 파일, MCP 스크린샷에 적용하며 Fbo 읽기는 변경하지 않습니다.
+
+```cpp
+// tcApp.cpp
+void tcApp::keyPressed(int key) {
+    if (key == 'S') {
+        saveScreenshot("frame.png");
+    }
+}
+```
 
 - v0.9의 Vulkan 베타는 이 읽기 경로를 지원하지 않으며 경고와 함께 의도적으로 실패합니다. 캡처 작업에는 Vulkan 지정을 해제하고 플랫폼 기본 백엔드로 다시 빌드합니다(실행 중 백엔드를 전환하는 API는 없습니다).
 
@@ -74481,7 +74535,7 @@ description.en = "One typed Unicode scalar, with repeat, modifier, and injection
 description.ja = "入力された Unicode スカラー 1 文字とリピート・修飾キー・注入情報です。"
 description.ko = "입력된 Unicode 스칼라 하나와 반복, 수식 키, 주입 정보입니다."
 details.en = '''
-Text input is separate from key presses and clipboard paste. Device characters have injected=false and an empty sourceTag. One event carries one codepoint; there is no IME composition API. Read it in tcApp:
+Text input is separate from key presses and clipboard paste. Device characters have injected=false and an empty sourceTag. One event carries one codepoint; marked text uses `CoreEvents::imeComposition` on Windows. Read it in tcApp:
 ```cpp
 void charInput(const CharEventArgs& e) override {
     logNotice() << e.codepoint;
@@ -74489,7 +74543,7 @@ void charInput(const CharEventArgs& e) override {
 ```
 '''
 details.ja = '''
-文字入力はキー押下やクリップボード貼り付けとは別です。デバイスからの文字は injected=false と空の sourceTag を持ちます。1 イベントは 1 codepoint です。IME 変換中の文字列を扱う API はありません。tcApp で受け取ります。
+文字入力はキー押下やクリップボード貼り付けとは別です。デバイスからの文字は injected=false と空の sourceTag を持ちます。1 イベントは 1 codepoint です。Windows の未確定文字は `CoreEvents::imeComposition` で受け取ります。tcApp で受け取ります。
 ```cpp
 void charInput(const CharEventArgs& e) override {
     logNotice() << e.codepoint;
@@ -74497,7 +74551,7 @@ void charInput(const CharEventArgs& e) override {
 ```
 '''
 details.ko = '''
-문자 입력은 키 누름 및 클립보드 붙여넣기와 별개입니다. 장치 문자는 injected=false와 빈 sourceTag를 가집니다. 이벤트 하나는 codepoint 하나를 전달하며 IME 조합 API는 없습니다. tcApp에서 받습니다.
+문자 입력은 키 누름 및 클립보드 붙여넣기와 별개입니다. 장치 문자는 injected=false와 빈 sourceTag를 가집니다. 이벤트 하나는 codepoint 하나를 전달하며 Windows의 미확정 문자는 `CoreEvents::imeComposition`으로 받습니다. tcApp에서 받습니다.
 ```cpp
 void charInput(const CharEventArgs& e) override {
     logNotice() << e.codepoint;
@@ -75877,3 +75931,430 @@ class tcApp : public App {
     }
 };
 '''
+
+["Window::setImeEnabled"]
+description.en = "Enables IME for this window; enabled by default."
+description.ja = "このウィンドウの IME を有効にする。既定は有効。"
+description.ko = "이 창의 IME를 켠다. 기본값은 켜짐."
+details.en = '''
+- IME is enabled by default. Each window keeps its own configuration; enabling retains the selected input source/mode. Disable and close cancel marked text; focus loss lets the OS commit it to this window through `charInput`. On Windows with System presentation, clicking another window of the same app while composing commits the marked text to the original window and does not move focus on that first click, the same as standard OS text fields; with Inline presentation the first click moves focus. Ordinary character input remains available while IME is disabled. Call on the main thread.
+- While IME is on, keys consumed by the IME do not reliably reach `keyPressed`. For an app driven by keyboard shortcuts, disable IME:
+```cpp
+void tcApp::setup() { getWindow()->setImeEnabled(false); }
+```
+
+| Platform | Native IME support |
+| --- | --- |
+| Windows | Composition snapshots, System/Inline, caret placement, off/on |
+| macOS | Next step; setters are stored only |
+| Linux X11 / Web | Not implemented; setters are stored only |
+| iOS / Android | Not implemented; setters are stored only |
+
+There is no core IME implementation yet on the platforms marked above, and no reconversion or surrounding-text replacement API. Native presentation hints can vary by IME; verify the requested presentation with the target IME.
+'''
+details.ja = '''
+- 既定は有効です。設定はウィンドウごとに独立し、有効にしても入力ソースやモードは変更しません。無効化とクローズでは未確定文字をキャンセルします。フォーカス喪失時は OS の動作に従って確定し、このウィンドウの `charInput` に届きます。Windows の System 表示では、変換中に同じアプリの別のウィンドウをクリックすると、未確定文字は元のウィンドウに確定され、その 1 回目のクリックではフォーカスは移りません（OS の標準の入力欄と同じです）。Inline 表示では 1 回目のクリックでフォーカスが移ります。無効化中も通常の文字入力は続きます。メインスレッドで呼んでください。
+- IME が有効な間、IME が消費したキーは `keyPressed` に届かないことがあります。ショートカット中心のアプリでは IME を無効にしてください。
+```cpp
+void tcApp::setup() { getWindow()->setImeEnabled(false); }
+```
+
+| プラットフォーム | ネイティブ IME 対応 |
+| --- | --- |
+| Windows | 合成スナップショット、System/Inline、キャレット位置、オン/オフ |
+| macOS | 次の段階。設定を保持するのみ |
+| Linux X11 / Web | 未実装。設定を保持するのみ |
+| iOS / Android | 未実装。設定を保持するのみ |
+
+上記で未実装とした環境には core IME 実装がなく、再変換や周辺テキスト置換の API もありません。表示指定の反映は IME によって異なるため、対象の IME で確認してください。
+'''
+details.ko = '''
+- 기본값은 켜짐입니다. 창마다 설정이 독립적이며 켜도 입력 소스나 모드는 바꾸지 않습니다. 끄거나 닫으면 미확정 문자를 취소합니다. 포커스를 잃으면 OS 동작에 따라 확정하여 이 창의 `charInput`으로 전달합니다. Windows의 System 표시에서는 조합 중에 같은 앱의 다른 창을 클릭하면 미확정 문자가 원래 창에 확정되고, 그 첫 번째 클릭에서는 포커스가 이동하지 않습니다(OS 표준 입력란과 같습니다). Inline 표시에서는 첫 번째 클릭에서 포커스가 이동합니다. 꺼진 동안에도 일반 문자 입력은 유지됩니다. 메인 스레드에서 호출하세요.
+- IME가 켜져 있으면 IME가 소비한 키가 `keyPressed`에 전달되지 않을 수 있습니다. 단축키 중심 앱에서는 IME를 끄세요.
+```cpp
+void tcApp::setup() { getWindow()->setImeEnabled(false); }
+```
+
+| 플랫폼 | 네이티브 IME 지원 |
+| --- | --- |
+| Windows | 조합 스냅샷, System/Inline, 커서 위치, 켜기/끄기 |
+| macOS | 다음 단계. 설정만 보관 |
+| Linux X11 / Web | 미구현. 설정만 보관 |
+| iOS / Android | 미구현. 설정만 보관 |
+
+위의 미구현 플랫폼에는 core IME 구현이 없으며 재변환이나 주변 텍스트 교체 API도 없습니다. 표시 힌트는 IME마다 다를 수 있으므로 대상 IME에서 확인하세요.
+'''
+snippet = '''
+// tcApp.cpp (emptyExample layout)
+#include "tcApp.h"
+void tcApp::setup() { getWindow()->setImeEnabled(true); }
+'''
+related = ["Window::setImePresentation", "Window::setImeCaretRect", "CoreEvents::imeComposition", "CoreEvents::charInput"]
+
+["Window::setImePresentation"]
+description.en = "Chooses OS or application drawing of marked text for this window."
+description.ja = "このウィンドウの未確定文字を OS とアプリのどちらが描くか指定する。"
+description.ko = "이 창의 미확정 문자를 OS 또는 앱이 그리도록 지정한다."
+details.en = '''
+- `System` is the default: the OS draws marked text and candidates. Do not draw marked text again in System mode. To draw it yourself, select Inline and listen to `imeComposition`:
+```cpp
+void tcApp::setup() { getWindow()->setImePresentation(ImePresentation::Inline); }
+```
+- `Inline` requests suppression of the OS composition window, while keeping the OS candidate UI. Hints depend on the IME; check the actual device. On other platforms the setting is stored only (see `setImeEnabled`).
+'''
+details.ja = '''
+- 既定の `System` では OS が未確定文字と候補を描きます。System で未確定文字を重ねて描かないでください。自分で描く場合は Inline を選び、`imeComposition` を購読してください。
+```cpp
+void tcApp::setup() { getWindow()->setImePresentation(ImePresentation::Inline); }
+```
+- `Inline` は OS の合成ウィンドウを非表示にする指定で、候補 UI は OS が表示します。IME によって反映が異なるため実機で確認してください。他の環境は設定保持のみです（`setImeEnabled` 参照）。
+'''
+details.ko = '''
+- 기본값 `System`에서는 OS가 미확정 문자와 후보를 그립니다. System에서 미확정 문자를 중복해서 그리지 마세요. 직접 그리려면 Inline을 선택하고 `imeComposition`을 구독하세요.
+```cpp
+void tcApp::setup() { getWindow()->setImePresentation(ImePresentation::Inline); }
+```
+- `Inline`은 OS 조합 창 숨김을 요청하며 후보 UI는 OS가 표시합니다. IME마다 다르므로 실제 기기에서 확인하세요. 다른 플랫폼은 설정만 보관합니다(`setImeEnabled` 참조).
+'''
+snippet = '''
+void tcApp::setup() {
+    getWindow()->setImePresentation(ImePresentation::System);
+}
+'''
+related = ["ImePresentation", "CoreEvents::imeComposition", "Window::setImeEnabled"]
+
+["Window::setImeCaretRect"]
+description.en = "Positions composition and candidates at this window’s caret line."
+description.ja = "このウィンドウのキャレット行に合成・候補ウィンドウを配置する。"
+description.ko = "이 창의 커서 줄에 조합 및 후보 창을 배치한다."
+details.en = '''
+- `Rect` uses App content coordinates, top-left origin: logical points, or framebuffer pixels in pixelPerfect mode. Core converts to client pixels at the window DPI. Candidates exclude this rectangle. A missing rectangle leaves OS defaults. Nonfinite or negative-size rectangles are ignored.
+- Update the rectangle whenever the caret or layout moves:
+```cpp
+void tcApp::update() {
+    getWindow()->setImeCaretRect(Rect(20, 30, 1, 20));
+}
+```
+- Each window keeps its own rectangle. Other platforms store it only; see `setImeEnabled` for the platform table.
+'''
+details.ja = '''
+- `Rect` は App の左上原点の座標です。通常は論理ポイント、pixelPerfect モードではフレームバッファのピクセルです。core がウィンドウの DPI でクライアントのピクセルに変換し、候補はこの矩形を避けます。未指定なら OS の既定位置です。非有限値や負のサイズは無視します。
+- キャレットやレイアウトが動いたら矩形を更新してください。
+```cpp
+void tcApp::update() {
+    getWindow()->setImeCaretRect(Rect(20, 30, 1, 20));
+}
+```
+- 矩形はウィンドウごとに独立します。他の環境は保持のみです。対応表は `setImeEnabled` を参照してください。
+'''
+details.ko = '''
+- `Rect`는 App의 왼쪽 위 원점 좌표입니다. 보통 논리 포인트이며 pixelPerfect 모드에서는 프레임버퍼 픽셀입니다. core가 창 DPI에 맞춰 클라이언트 픽셀로 변환하고 후보는 이 사각형을 피합니다. 지정하지 않으면 OS 기본 위치를 사용합니다. 유한하지 않은 값이나 음수 크기는 무시합니다.
+- 커서나 레이아웃이 이동하면 사각형을 갱신하세요.
+```cpp
+void tcApp::update() {
+    getWindow()->setImeCaretRect(Rect(20, 30, 1, 20));
+}
+```
+- 창마다 사각형이 독립적입니다. 다른 플랫폼은 보관만 합니다. 지원 표는 `setImeEnabled`를 참조하세요.
+'''
+snippet = '''
+void tcApp::update() {
+    getWindow()->setImeCaretRect(Rect(20, 30, 1, 20));
+}
+'''
+related = ["Window::setImeEnabled", "Window::setImePresentation"]
+
+["CoreEvents::imeComposition"]
+description.en = "Reports a full marked-text snapshot for this window."
+description.ja = "このウィンドウの未確定文字全体を通知する。"
+description.ko = "이 창의 미확정 문자 전체 스냅샷을 알린다."
+details.en = '''
+- Each event is the full uncommitted snapshot, even in System mode. `text` is UTF-32; `caret`, `selection.start/end`, and every segment `start/end` count Unicode scalars, with half-open ranges. They do not count bytes, UTF-16 units or grapheme clusters. `segments` may be empty; unknown styling is Unspecified. Without a target range, selection is empty at the caret.
+- An empty snapshot clears marked text on end, commit, focus loss, disable or close. Focus loss lets the OS commit to the losing window; disable and close cancel. Commit clears marked text before committed scalars arrive once through `charInput`. Do not insert marked text into the committed buffer. Keep it separately:
+```cpp
+compositionListener = getWindow()->events().imeComposition.listen(
+    [this](ImeCompositionEventArgs& e) { marked = e.text; });
+```
+- Keep the `EventListener` as an App member. Delivery uses this window’s normal listener lifetime, priority and `consumed` rules on the main thread. There is no App virtual callback for composition. Fonts and editing/layout remain the app’s responsibility.
+'''
+details.ja = '''
+- System でも未確定文字全体のスナップショットが届きます。`text` は UTF-32 です。`caret`、`selection.start/end`、各 segment の `start/end` は Unicode スカラー値単位の半開区間であり、バイト数、UTF-16 単位数、書記素数ではありません。`segments` は空でもよく、不明な装飾は Unspecified です。対象範囲がなければ選択はキャレット位置の空範囲です。
+- 終了、確定、フォーカス喪失、無効化、クローズで空のスナップショットになります。フォーカス喪失時は OS の動作に従って元のウィンドウに確定し、無効化とクローズではキャンセルします。確定時は先に合成を消去し、確定文字は `charInput` に一度だけ届きます。未確定文字を確定バッファに挿入せず、別に保持してください。
+```cpp
+compositionListener = getWindow()->events().imeComposition.listen(
+    [this](ImeCompositionEventArgs& e) { marked = e.text; });
+```
+- `EventListener` を App のメンバーに保持してください。メインスレッド上で、そのウィンドウの通常の寿命、優先度、`consumed` の規則に従います。合成用の App 仮想コールバックはありません。フォントや編集・レイアウトはアプリの担当です。
+'''
+details.ko = '''
+- System에서도 미확정 문자 전체 스냅샷을 받습니다. `text`는 UTF-32입니다. `caret`, `selection.start/end`, 각 segment의 `start/end`는 Unicode 스칼라 값 단위의 반개구간이며 바이트, UTF-16 단위, 자소 수가 아닙니다. `segments`는 비어 있을 수 있고 알 수 없는 스타일은 Unspecified입니다. 대상 범위가 없으면 선택은 커서 위치의 빈 범위입니다.
+- 종료, 확정, 포커스 상실, 끄기, 닫기에서 빈 스냅샷이 됩니다. 포커스를 잃으면 OS 동작에 따라 원래 창에 확정하고, 끄거나 닫으면 취소합니다. 확정 시 먼저 조합을 지우고 확정 문자는 `charInput`으로 한 번만 전달됩니다. 미확정 문자를 확정 버퍼에 넣지 말고 별도로 보관하세요.
+```cpp
+compositionListener = getWindow()->events().imeComposition.listen(
+    [this](ImeCompositionEventArgs& e) { marked = e.text; });
+```
+- `EventListener`를 App 멤버로 보관하세요. 메인 스레드에서 해당 창의 일반 수명, 우선순위, `consumed` 규칙을 따릅니다. 조합용 App 가상 콜백은 없습니다. 폰트, 편집 및 레이아웃은 앱의 책임입니다.
+'''
+snippet = '''
+// tcApp.h (inside class tcApp : public App)
+EventListener compositionListener;
+u32string marked;
+// tcApp.cpp
+void tcApp::setup() {
+    getWindow()->setImePresentation(ImePresentation::Inline);
+    getWindow()->setImeCaretRect(Rect(20, 30, 1, 20));
+    compositionListener = getWindow()->events().imeComposition.listen(
+        [this](ImeCompositionEventArgs& e) { marked = e.text; });
+}
+'''
+related = ["ImeCompositionEventArgs", "CoreEvents::charInput", "Window::setImePresentation"]
+
+["ImeCompositionEventArgs"]
+description.en = "A full marked-text snapshot with Unicode scalar offsets."
+description.ja = "Unicode スカラー値のオフセットを使う未確定文字全体のスナップショット。"
+description.ko = "Unicode 스칼라 오프셋을 사용하는 미확정 문자 전체 스냅샷."
+details.en = '''
+- `text`, `caret`, `selection` and `segments` describe one snapshot; `consumed` stops lower priority listeners. Segment styles are Unspecified, Input, Converted, Target or Error. See `CoreEvents::imeComposition` for lifetime, clearing and commit rules.
+'''
+details.ja = '''
+- `text`、`caret`、`selection`、`segments` が 1 回の状態を表し、`consumed` は後続リスナーへの伝播を止めます。segment の装飾は Unspecified、Input、Converted、Target、Error です。寿命、消去、確定の規則は `CoreEvents::imeComposition` を参照してください。
+'''
+details.ko = '''
+- `text`, `caret`, `selection`, `segments`는 한 번의 상태를 나타내고 `consumed`는 후속 리스너 전파를 멈춥니다. segment 스타일은 Unspecified, Input, Converted, Target, Error입니다. 수명, 지우기, 확정 규칙은 `CoreEvents::imeComposition`을 참조하세요.
+'''
+snippet = '''
+// tcApp.h (inside class tcApp : public App)
+EventListener compositionListener;
+u32string marked;
+// tcApp.cpp
+void tcApp::setup() {
+    getWindow()->setImePresentation(ImePresentation::Inline);
+    getWindow()->setImeCaretRect(Rect(20, 30, 1, 20));
+    compositionListener = getWindow()->events().imeComposition.listen(
+        [this](ImeCompositionEventArgs& e) { marked = e.text; });
+}
+'''
+related = ["CoreEvents::imeComposition"]
+
+["ImePresentation"]
+description.en = "System draws preedit with the OS; Inline requests app-drawn preedit."
+description.ja = "System は OS が未確定文字を描き、Inline はアプリ描画を指定する。"
+description.ko = "System은 OS가 미확정 문자를 그리고 Inline은 앱 그리기를 요청한다."
+details.en = '''
+Use with `Window::setImePresentation`; System is the default. Candidates remain OS-owned.
+'''
+details.ja = '''
+`Window::setImePresentation` に渡します。既定は System で、候補は OS が表示します。
+'''
+details.ko = '''
+`Window::setImePresentation`에 전달합니다. 기본값은 System이며 후보는 OS가 표시합니다.
+'''
+related = ["Window::setImePresentation"]
+
+["ImeCompositionEventArgs::text"]
+category = "events"
+description.en = "The full uncommitted UTF-32 text; empty clears composition."
+description.ja = "未確定の UTF-32 文字列全体。空なら合成を消去する。"
+description.ko = "미확정 UTF-32 문자열 전체. 비어 있으면 조합을 지운다."
+details.en = '''
+Use the full snapshot inside the composition listener; offsets refer to `text`, not committed text. See `ImeCompositionEventArgs`.
+'''
+details.ja = '''
+合成リスナー内でスナップショット全体を使ってください。位置は確定文字ではなく `text` 内の値です。`ImeCompositionEventArgs` を参照してください。
+'''
+details.ko = '''
+조합 리스너 안에서 전체 스냅샷을 사용하세요. 위치는 확정 문자가 아닌 `text` 안의 값입니다. `ImeCompositionEventArgs`를 참조하세요.
+'''
+related = ["ImeCompositionEventArgs", "CoreEvents::imeComposition"]
+
+["ImeCompositionEventArgs::caret"]
+category = "events"
+description.en = "Caret offset in Unicode scalars, between zero and text.size()."
+description.ja = "0 から text.size() までの Unicode スカラー値単位のキャレット位置。"
+description.ko = "0부터 text.size()까지 Unicode 스칼라 단위의 커서 위치."
+details.en = '''
+Use the full snapshot inside the composition listener; offsets refer to `text`, not committed text. See `ImeCompositionEventArgs`.
+'''
+details.ja = '''
+合成リスナー内でスナップショット全体を使ってください。位置は確定文字ではなく `text` 内の値です。`ImeCompositionEventArgs` を参照してください。
+'''
+details.ko = '''
+조합 리스너 안에서 전체 스냅샷을 사용하세요. 위치는 확정 문자가 아닌 `text` 안의 값입니다. `ImeCompositionEventArgs`를 참조하세요.
+'''
+related = ["ImeCompositionEventArgs", "CoreEvents::imeComposition"]
+
+["ImeCompositionEventArgs::selection"]
+category = "events"
+description.en = "Half-open target selection; otherwise an empty range at the caret."
+description.ja = "対象の半開選択範囲。対象がなければキャレット位置の空範囲。"
+description.ko = "대상의 반개 선택 범위. 대상이 없으면 커서 위치의 빈 범위."
+details.en = '''
+Use the full snapshot inside the composition listener; offsets refer to `text`, not committed text. See `ImeCompositionEventArgs`.
+'''
+details.ja = '''
+合成リスナー内でスナップショット全体を使ってください。位置は確定文字ではなく `text` 内の値です。`ImeCompositionEventArgs` を参照してください。
+'''
+details.ko = '''
+조합 리스너 안에서 전체 스냅샷을 사용하세요. 위치는 확정 문자가 아닌 `text` 안의 값입니다. `ImeCompositionEventArgs`를 참조하세요.
+'''
+related = ["ImeCompositionEventArgs", "CoreEvents::imeComposition"]
+
+["ImeCompositionEventArgs::segments"]
+category = "events"
+description.en = "Available marked-text style ranges; may be empty."
+description.ja = "取得できる未確定文字の装飾範囲。空の場合もある。"
+description.ko = "사용 가능한 미확정 문자 스타일 범위. 비어 있을 수 있다."
+details.en = '''
+Use the full snapshot inside the composition listener; offsets refer to `text`, not committed text. See `ImeCompositionEventArgs`.
+'''
+details.ja = '''
+合成リスナー内でスナップショット全体を使ってください。位置は確定文字ではなく `text` 内の値です。`ImeCompositionEventArgs` を参照してください。
+'''
+details.ko = '''
+조합 리스너 안에서 전체 스냅샷을 사용하세요. 위치는 확정 문자가 아닌 `text` 안의 값입니다. `ImeCompositionEventArgs`를 참조하세요.
+'''
+related = ["ImeCompositionEventArgs", "CoreEvents::imeComposition"]
+
+["ImeCompositionEventArgs::consumed"]
+category = "events"
+description.en = "Set true to stop delivery to lower priority listeners."
+description.ja = "true にすると優先度の低いリスナーへの通知を止める。"
+description.ko = "true로 설정하면 낮은 우선순위 리스너로의 전달을 멈춘다."
+details.en = '''
+Use the full snapshot inside the composition listener; offsets refer to `text`, not committed text. See `ImeCompositionEventArgs`.
+'''
+details.ja = '''
+合成リスナー内でスナップショット全体を使ってください。位置は確定文字ではなく `text` 内の値です。`ImeCompositionEventArgs` を参照してください。
+'''
+details.ko = '''
+조합 리스너 안에서 전체 스냅샷을 사용하세요. 위치는 확정 문자가 아닌 `text` 안의 값입니다. `ImeCompositionEventArgs`를 참조하세요.
+'''
+related = ["ImeCompositionEventArgs", "CoreEvents::imeComposition"]
+
+["ImeCompositionEventArgs::Range"]
+category = "events"
+description.en = "A half-open Unicode scalar range in text."
+description.ja = "text 内の Unicode スカラー値単位の半開区間。"
+description.ko = "text 안의 Unicode 스칼라 단위 반개구간."
+details.en = '''
+Use the full snapshot inside the composition listener; offsets refer to `text`, not committed text. See `ImeCompositionEventArgs`.
+'''
+details.ja = '''
+合成リスナー内でスナップショット全体を使ってください。位置は確定文字ではなく `text` 内の値です。`ImeCompositionEventArgs` を参照してください。
+'''
+details.ko = '''
+조합 리스너 안에서 전체 스냅샷을 사용하세요. 위치는 확정 문자가 아닌 `text` 안의 값입니다. `ImeCompositionEventArgs`를 참조하세요.
+'''
+related = ["ImeCompositionEventArgs", "CoreEvents::imeComposition"]
+
+["ImeCompositionEventArgs::Range::start"]
+category = "events"
+description.en = "Inclusive Unicode scalar start offset."
+description.ja = "Unicode スカラー値単位の開始位置（含む）。"
+description.ko = "Unicode 스칼라 단위의 시작 위치(포함)."
+details.en = '''
+Use the full snapshot inside the composition listener; offsets refer to `text`, not committed text. See `ImeCompositionEventArgs`.
+'''
+details.ja = '''
+合成リスナー内でスナップショット全体を使ってください。位置は確定文字ではなく `text` 内の値です。`ImeCompositionEventArgs` を参照してください。
+'''
+details.ko = '''
+조합 리스너 안에서 전체 스냅샷을 사용하세요. 위치는 확정 문자가 아닌 `text` 안의 값입니다. `ImeCompositionEventArgs`를 참조하세요.
+'''
+related = ["ImeCompositionEventArgs", "CoreEvents::imeComposition"]
+
+["ImeCompositionEventArgs::Range::end"]
+category = "events"
+description.en = "Exclusive Unicode scalar end offset."
+description.ja = "Unicode スカラー値単位の終了位置（含まない）。"
+description.ko = "Unicode 스칼라 단위의 끝 위치(제외)."
+details.en = '''
+Use the full snapshot inside the composition listener; offsets refer to `text`, not committed text. See `ImeCompositionEventArgs`.
+'''
+details.ja = '''
+合成リスナー内でスナップショット全体を使ってください。位置は確定文字ではなく `text` 内の値です。`ImeCompositionEventArgs` を参照してください。
+'''
+details.ko = '''
+조합 리스너 안에서 전체 스냅샷을 사용하세요. 위치는 확정 문자가 아닌 `text` 안의 값입니다. `ImeCompositionEventArgs`를 참조하세요.
+'''
+related = ["ImeCompositionEventArgs", "CoreEvents::imeComposition"]
+
+["ImeCompositionEventArgs::Segment"]
+category = "events"
+description.en = "A half-open marked-text range with a native style hint."
+description.ja = "ネイティブの装飾情報を持つ未確定文字の半開区間。"
+description.ko = "네이티브 스타일 힌트를 가진 미확정 문자 반개구간."
+details.en = '''
+Use the full snapshot inside the composition listener; offsets refer to `text`, not committed text. See `ImeCompositionEventArgs`.
+'''
+details.ja = '''
+合成リスナー内でスナップショット全体を使ってください。位置は確定文字ではなく `text` 内の値です。`ImeCompositionEventArgs` を参照してください。
+'''
+details.ko = '''
+조합 리스너 안에서 전체 스냅샷을 사용하세요. 위치는 확정 문자가 아닌 `text` 안의 값입니다. `ImeCompositionEventArgs`를 참조하세요.
+'''
+related = ["ImeCompositionEventArgs", "CoreEvents::imeComposition"]
+
+["ImeCompositionEventArgs::Segment::start"]
+category = "events"
+description.en = "Inclusive Unicode scalar start offset."
+description.ja = "Unicode スカラー値単位の開始位置（含む）。"
+description.ko = "Unicode 스칼라 단위의 시작 위치(포함)."
+details.en = '''
+Use the full snapshot inside the composition listener; offsets refer to `text`, not committed text. See `ImeCompositionEventArgs`.
+'''
+details.ja = '''
+合成リスナー内でスナップショット全体を使ってください。位置は確定文字ではなく `text` 内の値です。`ImeCompositionEventArgs` を参照してください。
+'''
+details.ko = '''
+조합 리스너 안에서 전체 스냅샷을 사용하세요. 위치는 확정 문자가 아닌 `text` 안의 값입니다. `ImeCompositionEventArgs`를 참조하세요.
+'''
+related = ["ImeCompositionEventArgs", "CoreEvents::imeComposition"]
+
+["ImeCompositionEventArgs::Segment::end"]
+category = "events"
+description.en = "Exclusive Unicode scalar end offset."
+description.ja = "Unicode スカラー値単位の終了位置（含まない）。"
+description.ko = "Unicode 스칼라 단위의 끝 위치(제외)."
+details.en = '''
+Use the full snapshot inside the composition listener; offsets refer to `text`, not committed text. See `ImeCompositionEventArgs`.
+'''
+details.ja = '''
+合成リスナー内でスナップショット全体を使ってください。位置は確定文字ではなく `text` 内の値です。`ImeCompositionEventArgs` を参照してください。
+'''
+details.ko = '''
+조합 리스너 안에서 전체 스냅샷을 사용하세요. 위치는 확정 문자가 아닌 `text` 안의 값입니다. `ImeCompositionEventArgs`를 참조하세요.
+'''
+related = ["ImeCompositionEventArgs", "CoreEvents::imeComposition"]
+
+["ImeCompositionEventArgs::Segment::style"]
+category = "events"
+description.en = "Native styling hint for this range."
+description.ja = "この範囲のネイティブ装飾情報。"
+description.ko = "이 범위의 네이티브 스타일 힌트."
+details.en = '''
+Use the full snapshot inside the composition listener; offsets refer to `text`, not committed text. See `ImeCompositionEventArgs`.
+'''
+details.ja = '''
+合成リスナー内でスナップショット全体を使ってください。位置は確定文字ではなく `text` 内の値です。`ImeCompositionEventArgs` を参照してください。
+'''
+details.ko = '''
+조합 리스너 안에서 전체 스냅샷을 사용하세요. 위치는 확정 문자가 아닌 `text` 안의 값입니다. `ImeCompositionEventArgs`를 참조하세요.
+'''
+related = ["ImeCompositionEventArgs", "CoreEvents::imeComposition"]
+
+["ImeCompositionEventArgs::Style"]
+category = "events"
+description.en = "Unspecified, Input, Converted, Target and Error marked-text hints."
+description.ja = "未確定文字の Unspecified、Input、Converted、Target、Error の情報。"
+description.ko = "미확정 문자의 Unspecified, Input, Converted, Target, Error 힌트."
+details.en = '''
+Use the full snapshot inside the composition listener; offsets refer to `text`, not committed text. See `ImeCompositionEventArgs`.
+'''
+details.ja = '''
+合成リスナー内でスナップショット全体を使ってください。位置は確定文字ではなく `text` 内の値です。`ImeCompositionEventArgs` を参照してください。
+'''
+details.ko = '''
+조합 리스너 안에서 전체 스냅샷을 사용하세요. 위치는 확정 문자가 아닌 `text` 안의 값입니다. `ImeCompositionEventArgs`를 참조하세요.
+'''
+related = ["ImeCompositionEventArgs", "CoreEvents::imeComposition"]

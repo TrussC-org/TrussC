@@ -21,6 +21,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <limits>
+#include <optional>
 
 // Platform bits for internal process health counters
 #if defined(__APPLE__)
@@ -96,6 +97,27 @@ Json nodeToJson(Node& node, int maxDepth, bool includeDerived) {
 namespace trussc::mcp::internal {
 
 namespace {
+
+std::optional<IVec2> windowToolPosition(const Window& w) {
+    if constexpr (Platform::isWeb() || Platform::isIOS() || Platform::isAndroid()) return std::nullopt;
+    if (headless::isActive()) return std::nullopt;
+    const auto* ops = trussc::internal::WindowRequestAccess::binding(w).operations;
+    if (!ops || !ops->position) return std::nullopt;
+    return w.getPosition();
+}
+
+IVec2 windowToolReplySize(const Window& w) {
+    const auto& b = trussc::internal::WindowRequestAccess::binding(w);
+    int width = 0, height = 0;
+    if (b.operations && b.operations->readClientSize &&
+        b.operations->readClientSize(b.handle, b.user, width, height)) {
+        // Match the X11 tick's logical-size conversion using this target's DPI.
+        // These observations belong only to the reply, never to drawing metadata.
+        const float scale = b.metadata.dpi_scale > 0.0f ? b.metadata.dpi_scale : 1.0f;
+        return {int(float(width) / scale + 0.5f), int(float(height) / scale + 0.5f)};
+    }
+    return {w.getWidth(), w.getHeight()};
+}
 
 int inputInteger(const json& a, const char* name, int minimum, int maximum) {
     auto it = a.find(name);
@@ -348,7 +370,8 @@ struct InputTarget {
             ids.push_back(candidate);
             if (candidate == id || (!args.contains("window") && windows.size() == 1)) target = window;
         }
-        if (!target) throw InputArgumentError("Specify a Window ID; available IDs: " + ids.dump());
+        if (!target) throw InputArgumentError((args.contains("window") ?
+            "no Window " + std::to_string(id) : "Specify a Window ID") + "; available IDs: " + ids.dump());
         return *target;
     }
     trussc::Window& window;
@@ -588,19 +611,125 @@ void registerStandardTools(Server& server) {
         .arg<uint64_t>("since", "Only entries with seq greater than this value", false)
         .bind([](const json& args) -> json { return internal::recentLogs(args); });
 
-    coreTool(server, "tc_list_windows", "List open windows with positive IDs (use id as the window argument). Each window has 'occluded': true while the OS reports it hidden (minimized, covered, on another Space, or the screen locked or off); it then renders no frames and cannot be captured.")
+    coreTool(server, "tc_list_windows", "List open windows with positive IDs (use id as the window argument). Width/height are logical window units (points) in all modes, including pixel-perfect mode. Position x/y are null when unavailable (Web, iOS, Android, headless or a binding without a position query). Each window has 'occluded': true while the OS reports it hidden (minimized, covered, on another Space, or the screen locked or off); it then renders no frames and cannot be captured.")
         .level(ToolLevel::ReadOnly)
         .bind(std::function<json()>([]() -> json {
             json arr = json::array();
             for (auto* w : trussc::internal::openWindows()) {
+                const auto position = windowToolPosition(*w);
                 arr.push_back(json{{"id", trussc::internal::WindowRequestAccess::creationId(*w)},
                                    {"title", w->getTitle()},
+                                   {"x", position ? json(position->x) : json(nullptr)},
+                                   {"y", position ? json(position->y) : json(nullptr)},
+                                   {"fullscreen", w->isFullscreen()},
                                    {"width", w->getWidth()}, {"height", w->getHeight()},
                                    {"dpiScale", trussc::internal::WindowRequestAccess::context(*w).dpiScale},
                                    {"occluded", w->isOccluded()}});
             }
             return json{{"windows", arr}};
         }));
+
+    coreTool(server, "tc_set_window", "Move, resize or change fullscreen on a Window. Returns observed logical size (points in all modes, including pixel-perfect mode), OS screen position and fullscreen after three target frames or 250 ms from when the app's main loop handles the request, including any WM clamping. A blocked main loop can delay handling and the reply beyond that bound. Position x/y in applied are null when unavailable (Web, iOS, Android, headless or a binding without a position query). On Windows 10/11, x/y refer to the frame rect including the invisible resize border (about 7-8 px at 100%), so the visible left edge starts a few pixels right of x. Unsupported fields have individual reasons. Geometry is ignored during fullscreen transitions; leave fullscreen and call again once windowed.")
+        .level(ToolLevel::Control)
+        .arg<int>("window", "Positive Window ID; omit only with exactly one open window", false)
+        .arg<int>("x", "Decorated frame left where the WM exposes frame extents, otherwise client origin; OS screen coordinates (physical pixels on Windows, points on macOS, pixels on X11); integer value -32768..32767", false)
+        .arg<int>("y", "Decorated frame top where the WM exposes frame extents, otherwise client origin; OS screen coordinates (physical pixels on Windows, points on macOS, pixels on X11); integer value -32768..32767", false)
+        .arg<int>("width", "Width in logical window units (points) in all modes, including pixel-perfect mode; 1..32767", false)
+        .arg<int>("height", "Height in logical window units (points) in all modes, including pixel-perfect mode; 1..32767", false)
+        .arg<bool>("fullscreen", "Requested fullscreen state", false)
+        .bind([](const json& a) -> json {
+            // Validate the entire external request before applying any field.
+            for (const char* field : {"x", "y", "width", "height"}) {
+                if (!a.contains(field)) continue;
+                // Bound (native window extents): positions fit signed 16-bit
+                // coordinates; logical sizes stay within 1..32767 on every platform.
+                inputInteger(a, field, (field[0] == 'x' || field[0] == 'y') ? -32768 : 1, 32767);
+            }
+            if (a.contains("fullscreen") && !a["fullscreen"].is_boolean())
+                throw InputArgumentError("fullscreen must be a boolean");
+            auto& w = InputTarget::targetWindow(a);
+            // A synchronous native resize callback can close this Window.
+            const auto keepAlive = trussc::internal::WindowRequestAccess::retainHostOwner(w);
+            const auto id = trussc::internal::WindowRequestAccess::creationId(w);
+            const auto& binding = trussc::internal::WindowRequestAccess::binding(w);
+            const auto* ops = binding.operations;
+#if defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
+            // Bound (X11 protocol): the current Linux backend accepts INT16
+            // positions and CARD16 pixel extents (including the DPI conversion).
+            for (const char* field : {"x", "y"})
+                if (a.contains(field)) inputInteger(a, field, INT16_MIN, INT16_MAX);
+            const auto scale = trussc::internal::WindowRequestAccess::context(w).dpiScale;
+            for (const char* field : {"width", "height"}) {
+                if (!a.contains(field)) continue;
+                const double pixels = std::trunc(float(a[field].get<int>()) * scale);
+                if (!std::isfinite(pixels) || pixels < 1 || pixels > UINT16_MAX)
+                    throw InputArgumentError(std::string(field) + " exceeds X11 pixel extent range");
+            }
+#endif
+            json unsupported = json::object();
+            const char* geometryReason = trussc::internal::windowGeometryIgnoredReason(trussc::internal::WindowRequestAccess::fullscreenPhase(w));
+            for (const char* field : {"x", "y", "width", "height", "fullscreen"}) {
+                if (!a.contains(field)) continue;
+                const bool position = field[0] == 'x' || field[0] == 'y';
+                const bool full = field[0] == 'f';
+                const char* reason = nullptr;
+                if constexpr (Platform::isIOS() || Platform::isAndroid()) {
+                    reason = "The mobile window fills the screen; move, resize and fullscreen changes are unavailable";
+                } else if constexpr (Platform::isWeb()) {
+                    if (!full) reason = "The browser owns window position and canvas page layout";
+                    else if (a[field].get<bool>())
+                        reason = "Entering browser fullscreen requires a user gesture; MCP cannot supply one";
+                } else if (headless::isActive()) {
+                    reason = "Headless mode has no movable or resizable desktop window";
+                } else if (!ops && trussc::internal::supportsSecondaryWindows()) {
+                    reason = "The window has no native control backend";
+                } else if (ops && (full ? !ops->setFullscreen : position ? (!ops->setPosition || !ops->position) : !ops->setSize)) {
+                    reason = "The window backend does not support this field";
+                }
+                // The shared log suffix starts with a separator after the API name.
+                if (!reason && !full && geometryReason) reason = geometryReason + 1;
+                if (reason) unsupported[field] = reason;
+            }
+            {
+                // Apply geometry first, so a combined enter-fullscreen call can
+                // set its windowed restore geometry with the existing APIs.
+                if ((a.contains("x") && !unsupported.contains("x")) ||
+                    (a.contains("y") && !unsupported.contains("y"))) {
+                    const auto position = w.getPosition();
+                    // Same dispatch as setWindowPosition(), explicitly addressed:
+                    // global APIs select the App owner, not a WindowEntryScope.
+                    trussc::internal::WindowRequestAccess::setPosition(w, a.value("x", position.x),
+                        a.value("y", position.y), trussc::internal::WindowGeometryCall::GlobalPosition);
+                }
+                if ((a.contains("width") && !unsupported.contains("width")) ||
+                    (a.contains("height") && !unsupported.contains("height")))
+                    // Same logical-size dispatch as setWindowSizeLogical().
+                    trussc::internal::WindowRequestAccess::setSize(w, a.value("width", w.getWidth()),
+                        a.value("height", w.getHeight()), trussc::internal::WindowGeometryCall::GlobalLogicalSize);
+                if (a.contains("fullscreen") && !unsupported.contains("fullscreen"))
+                    w.setFullscreen(a["fullscreen"].get<bool>());
+            }
+            mcp::deferToolResultUntilAfterFrame([id, unsupported]() -> json {
+                // Do not retain a Window pointer across the wait: it may close.
+                for (auto* target : trussc::internal::openWindows()) {
+                    if (trussc::internal::WindowRequestAccess::creationId(*target) != id) continue;
+                    if (!trussc::internal::refreshWindowMetadata(*target))
+                        return json{{"status", "error"}, {"message", "window backend is no longer available"}};
+                    const auto position = windowToolPosition(*target);
+                    const auto size = windowToolReplySize(*target);
+                    json result{{"status", "ok"}, {"window", id},
+                        {"applied", {{"x", position ? json(position->x) : json(nullptr)},
+                                     {"y", position ? json(position->y) : json(nullptr)},
+                                     {"width", size.x}, {"height", size.y},
+                                     {"fullscreen", target->isFullscreen()}}}};
+                    if (!unsupported.empty()) result["unsupported"] = unsupported;
+                    return result;
+                }
+                return json{{"status", "error"}, {"message", "window closed before its state could be observed"}};
+            }, &trussc::internal::WindowRequestAccess::context(w));
+            deferralState().observeWindow = true;
+            return nullptr;
+        });
 
     // --- Mouse Tools ---
 

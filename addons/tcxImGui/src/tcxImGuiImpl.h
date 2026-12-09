@@ -3,8 +3,25 @@
 // Included only by the platform TU that compiles Dear ImGui.
 #include "tcxImGui.h"
 #include "tcImGuiToolsImpl.h"
-
 namespace tcx::imgui {
+
+namespace detail {
+inline void setCoreImeData(ImGuiContext* context, ImGuiViewport* viewport, ImGuiPlatformImeData* data) {
+    const auto found = contexts().find(context);
+    if (found == contexts().end() || !found->second.owner) return;
+    auto* owner = static_cast<const tc::internal::WindowContext*>(found->second.owner);
+    auto* window = owner->hostWindow;
+    if (!window || !window->isOpen()) return;
+    window->setImePresentation(tc::ImePresentation::System);
+    window->setImeEnabled(data->WantTextInput || data->WantVisible);
+    if (!data->WantVisible) return;
+    // ImGui positions are in its logical viewport coordinates. Core accepts
+    // the owning App's content units, including pixelPerfect mode.
+    const float scale = tc::internal::pixelPerfectMode() ? owner->dpiScale : 1.0f;
+    window->setImeCaretRect(tc::Rect((data->InputPos.x - viewport->Pos.x) * scale,
+        (data->InputPos.y - viewport->Pos.y) * scale, scale, data->InputLineHeight * scale));
+}
+} // namespace detail
 
 void ImGuiManager::setup() { setup(0); }
 
@@ -267,6 +284,8 @@ void ImGuiManager::initializeContext_(int initialVertices) {
     simguiCtx_ = simgui_tc_make_context(&desc);
     simgui_tc_set_context(simguiCtx_);
     imguiCtx_ = ImGui::GetCurrentContext();
+    // An offscreen (Fbo) UI has no native caret destination.
+    ImGui::GetPlatformIO().Platform_SetImeDataFn = offscreenOwner_ ? nullptr : &detail::setCoreImeData;
     setContextOwner(imguiCtx_, &tc::internal::currentWindowContext());
     initialized_ = true;
 }
