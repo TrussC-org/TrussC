@@ -103,25 +103,15 @@ inline Theme draftingTheme(bool paper, bool cyanotype) {
     p.modalDim = paper ? ImVec4(.95f, .96f, .99f, .35f) : ImVec4(0, 0, 0, .55f);
     return t;
 }
-// HUB_STYLE=cyanotype forces the spare palette and bypasses appearance toggling and saving.
-inline bool cyanotypeForced() {
-    static const bool forced = [] {
-        const char* style = std::getenv("HUB_STYLE");
-        return style && std::string(style) == "cyanotype";
-    }();
-    return forced;
-}
+// Cyanotype (the trussc.org blueprint) is the Hub's only look; the paper/cerulean tokens are kept unused.
 inline Theme& mutableTheme() {
-    static Theme selected = draftingTheme(!cyanotypeForced(), cyanotypeForced());
+    static Theme selected = draftingTheme(false, true);
     return selected;
 }
 inline const Theme& theme() { return mutableTheme(); }
 inline void pushMono(float scale, bool control = false) {
     ImGui::PushFont(control ? draftControl : draftMono,
         ImGui::GetStyle().FontSizeBase * scale * theme().shape.monoScale);
-}
-inline void setDark(bool dark) {
-    if (!cyanotypeForced()) mutableTheme() = draftingTheme(!dark, false);
 }
 inline ImVec4 over(const ImVec4& tint, const ImVec4& surface) {
     return {tint.x * tint.w + surface.x * (1 - tint.w),

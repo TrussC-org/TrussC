@@ -457,7 +457,7 @@ class HubApp : public App {
         auto& style = ImGui::GetStyle();
         static const ImGuiStyle baseStyle = style;
         style = baseStyle;
-        gui2::mutableTheme().shape = gui2::draftingTheme(theme().palette.light, gui2::cyanotypeForced()).shape;
+        gui2::mutableTheme().shape = gui2::draftingTheme(false, true).shape;
         gui2::applyTheme(style, theme());
         style.ScaleAllSizes(uiZoom());
         style.WindowBorderSize = 0;
@@ -803,7 +803,8 @@ class HubApp : public App {
             preferences.erase("profilerTab");
             preferences["profilerSplit"] = profilerSplit;
             preferences["recents"] = recents;
-            if (!gui2::cyanotypeForced()) preferences["appearance"] = theme().palette.light ? "light" : "dark";
+            // Older builds saved a light/dark choice; the Hub has one look now.
+            preferences.erase("appearance");
             preferences["framework"] = root;
             // Older builds saved a per-project HEALTH state; it is no longer used.
             preferences.erase("healthOpen");
@@ -1181,13 +1182,6 @@ class HubApp : public App {
         auto* state = ImGui::GetInputTextState(ImGui::GetActiveID());
         if (dialogOpen || (state && !(state->Flags & ImGuiInputTextFlags_ReadOnly))) return;
         const auto flags = ImGuiInputFlags_RouteGlobal;
-        if (!gui2::cyanotypeForced() && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_D, flags)) {
-            gui2::setDark(theme().palette.light);
-            applyUiZoom();
-            projectHub::setWindowAppearance(!theme().palette.light);
-            savePreferences();
-            redraw();
-        }
         if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_O, flags) && !busy()) pick(false);
         if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_N, flags) && !busy()) newProject();
         const bool build = ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_R, flags);
@@ -3269,10 +3263,7 @@ public:
             root = preferences.value("framework", std::string{});
             if (!projectHub::usableFramework(utf8ToPath(root))) root = projectOps::detectTcRoot(getExecutablePath());
         } catch (const std::exception& e) { log(e.what()); }
-        const char* forcedDark = std::getenv("TRUSSC_GUI2_DARK");
         refreshDrift();
-        const bool savedDark = preferences.contains("appearance") && preferences["appearance"].is_string() && preferences["appearance"] == "dark";
-        gui2::setDark(savedDark || (forcedDark && std::string(forcedDark) == "1"));
         applyUiZoom();
         ProjectGenerator::runChildrenHidden = true;
         filesOpenedListener = runtime().events().filesOpened.listen([this](FilesOpenedEventArgs& args) {

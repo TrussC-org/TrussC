@@ -36,7 +36,6 @@ class HubOperations(unittest.TestCase):
         load = gui[gui.index("        mcp = true;"):gui.index("        recents.erase(")]
         cap = gui[gui.index("        recents.erase("):gui.index("        home = false;", gui.index("        recents.erase("))]
         load_recents = gui[gui.index('            if (preferences.contains("recents")'):gui.index('            root = preferences.value("framework"')]
-        appearance = gui[gui.index('        const bool savedDark ='):gui.index('        applyUiZoom();', gui.index('        const bool savedDark ='))].replace('savedDark || (forcedDark && std::string(forcedDark) == "1")', 'savedDark')
         toggle = gui[gui.index("            healthOpen = !healthOpen;"):gui.index('        const ImVec2 chevron')].split("        }", 1)[0]
         default_open = gui[gui.index("    bool defaultHealthOpen() {"):gui.index("    void monitorGraphs(")]
         fixture = """
@@ -45,8 +44,6 @@ namespace gui2 {
 struct Palette { bool light = true; };
 struct Theme { Palette palette; };
 Theme current;
-bool cyanotypeForced() { return false; }
-void setDark(bool dark) { current.palette.light = !dark; }
 }
 const gui2::Theme& theme() { return gui2::current; }
 struct PreferencesFixture {
@@ -69,7 +66,7 @@ struct PreferencesFixture {
     static constexpr float monitorSplitWidth = 680.0f;
     struct WindowStub { int getWidth() const { return 0; } int getHeight() const { return 0; } };
     WindowStub* getWindow() { return nullptr; }
-""" + default_open + save + "void load() {" + load + "}\nvoid loadRecents() {" + load_recents + "}\nvoid loadAppearance() {" + appearance + "}\nvoid addRecent() {" + cap + "}\nvoid toggle() {" + toggle + "}\n};\n"
+""" + default_open + save + "void load() {" + load + "}\nvoid loadRecents() {" + load_recents + "}\nvoid addRecent() {" + cap + "}\nvoid toggle() {" + toggle + "}\n};\n"
         source.write_text(r'''
 #include "TrussC.h"
 #include "ProjectHub.h"
@@ -137,27 +134,22 @@ int main(int argc, char** argv) {
         third.loadRecents();
         std::cout << tc::Json{{"defaultOff", defaultOff}, {"restoredOn", restoredOn},
             {"restoredOff", !third.structurePaneState.allLinks}};
-    } else if (mode == "appearance_recents") {
+    } else if (mode == "recents") {
         PreferencesFixture first;
         for (int i = 0; i < 25; ++i) {
             first.project.path = std::to_string(i);
             first.addRecent();
         }
-        gui2::setDark(true);
+        first.preferences["appearance"] = "dark";
         first.savePreferences();
         PreferencesFixture second;
         std::ifstream(projectHub::preferencesPath()) >> second.preferences;
         second.loadRecents();
-        gui2::setDark(false);
-        second.loadAppearance();
-        const bool dark = !theme().palette.light;
-        second.preferences["appearance"] = "unknown";
-        second.loadAppearance();
         PreferencesFixture third;
         for (int i = 0; i < 25; ++i) third.preferences["recents"].push_back(std::to_string(i));
         third.loadRecents();
         std::cout << tc::Json{{"selected", first.recents}, {"loaded", third.recents},
-            {"roundtrip", second.recents}, {"dark", dark}, {"unknownLight", theme().palette.light}};
+            {"roundtrip", second.recents}, {"appearanceDropped", !second.preferences.contains("appearance")}};
     } else if (mode == "create") {
         ProjectSettings settings;
         settings.tcRoot = argv[2];
@@ -237,13 +229,12 @@ int main(int argc, char** argv) {
         self.assertEqual(self.call("monitor_tab"), {
             "migrated": 1, "restored": 2, "legacyDropped": True})
 
-    def test_appearance_and_recents_limit(self):
-        result = self.call("appearance_recents")
+    def test_recents_limit_and_appearance_dropped(self):
+        result = self.call("recents")
         self.assertEqual(result["selected"], [str(i) for i in range(24, 4, -1)])
         self.assertEqual(result["roundtrip"], result["selected"])
         self.assertEqual(result["loaded"], [str(i) for i in range(20)])
-        self.assertTrue(result["dark"])
-        self.assertTrue(result["unknownLight"])
+        self.assertTrue(result["appearanceDropped"])
 
     def test_structure_all_links_roundtrip(self):
         self.assertEqual(self.call("structure_links"), {
