@@ -268,7 +268,10 @@ Result run(const RunInput& input, const LogCallback& callback, CancelHandle* can
                     }
                     {
 #endif
-                        emit("Launching " + projectName + " ...\n", MessageKind::Output);
+                        // Name the binary actually started (TC_OUTPUT_NAME may differ from the project).
+                        fs::path launched = fs::path(binPath).filename();
+                        if (launched.extension() == ".exe") launched = launched.stem();
+                        emit("Launching " + launched.string() + " ...\n", MessageKind::Output);
                         child = launch({binPath});
                     }
                     result.exitCode = child.exitCode;
