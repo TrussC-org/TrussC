@@ -1061,6 +1061,21 @@ This is useful for:
 - Adding project-specific compile definitions
 - Any CMake configuration that only applies to this project
 
+### App precompiled headers
+
+App targets precompile `<TrussC.h>` for C++ sources by default, including addon sources compiled into the target and the hot reload guest. C sources and the generated icon translation unit do not use this PCH. If a `.cpp` that does not include `TrussC.h` collides with TrussC names, or the project bundles its own stb implementation, disable PCH for both app and guest in `local.cmake` (there is no tcApp API for this build setting):
+
+```cmake
+# local.cmake
+set(TRUSSC_APP_PCH OFF)
+```
+
+For a source that defines a macro before `<TrussC.h>` or must not see `TrussC.h` at all, exclude just that source in `local.cmake`:
+
+```cmake
+set_source_files_properties(src/raw.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+```
+
 ### Example
 
 ```cmake
@@ -1079,19 +1094,6 @@ pkg_check_modules(LENSFUN REQUIRED lensfun)
 target_include_directories(${PROJECT_NAME} PRIVATE ${LENSFUN_INCLUDE_DIRS})
 target_link_directories(${PROJECT_NAME} PRIVATE ${LENSFUN_LIBRARY_DIRS})
 target_link_libraries(${PROJECT_NAME} PRIVATE ${LENSFUN_LIBRARIES})
-```
-
-App targets precompile `<TrussC.h>` for C++ sources by default, including addon sources compiled into the target and the hot reload guest. C sources and the generated icon translation unit do not use this PCH. If a `.cpp` that does not include `TrussC.h` collides with TrussC names, or the project bundles its own stb implementation, disable PCH for both app and guest in `local.cmake`:
-
-```cmake
-# local.cmake
-set(TRUSSC_APP_PCH OFF)
-```
-
-For a source that defines a macro before `<TrussC.h>` or must not see `TrussC.h` at all, exclude just that source in `local.cmake`:
-
-```cmake
-set_source_files_properties(src/raw.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 ```
 
 ### Bundle Identifier (macOS / iOS)

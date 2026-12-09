@@ -66,7 +66,8 @@ const unsigned char* linuxAppIcon(int& size, const char*& name) {
 }
 ]=])
     configure_file("${ICON_SOURCE}.in" "${ICON_SOURCE}" @ONLY)
-    set_source_files_properties("${ICON_SOURCE}" PROPERTIES OBJECT_DEPENDS "${PNG_FILE}")
+    set_source_files_properties("${ICON_SOURCE}" PROPERTIES OBJECT_DEPENDS "${PNG_FILE}"
+        SKIP_PRECOMPILE_HEADERS ON)
     target_sources(${TARGET_NAME} PRIVATE "${ICON_SOURCE}")
 endfunction()
 

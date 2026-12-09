@@ -24,7 +24,7 @@ class AppPchTests(unittest.TestCase):
         scratch.mkdir(exist_ok=True)
         icon_setup = ''
         if sys.platform.startswith('linux'):
-            core = (ROOT / 'core/CMakeLists.txt').read_text(encoding='utf-8')
+            core = (ROOT / 'core/cmake/trussc_app_helpers.cmake').read_text(encoding='utf-8')
             start = core.index('function(_trussc_setup_icon_linux ')
             icon_setup = core[start:core.index('endfunction()', start) + len('endfunction()')]
             icon_setup += '\n_trussc_setup_icon_linux(app_pch "${CMAKE_CURRENT_SOURCE_DIR}/icon" "${CMAKE_CURRENT_SOURCE_DIR}")\n'
