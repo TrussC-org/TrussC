@@ -3005,12 +3005,13 @@ class HubApp : public App {
                 && ImGui::IsMouseHoveringRect(child->Pos, ImVec2(child->Pos.x + child->Size.x, child->Pos.y + child->Size.y))
                 && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows)) {
                 // Click (not a drag or a double-click that selects text) opens the file at the error's line.
+                // MouseClickedCount is set only on the press frame; the release frame reads LastCount.
                 const auto ide = project.presets.hasIde ? project.presets.ide : IdeType::CMakeOnly;
                 const bool atLine = ide == IdeType::VSCode || ide == IdeType::Cursor;
                 ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
                 tooltip(ide == IdeType::CMakeOnly ? std::string(text("profiler.open_source"))
                     : std::string(text("monitor.open_at_line")) + IdeHelper::getIdeName(ide) + (atLine ? " at line " + std::to_string(diagnosticLine) : ""));
-                if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && ImGui::GetIO().MouseClickedCount[0] == 1 && !ImGui::IsMouseDragPastThreshold(ImGuiMouseButton_Left))
+                if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && ImGui::GetIO().MouseClickedLastCount[0] == 1 && !ImGui::IsMouseDragPastThreshold(ImGuiMouseButton_Left))
                     pendingOpens.emplace_back(diagnosticFile, diagnosticLine);
             }
             if (updateAdvice) recovery();
