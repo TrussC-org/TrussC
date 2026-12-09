@@ -130,8 +130,11 @@ class AddonOperationTests(unittest.TestCase):
         broken.mkdir(parents=True)
         (broken / ".git").write_text("gitdir: missing-worktree\n", encoding="utf-8")
         result = self.operate("pull", "tcxBroken", success=False)
-        self.assertIn("not a git repository", result["error"])
-        self.assertIn("not a git repository", "".join(result["logs"]))
+        # Older git says "not a git repository"; newer git names the bad gitfile instead.
+        diagnostics = ("not a git repository", "gitfile does not point to a valid repository")
+        self.assertTrue(any(text in result["error"] for text in diagnostics), result["error"])
+        logs = "".join(result["logs"])
+        self.assertTrue(any(text in logs for text in diagnostics), logs)
         self.assertEqual(self.operate("pull", "tcxMissing", success=False)["error"],
                          "  (not found) tcxMissing")
         self.assertIn("not a git repo, skipping", "".join(self.operate("pull", "tcxBundled")["logs"]))

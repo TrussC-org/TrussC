@@ -270,9 +270,11 @@ endif()
     if(_TC_HOT_RELOAD)
         message(STATUS "[${_TC_PROJECT_NAME}] Hot reload enabled — building Host + Guest")
         # Windows DLLs cannot import host data without dllimport. Route profiler
-        # scope access through a function in TrussC, addons and the guest alike.
+        # scope access through a function in the app's guest and addons alike.
+        # INTERFACE: the shared core is an imported target, and core itself sits
+        # in the host, where the inline slot is fine.
         if(WIN32)
-            target_compile_definitions(TrussC PUBLIC TC_PROFILE_SCOPE_CALL)
+            target_compile_definitions(TrussC INTERFACE TC_PROFILE_SCOPE_CALL)
         endif()
 
         # Split sources: main.cpp → Host, everything else → Guest
