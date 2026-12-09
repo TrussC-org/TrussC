@@ -90,18 +90,18 @@ int main() {
         other.bringToFront();
         explicitFront = globalIsPeer && handleIsLaunch && fronts == 2;
     }
-    const bool ambiguousQueries = getWidth() == 0 && getAspectRatio() == 0 &&
+    const bool ambiguousQueries = getViewportWidth() == 0 && getAspectRatio() == 0 &&
         worldToScreen({1, 2, 3}) == Vec3{} && screenToWorld({1, 2}) == Vec3{} && getScale() == 0;
     internal::RenderTarget offscreen;
     offscreen.isFbo = true; offscreen.width = 40; offscreen.height = 20;
     offscreen.currentMatrix = Mat4::translate(11, 12, 13);
     a.currentTarget = &offscreen;
-    const bool explicitFboQueries = getWidth() == 40 && getHeight() == 20 &&
+    const bool explicitFboQueries = getViewportWidth() == 40 && getViewportHeight() == 20 &&
         getMatrix().m[3] == 11 && worldToScreen({0, 0, 0}).x == 20;
     bool constructorFboQuery = false;
     struct ConstructorQuery : virtual App {
         explicit ConstructorQuery(bool& result) {
-            result = tc::getWidth() == 300 && tc::getFramebufferWidth() == 300 && tc::getMatrix().m[3] == 7;
+            result = tc::getViewportWidth() == 300 && tc::getFramebufferWidth() == 300 && tc::getMatrix().m[3] == 7;
         }
     };
     auto candidate = internal::makeConstructedAppAt<ConstructorQuery>(&b, constructorFboQuery);
@@ -110,7 +110,7 @@ int main() {
     bool retiredQueries;
     {
         internal::AppOwnerScope lateDestructor(retiredOwner);
-        retiredQueries = tc::getWidth() == 0 && tc::getScale() == 0 &&
+        retiredQueries = tc::getViewportWidth() == 0 && tc::getScale() == 0 &&
             tc::worldToScreen({1, 2, 3}) == Vec3{};
     }
     std::printf("mainWindowRouting: query receivers missing=%d sole=%d owned=%d ambiguous=%d Fbo=%d constructor=%d retired=%d\n",

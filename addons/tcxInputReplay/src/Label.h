@@ -23,7 +23,7 @@ public:
         if (isMouseOver() && !path_.empty()) {
             const auto full = tc::pathToUtf8(path_);
             const float width = tc::getBitmapStringWidth(full) + 12;
-            const float x = (std::min)(0.0f, float(tc::getWidth()) - localToGlobal(tc::Vec3(0, 0, 0)).x - width - 8);
+            const float x = (std::min)(0.0f, float(tc::getViewportWidth()) - localToGlobal(tc::Vec3(0, 0, 0)).x - width - 8);
             tc::setColor(0.12f);
             tc::drawRectRounded(x, 30, width, 20, 4);
             tc::setColor(1.0f);

@@ -4104,19 +4104,49 @@ description.en = "Projects a world position into screen coordinates."
 description.ja = "ワールド座標をスクリーン座標に変換する。"
 description.ko = "월드 좌표를 화면 좌표로 변환한다."
 details.en = '''
-- Takes a world-space `Vec3` and returns a `Vec3` whose X and Y are viewport-relative screen pixels, with the origin at the top left and Y increasing downward.
+- Takes a world-space `Vec3` and returns a `Vec3` whose X and Y are screen coordinates including this snapshot’s `(viewX, viewY)` origin, with Y increasing downward. Units match the window’s mouse coordinates or Fbo pixels.
 - The returned Z is depth, with 0 at the near plane and 1 at the far plane; coordinates and depth are not clamped to the viewport or this range.
+```cpp
+void tcApp::draw() { if (auto context = getCameraContext()) {
+    Vec3 point = context->worldToScreen(Vec3(0, 0, 0));
+    if (point.z >= 0 && point.z <= 1 && context->containsScreenPoint(point.x, point.y)) drawCircle(point.x - context->viewX, point.y - context->viewY, 4); }}
+```
 - Uses this context's stored view matrix, projection matrix, and viewport size; if the projected homogeneous W is less than `1e-4f`, returns `Vec3(0.0f, 0.0f, -1.0f)`.
+```cpp
+void tcApp::draw() { if (auto context = getCameraContext()) {
+    Vec3 point = context->worldToScreen(Vec3(0, 0, 0));
+    if (point.z >= 0 && point.z <= 1 && context->containsScreenPoint(point.x, point.y)) drawCircle(point.x - context->viewX, point.y - context->viewY, 4); }}
+```
 '''
 details.ja = '''
-- ワールド空間の `Vec3` を受け取り、X と Y がビューポート内のスクリーン座標となる `Vec3` を返します。単位は画面座標のピクセルで、左上が原点、下方向が Y の正方向です。
+- ワールド空間の `Vec3` を受け取り、X と Y がスナップショットの原点 `(viewX, viewY)` を含む画面座標となる `Vec3` を返します。単位はウィンドウのマウス座標または Fbo のピクセルと同じで、Y は下方向に増加します。
 - 戻り値の Z は深度で、近クリップ面が 0、遠クリップ面が 1 です。座標と深度はビューポートやこの範囲に制限されません。
+```cpp
+void tcApp::draw() { if (auto context = getCameraContext()) {
+    Vec3 point = context->worldToScreen(Vec3(0, 0, 0));
+    if (point.z >= 0 && point.z <= 1 && context->containsScreenPoint(point.x, point.y)) drawCircle(point.x - context->viewX, point.y - context->viewY, 4); }}
+```
 - このコンテキストに保存されたビュー行列、投影行列、ビューポートサイズを使用します。投影後の同次座標の W が `1e-4f` 未満の場合は `Vec3(0.0f, 0.0f, -1.0f)` を返します。
+```cpp
+void tcApp::draw() { if (auto context = getCameraContext()) {
+    Vec3 point = context->worldToScreen(Vec3(0, 0, 0));
+    if (point.z >= 0 && point.z <= 1 && context->containsScreenPoint(point.x, point.y)) drawCircle(point.x - context->viewX, point.y - context->viewY, 4); }}
+```
 '''
 details.ko = '''
-- 월드 공간의 `Vec3`를 받아 X와 Y가 뷰포트 기준 화면 좌표인 `Vec3`를 반환합니다. 단위는 화면 좌표의 픽셀이며 왼쪽 위가 원점이고 아래쪽이 Y의 양의 방향입니다.
+- 월드 공간의 `Vec3`를 받아 X와 Y가 스냅샷 원점 `(viewX, viewY)`를 포함한 화면 좌표인 `Vec3`를 반환합니다. 단위는 창의 마우스 좌표 또는 Fbo 픽셀과 같으며 Y는 아래쪽으로 증가합니다.
 - 반환값의 Z는 깊이로, 근거리 클리핑 평면이 0이고 원거리 클리핑 평면이 1입니다. 좌표와 깊이는 뷰포트나 이 범위로 제한되지 않습니다.
+```cpp
+void tcApp::draw() { if (auto context = getCameraContext()) {
+    Vec3 point = context->worldToScreen(Vec3(0, 0, 0));
+    if (point.z >= 0 && point.z <= 1 && context->containsScreenPoint(point.x, point.y)) drawCircle(point.x - context->viewX, point.y - context->viewY, 4); }}
+```
 - 이 컨텍스트에 저장된 뷰 행렬, 투영 행렬, 뷰포트 크기를 사용합니다. 투영된 동차 좌표의 W가 `1e-4f` 미만이면 `Vec3(0.0f, 0.0f, -1.0f)`를 반환합니다.
+```cpp
+void tcApp::draw() { if (auto context = getCameraContext()) {
+    Vec3 point = context->worldToScreen(Vec3(0, 0, 0));
+    if (point.z >= 0 && point.z <= 1 && context->containsScreenPoint(point.x, point.y)) drawCircle(point.x - context->viewX, point.y - context->viewY, 4); }}
+```
 '''
 related = ["getCurrentMatrix", "Mat4::perspective"]
 
@@ -8483,17 +8513,17 @@ description.en = "Sets the screen rectangle for camera mouse input."
 description.ja = "カメラのマウス入力に使う画面上の矩形を設定する。"
 description.ko = "카메라 마우스 입력에 사용할 화면 사각형을 설정한다."
 details.en = '''
-- `setControlArea(const Rect& area)` copies a rectangle in mouse-event coordinates; its edges are included. This controls input and does not change the rendering viewport.
+- `setControlArea(const Rect& area)` copies a rectangle in viewport-local coordinates; its edges are included. EasyCam subtracts the viewport origin from mouse events. This controls input and does not change the rendering viewport.
 - A width or height of zero or less removes the restriction, as does `clearControlArea()`.
 - See `EasyCam::enableMouseInput` for how the area applies to presses, ongoing drags, and scrolling.
 '''
 details.ja = '''
-- `setControlArea(const Rect& area)` は、マウスイベントと同じ座標系の矩形をコピーし、境界も領域に含めます。入力を制御する設定で、描画のビューポートは変更しません。
+- `setControlArea(const Rect& area)` は、viewport 座標の矩形をコピーし、境界も領域に含めます。マウスイベントから viewport の原点を引いて判定します。入力を制御する設定で、描画のビューポートは変更しません。
 - 幅または高さがゼロ以下の場合は制限を解除します。`clearControlArea()` でも解除できます。
 - ボタンを押したとき、ドラッグ中、スクロール時の領域の扱いは `EasyCam::enableMouseInput` を参照してください。
 '''
 details.ko = '''
-- `setControlArea(const Rect& area)`는 마우스 이벤트와 같은 좌표계의 사각형을 복사하며 경계도 영역에 포함합니다. 입력을 제어하는 설정이며 렌더링 뷰포트는 변경하지 않습니다.
+- `setControlArea(const Rect& area)`는 viewport 좌표의 사각형을 복사하며 경계도 영역에 포함합니다. 마우스 이벤트에서 viewport 원점을 빼서 판정합니다. 입력을 제어하는 설정이며 렌더링 뷰포트는 변경하지 않습니다.
 - 너비 또는 높이가 0 이하이면 제한을 해제합니다. `clearControlArea()`로도 해제할 수 있습니다.
 - 버튼을 누를 때, 드래그 중일 때, 스크롤할 때 영역을 적용하는 규칙은 `EasyCam::enableMouseInput`을 참조하세요.
 '''
@@ -56479,46 +56509,63 @@ void tcApp::draw() {
 
 ["pushScissor"]
 category = "graphics_style"
-keywords = ["clip", "clipping", "stack", "save", "glscissor", "mask", "region", "nested", "intersection"]
-description.en = "Saves the current clipping rectangle and limits drawing to a new rectangle inside it."
-description.ja = "現在のクリッピング矩形を保存し、描画をその内側の新しい矩形に制限する。"
-description.ko = "현재 클리핑 사각형을 저장하고 그리기를 그 안쪽의 새 사각형으로 제한한다."
+description.en = "Saves clipping and intersects it with a viewport-local rectangle."
+description.ja = "クリッピングを保存し、viewport 座標の矩形との重なりに制限します。"
+description.ko = "클리핑을 저장하고 viewport 좌표의 사각형과 겹치는 부분으로 제한합니다."
 details.en = '''
-- After this call, only the pixels inside the rectangle are drawn; everything outside is left unchanged. Always pair it with `popScissor()` in the same `draw()`.
-- `x`, `y` are the top-left corner and `w`, `h` the size, in the logical coordinates of the current render target: the same units as `drawRect()`. `pushScissor(10, 10, 200, 100)` clips to the rectangle that `drawRect(10, 10, 200, 100)` fills. TrussC converts to framebuffer pixels for you, so do not multiply by `getDpiScale()`. In pixelPerfect mode and inside an `Fbo`, logical coordinates are pixels already.
-- The rectangle is not affected by `translate()`, `rotate()`, `scale()` or a camera. It is always measured from the top-left corner of the window or `Fbo`. To clip an area that moves with a node, use `RectNode::setClipping(true)`, which converts the node's position for you.
-- Nested calls are intersected with the current rectangle, so an inner rectangle never extends beyond the outer one. When they do not overlap, nothing is drawn until the matching `popScissor()`.
-- After conversion to framebuffer pixels, values are cut down to whole pixels.
-- Each window starts a frame with clipping off and an empty stack. Leftover scissor state is discarded. A push left without its pop also logs a warning that names the depth, at most once per second while it continues; a plain `setScissor()` left on is reset without a warning. Clipping is not reset before each Node's `draw()`.
-- `fbo.begin()` starts with no clipping and an empty stack, and the window's clipping returns after `fbo.end()`. Pushes left unpopped inside an `Fbo` are discarded at `end()` with a warning.
-- A `RectNode` with clipping enabled uses this same stack, so a `pushScissor()` inside such a node is intersected with the node's area.
+- `x`, `y`, `w`, `h` are logical coordinates from the current viewport’s top-left, in the same units as `drawRect()`. Window points are converted to framebuffer pixels once; pixelPerfect and Fbo coordinates are already pixels. The converted values are truncated to whole pixels.
+- Nested calls intersect the current clip. Fbo begins with its own unclipped target and empty stack; ending it restores the parent’s clipping.
+- Pair every push on the same target. Unmatched pushes warn and are discarded at frame start or Fbo end; window frame warnings are limited to once per second. Keep the pair together:
+```cpp
+void tcApp::draw() { pushScissor(10, 10, 100, 50);
+    popScissor();
+}
+```
+- Transforms and cameras do not affect the rectangle. For clipping that follows a Node, enable its own clipping:
+```cpp
+void tcApp::setup() {
+    setClipping(true);
+}
+```
 '''
 details.ja = '''
-- 呼んだあとは、矩形の内側のピクセルだけが描かれ、外側は変わりません。必ず同じ `draw()` の中で `popScissor()` と組にしてください。
-- `x`、`y` は左上の角、`w`、`h` は大きさで、現在の描画先の論理座標で指定します。`drawRect()` と同じ単位です。`pushScissor(10, 10, 200, 100)` は、`drawRect(10, 10, 200, 100)` が塗る矩形に切り抜きます。フレームバッファのピクセルへの変換は TrussC が行うので、`getDpiScale()` を掛ける必要はありません。pixelPerfect モードと `Fbo` の中では、論理座標がそのままピクセルです。
-- 矩形は `translate()`、`rotate()`、`scale()` やカメラの影響を受けません。常にウィンドウまたは `Fbo` の左上から測ります。ノードと一緒に動く範囲を切り抜きたい場合は、ノードの位置の変換を代わりに行ってくれる `RectNode::setClipping(true)` を使ってください。
-- 入れ子にすると現在の矩形との重なり部分になるため、内側の矩形が外側からはみ出すことはありません。重なりがない場合は、対応する `popScissor()` まで何も描かれません。
-- フレームバッファのピクセルに変換したあと、値は整数のピクセルに切り捨てられます。
-- 各ウィンドウはフレームの始めにクリッピングなし、スタックが空の状態に戻ります。残ったシザーの状態は破棄されます。pop し忘れた push があるときは、深さを示す警告も、続く間は最大で毎秒 1 回出ます。`setScissor()` をかけたままにした場合は、警告なしでリセットされます。各 Node の `draw()` の前にはリセットされません。
-- `fbo.begin()` はクリッピングなし、スタックが空の状態から始まり、`fbo.end()` のあとはウィンドウのクリッピングに戻ります。`Fbo` の中で pop されなかった push は、`end()` で警告とともに破棄されます。
-- クリッピングを有効にした `RectNode` も同じスタックを使うため、そのノードの中での `pushScissor()` はノードの範囲との重なり部分になります。
+- `x`、`y`、`w`、`h` は現在の viewport の左上からの論理座標です。`drawRect()` と同じ単位を使います。ウィンドウではフレームバッファのピクセルに一度だけ変換します。pixelPerfect と Fbo ではピクセルを使います。変換後の値は整数のピクセルに切り捨てます。
+- 入れ子の呼び出しでは現在の範囲との重なりを使います。Fbo は自身のクリッピングなし、空のスタックで始まり、終了すると親のクリッピングを復元します。
+- 同じ描画先で push と pop を対応させてください。閉じていない push はフレーム開始時や Fbo 終了時に警告して破棄します。ウィンドウのフレーム警告は毎秒 1 回までです。組にして使ってください。
+```cpp
+void tcApp::draw() { pushScissor(10, 10, 100, 50);
+    popScissor();
+}
+```
+- 変換行列やカメラは矩形に影響しません。Node に追従させる場合は自身のクリッピングを有効にしてください。
+```cpp
+void tcApp::setup() {
+    setClipping(true);
+}
+```
 '''
 details.ko = '''
-- 호출한 뒤에는 사각형 안쪽의 픽셀만 그려지고 바깥쪽은 바뀌지 않습니다. 반드시 같은 `draw()` 안에서 `popScissor()`와 짝을 맞추세요.
-- `x`, `y`는 왼쪽 위 모서리, `w`, `h`는 크기이며, 현재 그리기 대상의 논리 좌표로 지정합니다. `drawRect()`와 같은 단위입니다. `pushScissor(10, 10, 200, 100)`은 `drawRect(10, 10, 200, 100)`이 채우는 사각형으로 잘라냅니다. 프레임버퍼 픽셀로의 변환은 TrussC가 하므로 `getDpiScale()`을 곱할 필요가 없습니다. pixelPerfect 모드와 `Fbo` 안에서는 논리 좌표가 곧 픽셀입니다.
-- 사각형은 `translate()`, `rotate()`, `scale()`이나 카메라의 영향을 받지 않습니다. 항상 창 또는 `Fbo`의 왼쪽 위에서 측정합니다. 노드와 함께 움직이는 영역을 잘라내려면 노드의 위치 변환을 대신 해 주는 `RectNode::setClipping(true)`를 사용하세요.
-- 중첩하면 현재 사각형과 겹치는 부분이 되므로 안쪽 사각형이 바깥쪽을 벗어나지 않습니다. 겹치지 않으면 대응하는 `popScissor()`까지 아무것도 그려지지 않습니다.
-- 프레임버퍼 픽셀로 변환한 뒤 값은 정수 픽셀로 잘려 내려갑니다.
-- 각 창은 프레임 시작 시 클리핑 없음, 빈 스택 상태로 돌아갑니다. 남은 시저 상태는 버립니다. pop하지 않은 push가 있으면 깊이를 나타내는 경고도 출력하며, 계속되면 최대 초당 한 번 출력합니다. `setScissor()`만 켜 둔 경우에는 경고 없이 초기화합니다. 각 Node의 `draw()` 전에는 초기화하지 않습니다.
-- `fbo.begin()`은 클리핑 없음, 빈 스택 상태에서 시작하며 `fbo.end()` 이후에는 창의 클리핑으로 돌아갑니다. `Fbo` 안에서 pop되지 않은 push는 `end()`에서 경고와 함께 버려집니다.
-- 클리핑을 켠 `RectNode`도 같은 스택을 쓰므로, 그런 노드 안에서의 `pushScissor()`는 노드 영역과 겹치는 부분이 됩니다.
+- `x`, `y`, `w`, `h`는 현재 viewport의 왼쪽 위를 기준으로 한 논리 좌표입니다. `drawRect()`와 같은 단위를 사용합니다. 창에서는 프레임버퍼 픽셀로 한 번 변환하며 pixelPerfect와 Fbo에서는 픽셀을 사용합니다. 변환한 값은 정수 픽셀로 버림합니다.
+- 중첩 호출은 현재 클리핑과 겹치는 부분을 사용합니다. Fbo는 자체 클리핑 없음과 빈 스택으로 시작하고 종료 시 부모의 클리핑을 복원합니다.
+- 같은 대상에서 push와 pop을 대응시킵니다. 닫지 않은 push는 프레임 시작이나 Fbo 종료 시 경고하고 버립니다. 창 프레임 경고는 초당 한 번으로 제한합니다. 짝을 함께 사용합니다.
+```cpp
+void tcApp::draw() { pushScissor(10, 10, 100, 50);
+    popScissor();
+}
+```
+- 변환 행렬이나 카메라는 사각형에 영향을 주지 않습니다. Node를 따라 자르려면 자체 클리핑을 활성화합니다.
+```cpp
+void tcApp::setup() {
+    setClipping(true);
+}
+```
 '''
-related = ["popScissor", "setScissor", "resetScissor", "RectNode::setClipping", "drawRect"]
+related = ["popScissor", "scopedViewport", "RectNode::setClipping"]
 snippet = '''
 void tcApp::draw() {
-    pushScissor(50, 50, 200, 100);             // same units as drawRect()
-    setColor(0.2f, 0.6f, 1.0f);
-    drawCircle(150, 100, 120);                // only the part inside the rectangle appears
+    auto viewport = scopedViewport(Rect(40, 30, 200, 100));
+    pushScissor(10, 10, 100, 50);
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
     popScissor();
 }
 '''
@@ -62999,22 +63046,40 @@ description.en = "Converts a screen point into a world-space ray."
 description.ja = "スクリーン座標からワールド空間のレイを生成する。"
 description.ko = "화면 좌표에서 월드 공간의 광선을 생성한다."
 details.en = '''
-- Takes `screenX` and `screenY` in viewport-relative screen pixels, with the origin at the top left and Y increasing downward.
+- Takes `screenX` and `screenY` in window mouse coordinates or Fbo pixels, subtracts `(viewX, viewY)`, and unprojects through this snapshot’s viewport. Node picking checks `containsScreenPoint()` before accepting a hit.
 - Inverts `projection * view` and unprojects near-plane and middle-depth points; returns a `Ray` starting at the near-plane point with a normalized direction toward the middle-depth point.
-- If either viewport dimension is nonpositive, or either unprojected homogeneous W has an absolute value below `1e-7f`, returns a ray from `(screenX, screenY, 1000)` in direction `(0, 0, -1)`.
+- If either viewport dimension is nonpositive, returns a ray from `(screenX, screenY, 1000)` toward negative Z. If an unprojected homogeneous W has absolute value below `1e-7f`, the fallback uses viewport-local X/Y after subtracting `(viewX, viewY)`.
+```cpp
+void tcApp::draw() {
+    if (auto context = getCameraContext(); context && context->viewW > 0 && context->viewH > 0) (void)context->screenPointToRay(getMouseX(), getMouseY());
+}
+```
 - Matrix inversion uses `Mat4::inverted()`, which substitutes the identity matrix when the determinant has an absolute value below `1e-10f`; this condition does not itself trigger the screen-ray fallback.
+There is no failure-status API for this method’s identity-matrix fallback.
 '''
 details.ja = '''
-- `screenX` と `screenY` はビューポート内のスクリーン座標です。単位は画面座標のピクセルで、左上が原点、下方向が Y の正方向です。
+- `screenX` と `screenY` はウィンドウのマウス座標または Fbo のピクセルです。`(viewX, viewY)` を引き、このスナップショットの viewport を通して逆投影します。Node のピッキングはヒットを受け付ける前に `containsScreenPoint()` で確認します。
 - `projection * view` の逆行列で近クリップ面と深度の中間点を逆投影します。近クリップ面上の点を始点とし、中間点へ向かう正規化済みの方向を持つ `Ray` を返します。
-- ビューポートの幅または高さが 0 以下の場合や、逆投影したいずれかの同次座標の W の絶対値が `1e-7f` 未満の場合は、始点 `(screenX, screenY, 1000)`、方向 `(0, 0, -1)` のレイを返します。
+- ビューポートの幅または高さが 0 以下の場合は、始点 `(screenX, screenY, 1000)` から Z の負方向のレイを返します。逆投影した同次座標の W の絶対値が `1e-7f` 未満の場合は、`(viewX, viewY)` を引いた viewport 座標の X・Y を代替レイに使います。
+```cpp
+void tcApp::draw() {
+    if (auto context = getCameraContext(); context && context->viewW > 0 && context->viewH > 0) (void)context->screenPointToRay(getMouseX(), getMouseY());
+}
+```
 - 逆行列の計算には `Mat4::inverted()` を使用します。行列式の絶対値が `1e-10f` 未満の場合は単位行列で代用され、この条件だけでは上記の代替レイには切り替わりません。
+このメソッドの単位行列への置き換えを失敗として返す API はありません。
 '''
 details.ko = '''
-- `screenX`와 `screenY`는 뷰포트 기준 화면 좌표입니다. 단위는 화면 좌표의 픽셀이며 왼쪽 위가 원점이고 아래쪽이 Y의 양의 방향입니다.
+- `screenX`와 `screenY`는 창의 마우스 좌표 또는 Fbo 픽셀입니다. `(viewX, viewY)`를 빼고 이 스냅샷의 viewport를 통해 역투영합니다. Node 피킹은 히트를 허용하기 전에 `containsScreenPoint()`로 확인합니다.
 - `projection * view`의 역행렬로 근거리 클리핑 평면과 중간 깊이의 점을 역투영합니다. 근거리 클리핑 평면 위의 점에서 시작하여 중간 깊이의 점을 향하는 정규화된 방향의 `Ray`를 반환합니다.
 - 뷰포트의 너비나 높이가 0 이하이거나 역투영한 동차 좌표 중 하나의 W 절댓값이 `1e-7f` 미만이면, 시작점이 `(screenX, screenY, 1000)`이고 방향이 `(0, 0, -1)`인 광선을 반환합니다.
+```cpp
+void tcApp::draw() {
+    if (auto context = getCameraContext(); context && context->viewW > 0 && context->viewH > 0) (void)context->screenPointToRay(getMouseX(), getMouseY());
+}
+```
 - 역행렬 계산에는 `Mat4::inverted()`를 사용합니다. 행렬식의 절댓값이 `1e-10f` 미만이면 단위 행렬로 대체하며, 이 조건만으로 위의 대체 광선을 반환하지는 않습니다.
+이 메서드가 단위 행렬로 대체한 사실을 실패로 반환하는 API는 없습니다.
 '''
 
 ["RectNode::draw"]
@@ -69533,73 +69598,109 @@ details.ko = '''
 
 ["getWidth"]
 category = "graphics"
-description.en = "Returns the current drawing target's width."
-description.ja = "現在の描画先の幅を返す。"
-description.ko = "현재 그리기 대상의 너비를 반환한다."
+description.en = "Deprecated alias for getViewportWidth()."
+description.ja = "非推奨の getViewportWidth() の別名です。"
+description.ko = "사용이 중단될 getViewportWidth()의 별칭입니다."
 details.en = '''
-- Returns an integer width in the active target's drawing coordinate units: attachment pixels inside an FBO, or logical pixels for a window unless `pixelPerfect` is enabled.
-- For a window in logical mode, divides the target's framebuffer width by that window's DPI scale and truncates the fractional part.
-- `getHeight()` follows the same rules for height. Window-specific getters continue to report the window inside an FBO, and object member getters continue to report that object's dimensions.
+- Deprecated; use `getViewportWidth()`. Will be removed in v1.0.0. The Node member `getWidth()` continues to return the Node's width.
+```cpp
+void tcApp::draw() {
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+}
+```
 '''
 details.ja = '''
-- 現在の描画先の描画座標単位で、整数の幅を返します。FBO 内では添付画像のピクセル、ウィンドウでは論理ピクセルですが、`pixelPerfect` が有効な場合は実ピクセルです。
-- ウィンドウの論理座標モードでは、描画先のフレームバッファ幅をそのウィンドウの DPI スケールで割り、小数部を切り捨てます。
-- `getHeight()` も高さについて同じ規則に従います。ウィンドウ専用の取得関数は FBO 内でもウィンドウの寸法を返し、オブジェクトのメンバー取得関数はそのオブジェクトの寸法を返します。
+- 非推奨です。`getViewportWidth()` を使ってください。v1.0.0 で削除されます。Node のメンバー `getWidth()` は引き続き Node の幅を返します。
+```cpp
+void tcApp::draw() {
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+}
+```
 '''
 details.ko = '''
-- 현재 그리기 대상의 그리기 좌표 단위로 정수 너비를 반환합니다. FBO 안에서는 첨부 이미지 픽셀을, 윈도우에서는 논리 픽셀을 사용하지만 `pixelPerfect`가 활성화되면 실제 픽셀을 사용합니다.
-- 윈도우의 논리 좌표 모드에서는 그리기 대상의 프레임버퍼 너비를 해당 윈도우의 DPI 배율로 나누고 소수 부분을 버립니다.
-- `getHeight()`도 높이에 대해 같은 규칙을 따릅니다. 윈도우 전용 조회 함수는 FBO 안에서도 윈도우 크기를 반환하며, 객체의 멤버 조회 함수는 해당 객체의 크기를 반환합니다.
+- 사용이 중단될 예정입니다. `getViewportWidth()`를 사용합니다. v1.0.0에서 제거합니다. Node의 멤버 `getWidth()`는 계속 Node의 너비를 반환합니다.
+```cpp
+void tcApp::draw() {
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+}
+```
 '''
-related = ["getHeight", "getSize", "getWindowWidth"]
+related = ["getViewportWidth"]
 snippet = '''
 void tcApp::draw() {
-    drawCircle(getWidth() * 0.5f, getHeight() * 0.5f, 40);
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
 }
 '''
 
 ["getHeight"]
 category = "graphics"
-description.en = "Returns the current drawing target's height."
-description.ja = "現在の描画先の高さを返す。"
-description.ko = "현재 그리기 대상의 높이를 반환한다."
+description.en = "Deprecated alias for getViewportHeight()."
+description.ja = "非推奨の getViewportHeight() の別名です。"
+description.ko = "사용이 중단될 getViewportHeight()의 별칭입니다."
 details.en = '''
-- Returns an integer height in the active target's drawing coordinate units; see `getWidth` for FBO, DPI, pixel-perfect, and window-getter behavior.
+- Deprecated; use `getViewportHeight()`. Will be removed in v1.0.0. The Node member `getHeight()` continues to return the Node's height.
+```cpp
+void tcApp::draw() {
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+}
+```
 '''
 details.ja = '''
-- 現在の描画先の描画座標単位で、整数の高さを返します。FBO、DPI、pixelPerfect、ウィンドウ専用の取得関数の扱いは `getWidth` を参照してください。
+- 非推奨です。`getViewportHeight()` を使ってください。v1.0.0 で削除されます。Node のメンバー `getHeight()` は引き続き Node の高さを返します。
+```cpp
+void tcApp::draw() {
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+}
+```
 '''
 details.ko = '''
-- 현재 그리기 대상의 그리기 좌표 단위로 정수 높이를 반환합니다. FBO, DPI, pixelPerfect, 윈도우 전용 조회 함수 동작은 `getWidth`를 참조하세요.
+- 사용이 중단될 예정입니다. `getViewportHeight()`를 사용합니다. v1.0.0에서 제거합니다. Node의 멤버 `getHeight()`는 계속 Node의 높이를 반환합니다.
+```cpp
+void tcApp::draw() {
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+}
+```
 '''
-related = ["getWidth", "getSize", "getWindowHeight"]
+related = ["getViewportHeight"]
 snippet = '''
 void tcApp::draw() {
-    drawCircle(100, getHeight() * 0.5f, 40);
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
 }
 '''
 
 ["getSize"]
 category = "graphics"
-description.en = "Returns the width and height of the active drawing target as a Vec2."
-description.ja = "現在の描画先の幅と高さを Vec2 で返す。"
-description.ko = "현재 그리기 대상의 너비와 높이를 Vec2로 반환한다."
+description.en = "Deprecated alias for getViewportSize()."
+description.ja = "非推奨の getViewportSize() の別名です。"
+description.ko = "사용이 중단될 getViewportSize()의 별칭입니다."
 details.en = '''
-- Returns `Vec2(float(getWidth()), float(getHeight()))`, with width in `x` and height in `y`; the dimensions are truncated to integers before conversion to floating point.
-- The size follows the active drawing target, including an active Fbo; see `getWidth` for coordinate units, DPI scaling, and `pixelPerfect` behavior.
+- Deprecated; use `getViewportSize()`. Will be removed in v1.0.0. The Node member `getSize()` continues to return the Node's size.
+```cpp
+void tcApp::draw() {
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+}
+```
 '''
 details.ja = '''
-- `Vec2(float(getWidth()), float(getHeight()))` を返し、`x` が幅、`y` が高さです。寸法は小数部分を切り捨てた整数になってから浮動小数点数に変換されます。
-- サイズは使用中の Fbo を含む現在の描画先に応じて変わります。座標の単位、DPI スケール、`pixelPerfect` の動作については `getWidth` を参照してください。
+- 非推奨です。`getViewportSize()` を使ってください。v1.0.0 で削除されます。Node のメンバー `getSize()` は引き続き Node のサイズを返します。
+```cpp
+void tcApp::draw() {
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+}
+```
 '''
 details.ko = '''
-- `Vec2(float(getWidth()), float(getHeight()))`를 반환하며, `x`는 너비이고 `y`는 높이입니다. 크기는 소수 부분을 버린 정수로 만든 뒤 부동소수점 수로 변환합니다.
-- 크기는 사용 중인 Fbo를 포함한 현재 그리기 대상에 따라 달라집니다. 좌표 단위, DPI 배율, `pixelPerfect` 동작은 `getWidth`를 참조합니다.
+- 사용이 중단될 예정입니다. `getViewportSize()`를 사용합니다. v1.0.0에서 제거합니다. Node의 멤버 `getSize()`는 계속 Node의 크기를 반환합니다.
+```cpp
+void tcApp::draw() {
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+}
+```
 '''
+related = ["getViewportSize"]
 snippet = '''
 void tcApp::draw() {
-    Vec2 size = tc::getSize();
-    drawCircle(size.x * 0.5f, size.y * 0.5f, 30.0f);
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
 }
 '''
 
@@ -76733,3 +76834,609 @@ details.ko = '''
 조합 리스너 안에서 전체 스냅샷을 사용하세요. 위치는 확정 문자가 아닌 `text` 안의 값입니다. `ImeCompositionEventArgs`를 참조하세요.
 '''
 related = ["ImeCompositionEventArgs", "CoreEvents::imeComposition"]
+
+["getViewportWidth"]
+category = "graphics"
+description.en = "Returns the current viewport width."
+description.ja = "現在の viewport の幅を返します。"
+description.ko = "현재 viewport의 너비를 반환합니다."
+details.en = '''
+- A viewport is a small screen: `(0, 0)` is its top-left. Nested viewport rectangles and scissor rectangles use its coordinates. EasyCam uses its aspect ratio; mouse picking and camera control account for its origin and reject points outside it. An Fbo starts its own full-size viewport and restores the parent on exit.
+- Window coordinates are logical points, converted to framebuffer pixels once. In pixelPerfect mode and inside an Fbo they are pixels. Integer getters truncate fractional extents; camera calculations retain them.
+- In App code, `getWidth()` is the App Node width; `getViewportWidth()` is the width of the place being drawn to.
+'''
+details.ja = '''
+- viewport は小さな画面です。`(0, 0)` はその左上です。入れ子の viewport と scissor の矩形は、その座標で指定します。EasyCam はその縦横比を使います。マウスのピッキングとカメラ操作は原点を考慮し、範囲外を受け付けません。Fbo は自身の全サイズの viewport で始まり、終了時に親を復元します。
+- ウィンドウでは論理座標を使い、フレームバッファのピクセルに一度だけ変換します。pixelPerfect モードと Fbo 内ではピクセルを使います。整数の取得関数は小数部を切り捨てますが、カメラ計算では保持します。
+- App のコードの `getWidth()` は App の Node の幅です。`getViewportWidth()` は描画する場所の幅です。
+'''
+details.ko = '''
+- viewport는 작은 화면입니다. `(0, 0)`은 왼쪽 위입니다. 중첩 viewport와 scissor 사각형은 해당 좌표로 지정합니다. EasyCam은 해당 종횡비를 사용합니다. 마우스 피킹과 카메라 조작은 원점을 반영하고 범위 밖을 거부합니다. Fbo는 자체 전체 크기의 viewport로 시작하고 종료 시 부모를 복원합니다.
+- 창에서는 논리 좌표를 사용하고 프레임버퍼 픽셀로 한 번 변환합니다. pixelPerfect 모드와 Fbo 안에서는 픽셀을 사용합니다. 정수 조회 함수는 소수 부분을 버리지만 카메라 계산은 유지합니다.
+- App 코드의 `getWidth()`는 App Node의 너비입니다. `getViewportWidth()`는 그리는 공간의 너비입니다.
+'''
+related = ["scopedViewport", "getViewportWidth", "getWidth"]
+snippet = '''
+void tcApp::draw() {
+    auto viewport = scopedViewport(Rect(0, 0, getWidth() / 2, getHeight()));
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+}
+'''
+
+["getViewportHeight"]
+category = "graphics"
+description.en = "Returns the current viewport height."
+description.ja = "現在の viewport の高さを返します。"
+description.ko = "현재 viewport의 높이를 반환합니다."
+details.en = '''
+- A viewport is a small screen: `(0, 0)` is its top-left. Nested viewport rectangles and scissor rectangles use its coordinates. EasyCam uses its aspect ratio; mouse picking and camera control account for its origin and reject points outside it. An Fbo starts its own full-size viewport and restores the parent on exit.
+- Window coordinates are logical points, converted to framebuffer pixels once. In pixelPerfect mode and inside an Fbo they are pixels. Integer getters truncate fractional extents; camera calculations retain them.
+- In App code, `getWidth()` is the App Node width; `getViewportWidth()` is the width of the place being drawn to.
+'''
+details.ja = '''
+- viewport は小さな画面です。`(0, 0)` はその左上です。入れ子の viewport と scissor の矩形は、その座標で指定します。EasyCam はその縦横比を使います。マウスのピッキングとカメラ操作は原点を考慮し、範囲外を受け付けません。Fbo は自身の全サイズの viewport で始まり、終了時に親を復元します。
+- ウィンドウでは論理座標を使い、フレームバッファのピクセルに一度だけ変換します。pixelPerfect モードと Fbo 内ではピクセルを使います。整数の取得関数は小数部を切り捨てますが、カメラ計算では保持します。
+- App のコードの `getWidth()` は App の Node の幅です。`getViewportWidth()` は描画する場所の幅です。
+'''
+details.ko = '''
+- viewport는 작은 화면입니다. `(0, 0)`은 왼쪽 위입니다. 중첩 viewport와 scissor 사각형은 해당 좌표로 지정합니다. EasyCam은 해당 종횡비를 사용합니다. 마우스 피킹과 카메라 조작은 원점을 반영하고 범위 밖을 거부합니다. Fbo는 자체 전체 크기의 viewport로 시작하고 종료 시 부모를 복원합니다.
+- 창에서는 논리 좌표를 사용하고 프레임버퍼 픽셀로 한 번 변환합니다. pixelPerfect 모드와 Fbo 안에서는 픽셀을 사용합니다. 정수 조회 함수는 소수 부분을 버리지만 카메라 계산은 유지합니다.
+- App 코드의 `getWidth()`는 App Node의 너비입니다. `getViewportWidth()`는 그리는 공간의 너비입니다.
+'''
+related = ["scopedViewport", "getViewportWidth", "getWidth"]
+snippet = '''
+void tcApp::draw() {
+    auto viewport = scopedViewport(Rect(0, 0, getWidth() / 2, getHeight()));
+    drawCircle(20, getViewportHeight() / 2, 10);
+}
+'''
+
+["getViewportSize"]
+category = "graphics"
+description.en = "Returns the current viewport size as Vec2."
+description.ja = "現在の viewport のサイズを Vec2 で返します。"
+description.ko = "현재 viewport의 크기를 Vec2로 반환합니다."
+details.en = '''
+- A viewport is a small screen: `(0, 0)` is its top-left. Nested viewport rectangles and scissor rectangles use its coordinates. EasyCam uses its aspect ratio; mouse picking and camera control account for its origin and reject points outside it. An Fbo starts its own full-size viewport and restores the parent on exit.
+- Window coordinates are logical points, converted to framebuffer pixels once. In pixelPerfect mode and inside an Fbo they are pixels. Integer getters truncate fractional extents; camera calculations retain them.
+- In App code, `getWidth()` is the App Node width; `getViewportWidth()` is the width of the place being drawn to.
+'''
+details.ja = '''
+- viewport は小さな画面です。`(0, 0)` はその左上です。入れ子の viewport と scissor の矩形は、その座標で指定します。EasyCam はその縦横比を使います。マウスのピッキングとカメラ操作は原点を考慮し、範囲外を受け付けません。Fbo は自身の全サイズの viewport で始まり、終了時に親を復元します。
+- ウィンドウでは論理座標を使い、フレームバッファのピクセルに一度だけ変換します。pixelPerfect モードと Fbo 内ではピクセルを使います。整数の取得関数は小数部を切り捨てますが、カメラ計算では保持します。
+- App のコードの `getWidth()` は App の Node の幅です。`getViewportWidth()` は描画する場所の幅です。
+'''
+details.ko = '''
+- viewport는 작은 화면입니다. `(0, 0)`은 왼쪽 위입니다. 중첩 viewport와 scissor 사각형은 해당 좌표로 지정합니다. EasyCam은 해당 종횡비를 사용합니다. 마우스 피킹과 카메라 조작은 원점을 반영하고 범위 밖을 거부합니다. Fbo는 자체 전체 크기의 viewport로 시작하고 종료 시 부모를 복원합니다.
+- 창에서는 논리 좌표를 사용하고 프레임버퍼 픽셀로 한 번 변환합니다. pixelPerfect 모드와 Fbo 안에서는 픽셀을 사용합니다. 정수 조회 함수는 소수 부분을 버리지만 카메라 계산은 유지합니다.
+- App 코드의 `getWidth()`는 App Node의 너비입니다. `getViewportWidth()`는 그리는 공간의 너비입니다.
+'''
+related = ["scopedViewport", "getViewportWidth", "getWidth"]
+snippet = '''
+void tcApp::draw() {
+    auto viewport = scopedViewport(Rect(0, 0, getWidth() / 2, getHeight()));
+    Vec2 size = getViewportSize();
+    drawRect(0, 0, size.x, size.y);
+}
+'''
+
+["scopedViewport"]
+category = "graphics"
+description.en = "Draws in a small screen and restores the previous viewport and camera on scope exit."
+description.ja = "小さな画面に描画し、スコープ終了時に元の viewport とカメラを復元します。"
+description.ko = "작은 화면에 그리며 범위가 끝나면 이전 viewport와 카메라를 복원합니다."
+details.en = '''
+Without an argument, scopedViewport() only saves state and restores it on scope exit. Use setViewport or setViewportNormalized inside the scope to change the viewport.
+```cpp
+void tcApp::draw() {
+    auto viewport = scopedViewport();
+    setViewportNormalized(Rect(0.5f, 0, 0.5f, 1));
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+}
+```
+
+- A viewport is a small screen: `(0, 0)` is its top-left. Nested viewport rectangles and scissor rectangles use its coordinates. EasyCam uses its aspect ratio; mouse picking and camera control account for its origin and reject points outside it. An Fbo starts its own full-size viewport and restores the parent on exit.
+- Window coordinates are logical points, converted to framebuffer pixels once. In pixelPerfect mode and inside an Fbo they are pixels. Integer getters truncate fractional extents; camera calculations retain them.
+- In App code, `getWidth()` is the App Node width; `getViewportWidth()` is the width of the place being drawn to.
+- Keep the scope guard alive and balance pushes on the same target. Invalid rectangles (non-finite coordinates or non-positive sizes) warn and leave state unchanged. Empty pops warn without changing state; unclosed pushes warn and are discarded at frame start or Fbo end. Prefer a scoped guard:
+```cpp
+void tcApp::draw() {
+    auto viewport = scopedViewport(Rect(0, 0, 100, 100));
+}
+```
+'''
+details.ja = '''
+引数なしの scopedViewport() は状態を保存し、スコープ終了時に復元します。範囲内で setViewport または setViewportNormalized を使って描画範囲を変更できます。
+```cpp
+void tcApp::draw() {
+    auto viewport = scopedViewport();
+    setViewportNormalized(Rect(0.5f, 0, 0.5f, 1));
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+}
+```
+
+- viewport は小さな画面です。`(0, 0)` はその左上です。入れ子の viewport と scissor の矩形は、その座標で指定します。EasyCam はその縦横比を使います。マウスのピッキングとカメラ操作は原点を考慮し、範囲外を受け付けません。Fbo は自身の全サイズの viewport で始まり、終了時に親を復元します。
+- ウィンドウでは論理座標を使い、フレームバッファのピクセルに一度だけ変換します。pixelPerfect モードと Fbo 内ではピクセルを使います。整数の取得関数は小数部を切り捨てますが、カメラ計算では保持します。
+- App のコードの `getWidth()` は App の Node の幅です。`getViewportWidth()` は描画する場所の幅です。
+- ガードを保持し、同じ描画先で push と pop を対応させてください。非有限の座標や正でないサイズは警告して無視します。空の pop も警告して状態を保持します。閉じていない push はフレーム開始時や Fbo 終了時に警告して破棄します。スコープのガードを使ってください。
+```cpp
+void tcApp::draw() {
+    auto viewport = scopedViewport(Rect(0, 0, 100, 100));
+}
+```
+'''
+details.ko = '''
+인자 없는 scopedViewport()는 상태를 저장하고 범위 종료 시 복원합니다. 범위 안에서 setViewport 또는 setViewportNormalized로 viewport를 변경할 수 있습니다.
+```cpp
+void tcApp::draw() {
+    auto viewport = scopedViewport();
+    setViewportNormalized(Rect(0.5f, 0, 0.5f, 1));
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+}
+```
+
+- viewport는 작은 화면입니다. `(0, 0)`은 왼쪽 위입니다. 중첩 viewport와 scissor 사각형은 해당 좌표로 지정합니다. EasyCam은 해당 종횡비를 사용합니다. 마우스 피킹과 카메라 조작은 원점을 반영하고 범위 밖을 거부합니다. Fbo는 자체 전체 크기의 viewport로 시작하고 종료 시 부모를 복원합니다.
+- 창에서는 논리 좌표를 사용하고 프레임버퍼 픽셀로 한 번 변환합니다. pixelPerfect 모드와 Fbo 안에서는 픽셀을 사용합니다. 정수 조회 함수는 소수 부분을 버리지만 카메라 계산은 유지합니다.
+- App 코드의 `getWidth()`는 App Node의 너비입니다. `getViewportWidth()`는 그리는 공간의 너비입니다.
+- 가드를 유지하고 같은 대상에서 push와 pop을 대응시킵니다. 유한하지 않은 좌표나 양수가 아닌 크기는 경고하고 무시합니다. 빈 pop도 경고하고 상태를 유지합니다. 닫지 않은 push는 프레임 시작이나 Fbo 종료 시 경고하고 버립니다. 범위 가드를 사용합니다.
+```cpp
+void tcApp::draw() {
+    auto viewport = scopedViewport(Rect(0, 0, 100, 100));
+}
+```
+'''
+related = ["scopedViewport", "getViewportWidth", "getWidth"]
+snippet = '''
+void tcApp::draw() {
+    auto viewport = scopedViewport(Rect(0, 0, getWidth() / 2, getHeight()));
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+}
+'''
+
+["pushViewport"]
+category = "graphics"
+description.en = "Saves the viewport and camera and enters a viewport."
+description.ja = "viewport とカメラを保存し、新しい viewport に入ります。"
+description.ko = "viewport와 카메라를 저장하고 새 viewport에 진입합니다."
+details.en = '''
+Without an argument, pushViewport() only saves the current viewport and camera. pushViewport(rect) is pushViewport() followed by setViewport(rect); the rectangle is relative to the saved current viewport.
+```cpp
+void tcApp::draw() {
+    auto viewport = scopedViewport();
+    setViewportNormalized(Rect(0.5f, 0, 0.5f, 1));
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+}
+```
+
+- A viewport is a small screen: `(0, 0)` is its top-left. Nested viewport rectangles and scissor rectangles use its coordinates. EasyCam uses its aspect ratio; mouse picking and camera control account for its origin and reject points outside it. An Fbo starts its own full-size viewport and restores the parent on exit.
+- Window coordinates are logical points, converted to framebuffer pixels once. In pixelPerfect mode and inside an Fbo they are pixels. Integer getters truncate fractional extents; camera calculations retain them.
+- In App code, `getWidth()` is the App Node width; `getViewportWidth()` is the width of the place being drawn to.
+- Keep the scope guard alive and balance pushes on the same target. Invalid rectangles (non-finite coordinates or non-positive sizes) warn and leave state unchanged. Empty pops warn without changing state; unclosed pushes warn and are discarded at frame start or Fbo end. Prefer a scoped guard:
+```cpp
+void tcApp::draw() {
+    auto viewport = scopedViewport(Rect(0, 0, 100, 100));
+}
+```
+'''
+details.ja = '''
+引数なしの pushViewport() は現在の viewport とカメラを保存するだけです。pushViewport(rect) は pushViewport() に続けて setViewport(rect) を呼ぶ操作です。矩形は保存した現在の viewport を基準にします。
+```cpp
+void tcApp::draw() {
+    auto viewport = scopedViewport();
+    setViewportNormalized(Rect(0.5f, 0, 0.5f, 1));
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+}
+```
+
+- viewport は小さな画面です。`(0, 0)` はその左上です。入れ子の viewport と scissor の矩形は、その座標で指定します。EasyCam はその縦横比を使います。マウスのピッキングとカメラ操作は原点を考慮し、範囲外を受け付けません。Fbo は自身の全サイズの viewport で始まり、終了時に親を復元します。
+- ウィンドウでは論理座標を使い、フレームバッファのピクセルに一度だけ変換します。pixelPerfect モードと Fbo 内ではピクセルを使います。整数の取得関数は小数部を切り捨てますが、カメラ計算では保持します。
+- App のコードの `getWidth()` は App の Node の幅です。`getViewportWidth()` は描画する場所の幅です。
+- ガードを保持し、同じ描画先で push と pop を対応させてください。非有限の座標や正でないサイズは警告して無視します。空の pop も警告して状態を保持します。閉じていない push はフレーム開始時や Fbo 終了時に警告して破棄します。スコープのガードを使ってください。
+```cpp
+void tcApp::draw() {
+    auto viewport = scopedViewport(Rect(0, 0, 100, 100));
+}
+```
+'''
+details.ko = '''
+인자 없는 pushViewport()는 현재 viewport와 카메라를 저장하기만 합니다. pushViewport(rect)는 pushViewport() 후 setViewport(rect)를 호출하는 동작이며 사각형은 저장한 현재 viewport를 기준으로 합니다.
+```cpp
+void tcApp::draw() {
+    auto viewport = scopedViewport();
+    setViewportNormalized(Rect(0.5f, 0, 0.5f, 1));
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+}
+```
+
+- viewport는 작은 화면입니다. `(0, 0)`은 왼쪽 위입니다. 중첩 viewport와 scissor 사각형은 해당 좌표로 지정합니다. EasyCam은 해당 종횡비를 사용합니다. 마우스 피킹과 카메라 조작은 원점을 반영하고 범위 밖을 거부합니다. Fbo는 자체 전체 크기의 viewport로 시작하고 종료 시 부모를 복원합니다.
+- 창에서는 논리 좌표를 사용하고 프레임버퍼 픽셀로 한 번 변환합니다. pixelPerfect 모드와 Fbo 안에서는 픽셀을 사용합니다. 정수 조회 함수는 소수 부분을 버리지만 카메라 계산은 유지합니다.
+- App 코드의 `getWidth()`는 App Node의 너비입니다. `getViewportWidth()`는 그리는 공간의 너비입니다.
+- 가드를 유지하고 같은 대상에서 push와 pop을 대응시킵니다. 유한하지 않은 좌표나 양수가 아닌 크기는 경고하고 무시합니다. 빈 pop도 경고하고 상태를 유지합니다. 닫지 않은 push는 프레임 시작이나 Fbo 종료 시 경고하고 버립니다. 범위 가드를 사용합니다.
+```cpp
+void tcApp::draw() {
+    auto viewport = scopedViewport(Rect(0, 0, 100, 100));
+}
+```
+'''
+related = ["scopedViewport", "getViewportWidth", "getWidth"]
+snippet = '''
+void tcApp::draw() {
+    pushViewport(Rect(0, 0, getWidth() / 2, getHeight()));
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+    popViewport();
+}
+
+'''
+
+["popViewport"]
+category = "graphics"
+description.en = "Restores the viewport and camera saved by pushViewport."
+description.ja = "pushViewport で保存した viewport とカメラを復元します。"
+description.ko = "pushViewport로 저장한 viewport와 카메라를 복원합니다."
+details.en = '''
+- A viewport is a small screen: `(0, 0)` is its top-left. Nested viewport rectangles and scissor rectangles use its coordinates. EasyCam uses its aspect ratio; mouse picking and camera control account for its origin and reject points outside it. An Fbo starts its own full-size viewport and restores the parent on exit.
+- Window coordinates are logical points, converted to framebuffer pixels once. In pixelPerfect mode and inside an Fbo they are pixels. Integer getters truncate fractional extents; camera calculations retain them.
+- In App code, `getWidth()` is the App Node width; `getViewportWidth()` is the width of the place being drawn to.
+- Keep the scope guard alive and balance pushes on the same target. Invalid rectangles (non-finite coordinates or non-positive sizes) warn and leave state unchanged. Empty pops warn without changing state; unclosed pushes warn and are discarded at frame start or Fbo end. Prefer a scoped guard:
+```cpp
+void tcApp::draw() {
+    auto viewport = scopedViewport(Rect(0, 0, 100, 100));
+}
+```
+'''
+details.ja = '''
+- viewport は小さな画面です。`(0, 0)` はその左上です。入れ子の viewport と scissor の矩形は、その座標で指定します。EasyCam はその縦横比を使います。マウスのピッキングとカメラ操作は原点を考慮し、範囲外を受け付けません。Fbo は自身の全サイズの viewport で始まり、終了時に親を復元します。
+- ウィンドウでは論理座標を使い、フレームバッファのピクセルに一度だけ変換します。pixelPerfect モードと Fbo 内ではピクセルを使います。整数の取得関数は小数部を切り捨てますが、カメラ計算では保持します。
+- App のコードの `getWidth()` は App の Node の幅です。`getViewportWidth()` は描画する場所の幅です。
+- ガードを保持し、同じ描画先で push と pop を対応させてください。非有限の座標や正でないサイズは警告して無視します。空の pop も警告して状態を保持します。閉じていない push はフレーム開始時や Fbo 終了時に警告して破棄します。スコープのガードを使ってください。
+```cpp
+void tcApp::draw() {
+    auto viewport = scopedViewport(Rect(0, 0, 100, 100));
+}
+```
+'''
+details.ko = '''
+- viewport는 작은 화면입니다. `(0, 0)`은 왼쪽 위입니다. 중첩 viewport와 scissor 사각형은 해당 좌표로 지정합니다. EasyCam은 해당 종횡비를 사용합니다. 마우스 피킹과 카메라 조작은 원점을 반영하고 범위 밖을 거부합니다. Fbo는 자체 전체 크기의 viewport로 시작하고 종료 시 부모를 복원합니다.
+- 창에서는 논리 좌표를 사용하고 프레임버퍼 픽셀로 한 번 변환합니다. pixelPerfect 모드와 Fbo 안에서는 픽셀을 사용합니다. 정수 조회 함수는 소수 부분을 버리지만 카메라 계산은 유지합니다.
+- App 코드의 `getWidth()`는 App Node의 너비입니다. `getViewportWidth()`는 그리는 공간의 너비입니다.
+- 가드를 유지하고 같은 대상에서 push와 pop을 대응시킵니다. 유한하지 않은 좌표나 양수가 아닌 크기는 경고하고 무시합니다. 빈 pop도 경고하고 상태를 유지합니다. 닫지 않은 push는 프레임 시작이나 Fbo 종료 시 경고하고 버립니다. 범위 가드를 사용합니다.
+```cpp
+void tcApp::draw() {
+    auto viewport = scopedViewport(Rect(0, 0, 100, 100));
+}
+```
+'''
+related = ["scopedViewport", "getViewportWidth", "getWidth"]
+snippet = '''
+void tcApp::draw() {
+    pushViewport(Rect(0, 0, getWidth() / 2, getHeight()));
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+    popViewport();
+}
+
+'''
+
+["ViewportScope"]
+category = "graphics"
+description.en = "Scope guard returned by scopedViewport()."
+description.ja = "scopedViewport() が返すスコープのガードです。"
+description.ko = "scopedViewport()가 반환하는 범위 가드입니다."
+details.en = "Restores the saved viewport and camera on destruction. It cannot be copied or moved."
+details.ja = "破棄時に保存した viewport とカメラを復元します。コピーやムーブはできません。"
+details.ko = "소멸 시 저장한 viewport와 카메라를 복원합니다. 복사나 이동은 할 수 없습니다."
+snippet = '''
+void tcApp::draw() {
+    auto viewport = scopedViewport(Rect(0, 0, 100, 100));
+}
+'''
+
+["CameraContext::viewX"]
+category = "graphics_3d_setup"
+description.en = "Stores the viewport origin X in screen coordinates."
+description.ja = "画面座標で viewport の原点 X を保持します。"
+description.ko = "화면 좌표로 viewport의 원점 X를 보관합니다."
+details.en = '''
+The origin defaults to zero and uses window logical points, pixelPerfect pixels, or Fbo pixels. Registered viewport contexts preserve their logical extent independently of projection dimensions. With `viewportBounded = true`, `containsScreenPoint(x, y)` accepts the top/left edges and excludes the right/bottom edges of the rectangle `(viewX, viewY, viewW, viewH)`. With the default `false`, it returns true. Node screen picking also requires `pickable`.
+'''
+details.ja = '''
+原点の既定値はゼロです。ウィンドウの論理座標、pixelPerfect のピクセル、Fbo のピクセルを使います。登録された viewport のコンテキストは投影の寸法とは独立に論理サイズを保持します。`viewportBounded = true` の場合、`containsScreenPoint(x, y)` は矩形 `(viewX, viewY, viewW, viewH)` の上辺と左辺を含め、右辺と下辺を除きます。既定の `false` では true を返します。Node の画面ピッキングには `pickable` も必要です。
+'''
+details.ko = '''
+원점의 기본값은 0입니다. 창의 논리 좌표, pixelPerfect의 픽셀 또는 Fbo의 픽셀을 사용합니다. 등록된 viewport 컨텍스트는 투영 크기와 독립적으로 논리 크기를 유지합니다. `viewportBounded = true`이면 `containsScreenPoint(x, y)`는 사각형 `(viewX, viewY, viewW, viewH)`의 위쪽과 왼쪽 경계를 포함하고 오른쪽과 아래쪽 경계는 제외합니다. 기본값인 `false`에서는 true를 반환합니다. Node 화면 피킹에는 `pickable`도 필요합니다.
+'''
+related = ["scopedViewport", "CameraContext::screenPointToRay"]
+snippet = '''
+void tcApp::draw() {
+    CameraContext context{.viewX = 40, .viewY = 30, .viewportBounded = true, .viewW = 100, .viewH = 80};
+    if (context.containsScreenPoint(getMouseX(), getMouseY())) drawCircle(10, 10, 5);
+}
+'''
+
+["CameraContext::viewY"]
+category = "graphics_3d_setup"
+description.en = "Stores the viewport origin Y in screen coordinates."
+description.ja = "画面座標で viewport の原点 Y を保持します。"
+description.ko = "화면 좌표로 viewport의 원점 Y를 보관합니다."
+details.en = '''
+The origin defaults to zero and uses window logical points, pixelPerfect pixels, or Fbo pixels. Registered viewport contexts preserve their logical extent independently of projection dimensions. With `viewportBounded = true`, `containsScreenPoint(x, y)` accepts the top/left edges and excludes the right/bottom edges of the rectangle `(viewX, viewY, viewW, viewH)`. With the default `false`, it returns true. Node screen picking also requires `pickable`.
+'''
+details.ja = '''
+原点の既定値はゼロです。ウィンドウの論理座標、pixelPerfect のピクセル、Fbo のピクセルを使います。登録された viewport のコンテキストは投影の寸法とは独立に論理サイズを保持します。`viewportBounded = true` の場合、`containsScreenPoint(x, y)` は矩形 `(viewX, viewY, viewW, viewH)` の上辺と左辺を含め、右辺と下辺を除きます。既定の `false` では true を返します。Node の画面ピッキングには `pickable` も必要です。
+'''
+details.ko = '''
+원점의 기본값은 0입니다. 창의 논리 좌표, pixelPerfect의 픽셀 또는 Fbo의 픽셀을 사용합니다. 등록된 viewport 컨텍스트는 투영 크기와 독립적으로 논리 크기를 유지합니다. `viewportBounded = true`이면 `containsScreenPoint(x, y)`는 사각형 `(viewX, viewY, viewW, viewH)`의 위쪽과 왼쪽 경계를 포함하고 오른쪽과 아래쪽 경계는 제외합니다. 기본값인 `false`에서는 true를 반환합니다. Node 화면 피킹에는 `pickable`도 필요합니다.
+'''
+related = ["scopedViewport", "CameraContext::screenPointToRay"]
+snippet = '''
+void tcApp::draw() {
+    CameraContext context{.viewX = 40, .viewY = 30, .viewportBounded = true, .viewW = 100, .viewH = 80};
+    if (context.containsScreenPoint(getMouseX(), getMouseY())) drawCircle(10, 10, 5);
+}
+'''
+
+["CameraContext::viewportBounded"]
+category = "graphics_3d_setup"
+description.en = "Enables viewport bounds checks for screen picking."
+description.ja = "画面のピッキングで viewport の境界判定を有効にします。"
+description.ko = "화면 피킹에서 viewport 경계 검사를 활성화합니다."
+details.en = '''
+The origin defaults to zero and uses window logical points, pixelPerfect pixels, or Fbo pixels. Registered viewport contexts preserve their logical extent independently of projection dimensions. With `viewportBounded = true`, `containsScreenPoint(x, y)` accepts the top/left edges and excludes the right/bottom edges of the rectangle `(viewX, viewY, viewW, viewH)`. With the default `false`, it returns true. Node screen picking also requires `pickable`.
+'''
+details.ja = '''
+原点の既定値はゼロです。ウィンドウの論理座標、pixelPerfect のピクセル、Fbo のピクセルを使います。登録された viewport のコンテキストは投影の寸法とは独立に論理サイズを保持します。`viewportBounded = true` の場合、`containsScreenPoint(x, y)` は矩形 `(viewX, viewY, viewW, viewH)` の上辺と左辺を含め、右辺と下辺を除きます。既定の `false` では true を返します。Node の画面ピッキングには `pickable` も必要です。
+'''
+details.ko = '''
+원점의 기본값은 0입니다. 창의 논리 좌표, pixelPerfect의 픽셀 또는 Fbo의 픽셀을 사용합니다. 등록된 viewport 컨텍스트는 투영 크기와 독립적으로 논리 크기를 유지합니다. `viewportBounded = true`이면 `containsScreenPoint(x, y)`는 사각형 `(viewX, viewY, viewW, viewH)`의 위쪽과 왼쪽 경계를 포함하고 오른쪽과 아래쪽 경계는 제외합니다. 기본값인 `false`에서는 true를 반환합니다. Node 화면 피킹에는 `pickable`도 필요합니다.
+'''
+related = ["scopedViewport", "CameraContext::screenPointToRay"]
+snippet = '''
+void tcApp::draw() {
+    CameraContext context{.viewX = 40, .viewY = 30, .viewportBounded = true, .viewW = 100, .viewH = 80};
+    if (context.containsScreenPoint(getMouseX(), getMouseY())) drawCircle(10, 10, 5);
+}
+'''
+
+["CameraContext::containsScreenPoint"]
+category = "graphics_3d_setup"
+description.en = "Tests whether a screen point is inside the viewport."
+description.ja = "画面の点が viewport 内かを調べます。"
+description.ko = "화면의 점이 viewport 안에 있는지 검사합니다."
+details.en = '''
+The origin defaults to zero and uses window logical points, pixelPerfect pixels, or Fbo pixels. Registered viewport contexts preserve their logical extent independently of projection dimensions. With `viewportBounded = true`, `containsScreenPoint(x, y)` accepts the top/left edges and excludes the right/bottom edges of the rectangle `(viewX, viewY, viewW, viewH)`. With the default `false`, it returns true. Node screen picking also requires `pickable`.
+'''
+details.ja = '''
+原点の既定値はゼロです。ウィンドウの論理座標、pixelPerfect のピクセル、Fbo のピクセルを使います。登録された viewport のコンテキストは投影の寸法とは独立に論理サイズを保持します。`viewportBounded = true` の場合、`containsScreenPoint(x, y)` は矩形 `(viewX, viewY, viewW, viewH)` の上辺と左辺を含め、右辺と下辺を除きます。既定の `false` では true を返します。Node の画面ピッキングには `pickable` も必要です。
+'''
+details.ko = '''
+원점의 기본값은 0입니다. 창의 논리 좌표, pixelPerfect의 픽셀 또는 Fbo의 픽셀을 사용합니다. 등록된 viewport 컨텍스트는 투영 크기와 독립적으로 논리 크기를 유지합니다. `viewportBounded = true`이면 `containsScreenPoint(x, y)`는 사각형 `(viewX, viewY, viewW, viewH)`의 위쪽과 왼쪽 경계를 포함하고 오른쪽과 아래쪽 경계는 제외합니다. 기본값인 `false`에서는 true를 반환합니다. Node 화면 피킹에는 `pickable`도 필요합니다.
+'''
+related = ["scopedViewport", "CameraContext::screenPointToRay"]
+snippet = '''
+void tcApp::draw() {
+    CameraContext context{.viewX = 40, .viewY = 30, .viewportBounded = true, .viewW = 100, .viewH = 80};
+    if (context.containsScreenPoint(getMouseX(), getMouseY())) drawCircle(10, 10, 5);
+}
+'''
+
+["setViewport"]
+category = "graphics"
+description.en = "Changes the viewport relative to the last saved viewport, without pushing."
+description.ja = "最後の push で保存した viewport を基準に、push せず描画範囲を変更します。"
+description.ko = "마지막 push로 저장한 viewport를 기준으로 push 없이 그리기 영역을 변경합니다."
+details.en = '''
+Consecutive set calls use the same base and do not nest. Without a push, the base is the full target; set state expires silently at the next frame start or Fbo::end(). Every set and reset installs the default screen projection and updates EasyCam aspect and picking origin. Invalid rectangles (non-finite or non-positive size) warn and leave all state unchanged. Normalized units use the same base; Rect(0.5f, 0, 0.5f, 1) selects its right half. A pushed rectangle uses the current viewport as its base. Keep scoped guards alive and balance manual pushes:
+```cpp
+void tcApp::draw() {
+    auto viewport = scopedViewport();
+    setViewportNormalized(Rect(0.5f, 0, 0.5f, 1));
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+}
+```
+'''
+details.ja = '''
+連続した set は同じ基準を使い、入れ子になりません。push がなければ描画先全体が基準です。set の状態は次のフレーム開始時または Fbo::end() で警告なく解除されます。set と reset はデフォルトの画面投影を設定し、EasyCam の縦横比とピッキング原点を更新します。非有限の値や正でないサイズは警告して状態を保持します。Normalized も同じ基準を使い、Rect(0.5f, 0, 0.5f, 1) は右半分です。push の矩形は現在の viewport を基準にします。ガードを保持し、手動の push と pop を対応させてください。
+```cpp
+void tcApp::draw() {
+    auto viewport = scopedViewport();
+    setViewportNormalized(Rect(0.5f, 0, 0.5f, 1));
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+}
+```
+'''
+details.ko = '''
+연속 set은 같은 기준을 사용하며 중첩되지 않습니다. push가 없으면 전체 대상이 기준입니다. set 상태는 다음 프레임 시작 또는 Fbo::end()에서 경고 없이 해제됩니다. set과 reset은 기본 화면 투영을 설정하고 EasyCam 종횡비와 피킹 원점을 갱신합니다. 유한하지 않은 값이나 양수가 아닌 크기는 경고하고 상태를 유지합니다. Normalized도 같은 기준을 사용하며 Rect(0.5f, 0, 0.5f, 1)은 오른쪽 절반입니다. push 사각형은 현재 viewport를 기준으로 합니다. 가드를 유지하고 수동 push와 pop을 대응시킵니다.
+```cpp
+void tcApp::draw() {
+    auto viewport = scopedViewport();
+    setViewportNormalized(Rect(0.5f, 0, 0.5f, 1));
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+}
+```
+'''
+related = ["setViewport", "resetViewport", "pushViewport", "scopedViewport"]
+snippet = '''
+void tcApp::draw() {
+    setViewport(Rect(0, 0, 100, 100));
+    setViewport(Rect(100, 0, 100, 100));
+    resetViewport();
+}
+'''
+
+["setViewportNormalized"]
+category = "graphics"
+description.en = "Changes the viewport using 0–1 units of the last saved viewport."
+description.ja = "最後の push で保存した viewport を基準に、0〜1 の単位で描画範囲を変更します。"
+description.ko = "마지막 push로 저장한 viewport를 기준으로 0–1 단위로 그리기 영역을 변경합니다."
+details.en = '''
+Consecutive set calls use the same base and do not nest. Without a push, the base is the full target; set state expires silently at the next frame start or Fbo::end(). Every set and reset installs the default screen projection and updates EasyCam aspect and picking origin. Invalid rectangles (non-finite or non-positive size) warn and leave all state unchanged. Normalized units use the same base; Rect(0.5f, 0, 0.5f, 1) selects its right half. A pushed rectangle uses the current viewport as its base. Keep scoped guards alive and balance manual pushes:
+```cpp
+void tcApp::draw() {
+    auto viewport = scopedViewport();
+    setViewportNormalized(Rect(0.5f, 0, 0.5f, 1));
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+}
+```
+'''
+details.ja = '''
+連続した set は同じ基準を使い、入れ子になりません。push がなければ描画先全体が基準です。set の状態は次のフレーム開始時または Fbo::end() で警告なく解除されます。set と reset はデフォルトの画面投影を設定し、EasyCam の縦横比とピッキング原点を更新します。非有限の値や正でないサイズは警告して状態を保持します。Normalized も同じ基準を使い、Rect(0.5f, 0, 0.5f, 1) は右半分です。push の矩形は現在の viewport を基準にします。ガードを保持し、手動の push と pop を対応させてください。
+```cpp
+void tcApp::draw() {
+    auto viewport = scopedViewport();
+    setViewportNormalized(Rect(0.5f, 0, 0.5f, 1));
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+}
+```
+'''
+details.ko = '''
+연속 set은 같은 기준을 사용하며 중첩되지 않습니다. push가 없으면 전체 대상이 기준입니다. set 상태는 다음 프레임 시작 또는 Fbo::end()에서 경고 없이 해제됩니다. set과 reset은 기본 화면 투영을 설정하고 EasyCam 종횡비와 피킹 원점을 갱신합니다. 유한하지 않은 값이나 양수가 아닌 크기는 경고하고 상태를 유지합니다. Normalized도 같은 기준을 사용하며 Rect(0.5f, 0, 0.5f, 1)은 오른쪽 절반입니다. push 사각형은 현재 viewport를 기준으로 합니다. 가드를 유지하고 수동 push와 pop을 대응시킵니다.
+```cpp
+void tcApp::draw() {
+    auto viewport = scopedViewport();
+    setViewportNormalized(Rect(0.5f, 0, 0.5f, 1));
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+}
+```
+'''
+related = ["setViewport", "resetViewport", "pushViewport", "scopedViewport"]
+snippet = '''
+void tcApp::draw() {
+    pushViewport();
+    setViewportNormalized(Rect(0, 0, 0.5f, 1));
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+    setViewportNormalized(Rect(0.5f, 0, 0.5f, 1));
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+    popViewport();
+}
+'''
+
+["resetViewport"]
+category = "graphics"
+description.en = "Returns to the viewport saved by the last push, or the full target."
+description.ja = "最後の push で保存した viewport、または描画先全体に戻します。"
+description.ko = "마지막 push로 저장한 viewport 또는 전체 그리기 대상으로 돌아갑니다."
+details.en = '''
+Consecutive set calls use the same base and do not nest. Without a push, the base is the full target; set state expires silently at the next frame start or Fbo::end(). Every set and reset installs the default screen projection and updates EasyCam aspect and picking origin. Invalid rectangles (non-finite or non-positive size) warn and leave all state unchanged. Normalized units use the same base; Rect(0.5f, 0, 0.5f, 1) selects its right half. A pushed rectangle uses the current viewport as its base. Keep scoped guards alive and balance manual pushes:
+```cpp
+void tcApp::draw() {
+    auto viewport = scopedViewport();
+    setViewportNormalized(Rect(0.5f, 0, 0.5f, 1));
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+}
+```
+'''
+details.ja = '''
+連続した set は同じ基準を使い、入れ子になりません。push がなければ描画先全体が基準です。set の状態は次のフレーム開始時または Fbo::end() で警告なく解除されます。set と reset はデフォルトの画面投影を設定し、EasyCam の縦横比とピッキング原点を更新します。非有限の値や正でないサイズは警告して状態を保持します。Normalized も同じ基準を使い、Rect(0.5f, 0, 0.5f, 1) は右半分です。push の矩形は現在の viewport を基準にします。ガードを保持し、手動の push と pop を対応させてください。
+```cpp
+void tcApp::draw() {
+    auto viewport = scopedViewport();
+    setViewportNormalized(Rect(0.5f, 0, 0.5f, 1));
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+}
+```
+'''
+details.ko = '''
+연속 set은 같은 기준을 사용하며 중첩되지 않습니다. push가 없으면 전체 대상이 기준입니다. set 상태는 다음 프레임 시작 또는 Fbo::end()에서 경고 없이 해제됩니다. set과 reset은 기본 화면 투영을 설정하고 EasyCam 종횡비와 피킹 원점을 갱신합니다. 유한하지 않은 값이나 양수가 아닌 크기는 경고하고 상태를 유지합니다. Normalized도 같은 기준을 사용하며 Rect(0.5f, 0, 0.5f, 1)은 오른쪽 절반입니다. push 사각형은 현재 viewport를 기준으로 합니다. 가드를 유지하고 수동 push와 pop을 대응시킵니다.
+```cpp
+void tcApp::draw() {
+    auto viewport = scopedViewport();
+    setViewportNormalized(Rect(0.5f, 0, 0.5f, 1));
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+}
+```
+'''
+related = ["setViewport", "resetViewport", "pushViewport", "scopedViewport"]
+snippet = '''
+void tcApp::draw() {
+    pushViewport();
+    setViewportNormalized(Rect(0.5f, 0, 0.5f, 1));
+    resetViewport();
+    popViewport();
+}
+'''
+
+["pushViewportNormalized"]
+category = "graphics"
+description.en = "Saves the current viewport and enters a viewport in 0–1 units of it."
+description.ja = "現在の viewport を保存し、その 0〜1 の単位で新しい viewport に入ります。"
+description.ko = "현재 viewport를 저장하고 해당 viewport의 0–1 단위로 새 viewport에 진입합니다."
+details.en = '''
+Consecutive set calls use the same base and do not nest. Without a push, the base is the full target; set state expires silently at the next frame start or Fbo::end(). Every set and reset installs the default screen projection and updates EasyCam aspect and picking origin. Invalid rectangles (non-finite or non-positive size) warn and leave all state unchanged. Normalized units use the same base; Rect(0.5f, 0, 0.5f, 1) selects its right half. A pushed rectangle uses the current viewport as its base. Keep scoped guards alive and balance manual pushes:
+```cpp
+void tcApp::draw() {
+    auto viewport = scopedViewport();
+    setViewportNormalized(Rect(0.5f, 0, 0.5f, 1));
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+}
+```
+'''
+details.ja = '''
+連続した set は同じ基準を使い、入れ子になりません。push がなければ描画先全体が基準です。set の状態は次のフレーム開始時または Fbo::end() で警告なく解除されます。set と reset はデフォルトの画面投影を設定し、EasyCam の縦横比とピッキング原点を更新します。非有限の値や正でないサイズは警告して状態を保持します。Normalized も同じ基準を使い、Rect(0.5f, 0, 0.5f, 1) は右半分です。push の矩形は現在の viewport を基準にします。ガードを保持し、手動の push と pop を対応させてください。
+```cpp
+void tcApp::draw() {
+    auto viewport = scopedViewport();
+    setViewportNormalized(Rect(0.5f, 0, 0.5f, 1));
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+}
+```
+'''
+details.ko = '''
+연속 set은 같은 기준을 사용하며 중첩되지 않습니다. push가 없으면 전체 대상이 기준입니다. set 상태는 다음 프레임 시작 또는 Fbo::end()에서 경고 없이 해제됩니다. set과 reset은 기본 화면 투영을 설정하고 EasyCam 종횡비와 피킹 원점을 갱신합니다. 유한하지 않은 값이나 양수가 아닌 크기는 경고하고 상태를 유지합니다. Normalized도 같은 기준을 사용하며 Rect(0.5f, 0, 0.5f, 1)은 오른쪽 절반입니다. push 사각형은 현재 viewport를 기준으로 합니다. 가드를 유지하고 수동 push와 pop을 대응시킵니다.
+```cpp
+void tcApp::draw() {
+    auto viewport = scopedViewport();
+    setViewportNormalized(Rect(0.5f, 0, 0.5f, 1));
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+}
+```
+'''
+related = ["setViewport", "resetViewport", "pushViewport", "scopedViewport"]
+snippet = '''
+void tcApp::draw() {
+    pushViewportNormalized(Rect(0.5f, 0, 0.5f, 1));
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+    popViewport();
+}
+'''
+
+["scopedViewportNormalized"]
+category = "graphics"
+description.en = "Enters a viewport in 0–1 units of the current viewport and restores it on scope exit."
+description.ja = "現在の viewport の 0〜1 の単位で新しい viewport に入り、スコープ終了時に復元します。"
+description.ko = "현재 viewport의 0–1 단위로 새 viewport에 진입하고 범위 종료 시 복원합니다."
+details.en = '''
+Consecutive set calls use the same base and do not nest. Without a push, the base is the full target; set state expires silently at the next frame start or Fbo::end(). Every set and reset installs the default screen projection and updates EasyCam aspect and picking origin. Invalid rectangles (non-finite or non-positive size) warn and leave all state unchanged. Normalized units use the same base; Rect(0.5f, 0, 0.5f, 1) selects its right half. A pushed rectangle uses the current viewport as its base. Keep scoped guards alive and balance manual pushes:
+```cpp
+void tcApp::draw() {
+    auto viewport = scopedViewport();
+    setViewportNormalized(Rect(0.5f, 0, 0.5f, 1));
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+}
+```
+'''
+details.ja = '''
+連続した set は同じ基準を使い、入れ子になりません。push がなければ描画先全体が基準です。set の状態は次のフレーム開始時または Fbo::end() で警告なく解除されます。set と reset はデフォルトの画面投影を設定し、EasyCam の縦横比とピッキング原点を更新します。非有限の値や正でないサイズは警告して状態を保持します。Normalized も同じ基準を使い、Rect(0.5f, 0, 0.5f, 1) は右半分です。push の矩形は現在の viewport を基準にします。ガードを保持し、手動の push と pop を対応させてください。
+```cpp
+void tcApp::draw() {
+    auto viewport = scopedViewport();
+    setViewportNormalized(Rect(0.5f, 0, 0.5f, 1));
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+}
+```
+'''
+details.ko = '''
+연속 set은 같은 기준을 사용하며 중첩되지 않습니다. push가 없으면 전체 대상이 기준입니다. set 상태는 다음 프레임 시작 또는 Fbo::end()에서 경고 없이 해제됩니다. set과 reset은 기본 화면 투영을 설정하고 EasyCam 종횡비와 피킹 원점을 갱신합니다. 유한하지 않은 값이나 양수가 아닌 크기는 경고하고 상태를 유지합니다. Normalized도 같은 기준을 사용하며 Rect(0.5f, 0, 0.5f, 1)은 오른쪽 절반입니다. push 사각형은 현재 viewport를 기준으로 합니다. 가드를 유지하고 수동 push와 pop을 대응시킵니다.
+```cpp
+void tcApp::draw() {
+    auto viewport = scopedViewport();
+    setViewportNormalized(Rect(0.5f, 0, 0.5f, 1));
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+}
+```
+'''
+related = ["setViewport", "resetViewport", "pushViewport", "scopedViewport"]
+snippet = '''
+void tcApp::draw() {
+    auto viewport = scopedViewportNormalized(Rect(0.5f, 0, 0.5f, 1));
+    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+}
+'''

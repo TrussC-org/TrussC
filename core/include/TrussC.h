@@ -438,19 +438,27 @@ inline int getFramebufferHeight() {
 
 // Active drawing extent in coordinate units; explicitly window-named getters
 // continue to report the window even inside an Fbo.
-inline int getWidth() {
+inline int getViewportWidth() {
     auto* target = internal::drawingApiTarget();
     if (!target) return 0;
+    if (target->explicitViewport) return int(target->viewportLogicalSize.x);
     const float scale = target->isFbo || internal::pixelPerfectMode() ? 1.0f : getDpiScale();
     return scale > 0 ? int(target->width / scale) : 0;
 }
-inline int getHeight() {
+inline int getViewportHeight() {
     auto* target = internal::drawingApiTarget();
     if (!target) return 0;
+    if (target->explicitViewport) return int(target->viewportLogicalSize.y);
     const float scale = target->isFbo || internal::pixelPerfectMode() ? 1.0f : getDpiScale();
     return scale > 0 ? int(target->height / scale) : 0;
 }
-inline Vec2 getSize() { return Vec2(float(getWidth()), float(getHeight())); }
+inline Vec2 getViewportSize() { return Vec2(float(getViewportWidth()), float(getViewportHeight())); }
+[[deprecated("Use getViewportWidth(). Will be removed in v1.0.0")]]
+inline int getWidth() { return getViewportWidth(); }
+[[deprecated("Use getViewportHeight(). Will be removed in v1.0.0")]]
+inline int getHeight() { return getViewportHeight(); }
+[[deprecated("Use getViewportSize(). Will be removed in v1.0.0")]]
+inline Vec2 getSize() { return getViewportSize(); }
 inline Mat4 getViewMatrix() { auto* target = internal::drawingApiTarget(); return target ? target->camera.currentViewMatrix : Mat4{}; }
 inline Mat4 getProjectionMatrix() { auto* target = internal::drawingApiTarget(); return target ? target->camera.currentProjectionMatrix : Mat4{}; }
 namespace internal {
@@ -460,7 +468,10 @@ namespace internal {
     // Camera coordinates retain fractional logical extents at fractional DPI.
     inline Vec2 targetLogicalSize() {
         const auto& target = currentTarget();
+        if (target.explicitViewport) return target.viewportLogicalSize;
         const float scale = targetPixelScale();
+        // Implicit screen cameras follow the target extent, including a resize
+        // before the GPU viewport has been reapplied.
         return Vec2(target.width / scale, target.height / scale);
     }
 }
@@ -473,6 +484,8 @@ inline void beginFrame() {
 
     internal::prepareWindowTarget();
     // Screen setup below reapplies the cleared scissor to this window's sgl context.
+    internal::currentTarget().discardViewports(true);
+    internal::currentTarget().explicitViewport = false;
     internal::currentWindowContext().resetScissorAtFrameStart();
     internal::currentWindowContext().framePending = true;
 
@@ -647,7 +660,9 @@ namespace internal {
 // Set scissor rectangle (logical coordinates of the current render target)
 inline void setScissor(float x, float y, float w, float h) {
     const float scale = internal::targetPixelScale();
-    internal::setScissorPixels(x * scale, y * scale, w * scale, h * scale);
+    const auto& viewport = internal::currentTarget().viewport;
+    internal::setScissorPixels(x * scale + (viewport.active ? viewport.x : 0),
+                               y * scale + (viewport.active ? viewport.y : 0), w * scale, h * scale);
 }
 
 // Reset scissor to the active target attachment
@@ -666,7 +681,9 @@ inline void pushScissor(float x, float y, float w, float h) {
 
     // The stack holds framebuffer pixels, so intersect in pixels.
     const float scale = internal::targetPixelScale();
-    x *= scale; y *= scale; w *= scale; h *= scale;
+    x = x * scale + (target.viewport.active ? target.viewport.x : 0);
+    y = y * scale + (target.viewport.active ? target.viewport.y : 0);
+    w *= scale; h *= scale;
     if (target.currentScissor.active) {
         float nx, ny, nw, nh;
         intersectRect(target.currentScissor.x, target.currentScissor.y,
@@ -839,7 +856,6 @@ namespace internal {
     inline void updateScreenCameraWithSize(float fovRadians, float viewW, float viewH,
                                           float nearDist = 0.0f, float farDist = 0.0f,
                                           bool pickable = true) {
-        if (headless::isActive()) return;
         const float effectiveFov = fovRadians <= 0.0f ? minFovForCalc : fovRadians;
         const float dist = viewH / (2.0f * std::tan(effectiveFov * 0.5f));
         auto& camera = currentTarget().camera;
@@ -888,7 +904,7 @@ namespace internal {
     inline void setupScreenFov(float fovRadians, float nearDist, float farDist) {
         auto& target = internal::currentTarget();
         const auto dimensions = windowDimensions(currentWindowContext());
-        if (!target.isFbo) {
+        if (!target.isFbo && !target.explicitViewport) {
             target.automaticViewport = false;
             target.width = dimensions.fbWidth;
             target.height = dimensions.fbHeight;
@@ -896,13 +912,149 @@ namespace internal {
         }
         // Per-window: framebuffer size and dpi come from the ACTIVE window
         // context (a secondary window on another display has its own scale).
-        float dpiScale = dimensions.dpiScale;
-        const bool pixelPerfect = pixelPerfectMode();
-        float viewW = target.isFbo ? float(target.width) : (pixelPerfect ? float(target.width) : target.width / dpiScale);
-        float viewH = target.isFbo ? float(target.height) : (pixelPerfect ? float(target.height) : target.height / dpiScale);
-        setupScreenFovWithSize(fovRadians, viewW, viewH, nearDist, farDist);
+        const auto size = targetLogicalSize();
+        setupScreenFovWithSize(fovRadians, size.x, size.y, nearDist, farDist);
     }
 } // namespace internal
+
+namespace internal {
+    inline Rect viewportBase() {
+        const auto& target = currentTarget();
+        const float scale = targetPixelScale();
+        if (target.viewportStack.empty())
+            return Rect(0, 0, target.width / scale, target.height / scale);
+        const auto& saved = target.viewportStack.back();
+        if (saved.explicitViewport)
+            return Rect(saved.logicalOrigin.x, saved.logicalOrigin.y, saved.logicalSize.x, saved.logicalSize.y);
+        return saved.viewport.active ? Rect(saved.viewport.x / scale, saved.viewport.y / scale,
+            saved.viewport.w / scale, saved.viewport.h / scale) : Rect(0, 0, target.width / scale, target.height / scale);
+    }
+    inline bool validViewportRect(const Rect& rect, const Rect& base) {
+        const float scale = targetPixelScale();
+        if (std::isfinite(rect.x) && std::isfinite(rect.y) &&
+            std::isfinite((base.x + rect.x) * scale) && std::isfinite((base.y + rect.y) * scale) &&
+            std::isfinite(rect.width * scale) && std::isfinite(rect.height * scale) &&
+            rect.width > 0 && rect.height > 0 && rect.width * scale > 0 && rect.height * scale > 0) return true;
+        logWarning("Viewport") << "invalid viewport rectangle; state retained";
+        return false;
+    }
+    inline uint64_t pushViewportImpl() {
+        auto& target = currentTarget();
+        const uint64_t token = target.nextViewportToken++;
+        target.viewportStack.push_back({token, target.viewport, target.viewportLogicalOrigin, target.viewportLogicalSize,
+            target.camera, target.cameraStack, target.currentScissor, target.scissorStack, target.selectedPipeline,
+            target.automaticViewport, target.automaticScreenProjection, target.depthTestEnabled, target.explicitViewport});
+        return token;
+    }
+    inline void installViewport(const Rect& rect, const Rect& base) {
+        auto& target = currentTarget();
+        const float scale = targetPixelScale();
+        const Vec2 origin(base.x + rect.x, base.y + rect.y);
+        // Flush recorded commands under their original viewport before changing it.
+        target.flushLayers();
+        target.viewport = {origin.x * scale, origin.y * scale, rect.width * scale, rect.height * scale, true};
+        target.viewportLogicalOrigin = origin;
+        target.viewportLogicalSize = Vec2(rect.width, rect.height);
+        target.explicitViewport = true;
+        target.cameraStack.clear();
+        target.scissorStack.clear();
+        target.automaticViewport = false;
+        updateScreenCameraWithSize(defaultScreenFov(), rect.width, rect.height, 0, 0, !target.isFbo);
+        if (sg_isvalid()) {
+            loadPipeline(defaultScreenFov() <= 0 ? activeFill2D() : active3D());
+            applyTargetDrawingState();
+        }
+    }
+    inline uint64_t pushViewportImpl(const Rect& rect) {
+        // A pushed rectangle is relative to the current viewport, including a prior set.
+        const auto size = targetLogicalSize();
+        const auto& target = currentTarget();
+        const float scale = targetPixelScale();
+        const Vec2 origin = target.explicitViewport ? target.viewportLogicalOrigin :
+            (target.viewport.active ? Vec2(target.viewport.x / scale, target.viewport.y / scale) : Vec2{});
+        const Rect base(origin.x, origin.y, size.x, size.y);
+        if (!validViewportRect(rect, base)) return 0;
+        const auto token = pushViewportImpl();
+        installViewport(rect, base);
+        return token;
+    }
+    inline Rect normalizedViewportRect(const Rect& rect, const Vec2& size) {
+        return Rect(rect.x * size.x, rect.y * size.y, rect.width * size.x, rect.height * size.y);
+    }
+}
+
+inline void setViewport(const Rect& rect) {
+    const auto base = internal::viewportBase();
+    if (internal::validViewportRect(rect, base)) internal::installViewport(rect, base);
+}
+inline void setViewportNormalized(const Rect& rect) {
+    const auto base = internal::viewportBase();
+    setViewport(internal::normalizedViewportRect(rect, Vec2(base.width, base.height)));
+}
+inline void resetViewport() {
+    const auto base = internal::viewportBase();
+    setViewport(Rect(0, 0, base.width, base.height));
+}
+inline void pushViewport() { internal::pushViewportImpl(); }
+inline void pushViewport(const Rect& rect) { internal::pushViewportImpl(rect); }
+inline void pushViewportNormalized(const Rect& rect) {
+    internal::pushViewportImpl(internal::normalizedViewportRect(rect, internal::targetLogicalSize()));
+}
+inline void popViewport() {
+    auto& target = internal::currentTarget();
+    if (target.viewportStack.empty()) {
+        logWarning("Viewport") << "popViewport() called with an empty stack; state retained";
+        return;
+    }
+    target.flushLayers();
+    target.restoreViewport();
+    if (sg_isvalid() && target.automaticScreenProjection && &target == &internal::currentWindowContext().swapchainTarget)
+        internal::refreshWindowDrawingSize();
+    if (sg_isvalid()) internal::applyTargetDrawingState();
+}
+
+class ViewportScope;
+TC_LUA_SKIP [[nodiscard]] inline ViewportScope scopedViewport(const Rect& rect);
+TC_LUA_SKIP [[nodiscard]] inline ViewportScope scopedViewport();
+TC_LUA_SKIP [[nodiscard]] inline ViewportScope scopedViewportNormalized(const Rect& rect);
+class [[nodiscard]] TC_LUA_SKIP ViewportScope {
+public:
+    ~ViewportScope() {
+        if (!token_ || internal::frameworkShutdown()) return;
+        // A stale scope must never pop another activation, frame, or push.
+        if (&internal::currentWindowContext() != window_ || window_->currentTarget != target_ ||
+            target_->activation != activation_ || target_->ownerId != ownerId_) return;
+        auto& stack = target_->viewportStack;
+        auto found = std::find_if(stack.begin(), stack.end(), [this](const auto& entry) { return entry.token == token_; });
+        if (found == stack.end()) return;
+        if (stack.back().token != token_)
+            logWarning("Viewport") << "scope discarded unmatched viewport pushes";
+        while (stack.back().token != token_) popViewport();
+        popViewport();
+    }
+    ViewportScope(const ViewportScope&) = delete;
+    ViewportScope& operator=(const ViewportScope&) = delete;
+    ViewportScope(ViewportScope&&) = delete;
+    ViewportScope& operator=(ViewportScope&&) = delete;
+private:
+    ViewportScope()
+        : window_(&internal::currentWindowContext()), target_(&internal::currentTarget()),
+          activation_(target_->activation), ownerId_(target_->ownerId), token_(internal::pushViewportImpl()) {}
+    explicit ViewportScope(const Rect& rect)
+        : window_(&internal::currentWindowContext()), target_(&internal::currentTarget()),
+          activation_(target_->activation), ownerId_(target_->ownerId), token_(internal::pushViewportImpl(rect)) {}
+    internal::WindowContext* window_;
+    internal::RenderTarget* target_;
+    uint64_t activation_, ownerId_, token_;
+    friend ViewportScope scopedViewport(const Rect& rect);
+    friend ViewportScope scopedViewport();
+    friend ViewportScope scopedViewportNormalized(const Rect& rect);
+};
+TC_LUA_SKIP [[nodiscard]] inline ViewportScope scopedViewport(const Rect& rect) { return ViewportScope(rect); }
+TC_LUA_SKIP [[nodiscard]] inline ViewportScope scopedViewport() { return ViewportScope(); }
+TC_LUA_SKIP [[nodiscard]] inline ViewportScope scopedViewportNormalized(const Rect& rect) {
+    return ViewportScope(internal::normalizedViewportRect(rect, internal::targetLogicalSize()));
+}
 
 // Public FOV entry points accept fov == 0 (orthographic) or 0 < fov < TAU/2.
 namespace internal {
@@ -1004,8 +1156,8 @@ inline Vec3 worldToScreen(const Vec3& worldPos) {
     if (!target) return {};
     const float scale = target->isFbo || internal::pixelPerfectMode() ? 1.0f : getDpiScale();
     if (scale <= 0) return {};
-    float viewW = target->camera.currentViewW;
-    float viewH = target->camera.currentViewH;
+    float viewW = !target->explicitViewport ? target->camera.currentViewW : target->viewportLogicalSize.x;
+    float viewH = !target->explicitViewport ? target->camera.currentViewH : target->viewportLogicalSize.y;
     if (viewW == 0) viewW = target->width / scale;
     if (viewH == 0) viewH = target->height / scale;
     if (viewW <= 0 || viewH <= 0) return {};
@@ -1037,8 +1189,8 @@ inline Vec3 screenToWorld(const Vec2& screenPos, float worldZ = 0.0f) {
     if (!target) return {};
     const float scale = target->isFbo || internal::pixelPerfectMode() ? 1.0f : getDpiScale();
     if (scale <= 0) return {};
-    float viewW = target->camera.currentViewW;
-    float viewH = target->camera.currentViewH;
+    float viewW = !target->explicitViewport ? target->camera.currentViewW : target->viewportLogicalSize.x;
+    float viewH = !target->explicitViewport ? target->camera.currentViewH : target->viewportLogicalSize.y;
     if (viewW == 0) viewW = target->width / scale;
     if (viewH == 0) viewH = target->height / scale;
     if (viewW <= 0 || viewH <= 0) return {};
