@@ -736,6 +736,42 @@ file(WRITE \"${_TC_HOST_IMPORT_DEF}\" \"NAME \\\"$<TARGET_FILE_NAME:${PROJECT_NA
         message(STATUS "[${PROJECT_NAME}] Loaded local.cmake")
     endif()
 
+    # Names and Info.plist local.cmake may set (the CMake target stays ${PROJECT_NAME}):
+    #   TC_OUTPUT_NAME  - file name of the built desktop app: bin/<name>.app, <name>.exe or <name>
+    #                     (web, Android and iOS keep the project name)
+    #   TC_DISPLAY_NAME - human-readable name (Finder/Dock on macOS, app menu on iOS);
+    #                     overrides trussc_app(DISPLAY_NAME ...)
+    #   TC_INFO_PLIST   - Info.plist template for macOS / iOS, relative to the project
+    #                     (start from ${TRUSSC_DIR}/resources/Info.plist.in)
+    set(_TC_DESKTOP_BUILD TRUE)
+    if(EMSCRIPTEN OR ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "iOS")
+        set(_TC_DESKTOP_BUILD FALSE)
+    endif()
+    if(_TC_DESKTOP_BUILD AND NOT "${TC_OUTPUT_NAME}" STREQUAL "")
+        set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME "${TC_OUTPUT_NAME}")
+    endif()
+    if(NOT "${TC_DISPLAY_NAME}" STREQUAL "")
+        set(MACOSX_BUNDLE_DISPLAY_NAME "${TC_DISPLAY_NAME}")
+    endif()
+    if(NOT "${TC_INFO_PLIST}" STREQUAL "")
+        get_filename_component(_TC_INFO_PLIST "${TC_INFO_PLIST}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+        if(NOT EXISTS "${_TC_INFO_PLIST}")
+            message(FATAL_ERROR "[${PROJECT_NAME}] TC_INFO_PLIST not found: ${_TC_INFO_PLIST}")
+        endif()
+    elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+        set(_TC_INFO_PLIST "${TRUSSC_DIR}/resources/Info-iOS.plist.in")
+    else()
+        set(_TC_INFO_PLIST "${TRUSSC_DIR}/resources/Info.plist.in")
+    endif()
+    # trusscli reads this to find the built app (run, dist, IDE launch configs).
+    get_target_property(_TC_OUTPUT_NAME ${PROJECT_NAME} OUTPUT_NAME)
+    if(NOT _TC_OUTPUT_NAME)
+        set(_TC_OUTPUT_NAME "${PROJECT_NAME}")
+    endif()
+    if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
+        set(TC_APP_OUTPUT_NAME "${_TC_OUTPUT_NAME}" CACHE INTERNAL "File name of the built app")
+    endif()
+
     # Bundle identifier for macOS / iOS. local.cmake may set TC_BUNDLE_ID
     # (e.g. "com.example.myApp"); otherwise com.trussc.<project> is used.
     if(TC_BUNDLE_ID)
@@ -1088,7 +1124,7 @@ file(WRITE \"${_TC_HOST_IMPORT_DEF}\" \"NAME \\\"$<TARGET_FILE_NAME:${PROJECT_NA
             MACOSX_BUNDLE_GUI_IDENTIFIER "${_TC_BUNDLE_ID}"
             MACOSX_BUNDLE_BUNDLE_VERSION "1.0"
             MACOSX_BUNDLE_SHORT_VERSION_STRING "1.0"
-            MACOSX_BUNDLE_INFO_PLIST "${TRUSSC_DIR}/resources/Info-iOS.plist.in"
+            MACOSX_BUNDLE_INFO_PLIST "${_TC_INFO_PLIST}"
             XCODE_GENERATE_SCHEME TRUE
             XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
             XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${_TC_BUNDLE_ID}"
@@ -1125,7 +1161,7 @@ file(WRITE \"${_TC_HOST_IMPORT_DEF}\" \"NAME \\\"$<TARGET_FILE_NAME:${PROJECT_NA
             XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${_TC_BUNDLE_ID}"
             MACOSX_BUNDLE_BUNDLE_VERSION "1.0"
             MACOSX_BUNDLE_SHORT_VERSION_STRING "1.0"
-            MACOSX_BUNDLE_INFO_PLIST "${TRUSSC_DIR}/resources/Info.plist.in"
+            MACOSX_BUNDLE_INFO_PLIST "${_TC_INFO_PLIST}"
             RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bin"
             RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_CURRENT_SOURCE_DIR}/bin"
             RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_CURRENT_SOURCE_DIR}/bin"

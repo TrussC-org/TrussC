@@ -1085,6 +1085,23 @@ target_link_libraries(${PROJECT_NAME} PRIVATE ${LENSFUN_LIBRARIES})
 
 On macOS and iOS the app's bundle identifier defaults to `com.trussc.<project name>`. Set your own one in `local.cmake` before you distribute the app, e.g. `set(TC_BUNDLE_ID "com.example.myApp")`. `trussc_app()` reads `TC_BUNDLE_ID` after including `local.cmake` and uses it for `CFBundleIdentifier` in the generated Info.plist and for the Xcode `PRODUCT_BUNDLE_IDENTIFIER` setting, so it survives `trusscli update`. macOS keys privacy permissions and user defaults by this identifier, so two apps with the same project name and the default identifier share them. Other platforms ignore `TC_BUNDLE_ID`.
 
+### App Name and Info.plist
+
+The CMake target, and by default the built app, is named after the project folder. Three more variables in `local.cmake` change what users see. Like `TC_BUNDLE_ID`, `trussc_app()` reads them after including `local.cmake`, so they survive `trusscli update`.
+
+| Variable | Effect | Platforms |
+|---|---|---|
+| `TC_OUTPUT_NAME` | File name of the built app: `bin/<name>.app`, `bin/<name>.exe` or `bin/<name>`. The CMake target keeps the project name. `trusscli run`, `trusscli dist` and the generated VSCode launch settings follow it. | macOS, Windows, Linux |
+| `TC_DISPLAY_NAME` | Name shown in Finder, the Dock and the menu bar (`CFBundleName`, `CFBundleDisplayName`). Defaults to the project name. | macOS, iOS |
+| `TC_INFO_PLIST` | Your own Info.plist template, relative to the project folder. Start from a copy of `core/resources/Info.plist.in` (or `Info-iOS.plist.in` for iOS) and add keys, e.g. `CFBundleDocumentTypes` so the app accepts folders dropped on its icon. | macOS, iOS |
+
+```cmake
+# local.cmake
+set(TC_OUTPUT_NAME "My Tool")
+set(TC_DISPLAY_NAME "My Tool")
+set(TC_INFO_PLIST "Info.plist.in")
+```
+
 ### `local.cmake` vs Addons
 
 | | `local.cmake` | Addon (`addons.make`) |
