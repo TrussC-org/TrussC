@@ -3004,8 +3004,9 @@ class HubApp : public App {
             if (child && !message.empty() && !diagnosticFile.empty() && diagnosticLine > 0
                 && ImGui::IsMouseHoveringRect(child->Pos, ImVec2(child->Pos.x + child->Size.x, child->Pos.y + child->Size.y))
                 && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows)) {
-                // Click (not a drag or a double-click that selects text) opens the file at the error's line.
-                // MouseClickedCount is set only on the press frame; the release frame reads LastCount.
+                // A click opens the file at the error's line; a drag selects text instead, and a
+                // double-click opens it once. MouseClickedCount is set only on the press frame, so
+                // the release frame reads LastCount.
                 const auto ide = project.presets.hasIde ? project.presets.ide : IdeType::CMakeOnly;
                 const bool atLine = ide == IdeType::VSCode || ide == IdeType::Cursor;
                 ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
