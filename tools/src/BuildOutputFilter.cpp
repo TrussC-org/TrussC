@@ -269,7 +269,11 @@ BuildOutputFilter::BuildOutputFilter(ostream& screen, ostream* log, const Option
 
 void BuildOutputFilter::notifyProgress() {
     if (!options_.progress) return;
-    options_.progress({compiled_, options_.totalFiles, percent_, firstError_, firstErrorLocation_,
+    // totalFiles counts the app's own compile steps, but a build that also
+    // builds the shared core compiles its files in the same output. Once the
+    // count passes the total, the total no longer means anything.
+    const long total = compiled_ > options_.totalFiles ? -1 : options_.totalFiles;
+    options_.progress({compiled_, total, percent_, firstError_, firstErrorLocation_,
                        diag_.errors + (diag_.linkFailed ? 1 : 0), namesText(diag_.errorFiles), options_.logDisplayPath});
 }
 

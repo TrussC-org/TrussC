@@ -130,6 +130,15 @@ class FilterTests(unittest.TestCase):
         self.assertEqual(rows, ["p-1 0/52||", "p16 0/52||", "p33 1/52||", "p50 2/52||",
                                 "p66 2/52||", "p100 2/52||"])
 
+    def test_structured_total_drops_once_compiled_passes_it(self):
+        # The total counts the app's compile steps; a build that also builds the
+        # shared core compiles more files than that, so the total is dropped.
+        events = Path(self.scratch) / "events.txt"
+        source = "".join(f"[{i}/4] Building CXX object CMakeFiles/core.dir/f{i}.cpp.o\n" for i in range(1, 5))
+        self.screen(source, "--total", "2", "--events", str(events))
+        rows = events.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(rows, ["0/2||", "1/2||", "2/2||", "3/-1||", "4/-1||"])
+
     # --- progress ----------------------------------------------------------
 
     def test_make_progress_is_a_dot_per_5_percent(self):
