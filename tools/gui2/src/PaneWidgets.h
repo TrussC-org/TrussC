@@ -30,7 +30,9 @@ inline void segmented(const char* const* labels, int count, int& selected, float
         const float lead = i ? pad : 0;
         const float height = size.y + ImGui::GetStyle().FramePadding.y * 2 + 3;
         ImGui::PushID(i);
-        if (ImGui::InvisibleButton("##option", ImVec2(size.x + lead + pad, height))) selected = i;
+        // The visible text before ### names the option for MCP widget lookups; the id stays "option".
+        const std::string optionId = std::string(text(labels[i])) + "###option";
+        if (ImGui::InvisibleButton(optionId.c_str(), ImVec2(size.x + lead + pad, height))) selected = i;
         const bool disabled = (ImGui::GetCurrentContext()->CurrentItemFlags & ImGuiItemFlags_Disabled) != 0;
         const bool hovered = !disabled && ImGui::IsItemHovered();
         auto* draw = ImGui::GetWindowDrawList();

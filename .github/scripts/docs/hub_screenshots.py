@@ -48,10 +48,15 @@ def widgets():
     return text("tcx_imgui_get_widgets").get("widgets", [])
 
 
+def matches_label(widget, label):
+    # A "##name" id has no visible label; the widget list reports it under "id" instead.
+    return widget.get("label") == label or widget.get("id") == label
+
+
 def find(label, index=0, wait=30.0):
     deadline = time.time() + wait
     while time.time() < deadline:
-        matches = [w for w in widgets() if w.get("label") == label]
+        matches = [w for w in widgets() if matches_label(w, label)]
         matches.sort(key=lambda w: (w["rect"]["y"], w["rect"]["x"]))
         if len(matches) > index:
             return matches[index]
@@ -169,7 +174,7 @@ TABS = ["CONSOLE", "PROFILER", "STRUCTURE"]
 def tab(name):
     # The Monitor card's tabs are unlabeled buttons; they are the right column's tabs, left to right.
     window = find("##hub")["rect"]
-    tabs = [w for w in widgets() if w.get("label") == "##section-tab" and w["rect"]["x"] > window["w"] * 0.35]
+    tabs = [w for w in widgets() if matches_label(w, "##section-tab") and w["rect"]["x"] > window["w"] * 0.35]
     tabs.sort(key=lambda w: w["rect"]["x"])
     rect = tabs[TABS.index(name)]["rect"]
     call("tc_mouse_click", {"x": rect["x"] + rect["w"] / 2, "y": rect["y"] + rect["h"] / 2})
