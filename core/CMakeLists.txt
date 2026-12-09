@@ -348,6 +348,7 @@ elseif(TC_PLATFORM_WINDOWS)
         comdlg32
         shell32
         ole32
+        imm32
         dwrite
         # Media Foundation (VideoPlayer)
         mf
