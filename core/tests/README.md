@@ -18,6 +18,14 @@ argument names an evidence directory for the returned PNG enlarged with nearest 
 
 ## What belongs here
 
+`systemAppearance/exit-test.py` compiles the production appearance implementation
+with counted native watcher seams and a mutex that destroys its pthread backing.
+Run `tcbuild.sh python3 core/tests/systemAppearance/exit-test.py` on Linux to check
+both exit-hook registration orders, explicit stop/restart, and query-only startup
+under `std::exit` and normal return. This exposes the static-destruction bug that
+Linux libstdc++'s trivial recursive-mutex destructor otherwise masks; it does not
+exercise AppKit or KVO.
+
 `windowState` also has a production-linked hidden-resize reentry probe. After
 building `allCoreTests`, run `tcbuild.sh python3 core/tests/windowState/review-test`
 from the repository root. It uses the build's compilation database and library;

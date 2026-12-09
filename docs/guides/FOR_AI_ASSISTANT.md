@@ -3312,6 +3312,7 @@ void exitApp(int code = 0)  // Requests orderly app shutdown with an exit code; 
 float exp2(float x) [std]  // Returns two raised to the given power.
 std::vector<std::string> getCommandLineArgs()  // Returns the process command-line arguments as UTF-8 strings, including the executable.
 int getResourceLoadConcurrency()  // Returns how many resource loads can prepare at once.
+Appearance getSystemAppearance()  // Returns the cached system appearance as Light or Dark, never Auto.
 const std::string & getWindowTitle()  // Returns the current Window title.
 HALF_TAU  // Represents half a turn in radians.
 bool isWindowOccluded()  // Reports whether the current Window is hidden by native visibility signals.
@@ -3364,6 +3365,7 @@ void setAndroidForegroundService(bool enabled)  // Opts in to Android mediaPlayb
 void setDrawWhileHidden(bool allow)  // Keeps desktop windows drawing while hidden for Spout/Syphon/NDI or recording; has no effect on iOS/Android.
 void setResourceLoadConcurrency(int count)  // Sets how many resource loads can prepare at once.
 void setUpdateWhileHidden(bool allow)  // Controls updates while hidden: pause desktop work or opt in to Android background CPU work; iOS opt-in is not supported yet.
+void setWindowAppearance(Appearance appearance) [macos,windows,linux]  // Sets native chrome appearance for the App token's window or the sole open window.
 float tanh(float x) [std]  // Returns the hyperbolic tangent.
 TAU  // Represents one full turn in radians.
 Top  // Provides the shorthand constant for Direction::Top.
@@ -3400,6 +3402,11 @@ void App::touchPressed(const TouchEventArgs & touch)  // Called when one or more
 void App::touchReleased(const TouchEventArgs & touch)  // Called when fingers lift off the screen, or when the OS cancels the touches.
 void App::windowFocusChanged(bool focused)  // Called when this App's window gains or loses keyboard focus.
 void App::windowResized(int width, int height)  // Called when the window size changes, and once at startup before setup().
+```
+
+### AppearanceEventArgs — Carries the resolved process appearance after a system change.
+
+```cpp
 ```
 
 ### AudioDeviceChangedArgs — Carries information about the audio device opened by the engine.
@@ -4036,6 +4043,11 @@ void Image::setColor(int x, int y, const Color & c)  // Sets a CPU pixel color.
 void Image::setDebugName(const std::string & name)  // Sets the image name used for MCP inspection.
 void Image::setDirty()  // Marks the image as needing a texture update.
 void Image::update()  // Uploads pending CPU pixel changes to the texture.
+```
+
+### ImeCompositionEventArgs — A full marked-text snapshot with Unicode scalar offsets.
+
+```cpp
 ```
 
 ### InputEvent — Copies input to send to a Window with Window::injectInput.
@@ -4744,6 +4756,11 @@ Vec3 Quaternion::toEuler() const  // Converts this quaternion to Euler angles.
 Mat4 Quaternion::toMatrix() const  // Converts this quaternion to a rotation matrix.
 ```
 
+### Range — A half-open Unicode scalar range in text.
+
+```cpp
+```
+
 ### Ray — Represents a ray for hit testing and picking.
 
 ```cpp
@@ -4931,6 +4948,11 @@ void ScrollContainer::updateScrollBounds()  // Recalculates the scroll limits fr
 
 ```cpp
 void ScrollEventArgs::syncLegacy()  // Copies the scroll amounts into legacy scroll fields.
+```
+
+### Segment — A half-open marked-text range with a native style hint.
+
+```cpp
 ```
 
 ### SendResult — Contains the immediate result of an asynchronous send request.
@@ -5699,6 +5721,7 @@ void Window::close()  // Requests closure of this window.
 void Window::destroyApp()  // Removes the App from this window and leaves the window open and empty.
 CoreEvents & Window::events()  // Returns this window's event collection.
 std::shared_ptr<App> Window::getApp() const  // Returns the App currently attached to this window.
+Appearance Window::getAppearance() const  // Returns this window's requested appearance, initially Auto.
 float Window::getFps() const  // Returns this window's measured update rate.
 int Window::getHeight() const  // Returns this window's content height.
 IVec2 Window::getPosition() const [macos,windows,linux]  // Reads this window’s position in OS screen coordinates; use it on desktop when you need the decorated frame location. Returns (-1, -1) when unavailable.
@@ -5712,10 +5735,14 @@ bool Window::isOccluded() const  // Returns whether this window is explicitly hi
 bool Window::isOpen() const  // Returns whether this window is open.
 bool Window::isVisible() const  // Returns this open window's requested visibility.
 void Window::setApp(Args &&... args)  // Creates a new App of the given class and puts it in this window.
+void Window::setAppearance(Appearance appearance) [macos,windows,linux]  // Sets this window's requested native chrome appearance, initially Auto.
 void Window::setClearColor(const Color & c)  // Sets this window's background clear color.
 void Window::setDrawWhileHidden(bool allow)  // Keeps desktop windows drawing while hidden for Spout/Syphon/NDI or recording; has no effect on iOS/Android.
 void Window::setFps(float fps)  // Sets this window's target frame rate.
 void Window::setFullscreen(bool full)  // Sets this window's fullscreen mode.
+void Window::setImeCaretRect(Rect rect)  // Positions composition and candidates at this window’s caret line.
+void Window::setImeEnabled(bool enabled)  // Enables IME for this window; enabled by default.
+void Window::setImePresentation(ImePresentation presentation)  // Chooses OS or application drawing of marked text for this window.
 void Window::setIndependentFps(float updateFps, float drawFps)  // Sets separate update and drawing rates for this window.
 void Window::setPosition(int x, int y) [macos,windows,linux]  // Move this window on the desktop, in screen coordinates with the primary display's top-left at (0, 0); a display left of or above the primary one has negative coordinates. To fill a second display, move the window there first and then call setFullscreen — fullscreen covers the display the window is currently on
 void Window::setQuitOnClose(bool enabled)  // Sets whether closing this window also quits the process.
@@ -5743,6 +5770,7 @@ WindowSettings & WindowSettings::setShaderPoolSize(int count)  // Sets the start
 WindowSettings & WindowSettings::setSize(int w, int h)  // Sets the initial window dimensions.
 WindowSettings & WindowSettings::setSwapInterval(int interval)  // Sets the requested VSync presentation interval.
 WindowSettings & WindowSettings::setTitle(const std::string & t)  // Sets the initial window title.
+WindowSettings & WindowSettings::setTransparent(bool enabled)  // Requests transparent window compositing at creation.
 WindowSettings & WindowSettings::setVisible(bool enabled)  // Sets whether a window starts visible.
 WindowSettings & WindowSettings::setVulkanUploadSize(size_t bytes)  // Sets Vulkan's startup per-frame CPU-to-GPU upload limit; default 64 MiB, ignored by other backends.
 ```
@@ -5803,6 +5831,7 @@ ToolBuilder & mcp::ToolBuilder::level(ToolLevel value)  // Sets the access level
 ## Enums
 
 ```cpp
+enum Appearance { Auto, Light, Dark }  // Selects automatic, light, or dark native window appearance.
 enum AudioBackend { Default, Null, WASAPI, DirectSound, WinMM, CoreAudio, PulseAudio, ALSA, JACK, AAudio, OpenSLES, WebAudio }  // Selects the audio engine backend.
 enum AudioContentType { Default, Music }  // Selects the AAudio output content type for background music.
 enum AudioInitFailure { None, NoBackend, DeviceOpen, DeviceStart }  // Identifies the stage at which audio initialization failed.
@@ -5823,6 +5852,8 @@ enum EaseMode { In, Out, InOut }  // Selects the direction of an easing curve.
 enum EaseType { Linear, Quad, Cubic, Quart, Quint, Sine, Expo, Circ, Back, Elastic, Bounce, Custom }  // Selects an easing curve family.
 enum EasyCam::Modifier { None, Shift, Ctrl, Alt, Super }  // Specifies a modifier key for camera mouse control.
 enum ImageType { Color, Grayscale }  // Defines color and grayscale image types.
+enum ImeCompositionEventArgs::Style { Unspecified, Input, Converted, Target, Error }  // Unspecified, Input, Converted, Target and Error marked-text hints.
+enum ImePresentation { System, Inline }  // System draws preedit with the OS; Inline requests app-drawn preedit.
 enum KinsokuLevel { Off, PunctuationOnly, Standard }  // Selects Japanese line-breaking restrictions for text wrapping.
 enum LayoutDirection { Vertical, Horizontal }  // Selects the stacking axis for child layout.
 enum LightType { Directional, Point, Spot }  // Identifies a directional, point, or spot light.

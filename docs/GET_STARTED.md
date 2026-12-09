@@ -181,7 +181,7 @@ After you change the code, quit the app and click **RUN** again. Only the change
 You can also build from your editor: press `F7` to build (or `Cmd+Shift+B` / `Ctrl+Shift+B`) and `F5` to
 run under the debugger.
 
-> **Tip:** Hot reload applies code changes while the program keeps running, so you don't have to quit the app and rebuild. To turn it on, add `TC_HOT_RELOAD(tcApp)` below `#include "tcApp.h"` in `tcApp.cpp`. From then on, each time you save a source file the change shows up within a few seconds. See [Hot Reload](guides/BUILD_SYSTEM.md#7-hot-reload-development) for details.
+> **Tip:** Hot reload applies code changes while the program keeps running, so you don't have to quit the app and rebuild. To turn it on, add `TC_HOT_RELOAD(tcApp)` below `#include "tcApp.h"` in `tcApp.cpp`. From then on, each time you save a source file the change shows up within a few seconds. See [Hot Reload](guides/BUILD_SYSTEM.md#8-hot-reload-development) for details.
 
 ### Find the heavy parts with the profiler
 

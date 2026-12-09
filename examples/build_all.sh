@@ -191,20 +191,11 @@ project(TrussC_All_Examples)
 # Set TRUSSC_DIR relative to examples/
 set(TRUSSC_DIR "\${CMAKE_CURRENT_SOURCE_DIR}/../core")
 
-# Add TrussC first (shared build)
-if(EMSCRIPTEN)
-    set(_TC_BUILD_DIR "\${TRUSSC_DIR}/build-web")
-elseif(APPLE)
-    set(_TC_BUILD_DIR "\${TRUSSC_DIR}/build-macos")
-elseif(WIN32)
-    set(_TC_BUILD_DIR "\${TRUSSC_DIR}/build-windows")
-else()
-    set(_TC_BUILD_DIR "\${TRUSSC_DIR}/build-linux")
+# Configure/import the independent shared core once for this batch.
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "Build type" FORCE)
 endif()
-
-if(NOT TARGET TrussC)
-    add_subdirectory(\${TRUSSC_DIR} \${_TC_BUILD_DIR})
-endif()
+include("\${TRUSSC_DIR}/cmake/tc_core_setup.cmake")
 
 EOF
 

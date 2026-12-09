@@ -16,6 +16,8 @@ import subprocess
 import sys
 import time
 
+from offline_shdc import preflight_shdc
+
 ROOT = Path(__file__).resolve().parents[2]
 TESTS = ROOT / 'core/tests/windowTick'
 WORK = ROOT / '.build/windowtick-runner'
@@ -57,27 +59,19 @@ def run(command, env, timeout=900):
 def prerequisites(env):
     """Generate real compiler/link metadata, without building allCoreTests.
 
-    The small target uses windowTick sources. Older linked harnesses consume
-    its metadata at the allCoreTests location; no prebuilt CLI is needed.
-    Override shader acquisition so even a missing/wrong compiler cannot fetch.
+    The small target uses windowTick sources. Linked harnesses consume its
+    metadata directly through TC_CORE_TEST_BUILD; no prebuilt CLI is needed.
+    Preflight shader acquisition before launching the independent core configure.
     """
+    preflight_shdc(ROOT)
     WORK.mkdir(parents=True, exist_ok=True)
     source = WORK / 'source'
     source.mkdir(exist_ok=True)
     (source / 'CMakeLists.txt').write_text('''cmake_minimum_required(VERSION 3.20)
 project(windowTickHarnesses LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
-include("${TC_ROOT}/core/cmake/tc_acquire_shdc.cmake")
-function(trussc_acquire_shdc path url expected_hash)
-    if(NOT EXISTS "${path}")
-        message(FATAL_ERROR "Offline prerequisite missing: ${path}")
-    endif()
-    file(SHA256 "${path}" actual_hash)
-    if(NOT actual_hash STREQUAL expected_hash)
-        message(FATAL_ERROR "Offline shader compiler hash mismatch: ${path}")
-    endif()
-endfunction()
-add_subdirectory("${TC_ROOT}/core" "${TC_ROOT}/core/build-linux")
+set(TRUSSC_DIR "${TC_ROOT}/core")
+include("${TRUSSC_DIR}/cmake/tc_core_setup.cmake")
 file(GLOB sources "${TC_ROOT}/core/tests/windowTick/src/*.cpp")
 add_executable(windowTick ${sources})
 target_link_libraries(windowTick PRIVATE TrussC)
@@ -97,16 +91,6 @@ target_link_libraries(windowTick PRIVATE TrussC)
         if code:
             (WORK / 'prerequisites.log').write_text(output, encoding='utf-8')
             raise subprocess.CalledProcessError(code, command, output=output)
-    metadata = ROOT / 'core/tests/allCoreTests/build-linux'
-    (metadata / 'CMakeFiles/allCoreTests.dir').mkdir(parents=True, exist_ok=True)
-    # Preserve metadata belonging to a real allCoreTests build.
-    for source_file, destination in [
-        (build / 'compile_commands.json', metadata / 'compile_commands.json'),
-        (build / 'CMakeFiles/windowTick.dir/link.txt',
-         metadata / 'CMakeFiles/allCoreTests.dir/link.txt'),
-    ]:
-        if not destination.is_file():
-            shutil.copyfile(source_file, destination)
     return build / 'windowTick', None
 
 
@@ -167,11 +151,15 @@ def main():
     env = dict(os.environ, __EGL_VENDOR_LIBRARY_FILENAMES=str(MESA),
                LIBGL_ALWAYS_SOFTWARE='1', TRUSSC_MCP='0')
     env.pop('DISPLAY', None)
+    env['TC_CORE_TEST_BUILD'] = str(WORK / 'build')
+    env['TC_CORE_TEST_LINK_TARGET'] = 'windowTick'
     for probe in ('CREATION_SETTINGS', 'EVENT_CONVERTER', 'HOST_ENTRY', 'LATE_WINDOW', 'MAC_SYNTAX'):
         env[f'TC_{probe}_OUTPUT'] = str(WORK / probe.lower())
     build_failed = False
     try:
         binary, build_reason = prerequisites(env)
+    except RuntimeError as error:
+        parser.error(str(error))
     except subprocess.CalledProcessError as error:
         binary = None
         build_failed = True

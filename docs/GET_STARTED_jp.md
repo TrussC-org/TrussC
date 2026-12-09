@@ -162,7 +162,7 @@ Monitor 画面には、実行中のアプリのメモリ使用量、フレーム
 
 エディタからビルドすることもできます。`F7` でビルド（または `Cmd+Shift+B` / `Ctrl+Shift+B`）、`F5` でデバッガ付きで実行します。
 
-> **ヒント:** アプリを終了してリビルドしなくても、プログラムを実行したままコードの変更を反映できる「ホットリロード」という機能があります。`tcApp.cpp` の `#include "tcApp.h"` の下に `TC_HOT_RELOAD(tcApp)` を追記すると有効になり、それ以降はソースを保存するたびに数秒で反映されます。詳しくは [Hot Reload](guides/BUILD_SYSTEM.md#7-hot-reload-development) をご覧ください。
+> **ヒント:** アプリを終了してリビルドしなくても、プログラムを実行したままコードの変更を反映できる「ホットリロード」という機能があります。`tcApp.cpp` の `#include "tcApp.h"` の下に `TC_HOT_RELOAD(tcApp)` を追記すると有効になり、それ以降はソースを保存するたびに数秒で反映されます。詳しくは [Hot Reload](guides/BUILD_SYSTEM.md#8-hot-reload-development) をご覧ください。
 
 ### プロファイラで、負荷の重い処理を見つけ出す
 

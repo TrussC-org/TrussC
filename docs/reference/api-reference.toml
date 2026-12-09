@@ -46300,26 +46300,26 @@ description.ja = "起動時のアプリケーションウィンドウを設定�
 description.ko = "시작 시 애플리케이션 윈도우를 설정한다."
 details.en = '''
 - Pass a `WindowSettings` value to `runApp<tcApp>()` for the first window, or to `createWindow()` for another one. Each setter returns the same settings object, so calls can be chained.
-- Defaults: size 1280 × 720, title `"TrussC App"`, `highDpi` on, `pixelPerfect` off, `sampleCount` 4 (MSAA), `fullscreen` off, `decorated` on.
+- Defaults: size 1280 × 720, title `"TrussC App"`, `highDpi` on, `pixelPerfect` off, `sampleCount` 4 (MSAA), `fullscreen` off, `decorated` on, `transparent` off.
 - Normally sizes and drawing coordinates use logical pixels. With `pixelPerfect`, the requested size is treated as framebuffer pixels and drawing coordinates match the framebuffer. In v0.8.0 this setting applies to the whole app: the launch window's setting is used for every window, and a secondary window's own setting does not change its coordinate mode.
 - Turning `decorated` off requests a borderless window on desktop platforms.
 - `swapInterval` defaults to `1`, which syncs presentation to the display. Zero is treated as `1` on desktop and iOS; Web and Android ignore this setting. `setSwapInterval()` sets presentation separately from the update and draw rates.
 '''
 details.ja = '''
 - 最初のウィンドウなら `runApp<tcApp>()` に、ほかのウィンドウなら `createWindow()` に `WindowSettings` を渡します。各セッターは同じ設定オブジェクトを返すため、続けて呼べます。
-- 既定値は、サイズ 1280 × 720、タイトル `"TrussC App"`、`highDpi` オン、`pixelPerfect` オフ、`sampleCount` 4（MSAA）、`fullscreen` オフ、`decorated` オンです。
+- 既定値は、サイズ 1280 × 720、タイトル `"TrussC App"`、`highDpi` オン、`pixelPerfect` オフ、`sampleCount` 4（MSAA）、`fullscreen` オフ、`decorated` オン、`transparent` オフです。
 - 通常、サイズと描画の座標は論理ピクセルです。`pixelPerfect` にすると、指定したサイズをフレームバッファのピクセルとして扱い、描画の座標もフレームバッファに合わせます。v0.8.0 ではこの設定はアプリ全体に効きます。起動時のウィンドウの設定がすべてのウィンドウに使われ、2 つ目以降のウィンドウの設定で座標の扱いは変わりません。
 - `decorated` をオフにすると、デスクトップでは枠のないウィンドウを要求します。
 - `swapInterval` の既定値は `1` で、画面の更新に表示を合わせます。デスクトップと iOS では `0` を `1` として扱います。Web と Android はこの設定を無視します。`setSwapInterval()` は、update や draw のレートとは別に表示のタイミングを設定します。
 '''
 details.ko = '''
 - 첫 창이라면 `runApp<tcApp>()`에, 다른 창이라면 `createWindow()`에 `WindowSettings`를 넘깁니다. 각 setter는 같은 설정 객체를 반환하므로 이어서 호출할 수 있습니다.
-- 기본값은 크기 1280 × 720, 제목 `"TrussC App"`, `highDpi` 켜짐, `pixelPerfect` 꺼짐, `sampleCount` 4(MSAA), `fullscreen` 꺼짐, `decorated` 켜짐입니다.
+- 기본값은 크기 1280 × 720, 제목 `"TrussC App"`, `highDpi` 켜짐, `pixelPerfect` 꺼짐, `sampleCount` 4(MSAA), `fullscreen` 꺼짐, `decorated` 켜짐, `transparent` 꺼짐입니다.
 - 보통 크기와 그리기 좌표는 논리 픽셀입니다. `pixelPerfect`를 켜면 지정한 크기를 프레임버퍼 픽셀로 다루고, 그리기 좌표도 프레임버퍼에 맞춥니다. v0.8.0에서는 이 설정이 앱 전체에 적용됩니다. 시작 시 창의 설정이 모든 창에 쓰이며, 두 번째 이후 창의 설정으로는 좌표 방식이 바뀌지 않습니다.
 - `decorated`를 끄면 데스크톱에서 테두리 없는 창을 요청합니다.
 - `swapInterval`의 기본값은 `1`이며 화면 갱신에 표시를 맞춥니다. 데스크톱과 iOS에서는 `0`을 `1`로 처리합니다. Web과 Android는 이 설정을 무시합니다. `setSwapInterval()`은 update나 draw 빈도와 별개로 표시 타이밍을 설정합니다.
 '''
-related = ["RuntimeSettings", "runApp", "setWindowSize", "setWindowTitle", "HeadlessSettings", "WindowSettings::setResourcePoolSize", "WindowSettings::setShaderPoolSize", "WindowSettings::setPipelinePoolSize"]
+related = ["WindowSettings::setTransparent", "RuntimeSettings", "runApp", "setWindowSize", "setWindowTitle", "HeadlessSettings", "WindowSettings::setResourcePoolSize", "WindowSettings::setShaderPoolSize", "WindowSettings::setPipelinePoolSize"]
 snippet = '''
 int main() {
     WindowSettings settings;
@@ -46467,6 +46467,315 @@ details.ko = '''
 - `enabled`를 `decorated`에 설정합니다. 외관과 플랫폼별 동작은 `WindowSettings::decorated`에 설명되어 있습니다.
 - `WindowSettings&`를 반환합니다. 설정 함수의 공통 동작은 `WindowSettings::setSize`에 설명되어 있습니다.
 '''
+
+["WindowSettings::setTransparent"]
+description.en = "Requests transparent window compositing at creation."
+description.ja = "作成時にウィンドウの透過合成を要求します。"
+description.ko = "생성 시 창의 투명 합성을 요청합니다."
+details.en = '''
+- Stores `enabled` in `transparent` (default `false`) and returns `WindowSettings&`. Each window reads it at creation; it cannot be changed at runtime.
+
+- `clear()` with no arguments and normal drawing already work: the cleared area shows through.
+
+```cpp
+// main.cpp
+int main() {
+    WindowSettings settings;
+    settings.setTransparent(true);
+    return runApp<tcApp>(settings);
+}
+
+// tcApp.cpp
+void tcApp::draw() {
+    clear();
+    setColor(1, 0.5f, 0.2f, 0.8f);
+    drawCircle(120, 120, 80);
+}
+```
+
+| Platform | Transparent surface |
+| --- | --- |
+| Web, WebGL2 | Alpha context, premultiplied alpha |
+| Web, WebGPU | Premultiplied surface compositing |
+| macOS, decorated or undecorated | Non-opaque NSWindow and Metal layer, clear background; a transparent main window uses 8-bit color (BGRA8) |
+| Windows, Linux, Raspberry Pi, iOS, Android | Opaque; `logWarning` on every requested transparent window |
+
+- A colored clear with alpha 0, such as `clear(1, 0, 0, 0)`, is wrong: transparent pixels need zero RGB for premultiplied compositing. Use `clear()`:
+
+```cpp
+// tcApp.cpp
+void tcApp::draw() {
+    // Wrong: clear(1, 0, 0, 0);
+    clear();
+    setColor(1, 0, 0, 0.5f);
+    drawCircle(120, 120, 80);
+}
+```
+
+- ImGui drawn directly to the screen breaks alpha over transparent pixels. Include `<tcxImGui.h>`, set up offscreen rendering, clear the Fbo to transparent black, and draw it with a white tint:
+
+```cpp
+// tcApp.h (inside class tcApp : public App)
+Fbo uiLayer;
+tcx::imgui::ImGuiManager ui;
+
+// tcApp.cpp
+void tcApp::setup() {
+    uiLayer.allocate(960, 600);
+    ui.setupOffscreen();
+}
+
+void tcApp::draw() {
+    clear();
+    uiLayer.begin(0, 0, 0, 0);
+    {
+        auto scope = ui.scoped();
+        ImGui::Text("UI");
+    }
+    uiLayer.end();
+    setColor(1);
+    uiLayer.draw(0, 0);
+}
+```
+
+- To embed the build in your own page, use the generated JavaScript and Wasm as below (`mySketch.js` is your build name). The default shell paints `#000`, making transparency look black:
+
+```html
+<style>
+  body { background: #1450a0; }
+  canvas { background: transparent; }
+</style>
+<canvas id="canvas"></canvas>
+<script>
+  var Module = {canvas: document.getElementById('canvas')};
+</script>
+<script src="mySketch.js"></script>
+```
+
+- Clicks do not pass through transparent pixels.
+
+- Special pipelines (custom shaders, Custom blend, translucent PBR and similar) do not guarantee premultiplied output; draw translucent overlays with normal Alpha blending:
+
+```cpp
+// tcApp.cpp
+void tcApp::draw() {
+    clear();
+    setBlendMode(BlendMode::Alpha);
+    setColor(1, 0, 0, 0.5f);
+    drawCircle(120, 120, 80);
+}
+```
+'''
+details.ja = '''
+- `enabled` を `transparent`（既定値 `false`）に保存し、`WindowSettings&` を返します。各ウィンドウの作成時に読み取り、実行中には変更できません。
+
+- 引数なしの `clear()` と通常の描画で透過できます。消去した領域から背後が見えます。
+
+```cpp
+// main.cpp
+int main() {
+    WindowSettings settings;
+    settings.setTransparent(true);
+    return runApp<tcApp>(settings);
+}
+
+// tcApp.cpp
+void tcApp::draw() {
+    clear();
+    setColor(1, 0.5f, 0.2f, 0.8f);
+    drawCircle(120, 120, 80);
+}
+```
+
+| プラットフォーム | 透過サーフェス |
+| --- | --- |
+| Web、WebGL2 | アルファ付きコンテキスト、乗算済みアルファ |
+| Web、WebGPU | 乗算済みアルファによる合成 |
+| macOS、装飾あり・なし | 非不透明の NSWindow と Metal レイヤー、透明な背景です。透明なメインウィンドウは 8-bit カラー（BGRA8）を使用します。 |
+| Windows、Linux、Raspberry Pi、iOS、Android | 不透明です。透過を要求したウィンドウの作成ごとに `logWarning` を出します |
+
+- `clear(1, 0, 0, 0)` のような色付きのアルファ 0 の消去は誤りです。乗算済みアルファの合成では、透明なピクセルの RGB も 0 にする必要があります。`clear()` を使います。
+
+```cpp
+// tcApp.cpp
+void tcApp::draw() {
+    // Wrong: clear(1, 0, 0, 0);
+    clear();
+    setColor(1, 0, 0, 0.5f);
+    drawCircle(120, 120, 80);
+}
+```
+
+- ImGui を画面に直接描くと、透明部分のアルファが崩れます。`<tcxImGui.h>` をインクルードし、オフスクリーン描画を設定して Fbo を透明な黒で消去し、白の色指定で描きます。
+
+```cpp
+// tcApp.h (inside class tcApp : public App)
+Fbo uiLayer;
+tcx::imgui::ImGuiManager ui;
+
+// tcApp.cpp
+void tcApp::setup() {
+    uiLayer.allocate(960, 600);
+    ui.setupOffscreen();
+}
+
+void tcApp::draw() {
+    clear();
+    uiLayer.begin(0, 0, 0, 0);
+    {
+        auto scope = ui.scoped();
+        ImGui::Text("UI");
+    }
+    uiLayer.end();
+    setColor(1);
+    uiLayer.draw(0, 0);
+}
+```
+
+- 自分のページに埋め込むには、生成された JavaScript と Wasm を次のように使います（`mySketch.js` はビルド名に置き換えます）。既定のシェルは `#000` で塗るため、透過部分が黒く見えます。
+
+```html
+<style>
+  body { background: #1450a0; }
+  canvas { background: transparent; }
+</style>
+<canvas id="canvas"></canvas>
+<script>
+  var Module = {canvas: document.getElementById('canvas')};
+</script>
+<script src="mySketch.js"></script>
+```
+
+- 透明なピクセルでもクリックは背後に通りません。
+
+- 独自シェーダー、Custom ブレンド、半透明の PBR などの特殊なパイプラインは乗算済み出力を保証しません。半透明のオーバーレイには通常の Alpha ブレンドを使います。
+
+```cpp
+// tcApp.cpp
+void tcApp::draw() {
+    clear();
+    setBlendMode(BlendMode::Alpha);
+    setColor(1, 0, 0, 0.5f);
+    drawCircle(120, 120, 80);
+}
+```
+'''
+details.ko = '''
+- `enabled`를 `transparent`(기본값 `false`)에 저장하고 `WindowSettings&`를 반환합니다. 각 창을 생성할 때 읽으며 실행 중에는 변경할 수 없습니다.
+
+- 인자 없는 `clear()`와 일반 그리기로 투명하게 표시합니다. 지운 영역을 통해 뒤쪽이 보입니다.
+
+```cpp
+// main.cpp
+int main() {
+    WindowSettings settings;
+    settings.setTransparent(true);
+    return runApp<tcApp>(settings);
+}
+
+// tcApp.cpp
+void tcApp::draw() {
+    clear();
+    setColor(1, 0.5f, 0.2f, 0.8f);
+    drawCircle(120, 120, 80);
+}
+```
+
+| 플랫폼 | 투명 표면 |
+| --- | --- |
+| Web, WebGL2 | 알파 컨텍스트, 사전 곱셈 알파 |
+| Web, WebGPU | 사전 곱셈 알파 합성 |
+| macOS, 장식 유무 모두 | 불투명하지 않은 NSWindow와 Metal 레이어, 투명 배경을 사용합니다. 투명한 메인 창은 8-bit 색상(BGRA8)을 사용합니다. |
+| Windows, Linux, Raspberry Pi, iOS, Android | 불투명합니다. 투명을 요청한 창을 만들 때마다 `logWarning`을 출력합니다 |
+
+- `clear(1, 0, 0, 0)`처럼 색이 있는 알파 0 지우기는 잘못된 사용입니다. 사전 곱셈 알파 합성에서는 투명 픽셀의 RGB도 0이어야 합니다. `clear()`를 사용합니다.
+
+```cpp
+// tcApp.cpp
+void tcApp::draw() {
+    // Wrong: clear(1, 0, 0, 0);
+    clear();
+    setColor(1, 0, 0, 0.5f);
+    drawCircle(120, 120, 80);
+}
+```
+
+- ImGui를 화면에 직접 그리면 투명 픽셀의 알파가 깨집니다. `<tcxImGui.h>`를 포함하고 오프스크린 그리기를 설정한 다음 Fbo를 투명 검정으로 지우고 흰색 틴트로 그립니다.
+
+```cpp
+// tcApp.h (inside class tcApp : public App)
+Fbo uiLayer;
+tcx::imgui::ImGuiManager ui;
+
+// tcApp.cpp
+void tcApp::setup() {
+    uiLayer.allocate(960, 600);
+    ui.setupOffscreen();
+}
+
+void tcApp::draw() {
+    clear();
+    uiLayer.begin(0, 0, 0, 0);
+    {
+        auto scope = ui.scoped();
+        ImGui::Text("UI");
+    }
+    uiLayer.end();
+    setColor(1);
+    uiLayer.draw(0, 0);
+}
+```
+
+- 직접 만든 페이지에 삽입하려면 생성된 JavaScript와 Wasm을 다음과 같이 사용합니다(`mySketch.js`를 빌드 이름으로 바꿉니다). 기본 셸은 `#000`으로 칠하므로 투명 영역이 검게 보입니다.
+
+```html
+<style>
+  body { background: #1450a0; }
+  canvas { background: transparent; }
+</style>
+<canvas id="canvas"></canvas>
+<script>
+  var Module = {canvas: document.getElementById('canvas')};
+</script>
+<script src="mySketch.js"></script>
+```
+
+- 투명 픽셀에서도 클릭은 뒤쪽으로 통과하지 않습니다.
+
+- 사용자 셰이더, Custom 블렌드, 반투명 PBR 등의 특수 파이프라인은 사전 곱셈 출력을 보장하지 않습니다. 반투명 오버레이는 일반 Alpha 블렌딩으로 그립니다.
+
+```cpp
+// tcApp.cpp
+void tcApp::draw() {
+    clear();
+    setBlendMode(BlendMode::Alpha);
+    setColor(1, 0, 0, 0.5f);
+    drawCircle(120, 120, 80);
+}
+```
+'''
+related = ["WindowSettings::transparent", "WindowSettings::setDecorated", "BlendMode", "Fbo", "clear"]
+snippet = '''
+// main.cpp
+int main() {
+    WindowSettings settings;
+    settings.setTransparent(true);
+    return runApp<tcApp>(settings);
+}
+
+// tcApp.cpp
+void tcApp::draw() {
+    clear();
+    setColor(1, 0.5f, 0.2f, 0.8f);
+    drawCircle(120, 120, 80);
+}
+'''
+
+["WindowSettings::transparent"]
+description.en = "Creation-time transparency request; defaults to false. See setTransparent for compositing and platform support."
+description.ja = "作成時の透過の要求です。既定値は false です。合成と対応プラットフォームは setTransparent を参照してください。"
+description.ko = "생성 시 투명 요청입니다. 기본값은 false입니다. 합성과 플랫폼 지원은 setTransparent를 참조합니다."
+related = ["WindowSettings::setTransparent"]
 
 ["WindowSettings::setFullscreen"]
 description.en = "Sets whether the Window starts in fullscreen."
@@ -53945,7 +54254,16 @@ public:
 
 One call costs about 3–7 ms on desktop GPUs and about 15 ms on a Raspberry Pi at 720p, mostly waiting for the GPU, so reading less doesn't make it much cheaper; prefer calling on demand rather than every frame.
 
-On macOS, iOS and Windows, the main window uses RGB10A2, so its stored alpha has four levels (0, 85, 170, 255) and readback returns those values. On-screen appearance is unaffected: the view is opaque and rendering does not use destination alpha for color. For exact alpha, draw into an Fbo and use `Fbo::readPixels()` or `Fbo::save()`. Linux GLCORE windows and secondary desktop windows store 8-bit alpha; Linux EGL may omit the alpha channel.
+Native opaque windows return alpha 255 everywhere, with RGB matching the screen. Transparent macOS windows (`WindowSettings::setTransparent(true)`) return straight RGBA: RGB is un-premultiplied with rounding, and alpha 0 becomes `(0, 0, 0, 0)`. This applies to `grabScreen()`, screenshot files and MCP screenshots; Fbo readback is unchanged.
+
+```cpp
+// tcApp.cpp
+void tcApp::keyPressed(int key) {
+    if (key == 'S') {
+        saveScreenshot("frame.png");
+    }
+}
+```
 
 - Vulkan beta in v0.9 does not support this readback path; it intentionally fails with a warning. For capture work, clear the Vulkan override and rebuild with the platform's default backend (there is no runtime backend switch):
 
@@ -53988,7 +54306,16 @@ public:
 
 1回の呼び出しはデスクトップ GPU で約3〜7 ms、Raspberry Pi の720pで約15 msかかる。大半は GPU の待機時間なので、読み出し量を減らしてもあまり安くならない。毎フレームではなく、必要なときだけ呼ぶ。
 
-macOS・iOS・Windows のメインウィンドウは RGB10A2 を使うため、保存されるアルファ値は4段階（0, 85, 170, 255）で、読み戻しもこの値になります。ビューは不透明で、描画先のアルファ値を色の計算に使わないため、画面の見た目には影響しません。正確なアルファ値が必要な場合は Fbo に描画し、`Fbo::readPixels()` または `Fbo::save()` を使います。Linux GLCORE のウィンドウとデスクトップの副ウィンドウは8-bit アルファを保存しますが、Linux EGL ではアルファチャンネルがない場合があります。
+ネイティブの不透明ウィンドウでは、全ピクセルのアルファは255で、RGBは画面と一致します。macOSの透明ウィンドウ（`WindowSettings::setTransparent(true)`）ではストレートRGBAを返します。RGBは丸め付きでアンプリマルチプライし、アルファ0は `(0, 0, 0, 0)` になります。`grabScreen()`、スクリーンショットファイル、MCPのスクリーンショットに適用し、Fboの読み戻しは変更しません。
+
+```cpp
+// tcApp.cpp
+void tcApp::keyPressed(int key) {
+    if (key == 'S') {
+        saveScreenshot("frame.png");
+    }
+}
+```
 
 - v0.9 の Vulkan ベータ版はこの読み戻し経路に対応しておらず、警告を出して意図的に失敗します。キャプチャには Vulkan の指定を外し、プラットフォーム標準のバックエンドで再ビルドしてください（実行時にバックエンドを切り替える API はありません）。
 
@@ -54031,7 +54358,16 @@ public:
 
 호출 한 번은 데스크톱 GPU에서 약 3–7 ms, Raspberry Pi의 720p에서 약 15 ms가 든다. 대부분 GPU를 기다리는 시간이므로 읽는 양을 줄여도 비용이 크게 줄지 않는다. 매 프레임보다 필요할 때만 호출하는 편이 좋다.
 
-macOS, iOS, Windows의 메인 윈도우는 RGB10A2를 사용하므로 저장되는 알파 값은 4단계(0, 85, 170, 255)이며 읽어올 때도 이 값을 반환합니다. 뷰가 불투명하고 색 계산에 대상 알파를 사용하지 않으므로 화면의 모습에는 영향이 없습니다. 정확한 알파 값이 필요하면 Fbo에 그린 뒤 `Fbo::readPixels()` 또는 `Fbo::save()`를 사용합니다. Linux GLCORE 윈도우와 데스크톱의 보조 윈도우는 8-bit 알파를 저장하지만 Linux EGL에서는 알파 채널이 없을 수 있습니다.
+네이티브 불투명 윈도우에서는 모든 픽셀의 알파가 255이며 RGB는 화면과 일치합니다. macOS 투명 윈도우(`WindowSettings::setTransparent(true)`)에서는 스트레이트 RGBA를 반환합니다. RGB는 반올림하여 언프리멀티플라이하며 알파 0은 `(0, 0, 0, 0)`이 됩니다. `grabScreen()`, 스크린샷 파일, MCP 스크린샷에 적용하며 Fbo 읽기는 변경하지 않습니다.
+
+```cpp
+// tcApp.cpp
+void tcApp::keyPressed(int key) {
+    if (key == 'S') {
+        saveScreenshot("frame.png");
+    }
+}
+```
 
 - v0.9의 Vulkan 베타는 이 읽기 경로를 지원하지 않으며 경고와 함께 의도적으로 실패합니다. 캡처 작업에는 Vulkan 지정을 해제하고 플랫폼 기본 백엔드로 다시 빌드합니다(실행 중 백엔드를 전환하는 API는 없습니다).
 
@@ -57357,7 +57693,16 @@ details.en = '''
 - Native capture and encoding run later during frame processing; the checked write uses a temporary file and replacement, and a write failure logs one Error.
 - In App code it uses the App's own window; elsewhere it needs exactly one open window, and otherwise logs an error and does nothing (see `events`).
 
-For window readback alpha precision and the Fbo alternative for exact alpha, see `grabScreen`.
+Native opaque windows return alpha 255 everywhere, with RGB matching the screen. Transparent macOS windows (`WindowSettings::setTransparent(true)`) return straight RGBA: RGB is un-premultiplied with rounding, and alpha 0 becomes `(0, 0, 0, 0)`. This applies to `grabScreen()`, screenshot files and MCP screenshots; Fbo readback is unchanged.
+
+```cpp
+// tcApp.cpp
+void tcApp::keyPressed(int key) {
+    if (key == 'S') {
+        saveScreenshot("frame.png");
+    }
+}
+```
 
 - Vulkan beta in v0.9 does not support this readback path; it intentionally fails with a warning. For capture work, clear the Vulkan override and rebuild with the platform's default backend (there is no runtime backend switch):
 
@@ -57380,7 +57725,16 @@ details.ja = '''
 - ネイティブ環境のキャプチャとエンコードは、その後のフレーム処理中に実行します。書き込み結果を確認しながら一時ファイルから置き換え、書き込みの失敗は Error を 1 件記録します。
 - App のコードではその App のウィンドウが対象です。それ以外の場所では、開いているウィンドウがちょうど 1 つのときだけ動き、そうでなければエラーを記録して何もしません（`events` を参照）。
 
-ウィンドウの読み戻しのアルファ精度と、正確なアルファ値に Fbo を使う方法は `grabScreen` を参照してください。
+ネイティブの不透明ウィンドウでは、全ピクセルのアルファは255で、RGBは画面と一致します。macOSの透明ウィンドウ（`WindowSettings::setTransparent(true)`）ではストレートRGBAを返します。RGBは丸め付きでアンプリマルチプライし、アルファ0は `(0, 0, 0, 0)` になります。`grabScreen()`、スクリーンショットファイル、MCPのスクリーンショットに適用し、Fboの読み戻しは変更しません。
+
+```cpp
+// tcApp.cpp
+void tcApp::keyPressed(int key) {
+    if (key == 'S') {
+        saveScreenshot("frame.png");
+    }
+}
+```
 
 - v0.9 の Vulkan ベータ版はこの読み戻し経路に対応しておらず、警告を出して意図的に失敗します。キャプチャには Vulkan の指定を外し、プラットフォーム標準のバックエンドで再ビルドしてください（実行時にバックエンドを切り替える API はありません）。
 
@@ -57403,7 +57757,16 @@ details.ko = '''
 - 네이티브 환경의 캡처와 인코딩은 이후 프레임 처리 중 실행합니다. 쓰기 결과를 확인하며 임시 파일에서 교체하고 쓰기에 실패하면 Error 한 건을 기록합니다.
 - App 코드에서는 그 App의 창이 대상입니다. 그 밖의 곳에서는 열린 창이 정확히 하나일 때만 동작하며, 그렇지 않으면 오류를 기록하고 아무 동작도 하지 않습니다(`events` 참조).
 
-윈도우 읽기의 알파 정밀도와 정확한 알파 값을 위해 Fbo를 사용하는 방법은 `grabScreen`을 참조합니다.
+네이티브 불투명 윈도우에서는 모든 픽셀의 알파가 255이며 RGB는 화면과 일치합니다. macOS 투명 윈도우(`WindowSettings::setTransparent(true)`)에서는 스트레이트 RGBA를 반환합니다. RGB는 반올림하여 언프리멀티플라이하며 알파 0은 `(0, 0, 0, 0)`이 됩니다. `grabScreen()`, 스크린샷 파일, MCP 스크린샷에 적용하며 Fbo 읽기는 변경하지 않습니다.
+
+```cpp
+// tcApp.cpp
+void tcApp::keyPressed(int key) {
+    if (key == 'S') {
+        saveScreenshot("frame.png");
+    }
+}
+```
 
 - v0.9의 Vulkan 베타는 이 읽기 경로를 지원하지 않으며 경고와 함께 의도적으로 실패합니다. 캡처 작업에는 Vulkan 지정을 해제하고 플랫폼 기본 백엔드로 다시 빌드합니다(실행 중 백엔드를 전환하는 API는 없습니다).
 
@@ -70571,23 +70934,26 @@ description.en = "Holds the events that belong to the whole process rather than 
 description.ja = "ウィンドウ単位ではなく、プロセス全体に属するイベントをまとめたもの。"
 description.ko = "창 단위가 아닌 프로세스 전체에 속하는 이벤트를 모아 둔 것이다."
 details.en = '''
-- Use `events()` for App events and `runtime().events()` for process events. For `console` and `filesOpened`, App code also uses `runtime().events()`.
-- `runtime().events()` returns this object. It has five events: `exitRequested` (a request to quit the process), `deviceLost` (the graphics device was lost), `hotReloadUnload` (hot reload is about to replace the App), `console` (a command line from standard input), and `filesOpened` (OS file-open requests).
-- The first three are also delivered to every App, through each App's own `events()`. The listeners here run first, then each App's listeners, starting with the App that was attached last. `console` and `filesOpened` are delivered only here.
+- `appearanceChanged` reports resolved system light/dark changes on the main thread; see its entry for platform support.
+- Use `events()` for App events and `runtime().events()` for process events. For `console`, `filesOpened`, and `appearanceChanged`, App code also uses `runtime().events()`.
+- `runtime().events()` returns this object. It has six events: `exitRequested` (a request to quit the process), `deviceLost` (the graphics device was lost), `hotReloadUnload` (hot reload is about to replace the App), `console` (a command line from standard input), `filesOpened` (OS file-open requests), and `appearanceChanged` (system light/dark changes).
+- The first three are also delivered to every App, through each App's own `events()`. The listeners here run first, then each App's listeners, starting with the App that was attached last. `console`, `filesOpened`, and `appearanceChanged` are delivered only here.
 - These events do not depend on any window. Lifecycle events also arrive before the first window opens, after every window has closed, and in a headless App (`runHeadlessApp`). See `filesOpened` for its launch timing and supported platforms.
 - Register and keep listeners on the main thread. Keep the returned `EventListener` as a member; when it is destroyed, the listener is removed. A listener registered from inside App code is removed automatically when that App ends.
 '''
 details.ja = '''
-- App のイベントには `events()` を、プロセスのイベントには `runtime().events()` を使います。`console` と `filesOpened` は App のコードでも `runtime().events()` で受け取ります。
-- `runtime().events()` はこのオブジェクトを返します。イベントは 5 つあります。プロセスの終了要求 `exitRequested`、デバイスロスト（GPU デバイスの消失）の `deviceLost`、ホットリロードで App が置き換わる直前の `hotReloadUnload`、標準入力から届くコマンド `console`、OS からファイルを開くように要求されたときの `filesOpened` です。
-- 最初の 3 つは、各 App の `events()` にも届きます。ここに登録したリスナーが先に呼ばれ、そのあと各 App のリスナーが、最後に追加された App から順に呼ばれます。`console` と `filesOpened` はここにだけ届きます。
+- `appearanceChanged` はシステムのライト・ダーク変更をメインスレッドで通知します。対応環境はその項目を参照してください。
+- App のイベントには `events()` を、プロセスのイベントには `runtime().events()` を使います。`console`、`filesOpened`、`appearanceChanged` は App のコードでも `runtime().events()` で受け取ります。
+- `runtime().events()` はこのオブジェクトを返します。イベントは 6 つあります。プロセスの終了要求 `exitRequested`、デバイスロスト（GPU デバイスの消失）の `deviceLost`、ホットリロードで App が置き換わる直前の `hotReloadUnload`、標準入力から届くコマンド `console`、OS からファイルを開くように要求されたときの `filesOpened`、システム外観の変更 `appearanceChanged` です。
+- 最初の 3 つは、各 App の `events()` にも届きます。ここに登録したリスナーが先に呼ばれ、そのあと各 App のリスナーが、最後に追加された App から順に呼ばれます。`console`、`filesOpened`、`appearanceChanged` はここにだけ届きます。
 - これらのイベントはウィンドウに依存しません。ライフサイクルイベントは最初のウィンドウが開く前や、すべてのウィンドウが閉じたあと、ヘッドレス App（`runHeadlessApp`）でも届きます。`filesOpened` のタイミングと対応環境はその項目を参照してください。
 - リスナーの登録と保持はメインスレッドで行ってください。戻り値の `EventListener` はメンバー変数に保持します。破棄されるとリスナーは外れます。App のコードの中で登録したリスナーは、その App が終わるときに自動で外れます。
 '''
 details.ko = '''
-- App 이벤트에는 `events()`를, 프로세스 이벤트에는 `runtime().events()`를 사용합니다. `console`과 `filesOpened`는 App 코드에서도 `runtime().events()`로 받습니다.
-- `runtime().events()`는 이 객체를 반환합니다. 이벤트는 5개입니다. 프로세스 종료 요청 `exitRequested`, 디바이스 로스트(GPU 장치 손실) `deviceLost`, 핫 리로드로 App이 교체되기 직전의 `hotReloadUnload`, 표준 입력으로 들어온 명령 `console`, OS 파일 열기 요청 `filesOpened`입니다.
-- 앞의 3개는 각 App의 `events()`에도 전달됩니다. 여기에 등록한 리스너가 먼저 호출되고, 그다음 각 App의 리스너가 마지막에 추가된 App부터 순서대로 호출됩니다. `console`과 `filesOpened`는 여기에만 전달합니다.
+- `appearanceChanged`는 시스템 밝게/어둡게 변경을 메인 스레드에서 알립니다. 지원 환경은 해당 항목을 참조하세요.
+- App 이벤트에는 `events()`를, 프로세스 이벤트에는 `runtime().events()`를 사용합니다. `console`, `filesOpened`, `appearanceChanged`는 App 코드에서도 `runtime().events()`로 받습니다.
+- `runtime().events()`는 이 객체를 반환합니다. 이벤트는 6개입니다. 프로세스 종료 요청 `exitRequested`, 디바이스 로스트(GPU 장치 손실) `deviceLost`, 핫 리로드로 App이 교체되기 직전의 `hotReloadUnload`, 표준 입력으로 들어온 명령 `console`, OS 파일 열기 요청 `filesOpened`, 시스템 외관 변경 `appearanceChanged`입니다.
+- 앞의 3개는 각 App의 `events()`에도 전달됩니다. 여기에 등록한 리스너가 먼저 호출되고, 그다음 각 App의 리스너가 마지막에 추가된 App부터 순서대로 호출됩니다. `console`, `filesOpened`, `appearanceChanged`는 여기에만 전달합니다.
 - 이 이벤트들은 창에 의존하지 않습니다. 수명 주기 이벤트는 첫 창이 열리기 전, 모든 창이 닫힌 뒤, 헤드리스 App(`runHeadlessApp`)에서도 전달합니다. `filesOpened`의 시점과 지원 플랫폼은 해당 항목을 참조합니다.
 - 리스너 등록과 보관은 메인 스레드에서 하세요. 반환된 `EventListener`는 멤버 변수로 보관합니다. 파기되면 리스너가 해제됩니다. App 코드 안에서 등록한 리스너는 그 App이 끝날 때 자동으로 해제됩니다.
 '''
@@ -74298,7 +74664,7 @@ description.en = "One typed Unicode scalar, with repeat, modifier, and injection
 description.ja = "入力された Unicode スカラー 1 文字とリピート・修飾キー・注入情報です。"
 description.ko = "입력된 Unicode 스칼라 하나와 반복, 수식 키, 주입 정보입니다."
 details.en = '''
-Text input is separate from key presses and clipboard paste. Device characters have injected=false and an empty sourceTag. One event carries one codepoint; there is no IME composition API. Read it in tcApp:
+Text input is separate from key presses and clipboard paste. Device characters have injected=false and an empty sourceTag. One event carries one codepoint; marked text uses `CoreEvents::imeComposition` on Windows. Read it in tcApp:
 ```cpp
 void charInput(const CharEventArgs& e) override {
     logNotice() << e.codepoint;
@@ -74306,7 +74672,7 @@ void charInput(const CharEventArgs& e) override {
 ```
 '''
 details.ja = '''
-文字入力はキー押下やクリップボード貼り付けとは別です。デバイスからの文字は injected=false と空の sourceTag を持ちます。1 イベントは 1 codepoint です。IME 変換中の文字列を扱う API はありません。tcApp で受け取ります。
+文字入力はキー押下やクリップボード貼り付けとは別です。デバイスからの文字は injected=false と空の sourceTag を持ちます。1 イベントは 1 codepoint です。Windows の未確定文字は `CoreEvents::imeComposition` で受け取ります。tcApp で受け取ります。
 ```cpp
 void charInput(const CharEventArgs& e) override {
     logNotice() << e.codepoint;
@@ -74314,7 +74680,7 @@ void charInput(const CharEventArgs& e) override {
 ```
 '''
 details.ko = '''
-문자 입력은 키 누름 및 클립보드 붙여넣기와 별개입니다. 장치 문자는 injected=false와 빈 sourceTag를 가집니다. 이벤트 하나는 codepoint 하나를 전달하며 IME 조합 API는 없습니다. tcApp에서 받습니다.
+문자 입력은 키 누름 및 클립보드 붙여넣기와 별개입니다. 장치 문자는 injected=false와 빈 sourceTag를 가집니다. 이벤트 하나는 codepoint 하나를 전달하며 Windows의 미확정 문자는 `CoreEvents::imeComposition`으로 받습니다. tcApp에서 받습니다.
 ```cpp
 void charInput(const CharEventArgs& e) override {
     logNotice() << e.codepoint;
@@ -75925,6 +76291,377 @@ details.en = "Profile::unattributed counts accepted samples with no active scope
 details.ja = "Profile::unattributed は有効なスコープがないサンプル数です。起動時の隙間やフレームワークの入口外の処理が含まれます。OS ループの待機を Idle に分類するため、通常は小さい値です。大きい場合はメインスレッドの処理場所を確認してください。これらのサンプルも samples と関数・エッジの出力に保持します。\n```cpp\nauto p = tc::getProfile();\ntc::logNotice(\"Profile\") << p.unattributed << \" / \" << p.samples;\n```"
 details.ko = "Profile::unattributed는 활성 스코프가 없는 샘플 수를 집계합니다. 시작 시점의 틈이나 프레임워크 진입점 밖의 작업을 포함합니다. OS 루프 대기를 Idle로 분류하므로 일반적으로 작은 값이어야 합니다. 값이 크면 메인 스레드 작업의 실행 위치를 확인합니다. 이 샘플도 samples와 함수 및 에지 출력에 유지합니다.\n```cpp\nauto p = tc::getProfile();\ntc::logNotice(\"Profile\") << p.unattributed << \" / \" << p.samples;\n```"
 snippet = "auto p = tc::getProfile();\ntc::logNotice(\"Profile\") << p.unattributed << \" / \" << p.samples;"
+["Appearance"]
+description.en = "Selects automatic, light, or dark native window appearance."
+description.ja = "ウィンドウの外観を自動・ライト・ダークから選びます。"
+description.ko = "윈도우 외관을 자동, 밝게, 어둡게 중에서 선택합니다."
+value_desc.Auto.en = "Follow the system for window chrome."
+value_desc.Auto.ja = "ウィンドウの外観をシステムに合わせます。"
+value_desc.Auto.ko = "윈도우 외관을 시스템 설정에 맞춥니다."
+value_desc.Light.en = "Light appearance."
+value_desc.Light.ja = "ライトの外観です。"
+value_desc.Light.ko = "밝은 외관입니다."
+value_desc.Dark.en = "Dark appearance."
+value_desc.Dark.ja = "ダークの外観です。"
+value_desc.Dark.ko = "어두운 외관입니다."
+snippet = '''
+void tcApp::setup() {
+    Appearance requested = Appearance::Auto;
+    setWindowAppearance(requested);
+}
+'''
+
+["getSystemAppearance"]
+description.en = "Returns the cached system appearance as Light or Dark, never Auto."
+description.ja = "キャッシュされたシステムの外観を Light または Dark で返します。Auto は返しません。"
+description.ko = "캐시된 시스템 외관을 Light 또는 Dark로 반환하며 Auto는 반환하지 않습니다."
+details.en = '''
+- On Linux the first answer may arrive just after startup. An early getSystemAppearance() waits up to 0.3 s and returns the answer if available; otherwise it returns provisional Light, and the real value arrives through appearanceChanged if it differs from the cache. An answer already returned by the query does not notify again.
+
+Read once in setup(), then update the colors through appearanceChanged instead of polling every frame. Keep the listener as a tcApp.h member; use these colors in draw().
+
+```cpp
+// tcApp.h (inside class tcApp : public App)
+EventListener appearanceListener;
+Color backgroundColor;
+Color foregroundColor;
+
+// tcApp.cpp
+void tcApp::setup() {
+    bool dark = getSystemAppearance() == Appearance::Dark;
+    backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+    foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+    appearanceListener = runtime().events().appearanceChanged.listen([this](AppearanceEventArgs& e) {
+        bool dark = e.appearance == Appearance::Dark;
+        backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+        foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+    });
+}
+```
+
+- The first call initializes the process watcher. Later calls read the cache. An unavailable setting resolves to Light, including Linux portal color-scheme 0 and macOS without NSApp.
+- Desktop and Web changes reach runtime().events().appearanceChanged on the main thread, including runs with zero windows. Core never overrides the app-level system appearance.
+- iOS and Android sample their cheap native configuration on each query; change events are not implemented there. Headless runs safely return Light when native configuration is unavailable.
+'''
+details.ja = '''
+- Linux では初回の値が起動直後に届く場合があります。早期の getSystemAppearance() は最大 0.3 秒待ち、取得できればその値を返します。間に合わなければ暫定の Light を返し、実際の値がキャッシュと異なる場合は appearanceChanged で届きます。問い合わせで返した値と同じ値を再通知しません。
+
+毎フレーム問い合わせず、setup() で一度読み、その後は appearanceChanged で配色を更新します。リスナーは tcApp.h のメンバーとして保持し、この配色を draw() で使います。
+
+```cpp
+// tcApp.h (inside class tcApp : public App)
+EventListener appearanceListener;
+Color backgroundColor;
+Color foregroundColor;
+
+// tcApp.cpp
+void tcApp::setup() {
+    bool dark = getSystemAppearance() == Appearance::Dark;
+    backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+    foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+    appearanceListener = runtime().events().appearanceChanged.listen([this](AppearanceEventArgs& e) {
+        bool dark = e.appearance == Appearance::Dark;
+        backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+        foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+    });
+}
+```
+
+- 初回呼び出しでプロセスの監視を初期化し、以降はキャッシュを読みます。設定を取得できない場合、Linux portal の値 0、macOS で NSApp がない場合は Light です。
+- デスクトップと Web の変更はウィンドウが 0 個でも、メインスレッドで runtime().events().appearanceChanged に届きます。コアはアプリ全体の外観を上書きしません。
+- iOS と Android は問い合わせごとに軽量なネイティブ設定を読み、変更イベントは未実装です。ヘッドレス実行で設定を取得できなければ安全に Light を返します。
+'''
+details.ko = '''
+- Linux에서는 첫 응답이 시작 직후에 도착할 수 있습니다. 이른 getSystemAppearance() 호출은 최대 0.3초 기다리고 응답이 있으면 그 값을 반환합니다. 시간이 초과되면 임시 Light를 반환하며 실제 값이 캐시와 다르면 appearanceChanged로 전달됩니다. 조회에서 이미 반환한 값과 같은 값은 다시 알리지 않습니다.
+
+매 프레임 조회하지 않고 setup()에서 한 번 읽은 다음 appearanceChanged로 색상을 갱신합니다. 리스너는 tcApp.h의 멤버로 보관하며 이 색상을 draw()에서 사용합니다.
+
+```cpp
+// tcApp.h (inside class tcApp : public App)
+EventListener appearanceListener;
+Color backgroundColor;
+Color foregroundColor;
+
+// tcApp.cpp
+void tcApp::setup() {
+    bool dark = getSystemAppearance() == Appearance::Dark;
+    backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+    foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+    appearanceListener = runtime().events().appearanceChanged.listen([this](AppearanceEventArgs& e) {
+        bool dark = e.appearance == Appearance::Dark;
+        backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+        foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+    });
+}
+```
+
+- 첫 호출은 프로세스 감시를 초기화하고 이후에는 캐시를 읽습니다. 설정을 얻을 수 없거나 Linux portal 값이 0이거나 macOS에 NSApp이 없으면 Light입니다.
+- 데스크톱과 Web의 변경은 윈도우가 없어도 메인 스레드에서 runtime().events().appearanceChanged로 전달됩니다. 코어는 앱 전체 외관을 덮어쓰지 않습니다.
+- iOS와 Android는 조회할 때마다 가벼운 네이티브 설정을 읽으며 변경 이벤트는 구현하지 않습니다. 헤드리스 실행에서 설정을 얻을 수 없으면 안전하게 Light를 반환합니다.
+'''
+related = ["Appearance", "RuntimeEvents::appearanceChanged", "setWindowAppearance"]
+snippet = '''
+// tcApp.h (inside class tcApp : public App)
+Color backgroundColor;
+Color foregroundColor;
+
+// tcApp.cpp
+void tcApp::setup() {
+    bool dark = getSystemAppearance() == Appearance::Dark;
+    backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+    foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+}
+'''
+
+["AppearanceEventArgs"]
+description.en = "Carries the resolved process appearance after a system change."
+description.ja = "システム変更後のプロセスの外観を伝えます。"
+description.ko = "시스템 변경 후 결정된 프로세스 외관을 전달합니다."
+snippet = '''
+// tcApp.h (inside class tcApp : public App)
+EventListener appearanceListener;
+Color backgroundColor;
+Color foregroundColor;
+
+// tcApp.cpp
+void tcApp::setup() {
+    bool dark = getSystemAppearance() == Appearance::Dark;
+    backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+    foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+    appearanceListener = runtime().events().appearanceChanged.listen([this](AppearanceEventArgs& e) {
+        bool dark = e.appearance == Appearance::Dark;
+        backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+        foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+    });
+}
+'''
+
+["AppearanceEventArgs::appearance"]
+description.en = "The new system appearance: Light or Dark, never Auto."
+description.ja = "新しいシステムの外観です。Light または Dark で、Auto にはなりません。"
+description.ko = "새 시스템 외관이며 Light 또는 Dark이고 Auto가 되지 않습니다."
+snippet = '''
+// tcApp.h (inside class tcApp : public App)
+EventListener appearanceListener;
+Color backgroundColor;
+Color foregroundColor;
+
+// tcApp.cpp
+void tcApp::setup() {
+    bool dark = getSystemAppearance() == Appearance::Dark;
+    backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+    foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+    appearanceListener = runtime().events().appearanceChanged.listen([this](AppearanceEventArgs& e) {
+        bool dark = e.appearance == Appearance::Dark;
+        backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+        foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+    });
+}
+'''
+
+["RuntimeEvents::appearanceChanged"]
+description.en = "Fires on the main thread once per resolved system appearance change."
+description.ja = "システムの外観の実際の変更ごとに、メインスレッドで 1 回通知します。"
+description.ko = "결정된 시스템 외관이 실제로 바뀔 때마다 메인 스레드에서 한 번 알립니다."
+details.en = '''
+- On Linux the first answer may arrive just after startup. An early getSystemAppearance() waits up to 0.3 s and returns the answer if available; otherwise it returns provisional Light, and the real value arrives through appearanceChanged if it differs from the cache. An answer already returned by the query does not notify again.
+
+Read once in setup(), then update the colors through appearanceChanged instead of polling every frame. Keep the listener as a tcApp.h member; use these colors in draw().
+
+```cpp
+// tcApp.h (inside class tcApp : public App)
+EventListener appearanceListener;
+Color backgroundColor;
+Color foregroundColor;
+
+// tcApp.cpp
+void tcApp::setup() {
+    bool dark = getSystemAppearance() == Appearance::Dark;
+    backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+    foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+    appearanceListener = runtime().events().appearanceChanged.listen([this](AppearanceEventArgs& e) {
+        bool dark = e.appearance == Appearance::Dark;
+        backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+        foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+    });
+}
+```
+
+- Listen through runtime().events(), including in App code. This process event works with zero windows; there is no per-window appearance event. Equal resolved values do not notify. The cache and Auto window chrome are updated before listeners run.
+- Uses the standard Event listener priorities, ownership, and hot-reload cleanup. Keep the returned EventListener alive. A window override does not change the system value or send this event.
+- macOS observes NSApp.effectiveAppearance; Windows watches the theme registry key; Linux uses the desktop portal SettingChanged signal on a dedicated GLib context; Web uses prefers-color-scheme. iOS and Android do not send change events.
+'''
+details.ja = '''
+- Linux では初回の値が起動直後に届く場合があります。早期の getSystemAppearance() は最大 0.3 秒待ち、取得できればその値を返します。間に合わなければ暫定の Light を返し、実際の値がキャッシュと異なる場合は appearanceChanged で届きます。問い合わせで返した値と同じ値を再通知しません。
+
+毎フレーム問い合わせず、setup() で一度読み、その後は appearanceChanged で配色を更新します。リスナーは tcApp.h のメンバーとして保持し、この配色を draw() で使います。
+
+```cpp
+// tcApp.h (inside class tcApp : public App)
+EventListener appearanceListener;
+Color backgroundColor;
+Color foregroundColor;
+
+// tcApp.cpp
+void tcApp::setup() {
+    bool dark = getSystemAppearance() == Appearance::Dark;
+    backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+    foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+    appearanceListener = runtime().events().appearanceChanged.listen([this](AppearanceEventArgs& e) {
+        bool dark = e.appearance == Appearance::Dark;
+        backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+        foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+    });
+}
+```
+
+- App 内でも runtime().events() から購読します。ウィンドウが 0 個でも動作するプロセスイベントで、ウィンドウごとの外観イベントはありません。同じ値では通知しません。通知前にキャッシュと Auto のウィンドウ外観を更新します。
+- 通常の Event の優先度、所有権、ホットリロード時の解除を使います。返された EventListener をメンバーとして保持します。ウィンドウの上書き設定はシステム値を変更せず、このイベントも発生させません。
+- macOS は NSApp.effectiveAppearance、Windows はレジストリ、Linux は専用 GLib コンテキストで portal の SettingChanged、Web は prefers-color-scheme を監視します。iOS と Android は変更イベントを送りません。
+'''
+details.ko = '''
+- Linux에서는 첫 응답이 시작 직후에 도착할 수 있습니다. 이른 getSystemAppearance() 호출은 최대 0.3초 기다리고 응답이 있으면 그 값을 반환합니다. 시간이 초과되면 임시 Light를 반환하며 실제 값이 캐시와 다르면 appearanceChanged로 전달됩니다. 조회에서 이미 반환한 값과 같은 값은 다시 알리지 않습니다.
+
+매 프레임 조회하지 않고 setup()에서 한 번 읽은 다음 appearanceChanged로 색상을 갱신합니다. 리스너는 tcApp.h의 멤버로 보관하며 이 색상을 draw()에서 사용합니다.
+
+```cpp
+// tcApp.h (inside class tcApp : public App)
+EventListener appearanceListener;
+Color backgroundColor;
+Color foregroundColor;
+
+// tcApp.cpp
+void tcApp::setup() {
+    bool dark = getSystemAppearance() == Appearance::Dark;
+    backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+    foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+    appearanceListener = runtime().events().appearanceChanged.listen([this](AppearanceEventArgs& e) {
+        bool dark = e.appearance == Appearance::Dark;
+        backgroundColor = dark ? Color(0.1f) : Color(0.95f);
+        foregroundColor = dark ? Color(0.95f) : Color(0.1f);
+    });
+}
+```
+
+- App 코드에서도 runtime().events()로 구독합니다. 윈도우가 없어도 동작하는 프로세스 이벤트이며 윈도우별 외관 이벤트는 없습니다. 같은 값은 알리지 않습니다. 알리기 전에 캐시와 Auto 윈도우 외관을 갱신합니다.
+- 표준 Event 우선순위, 소유권, 핫 리로드 정리를 사용합니다. 반환된 EventListener를 멤버로 보관합니다. 윈도우 외관 재정의는 시스템 값이나 이 이벤트를 변경하지 않습니다.
+- macOS는 NSApp.effectiveAppearance, Windows는 레지스트리, Linux는 전용 GLib 컨텍스트의 portal SettingChanged, Web은 prefers-color-scheme을 감시합니다. iOS와 Android는 변경 이벤트를 보내지 않습니다.
+'''
+related = ["getSystemAppearance", "AppearanceEventArgs", "Window::setAppearance"]
+
+["Window::setAppearance"]
+description.en = "Sets this window's requested native chrome appearance, initially Auto."
+description.ja = "このウィンドウの外観の指定値を設定します。初期値は Auto です。"
+description.ko = "이 윈도우의 요청된 네이티브 외관을 설정합니다. 초기값은 Auto입니다."
+details.en = '''
+- Windows and X11 title bars now follow the OS dark mode by default, even without a call. To keep the old light look, request Light in setup():
+
+```cpp
+void tcApp::setup() {
+    if (auto window = getWindow()) {
+        window->setAppearance(Appearance::Light);
+    }
+}
+```
+
+- Applies to main and secondary windows, including a request stored before native creation. Auto follows the system. macOS sets NSWindow.appearance; Windows sets immersive dark title bars; X11 sets _GTK_THEME_VARIANT and updates Auto on system changes.
+- On X11 the title bar follows only if the window manager honors _GTK_THEME_VARIANT. GNOME (mutter) ignores it and follows the desktop color scheme, so Auto still matches the system there, but a forced Light or Dark does not change the title bar.
+- Wayland, Web, iOS and Android have no native chrome operation. The requested value is still stored. This never sets app-level appearance or generates a system appearance event.
+'''
+details.ja = '''
+- Windows と X11 のタイトルバーは、呼び出しがなくても既定で OS のダークモードに追従するようになりました。以前のライトの外観を保つには、setup() で Light を指定します。
+
+```cpp
+void tcApp::setup() {
+    if (auto window = getWindow()) {
+        window->setAppearance(Appearance::Light);
+    }
+}
+```
+
+- メインと追加ウィンドウに適用し、ネイティブ作成前の指定も保持します。Auto はシステムに従います。macOS は NSWindow.appearance、Windows はタイトルバーのダーク設定、X11 は _GTK_THEME_VARIANT を設定し、Auto はシステム変更に追従します。
+- X11 でタイトルバーが変わるかはウィンドウマネージャー次第です。GNOME（mutter）はこの指定を無視してデスクトップの配色に従うため、Auto はシステムと一致しますが、Light / Dark の強制ではタイトルバーは変わりません。
+- Wayland、Web、iOS、Android のネイティブ外観操作はありませんが、指定値は保持します。アプリ全体の外観は変更せず、システム外観イベントも発生させません。
+'''
+details.ko = '''
+- Windows와 X11의 제목 표시줄은 호출하지 않아도 이제 기본적으로 OS 다크 모드를 따릅니다. 이전의 밝은 외관을 유지하려면 setup()에서 Light를 지정합니다.
+
+```cpp
+void tcApp::setup() {
+    if (auto window = getWindow()) {
+        window->setAppearance(Appearance::Light);
+    }
+}
+```
+
+- 기본 및 보조 윈도우에 적용하며 네이티브 생성 전 요청도 보관합니다. Auto는 시스템을 따릅니다. macOS는 NSWindow.appearance, Windows는 제목 표시줄 다크 설정, X11은 _GTK_THEME_VARIANT를 설정하고 Auto는 시스템 변경을 따릅니다.
+- X11에서 제목 표시줄이 바뀌는지는 윈도우 매니저에 따라 다릅니다. GNOME(mutter)은 이 값을 무시하고 데스크톱 색 구성을 따르므로 Auto는 시스템과 일치하지만, Light/Dark 강제는 제목 표시줄을 바꾸지 않습니다.
+- Wayland, Web, iOS, Android에는 네이티브 외관 작업이 없지만 요청값은 보관합니다. 앱 전체 외관을 설정하거나 시스템 외관 이벤트를 발생시키지 않습니다.
+'''
+related = ["Window::getAppearance", "setWindowAppearance", "Appearance"]
+
+["Window::getAppearance"]
+description.en = "Returns this window's requested appearance, initially Auto."
+description.ja = "このウィンドウの外観の指定値を返します。初期値は Auto です。"
+description.ko = "이 윈도우의 요청된 외관을 반환합니다. 초기값은 Auto입니다."
+related = ["Window::setAppearance", "getSystemAppearance"]
+details.en = '''
+- Returns the stored request, so Auto stays Auto even when the system is dark. Query it on the main thread.
+'''
+details.ja = '''
+- 保存された指定値を返すため、システムがダークでも Auto は Auto のままです。メインスレッドで読みます。
+'''
+details.ko = '''
+- 저장된 요청값을 반환하므로 시스템이 어두운 모드여도 Auto는 Auto로 유지됩니다. 메인 스레드에서 읽습니다.
+'''
+snippet = '''
+void tcApp::setup() {
+    if (auto window = getWindow()) {
+        Appearance requested = window->getAppearance();
+        bool followsSystem = requested == Appearance::Auto;
+        logNotice() << "Follows system: " << followsSystem;
+    }
+}
+'''
+
+["setWindowAppearance"]
+description.en = "Sets native chrome appearance for the App token's window or the sole open window."
+description.ja = "App トークンのウィンドウ、または唯一開いているウィンドウの外観を設定します。"
+description.ko = "App 토큰의 윈도우 또는 유일하게 열린 윈도우의 네이티브 외관을 설정합니다."
+details.en = '''
+- Windows and X11 title bars now follow the OS dark mode by default, even without a call. To keep the old light look, request Light in setup():
+
+```cpp
+void tcApp::setup() {
+    setWindowAppearance(Appearance::Light);
+}
+```
+
+- In App code this targets the App token's window. Outside App code it requires exactly one open window; otherwise it logs an error and does nothing. Auto follows the system; Light and Dark request a fixed appearance. On X11, window managers such as GNOME (mutter) may ignore the request. Wayland, Web, iOS, and Android only store it. This does not change the system appearance or send appearanceChanged.
+'''
+details.ja = '''
+- Windows と X11 のタイトルバーは、呼び出しがなくても既定で OS のダークモードに追従するようになりました。以前のライトの外観を保つには、setup() で Light を指定します。
+
+```cpp
+void tcApp::setup() {
+    setWindowAppearance(Appearance::Light);
+}
+```
+
+- App 内では App トークンのウィンドウを対象にします。App 外では開いているウィンドウが 1 個の場合だけ動作し、それ以外はエラーを記録して何もしません。Auto はシステムに追従し、Light と Dark は外観を固定する指定です。X11 では GNOME（mutter）などのウィンドウマネージャーが指定を無視する場合があります。Wayland、Web、iOS、Android は指定値だけを保持します。システムの外観は変更せず、appearanceChanged も通知しません。
+'''
+details.ko = '''
+- Windows와 X11의 제목 표시줄은 호출하지 않아도 이제 기본적으로 OS 다크 모드를 따릅니다. 이전의 밝은 외관을 유지하려면 setup()에서 Light를 지정합니다.
+
+```cpp
+void tcApp::setup() {
+    setWindowAppearance(Appearance::Light);
+}
+```
+
+- App 코드에서는 App 토큰의 창을 대상으로 합니다. App 밖에서는 열린 창이 정확히 하나일 때만 동작하며, 그렇지 않으면 오류를 기록하고 아무 동작도 하지 않습니다. Auto는 시스템을 따르며 Light와 Dark는 고정된 외관을 요청합니다. X11에서는 GNOME(mutter) 등의 창 관리자가 요청을 무시할 수 있습니다. Wayland, Web, iOS, Android에서는 요청값만 보관합니다. 시스템 외관을 변경하거나 appearanceChanged를 보내지 않습니다.
+'''
+related = ["Window::setAppearance", "setWindowTitle"]
 
 ["launchBrowser"]
 category = "window_system"
@@ -76165,3 +76902,429 @@ details.ja = "生存を観測している間は true、終了または退役後�
 description.ko = "살아 있는 것으로 관측되는 동안 true이며 종료 또는 퇴역 후에는 false입니다."
 details.ko = "살아 있는 것으로 관측되는 동안 true이며 종료 또는 퇴역 후에는 false입니다. ProfileNode::alive와 같은 의미입니다. 메인은 실행이 존재하는 동안 true를 유지합니다. 종료한 행은 식별자와 마지막 누적 CPU 값을 유지합니다. 프로파일링 중지만으로 false가 되지 않습니다.\n```cpp\nfor (auto& t : tc::getProfile().threads)\n    if (!t.alive) tc::logNotice() << t.name << \" exited\";\n```"
 snippet = "for (auto& t : tc::getProfile().threads)\n    if (!t.alive) tc::logNotice() << t.name << \" exited\";"
+["Window::setImeEnabled"]
+description.en = "Enables IME for this window; enabled by default."
+description.ja = "このウィンドウの IME を有効にする。既定は有効。"
+description.ko = "이 창의 IME를 켠다. 기본값은 켜짐."
+details.en = '''
+- IME is enabled by default. Each window keeps its own configuration; enabling retains the selected input source/mode. Disable and close cancel marked text; focus loss lets the OS commit it to this window through `charInput`. On Windows with System presentation, clicking another window of the same app while composing commits the marked text to the original window and does not move focus on that first click, the same as standard OS text fields; with Inline presentation the first click moves focus. Ordinary character input remains available while IME is disabled. Call on the main thread.
+- While IME is on, keys consumed by the IME do not reliably reach `keyPressed`. For an app driven by keyboard shortcuts, disable IME:
+```cpp
+void tcApp::setup() { getWindow()->setImeEnabled(false); }
+```
+
+| Platform | Native IME support |
+| --- | --- |
+| Windows | Composition snapshots, System/Inline, caret placement, off/on |
+| macOS | Next step; setters are stored only |
+| Linux X11 / Web | Not implemented; setters are stored only |
+| iOS / Android | Not implemented; setters are stored only |
+
+There is no core IME implementation yet on the platforms marked above, and no reconversion or surrounding-text replacement API. Native presentation hints can vary by IME; verify the requested presentation with the target IME.
+'''
+details.ja = '''
+- 既定は有効です。設定はウィンドウごとに独立し、有効にしても入力ソースやモードは変更しません。無効化とクローズでは未確定文字をキャンセルします。フォーカス喪失時は OS の動作に従って確定し、このウィンドウの `charInput` に届きます。Windows の System 表示では、変換中に同じアプリの別のウィンドウをクリックすると、未確定文字は元のウィンドウに確定され、その 1 回目のクリックではフォーカスは移りません（OS の標準の入力欄と同じです）。Inline 表示では 1 回目のクリックでフォーカスが移ります。無効化中も通常の文字入力は続きます。メインスレッドで呼んでください。
+- IME が有効な間、IME が消費したキーは `keyPressed` に届かないことがあります。ショートカット中心のアプリでは IME を無効にしてください。
+```cpp
+void tcApp::setup() { getWindow()->setImeEnabled(false); }
+```
+
+| プラットフォーム | ネイティブ IME 対応 |
+| --- | --- |
+| Windows | 合成スナップショット、System/Inline、キャレット位置、オン/オフ |
+| macOS | 次の段階。設定を保持するのみ |
+| Linux X11 / Web | 未実装。設定を保持するのみ |
+| iOS / Android | 未実装。設定を保持するのみ |
+
+上記で未実装とした環境には core IME 実装がなく、再変換や周辺テキスト置換の API もありません。表示指定の反映は IME によって異なるため、対象の IME で確認してください。
+'''
+details.ko = '''
+- 기본값은 켜짐입니다. 창마다 설정이 독립적이며 켜도 입력 소스나 모드는 바꾸지 않습니다. 끄거나 닫으면 미확정 문자를 취소합니다. 포커스를 잃으면 OS 동작에 따라 확정하여 이 창의 `charInput`으로 전달합니다. Windows의 System 표시에서는 조합 중에 같은 앱의 다른 창을 클릭하면 미확정 문자가 원래 창에 확정되고, 그 첫 번째 클릭에서는 포커스가 이동하지 않습니다(OS 표준 입력란과 같습니다). Inline 표시에서는 첫 번째 클릭에서 포커스가 이동합니다. 꺼진 동안에도 일반 문자 입력은 유지됩니다. 메인 스레드에서 호출하세요.
+- IME가 켜져 있으면 IME가 소비한 키가 `keyPressed`에 전달되지 않을 수 있습니다. 단축키 중심 앱에서는 IME를 끄세요.
+```cpp
+void tcApp::setup() { getWindow()->setImeEnabled(false); }
+```
+
+| 플랫폼 | 네이티브 IME 지원 |
+| --- | --- |
+| Windows | 조합 스냅샷, System/Inline, 커서 위치, 켜기/끄기 |
+| macOS | 다음 단계. 설정만 보관 |
+| Linux X11 / Web | 미구현. 설정만 보관 |
+| iOS / Android | 미구현. 설정만 보관 |
+
+위의 미구현 플랫폼에는 core IME 구현이 없으며 재변환이나 주변 텍스트 교체 API도 없습니다. 표시 힌트는 IME마다 다를 수 있으므로 대상 IME에서 확인하세요.
+'''
+snippet = '''
+// tcApp.cpp (emptyExample layout)
+#include "tcApp.h"
+void tcApp::setup() { getWindow()->setImeEnabled(true); }
+'''
+related = ["Window::setImePresentation", "Window::setImeCaretRect", "CoreEvents::imeComposition", "CoreEvents::charInput"]
+
+["Window::setImePresentation"]
+description.en = "Chooses OS or application drawing of marked text for this window."
+description.ja = "このウィンドウの未確定文字を OS とアプリのどちらが描くか指定する。"
+description.ko = "이 창의 미확정 문자를 OS 또는 앱이 그리도록 지정한다."
+details.en = '''
+- `System` is the default: the OS draws marked text and candidates. Do not draw marked text again in System mode. To draw it yourself, select Inline and listen to `imeComposition`:
+```cpp
+void tcApp::setup() { getWindow()->setImePresentation(ImePresentation::Inline); }
+```
+- `Inline` requests suppression of the OS composition window, while keeping the OS candidate UI. Hints depend on the IME; check the actual device. On other platforms the setting is stored only (see `setImeEnabled`).
+'''
+details.ja = '''
+- 既定の `System` では OS が未確定文字と候補を描きます。System で未確定文字を重ねて描かないでください。自分で描く場合は Inline を選び、`imeComposition` を購読してください。
+```cpp
+void tcApp::setup() { getWindow()->setImePresentation(ImePresentation::Inline); }
+```
+- `Inline` は OS の合成ウィンドウを非表示にする指定で、候補 UI は OS が表示します。IME によって反映が異なるため実機で確認してください。他の環境は設定保持のみです（`setImeEnabled` 参照）。
+'''
+details.ko = '''
+- 기본값 `System`에서는 OS가 미확정 문자와 후보를 그립니다. System에서 미확정 문자를 중복해서 그리지 마세요. 직접 그리려면 Inline을 선택하고 `imeComposition`을 구독하세요.
+```cpp
+void tcApp::setup() { getWindow()->setImePresentation(ImePresentation::Inline); }
+```
+- `Inline`은 OS 조합 창 숨김을 요청하며 후보 UI는 OS가 표시합니다. IME마다 다르므로 실제 기기에서 확인하세요. 다른 플랫폼은 설정만 보관합니다(`setImeEnabled` 참조).
+'''
+snippet = '''
+void tcApp::setup() {
+    getWindow()->setImePresentation(ImePresentation::System);
+}
+'''
+related = ["ImePresentation", "CoreEvents::imeComposition", "Window::setImeEnabled"]
+
+["Window::setImeCaretRect"]
+description.en = "Positions composition and candidates at this window’s caret line."
+description.ja = "このウィンドウのキャレット行に合成・候補ウィンドウを配置する。"
+description.ko = "이 창의 커서 줄에 조합 및 후보 창을 배치한다."
+details.en = '''
+- `Rect` uses App content coordinates, top-left origin: logical points, or framebuffer pixels in pixelPerfect mode. Core converts to client pixels at the window DPI. Candidates exclude this rectangle. A missing rectangle leaves OS defaults. Nonfinite or negative-size rectangles are ignored.
+- Update the rectangle whenever the caret or layout moves:
+```cpp
+void tcApp::update() {
+    getWindow()->setImeCaretRect(Rect(20, 30, 1, 20));
+}
+```
+- Each window keeps its own rectangle. Other platforms store it only; see `setImeEnabled` for the platform table.
+'''
+details.ja = '''
+- `Rect` は App の左上原点の座標です。通常は論理ポイント、pixelPerfect モードではフレームバッファのピクセルです。core がウィンドウの DPI でクライアントのピクセルに変換し、候補はこの矩形を避けます。未指定なら OS の既定位置です。非有限値や負のサイズは無視します。
+- キャレットやレイアウトが動いたら矩形を更新してください。
+```cpp
+void tcApp::update() {
+    getWindow()->setImeCaretRect(Rect(20, 30, 1, 20));
+}
+```
+- 矩形はウィンドウごとに独立します。他の環境は保持のみです。対応表は `setImeEnabled` を参照してください。
+'''
+details.ko = '''
+- `Rect`는 App의 왼쪽 위 원점 좌표입니다. 보통 논리 포인트이며 pixelPerfect 모드에서는 프레임버퍼 픽셀입니다. core가 창 DPI에 맞춰 클라이언트 픽셀로 변환하고 후보는 이 사각형을 피합니다. 지정하지 않으면 OS 기본 위치를 사용합니다. 유한하지 않은 값이나 음수 크기는 무시합니다.
+- 커서나 레이아웃이 이동하면 사각형을 갱신하세요.
+```cpp
+void tcApp::update() {
+    getWindow()->setImeCaretRect(Rect(20, 30, 1, 20));
+}
+```
+- 창마다 사각형이 독립적입니다. 다른 플랫폼은 보관만 합니다. 지원 표는 `setImeEnabled`를 참조하세요.
+'''
+snippet = '''
+void tcApp::update() {
+    getWindow()->setImeCaretRect(Rect(20, 30, 1, 20));
+}
+'''
+related = ["Window::setImeEnabled", "Window::setImePresentation"]
+
+["CoreEvents::imeComposition"]
+description.en = "Reports a full marked-text snapshot for this window."
+description.ja = "このウィンドウの未確定文字全体を通知する。"
+description.ko = "이 창의 미확정 문자 전체 스냅샷을 알린다."
+details.en = '''
+- Each event is the full uncommitted snapshot, even in System mode. `text` is UTF-32; `caret`, `selection.start/end`, and every segment `start/end` count Unicode scalars, with half-open ranges. They do not count bytes, UTF-16 units or grapheme clusters. `segments` may be empty; unknown styling is Unspecified. Without a target range, selection is empty at the caret.
+- An empty snapshot clears marked text on end, commit, focus loss, disable or close. Focus loss lets the OS commit to the losing window; disable and close cancel. Commit clears marked text before committed scalars arrive once through `charInput`. Do not insert marked text into the committed buffer. Keep it separately:
+```cpp
+compositionListener = getWindow()->events().imeComposition.listen(
+    [this](ImeCompositionEventArgs& e) { marked = e.text; });
+```
+- Keep the `EventListener` as an App member. Delivery uses this window’s normal listener lifetime, priority and `consumed` rules on the main thread. There is no App virtual callback for composition. Fonts and editing/layout remain the app’s responsibility.
+'''
+details.ja = '''
+- System でも未確定文字全体のスナップショットが届きます。`text` は UTF-32 です。`caret`、`selection.start/end`、各 segment の `start/end` は Unicode スカラー値単位の半開区間であり、バイト数、UTF-16 単位数、書記素数ではありません。`segments` は空でもよく、不明な装飾は Unspecified です。対象範囲がなければ選択はキャレット位置の空範囲です。
+- 終了、確定、フォーカス喪失、無効化、クローズで空のスナップショットになります。フォーカス喪失時は OS の動作に従って元のウィンドウに確定し、無効化とクローズではキャンセルします。確定時は先に合成を消去し、確定文字は `charInput` に一度だけ届きます。未確定文字を確定バッファに挿入せず、別に保持してください。
+```cpp
+compositionListener = getWindow()->events().imeComposition.listen(
+    [this](ImeCompositionEventArgs& e) { marked = e.text; });
+```
+- `EventListener` を App のメンバーに保持してください。メインスレッド上で、そのウィンドウの通常の寿命、優先度、`consumed` の規則に従います。合成用の App 仮想コールバックはありません。フォントや編集・レイアウトはアプリの担当です。
+'''
+details.ko = '''
+- System에서도 미확정 문자 전체 스냅샷을 받습니다. `text`는 UTF-32입니다. `caret`, `selection.start/end`, 각 segment의 `start/end`는 Unicode 스칼라 값 단위의 반개구간이며 바이트, UTF-16 단위, 자소 수가 아닙니다. `segments`는 비어 있을 수 있고 알 수 없는 스타일은 Unspecified입니다. 대상 범위가 없으면 선택은 커서 위치의 빈 범위입니다.
+- 종료, 확정, 포커스 상실, 끄기, 닫기에서 빈 스냅샷이 됩니다. 포커스를 잃으면 OS 동작에 따라 원래 창에 확정하고, 끄거나 닫으면 취소합니다. 확정 시 먼저 조합을 지우고 확정 문자는 `charInput`으로 한 번만 전달됩니다. 미확정 문자를 확정 버퍼에 넣지 말고 별도로 보관하세요.
+```cpp
+compositionListener = getWindow()->events().imeComposition.listen(
+    [this](ImeCompositionEventArgs& e) { marked = e.text; });
+```
+- `EventListener`를 App 멤버로 보관하세요. 메인 스레드에서 해당 창의 일반 수명, 우선순위, `consumed` 규칙을 따릅니다. 조합용 App 가상 콜백은 없습니다. 폰트, 편집 및 레이아웃은 앱의 책임입니다.
+'''
+snippet = '''
+// tcApp.h (inside class tcApp : public App)
+EventListener compositionListener;
+u32string marked;
+// tcApp.cpp
+void tcApp::setup() {
+    getWindow()->setImePresentation(ImePresentation::Inline);
+    getWindow()->setImeCaretRect(Rect(20, 30, 1, 20));
+    compositionListener = getWindow()->events().imeComposition.listen(
+        [this](ImeCompositionEventArgs& e) { marked = e.text; });
+}
+'''
+related = ["ImeCompositionEventArgs", "CoreEvents::charInput", "Window::setImePresentation"]
+
+["ImeCompositionEventArgs"]
+description.en = "A full marked-text snapshot with Unicode scalar offsets."
+description.ja = "Unicode スカラー値のオフセットを使う未確定文字全体のスナップショット。"
+description.ko = "Unicode 스칼라 오프셋을 사용하는 미확정 문자 전체 스냅샷."
+details.en = '''
+- `text`, `caret`, `selection` and `segments` describe one snapshot; `consumed` stops lower priority listeners. Segment styles are Unspecified, Input, Converted, Target or Error. See `CoreEvents::imeComposition` for lifetime, clearing and commit rules.
+'''
+details.ja = '''
+- `text`、`caret`、`selection`、`segments` が 1 回の状態を表し、`consumed` は後続リスナーへの伝播を止めます。segment の装飾は Unspecified、Input、Converted、Target、Error です。寿命、消去、確定の規則は `CoreEvents::imeComposition` を参照してください。
+'''
+details.ko = '''
+- `text`, `caret`, `selection`, `segments`는 한 번의 상태를 나타내고 `consumed`는 후속 리스너 전파를 멈춥니다. segment 스타일은 Unspecified, Input, Converted, Target, Error입니다. 수명, 지우기, 확정 규칙은 `CoreEvents::imeComposition`을 참조하세요.
+'''
+snippet = '''
+// tcApp.h (inside class tcApp : public App)
+EventListener compositionListener;
+u32string marked;
+// tcApp.cpp
+void tcApp::setup() {
+    getWindow()->setImePresentation(ImePresentation::Inline);
+    getWindow()->setImeCaretRect(Rect(20, 30, 1, 20));
+    compositionListener = getWindow()->events().imeComposition.listen(
+        [this](ImeCompositionEventArgs& e) { marked = e.text; });
+}
+'''
+related = ["CoreEvents::imeComposition"]
+
+["ImePresentation"]
+description.en = "System draws preedit with the OS; Inline requests app-drawn preedit."
+description.ja = "System は OS が未確定文字を描き、Inline はアプリ描画を指定する。"
+description.ko = "System은 OS가 미확정 문자를 그리고 Inline은 앱 그리기를 요청한다."
+details.en = '''
+Use with `Window::setImePresentation`; System is the default. Candidates remain OS-owned.
+'''
+details.ja = '''
+`Window::setImePresentation` に渡します。既定は System で、候補は OS が表示します。
+'''
+details.ko = '''
+`Window::setImePresentation`에 전달합니다. 기본값은 System이며 후보는 OS가 표시합니다.
+'''
+related = ["Window::setImePresentation"]
+
+["ImeCompositionEventArgs::text"]
+category = "events"
+description.en = "The full uncommitted UTF-32 text; empty clears composition."
+description.ja = "未確定の UTF-32 文字列全体。空なら合成を消去する。"
+description.ko = "미확정 UTF-32 문자열 전체. 비어 있으면 조합을 지운다."
+details.en = '''
+Use the full snapshot inside the composition listener; offsets refer to `text`, not committed text. See `ImeCompositionEventArgs`.
+'''
+details.ja = '''
+合成リスナー内でスナップショット全体を使ってください。位置は確定文字ではなく `text` 内の値です。`ImeCompositionEventArgs` を参照してください。
+'''
+details.ko = '''
+조합 리스너 안에서 전체 스냅샷을 사용하세요. 위치는 확정 문자가 아닌 `text` 안의 값입니다. `ImeCompositionEventArgs`를 참조하세요.
+'''
+related = ["ImeCompositionEventArgs", "CoreEvents::imeComposition"]
+
+["ImeCompositionEventArgs::caret"]
+category = "events"
+description.en = "Caret offset in Unicode scalars, between zero and text.size()."
+description.ja = "0 から text.size() までの Unicode スカラー値単位のキャレット位置。"
+description.ko = "0부터 text.size()까지 Unicode 스칼라 단위의 커서 위치."
+details.en = '''
+Use the full snapshot inside the composition listener; offsets refer to `text`, not committed text. See `ImeCompositionEventArgs`.
+'''
+details.ja = '''
+合成リスナー内でスナップショット全体を使ってください。位置は確定文字ではなく `text` 内の値です。`ImeCompositionEventArgs` を参照してください。
+'''
+details.ko = '''
+조합 리스너 안에서 전체 스냅샷을 사용하세요. 위치는 확정 문자가 아닌 `text` 안의 값입니다. `ImeCompositionEventArgs`를 참조하세요.
+'''
+related = ["ImeCompositionEventArgs", "CoreEvents::imeComposition"]
+
+["ImeCompositionEventArgs::selection"]
+category = "events"
+description.en = "Half-open target selection; otherwise an empty range at the caret."
+description.ja = "対象の半開選択範囲。対象がなければキャレット位置の空範囲。"
+description.ko = "대상의 반개 선택 범위. 대상이 없으면 커서 위치의 빈 범위."
+details.en = '''
+Use the full snapshot inside the composition listener; offsets refer to `text`, not committed text. See `ImeCompositionEventArgs`.
+'''
+details.ja = '''
+合成リスナー内でスナップショット全体を使ってください。位置は確定文字ではなく `text` 内の値です。`ImeCompositionEventArgs` を参照してください。
+'''
+details.ko = '''
+조합 리스너 안에서 전체 스냅샷을 사용하세요. 위치는 확정 문자가 아닌 `text` 안의 값입니다. `ImeCompositionEventArgs`를 참조하세요.
+'''
+related = ["ImeCompositionEventArgs", "CoreEvents::imeComposition"]
+
+["ImeCompositionEventArgs::segments"]
+category = "events"
+description.en = "Available marked-text style ranges; may be empty."
+description.ja = "取得できる未確定文字の装飾範囲。空の場合もある。"
+description.ko = "사용 가능한 미확정 문자 스타일 범위. 비어 있을 수 있다."
+details.en = '''
+Use the full snapshot inside the composition listener; offsets refer to `text`, not committed text. See `ImeCompositionEventArgs`.
+'''
+details.ja = '''
+合成リスナー内でスナップショット全体を使ってください。位置は確定文字ではなく `text` 内の値です。`ImeCompositionEventArgs` を参照してください。
+'''
+details.ko = '''
+조합 리스너 안에서 전체 스냅샷을 사용하세요. 위치는 확정 문자가 아닌 `text` 안의 값입니다. `ImeCompositionEventArgs`를 참조하세요.
+'''
+related = ["ImeCompositionEventArgs", "CoreEvents::imeComposition"]
+
+["ImeCompositionEventArgs::consumed"]
+category = "events"
+description.en = "Set true to stop delivery to lower priority listeners."
+description.ja = "true にすると優先度の低いリスナーへの通知を止める。"
+description.ko = "true로 설정하면 낮은 우선순위 리스너로의 전달을 멈춘다."
+details.en = '''
+Use the full snapshot inside the composition listener; offsets refer to `text`, not committed text. See `ImeCompositionEventArgs`.
+'''
+details.ja = '''
+合成リスナー内でスナップショット全体を使ってください。位置は確定文字ではなく `text` 内の値です。`ImeCompositionEventArgs` を参照してください。
+'''
+details.ko = '''
+조합 리스너 안에서 전체 스냅샷을 사용하세요. 위치는 확정 문자가 아닌 `text` 안의 값입니다. `ImeCompositionEventArgs`를 참조하세요.
+'''
+related = ["ImeCompositionEventArgs", "CoreEvents::imeComposition"]
+
+["ImeCompositionEventArgs::Range"]
+category = "events"
+description.en = "A half-open Unicode scalar range in text."
+description.ja = "text 内の Unicode スカラー値単位の半開区間。"
+description.ko = "text 안의 Unicode 스칼라 단위 반개구간."
+details.en = '''
+Use the full snapshot inside the composition listener; offsets refer to `text`, not committed text. See `ImeCompositionEventArgs`.
+'''
+details.ja = '''
+合成リスナー内でスナップショット全体を使ってください。位置は確定文字ではなく `text` 内の値です。`ImeCompositionEventArgs` を参照してください。
+'''
+details.ko = '''
+조합 리스너 안에서 전체 스냅샷을 사용하세요. 위치는 확정 문자가 아닌 `text` 안의 값입니다. `ImeCompositionEventArgs`를 참조하세요.
+'''
+related = ["ImeCompositionEventArgs", "CoreEvents::imeComposition"]
+
+["ImeCompositionEventArgs::Range::start"]
+category = "events"
+description.en = "Inclusive Unicode scalar start offset."
+description.ja = "Unicode スカラー値単位の開始位置（含む）。"
+description.ko = "Unicode 스칼라 단위의 시작 위치(포함)."
+details.en = '''
+Use the full snapshot inside the composition listener; offsets refer to `text`, not committed text. See `ImeCompositionEventArgs`.
+'''
+details.ja = '''
+合成リスナー内でスナップショット全体を使ってください。位置は確定文字ではなく `text` 内の値です。`ImeCompositionEventArgs` を参照してください。
+'''
+details.ko = '''
+조합 리스너 안에서 전체 스냅샷을 사용하세요. 위치는 확정 문자가 아닌 `text` 안의 값입니다. `ImeCompositionEventArgs`를 참조하세요.
+'''
+related = ["ImeCompositionEventArgs", "CoreEvents::imeComposition"]
+
+["ImeCompositionEventArgs::Range::end"]
+category = "events"
+description.en = "Exclusive Unicode scalar end offset."
+description.ja = "Unicode スカラー値単位の終了位置（含まない）。"
+description.ko = "Unicode 스칼라 단위의 끝 위치(제외)."
+details.en = '''
+Use the full snapshot inside the composition listener; offsets refer to `text`, not committed text. See `ImeCompositionEventArgs`.
+'''
+details.ja = '''
+合成リスナー内でスナップショット全体を使ってください。位置は確定文字ではなく `text` 内の値です。`ImeCompositionEventArgs` を参照してください。
+'''
+details.ko = '''
+조합 리스너 안에서 전체 스냅샷을 사용하세요. 위치는 확정 문자가 아닌 `text` 안의 값입니다. `ImeCompositionEventArgs`를 참조하세요.
+'''
+related = ["ImeCompositionEventArgs", "CoreEvents::imeComposition"]
+
+["ImeCompositionEventArgs::Segment"]
+category = "events"
+description.en = "A half-open marked-text range with a native style hint."
+description.ja = "ネイティブの装飾情報を持つ未確定文字の半開区間。"
+description.ko = "네이티브 스타일 힌트를 가진 미확정 문자 반개구간."
+details.en = '''
+Use the full snapshot inside the composition listener; offsets refer to `text`, not committed text. See `ImeCompositionEventArgs`.
+'''
+details.ja = '''
+合成リスナー内でスナップショット全体を使ってください。位置は確定文字ではなく `text` 内の値です。`ImeCompositionEventArgs` を参照してください。
+'''
+details.ko = '''
+조합 리스너 안에서 전체 스냅샷을 사용하세요. 위치는 확정 문자가 아닌 `text` 안의 값입니다. `ImeCompositionEventArgs`를 참조하세요.
+'''
+related = ["ImeCompositionEventArgs", "CoreEvents::imeComposition"]
+
+["ImeCompositionEventArgs::Segment::start"]
+category = "events"
+description.en = "Inclusive Unicode scalar start offset."
+description.ja = "Unicode スカラー値単位の開始位置（含む）。"
+description.ko = "Unicode 스칼라 단위의 시작 위치(포함)."
+details.en = '''
+Use the full snapshot inside the composition listener; offsets refer to `text`, not committed text. See `ImeCompositionEventArgs`.
+'''
+details.ja = '''
+合成リスナー内でスナップショット全体を使ってください。位置は確定文字ではなく `text` 内の値です。`ImeCompositionEventArgs` を参照してください。
+'''
+details.ko = '''
+조합 리스너 안에서 전체 스냅샷을 사용하세요. 위치는 확정 문자가 아닌 `text` 안의 값입니다. `ImeCompositionEventArgs`를 참조하세요.
+'''
+related = ["ImeCompositionEventArgs", "CoreEvents::imeComposition"]
+
+["ImeCompositionEventArgs::Segment::end"]
+category = "events"
+description.en = "Exclusive Unicode scalar end offset."
+description.ja = "Unicode スカラー値単位の終了位置（含まない）。"
+description.ko = "Unicode 스칼라 단위의 끝 위치(제외)."
+details.en = '''
+Use the full snapshot inside the composition listener; offsets refer to `text`, not committed text. See `ImeCompositionEventArgs`.
+'''
+details.ja = '''
+合成リスナー内でスナップショット全体を使ってください。位置は確定文字ではなく `text` 内の値です。`ImeCompositionEventArgs` を参照してください。
+'''
+details.ko = '''
+조합 리스너 안에서 전체 스냅샷을 사용하세요. 위치는 확정 문자가 아닌 `text` 안의 값입니다. `ImeCompositionEventArgs`를 참조하세요.
+'''
+related = ["ImeCompositionEventArgs", "CoreEvents::imeComposition"]
+
+["ImeCompositionEventArgs::Segment::style"]
+category = "events"
+description.en = "Native styling hint for this range."
+description.ja = "この範囲のネイティブ装飾情報。"
+description.ko = "이 범위의 네이티브 스타일 힌트."
+details.en = '''
+Use the full snapshot inside the composition listener; offsets refer to `text`, not committed text. See `ImeCompositionEventArgs`.
+'''
+details.ja = '''
+合成リスナー内でスナップショット全体を使ってください。位置は確定文字ではなく `text` 内の値です。`ImeCompositionEventArgs` を参照してください。
+'''
+details.ko = '''
+조합 리스너 안에서 전체 스냅샷을 사용하세요. 위치는 확정 문자가 아닌 `text` 안의 값입니다. `ImeCompositionEventArgs`를 참조하세요.
+'''
+related = ["ImeCompositionEventArgs", "CoreEvents::imeComposition"]
+
+["ImeCompositionEventArgs::Style"]
+category = "events"
+description.en = "Unspecified, Input, Converted, Target and Error marked-text hints."
+description.ja = "未確定文字の Unspecified、Input、Converted、Target、Error の情報。"
+description.ko = "미확정 문자의 Unspecified, Input, Converted, Target, Error 힌트."
+details.en = '''
+Use the full snapshot inside the composition listener; offsets refer to `text`, not committed text. See `ImeCompositionEventArgs`.
+'''
+details.ja = '''
+合成リスナー内でスナップショット全体を使ってください。位置は確定文字ではなく `text` 内の値です。`ImeCompositionEventArgs` を参照してください。
+'''
+details.ko = '''
+조합 리스너 안에서 전체 스냅샷을 사용하세요. 위치는 확정 문자가 아닌 `text` 안의 값입니다. `ImeCompositionEventArgs`를 참조하세요.
+'''
+related = ["ImeCompositionEventArgs", "CoreEvents::imeComposition"]

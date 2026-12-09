@@ -9,8 +9,12 @@ import shlex
 import resource
 import subprocess
 import tempfile
+import sys
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / '.github/scripts'))
+from compile_commands import load_link_libraries, core_entry, probe_build
+BUILD = probe_build(ROOT / 'core/tests/allCoreTests/build-linux')
 OUT = Path(os.environ.get('TC_LATE_WINDOW_OUTPUT', ROOT / '.verification/cp3fu11/late-window'))
 OUT.mkdir(parents=True, exist_ok=True)
 
@@ -32,13 +36,12 @@ with tempfile.TemporaryDirectory(prefix='tc-an2b-cp3fu11-late-', dir=os.environ.
     mac = (ROOT/'core/platform/mac/tcWindowMac.mm').read_text(encoding='utf-8')
     factory = body(mac, 'std::shared_ptr<Window> internal::createSecondaryWindow(')
     assert 'auto win = std::make_shared<Window>();' in factory
+    libs = load_link_libraries(BUILD)
     flags = []
-    for line in (ROOT/'core/build-linux/CMakeFiles/TrussC.dir/flags.make').read_text(encoding='utf-8').splitlines():
+    for line in (core_entry(BUILD)/'CMakeFiles/TrussC.dir/flags.make').read_text(encoding='utf-8').splitlines():
         if line.startswith(('CXX_DEFINES =', 'CXX_INCLUDES =')):
             flags += shlex.split(line.split('=', 1)[1])
     flags = ['-std=c++20', '-O0', '-g1', '-fsanitize=address', '-fno-omit-frame-pointer', '-fno-pie', *flags]
-    link = shlex.split((ROOT/'core/tests/allCoreTests/build-linux/CMakeFiles/allCoreTests.dir/link.txt').read_text(encoding='utf-8'))
-    libs = link[next(i for i, value in enumerate(link) if value.endswith('libTrussC.a')):]
     libs = [value for value in libs if value != '-Wl,--wrap=malloc']
     objects = []
     for name, source in [('probe', ROOT/'core/tests/windowTick/late-window.cpp'), ('adapter', ROOT/'core/platform/linux/tcWindowLinux.cpp')]:

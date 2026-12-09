@@ -625,7 +625,7 @@ int main() {
     return TC_RUN_APP(tcApp, settings);
 }
 ```
-`TC_RUN_APP` is a drop-in replacement for `tc::runApp<>()` that adds support for [hot reload](#7-hot-reload-development). In normal builds it behaves identically to `runApp<>()` with zero overhead.
+`TC_RUN_APP` is a drop-in replacement for `tc::runApp<>()` that adds support for [hot reload](#8-hot-reload-development). In normal builds it behaves identically to `runApp<>()` with zero overhead.
 
 > **Migration note:** If your project uses the older `tc::runApp<tcApp>(settings)` syntax, replace it with `TC_RUN_APP(tcApp, settings)`. Both work, but `TC_RUN_APP` enables hot reload when you opt in later.
 
@@ -1008,6 +1008,7 @@ cmake --build --preset macos --parallel
 
 ## 6. Project-Local CMake Config (`local.cmake`)
 
+
 For project-specific build settings that don't belong in a shared addon, you can create a `local.cmake` file in your project root. It is automatically included by `trussc_app()` after addons are applied.
 
 This is useful for:
@@ -1052,7 +1053,170 @@ On macOS and iOS the app's bundle identifier defaults to `com.trussc.<project na
 
 ---
 
-## 7. Hot Reload (Development)
+## 7. Shared core build (`core/build-core`)
+
+TrussC itself (the "core") is compiled once on your machine and shared by your
+apps that use the same TrussC installation and build configuration. The first
+build of a new configuration compiles the core and can take a few minutes.
+Later apps reuse it when their core settings match. Both `trusscli` and IDE
+builds do this automatically. Hot reload on or off uses the same core.
+
+The compiled library, object files, and generated shader headers live inside
+your TrussC folder:
+
+```text
+TrussC/core/build-core/<platform>-<backend>-<generator>/<configuration>/
+  linux-glcore-unix-makefiles/RelWithDebInfo/
+  macos-metal-xcode/                (one folder for all Xcode configurations)
+```
+
+The generator is the CMake build tool, such as Make or Xcode. Visual Studio
+also keeps all configurations in one folder. Android folder names include the
+CPU architecture (ABI), such as `android-arm64-v8a`.
+
+You can delete `TrussC/core/build-core` or any of its build subfolders while no
+build is running; the next build recreates it on demand. Stop all builds first:
+
+```bash
+rm -rf TrussC/core/build-core       # macOS / Linux
+```
+
+```bat
+rmdir /s /q TrussC\core\build-core
+```
+
+Old `TrussC/core/build-linux`, `build-macos`, `build-windows`, and `build-web`
+folders are unused. With builds stopped, delete them to free space:
+
+```bash
+rm -rf TrussC/core/build-linux TrussC/core/build-macos TrussC/core/build-web
+```
+
+```bat
+rmdir /s /q TrussC\core\build-windows
+```
+
+### Two builds at once
+
+Only one build can configure or compile a shared core at a time. A second
+build prints a message and waits for the first to finish:
+
+```text
+[TrussC core] Waiting for .../core.lock; another build is using the shared TrussC core
+```
+
+The lock is released automatically when the other build ends. After a
+10-minute wait, the waiting build stops. Wait for the other build to finish
+(or stop it), then build again. A leftover unlocked `core.lock` file is harmless.
+
+### After changing the compiler
+
+TrussC does not automatically detect compiler version changes. If an update
+causes link errors or unexpected behavior, stop all builds and delete the
+shared core once, then build again:
+
+```bash
+rm -rf TrussC/core/build-core
+trusscli build -p path/to/myApp
+```
+
+Changing a Visual Studio platform or toolset (`-A` or `-T`) can also require
+removing its core folder. With builds stopped, for example:
+
+```bat
+rmdir /s /q TrussC\core\build-core\windows-d3d11-visual-studio-17-2022
+```
+
+### Building without trusscli
+
+`trusscli build` passes its job count to the core. Make builds also pass a
+numeric `-j` job count. A bare Make `-j` uses `CMAKE_BUILD_PARALLEL_LEVEL`
+when set, or the machine's logical CPU count otherwise. For manual Ninja or IDE
+builds, set `CMAKE_BUILD_PARALLEL_LEVEL` so the core receives the same limit:
+
+```bash
+CMAKE_BUILD_PARALLEL_LEVEL=8 cmake --build build-linux --parallel 8
+```
+
+```bat
+set "CMAKE_BUILD_PARALLEL_LEVEL=8" && cmake --build build-windows --parallel 8
+```
+
+### Different settings per app
+
+Apps share a core folder when their platform, graphics backend, generator,
+and configuration match. The core uses the compiler, flags, and options of
+the app that last built it. A different setting prints a message and rebuilds
+the affected core files. Switching between apps with different settings can
+rebuild those files each time.
+
+For a private core that survives `trusscli update`, create a file named
+`core-local.cmake.in` in the project root. A comment is enough:
+
+```cmake
+# Build this project's core separately from other apps.
+```
+
+This puts the core in the app's build folder under `test-core`, instead of
+`TrussC/core/build-core`. It is rebuilt on demand if that folder is deleted
+with builds stopped:
+
+```bash
+rm -rf path/to/myApp/build-linux/test-core
+```
+
+For a custom location, a manual configure can seed `TRUSSC_CORE_DIR` in the
+CMake cache before `trussc_app()` runs. For example, from a Linux project:
+
+```bash
+cmake --preset linux -DTRUSSC_CORE_DIR=/absolute/path/to/myApp-core
+trusscli build
+```
+
+The setting lasts until the app's build folder is removed. `trusscli update`
+removes that folder, so run the configure command again after an update.
+`local.cmake` runs too late to choose the core folder. An environment variable
+named `TRUSSC_CORE_DIR` is not read, and edits to the generated
+`CMakePresets.json` are overwritten. Use `core-local.cmake.in` for persistent
+project isolation.
+
+### For TrussC contributors
+
+`TrussC` is an imported library target: it refers to a library built by a
+separate CMake project. To change core implementation settings for one app,
+use its `core-local.cmake.in`. The template runs inside the core project;
+`@CMAKE_CURRENT_SOURCE_DIR@` expands to the app's source folder:
+
+```cmake
+# core-local.cmake.in in the app's root
+target_compile_definitions(TrussC PRIVATE MY_CORE_CHECK=1)
+target_sources(TrussC PRIVATE "@CMAKE_CURRENT_SOURCE_DIR@/core-check.cpp")
+```
+
+An explicitly selected `TRUSSC_CORE_DIR` can instead contain a
+`core-local.cmake` file. Core-local variables stay inside the core project;
+app-specific settings still belong in the app's `local.cmake`. The IDE's
+`TrussC_sources` target is for browsing core sources; core compilation settings
+belong to the separate core project.
+
+For a manual core build, use the app's generated request so the build takes
+the same lock. From the app's root, for example:
+
+```bash
+cmake -Drequest="$PWD/build-linux/tc_core/request.cmake" -Dmode=build -Dconfig=RelWithDebInfo -P /path/to/TrussC/core/cmake/tc_build_core.cmake
+```
+
+While editing core sources or settings, finish each app build before starting
+another. The lock ends before app compilation and linking, which still read
+the shared library. For example, run builds sequentially:
+
+```bash
+trusscli build -p path/to/appA && trusscli build -p path/to/appB
+```
+
+---
+
+## 8. Hot Reload (Development)
 
 Edit C++ code and see changes reflected in a running app within seconds. Changes apply while the app keeps running, without quitting and rebuilding.
 
@@ -1083,6 +1247,10 @@ A normal Host build also builds the Guest. A Guest-only reload never builds or
 relinks the Host, even when `main.cpp` includes app headers or generated shader
 headers that changed. On Windows, the Guest uses a separate import library
 generated from the core export definitions, without depending on the Host target.
+The first Windows hot-reload build for a shared core entry generates those
+definitions (`trussc_exports_<config>.def`) once, which takes a few minutes
+(about 160 s on a 4-core laptop); later builds and other apps on the same entry
+reuse them.
 Under Windows hot reload the Guest imports only TrussC core symbols; app code
 shared between Host and Guest goes in the Guest or in an addon.
 On Windows, a failed guest build prints a visibility reminder: functions in `main.cpp` and host-only libraries must be moved or linked into the guest to be usable there.

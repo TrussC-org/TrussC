@@ -453,6 +453,7 @@ void tcxLua::setTrussCGeneratedBindings(const std::shared_ptr<sol::state>& lua) 
     lua->set_function("getStrokeCap", []() { return trussc::getStrokeCap(); });
     lua->set_function("getStrokeJoin", []() { return trussc::getStrokeJoin(); });
     lua->set_function("getStrokeWeight", []() { return trussc::getStrokeWeight(); });
+    lua->set_function("getSystemAppearance", []() { return trussc::getSystemAppearance(); });
 #if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(__ANDROID__) || (defined(__APPLE__) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
     lua->set_function("getSystemBrightness", []() { return trussc::getSystemBrightness(); });
 #endif
@@ -797,6 +798,9 @@ void tcxLua::setTrussCGeneratedBindings(const std::shared_ptr<sol::state>& lua) 
     lua->set_function("setTouchAsMouse", [](bool enabled) { return trussc::setTouchAsMouse(enabled); });
     lua->set_function("setUpdateWhileHidden", [](bool allow) { return trussc::setUpdateWhileHidden(allow); });
     lua->set_function("setUserDataPathRoot", [](const fs::path & path) { return trussc::setUserDataPathRoot(path); });
+#if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+    lua->set_function("setWindowAppearance", [](trussc::Appearance appearance) { return trussc::setWindowAppearance(appearance); });
+#endif
     lua->set_function("setWindowDecorated", [](bool decorated) { return trussc::setWindowDecorated(decorated); });
 #if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
     lua->set_function("setWindowPosition", [](int x, int y) { return trussc::setWindowPosition(x, y); });

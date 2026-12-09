@@ -2,6 +2,7 @@
 #include "Dist.h"
 #include "ProjectName.h"
 #include "TrussCVersion.h"
+#include "SystemTar.h"
 #include "TrussC.h"
 #include <cstdlib>
 #include <deque>
@@ -184,20 +185,6 @@ struct DistOperation {
                 error_code ec;
                 if (fs::is_regular_file(candidate, ec)) return candidate;
             }
-        }
-#endif
-        return {};
-    }
-
-    // Windows' own bsdtar (%SystemRoot%\System32\tar.exe, Windows 10 1803 and
-    // later). Not looked up on PATH, where another tar (Git's GNU tar) may come
-    // first. Empty elsewhere or when it is missing.
-    fs::path findSystemTar() {
-#ifdef _WIN32
-        if (const char* root = std::getenv("SystemRoot")) {
-            const fs::path candidate = fs::path(root) / "System32" / "tar.exe";
-            error_code ec;
-            if (fs::is_regular_file(candidate, ec)) return candidate;
         }
 #endif
         return {};
@@ -804,7 +791,7 @@ struct DistOperation {
             // the UTF-8 flag, so non-ASCII names come out garbled when the zip is
             // extracted on a machine with another code page, or on macOS / Linux.
             // Windows' bsdtar writes them as UTF-8 with the flag set.
-            if (const fs::path systemTar = findSystemTar(); !systemTar.empty()) {
+            if (const fs::path systemTar = trusscliArchive::findSystemTar(); !systemTar.empty()) {
                 tarArgs = {systemTar.string(), "--format=zip", "--options", "hdrcharset=UTF-8",
                            "-c", "-f", (input.outputDir / archiveName).string(),
                            "-C", input.outputDir.string(), plan.folderName};

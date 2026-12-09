@@ -13,7 +13,11 @@ spec = importlib.util.spec_from_file_location('native_admission', ROOT/'core/tes
 admission = importlib.util.module_from_spec(spec); spec.loader.exec_module(admission)
 native = (ROOT/'core/include/sokol/sokol_app_tc.h').read_text(encoding='utf-8')
 (OUT/'native-admission.h').write_text(admission.generate(native), encoding='utf-8')
-entries = json.loads((BUILD/'compile_commands.json').read_text(encoding="utf-8"))
+import sys
+sys.path.insert(0, str(ROOT / '.github/scripts'))
+from compile_commands import load_compile_commands, load_link_libraries, probe_build
+BUILD = probe_build(BUILD)
+entries = load_compile_commands(BUILD)
 entry = next(x for x in entries if x['file'].endswith('tcWindowRuntime.cpp'))
 flags = shlex.split(entry['command']); compiler, flags = flags[0], flags[1:]
 include_root = Path(entry['file']).parents[2]
@@ -43,8 +47,7 @@ os.environ['TC_CONSTRUCTOR_GUEST']=str(guest_library)
 objects=[]
 for name,path in [('probe',Path(os.environ.get('TC_HOST_ENTRY_PROBE', ROOT/'core/tests/windowTick/host-entry.cpp'))),('global',ROOT/'core/include/tc/app/tcGlobal.cpp'),('standard-tools',ROOT/'core/include/tc/utils/tcStandardTools.cpp')]:
     output=OUT/(name+'.o'); compile(path,output); objects.append(str(output))
-link=shlex.split((BUILD/'CMakeFiles/allCoreTests.dir/link.txt').read_text(encoding="utf-8"))
-libs=link[next(i for i,x in enumerate(link) if x.endswith('libTrussC.a')):]
+libs = load_link_libraries(BUILD)
 if archive:=os.environ.get('TC_PROBE_ARCHIVE'): libs[0]=archive
 source=Path(os.environ.get('TC_HOST_ENTRY_RUNTIME', ROOT/'core/include/tc/app/tcWindowRuntime.cpp')).read_text(encoding="utf-8")
 variants=[('baseline',source)]

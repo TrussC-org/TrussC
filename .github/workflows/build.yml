@@ -132,8 +132,9 @@ jobs:
         preset: [macos, windows, linux]
         # The core tests are split over three jobs per OS (#806):
         # build_all.py --shard N/3. Shard 1 also builds AllFeaturesExample and
-        # runs the trusscli/tooling checks and the own-binary and unit tests;
-        # shards 2 and 3 build and run half of the combined tests each.
+        # runs the trusscli/tooling checks and the unit tests; shards 2 and 3
+        # build and run half of the combined tests each. The own-binary tests
+        # are dealt over all three shards.
         shard: [1, 2, 3]
         include:
           - preset: macos
@@ -269,7 +270,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: |
-            core/build-${{ matrix.preset }}
+            core/build-core
             tools/build
           key: ${{ runner.os }}-${{ env.RUNNER_IMAGE }}-build-v5-${{ hashFiles('core/**/*.h', 'core/**/*.cpp', 'core/**/*.mm') }}
           restore-keys: |
@@ -280,7 +281,7 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: |
-            core/build-${{ matrix.preset }}
+            core/build-core
             tools/build
           key: ${{ runner.os }}-${{ env.RUNNER_IMAGE }}-build-v5-${{ hashFiles('core/**/*.h', 'core/**/*.cpp', 'core/**/*.mm') }}
           restore-keys: |
@@ -383,6 +384,11 @@ jobs:
         if: runner.os == 'Linux' && matrix.shard == 1
         shell: bash
         run: python3 .github/scripts/tests/test_window_pixel_size.py -v
+
+      - name: Windows IME boundary regression checks
+        if: runner.os == 'Linux' && matrix.shard == 1
+        shell: bash
+        run: python3 .github/scripts/tests/test_windows_ime.py -v
 
       # The windowTick fixture generators must account for every _sapp_tc_*
       # helper they copy from sokol; offline and fast (the linked harnesses
@@ -536,7 +542,7 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: |
-            core/build-${{ matrix.preset }}
+            core/build-core
             tools/build
           key: ${{ runner.os }}-${{ env.RUNNER_IMAGE }}-build-v5-${{ hashFiles('core/**/*.h', 'core/**/*.cpp', 'core/**/*.mm') }}
           restore-keys: |
@@ -688,7 +694,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: |
-            core/build-android
+            core/build-core
             tools/build
           key: android-build-v4-${{ hashFiles('core/**/*.h', 'core/**/*.cpp') }}
           restore-keys: android-build-v4-
@@ -698,7 +704,7 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: |
-            core/build-android
+            core/build-core
             tools/build
           key: android-build-v4-${{ hashFiles('core/**/*.h', 'core/**/*.cpp') }}
           restore-keys: android-build-v4-
@@ -837,7 +843,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: |
-            core/build-web
+            core/build-core
             tools/build
           key: web-build-v3-${{ hashFiles('core/**/*.h', 'core/**/*.cpp') }}
           restore-keys: |
@@ -848,7 +854,7 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: |
-            core/build-web
+            core/build-core
             tools/build
           key: web-build-v3-${{ hashFiles('core/**/*.h', 'core/**/*.cpp') }}
           restore-keys: |

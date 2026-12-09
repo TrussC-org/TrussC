@@ -307,7 +307,7 @@ distrobox create --name ubuntu2404 --image docker.io/library/ubuntu:24.04
 distrobox enter ubuntu2404 -- sh -c 'sudo apt-get update && sudo apt-get install -y build-essential cmake git'
 ```
 
-distrobox shares your home folder, so a TrussC checkout there is visible in the container. Build outputs would mix, though (`tools/build`, `core/build-linux`, your project's `build-linux` and `bin/`): use a separate checkout or git worktree of TrussC, and a copy of the project, for the container.
+distrobox shares your home folder, so a TrussC checkout there is visible in the container. Build outputs would mix, though (`tools/build`, `core/build-core`, your project's `build-linux` and `bin/`): use a separate checkout or git worktree of TrussC, and a copy of the project, for the container.
 
 ```bash
 git -C ~/TrussC worktree add ~/TrussC-ubuntu        # a second checkout for the container

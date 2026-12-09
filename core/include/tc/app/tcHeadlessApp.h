@@ -289,6 +289,7 @@ int runHeadlessApp(const HeadlessSettings& settings = HeadlessSettings()) {
     // Record the main thread id (this runner owns the app/update loop), so
     // isMainThread() / runOnMainThread() behave the same as in the windowed app.
     getMainThreadId();
+    internal::startSystemAppearance();
 
     // Reset state
     headless::active = true;

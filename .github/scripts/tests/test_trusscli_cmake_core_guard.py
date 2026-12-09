@@ -15,8 +15,14 @@ CLI = Path(os.environ.get("TRUSSCLI", ROOT / "tools/bin/trusscli")).resolve()
 HOST_PRESET = {"darwin": "macos", "linux": "linux", "win32": "windows"}[sys.platform]
 
 
+sys.path.insert(0, str(ROOT / '.github/scripts'))
+from offline_shdc import preflight_shdc
+
+
 class CoreGuardTests(unittest.TestCase):
     def setUp(self):
+        if sys.platform.startswith("linux"):
+            preflight_shdc(ROOT)
         self.scratch = tempfile.TemporaryDirectory(prefix="trusscli-core-guard-")
         self.addCleanup(self.scratch.cleanup)
         self.base = Path(self.scratch.name).resolve()
