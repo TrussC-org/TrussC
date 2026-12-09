@@ -181,18 +181,6 @@ struct DistOperation {
         return 0;
     }
 
-    string readCacheValue(const fs::path& cache, const string& key) {
-        ifstream file(cache);
-        string line;
-        const string prefix = key + ":";
-        while (getline(file, line)) {
-            if (line.rfind(prefix, 0) != 0) continue;
-            const size_t eq = line.find('=');
-            if (eq != string::npos) return line.substr(eq + 1);
-        }
-        return "";
-    }
-
     // NSIS's compiler: on PATH, or where the NSIS installer puts it. Empty if none.
     fs::path findMakensis() {
 #ifdef _WIN32
@@ -635,7 +623,7 @@ struct DistOperation {
             }
             cout << "\n";
         } else {
-            const string type = readCacheValue(buildDir / "CMakeCache.txt", "CMAKE_BUILD_TYPE");
+            const string type = readCmakeCacheValue(buildDir / "CMakeCache.txt", "CMAKE_BUILD_TYPE");
             if (type == "Debug") {
                 cerr << "Error: the existing build is a Debug build; it cannot be shipped.\n"
                      << "Run 'trusscli dist' without --no-build, or build with --relwithdebinfo / --release.\n";
@@ -666,8 +654,10 @@ struct DistOperation {
         // ("sample project" -> sample_project); reading it back instead of
         // computing it again also holds for projects made before that, and on
         // Windows, where the folder name reaches here in the ANSI code page.
-        string targetName = readCacheValue(buildDir / "CMakeCache.txt", "CMAKE_PROJECT_NAME");
+        string targetName = readCmakeCacheValue(buildDir / "CMakeCache.txt", "CMAKE_PROJECT_NAME");
         if (targetName.empty()) targetName = sanitizeProjectName(projectName);  // not configured yet
+        // local.cmake may give the built app another file name (TC_OUTPUT_NAME).
+        const string outputName = builtAppName(buildDir, targetName);
 
         // --- Plan ---
         dist::PlanInput input;
@@ -720,14 +710,14 @@ struct DistOperation {
                 return 1;
             }
         }
-        input.projectName = targetName;
+        input.projectName = outputName;
         input.config = config;
         input.licenses = dist::collectLicenses(tcRoot, projectAddonDirs(projectDir.string(), tcRoot),
                                                config.licenses, projectDir);
 #ifdef _WIN32
         {
             const auto installs = VsDetector::detectInstalledVersions();
-            const dist::BinaryInfo exe = dist::readBinaryInfo(input.binDir / (targetName + ".exe"));
+            const dist::BinaryInfo exe = dist::readBinaryInfo(input.binDir / (outputName + ".exe"));
             const string arch = exe.arch.empty() ? "x64" : exe.arch;
             for (const auto& vs : installs) {  // newest first
                 input.vcRuntimeDir = dist::findVcRuntimeDir(vs.installPath, arch);
