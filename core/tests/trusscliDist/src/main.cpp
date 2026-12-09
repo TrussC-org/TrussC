@@ -624,6 +624,9 @@ void testLeftoverExecutable(const fs::path& self, const fs::path& scratch) {
     fs::copy_file(self, project / "bin" / earlier);
     leftoverWarnings(count, named);
     check("an executable left from an earlier name is warned about", count == 1 && named);
+    input.config.exclude = {earlier};
+    leftoverWarnings(count, named);
+    check("no leftover warning once dist.json excludes that executable", count == 0);
 }
 
 void testPackage(const fs::path& self, const fs::path& scratch) {

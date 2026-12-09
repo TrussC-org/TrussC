@@ -835,8 +835,9 @@ bool makePlan(const PlanInput& in, Plan& plan, std::string& error) {
             const bool other = in.platform == Platform::Windows
                 ? ext == ".exe"
                 : ext.empty() && readBinaryInfo(entry.path()).valid;
-            if (other) {
-                plan.warnings.push_back("bin/ also has the executable " + toUtf8(entry.path().filename()) +
+            const std::string fileName = toUtf8(entry.path().filename());
+            if (other && !isExcluded(config.exclude, fileName)) {
+                plan.warnings.push_back("bin/ also has the executable " + fileName +
                                         ", which is packaged too; delete it if it is left from an earlier app name");
             }
         }
