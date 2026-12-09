@@ -21,7 +21,7 @@ p.add_argument('--probe', choices=['staticExit', 'allocationFailure'])
 a = p.parse_args()
 root = Path(__file__).resolve().parents[4]
 link = shlex.split((root / 'core/tests/allCoreTests/build-linux/CMakeFiles/allCoreTests.dir/link.txt').read_text(encoding='utf-8'))
-libs = link[link.index(str(root / 'core/build-linux/libTrussC.a')):]
+libs = link[next(i for i, value in enumerate(link) if value.endswith('libTrussC.a')):]
 a.output.mkdir(parents=True, exist_ok=True)
 for name, flags in [('staticExit', ['-fsanitize=address,undefined']),
                     ('allocationFailure', ['-Wl,--wrap=malloc'])]:

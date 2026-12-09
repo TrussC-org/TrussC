@@ -270,7 +270,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: |
-            core/build-${{ matrix.preset }}
+            core/build-core
             tools/build
           key: ${{ runner.os }}-${{ env.RUNNER_IMAGE }}-build-v5-${{ hashFiles('core/**/*.h', 'core/**/*.cpp', 'core/**/*.mm') }}
           restore-keys: |
@@ -281,7 +281,7 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: |
-            core/build-${{ matrix.preset }}
+            core/build-core
             tools/build
           key: ${{ runner.os }}-${{ env.RUNNER_IMAGE }}-build-v5-${{ hashFiles('core/**/*.h', 'core/**/*.cpp', 'core/**/*.mm') }}
           restore-keys: |
@@ -542,7 +542,7 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: |
-            core/build-${{ matrix.preset }}
+            core/build-core
             tools/build
           key: ${{ runner.os }}-${{ env.RUNNER_IMAGE }}-build-v5-${{ hashFiles('core/**/*.h', 'core/**/*.cpp', 'core/**/*.mm') }}
           restore-keys: |
@@ -694,7 +694,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: |
-            core/build-android
+            core/build-core
             tools/build
           key: android-build-v4-${{ hashFiles('core/**/*.h', 'core/**/*.cpp') }}
           restore-keys: android-build-v4-
@@ -704,7 +704,7 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: |
-            core/build-android
+            core/build-core
             tools/build
           key: android-build-v4-${{ hashFiles('core/**/*.h', 'core/**/*.cpp') }}
           restore-keys: android-build-v4-
@@ -843,7 +843,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: |
-            core/build-web
+            core/build-core
             tools/build
           key: web-build-v3-${{ hashFiles('core/**/*.h', 'core/**/*.cpp') }}
           restore-keys: |
@@ -854,7 +854,7 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: |
-            core/build-web
+            core/build-core
             tools/build
           key: web-build-v3-${{ hashFiles('core/**/*.h', 'core/**/*.cpp') }}
           restore-keys: |

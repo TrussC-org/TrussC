@@ -15,6 +15,7 @@
 #include <sys/prctl.h>
 #endif
 #include <sys/wait.h>
+#include <unistd.h>
 
 #if defined(__linux__)
 // Linked only into this test driver with --wrap=access. Never inspect host X paths.
@@ -124,6 +125,12 @@ int main(int argc, char** argv) {
                    std::chrono::steady_clock::now() < deadline) {
                 if (parent > 0) waitpid(parent, nullptr, WNOHANG);
                 waitpid(orphan, nullptr, WNOHANG);
+                // Reap adopted intermediates such as cmake -E env's child.
+                // ProcessCapture owns the group leader; leave that PID to it.
+                siginfo_t exited{};
+                if (waitid(P_ALL, 0, &exited, WEXITED | WNOHANG | WNOWAIT) == 0 &&
+                    exited.si_pid > 0 && getpgid(exited.si_pid) != exited.si_pid)
+                    waitpid(exited.si_pid, nullptr, WNOHANG);
             }
 #endif
         }

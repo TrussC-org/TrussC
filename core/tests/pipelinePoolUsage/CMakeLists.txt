@@ -9,9 +9,8 @@ target_compile_features(pipelinePoolUsage PRIVATE cxx_std_20)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_sources(pipelinePoolUsage PRIVATE ../../include/tc/app/tcGlobal.cpp)
     target_compile_options(pipelinePoolUsage PRIVATE -UNDEBUG -O0)
-    # Own core binary dir: sharing core/build-linux with shaderScopeDummy breaks
-    # whichever project configured it last.
-    add_subdirectory(../.. "${CMAKE_CURRENT_BINARY_DIR}/trussc-core")
+    get_filename_component(TRUSSC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
+    include("${TRUSSC_DIR}/cmake/tc_core_setup.cmake")
     target_link_libraries(pipelinePoolUsage PRIVATE tc::TrussC)
     target_link_options(pipelinePoolUsage PRIVATE -Wl,--allow-multiple-definition)
 endif()

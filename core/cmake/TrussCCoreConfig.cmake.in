@@ -1,0 +1,12 @@
+# Build-tree package; dependencies referenced by the exported interface.
+if("@TC_PLATFORM_LINUX@" OR "@TC_PLATFORM_RASPBIAN@")
+    include("@CMAKE_CURRENT_SOURCE_DIR@/cmake/tc_linux_jpeg.cmake")
+endif()
+if("@TC_GFX_BACKEND@" STREQUAL "vulkan")
+    find_package(Vulkan REQUIRED)
+endif()
+include("${CMAKE_CURRENT_LIST_DIR}/TrussCCoreTargets.cmake")
+add_library(tc::TrussC ALIAS TrussC)
+set_property(TARGET TrussC_shaders PROPERTY TC_SHADER_HEADERS "@_tc_shader_headers@")
+include("@CMAKE_CURRENT_SOURCE_DIR@/cmake/trussc_app_helpers.cmake")
+include("@CMAKE_CURRENT_SOURCE_DIR@/cmake/use_addon.cmake")

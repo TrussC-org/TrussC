@@ -215,6 +215,7 @@ int runLuaEventTests(const std::filesystem::path& temp) {
         audio.onDisconnect:listen(mark('audio', 'reason', 'audio'))
         audio.audioDeviceChanged:listen(mark('device', 'sampleRate', 12345))
         runtime():events().console:listen(mark('console', 'raw', 'hello lua'))
+        runtime():events().appearanceChanged:listen(mark('appearance', 'appearance', Appearance.Dark))
         console.stop(); assert(not console.isEnabled())
         console.start(); console.stop(); assert(not console.isEnabled())
         assert(not image:isLoading() and not buffer:isLoading())
@@ -238,12 +239,14 @@ int runLuaEventTests(const std::filesystem::path& temp) {
     disconnected.reason = "audio"; AudioEngine::getInstance().onDisconnect.notify(disconnected);
     AudioDeviceChangedArgs changed; changed.sampleRate = 12345;
     AudioEngine::getInstance().audioDeviceChanged.notify(changed);
+    AppearanceEventArgs appearance{Appearance::Dark};
+    runtime().events().appearanceChanged.notify(appearance);
     {
         ConsoleEventArgs input; input.raw = "hello lua";
         runtime().events().console.notify(input);
     }
     check("every new event fires; retained payload is owned", script(lua, R"(
-        for _, name in ipairs({'image', 'buffer', 'start', 'mic', 'audio', 'device', 'console'}) do
+        for _, name in ipairs({'image', 'buffer', 'start', 'mic', 'audio', 'device', 'console', 'appearance'}) do
             assert(received[name], name)
         end
         collectgarbage('collect'); assert(savedArgs.raw == 'hello lua')

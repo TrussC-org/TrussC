@@ -96,6 +96,8 @@ public:
     bool isOpen() const { return binding_.bound; }
 
     void setTitle(const std::string& title);
+    TC_PLATFORMS("macos,windows,linux") void setAppearance(Appearance appearance);
+    Appearance getAppearance() const;
     // Last title set via WindowSettings/setTitle (for window listing/tooling).
     const std::string& getTitle() const { return title_; }
     // Always logical points for every Window, regardless of pixelPerfect.
@@ -262,6 +264,7 @@ public:
     std::shared_ptr<App> app_;               // set via setApp (may be null)
     void* native_ = nullptr;                 // platform-side state
 private:
+    Appearance appearance_ = Appearance::Auto;
     struct OwnedState {
         OwnedState();
         internal::WindowContext context;

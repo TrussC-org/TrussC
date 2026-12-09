@@ -99,6 +99,24 @@ class FilterTests(unittest.TestCase):
 
     # --- hidden and passed-through lines ----------------------------------
 
+    def test_shared_core_notices_pass_during_configure_and_build(self):
+        notices = (
+            "[TrussC core] Building the shared TrussC core for the first time "
+            "(once per machine and configuration)...\n"
+            "[TrussC core] Waiting for /core/build-core/linux/core.lock; "
+            "another build is using the shared TrussC core\n"
+            "[TrussC core] This app's core settings differ from the last build (compiler, flags or options); "
+            "reconfiguring /core/build-core/linux/Debug. Affected core files rebuild. "
+            "To keep a private core per app, see BUILD_SYSTEM.md > Shared core build > "
+            "Different settings per app.\n")
+        text = "-- Configuring done\n" + notices + "-- [TrussC core] Acquired /core.lock\n"
+        for args in ((), ("--configure",)):
+            with self.subTest(args=args):
+                out, log = self.run_filter(text, *args, chunk=7)
+                self.assertIn(notices, out)
+                self.assertNotIn("Acquired", out)
+                self.assertEqual(log, text)
+
     def test_only_known_noise_is_hidden(self):
         text = ("-- Configuring done\n"
                 "Scanning dependencies of target foo\n"
