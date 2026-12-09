@@ -40,6 +40,7 @@ assert 'makeConstructedAppAt<AppClass>' not in before_setup
 assert 'internal::makeConstructedAppAt<AppClass>(&internal::currentWindowContext())' in app_setup
 getters = '\n'.join(body(header, marker) for marker in (
     'inline float getDpiScale()', 'inline int getFramebufferWidth()', 'inline int getFramebufferHeight()',
+    'inline int getViewportWidth()', 'inline int getViewportHeight()', 'inline Vec2 getViewportSize()',
     'inline int getWidth()', 'inline int getHeight()', 'inline Vec2 getSize()',
     'inline int getWindowWidth()', 'inline int getWindowHeight()', 'inline Vec2 getWindowSize()', 'inline float getAspectRatio()'))
 target_helpers = '\n'.join(body(header, marker) for marker in ('inline float targetPixelScale()', 'inline Vec2 targetLogicalSize()'))
@@ -89,7 +90,7 @@ bool& pixelPerfectMode() { return pixels; }
 bool& defaultDrawWhileHidden() { static bool allow=false; return allow; }
 bool& defaultUpdateWhileHidden() { static bool allow=true; return allow; }
 int framebufferToLogical(int pixels,float dpi);
-struct Target { bool isFbo=false; int width=1001,height=667; } target;
+struct Target { bool isFbo=false; int width=1001,height=667; bool explicitViewport=false; Vec2 viewportLogicalSize{0,0}; } target;
 Target& currentTarget() { return target; }
 // Select the fixture's context/target; dimension getters remain production bodies.
 Target* drawingApiTarget() { return &target; }
