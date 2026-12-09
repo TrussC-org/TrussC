@@ -826,6 +826,20 @@ bool makePlan(const PlanInput& in, Plan& plan, std::string& error) {
             error = "exclude matches the executable " + exeRel;
             return false;
         }
+        // A build under an earlier name (TC_OUTPUT_NAME, a renamed folder) leaves its
+        // executable in bin/, and it would be packaged too. Warn rather than skip it:
+        // bin/ may also hold tools the app runs on purpose.
+        for (const auto& entry : fs::directory_iterator(in.binDir, ec)) {
+            if (!entry.is_regular_file(ec) || entry.path() == executable) continue;
+            const std::string ext = lower(entry.path().extension().string());
+            const bool other = in.platform == Platform::Windows
+                ? ext == ".exe"
+                : ext.empty() && readBinaryInfo(entry.path()).valid;
+            if (other) {
+                plan.warnings.push_back("bin/ also has the executable " + toUtf8(entry.path().filename()) +
+                                        ", which is packaged too; delete it if it is left from an earlier app name");
+            }
+        }
         const bool ok = walk(in.binDir, "", [&](const fs::path& path, const std::string& rel, const std::string& link) {
             const std::string fileName = lower(path.filename().string());
             const std::string ext = lower(path.extension().string());
