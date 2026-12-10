@@ -1,5 +1,5 @@
 // =============================================================================
-// filesOpenedExample - Receive files opened through the operating system.
+// filesOpenedExample - View file paths and an image preview from operating system filesOpened events.
 //
 // Retain the filesOpened listener to receive Open With or app-icon file opens.
 // Lists the paths and loads the first readable image; delivery is platform-dependent.

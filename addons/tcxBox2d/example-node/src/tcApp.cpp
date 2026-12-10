@@ -1,5 +1,5 @@
 // =============================================================================
-// box2dNodeExample - tcxBox2d + Node integration sample
+// box2dNodeExample - Drop and drag circles, rectangles, and hexagons managed as box2d bodies in a Node tree.
 // =============================================================================
 // Body inherits from tc::Node and can be integrated into the Node tree.
 // Managed with shared_ptr and added via root.addChild(),

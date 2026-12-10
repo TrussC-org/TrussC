@@ -1,5 +1,5 @@
 // =============================================================================
-// noWindowModeExample - Headless Mode Demo
+// noWindowModeExample - View periodic frame counts and elapsed time in the log while running without a window.
 // =============================================================================
 //
 // This example demonstrates running a TrussC app without a window or graphics

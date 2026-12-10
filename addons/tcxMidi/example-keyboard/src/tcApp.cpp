@@ -1,3 +1,7 @@
+// =============================================================================
+// example-keyboard - Watch piano keys light up in response to incoming MIDI notes.
+// =============================================================================
+
 #include "TrussC.h"
 #include "tcApp.h"
 

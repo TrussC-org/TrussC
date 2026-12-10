@@ -1,5 +1,5 @@
 // =============================================================================
-// tcApp.cpp - TLS (HTTPS) Client Sample
+// example-tls - Send an HTTPS request with TlsClient and view sent and received text side by side.
 // =============================================================================
 
 #include "tcApp.h"

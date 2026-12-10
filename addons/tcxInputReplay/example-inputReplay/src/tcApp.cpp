@@ -1,3 +1,7 @@
+// =============================================================================
+// example-inputReplay - Draw fading mouse trails and click markers, then record and replay them with the inputreplay::Toolbar.
+// =============================================================================
+
 #include "tcApp.h"
 
 // How long (seconds) the trail and the click marks stay visible.

@@ -1,5 +1,5 @@
 // =============================================================================
-// curvesExample - tcApp.cpp
+// curvesExample - Compare arcs, Bezier curves, and Catmull-Rom curves with drawArc(), drawBezier(), and drawCurve().
 // =============================================================================
 
 #include "tcApp.h"

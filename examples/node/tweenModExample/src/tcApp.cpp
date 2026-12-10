@@ -1,5 +1,5 @@
 // =============================================================================
-// tweenModExample - TweenMod Animation Demo Implementation
+// tweenModExample - Animate boxes moving, scaling, and rotating with TweenMod and compare easing curves.
 // =============================================================================
 
 #include "tcApp.h"

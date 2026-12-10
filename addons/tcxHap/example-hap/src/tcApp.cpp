@@ -1,3 +1,7 @@
+// =============================================================================
+// example-hap - Drop a HAP video into the window to play it with playback status and controls.
+// =============================================================================
+
 #include "tcApp.h"
 
 void tcApp::setup() {

@@ -1,5 +1,5 @@
 // =============================================================================
-// pbrSpheresExample - Compare roughness and metallic material parameters.
+// pbrSpheresExample - Compare a lit sphere grid with varying roughness and metallic material parameters.
 //
 // A sphere grid varies the two parameters while keeping its base color fixed.
 // Image-based lighting supplies the environment reflections metallic surfaces need.

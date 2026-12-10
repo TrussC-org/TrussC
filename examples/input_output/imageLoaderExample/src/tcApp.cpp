@@ -1,5 +1,5 @@
 // =============================================================================
-// imageLoaderExample - Image Loading Demo
+// imageLoaderExample - View a loaded tower photo with a transparent image swaying above it.
 // =============================================================================
 // Demonstrates loading and displaying images.
 //

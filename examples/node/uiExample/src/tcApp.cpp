@@ -1,5 +1,5 @@
 // =============================================================================
-// uiExample - UI Components with ScrollContainer and LayoutMod
+// uiExample - Click buttons, adjust sliders, and browse a scrollable list built with ScrollContainer and LayoutMod.
 // =============================================================================
 
 #include "tcApp.h"

@@ -1,5 +1,5 @@
 // =============================================================================
-// Mesh Texture Mapping Example
+// meshTextureExample - Compare texture mapping on six 3D primitives with Mesh::draw(Texture&).
 // =============================================================================
 //
 // Demonstrates how to apply textures to 3D primitives using Mesh::draw(Texture&).

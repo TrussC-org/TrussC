@@ -1,5 +1,5 @@
 // =============================================================================
-// vectorMathExample - Compare vector operations visually.
+// vectorMathExample - Compare Vec2 directions, rotations, interpolation, and moving particles.
 //
 // Shows vector arithmetic and geometric relationships with labeled drawings.
 // =============================================================================
