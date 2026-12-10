@@ -134,7 +134,7 @@ public:
         if (!loaded) { finish(); return; }
         if (deviceMode == "audio-accept") {
             check("device fixture has an audio track", player.hasAudio());
-            auto data = player.getAudioData();
+            auto data = player.extractAudioData();
             std::printf("extracted audio bytes: %zu\n", data.size());
             const auto rejected = tc::internal::VideoPlayerPlatformAccess::decodeRejectionsForTests(player);
             auto reference = deviceFixture;

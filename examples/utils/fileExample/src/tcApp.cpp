@@ -95,7 +95,12 @@ void tcApp::draw() {
     } else {
         for (size_t i = 0; i < dirContents_.size() && i < 5; i++) {
             if (i > 0) contents += ", ";
-            contents += dirContents_[i];
+            try {
+                contents += pathToUtf8(dirContents_[i]);
+            } catch (const fs::filesystem_error&) {
+                // The native filename remains usable even if UTF-8 display fails.
+                contents += "(non-UTF-8 filename)";
+            }
         }
         if (dirContents_.size() > 5) contents += ", ...";
     }

@@ -547,7 +547,7 @@ inline void removeRegistrationsOwnedBy(const void* owner);   // after Server
 /// A named argument in a tool input schema.
 struct ToolArg {
     std::string name;
-    std::string type; // "string", "int", "float", "boolean", "object", "array"
+    std::string type; // "string", "integer", "number", "boolean", "object", "array"
     std::string description;
     bool required = true;
     json items = nullptr; // Optional array element schema.
@@ -1289,8 +1289,12 @@ inline bool hasTool(const std::string& name) {
 // Argument Type Traits & Builder Helpers
 // ---------------------------------------------------------------------------
 
-template<typename T> struct TypeName { static constexpr const char* value = "string"; };
-template<> struct TypeName<int> { static constexpr const char* value = "integer"; };
+template<typename T> struct TypeName {
+    static_assert(std::is_integral_v<T>,
+                  "Unsupported MCP argument type: use an integral type, float, double, bool, std::string, or json");
+    static constexpr const char* value = "integer";
+};
+template<> struct TypeName<std::string> { static constexpr const char* value = "string"; };
 template<> struct TypeName<float> { static constexpr const char* value = "number"; };
 template<> struct TypeName<double> { static constexpr const char* value = "number"; };
 template<> struct TypeName<bool> { static constexpr const char* value = "boolean"; };

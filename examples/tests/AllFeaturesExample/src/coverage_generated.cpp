@@ -4988,6 +4988,9 @@ struct Cover_VideoPlayer : af::Scope<VideoPlayer> {
         (void)af::val<const VideoPlayer>().draw(af::val<float>(), af::val<float>());
         (void)af::val<const VideoPlayer>().draw(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>());
 #endif
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS)
+        (void)af::val<const VideoPlayer>().extractAudioData();
+#endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_WEB)
         (void)af::val<VideoPlayer>().extractFrame(af::val<const fs::path>(), af::val<Pixels>(), af::val<float>(), af::val<float *>());
         (void)af::val<const VideoPlayer>().extractFrame(af::val<Pixels>(), af::val<float>(), af::val<float *>());
@@ -5008,9 +5011,6 @@ struct Cover_VideoPlayer : af::Scope<VideoPlayer> {
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS)
         (void)af::val<const VideoPlayer>().getAudioCodec();
-#endif
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS)
-        (void)af::val<const VideoPlayer>().getAudioData();
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS)
         (void)af::val<const VideoPlayer>().getAudioSampleRate();
@@ -5244,10 +5244,10 @@ struct Cover_VideoPlayerBase : af::Scope<VideoPlayerBase> {
         (void)af::val<VideoPlayerBase>().close();
         (void)af::val<const VideoPlayerBase>().draw(af::val<float>(), af::val<float>());
         (void)af::val<const VideoPlayerBase>().draw(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<const VideoPlayerBase>().extractAudioData();
         (void)af::val<VideoPlayerBase>().firstFrame();
         (void)af::val<const VideoPlayerBase>().getAudioChannels();
         (void)af::val<const VideoPlayerBase>().getAudioCodec();
-        (void)af::val<const VideoPlayerBase>().getAudioData();
         (void)af::val<const VideoPlayerBase>().getAudioSampleRate();
         (void)af::val<const VideoPlayerBase>().getCurrentFrame();
         (void)af::val<const VideoPlayerBase>().getCurrentTime();

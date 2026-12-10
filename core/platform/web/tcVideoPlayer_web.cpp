@@ -492,8 +492,8 @@ uint32_t VideoPlayer::getAudioCodecPlatform() const {
     return 0;
 }
 
-std::vector<uint8_t> VideoPlayer::getAudioDataPlatform() const {
-    logWarning("VideoPlayer") << "getAudioData() is not supported on Web platform";
+std::vector<uint8_t> VideoPlayer::extractAudioDataPlatform() const {
+    logWarning("VideoPlayer") << "extractAudioData() is not supported on Web platform";
     return {};
 }
 

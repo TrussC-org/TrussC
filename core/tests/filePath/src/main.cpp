@@ -15,7 +15,7 @@
 // never go through the code page, and checks the UTF-8 strings going into and
 // coming out of fs::path against them. What it catches in CI:
 //   - Windows: a missing UTF-8 activeCodePage manifest (the GetACP() check),
-//     a listDirectory that stops at an entry it cannot convert (a name
+//     a listDirectory that loses an entry it cannot convert (a name
 //     holding an unpaired UTF-16 surrogate), and `log << path` or the
 //     loadJson / tcFile / Xml / Pixels / VideoPlayer / SoundBuffer error
 //     paths or setLogFile throwing for such a name
@@ -36,6 +36,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cerrno>
 #include <cstdint>
 #include <exception>
 #include <fstream>
@@ -342,29 +343,25 @@ TC_CORE_TEST_MAIN() {
             out << (n.name == nfdJson ? "{\"v\":1}" : "x");
         }
 
-        // Exit: directory entries come back as UTF-8, and the listing does
-        // not stop at the first name the code page lacks
-        checkNoThrow("listDirectory: all five names, as UTF-8", [&] {
-            vector<string> got = listDirectory("");
-            vector<string> want;
-            for (const auto& n : names) want.push_back(utf8(n.name));
+        // Directory entries retain their native path representation.
+        checkNoThrow("listDirectory: all five names, as native paths", [&] {
+            vector<fs::path> got = listDirectory("");
+            vector<fs::path> want;
+            for (const auto& n : names) want.push_back(fs::path(n.name));
             std::sort(got.begin(), got.end());
             std::sort(want.begin(), want.end());
             return got == want;
         });
-        // ...and those strings work as paths again (entry direction)
-        checkNoThrow("listDirectory names reopen via fileExists(std::string)", [&] {
-            vector<string> got = listDirectory("");
+        // Returned names can be used directly as paths.
+        checkNoThrow("listDirectory names reopen via fileExists(fs::path)", [&] {
+            vector<fs::path> got = listDirectory("");
             bool ok = got.size() == names.size();
             for (const auto& s : got) ok = ok && fileExists(s);
             return ok;
         });
 #ifdef _WIN32
-        // listDirectory converts each entry on its own and skips one that
-        // fails. A name holding an unpaired UTF-16 surrogate (NTFS allows it)
-        // fails pathToUtf8() whatever the code page. NTFS lists names in
-        // order, so it comes between a.txt and z.txt: a listing that stops
-        // at it loses z.txt. Kept out of root, whose listing is checked above.
+        // NTFS permits unpaired UTF-16 surrogates. Preserve native names
+        // even when they cannot be displayed as UTF-8.
         {
             const fs::path dir = sandbox / "surrogate";
             std::wstring bad = L"b";
@@ -381,11 +378,35 @@ TC_CORE_TEST_MAIN() {
                 }
                 return false;
             });
-            checkNoThrow("listDirectory: skips an unconvertible entry, lists the rest", [&] {
-                vector<string> got = listDirectory(dir);
+            checkNoThrow("listDirectory: preserves an unpaired-surrogate filename", [&] {
+                vector<fs::path> got = listDirectory(dir);
                 std::sort(got.begin(), got.end());
-                return got == vector<string>{"a.txt", "z.txt"};
+                vector<fs::path> want{"a.txt", fs::path(bad), "z.txt"};
+                std::sort(want.begin(), want.end());
+                return got == want;
             });
+        }
+#endif
+
+#if defined(__linux__) && !defined(__ANDROID__)
+        {
+            const fs::path dir = sandbox / "native-bytes";
+            const fs::path name = std::string("non-utf8-\xff.txt");
+            fs::create_directories(dir);
+            errno = 0;
+            std::ofstream output(dir / name, std::ios::binary);
+            const int fixtureError = errno;
+            if (!output.is_open() && fixtureError == EILSEQ) {
+                // Some filesystems/sandboxes reject native byte names themselves.
+                std::printf("listDirectory non-UTF-8 fixture: SKIP (filesystem rejected name with EILSEQ)\n");
+            } else {
+                check("non-UTF-8 filename fixture opens", output.is_open());
+                output << "native filename";
+                output.close();
+                const auto entries = listDirectory(dir);
+                check("listDirectory preserves non-UTF-8 native names",
+                      entries == vector<fs::path>{name} && fileExists(dir / entries.front()));
+            }
         }
 #endif
 
