@@ -3284,15 +3284,15 @@ bool beginStencil() ⚠️deprecated  // Deprecated attachment query; leaves ste
 void clearStencil(uint8_t value = 0)  // Replaces the entire stencil attachment with a byte, without a begin call.
 void endStencil() ⚠️deprecated  // Deprecated helper that clears stencil to 0 and resets the desc; Style resets can drop the desc before end. Removed in v0.9.
 BlendDesc getCustomBlendDesc()  // Returns a copy of the custom blend slot, regardless of the active mode.
-int getHeight() ⚠️deprecated  // Deprecated alias for getViewportHeight().
+int getHeight() ⚠️deprecated  // Deprecated: use getWindowHeight() for the window, or getViewportHeight() for the current drawing target. Removed in v1.0.0.
 Mat4 getProjectionMatrix()  // Returns the current drawing target's camera projection matrix.
-Vec2 getSize() ⚠️deprecated  // Deprecated alias for getViewportSize().
+Vec2 getSize() ⚠️deprecated  // Deprecated: use getWindowSize() for the window, or getViewportSize() for the current drawing target. Removed in v1.0.0.
 StencilDesc getStencilDesc()  // Returns the current stencil Style descriptor.
 Mat4 getViewMatrix()  // Returns the current drawing target's camera view matrix.
 int getViewportHeight()  // Returns the current viewport height.
 Vec2 getViewportSize()  // Returns the current viewport size as Vec2.
 int getViewportWidth()  // Returns the current viewport width.
-int getWidth() ⚠️deprecated  // Deprecated alias for getViewportWidth().
+int getWidth() ⚠️deprecated  // Deprecated: use getWindowWidth() for the window, or getViewportWidth() for the current drawing target. Removed in v1.0.0.
 void popViewport()  // Restores the viewport and camera saved by pushViewport.
 void pushViewport() [+1]  // Saves the viewport and camera and enters a viewport.
 void pushViewportNormalized(const Rect & rect)  // Saves the current viewport and enters a viewport in 0–1 units of it.

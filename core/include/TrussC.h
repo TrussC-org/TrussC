@@ -455,11 +455,11 @@ inline int getViewportHeight() {
     return scale > 0 ? int(target->height / scale) : 0;
 }
 inline Vec2 getViewportSize() { return Vec2(float(getViewportWidth()), float(getViewportHeight())); }
-[[deprecated("Use getViewportWidth(). Will be removed in v1.0.0")]]
+[[deprecated("Use getWindowWidth() for the window, or getViewportWidth() for the current drawing target (Fbo or viewport). Will be removed in v1.0.0")]]
 inline int getWidth() { return getViewportWidth(); }
-[[deprecated("Use getViewportHeight(). Will be removed in v1.0.0")]]
+[[deprecated("Use getWindowHeight() for the window, or getViewportHeight() for the current drawing target (Fbo or viewport). Will be removed in v1.0.0")]]
 inline int getHeight() { return getViewportHeight(); }
-[[deprecated("Use getViewportSize(). Will be removed in v1.0.0")]]
+[[deprecated("Use getWindowSize() for the window, or getViewportSize() for the current drawing target (Fbo or viewport). Will be removed in v1.0.0")]]
 inline Vec2 getSize() { return getViewportSize(); }
 inline Mat4 getViewMatrix() { auto* target = internal::drawingApiTarget(); return target ? target->camera.currentViewMatrix : Mat4{}; }
 inline Mat4 getProjectionMatrix() { auto* target = internal::drawingApiTarget(); return target ? target->camera.currentProjectionMatrix : Mat4{}; }

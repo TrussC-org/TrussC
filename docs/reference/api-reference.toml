@@ -70093,109 +70093,202 @@ details.ko = '''
 
 ["getWidth"]
 category = "graphics"
-description.en = "Deprecated alias for getViewportWidth()."
-description.ja = "非推奨の getViewportWidth() の別名です。"
-description.ko = "사용이 중단될 getViewportWidth()의 별칭입니다."
+description.en = "Deprecated: use getWindowWidth() for the window, or getViewportWidth() for the current drawing target. Removed in v1.0.0."
+description.ja = "非推奨。window には getWindowWidth()、今描いている先には getViewportWidth() を使う。v1.0.0 で削除される。"
+description.ko = "사용 중단됨. window에는 getWindowWidth(), 현재 그리는 대상에는 getViewportWidth()를 사용한다. v1.0.0에서 제거된다."
 details.en = '''
-- Deprecated; use `getViewportWidth()`. Will be removed in v1.0.0. The Node member `getWidth()` continues to return the Node's width.
+- Called outside a Node (a free function, or a class that is not a Node), this returns the current drawing target's width, the same as `getViewportWidth()`. That is the Fbo's width inside `fbo.begin()`/`end()`, and the viewport's width after a viewport is set.
+- For the window's width everywhere, including inside an Fbo, use `getWindowWidth()`. In most code outside a Node, this is the one you want.
+- Inside a Node (including `tcApp`), `getWidth()` is the Node member and keeps returning the Node's width; it is not deprecated.
 ```cpp
+// A free function, outside any Node
+void drawBackground() {
+    drawRect(0, 0, getWindowWidth(), getWindowHeight());
+}
+
+Fbo fbo; // tcApp member
 void tcApp::draw() {
-    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+    fbo.begin();
+    drawRect(0, 0, getViewportWidth(), getViewportHeight()); // the Fbo's size
+    fbo.end();
 }
 ```
 '''
 details.ja = '''
-- 非推奨です。`getViewportWidth()` を使ってください。v1.0.0 で削除されます。Node のメンバー `getWidth()` は引き続き Node の幅を返します。
+- Node の外（free な関数や、Node ではない class の中）で呼ぶと、今描いている先の幅を返します。`getViewportWidth()` と同じです。`fbo.begin()`〜`end()` の中では Fbo の幅、viewport を指定した後はその viewport の幅になります。
+- Fbo の中でも常に window の幅がほしいときは `getWindowWidth()` を使います。Node の外のコードでは、多くの場合こちらが合っています。
+- Node の中（`tcApp` も含む）の `getWidth()` は Node のメンバーで、引き続き Node の幅を返します。こちらは非推奨ではありません。
 ```cpp
+// A free function, outside any Node
+void drawBackground() {
+    drawRect(0, 0, getWindowWidth(), getWindowHeight());
+}
+
+Fbo fbo; // tcApp member
 void tcApp::draw() {
-    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+    fbo.begin();
+    drawRect(0, 0, getViewportWidth(), getViewportHeight()); // the Fbo's size
+    fbo.end();
 }
 ```
 '''
 details.ko = '''
-- 사용이 중단될 예정입니다. `getViewportWidth()`를 사용합니다. v1.0.0에서 제거합니다. Node의 멤버 `getWidth()`는 계속 Node의 너비를 반환합니다.
+- Node 밖(free 함수나 Node가 아닌 class 안)에서 호출하면 현재 그리는 대상의 너비를 반환합니다. `getViewportWidth()`와 같습니다. `fbo.begin()`~`end()` 안에서는 Fbo의 너비, viewport를 지정한 뒤에는 그 viewport의 너비입니다.
+- Fbo 안에서도 항상 window의 너비가 필요하면 `getWindowWidth()`를 사용합니다. Node 밖의 코드에서는 대부분 이쪽이 맞습니다.
+- Node 안(`tcApp` 포함)의 `getWidth()`은 Node의 멤버이며 계속 Node의 너비를 반환합니다. 이쪽은 사용 중단되지 않습니다.
 ```cpp
+// A free function, outside any Node
+void drawBackground() {
+    drawRect(0, 0, getWindowWidth(), getWindowHeight());
+}
+
+Fbo fbo; // tcApp member
 void tcApp::draw() {
-    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+    fbo.begin();
+    drawRect(0, 0, getViewportWidth(), getViewportHeight()); // the Fbo's size
+    fbo.end();
 }
 ```
 '''
-related = ["getViewportWidth"]
+related = ["getWindowWidth", "getViewportWidth"]
 snippet = '''
-void tcApp::draw() {
-    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+// A free function, outside any Node
+void drawBackground() {
+    drawRect(0, 0, getWindowWidth(), getWindowHeight());
 }
 '''
 
 ["getHeight"]
 category = "graphics"
-description.en = "Deprecated alias for getViewportHeight()."
-description.ja = "非推奨の getViewportHeight() の別名です。"
-description.ko = "사용이 중단될 getViewportHeight()의 별칭입니다."
+description.en = "Deprecated: use getWindowHeight() for the window, or getViewportHeight() for the current drawing target. Removed in v1.0.0."
+description.ja = "非推奨。window には getWindowHeight()、今描いている先には getViewportHeight() を使う。v1.0.0 で削除される。"
+description.ko = "사용 중단됨. window에는 getWindowHeight(), 현재 그리는 대상에는 getViewportHeight()를 사용한다. v1.0.0에서 제거된다."
 details.en = '''
-- Deprecated; use `getViewportHeight()`. Will be removed in v1.0.0. The Node member `getHeight()` continues to return the Node's height.
+- Called outside a Node (a free function, or a class that is not a Node), this returns the current drawing target's height, the same as `getViewportHeight()`. That is the Fbo's height inside `fbo.begin()`/`end()`, and the viewport's height after a viewport is set.
+- For the window's height everywhere, including inside an Fbo, use `getWindowHeight()`. In most code outside a Node, this is the one you want.
+- Inside a Node (including `tcApp`), `getHeight()` is the Node member and keeps returning the Node's height; it is not deprecated.
 ```cpp
+// A free function, outside any Node
+void drawBackground() {
+    drawRect(0, 0, getWindowWidth(), getWindowHeight());
+}
+
+Fbo fbo; // tcApp member
 void tcApp::draw() {
-    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+    fbo.begin();
+    drawRect(0, 0, getViewportWidth(), getViewportHeight()); // the Fbo's size
+    fbo.end();
 }
 ```
 '''
 details.ja = '''
-- 非推奨です。`getViewportHeight()` を使ってください。v1.0.0 で削除されます。Node のメンバー `getHeight()` は引き続き Node の高さを返します。
+- Node の外（free な関数や、Node ではない class の中）で呼ぶと、今描いている先の高さを返します。`getViewportHeight()` と同じです。`fbo.begin()`〜`end()` の中では Fbo の高さ、viewport を指定した後はその viewport の高さになります。
+- Fbo の中でも常に window の高さがほしいときは `getWindowHeight()` を使います。Node の外のコードでは、多くの場合こちらが合っています。
+- Node の中（`tcApp` も含む）の `getHeight()` は Node のメンバーで、引き続き Node の高さを返します。こちらは非推奨ではありません。
 ```cpp
+// A free function, outside any Node
+void drawBackground() {
+    drawRect(0, 0, getWindowWidth(), getWindowHeight());
+}
+
+Fbo fbo; // tcApp member
 void tcApp::draw() {
-    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+    fbo.begin();
+    drawRect(0, 0, getViewportWidth(), getViewportHeight()); // the Fbo's size
+    fbo.end();
 }
 ```
 '''
 details.ko = '''
-- 사용이 중단될 예정입니다. `getViewportHeight()`를 사용합니다. v1.0.0에서 제거합니다. Node의 멤버 `getHeight()`는 계속 Node의 높이를 반환합니다.
+- Node 밖(free 함수나 Node가 아닌 class 안)에서 호출하면 현재 그리는 대상의 높이를 반환합니다. `getViewportHeight()`와 같습니다. `fbo.begin()`~`end()` 안에서는 Fbo의 높이, viewport를 지정한 뒤에는 그 viewport의 높이입니다.
+- Fbo 안에서도 항상 window의 높이가 필요하면 `getWindowHeight()`를 사용합니다. Node 밖의 코드에서는 대부분 이쪽이 맞습니다.
+- Node 안(`tcApp` 포함)의 `getHeight()`은 Node의 멤버이며 계속 Node의 높이를 반환합니다. 이쪽은 사용 중단되지 않습니다.
 ```cpp
+// A free function, outside any Node
+void drawBackground() {
+    drawRect(0, 0, getWindowWidth(), getWindowHeight());
+}
+
+Fbo fbo; // tcApp member
 void tcApp::draw() {
-    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+    fbo.begin();
+    drawRect(0, 0, getViewportWidth(), getViewportHeight()); // the Fbo's size
+    fbo.end();
 }
 ```
 '''
-related = ["getViewportHeight"]
+related = ["getWindowHeight", "getViewportHeight"]
 snippet = '''
-void tcApp::draw() {
-    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+// A free function, outside any Node
+void drawBackground() {
+    drawRect(0, 0, getWindowWidth(), getWindowHeight());
 }
 '''
 
 ["getSize"]
 category = "graphics"
-description.en = "Deprecated alias for getViewportSize()."
-description.ja = "非推奨の getViewportSize() の別名です。"
-description.ko = "사용이 중단될 getViewportSize()의 별칭입니다."
+description.en = "Deprecated: use getWindowSize() for the window, or getViewportSize() for the current drawing target. Removed in v1.0.0."
+description.ja = "非推奨。window には getWindowSize()、今描いている先には getViewportSize() を使う。v1.0.0 で削除される。"
+description.ko = "사용 중단됨. window에는 getWindowSize(), 현재 그리는 대상에는 getViewportSize()를 사용한다. v1.0.0에서 제거된다."
 details.en = '''
-- Deprecated; use `getViewportSize()`. Will be removed in v1.0.0. The Node member `getSize()` continues to return the Node's size.
+- Called outside a Node (a free function, or a class that is not a Node), this returns the current drawing target's size, the same as `getViewportSize()`. That is the Fbo's size inside `fbo.begin()`/`end()`, and the viewport's size after a viewport is set.
+- For the window's size everywhere, including inside an Fbo, use `getWindowSize()`. In most code outside a Node, this is the one you want.
+- Inside a Node (including `tcApp`), `getSize()` is the Node member and keeps returning the Node's size; it is not deprecated.
 ```cpp
+// A free function, outside any Node
+void drawBackground() {
+    drawRect(0, 0, getWindowWidth(), getWindowHeight());
+}
+
+Fbo fbo; // tcApp member
 void tcApp::draw() {
-    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+    fbo.begin();
+    drawRect(0, 0, getViewportWidth(), getViewportHeight()); // the Fbo's size
+    fbo.end();
 }
 ```
 '''
 details.ja = '''
-- 非推奨です。`getViewportSize()` を使ってください。v1.0.0 で削除されます。Node のメンバー `getSize()` は引き続き Node のサイズを返します。
+- Node の外（free な関数や、Node ではない class の中）で呼ぶと、今描いている先のサイズを返します。`getViewportSize()` と同じです。`fbo.begin()`〜`end()` の中では Fbo のサイズ、viewport を指定した後はその viewport のサイズになります。
+- Fbo の中でも常に window のサイズがほしいときは `getWindowSize()` を使います。Node の外のコードでは、多くの場合こちらが合っています。
+- Node の中（`tcApp` も含む）の `getSize()` は Node のメンバーで、引き続き Node のサイズを返します。こちらは非推奨ではありません。
 ```cpp
+// A free function, outside any Node
+void drawBackground() {
+    drawRect(0, 0, getWindowWidth(), getWindowHeight());
+}
+
+Fbo fbo; // tcApp member
 void tcApp::draw() {
-    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+    fbo.begin();
+    drawRect(0, 0, getViewportWidth(), getViewportHeight()); // the Fbo's size
+    fbo.end();
 }
 ```
 '''
 details.ko = '''
-- 사용이 중단될 예정입니다. `getViewportSize()`를 사용합니다. v1.0.0에서 제거합니다. Node의 멤버 `getSize()`는 계속 Node의 크기를 반환합니다.
+- Node 밖(free 함수나 Node가 아닌 class 안)에서 호출하면 현재 그리는 대상의 크기를 반환합니다. `getViewportSize()`와 같습니다. `fbo.begin()`~`end()` 안에서는 Fbo의 크기, viewport를 지정한 뒤에는 그 viewport의 크기입니다.
+- Fbo 안에서도 항상 window의 크기가 필요하면 `getWindowSize()`를 사용합니다. Node 밖의 코드에서는 대부분 이쪽이 맞습니다.
+- Node 안(`tcApp` 포함)의 `getSize()`은 Node의 멤버이며 계속 Node의 크기를 반환합니다. 이쪽은 사용 중단되지 않습니다.
 ```cpp
+// A free function, outside any Node
+void drawBackground() {
+    drawRect(0, 0, getWindowWidth(), getWindowHeight());
+}
+
+Fbo fbo; // tcApp member
 void tcApp::draw() {
-    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+    fbo.begin();
+    drawRect(0, 0, getViewportWidth(), getViewportHeight()); // the Fbo's size
+    fbo.end();
 }
 ```
 '''
-related = ["getViewportSize"]
+related = ["getWindowSize", "getViewportSize"]
 snippet = '''
-void tcApp::draw() {
-    drawRect(0, 0, getViewportWidth(), getViewportHeight());
+// A free function, outside any Node
+void drawBackground() {
+    drawRect(0, 0, getWindowWidth(), getWindowHeight());
 }
 '''
 
