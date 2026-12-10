@@ -168,6 +168,8 @@ void RunMonitor::start(int64_t pid, int port, const std::string& token) {
         data_.profileRevision = profileRevision;
         data_.profileLastRun = data_.profile.samples.value_or(0) > 0;
         memoryHistory_ = MemoryHistory{};
+        lastCpu_.reset();
+        lastThreadCpu_.clear();
     }
     done_ = false;
     verified_ = false;
@@ -300,7 +302,8 @@ void RunMonitor::selectProfileNode(const std::string& id) {
     wake_.notify_all();
 }
 bool RunMonitor::health(double time) {
-    const auto result = call("tc_get_health");
+    // threads: per-thread CPU times (apps before it ignore the argument).
+    const auto result = call("tc_get_health", {{"threads", true}});
     const auto pid = number(result, "pid");
     verified_ = pid && *pid == pid_;
     auto fps = verified_ ? number(result, "fps") : std::nullopt;
@@ -320,8 +323,44 @@ bool RunMonitor::health(double time) {
     appendMemoryHistory(memoryHistory_, time, memory);
     data_.memoryGrowth = monitorGrowthAlert(memoryHistory_, time);
     appendMonitorPoint(data_.fps, time, fps);
-    auto cpu = verified_ ? number(result, "cpuPercent") : std::nullopt;
+    // The app reports its total CPU time; the change since the last poll over the
+    // time between them is the CPU percentage (100 per busy core).
+    std::optional<double> cpu;
+    std::map<uint64_t, double> threadPercent;
+    if (const auto cpuSeconds = verified_ ? number(result, "cpuSeconds") : std::nullopt) {
+        const bool interval = lastCpu_ && time > lastCpu_->time;
+        if (interval && *cpuSeconds >= lastCpu_->seconds)
+            cpu = (*cpuSeconds - lastCpu_->seconds) / (time - lastCpu_->time) * 100;
+        std::map<uint64_t, double> threadSeconds;
+        if (result.contains("threadCpuSeconds") && result["threadCpuSeconds"].is_array()) {
+            for (const auto& thread : result["threadCpuSeconds"]) {
+                if (!thread.is_object() || !thread.contains("id") || !thread["id"].is_number_unsigned()) continue;
+                const auto seconds = number(thread, "cpuSeconds");
+                if (!seconds) continue;
+                const auto id = thread["id"].get<uint64_t>();
+                threadSeconds[id] = *seconds;
+                // A thread first seen in this poll has no interval yet.
+                const auto last = lastThreadCpu_.find(id);
+                if (interval && last != lastThreadCpu_.end() && *seconds >= last->second)
+                    threadPercent[id] = (*seconds - last->second) / (time - lastCpu_->time) * 100;
+            }
+        }
+        lastThreadCpu_ = std::move(threadSeconds);
+        lastCpu_ = CpuReading{time, *cpuSeconds};
+    } else {
+        lastCpu_.reset();
+        lastThreadCpu_.clear();
+    }
     appendMonitorPoint(data_.cpu, time, cpu);
+    for (const auto& [id, percent] : threadPercent) data_.cpuThreads.try_emplace(id);
+    for (auto it = data_.cpuThreads.begin(); it != data_.cpuThreads.end();) {
+        const auto found = threadPercent.find(it->first);
+        appendMonitorPoint(it->second, time, found == threadPercent.end() ? std::nullopt : std::optional<double>(found->second));
+        // A thread gone for the whole visible window drops out.
+        if (std::none_of(it->second.begin(), it->second.end(), [](const MonitorPoint& point) { return point.value.has_value(); }))
+            it = data_.cpuThreads.erase(it);
+        else ++it;
+    }
     if (cpu) data_.cpuSeen = true;
     data_.maxFrameMs = verified_ ? number(result, "maxFrameMs") : std::nullopt;
     data_.queue = verified_ ? number(result, "mainQueuePending") : std::nullopt;

@@ -17,7 +17,7 @@ inline void centeredText(const char* label) {
     ImGui::PopStyleColor();
 }
 inline void centeredState(const char* id) { centeredText(text(id)); }
-inline void segmented(const char* const* labels, int count, int& selected, float scale = .9f) {
+inline void segmented(const char* const* labels, int count, int& selected, float scale = gui2::buttonScale) {
     pushMono(scale, true);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     ImGui::PushID(labels[0]);
@@ -47,7 +47,7 @@ inline void segmented(const char* const* labels, int count, int& selected, float
     ImGui::PopStyleVar();
     ImGui::PopFont();
 }
-inline float segmentedWidth(const char* const* labels, int count, float scale = .9f) {
+inline float segmentedWidth(const char* const* labels, int count, float scale = gui2::buttonScale) {
     pushMono(scale, true);
     float width = 0;
     for (int i = 0; i < count; ++i) {

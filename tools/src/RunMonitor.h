@@ -43,6 +43,8 @@ struct MonitorSnapshot {
     State state = State::Connecting;
     MemoryKind memoryKind = MemoryKind::Unknown;
     MonitorSeries cpu, memory, fps;
+    // CPU % of each thread (OS thread id), drawn faintly under the process total.
+    std::map<uint64_t, MonitorSeries> cpuThreads;
     bool cpuSeen = false;
     std::optional<double> maxFrameMs;
     std::optional<MemoryGrowthAlert> memoryGrowth;
@@ -94,6 +96,9 @@ private:
     AddressSymbolizer symbolizer_;
     MemoryHistory memoryHistory_;
     FpsAverage fpsAverage_;
+    struct CpuReading { double time, seconds; };
+    std::optional<CpuReading> lastCpu_;
+    std::map<uint64_t, double> lastThreadCpu_; // seconds at lastCpu_->time
     int64_t pid_ = 0;
     int port_ = 0;
     std::string token_;
