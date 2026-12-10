@@ -132,7 +132,7 @@ public:
         settings.setSize(64, 64);
         settings.sampleCount = 1;
         secondary = createWindow(settings);
-        if (secondary) secondary->setPosition(32, 32);
+        if (secondary) secondary->setPos(32, 32);
         check("secondary window created", bool(secondary));
         if (secondary) {
             secondary->setApp<SecondaryApp>(&shader);

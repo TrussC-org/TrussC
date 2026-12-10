@@ -110,7 +110,7 @@ void tcApp::draw() {
     clearLights();
     addLight(keyLight);
     addLight(fillLight);
-    setCameraPosition(cam.getPosition());
+    setCameraPos(cam.getPos());
 
     // Left sphere: flat (no normal map)
     setMaterial(matFlat);

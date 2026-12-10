@@ -122,12 +122,12 @@ void shutdownKeepScreenOn() noexcept {
 #endif
 
 IVec2 internal::singleWindowPosition() {
-    logWarning("Platform") << "getWindowPosition() is not supported on Web";
+    logWarning("Platform") << "getWindowPos() is not supported on Web";
     return IVec2(-1, -1);
 }
 
 void internal::setSingleWindowPosition(int x, int y) {
-    logWarning("Platform") << "setWindowPosition() is not supported on Web";
+    logWarning("Platform") << "setWindowPos() is not supported on Web";
     (void)x; (void)y;
 }
 

@@ -255,10 +255,10 @@ public:
         tc_pbr_vs_params_t vsp = {};
         // TrussC Mat4 is row-major; GLSL mat4 is column-major. Transpose the
         // storage before upload so shader can use the conventional `model * v`.
-        Mat4 modelT = getDefaultContext().getMatrix().transposed();
+        Mat4 modelT = ::trussc::internal::getDefaultContext().getMatrix().transposed();
         Mat4 viewProj = wctx.currentTarget->camera.currentProjectionMatrix * wctx.currentTarget->camera.currentViewMatrix;
         Mat4 viewProjT = viewProj.transposed();
-        Mat4 normalMatT = meshNormalMatrix(getDefaultContext().getMatrix()).transposed();
+        Mat4 normalMatT = meshNormalMatrix(::trussc::internal::getDefaultContext().getMatrix()).transposed();
 
         std::memcpy(vsp.model,     modelT.m,     sizeof(vsp.model));
         std::memcpy(vsp.viewProj,  viewProjT.m,  sizeof(vsp.viewProj));
@@ -305,7 +305,7 @@ public:
                 fsp.lightPosType[i][3] = 0.0f;
             } else {
                 // Point and Spot both use position
-                const Vec3& p = L.getPosition();
+                const Vec3& p = L.getPos();
                 fsp.lightPosType[i][0] = p.x;
                 fsp.lightPosType[i][1] = p.y;
                 fsp.lightPosType[i][2] = p.z;
@@ -732,7 +732,7 @@ public:
 
         // Shadow VS uniforms: model + lightViewProj + depth-storage params.
         tc_shadow_shadow_vs_params_t svp = {};
-        Mat4 modelT = getDefaultContext().getMatrix().transposed();
+        Mat4 modelT = ::trussc::internal::getDefaultContext().getMatrix().transposed();
         // sh.viewProj stays in the GL clip convention because the
         // sampling shader's ndc.z frustum check assumes [-1, 1] on every
         // backend (the depth COMPARE never touches ndc.z). Only the matrix

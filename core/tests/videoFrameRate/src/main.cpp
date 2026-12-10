@@ -24,7 +24,7 @@ public:
     }
     void close() override { initialized_ = false; }
     float getDuration() const override { return 2.0f; }
-    float getPosition() const override { return seconds_ / getDuration(); }
+    float getPos() const override { return seconds_ / getDuration(); }
     mutable int frameCalls = 0;
     mutable int rateQueries = 0;
     void update() override {}
@@ -65,7 +65,7 @@ protected:
     void setSpeedImpl(float) override {}
     void setPanImpl(float) override {}
     void setLoopImpl(bool) override {}
-    void setPositionImpl(float pct) override { seconds_ = pct * getDuration(); }
+    void setPosImpl(float pct) override { seconds_ = pct * getDuration(); }
 
 private:
     float seconds_ = 1.0f;
@@ -85,7 +85,7 @@ void exerciseUnknown(FakeVideoPlayer& player) {
     }
     check("unknown frame APIs each check the rate once", player.rateQueries == queriesBefore + 18);
     check("unknown frame operations never enter Impl", player.frameCalls == 0);
-    check("unknown frame operations leave position unchanged", player.getPosition() == 0.5f);
+    check("unknown frame operations leave position unchanged", player.getPos() == 0.5f);
 }
 } // namespace
 
@@ -121,7 +121,7 @@ TC_CORE_TEST_MAIN() {
         player.previousFrame();
         check("previousFrame retreats by one frame", nearlyEqual(player.getCurrentTime(), 12.0f / rate));
         player.firstFrame();
-        check("firstFrame seeks to zero", player.getPosition() == 0.0f);
+        check("firstFrame seeks to zero", player.getPos() == 0.0f);
         check("known frame APIs dispatch to Impl exactly once each", player.frameCalls == 6);
         check("known frame APIs each check the rate once", player.rateQueries == queriesBefore + 6);
         player.close();
@@ -134,10 +134,16 @@ TC_CORE_TEST_MAIN() {
     check("querying unknown rate alone does not warn", unknown.getFrameRate() == 0 && warnings == 0);
     exerciseUnknown(unknown);
     check("all unknown frame APIs share one warning", warnings == 1);
-    unknown.setPosition(0.25f);
+    unknown.setPos(0.25f);
     check("time-based seek and duration work with unknown rate",
-          unknown.getPosition() == 0.25f && unknown.getCurrentTime() == 0.5f
+          unknown.getPos() == 0.25f && unknown.getCurrentTime() == 0.5f
           && unknown.getDuration() == 2.0f);
+    unknown.setCurrentTime(1.5f);
+    check("seconds seek maps to normalized video position", unknown.getPos() == 0.75f);
+    unknown.setPos(-1.0f);
+    check("normalized video seek clamps below zero", unknown.getPos() == 0.0f);
+    unknown.setPos(2.0f);
+    check("normalized video seek clamps above one", unknown.getPos() == 1.0f);
     unknown.close();
     unknown.load({});
     exerciseUnknown(unknown);

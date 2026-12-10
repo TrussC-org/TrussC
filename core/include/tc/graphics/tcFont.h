@@ -62,7 +62,7 @@
 // ---------------------------------------------------------------------------
 // System font paths - use these for cross-platform font loading
 // ---------------------------------------------------------------------------
-// Names are resolved at load time via tc::systemFontPath (CoreText / DirectWrite
+// Names are resolved at load time via trussc::systemFontPath (CoreText / DirectWrite
 // / fontconfig per platform). Web keeps URLs since browsers don't expose system
 // fonts — Font::load handles URL inputs directly via bounded streaming fetch.
 #ifdef __EMSCRIPTEN__
@@ -1356,7 +1356,7 @@ public:
     //   - A URL (Emscripten only, async load)
     //   - A filesystem path
     //   - A system font name (PostScript or family name) — resolved via
-    //     the OS font lookup (as tc::systemFontPath) when the path doesn't
+    //     the OS font lookup (as trussc::systemFontPath) when the path doesn't
     //     exist on disk. Lets users write `font.load("HiraginoSans-W3", 24)`
     //     cross-platform. The name opens the face the OS resolves it to,
     //     including a later face of a font collection (.ttc).
@@ -1712,8 +1712,8 @@ public:
     // Uses alignment set by global setTextAlign()
     // -------------------------------------------------------------------------
     virtual void drawString(const std::string& text, float x, float y) const {
-        Direction h = getDefaultContext().getTextAlignH();
-        Direction v = getDefaultContext().getTextAlignV();
+        Direction h = ::trussc::internal::getDefaultContext().getTextAlignH();
+        Direction v = ::trussc::internal::getDefaultContext().getTextAlignV();
         const std::string wrapped = wrapTextIfEnabled(text);
         if (writingMode_ == WritingMode::VerticalRL) {
             drawStringVerticalInternal(wrapped, x, y, h, v);
@@ -1803,8 +1803,8 @@ public:
     }
 
     Path getStringPath(const std::string& text, float x, float y) const {
-        Direction h = getDefaultContext().getTextAlignH();
-        Direction v = getDefaultContext().getTextAlignV();
+        Direction h = ::trussc::internal::getDefaultContext().getTextAlignH();
+        Direction v = ::trussc::internal::getDefaultContext().getTextAlignV();
         return getStringPath(text, x, y, h, v);
     }
 
@@ -1899,8 +1899,8 @@ public:
     // Convenience overload using current alignment settings.
     void forEachGlyph(const std::string& text, float x, float y,
                       const GlyphVisitor& visitor) const {
-        Direction h = getDefaultContext().getTextAlignH();
-        Direction v = getDefaultContext().getTextAlignV();
+        Direction h = ::trussc::internal::getDefaultContext().getTextAlignH();
+        Direction v = ::trussc::internal::getDefaultContext().getTextAlignV();
         forEachGlyph(text, x, y, h, v, visitor);
     }
 
@@ -2718,6 +2718,7 @@ public:
     }
 
     // Kept for backward compatibility
+    [[deprecated("Use getWidth() instead. Will be removed in v1.0.0")]]
     float stringWidth(const std::string& text) const { return getWidth(text); }
 
     virtual float getHeight(const std::string& text) const {
@@ -2771,7 +2772,7 @@ protected:
     // concentration it wins back at 1:1. So grid fit stands down off 1:1.
     bool gridFitLands() const {
         if (!gridFit_) return false;
-        return std::fabs(getDefaultContext().getScale() * internal::targetPixelScale() - 1.0f) < 0.01f;
+        return std::fabs(::trussc::internal::getDefaultContext().getScale() * internal::targetPixelScale() - 1.0f) < 0.01f;
     }
 
     bool gridFitLands(const Mat4& matrix) const {

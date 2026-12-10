@@ -12,7 +12,7 @@
 //           Linux uses FFmpeg
 //
 // Usage:
-//   tc::VideoPlayer video;
+//   trussc::VideoPlayer video;
 //   video.load("movie.mp4");
 //   video.play();
 //
@@ -429,9 +429,12 @@ public:
         return getDurationPlatform();
     }
 
-    float getPosition() const override {
+    [[deprecated("Use getPos() instead. Will be removed in v1.0.0")]]
+    float getPosition() const override { return getPos(); }
+
+    float getPos() const override {
         if (!initialized_) return 0.0f;
-        return getPositionPlatform();
+        return getPosPlatform();
     }
 
     // =========================================================================
@@ -592,8 +595,8 @@ protected:
         setPausedPlatform(paused);
     }
 
-    void setPositionImpl(float pct) override {
-        setPositionPlatform(pct);
+    void setPosImpl(float pct) override {
+        setPosPlatform(pct);
         // Seeks are async on most backends, so getCurrentTime() right after a
         // seek still returns the OLD position. Remember the target: the
         // poster logic in play() uses it until a live frame supersedes it.
@@ -810,8 +813,8 @@ private:
     bool hasNewFramePlatform() const;
     bool isFinishedPlatform() const;
 
-    float getPositionPlatform() const;
-    void setPositionPlatform(float pct);
+    float getPosPlatform() const;
+    void setPosPlatform(float pct);
     float getDurationPlatform() const;
 
     void setVolumePlatform(float vol);

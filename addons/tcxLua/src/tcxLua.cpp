@@ -611,7 +611,7 @@ void tcx::lua::Bindings::setTypeBindings(const std::shared_ptr<sol::state>& lua)
     easycam_t["getDistance"] = &EasyCam::getDistance;
     easycam_t["setFov"] = &EasyCam::setFov;
     easycam_t["getFov"] = &EasyCam::getFov;
-    easycam_t["getPosition"] = &EasyCam::getPosition;
+    easycam_t["getPos"] = &EasyCam::getPos;
     easycam_t["setAzimuth"] = &EasyCam::setAzimuth;
     easycam_t["getAzimuth"] = &EasyCam::getAzimuth;
     easycam_t["setElevation"] = &EasyCam::setElevation;
@@ -702,7 +702,7 @@ void tcx::lua::Bindings::setTypeBindings(const std::shared_ptr<sol::state>& lua)
     light_t["computeShadowViewProj"] = &Light::computeShadowViewProj;
     light_t["getType"] = &Light::getType;
     light_t["getDirection"] = &Light::getDirection;
-    light_t["getPosition"] = &Light::getPosition;
+    light_t["getPos"] = &Light::getPos;
     light_t["setAmbient"] = sol::overload(
         [](Light& m, const Color& c){ return m.setAmbient(c); },
         [](Light& m, float a, float b, float c){ return m.setAmbient(a,b,c); },

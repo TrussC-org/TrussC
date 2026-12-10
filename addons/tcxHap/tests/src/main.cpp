@@ -1322,7 +1322,7 @@ private:
         if (!player.load(path)) { check("error fixture loads", false); return; }
         player.setFrame(0);
         const auto texture = player.getTexture().getImage();
-        const auto position = player.getPosition();
+        const auto position = player.getPos();
         check("HAP first frame ready", player.isReady());
         int events = 0;
         int errorLogs = 0;
@@ -1340,7 +1340,7 @@ private:
         player.update();
         check("HAP failure reported and logged once", events == 1 && errorLogs == 1 && player.hasError());
         check("HAP error retains frame and position", player.isLoaded() && player.isReady() &&
-              player.getTexture().getImage().id == texture.id && player.getPosition() == position);
+              player.getTexture().getImage().id == texture.id && player.getPos() == position);
         player.close();
         check("HAP close clears error", !player.hasError());
     }

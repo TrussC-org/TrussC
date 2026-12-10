@@ -105,7 +105,7 @@ inline bool loadPcmTrack(MovParser& parser, const MovTrack& track, trussc::Sound
 //   difference is above resyncThreshold (> 0), time is set to the audio
 //   position (hard re-sync).
 //
-// Sound::getPosition() returns positionF (in seconds), written back by the
+// Sound::getCurrentTime() returns positionF (in seconds), written back by the
 // mixer once per audio callback (one device period), without interpolation.
 // At speed 1 it steps by bufferSize / sampleRate: 2048 frames at 48 kHz is
 // 42.7 ms. Using it directly as the video clock makes 60 fps content advance
@@ -386,7 +386,7 @@ public:
             in.duration = duration_;
             in.loop = loop_;
             in.audioMaster = hasAudio_ && speed_ > 0 && audioPlayer_.isPlaying();
-            in.audioTime = in.audioMaster ? audioPlayer_.getPosition() : 0.0;
+            in.audioTime = in.audioMaster ? audioPlayer_.getCurrentTime() : 0.0;
             in.resyncThreshold = getResyncThreshold();
             const PlaybackClockStep step = stepPlaybackClock(in);
             playbackTime_ = step.time;
@@ -425,7 +425,7 @@ public:
         return duration_;
     }
 
-    float getPosition() const override {
+    float getPos() const override {
         if (duration_ <= 0) return 0;
         return playbackTime_ / duration_;
     }
@@ -598,7 +598,7 @@ protected:
         }
     }
 
-    void setPositionImpl(float pct) override {
+    void setPosImpl(float pct) override {
         playbackTime_ = pct * duration_;
         int targetFrame = static_cast<int>(pct * totalFrames_);
         setFrame(targetFrame);
@@ -607,7 +607,7 @@ protected:
             if (playing_ && !paused_ && speed_ > 0) {
                 syncAudioTo(playbackTime_);
             } else {
-                audioPlayer_.setPosition(static_cast<float>(playbackTime_));
+                audioPlayer_.setCurrentTime(static_cast<float>(playbackTime_));
             }
         }
     }
@@ -740,7 +740,7 @@ private:
         if (!audioPlayer_.isPlaying()) {
             audioPlayer_.play();
         }
-        audioPlayer_.setPosition(static_cast<float>(seconds));
+        audioPlayer_.setCurrentTime(static_cast<float>(seconds));
     }
 
     bool loadAudio() try {

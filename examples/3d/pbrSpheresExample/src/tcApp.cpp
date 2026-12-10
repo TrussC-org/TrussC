@@ -87,7 +87,7 @@ void tcApp::draw() {
 
     // IBL only (no direct lights) — test to see pure environment lighting
     clearLights();
-    setCameraPosition(cam.getPosition());
+    setCameraPos(cam.getPos());
 
     // Draw the sphere grid
     const float offset = -0.5f * (GRID - 1) * SPACING;

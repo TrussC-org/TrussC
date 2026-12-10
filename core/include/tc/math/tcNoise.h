@@ -1,6 +1,6 @@
 #pragma once
 
-// tc::noise - Perlin noise functions
+// trussc::noise - Perlin noise functions
 // oF's ofNoise() compatible API
 
 #include "stb/stb_perlin.h"

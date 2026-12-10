@@ -144,7 +144,7 @@ static void cover_graphics_backend() {
 }
 
 static void cover_graphics_camera() {
-    (void)getCameraPosition();
+    (void)getCameraPos();
     (void)getFarClip();
     (void)getNearClip();
 }
@@ -175,8 +175,8 @@ static void cover_graphics_lighting() {
     (void)getEnvironment();
     (void)getNumLights();
     (void)removeLight(af::val<Light>());
-    (void)setCameraPosition(af::val<const Vec3>());
-    (void)setCameraPosition(af::val<float>(), af::val<float>(), af::val<float>());
+    (void)setCameraPos(af::val<const Vec3>());
+    (void)setCameraPos(af::val<float>(), af::val<float>(), af::val<float>());
     (void)setEnvironment(af::val<Environment>());
     (void)setMaterial(af::val<Material>());
     (void)shadowDraw(af::val<const Mesh>());
@@ -811,7 +811,7 @@ static void cover_window_system() {
 #endif
     (void)getMaxUpdateSteps();
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
-    (void)getWindowPosition();
+    (void)getWindowPos();
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_ANDROID)
     (void)grabScreen(af::val<Pixels>());
@@ -836,7 +836,7 @@ static void cover_window_system() {
 #endif
     (void)setWindowDecorated(af::val<bool>());
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
-    (void)setWindowPosition(af::val<int>(), af::val<int>());
+    (void)setWindowPos(af::val<int>(), af::val<int>());
 #endif
     (void)setWindowSize(af::val<int>(), af::val<int>());
     (void)setWindowSizeLogical(af::val<int>(), af::val<int>());
@@ -1509,7 +1509,7 @@ struct Cover_EasyCam : af::Scope<EasyCam> {
         (void)af::val<const EasyCam>().getOrientation();
         (void)af::val<const EasyCam>().getOrtho();
         (void)af::val<const EasyCam>().getPanMouseButton();
-        (void)af::val<const EasyCam>().getPosition();
+        (void)af::val<const EasyCam>().getPos();
         (void)af::val<const EasyCam>().getTarget();
         (void)af::val<const EasyCam>().getUpAxis();
         (void)af::val<const EasyCam>().isMouseInputEnabled();
@@ -1759,7 +1759,6 @@ struct Cover_Font : af::Scope<Font> {
         (void)af::val<Font>().setTcyDigits(af::val<int>(), af::val<TcyMode>(), af::val<TcyMode>());
         (void)af::val<Font>().setTcyLatin(af::val<TcyMode>());
         (void)af::val<Font>().setWritingMode(af::val<WritingMode>());
-        (void)af::val<const Font>().stringWidth(af::val<const std::string>());
     }
 };
 
@@ -2184,7 +2183,7 @@ struct Cover_Light : af::Scope<Light> {
         (void)af::val<const Light>().getLensShiftX();
         (void)af::val<const Light>().getLensShiftY();
         (void)af::val<const Light>().getLinearAttenuation();
-        (void)af::val<const Light>().getPosition();
+        (void)af::val<const Light>().getPos();
         (void)af::val<const Light>().getProjectionTexture();
         (void)af::val<const Light>().getProjectorAspect();
         (void)af::val<const Light>().getQuadraticAttenuation();
@@ -3952,10 +3951,11 @@ struct Cover_Sound : af::Scope<Sound> {
         (void)af::val<Sound>().clearChannelMap();
         (void)af::val<const Sound>().getChannelGains();
         (void)af::val<const Sound>().getChannelMap();
+        (void)af::val<const Sound>().getCurrentTime();
         (void)af::val<const Sound>().getDuration();
         (void)af::val<const Sound>().getMixMode();
         (void)af::val<const Sound>().getPan();
-        (void)af::val<const Sound>().getPosition();
+        (void)af::val<const Sound>().getPos();
         (void)af::val<const Sound>().getSpeed();
         (void)af::val<const Sound>().getVolume();
         (void)af::val<const Sound>().isLoaded();
@@ -3976,10 +3976,11 @@ struct Cover_Sound : af::Scope<Sound> {
         (void)af::val<Sound>().setChannelGains(af::val<const std::vector<float>>());
         (void)af::val<Sound>().setChannelMap(af::val<const std::vector<int>>());
         (void)af::val<Sound>().setChannelMap(af::val<std::vector<std::vector<int>>>());
+        (void)af::val<Sound>().setCurrentTime(af::val<float>());
         (void)af::val<Sound>().setLoop(af::val<bool>());
         (void)af::val<Sound>().setMixMode(af::val<MixMode>());
         (void)af::val<Sound>().setPan(af::val<float>());
-        (void)af::val<Sound>().setPosition(af::val<float>());
+        (void)af::val<Sound>().setPos(af::val<float>());
         (void)af::val<Sound>().setSpeed(af::val<float>());
         (void)af::val<Sound>().setVolume(af::val<float>());
         (void)af::val<Sound>().stop();
@@ -5067,7 +5068,7 @@ struct Cover_VideoPlayer : af::Scope<VideoPlayer> {
         (void)af::val<VideoPlayer>().getPixelsY();
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_WEB)
-        (void)af::val<const VideoPlayer>().getPosition();
+        (void)af::val<const VideoPlayer>().getPos();
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_WEB)
         (void)af::val<const VideoPlayer>().getResyncThreshold();
@@ -5203,7 +5204,7 @@ struct Cover_VideoPlayer : af::Scope<VideoPlayer> {
         (void)af::val<VideoPlayer>().setPaused(af::val<bool>());
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_WEB)
-        (void)af::val<VideoPlayer>().setPosition(af::val<float>());
+        (void)af::val<VideoPlayer>().setPos(af::val<float>());
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_WEB)
         (void)af::val<VideoPlayer>().setResyncThreshold(af::val<float>());
@@ -5260,7 +5261,7 @@ struct Cover_VideoPlayerBase : af::Scope<VideoPlayerBase> {
         (void)af::val<const VideoPlayerBase>().getMinFilter();
         (void)af::val<const VideoPlayerBase>().getPan();
         (void)af::val<const VideoPlayerBase>().getPixels();
-        (void)af::val<const VideoPlayerBase>().getPosition();
+        (void)af::val<const VideoPlayerBase>().getPos();
         (void)af::val<const VideoPlayerBase>().getResyncThreshold();
         (void)af::val<const VideoPlayerBase>().getSpeed();
         (void)af::val<VideoPlayerBase>().getTexture();
@@ -5295,7 +5296,7 @@ struct Cover_VideoPlayerBase : af::Scope<VideoPlayerBase> {
         (void)af::val<VideoPlayerBase>().setMinFilter(af::val<TextureFilter>());
         (void)af::val<VideoPlayerBase>().setPan(af::val<float>());
         (void)af::val<VideoPlayerBase>().setPaused(af::val<bool>());
-        (void)af::val<VideoPlayerBase>().setPosition(af::val<float>());
+        (void)af::val<VideoPlayerBase>().setPos(af::val<float>());
         (void)af::val<VideoPlayerBase>().setResyncThreshold(af::val<float>());
         (void)af::val<VideoPlayerBase>().setSpeed(af::val<float>());
         (void)af::val<VideoPlayerBase>().setVolume(af::val<float>());
@@ -5393,7 +5394,7 @@ struct Cover_Window : af::Scope<Window> {
         (void)af::val<const Window>().getFps();
         (void)af::val<const Window>().getHeight();
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
-        (void)af::val<const Window>().getPosition();
+        (void)af::val<const Window>().getPos();
 #endif
         (void)af::val<const Window>().getTargetFps();
         (void)af::val<const Window>().getTitle();
@@ -5416,7 +5417,7 @@ struct Cover_Window : af::Scope<Window> {
         (void)af::val<Window>().setImePresentation(af::val<ImePresentation>());
         (void)af::val<Window>().setIndependentFps(af::val<float>(), af::val<float>());
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
-        (void)af::val<Window>().setPosition(af::val<int>(), af::val<int>());
+        (void)af::val<Window>().setPos(af::val<int>(), af::val<int>());
 #endif
         (void)af::val<Window>().setQuitOnClose(af::val<bool>());
         (void)af::val<Window>().setSize(af::val<int>(), af::val<int>());

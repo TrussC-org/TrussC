@@ -40,7 +40,7 @@ void tcApp::draw() {
     clearLights();
     addLight(keyLight);
     addLight(fillLight);
-    setCameraPosition(cam.getPosition());
+    setCameraPos(cam.getPos());
 
     if (model.isLoaded()) {
         pushMatrix();

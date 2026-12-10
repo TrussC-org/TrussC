@@ -1,6 +1,6 @@
 #pragma once
 
-// tc::EasyCam - oF-compatible 3D camera
+// trussc::EasyCam - oF-compatible 3D camera
 // Interactive camera with mouse-controlled rotation, zoom, and pan
 // Supports configurable up axis (Y-up default, Z-up for scientific/VQF coords)
 
@@ -522,9 +522,11 @@ public:
     // ---------------------------------------------------------------------------
 
     // Get camera position
-    Vec3 getPosition() const {
+    Vec3 getPos() const {
         return eyePosition();
     }
+
+    [[deprecated("Use getPos() instead. Will be removed in v1.0.0")]] Vec3 getPosition() const { return getPos(); }
 
     // Direct access to the camera orientation quaternion.
     Quaternion getOrientation() const { return orientation_; }

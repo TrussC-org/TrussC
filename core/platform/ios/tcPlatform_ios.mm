@@ -99,12 +99,12 @@ float getDisplayScaleFactor() {
 }
 
 IVec2 internal::singleWindowPosition() {
-    logWarning("Platform") << "getWindowPosition() is not supported on iOS";
+    logWarning("Platform") << "getWindowPos() is not supported on iOS";
     return IVec2(-1, -1);
 }
 
 void internal::setSingleWindowPosition(int x, int y) {
-    logWarning("Platform") << "setWindowPosition() is not supported on iOS";
+    logWarning("Platform") << "setWindowPos() is not supported on iOS";
     (void)x; (void)y;
 }
 

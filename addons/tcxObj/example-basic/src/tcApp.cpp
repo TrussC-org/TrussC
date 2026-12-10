@@ -54,7 +54,7 @@ void tcApp::draw() {
     cam_.begin();
     clearLights();
     addLight(light_);
-    setCameraPosition(cam_.getPosition());
+    setCameraPos(cam_.getPos());
 
     if (hasModel_ && !loader_.getGroups().empty()) {
         for (auto& group : loader_.getGroups()) {
