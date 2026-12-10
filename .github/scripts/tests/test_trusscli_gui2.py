@@ -57,6 +57,7 @@ struct PreferencesFixture {
     int zoomIndex = 2;
     static constexpr float zoomSteps[6] = {.8f, .9f, 1.f, 1.1f, 1.25f, 1.5f};
     float uiZoom() const { return zoomSteps[zoomIndex]; }
+    float frameZoom() const { return uiZoom(); }
     bool profilerSplit = false;
     struct {
         bool showFramework = false;

@@ -32,7 +32,7 @@ inline ImVec4 mixInk(ImVec4 surface, ImVec4 ink, float amount) {
         surface.z + (ink.z - surface.z) * amount, 1};
 }
 namespace draftSpacing {
-inline constexpr float outer = 16, cardGap = 12, padding = 16, contentGap = 8;
+inline constexpr float outer = 8, cardGap = 12, padding = 16, contentGap = 8;
 }
 inline constexpr float actionRounding = 6.f;
 inline ImFont* draftSans = nullptr;
@@ -47,7 +47,7 @@ inline Theme draftingTheme(bool paper, bool cyanotype) {
     s.sectionGap = draftSpacing::cardGap;
     s.itemSpacing = {draftSpacing::cardGap, 10};
     s.childBorder = s.frameBorder = s.popupBorder = 1;
-    s.headerScale = .88f;
+    s.headerScale = .95f;
     s.captionScale = .82f;
     s.monoScale = .97f;
     s.suffixScale = .80f;
@@ -109,6 +109,8 @@ inline Theme& mutableTheme() {
     return selected;
 }
 inline const Theme& theme() { return mutableTheme(); }
+// Buttons and controls read at body size: smaller labels than the text around them look off.
+inline constexpr float buttonScale = 1.f;
 inline void pushMono(float scale, bool control = false) {
     ImGui::PushFont(control ? draftControl : draftMono,
         ImGui::GetStyle().FontSizeBase * scale * theme().shape.monoScale);

@@ -125,7 +125,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         }
     }
     // Right-aligned outlined pill, sized like the profiler's Reset.
-    pushMono(.9f, true);
+    pushMono(gui2::buttonScale, true);
     const float fitWidth = ImGui::CalcTextSize(text("structure.fit")).x + ImGui::GetStyle().FramePadding.x * 2 + 2;
     ImGui::PopFont();
     ImGui::SameLine((std::max)(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x - fitWidth));
