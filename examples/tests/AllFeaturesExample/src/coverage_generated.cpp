@@ -2975,6 +2975,7 @@ struct Cover_Profile : af::Scope<Profile> {
         (void)af::val<Profile>().classes;
         (void)af::val<Profile>().dropped;
         (void)af::val<Profile>().edges;
+        (void)af::val<Profile>().frames;
         (void)af::val<Profile>().functions;
         (void)af::val<Profile>().nodes;
         (void)af::val<Profile>().running;

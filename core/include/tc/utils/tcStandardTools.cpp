@@ -100,7 +100,7 @@ Json internal::profileToJson(const Profile& p, bool supported, int top) {
         threads.push_back({{"id", std::to_string(t.id)}, {"name", name}, {"entry", json::parse(json(t.entry).dump(-1, ' ', false, json::error_handler_t::replace))}, {"samples", t.samples}, {"main", t.main}, {"cpuSeconds", t.cpuSeconds}, {"alive", t.alive}});
     }
     return json{{"threads", threads}, {"status", "ok"}, {"schemaVersion", 1}, {"supported", supported}, {"running", p.running},
-        {"seconds", p.seconds}, {"sampleHz", p.sampleHz}, {"samples", p.samples}, {"dropped", p.dropped},
+        {"frames", p.frames}, {"seconds", p.seconds}, {"sampleHz", p.sampleHz}, {"samples", p.samples}, {"dropped", p.dropped},
         {"truncated", p.truncated}, {"unattributed", p.unattributed}, {"functions", functions}, {"edges", edges}, {"nodes", nodes}, {"classes", classes}};
 }
 

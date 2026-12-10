@@ -205,7 +205,7 @@ void measurementStats() {
     expireProfileSamples(samples, stacks, 0.5);
     check(samples.size() == 1 && stacks.entries.size() == 1 && samples.front().stack->frames.empty(),
         "sample bytes exclude expired samples and freed frame entries");
-    ProfileStats stats{7, 123, 40, 1000, 2000, 10};
+    ProfileStats stats{7, 123, 40, 1000, 2000, 10, 0, {}};
     stats = {};
     check(stats.suspends == 0 && stats.totalSuspendNs == 0 && stats.maxSuspendNs == 0 &&
         stats.retainedSampleBytes == 0 && stats.symbolBytes == 0 && stats.retainedSamples == 0,
@@ -1958,6 +1958,27 @@ void swapchainBeginCapture() {
     clearProfileIdle();
     shutdownRuntime(); endFrameworkLifetime();
 }
+void frameCounts() {
+    auto* previous = currentWindowCtx();
+    auto& ctx = nonWindowContext();
+    currentWindowCtx() = &ctx;
+    check(startProfiling(500, 2), "frame count session starts");
+    const auto other = registerProfileThread(987654, 1, "frame-count-fixture");
+    for (int i = 0; i < 40; ++i) {
+        runMainUpdate();
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    stopProfiling();
+    const auto full = getProfile();
+    const auto trailing = getProfile(full.seconds / 2);
+    check(full.frames >= 39 && full.frames <= 40, "known update frame count retained");
+    check(trailing.frames >= 16 && trailing.frames <= 24, "trailing half-window contains about half the frames");
+    check(getProfile(0, other).frames == full.frames, "frame count is independent of selected thread");
+    check(profileToJson(full, true, 100)["frames"] == full.frames, "MCP serializes frame count");
+    resetProfiling();
+    check(getProfile().frames == 0, "reset clears frame starts");
+    currentWindowCtx() = previous;
+}
 struct HeadlessIdleApp : App {};
 void headlessIdleCapture() {
     beginRuntimeRun(); beginFrameworkLifetime();
@@ -2002,6 +2023,16 @@ void headlessIdleCapture() {
         check(profileAmbientSlot.load() == nullptr, "next headless host entry clears Idle");
         afterHostTurn();
     }
+    check(startProfiling(500, 2), "headless catch-up frame session starts");
+    const bool wasRunning = headless::running;
+    headless::running = true;
+    HeadlessUpdateState updateState;
+    const auto updatesBefore = context.updateCount;
+    runHeadlessUpdatePass(*app, context, updateState, 0.035, 0.01);
+    stopProfiling();
+    check(context.updateCount >= updatesBefore + 3 && getProfile().frames == 1,
+          "multiple headless catch-up updates count as one loop frame");
+    headless::running = wasRunning;
     clearProfileIdle();
     shutdownRuntime();
     currentWindowCtx() = previousContext;
@@ -4009,6 +4040,7 @@ TC_CORE_TEST_MAIN() {
     aggregation();
 #if TC_TEST_LINUX_PROFILER || TC_TEST_MACH_PROFILER || TC_TEST_WIN_PROFILER
     eventCapture();
+    frameCounts();
     headlessIdleCapture();
     swapchainBeginCapture();
 #if !TC_TEST_WIN_PROFILER

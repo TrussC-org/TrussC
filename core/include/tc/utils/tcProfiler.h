@@ -44,6 +44,7 @@ struct TC_LUA_SKIP ProfileThread {
 struct TC_LUA_SKIP Profile {
     bool running = false;
     double seconds = 0, sampleHz = 1000;
+    uint64_t frames = 0; // App frame starts in the request window, independent of thread selection.
     uint64_t samples = 0, dropped = 0, truncated = 0;
     uint64_t unattributed = 0; // Accepted samples with no active scope.
     std::vector<ProfileThread> threads; // Main first, then ID; counts and CPU time use the request window.

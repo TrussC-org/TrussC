@@ -235,6 +235,10 @@ struct WindowContext {
     // Independent callbacks retain that key separately from public update counts.
     uint64_t resourceTickCount = 0;
     double tickDuration = 0.0;
+#if TC_PROFILER
+    bool profileFrameRecorded = false;
+    bool profileFrameBatch = false;
+#endif
     bool tickActive = false;
     bool suspended = false;
     bool lifecycleSuspended = false;

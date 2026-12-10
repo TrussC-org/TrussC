@@ -840,6 +840,7 @@ struct ProfilerState {
     std::mutex mutex;
     std::condition_variable wake;
     std::thread worker;
+    std::deque<double> frameStarts; // Main-thread writes under the store lock.
     ProfileThreadData mainThread;
     std::map<uint64_t, ProfileThreadData> threads;
     internal::ProfileStacks stacks; // Same mutex and lifetime as retained samples.
@@ -863,6 +864,7 @@ struct ProfilerState {
     mutable WinProfileSymbolizer dbghelp;
 #endif
     void expireSamples(double cutoff) {
+        while (!frameStarts.empty() && frameStarts.front() < cutoff) frameStarts.pop_front();
         expireThreadSamples(mainThread, stacks, cutoff);
         for (auto& [id, row] : threads) expireThreadSamples(row, stacks, cutoff);
     }
@@ -1996,7 +1998,7 @@ constexpr auto machDiscoveryInterval = std::chrono::milliseconds(10);
 void runProfileSampler(ProfilerState& state, const char*& stage) {
 #if TC_MACH_PROFILER
     // It holds other threads suspended, so descheduling here stretches their pauses (seen up to 4.4 ms).
-    if (const int error = pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0))
+    if (pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0) != 0)
         warnProfileSampler("macOS sampler QoS request failed; sampling continues");
 #endif
     setCurrentThreadName("tc-profiler");
@@ -2714,6 +2716,7 @@ void resetProfiling() {
         thread.statCounters->performed.store(0, std::memory_order_relaxed);
     }
 #endif
+    state.frameStarts.clear();
     state.mainThread.samples.clear();
     state.mainThread.acceptedTimes.clear();
     state.mainThread.cpu.clear();
@@ -2742,6 +2745,18 @@ std::deque<std::pair<double, double>> internal::profileCpuPointsForTest(uint64_t
     std::lock_guard lock(state.mutex);
     return (!thread || thread == state.mainThread.id ? state.mainThread : state.threads.at(thread)).cpu;
 }
+void internal::recordProfileFrame(Clock::time_point start) {
+    if (!profileRetaining.load(std::memory_order_relaxed)) return;
+    auto& state = profiler();
+    if (!state.running.load(std::memory_order_relaxed)) return;
+    std::lock_guard lock(state.mutex);
+    if (start == Clock::time_point{}) start = Clock::now();
+    const double time = std::chrono::duration<double>(start.time_since_epoch()).count();
+    if (time < state.started) return;
+    while (!state.frameStarts.empty() && state.frameStarts.front() < time - state.window)
+        state.frameStarts.pop_front();
+    state.frameStarts.push_back(time);
+}
 Profile getProfile(double seconds, uint64_t thread) { return internal::aggregateProfile(internal::snapshotProfile(seconds, thread)); }
 internal::ProfileReadSnapshot internal::snapshotProfile(double seconds, uint64_t thread) {
     auto& state = profiler();
@@ -2759,6 +2774,8 @@ internal::ProfileReadSnapshot internal::snapshotProfile(double seconds, uint64_t
         const auto& selected = main ? state.mainThread : state.threads.at(thread);
         snapshot = internal::countProfileSamples(selected.samples, state.symbols, begin, end);
         snapshot.main = main;
+        const auto firstFrame = std::lower_bound(state.frameStarts.begin(), state.frameStarts.end(), begin);
+        snapshot.profile.frames = static_cast<uint64_t>(std::upper_bound(firstFrame, state.frameStarts.end(), end) - firstFrame);
         std::unordered_map<size_t, size_t> entryIndices;
         auto addRow = [&](const ProfileThreadData& row, bool isMain) {
             if (!row.id) return;

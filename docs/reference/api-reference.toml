@@ -78404,3 +78404,9 @@ void tcApp::draw() {
     drawRect(0, 0, getViewportWidth(), getViewportHeight());
 }
 '''
+
+["Profile::frames"]
+category = "utility"
+description.en = "App frame starts in the request window, including trailing sub-windows; identical for every selected thread. Milliseconds per frame = seconds * 1000 / frames when frames > 0."
+description.ja = "末尾の部分期間も含むリクエスト期間内に開始したアプリフレーム数です。選択スレッドによらず同じです。frames > 0 の場合、1 フレームのミリ秒数は seconds * 1000 / frames です。"
+description.ko = "후행 부분 구간을 포함한 요청 구간 내 앱 프레임 시작 수입니다. 선택한 스레드와 무관합니다. frames > 0이면 프레임당 밀리초는 seconds * 1000 / frames입니다."

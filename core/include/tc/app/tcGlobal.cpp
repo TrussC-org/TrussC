@@ -24,6 +24,7 @@
 
 #include <TrussC.h>
 #include "tc/utils/tcThreadName.h"
+#include "tc/utils/internal/tcProfilerInternal.h"
 #include "impl/tcImageDecode.h"
 #include "tc/gpu/detail/tcTextureUploadStaging.h"
 #include "internal/tcBuildOutputCapture.h"
@@ -1771,6 +1772,12 @@ void runMainUpdate(double fixedDelta,
     const bool previousCallback = wctx.inCallbackClock;
     const bool previousFixed = wctx.fixedStepUpdate;
     const auto previousTime = wctx.updateTime;
+#if TC_PROFILER
+    if ((!wctx.tickActive && !wctx.profileFrameBatch) || !wctx.profileFrameRecorded) {
+        recordProfileFrame(wctx.tickActive ? wctx.tickTime : std::chrono::steady_clock::time_point{});
+        wctx.profileFrameRecorded = true;
+    }
+#endif
     beginMainUpdateCall(fixedDelta, stepTime);
     wctx.inUpdate = true;
     wctx.inCallbackClock = false;
@@ -1969,6 +1976,9 @@ bool runWindowTick(std::chrono::steady_clock::time_point now, double sourceDurat
     auto& ctx = currentWindowContext();
     if (ctx.tickActive) return false; // modal/native callback reentry
     ctx.tickActive = true;
+#if TC_PROFILER
+    ctx.profileFrameRecorded = false;
+#endif
     struct RestoreTick { WindowContext& ctx; ~RestoreTick() { ctx.tickActive = false; ctx.clearFrameDrawable(); } } restore{ctx};
     ctx.tickTime = now;
     ctx.tickDuration = sourceDuration;
@@ -2060,6 +2070,12 @@ bool runWindowTick(std::chrono::steady_clock::time_point now, double sourceDurat
     if (ctx.loop.redrawCount > 0) --ctx.loop.redrawCount;
     bool admitted = false;
     {
+#if TC_PROFILER
+        if (!ctx.profileFrameRecorded) {
+            recordProfileFrame(ctx.tickTime);
+            ctx.profileFrameRecorded = true;
+        }
+#endif
         EntryStackGuard guard(AppEntry::Draw);
         if (!presentation) {
             refreshWindowDrawingSize();
