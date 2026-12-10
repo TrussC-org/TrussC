@@ -1,5 +1,22 @@
 # Migrating to v0.9.0
 
+## App packaging: dist → pack
+
+`trusscli dist` is now `trusscli pack`; rename `dist.json` to `pack.json`. Output now goes to `pack/`: `dist/` is no longer written; delete it yourself when you no longer need it.
+
+```sh
+mv dist.json pack.json
+trusscli pack --release
+```
+
+Until v1.0.0, `dist` remains a deprecated alias and `dist.json` is read with a warning when `pack.json` is absent. When both files exist, `pack.json` takes precedence and a warning asks you to delete or merge `dist.json`. `--init` never overwrites either file; with only `dist.json`, rename it first:
+
+```sh
+mv dist.json pack.json
+trusscli pack --release
+```
+
+
 For apps and addons migrating from v0.8, read [Part 1: From v0.8 to v0.9](#from-v08-to-v09). From v0.7.7, apply [Part 2: From v0.7.7 to v0.8](#from-v077-to-v08) first, then Part 1.
 
 After updating, delete your build folders or do a clean build.

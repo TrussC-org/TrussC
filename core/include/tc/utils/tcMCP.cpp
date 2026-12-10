@@ -16,6 +16,7 @@
 // =============================================================================
 
 #include <TrussC.h>
+#include "tc/utils/tcThreadName.h"
 #include <deque>
 #include <mutex>
 #include <thread>
@@ -685,9 +686,15 @@ class McpSocketServer final : public httplib::Server {
             pollfd readable{sock, POLLIN, 0};
             const int ready = poll(&readable, 1, static_cast<int>(remainingTime / 1000));
 #endif
+#ifndef _WIN32
+            if (ready < 0 && errno == EINTR) continue; // Recompute remaining deadline.
+#endif
             if (ready <= 0) break;
             const int count = static_cast<int>((std::min)(sizeof(buffer), remainingBytes));
             const auto received = recv(sock, buffer, count, 0);
+#ifndef _WIN32
+            if (received < 0 && errno == EINTR) continue;
+#endif
             if (received <= 0) break;
             remainingBytes -= static_cast<size_t>(received);
         }
@@ -752,6 +759,8 @@ public:
         try {
             credit = std::make_shared<Credit>();
             return pool_.enqueue([fn = std::move(fn), credit] {
+                thread_local const bool named = [] { trussc::setCurrentThreadName("mcp-worker"); return true; }();
+                (void)named;
                 fn();
             });
         } catch (...) {
@@ -1079,6 +1088,7 @@ void startHttpServerImpl(int port, const std::string& host,
     internal::getHttpPort().store(actualPort);
     httpListenerConfig() = {port, host, opener};
     internal::getHttpThread() = std::make_unique<std::thread>([]() {
+        trussc::setCurrentThreadName("mcp-http");
         internal::getHttpServer()->listen_after_bind();
     });
     svr->wait_until_ready();

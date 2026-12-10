@@ -204,7 +204,8 @@ class BuildOutputTests(unittest.TestCase):
                             for call in self.calls()[count:]))
         for flag, value in (("--debug", "Debug"), ("--relwithdebinfo", "RelWithDebInfo")):
             self.cli("build", flag)
-            self.assertEqual(self.presets()["vendor"]["trussc"]["buildType"], value)
+            # RelWithDebInfo is the default, so remembering it removes the key.
+            self.assertEqual(self.presets()["vendor"]["trussc"].get("buildType", "RelWithDebInfo"), value)
             self.assertIn("Config: " + value + ", opengl", self.cli("build").stdout)
         self.cli("run", "--release")
         self.assertEqual(self.presets()["vendor"]["trussc"]["buildType"], "Release")
@@ -239,7 +240,7 @@ class BuildOutputTests(unittest.TestCase):
         before = (self.project / "CMakePresets.json").read_bytes()
         for args, value in (((), "RelWithDebInfo"), (("--release",), "Release")):
             # Packaging can fail on the missing fixture executable after build.
-            self.cli("dist", *args)
+            self.cli("pack", *args)
             self.assertIn("--config " + value, self.calls()[-1])
             self.assertEqual((self.project / "CMakePresets.json").read_bytes(), before)
 

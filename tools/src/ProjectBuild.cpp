@@ -1,4 +1,5 @@
 #include "ProjectOps.h"
+#include "PresetRoot.h"
 #include "BuildSetup.h"
 #include "BuildPreferences.h"
 #include "BuildOutputFilter.h"
@@ -19,15 +20,6 @@ namespace fs = std::filesystem;
 namespace projectOps {
 // Shared parser implemented in ProjectOps.cpp.
 vector<string> readProjectAddons(const string& projectPath);
-#ifdef __APPLE__
-static constexpr const char* kNativePreset = "macos";
-#elif defined(_WIN32)
-static constexpr const char* kNativePreset = "windows";
-#elif defined(__linux__)
-static constexpr const char* kNativePreset = "linux";
-#else
-static constexpr const char* kNativePreset = nullptr;
-#endif
 
 string findCMake() {
 #ifdef __APPLE__
@@ -41,6 +33,25 @@ string findCMake() {
     }
 #endif
     return "cmake";
+}
+
+// cmake.exe ships inside the Visual Studio install
+// (Common7\IDE\CommonExtensions\Microsoft\CMake), not on the system PATH, so a
+// trusscli or GUI started outside a developer prompt cannot spawn `cmake`.
+// SearchPath instead of `where`: a GUI-subsystem caller must not spawn a shell.
+void ensureCMakeOnPath() {
+#ifdef _WIN32
+    char found[MAX_PATH];
+    if (SearchPathA(nullptr, "cmake.exe", nullptr, MAX_PATH, found, nullptr)) return;
+    for (const auto& vs : VsDetector::detectInstalledVersions()) {
+        if (vs.cmakePath.empty() || !fs::exists(vs.cmakePath)) continue;
+        const string binDir = fs::path(vs.cmakePath).parent_path().string();
+        const char* current = getenv("PATH");
+        const string path = binDir + ";" + (current ? current : "");
+        _putenv_s("PATH", path.c_str());
+        return;
+    }
+#endif
 }
 
 // Re-pin the Visual Studio toolchain in CMakePresets.json after Visual Studio
@@ -136,29 +147,8 @@ private:
     function<void(const string&)> callback_;
 };
 
-// Resolve the concrete preset core without changing project metadata.
-static string presetAddonRoot(const string& projectPath, const string& targetPreset,
-                              string root, const Json& data) {
-    if (root.empty() && data.is_object() && data.contains("configurePresets")) {
-        for (const auto& preset : data["configurePresets"]) {
-            if (preset.value("name", "") != targetPreset || !preset.contains("cacheVariables")) continue;
-            auto core = preset["cacheVariables"].value("TRUSSC_DIR", Json());
-            if (core.is_object()) core = core.value("value", Json());
-            if (!core.is_string()) continue;
-            string path = core.get<string>();
-            const string macro = "${sourceDir}";
-            if (path.compare(0, macro.size(), macro) == 0) path.replace(0, macro.size(), fs::absolute(projectPath).generic_string());
-            if (path.find('$') != string::npos) continue;
-            fs::path corePath(path);
-            if (corePath.is_relative()) corePath = fs::path(projectPath) / corePath;
-            root = fs::absolute(corePath).lexically_normal().parent_path().string();
-        }
-    }
-    return root;
-}
-
 static int executeBuild(const BuildInput& input, Result& result, const LogCallback& log,
-                        ostream& out, ostream& err) {
+                        ostream& out, ostream& err, AdviceInput& advice) {
     ProcessOptions processOptions;
     processOptions.cancel = input.cancel;
     processOptions.hideConsole = true; // These children are CMake console tools.
@@ -192,6 +182,15 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
              << "Use 'trusscli build -p <path>' or run from inside a project.\n";
         return 1;
     }
+
+    if (targetPreset == "web" || targetPreset == "android" || targetPreset == "ios")
+        ensureTargetEnvironment(input.cancel);
+#ifndef __APPLE__
+    if (targetPreset == "ios") {
+        err << "Error: iOS builds require macOS.\n";
+        return 1;
+    }
+#endif
 
     // Reject absent targets before any update can rewrite an existing project.
     string cmakeListsPath = projectPath + "/CMakeLists.txt";
@@ -326,6 +325,7 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
     const auto presetData = Json::parse(trusscVersion::readBounded(presetsFile, 16 * 1024 * 1024), nullptr, false);
     string addonRoot = selectedRoot;
     addonRoot = presetAddonRoot(projectPath, targetPreset, addonRoot, presetData);
+    advice.frameworkRoot = selectedRoot.empty() ? addonRoot : selectedRoot;
     // Legacy projects leave lookup to CMake, including its preset's core.
     bool resolveAddons = !selectedRoot.empty();
     Json addonVendor = Json::object();
@@ -340,11 +340,7 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
             effectiveType = trusscliBuild::rememberedNativeBuildType(addonVendor);
         }
         if (rememberType && !buildType.empty() && !dryRun && presetData.is_object()) {
-            auto updated = presetData;
-            if (!updated["vendor"].is_object()) updated["vendor"] = Json::object();
-            if (!updated["vendor"]["trussc"].is_object()) updated["vendor"]["trussc"] = Json::object();
-            updated["vendor"]["trussc"]["buildType"] = buildType;
-            writeGeneratedFile(presetsFile, updated.dump(2));
+            trusscliBuild::storeNativeBuildType(projectPath, buildType);
         }
     } else if (targetPreset == "web") {
         effectiveType = "MinSizeRel";
@@ -533,13 +529,27 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
     };
     BuildOutputFilter::Options filterOptions;
     filterOptions.verbose = verbose;
+    filterOptions.progress = input.progress;
     filterOptions.project = projectName;
     filterOptions.logDisplayPath = haveLog ? logDisplay : "";
     auto runFiltered = [&](const vector<string>& argv, BuildOutputFilter::Phase phase) {
+        // Only configure/build failures can justify update advice.
+        advice.projectPath = projectPath;
+        advice.buildDir = ProjectGenerator::buildDirForPreset(targetPreset);
         filterOptions.phase = phase;
+        if (input.phase) input.phase(phase == BuildOutputFilter::Phase::Build ?
+            OperationPhase::Building : OperationPhase::Configuring);
         if (phase == BuildOutputFilter::Phase::Build) {
             // Written by the configure above (or an earlier one)
             filterOptions.totalFiles = countCompileCommands((buildFolder / "compile_commands.json").string());
+        }
+        if (phase == BuildOutputFilter::Phase::Build && selectedRoot.empty()) {
+            const auto core = readCMakeCacheValue((buildFolder / "CMakeCache.txt").string(), "TRUSSC_DIR");
+            if (!core.empty()) {
+                fs::path corePath(core);
+                if (corePath.is_relative()) corePath = buildFolder / corePath;
+                advice.frameworkRoot = corePath.lexically_normal().parent_path();
+            }
         }
         BuildOutputFilter filter(out, haveLog ? &logFile : nullptr, filterOptions);
         filter.begin();
@@ -547,6 +557,9 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
         result.stopped |= child.stopped;
         const int code = child.exitCode;
         filter.end(code, elapsedSeconds());
+        advice.failure = filter.failure();
+        if (phase == BuildOutputFilter::Phase::Configure)
+            advice.failure.stage = BuildOutputFilter::FailureStage::Configure;
         return code;
     };
 
@@ -559,6 +572,7 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
     ifstream(buildFolder / ".tc_hot_reload_state") >> hotReloadState;
 #endif
 
+    if (input.finished) input.finished();
     if (rc != 0) {
         // The short summary already says Failed; --verbose keeps the old line.
         if (verbose) err << "Build failed (exit code " << rc << ").\n";
@@ -600,15 +614,48 @@ Result build(const BuildInput& input, const LogCallback& callback) {
     CallbackBuffer output([&](const string& text) { log(text, MessageKind::Output); });
     CallbackBuffer errors([&](const string& text) { log(text, MessageKind::ErrorOutput); });
     ostream out(&output), err(&errors);
+    AdviceInput advice;
     try {
-        result.exitCode = executeBuild(input, result, log, out, err);
+        result.exitCode = executeBuild(input, result, log, out, err, advice);
         result.stopped |= input.cancel && input.cancel->stopRequested();
         result.success = result.exitCode == 0 && !result.stopped;
-        if (result.success) result.failureReason.clear();
+        if (result.success) {
+            result.failureReason.clear();
+            if (input.targetPreset == "ios" && !input.dryRun) {
+                const fs::path project = input.update.projectPath.empty() ? detectProjectRoot() : input.update.projectPath;
+                const string name = sanitizeProjectName(fs::canonical(project).filename().string());
+                const fs::path xcode = project / ProjectGenerator::buildDirForPreset("ios") / (name + ".xcodeproj");
+                result.artifact = fs::absolute(xcode).string();
+                result.message = "Xcode project: " + result.artifact;
+                // Xcode chooses a configuration/SDK-specific app directory.
+                error_code error;
+                const auto root = project / ProjectGenerator::buildDirForPreset("ios");
+                for (fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, error), end;
+                     it != end && !error; it.increment(error)) {
+                    if (it->path().extension() == ".app") {
+                        result.artifact = fs::absolute(it->path()).string();
+                        result.message += "\niOS app: " + result.artifact;
+                        it.disable_recursion_pending();
+                    } else if (it->path().extension() == ".xcodeproj") {
+                        it.disable_recursion_pending();
+                    }
+                }
+                log(result.message + "\n", MessageKind::Output);
+            }
+            if (!input.dryRun) {
+                try { recordSuccessfulBuild(advice); }
+                catch (const exception& error) { log(error.what(), MessageKind::Warning); }
+            }
+        }
         if (!result.success && result.failureReason.empty())
             result.failureReason = result.stopped ? "Build stopped" : "Build failed (exit code " + to_string(result.exitCode) + ").";
     } catch (const exception& error) {
         err << "Error: " << error.what() << "\n";
+    }
+    result.stopped |= input.cancel && input.cancel->stopRequested();
+    if (!result.success && !result.stopped) {
+        try { result.updateAdvice = adviseUpdate(advice); }
+        catch (const exception&) { /* Unreadable evidence does not justify advice. */ }
     }
     if (truncated) result.logLines.push_back(truncationNotice);
     result.logLines.insert(result.logLines.end(), retained.begin(), retained.end());

@@ -83,7 +83,7 @@ def compare_refs(base_ref, head_ref, output):
     trusscli = ROOT / 'tools/bin' / ('trusscli.exe' if sys.platform == 'win32' else 'trusscli')
     searched = [trusscli]
     if not trusscli.is_file() and sys.platform == 'darwin':
-        trusscli = ROOT / 'tools/bin/trusscli.app/Contents/MacOS/trusscli'
+        trusscli = ROOT / 'tools/bin/TrussC Hub.app/Contents/MacOS/TrussC Hub'
         searched.append(trusscli)
     if not trusscli.is_file():
         raise RuntimeError('Build trusscli first; searched: ' + ', '.join(map(str, searched)))

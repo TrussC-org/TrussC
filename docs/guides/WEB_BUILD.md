@@ -1,0 +1,207 @@
+# Web Build (WebAssembly)
+
+A TrussC project can be built as a Web version that runs in the browser. The same source code is compiled
+to WebAssembly (WASM) with [Emscripten](https://emscripten.org/), and drawn with **WebGPU** or, as a
+fallback, **WebGL**.
+
+This guide covers what you need to install, how to build and run from TrussC Hub or the terminal, and the
+caveats of each platform.
+
+---
+
+## 1. Requirements
+
+### Emscripten
+
+Web builds need the Emscripten SDK (emsdk). Install it by following the
+[Emscripten download page](https://emscripten.org/docs/getting_started/downloads.html).
+
+TrussC finds Emscripten in one of two ways:
+
+1. The `EMSDK` environment variable, which the SDK's `emsdk_env` script sets.
+2. `emcc` on `PATH` (for example a Homebrew or package-manager install).
+
+If neither is found, a Web run stops with
+`Emscripten not found (EMSDK is not set and emcc is not on PATH)`.
+
+### A browser
+
+WebGPU needs a browser that supports it, such as a recent Chrome, Edge or Safari. If the browser has no WebGPU,
+switch the project to WebGL (see [Choose WebGPU or WebGL](#4-choose-webgpu-or-webgl)).
+
+### Build tools
+
+The Web preset uses Ninja on Windows and Unix Makefiles on macOS/Linux, matching the native presets.
+
+- **Windows:** `trusscli` automatically uses the Ninja bundled with the detected Visual Studio
+  installation (the **C++ CMake tools for Windows** component). Otherwise, `ninja` must be on `PATH`.
+  The Web preset pins only the Ninja executable; Emscripten supplies the compiler, and no Visual Studio
+  developer shell is needed. Do not assume the Emscripten SDK provides Ninja.
+- **macOS / Linux:** `make` is used; nothing extra is needed.
+
+---
+
+## 2. Build and run from TrussC Hub
+
+1. Open the project in the Hub and click the wrench.
+2. Turn on **WEB**. The Hub regenerates the project files with a `web` preset and configures the Web
+   build. This step needs Emscripten; if it is not found, the update fails.
+3. A **RUN Web (WebGPU)** button appears next to RUN (it reads **RUN Web (WebGL)** when WebGL is
+   selected). Click it. The Hub builds the Web version and serves it on localhost.
+4. The status card shows **Serving on** with the address. Open that address in the browser if it does
+   not open by itself. **STOP** ends the server.
+
+Notes:
+
+- On macOS and Linux, the Hub reads `EMSDK` and `PATH` from your login shell when they are missing from
+  its own environment, so an emsdk set up in your shell profile is found even when the Hub is started
+  from the Finder or a launcher. On Windows the Hub uses the environment it was started with.
+- The Monitor screen's HEALTH graphs, PROFILER and live classes are for native runs. The profiler is not
+  available in Web builds.
+- The Hub serves on localhost only. To open the app from another device, use `trusscli run --web --host`
+  (below).
+
+---
+
+## 3. Build and run from the terminal
+
+### Activate Emscripten in the terminal
+
+Before `trusscli update --web` or a manual Web build, activate the SDK in the terminal you will build
+from, from the SDK directory:
+
+| Shell | Command |
+|-------|---------|
+| macOS / Linux (bash, zsh) | `source ./emsdk_env.sh` |
+| Windows cmd | `emsdk_env.bat` (its environment persists in that cmd session) |
+| Windows PowerShell | `./emsdk_env.ps1` |
+| Windows Git Bash | `source ./emsdk_env.sh` |
+
+In Git Bash, do not use `emsdk_env.bat`: with `MSYSTEM` inherited from Git Bash it only prints Bash
+exports. Use the shell script.
+
+### Enable the Web target
+
+```bash
+# Add the Web target to an existing project
+trusscli update -p path/to/myProject --web
+
+# Create a new project with the Web target
+trusscli new ./apps/myApp --web
+
+# Drop the Web target again
+trusscli update -p path/to/myProject --no-web
+```
+
+`trusscli update --web` once is enough: later `update`, `addon add` and `addon remove` runs keep the Web
+target and its backend. The setting is stored in the project's `CMakePresets.json`, which is gitignored,
+so after a fresh clone you pass `--web` again. See
+[BUILD_SYSTEM.md › CLI Mode](BUILD_SYSTEM.md#cli-mode-automation) for how kept targets behave when their
+configure fails.
+
+### Build
+
+```bash
+trusscli build --web
+```
+
+The output goes to the project's `bin/` folder as `<project>.html` with its `.js` and `.wasm` files.
+Build artifacts are in `build-web/`.
+
+### Run locally or on the LAN
+
+`trusscli run --web` builds the Web project and starts a server on localhost.
+Use `--host` to listen on all interfaces, or `--host <addr>` to listen on a
+specific address. For a native run, `--host` prints a warning and is ignored.
+
+```bash
+trusscli run --web
+trusscli run --web --host
+trusscli run --web --host 127.0.0.1
+```
+
+The server uses emrun when available (port 6931), otherwise Python's HTTP server (`python3 -m
+http.server`, port 8000). A `Network:` URL is printed for each up, non-loopback, non-link-local address
+the server listens on, so with `--host` there is one line per network adapter.
+
+emrun listens on IPv4 only, so with emrun installed an IPv6 `--host` value such as
+`::1` fails to start. Pass an IPv4 address instead:
+
+```bash
+trusscli run --web --host 192.168.1.20
+```
+
+### Helper script
+
+When the Web target is on, `trusscli` also writes a helper script into the project folder:
+`build-web.command` (macOS), `build-web.bat` (Windows) or `build-web.sh` (Linux). It runs the SDK's
+`emsdk_env` script when `EMSDK` is set, then configures and builds the `web` preset.
+
+```bash
+./build-web.command
+```
+
+The script only builds. To test the result, serve `bin/` yourself (the script prints the command) or use
+`trusscli run --web`. `trusscli clean --all` removes these scripts together with the build folders.
+
+### Raw CMake
+
+```bash
+# Requires Emscripten SDK to be set up
+cmake --preset web
+cmake --build --preset web --parallel
+```
+
+The `web` preset carries the Emscripten toolchain file, so `emcmake` is not needed.
+
+### Build all examples for the Web
+
+```bash
+cd examples
+./build_all.sh --web    # Native + Web build
+```
+
+---
+
+## 4. Choose WebGPU or WebGL
+
+WebGPU is the default. WebGL (WebGL 2, GLES3) is the fallback for browsers without WebGPU.
+
+- **Hub:** with **WEB** on, the wrench menu shows **WebGPU** and **WebGL** below it. Choose one; the Hub
+  updates the project.
+- **CMake:** the choice is the `TC_WEB_BACKEND` cache variable of the `web` preset: `"WGPU"` (or unset)
+  is WebGPU, `"GLES3"` is WebGL. Any other value is treated as GLES3, with a warning.
+
+A raw override such as `cmake --preset web -DTC_WEB_BACKEND=GLES3` is temporary: the next managed
+configure (`trusscli update`, the Hub) restores the saved project choice.
+
+`trusscli` has no flag for the Web backend; choose it in the Hub, or use the raw CMake override.
+
+---
+
+## 5. What differs from a native build
+
+- **Assets:** if `bin/data` exists and is not empty, it is preloaded into the Web build and available
+  under `/data`. Everything in it is downloaded when the page loads, so keep it small.
+- **Build type:** Web uses MinSizeRel (see [BUILD_SYSTEM.md › TrussC build types](BUILD_SYSTEM.md#trussc-build-types)).
+- **Profiler:** not available on the Web.
+- **Hot reload:** not available. A project with `TC_HOT_RELOAD` builds as a normal static app for the Web.
+- **Graphics backend:** the Graphics setting of a native build (`TC_GFX_BACKEND`) does not apply. Web
+  uses `TC_WEB_BACKEND` only.
+- **Page template:** the HTML page comes from `core/platform/web/shell.html`.
+- **Emscripten 6.x:** TrussC links with `-sGROWABLE_ARRAYBUFFERS=0` on Emscripten 6.0 and later, because
+  current browsers reject views over resizable buffers and apps would fail at runtime. You do not need
+  to set this yourself.
+
+---
+
+## 6. Troubleshooting
+
+- **`Emscripten not found (EMSDK is not set and emcc is not on PATH)`** — activate emsdk in the terminal
+  (see above), or add it to your shell profile so the Hub can find it.
+- **`cmake --build --preset web` fails with "build-web is not a directory"** — the Web preset has not
+  been configured. Run `trusscli update --web` (or turn on WEB in the Hub) with Emscripten available.
+- **The app does not start in a browser without WebGPU** — switch the project to WebGL.
+- **Opening `bin/<project>.html` directly from the file manager does not work** — serve it over HTTP
+  with `trusscli run --web`.
+- **`--host ::1` fails** — emrun is IPv4 only; pass an IPv4 address.

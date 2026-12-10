@@ -23,6 +23,7 @@
 // =============================================================================
 
 #include <TrussC.h>
+#include "tc/utils/tcThreadName.h"
 #include "impl/tcImageDecode.h"
 #include "tc/gpu/detail/tcTextureUploadStaging.h"
 #include "internal/tcBuildOutputCapture.h"
@@ -933,6 +934,12 @@ void RenderTarget::beginPass(TargetPassStart reason) {
     auto& window = currentWindowContext();
     assert(window.currentTarget == this && !inPass);
     if (passKind == TargetPassKind::Swapchain && !admitRootSwapchainPass()) return;
+#if TC_PROFILER
+    // Drivers may throttle at acquire or sg_begin_pass, whichever opens the buffer.
+    std::optional<ProfileScope> profile;
+    if (passKind == TargetPassKind::Swapchain)
+        profile.emplace(profileAppOwner(), ProfilePhase::Present);
+#endif
     if (frameEpoch != window.renderEpoch) {
         frameEpoch = window.renderEpoch;
         passStartedThisFrame = false;
@@ -1317,6 +1324,9 @@ void reportSglStackErrors(sgl_error_t err, bool inFbo) {
 } // namespace internal
 
 void internal::endGpuFrame() {
+#if TC_PROFILER
+    internal::ProfileScope profile(internal::profileAppOwner(), ProfilePhase::Submit);
+#endif
     sgl_error_t err = sgl_error();
     internal::reportSglStackErrors(err, false);
     auto& window = internal::currentWindowContext();
@@ -1385,7 +1395,12 @@ void present() {
     if (!window.swapchainTarget.inPass)
         window.swapchainTarget.resumable = internal::currentWindowContext().coreEvents->onRender.listenerCount() != 0;
     if (!internal::ensureCurrentPass()) return;
-    window.swapchainTarget.flushLayers();
+    {
+#if TC_PROFILER
+        internal::ProfileScope profile(internal::profileAppOwner(), ProfilePhase::Submit);
+#endif
+        window.swapchainTarget.flushLayers();
+    }
     internal::currentWindowContext().coreEvents->onRender.notify();
     if (window.targetStack.size() != 1) {
         logWarning("RenderTarget") << "onRender left unfinished target scopes";
@@ -1394,6 +1409,9 @@ void present() {
             internal::popTarget(*entry.target, entry.token);
         }
     }
+#if TC_PROFILER
+    internal::ProfileScope profile(internal::profileAppOwner(), ProfilePhase::Submit);
+#endif
     const bool closing = internal::currentWindowCloseRecorded();
     const bool hidden = window.hostWindow && !window.hostWindow->isVisible() && !window.drawWhileHidden;
     window.swapchainTarget.flushLayers();
@@ -2069,8 +2087,13 @@ bool runWindowTick(std::chrono::steady_clock::time_point now, double sourceDurat
     { EntryStackGuard guard(AppEntry::AfterFrame); internal::currentWindowContext().coreEvents->afterFrame.notify(); }
     // Snapshot screenshot requests only after all listeners, including those
     // installed by App::setup(), have queued captures of this finished frame.
-    if (presentation) presentation->finish();
-    else drainPendingScreenshots();
+    {
+#if TC_PROFILER
+        ProfileScope profile(profileAppOwner(), ProfilePhase::Present);
+#endif
+        if (presentation) presentation->finish();
+        else drainPendingScreenshots();
+    }
     return true;
 }
 
@@ -2374,6 +2397,12 @@ SaveResult Logger::setLogFile(const fs::path& path) {
         filePath_ = resolved;
     }
     return SaveResult::success();
+}
+
+namespace internal {
+void logTruncatedThreadName(const std::string& name, size_t limit) {
+    if (!loggerDestroyed.load()) logWarning("Thread") << "Thread name truncated to " << limit << " bytes: " << name;
+}
 }
 
 namespace internal {
@@ -2740,7 +2769,7 @@ AsyncScheduler::AsyncScheduler() {
     }
 #endif
     try {
-        worker_ = std::thread([this] { run(); });
+        worker_ = std::thread([this] { setCurrentThreadName("tc-scheduler"); run(); });
     } catch (...) {
         closeWaitHandles();
         throw;

@@ -42,7 +42,7 @@ PLATFORM=$(detect_platform)
 find_pg() {
     local PG_BIN=""
     if [ "$PLATFORM" == "macos" ]; then
-        PG_BIN="$ROOT_DIR/tools/bin/trusscli.app/Contents/MacOS/trusscli"
+        PG_BIN="$ROOT_DIR/tools/bin/TrussC Hub.app/Contents/MacOS/TrussC Hub"
     elif [ "$PLATFORM" == "windows" ]; then
         PG_BIN="$ROOT_DIR/tools/bin/trusscli.exe"
     else
@@ -157,15 +157,15 @@ for EXAMPLE_DIR in $EXAMPLE_DIRS; do
         echo "[$CURRENT/$TOTAL] Updating: $EXAMPLE_NAME"
     fi
 
-    PG_ARGS="--update \"$EXAMPLE_DIR\" --tc-root \"$ROOT_DIR\""
+    PG_ARGS=(update -p "$EXAMPLE_DIR" --tc-root "$ROOT_DIR")
     if [ "$WEB_BUILD" = true ]; then
-        PG_ARGS="$PG_ARGS --web"
+        PG_ARGS+=(--web)
     fi
     
     if [ "$VERBOSE" = true ]; then
-        eval "$PG_BIN $PG_ARGS"
+        "$PG_BIN" "${PG_ARGS[@]}"
     else
-        OUTPUT=$(eval "$PG_BIN $PG_ARGS" 2>&1)
+        OUTPUT=$("$PG_BIN" "${PG_ARGS[@]}" 2>&1)
         RET=$?
         if [ $RET -ne 0 ]; then
             echo -e "${RED}Update failed for $EXAMPLE_NAME${NC}"

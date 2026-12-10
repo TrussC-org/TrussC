@@ -15,7 +15,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
 CLI = Path(os.environ.get('TRUSSCLI', ROOT / 'tools/bin/trusscli')).resolve()
-INPUTS = ('tools/src', 'tools/CMakeLists.txt', 'tools/addons.make', 'tools/icon')
+INPUTS = ('tools/src', 'tools/CMakeLists.txt', 'tools/addons.make', 'tools/icon', 'tools/gui2')
 NOTE = 'TrussC has changed since trusscli was built'
 
 
@@ -158,16 +158,19 @@ class DriftTests(unittest.TestCase):
 class UnknownBuildTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("c++"), "needs a host C++ compiler")
     def test_unknown_metadata_never_queries_git(self):
-        source = (ROOT / 'tools/src/main.cpp').read_text(encoding="utf-8")
-        start = source.index('static bool hasTrusscliSourceDrift(')
-        end = source.index('\nstatic CheckResult', start)
+        # The shared check (TrussCVersion.cpp) must return before asking Git for
+        # the source id when the build has no version or no source id.
+        source = (ROOT / 'tools/src/TrussCVersion.cpp').read_text(encoding="utf-8")
+        start = source.index('bool hasTrusscliSourceDrift(')
+        end = source.index('\n}\n', start) + 3
         helper = source[start:end]
         with tempfile.TemporaryDirectory(prefix='trusscli-unknown-') as scratch:
             path = Path(scratch)
             probe = path / 'probe.cpp'
-            probe.write_text('#include <string>\n#include <cstdlib>\nusing namespace std;\n'
-                             'static string queryTrusscliSourceId(const string&) { abort(); }\n'
-                             + helper + '\nint main() { return hasTrusscliSourceDrift("fixture"); }\n', encoding="utf-8")
+            probe.write_text('#include <string>\n#include <cstdlib>\n'
+                             'static std::string trusscliSourceId(const std::string&) { std::abort(); }\n'
+                             + helper + '\nint main() { return hasTrusscliSourceDrift("fixture", '
+                             'TRUSSCLI_VERSION, TRUSSCLI_SOURCE_ID); }\n', encoding="utf-8")
             for version, source_id in (('unknown', 'known'), ('v1.0', '')):
                 subprocess.run(['c++', '-std=c++17', f'-DTRUSSCLI_VERSION="{version}"',
                                 f'-DTRUSSCLI_SOURCE_ID="{source_id}"', str(probe),

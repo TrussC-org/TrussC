@@ -163,30 +163,6 @@ ConfigureInputs inspectBuildFolder(const string& projectDir,
     return in;
 }
 
-vector<string> buildFoldersToClean(const string& nativePreset, bool all) {
-    vector<string> dirs;
-    if (all) {
-        for (const string& preset : ProjectGenerator::allPresetNames()) {
-            dirs.push_back(ProjectGenerator::buildDirForPreset(preset));
-        }
-    } else if (!nativePreset.empty()) {
-        dirs.push_back(ProjectGenerator::buildDirForPreset(nativePreset));
-    }
-    dirs.push_back("build");
-    return dirs;
-}
-
-vector<string> buildScriptsToClean(bool all) {
-    vector<string> files;
-    if (!all) return files;
-    for (const string& preset : ProjectGenerator::allPresetNames()) {
-        for (const string& script : ProjectGenerator::buildScriptsForPreset(preset)) {
-            files.push_back(script);
-        }
-    }
-    return files;
-}
-
 // Split a ';'-separated environment value into its entries.
 static vector<string> splitPathList(const string& value) {
     vector<string> out;

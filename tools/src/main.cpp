@@ -1,7 +1,9 @@
 #include "TrussC.h"
-#include "tcApp.h"
+#include "Hub.h"
+#include "EmbeddedLicenses.h"
 #include "ProjectGenerator.h"
 #include "ProjectOps.h"
+#include "ProjectAddons.h"
 #include "ProjectName.h"
 #include "GeneratedFile.h"
 #include "ProjectState.h"
@@ -28,12 +30,15 @@
 #include <cstring>
 #include <iomanip>
 #include <chrono>
+#include <csignal>
 #ifndef _WIN32
 #include <spawn.h>
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include <signal.h>
+extern char** environ;
 #ifdef __APPLE__
 #include <sys/sysctl.h>
 #endif
@@ -61,7 +66,7 @@ static void printProjectMessage(const string& message, projectOps::MessageKind k
     else cout << message << endl;
 }
 
-static addonVersions::Lookup registryAddonLookup();
+using projectOps::registryAddonLookup;
 
 static addonVersions::Paths resolveAddonVersions(const string& project, const string& root, bool fetch, const vector<string>* selection = nullptr);
 
@@ -119,18 +124,6 @@ static void parseAddonsMake(const string& projectPath,
 
 static string autoDetectTcRoot() {
     return projectOps::detectTcRoot(getExecutablePath());
-}
-
-static bool isTrussCProject(const fs::path& path) {
-    return fs::exists(path / "CMakeLists.txt") && fs::exists(path / "addons.make");
-}
-
-// Names the project files that isTrussCProject() found missing.
-static string missingProjectFiles(const fs::path& path) {
-    const bool cmake = fs::exists(path / "CMakeLists.txt");
-    const bool addons = fs::exists(path / "addons.make");
-    if (!cmake && !addons) return "CMakeLists.txt and addons.make";
-    return cmake ? "addons.make" : "CMakeLists.txt";
 }
 
 // Check `startPath` (or CWD if empty) and up to five parents above it,
@@ -536,33 +529,14 @@ static string queryTrussCVersion(const string& tcRoot) {
     return out;
 }
 
-// Same four HEAD objects and separator as tools/CMakeLists.txt. Never inspect
+// Same five HEAD objects and separator as tools/CMakeLists.txt. Never inspect
 // the working tree or a project's separately selected TrussC version.
 static string queryTrusscliSourceId(const string& tcRoot) {
-    if (tcRoot.empty() || checkGit().status != CheckStatus::OK) return "";
-    // Discard git's stderr; the null device needs no writable temp location.
-    auto closeFile = [](FILE* file) { fclose(file); };
-    unique_ptr<FILE, decltype(closeFile)> errors(fopen(TC_DEV_NULL, "w"), closeFile);
-    if (!errors) return "";
-    string output;
-    const int code = runCaptured({"git", "-C", tcRoot, "rev-parse",
-        "HEAD:tools/src", "HEAD:tools/CMakeLists.txt", "HEAD:tools/addons.make", "HEAD:tools/icon"},
-        [&](const char* data, size_t size) { output.append(data, size); }, errors.get());
-    if (code != 0) return "";
-    istringstream objects(output);
-    string id, object;
-    for (int i = 0; i < 4; ++i) {
-        if (!(objects >> object)) return "";
-        if (i) id += '|';
-        id += object;
-    }
-    return id;
+    return trusscVersion::trusscliSourceId(tcRoot);
 }
 
 static bool hasTrusscliSourceDrift(const string& tcRoot) {
-    if (string(TRUSSCLI_VERSION) == "unknown" || string(TRUSSCLI_SOURCE_ID).empty()) return false;
-    const string current = queryTrusscliSourceId(tcRoot);
-    return !current.empty() && current != TRUSSCLI_SOURCE_ID;
+    return trusscVersion::hasTrusscliSourceDrift(tcRoot, TRUSSCLI_VERSION, TRUSSCLI_SOURCE_ID);
 }
 
 static CheckResult checkVersionMismatch(const string& tcRoot) {
@@ -676,33 +650,6 @@ static int resolveProjectAndTcRoot(const string& explicitPath,
         return 1;
     }
     return 0;
-}
-
-// Write an addons.make file containing the selected addon names. Called from
-// add / remove after modifying the selection set.
-static void writeAddonsMake(const string& projectPath,
-                            const vector<string>& selectedAddons) {
-    string path = projectPath + "/addons.make";
-    ostringstream out;
-    out << "# TrussC addons - one addon per line\n";
-    for (const string& name : selectedAddons) {
-        out << name << "\n";
-    }
-    writeGeneratedFile(path, out.str());
-}
-
-// Save only commit IDs resolved by remote acquisition, never local overrides.
-static bool expandAddonPins(vector<string>& selected, const addonVersions::Paths& paths) {
-    bool changed = false;
-    for (auto& line : selected) {
-        auto spec = addonVersions::parse(line);
-        auto resolved = paths.resolvedPins.find(spec.name);
-        if (resolved == paths.resolvedPins.end()) continue;
-        const auto& ref = resolved->second;
-        line.replace(line.size() - spec.ref.size(), spec.ref.size(), ref);
-        changed = true;
-    }
-    return changed;
 }
 
 // Forward declarations for functions defined later
@@ -975,74 +922,6 @@ static void printCpHelp() {
          << "  trusscli cp -n ../ref/myApp ./fork     Preview without copying\n";
 }
 
-// Returns true if the top-level entry name should be skipped when copying a
-// project. Build artifacts, IDE-generated files, CMake caches, and VCS data
-// are regenerated or meaningless at the destination.
-// Used only when git is unavailable or --no-git is set.
-static bool isSkippedInCp(const string& name) {
-    // Build artifacts
-    if (name == "build" || name == "bin") return true;
-    if (name.rfind("build-", 0) == 0) return true;  // build-macos, build-win-msvc-x64, build-web, ...
-    if (name.rfind("xcode", 0) == 0) return true;   // xcode, xcode-debug, ... (trussc pattern is 'xcode*/')
-    if (name == "vs" || name == "emscripten") return true;
-    // CMake generated
-    if (name == "CMakePresets.json" || name == "CMakeUserPresets.json") return true;
-    if (name == "CMakeCache.txt" || name == "CMakeFiles") return true;
-    if (name == "compile_commands.json") return true;
-    // TrussC local override (regenerated if present at build time)
-    if (name == ".trussc") return true;
-    // IDE / LSP caches
-    if (name == ".vscode" || name == ".idea" || name == ".vs" || name == ".cache") return true;
-    if (name == ".ccls-cache" || name == ".clangd") return true;
-    auto endsWith = [&](const string& suffix) {
-        return name.size() >= suffix.size() &&
-               name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0;
-    };
-    if (endsWith(".xcodeproj")) return true;
-    if (endsWith(".sln")) return true;
-    if (endsWith(".vcxproj") || endsWith(".vcxproj.filters") || endsWith(".vcxproj.user")) return true;
-    // Generator wrapper scripts
-    if (name.rfind("build-web.", 0) == 0) return true;   // build-web.command / .bat / .sh
-    // OS cruft
-    if (name == ".DS_Store" || name == "Thumbs.db" || name == "desktop.ini") return true;
-    // VCS
-    if (name == ".git") return true;
-    return false;
-}
-
-// Returns true if `path` sits inside a git work tree.
-static bool isGitWorkTree(const fs::path& path) {
-    auto [code, out] = captureCommand(vector<string>{"git", "-C", path.string(),
-        "rev-parse", "--is-inside-work-tree"});
-    if (code != 0) return false;
-    // Expect "true\n"
-    return out.rfind("true", 0) == 0;
-}
-
-// Lists files under `srcRoot` as relative paths. Respects .gitignore via
-// --exclude-standard, and includes both tracked and untracked (but not ignored)
-// files. Caller must ensure srcRoot is a git work tree.
-// Paths containing newlines would break this parser, but TrussC projects are
-// not expected to have such paths.
-static vector<string> gitListFiles(const fs::path& srcRoot) {
-    // -c: cached (tracked), -o: others (untracked), --exclude-standard: honor .gitignore
-    auto [code, out] = captureCommand(vector<string>{"git", "-C", srcRoot.string(),
-        "ls-files", "-co", "--exclude-standard"});
-    vector<string> files;
-    if (code != 0) return files;
-    size_t start = 0;
-    while (start < out.size()) {
-        size_t end = out.find('\n', start);
-        if (end == string::npos) end = out.size();
-        string line = out.substr(start, end - start);
-        if (!line.empty() && line.back() == '\r') line.pop_back();
-        if (!line.empty()) files.push_back(std::move(line));
-        if (end == out.size()) break;
-        start = end + 1;
-    }
-    return files;
-}
-
 static int cmdCp(const vector<string>& args) {
     string srcArg, dstArg;
     bool web = false, android = false, ios = false;
@@ -1095,216 +974,18 @@ static int cmdCp(const vector<string>& args) {
         return 1;
     }
 
-    fs::path srcPath = fs::absolute(srcArg);
-    if (!fs::is_directory(srcPath)) {
-        cerr << "Error: source '" << srcArg << "' is not a directory\n";
-        return 1;
-    }
-    if (!isTrussCProject(srcPath)) {
-        cerr << "Error: source '" << srcArg << "' is not a TrussC project "
-             << "(missing " << missingProjectFiles(srcPath) << ")\n";
-        return 1;
-    }
-
-    fs::path dstPath = fs::absolute(dstArg);
-    if (fs::exists(dstPath)) {
-        cerr << "Error: destination '" << dstPath.string() << "' already exists\n";
-        return 1;
-    }
-    // Reject dst inside src (would loop forever if copy happens before exist check
-    // is re-evaluated, and is almost certainly a typo).
-    {
-        fs::path d = dstPath;
-        while (d.has_parent_path() && d != d.parent_path()) {
-            d = d.parent_path();
-            if (fs::exists(d) && fs::exists(srcPath) &&
-                fs::equivalent(d, srcPath)) {
-                cerr << "Error: destination '" << dstPath.string()
-                     << "' is inside source '" << srcPath.string() << "'\n";
-                return 1;
-            }
-        }
-    }
-
-    bool localOverride = !tcRoot.empty();
-    if (tcRoot.empty()) tcRoot = projectTcRoot(srcPath.string());
-    if (tcRoot.empty()) {
-        cerr << "Error: could not detect TrussC root. "
-             << "Use --tc-root <path> or set TRUSSC_DIR.\n";
-        return 1;
-    }
-
-    // Inherit addon list from source
-    vector<string> requestedAddons = readProjectAddons(srcPath.string());
-    vector<string> availableAddons;
-    scanAddons(tcRoot, availableAddons);
-    vector<int> addonSelected(availableAddons.size(), 0);
-    vector<string> missingAddons;
-    for (const string& want : requestedAddons) {
-        bool found = false;
-        for (size_t i = 0; i < availableAddons.size(); ++i) {
-            if (availableAddons[i] == want) {
-                addonSelected[i] = 1;
-                found = true;
-                break;
-            }
-        }
-        if (!found) missingAddons.push_back(want);
-    }
-    // Preserve missing addons by appending them as "selected" entries. They
-    // won't be in TRUSSC/addons/, but ProjectGenerator::writeAddonsMake will
-    // still emit them, so the destination's addons.make mirrors the source's.
-    for (const string& m : missingAddons) {
-        availableAddons.push_back(m);
-        addonSelected.push_back(1);
-    }
-
-    string projectName = dstPath.filename().string();
-    string projectDir = dstPath.parent_path().string();
-    if (projectName.empty()) {
-        cerr << "Error: could not derive project name from path '" << dstArg << "'\n";
-        return 1;
-    }
-
-    bool useGit = !noGit && isGitWorkTree(srcPath);
-
-    cout << "Copying " << srcPath.string() << " -> " << dstPath.string()
-         << " [" << (useGit ? "git" : "skip-list")
-         << (dryRun ? ", dry-run" : "") << "]\n";
-
-    if (useGit) {
-        vector<string> files = gitListFiles(srcPath);
-        if (files.empty()) {
-            cerr << "Error: `git ls-files` returned nothing under " << srcPath.string()
-                 << ". Is this a valid TrussC project?\n";
-            return 1;
-        }
-        if (dryRun) {
-            for (const string& f : files) cout << "  " << f << "\n";
-            cout << "(" << files.size() << " file" << (files.size() == 1 ? "" : "s") << ")\n";
-        } else {
-            try {
-                fs::create_directories(projectDir);
-                fs::create_directories(dstPath);
-                for (const string& rel : files) {
-                    fs::path from = srcPath / rel;
-                    fs::path to = dstPath / rel;
-                    // git ls-files may list entries that no longer exist on disk
-                    // (rare, but safer to skip than to fail).
-                    if (!fs::exists(from)) continue;
-                    fs::create_directories(to.parent_path());
-                    if (fs::is_symlink(from) || fs::is_regular_file(from)) {
-                        fs::copy_file(from, to);
-                    } else if (fs::is_directory(from)) {
-                        fs::copy(from, to, fs::copy_options::recursive);
-                    }
-                }
-            } catch (const fs::filesystem_error& e) {
-                cerr << "Error: copy failed: " << e.what() << "\n";
-                return 1;
-            }
-        }
-    } else {
-        // Non-git: enumerate top-level entries with the built-in skip list, then
-        // special-case bin/data/ so user assets survive even though bin/ is skipped.
-        vector<fs::path> toCopy;
-        for (const auto& entry : fs::directory_iterator(srcPath)) {
-            string name = entry.path().filename().string();
-            if (isSkippedInCp(name)) continue;
-            toCopy.push_back(entry.path());
-        }
-        fs::path srcBinData = srcPath / "bin" / "data";
-        bool hasBinData = fs::exists(srcBinData);
-
-        if (dryRun) {
-            for (const auto& p : toCopy) {
-                string name = p.filename().string();
-                cout << "  " << name << (fs::is_directory(p) ? "/" : "") << "\n";
-            }
-            if (hasBinData) cout << "  bin/data/ (preserved)\n";
-            else            cout << "  bin/data/ (created empty)\n";
-        } else {
-            try {
-                fs::create_directories(projectDir);
-                fs::create_directories(dstPath);
-                for (const auto& src : toCopy) {
-                    fs::copy(src, dstPath / src.filename().string(),
-                             fs::copy_options::recursive);
-                }
-                fs::path dstBinData = dstPath / "bin" / "data";
-                if (hasBinData) {
-                    fs::create_directories(dstPath / "bin");
-                    fs::copy(srcBinData, dstBinData, fs::copy_options::recursive);
-                } else {
-                    fs::create_directories(dstBinData);
-                    writeGeneratedFile(dstBinData / ".gitkeep", "");
-                }
-            } catch (const fs::filesystem_error& e) {
-                cerr << "Error: copy failed: " << e.what() << "\n";
-                return 1;
-            }
-        }
-    }
-
-    if (dryRun) {
-        cout << "\n(dry run) Would regenerate at " << dstPath.string() << ":\n"
-             << "  CMakeLists.txt\n"
-             << "  CMakePresets.json\n"
-             << "  addons.make (" << requestedAddons.size() << " addon"
-             << (requestedAddons.size() == 1 ? "" : "s") << ")\n"
-             << "  IDE files for: " << ideStr << "\n";
-        if (!missingAddons.empty()) {
-            cout << "\n(dry run) Warning: these addons are referenced by the source "
-                 << "but not present under " << tcRoot << "/addons/:\n";
-            for (const string& m : missingAddons) cout << "  " << m << "\n";
-        }
-        return 0;
-    }
-
-    ProjectSettings settings;
-    settings.tcRoot = tcRoot;
-    settings.projectName = projectName;
-    settings.projectDir = projectDir;
-    settings.addons = availableAddons;
-    settings.addonSelected = addonSelected;
-    settings.generateWebBuild = web;
-    settings.generateAndroidBuild = android;
-    settings.generateIosBuild = ios;
-    settings.detectBuildEnvironment();
-
-    if (!parseIdeType(ideStr, settings.ideType)) {
-        cerr << "Error: unknown IDE type '" << ideStr
-             << "'. Valid: vscode, cursor, xcode, vs, cmake\n";
-        return 1;
-    }
-
-    if (!missingAddons.empty()) {
-        cerr << "Warning: these addons are referenced by the source but not "
-             << "present under " << tcRoot << "/addons/:\n";
-        for (const string& m : missingAddons) cerr << "  " << m << "\n";
-        cerr << "They were preserved in addons.make. CMake configure will fail "
-             << "until you clone them (e.g. `trusscli addon clone <name>`).\n";
-    }
-
-    cout << "Regenerating build files for new location...\n";
-    ProjectGenerator gen(settings);
-    gen.setLogCallback([](const string& msg) { cout << msg << endl; });
-    string err = gen.update(dstPath.string());
-    if (!err.empty()) {
-        if (!missingAddons.empty()) {
-            cerr << "Note: regen failed, likely due to missing addons above. "
-                 << "Files are still at " << dstPath.string() << ". "
-                 << "Clone the addons then run `trusscli update -p "
-                 << dstPath.string() << "`.\n";
-            return 0;
-        }
-        cerr << "Error: " << err << "\n";
-        return 1;
-    }
-
-    if (localOverride) trusscVersion::setLocalPath(dstPath, tcRoot);
-    cout << "Project copied: " << dstPath.string() << "\n";
-    return 0;
+    projectOps::CopyInput input;
+    input.sourcePath = srcArg;
+    input.destinationPath = dstArg;
+    input.tcRoot = tcRoot;
+    input.executablePath = getExecutablePath();
+    input.ide = ideStr;
+    input.web = web;
+    input.android = android;
+    input.ios = ios;
+    input.dryRun = dryRun;
+    input.noGit = noGit;
+    return projectOps::copyProject(input, printProjectMessage).exitCode;
 }
 
 // =============================================================================
@@ -1589,20 +1270,17 @@ static int cmdUpgrade(const vector<string>& args) {
     return 0;
 #else
     cout << "\nRebuilding trusscli ...\n";
-    string cmake = findCMake();
-    string toolsDir = tcRoot + "/tools";
-    string buildDir = toolsDir + "/build";
-
-    fs::create_directories(buildDir);
-
-    rc = runInherited({cmake, "-S", toolsDir, "-B", buildDir});
-    if (rc != 0) {
-        cerr << "Error: cmake configure failed.\n";
-        return 1;
+#ifdef __APPLE__
+    const string script = tcRoot + "/tools/build_mac.command";
+#else
+    const string script = tcRoot + "/tools/build_linux.sh";
+#endif
+    vector<string> command{"/bin/bash", script, "--no-deps", "--non-interactive", "--no-launch"};
+    if (jobs > 0) {
+        command.push_back("--jobs");
+        command.push_back(to_string(jobs));
     }
-
-    string parallelArg = parallelBuildArg(jobs);
-    rc = runInherited({cmake, "--build", buildDir, parallelArg});
+    rc = runInherited(command);
     if (rc != 0) {
         cerr << "Error: build failed.\n";
         return 1;
@@ -1639,15 +1317,6 @@ static void printAddHelp() {
          << "Examples:\n"
          << "  trusscli addon add tcxOsc                      Add a single addon\n"
          << "  trusscli addon add tcxOsc tcxImGui tcxBox2d    Add multiple addons at once\n";
-}
-
-// Collect the transitive dependency names of a locally-installed addon by
-// reading its addon.json `dependencies` field (entries may be plain strings or
-// objects with a "name" key). Only names are gathered here — the caller checks
-// availability and selects them. `seen` guards against cycles and duplicates;
-// pre-seed it with the already-requested addons so they are not re-listed.
-static void collectAddonDependencies(const string& root, const string& name, set<string>& seen, vector<string>& out) {
-    projectOps::collectAddonDependencies(root, name, seen, out);
 }
 
 static int cmdAdd(const vector<string>& args) {
@@ -1694,31 +1363,13 @@ static int cmdAdd(const vector<string>& args) {
         return rc;
     }
 
-    // Keep project pins separate from dependency selections: the project wins
-    // when a dependency asks for another ref.
-    auto selected = readProjectAddons(projectPath);
-    for (const auto& want : requestedAddons) {
-        auto spec = addonVersions::parse(want);
-        auto existing = find_if(selected.begin(), selected.end(), [&](const string& line) {
-            return addonVersions::parse(line).name == spec.name;
-        });
-        if (existing == selected.end()) selected.push_back(want);
-        else *existing = want;
-    }
-    // Preserve the existing bundled-addon convenience of listing dependencies.
-    vector<string> dependencies;
-    set<string> seen;
-    for (const auto& line : selected) seen.insert(addonVersions::parse(line).name);
-    for (const auto& want : requestedAddons) {
-        auto spec = addonVersions::parse(want);
-        if (spec.owner.empty() && spec.ref.empty()) collectAddonDependencies(resolvedTcRoot, spec.name, seen, dependencies);
-    }
-    selected.insert(selected.end(), dependencies.begin(), dependencies.end());
-    auto paths = resolveAddonVersions(projectPath, resolvedTcRoot, true, &selected);
-    expandAddonPins(selected, paths);
-    addonVersions::saveResolved(projectPath, paths);
-    writeAddonsMake(projectPath, selected);
-    return cmdUpdate({"-p", projectPath}, false);
+    projectOps::UpdateInput input;
+    input.projectPath = projectPath;
+    input.executablePath = getExecutablePath();
+    input.configureOutput = projectConfigureOutput();
+    auto result = projectOps::addAddons(input, requestedAddons, true, printProjectMessage);
+    if (!result.success) cerr << "Error: " << result.failureReason << "\n";
+    return result.success ? 0 : 1;
 }
 
 // =============================================================================
@@ -1789,89 +1440,21 @@ static int cmdRemove(const vector<string>& args) {
         return rc;
     }
 
-    vector<string> availableAddons;
-    scanAddons(resolvedTcRoot, availableAddons);
-    for (const auto& line : readProjectAddons(projectPath)) {
-        if (find(availableAddons.begin(), availableAddons.end(), line) == availableAddons.end()) availableAddons.push_back(line);
-    }
-
-    // Read current selection
-    vector<int> addonSelected;
-    parseAddonsMake(projectPath, availableAddons, addonSelected);
-
-    vector<string> removedNow;
-    for (const string& want : requestedAddons) {
-        bool found = false;
-        for (size_t i = 0; i < availableAddons.size(); ++i) {
-            if (addonVersions::parse(availableAddons[i]).name == addonVersions::parse(want).name) {
-                found = true;
-                if (addonSelected[i]) {
-                    addonSelected[i] = 0;
-                    removedNow.push_back(want);
-                    break;
-                }
-                // A decorated selection with the same name may appear later.
-                continue;
-            }
-        }
-        if (!found) {
-            // Unknown addon name. Could be a typo — warn but don't fail.
-            cout << "  (unknown addon, not in " << resolvedTcRoot << "/addons/) " << want << "\n";
-        }
-    }
-
-    // Build the new addons list in the order they appear in availableAddons
-    vector<string> selectedNames;
-    for (size_t i = 0; i < availableAddons.size(); ++i) {
-        if (addonSelected[i]) selectedNames.push_back(availableAddons[i]);
-    }
-
-    writeAddonsMake(projectPath, selectedNames);
-
-    if (removedNow.empty()) {
-        cout << "No changes to addons.make. Regenerating build files anyway...\n";
-    } else {
-        cout << "Removed " << removedNow.size() << " addon(s): ";
-        for (size_t i = 0; i < removedNow.size(); ++i) {
-            if (i > 0) cout << ", ";
-            cout << removedNow[i];
-        }
-        cout << "\n";
-    }
-
-    return cmdUpdate({"-p", projectPath}, false);
+    projectOps::UpdateInput input;
+    input.projectPath = projectPath;
+    input.executablePath = getExecutablePath();
+    input.configureOutput = projectConfigureOutput();
+    auto result = projectOps::removeAddons(input, requestedAddons, printProjectMessage);
+    if (!result.success) cerr << "Error: " << result.failureReason << "\n";
+    return result.success ? 0 : 1;
 }
 
 // =============================================================================
 // Addon registry
 // =============================================================================
 
-static const char* kRegistryURL =
-    "https://raw.githubusercontent.com/TrussC-org/trussc-addons/gh-pages/registry.json";
-
-// A single dependency entry from an addon.json. The ref is one of tag/branch/commit
-// (mutually exclusive; commit wins if more than one is set, with a warning).
-struct AddonDep {
-    string name;
-    string url;     // optional: lets a dep point at a non-registry repo
-    string ref;     // tag, branch, or commit hash
-    string refKind; // "tag" | "branch" | "commit" | "" (default branch)
-};
-
-struct AddonInfo {
-    string name;
-    string owner;          // empty for bundled
-    string url;            // git clone URL (bundled = informational link, not cloneable)
-    bool bundled = false;
-    string version;
-    string description;
-    string author;
-    string license;
-    vector<string> platforms;
-    string demoUrl;
-    vector<AddonDep> dependencies;
-    int stars = 0;         // GitHub stargazers (0 for bundled / unknown)
-};
+using AddonInfo = projectOps::RegistryEntry;
+using projectOps::fetchRegistry;
 
 // True when stdout is an interactive terminal (not a pipe / redirect).
 static bool stdoutIsTty() {
@@ -1915,140 +1498,6 @@ static string formatStars(int stars) {
 static string displayName(const AddonInfo& a) {
     if (a.bundled || a.owner.empty()) return a.name;
     return a.owner + "/" + a.name;
-}
-
-// Parse dependencies array — entries may be plain strings or objects.
-static vector<AddonDep> parseDependencies(const Json& deps) {
-    vector<AddonDep> result;
-    if (!deps.is_array()) return result;
-    for (const auto& d : deps) {
-        AddonDep entry;
-        if (d.is_string()) {
-            entry.name = d.get<string>();
-        } else if (d.is_object()) {
-            entry.name = d.value("name", "");
-            entry.url  = d.value("url", "");
-            // commit > tag > branch (warn on multiple)
-            if (d.contains("commit")) {
-                entry.ref = d.value("commit", "");
-                entry.refKind = "commit";
-            } else if (d.contains("tag")) {
-                entry.ref = d.value("tag", "");
-                entry.refKind = "tag";
-            } else if (d.contains("branch")) {
-                entry.ref = d.value("branch", "");
-                entry.refKind = "branch";
-            }
-        }
-        if (!entry.name.empty()) result.push_back(entry);
-    }
-    return result;
-}
-
-// Path for the registry cache. Used by completion to avoid a network roundtrip
-// on every Tab press. Returns empty string if no usable home directory is found.
-static string registryCachePath() {
-#ifdef _WIN32
-    const char* base = getenv("LOCALAPPDATA");
-    if (!base || !*base) base = getenv("USERPROFILE");
-    if (!base || !*base) return "";
-    return string(base) + "\\trusscli\\registry.json";
-#else
-    const char* xdg = getenv("XDG_CACHE_HOME");
-    if (xdg && *xdg) return string(xdg) + "/trusscli/registry.json";
-    const char* home = getenv("HOME");
-    if (!home || !*home) return "";
-    return string(home) + "/.cache/trusscli/registry.json";
-#endif
-}
-
-static void writeRegistryCache(const string& jsonText) {
-    string path = registryCachePath();
-    if (path.empty()) return;
-    try {
-        writeGeneratedFile(path, jsonText);
-    } catch (...) {
-        // Best-effort; cache is optional.
-    }
-}
-
-// Read cache file, ignoring age. Used by --cached path.
-static string readRegistryCache() {
-    string path = registryCachePath();
-    if (path.empty() || !fs::exists(path)) return "";
-    try {
-        // Bound (cached registry): cap registry metadata at 16 MiB.
-        return trusscVersion::readBounded(path, 16 * 1024 * 1024);
-    } catch (...) {
-        return "";
-    }
-}
-
-static vector<AddonInfo> parseRegistry(const string& out) {
-    try {
-        Json data = Json::parse(out);
-        vector<AddonInfo> result;
-        for (const auto& a : data["addons"]) {
-            AddonInfo info;
-            info.name        = a.value("name", "");
-            info.owner       = a.value("owner", "");
-            info.url         = a.value("url", "");
-            info.bundled     = a.value("bundled", false);
-            info.version     = a.value("version", "unknown");
-            info.description = a.value("description", "");
-            info.author      = a.value("author", "");
-            info.license     = a.value("license", "");
-            info.demoUrl     = a.value("demo_url", "");
-            info.stars       = a.value("stars", 0);
-            if (a.contains("platforms") && a["platforms"].is_array()) {
-                for (const auto& p : a["platforms"]) {
-                    if (p.is_string()) info.platforms.push_back(p.get<string>());
-                }
-            }
-            if (a.contains("dependencies")) {
-                info.dependencies = parseDependencies(a["dependencies"]);
-            }
-            result.push_back(std::move(info));
-        }
-        return result;
-    } catch (...) {
-        projectOps::diagnostic("Error: failed to parse registry JSON.", projectOps::MessageKind::Diagnostic);
-        return {};
-    }
-}
-
-// Fetch the addon registry from GitHub. Returns empty vector on network error.
-// If allowStaleCache is true, falls back to (and prefers) the on-disk cache
-// without hitting the network — used by shell completion for low latency.
-static vector<AddonInfo> fetchRegistry(bool allowStaleCache = false) {
-    string out;
-    int code = 0;
-
-    if (allowStaleCache) {
-        out = readRegistryCache();
-        if (out.empty()) {
-            // Cache miss: fall through to network fetch.
-            auto [c, o] = captureCommand("curl -sfL \"" + string(kRegistryURL) + "\"");
-            code = c;
-            out  = o;
-            if (code == 0 && !out.empty()) writeRegistryCache(out);
-        }
-    } else {
-        projectOps::diagnostic("Fetching addon registry ...", projectOps::MessageKind::Diagnostic);
-        auto [c, o] = captureCommand("curl -sfL \"" + string(kRegistryURL) + "\"");
-        code = c;
-        out  = o;
-        if (code == 0 && !out.empty()) writeRegistryCache(out);
-    }
-
-    if (out.empty()) {
-        if (!allowStaleCache) {
-            projectOps::diagnostic("Error: could not fetch addon registry.\nURL: " + string(kRegistryURL)
-                + "\nCheck your network connection.", projectOps::MessageKind::Diagnostic);
-        }
-        return {};
-    }
-    return parseRegistry(out);
 }
 
 // =============================================================================
@@ -2233,25 +1682,6 @@ static vector<const AddonInfo*> findCandidates(
 }
 
 
-static addonVersions::Lookup registryAddonLookup() {
-    return [registry = vector<AddonInfo>{}, loaded = false](const addonVersions::Spec& spec, bool mayFetch) mutable {
-        addonVersions::Source source;
-        // Builds read the existing registry cache only. They never consult the network.
-        if (!loaded) {
-            auto cached = readRegistryCache();
-            if (!cached.empty()) { registry = parseRegistry(cached); loaded = true; }
-            else if (mayFetch && spec.owner.empty()) { registry = fetchRegistry(); loaded = true; }
-        }
-        auto candidates = findCandidates(registry, spec.owner.empty() ? spec.name : spec.owner + "/" + spec.name);
-        if (candidates.size() > 1) throw runtime_error("ambiguous addon " + spec.name + "; specify owner/name");
-        if (candidates.size() == 1) {
-            source.owner = candidates[0]->owner;
-            source.url = candidates[0]->url;
-        }
-        return source;
-    };
-}
-
 static addonVersions::Paths resolveAddonVersions(const string& project, const string& root, bool fetch, const vector<string>* selection) {
     return projectOps::resolveAddons(project, root, fetch, registryAddonLookup(), selection);
 }
@@ -2269,27 +1699,13 @@ static int cmdAddonAddLocal(const vector<string>& args) {
     }
     string project, root;
     if (int rc = resolveProjectAndTcRoot(explicitPath, "", project, root)) return rc;
-    addonVersions::setLocal(project, args[0], args[1] == "--clear" ? "" : args[1]);
-    if (args[1] != "--clear") {
-        auto selected = readProjectAddons(project);
-        if (none_of(selected.begin(), selected.end(), [&](const string& line) {
-            return addonVersions::parse(line).name == args[0];
-        })) {
-            selected.push_back(args[0]);
-            writeAddonsMake(project, selected);
-        }
-    }
-    bool resolveShortPin = false;
-    if (args[1] == "--clear") {
-        for (const auto& line : readProjectAddons(project)) {
-            auto spec = addonVersions::parse(line);
-            if (spec.name == args[0] && !spec.ref.empty()) {
-                // The remote short pin may never have been acquired while overridden.
-                resolveShortPin = trusscVersion::parse("placeholder/" + spec.name + "@" + spec.ref).shortCommit;
-            }
-        }
-    }
-    return cmdUpdate({"-p", project}, resolveShortPin);
+    projectOps::UpdateInput input;
+    input.projectPath = project;
+    input.executablePath = getExecutablePath();
+    input.configureOutput = projectConfigureOutput();
+    auto result = projectOps::setAddonLocal(input, args[0], args[1] == "--clear" ? "" : args[1], printProjectMessage);
+    if (!result.success) cerr << "Error: " << result.failureReason << "\n";
+    return result.success ? 0 : 1;
 }
 
 static bool promptYesNo(const string& msg, bool defaultYes) {
@@ -2372,7 +1788,7 @@ static void processDependencies(
     bool noInteractive) {
     Json meta = readAddonJson(addonDir);
     if (!meta.contains("dependencies")) return;
-    auto deps = parseDependencies(meta["dependencies"]);
+    auto deps = projectOps::parseDependencies(meta["dependencies"]);
     if (deps.empty()) return;
 
     cout << "\nDependencies declared:\n";
@@ -2698,22 +2114,8 @@ static int cmdAddonPull(const vector<string>& args) {
 
     int failures = 0;
     for (const string& name : addonNames) {
-        string addonDir = addonsDir + "/" + name;
-        if (!fs::exists(addonDir)) {
-            cerr << "  (not found) " << name << "\n";
-            failures++;
-            continue;
-        }
-        if (!fs::exists(addonDir + "/.git")) {
-            cout << "  (not a git repo, skipping) " << name << "\n";
-            continue;
-        }
-        cout << "Pulling " << name << " ...\n";
-        int rc = runInherited({"git", "-C", addonDir, "pull"});
-        if (rc != 0) {
-            cerr << "  Error: git pull failed for " << name << "\n";
-            failures++;
-        }
+        auto result = projectOps::pullAddon(tcRoot, name, printProjectMessage, nullptr, true);
+        if (!result.success) failures++;
     }
 
     return failures > 0 ? 1 : 0;
@@ -2852,7 +2254,7 @@ static int cmdAddon(const vector<string>& args) {
 enum class InfoFormat { Human, Plain, Json };
 enum class InfoSection { All, Project, Targets, Addons, Licenses };
 
-// Defined with `dist` below; `info licenses` reports the same sources.
+// Defined with `pack` below; `info licenses` reports the same sources.
 static vector<pair<string, fs::path>> projectAddonDirs(const string& projectPath, const string& tcRoot);
 
 static void printInfoHelp() {
@@ -2867,7 +2269,7 @@ static void printInfoHelp() {
          << "  project                    Project name, path, TrussC root\n"
          << "  targets                    Enabled build targets\n"
          << "  addons                     Addons listed in addons.make\n"
-         << "  licenses                   License files 'trusscli dist' would collect (not in 'all')\n"
+         << "  licenses                   License files 'trusscli pack' would collect (not in 'all')\n"
          << "\n"
          << "Options:\n"
          << "  -p, --path <path>          Operate on a specific project path\n"
@@ -2907,20 +2309,7 @@ static vector<string> readEnabledTargets(const string& projectPath) {
 
 // Read the addons listed in addons.make (in order).
 static vector<string> readProjectAddons(const string& projectPath) {
-    vector<string> out;
-    string path = projectPath + "/addons.make";
-    if (!fs::exists(path)) return out;
-    ifstream f(path);
-    string line;
-    while (getline(f, line)) {
-        size_t start = line.find_first_not_of(" \t");
-        if (start == string::npos) continue;
-        size_t end = line.find_last_not_of(" \t\r\n");
-        string name = line.substr(start, end - start + 1);
-        if (name.empty() || name[0] == '#') continue;
-        out.push_back(name);
-    }
-    return out;
+    return projectOps::readAddonSelection(projectPath);
 }
 
 static int cmdInfo(const vector<string>& args) {
@@ -3038,15 +2427,19 @@ static int cmdInfo(const vector<string>& args) {
         }
         const fs::path projectDir = fs::absolute(projectPath);
         dist::Config config;
-        if (ifstream file{projectDir / "dist.json", ios::binary}) {
+        vector<string> configWarnings;
+        const fs::path configPath = dist::configPath(projectDir, configWarnings);
+        for (const string& warning : configWarnings) cerr << "Warning: " << warning << "\n";
+        if (ifstream file{configPath, ios::binary}) {
             stringstream text;
             text << file.rdbuf();
             vector<string> warnings;
             string error;
-            if (!dist::parseConfig(text.str(), config, warnings, error)) {
+            if (!dist::parseConfig(text.str(), config, warnings, error, configPath.filename().string())) {
                 cerr << "Error: " << error << "\n";
                 return 1;
             }
+            for (const string& warning : warnings) cerr << "Warning: " << warning << "\n";
         }
         const auto sources = dist::collectLicenses(
             resolvedTcRoot, projectAddonDirs(projectPath, resolvedTcRoot), config.licenses, projectDir);
@@ -3340,46 +2733,9 @@ static int cmdDoctor(const vector<string>& args) {
 // Subcommand: build
 // =============================================================================
 
-// Detect the native CMake preset name at compile time.
-#if defined(__APPLE__) && !TARGET_OS_IPHONE
-static constexpr const char* kNativePreset = "macos";
-#elif defined(_WIN32)
-static constexpr const char* kNativePreset = "windows";
-#elif defined(__linux__)
-static constexpr const char* kNativePreset = "linux";
-#else
-static constexpr const char* kNativePreset = nullptr;
-#endif
-
 // Find the cmake binary. On macOS, PATH may not contain cmake when launched
 // from Finder, so check common Homebrew paths as well.
 static string findCMake() { return projectOps::findCMake(); }
-
-// Ensure a `cmake` executable is resolvable on this process's PATH.
-//
-// On Windows the Azure Kinect-style situation is common: cmake.exe ships
-// *inside* the Visual Studio install (Common7\IDE\CommonExtensions\...\CMake),
-// not on the system PATH. The GUI/configure path runs cmake through a VS
-// developer prompt (vcvarsall) so it is found there, but `trusscli
-// build`/`run`/`upgrade` spawn `cmake` directly — and `doctor` probes it via
-// the shell — so without cmake on PATH those all fail ("CMake not found" /
-// build exit -1). When cmake is not already resolvable, prepend the newest
-// installed VS's cmake bin dir to this process's PATH (inherited by every
-// child we spawn). No-op when cmake is already on PATH, so existing,
-// properly-configured setups are completely unaffected.
-static void ensureCMakeOnPath() {
-#ifdef _WIN32
-    if (captureCommand("where cmake 2>NUL").exitCode == 0) return;  // already on PATH
-    for (const auto& vs : VsDetector::detectInstalledVersions()) {
-        if (vs.cmakePath.empty() || !fs::exists(vs.cmakePath)) continue;
-        string binDir = fs::path(vs.cmakePath).parent_path().string();
-        const char* cur = getenv("PATH");
-        string newPath = binDir + ";" + (cur ? cur : "");
-        _putenv_s("PATH", newPath.c_str());
-        return;
-    }
-#endif
-}
 
 static void printBuildHelp() {
     cout << "Usage: trusscli build [options]\n"
@@ -3466,58 +2822,9 @@ static int cmdClean(const vector<string>& args) {
         }
     }
 
-    string projectPath = explicitPath.empty() ? autoDetectProjectRoot("") : explicitPath;
-    if (projectPath.empty()) {
-        cerr << "Error: not inside a TrussC project.\n";
-        return 1;
-    }
-    projectPath = fs::absolute(projectPath).string();
-    if (!isTrussCProject(projectPath)) {
-        cerr << "Error: '" << projectPath << "' is not a TrussC project "
-             << "(missing " << missingProjectFiles(projectPath) << "). Nothing was removed.\n";
-        return 1;
-    }
-
-    cout << "Cleaning project: " << projectPath << "\n";
-
-    // The native folder and "build", or with --all every preset's folder (the
-    // same mapping the presets are written with, so iOS's xcode-ios too)
-    int removed = 0;
-    for (const string& dir : buildFoldersToClean(kNativePreset ? kNativePreset : "", cleanAll)) {
-        string fullPath = projectPath + "/" + dir;
-        if (fs::exists(fullPath)) {
-            cout << "  Removing " << dir << "/\n";
-            removeBuildDirectory(fullPath);
-            removed++;
-        }
-    }
-    // With --all, also the build scripts trusscli generated (build-web.sh
-    // etc.); only those exact names, and only regular files
-    int removedScripts = 0;
-    for (const string& script : buildScriptsToClean(cleanAll)) {
-        error_code ec;
-        const fs::path fullPath = fs::path(projectPath) / script;
-        if (fs::is_regular_file(fullPath, ec)) {
-            cout << "  Removing " << script << "\n";
-            fs::remove(fullPath, ec);
-            removedScripts++;
-        }
-    }
-
-    if (removed == 0 && removedScripts == 0) {
-        cout << "Nothing to clean.\n";
-    } else {
-        string what;
-        if (removed > 0) {
-            what = to_string(removed) + " build director" + (removed == 1 ? "y" : "ies");
-        }
-        if (removedScripts > 0) {
-            if (!what.empty()) what += " and ";
-            what += to_string(removedScripts) + " build script" + (removedScripts == 1 ? "" : "s");
-        }
-        cout << "Cleaned " << what << ".\n";
-    }
-    return 0;
+    projectOps::UpdateInput input;
+    input.projectPath = explicitPath;
+    return projectOps::clean(input, cleanAll, printProjectMessage).exitCode;
 }
 
 // =============================================================================
@@ -3589,7 +2896,7 @@ static auto confirmBuildFetch(bool yes) {
     };
 }
 
-static int cmdBuild(const vector<string>& args, bool rememberType = true, bool offerFetch = true) {
+static int cmdBuild(const vector<string>& args, bool rememberType = true, bool offerFetch = true, bool forRun = false) {
     string explicitPath;
     string explicitTcRoot;
     string targetPreset;
@@ -3664,6 +2971,8 @@ static int cmdBuild(const vector<string>& args, bool rememberType = true, bool o
     input.jobs = jobs;
     if (offerFetch) input.confirmFetch = confirmBuildFetch(yes);
     auto result = projectOps::build(input, printProjectMessage);
+    if (result.updateAdvice) cerr << "Hint: " << result.updateAdvice.detail
+        << " Try 'trusscli update', then " << (forRun ? "run" : "build") << " again.\n";
     return result.exitCode;
 }
 
@@ -3685,8 +2994,10 @@ static void printRunHelp() {
          << "      --web                  Build WASM and serve on localhost\n"
          << "      --host [addr]          With --web: listen on all interfaces, or only addr\n"
          << "                            Native runs warn and ignore this option\n"
-         << "      --android              Build, adb install, and launch    [not yet implemented]\n"
-         << "      --ios                  Build and run in iOS Simulator    [not yet implemented]\n"
+         << "      --android              Build, adb install, launch, and stream app logs\n"
+         << "                            No adb/device: keep the APK, print its path, and exit 0.\n"
+         << "                            Multiple devices: set ANDROID_SERIAL. Stop force-stops the app.\n"
+         << "      --ios                  Not yet implemented; build --ios and run from Xcode\n"
          << "      --session <backend>    Launch inside a display session (Linux, no desktop).\n"
          << "                             Backends: labwc, x11. Example: --session labwc\n"
          << "                             x11 errors if the display :0 socket or lock file already exists.\n"
@@ -3704,6 +3015,12 @@ static void printRunHelp() {
          << "\n"
          << "Only the build is shortened (see 'trusscli build --help'); the app's own\n"
          << "output is not filtered.\n";
+}
+
+static projectOps::CancelHandle* targetRunCancel = nullptr;
+
+static void stopTargetRun(int) {
+    if (targetRunCancel) targetRunCancel->requestStop();
 }
 
 static int cmdRun(const vector<string>& args) {
@@ -3778,8 +3095,15 @@ static int cmdRun(const vector<string>& args) {
         cerr << "Warning: --host is only valid with --web; ignoring it.\n";
     }
 
-    if (target.empty()) {
+    if (target == "ios") {
+        cerr << "Error: 'run --ios' is not yet implemented; use 'trusscli build --ios' and run from Xcode.\n";
+        return 1;
+    }
+    {
         projectOps::RunInput input;
+        if (target == "web") input.target = projectOps::RunTarget::Web;
+        if (target == "android") input.target = projectOps::RunTarget::Android;
+        input.host = host;
         input.build.update.projectPath = explicitPath;
         input.build.update.executablePath = getExecutablePath();
         input.build.update.addonLookup = registryAddonLookup();
@@ -3792,109 +3116,42 @@ static int cmdRun(const vector<string>& args) {
         input.build.confirmFetch = confirmBuildFetch(yes);
         input.session = session;
         input.inheritOutput = true;
-        return projectOps::run(input, printProjectMessage).exitCode;
-    }
-
-    string projectPath = explicitPath.empty() ? autoDetectProjectRoot("") : explicitPath;
-    if (projectPath.empty()) {
-        cerr << "Error: not inside a TrussC project.\n"
-             << "Use 'trusscli run -p <path>' or run from inside a project.\n";
-        return 1;
-    }
-
-    string projectName = sanitizeProjectName(fs::canonical(projectPath).filename().string());
-
-    // Android / iOS: not yet implemented — check before building
-    if (target == "android") {
-        cerr << "Error: 'run --android' is not yet implemented (adb install + launch).\n"
-             << "For now, build with 'trusscli build --android' and deploy manually.\n"
-             << "See https://github.com/TrussC-org/TrussC/issues/24\n";
-        return 1;
-    }
-    if (target == "ios") {
-        cerr << "Error: 'run --ios' is not yet implemented (xcrun simctl).\n"
-             << "For now, build with 'trusscli build --ios' and run from Xcode.\n"
-             << "See https://github.com/TrussC-org/TrussC/issues/24\n";
-        return 1;
-    }
-
-    // --- Build phase ---
-    vector<string> buildArgs;
-    if (!target.empty()) buildArgs.push_back("--" + target);
-    if (!buildType.empty()) {
-        // Forward as the matching flag (Debug -> --debug, etc.).
-        string flag = buildType;
-        transform(flag.begin(), flag.end(), flag.begin(), ::tolower);
-        buildArgs.push_back("--" + flag);
-    }
-    if (mcp) buildArgs.push_back("--mcp");
-    if (warnings) buildArgs.push_back("--warnings");
-    if (verbose) buildArgs.push_back("--verbose");
-    if (yes) buildArgs.push_back("--yes");
-    if (jobs > 0) { buildArgs.push_back("-j"); buildArgs.push_back(to_string(jobs)); }
-    if (!explicitPath.empty()) { buildArgs.push_back("-p"); buildArgs.push_back(explicitPath); }
-
-    int buildRc = cmdBuild(buildArgs);
-    if (buildRc != 0) return buildRc;
-
-    cout << "\n";
-
-    // --- Launch phase ---
-
-    // Web: use emrun or python http.server
-    if (target == "web") {
-        string htmlPath = projectPath + "/bin/" + projectName + ".html";
-        if (!fs::exists(htmlPath)) {
-            cerr << "Error: built HTML not found at " << htmlPath << "\n";
-            return 1;
-        }
-        cout << "Launching web server for " << htmlPath << " ...\n";
-        auto printNetworkUrl = [&](int port) {
-            if (host == "localhost" || isLoopback(host)) return;
-            vector<string> addresses;
-            if (host == "0.0.0.0" || host == "::") {
-                // One line per usable address, like Vite; no guessing which adapter is the LAN.
-                for (const auto& entry : listNetworkInterfaces()) {
-                    if (entry.isUp && !entry.isLoopback && !isLinkLocal(entry.address)
-                        && entry.isIPv4 == (host == "0.0.0.0")) {
-                        addresses.push_back(entry.address);
-                    }
-                }
-            } else {
-                addresses.push_back(host);
+        projectOps::CancelHandle cancel;
+        struct RestoreSignals {
+            using Handler = void (*)(int);
+            Handler interrupt = SIG_DFL;
+            Handler terminate = SIG_DFL;
+            bool active = false;
+            ~RestoreSignals() {
+                if (!active) return;
+                std::signal(SIGINT, interrupt);
+                std::signal(SIGTERM, terminate);
+                targetRunCancel = nullptr;
             }
-            for (auto address : addresses) {
-                if (address.find(':') != string::npos) address = "[" + address + "]";
-                cout << "Network: http://" << address << ":" << port << "/"
-                     << projectName << ".html\n";
-            }
-            cout << flush;
-        };
-        // Try emrun first (Emscripten's built-in server)
-        auto [emrunCode, emrunOut] = captureCommand(TC_WHICH " emrun 2>" TC_DEV_NULL);
-        if (emrunCode == 0 && !emrunOut.empty()) {
-            printNetworkUrl(6931);
-            return runInherited({"emrun", "--hostname", host, htmlPath});
+        } restore;
+        if (!target.empty()) {
+            targetRunCancel = &cancel;
+            restore.interrupt = std::signal(SIGINT, stopTargetRun);
+            restore.terminate = std::signal(SIGTERM, stopTargetRun);
+            restore.active = true;
         }
-        // Fallback: python3 http.server
-        cout << "emrun not found, using python3 http.server ...\n";
-        string binDir = projectPath + "/bin";
-        cout << "Open http://localhost:8000/" << projectName << ".html in your browser.\n";
-        printNetworkUrl(8000);
-        return runInherited({"python3", "-m", "http.server", "8000", "--bind", host, "-d", binDir});
+        auto result = projectOps::run(input, printProjectMessage, target.empty() ? nullptr : &cancel);
+        if (result.updateAdvice) cerr << "Hint: " << result.updateAdvice.detail
+            << " Try 'trusscli update', then run again.\n";
+        return result.exitCode;
     }
-    return 1;
+
 }
 
 // =============================================================================
-// Subcommand: dist
+// Subcommand: pack
 // =============================================================================
 
 static void printDistHelp() {
-    cout << "Usage: trusscli dist [options]\n"
+    cout << "Usage: trusscli pack [options]\n"
          << "\n"
          << "Package the TrussC project in the current directory so it runs on another\n"
-         << "machine: a self-contained folder in dist/, optionally archived.\n"
+         << "machine: a self-contained folder in pack/, optionally archived.\n"
          << "\n"
          << "Options:\n"
          << "      --release              Build as Release instead of RelWithDebInfo (no symbols)\n"
@@ -3905,9 +3162,9 @@ static void printDistHelp() {
          << "                             derivatives, .deb on Debian/Ubuntu and derivatives)\n"
          << "      --no-build             Package the existing build (refuses a Debug build)\n"
          << "      --dry-run              List what would go into the package, change nothing\n"
-         << "      --init                 Write a dist.json template (never overwrites) and stop\n"
-         << "  -o, --output <dir>         Output folder (default: dist/ in the project)\n"
-         << "      --app-name <name>      With --init: no question; otherwise overrides dist.json\n"
+         << "      --init                 Write a pack.json template (never overwrites) and stop\n"
+         << "  -o, --output <dir>         Output folder (default: pack/ in the project)\n"
+         << "      --app-name <name>      With --init: no question; otherwise overrides pack.json\n"
          << "      --app-version <x.y.z>  Same, for the version (a leading 'v' is dropped)\n"
          << "      --app-author <name>    Same, for the author\n"
          << "  -j, --jobs <N>             As in 'trusscli build'\n"
@@ -3916,7 +3173,7 @@ static void printDistHelp() {
          << "  -h, --help                 Show this help\n"
          << "\n"
          << "The package is <name>-<version>-<platform>-<arch>/ with the executable, bin/data\n"
-         << "(minus dist.json \"exclude\"), dist.json \"include\" entries, the VC++ runtime\n"
+         << "(minus pack.json \"exclude\"), pack.json \"include\" entries, the VC++ runtime\n"
          << "DLLs the app imports (Windows), licenses/ and THIRD_PARTY_NOTICES.txt.\n"
          << "Windows .pdb symbols go to <name>-<version>-<platform>-<arch>-symbols/, beside it.\n"
          << "On macOS bin/data goes into the bundle's Contents/Resources/data and the bundle\n"
@@ -3926,13 +3183,13 @@ static void printDistHelp() {
          << "A Linux package installs the app to /opt/<package>/ with a Start menu entry,\n"
          << "and the package manager installs the libraries it needs.\n"
          << "\n"
-         << "Settings come from dist.json in the project folder (optional; see --init):\n"
+         << "Settings come from pack.json in the project folder (optional; see --init):\n"
          << "name, version, author, eulaFile, include, exclude, licenses, and installer\n"
          << "(showEula, showNotices). Your license terms (eulaFile, or EULA.txt in the\n"
          << "project folder) go into the package as EULA.txt. The Windows installer asks\n"
          << "about shortcuts and starting at login.\n"
          << "trusscli collects the license files it finds; checking them is up to you.\n"
-         << "More: docs/guides/DISTRIBUTION.md\n";
+         << "More: docs/guides/PACK.md\n";
 }
 
 static bool stdinIsTty() {
@@ -3985,7 +3242,7 @@ static int cmdDist(const vector<string>& args) {
 #endif
         }
         else if (a == "--web" || a == "--android" || a == "--ios") {
-            cerr << "Error: dist packages the native build only; " << a << " is not supported yet.\n";
+            cerr << "Error: pack packages the native build only; " << a << " is not supported yet.\n";
             return 1;
         }
         else if (a == "-o" || a == "--output") { if (!needValue(i, a, outputDir)) return 1; }
@@ -3998,7 +3255,7 @@ static int cmdDist(const vector<string>& args) {
         else if (a == "-p" || a == "--path") { if (!needValue(i, a, explicitPath)) return 1; }
         else {
             cerr << "Error: unknown option '" << a << "'\n"
-                 << "Run 'trusscli dist --help' for usage.\n";
+                 << "Run 'trusscli pack --help' for usage.\n";
             return 1;
         }
     }
@@ -4035,6 +3292,7 @@ static const char* kZshCompletion = R"ZSH(#compdef trusscli
 _trusscli() {
     local -a commands addon_commands
     commands=(
+        'open:Open a project in TrussC Hub'
         'new:Create a new project'
         'cp:Copy an existing project'
         'update:Regenerate build files'
@@ -4045,7 +3303,8 @@ _trusscli() {
         'clean:Delete build directories'
         'build:Build the project'
         'run:Build and launch the project'
-        'dist:Package the project to run on another machine'
+        'pack:Package the project to run on another machine'
+        'dist:deprecated alias of pack, removed in v1.0.0'
         'version:Show version (trusscli + current TrussC)'
         'completion:Generate shell completion script'
     )
@@ -4115,7 +3374,7 @@ _trusscli() {
             _describe 'option' cp_opts
             _files -/
             ;;
-        update|build|run|clean|dist)
+        update|build|run|clean|pack|dist)
             case "$words[CURRENT-1]" in
                 -p|--path|--tc-root)
                     _files -/
@@ -4136,13 +3395,16 @@ _trusscli() {
             esac
             local -a opts
             case "$words[2]" in
-                dist)   opts=('--release:Release build' '--archive:Also write a zip / tar.gz' '--installer:Also build an installer (setup.exe, pacman package or .deb)' '--zip:Also write a zip / tar.gz' '--no-build:Package the existing build' '--dry-run:List the package contents only' '--init:Write a dist.json template' '-o:Output folder' '--output:Output folder' '--app-name:App name' '--app-version:App version' '--app-author:App author' '-j:Parallel jobs' '--jobs:Parallel jobs' '--verbose:Full build output' '-p:Project path' '--path:Project path') ;;
+                pack|dist)   opts=('--release:Release build' '--archive:Also write a zip / tar.gz' '--installer:Also build an installer (setup.exe, pacman package or .deb)' '--zip:Also write a zip / tar.gz' '--no-build:Package the existing build' '--dry-run:List the package contents only' '--init:Write a pack.json template' '-o:Output folder' '--output:Output folder' '--app-name:App name' '--app-version:App version' '--app-author:App author' '-j:Parallel jobs' '--jobs:Parallel jobs' '--verbose:Full build output' '-p:Project path' '--path:Project path') ;;
                 update) opts=('--verbose:Full configure output' '-p:Project path' '--path:Project path' '--web:Enable web' '--android:Enable android' '--ios:Enable ios' '--no-web:Disable web' '--no-android:Disable android' '--no-ios:Disable ios' '--graphics:Graphics backend' '--ide:IDE type' '--tc-root:TrussC root') ;;
                 build)  opts=('--web:Web build' '--android:Android build' '--ios:iOS build' '--debug:Debug build type' '--relwithdebinfo:RelWithDebInfo build type' '--release:Release build type' '--clean:Clean first' '--dry-run:Print cmake commands only' '--mcp:MCP development build' '--warnings:Enable -Wall -Wextra' '-j:Parallel jobs' '--jobs:Parallel jobs' '-p:Project path' '--path:Project path') ;;
                 run)    opts=('--web:Web' '--android:Android' '--ios:iOS' '--session:Display session' '--debug:Debug build type' '--relwithdebinfo:RelWithDebInfo build type' '--release:Release build type' '--mcp:MCP development build' '--warnings:Enable -Wall -Wextra' '-j:Parallel jobs' '--jobs:Parallel jobs' '-p:Project path' '--path:Project path') ;;
                 clean)  opts=('--all:Delete all build dirs' '-p:Project path' '--path:Project path') ;;
             esac
             _describe 'option' opts
+            ;;
+        open)
+            _directories
             ;;
         info)
             if (( CURRENT == 3 )); then
@@ -4173,7 +3435,7 @@ _trusscli() {
     }
 
     if [[ $cword -eq 1 ]]; then
-        COMPREPLY=($(compgen -W "new cp update upgrade addon info doctor clean build run dist version completion" -- "$cur"))
+        COMPREPLY=($(compgen -W "open new cp update upgrade addon info doctor clean build run pack dist version completion" -- "$cur"))
         return
     fi
 
@@ -4194,6 +3456,9 @@ _trusscli() {
                 esac
             fi
             ;;
+        open)
+            COMPREPLY=($(compgen -d -- "$cur"))
+            ;;
         new)
             if [[ $cur == -* ]]; then
                 COMPREPLY=($(compgen -W "--verbose --web --android --ios --ide -a --addon --addons --tc-root" -- "$cur"))
@@ -4212,7 +3477,7 @@ _trusscli() {
                 COMPREPLY=($(compgen -d -- "$cur"))
             fi
             ;;
-        update|build|run|clean|dist)
+        update|build|run|clean|pack|dist)
             case "$prev" in
                 -p|--path|--tc-root|-o|--output)
                     COMPREPLY=($(compgen -d -- "$cur"))
@@ -4236,7 +3501,7 @@ _trusscli() {
                 build)  COMPREPLY=($(compgen -W "--web --android --ios --debug --relwithdebinfo --release --clean --dry-run --mcp --warnings -j --jobs -p --path" -- "$cur")) ;;
                 run)    COMPREPLY=($(compgen -W "--web --android --ios --session --debug --relwithdebinfo --release --mcp --warnings -j --jobs -p --path" -- "$cur")) ;;
                 clean)  COMPREPLY=($(compgen -W "--all -p --path" -- "$cur")) ;;
-                dist)   COMPREPLY=($(compgen -W "--release --archive --zip --installer --no-build --dry-run --init -o --output --app-name --app-version --app-author -j --jobs --verbose -p --path" -- "$cur")) ;;
+                pack|dist)   COMPREPLY=($(compgen -W "--release --archive --zip --installer --no-build --dry-run --init -o --output --app-name --app-version --app-author -j --jobs --verbose -p --path" -- "$cur")) ;;
             esac
             ;;
         info)
@@ -4289,9 +3554,10 @@ static void printTopHelp() {
          << "\n"
          << "Usage:\n"
          << "  trusscli <command> [options]\n"
-         << "  trusscli                       Launch the GUI (TrussC Project Generator)\n"
+         << "  trusscli                       Launch TrussC Hub\n"
          << "\n"
          << "Commands:\n"
+         << "  open <dir>                     Open the project in TrussC Hub (walks up to the folder with src/)\n"
          << "  new <path>                     Create a new project at <path>\n"
          << "  cp <src> <dst>                 Copy an existing project to <dst>\n"
          << "  use <spec>                     Select a shared TrussC version\n"
@@ -4307,13 +3573,15 @@ static void printTopHelp() {
          << "  clean                          Delete build directories\n"
          << "  build                          Build the project\n"
          << "  run                            Build and launch the project\n"
-         << "  dist                           Package the project to run on another machine\n"
+         << "  pack                           Package the project to run on another machine\n"
+         << "  dist                           deprecated alias of pack, removed in v1.0.0\n"
          << "  version                        Show version (trusscli + current TrussC)\n"
          << "\n"
          << "Common options (per subcommand):\n"
          << "  -p, --path <path>              Operate on a specific project path\n"
          << "      --tc-root <path>           Path to TrussC root directory\n"
          << "  -h, --help                     Show command-specific help\n"
+         << "      --licenses                 Print TrussC and bundled font license notices\n"
          << "  -v, --version                  Show version (trusscli + current TrussC)\n"
          << "\n"
          << "Examples:\n"
@@ -4327,6 +3595,93 @@ static void printTopHelp() {
          << "  trusscli update -p ./apps/myApp           Regenerate a specific project\n"
          << "\n"
          << "Run 'trusscli <command> --help' for command-specific help.\n";
+}
+
+static int cmdOpen(const vector<string>& args) {
+    if (args.empty() || args[0] == "--help" || args[0] == "-h") {
+        cout << "Usage: trusscli open <dir>\n";
+        return args.empty() ? 1 : 0;
+    }
+    if (args.size() != 1) {
+        cerr << "Usage: trusscli open <dir>\n";
+        return 1;
+    }
+    const string& dir = args[0];
+    if (!fs::exists(utf8ToPath(dir))) {
+        cerr << "Error: '" << dir << "' does not exist\n";
+        return 1;
+    }
+    const string root = projectOps::detectProjectRoot(dir);
+    if (root.empty()) {
+        cerr << "Error: not inside a TrussC project (no src/ directory found in '" << dir << "' or any parent)\n";
+        return 1;
+    }
+#ifdef __linux__
+    const char* display = std::getenv("DISPLAY");
+    const char* wayland = std::getenv("WAYLAND_DISPLAY");
+    if ((!display || !*display) && (!wayland || !*wayland)) {
+        cerr << "Error: no display server found (DISPLAY and WAYLAND_DISPLAY are unset).\n"
+             << "Run 'trusscli --help' for CLI usage.\n";
+        return 1;
+    }
+#endif
+    error_code ec;
+    fs::path executable = fs::canonical(getExecutablePath(), ec);
+    if (ec) executable.clear();
+    if (executable.empty()) {
+        cerr << "Error: could not resolve the running executable\n";
+        return 1;
+    }
+#ifdef __APPLE__
+    fs::path hub = executable.parent_path().parent_path().parent_path();
+#else
+    fs::path hub = executable;
+#endif
+#ifdef _WIN32
+    string command = quoteWindowsArgument(pathToUtf8(hub)) + " --hub-open " + quoteWindowsArgument(root);
+    wstring wideCommand = utf8ToPath(command).wstring();
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    if (!CreateProcessW(hub.c_str(), wideCommand.data(), nullptr, nullptr, FALSE,
+                        DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP, nullptr, nullptr, &startup, &process)) {
+        cerr << "Error: failed to launch TrussC Hub\n";
+        return 1;
+    }
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+#else
+#ifdef __APPLE__
+    string program = "/usr/bin/open";
+    string bundle = hub.string();
+    vector<char*> arguments{program.data(), const_cast<char*>("-n"), bundle.data(), const_cast<char*>("--args"), const_cast<char*>("--hub-open"), const_cast<char*>(root.c_str()), nullptr};
+#else
+    string program = hub.string();
+    vector<char*> arguments{program.data(), const_cast<char*>("--hub-open"), const_cast<char*>(root.c_str()), nullptr};
+#endif
+    pid_t pid;
+    posix_spawn_file_actions_t files;
+    posix_spawn_file_actions_init(&files);
+    posix_spawnattr_t attributes;
+    posix_spawnattr_init(&attributes);
+#ifdef __linux__
+    // The Hub outlives this shell: its own session (no SIGHUP when the terminal
+    // closes) and no log output interleaved with the prompt.
+    posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETSID);
+    posix_spawn_file_actions_addopen(&files, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
+    posix_spawn_file_actions_addopen(&files, STDOUT_FILENO, "/dev/null", O_WRONLY, 0);
+    posix_spawn_file_actions_addopen(&files, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
+#endif
+    int result = posix_spawn(&pid, program.c_str(), &files, &attributes, arguments.data(), environ);
+    posix_spawn_file_actions_destroy(&files);
+    posix_spawnattr_destroy(&attributes);
+    if (result != 0) {
+        cerr << "Error: failed to launch TrussC Hub: " << strerror(result) << "\n";
+        return 1;
+    }
+#endif
+    cout << "Opening " << root << " in TrussC Hub\n";
+    return 0;
 }
 
 // =============================================================================
@@ -4362,8 +3717,12 @@ int main(int argc, char* argv[]) try {
 #endif
     vector<string> args(argv + 1, argv + argc);
 
-    // No args → launch the GUI (TrussC Project Generator)
-    if (args.empty()) {
+    // No args or a private detached launch opens the Hub in this process.
+    if (args.empty() || args[0] == "--hub-open") {
+        if (!args.empty() && args.size() != 2) {
+            cerr << "Error: --hub-open requires a directory\n";
+            return 1;
+        }
         #ifdef __linux__
         const char* display = std::getenv("DISPLAY");
         const char* wayland = std::getenv("WAYLAND_DISPLAY");
@@ -4377,17 +3736,24 @@ int main(int argc, char* argv[]) try {
         #endif
         warnIfVersionDrift(autoDetectTcRoot());
         ProjectGenerator::runChildrenHidden = true;
-        WindowSettings settings;
-        settings.title = "TrussC Project Generator";
-        settings.width = 500;
-        settings.height = 600;
-        return runApp<tcApp>(settings);
+        return runHub(args.empty() ? args : vector<string>{args[1]});
     }
 
     // Top-level help (also accept bare `help` for friendliness)
     const string& first = args[0];
     if (first == "-h" || first == "--help" || first == "help") {
         printTopHelp();
+        return 0;
+    }
+    if (first == "--licenses") {
+        auto print = [](const embeddedLicenses::Notice& notice) {
+            cout.write(reinterpret_cast<const char*>(notice.data), notice.size);
+        };
+        print(embeddedLicenses::TrussC);
+        cout << "\n## Inter\n\n";
+        print(embeddedLicenses::Inter);
+        cout << "\n## JetBrains Mono\n\n";
+        print(embeddedLicenses::JetBrainsMono);
         return 0;
     }
     if (first == "-v" || first == "--version" || first == "version") {
@@ -4401,6 +3767,8 @@ int main(int argc, char* argv[]) try {
         return 0;
     }
 
+    if (first == "open") return cmdOpen(vector<string>(args.begin() + 1, args.end()));
+
     // Nudge the user to re-sync when the TrussC source drifted from the revision
     // trusscli was built from. Skipped for commands that either report this
     // themselves (doctor), act on it (upgrade), or must keep output machine-clean
@@ -4411,7 +3779,7 @@ int main(int argc, char* argv[]) try {
 
     // On Windows, make sure `cmake` is resolvable before any subcommand that
     // spawns or probes it (build/run/upgrade/doctor). No-op if already on PATH.
-    ensureCMakeOnPath();
+    projectOps::ensureCMakeOnPath();
 
     // Dispatch
     vector<string> subArgs(args.begin() + 1, args.end());
@@ -4447,7 +3815,11 @@ int main(int argc, char* argv[]) try {
     if (first == "clean")  return cmdClean(subArgs);
     if (first == "build")      return cmdBuild(subArgs);
     if (first == "run")        return cmdRun(subArgs);
-    if (first == "dist")       return cmdDist(subArgs);
+    if (first == "dist") {
+        cerr << "dist is deprecated; use trusscli pack (removed in v1.0.0)\n";
+        return cmdDist(subArgs);
+    }
+    if (first == "pack")       return cmdDist(subArgs);
     if (first == "completion") return cmdCompletion(subArgs);
 
     cerr << "Error: unknown command '" << first << "'\n"

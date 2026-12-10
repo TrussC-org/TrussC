@@ -146,7 +146,7 @@ static void checkRange(const std::string& name, std::string selected, const std:
     else if (!accepted) projectOps::diagnostic(name + " requires TrussC " + range + "; project selects " + selected, projectOps::MessageKind::Warning);
 }
 
-Paths resolve(const fs::path& project, const fs::path& trussc, bool fetch, const Lookup& lookup, const std::vector<std::string>* selection, std::vector<std::string>* missing) {
+Paths resolve(const fs::path& project, const fs::path& trussc, bool fetch, const Lookup& lookup, const std::vector<std::string>* selection, std::vector<std::string>* missing, bool inspect, bool fetchDependencies, bool updating) {
     size_t graphWork = 0;
     auto countWork = [&] {
         // Bound (untrusted dependency graph): cap total nodes and edges at 4096.
@@ -178,6 +178,13 @@ Paths resolve(const fs::path& project, const fs::path& trussc, bool fetch, const
         local = data["vendor"]["trussc"].value("addonLocalPaths", Json::object());
         savedPaths = data["vendor"]["trussc"].value("addonPaths", Json::object());
     }
+    if (inspect) {
+        if (!local.is_object()) local = Json::object();
+        for (auto it = local.begin(); it != local.end();) {
+            if (!it.value().is_string()) it = local.erase(it);
+            else ++it;
+        }
+    }
     Paths result;
     bool external = false;
     std::map<std::string, Spec> chosen;
@@ -206,7 +213,7 @@ Paths resolve(const fs::path& project, const fs::path& trussc, bool fetch, const
         Source source;
         if (!local.contains(spec.name) && (!spec.owner.empty() || !spec.ref.empty() ||
             !fs::is_directory(installed) || fs::exists(installed / ".git"))) {
-            source = lookup(spec, fetch);
+            source = lookup(spec, fetch && (fetchDependencies || projectSpec != explicitSpecs.end()));
         }
         Spec identity = spec;
         if (identity.owner.empty()) identity.owner = source.owner;
@@ -226,6 +233,9 @@ Paths resolve(const fs::path& project, const fs::path& trussc, bool fetch, const
     for (const auto& entry : explicitSpecs) enqueue(entry.second);
     for (size_t index = 0; index < pending.size(); ++index) {
         auto spec = pending[index];
+        const bool mayFetch = fetch && (fetchDependencies || explicitSpecs.count(spec.name));
+        result.specs[spec.name] = spec;
+        if (result.specs[spec.name].owner.empty()) result.specs[spec.name].owner = sources.at(spec.name).owner;
         auto installed = trussc / "addons" / spec.name;
         bool bundled = fs::is_directory(installed) && !fs::exists(installed / ".git");
         if (bundled && !spec.ref.empty()) throw std::runtime_error("bundled addon " + spec.name + " cannot use @ref; its version follows TrussC");
@@ -234,22 +244,22 @@ Paths resolve(const fs::path& project, const fs::path& trussc, bool fetch, const
             if (!local[spec.name].is_string()) throw std::runtime_error("addon local path must be a string");
             path = local[spec.name].get<std::string>();
             if (path.is_relative()) path = project / path;
-            if (!fs::is_directory(path)) throw std::runtime_error("local addon path is missing: " + path.string());
+            if (!fs::is_directory(path) && !inspect) throw std::runtime_error("local addon path is missing: " + path.string());
         } else if (bundled || (spec.ref.empty() && spec.owner.empty() && fs::is_directory(installed))) {
             path = installed;
         } else {
             auto source = sources.at(spec.name);
             auto owner = spec.owner.empty() ? source.owner : spec.owner;
-            if (owner.empty() && missing && !fetch) {
+            if (owner.empty() && missing && !mayFetch) {
                 const auto selection = spec.name + (spec.ref.empty() ? "" : "@" + spec.ref);
                 if (std::find(missing->begin(), missing->end(), selection) == missing->end()) missing->push_back(selection);
                 continue; // Confirmed update can resolve ownership using the registry.
             }
-            if (owner.empty()) throw std::runtime_error("unknown owner for addon " + spec.name + "; qualify owner/name or run `trusscli update`");
+            if (owner.empty()) throw std::runtime_error("unknown owner for addon " + spec.name + (fetch || updating ? "; qualify it as owner/name in addons.make" : "; qualify owner/name or run `trusscli update`"));
             auto versionSpec = trusscVersion::parse(owner + "/" + spec.name + "@" + (spec.ref.empty() ? "HEAD" : spec.ref));
             // Dependency manifests retain their author's short ref. Builds use
             // the full ID saved by update, without resolving that prefix again.
-            if (!fetch && versionSpec.shortCommit && savedPaths.contains(spec.name) && savedPaths[spec.name].is_string()) {
+            if (!mayFetch && versionSpec.shortCommit && savedPaths.contains(spec.name) && savedPaths[spec.name].is_string()) {
                 auto ref = fs::path(savedPaths[spec.name].get<std::string>()).filename().string();
                 auto prefix = spec.ref;
                 std::transform(prefix.begin(), prefix.end(), prefix.begin(), [](unsigned char c) {
@@ -259,16 +269,22 @@ Paths resolve(const fs::path& project, const fs::path& trussc, bool fetch, const
                     versionSpec = trusscVersion::parse(owner + "/" + spec.name + "@" + ref);
                 }
             }
-            path = trusscVersion::acquire(versionSpec, fetch, true, source.url, missing);
+            path = trusscVersion::acquire(versionSpec, mayFetch, true, source.url, missing);
             const auto ref = path.filename().string();
-            if (fetch && versionSpec.shortCommit && ref.size() == 40 && trusscVersion::parse(ref).commit) {
+            if (mayFetch && versionSpec.shortCommit && ref.size() == 40 && trusscVersion::parse(ref).commit) {
                 result.resolvedPins[spec.name] = ref;
             }
         }
         path = fs::absolute(path).lexically_normal();
         external |= !spec.owner.empty() || !spec.ref.empty() || path != fs::absolute(installed).lexically_normal();
         result[spec.name] = path.generic_string();
-        auto meta = manifest(path / "addon.json");
+        Json meta = Json::object();
+        try {
+            meta = manifest(path / "addon.json");
+            if (inspect && !meta.is_object()) meta = Json::object();
+        } catch (const std::exception&) {
+            if (!inspect) throw;
+        }
         auto range = meta.value("trussc_version", "");
         if (!range.empty() && !selected.empty()) checkRange(spec.name, selected, range);
         // A missing framework supplies bundled dependencies only after update.
@@ -304,7 +320,7 @@ Paths resolve(const fs::path& project, const fs::path& trussc, bool fetch, const
                     // Validate pinned dependency refs even when the project overrides them.
                     if (!dep.ref.empty()) trusscVersion::parse((dep.owner.empty() ? "placeholder" : dep.owner) + "/" + dep.name + "@" + dep.ref);
                 }
-                edges[spec.name].insert(dep.name);
+                if (edges[spec.name].insert(dep.name).second) result.requiredBy[dep.name].push_back(spec.name);
                 enqueue(dep);
             }
         }
@@ -324,7 +340,7 @@ Paths resolve(const fs::path& project, const fs::path& trussc, bool fetch, const
         if (!result.order.empty()) result.order += ";";
         result.order += name;
     }
-    if (external && (!missing || missing->empty())) {
+    if (external && !inspect && (!missing || missing->empty())) {
         auto hook = trussc / "core/cmake/use_addon.cmake";
         // Bound (core capability check): cap the CMake hook at 16 MiB.
         if (!fs::exists(hook) || trusscVersion::readBounded(hook, 16 * 1024 * 1024).find("TRUSSC_ADDON_PATHS") == std::string::npos) {

@@ -324,6 +324,13 @@ endif()
     # Create target
     if(_TC_HOT_RELOAD)
         message(STATUS "[${_TC_PROJECT_NAME}] Hot reload enabled — building Host + Guest")
+        # Windows DLLs cannot import host data without dllimport. Route profiler
+        # scope access through a function in the app's guest and addons alike.
+        # INTERFACE: the shared core is an imported target, and core itself sits
+        # in the host, where the inline slot is fine.
+        if(WIN32)
+            target_compile_definitions(TrussC INTERFACE TC_PROFILE_SCOPE_CALL)
+        endif()
 
         # Split sources: main.cpp → Host, everything else → Guest
         set(_TC_HOST_SOURCES "")
@@ -407,6 +414,8 @@ endif()
         # macOS/Linux use flat namespace lookup; Windows uses import library.
         if(APPLE)
             target_link_options(guest PRIVATE -undefined dynamic_lookup)
+            # The guest bypasses TrussC's PUBLIC link usage requirements.
+            target_link_options(guest PRIVATE "$<$<AND:$<PLATFORM_ID:Darwin>,$<NOT:$<CONFIG:Release,MinSizeRel>>>:LINKER:-no_deduplicate>")
         elseif(WIN32)
             # Windows: Guest imports Host symbols via a separate library (below).
         else()
@@ -657,41 +666,21 @@ file(WRITE \"${_TC_HOST_IMPORT_DEF}\" \"NAME \\\"$<TARGET_FILE_NAME:${PROJECT_NA
         endif()
     endif()
 
-    # Build info — injected as compile definitions, read back through
-    # tc::BuildInfo (see core/include/tcBuildInfo.h). Timestamps reflect the
-    # moment CMake configured the project, so `cmake ..` refreshes them.
-    string(TIMESTAMP _tc_build_unix     "%s")
-    string(TIMESTAMP _tc_build_date     "%Y-%m-%d")
-    string(TIMESTAMP _tc_build_time     "%H:%M:%S")
-    string(TIMESTAMP _tc_build_datetime "%Y-%m-%d %H:%M:%S")
-    string(TIMESTAMP _tc_build_year     "%Y")
-    string(TIMESTAMP _tc_build_month    "%m")
-    string(TIMESTAMP _tc_build_day      "%d")
-    string(TIMESTAMP _tc_build_hour     "%H")
-    string(TIMESTAMP _tc_build_minute   "%M")
-    string(TIMESTAMP _tc_build_second   "%S")
-    # Normalize to plain decimal integers so they're valid C++ literals.
-    # "09" would be read as invalid octal; using string(REGEX REPLACE "^0" ...)
-    # would also collapse "00" all the way to "" (CMake's replace re-anchors
-    # after each match), breaking midnight / :00 builds — math(EXPR) sidesteps
-    # both traps.
-    math(EXPR _tc_build_month  "${_tc_build_month}")
-    math(EXPR _tc_build_day    "${_tc_build_day}")
-    math(EXPR _tc_build_hour   "${_tc_build_hour}")
-    math(EXPR _tc_build_minute "${_tc_build_minute}")
-    math(EXPR _tc_build_second "${_tc_build_second}")
-    target_compile_definitions(${PROJECT_NAME} PRIVATE
-        TRUSSC_BUILD_DATE="${_tc_build_date}"
-        TRUSSC_BUILD_TIME="${_tc_build_time}"
-        TRUSSC_BUILD_DATETIME="${_tc_build_datetime}"
-        TRUSSC_BUILD_UNIX=${_tc_build_unix}LL
-        TRUSSC_BUILD_YEAR=${_tc_build_year}
-        TRUSSC_BUILD_MONTH=${_tc_build_month}
-        TRUSSC_BUILD_DAY=${_tc_build_day}
-        TRUSSC_BUILD_HOUR=${_tc_build_hour}
-        TRUSSC_BUILD_MINUTE=${_tc_build_minute}
-        TRUSSC_BUILD_SECOND=${_tc_build_second}
-    )
+    # Only this small source carries the time. The producer runs before app
+    # compilation on every build, and preserves the file when content matches.
+    # One path for every configuration: Xcode needs a source path without
+    # generator expressions, and each build rewrites the time anyway.
+    set(_tc_build_info "${CMAKE_CURRENT_BINARY_DIR}/tc_build_info/tc_build_info.cpp")
+    add_custom_target(${PROJECT_NAME}_build_info
+        COMMAND "${CMAKE_COMMAND}" "-DOUTPUT=${_tc_build_info}"
+            -P "${TRUSSC_DIR}/cmake/tc_build_info.cmake"
+        BYPRODUCTS "${_tc_build_info}"
+        VERBATIM)
+    add_dependencies(${PROJECT_NAME} ${PROJECT_NAME}_build_info)
+    target_sources(${PROJECT_NAME} PRIVATE "${_tc_build_info}")
+    # Keep this translation unit tiny even if the app enables a PCH or unity.
+    set_source_files_properties("${_tc_build_info}" PROPERTIES
+        GENERATED ON SKIP_PRECOMPILE_HEADERS ON SKIP_UNITY_BUILD_INCLUSION ON)
 
     # Ensure the hot reload check runs BEFORE any compilation starts.
     # If the check fails (state changed), the build stops immediately

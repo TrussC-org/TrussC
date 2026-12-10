@@ -1,4 +1,5 @@
 #include <TrussC.h>
+#include "tc/utils/tcThreadName.h"
 #ifdef _WIN32
 #include <objbase.h>
 #endif
@@ -52,6 +53,7 @@ struct LoadHost {
 
     LoadHost() {
         reaper = std::thread([this] {
+            trussc::setCurrentThreadName("load-reaper");
             std::unique_lock<std::mutex> lock(mutex);
             for (;;) {
                 changed.wait(lock, [&] {
@@ -453,6 +455,7 @@ void startResourceLoad(std::function<void()> preparation) {
     owner.workers.push_back(worker);
     try {
         worker->thread = std::thread([worker, preparation = std::move(preparation), &owner]() mutable {
+            trussc::setCurrentThreadName("async-loader");
 #ifdef _WIN32
             const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
 #endif

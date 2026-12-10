@@ -144,6 +144,9 @@ public:
                                    const CameraContext* inheritedCtx,
                                    Ray globalRay,
                                    const Mat4& parentInverseMatrix) override {
+#if TC_PROFILER
+        internal::ProfileScope profileScope(getInstanceId(), &typeid(*this));
+#endif
         if (!isActive() || !isVisible()) return HitResult{};
 
         if (clipping_) {

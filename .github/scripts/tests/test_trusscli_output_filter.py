@@ -55,6 +55,90 @@ class FilterTests(unittest.TestCase):
     def screen(self, text, *args, **kwargs):
         return self.run_filter(text, *args, **kwargs)[0]
 
+    def test_structured_progress_and_first_error_preserve_output(self):
+        diagnostic = "/project/src/main.cpp:12:4: error: expected ';'"
+        source = ("[1/3] Building CXX object a.cpp.o\n" + diagnostic + "\n"
+                  "[2/3] Building CXX object b.cpp.o\n"
+                  "/project/src/other.cpp:9: error: second error\n")
+        events = Path(self.scratch) / "events.txt"
+        for verbose in (False, True):
+            with self.subTest(verbose=verbose):
+                args = ["--total", "3"] + (["--verbose"] if verbose else [])
+                expected = self.screen(source, *args)
+                actual = self.screen(source, *args, "--events", str(events), chunk=1)
+                self.assertEqual(actual, expected)
+                rows = events.read_text(encoding="utf-8").splitlines()
+                self.assertEqual(rows[0], "0/3||")
+                self.assertEqual(rows[1], "1/3||")
+                self.assertEqual(rows[2], "1/3|/project/src/main.cpp:12:4|" + diagnostic)
+                self.assertEqual(rows[-1], "2/3|/project/src/main.cpp:12:4|" + diagnostic)
+                self.assertEqual(len(rows), 4)
+
+    def test_unknown_failure_keeps_tail_after_long_warning_prefix(self):
+        events = Path(self.scratch) / "events.txt"
+        error = "Unrecognized tool failure: final error details"
+        prefix = "tool warning: keep going " + "x" * 1000 + "\n"
+        source = prefix * 100 + error + "\n"
+        self.screen(source, "--exit", "1", "--events", str(events), chunk=17)
+        report = events.read_text(encoding="utf-8")
+        self.assertIn(error, report)
+        self.assertLess(len(report), 66 * 1024)
+
+    def test_killed_build_without_error_shows_tail_not_leading_notes(self):
+        events = Path(self.scratch) / "events.txt"
+        notes = "note: parameter passing for argument of type 'std::pair<float, float>' changed in GCC 10.1\n"
+        source = (notes * 20 + "[50/60] Building CXX object a.cpp.o\n"
+                  "ld: warning: something harmless\n" + "\n" + "Terminated\n")
+        self.screen(source, "--exit", "-1", "--events", str(events))
+        report = events.read_text(encoding="utf-8")
+        self.assertIn("Build was stopped (killed or out of memory).", report)
+        self.assertIn("Terminated", report)
+        # The excerpt is the stop line plus the output's tail, so the real cause at the end is in it.
+        self.assertIn("Terminated", report.split("Build was stopped (killed or out of memory).", 1)[1])
+        self.screen(source, "--exit", "1", "--events", str(events))
+        self.assertNotIn("Build was stopped", events.read_text(encoding="utf-8"))
+
+    def test_stopped_build_with_only_progress_lines_says_stopped(self):
+        events = Path(self.scratch) / "events.txt"
+        for code in ("-1", "143"):
+            with self.subTest(exit=code):
+                self.screen("[1/3] Building CXX object a.cpp.o\n", "--exit", code, "--events", str(events))
+                self.assertIn("Build was stopped", events.read_text(encoding="utf-8"))
+
+    def test_structured_xcode_unknown_total_and_msvc_location(self):
+        events = Path(self.scratch) / "events.txt"
+        source = ("CompileC /b/a.o /s/a.cpp normal arm64 c++ com.apple.compilers.llvm.clang.1_0.compiler\n"
+                  "C:\\project\\main.cpp(23,7): error C2143: missing ';'\n")
+        self.screen(source, "--events", str(events))
+        rows = events.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(rows[0], "0/-1||")
+        self.assertEqual(rows[1], "1/-1||")
+        self.assertIn("1/-1|C:\\project\\main.cpp(23,7)|", rows[2])
+
+    def test_structured_percent_follows_the_build_tool_on_incremental_builds(self):
+        # An incremental Ninja build compiles 2 of 52 files: the GUI bar follows
+        # Ninja's [n/total] like the CLI's dots, not compiledFiles / totalFiles.
+        events = Path(self.scratch) / "events.txt"
+        source = ("[1/6] Re-checking globbed directories...\n"
+                  "[2/6] Building CXX object CMakeFiles/app.dir/src/tcApp.cpp.o\n"
+                  "[3/6] Building CXX object CMakeFiles/app.dir/src/main.cpp.o\n"
+                  "[4/6] Generating resources\n"
+                  "[4/6] Generating resources\n"
+                  "[6/6] Linking CXX executable app\n")
+        self.screen(source, "--total", "52", "--events", str(events), "--events-percent")
+        rows = events.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(rows, ["p-1 0/52||", "p16 0/52||", "p33 1/52||", "p50 2/52||",
+                                "p66 2/52||", "p100 2/52||"])
+
+    def test_structured_total_drops_once_compiled_passes_it(self):
+        # The total counts the app's compile steps; a build that also builds the
+        # shared core compiles more files than that, so the total is dropped.
+        events = Path(self.scratch) / "events.txt"
+        source = "".join(f"[{i}/4] Building CXX object CMakeFiles/core.dir/f{i}.cpp.o\n" for i in range(1, 5))
+        self.screen(source, "--total", "2", "--events", str(events))
+        rows = events.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(rows, ["0/2||", "1/2||", "2/2||", "3/-1||", "4/-1||"])
+
     # --- progress ----------------------------------------------------------
 
     def test_make_progress_is_a_dot_per_5_percent(self):

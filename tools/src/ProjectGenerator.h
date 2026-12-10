@@ -75,6 +75,8 @@ public:
     using ConfigureOutputCallback =
         std::function<void(const std::string& buildDir, const std::string& output, int result)>;
 
+    static std::string detectEmscriptenToolchain();
+
     explicit ProjectGenerator(const ProjectSettings& settings);
 
     // Set by the GUI entry point: child processes run hidden instead of on
@@ -131,6 +133,8 @@ public:
     // target kept from the saved presets (ProjectSettings::webKept etc.)
     // whose configure failed. One message per problem, without "Warning: ".
     const std::vector<std::string>& getWarnings() const { return warnings_; }
+
+    static std::string renderCMakeLists(const std::string& projectName);
 
 private:
     ProjectSettings settings_;

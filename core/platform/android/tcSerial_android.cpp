@@ -20,6 +20,7 @@
 // =============================================================================
 
 #include "TrussC.h"
+#include "tc/utils/tcThreadName.h"
 
 #ifdef __ANDROID__
 
@@ -581,6 +582,7 @@ CloseResult closeImpl(Impl* impl, std::string& lostReason) {
 // destroyed the Serial), it stopped and detached the thread and left impl to
 // it: release the connection and delete impl once the loop has ended.
 void workerMain(Impl* impl) {
+    trussc::setCurrentThreadName("serial-read");
     // Serial::setup() / close() and the backend's refuse on this thread
     internal::SerialWorkerThreadMark mark;
     workerRun(impl);

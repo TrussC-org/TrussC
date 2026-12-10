@@ -24,6 +24,7 @@
 // Use the WAV field's full range instead of dr_wav's default rate policy.
 // <cstdint> first: on MSVC nothing in this TU declares UINT32_MAX before miniaudio.
 #include <cstdint>
+#include "tc/utils/tcThreadName.h"
 #define MA_DR_WAV_MAX_SAMPLE_RATE UINT32_MAX
 #define MINIAUDIO_IMPLEMENTATION
 #include "tc/sound/tcAudioDeviceInternal.h"
@@ -1118,7 +1119,8 @@ private:
         if (running_) return;
         stop_ = false;
         running_ = true;
-        thread_ = std::thread([this] { run(); });
+        thread_ = std::thread([this] {
+            trussc::setCurrentThreadName("audio-stream"); run(); });
     }
 
     // Decoder calls of the refill, with the test fault applied.
@@ -2138,7 +2140,28 @@ bool internal::AudioDeviceLoss::injectStopForTests() {
 // ---------------------------------------------------------------------------
 // AudioEngine miniaudio callback
 // ---------------------------------------------------------------------------
+// Only synchronous miniaudio backends create a device worker owned by this
+// core. Asynchronous backends (including CoreAudio) retain their system names.
+static void nameAudioWorker(ma_device* device) {
+    thread_local bool named = false;
+    if (named || !device->pContext) return;
+    const auto& callbacks = device->pContext->callbacks;
+    if (!callbacks.onDeviceRead && !callbacks.onDeviceWrite && !callbacks.onDeviceDataLoop) return;
+    // Some backends can prime buffers on the caller before starting. Only
+    // rename the actual device worker, never that caller or a system callback.
+#if defined(_WIN32)
+    if (!device->thread || GetThreadId(device->thread) != GetCurrentThreadId()) return;
+#elif defined(__linux__) || defined(__APPLE__)
+    if (!device->thread || !pthread_equal(pthread_self(), device->thread)) return;
+#else
+    return;
+#endif
+    setCurrentThreadName("audio");
+    named = true;
+}
+
 static void playbackDataCallback(ma_device* pDevice, void* pOutput, const void* pInput, ma_uint32 frameCount) {
+    nameAudioWorker(pDevice);
     (void)pInput;  // Playback only, input not used
 
     AudioEngine* engine = static_cast<AudioEngine*>(pDevice->pUserData);
@@ -2791,6 +2814,7 @@ void micNotificationCallback(const ma_device_notification* notification) {
         micStopped(*static_cast<MicState*>(notification->pDevice->pUserData));
 }
 void micDataCallback(ma_device* device, void*, const void* input, ma_uint32 frames) {
+    nameAudioWorker(device);
     if (input) static_cast<MicState*>(device->pUserData)->capture(static_cast<const float*>(input), frames);
 }
 MicStartResult openMic(MicState& state) {

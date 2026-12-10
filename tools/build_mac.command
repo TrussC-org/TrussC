@@ -2,7 +2,7 @@
 # =============================================================================
 # trusscli Build Script (macOS)
 # =============================================================================
-# Double-click this script to build trusscli (TrussC Project Generator GUI +
+# Double-click this script to build trusscli (TrussC Hub GUI +
 # the trusscli command-line tool — same binary, different entry points).
 #
 # NOTE: If macOS blocks this script, right-click and select "Open"
@@ -117,12 +117,14 @@ fi
 # Create symlink to binary in distribution folder
 echo ""
 echo "Creating symlink to distribution folder..."
-rm -rf "$SCRIPT_DIR/trusscli.app"
-ln -s "$SOURCE_DIR/bin/trusscli.app" "$SCRIPT_DIR/trusscli.app"
+# Remove retired bundles and the old Finder convenience link.
+rm -rf "$SOURCE_DIR/bin/trusscli.app" "$SOURCE_DIR/bin/trusscli-gui2.app" "$SCRIPT_DIR/trusscli.app"
+ln -sf "$SOURCE_DIR/bin/TrussC Hub.app/Contents/MacOS/TrussC Hub" "$SOURCE_DIR/bin/trusscli"
+ln -sf "$SOURCE_DIR/bin/TrussC Hub.app/Contents/MacOS/TrussC Hub" "$SCRIPT_DIR/trusscli"
 
 # Install symlink to /usr/local/bin so trusscli is on PATH
 # Skip only if it already points to THIS binary
-BIN_TARGET="$SOURCE_DIR/bin/trusscli.app/Contents/MacOS/trusscli"
+BIN_TARGET="$SOURCE_DIR/bin/TrussC Hub.app/Contents/MacOS/TrussC Hub"
 CURRENT_LINK=$(readlink /usr/local/bin/trusscli 2>/dev/null)
 if [ "$CURRENT_LINK" = "$BIN_TARGET" ]; then
     INSTALL_PATH_LINK="skip"
@@ -137,7 +139,7 @@ fi
 case "$INSTALL_PATH_LINK" in
     [yY]|[yY][eE][sS])
         LINK_PATH="/usr/local/bin/trusscli"
-        BIN_TARGET="$SOURCE_DIR/bin/trusscli.app/Contents/MacOS/trusscli"
+        BIN_TARGET="$SOURCE_DIR/bin/TrussC Hub.app/Contents/MacOS/TrussC Hub"
         # /usr/local/bin may not exist on a clean Apple Silicon install
         if [ ! -d "/usr/local/bin" ]; then
             echo "  /usr/local/bin does not exist — creating it (requires sudo)."
@@ -199,6 +201,6 @@ echo "  Build completed successfully!"
 echo "=========================================="
 echo ""
 if [ "$NO_LAUNCH" = false ]; then
-    echo "Launching TrussC Project Generator..."
-    open "$SCRIPT_DIR/trusscli.app"
+    echo "Launching TrussC Hub..."
+    open "$SOURCE_DIR/bin/TrussC Hub.app"
 fi

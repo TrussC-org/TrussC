@@ -403,7 +403,7 @@ def get_platform_info():
             "os": "macos",
             "build_dir": "build-macos",
             "cmake_generator": None,
-            "pg_bin_path": ["tools", "bin", "trusscli.app", "Contents", "MacOS", "trusscli"]
+            "pg_bin_path": ["tools", "bin", "TrussC Hub.app", "Contents", "MacOS", "TrussC Hub"]
         }
     else:
         return {
@@ -420,7 +420,7 @@ def find_project_generator(root_dir, platform_info):
     search_paths = [
         os.path.join(root_dir, *platform_info["pg_bin_path"]),
         os.path.join(root_dir, "tools", "bin", exe_name),
-        os.path.join(root_dir, "tools", "bin", "trusscli.app", "Contents", "MacOS", "trusscli"),
+        os.path.join(root_dir, "tools", "bin", "TrussC Hub.app", "Contents", "MacOS", "TrussC Hub"),
         os.path.join(root_dir, "tools", "bin", "Release", exe_name),
     ]
 

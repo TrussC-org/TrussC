@@ -174,7 +174,7 @@ your own tools:
 - Everything else is yours, including **`tcx_`**. Addons conventionally use
   `tcx_<addon>_*`, but the prefix is free for app and third-party tools too.
 
-### Inspection Tools (ReadOnly, except Public health)
+### Inspection Tools (ReadOnly, except Public health and Control profiler)
 
 Window targets use the positive `id` field from `tc_list_windows`. Omit a target only when exactly one Window is open. Zero, invalid IDs and ambiguous omissions return an error with the available IDs. This rule also applies to input, node-tree and recording-start tools.
 
@@ -191,9 +191,102 @@ Window targets use the positive `id` field from `tc_list_windows`. Omit a target
 | `tc_get_status` | (none) | App-published ops status (see [Publishing custom ops status](#publishing-custom-ops-status)): `{values: [{name, value, mode}], images: [names]}`. `mode` is `"status"` (show as-is) or `"graph"` (plot over time). Empty when the app publishes nothing |
 | `tc_get_status_image` | `name`, `width`, `quality` (last two optional) | Fetch an app-published image registered via `mcp::statusImage()`, downscaled + JPEG-encoded exactly like `tc_get_screenshot` |
 | `tc_get_alerts` | - | Consumes pending alerts (each alert is returned once); meant for a monitoring supervisor |
-| `tc_get_node_tree` | `window`, `id`, `depth` (all optional) | Dump the node tree (or a subtree) as JSON: per node `{type, name, id, members, derived, mods, children}`. Members are the `TC_REFLECT`ed values — rotation as Euler radians, derived rotationDeg as degrees, colors as `[r,g,b,a]` floats 0-1, Vec3 as `[x,y,z]`, enums as their label string. `mods` lists each attached Mod as `{type, members}`. `depth` defaults to 2 child levels; `0` returns only the root and `-1` removes the depth limit (~270 bytes/node — on large scenes, explore with `depth` + drill into subtrees by `id`; cut-off nodes carry a `childCount`) |
+| `tc_get_node_tree` | `window`, `id`, `depth`, `includeClasses` (all optional) | Dump the node tree (or a subtree) as JSON: per node `{type, name, id, members, derived, mods, children}`. Members are the `TC_REFLECT`ed values — rotation as Euler radians, derived rotationDeg as degrees, colors as `[r,g,b,a]` floats 0-1, Vec3 as `[x,y,z]`, enums as their label string. `mods` lists each attached Mod as `{type, members}`. `depth` defaults to 2 child levels; `0` returns only the root and `-1` removes the depth limit (~270 bytes/node — on large scenes, explore with `depth` + drill into subtrees by `id`; cut-off nodes carry a `childCount`). `includeClasses` is a boolean (default false); true adds `classes: [{type, instances, bases, inheritanceAvailable}]` for the entire selected subtree, independent of display depth. |
+| `tc_get_profile` | `action`, `seconds`, `thread`, `sampleHz`, `windowSeconds`, `topN`, `tree`, `treeMinSamples` (all optional) | **Control required**, including reads. `action`: read (default), start, stop, reset. `seconds`: trailing snapshot window, default 0 = retained window. Sampling intervals are randomized around 1/sampleHz so samples do not lock to the frame rate. Start-only `sampleHz`: positive, default 1000, max 1000; `windowSeconds`: positive, default 60, max 3600. `topN`: integer 1–1000, default 20 **per list**. Returns Profile fields (`running`, `seconds`, `sampleHz`, `samples`, `dropped`, `truncated`, `unattributed`, `functions`, `edges`, `nodes`, `classes`, `threads`) plus `status`, `schemaVersion:1`, `supported`. Functions sort by self then total descending; nodes/classes by samples descending. Edges sort by samples descending, then caller name, then callee name; topN limits edges after sorting. Node IDs are decimal strings, function and edge addresses hex strings, `byPhase` follows ProfilePhase. Sampling requires macOS or Linux desktop arm64/x86-64, or Windows x64 (MSVC or clang-cl builds); unsupported/failed starts return `status:"error"`, message, supported/running. Read/stop-only `tree`: boolean, default false; `treeMinSamples`: integer ≥ 1, default 2. With `tree:true`, adds `callTree`; topN does not limit it. Read/stop-only `thread`: positive decimal string ID from `threads`; omission selects main. Numbers, names, malformed/unknown/stale IDs, and thread on start/reset are rejected before any stop side effect. Every successful read/stop includes all `threads: [{id, name, entry, samples, main, cpuSeconds, alive}]`, main first then ID, unaffected by topN; IDs are decimal strings; sample counts and `cpuSeconds` use the request window. Values are linearly interpolated between reads at the discovery interval; CPU before a thread's first read (about one discovery interval after the thread or profiling starts) is not counted. Reads occur about every 10 ms on macOS and about every 100 ms on Linux and Windows. Live threads extrapolate only the stale tail from the last two points, bounded to one CPU-second per second; Windows cpuSeconds converts thread cycle counts with a per-session TSC calibration; on CPUs without an invariant TSC the error is proportional to frequency drift. For a thread that exited, cpuSeconds can under-count by up to the last read interval (Linux and Windows reuse the existing per-tick prefilter reads). `alive` becomes false after observed exit/retirement; main stays true while the run exists. The Hub computes thread share as cpuSeconds / seconds and per-function time as cpuSeconds × (function samples / thread running samples); core does not compute per-function times. Names are OS labels; `entry` is a label from the most-sampled outermost known non-runtime symbol across that thread’s whole retained window, independent of the `seconds` sub-window (empty if no known eligible symbol, lexical tie break; CRT startup, unresolved/stub and module-offset fallback rows are skipped), and std::thread trampolines are returned with the callable in their template arguments, for Hub labels such as `(unnamed) <root function>`. Malformed UTF-8 is replaced in JSON. Non-main nodes/classes/edges (and their byPhase data) are empty; all other counts/functions/tree describe the selected thread. macOS, Linux, and Windows x64 (MSVC/clang-cl) sample all process threads by default, including audio, and exclude the sampler. Main retains elapsed-time sampling, including waits; other threads contribute best-effort running samples only. If the Windows NT thread-discovery adapter is unavailable, Windows warns and falls back to main-only capture. Reset preserves thread IDs and clears counts; start replaces IDs, and exited rows remain selectable until then. Unknown fields and action-incompatible settings are rejected. |
 | `tc_get_logs` | `level`, `module`, `contains`, `context`, `last`, `since` (all optional) | Recent app logs, newest last. Minimum `level`: `error`, `warning`, `notice` (default), `verbose`; exact `module`; case-insensitive `contains` substring on module + message, without regex. `last` selects the newest matching lines (default 50, max 500); `context` adds lines before/after each match ignoring filters (default 0, max 20), merged without duplicates. `since` restricts all returned entries to `seq > since` |
 | `tc_get_selected_node` | `window` (optional) | The currently selected node (same shape, no children), or `null` |
+
+GCC/Clang builds outside Release/MinSizeRel preserve frame pointers; Apple macOS builds also link with `-no_deduplicate` so identical functions keep their own names, while Release/MinSizeRel keep deduplication.
+
+On Linux, profiling interrupts main unconditionally and other running threads with the reserved real-time signal
+`SIGRTMIN + 4`, installed with `SA_RESTART`. `poll`, `select`, `epoll_wait`,
+`nanosleep`/`clock_nanosleep`, and socket calls with a receive/send timeout can
+still return early with `EINTR`; retry interrupted waits. Include `<poll.h>` and
+`<cerrno>` on Linux for this example:
+
+```cpp
+struct tcApp : tc::App {
+    void update() override { int n; do n = ::poll(nullptr, 0, 1); while (n < 0 && errno == EINTR); }
+};
+```
+
+Linux start fails with a warning if the signal is initially occupied or blocked on main.
+There is no API to select another signal. After the first session, keep it reserved
+for the process lifetime: stop leaves an inert host-owned handler for late signals.
+Concurrent handler changes are unsupported. Stop when the session ends:
+
+```cpp
+tc::stopProfiling();
+```
+
+Linux names static and local functions from the ELF symbol table, using the same
+symbol for the demangled name and runtime function-start address. Stripped binaries
+fall back to dynamic symbols or `module+offset`. Missing or rejected ELF files use
+the same fallback. Linux GL swap waits are attributed as `Present`.
+
+Linux PLT hits use the same `[stub]` prefix as macOS stubs: `[stub] <target>` for a recognized `.plt` or `.plt.sec` entry, or `[stub] <module>+0x<offset>` for a section fallback, including `.plt.got` and PLT headers. The row address is the entry start when named, otherwise the section start.
+
+On Windows x64 the sampler suspends the main thread, copies its live stack, resumes it, and
+then unwinds the copy with the x64 unwind tables, so frame pointers are not needed. Names come
+from local PDBs through DbgHelp (no symbol server, `_NT_SYMBOL_PATH` ignored). A module without a
+matching PDB, such as a system DLL, is named from its export table when an export starts the
+function; other functions show `module+0xOFFSET` rows keyed by function start.
+Incremental-link thunks show as `[stub] <target>`, with a decorated C++ target undecorated and an
+`extern "C"` target kept as is; only a thunk name that cannot be parsed shows `[stub] <module>+0x<offset>`. Hot-reload guests link with
+`/PDBALTPATH:none`, so their frames currently use offsets. DbgHelp options are process-wide: while sampling runs, the profiler's
+options (local symbols only) also apply to other DbgHelp users in the process. DbgHelp is
+single-threaded, so using it from elsewhere in the process (minidump writers, other stack walkers)
+while profiling is unsupported. D3D11 swap waits are attributed as `Present`. Windows ARM64 is not
+supported yet.
+If `ResumeThread` fails, store locking and DbgHelp cleanup are skipped, but local cache destruction still frees heap memory and can block on an allocator lock held by the suspended main thread, leaving `stopProfiling()` waiting to join.
+
+Restart after a resume-failure warning is allowed (macOS and Windows); if the app then hangs, a thread stayed suspended — restart the app.
+
+```cpp
+if (!tc::isProfiling()) tc::startProfiling();
+```
+
+Profiling can continue across hot reloads. After each guest unload/load, the sampler
+refreshes symbols and executable ranges; stored samples retain their resolved names.
+Each function has one row keyed by `(address, module, name)`, shared by edges and call trees.
+Across reload generations, unchanged functions merge; rows at the same address stay
+separate only when the name or module differs.
+Caution: a sample captured before unload and resolved afterward can still encounter
+missing or replacement code, including RTTI. This rare race is not synchronized with the loader.
+
+```cpp
+auto profile = tc::getProfile();
+```
+
+Caution: macOS/Linux hot-reload guests intentionally use `-O0` for faster iteration,
+so user-code timings are unoptimized. MSVC guests keep configured optimization
+(`/O2` in RelWithDebInfo). For real costs, disable hot reload (remove `TC_HOT_RELOAD`)
+and profile a normal RelWithDebInfo build:
+
+```sh
+trusscli build --relwithdebinfo
+```
+
+The class list is an observed runtime view. It counts exact live dynamic types in
+the selected subtree and recursively includes base types with zero instances.
+Detached/deleted Nodes, Mods and other helper objects are outside this traversal.
+Names match `ProfileClass.type` and tree `type`; hot reload generations merge by
+full name, with the union of direct bases if a hierarchy changed. Call the C++
+helper only on the main thread:
+
+```cpp
+void tcApp::update() { for (const auto& c : tc::getObservedClasses(*this)) tc::logNotice("Class") << c.type << " x" << c.instances; }
+```
+
+`bases` contains full names of direct bases, including virtual/private bases.
+Itanium targets use runtime RTTI; MSVC/clang-cl and unknown RTTI kinds return
+`inheritanceAvailable=false`, so an empty list then means unavailable. Check it:
+
+```cpp
+void tcApp::update() { for (const auto& c : tc::getObservedClasses(*this)) if (!c.inheritanceAvailable) tc::logNotice("Class") << c.type << " bases unavailable"; }
+```
+
+The TrussC Hub's STRUCTURE tab shows this tree together with class heat from `tc_get_profile`.
 
 For `tc_get_health` leak graphs, skip snapshots without `privateBytes`; no private-memory measurement API is available on Web. In C++, skip a zero result:
 ```cpp
@@ -212,6 +305,163 @@ callbacks prevent a coherent snapshot, the tools return an error to retry. Captu
 not wait for new audio. The existing `getAudioAnalysisBuffer()` reads this same
 ring while keeping its 4096-sample limit and L/R mono average.
 
+
+`edges` contains `{caller, callerAddress, callee, calleeAddress, samples}` objects.
+Caller and callee reuse the function rows' `(address, module, name)` keys. Adjacent captured
+frames produce caller -> callee edges; each caller/callee key pair, including a recursive
+self-edge, counts once per sample. Edges have no `byPhase` breakdown. These are
+sample counts, not invocation counts:
+
+```cpp
+for (const auto& e : tc::getProfile().edges)
+    tc::logNotice("Profile") << e.caller << " -> " << e.callee << " " << e.samples;
+```
+
+| Phase | Main-thread work |
+| --- | --- |
+| Setup | App construction and setup, including Nodes added during a frame. |
+| Prelude | Main-thread work queues, async load delivery, console and MCP processing. |
+| Event | Window/runtime events, Node input dispatch, maintenance and afterFrame listeners. |
+| Update | App and Node updates. |
+| Draw | App and Node drawing, including onRender listeners. |
+| Submit | Final rendering flush, pass end and sg_commit. |
+| Present | Waiting for the display to give or take a buffer: swapchain acquire, swapchain pass begin, swap/Present, and screenshot readback. Wait placement depends on the backend and driver. |
+| Idle | Waiting in the OS loop after afterFrame and screenshot draining. |
+| Cleanup | App exit and Node cleanup. |
+
+Node and class byPhase arrays follow the table order and their length comes from ProfilePhase::Count; Count is a non-serialized sentinel. An unphased scope inherits its outer phase, and the innermost Node owns the sample. A mid-frame addChild whose setup() runs inside the frame appears as Setup inside that frame. GPU execution time is not measured. Present may include vsync waits; Idle is where OS-loop waiting appears.
+
+Profile::unattributed counts accepted samples with no active scope, including startup gaps or code outside framework entries. It should be small because OS-loop waits are tagged Idle. A large value warrants checking where main-thread work runs; these samples remain in samples and function/edge output.
+```cpp
+auto p = tc::getProfile();
+tc::logNotice("Profile") << p.unattributed << " / " << p.samples;
+```
+
+The profiler is included in every configuration except Release and MinSizeRel on every OS; there is no user override. `trusscli build` defaults to RelWithDebInfo; `trusscli build --release` has no profiler. For CMake, use RelWithDebInfo (or Debug); with a multi-config generator, select it at build time.
+```sh
+trusscli build
+cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
+cmake --build build --config RelWithDebInfo
+```
+
+`isProfilingSupported()` is true only for a build with the profiler and a macOS/Linux desktop arm64/x86-64 sampler or Windows x64 built with MSVC or clang-cl. It is false for Release/MinSizeRel, Web, iOS, Android, Windows ARM64/ARM64EC/MinGW, and unsupported architectures.
+
+```cpp
+void tcApp::keyPressed(int key) {
+    if (key != 'p') return;
+    if (!isProfilingSupported()) {
+        logNotice() << "Profiler is not available in this build (use RelWithDebInfo)";
+        return;
+    }
+    if (isProfiling()) stopProfiling();
+    else startProfiling();
+}
+```
+
+True does not guarantee start succeeds, for example if the Linux profiler signal is already taken:
+```cpp
+if (!tc::startProfiling()) tc::logNotice() << "Profiler could not start";
+```
+
+In Release/MinSizeRel, start returns false with a warning to use RelWithDebInfo (or Debug), isProfiling is false, getProfile returns an empty Profile, and stop/reset do nothing. `tc_get_profile` returns its existing error shape with `supported:false` and the same build recommendation:
+```json
+{"action":"read"}
+```
+
+On Linux, reserve `SIGRTMIN + 4` for the process lifetime after the first profiling session. Stop disables capture but keeps the host-owned handler installed for late delivery. A live blocked thread keeps its outstanding request across restart until delivery; it reports drops and is never unmasked. Linux discovers `/proc/self/task` at start and about every 100 ms, pins each task directory, and checks incarnation liveness before publishing non-main captures. Running-state checks scale with thread count; there is no cap.
+
+The R filter reduces but cannot eliminate EINTR, including in third-party libraries. Core waits retry interruptions; external code must do so too. For a finite wait, recompute its remaining absolute deadline after each interruption. A minimal retry (include `<poll.h>` and `<cerrno>`) is:
+```cpp
+int ready;
+do { ready = ::poll(nullptr, 0, 1); } while (ready < 0 && errno == EINTR);
+```
+
+Select an ID returned by the current run; omit `thread` to preserve the main-thread view. macOS, Linux and Windows x64 (MSVC/clang-cl) sample all process threads by default, including audio, and exclude the sampler. Main retains elapsed-time sampling, including waits; other threads contribute best-effort running samples only. If the Windows NT thread-discovery adapter is unavailable, Windows warns and falls back to main-only capture. Threads and OS names refresh at start and about every 10 ms on macOS, and about every 100 ms on Linux and Windows; exited and zero-sample rows remain selectable until the next start. Non-main functions and quality counts describe that thread, with empty nodes/classes/edges and no Node/phase attribution.
+
+```json
+{"name":"tc_get_profile","arguments":{"action":"read","seconds":10}}
+{"name":"tc_get_profile","arguments":{"action":"read","thread":"1","tree":true}}
+```
+
+Caution: after start replaces a run, refresh the list before reusing an ID; an invalid selection on stop returns an error and leaves profiling running.
+
+```json
+{"name":"tc_get_profile","arguments":{"action":"read"}}
+```
+
+Windows samples a non-main thread only when its CPU cycle time advanced since the previous check and is advancing at the check (running now). Read errors skip that thread for the tick. The NT snapshot refreshes thread enumeration/identity about every 100 ms and never supplies per-tick running state. On Windows, the sampled share of short-burst threads can be off by about ±10%; use `cpuSeconds` for a thread's CPU share. Suspending audio or a lock-owning worker can delay output; real-device audio validation remains required. A failed Windows ResumeThread stops further capture and retains the existing possible teardown wait on a suspended allocator/loader-lock owner.
+
+If the sampler stops on an error, a warning logs the reason and isProfiling() returns false; the MCP running field also becomes false. Exception warnings include what() when available and repeat for each occurrence. After a failed target resume, the warning is deferred to a main-thread isProfiling(), control, or profile-read call, before any store lock or join. Profiler control calls made by a diagnostic log listener are ignored to prevent reentrant joins.
+```cpp
+if (!tc::isProfiling())
+    tc::logNotice("Profile") << "Sampling stopped; check profiler warnings.";
+```
+
+On macOS the sampler runs at the main thread’s QoS (user-interactive) because it suspends running threads; other platforms keep the default priority.
+
+Caution: macOS checks running state before suspension; Linux samples non-main threads only when their CPU clock advanced since the previous check and a retained task stat FD reports R. Time spent runnable but waiting for a CPU is not counted for non-main threads. The first observation and clock read errors fall through to the stat check. Both can race with a state change; these counts are not exact scheduled CPU time. Sleeping threads are skipped without a dropped record. Threads shorter than the discovery interval (~10 ms on macOS, ~100 ms on Linux and Windows) can be missed.
+```cpp
+auto p = tc::getProfile(10);
+for (const auto& t : p.threads) if (!t.main) tc::logNotice("Running samples") << t.samples;
+```
+
+Caution: missing stack bounds (pthread bounds on macOS or a readable mapping containing SP on Linux) produce a leaf-only truncated sample; system code without frame pointers can also produce incomplete stacks. Capturing any thread, including audio or a lock owner, can delay real-time output; device audio validation is still required.
+```json
+{"name":"tc_get_profile","arguments":{"action":"read","thread":"1"}}
+```
+
+Caution: if thread_resume fails on macOS, further capture stops. Local cache destruction can still block on an allocator lock held by the suspended target, so stopProfiling can wait indefinitely. This existing exceptional failure is not recoverable here.
+```cpp
+tc::stopProfiling();
+```
+
+`tc_get_profile` dispatches on the main thread, so a hung main thread cannot answer it. For read/stop, when the owning App has a live Window or an unowned request has exactly one open Window, the next afterFrame safe point copies an owning snapshot under the store lock; aggregation and JSON construction/serialization run on the waiting HTTP worker. If no deferred target can be resolved (including headless use or ambiguous unowned Windows), or the target is already known to be unable to present, the tool computes synchronously. Start/reset and validation errors remain synchronous. The public C++ `getProfile()` also remains synchronous. Snapshot counting, copying, and expiry still cost main-thread time; stop also waits for the sampler and scans retained Node IDs. Enable Control before calling the tool:
+
+```cpp
+void tcApp::setup() { tc::mcp::setToolLevel(tc::mcp::ToolLevel::Control); }
+```
+
+Profile counts cover the retained window, including retired sampled IDs in class `instances`; repeated polls overlap. For a trailing ten-second snapshot:
+
+```json
+{"action":"read","seconds":10,"topN":20}
+```
+
+For a call tree, use `tree` (boolean, default false) and `treeMinSamples`
+(integer, default 2, minimum 1). Both fields apply only to `read` and `stop`;
+including either on `start` or `reset`, even `tree:false`, returns the existing
+error shape. Unknown fields, wrong types, and values below the minimum are errors.
+
+```json
+{"action":"read","tree":true,"treeMinSamples":5}
+```
+
+With `tree:true`, the response adds `callTree`, a root-first array of
+`{name, module, address, samples, self, children}` nodes. It uses the same retained
+samples, selected time window, function-start addresses, names, and modules as
+`functions` and `edges`. Addresses are hex strings. Each sample walks from its
+outermost frame to its leaf: `samples` counts paths through a node and `self`
+counts paths ending there. Same-address siblings merge; recursion remains nested,
+and the same function under different parents stays separate.
+
+At every level, including roots, siblings below `treeMinSamples` fold into one
+`"(other)"` node with address `"0x0"`, empty module, summed `samples` and `self`,
+and no children. The summed `self` is the folded siblings' own leaf counts.
+Siblings sort by samples descending, then name, then address. `topN` does not
+limit the tree, and there is no extra depth limit. For example, an excerpt is:
+
+```json
+{"callTree":[{"name":"main","module":"app","address":"0x100","samples":20,"self":0,"children":[
+  {"name":"update","module":"app","address":"0x200","samples":20,"self":2,"children":[
+    {"name":"work","module":"app","address":"0x300","samples":18,"self":18,"children":[]}]}]}]}
+```
+
+When `tree` is false, no `callTree` field is emitted and the flat response stays
+unchanged. `schemaVersion` remains 1. To fold nothing, set the threshold to 1:
+
+```json
+{"action":"stop","tree":true,"treeMinSamples":1}
+```
 
 #### Hidden windows
 

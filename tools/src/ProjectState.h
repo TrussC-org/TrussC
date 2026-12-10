@@ -36,6 +36,7 @@
 
 // What an existing CMakePresets.json says about how the project was generated.
 struct PresetState {
+    std::string buildType = "RelWithDebInfo";
     bool found = false;     // the file exists and parses as a JSON object
     bool web = false;       // a "web" configure preset exists
     bool android = false;   // an "android" configure preset exists
@@ -80,6 +81,7 @@ PresetState readPresetState(const std::filesystem::path& projectPath);
 // keeps what the project already has.
 struct GenerationFlags {
     std::optional<bool> web;
+    std::optional<int> webBackend;
     std::optional<bool> android;
     std::optional<bool> ios;
     std::optional<IdeType> ide;

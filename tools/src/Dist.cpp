@@ -285,21 +285,36 @@ bool setPlistString(std::string& plist, const std::string& key, const std::strin
 } // namespace
 
 // -----------------------------------------------------------------------------
-// dist.json
+// pack.json
 // -----------------------------------------------------------------------------
 
+fs::path configPath(const fs::path& projectDir, std::vector<std::string>& warnings) {
+    const fs::path current = projectDir / "pack.json";
+    const fs::path legacy = projectDir / "dist.json";
+    std::error_code ec;
+    if (fs::exists(fs::symlink_status(legacy, ec))) {
+        if (fs::exists(current, ec)) {
+            warnings.push_back("dist.json ignored: pack.json takes precedence; delete or merge dist.json");
+        } else {
+            warnings.push_back("dist.json is deprecated; rename it to pack.json");
+            return legacy;
+        }
+    }
+    return current;
+}
+
 bool parseConfig(const std::string& text, Config& out, std::vector<std::string>& warnings,
-                 std::string& error) {
+                 std::string& error, const std::string& filename) {
     out = Config{};
     const json root = json::parse(text, nullptr, false);
-    if (root.is_discarded()) { error = "dist.json is not valid JSON"; return false; }
-    if (!root.is_object()) { error = "dist.json must be a JSON object"; return false; }
+    if (root.is_discarded()) { error = filename + ": invalid JSON"; return false; }
+    if (!root.is_object()) { error = filename + ": expected a JSON object"; return false; }
 
     for (auto it = root.begin(); it != root.end(); ++it) {
         const std::string& key = it.key();
         const json& value = it.value();
         auto expectString = [&](std::string& target) {
-            if (!value.is_string()) { error = "dist.json: \"" + key + "\" must be a string"; return false; }
+            if (!value.is_string()) { error = filename + ": \"" + key + "\" must be a string"; return false; }
             target = value.get<std::string>();
             return true;
         };
@@ -312,49 +327,49 @@ bool parseConfig(const std::string& text, Config& out, std::vector<std::string>&
         } else if (key == "eulaFile") {
             if (!expectString(out.eulaFile)) return false;
         } else if (key == "include") {
-            if (!value.is_array()) { error = "dist.json: \"include\" must be an array"; return false; }
+            if (!value.is_array()) { error = filename + ": \"include\" must be an array"; return false; }
             for (const auto& entry : value) {
                 if (!entry.is_object() || !entry.contains("from") || !entry["from"].is_string() ||
                     !entry.contains("to") || !entry["to"].is_string()) {
-                    error = "dist.json: each \"include\" entry needs \"from\" and \"to\" strings";
+                    error = filename + ": each \"include\" entry needs \"from\" and \"to\" strings";
                     return false;
                 }
                 out.include.push_back({entry["from"].get<std::string>(), entry["to"].get<std::string>()});
             }
         } else if (key == "exclude") {
-            if (!value.is_array()) { error = "dist.json: \"exclude\" must be an array"; return false; }
+            if (!value.is_array()) { error = filename + ": \"exclude\" must be an array"; return false; }
             for (const auto& entry : value) {
-                if (!entry.is_string()) { error = "dist.json: \"exclude\" entries must be strings"; return false; }
+                if (!entry.is_string()) { error = filename + ": \"exclude\" entries must be strings"; return false; }
                 out.exclude.push_back(entry.get<std::string>());
             }
         } else if (key == "licenses") {
-            if (!value.is_array()) { error = "dist.json: \"licenses\" must be an array"; return false; }
+            if (!value.is_array()) { error = filename + ": \"licenses\" must be an array"; return false; }
             for (const auto& entry : value) {
                 if (!entry.is_object() || !entry.contains("name") || !entry["name"].is_string() ||
                     !entry.contains("file") || !entry["file"].is_string()) {
-                    error = "dist.json: each \"licenses\" entry needs \"name\" and \"file\" strings";
+                    error = filename + ": each \"licenses\" entry needs \"name\" and \"file\" strings";
                     return false;
                 }
                 out.licenses.push_back({entry["name"].get<std::string>(), entry["file"].get<std::string>()});
             }
         } else if (key == "installer") {
-            if (!value.is_object()) { error = "dist.json: \"installer\" must be an object"; return false; }
+            if (!value.is_object()) { error = filename + ": \"installer\" must be an object"; return false; }
             for (auto option = value.begin(); option != value.end(); ++option) {
                 bool* target = nullptr;
                 if (option.key() == "showEula") target = &out.installer.showEula;
                 else if (option.key() == "showNotices") target = &out.installer.showNotices;
                 if (!target) {
-                    warnings.push_back("dist.json: unknown key \"installer." + option.key() + "\" ignored");
+                    warnings.push_back(filename + ": unknown key \"installer." + option.key() + "\" ignored");
                     continue;
                 }
                 if (!option.value().is_boolean()) {
-                    error = "dist.json: \"installer." + option.key() + "\" must be true or false";
+                    error = filename + ": \"installer." + option.key() + "\" must be true or false";
                     return false;
                 }
                 *target = option.value().get<bool>();
             }
         } else {
-            warnings.push_back("dist.json: unknown key \"" + key + "\" ignored");
+            warnings.push_back(filename + ": unknown key \"" + key + "\" ignored");
         }
     }
     return true;
@@ -780,7 +795,7 @@ bool makePlan(const PlanInput& in, Plan& plan, std::string& error) {
                         const fs::path from = pointsTo.is_absolute()
                                                   ? pointsTo
                                                   : (path.parent_path() / pointsTo).lexically_normal();
-                        error += ".\nCopy the files in, or list them in \"include\" in dist.json (they are copied):\n"
+                        error += ".\nCopy the files in, or list them in \"include\" in pack.json (they are copied):\n"
                                  "  {\"from\": " + json(toUtf8(from)).dump() + ", \"to\": " +
                                  json(std::string(packagePrefix) + rel).dump() + "}";
                     }
@@ -899,7 +914,7 @@ bool makePlan(const PlanInput& in, Plan& plan, std::string& error) {
                                         "installer page and on other systems. Save it as UTF-8");
             }
         } else if (!config.eulaFile.empty()) {
-            error = "dist.json \"eulaFile\" not found: " + config.eulaFile;
+            error = "pack.json \"eulaFile\" not found: " + config.eulaFile;
             return false;
         }
     }
@@ -957,7 +972,7 @@ bool makePlan(const PlanInput& in, Plan& plan, std::string& error) {
     if (in.platform == Platform::Linux) plan.launcherName = in.projectName + ".sh";
     for (const auto& source : in.licenses) {
         if (source.files.empty() && startsWith(source.note, "file not found"))
-            plan.warnings.push_back("dist.json licenses \"" + source.component + "\": " + source.note);
+            plan.warnings.push_back("pack.json licenses \"" + source.component + "\": " + source.note);
         for (const auto& file : source.files) {
             std::string text;
             if (readFile(file, text) && !isUtf8Text(text)) {
@@ -1066,7 +1081,7 @@ bool writePackage(const PlanInput& in, const Plan& plan, std::string& error) {
     // --- licenses/ and THIRD_PARTY_NOTICES.txt ---
     std::string notices = "Third-party notices for " + in.config.name + " " + in.config.version + "\n";
     if (!in.config.author.empty()) notices += copyrightLine(in.config.author) + "\n";
-    notices += "Collected by trusscli dist from the files the components ship.\n";
+    notices += "Collected by trusscli pack from the files the components ship.\n";
     const fs::path licenses = plan.packageDir / "licenses";
     for (const auto& source : in.licenses) {
         notices += "\n" + std::string(kNoticesRuleWidth, '=') + "\n" + source.component;
@@ -1233,7 +1248,7 @@ std::string nsisScript(const NsisInput& in) {
     };
 
     std::string s;
-    s += "; Generated by trusscli dist. Build with: makensis /INPUTCHARSET UTF8 <this file>\n";
+    s += "; Generated by trusscli pack. Build with: makensis /INPUTCHARSET UTF8 <this file>\n";
     s += "Unicode true\n";
     s += "ManifestDPIAware true\n";
     s += "SetCompressor /SOLID zlib\n";  // zlib/libpng like the rest of NSIS
@@ -1508,7 +1523,7 @@ std::string desktopEntry(const DesktopEntryInput& input) {
 std::string pkgbuild(const PacmanInput& in) {
     const std::string opt = "/opt/" + in.pkgname;
     std::string s;
-    s += "# Generated by trusscli dist --installer; packages the dist folder as it is.\n";
+    s += "# Generated by trusscli pack --installer; packages the pack folder as it is.\n";
     s += "pkgname=" + in.pkgname + "\n";
     s += "pkgver=" + in.version + "\n";
     s += "pkgrel=1\n";

@@ -32,6 +32,10 @@ class WebHostTests(unittest.TestCase):
             'buildPresets': [{'name': name, 'configurePreset': name}
                              for name in ('linux', 'web')]}), encoding='utf-8')
         self.script('cmake', 'exit 0')
+        toolchain = self.base / 'emsdk/upstream/emscripten/cmake/Modules/Platform'
+        toolchain.mkdir(parents=True)
+        (toolchain / 'Emscripten.cmake').touch()
+        self.script('login-shell', "printf '\\0'; printf '%s\\0' '' '' '' '' \"$PATH\"")
         # Deliberately exclude the real emrun, python3 and browser from PATH.
         self.script('which', 'command -v "$1"')
         self.script('python3', 'printf "%s\\n" "$@" > "$SERVER_ARGS"')
@@ -48,7 +52,8 @@ class WebHostTests(unittest.TestCase):
         return subprocess.run([str(CLI), 'run', '-p', str(self.project), *args],
                               cwd=self.project, capture_output=True, text=True,
                               env=dict(os.environ, PATH=str(self.commands), TRUSSC_DIR=str(ROOT),
-                                       SERVER_ARGS=str(self.base / 'args')), timeout=30, encoding='utf-8')
+                                       SERVER_ARGS=str(self.base / 'args'), EMSDK=str(self.base / 'emsdk'),
+                                       SHELL=str(self.commands / 'login-shell')), timeout=30, encoding='utf-8')
 
     def test_host_reaches_both_servers(self):
         for emrun in (True, False):
@@ -80,7 +85,9 @@ class WebHostTests(unittest.TestCase):
                         port = 6931 if emrun else 8000
                         self.assertIn(f'Network: http://{host}:{port}/sampleApp.html', result.stdout)
                     if not emrun:
-                        self.assertIn('Open http://localhost:8000/sampleApp.html', result.stdout)
+                        browser = ('localhost' if host in ('0.0.0.0', '::')
+                                   else f'[{host}]' if ':' in host else host)
+                        self.assertIn(f'Open http://{browser}:8000/sampleApp.html', result.stdout)
 
     def test_native_warns_and_still_launches(self):
         for flags in (['--host'], ['--host', '127.0.0.1']):
