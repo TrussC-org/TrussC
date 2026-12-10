@@ -166,8 +166,17 @@ class NewOutputTests(OutputFixture):
             self.assertIn('--verbose', new_case)
 
 
-@unittest.skipUnless(sys.platform == 'linux', 'Linux host fixtures')
-class MissingTargetTests(OutputFixture):
+class MissingTargetTests(unittest.TestCase):
+    def setUp(self):
+        self.scratch = tempfile.TemporaryDirectory(prefix='missing-target-')
+        self.addCleanup(self.scratch.cleanup)
+        self.base = Path(self.scratch.name).resolve()
+        self.env = dict(os.environ, TRUSSC_DIR=str(ROOT))
+
+    def cli(self, *args, cwd=None):
+        return subprocess.run([str(CLI), *map(str, args)], cwd=cwd or self.base,
+                              env=self.env, capture_output=True, text=True, encoding='utf-8')
+
     def test_missing_target_before_configure_or_config_line(self):
         project = self.base / 'nativeOnly'
         result = self.cli('new', project, '--ide', 'cmake')
@@ -176,16 +185,58 @@ class MissingTargetTests(OutputFixture):
             with self.subTest(command=command, target=target):
                 result = self.cli(command, '--' + target, cwd=project)
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-                self.assertEqual(result.stderr, f"Error: this project has no {target} target. "
-                                 f"Run 'trusscli update --{target}' first.\n")
+                if target == 'ios' and sys.platform != 'darwin':
+                    # The host check comes before the project's target list.
+                    self.assertEqual(result.stderr, "Error: iOS builds require macOS.\n")
+                elif command == 'run' and target == 'web' and result.stderr.startswith('Emscripten not found'):
+                    # run --web checks the toolchain first; hosts without emsdk stop there.
+                    self.assertEqual(result.stderr, "Emscripten not found (EMSDK is not set and emcc is not on PATH)\n")
+                else:
+                    self.assertEqual(result.stderr, f"Error: this project has no {target} target. "
+                                     f"Run 'trusscli update --{target}' first.\n")
+                self.assertNotIn('Hint:', result.stderr)
                 self.assertNotIn('Config:', result.stdout)
                 self.assertNotIn('No such preset', result.stdout + result.stderr)
                 self.assertFalse((project / 'cmake-calls').exists())
-        # dist uses only native builds and accepts no cross-target flag.
-        result = self.cli('dist', '--web', cwd=project)
+        # pack uses only native builds and accepts no cross-target flag.
+        result = self.cli('pack', '--web', cwd=project)
         self.assertEqual(result.returncode, 1)
-        self.assertIn("dist packages the native build only; --web is not supported yet.", result.stderr)
+        self.assertIn("pack packages the native build only; --web is not supported yet.", result.stderr)
 
+    def test_missing_target_with_tc_root_leaves_project_untouched(self):
+        project = self.base / 'nativeOnly'
+        result = self.cli('new', project, '--ide', 'cmake')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        preset = 'macos' if sys.platform == 'darwin' else 'windows' if os.name == 'nt' else 'linux'
+        build = project / ('build-' + preset)
+        build.mkdir()
+        (build / 'sentinel').write_text('keep native build', encoding='utf-8')
+        before = {p.relative_to(project): p.read_bytes() for p in project.rglob('*') if p.is_file()}
+        result = self.cli('build', '--web', '--tc-root', ROOT, cwd=project)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(result.stderr, "Error: this project has no web target. "
+                         "Run 'trusscli update --web' first.\n")
+        self.assertNotIn('Hint:', result.stderr)
+        self.assertNotIn('Config:', result.stdout)
+        self.assertFalse((project / 'cmake-calls').exists())
+        self.assertEqual(before, {p.relative_to(project): p.read_bytes()
+                                  for p in project.rglob('*') if p.is_file()})
+
+    def test_dry_run_validation_has_no_update_advice(self):
+        project = self.base / 'dryRun'
+        result = self.cli('new', project, '--ide', 'cmake')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for missing in (False, True):
+            with self.subTest(missing=missing):
+                if missing:
+                    (project / 'CMakePresets.json').unlink()
+                result = self.cli('build', '--dry-run', '--tc-root', ROOT, cwd=project)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn('save --tc-root', result.stderr)
+                self.assertNotIn('Hint:', result.stderr)
+
+
+class TargetBuildTests(OutputFixture):
     def test_missing_build_files_bootstrap_the_requested_cross_target(self):
         for missing in ('both', 'CMakePresets.json', 'CMakeLists.txt'):
             with self.subTest(missing=missing):
@@ -205,23 +256,6 @@ class MissingTargetTests(OutputFixture):
                 calls = (project / 'cmake-calls').read_text(encoding='utf-8')
                 self.assertIn('--preset web', calls)
                 self.assertIn('--build --preset web', calls)
-
-    def test_missing_target_with_tc_root_leaves_project_untouched(self):
-        project = self.base / 'nativeOnly'
-        result = self.cli('new', project, '--ide', 'cmake')
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        build = project / 'build-linux'
-        build.mkdir()
-        (build / 'sentinel').write_text('keep native build', encoding='utf-8')
-        before = {p.relative_to(project): p.read_bytes() for p in project.rglob('*') if p.is_file()}
-        result = self.cli('build', '--web', '--tc-root', ROOT, cwd=project)
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertEqual(result.stderr, "Error: this project has no web target. "
-                         "Run 'trusscli update --web' first.\n")
-        self.assertNotIn('Config:', result.stdout)
-        self.assertFalse((project / 'cmake-calls').exists())
-        self.assertEqual(before, {p.relative_to(project): p.read_bytes()
-                                  for p in project.rglob('*') if p.is_file()})
 
     def test_existing_target_still_reaches_configure(self):
         project = self.base / 'withWeb'

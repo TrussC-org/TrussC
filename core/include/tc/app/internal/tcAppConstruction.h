@@ -13,6 +13,8 @@
 #include <string>
 #include "../../utils/tcAtomicSharedPtr.h"
 #include "../tcExit.h"
+#include "../../utils/internal/tcProfileScope.h"
+#include <optional>
 
 namespace trussc {
 class App;
@@ -117,6 +119,9 @@ public:
     AppCallbackScope(const AppCallbackScope&) = delete;
     bool admitted() const noexcept { return bool(worker_); }
 private:
+#if TC_PROFILER
+    std::optional<ProfileScope> profile_;
+#endif
     WorkerAppAdmission worker_;
     AppOwnerScope owner_;
     WindowContext* previous_ = nullptr;
@@ -184,6 +189,9 @@ template<class T, class... Args> T* constructAppStorage(Args&&... args) {
     if (!ticket || ticket->allocation) throw std::logic_error("App storage requires a fresh factory ticket");
     auto* storage = std::allocator<T>{}.allocate(1);
     ticket->allocation = storage; ticket->allocationSize = sizeof(T);
+#if TC_PROFILER
+    ProfileScope profile(0, &typeid(T), ProfilePhase::Setup);
+#endif
     try { return std::construct_at(storage, std::forward<Args>(args)...); }
     catch (...) { std::allocator<T>{}.deallocate(storage, 1); throw; }
 }

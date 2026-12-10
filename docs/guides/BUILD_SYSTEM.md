@@ -1,14 +1,14 @@
 # TrussC Build System
 
-TrussC uses a modern CMake-based build system designed to be automated via the **Project Generator**.
+TrussC uses a modern CMake-based build system designed to be driven by **TrussC Hub** (GUI) and `trusscli` (CLI), which create and update projects.
 
 > ⚠️ **IMPORTANT**
 >
 > **Do NOT edit `CMakeLists.txt` or `CMakePresets.json` manually.**
-> These files are regenerated every time by the Project Generator and your changes will be lost.
+> These files are regenerated every time by TrussC Hub / `trusscli update` and your changes will be lost.
 >
-> - To add addons: Edit `addons.make` or use the Project Generator GUI.
-> - To change project settings: Use the Project Generator.
+> - To add addons: Edit `addons.make` or use `trusscli addon add` / the Hub's addon list, then update the project.
+> - To change project settings: Use TrussC Hub or `trusscli update` (for example `--web`, `--ide`).
 > - For project-specific CMake config: Create `local.cmake` in your project root (see [Section 6](#6-project-local-cmake-config-localcmake)).
 
 ---
@@ -24,19 +24,19 @@ sudo apt install libjpeg-dev
 Configure fails if the package is missing or lacks `JCS_EXT_RGBA`; there is no
 stb fallback for JPEG on Linux. Other image formats and other platforms keep stb_image.
 
-## 1. Project Generator
+## 1. Creating and Updating Projects
 
-The **Project Generator** is the core tool for managing TrussC projects. It handles:
+Projects are created and updated by **TrussC Hub** (GUI) and `trusscli` (CLI). They handle:
 - Creating new projects
 - Updating existing projects (e.g. after TrussC updates)
 - Managing addons (`addons.make`)
-- Generating IDE project files (VSCode, Xcode, Visual Studio)
-- Configuring Web (WASM) builds
+- Generating IDE project files (VSCode, Cursor, Xcode, Visual Studio)
+- Configuring Web (WASM), Android and iOS builds
 
-### GUI Mode
-Run the `projectGenerator` app (built from `tools/`).
-- **Create:** Select a name and path, choose addons, and click "Generate".
-- **Update:** Use "Import" to select an existing project folder, modify settings, and click "Update".
+### GUI Mode (TrussC Hub)
+Open TrussC Hub.
+- **Create:** Click "New project" and choose a name and location. Add addons afterwards from the project's ADDONS list.
+- **Update:** Click "Open project" (or pick one under "Recent projects"), then use **Update project** to regenerate the project files after changing settings or addons.
 
 ### CLI Mode (Automation)
 `trusscli` can be run from the command line for automation or headless environments.
@@ -169,26 +169,7 @@ trusscli use <40-character-commit-id>
 
 ### Run a Web build locally or on the LAN
 
-`trusscli run --web` builds the Web project and starts a server on localhost.
-Use `--host` to listen on all interfaces, or `--host <addr>` to listen on a
-specific address. For a native run, `--host` prints a warning and is ignored.
-
-```bash
-trusscli run --web
-trusscli run --web --host
-trusscli run --web --host 127.0.0.1
-```
-
-The server uses emrun when available, otherwise Python's HTTP server. A `Network:`
-URL is printed for each up, non-loopback, non-link-local address the server listens
-on, so with `--host` there is one line per network adapter.
-
-emrun listens on IPv4 only, so with emrun installed an IPv6 `--host` value such as
-`::1` fails to start. Pass an IPv4 address instead:
-
-```bash
-trusscli run --web --host 192.168.1.20
-```
+See [WEB_BUILD.md › Run locally or on the LAN](WEB_BUILD.md#run-locally-or-on-the-lan).
 
 ### Build a cloned project and download missing sources
 
@@ -410,33 +391,7 @@ Done: 2 files, 42 up to date (0m30s). Full log: build-linux/build.log
 Warnings and errors keep the compiler's own format, so tools that read them (`file:line: error:` or MSVC `file(line): error C…`) keep working. `trusscli build` no longer passes the child's terminal through, so compiler colors are off in both modes; the log has the plain text.
 
 **Web Build (WASM):**
-The Web preset uses Ninja on Windows and Unix Makefiles on macOS/Linux,
-matching the native presets. On Windows, trusscli automatically uses the
-Ninja bundled with the detected Visual Studio installation (the **C++ CMake
-tools for Windows** component). Otherwise, `ninja` must be on `PATH`.
-The Web preset pins only the Ninja executable; Emscripten supplies the
-compiler, and no Visual Studio developer shell is needed. Do not assume
-the Emscripten SDK provides Ninja.
-
-Before `trusscli update --web` or a manual Web build, activate the SDK in
-the terminal you will build from: run `emsdk_env.bat` in cmd (its environment
-persists in that cmd session), `./emsdk_env.ps1` in PowerShell, or
-`source ./emsdk_env.sh` in Git Bash, from the SDK directory. With `MSYSTEM`
-inherited from Git Bash, `emsdk_env.bat` only prints Bash exports; use the
-shell script in Git Bash.
-
-The Project Generator creates a helper script (`build-web.command`, `build-web.bat`, or `build-web.sh`) in your project folder. This script automatically handles Emscripten environment setup.
-
-```bash
-./build-web.command
-```
-
-Or manually using CMake:
-```bash
-# Requires Emscripten SDK to be set up
-cmake --preset web
-cmake --build --preset web --parallel
-```
+See [WEB_BUILD.md](WEB_BUILD.md) for Emscripten setup, building, running and the WebGPU / WebGL choice.
 
 **Android Build (beta):**
 
@@ -758,7 +713,7 @@ tcxBox2d
 tcxOsc
 ```
 
-Then run **Project Generator** (Update) to apply changes.
+Then run `trusscli update` (or **Update project** in TrussC Hub) to apply changes.
 
 ### Creating Addons
 An addon is simply a folder in `TrussC/addons/`.
@@ -787,7 +742,7 @@ The `trussc_app()` CMake macro (in `core/cmake/trussc_app.cmake`) handles:
 *   Loading `local.cmake` if it exists (see below)
 *   Configuring platform-specific bundles (macOS .app, Windows resource files)
 
-The **Project Generator** ensures that `CMakePresets.json` is correctly configured with the absolute path to your TrussC installation (`TRUSSC_DIR`), so you can move your project folder anywhere without breaking the build.
+`trusscli` (and TrussC Hub) ensure that `CMakePresets.json` is correctly configured with the absolute path to your TrussC installation (`TRUSSC_DIR`), so you can move your project folder anywhere without breaking the build.
 
 Generated shader headers reach consumers through the `<name>_shaders` INTERFACE target, which carries both their include directory and generation dependency, including for shader-less apps. `TrussC` links `TrussC_shaders` PUBLIC; hot reload host and guest explicitly link the core, app and loaded addon shader targets. After calling `trussc_compile_shaders(...)`, a new addon links its shader target with `target_link_libraries(${ADDON_NAME} PUBLIC ${ADDON_NAME}_shaders)` (use `INTERFACE` for a header-only addon). Headers remain in their source-tree locations; the separate docs bootstrap builds `TrussC_shaders_gen`. With Ninja and an MSVC-style compiler (Windows), `trussc_shader_object_depends()` also lists the generated headers as object dependencies of the consuming sources, so an edited shader recompiles them in the same build; core, apps and the addon loader call it for you. It does not cover a precompiled header, so a core shader header reached only through the PCH can still need a second build there.
 
@@ -850,11 +805,11 @@ cmake --build --preset linux
 A raw override is temporary: the next managed configure restores the saved
 project choice; this also applies to `cmake --preset web -DTC_WEB_BACKEND=GLES3`.
 To keep Vulkan selected, use `trusscli update --graphics vulkan`.
-`dist` builds with the saved backend; `dist --no-build` packages the existing
+`pack` builds with the saved backend; `pack --no-build` packages the existing
 binary without checking its backend. To rebuild before packaging:
 
 ```bash
-trusscli dist
+trusscli pack
 ```
 
 Vulkan ships as beta in v0.9 and does not support GPU-to-CPU readback in this
@@ -1004,7 +959,7 @@ Metal and WebGPU start at 1 MiB per frame and grow on demand.
 
 TrussC requires **macOS 14.0 (Sonoma)** or later. This is because sokol's display backend uses `CADisplayLink` and `CAFrameRateRange` (introduced in macOS 14.0) for proper frame rate control, including ProMotion 120Hz support.
 
-The Project Generator automatically sets `CMAKE_OSX_DEPLOYMENT_TARGET=14.0` in both the `macos` and `xcode` presets.
+`trusscli` / TrussC Hub automatically set `CMAKE_OSX_DEPLOYMENT_TARGET=14.0` in both the `macos` and `xcode` presets.
 
 ### TrussC build types
 
@@ -1029,7 +984,7 @@ trusscli run
 The machine-local choice lives in `CMakePresets.json` under
 `vendor.trussc.buildType`, alongside the `use-local` marker, and survives
 `trusscli update` and `trusscli clean`. Web uses MinSizeRel and Android uses
-Release independently of this choice. `dist` selects its own build type and
+Release independently of this choice. `pack` selects its own build type and
 leaves the saved choice unchanged. There is no tcApp API for this CLI setting.
 
 | Build Type | Optimization | Debug Symbols | assert() | Use Case |
@@ -1280,7 +1235,7 @@ trusscli build -p path/to/appA && trusscli build -p path/to/appB
 
 ## 8. Hot Reload (Development)
 
-Edit C++ code and see changes reflected in a running app within seconds — no restart needed.
+Edit C++ code and see changes reflected in a running app within seconds. Changes apply while the app keeps running, without quitting and rebuilding.
 
 ### Quick Start
 

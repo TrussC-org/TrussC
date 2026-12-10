@@ -52,7 +52,7 @@ class BuildOperationTests(unittest.TestCase):
             '#pragma GCC diagnostic ignored "-Wdangling-reference"\n#endif\n'
             'namespace tc { using Json = nlohmann::json; }\n', encoding="utf-8")
         cls.driver = scratch / "driver"
-        sources = ["ProjectDist", "Dist", "ProjectRun", "ProjectBuild", "ProjectOps", "ProjectGenerator", "ProjectState",
+        sources = ["ProjectDist", "Dist", "ProjectRun", "RunMonitor", "RunProfile", "AddressSymbolizer", "ClassGraph", "IncludeGraph", "IncludeGraphMonitor", "GraphLayout", "ProjectBuild", "UpdateAdvice", "ProjectOps", "ProjectGenerator", "ProjectState",
                    "BuildSetup", "BuildOutputFilter", "IdeHelper", "VsDetector",
                    "AddonVersions", "TrussCVersion", "ProcessCapture"]
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-pthread", "-Wall", "-Wextra", "-Werror",
@@ -94,6 +94,8 @@ class BuildOperationTests(unittest.TestCase):
         (self.project / ".trussc-version").write_text("vMissing\n", encoding="utf-8")
         cache = self.base / "empty-cache"
         self.env["TRUSSC_CACHE_DIR"] = str(cache)
+        # Run logs (and the registry cache) go to a scratch cache, never the user's.
+        self.env["XDG_CACHE_HOME"] = str(self.base / "xdg-cache")
         report = self.operate()
         self.assertFalse(report["success"])
         self.assertIn("version is unavailable; run `trusscli update`", report["error"])
@@ -112,11 +114,34 @@ class BuildOperationTests(unittest.TestCase):
             self.assertEqual(report["logs"], [event["message"] for event in report["events"]])
         return report
 
+    def test_run_log_contains_app_output_and_is_overwritten(self):
+        # One build, two runs: the app prints a token file, so the second run
+        # differs without depending on a rebuild.
+        token = self.base / "run-token.txt"
+        source = self.project / "src/main.cpp"
+        source.write_text('#include <cstdio>\nint main() { char line[64] = {};\n'
+                          f'FILE* f = fopen("{token.as_posix()}", "r");\n'
+                          'if (f) { fgets(line, sizeof line, f); fclose(f); }\n'
+                          'printf("%s stdout\\n", line); fprintf(stderr, "%s stderr\\n", line); }\n',
+                          encoding="utf-8")
+        token.write_text("first", encoding="utf-8")
+        report = self.operate("run")
+        self.assertTrue(report["success"], report)
+        log = self.build_dir / "run-monitor.log"
+        self.assertEqual(set(log.read_text(encoding="utf-8").splitlines()), {"first stdout", "first stderr"})
+        token.write_text("second", encoding="utf-8")
+        report = self.operate("run")
+        self.assertTrue(report["success"], report)
+        self.assertEqual(set(log.read_text(encoding="utf-8").splitlines()), {"second stdout", "second stderr"})
+
     def test_configure_build_type_and_compile_failure(self):
         report = self.operate("build", "Release")
         self.assertTrue(report["success"], report)
         self.assertIn("Built target sample", report["output"])
         self.assertTrue(self.app.is_file())
+        self.assertEqual(report["phases"], [0, 1])
+        self.assertTrue(report["progress"])
+        self.assertEqual(report["progress"][-1]["compiled"], 1)
         report = self.operate("build", "Debug")
         self.assertTrue(report["success"], report)
         self.assertIn("CMAKE_BUILD_TYPE:STRING=Debug", (self.build_dir / "CMakeCache.txt").read_text(encoding="utf-8"))
@@ -129,6 +154,21 @@ class BuildOperationTests(unittest.TestCase):
         self.assertFalse(report["stopped"])
         self.assertNotEqual(report["exitCode"], 0)
         self.assertIn("error:", (self.build_dir / "build.log").read_text(encoding="utf-8"))
+        diagnostic = report["progress"][-1]
+        self.assertIn("error:", diagnostic["firstError"])
+        self.assertIn("main.cpp:1", diagnostic["location"])
+        self.assertIn(diagnostic["firstError"], report["output"])
+
+    def test_configure_fatal_error_keeps_original_strip_diagnostic(self):
+        with (self.project / "CMakeLists.txt").open("a", encoding="utf-8") as stream:
+            stream.write('message(FATAL_ERROR "WORKSHOP_CONFIGURE_FAILURE: missing WorkshopSDK")\n')
+        report = self.operate()
+        self.assertFalse(report["success"])
+        self.assertEqual(report["phases"], [0])
+        diagnostic = report["progress"][-1]["firstError"]
+        self.assertIn("CMake Error at CMakeLists.txt:", diagnostic)
+        self.assertIn("WORKSHOP_CONFIGURE_FAILURE: missing WorkshopSDK", diagnostic)
+        self.assertIn(diagnostic, report["output"])
 
     def test_build_parallel_budget_reaches_nested_commands(self):
         (self.project / "budget.cmake").write_text(
@@ -469,12 +509,13 @@ sys.stdout.write("FIRST_OUTPUT\\n" + ("x" * {width} + "\\n") * {lines} + "LAST_O
                     'puts("APP_STDOUT"); fflush(stdout);\n'
                     'fputs("APP_STDERR\\n", stderr);\n'
                     f'return {code}; }}\n', encoding="utf-8")
-                modified = time.time() + 2
+                modified = max(time.time(), self.app.stat().st_mtime if self.app.exists() else 0) + 3
                 os.utime(self.project / "src/main.cpp", (modified, modified))
                 report = self.operate("run")
                 self.assertEqual(report["success"], code == 0, report)
                 self.assertEqual(report["exitCode"], code)
                 self.assertFalse(report["stopped"])
+                self.assertEqual(report["phases"][-2:], [2, 3])
                 self.assertIn("Launching sample ...\nAPP_STDOUT\nAPP_STDERR\n", report["output"])
         (self.project / "src/main.cpp").write_text("compile_error\n", encoding="utf-8")
         modified = time.time() + 2
@@ -482,6 +523,8 @@ sys.stdout.write("FIRST_OUTPUT\\n" + ("x" * {width} + "\\n") * {lines} + "LAST_O
         report = self.operate("run")
         self.assertFalse(report["success"])
         self.assertNotIn("Launching sample", report["output"])
+        self.assertNotIn(2, report["phases"])
+        self.assertNotIn(3, report["phases"])
 
     def test_run_retained_output_is_bounded_but_callback_is_complete(self):
         self.run_fixture()
@@ -690,7 +733,7 @@ while True:
     @unittest.skipUnless(sys.platform == "linux", "Linux packaging fixtures")
     def test_dist_archive_and_installer_stop_cooperatively(self):
         for step in ("cmake", "strip", "dpkg-shlibdeps", "dpkg-deb"):
-            mode = "dist-stop" if step == "cmake" else "dist-installer-stop"
+            mode = "pack-stop" if step == "cmake" else "pack-installer-stop"
             with self.subTest(step=step):
                 if step != "cmake" and not host_uses_deb():
                     self.skipTest("installer cancellation requires Debian packaging")
@@ -700,7 +743,7 @@ while True:
                 self.assertFalse(report["success"], report)
                 self.assertTrue(report["stopped"], report)
                 self.assert_children_exited()
-                self.assertFalse(list((self.project / "dist").glob("*.tar.gz")))
+                self.assertFalse(list((self.project / "pack").glob("*.tar.gz")))
                 shutil.rmtree(self.build_dir)
                 shutil.rmtree(self.base / "fake-bin")
                 shutil.rmtree(self.app.parent)
@@ -710,29 +753,29 @@ while True:
     @unittest.skipUnless(sys.platform == "linux", "Linux packaging fixtures")
     def test_dist_stopped_preserves_previous_package_and_archive(self):
         self.dist_fixture()
-        report = self.operate("dist")
+        report = self.operate("pack")
         self.assertTrue(report["success"], report)
-        package = next((self.project / "dist").glob("*/sample")).parent
+        package = next((self.project / "pack").glob("*/sample")).parent
         sentinel = package / "previous-package"
         sentinel.write_text("previous complete package", encoding="utf-8")
         archive = package.with_name(package.name + ".tar.gz")
         archive.write_text("previous complete archive", encoding="utf-8")
-        before = {str(path.relative_to(self.project / "dist")): path.read_bytes()
-                  for path in (self.project / "dist").rglob("*") if path.is_file()}
-        for mode in ("dist-pre-stopped", "dist-pre-stopped-archive", "dist-packaging-stop"):
+        before = {str(path.relative_to(self.project / "pack")): path.read_bytes()
+                  for path in (self.project / "pack").rglob("*") if path.is_file()}
+        for mode in ("pack-pre-stopped", "pack-pre-stopped-archive", "pack-packaging-stop"):
             with self.subTest(mode=mode):
                 report = self.operate(mode)
                 self.assertTrue(report["stopped"], report)
                 self.assertFalse(report["success"], report)
                 self.assertEqual(before, {
-                    str(path.relative_to(self.project / "dist")): path.read_bytes()
-                    for path in (self.project / "dist").rglob("*") if path.is_file()})
+                    str(path.relative_to(self.project / "pack")): path.read_bytes()
+                    for path in (self.project / "pack").rglob("*") if path.is_file()})
         self.assertFalse(self.ready.exists())
 
     @unittest.skipUnless(sys.platform == "linux", "Linux packaging fixtures")
     def test_dist_still_running_requires_force(self):
         self.dist_fixture(ignore=True)
-        report = self.operate("dist-force")
+        report = self.operate("pack-force")
         self.assertTrue(report["stillRunning"], report)
         self.assertTrue(report["appAliveBeforeForce"], report)
         self.assertTrue(report["stopped"], report)
@@ -745,21 +788,21 @@ while True:
         # Existing-build packaging keeps the original streaming addon reader.
         (self.project / "addons.make").write_text(
             "#" + "x" * (17 * 1024 * 1024) + "\n", encoding="utf-8")
-        (self.project / "dist.json").write_text('{"unknownOption":true}', encoding="utf-8")
-        report = self.operate("dist")
+        (self.project / "pack.json").write_text('{"unknownOption":true}', encoding="utf-8")
+        report = self.operate("pack")
         self.assertTrue(report["success"], report)
         self.assertEqual(report["error"], "")
         self.assertTrue(any(event["kind"] == 1 and "unknownOption" in event["message"]
                             for event in report["events"]), report)
         self.assertIn("Packaged sample 0.1.0", report["output"])
-        self.assertTrue(list((self.project / "dist").glob("*/sample")))
+        self.assertTrue(list((self.project / "pack").glob("*/sample")))
 
     @unittest.skipUnless(sys.platform == "linux", "Linux packaging fixtures")
     def test_dist_declined_fetch_stays_offline(self):
         self.env["TRUSSC_DIR"] = str(ROOT)
         self.env["TRUSSC_CACHE_DIR"] = str(self.base / "empty-cache")
         (self.project / ".trussc-version").write_text("vMissing\n", encoding="utf-8")
-        report = self.operate("dist-fetch")
+        report = self.operate("pack-fetch")
         self.assertTrue(report["fetchAsked"], report)
         self.assertFalse(report["success"], report)
         self.assertIn("version is unavailable", report["error"])
@@ -768,7 +811,7 @@ while True:
     @unittest.skipUnless(sys.platform == "linux", "Linux packaging fixtures")
     def test_dist_build_uses_cancel_handle(self):
         self.dist_fixture()
-        report = self.operate("dist-build-stop")
+        report = self.operate("pack-build-stop")
         self.assertTrue(report["stopped"], report)
         self.assertFalse(report["success"], report)
         self.assert_children_exited()
@@ -817,6 +860,8 @@ while True:
                 self.assertEqual(process.returncode, -signal.SIGINT, output)
                 self.assertIn("Launching sample", output)
                 self.assert_children_exited()
+                # The CLI leaves the app on its own terminal: nothing is captured to a log.
+                self.assertFalse((self.build_dir / "run-monitor.log").exists())
             finally:
                 if process.poll() is None:
                     os.killpg(process.pid, signal.SIGKILL)

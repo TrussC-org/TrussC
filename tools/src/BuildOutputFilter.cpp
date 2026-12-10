@@ -267,7 +267,18 @@ string filesText(long n) { return to_string(n) + (n == 1 ? " file" : " files"); 
 BuildOutputFilter::BuildOutputFilter(ostream& screen, ostream* log, const Options& options)
     : screen_(screen), log_(log), options_(options) {}
 
+void BuildOutputFilter::notifyProgress() {
+    if (!options_.progress) return;
+    // totalFiles counts the app's own compile steps, but a build that also
+    // builds the shared core compiles its files in the same output. Once the
+    // count passes the total, the total no longer means anything.
+    const long total = compiled_ > options_.totalFiles ? -1 : options_.totalFiles;
+    options_.progress({compiled_, total, percent_, firstError_, firstErrorLocation_,
+                       diag_.errors + (diag_.linkFailed ? 1 : 0), namesText(diag_.errorFiles), options_.logDisplayPath});
+}
+
 void BuildOutputFilter::begin() {
+    notifyProgress();
     if (options_.verbose || options_.phase != Phase::Build) return;
     screen_ << "Building " << options_.project;
     if (options_.totalFiles >= 0) screen_ << " (" << filesText(options_.totalFiles) << ")";
@@ -305,7 +316,6 @@ void BuildOutputFilter::handleLine(string line) {
     if (!line.empty() && line.back() == '\r') line.pop_back();
     if (options_.verbose) {
         screen_ << line << '\n';
-        return;
     }
     const string plain = stripAnsi(line);
 
@@ -354,12 +364,17 @@ void BuildOutputFilter::handleLine(string line) {
         // Keep TrussC missing-tool notices, while hiding routine CMake probes.
         hidden = !(startsWith(plain, "-- [") && plain.find(" not found") != string::npos);
     } else if (options_.phase == Phase::Build) {
+        bool percentRose = false;
         if (prefixed) {
             sawPercent_ = true;
             advanceProgressTo(percent);
+            percentRose = percent > percent_;
+            percent_ = max(percent_, percent);
         }
         if (prefixed && isBuildingObject(rest)) {
             ++compiled_;
+            notifyProgress();
+            percentRose = false;
             hidden = true;
         } else if (prefixed && ninja) {
             // Every Ninja status line ("[3/56] <step>", "[0/2] Re-checking
@@ -375,9 +390,12 @@ void BuildOutputFilter::handleLine(string line) {
         } else if (!prefixed && isXcodeCompileStep(plain)) {
             // Another format: no percent, so one dot per compile step.
             ++compiled_;
+            notifyProgress();
             hidden = true;
             if (!sawPercent_) dot();
         }
+        // Link, shader and other non-compile steps move the percent too.
+        if (percentRose) notifyProgress();
     }
     if (startsWith(rest, "Built target ") || startsWith(rest, "Scanning dependencies")) hidden = true;
     if (options_.phase == Phase::Build &&
@@ -385,11 +403,24 @@ void BuildOutputFilter::handleLine(string line) {
          startsWith(rest, "Adding CFBundleIconName to Info.plist") ||
          startsWith(rest, "Removing quarantine attribute from "))) hidden = true;
 
-    if (options_.phase == Phase::Build) classifyDiagnostic(plain);
-    if (!hidden) printLine(line);
+    classifyDiagnostic(plain, line);
+    if (!hidden && options_.progress && (!line.empty() || !failureOutput_.empty())) {
+        // Bound (failure-strip fallback): retain at most one existing line budget.
+        failureOutput_.append(line + "\n");
+        if (failureOutput_.size() > kMaxLine)
+            failureOutput_.erase(0, failureOutput_.size() - kMaxLine);
+    }
+    if (!hidden && !options_.verbose) printLine(line);
 }
 
-void BuildOutputFilter::classifyDiagnostic(const string& line) {
+void BuildOutputFilter::classifyDiagnostic(const string& line, const string& original) {
+    if (options_.phase == Phase::Configure || line.find("CMake Error") != string::npos)
+        failure_.stage = FailureStage::Configure;
+    else if (line.find("Undefined symbols") != string::npos ||
+             line.find("ld: symbol(s) not found") != string::npos ||
+             line.find("undefined reference to") != string::npos ||
+             line.find("LNK2019") != string::npos || line.find("LNK1120") != string::npos)
+        failure_.stage = FailureStage::Link;
     // Cheap test first; most lines are not diagnostics.
     if (line.find("error") == string::npos && line.find("warning") == string::npos) return;
     const DiagHit hit = findDiagnostic(line);
@@ -411,11 +442,37 @@ void BuildOutputFilter::classifyDiagnostic(const string& line) {
         else tool = prefix;
     }
 
+    if (hit.error && firstError_.empty()) {
+        firstError_ = original;
+        firstErrorLocation_ = hit.prefix;
+        failure_.firstErrorFile = file;
+        if (failure_.stage == FailureStage::Unknown) failure_.stage = FailureStage::Compile;
+        const bool missing = hit.code == "C1083" ||
+            hit.message.find("file not found") != string::npos ||
+            hit.message.find("No such file or directory") != string::npos;
+        if (missing) {
+            const auto quote = hit.message.find_first_of("'\"<");
+            if (quote != string::npos) {
+                const auto end = hit.message.find_first_of("'\">", quote + 1);
+                if (end != string::npos) failure_.missingHeader = hit.message.substr(quote + 1, end - quote - 1);
+            } else {
+                // GCC prints an unquoted include name before the message.
+                const auto end = hit.message.find(": No such file or directory");
+                if (end != string::npos) {
+                    const auto start = hit.message.find_first_not_of(" ");
+                    failure_.missingHeader = hit.message.substr(start, end - start);
+                }
+            }
+        }
+        notifyProgress();
+    }
+
     const bool linker = hit.error && file.empty() &&
         (startsWith(hit.code, "LNK") || isLinkerTool(tool) ||
          hit.message.find("linker command failed") != string::npos ||
          hit.message.find("ld returned") != string::npos);
     if (linker) {
+        if (failure_.stage != FailureStage::Configure) failure_.stage = FailureStage::Link;
         diag_.linkFailed = true;
         return;
     }
@@ -429,6 +486,7 @@ void BuildOutputFilter::classifyDiagnostic(const string& line) {
 }
 
 void BuildOutputFilter::advanceProgressTo(int percent) {
+    if (options_.verbose) return;
     const int target = max(0, min(percent, 100)) / 5;
     while (dotsPrinted_ < target) {
         ++dotsPrinted_;
@@ -440,6 +498,7 @@ void BuildOutputFilter::advanceProgressTo(int percent) {
 }
 
 void BuildOutputFilter::dot() {
+    if (options_.verbose) return;
     screen_ << ".";
     open_ = true;
 }
@@ -469,11 +528,42 @@ void BuildOutputFilter::printDiagnosticSummary() {
             screen_ << '\n';
         }
     }
+    printWarningSummary();
+}
+
+void BuildOutputFilter::printWarningSummary() {
     if (diag_.warnings > 0) {
         screen_ << "WARNING: " << diag_.warnings;
         if (!diag_.warningFiles.empty()) screen_ << " (" << namesText(diag_.warningFiles) << ")";
         screen_ << '\n';
     }
+}
+
+// Start the excerpt at the first real error (compiler error, linker failure) so
+// leading "note:" and "warning:" lines don't hide it. With none, keep the last
+// lines, where kills and out-of-memory messages appear, and say if the build was stopped.
+string BuildOutputFilter::preferredFailureExcerpt(const string& output, int exitCode) {
+    static const char* kMarkers[] = {"error:", "fatal error:", "undefined reference", "Undefined symbols",
+                                     "ld: ", "linker command failed"};
+    std::vector<string> tail;
+    size_t from = 0;
+    while (from < output.size()) {
+        size_t end = output.find('\n', from);
+        if (end == string::npos) end = output.size();
+        const string line = output.substr(from, end - from);
+        if (line.find("note:") == string::npos && line.find("warning:") == string::npos)
+            for (const char* marker : kMarkers)
+                if (line.find(marker) != string::npos) return output.substr(from);
+        if (line.find_first_not_of(" \t\r") != string::npos) tail.push_back(line);
+        from = end + 1;
+    }
+    string excerpt;
+    // -1 / negative: the process was signalled; 137 / 143: SIGKILL / SIGTERM seen through a shell.
+    if (exitCode < 0 || exitCode == 137 || exitCode == 143)
+        excerpt = "Build was stopped (killed or out of memory).\n";
+    for (size_t i = tail.size() > 8 ? tail.size() - 8 : 0; i < tail.size(); i++)
+        excerpt += tail[i] + (i + 1 < tail.size() ? "\n" : "");
+    return excerpt;
 }
 
 void BuildOutputFilter::end(int exitCode, double seconds) {
@@ -482,20 +572,30 @@ void BuildOutputFilter::end(int exitCode, double seconds) {
         line.swap(partial_);
         handleLine(std::move(line));
     }
+    const bool signalled = exitCode < 0 || exitCode == 137 || exitCode == 143;
+    if (exitCode != 0 && firstError_.empty() && (!failureOutput_.empty() || signalled)) {
+        firstError_ = preferredFailureExcerpt(failureOutput_, exitCode);
+        notifyProgress();
+    }
     if (options_.verbose) {
         screen_.flush();
         return;
     }
     const bool ok = exitCode == 0;
+    // A front end with a progress callback (and a log to point to) writes the closing line of a failed build itself.
+    const bool ownClosing = !ok && options_.progress && !options_.logDisplayPath.empty();
+    if (ownClosing) notifyProgress();
     const string logPart = options_.logDisplayPath.empty()
         ? "" : " Full log: " + options_.logDisplayPath;
 
     if (options_.phase == Phase::Configure) {
         if (!ok) {
             closeProgressLine();
-            screen_ << "Failed: configure stopped";
-            if (seconds >= 0) screen_ << " (" << formatElapsed(seconds) << ")";
-            screen_ << "." << logPart << '\n';
+            if (!ownClosing) {
+                screen_ << "Failed: configure stopped";
+                if (seconds >= 0) screen_ << " (" << formatElapsed(seconds) << ")";
+                screen_ << "." << logPart << '\n';
+            }
         }
         screen_.flush();
         return;
@@ -516,6 +616,11 @@ void BuildOutputFilter::end(int exitCode, double seconds) {
         }
     } else {
         what = compiled_ == 0 ? "stopped before compiling" : "stopped after " + filesText(compiled_);
+    }
+    if (ownClosing) {
+        printWarningSummary();
+        screen_.flush();
+        return;
     }
     screen_ << (ok ? "Done: " : "Failed: ") << what << " (" << formatElapsed(seconds) << ")."
             << logPart << '\n';

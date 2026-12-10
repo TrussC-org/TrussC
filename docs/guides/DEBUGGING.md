@@ -108,6 +108,18 @@ public:
 };
 ```
 
-## 6. Look up TrussC pitfalls and API details
+## 6. Find what makes the app slow
+
+When the frame rate drops or the app stutters, profile it instead of guessing. Run the app from
+TrussC Hub, open **PROFILER** on the Monitor screen and press **START**: the **Callstack** view shows
+which of your functions take the most milliseconds per frame, and **Nodes** shows it per Node (name your
+Nodes with `setName()` so they are easy to find). No code changes are needed; the default RelWithDebInfo
+build includes the profiler, Release builds leave it out. See
+[TrussC_Hub.md › PROFILER](TrussC_Hub.md#4-profiler--where-the-time-goes).
+
+A memory figure that keeps climbing in the Hub's **HEALTH** card points to a leak; the Hub flags a
+steady rise and estimates when free memory would run out.
+
+## 7. Look up TrussC pitfalls and API details
 
 For more TrussC symptoms and API details, consult [FOR_AI_ASSISTANT.md › Pitfalls & troubleshooting](FOR_AI_ASSISTANT.md#pitfalls--troubleshooting).

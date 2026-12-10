@@ -132,7 +132,7 @@ int main(int argc, char** argv) {
     def setUp(self):
         scratch = tempfile.TemporaryDirectory(prefix="gui-update-project-")
         self.addCleanup(scratch.cleanup)
-        self.base = Path(scratch.name)
+        self.base = Path(scratch.name).resolve()
         self.framework = self.base / "framework"
         for addon in ("tcxKeep", "tcxRemove", "tcxNew", "tcxClone"):
             (self.framework / "addons" / addon).mkdir(parents=True)

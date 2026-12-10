@@ -1370,7 +1370,7 @@ Very similar. The prefix is **`ofx` → `tcx`**, the namespace is **`tcx::<addon
 
 ### What's the equivalent of oF's projectGenerator? (trusscli GUI)
 
-It exists. Launching `trusscli` **with no arguments (double-clicking the executable) opens the GUI "TrussC Project Generator."** Like oF's projectGenerator, it creates projects, adds addons, enables platforms, and generates IDE files. CLI fans can do the same with `trusscli new` / `trusscli update`. To run a sample, drag the sample folder (the one containing `src`) onto the GUI.
+It exists. Launching `trusscli` **with no arguments (double-clicking the executable) opens the GUI "TrussC Hub."** Like oF's projectGenerator, it creates projects, adds addons, enables platforms, and generates IDE files. CLI fans can do the same with `trusscli new` / `trusscli update`. To run a sample, drag the sample folder (the one containing `src`) onto the GUI.
 
 ## Building & the toolchain
 
@@ -1433,7 +1433,7 @@ On macOS/iOS, a non-square PNG produces a configure warning and is stretched to 
 
 ### trusscli command reference
 
-`trusscli` with no args launches the GUI (TrussC Project Generator). Main commands:
+`trusscli` with no args launches the GUI (TrussC Hub). Main commands:
 ```
 trusscli new <path>            Create a project (--web / --android / --ios to enable builds, -a <addon> to include addons)
 trusscli cp <src> <dst>        Copy an existing project
@@ -1445,9 +1445,20 @@ trusscli doctor                Check the dev environment
 trusscli clean                 Delete build directories (--all: every target's, incl. xcode-ios, and the generated build-web.* scripts)
 trusscli build                 Build (auto-selects native; configures first when the build folder has no CMake cache; -j N caps parallel jobs; --dry-run prints the cmake commands). Prints a short progress line, warnings/errors and a Done:/Failed: summary; the full output is in <build folder>/build.log; --verbose shows it all on screen
 trusscli run                   Build and launch
+trusscli pack                  Package the native app into pack/ (pack.json; --release / --archive / --installer / --init)
 trusscli version               Show version (trusscli + current TrussC)
 ```
 Common options: `-p, --path <path>`, `--tc-root <path>`, `-h, --help` (per-command help).
+
+Packaging uses `pack.json`; the Hub button is **Pack**. Until v1.0.0, `dist` remains a deprecated alias and `dist.json` is a warning-producing fallback when `pack.json` is absent. When both exist, `pack.json` wins. When only `dist.json` exists, rename it before packaging:
+
+```sh
+mv dist.json pack.json
+trusscli pack --release
+```
+
+See [PACK.md](PACK.md) for packaging and installer options.
+
 Project and binary names replace each character outside ASCII letters, digits, `_ . + -` with one `_` (a non-ASCII character such as 日 counts as one); reserved names get `app_`, and the folder keeps its name.
 
 Examples: `trusscli new myApp -a tcxOsc -a tcxIME` / `trusscli new ./apps/myApp --web` / `trusscli update -p ./apps/myApp`.
@@ -1750,7 +1761,7 @@ void tcApp::draw() {
 `trusscli build` uses RelWithDebInfo (-O2 with debug info) by default, which is fast enough for everyday work and still debuggable. Release mainly removes debug info and makes the binary smaller; the speed gain over the default is usually small.
 
 ```bash
-trusscli build --release   # -O3, no debug info: use for distribution (DISTRIBUTION.md)
+trusscli build --release   # -O3, no debug info: use for distribution (PACK.md)
 trusscli build --debug     # -O0 -g: slow, for stepping through code in a debugger
 ```
 
@@ -1810,7 +1821,7 @@ Because TrussC ships as full source, including its sokol fork, **you can optimiz
 Graphics apps need OpenGL ES 3.0 or newer, so on Raspberry Pi that means a Pi 4 or Pi 5; both are regular test devices. Older VideoCore IV boards such as the Pi Zero and Pi 3 only offer OpenGL ES 2.0, so they cannot run graphics apps; a headless app (`runHeadlessApp`) needs no GPU and still runs there. Video on Raspberry Pi is covered in "Video plays slowly? Formats that play fast on each OS" in this section.
 
 Field experience from the TrussC authors, not measured guarantees:
-- The TrussC Project Generator (the trusscli GUI) runs event-driven and barely uses battery when left open.
+- The TrussC Hub (the trusscli GUI) runs event-driven and barely uses battery when left open.
 - Always-on display apps on a 2025 mid-range phone, and wearable-tracking style apps, have run for about 10 hours up to most of a day.
 
 ## Node & Mod patterns
@@ -2977,11 +2988,15 @@ bool decompress(const void * src, std::size_t nbytes, std::vector<std::uint8_t> 
 std::vector<unsigned char> fromBase64(const std::string & encoded)  // Decode a Base64 string into bytes.
 Logger & getLogger()  // Returns the global logger.
 std::thread::id getMainThreadId()  // Returns the recorded main thread identifier.
+std::vector<ObservedClass> getObservedClasses(const Node & root)  // Lists observed dynamic and base classes under a live Node, merged and sorted by full type name.
+Profile getProfile(double seconds = 0, uint64_t thread = 0)  // Returns function, call-graph edge, live-instance and class sample counts for a trailing window.
 const char * getVersion()  // Returns the TrussC version string.
 int hexToInt(const std::string & hexStr)  // Parse a hexadecimal string as a signed integer.
 unsigned int hexToUInt(const std::string & hexStr)  // Parse a hexadecimal string as an unsigned integer.
 void intersectRect(float x1, float y1, float w1, float h1, float x2, float y2, float w2, float h2, float & ox, float & oy, float & ow, float & oh)  // Computes the intersection of two rectangles.
 bool isMainThread()  // Reports whether the calling thread is the main thread.
+bool isProfiling()  // Returns whether the sampler is running.
+bool isProfilingSupported()  // Reports whether this build includes a sampler for this platform.
 bool isStringInString(const std::string & haystack, const std::string & needle)  // Check whether a string contains a substring.
 std::string joinString(const std::vector<std::string> & stringElements, const std::string & delimiter)  // Join strings with a delimiter.
 LogStream logAt(LogLevel level = Notice)  // Creates a log stream at the selected severity.
@@ -2996,15 +3011,19 @@ Json parseJson(const std::string & str) [+1]  // Parses JSON text; use the LoadR
 Xml parseXml(const std::string & str)  // Parses an XML string into an Xml object.
 JsonReadReflector reflectFromJson(T & obj, const Json & j)  // Applies JSON values to an object's reflected members.
 Json reflectToJson(T & obj, bool includeDerived = false)  // Returns an object's reflected members as JSON.
+void resetProfiling()  // Clears samples without changing the running state.
 void runOnMainThread(std::function<void ()> fn) [+1]  // Dispatches a callback to the main thread.
 ProcessResult runProcess(const std::vector<std::string> & args, const fs::path & workingDir = fs::path()) [macos,windows,linux]  // Runs an external program and waits for it to finish.
 void setConsoleLogLevel(LogLevel level)  // Sets the minimum severity for console output.
+void setCurrentThreadName(const std::string & name)  // Names the calling thread, including raw std::thread workers, in every build. Windows uses SetThreadDescription with UTF-8 conversion; unsupported platforms retain a local record and make no OS call. This does not register a profiler thread.
 void setFileLogLevel(LogLevel level)  // Sets the minimum severity for log file output.
 SaveResult setLogFile(const fs::path & path)  // Opens a file for the global logger's output.
 void setLogLevel(LogLevel level)  // Sets all three log output thresholds together.
 void setSystemLogLevel(LogLevel level)  // Sets the minimum severity for system log output.
 const std::string & shortTypeName(const std::type_info & ti)  // Returns a readable type name without its outer qualification.
 std::vector<std::string> splitString(const std::string & source, const std::string & delimiter, bool ignoreEmpty = false, bool trim = false)  // Split a string at a delimiter.
+bool startProfiling(double sampleHz = 1000, double windowSeconds = 60)  // Starts sampling at 1000 Hz by default and returns whether it started. macOS, Linux, and Windows x64 (MSVC/clang-cl) sample all process threads by default, including audio, and exclude the sampler. Main retains elapsed-time sampling, including waits; other threads contribute best-effort running samples only. Windows samples non-main threads only if CPU cycle time advanced since the previous check and is advancing at the check (running now). The NT snapshot refreshes thread identities about every 100 ms, never running state. If the Windows NT thread-discovery adapter is unavailable, Windows warns and falls back to main-only capture.
+void stopProfiling()  // Stops sampling and preserves the last window.
 void stringReplace(std::string & input, const std::string & searchStr, const std::string & replaceStr)  // Replace substrings in place.
 std::size_t stringTimesInString(const std::string & haystack, const std::string & needle)  // Count occurrences of a substring.
 void tcCloseLogFile() ⚠️deprecated  // Provides a deprecated alias for closeLogFile().
@@ -4562,6 +4581,11 @@ void Node::update()  // Called on every update step while the node is active, be
 bool Node::HitResult::hit() const  // Returns whether the result contains a hit node.
 ```
 
+### ObservedClass — An owned observed class row; see getObservedClasses for scope and thread rules.
+
+```cpp
+```
+
 ### OccludedEventArgs — Describes a change in window visibility.
 
 ```cpp
@@ -4693,6 +4717,36 @@ int Process::waitForExit() [macos,windows,linux]  // Blocks until the program ha
 ```
 
 ### ProcessResult — Holds the exit code and output of a finished `runProcess` call.
+
+```cpp
+```
+
+### Profile — An owned snapshot of main-thread wall-time samples.
+
+```cpp
+```
+
+### ProfileClass — Sample counts for a class, including retired instances.
+
+```cpp
+```
+
+### ProfileEdge — A sampled caller-to-callee edge keyed by each function’s address, module and name.
+
+```cpp
+```
+
+### ProfileFunction — A symbolized function with self and inclusive sample counts.
+
+```cpp
+```
+
+### ProfileNode — A live sampled Node instance and its dispatch phases.
+
+```cpp
+```
+
+### ProfileThread — One observed profiler thread: stable ID, OS name, entry symbol, window sample count, and main flag. macOS, Linux, and Windows x64 (MSVC/clang-cl) sample all process threads by default, including audio, and exclude the sampler. Main retains elapsed-time sampling, including waits; other threads contribute best-effort running samples only. Windows samples non-main threads only if CPU cycle time advanced since the previous check and is advancing at the check (running now). The NT snapshot refreshes thread identities about every 100 ms, never running state. If the Windows NT thread-discovery adapter is unavailable, Windows warns and falls back to main-only capture. cpuSeconds is CPU time in the requested window (about 10 ms resolution on macOS, about 100 ms on Linux and Windows), with the stale tail extrapolated for live threads; alive becomes false after observed exit/retirement, while main stays true.
 
 ```cpp
 ```
@@ -5265,8 +5319,10 @@ void Texture::updateCompressed(const void * data, size_t dataSize)  // Recreates
 ```cpp
 std::thread::id Thread::getMainThreadId() [macos,windows,linux,android,ios]  // Returns the recorded main thread ID.
 std::thread::id Thread::getThreadId() const [macos,windows,linux,android,ios]  // Returns the underlying worker thread ID.
+std::string Thread::getThreadName() const [macos,windows,linux,android,ios]  // Returns the configured name before start and the name set or derived at start afterward; this is not a live OS query. Read while stopped or after synchronizing startup; do not race configuration or start.
 bool Thread::isCurrentThreadTheMainThread() [macos,windows,linux,android,ios]  // Returns whether the calling thread is the main thread.
 bool Thread::isThreadRunning() const [macos,windows,linux,android,ios]  // Returns the thread's running flag.
+void Thread::setThreadName(const std::string & name) [macos,windows,linux,android,ios]  // Sets the name before starting; join a previous run before changing it. An empty name selects the automatic class name. No warning is issued for unnamed workers.
 void Thread::sleep(unsigned long milliseconds) [macos,windows,linux,android,ios]  // Pauses the calling thread for a duration in milliseconds.
 void Thread::startThread() [macos,windows,linux,android,ios]  // Starts a worker that runs threadedFunction().
 void Thread::stopThread() [macos,windows,linux,android,ios]  // Requests that the worker stop.
@@ -5828,6 +5884,7 @@ enum PixelFormat { U8, F32 }  // Specifies the component storage type of CPU pix
 enum PointStyle { Square, Round, Pixel }  // Defines the shape used to draw point-cloud meshes.
 enum PrimitiveMode { Triangles, TriangleStrip, TriangleFan, Lines, LineStrip, LineLoop, Points }  // Selects how a mesh connects its vertices into drawing primitives.
 enum PrimitiveType { Points, Lines, LineStrip, Triangles, TriangleStrip, Quads }  // Selects the primitive topology used by vertex writers.
+enum ProfilePhase { Setup, Prelude, Event, Update, Draw, Submit, Present, Idle, Cleanup, Count }  // The active framework dispatch phase; indexes byPhase arrays.
 enum SaveError { None, AccessDenied, NoSpace, WriteFailed, Unknown }  // Identifies a save error.
 enum SendError { None, ClientNotFound, Disconnected, Timeout, QueueFull, NotRunning, AllocationFailed }  // Describes a send queue rejection or a completed send's outcome.
 enum SoundSource::Kind { Eager, Stream }  // Identifies how a sound source supplies audio data.
@@ -6573,7 +6630,7 @@ void tcApp::setup() {
 - To get trusscli:
   1. Go to the `tools/` folder in TrussC
   2. Double-click the build script for your OS (`build_mac.command`, `build_win.bat`, or `build_linux.sh`)
-  3. Wait 10-20 seconds — trusscli (TrussC Project Generator) will appear in the same folder
+  3. Wait 10-20 seconds — trusscli (TrussC Hub) will appear in the same folder
   4. Use the generated app (GUI mode) or run `trusscli` from the command line
 
 - For users unsure where to start: guide them to build a sample first

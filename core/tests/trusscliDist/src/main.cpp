@@ -1,11 +1,11 @@
 // =============================================================================
-// core/tests/trusscliDist — `trusscli dist` packaging logic (#1272).
+// core/tests/trusscliDist — `trusscli pack` packaging logic (#1272).
 //
 // Headless, console, exit code = pass/fail. local.cmake compiles
 // tools/src/Dist.cpp into this test.
 //
 // Guards:
-//   - dist.json: every key is read, "installer" options included; unknown
+//   - pack.json: every key is read, "installer" options included; unknown
 //     keys (also inside "installer") are warned about, not fatal; a wrong
 //     type or invalid JSON is an error; the --init template parses back.
 //     The copyright line is "© <year> <author>".
@@ -27,7 +27,7 @@
 //     is not a binary.
 //   - Licenses: TrussC's docs/LICENSE.md, an addon's notice files and its
 //     addon.json license, an addon with none (reported) unless TrussC's
-//     LICENSE.md tables name it in their Addon column, a dist.json entry
+//     LICENSE.md tables name it in their Addon column, a pack.json entry
 //     whose file is missing (reported).
 //   - makePlan() + writePackage() on a fake project whose executable is a
 //     copy of this test binary: bin/ minus build leftovers and exclude,
@@ -96,31 +96,31 @@ void testConfig() {
         "installer": {"showNotices": true},
         "exlcude": []
     })", config, warnings, error);
-    check("dist.json: all phase-1 keys read",
+    check("pack.json: all phase-1 keys read",
           ok && config.name == "My App" && config.version == "1.2.0" && config.author == "My Studio" &&
               config.eulaFile == "EULA-ko.txt" && config.include.size() == 1 &&
               config.include[0].to == "data/tools" && config.exclude.size() == 1 &&
               config.licenses.size() == 1 && config.licenses[0].file == "LICENSE-node");
     bool typoWarned = false;
     for (const auto& w : warnings) typoWarned = typoWarned || contains(w, "\"exlcude\"");
-    check("dist.json: unknown keys warn", typoWarned && warnings.size() == 1);
+    check("pack.json: unknown keys warn", typoWarned && warnings.size() == 1);
 
     warnings.clear();
-    check("dist.json: installer options; shortcut choices are not among them",
+    check("pack.json: installer options; shortcut choices are not among them",
           dist::parseConfig(R"({"installer": {"showEula": true, "showNotices": true, "shortcut": false}})",
                             config, warnings, error) &&
               config.installer.showEula && config.installer.showNotices && warnings.size() == 1 &&
               contains(warnings[0], "installer.shortcut"));
-    check("dist.json: installer options must be booleans",
+    check("pack.json: installer options must be booleans",
           !dist::parseConfig(R"({"installer": {"showEula": "yes"}})", config, warnings, error) &&
               !dist::parseConfig(R"({"installer": []})", config, warnings, error));
 
-    check("dist.json: wrong type is an error",
+    check("pack.json: wrong type is an error",
           !dist::parseConfig(R"({"exclude": "data/raw"})", config, warnings, error) &&
               contains(error, "exclude"));
-    check("dist.json: invalid JSON is an error",
+    check("pack.json: invalid JSON is an error",
           !dist::parseConfig("{ name: 1 ", config, warnings, error));
-    check("dist.json: eulaFile must be a string",
+    check("pack.json: eulaFile must be a string",
           !dist::parseConfig(R"({"eulaFile": true})", config, warnings, error));
 
     warnings.clear();
@@ -301,7 +301,7 @@ void testLinuxPackage() {
     pkg.description = "It's mine";
     pkg.arch = "x86_64";
     pkg.depends = {"ffmpeg", "gtk3"};
-    pkg.packageDir = "/tmp/dist/My App's";
+    pkg.packageDir = "/tmp/pack/My App's";
     pkg.launcher = "myApp.sh";
     pkg.desktopFile = "/tmp/work/my-app.desktop";
     pkg.icon = "/tmp/icon.png";
@@ -310,7 +310,7 @@ void testLinuxPackage() {
           contains(script, "pkgname=my-app\n") && contains(script, "pkgver=1.2.0\n") &&
               contains(script, "depends=('ffmpeg' 'gtk3')\n") && contains(script, "options=('!debug')"));
     check("PKGBUILD: single quotes escaped",
-          contains(script, "pkgdesc='It'\\''s mine'") && contains(script, "cp -a '/tmp/dist/My App'\\''s/.'"));
+          contains(script, "pkgdesc='It'\\''s mine'") && contains(script, "cp -a '/tmp/pack/My App'\\''s/.'"));
     check("PKGBUILD: /opt, /usr/bin link, menu entry, icon, licenses",
           contains(script, "\"$pkgdir/opt/my-app/\"") &&
               contains(script, "ln -s '/opt/my-app/myApp.sh' \"$pkgdir/usr/bin/my-app\"") &&
@@ -417,7 +417,7 @@ void testSymlinks(const fs::path& self, const fs::path& scratch) {
         input.platform = dist::Platform::Linux;
         input.projectDir = project;
         input.binDir = bin;
-        input.outputDir = project / "dist";
+        input.outputDir = project / "pack";
         input.projectName = "myApp";
         input.config.name = "My App";
         input.config.version = "1.0.0";
@@ -515,7 +515,7 @@ void testSymlinks(const fs::path& self, const fs::path& scratch) {
         input.platform = dist::Platform::MacOS;
         input.projectDir = macProject;
         input.binDir = macProject / "bin";
-        input.outputDir = macProject / "dist";
+        input.outputDir = macProject / "pack";
         input.projectName = "myApp";
         input.config.name = "My App";
         input.config.version = "1.0.0";
@@ -672,7 +672,7 @@ void testPackage(const fs::path& self, const fs::path& scratch) {
     input.platform = platform;
     input.projectDir = project;
     input.binDir = bin;
-    input.outputDir = project / "dist";
+    input.outputDir = project / "pack";
     input.projectName = "myApp";
     input.config.name = "My App";
     input.config.version = "1.2.0";
@@ -784,7 +784,7 @@ void testPackage(const fs::path& self, const fs::path& scratch) {
     check("no EULA without eulaFile or EULA.txt",
           dist::makePlan(input, plan, error) && plan.eulaSource.empty());
     {
-        // --init, then dist, on an app without an EULA.
+        // --init, then pack, on an app without an EULA.
         auto fromInit = input;
         std::vector<std::string> initWarnings;
         check("the --init template packages an app without an EULA",

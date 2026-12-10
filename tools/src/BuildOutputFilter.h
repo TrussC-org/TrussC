@@ -21,6 +21,7 @@
 //     vcvars banner and the vswhere "not recognized" probe line (update)
 //   - the compiler command line right after Ninja's "FAILED: <target>"
 
+#include <functional>
 #include <cstddef>
 #include <cstdint>
 #include <ostream>
@@ -32,12 +33,37 @@ class BuildOutputFilter {
 public:
     enum class Phase { Build, Configure };
 
+    enum class FailureStage { Unknown, Configure, Compile, Link };
+    struct Failure {
+        FailureStage stage = FailureStage::Unknown;
+        std::string firstErrorFile;
+        std::string missingHeader;
+    };
+    const Failure& failure() const { return failure_; }
+
+    struct Progress {
+        long compiledFiles = 0;
+        long totalFiles = -1;
+        // The build tool's own percent (Ninja [n/total], Make [ NN%]), the same
+        // number the CLI's dots follow; -1 when the tool reports none (Xcode).
+        int percent = -1;
+        std::string firstError; // Original diagnostic, including its full location.
+        std::string firstErrorLocation;
+        // For a front end that writes its own closing line (a progress callback
+        // suppresses the "Failed:" and "ERROR:" lines of a failed build).
+        long errorCount = 0;            // compile errors, plus one for a failed link
+        std::string errorFiles;         // "a.cpp, b.cpp, +1 more"; empty when none is known
+        std::string logPath;            // logDisplayPath
+    };
+    using ProgressCallback = std::function<void(const Progress&)>;
+
     struct Options {
         Phase phase = Phase::Build;
         bool verbose = false;           // pass every line through, no progress or summary
         std::string project;            // name shown in "Building <project> ..."
         long totalFiles = -1;           // compile steps in a full build; -1 if unknown
         std::string logDisplayPath;     // shown in "Full log: ..." ("" = not shown)
+        ProgressCallback progress;      // Optional structured GUI output (G7).
     };
 
     // screen: where the short output goes. log: receives the raw bytes (may be null).
@@ -65,12 +91,14 @@ private:
     };
 
     void handleLine(std::string line);
-    void classifyDiagnostic(const std::string& line);
+    void classifyDiagnostic(const std::string& line, const std::string& original);
+    void notifyProgress();
     void advanceProgressTo(int percent);
     void dot();
     void closeProgressLine();
     void printLine(const std::string& line);
     void printDiagnosticSummary();
+    void printWarningSummary();
 
     std::ostream& screen_;
     std::ostream* log_;
@@ -83,7 +111,12 @@ private:
     int presetBlock_ = 0;           // CMake's "Preset ... variables:" block: 1 after the header, 2 in the body
     bool sawPercent_ = false;       // progress is read from the build tool, not counted
     long compiled_ = 0;
+    int percent_ = -1;              // highest build-tool percent seen; -1 = none
     Diagnostics diag_;
+    Failure failure_;
+    std::string firstError_, firstErrorLocation_;
+    static std::string preferredFailureExcerpt(const std::string& output, int exitCode);
+    std::string failureOutput_; // Original visible output when no compiler diagnostic exists.
 };
 
 // Number of entries in a compile_commands.json (the compile steps of a full

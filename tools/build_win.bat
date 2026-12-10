@@ -2,7 +2,7 @@
 REM =============================================================================
 REM trusscli Build Script (Windows)
 REM =============================================================================
-REM Run this script to build trusscli (TrussC Project Generator GUI + the
+REM Run this script to build trusscli (TrussC Hub GUI + the
 REM trusscli command-line tool — same binary, different entry points).
 REM =============================================================================
 
@@ -17,6 +17,10 @@ set SCRIPT_DIR=%cd%
 
 REM Source directory (flat layout — CMakeLists.txt lives at SCRIPT_DIR)
 set SOURCE_DIR=%SCRIPT_DIR%
+
+REM Remove only the retired GUI binary and its debug symbols.
+if exist "%SOURCE_DIR%\bin\trusscli-gui2.exe" del /q "%SOURCE_DIR%\bin\trusscli-gui2.exe"
+if exist "%SOURCE_DIR%\bin\trusscli-gui2.pdb" del /q "%SOURCE_DIR%\bin\trusscli-gui2.pdb"
 
 REM Create build folder
 if not exist "%SOURCE_DIR%\build" (
@@ -145,7 +149,7 @@ echo ==========================================
 echo.
 REM Set TC_NO_LAUNCH=1 for non-interactive builds (for example CI).
 if not defined TC_NO_LAUNCH (
-    echo Launching TrussC Project Generator...
+    echo Launching TrussC Hub...
     start "" "%SCRIPT_DIR%\trusscli.exe"
 ) else (
     REM The unattended PATH prompt may have reached EOF after a successful build.

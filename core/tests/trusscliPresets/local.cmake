@@ -6,6 +6,7 @@ target_sources(${PROJECT_NAME} PRIVATE
     "${_TC_TRUSSCLI_SRC}/ProjectGenerator.cpp"
     "${_TC_TRUSSCLI_SRC}/ProjectOps.cpp"
     "${_TC_TRUSSCLI_SRC}/ProjectBuild.cpp"
+    "${_TC_TRUSSCLI_SRC}/UpdateAdvice.cpp"
     "${_TC_TRUSSCLI_SRC}/BuildOutputFilter.cpp"
     "${_TC_TRUSSCLI_SRC}/ProjectState.cpp"
     "${_TC_TRUSSCLI_SRC}/BuildSetup.cpp"

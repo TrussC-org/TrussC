@@ -1,4 +1,4 @@
-"""Prompt byte preservation and UTF-8 dist names; run through tcbuild.sh.
+"""Prompt byte preservation and UTF-8 pack names; run through tcbuild.sh.
 
 Set TRUSSCLI to a freshly built CLI for the terminal integration check.
 """
@@ -52,13 +52,13 @@ int main(int argc, char**) {
                          'requires a POSIX terminal and a freshly built TRUSSCLI')
     def test_dist_init_terminal_utf8(self):
         import pty
-        with tempfile.TemporaryDirectory(prefix='prompt-dist-') as scratch:
+        with tempfile.TemporaryDirectory(prefix='prompt-pack-') as scratch:
             project = Path(scratch)
             (project / 'src').mkdir()
             (project / 'CMakeLists.txt').write_text('# TRUSSC_DIR\n', encoding='utf-8')
             (project / 'addons.make').write_text('', encoding='utf-8')
             master, slave = pty.openpty()
-            process = subprocess.Popen([os.environ['TRUSSCLI'], 'dist', '--init'], cwd=project,
+            process = subprocess.Popen([os.environ['TRUSSCLI'], 'pack', '--init'], cwd=project,
                                        env=dict(os.environ, TRUSSC_DIR=str(ROOT)),
                                        stdin=slave, stdout=slave, stderr=slave)
             os.close(slave)
@@ -84,7 +84,7 @@ int main(int argc, char**) {
                     process.kill()
                     process.wait()
                 os.close(master)
-            config = json.loads((project / 'dist.json').read_text(encoding='utf-8'))
+            config = json.loads((project / 'pack.json').read_text(encoding='utf-8'))
             self.assertEqual(config['name'], 'Dist テスト')
             self.assertEqual(config['version'], '1.2.3')
             self.assertEqual(config['author'], '作者 테스트')

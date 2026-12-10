@@ -1,4 +1,5 @@
 #include "ProjectState.h"
+#include "BuildPreferences.h"
 #include "TrussCVersion.h"
 #include <nlohmann/json.hpp>
 #include <filesystem>
@@ -147,6 +148,7 @@ PresetState parsePresetState(const string& jsonText) {
     }
     auto graphics = trussc->find("graphics");
     if (graphics != trussc->end() && graphics->is_string()) state.graphics = graphics->get<string>();
+    state.buildType = trusscliBuild::rememberedNativeBuildType(*trussc);
     auto ide = trussc->find("ide");
     if (ide == trussc->end()) return state;
     if (!ide->is_string()) {
@@ -221,6 +223,7 @@ void applyGenerationOptions(ProjectSettings& settings,
     }
     settings.graphics = flags.graphics.value_or(state.graphics);
     if (flags.web) settings.generateWebBuild = *flags.web;
+    if (flags.webBackend) settings.webBackend = *flags.webBackend;
     if (flags.android) settings.generateAndroidBuild = *flags.android;
     if (flags.ios) settings.generateIosBuild = *flags.ios;
     if (flags.ide) settings.ideType = *flags.ide;
@@ -296,9 +299,12 @@ vector<string> leftoversOfDroppedTargets(const string& projectPath,
     error_code ec;
     for (const auto& [preset, flag] : targets) {
         if (!flag->has_value() || **flag) continue;
-        const string dir = ProjectGenerator::buildDirForPreset(preset);
+        // A named string, not a temporary: GCC's -Wdangling-reference flags a
+        // returned reference bound while a temporary argument is alive.
+        const string presetName = preset;
+        const string dir = ProjectGenerator::buildDirForPreset(presetName);
         if (fs::exists(fs::path(projectPath) / dir, ec)) out.push_back(dir + "/");
-        for (const string& script : ProjectGenerator::buildScriptsForPreset(preset)) {
+        for (const string& script : ProjectGenerator::buildScriptsForPreset(presetName)) {
             if (fs::exists(fs::path(projectPath) / script, ec)) out.push_back(script);
         }
     }

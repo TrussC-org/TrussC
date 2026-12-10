@@ -269,6 +269,13 @@ endif()
     # Create target
     if(_TC_HOT_RELOAD)
         message(STATUS "[${_TC_PROJECT_NAME}] Hot reload enabled — building Host + Guest")
+        # Windows DLLs cannot import host data without dllimport. Route profiler
+        # scope access through a function in the app's guest and addons alike.
+        # INTERFACE: the shared core is an imported target, and core itself sits
+        # in the host, where the inline slot is fine.
+        if(WIN32)
+            target_compile_definitions(TrussC INTERFACE TC_PROFILE_SCOPE_CALL)
+        endif()
 
         # Split sources: main.cpp → Host, everything else → Guest
         set(_TC_HOST_SOURCES "")
@@ -355,6 +362,8 @@ endif()
         # macOS/Linux use flat namespace lookup; Windows uses import library.
         if(APPLE)
             target_link_options(guest PRIVATE -undefined dynamic_lookup)
+            # The guest bypasses TrussC's PUBLIC link usage requirements.
+            target_link_options(guest PRIVATE "$<$<AND:$<PLATFORM_ID:Darwin>,$<NOT:$<CONFIG:Release,MinSizeRel>>>:LINKER:-no_deduplicate>")
         elseif(WIN32)
             # Windows: Guest imports Host symbols via a separate library (below).
         else()

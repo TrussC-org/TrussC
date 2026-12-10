@@ -33,5 +33,7 @@ void markCachedUsed(const std::filesystem::path& path);
 int cacheCommand(const std::vector<std::string>& args);
 // Removes one acquired version and prunes its worktree registration; keeps the bare repo.
 void removeCachedVersion(const std::filesystem::path& path, const Spec& spec);
+std::string trusscliSourceId(const std::string& root);
+bool hasTrusscliSourceDrift(const std::string& root, const std::string& version, const std::string& sourceId);
 std::string commitAt(const std::filesystem::path& root);
 }

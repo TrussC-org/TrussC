@@ -2,7 +2,7 @@
 # =============================================================================
 # trusscli Build Script (Linux)
 # =============================================================================
-# Run this script to build trusscli (TrussC Project Generator GUI + the
+# Run this script to build trusscli (TrussC Hub GUI + the
 # trusscli command-line tool — same binary, different entry points).
 # Usage: ./build_linux.sh
 # =============================================================================
@@ -73,6 +73,9 @@ fi
 # Source directory (flat layout — CMakeLists.txt lives at SCRIPT_DIR)
 SOURCE_DIR="$SCRIPT_DIR"
 
+# Remove only the retired GUI binary and its distribution link.
+rm -f "$SOURCE_DIR/bin/trusscli-gui2" "$SCRIPT_DIR/trusscli-gui2"
+
 # Create build folder
 if [ ! -d "$SOURCE_DIR/build" ]; then
     echo "Creating build directory..."
@@ -121,69 +124,6 @@ echo ""
 echo "Creating symlink to distribution folder..."
 rm -f "$SCRIPT_DIR/trusscli"
 ln -s "$SOURCE_DIR/bin/trusscli" "$SCRIPT_DIR/trusscli"
-
-# Install desktop entry and icon (XDG user-level, no root required)
-# Skip if already installed
-if [ -f "$HOME/.local/share/applications/trusscli.desktop" ]; then
-    echo "Desktop entry already installed."
-    INSTALL_DESKTOP="skip"
-else
-    echo ""
-    if [ "$NON_INTERACTIVE" = false ]; then
-        read -r -p "Install desktop entry to application menu? [y/N]: " INSTALL_DESKTOP
-    else
-        INSTALL_DESKTOP="n"
-    fi
-fi
-case "$INSTALL_DESKTOP" in
-    [yY]|[yY][eE][sS])
-        echo "Installing desktop entry..."
-
-        BIN_PATH="$SOURCE_DIR/bin/trusscli"
-        ICON_SRC="$SOURCE_DIR/icon/generator.png"
-
-        DESKTOP_DIR="$HOME/.local/share/applications"
-        ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
-        DESKTOP_FILE="$DESKTOP_DIR/trusscli.desktop"
-        ICON_DEST="$ICON_DIR/trusscli.png"
-
-        mkdir -p "$DESKTOP_DIR" "$ICON_DIR"
-
-        if [ -f "$ICON_SRC" ]; then
-            cp -f "$ICON_SRC" "$ICON_DEST"
-        fi
-
-        cat > "$DESKTOP_FILE" <<EOF
-[Desktop Entry]
-Type=Application
-Name=TrussC Project Generator
-GenericName=TrussC Project Generator
-Comment=Generate TrussC projects
-Exec="$BIN_PATH" %F
-Path=$SOURCE_DIR/bin
-Icon=trusscli
-Terminal=false
-Categories=Development;IDE;
-StartupNotify=true
-EOF
-
-        chmod +x "$DESKTOP_FILE"
-
-        # Refresh desktop database / icon cache if available
-        if command -v update-desktop-database >/dev/null 2>&1; then
-            update-desktop-database "$DESKTOP_DIR" >/dev/null 2>&1 || true
-        fi
-        if command -v gtk-update-icon-cache >/dev/null 2>&1; then
-            gtk-update-icon-cache -f -t "$HOME/.local/share/icons/hicolor" >/dev/null 2>&1 || true
-        fi
-
-        echo "  Desktop entry: $DESKTOP_FILE"
-        echo "  Icon:          $ICON_DEST"
-        ;;
-    *)
-        echo "Skipped desktop entry installation."
-        ;;
-esac
 
 # Install symlink to /usr/local/bin so trusscli is on PATH
 # Skip only if it already points to THIS binary
@@ -263,6 +203,6 @@ echo "  Build completed successfully!"
 echo "=========================================="
 echo ""
 if [ "$NO_LAUNCH" = false ]; then
-    echo "Launching TrussC Project Generator..."
+    echo "Launching TrussC Hub..."
     "$SCRIPT_DIR/trusscli"
 fi

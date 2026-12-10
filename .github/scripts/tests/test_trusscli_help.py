@@ -45,7 +45,7 @@ class HelpTests(unittest.TestCase):
             for flag in ("--help", "-h"):
                 with self.subTest(command=command, flag=flag):
                     output = self.cli(*command, flag)
-                    self.assertTrue(output.startswith("Usage: trusscli " + " ".join(command)),
+                    self.assertTrue(output.startswith("Usage: trusscli " + " ".join(("pack",) if command == ("dist",) else command)),
                                     output)
 
     def test_update_help_explains_platform_graphics_choices(self):

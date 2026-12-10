@@ -23,6 +23,7 @@
 #include "tc/types/tcMod.h"                   // Mod, EventArgs, Ray, reflection
 #include "tc/utils/tcAsyncScheduler.h"
 #include "tc/utils/tcTypeName.h"
+#include "tc/utils/internal/tcProfilerInternal.h"
 #include "tc/utils/tcReflect.h"
 #include "tc/utils/tcMainThread.h"           // isMainThread / runOnMainThread
 #include <memory>
@@ -878,6 +879,9 @@ private:
     // with its own subtree (pre-order: parents before children). Nodes and
     // mods already set up are skipped, so a subtree is never set up twice.
     void setupTree() {
+#if TC_PROFILER
+        internal::ProfileScope profileScope(instanceId_, &typeid(*this), ProfilePhase::Setup);
+#endif
         setupOnce();
         forEachMod([](Mod* m) { setupMod(*m); });
         auto childrenSnapshot = children_;
@@ -941,6 +945,9 @@ private:
     // Recursively update self and child nodes
     void updateTree() {
         if (!isActive_) return;
+#if TC_PROFILER
+        internal::ProfileScope profileScope(instanceId_, &typeid(*this), ProfilePhase::Update);
+#endif
 
         // Remove dead children before processing
         sweepDeadChildren();
@@ -995,6 +1002,9 @@ private:
 
     // Recursively call cleanup() on this node and all descendants
     void cleanupTree() {
+#if TC_PROFILER
+        internal::ProfileScope profileScope(instanceId_, &typeid(*this), ProfilePhase::Cleanup);
+#endif
         // Cleanup children first (depth-first, like destructors). Snapshot
         // because a child's cleanup() may reach back and mutate this node's
         // children_ (uncommon but legal — e.g. a child that unregisters
@@ -1026,11 +1036,18 @@ private:
         dead_ = true;
         steps.run("node cleanup hook", [&] { onCleanupStart(); });
         steps.run("node cleanup", [&] { cleanup(); });
+#if TC_PROFILER
+        internal::retireProfileNode(instanceId_);
+        profileRetired_ = true;
+#endif
     }
 
     // Recursively draw self and child nodes
     void drawTree() {
         if (!isActive_) return;
+#if TC_PROFILER
+        internal::ProfileScope profileScope(instanceId_, &typeid(*this), ProfilePhase::Draw);
+#endif
 
         // Stamp the camera scope this node is being drawn under (pointer
         // compare first — steady state is one assignment skip per frame).
@@ -1139,6 +1156,9 @@ private:
     // the dispatch function returns, and is freed then if nothing else holds
     // it (the same idea as destroy()).
     Ptr dispatchMousePress(const MouseEventArgs& e) {
+#if TC_PROFILER
+        internal::ProfileScope profileScope(instanceId_, &typeid(*this), ProfilePhase::Event);
+#endif
         auto& ctx = internal::currentWindowContext();
         internal::MouseDispatchScope dispatch(ctx, static_cast<int>(e.button));
         if (!dispatch.current(static_cast<int>(e.button))) return nullptr;
@@ -1152,6 +1172,9 @@ private:
 
         // Bubble up from the hit node until consumed
         for (Ptr current = result.node; current; current = current->getParent()) {
+#if TC_PROFILER
+            internal::ProfileScope profileNode(current->instanceId_, &typeid(*current), ProfilePhase::Event);
+#endif
             MouseEventArgs local = current->localizeMouse(e);
             const bool handled = current->fireMousePress(local);
             if (!dispatch.current(static_cast<int>(e.button))) return nullptr;
@@ -1167,6 +1190,9 @@ private:
     }
 
     Ptr dispatchMouseRelease(const MouseEventArgs& e) {
+#if TC_PROFILER
+        internal::ProfileScope profileScope(instanceId_, &typeid(*this), ProfilePhase::Event);
+#endif
         auto& ctx = internal::currentWindowContext();
         internal::MouseDispatchScope dispatch(ctx);
         if (!dispatch.current(static_cast<int>(e.button))) return nullptr;
@@ -1177,6 +1203,9 @@ private:
         if (ctx.grabbedButton == static_cast<int>(e.button)) {
             Ptr grabbed = ctx.grabbedNode.lock();
             if (grabbed) {
+#if TC_PROFILER
+                internal::ProfileScope profileNode(grabbed->instanceId_, &typeid(*grabbed), ProfilePhase::Event);
+#endif
                 MouseEventArgs local = grabbed->localizeMouse(e);
                 const bool handled = grabbed->fireMouseRelease(local);
                 if (!dispatch.current(static_cast<int>(e.button))) return nullptr;
@@ -1195,6 +1224,9 @@ private:
         if (!dispatch.current(static_cast<int>(e.button))) return nullptr;
 
         for (Ptr current = result.node; current; current = current->getParent()) {
+#if TC_PROFILER
+            internal::ProfileScope profileNode(current->instanceId_, &typeid(*current), ProfilePhase::Event);
+#endif
             MouseEventArgs local = current->localizeMouse(e);
             const bool handled = current->fireMouseRelease(local);
             if (!dispatch.current(static_cast<int>(e.button))) return nullptr;
@@ -1205,6 +1237,9 @@ private:
     }
 
     Ptr dispatchMouseMove(const internal::MouseEventRaw& e) {
+#if TC_PROFILER
+        internal::ProfileScope profileScope(instanceId_, &typeid(*this), ProfilePhase::Event);
+#endif
         auto& ctx = internal::currentWindowContext();
         internal::MouseDispatchScope dispatch(ctx);
         if (!dispatch.current()) return nullptr;
@@ -1215,6 +1250,9 @@ private:
         // Send drag event to grabbed node
         Ptr grabbed = ctx.grabbedNode.lock();
         if (grabbed) {
+#if TC_PROFILER
+            internal::ProfileScope profileNode(grabbed->instanceId_, &typeid(*grabbed), ProfilePhase::Event);
+#endif
             internal::MouseEventRaw local = grabbed->localizeMouse(e);
             local.button = ctx.grabbedButton;
             if (grabbed->fireMouseDrag(internal::toDragArgs(local))) dragConsumer = grabbed;
@@ -1228,6 +1266,9 @@ private:
 
         if (!dispatch.current()) return nullptr;
         for (Ptr current = result.node; current; current = current->getParent()) {
+#if TC_PROFILER
+            internal::ProfileScope profileNode(current->instanceId_, &typeid(*current), ProfilePhase::Event);
+#endif
             internal::MouseEventRaw local = current->localizeMouse(e);
             const bool handled = current->fireMouseMove(internal::toMoveArgs(local));
             if (!dispatch.current()) return nullptr;
@@ -1240,10 +1281,16 @@ private:
     }
 
     Ptr dispatchMouseScroll(const ScrollEventArgs& e) {
+#if TC_PROFILER
+        internal::ProfileScope profileScope(instanceId_, &typeid(*this), ProfilePhase::Event);
+#endif
         HitResult result = findHitNodeFromScreen(e.globalPos.x, e.globalPos.y);
 
         // Bubble up from hit node to ancestors until consumed
         for (Ptr current = result.node; current; current = current->getParent()) {
+#if TC_PROFILER
+            internal::ProfileScope profileNode(current->instanceId_, &typeid(*current), ProfilePhase::Event);
+#endif
             ScrollEventArgs local = current->localizeScroll(e);
             if (current->fireMouseScroll(local)) {
                 return current;   // Event consumed
@@ -1285,8 +1332,18 @@ private:
 
         // Fire Enter/Leave events
         if (prev != hit) {
-            if (prev) prev->fireMouseLeave();
-            if (hit) hit->fireMouseEnter();
+            if (prev) {
+#if TC_PROFILER
+                internal::ProfileScope profileNode(prev->instanceId_, &typeid(*prev), ProfilePhase::Event);
+#endif
+                prev->fireMouseLeave();
+            }
+            if (hit) {
+#if TC_PROFILER
+                internal::ProfileScope profileNode(hit->instanceId_, &typeid(*hit), ProfilePhase::Event);
+#endif
+                hit->fireMouseEnter();
+            }
         }
     }
 
@@ -1295,6 +1352,9 @@ private:
     // the key first (children in reverse draw order), then self last. The first
     // node to consume (fireKeyXxx returns true) short-circuits the rest.
     bool dispatchKeyPressRecursive(const KeyEventArgs& e) {
+#if TC_PROFILER
+        internal::ProfileScope profileScope(instanceId_, &typeid(*this), ProfilePhase::Event);
+#endif
         if (!isActive_) return false;
 
         // Children first, reverse draw order (snapshot — handlers may mutate the tree)
@@ -1311,6 +1371,9 @@ private:
     }
 
     bool dispatchKeyReleaseRecursive(const KeyEventArgs& e) {
+#if TC_PROFILER
+        internal::ProfileScope profileScope(instanceId_, &typeid(*this), ProfilePhase::Event);
+#endif
         if (!isActive_) return false;
 
         auto childrenSnapshot = children_;
@@ -1345,6 +1408,9 @@ protected:
                                            const CameraContext* inheritedCtx,
                                            Ray globalRay,
                                            const Mat4& parentInverseMatrix) {
+#if TC_PROFILER
+        internal::ProfileScope profileScope(instanceId_, &typeid(*this));
+#endif
         if (!isActive_ || !isVisible_) return HitResult{};
 
         // Effective camera context for this subtree (own stamp or inherited)
@@ -1664,6 +1730,9 @@ private:
     // tree are set up at once, with this context current.
     bool liveRoot_ = false;
     internal::WindowContext* liveContext_ = nullptr;
+#if TC_PROFILER
+    bool profileRetired_ = false; // cleanupTree already recorded retirement.
+#endif
     std::atomic<bool> dead_{false};  // Marked for removal by destroy() (atomic: destroy() is thread-safe)
     std::string name_;            // Optional instance name (see getName())
     const uint64_t instanceId_;   // Per-process unique id, fixed at construction
