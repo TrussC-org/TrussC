@@ -511,6 +511,12 @@ sys.stdout.write("FIRST_OUTPUT\\n" + ("x" * {width} + "\\n") * {lines} + "LAST_O
                     f'return {code}; }}\n', encoding="utf-8")
                 modified = max(time.time(), self.app.stat().st_mtime if self.app.exists() else 0) + 3
                 os.utime(self.project / "src/main.cpp", (modified, modified))
+                # Make 3.81 compares whole seconds: an object rebuilt in the same second as the
+                # previous link would look no newer than the binary and skip the relink, so the
+                # old binary would run. Age the binary so the new object always relinks.
+                if self.app.exists():
+                    old = time.time() - 10
+                    os.utime(self.app, (old, old))
                 report = self.operate("run")
                 self.assertEqual(report["success"], code == 0, report)
                 self.assertEqual(report["exitCode"], code)
