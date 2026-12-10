@@ -5,7 +5,7 @@
 void tcApp::setup() {
     // Attach the listener now; the callback runs on the MIDI input thread.
     // (Member-function style also works: onMessage.listen(this, &tcApp::onMidi).)
-    listener_ = midiIn_.onMessage.listen([this](MidiMessage& m) {
+    listener_ = midiIn_.onMessage.listen([this](tcx::midi::Message& m) {
         // *** MIDI thread - not the main thread. ***
         // Touch shared data only under the lock; never draw here.
         {
@@ -15,13 +15,13 @@ void tcApp::setup() {
         }
         received_++;  // atomic, so the counter is fine to bump lock-free
     });
-    // The port is opened in update() once midiReady() (deferred on the web).
+    // The port is opened in update() once tcx::midi::midiReady() (deferred on the web).
 }
 
 void tcApp::update() {
-    if (!started_ && midiReady()) {
+    if (!started_ && tcx::midi::midiReady()) {
         started_ = true;
-        for (auto& d : MidiIn::listDevices())
+        for (auto& d : tcx::midi::MidiIn::listDevices())
             logNotice("midi") << "in [" << d.getPortNumber() << "] " << d.getName();
         midiIn_.openPort(0);
     }

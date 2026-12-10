@@ -8,7 +8,7 @@ through `Xml` and `parseXml` using the vendored pugixml.
 JSON/XML saves check `SaveResult:ok()` for successful writes and failed writes
 to an existing directory.
 
-Error-contained entry points (`tcxLua::call` / `tcxLua::runFile`):
+Error-contained entry points (`tcx::lua::Bindings::call` / `tcx::lua::Bindings::runFile`):
 
 - a syntax error, a missing file and a top-level `error()` in `runFile`, and a
   runtime `error()`, an index of nil, a nil function, a non-function value and
@@ -52,7 +52,7 @@ stack restoration and text execution. Startup and reload share this entry
 point: a same-path text → binary → text replacement must reject the binary and
 recover when text is restored. It also checks that standard `load`, `loadstring`
 (where present), `loadfile`, `dofile` and `require` still accept engine-produced
-binary chunks in a state from `getLuaState`.
+binary chunks in a state from `createState`.
 
 The PUC targets `lintGlobalLifetime` and `lintScanLifetime` retain the lookup/GC
 and throwing-container-move regressions. Configure with ASan flags to check

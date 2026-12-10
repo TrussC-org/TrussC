@@ -21,7 +21,7 @@
 
 void tcApp::setup() {
     // Initialize ImGui
-    imguiSetup();
+    tcx::imgui::setup();
 
     // ---------------------------------------------------------------------------
     // Register receive events
@@ -32,13 +32,13 @@ void tcApp::setup() {
     // ---------------------------------------------------------------------------
 
     // Lambda version
-    messageListener_ = receiver_.onMessageReceived.listen([this](OscMessage& msg) {
+    messageListener_ = receiver_.onMessage.listen([this](tcx::osc::Message& msg) {
         // This is called from the receive thread!
         addReceiveLog("[RECEIVED] " + msg.toString());  // mutex-protected function
     });
 
     // Member function pointer version (oF style)
-    errorListener_ = receiver_.onParseError.listen(this, &tcApp::onParseError);
+    errorListener_ = receiver_.onError.listen(this, &tcApp::onError);
 
     // setup() owns the port exclusively: a second launch reaches the error branch.
     // For shared multicast reception, use setupMulticast(port_, group) instead.
@@ -63,7 +63,7 @@ void tcApp::draw() {
     clear(0.12f);
 
     // ImGui frame start
-    imguiBegin();
+    tcx::imgui::begin();
 
     // Position ImGui window to fill entire screen
     ImGui::SetNextWindowPos(ImVec2(0, 0));
@@ -217,13 +217,13 @@ void tcApp::draw() {
     ImGui::End();
 
     // ImGui frame end
-    imguiEnd();
+    tcx::imgui::end();
 }
 
 void tcApp::cleanup() {
     sender_.close();
     receiver_.close();
-    imguiShutdown();
+    tcx::imgui::shutdown();
 }
 
 void tcApp::keyPressed(int key) {
@@ -233,8 +233,8 @@ void tcApp::keyPressed(int key) {
     }
 }
 
-OscMessage tcApp::createMessage() {
-    OscMessage msg(addressBuf_);
+tcx::osc::Message tcApp::createMessage() {
+    tcx::osc::Message msg(addressBuf_);
 
     if (sendInt_) {
         msg.addInt(intValue_);
@@ -250,7 +250,7 @@ OscMessage tcApp::createMessage() {
 }
 
 void tcApp::sendMessage() {
-    OscMessage msg = createMessage();
+    tcx::osc::Message msg = createMessage();
 
     if (sender_.send(msg)) {
         addSendLog("[SENT] " + msg.toString());
@@ -261,7 +261,7 @@ void tcApp::sendMessage() {
 }
 
 void tcApp::addToBundle() {
-    OscMessage msg = createMessage();
+    tcx::osc::Message msg = createMessage();
     pendingBundle_.addMessage(msg);
     bundleMessageCount_++;
     addSendLog("[BUNDLE+] " + msg.toString());
@@ -297,6 +297,6 @@ void tcApp::addReceiveLog(const string& msg) {
     }
 }
 
-void tcApp::onParseError(string& error) {
+void tcApp::onError(string& error) {
     addReceiveLog("[ERROR] " + error);
 }

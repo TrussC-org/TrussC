@@ -679,9 +679,9 @@ Dev builds already grant Control.
 ### ImGui Tools (requires tcxImGui addon)
 
 Add `tcxImGui` via `trusscli addon add tcxImGui` or `addons.make`, and call
-`imguiSetup()`. It always registers the tools: widget/touched queries require
+`tcx::imgui::setup()`. It always registers the tools: widget/touched queries require
 ReadOnly; click/input/checkbox and resetting the touched record require Control.
-The grant can be set before or after `imguiSetup()`.
+The grant can be set before or after `tcx::imgui::setup()`.
 
 | Tool | Arguments | Description |
 |------|-----------|-------------|

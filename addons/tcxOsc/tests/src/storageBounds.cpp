@@ -36,40 +36,40 @@ void require(bool condition, const char* label) {
     if (!condition) { std::fprintf(stderr, "FAIL: %s\n", label); std::abort(); }
 }
 void preflight() {
-    OscReceiver receiver;
+    tcx::osc::Receiver receiver;
     int calls = 0;
-    auto listener = receiver.onMessageReceived.listen([&](OscMessage& message) {
+    auto listener = receiver.onMessage.listen([&](tcx::osc::Message& message) {
         require(message.getArgCount() == 5000, "all 5000 floats delivered");
         for (int i = 0; i < 5000; ++i)
             require(message.getArgAsFloat(i) == float(i), "float contents preserved");
         ++calls;
     });
-    OscMessage message("/samples");
+    tcx::osc::Message message("/samples");
     for (int i = 0; i < 5000; ++i) message.addFloat(float(i));
     auto bytes = message.toBytes();
     bool ok = false;
-    auto parsed = OscMessage::fromBytes(bytes.data(), bytes.size(), ok);
+    auto parsed = tcx::osc::Message::fromBytes(bytes.data(), bytes.size(), ok);
     require(ok && parsed.getArgCount() == 5000, "5000-float public parser succeeds");
     Access::parse(receiver, bytes);
     require(calls == 1 && Access::rejected(receiver) == 0, "5000-float receiver succeeds");
 }
 void packetSize() {
-    OscReceiver receiver;
+    tcx::osc::Receiver receiver;
     int messages = 0, bundles = 0, warnings = 0;
-    auto messageListener = receiver.onMessageReceived.listen([&](OscMessage&) { ++messages; });
-    auto bundleListener = receiver.onBundleReceived.listen([&](OscBundle&) { ++bundles; });
+    auto messageListener = receiver.onMessage.listen([&](tcx::osc::Message&) { ++messages; });
+    auto bundleListener = receiver.onBundle.listen([&](tcx::osc::Bundle&) { ++bundles; });
     auto log = tc::getLogger().onLog.listen([&](tc::LogEventArgs& event) {
         if (event.level != tc::LogLevel::Warning || event.message.find("OSC datagram preflight") == std::string::npos) return;
         ++warnings;
         require(event.message.find("limit 65536, needed 65537 bytes") != std::string::npos, "packet byte warning details");
     });
     const std::vector<uint8_t> payload(65525, 7);
-    OscMessage boundary("/");
+    tcx::osc::Message boundary("/");
     boundary.addBlob(payload.data(), 65524);
     auto bytes = boundary.toBytes();
     require(bytes.size() == 65536, "packet byte boundary fixture");
     bool ok = false;
-    OscMessage::fromBytes(bytes.data(), bytes.size(), ok);
+    tcx::osc::Message::fromBytes(bytes.data(), bytes.size(), ok);
     require(ok, "public parser accepts packet byte boundary");
     Access::parse(receiver, bytes);
     boundary.clear();
@@ -80,23 +80,23 @@ void packetSize() {
     if (!tcTest::skipPersistentAllocationFailure("OSC message result at packet limit")) {
         bool allocated = false;
         rejectAllocations = true;
-        try { OscMessage::fromBytes(bytes.data(), bytes.size(), ok); }
+        try { tcx::osc::Message::fromBytes(bytes.data(), bytes.size(), ok); }
         catch (const std::bad_alloc&) { allocated = true; }
         rejectAllocations = false;
         require(!ok && !allocated, "packet byte overflow rejects whole before allocation");
     }
     std::thread producer([&] { Access::parse(receiver, bytes); });
     producer.join();
-    Access::parse(receiver, OscMessage("/next").toBytes());
+    Access::parse(receiver, tcx::osc::Message("/next").toBytes());
     tc::internal::drainMainThreadQueue();
     require(messages == 2 && bundles == 0 && Access::rejected(receiver) == 1 && warnings == 1,
             "size rejection is whole, counted once, recoverable and reported per store");
 }
 // Levels of a bundle by its first-child chain; iterative.
-size_t chainDepth(const OscBundle& root) {
+size_t chainDepth(const tcx::osc::Bundle& root) {
     size_t depth = 1;
-    const OscBundle* bundle = &root;
-    while (const OscBundle* child = bundle->getElementCount() ? bundle->bundleAt(0) : nullptr) { bundle = child; ++depth; }
+    const tcx::osc::Bundle* bundle = &root;
+    while (const tcx::osc::Bundle* child = bundle->getElementCount() ? bundle->bundleAt(0) : nullptr) { bundle = child; ++depth; }
     return depth;
 }
 // A maximally nested packet delivered to a Deliver::Main listener from a
@@ -105,10 +105,10 @@ size_t chainDepth(const OscBundle& root) {
 // of 20 bytes), not to its square.
 void mainThreadDeliveryOfDeepBundle() {
     constexpr size_t levels = 3276;
-    OscBundle nested;
-    nested.addMessage(OscMessage("/deep"));
+    tcx::osc::Bundle nested;
+    nested.addMessage(tcx::osc::Message("/deep"));
     for (size_t n = 1; n < levels; ++n) {
-        OscBundle outer;
+        tcx::osc::Bundle outer;
         outer.addBundle(nested);
         nested = std::move(outer);
     }
@@ -116,15 +116,15 @@ void mainThreadDeliveryOfDeepBundle() {
     require(bytes.size() <= 65536 && bytes.size() + 20 > 65536, "deepest packet fixture");
     nested.clear();   // the fixture tree is not part of the measurement
 
-    OscReceiver receiver;
+    tcx::osc::Receiver receiver;
     size_t mainCalls = 0, directCalls = 0;
     bool depthsMatch = true;
-    auto mainListener = receiver.onBundleReceived.listen([&](OscBundle& bundle) {
+    auto mainListener = receiver.onBundle.listen([&](tcx::osc::Bundle& bundle) {
         // The k-th notification (k from 0) is for a bundle with levels - k levels.
         if (chainDepth(bundle) != levels - mainCalls) depthsMatch = false;
         ++mainCalls;
     }, tc::Deliver::Main);
-    auto directListener = receiver.onBundleReceived.listen([&](OscBundle&) { ++directCalls; });
+    auto directListener = receiver.onBundle.listen([&](tcx::osc::Bundle&) { ++directCalls; });
     const size_t before = allocatedBytes.load();
     std::thread producer([&] { Access::parse(receiver, bytes); });
     producer.join();
@@ -141,16 +141,16 @@ void mainThreadDeliveryOfDeepBundle() {
 // tree after the copy was taken (to the bundle itself or to a nested bundle
 // that is dispatched later) do not reach it.
 void mainThreadCopiesAreValues() {
-    OscBundle inner;
-    inner.addMessage(OscMessage("/inner"));
-    OscBundle outer;
-    outer.addMessage(OscMessage("/outer"));
+    tcx::osc::Bundle inner;
+    inner.addMessage(tcx::osc::Message("/inner"));
+    tcx::osc::Bundle outer;
+    outer.addMessage(tcx::osc::Message("/outer"));
     outer.addBundle(inner);
     const auto bytes = outer.toBytes();
 
-    OscReceiver receiver;
+    tcx::osc::Receiver receiver;
     std::vector<size_t> mainSawOuter, mainSawNested, mainSawInner;
-    auto mainListener = receiver.onBundleReceived.listen([&](OscBundle& bundle) {
+    auto mainListener = receiver.onBundle.listen([&](tcx::osc::Bundle& bundle) {
         if (bundle.getElementCount() == 2) {                         // the outer bundle
             mainSawOuter.push_back(bundle.getElementCount());
             mainSawNested.push_back(bundle.bundleAt(1)->getElementCount());
@@ -159,7 +159,7 @@ void mainThreadCopiesAreValues() {
         }
     }, tc::Deliver::Main);
     // Registered after the Main listener: edits the tree it is handed.
-    auto editor = receiver.onBundleReceived.listen([&](OscBundle& bundle) { bundle.addMessage(OscMessage("/edit")); });
+    auto editor = receiver.onBundle.listen([&](tcx::osc::Bundle& bundle) { bundle.addMessage(tcx::osc::Message("/edit")); });
     std::thread producer([&] { Access::parse(receiver, bytes); });
     producer.join();
     tc::internal::drainMainThreadQueue();
@@ -214,17 +214,17 @@ void pollingStrings() {
     // capacity growth of strings assembled with addString()/addBool().
     for (size_t length : {15u, 16u, 17u, 29u, 30u, 31u}) {
         for (int field = 0; field < 3; ++field) {
-            OscMessage message("/strings");
+            tcx::osc::Message message("/strings");
             if (field == 0) message.setAddress("/" + std::string(length - 1, 'a'));
             else if (field == 1) message.addString(std::string(length, 's'));
             else for (size_t i = 0; i < length; ++i) message.addBool(true);
             const auto bytes = message.toBytes();
-            OscReceiver receiver;
+            tcx::osc::Receiver receiver;
             auto& queue = Access::queue(receiver);
             require(!receiver.hasNewMessage() && queue.retainedBytes() == 0,
                     "string boundary starts with empty polling queue");
             size_t delivered = 0;
-            auto listener = receiver.onMessageReceived.listen([&](OscMessage& parsed) {
+            auto listener = receiver.onMessage.listen([&](tcx::osc::Message& parsed) {
                 ++delivered;
                 require(parsed.toBytes() == bytes, "parsed string boundary event is complete");
             });
@@ -233,10 +233,10 @@ void pollingStrings() {
                     queue.messageCount() == 1 && receiver.getDroppedMessageCount() == 0,
                     "parsed address/string/type-tag boundary queues with zero drops");
             const size_t retained = queue.retainedBytes();
-            OscMessage out;
+            tcx::osc::Message out;
             require(receiver.getNextMessage(out) && out.toBytes() == bytes,
                     "parsed address/string/type-tag boundary polls intact");
-            const size_t nodeBytes = queue.copyCharge(OscMessage{});
+            const size_t nodeBytes = queue.copyCharge(tcx::osc::Message{});
             require(retained == nodeBytes + osc_internal::PollingStorage::retainedStorage(out),
                     "string boundary charged actual copied capacities");
             require(!receiver.hasNewMessage() && queue.retainedBytes() == 0 &&
@@ -245,8 +245,8 @@ void pollingStrings() {
         }
     }
 }
-void polling() {
-    OscReceiver receiver;
+void polling(bool useNetwork) {
+    tcx::osc::Receiver receiver;
     auto& queue = Access::queue(receiver);
     receiver.hasNewMessage();
     size_t warnings = 0;
@@ -257,11 +257,11 @@ void polling() {
                     "storage warning includes byte limit and units");
         }
     });
-    OscMessage heavy("/bounds");
+    tcx::osc::Message heavy("/bounds");
     for (int index = 0; index < 4096; ++index) heavy.addString("");
     queue.enqueue(heavy);
     const size_t charge = queue.retainedBytes();
-    OscMessage sample;
+    tcx::osc::Message sample;
     require(receiver.getNextMessage(sample) && sample.toBytes() == heavy.toBytes() &&
             receiver.getDroppedMessageCount() == 0, "measure retained copy for storage boundary");
     require(charge > 4096 * sizeof(std::string), "empty strings charge argument objects");
@@ -278,26 +278,30 @@ void polling() {
     tc::internal::drainMainThreadQueue();
     require(queue.messageCount() == keep && receiver.getDroppedMessageCount() == 7 &&
             queue.retainedBytes() == keep * charge && warnings == 1, "exact storage eviction, automatic warning without poll");
-    OscMessage first;
+    tcx::osc::Message first;
     require(receiver.getNextMessage(first) && first.getAddress() == "/7" && first.getArgCount() == 4096,
             "storage pressure evicts oldest whole OSC messages");
     queue.enqueue(heavy); // restore the count without a loss
     receiver.close();
     Access::socket(receiver).setBindAddress("127.0.0.1");
-    require(receiver.setup(0) && receiver.getDroppedMessageCount() == 7 && queue.messageCount() == keep,
-            "reopen preserves queued storage and counter");
+    if (useNetwork) {
+        require(receiver.setup(0) && receiver.getDroppedMessageCount() == 7 && queue.messageCount() == keep,
+                "reopen preserves queued storage and counter");
+    } else {
+        std::puts("SKIP: OSC socket reopen requires sockets");
+    }
     receiver.setBufferSize(0);
     require(receiver.getDroppedMessageCount() == keep + 7 && queue.retainedBytes() == 0, "shrink releases all storage and counts whole messages");
     queue.enqueue(heavy);
     require(receiver.getDroppedMessageCount() == keep + 8, "zero keeps zero");
     receiver.setBufferSize(1024);
-    OscMessage blob("/blob");
+    tcx::osc::Message blob("/blob");
     const std::vector<uint8_t> payload(64000, 5);
     blob.addBlob(payload.data(), payload.size());
     for (int i = 0; i < 1024; ++i) queue.enqueue(blob);
     require(queue.messageCount() == 1024 && receiver.getDroppedMessageCount() == keep + 8,
             "1024 64 KB blobs fit with object and container storage");
-    OscMessage huge("/large");
+    tcx::osc::Message huge("/large");
     const std::vector<uint8_t> largePayload(queue.storageLimit, 1);
     huge.addBlob(largePayload.data(), largePayload.size());
     bool copied = false;
@@ -317,7 +321,7 @@ void polling() {
     require(!copied && queue.messageCount() == 1024 && queue.retainedBytes() == retainedBeforeFailure &&
             receiver.getDroppedMessageCount() == keep + 10,
             "polling measurement/copy exhaustion counts one drop and preserves queued messages");
-    OscMessage out;
+    tcx::osc::Message out;
     require(receiver.getNextMessage(out) && out.getAddress() == "/blob" && out.getArgAsBlob(0).size() == 64000,
             "whole queued message remains readable");
     receiver.setBufferSize(0);
@@ -336,10 +340,10 @@ void reportingLifetime() {
         if (event.message.find("OSC datagram preflight") != std::string::npos) ++preflightWarnings;
     });
     {
-        OscReceiver receiver;
+        tcx::osc::Receiver receiver;
         receiver.hasNewMessage();
         receiver.setBufferSize(0);
-        const auto valid = OscMessage("/ok").toBytes();
+        const auto valid = tcx::osc::Message("/ok").toBytes();
         const std::vector<uint8_t> oversized(65537, 0);
         std::thread producer([&] {
             for (int i = 0; i < 20; ++i) {
@@ -354,9 +358,9 @@ void reportingLifetime() {
     } // A pending warning must not reference a destroyed receiver.
     tc::internal::drainMainThreadQueue();
     require(queueWarnings == 1 && preflightWarnings == 1, "each store warns once, safely after owner destruction, without polling");
-    OscReceiver shrink;
+    tcx::osc::Receiver shrink;
     shrink.hasNewMessage();
-    for (int i = 0; i < 5; ++i) Access::parse(shrink, OscMessage("/shrink").toBytes());
+    for (int i = 0; i < 5; ++i) Access::parse(shrink, tcx::osc::Message("/shrink").toBytes());
     shrink.setBufferSize(2);
     shrink.close();
     require(shrink.getDroppedMessageCount() == 3 && queueWarnings == 2 &&
@@ -383,12 +387,12 @@ void udpStorage() {
         binding.close();
 
         for (bool multicast : {false, true}) {
-            OscReceiver osc;
+            tcx::osc::Receiver osc;
             auto& socket = Access::socket(osc);
             socket.setUseThread(worker);
             if (!multicast) socket.setBindAddress("127.0.0.1");
             int errors = 0;
-            auto error = osc.onParseError.listen([&](std::string&) { ++errors; });
+            auto error = osc.onError.listen([&](std::string&) { ++errors; });
             const auto setup = [&] {
                 return multicast ? osc.setupMulticast(0, "239.77.0.1", "127.0.0.1") : osc.setup(0);
             };
@@ -426,15 +430,16 @@ void udpStorage() {
     }
 }
 }
-void testStorageBounds() {
+void testStorageBounds(bool useNetwork) {
     preflight();
     packetSize();
     mainThreadDeliveryOfDeepBundle();
     mainThreadCopiesAreValues();
     roundedCopyAdmission();
     pollingStrings();
-    polling();
+    polling(useNetwork);
     reportingLifetime();
-    udpStorage();
+    if (useNetwork) udpStorage();
+    else std::puts("SKIP: UDP storage scenarios require sockets");
     std::puts("OSC storage/preflight tests passed");
 }

@@ -4,17 +4,17 @@
 
 namespace tcx::osc {
 struct OscReceiverTestAccess {
-    static auto& socket(OscReceiver& receiver) { return receiver.socket_; }
-    static auto& queue(OscReceiver& receiver) { return receiver.state_->polling_; }
-    static void parse(OscReceiver& receiver, const std::vector<uint8_t>& bytes) {
+    static auto& socket(tcx::osc::Receiver& receiver) { return receiver.socket_; }
+    static auto& queue(tcx::osc::Receiver& receiver) { return receiver.state_->polling_; }
+    static void parse(tcx::osc::Receiver& receiver, const std::vector<uint8_t>& bytes) {
         receiver.state_->parsePacket(bytes.data(), bytes.size(), receiver.state_->generation_);
     }
-    static void receive(OscReceiver& receiver, const std::vector<uint8_t>& bytes) {
+    static void receive(tcx::osc::Receiver& receiver, const std::vector<uint8_t>& bytes) {
         tc::UdpReceiveEventArgs packet;
         packet.data.assign(bytes.begin(), bytes.end());
         receiver.state_->handleReceive(packet, receiver.state_->generation_);
     }
-    static uint64_t rejected(OscReceiver& receiver) { return receiver.state_->rejectedDatagrams_; }
+    static uint64_t rejected(tcx::osc::Receiver& receiver) { return receiver.state_->rejectedDatagrams_; }
 };
 }
 namespace trussc::internal {
@@ -27,7 +27,7 @@ struct UdpSocketTestAccess {
 };
 }
 
-inline bool oscBoundToLoopback(tcx::osc::OscReceiver& receiver) {
+inline bool oscBoundToLoopback(tcx::osc::Receiver& receiver) {
     sockaddr_in address{};
 #ifdef _WIN32
     int size = sizeof(address);

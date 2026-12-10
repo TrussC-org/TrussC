@@ -5,7 +5,7 @@ void tcApp::setup() {
     setWindowTitle("imguiExample");
 
     // Initialize ImGui
-    imguiSetup();
+    tcx::imgui::setup();
 }
 
 void tcApp::draw() {
@@ -19,7 +19,7 @@ void tcApp::draw() {
     drawCircle(getWindowWidth() / 2, getWindowHeight() / 2, circleSize);
 
     // Begin ImGui frame
-    imguiBegin();
+    tcx::imgui::begin();
 
     // Main window (positioned at left)
     ImGui::SetNextWindowPos(ImVec2(10, 10), ImGuiCond_FirstUseEver);
@@ -69,6 +69,6 @@ void tcApp::draw() {
     }
 
     // End ImGui frame (render)
-    imguiEnd();
+    tcx::imgui::end();
 }
 

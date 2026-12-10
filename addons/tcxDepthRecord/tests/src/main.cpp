@@ -5,7 +5,7 @@
 // Built and run by CI on every push/PR via examples/build_all.py
 // --addon-tests-only (exit 0 = pass, non-zero = fail). Console only.
 //
-//   1. Round trip: recordings written by DepthRecorder (every depth / color
+//   1. Round trip: recordings written by tcx::depthrecord::Recorder (every depth / color
 //      codec, 1/3/4-channel color, depth only, a camera-sized frame, a custom
 //      block per frame, and frames that are smooth, incompressible and all
 //      zero) play back byte-for-byte, with no warnings. Each block's length
@@ -29,8 +29,8 @@
 //      reopen leaves the manifest empty. A refused open (wrong magic, manifest
 //      count, header frame size) doesn't keep the file open, and the same
 //      object then opens a valid file; setup() twice opens again.
-//   6. depthToImage() draws nothing for a depth plane shorter than w*h.
-//   7. depthToImage() / colorToImage() / irToImage() give the expected pixels
+//   6. tcx::depthcamera::depthToImage() draws nothing for a depth plane shorter than w*h.
+//   7. tcx::depthcamera::depthToImage() / tcx::depthcamera::colorToImage() / tcx::depthcamera::irToImage() give the expected pixels
 //      for normal frames, into a new Image, one of another size and one of the
 //      same size.
 //
@@ -57,8 +57,8 @@
 using namespace std;
 using namespace tc;
 using namespace tcx::depthrecord;
-using tcx::depthcamera::DepthCamera;
-using tcx::depthcamera::DepthFrame;
+using tcx::depthcamera::Camera;
+using tcx::depthcamera::Frame;
 using tcx::depthcamera::StreamFreshness;
 
 static int g_pass = 0, g_fail = 0;
@@ -87,7 +87,7 @@ constexpr uint8_t CUSTOM_TYPE = BLOCK_CUSTOM_BASE + 1;
 
 // Frame k: 0 = smooth gradient, 1 = pseudo-random (does not compress),
 // 2 = all zero (compresses as far as LZ4 goes).
-static void fillFrame(DepthFrame& f, const Dims& d, int k) {
+static void fillFrame(tcx::depthcamera::Frame& f, const Dims& d, int k) {
     f.w = d.w; f.h = d.h; f.depthScale = 0.001f;
     f.intrinsics.width = d.w; f.intrinsics.height = d.h;
     f.intrinsics.fx = f.intrinsics.fy = static_cast<float>(d.w);
@@ -124,7 +124,7 @@ static vector<uint8_t> customPayload(int k) {
 }
 
 // A camera that serves fillFrame() frames 0, 1, 2, ...
-class PatternCamera : public DepthCamera {
+class PatternCamera : public tcx::depthcamera::Camera {
 public:
     explicit PatternCamera(const Dims& d) : d_(d) {}
 
@@ -133,7 +133,7 @@ protected:
         Dims dims;
         int frame = 0;
         explicit PatternDevice(const Dims& value) : dims(value) {}
-        StreamFreshness captureInto(DepthFrame& dst) override {
+        StreamFreshness captureInto(tcx::depthcamera::Frame& dst) override {
             fillFrame(dst, dims, frame++);
             StreamFreshness fresh;
             fresh.depth = true;
@@ -150,9 +150,9 @@ private:
 
 // Appends one custom block per frame, so every file also carries a block type
 // the official player does not decode.
-class TaggedRecorder : public DepthRecorder {
+class TaggedRecorder : public tcx::depthrecord::Recorder {
 protected:
-    void writeExtraBlocks(const DepthCamera&) override {
+    void writeExtraBlocks(const tcx::depthcamera::Camera&) override {
         const vector<uint8_t> p = customPayload(k_++);
         writeBlock(CUSTOM_TYPE, p.data(), static_cast<uint32_t>(p.size()));
     }
@@ -162,9 +162,9 @@ private:
 };
 
 // Playback that collects the custom blocks it is handed.
-class ProbePlayback : public PlaybackDepthCamera {
+class ProbePlayback : public tcx::depthrecord::PlaybackCamera {
 public:
-    using PlaybackDepthCamera::PlaybackDepthCamera;
+    using tcx::depthrecord::PlaybackCamera::PlaybackCamera;
     // The test reads this only after inline capture; the Device owns its copy.
     std::shared_ptr<vector<vector<uint8_t>>> blocks = std::make_shared<vector<vector<uint8_t>>>();
     vector<vector<uint8_t>>& extra = *blocks;
@@ -223,7 +223,7 @@ struct PlayedFrame {
     bool depthNew = false, colorNew = false;
     bool extraSeen = false;
     vector<uint8_t> extra;
-    DepthFrame f;
+    tcx::depthcamera::Frame f;
 };
 
 struct Played {
@@ -251,7 +251,7 @@ static Played play(const filesystem::path& path) {
             pf.colorNew = p->isColorFrameNew();
             pf.extraSeen = p->extra.size() > before;
             if (pf.extraSeen) pf.extra = p->extra.back();
-            const DepthFrame& f = p->currentFrame();
+            const tcx::depthcamera::Frame& f = p->currentFrame();
             pf.f.w = f.w; pf.f.h = f.h; pf.f.timestamp = f.timestamp;
             pf.f.depth = f.depth;
             if (f.color.isAllocated()) {
@@ -267,11 +267,11 @@ static Played play(const filesystem::path& path) {
     return r;
 }
 
-static bool sameDepth(const DepthFrame& got, const DepthFrame& want) {
+static bool sameDepth(const tcx::depthcamera::Frame& got, const tcx::depthcamera::Frame& want) {
     return got.w == want.w && got.h == want.h && got.depth == want.depth;
 }
 
-static bool sameColor(const DepthFrame& got, const DepthFrame& want) {
+static bool sameColor(const tcx::depthcamera::Frame& got, const tcx::depthcamera::Frame& want) {
     if (got.color.isAllocated() != want.color.isAllocated()) return false;
     if (!want.color.isAllocated()) return true;
     return got.color.getWidth() == want.color.getWidth() &&
@@ -282,7 +282,7 @@ static bool sameColor(const DepthFrame& got, const DepthFrame& want) {
 
 // Frame k played back exactly as recorded.
 static bool frameIntact(const PlayedFrame& pf, const Dims& d, int k) {
-    DepthFrame want;
+    tcx::depthcamera::Frame want;
     fillFrame(want, d, k);
     return pf.depthNew && pf.colorNew == (d.chn > 0) &&
            pf.f.timestamp == want.timestamp &&
@@ -484,7 +484,7 @@ static void secondBlockWithoutData(uint8_t type, vector<uint8_t>& b,
         exit(1);
     }
     memcpy(b.data() + e.at, b.data() + k.at, 5 + fields);
-    // The length DepthRecorder writes for a block with no compressed data.
+    // The length tcx::depthrecord::Recorder writes for a block with no compressed data.
     put32(b, e.at + 1, static_cast<uint32_t>(fields));
     put32(b, e.payload() + (type == BLOCK_DEPTH ? D_COMP : C_COMP), 0);
     const size_t filler = e.at + 5 + fields;
@@ -557,7 +557,7 @@ static void runMutation(const Mutation& m, const filesystem::path& dir, const Di
     check(base + ": other frames intact", ok);
     if (!ok) return;
 
-    DepthFrame want;
+    tcx::depthcamera::Frame want;
     fillFrame(want, d, 1);
     const PlayedFrame& f1 = r.frames[1];
     const bool depthOk = streamAs(m.depth, f1.depthNew, f1.f.depth.empty(),
@@ -653,7 +653,7 @@ static vector<Mutation> mutations() {
                                 put32(b, k.payload() + C_W, static_cast<uint32_t>(-80));
                                 addBlockExtension(BLOCK_COLOR, b, L); }},
         // The length files written before the color length was fixed state
-        // (13 + compressed size) plays like the one DepthRecorder writes now.
+        // (13 + compressed size) plays like the one tcx::depthrecord::Recorder writes now.
         {"colorLenBeforeFix", hilo, lz4, R, R, R, nullptr,
          [](auto& b, auto& L) { const auto& k = blockOf(L, 1, BLOCK_COLOR);
                                 put32(b, k.at + 1, k.len - 4); }},
@@ -802,7 +802,7 @@ static void runHeaderSize(const filesystem::path& dir) {
             if (matches) {
                 ok = frameIntact(r.frames[k], d, k);
             } else {
-                DepthFrame want;
+                tcx::depthcamera::Frame want;
                 fillFrame(want, d, k);
                 const PlayedFrame& pf = r.frames[k];
                 ok = !pf.depthNew && pf.f.depth.empty() && pf.colorNew && sameColor(pf.f, want);
@@ -836,7 +836,7 @@ static void runByteSizeAboveIntMax() {
         h.depthCodec = static_cast<uint8_t>(DepthCodecId::HiloLZ4);
         const uint32_t n = 1u << 30, raw = 1u << 31, comp = raw / 255 + 1;
         istringstream in = fieldStream({{&n, 4}, {&raw, 4}, {&comp, 4}});
-        DepthFrame dst;
+        tcx::depthcamera::Frame dst;
         vector<uint8_t> scratch;
         uint64_t used = 0;
         const char* why = nullptr;
@@ -853,7 +853,7 @@ static void runByteSizeAboveIntMax() {
         const uint8_t chn = 3;
         const uint32_t raw = 3u << 30, comp = raw / 255 + 1;
         istringstream in = fieldStream({{&cw, 4}, {&ch, 4}, {&chn, 1}, {&raw, 4}, {&comp, 4}});
-        DepthFrame dst;
+        tcx::depthcamera::Frame dst;
         vector<uint8_t> scratch;
         uint64_t used = 0;
         const char* why = nullptr;
@@ -1003,7 +1003,7 @@ static void runReopenAfterRefusal(const filesystem::path& dir) {
 }
 
 // -----------------------------------------------------------------------------
-// Image converters (tcxDepthCamera's depthToImage / colorToImage / irToImage)
+// Image converters (tcxDepthCamera's tcx::depthcamera::depthToImage / tcx::depthcamera::colorToImage / tcx::depthcamera::irToImage)
 // -----------------------------------------------------------------------------
 
 // Pixel i of an RGBA Image is (g, g, g, 255).
@@ -1031,7 +1031,7 @@ static void runImageConverters() {
 
     if (selected(base + "/depth")) {
         LogCapture cap;
-        DepthFrame f;
+        tcx::depthcamera::Frame f;
         f.w = 3; f.h = 2; f.depthScale = 0.001f;
         // invalid, nearer than nearM, beyond farM, 1/2, 1/4 and 3/4 of the way
         f.depth = {0, 100, 9000, 2150, 1225, 3075};
@@ -1177,11 +1177,35 @@ int main(int argc, char** argv) {
     if (selected("roundTrip/unknownBlocks")) {
         const filesystem::path path = dir / "unknown.tcdc";
         writeRecording(path, Dims{}, DepthCodecId::HiloLZ4, ColorCodecId::LZ4);
-        PlaybackDepthCamera p(path.string());
+        tcx::depthrecord::PlaybackCamera p(path.string());
         const bool opened = p.setup();
         check("roundTrip/unknownBlocks: official player sees an unknown stream",
               opened && p.hasUnknownBlocks() && p.hasBlockType(CUSTOM_TYPE));
         p.close();
+    }
+
+    if (selected("destructorFinalizes")) {
+        const auto path = dir / "destructor.tcdc";
+        PatternCamera cam(Dims{});
+        cam.enableDepth();
+        cam.enableColor();
+        check("destructorFinalizes: camera setup", cam.setup());
+        {
+            // Delete a derived recorder through its base, without calling stop().
+            std::unique_ptr<tcx::depthrecord::Recorder> recorder = std::make_unique<TaggedRecorder>();
+            check("destructorFinalizes: start", recorder->start(path.string()));
+            for (int k = 0; k < FRAMES; ++k) {
+                cam.update();
+                recorder->record(cam);
+            }
+        }
+        cam.close();
+        const auto recorded = play(path);
+        bool intact = recorded.opened && recorded.frames.size() == FRAMES;
+        for (int k = 0; intact && k < FRAMES; ++k) intact = frameIntact(recorded.frames[k], Dims{}, k);
+        check("destructorFinalizes: finalized index and intact frames", intact);
+        check("destructorFinalizes: custom stream manifest",
+              recorded.blockTypes == vector<uint8_t>{BLOCK_DEPTH, BLOCK_COLOR, CUSTOM_TYPE});
     }
 
     // ----- 2. block sizes -----------------------------------------------------
@@ -1197,9 +1221,9 @@ int main(int argc, char** argv) {
     runReopen(dir);
     runReopenAfterRefusal(dir);
 
-    // ----- 6. depthToImage ----------------------------------------------------
+    // ----- 6. tcx::depthcamera::depthToImage ----------------------------------------------------
     if (selected("depthToImageShortPlane")) {
-        DepthFrame f;
+        tcx::depthcamera::Frame f;
         f.w = 64; f.h = 48;
         f.depth.assign(100, 1000);
         Image img;

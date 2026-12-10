@@ -1,10 +1,10 @@
 #pragma once
 
 // =============================================================================
-// tcxDepthPlayback.h - replay a .tcdc recording AS a DepthCamera
+// tcxDepthPlayback.h - replay a .tcdc recording AS a tcx::depthcamera::Camera
 // =============================================================================
 //
-//   shared_ptr<DepthCamera> cam = make_shared<PlaybackDepthCamera>("clip.tcdc");
+//   shared_ptr<tcx::depthcamera::Camera> cam = make_shared<PlaybackCamera>("clip.tcdc");
 //   cam->enableDepth(); cam->enableColor();
 //   cam->setup();
 //   cam->update();
@@ -38,18 +38,18 @@
 
 namespace tcx::depthrecord {
 
-using namespace tc;
+using namespace trussc;
 
-class PlaybackDepthCamera : public DepthCamera {
+class PlaybackCamera : public tcx::depthcamera::Camera {
 public:
-    explicit PlaybackDepthCamera(const std::string& path) : path_(path) {}
+    explicit PlaybackCamera(const std::string& path) : path_(path) {}
 
     int getFrameCount() const { return frameCount_; }
     void setLoop(bool loop) {
         loop_ = loop;
         if (auto device = playback_.lock()) device->loop_ = loop;
     }
-    DepthSensorType getSensorType() const override { return sensorType_; }
+    tcx::depthcamera::SensorType getSensorType() const override { return sensorType_; }
     std::vector<std::uint8_t> getBlockTypes() const { return blockTypes_; }
     bool hasBlockType(std::uint8_t type) const {
         return std::find(blockTypes_.begin(), blockTypes_.end(), type) != blockTypes_.end();
@@ -61,8 +61,8 @@ protected:
     struct PlaybackDevice : Device {
         std::atomic<bool> loop_{true};
         int getFrameCount() const { return static_cast<int>(std::min<std::uint32_t>(header_.frameCount, INT_MAX)); }
-        DepthSensorType getSensorType() const {
-            return static_cast<DepthSensorType>(header_.sensorType);
+        tcx::depthcamera::SensorType getSensorType() const {
+            return static_cast<tcx::depthcamera::SensorType>(header_.sensorType);
         }
 
         // --- stream manifest (what the file contains, without scanning frames) ---
@@ -124,8 +124,8 @@ protected:
                 return refuseOpen();
             }
             // Every depth plane has width x height samples, drawn as an RGBA image
-            // with int sizes and indices. DepthRecorder copies the first frame's
-            // size, and a DepthFrame starts at 0x0, so a 0x0 header is kept (the
+            // with int sizes and indices. Recorder copies the first frame's
+            // size, and a tcx::depthcamera::Frame starts at 0x0, so a 0x0 header is kept (the
             // file plays without depth).
             if (header_.width < 0 || header_.height < 0) {
                 logError("tcxDepthRecord")
@@ -165,7 +165,7 @@ protected:
             return refuseOpen();
         }
 
-        StreamFreshness captureInto(DepthFrame& dst) override {
+        StreamFreshness captureInto(tcx::depthcamera::Frame& dst) override {
             StreamFreshness fresh;
             if (!header_.frameCount) return fresh;
             if (cursor_ >= header_.frameCount) {
@@ -309,7 +309,7 @@ protected:
                 header_.indexOffset - entry.offset >= sizeof(double);
         }
         std::uint64_t skippedBlocks_ = 0;
-        struct Slot { const DepthFrame* frame = nullptr; };
+        struct Slot { const tcx::depthcamera::Frame* frame = nullptr; };
         std::array<Slot, 3> slots_{};
         friend struct PlaybackBudgetTestAccess;
         std::size_t cursor_ = 0;
@@ -339,7 +339,7 @@ private:
     bool loop_ = true;
     // Immutable metadata survives close(), without retaining an open file.
     int frameCount_ = 0;
-    DepthSensorType sensorType_ = DepthSensorType::Unknown;
+    tcx::depthcamera::SensorType sensorType_ = tcx::depthcamera::SensorType::Unknown;
     std::vector<std::uint8_t> blockTypes_;
     bool unknownBlocks_ = false;
     // The handle only observes the run's device; close() releases ownership.
@@ -349,7 +349,9 @@ private:
 
 } // namespace tcx::depthrecord
 
-// Backward compatibility: silent flat-`tcx::` alias (DEPRECATED).
-namespace tcx { // deprecated: remove at v1.0.0
-    using depthrecord::PlaybackDepthCamera;
+// Compatibility names are removed in v1.0.0.
+namespace tcx { using PlaybackDepthCamera [[deprecated("Use tcx::depthrecord::PlaybackCamera. Will be removed in v1.0.0")]] = tcx::depthrecord::PlaybackCamera; }
+
+namespace tcx::depthrecord {
+using PlaybackDepthCamera [[deprecated("Use tcx::depthrecord::PlaybackCamera. Will be removed in v1.0.0")]] = PlaybackCamera;
 }

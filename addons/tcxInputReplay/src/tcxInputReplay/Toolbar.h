@@ -13,14 +13,14 @@
 #include <unistd.h>
 #endif
 namespace tcx::inputreplay {
-class Toolbar : public tc::RectNode {
+class Toolbar : public trussc::RectNode {
 public:
     explicit Toolbar(int toggleKey = 0) : toggleKey_(toggleKey) { enableEvents(); setSize(550, 32); }
     void setToggleKey(int key) { toggleKey_ = key; }
     void setRecordKey(int key) { recordKey_ = key; }
     bool startRecording(const std::filesystem::path& path) {
         if (!recorder_ || !recorder_->start(path)) return false;
-        recordingPath_ = tc::getDataPath(path);
+        recordingPath_ = trussc::getDataPath(path);
         return true;
     }
     bool startRecording(RecordingMode, std::chrono::milliseconds duration) { return recorder_ && recorder_->start(duration); }
@@ -31,30 +31,30 @@ public:
     size_t getRecordedCount() { return recorder_ ? recorder_->count() : 0; }
     bool play(const std::filesystem::path& path, ScaleMode mode = ScaleMode::None) {
         if (!player_ || !player_->play(path, mode)) return false;
-        selectedPath_ = tc::getDataPath(path);
+        selectedPath_ = trussc::getDataPath(path);
         return true;
     }
     void stopPlayback() { if (player_) player_->stop(); }
     bool isPlaying() const { return player_ && player_->isPlaying(); }
     bool isPointerOver() {
-        auto* root = tc::getRootNode();
+        auto* root = trussc::getRootNode();
         if (!isVisible() || !root) return false;
-        auto hit = root->findHitNodeFromScreen(tc::getMouseX(), tc::getMouseY()).node;
+        auto hit = root->findHitNodeFromScreen(trussc::getMouseX(), trussc::getMouseY()).node;
         for (; hit; hit = hit->getParent()) if (hit.get() == this) return true;
         return false;
     }
     void setup() override {
         // The Toolbar records the window of the App it is added under.
-        auto* app = dynamic_cast<tc::App*>(tc::getRootNode());
+        auto* app = dynamic_cast<trussc::App*>(trussc::getRootNode());
         auto* appWindow = app ? app->getWindow() : nullptr;
         if (!appWindow) {
-            tc::logError("tcxInputReplay") << "Toolbar must be added under an App with a window; it stays inactive";
+            trussc::logError("tcxInputReplay") << "Toolbar must be added under an App with a window; it stays inactive";
             return;
         }
         auto& window = *appWindow;
         recorder_ = std::make_unique<Recorder>(window);
         player_ = std::make_unique<Player>(window);
-        const auto parent = std::dynamic_pointer_cast<tc::RectNode>(getParent());
+        const auto parent = std::dynamic_pointer_cast<trussc::RectNode>(getParent());
         const float width = parent ? parent->getWidth() : float(window.getWidth());
         setPos((width - getWidth()) / 2, 4);
         record_ = std::make_shared<Button>("Record", [this] { toggleRecording(); });
@@ -70,10 +70,10 @@ public:
         addChild(play_);
         addChild(open_);
         addChild(label_);
-        listeners_.push_back(window.events().keyPressed.listen([this](const tc::KeyEventArgs& e) { keyPressed(e); }));
-        listeners_.push_back(window.events().filesDropped.listen([this](const tc::DragDropEventArgs& e) {
+        listeners_.push_back(window.events().keyPressed.listen([this](const trussc::KeyEventArgs& e) { keyPressed(e); }));
+        listeners_.push_back(window.events().filesDropped.listen([this](const trussc::DragDropEventArgs& e) {
             for (const auto& path : e.files) {
-                if (path.extension() == ".jsonl") { selectedPath_ = tc::getDataPath(path); break; }
+                if (path.extension() == ".jsonl") { selectedPath_ = trussc::getDataPath(path); break; }
             }
         }));
         update();
@@ -105,52 +105,52 @@ public:
     }
     void draw() override {
         if (!recorder_) return;
-        tc::fill();
-        tc::setColor(0.16f, 0.17f, 0.20f);
-        tc::drawRectRounded(0, 0, getWidth(), getHeight(), 6);
+        trussc::fill();
+        trussc::setColor(0.16f, 0.17f, 0.20f);
+        trussc::drawRectRounded(0, 0, getWidth(), getHeight(), 6);
         if (recorder_->isRing()) {
-            tc::setColor(1.0f);
-            tc::drawBitmapString("Ring: " + std::to_string(getRecordedCount()), 464, getHeight() / 2, tc::Direction::Left, tc::Direction::Center);
+            trussc::setColor(1.0f);
+            trussc::drawBitmapString("Ring: " + std::to_string(getRecordedCount()), 464, getHeight() / 2, trussc::Direction::Left, trussc::Direction::Center);
         }
     }
-    void keyPressed(const tc::KeyEventArgs& e) {
+    void keyPressed(const trussc::KeyEventArgs& e) {
         if (!recorder_ || e.injected || e.isRepeat) return;
         if (toggleKey_ && e.key == toggleKey_) setVisible(!isVisible());
         if (recordKey_ && e.key == recordKey_) toggleRecording();
     }
     void registerMcpTools() {
-        using tc::mcp::ToolLevel;
+        using trussc::mcp::ToolLevel;
         auto weak = std::weak_ptr<Toolbar>(std::static_pointer_cast<Toolbar>(shared_from_this()));
-        auto bind = [weak](auto action) -> std::function<tc::Json(const tc::Json&)> {
-            return [weak, action](const tc::Json& args) -> tc::Json {
+        auto bind = [weak](auto action) -> std::function<trussc::Json(const trussc::Json&)> {
+            return [weak, action](const trussc::Json& args) -> trussc::Json {
                 auto self = weak.lock();
                 if (!self) return {{"status", "error"}, {"message", "toolbar no longer exists"}};
                 return {{"status", action(*self, args) ? "ok" : "error"}};
             };
         };
-        tc::mcp::tool("tcx_inputreplay_start_recording", "Start file or ring input recording")
+        trussc::mcp::tool("tcx_inputreplay_start_recording", "Start file or ring input recording")
             .level(ToolLevel::Control).arg<std::string>("path", "File path; omit for ring", false)
             .arg<int>("durationMs", "Ring duration in milliseconds", false)
-            .bind(bind([](Toolbar& s, const tc::Json& j) {
-                if (j.contains("path")) return s.startRecording(tc::utf8ToPath(detail::string(j, "path")));
+            .bind(bind([](Toolbar& s, const trussc::Json& j) {
+                if (j.contains("path")) return s.startRecording(trussc::utf8ToPath(detail::string(j, "path")));
                 return s.startRecording(RecordingMode::Ring, std::chrono::milliseconds(j.value("durationMs", 300000)));
             }));
-        tc::mcp::tool("tcx_inputreplay_stop_recording", "Stop recording and discard ring contents")
+        trussc::mcp::tool("tcx_inputreplay_stop_recording", "Stop recording and discard ring contents")
             .level(ToolLevel::Control).bind(bind([](Toolbar& s, const auto&) { return s.stopRecording(); }));
-        tc::mcp::tool("tcx_inputreplay_play", "Play input in this toolbar's window")
+        trussc::mcp::tool("tcx_inputreplay_play", "Play input in this toolbar's window")
             .level(ToolLevel::Control).arg<std::string>("path", "Recording path")
             .arg<std::string>("scale", "none, stretch, or fit", false)
-            .bind(bind([](Toolbar& s, const tc::Json& j) {
+            .bind(bind([](Toolbar& s, const trussc::Json& j) {
                 const auto scale = j.value("scale", std::string("none"));
                 if (scale != "none" && scale != "stretch" && scale != "fit") return false;
-                return s.play(tc::utf8ToPath(detail::string(j, "path")), scale == "fit" ? ScaleMode::Fit :
+                return s.play(trussc::utf8ToPath(detail::string(j, "path")), scale == "fit" ? ScaleMode::Fit :
                     scale == "stretch" ? ScaleMode::Stretch : ScaleMode::None);
             }));
-        tc::mcp::tool("tcx_inputreplay_stop_playback", "Stop input playback")
+        trussc::mcp::tool("tcx_inputreplay_stop_playback", "Stop input playback")
             .level(ToolLevel::Control).bind(bind([](Toolbar& s, const auto&) { s.stopPlayback(); return true; }));
-        tc::mcp::tool("tcx_inputreplay_flush", "Save ring recording and stop")
+        trussc::mcp::tool("tcx_inputreplay_flush", "Save ring recording and stop")
             .level(ToolLevel::Control).arg<std::string>("path", "Destination path")
-            .bind(bind([](Toolbar& s, const tc::Json& j) { return s.flush(tc::utf8ToPath(detail::string(j, "path"))); }));
+            .bind(bind([](Toolbar& s, const trussc::Json& j) { return s.flush(trussc::utf8ToPath(detail::string(j, "path"))); }));
     }
 private:
     int toggleKey_ = 0, recordKey_ = 0;
@@ -158,11 +158,11 @@ private:
     std::unique_ptr<Player> player_;
     std::shared_ptr<Button> record_, save_, play_, open_;
     std::shared_ptr<Label> label_;
-    std::vector<tc::EventListener> listeners_;
+    std::vector<trussc::EventListener> listeners_;
     std::filesystem::path selectedPath_, pendingSave_, recordingPath_, stagingFile_;
     bool retrySave_ = false;
     std::filesystem::path stagingPath() {
-        const auto directory = tc::getDataPath("input-replay");
+        const auto directory = trussc::getDataPath("input-replay");
         std::filesystem::create_directories(directory);
         const auto path = directory / ("input-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".jsonl");
         // Input may contain private text. Create staging files exclusively with owner-only access.
@@ -196,7 +196,7 @@ private:
                 pendingSave_ = recordingPath_;
             }
             save();
-        } catch (const std::exception& e) { tc::logError("tcxInputReplay") << e.what(); }
+        } catch (const std::exception& e) { trussc::logError("tcxInputReplay") << e.what(); }
     }
     void save() {
         if (pendingSave_.empty() || isRecording()) return;
@@ -204,7 +204,7 @@ private:
         auto weak = std::weak_ptr<Toolbar>(std::static_pointer_cast<Toolbar>(shared_from_this()));
         const auto source = pendingSave_;
         const bool staged = source == stagingFile_;
-        tc::saveDialogAsync("Save input recording", "", {}, "session.jsonl", {"jsonl"}, [weak, source, staged](const tc::FileDialogResult& choice) {
+        trussc::saveDialogAsync("Save input recording", "", {}, "session.jsonl", {"jsonl"}, [weak, source, staged](const trussc::FileDialogResult& choice) {
             auto self = weak.lock();
             if (!self) return;
             std::error_code error;
@@ -223,7 +223,7 @@ private:
                 if (!error) self->selectedPath_ = target;
             }
             if (error) {
-                tc::logError("tcxInputReplay") << error.message();
+                trussc::logError("tcxInputReplay") << error.message();
                 self->retrySave_ = true;
                 return;
             }
@@ -233,7 +233,7 @@ private:
     }
     void open() {
         auto weak = std::weak_ptr<Toolbar>(std::static_pointer_cast<Toolbar>(shared_from_this()));
-        tc::loadDialogAsync("Open input recording", "", {}, false, [weak](const tc::FileDialogResult& choice) {
+        trussc::loadDialogAsync("Open input recording", "", {}, false, [weak](const trussc::FileDialogResult& choice) {
             if (auto self = weak.lock(); self && choice.success) self->selectedPath_ = choice.filePath;
         });
     }

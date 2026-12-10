@@ -21,7 +21,7 @@ void tcApp::setup() {
     if (fs::exists(modelPath) && loader_.load(modelPath)) {
         hasModel_ = true;
         // Compute bounding box center for camera target
-        Mesh merged = loader_.getMesh();
+        Mesh merged = loader_.toMesh();
         Vec3 minP(1e9f, 1e9f, 1e9f), maxP(-1e9f, -1e9f, -1e9f);
         for (auto& v : merged.getVertices()) {
             if (v.x < minP.x) minP.x = v.x; if (v.x > maxP.x) maxP.x = v.x;
@@ -73,7 +73,7 @@ void tcApp::draw() {
 
 void tcApp::keyPressed(int key) {
     if (key == 'E') {
-        ObjExporter exporter;
+        tcx::obj::Exporter exporter;
         exporter.addMesh(sphereMesh_, "sphere");
         if (exporter.save("test_sphere.obj")) {
             logNotice() << "Exported to data/test_sphere.obj";

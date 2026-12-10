@@ -441,7 +441,7 @@ Reference for oF users finding equivalent features in TrussC.
 
 | openFrameworks | TrussC | Notes |
 |:---|:---|:---|
-| `ofxOsc` | `OscReceiver / OscSender` | tcxOsc addon |
+| `ofxOsc` | `tcx::osc::Receiver / tcx::osc::Sender` | tcxOsc addon |
 
 ### **Log**
 

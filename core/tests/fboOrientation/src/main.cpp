@@ -226,7 +226,7 @@ class OrientationApp : public App {
         removeLight(light);
     }
     void imguiChecks() {
-        tcx::imgui::ImGuiManager ui;
+        tcx::imgui::Manager ui;
         ui.setupOffscreen();
         Fbo fbo;
         fbo.allocate(side, side);

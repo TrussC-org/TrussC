@@ -2,18 +2,18 @@
 #include "tcApp.h"
 
 void tcApp::setup() {
-    // MIDI starts in update() once midiReady() (deferred on the web).
+    // MIDI starts in update() once tcx::midi::midiReady() (deferred on the web).
 }
 
 void tcApp::update() {
-    if (!started_ && midiReady()) {
+    if (!started_ && tcx::midi::midiReady()) {
         started_ = true;
-        for (auto& d : MidiIn::listDevices())
+        for (auto& d : tcx::midi::MidiIn::listDevices())
             logNotice("midi") << "in [" << d.getPortNumber() << "] " << d.getName();
         midiIn_.openPort(0);
     }
 
-    MidiMessage m;
+    tcx::midi::Message m;
     while (midiIn_.getNextMessage(m)) {
         int n = m.getPitch();
         if (n < 0 || n > 127) continue;
