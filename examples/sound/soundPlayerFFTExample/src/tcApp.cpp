@@ -1,5 +1,5 @@
 // =============================================================================
-// soundPlayerFFTExample - FFT Spectrum Visualization
+// soundPlayerFFTExample - View a playing sound as a waveform and FFT spectrum with adjustable smoothing.
 // =============================================================================
 //
 // Audio Credit:

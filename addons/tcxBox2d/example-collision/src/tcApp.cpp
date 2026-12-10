@@ -1,5 +1,5 @@
 // =============================================================================
-// example-collision - Collision callback demonstration
+// example-collision - Watch bouncing balls and contact markers with onCollisionEnter and onCollisionExit counters.
 // =============================================================================
 
 #include "tcApp.h"

@@ -1,5 +1,5 @@
 // =============================================================================
-// strokeMeshExample - Build reusable stroke geometry.
+// strokeMeshExample - Compare StrokeMesh caps, joins, closed stars, and a stroke with varying width.
 //
 // StrokeMesh turns a path into triangles for repeated drawing with stroke styling.
 // =============================================================================

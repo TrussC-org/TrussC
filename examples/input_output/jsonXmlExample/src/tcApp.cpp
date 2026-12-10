@@ -1,5 +1,5 @@
 // =============================================================================
-// jsonXmlExample - Read and write structured JSON and XML data.
+// jsonXmlExample - View JSON and XML serialization results and values read from structured data.
 //
 // Shows serialization and access to values in both formats.
 // =============================================================================

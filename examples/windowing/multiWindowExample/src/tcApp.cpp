@@ -1,5 +1,5 @@
 // =============================================================================
-// tcApp.cpp - Multi-window example
+// multiWindowExample - Open a second window and view a shared Fbo alongside independent mouse indicators.
 // =============================================================================
 // Press W to open a second window. It runs on its own vsync tick (its
 // display's refresh rate), has its own Node tree, events and mouse, and can

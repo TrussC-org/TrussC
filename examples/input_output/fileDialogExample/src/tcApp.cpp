@@ -1,5 +1,5 @@
 // =============================================================================
-// tcApp.cpp - File Dialog Sample
+// fileDialogExample - Open file and folder dialogs, save a file, or show an alert and preview a selected image.
 // =============================================================================
 
 #include "tcApp.h"

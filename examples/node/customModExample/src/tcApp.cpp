@@ -1,5 +1,5 @@
 // =============================================================================
-// customModExample - Attach reusable behavior to nodes with custom Mods.
+// customModExample - Drag and shake shapes and watch a circle follow the mouse using custom Mods.
 //
 // Draggable consumes the press to capture dragging. Shake removes the previous
 // offset before updating; FollowMouse uses window coordinates.

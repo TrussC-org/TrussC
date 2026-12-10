@@ -1,3 +1,7 @@
+// =============================================================================
+// example-basic - Send MIDI notes and view incoming messages and port connection status.
+// =============================================================================
+
 #include "TrussC.h"
 #include "tcApp.h"
 

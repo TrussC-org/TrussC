@@ -1,5 +1,5 @@
 // =============================================================================
-// meshAppendExample
+// meshAppendExample - View a rotating space station built from transformed primitives with Mesh::append().
 // =============================================================================
 // Demonstrates Mesh::append() and transform methods (translate, rotate, scale).
 //
