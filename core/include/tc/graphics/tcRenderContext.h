@@ -479,7 +479,19 @@ private:
         target.currentBlendMode = mode;
         target.customBlendDesc = style_.customBlendDesc;
         target.customBlendId = style_.customBlendId;
-        target.selectedPipeline = internal::fillSelection(mode, target.depthTestEnabled, style_.customBlendId);
+        // A style restore selects the blend pipeline by the depth flag, except
+        // over the screen setup's always-depth-tested 3D selection: that one
+        // stays while it already carries the blend being applied. Otherwise the
+        // resetStyle() before every Node::draw() would drop it at frame start.
+        // The load still happens, so a temporary pipeline is replaced (#1432).
+        const auto selection = internal::fillSelection(mode, target.depthTestEnabled, style_.customBlendId);
+        const auto& selected = target.selectedPipeline;
+        if (selected.role == internal::PipelineRole::Geometry3D && selected.blend == selection.blend &&
+            selected.customBlendId == selection.customBlendId) {
+            internal::restoreCurrentPipeline();
+            return;
+        }
+        target.selectedPipeline = selection;
         internal::loadPipeline(internal::active2D(mode));
     }
 public:

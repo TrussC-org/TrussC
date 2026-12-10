@@ -796,6 +796,10 @@ inline void restoreBlendPipeline() {
 // keeping the current blend mode; end() restores the saved flag and pipeline.
 // Explicit disableDepthTest() also takes effect inside a camera scope.
 // Screen setup still selects the always-depth-tested 3D pipeline separately.
+// popStyle() / resetStyle() (and so the reset before each Node's draw()) keep
+// that selection when they restore the blend mode it already has; an explicit
+// setBlendMode(), enableDepthTest() or disableDepthTest() replaces it with a
+// blend pipeline.
 
 // Enable depth test/write on the current (and future) blend pipelines
 inline void enableDepthTest() {

@@ -95,6 +95,7 @@ public:
         reviewAfterFrame = events().afterFrame.listen(captureReviewBlend);
         depthAfterFrame = events().afterFrame.listen(captureDepthFixture);
         depthSetterAfterFrame = events().afterFrame.listen(captureDepthSetterFixture);
+        screenDepthAfterFrame = events().afterFrame.listen(captureScreenDepthFixture);
         // Establish reference values through the public screen setup API.
         // Skip the setup frame below so normal frame setup replaces these
         // before the first measured scenario.
@@ -108,8 +109,9 @@ public:
         if (frame_ >= 6 && frame_ < 9) { drawDepthFixture(frame_ - 6, fbo_); ++frame_; return; }
         if (frame_ == 9) { runReviewChecks(fbo_); ++frame_; return; }
         if (frame_ >= 10 && frame_ < 14) { drawDepthSetterFixture(frame_ - 10); ++frame_; return; }
-        if (frame_ == 14) { runEasyCamDepthChecks(); runBlendDepthChecks(); ++frame_; return; }
-        if (frame_ == 15) { exitApp(); return; }
+        if (frame_ == 14) { runEasyCamDepthChecks(); runBlendDepthChecks(); prepareScreenDepthFixture(); ++frame_; return; }
+        if (frame_ == 15) { drawScreenDepthFixture(); ++frame_; return; }
+        if (frame_ == 16) { exitApp(); return; }
         const char* scenarios[] = {"default-frame", "screen-fov", "screen-ortho",
                                    "easycam", "nested-push-pop", "default-ortho"};
         const char* scenario = scenarios[frame_];
@@ -196,6 +198,8 @@ int runCameraChecks(int samples = 1) {
         check("review behavior probes and screen readback completed", reviewDrawn && reviewCaptured);
         check("all three overlapping-depth variants captured", depthCaptures == 3);
         check("all four explicit-depth screen variants captured", depthSetterCaptures == 4);
+        check("default-screen depth fixture captured", screenDepthCaptures == 1);
+        screenDepthAfterFrame = {};
         depthSetterAfterFrame = {};
         depthAfterFrame = {};
         reviewAfterFrame = {};
