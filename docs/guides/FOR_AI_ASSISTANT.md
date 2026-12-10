@@ -5638,7 +5638,7 @@ std::vector<uint8_t> VideoPlayerBase::extractAudioData() const  // Return audio 
 void VideoPlayerBase::firstFrame()  // Seeks to the first video frame.
 int VideoPlayerBase::getAudioChannels() const  // Return the audio channel count.
 uint32_t VideoPlayerBase::getAudioCodec() const  // Return the audio codec identifier.
-std::vector<uint8_t> VideoPlayerBase::getAudioData() const ⚠️deprecated  // Forwards to extractAudioData() (deprecated).
+std::vector<uint8_t> VideoPlayerBase::getAudioData() const ⚠️deprecated  // Deprecated: use extractAudioData().
 int VideoPlayerBase::getAudioSampleRate() const  // Return the audio sample rate.
 int VideoPlayerBase::getCurrentFrame() const  // Return the current frame index.
 int VideoPlayerBase::getCurrentFrameImpl() const  // Provide the backend current-frame query.

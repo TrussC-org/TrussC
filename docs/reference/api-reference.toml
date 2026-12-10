@@ -42737,30 +42737,46 @@ details.ko = '''
 
 ["VideoPlayer::extractAudioData"]
 category = "video"
-keywords = ["samples", "pcm", "buffer"]
+keywords = ["samples", "pcm", "buffer", "getAudioData"]
 description.en = "Extracts the source audio bytes."
-description.ja = "ソース音声のバイト列を抽出します。"
-description.ko = "소스 오디오 바이트를 추출합니다."
+description.ja = "ソース音声のバイト列を抽出する。"
+description.ko = "소스 오디오 바이트를 추출한다."
 details.en = '''
-- Reads the audio track synchronously and returns its original encoded bytes in a new `vector<uint8_t>`; it does not decode compressed audio to PCM. Recognized AAC formats receive ADTS headers.
-- Reads the whole track into memory on each call. Returns an empty vector when unloaded, without audio, or unable to start extraction; Linux and Windows may return bytes already read if reading later fails. No API reports whether extraction completed.
-- Web logs an unsupported-operation warning and returns an empty vector. No audio extraction API is available on Web.
+- Reads the audio track synchronously and returns its original encoded bytes in a new `vector<uint8_t>`. It does not decode compressed audio to PCM. Recognized AAC formats get ADTS headers.
+- Reads the whole track into memory on each call. Call it once and keep the result.
+- Returns an empty vector when nothing is loaded, the video has no audio, or extraction cannot start. Check `empty()` as in the snippet.
+- On Linux and Windows, a read that fails partway returns the bytes read so far. No API reports whether extraction completed.
+- Web logs an unsupported-operation warning and returns an empty vector. Android returns an empty vector.
+- Replaces `getAudioData()`, which is deprecated and will be removed in v1.0.0.
 '''
 details.ja = '''
-- 音声トラックを同期的に読み取り、元のエンコード形式のバイト列を新しい `vector<uint8_t>` で返します。圧縮音声を PCM にデコードする処理ではありません。AAC と認識した形式には ADTS ヘッダを付けます。
-- 呼び出すたびに音声トラック全体をメモリに読み込みます。未ロード時、音声がない場合、抽出を開始できない場合は空のベクタを返します。Linux と Windows では、途中で読み取りに失敗すると、それまでに読み取ったバイト列を返す場合があります。抽出が完了したかを確認する専用の状態 API はありません。
-- Web では警告を出力し、空のベクタを返します。Web で利用できる音声抽出 API はありません。
+- 音声トラックを同期的に読み取り、元のエンコード形式のバイト列を新しい `vector<uint8_t>` で返します。圧縮音声を PCM にデコードはしません。AAC と認識した形式には ADTS ヘッダを付けます。
+- 呼び出すたびに音声トラック全体をメモリに読み込みます。一度だけ呼んで、結果を保持してください。
+- 何も読み込んでいない場合、音声がない場合、抽出を開始できない場合は空の vector を返します。スニペットのように `empty()` で確認してください。
+- Linux と Windows では、途中で読み取りに失敗すると、それまでに読み取ったバイト列を返します。抽出が最後まで終わったかを知る API はありません。
+- Web では未対応の警告を出力し、空の vector を返します。Android では空の vector を返します。
+- 非推奨の `getAudioData()` の代わりです。`getAudioData()` は v1.0.0 で削除されます。
 '''
 details.ko = '''
 - 오디오 트랙을 동기적으로 읽고 원래 인코딩 형식의 바이트를 새 `vector<uint8_t>`로 반환합니다. 압축 오디오를 PCM으로 디코딩하지 않습니다. AAC로 인식한 형식에는 ADTS 헤더를 추가합니다.
-- 호출할 때마다 전체 트랙을 메모리에 읽어 들입니다. 로드되지 않았거나 오디오가 없거나 추출을 시작할 수 없으면 빈 벡터를 반환합니다. Linux와 Windows는 읽기 도중 실패하면 그때까지 읽은 바이트를 반환할 수 있습니다. 추출 완료 여부를 알려 주는 API는 없습니다.
-- Web에서는 경고를 출력하고 빈 벡터를 반환합니다. Web에서 사용할 수 있는 오디오 추출 API는 없습니다.
+- 호출할 때마다 전체 트랙을 메모리에 읽어 들입니다. 한 번만 호출하고 결과를 보관하세요.
+- 아무것도 로드하지 않았거나 오디오가 없거나 추출을 시작할 수 없으면 빈 vector를 반환합니다. 스니펫처럼 `empty()`로 확인하세요.
+- Linux와 Windows에서는 읽기 도중 실패하면 그때까지 읽은 바이트를 반환합니다. 추출이 끝까지 완료되었는지 알려 주는 API는 없습니다.
+- Web에서는 지원하지 않는 작업이라는 경고를 출력하고 빈 vector를 반환합니다. Android에서는 빈 vector를 반환합니다.
+- 사용 중단된 `getAudioData()`를 대체합니다. `getAudioData()`는 v1.0.0에서 제거됩니다.
 '''
-
+related = ["VideoPlayerBase::hasAudio", "VideoPlayerBase::getAudioData"]
 snippet = '''
-void tcApp::setup() {
-    auto audioBytes = player.extractAudioData();
-}
+class tcApp : public App {
+    VideoPlayer player;
+    void setup() override {
+        player.load("movie.mp4");
+        auto audioBytes = player.extractAudioData();
+        if (audioBytes.empty()) {
+            logWarning("Video") << "No audio extracted";
+        }
+    }
+};
 '''
 
 ["VideoPlayer::getAudioSampleRate"]
@@ -55346,30 +55362,33 @@ category = "file"
 keywords = ["ls", "readdir", "files", "scan", "browse"]
 of = ["ofDirectory::listDir"]
 description.en = "Lists the immediate files and directories in a directory."
-description.ja = "ディレクトリ直下のファイルとディレクトリを一覧にします。"
-description.ko = "디렉터리 바로 아래의 파일과 디렉터리 목록을 반환합니다."
+description.ja = "ディレクトリ直下のファイルとディレクトリを一覧にする。"
+description.ko = "디렉터리 바로 아래의 파일과 디렉터리 목록을 반환한다."
 details.en = '''
-- Resolves `path` through `getDataPath()` and returns a `vector<fs::path>` of entry names without parent paths. Includes files and directories, does not recurse, and does not sort the result.
-- Returns an empty vector if the path is missing or is not a directory. Local listings have no entry or name-size policy cap; entries are streamed and only result names are retained.
-- I/O or allocation failure logs an Error and returns an empty vector.
-- Preserves native filenames without UTF-8 conversion, including names that cannot be converted. Use paths for file operations and `pathToUtf8()` for display; see its encoding rules.
+- Resolves `path` through `getDataPath()` and returns the entry names, without parent paths, as `vector<fs::path>`. Includes files and directories, does not recurse, and does not sort the result.
+- Returns an empty vector if the path is missing or is not a directory. Local listings have no cap on the number of entries or name size.
+- An I/O or allocation failure logs an Error and returns an empty vector.
+- Names keep the native filename as is, including names that cannot be converted to UTF-8. Pass the `fs::path` to file functions, and convert it with `pathToUtf8()` only for display, as in the snippet. See `pathToUtf8` for the encoding rules.
 '''
 details.ja = '''
 - `path` を `getDataPath()` で解決し、親パスを含まない項目名を `vector<fs::path>` で返します。ファイルとディレクトリを含み、再帰的な列挙や並べ替えは行いません。
-- パスが存在しない場合やディレクトリでない場合は空の vector を返します。ローカルの一覧に項目数や名前のサイズのポリシー上限はなく、項目を逐次列挙して結果の名前だけを保持します。
+- パスが存在しない場合やディレクトリでない場合は空の vector を返します。ローカルの一覧には、項目数や名前の長さの上限はありません。
 - I/O または確保の失敗は Error を記録して空の vector を返します。
-- UTF-8 に変換できない名前も含め、ネイティブのファイル名を変換せずに保持します。ファイル操作にはパスを使い、表示には `pathToUtf8()` を使ってください。変換規則は同関数を参照してください。
+- 名前はネイティブのファイル名をそのまま保持します。UTF-8 に変換できない名前も含みます。ファイルを扱う関数には `fs::path` のまま渡し、表示するときだけスニペットのように `pathToUtf8()` で変換してください。エンコーディングの規則は `pathToUtf8` を参照してください。
 '''
 details.ko = '''
-- `path`를 `getDataPath()`로 해석하고 상위 경로를 포함하지 않는 항목 이름을 `vector<fs::path>`으로 반환합니다. 파일과 디렉터리를 포함하며 재귀적으로 나열하거나 결과를 정렬하지 않습니다.
-- 경로가 없거나 디렉터리가 아니면 빈 vector를 반환합니다. 로컬 목록의 항목 수와 이름 크기에는 정책 상한이 없으며 항목을 순차적으로 열거하고 결과 이름만 유지합니다.
+- `path`를 `getDataPath()`로 해석하고 상위 경로를 포함하지 않는 항목 이름을 `vector<fs::path>`로 반환합니다. 파일과 디렉터리를 포함하며 재귀적으로 나열하거나 결과를 정렬하지 않습니다.
+- 경로가 없거나 디렉터리가 아니면 빈 vector를 반환합니다. 로컬 목록에는 항목 수나 이름 길이의 상한이 없습니다.
 - I/O 또는 할당 실패는 Error를 기록하고 빈 vector를 반환합니다.
-- UTF-8로 변환할 수 없는 이름도 포함하여 네이티브 파일명을 변환 없이 보존합니다. 파일 작업에는 경로를 사용하고 표시에는 `pathToUtf8()`을 사용합니다. 인코딩 규칙은 해당 함수를 참조합니다.
+- 이름은 네이티브 파일명을 그대로 유지하며 UTF-8로 변환할 수 없는 이름도 포함합니다. 파일을 다루는 함수에는 `fs::path` 그대로 전달하고, 표시할 때만 스니펫처럼 `pathToUtf8()`로 변환하세요. 인코딩 규칙은 `pathToUtf8`을 참조하세요.
 '''
 related = ["directoryExists", "getFileName", "getDataPath", "pathToUtf8"]
 snippet = '''
 void tcApp::setup() {
-    for (const auto& name : listDirectory("images")) logNotice() << fileExists(fs::path("images") / name);
+    for (const auto& name : listDirectory("images")) {
+        auto fullPath = getDataPath("images") / name;
+        logNotice() << pathToUtf8(fullPath);
+    }
 }
 '''
 
@@ -62364,32 +62383,66 @@ details.ko = '''
 
 ["VideoPlayerBase::extractAudioData"]
 description.en = "Return audio bytes in their original format."
-description.ja = "元の形式の音声データを返します。"
-description.ko = "원래 형식의 오디오 데이터를 반환합니다."
+description.ja = "元の形式の音声データを返す。"
+description.ko = "원래 형식의 오디오 데이터를 반환한다."
 details.en = '''
-- Return an owned `vector<uint8_t>` containing audio data without decoding it; supported extraction paths add ADTS headers to AAC packets.
-- Native `VideoPlayer` extraction reads the audio track synchronously on each call and can allocate memory for the entire track.
-- The base implementation returns an empty vector; extraction also returns empty when no audio is available or reading cannot start, while a later read failure can leave already collected bytes in the result. No API reports whether extraction completed.
+- Returns a new `vector<uint8_t>` with the audio data, not decoded. Supported extraction paths add ADTS headers to AAC packets.
+- The base implementation returns an empty vector. `VideoPlayer` overrides it and reads the whole audio track synchronously on each call; see `VideoPlayer::extractAudioData`.
+- An empty vector means no audio, or reading could not start. A read that fails partway can leave the bytes read so far in the result. No API reports whether extraction completed.
 - See `VideoPlayerBase::hasAudio` for shared audio support and Web behavior.
 '''
 details.ja = '''
-- デコードせずに音声データを格納した、呼び出し側が所有する `vector<uint8_t>` を返します。対応する抽出経路では AAC パケットに ADTS ヘッダーを付けます。
-- ネイティブの `VideoPlayer` は呼び出すたびに音声トラックを同期的に読み取り、トラック全体を保持するメモリを確保する場合があります。
-- 基底実装は空の vector を返します。音声がない場合や読み取りを開始できない場合も空になりますが、途中の読み取り失敗では取得済みのバイト列が結果に残る場合があります。抽出が完了したかを確認する専用の状態 API はありません。
+- デコードしていない音声データを、新しい `vector<uint8_t>` で返します。対応する抽出経路では AAC パケットに ADTS ヘッダーを付けます。
+- 基底クラスの実装は空の vector を返します。`VideoPlayer` はこれをオーバーライドし、呼び出すたびに音声トラック全体を同期的に読み取ります。`VideoPlayer::extractAudioData` を参照してください。
+- 空の vector は、音声がないか、読み取りを開始できなかったことを示します。途中で読み取りに失敗すると、それまでに読み取ったバイト列が結果に残る場合があります。抽出が最後まで終わったかを知る API はありません。
 - 音声の共通の対応状況と Web の動作は `VideoPlayerBase::hasAudio` を参照してください。
 '''
 details.ko = '''
-- 디코드하지 않은 오디오 데이터를 담아 호출자가 소유하는 `vector<uint8_t>`를 반환합니다. 지원되는 추출 경로에서는 AAC 패킷에 ADTS 헤더를 추가합니다.
-- 네이티브 `VideoPlayer`는 호출할 때마다 오디오 트랙을 동기적으로 읽으며, 전체 트랙을 담을 메모리를 할당할 수 있습니다.
-- 기반 구현은 빈 vector를 반환합니다. 오디오가 없거나 읽기를 시작할 수 없어도 빈 값을 반환하지만, 도중에 읽기가 실패하면 이미 수집한 바이트가 결과에 남을 수 있습니다. 추출 완료 여부를 알려 주는 API는 없습니다.
-- 공통 오디오 지원과 Web 동작은 `VideoPlayerBase::hasAudio`를 참조합니다.
+- 디코딩하지 않은 오디오 데이터를 새 `vector<uint8_t>`로 반환합니다. 지원되는 추출 경로에서는 AAC 패킷에 ADTS 헤더를 추가합니다.
+- 기반 클래스의 구현은 빈 vector를 반환합니다. `VideoPlayer`는 이를 오버라이드하여 호출할 때마다 전체 오디오 트랙을 동기적으로 읽습니다. `VideoPlayer::extractAudioData`를 참조하세요.
+- 빈 vector는 오디오가 없거나 읽기를 시작할 수 없었음을 뜻합니다. 도중에 읽기가 실패하면 그때까지 읽은 바이트가 결과에 남을 수 있습니다. 추출이 끝까지 완료되었는지 알려 주는 API는 없습니다.
+- 공통 오디오 지원과 Web 동작은 `VideoPlayerBase::hasAudio`를 참조하세요.
+'''
+related = ["VideoPlayer::extractAudioData", "VideoPlayerBase::getAudioData"]
+snippet = '''
+class tcApp : public App {
+    VideoPlayer player;
+    void setup() override {
+        player.load("movie.mp4");
+        auto audioBytes = player.extractAudioData();
+        if (audioBytes.empty()) {
+            logWarning("Video") << "No audio extracted";
+        }
+    }
+};
 '''
 
-snippet = '''
-void tcApp::setup() {
-    auto audioBytes = player.extractAudioData();
-}
+["VideoPlayerBase::getAudioData"]
+description.en = "Deprecated: use extractAudioData()."
+description.ja = "非推奨。extractAudioData() を使う。"
+description.ko = "사용 중단됨. extractAudioData()를 사용한다."
+details.en = '''
+- Deprecated; will be removed in v1.0.0. It calls `extractAudioData()` and returns its result, so it behaves the same.
+- `VideoPlayer` and `HapPlayer` inherit it. Call `extractAudioData()` instead, and override `extractAudioData()` in a custom player:
+```cpp
+auto audioBytes = player.extractAudioData();
+```
 '''
+details.ja = '''
+- 非推奨で、v1.0.0 で削除されます。`extractAudioData()` を呼んでその結果を返すので、動作は同じです。
+- `VideoPlayer` と `HapPlayer` に継承されます。代わりに `extractAudioData()` を呼んでください。自作のプレイヤーでは `extractAudioData()` をオーバーライドしてください。
+```cpp
+auto audioBytes = player.extractAudioData();
+```
+'''
+details.ko = '''
+- 사용 중단되었으며 v1.0.0에서 제거됩니다. `extractAudioData()`를 호출하여 그 결과를 반환하므로 동작은 같습니다.
+- `VideoPlayer`와 `HapPlayer`가 상속합니다. 대신 `extractAudioData()`를 호출하세요. 직접 만든 플레이어에서는 `extractAudioData()`를 오버라이드하세요.
+```cpp
+auto audioBytes = player.extractAudioData();
+```
+'''
+related = ["VideoPlayerBase::extractAudioData"]
 
 ["VideoPlayerBase::getAudioSampleRate"]
 description.en = "Return the audio sample rate."
@@ -68721,30 +68774,29 @@ related = ["mcp::ToolLevel", "mcp::setToolLevel"]
 ["mcp::ToolBuilder::arg"]
 category = "mcp"
 description.en = "Adds a named argument to the tool's input schema."
-description.ja = "ツールの入力スキーマに名前付き引数を追加します。"
-description.ko = "도구의 입력 스키마에 이름이 있는 인수를 추가합니다."
+description.ja = "ツールの入力スキーマに名前付き引数を追加する。"
+description.ko = "도구의 입력 스키마에 이름이 있는 인수를 추가한다."
 details.en = '''
 - Call `arg<T>(name, description, required)`; `required` defaults to true. Returns the builder by reference for chaining.
-- All integral types (including fixed-width integers and size_t) map to `integer`, except bool which maps to `boolean`. float and double map to `number`, std::string to `string`, and json to `object`. Unsupported types fail compilation with a static assertion.
-- Arguments retain declaration order for typed binding. Setting `required` to false changes the schema but does not supply a default value; see `mcp::ToolBuilder::bind`.
+- All integer types, including fixed-width integers and `size_t`, map to `integer`; `bool` maps to `boolean`. `float` and `double` map to `number`, `string` to `string`, and `json` to `object`. Any other type is a compile error (`static_assert`).
+- Arguments keep their declaration order for typed binding. Setting `required` to false changes the schema but does not supply a default value; see `mcp::ToolBuilder::bind`.
 '''
 details.ja = '''
 - `arg<T>(name, description, required)` と呼びます。`required` の既定値は true です。連結できるようにビルダー自身の参照を返します。
-- 固定幅整数と size_t を含むすべての整数型は `integer` に対応します。ただし bool は `boolean` です。float と double は `number`、std::string は `string`、json は `object` に対応します。未対応の型は static_assert でコンパイルエラーになります。
+- 固定幅整数や `size_t` を含むすべての整数型は `integer` に、`bool` は `boolean` に対応します。`float` と `double` は `number`、`string` は `string`、`json` は `object` に対応します。それ以外の型はコンパイルエラー（`static_assert`）になります。
 - 型付きバインドでは、引数を宣言した順序を使用します。`required` を false にしてもスキーマが変わるだけで、既定値は補いません。`mcp::ToolBuilder::bind` を参照してください。
 '''
 details.ko = '''
 - `arg<T>(name, description, required)`로 호출합니다. `required`의 기본값은 true이며 호출을 연결할 수 있도록 빌더 자신의 참조를 반환합니다.
-- 고정 폭 정수와 size_t를 포함한 모든 정수형은 `integer`에 대응합니다. 단, bool은 `boolean`입니다. float와 double은 `number`, std::string은 `string`, json은 `object`에 대응합니다. 지원하지 않는 형식은 static_assert로 컴파일 오류가 발생합니다.
-- 형식이 지정된 바인딩에서는 인수 선언 순서를 사용합니다. `required`를 false로 설정해도 스키마만 변경되며 기본값을 제공하지 않습니다. `mcp::ToolBuilder::bind`를 참조합니다.
+- 고정 폭 정수와 `size_t`를 포함한 모든 정수형은 `integer`에, `bool`은 `boolean`에 대응합니다. `float`와 `double`은 `number`, `string`은 `string`, `json`은 `object`에 대응합니다. 그 외의 형식은 컴파일 오류(`static_assert`)가 됩니다.
+- 형식이 지정된 바인딩에서는 인수 선언 순서를 사용합니다. `required`를 false로 설정해도 스키마만 변경되며 기본값을 제공하지 않습니다. `mcp::ToolBuilder::bind`를 참조하세요.
 '''
 related = ["mcp::ToolArg", "mcp::ToolBuilder::bind"]
-
 snippet = '''
 void tcApp::setup() {
-    mcp::tool("echo_count", "Echo count").arg<int64_t>("count", "Count").bind(std::function<json(int64_t)>([](int64_t count) {
-        return json(count);
-    }));
+    mcp::tool("echo_count", "Echo count")
+        .arg<int64_t>("count", "Count")
+        .bind(function<json(int64_t)>([](int64_t count) { return json(count); }));
 }
 '''
 
@@ -78249,26 +78301,5 @@ snippet = '''
 void tcApp::draw() {
     auto viewport = scopedViewportNormalized(Rect(0.5f, 0, 0.5f, 1));
     drawRect(0, 0, getViewportWidth(), getViewportHeight());
-}
-'''
-
-["VideoPlayerBase::getAudioData"]
-description.en = "Forwards to extractAudioData() (deprecated)."
-description.ja = "extractAudioData() に転送します（非推奨です）。"
-description.ko = "extractAudioData()로 전달합니다(사용을 권장하지 않습니다)."
-details.en = '''
-- Non-virtual compatibility forwarder to the virtual `extractAudioData()`, inherited by VideoPlayer and HapPlayer. Deprecated; will be removed in v1.0.0. Migrate callers and overrides to `extractAudioData()`.
-'''
-details.ja = '''
-- 仮想関数 `extractAudioData()` に転送する非仮想の互換関数です。VideoPlayer と HapPlayer に継承されます。非推奨で、v1.0.0 で削除予定です。呼び出しとオーバーライドを `extractAudioData()` に移行してください。
-'''
-details.ko = '''
-- 가상 함수 `extractAudioData()`로 전달하는 비가상 호환 함수이며 VideoPlayer와 HapPlayer에 상속됩니다. 사용을 권장하지 않으며 v1.0.0에서 제거될 예정입니다. 호출과 오버라이드는 `extractAudioData()`로 옮겨야 합니다.
-'''
-related = ["VideoPlayerBase::extractAudioData"]
-
-snippet = '''
-void tcApp::setup() {
-    auto audioBytes = player.extractAudioData();
 }
 '''
