@@ -144,7 +144,7 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
               "capture retains DURATION from its actual start");
         if (mode == "overrun") check(seconds >= 1.19, "overlong setup retains the capture start beyond DURATION");
         check(!value["running"].get<bool>() && value["status"] == "ok" && value["schemaVersion"] == 1, "capture uses the stopped MCP profile schema");
-        check(value["functions"][0].contains("shortName"), "capture includes short function names");
+        check(value.contains("waitSamples") && value["functions"][0].contains("wait") && value["functions"][0].contains("own") && value["functions"][0].contains("shortName"), "capture includes short function names");
         check(!isProfiling(), "capture stops automatically");
         check(startLog.find(" seconds, ") != std::string::npos &&
             startLog.find(files.front().string()) != std::string::npos &&

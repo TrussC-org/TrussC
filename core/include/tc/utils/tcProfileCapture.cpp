@@ -96,13 +96,24 @@ void saveCapture(const Profile& profile, bool complete) {
     } catch (...) { fs::remove(temp); throw; }
     std::ostringstream summary;
     summary << (complete ? "Capture finished: " : "Capture cut short: ") << capture.path.string();
-    const double percent = profile.samples ? 100.0 / static_cast<double>(profile.samples) : 0;
-    for (size_t i = 0; i < std::min<size_t>(5, profile.functions.size()); ++i) {
-        const auto& fn = profile.functions[i];
+    const auto active = profile.samples - profile.waitSamples;
+    const double percent = active ? 100.0 / static_cast<double>(active) : 0;
+    size_t count = 0;
+    for (const auto& fn : profile.functions) {
+        if (fn.wait) continue;
+        if (count++ == 5) break;
         summary << "\n" << fn.shortName << " self " << fn.self * percent
             << "% total " << fn.total * percent << "%";
     }
     logNotice("Profiler") << summary.str();
+    std::vector<const ProfileFunction*> own;
+    for (const auto& fn : profile.functions) if (fn.own) own.push_back(&fn);
+    std::stable_sort(own.begin(), own.end(), [](const auto* a, const auto* b) { return a->own > b->own; });
+    std::ostringstream owners;
+    owners << "Own:";
+    for (size_t i = 0; i < std::min<size_t>(3, own.size()); ++i)
+        owners << " " << own[i]->shortName << " " << own[i]->own * percent << "%";
+    logNotice("Profiler") << owners.str();
 }
 
 void finishCapture(bool complete) noexcept {

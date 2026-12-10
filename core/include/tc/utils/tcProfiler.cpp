@@ -9,6 +9,8 @@
 #if TC_PROFILER
 #include "tcTypeName.h"
 #include "tcThread.h"
+#include <tcPlatform.h>
+#include "internal/tcProfileClassify.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -622,11 +624,19 @@ Profile aggregateProfile(const ProfileReadSnapshot& snapshot) {
     for (size_t i = 0; i < snapshot.threadEntries.size(); ++i)
         out.threads[i].entry = threadEntry(snapshot.threadEntries[i], snapshot.entrySymbols);
     const ProfileDenseFunctions dense(snapshot);
+    const auto executable = getExecutablePath().string();
+    out.waitSamples = 0;
+    std::vector<bool> appFrames;
+    appFrames.reserve(dense.functions.size());
     out.functions.reserve(dense.functions.size());
     for (const auto* function : dense.functions) {
         out.functions.push_back(*function);
         out.functions.back().shortName = shortProfileName(function->name);
-        out.functions.back().self = out.functions.back().total = 0;
+        out.functions.back().self = out.functions.back().total = out.functions.back().own = 0;
+        out.functions.back().wait = isProfileWaitFunction(function->name);
+        appFrames.push_back(isProfileAppModule(function->module, executable) &&
+            profileCodeSource(function->name, function->module, false, executable) == ProfileCodeSource::app &&
+            !isProfileProgramEntry(function->name));
     }
     std::vector<uint32_t> seen(dense.functions.size());
     struct EdgeCount {
@@ -644,9 +654,13 @@ Profile aggregateProfile(const ProfileReadSnapshot& snapshot) {
             for (auto& edge : edges) edge.stamp = 0;
             stamp = 1;
         }
+        bool waiting = false;
+        size_t owner = out.functions.size();
         for (size_t i = 0; i < stack.frames.size(); ++i) {
             const uint32_t index = dense.indices[stack.frames[i]];
             auto& fn = out.functions[index];
+            waiting = waiting || fn.wait;
+            if (owner == out.functions.size() && appFrames[index]) owner = index;
             if (i == 0) fn.self += stack.samples;
             if (seen[index] != stamp) {
                 seen[index] = stamp;
@@ -666,6 +680,8 @@ Profile aggregateProfile(const ProfileReadSnapshot& snapshot) {
                 }
             }
         }
+        if (waiting) out.waitSamples += stack.samples;
+        else if (owner != out.functions.size()) out.functions[owner].own += stack.samples;
     }
     // Dense indices order by function identity, so edges follow caller/callee key order.
     std::sort(edges.begin(), edges.end(), [](const auto& a, const auto& b) { return a.key < b.key; });

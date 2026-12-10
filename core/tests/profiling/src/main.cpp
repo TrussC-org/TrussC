@@ -10,6 +10,8 @@
 #include <set>
 #include <tuple>
 #include <condition_variable>
+#include <ctime>
+#include "tc/utils/internal/tcProfileClassify.h"
 
 #if defined(__linux__)
 #include <fstream>
@@ -1958,6 +1960,93 @@ void swapchainBeginCapture() {
     clearProfileIdle();
     shutdownRuntime(); endFrameworkLifetime();
 }
+void profileClassification() {
+    for (const auto& [name, wait] : std::vector<std::pair<std::string, bool>>{
+            {"mach_msg2_trap", true}, {"[stub] semaphore_timedwait_trap()", true},
+            {"futex(int)", true}, {"NtWaitForSingleObject", true}, {"__poll", true},
+            {"pthread_cond_clockwait", true}, {"hashLookupHotLoop()", false}, {"pollSomething()", false}})
+        check(isProfileWaitFunction(name) == wait, "shared wait classifier table");
+    for (const auto& [module, app] : std::vector<std::pair<std::string, bool>>{
+            {"/tmp/profiling", true}, {"profiling.EXE", true}, {"libguest.dylib.3.tmp.so", true},
+            {"guest.dll.3.tmp.dll", true}, {"libguest.so", true}, {"libother.so", false}})
+        check(isProfileAppModule(module, "profiling") == app, "shared app module classifier table");
+    for (const auto& [name, source] : std::vector<std::pair<std::string, ProfileCodeSource>>{
+            {"void trussc::Node::forEach<int>()", ProfileCodeSource::trussc},
+            {"std::__1::vector<int>::size()", ProfileCodeSource::library},
+            {"ImGui::Button()", ProfileCodeSource::addon}, {"User::run() (.cold.1)", ProfileCodeSource::app}})
+        check(profileCodeSource(name, "profiling", false, "profiling") == source, "shared code source classifier table");
+    for (const auto* name : {"main()", "_start", "WinMain", "__scrt_common_main_seh()", "wmainCRTStartup"})
+        check(isProfileProgramEntry(name), "shared program entry classifier table");
+    check(!isProfileProgramEntry("App::main()"), "member main is app code");
+
+    ProfileReadSnapshot snapshot;
+    snapshot.profile.samples = 20;
+    snapshot.functions = {{"std::__1::__hash_table<int>::find<int>(int)", {}, "libguest.so", 1},
+        {"User::lookup()", {}, "libguest.so", 2}, {"main()", {}, "libguest.so", 3},
+        {"nanosleep()", {}, "libc.so", 4}, {"syscall", {}, "libc.so", 5},
+        {"User::outer()", {}, "libguest.so", 6}};
+    snapshot.stacks = {{{0, 1, 1, 5, 2}, 12}, {{4, 3, 1, 2}, 5}, {{0, 2}, 3}};
+    const auto p = aggregateProfile(snapshot);
+    uint64_t own = 0;
+    for (const auto& fn : p.functions) {
+        own += fn.own;
+        if (fn.address == 2) check(fn.own == 12 && fn.total == 17, "nearest app owns non-wait library work once despite recursion");
+        else check(fn.own == 0, "library, outer app, and program entries receive no own samples");
+        check(fn.wait == (fn.address == 4), "wait flag comes from function name");
+    }
+    check(p.waitSamples == 5 && own == 12 && own <= p.samples - p.waitSamples, "wait anywhere in stack excludes own attribution");
+    const auto wire = profileToJson(p, true, 1);
+    check(wire["functions"].size() == 2 && wire["waitSamples"] == 5 &&
+        wire["functions"][1]["own"] == 12 && wire["functions"][1]["wait"] == false,
+        "topN keeps own leader with no self samples and serializes new fields");
+}
+#if TC_TEST_LINUX_PROFILER || TC_TEST_MACH_PROFILER || TC_TEST_WIN_PROFILER
+#if defined(_MSC_VER)
+__declspec(noinline)
+#else
+__attribute__((noinline))
+#endif
+uint64_t hashLookupHotLoop(const std::unordered_map<std::string, int>& values, const std::vector<std::string>& keys) {
+    uint64_t sum = 0;
+    for (int repeat = 0; repeat < 100; ++repeat)
+        for (const auto& key : keys) {
+            const auto found = values.find(key);
+            if (found != values.end()) sum += static_cast<uint64_t>(found->second);
+        }
+    return sum;
+}
+void ownAndWaitCapture() {
+    std::unordered_map<std::string, int> values;
+    std::vector<std::string> keys;
+    for (int i = 0; i < 2048; ++i) {
+        keys.push_back(std::string(100, 'x') + std::to_string(i));
+        values.emplace(keys.back(), i);
+    }
+    check(startProfiling(1000, 30), "own/wait capture starts");
+    uint64_t sum = 0;
+    // Process CPU time includes the sampler but cannot expire while descheduled.
+    const auto begin = std::clock();
+    do { sum += hashLookupHotLoop(values, keys); }
+    while (double(std::clock() - begin) / CLOCKS_PER_SEC < .4);
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    stopProfiling();
+    const auto p = getProfile();
+    const auto hot = std::find_if(p.functions.begin(), p.functions.end(), [](const auto& fn) {
+        return fn.name.find("hashLookupHotLoop(") != std::string::npos;
+    });
+    check(sum > 0 && hot != p.functions.end() && hot->total > 0 && hot->own >= .7 * hot->total,
+        "hash lookup app function owns most of its inclusive samples");
+    uint64_t own = 0;
+    bool waitLeaf = false;
+    for (const auto& fn : p.functions) {
+        own += fn.own;
+        waitLeaf |= fn.wait && fn.self > 0;
+        if (shortFunctionName(fn.name).starts_with("std::")) check(fn.own == 0, "std hash/library functions have zero own samples");
+    }
+    check(p.waitSamples > 0 && waitLeaf, "sleep produces wait samples and a flagged wait leaf");
+    check(p.waitSamples <= p.samples && own <= p.samples - p.waitSamples, "real capture wait and own counts stay within selected samples");
+}
+#endif
 void shortNames() {
     const std::pair<std::string_view, std::string_view> cases[] = {
         {"plain_symbol", "plain_symbol"}, {"_ZN3foo3barEv", "_ZN3foo3barEv"},
@@ -4074,8 +4163,10 @@ TC_CORE_TEST_MAIN() {
     phaseCounters();
     expiry();
     aggregation();
+    profileClassification();
 #if TC_TEST_LINUX_PROFILER || TC_TEST_MACH_PROFILER || TC_TEST_WIN_PROFILER
     eventCapture();
+    ownAndWaitCapture();
     shortNames();
     frameCounts();
     headlessIdleCapture();

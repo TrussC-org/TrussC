@@ -77,6 +77,7 @@ void profileSerialization() {
     const auto profile = tc::internal::aggregateProfile(samples, symbols, 0, 1);
     // The tool uses this exact serializer after platform/action validation.
     const auto all = tc::internal::profileToJson(profile, true, 20);
+    check("profile new fields reach MCP", all["waitSamples"] == 0 && all["functions"][0]["wait"] == false && all["functions"][0]["own"] == 0);
     const json expected = json::array({
         {{"caller", "a"}, {"callerShort", "a"}, {"callerAddress", "0x2a"}, {"callee", "b"}, {"calleeShort", "b"}, {"calleeAddress", "0x30"}, {"samples", 2}},
         {{"caller", "main"}, {"callerShort", "main"}, {"callerAddress", "0x10"}, {"callee", "a"}, {"calleeShort", "a"}, {"calleeAddress", "0x2a"}, {"samples", 2}},

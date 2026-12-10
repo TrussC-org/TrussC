@@ -14,6 +14,8 @@ struct TC_LUA_SKIP ProfileFunction {
     std::string name, shortName, module;
     uintptr_t address = 0;
     uint64_t self = 0, total = 0;
+    bool wait = false; // This function is a recognized OS wait.
+    uint64_t own = 0; // Non-wait samples attributed to this nearest app frame (excluding program entries).
 };
 struct TC_LUA_SKIP ProfileEdge {
     std::string caller, callee;
@@ -48,6 +50,7 @@ struct TC_LUA_SKIP Profile {
     uint64_t frames = 0; // App frame starts in the request window, independent of thread selection.
     uint64_t samples = 0, dropped = 0, truncated = 0;
     uint64_t unattributed = 0; // Accepted samples with no active scope.
+    uint64_t waitSamples = 0; // Selected-thread samples containing any recognized OS wait frame.
     std::vector<ProfileThread> threads; // Main first, then ID; counts and CPU time use the request window.
     std::vector<ProfileFunction> functions;
     std::vector<ProfileEdge> edges; // Main only; empty when selecting another thread.
