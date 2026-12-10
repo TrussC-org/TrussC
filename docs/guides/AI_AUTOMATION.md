@@ -198,6 +198,15 @@ Window targets use the positive `id` field from `tc_list_windows`. Omit a target
 
 GCC/Clang builds outside Release/MinSizeRel preserve frame pointers; Apple macOS builds also link with `-no_deduplicate` so identical functions keep their own names, while Release/MinSizeRel keep deduplication.
 
+For a one-shot capture without app code, set a positive `TRUSSC_PROFILE_CAPTURE_DURATION` in seconds; optional `TRUSSC_PROFILE_CAPTURE_DELAY` defaults to 0 and starts counting after setup.
+The app keeps running after saving `getUserDataPath("profile-<datetime>.json")` (up to 1000 rows per list, the same JSON as `tc_get_profile` with `topN:1000`), and logs the path and top five functions. Invalid values, an existing profiling session, and unsupported/Release builds warn and skip capture.
+
+```sh
+TRUSSC_PROFILE_CAPTURE_DURATION=15 TRUSSC_PROFILE_CAPTURE_DELAY=10 ./myApp
+```
+
+`frames` counts app frame starts in the selected window for every thread; `seconds * 1000 / frames` gives milliseconds per frame when nonzero. Functions include `shortName`, and edges include `callerShort`/`calleeShort`, with templates and nonempty parameter lists shortened for display.
+
 On Linux, profiling interrupts main unconditionally and other running threads with the reserved real-time signal
 `SIGRTMIN + 4`, installed with `SA_RESTART`. `poll`, `select`, `epoll_wait`,
 `nanosleep`/`clock_nanosleep`, and socket calls with a receive/send timeout can
