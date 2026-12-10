@@ -1,7 +1,7 @@
 // Template for test_window_pixel_size.py: inject production control and global
 // size bodies, and compile the production helper against recording Xlib calls.
 
-#include "core/include/sokol/util/sokol_window_size.h"
+#include "core/include/tc/app/backend/tc_app_window_size.h"
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
 #include <X11/Xutil.h>

@@ -17,7 +17,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import <MediaPlayer/MediaPlayer.h>
 
-#include "sokol_app_tc.h"
+#include "tc/app/backend/tc_app.h"
 
 // ---------------------------------------------------------------------------
 // Sensor managers (lazily initialized)

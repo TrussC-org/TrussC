@@ -1,6 +1,6 @@
 /* TrussC: shared by the D3D11 backend and platform-independent tests. */
-#ifndef SOKOL_D3D11_DEVICE_LOSS_INCLUDED
-#define SOKOL_D3D11_DEVICE_LOSS_INCLUDED
+#ifndef TC_APP_D3D11_DEVICE_LOSS_INCLUDED
+#define TC_APP_D3D11_DEVICE_LOSS_INCLUDED
 #include <stdint.h>
 #include <stdbool.h>
 

@@ -1,5 +1,5 @@
 // =============================================================================
-// curlExample - tcxCurl HTTPS client example
+// curlExample - Fetch and display a JSON post over HTTPS with tcxCurl HttpClient.
 // =============================================================================
 // Fetches data from a public JSON API and displays the results.
 // Press SPACE to fetch a new random entry.

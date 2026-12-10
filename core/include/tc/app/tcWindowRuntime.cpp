@@ -2,7 +2,7 @@
 #include "internal/tcAppearance.h"
 #include "tc/utils/internal/tcAsyncDialog.h"
 #include "tc/app/internal/tcCommandLine.h"
-#include "sokol/util/sokol_ime.h"
+#include "tc/app/backend/tc_app_ime.h"
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #endif

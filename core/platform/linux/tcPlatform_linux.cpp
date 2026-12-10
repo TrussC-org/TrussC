@@ -15,7 +15,7 @@
 #include <X11/Xlib.h>
 #include <X11/extensions/Xrandr.h>
 #include "tcWindowGeometryX11.h"
-#include "sokol_app_tc.h"
+#include "tc/app/backend/tc_app.h"
 
 #if defined(SOKOL_GLCORE) || defined(SOKOL_GLES3)
 // OpenGL for screen capture. GL_GLEXT_PROTOTYPES makes glext.h declare the

@@ -1,5 +1,5 @@
 // =============================================================================
-// audioDeviceExample - Live audio device + sample rate switching
+// audioDeviceExample - Switch playback devices and sample rates while a sine tone plays, and view audioDeviceChanged event details.
 //
 // A sine wave runs continuously through App::audioOut(). The ImGui panel
 // lets the user pick a playback device and sample rate; each change calls

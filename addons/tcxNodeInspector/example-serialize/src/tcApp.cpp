@@ -1,3 +1,7 @@
+// =============================================================================
+// example-serialize - Edit a sprite in the inspector and watch its reflectToJson output update live.
+// =============================================================================
+
 #include "tcApp.h"
 
 void tcApp::setup() {

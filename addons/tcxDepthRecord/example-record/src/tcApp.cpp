@@ -1,3 +1,7 @@
+// =============================================================================
+// example-record - Watch a recorded SyntheticDepthCamera point cloud replay through PlaybackDepthCamera.
+// =============================================================================
+
 #include "tcApp.h"
 
 #include <filesystem>

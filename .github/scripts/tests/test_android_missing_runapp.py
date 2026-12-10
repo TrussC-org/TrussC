@@ -21,7 +21,7 @@ class AndroidMissingRunAppTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='android-entry-') as scratch:
             work = Path(scratch)
             (work / 'seams.h').write_text(r'''
-#include "sokol_app_tc.h"
+#include "tc_app.h"
 #include <cassert>
 #include <sstream>
 namespace trussc {
@@ -31,7 +31,7 @@ inline std::ostringstream& logError(const char*) { return errors; }
 ''', encoding='utf-8')
             (work / 'bridge.cpp').write_text('#include "seams.h"\n' + bridge, encoding='utf-8')
             compiler = [os.environ.get('CXX', 'c++'), '-std=c++20', '-Wall', '-Wextra',
-                        '-Werror', '-I' + str(ROOT / 'core/include/sokol')]
+                        '-Werror', '-I' + str(ROOT / 'core/include/sokol'), '-I'+str(ROOT / 'core/include/tc/app/backend')]
             subprocess.run(compiler + ['-Dmain=tc_user_main', '-c', str(work / 'bridge.cpp'),
                            '-o', str(work / 'bridge.o')], check=True)
             # The missing-runApp translation unit never references the descriptor.

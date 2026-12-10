@@ -1,9 +1,9 @@
 // Internal native window contract. No TrussC types or process storage.
-#ifndef SOKOL_WINDOW_NATIVE_INCLUDED
-#define SOKOL_WINDOW_NATIVE_INCLUDED
+#ifndef TC_APP_WINDOW_NATIVE_INCLUDED
+#define TC_APP_WINDOW_NATIVE_INCLUDED
 #include <stdint.h>
-#include "sokol_window_fullscreen.h"
-#include "sokol_window_creation.h"
+#include "tc_app_window_fullscreen.h"
+#include "tc_app_window_creation.h"
 
 // [TrussC] Shared native fork record.
 

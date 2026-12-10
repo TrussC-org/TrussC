@@ -1,5 +1,5 @@
 // =============================================================================
-// videoPlayerExample - TrussC VideoPlayer sample
+// videoPlayerExample - Play a video with VideoPlayer and view playback progress, volume, and speed.
 // =============================================================================
 // Demonstrates video playback using tc::VideoPlayer.
 // - Space: Play/Pause

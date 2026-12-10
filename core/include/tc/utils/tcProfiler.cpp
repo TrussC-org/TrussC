@@ -105,6 +105,12 @@ std::atomic<uint64_t> profileWindowsNtQueries{0};
 std::atomic<double> profileWindowsSecondsPerCycleForTest{0};
 #endif
 namespace { constinit std::atomic<uint64_t> profileImagesEpoch{0}; }
+// The sampler thread's name. Linux discovery also skips it by name: after
+// stopProfiling() joins a sampler, its /proc/self/task entry can stay until the
+// kernel reaps it, and the next session's sampler must not list it as a worker.
+#if TC_NATIVE_PROFILER
+namespace { constexpr char profileSamplerName[] = "tc-profiler"; }
+#endif
 static_assert(std::atomic<uint64_t>::is_always_lock_free);
 void profileImagesChanged() noexcept { profileImagesEpoch.fetch_add(1, std::memory_order_relaxed); }
 uint64_t profileImageEpoch() noexcept { return profileImagesEpoch.load(std::memory_order_relaxed); }
@@ -1529,6 +1535,7 @@ void discoverLinuxProfileThreads(ProfilerState& state, std::vector<LinuxProfileT
             close(comm);
             if (n > 0 && name[n - 1] == '\n') name[n - 1] = 0;
         }
+        if (std::strcmp(name, internal::profileSamplerName) == 0) continue; // An earlier session's sampler.
         if (tid == capture.main.tid) {
             std::lock_guard lock(state.mutex);
             state.mainThread.name = name;
@@ -1999,7 +2006,7 @@ void runProfileSampler(ProfilerState& state, const char*& stage) {
     if (const int error = pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0))
         warnProfileSampler("macOS sampler QoS request failed; sampling continues");
 #endif
-    setCurrentThreadName("tc-profiler");
+    setCurrentThreadName(internal::profileSamplerName);
     // Private to this sampler lifetime. Reset can discard store indices while
     // parsing proceeds; only fresh indices are published under the store lock.
     internal::ProfileSymbols resolvedSymbols;
@@ -2384,7 +2391,10 @@ bool profileMachThreadGone(uint32_t port, int resumeError) noexcept {
     const auto goneError = [](kern_return_t error) {
         return error == KERN_TERMINATED || error == MACH_SEND_INVALID_DEST;
     };
-    if (!goneError(resumeError) && resumeError != KERN_INVALID_ARGUMENT) return false;
+    // A thread that exits during thread_resume can also kill the port mid-RPC
+    // (MIG_SERVER_DIED). Each of these only allows the thread_info check below.
+    if (!goneError(resumeError) && resumeError != KERN_INVALID_ARGUMENT &&
+        resumeError != MIG_SERVER_DIED) return false;
     thread_basic_info_data_t info{};
     mach_msg_type_number_t count = THREAD_BASIC_INFO_COUNT;
     const auto error = thread_info(port, THREAD_BASIC_INFO, reinterpret_cast<thread_info_t>(&info), &count);

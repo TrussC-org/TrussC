@@ -20,7 +20,7 @@
 #include <d3d11.h>
 
 // sokol_app のウィンドウ取得
-#include "sokol_app_tc.h"
+#include "tc/app/backend/tc_app.h"
 
 // stb_image_write（スクリーンショット保存用）
 #include "stb/stb_image_write.h"

@@ -1,3 +1,7 @@
+// =============================================================================
+// example-basic - Adjust a circle and background color with Dear ImGui sliders and color controls.
+// =============================================================================
+
 #include "TrussC.h"
 #include "tcApp.h"
 

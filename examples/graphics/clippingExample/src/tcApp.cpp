@@ -1,5 +1,5 @@
 // =============================================================================
-// clippingExample - Scissor Clipping demo implementation
+// clippingExample - Watch circles clipped by nested scissor rectangles.
 // =============================================================================
 
 #include "tcApp.h"

@@ -1,3 +1,7 @@
+// =============================================================================
+// example-webSocket - Send WebSocket messages and view connection status and incoming replies.
+// =============================================================================
+
 #include "tcApp.h"
 #include <mutex>
 

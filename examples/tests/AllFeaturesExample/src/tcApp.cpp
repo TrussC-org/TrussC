@@ -1,5 +1,5 @@
 // =============================================================================
-// AllFeaturesExample - Compile and link the public API surface.
+// AllFeaturesExample - View a rotating wireframe box, a pink circle, and an ImGui speed control in an API compile and link test app.
 //
 // This is a test app: API coverage calls are compiled but never executed.
 // =============================================================================

@@ -1,5 +1,5 @@
 // =============================================================================
-// blendingExample - Blend mode comparison demo
+// blendingExample - Compare overlapping colored shapes across six blend modes.
 // =============================================================================
 
 #include "tcApp.h"

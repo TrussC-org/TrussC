@@ -1,3 +1,7 @@
+// =============================================================================
+// example-controller - Watch MIDI control change values appear as labeled meters when you move knobs or faders.
+// =============================================================================
+
 #include "TrussC.h"
 #include "tcApp.h"
 

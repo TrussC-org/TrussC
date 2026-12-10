@@ -1,5 +1,5 @@
 // =============================================================================
-// tcApp.cpp - OSC Polling-style Example
+// example-osc-polling - Send OSC messages and bundles and view received messages polled in update().
 // =============================================================================
 // This sample receives OSC using "polling" style.
 //
