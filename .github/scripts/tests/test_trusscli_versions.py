@@ -533,7 +533,10 @@ class VersionTests(unittest.TestCase):
         self.assertIsNone(self.local())
         self.assertEqual(self.root(), self.cache / "versions/TrussC-org/TrussC/v1")
         self.cli("update", "--tc-root", self.source)
-        self.assertEqual(self.local(), self.source.as_posix())
+        self.assertIsNone(self.local())
+        self.assertEqual(self.root(), self.source)
+        self.cli("update")
+        self.assertEqual(self.root(), self.cache / "versions/TrussC-org/TrussC/v1")
         self.cli("use", "--clear")
         self.assertIsNone(self.local())
         self.assertFalse((self.project / ".trussc-version").exists())
@@ -552,16 +555,78 @@ class VersionTests(unittest.TestCase):
         (self.project / ".trussc-version").write_text("unavailable\n", encoding="utf-8")
         self.assertIn(self.source.as_posix(), self.cli("build", "--dry-run"))
 
-    def test_read_only_commands_follow_selection_and_root_alias_is_persistent(self):
+    def test_read_only_commands_use_temporary_root_without_saving(self):
         self.cli("use", "v1")
         self.cli("info", "project", "--json")
         self.assertEqual(Path(json.loads(self.last_result.stdout)["tc_root"]), self.root())
         self.cli("info", "project", "--json", "--tc-root", self.source)
-        json.loads(self.last_result.stdout)
+        self.assertEqual(Path(json.loads(self.last_result.stdout)["tc_root"]), self.source)
+        self.assertIsNone(self.local())
+        self.assertEqual(self.root(), self.cache / "versions/TrussC-org/TrussC/v1")
+        self.cli("update")
+        self.assertEqual(self.root(), self.cache / "versions/TrussC-org/TrussC/v1")
+
+    def test_root_help_describes_temporary_selection(self):
+        for command in (("new",), ("cp",), ("update",), ("build",), ("info",),
+                        ("doctor",), ("addon", "add"), ("addon", "remove")):
+            with self.subTest(command=command):
+                self.assertIn("TrussC root for this command only (use-local saves it)",
+                              self.cli(*command, "--help"))
+
+    def test_invalid_root_override_preserves_metadata(self):
+        self.cli("use", "v1")
+        before = (self.project / "CMakePresets.json").read_bytes()
+        for command in ("update", "build", "info", "doctor"):
+            with self.subTest(command=command):
+                self.cli(command, "--tc-root", self.base / "missing", success=False)
+                self.assertEqual((self.project / "CMakePresets.json").read_bytes(), before)
+                self.assertIsNone(self.local())
+
+    def test_root_override_preserves_saved_local_path_and_shared_pin(self):
+        self.cli("use", "v1")
+        pinned = self.cache / "versions/TrussC-org/TrussC/v1"
+        self.cli("use-local", self.source)
+        before = (self.project / "CMakePresets.json").read_bytes()
+        pin = (self.project / ".trussc-version").read_bytes()
+        output = self.cli("build", "--dry-run", "--tc-root", pinned)
+        self.assertIn("-DTRUSSC_DIR=" + (pinned / "core").as_posix(), output)
+        self.assertEqual((self.project / "CMakePresets.json").read_bytes(), before)
+        self.cli("info", "project", "--json", "--tc-root", pinned)
+        self.assertEqual(Path(json.loads(self.last_result.stdout)["tc_root"]), pinned)
+        self.assertEqual((self.project / "CMakePresets.json").read_bytes(), before)
+        self.cli("update", "--tc-root", pinned)
         self.assertEqual(self.local(), self.source.as_posix())
-        self.assertEqual(self.root(), self.source)
+        self.assertEqual((self.project / ".trussc-version").read_bytes(), pin)
+        self.assertEqual(self.root(), pinned)
         self.cli("update")
         self.assertEqual(self.root(), self.source)
+
+    def test_build_root_override_does_not_remain_in_cache(self):
+        self.cli("update", "--ide", "cmake")
+        alternate = self.base / "alternate-framework"
+        shutil.copytree(self.source, alternate, ignore=shutil.ignore_patterns(".git"))
+        before = (self.project / "CMakePresets.json").read_bytes()
+        self.cli("build", "--tc-root", alternate)
+        cache = self.project / ("build-" + NATIVE) / "CMakeCache.txt"
+        self.assertIn(alternate.as_posix() + "/core", cache.read_text(encoding="utf-8"))
+        self.assertEqual((self.project / "CMakePresets.json").read_bytes(), before)
+        self.cli("build")
+        root_line = next(line for line in cache.read_text(encoding="utf-8").splitlines()
+                         if line.startswith("TRUSSC_DIR:"))
+        self.assertEqual(root_line.split("=", 1)[1], self.source.as_posix() + "/core")
+        self.assertEqual((self.project / "CMakePresets.json").read_bytes(), before)
+
+    def test_new_and_copy_root_override_does_not_create_local_selection(self):
+        destination = self.base / "temporary-root-app"
+        self.cli("new", destination, "--ide", "cmake", "--tc-root", self.source)
+        presets = json.loads((destination / "CMakePresets.json").read_text(encoding="utf-8"))
+        self.assertNotIn("localPath", presets.get("vendor", {}).get("trussc", {}))
+        self.cli("use", "v1")
+        copied = self.base / "temporary-root-copy"
+        self.cli("cp", self.project, copied, "--tc-root", self.source)
+        presets = json.loads((copied / "CMakePresets.json").read_text(encoding="utf-8"))
+        self.assertNotIn("localPath", presets.get("vendor", {}).get("trussc", {}))
+        self.assertEqual((copied / ".trussc-version").read_text(encoding="utf-8"), "v1\n")
 
     def test_malformed_specs_fail_before_writes_or_fetch(self):
         before = (self.project / "CMakePresets.json").read_bytes()
@@ -616,7 +681,7 @@ class VersionTests(unittest.TestCase):
         self.assertFalse((self.base / "new-app/.trussc-version").exists())
         self.cli("new", self.base / "local-app", "--ide", "cmake", "--tc-root", self.source)
         data = json.loads((self.base / "local-app/CMakePresets.json").read_text(encoding="utf-8"))
-        self.assertEqual(data["vendor"]["trussc"]["localPath"], self.source.as_posix())
+        self.assertNotIn("localPath", data.get("vendor", {}).get("trussc", {}))
 
 
 @unittest.skipUnless(CLI.is_file(), "build this tree's CLI and set TRUSSCLI")

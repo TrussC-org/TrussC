@@ -1,3 +1,4 @@
+#include "SchemaVersion.h"
 #include "Dist.h"
 
 #include "nlohmann/json.hpp"
@@ -293,10 +294,10 @@ fs::path configPath(const fs::path& projectDir, std::vector<std::string>& warnin
     const fs::path legacy = projectDir / "dist.json";
     std::error_code ec;
     if (fs::exists(fs::symlink_status(legacy, ec))) {
+        warnings.push_back("dist.json is deprecated; rename it to pack.json (removed in v1.0.0)");
         if (fs::exists(current, ec)) {
             warnings.push_back("dist.json ignored: pack.json takes precedence; delete or merge dist.json");
         } else {
-            warnings.push_back("dist.json is deprecated; rename it to pack.json");
             return legacy;
         }
     }
@@ -310,6 +311,8 @@ bool parseConfig(const std::string& text, Config& out, std::vector<std::string>&
     if (root.is_discarded()) { error = filename + ": invalid JSON"; return false; }
     if (!root.is_object()) { error = filename + ": expected a JSON object"; return false; }
 
+    const auto schemaWarning = manifestSchema::warning(root, filename);
+    if (!schemaWarning.empty()) warnings.push_back(schemaWarning);
     for (auto it = root.begin(); it != root.end(); ++it) {
         const std::string& key = it.key();
         const json& value = it.value();
@@ -318,7 +321,9 @@ bool parseConfig(const std::string& text, Config& out, std::vector<std::string>&
             target = value.get<std::string>();
             return true;
         };
-        if (key == "name") {
+        if (key == "schemaVersion") {
+            // Version 1 is also the default for unversioned manifests.
+        } else if (key == "name") {
             if (!expectString(out.name)) return false;
         } else if (key == "version") {
             if (!expectString(out.version)) return false;
@@ -390,7 +395,7 @@ std::string copyrightLine(const std::string& author) {
 std::string configTemplate(const std::string& name, const std::string& version,
                            const std::string& author) {
     // Written by hand: nlohmann would sort the keys, not keep the documented order.
-    std::string text = "{\n";
+    std::string text = "{\n  \"schemaVersion\": 1,\n";
     text += "  \"name\": " + json(name).dump() + ",\n";
     text += "  \"version\": " + json(version).dump() + ",\n";
     text += "  \"author\": " + json(author).dump() + ",\n";
@@ -605,6 +610,7 @@ std::vector<LicenseSource> collectLicenses(const fs::path& tcRoot,
         std::string text;
         if (readFile(dir / "addon.json", text)) {
             const json meta = json::parse(text, nullptr, false);
+            manifestSchema::warn(meta, (dir / "addon.json").string());
             if (meta.is_object() && meta.contains("license") && meta["license"].is_string())
                 source.declared = meta["license"].get<std::string>();
         }

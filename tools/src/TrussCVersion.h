@@ -18,6 +18,7 @@ struct OldLayoutError : std::runtime_error {
 };
 Spec parse(const std::string& text);
 std::string localPath(const std::filesystem::path& project);
+std::string validateLocalPath(const std::string& path);
 void setLocalPath(const std::filesystem::path& project, const std::string& path);
 // Empty means no selection: the caller retains the existing autodetection.
 // Fetching is performed by update (including use and caller-approved builds).

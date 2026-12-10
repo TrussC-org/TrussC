@@ -1,4 +1,5 @@
 {
+  "schemaVersion": 1,
   "description": "Runtime hierarchy tree + reflected property inspector for the Node graph (ImGui)",
   "author": "tettou771 <tettou771@gmail.com>",
   "license": "MIT",

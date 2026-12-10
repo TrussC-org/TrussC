@@ -1,3 +1,4 @@
+#include "SchemaVersion.h"
 #include "ProjectOps.h"
 #include "GeneratedFile.h"
 #include "BuildSetup.h"
@@ -28,6 +29,7 @@ void collectAddonDependencies(const string& tcRoot,
     try {
         // Bound (installed addon dependencies): cap each manifest at 16 MiB.
         meta = Json::parse(trusscVersion::readBounded(jsonPath, 16 * 1024 * 1024));
+        manifestSchema::warn(meta, jsonPath);
     } catch (...) {
         return;
     }
@@ -114,6 +116,7 @@ static string validatePlainProject(const string& projectPath, const ProjectSetti
             if (!fs::exists(manifest)) continue;
             // Bound (installed addon dependencies): cap each manifest at the CLI's 16 MiB before parsing.
             auto meta = Json::parse(readGuiUpdateFile(manifest));
+            manifestSchema::warn(meta, manifest.string());
             if (!meta.contains("dependencies")) continue;
             if (!meta["dependencies"].is_array()) throw runtime_error("addon dependencies must be an array: " + name);
             for (const auto& dependency : meta["dependencies"]) {
@@ -152,6 +155,7 @@ addonVersions::Paths resolveAddons(const string& project, const string& root,
             try {
                 // Bound (installed addon metadata): cap each manifest at 16 MiB.
                 auto meta = Json::parse(trusscVersion::readBounded(installed, 16 * 1024 * 1024));
+                manifestSchema::warn(meta, installed.string());
                 if (!inspect || meta.is_object()) {
                     source.owner = meta.value("owner", "");
                     source.url = meta.value("url", "");
@@ -485,7 +489,7 @@ Result copyProject(const CopyInput& input, const LogCallback& log, CancelHandle*
         if (sourceSelection.contains("addonLocalPaths") && sourceSelection["addonLocalPaths"].is_object()) {
             for (auto& path : sourceSelection["addonLocalPaths"]) anchorSourcePath(path);
         }
-        bool localOverride = !tcRoot.empty();
+        if (!tcRoot.empty()) tcRoot = trusscVersion::validateLocalPath(tcRoot);
         if (tcRoot.empty()) tcRoot = trusscVersion::resolve(srcPath, false);
         if (tcRoot.empty()) tcRoot = detectTcRoot(input.executablePath);
         if (tcRoot.empty()) {
@@ -672,7 +676,6 @@ Result copyProject(const CopyInput& input, const LogCallback& log, CancelHandle*
         if (fs::exists(versionFile)) {
             fs::copy_file(versionFile, dstPath / ".trussc-version", fs::copy_options::overwrite_existing);
         }
-        if (localOverride) trusscVersion::setLocalPath(dstPath, tcRoot);
         if (sourceSelection.contains("addonLocalPaths") && !sourceSelection["addonLocalPaths"].empty()) {
             const auto paths = resolveAddons(dstPath.string(), tcRoot, false);
             addonVersions::saveResolved(dstPath, paths);
@@ -847,8 +850,9 @@ Result update(const UpdateInput& input, const LogCallback& callback) {
                 result.failureReason = "project path '" + projectPath + "' does not exist";
                 return result;
             }
-            if (!input.tcRoot.empty()) trusscVersion::setLocalPath(projectPath, input.tcRoot);
-            string tcRoot = trusscVersion::resolve(projectPath, input.fetchVersion && !input.versionAcquired);
+            string tcRoot = input.tcRoot.empty()
+                ? trusscVersion::resolve(projectPath, input.fetchVersion && !input.versionAcquired)
+                : trusscVersion::validateLocalPath(input.tcRoot);
             if (tcRoot.empty()) tcRoot = detectTcRoot(input.executablePath);
             if (tcRoot.empty()) {
                 result.failureReason = "could not detect TrussC root. Use --tc-root <path> or set TRUSSC_DIR.";

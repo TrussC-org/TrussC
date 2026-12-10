@@ -113,7 +113,7 @@ class WriteTests(unittest.TestCase):
 
     def test_new_normalizes_crlf_template(self):
         framework = self.base / "framework"
-        # --tc-root now saves a validated local TrussC selection.
+        # --tc-root validates a temporary local TrussC selection.
         core = framework / "core/cmake"
         core.mkdir(parents=True)
         (core / "trussc_app.cmake").write_text("", encoding="utf-8")

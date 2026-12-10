@@ -108,6 +108,17 @@ std::string localPath(const fs::path& project) {
     return value.get<std::string>();
 }
 
+std::string validateLocalPath(const std::string& path) {
+    if (!fs::exists(path)) {
+        throw std::runtime_error("local TrussC path does not exist: " + path);
+    }
+    auto root = fs::canonical(path);
+    if (!fs::exists(root / "core/cmake/trussc_app.cmake")) {
+        throw std::runtime_error("local TrussC path has no core/cmake/trussc_app.cmake");
+    }
+    return root.generic_string();
+}
+
 void setLocalPath(const fs::path& project, const std::string& path) {
     auto data = presets(project);
     if (path.empty()) {
@@ -115,13 +126,7 @@ void setLocalPath(const fs::path& project, const std::string& path) {
             !data["vendor"].contains("trussc") || !data["vendor"]["trussc"].is_object()) return;
         data["vendor"]["trussc"].erase("localPath");
     } else {
-        if (!fs::exists(path)) {
-            throw std::runtime_error("local TrussC path does not exist: " + path);
-        }
-        auto root = fs::canonical(path);
-        if (!fs::exists(root / "core/cmake/trussc_app.cmake")) {
-            throw std::runtime_error("local TrussC path has no core/cmake/trussc_app.cmake");
-        }
+        auto root = fs::path(validateLocalPath(path));
         if (!data["vendor"].is_object()) data["vendor"] = Json::object();
         if (!data["vendor"]["trussc"].is_object()) data["vendor"]["trussc"] = Json::object();
         data["vendor"]["trussc"]["localPath"] = root.generic_string();

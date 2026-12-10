@@ -214,11 +214,6 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
         }
     }
 
-    if (!explicitTcRoot.empty() && dryRun) {
-        err << "Error: save --tc-root with use-local before --dry-run\n";
-        return 1;
-    }
-    bool updatedForFetch = false;
     if (input.confirmFetch && (!explicitTcRoot.empty() ||
         fs::exists(fs::path(projectPath) / ".trussc-version") ||
         !trusscVersion::localPath(projectPath).empty())) {
@@ -261,20 +256,12 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
             auto updated = update(regeneration, log);
             if (result.stopped) return -1;
             if (!updated.success) { err << "Error: " << updated.failureReason << "\n"; return 1; }
-            updatedForFetch = true;
         }
     }
 
-    if (!explicitTcRoot.empty() && !updatedForFetch) {
-        auto regeneration = input.update;
-        regeneration.projectPath = projectPath;
-        regeneration.fetchVersion = false;
-        auto updated = update(regeneration, log);
-        if (result.stopped) return -1;
-        if (!updated.success) { err << "Error: " << updated.failureReason << "\n"; return 1; }
-    }
-    // Validate offline after any caller-approved update.
-    string selectedRoot = trusscVersion::resolve(projectPath, false);
+    // An explicit root affects this build, without changing saved selections.
+    string selectedRoot = explicitTcRoot.empty() ? trusscVersion::resolve(projectPath, false)
+                                                : trusscVersion::validateLocalPath(explicitTcRoot);
     if (!selectedRoot.empty()) {
         selectedRoot = fs::absolute(selectedRoot).generic_string();
         out << "TrussC: " << selectedRoot;
@@ -484,19 +471,13 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
         needConfigure = needConfigure || cachedOrder != resolvedAddonPaths.order;
         needConfigure = needConfigure || cachedAddonPaths != addonPathsJson;
     }
-    if (!selectedRoot.empty()) {
-        string coreDir = selectedRoot + "/core";
+    // Reset a previous temporary root using the saved selection or preset.
+    // A legacy cache without TRUSSC_DIR continues using CMake's own defaults.
+    const string cachedRoot = readCMakeCacheValue((buildFolder / "CMakeCache.txt").string(), "TRUSSC_DIR");
+    if (!addonRoot.empty() && (!selectedRoot.empty() || !cachedRoot.empty())) {
+        string coreDir = addonRoot + "/core";
         cfg.push_back("-DTRUSSC_DIR=" + coreDir);
-        ifstream cache(buildFolder / "CMakeCache.txt");
-        string line;
-        bool sameRoot = false;
-        while (getline(cache, line)) {
-            if (line.rfind("TRUSSC_DIR:", 0) == 0) {
-                auto equals = line.find('=');
-                if (equals != string::npos) sameRoot = fs::path(line.substr(equals + 1)) == fs::path(coreDir);
-            }
-        }
-        needConfigure = needConfigure || !sameRoot;
+        needConfigure = needConfigure || fs::path(cachedRoot) != fs::path(coreDir);
     }
 
     if (dryRun) {

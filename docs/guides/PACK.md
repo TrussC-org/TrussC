@@ -7,7 +7,7 @@ mv dist.json pack.json
 trusscli pack --release
 ```
 
-Until v1.0.0, `dist` remains a deprecated alias and `dist.json` is read with a warning when `pack.json` is absent. When both files exist, `pack.json` takes precedence and a warning asks you to delete or merge `dist.json`. `--init` never overwrites either file; with only `dist.json`, rename it first:
+Until v1.0.0, `dist` remains a deprecated alias and `dist.json` is read with the warning `dist.json is deprecated; rename it to pack.json (removed in v1.0.0)` when `pack.json` is absent. When both files exist, `pack.json` takes precedence and a warning asks you to delete or merge `dist.json`. `--init` never overwrites either file; with only `dist.json`, rename it first:
 
 ```sh
 mv dist.json pack.json
@@ -175,10 +175,15 @@ trusscli pack --app-name MyApp
 
 ## 2. `pack.json`
 
+`pack --init` writes `"schemaVersion": 1`. Files without it are treated as version 1.
+Newer schema versions produce a warning; known fields are still read.
+There is no C++ API for manifest schema selection.
+
 Optional. `trusscli pack --init` writes it with every key, so turning something on is changing a value:
 
 ```json
 {
+  "schemaVersion": 1,
   "name": "myApp",
   "version": "0.1.0",
   "author": "",
@@ -195,6 +200,7 @@ Optional. `trusscli pack --init` writes it with every key, so turning something 
 
 | Key | Default | Meaning |
 |---|---|---|
+| `schemaVersion` | `1` | Manifest schema version; writers emit `1` |
 | `name` | the project folder name | The app name people see |
 | `version` | `0.1.0` | Three numbers, `1.2.0` (a leading `v` is dropped). The Windows installer adds a fourth, `0` |
 | `author` | `""` | Person, studio or company: publisher in Windows, `© <year> <author>` in the notices |

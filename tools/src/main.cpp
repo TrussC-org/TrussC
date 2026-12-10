@@ -1,3 +1,4 @@
+#include "SchemaVersion.h"
 #include "TrussC.h"
 #include "Hub.h"
 #include "EmbeddedLicenses.h"
@@ -137,7 +138,8 @@ static string autoDetectProjectRoot(const string& startPath) {
 
 // Read-only commands share the project selection without acquiring versions.
 static string projectTcRoot(const string& projectPath, const string& explicitRoot = "") {
-    if (!explicitRoot.empty()) return explicitRoot;
+    if (!explicitRoot.empty()) return projectPath.empty() ? explicitRoot
+        : trusscVersion::validateLocalPath(explicitRoot);
     string root = projectPath.empty() ? "" : trusscVersion::resolve(projectPath, false);
     return root.empty() ? autoDetectTcRoot() : root;
 }
@@ -641,8 +643,8 @@ static int resolveProjectAndTcRoot(const string& explicitPath,
         outProjectPath = explicitPath;
     }
 
-    if (!explicitTcRoot.empty()) trusscVersion::setLocalPath(outProjectPath, explicitTcRoot);
-    outTcRoot = trusscVersion::resolve(outProjectPath, fetchVersion);
+    outTcRoot = explicitTcRoot.empty() ? trusscVersion::resolve(outProjectPath, fetchVersion)
+                                        : trusscVersion::validateLocalPath(explicitTcRoot);
     if (outTcRoot.empty()) outTcRoot = autoDetectTcRoot();
     if (outTcRoot.empty()) {
         cerr << "Error: could not detect TrussC root. "
@@ -739,7 +741,7 @@ static void printNewHelp() {
          << "      --ide <type>           IDE: vscode, cursor, xcode, vs, cmake (default: vscode)\n"
          << "  -a, --addon <name>         Add an addon. Repeatable, comma-list also OK\n"
          << "      --addons <list>        Same as -a, alternative spelling\n"
-         << "      --tc-root <path>       Path to TrussC root directory (auto-detected by default)\n"
+         << "      --tc-root <path>       TrussC root for this command only (use-local saves it)\n"
          << "  -h, --help                 Show this help\n";
 }
 
@@ -803,7 +805,7 @@ static int cmdNew(const vector<string>& args) {
         return 1;
     }
 
-    bool localOverride = !tcRoot.empty();
+    if (!tcRoot.empty()) tcRoot = trusscVersion::validateLocalPath(tcRoot);
     if (tcRoot.empty()) tcRoot = autoDetectTcRoot();
     if (tcRoot.empty()) {
         cerr << "Error: could not detect TrussC root. "
@@ -885,7 +887,6 @@ static int cmdNew(const vector<string>& args) {
         cerr << "Error: " << err << "\n";
         return 1;
     }
-    if (localOverride) trusscVersion::setLocalPath(projPath, tcRoot);
     cout << "Created " << projectName << " (" << projPath.string() << ")\n";
     for (const auto& line : configured) cout << line << "\n";
     if (configured.empty()) cout << "Build files generated (" << ideStr << ").\n";
@@ -913,7 +914,7 @@ static void printCpHelp() {
          << "      --android              Enable Android build\n"
          << "      --ios                  Enable iOS build\n"
          << "      --ide <type>           IDE: vscode, cursor, xcode, vs, cmake (default: vscode)\n"
-         << "      --tc-root <path>       Path to TrussC root directory (auto-detected by default)\n"
+         << "      --tc-root <path>       TrussC root for this command only (use-local saves it)\n"
          << "  -h, --help                 Show this help\n"
          << "\n"
          << "Examples:\n"
@@ -1025,7 +1026,7 @@ static void printUpdateHelp() {
          << "      --ide <type>           IDE: vscode, cursor, xcode, vs, cmake\n"
          << "      --graphics [name]      Graphics backend: default, d3d11, opengl, gles, metal, vulkan (choices depend on the platform; run `trusscli update --graphics` to list them)\n"
          << "                             Without a name, list choices; omitted keeps the setting\n"
-         << "      --tc-root <path>       Save a local TrussC path (like use-local)\n"
+         << "      --tc-root <path>       TrussC root for this command only (use-local saves it)\n"
          << "      --verbose              Show the full CMake configure output\n"
          << "  -h, --help                 Show this help\n"
          << "\n"
@@ -1173,7 +1174,7 @@ static void printUpgradeHelp() {
          << "trusscli. The previous executable is removed on the next start.\n"
          << "\n"
          << "Options:\n"
-         << "      --tc-root <path>       Path to TrussC root directory\n"
+         << "      --tc-root <path>       TrussC root for this command only (use-local saves it)\n"
          << "  -j, --jobs <N>             Run at most N compile jobs in the rebuild\n"
          << "  -h, --help                 Show this help\n";
 }
@@ -1311,7 +1312,7 @@ static void printAddHelp() {
          << "\n"
          << "Options:\n"
          << "  -p, --path <path>          Operate on a specific project path\n"
-         << "      --tc-root <path>       Save a local TrussC path (like use-local)\n"
+         << "      --tc-root <path>       TrussC root for this command only (use-local saves it)\n"
          << "  -h, --help                 Show this help\n"
          << "\n"
          << "Examples:\n"
@@ -1388,7 +1389,7 @@ static void printRemoveHelp() {
          << "\n"
          << "Options:\n"
          << "  -p, --path <path>          Operate on a specific project path\n"
-         << "      --tc-root <path>       Save a local TrussC path (like use-local)\n"
+         << "      --tc-root <path>       TrussC root for this command only (use-local saves it)\n"
          << "  -h, --help                 Show this help\n"
          << "\n"
          << "Examples:\n"
@@ -1530,7 +1531,7 @@ static int cmdAddonList(const vector<string>& args) {
                  << "                             avoids a network roundtrip\n"
                  << "                             (used by shell completion)\n"
                  << "  -p, --path <path>          Project path (for installed check)\n"
-                 << "      --tc-root <path>       TrussC root directory\n"
+                 << "      --tc-root <path>       TrussC root for this command only (use-local saves it)\n"
                  << "  -h, --help                 Show this help\n";
             return 0;
         }
@@ -1772,7 +1773,9 @@ static Json readAddonJson(const string& addonDir) {
         ifstream f(path);
         stringstream ss;
         ss << f.rdbuf();
-        return Json::parse(ss.str());
+        auto data = Json::parse(ss.str());
+        manifestSchema::warn(data, path);
+        return data;
     } catch (...) {
         return Json::object();
     }
@@ -1878,7 +1881,7 @@ static int cmdAddonClone(const vector<string>& args) {
                  << "\n"
                  << "Options:\n"
                  << "      --no-interactive       Accept dep prompts, fail unknown names\n"
-                 << "      --tc-root <path>       TrussC root directory\n"
+                 << "      --tc-root <path>       TrussC root for this command only (use-local saves it)\n"
                  << "  -h, --help                 Show this help\n";
             return 0;
         }
@@ -2061,7 +2064,7 @@ static int cmdAddonPull(const vector<string>& args) {
                  << "\n"
                  << "Options:\n"
                  << "      --all                  Pull all git-based addons\n"
-                 << "      --tc-root <path>       TrussC root directory\n"
+                 << "      --tc-root <path>       TrussC root for this command only (use-local saves it)\n"
                  << "  -h, --help                 Show this help\n";
             return 0;
         }
@@ -2273,7 +2276,7 @@ static void printInfoHelp() {
          << "\n"
          << "Options:\n"
          << "  -p, --path <path>          Operate on a specific project path\n"
-         << "      --tc-root <path>       Save a local TrussC path (like use-local)\n"
+         << "      --tc-root <path>       TrussC root for this command only (use-local saves it)\n"
          << "      --json                 Machine-readable JSON output\n"
          << "      --format <fmt>         Output format: human, plain, json (default: human)\n"
          << "  -h, --help                 Show this help\n"
@@ -2566,7 +2569,7 @@ static void printDoctorHelp() {
          << "      --verbose              Show all checks (including OK / optional / skipped)\n"
          << "      --json                 Machine-readable JSON output\n"
          << "  -p, --path <path>          Check against a specific project's target list\n"
-         << "      --tc-root <path>       Save a local TrussC path (like use-local)\n"
+         << "      --tc-root <path>       TrussC root for this command only (use-local saves it)\n"
          << "  -h, --help                 Show this help\n";
 }
 
@@ -2760,7 +2763,7 @@ static void printBuildHelp() {
          << "  -y, --yes                  Download missing versions/addons without asking\n"
          << "  -j, --jobs <N>             Run at most N compile jobs at once\n"
          << "      --verbose              Show the full build output on screen\n"
-         << "      --tc-root <path>       Save a local TrussC path, then update\n"
+         << "      --tc-root <path>       TrussC root for this command only (use-local saves it)\n"
          << "      --dry-run              Print the cmake commands instead of running them\n"
          << "  -p, --path <path>          Operate on a specific project path\n"
          << "  -h, --help                 Show this help\n"
@@ -3579,7 +3582,7 @@ static void printTopHelp() {
          << "\n"
          << "Common options (per subcommand):\n"
          << "  -p, --path <path>              Operate on a specific project path\n"
-         << "      --tc-root <path>           Path to TrussC root directory\n"
+         << "      --tc-root <path>           TrussC root for this command only (use-local saves it)\n"
          << "  -h, --help                     Show command-specific help\n"
          << "      --licenses                 Print TrussC and bundled font license notices\n"
          << "  -v, --version                  Show version (trusscli + current TrussC)\n"
@@ -3783,25 +3786,6 @@ int main(int argc, char* argv[]) try {
 
     // Dispatch
     vector<string> subArgs(args.begin() + 1, args.end());
-    if ((first == "info" || first == "doctor" || first == "addon") &&
-        find(subArgs.begin(), subArgs.end(), "--help") == subArgs.end() &&
-        find(subArgs.begin(), subArgs.end(), "-h") == subArgs.end()) {
-        auto flag = find(subArgs.begin(), subArgs.end(), "--tc-root");
-        if (flag != subArgs.end() && flag + 1 != subArgs.end()) {
-            string project = autoDetectProjectRoot("");
-            for (size_t i = 0; i + 1 < subArgs.size(); ++i) {
-                if (subArgs[i] == "-p" || subArgs[i] == "--path") project = subArgs[i + 1];
-            }
-            if (!project.empty()) {
-                auto* savedOutput = cout.rdbuf(cerr.rdbuf());
-                int rc = cmdUse({*(flag + 1), "-p", project}, true);
-                cout.rdbuf(savedOutput);
-                if (rc) return rc;
-                // Legacy addon clone/pull still consume the explicit root.
-                if (first != "addon") subArgs.erase(flag, flag + 2);
-            }
-        }
-    }
     if (first == "cache") return trusscVersion::cacheCommand(subArgs);
     if (first == "new")     return cmdNew(subArgs);
     if (first == "cp")      return cmdCp(subArgs);

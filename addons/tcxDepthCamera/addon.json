@@ -1,4 +1,5 @@
 {
+  "schemaVersion": 1,
   "description": "Unified interface for depth / point-cloud cameras (Orbbec, Kinect, RealSense, ...)",
   "author": "tettou771",
   "license": "MIT",

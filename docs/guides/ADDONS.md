@@ -498,6 +498,7 @@ All fields are optional — an empty `{}` is valid and signals "this is a TrussC
 
 ```jsonc
 {
+  "schemaVersion":  1,
   "name":           "tcxFoo",
   "description":    "Short one-line summary",
   "version":        "0.1.0",
@@ -524,6 +525,7 @@ All fields are optional — an empty `{}` is valid and signals "this is a TrussC
 
 | Field | Type | Description |
 |-------|------|-------------|
+| `schemaVersion` | integer | Manifest schema version. Write `1`; omitted versions are treated as `1`. Newer versions produce a warning and known fields are still read. There is no C++ API for manifest schema selection. |
 | `name` | string | Addon name. Should match the repository name. If omitted, the registry uses the repo name. |
 | `description` | string | One-line summary. Used in registry listings and `trusscli addon list`. |
 | `version` | string | Self-reported version (e.g., `"0.1.0"`). If empty, the crawler falls back to the latest git tag. |

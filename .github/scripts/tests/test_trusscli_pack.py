@@ -49,7 +49,7 @@ class PackTests(unittest.TestCase):
         for _ in range(2):
             output = self.cli('pack', '--no-build', '--dry-run')
             self.assertIn('Legacy-1.2.3-', output)
-            self.assertIn('dist.json is deprecated; rename it to pack.json', output)
+            self.assertIn('dist.json is deprecated; rename it to pack.json (removed in v1.0.0)', output)
             self.assertIn('dist.json: unknown key', output)
         (self.project / 'dist.json').write_text('{broken', encoding='utf-8')
         output = self.cli('pack', '--no-build', '--dry-run', rc=1)
@@ -63,6 +63,7 @@ class PackTests(unittest.TestCase):
             for _ in range(2):
                 output = self.cli(*args)
                 self.assertIn('dist.json ignored: pack.json takes precedence; delete or merge dist.json', output)
+                self.assertIn('dist.json is deprecated; rename it to pack.json (removed in v1.0.0)', output)
                 self.assertNotIn('invalid JSON', output)
                 if args[0] == 'pack':
                     self.assertIn('Current-2.0.0-', output)
@@ -71,7 +72,7 @@ class PackTests(unittest.TestCase):
         (self.project / 'NOTICE-test').write_text('legacy notice', encoding='utf-8')
         output = self.cli('info', 'licenses')
         self.assertIn('LegacyNotice', output)
-        self.assertIn('dist.json is deprecated; rename it to pack.json', output)
+        self.assertIn('dist.json is deprecated; rename it to pack.json (removed in v1.0.0)', output)
 
     def test_init_writes_pack_and_never_overwrites_either_config(self):
         args = ('pack', '--init', '--app-name', 'Example', '--app-version', '1.2.3', '--app-author', 'Studio')
@@ -79,6 +80,7 @@ class PackTests(unittest.TestCase):
         config = self.project / 'pack.json'
         before = config.read_bytes()
         self.assertEqual(json.loads(before)['name'], 'Example')
+        self.assertEqual(json.loads(before)['schemaVersion'], 1)
         self.assertFalse((self.project / 'dist.json').exists())
         self.assertIn('not overwritten', self.cli(*args, rc=1))
         self.assertEqual(before, config.read_bytes())
@@ -93,6 +95,25 @@ class PackTests(unittest.TestCase):
             self.assertIn('dist.json is deprecated; rename it to pack.json', self.cli(*args, rc=1))
             self.assertFalse(config.exists())
             self.assertEqual(before, (self.project / 'dist.json').read_bytes())
+
+    def test_schema_versions_accept_legacy_and_warn_for_future(self):
+        for filename in ('pack.json', 'dist.json'):
+            for version in (None, 1, 2, 18446744073709551615):
+                with self.subTest(filename=filename, version=version):
+                    values = {'name': 'Versioned'}
+                    if version is not None:
+                        values['schemaVersion'] = version
+                    self.config(filename, **values)
+                    try:
+                        for args in [('pack', '--no-build', '--dry-run'), ('info', 'licenses')]:
+                            output = self.cli(*args)
+                            self.assertNotIn('unknown key "schemaVersion"', output)
+                            if version is not None and version > 1:
+                                self.assertIn(f'{filename}: schemaVersion {version} is newer than supported version 1', output)
+                            else:
+                                self.assertNotIn('newer than supported', output)
+                    finally:
+                        (self.project / filename).unlink()
 
     def test_output_ignore_survives_repacking_and_is_outside_archive(self):
         legacy = self.project / 'dist'

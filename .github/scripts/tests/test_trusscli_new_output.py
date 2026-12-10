@@ -231,8 +231,11 @@ class MissingTargetTests(unittest.TestCase):
                 if missing:
                     (project / 'CMakePresets.json').unlink()
                 result = self.cli('build', '--dry-run', '--tc-root', ROOT, cwd=project)
-                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-                self.assertIn('save --tc-root', result.stderr)
+                self.assertEqual(result.returncode, 1 if missing else 0, result.stdout + result.stderr)
+                if missing:
+                    self.assertIn('--dry-run needs', result.stderr)
+                else:
+                    self.assertIn('-DTRUSSC_DIR=' + str(ROOT / 'core'), result.stdout)
                 self.assertNotIn('Hint:', result.stderr)
 
 
