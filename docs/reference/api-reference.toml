@@ -3884,23 +3884,41 @@ details.ko = '''
 
 ["BuildInfo"]
 keywords = ["build date", "version", "timestamp", "compile time", "metadata"]
-description.en = "Provides build configuration timestamps."
-description.ja = "ビルド設定時の日時情報を提供する。"
-description.ko = "빌드 구성 시점의 날짜와 시간 정보를 제공한다."
+description.en = "Provides timestamps from the latest build."
+description.ja = "最後のビルドの日時情報を提供する。"
+description.ko = "마지막 빌드의 날짜와 시간 정보를 제공한다."
 details.en = '''
-- Static constexpr accessors read values injected as compile definitions by `trussc_app()` when CMake configures the project. Reconfiguring CMake refreshes them.
-- `date()`, `time()`, and `dateTime()` return strings in `YYYY-MM-DD`, `HH:MM:SS`, and `YYYY-MM-DD HH:MM:SS` form. These and the numeric calendar accessors use the configuring machine’s local time; `timestamp()` returns UTC Unix seconds as `int64_t`.
-- Without the injected definitions, string accessors return `"unknown"` and numeric accessors return 0.
+- Static accessors return the time recorded by `trussc_app()` at the start of the latest build, including builds without source changes.
+- `date()`, `time()`, and `dateTime()` return strings in `YYYY-MM-DD`, `HH:MM:SS`, and `YYYY-MM-DD HH:MM:SS` form. These and the numeric calendar accessors use the build machine’s local time; `timestamp()` returns UTC Unix seconds as `int64_t`.
+- Without `trussc_app()`, string accessors return `"unknown"` and numeric accessors return 0. There is no public setter for build metadata.
+- Accessors are runtime functions and cannot be used in constant expressions. Call them at runtime:
+```cpp
+void tcApp::setup() {
+    tc::logNotice() << tc::BuildInfo::dateTime();
+}
+```
 '''
 details.ja = '''
-- 静的な constexpr アクセサーは、CMake の構成時に `trussc_app()` がコンパイル定義として渡した値を返します。CMake を再構成すると更新されます。
-- `date()`、`time()`、`dateTime()` は、それぞれ `YYYY-MM-DD`、`HH:MM:SS`、`YYYY-MM-DD HH:MM:SS` 形式の文字列を返します。これらと年月日時分秒の数値アクセサーは構成を実行したマシンのローカル時刻を使い、`timestamp()` は UTC の Unix 秒を `int64_t` で返します。
-- コンパイル定義が渡されていない場合、文字列アクセサーは `"unknown"`、数値アクセサーは 0 を返します。
+- 静的なアクセサーは、最後のビルド開始時に `trussc_app()` が記録した時刻を返す。ソースを変更しないビルドでも更新する。
+- `date()`、`time()`、`dateTime()` は、それぞれ `YYYY-MM-DD`、`HH:MM:SS`、`YYYY-MM-DD HH:MM:SS` 形式の文字列を返す。これらと年月日時分秒の数値アクセサーはビルドを実行したマシンのローカル時刻を使い、`timestamp()` は UTC の Unix 秒を `int64_t` で返す。
+- `trussc_app()` を使わない場合、文字列アクセサーは `"unknown"`、数値アクセサーは 0 を返す。ビルド情報を設定する公開 API はない。
+- アクセサーは定数式では使用できない。実行時に呼ぶ。
+```cpp
+void tcApp::setup() {
+    tc::logNotice() << tc::BuildInfo::dateTime();
+}
+```
 '''
 details.ko = '''
-- 정적 constexpr 접근자는 CMake 구성 시 `trussc_app()`이 컴파일 정의로 전달한 값을 반환합니다. CMake를 다시 구성하면 갱신됩니다.
-- `date()`, `time()`, `dateTime()`은 각각 `YYYY-MM-DD`, `HH:MM:SS`, `YYYY-MM-DD HH:MM:SS` 형식의 문자열을 반환합니다. 이 값들과 연월일시분초 숫자 접근자는 구성을 실행한 컴퓨터의 현지 시간을 사용하며, `timestamp()`는 UTC Unix 초를 `int64_t`로 반환합니다.
-- 컴파일 정의가 전달되지 않으면 문자열 접근자는 `"unknown"`, 숫자 접근자는 0을 반환합니다.
+- 정적 접근자는 마지막 빌드 시작 시 `trussc_app()`이 기록한 시간을 반환한다. 소스를 변경하지 않은 빌드에서도 갱신된다.
+- `date()`, `time()`, `dateTime()`은 각각 `YYYY-MM-DD`, `HH:MM:SS`, `YYYY-MM-DD HH:MM:SS` 형식의 문자열을 반환한다. 이 값들과 연월일시분초 숫자 접근자는 빌드를 실행한 컴퓨터의 현지 시간을 사용하며, `timestamp()`는 UTC Unix 초를 `int64_t`로 반환한다.
+- `trussc_app()`을 사용하지 않으면 문자열 접근자는 `"unknown"`, 숫자 접근자는 0을 반환한다. 빌드 정보를 설정하는 공개 API는 없다.
+- 접근자는 상수 표현식에는 사용할 수 없다. 런타임에 호출한다.
+```cpp
+void tcApp::setup() {
+    tc::logNotice() << tc::BuildInfo::dateTime();
+}
+```
 '''
 related = ["Platform"]
 
@@ -3910,16 +3928,31 @@ description.en = "Returns the build date."
 description.ja = "ビルド日を返す。"
 description.ko = "빌드 날짜를 반환한다."
 details.en = '''
-- Returns a `const char*` in `YYYY-MM-DD` format, or `"unknown"` if the corresponding build definition is absent.
+- Returns a `const char*` in `YYYY-MM-DD` format, or `"unknown"` without `trussc_app()`.
 - See `BuildInfo::dateTime` for the time zone and when build information is refreshed.
+```cpp
+void tcApp::setup() {
+    tc::logNotice() << tc::BuildInfo::date();
+}
+```
 '''
 details.ja = '''
-- `YYYY-MM-DD` 形式の `const char*` を返します。対応するビルド定義がない場合は `"unknown"` を返します。
-- タイムゾーンとビルド情報が更新されるタイミングは `BuildInfo::dateTime` を参照してください。
+- `YYYY-MM-DD` 形式の `const char*` を返す。`trussc_app()` を使わない場合は `"unknown"` を返す。
+- タイムゾーンとビルド情報が更新されるタイミングは `BuildInfo::dateTime` を参照。
+```cpp
+void tcApp::setup() {
+    tc::logNotice() << tc::BuildInfo::date();
+}
+```
 '''
 details.ko = '''
-- `YYYY-MM-DD` 형식의 `const char*`를 반환합니다. 해당 빌드 정의가 없으면 `"unknown"`을 반환합니다.
-- 시간대와 빌드 정보가 갱신되는 시점은 `BuildInfo::dateTime`을 참조하세요.
+- `YYYY-MM-DD` 형식의 `const char*`를 반환한다. `trussc_app()`을 사용하지 않으면 `"unknown"`을 반환한다.
+- 시간대와 빌드 정보가 갱신되는 시점은 `BuildInfo::dateTime`을 참조.
+```cpp
+void tcApp::setup() {
+    tc::logNotice() << tc::BuildInfo::date();
+}
+```
 '''
 related = ["BuildInfo::dateTime"]
 
@@ -3929,114 +3962,207 @@ description.en = "Returns the build date and time."
 description.ja = "ビルド日時を返す。"
 description.ko = "빌드 날짜와 시간을 반환한다."
 details.en = '''
-- Returns a `const char*` in `YYYY-MM-DD HH:MM:SS` format, or `"unknown"` if the corresponding build definition is absent.
-- All `BuildInfo` functions are `static constexpr` and return build definitions supplied by `trussc_app()` during CMake configuration. Reconfigure and rebuild to refresh them; they do not report the current runtime date or time.
-- Date and time components use the configuring machine's local time; `BuildInfo::timestamp()` instead returns Unix seconds relative to the UTC epoch.
+- Returns a `const char*` in `YYYY-MM-DD HH:MM:SS` format, or `"unknown"` without `trussc_app()`.
+- All `BuildInfo` functions are static runtime functions. Rebuild to refresh their values.
+- These functions cannot be used in constant expressions. Call them at runtime:
+```cpp
+void tcApp::setup() {
+    tc::logNotice() << tc::BuildInfo::dateTime();
+}
+```
+- Date and time components use the build machine's local time; `BuildInfo::timestamp()` instead returns Unix seconds relative to the UTC epoch.
 '''
 details.ja = '''
-- `YYYY-MM-DD HH:MM:SS` 形式の `const char*` を返します。対応するビルド定義がない場合は `"unknown"` を返します。
-- `BuildInfo` の各関数は `static constexpr` で、CMake の構成時に `trussc_app()` が設定したビルド定義を返します。更新するには再構成して再ビルドしてください。実行中の現在日時を返すものではありません。
-- 日付と時刻の各成分は、構成を実行したマシンのローカル時刻です。`BuildInfo::timestamp()` は UTC のエポックを基準とする Unix 秒を返します。
+- `YYYY-MM-DD HH:MM:SS` 形式の `const char*` を返す。`trussc_app()` を使わない場合は `"unknown"` を返す。
+- `BuildInfo` の各関数は実行時に呼ぶ静的関数。再ビルドで値を更新する。
+- 定数式では使用できない。実行時に呼ぶ。
+```cpp
+void tcApp::setup() {
+    tc::logNotice() << tc::BuildInfo::dateTime();
+}
+```
+- 日付と時刻の各成分は、ビルドを実行したマシンのローカル時刻。`BuildInfo::timestamp()` は UTC のエポックを基準とする Unix 秒を返す。
 '''
 details.ko = '''
-- `YYYY-MM-DD HH:MM:SS` 형식의 `const char*`를 반환합니다. 해당 빌드 정의가 없으면 `"unknown"`을 반환합니다.
-- 모든 `BuildInfo` 함수는 `static constexpr`이며 CMake 구성 시 `trussc_app()`이 설정한 빌드 정의를 반환합니다. 갱신하려면 다시 구성하고 빌드해야 합니다. 실행 중인 현재 날짜나 시간을 반환하지 않습니다.
-- 날짜와 시간의 각 성분은 구성을 실행한 컴퓨터의 로컬 시간입니다. `BuildInfo::timestamp()`는 UTC 에포크를 기준으로 한 Unix 초를 반환합니다.
+- `YYYY-MM-DD HH:MM:SS` 형식의 `const char*`를 반환한다. `trussc_app()`을 사용하지 않으면 `"unknown"`을 반환한다.
+- 모든 `BuildInfo` 함수는 런타임 정적 함수다. 다시 빌드하면 값이 갱신된다.
+- 상수 표현식에는 사용할 수 없다. 런타임에 호출한다.
+```cpp
+void tcApp::setup() {
+    tc::logNotice() << tc::BuildInfo::dateTime();
+}
+```
+- 날짜와 시간의 각 성분은 빌드를 실행한 컴퓨터의 로컬 시간이다. `BuildInfo::timestamp()`는 UTC 에포크를 기준으로 한 Unix 초를 반환한다.
 '''
 related = ["BuildInfo::date"]
 
 ["BuildInfo::day"]
 keywords = ["compile", "build", "date", "day of month"]
-description.en = "Returns the day of the month when the build was configured."
-description.ja = "ビルドを構成した日の月内の日付を返す。"
-description.ko = "빌드를 구성한 날짜의 일을 반환한다."
+description.en = "Returns the day of the month when the app was built."
+description.ja = "ビルドした日の月内の日付を返す。"
+description.ko = "앱을 빌드한 날짜의 일을 반환한다."
 details.en = '''
-- Returns an `int` from 1 to 31, or 0 if the corresponding build definition is absent.
+- Returns an `int` from 1 to 31, or 0 without `trussc_app()`.
 - See `BuildInfo::dateTime` for the time zone and when build information is refreshed.
+```cpp
+void tcApp::setup() {
+    tc::logNotice() << tc::BuildInfo::day();
+}
+```
 '''
 details.ja = '''
-- 1〜31 の `int` を返します。対応するビルド定義がない場合は 0 を返します。
-- タイムゾーンとビルド情報が更新されるタイミングは `BuildInfo::dateTime` を参照してください。
+- 1〜31 の `int` を返す。`trussc_app()` を使わない場合は 0 を返す。
+- タイムゾーンとビルド情報が更新されるタイミングは `BuildInfo::dateTime` を参照。
+```cpp
+void tcApp::setup() {
+    tc::logNotice() << tc::BuildInfo::day();
+}
+```
 '''
 details.ko = '''
-- 1~31의 `int`를 반환합니다. 해당 빌드 정의가 없으면 0을 반환합니다.
-- 시간대와 빌드 정보가 갱신되는 시점은 `BuildInfo::dateTime`을 참조하세요.
+- 1~31의 `int`를 반환한다. `trussc_app()`을 사용하지 않으면 0을 반환한다.
+- 시간대와 빌드 정보가 갱신되는 시점은 `BuildInfo::dateTime`을 참조.
+```cpp
+void tcApp::setup() {
+    tc::logNotice() << tc::BuildInfo::day();
+}
+```
 '''
 related = ["BuildInfo::month", "BuildInfo::year"]
 
 ["BuildInfo::hour"]
 keywords = ["compile", "build", "time", "clock"]
-description.en = "Returns the hour when the build was configured."
-description.ja = "ビルドを構成した時刻の時を返す。"
-description.ko = "빌드를 구성한 시간의 시를 반환한다."
+description.en = "Returns the hour when the app was built."
+description.ja = "ビルドした時刻の時を返す。"
+description.ko = "앱을 빌드한 시간의 시를 반환한다."
 details.en = '''
-- Returns an `int` from 0 to 23, or 0 if the corresponding build definition is absent.
+- Returns an `int` from 0 to 23, or 0 without `trussc_app()`.
 - See `BuildInfo::dateTime` for the time zone and when build information is refreshed.
+```cpp
+void tcApp::setup() {
+    tc::logNotice() << tc::BuildInfo::hour();
+}
+```
 '''
 details.ja = '''
-- 0〜23 の `int` を返します。対応するビルド定義がない場合は 0 を返します。
-- タイムゾーンとビルド情報が更新されるタイミングは `BuildInfo::dateTime` を参照してください。
+- 0〜23 の `int` を返す。`trussc_app()` を使わない場合は 0 を返す。
+- タイムゾーンとビルド情報が更新されるタイミングは `BuildInfo::dateTime` を参照。
+```cpp
+void tcApp::setup() {
+    tc::logNotice() << tc::BuildInfo::hour();
+}
+```
 '''
 details.ko = '''
-- 0~23의 `int`를 반환합니다. 해당 빌드 정의가 없으면 0을 반환합니다.
-- 시간대와 빌드 정보가 갱신되는 시점은 `BuildInfo::dateTime`을 참조하세요.
+- 0~23의 `int`를 반환한다. `trussc_app()`을 사용하지 않으면 0을 반환한다.
+- 시간대와 빌드 정보가 갱신되는 시점은 `BuildInfo::dateTime`을 참조.
+```cpp
+void tcApp::setup() {
+    tc::logNotice() << tc::BuildInfo::hour();
+}
+```
 '''
 related = ["BuildInfo::minute", "BuildInfo::second"]
 
 ["BuildInfo::minute"]
 keywords = ["compile", "build", "time", "clock"]
-description.en = "Returns the minute when the build was configured."
-description.ja = "ビルドを構成した時刻の分を返す。"
-description.ko = "빌드를 구성한 시간의 분을 반환한다."
+description.en = "Returns the minute when the app was built."
+description.ja = "ビルドした時刻の分を返す。"
+description.ko = "앱을 빌드한 시간의 분을 반환한다."
 details.en = '''
-- Returns an `int` from 0 to 59, or 0 if the corresponding build definition is absent.
+- Returns an `int` from 0 to 59, or 0 without `trussc_app()`.
 - See `BuildInfo::dateTime` for the time zone and when build information is refreshed.
+```cpp
+void tcApp::setup() {
+    tc::logNotice() << tc::BuildInfo::minute();
+}
+```
 '''
 details.ja = '''
-- 0〜59 の `int` を返します。対応するビルド定義がない場合は 0 を返します。
-- タイムゾーンとビルド情報が更新されるタイミングは `BuildInfo::dateTime` を参照してください。
+- 0〜59 の `int` を返す。`trussc_app()` を使わない場合は 0 を返す。
+- タイムゾーンとビルド情報が更新されるタイミングは `BuildInfo::dateTime` を参照。
+```cpp
+void tcApp::setup() {
+    tc::logNotice() << tc::BuildInfo::minute();
+}
+```
 '''
 details.ko = '''
-- 0~59의 `int`를 반환합니다. 해당 빌드 정의가 없으면 0을 반환합니다.
-- 시간대와 빌드 정보가 갱신되는 시점은 `BuildInfo::dateTime`을 참조하세요.
+- 0~59의 `int`를 반환한다. `trussc_app()`을 사용하지 않으면 0을 반환한다.
+- 시간대와 빌드 정보가 갱신되는 시점은 `BuildInfo::dateTime`을 참조.
+```cpp
+void tcApp::setup() {
+    tc::logNotice() << tc::BuildInfo::minute();
+}
+```
 '''
 related = ["BuildInfo::hour", "BuildInfo::second"]
 
 ["BuildInfo::month"]
 keywords = ["compile", "build", "date"]
-description.en = "Returns the month when the build was configured."
-description.ja = "ビルドを構成した月を返す。"
-description.ko = "빌드를 구성한 월을 반환한다."
+description.en = "Returns the month when the app was built."
+description.ja = "ビルドした月を返す。"
+description.ko = "앱을 빌드한 월을 반환한다."
 details.en = '''
-- Returns an `int` from 1 to 12, or 0 if the corresponding build definition is absent.
+- Returns an `int` from 1 to 12, or 0 without `trussc_app()`.
 - See `BuildInfo::dateTime` for the time zone and when build information is refreshed.
+```cpp
+void tcApp::setup() {
+    tc::logNotice() << tc::BuildInfo::month();
+}
+```
 '''
 details.ja = '''
-- 1〜12 の `int` を返します。対応するビルド定義がない場合は 0 を返します。
-- タイムゾーンとビルド情報が更新されるタイミングは `BuildInfo::dateTime` を参照してください。
+- 1〜12 の `int` を返す。`trussc_app()` を使わない場合は 0 を返す。
+- タイムゾーンとビルド情報が更新されるタイミングは `BuildInfo::dateTime` を参照。
+```cpp
+void tcApp::setup() {
+    tc::logNotice() << tc::BuildInfo::month();
+}
+```
 '''
 details.ko = '''
-- 1~12의 `int`를 반환합니다. 해당 빌드 정의가 없으면 0을 반환합니다.
-- 시간대와 빌드 정보가 갱신되는 시점은 `BuildInfo::dateTime`을 참조하세요.
+- 1~12의 `int`를 반환한다. `trussc_app()`을 사용하지 않으면 0을 반환한다.
+- 시간대와 빌드 정보가 갱신되는 시점은 `BuildInfo::dateTime`을 참조.
+```cpp
+void tcApp::setup() {
+    tc::logNotice() << tc::BuildInfo::month();
+}
+```
 '''
 related = ["BuildInfo::year", "BuildInfo::day"]
 
 ["BuildInfo::second"]
 keywords = ["compile", "build", "time", "clock"]
-description.en = "Returns the second when the build was configured."
-description.ja = "ビルドを構成した時刻の秒を返す。"
-description.ko = "빌드를 구성한 시간의 초를 반환한다."
+description.en = "Returns the second when the app was built."
+description.ja = "ビルドした時刻の秒を返す。"
+description.ko = "앱을 빌드한 시간의 초를 반환한다."
 details.en = '''
-- Returns an `int` from 0 to 59, or 0 if the corresponding build definition is absent.
+- Returns an `int` from 0 to 59, or 0 without `trussc_app()`.
 - See `BuildInfo::dateTime` for the time zone and when build information is refreshed.
+```cpp
+void tcApp::setup() {
+    tc::logNotice() << tc::BuildInfo::second();
+}
+```
 '''
 details.ja = '''
-- 0〜59 の `int` を返します。対応するビルド定義がない場合は 0 を返します。
-- タイムゾーンとビルド情報が更新されるタイミングは `BuildInfo::dateTime` を参照してください。
+- 0〜59 の `int` を返す。`trussc_app()` を使わない場合は 0 を返す。
+- タイムゾーンとビルド情報が更新されるタイミングは `BuildInfo::dateTime` を参照。
+```cpp
+void tcApp::setup() {
+    tc::logNotice() << tc::BuildInfo::second();
+}
+```
 '''
 details.ko = '''
-- 0~59의 `int`를 반환합니다. 해당 빌드 정의가 없으면 0을 반환합니다.
-- 시간대와 빌드 정보가 갱신되는 시점은 `BuildInfo::dateTime`을 참조하세요.
+- 0~59의 `int`를 반환한다. `trussc_app()`을 사용하지 않으면 0을 반환한다.
+- 시간대와 빌드 정보가 갱신되는 시점은 `BuildInfo::dateTime`을 참조.
+```cpp
+void tcApp::setup() {
+    tc::logNotice() << tc::BuildInfo::second();
+}
+```
 '''
 related = ["BuildInfo::minute", "BuildInfo::hour"]
 
@@ -4046,16 +4172,31 @@ description.en = "Returns the build time."
 description.ja = "ビルド時刻を返す。"
 description.ko = "빌드 시간을 반환한다."
 details.en = '''
-- Returns a `const char*` in `HH:MM:SS` format using a 24-hour clock, or `"unknown"` if the corresponding build definition is absent.
+- Returns a `const char*` in `HH:MM:SS` format using a 24-hour clock, or `"unknown"` without `trussc_app()`.
 - See `BuildInfo::dateTime` for the time zone and when build information is refreshed.
+```cpp
+void tcApp::setup() {
+    tc::logNotice() << tc::BuildInfo::time();
+}
+```
 '''
 details.ja = '''
-- 24 時間表記の `HH:MM:SS` 形式の `const char*` を返します。対応するビルド定義がない場合は `"unknown"` を返します。
-- タイムゾーンとビルド情報が更新されるタイミングは `BuildInfo::dateTime` を参照してください。
+- 24 時間表記の `HH:MM:SS` 形式の `const char*` を返す。`trussc_app()` を使わない場合は `"unknown"` を返す。
+- タイムゾーンとビルド情報が更新されるタイミングは `BuildInfo::dateTime` を参照。
+```cpp
+void tcApp::setup() {
+    tc::logNotice() << tc::BuildInfo::time();
+}
+```
 '''
 details.ko = '''
-- 24시간제의 `HH:MM:SS` 형식으로 된 `const char*`를 반환합니다. 해당 빌드 정의가 없으면 `"unknown"`을 반환합니다.
-- 시간대와 빌드 정보가 갱신되는 시점은 `BuildInfo::dateTime`을 참조하세요.
+- 24시간제의 `HH:MM:SS` 형식으로 된 `const char*`를 반환한다. `trussc_app()`을 사용하지 않으면 `"unknown"`을 반환한다.
+- 시간대와 빌드 정보가 갱신되는 시점은 `BuildInfo::dateTime`을 참조.
+```cpp
+void tcApp::setup() {
+    tc::logNotice() << tc::BuildInfo::time();
+}
+```
 '''
 related = ["BuildInfo::dateTime", "BuildInfo::date"]
 
@@ -4065,35 +4206,65 @@ description.en = "Returns the build timestamp."
 description.ja = "ビルドのタイムスタンプを返す。"
 description.ko = "빌드 타임스탬프를 반환한다."
 details.en = '''
-- Returns an `int64_t` containing seconds since 1970-01-01 00:00:00 UTC, or 0 if the corresponding build definition is absent.
+- Returns an `int64_t` containing seconds since 1970-01-01 00:00:00 UTC, or 0 without `trussc_app()`.
 - See `BuildInfo::dateTime` for when build information is refreshed and how it differs from the local date and time fields.
+```cpp
+void tcApp::setup() {
+    tc::logNotice() << tc::BuildInfo::timestamp();
+}
+```
 '''
 details.ja = '''
-- 1970-01-01 00:00:00 UTC からの秒数を `int64_t` で返します。対応するビルド定義がない場合は 0 を返します。
-- ビルド情報が更新されるタイミングとローカル日時の各項目との違いは `BuildInfo::dateTime` を参照してください。
+- 1970-01-01 00:00:00 UTC からの秒数を `int64_t` で返す。`trussc_app()` を使わない場合は 0 を返す。
+- ビルド情報が更新されるタイミングとローカル日時の各項目との違いは `BuildInfo::dateTime` を参照。
+```cpp
+void tcApp::setup() {
+    tc::logNotice() << tc::BuildInfo::timestamp();
+}
+```
 '''
 details.ko = '''
-- 1970-01-01 00:00:00 UTC부터의 초를 `int64_t`로 반환합니다. 해당 빌드 정의가 없으면 0을 반환합니다.
-- 빌드 정보가 갱신되는 시점과 로컬 날짜 및 시간 항목과의 차이는 `BuildInfo::dateTime`을 참조하세요.
+- 1970-01-01 00:00:00 UTC부터의 초를 `int64_t`로 반환한다. `trussc_app()`을 사용하지 않으면 0을 반환한다.
+- 빌드 정보가 갱신되는 시점과 로컬 날짜 및 시간 항목과의 차이는 `BuildInfo::dateTime`을 참조.
+```cpp
+void tcApp::setup() {
+    tc::logNotice() << tc::BuildInfo::timestamp();
+}
+```
 '''
 related = ["BuildInfo::dateTime", "getUnixTime"]
 
 ["BuildInfo::year"]
 keywords = ["compile", "build", "version", "date"]
-description.en = "Returns the year when the build was configured."
-description.ja = "ビルドを構成した年を返す。"
-description.ko = "빌드를 구성한 연도를 반환한다."
+description.en = "Returns the year when the app was built."
+description.ja = "ビルドした年を返す。"
+description.ko = "앱을 빌드한 연도를 반환한다."
 details.en = '''
-- Returns the year as an `int`, such as 2026, or 0 if the corresponding build definition is absent.
+- Returns the year as an `int`, such as 2026, or 0 without `trussc_app()`.
 - See `BuildInfo::dateTime` for the time zone and when build information is refreshed.
+```cpp
+void tcApp::setup() {
+    tc::logNotice() << tc::BuildInfo::year();
+}
+```
 '''
 details.ja = '''
-- 2026 のような年を `int` で返します。対応するビルド定義がない場合は 0 を返します。
-- タイムゾーンとビルド情報が更新されるタイミングは `BuildInfo::dateTime` を参照してください。
+- 2026 のような年を `int` で返す。`trussc_app()` を使わない場合は 0 を返す。
+- タイムゾーンとビルド情報が更新されるタイミングは `BuildInfo::dateTime` を参照。
+```cpp
+void tcApp::setup() {
+    tc::logNotice() << tc::BuildInfo::year();
+}
+```
 '''
 details.ko = '''
-- 2026과 같은 연도를 `int`로 반환합니다. 해당 빌드 정의가 없으면 0을 반환합니다.
-- 시간대와 빌드 정보가 갱신되는 시점은 `BuildInfo::dateTime`을 참조하세요.
+- 2026과 같은 연도를 `int`로 반환한다. `trussc_app()`을 사용하지 않으면 0을 반환한다.
+- 시간대와 빌드 정보가 갱신되는 시점은 `BuildInfo::dateTime`을 참조.
+```cpp
+void tcApp::setup() {
+    tc::logNotice() << tc::BuildInfo::year();
+}
+```
 '''
 related = ["BuildInfo::month", "BuildInfo::day", "getYear"]
 

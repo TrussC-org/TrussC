@@ -1282,6 +1282,7 @@ jobs:
           python3 .github/scripts/tests/test_hot_reload_paths.py -v
           python3 .github/scripts/tests/test_hot_reload_watcher.py -v
           python3 .github/scripts/tests/test_shared_build_regen.py -v
+          python3 .github/scripts/tests/test_build_info.py -v
 
       - name: core test symbol checker regression checks
         if: always()
