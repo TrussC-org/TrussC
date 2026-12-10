@@ -16,19 +16,19 @@ using namespace tcx;
 class SubApp : public App {
 public:
     void setup() override {
-        imgui::tcx::imgui::setup();   // binds to THIS window (called in its lifecycle)
+        imgui::setup();   // binds to THIS window (called in its lifecycle)
     }
     void update() override {}
     void draw() override {
         clear(0.10f, 0.06f, 0.12f);
-        imgui::tcx::imgui::begin();
+        imgui::begin();
         ImGui::SetNextWindowPos(ImVec2(20, 20), ImGuiCond_FirstUseEver);
         ImGui::Begin("Second window panel");
         ImGui::Text("This panel lives in the SECOND window.");
         ImGui::SliderFloat("hue", &hue_, 0.0f, 1.0f);
         ImGui::Checkbox("spin", &spin_);
         ImGui::End();
-        imgui::tcx::imgui::end();
+        imgui::end();
 
         if (spin_) angle_ += 1.5f * (float)getDeltaTime();
         setColor(Color::fromHSB(hue_, 0.7f, 1.0f));
