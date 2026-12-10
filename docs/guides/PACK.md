@@ -234,6 +234,41 @@ void tcApp::exit() {
 
 The user-data folder is created on first use: `%LOCALAPPDATA%\<app>\` on Windows, `$XDG_DATA_HOME/<app>/` (default `~/.local/share/<app>/`) on Linux, and `~/Library/Application Support/<id>/` on macOS. Here `<app>` is the executable name and `<id>` is the bundle ID.
 
+#### Uninstalling keeps the user data
+
+Uninstalling the app does not delete its user-data folder. The Windows uninstaller, `pacman -R`, `apt remove` and `apt purge`, and moving the app to the Trash on macOS all leave it. That is why settings survive an update or a reinstall. To remove the settings too, delete the folder by hand:
+
+| | Delete the user data |
+|---|---|
+| Windows (PowerShell) | `Remove-Item -Recurse "$env:LOCALAPPDATA\myApp"` |
+| Linux | `rm -r ~/.local/share/myApp` |
+| macOS | `rm -r ~/Library/Application\ Support/<id>` |
+
+To let people reset the app from inside it, delete the folder from the app. With the `Json settings;` member above:
+
+```cpp
+void tcApp::keyPressed(int key) {
+    if (key == 'r') {
+        error_code ec;
+        fs::remove_all(getUserDataPath(), ec);
+        if (ec) {
+            logError("Settings") << "Reset failed: " << ec.message();
+        }
+        settings = Json::object();
+    }
+}
+```
+
+The next `saveJson()` creates the folder again. Files the app still has open can block the delete on Windows; `ec` reports it.
+
+If the app sets another folder with `setUserDataPathRoot()`, `getUserDataPath()` returns that folder, so the reset deletes it and that is the folder to delete by hand. `remove_all` deletes everything in the folder, so give the app a folder of its own, never a shared one such as Documents:
+
+```cpp
+void tcApp::setup() {
+    setUserDataPathRoot("D:/myAppData");   // a folder only this app uses
+}
+```
+
 ## 3. Windows
 
 `--installer` builds `<name>-<version>-windows-<arch>-setup.exe` with NSIS (free, zlib/libpng license). Install NSIS once:
@@ -242,7 +277,7 @@ The user-data folder is created on first use: `%LOCALAPPDATA%\<app>\` on Windows
 winget install NSIS.NSIS
 ```
 
-The installer installs for all users under Program Files and registers in Apps & features, with `author` as the publisher. It asks the person installing whether to add shortcuts (checked by default) and to start the app at login (unchecked). With `showEula`, the person has to click "I Agree" to install; with `showNotices`, the third-party notices are shown for reading. The uninstaller removes exactly the installed files.
+The installer installs for all users under Program Files and registers in Apps & features, with `author` as the publisher. It asks the person installing whether to add shortcuts (checked by default) and to start the app at login (unchecked). With `showEula`, the person has to click "I Agree" to install; with `showNotices`, the third-party notices are shown for reading. The uninstaller removes exactly the installed files. It keeps the user-data folder (see [Uninstalling keeps the user data](#uninstalling-keeps-the-user-data)).
 
 Without NSIS, `--installer` fails after the folder (and archive) are written.
 
