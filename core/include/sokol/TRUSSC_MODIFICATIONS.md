@@ -10,12 +10,13 @@ until its implementation slice lands.
 
 ## Provenance and classification
 
-**Upstream base:** https://github.com/floooh/sokol commit `93aa187b` (2026-11-10).
+**Upstream base:** https://github.com/floooh/sokol commit `55481695` (2026-12-07).
 
 This machine-readable base record applies to the patched copies `sokol_gfx.h`,
 `sokol_glue.h` and `util/sokol_gl_tc.h` (upstream `util/sokol_gl.h`).
 The latter two, `sokol_log.h` and `sokol_imgui.h` are unchanged upstream
-between e7a48ed6 and 93aa187b; their local patches remain unchanged.
+between e7a48ed6 and 93aa187b, and between 93aa187b and 55481695;
+their local patches remain unchanged. Only `sokol_gfx.h` changed in this update.
 `sokol_app_tc.h` has original `sokol_app.h` lineage, graduated into the standalone
 TrussC fork in P0–P6 (`6d73d9a2`, `6686f275`, `30da93d1`, `7a1347e2`,
 `2bfaf1a5`, `f3ac1c8f`, `0295b8e3`); `e7a48ed6` is its **compatibility sync**
@@ -912,9 +913,58 @@ remove each retired declaration and every reachable definition together.
 
 ## sokol_gfx.h
 
-Patched upstream 93aa187b copy; use the three-way process below. Its example
+Patched upstream 55481695 copy; use the three-way process below. Its example
 include spells `sokol_app_tc.h` (graduation P6 `7a1347e2`), covered by the fork
 identity entry; this integration comment introduces no rendering behavior.
+
+### Upstream update 55481695 (2026-12-10)
+
+Three-way merge from 93aa187b (2026-11-10) to 55481695 (2026-12-07).
+Every existing attribution and `[TrussC]` marker is retained. No carried
+feature became unnecessary in this update; previously absorbed fixes below
+remain absorbed. Other vendor files, including the standalone app fork and
+Vulkan host helper, are unchanged.
+
+| Carried modification | Merge status |
+|---|---|
+| Fork include spelling (`sokol_app_tc.h`) | Clean. |
+| Whole-attachment resolve/scissor #861/#870 | Clean; upstream-equivalent scissor fix stays upstream; shared local helper retained. |
+| iOS BC textures #645 | Manual: keep new DEPTH16/DEPTH32F mappings and capability setup beside the existing BC availability guards. |
+| Metal continuation store actions #191/#713 | Clean. |
+| Metal synchronous mid-frame flush #270 | Clean. |
+| Metal uniform growth #859/#946 | Clean; preserve per-slot skip-draw failure handling. |
+| Metal upload-only synchronization #332/#599 | Clean. |
+| Target completion, capture prefixes and managed presentation #821/#864/#910 | Clean. |
+| Reserved GL swapchain destination #821/#864 | Clean; planned retirement remains separate. |
+| Mesa V3D resolve flush/Notice #858 | Clean. |
+| WebGPU checked uniform growth #859/#863/#1097/#1101 | Clean. |
+| WebGPU bind-group failure handling #863/#1097/#713 | Clean; upstream valid-only cache insertion/discard remains absorbed. |
+| Vulkan unsigned limit clamps | Clean; new upstream still casts before clamping, so retain all five clamps. |
+| Dynamic stencil reference #1512 part 2a | Clean, including Vulkan pipeline dynamic state. |
+| Per-draw stencil references #1512 part 2b | Manual: retain upstream's `base_instance` spelling and factor the existing draw assertion into `_sg_tc_check_stencil_ref`, called by both direct and new indirect draws. |
+
+The pinned sokol-shdc remains at 2428a421: shader descriptors are source
+compatible; generated headers are checked by the Linux builds. New depth
+formats precede BC1 in the enum; TrussC uses symbolic formats, not serialized
+ordinals. Its color-only Texture switches and pipeline/cache keys need no
+new cases. Current TrussC callers use direct draw/dispatch, color clears use
+normalized/float attachments, and texture-only binding validation is now fixed
+upstream. Detailed compatibility and platform verification results are in the
+update report.
+
+Upstream also changes a default-action color clear from gray (RGB 0.5) to
+black (RGB 0). TrussC's window, Fbo and fixed color passes select explicit
+load actions and clear values; compute and depth-only passes have no color
+clear. Raw Sokol callers leaving the color action at its default inherit the
+new black clear.
+
+Upstream sokol_app now enables supported `drawIndirectFirstInstance` during
+Vulkan device creation. Our host does not enable it. Current direct draws use
+base instance zero, so this update requires no host change. A future indirect
+draw user must keep base instance zero unless the host enables the feature;
+there is no TrussC API for enabling that Vulkan device feature yet. Gfx queries
+physical support, not the host's enabled feature set, so its reported capability
+alone is insufficient. Porting app changes is outside this update.
 
 ### Whole-attachment MSAA resolve and scissor (#861/#870)
 
@@ -1428,7 +1478,7 @@ from the current TrussC copy, THEIRS from the intended local upstream checkout:
 ```bash
 # Run from TrussC; set the local upstream checkout and this file's base.
 sokol_clone=/path/to/local/sokol
-base_sha=93aa187b
+base_sha=55481695
 merge_dir=$(mktemp -d)
 git -C "$sokol_clone" show "${base_sha}:sokol_glue.h" > "$merge_dir/BASE.h"
 cp "$sokol_clone/sokol_glue.h" "$merge_dir/THEIRS.h"
