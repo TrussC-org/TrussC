@@ -85,14 +85,14 @@ public:
             if (e.message.find("[sg]") != string::npos) ++validationErrors;
             printf("  logged error: %s\n", e.message.c_str());
         });
-        imguiSetup();
+        tcx::imgui::setup();
         ctx_ = ImGui::GetCurrentContext();
         ImGui::GetIO().IniFilename = nullptr;
         canvas_ = make_shared<Canvas>();
         canvas_->setName("canvas");
         addChild(canvas_);
         canvas_->fbo.allocate(128, 64);
-        nodeinspector::NodeInspector::instance().select(canvas_.get());
+        tcx::nodeinspector::Inspector::instance().select(canvas_.get());
         after_ = events().afterFrame.listen([this] { afterFrame(); });
     }
 
@@ -102,9 +102,9 @@ public:
 
     void draw() override {
         clear(0.1f, 0.1f, 0.12f);
-        if (!imguiBegin()) return;
-        nodeinspector::NodeInspector::instance().drawInspector();
-        imguiEnd();   // the render itself happens later, in onRender
+        if (!tcx::imgui::begin()) return;
+        tcx::nodeinspector::Inspector::instance().drawInspector();
+        tcx::imgui::end();   // the render itself happens later, in onRender
 
         if (frame_ == 1) {
             // The Fbo is destroyed after the inspector drew it.
@@ -161,7 +161,7 @@ private:
             canvas_->setName("canvas2");
             addChild(canvas_);
             canvas_->fbo.allocate(128, 64);
-            nodeinspector::NodeInspector::instance().select(canvas_.get());
+            tcx::nodeinspector::Inspector::instance().select(canvas_.get());
         }
         if (frame_ >= 4) {
             finished = true;

@@ -112,9 +112,9 @@ int TCXLUA_ENGINE_TEST_ENTRY() {
 #endif
     check("generate valid binary lint input", status == 0 && !binary.empty());
     lua_pop(state, 1);
-    auto textIssues = tcxLuaLintUndefinedGlobals(state, {{"text", "return 42"}});
+    auto textIssues = tcx::lua::lintUndefinedGlobals(state, {{"text", "return 42"}});
     check("lint accepts text", textIssues.empty());
-    auto binaryIssues = tcxLuaLintUndefinedGlobals(state, {{"dumped", binary}});
+    auto binaryIssues = tcx::lua::lintUndefinedGlobals(state, {{"dumped", binary}});
     check("lint rejects valid binary with clear error", binaryIssues.size() == 1 &&
         binaryIssues[0].chunk == "dumped" && binaryIssues[0].name.find("binary") != std::string::npos &&
         (binaryIssues[0].name.find("text") != std::string::npos || binaryIssues[0].name.find("'t'") != std::string::npos));
@@ -190,7 +190,7 @@ int TCXLUA_ENGINE_TEST_ENTRY() {
     check("finalizers during load retain allocator", !status && runs > 0 && gcFailures == 0);
     lua_settop(state,0); lua_gc(state,LUA_GCCOLLECT,0);
 #if LUA_VERSION_NUM < 502
-    auto mixedJit = tcxLuaLintUndefinedGlobals(state, {
+    auto mixedJit = tcx::lua::lintUndefinedGlobals(state, {
         {"valid-before", "return 1"}, {"stale", std::string("\x1bLua", 4)},
         {"valid-after", "return 2"}});
     check("lint binary failure is per file", mixedJit.size() == 1 && mixedJit[0].chunk == "stale" && mixedJit[0].line == 0);
@@ -199,19 +199,19 @@ int TCXLUA_ENGINE_TEST_ENTRY() {
     std::string suggestionSource = "local t={}\n";
     for (int i=0; i<5000; ++i) { lua_pushinteger(state,i); lua_setglobal(state,("bindingFn"+std::to_string(10000+i)).c_str()); }
     for (int i=0; i<200; ++i) suggestionSource += "t.v=dynamicName"+std::to_string(10000+i)+"\n";
-    auto manyIssues = tcxLuaLintUndefinedGlobals(state, {{"suggestions",suggestionSource}});
+    auto manyIssues = tcx::lua::lintUndefinedGlobals(state, {{"suggestions",suggestionSource}});
     check("suggestion exhaustion retains every diagnostic", manyIssues.size()==200 && manyIssues.front().chunk=="suggestions");
     std::string lintModule="local M={}\n";
     for(int i=0;i<20000;++i) lintModule += "function M.f"+std::to_string(i)+"(a,b) local c=a*7+b; if c>10 then return c-1 end return c end\n";
     lintModule += "return M";
-    auto multiLint=tcxLuaLintUndefinedGlobals(state, {{"one",lintModule},{"two",lintModule},{"three",lintModule}});
+    auto multiLint=tcx::lua::lintUndefinedGlobals(state, {{"one",lintModule},{"two",lintModule},{"three",lintModule}});
     check("lint modules have independent compilation", multiLint.empty());
     const std::string identifier(40000, 'x');
     std::vector<std::pair<std::string, std::string>> files{{"long-name", "local " + identifier + " = 1; return missingName"}};
     track = true; allocated = 0;
-    std::vector<LuaLintIssue> issues;
+    std::vector<tcx::lua::LintIssue> issues;
     bool threw = false;
-    try { issues = tcxLuaLintUndefinedGlobals(state, files); } catch (...) { threw = true; }
+    try { issues = tcx::lua::lintUndefinedGlobals(state, files); } catch (...) { threw = true; }
     track = false;
     check("long identifier suggestion uses linear storage", !threw && allocated < 1024u*1024u &&
           issues.size() == 1 && issues[0].name == "missingName" && issues[0].suggestion.empty());
@@ -238,22 +238,22 @@ int TCXLUA_ENGINE_TEST_ENTRY() {
     injectedRefusals = 0;
     failNextMinBytes = 1024;
     lua_setallocf(state, ArmLintFailure::allocate, &hook);
-    auto allocationFailure = tcxLuaLintUndefinedGlobals(state, faultFiles);
+    auto allocationFailure = tcx::lua::lintUndefinedGlobals(state, faultFiles);
     lua_setallocf(state, hook.previous, hook.data);
     failNext = false;
     failNextMinBytes = 0;
     check("lint allocation failure is diagnostic", hook.armed && injectedRefusals > 0 &&
           allocationFailure.size() == 1 && allocationFailure[0].chunk == "scan-storage" &&
           allocationFailure[0].line == 0 && allocationFailure[0].name.find("lint check failed: ") == 0);
-    std::vector<LuaLintIssue> unavailableDiagnostic;
+    std::vector<tcx::lua::LintIssue> unavailableDiagnostic;
     bool persistentThrew = false;
     injectedRefusals = 0;
     failEveryAllocation = true;
-    try { unavailableDiagnostic = tcxLuaLintUndefinedGlobals(state, files); }
+    try { unavailableDiagnostic = tcx::lua::lintUndefinedGlobals(state, files); }
     catch (...) { persistentThrew = true; }
     failEveryAllocation = false;
     check("persistent lint/report allocation failure contained", injectedRefusals > 0 && !persistentThrew && unavailableDiagnostic.empty());
-    auto typo = tcxLuaLintUndefinedGlobals(state, {{"typo", "local thing = 1; return thign"}});
+    auto typo = tcx::lua::lintUndefinedGlobals(state, {{"typo", "local thing = 1; return thign"}});
     check("transposition suggestion", typo.size() == 1 && typo[0].suggestion == "thing");
     const std::pair<const char*, const char*> suggestionCases[] = {
         {"thing", "thingx"}, {"thing", "thig"}, {"Thing", "thing"},
@@ -261,7 +261,7 @@ int TCXLUA_ENGINE_TEST_ENTRY() {
     };
     bool suggestionsPreserved = true;
     for (const auto& item : suggestionCases) {
-        auto result = tcxLuaLintUndefinedGlobals(state, {{"suggestion", std::string("local ") + item.first + " = 1; return " + item.second}});
+        auto result = tcx::lua::lintUndefinedGlobals(state, {{"suggestion", std::string("local ") + item.first + " = 1; return " + item.second}});
         suggestionsPreserved = suggestionsPreserved && result.size() == 1 && result[0].suggestion == item.first;
     }
     check("insertion/deletion/case/transposition suggestions", suggestionsPreserved);
@@ -269,10 +269,10 @@ int TCXLUA_ENGINE_TEST_ENTRY() {
     for (int i = 0; i < 90; ++i) nested += "return function() ";
     nested += "return missingName ";
     for (int i = 0; i < 90; ++i) nested += "end ";
-    auto depth = tcxLuaLintUndefinedGlobals(state, {{"depth", nested}});
+    auto depth = tcx::lua::lintUndefinedGlobals(state, {{"depth", nested}});
     check("parser depth accepted by lint", depth.size() == 1 && depth[0].chunk == "depth" && depth[0].name == "missingName");
     // A failed binary file must not hide diagnostics in adjacent source files.
-    auto mixed = tcxLuaLintUndefinedGlobals(state, {
+    auto mixed = tcx::lua::lintUndefinedGlobals(state, {
         {"before", "return absentBefore"}, {"stale", std::string("\x1bLua", 4)},
         {"after", "return absentAfter"}});
     check("lint binary failure is per file", mixed.size() == 3 &&
@@ -287,11 +287,11 @@ int TCXLUA_ENGINE_TEST_ENTRY() {
         "if key == 'virtualName' then return 1 end "
         "if key == 'lookupError' then error('lookup failed') end end})");
     check("set up virtual globals", metatableStatus == 0);
-    auto virtualGlobal = tcxLuaLintUndefinedGlobals(state, {{"virtual", "return virtualName"}});
+    auto virtualGlobal = tcx::lua::lintUndefinedGlobals(state, {{"virtual", "return virtualName"}});
     check("global lookup metatable behavior preserved", virtualGlobal.empty());
-    auto lookupFailure = tcxLuaLintUndefinedGlobals(state, {{"lookup", "return lookupError"}});
+    auto lookupFailure = tcx::lua::lintUndefinedGlobals(state, {{"lookup", "return lookupError"}});
     check("global lookup error is diagnostic", lookupFailure.size() == 1 && lookupFailure[0].chunk == "lookup");
-    auto lookupMixed = tcxLuaLintUndefinedGlobals(state, {
+    auto lookupMixed = tcx::lua::lintUndefinedGlobals(state, {
         {"before-lookup", "return stillMissing"}, {"lookup", "return lookupError"},
         {"after-lookup", "return alsoMissing"}});
     check("lint lookup failure preserves other files", lookupMixed.size() == 3 &&

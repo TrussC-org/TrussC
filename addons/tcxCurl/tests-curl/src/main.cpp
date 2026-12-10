@@ -1,5 +1,5 @@
 // =============================================================================
-// tcxCurl tests-curl - headless behavioral test for HttpClient (no window).
+// tcxCurl tests-curl - headless behavioral test for tcx::curl::HttpClient (no window).
 // Links libcurl, unlike the curl-free ../tests.
 //
 // Built and run by the daily CI via examples/build_all.py --addon-tests-only
@@ -34,7 +34,7 @@
 #include <type_traits>
 #include <vector>
 
-// Observe the real HttpClient call sites and inject unsupported options without
+// Observe the real tcx::curl::HttpClient call sites and inject unsupported options without
 // contacting a peer. Outside these checks the wrappers call system libcurl.
 struct TlsOptionsTrace {
     bool enabled = false;
@@ -247,7 +247,7 @@ static void testInitialFileUrls(const fs::path& dir) {
         const auto path = dir / name;
         { ofstream output(path, ios::binary); output.write(expected.data(), expected.size()); }
         const auto url = fileUrl(path);
-        tcx::HttpClient client;
+        tcx::curl::HttpClient client;
         const auto res = client.get(url);
         check("app chosen initial file URL still works", res.error.empty() && res.body == readFile(path) && res.body == expected,
               "URL=" + url + "; error=" + res.error + "; received=" + to_string(res.body.size()) +
@@ -373,7 +373,7 @@ static void testHeaderNamesAndZones() {
     for (const auto& name : {string(), string(" \t"), string("X Bad"), string("X\tBad"),
              string("X:Bad"), string("X\rBad"), string("X\nBad"), string("X\x01"),
              string("X\x7f"), string("X\xc3\xa9"), string("X\0Bad", 5)}) {
-        tcx::HttpClient client;
+        tcx::curl::HttpClient client;
         client.addHeader("X-Good", "value"); // invalid later entry must still prevent all I/O
         client.addHeader(name, "secret");
         g_tlsTrace = {};
@@ -437,7 +437,7 @@ static void testHeaderNamesAndZones() {
             g_zoneTrace.omitLocation = zone.omitLocation;
             g_zoneTrace.parserDisagrees = zone.parserDisagrees;
             g_zoneTrace.normalize = normalizing;
-            tcx::HttpClient client;
+            tcx::curl::HttpClient client;
             for (auto name : tcx::curl::detail::credentialHeaders) client.addHeader(string(name), "zone-secret");
             client.addHeader("X-Neutral", "kept");
             const auto res = client.get(from);
@@ -713,7 +713,7 @@ server.serve_forever()
 )PY";
 
 static void testInvalidHeadersAtPeer(const string& base, const fs::path& uploadPath) {
-    tcx::HttpClient probe;
+    tcx::curl::HttpClient probe;
     probe.setBaseUrl(base);
     probe.setTimeout(10);
     auto count = [&] {
@@ -721,7 +721,7 @@ static void testInvalidHeadersAtPeer(const string& base, const fs::path& uploadP
         check("request-count control reaches loopback peer", response.ok());
         return response.ok() ? stoi(response.body) : -1000;
     };
-    auto failed = [](const tcx::HttpResponse& response) {
+    auto failed = [](const tcx::curl::HttpResponse& response) {
         return response.statusCode == 0 && response.body.empty() &&
             response.error.find("Invalid HTTP header") != string::npos;
     };
@@ -733,7 +733,7 @@ static void testInvalidHeadersAtPeer(const string& base, const fs::path& uploadP
             if (event.message.find("private-secret") != string::npos) leakedValue = true;
         }
     });
-    auto rejected = [&](tcx::HttpClient& client, const string& label) {
+    auto rejected = [&](tcx::curl::HttpClient& client, const string& label) {
         const int before = count();
         const auto response = client.get("/echo");
         const auto upload = client.uploadFile("/echo", uploadPath.string());
@@ -743,7 +743,7 @@ static void testInvalidHeadersAtPeer(const string& base, const fs::path& uploadP
     for (const auto& name : {string(), string(" \t"), string("X Bad"), string("X\tBad"),
              string("X:Bad"), string("X\rBad"), string("X\nBad"), string("X\x01"),
              string("X\x7f"), string("X\xc3\xa9"), string("X\0Bad", 5)}) {
-        tcx::HttpClient client;
+        tcx::curl::HttpClient client;
         client.setBaseUrl(base);
         client.setTimeout(10);
         client.addHeader("X-Good", "value");
@@ -760,7 +760,7 @@ static void testInvalidHeadersAtPeer(const string& base, const fs::path& uploadP
             const string value = (position == 0 ? string() : string("private-secret")) +
                 string(1, forbidden) + (position == 2 ? string() : string("private-secret"));
             for (bool bearer : {false, true}) {
-                tcx::HttpClient client;
+                tcx::curl::HttpClient client;
                 client.setBaseUrl(base);
                 client.setTimeout(10);
                 client.addHeader("X-Good", "value");
@@ -777,7 +777,7 @@ static void testInvalidHeadersAtPeer(const string& base, const fs::path& uploadP
             }
             // The Content-Type synthesized from the body request's argument is
             // also app input; it must not bypass configured-header validation.
-            tcx::HttpClient client;
+            tcx::curl::HttpClient client;
             client.setBaseUrl(base);
             client.setTimeout(10);
             const size_t beforeWarnings = warnings;
@@ -790,7 +790,7 @@ static void testInvalidHeadersAtPeer(const string& base, const fs::path& uploadP
         }
     }
     check("invalid-header Warning never logs app values", !leakedValue);
-    tcx::HttpClient original;
+    tcx::curl::HttpClient original;
     original.setBaseUrl(base);
     original.addHeader("X Bad", "private-secret");
     const size_t beforeCopies = warnings;
@@ -801,7 +801,7 @@ static void testInvalidHeadersAtPeer(const string& base, const fs::path& uploadP
     copy = original;
     rejected(copy, "assigned client");
     check("assignment preserves the destination Warning lifetime", warnings == beforeCopies + 2);
-    tcx::HttpClient valid;
+    tcx::curl::HttpClient valid;
     valid.setBaseUrl(base);
     valid.addHeader(" X-Value\t", "plain\tvalue");
     valid.addHeader("X-Empty", "");
@@ -902,14 +902,14 @@ static void testCaCertificate(const fs::path& dir, const string& python) {
         const string plainUrl = "http://127.0.0.1:" + readFile(portFile.string() + ".http");
         const string otherUrl = "http://127.0.0.1:" + readFile(portFile.string() + ".other");
         testInvalidHeadersAtPeer(plainUrl, uploadPath);
-        auto wholeFailure = [](const tcx::HttpResponse& value) {
+        auto wholeFailure = [](const tcx::curl::HttpResponse& value) {
             return value.statusCode == 0 && value.body.empty() && !value.error.empty();
         };
         // Request paths contain only loopback URLs without query delimiters.
         auto to = [](const string& target, int status = 302) {
             return "/to?status=" + to_string(status) + "&url=" + target;
         };
-        tcx::HttpClient redirects;
+        tcx::curl::HttpClient redirects;
         redirects.setTlsCACertificate(serverPem);
         redirects.setBaseUrl(plainUrl);
         redirects.setTimeout(10);
@@ -968,7 +968,7 @@ static void testCaCertificate(const fs::path& dir, const string& python) {
             for (size_t i = 0; i < mixed.size(); ++i)
                 mixed[i] = i % 2 ? std::tolower(mixed[i]) : std::toupper(mixed[i]);
             for (auto spelling : {mixed + " ", mixed + "\t", " " + mixed, "\t" + mixed + " \t"}) {
-                tcx::HttpClient variants;
+                tcx::curl::HttpClient variants;
                 variants.setBaseUrl(plainUrl);
                 variants.addHeader(spelling, "variant-secret");
                 for (const auto& target : {string("/echo"), otherUrl + "/echo"}) {
@@ -1149,7 +1149,7 @@ static void testCaCertificate(const fs::path& dir, const string& python) {
         http.setResponseLimit(2);
         res = http.get("/");
         check("raised response limit admits exact reply", res.ok() && res.body == "ok");
-        tcx::HttpClient independent;
+        tcx::curl::HttpClient independent;
         independent.setBaseUrl("https://127.0.0.1:" + to_string(port));
         independent.setTlsCACertificate(serverPem);
         res = independent.get("/");

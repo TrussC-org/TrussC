@@ -35,17 +35,17 @@ void snappyRoundTripTests() {
         if (status != HapResult_No_Error) continue;
         check("Snappy: HAP frame is compressed", encodedBytes < inputBytes);
 
-        HapDecoder decoder;
-        HapDecodedFrame decoded;
+        tcx::hap::Decoder decoder;
+        tcx::hap::DecodedFrame decoded;
         check("Snappy: HAP allocating decode round trip",
               decoder.decode(encoded.data(), encodedBytes, 64, 64, decoded) &&
-              decoded.format == HapFormat::DXT1 && decoded.data == texture);
+              decoded.format == tcx::hap::Format::DXT1 && decoded.data == texture);
         std::vector<uint8_t> output(texture.size());
-        HapFormat outputFormat = HapFormat::Unknown;
+        tcx::hap::Format outputFormat = tcx::hap::Format::Unknown;
         check("Snappy: HAP preallocated decode round trip",
               decoder.decodeToBuffer(encoded.data(), encodedBytes, 64, 64,
                   output.data(), output.size(), outputFormat) &&
-              outputFormat == HapFormat::DXT1 && output == texture);
+              outputFormat == tcx::hap::Format::DXT1 && output == texture);
     }
 }
 

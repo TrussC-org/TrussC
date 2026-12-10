@@ -23,7 +23,7 @@ struct ImGuiContext {};
 struct ImVec2 { float x=0,y=0; };
 struct ImGuiViewport { ImVec2 Pos; };
 struct ImGuiPlatformImeData { bool WantVisible, WantTextInput; ImVec2 InputPos; float InputLineHeight; };
-namespace tc {
+namespace trussc {
 enum class ImePresentation { System, Inline };
 struct Rect { float x,y,width,height; Rect(float a,float b,float c,float d):x(a),y(b),width(c),height(d){} };
 struct Window {
@@ -41,6 +41,7 @@ bool pixels=false;
 bool pixelPerfectMode() {return pixels;}
 }
 }
+namespace tc = trussc;
 namespace tcx::imgui::detail {
 struct ContextState {const void* owner=nullptr;};
 std::unordered_map<ImGuiContext*,ContextState> owners;

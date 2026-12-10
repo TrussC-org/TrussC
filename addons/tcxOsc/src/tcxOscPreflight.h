@@ -22,7 +22,7 @@ struct PacketPreflight {
             return false;
         }
         if (!scanLeaf(data, size)) return false;
-        if (!OscBundle::isBundle(data, size)) return true;
+        if (!Bundle::isBundle(data, size)) return true;
         struct Open { const uint8_t* data; size_t size; size_t pos; };
         std::vector<Open> stack;
         stack.push_back({data, size, 16});
@@ -41,7 +41,7 @@ struct PacketPreflight {
             const uint8_t* elementData = top.data + top.pos;
             top.pos += length;   // before a push_back below invalidates `top`
             if (!scanLeaf(elementData, length)) return false;
-            if (OscBundle::isBundle(elementData, length)) stack.push_back({elementData, length, 16});
+            if (Bundle::isBundle(elementData, length)) stack.push_back({elementData, length, 16});
         }
         return true;
     }
@@ -52,7 +52,7 @@ private:
     // The elements of a bundle are walked by scan().
     bool scanLeaf(const uint8_t* data, size_t size) {
         if (!data || size < 4) return false;
-        if (OscBundle::isBundle(data, size)) return size >= 16;
+        if (Bundle::isBundle(data, size)) return size >= 16;
         if (*data != '/') return false;
         size_t addressEnd = findNull(data, size, 0);
         if (addressEnd == size_t(-1)) return false;

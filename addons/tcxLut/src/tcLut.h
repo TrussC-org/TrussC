@@ -12,7 +12,7 @@
 // Only the 0..1 input domain and full-range LUTs are supported;
 // other declared ranges fail to load with a keyword-specific error.
 // LUT_1D_SIZE, LUT_3D_SIZE, or both (1D shaper followed by 3D).
-// CPU: lut.apply(color). GPU: LutShader::setLut(lut), then draw().
+// CPU: lut.apply(color). GPU: lut::LutShader::setLut(lut), then draw().
 //
 // Usage example:
 //   tcx::lut::Lut3D lut;
@@ -37,12 +37,12 @@
 
 namespace tcx::lut {
 
-using namespace tc;
+using namespace trussc;
 
 namespace fs = std::filesystem;
 
 // ---------------------------------------------------------------------------
-// Lut3D retains its name for compatibility; load() also accepts 1D LUTs.
+// lut::Lut3D retains its name for compatibility; load() also accepts 1D LUTs.
 // ---------------------------------------------------------------------------
 class Lut3D {
 public:
@@ -690,7 +690,7 @@ inline bool saveCube(const fs::path& path, const float* data, int size, const st
     return true;
 }
 
-// Create and allocate a Lut3D with generated data
+// Create and allocate a lut::Lut3D with generated data
 inline Lut3D createIdentity(int size = 32) {
     Lut3D lut;
     size_t count = 0;
@@ -812,13 +812,13 @@ inline Lut3D createPastel(int size = 32) {
 }
 
 // =============================================================================
-// LutShader - Shader specialized for LUT color grading
+// lut::LutShader - Shader specialized for LUT color grading
 // =============================================================================
 // Inherits from Shader and provides convenient LUT-specific functionality.
 // Built-in LUT shader is automatically available (no external shader needed).
 //
 // Usage:
-//   LutShader lutShader;
+//   lut::LutShader lutShader;
 //   lutShader.load();  // Uses built-in shader
 //   lutShader.setLut(myLut);
 //   lutShader.setTexture(videoGrabber.getTexture());
@@ -1013,29 +1013,23 @@ private:
 
 } // namespace tcx::lut
 
-// -----------------------------------------------------------------------------
-// Backward compatibility: canonical is now tcx::lut. Flat tcx:: alias kept until
-// v1.0.0. (No [[deprecated]] attribute: under the usual `using namespace tc;`
-// it would warn on idiomatic unqualified use too.)
-// -----------------------------------------------------------------------------
-namespace tcx { // deprecated: remove at v1.0.0
-    using lut::Lut3D;
-    using lut::LutShader;
-    using lut::generateIdentity;
-    using lut::generateVintage;
-    using lut::generateCinematic;
-    using lut::generateFilmNoir;
-    using lut::generateWarm;
-    using lut::generateCool;
-    using lut::generateCyberpunk;
-    using lut::generatePastel;
-    using lut::saveCube;
-    using lut::createIdentity;
-    using lut::createVintage;
-    using lut::createCinematic;
-    using lut::createFilmNoir;
-    using lut::createWarm;
-    using lut::createCool;
-    using lut::createCyberpunk;
-    using lut::createPastel;
-}
+// Compatibility names are removed in v1.0.0.
+namespace tcx { using Lut3D [[deprecated("Use tcx::lut::Lut3D. Will be removed in v1.0.0")]] = tcx::lut::Lut3D; }
+namespace tcx { using LutShader [[deprecated("Use tcx::lut::LutShader. Will be removed in v1.0.0")]] = tcx::lut::LutShader; }
+namespace tcx { [[deprecated("Use tcx::lut::generateIdentity. Will be removed in v1.0.0")]] inline void generateIdentity(float* data, int size) { return tcx::lut::generateIdentity(data, size); } }
+namespace tcx { [[deprecated("Use tcx::lut::generateVintage. Will be removed in v1.0.0")]] inline void generateVintage(float* data, int size) { return tcx::lut::generateVintage(data, size); } }
+namespace tcx { [[deprecated("Use tcx::lut::generateCinematic. Will be removed in v1.0.0")]] inline void generateCinematic(float* data, int size) { return tcx::lut::generateCinematic(data, size); } }
+namespace tcx { [[deprecated("Use tcx::lut::generateFilmNoir. Will be removed in v1.0.0")]] inline void generateFilmNoir(float* data, int size) { return tcx::lut::generateFilmNoir(data, size); } }
+namespace tcx { [[deprecated("Use tcx::lut::generateWarm. Will be removed in v1.0.0")]] inline void generateWarm(float* data, int size) { return tcx::lut::generateWarm(data, size); } }
+namespace tcx { [[deprecated("Use tcx::lut::generateCool. Will be removed in v1.0.0")]] inline void generateCool(float* data, int size) { return tcx::lut::generateCool(data, size); } }
+namespace tcx { [[deprecated("Use tcx::lut::generateCyberpunk. Will be removed in v1.0.0")]] inline void generateCyberpunk(float* data, int size) { return tcx::lut::generateCyberpunk(data, size); } }
+namespace tcx { [[deprecated("Use tcx::lut::generatePastel. Will be removed in v1.0.0")]] inline void generatePastel(float* data, int size) { return tcx::lut::generatePastel(data, size); } }
+namespace tcx { [[deprecated("Use tcx::lut::saveCube. Will be removed in v1.0.0")]] inline bool saveCube(const std::filesystem::path& path, const float* data, int size, const std::string& title = "") { return tcx::lut::saveCube(path, data, size, title); } }
+namespace tcx { [[deprecated("Use tcx::lut::createIdentity. Will be removed in v1.0.0")]] inline lut::Lut3D createIdentity(int size = 32) { return tcx::lut::createIdentity(size); } }
+namespace tcx { [[deprecated("Use tcx::lut::createVintage. Will be removed in v1.0.0")]] inline lut::Lut3D createVintage(int size = 32) { return tcx::lut::createVintage(size); } }
+namespace tcx { [[deprecated("Use tcx::lut::createCinematic. Will be removed in v1.0.0")]] inline lut::Lut3D createCinematic(int size = 32) { return tcx::lut::createCinematic(size); } }
+namespace tcx { [[deprecated("Use tcx::lut::createFilmNoir. Will be removed in v1.0.0")]] inline lut::Lut3D createFilmNoir(int size = 32) { return tcx::lut::createFilmNoir(size); } }
+namespace tcx { [[deprecated("Use tcx::lut::createWarm. Will be removed in v1.0.0")]] inline lut::Lut3D createWarm(int size = 32) { return tcx::lut::createWarm(size); } }
+namespace tcx { [[deprecated("Use tcx::lut::createCool. Will be removed in v1.0.0")]] inline lut::Lut3D createCool(int size = 32) { return tcx::lut::createCool(size); } }
+namespace tcx { [[deprecated("Use tcx::lut::createCyberpunk. Will be removed in v1.0.0")]] inline lut::Lut3D createCyberpunk(int size = 32) { return tcx::lut::createCyberpunk(size); } }
+namespace tcx { [[deprecated("Use tcx::lut::createPastel. Will be removed in v1.0.0")]] inline lut::Lut3D createPastel(int size = 32) { return tcx::lut::createPastel(size); } }

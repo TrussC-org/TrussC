@@ -18,7 +18,7 @@ using namespace std;
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 #endif
 
-void tcxLua::setTrussCGeneratedBindings(const std::shared_ptr<sol::state>& lua) {
+void tcx::lua::Bindings::setTrussCGeneratedBindings(const std::shared_ptr<sol::state>& lua) {
     lua->set_function("abs", [](float x) { return std::abs(x); });
     lua->set_function("acos", [](float x) { return std::acos(x); });
     lua->set_function("addLight", [](trussc::Light & light) { return trussc::addLight(light); });

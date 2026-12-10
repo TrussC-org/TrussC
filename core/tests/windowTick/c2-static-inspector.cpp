@@ -16,7 +16,7 @@ int main() {
         internal::AppCallbackScope owner(internal::appOwner(*w->getApp()));
         auto node = std::make_shared<Node>();
         w->getApp()->addChild(node);
-        auto& inspector = tcx::nodeinspector::NodeInspector::instance();
+        auto& inspector = tcx::nodeinspector::Inspector::instance();
         inspector.select(node.get());
         inspector.enableGizmoInput();
         MouseEventArgs e; e.pos = Vec2(20,0); e.button = MouseButton::Left;

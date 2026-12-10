@@ -151,7 +151,7 @@ Rgba pixel(const Pixels& pixels, int x, int y) {
 
 class RegressionApp : public App {
     Fbo target_;
-    tcx::imgui::ImGuiManager screenUi_, fboUi_;
+    tcx::imgui::Manager screenUi_, fboUi_;
     Texture premult_, coverage_;
     Mesh triangle_, points_, receiver_;
     Material emissive_;

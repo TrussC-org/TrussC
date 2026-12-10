@@ -1,7 +1,7 @@
 #include "tcApp.h"
 
 void tcApp::setup() {
-    lua = tcx_lua.getLuaState();
+    lua = tcx_lua.createState();
 
     std::string setupLuaSource = R"LUA(
         setWindowTitle("easyCamExample");
