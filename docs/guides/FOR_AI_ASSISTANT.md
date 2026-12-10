@@ -3502,19 +3502,19 @@ BlendDesc BlendDesc::premultipliedAdd()  // Adds RGB and alpha with One/One; lea
 BlendDesc BlendDesc::screenKeepAlpha()  // Screens RGB with OneMinusDstColor/One and preserves destination alpha.
 ```
 
-### BuildInfo — Provides build configuration timestamps.
+### BuildInfo — Provides timestamps from the latest build.
 
 ```cpp
 const char * BuildInfo::date()  // Returns the build date.
 const char * BuildInfo::dateTime()  // Returns the build date and time.
-int BuildInfo::day()  // Returns the day of the month when the build was configured.
-int BuildInfo::hour()  // Returns the hour when the build was configured.
-int BuildInfo::minute()  // Returns the minute when the build was configured.
-int BuildInfo::month()  // Returns the month when the build was configured.
-int BuildInfo::second()  // Returns the second when the build was configured.
+int BuildInfo::day()  // Returns the day of the month when the app was built.
+int BuildInfo::hour()  // Returns the hour when the app was built.
+int BuildInfo::minute()  // Returns the minute when the app was built.
+int BuildInfo::month()  // Returns the month when the app was built.
+int BuildInfo::second()  // Returns the second when the app was built.
 const char * BuildInfo::time()  // Returns the build time.
 int64_t BuildInfo::timestamp()  // Returns the build timestamp.
-int BuildInfo::year()  // Returns the year when the build was configured.
+int BuildInfo::year()  // Returns the year when the app was built.
 ```
 
 ### CameraContext — Stores the camera snapshot used to render part of a scene.
