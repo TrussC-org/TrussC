@@ -1,5 +1,5 @@
 // =============================================================================
-// roundedRectExample
+// roundedRectExample - Compare sharp, rounded, squircle, and superellipse rectangles side by side.
 // Compares four rectangle drawing methods:
 //   - drawRect: sharp corners
 //   - drawRectRounded: circular arc corners

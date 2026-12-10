@@ -1,5 +1,5 @@
 // =============================================================================
-// scrollContainerExample - ScrollContainer + LayoutMod + ScrollBar Demo
+// scrollContainerExample - Scroll vertical, horizontal, and two-axis content with ScrollContainer, LayoutMod, and ScrollBar.
 // =============================================================================
 
 #include "tcApp.h"

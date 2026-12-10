@@ -1,5 +1,5 @@
 // =============================================================================
-// lutFilterExample - LUT (Look-Up Table) color grading demo
+// lutFilterExample - Compare eight LUT color grades on live camera video in a grid or fullscreen view.
 // =============================================================================
 // Demonstrates 3D LUT color grading with 8 different color styles.
 // Uses VideoGrabber for camera input and applies LUTs via GPU shader.

@@ -1,4 +1,4 @@
-// beepSoundExample - Debug beep sound presets
+// beepSoundExample - Play beep() sound presets from the keyboard and view an adjustable volume meter.
 
 #include "tcApp.h"
 

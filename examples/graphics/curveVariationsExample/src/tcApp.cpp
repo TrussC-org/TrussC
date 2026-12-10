@@ -1,5 +1,5 @@
 // =============================================================================
-// curveVariationsExample - tcApp.cpp
+// curveVariationsExample - Compare six curve panels built with drawCurve(), drawBezier(), and Path.
 //
 // Six panels showing different ways to compose curves out of the new
 // drawCurve / drawBezier / Path primitives.

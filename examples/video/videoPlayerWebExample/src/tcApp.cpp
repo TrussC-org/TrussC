@@ -1,5 +1,5 @@
 // =============================================================================
-// videoPlayerWebExample - TrussC VideoPlayer sample for Web
+// videoPlayerWebExample - Play Big Buck Bunny from a URL with VideoPlayer and view playback progress in a web browser.
 // =============================================================================
 // Web-only VideoPlayer sample using external URL.
 // - Space: Play/Pause

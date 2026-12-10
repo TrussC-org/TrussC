@@ -1,3 +1,7 @@
+// =============================================================================
+// example-gltf - View a rotating glTF model with directional lights and environment reflections.
+// =============================================================================
+
 #include "tcApp.h"
 
 void tcApp::setup() {

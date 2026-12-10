@@ -1,3 +1,7 @@
+// =============================================================================
+// example-basic - Select circles and cubes to inspect their Node properties in an ImGui panel.
+// =============================================================================
+
 #include "tcApp.h"
 
 void tcApp::setup() {
