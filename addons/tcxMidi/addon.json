@@ -1,4 +1,5 @@
 {
+  "screenshot": "docs/preview.png",
   "name": "tcxMidi",
   "description": "MIDI input/output (libremidi backend). Event + polling APIs, virtual ports, and full channel-voice + sysex sending. Works with controllers like the Novation Launchpad.",
   "author": "tettou771",
