@@ -371,6 +371,59 @@ std::optional<std::string_view> parseProfileIltTarget(std::string_view symbol) {
     return std::nullopt;
 }
 
+std::string shortProfileName(std::string_view name) {
+    // Plain C symbols, mangled names and address/module fallbacks pass through.
+    if (name.find_first_of("(<") == std::string_view::npos &&
+        name.find("::") == std::string_view::npos && name.find("[abi:") == std::string_view::npos)
+        return std::string(name);
+    std::string clean(name);
+    for (const auto prefix : {std::string_view("std::__1::"), std::string_view("std::__cxx11::")}) {
+        for (size_t pos = 0; (pos = clean.find(prefix, pos)) != std::string::npos; pos += 5)
+            clean.replace(pos, prefix.size(), "std::");
+    }
+    for (size_t pos = 0; (pos = clean.find("[abi:", pos)) != std::string::npos;) {
+        const auto end = clean.find(']', pos + 5);
+        if (end == std::string::npos) break;
+        clean.erase(pos, end - pos + 1);
+    }
+    const std::string_view text(clean);
+    // Consume operator punctuation before treating angle brackets as templates.
+    const auto operatorEnd = [&](size_t pos) {
+        if (!text.substr(pos).starts_with("operator")) return pos;
+        size_t begin = pos + 8;
+        while (begin < text.size() && text[begin] == ' ') ++begin;
+        for (const auto token : {"<=>", "<<", "<=", "->", "<", "()"})
+            if (text.substr(begin).starts_with(token)) return begin + std::char_traits<char>::length(token);
+        return pos;
+    };
+    std::string out;
+    out.reserve(clean.size());
+    for (size_t i = 0; i < text.size();) {
+        const auto op = operatorEnd(i);
+        if (op != i) { out.append(text.substr(i, op - i)); i = op; continue; }
+        const char open = text[i];
+        if (open == '<' || open == '(') {
+            const char close = open == '<' ? '>' : ')';
+            size_t end = i + 1, depth = 1;
+            for (; end < text.size(); ++end) {
+                const auto nestedOp = operatorEnd(end);
+                if (nestedOp != end) { end = nestedOp - 1; continue; }
+                if (text[end] == open) ++depth;
+                else if (text[end] == close && --depth == 0) break;
+            }
+            if (end < text.size()) {
+                out += open;
+                if (open == '<' || end != i + 1) out += "…";
+                out += close;
+                i = end + 1;
+                continue;
+            }
+        }
+        out += text[i++];
+    }
+    return out;
+}
+
 ProfileResolvedFunction nameProfileFunction(uintptr_t lookup, const std::string& module,
     uintptr_t base, const std::string& symbol, uintptr_t symbolAddress, bool stub,
     std::span<const uintptr_t> functionStarts) {
@@ -571,6 +624,7 @@ Profile aggregateProfile(const ProfileReadSnapshot& snapshot) {
     out.functions.reserve(dense.functions.size());
     for (const auto* function : dense.functions) {
         out.functions.push_back(*function);
+        out.functions.back().shortName = shortProfileName(function->name);
         out.functions.back().self = out.functions.back().total = 0;
     }
     std::vector<uint32_t> seen(dense.functions.size());
@@ -616,9 +670,10 @@ Profile aggregateProfile(const ProfileReadSnapshot& snapshot) {
     std::sort(edges.begin(), edges.end(), [](const auto& a, const auto& b) { return a.key < b.key; });
     out.edges.reserve(edges.size());
     for (const auto& edge : edges) {
-        const auto& caller = snapshot.functions[edge.caller];
-        const auto& callee = snapshot.functions[edge.callee];
-        out.edges.push_back({caller.name, callee.name, caller.address, callee.address, edge.samples});
+        const auto& caller = out.functions[dense.indices[edge.caller]];
+        const auto& callee = out.functions[dense.indices[edge.callee]];
+        out.edges.push_back({caller.name, callee.name, caller.shortName, callee.shortName,
+            caller.address, callee.address, edge.samples});
     }
     std::stable_sort(out.functions.begin(), out.functions.end(), [](const auto& a, const auto& b) {
         return a.self != b.self ? a.self > b.self : a.total > b.total;
@@ -1918,9 +1973,9 @@ internal::ProfileResolvedFunction resolveProfileFunction(uintptr_t lookup, inter
         if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                 reinterpret_cast<LPCWSTR>(lookup), &handle)) base = reinterpret_cast<uintptr_t>(handle);
     }
-    if (!base) return {{"[unresolved]", "", 0, 0, 0}, false};
+    if (!base) return {{"[unresolved]", {}, "", 0, 0, 0}, false};
     const auto* module = windowsModule(dbg, base);
-    if (!module) return {{"[unresolved]", "", 0, 0, 0}, false};
+    if (!module) return {{"[unresolved]", {}, "", 0, 0, 0}, false};
     std::string symbol;
     uintptr_t symbolAddress = 0;
     if (module->symbols) {

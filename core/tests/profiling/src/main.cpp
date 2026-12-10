@@ -232,7 +232,7 @@ void interning() {
     expireProfileSamples(samples, stacks, 2);
     check(stacks.entries.size() == 3 && samples.front().stack == shared && shared->references == 1,
         "expiry keeps shared stack while one retained sample remains");
-    ProfileSymbols cache; cache.functions = {{"leaf", "app", 1}, {"root", "app", 2}};
+    ProfileSymbols cache; cache.functions = {{"leaf", {}, "app", 1}, {"root", {}, "app", 2}};
     const auto snapshot = countProfileSamples(samples, cache, 2, 4);
     expireProfileSamples(samples, stacks, 3);
     check(stacks.entries.size() == 2, "expiry frees shared entry when its last sample expires");
@@ -280,7 +280,7 @@ Profile referenceProfile(const std::deque<SyntheticSample>& samples, const Profi
             const auto& frame = symbols.functions[sample.frames[i]];
             auto [it, added] = functions.try_emplace(referenceFunctionKey(frame), frame);
             auto& fn = it->second;
-            if (added) fn.self = fn.total = 0;
+            if (added) { fn.self = fn.total = 0; fn.shortName = shortProfileName(fn.name); }
             if (i == 0) ++fn.self;
             if (seen.insert(referenceFunctionKey(frame)).second) ++fn.total;
             if (i + 1 < sample.frames.size()) {
@@ -288,7 +288,7 @@ Profile referenceProfile(const std::deque<SyntheticSample>& samples, const Profi
                 const EdgeKey key{referenceFunctionKey(caller), referenceFunctionKey(frame)};
                 if (seenEdges.insert(key).second) {
                     auto [edge, inserted] = edges.try_emplace(key,
-                        ProfileEdge{caller.name, frame.name, caller.address, frame.address, 0});
+                        ProfileEdge{caller.name, frame.name, shortProfileName(caller.name), shortProfileName(frame.name), caller.address, frame.address, 0});
                     ++edge->second.samples;
                 }
             }
@@ -381,7 +381,7 @@ Json referenceTree(const std::deque<SyntheticSample>& samples, const ProfileSymb
 void equivalence() {
     ProfileSymbols cache;
     for (size_t i = 0; i < 80; ++i)
-        cache.functions.push_back({"name" + std::to_string(i), "module" + std::to_string(i % 3),
+        cache.functions.push_back({"name" + std::to_string(i), {}, "module" + std::to_string(i % 3),
             0x100 + (i % 37) * 16, 999, 888}); // Aliases deliberately disagree on names.
     cache.types = {"A", "B", "A", "C"};
     std::mt19937 rng(712345);
@@ -739,7 +739,7 @@ SyntheticSample sample(double time, uint64_t id, const char* type, ProfilePhase 
     // Synthetic classes have independent names, unlike the real RTTI cache.
     if (*type) { entry.type = symbols.types.size(); symbols.types.push_back(type); }
     entry.phase = phase;
-    auto resolve = [](uintptr_t pc) { return ProfileFunction{pc == 100 ? "leaf" : "parent", "app", pc, 0, 0}; };
+    auto resolve = [](uintptr_t pc) { return ProfileFunction{pc == 100 ? "leaf" : "parent", {}, "app", pc, 0, 0}; };
     entry.frames = {symbols.function(100, false, resolve), symbols.function(200, false, resolve), symbols.function(100, false, resolve)};
     return entry;
 }
@@ -902,7 +902,7 @@ void linkRegister() {
     stack = capture(0x1300, begin);
     ProfileSymbols cache;
     SyntheticSample entry;
-    auto resolve = [](uintptr_t pc) { return ProfileFunction{"fn", "app", pc, 0, 0}; };
+    auto resolve = [](uintptr_t pc) { return ProfileFunction{"fn", {}, "app", pc, 0, 0}; };
     for (size_t i = 0; i < stack.count; ++i)
         entry.frames.push_back(cache.function(stack.addresses[i], i != 0, resolve));
     dropProfileLinkRegister(entry, stack, cache);
@@ -1148,9 +1148,9 @@ void callEdges() {
 }
 void callTrees() {
     ProfileSymbols cache;
-    cache.functions = {{"main", "app", 0x100, 0, 0}, {"a", "app", 0x200, 0, 0},
-        {"b", "app", 0x300, 0, 0}, {"b", "app", 0x400, 0, 0},
-        {"b", "app", 0x300, 0, 0}};
+    cache.functions = {{"main", {}, "app", 0x100, 0, 0}, {"a", {}, "app", 0x200, 0, 0},
+        {"b", {}, "app", 0x300, 0, 0}, {"b", {}, "app", 0x400, 0, 0},
+        {"b", {}, "app", 0x300, 0, 0}};
     auto sample = [](std::initializer_list<size_t> frames) {
         SyntheticSample s; s.time = 1; s.frames = frames; return s;
     };
@@ -1218,8 +1218,8 @@ void threadSelection() {
     const auto b = registerProfileThread(72, 1, "worker-b");
     check(a != b && a > 0 && b > a, "positive distinct monotonic thread IDs");
     check(registerProfileThread(71, 1, "worker-a-renamed") == a, "name refresh preserves identity");
-    const std::vector<ProfileFunction> functions{{"a-leaf", "synthetic", 0xa1}, {"a-root", "synthetic", 0xa2},
-        {"b-leaf", "synthetic", 0xb1}, {"b-root", "synthetic", 0xb2}};
+    const std::vector<ProfileFunction> functions{{"a-leaf", {}, "synthetic", 0xa1}, {"a-root", {}, "synthetic", 0xa2},
+        {"b-leaf", {}, "synthetic", 0xb1}, {"b-root", {}, "synthetic", 0xb2}};
     auto append = [&](uint64_t thread, double time, std::vector<size_t> frames, bool dropped = false, bool truncated = false) {
         ProfileCapturedSample sample;
         sample.time = time; sample.frames = std::move(frames); sample.dropped = dropped; sample.truncated = truncated;
@@ -1442,26 +1442,26 @@ void threadEntries() {
     };
     for (const auto* root : {"[unresolved]", "[stub] app_fn", "_start", "__libc_start_main", "__libc_start_call_main",
             "mainCRTStartup", "WinMainCRTStartup", "__scrt_common_main_seh", "invoke_main", "start"}) {
-        check(entryFor({ProfileFunction{"app_fn", "app", 1}, ProfileFunction{root, "runtime", 2}}) == "app_fn",
+        check(entryFor({ProfileFunction{"app_fn", {}, "app", 1}, ProfileFunction{root, {}, "runtime", 2}}) == "app_fn",
             "unknown, stub and platform CRT startup roots do not override app_fn");
     }
-    check(entryFor({ProfileFunction{"app_fn", "app", 1}, fallback}) == "app_fn", "app_fn wins over module-offset fallback");
-    check(entryFor({ProfileFunction{"[unresolved]", "", 0}}).empty() && entryFor({fallback}).empty(),
+    check(entryFor({ProfileFunction{"app_fn", {}, "app", 1}, fallback}) == "app_fn", "app_fn wins over module-offset fallback");
+    check(entryFor({ProfileFunction{"[unresolved]", {}, "", 0}}).empty() && entryFor({fallback}).empty(),
         "unknown-only stacks have empty entries");
     for (const auto* trampoline : {"std::__1::__thread_proxy<std::tuple<lambda>>()",
             "std::__1::__thread_proxy[abi:ne220106]<std::tuple<lambda>>()",
             "void* std::__1::__thread_proxy[abi:ne220106]<std::tuple<lambda>>(void*)",
             "std::thread::_State_impl<std::thread::_Invoker<std::tuple<lambda>>>::_M_run()",
             "std::thread::_Invoke<std::tuple<lambda>, 0>(void*)"}) {
-        check(entryFor({ProfileFunction{"lambda::operator()()", "app", 1},
-                ProfileFunction{trampoline, "runtime", 2}, ProfileFunction{"start_thread", "runtime", 3}}) == trampoline,
+        check(entryFor({ProfileFunction{"lambda::operator()()", {}, "app", 1},
+                ProfileFunction{trampoline, {}, "runtime", 2}, ProfileFunction{"start_thread", {}, "runtime", 3}}) == trampoline,
             "lambda std::thread entry retains the outermost callable-carrying trampoline");
     }
-    check(entryFor({ProfileFunction{"_pthread_wqthread", "runtime", 1},
-            ProfileFunction{"start_wqthread", "runtime", 2}}).empty(), "GCD-only worker stack has no entry");
-    check(entryFor({ProfileFunction{"clone(void*)", "app", 1}}) == "clone(void*)",
+    check(entryFor({ProfileFunction{"_pthread_wqthread", {}, "runtime", 1},
+            ProfileFunction{"start_wqthread", {}, "runtime", 2}}).empty(), "GCD-only worker stack has no entry");
+    check(entryFor({ProfileFunction{"clone(void*)", {}, "app", 1}}) == "clone(void*)",
         "application overload named like a C runtime frame stays an entry");
-    check(entryFor({ProfileFunction{"my_start_thread_app", "app", 1}}) == "my_start_thread_app",
+    check(entryFor({ProfileFunction{"my_start_thread_app", {}, "app", 1}}) == "my_start_thread_app",
         "application symbols merely containing runtime words remain eligible");
 }
 
@@ -1635,7 +1635,7 @@ void mcpTool() {
 void cachingAndOrder() {
     ProfileSymbols cache;
     int resolutions = 0, demangles = 0;
-    auto resolve = [&](uintptr_t lookup) { ++resolutions; return ProfileFunction{"fn", "app", lookup, 0, 0}; };
+    auto resolve = [&](uintptr_t lookup) { ++resolutions; return ProfileFunction{"fn", {}, "app", lookup, 0, 0}; };
     const auto first = cache.function(100, false, resolve);
     check(cache.function(100, false, resolve) == first && resolutions == 1,
           "repeated lookup PCs resolve only once");
@@ -1658,8 +1658,8 @@ void cachingAndOrder() {
     // Reverse address/ID/name order relative to sample frequency. Function
     // 300 ties 200 on self=0 but wins total=3 vs 1.
     const size_t extra = symbols.functions.size();
-    symbols.functions.push_back({"third", "app", 300, 0, 0});
-    symbols.functions.push_back({"busy", "app", 400, 0, 0});
+    symbols.functions.push_back({"third", {}, "app", 300, 0, 0});
+    symbols.functions.push_back({"busy", {}, "app", 400, 0, 0});
     a.frames.push_back(extra); b.frames = {extra + 1, extra, a.frames[0]}; c.frames = b.frames;
     const auto out = readSyntheticProfile({a, b, c}, symbols, 0, 4);
     check(out.functions.size() == 4 && out.functions[0].address == 400 && out.functions[1].address == 100 &&
@@ -1958,6 +1958,42 @@ void swapchainBeginCapture() {
     clearProfileIdle();
     shutdownRuntime(); endFrameworkLifetime();
 }
+void shortNames() {
+    const std::pair<std::string_view, std::string_view> cases[] = {
+        {"plain_symbol", "plain_symbol"}, {"_ZN3foo3barEv", "_ZN3foo3barEv"},
+        {"0x1234", "0x1234"}, {"libfoo+0x123", "libfoo+0x123"},
+        {"foo()", "foo()"}, {"foo(int, void (*)(int)) const", "foo(…) const"},
+        {"std::__1::vector<std::__cxx11::basic_string<char>>::at(unsigned long)", "std::vector<…>::at(…)"},
+        {"foo[abi:ne180100][abi:v160006](int)", "foo(…)"},
+        {"A<B<C<D>>, E<F>>::f<G<H>>(int)", "A<…>::f<…>(…)"},
+        {"A<>::f()", "A<…>::f()"},
+        {"A::operator<(A const&) const", "A::operator<(…) const"},
+        {"A::operator<<(int)", "A::operator<<(…)"},
+        {"A::operator<=(A const&)", "A::operator<=(…)"},
+        {"A::operator->()", "A::operator->()"},
+        {"A::operator<=>(A const&) const", "A::operator<=>(…) const"},
+        {"A::operator()<std::vector<int>>(int)", "A::operator()<…>(…)"},
+        {"foo()::{lambda(int, int)#1}::operator()(int) const", "foo()::{lambda(…)#1}::operator()(…) const"},
+        {"foo()::{lambda()#2}::operator()() const", "foo()::{lambda()#2}::operator()() const"},
+        {"public: class std::__1::vector<struct Thing> __cdecl Foo::bar(class X<int>, struct Y)",
+         "public: class std::vector<…> __cdecl Foo::bar(…)"},
+        {"std::__1::__hash_iterator<std::__1::__hash_node<std::__1::__hash_value_type<std::__1::basic_string<char>, int>, void*>*> std::__1::__hash_table<...>::find<std::__1::basic_string<char>>(std::__1::basic_string<char> const&)",
+         "std::__hash_iterator<…> std::__hash_table<…>::find<…>(…)"},
+    };
+    for (const auto& [name, expected] : cases)
+        check(shortProfileName(name) == expected, (std::string("short name: ") + std::string(name)).c_str());
+    ProfileSymbols symbols;
+    symbols.functions = {{"root<int>()", {}, "app", 1}, {"leaf(double)", {}, "app", 2}};
+    ProfileStacks stacks;
+    std::deque<ProfileSample> samples;
+    ProfileCapturedSample sample; sample.time = 1; sample.frames = {1, 0};
+    storeProfileSample(samples, stacks, std::move(sample));
+    const auto profile = aggregateProfile(samples, symbols, 0, 2);
+    const auto wire = profileToJson(profile, true, 100);
+    check(wire["functions"][0]["shortName"] == "leaf(…)", "function shortName reaches MCP JSON");
+    check(wire["edges"][0]["callerShort"] == "root<…>()" &&
+          wire["edges"][0]["calleeShort"] == "leaf(…)", "edge short names reach MCP JSON");
+}
 void frameCounts() {
     auto* previous = currentWindowCtx();
     auto& ctx = nonWindowContext();
@@ -2245,7 +2281,7 @@ void elfPlt() {
         const auto image = parseProfileElf(bytes, 0x1000);
         if (auto stub = nameProfileElfStub(image, pc, "/tmp/app", 0x1000)) return *stub;
         const auto* symbol = findProfileElfSymbol(image, pc);
-        return symbol ? ProfileFunction{symbol->name, "/tmp/app", symbol->start, 0, 0} : ProfileFunction{};
+        return symbol ? ProfileFunction{symbol->name, {}, "/tmp/app", symbol->start, 0, 0} : ProfileFunction{};
     };
     const auto entry = resolve(0x1200 + pltHeader + 7);
     check(entry.name == "[stub] getpid" && entry.address == 0x1200 + pltHeader &&
@@ -2410,14 +2446,14 @@ void linuxMappingsAndStorage() {
     exact();
     for (uintptr_t i = 1; i <= 80; ++i) {
         symbols.function(i, false, [=](uintptr_t pc) {
-            return ProfileFunction{std::string(i % 2 ? 90 : 4, 'n'), std::string(100, 'm'), pc};
+            return ProfileFunction{std::string(i % 2 ? 90 : 4, 'n'), {}, std::string(100, 'm'), pc};
         });
         exact(); // Includes vector growth, SSO, entry strings and map rehashes.
     }
     symbols.type(&typeid(int), [](const char*) { return std::string(200, 't'); }); exact();
     symbols.type(&typeid(double), [](const char*) { return std::string("short"); }); exact();
     symbols.type(&typeid(int), [](const char*) { return std::string("unused"); }); exact();
-    symbols.function(1, false, [](uintptr_t pc) { return ProfileFunction{"unused", "app", pc}; }); exact();
+    symbols.function(1, false, [](uintptr_t pc) { return ProfileFunction{"unused", {}, "app", pc}; }); exact();
     const auto image = [] {
         ProfileElfImage result;
         result.symbols.reserve(20);
@@ -2436,12 +2472,12 @@ void linuxMappingsAndStorage() {
     exact();
     check(!symbols.refreshImages(), "unchanged image epoch retains caches"); exact();
     symbols.addElfImage(1, image()); exact();
-    symbols.function(1, false, [](uintptr_t pc) { return ProfileFunction{"replacement", "app", pc}; }); exact();
+    symbols.function(1, false, [](uintptr_t pc) { return ProfileFunction{"replacement", {}, "app", pc}; }); exact();
     symbols.type(&typeid(int), [](const char*) { return std::string(250, 'r'); }); exact();
     profileImagesChanged(); symbols.refreshImages(); exact();
     symbols = {}; exact(); // Same reset operation as the shared profile store.
     symbols.addElfImage(3, image()); exact();
-    symbols.function(1, false, [](uintptr_t pc) { return ProfileFunction{std::string(90, 'n'), "app", pc}; }); exact();
+    symbols.function(1, false, [](uintptr_t pc) { return ProfileFunction{std::string(90, 'n'), {}, "app", pc}; }); exact();
 }
 
 void elfSymbols() {
@@ -2494,7 +2530,7 @@ void elfSymbols() {
     auto rejected = [&] {
         const auto parsed = parseProfileElf(bytes, 0x1000);
         const auto* match = findProfileElfSymbol(parsed, 0x1101);
-        const auto fallback = match ? ProfileFunction{match->name, "app", match->start, 0, 0} :
+        const auto fallback = match ? ProfileFunction{match->name, {}, "app", match->start, 0, 0} :
             nameProfileFunction(0x1101, "app", 0x1000, "dynamic", 0x1100, false);
         return parsed.symbols.empty() && fallback.name == "dynamic" && fallback.address == 0x1100;
     };
@@ -2594,14 +2630,14 @@ void elfReloadSymbols() {
     for (int variant = 0; variant < 3; ++variant) {
         ProfileSymbols rows;
         rows.refreshImages();
-        const auto root = rows.function(200, false, [](uintptr_t) { return ProfileFunction{"hostRoot", "app", 200}; });
-        const auto before = rows.function(100, false, [](uintptr_t) { return ProfileFunction{"busy", "app", 100}; });
+        const auto root = rows.function(200, false, [](uintptr_t) { return ProfileFunction{"hostRoot", {}, "app", 200}; });
+        const auto before = rows.function(100, false, [](uintptr_t) { return ProfileFunction{"busy", {}, "app", 100}; });
         profileImagesChanged();
         rows.refreshImages();
         const auto after = rows.function(100, false, [&](uintptr_t) {
-            return ProfileFunction{variant == 1 ? "renamed" : "busy", variant == 2 ? "guest-2" : "app", 100};
+            return ProfileFunction{variant == 1 ? "renamed" : "busy", {}, variant == 2 ? "guest-2" : "app", 100};
         });
-        const auto rootAfter = rows.function(200, false, [](uintptr_t) { return ProfileFunction{"hostRoot", "app", 200}; });
+        const auto rootAfter = rows.function(200, false, [](uintptr_t) { return ProfileFunction{"hostRoot", {}, "app", 200}; });
         std::deque<SyntheticSample> samples;
         for (int i = 0; i < 5; ++i) {
             SyntheticSample sample; sample.time = 1;
@@ -2630,13 +2666,13 @@ void elfReloadSymbols() {
     // Deterministic same-address rows also cover loaders that choose a new base.
     ProfileSymbols same;
     same.refreshImages();
-    const auto oldIndex = same.function(100, false, [](uintptr_t) { return ProfileFunction{"oldGuest", "guest", 100, 0, 0}; });
+    const auto oldIndex = same.function(100, false, [](uintptr_t) { return ProfileFunction{"oldGuest", {}, "guest", 100, 0, 0}; });
     SyntheticStore store({});
     ProfileCapturedSample oldSample; oldSample.time = 1; oldSample.frames = {oldIndex};
     storeProfileSample(store.samples, store.stacks, std::move(oldSample));
     profileImagesChanged();
     check(same.refreshImages(), "inactive profiler accepts reload notification");
-    const auto newIndex = same.function(100, false, [](uintptr_t) { return ProfileFunction{"newGuest", "guest", 100, 0, 0}; });
+    const auto newIndex = same.function(100, false, [](uintptr_t) { return ProfileFunction{"newGuest", {}, "guest", 100, 0, 0}; });
     ProfileCapturedSample newSample; newSample.time = 2; newSample.frames = {newIndex};
     storeProfileSample(store.samples, store.stacks, std::move(newSample));
     const auto snapshot = countProfileSamples(store.samples, same, 0, 3);
@@ -4040,6 +4076,7 @@ TC_CORE_TEST_MAIN() {
     aggregation();
 #if TC_TEST_LINUX_PROFILER || TC_TEST_MACH_PROFILER || TC_TEST_WIN_PROFILER
     eventCapture();
+    shortNames();
     frameCounts();
     headlessIdleCapture();
     swapchainBeginCapture();

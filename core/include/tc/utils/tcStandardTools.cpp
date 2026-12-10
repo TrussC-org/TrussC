@@ -72,7 +72,7 @@ Json internal::profileToJson(const Profile& p, bool supported, int top) {
     for (const auto& f : p.functions) {
         if (functions.size() == static_cast<size_t>(top)) break;
         std::ostringstream address; address << "0x" << std::hex << f.address;
-        functions.push_back({{"name", f.name}, {"module", f.module}, {"address", address.str()},
+        functions.push_back({{"name", f.name}, {"shortName", f.shortName}, {"module", f.module}, {"address", address.str()},
             {"self", f.self}, {"total", f.total}});
     }
     for (const auto& e : p.edges) {
@@ -80,7 +80,7 @@ Json internal::profileToJson(const Profile& p, bool supported, int top) {
         std::ostringstream callerAddress, calleeAddress;
         callerAddress << "0x" << std::hex << e.callerAddress;
         calleeAddress << "0x" << std::hex << e.calleeAddress;
-        edges.push_back({{"caller", e.caller}, {"callerAddress", callerAddress.str()},
+        edges.push_back({{"caller", e.caller}, {"callerShort", e.callerShort}, {"calleeShort", e.calleeShort}, {"callerAddress", callerAddress.str()},
             {"callee", e.callee}, {"calleeAddress", calleeAddress.str()}, {"samples", e.samples}});
     }
     for (const auto& n : p.nodes) {

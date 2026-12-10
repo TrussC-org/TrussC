@@ -3003,8 +3003,10 @@ struct Cover_ProfileEdge : af::Scope<ProfileEdge> {
     static void run() {
         (void)af::val<ProfileEdge>().callee;
         (void)af::val<ProfileEdge>().calleeAddress;
+        (void)af::val<ProfileEdge>().calleeShort;
         (void)af::val<ProfileEdge>().caller;
         (void)af::val<ProfileEdge>().callerAddress;
+        (void)af::val<ProfileEdge>().callerShort;
         (void)af::val<ProfileEdge>().samples;
     }
 };
@@ -3016,6 +3018,7 @@ struct Cover_ProfileFunction : af::Scope<ProfileFunction> {
         (void)af::val<ProfileFunction>().module;
         (void)af::val<ProfileFunction>().name;
         (void)af::val<ProfileFunction>().self;
+        (void)af::val<ProfileFunction>().shortName;
         (void)af::val<ProfileFunction>().total;
     }
 };

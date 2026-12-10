@@ -11,12 +11,13 @@ namespace trussc {
 enum class TC_LUA_SKIP ProfilePhase : uint8_t { Setup, Prelude, Event, Update, Draw, Submit, Present, Idle, Cleanup, Count }; // Count is not serialized.
 
 struct TC_LUA_SKIP ProfileFunction {
-    std::string name, module;
+    std::string name, shortName, module;
     uintptr_t address = 0;
     uint64_t self = 0, total = 0;
 };
 struct TC_LUA_SKIP ProfileEdge {
     std::string caller, callee;
+    std::string callerShort, calleeShort;
     uintptr_t callerAddress = 0, calleeAddress = 0;
     uint64_t samples = 0;
 };

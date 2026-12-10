@@ -19,6 +19,8 @@
 
 namespace trussc::internal {
 
+std::string shortProfileName(std::string_view name);
+
 void recordProfileFrame(std::chrono::steady_clock::time_point start = {});
 
 // SplitMix64 state belongs only to the sampler thread. Returns seconds in

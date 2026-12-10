@@ -78410,3 +78410,21 @@ category = "utility"
 description.en = "App frame starts in the request window, including trailing sub-windows; identical for every selected thread. Milliseconds per frame = seconds * 1000 / frames when frames > 0."
 description.ja = "末尾の部分期間も含むリクエスト期間内に開始したアプリフレーム数です。選択スレッドによらず同じです。frames > 0 の場合、1 フレームのミリ秒数は seconds * 1000 / frames です。"
 description.ko = "후행 부분 구간을 포함한 요청 구간 내 앱 프레임 시작 수입니다. 선택한 스레드와 무관합니다. frames > 0이면 프레임당 밀리초는 seconds * 1000 / frames입니다."
+
+["ProfileFunction::shortName"]
+category = "utility"
+description.en = "Display name with standard-library inline namespaces and ABI tags removed, templates shortened to <…> and nonempty parameter lists to (…). Plain symbols and addresses are unchanged."
+description.ja = "標準ライブラリのインライン名前空間と ABI タグを除去し、テンプレートを <…>、空でない引数リストを (…) に短縮した表示名です。通常のシンボルとアドレスは変更しません。"
+description.ko = "표준 라이브러리 인라인 네임스페이스와 ABI 태그를 제거하고 템플릿을 <…>, 비어 있지 않은 매개변수를 (…)로 줄인 표시 이름입니다. 일반 심볼과 주소는 그대로 유지합니다."
+
+["ProfileEdge::callerShort"]
+category = "utility"
+description.en = "Short display name of the caller, using ProfileFunction::shortName rules."
+description.ja = "ProfileFunction::shortName と同じ規則による呼び出し元の短縮表示名です。"
+description.ko = "ProfileFunction::shortName 규칙을 적용한 호출자의 짧은 표시 이름입니다."
+
+["ProfileEdge::calleeShort"]
+category = "utility"
+description.en = "Short display name of the callee, using ProfileFunction::shortName rules."
+description.ja = "ProfileFunction::shortName と同じ規則による呼び出し先の短縮表示名です。"
+description.ko = "ProfileFunction::shortName 규칙을 적용한 피호출자의 짧은 표시 이름입니다."

@@ -63,7 +63,7 @@ bool callable(const std::string& name) {
 #if TC_PROFILER
 void profileSerialization() {
     tc::internal::ProfileSymbols symbols;
-    symbols.functions = {{"b", "app", 0x30}, {"a", "app", 0x2a}, {"main", "app", 0x10}};
+    symbols.functions = {{"b", {}, "app", 0x30}, {"a", {}, "app", 0x2a}, {"main", {}, "app", 0x10}};
     tc::internal::ProfileCapturedSample chain, recursion;
     symbols.types = {"PhaseProbe"};
     chain.scoped = true; chain.type = 0; chain.id = 123;
@@ -78,9 +78,9 @@ void profileSerialization() {
     // The tool uses this exact serializer after platform/action validation.
     const auto all = tc::internal::profileToJson(profile, true, 20);
     const json expected = json::array({
-        {{"caller", "a"}, {"callerAddress", "0x2a"}, {"callee", "b"}, {"calleeAddress", "0x30"}, {"samples", 2}},
-        {{"caller", "main"}, {"callerAddress", "0x10"}, {"callee", "a"}, {"calleeAddress", "0x2a"}, {"samples", 2}},
-        {{"caller", "a"}, {"callerAddress", "0x2a"}, {"callee", "a"}, {"calleeAddress", "0x2a"}, {"samples", 1}}});
+        {{"caller", "a"}, {"callerShort", "a"}, {"callerAddress", "0x2a"}, {"callee", "b"}, {"calleeShort", "b"}, {"calleeAddress", "0x30"}, {"samples", 2}},
+        {{"caller", "main"}, {"callerShort", "main"}, {"callerAddress", "0x10"}, {"callee", "a"}, {"calleeShort", "a"}, {"calleeAddress", "0x2a"}, {"samples", 2}},
+        {{"caller", "a"}, {"callerShort", "a"}, {"callerAddress", "0x2a"}, {"callee", "a"}, {"calleeShort", "a"}, {"calleeAddress", "0x2a"}, {"samples", 1}}});
     check("profile edges have names, hex addresses, sample counts and sorted order", all["edges"] == expected);
     check("profile unattributed agrees with C++ snapshot", profile.unattributed == 1 && all["unattributed"] == profile.unattributed);
     const size_t phaseCount = static_cast<size_t>(ProfilePhase::Count);
@@ -119,8 +119,8 @@ void profileThreadSelection() {
     const std::string odd = std::string("odd\"\n\t\x01") + char(0xff);
     const auto worker = registerProfileThread(811, 1, odd);
     const auto other = registerProfileThread(812, 1, "other");
-    const std::vector<ProfileFunction> functions{{"worker-leaf", "test", 0x101}, {"worker-root", "test", 0x102},
-        {"other-leaf", "test", 0x201}};
+    const std::vector<ProfileFunction> functions{{"worker-leaf", {}, "test", 0x101}, {"worker-root", {}, "test", 0x102},
+        {"other-leaf", {}, "test", 0x201}};
     ProfileCapturedSample sample;
     sample.time = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
     sample.frames = {0, 1}; sample.scoped = true; sample.type = 0; sample.id = 4; sample.phase = ProfilePhase::Draw;
@@ -209,7 +209,7 @@ void profileToolStages() {
     ProfileStacks stacks;
     std::deque<ProfileSample> samples;
     auto populate = [&] {
-        symbols.functions = {{"b", "app", 0x30}, {"a", "app", 0x2a}, {"main", "app", 0x10}};
+        symbols.functions = {{"b", {}, "app", 0x30}, {"a", {}, "app", 0x2a}, {"main", {}, "app", 0x10}};
         for (auto frames : {std::vector<size_t>{0, 1, 2}, {0, 1, 2}, {1, 1, 1}}) {
             ProfileCapturedSample sample; sample.frames = std::move(frames);
             storeProfileSample(samples, stacks, std::move(sample));
@@ -537,7 +537,7 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     check("initial grant is Public", mcp::getToolLevel() == mcp::ToolLevel::Public);
     mcp::addInstructions("");
     // First use may be from a hot reload guest; core tools must remain host-owned.
-    int owner;
+    int owner = 0;
     mcp::internal::setRegistrationOwner(&owner);
     mcp::addInstructions("Early app section.");
     const auto initial = request("initialize")["result"];
