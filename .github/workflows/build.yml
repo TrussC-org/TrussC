@@ -1340,9 +1340,18 @@ jobs:
     runs-on: ubuntu-latest
     needs: [changes, build, addon-tests, build-android, build-web, build-ios, reference-check, header-state-check, render-regression]
     if: always()
+    # Reads this run's jobs and their annotations (macOS runner shortage below).
+    permissions:
+      actions: read
+      checks: read
+      contents: read
     steps:
       - name: Verify job results
         env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
           DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
           R_CHANGES: ${{ needs.changes.result }}
           R_BUILD: ${{ needs.build.result }}
@@ -1356,6 +1365,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
         run: |
           ok=1
+          retry=0  # failed or cancelled results; may be only macOS jobs that never got a runner
           check() { # name result skippable
             echo "$1: $2"
             case "$2" in
@@ -1365,6 +1375,7 @@ jobs:
                        else
                          echo "  -> unexpected skip"; ok=0
                        fi ;;
+              failure|cancelled) retry=1 ;;
               *) ok=0 ;;
             esac
           }
@@ -1380,6 +1391,26 @@ jobs:
             echo "render-regression: skipped outside PR/merge queue (OK)"
           else
             check "render-regression" "$R_RENDER" skippable
+          fi
+          # GitHub's macOS arm64 runner shortage (owner 2026-12-10): a macOS job that
+          # GitHub cancelled because no runner picked it up does not block the merge.
+          # A macOS job that ran and failed still does. Remove once capacity recovers.
+          if [ "$ok" = "1" ] && [ "$retry" = "1" ]; then
+            jobs=$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs" \
+              --jq '.jobs[] | select(.name != "ci-ok" and .conclusion != "success" and .conclusion != "skipped")
+                    | "\(.id)\t\(.conclusion)\t\(.labels | map(select(startswith("macos"))) | length)\t\(.name)"')
+            [ -n "$jobs" ] || ok=0
+            while IFS=$'\t' read -r id conclusion mac name; do
+              [ -n "$id" ] || continue
+              if [ "$conclusion" = cancelled ] && [ "$mac" -gt 0 ] &&
+                 gh api "repos/$REPO/check-runs/$id/annotations" --jq '.[].message' | grep -q "not acquired by Runner"; then
+                echo "  $name: no macOS runner was available (not blocking)"
+              else
+                echo "  $name: $conclusion"; ok=0
+              fi
+            done <<<"$jobs"
+          elif [ "$retry" = "1" ]; then
+            ok=0
           fi
           [ "$ok" = "1" ] || { echo "ci-ok: FAILING"; exit 1; }
           echo "ci-ok: all good"
