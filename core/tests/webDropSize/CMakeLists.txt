@@ -3,7 +3,7 @@ project(webDropSize CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-set(app_header ${CMAKE_CURRENT_SOURCE_DIR}/../../include/sokol/sokol_app_tc.h)
+set(app_header ${CMAKE_CURRENT_SOURCE_DIR}/../../include/tc/app/backend/tc_app.h)
 add_executable(webDropSize main.cpp)
 if(MSVC)
     # Sources and core headers are UTF-8, including on CP932 hosts (#793).

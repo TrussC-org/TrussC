@@ -4,13 +4,13 @@ from pathlib import Path
 import os, subprocess, tempfile
 from test_web_window_controls import body
 ROOT=Path(__file__).resolve().parents[3]
-source=(ROOT/'core/include/sokol/sokol_app_tc.h').read_text(encoding='utf-8')
+source=(ROOT/'core/include/tc/app/backend/tc_app.h').read_text(encoding='utf-8')
 global_source=(ROOT/'core/include/tc/app/tcGlobal.cpp').read_text(encoding='utf-8')
 runtime_source=(ROOT/'core/include/tc/app/tcWindowRuntime.cpp').read_text(encoding='utf-8')
 bridge=(ROOT/'core/platform/tcNativeWindowEvent.h').read_text(encoding='utf-8')
-shared=(ROOT/'core/include/sokol/util/sokol_window_event.h').read_text(encoding='utf-8').replace('#pragma once','')
+shared=(ROOT/'core/include/tc/app/backend/tc_app_window_event.h').read_text(encoding='utf-8').replace('#pragma once','')
 code=r'''
-#include "sokol_app_tc.h"
+#include "tc_app.h"
 #include <cstdio>
 #include <stdexcept>
 #include <limits>
@@ -272,7 +272,7 @@ results=[]
 with tempfile.TemporaryDirectory(prefix='tc-event-gates-') as folder:
     for name,text in variants:
         cpp=Path(folder)/'probe.cpp';binary=Path(folder)/'probe';cpp.write_text(text,encoding='utf-8')
-        subprocess.run([os.environ.get('CXX','c++'),'-std=c++20','-I'+str(ROOT/'core/include/sokol'),str(cpp),'-o',str(binary)],check=True)
+        subprocess.run([os.environ.get('CXX','c++'),'-std=c++20','-I'+str(ROOT/'core/include/sokol'), '-I'+str(ROOT/'core/include/tc/app/backend'),str(cpp),'-o',str(binary)],check=True)
         r=subprocess.run([str(binary)],capture_output=True,text=True,encoding="utf-8",timeout=15);print(name,r.stdout,flush=True)
         failed=r.stdout.count('event-gates: FAIL:');valid=(r.returncode==0 and not failed) if name=='baseline' else (r.returncode==1 and failed>0)
         results.append(dict(name=name,returncode=r.returncode,failed_assertions=failed,valid=valid))

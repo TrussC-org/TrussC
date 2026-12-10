@@ -8,14 +8,14 @@ python3 - "$root" "$scratch" <<'PY'
 from pathlib import Path
 import os, re, subprocess, sys
 root, scratch = map(Path, sys.argv[1:])
-include = Path(os.environ.get('TC_X11_TEST_INCLUDE', root/'core/include/sokol'))
-header = (include/'sokol_app_tc.h').read_text(encoding='utf-8')
+include = Path(os.environ.get('TC_X11_TEST_INCLUDE', root/'core/include/tc/app/backend'))
+header = (include/'tc_app.h').read_text(encoding='utf-8')
 # The event field contract applies to every window, including EGL first scroll.
 comments_ok = all('always valid' not in re.search(r'float mouse_' + axis + r';[^\n]*', header)[0]
                   for axis in ('dx', 'dy'))
 print('native-contracts: mouse delta comments avoid universal validity: ' + ('PASS' if comments_ok else 'FAIL'), flush=True)
 header = header[header.index('/*== Linux (X11 + GLX or EGL)'):]
-header = header[header.index('#include "util/sokol_window_native.h"'):]
+header = header[header.index('#include "tc_app_window_native.h"'):]
 header = header[:header.index('#elif defined(__ANDROID__)')]
 def body(marker):
     start = header.index(marker)
@@ -26,8 +26,8 @@ def body(marker):
         end += 1
     return header[start:end]
 code = r'''
-#include "sokol_app_tc.h"
-#include "util/sokol_window_native.h"
+#include "tc_app.h"
+#include "tc_app_window_native.h"
 #include <GL/glx.h>
 #include <EGL/egl.h>
 #include <cmath>

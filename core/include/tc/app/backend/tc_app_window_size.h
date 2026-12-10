@@ -1,6 +1,6 @@
 // Internal C/C++ size conversion shared by native creation and Window sizing.
-#ifndef SOKOL_WINDOW_SIZE_INCLUDED
-#define SOKOL_WINDOW_SIZE_INCLUDED
+#ifndef TC_APP_WINDOW_SIZE_INCLUDED
+#define TC_APP_WINDOW_SIZE_INCLUDED
 #include <float.h>
 #include <limits.h>
 #include <stdbool.h>

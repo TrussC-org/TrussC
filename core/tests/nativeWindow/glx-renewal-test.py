@@ -3,8 +3,8 @@
 from pathlib import Path
 import os, subprocess, tempfile
 root = Path(__file__).resolve().parents[3]
-include = Path(os.environ.get('TC_X11_TEST_INCLUDE', root/'core/include/sokol'))
-header = (include/'sokol_app_tc.h').read_text(encoding='utf-8')
+include = Path(os.environ.get('TC_X11_TEST_INCLUDE', root/'core/include/tc/app/backend'))
+header = (include/'tc_app.h').read_text(encoding='utf-8')
 def body(marker):
     start = header.index(marker); opening = header.index('{', start)
     end, depth = opening + 1, 1
