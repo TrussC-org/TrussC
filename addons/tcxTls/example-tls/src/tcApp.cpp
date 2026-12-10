@@ -42,7 +42,8 @@ void tcApp::setup() {
         string line;
         while (getline(iss, line)) {
             if (line.length() > 80) {
-                line = line.substr(0, 77) + "...";
+                line.resize(77);
+                line += "...";
             }
             addReceived(line);
         }
