@@ -1016,6 +1016,32 @@ This is useful for:
 - Adding project-specific compile definitions
 - Any CMake configuration that only applies to this project
 
+### App precompiled headers
+
+App targets precompile `<TrussC.h>` for C++ sources by default, including addon sources compiled into the target and the hot reload guest. C sources and the generated icon translation unit do not use this PCH. If a `.cpp` that does not include `TrussC.h` collides with TrussC names, or the project bundles its own stb implementation, disable PCH for both app and guest in `local.cmake` (there is no tcApp API for this build setting):
+
+```cmake
+# local.cmake
+set(TRUSSC_APP_PCH OFF)
+```
+
+ccache does not cache PCH compiles, so with a PCH a cached clean rebuild compiles everything again. App PCH is therefore turned off automatically when the build goes through ccache or sccache, and configure prints `App PCH off: ccache is in use`. This is recognized when:
+- `CMAKE_CXX_COMPILER_LAUNCHER` is `ccache` or `sccache` with the Makefile or Ninja generators;
+- the compiler is a ccache symlink, such as `/usr/lib/ccache/g++`.
+
+A custom wrapper script, `CCACHE_*` environment variables, and the Xcode and Visual Studio generators are not recognized. Set `TRUSSC_APP_PCH` in `local.cmake` to decide yourself; it overrides the automatic choice:
+
+```cmake
+# local.cmake
+set(TRUSSC_APP_PCH ON)
+```
+
+For a source that defines a macro before `<TrussC.h>` or must not see `TrussC.h` at all, exclude just that source in `local.cmake`:
+
+```cmake
+set_source_files_properties(src/raw.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+```
+
 ### Example
 
 ```cmake

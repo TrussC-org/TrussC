@@ -1275,10 +1275,11 @@ jobs:
         if: always()
         run: python3 .github/scripts/tests/test_apt_dependencies.py -v
 
-      - name: shader target regression checks
+      - name: shader and app target regression checks
         if: always()
         run: |
           python3 .github/scripts/tests/test_shader_targets.py -v
+          python3 .github/scripts/tests/test_app_pch.py -v
           python3 .github/scripts/tests/test_hot_reload_paths.py -v
           python3 .github/scripts/tests/test_hot_reload_watcher.py -v
           python3 .github/scripts/tests/test_shared_build_regen.py -v
