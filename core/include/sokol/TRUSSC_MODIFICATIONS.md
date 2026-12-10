@@ -934,9 +934,9 @@ remove each retired declaration and every reachable definition together.
 
 ## sokol_gfx.h
 
-Patched upstream 55481695 copy; use the three-way process below. Its example
-include spells `sokol_app_tc.h` (graduation P6 `7a1347e2`), covered by the fork
-identity entry; this integration comment introduces no rendering behavior.
+Patched upstream 55481695 copy; use the three-way process below. The usage
+comment's example include is back to upstream's `sokol_app.h` (owner 12/10, when the
+app layer moved to `tc/app/backend/tc_app.h`), so it is no longer a carried change.
 
 ### Upstream update 55481695 (2026-12-10)
 
@@ -948,7 +948,7 @@ Vulkan host helper, are unchanged.
 
 | Carried modification | Merge status |
 |---|---|
-| Fork include spelling (`sokol_app_tc.h`) | Clean. |
+| Fork include spelling (`sokol_app_tc.h`) | Clean. Dropped later on 12/10: the comment is back to upstream. |
 | Whole-attachment resolve/scissor #861/#870 | Clean; upstream-equivalent scissor fix stays upstream; shared local helper retained. |
 | iOS BC textures #645 | Manual: keep new DEPTH16/DEPTH32F mappings and capability setup beside the existing BC availability guards. |
 | Metal continuation store actions #191/#713 | Clean. |
