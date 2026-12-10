@@ -157,7 +157,7 @@ View bestSuggestion(View name, const Candidates& candidates) {
 #endif
 } // namespace
 
-std::vector<LuaLintIssue> tcxLuaLintUndefinedGlobals(
+std::vector<tcx::lua::LintIssue> tcx::lua::lintUndefinedGlobals(
     lua_State* lua, const std::vector<std::pair<std::string, std::string>>& files) {
     const int originalTop = lua_gettop(lua);
     try {
@@ -173,7 +173,7 @@ std::vector<LuaLintIssue> tcxLuaLintUndefinedGlobals(
         // set has a throwing move constructor (as on MSVC).
         std::list<FileScan> scans;
 #endif
-        std::vector<LuaLintIssue> issues;
+        std::vector<tcx::lua::LintIssue> issues;
         for (const auto& file : files) {
             try {
                 const int status = budget.compile(lua, file);
@@ -225,7 +225,7 @@ std::vector<LuaLintIssue> tcxLuaLintUndefinedGlobals(
         std::set<std::tuple<View, int, View>> reported;
         for (const auto& scan : scans) {
             try {
-                std::vector<LuaLintIssue> fileIssues;
+                std::vector<tcx::lua::LintIssue> fileIssues;
                 for (const auto& read : scan.reads) {
                     if (writes.count(read.name)) continue;
                     if (globalDefined(lua, read.name.data()) ||

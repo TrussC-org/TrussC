@@ -18,7 +18,7 @@ void check(const std::string& name, bool ok) {
     ok ? ++passed : ++failed;
 }
 
-bool sameCorners(const QuadWarp& a, const QuadWarp& b) {
+bool sameCorners(const tcx::quadwarp::QuadWarp& a, const tcx::quadwarp::QuadWarp& b) {
     for (int i = 0; i < 4; ++i) {
         if (a.srcPoints[i] != b.srcPoints[i] || a.dstPoints[i] != b.dstPoints[i]) return false;
     }
@@ -43,10 +43,10 @@ Vec2 perspective(const Vec2& point) {
 }
 
 void coordinateTests() {
-    QuadWarp warp;
+    tcx::quadwarp::QuadWarp warp;
     warp.setSourceRect(Rect(-20, 30.5f, 640, 480));
     for (int i = 0; i < 4; ++i) warp.dstPoints[i] = perspective(warp.srcPoints[i]);
-    const QuadWarp& mapping = warp; // Both helpers must work on a const warp.
+    const tcx::quadwarp::QuadWarp& mapping = warp; // Both helpers must work on a const warp.
     constexpr float epsilon = 0.002f;
     for (int i = 0; i < 4; ++i) {
         Vec2 screen, source;
@@ -73,10 +73,10 @@ void coordinateTests() {
     for (float sourceSize : {1.0f, 100.0f, 320.0f, 4096.0f}) {
         for (float targetSize : {1.0f, 100.0f, 4096.0f}) {
             for (Vec2 offset : {Vec2(0, 0), Vec2(3000, 2000)}) {
-                QuadWarp small;
-                small.setSourceRect(Rect(0, 0, sourceSize, sourceSize));
-                small.setTargetRect(Rect(offset.x, offset.y, targetSize, targetSize));
-                small.dstPoints[2].x = offset.x + 0.75f * targetSize;
+                tcx::quadwarp::QuadWarp scaledWarp;
+                scaledWarp.setSourceRect(Rect(0, 0, sourceSize, sourceSize));
+                scaledWarp.setTargetRect(Rect(offset.x, offset.y, targetSize, targetSize));
+                scaledWarp.dstPoints[2].x = offset.x + 0.75f * targetSize;
                 const std::string name = "scaled trapezoid src=" + std::to_string(sourceSize) +
                     " dst=" + std::to_string(targetSize) + " offset=" + std::to_string(offset.x);
                 // At x=3000, float screen coordinates have a 1/4096-pixel
@@ -92,20 +92,20 @@ void coordinateTests() {
                                         offset.y + targetSize * (4 * double(unit.y) / 3) / w);
                     Vec2 screen, source;
                     check(name + ": forward matches analytic transform",
-                          small.sourceToScreen(point, screen) && screen.distance(expected) < screenTolerance);
+                          scaledWarp.sourceToScreen(point, screen) && screen.distance(expected) < screenTolerance);
                     check(name + ": independent screen point maps to source",
-                          small.screenToSource(expected, source) && source.distance(point) < sourceTolerance);
+                          scaledWarp.screenToSource(expected, source) && source.distance(point) < sourceTolerance);
                     check(name + ": source-screen-source round trip",
-                          small.screenToSource(screen, source) && source.distance(point) < sourceTolerance);
+                          scaledWarp.screenToSource(screen, source) && source.distance(point) < sourceTolerance);
                     Vec2 roundTrip;
                     check(name + ": screen-source-screen round trip",
-                          small.sourceToScreen(source, roundTrip) && roundTrip.distance(screen) < screenTolerance);
+                          scaledWarp.sourceToScreen(source, roundTrip) && roundTrip.distance(screen) < screenTolerance);
                 }
             }
         }
     }
 
-    auto rejectBoth = [&](const std::string& name, const QuadWarp& candidate, const Vec2& point) {
+    auto rejectBoth = [&](const std::string& name, const tcx::quadwarp::QuadWarp& candidate, const Vec2& point) {
         const Vec2 sentinel(123.25f, -456.5f);
         Vec2 output = sentinel;
         check(name + ": forward returns false", !candidate.sourceToScreen(point, output));
@@ -124,7 +124,7 @@ void coordinateTests() {
     int fixture = 0;
     for (const auto& points : invalidQuads) {
         for (bool sourceSide : {false, true}) {
-            QuadWarp invalid;
+            tcx::quadwarp::QuadWarp invalid;
             for (int i = 0; i < 4; ++i) {
                 (sourceSide ? invalid.srcPoints[i] : invalid.dstPoints[i]) = points[i];
             }
@@ -133,13 +133,13 @@ void coordinateTests() {
         }
         // Matching invalid quads can produce an identity homography. These
         // cases must fail specifically because the geometry is not convex.
-        QuadWarp matchingInvalid;
+        tcx::quadwarp::QuadWarp matchingInvalid;
         for (int i = 0; i < 4; ++i)
             matchingInvalid.srcPoints[i] = matchingInvalid.dstPoints[i] = points[i];
         rejectBoth("matching invalid quads " + std::to_string(fixture), matchingInvalid, {10, 20});
         ++fixture;
     }
-    QuadWarp fallback;
+    tcx::quadwarp::QuadWarp fallback;
     fallback.setSourceRect(Rect(0, 0, 1e-12f, 1e-12f));
     rejectBoth("homography solver identity fallback", fallback, {0, 0});
     fallback.setTargetRect(Rect(0, 0, 2e-12f, 2e-12f));
@@ -155,14 +155,14 @@ void coordinateTests() {
     for (Vec2 point : {Vec2(nan, 0), Vec2(0, nan), Vec2(inf, 0), Vec2(0, -inf)}) {
         rejectBoth("non-finite input", mapping, point);
         for (bool sourceSide : {false, true}) {
-            QuadWarp invalid;
+            tcx::quadwarp::QuadWarp invalid;
             (sourceSide ? invalid.srcPoints[3] : invalid.dstPoints[3]) = point;
             rejectBoth("non-finite quad corner", invalid, {10, 20});
         }
     }
 
     // Exact binary coefficients: forward w = 1 + x/128, inverse w = 1 - x/128.
-    QuadWarp horizon;
+    tcx::quadwarp::QuadWarp horizon;
     horizon.setSourceRect(Rect(0, 0, 128, 128));
     horizon.dstPoints[0] = {0, 0};
     horizon.dstPoints[1] = {64, 0};
@@ -182,7 +182,7 @@ void coordinateTests() {
     }
 
     // A finite homogeneous result can still overflow during the divide.
-    QuadWarp overflow;
+    tcx::quadwarp::QuadWarp overflow;
     overflow.setSourceRect(Rect(0, 0, 128, 128));
     overflow.dstPoints[0] = {0, 0};
     overflow.dstPoints[1] = {128, 0};
@@ -195,7 +195,7 @@ void coordinateTests() {
     check("inverse rejects non-finite projective divide and preserves output",
           !overflow.screenToSource({max, 128 - 1.0f / 65536}, unchanged) && unchanged == Vec2(12, 34));
 
-    QuadWarp mirrored;
+    tcx::quadwarp::QuadWarp mirrored;
     mirrored.setTargetRect(Rect(100, 0, -100, 100));
     Vec2 output;
     check("convex mirrored quad remains valid",
@@ -206,7 +206,7 @@ void coordinateTests() {
 int main() {
     coordinateTests();
     TestFiles files;
-    QuadWarp saved;
+    tcx::quadwarp::QuadWarp saved;
     saved.setSourceRect(Rect(-20, 30.5f, 640, 480));
     saved.setTargetRect(Rect(120, -100.25f, 800, 600));
     saved.dstPoints[2].set(850.5f, 550.25f);
@@ -216,15 +216,15 @@ int main() {
     check("save writes both arrays", valid.is_object() && valid.contains("quadwarp"));
     if (failed) return 1;
 
-    QuadWarp loaded;
+    tcx::quadwarp::QuadWarp loaded;
     check("saved file loads successfully", loaded.load(savedPath));
     check("save/load preserves every corner", sameCorners(saved, loaded));
     loaded.load(savedPath); // Existing callers can continue ignoring the result.
 
-    QuadWarp before;
+    tcx::quadwarp::QuadWarp before;
     before.setSourceRect(Rect(1, 2, 3, 4));
     before.setTargetRect(Rect(5, 6, 7, 8));
-    QuadWarp warp;
+    tcx::quadwarp::QuadWarp warp;
     warp.setSourceRect(Rect(1, 2, 3, 4));
     warp.setTargetRect(Rect(5, 6, 7, 8));
 
@@ -266,7 +266,7 @@ int main() {
             std::ofstream output(file, std::ios::binary);
             output << json.dump();
         }
-        QuadWarp candidate;
+        tcx::quadwarp::QuadWarp candidate;
         check(name + " returns true", candidate.load(file.string()));
         check(name + " applies exactly the first four points", sameCorners(saved, candidate));
     };

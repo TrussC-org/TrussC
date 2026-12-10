@@ -1,5 +1,5 @@
 // Actual shared Window dispatcher; native calls only record their point sizes.
-#include "core/include/sokol/util/sokol_window_size.h"
+#include "core/include/tc/app/backend/tc_app_window_size.h"
 #include "core/include/tc/app/internal/tcWindowFullscreen.h"
 #include <string>
 #include <cstdint>

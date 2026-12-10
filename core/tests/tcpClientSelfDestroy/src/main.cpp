@@ -5,7 +5,7 @@
 // Headless, console, exit code = pass/fail (build_all.py runs it in CI).
 //
 // An owner that replaces its client from inside one of the client's events
-// (as WebSocketClient::connect() does when the app reconnects from onClose)
+// (as tcx::websocket::Client::connect() does when the app reconnects from onClose)
 // destroys the client on that client's own receive thread. The receive
 // thread must not read the client once the notification returns.
 //

@@ -402,7 +402,7 @@ endif()
         # dlclose() does not destroy them and a subsequent dlopen() reuses
         # the same memory. On hot reload this leaves stale, "already
         # initialized" state behind in the new Guest, e.g. tcxImGui's
-        # ImGuiManager singleton keeps initialized_=true so simgui_setup()
+        # tcx::imgui::Manager singleton keeps initialized_=true so simgui_setup()
         # short-circuits and ImGui::CreateContext() never runs — the next
         # ImGui::GetIO() then dereferences a NULL GImGui and crashes.
         # macOS/Windows use different binding rules and aren't affected.

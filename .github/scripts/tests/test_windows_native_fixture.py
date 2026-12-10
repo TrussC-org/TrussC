@@ -8,7 +8,7 @@ from test_web_window_controls import body
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = Path(os.environ.get('TC_WIN32_FIXTURE_SOURCE', ROOT / 'core/tests/nativeWindow/win32.cpp'))
-HEADER = Path(os.environ.get('TC_WIN32_FIXTURE_HEADER', ROOT / 'core/include/sokol/sokol_app_tc.h'))
+HEADER = Path(os.environ.get('TC_WIN32_FIXTURE_HEADER', ROOT / 'core/include/tc/app/backend/tc_app.h'))
 
 
 class NativeFixtureTests(unittest.TestCase):
@@ -174,7 +174,7 @@ int main() {
             subprocess.run([str(path / 'resize')], check=True)
 
     def test_window_class_uses_sized_executable_icons(self):
-        header = (ROOT / 'core/include/sokol/sokol_app_tc.h').read_text(encoding='utf-8')
+        header = (ROOT / 'core/include/tc/app/backend/tc_app.h').read_text(encoding='utf-8')
         registration = body(header, 'static bool _sapp_tc_win32_ensure_wndclass(')
         cleanup_start = header.index('    // [TrussC] Release owned icon images')
         cleanup = header[cleanup_start:header.index('    for (int i = 0;', cleanup_start)]
@@ -251,7 +251,7 @@ int main() {
             subprocess.run([str(path / 'icons')], check=True)
 
     def test_keep_screen_on_power_commands(self):
-        header = (ROOT / 'core/include/sokol/sokol_app_tc.h').read_text(encoding='utf-8')
+        header = (ROOT / 'core/include/tc/app/backend/tc_app.h').read_text(encoding='utf-8')
         platform = (ROOT / 'core/platform/win/tcPlatform_win.cpp').read_text(encoding='utf-8')
         state_start = header.index('static bool _sapp_tc_win32_keep_screen_on')
         state = header[state_start:header.index('\n', state_start)]

@@ -33,7 +33,7 @@ sources={k:p.read_text(encoding='utf-8') for k,p in paths.items()}
 objects={k:OUT/(k+'.o') for k in paths}
 import runpy
 fixture=runpy.run_path(str(ROOT/'core/tests/windowTick/native-event-fixture.py'))['generate']
-native=(ROOT/'core/include/sokol/sokol_app_tc.h').read_text(encoding='utf-8')
+native=(ROOT/'core/include/tc/app/backend/tc_app.h').read_text(encoding='utf-8')
 (OUT/'native-event-fixture.h').write_text(fixture(native),encoding='utf-8')
 flags.insert(0,'-I'+str(OUT))
 probe=OUT/'probe.o';compile(ROOT/'core/tests/windowTick/event-converter.cpp',probe)

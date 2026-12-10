@@ -1,7 +1,7 @@
 // TrussC-owned IMM implementation. Included after the Windows record/delivery
 // helpers; host fixtures replace only the IMM/Win32 boundary.
 #pragma once
-#include "sokol_ime.h"
+#include "tc_app_ime.h"
 #include <cmath>
 #include <limits>
 

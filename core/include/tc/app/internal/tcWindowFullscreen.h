@@ -1,7 +1,7 @@
 #pragma once
 
 #include <cstdint>
-#include "../../../sokol/util/sokol_window_fullscreen.h"
+#include "../backend/tc_app_window_fullscreen.h"
 
 namespace trussc::internal {
 enum class WindowGeometryCall {

@@ -15,18 +15,18 @@ using namespace osc_internal;
 // bundle is only released here; whoever releases it last takes it apart the
 // same way. If the stack cannot grow (out of memory), the rest is destroyed
 // the ordinary, recursive way.
-OscBundle::~OscBundle() {
+Bundle::~Bundle() {
     try {
-        std::vector<std::shared_ptr<OscBundle>> pending;
-        auto takeChildren = [&pending](OscBundle& bundle) {
+        std::vector<std::shared_ptr<Bundle>> pending;
+        auto takeChildren = [&pending](Bundle& bundle) {
             for (auto& element : bundle.elements_)
-                if (auto* child = std::get_if<std::shared_ptr<OscBundle>>(&element))
+                if (auto* child = std::get_if<std::shared_ptr<Bundle>>(&element))
                     if (child->use_count() == 1 && !(*child)->elements_.empty())
                         pending.push_back(std::move(*child));
         };
         takeChildren(*this);
         while (!pending.empty()) {
-            std::shared_ptr<OscBundle> bundle = std::move(pending.back());
+            std::shared_ptr<Bundle> bundle = std::move(pending.back());
             pending.pop_back();
             takeChildren(*bundle);
         }
@@ -37,16 +37,16 @@ OscBundle::~OscBundle() {
 // =============================================================================
 // toBytes - Serialize bundle to byte array
 // =============================================================================
-std::vector<uint8_t> OscBundle::toBytes() const {
+std::vector<uint8_t> Bundle::toBytes() const {
     std::vector<uint8_t> result;
 
     // Nested bundles are written in place, depth first, with a heap stack.
     // Each element's size field is filled in once the element is complete.
-    struct Frame { const OscBundle* bundle; size_t next; size_t sizeAt; };
+    struct Frame { const Bundle* bundle; size_t next; size_t sizeAt; };
     std::vector<Frame> stack;
 
     // "#bundle\0" + timetag (8 bytes, big-endian)
-    auto writeHeader = [&result](const OscBundle& bundle) {
+    auto writeHeader = [&result](const Bundle& bundle) {
         const char* bundleId = "#bundle";
         result.insert(result.end(), bundleId, bundleId + 8);
         uint64_t be = toBigEndian64(bundle.timetag_);
@@ -74,12 +74,12 @@ std::vector<uint8_t> OscBundle::toBytes() const {
         const Element& element = frame.bundle->elements_[frame.next++];
         const size_t sizeAt = result.size();
         result.insert(result.end(), 4, 0);  // size, filled in by closeElement()
-        if (auto* msg = std::get_if<OscMessage>(&element)) {
+        if (auto* msg = std::get_if<Message>(&element)) {
             const auto elementBytes = msg->toBytes();
             result.insert(result.end(), elementBytes.begin(), elementBytes.end());
             closeElement(sizeAt);
         } else {
-            const auto* child = std::get<std::shared_ptr<OscBundle>>(element).get();
+            const auto* child = std::get<std::shared_ptr<Bundle>>(element).get();
             writeHeader(*child);
             stack.push_back({child, 0, sizeAt});
         }
@@ -91,34 +91,34 @@ std::vector<uint8_t> OscBundle::toBytes() const {
 // =============================================================================
 // fromBytes - Parse bundle from byte array (robust implementation)
 // =============================================================================
-OscBundle OscBundle::fromBytes(const uint8_t* data, size_t size, bool& ok) {
+Bundle Bundle::fromBytes(const uint8_t* data, size_t size, bool& ok) {
     bool paddingMissing = false;
     return fromBytes(data, size, ok, paddingMissing);
 }
 
-OscBundle OscBundle::fromBytes(const uint8_t* data, size_t size, bool& ok, bool& paddingMissing) {
+Bundle Bundle::fromBytes(const uint8_t* data, size_t size, bool& ok, bool& paddingMissing) {
     // paddingMissing is only ever set here (cleared first), so every nested
     // level adds to the same flag.
     paddingMissing = false;
     ok = false;
     PacketPreflight preflight;
-    if (!preflight.scan(data, size)) return OscBundle();
+    if (!preflight.scan(data, size)) return Bundle();
 
     // Nested bundles are parsed with a heap stack of open bundles, not
     // recursion: the packet is untrusted, so its depth must not decide the
     // call-stack use. A frame's `bundle` is a child node of its parent, held
     // by the parent's shared_ptr, so its address is stable.
     struct Frame {
-        OscBundle* bundle;
+        Bundle* bundle;
         const uint8_t* data;
         size_t size;
         size_t pos;
     };
     std::vector<Frame> stack;
-    OscBundle root;
+    Bundle root;
 
     // Open a bundle: "#bundle\0" (8) + timetag (8) = 16 bytes at least.
-    auto open = [&stack](OscBundle& bundle, const uint8_t* bytes, size_t length) {
+    auto open = [&stack](Bundle& bundle, const uint8_t* bytes, size_t length) {
         if (!bytes || length < 16 || !isBundle(bytes, length)) return false;
         uint64_t be;
         std::memcpy(&be, bytes + 8, 8);
@@ -126,7 +126,7 @@ OscBundle OscBundle::fromBytes(const uint8_t* data, size_t size, bool& ok, bool&
         stack.push_back({&bundle, bytes, length, 16});
         return true;
     };
-    if (!open(root, data, size)) return OscBundle();
+    if (!open(root, data, size)) return Bundle();
 
     // Read elements: each is a 4-byte size, then that many bytes. The bundle
     // parses only if every element is there in full. pos <= size holds
@@ -140,7 +140,7 @@ OscBundle OscBundle::fromBytes(const uint8_t* data, size_t size, bool& ok, bool&
         }
 
         // Element size (a size field cut short is a truncated element)
-        if (frame.size - frame.pos < 4) return OscBundle();
+        if (frame.size - frame.pos < 4) return Bundle();
         uint32_t sizeBe;
         std::memcpy(&sizeBe, frame.data + frame.pos, 4);
         const uint32_t elementSize = fromBigEndian(sizeBe);
@@ -148,29 +148,29 @@ OscBundle OscBundle::fromBytes(const uint8_t* data, size_t size, bool& ok, bool&
 
         // An element larger than the data left is truncated
         // Bound (security): untrusted element lengths must stay within the received packet. Overflow rejects the whole packet; the receiver counts rejected datagrams.
-        if (elementSize > frame.size - frame.pos) return OscBundle();
+        if (elementSize > frame.size - frame.pos) return Bundle();
 
         const uint8_t* elementData = frame.data + frame.pos;
-        OscBundle* parent = frame.bundle;
+        Bundle* parent = frame.bundle;
         frame.pos += elementSize;   // before a push_back below invalidates `frame`
 
         // Determine if bundle or message
         if (isBundle(elementData, elementSize)) {
             // A nested bundle that fails rejects this bundle too, so the
             // caller sees one parse error instead of a partial bundle.
-            auto child = std::make_shared<OscBundle>();
-            OscBundle* childNode = child.get();
+            auto child = std::make_shared<Bundle>();
+            Bundle* childNode = child.get();
             parent->elements_.emplace_back(std::move(child));
-            if (!open(*childNode, elementData, elementSize)) return OscBundle();
+            if (!open(*childNode, elementData, elementSize)) return Bundle();
         }
         else {
             bool elementOk = false;
             bool elementPaddingMissing = false;
-            OscMessage msg = OscMessage::fromBytes(elementData, elementSize, elementOk,
+            Message msg = Message::fromBytes(elementData, elementSize, elementOk,
                                                    elementPaddingMissing);
             // A message that fails rejects the bundle too, as a nested
             // bundle does.
-            if (!elementOk) return OscBundle();
+            if (!elementOk) return Bundle();
             if (elementPaddingMissing) paddingMissing = true;
             parent->elements_.emplace_back(std::move(msg));
         }

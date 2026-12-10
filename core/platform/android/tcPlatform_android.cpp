@@ -14,7 +14,7 @@
 #include <sstream>
 #include <android/native_activity.h>
 #include <jni.h>
-#include "sokol_app_tc.h"
+#include "tc/app/backend/tc_app.h"
 
 // GLES3 for screen capture
 #include <GLES3/gl3.h>

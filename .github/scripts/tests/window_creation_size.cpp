@@ -1,5 +1,5 @@
 // Production sizing statements injected by test_window_pixel_size.py.
-#include "core/include/sokol/util/sokol_window_size.h"
+#include "core/include/tc/app/backend/tc_app_window_size.h"
 #include <cassert>
 #include <cmath>
 #include <initializer_list>

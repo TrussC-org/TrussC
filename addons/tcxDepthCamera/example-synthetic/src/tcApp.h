@@ -6,7 +6,7 @@ using namespace std;
 using namespace tc;
 using namespace tcx;
 
-// Point-cloud viewer driven by SyntheticDepthCamera - no hardware required.
+// Point-cloud viewer driven by tcx::depthcamera::SyntheticCamera - no hardware required.
 // Demonstrates the tcxDepthCamera interface: update() -> isFrameNew() -> toMesh().
 class tcApp : public App {
 public:
@@ -18,7 +18,7 @@ public:
 private:
     void rebuild();
 
-    shared_ptr<SyntheticDepthCamera> camera;
+    shared_ptr<tcx::depthcamera::SyntheticCamera> camera;
     EasyCam view;
     Mesh cloud;
     bool colored = false;   // uniform color by default (clearer shape); C toggles depth-keyed

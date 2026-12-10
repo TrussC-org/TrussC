@@ -19,12 +19,12 @@ struct ExternalUdpDeliveryTestAccess {
 
 namespace tcx::osc {
 struct OscDeliveryTestAccess {
-    static void prepare(OscReceiver& receiver) { receiver.prepareSocket(0); }
-    static void error(OscReceiver& receiver, bool external) {
+    static void prepare(tcx::osc::Receiver& receiver) { receiver.prepareSocket(0); }
+    static void error(tcx::osc::Receiver& receiver, bool external) {
         if (external) tc::internal::ExternalUdpDeliveryTestAccess::receiveError(receiver.socket_);
         else tc::internal::ExternalUdpDeliveryTestAccess::appError(receiver.socket_);
     }
-    static void receive(OscReceiver& receiver, tc::UdpReceiveEventArgs& packet) {
+    static void receive(tcx::osc::Receiver& receiver, tc::UdpReceiveEventArgs& packet) {
         receiver.state_->handleReceive(packet, receiver.state_->generation_);
     }
 };
@@ -274,21 +274,21 @@ void countAndFanout() {
 }
 
 void oscAndMidi() {
-    tcx::osc::OscReceiver osc;
-    osc.onMessageReceived.setMainThreadDeliveryLimit(1024);
-    tcx::osc::OscMessage message("/bounded");
+    tcx::osc::Receiver osc;
+    osc.onMessage.setMainThreadDeliveryLimit(1024);
+    tcx::osc::Message message("/bounded");
     message.addString("complete");
     const auto bytes = message.toBytes();
     UdpReceiveEventArgs packet;
     packet.data.assign(bytes.begin(), bytes.end());
     int oscCalls = 0;
-    auto oscListener = osc.onMessageReceived.listen([&](tcx::osc::OscMessage& p) {
+    auto oscListener = osc.onMessage.listen([&](tcx::osc::Message& p) {
         check("whole OSC message", p.getArgAsString(0) == "complete"); ++oscCalls;
     }, Deliver::Main);
     tcx::midi::MidiIn midi;
     midi.onMessage.setMainThreadDeliveryLimit(1024);
     int midiCalls = 0;
-    auto midiListener = midi.onMessage.listen([&](tcx::midi::MidiMessage& p) {
+    auto midiListener = midi.onMessage.listen([&](tcx::midi::Message& p) {
         check("whole MIDI message", p.bytes == std::vector<unsigned char>({0x90, 60, 100})); ++midiCalls;
     }, Deliver::Main);
     check("open MIDI mock", midi.openPort(0));
@@ -300,8 +300,8 @@ void oscAndMidi() {
         }
     });
     worker.join();
-    auto oscStore = External<tcx::osc::OscMessage>::diagnostics(osc.onMessageReceived);
-    auto midiStore = External<tcx::midi::MidiMessage>::diagnostics(midi.onMessage);
+    auto oscStore = External<tcx::osc::Message>::diagnostics(osc.onMessage);
+    auto midiStore = External<tcx::midi::Message>::diagnostics(midi.onMessage);
     check("OSC stalled Main with polling never enabled", oscCalls == 0 && oscStore->pending == 1024 && oscStore->overflowing);
     check("MIDI stalled Main with polling never enabled", midiCalls == 0 && midiStore->pending == 1024 && midiStore->overflowing);
     internal::drainMainThreadQueue();
@@ -365,13 +365,13 @@ void lockOrder() {
 }
 
 void oscForwardedErrors() {
-    tcx::osc::OscReceiver receiver;
-    receiver.onParseError.setMainThreadDeliveryLimit(1024);
+    tcx::osc::Receiver receiver;
+    receiver.onError.setMainThreadDeliveryLimit(1024);
     // Install the real socket forwarding listeners. Error injection below
     // exercises UDP classification without depending on a failing OS socket.
     tcx::osc::OscDeliveryTestAccess::prepare(receiver);
     int calls = 0, appCalls = 0;
-    auto listener = receiver.onParseError.listen([&](std::string& msg) {
+    auto listener = receiver.onError.listen([&](std::string& msg) {
         ++calls;
         if (msg.find("Application operation") != std::string::npos) ++appCalls;
     }, Deliver::Main);
@@ -379,7 +379,7 @@ void oscForwardedErrors() {
         for (int i = 0; i < 10000; ++i) tcx::osc::OscDeliveryTestAccess::error(receiver, true);
     });
     worker.join();
-    auto store = External<std::string>::diagnostics(receiver.onParseError);
+    auto store = External<std::string>::diagnostics(receiver.onError);
     check("forwarded receive errors bound pending copies and enter overflow",
           store && store->pending == 1024 && store->overflowing);
 #if !defined(__EMSCRIPTEN__)
@@ -598,7 +598,7 @@ TC_CORE_TEST_MAIN() {
     sustainedOverflowWarnings<void>();
     lockOrder();
     optionalTransportLimit<UdpReceiveEventArgs>();
-    optionalTransportLimit<tcx::websocket::WebSocketEventArgs>();
+    optionalTransportLimit<tcx::websocket::EventArgs>();
     noPayloadByteLimit();
     optionalVoidLimit();
     for (bool clear : {false, true}) { cancelledSlot<int>(clear); cancelledSlot<void>(clear); }

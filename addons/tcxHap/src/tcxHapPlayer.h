@@ -7,7 +7,7 @@
 // Uses GPU-friendly DXT/BC compressed textures for efficient playback.
 //
 // Usage:
-//   tcx::hap::HapPlayer player;
+//   Player player;
 //   player.load("content.mov");  // HAP encoded MOV
 //   player.play();
 //
@@ -34,12 +34,12 @@ namespace tcx::hap {
 // MovTrack::isPcmFormatSupported()) logs a warning and returns false.
 // The buffer is sized once and each table entry (a whole chunk for
 // constant-size PCM) is read straight into it.
-inline bool loadPcmTrack(MovParser& parser, const MovTrack& track, tc::SoundBuffer& buffer) {
+inline bool loadPcmTrack(MovParser& parser, const MovTrack& track, trussc::SoundBuffer& buffer) {
     if (!track.isPcm()) return false;
 
     std::string why;
     if (!track.isPcmFormatSupported(why)) {
-        tc::logWarning("HapPlayer") << "PCM audio '" << MovParser::fourccToString(track.codecFourCC)
+        trussc::logWarning("HapPlayer") << "PCM audio '" << MovParser::fourccToString(track.codecFourCC)
             << "' not supported (" << why << "); loading without audio";
         return false;
     }
@@ -58,7 +58,7 @@ inline bool loadPcmTrack(MovParser& parser, const MovTrack& track, tc::SoundBuff
 
     std::vector<uint8_t> audioData;
     if (!detail::resizeMovBuffer(audioData, static_cast<size_t>(totalSize))) {
-        tc::logError("HapPlayer") << "PCM input allocation failed";
+        trussc::logError("HapPlayer") << "PCM input allocation failed";
         return false;
     }
     size_t used = 0;
@@ -73,26 +73,26 @@ inline bool loadPcmTrack(MovParser& parser, const MovTrack& track, tc::SoundBuff
     // Pass complete admitted bytes to SoundBuffer; partial PCM frames fail.
 
     if (audioData.empty()) {
-        tc::logWarning("HapPlayer") << "Failed to read PCM audio data";
+        trussc::logWarning("HapPlayer") << "Failed to read PCM audio data";
         return false;
     }
 
     try {
-        tc::SoundBuffer decoded;
+        trussc::SoundBuffer decoded;
         if (!decoded.loadPcmFromMemory(audioData.data(), audioData.size(),
                                       track.channels, static_cast<int>(track.sampleRate),
                                       track.getPcmBits(), track.isBigEndianPcm())) return false;
-        tc::internal::noticeAudioDecodedBytes(decoded.samples.size() * sizeof(float));
+        trussc::internal::noticeAudioDecodedBytes(decoded.samples.size() * sizeof(float));
         buffer = std::move(decoded);
     } catch (const std::exception&) {
-        tc::logError("HapPlayer") << "PCM output allocation failed";
+        trussc::logError("HapPlayer") << "PCM output allocation failed";
         return false;
     }
     return true;
 }
 
 // ---------------------------------------------------------------------------
-// stepPlaybackClock - one update() step of HapPlayer's playback time
+// stepPlaybackClock - one update() step of Player's playback time
 // ---------------------------------------------------------------------------
 // Pure function (no player state), so the clock can be checked headless.
 //
@@ -178,22 +178,22 @@ inline PlaybackClockStep stepPlaybackClock(const PlaybackClockInput& in) {
 }
 
 // ---------------------------------------------------------------------------
-// HapPlayer - HAP codec video playback (BC compressed texture output)
+// Player - HAP codec video playback (BC compressed texture output)
 // ---------------------------------------------------------------------------
-class HapPlayer : public tc::VideoPlayerBase {
+class Player : public trussc::VideoPlayerBase {
 public:
-    HapPlayer() = default;
-    ~HapPlayer() { close(); }
+    Player() = default;
+    ~Player() { close(); }
 
     // Non-copyable, move-enabled. onError listeners are not moved.
-    HapPlayer(const HapPlayer&) = delete;
-    HapPlayer& operator=(const HapPlayer&) = delete;
+    Player(const Player&) = delete;
+    Player& operator=(const Player&) = delete;
 
-    HapPlayer(HapPlayer&& other) noexcept {
+    Player(Player&& other) noexcept {
         moveFrom(std::move(other));
     }
 
-    HapPlayer& operator=(HapPlayer&& other) noexcept {
+    Player& operator=(Player&& other) noexcept {
         if (this != &other) {
             close();
             moveFrom(std::move(other));
@@ -228,44 +228,44 @@ public:
     // =========================================================================
 
     // Relative paths resolve via getDataPath, like VideoPlayer::load.
-    tc::LoadResult load(const tc::fs::path& filePath) override {
+    trussc::LoadResult load(const trussc::fs::path& filePath) override {
         ycocgShaderFailed_ = false;
         const auto previousError = errorMessage_;
         close();
         errorMessage_ = previousError;
         resetStats();
 
-        const tc::fs::path path = tc::getDataPath(filePath);   // absolute paths pass through
+        const trussc::fs::path path = trussc::getDataPath(filePath);   // absolute paths pass through
 
         std::error_code ec;
-        if (!tc::fs::exists(path, ec)) {
-            tc::logError("HapPlayer") << "file not found: " << path;
-            return tc::LoadResult::fail(tc::LoadError::FileNotFound,
-                "file not found: " + tc::internal::pathToDisplayUtf8(path));
+        if (!trussc::fs::exists(path, ec)) {
+            trussc::logError("HapPlayer") << "file not found: " << path;
+            return trussc::LoadResult::fail(trussc::LoadError::FileNotFound,
+                "file not found: " + trussc::internal::pathToDisplayUtf8(path));
         }
 
         // Parse MOV file
         if (!movParser_.open(path)) {
-            tc::logError("HapPlayer") << "Failed to open: " << path;
-            return tc::LoadResult::fail(tc::LoadError::DecodeFailed,
-                "failed to parse MOV: " + tc::internal::pathToDisplayUtf8(path));
+            trussc::logError("HapPlayer") << "Failed to open: " << path;
+            return trussc::LoadResult::fail(trussc::LoadError::DecodeFailed,
+                "failed to parse MOV: " + trussc::internal::pathToDisplayUtf8(path));
         }
 
         const auto& info = movParser_.getInfo();
         const auto* videoTrack = info.getVideoTrack();
 
         if (!videoTrack) {
-            tc::logError("HapPlayer") << "No video track found";
+            trussc::logError("HapPlayer") << "No video track found";
             movParser_.close();
-            return tc::LoadResult::fail(tc::LoadError::DecodeFailed,
+            return trussc::LoadResult::fail(trussc::LoadError::DecodeFailed,
                 "no video track found");
         }
 
         if (!videoTrack->isHap()) {
-            tc::logError("HapPlayer") << "Not a HAP codec (FourCC: "
+            trussc::logError("HapPlayer") << "Not a HAP codec (FourCC: "
                 << MovParser::fourccToString(videoTrack->codecFourCC) << ")";
             movParser_.close();
-            return tc::LoadResult::fail(tc::LoadError::UnsupportedFormat,
+            return trussc::LoadResult::fail(trussc::LoadError::UnsupportedFormat,
                 "not a HAP codec (FourCC: " +
                 MovParser::fourccToString(videoTrack->codecFourCC) + ")");
         }
@@ -274,7 +274,7 @@ public:
         // Bound (abi): VideoPlayerBase indexes frames with int. Overflow rejects the file with LoadError.
         if (!detail::movDimensions(videoTrack->width, videoTrack->height) || videoTrack->samples.size() > INT_MAX) {
             movParser_.close();
-            return tc::LoadResult::fail(tc::LoadError::DecodeFailed, "HAP frame dimensions or count exceed playback bounds");
+            return trussc::LoadResult::fail(trussc::LoadError::DecodeFailed, "HAP frame dimensions or count exceed playback bounds");
         }
         // Store video info
         width_ = videoTrack->width;
@@ -291,10 +291,10 @@ public:
             }
         }
 
-        if (hapFormat_ == HapFormat::Unknown) {
-            tc::logError("HapPlayer") << "Could not determine HAP format";
+        if (hapFormat_ == Format::Unknown) {
+            trussc::logError("HapPlayer") << "Could not determine HAP format";
             movParser_.close();
-            return tc::LoadResult::fail(tc::LoadError::DecodeFailed,
+            return trussc::LoadResult::fail(trussc::LoadError::DecodeFailed,
                 "could not determine HAP format");
         }
 
@@ -302,15 +302,15 @@ public:
         size_t bufferSize = calculateTextureSize(width_, height_, hapFormat_);
         if (!detail::resizeMovBuffer(frameBuffer_, bufferSize)) {
             movParser_.close();
-            tc::logError("HapPlayer") << "HAP frame allocation failed";
-            return tc::LoadResult::fail(tc::LoadError::DecodeFailed, "HAP frame allocation failed");
+            trussc::logError("HapPlayer") << "HAP frame allocation failed";
+            return trussc::LoadResult::fail(trussc::LoadError::DecodeFailed, "HAP frame allocation failed");
         }
 
         // Create compressed texture
         if (!createCompressedTexture()) {
-            tc::logError("HapPlayer") << "Failed to create compressed texture";
+            trussc::logError("HapPlayer") << "Failed to create compressed texture";
             movParser_.close();
-            return tc::LoadResult::fail(tc::LoadError::Unknown,
+            return trussc::LoadResult::fail(trussc::LoadError::Unknown,
                 "failed to create compressed texture");
         }
 
@@ -320,7 +320,7 @@ public:
             loadAudio();
         }
 
-        tc::logNotice("HapPlayer") << "Loaded: " << width_ << "x" << height_
+        trussc::logNotice("HapPlayer") << "Loaded: " << width_ << "x" << height_
             << ", " << totalFrames_ << " frames, "
             << duration_ << "s, format: " << static_cast<int>(hapFormat_)
             << (hasAudio_ ? ", with audio" : ", no audio");
@@ -329,7 +329,7 @@ public:
         initialized_ = true;
         applyCachedStateToPlatform();
         currentFrame_ = 0;
-        return tc::LoadResult::success();
+        return trussc::LoadResult::success();
     }
 
     void close() override {
@@ -338,7 +338,7 @@ public:
         if (hasAudio_) {
             audioPlayer_.stop();
         }
-        audioPlayer_ = tc::Sound{};
+        audioPlayer_ = trussc::Sound{};
 
         movParser_.close();
         texture_.clear();
@@ -361,7 +361,7 @@ public:
         totalFrames_ = 0;
         currentFrame_ = 0;
         playbackTime_ = 0;
-        hapFormat_ = HapFormat::Unknown;
+        hapFormat_ = Format::Unknown;
     }
 
     // =========================================================================
@@ -381,7 +381,7 @@ public:
             // shorter audio track ends, wall time carries the video to its end.
             PlaybackClockInput in;
             in.time = playbackTime_;
-            in.dt = tc::getDeltaTime();
+            in.dt = trussc::getDeltaTime();
             in.speed = speed_;
             in.duration = duration_;
             in.loop = loop_;
@@ -444,7 +444,7 @@ public:
     // HAP-specific
     // =========================================================================
 
-    HapFormat getHapFormat() const { return hapFormat_; }
+    Format getHapFormat() const { return hapFormat_; }
 
     // Override setSpeed to allow negative values (reverse playback)
     void setSpeed(float speed) {
@@ -465,9 +465,9 @@ public:
 
     // Always empty for Hap: frames stay compressed on the GPU.
     // For pixels, draw into an Fbo and call readPixels(); access does not convert or read back.
-    TC_LUA_SKIP const tc::Pixels& getPixels() const override {
+    TC_LUA_SKIP const trussc::Pixels& getPixels() const override {
         if (initialized_ && pixelsAccessWarning_.isFirstTime()) {
-            tc::logWarning("HapPlayer") << "getPixels() is empty for Hap video. "
+            trussc::logWarning("HapPlayer") << "getPixels() is empty for Hap video. "
                 "Draw the video into an Fbo and use fbo.readPixels().";
         }
         return emptyPixels_;
@@ -526,7 +526,7 @@ public:
     void draw(float x, float y, float w, float h) const override {
         if (!initialized_ || !texture_.isAllocated()) return;
 
-        if (hapFormat_ == HapFormat::YCoCgDXT5) {
+        if (hapFormat_ == Format::YCoCgDXT5) {
             // Use YCoCg shader for HAP-Q (shader loaded lazily inside)
             drawWithYCoCgShader(x, y, w, h);
         } else {
@@ -651,11 +651,11 @@ protected:
 private:
     friend struct HapBudgetTestAccess;
     MovParser movParser_;
-    HapDecoder hapDecoder_;
+    Decoder hapDecoder_;
     const MovTrack* videoTrack_ = nullptr;
     const MovTrack* audioTrack_ = nullptr;
 
-    HapFormat hapFormat_ = HapFormat::Unknown;
+    Format hapFormat_ = Format::Unknown;
     std::vector<uint8_t> frameBuffer_;
     std::vector<uint8_t> sampleBuffer_;
 
@@ -665,18 +665,18 @@ private:
     double playbackTime_ = 0;
 
     // Audio playback
-    tc::Sound audioPlayer_;
+    trussc::Sound audioPlayer_;
     bool hasAudio_ = false;
     // The audio is paused for reverse playback (speed <= 0)
     bool audioHeldForReverse_ = false;
 
     // YCoCg shader for HAP-Q
-    mutable tc::Shader ycocgShader_;
+    mutable trussc::Shader ycocgShader_;
     // A failed lazy load is retried only after the next load().
     mutable bool ycocgShaderFailed_ = false;
 
-    tc::Pixels emptyPixels_;
-    mutable tc::OnceGate pixelsAccessWarning_;
+    trussc::Pixels emptyPixels_;
+    mutable trussc::OnceGate pixelsAccessWarning_;
 
     // Performance stats (low-pass filtered)
     double decodeTimeMs_ = 0.0;
@@ -685,7 +685,7 @@ private:
     // Internal methods
     // -------------------------------------------------------------------------
 
-    void moveFrom(HapPlayer&& other) {
+    void moveFrom(Player&& other) {
         movePlaybackErrorFrom(other);
         // Move base class state
         width_ = other.width_;
@@ -701,7 +701,7 @@ private:
         speed_ = other.speed_;
         texture_ = std::move(other.texture_);
 
-        // Move HapPlayer-specific state
+        // Move Player-specific state
         hapDecoder_ = std::move(other.hapDecoder_);
         rejectedAudio_ = other.rejectedAudio_;
         warnedAudio_ = other.warnedAudio_;
@@ -762,13 +762,13 @@ private:
             return loadAacAudio();
         }
         else {
-            tc::logWarning("HapPlayer") << "Unsupported audio codec: "
+            trussc::logWarning("HapPlayer") << "Unsupported audio codec: "
                 << MovParser::fourccToString(codec);
             return false;
         }
     } catch (const std::exception&) {
-        tc::logError("HapPlayer") << "Audio loading allocation failed";
-        audioPlayer_ = tc::Sound{};
+        trussc::logError("HapPlayer") << "Audio loading allocation failed";
+        audioPlayer_ = trussc::Sound{};
         hasAudio_ = false;
         return false;
     }
@@ -776,19 +776,19 @@ private:
     bool loadPcmAudio() {
         if (!audioTrack_) return false;
 
-        tc::SoundBuffer buffer;
+        trussc::SoundBuffer buffer;
         if (!loadPcmTrack(movParser_, *audioTrack_, buffer)) {
             return false;
         }
 
         // Default construction may allocate; let loadAudio's catch handle it.
         // SoundBuffer's noexcept move constructor also default-constructs.
-        auto sharedBuffer = std::make_shared<tc::SoundBuffer>();
+        auto sharedBuffer = std::make_shared<trussc::SoundBuffer>();
         *sharedBuffer = std::move(buffer);
         audioPlayer_.loadFromBuffer(std::move(sharedBuffer));
         hasAudio_ = true;
 
-        tc::logNotice("HapPlayer") << "Loaded PCM audio: "
+        trussc::logNotice("HapPlayer") << "Loaded PCM audio: "
             << audioTrack_->channels << " ch, "
             << audioTrack_->sampleRate << " Hz";
 
@@ -803,21 +803,21 @@ private:
         if (mp3Data.empty()) return false;
 
         // Decode MP3 from memory
-        tc::SoundBuffer buffer;
+        trussc::SoundBuffer buffer;
         if (!buffer.loadMp3FromMemory(mp3Data.data(), mp3Data.size())) {
-            tc::logWarning("HapPlayer") << "Failed to decode MP3 audio";
+            trussc::logWarning("HapPlayer") << "Failed to decode MP3 audio";
             return false;
         }
 
         const int decodedChannels = buffer.channels, decodedRate = buffer.sampleRate;
         // Default construction may allocate; let loadAudio's catch handle it.
         // SoundBuffer's noexcept move constructor also default-constructs.
-        auto sharedBuffer = std::make_shared<tc::SoundBuffer>();
+        auto sharedBuffer = std::make_shared<trussc::SoundBuffer>();
         *sharedBuffer = std::move(buffer);
         audioPlayer_.loadFromBuffer(std::move(sharedBuffer));
         hasAudio_ = true;
 
-        tc::logNotice("HapPlayer") << "Loaded MP3 audio: "
+        trussc::logNotice("HapPlayer") << "Loaded MP3 audio: "
             << decodedChannels << " ch, "
             << decodedRate << " Hz";
 
@@ -831,25 +831,25 @@ private:
 
         if (aacData.empty()) return false;
 
-        tc::logNotice("HapPlayer") << "AAC data with ADTS: " << aacData.size() << " bytes, "
+        trussc::logNotice("HapPlayer") << "AAC data with ADTS: " << aacData.size() << " bytes, "
             << audioTrack_->samples.size() << " frames";
 
         // Decode AAC from memory (now with ADTS headers)
-        tc::SoundBuffer buffer;
+        trussc::SoundBuffer buffer;
         if (!buffer.loadAacFromMemory(aacData.data(), aacData.size())) {
-            tc::logWarning("HapPlayer") << "Failed to decode AAC audio";
+            trussc::logWarning("HapPlayer") << "Failed to decode AAC audio";
             return false;
         }
 
         const int decodedChannels = buffer.channels, decodedRate = buffer.sampleRate;
         // Default construction may allocate; let loadAudio's catch handle it.
         // SoundBuffer's noexcept move constructor also default-constructs.
-        auto sharedBuffer = std::make_shared<tc::SoundBuffer>();
+        auto sharedBuffer = std::make_shared<trussc::SoundBuffer>();
         *sharedBuffer = std::move(buffer);
         audioPlayer_.loadFromBuffer(std::move(sharedBuffer));
         hasAudio_ = true;
 
-        tc::logNotice("HapPlayer") << "Loaded AAC audio: "
+        trussc::logNotice("HapPlayer") << "Loaded AAC audio: "
             << decodedChannels << " ch, "
             << decodedRate << " Hz";
 
@@ -871,7 +871,7 @@ private:
         }
 
         // Decode HAP frame to DXT data
-        HapFormat outFormat;
+        Format outFormat;
         if (!hapDecoder_.decodeToBuffer(
                 sampleBuffer_.data(), sampleBuffer_.size(),
                 width_, height_,
@@ -900,17 +900,17 @@ private:
     bool createCompressedTexture() {
         // Map HAP format to sokol pixel format
         switch (hapFormat_) {
-            case HapFormat::DXT1:
+            case Format::DXT1:
                 compressedFormat_ = SG_PIXELFORMAT_BC1_RGBA;
                 break;
-            case HapFormat::DXT5:
-            case HapFormat::YCoCgDXT5:  // TODO: Needs shader for YCoCg conversion
+            case Format::DXT5:
+            case Format::YCoCgDXT5:  // TODO: Needs shader for YCoCg conversion
                 compressedFormat_ = SG_PIXELFORMAT_BC3_RGBA;
                 break;
-            case HapFormat::BC7:
+            case Format::BC7:
                 compressedFormat_ = SG_PIXELFORMAT_BC7_RGBA;
                 break;
-            case HapFormat::RGTC1:
+            case Format::RGTC1:
                 compressedFormat_ = SG_PIXELFORMAT_BC4_R;
                 break;
             default:
@@ -920,7 +920,7 @@ private:
         // Check if format is supported
         sg_pixelformat_info info = sg_query_pixelformat(compressedFormat_);
         if (!info.sample) {
-            tc::logError("HapPlayer") << "Compressed texture format not supported on this GPU";
+            trussc::logError("HapPlayer") << "Compressed texture format not supported on this GPU";
             return false;
         }
 
@@ -948,12 +948,12 @@ private:
 
     void initYCoCgShader() const {
         if (!ycocgShader_.isLoaded() && !ycocgShaderFailed_) {
-            tc::logNotice("HapPlayer") << "Loading YCoCg shader...";
+            trussc::logNotice("HapPlayer") << "Loading YCoCg shader...";
             if (!ycocgShader_.load(ycocg_shader_desc)) {
                 ycocgShaderFailed_ = true;
-                tc::logError("HapPlayer") << "Failed to load YCoCg shader; HAP-Q is drawn without color conversion until the next load()";
+                trussc::logError("HapPlayer") << "Failed to load YCoCg shader; HAP-Q is drawn without color conversion until the next load()";
             } else {
-                tc::logNotice("HapPlayer") << "YCoCg shader loaded successfully";
+                trussc::logNotice("HapPlayer") << "YCoCg shader loaded successfully";
             }
         }
     }
@@ -967,18 +967,18 @@ private:
             return;
         }
 
-        const auto& target = tc::internal::currentTarget();
+        const auto& target = trussc::internal::currentTarget();
         const auto data = detail::makeYCoCgDrawData(x, y, w, h,
-            target.camera.currentProjectionMatrix, target.camera.currentViewMatrix, tc::getMatrix(), tc::getColor());
+            target.camera.currentProjectionMatrix, target.camera.currentViewMatrix, trussc::getMatrix(), trussc::getColor());
 
-        tc::pushShader(ycocgShader_);
+        trussc::pushShader(ycocgShader_);
         ycocgShader_.setTexture(0, texture_.getView(), texture_.getSampler());
         ycocgShader_.setUniform(0, &data.uniforms, sizeof(data.uniforms));
         // submitVertices snapshots a pipeline matching the current render target.
         // Keep positions in model space: the shader applies the full MVP once.
-        ycocgShader_.submitVertices(data.vertices, 4, tc::PrimitiveType::Quads);
+        ycocgShader_.submitVertices(data.vertices, 4, trussc::PrimitiveType::Quads);
 
-        tc::popShader();
+        trussc::popShader();
     }
 
     // -------------------------------------------------------------------------
@@ -991,7 +991,7 @@ private:
     mutable bool warnedAudio_ = false;
     std::vector<uint8_t> rejectAudio(const char* why, uint64_t needed, uint64_t capacity) const {
         ++rejectedAudio_;
-        if (!std::exchange(warnedAudio_, true)) tc::logWarning("HapPlayer")
+        if (!std::exchange(warnedAudio_, true)) trussc::logWarning("HapPlayer")
             << "Audio extraction rejected: " << why << "; needed " << needed
             << " bytes, capacity " << capacity << " bytes (ADTS frame limit 8184 bytes)";
         return {};
@@ -1012,7 +1012,7 @@ private:
         }
         std::vector<uint8_t> bytes;
         if (!detail::resizeMovBuffer(bytes, size_t(total))) {
-            tc::logError("HapPlayer") << "Audio extraction allocation failed";
+            trussc::logError("HapPlayer") << "Audio extraction allocation failed";
             return {};
         }
         size_t cursor = 0;
@@ -1025,17 +1025,17 @@ private:
                 sample.size > room - headerBytes || (adts && sample.size > 8184))
                 return rejectAudio("sample table changed during extraction", uint64_t(sample.size) + headerBytes, room);
             if (adts) {
-                tc::SoundBuffer::createAdtsHeader(bytes.data() + cursor, int(sample.size), audioTrack_->sampleRate, audioTrack_->channels);
+                trussc::SoundBuffer::createAdtsHeader(bytes.data() + cursor, int(sample.size), audioTrack_->sampleRate, audioTrack_->channels);
                 cursor += 7;
             }
             if (!const_cast<MovParser&>(movParser_).readCapturedSample(sample, bytes.data() + cursor, bytes.size() - cursor)) {
-                tc::logError("HapPlayer") << "Audio sample read failed; extraction rejected";
+                trussc::logError("HapPlayer") << "Audio sample read failed; extraction rejected";
                 return {};
             }
             cursor += sample.size;
         }
         if (cursor != bytes.size()) return rejectAudio("sample table changed during extraction", cursor, bytes.size());
-        if (audioTrack_->isPcm()) tc::internal::noticeAudioDecodedBytes(bytes.size());
+        if (audioTrack_->isPcm()) trussc::internal::noticeAudioDecodedBytes(bytes.size());
         return bytes;
     }
     std::vector<uint8_t> getRawAudioData() const { return extractAudio(false); }
@@ -1043,3 +1043,7 @@ private:
 };
 
 } // namespace tcx::hap
+
+namespace tcx::hap {
+using HapPlayer [[deprecated("Use tcx::hap::Player. Will be removed in v1.0.0")]] = Player;
+}

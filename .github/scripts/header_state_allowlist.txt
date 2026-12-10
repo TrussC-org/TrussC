@@ -103,3 +103,18 @@ core/include/tc/sound/internal/tcFFmpegAudio.h trussc::internal::ffBackendVTable
 # MCP grant: trussc::mcp::internal::grantedToolLevel lives non-inline in tcMCP.cpp.
 # Host state must survive guest unload/reload, so it deliberately has NO
 # header-inline allowlist exemption (a per-module copy would be incorrect).
+
+# App backend implementation state: emitted only in core/platform/*/sokol_impl.*
+# by SOKOL_APP_TC_IMPL, never in a hot reload guest's declaration-only include.
+core/include/tc/app/backend/tc_app.h _sapp_tc_clipboard_text # host-only: compiled once in the native app implementation TU, absent from hot reload guests
+core/include/tc/app/backend/tc_app.h _sapp_tc_dropped_paths # host-only: compiled once in the native app implementation TU, absent from hot reload guests
+core/include/tc/app/backend/tc_app.h _sapp_tc # host-only: compiled once in the native app implementation TU, absent from hot reload guests
+core/include/tc/app/backend/tc_app.h struct # host-only: compiled once in the native app implementation TU, absent from hot reload guests
+core/include/tc/app/backend/tc_app.h terminating # host-only: compiled once in the native app implementation TU, absent from hot reload guests
+core/include/tc/app/backend/tc_app.h _sapp_tc_ios_run::argc # host-only: compiled once in the native app implementation TU, absent from hot reload guests
+core/include/tc/app/backend/tc_app.h _sapp_tc_ios_run::argv # host-only: compiled once in the native app implementation TU, absent from hot reload guests
+core/include/tc/app/backend/tc_app.h _sapp_tc_ios_touch_event::warned # host-only: compiled once in the native app implementation TU, absent from hot reload guests
+core/include/tc/app/backend/tc_app.h _sapp_tc_win32_keep_screen_on # host-only: compiled once in the native app implementation TU, absent from hot reload guests
+core/include/tc/app/backend/tc_app.h _sapp_tc_x11_clipboard_transfers # host-only: compiled once in the native app implementation TU, absent from hot reload guests
+core/include/tc/app/backend/tc_app.h _sapp_tc_android_touch_event::warned # host-only: compiled once in the native app implementation TU, absent from hot reload guests
+core/include/tc/app/backend/tc_app.h _sapp_tc_emsc_touch_cb::warned # host-only: compiled once in the native app implementation TU, absent from hot reload guests

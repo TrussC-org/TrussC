@@ -1,6 +1,6 @@
 # Virtual MIDI port integration test
 
-Uses the real, pinned libremidi through the production `MidiIn` and `MidiOut`.
+Uses the real, pinned libremidi through the production `tcx::midi::MidiIn` and `tcx::midi::MidiOut`.
 No window or physical MIDI device is needed. On Linux the backend must be ALSA
 sequencer; on macOS it is CoreMIDI. Separate backend clients create a virtual
 source and destination in the same process. The test lists both, opens each by
@@ -10,7 +10,7 @@ Removing `track_virtual = true` from the shared configuration must fail the test
 The test also checks that the application's own virtual ports remain visible.
 
 A second part checks the device lifecycle (#415) against the real backend:
-`MidiIn` / `MidiOut` open another client's virtual source / destination, that
+`tcx::midi::MidiIn` / `tcx::midi::MidiOut` open another client's virtual source / destination, that
 client removes the port, and the test pumps the main-thread queue until
 `onDisconnect` fires once for each (with `isConnected()` already false). Removing
 an unrelated port must change nothing. `setup()` fails while the port is gone and

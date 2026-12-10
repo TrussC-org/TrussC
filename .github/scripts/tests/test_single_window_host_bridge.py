@@ -14,7 +14,7 @@ from test_web_window_controls import body
 
 ROOT = Path(__file__).resolve().parents[3]
 RUNTIME = Path(os.environ.get('TC_SINGLE_WINDOW_RUNTIME', ROOT/'core/include/tc/app/tcWindowRuntime.cpp')).read_text(encoding='utf-8')
-NATIVE = (ROOT/'core/include/sokol/sokol_app_tc.h').read_text(encoding='utf-8')
+NATIVE = (ROOT/'core/include/tc/app/backend/tc_app.h').read_text(encoding='utf-8')
 common = '\n'.join(body(RUNTIME, signature) for signature in (
     'void refreshSelectedWindowMetadata(', 'bool enterWindowTick(', 'void windowTick(', 'void singleWindowFrame('))
 parts = []
@@ -145,7 +145,7 @@ with tempfile.TemporaryDirectory(prefix='tc-single-window-') as folder:
     # Production tick body, with host entry admission stubbed. Keeping its sapp
     # references live catches missing symbols even when the App never skips.
     web=r'''
-#include "sokol_app_tc.h"
+#include "tc_app.h"
 struct Window {};
 struct TeardownSteps { template<class F> void run(const char*,F f) { f(); } };
 constexpr bool supportsSecondaryWindows() { return false; }
@@ -156,7 +156,7 @@ bool runtimeEnding() { return false; }
 int main() { Window window; windowTick({0},&window); return 0; }
 '''
     cpp=folder/'web-link.cpp'; cpp.write_text(web,encoding='utf-8')
-    command=[compiler,'-std=c++20','-DSOKOL_GLES3','-I'+str(ROOT/'core/include/sokol'),str(ROOT/'core/platform/web/sokol_impl.cpp'),str(cpp),'-sMIN_WEBGL_VERSION=2','-sMAX_WEBGL_VERSION=2','-sENVIRONMENT=node','-o',str(folder/'web-link.js')]
+    command=[compiler,'-std=c++20','-DSOKOL_GLES3','-I'+str(ROOT/'core/include'),'-I'+str(ROOT/'core/include/sokol'), '-I'+str(ROOT/'core/include/tc/app/backend'),str(ROOT/'core/platform/web/sokol_impl.cpp'),str(cpp),'-sMIN_WEBGL_VERSION=2','-sMAX_WEBGL_VERSION=2','-sENVIRONMENT=node','-o',str(folder/'web-link.js')]
     subprocess.run(command,check=True)
     print('Production WebGL2 sokol + common tick link: PASS',flush=True)
     results.append(dict(name='production_web_link',returncode=0,valid=True))

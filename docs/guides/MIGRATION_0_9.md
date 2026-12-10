@@ -187,11 +187,11 @@ void tcApp::touchPressed(const TouchEventArgs& e) {
 
 Use `e.touches.size()` for the count, including when constructing injected events; `numTouches` is removed. `MAX_TOUCHES` remains the backend bound, not the event's count. `x()`, `y()` and `id()` read the first entry, or return zero when empty.
 
-### HapPlayer::getPixels()
+### tcx::hap::Player::getPixels()
 
-`tcx::hap::HapPlayer::getPixels()` now always returns empty `Pixels`, keeping Hap frames compressed on the GPU instead of silently decoding a full RGBA frame in a getter (#1593, PR #1595).
+`tcx::hap::Player::getPixels()` now always returns empty `Pixels`, keeping Hap frames compressed on the GPU instead of silently decoding a full RGBA frame in a getter (#1593, PR #1595).
 
-Before (`hap` is a `tcx::hap::HapPlayer` member, with the tcxHap addon enabled):
+Before (`hap` is a `tcx::hap::Player` member, with the tcxHap addon enabled):
 
 ```cpp
 void tcApp::update() {
@@ -324,8 +324,8 @@ Each section starts with the changes that can break your code: it no longer comp
 - [Async work and threads](#async-work-and-threads): [runOnMainThread() runs between turns, and drops work for an ended App](#runonmainthread-runs-between-turns-and-drops-work-for-an-ended-app) · [Thread::waitForThread() on its own thread](#threadwaitforthread-on-its-own-thread)
 - [Rendering](#rendering): [Every angle is in radians; degrees use Deg names](#every-angle-is-in-radians-degrees-use-deg-names) · [Each Fbo has its own matrices, camera and clipping](#each-fbo-has-its-own-matrices-camera-and-clipping) · [Scissor rectangles use logical coordinates](#scissor-rectangles-use-logical-coordinates) · [grabScreen() reads the finished frame in afterFrame](#grabscreen-reads-the-finished-frame-in-afterframe) · [The swapchain pass functions are removed](#the-swapchain-pass-functions-are-removed) · [Cubemap textures are uploaded in one call](#cubemap-textures-are-uploaded-in-one-call) · [Shader subclasses use pipelineForCurrentTarget()](#shader-subclasses-use-pipelineforcurrenttarget) · [Fbo::readPixels() on float Fbos, and failed allocations](#fboreadpixels-on-float-fbos-and-failed-allocations)
 - [Loading and saving](#loading-and-saving): [Saving and recording return SaveResult](#saving-and-recording-return-saveresult) · [OBJ and glTF loading return LoadResult](#obj-and-gltf-loading-return-loadresult) · [OBJ export returns SaveResult](#obj-export-returns-saveresult) · [LoadError has two new values](#loaderror-has-two-new-values) · [Sound files are found through getDataPath()](#sound-files-are-found-through-getdatapath)
-- [Devices](#devices): [Serial](#serial) · [VideoGrabber](#videograbber) · [MidiIn and MidiOut (tcxMidi)](#midiin-and-midiout-tcxmidi) · [AudioEngine and MicInput](#audioengine-and-micinput) · [DepthCamera backends return an owned Device](#depthcamera-backends-return-an-owned-device) · [DepthCamera connection state](#depthcamera-connection-state)
-- [Networking and addons](#networking-and-addons): [OscReceiver::setup() owns its port](#oscreceiversetup-owns-its-port) · [OSC and MIDI receive queues](#osc-and-midi-receive-queues) · [TcpServer limits clients to 64 by default](#tcpserver-limits-clients-to-64-by-default) · [tcxCurl follows redirects and limits response size](#tcxcurl-follows-redirects-and-limits-response-size) · [tcxWebSocket limits message size](#tcxwebsocket-limits-message-size) · [Box2D ownership and contact events](#box2d-ownership-and-contact-events)
+- [Devices](#devices): [Serial](#serial) · [VideoGrabber](#videograbber) · [tcx::midi::MidiIn and tcx::midi::MidiOut (tcxMidi)](#tcxmidimidiin-and-tcxmidimidiout-tcxmidi) · [AudioEngine and MicInput](#audioengine-and-micinput) · [tcx::depthcamera::Camera backends return an owned Device](#tcxdepthcameracamera-backends-return-an-owned-device) · [tcx::depthcamera::Camera connection state](#tcxdepthcameracamera-connection-state)
+- [Networking and addons](#networking-and-addons): [tcx::osc::Receiver::setup() owns its port](#tcxoscreceiversetup-owns-its-port) · [OSC and MIDI receive queues](#osc-and-midi-receive-queues) · [TcpServer limits clients to 64 by default](#tcpserver-limits-clients-to-64-by-default) · [tcxCurl follows redirects and limits response size](#tcxcurl-follows-redirects-and-limits-response-size) · [tcxWebSocket limits message size](#tcxwebsocket-limits-message-size) · [Box2D ownership and contact events](#box2d-ownership-and-contact-events)
 - [Limits that are gone](#limits-that-are-gone)
 - [Tools, build and MCP](#tools-build-and-mcp): [TrussC.h no longer brings in the HTTP library's system headers](#trussch-no-longer-brings-in-the-http-librarys-system-headers) · [MCP tools need a dev build or a grant](#mcp-tools-need-a-dev-build-or-a-grant) · [MCP window ids](#mcp-window-ids) · [The MCP port line is only on the Logger](#the-mcp-port-line-is-only-on-the-logger) · [Shader targets in custom CMake](#shader-targets-in-custom-cmake)
 - [New in v0.8.0](#new-in-v080)
@@ -914,7 +914,7 @@ What else changes:
 
 #### OBJ and glTF loading return LoadResult
 
-`tcx::obj::ObjLoader::load()` and `tcx::gltf::GltfModel::load()` now return `LoadResult` instead of `bool`. `if (model.load(path))` keeps working. Code that assigns, passes or returns the result as a `bool` needs `.ok()` or an explicit cast:
+`tcx::obj::Loader::load()` and `tcx::gltf::Model::load()` now return `LoadResult` instead of `bool`. `if (model.load(path))` keeps working. Code that assigns, passes or returns the result as a `bool` needs `.ok()` or an explicit cast:
 
 ```cpp
 // Before
@@ -928,12 +928,12 @@ if (!result) { /* result.error and result.message; already logged */ }
 
 - A missing file returns `FileNotFound` and logs `file not found: <resolved path>`. Data the loader rejects returns `DecodeFailed` with one error.
 - Relative paths are resolved through `getDataPath()`. Neither loader has `getPath()`.
-- `GltfModel::load()` now takes `const fs::path&`; a `std::string` still converts. For UTF-8 text on Windows, pass `utf8ToPath(text)` so it becomes a native path.
+- `tcx::gltf::Model::load()` now takes `const fs::path&`; a `std::string` still converts. For UTF-8 text on Windows, pass `utf8ToPath(text)` so it becomes a native path.
 - External buffer and image URIs in glTF now decode percent escapes, such as `a%20b.png` for `a b.png`.
 
 #### OBJ export returns SaveResult
 
-`tcx::obj::ObjExporter::save()` now returns `SaveResult`. `if (exporter.save("model.obj"))` still works. Use `.ok()` when storing or passing the result as a `bool`, or keep the result to inspect the failure:
+`tcx::obj::Exporter::save()` now returns `SaveResult`. `if (exporter.save("model.obj"))` still works. Use `.ok()` when storing or passing the result as a `bool`, or keep the result to inspect the failure:
 
 ```cpp
 // Before
@@ -980,7 +980,7 @@ Some sounds whose format changes partway through now fail to load instead of pla
 
 ### Devices
 
-`Serial`, `VideoGrabber`, `DepthCamera`, `MidiIn`/`MidiOut`, `AudioEngine` and `MicInput` now share one small surface, described in [DEVICE_LIFECYCLE.md](../architecture/DEVICE_LIFECYCLE.md):
+`Serial`, `VideoGrabber`, `tcx::depthcamera::Camera`, `tcx::midi::MidiIn`/`tcx::midi::MidiOut`, `AudioEngine` and `MicInput` now share one small surface, described in [DEVICE_LIFECYCLE.md](../architecture/DEVICE_LIFECYCLE.md):
 
 - `setup(...)` opens a device; `setup()` with no arguments opens it again;
 - `isConnected()` tells you whether it is open;
@@ -1046,7 +1046,7 @@ if (!serial.isConnected() && getElapsedTime() - lastTry > 2.0f) {
 - `isInitialized()` stays as another name for `isConnected()`. `isConnected()` is also `false` while a macOS or iOS camera permission request is pending, as `isInitialized()` was.
 - Not in v0.8.0: a stable Windows camera ID (`uniqueId` is still the enumeration index), `setDeviceUniqueID()` and choosing a Windows native mode.
 
-#### MidiIn and MidiOut (tcxMidi)
+#### tcx::midi::MidiIn and tcx::midi::MidiOut (tcxMidi)
 
 Existing code compiles and behaves as before until the OS reports an opened port removed.
 
@@ -1088,24 +1088,24 @@ Everything that compiled before still compiles. The changes are new functions pl
 - **New: `engine.isConnected()` and `engine.close()`.** `isInitialized()` and `shutdown()` stay as other names for them.
 - **New: `MicInput` has `setup()`, `isConnected()`, `close()` and `onDisconnect`.** `setup()` is `start()` at the sample rate of the last start. The microphone is always the system default capture device. `isConnected()` is `isRunning()`, and `close()` is `stop()`. `isRunning()` also turns `false` when the OS stops the capture device, which on Windows includes a change of the default microphone; call `setup()` in the `onDisconnect` listener to reopen the default microphone. The web reports no loss.
 
-#### DepthCamera backends return an owned Device
+#### tcx::depthcamera::Camera backends return an owned Device
 
-This is for authors of `tcx::depthcamera::DepthCamera` backends (addon `tcxDepthCamera`). Replace the backend's `bool openDevice()`, `closeDevice()` and `captureInto()` overrides with `std::shared_ptr<Device> openDevice()`. Put the source's resources and the capture code in a `DepthCamera::Device` subclass:
+This is for authors of `tcx::depthcamera::Camera` backends (addon `tcxDepthCamera`). Replace the backend's `bool openDevice()`, `closeDevice()` and `captureInto()` overrides with `std::shared_ptr<Device> openDevice()`. Put the source's resources and the capture code in a `tcx::depthcamera::Camera::Device` subclass:
 
 ```cpp
 // Before
 bool MyCamera::openDevice() override;    // opened the SDK session on the backend
 void MyCamera::closeDevice() override;
-StreamFreshness MyCamera::captureInto(DepthFrame& dst) override;
+StreamFreshness MyCamera::captureInto(tcx::depthcamera::Frame& dst) override;
 
 // After
-struct SensorDevice : DepthCamera::Device {
+struct SensorDevice : tcx::depthcamera::Camera::Device {
     // Own the SDK session and everything capture touches here.
-    StreamFreshness captureInto(DepthFrame& dst) override;
+    StreamFreshness captureInto(tcx::depthcamera::Frame& dst) override;
     ~SensorDevice() override;   // release the SDK session here
 };
 
-shared_ptr<DepthCamera::Device> MyCamera::openDevice() {
+shared_ptr<tcx::depthcamera::Camera::Device> MyCamera::openDevice() {
     return make_shared<SensorDevice>();   // return nullptr if opening fails
 }
 ```
@@ -1114,10 +1114,10 @@ shared_ptr<DepthCamera::Device> MyCamera::openDevice() {
 - `captureInto()` still fills a complete frame and returns `StreamFreshness`; only its owner changes.
 - The capture run holds the Device until capture ends. `close()` from another thread waits for it. `close()` from inside capture asks it to stop and returns, and the worker releases the Device when it exits.
 - Backend destructors no longer need to call `close()` before their members are destroyed. `setup()` closes the previous run before opening a new Device.
-- Playback extensions move their `readExtraBlock()` / `decodesBlockType()` overrides into a `PlaybackDepthCamera::PlaybackDevice` subclass, and override the protected `makePlaybackDevice()` factory to return it. Keep custom decoding data in that Device or in shared storage it owns. `setLoop()` updates the active Device's flag, so it can still change looping during threaded playback.
+- Playback extensions move their `readExtraBlock()` / `decodesBlockType()` overrides into a `tcx::depthrecord::PlaybackCamera::PlaybackDevice` subclass, and override the protected `makePlaybackDevice()` factory to return it. Keep custom decoding data in that Device or in shared storage it owns. `setLoop()` updates the active Device's flag, so it can still change looping during threaded playback.
 - The external backends (`tcxOrbbec`, `tcxAzureKinect`, `tcxRealSense`) need the same change in their own repositories; the old capture hooks on the backend are removed.
 
-#### DepthCamera connection state
+#### tcx::depthcamera::Camera connection state
 
 Nothing is removed or renamed for apps, and a backend that already uses `std::shared_ptr<Device> openDevice()` compiles unchanged.
 
@@ -1133,9 +1133,9 @@ Nothing is removed or renamed for apps, and a backend that already uses `std::sh
 
 ### Networking and addons
 
-#### OscReceiver::setup() owns its port
+#### tcx::osc::Receiver::setup() owns its port
 
-`OscReceiver::setup(port)` now binds the port for itself alone. Before, it always turned on address and port reuse. So a second receiver on the same port, for example a second copy of the app, also bound without an error, and unicast messages reached only one of them. Now the second `setup()` returns `false` and reports the error through `onParseError` and the log. After a failed `setup()`, `getPort()` returns `0`.
+`tcx::osc::Receiver::setup(port)` now binds the port for itself alone. Before, it always turned on address and port reuse. So a second receiver on the same port, for example a second copy of the app, also bound without an error, and unicast messages reached only one of them. Now the second `setup()` returns `false` and reports the error through `onParseError` and the log. After a failed `setup()`, `getPort()` returns `0`.
 
 Core `UdpSocket` on Windows does the same: `bind()` on a socket that did not call `setReuseAddress(true)` or `setReusePort(true)` now sets `SO_EXCLUSIVEADDRUSE`, so it owns its port as it already did on macOS and Linux.
 
@@ -1158,7 +1158,7 @@ Messages that wait to be polled are now limited by size as well as by count: on 
 
 ```cpp
 // If you poll and fall behind, handle messages as they arrive instead:
-oscListener = osc.onMessageReceived.listen([this](OscMessage& m) { handle(m); }, Deliver::Main);
+oscListener = osc.onMessageReceived.listen([this](tcx::osc::Message& m) { handle(m); }, Deliver::Main);
 ```
 
 #### TcpServer limits clients to 64 by default
@@ -1176,7 +1176,7 @@ server.start(9000, 1000);
 
 - Redirects are now followed by default (before, they were not). An app that checked for a 3xx status now gets the final response instead. `setFollowRedirects(false)` brings back the old behavior. At most 5 hops, http and https only, and never from https to http. Credential headers such as `Authorization`, `Cookie` and `X-Api-Key` are dropped when a redirect goes to another origin.
 - A response larger than 64 MiB now fails, with status code `0` and an empty body. Raise the limit with `setResponseLimit()`.
-- Both changes apply to macOS, Windows, Linux and Android. On the web, `HttpClient` is not implemented yet, so neither applies there.
+- Both changes apply to macOS, Windows, Linux and Android. On the web, `tcx::curl::HttpClient` is not implemented yet, so neither applies there.
 
 ```cpp
 // To get the v0.7.7 behavior back:
@@ -1228,9 +1228,9 @@ These limits are removed. If your app needs a limit, set your own.
   AudioEngine::getInstance().setup(settings);
   ```
 
-- **OSC bundle nesting:** `OscBundle::MAX_NESTING_DEPTH` is removed. Bundles nest as deep as the 65,536-byte packet allows; the packet size limit stays. If you used the constant, delete the check or put your own limit in an `onBundleReceived` handler.
-  - `OscBundle` copies are now shallow: a bundle and its copies share their nested bundles, which are never changed once added. A copy costs one level, and the destructor walks the nesting without recursion.
-  - `OscBundle::Element` is now `std::variant<OscMessage, std::shared_ptr<OscBundle>>`.
+- **OSC bundle nesting:** `tcx::osc::Bundle::MAX_NESTING_DEPTH` is removed. Bundles nest as deep as the 65,536-byte packet allows; the packet size limit stays. If you used the constant, delete the check or put your own limit in an `onBundleReceived` handler.
+  - `tcx::osc::Bundle` copies are now shallow: a bundle and its copies share their nested bundles, which are never changed once added. A copy costs one level, and the destructor walks the nesting without recursion.
+  - `tcx::osc::Bundle::Element` is now `std::variant<tcx::osc::Message, std::shared_ptr<tcx::osc::Bundle>>`.
 - **Curves:** `kAppendCurveMaxPoints` is removed, and `appendCurve()` no longer refuses more than 100,000 points. Delete code that uses the constant.
 
   ```cpp
@@ -1329,4 +1329,4 @@ You do not need these to upgrade.
 - **Devices:** the reopen calls, `isConnected()`, `close()` and `onDisconnect` described in [Devices](#devices).
 - **Hot reload:** `TC_NO_HOT_RELOAD("reason");` declares that code cannot be hot-reloaded, so a hot-reload build stops with that reason. tcxHap declares it on Windows, so a hot-reload build that uses tcxHap on Windows now stops with this message; remove `TC_HOT_RELOAD` to build normally.
 - **trusscli:** `-j` / `--jobs`, `build --dry-run`, and `build` / `run --mcp`.
-- **tcxImGui:** `imguiBegin()` / `ImGuiManager::begin()` now return `bool`; submit widgets only when it returns `true`. Existing code still compiles. New `setup(initialVertices)`, `setupOffscreen()` and `scoped()`. ImGui can now draw into an Fbo.
+- **tcxImGui:** `tcx::imgui::begin()` / `tcx::imgui::Manager::begin()` now return `bool`; submit widgets only when it returns `true`. Existing code still compiles. New `setup(initialVertices)`, `setupOffscreen()` and `scoped()`. ImGui can now draw into an Fbo.

@@ -22,7 +22,7 @@ void tcApp::setup() {
     // frame on sceneRoot_ every frame, and F1 toggles it. The static call
     // returns the singleton, so we chain a custom accent (teal is the default —
     // shown here so it's obvious where to recolor it).
-    NodeInspector::attach(*sceneRoot_, KEY_F1).setAccent(Color(0.16f, 0.55f, 0.62f));
+    tcx::nodeinspector::Inspector::attach(*sceneRoot_, KEY_F1).setAccent(Color(0.16f, 0.55f, 0.62f));
 }
 
 void tcApp::update() {}

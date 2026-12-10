@@ -5,10 +5,10 @@
 namespace tcx::inputreplay {
 class Player {
 public:
-    explicit Player(tc::Window& window) : window_(window) {}
+    explicit Player(trussc::Window& window) : window_(window) {}
     bool play(const std::filesystem::path& path, ScaleMode mode = ScaleMode::None) {
         try {
-            std::ifstream file(tc::getDataPath(path), std::ios::binary);
+            std::ifstream file(trussc::getDataPath(path), std::ios::binary);
             if (!file) throw std::runtime_error("cannot open playback file");
             auto session = detail::load(file);
             if (session.windows.size() != 1) throw std::runtime_error("playback requires a single-window recording");
@@ -30,11 +30,11 @@ public:
         }
     }
 private:
-    tc::Window& window_;
+    trussc::Window& window_;
     detail::Timeline timeline_;
     ScaleMode mode_ = ScaleMode::None;
     bool fail(const std::string& message) {
-        tc::logError("tcxInputReplay") << message;
+        trussc::logError("tcxInputReplay") << message;
         stop();
         return false;
     }

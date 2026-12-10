@@ -1,13 +1,13 @@
-#if defined(SOKOL_APP_TC_IMPL) && !defined(SOKOL_APP_TC_IMPL_INCLUDED)
-#define SOKOL_APP_TC_IMPL_INCLUDED (1)
+#if defined(SOKOL_APP_TC_IMPL) && !defined(TC_APP_IMPL_INCLUDED)
+#define TC_APP_IMPL_INCLUDED (1)
 #if TC_PROFILER
 // [TrussC] Internal, compiled-out profiler hooks for native presentation boundaries.
 #include "tc/utils/internal/tcProfileScope.h"
 #endif
 #endif
-#ifndef SOKOL_APP_TC_INCLUDED
+#ifndef TC_APP_INCLUDED
 /*
-    sokol_app_tc.h -- TrussC's application layer: the sokol_app.h API,
+    tc_app.h -- TrussC's application layer: the sokol_app.h API,
     implemented standalone, plus native multi-window support
 
     Project URL: https://github.com/TrussC-org/TrussC
@@ -34,7 +34,7 @@
         #define SOKOL_IMPL
         #include "sokol_log.h"
         #define SOKOL_APP_TC_IMPL
-        #include "sokol_app_tc.h"     // declarations + implementation
+        #include "tc_app.h"     // declarations + implementation
         #include "sokol_gfx.h"
         ...
 
@@ -118,14 +118,14 @@
     Others (Android): stubs that return an invalid handle (explicit
     platform gap).
 */
-#define SOKOL_APP_TC_INCLUDED (1)
+#define TC_APP_INCLUDED (1)
 #include <stdint.h>
 #include <stdbool.h>
 
 /* ---------------------------------------------------------------------------
    Absorbed sokol_app.h public interface (documentation, types, enums and
    API declarations) -- lifted verbatim from sokol_app.h by Andre Weissflog
-   (zlib license, see end of file). sokol_app_tc.h is self-contained: it IS
+   (zlib license, see end of file). tc_app.h is self-contained: it IS
    the sapp_* implementation on every TrussC platform, and the upstream
    sokol_app.h file no longer exists in this tree. The SOKOL_APP_INCLUDED
    guard is kept so third-party glue (sokol_glue.h, sokol_imgui.h) that
@@ -2437,7 +2437,7 @@ extern "C" {
 
 /* Opaque native creation identity. Desktop main and secondary windows both
    use positive, non-reused IDs. Zero is not a desktop window. */
-#include "util/sokol_window_size.h"
+#include "tc_app_window_size.h"
 
 // [TrussC] Native fork record (retains upstream lineage where applicable).
 typedef struct sapp_tc_window_desc {
@@ -2586,18 +2586,18 @@ SOKOL_APP_API_DECL const void* sapp_tc_window_x11_get_window(sapp_tc_window win)
 #if defined(__cplusplus)
 } /* extern "C" */
 #endif
-#endif /* SOKOL_APP_TC_INCLUDED */
+#endif /* TC_APP_INCLUDED */
 
 /*=== IMPLEMENTATION =========================================================*/
-#if defined(SOKOL_APP_TC_IMPL_INCLUDED) && !defined(SOKOL_APP_TC_IMPL_DONE)
-#define SOKOL_APP_TC_IMPL_DONE (1)
+#if defined(TC_APP_IMPL_INCLUDED) && !defined(TC_APP_IMPL_DONE)
+#define TC_APP_IMPL_DONE (1)
 
-#include "../tc/app/tcExit.h"
+#include "../tcExit.h"
 #if defined(__APPLE__) && TARGET_OS_OSX
-#include "../tc/app/internal/tcFilesOpened.h" // [TrussC #1061] native open requests
+#include "../internal/tcFilesOpened.h" // [TrussC #1061] native open requests
 #endif
-#include "util/sokol_window_event.h"
-#include "util/sokol_window_creation.h"
+#include "tc_app_window_event.h"
+#include "tc_app_window_creation.h"
 
 #include <string.h>
 #include <stdlib.h>
@@ -2626,8 +2626,8 @@ static std::vector<std::string> _sapp_tc_dropped_paths;
    desc at the very start of sapp_run(), before any of them can fire; Android
    stores it in ANativeActivity_onCreate() once sokol_main() returns.
    Without a logger -- also on Android before that point -- they go where
-   they went before: stderr ("sokol_app_tc.h: <kind><message>"), or on
-   Android the system log (logcat, tag "sokol_app_tc", "<kind><message>";
+   they went before: stderr ("tc_app.h: <kind><message>"), or on
+   Android the system log (logcat, tag "tc_app", "<kind><message>";
    stderr goes nowhere there).
    level: 0=panic, 1=error, 2=warning, 3=info. A panic site still calls
    abort() itself once this returns. */
@@ -2651,9 +2651,9 @@ static inline void _sapp_tc_log(const sapp_logger* logger, uint32_t level, uint3
             case 2:  prio = ANDROID_LOG_WARN; break;
             default: prio = ANDROID_LOG_INFO; break;
         }
-        __android_log_print(prio, "sokol_app_tc", "%s%s", kind, msg);
+        __android_log_print(prio, "tc_app", "%s%s", kind, msg);
         #else
-        fprintf(stderr, "sokol_app_tc.h: %s%s\n", kind, msg);
+        fprintf(stderr, "tc_app.h: %s%s\n", kind, msg); // log-check: allow (fallback sink when no logger is installed)
         #endif
     }
 }
@@ -2714,10 +2714,10 @@ _SOKOL_PRIVATE int64_t _sapp_tc_int64_muldiv(int64_t value, int64_t numer, int64
     only). Upstream's GLES3/EAGL path is not ported -- TrussC iOS is
     Metal-only. The tvOS press-event code is lifted but unexercised. */
 #if !defined(__OBJC__)
-#error "sokol_app_tc.h iOS implementation must be compiled as Objective-C++ (.mm)"
+#error "tc_app.h iOS implementation must be compiled as Objective-C++ (.mm)"
 #endif
 #if !defined(SOKOL_METAL)
-#error "sokol_app_tc.h: TrussC iOS builds are Metal-only (define SOKOL_METAL)"
+#error "tc_app.h: TrussC iOS builds are Metal-only (define SOKOL_METAL)"
 #endif
 #import <UIKit/UIKit.h>
 #import <Metal/Metal.h>
@@ -2728,7 +2728,7 @@ _SOKOL_PRIVATE int64_t _sapp_tc_int64_muldiv(int64_t value, int64_t numer, int64
 #include <stdio.h>
 
 #if defined(SOKOL_APP_IMPL_INCLUDED)
-#error "sokol_app_tc.h owns the iOS implementation of the sapp_* API; include sokol_app.h WITHOUT an implementation define in this TU"
+#error "tc_app.h owns the iOS implementation of the sapp_* API; include sokol_app.h WITHOUT an implementation define in this TU"
 #endif
 
 #ifndef SOKOL_ASSERT
@@ -2871,10 +2871,10 @@ _SOKOL_PRIVATE double _sapp_tc_timestamp_now(_sapp_tc_timestamp_t* ts) {
     TrussC-side JNI (tcPlatform_android.cpp), not sokol's business. */
 #define _SAPP_ANDROID (1)
 #if !defined(SOKOL_GLES3)
-#error "sokol_app_tc.h: unknown 3D API selected for Android, must be SOKOL_GLES3"
+#error "tc_app.h: unknown 3D API selected for Android, must be SOKOL_GLES3"
 #endif
 #if defined(SOKOL_NO_ENTRY)
-#error "sokol_app_tc.h: SOKOL_NO_ENTRY is not supported on Android"
+#error "tc_app.h: SOKOL_NO_ENTRY is not supported on Android"
 #endif
 /* GLES3 always -> the lifted code's GL forks are live */
 #define _SAPP_ANY_GL (1)
@@ -2893,7 +2893,7 @@ _SOKOL_PRIVATE double _sapp_tc_timestamp_now(_sapp_tc_timestamp_t* ts) {
 #include <stdio.h>
 
 #if defined(SOKOL_APP_IMPL_INCLUDED)
-#error "sokol_app_tc.h owns the Android implementation of the sapp_* API; include sokol_app.h WITHOUT an implementation define in this TU"
+#error "tc_app.h owns the Android implementation of the sapp_* API; include sokol_app.h WITHOUT an implementation define in this TU"
 #endif
 
 #ifndef SOKOL_ASSERT
@@ -2929,7 +2929,7 @@ _SOKOL_PRIVATE double _sapp_tc_timestamp_now(_sapp_tc_timestamp_t* ts) {
    through sapp_desc.logger (_sapp_tc_log). The ones that run before
    _sapp_tc_init_state() stores the desc -- ANDROID_NATIVE_ACTIVITY_ONCREATE
    at the top of ANativeActivity_onCreate() -- find no logger and reach
-   logcat through _sapp_tc_log's fallback ("sokol_app_tc" tag), as before.
+   logcat through _sapp_tc_log's fallback ("tc_app" tag), as before.
    (<android/log.h> comes from the implementation preamble.) */
 #define _SAPP_PANIC(code) do { _sapp_tc_log(&_sapp_tc.desc.logger, 0, (uint32_t)SAPP_LOGITEM_##code, __LINE__, "panic: ", "%s", #code); abort(); } while (0)
 #define _SAPP_ERROR(code) _sapp_tc_log(&_sapp_tc.desc.logger, 1, (uint32_t)SAPP_LOGITEM_##code, __LINE__, "error: ", "%s", #code)
@@ -3040,14 +3040,14 @@ _SOKOL_PRIVATE double _sapp_tc_timestamp_now(_sapp_tc_timestamp_t* ts) {
 #elif defined(SOKOL_GLES3)
 #include <GLES3/gl3.h>
 #else
-#error "sokol_app_tc.h: web build requires SOKOL_WGPU or SOKOL_GLES3"
+#error "tc_app.h: web build requires SOKOL_WGPU or SOKOL_GLES3"
 #endif
 #include <emscripten/emscripten.h>
 #include <emscripten/html5.h>
 #include <stdio.h>
 
 #if defined(SOKOL_APP_IMPL_INCLUDED)
-#error "sokol_app_tc.h owns the web implementation of the sapp_* API; include sokol_app.h WITHOUT an implementation define in this TU"
+#error "tc_app.h owns the web implementation of the sapp_* API; include sokol_app.h WITHOUT an implementation define in this TU"
 #endif
 
 #ifndef SOKOL_ASSERT
@@ -3636,9 +3636,9 @@ _SOKOL_PRIVATE sapp_desc _sapp_tc_desc_defaults(const sapp_desc* desc) {
 #if defined(__APPLE__) && TARGET_OS_OSX
 /*== macOS ==================================================================*/
 #if !defined(__OBJC__)
-#error "sokol_app_tc.h macOS implementation must be compiled as Objective-C++ (.mm)"
+#error "tc_app.h macOS implementation must be compiled as Objective-C++ (.mm)"
 #endif
-#include "util/sokol_window_native.h"
+#include "tc_app_window_native.h"
 #include <new>
 #include <vector>
 #import <Cocoa/Cocoa.h>
@@ -3647,7 +3647,7 @@ _SOKOL_PRIVATE sapp_desc _sapp_tc_desc_defaults(const sapp_desc* desc) {
 #import <QuartzCore/CADisplayLink.h>
 
 #if defined(SOKOL_APP_IMPL_INCLUDED)
-#error "sokol_app_tc.h owns the macOS implementation of the sapp_* API; include sokol_app.h WITHOUT an implementation define in this TU"
+#error "tc_app.h owns the macOS implementation of the sapp_* API; include sokol_app.h WITHOUT an implementation define in this TU"
 #endif
 
 @class _sapp_tc_view;
@@ -3955,7 +3955,7 @@ static void _sapp_tc_mac_contained(const char* where) noexcept {
                      "%s threw; the exception was contained at the native boundary", where);
     } catch (...) {
         // The installed logger may allocate (and so throw); keep a fixed line.
-        fputs("sokol_app_tc.h: error: a native callback threw; the exception was contained\n", stderr);
+        fputs("tc_app.h: error: a native callback threw; the exception was contained\n", stderr); // log-check: allow (the installed logger threw)
     }
 }
 
@@ -7522,12 +7522,12 @@ uint32_t sapp_tc_window_gl_framebuffer(sapp_tc_window win) { _SOKOL_UNUSED(win);
 #if defined(SOKOL_VULKAN)
 #define VK_USE_PLATFORM_WIN32_KHR
 #include <vulkan/vulkan.h>
-#include "util/sokol_app_vulkan.h"
+#include "tc_app_vulkan.h"
 #endif
 #include <d3d11.h>
 #include <dxgi1_3.h>    /* IDXGIFactory2 / IDXGISwapChain2 (frame latency waitable) */
-#include "util/sokol_d3d11_device_loss.h"
-#include "./util/sokol_window_native.h"
+#include "tc_app_d3d11_device_loss.h"
+#include "tc_app_window_native.h"
 #include <new>
 
 #if defined(_MSC_VER)
@@ -7541,7 +7541,7 @@ uint32_t sapp_tc_window_gl_framebuffer(sapp_tc_window win) { _SOKOL_UNUSED(win);
 #endif
 
 #if defined(SOKOL_APP_IMPL_INCLUDED)
-#error "sokol_app_tc.h owns the Windows implementation of the sapp_* API; include sokol_app.h WITHOUT an implementation define in this TU"
+#error "tc_app.h owns the Windows implementation of the sapp_* API; include sokol_app.h WITHOUT an implementation define in this TU"
 #endif
 
 #include <stdio.h>      /* freopen_s (console redirection) */
@@ -8084,7 +8084,7 @@ static void _sapp_tc_win32_restore_console(void) {
 
 #if defined(SOKOL_VULKAN)
 #define _SAPP_TC_VK_IMPL
-#include "util/sokol_app_vulkan.h"
+#include "tc_app_vulkan.h"
 #undef _SAPP_TC_VK_IMPL
 #else
 /* Device loss belongs to Runtime, including after every Window has closed. */
@@ -8403,7 +8403,7 @@ static void _sapp_tc_win32_char_event(_sapp_tc_window_t* w, uint32_t c, bool rep
     _sapp_tc_send(w, &e);
 }
 
-#include "util/sokol_win32_ime.h"
+#include "tc_app_win32_ime.h"
 
 static _sapp_tc_event_result _sapp_tc_win32_app_event(_sapp_tc_window_t* w, sapp_event_type type) {
     sapp_event e;
@@ -10003,7 +10003,7 @@ sapp_swapchain sapp_acquire_swapchain(void) {
 #include <new>
 
 #if defined(SOKOL_APP_IMPL_INCLUDED)
-#error "sokol_app_tc.h owns the Linux implementation of the sapp_* API; include sokol_app.h WITHOUT an implementation define in this TU"
+#error "tc_app.h owns the Linux implementation of the sapp_* API; include sokol_app.h WITHOUT an implementation define in this TU"
 #endif
 
 #ifndef SOKOL_ASSERT
@@ -10037,14 +10037,14 @@ sapp_swapchain sapp_acquire_swapchain(void) {
 
 
 #if defined(SOKOL_VULKAN)
-#include "util/sokol_app_vulkan.h"
+#include "tc_app_vulkan.h"
 #endif
 
 // Bound (platform): X11 keycodes use the protocol eight-bit range. Overflow maps out-of-range keycodes to invalid or zero.
 #define _SAPP_X11_MAX_X11_KEYCODES (256)
 #define _SAPP_TC_XDND_VERSION (5)
 
-#include "util/sokol_window_native.h"
+#include "tc_app_window_native.h"
 
 enum _sapp_tc_x11_visibility_op {
     _SAPP_TC_X11_VISIBILITY_NONE,
@@ -12752,7 +12752,7 @@ static bool _sapp_tc_x11_resize_surface(_sapp_tc_window_t* w) {
 
 #else // SOKOL_VULKAN
 #define _SAPP_TC_VK_IMPL
-#include "util/sokol_app_vulkan.h"
+#include "tc_app_vulkan.h"
 #undef _SAPP_TC_VK_IMPL
 
 
@@ -14390,7 +14390,7 @@ void* sapp_userdata(void) { return _sapp_tc.app.desc.user_data; }
 
 } /* extern "C" */
 #else
-#error "sokol_app_tc.h: unknown 3D API selected for Linux, must be SOKOL_GLCORE, SOKOL_GLES3 or SOKOL_VULKAN"
+#error "tc_app.h: unknown 3D API selected for Linux, must be SOKOL_GLCORE, SOKOL_GLES3 or SOKOL_VULKAN"
 #endif /* linux backend select */
 #elif defined(__ANDROID__)
 
@@ -16765,7 +16765,7 @@ _SOKOL_PRIVATE void _sapp_tc_wgpu_frame(void) {
 #if defined(_SAPP_EMSCRIPTEN)
 
 #if defined(EM_JS_DEPS)
-EM_JS_DEPS(sokol_app_tc, "$stringToNewUTF8,$findCanvasEventTarget")
+EM_JS_DEPS(tc_app, "$stringToNewUTF8,$findCanvasEventTarget")
 #endif
 
 #ifdef __cplusplus
@@ -18997,7 +18997,7 @@ extern "C" bool sapp_tc_window_read_metadata(sapp_tc_window win, sapp_tc_window_
 #endif
 }
 
-#endif /* SOKOL_APP_TC_IMPL_INCLUDED */
+#endif /* TC_APP_IMPL_INCLUDED */
 
 /*
     zlib/libpng license

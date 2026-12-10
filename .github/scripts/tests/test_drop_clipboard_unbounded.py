@@ -14,7 +14,7 @@ import unittest
 from test_window_pixel_size import body
 
 ROOT = Path(__file__).resolve().parents[3]
-HEADER = ROOT / 'core/include/sokol/sokol_app_tc.h'
+HEADER = ROOT / 'core/include/tc/app/backend/tc_app.h'
 BUILD = Path(os.environ.get('TC_D3B_BUILD_DIR', ROOT / '.build/d3b'))
 
 
@@ -53,7 +53,7 @@ class DropClipboardUnbounded(unittest.TestCase):
             'SOKOL_API_IMPL int sapp_get_num_dropped_files',
             'SOKOL_API_IMPL const char* sapp_get_dropped_file_path'))
         compile_run(r'''
-#include "sokol/sokol_app_tc.h"
+#include "tc/app/backend/tc_app.h"
 #include <string>
 #include <vector>
 #include <cassert>
@@ -139,7 +139,7 @@ assert.throws(()=>Module.sokol_paste({clipboardData:{getData(){return text;}}}),
             'void sapp_set_clipboard_string', 'const char* sapp_get_clipboard_string',
             'int sapp_get_num_dropped_files', 'const char* sapp_get_dropped_file_path'))
         compile_run(r'''
-#include "sokol/sokol_app_tc.h"
+#include "tc/app/backend/tc_app.h"
 #include <string>
 #include <vector>
 #include <cassert>
@@ -216,7 +216,7 @@ int main(){
         native = HEADER.read_text(encoding='utf-8')
         boundary = body(native, 'static LRESULT CALLBACK _sapp_tc_wndproc(')
         compile_run(r'''
-#include "sokol/sokol_app_tc.h"
+#include "tc/app/backend/tc_app.h"
 #include <new>
 #include <cassert>
 #include <cstring>
@@ -257,13 +257,13 @@ int main(){
             'EM_JS(void, _sapp_tc_js_add_clipboard_listener',
             'EM_JS(void, _sapp_tc_js_add_dragndrop_listeners'))
         source = r'''
-#include "sokol/sokol_app_tc.h"
+#include "tc/app/backend/tc_app.h"
 #include <emscripten.h>
 #include <string>
 #include <vector>
 #include <new>
 #include <cstdlib>
-EM_JS_DEPS(sokol_app_tc, "$stringToNewUTF8,$findCanvasEventTarget")
+EM_JS_DEPS(tc_app, "$stringToNewUTF8,$findCanvasEventTarget")
 static bool fail_next=false;
 void* operator new(size_t size) {
     if (fail_next) { fail_next=false; throw std::bad_alloc(); }
@@ -342,11 +342,17 @@ int main(){
         for name, contents in variants.items():
             with self.subTest(variant=name), tempfile.TemporaryDirectory(dir=BUILD, prefix=name+'-') as scratch:
                 include = Path(scratch)
-                sokol = include / 'sokol'; sokol.mkdir()
+                backend_include = include / 'tc/app/backend'
+                backend_include.mkdir(parents=True)
+                # Keep a private backend header under its real qualified path,
+                # so mutants cannot silently compile the production header.
+                for path in (ROOT / 'core/include/tc').iterdir():
+                    if path.name != 'app': (include / 'tc' / path.name).symlink_to(path)
+                for path in (ROOT / 'core/include/tc/app').iterdir():
+                    if path.name != 'backend': (include / 'tc/app' / path.name).symlink_to(path)
                 for path in HEADER.parent.iterdir():
-                    if path.name != HEADER.name: (sokol / path.name).symlink_to(path)
-                (include / 'tc').symlink_to(ROOT / 'core/include/tc')
-                (sokol / HEADER.name).write_text(contents, encoding='utf-8')
+                    if path.name != HEADER.name: (backend_include / path.name).symlink_to(path)
+                (backend_include / HEADER.name).write_text(contents, encoding='utf-8')
                 for backend, libraries in [('SOKOL_GLCORE', ['-lGL']), ('SOKOL_GLES3', ['-lEGL', '-lGLESv2'])]:
                     binary = include / backend
                     subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++20', '-D'+backend,
