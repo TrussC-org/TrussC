@@ -134,9 +134,12 @@ public:
     // whose configure failed. One message per problem, without "Warning: ".
     const std::vector<std::string>& getWarnings() const { return warnings_; }
 
-    static std::string renderCMakeLists(const std::string& projectName);
+    static std::string renderCMakeLists(const std::string& projectName,
+                                       const std::string& coreFallback = "../../../core");
 
 private:
+    std::string relativeCoreFallback(const std::string& projectPath) const;
+
     ProjectSettings settings_;
     LogCallback logCallback_;
     ConfigureOutputCallback configureOutputCallback_;

@@ -248,7 +248,7 @@ fs::path preferencesPath() { return homeDirectory() / ".trussc/gui2.json"; }
 bool defaultIsFramework(const fs::path& directory) {
     if (!fs::is_directory(directory / "core")) return false;
     for (const char* tool : {"trusscli", "trusscli.exe", "TrussC Hub.app",
-                             "tools/bin/trusscli", "tools/bin/trusscli.exe", "tools/bin/TrussC Hub.app"}) {
+                             "tools/trusscli/bin/trusscli", "tools/trusscli/bin/trusscli.exe", "tools/trusscli/bin/TrussC Hub.app"}) {
         if (fs::exists(directory / tool)) return true;
     }
     return false;

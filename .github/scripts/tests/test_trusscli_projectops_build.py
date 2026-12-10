@@ -16,7 +16,7 @@ import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
-CLI = Path(os.environ.get("TRUSSCLI", ROOT / "tools/bin/trusscli")).resolve()
+CLI = Path(os.environ.get("TRUSSCLI", ROOT / "tools/trusscli/bin/trusscli")).resolve()
 
 
 def host_uses_deb():
@@ -58,9 +58,9 @@ class BuildOperationTests(unittest.TestCase):
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-pthread", "-Wall", "-Wextra", "-Werror",
                         "-Wno-missing-field-initializers",  # Dist.cpp uses defaulted CopyItem fields.
                         "-include", str(scratch / "TrussC.h"), "-I", str(scratch),
-                        "-I", str(ROOT / "tools/src"), "-I", str(ROOT / "core/include"),
+                        "-I", str(ROOT / "tools/trusscli/src"), "-I", str(ROOT / "core/include"),
                         str(ROOT / ".github/scripts/tests/projectops_build_driver.cpp"),
-                        *[str(ROOT / "tools/src" / (name + ".cpp")) for name in sources],
+                        *[str(ROOT / "tools/trusscli/src" / (name + ".cpp")) for name in sources],
                         *(["-Wl,--wrap=access"] if sys.platform == "linux" else []),
                         "-o", str(cls.driver)], check=True)
 

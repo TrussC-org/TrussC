@@ -1,6 +1,6 @@
 #pragma once
-#include "../../src/RunMonitor.h"
-#include "../../src/IncludeGraph.h"
+#include "../RunMonitor.h"
+#include "../IncludeGraph.h"
 #include <functional>
 #include <set>
 namespace gui2 {

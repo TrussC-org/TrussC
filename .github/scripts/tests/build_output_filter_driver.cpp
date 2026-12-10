@@ -1,4 +1,4 @@
-// Test driver for tools/src/BuildOutputFilter (#1240): feeds stdin through the
+// Test driver for tools/trusscli/src/BuildOutputFilter (#1240): feeds stdin through the
 // filter and prints what the screen would show. Built by
 // test_build_output_filter.py; not part of trusscli.
 //

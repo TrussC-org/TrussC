@@ -2,7 +2,7 @@
 // core/tests/trusscliDist — `trusscli pack` packaging logic (#1272).
 //
 // Headless, console, exit code = pass/fail. local.cmake compiles
-// tools/src/Dist.cpp into this test.
+// tools/trusscli/src/Dist.cpp into this test.
 //
 // Guards:
 //   - pack.json: every key is read, "installer" options included; unknown

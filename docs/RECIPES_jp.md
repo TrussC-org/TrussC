@@ -9,7 +9,7 @@
 
 ## CLI ツール
 
-CLI ツールは16進カラーを TrussC の正規化 RGB 値に変換して表示し、終了コードを返します。[colorToolExample › README.md](../examples/utils/colorToolExample/README.md) では、`tcApp.cpp` での引数処理と、引数がないときに GUI を開く形を示します。[tools/src/main.cpp](../tools/src/main.cpp) にある `trusscli` の形に倣っています。
+CLI ツールは16進カラーを TrussC の正規化 RGB 値に変換して表示し、終了コードを返します。[colorToolExample › README.md](../examples/utils/colorToolExample/README.md) では、`tcApp.cpp` での引数処理と、引数がないときに GUI を開く形を示します。[tools/trusscli/src/main.cpp](../tools/trusscli/src/main.cpp) にある `trusscli` の形に倣っています。
 
 ## 常駐アプリ
 

@@ -15,12 +15,13 @@ REM Move to script directory
 cd /d "%~dp0"
 set SCRIPT_DIR=%cd%
 
-REM Source directory (flat layout — CMakeLists.txt lives at SCRIPT_DIR)
-set SOURCE_DIR=%SCRIPT_DIR%
+REM Build the ordinary TrussC project beside this script.
+set SOURCE_DIR=%SCRIPT_DIR%\trusscli
 
-REM Remove only the retired GUI binary and its debug symbols.
-if exist "%SOURCE_DIR%\bin\trusscli-gui2.exe" del /q "%SOURCE_DIR%\bin\trusscli-gui2.exe"
-if exist "%SOURCE_DIR%\bin\trusscli-gui2.pdb" del /q "%SOURCE_DIR%\bin\trusscli-gui2.pdb"
+REM The old upgrader renames its binary before invoking this script.
+REM A later normal build has a binary beside .old and can retire the folder.
+set "OLD_LAYOUT_UPGRADE="
+if exist "%SCRIPT_DIR%\bin\trusscli.exe.old" if not exist "%SCRIPT_DIR%\bin\trusscli.exe" set "OLD_LAYOUT_UPGRADE=1"
 
 REM Create build folder
 if not exist "%SOURCE_DIR%\build" (
@@ -109,30 +110,35 @@ cmake --build . --config MinSizeRel --parallel
 if %ERRORLEVEL% neq 0 (
     echo.
     echo ERROR: Build failed!
-    echo If this started after installing or upgrading Visual Studio, delete tools\build and run build_win.bat again.
+    echo If this started after installing or upgrading Visual Studio, delete tools\trusscli\build and run build_win.bat again.
     echo.
     pause
     exit /b 1
 )
 
-REM Create symlink to binary in distribution folder (requires admin or Developer Mode)
-echo.
-echo Creating symlink to distribution folder...
-if exist "%SCRIPT_DIR%\trusscli.exe" del "%SCRIPT_DIR%\trusscli.exe"
-mklink "%SCRIPT_DIR%\trusscli.exe" "%SOURCE_DIR%\bin\trusscli.exe"
-if %ERRORLEVEL% neq 0 (
-    echo Symlink failed, falling back to copy...
-    copy /Y "%SOURCE_DIR%\bin\trusscli.exe" "%SCRIPT_DIR%\"
+REM An old-layout upgrade restores its .old executable unless tools\bin\trusscli.exe
+REM exists after this script returns. Keep a compatibility copy for this run;
+REM the next build removes tools\bin normally, even if a locked .old remains.
+if defined OLD_LAYOUT_UPGRADE (
+    copy /Y "%SOURCE_DIR%\bin\trusscli.exe" "%SCRIPT_DIR%\bin\trusscli.exe" >nul
+) else (
+    if exist "%SCRIPT_DIR%\bin" rmdir /s /q "%SCRIPT_DIR%\bin" >nul 2>&1
 )
+if exist "%SCRIPT_DIR%\build" rmdir /s /q "%SCRIPT_DIR%\build" >nul 2>&1
+if exist "%SCRIPT_DIR%\trusscli.exe" del /q "%SCRIPT_DIR%\trusscli.exe" >nul 2>&1
 
 REM Add trusscli to the user PATH so it's callable globally from any directory.
-REM This mirrors the /usr/local/bin symlink step in the macOS/Linux scripts —
-REM the SCRIPT_DIR symlink above is only a local convenience and is NOT on PATH.
+REM This mirrors the /usr/local/bin symlink step in the macOS/Linux scripts.
 REM No admin needed: this writes the *user* PATH (HKCU\Environment). We use the
 REM .NET Environment API via PowerShell instead of setx, because setx silently
 REM truncates PATH to 1024 chars.
 echo.
 set "BIN_DIR=%SOURCE_DIR%\bin"
+set "OLD_BIN_DIR=%SCRIPT_DIR%\bin"
+REM Replace the old entry in place without another opt-in.
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$old = $env:OLD_BIN_DIR; $parts = [Environment]::GetEnvironmentVariable('Path','User') -split ';'; $found = $false; $parts = @($parts | ForEach-Object { if ($_.Trim().Trim([char]34).TrimEnd('\') -ieq $old) { $found = $true; $env:BIN_DIR } else { $_ } }); if ($found) { [Environment]::SetEnvironmentVariable('Path', ($parts -join ';'), 'User'); Write-Host ('  Moved trusscli user PATH entry to: ' + $env:BIN_DIR); exit 10 }"
+if %ERRORLEVEL% equ 10 goto path_done
+set "INSTALL_PATH="
 set /p "INSTALL_PATH=Add trusscli to your PATH (so 'trusscli' works anywhere)? [y/N]: "
 if /i not "%INSTALL_PATH%"=="y" goto skip_path
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$bin = $env:BIN_DIR; $userPath = [Environment]::GetEnvironmentVariable('Path','User'); if (($userPath -split ';') -contains $bin) { Write-Host '  trusscli is already on your PATH.' } else { $newPath = if ([string]::IsNullOrEmpty($userPath)) { $bin } else { $userPath.TrimEnd(';') + ';' + $bin }; [Environment]::SetEnvironmentVariable('Path', $newPath, 'User'); Write-Host ('  Added to user PATH: ' + $bin); Write-Host '  Open a NEW terminal for the change to take effect.' }"
@@ -150,7 +156,7 @@ echo.
 REM Set TC_NO_LAUNCH=1 for non-interactive builds (for example CI).
 if not defined TC_NO_LAUNCH (
     echo Launching TrussC Hub...
-    start "" "%SCRIPT_DIR%\trusscli.exe"
+    start "" "%SOURCE_DIR%\bin\trusscli.exe"
 ) else (
     REM The unattended PATH prompt may have reached EOF after a successful build.
     exit /b 0

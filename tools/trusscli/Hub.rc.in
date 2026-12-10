@@ -1,6 +1,6 @@
 #include <windows.h>
 
-// Generated into the build folder by tools/CMakeLists.txt (configure_file).
+// Generated into the build folder by tools/trusscli/local.cmake (configure_file).
 // Everyone who builds trusscli embeds this, so it names the project and its
 // repository, never a personal address.
 1 VERSIONINFO

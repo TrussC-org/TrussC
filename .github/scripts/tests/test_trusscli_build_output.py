@@ -18,7 +18,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[3]
-CLI = Path(os.environ.get("TRUSSCLI", ROOT / "tools/bin/trusscli")).resolve()
+CLI = Path(os.environ.get("TRUSSCLI", ROOT / "tools/trusscli/bin/trusscli")).resolve()
 
 FAKE_CMAKE = r"""#!/bin/sh
 # Fake cmake: `--build` prints a scripted build, anything else a configure.

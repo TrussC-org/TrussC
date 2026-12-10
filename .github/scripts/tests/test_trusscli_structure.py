@@ -791,8 +791,8 @@ char c = '\'';
             driver = Path(temporary) / "driver"
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-O2", "-pthread",
                             "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "core/include"),
-                            "-I", str(ROOT / "tools/src"), str(source),
-                            *[str(ROOT / ("tools/src/" + name + ".cpp")) for name in
+                            "-I", str(ROOT / "tools/trusscli/src"), str(source),
+                            *[str(ROOT / ("tools/trusscli/src/" + name + ".cpp")) for name in
                               ("ClassGraph", "IncludeGraph", "IncludeGraphMonitor", "GraphLayout")],
                             "-o", str(driver)], check=True)
             subprocess.run([str(driver), str(Path(temporary) / "fixture")], check=True)
@@ -800,7 +800,7 @@ char c = '\'';
     @unittest.skipIf(shutil.which(os.environ.get("CXX", "c++")) is None, "builds its driver with a GCC/Clang-style c++")
     def test_class_worker_without_sockets(self):
         # Replace only transport; run the production worker and locking unchanged.
-        monitor = (ROOT / "tools/src/RunMonitor.cpp").read_text(encoding="utf-8")
+        monitor = (ROOT / "tools/trusscli/src/RunMonitor.cpp").read_text(encoding="utf-8")
         start = monitor.index("Json RunMonitor::call(")
         end = monitor.index("void RunMonitor::profileAction", start)
         monitor = monitor[:start] + r'''
@@ -891,8 +891,8 @@ int main() {
             driver = Path(temporary) / "driver"
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-O2", "-pthread",
                             "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "core/include"),
-                            "-I", str(ROOT / "tools/src"), str(source), str(patched),
-                            *[str(ROOT / ("tools/src/" + name + ".cpp")) for name in
+                            "-I", str(ROOT / "tools/trusscli/src"), str(source), str(patched),
+                            *[str(ROOT / ("tools/trusscli/src/" + name + ".cpp")) for name in
                               ("RunProfile", "AddressSymbolizer", "ProcessCapture", "ClassGraph", "IncludeGraph", "IncludeGraphMonitor", "GraphLayout")],
                             "-o", str(driver)], check=True)
             subprocess.run([str(driver)], check=True)

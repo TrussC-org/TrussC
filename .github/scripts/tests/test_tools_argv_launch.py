@@ -12,7 +12,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
-CLI = os.environ.get("TRUSSCLI", str(ROOT / "tools/bin/trusscli"))
+CLI = os.environ.get("TRUSSCLI", str(ROOT / "tools/trusscli/bin/trusscli"))
 
 
 @unittest.skipUnless(sys.platform == "linux", "Linux launch fixture")
@@ -36,9 +36,9 @@ int main(int argc, char** argv) {
 ''', encoding="utf-8")
         cls.driver = scratch / "driver"
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17", "-Wall", "-Wextra",
-                        "-Werror", "-I", str(ROOT / "tools/src"), str(source),
-                        str(ROOT / "tools/src/IdeHelper.cpp"),
-                        str(ROOT / "tools/src/ProcessCapture.cpp"), "-o", str(cls.driver)],
+                        "-Werror", "-I", str(ROOT / "tools/trusscli/src"), str(source),
+                        str(ROOT / "tools/trusscli/src/IdeHelper.cpp"),
+                        str(ROOT / "tools/trusscli/src/ProcessCapture.cpp"), "-o", str(cls.driver)],
                        check=True)
 
     def test_copy_and_version_keep_git_path_arguments(self):

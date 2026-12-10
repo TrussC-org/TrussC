@@ -10,7 +10,7 @@ R1–R3 in #1098.
 Build through the addon path from the repository root:
 
 ```sh
-tools/bin/trusscli update -p addons/tcxMidi/tests-sysex --tc-root "$PWD" --ide cmake
+tools/trusscli/bin/trusscli update -p addons/tcxMidi/tests-sysex --tc-root "$PWD" --ide cmake
 /path/to/tcbuild.sh cmake -S addons/tcxMidi/tests-sysex -B addons/tcxMidi/tests-sysex/build-linux -DCMAKE_BUILD_TYPE=Release
 /path/to/tcbuild.sh cmake --build addons/tcxMidi/tests-sysex/build-linux --config Release
 addons/tcxMidi/tests-sysex/bin/tests-sysex

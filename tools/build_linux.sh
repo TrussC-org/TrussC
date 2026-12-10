@@ -70,11 +70,8 @@ if [ "$NO_DEPS" = false ]; then
     echo ""
 fi
 
-# Source directory (flat layout — CMakeLists.txt lives at SCRIPT_DIR)
-SOURCE_DIR="$SCRIPT_DIR"
-
-# Remove only the retired GUI binary and its distribution link.
-rm -f "$SOURCE_DIR/bin/trusscli-gui2" "$SCRIPT_DIR/trusscli-gui2"
+# Build the ordinary TrussC project beside this script.
+SOURCE_DIR="$SCRIPT_DIR/trusscli"
 
 # Create build folder
 if [ ! -d "$SOURCE_DIR/build" ]; then
@@ -119,11 +116,16 @@ if [ $? -ne 0 ]; then
     exit 1
 fi
 
-# Create symlink to binary in distribution folder
-echo ""
-echo "Creating symlink to distribution folder..."
-rm -f "$SCRIPT_DIR/trusscli"
-ln -s "$SOURCE_DIR/bin/trusscli" "$SCRIPT_DIR/trusscli"
+# Remove the retired GUI convenience link after a successful build.
+rm -f "$SCRIPT_DIR/trusscli-gui2"
+
+# Retire only these exact output and build directories after a successful build.
+if [ -d "$SCRIPT_DIR/bin" ]; then
+    rm -rf "$SCRIPT_DIR/bin"
+fi
+if [ -d "$SCRIPT_DIR/build" ]; then
+    rm -rf "$SCRIPT_DIR/build"
+fi
 
 # Install symlink to /usr/local/bin so trusscli is on PATH
 # Skip only if it already points to THIS binary
@@ -131,6 +133,14 @@ BIN_TARGET="$SOURCE_DIR/bin/trusscli"
 CURRENT_LINK=$(readlink /usr/local/bin/trusscli 2>/dev/null)
 if [ "$CURRENT_LINK" = "$BIN_TARGET" ]; then
     INSTALL_PATH_LINK="skip"
+elif [[ "$CURRENT_LINK" == "$SCRIPT_DIR/bin/"* ]]; then
+    # The existing opt-in also covers moving this checkout's binary.
+    if [ -w /usr/local/bin ] || [ "$NON_INTERACTIVE" = false ]; then
+        INSTALL_PATH_LINK="y"
+    else
+        printf 'To migrate trusscli on PATH, run: sudo ln -sf "%s" /usr/local/bin/trusscli\n' "$BIN_TARGET"
+        INSTALL_PATH_LINK="skip"
+    fi
 else
     echo ""
     if [ "$NON_INTERACTIVE" = false ]; then
@@ -204,5 +214,5 @@ echo "=========================================="
 echo ""
 if [ "$NO_LAUNCH" = false ]; then
     echo "Launching TrussC Hub..."
-    "$SCRIPT_DIR/trusscli"
+    "$SOURCE_DIR/bin/trusscli"
 fi

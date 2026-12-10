@@ -87,8 +87,8 @@ int main(int argc, char** argv) {
         cls.driver = scratch / "driver"
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-pthread", "-Wall", "-Wextra", "-Werror",
                         "-Wno-missing-field-initializers", "-include", str(scratch / "TrussC.h"),
-                        "-I", str(scratch), "-I", str(ROOT / "tools/src"), "-I", str(ROOT / "core/include"),
-                        str(source), *[str(ROOT / "tools/src" / (s + ".cpp")) for s in sources],
+                        "-I", str(scratch), "-I", str(ROOT / "tools/trusscli/src"), "-I", str(ROOT / "core/include"),
+                        str(source), *[str(ROOT / "tools/trusscli/src" / (s + ".cpp")) for s in sources],
                         "-o", str(cls.driver)], check=True)
 
     def setUp(self):

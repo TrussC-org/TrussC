@@ -20,7 +20,7 @@ On ALSA the notification takes about 200 ms; the pump gives it five seconds.
 From the repository root (use your environment's build resource wrapper):
 
 ```sh
-tools/bin/trusscli update -p addons/tcxMidi/tests-virtual --tc-root "$PWD" --ide cmake
+tools/trusscli/bin/trusscli update -p addons/tcxMidi/tests-virtual --tc-root "$PWD" --ide cmake
 cmake -S addons/tcxMidi/tests-virtual -B addons/tcxMidi/tests-virtual/build-linux
 cmake --build addons/tcxMidi/tests-virtual/build-linux --config Release -j 4
 addons/tcxMidi/tests-virtual/bin/tests-virtual --require-device

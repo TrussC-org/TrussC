@@ -32,9 +32,9 @@ class AddonOperationTests(unittest.TestCase):
                    "IdeHelper", "VsDetector", "AddonVersions", "TrussCVersion", "ProcessCapture"]
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17", "-Wall", "-Wextra", "-Werror",
                         "-include", str(scratch / "TrussC.h"), "-I", str(scratch),
-                        "-I", str(ROOT / "tools/src"), "-I", str(ROOT / "core/include"),
+                        "-I", str(ROOT / "tools/trusscli/src"), "-I", str(ROOT / "core/include"),
                         str(ROOT / ".github/scripts/tests/projectops_addons_driver.cpp"),
-                        *[str(ROOT / "tools/src" / (name + ".cpp")) for name in sources],
+                        *[str(ROOT / "tools/trusscli/src" / (name + ".cpp")) for name in sources],
                         "-o", str(cls.driver)], check=True)
 
     def setUp(self):

@@ -1,5 +1,5 @@
 #pragma once
-#include "../../src/RunMonitor.h"
+#include "../RunMonitor.h"
 #include <set>
 #include <functional>
 namespace gui2 {

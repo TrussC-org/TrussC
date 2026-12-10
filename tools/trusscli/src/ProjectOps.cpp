@@ -176,8 +176,8 @@ string detectTcRoot(const fs::path& executablePath) {
     }
 
     // Walk up from the executable looking for core/cmake/trussc_app.cmake.
-    // Typically trusscli lives in TRUSSC_ROOT/tools/bin/TrussC Hub.app/Contents/MacOS/
-    // (Linux/Windows: TRUSSC_ROOT/tools/bin/trusscli[.exe])
+    // Typically trusscli lives in TRUSSC_ROOT/tools/trusscli/bin/TrussC Hub.app/Contents/MacOS/
+    // (Linux/Windows: TRUSSC_ROOT/tools/trusscli/bin/trusscli[.exe])
     // Use canonical() to resolve symlinks — when invoked via /usr/local/bin/trusscli,
     // the raw path would be the symlink location, not the actual binary.
     fs::path searchPath = fs::canonical(executablePath).parent_path();
@@ -187,7 +187,7 @@ string detectTcRoot(const fs::path& executablePath) {
         searchPath = searchPath.parent_path();
     }
     #endif
-    for (int i = 0; i < 5 && searchPath.has_parent_path(); ++i) {
+    for (int i = 0; i < 6 && searchPath.has_parent_path(); ++i) {
         if (fs::exists(searchPath / "core" / "cmake" / "trussc_app.cmake")) {
             return searchPath.string();
         }

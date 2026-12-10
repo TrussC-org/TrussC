@@ -272,8 +272,7 @@ trusscli cache clear
 ### Keeping `trusscli` in sync
 
 `trusscli` prints a reminder on every command when its binary inputs at HEAD
-have changed since it was configured: `tools/src`, `tools/CMakeLists.txt`,
-`tools/addons.make`, and `tools/icon`. Rebuild it with:
+have changed since it was configured: the HEAD tree object for `tools/trusscli/`. Rebuild it with:
 
 ```bash
 trusscli upgrade
@@ -291,8 +290,7 @@ doctor's Version sync result compares the same binary inputs.
 For unattended trusscli builds with dependencies installed, run `./tools/build_linux.sh --no-deps --jobs 2 --non-interactive --no-launch` (macOS: `./tools/build_mac.command`, where `--no-deps` is a no-op).
 
 On Windows, `upgrade` runs `tools/build_win.bat`, which sets up Visual Studio
-and rebuilds both `tools/bin/trusscli.exe` (the PATH location) and the
-`tools/trusscli.exe` link or copy. The running executable is renamed to
+and rebuilds `tools/trusscli/bin/trusscli.exe` (the PATH location). The running executable is renamed to
 `trusscli.exe.old` before building; the next start removes it. If the build
 fails, the previous executable is restored and manual rebuild instructions
 are printed.
@@ -335,7 +333,7 @@ cmake -S . -B build-manual -DTRUSSC_DIR="/path/to/TrussC/core"
 cmake --build build-manual --parallel
 ```
 
-The generated CMakeLists keeps `../../../core` as its fallback. If that path is
+The generated CMakeLists uses a relative core fallback for projects inside the TrussC repository (`../../../core` for examples, `../../core` for `tools/trusscli`). External projects keep the template fallback and use the core path from their presets. If the fallback path is
 missing, configuration stops with an error naming `TRUSSC_DIR`, `trusscli update`,
 and the host preset (`macos`, `linux`, or `windows`). Run `trusscli update` to
 regenerate the project files and presets after moving your TrussC installation.

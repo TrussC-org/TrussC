@@ -34,7 +34,7 @@ press. The source stays released until a new `Down`.
 Build from the repository root using the usual generated project files:
 
 ```sh
-tools/bin/trusscli update -p addons/tcxImGui/example-quadWarp --tc-root .
+tools/trusscli/bin/trusscli update -p addons/tcxImGui/example-quadWarp --tc-root .
 cmake -S addons/tcxImGui/example-quadWarp -B addons/tcxImGui/example-quadWarp/build-linux -G "Unix Makefiles"
 cmake --build addons/tcxImGui/example-quadWarp/build-linux
 addons/tcxImGui/example-quadWarp/bin/example-quadWarp

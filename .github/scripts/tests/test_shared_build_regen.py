@@ -250,7 +250,8 @@ file(APPEND "${{CMAKE_BINARY_DIR}}/configure-calls" "configure\\n")
                                '-DCMAKE_CXX_VISIBILITY_PRESET=hidden',
                                '-DCMAKE_VISIBILITY_INLINES_HIDDEN=ON')
         flags = (entry / 'CMakeFiles/TrussC.dir/flags.make').read_text(encoding='utf-8')
-        for flag in ('-fPIC', '-std=c++23', '-fvisibility=hidden', '-fvisibility-inlines-hidden'):
+        self.assertRegex(flags, r'-std=c\+\+(23|2b)\b')
+        for flag in ('-fPIC', '-fvisibility=hidden', '-fvisibility-inlines-hidden'):
             self.assertIn(flag, flags)
         self.assertTrue((entry / 'compile_commands.json').is_file())
         self.configure(second)
@@ -278,13 +279,13 @@ file(APPEND "${{CMAKE_BINARY_DIR}}/configure-calls" "configure\\n")
         self.assertEqual(len(entries), 1)
         self.assertIn(shutil.which('make'), entries[0].read_text(encoding='utf-8'))
 
-    @unittest.skipUnless(Path(os.environ.get('TRUSSCLI', ROOT / 'tools/bin/trusscli')).is_file(),
+    @unittest.skipUnless(Path(os.environ.get('TRUSSCLI', ROOT / 'tools/trusscli/bin/trusscli')).is_file(),
                          'build trusscli and set TRUSSCLI')
     def test_private_hook_survives_trusscli_update(self):
         app = self.apps[0]
         hook = 'target_compile_definitions(TrussC PRIVATE PRIVATE_HOOK)\n'
         (app / 'core-local.cmake.in').write_text(hook, encoding='utf-8')
-        self.command(os.environ.get('TRUSSCLI', ROOT / 'tools/bin/trusscli'), 'update', '-p', app,
+        self.command(os.environ.get('TRUSSCLI', ROOT / 'tools/trusscli/bin/trusscli'), 'update', '-p', app,
                      '--tc-root', ROOT, '--ide', 'cmake')
         self.command('cmake', '-S', app, '-B', app / 'build',
                      '-G', 'Unix Makefiles', f'-DTRUSSC_DIR={self.core}',

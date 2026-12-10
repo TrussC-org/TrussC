@@ -130,6 +130,8 @@ TrussC Hub は、プロジェクトの作成・ビルド・実行を行うアプ
 
 **Linux:** `./tools/build_linux.sh` を実行（依存パッケージは自動でインストールされます）
 
+Build output lives in `tools/trusscli/bin/`: `TrussC Hub.app` and the `trusscli` symlink on macOS, `trusscli.exe` on Windows, and `trusscli` on Linux.
+
 同じプログラムがターミナル用の `trusscli` コマンドにもなります。引数なしの `trusscli` は Hub を開きます。
 
 ---

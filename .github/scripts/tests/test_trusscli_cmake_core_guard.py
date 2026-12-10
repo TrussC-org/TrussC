@@ -4,6 +4,7 @@ Set TRUSSCLI to a trusscli built from this tree. No dependencies are downloaded.
 """
 
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -11,7 +12,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
-CLI = Path(os.environ.get("TRUSSCLI", ROOT / "tools/bin/trusscli")).resolve()
+CLI = Path(os.environ.get("TRUSSCLI", ROOT / "tools/trusscli/bin/trusscli")).resolve()
 HOST_PRESET = {"darwin": "macos", "linux": "linux", "win32": "windows"}[sys.platform]
 
 
@@ -26,9 +27,15 @@ class CoreGuardTests(unittest.TestCase):
         self.scratch = tempfile.TemporaryDirectory(prefix="trusscli-core-guard-")
         self.addCleanup(self.scratch.cleanup)
         self.base = Path(self.scratch.name).resolve()
-        self.assertNotIn(ROOT, self.base.parents, "Use a temporary directory outside the repository")
+        # Keep the generated project outside its selected framework, even when
+        # TMPDIR points inside this checkout for a worktree-confined test run.
+        self.framework = self.base / "framework"
+        self.framework.mkdir()
+        shutil.copytree(ROOT / "core", self.framework / "core",
+                        ignore=shutil.ignore_patterns("build*", "*.o", "*.a"))
+        (self.framework / "examples").symlink_to(ROOT / "examples", target_is_directory=True)
         self.project = self.base / "sample"
-        self.run_command([CLI, "new", self.project, "--tc-root", ROOT, "--ide", "cmake"])
+        self.run_command([CLI, "new", self.project, "--tc-root", self.framework, "--ide", "cmake"])
 
     def run_command(self, command, *, cwd=None, success=True):
         result = subprocess.run(list(map(str, command)), cwd=cwd,
@@ -62,7 +69,7 @@ class CoreGuardTests(unittest.TestCase):
     def test_new_and_update_guard_and_supported_configures(self):
         self.assert_guard()
         self.run_command([CLI, "update", "-p", self.project,
-                          "--tc-root", ROOT, "--ide", "cmake"])
+                          "--tc-root", self.framework, "--ide", "cmake"])
         self.assert_guard()
         offline = ["--no-warn-unused-cli", "-DFETCHCONTENT_FULLY_DISCONNECTED=ON"]
         self.run_command(["cmake", "-S", self.project, "-B", self.project / "build-explicit",
@@ -83,7 +90,7 @@ class CoreGuardTests(unittest.TestCase):
             with self.subTest(state=state):
                 if state == "updated":
                     self.run_command([CLI, "update", "-p", self.project,
-                                      "--tc-root", ROOT, "--ide", "cmake"])
+                                      "--tc-root", self.framework, "--ide", "cmake"])
                 self.run_command(["cmake", "-S", self.project,
                                   "-B", self.project / ("build-relative-" + state),
                                   "-DTRUSSC_DIR=" + relative_core,

@@ -9,7 +9,7 @@ A phone on the same trusted LAN can change a fullscreen app's color and brightne
 
 ## CLI tool
 
-A CLI tool can convert a hex color to TrussC's normalized RGB values, print the result, and exit with a status code. [colorToolExample › README.md](../examples/utils/colorToolExample/README.md) shows argument handling in `tcApp.cpp` and a GUI fallback when no arguments are given, following `trusscli`'s pattern in [tools/src/main.cpp](../tools/src/main.cpp).
+A CLI tool can convert a hex color to TrussC's normalized RGB values, print the result, and exit with a status code. [colorToolExample › README.md](../examples/utils/colorToolExample/README.md) shows argument handling in `tcApp.cpp` and a GUI fallback when no arguments are given, following `trusscli`'s pattern in [tools/trusscli/src/main.cpp](../tools/trusscli/src/main.cpp).
 
 ## Resident app
 

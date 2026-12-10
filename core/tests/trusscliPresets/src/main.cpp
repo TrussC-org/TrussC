@@ -3,7 +3,7 @@
 //
 // Headless, console, exit code = pass/fail (build_all.py runs it in CI on
 // macOS / Linux / Windows). local.cmake compiles trusscli's own sources
-// (tools/src/ProjectGenerator.cpp, ProjectState.cpp, ...) into this test.
+// (tools/trusscli/src/ProjectGenerator.cpp, ProjectState.cpp, ...) into this test.
 //
 // Guards (#350): `trusscli update`, `addon add` and `addon remove` keep the
 // project's IDE, web / android / ios targets and web backend.
@@ -24,7 +24,7 @@
 //     WebGPU, anything else GLES3, warned unless "GLES3"), as a string or in
 //     the {"type": ..., "value": ...} form.
 //   - prepareRegeneration(): the settings setup that update / addon add /
-//     addon remove share (tools/src/main.cpp calls it for all three). A
+//     addon remove share (tools/trusscli/src/main.cpp calls it for all three). A
 //     target dropped with --no-<target> whose build folder or generated
 //     build script is still there gets a one-line notice (nothing removed).
 //   - The toolchainFile of a kept web / android preset survives a
@@ -61,7 +61,7 @@
 // while zero exits and a successful configure retry still complete. Scratch
 // copies run in cmd with CMake calls replaced by `cmd /c exit <code>`.
 // Not covered: the argument parsing and output of the commands themselves
-// (tools/src/main.cpp), which call these functions; the IDE files and the
+// (tools/trusscli/src/main.cpp), which call these functions; the IDE files and the
 // native CMake configure; the Visual Studio detection and the refresh on a
 // real Windows toolchain change.
 // =============================================================================
