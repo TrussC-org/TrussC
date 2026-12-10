@@ -1,5 +1,5 @@
 // =============================================================================
-// soundPlayerExample - Sound Player Sample
+// soundPlayerExample - Play music and sound effects with adjustable volume, pan, and speed and a playback progress bar.
 //
 // Audio source:
 //   "113 2b loose-pants 4.2 mono" by astro_denticle

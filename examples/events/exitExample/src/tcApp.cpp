@@ -1,5 +1,5 @@
 // =============================================================================
-// exitExample - Demonstrates exit confirmation dialog
+// exitExample - Open a confirmation dialog before closing the window or quitting the app.
 // =============================================================================
 // Press Q or Escape to request exit
 // Click X to query closeRequested; process quit queries exitRequested

@@ -1,5 +1,5 @@
 // =============================================================================
-// layoutModExample - LayoutMod Demo Implementation
+// layoutModExample - Add and remove boxes in vertical, horizontal, and nested stacks arranged by LayoutMod.
 // =============================================================================
 
 #include "tcApp.h"

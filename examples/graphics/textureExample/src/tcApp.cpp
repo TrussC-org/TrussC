@@ -1,5 +1,5 @@
 // =============================================================================
-// textureExample - Texture Filter / Wrap mode comparison demo
+// textureExample - Compare texture filters on a slime image and wrap modes on a brick image.
 // =============================================================================
 // Top row: Filter comparison (Nearest / Linear / Cubic) - Slime
 // Bottom row: Wrap comparison (Repeat / ClampToEdge / MirroredRepeat) - Brick

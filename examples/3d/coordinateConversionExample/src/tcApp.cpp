@@ -1,5 +1,5 @@
 // =============================================================================
-// coordinateConversionExample
+// coordinateConversionExample - Label 3D shapes with worldToScreen() and place a clicked marker with screenToWorld().
 // Demonstrates worldToScreen and screenToWorld:
 //   - worldToScreen: 3D object positions -> 2D screen labels
 //   - screenToWorld: mouse click -> 3D marker placement on Z=0 plane

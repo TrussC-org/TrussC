@@ -1,5 +1,5 @@
 // =============================================================================
-// eventsExample - Subscribe to input events and toggle listeners.
+// eventsExample - View a live input event log and toggle keyboard and mouse listeners.
 //
 // Keep EventListener objects alive to retain subscriptions; disconnecting one
 // listener leaves the other input subscriptions active.

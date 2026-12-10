@@ -1,5 +1,5 @@
 // =============================================================================
-// tcApp.cpp - OSC Event-based Example
+// example-osc-event - Send OSC messages and bundles and view received messages through onMessageReceived callbacks.
 // =============================================================================
 // This sample receives OSC using "event handler" style.
 //
