@@ -2653,7 +2653,7 @@ static inline void _sapp_tc_log(const sapp_logger* logger, uint32_t level, uint3
         }
         __android_log_print(prio, "tc_app", "%s%s", kind, msg);
         #else
-        fprintf(stderr, "tc_app.h: %s%s\n", kind, msg);
+        fprintf(stderr, "tc_app.h: %s%s\n", kind, msg); // log-check: allow (fallback sink when no logger is installed)
         #endif
     }
 }
@@ -3955,7 +3955,7 @@ static void _sapp_tc_mac_contained(const char* where) noexcept {
                      "%s threw; the exception was contained at the native boundary", where);
     } catch (...) {
         // The installed logger may allocate (and so throw); keep a fixed line.
-        fputs("tc_app.h: error: a native callback threw; the exception was contained\n", stderr);
+        fputs("tc_app.h: error: a native callback threw; the exception was contained\n", stderr); // log-check: allow (the installed logger threw)
     }
 }
 
