@@ -1,5 +1,6 @@
 #include "tcProfiler.h"
 #include "internal/tcProfilerInternal.h"
+#include "internal/tcProfileCapture.h"
 #include "tcLog.h"
 #include "tcThreadName.h"
 #include <stdexcept>
@@ -904,6 +905,7 @@ struct ProfilerState {
     internal::ProfileSymbols symbols; // Guarded by mutex, including reset.
     std::set<uint64_t> stoppedLiveIds; // Built once at stop, erased on retirement.
     std::atomic<bool> running{false};
+    bool retainCaptureStart = false; // Guarded by mutex; one-shot capture owns this session.
     double hz = 1000, window = 60, started = 0;
     std::atomic<double> stopped{0}; // Abnormal exits publish without taking the store lock.
     std::atomic<const char*> deferredWarning{nullptr}; // Published after the numeric code; no allocation.
@@ -919,6 +921,7 @@ struct ProfilerState {
     mutable WinProfileSymbolizer dbghelp;
 #endif
     void expireSamples(double cutoff) {
+        if (retainCaptureStart) cutoff = std::min(cutoff, started);
         while (!frameStarts.empty() && frameStarts.front() < cutoff) frameStarts.pop_front();
         expireThreadSamples(mainThread, stacks, cutoff);
         for (auto& [id, row] : threads) expireThreadSamples(row, stacks, cutoff);
@@ -2704,6 +2707,7 @@ bool startProfiling(double sampleHz, double windowSeconds) {
         state.threads.clear();
         state.hz = sampleHz;
         state.window = windowSeconds;
+        state.retainCaptureStart = false;
     }
     resetProfiling();
     state.running.store(true);
@@ -2800,6 +2804,11 @@ std::deque<std::pair<double, double>> internal::profileCpuPointsForTest(uint64_t
     std::lock_guard lock(state.mutex);
     return (!thread || thread == state.mainThread.id ? state.mainThread : state.threads.at(thread)).cpu;
 }
+void internal::retainProfileCaptureStart(bool retain) {
+    auto& state = profiler();
+    std::lock_guard lock(state.mutex);
+    state.retainCaptureStart = retain;
+}
 void internal::recordProfileFrame(Clock::time_point start) {
     if (!profileRetaining.load(std::memory_order_relaxed)) return;
     auto& state = profiler();
@@ -2808,7 +2817,7 @@ void internal::recordProfileFrame(Clock::time_point start) {
     if (start == Clock::time_point{}) start = Clock::now();
     const double time = std::chrono::duration<double>(start.time_since_epoch()).count();
     if (time < state.started) return;
-    while (!state.frameStarts.empty() && state.frameStarts.front() < time - state.window)
+    while (!state.retainCaptureStart && !state.frameStarts.empty() && state.frameStarts.front() < time - state.window)
         state.frameStarts.pop_front();
     state.frameStarts.push_back(time);
 }
@@ -2824,7 +2833,8 @@ internal::ProfileReadSnapshot internal::snapshotProfile(double seconds, uint64_t
         const double end = state.running.load() ? profileNow() : state.stopped.load();
         const double window = std::isfinite(seconds) && seconds > 0 ? std::min(seconds, state.window) : state.window;
         state.expireSamples(end - state.window);
-        const double begin = std::max(state.started, end - window);
+        const double begin = state.retainCaptureStart && !(std::isfinite(seconds) && seconds > 0)
+            ? state.started : std::max(state.started, end - window);
         const bool main = !thread || thread == state.mainThread.id;
         const auto& selected = main ? state.mainThread : state.threads.at(thread);
         snapshot = internal::countProfileSamples(selected.samples, state.symbols, begin, end);

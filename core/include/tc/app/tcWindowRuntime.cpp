@@ -416,7 +416,6 @@ void finishFilesOpenedSetup(const App& app) {
     if (state.filesOpenedReady || !state.attachments.first() ||
             state.attachments.first()->app.get() != &app) return;
     state.filesOpenedReady = true;
-    initializeProfileCapture();
     auto files = std::move(state.pendingOpenedFiles);
     state.pendingOpenedFiles.clear();
     dispatchFilesOpened(std::move(files));
@@ -560,6 +559,7 @@ void beginRuntimeRun() {
     if constexpr (Platform::isWindows() || Platform::isLinux())
         state.pendingOpenedFiles = filesFromCommandLine(getCommandLineArgs());
 
+    initializeProfileCapture();
     prepareRuntimeExit();
     prepareLogoutWatchdog();
 #ifdef _WIN32
@@ -633,6 +633,7 @@ void shutdownRuntime() noexcept {
     if (state.stopping) return;
     if (!state.stopping) state.endingWindows.swap(state.windows);
     state.stopping = true;
+    shutdownProfileCapture();
     stopSystemAppearance();
     bufferReadbacks().shutdown();
     TeardownSteps steps;

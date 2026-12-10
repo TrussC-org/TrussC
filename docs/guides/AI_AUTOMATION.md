@@ -198,11 +198,18 @@ Window targets use the positive `id` field from `tc_list_windows`. Omit a target
 
 GCC/Clang builds outside Release/MinSizeRel preserve frame pointers; Apple macOS builds also link with `-no_deduplicate` so identical functions keep their own names, while Release/MinSizeRel keep deduplication.
 
-For a one-shot capture without app code, set a positive `TRUSSC_PROFILE_CAPTURE_DURATION` in seconds; optional `TRUSSC_PROFILE_CAPTURE_DELAY` defaults to 0 and starts counting after setup.
-The app keeps running after saving `getUserDataPath("profile-<datetime>.json")` (up to 1000 rows per list, the same JSON as `tc_get_profile` with `topN:1000`), and logs the path and top five functions. Invalid values, an existing profiling session, and unsupported/Release builds warn and skip capture.
+For a one-shot capture without app code, set `TRUSSC_PROFILE_CAPTURE_DURATION` to positive finite seconds, with no upper limit. `TRUSSC_PROFILE_CAPTURE_DELAY` defaults to 0. The environment and current working directory are read at app startup, before App construction and `setup()`. DELAY counts from app startup and never pauses the app. With DELAY 0, sampling starts at 1000 Hz before setup and includes setup work. With DELAY > 0, sampling starts on the main thread at the next frame boundary after DELAY; if setup is still running when DELAY elapses, it starts at the next main-loop point after setup returns. DURATION counts from the actual profiling start. Stop and save run on the main thread at the first frame boundary after DURATION. With DELAY 0, if setup overruns the duration, the whole capture is retained until setup returns and that boundary is reached. No capture worker or periodic saving is used.
+
+`TRUSSC_PROFILE_CAPTURE_PATH` selects the output. A value ending in `.json` is the exact file, overwritten if it exists. Any other value is a folder, created if missing, containing `profile-<datetime>.json`; existing names receive `-2`, `-3`, etc. Relative paths resolve against the working directory at startup. When unset, the folder is `getUserDataPath()`. PATH alone does not trigger capture. Files are written to a temporary file in the same folder and atomically renamed over the target (Windows uses `MoveFileExW` with `MOVEFILE_REPLACE_EXISTING`), so readers see a complete file.
+
+The shared `tc_get_profile` serializer is used with `topN:1000`, plus a top-level `complete` flag. A finished capture has `"complete": true` and the app keeps running. Normal shutdown (window close or `exitApp()`) saves the partial capture on main with `"complete": false` and logs that it was cut short. A crash or kill loses the capture. A notice at capture start gives duration and output path; a second notice at completion gives the path and top five functions by self count, with `shortName`, self %, and total %.
+
+At 1000 Hz, retained per-thread payload grows by about **2.88 MB/minute** (40-byte sample plus 8-byte accepted timestamp, 60,000 samples). A counting-allocator measurement of both deques on macOS arm64/libc++ gives about **2.90 MB for the first minute** and **2.89 MB for the next minute**, including container blocks and map growth. Shared interned stacks, symbols, thread/CPU records, frame timestamps, and allocator overhead add memory; changing stacks and more running threads increase usage. Long captures therefore require proportionally more memory. The capture pins its start so an overlong setup cannot evict early samples.
+
+Invalid values, DELAY without DURATION, an existing profiling session at capture start, and unsupported/Release builds warn and skip capture. Unsupported/Release warnings appear on every launch with a duration/delay request; when neither is set there is no per-frame capture work.
 
 ```sh
-TRUSSC_PROFILE_CAPTURE_DURATION=15 TRUSSC_PROFILE_CAPTURE_DELAY=10 ./myApp
+TRUSSC_PROFILE_CAPTURE_DURATION=15 TRUSSC_PROFILE_CAPTURE_DELAY=0 TRUSSC_PROFILE_CAPTURE_PATH=./profiles ./myApp
 ```
 
 `frames` counts app frame starts in the selected window for every thread; `seconds * 1000 / frames` gives milliseconds per frame when nonzero. Functions include `shortName`, and edges include `callerShort`/`calleeShort`, with templates and nonempty parameter lists shortened for display.
