@@ -106,7 +106,10 @@ struct HealthApp : App {
             check("threads=true lists at least two threads", threads.is_array() && threads.size() >= 2);
             check("each listed thread has an id", std::all_of(threads.begin(), threads.end(), [](const json& t) { return t.contains("id") && t.at("id").is_number_unsigned(); }));
             check("busy worker shows its CPU time", busiest >= .2);
-            check("thread times stay within the process total", sum <= listed.value("cpuSeconds", 0.0) + .05);
+            // Windows counts thread and process times in 15.6 ms ticks, and each thread's
+            // time is rounded on its own, so allow one tick per listed thread on top.
+            check("thread times stay within the process total",
+                  sum <= listed.value("cpuSeconds", 0.0) + .05 + .016 * double(threads.size()));
         }
 #endif
 #if defined(__EMSCRIPTEN__)

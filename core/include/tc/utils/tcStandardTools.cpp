@@ -1691,7 +1691,8 @@ void registerStandardTools(Server& server) {
                         {"mainQueuePending", trussc::internal::getMainThreadQueuePending()},
                         {"memoryBytes", trussc::getSokolMemoryBytes()}};
             if (const auto bytes = trussc::getMemoryUsage()) health["privateBytes"] = bytes;
-            if (const auto cpu = internal::processCpuSeconds()) health["cpuSeconds"] = *cpu;
+            // Threads first, then the process total, so the total read afterwards already
+            // covers the CPU time the threads used while they were being listed.
             if (args.is_object() && args.contains("threads") && args.at("threads").is_boolean() && args.at("threads").get<bool>()) {
 #ifndef __EMSCRIPTEN__
                 json threads = json::array();
@@ -1700,6 +1701,7 @@ void registerStandardTools(Server& server) {
                 health["threadCpuSeconds"] = std::move(threads);
 #endif
             }
+            if (const auto cpu = internal::processCpuSeconds()) health["cpuSeconds"] = *cpu;
             return health;
         });
 
