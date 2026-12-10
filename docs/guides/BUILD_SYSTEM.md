@@ -1070,6 +1070,17 @@ App targets precompile `<TrussC.h>` for C++ sources by default, including addon 
 set(TRUSSC_APP_PCH OFF)
 ```
 
+ccache does not cache PCH compiles, so with a PCH a cached clean rebuild compiles everything again. App PCH is therefore turned off automatically when the build goes through ccache or sccache, and configure prints `App PCH off: ccache is in use`. This is recognized when:
+- `CMAKE_CXX_COMPILER_LAUNCHER` is `ccache` or `sccache` with the Makefile or Ninja generators;
+- the compiler is a ccache symlink, such as `/usr/lib/ccache/g++`.
+
+A custom wrapper script, `CCACHE_*` environment variables, and the Xcode and Visual Studio generators are not recognized. Set `TRUSSC_APP_PCH` in `local.cmake` to decide yourself; it overrides the automatic choice:
+
+```cmake
+# local.cmake
+set(TRUSSC_APP_PCH ON)
+```
+
 For a source that defines a macro before `<TrussC.h>` or must not see `TrussC.h` at all, exclude just that source in `local.cmake`:
 
 ```cmake

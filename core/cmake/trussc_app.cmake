@@ -38,8 +38,57 @@ endif()
 # trussc_compile_shaders() (also used by core and addons)
 include("${CMAKE_CURRENT_LIST_DIR}/trussc_shaders.cmake")
 
+# Sets <out> to the ccache/sccache executable the target's C++ compiles go
+# through, or to "" when none is recognized. ccache does not cache PCH
+# compiles, so a cached clean rebuild becomes a full rebuild with a PCH.
+# Recognized: a literal launcher (Makefile/Ninja only; Xcode and Visual Studio
+# ignore it) and a compiler that resolves to ccache/sccache (e.g. the
+# /usr/lib/ccache/g++ symlink). Custom wrappers are not recognized.
+function(_tc_app_compiler_cache target out)
+    set(_tools "${CMAKE_CXX_COMPILER}")
+    get_target_property(_launcher ${target} CXX_COMPILER_LAUNCHER)
+    if(_launcher AND CMAKE_GENERATOR MATCHES "Makefiles|Ninja")
+        list(GET _launcher 0 _command)
+        if(NOT IS_ABSOLUTE "${_command}")
+            # NO_CACHE needs CMake 3.21; drop the cache entry by hand instead.
+            find_program(_tc_launcher_path NAMES "${_command}")
+            if(_tc_launcher_path)
+                set(_command "${_tc_launcher_path}")
+            endif()
+            unset(_tc_launcher_path CACHE)
+        endif()
+        list(APPEND _tools "${_command}")
+    endif()
+    foreach(_tool IN LISTS _tools)
+        if(EXISTS "${_tool}")
+            get_filename_component(_tool "${_tool}" REALPATH)
+        endif()
+        get_filename_component(_name "${_tool}" NAME_WE)
+        if(_name MATCHES "^(ccache|sccache)$")
+            set(${out} "${_name}" PARENT_SCOPE)
+            return()
+        endif()
+    endforeach()
+    set(${out} "" PARENT_SCOPE)
+endfunction()
+
+# App PCH: on by default, off when a compiler cache is recognized.
+# set(TRUSSC_APP_PCH ON/OFF) in local.cmake overrides both.
 function(_tc_app_precompile_headers target)
-    if(NOT DEFINED TRUSSC_APP_PCH OR TRUSSC_APP_PCH)
+    if(DEFINED TRUSSC_APP_PCH)
+        set(_pch "${TRUSSC_APP_PCH}")
+    else()
+        _tc_app_compiler_cache(${target} _cache)
+        if(_cache)
+            set(_pch OFF)
+            if(NOT target STREQUAL "guest")
+                message(STATUS "[${target}] App PCH off: ${_cache} is in use (set TRUSSC_APP_PCH in local.cmake to override)")
+            endif()
+        else()
+            set(_pch ON)
+        endif()
+    endif()
+    if(_pch)
         target_precompile_headers(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:<TrussC.h$<ANGLE-R>>")
     endif()
 endfunction()

@@ -1,5 +1,6 @@
 """Build mixed C/C++ app and guest targets with the production PCH rules."""
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -8,6 +9,8 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
+# Detection reads the launcher, so a caller's ccache must not leak into the fixture builds.
+ENV = {k: v for k, v in os.environ.items() if not k.endswith('_COMPILER_LAUNCHER')}
 sys.path.insert(0, str(ROOT / '.github/scripts'))
 from check_build_warnings import run_build
 
@@ -79,7 +82,7 @@ set_source_files_properties(custom.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
                     enabled = setting != 'OFF'
                     run_build(['cmake', '-S', str(src), '-B', str(build), '-G', generator,
                                '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON',
-                               f'-DEXPECT_PCH={int(enabled)}'], check=True)
+                               f'-DEXPECT_PCH={int(enabled)}'], check=True, env=ENV)
                     entries = json.loads((build / 'compile_commands.json').read_text(encoding='utf-8'))
                     for target in ('app_pch', 'guest'):
                         commands = [e for e in entries if f'{target}.dir' in e['command']]
@@ -89,8 +92,50 @@ set_source_files_properties(custom.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
                                 self.assertEqual('cmake_pch' in entry['command'], enabled)
                             elif entry['file'].endswith(('probe.c', 'custom.cpp', '_icon.cpp')):
                                 self.assertNotIn('cmake_pch', entry['command'])
-                    run_build(['cmake', '--build', str(build)], check=True)
+                    run_build(['cmake', '--build', str(build)], check=True, env=ENV)
                     subprocess.run([str(build / ('app_pch.exe' if sys.platform == 'win32' else 'app_pch'))], check=True)
+
+    @unittest.skipIf(sys.platform == 'win32', 'uses a shell-script launcher')
+    def test_compiler_cache_launcher_turns_pch_off(self):
+        production = (ROOT / 'core/cmake/trussc_app.cmake').read_text(encoding='utf-8')
+        setup = production[production.index('    # Include project-local CMake config'):
+                           production.index('    # Bundle identifier for macOS / iOS.')]
+        scratch = ROOT / '.build'
+        scratch.mkdir(exist_ok=True)
+        generator = 'Ninja' if shutil.which('ninja') else 'Unix Makefiles'
+        with tempfile.TemporaryDirectory(dir=scratch, prefix='app-pch-cache-') as tmp:
+            src = Path(tmp)
+            # A pass-through launcher named like ccache: detection goes by name.
+            launcher = src / 'bin' / 'ccache'
+            launcher.parent.mkdir()
+            launcher.write_text('#!/bin/sh\nexec "$@"\n', encoding='utf-8')
+            launcher.chmod(0o755)
+            (src / 'TrussC.h').write_text('#pragma once\n', encoding='utf-8')
+            (src / 'main.cpp').write_text('int main() { return 0; }\n', encoding='utf-8')
+            (src / 'CMakeLists.txt').write_text(f'''
+cmake_minimum_required(VERSION 3.20)
+project(app_pch CXX)
+include("{(ROOT / 'core/cmake/trussc_app.cmake').as_posix()}")
+add_executable(app_pch main.cpp)
+add_library(guest SHARED main.cpp)
+foreach(target app_pch guest)
+    target_include_directories(${{target}} PRIVATE "${{CMAKE_CURRENT_SOURCE_DIR}}")
+endforeach()
+{setup}
+''', encoding='utf-8')
+            build = src / 'build'
+            # No setting: the cache launcher turns PCH off. An explicit ON wins.
+            for setting, enabled in ((None, False), ('ON', True), (None, False)):
+                (src / 'local.cmake').write_text(
+                    '' if setting is None else f'set(TRUSSC_APP_PCH {setting})\n', encoding='utf-8')
+                run_build(['cmake', '-S', str(src), '-B', str(build), '-G', generator,
+                                    '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON',
+                                    f'-DCMAKE_CXX_COMPILER_LAUNCHER={launcher}'], check=True, env=ENV)
+                entries = json.loads((build / 'compile_commands.json').read_text(encoding='utf-8'))
+                for target in ('app_pch', 'guest'):
+                    commands = [e for e in entries if f'{target}.dir' in e['command']]
+                    self.assertEqual(sum('cmake_pch' in e['file'] for e in commands), int(enabled))
+                run_build(['cmake', '--build', str(build)], check=True, env=ENV)
 
 
 if __name__ == '__main__':
