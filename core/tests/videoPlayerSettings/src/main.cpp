@@ -18,7 +18,7 @@ struct Call {
     bool operator==(const Call&) const = default;
 };
 
-class FakeVideoPlayer : public VideoPlayerBase {
+class LegacyVideoPlayer : public VideoPlayerBase {
 public:
     std::vector<Call> calls;
     bool backendLoop = false;
@@ -42,8 +42,10 @@ public:
     }
 
     void update() override {}
-    float getDuration() const override { return 0.0f; }
-    float getPosition() const override { return 0.0f; }
+    // Deliberately keep the old override shape until tcxHap migrates.
+    float position = 0.0f;
+    float getDuration() const override { return 2.0f; }
+    float getPosition() const override { return position; }
     float getFrameRate() const override { return 0.0f; }
 
     Pixels pixels;
@@ -65,7 +67,7 @@ protected:
         calls.push_back({Operation::Pause, paused ? 1.0f : 0.0f, initialized_});
         if (!paused) backendSpeed = 1.0f;
     }
-    void setPositionImpl(float) override {}
+    void setPositionImpl(float value) override { position = value; }
     void setVolumeImpl(float volume) override {
         calls.push_back({Operation::Volume, volume, initialized_});
         backendVolume = volume;
@@ -91,7 +93,7 @@ void check(const char* name, bool ok) {
     if (!ok) ++failures;
 }
 
-bool settingsMatch(const FakeVideoPlayer& player) {
+bool settingsMatch(const LegacyVideoPlayer& player) {
     return player.backendLoop == player.isLoop()
         && player.backendVolume == player.getVolume()
         && player.backendPan == player.getPan();
@@ -100,7 +102,7 @@ bool settingsMatch(const FakeVideoPlayer& player) {
 } // namespace
 
 TC_CORE_TEST_MAIN() {
-    FakeVideoPlayer player;
+    LegacyVideoPlayer player;
     player.setLoop(true);
     player.setVolume(0.0f);
     player.setPan(-0.5f);
@@ -116,6 +118,11 @@ TC_CORE_TEST_MAIN() {
     check("first load succeeds", static_cast<bool>(player.load("first")));
     check("load applies loop, volume and pan after initialization", player.calls == cachedCalls);
     check("backend settings match the getters", settingsMatch(player));
+    VideoPlayerBase& base = player;
+    base.setPos(0.25f);
+    check("new Pos API dispatches to legacy overrides", base.getPos() == 0.25f && base.getCurrentTime() == 0.5f);
+    base.setCurrentTime(1.5f);
+    check("seconds API dispatches through legacy seek hook", base.getPos() == 0.75f);
     check("load keeps playback stopped and defers speed", !player.isPlaying()
           && player.backendSpeed == 1.0f && player.getSpeed() == 2.0f);
 

@@ -8,7 +8,7 @@
 // Uses sokol-shdc compiled shaders for cross-platform support.
 //
 // Usage:
-//   tc::Shader shader;
+//   trussc::Shader shader;
 //   shader.load(my_shader_desc);  // sokol-shdc generated function
 //
 //   // Drawing with shader

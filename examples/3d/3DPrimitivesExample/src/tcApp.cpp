@@ -132,7 +132,7 @@ void tcApp::draw() {
     // Lighting settings
     if (bLighting) {
         addLight(light_);
-        setCameraPosition(cx, cy, 1000);  // Approximate camera position
+        setCameraPos(cx, cy, 1000);  // Approximate camera position
     }
 
     // Draw each primitive

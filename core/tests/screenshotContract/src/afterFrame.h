@@ -93,7 +93,7 @@ public:
             check("afterFrame secondary created", secondary && secondary->isOpen());
             if (secondary) {
                 // Keep the windows apart so native occlusion cannot stop ticks.
-                secondary->setPosition(300, 300);
+                secondary->setPos(300, 300);
                 secondary->setApp<SecondaryApp>(*this);
             }
         }

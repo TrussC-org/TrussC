@@ -450,7 +450,7 @@ public:
         WindowSettings s; s.setSize(128, 128);
         exitWindow = createWindow(s); check("secondary teardown display created", bool(exitWindow));
         if (exitWindow) {
-            exitWindow->setPosition(256, 0);
+            exitWindow->setPos(256, 0);
             secondaryExitUpdate = exitWindow->events().update.listen([] { secondaryExitTicked = true; }, -1000);
             secondaryExitDraw = exitWindow->events().draw.listen([] { secondaryExitTicked = true; }, -1000);
             exitWindow->setApp<SecondaryExitApp>();
@@ -657,7 +657,7 @@ public:
             const bool savedPixelMode=internal::pixelPerfectMode(); internal::pixelPerfectMode()=false;
             secondary_=createWindow(secondarySettings); check("real secondary window created",bool(secondary_));
             internal::pixelPerfectMode()=savedPixelMode;
-            if(secondary_) { secondary_->setPosition(640, 0); secondary_->setApp<SecondaryFixture>(); }
+            if(secondary_) { secondary_->setPos(640, 0); secondary_->setApp<SecondaryFixture>(); }
             else secondaryComplete=true; // Creation already failed; do not wait for a tick.
         }
 

@@ -713,7 +713,7 @@ public:
         }
 
         // Get current transformation matrix
-        Mat4 modelMatrix = getDefaultContext().getMatrix();
+        Mat4 modelMatrix = ::trussc::internal::getDefaultContext().getMatrix();
         const Mat4 normalMatrix = internal::meshNormalMatrix(modelMatrix);
 
         const Material& baseMaterial = *internal::currentWindowContext().currentMaterial;

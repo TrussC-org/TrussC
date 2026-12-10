@@ -1285,7 +1285,7 @@ bool curveRollbackProbe() {
     internal::restoreWindowContext(&windows.main);
     auto& w = windows.main;
     const std::vector<Vec3> points{{0,0,0},{1,1,0},{2,2,0},{3,3,0}};
-    getDefaultContext().setCurveResolution(5);
+    ::trussc::internal::getDefaultContext().setCurveResolution(5);
     bool ok = true;
     for (bool closed : {false, true}) for (int mode : {0,1,2,3}) {
         w.shapeStarted = w.linesStarted = w.strokeStarted = false;
@@ -1295,13 +1295,13 @@ bool curveRollbackProbe() {
             beginStroke();
             if (mode == 2) vertex(-1,-1);
             if (mode == 3) {
-                getDefaultContext().setStrokeCap(StrokeCap::Round);
+                ::trussc::internal::getDefaultContext().setStrokeCap(StrokeCap::Round);
             }
             w.strokeVertices.shrink_to_fit();
         }
         const auto captured = w.strokeVertices;
-        getDefaultContext().setStrokeCap(StrokeCap::Square);
-        getDefaultContext().setStrokeJoin(StrokeJoin::Bevel);
+        ::trussc::internal::getDefaultContext().setStrokeCap(StrokeCap::Square);
+        ::trussc::internal::getDefaultContext().setStrokeJoin(StrokeJoin::Bevel);
         const size_t original = mode == 3 ? 0 : 1;
         const int rejected = rejectedAllocations;
         allocationsUntilFailure = 1; // First growth succeeds; a later growth fails.

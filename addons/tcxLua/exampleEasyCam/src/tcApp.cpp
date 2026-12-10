@@ -58,7 +58,7 @@ void tcApp::draw() {
 
                 -- Enable lighting
                 addLight(light)
-                setCameraPosition(cam:getPosition())
+                setCameraPos(cam:getPos())
                 setColor(1.0, 1.0, 1.0, 1.0)
 
                 -- Right: Red cone

@@ -86,7 +86,7 @@ void tcApp::draw() {
     addLight(warmLight);
     addLight(coolLight);
     addLight(fillLight);
-    setCameraPosition(cam.getPosition());
+    setCameraPos(cam.getPos());
 
     // -------------------------------------------------------------------------
     // Shadow depth passes — one per shadow-casting light. Each pass renders

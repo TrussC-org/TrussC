@@ -78,7 +78,7 @@ void setOrientation(Orientation mask) { (void)mask; }
 IVec2 internal::windowPositionNative(const void* handle) {
     auto* dpy = (Display*)sapp_x11_get_display();
     if (!dpy || !handle) {
-        logWarning("Platform") << "getWindowPosition() requires X11 (unsupported on headless KMS)";
+        logWarning("Platform") << "getWindowPos() requires X11 (unsupported on headless KMS)";
         return {-1, -1};
     }
     return x11FramePosition(dpy, (::Window)(uintptr_t)handle);

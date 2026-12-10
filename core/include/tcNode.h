@@ -55,7 +55,7 @@
     #define TC_ASSERT_MAIN_THREAD(op)                                          \
         assert(::trussc::isMainThread() &&                                     \
             "TrussC: " op " must run on the main thread. From a network "      \
-            "onReceive / async timer / audio / tc::Thread callback, wrap the "  \
+            "onReceive / async timer / audio / trussc::Thread callback, wrap the "  \
             "tree edit in runOnMainThread([...]{ ... }).")
 #endif
 

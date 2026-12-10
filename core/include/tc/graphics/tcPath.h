@@ -189,7 +189,7 @@ public:
         Vec3 p0 = vertices_.back();
 
         if (resolution < 0) {
-            const auto& ctx = getDefaultContext();
+            const auto& ctx = ::trussc::internal::getDefaultContext();
             if (ctx.getCurveMode() == CurveStyle::Mode::Tolerance) {
                 std::vector<Vec3> tmp;
                 tessellateCubicBezier(p0, cp1, cp2, to,
@@ -225,7 +225,7 @@ public:
         Vec3 p0 = vertices_.back();
 
         if (resolution < 0) {
-            const auto& ctx = getDefaultContext();
+            const auto& ctx = ::trussc::internal::getDefaultContext();
             if (ctx.getCurveMode() == CurveStyle::Mode::Tolerance) {
                 std::vector<Vec3> tmp;
                 tessellateQuadBezier(p0, cp, to,
@@ -276,7 +276,7 @@ public:
         }
 
         if (resolution < 0) {
-            const auto& ctx = getDefaultContext();
+            const auto& ctx = ::trussc::internal::getDefaultContext();
             if (ctx.getCurveMode() == CurveStyle::Mode::Tolerance) {
                 // Convert Catmull-Rom (uniform) segment to its cubic-Bezier
                 // equivalent (B1 = p1 + (p2-p0)/6, B2 = p2 - (p3-p1)/6) and
@@ -372,7 +372,7 @@ public:
         float diff = angleEnd - angleBegin;
         if (!clockwise) diff = -diff;
         if (diff == 0.0f) return;
-        int segments = getDefaultContext().decideArcSegments(radius, std::abs(diff));
+        int segments = ::trussc::internal::getDefaultContext().decideArcSegments(radius, std::abs(diff));
         for (int i = 0; i <= segments; i++) {
             float t = (float)i / (float)segments;
             float a = angleBegin + diff * t;
@@ -418,7 +418,7 @@ public:
     // strip). Fill is convex-only; for concave / holed shapes call drawFill().
     void draw() const {
         if (vertices_.empty()) return;
-        auto& ctx = getDefaultContext();
+        auto& ctx = ::trussc::internal::getDefaultContext();
         Color col = ctx.getColor();
 
         for (size_t si = 0; si < subpathStarts_.size(); ++si) {

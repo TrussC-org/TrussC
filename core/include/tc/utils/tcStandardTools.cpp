@@ -222,7 +222,7 @@ std::optional<IVec2> windowToolPosition(const Window& w) {
     if (headless::isActive()) return std::nullopt;
     const auto* ops = trussc::internal::WindowRequestAccess::binding(w).operations;
     if (!ops || !ops->position) return std::nullopt;
-    return w.getPosition();
+    return w.getPos();
 }
 
 IVec2 windowToolReplySize(const Window& w) {
@@ -915,8 +915,8 @@ void registerStandardTools(Server& server) {
                 // set its windowed restore geometry with the existing APIs.
                 if ((a.contains("x") && !unsupported.contains("x")) ||
                     (a.contains("y") && !unsupported.contains("y"))) {
-                    const auto position = w.getPosition();
-                    // Same dispatch as setWindowPosition(), explicitly addressed:
+                    const auto position = w.getPos();
+                    // Same dispatch as setWindowPos(), explicitly addressed:
                     // global APIs select the App owner, not a WindowEntryScope.
                     trussc::internal::WindowRequestAccess::setPosition(w, a.value("x", position.x),
                         a.value("y", position.y), trussc::internal::WindowGeometryCall::GlobalPosition);

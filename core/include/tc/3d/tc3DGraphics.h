@@ -108,16 +108,20 @@ inline void shadowDraw(const Mesh& mesh) {
 // Camera position (for specular / PBR view vector)
 // ---------------------------------------------------------------------------
 
-inline void setCameraPosition(const Vec3& pos) {
+inline void setCameraPos(const Vec3& pos) {
     internal::currentTarget().camera.cameraPosition = pos;
 }
 
-inline void setCameraPosition(float x, float y, float z) {
+inline void setCameraPos(float x, float y, float z) {
     internal::currentTarget().camera.cameraPosition = Vec3(x, y, z);
 }
 
-inline const Vec3& getCameraPosition() {
+inline const Vec3& getCameraPos() {
     return internal::currentTarget().camera.cameraPosition;
 }
+
+[[deprecated("Use setCameraPos() instead. Will be removed in v1.0.0")]] inline void setCameraPosition(const Vec3& pos) { setCameraPos(pos); }
+[[deprecated("Use setCameraPos() instead. Will be removed in v1.0.0")]] inline void setCameraPosition(float x, float y, float z) { setCameraPos(x, y, z); }
+[[deprecated("Use getCameraPos() instead. Will be removed in v1.0.0")]] inline const Vec3& getCameraPosition() { return getCameraPos(); }
 
 } // namespace trussc

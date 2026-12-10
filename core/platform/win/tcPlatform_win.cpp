@@ -174,7 +174,7 @@ IVec2 internal::windowPositionNative(const void* handle) {
     if (hwnd && GetWindowRect(hwnd, &rect)) {
         return IVec2(rect.left, rect.top);
     }
-    logWarning("Platform") << "getWindowPosition() could not read the native window position";
+    logWarning("Platform") << "getWindowPos() could not read the native window position";
     return IVec2(-1, -1);
 }
 

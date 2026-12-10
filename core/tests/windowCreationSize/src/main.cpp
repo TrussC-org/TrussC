@@ -103,7 +103,7 @@ struct CreationApp : SizeEvidence {
         WindowSettings settings;
         settings.setSize(requestWidth, requestHeight).setPixelPerfect(!pixels).setTitle("Creation secondary");
         secondary = createWindow(settings);
-        if (secondary) secondary->setPosition(32, 32);
+        if (secondary) secondary->setPos(32, 32);
         check("secondary created", bool(secondary));
         if (!secondary) { exitApp(1); return; }
 #if defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
@@ -201,11 +201,11 @@ struct CreationApp : SizeEvidence {
                 const std::string reason = " ignored while fullscreen; call it once isFullscreen() returns false";
                 exact &= e.level == LogLevel::Notice &&
                     (e.message == prefix + "Window::setSize()" + suffix + reason ||
-                     e.message == prefix + "Window::setPosition()" + suffix + reason ||
+                     e.message == prefix + "Window::setPos()" + suffix + reason ||
                      e.message == prefix + "App::setSize()" + suffix + reason);
             });
             target->setSize(213, 157);
-            target->setPosition(27, 39);
+            target->setPos(27, 39);
             target->getApp()->setSize(215, 159);
             check(windowManager ? "confirmed fullscreen geometry emits exact Notices" : "unconfirmed fullscreen geometry is accepted without Notices",
                 windowManager ? notices == 3 && exact && target->isFullscreen() : notices == 0 && !target->isFullscreen());
