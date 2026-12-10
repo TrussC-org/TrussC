@@ -18,7 +18,7 @@ inline bool lintGlobalLifetime() {
     int status = luaL_dostring(state,
         "setmetatable(_G, {__index=function(t,k) "
         "rawset(t,string.rep('v',30),nil); collectgarbage(); collectgarbage() end})");
-    auto issues = tcxLuaLintUndefinedGlobals(state, {{"lifetime", "return " + std::string(29, 'v') + "w"}});
+    auto issues = tcx::lua::lintUndefinedGlobals(state, {{"lifetime", "return " + std::string(29, 'v') + "w"}});
     bool ok = !status && issues.size() == 1 && issues[0].suggestion == candidate;
     lua_close(state);
     return ok;

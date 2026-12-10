@@ -14,7 +14,7 @@ using namespace tcx;
 
 class tcApp : public tc::App {
 public:
-    HttpClient client;
+    tcx::curl::HttpClient client;
     string title = "Press SPACE to fetch data";
     string body;
     string status = "Ready";

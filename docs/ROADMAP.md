@@ -74,7 +74,7 @@ Features available in openFrameworks but missing in TrussC.
 | **Web** | ⬜ Not yet | Stub: returns `UnsupportedFormat` |
 | **Android** | ⬜ Not yet | Stub: returns `UnsupportedFormat` |
 
-Used by: TcvPlayer, HapPlayer (for AAC audio tracks)
+Used by: TcvPlayer, tcx::hap::Player (for AAC audio tracks)
 
 ---
 

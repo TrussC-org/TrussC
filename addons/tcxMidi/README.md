@@ -1,5 +1,11 @@
 # tcxMidi
 
+Public C++ names live in `tcx::midi`. Compatibility names are deprecated and will be removed in v1.0.0.
+
+```cpp
+void tcApp::setup() { tcx::midi::MidiIn input; }
+```
+
 MIDI input/output for TrussC, backed by [libremidi](https://github.com/celtera/libremidi)
 (CoreMIDI / WinMM / ALSA / WebMIDI). Send and receive notes, control changes,
 program changes, pitch bend and sysex, with both an event-callback and a
@@ -31,24 +37,24 @@ dependency footprint small (toggle the `LIBREMIDI_NO_*` options in
 #include <tcxMidi.h>
 using namespace tcx;
 
-MidiIn  in;
-MidiOut out;
+tcx::midi::MidiIn  in;
+tcx::midi::MidiOut out;
 
 void setup() {
-    for (auto& d : MidiIn::listDevices())     // enumerate input ports
+    for (auto& d : tcx::midi::MidiIn::listDevices())     // enumerate input ports
         logNotice() << d.getPortNumber() << ": " << d.getName();
     in.openPort(0);                   // or in.openPort("Launchpad")
     out.openPort(0);
 
     // Event API (callback fires on the backend thread — guard shared state!)
-    in.onMessage.listen([](MidiMessage& m){
+    in.onMessage.listen([](tcx::midi::Message& m){
         logNotice("midi") << m.toString();
     });
 }
 
 void update() {
     // Polling API (thread-safe, runs on the main thread)
-    MidiMessage m;
+    tcx::midi::Message m;
     while (in.getNextMessage(m)) {
         if (m.isNoteOn()) { /* m.getPitch(), m.getVelocity(), m.getChannel() */ }
     }
@@ -63,8 +69,8 @@ void draw() {
 ## API summary
 
 Enumeration follows the TrussC convention (`AudioEngine::listDevices()` etc.):
-`listDevices()` returns `std::vector<MidiDeviceInfo>`, where each
-`MidiDeviceInfo` has `getPortNumber()` / `getName()`.
+`listDevices()` returns `std::vector<tcx::midi::DeviceInfo>`, where each
+`tcx::midi::DeviceInfo` has `getPortNumber()` / `getName()`.
 
 Port lists and `openPort(index|name)` include virtual ports exposed by the OS,
 including this application's own virtual ports. Prefer opening by name: indices
@@ -73,9 +79,9 @@ case-sensitive substring match, so choose a distinctive name).
 CoreMIDI and ALSA sequencer enable libremidi's virtual-port tracking. WinMM,
 WinUWP and WebMIDI ignore that flag and list whatever their OS/browser API
 exposes; on Windows use a virtual MIDI driver such as loopMIDI. WebMIDI still
-requires browser permission and `midiReady()`.
+requires browser permission and `tcx::midi::midiReady()`.
 
-**`MidiIn`** — `listDevices()`, `openPort(index|name)`, `openVirtualPort(name)`,
+**`tcx::midi::MidiIn`** — `listDevices()`, `openPort(index|name)`, `openVirtualPort(name)`,
 `setup()`, `close()` (`closePort()`), `isConnected()` (`isOpen()`), `onDisconnect`,
 `getName()` (open port), `getPort()` (open port
 number, -1 if virtual), `isVirtual()`, `ignoreTypes(sysex, timing, sensing)`,
@@ -120,7 +126,7 @@ that thread for the entire send. Drain retries and scheduling can add latency.
 Private clients are opened nonblocking; supplied contexts retain their mode.
 A blocking supplied handle can block in the kernel drain beyond the retry bound.
 Supplied contexts concern direct libremidi configuration only; TrussC's own
-MidiOut never supplies a context.
+tcx::midi::MidiOut never supplies a context.
 With immediate mock drains and the real ALSA codec, the 1,048,577-byte
 host send measured **4,369 ms** (4,097 events); real-device timing can vary.
 A send reports success when the sequencer accepts it, or a clear error when the
@@ -129,12 +135,12 @@ input pool overflows loses data on its side; send success does not acknowledge
 reception, as on the other backends. Other output backends are unchanged.
 See [the local libremidi patch ledger](LIBREMIDI_TRUSSC_MODIFICATIONS.md).
 
-**`MidiOut`** — `listDevices()`, `openPort(index|name)`, `openVirtualPort(name)`,
+**`tcx::midi::MidiOut`** — `listDevices()`, `openPort(index|name)`, `openVirtualPort(name)`,
 `setup()`, `close()` (`closePort()`), `isConnected()` (`isOpen()`), `onDisconnect`,
 `getName()` / `getPort()` / `isVirtual()`, `sendNoteOn/Off`,
 `sendControlChange`, `sendProgramChange`, `sendAftertouch`,
 `sendPolyAftertouch`, `sendPitchBend` (14-bit, or raw `lsb,msb`), `sendSysex`,
-`sendMidiByte`, `sendBytes`, `send(MidiMessage)`. All send helpers return `bool`:
+`sendMidiByte`, `sendBytes`, `send(tcx::midi::Message)`. All send helpers return `bool`:
 `true` when libremidi accepts the message, `false` with a warning when no output
 port is open, the message is empty, or the backend reports an error. Warnings are
 logged once per reason each time the port is opened. Closing also resets the
@@ -148,34 +154,34 @@ if (!out.sendNoteOn(1, 60, 100)) {
 }
 ```
 
-**`MidiMessage`** — `bytes`, `deltatime` (seconds since previous event),
+**`tcx::midi::Message`** — `bytes`, `deltatime` (seconds since previous event),
 `portName`, `portNum`, plus `getStatus()`, `getChannel()` (1-16), predicates
 `isNoteOn/Off`, `isControlChange`, `isPitchBend`, `isSysex`, and system ones
 `isClock`/`isStart`/`isStop`/`isContinue`/`isSongPosition`/`isTimeCode`;
 data accessors `getPitch()`, `getVelocity()`, `getControl()`, `getValue()`,
 `getPitchBend()`, `getSongPosition()`; `toString()` / `getStatusString()`.
 
-**`MidiClock`** — feed `update(MidiMessage)`; read `getBpm()`, `getBeats()`
+**`tcx::midi::Clock`** — feed `update(tcx::midi::Message)`; read `getBpm()`, `getBeats()`
 (MIDI beats = 16th notes), `getSeconds()`. Tracks tempo from 0xF8 ticks and
 song position from SPP.
 
-**`MidiTimecode`** — feed `update(MidiMessage)`; when it returns true, read
-`getFrame()` → `MidiTimecodeFrame { hours, minutes, seconds, frames, rate }`
+**`tcx::midi::Timecode`** — feed `update(tcx::midi::Message)`; when it returns true, read
+`getFrame()` → `tcx::midi::TimecodeFrame { hours, minutes, seconds, frames, rate }`
 with `toString()` / `getFps()` / `toSeconds()`. Decodes both MTC quarter-frame
 and full-frame SysEx.
 
-`MidiStatus` now distinguishes every system message (Sysex, TimeCode,
+`tcx::midi::Status` now distinguishes every system message (Sysex, TimeCode,
 SongPosPointer, TimeClock, Start, Continue, Stop, ActiveSensing, …), not just a
 single lumped Sysex.
 
-**`midiReady()`** — free function; gate port enumeration/opening on it (always
+**`tcx::midi::midiReady()`** — free function; gate port enumeration/opening on it (always
 true on native, async on the web — see the Web note below).
 
 Channel numbers are **1-16** throughout.
 
 ## Device lifecycle
 
-`MidiIn` and `MidiOut` follow TrussC's device lifecycle
+`tcx::midi::MidiIn` and `tcx::midi::MidiOut` follow TrussC's device lifecycle
 ([docs/architecture/DEVICE_LIFECYCLE.md](../../docs/architecture/DEVICE_LIFECYCLE.md)):
 `isConnected()`, `close()`, `setup()` and `onDisconnect`. `isOpen()` and
 `closePort()` stay as aliases.
@@ -194,7 +200,7 @@ Channel numbers are **1-16** throughout.
   listener may call `setup()`. Reconnecting is app code:
 
 ```cpp
-// tcApp.h:  MidiIn midiIn;  float lastTry = 0.0f;
+// tcApp.h:  tcx::midi::MidiIn midiIn;  float lastTry = 0.0f;
 void tcApp::update() {
     if (!midiIn.isConnected() && getElapsedTime() - lastTry > 2.0f) {
         lastTry = getElapsedTime();
@@ -224,11 +230,11 @@ A virtual port you created with `openVirtualPort()` is never reported lost.
 Two ports with the same name are not told apart: losing one of them is not
 reported while the other is still listed, and `setup()` opens the first. A
 device that goes away and comes back before the notification is handled is
-not reported. `MidiOut` does not treat a failed send as a loss.
+not reported. `tcx::midi::MidiOut` does not treat a failed send as a loss.
 
 ## Threading note
 
-`MidiIn::onMessage` is invoked on libremidi's input thread, **not** the main
+`tcx::midi::MidiIn::onMessage` is invoked on libremidi's input thread, **not** the main
 (update/draw) thread. Guard any shared data with a mutex, or use the polling
 API and drain `getNextMessage()` from `update()` (what the examples do).
 
@@ -250,13 +256,13 @@ loopMIDI drops SysEx larger than its SysexSize setting (KiB, maximum 512) withou
 Web MIDI works in **Chromium-based browsers over https** (Safari/Firefox have
 no Web MIDI). It is **asynchronous**: `navigator.requestMIDIAccess()` resolves a
 frame or more after launch, and touching libremidi before then crashes. Don't
-open ports in `setup()` — gate on `midiReady()` from `update()`:
+open ports in `setup()` — gate on `tcx::midi::midiReady()` from `update()`:
 
 ```cpp
-if (!started_ && midiReady()) { started_ = true; midiIn_.openPort(0); }
+if (!started_ && tcx::midi::midiReady()) { started_ = true; midiIn_.openPort(0); }
 ```
 
-`midiReady()` is always true on native, so the same code runs everywhere (the
+`tcx::midi::midiReady()` is always true on native, so the same code runs everywhere (the
 examples all use this pattern). On the web the access is requested **without
 sysex**, so sysex (e.g. Launchpad Programmer mode) is native-only.
 

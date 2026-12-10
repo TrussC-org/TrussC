@@ -63,7 +63,7 @@ void marker(ImU32 color, float x=10) {
 #ifndef TC_IMGUI_BASE_FIXTURE
 void noOpCallback(const ImDrawList*, const ImDrawCmd*) {}
 void transparent(int samples, TextureFormat format, bool unfilterable) {
-    ImGuiManager ui; ui.setupOffscreen(); fixedContext();
+    tcx::imgui::Manager ui; ui.setupOffscreen(); fixedContext();
     Fbo fbo, parent; fbo.allocate(128,64,samples,format); parent.allocate(128,64,samples,format);
     Texture white;
     unsigned char bytes[]={255,255,255,255}; float floatBytes[]={1,1,1,1};
@@ -144,7 +144,7 @@ void transparent(int samples, TextureFormat format, bool unfilterable) {
     sg_destroy_sampler(sampler);
 }
 void refusalAndContexts() {
-    ImGuiManager a,b; a.setupOffscreen(); fixedContext(); b.setupOffscreen(); fixedContext();
+    tcx::imgui::Manager a,b; a.setupOffscreen(); fixedContext(); b.setupOffscreen(); fixedContext();
     Fbo first,second; first.allocate(128,64); second.allocate(128,64,4,TextureFormat::RGBA16F);
     ImGuiContext* firstContext=nullptr;
     first.begin(0,0,0,0);
@@ -202,15 +202,15 @@ void refusalAndContexts() {
     pixel(read(first),20,20,{0,0,0,0},"resized target remains clear after refusal");
     // Reserve the window's context now; attempting an offscreen scope must not
     // replace the pending UI frame that the ordinary onRender listener consumes.
-    imguiSetup(); fixedContext(); check("window begin accepted",imguiBegin()); marker(IM_COL32(255,255,0,255),450/getDpiScale()); imguiEnd();
+    tcx::imgui::setup(); fixedContext(); check("window begin accepted",tcx::imgui::begin()); marker(IM_COL32(255,255,0,255),450/getDpiScale()); tcx::imgui::end();
     const int windowErrors=errors;
-    first.begin(); {auto scope=ImGuiManager::instance().scoped(); check("pending window reservation refused",!scope);} first.end();
+    first.begin(); {auto scope=tcx::imgui::Manager::instance().scoped(); check("pending window reservation refused",!scope);} first.end();
     check("pending frame refusal reports once",errors==windowErrors+1);
     manifest["checks"]["pendingWindowRefusal"]["tcErrors"]=errors-windowErrors;
 
 }
 void targetAssociation() {
-    ImGuiManager ui; ui.setupOffscreen();
+    tcx::imgui::Manager ui; ui.setupOffscreen();
     Fbo first,second; first.allocate(64,64); second.allocate(64,64);
     first.begin(0,0,0,0);
     const int previousErrors=errors;
@@ -227,7 +227,7 @@ void targetAssociation() {
     const auto previous=simgui_tc_get_context();
     auto* previousImGui=ImGui::GetCurrentContext();
     {
-        ImGuiManager windowUi; windowUi.setup(); fixedContext();
+        tcx::imgui::Manager windowUi; windowUi.setup(); fixedContext();
         check("independent window context begins",windowUi.begin());
         marker(IM_COL32(255,0,0,255));
         first.begin(0,0,0,0);
@@ -249,7 +249,7 @@ void screenUi(bool pixelMode) {
         window.dpiScale=2;
     }
     internal::pixelPerfectMode()=pixelMode;
-    imguiBegin();
+    tcx::imgui::begin();
     check("window DisplaySize 256x192",ImGui::GetIO().DisplaySize.x==256 && ImGui::GetIO().DisplaySize.y==192);
     check("window FramebufferScale stays 2",ImGui::GetIO().DisplayFramebufferScale.x==2 && getDpiScale()==2);
     marker(IM_COL32(255,0,0,255));
@@ -259,7 +259,7 @@ void screenUi(bool pixelMode) {
     ImGui::SetNextWindowPos({ImGui::GetIO().DisplaySize.x-66,ImGui::GetIO().DisplaySize.y-52});
     ImGui::SetNextWindowSize({64,50});
     ImGui::Begin("anchor",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoSavedSettings);
-    ImGui::Button("fixed"); ImGui::End(); imguiEnd();
+    ImGui::Button("fixed"); ImGui::End(); tcx::imgui::end();
 }
 void screenCapture(const std::string& name) {
     Pixels image; const bool captured=bool(grabScreen(image));
@@ -298,7 +298,7 @@ class SecondaryFixture : public App {
     EventListener after_;
 public:
     void setup() override {
-        imguiSetup(); fixedContext();
+        tcx::imgui::setup(); fixedContext();
         after_=events().afterFrame.listen([this] {
             lastSecondaryFrame=Clock::now(); secondaryPresented=true;
             if(secondaryComplete) return; // Main may have skipped an unpresented window.
@@ -324,7 +324,7 @@ void inputPriorityChecks() {
     addDefault(events().mouseMoved); addDefault(events().mouseDragged);
     addDefault(events().mouseScrolled); addDefault(events().keyPressed);
     addDefault(events().keyReleased);
-    ImGuiManager manager;
+    tcx::imgui::Manager manager;
     manager.setup(); fixedContext();
     auto& io = ImGui::GetIO();
     io.WantCaptureMouse = true; io.WantCaptureKeyboard = true;
@@ -342,7 +342,7 @@ void inputPriorityChecks() {
     // -15 lies after ImGui's -20 but before the old gizmo priority (-10).
     // A gizmo grab must skip this observer even while ImGui wants the mouse.
     auto observer = events().mousePressed.listen([&](auto&) { ++afterImGuiCalls; }, -15);
-    auto& inspector = tcx::NodeInspector::instance();
+    auto& inspector = tcx::nodeinspector::Inspector::instance();
     inspector.setEnabled(true);
     inspector.enableGizmoInput();
     auto selected = std::make_shared<Node>();
@@ -371,7 +371,7 @@ bool secondaryExitCompleted = false;
 bool secondaryExitTicked = false, secondaryExitSkippedNoTick = false;
 EventListener secondaryExitUpdate, secondaryExitDraw;
 class SecondaryExitApp : public App {
-    ImGuiManager offscreen_;
+    tcx::imgui::Manager offscreen_;
     EventListener ordinary_, log_;
     int exits_ = 0, shutdowns_ = 0, finalized_ = 0, ordinaryCalls_ = 0;
     bool exitFinished_ = false;
@@ -383,8 +383,8 @@ class SecondaryExitApp : public App {
 public:
     void setup() override {
         inputPriorityChecks(); // actual addon consumers on this secondary stream
-        imguiSetup(); fixedContext(); offscreen_.setupOffscreen(); fixedContext();
-        tcx::NodeInspector::setToggleKey(KEY_F1);
+        tcx::imgui::setup(); fixedContext(); offscreen_.setupOffscreen(); fixedContext();
+        tcx::nodeinspector::Inspector::setToggleKey(KEY_F1);
         ordinary_ = events().exit.listen([this] { ++ordinaryCalls_; }, EventPriority::AfterApp);
         {
         // Observe mandatory cleanup from Runtime; retiring App callbacks are inert.
@@ -417,7 +417,7 @@ public:
         // A never-ticked window may reach teardown without running setup().
         if (secondaryExitSkippedNoTick) return;
         ++exits_;
-        auto* manager = ImGuiManager::findForCurrentWindow();
+        auto* manager = tcx::imgui::Manager::findForCurrentWindow();
         check("secondary window ImGui available in App exit", manager && manager->isInitialized());
         check("secondary offscreen ImGui available in App exit", offscreen_.isInitialized());
         check("secondary inspector input available in App exit", events().keyPressed.listenerCount() == 3); // App, ImGui, inspector
@@ -478,7 +478,7 @@ class Fixture : public App {
     Clock::time_point started_=Clock::now();
     std::shared_ptr<Window> secondary_;
 #ifndef TC_IMGUI_BASE_FIXTURE
-    ImGuiManager recovery_;
+    tcx::imgui::Manager recovery_;
     Fbo recoveryFbo_;
 #ifndef __EMSCRIPTEN__
     Fbo recordingFbo_;
@@ -492,12 +492,12 @@ class Fixture : public App {
 public:
     void exit() override {
         ++exitCalls_;
-        auto* manager = ImGuiManager::findForCurrentWindow();
+        auto* manager = tcx::imgui::Manager::findForCurrentWindow();
         check("ImGui remains initialized inside App::exit", manager && manager->isInitialized());
 #ifndef TC_IMGUI_BASE_FIXTURE
         if (!screenOnly) check("offscreen ImGui remains initialized inside App::exit", recovery_.isInitialized());
         // The inspector hook was attached before process ending began.
-        check("NodeInspector remains attached inside App::exit", tcx::NodeInspector::isAttached());
+        check("NodeInspector remains attached inside App::exit", tcx::nodeinspector::Inspector::isAttached());
 #ifndef __EMSCRIPTEN__
         if (!screenOnly) check("recorder remains live inside App::exit", isRecording() && recordingFrameCount()>0);
 #endif
@@ -517,12 +517,12 @@ public:
     void cleanup() override {
         check("App exit ran exactly once", exitCalls_==1);
         check("cleared ordinary exit hook did not run", userExitCalls_==0);
-        auto* manager = ImGuiManager::findForCurrentWindow();
+        auto* manager = tcx::imgui::Manager::findForCurrentWindow();
         check("ImGui shuts down before App::cleanup", !manager || !manager->isInitialized());
 #ifndef TC_IMGUI_BASE_FIXTURE
         check("offscreen ImGui shuts down before App::cleanup", !recovery_.isInitialized());
         check("each ImGui teardown ran once after App exit clear", imguiShutdowns_==(screenOnly?1:2));
-        check("NodeInspector teardown ran after App exit clear", !tcx::NodeInspector::isAttached());
+        check("NodeInspector teardown ran after App exit clear", !tcx::nodeinspector::Inspector::isAttached());
         // The App binding is the only remaining exit subscription: the
         // mandatory hooks disconnected themselves during this notification.
         check("each surviving teardown hook disconnected itself", events().exit.listenerCount()==1);
@@ -565,7 +565,7 @@ public:
             }
         });
         }
-        imguiSetup(); fixedContext();
+        tcx::imgui::setup(); fixedContext();
         userExit_=events().exit.listen([this] { ++userExitCalls_; }, EventPriority::AfterApp);
         manifest["requestedScreenSamples"]=screenSamples;
         manifest["screenSamples"]=internal::currentWindowContext().swapchainTarget.sampleCount;
@@ -696,7 +696,7 @@ public:
         if(frame_>=5 && secondaryComplete) {
             if(secondary_) secondary_->close();
 #ifndef TC_IMGUI_BASE_FIXTURE
-            tcx::NodeInspector::attach();
+            tcx::nodeinspector::Inspector::attach();
 #endif
             check("zero sokol validation errors",validationErrors==0);
             check("only expected refusal/association Errors",errors==(screenOnly?0:7));

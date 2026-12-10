@@ -1,5 +1,11 @@
 # tcxNodeInspector
 
+Public C++ names live in `tcx::nodeinspector`. Compatibility names are deprecated and will be removed in v1.0.0.
+
+```cpp
+void tcApp::setup() { tcx::nodeinspector::Inspector inspector; }
+```
+
 A runtime **hierarchy + inspector** for TrussC's `Node` graph — a Unity-style
 debug panel you drop into any app. It shows the live node tree, lets you select
 a node (in the tree **or** by clicking it on the canvas), and edits that node's
@@ -22,27 +28,27 @@ tcxImGui
 tcxNodeInspector
 ```
 
-Then keep one `NodeInspector` and draw it inside your ImGui frame:
+Then keep one `tcx::nodeinspector::Inspector` and draw it inside your ImGui frame:
 
 ```cpp
 #include <tcxNodeInspector.h>
 using namespace tcx;
 
 class tcApp : public App {
-    NodeInspector inspector_;
+    tcx::nodeinspector::Inspector inspector_;
     RectNode::Ptr sceneRoot_;
 
     void setup() override {
-        imguiSetup();
+        tcx::imgui::setup();
         sceneRoot_ = make_shared<RectNode>();
         addChild(sceneRoot_);
         // ... build your scene under sceneRoot_ ...
     }
 
     void draw() override {
-        imguiBegin();
+        tcx::imgui::begin();
         inspector_.draw(*sceneRoot_);   // tree + inspector + gizmo
-        imguiEnd();
+        tcx::imgui::end();
     }
 };
 ```
@@ -80,7 +86,7 @@ The Inspector renders each reflected type with the matching ImGui widget
 (`float`/`int`/`bool`/`Vec2`/`Vec3`/`Color`/`string`). Enum values render as a
 combo of their labels when the enum declares them (`TC_ENUM_LABELS`, optional —
 without labels an enum edits as a plain int), and getter-only values render
-grayed out. The Inspector always uses the built-in `tcx::ImGuiReflector`, and
+grayed out. The Inspector always uses the built-in `tcx::nodeinspector::Reflector`, and
 there is no way to plug in a subclass yet. A subclass that overrides a
 `visit()` only helps in an ImGui panel your app draws itself (call
 `node->reflectMembers(r)` there). It does not change the Inspector.
@@ -182,13 +188,13 @@ again to that node continues the entry and reports its own current value.
 `tcx_imgui_reset_touched` clears the record. From code:
 
 ```cpp
-NodeInspector::instance().getTouched();     // the same JSON array
-NodeInspector::instance().resetTouched();
+tcx::nodeinspector::Inspector::instance().getTouched();     // the same JSON array
+tcx::nodeinspector::Inspector::instance().resetTouched();
 ```
 
 The Hierarchy / Inspector panels are kept out of tcxImGui's `widgets` record:
 their widgets are shared by whichever node is selected, so an ImGui widget ID
-can't say whose value it was. Only the Inspector's own `ImGuiReflector` feeds
+can't say whose value it was. Only the Inspector's own `tcx::nodeinspector::Reflector` feeds
 this record. A subclass used in your own panel fills its `edited` list when it
 calls `edit(name, widget)`, but nothing moves that list into the record. The
 old `edit(widget)` form still works but fills nothing.

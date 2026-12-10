@@ -4,12 +4,12 @@
 // tcxDepthImage.h - turn raw depth-camera streams into displayable Images
 // =============================================================================
 //
-// Stateless converters that fill a caller-owned Image from a DepthFrame's raw
+// Stateless converters that fill a caller-owned Image from a Frame's raw
 // streams (color / depth / IR). They operate on frame data, so they work on a
 // live camera frame OR one obtained from playback. The camera offers cached
 // getColorImage()/getDepthImage()/getInfraredImage() wrappers (see
 // tcxDepthCameraBase.h) for the common "just show it" case; reach for these
-// free functions when you own the Image yourself (e.g. a DepthFrame in hand).
+// free functions when you own the Image yourself (e.g. a Frame in hand).
 //
 // Each (re)allocates the Image only when the source size/shape changes, fills
 // its pixels, then setDirty() + update() to upload. When allocate() refuses
@@ -27,18 +27,18 @@
 
 namespace tcx::depthcamera {
 
-using namespace tc;
+using namespace trussc;
 
 // How depthToImage() maps depth to grayscale.
-struct DepthImageView {
+struct ImageView {
     float nearM  = 0.3f;   // distance mapped to bright
     float farM   = 4.0f;   // distance mapped to dark
     bool  repeat = false;  // wrap the near..far band repeatedly (contour-like)
 
-    bool operator==(const DepthImageView& o) const {
+    bool operator==(const ImageView& o) const {
         return nearM == o.nearM && farM == o.farM && repeat == o.repeat;
     }
-    bool operator!=(const DepthImageView& o) const { return !(*this == o); }
+    bool operator!=(const ImageView& o) const { return !(*this == o); }
 };
 
 namespace tcd_detail {
@@ -65,7 +65,7 @@ inline void colorToImage(const Pixels& c, Image& out) {
 // = black. With view.repeat the near..far band repeats (each band fades bright
 // ->dark again), which reads like depth contours. Draws nothing unless the
 // frame holds a full w*h depth plane.
-inline void depthToImage(const DepthFrame& f, Image& out, const DepthImageView& view = {}) {
+inline void depthToImage(const Frame& f, Image& out, const ImageView& view = {}) {
     if (f.w <= 0 || f.h <= 0) return;
     // In 64 bits, so the product can't wrap where size_t is 32 bits.
     const std::uint64_t pixels = static_cast<std::uint64_t>(f.w) * static_cast<std::uint64_t>(f.h);
@@ -124,11 +124,12 @@ inline void irToImage(const Pixels& ir, Image& out) {
 
 } // namespace tcx::depthcamera
 
-// Backward compatibility: canonical is now tcx::depthcamera. Flat tcx:: alias
-// kept until v1.0.0.
-namespace tcx { // deprecated: remove at v1.0.0
-    using depthcamera::DepthImageView;
-    using depthcamera::colorToImage;
-    using depthcamera::depthToImage;
-    using depthcamera::irToImage;
+// Compatibility names are removed in v1.0.0.
+namespace tcx { using DepthImageView [[deprecated("Use tcx::depthcamera::ImageView. Will be removed in v1.0.0")]] = tcx::depthcamera::ImageView; }
+namespace tcx { [[deprecated("Use tcx::depthcamera::colorToImage. Will be removed in v1.0.0")]] inline void colorToImage(const trussc::Pixels& pixels, trussc::Image& out) { return tcx::depthcamera::colorToImage(pixels, out); } }
+namespace tcx { template<class = void> [[deprecated("Use tcx::depthcamera::depthToImage. Will be removed in v1.0.0")]] inline void depthToImage(const depthcamera::Frame& frame, trussc::Image& out, const depthcamera::ImageView& view = {}) { return tcx::depthcamera::depthToImage(frame, out, view); } }
+namespace tcx { [[deprecated("Use tcx::depthcamera::irToImage. Will be removed in v1.0.0")]] inline void irToImage(const trussc::Pixels& pixels, trussc::Image& out) { return tcx::depthcamera::irToImage(pixels, out); } }
+
+namespace tcx::depthcamera {
+using DepthImageView [[deprecated("Use tcx::depthcamera::ImageView. Will be removed in v1.0.0")]] = ImageView;
 }

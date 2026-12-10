@@ -15,24 +15,24 @@ namespace tcx::inputreplay {
 enum class ScaleMode { None, Stretch, Fit };
 
 namespace detail {
-using Json = tc::Json;
+using Json = trussc::Json;
 struct Size { double width = 0, height = 0; };
 inline uint64_t clockMs() {
     return uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now().time_since_epoch()).count());
 }
 
-inline Size windowSize(tc::Window& window) {
+inline Size windowSize(trussc::Window& window) {
     // No public per-Window framebuffer size or pixelPerfect getter exists.
-    if (tc::internal::pixelPerfectMode()) {
-        const auto& ctx = tc::internal::WindowRequestAccess::context(window);
+    if (trussc::internal::pixelPerfectMode()) {
+        const auto& ctx = trussc::internal::WindowRequestAccess::context(window);
         return {double(ctx.fbWidth), double(ctx.fbHeight)};
     }
     return {double(window.getWidth()), double(window.getHeight())};
 }
 
 
-inline tc::Vec2 scalePosition(tc::Vec2 p, Size recorded, Size current, ScaleMode mode) {
+inline trussc::Vec2 scalePosition(trussc::Vec2 p, Size recorded, Size current, ScaleMode mode) {
     if (mode == ScaleMode::None || recorded.width <= 0 || recorded.height <= 0 ||
         current.width <= 0 || current.height <= 0) return p;
     const double sx = current.width / recorded.width;
@@ -109,30 +109,30 @@ inline bool hasModifiers(const std::string& type) {
         type == "mouseMoved" || type == "mousePressed" || type == "mouseReleased" || type == "mouseScrolled";
 }
 
-inline tc::InputEvent input(const Record& r, Size recorded, Size current, ScaleMode mode) {
+inline trussc::InputEvent input(const Record& r, Size recorded, Size current, ScaleMode mode) {
     const auto& j = r.data;
     const auto& type = r.type;
     auto position = [&] {
         return scalePosition({float(number(j, "x")), float(number(j, "y"))}, recorded, current, mode);
     };
-    tc::InputModifiers mods;
+    trussc::InputModifiers mods;
     if (hasModifiers(type)) {
         const auto bits = unsignedValue(j, "mods", 15);
         mods = {bool(bits & 1), bool(bits & 2), bool(bits & 4), bool(bits & 8)};
     }
-    if (type == "keyPressed") return tc::InputEvent::keyPressed(int(unsignedValue(j, "key", SAPP_KEYCODE_MENU)), mods, boolean(j, "repeat"));
-    if (type == "keyReleased") return tc::InputEvent::keyReleased(int(unsignedValue(j, "key", SAPP_KEYCODE_MENU)), mods);
-    if (type == "charInput") return tc::InputEvent::charInput(uint32_t(unsignedValue(j, "codepoint", 0x10ffff)), mods, boolean(j, "repeat"));
-    if (type == "mouseMoved") return tc::InputEvent::mouseMoved(position(), mods);
-    if (type == "mousePressed") return tc::InputEvent::mousePressed(position(), tc::MouseButton(unsignedValue(j, "button", 2)), mods);
-    if (type == "mouseReleased") return tc::InputEvent::mouseReleased(position(), tc::MouseButton(unsignedValue(j, "button", 2)), mods);
-    if (type == "mouseScrolled") return tc::InputEvent::mouseScrolled({float(number(j, "scrollX")), float(number(j, "scrollY"))}, mods);
+    if (type == "keyPressed") return trussc::InputEvent::keyPressed(int(unsignedValue(j, "key", SAPP_KEYCODE_MENU)), mods, boolean(j, "repeat"));
+    if (type == "keyReleased") return trussc::InputEvent::keyReleased(int(unsignedValue(j, "key", SAPP_KEYCODE_MENU)), mods);
+    if (type == "charInput") return trussc::InputEvent::charInput(uint32_t(unsignedValue(j, "codepoint", 0x10ffff)), mods, boolean(j, "repeat"));
+    if (type == "mouseMoved") return trussc::InputEvent::mouseMoved(position(), mods);
+    if (type == "mousePressed") return trussc::InputEvent::mousePressed(position(), trussc::MouseButton(unsignedValue(j, "button", 2)), mods);
+    if (type == "mouseReleased") return trussc::InputEvent::mouseReleased(position(), trussc::MouseButton(unsignedValue(j, "button", 2)), mods);
+    if (type == "mouseScrolled") return trussc::InputEvent::mouseScrolled({float(number(j, "scrollX")), float(number(j, "scrollY"))}, mods);
     if (type == "filesDropped") {
         std::vector<std::filesystem::path> paths;
-        for (const auto& path : j.at("files")) paths.push_back(tc::utf8ToPath(path.get<std::string>()));
-        return tc::InputEvent::filesDropped(std::move(paths), position());
+        for (const auto& path : j.at("files")) paths.push_back(trussc::utf8ToPath(path.get<std::string>()));
+        return trussc::InputEvent::filesDropped(std::move(paths), position());
     }
-    tc::TouchEventArgs touches;
+    trussc::TouchEventArgs touches;
     touches.touches.reserve(j.at("touches").size());
     touches.cancelled = boolean(j, "canceled");
     for (const auto& t : j.at("touches")) {
@@ -144,9 +144,9 @@ inline tc::InputEvent input(const Record& r, Size recorded, Size current, ScaleM
         out.pressure = float(number(t, "pressure"));
         out.changed = boolean(t, "changed");
     }
-    if (type == "touchPressed") return tc::InputEvent::touchPressed(touches);
-    if (type == "touchMoved") return tc::InputEvent::touchMoved(touches);
-    return tc::InputEvent::touchReleased(touches);
+    if (type == "touchPressed") return trussc::InputEvent::touchPressed(touches);
+    if (type == "touchMoved") return trussc::InputEvent::touchMoved(touches);
+    return trussc::InputEvent::touchReleased(touches);
 }
 
 inline void validateHeader(const Json& j, Session& out) {
@@ -197,7 +197,7 @@ inline Record validateRecord(Json j) {
             if (boolean(j, "canceled") && t != "touchReleased") throw std::runtime_error("only touch release can be canceled");
             const auto& touches = j.at("touches");
             // Bound (platform array): injection accepts at most MAX_TOUCHES entries.
-            if (!touches.is_array() || touches.size() > tc::TouchEventArgs::MAX_TOUCHES) throw std::runtime_error("invalid touch count");
+            if (!touches.is_array() || touches.size() > trussc::TouchEventArgs::MAX_TOUCHES) throw std::runtime_error("invalid touch count");
             std::vector<int> ids;
             for (const auto& touch : touches) {
                 const auto id = signedInt(touch, "id");

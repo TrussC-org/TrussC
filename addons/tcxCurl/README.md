@@ -1,5 +1,11 @@
 # tcxCurl
 
+Public C++ names live in `tcx::curl`. Compatibility names are deprecated and will be removed in v1.0.0.
+
+```cpp
+void tcApp::setup() { tcx::curl::HttpClient client; }
+```
+
 HTTPS client addon for TrussC, powered by [libcurl](https://curl.se/libcurl/).
 
 ## When to use tcxCurl
@@ -52,7 +58,7 @@ using namespace tc;
 using namespace tcx;
 
 // Create client
-HttpClient client;
+tcx::curl::HttpClient client;
 client.setBaseUrl("https://api.example.com");
 
 // GET
@@ -77,11 +83,11 @@ auto res = client.uploadFile("/upload", "/path/to/file.png");
 ### Devices with a self-signed certificate
 
 Projectors, cameras, NAS boxes and similar devices often serve HTTPS with a
-self-signed certificate that is not in the OS trust store. Give `HttpClient`
+self-signed certificate that is not in the OS trust store. Give `tcx::curl::HttpClient`
 that certificate (or the CA that signed it) as PEM text:
 
 ```cpp
-HttpClient http;
+tcx::curl::HttpClient http;
 http.setBaseUrl("https://192.168.0.50");
 http.setTlsCACertificate(loadTextFile("projector-ca.pem"));  // PEM; "" = OS default store
 auto res = http.get("/api/status");
@@ -100,7 +106,7 @@ auto res = http.get("/api/status");
 
 ## API
 
-### `HttpClient`
+### `tcx::curl::HttpClient`
 
 | Method | Description |
 |--------|-------------|
@@ -118,7 +124,7 @@ auto res = http.get("/api/status");
 | `setTlsCACertificate(pem)` | Verify the server against this PEM instead of the OS store (`""` = OS store) |
 | `isReachable()` | Check if server responds |
 
-### `HttpResponse`
+### `tcx::curl::HttpResponse`
 
 | Member | Description |
 |--------|-------------|

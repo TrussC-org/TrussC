@@ -35,7 +35,7 @@ public:
     void cleanup() override;
 
 private:
-    MidiIn midiIn_;
+    tcx::midi::MidiIn midiIn_;
     bool   started_ = false;
 
     // Shared between the MIDI thread (writer) and draw() (reader).

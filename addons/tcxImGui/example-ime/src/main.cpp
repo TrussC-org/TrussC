@@ -20,7 +20,7 @@ struct ImeApp : App {
     explicit ImeApp(bool first = true, std::weak_ptr<App> other = {}) : primary(first), peer(other) {}
     void setup() override {
         getWindow()->setQuitOnClose(false);
-        imguiSetup();
+        tcx::imgui::setup();
         ImGui::GetIO().IniFilename = nullptr;
 #ifdef _WIN32
         // Installed Windows Japanese font; no bundled font or download needed.
@@ -53,7 +53,7 @@ struct ImeApp : App {
     }
     void draw() override {
         clear(0.08f, 0.09f, 0.12f);
-        imguiBegin();
+        tcx::imgui::begin();
         if (movePanel) {
             ImGui::SetNextWindowPos(ImVec2(position == 1 ? 320.0f : 8.0f, position == 0 ? 8.0f : 180.0f));
             movePanel = false;
@@ -68,7 +68,7 @@ struct ImeApp : App {
             std::fflush(stdout);
         }
         ImGui::End();
-        imguiEnd(); // tcxImGui forwards InputText's caret to the owning Window.
+        tcx::imgui::end(); // tcxImGui forwards InputText's caret to the owning Window.
         // Keep the manual off switch effective after ImGui's text-input hint.
         if (!enabled) getWindow()->setImeEnabled(false);
     }

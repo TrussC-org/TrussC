@@ -3,7 +3,7 @@
 void tcApp::setup() {
     setWindowTitle("tcxDepthCamera - SyntheticDepthCamera point cloud");
 
-    camera = make_shared<SyntheticDepthCamera>(640, 480);
+    camera = make_shared<tcx::depthcamera::SyntheticCamera>(640, 480);
     camera->setThreaded(true);   // grab on a background thread (before setup)
     camera->enableDepth();       // streams are all off by default; enable what we use
     camera->enableColor();

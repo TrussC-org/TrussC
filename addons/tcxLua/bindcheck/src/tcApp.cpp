@@ -8,7 +8,7 @@
 // subset of pure functions. Results are printed to stderr, then the app exits.
 
 void tcApp::setup() {
-    lua = tcx_lua.getLuaState();
+    lua = tcx_lua.createState();
 
     const auto source = fs::path(__FILE__).parent_path().parent_path().parent_path() / "tests";
     const auto temp = fs::temp_directory_path() /
@@ -24,7 +24,7 @@ void tcApp::setup() {
     Shader shader;
     shader.load(binding_test_triangles_shader_desc);
     (*lua)["bindingTestShader"] = &shader;
-    tcxLua::runFile(*lua, getDataPath("bindcheck.lua"));
+    tcx::lua::Bindings::runFile(*lua, getDataPath("bindcheck.lua"));
     (*lua)["bindingTestShader"] = sol::lua_nil;
     std::error_code error;
     fs::remove_all(temp, error);

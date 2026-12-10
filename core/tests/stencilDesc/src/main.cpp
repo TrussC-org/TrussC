@@ -601,7 +601,7 @@ void depthPreservation() {
     check("stencil clear and descriptor reset preserve earlier depth", exact);
 }
 void drawPaths() {
-    tcx::imgui::ImGuiManager ui[2];
+    tcx::imgui::Manager ui[2];
     for (auto& manager : ui) manager.setupOffscreen();
 #if defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
     internal::NV12VideoShader nv12;
