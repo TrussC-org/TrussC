@@ -2,7 +2,7 @@
 """Validate Vulkan smoke logs on Linux and Windows; never select a GPU.
 
 Linux live runs require --probe and retain native object/WSI/stencil evidence.
-Windows uses host recreation/teardown logs and app resource/stencil draw counts;
+Windows uses host recreation/teardown logs, app resource counts and stencil pixels;
 --check-log --windows --exit-code N checks logs captured with Start-Process.
 Native object counts, injected WSI results and native stencil refs are Linux-only.
 """
@@ -124,13 +124,14 @@ def log_verdict(log, options, exit_code, *, windows=False, wm_close=False,
         if windows:
             for resource in ("buffers", "images", "views", "samplers", "shaders", "pipelines"):
                 counts = re.search(rf"vulkanSingleWindow: live {resource} before=(\d+) after=(\d+)", log)
-                if not counts or counts[1] != counts[2]:
+                if not counts or int(counts[2]) > int(counts[1]):
                     issues.append(f"live {resource} count missing or grew")
     if "--stencil" in options:
         for ref in (1, 73, 255):
-            marker = f"vulkanSingleWindow: stencil draw ref={ref}\n" if windows else f"VK_PROBE stencil faces=3 ref={ref}\n"
-            if marker not in log:
-                issues.append(f"stencil {'draw' if windows else 'native'} reference {ref} missing")
+            if f"vulkanSingleWindow: stencil pixels ref={ref}\n" not in log:
+                issues.append(f"stencil pixel reference {ref} missing")
+            if not windows and f"VK_PROBE stencil faces=3 ref={ref}\n" not in log:
+                issues.append(f"stencil native reference {ref} missing")
     if ": FAIL" in log:
         issues.append("app assertion failed")
     return issues, errors, warnings, swapchains
@@ -144,7 +145,7 @@ def report(log, options, args, exit_code, sent=False):
           f"swapchains={swapchains}")
     if args.windows:
         print("Linux-only checks: native object counts, injected WSI results, native stencil refs; "
-              "Windows checks app stencil draws without pixel readback.")
+              "Windows checks stencil inside/outside pixels.")
     if issues:
         raise SystemExit("; ".join(issues))
 

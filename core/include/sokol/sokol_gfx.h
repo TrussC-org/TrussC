@@ -6606,6 +6606,19 @@ SOKOL_GFX_API_DECL const void* sg_mtl_command_queue(void);
 // command buffer. Preserves listeners, frame index and uniform ring state.
 // No-op on other backends; requires no active pass on every backend.
 SOKOL_GFX_API_DECL void sg_tc_mtl_flush(void);
+// [TrussC] BEGIN Vulkan readback prototype (#1722), framework seams.
+// Between passes only. Exactly one valid copy_src image/buffer; callback records
+// a copy from the supplied native resource into caller-owned staging. The image
+// is in TRANSFER_SRC_OPTIMAL during the callback; access is restored afterwards.
+// Both handles zero permits recording against a caller-owned native image.
+// Native handles use the same opaque-pointer convention as sg_vulkan_swapchain.
+SOKOL_GFX_API_DECL bool sg_tc_vk_readback(sg_image image, sg_buffer buffer,
+    void (*record)(const void* command, const void* source, void* user), void* user);
+// Submit/wait without presentation, frame rotation, listeners or ring resets.
+// Subsequent passes must reapply state. Non-Vulkan backends return false.
+SOKOL_GFX_API_DECL bool sg_tc_vk_flush(void);
+// [TrussC] END Vulkan readback prototype (#1722).
+
 // [TrussC] Framework seam, not app API.
 // Between-pass prefix submission: no presentation, listeners or frame
 // rotation. Metal preserves the uniform-ring offset; GL flushes; D3D11 Flushes
@@ -8515,6 +8528,9 @@ typedef struct {
     } swapchain_track;
     VkSemaphore present_complete_sem;
     VkSemaphore render_finished_sem;
+    // [TrussC] BEGIN Vulkan readback prototype (#1722).
+    bool tc_acquire_waited; // prefix consumed this frame's binary acquire semaphore
+    // [TrussC] END Vulkan readback prototype (#1722).
 
     // extension function pointers
     struct {
@@ -24498,9 +24514,13 @@ _SOKOL_PRIVATE void _sg_vk_submit_frame_command_buffers(void) {
     //
     // see: https://github.com/floooh/sokol/issues/1459
     if (_sg.vk.present_complete_sem && _sg.vk.render_finished_sem) {
-        submit_infos[1].waitSemaphoreCount = 1;
-        submit_infos[1].pWaitSemaphores = &_sg.vk.present_complete_sem;
-        submit_infos[1].pWaitDstStageMask = &present_wait_dst_stage_mask;
+        // [TrussC] BEGIN Vulkan readback prototype (#1722).
+        if (!_sg.vk.tc_acquire_waited) {
+            submit_infos[1].waitSemaphoreCount = 1;
+            submit_infos[1].pWaitSemaphores = &_sg.vk.present_complete_sem;
+            submit_infos[1].pWaitDstStageMask = &present_wait_dst_stage_mask;
+        }
+        // [TrussC] END Vulkan readback prototype (#1722).
         submit_infos[1].signalSemaphoreCount = 1;
         submit_infos[1].pSignalSemaphores = &_sg.vk.render_finished_sem;
     }
@@ -24549,6 +24569,10 @@ _SOKOL_PRIVATE void _sg_vk_setup_backend(const sg_desc* desc) {
 _SOKOL_PRIVATE void _sg_vk_discard_backend(void) {
     SOKOL_ASSERT(_sg.vk.valid);
     SOKOL_ASSERT(_sg.vk.dev);
+    // [TrussC] BEGIN Vulkan readback prototype (#1722).
+    // A dropped async request may have drained and reopened the prefix.
+    if (_sg.vk.frame.cmd_buf) _sg_vk_submit_frame_command_buffers();
+    // [TrussC] END Vulkan readback prototype (#1722).
     vkDeviceWaitIdle(_sg.vk.dev);
     _sg_vk_destroy_delete_queues();
     _sg_vk_bind_discard();
@@ -25535,6 +25559,9 @@ _SOKOL_PRIVATE void _sg_vk_commit(void) {
     }
     _sg.vk.present_complete_sem = 0;
     _sg.vk.render_finished_sem = 0;
+    // [TrussC] BEGIN Vulkan readback prototype (#1722).
+    _sg.vk.tc_acquire_waited = false;
+    // [TrussC] END Vulkan readback prototype (#1722).
 }
 
 // [TrussC fork] Dynamic stencil reference (#1512).
@@ -31421,6 +31448,84 @@ SOKOL_API_IMPL const void* sg_mtl_command_queue(void) {
         return 0;
     #endif
 }
+
+// [TrussC] BEGIN Vulkan readback prototype (#1722).
+SOKOL_API_IMPL bool sg_tc_vk_readback(sg_image image, sg_buffer buffer,
+    void (*record)(const void*, const void*, void*), void* user)
+{
+    SOKOL_ASSERT(_sg.valid && !_sg.cur_pass.in_pass);
+    #if defined(SOKOL_VULKAN)
+        _sg_image_t* img = _sg_lookup_image(image.id);
+        _sg_buffer_t* buf = _sg_lookup_buffer(buffer.id);
+        if (!record || (image.id && buffer.id)) return false;
+        if (image.id && (!img || img->slot.state != SG_RESOURCESTATE_VALID || !img->cmn.usage.copy_src)) return false;
+        if (buffer.id && (!buf || buf->slot.state != SG_RESOURCESTATE_VALID || !buf->cmn.usage.copy_src)) return false;
+        _sg_vk_acquire_frame_command_buffers();
+        VkCommandBuffer cmd = _sg.vk.frame.cmd_buf;
+        if (!cmd) return false;
+        if (img) {
+            const _sg_vk_access_t saved = img->vk.cur_access;
+            _sg_vk_image_barrier(cmd, img, _SG_VK_ACCESS_COPY_SRC);
+            record((const void*)cmd, (const void*)img->vk.img, user);
+            _sg_vk_image_barrier(cmd, img, saved);
+        } else if (buf) {
+            const _sg_vk_access_t saved = buf->vk.cur_access;
+            _sg_vk_buffer_barrier(cmd, buf, _SG_VK_ACCESS_COPY_SRC);
+            record((const void*)cmd, (const void*)buf->vk.buf, user);
+            _sg_vk_buffer_barrier(cmd, buf, saved);
+        } else {
+            record((const void*)cmd, 0, user);
+        }
+        return true;
+    #else
+        _SOKOL_UNUSED(image); _SOKOL_UNUSED(buffer); _SOKOL_UNUSED(record); _SOKOL_UNUSED(user);
+        return false;
+    #endif
+}
+
+SOKOL_API_IMPL bool sg_tc_vk_flush(void) {
+    SOKOL_ASSERT(_sg.valid && !_sg.cur_pass.in_pass);
+    #if defined(SOKOL_VULKAN)
+        if (!_sg.vk.frame.cmd_buf) return true;
+        // Keep the same command buffers, frame fence, ring offsets and delete
+        // queues. Only the real commit may signal the presentation semaphore.
+        VkCommandBuffer commands[2] = { _sg.vk.frame.stream_cmd_buf, _sg.vk.frame.cmd_buf };
+        VkResult res = vkEndCommandBuffer(commands[0]);
+        if (res == VK_SUCCESS) res = vkEndCommandBuffer(commands[1]);
+        _SG_STRUCT(VkSubmitInfo, submit);
+        submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+        submit.commandBufferCount = 2;
+        submit.pCommandBuffers = commands;
+        const VkPipelineStageFlags wait_stage = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+        if (_sg.vk.present_complete_sem && !_sg.vk.tc_acquire_waited) {
+            submit.waitSemaphoreCount = 1;
+            submit.pWaitSemaphores = &_sg.vk.present_complete_sem;
+            submit.pWaitDstStageMask = &wait_stage;
+        }
+        if (res == VK_SUCCESS) res = vkQueueSubmit(_sg.vk.queue, 1, &submit, VK_NULL_HANDLE);
+        if (res == VK_SUCCESS) res = vkQueueWaitIdle(_sg.vk.queue);
+        if (res != VK_SUCCESS) return false;
+        if (submit.waitSemaphoreCount) _sg.vk.tc_acquire_waited = true;
+        _SG_STRUCT(VkCommandBufferBeginInfo, begin);
+        begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+        begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        for (int i = 0; i < 2; i++) {
+            if (VK_SUCCESS != vkResetCommandBuffer(commands[i], 0)) return false;
+            if (VK_SUCCESS != vkBeginCommandBuffer(commands[i], &begin)) return false;
+        }
+        // A fresh command buffer needs the existing descriptor buffer rebound;
+        // _sg_vk_bind_after_acquire also resets its ring, so do not call it here.
+        _SG_STRUCT(VkDescriptorBufferBindingInfoEXT, binding);
+        binding.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_BUFFER_BINDING_INFO_EXT;
+        binding.address = _sg.vk.bind.cur_dev_addr;
+        binding.usage = VK_BUFFER_USAGE_RESOURCE_DESCRIPTOR_BUFFER_BIT_EXT | VK_BUFFER_USAGE_SAMPLER_DESCRIPTOR_BUFFER_BIT_EXT;
+        _sg.vk.ext.cmd_bind_descriptor_buffers(_sg.vk.frame.cmd_buf, 1, &binding);
+        return true;
+    #else
+        return false;
+    #endif
+}
+// [TrussC] END Vulkan readback prototype (#1722).
 
 // [TrussC] Synchronous mid-frame submission for Fbo readback (#270).
 SOKOL_API_IMPL void sg_tc_mtl_flush(void) {

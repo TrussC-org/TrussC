@@ -879,6 +879,9 @@ void Texture::createResources(const void* initialData, const sg_range* imageLoad
             img_desc.usage.storage_image = true;
             break;
         case TextureUsage::RenderTarget:
+#if defined(SOKOL_VULKAN)
+            img_desc.usage.copy_src = true; // Vulkan Fbo readback, including MSAA resolve.
+#endif
             img_desc.usage.color_attachment = true;
             img_desc.usage.resolve_attachment = true;  // Can also be used as MSAA resolve target
             img_desc.sample_count = sampleCount_;

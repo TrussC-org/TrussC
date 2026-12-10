@@ -2363,6 +2363,10 @@ SOKOL_APP_API_DECL void sapp_run(const sapp_desc* desc);
 SOKOL_APP_API_DECL sapp_environment sapp_get_environment(void);
 /* get current frame's swapchain information (call once per frame!) */
 SOKOL_APP_API_DECL sapp_swapchain sapp_acquire_swapchain(void);
+#if defined(SOKOL_VULKAN)
+// [TrussC] Current swapchain supports transfer-source capture (#1722).
+SOKOL_APP_API_DECL bool sapp_tc_vulkan_swapchain_copyable(void);
+#endif
 
 /* EGL: get EGLDisplay object */
 SOKOL_APP_API_DECL const void* sapp_egl_get_display(void);

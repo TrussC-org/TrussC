@@ -33,8 +33,6 @@ bool StorageBuffer::readPlatform(void* destination, size_t bytes) {
 }
 } // namespace trussc
 #else
-namespace trussc {
-bool StorageBuffer::readPlatform(void*, size_t) { return false; }
-} // namespace trussc
+#include "../vulkan/tcStorageBufferReadback.h"
 #endif
 #endif

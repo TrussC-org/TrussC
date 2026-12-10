@@ -1684,3 +1684,26 @@ and teardown still cancel. Inline also clears ISC_SHOWUICOMPOSITIONWINDOW.
 Context associations
 are borrowed and restored with ImmAssociateContextEx; input mode is never changed.
 Core links imm32. Other native backends and upstream sokol_app.h remain unchanged.
+
+## Vulkan readback prototype (#1722, 2026-12-10)
+
+- `sokol_gfx.h`: additive `sg_tc_vk_readback` records caller-owned transfers
+  between passes, preparing/restoring a sokol image or buffer's tracked access;
+  zero handles admit a native swapchain transfer. `sg_tc_vk_flush` submits and
+  waits for the stream/render prefix without presenting, notifying listeners,
+  advancing the frame, resetting ring offsets or rotating the frame slot.
+  Restarted command buffers rebind the same descriptor buffer. These are
+  framework seams; application code continues to use Fbo/StorageBuffer/capture.
+- One backend flag records consumption of the binary acquire semaphore by a
+  prefix. The ordinary submit skips that wait when consumed, still signals the
+  presentation semaphore, and commit clears the flag. Backend discard submits
+  any prefix reopened while dropping an async request before waiting idle.
+- TrussC owns staging buffers/memory, mapping and noncoherent invalidation,
+  image/buffer copy commands, swapchain layout restoration, format conversion,
+  commit-listener fences and existing async-queue request lifetime. The host fork
+  requests optional swapchain `TRANSFER_SRC`, exposing capability for graceful
+  capture failure on surfaces that do not support it. Linux and Windows share
+  the adapters; Windows execution and physical GPU checks remain necessary.
+- Carry surface: declarations, `_sg_vk_backend_t`, regular submit, discard,
+  commit, and one additive implementation block. Keep all #1722 BEGIN/END
+  markers together; no other carried sections or markers are replaced.

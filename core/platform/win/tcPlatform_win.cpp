@@ -27,6 +27,10 @@
 
 #pragma comment(lib, "shcore.lib")
 
+#if defined(SOKOL_VULKAN)
+#include "../vulkan/tcReadback.h"
+#endif
+
 namespace trussc {
 
 std::vector<std::string> getCommandLineArgs() {
@@ -329,10 +333,7 @@ std::pair<size_t, size_t> internal::captureWindowSize(const internal::WindowCont
 
 bool captureWindow(Pixels& outPixels) {
 #if defined(SOKOL_VULKAN)
-    (void)outPixels;
-    if (internal::currentWindowContext().captureWarning.isFirstTime())
-        logWarning() << "[Screenshot] Vulkan window readback is not supported yet";
-    return false;
+    return internal::vulkanCaptureWindow(outPixels);
 #else
     if (!sg_isvalid()) return false;
     if (internal::hasPublicFboActivation()) return false;

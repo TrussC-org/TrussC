@@ -176,7 +176,7 @@ public:
     sg_view getView() const { return view_; }
 
 private:
-#if defined(SOKOL_METAL) || defined(SOKOL_D3D11) || defined(SOKOL_WGPU) || ((defined(SOKOL_GLCORE) || defined(SOKOL_GLES3)) && !defined(__EMSCRIPTEN__))
+#if defined(SOKOL_METAL) || defined(SOKOL_D3D11) || defined(SOKOL_VULKAN) || defined(SOKOL_WGPU) || ((defined(SOKOL_GLCORE) || defined(SOKOL_GLES3)) && !defined(__EMSCRIPTEN__))
     std::unique_ptr<internal::BufferReadbackRequest> readAsyncPlatform();
 #else
     // WebGL and other unsupported backends deliver deferred failure.

@@ -3,8 +3,6 @@
 #if defined(SOKOL_GLCORE) || defined(SOKOL_GLES3)
 #include "../gl/tcStorageBufferReadback.h"
 #else
-namespace trussc {
-bool StorageBuffer::readPlatform(void*, size_t) { return false; }
-} // namespace trussc
+#include "../vulkan/tcStorageBufferReadback.h"
 #endif
 #endif

@@ -2,6 +2,7 @@
 #include "../../common/tcCoreTest.h"
 #include "../../common/tcDisplayTest.h"
 #include <cstdio>
+#include <array>
 #if defined(SOKOL_VULKAN)
 #include <chrono>
 #include <cstdlib>
@@ -13,6 +14,10 @@ namespace {
 #if defined(SOKOL_VULKAN)
 int failures = 0;
 int draws = 0;
+int asyncCallbacks = 0;
+int afterFrameCaptures = 0;
+bool renderedFrame = false;
+EventListener afterFrameCapture;
 int expectedSamples = 1;
 enum class Mode { Smoke, HiddenDraws, HideInDraw, Resize };
 Mode mode = Mode::Smoke;
@@ -34,39 +39,79 @@ void check(const char* label, bool okay) {
     if (!okay) ++failures;
 }
 struct GuardApp : App {
-    void checkReadbackWarnings() {
-        int byteWarnings = 0, floatWarnings = 0, captureWarnings = 0;
-        auto listener = getLogger().onLog.listen([&](LogEventArgs& event) {
-            if (event.level != LogLevel::Warning) return;
-            if (event.message.find("readPixels is not supported") != std::string::npos) ++byteWarnings;
-            if (event.message.find("readPixelsFloat is not supported") != std::string::npos) ++floatWarnings;
-            if (event.message.find("[Screenshot]") != std::string::npos &&
-                event.message.find("Vulkan") != std::string::npos) ++captureWarnings;
-        });
-        // Each object logs its first failure, then suppresses consecutive calls.
-        Fbo fbos[2];
-        for (int i = 0; i < 2; ++i) {
-            auto& fbo = fbos[i];
-            fbo.allocate(4, 4);
-            unsigned char bytes[4 * 4 * 4]{};
-            float floats[4 * 4 * 4]{};
-            check("Vulkan byte readback fails", !fbo.readPixels(bytes));
-            check("first byte readback warns per Fbo", byteWarnings == i + 1);
-            check("repeated byte readback fails", !fbo.readPixels(bytes));
-            check("consecutive byte reads warn once", byteWarnings == i + 1);
-            check("Vulkan float readback fails", !fbo.readPixelsFloat(floats));
-            check("first float readback warns per Fbo", floatWarnings == i + 1);
-            check("repeated float readback fails", !fbo.readPixelsFloat(floats));
-            check("consecutive float reads warn once", floatWarnings == i + 1);
+    void checkReadbacks() {
+        const auto frame = sg_query_stats().prev_frame.frame_index;
+        for (int samples : {1, 4}) {
+            Fbo fbo;
+            fbo.allocate(4, 4, samples);
+            fbo.begin(0.25f, 0.5f, 0.75f, 1.0f);
+            setColor(1, 0, 0, 1);
+            drawRect(0, 2, 4, 2);
+            fbo.end();
+            Pixels bytes, floats;
+            check("Fbo byte readback", fbo.readPixels(bytes));
+            check("Fbo float readback", fbo.readPixelsFloat(floats));
+            if (bytes.isAllocated() && floats.isAllocated()) {
+                const auto* top = bytes.getData();
+                const auto* bottom = top + 4 * 3 * 4;
+                check("Fbo exact channels and top-down rows", std::abs(int(top[0]) - 64) <= 1 &&
+                      std::abs(int(top[1]) - 128) <= 1 && std::abs(int(top[2]) - 191) <= 1 &&
+                      top[3] == 255 && bottom[0] == 255 && bottom[1] == 0 && bottom[2] == 0);
+                check("Fbo float channels", std::abs(floats.getDataF32()[1] - 0.5f) < 0.005f);
+            }
         }
-        Pixels pixels;
-        check("Vulkan window capture fails", !grabScreen(pixels));
-        check("first window capture warns", captureWarnings == 1);
-        check("repeated window capture fails", !grabScreen(pixels));
-        check("consecutive window captures warn once", captureWarnings == 1);
+        clear(0.25f, 0.5f, 0.75f, 1);
+        Pixels screen;
+        check("window capture", grabScreen(screen));
+        if (screen.isAllocated()) {
+            const auto* data = screen.getData();
+            check("window capture RGBA values", std::abs(int(data[0]) - 64) <= 1 &&
+                  std::abs(int(data[1]) - 128) <= 1 && std::abs(int(data[2]) - 191) <= 1 && data[3] == 255);
+        }
+        setColor(0, 1, 0, 1);
+        drawRect(0, 0, 16, 16);
+        check("capture after prefix resumes drawing", grabScreen(screen) && screen.getData()[1] == 255 && screen.getData()[0] == 0);
+        check("readback preserves device frame", sg_query_stats().prev_frame.frame_index == frame);
+
+        StorageBuffer buffer;
+        const std::array<uint32_t, 4> first{1, 73, 255, 0x12345678};
+        const std::array<uint32_t, 4> second{37, 100, 999, 0xffffffff};
+        check("storage allocation", buffer.allocate(sizeof(first), first.data()));
+        std::array<uint32_t, 4> values{};
+        check("storage synchronous values", buffer.read(values) && values == first);
+        unsigned char partial[5] = {0, 0, 0, 0, 0xaa};
+        check("storage arbitrary byte prefix", buffer.read(partial, 3) &&
+              std::memcmp(partial, first.data(), 3) == 0 && partial[3] == 0 && partial[4] == 0xaa);
+        auto receive = [](int index, std::array<uint32_t, 4> expected, ReadbackResult result) {
+            check("storage async callbacks in request order", asyncCallbacks++ == index);
+            check("storage async owned snapshot values", result.ok() && result.size() == sizeof(expected) &&
+                  std::memcmp(result.getData(), expected.data(), sizeof(expected)) == 0);
+        };
+        buffer.readAsync([receive, first](ReadbackResult result) { receive(0, first, std::move(result)); });
+        check("storage upload after async snapshot", buffer.update(second));
+        buffer.readAsync([receive, second](ReadbackResult result) { receive(1, second, std::move(result)); });
+        check("async never calls back during request", asyncCallbacks == 0);
+        // Both requests must survive this buffer's destruction and later draws.
+        StorageBuffer missing;
+        missing.readAsync([](ReadbackResult result) {
+            check("invalid async request is deferred failure", !result.ok() && asyncCallbacks++ == 2);
+        });
     }
     void setup() override {
         getWindow()->setTitle("TrussC Vulkan validation");
+        afterFrameCapture = events().afterFrame.listen([] {
+            Pixels pixels;
+            const bool okay = grabScreen(pixels);
+            check("afterFrame window capture", okay && pixels.getWidth() == getFramebufferWidth() &&
+                  pixels.getHeight() == getFramebufferHeight());
+            if (okay && stencil && renderedFrame) {
+                const auto* inside = pixels.getData() + (8 * pixels.getWidth() + 8) * 4;
+                const auto* outside = pixels.getData() + (8 * pixels.getWidth() + 48) * 4;
+                check("afterFrame capture keeps rendered stencil pixels", inside[0] == 255 &&
+                      inside[1] == 0 && outside[0] == 0 && outside[1] == 0 && inside[3] == 255);
+            }
+            ++afterFrameCaptures;
+        });
         sg_enable_stats();
         const auto before = internal::openWindows();
         check("launch window exists", before.size() == 1 && getWindow());
@@ -112,7 +157,9 @@ struct GuardApp : App {
                 auto same = [](const char* name, const sg_total_resource_stats& before,
                                const sg_total_resource_stats& current) {
                     std::printf("vulkanSingleWindow: live %s before=%u after=%u\n", name, before.alive, current.alive);
-                    check(name, before.alive == current.alive);
+                    // One-shot readback fixtures add uploads/cached pipelines
+                    // that may retire during this run; resize must not grow them.
+                    check(name, current.alive <= before.alive);
                 };
                 same("buffers", resourcesBefore.buffers, after.buffers);
                 same("images", resourcesBefore.images, after.images);
@@ -131,7 +178,7 @@ struct GuardApp : App {
                 }
 #endif
             }
-        } else if (mode != Mode::Resize && shownDraws >= phaseFrames) {
+        } else if (mode != Mode::Resize && shownDraws >= phaseFrames && asyncCallbacks == 3) {
             exitApp(failures ? 1 : 0);
         }
         if (mode == Mode::HiddenDraws && hiddenDraws >= phaseFrames && !getWindow()->isVisible()) {
@@ -142,33 +189,37 @@ struct GuardApp : App {
         }
     }
     void draw() override {
+        renderedFrame = false;
         const auto sc = sapp_acquire_swapchain();
         if (sc.invalid) {
             // OUT_OF_DATE recreates the chain and skips this acquisition.
             std::puts("vulkanSingleWindow: acquisition skipped during recreation");
             return;
         }
-        if (draws == 0) checkReadbackWarnings();
+        if (draws == 0) checkReadbacks();
         if (stencil) {
-            // Check pipeline acceptance; pixels remain unverified without Vulkan readback.
-            if (draws == 0)
-                std::puts("vulkanSingleWindow: stencil pixel result not verified on Vulkan: readback is unsupported in v0.9");
             for (uint8_t ref : {uint8_t(1), uint8_t(73), uint8_t(255)}) {
-                for (const auto& desc : {StencilDesc::shape(ref), StencilDesc::inside(ref)}) {
-                    setStencilDesc(desc);
-                    drawRect(0, 0, 32, 32);
-                    if (draws == 0) {
-                        auto& target = internal::currentTarget();
-                        check("stencil raster state accepted", target.stencilDescKey == internal::stencilDescKey(desc));
-                        check("stencil pipeline created", target.immediatePipeline(target.selectedPipeline).id != 0);
-                        check("stencil commands accepted", !sgl_error().any);
-                    }
+                clear(0, 0, 0, 1);
+                clearStencil();
+                setStencilDesc(StencilDesc::shape(ref));
+                drawRect(0, 0, 32, 32);
+                setStencilDesc(StencilDesc::inside(ref));
+                setColor(1, 0, 0, 1);
+                drawRect(0, 0, 64, 64);
+                resetStencilDesc();
+                Pixels pixels;
+                const bool okay = grabScreen(pixels);
+                bool match = false;
+                if (okay) {
+                    const auto* inside = pixels.getData() + (8 * pixels.getWidth() + 8) * 4;
+                    const auto* outside = pixels.getData() + (8 * pixels.getWidth() + 48) * 4;
+                    match = inside[0] == 255 && inside[1] == 0 && inside[2] == 0 &&
+                            outside[0] == 0 && outside[1] == 0 && outside[2] == 0;
                 }
-#if defined(_WIN32)
-                if (draws == 0) std::printf("vulkanSingleWindow: stencil draw ref=%u\n", unsigned(ref));
-#endif
+                std::printf("vulkanSingleWindow: stencil pixels ref=%u\n", unsigned(ref));
+                check("stencil inside/outside pixels", okay && match);
             }
-            resetStencilDesc();
+
         }
         check("valid acquired Vulkan image", !sc.invalid && sc.vulkan.render_image && sc.vulkan.render_view);
         check("depth and presentation semaphores", sc.vulkan.depth_stencil_image &&
@@ -188,6 +239,7 @@ struct GuardApp : App {
         } else {
             ++shownDraws;
         }
+        renderedFrame = true;
         ++draws;
     }
 };
@@ -221,6 +273,9 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
                 check("default policy suppressed hidden draws", hiddenDraws == 0);
             }
             if (mode == Mode::Resize) check("24 resize requests completed", resizes == resizeCount);
+            check("all storage async requests completed", asyncCallbacks == 3);
+            check("finished-frame capture completed", afterFrameCaptures >= phaseFrames);
+            afterFrameCapture.disconnect();
             errors.disconnect();
             std::puts("vulkanSingleWindow: app checks complete");
         });
