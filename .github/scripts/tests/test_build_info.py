@@ -74,7 +74,9 @@ add_library(guest SHARED guest.cpp)
                 build = project / 'build'
                 env = dict(os.environ, TZ='UTC', SOURCE_DATE_EPOCH='1798761600')
                 configure = ['cmake', '-S', str(project), '-B', str(build), '-G', generator,
-                             '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON']
+                             '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON']
+                if generator != 'Ninja Multi-Config':
+                    configure.append('-DCMAKE_BUILD_TYPE=Release')  # unused, and warned, on multi-config
                 def run(command):
                     return run_build(command, env=env, check=True, stdout=subprocess.PIPE,
                                      stderr=subprocess.STDOUT, text=True, encoding='utf-8').stdout
@@ -87,7 +89,7 @@ add_library(guest SHARED guest.cpp)
                 expected = '2027-01-01|00:00:00|2027-01-01 00:00:00|1798761600|2027|1|1|0|0|0'
                 self.assertEqual(output(), expected)
                 subprocess.run([str(binary / 'fallback')], check=True)
-                source = build / 'tc_build_info/Release/tc_build_info.cpp'
+                source = build / 'tc_build_info/tc_build_info.cpp'
                 first_mtime = source.stat().st_mtime_ns
                 same_second_objects = {p: p.stat().st_mtime_ns for p in build.rglob('*.o')}
                 run(['cmake', '--build', str(build), '--config', 'Release'])
@@ -116,11 +118,6 @@ add_library(guest SHARED guest.cpp)
                 run(['cmake', '--build', str(build), '--config', 'Release'])
                 self.assertEqual(output(),
                     '2027-01-01|18:05:10|2027-01-01 18:05:10|1798794310|2027|1|1|18|5|10')
-                if generator == 'Ninja Multi-Config':
-                    release_source = source.read_bytes()
-                    run(['cmake', '--build', str(build), '--config', 'Debug'])
-                    self.assertTrue((build / 'tc_build_info/Debug/tc_build_info.cpp').is_file())
-                    self.assertEqual(source.read_bytes(), release_source)
 
 
 if __name__ == '__main__':

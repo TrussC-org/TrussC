@@ -607,8 +607,9 @@ file(WRITE \"${_TC_HOST_IMPORT_DEF}\" \"NAME \\\"$<TARGET_FILE_NAME:${PROJECT_NA
 
     # Only this small source carries the time. The producer runs before app
     # compilation on every build, and preserves the file when content matches.
-    # Separate configurations cannot overwrite each other's build information.
-    set(_tc_build_info "${CMAKE_CURRENT_BINARY_DIR}/tc_build_info/$<CONFIG>/tc_build_info.cpp")
+    # One path for every configuration: Xcode needs a source path without
+    # generator expressions, and each build rewrites the time anyway.
+    set(_tc_build_info "${CMAKE_CURRENT_BINARY_DIR}/tc_build_info/tc_build_info.cpp")
     add_custom_target(${PROJECT_NAME}_build_info
         COMMAND "${CMAKE_COMMAND}" "-DOUTPUT=${_tc_build_info}"
             -P "${TRUSSC_DIR}/cmake/tc_build_info.cmake"
@@ -618,7 +619,7 @@ file(WRITE \"${_TC_HOST_IMPORT_DEF}\" \"NAME \\\"$<TARGET_FILE_NAME:${PROJECT_NA
     target_sources(${PROJECT_NAME} PRIVATE "${_tc_build_info}")
     # Keep this translation unit tiny even if the app enables a PCH or unity.
     set_source_files_properties("${_tc_build_info}" PROPERTIES
-        SKIP_PRECOMPILE_HEADERS ON SKIP_UNITY_BUILD_INCLUSION ON)
+        GENERATED ON SKIP_PRECOMPILE_HEADERS ON SKIP_UNITY_BUILD_INCLUSION ON)
 
     # Ensure the hot reload check runs BEFORE any compilation starts.
     # If the check fails (state changed), the build stops immediately
