@@ -118,10 +118,8 @@ fi
 rm -f "$SCRIPT_DIR/trusscli.app"
 ln -sf "TrussC Hub.app/Contents/MacOS/TrussC Hub" "$SOURCE_DIR/bin/trusscli"
 
-# Retire only these exact output and build directories after a successful build.
-if [ -d "$SCRIPT_DIR/bin" ]; then
-    rm -rf "$SCRIPT_DIR/bin"
-fi
+# Retire the old build directory after a successful build. The old output
+# directory (tools/bin) is retired after the PATH step below.
 if [ -d "$SCRIPT_DIR/build" ]; then
     rm -rf "$SCRIPT_DIR/build"
 fi
@@ -173,6 +171,22 @@ case "$INSTALL_PATH_LINK" in
         echo "Skipped PATH symlink installation."
         ;;
 esac
+
+# Retire the old output directory (tools/bin). If /usr/local/bin/trusscli
+# still goes through it (the move above was skipped or failed, e.g. an
+# unattended upgrade without write access to /usr/local/bin), keep it as
+# links to the new build so trusscli stays on PATH; the next interactive
+# build moves the PATH link and removes the folder.
+OLD_BIN_DIR="$SCRIPT_DIR/bin"
+if [ -e "$OLD_BIN_DIR" ] || [ -L "$OLD_BIN_DIR" ]; then
+    rm -rf "$OLD_BIN_DIR"
+    if [[ "$(readlink /usr/local/bin/trusscli 2>/dev/null)" == "$OLD_BIN_DIR/"* ]]; then
+        mkdir -p "$OLD_BIN_DIR"
+        ln -s "../trusscli/bin/TrussC Hub.app" "$OLD_BIN_DIR/TrussC Hub.app"
+        ln -s "../trusscli/bin/trusscli" "$OLD_BIN_DIR/trusscli"
+        echo "Kept tools/bin as links to tools/trusscli/bin until /usr/local/bin/trusscli is moved."
+    fi
+fi
 
 # Enable shell tab completion
 # Skip if already configured in shell rc file
