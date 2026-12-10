@@ -1,6 +1,10 @@
 // Private/RSS API and MCP regression: privateBytes on every native platform, Linux RssAnon, POSIX file mmap, and health-only HTTP.
 #include <TrussC.h>
 #include "../../common/tcCoreTest.h"
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <thread>
 #include <cstdio>
 #include <fstream>
 #include <sstream>
@@ -21,9 +25,10 @@ void check(const char* name, bool ok) {
     std::printf("%s: %s\n", name, ok ? "PASS" : "FAIL");
     if (!ok) ++failures;
 }
-json health() {
-    const auto reply = json::parse(mcp::internal::Server::instance().processMessage(
-        R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tc_get_health","arguments":{}}})"));
+json health(bool threads = false) {
+    const auto reply = json::parse(mcp::internal::Server::instance().processMessage(threads
+        ? R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tc_get_health","arguments":{"threads":true}}})"
+        : R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tc_get_health","arguments":{}}})"));
     return json::parse(reply.at("result").at("content").at(0).at("text").get<std::string>());
 }
 struct HealthApp : App {
@@ -38,8 +43,49 @@ struct HealthApp : App {
         check("native health includes nonzero privateBytes",
               snapshot.contains("privateBytes") && snapshot.at("privateBytes").get<int64_t>() > 0);
         check("native getter returns nonzero private memory", getMemoryUsage() > 0);
+        // cpuSeconds is the process CPU time so far: 0.2 s of busy work on this thread must add to it.
+        check("native health includes cpuSeconds",
+              snapshot.contains("cpuSeconds") && snapshot.at("cpuSeconds").get<double>() >= 0);
+        if (snapshot.contains("cpuSeconds")) {
+            const auto busyUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(200);
+            volatile double sink = 0;
+            while (std::chrono::steady_clock::now() < busyUntil) sink = sink + 1;
+            const auto later = health();
+            const double spent = later.value("cpuSeconds", 0.0) - snapshot.at("cpuSeconds").get<double>();
+            std::printf("cpuSeconds grew %.3f over 0.2 s of busy work\n", spent);
+            check("cpuSeconds grows with busy work", spent >= .1 && spent < 5);
+        }
+        check("health lists threads only when asked", !snapshot.contains("threadCpuSeconds"));
+        {
+            // A worker that spins 0.3 s must show up as one thread with at least 0.2 s,
+            // and its time must be counted in the process total.
+            std::atomic<bool> spun{false};
+            std::thread worker([&] {
+                const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
+                volatile double sink = 0;
+                while (std::chrono::steady_clock::now() < until) sink = sink + 1;
+                spun = true;
+                while (spun) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            });
+            while (!spun) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            const auto listed = health(true);
+            spun = false;
+            worker.join();
+            const auto& threads = listed.contains("threadCpuSeconds") ? listed.at("threadCpuSeconds") : json::array();
+            double busiest = 0, sum = 0;
+            for (const auto& t : threads) {
+                busiest = (std::max)(busiest, t.value("cpuSeconds", 0.0));
+                sum += t.value("cpuSeconds", 0.0);
+            }
+            std::printf("threads=%zu busiest=%.3f sum=%.3f process=%.3f\n", threads.size(), busiest, sum, listed.value("cpuSeconds", 0.0));
+            check("threads=true lists at least two threads", threads.is_array() && threads.size() >= 2);
+            check("each listed thread has an id", std::all_of(threads.begin(), threads.end(), [](const json& t) { return t.contains("id") && t.at("id").is_number_unsigned(); }));
+            check("busy worker shows its CPU time", busiest >= .2);
+            check("thread times stay within the process total", sum <= listed.value("cpuSeconds", 0.0) + .05);
+        }
 #endif
 #if defined(__EMSCRIPTEN__)
+        check("Web omits cpuSeconds", !snapshot.contains("cpuSeconds"));
         check("Web omits privateBytes", !snapshot.contains("privateBytes"));
         check("Web getter returns zero", getMemoryUsage() == 0);
 #elif defined(__linux__)
