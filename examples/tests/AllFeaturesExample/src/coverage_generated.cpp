@@ -86,15 +86,25 @@ static void cover_font() {
 static void cover_graphics() {
     (void)clearStencil(af::val<uint8_t>());
     (void)getCustomBlendDesc();
-    (void)getHeight();
     (void)getProjectionMatrix();
-    (void)getSize();
     (void)getStencilDesc();
     (void)getViewMatrix();
-    (void)getWidth();
+    (void)getViewportHeight();
+    (void)getViewportSize();
+    (void)getViewportWidth();
+    (void)popViewport();
+    (void)pushViewport();
+    (void)pushViewport(af::val<const Rect>());
+    (void)pushViewportNormalized(af::val<const Rect>());
     (void)resetStencilDesc();
+    (void)resetViewport();
+    (void)scopedViewport(af::val<const Rect>());
+    (void)scopedViewport();
+    (void)scopedViewportNormalized(af::val<const Rect>());
     (void)setCustomBlendDesc(af::val<const BlendDesc>());
     (void)setStencilDesc(af::val<const StencilDesc>());
+    (void)setViewport(af::val<const Rect>());
+    (void)setViewportNormalized(af::val<const Rect>());
 }
 
 static void cover_graphics_3d_setup() {
@@ -1170,12 +1180,16 @@ struct Cover_BuildInfo : af::Scope<BuildInfo> {
 struct Cover_CameraContext : af::Scope<CameraContext> {
     ~Cover_CameraContext(); // Never instantiated.
     static void run() {
+        (void)af::val<const CameraContext>().containsScreenPoint(af::val<float>(), af::val<float>());
         (void)af::val<CameraContext>().pickable;
         (void)af::val<CameraContext>().projection;
         (void)af::val<const CameraContext>().screenPointToRay(af::val<float>(), af::val<float>());
         (void)af::val<CameraContext>().view;
         (void)af::val<CameraContext>().viewH;
         (void)af::val<CameraContext>().viewW;
+        (void)af::val<CameraContext>().viewX;
+        (void)af::val<CameraContext>().viewY;
+        (void)af::val<CameraContext>().viewportBounded;
         (void)af::val<const CameraContext>().worldToScreen(af::val<const Vec3>());
     }
 };

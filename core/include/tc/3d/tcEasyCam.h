@@ -92,6 +92,7 @@ public:
         // Register this camera scope: nodes drawn between begin()/end() stamp
         // it, so mouse picking unprojects through THIS camera for them.
         internal::registerCameraContext(view, projection, w, h, true);
+        inputCamera_ = target.camera.currentCameraContext;
 
         internal::applyTargetDrawingState();
     }
@@ -306,8 +307,8 @@ public:
 
         // Subscribe to mouse events
         listenerMoved_ = events().mouseMoved.listen([this](MouseMoveEventArgs& e) {
-            lastMouseX_ = e.pos.x;
-            lastMouseY_ = e.pos.y;
+            lastMouseX_ = e.pos.x - inputOriginX();
+            lastMouseY_ = e.pos.y - inputOriginY();
         }, EventPriority::BeforeApp);
         // Start gestures only after the App/tree had a chance to consume.
         // Track moves and end owned gestures before the tree, so a release
@@ -409,7 +410,12 @@ private:
         return target_ + back * distance_;
     }
 
+    float inputOriginX() const { return inputCamera_ ? inputCamera_->viewX : 0; }
+    float inputOriginY() const { return inputCamera_ ? inputCamera_->viewY : 0; }
     bool isInsideControlArea(float x, float y) const {
+        if (inputCamera_ && (!inputCamera_->pickable || !inputCamera_->containsScreenPoint(x, y))) return false;
+        x -= inputOriginX();
+        y -= inputOriginY();
         if (!hasControlArea_) return true;
         return x >= controlArea_.x && x <= controlArea_.x + controlArea_.width
             && y >= controlArea_.y && y <= controlArea_.y + controlArea_.height;
@@ -432,8 +438,8 @@ private:
     bool onMousePressed(float x, float y, int button) {
         if (!isInsideControlArea(x, y)) return false;
 
-        lastMouseX_ = x;
-        lastMouseY_ = y;
+        lastMouseX_ = x - inputOriginX();
+        lastMouseY_ = y - inputOriginY();
 
         if (button == orbitButton_) {
             isDragging_ = true;
@@ -458,6 +464,8 @@ private:
     }
 
     bool onMouseDragged(float x, float y, int button) {
+        x -= inputOriginX();
+        y -= inputOriginY();
         float dx = x - lastMouseX_;
         float dy = y - lastMouseY_;
         bool claimed = false;
@@ -493,7 +501,7 @@ private:
         // Check control area using current mouse position
         float mx = lastMouseX_;
         float my = lastMouseY_;
-        if (!isInsideControlArea(mx, my)) return false;
+        if (!isInsideControlArea(mx + inputOriginX(), my + inputOriginY())) return false;
 
         return applyScroll(dy);
     }
@@ -548,6 +556,7 @@ private:
     float zoomSensitivity_;   // Zoom sensitivity
     float panSensitivity_;    // Pan sensitivity
 
+    std::shared_ptr<const CameraContext> inputCamera_;
     Rect controlArea_;        // Constraint area for mouse input
     bool hasControlArea_ = false;
 

@@ -890,6 +890,9 @@ private:
     }
 
     void finishActivation_() {
+        target_.discardViewports();
+        target_.explicitViewport = false;
+        target_.viewport = {0, 0, float(target_.width), float(target_.height), true};
         if (mipmaps_) generateMipmaps_();
         if (!target_.matrixStack.empty() || !target_.cameraStack.empty() || !target_.scissorStack.empty()) {
             static OnceGate warned;

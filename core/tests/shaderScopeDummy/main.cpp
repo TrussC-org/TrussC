@@ -377,6 +377,7 @@ bool pipelineGenerationProbe() {
 template<class Base>
 struct MutableRecipeShader : Base {
     void setBlend(bool enabled) { this->recipe_.colors[0].blend.enabled = enabled; }
+    void enableDepth() { this->recipe_.depth.compare = SG_COMPAREFUNC_LESS_EQUAL; this->recipe_.depth.write_enabled = true; }
     const sg_pipeline_desc& recipe() const { return this->recipe_; }
 };
 bool recipeSelectionProbe() {
@@ -398,17 +399,40 @@ bool recipeSelectionProbe() {
     first.begin(0,0,0);
     auto& target = internal::currentTarget();
     for (bool blend : {true, false, true}) {
-        shader.setBlend(blend);
+        setBlendMode(blend ? BlendMode::Alpha : BlendMode::Disabled);
+        shader.setBlend(!blend);
         shader.begin(); drawRect(0,0,8,8); shader.end();
         ok &= sg_query_pipeline_desc(target.deferredShaderDraws.back().pipeline).colors[0].blend.enabled == blend;
-        generated.setBlend(blend); generated.drawVertices(3);
+        generated.setBlend(!blend); generated.drawVertices(3);
         const auto selected = sg_query_pipeline_desc(target.deferredShaderDraws.back().pipeline);
         ok &= selected.colors[0].blend.enabled == blend && selected.layout.attrs[0].format == SG_VERTEXFORMAT_INVALID &&
             selected.index_type == SG_INDEXTYPE_NONE;
         fullscreen.setBlend(blend); fullscreen.draw();
         ok &= appliedPipeline.colors[0].blend.enabled == blend;
     }
-    std::printf("SHADER protected recipe mutation draw/fullscreen/drawVertices=%d expected=1\n",ok);
+    shader.enableDepth();
+    auto custom = BlendDesc::premultipliedAdd();
+    custom.premultiplySource = true;
+    setCustomBlendDesc(custom);
+    for (auto mode : {BlendMode::Alpha, BlendMode::Add, BlendMode::Multiply, BlendMode::Screen,
+                      BlendMode::Subtract, BlendMode::Disabled, BlendMode::Custom}) {
+        setBlendMode(mode);
+        shader.begin(); drawRect(0,0,8,8); shader.end();
+        const auto selected = sg_query_pipeline_desc(target.deferredShaderDraws.back().pipeline);
+        sg_pipeline_desc expectedDesc = {};
+        expectedDesc.colors[0].blend = internal::blendState2D(mode, target.customBlendDesc);
+        const auto expected = sg_query_pipeline_defaults(&expectedDesc).colors[0].blend;
+        const auto& actual = selected.colors[0].blend;
+        ok &= actual.enabled == expected.enabled && actual.src_factor_rgb == expected.src_factor_rgb &&
+            actual.dst_factor_rgb == expected.dst_factor_rgb && actual.op_rgb == expected.op_rgb &&
+            actual.src_factor_alpha == expected.src_factor_alpha && actual.dst_factor_alpha == expected.dst_factor_alpha &&
+            actual.op_alpha == expected.op_alpha && selected.depth.compare == SG_COMPAREFUNC_LESS_EQUAL &&
+            selected.depth.write_enabled == internal::blendModeWritesDepth(mode);
+        // Blend variants retain the user's program, even for premultiplied modes.
+        ok &= selected.shader.id == shader.recipe().shader.id;
+    }
+    std::printf("SHADER target blend draw/drawVertices and fullscreen recipe mutation=%d expected=1\n",ok);
+    resetBlendMode();
     second.begin(0,0,0); internal::activeFill2D(); second.end();
     internal::activeFill2D();
     auto& selections = *target.resources().selectionCache;
