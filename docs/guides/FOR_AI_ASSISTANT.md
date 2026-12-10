@@ -2672,7 +2672,7 @@ bool isStrokeEnabled()  // Check whether stroke mode is enabled.
 void noFill()  // Enable stroke mode.
 void popScissor()  // Restores the clipping rectangle saved by the matching pushScissor().
 void popStyle()  // Restore the style saved by the matching pushStyle().
-void pushScissor(float x, float y, float w, float h)  // Saves the current clipping rectangle and limits drawing to a new rectangle inside it.
+void pushScissor(float x, float y, float w, float h)  // Saves clipping and intersects it with a viewport-local rectangle.
 void pushStyle()  // Save the current style onto a stack.
 void resetBlendMode()  // Reset the blend mode to Alpha (the default).
 void resetScissor()  // Turns clipping off so the whole window or Fbo can be drawn again.
@@ -3284,15 +3284,26 @@ bool beginStencil() ⚠️deprecated  // Deprecated attachment query; leaves ste
 void clearStencil(uint8_t value = 0)  // Replaces the entire stencil attachment with a byte, without a begin call.
 void endStencil() ⚠️deprecated  // Deprecated helper that clears stencil to 0 and resets the desc; Style resets can drop the desc before end. Removed in v0.9.
 BlendDesc getCustomBlendDesc()  // Returns a copy of the custom blend slot, regardless of the active mode.
-int getHeight()  // Returns the current drawing target's height.
+int getHeight() ⚠️deprecated  // Deprecated alias for getViewportHeight().
 Mat4 getProjectionMatrix()  // Returns the current drawing target's camera projection matrix.
-Vec2 getSize()  // Returns the width and height of the active drawing target as a Vec2.
+Vec2 getSize() ⚠️deprecated  // Deprecated alias for getViewportSize().
 StencilDesc getStencilDesc()  // Returns the current stencil Style descriptor.
 Mat4 getViewMatrix()  // Returns the current drawing target's camera view matrix.
-int getWidth()  // Returns the current drawing target's width.
+int getViewportHeight()  // Returns the current viewport height.
+Vec2 getViewportSize()  // Returns the current viewport size as Vec2.
+int getViewportWidth()  // Returns the current viewport width.
+int getWidth() ⚠️deprecated  // Deprecated alias for getViewportWidth().
+void popViewport()  // Restores the viewport and camera saved by pushViewport.
+void pushViewport() [+1]  // Saves the viewport and camera and enters a viewport.
+void pushViewportNormalized(const Rect & rect)  // Saves the current viewport and enters a viewport in 0–1 units of it.
 void resetStencilDesc()  // Restores the default stencil descriptor without clearing stored bytes or other Style state.
+void resetViewport()  // Returns to the viewport saved by the last push, or the full target.
+ViewportScope scopedViewport(const Rect & rect) [+1]  // Draws in a small screen and restores the previous viewport and camera on scope exit.
+ViewportScope scopedViewportNormalized(const Rect & rect)  // Enters a viewport in 0–1 units of the current viewport and restores it on scope exit.
 void setCustomBlendDesc(const BlendDesc & desc)  // Stores a blend equation and source-conversion flag; updates an active Custom mode immediately.
 void setStencilDesc(const StencilDesc & desc)  // Applies one stencil descriptor to subsequent drawing as Style state.
+void setViewport(const Rect & rect)  // Changes the viewport relative to the last saved viewport, without pushing.
+void setViewportNormalized(const Rect & rect)  // Changes the viewport using 0–1 units of the last saved viewport.
 ```
 
 ### Other
@@ -3509,6 +3520,7 @@ int BuildInfo::year()  // Returns the year when the build was configured.
 ### CameraContext — Stores the camera snapshot used to render part of a scene.
 
 ```cpp
+bool CameraContext::containsScreenPoint(float x, float y) const  // Tests whether a screen point is inside the viewport.
 Ray CameraContext::screenPointToRay(float screenX, float screenY) const  // Converts a screen point into a world-space ray.
 Vec3 CameraContext::worldToScreen(const Vec3 & worldPos) const  // Projects a world position into screen coordinates.
 ```
@@ -5711,6 +5723,11 @@ unsigned char * VideoWriter::lockFrame(int & strideOut) [macos]  // Returns a wr
 SaveResult VideoWriter::open(const fs::path & path, int width, int height, const VideoRecordSettings & settings = {}) [macos,windows,linux,android,ios]  // Opens an encoder for a video output file.
 SaveResult VideoWriter::submitFrame(double timeSec) [macos]  // Submits the previously locked encoder frame.
 SaveResult VideoWriter::writeAudio(const float * interleaved, int frames, double timeSec) [macos,windows,linux,android,ios]  // Appends audio samples at a specified presentation time.
+```
+
+### ViewportScope — Scope guard returned by scopedViewport().
+
+```cpp
 ```
 
 ### Window — A window on the screen, with its own App, events and drawing state.

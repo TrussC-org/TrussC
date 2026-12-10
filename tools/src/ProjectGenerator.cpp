@@ -751,10 +751,11 @@ string ProjectGenerator::generate() {
 
         // Generate IDE-specific files
         if (settings_.ideType == IdeType::VSCode || settings_.ideType == IdeType::Cursor) {
+            // Configure first (compile_commands.json); the launch settings read
+            // the app name it records.
+            runCMakeConfigure(destPath);
             log("Generating VSCode files...");
             generateVSCodeFiles(destPath);
-            // Run CMake configure to generate compile_commands.json
-            runCMakeConfigure(destPath);
         } else if (settings_.ideType == IdeType::Xcode) {
             log("Generating Xcode project...");
             generateXcodeProject(destPath);
@@ -837,10 +838,11 @@ string ProjectGenerator::update(const string& projectPath_, bool resolveInstalle
 
         // Regenerate IDE-specific files
         if (settings_.ideType == IdeType::VSCode || settings_.ideType == IdeType::Cursor) {
+            // Run CMake configure to generate compile_commands.json. The launch
+            // settings come after it: they read the app name the configure records.
+            runCMakeConfigure(projectPath);
             log("Updating VSCode files...");
             generateVSCodeFiles(projectPath);
-            // Run CMake configure to generate compile_commands.json
-            runCMakeConfigure(projectPath);
         } else if (settings_.ideType == IdeType::Xcode) {
             log("Regenerating Xcode project...");
             generateXcodeProject(projectPath);
@@ -878,9 +880,18 @@ void ProjectGenerator::generateVSCodeFiles(const string& path) {
 
     const string folderName = fs::path(path).filename().string();
     const string targetName = sanitizeProjectName(folderName);
+#if defined(__APPLE__)
+    const char* nativeBuild = "build-macos";
+#elif defined(_WIN32)
+    const char* nativeBuild = "build-windows";
+#else
+    const char* nativeBuild = "build-linux";
+#endif
+    // local.cmake's TC_OUTPUT_NAME, once a build has recorded it.
+    const string appName = builtAppName(fs::path(path) / nativeBuild, targetName);
     // Keep existing launch.json bytes for names that need no replacement.
-    const string binaryName = targetName == folderName
-        ? "${workspaceFolderBasename}" : targetName;
+    const string binaryName = appName == folderName
+        ? "${workspaceFolderBasename}" : appName;
 
     Json config;
     config["name"] = "Debug";

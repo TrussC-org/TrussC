@@ -88,7 +88,9 @@ function emit(e) {
     if (e.tparams && e.tparams.length) { skip.template++; return ''; }
     // `provider:"std"` symbols (sin/cos/min…) are std's, not trussc:: members —
     // call them qualified as std::. Everything else is a trussc:: free function.
-    const callName = e.provider === 'std' ? `std::${e.name}` : `trussc::${e.name}`;
+    // Keep Lua compatibility spellings without calling deprecated C++ wrappers.
+    const viewportAlias = { getWidth: 'getViewportWidth', getHeight: 'getViewportHeight', getSize: 'getViewportSize' };
+    const callName = e.provider === 'std' ? `std::${e.name}` : `trussc::${viewportAlias[e.name] || e.name}`;
     const lambdas = [];
     for (const sig of (e.signatures || [])) {
         if (sig.lua_skip) continue;               // TC_LUA_SKIP on this overload only

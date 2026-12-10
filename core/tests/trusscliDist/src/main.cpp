@@ -582,6 +582,53 @@ void testOutputFolder(const fs::path& self, const fs::path& scratch) {
           planned && !written && contains(error, "absolute") && read(cwd / plan.folderName / "keep.txt") == "my files");
 }
 
+void testLeftoverExecutable(const fs::path& self, const fs::path& scratch) {
+    const fs::path project = scratch / "leftover" / "myApp";
+    fs::remove_all(scratch / "leftover");
+    fs::create_directories(project / "bin");
+#if defined(_WIN32)
+    const std::string current = "My App.exe", earlier = "myApp.exe", library = "helper.dll";
+    const auto platform = dist::Platform::Windows;
+#else
+    const std::string current = "My App", earlier = "myApp", library = "libhelper.so";
+    const auto platform = dist::Platform::Linux;
+#endif
+    fs::copy_file(self, project / "bin" / current);
+    write(project / "bin" / "notes", "not a binary");
+    fs::copy_file(self, project / "bin" / library);
+    dist::PlanInput input;
+    input.platform = platform;
+    input.projectDir = project;
+    input.binDir = project / "bin";
+    input.outputDir = scratch / "leftover" / "dist";
+    input.projectName = "My App";
+    input.config.name = "My App";
+    input.config.version = "1.0.0";
+    auto leftoverWarnings = [&](int& count, bool& namesEarlier) {
+        dist::Plan plan;
+        std::string error;
+        count = -1;
+        namesEarlier = false;
+        if (!dist::makePlan(input, plan, error)) return;
+        count = 0;
+        for (const auto& w : plan.warnings) {
+            if (!contains(w, "earlier app name")) continue;
+            ++count;
+            namesEarlier = namesEarlier || contains(w, earlier);
+        }
+    };
+    int count = 0;
+    bool named = false;
+    leftoverWarnings(count, named);
+    check("no leftover warning for the current executable, text files or libraries", count == 0);
+    fs::copy_file(self, project / "bin" / earlier);
+    leftoverWarnings(count, named);
+    check("an executable left from an earlier name is warned about", count == 1 && named);
+    input.config.exclude = {earlier};
+    leftoverWarnings(count, named);
+    check("no leftover warning once dist.json excludes that executable", count == 0);
+}
+
 void testPackage(const fs::path& self, const fs::path& scratch) {
 #if defined(_WIN32)
     const auto platform = dist::Platform::Windows;
@@ -797,6 +844,7 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     testPackage(exe, scratch);
     testSymlinks(exe, scratch);
     testOutputFolder(exe, scratch);
+    testLeftoverExecutable(exe, scratch);
 #else
     std::printf("SKIP: packaging checks are desktop only\n");
 #endif

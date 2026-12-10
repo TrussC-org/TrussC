@@ -1,5 +1,7 @@
 #pragma once
 
+#include <filesystem>
+#include <fstream>
 #include <initializer_list>
 #include <string>
 
@@ -53,4 +55,25 @@ inline std::string sanitizeProjectName(const std::string& input) {
         return "app_" + name;
     }
     return name;
+}
+
+// A value from a CMake cache ("KEY:TYPE=value" lines); empty when the key or file is missing.
+inline std::string readCmakeCacheValue(const std::filesystem::path& cache, const std::string& key) {
+    std::ifstream file(cache);
+    std::string line;
+    const std::string prefix = key + ":";
+    while (std::getline(file, line)) {
+        if (line.rfind(prefix, 0) != 0) continue;
+        const size_t eq = line.find('=');
+        if (eq != std::string::npos) return line.substr(eq + 1);
+    }
+    return "";
+}
+
+// File name of the built desktop app (bin/<name>.app, <name>.exe or <name>). trussc_app()
+// records it as TC_APP_OUTPUT_NAME (local.cmake's TC_OUTPUT_NAME, else the target); before
+// the first configure, or for builds made before it was recorded, the target name.
+inline std::string builtAppName(const std::filesystem::path& buildDir, const std::string& targetName) {
+    const std::string name = readCmakeCacheValue(buildDir / "CMakeCache.txt", "TC_APP_OUTPUT_NAME");
+    return name.empty() ? targetName : name;
 }

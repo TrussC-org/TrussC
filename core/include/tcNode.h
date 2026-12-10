@@ -1445,7 +1445,7 @@ protected:
         // hitTest (mouse picking). First true wins (mods short-circuit once
         // hit). Skipped when this node's context is unpickable (drawn into an
         // FBO — a main-screen click must not pick offscreen geometry).
-        if (!bestResult.hit() && (!ctx || ctx->pickable)) {
+        if (!bestResult.hit() && (!ctx || (ctx->pickable && (pick.hasFixedRay || ctx->containsScreenPoint(pick.screenX, pick.screenY))))) {
             float distance;
             bool hit = hitTest(localRay, distance);
             if (!hit) {

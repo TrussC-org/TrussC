@@ -625,13 +625,16 @@ Result run(const RunInput& input, const LogCallback& callback, CancelHandle* can
                 emit("\n", MessageKind::Output);
                 string binPath;
 #ifdef __APPLE__
-                const string appPath = projectPath + "/bin/" + projectName + ".app";
-                if (fs::exists(appPath)) binPath = appPath + "/Contents/MacOS/" + projectName;
+                const string appName = builtAppName(fs::path(projectPath) / "build-macos", projectName);
+                const string appPath = projectPath + "/bin/" + appName + ".app";
+                if (fs::exists(appPath)) binPath = appPath + "/Contents/MacOS/" + appName;
 #elif defined(_WIN32)
-                const string exePath = projectPath + "/bin/" + projectName + ".exe";
+                const string appName = builtAppName(fs::path(projectPath) / "build-windows", projectName);
+                const string exePath = projectPath + "/bin/" + appName + ".exe";
                 if (fs::exists(exePath)) binPath = exePath;
 #elif defined(__linux__)
-                const string executable = projectPath + "/bin/" + projectName;
+                const string appName = builtAppName(fs::path(projectPath) / "build-linux", projectName);
+                const string executable = projectPath + "/bin/" + appName;
                 if (fs::exists(executable)) binPath = executable;
 #endif
                 if (binPath.empty()) {
@@ -689,7 +692,10 @@ Result run(const RunInput& input, const LogCallback& callback, CancelHandle* can
                     }
                     {
 #endif
-                        emit("Launching " + projectName + " ...\n", MessageKind::Output);
+                        // Name the binary actually started (TC_OUTPUT_NAME may differ from the project).
+                        fs::path launched = fs::path(binPath).filename();
+                        if (launched.extension() == ".exe") launched = launched.stem();
+                        emit("Launching " + launched.string() + " ...\n", MessageKind::Output);
                         child = launch({binPath});
                     }
                     result.exitCode = child.exitCode;
