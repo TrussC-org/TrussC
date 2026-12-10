@@ -1,7 +1,7 @@
 // Real X11 backend fixture: synthetic XDND and independent clipboard clients.
 #define SOKOL_APP_TC_IMPL
 #define SOKOL_NO_ENTRY
-#include "sokol/sokol_app_tc.h"
+#include "tc/app/backend/tc_app.h"
 #include <atomic>
 #include <cassert>
 #include <chrono>

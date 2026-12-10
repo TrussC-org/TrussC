@@ -22,7 +22,7 @@
 // sokol headers
 #include "sokol/sokol_log.h"
 #define SOKOL_NO_ENTRY  // We define our own main()
-#include "sokol/sokol_app_tc.h"
+#include "tc/app/backend/tc_app.h"
 #include "tc/app/internal/tcWindowFullscreen.h"
 #include "sokol/sokol_gfx.h"
 #include "sokol/sokol_glue.h"

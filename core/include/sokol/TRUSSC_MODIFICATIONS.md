@@ -148,11 +148,32 @@ device destruction. Pixel-level stencil verification still needs Vulkan readback
   sapp_run cleanup sequence to check callback detachment and HWND lifetime.
   Real Windows Intel/NVIDIA verification uses the step 3 device run sheet.
 
+## TrussC app backend relocation (2026-12-10)
+
+On 12/10, these TrussC-owned files moved from this directory to
+`core/include/tc/app/backend/`; historical locations below refer to their former names.
+
+| Former location | Current filename in `tc/app/backend/` |
+|---|---|
+| `sokol_app_tc.h` | `tc_app.h` |
+| `util/sokol_window_creation.h` | `tc_app_window_creation.h` |
+| `util/sokol_window_event.h` | `tc_app_window_event.h` |
+| `util/sokol_window_fullscreen.h` | `tc_app_window_fullscreen.h` |
+| `util/sokol_window_native.h` | `tc_app_window_native.h` |
+| `util/sokol_window_size.h` | `tc_app_window_size.h` |
+| `util/sokol_app_vulkan.h` | `tc_app_vulkan.h` |
+| `util/sokol_d3d11_device_loss.h` | `tc_app_d3d11_device_loss.h` |
+| `util/sokol_ime.h` | `tc_app_ime.h` |
+| `util/sokol_win32_ime.h` | `tc_app_win32_ime.h` |
+
+The `sapp_*`, `_sapp_*`, and `sapp_tc_*` identifiers and implementation switches
+are unchanged. `util/sokol_gl_tc.h` remains here because it extends sokol_gl.
+
 ## Files and platform scope
 
 | File | Ownership |
 |---|---|
-| `sokol_app_tc.h` | Permanent standalone fork replacing `sokol_app.h` (graduated 2026-07); selectively cherry-pick upstream improvements. |
+| `../tc/app/backend/tc_app.h` | Permanent standalone fork replacing `sokol_app.h` (graduated 2026-07); selectively cherry-pick upstream improvements. |
 | `sokol_gfx.h` | Patched upstream GL/GLES, Metal, WebGPU rendering. |
 | `sokol_glue.h` | One local RGB10A2 translation patch. |
 | `sokol_log.h` | Unmodified upstream. |
@@ -913,9 +934,9 @@ remove each retired declaration and every reachable definition together.
 
 ## sokol_gfx.h
 
-Patched upstream 55481695 copy; use the three-way process below. Its example
-include spells `sokol_app_tc.h` (graduation P6 `7a1347e2`), covered by the fork
-identity entry; this integration comment introduces no rendering behavior.
+Patched upstream 55481695 copy; use the three-way process below. The usage
+comment's example include is back to upstream's `sokol_app.h` (owner 12/10, when the
+app layer moved to `tc/app/backend/tc_app.h`), so it is no longer a carried change.
 
 ### Upstream update 55481695 (2026-12-10)
 
@@ -927,7 +948,7 @@ Vulkan host helper, are unchanged.
 
 | Carried modification | Merge status |
 |---|---|
-| Fork include spelling (`sokol_app_tc.h`) | Clean. |
+| Fork include spelling (`sokol_app_tc.h`) | Clean. Dropped later on 12/10: the comment is back to upstream. |
 | Whole-attachment resolve/scissor #861/#870 | Clean; upstream-equivalent scissor fix stays upstream; shared local helper retained. |
 | iOS BC textures #645 | Manual: keep new DEPTH16/DEPTH32F mappings and capability setup beside the existing BC availability guards. |
 | Metal continuation store actions #191/#713 | Clean. |

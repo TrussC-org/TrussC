@@ -79,8 +79,8 @@ int main() {
             subprocess.run([str(path / 'adapter')], check=True)
 
     def test_messages_and_associations(self):
-        header = (ROOT / 'core/include/sokol/sokol_app_tc.h').read_text(encoding='utf-8')
-        helper = (ROOT / 'core/include/sokol/util/sokol_win32_ime.h').read_text(encoding='utf-8')
+        header = (ROOT / 'core/include/tc/app/backend/tc_app.h').read_text(encoding='utf-8')
+        helper = (ROOT / 'core/include/tc/app/backend/tc_app_win32_ime.h').read_text(encoding='utf-8')
         self.assertNotIn('ImmSetOpenStatus', header + helper)
         procedure = body(header, 'static LRESULT _sapp_tc_wndproc_impl(')
         ime = procedure[procedure.index('        case WM_IME_STARTCOMPOSITION:'):procedure.index('        case WM_SETCURSOR:')]
@@ -189,7 +189,7 @@ std::function<void(_sapp_tc_window_t*,sapp_event*)> receiver;
 void _sapp_tc_send(_sapp_tc_window_t* w, sapp_event* e) {receiver(w,e);}
 int DefWindowProcW(HWND, UINT, WPARAM, LPARAM);
 ''' + body(header, 'static void _sapp_tc_win32_char_event(') + r'''
-#include "sokol/util/sokol_win32_ime.h"
+#include "tc/app/backend/tc_app_win32_ime.h"
 void _sapp_tc_win32_app_event(_sapp_tc_window_t* w, int type) {sapp_event e{};e.type=type;_sapp_tc_send(w,&e);}
 LPARAM defaultFlags=0;
 struct ContextUpdate {HWND hwnd; WPARAM active; LPARAM flags;};

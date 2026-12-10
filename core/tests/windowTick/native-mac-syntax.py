@@ -12,7 +12,7 @@ root = Path(__file__).resolve().parents[3]
 out = Path(os.environ.get('TC_MAC_SYNTAX_OUTPUT', root / '.verification/cp3fu2/mac-syntax'))
 out.mkdir(parents=True, exist_ok=True)
 helpers = runpy.run_path(str(Path(__file__).with_name('native-event-fixture.py')))
-source = (root / 'core/include/sokol/sokol_app_tc.h').read_text(encoding='utf-8')
+source = (root / 'core/include/tc/app/backend/tc_app.h').read_text(encoding='utf-8')
 decl = helpers['declaration'](source, '_sapp_tc_mac_observe')
 definition = helpers['definition'](source, '_sapp_tc_mac_observe')
 stubs = r'''

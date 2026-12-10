@@ -1,7 +1,7 @@
 // Complete native implementation: validation is not replaced by fixture assertions.
 #define SOKOL_NO_ENTRY
 #define SOKOL_APP_TC_IMPL
-#include "sokol_app_tc.h"
+#include "tc_app.h"
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>

@@ -1,8 +1,8 @@
 // Native APIs are recording seams; descriptor builders, constructors and
 // fullscreen transitions are extracted from production by creation-settings-test.py.
-#include "sokol_app_tc.h"
-#include "util/sokol_window_native.h"
-#include "util/sokol_window_size.h"
+#include "tc_app.h"
+#include "tc_app_window_native.h"
+#include "tc_app_window_size.h"
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
