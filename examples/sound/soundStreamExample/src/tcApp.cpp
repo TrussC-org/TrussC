@@ -1,5 +1,5 @@
 // =============================================================================
-// soundStreamExample - Streaming Sound Player Sample
+// soundStreamExample - Stream music with Sound::loadStream() and view playback progress, volume, pan, and speed.
 //
 // Demonstrates Sound::loadStream() — the file stays on disk and is decoded
 // on demand by a background StreamWorker thread into a small ring buffer.

@@ -1,3 +1,7 @@
+// =============================================================================
+// example-async - View incoming MIDI messages and a received count using MidiIn::onMessage callbacks.
+// =============================================================================
+
 #include "TrussC.h"
 #include <mutex>
 #include "tcApp.h"

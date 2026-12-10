@@ -1,5 +1,5 @@
 // =============================================================================
-// grabExample - Mouse grab/drag test
+// grabExample - Drag a rectangle and draw on a clipped canvas using mouse capture.
 // =============================================================================
 
 #include "tcApp.h"

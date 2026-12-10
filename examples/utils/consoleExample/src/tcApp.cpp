@@ -1,5 +1,5 @@
 // =============================================================================
-// consoleExample - Receive stdin commands and emit JSON responses.
+// consoleExample - Spawn and clear balls with stdin commands and view recent commands and JSON responses.
 //
 // Opt in with console::start; custom commands spawn or clear the displayed balls.
 // =============================================================================

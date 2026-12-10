@@ -1,3 +1,7 @@
+// =============================================================================
+// example-synthetic - View a rotating SyntheticDepthCamera point cloud with color and depth previews.
+// =============================================================================
+
 #include "tcApp.h"
 
 void tcApp::setup() {

@@ -1,3 +1,7 @@
+// =============================================================================
+// example-basic - View a lit sphere or a dropped OBJ model with materials and textures.
+// =============================================================================
+
 #include "tcApp.h"
 
 void tcApp::setup() {

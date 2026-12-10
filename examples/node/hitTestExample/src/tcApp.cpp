@@ -1,5 +1,5 @@
 // =============================================================================
-// hitTestExample - Route pointer events through a transformed node tree.
+// hitTestExample - Click buttons in static and rotating panels to compare hit testing in a transformed Node tree.
 //
 // Hit testing uses each node's local coordinates. Compare overlapping nodes
 // and event handling while interacting with the scene.

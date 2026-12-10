@@ -1,5 +1,5 @@
 // =============================================================================
-// screenshotExample - Save screenshots of the window.
+// screenshotExample - Watch animated circles and save the window image with saveScreenshot().
 //
 // Requests a screenshot and displays the resulting file information.
 // =============================================================================
