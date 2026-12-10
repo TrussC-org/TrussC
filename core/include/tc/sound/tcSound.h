@@ -2037,8 +2037,7 @@ public:
     }
 
     void setPos(float fraction) {
-        const float duration = getDuration();
-        if (duration > 0.0f) setCurrentTime(std::clamp(fraction, 0.0f, 1.0f) * duration);
+        setCurrentTime(std::clamp(fraction, 0.0f, 1.0f) * getDuration());
     }
 
     [[deprecated("Use getCurrentTime() for seconds, or getPos() for 0-1. Will be removed in v1.0.0")]]

@@ -144,7 +144,8 @@ public:
 
     virtual float getDuration() const = 0;
 
-    // Temporary bridge for the unmigrated tcxHap override. Remove with it.
+    // Keep existing subclasses overriding getPosition()/setPositionImpl() working.
+    // Remove this bridge in v1.0.0; getPos() and setPosImpl() become pure virtual.
 #if defined(_MSC_VER)
 #pragma warning(push)
 #pragma warning(disable: 4996)
@@ -421,8 +422,26 @@ protected:
     virtual void playImpl() = 0;
     virtual void stopImpl() = 0;
     virtual void setPausedImpl(bool paused) = 0;
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable: 4996)
+#elif defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+#elif defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
     virtual void setPosImpl(float pct) { setPositionImpl(pct); }
-    // Temporary legacy hook for tcxHap; remove after its override migrates.
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#elif defined(__clang__)
+#pragma clang diagnostic pop
+#elif defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
+    // Legacy subclass hook, retained until v1.0.0; setPosImpl() becomes pure virtual then.
+    [[deprecated("Use setPosImpl() instead. Will be removed in v1.0.0")]]
     virtual void setPositionImpl(float) {}
     virtual void setVolumeImpl(float vol) = 0;
     virtual void setSpeedImpl(float speed) = 0;

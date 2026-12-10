@@ -797,7 +797,6 @@ TC_CORE_TEST_MAIN() {
         const LoadResult r = u.loadStream(unknownFlac);
         check("loadStream() accepts a FLAC whose length is unknown", (bool)r, r.message);
         check("its duration is 0 (unknown)", u.getDuration() == 0.0f, to_string(u.getDuration()));
-        u.setPos(0.5f);
         check("unknown duration has zero normalized position", u.getPos() == 0.0f);
         check("it plays (level 0.3)",
               u.play() && waitLevel(0.3f), to_string(g_level.load()));
@@ -806,6 +805,10 @@ TC_CORE_TEST_MAIN() {
         waitFor([&] { return u.getCurrentTime() > 0.05f; }, 2000);
         const size_t warned = countLogs(LogLevel::Warning, "length is unknown");
         const float before = u.getCurrentTime();
+        u.setPos(0.5f);
+        check("unknown length: setPos() warns instead of silently ignoring the seek",
+              countLogs(LogLevel::Warning, "length is unknown") == warned + 1,
+              lastLog(LogLevel::Warning));
         u.setCurrentTime(0.4f);
         const float after = u.getCurrentTime();
         check("unknown length: setCurrentTime() is ignored (getCurrentTime() goes on)",

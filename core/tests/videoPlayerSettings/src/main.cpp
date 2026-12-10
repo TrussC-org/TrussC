@@ -42,7 +42,7 @@ public:
     }
 
     void update() override {}
-    // Deliberately keep the old override shape until tcxHap migrates.
+    // Exercise existing subclass overrides, supported until v1.0.0.
     float position = 0.0f;
     float getDuration() const override { return 2.0f; }
     float getPosition() const override { return position; }

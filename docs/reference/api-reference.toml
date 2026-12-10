@@ -62229,18 +62229,39 @@ description.en = "Provides the abstract interface and shared state for video pla
 description.ja = "動画再生の抽象インターフェースと共通状態を提供する。"
 description.ko = "동영상 재생의 추상 인터페이스와 공통 상태를 제공한다."
 details.en = '''
+- Custom players should override `getPos()` and `setPosImpl()`; overriding neither the new nor the legacy getter causes recursion. The legacy dispatch bridge is removed in v1.0.0.
+```cpp
+class CustomPlayer : public tc::VideoPlayerBase {
+public: float getPos() const override { return 0.0f; }
+protected: void setPosImpl(float) override {}
+};
+```
 - Use `VideoPlayer` for the concrete standard player. This base class cannot be instantiated and cannot be copied.
 - Inherits `HasTexture` and provides shared playback controls, state queries, and an owned texture. Derived classes implement loading, closing, updating, seeking, and backend playback operations.
 - Playback times are in seconds, positions are normalized from 0 to 1, and dimensions are in pixels. Initial settings are volume 1, speed 1, pan 0, looping disabled, and a resynchronization threshold of 0.5 seconds.
 - Call the concrete player's `update()` on the main thread to update frames and deliver runtime errors. See `VideoPlayerBase::onError` for error delivery and `Texture` for GPU resource rules.
 '''
 details.ja = '''
+- カスタムプレイヤーは `getPos()` と `setPosImpl()` をオーバーライドしてください。新旧どちらの getter もオーバーライドしないと再帰します。旧 API のディスパッチブリッジは v1.0.0 で削除されます。
+```cpp
+class CustomPlayer : public tc::VideoPlayerBase {
+public: float getPos() const override { return 0.0f; }
+protected: void setPosImpl(float) override {}
+};
+```
 - 標準の具体的なプレイヤーには `VideoPlayer` を使ってください。この基底クラスは直接生成できず、コピーもできません。
 - `HasTexture` を継承し、共通の再生操作、状態の取得、所有するテクスチャを提供します。派生クラスが読み込み、閉じる処理、更新、シーク、バックエンドの再生操作を実装します。
 - 再生時刻は秒単位、再生位置は 0〜1 の正規化された値、寸法はピクセル単位です。初期設定は音量 1、速度 1、パン 0、ループ無効、再同期のしきい値 0.5 秒です。
 - フレームを更新して再生時エラーを受け取るには、具体的なプレイヤーの `update()` をメインスレッドで呼んでください。エラー通知は `VideoPlayerBase::onError`、GPU リソースの規則は `Texture` を参照してください。
 '''
 details.ko = '''
+- 사용자 정의 플레이어는 `getPos()`와 `setPosImpl()`을 재정의해야 합니다. 새 getter와 기존 getter를 모두 재정의하지 않으면 재귀가 발생합니다. 기존 디스패치 브리지는 v1.0.0에서 제거됩니다.
+```cpp
+class CustomPlayer : public tc::VideoPlayerBase {
+public: float getPos() const override { return 0.0f; }
+protected: void setPosImpl(float) override {}
+};
+```
 - 표준 구체 플레이어로는 `VideoPlayer`를 사용합니다. 이 기반 클래스는 직접 생성할 수 없으며 복사할 수도 없습니다.
 - `HasTexture`를 상속하여 공통 재생 제어, 상태 조회, 소유한 텍스처를 제공합니다. 파생 클래스는 로드, 닫기, 업데이트, 탐색, 백엔드 재생 작업을 구현합니다.
 - 재생 시각은 초 단위이고 재생 위치는 0~1로 정규화된 값이며 크기는 픽셀 단위입니다. 초기 설정은 음량 1, 속도 1, 팬 0, 반복 비활성화, 재동기화 임계값 0.5초입니다.
