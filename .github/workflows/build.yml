@@ -1377,7 +1377,7 @@ jobs:
                        else
                          echo "  -> unexpected skip"; ok=0
                        fi ;;
-              failure|cancelled) retry=1 ;;
+              failure|cancelled|abandoned) retry=1 ;; # abandoned: a matrix job that never got a runner
               *) ok=0 ;;
             esac
           }
