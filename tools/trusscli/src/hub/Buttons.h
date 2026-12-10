@@ -7,7 +7,7 @@ inline bool actionButton(const char* id, float width = 0) {
     ImGui::PopStyleVar();
     return clicked;
 }
-inline bool button(const char* id, float scale = .9f) {
+inline bool button(const char* id, float scale = gui2::buttonScale) {
     pushMono(scale, true);
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
     ImGui::PushStyleColor(ImGuiCol_Border, theme().palette.hairline);
@@ -18,7 +18,7 @@ inline bool button(const char* id, float scale = .9f) {
     ImGui::PopFont();
     return clicked;
 }
-inline bool smallPrimaryButton(const char* id, float scale = .9f) {
+inline bool smallPrimaryButton(const char* id, float scale = gui2::buttonScale) {
     const auto& t = theme();
     pushMono(scale, true);
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
@@ -35,7 +35,7 @@ inline bool smallPrimaryButton(const char* id, float scale = .9f) {
 }
 // Hub-styled checkbox: square at text-line height, accent fill when on.
 // showLabel false draws only the box (the label becomes its tooltip), for rows too narrow for it.
-inline bool checkbox(const char* id, bool* value, float rowHeight, float scale = .9f, bool showLabel = true) {
+inline bool checkbox(const char* id, bool* value, float rowHeight, float scale = gui2::buttonScale, bool showLabel = true) {
     pushMono(scale, true);
     // Keep the square at text-line height in every theme.
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (std::max)(0.0f, (rowHeight - ImGui::GetTextLineHeight()) * .5f));

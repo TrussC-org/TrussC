@@ -381,9 +381,11 @@ set(_TC_LOADED_ADDONS tcxHap shaderlessAddon)
                    '??_GOther@@QEAAPEAXI@Z', '??_EOther@@QEAAPEAXI@Z',
                    '??1Widget@@UEAA@XZ', '??_7Widget@@6B@', '?update@Widget@@QEAAXXZ',
                    'core_function', 'core_function', '??_FWidget@@QEAAXXZ',
-                   '?_Ghelper@@YAXXZ', 'prefix??_EWidget', '__imp_core_function', 'public']
+                   '?_Ghelper@@YAXXZ', 'prefix??_EWidget', '__imp_core_function', 'public',
+                   '?dateTime@BuildInfo@trussc@@SAPEBDXZ',
+                   '?timestamp@BuildInfo@trussc@@SA_JXZ']
         # An extern "C" function may be named public; only the count line is dropped.
-        expected = symbols[4:8] + symbols[9:12] + ['public']
+        expected = symbols[4:8] + symbols[9:12] + ['public'] + symbols[-2:]
         with probe_directory('tc exports ') as temporary:
             fixture = Path(temporary)
             # dumpbin doesn't zero-pad offsets: objects early in the lib have
@@ -428,7 +430,7 @@ add_executable(import_probe main.c)
 set_target_properties(import_probe PROPERTIES
     OUTPUT_NAME "renamed host" DEBUG_POSTFIX "_debug" SUFFIX ".exe")
 set(_TC_DEF_FILE "${CMAKE_BINARY_DIR}/core.def")
-file(WRITE "${_TC_DEF_FILE}" "EXPORTS\\n core_function\\n core_data DATA\\n")
+file(WRITE "${_TC_DEF_FILE}" "EXPORTS\\n core_function\\n core_data DATA\\n ?dateTime@BuildInfo@trussc@@SAPEBDXZ\\n ?timestamp@BuildInfo@trussc@@SA_JXZ\\n")
 add_custom_target(_tc_gen_exports)
 set(CMAKE_CXX_COMPILER_ARCHITECTURE_ID x64)
 ''' + block, encoding="utf-8")
@@ -443,7 +445,7 @@ set(CMAKE_CXX_COMPILER_ARCHITECTURE_ID x64)
             definition = build / f'trussc_host_import_{config}.def'
             module = 'renamed host' + ('_debug' if config == 'Debug' else '') + '.exe'
             self.assertEqual(definition.read_text(encoding="utf-8"),
-                             f'NAME "{module}"\nEXPORTS\n core_function\n core_data DATA\n')
+                             f'NAME "{module}"\nEXPORTS\n core_function\n core_data DATA\n ?dateTime@BuildInfo@trussc@@SAPEBDXZ\n ?timestamp@BuildInfo@trussc@@SA_JXZ\n')
             if librarian:
                 for arch in ('x64', 'ARM64'):
                     with self.subTest(config=config, arch=arch):
@@ -456,10 +458,12 @@ set(CMAKE_CXX_COMPILER_ARCHITECTURE_ID x64)
                         # including DATA, rather than just archive strings.
                         imports = re.findall(r'File: ([^\n]+)\nFormat: COFF-import-file-',
                                              records)
-                        self.assertEqual(imports, [module, module], records)
+                        self.assertEqual(imports, [module] * 4, records)
                         self.assertIn('Export name: core_function', records)
                         self.assertIn('Type: data', records)
                         self.assertIn('Export name: core_data', records)
+                        self.assertIn('Export name: ?dateTime@BuildInfo@trussc@@SAPEBDXZ', records)
+                        self.assertIn('Export name: ?timestamp@BuildInfo@trussc@@SA_JXZ', records)
             self.assertFalse(any(build.rglob('renamed host*.exe')))
 
     def test_generated_import_definition_names_host(self):
