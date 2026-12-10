@@ -2384,7 +2384,10 @@ bool profileMachThreadGone(uint32_t port, int resumeError) noexcept {
     const auto goneError = [](kern_return_t error) {
         return error == KERN_TERMINATED || error == MACH_SEND_INVALID_DEST;
     };
-    if (!goneError(resumeError) && resumeError != KERN_INVALID_ARGUMENT) return false;
+    // A thread that exits during thread_resume can also kill the port mid-RPC
+    // (MIG_SERVER_DIED). Each of these only allows the thread_info check below.
+    if (!goneError(resumeError) && resumeError != KERN_INVALID_ARGUMENT &&
+        resumeError != MIG_SERVER_DIED) return false;
     thread_basic_info_data_t info{};
     mach_msg_type_number_t count = THREAD_BASIC_INFO_COUNT;
     const auto error = thread_info(port, THREAD_BASIC_INFO, reinterpret_cast<thread_info_t>(&info), &count);

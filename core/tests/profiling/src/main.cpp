@@ -3896,11 +3896,13 @@ void machDeadThreadResume() {
         "retain Mach worker port for exit probe");
     check(!profileMachThreadGone(port, KERN_INVALID_ARGUMENT) &&
         !profileMachThreadGone(port, KERN_TERMINATED) &&
-        !profileMachThreadGone(port, MACH_SEND_INVALID_DEST), "live thread never qualifies as gone");
+        !profileMachThreadGone(port, MACH_SEND_INVALID_DEST) &&
+        !profileMachThreadGone(port, MIG_SERVER_DIED), "live thread never qualifies as gone");
     const auto suspended = thread_suspend(port);
     // No check()/stdio until the target has resumed.
     const bool suspendedGone = profileMachThreadGone(port, KERN_INVALID_ARGUMENT) ||
-        profileMachThreadGone(port, KERN_TERMINATED) || profileMachThreadGone(port, MACH_SEND_INVALID_DEST);
+        profileMachThreadGone(port, KERN_TERMINATED) || profileMachThreadGone(port, MACH_SEND_INVALID_DEST) ||
+        profileMachThreadGone(port, MIG_SERVER_DIED);
     const auto resumed = suspended == KERN_SUCCESS ? thread_resume(port) : KERN_FAILURE;
     check(suspended == KERN_SUCCESS && resumed == KERN_SUCCESS && !suspendedGone,
         "live suspended thread never qualifies as gone");
