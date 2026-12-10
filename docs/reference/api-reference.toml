@@ -8477,9 +8477,14 @@ details.ko = '''
 - `getTarget() + getOrientation().rotate(Vec3(0, 0, 1)) * getDistance()`로 구한 월드 공간의 `Vec3`를 반환합니다. 궤도 방식은 `EasyCam`을 참조하세요.
 '''
 related = ["EasyCam::getTarget", "EasyCam::getOrientation", "EasyCam::getDistance", "EasyCam"]
-
 snippet = '''
-void tcApp::draw() { EasyCam camera; setCameraPos(camera.getPos()); }
+EasyCam cam; // tcApp member
+void tcApp::draw() {
+    cam.begin();
+    setCameraPos(cam.getPos()); // lighting follows the camera
+    // draw lit shapes here
+    cam.end();
+}
 '''
 
 ["EasyCam::getTarget"]
@@ -12580,12 +12585,28 @@ details.ko = '''
 '''
 
 ["Font::stringWidth"]
-description.en = "Deprecated; use Font::getWidth. Removed in v1.0.0."
-description.ja = "非推奨。Font::getWidth を使用してください。v1.0.0 で削除します。"
-description.ko = "사용 중단 예정. Font::getWidth를 사용하세요. v1.0.0에서 제거됩니다."
-snippet = '''
-void tcApp::setup() { Font font; (void)font.getWidth("text"); }
+keywords = ["measure", "text", "metrics"]
+description.en = "Deprecated: use Font::getWidth instead. Removed in v1.0.0."
+description.ja = "非推奨。代わりに Font::getWidth を使う。v1.0.0 で削除される。"
+description.ko = "사용 중단됨. 대신 Font::getWidth를 사용한다. v1.0.0에서 제거된다."
+details.en = '''
+- Calls `getWidth(text)` and returns its result, so it behaves the same. Call `getWidth()` instead.
 '''
+details.ja = '''
+- `getWidth(text)` を呼んでその結果を返すので、動作は同じです。代わりに `getWidth()` を呼んでください。
+'''
+details.ko = '''
+- `getWidth(text)`를 호출하여 그 결과를 반환하므로 동작은 같습니다. 대신 `getWidth()`를 호출하세요.
+'''
+related = ["Font::getWidth"]
+snippet = '''
+Font font; // tcApp member
+void tcApp::setup() {
+    font.load(TC_FONT_SANS, 24);
+    float width = font.getWidth("Hello");
+}
+'''
+
 ["FpsSettings"]
 keywords = ["framerate", "vsync", "timing", "refresh"]
 description.en = "Reports the current window’s frame-rate configuration."
@@ -16008,9 +16029,12 @@ details.ko = '''
 - 저장된 월드 위치를 `const Vec3&`로 반환하며 기본값은 `(0, 0, 0)`입니다.
 - 점광원과 스포트라이트의 조명 계산에서 사용합니다. 평행광 조명 계산에서는 위치 대신 방향을 사용합니다.
 '''
-
 snippet = '''
-void tcApp::setup() { Light light; (void)light.getPos(); }
+Light light; // tcApp member
+void tcApp::setup() {
+    light.setPoint(Vec3(0, 200, 300));
+    Vec3 lightPos = light.getPos();
+}
 '''
 
 ["Light::getProjectionTexture"]
@@ -31118,10 +31142,11 @@ details.ko = '''
 - 이 호출은 엔진 잠금을 획득합니다. 스레드 처리 규칙은 `Sound::play`를 참조하세요.
 '''
 related = ["Sound::setCurrentTime", "Sound::getDuration", "Sound::play"]
-
 snippet = '''
-// tcApp member: Sound sound;
-void tcApp::setup() { if (sound.load("music.ogg") && sound.play()) sound.setCurrentTime(2.0f); }
+Sound sound; // tcApp member
+void tcApp::draw() {
+    drawBitmapString(toString(sound.getCurrentTime()) + " s", 20, 20);
+}
 '''
 
 ["Sound::getSpeed"]
@@ -43300,10 +43325,12 @@ details.ko = '''
 - 현재 시각을 전체 재생 시간으로 나눈 값을 반환하며 `0.0f`는 시작, `1.0f`는 끝을 나타냅니다. 로드되지 않았거나 양의 재생 시간이 없으면 `0.0f`를 반환합니다.
 - 탐색은 비동기적으로 완료될 수 있으므로 직후에 조회하면 이전 위치를 반환할 수 있습니다. Web에서는 정규화된 값을 `0.001` 단위로 버림 처리합니다.
 '''
-
 snippet = '''
-// tcApp member: VideoPlayer video;
-void tcApp::setup() { if (video.load("movie.mp4")) video.setPos(0.5f); }
+VideoPlayer video; // tcApp member
+void tcApp::draw() {
+    video.draw(0, 0);
+    drawRect(0, 0, getWindowWidth() * video.getPos(), 4); // progress bar
+}
 '''
 
 ["VideoPlayer::getUseHwAccel"]
@@ -45689,9 +45716,13 @@ details.ko = '''
 - Notice는 `Window::setPos() ignored while fullscreen; call it once isFullscreen() returns false`입니다. macOS 전환 중에는 `ignored: the window is entering fullscreen` 또는 `ignored: the window is still leaving fullscreen; call it once isFullscreen() returns false`를 사용합니다. 보조 윈도우는 호출 이름 뒤에 `on "Preview"`처럼 제목을 붙입니다.
 - Linux에서는 `setup()` 안처럼 이른 시점에 지정한 위치가 윈도우 매니저의 초기 배치로 덮어써질 수 있습니다. 그런 경우에는 윈도우 매니저 쪽 설정이나 창 규칙에서 조정하세요.
 '''
-
 snippet = '''
-void tcApp::setup() { if (auto* window = getWindow()) { window->setPos(100, 100); (void)window->getPos(); } }
+void tcApp::setup() {
+    Window* window = getWindow();
+    if (window) {
+        window->setPos(100, 100);
+    }
+}
 '''
 
 ["Window::getPos"]
@@ -45736,10 +45767,6 @@ void tcApp::setup() {
 - 조회 실패와 실제 위치 `(-1, -1)`을 구별하는 공개 API가 없으므로 이 값만으로 성공 여부를 판단하지 마세요.
 '''
 related = ["Window::setPos"]
-
-snippet = '''
-void tcApp::setup() { if (auto* window = getWindow()) { window->setPos(100, 100); (void)window->getPos(); } }
-'''
 
 ["Window::setDrawWhileHidden"]
 keywords = ["hidden", "occluded", "minimized", "Spout", "Syphon", "NDI", "recorder", "android"]
@@ -50140,26 +50167,14 @@ details.en = '''
 - For multi-line text, a center or right horizontal alignment aligns the whole block to the width of its widest line, not each line individually, so shorter lines are not re-centered on their own.
 - The `Vec3` overloads project the position through the current camera (an `EasyCam` scope or the default screen) and draw the label as a screen-facing billboard with no depth test, so it is always drawn on top of the 3D scene. On the default screen, `z = 0` lines up exactly with the 2D coordinates. A point behind the camera draws nothing. `screenFixed = true` keeps a constant pixel size regardless of distance; `screenFixed = false` scales the label in world units at its depth, so it shrinks with distance (an extra `scale` multiplies this size in that overload).
 - The first draw of a character that has not been used before updates the shared font atlas texture; later draws of the same characters are cheap.
-
-The legacy bitmap helpers are deprecated and will be removed in v1.0.0: use `GLYPH_WIDTH_HALF` for `GLYPH_WIDTH`, `CELL_W`/`CELL_H` for `CHAR_TEX_WIDTH`/`CHAR_TEX_HEIGHT`, `CELLS_PER_ROW` for `CHARS_PER_ROW`, and `TEX_CELL_W`/`TEX_CELL_H` for `TEX_CHAR_WIDTH`/`TEX_CHAR_HEIGHT` (all in `bitmapfont`). Replace `getCharBitmap` with `asciiGlyph`; replace `getCharTexCoord` with `lookupGlyph` and the cell texture dimensions.
-
-The texture ratios below describe the full-height 512x512 atlas returned by `generateAtlasPixels()`. There is no public API for the renderer's current UV coordinates; render text with `drawBitmapString()` instead.
-
+- The old `bitmapfont` names are deprecated and will be removed in v1.0.0. Use `GLYPH_WIDTH_HALF` for `GLYPH_WIDTH`, `CELL_W`/`CELL_H` for `CHAR_TEX_WIDTH`/`CHAR_TEX_HEIGHT`, `CELLS_PER_ROW` for `CHARS_PER_ROW`, `TEX_CELL_W`/`TEX_CELL_H` for `TEX_CHAR_WIDTH`/`TEX_CHAR_HEIGHT`, and `asciiGlyph()` for `getCharBitmap()`. Replace `getCharTexCoord()` with `lookupGlyph()` and the cell size, as below. These ratios are for the full 512x512 atlas from `generateAtlasPixels()`; there is no public API for the renderer's current UV coordinates, so draw text with `drawBitmapString()`.
 ```cpp
-void tcApp::draw() { drawBitmapString("text", 20, 20); }
+void tcApp::setup() {
+    auto cell = bitmapfont::lookupGlyph('A');
+    float u = cell.atlasCellX * bitmapfont::TEX_CELL_W;
+    float v = cell.atlasCellY * bitmapfont::TEX_CELL_H;
+}
 ```
-
-```cpp
-void tcApp::setup() { (void)bitmapfont::GLYPH_WIDTH_HALF; (void)bitmapfont::CELL_W; (void)bitmapfont::CELL_H;
-    (void)bitmapfont::CELLS_PER_ROW; (void)bitmapfont::TEX_CELL_W; (void)bitmapfont::TEX_CELL_H;
-    (void)bitmapfont::asciiGlyph('A'); }
-```
-
-```cpp
-void tcApp::setup() { auto cell = bitmapfont::lookupGlyph('A');
-    float u = cell.atlasCellX * bitmapfont::TEX_CELL_W, v = cell.atlasCellY * bitmapfont::TEX_CELL_H; (void)u; (void)v; }
-```
-
 '''
 details.ja = '''
 - `text` を組み込みのビットマップフォントで描画します。ASCII 文字は 8x16 ピクセルのセル（13ピクセルの高さのグリフにパディングを加えたもの）を占め、ASCII 以外の文字は登録済みの幅を使用し、未登録の場合は半角相当のプレースホルダーグリフになります。位置 (x, y) の座標の考え方は他の2D描画と同じです。基本的な考え方は `drawRect` を参照してください。
@@ -50171,26 +50186,14 @@ details.ja = '''
 - 複数行のテキストで中央揃えや右揃えを指定すると、最も長い行の幅を基準にブロック全体が揃えられます。各行が個別に中央揃えされるわけではないため、短い行はブロックの基準位置からずれて見えます。
 - `Vec3` 版のオーバーロードは、現在のカメラ（`EasyCam` のスコープ、またはデフォルトの画面）を通して位置を投影し、深度テストなしで画面に正対するビルボードとしてラベルを描画します。そのため常に3Dシーンの手前に描画されます。デフォルトの画面では `z = 0` が2D座標とそのまま一致します。カメラの後ろにある点は描画されません。`screenFixed = true` のときは距離に関わらずピクセルサイズが一定になり、`screenFixed = false` のときはラベルの奥行きにおけるワールド単位でサイズが決まるため、距離が遠くなるほど小さく見えます（このオーバーロードでは、この大きさに `scale` を掛け合わせます）。
 - まだ使われていない文字を初めて描画するときは、共有のフォントアトラステクスチャが更新されます。同じ文字を描画する以降の呼び出しは軽量です。
-
-旧 bitmap ヘルパーは非推奨で、v1.0.0 で削除します。`bitmapfont` 内の `GLYPH_WIDTH` は `GLYPH_WIDTH_HALF`、`CHAR_TEX_WIDTH`/`CHAR_TEX_HEIGHT` は `CELL_W`/`CELL_H`、`CHARS_PER_ROW` は `CELLS_PER_ROW`、`TEX_CHAR_WIDTH`/`TEX_CHAR_HEIGHT` は `TEX_CELL_W`/`TEX_CELL_H` に置き換えてください。`getCharBitmap` は `asciiGlyph`、`getCharTexCoord` は `lookupGlyph` とセルのテクスチャ寸法で置き換えます。
-
-以下のテクスチャ比率は `generateAtlasPixels()` が返す高さ 512 の 512x512 アトラス用です。レンダラーの現在の UV 座標を取得する公開 API はありません。テキストの描画には `drawBitmapString()` を使用してください。
-
+- 旧 `bitmapfont` の名前は非推奨で、v1.0.0 で削除されます。`GLYPH_WIDTH` は `GLYPH_WIDTH_HALF`、`CHAR_TEX_WIDTH`/`CHAR_TEX_HEIGHT` は `CELL_W`/`CELL_H`、`CHARS_PER_ROW` は `CELLS_PER_ROW`、`TEX_CHAR_WIDTH`/`TEX_CHAR_HEIGHT` は `TEX_CELL_W`/`TEX_CELL_H`、`getCharBitmap()` は `asciiGlyph()` に置き換えてください。`getCharTexCoord()` は、下のように `lookupGlyph()` とセルの寸法で置き換えます。この比率は `generateAtlasPixels()` が返す 512x512 のアトラス全体に対するものです。レンダラーが今使っている UV 座標を得る公開 API はないので、テキストは `drawBitmapString()` で描画してください。
 ```cpp
-void tcApp::draw() { drawBitmapString("text", 20, 20); }
+void tcApp::setup() {
+    auto cell = bitmapfont::lookupGlyph('A');
+    float u = cell.atlasCellX * bitmapfont::TEX_CELL_W;
+    float v = cell.atlasCellY * bitmapfont::TEX_CELL_H;
+}
 ```
-
-```cpp
-void tcApp::setup() { (void)bitmapfont::GLYPH_WIDTH_HALF; (void)bitmapfont::CELL_W; (void)bitmapfont::CELL_H;
-    (void)bitmapfont::CELLS_PER_ROW; (void)bitmapfont::TEX_CELL_W; (void)bitmapfont::TEX_CELL_H;
-    (void)bitmapfont::asciiGlyph('A'); }
-```
-
-```cpp
-void tcApp::setup() { auto cell = bitmapfont::lookupGlyph('A');
-    float u = cell.atlasCellX * bitmapfont::TEX_CELL_W, v = cell.atlasCellY * bitmapfont::TEX_CELL_H; (void)u; (void)v; }
-```
-
 '''
 details.ko = '''
 - `text`를 내장된 비트맵 폰트로 그립니다. ASCII 문자는 8x16 픽셀 셀(13픽셀 높이의 글리프에 여백을 더한 것)을 차지하며, ASCII가 아닌 문자는 등록된 고유 너비를 사용하고, 등록되지 않은 경우 반각 크기의 대체 글리프가 사용됩니다. 위치 (x, y)의 좌표 개념은 다른 2D 드로잉과 동일합니다. 기본 개념은 `drawRect`를 참조하세요.
@@ -50202,26 +50205,14 @@ details.ko = '''
 - 여러 줄 텍스트에서 가운데 정렬이나 오른쪽 정렬을 지정하면, 가장 긴 줄의 너비를 기준으로 블록 전체가 정렬됩니다. 각 줄이 개별적으로 가운데 정렬되는 것은 아니므로, 짧은 줄은 블록의 기준 위치에서 벗어난 것처럼 보입니다.
 - `Vec3` 오버로드는 현재 카메라(`EasyCam` 스코프 또는 기본 화면)를 통해 위치를 투영하고, 깊이 테스트 없이 화면을 향하는 빌보드로 라벨을 그립니다. 그래서 항상 3D 장면 위에 그려집니다. 기본 화면에서는 `z = 0`이 2D 좌표와 정확히 일치합니다. 카메라 뒤에 있는 점은 그려지지 않습니다. `screenFixed = true`이면 거리와 관계없이 픽셀 크기가 일정하게 유지되고, `screenFixed = false`이면 라벨의 깊이에서의 월드 단위로 크기가 정해져 거리가 멀어질수록 작아집니다(이 오버로드에서는 이 크기에 `scale`을 곱합니다).
 - 아직 사용되지 않은 문자를 처음 그릴 때는 공유 폰트 아틀라스 텍스처가 업데이트됩니다. 이후 같은 문자를 그리는 호출은 가볍습니다.
-
-이전 bitmap 헬퍼는 사용 중단 예정이며 v1.0.0에서 제거됩니다. `bitmapfont` 안의 `GLYPH_WIDTH`는 `GLYPH_WIDTH_HALF`, `CHAR_TEX_WIDTH`/`CHAR_TEX_HEIGHT`는 `CELL_W`/`CELL_H`, `CHARS_PER_ROW`는 `CELLS_PER_ROW`, `TEX_CHAR_WIDTH`/`TEX_CHAR_HEIGHT`는 `TEX_CELL_W`/`TEX_CELL_H`로 바꾸세요. `getCharBitmap`은 `asciiGlyph`, `getCharTexCoord`는 `lookupGlyph`와 셀 텍스처 크기로 바꾸세요.
-
-아래 텍스처 비율은 `generateAtlasPixels()`가 반환하는 전체 높이의 512x512 아틀라스용입니다. 렌더러의 현재 UV 좌표를 얻는 공개 API는 없습니다. 텍스트는 `drawBitmapString()`으로 그리세요.
-
+- 이전 `bitmapfont` 이름은 사용 중단되었으며 v1.0.0에서 제거됩니다. `GLYPH_WIDTH`는 `GLYPH_WIDTH_HALF`, `CHAR_TEX_WIDTH`/`CHAR_TEX_HEIGHT`는 `CELL_W`/`CELL_H`, `CHARS_PER_ROW`는 `CELLS_PER_ROW`, `TEX_CHAR_WIDTH`/`TEX_CHAR_HEIGHT`는 `TEX_CELL_W`/`TEX_CELL_H`, `getCharBitmap()`은 `asciiGlyph()`로 바꾸세요. `getCharTexCoord()`는 아래처럼 `lookupGlyph()`와 셀 크기로 바꿉니다. 이 비율은 `generateAtlasPixels()`가 반환하는 512x512 아틀라스 전체에 대한 값입니다. 렌더러가 현재 사용하는 UV 좌표를 얻는 공개 API는 없으므로 텍스트는 `drawBitmapString()`으로 그리세요.
 ```cpp
-void tcApp::draw() { drawBitmapString("text", 20, 20); }
+void tcApp::setup() {
+    auto cell = bitmapfont::lookupGlyph('A');
+    float u = cell.atlasCellX * bitmapfont::TEX_CELL_W;
+    float v = cell.atlasCellY * bitmapfont::TEX_CELL_H;
+}
 ```
-
-```cpp
-void tcApp::setup() { (void)bitmapfont::GLYPH_WIDTH_HALF; (void)bitmapfont::CELL_W; (void)bitmapfont::CELL_H;
-    (void)bitmapfont::CELLS_PER_ROW; (void)bitmapfont::TEX_CELL_W; (void)bitmapfont::TEX_CELL_H;
-    (void)bitmapfont::asciiGlyph('A'); }
-```
-
-```cpp
-void tcApp::setup() { auto cell = bitmapfont::lookupGlyph('A');
-    float u = cell.atlasCellX * bitmapfont::TEX_CELL_W, v = cell.atlasCellY * bitmapfont::TEX_CELL_H; (void)u; (void)v; }
-```
-
 '''
 related = ["drawBitmapStringHighlight", "Font::drawString", "setTextAlign"]
 snippet = '''
@@ -52016,13 +52007,18 @@ details.ja = '''
 '''
 details.ko = '''
 - 현재 렌더링 대상에 저장된 월드 좌표 카메라 위치를 `const Vec3&`로 반환합니다. 스페큘러 반사와 PBR 시선 벡터에 사용하는 값이며 초기값은 `(0, 0, 0)`입니다.
-- 현재 뷰 행렬에서 계산한 위치가 아니라 `setCameraPos()`으로 설정한 값입니다. `EasyCam::begin()`이나 화면 투영 설정은 이 값을 갱신하지 않으므로 조명이 EasyCam을 따르게 하려면 `setCameraPos(camera.getPos())`을 사용합니다.
+- 현재 뷰 행렬에서 계산한 위치가 아니라 `setCameraPos()`로 설정한 값입니다. `EasyCam::begin()`이나 화면 투영 설정은 이 값을 갱신하지 않으므로 조명이 EasyCam을 따르게 하려면 `setCameraPos(camera.getPos())`를 사용합니다.
 - 렌더링 대상마다 별도의 값을 저장합니다. `EasyCam::end()`는 대응하는 `begin()`에서 저장한 값으로 되돌립니다.
 '''
 related = ["setCameraPos", "setMaterial", "EasyCam::getPos", "EasyCam::begin", "EasyCam::end"]
-
 snippet = '''
-void tcApp::setup() { setCameraPos(0, 0, 10); (void)getCameraPos(); }
+EasyCam cam; // tcApp member
+void tcApp::draw() {
+    cam.begin();
+    setCameraPos(cam.getPos()); // begin() does not update it
+    Vec3 eye = getCameraPos();
+    cam.end();
+}
 '''
 
 ["getCircleResolution"]
@@ -54637,10 +54633,6 @@ void tcApp::setup() {
 - App 코드에서는 그 App의 창이 대상입니다. 그 밖의 곳에서는 열린 창이 정확히 하나일 때만 동작하며, 그렇지 않으면 오류를 기록하고 0을 반환합니다(`events` 참조).
 '''
 related = ["setWindowPos", "getDisplayScaleFactor"]
-
-snippet = '''
-void tcApp::setup() { setWindowPos(100, 100); (void)getWindowPos(); }
-'''
 
 ["getWindowSize"]
 category = "window_input"
@@ -58686,12 +58678,17 @@ details.ja = '''
 details.ko = '''
 - 월드 좌표의 `Vec3` 또는 `x, y, z`를 받아 정반사와 PBR 시선 벡터 계산을 위해 현재 렌더 타깃의 카메라 상태에 저장합니다.
 - 뷰 행렬이나 투영 행렬은 변경하지 않습니다. 새로 초기화된 카메라 상태의 값은 `(0, 0, 0)`입니다.
-- 값은 하나의 전역 설정이 아니라 렌더 타깃과 카메라 범위를 따릅니다. 현재 값은 `getCameraPos()`으로 읽습니다.
+- 값은 하나의 전역 설정이 아니라 렌더 타깃과 카메라 범위를 따릅니다. 현재 값은 `getCameraPos()`로 읽습니다.
 '''
 related = ["getCameraPos", "setMaterial", "EasyCam", "Fbo"]
-
 snippet = '''
-void tcApp::setup() { setCameraPos(0, 0, 10); (void)getCameraPos(); }
+EasyCam cam; // tcApp member
+void tcApp::draw() {
+    cam.begin();
+    setCameraPos(cam.getPos()); // lighting follows the camera
+    // draw lit shapes here
+    cam.end();
+}
 '''
 
 ["setCircleResolution"]
@@ -62148,43 +62145,64 @@ description.en = "Provides the abstract interface and shared state for video pla
 description.ja = "動画再生の抽象インターフェースと共通状態を提供する。"
 description.ko = "동영상 재생의 추상 인터페이스와 공통 상태를 제공한다."
 details.en = '''
-- Custom players should override `getPos()` and `setPosImpl()`; overriding neither the new nor the legacy getter causes recursion. The legacy dispatch bridge is removed in v1.0.0.
-```cpp
-class CustomPlayer : public tc::VideoPlayerBase {
-public: float getPos() const override { return 0.0f; }
-protected: void setPosImpl(float) override {}
-};
-```
 - Use `VideoPlayer` for the concrete standard player. This base class cannot be instantiated and cannot be copied.
 - Inherits `HasTexture` and provides shared playback controls, state queries, and an owned texture. Derived classes implement loading, closing, updating, seeking, and backend playback operations.
 - Playback times are in seconds, positions are normalized from 0 to 1, and dimensions are in pixels. Initial settings are volume 1, speed 1, pan 0, looping disabled, and a resynchronization threshold of 0.5 seconds.
 - Call the concrete player's `update()` on the main thread to update frames and deliver runtime errors. See `VideoPlayerBase::onError` for error delivery and `Texture` for GPU resource rules.
-'''
-details.ja = '''
-- カスタムプレイヤーは `getPos()` と `setPosImpl()` をオーバーライドしてください。新旧どちらの getter もオーバーライドしないと再帰します。旧 API のディスパッチブリッジは v1.0.0 で削除されます。
+- A custom player overrides `getPos()` and `setPosImpl()`. Until v1.0.0, a player that overrides only the old `getPosition()` and `setPositionImpl()` still works through a bridge. A player that overrides neither `getPos()` nor `getPosition()` recurses forever. In v1.0.0, both new functions become pure virtual.
 ```cpp
-class CustomPlayer : public tc::VideoPlayerBase {
-public: float getPos() const override { return 0.0f; }
-protected: void setPosImpl(float) override {}
+class MyPlayer : public VideoPlayerBase {
+public:
+    float getPos() const override {
+        return 0.0f; // the backend's position, 0 to 1
+    }
+protected:
+    void setPosImpl(float pct) override {
+        // seek the backend to pct
+    }
+    // ... and the other pure virtual functions
 };
 ```
+'''
+details.ja = '''
 - 標準の具体的なプレイヤーには `VideoPlayer` を使ってください。この基底クラスは直接生成できず、コピーもできません。
 - `HasTexture` を継承し、共通の再生操作、状態の取得、所有するテクスチャを提供します。派生クラスが読み込み、閉じる処理、更新、シーク、バックエンドの再生操作を実装します。
 - 再生時刻は秒単位、再生位置は 0〜1 の正規化された値、寸法はピクセル単位です。初期設定は音量 1、速度 1、パン 0、ループ無効、再同期のしきい値 0.5 秒です。
 - フレームを更新して再生時エラーを受け取るには、具体的なプレイヤーの `update()` をメインスレッドで呼んでください。エラー通知は `VideoPlayerBase::onError`、GPU リソースの規則は `Texture` を参照してください。
-'''
-details.ko = '''
-- 사용자 정의 플레이어는 `getPos()`와 `setPosImpl()`을 재정의해야 합니다. 새 getter와 기존 getter를 모두 재정의하지 않으면 재귀가 발생합니다. 기존 디스패치 브리지는 v1.0.0에서 제거됩니다.
+- 自作のプレイヤーでは `getPos()` と `setPosImpl()` をオーバーライドしてください。v1.0.0 までは、旧 `getPosition()` と `setPositionImpl()` だけをオーバーライドしたプレイヤーも橋渡しで動きます。`getPos()` も `getPosition()` もオーバーライドしないと、無限に再帰します。v1.0.0 では、新しい 2 つの関数が純粋仮想関数になります。
 ```cpp
-class CustomPlayer : public tc::VideoPlayerBase {
-public: float getPos() const override { return 0.0f; }
-protected: void setPosImpl(float) override {}
+class MyPlayer : public VideoPlayerBase {
+public:
+    float getPos() const override {
+        return 0.0f; // the backend's position, 0 to 1
+    }
+protected:
+    void setPosImpl(float pct) override {
+        // seek the backend to pct
+    }
+    // ... and the other pure virtual functions
 };
 ```
+'''
+details.ko = '''
 - 표준 구체 플레이어로는 `VideoPlayer`를 사용합니다. 이 기반 클래스는 직접 생성할 수 없으며 복사할 수도 없습니다.
 - `HasTexture`를 상속하여 공통 재생 제어, 상태 조회, 소유한 텍스처를 제공합니다. 파생 클래스는 로드, 닫기, 업데이트, 탐색, 백엔드 재생 작업을 구현합니다.
 - 재생 시각은 초 단위이고 재생 위치는 0~1로 정규화된 값이며 크기는 픽셀 단위입니다. 초기 설정은 음량 1, 속도 1, 팬 0, 반복 비활성화, 재동기화 임계값 0.5초입니다.
 - 프레임을 업데이트하고 재생 중 오류를 받으려면 구체 플레이어의 `update()`를 메인 스레드에서 호출해야 합니다. 오류 전달은 `VideoPlayerBase::onError`, GPU 리소스 규칙은 `Texture`를 참조하세요.
+- 직접 만든 플레이어에서는 `getPos()`와 `setPosImpl()` 두 함수를 재정의하세요. v1.0.0 전까지는 이전 `getPosition()`과 `setPositionImpl()`만 재정의한 플레이어도 브리지를 통해 동작합니다. `getPos()`와 `getPosition()`을 모두 재정의하지 않으면 무한히 재귀합니다. v1.0.0에서는 새 두 함수가 순수 가상 함수가 됩니다.
+```cpp
+class MyPlayer : public VideoPlayerBase {
+public:
+    float getPos() const override {
+        return 0.0f; // the backend's position, 0 to 1
+    }
+protected:
+    void setPosImpl(float pct) override {
+        // seek the backend to pct
+    }
+    // ... and the other pure virtual functions
+};
+```
 '''
 
 ["LogStream"]
@@ -62360,10 +62378,12 @@ details.ko = '''
 - 순수 가상 함수입니다. `VideoPlayer`는 로드되지 않았거나 길이를 알 수 없으면 `0`을 반환하며, 탐색 직후에는 변경이 아직 반영되지 않을 수 있습니다.
 - Web의 `VideoPlayer`는 비율을 `0.001` 단위로 반환합니다.
 '''
-
 snippet = '''
-// tcApp member: VideoPlayer video;
-void tcApp::setup() { if (video.load("movie.mp4")) video.setPos(0.5f); }
+VideoPlayer video; // tcApp member
+void tcApp::draw() {
+    video.draw(0, 0);
+    drawRect(0, 0, getWindowWidth() * video.getPos(), 4); // progress bar
+}
 '''
 
 ["VideoPlayerBase::setPos"]
@@ -65807,16 +65827,16 @@ description.en = "Provide backend seeking to a normalized position."
 description.ja = "バックエンドの正規化位置へのシークを実装する。"
 description.ko = "백엔드의 정규화된 위치 탐색을 구현한다."
 details.en = '''
-- Derived players implement the protected pure virtual function `void setPositionImpl(float pct)`, where `0` is the beginning and `1` is the end.
+- Derived players override the protected virtual function `void setPosImpl(float pct)`, where `0` is the beginning and `1` is the end. Until v1.0.0 its default calls the deprecated `setPositionImpl()`; in v1.0.0 it becomes pure virtual.
 - The base `setPos()` calls it only when loaded, after clamping finite input to `0`–`1`; see `VideoPlayerBase::setPos` for seeking behavior.
 '''
 details.ja = '''
-- 派生プレイヤーで protected の純粋仮想関数 `void setPositionImpl(float pct)` を実装します。`0` が先頭、`1` が末尾です。
+- 派生プレイヤーで protected の仮想関数 `void setPosImpl(float pct)` をオーバーライドします。`0` が先頭、`1` が末尾です。v1.0.0 までは既定の実装が非推奨の `setPositionImpl()` を呼びます。v1.0.0 で純粋仮想関数になります。
 - 基底クラスの `setPos()` はロード済みの場合だけ、有限の入力値を `0`〜`1` に制限してから呼びます。シークの動作は `VideoPlayerBase::setPos` を参照してください。
 '''
 details.ko = '''
-- 파생 플레이어에서 protected 순수 가상 함수 `void setPositionImpl(float pct)`를 구현합니다. `0`은 시작, `1`은 끝을 뜻합니다.
-- 기반 클래스의 `setPos()`은 로드된 경우에만 유한한 입력값을 `0`–`1`로 제한한 뒤 호출합니다. 탐색 동작은 `VideoPlayerBase::setPos`을 참조합니다.
+- 파생 플레이어에서 protected 가상 함수 `void setPosImpl(float pct)`를 재정의합니다. `0`은 시작, `1`은 끝을 뜻합니다. v1.0.0 전까지는 기본 구현이 사용 중단된 `setPositionImpl()`을 호출하며, v1.0.0에서 순수 가상 함수가 됩니다.
+- 기반 클래스의 `setPos()`는 로드된 경우에만 유한한 입력값을 `0`–`1`로 제한한 뒤 호출합니다. 탐색 동작은 `VideoPlayerBase::setPos`를 참조하세요.
 '''
 
 ["VideoPlayerBase::setVolumeImpl"]
@@ -66124,7 +66144,7 @@ details.ja = '''
 - 実行中のエラーによって再生が停止しており、自動ポスターが有効な場合は、再生を再開せずに指定位置のポスターの同期抽出も試みます。
 '''
 details.ko = '''
-- 시작을 `0`, 끝을 `1`로 나타내는 정규화 위치를 받는 protected 훅입니다. 애플리케이션 코드에서는 값을 이 범위로 제한하고 동영상이 로드되지 않았으면 아무 작업도 하지 않는 `VideoPlayerBase::setPos`을 호출하세요.
+- 시작을 `0`, 끝을 `1`로 나타내는 정규화 위치를 받는 protected 훅입니다. 애플리케이션 코드에서는 값을 이 범위로 제한하고 동영상이 로드되지 않았으면 아무 작업도 하지 않는 `VideoPlayerBase::setPos`를 호출하세요.
 - 이동 요청을 백엔드에 전달하고 `play()`에서 사용할 포스터를 위해 `position * duration`을 초 단위로 기록합니다. 이동은 비동기로 완료될 수 있으므로 직후에 조회한 재생 위치는 바뀌지 않았을 수 있습니다.
 - 실행 중 오류로 재생이 정지되었고 자동 포스터가 활성화되어 있으면, 재생을 재개하지 않고 지정 위치의 포스터를 동기적으로 추출하는 작업도 시도합니다.
 '''
@@ -78628,155 +78648,388 @@ void tcApp::draw() {
 
 ["EasyCam::getPosition"]
 category = "graphics_camera"
-description.en = "Deprecated; use EasyCam::getPos. Removed in v1.0.0."
-description.ja = "非推奨。EasyCam::getPos を使用してください。v1.0.0 で削除します。"
-description.ko = "사용 중단 예정. EasyCam::getPos를 사용하세요. v1.0.0에서 제거됩니다."
+description.en = "Deprecated: use EasyCam::getPos instead. Removed in v1.0.0."
+description.ja = "非推奨。代わりに EasyCam::getPos を使う。v1.0.0 で削除される。"
+description.ko = "사용 중단됨. 대신 EasyCam::getPos를 사용한다. v1.0.0에서 제거된다."
+details.en = '''
+- Renamed to `getPos()`; it behaves the same. Call `getPos()` instead.
+'''
+details.ja = '''
+- `getPos()` に名前が変わりました。動作は同じです。代わりに `getPos()` を呼んでください。
+'''
+details.ko = '''
+- `getPos()`로 이름이 바뀌었으며 동작은 같습니다. 대신 `getPos()`를 호출하세요.
+'''
+related = ["EasyCam::getPos"]
 snippet = '''
-void tcApp::setup() { EasyCam camera; (void)camera.getPos(); }
+EasyCam cam; // tcApp member
+void tcApp::draw() {
+    Vec3 eye = cam.getPos();
+}
 '''
 
 ["Light::getPosition"]
-description.en = "Deprecated; use Light::getPos. Removed in v1.0.0."
-description.ja = "非推奨。Light::getPos を使用してください。v1.0.0 で削除します。"
-description.ko = "사용 중단 예정. Light::getPos를 사용하세요. v1.0.0에서 제거됩니다."
+description.en = "Deprecated: use Light::getPos instead. Removed in v1.0.0."
+description.ja = "非推奨。代わりに Light::getPos を使う。v1.0.0 で削除される。"
+description.ko = "사용 중단됨. 대신 Light::getPos를 사용한다. v1.0.0에서 제거된다."
+details.en = '''
+- Renamed to `getPos()`; it behaves the same. Call `getPos()` instead.
+'''
+details.ja = '''
+- `getPos()` に名前が変わりました。動作は同じです。代わりに `getPos()` を呼んでください。
+'''
+details.ko = '''
+- `getPos()`로 이름이 바뀌었으며 동작은 같습니다. 대신 `getPos()`를 호출하세요.
+'''
+related = ["Light::getPos"]
 snippet = '''
-void tcApp::setup() { Light light; (void)light.getPos(); }
+Light light; // tcApp member
+void tcApp::setup() {
+    light.setPoint(Vec3(0, 200, 300));
+    Vec3 lightPos = light.getPos();
+}
 '''
 
 ["Sound::getPosition"]
 category = "sound"
-description.en = "Deprecated; use Sound::getCurrentTime. Removed in v1.0.0. Sound compatibility positions still use seconds."
-description.ja = "非推奨。Sound::getCurrentTime を使用してください。v1.0.0 で削除します。 秒単位です。"
-description.ko = "사용 중단 예정. Sound::getCurrentTime를 사용하세요. v1.0.0에서 제거됩니다. 초 단위입니다."
+description.en = "Deprecated: use Sound::getCurrentTime (seconds) instead. Removed in v1.0.0."
+description.ja = "非推奨。代わりに Sound::getCurrentTime（秒）を使う。v1.0.0 で削除される。"
+description.ko = "사용 중단됨. 대신 Sound::getCurrentTime(초)을 사용한다. v1.0.0에서 제거된다."
+details.en = '''
+- Renamed to `getCurrentTime()`; it returns seconds, as before. For a fraction from 0 to 1, use the new `getPos()`.
+'''
+details.ja = '''
+- `getCurrentTime()` に名前が変わりました。これまでと同じく秒を返します。0〜1 の割合が必要なら、新しい `getPos()` を使ってください。
+'''
+details.ko = '''
+- `getCurrentTime()`으로 이름이 바뀌었으며 이전과 같이 초를 반환합니다. 0~1 비율이 필요하면 새 `getPos()`를 사용하세요.
+'''
+related = ["Sound::getCurrentTime"]
 snippet = '''
-// tcApp member: Sound sound;
-void tcApp::setup() { if (sound.load("music.ogg") && sound.play()) sound.setCurrentTime(2.0f); }
+Sound sound; // tcApp member
+void tcApp::update() {
+    float seconds = sound.getCurrentTime();
+}
 '''
 
 ["Sound::setPosition"]
 category = "sound"
-description.en = "Deprecated; use Sound::setCurrentTime. Removed in v1.0.0. Sound compatibility positions still use seconds."
-description.ja = "非推奨。Sound::setCurrentTime を使用してください。v1.0.0 で削除します。 秒単位です。"
-description.ko = "사용 중단 예정. Sound::setCurrentTime를 사용하세요. v1.0.0에서 제거됩니다. 초 단위입니다."
+description.en = "Deprecated: use Sound::setCurrentTime (seconds) instead. Removed in v1.0.0."
+description.ja = "非推奨。代わりに Sound::setCurrentTime（秒）を使う。v1.0.0 で削除される。"
+description.ko = "사용 중단됨. 대신 Sound::setCurrentTime(초)을 사용한다. v1.0.0에서 제거된다."
+details.en = '''
+- Renamed to `setCurrentTime()`; it takes seconds, as before. To seek by a fraction from 0 to 1, use the new `setPos()`.
+'''
+details.ja = '''
+- `setCurrentTime()` に名前が変わりました。これまでと同じく秒で指定します。0〜1 の割合で移動するなら、新しい `setPos()` を使ってください。
+'''
+details.ko = '''
+- `setCurrentTime()`으로 이름이 바뀌었으며 이전과 같이 초 단위로 지정합니다. 0~1 비율로 이동하려면 새 `setPos()`를 사용하세요.
+'''
+related = ["Sound::setCurrentTime"]
 snippet = '''
-// tcApp member: Sound sound;
-void tcApp::setup() { if (sound.load("music.ogg") && sound.play()) sound.setCurrentTime(2.0f); }
+Sound sound; // tcApp member
+void tcApp::setup() {
+    if (sound.load("music.wav") && sound.play()) {
+        sound.setCurrentTime(10.0f);
+    }
+}
 '''
 
 ["VideoPlayer::getPosition"]
 category = "video"
-description.en = "Deprecated; use VideoPlayer::getPos. Removed in v1.0.0."
-description.ja = "非推奨。VideoPlayer::getPos を使用してください。v1.0.0 で削除します。"
-description.ko = "사용 중단 예정. VideoPlayer::getPos를 사용하세요. v1.0.0에서 제거됩니다."
+description.en = "Deprecated: use VideoPlayer::getPos instead. Removed in v1.0.0."
+description.ja = "非推奨。代わりに VideoPlayer::getPos を使う。v1.0.0 で削除される。"
+description.ko = "사용 중단됨. 대신 VideoPlayer::getPos를 사용한다. v1.0.0에서 제거된다."
+details.en = '''
+- Renamed to `getPos()`; it behaves the same. Call `getPos()` instead.
+'''
+details.ja = '''
+- `getPos()` に名前が変わりました。動作は同じです。代わりに `getPos()` を呼んでください。
+'''
+details.ko = '''
+- `getPos()`로 이름이 바뀌었으며 동작은 같습니다. 대신 `getPos()`를 호출하세요.
+'''
+related = ["VideoPlayer::getPos"]
 snippet = '''
-// tcApp member: VideoPlayer video;
-void tcApp::setup() { if (video.load("movie.mp4")) video.setPos(0.5f); }
+VideoPlayer video; // tcApp member
+void tcApp::update() {
+    float progress = video.getPos(); // 0 to 1
+}
 '''
 
 ["Window::setPosition"]
-description.en = "Deprecated; use Window::setPos. Removed in v1.0.0."
-description.ja = "非推奨。Window::setPos を使用してください。v1.0.0 で削除します。"
-description.ko = "사용 중단 예정. Window::setPos를 사용하세요. v1.0.0에서 제거됩니다."
+description.en = "Deprecated: use Window::setPos instead. Removed in v1.0.0."
+description.ja = "非推奨。代わりに Window::setPos を使う。v1.0.0 で削除される。"
+description.ko = "사용 중단됨. 대신 Window::setPos를 사용한다. v1.0.0에서 제거된다."
+details.en = '''
+- Renamed to `setPos()`; it behaves the same. Call `setPos()` instead.
+'''
+details.ja = '''
+- `setPos()` に名前が変わりました。動作は同じです。代わりに `setPos()` を呼んでください。
+'''
+details.ko = '''
+- `setPos()`로 이름이 바뀌었으며 동작은 같습니다. 대신 `setPos()`를 호출하세요.
+'''
+related = ["Window::setPos"]
 snippet = '''
-void tcApp::setup() { if (auto* window = getWindow()) { window->setPos(100, 100); (void)window->getPos(); } }
+void tcApp::setup() {
+    Window* window = getWindow();
+    if (window) {
+        window->setPos(100, 100);
+    }
+}
 '''
 
 ["Window::getPosition"]
-description.en = "Deprecated; use Window::getPos. Removed in v1.0.0."
-description.ja = "非推奨。Window::getPos を使用してください。v1.0.0 で削除します。"
-description.ko = "사용 중단 예정. Window::getPos를 사용하세요. v1.0.0에서 제거됩니다."
+description.en = "Deprecated: use Window::getPos instead. Removed in v1.0.0."
+description.ja = "非推奨。代わりに Window::getPos を使う。v1.0.0 で削除される。"
+description.ko = "사용 중단됨. 대신 Window::getPos를 사용한다. v1.0.0에서 제거된다."
+details.en = '''
+- Renamed to `getPos()`; it behaves the same. Call `getPos()` instead.
+'''
+details.ja = '''
+- `getPos()` に名前が変わりました。動作は同じです。代わりに `getPos()` を呼んでください。
+'''
+details.ko = '''
+- `getPos()`로 이름이 바뀌었으며 동작은 같습니다. 대신 `getPos()`를 호출하세요.
+'''
+related = ["Window::getPos"]
 snippet = '''
-void tcApp::setup() { if (auto* window = getWindow()) { window->setPos(100, 100); (void)window->getPos(); } }
+void tcApp::setup() {
+    Window* window = getWindow();
+    if (window) {
+        IVec2 position = window->getPos();
+    }
+}
 '''
 
 ["getCameraPosition"]
 category = "graphics_camera"
-description.en = "Deprecated; use getCameraPos. Removed in v1.0.0."
-description.ja = "非推奨。getCameraPos を使用してください。v1.0.0 で削除します。"
-description.ko = "사용 중단 예정. getCameraPos를 사용하세요. v1.0.0에서 제거됩니다."
+description.en = "Deprecated: use getCameraPos instead. Removed in v1.0.0."
+description.ja = "非推奨。代わりに getCameraPos を使う。v1.0.0 で削除される。"
+description.ko = "사용 중단됨. 대신 getCameraPos를 사용한다. v1.0.0에서 제거된다."
+details.en = '''
+- Renamed to `getCameraPos()`; it behaves the same. Call `getCameraPos()` instead.
+'''
+details.ja = '''
+- `getCameraPos()` に名前が変わりました。動作は同じです。代わりに `getCameraPos()` を呼んでください。
+'''
+details.ko = '''
+- `getCameraPos()`로 이름이 바뀌었으며 동작은 같습니다. 대신 `getCameraPos()`를 호출하세요.
+'''
+related = ["getCameraPos"]
 snippet = '''
-void tcApp::setup() { setCameraPos(0, 0, 10); (void)getCameraPos(); }
+void tcApp::draw() {
+    Vec3 eye = getCameraPos();
+}
 '''
 
 ["getWindowPosition"]
 category = "window_system"
-description.en = "Deprecated; use getWindowPos. Removed in v1.0.0."
-description.ja = "非推奨。getWindowPos を使用してください。v1.0.0 で削除します。"
-description.ko = "사용 중단 예정. getWindowPos를 사용하세요. v1.0.0에서 제거됩니다."
+description.en = "Deprecated: use getWindowPos instead. Removed in v1.0.0."
+description.ja = "非推奨。代わりに getWindowPos を使う。v1.0.0 で削除される。"
+description.ko = "사용 중단됨. 대신 getWindowPos를 사용한다. v1.0.0에서 제거된다."
+details.en = '''
+- Renamed to `getWindowPos()`; it behaves the same. Call `getWindowPos()` instead.
+'''
+details.ja = '''
+- `getWindowPos()` に名前が変わりました。動作は同じです。代わりに `getWindowPos()` を呼んでください。
+'''
+details.ko = '''
+- `getWindowPos()`로 이름이 바뀌었으며 동작은 같습니다. 대신 `getWindowPos()`를 호출하세요.
+'''
+related = ["getWindowPos"]
 snippet = '''
-void tcApp::setup() { setWindowPos(100, 100); (void)getWindowPos(); }
+void tcApp::setup() {
+    IVec2 position = getWindowPos();
+}
 '''
 
 ["setCameraPosition"]
 category = "graphics_lighting"
-description.en = "Deprecated; use setCameraPos. Removed in v1.0.0."
-description.ja = "非推奨。setCameraPos を使用してください。v1.0.0 で削除します。"
-description.ko = "사용 중단 예정. setCameraPos를 사용하세요. v1.0.0에서 제거됩니다."
+description.en = "Deprecated: use setCameraPos instead. Removed in v1.0.0."
+description.ja = "非推奨。代わりに setCameraPos を使う。v1.0.0 で削除される。"
+description.ko = "사용 중단됨. 대신 setCameraPos를 사용한다. v1.0.0에서 제거된다."
+details.en = '''
+- Renamed to `setCameraPos()`; it behaves the same. Call `setCameraPos()` instead.
+'''
+details.ja = '''
+- `setCameraPos()` に名前が変わりました。動作は同じです。代わりに `setCameraPos()` を呼んでください。
+'''
+details.ko = '''
+- `setCameraPos()`로 이름이 바뀌었으며 동작은 같습니다. 대신 `setCameraPos()`를 호출하세요.
+'''
+related = ["setCameraPos"]
 snippet = '''
-void tcApp::setup() { setCameraPos(0, 0, 10); (void)getCameraPos(); }
+EasyCam cam; // tcApp member
+void tcApp::draw() {
+    cam.begin();
+    setCameraPos(cam.getPos()); // lighting follows the camera
+    // draw lit shapes here
+    cam.end();
+}
 '''
 
 ["setWindowPosition"]
 category = "window_system"
-description.en = "Deprecated; use setWindowPos. Removed in v1.0.0."
-description.ja = "非推奨。setWindowPos を使用してください。v1.0.0 で削除します。"
-description.ko = "사용 중단 예정. setWindowPos를 사용하세요. v1.0.0에서 제거됩니다."
+description.en = "Deprecated: use setWindowPos instead. Removed in v1.0.0."
+description.ja = "非推奨。代わりに setWindowPos を使う。v1.0.0 で削除される。"
+description.ko = "사용 중단됨. 대신 setWindowPos를 사용한다. v1.0.0에서 제거된다."
+details.en = '''
+- Renamed to `setWindowPos()`; it behaves the same. Call `setWindowPos()` instead.
+'''
+details.ja = '''
+- `setWindowPos()` に名前が変わりました。動作は同じです。代わりに `setWindowPos()` を呼んでください。
+'''
+details.ko = '''
+- `setWindowPos()`로 이름이 바뀌었으며 동작은 같습니다. 대신 `setWindowPos()`를 호출하세요.
+'''
+related = ["setWindowPos"]
 snippet = '''
-void tcApp::setup() { setWindowPos(100, 100); (void)getWindowPos(); }
+void tcApp::setup() {
+    setWindowPos(100, 100);
+}
 '''
 
 ["VideoPlayerBase::getPosition"]
-description.en = "Deprecated; use VideoPlayerBase::getPos. Removed in v1.0.0."
-description.ja = "非推奨。VideoPlayerBase::getPos を使用してください。v1.0.0 で削除します。"
-description.ko = "사용 중단 예정. VideoPlayerBase::getPos를 사용하세요. v1.0.0에서 제거됩니다."
+description.en = "Deprecated: use VideoPlayerBase::getPos instead. Removed in v1.0.0."
+description.ja = "非推奨。代わりに VideoPlayerBase::getPos を使う。v1.0.0 で削除される。"
+description.ko = "사용 중단됨. 대신 VideoPlayerBase::getPos를 사용한다. v1.0.0에서 제거된다."
+details.en = '''
+- Renamed to `getPos()`; it behaves the same. Call `getPos()` instead. In a custom player, override `getPos()`; see `VideoPlayerBase`.
+'''
+details.ja = '''
+- `getPos()` に名前が変わりました。動作は同じです。代わりに `getPos()` を呼んでください。自作のプレイヤーでは `getPos()` をオーバーライドしてください。`VideoPlayerBase` を参照してください。
+'''
+details.ko = '''
+- `getPos()`로 이름이 바뀌었으며 동작은 같습니다. 대신 `getPos()`를 호출하세요. 직접 만든 플레이어에서는 `getPos()`를 재정의하세요. `VideoPlayerBase`를 참조하세요.
+'''
+related = ["VideoPlayerBase::getPos"]
 snippet = '''
-// tcApp member: VideoPlayer video;
-void tcApp::setup() { if (video.load("movie.mp4")) video.setPos(0.5f); }
+VideoPlayer video; // tcApp member
+void tcApp::update() {
+    float progress = video.getPos(); // 0 to 1
+}
 '''
 
 ["VideoPlayerBase::setPosition"]
-description.en = "Deprecated; use VideoPlayerBase::setPos. Removed in v1.0.0."
-description.ja = "非推奨。VideoPlayerBase::setPos を使用してください。v1.0.0 で削除します。"
-description.ko = "사용 중단 예정. VideoPlayerBase::setPos를 사용하세요. v1.0.0에서 제거됩니다."
+description.en = "Deprecated: use VideoPlayerBase::setPos instead. Removed in v1.0.0."
+description.ja = "非推奨。代わりに VideoPlayerBase::setPos を使う。v1.0.0 で削除される。"
+description.ko = "사용 중단됨. 대신 VideoPlayerBase::setPos를 사용한다. v1.0.0에서 제거된다."
+details.en = '''
+- Renamed to `setPos()`; it behaves the same. Call `setPos()` instead.
+'''
+details.ja = '''
+- `setPos()` に名前が変わりました。動作は同じです。代わりに `setPos()` を呼んでください。
+'''
+details.ko = '''
+- `setPos()`로 이름이 바뀌었으며 동작은 같습니다. 대신 `setPos()`를 호출하세요.
+'''
+related = ["VideoPlayerBase::setPos"]
 snippet = '''
-// tcApp member: VideoPlayer video;
-void tcApp::setup() { if (video.load("movie.mp4")) video.setPos(0.5f); }
+VideoPlayer video; // tcApp member
+void tcApp::setup() {
+    if (video.load("movie.mp4")) {
+        video.setPos(0.5f);
+    }
+}
 '''
 
 ["Sound::getPos"]
 category = "sound"
-description.en = "Returns playback as a fraction clamped to 0–1; returns zero for unknown or empty duration."
-description.ja = "再生位置を 0〜1 に制限した割合で返します。長さ不明または空の場合は 0 です。"
-description.ko = "재생 위치를 0–1로 제한한 비율로 반환합니다. 길이가 없거나 알 수 없으면 0입니다."
+description.en = "Returns the playback position as a fraction from 0 to 1."
+description.ja = "再生位置を 0〜1 の割合で返す。"
+description.ko = "재생 위치를 0~1 비율로 반환한다."
+details.en = '''
+- Returns `getCurrentTime() / getDuration()`, clamped to 0–1. Returns 0 when the duration is 0 or unknown, such as for a stream of unknown length.
+- For the position in seconds, use `getCurrentTime()`.
+'''
+details.ja = '''
+- `getCurrentTime() / getDuration()` を 0〜1 に収めて返します。長さが 0 または不明な場合（長さが分からないストリームなど）は 0 を返します。
+- 秒単位の位置が必要なら `getCurrentTime()` を使ってください。
+'''
+details.ko = '''
+- `getCurrentTime() / getDuration()`을 0~1 범위로 제한하여 반환합니다. 길이가 0이거나 알 수 없으면(길이를 알 수 없는 스트림 등) 0을 반환합니다.
+- 초 단위 위치가 필요하면 `getCurrentTime()`을 사용하세요.
+'''
+related = ["Sound::setPos", "Sound::getCurrentTime", "Sound::getDuration"]
 snippet = '''
-void tcApp::setup() { Sound sound; (void)sound.getPos(); }
+Sound sound; // tcApp member
+void tcApp::draw() {
+    drawRect(20, 20, 200 * sound.getPos(), 10); // progress bar
+}
 '''
 
 ["Sound::setPos"]
 category = "sound"
-description.en = "Seeks using a fraction clamped to 0–1. Requires a voice; unknown or empty duration does nothing. Use setCurrentTime for seconds."
-description.ja = "0〜1 に制限した割合でシークします。ボイスが必要で、長さ不明または空の場合は何もしません。秒単位には setCurrentTime を使用します。"
-description.ko = "0–1로 제한한 비율로 시크합니다. 보이스가 필요하며 길이가 없거나 알 수 없으면 아무 작업도 하지 않습니다. 초 단위에는 setCurrentTime을 사용하세요."
+description.en = "Seeks to a playback position given as a fraction from 0 to 1."
+description.ja = "0〜1 の割合で指定した再生位置にシークする。"
+description.ko = "0~1 비율로 지정한 재생 위치로 시크한다."
+details.en = '''
+- Clamps `fraction` to 0–1 and calls `setCurrentTime(fraction * getDuration())`. Like `setCurrentTime()`, it needs a current voice; when the duration is 0 or unknown, it does nothing.
+- To seek in seconds, use `setCurrentTime()`. See `Sound::setCurrentTime` for how a stream seeks.
+'''
+details.ja = '''
+- `fraction` を 0〜1 に収め、`setCurrentTime(fraction * getDuration())` を呼びます。`setCurrentTime()` と同じく現在のボイスが必要です。長さが 0 または不明な場合は何もしません。
+- 秒で指定するなら `setCurrentTime()` を使ってください。ストリームでのシークの動作は `Sound::setCurrentTime` を参照してください。
+'''
+details.ko = '''
+- `fraction`을 0~1 범위로 제한하고 `setCurrentTime(fraction * getDuration())`을 호출합니다. `setCurrentTime()`과 마찬가지로 현재 보이스가 필요하며, 길이가 0이거나 알 수 없으면 아무 작업도 하지 않습니다.
+- 초 단위로 지정하려면 `setCurrentTime()`을 사용하세요. 스트림의 시크 동작은 `Sound::setCurrentTime`을 참조하세요.
+'''
+related = ["Sound::getPos", "Sound::setCurrentTime", "Sound::getDuration"]
 snippet = '''
-// tcApp member: Sound sound;
-void tcApp::setup() { if (sound.load("music.ogg") && sound.play()) sound.setPos(0.5f); }
+Sound sound; // tcApp member
+void tcApp::setup() {
+    if (sound.load("music.wav") && sound.play()) {
+        sound.setPos(0.5f);
+    }
+}
 '''
 
 ["getDefaultContext"]
 category = "utilities"
-description.en = "Deprecated; use internal::getDefaultContext. Removed in v1.0.0."
-description.ja = "非推奨。internal::getDefaultContext を使用してください。v1.0.0 で削除します。"
-description.ko = "사용 중단 예정. internal::getDefaultContext를 사용하세요. v1.0.0에서 제거됩니다."
+description.en = "Deprecated: use the free drawing functions instead. Removed in v1.0.0."
+description.ja = "非推奨。代わりに描画用の関数を直接使う。v1.0.0 で削除される。"
+description.ko = "사용 중단됨. 대신 그리기 함수를 직접 사용한다. v1.0.0에서 제거된다."
+details.en = '''
+- The render context is internal. Draw with the free functions such as `setColor()` and `drawRect()`. Code that really needs the context can call `internal::getDefaultContext()`.
+'''
+details.ja = '''
+- 描画コンテキストは内部用です。`setColor()` や `drawRect()` などの関数で描画してください。どうしてもコンテキストが必要なコードは `internal::getDefaultContext()` を呼べます。
+'''
+details.ko = '''
+- 렌더 컨텍스트는 내부용입니다. `setColor()`, `drawRect()` 같은 함수로 그리세요. 컨텍스트가 꼭 필요한 코드는 `internal::getDefaultContext()`를 호출할 수 있습니다.
+'''
+related = ["setColor", "drawRect"]
 snippet = '''
-void tcApp::draw() { (void)internal::getDefaultContext(); }
+void tcApp::draw() {
+    setColor(1.0f, 0.5f, 0.0f);
+    drawRect(20, 20, 100, 60);
+}
 '''
 
 ["VideoPlayerBase::setPositionImpl"]
-description.en = "Temporary legacy seek hook for tcxHap; override setPosImpl in migrated players. Removed in v1.0.0."
-description.ja = "tcxHap 用の一時的な旧シークフック。移行後のプレーヤーは setPosImpl をオーバーライドします。v1.0.0 で削除します。"
-description.ko = "tcxHap용 임시 이전 시크 훅입니다. 이전을 마친 플레이어는 setPosImpl을 재정의합니다. v1.0.0에서 제거됩니다."
+description.en = "Deprecated seek hook: override setPosImpl instead. Removed in v1.0.0."
+description.ja = "非推奨のシーク用フック。代わりに setPosImpl をオーバーライドする。v1.0.0 で削除される。"
+description.ko = "사용 중단된 시크 훅. 대신 setPosImpl를 재정의한다. v1.0.0에서 제거된다."
+details.en = '''
+- Until v1.0.0, the default `setPosImpl()` calls this hook, so players that still override it keep seeking. In a custom player, override `setPosImpl()`.
+'''
+details.ja = '''
+- v1.0.0 までは既定の `setPosImpl()` がこのフックを呼ぶので、これをオーバーライドしたままのプレイヤーもシークできます。自作のプレイヤーでは `setPosImpl()` をオーバーライドしてください。
+'''
+details.ko = '''
+- v1.0.0 전까지는 기본 `setPosImpl()`가 이 훅을 호출하므로, 아직 이 훅을 재정의하는 플레이어도 시크할 수 있습니다. 직접 만든 플레이어에서는 `setPosImpl()`를 재정의하세요.
+'''
+related = ["VideoPlayerBase::setPosImpl", "VideoPlayerBase"]
 snippet = '''
-class tcApp : public App { class Player : public VideoPlayer {
-    void setPosImpl(float fraction) override { VideoPlayer::setPosImpl(fraction); }
-}; };
+class MyPlayer : public VideoPlayerBase {
+protected:
+    void setPosImpl(float pct) override {
+        // seek the backend to pct (0 to 1)
+    }
+    // ... and the other pure virtual functions
+};
 '''
