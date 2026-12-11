@@ -50012,18 +50012,81 @@ details.en = '''
 - `EasyCam::begin()` saves the target's flag and enables depth with the current blend mode; `end()` restores that saved flag, including after an explicit disable inside the scope.
 - Outside camera scopes the flag persists across frames until changed. Fbo entry and return inherit it; each target keeps its own flag and camera stack.
 - Use this before overlays that should ignore scene depth. See `enableDepthTest` for depth comparison behavior.
+- Lit drawing ignores this setting and always tests and writes depth. While a material is selected with `setMaterial()`, a mesh with normals, including `drawBox()` and `drawSphere()`, is drawn with lighting. Only unlit drawing, with no material selected, follows this setting. To draw unlit shapes over a lit scene, draw the lit scene first, then call `clearMaterial()` and `disableDepthTest()`:
+```cpp
+EasyCam cam; // tcApp members
+Light light;
+Material material;
+
+void tcApp::setup() {
+    addLight(light);
+}
+
+void tcApp::draw() {
+    cam.begin();
+    setMaterial(material);
+    drawSphere(100);  // lit: always depth-tested
+    clearMaterial();
+    disableDepthTest();
+    setColor(colors::red);
+    drawBox(20);      // unlit: drawn over the sphere
+    cam.end();
+}
+```
 '''
 details.ja = '''
 - `EasyCam` 内も含め、現在のブレンドモードの深度テストと書き込みを即座に無効にします。その後のスタイルリセットや子 Node の描画でも無効のままです。
 - `EasyCam::begin()` は描画先のフラグを保存し、現在のブレンドモードで深度を有効にします。範囲内で明示的に無効にしても、`end()` は保存したフラグを復元します。
 - カメラの範囲外では変更するまでフレームをまたいで維持されます。Fbo への移行と復帰時には引き継ぎ、各描画先は独自のフラグとカメラスタックを持ちます。
 - シーンの深度を無視する重ね描きの前に使ってください。深度比較の動作は `enableDepthTest` を参照してください。
+- 光を使う描画はこの設定に従わず、常に深度の判定と書き込みを行います。`setMaterial()` でマテリアルを選んでいる間は、`drawBox()` や `drawSphere()` も含め、法線を持つメッシュは光を使って描かれます。この設定に従うのは、マテリアルを選んでいない光なしの描画だけです。光を使うシーンの上に光なしの形を描くには、先に光を使うシーンを描き、`clearMaterial()` と `disableDepthTest()` を呼んでから描いてください。
+```cpp
+EasyCam cam; // tcApp members
+Light light;
+Material material;
+
+void tcApp::setup() {
+    addLight(light);
+}
+
+void tcApp::draw() {
+    cam.begin();
+    setMaterial(material);
+    drawSphere(100);  // lit: always depth-tested
+    clearMaterial();
+    disableDepthTest();
+    setColor(colors::red);
+    drawBox(20);      // unlit: drawn over the sphere
+    cam.end();
+}
+```
 '''
 details.ko = '''
 - `EasyCam` 안에서도 현재 블렌드 모드의 깊이 테스트와 쓰기를 즉시 끕니다. 이후 스타일 초기화와 자식 Node 그리기도 꺼진 상태를 유지합니다.
 - `EasyCam::begin()`은 타깃의 플래그를 저장하고 현재 블렌드 모드로 깊이를 활성화합니다. 범위 안에서 명시적으로 꺼도 `end()`는 저장한 플래그를 복원합니다.
 - 카메라 범위 밖에서는 변경할 때까지 프레임을 넘어 유지됩니다. Fbo 진입과 복귀 시 이어받으며 각 타깃은 자체 플래그와 카메라 스택을 가집니다.
 - 씬 깊이를 무시하는 오버레이 전에 사용하세요. 깊이 비교 동작은 `enableDepthTest`를 참고하세요.
+- 조명을 사용하는 그리기는 이 설정을 따르지 않고 항상 깊이를 판정하고 기록합니다. `setMaterial()`로 재질을 선택한 동안에는 `drawBox()`와 `drawSphere()`를 포함해 법선이 있는 메시가 조명을 사용해 그려집니다. 이 설정을 따르는 것은 재질을 선택하지 않은 조명 없는 그리기뿐입니다. 조명을 사용하는 씬 위에 조명 없는 도형을 그리려면 조명을 사용하는 씬을 먼저 그리고 `clearMaterial()`과 `disableDepthTest()`를 호출한 뒤 그리세요.
+```cpp
+EasyCam cam; // tcApp members
+Light light;
+Material material;
+
+void tcApp::setup() {
+    addLight(light);
+}
+
+void tcApp::draw() {
+    cam.begin();
+    setMaterial(material);
+    drawSphere(100);  // lit: always depth-tested
+    clearMaterial();
+    disableDepthTest();
+    setColor(colors::red);
+    drawBox(20);      // unlit: drawn over the sphere
+    cam.end();
+}
+```
 '''
 related = ["enableDepthTest", "isDepthTestEnabled", "setBlendMode"]
 snippet = '''
@@ -50977,6 +51040,17 @@ details.en = '''
 - `EasyCam::begin()` saves the target's depth flag and enables it through this same path, keeping the current blend mode. `end()` restores the saved flag and pipeline. Explicit `disableDepthTest()` inside the camera takes effect immediately.
 - Outside camera scopes the flag persists across frames until changed. Fbo entry and return inherit the flag; each active target has its own flag and camera stack. Fbos have a depth buffer.
 - Use `disableDepthTest()` for overlays that should ignore scene depth. Perspective screen setup separately selects its depth-tested 3D pipeline. It stays selected through `popStyle()`, `resetStyle()` and the style reset before each Node's `draw()`, so 3D shapes on the default screen hide each other by depth without this call; an explicit `setBlendMode()`, `enableDepthTest()` or `disableDepthTest()` replaces it with a blend pipeline that follows the flag.
+- Lit drawing does not follow this flag. While a material is selected, a mesh with normals, including `drawBox()` and `drawSphere()`, always tests and writes depth. After `clearMaterial()`, drawing follows the flag again; see `disableDepthTest` for drawing unlit shapes over a lit scene.
+```cpp
+void tcApp::draw() {
+    cam.begin();
+    setMaterial(material);
+    drawSphere(100);  // lit: depth-tested even after disableDepthTest()
+    clearMaterial();
+    drawBox(20);      // unlit: follows the depth flag
+    cam.end();
+}
+```
 '''
 details.ja = '''
 - 通常のブレンドモードでの描画では深度テストは最初は無効です。有効時は保存された深度と同じか手前のピクセルが描かれます（LESS_EQUAL）。
@@ -50986,6 +51060,17 @@ details.ja = '''
 - `EasyCam::begin()` は描画先の深度フラグを保存し、この関数と同じ経路で有効にします。現在のブレンドモードを維持し、`end()` で保存したフラグとパイプラインを復元します。カメラ内の明示的な `disableDepthTest()` も即座に反映されます。
 - カメラの範囲外では変更するまでフレームをまたいで維持されます。Fbo への移行と復帰時にはフラグを引き継ぎます。各描画先は独自のフラグとカメラスタックを持ち、Fbo には深度バッファがあります。
 - シーンの深度を無視する重ね描きには `disableDepthTest()` を使ってください。透視投影の画面設定は別途、深度テスト付きの3Dパイプラインを選択します。このパイプラインは `popStyle()`、`resetStyle()`、各 Node の `draw()` の前のスタイルリセットを通しても選択されたままなので、既定の画面では、この関数を呼ばなくても 3D の図形は深度に従って互いを隠します。`setBlendMode()`、`enableDepthTest()`、`disableDepthTest()` を明示的に呼ぶと、フラグに従うブレンド用パイプラインに切り替わります。
+- 光を使う描画はこのフラグに従いません。マテリアルを選んでいる間は、`drawBox()` や `drawSphere()` も含め、法線を持つメッシュは常に深度の判定と書き込みを行います。`clearMaterial()` の後の描画は再びフラグに従います。光を使うシーンの上に光なしの形を描く方法は `disableDepthTest` を参照してください。
+```cpp
+void tcApp::draw() {
+    cam.begin();
+    setMaterial(material);
+    drawSphere(100);  // lit: depth-tested even after disableDepthTest()
+    clearMaterial();
+    drawBox(20);      // unlit: follows the depth flag
+    cam.end();
+}
+```
 '''
 details.ko = '''
 - 일반 블렌드 모드 그리기는 깊이 테스트가 꺼진 상태로 시작합니다. 켜면 저장된 깊이와 같거나 더 가까운 픽셀이 통과합니다(LESS_EQUAL).
@@ -50995,6 +51080,17 @@ details.ko = '''
 - `EasyCam::begin()`은 타깃의 깊이 플래그를 저장하고 이 함수와 같은 경로로 활성화하며 현재 블렌드 모드를 유지합니다. `end()`는 저장한 플래그와 파이프라인을 복원합니다. 카메라 안에서 명시적으로 호출한 `disableDepthTest()`도 즉시 적용됩니다.
 - 카메라 범위 밖에서는 변경할 때까지 프레임을 넘어 유지됩니다. Fbo 진입과 복귀 시 플래그를 이어받으며 각 타깃은 자체 플래그와 카메라 스택을 가집니다. Fbo에는 깊이 버퍼가 있습니다.
 - 씬 깊이를 무시할 오버레이에는 `disableDepthTest()`를 사용하세요. 원근 화면 설정은 별도로 깊이 테스트를 사용하는 3D 파이프라인을 선택합니다. 이 파이프라인은 `popStyle()`, `resetStyle()`, 각 Node의 `draw()` 전 스타일 초기화를 거쳐도 선택된 상태로 유지되므로, 기본 화면에서는 이 함수를 호출하지 않아도 3D 도형이 깊이에 따라 서로를 가립니다. `setBlendMode()`, `enableDepthTest()`, `disableDepthTest()`를 명시적으로 호출하면 플래그를 따르는 블렌드 파이프라인으로 바뀝니다.
+- 조명을 사용하는 그리기는 이 플래그를 따르지 않습니다. 재질을 선택한 동안에는 `drawBox()`와 `drawSphere()`를 포함해 법선이 있는 메시가 항상 깊이를 판정하고 기록합니다. `clearMaterial()` 이후의 그리기는 다시 플래그를 따릅니다. 조명을 사용하는 씬 위에 조명 없는 도형을 그리는 방법은 `disableDepthTest`를 참조하세요.
+```cpp
+void tcApp::draw() {
+    cam.begin();
+    setMaterial(material);
+    drawSphere(100);  // lit: depth-tested even after disableDepthTest()
+    clearMaterial();
+    drawBox(20);      // unlit: follows the depth flag
+    cam.end();
+}
+```
 '''
 related = ["disableDepthTest", "isDepthTestEnabled", "setBlendMode"]
 snippet = '''
@@ -59568,16 +59664,52 @@ details.en = '''
 - Accepts a `Material&` and selects it in the current window. Ordinary `Mesh::draw()` uses GPU PBR when the mesh has a normal for every vertex; point meshes use their separate drawing path.
 - Selection stores the object's address without copying or owning it. Keep it at a stable address while selected; subsequent draws read its current values. Destroying it clears matching selections in all window contexts.
 - The selection persists until another material is selected or `clearMaterial()` is called; clearing does not restore an earlier selection.
+- Lit drawing is opaque and always tests and writes depth; `enableDepthTest()`, `disableDepthTest()` and the blend mode do not apply to it. Call `clearMaterial()` before drawing that should follow them.
+```cpp
+void tcApp::draw() {
+    cam.begin();
+    setMaterial(material);
+    drawSphere(100);  // opaque, always depth-tested
+    clearMaterial();
+    disableDepthTest();
+    drawBox(20);      // follows the depth flag and blend mode again
+    cam.end();
+}
+```
 '''
 details.ja = '''
 - `Material&` を受け取り、現在のウィンドウで選択します。通常の `Mesh::draw()` は、すべての頂点に法線がある場合に GPU で PBR 描画します。点のメッシュは専用の描画処理を使います。
 - オブジェクトをコピー・所有せず、そのアドレスを保存します。選択中はアドレスが変わらない場所に保持してください。以降の描画では現在の値を読み取り、破棄するとすべてのウィンドウの該当する選択を解除します。
 - 別のマテリアルを選択するか `clearMaterial()` を呼ぶまで選択を保持します。解除しても以前の選択には戻りません。
+- 光を使う描画は不透明で、常に深度の判定と書き込みを行います。`enableDepthTest()`、`disableDepthTest()`、ブレンドモードは適用されません。これらに従わせたい描画の前に `clearMaterial()` を呼んでください。
+```cpp
+void tcApp::draw() {
+    cam.begin();
+    setMaterial(material);
+    drawSphere(100);  // opaque, always depth-tested
+    clearMaterial();
+    disableDepthTest();
+    drawBox(20);      // follows the depth flag and blend mode again
+    cam.end();
+}
+```
 '''
 details.ko = '''
 - `Material&`를 받아 현재 창에서 선택합니다. 일반적인 `Mesh::draw()`는 모든 정점에 법선이 있으면 GPU PBR로 그립니다. 점 메시는 별도의 그리기 경로를 사용합니다.
 - 객체를 복사하거나 소유하지 않고 주소를 저장합니다. 선택된 동안 주소가 바뀌지 않는 곳에 보관하세요. 이후 그리기는 현재 값을 읽으며, 객체를 파괴하면 모든 창의 해당 선택을 해제합니다.
 - 다른 재질을 선택하거나 `clearMaterial()`을 호출할 때까지 선택을 유지합니다. 해제해도 이전 선택은 복원하지 않습니다.
+- 조명을 사용하는 그리기는 불투명하며 항상 깊이를 판정하고 기록합니다. `enableDepthTest()`, `disableDepthTest()`, 블렌드 모드는 적용되지 않습니다. 이들을 따라야 하는 그리기 전에 `clearMaterial()`을 호출하세요.
+```cpp
+void tcApp::draw() {
+    cam.begin();
+    setMaterial(material);
+    drawSphere(100);  // opaque, always depth-tested
+    clearMaterial();
+    disableDepthTest();
+    drawBox(20);      // follows the depth flag and blend mode again
+    cam.end();
+}
+```
 '''
 related = ["Material", "addLight", "setEnvironment", "clearMaterial", "Mesh"]
 snippet = '''
