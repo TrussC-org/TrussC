@@ -556,7 +556,9 @@ void ordering() {
     setupScreenOrtho(); setBlendMode(BlendMode::Disabled);
     setColor(1, 0, 0); drawRect(0, 0, 8, 4);
     internal::currentTarget().viewport = {2, 0, 4, 4, true};
-    pushScissor(0, 0, 4, 4);
+    // Scissor coordinates start at the viewport origin: clip x=[2,4),
+    // narrower than the viewport x=[2,6), so both restorations are tested.
+    pushScissor(0, 0, 2, 4);
     const auto selection = internal::currentTarget().selectedPipeline;
     clearStencil(213);
     check("selected pipeline preserved", internal::currentTarget().selectedPipeline == selection);
@@ -569,7 +571,11 @@ void ordering() {
         for (int x = 0; x < 8; ++x) {
             const auto* p = color.getData() + (y * 8 + x) * 4;
             const bool green = x >= 2 && x < 4;
-            exact &= p[0] == (green ? 0 : 255) && p[1] == (green ? 255 : 0) && p[2] == 0 && p[3] == 255;
+            const bool matches = p[0] == (green ? 0 : 255) && p[1] == (green ? 255 : 0) && p[2] == 0 && p[3] == 255;
+            if (exact && !matches)
+                std::printf("PIXEL stencil ordering (%d,%d) actual=%u,%u,%u,%u expected=%d,%d,0,255\n",
+                    x, y, unsigned(p[0]), unsigned(p[1]), unsigned(p[2]), unsigned(p[3]), green ? 0 : 255, green ? 255 : 0);
+            exact &= matches;
         }
     check("clear preserves pending color and restores viewport, scissor and pipeline", exact);
 }
