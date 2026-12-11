@@ -438,6 +438,50 @@ inline float clampf(float v, float lo, float hi) {
     return v < lo ? lo : (v > hi ? hi : v);
 }
 
+// Keep the original arithmetic for opaque RGBA, including F32 HDR values.
+// Other channel counts never enter the alpha-weighted path.
+bool needsAlphaWeights(const Pixels& pixels) {
+    if (pixels.getChannels() != 4) return false;
+    const size_t count = size_t(pixels.getWidth()) * pixels.getHeight();
+    if (pixels.isFloat()) {
+        const auto* data = static_cast<const float*>(pixels.getDataVoid());
+        for (size_t i = 0; i < count; ++i) if (data[i * 4 + 3] != 1.0f) return true;
+    } else {
+        const auto* data = pixels.getData();
+        for (size_t i = 0; i < count; ++i) if (data[i * 4 + 3] != 255) return true;
+    }
+    return false;
+}
+
+float premultipliedChannel(const Pixels& pixels, size_t base, int c) {
+    if (pixels.isFloat()) {
+        const auto* data = static_cast<const float*>(pixels.getDataVoid());
+        return c == 3 ? data[base + 3] : data[base + c] * data[base + 3];
+    }
+    const auto* data = pixels.getData();
+    const float alpha = data[base + 3] / 255.0f;
+    return c == 3 ? alpha : sRGBToLinear(data[base + c]) * alpha;
+}
+
+void storeStraightRGBA(Pixels& pixels, size_t base, const float* rgba) {
+    const float alpha = clampf(rgba[3], 0.0f, 1.0f);
+    if (pixels.isFloat()) {
+        auto* data = static_cast<float*>(pixels.getDataVoid()) + base;
+        for (int c = 0; c < 3; ++c)
+            data[c] = alpha > 0.0f ? rgba[c] / alpha : 0.0f;
+        data[3] = alpha;
+        return;
+    }
+    for (int c = 0; c < 4; ++c) {
+        // U8 bicubic lobes can overshoot. Clamp in premultiplied space before
+        // division. F32 above preserves HDR and negative RGB values.
+        const float value = c == 3 ? alpha :
+            (alpha > 0.0f ? clampf(rgba[c], 0.0f, alpha) / alpha : 0.0f);
+        pixels.getData()[base + c] = c == 3 ?
+            static_cast<unsigned char>(std::lround(value * 255.0f)) : linearToSRGBByte(value);
+    }
+}
+
 } // anonymous namespace
 
 void Pixels::halve() {
@@ -459,6 +503,7 @@ void Pixels::halveInto(Pixels& dst) const {
     const int   ch    = channels_;
     const int   sw    = width_;
     const int   sh    = height_;
+    const bool alphaWeighted = needsAlphaWeights(*this);
 
     auto srcF = static_cast<const float*>(data_);
     auto srcU = static_cast<const unsigned char*>(data_);
@@ -471,6 +516,18 @@ void Pixels::halveInto(Pixels& dst) const {
         for (int x = 0; x < newW; x++) {
             int sx0 = std::min(2 * x,     sw - 1);
             int sx1 = std::min(2 * x + 1, sw - 1);
+            if (alphaWeighted) {
+                float rgba[4];
+                for (int c = 0; c < 4; ++c) {
+                    auto fetch = [&](int sx, int sy) {
+                        return premultipliedChannel(*this, internal::pixelOffset(sx, sy, sw, 4), c);
+                    };
+                    rgba[c] = (fetch(sx0, sy0) + fetch(sx1, sy0) +
+                               fetch(sx0, sy1) + fetch(sx1, sy1)) * 0.25f;
+                }
+                storeStraightRGBA(dst, internal::pixelOffset(x, y, newW, 4), rgba);
+                continue;
+            }
             for (int c = 0; c < ch; c++) {
                 const size_t i00 = internal::pixelOffset(sx0, sy0, sw, ch) + c;
                 const size_t i01 = internal::pixelOffset(sx1, sy0, sw, ch) + c;
@@ -596,7 +653,7 @@ void Pixels::mirror(bool horizontal, bool vertical) {
 // upscaling. For U8 buffers, RGB channels run through the gamma 2.2
 // curve so the average lives in linear light; alpha and non-RGB buffers
 // stay linear.
-static void resample1D_X(const Pixels& src, Pixels& dst) {
+static void resample1D_X(const Pixels& src, Pixels& dst, bool alphaWeighted) {
     const int sw = src.getWidth();
     const int sh = src.getHeight();
     const int dw = dst.getWidth();
@@ -611,6 +668,7 @@ static void resample1D_X(const Pixels& src, Pixels& dst) {
     unsigned char* dstU = dst.isFloat() ? nullptr : static_cast<unsigned char*>(dst.getDataVoid());
 
     auto fetchLinear = [&](int y, int x, int c, bool isLinearCh) -> float {
+        if (alphaWeighted) return premultipliedChannel(src, ((size_t)y * sw + x) * ch, c);
         if (isF32) return srcF[((size_t)y * sw + x) * ch + c];
         unsigned char v = srcU[((size_t)y * sw + x) * ch + c];
         return isLinearCh ? v / 255.0f : sRGBToLinear(v);
@@ -775,12 +833,24 @@ void Pixels::resize(int newW, int newH) {
     Pixels intermediate;
     intermediate.allocate(newW, height_, channels_, PixelFormat::F32);
     if (!intermediate.isAllocated()) return;
-    resample1D_X(*this, intermediate);
+    const bool alphaWeighted = needsAlphaWeights(*this);
+    resample1D_X(*this, intermediate, alphaWeighted);
 
     Pixels final;
     final.allocate(newW, newH, channels_, format_);
     if (!final.isAllocated()) return;
-    resample1D_Y(intermediate, final);
+    if (alphaWeighted) {
+        // The intermediate stays premultiplied and linear through both axes.
+        Pixels linear;
+        linear.allocate(newW, newH, 4, PixelFormat::F32);
+        if (!linear.isAllocated()) return;
+        resample1D_Y(intermediate, linear);
+        const auto* data = static_cast<const float*>(linear.getDataVoid());
+        for (size_t base = 0; base < size_t(newW) * newH * 4; base += 4)
+            storeStraightRGBA(final, base, data + base);
+    } else {
+        resample1D_Y(intermediate, final);
+    }
 
     *this = std::move(final);
 }

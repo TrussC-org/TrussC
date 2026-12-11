@@ -239,8 +239,8 @@ public:
 
     // Flip the image. `horizontal=true` mirrors left↔right, `vertical=true`
     // mirrors top↔bottom. Both true is a 180° rotation. Size is unchanged,
-    // but the GPU texture is still pushed so the change is visible after
-    // the next draw (no need to call update() separately).
+    // and the rebuilt GPU texture receives the pixels immediately for both
+    // Dynamic and Immutable images (no need to call update() separately).
     void mirror(bool horizontal, bool vertical) {
         async_.cancel();
         if (!pixels_.isAllocated() || (!horizontal && !vertical)) return;
@@ -289,16 +289,13 @@ private:
     // mirror; works whether the Image was originally Immutable (load) or
     // Dynamic (allocate).
     //
-    // Immutable: `Texture::allocate(pixels, Immutable, ...)` uploads the
-    //   pixel data as part of allocation, so the texture is in sync with
-    //   pixels_ immediately and we can drop the dirty flag.
-    // Dynamic:  `Texture::allocate(pixels, Dynamic, ...)` only creates an
-    //   empty image; the actual pixel upload still has to go through a
-    //   later loadData() call inside a render pass. Keep dirty_=true so
-    //   the next update() pushes pixels_ over.
+    // Immutable allocation includes the pixels. Dynamic allocation creates a
+    // new sg_image, then loadData() uploads immediately (also outside a pass).
+    // Both paths finish synchronized; a subsequent update() has no work.
     void rebuildTexture_() {
         texture_.allocate(pixels_, usage_, mipmaps_);
-        dirty_ = (usage_ != TextureUsage::Immutable);
+        if (usage_ != TextureUsage::Immutable) texture_.loadData(pixels_);
+        dirty_ = false;
     }
 
     Pixels pixels_;
