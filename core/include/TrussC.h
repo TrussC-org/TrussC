@@ -795,6 +795,8 @@ inline void restoreBlendPipeline() {
 // entry/return inherits it. EasyCam::begin() saves this flag and enables it,
 // keeping the current blend mode; end() restores the saved flag and pipeline.
 // Explicit disableDepthTest() also takes effect inside a camera scope.
+// Lit mesh draws (a Material selected, mesh with normals) use the PBR pipeline,
+// which always tests and writes depth; these flags do not affect them.
 // Screen setup still selects the always-depth-tested 3D pipeline separately.
 // popStyle() / resetStyle() (and so the reset before each Node's draw()) keep
 // that selection when they restore the blend mode it already has; an explicit
