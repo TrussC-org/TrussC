@@ -9,57 +9,48 @@
 
 #include "tcApp.h"
 
-void tcApp::setup() {
-    setWindowTitle("Rounded Rect Example");
-    // Default tolerance (0.1 px) keeps corners visually crisp at this size;
-    // bump down to 0.05 if you want extra-smooth high-DPI output.
-    // setCurveTolerance(0.05f);
-}
+static const Color kText(0.9f), kDim(0.55f);
+static const Color kCoral(0.95f, 0.42f, 0.40f), kGreen(0.45f, 0.85f, 0.60f);
+static const Color kBlue(0.35f, 0.60f, 0.95f), kViolet(0.66f, 0.52f, 0.95f);
 
 void tcApp::draw() {
-    clear(0.15f, 0.15f, 0.2f);
+    clear(0.07f, 0.08f, 0.10f);
 
-    float w = 180, h = 180, r = 36;
-    float y = 120;
+    // --- Four kinds of rectangle, same size and corner radius ---
+    const float size = 180, radius = 36;
+    const float y = 110;
 
-    // 1. Normal
-    setColor(1.0f);
-    drawBitmapString("drawRect", 60, y - 20);
-    setColor(0.9f, 0.3f, 0.3f);
-    drawRect(60, y, w, h);
+    setColor(kCoral);
+    drawRect(60, y, size, size);
 
-    // 2. Rounded (circular arc)
-    setColor(1.0f);
-    drawBitmapString("drawRectRounded", 280, y - 20);
-    setColor(0.3f, 0.9f, 0.3f);
-    drawRectRounded(280, y, w, h, r);
+    setColor(kGreen);
+    drawRectRounded(280, y, size, size, radius);       // corners are circle arcs
 
-    // 3. Squircle (iOS-style)
-    setColor(1.0f);
-    drawBitmapString("drawRectSquircle", 500, y - 20);
-    setColor(0.3f, 0.5f, 0.9f);
-    drawRectSquircle(500, y, w, h, r);
+    setColor(kBlue);
+    drawRectSquircle(500, y, size, size, radius);      // corners ease in smoothly (iOS style)
 
-    // 4. Superellipse (Apple-icon-like, default n=5)
-    setColor(1.0f);
-    drawBitmapString("drawSuperellipse", 720, y - 20);
-    setColor(0.9f, 0.7f, 0.2f);
-    drawSuperellipse(720, y, w, h);
+    setColor(kViolet);
+    drawSuperellipse(720, y, size, size);              // the whole outline is one curve
 
-    // Exponent morph: n from concave star to near-rect
-    float ns[] = {0.7f, 1.0f, 2.0f, 2.5f, 4.0f, 5.0f, 10.0f};
-    float sw = 100, sy = 420;
-    setColor(1.0f);
-    drawBitmapString("drawSuperellipse(x, y, w, h, n) with varying n", 60, sy - 20);
-    for (int i = 0; i < 7; i++) {
-        float sx = 60 + i * (sw + 25);
-        setColor(0.9f, 0.7f, 0.2f);
-        drawSuperellipse(sx, sy, sw, sw, ns[i]);
-        setColor(1.0f);
-        drawBitmapString("n=" + toString(ns[i], 1), sx + 30, sy + sw + 24);
+    setColor(kText);
+    drawBitmapString("drawRect", 60, y - 22);
+    drawBitmapString("drawRectRounded", 280, y - 22);
+    drawBitmapString("drawRectSquircle", 500, y - 22);
+    drawBitmapString("drawSuperellipse", 720, y - 22);
+
+    // --- Superellipse exponent n: from a star, through a circle (n = 2), to nearly a square ---
+    const float ns[] = { 0.7f, 1.0f, 2.0f, 4.0f, 10.0f };
+    const float small = 120, step = 180;
+    const float y2 = 400;
+
+    for (int i = 0; i < 5; i++) {
+        float x = 60 + i * step;
+        setColor(kViolet);
+        drawSuperellipse(x, y2, small, small, ns[i]);
+        setColor(kDim);
+        drawBitmapString("n = " + toString(ns[i], 1), x, y2 + small + 12);
     }
-}
 
-void tcApp::keyPressed(int key) {
-    if (key == KEY_ESCAPE) sapp_request_quit();
+    setColor(kText);
+    drawBitmapString("drawSuperellipse(x, y, w, h, n)", 60, y2 - 22);
 }

@@ -6,169 +6,96 @@
 
 #include "tcApp.h"
 
+// Layout: caps in rows, joins in columns, closed stars in a fourth column
+static constexpr float kColX[4] = { 250, 430, 610, 790 };
+static constexpr float kRowY[3] = { 130, 250, 370 };
+static constexpr float kWaveY = 505;
+static constexpr float kWidth = 16;
+
+static const char* kCapNames[3]  = { "BUTT", "ROUND", "SQUARE" };
+static const char* kJoinNames[3] = { "MITER", "ROUND", "BEVEL" };
+static const Color kRowColors[3] = {
+    Color(0.95f, 0.42f, 0.40f), Color(0.45f, 0.85f, 0.60f), Color(0.35f, 0.60f, 0.95f),
+};
+static const Color kYellow(0.98f, 0.80f, 0.38f);
+
 void tcApp::setup() {
-    setWindowTitle("strokeMeshExample");
-
-    // Display all combinations in 3x4 grid
-    // Row: Cap (BUTT, ROUND, SQUARE)
-    // Column: Join (MITER, ROUND, BEVEL, CLOSED)
-
-    float gridLeft = 80;
-    float gridTop = 50;
-    float colWidth = 170;
-    float rowHeight = 130;
-    float headerHeight = 25;
-    float labelWidth = 70;
-
+    // Open path: a zigzag for every cap / join combination
     for (int cap = 0; cap < 3; cap++) {
         for (int join = 0; join < 3; join++) {
+            float cx = kColX[join], cy = kRowY[cap];
+
             StrokeMesh stroke;
-
-            // Create polyline (to show corners)
-            float cx = gridLeft + labelWidth + join * colWidth + colWidth / 2;
-            float cy = gridTop + headerHeight + cap * rowHeight + rowHeight / 2;
-
             stroke.addVertex(cx - 60, cy);
-            stroke.addVertex(cx - 15, cy - 40);
-            stroke.addVertex(cx + 15, cy + 40);
+            stroke.addVertex(cx - 15, cy - 35);
+            stroke.addVertex(cx + 15, cy + 35);
             stroke.addVertex(cx + 60, cy);
-
-            stroke.setWidth(strokeWidth);
+            stroke.setWidth(kWidth);
             stroke.setCapType((StrokeMesh::CapType)cap);
             stroke.setJoinType((StrokeMesh::JoinType)join);
-
-            // Color variation (change hue with HSB)
-            float hue = (cap * 3 + join) * 0.07f;
-            stroke.setColor(Color::fromHSB(hue, 0.78f, 1.0f));
-
+            stroke.setColor(kRowColors[cap]);
             stroke.update();
-            strokes.push_back(stroke);
+            zigzags.push_back(stroke);
         }
     }
 
-    // Add closed shape (star)
-    float starX = gridLeft + labelWidth + 3 * colWidth + colWidth / 2;
-    for (int cap = 0; cap < 3; cap++) {
-        StrokeMesh stroke;
-
+    // Closed path: a star has no ends, so only the join type matters
+    for (int join = 0; join < 3; join++) {
         Path star;
-        float cy = gridTop + headerHeight + cap * rowHeight + rowHeight / 2;
-        float outerR = 45, innerR = 20;
-        int points = 5;
-        for (int i = 0; i < points * 2; i++) {
-            float angle = i * HALF_TAU / points - QUARTER_TAU;
-            float r = (i % 2 == 0) ? outerR : innerR;
-            star.addVertex(starX + cos(angle) * r, cy + sin(angle) * r);
+        for (int i = 0; i < 10; i++) {
+            float angle = i * TAU / 10 - TAU / 4;
+            float r = (i % 2 == 0) ? 40 : 18;
+            star.addVertex(kColX[3] + cos(angle) * r, kRowY[join] + sin(angle) * r);
         }
         star.close();
 
+        StrokeMesh stroke;
         stroke.setShape(star);
-        stroke.setWidth(strokeWidth);
-        stroke.setJoinType((StrokeMesh::JoinType)cap);
-        stroke.setColor(Color::fromHSB(0.55f + cap * 0.05f, 0.78f, 1.0f));
+        stroke.setWidth(kWidth);
+        stroke.setJoinType((StrokeMesh::JoinType)join);
+        stroke.setColor(kYellow);
         stroke.update();
-
-        closedStrokes.push_back(stroke);
+        stars.push_back(stroke);
     }
 
-    // Variable width stroke demo (hand-drawn style wave)
-    int numPoints = 50;
-    float startX = 100, endX = 860;
-    float centerY = 530;
-    float amplitude = 30;
-
-    for (int i = 0; i < numPoints; i++) {
-        float t = (float)i / (numPoints - 1);
-        float x = startX + t * (endX - startX);
-        float y = centerY + sin(t * TAU) * amplitude;
-
-        // Width: thin at start, gradually thicker until 2/3, then thinner
-        float width;
-        if (t < 0.67f) {
-            width = 3.0f + t * 40.0f;  // 3 -> ~30
-        } else {
-            float t2 = (t - 0.67f) / 0.33f;
-            width = 30.0f - t2 * 22.0f;  // 30 -> 8
-        }
-        variableStroke.addVertexWithWidth(x, y, width);
+    // Variable width: every vertex carries its own width
+    const int points = 60;
+    for (int i = 0; i < points; i++) {
+        float t = float(i) / (points - 1);
+        float x = kColX[0] - 60 + t * (kColX[3] + 40 - (kColX[0] - 60));
+        float y = kWaveY + sin(t * TAU) * 25;
+        float width = 3 + 27 * sin(t * TAU / 2);   // thin, thick in the middle, thin
+        wave.addVertexWithWidth(x, y, width);
     }
-    variableStroke.setColor(colors::white);
-    variableStroke.setCapType(StrokeMesh::CAP_ROUND);
-    variableStroke.setJoinType(StrokeMesh::JOIN_ROUND);
-    variableStroke.update();
-}
-
-void tcApp::update() {
+    wave.setColor(Color(0.9f));
+    wave.setCapType(StrokeMesh::CAP_ROUND);
+    wave.setJoinType(StrokeMesh::JOIN_ROUND);
+    wave.update();
 }
 
 void tcApp::draw() {
-    clear(0.0f);
+    clear(0.07f, 0.08f, 0.10f);
 
-    float gridLeft = 80;
-    float gridTop = 50;
-    float colWidth = 170;
-    float rowHeight = 130;
-    float headerHeight = 25;
-    float labelWidth = 70;
+    for (auto& s : zigzags) s.draw();
+    for (auto& s : stars) s.draw();
+    wave.draw();
 
-    // Draw grid lines
-    setColor(0.2f);
-    // Vertical lines
-    drawLine(gridLeft, gridTop, gridLeft, gridTop + headerHeight + rowHeight * 3);
-    drawLine(gridLeft + labelWidth, gridTop, gridLeft + labelWidth, gridTop + headerHeight + rowHeight * 3);
-    for (int j = 1; j <= 4; j++) {
-        float x = gridLeft + labelWidth + j * colWidth;
-        drawLine(x, gridTop, x, gridTop + headerHeight + rowHeight * 3);
+    // Column headers: join types
+    setColor(0.9f);
+    for (int join = 0; join < 3; join++) {
+        drawBitmapString(kJoinNames[join], kColX[join] - 60, 50);
     }
-    // Horizontal lines
-    drawLine(gridLeft, gridTop, gridLeft + labelWidth + colWidth * 4, gridTop);
-    drawLine(gridLeft, gridTop + headerHeight, gridLeft + labelWidth + colWidth * 4, gridTop + headerHeight);
-    for (int c = 1; c <= 3; c++) {
-        float y = gridTop + headerHeight + c * rowHeight;
-        drawLine(gridLeft, y, gridLeft + labelWidth + colWidth * 4, y);
+    drawBitmapString("closed path", kColX[3] - 40, 50);
+
+    // Row labels: cap types (and the join of each star)
+    for (int cap = 0; cap < 3; cap++) {
+        drawBitmapString(kCapNames[cap], 60, kRowY[cap] - 6);
     }
+    drawBitmapString("variable width", 60, kWaveY - 6);
 
-    // Header background
-    setColor(0.16f);
-    drawRect(gridLeft + 1, gridTop + 1, labelWidth + colWidth * 4 - 2, headerHeight - 1);
-    drawRect(gridLeft + 1, gridTop + headerHeight + 1, labelWidth - 1, rowHeight * 3 - 2);
-
-    // Column labels (Join Type)
-    setColor(1.0f);
-    const char* joinNames[] = {"MITER", "ROUND", "BEVEL", "CLOSED"};
-    for (int j = 0; j < 4; j++) {
-        float x = gridLeft + labelWidth + j * colWidth + colWidth / 2 - 20;
-        drawBitmapString(joinNames[j], x, gridTop + 6);
+    setColor(0.55f);
+    drawBitmapString("cap / join", 60, 50);
+    for (int join = 0; join < 3; join++) {
+        drawBitmapString(kJoinNames[join], kColX[3] + 60, kRowY[join] - 6);
     }
-
-    // Row labels (Cap Type)
-    const char* capNames[] = {"BUTT", "ROUND", "SQUARE"};
-    for (int c = 0; c < 3; c++) {
-        float y = gridTop + headerHeight + c * rowHeight + rowHeight / 2 - 6;
-        drawBitmapString(capNames[c], gridLeft + 8, y);
-    }
-
-    // Top-left corner label
-    setColor(0.47f);
-    drawBitmapString("Join", gridLeft + 30, gridTop - 2);
-    drawBitmapString("Cap", gridLeft + 15, gridTop + 10);
-
-    // Draw strokes
-    for (auto& s : strokes) {
-        s.draw();
-    }
-
-    // Draw closed shapes
-    for (auto& s : closedStrokes) {
-        s.draw();
-    }
-
-    // Draw variable width stroke
-    variableStroke.draw();
-    setColor(0.6f);
-    drawBitmapString("Variable Width Stroke", 400, 575);
-
-    // Info
-    setColor(1.0f);
-    drawBitmapString("Width: " + std::to_string((int)strokeWidth), 10, 20);
 }

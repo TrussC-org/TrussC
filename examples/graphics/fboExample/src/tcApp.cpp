@@ -1,63 +1,63 @@
 // =============================================================================
-// fboExample - Render into an Fbo and draw its texture.
+// fboExample - Draw into an offscreen image, then use that image.
 //
-// Offscreen drawing uses begin/end; the resulting image can be reused on screen.
+// An Fbo is an image you can draw into. Between begin() and end(), drawing
+// goes into the Fbo instead of the window. Afterwards the Fbo is drawn like
+// any image: at its own size, scaled, or only a part of it.
 // =============================================================================
 
 #include "tcApp.h"
 
+// The part of the Fbo shown on the right, in Fbo pixels
+static constexpr float kCropX = 100, kCropY = 75, kCropW = 200, kCropH = 150;
+
 void tcApp::setup() {
-    logNotice("tcApp") << "fboExample: FBO Demo";
-
-    // Create FBO (400x300)
-    fbo_.allocate(400, 300);
-
-    // Draw content to FBO once in setup
-    fbo_.begin(0.2f, 0.15f, 0.25f, 1.0f);
-
-    // Draw grid
-    setColor(0.4f, 0.35f, 0.5f);
-    float gridSize = 20.0f;
-    for (float x = 0; x <= fbo_.getWidth(); x += gridSize) {
-        drawLine(x, 0, x, fbo_.getHeight());
-    }
-    for (float y = 0; y <= fbo_.getHeight(); y += gridSize) {
-        drawLine(0, y, fbo_.getWidth(), y);
-    }
-
-    // Draw large circle in center
-    float centerX = fbo_.getWidth() / 2.0f;
-    float centerY = fbo_.getHeight() / 2.0f;
-    setColor(0.9f, 0.6f, 0.2f);
-    drawCircle(centerX, centerY, 80.0f);
-
-    fbo_.end();
+    fbo.allocate(400, 300);
 }
 
-void tcApp::update() {
+// A grid and a circle that travels around. Coordinates are those of the Fbo: (0, 0) is its top left.
+void tcApp::drawScene() {
+    setColor(0.25f);
+    for (float x = 0; x <= 400; x += 50) drawLine(x, 0, x, 300);
+    for (float y = 0; y <= 300; y += 50) drawLine(0, y, 400, y);
+
+    float t = getElapsedTimef();
+    setColor(0.95f, 0.42f, 0.40f);
+    drawCircle(200 + cos(t * 0.7f) * 130, 150 + sin(t * 1.1f) * 90, 40);
+
+    setColor(0.9f);
+    drawBitmapString("Fbo 400 x 300", 12, 12);
 }
 
 void tcApp::draw() {
-    clear(0.12f, 0.12f, 0.16f);
+    // Draw into the Fbo. begin() with a color clears it first.
+    fbo.begin(0.15f, 0.17f, 0.22f, 1.0f);
+    drawScene();
+    fbo.end();
 
+    clear(0.07f, 0.08f, 0.10f);
     setColor(1.0f);
 
-    // Left: original size
-    fbo_.draw(30, 80);
+    // At its own size
+    fbo.draw(60, 150);
 
-    // Right top: half size
-    fbo_.draw(480, 80, 200, 150);
+    // Scaled to half
+    fbo.draw(500, 150, 200, 150);
 
-    // Right bottom: subsection (top-left 200x150 of FBO)
-    fbo_.getTexture().drawSubsection(480, 280, 200, 150, 0, 0, 200, 150);
+    // Only a part of it, at its own size
+    fbo.getTexture().drawSubsection(720, 150, kCropW, kCropH, kCropX, kCropY, kCropW, kCropH);
 
-    // Labels
-    setColor(1.0f);
-    drawBitmapString("FBO Example - Offscreen Rendering", 30, 30);
-    drawBitmapString("Original (400x300)", 30, 60);
-    drawBitmapString("Half (200x150)", 480, 60);
-    drawBitmapString("Subsection (top-left)", 480, 260);
-}
+    // Mark that part on the first one, and frame its copy in the same color
+    noFill();
+    setColor(0.98f, 0.80f, 0.38f);
+    drawRect(60 + kCropX, 150 + kCropY, kCropW, kCropH);
+    drawRect(720, 150, kCropW, kCropH);
+    fill();
 
-void tcApp::keyPressed(int key) {
+    setColor(0.9f);
+    drawBitmapString("fbo.draw(x, y)", 60, 128);
+    drawBitmapString("fbo.draw(x, y, w, h)", 500, 128);
+    drawBitmapString("drawSubsection()", 720, 128);
+    drawBitmapString("scaled to half", 500, 312);
+    drawBitmapString("the framed part", 720, 312);
 }

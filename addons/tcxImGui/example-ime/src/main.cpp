@@ -79,5 +79,5 @@ int main(int argc, char** argv) {
         if (std::string(argv[i]) == "--pixel-perfect") pixelPerfect = true;
         if (std::string(argv[i]) == "--no-high-dpi") highDpi = false;
     }
-    return runApp<ImeApp>(settings("ImGui IME A"));
+    return TC_RUN_APP(ImeApp, settings("ImGui IME A"));
 }

@@ -1,77 +1,83 @@
 // =============================================================================
-// coordinateConversionExample - Label 3D shapes with worldToScreen() and place a clicked marker with screenToWorld().
-// Demonstrates worldToScreen and screenToWorld:
-//   - worldToScreen: 3D object positions -> 2D screen labels
-//   - screenToWorld: mouse click -> 3D marker placement on Z=0 plane
-// Note: These functions use the current view/projection matrices,
-//       so call them between cam.begin() and cam.end().
+// coordinateConversionExample - Convert between the window and the 3D world.
+//
+// The blue sheet is the plane z = 0 of the 3D world.
+//
+// screenToWorld(): from a point on the window to a point in the world.
+// screenToWorld(mouse, 0) gives the point of the sheet under the mouse:
+// the ring follows it, and a click leaves a marker there.
+//
+// worldToScreen(): the other way, from a point in the world to the window.
+// It tells where to write the coordinates next to each marker.
+//
+// Both use the current camera, so call them between cam.begin() and cam.end().
 // =============================================================================
 
 #include "tcApp.h"
 
 void tcApp::setup() {
-    setWindowTitle("Coordinate Conversion Example");
-    cam.setDistance(400);
-    cam.enableMouseInput();  // Auto-subscribe to mouse events
-    boxMesh = createBox(60);
-    sphereMesh = createSphere(40, 24);
+    cam.setDistance(620);
+    cam.setAzimuth(-0.09f * TAU);     // look at the sheet from the side
+    cam.setElevation(0.06f * TAU);    // and from a little above
+    cam.enableMouseInput();           // drag to turn the camera
 }
 
 void tcApp::draw() {
-    clear(0.1f, 0.1f, 0.15f);
+    clear(0.07f, 0.08f, 0.10f);
 
     cam.begin();
 
-    // Draw objects
-    pushMatrix();
-    translate(boxPos);
-    setColor(0.9f, 0.3f, 0.3f);
-    boxMesh.draw();
-    popMatrix();
+    // The sheet: the plane z = 0, as a grid of 500 x 300 with a line every 50
+    setColor(0.35f, 0.60f, 0.95f, 0.5f);
+    for (float x = -250; x <= 250; x += 50) drawLine(x, -150, 0, x, 150, 0);
+    for (float y = -150; y <= 150; y += 50) drawLine(-250, y, 0, 250, y, 0);
+    setColor(0.35f, 0.60f, 0.95f, 0.12f);
+    drawRect(-250, -150, 500, 300);
 
-    pushMatrix();
-    translate(spherePos);
-    setColor(0.3f, 0.9f, 0.3f);
-    sphereMesh.draw();
-    popMatrix();
+    // Window -> world: where the mouse is on the sheet
+    pointer = screenToWorld(getMousePos(), 0);
 
-    // Process pending click (screenToWorld needs 3D matrices)
-    if (pendingClick) {
-        clickWorldPos = screenToWorld(clickScreenPos, 0);
-        hasClick = true;
-        pendingClick = false;
+    // What follows lies exactly on the sheet, so draw it without the depth test
+    disableDepthTest();
+
+    // The x and y axes, crossing at the origin (0, 0, 0)
+    setColor(0.9f);
+    drawLine(-250, 0, 0, 250, 0, 0);
+    drawLine(0, -150, 0, 0, 150, 0);
+
+    noFill();
+    drawCircle(pointer, 14);
+    fill();
+    setColor(0.98f, 0.80f, 0.38f);
+    for (const Vec3& marker : markers) {
+        drawCircle(marker, 10);
+    }
+    enableDepthTest();
+
+    // World -> window: where each marker is on the window
+    vector<Vec3> labelPositions;
+    for (const Vec3& marker : markers) {
+        labelPositions.push_back(worldToScreen(marker));
     }
 
-    if (hasClick) {
-        setColor(1.0f, 1.0f, 0.0f);
-        drawCircle(clickWorldPos, 15);
-    }
-
-    // Calculate screen positions while 3D matrices are active
-    Vec3 boxScreen = worldToScreen(boxPos);
-    Vec3 sphereScreen = worldToScreen(spherePos);
+    Vec3 xEnd = worldToScreen(Vec3(250, 0, 0));
+    Vec3 yEnd = worldToScreen(Vec3(0, 150, 0));
 
     cam.end();
 
-    // 2D labels
-    setColor(1.0f, 0.5f, 0.5f);
-    drawBitmapString("Box", boxScreen.x - 10, boxScreen.y - 50);
+    // The labels are ordinary 2D drawing, at the converted positions
+    setColor(0.9f);
+    for (size_t i = 0; i < markers.size(); i++) {
+        string text = toString(markers[i].x, 0) + ", " + toString(markers[i].y, 0);
+        drawBitmapString(text, labelPositions[i].x + 16, labelPositions[i].y - 6);
+    }
 
-    setColor(0.5f, 1.0f, 0.5f);
-    drawBitmapString("Sphere", sphereScreen.x - 20, sphereScreen.y - 50);
+    drawBitmapString("x = 250", xEnd.x + 10, xEnd.y - 6);
+    drawBitmapString("y = 150", yEnd.x - 28, yEnd.y - 22);
 
-    setColor(1.0f);
-    drawBitmapString("Click to place marker (screenToWorld)", 20, 20);
-}
-
-void tcApp::keyPressed(int key) {
-    if (key == KEY_ESCAPE) sapp_request_quit();
+    drawBitmapString("Click the sheet to leave a marker. Drag to turn the camera.", 60, 50);
 }
 
 void tcApp::mousePressed(const MouseEventArgs& e) {
-    // Record click for screenToWorld demo (cam handles its own input)
-    if (e.button == MouseButton::Left) {
-        clickScreenPos = e.pos;
-        pendingClick = true;
-    }
+    markers.push_back(pointer);
 }

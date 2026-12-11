@@ -1,144 +1,49 @@
 // =============================================================================
-// nodeExample - Compose animated nodes with local transforms.
+// nodeExample - Children move with their parent.
 //
-// Children inherit parent transforms and update automatically.
-// Mouse positions are converted into each container's coordinate system.
+// Each turning frame is a node with four squares as children. The squares
+// are placed once, relative to the frame, and never moved again: they turn
+// (and scale) because their parent does.
+// The same goes the other way: each frame sees the mouse in its own coordinates.
 // =============================================================================
 
 #include "tcApp.h"
 
-using namespace std;
+shared_ptr<TurningFrame> tcApp::addFrame(float x, float speed, Color color) {
+    auto frame = make_shared<TurningFrame>();
+    frame->setPos(x, 310);
+    frame->speed = speed;
+    frame->color = color;
+    addChild(frame);
 
-// ---------------------------------------------------------------------------
-// setup - Initialization
-// ---------------------------------------------------------------------------
+    // Four squares at the corners, in the frame's coordinates
+    const Vec2 corners[4] = { {-80, -80}, {80, -80}, {-80, 80}, {80, 80} };
+    for (const Vec2& corner : corners) {
+        auto square = make_shared<Square>();
+        square->setPos(corner.x, corner.y);
+        square->color = color;
+        frame->addChild(square);
+    }
+    return frame;
+}
+
 void tcApp::setup() {
-    logNotice("tcApp") << "02_nodes: Node System Demo";
-    logNotice("tcApp") << "  - Space: Pause/resume rotation";
-    logNotice("tcApp") << "  - ESC: Exit";
+    left = addFrame(260, 0.4f, Color(0.35f, 0.60f, 0.95f));
 
-    // Container 1 (left side, clockwise)
-    container1_ = make_shared<RotatingContainer>();
-    container1_->setPos(240, 320);
-    container1_->rotationSpeed = 0.5f;
-    container1_->size = 200;
-
-    // Container 2 (right side, counter-clockwise, slightly smaller)
-    container2_ = make_shared<RotatingContainer>();
-    container2_->setPos(720, 320);
-    container2_->rotationSpeed = -0.3f;
-    container2_->size = 160;
-    container2_->setScale(0.8f, 0.8f);
-
-    // Mouse follower nodes (one for each container)
-    follower1_ = make_shared<MouseFollower>();
-    follower1_->r = 1.0f;
-    follower1_->g = 0.3f;
-    follower1_->b = 0.5f;
-    container1_->addChild(follower1_);
-
-    follower2_ = make_shared<MouseFollower>();
-    follower2_->r = 0.3f;
-    follower2_->g = 1.0f;
-    follower2_->b = 0.5f;
-    container2_->addChild(follower2_);
-
-    // Fixed position child nodes (placed at corners)
-    float offset = 80;
-    vector<pair<float, float>> positions = {
-        {-offset, -offset}, {offset, -offset},
-        {-offset, offset}, {offset, offset}
-    };
-
-    for (int i = 0; i < 4; i++) {
-        auto child = make_shared<FixedChild>();
-        child->setPos(positions[i].first, positions[i].second);
-        child->hue = i * QUARTER_TAU;
-        container1_->addChild(child);
-    }
-
-    for (int i = 0; i < 4; i++) {
-        auto child = make_shared<FixedChild>();
-        child->setPos(positions[i].first, positions[i].second);
-        child->hue = i * QUARTER_TAU + HALF_TAU;
-        child->size = 20;
-        container2_->addChild(child);
-    }
-
-    // Add to root (App)
-    addChild(container1_);
-    addChild(container2_);
+    // The right frame turns the other way and is scaled down
+    right = addFrame(700, -0.25f, Color(0.98f, 0.80f, 0.38f));
+    right->setScale(0.75f, 0.75f);
 }
 
-// ---------------------------------------------------------------------------
-// update - Update
-// ---------------------------------------------------------------------------
-void tcApp::update() {
-    // App's own update processing goes here if needed
-    // Child nodes are updated automatically by the framework
-}
-
-// ---------------------------------------------------------------------------
-// draw - Draw
-// ---------------------------------------------------------------------------
 void tcApp::draw() {
-    // Clear background
-    clear(0.1f, 0.1f, 0.15f);
+    clear(0.07f, 0.08f, 0.10f);
 
-    // Display mouse position in global coordinates
-    float gx = getGlobalMouseX();
-    float gy = getGlobalMouseY();
-    setColor(1.0f, 1.0f, 1.0f, 0.5f);
-    drawCircle(gx, gy, 5);
+    setColor(0.9f);
+    drawBitmapString("Node: children turn and scale with their parent", 60, 60);
+    setColor(0.55f);
+    drawBitmapString("mouse in the window: " + toString(getMouseX(), 0) + ", " + toString(getMouseY(), 0), 60, 80);
 
-    // Display description at top-left of screen
-    setColor(1.0f, 1.0f, 1.0f);
-    drawBitmapString("Node System Demo - Local Coordinate Transformation", 20, 25);
-    setColor(0.7f, 0.7f, 0.7f);
-    drawBitmapString("Each box has its own local coordinate system.", 20, 45);
-    drawBitmapString("Mouse position is transformed to local coords.", 20, 60);
-
-    // Global mouse coordinates
-    setColor(1.0f, 1.0f, 0.5f);
-    drawBitmapString(format("global: {:.0f}, {:.0f}", gx, gy), 20, 90);
-
-    // Controls description
-    setColor(0.5f, 0.5f, 0.5f);
-    drawBitmapString("[SPACE] pause/resume rotation  [ESC] quit", 20, getHeight() - 20);
-
-    // Child nodes are drawn automatically by the framework (after this draw())
-}
-
-// ---------------------------------------------------------------------------
-// Input events
-// ---------------------------------------------------------------------------
-
-void tcApp::keyPressed(int key) {
-    if (key == KEY_ESCAPE) {
-        sapp_request_quit();
-    }
-    else if (key == KEY_SPACE) {
-        // Pause/resume rotation
-        static bool paused = false;
-        paused = !paused;
-
-        container1_->rotationSpeed = paused ? 0.0f : 0.5f;
-        container2_->rotationSpeed = paused ? 0.0f : -0.3f;
-
-        logNotice("tcApp") << "Rotation " << (paused ? "paused" : "resumed");
-    }
-}
-
-void tcApp::mousePressed(const MouseEventArgs& e) {
-    logVerbose("tcApp") << "Global mouse: " << e.pos.x << ", " << e.pos.y;
-
-    // Display each follower's local coordinates
-    logVerbose("tcApp") << "  Follower1 local: " << follower1_->getMouseX()
-                       << ", " << follower1_->getMouseY();
-    logVerbose("tcApp") << "  Follower2 local: " << follower2_->getMouseX()
-                       << ", " << follower2_->getMouseY();
-}
-
-void tcApp::mouseDragged(const MouseDragEventArgs& e) {
-    (void)e;
+    // The same mouse position, seen from each frame
+    drawBitmapString("mouse in this frame: " + toString(left->getMouseX(), 0) + ", " + toString(left->getMouseY(), 0), 150, 520);
+    drawBitmapString("mouse in this frame: " + toString(right->getMouseX(), 0) + ", " + toString(right->getMouseY(), 0), 590, 520);
 }

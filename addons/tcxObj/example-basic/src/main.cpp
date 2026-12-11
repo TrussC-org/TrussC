@@ -6,5 +6,5 @@ int main() {
     settings.title = "tcxObj Example";
     settings.width = 800;
     settings.height = 600;
-    return runApp<tcApp>(settings);
+    return TC_RUN_APP(tcApp, settings);
 }

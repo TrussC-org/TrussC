@@ -1,165 +1,82 @@
 // =============================================================================
-// mouseExample - Display pointer motion, buttons, and scrolling.
+// mouseExample - Position, buttons, dragging and scrolling.
 //
-// Shows coordinates and event state while interacting with the window.
+// Press:  a dot marks the spot, colored by the button.
+// Drag:   a line follows the pointer from there.
+// Scroll: the large ring in the middle changes size.
 // =============================================================================
 
 #include "tcApp.h"
-#include <sstream>
-#include <algorithm>
 
-void tcApp::setup() {
-    setWindowTitle("mouseExample");
+static Color buttonColor(MouseButton button) {
+    if (button == MouseButton::Left)   return Color(0.95f, 0.42f, 0.40f);
+    if (button == MouseButton::Middle) return Color(0.45f, 0.85f, 0.60f);
+    return Color(0.35f, 0.60f, 0.95f);
+}
+
+static string buttonName(MouseButton button) {
+    if (button == MouseButton::Left)   return "left";
+    if (button == MouseButton::Middle) return "middle";
+    return "right";
 }
 
 void tcApp::draw() {
-    clear(0.12f);
+    clear(0.07f, 0.08f, 0.10f);
 
-    int w = getWidth();
-    int h = getHeight();
+    Vec2 center = getWindowSize() / 2;
+    Vec2 mouse = getMousePos();
 
-    // Draw circle that changes with scroll
-    float scrollSize = 50 + scrollY * 2;  // Size changes with scroll
-    if (scrollSize < 10) scrollSize = 10;
-    if (scrollSize > 300) scrollSize = 300;
+    // Scroll: the ring in the middle
+    noFill();
+    setColor(0.3f);
+    drawCircle(center, ringRadius);
+    setColor(0.55f);
+    drawBitmapString("scroll", center.x - 24, center.y - 6);
 
-    float hue = fmod(scrollX * 0.1f, 1.0f);
-    if (hue < 0) hue += 1.0f;
-    Color scrollColor = ColorHSB(hue, 0.8f, 0.9f).toRGB();
+    fill();
 
-    setColor(scrollColor);
-    drawCircle(w / 2, h / 2, scrollSize);
-    setColor(1.0f);
-    drawBitmapString("Scroll\nto change", w / 2 - 30, h / 2 - 20);
-
-    // Draw drag trail
-    if (dragTrail.size() > 1) {
-        for (size_t i = 1; i < dragTrail.size(); i++) {
-            auto& p0 = dragTrail[i - 1];
-            auto& p1 = dragTrail[i];
-
-            // Change color by button
-            if (p1.button == MouseButton::Left) {
-                setColor(colors::red);
-            } else if (p1.button == MouseButton::Middle) {
-                setColor(colors::green);
-            } else {
-                setColor(colors::blue);
-            }
-            drawLine(p0.x, p0.y, p1.x, p1.y);
+    // Press and drag: a dot where the button went down, then the path of the pointer
+    if (!trail.empty()) {
+        setColor(pressColor);
+        drawCircle(pressPos, 6);
+        for (size_t i = 1; i < trail.size(); i++) {
+            drawLine(trail[i - 1], trail[i]);
         }
     }
 
-    // Draw click positions (with fade out)
-    for (auto& cp : clickPoints) {
-        if (cp.button == MouseButton::Left) {
-            setColor(1.0f, 0.4f, 0.4f, cp.alpha);
-        } else if (cp.button == MouseButton::Middle) {
-            setColor(0.4f, 1.0f, 0.4f, cp.alpha);
-        } else {
-            setColor(0.4f, 0.4f, 1.0f, cp.alpha);
-        }
-        drawCircle(cp.x, cp.y, 20 * cp.alpha + 5);
-        cp.alpha -= 0.01f;
-    }
+    // Position: a cross at the pointer
+    setColor(0.9f);
+    drawLine(mouse.x - 10, mouse.y, mouse.x + 10, mouse.y);
+    drawLine(mouse.x, mouse.y - 10, mouse.x, mouse.y + 10);
 
-    // Remove clicks that have faded out
-    clickPoints.erase(
-        std::remove_if(clickPoints.begin(), clickPoints.end(),
-            [](const ClickPoint& cp) { return cp.alpha <= 0; }),
-        clickPoints.end()
-    );
+    // Current state
+    string button = isMousePressed() ? buttonName(getMouseButton()) : "none";
+    setColor(0.9f);
+    drawBitmapString("position: " + toString(mouse.x, 0) + ", " + toString(mouse.y, 0), 60, 60);
+    drawBitmapString("button:   " + button, 60, 80);
 
-    // Display cursor at current mouse position
-    float mx = getGlobalMouseX();
-    float my = getGlobalMouseY();
-
-    setColor(1.0f);
-    drawLine(mx - 10, my, mx + 10, my);
-    drawLine(mx, my - 10, mx, my + 10);
-
-    // Display mouse information
-    setColor(1.0f);
-    drawBitmapString("=== Mouse Input Demo ===", 20, 20);
-
-    std::stringstream ss;
-    ss << "Position: (" << (int)mx << ", " << (int)my << ")";
-    drawBitmapString(ss.str(), 20, 50);
-
-    ss.str("");
-    ss << "Previous: (" << (int)getGlobalPMouseX() << ", " << (int)getGlobalPMouseY() << ")";
-    drawBitmapString(ss.str(), 20, 65);
-
-    ss.str("");
-    ss << "Button: " << (isMousePressed() ? std::to_string(static_cast<int>(getMouseButton())) : "none");
-    ss << "  Dragging: " << (isDragging ? "yes" : "no");
-    drawBitmapString(ss.str(), 20, 80);
-
-    // Scroll value
-    ss.str("");
-    ss << "Scroll: X=" << (int)scrollX << " Y=" << (int)scrollY;
-    drawBitmapString(ss.str(), 20, 95);
-
-    // Instructions
-    setColor(0.6f);
-    drawBitmapString("Left drag: red trail", 20, h - 70);
-    drawBitmapString("Middle drag: green trail", 20, h - 55);
-    drawBitmapString("Right drag: blue trail", 20, h - 40);
-    drawBitmapString("Scroll to accumulate scroll value", 20, h - 25);
-
-    // Button legend
-    setColor(colors::red);
-    drawRect(w - 150, 20, 20, 20);
-    setColor(1.0f);
-    drawBitmapString("Left", w - 120, 25);
-
-    setColor(colors::green);
-    drawRect(w - 150, 45, 20, 20);
-    setColor(1.0f);
-    drawBitmapString("Middle", w - 120, 50);
-
-    setColor(colors::blue);
-    drawRect(w - 150, 70, 20, 20);
-    setColor(1.0f);
-    drawBitmapString("Right", w - 120, 75);
+    // Button colors
+    setColor(buttonColor(MouseButton::Left));
+    drawBitmapString("left", 60, 500);
+    setColor(buttonColor(MouseButton::Middle));
+    drawBitmapString("middle", 60, 520);
+    setColor(buttonColor(MouseButton::Right));
+    drawBitmapString("right", 60, 540);
 }
 
 void tcApp::mousePressed(const MouseEventArgs& e) {
-    isDragging = true;
-    currentButton = e.button;
-    dragTrail.clear();
-    dragTrail.push_back({e.pos.x, e.pos.y, e.button});
+    pressPos = e.pos;
+    pressColor = buttonColor(e.button);
 
-    clickPoints.push_back({e.pos.x, e.pos.y, e.button, 1.0f});
-}
-
-void tcApp::mouseReleased(const MouseEventArgs& e) {
-    (void)e;
-    isDragging = false;
-    currentButton = MouseButton::None;
-}
-
-void tcApp::mouseMoved(const MouseMoveEventArgs& e) {
-    (void)e;
-    // Nothing to do on move
+    // Start a new drag path
+    trail.clear();
+    trail.push_back(e.pos);
 }
 
 void tcApp::mouseDragged(const MouseDragEventArgs& e) {
-    if (isDragging) {
-        dragTrail.push_back({e.pos.x, e.pos.y, e.button});
-
-        // Remove old points if trail gets too long
-        if (dragTrail.size() > 500) {
-            dragTrail.erase(dragTrail.begin());
-        }
-    }
+    trail.push_back(e.pos);
 }
 
 void tcApp::mouseScrolled(const ScrollEventArgs& e) {
-    scrollX += e.scroll.x;
-    scrollY += e.scroll.y;
-
-    // Range limit (corresponds to size 10-300: scrollY = -20 to 125)
-    if (scrollY < -20) scrollY = -20;
-    if (scrollY > 125) scrollY = 125;
+    ringRadius = clamp(ringRadius + e.scroll.y * 4, 20.0f, 280.0f);
 }
