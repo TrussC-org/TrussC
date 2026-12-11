@@ -5022,6 +5022,7 @@ const std::string & SerialDeviceInfo::getDevicePath() const  // Returns the devi
 void Shader::applyUniforms()  // Uploads all stored uniform blocks to the current GPU pipeline.
 void Shader::begin()  // Starts a scope for drawing with this shader.
 void Shader::clear()  // Releases this shader's GPU resources and resets its loaded state.
+void Shader::clearBlendMode()  // Clears this shader’s own blend setting.
 sg_pipeline_desc Shader::createPipelineDesc()  // Builds the pipeline settings used by this shader.
 void Shader::createVertexBuffer()  // Creates the vertex and index buffers for shader drawing.
 void Shader::drawVertices(int vertexCount, int instanceCount = 1)  // Draws non-indexed triangles without uploading vertices or indices.
@@ -5033,6 +5034,8 @@ void Shader::onBegin()  // Runs when this shader's drawing scope begins.
 void Shader::onEnd()  // Runs when this shader's drawing scope ends.
 sg_pipeline Shader::pipelineForCurrentTarget()  // Returns a shader pipeline compatible with the current render target.
 ShaderScope Shader::scoped()  // Calls `Shader::begin()` now and `Shader::end()` automatically at scope exit, also on an early return.
+void Shader::setBlendDesc(const BlendDesc & desc)  // Sets and activates this shader’s own blend equations.
+void Shader::setBlendMode(BlendMode mode)  // Sets a fixed blend mode for this shader.
 bool Shader::setStorageBuffer(int slot, const StorageBuffer & buffer)  // Binds read-only storage for deferred graphics drawing (C++ only).
 void Shader::setTexture(int slot, sg_image image, sg_sampler sampler) [+1]  // Stores a texture binding for a shader slot.
 void Shader::setUniform(int slot, float value) [+9]  // Stores uniform-block data for a shader slot.

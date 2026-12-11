@@ -12713,6 +12713,12 @@ description.en = "Applies a fullscreen filter without preparing quad vertices."
 description.ja = "クアッド頂点を用意せず、フルスクリーンのフィルターを実行します。"
 description.ko = "쿼드 정점을 준비하지 않고 전체 화면 필터를 실행합니다."
 details.en = '''
+- The `createPipelineDesc()` blend is still used (no-blend overwrite by default). Own `setBlendMode()` / `setBlendDesc()` settings override it while set; `clearBlendMode()` returns to it. Global blend state is unchanged.
+```cpp
+void tcApp::setup() {
+    shader.setBlendMode(BlendMode::Add);
+}
+```
 - Use this `Shader` specialization for post-processing without assembling fullscreen quad vertices. Fbo inputs use ordinary UVs on supported backends; only contexts with neither Mesa flip_y nor clip control need the #1419 input flip. See `Fbo` for the backend list.
 
 Bind the Fbo and draw the filter:
@@ -12734,6 +12740,12 @@ float hue = fract(uv.x + uv.y);
 ```
 '''
 details.ja = '''
+- `createPipelineDesc()` のブレンドを引き続き使います（既定はブレンドなしの上書き）。個別の `setBlendMode()` / `setBlendDesc()` は設定中だけ優先し、`clearBlendMode()` でそのブレンドに戻ります。グローバル状態は変更しません。
+```cpp
+void tcApp::setup() {
+    shader.setBlendMode(BlendMode::Add);
+}
+```
 - フルスクリーンのクアッド頂点を用意せず、`Shader` の特殊化としてポストプロセスのフィルターを実行できます。対応バックエンドの Fbo 入力は通常の UV を使います。#1419 の入力反転が必要なのは Mesa flip_y と clip control のどちらもないコンテキストだけです。バックエンド一覧は `Fbo` を参照してください。
 
 Fbo を割り当て、フィルターを描画します。
@@ -12755,6 +12767,12 @@ float hue = fract(uv.x + uv.y);
 ```
 '''
 details.ko = '''
+- `createPipelineDesc()`의 블렌드를 계속 사용합니다(기본값은 블렌딩 없는 덮어쓰기). 개별 `setBlendMode()` / `setBlendDesc()`는 설정된 동안 우선하며 `clearBlendMode()`로 해당 블렌드로 돌아갑니다. 전역 상태는 바꾸지 않습니다.
+```cpp
+void tcApp::setup() {
+    shader.setBlendMode(BlendMode::Add);
+}
+```
 - 전체 화면 쿼드 정점을 준비하지 않고 `Shader`의 특수화로 후처리 필터를 실행합니다. 지원 백엔드의 Fbo 입력에는 일반 UV를 사용합니다. #1419의 입력 반전은 Mesa flip_y와 clip control이 모두 없는 컨텍스트에서만 필요합니다. 백엔드 목록은 `Fbo`를 참조합니다.
 
 Fbo를 바인딩하고 필터를 그립니다.
@@ -30528,13 +30546,18 @@ description.en = "Provides a GPU shader program integrated with TrussC drawing."
 description.ja = "TrussC の描画に統合された GPU シェーダープログラムを提供します。"
 description.ko = "TrussC 그리기와 통합된 GPU 셰이더 프로그램을 제공합니다."
 details.en = '''
-- Every `Shader` draw captures the current `setBlendMode()` / `setCustomBlendDesc()` state, including `drawVertices()` and submitted quads, on windows and inside Fbos. Later changes do not alter recorded draws. `createPipelineDesc()` still controls layout, depth, culling and topology, but its blend state is ignored; `load()` warns on every load when it differs from the base default. Choose blending in `tcApp::draw()`:
+- Each `Shader` draw captures its own blend when set; otherwise it captures the current global `setBlendMode()` / `setCustomBlendDesc()` state, on windows and inside Fbos. Later changes do not alter recorded draws. `createPipelineDesc()` controls layout, depth, culling and topology, but its blend is ignored since v0.9.1 (#1757). Every `load()` warns with the shader label, detected factors and operations, replacement behavior and a ready-to-paste setter. Keep a fixed blend on the shader without changing global state:
 ```cpp
-void tcApp::draw() {
-    setBlendMode(BlendMode::Add);
+void tcApp::setup() {
+    shader.setBlendDesc(BlendDesc::premultipliedAdd());
 }
 ```
-- `FullscreenShader` keeps its no-blend overwrite. Use a plain `Shader` for a blended full-screen overlay.
+- `FullscreenShader` defaults to no-blend overwrite. Its `createPipelineDesc()` blend is still used; inherited setters override it while set, and `clearBlendMode()` returns to it.
+```cpp
+void tcApp::setup() {
+    shader.setBlendMode(BlendMode::Add);
+}
+```
 - For `Screen`, `Multiply`, or Custom with `premultiplySource = true`, a custom fragment shader must output premultiplied RGB itself. TrussC keeps your shader and does not replace it with the built-in premultiplication shader. In the fragment shader, write:
 ```glsl
 frag_color = vec4(color.rgb * color.a, color.a);
@@ -30585,13 +30608,18 @@ void tcApp::draw() {
 - Use `drawVertices()` for procedural triangles or storage vertex pulling without a subclass or dummy vertices. Bind read-only storage with `setStorageBuffer()`. Sources using storage buffers are `*.compute.glsl`, including vertex/fragment-only programs; they select GLES 310ES, while plain `.glsl` selects 300ES. Shader and FullscreenShader refuse missing, retired or writable storage bindings before drawing.
 '''
 details.ja = '''
-- ウィンドウと Fbo の各 `Shader` 描画は、`drawVertices()` と quad の送信を含め、描画時の `setBlendMode()` / `setCustomBlendDesc()` を記録します。後の変更は記録済みの描画に影響しません。`createPipelineDesc()` は配置・深度・カリング・トポロジーを設定しますが、ブレンド設定は無視します。基本値と異なる場合は `load()` のたびに警告します。`tcApp::draw()` でブレンドを指定します。
+- ウィンドウと Fbo の各 `Shader` 描画は、個別ブレンドがあればそれを、なければ現在のグローバル `setBlendMode()` / `setCustomBlendDesc()` を記録します。後の変更は記録済み描画に影響しません。`createPipelineDesc()` は配置・深度・カリング・トポロジーを設定しますが、ブレンドは v0.9.1 (#1757) 以降無視します。各 `load()` はラベル、検出した係数と演算、代わりの動作、貼り付け可能な設定コードを警告します。グローバル状態を変えずに個別ブレンドを設定します。
 ```cpp
-void tcApp::draw() {
-    setBlendMode(BlendMode::Add);
+void tcApp::setup() {
+    shader.setBlendDesc(BlendDesc::premultipliedAdd());
 }
 ```
-- `FullscreenShader` はブレンドせずに上書きします。ブレンドする全画面オーバーレイには通常の `Shader` を使います。
+- `FullscreenShader` は既定でブレンドせずに上書きします。`createPipelineDesc()` のブレンドを引き続き使い、継承した設定関数は設定中だけ優先し、`clearBlendMode()` でそのブレンドに戻ります。
+```cpp
+void tcApp::setup() {
+    shader.setBlendMode(BlendMode::Add);
+}
+```
 - `Screen`、`Multiply`、または `premultiplySource = true` の Custom では、独自のフラグメントシェーダーで RGB にアルファを掛けて出力する必要があります。TrussC は独自のシェーダーを組み込みの乗算用シェーダーに差し替えません。フラグメントシェーダーでは次のように出力します。
 ```glsl
 frag_color = vec4(color.rgb * color.a, color.a);
@@ -30642,13 +30670,18 @@ void tcApp::draw() {
 - 手続き的な三角形や storage からの頂点取得には `drawVertices()` を使うと、派生クラスやダミー頂点が不要です。読み取り専用の storage は `setStorageBuffer()` で設定します。storage buffer を使うソースは、vertex・fragment だけの場合も `*.compute.glsl` と命名し、GLES 310ES を選びます。通常の `.glsl` は 300ES です。Shader と FullscreenShader は未割り当て・破棄済み・書き込み用の storage バインドでは描画を拒否します。
 '''
 details.ko = '''
-- 창과 Fbo의 각 `Shader` 그리기는 `drawVertices()`와 quad 제출을 포함하여 그리기 시점의 `setBlendMode()` / `setCustomBlendDesc()` 상태를 기록합니다. 이후 변경은 기록된 그리기에 영향을 주지 않습니다. `createPipelineDesc()`는 배치, 깊이, 컬링, 토폴로지를 설정하지만 블렌드 설정은 무시합니다. 기본값과 다르면 `load()`를 호출할 때마다 경고합니다. `tcApp::draw()`에서 블렌드를 지정합니다.
+- 창과 Fbo의 각 `Shader` 그리기는 개별 블렌드가 있으면 그것을, 없으면 현재 전역 `setBlendMode()` / `setCustomBlendDesc()`를 기록합니다. 이후 변경은 기록된 그리기에 영향을 주지 않습니다. `createPipelineDesc()`는 배치, 깊이, 컬링, 토폴로지를 설정하지만 블렌드는 v0.9.1 (#1757)부터 무시합니다. 각 `load()`는 라벨, 감지한 계수와 연산, 대체 동작 및 붙여넣을 설정 코드를 경고합니다. 전역 상태를 바꾸지 않고 개별 블렌드를 설정합니다.
 ```cpp
-void tcApp::draw() {
-    setBlendMode(BlendMode::Add);
+void tcApp::setup() {
+    shader.setBlendDesc(BlendDesc::premultipliedAdd());
 }
 ```
-- `FullscreenShader`는 블렌딩 없이 덮어씁니다. 블렌드하는 전체 화면 오버레이에는 일반 `Shader`를 사용합니다.
+- `FullscreenShader`는 기본적으로 블렌딩 없이 덮어씁니다. `createPipelineDesc()`의 블렌드를 계속 사용하며 상속된 설정 함수는 설정된 동안 우선하고 `clearBlendMode()`로 해당 블렌드로 돌아갑니다.
+```cpp
+void tcApp::setup() {
+    shader.setBlendMode(BlendMode::Add);
+}
+```
 - `Screen`, `Multiply`, 또는 `premultiplySource = true`인 Custom에서는 사용자 프래그먼트 셰이더가 RGB에 알파를 곱하여 출력해야 합니다. TrussC는 사용자 셰이더를 내장 사전 곱셈 셰이더로 교체하지 않습니다. 프래그먼트 셰이더에서는 다음과 같이 출력합니다.
 ```glsl
 frag_color = vec4(color.rgb * color.a, color.a);
@@ -58601,13 +58634,18 @@ description.en = "Set the blend mode used by drawing from now on."
 description.ja = "これ以降の描画が使うブレンドモードを設定します。"
 description.ko = "이후 그리기에 사용할 블렌드 모드를 설정합니다."
 details.en = '''
-- Every `Shader` draw captures the current `setBlendMode()` / `setCustomBlendDesc()` state, including `drawVertices()` and submitted quads, on windows and inside Fbos. Later changes do not alter recorded draws. `createPipelineDesc()` still controls layout, depth, culling and topology, but its blend state is ignored; `load()` warns on every load when it differs from the base default. Choose blending in `tcApp::draw()`:
+- Each `Shader` draw captures its own blend when set; otherwise it captures the current global `setBlendMode()` / `setCustomBlendDesc()` state, on windows and inside Fbos. Later changes do not alter recorded draws. `createPipelineDesc()` controls layout, depth, culling and topology, but its blend is ignored since v0.9.1 (#1757). Every `load()` warns with the shader label, detected factors and operations, replacement behavior and a ready-to-paste setter. Keep a fixed blend on the shader without changing global state:
 ```cpp
-void tcApp::draw() {
-    setBlendMode(BlendMode::Add);
+void tcApp::setup() {
+    shader.setBlendDesc(BlendDesc::premultipliedAdd());
 }
 ```
-- `FullscreenShader` keeps its no-blend overwrite. Use a plain `Shader` for a blended full-screen overlay.
+- `FullscreenShader` defaults to no-blend overwrite. Its `createPipelineDesc()` blend is still used; inherited setters override it while set, and `clearBlendMode()` returns to it.
+```cpp
+void tcApp::setup() {
+    shader.setBlendMode(BlendMode::Add);
+}
+```
 - For `Screen`, `Multiply`, or Custom with `premultiplySource = true`, a custom fragment shader must output premultiplied RGB itself. TrussC keeps your shader and does not replace it with the built-in premultiplication shader. In the fragment shader, write:
 ```glsl
 frag_color = vec4(color.rgb * color.a, color.a);
@@ -58632,13 +58670,18 @@ resetBlendMode();
 - A translucent `Alpha` shape also writes depth, hiding anything drawn behind it afterwards. For correct transparency, draw opaque objects first, then translucent ones from back to front; TrussC does not sort draws.
 '''
 details.ja = '''
-- ウィンドウと Fbo の各 `Shader` 描画は、`drawVertices()` と quad の送信を含め、描画時の `setBlendMode()` / `setCustomBlendDesc()` を記録します。後の変更は記録済みの描画に影響しません。`createPipelineDesc()` は配置・深度・カリング・トポロジーを設定しますが、ブレンド設定は無視します。基本値と異なる場合は `load()` のたびに警告します。`tcApp::draw()` でブレンドを指定します。
+- ウィンドウと Fbo の各 `Shader` 描画は、個別ブレンドがあればそれを、なければ現在のグローバル `setBlendMode()` / `setCustomBlendDesc()` を記録します。後の変更は記録済み描画に影響しません。`createPipelineDesc()` は配置・深度・カリング・トポロジーを設定しますが、ブレンドは v0.9.1 (#1757) 以降無視します。各 `load()` はラベル、検出した係数と演算、代わりの動作、貼り付け可能な設定コードを警告します。グローバル状態を変えずに個別ブレンドを設定します。
 ```cpp
-void tcApp::draw() {
-    setBlendMode(BlendMode::Add);
+void tcApp::setup() {
+    shader.setBlendDesc(BlendDesc::premultipliedAdd());
 }
 ```
-- `FullscreenShader` はブレンドせずに上書きします。ブレンドする全画面オーバーレイには通常の `Shader` を使います。
+- `FullscreenShader` は既定でブレンドせずに上書きします。`createPipelineDesc()` のブレンドを引き続き使い、継承した設定関数は設定中だけ優先し、`clearBlendMode()` でそのブレンドに戻ります。
+```cpp
+void tcApp::setup() {
+    shader.setBlendMode(BlendMode::Add);
+}
+```
 - `Screen`、`Multiply`、または `premultiplySource = true` の Custom では、独自のフラグメントシェーダーで RGB にアルファを掛けて出力する必要があります。TrussC は独自のシェーダーを組み込みの乗算用シェーダーに差し替えません。フラグメントシェーダーでは次のように出力します。
 ```glsl
 frag_color = vec4(color.rgb * color.a, color.a);
@@ -58663,13 +58706,18 @@ resetBlendMode();
 - 半透明の `Alpha` の図形も深度を書き込むため、そのあとに奥へ描いたものは隠れます。透明度を正しく合成するには、不透明な物体を先に描き、次に半透明の物体を奥から手前へ描いてください（TrussC は描画順を並べ替えません）。
 '''
 details.ko = '''
-- 창과 Fbo의 각 `Shader` 그리기는 `drawVertices()`와 quad 제출을 포함하여 그리기 시점의 `setBlendMode()` / `setCustomBlendDesc()` 상태를 기록합니다. 이후 변경은 기록된 그리기에 영향을 주지 않습니다. `createPipelineDesc()`는 배치, 깊이, 컬링, 토폴로지를 설정하지만 블렌드 설정은 무시합니다. 기본값과 다르면 `load()`를 호출할 때마다 경고합니다. `tcApp::draw()`에서 블렌드를 지정합니다.
+- 창과 Fbo의 각 `Shader` 그리기는 개별 블렌드가 있으면 그것을, 없으면 현재 전역 `setBlendMode()` / `setCustomBlendDesc()`를 기록합니다. 이후 변경은 기록된 그리기에 영향을 주지 않습니다. `createPipelineDesc()`는 배치, 깊이, 컬링, 토폴로지를 설정하지만 블렌드는 v0.9.1 (#1757)부터 무시합니다. 각 `load()`는 라벨, 감지한 계수와 연산, 대체 동작 및 붙여넣을 설정 코드를 경고합니다. 전역 상태를 바꾸지 않고 개별 블렌드를 설정합니다.
 ```cpp
-void tcApp::draw() {
-    setBlendMode(BlendMode::Add);
+void tcApp::setup() {
+    shader.setBlendDesc(BlendDesc::premultipliedAdd());
 }
 ```
-- `FullscreenShader`는 블렌딩 없이 덮어씁니다. 블렌드하는 전체 화면 오버레이에는 일반 `Shader`를 사용합니다.
+- `FullscreenShader`는 기본적으로 블렌딩 없이 덮어씁니다. `createPipelineDesc()`의 블렌드를 계속 사용하며 상속된 설정 함수는 설정된 동안 우선하고 `clearBlendMode()`로 해당 블렌드로 돌아갑니다.
+```cpp
+void tcApp::setup() {
+    shader.setBlendMode(BlendMode::Add);
+}
+```
 - `Screen`, `Multiply`, 또는 `premultiplySource = true`인 Custom에서는 사용자 프래그먼트 셰이더가 RGB에 알파를 곱하여 출력해야 합니다. TrussC는 사용자 셰이더를 내장 사전 곱셈 셰이더로 교체하지 않습니다. 프래그먼트 셰이더에서는 다음과 같이 출력합니다.
 ```glsl
 frag_color = vec4(color.rgb * color.a, color.a);
@@ -65458,42 +65506,42 @@ description.en = "Builds the pipeline settings used by this shader."
 description.ja = "このシェーダーが使用するパイプライン設定を構築します。"
 description.ko = "이 셰이더가 사용하는 파이프라인 설정을 구성합니다."
 details.en = '''
-- Every `Shader` draw captures the current `setBlendMode()` / `setCustomBlendDesc()` state, including `drawVertices()` and submitted quads, on windows and inside Fbos. Later changes do not alter recorded draws. `createPipelineDesc()` still controls layout, depth, culling and topology, but its blend state is ignored; `load()` warns on every load when it differs from the base default. Choose blending in `tcApp::draw()`:
+- Each `Shader` draw captures its own blend when set; otherwise it captures the current global `setBlendMode()` / `setCustomBlendDesc()` state, on windows and inside Fbos. Later changes do not alter recorded draws. `createPipelineDesc()` controls layout, depth, culling and topology, but its blend is ignored since v0.9.1 (#1757). Every `load()` warns with the shader label, detected factors and operations, replacement behavior and a ready-to-paste setter. Keep a fixed blend on the shader without changing global state:
 ```cpp
-void tcApp::draw() {
-    setBlendMode(BlendMode::Disabled);
+void tcApp::setup() {
+    shader.setBlendDesc(BlendDesc::premultipliedAdd());
 }
 ```
 
 - Override the protected `sg_pipeline_desc createPipelineDesc()` in a Shader subclass to customize pipeline settings. `load()` calls it once and stores the result rather than creating a pipeline immediately.
 - The default layout uses attributes 0, 1, and 2 for position (`FLOAT3`), texture coordinates (`FLOAT2`), and color (`FLOAT4`), matching `ShaderVertex`; indices are 32-bit.
-- Defaults disable depth testing, depth writes, and face culling. The default blend fields describe Alpha for load-time diagnostics; drawing uses the target blend setting.
+- Defaults disable depth testing, depth writes, and face culling. The default blend fields describe Alpha for load-time diagnostics; drawing uses the shader’s own blend when set, otherwise the target blend setting.
 - `load()` supplies the shader handle and discards the descriptor label. Target color/depth formats and sample count are supplied when selecting a pipeline; see `Shader::pipelineForCurrentTarget`.
 '''
 details.ja = '''
-- ウィンドウと Fbo の各 `Shader` 描画は、`drawVertices()` と quad の送信を含め、描画時の `setBlendMode()` / `setCustomBlendDesc()` を記録します。後の変更は記録済みの描画に影響しません。`createPipelineDesc()` は配置・深度・カリング・トポロジーを設定しますが、ブレンド設定は無視します。基本値と異なる場合は `load()` のたびに警告します。`tcApp::draw()` でブレンドを指定します。
+- ウィンドウと Fbo の各 `Shader` 描画は、個別ブレンドがあればそれを、なければ現在のグローバル `setBlendMode()` / `setCustomBlendDesc()` を記録します。後の変更は記録済み描画に影響しません。`createPipelineDesc()` は配置・深度・カリング・トポロジーを設定しますが、ブレンドは v0.9.1 (#1757) 以降無視します。各 `load()` はラベル、検出した係数と演算、代わりの動作、貼り付け可能な設定コードを警告します。グローバル状態を変えずに個別ブレンドを設定します。
 ```cpp
-void tcApp::draw() {
-    setBlendMode(BlendMode::Disabled);
+void tcApp::setup() {
+    shader.setBlendDesc(BlendDesc::premultipliedAdd());
 }
 ```
 
 - Shader のサブクラスで protected の `sg_pipeline_desc createPipelineDesc()` をオーバーライドし、パイプライン設定を変更できます。`load()` は一度だけ呼び、直ちにパイプラインを生成せず結果を保存します。
 - デフォルトの配置は `ShaderVertex` に対応し、属性 0・1・2 に位置（`FLOAT3`）、テクスチャ座標（`FLOAT2`）、色（`FLOAT4`）を使用します。インデックスは 32 ビットです。
-- 既定では深度テスト、深度書き込み、面のカリングを無効にします。既定のブレンドフィールドは読み込み時の診断用の Alpha 設定で、描画には描画先のブレンド設定を使います。
+- 既定では深度テスト、深度書き込み、面のカリングを無効にします。既定のブレンドフィールドは読み込み時の診断用の Alpha 設定で、描画には個別設定があればそれを、なければ描画先のブレンド設定を使います。
 - `load()` がシェーダーハンドルを設定し、記述子のラベルは破棄します。ターゲットのカラー・深度フォーマットとサンプル数は、パイプライン選択時に設定します。`Shader::pipelineForCurrentTarget` を参照してください。
 '''
 details.ko = '''
-- 창과 Fbo의 각 `Shader` 그리기는 `drawVertices()`와 quad 제출을 포함하여 그리기 시점의 `setBlendMode()` / `setCustomBlendDesc()` 상태를 기록합니다. 이후 변경은 기록된 그리기에 영향을 주지 않습니다. `createPipelineDesc()`는 배치, 깊이, 컬링, 토폴로지를 설정하지만 블렌드 설정은 무시합니다. 기본값과 다르면 `load()`를 호출할 때마다 경고합니다. `tcApp::draw()`에서 블렌드를 지정합니다.
+- 창과 Fbo의 각 `Shader` 그리기는 개별 블렌드가 있으면 그것을, 없으면 현재 전역 `setBlendMode()` / `setCustomBlendDesc()`를 기록합니다. 이후 변경은 기록된 그리기에 영향을 주지 않습니다. `createPipelineDesc()`는 배치, 깊이, 컬링, 토폴로지를 설정하지만 블렌드는 v0.9.1 (#1757)부터 무시합니다. 각 `load()`는 라벨, 감지한 계수와 연산, 대체 동작 및 붙여넣을 설정 코드를 경고합니다. 전역 상태를 바꾸지 않고 개별 블렌드를 설정합니다.
 ```cpp
-void tcApp::draw() {
-    setBlendMode(BlendMode::Disabled);
+void tcApp::setup() {
+    shader.setBlendDesc(BlendDesc::premultipliedAdd());
 }
 ```
 
 - Shader 서브클래스에서 protected 함수인 `sg_pipeline_desc createPipelineDesc()`를 재정의하여 파이프라인 설정을 변경할 수 있습니다. `load()`는 한 번 호출하여 파이프라인을 즉시 생성하지 않고 결과를 저장합니다.
 - 기본 배치는 `ShaderVertex`와 일치하며 속성 0, 1, 2에 위치(`FLOAT3`), 텍스처 좌표(`FLOAT2`), 색상(`FLOAT4`)을 사용합니다. 인덱스는 32비트입니다.
-- 기본값은 깊이 테스트, 깊이 쓰기 및 면 컬링을 비활성화합니다. 기본 블렌드 필드는 로드 시 진단을 위한 Alpha 설정이며 그리기에는 타깃의 블렌드 설정을 사용합니다.
+- 기본값은 깊이 테스트, 깊이 쓰기 및 면 컬링을 비활성화합니다. 기본 블렌드 필드는 로드 시 진단을 위한 Alpha 설정이며 그리기에는 개별 설정이 있으면 그것을, 없으면 타깃의 블렌드 설정을 사용합니다.
 - `load()`가 셰이더 핸들을 설정하고 디스크립터의 라벨은 버립니다. 타깃의 색상 및 깊이 포맷과 샘플 수는 파이프라인을 선택할 때 설정합니다. `Shader::pipelineForCurrentTarget`을 참조하세요.
 '''
 snippet = '''
@@ -65690,17 +65738,34 @@ description.ko = "전체 화면 쿼드용 파이프라인 디스크립터를 구
 details.en = '''
 - Overrides a protected `Shader` hook called during `load()` and returns an `sg_pipeline_desc`.
 - Configures attribute `0` as a two-component position, attribute `1` as two-component texture coordinates, and indices as unsigned 16-bit integers.
-- Disables blending by default; subclasses can override this hook to enable compositing. The inherited loader attaches the shader, and attachment compatibility is resolved for the current target when drawing.
+- Disables blending by default. Subclasses may override this hook to enable blending; its blend is still used. Inherited `setBlendMode()` / `setBlendDesc()` override it while set, and `clearBlendMode()` returns to it.
+```cpp
+void tcApp::setup() {
+    shader.setBlendMode(BlendMode::Add);
+}
+``` The inherited loader attaches the shader, and attachment compatibility is resolved for the current target when drawing.
 '''
 details.ja = '''
 - `load()` 中に呼ばれる `Shader` の protected フックをオーバーライドし、`sg_pipeline_desc` を返します。
 - 属性 `0` を 2 成分の位置、属性 `1` を 2 成分のテクスチャ座標、インデックスを符号なし 16 ビット整数として設定します。
-- 既定ではブレンドを無効にします。サブクラスでこのフックをオーバーライドすると、重ね合わせを有効にできます。継承元の読み込み処理がシェーダーを設定し、描画時に現在の描画先とのアタッチメントの互換性を解決します。
+- 既定ではブレンドを無効にします。サブクラスでこのフックをオーバーライドしてブレンドを有効にでき、そのブレンドを引き続き使います。継承した `setBlendMode()` / `setBlendDesc()` は設定中だけ優先し、`clearBlendMode()` でそのブレンドに戻ります。
+```cpp
+void tcApp::setup() {
+    shader.setBlendMode(BlendMode::Add);
+}
+```
+継承元の読み込み処理がシェーダーを設定し、描画時に現在の描画先とのアタッチメントの互換性を解決します。
 '''
 details.ko = '''
 - `load()` 중에 호출되는 `Shader`의 protected 훅을 재정의하고 `sg_pipeline_desc`를 반환합니다.
 - 속성 `0`은 2성분 위치, 속성 `1`은 2성분 텍스처 좌표, 인덱스는 부호 없는 16비트 정수로 설정합니다.
-- 기본적으로 블렌딩을 비활성화합니다. 하위 클래스에서 이 훅을 재정의하여 합성을 활성화할 수 있습니다. 상속된 로드 처리가 셰이더를 설정하며, 그릴 때 현재 타깃의 어태치먼트와의 호환성을 결정합니다.
+- 기본적으로 블렌딩을 비활성화합니다. 서브클래스에서 이 훅을 재정의하여 블렌딩을 활성화할 수 있으며 해당 블렌드를 계속 사용합니다. 상속된 `setBlendMode()` / `setBlendDesc()`는 설정된 동안 우선하고 `clearBlendMode()`로 해당 블렌드로 돌아갑니다.
+```cpp
+void tcApp::setup() {
+    shader.setBlendMode(BlendMode::Add);
+}
+```
+ 상속된 로드 처리가 셰이더를 설정하며, 그릴 때 현재 타깃의 어태치먼트와의 호환성을 결정합니다.
 '''
 
 ["FullscreenShader::createVertexBuffer"]
@@ -79178,3 +79243,96 @@ protected:
     // ... and the other pure virtual functions
 };
 '''
+
+["Shader::setBlendMode"]
+category = "graphics_shader"
+description.en = "Sets a fixed blend mode for this shader."
+description.ja = "このシェーダーの個別ブレンドモードを設定する。"
+description.ko = "이 셰이더의 개별 블렌드 모드를 설정한다."
+details.en = '''
+- Applies only to this shader’s draws; global blend state is unchanged. `Custom` selects the shader’s stored descriptor, initially `BlendDesc{}`. Settings survive `load()` and `clear()` and move with the shader. Call `clearBlendMode()` to use the default behavior again.
+```cpp
+void tcApp::setup() {
+    shader.setBlendMode(BlendMode::Add);
+}
+```
+'''
+details.ja = '''
+- このシェーダーの描画だけに適用し、グローバル状態は変更しません。`Custom` は保存済みの個別式（初期値 `BlendDesc{}`）を選びます。設定は `load()` と `clear()` で保持し、move 先へ移ります。`clearBlendMode()` で既定の動作に戻します。
+```cpp
+void tcApp::setup() {
+    shader.setBlendMode(BlendMode::Add);
+}
+```
+'''
+details.ko = '''
+- 이 셰이더의 그리기에만 적용하며 전역 상태는 바꾸지 않습니다. `Custom`은 저장된 개별 수식(초기값 `BlendDesc{}`)을 선택합니다. 설정은 `load()`와 `clear()`에서 유지되고 move 대상에 전달됩니다. `clearBlendMode()`로 기본 동작으로 돌아갑니다.
+```cpp
+void tcApp::setup() {
+    shader.setBlendMode(BlendMode::Add);
+}
+```
+'''
+related = ["Shader", "FullscreenShader", "BlendDesc", "Shader::clearBlendMode"]
+
+["Shader::setBlendDesc"]
+category = "graphics_shader"
+description.en = "Sets and activates this shader’s own blend equations."
+description.ja = "このシェーダーの個別ブレンド式を設定して有効にする。"
+description.ko = "이 셰이더의 개별 블렌드 수식을 설정하고 활성화한다."
+details.en = '''
+- Copies the descriptor and selects `Custom` in one call. No global `setCustomBlendDesc()` or mode change is needed. Invalid descriptors warn and retain the previous setting. As with global Custom, this blend tests depth when enabled but never writes depth. Custom shader output is literal: C++ cannot premultiply its RGB; implement that in the fragment shader if needed.
+```cpp
+void tcApp::setup() {
+    shader.setBlendDesc(BlendDesc::premultipliedAdd());
+}
+```
+'''
+details.ja = '''
+- 式をコピーし、1 回の呼び出しで個別の `Custom` を選びます。グローバルの `setCustomBlendDesc()` やモード変更は不要です。不正な式は警告して以前の設定を保持します。グローバル Custom と同じく、有効な深度テストに従いますが深度は書きません。出力はそのまま使い、C++ に RGB を乗算する API はありません。必要ならフラグメントシェーダーで実装します。
+```cpp
+void tcApp::setup() {
+    shader.setBlendDesc(BlendDesc::premultipliedAdd());
+}
+```
+'''
+details.ko = '''
+- 수식을 복사하고 한 번에 개별 `Custom`을 선택합니다. 전역 `setCustomBlendDesc()`나 모드 변경은 필요 없습니다. 잘못된 수식은 경고하고 이전 설정을 유지합니다. 전역 Custom처럼 활성 깊이 테스트에 따르지만 깊이를 기록하지 않습니다. 출력은 그대로 사용하며 C++에서 RGB를 사전 곱셈하는 API는 없습니다. 필요하면 프래그먼트 셰이더에서 구현합니다.
+```cpp
+void tcApp::setup() {
+    shader.setBlendDesc(BlendDesc::premultipliedAdd());
+}
+```
+'''
+related = ["Shader", "FullscreenShader", "BlendDesc", "Shader::clearBlendMode"]
+
+["Shader::clearBlendMode"]
+category = "graphics_shader"
+description.en = "Clears this shader’s own blend setting."
+description.ja = "このシェーダーの個別ブレンド設定を解除する。"
+description.ko = "이 셰이더의 개별 블렌드 설정을 해제한다."
+details.en = '''
+- Returns `Shader` to the current global blend mode, and `FullscreenShader` to its `createPipelineDesc()` blend (normally no-blend overwrite). Does not change global state or previously recorded draws.
+```cpp
+void tcApp::setup() {
+    shader.clearBlendMode();
+}
+```
+'''
+details.ja = '''
+- `Shader` は現在のグローバルブレンドに、`FullscreenShader` は `createPipelineDesc()` のブレンド（通常はブレンドなしの上書き）に戻ります。グローバル状態と記録済み描画は変更しません。
+```cpp
+void tcApp::setup() {
+    shader.clearBlendMode();
+}
+```
+'''
+details.ko = '''
+- `Shader`는 현재 전역 블렌드로, `FullscreenShader`는 `createPipelineDesc()`의 블렌드(일반적으로 블렌딩 없는 덮어쓰기)로 돌아갑니다. 전역 상태와 이미 기록된 그리기는 바꾸지 않습니다.
+```cpp
+void tcApp::setup() {
+    shader.clearBlendMode();
+}
+```
+'''
+related = ["Shader", "FullscreenShader", "BlendDesc", "Shader::clearBlendMode"]

@@ -119,13 +119,13 @@ public:
         // Capture the subclass recipe; attachment compatibility is resolved at draw.
         sg_pipeline_desc pipDesc = createPipelineDesc();
         if (usesTargetBlendMode_()) {
-            const auto baseline = Shader::createPipelineDesc().colors[0].blend;
+            const auto baseline = defaultBlendState_();
             const auto& blend = pipDesc.colors[0].blend;
             if (blend.enabled != baseline.enabled ||
                 blend.src_factor_rgb != baseline.src_factor_rgb || blend.dst_factor_rgb != baseline.dst_factor_rgb ||
                 blend.op_rgb != baseline.op_rgb || blend.src_factor_alpha != baseline.src_factor_alpha ||
                 blend.dst_factor_alpha != baseline.dst_factor_alpha || blend.op_alpha != baseline.op_alpha) {
-                logWarning("Shader") << "createPipelineDesc() blend state is ignored; use setBlendMode() or setCustomBlendDesc()";
+                warnIgnoredBlend_(desc->label, blend);
             }
         }
         pipDesc.shader = shader;
@@ -185,6 +185,23 @@ public:
     }
 
     bool isLoaded() const { return loaded; }
+
+    // Fixed per-shader blending; never changes the drawing target's global state.
+    // Custom selects this shader's stored descriptor (initially straight Alpha).
+    void setBlendMode(BlendMode mode) { ownBlendMode_ = mode; hasOwnBlend_ = true; }
+
+    void setBlendDesc(const BlendDesc& desc) {
+        if (!internal::validBlendDesc(desc)) {
+            logWarning("Shader") << "invalid custom blend descriptor; previous state retained";
+            return;
+        }
+        ownBlendDesc_ = desc;
+        setBlendMode(BlendMode::Custom);
+    }
+
+    // Shader follows the global blend again; FullscreenShader returns to its
+    // createPipelineDesc() blend (normally no-blend overwrite).
+    void clearBlendMode() { hasOwnBlend_ = false; }
 
     // -------------------------------------------------------------------------
     // Begin / End
@@ -590,20 +607,106 @@ protected:
     sg_pipeline pipelineForCurrentTarget() { return selectPipelineForCurrentTarget_().raw; }
 
 private:
-    // FullscreenShader retains its explicit overwrite recipe.
     virtual bool usesTargetBlendMode_() const { return true; }
+    virtual sg_blend_state defaultBlendState_() const {
+        return internal::blendState2D(BlendMode::Alpha);
+    }
+
+    bool hasOwnBlend_ = false;
+    BlendMode ownBlendMode_ = BlendMode::Alpha;
+    BlendDesc ownBlendDesc_;
+
+    static bool sameBlend_(sg_blend_state a, sg_blend_state b) {
+        if (a.enabled != b.enabled) return false;
+        if (!a.enabled) return true;
+        // Sokol's zero op is Add; zero factors are One/Zero respectively.
+        auto normalize = [](sg_blend_state& v) {
+            if (!v.op_rgb) v.op_rgb = SG_BLENDOP_ADD;
+            if (!v.op_alpha) v.op_alpha = SG_BLENDOP_ADD;
+            if (!v.src_factor_rgb) v.src_factor_rgb = SG_BLENDFACTOR_ONE;
+            if (!v.dst_factor_rgb) v.dst_factor_rgb = SG_BLENDFACTOR_ZERO;
+            if (!v.src_factor_alpha) v.src_factor_alpha = SG_BLENDFACTOR_ONE;
+            if (!v.dst_factor_alpha) v.dst_factor_alpha = SG_BLENDFACTOR_ZERO;
+        };
+        normalize(a); normalize(b);
+        return a.src_factor_rgb == b.src_factor_rgb && a.dst_factor_rgb == b.dst_factor_rgb &&
+            a.op_rgb == b.op_rgb && a.src_factor_alpha == b.src_factor_alpha &&
+            a.dst_factor_alpha == b.dst_factor_alpha && a.op_alpha == b.op_alpha;
+    }
+
+    void warnIgnoredBlend_(const char* label, sg_blend_state blend) const {
+        auto factorName = [](sg_blend_factor factor, bool source) -> std::string {
+            if (!factor) factor = source ? SG_BLENDFACTOR_ONE : SG_BLENDFACTOR_ZERO;
+            for (int i = 0; i <= int(BlendFactor::OneMinusDstAlpha); ++i)
+                if (internal::blendFactor(BlendFactor(i)) == factor) return enumLabel(BlendFactor(i));
+            return "Unsupported";
+        };
+        auto opName = [](sg_blend_op op) -> std::string {
+            if (!op) op = SG_BLENDOP_ADD;
+            for (int i = 0; i <= int(BlendOp::Maximum); ++i)
+                if (internal::blendOp(BlendOp(i)) == op) return enumLabel(BlendOp(i));
+            return "Unsupported";
+        };
+        const auto rgbSrc = factorName(blend.src_factor_rgb, true);
+        const auto rgbDst = factorName(blend.dst_factor_rgb, false);
+        const auto alphaSrc = factorName(blend.src_factor_alpha, true);
+        const auto alphaDst = factorName(blend.dst_factor_alpha, false);
+        const auto rgbOp = opName(blend.op_rgb), alphaOp = opName(blend.op_alpha);
+        std::string suggestion;
+        for (auto mode : {BlendMode::Alpha, BlendMode::Add, BlendMode::Multiply,
+                          BlendMode::Screen, BlendMode::Subtract, BlendMode::Disabled}) {
+            if (sameBlend_(blend, internal::blendState2D(mode))) {
+                suggestion = std::string("shader.setBlendMode(BlendMode::") + enumLabel(mode) + ");";
+                break;
+            }
+        }
+        if (suggestion.empty()) {
+            const BlendDesc presets[] = {BlendDesc::premultipliedAdd(), BlendDesc::addKeepAlpha(), BlendDesc::screenKeepAlpha()};
+            const char* names[] = {"premultipliedAdd", "addKeepAlpha", "screenKeepAlpha"};
+            for (int i = 0; i < 3; ++i) {
+                if (sameBlend_(blend, internal::blendState2D(BlendMode::Custom, presets[i]))) {
+                    suggestion = std::string("shader.setBlendDesc(BlendDesc::") + names[i] + "());";
+                    break;
+                }
+            }
+        }
+        if (suggestion.empty()) {
+            if (rgbSrc == "Unsupported" || rgbDst == "Unsupported" || alphaSrc == "Unsupported" ||
+                alphaDst == "Unsupported" || rgbOp == "Unsupported" || alphaOp == "Unsupported") {
+                suggestion = "No BlendDesc API exists for these backend-only blend values.";
+            } else {
+                suggestion = "shader.setBlendDesc(BlendDesc{{BlendFactor::" + rgbSrc + ", BlendFactor::" + rgbDst +
+                    ", BlendOp::" + rgbOp + "}, {BlendFactor::" + alphaSrc + ", BlendFactor::" + alphaDst +
+                    ", BlendOp::" + alphaOp + "}});";
+            }
+        }
+        logWarning("Shader") << (label && *label ? std::string(label) + ": " : "")
+            << "the blend in createPipelineDesc() (rgb " << rgbSrc << "/" << rgbDst
+            << (rgbOp == "Add" ? "" : " " + rgbOp) << ", alpha " << alphaSrc << "/" << alphaDst
+            << (alphaOp == "Add" ? "" : " " + alphaOp)
+            << ") is ignored since v0.9.1 (#1757).\n"
+            << (hasOwnBlend_ ? "Draws use this shader's own blend." : usesTargetBlendMode_()
+                ? "Draws use the current global blend mode (Alpha unless you call tc::setBlendMode())."
+                : "Draws use no-blend overwrite.")
+            << " To keep this blend for this shader:\n    " << suggestion;
+    }
 
     internal::PipelineSelection selectDrawPipeline_(bool generated) {
         refreshPipelineRecipes_();
         auto& target = internal::currentTarget();
         auto& recipe = generated ? vertexPipelineRecipe_ : pipelineRecipe_;
-        if (!usesTargetBlendMode_()) return recipe.select(target);
-        const auto mode = target.currentBlendMode;
-        const uint64_t variant = uint64_t(internal::PipelineRole::Shader) | (uint64_t(mode) << 8) |
-            (uint64_t(mode == BlendMode::Custom ? target.customBlendId : 0) << 32);
+        if (!hasOwnBlend_ && !usesTargetBlendMode_()) {
+            return recipe.select(target);
+        }
+        const auto mode = hasOwnBlend_ ? ownBlendMode_ : target.currentBlendMode;
+        const auto& custom = hasOwnBlend_ ? ownBlendDesc_ : target.customBlendDesc;
+        const auto customId = hasOwnBlend_ ? internal::blendDescId(custom) : target.customBlendId;
+        // Keep blend overrides distinct from recipe.select(), including Alpha (0).
+        const uint64_t variant = uint64_t(internal::PipelineRole::Shader) | (uint64_t(1) << 16) | (uint64_t(mode) << 8) |
+            (uint64_t(mode == BlendMode::Custom ? customId : 0) << 32);
         const auto selected = target.selectPipeline({recipe.revision(), variant}, [&] {
             auto desc = recipe.key().desc;
-            desc.colors[0].blend = internal::blendState2D(mode, target.customBlendDesc);
+            desc.colors[0].blend = internal::blendState2D(mode, custom);
             desc.depth.write_enabled = desc.depth.write_enabled && internal::blendModeWritesDepth(mode);
             return internal::PipelineKey::raw(internal::PipelineRole::Shader, desc);
         });
@@ -674,6 +777,9 @@ private:
     std::shared_ptr<internal::ShaderStreamState> stream_;
 
     void moveFrom(Shader&& other) {
+        hasOwnBlend_ = std::exchange(other.hasOwnBlend_, false);
+        ownBlendMode_ = other.ownBlendMode_;
+        ownBlendDesc_ = other.ownBlendDesc_;
         shader = other.shader;
         recipe_ = other.recipe_;
         std::memcpy(&cachedRecipe_, &other.cachedRecipe_, sizeof(cachedRecipe_));
@@ -758,6 +864,7 @@ inline void popShader() {
 // ---------------------------------------------------------------------------
 class FullscreenShader : public Shader {
     bool usesTargetBlendMode_() const override { return false; }
+    sg_blend_state defaultBlendState_() const override { return {}; }
 
 public:
     FullscreenShader() = default;
@@ -822,8 +929,9 @@ protected:
         // A fullscreen pass covers the whole target, so OVERWRITE by default (no
         // blend). Blending would composite over existing content — and for a
         // premultiplied-alpha source (e.g. blurring an FBO) it re-premultiplies
-        // every pass, darkening/desaturating the result. Subclasses that need to
-        // composite can override this to enable blending.
+        // every pass, darkening/desaturating the result. Subclasses may override
+        // this to enable blending, or use setBlendMode() / setBlendDesc()
+        // to composite this shader over existing content.
         desc.colors[0].blend.enabled = false;
 
         // Index buffer for quad
