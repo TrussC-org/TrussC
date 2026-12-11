@@ -1,109 +1,72 @@
 // =============================================================================
-// normalMapExample - Compare a material with and without a normal map.
+// normalMapExample - Add surface detail without adding geometry.
 //
-// A procedural tangent-space normal map changes lighting detail without
-// changing the sphere geometry. Both spheres use the same base material.
+// Both spheres are the same smooth mesh with the same material. The right one
+// also has a normal map: a texture that tells, for every pixel, which way the
+// surface faces. Light then falls on it as if it had grooves, although the
+// shape itself has not changed (look at its outline).
+//
+// A normal map stores a direction (x, y, z) as a color (r, g, b):
+// -1..1 becomes 0..1. A flat surface is (0, 0, 1), the light blue (0.5, 0.5, 1).
 // =============================================================================
 
 #include "tcApp.h"
 
-/*
- * normalMapExample - Normal Map Demo
- *
- * Normal maps add surface detail (bumps, dents, grooves) without changing
- * the actual mesh geometry. They work by perturbing the surface normal at
- * each pixel, which changes how light reflects off the surface.
- *
- * A normal map is an RGB texture where each pixel encodes a direction:
- *   R = X component (-1..1 mapped to 0..255)
- *   G = Y component (-1..1 mapped to 0..255)
- *   B = Z component ( 0..1 mapped to 128..255, always points "outward")
- *
- * This example generates a procedural normal map from overlapping sine
- * waves and shows two identical spheres side by side:
- *   Left:  flat surface (no normal map)
- *   Right: same material with normal map applied
- *
- * The normal map is set on the Material with setNormalMap(&texture).
- */
+// A normal map of grooves that run around the sphere
+void tcApp::makeNormalMap() {
+    const int size = 256;
+    const int grooves = 18;
+    const float depth = 0.9f;
+
+    Pixels pixels;
+    pixels.allocate(size, size, 4);
+    for (int y = 0; y < size; y++) {
+        // The surface height is a wave along v; its slope tilts the normal up and down
+        float v = float(y) / size;
+        float slope = sin(v * TAU * grooves) * depth;
+        Vec3 normal = Vec3(0, slope, 1).normalized();
+
+        // Direction -> color
+        Color color(normal.x * 0.5f + 0.5f, normal.y * 0.5f + 0.5f, normal.z * 0.5f + 0.5f);
+        for (int x = 0; x < size; x++) {
+            pixels.setColor(x, y, color);
+        }
+    }
+    normalMap.allocate(pixels, TextureUsage::Immutable);
+}
 
 void tcApp::setup() {
-    setWindowTitle("normalMapExample");
-
-    cam.setDistance(500);
+    cam.setDistance(560);
+    cam.setTarget(85, 0, 0);           // leave room on the right for the picture of the normal map
+    cam.setElevation(0.04f * TAU);
     cam.enableMouseInput();
 
-    // High-resolution sphere so the normal map detail is visible
-    sphereMesh = createSphere(90, 48);
+    sphere = createSphere(100, 64);
 
-    // IBL environment for ambient reflections
+    // Surroundings to reflect, and two lights
     env.loadProcedural();
     setEnvironment(env);
 
-    // Key light: warm directional from front-above
     keyLight.setDirectional(Vec3(-0.5f, -1.0f, -0.8f));
     keyLight.setDiffuse(1.0f, 0.95f, 0.85f);
-    keyLight.setIntensity(3.0f);
+    keyLight.setIntensity(1.2f);
 
-    // Fill light: cool from opposite side
     fillLight.setDirectional(Vec3(0.7f, -0.3f, 0.4f));
     fillLight.setDiffuse(0.4f, 0.5f, 0.7f);
-    fillLight.setIntensity(0.6f);
+    fillLight.setIntensity(0.4f);
 
-    // -------------------------------------------------------------------------
-    // Generate procedural normal map from overlapping sine waves.
-    // We compute height-field partial derivatives (du, dv) and convert them
-    // to tangent-space normals: N = normalize(-du, -dv, 1).
-    // -------------------------------------------------------------------------
-    const int S = 256;
-    Pixels nmap;
-    nmap.allocate(S, S, 4, PixelFormat::U8);
-    auto* px = static_cast<unsigned char*>(nmap.getDataVoid());
-    for (int iy = 0; iy < S; ++iy) {
-        for (int ix = 0; ix < S; ++ix) {
-            float u = float(ix) / S;
-            float v = float(iy) / S;
+    makeNormalMap();
 
-            // Height field: h(u,v) = sin(6u) * cos(6v) * 0.5 + sin(4(u+v)) * 0.3
-            // Partial derivatives of h with respect to u and v:
-            float du = cos(u * TAU * 6) * TAU * 6 * cos(v * TAU * 6) * 0.5f
-                     + cos((u + v) * TAU * 4) * TAU * 4 * 0.3f;
-            float dv = sin(u * TAU * 6) * (-sin(v * TAU * 6)) * TAU * 6 * 0.5f
-                     + cos((u + v) * TAU * 4) * TAU * 4 * 0.3f;
+    smooth.setBaseColor(0.62f, 0.10f, 0.06f)
+          .setMetallic(0.0f)
+          .setRoughness(0.35f);
 
-            // Convert to tangent-space normal (scale controls bump strength)
-            float scale = 0.15f;
-            float nx = -du * scale;
-            float ny = -dv * scale;
-            float nz = 1.0f;
-            float len = sqrt(nx*nx + ny*ny + nz*nz);
-            nx /= len; ny /= len; nz /= len;
-
-            // Encode normal to RGBA8: [-1,1] -> [0,255]
-            int idx = (iy * S + ix) * 4;
-            px[idx + 0] = (unsigned char)((nx * 0.5f + 0.5f) * 255);
-            px[idx + 1] = (unsigned char)((ny * 0.5f + 0.5f) * 255);
-            px[idx + 2] = (unsigned char)((nz * 0.5f + 0.5f) * 255);
-            px[idx + 3] = 255;
-        }
-    }
-    normalMapTex.allocate(nmap, TextureUsage::Immutable);
-
-    // Base material: orange-ish dielectric
-    matFlat.setBaseColor(0.9f, 0.45f, 0.2f)
-           .setMetallic(0.0f)
-           .setRoughness(0.35f);
-
-    // Same material but with normal map attached
-    matBumped = matFlat;
-    matBumped.setNormalMap(&normalMapTex);
-}
-
-void tcApp::update() {
+    ribbed = smooth;
+    ribbed.setNormalMap(&normalMap);
 }
 
 void tcApp::draw() {
-    clear(0.05f, 0.05f, 0.07f);
+    clear(0.07f, 0.08f, 0.10f);
 
     cam.begin();
 
@@ -112,29 +75,35 @@ void tcApp::draw() {
     addLight(fillLight);
     setCameraPos(cam.getPos());
 
-    // Left sphere: flat (no normal map)
-    setMaterial(matFlat);
+    setMaterial(smooth);
     pushMatrix();
-    translate(-130, 0, 0);
-    sphereMesh.draw();
+    translate(-115, 0, 0);
+    sphere.draw();
     popMatrix();
 
-    // Right sphere: with normal map — same geometry, but light reacts to
-    // the per-pixel normals creating the appearance of surface bumps.
-    setMaterial(matBumped);
+    setMaterial(ribbed);
     pushMatrix();
-    translate(130, 0, 0);
-    sphereMesh.draw();
+    translate(115, 0, 0);
+    sphere.draw();
     popMatrix();
 
     clearMaterial();
+
+    // Where to write the labels: under each sphere
+    Vec3 leftLabel = worldToScreen(Vec3(-115, -130, 0));
+    Vec3 rightLabel = worldToScreen(Vec3(115, -130, 0));
+
     cam.end();
 
+    // The normal map itself, as an ordinary image
     setColor(1.0f);
-    drawBitmapString(
-        "normalMapExample\n"
-        "Left: flat   Right: normal mapped\n"
-        "\n"
-        "drag: rotate",
-        20, 20);
+    normalMap.draw(700, 225, 150, 150);
+
+    setColor(0.9f);
+    drawBitmapString("the normal map", 700, 203);
+    drawBitmapString("Its colors are directions,", 700, 387);
+    drawBitmapString("not the sphere's color.", 700, 405);
+    drawBitmapString("no normal map", leftLabel.x, leftLabel.y, Direction::Center, Direction::Top);
+    drawBitmapString("setNormalMap()", rightLabel.x, rightLabel.y, Direction::Center, Direction::Top);
+    drawBitmapString("The same mesh and material. Drag to turn the camera.", 60, 50);
 }

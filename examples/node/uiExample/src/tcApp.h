@@ -1,174 +1,66 @@
 #pragma once
 
 #include <TrussC.h>
-#include <functional>
 using namespace std;
 using namespace tc;
 
-// =============================================================================
-// UIButton - Simple button with click callback
-// =============================================================================
-class UIButton : public RectNode {
+// A widget is a RectNode that draws itself and reacts to the mouse.
+// The buttons in this example are RectNodeButton, which comes with TrussC.
+// The slider below is made here, to show how to build a widget of your own.
+
+// A slider. It handles the mouse by overriding onMousePress() and
+// onMouseDrag(). `value` goes from 0 to 1.
+class Slider : public RectNode {
 public:
-    using Ptr = shared_ptr<UIButton>;
-
-    string label = "Button";
-    Color normalColor = Color(0.25f, 0.25f, 0.3f);
-    Color hoverColor = Color(0.35f, 0.35f, 0.45f);
-    Color pressColor = Color(0.15f, 0.15f, 0.2f);
-    function<void()> onClick;
-
-    UIButton() {
-        enableEvents();
-        setSize(120, 40);
-    }
-
-    void draw() override {
-        setColor(isPressed_ ? pressColor : isMouseOver() ? hoverColor : normalColor);
-        fill();
-        drawRect(0, 0, getWidth(), getHeight());
-
-        noFill();
-        setColor(0.5f, 0.5f, 0.6f);
-        drawRect(0, 0, getWidth(), getHeight());
-
-        setColor(1.0f, 1.0f, 1.0f);
-        drawBitmapString(label, getWidth() / 2 - label.length() * 4, getHeight() / 2 + 4, false);
-    }
-
-protected:
-    bool isPressed_ = false;
-
-    bool onMousePress(const MouseEventArgs& e) override {
-        isPressed_ = true;
-        return RectNode::onMousePress(e);
-    }
-
-    bool onMouseRelease(const MouseEventArgs& e) override {
-        if (isPressed_ && isMouseOver() && onClick) onClick();
-        isPressed_ = false;
-        return RectNode::onMouseRelease(e);
-    }
-};
-
-// =============================================================================
-// UISlider - Slider with drag and scroll support
-// =============================================================================
-class UISlider : public RectNode {
-public:
-    using Ptr = shared_ptr<UISlider>;
-
+    string label;
     float value = 0.5f;
-    float minValue = 0.0f;
-    float maxValue = 1.0f;
-    string label = "Slider";
-    function<void(float)> onValueChanged;
 
-    UISlider() {
+    Slider(const string& sliderLabel) {
+        label = sliderLabel;
+        setSize(300, 28);
         enableEvents();
-        setSize(200, 30);
     }
 
-    float getValue() const { return minValue + value * (maxValue - minValue); }
-    void setValue(float v) { value = clamp((v - minValue) / (maxValue - minValue), 0.0f, 1.0f); }
-
     void draw() override {
-        setColor(0.2f, 0.2f, 0.25f);
-        fill();
-        drawRect(0, 0, getWidth(), getHeight());
-
-        setColor(0.4f, 0.4f, 0.45f);
+        // Track
+        setColor(0.15f, 0.17f, 0.22f);
         drawRect(0, getHeight() / 2 - 2, getWidth(), 4);
 
-        float knobX = value * getWidth();
-        setColor(isDragging_ ? Color(0.6f, 0.7f, 0.9f) : Color(0.5f, 0.6f, 0.8f));
-        drawRect(knobX - 6, 2, 12, getHeight() - 4);
+        // Knob
+        setColor(0.35f, 0.60f, 0.95f);
+        drawRect(value * getWidth() - 5, 0, 10, getHeight());
 
-        setColor(1.0f, 1.0f, 1.0f);
-        drawBitmapString(format("{}: {:.2f}", label, getValue()), 4, -17, false);
+        setColor(0.9f);
+        drawBitmapString(label + ": " + toString(value, 2), 0, -22);
     }
 
 protected:
-    bool isDragging_ = false;
-
+    // e.pos is relative to the slider, so its x maps straight to the value
     bool onMousePress(const MouseEventArgs& e) override {
-        isDragging_ = true;
-        updateValue(e.pos.x);
-        return true;
-    }
-
-    bool onMouseRelease(const MouseEventArgs& e) override {
-        (void)e;
-        isDragging_ = false;
+        value = clamp(e.pos.x / getWidth(), 0.0f, 1.0f);
         return true;
     }
 
     bool onMouseDrag(const MouseDragEventArgs& e) override {
-        if (isDragging_) updateValue(e.pos.x);
+        value = clamp(e.pos.x / getWidth(), 0.0f, 1.0f);
         return true;
-    }
-
-    bool onMouseScroll(const ScrollEventArgs& e) override {
-        float old = value;
-        value = clamp(value + e.scroll.y * 0.05f, 0.0f, 1.0f);
-        if (value != old && onValueChanged) onValueChanged(getValue());
-        return true;
-    }
-
-private:
-    void updateValue(float lx) {
-        float old = value;
-        value = clamp(lx / getWidth(), 0.0f, 1.0f);
-        if (value != old && onValueChanged) onValueChanged(getValue());
     }
 };
 
-// =============================================================================
-// ListItem - Item for scroll list
-// =============================================================================
-class ListItem : public RectNode {
-public:
-    using Ptr = shared_ptr<ListItem>;
-    string label;
-    Color color;
-
-    ListItem(int index, float w, float h) {
-        setSize(w, h);
-        label = format("Item {}", index + 1);
-        color = Color::fromHSB(index * 0.08f, 0.4f, 0.5f);
-    }
-
-    void draw() override {
-        setColor(color);
-        fill();
-        drawRect(0, 0, getWidth(), getHeight());
-
-        setColor(1.0f, 1.0f, 1.0f);
-        drawBitmapString(label, 10, getHeight() / 2 + 4);
-    }
-};
-
-// =============================================================================
-// Main app
-// =============================================================================
 class tcApp : public App {
 public:
     void setup() override;
-    void update() override;
     void draw() override;
-    void keyPressed(int key) override;
 
 private:
-    UIButton::Ptr button1_;
-    UIButton::Ptr button2_;
-    UISlider::Ptr slider1_;
-    UISlider::Ptr slider2_;
+    shared_ptr<RectNodeButton> addButton(const string& label, float x);
 
-    ScrollContainer::Ptr scrollContainer_;
-    RectNode::Ptr scrollContent_;
-    ScrollBar::Ptr scrollBar_;
-    LayoutMod* layout_ = nullptr;
+    void nextColor(MouseEventArgs& e);
+    void reset(MouseEventArgs& e);
 
-    int clickCount_ = 0;
-    Color bgColor_ = Color(0.1f, 0.1f, 0.12f);
+    shared_ptr<Slider> sizeSlider, cornerSlider;
+    int colorIndex = 0;
+
+    // A listener stays connected for as long as this object lives
+    EventListener colorListener, resetListener;
 };
