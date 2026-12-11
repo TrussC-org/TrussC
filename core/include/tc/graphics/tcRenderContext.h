@@ -13,7 +13,7 @@
 //   drawRect(10, 10, 100, 100);
 //
 //   // Explicit context (for future use)
-//   auto& ctx = getDefaultContext();
+//   auto& ctx = internal::getDefaultContext();
 //   ctx.setColor(1.0, 0.0, 0.0);
 //   ctx.drawRect(10, 10, 100, 100);
 //
@@ -1089,13 +1089,13 @@ public:
 
     // Font line height (pixels per line)
     float getBitmapFontHeight() const {
-        return bitmapfont::CHAR_TEX_HEIGHT;
+        return bitmapfont::CELL_H;
     }
 
     float getBitmapStringWidth(const std::string& text) const {
         float width = 0;
         float maxWidth = 0;
-        const float charW = bitmapfont::CHAR_TEX_WIDTH;  // halfwidth advance
+        const float charW = bitmapfont::CELL_W;  // halfwidth advance
 
         const char* p   = text.data();
         const char* end = p + text.size();
@@ -1120,7 +1120,7 @@ public:
         }
         // Newline byte isn't a UTF-8 continuation byte (always 0x0A),
         // so a raw byte scan is safe.
-        return bitmapfont::CHAR_TEX_HEIGHT + (lines - 1) * style_.bitmapLineHeight;
+        return bitmapfont::CELL_H + (lines - 1) * style_.bitmapLineHeight;
     }
 
     Rect getBitmapStringBBox(const std::string& text) const {
@@ -1142,7 +1142,7 @@ private:
                                        // (circle, ellipse, arc, bezier, ...)
         Direction textAlignH = Direction::Left;
         Direction textAlignV = Direction::Top;
-        float bitmapLineHeight = bitmapfont::CHAR_TEX_HEIGHT;
+        float bitmapLineHeight = bitmapfont::CELL_H;
         // Mirror of internal::currentWindowContext().currentTarget->currentBlendMode. blend state itself lives outside the
         // RenderContext (it maps to an sgl pipeline), so push/popStyle capture and
         // restore it explicitly rather than via this field's value alone.
@@ -1328,6 +1328,7 @@ private:
 // [[deprecated]] — the public drawing API is the free functions; reach the
 // context via internal::getDefaultContext() only if you truly need it.
 using RenderContext [[deprecated("RenderContext is internal; use the free drawing functions (setColor/drawRect/...). Reach the context via internal::getDefaultContext() if you really need it. Will be removed in v1.0.0")]] = internal::RenderContext;
-using internal::getDefaultContext;
+[[deprecated("Use internal::getDefaultContext() instead. Will be removed in v1.0.0")]]
+TC_LUA_SKIP inline internal::RenderContext& getDefaultContext() { return internal::getDefaultContext(); }
 
 } // namespace trussc

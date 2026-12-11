@@ -70,11 +70,11 @@ void tcApp::keyPressed(int key) {
 
 void tcApp::arrange() {
     // Move every window through its handle: arrange() also runs from the
-    // panels' keyPressed(), where setWindowPosition() would move the panel.
+    // panels' keyPressed(), where setWindowPos() would move the panel.
     const int gap = 16;
     const IVec2 origin{80, 120};
-    getWindow()->setPosition(origin.x, origin.y);
+    getWindow()->setPos(origin.x, origin.y);
     for (size_t i = 0; i < panels_.size(); i++) {
-        if (panels_[i]->isOpen()) panels_[i]->setPosition(origin.x + (int)(i + 1) * (PANEL_W + gap), origin.y);
+        if (panels_[i]->isOpen()) panels_[i]->setPos(origin.x + (int)(i + 1) * (PANEL_W + gap), origin.y);
     }
 }

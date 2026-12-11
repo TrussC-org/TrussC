@@ -114,7 +114,7 @@ void tcApp::draw() {
     addLight(projector);
     addLight(downlight);
     addLight(ambientLight);
-    setCameraPosition(cam.getPosition());
+    setCameraPos(cam.getPos());
 
     float foldAngle = 0.4f;
 

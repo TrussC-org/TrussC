@@ -7,21 +7,6 @@
 #include <cstdio>
 #include <cstring>
 #include <unordered_set>
-#if defined(SOKOL_GLES3)
-#if defined(__APPLE__)
-#include <OpenGLES/ES3/gl.h>
-#else
-#include <GLES3/gl3.h>
-#endif
-#elif defined(SOKOL_GLCORE)
-#if defined(__APPLE__)
-#include <OpenGL/gl3.h>
-#else
-#define GL_GLEXT_PROTOTYPES
-#include <GL/gl.h>
-#include <GL/glext.h>
-#endif
-#endif
 using namespace tc;
 namespace {
 int failures = 0;
@@ -30,9 +15,9 @@ void check(const char* label, bool passed) {
     std::printf("%s %s\n", passed ? "PASS" : "FAIL", label);
     if (!passed) ++failures;
 }
-bool approxEq(Color a, Color b, bool compareAlpha = true) {
+bool approxEq(Color a, Color b) {
     return std::abs(a.r-b.r) <= 3.f/255 && std::abs(a.g-b.g) <= 3.f/255 &&
-        std::abs(a.b-b.b) <= 3.f/255 && (!compareAlpha || std::abs(a.a-b.a) <= 3.f/255);
+        std::abs(a.b-b.b) <= 3.f/255 && std::abs(a.a-b.a) <= 3.f/255;
 }
 BlendDesc maximumDesc() {
     BlendDesc desc;
@@ -62,10 +47,10 @@ Color expected(int preset, Color source, Color destination) {
     return Color(std::fmax(source.r,destination.r), std::fmax(source.g,destination.g),
         std::fmax(source.b,destination.b), destination.a);
 }
-void expect(Color actual, Color wanted, const char* label, bool compareAlpha) {
+void expect(Color actual, Color wanted, const char* label) {
     std::printf("PIXEL %s actual=%.5f,%.5f,%.5f,%.5f expected=%.5f,%.5f,%.5f,%.5f\n",
         label,actual.r,actual.g,actual.b,actual.a,wanted.r,wanted.g,wanted.b,wanted.a);
-    check(label,approxEq(actual,wanted,compareAlpha));
+    check(label,approxEq(actual,wanted));
 }
 void valueChecks() {
     static_assert(sizeof(BlendDesc) == 7);
@@ -173,15 +158,21 @@ class CustomBlendApp : public App {
             glyphs_.draw(Mat4::translate(float(i*48),152,0));
         }
     }
-    void checkCases(const Pixels& pixels, float scale, const char* target, bool compareAlpha = true) {
+    void checkCases(const Pixels& pixels, float scale, const char* target, bool opaqueCapture = false) {
         std::printf("TARGET %s\n",target);
+        // grabScreen exports alpha=1 for this opaque window (#1746). Fbo
+        // readback retains attachment alpha and still checks the blend equation.
+        auto captureExpected=[opaqueCapture](Color color) {
+            if(opaqueCapture) color.a=1;
+            return color;
+        };
         for(int i=0;i<int(std::size(descriptors));++i) {
             for(int row : {0,1,2,5}) {
                 const int actualY=row==5 ? 136 : row*24+8;
                 auto source=sourceColor_;
                 if(row==2) { source.r*=source.a; source.g*=source.a; source.b*=source.a; }
                 if(row==5) source.a=0;
-                expect(pixels.getColor(int((i*48+8)*scale),int(actualY*scale)),expected(i,source,destination_),names[i],compareAlpha);
+                expect(pixels.getColor(int((i*48+8)*scale),int(actualY*scale)),captureExpected(expected(i,source,destination_)),names[i]);
             }
             // The overwrite reference records shader coverage in alpha and
             // marks the entire emitted quad with white RGB, including alpha=0.
@@ -190,13 +181,13 @@ class CustomBlendApp : public App {
                 for(int y=0;y<24;++y) for(int x=0;x<24;++x) {
                     const auto mask=textMask_.getColor(x,y+text*textMaskStride);
                     auto source=sourceColor_; source.a*=mask.a;
-                    const auto wanted=mask.r>0.5f ? expected(i,source,destination_) : destination_;
+                    const auto wanted=captureExpected(mask.r>0.5f ? expected(i,source,destination_) : destination_);
                     const auto c=pixels.getColor(int((i*48+x)*scale),int(((text==2 ? 152 : 80+text*24)+y)*scale));
-                    matches &= approxEq(c,wanted,compareAlpha);
+                    matches &= approxEq(c,wanted);
                     ink+=mask.a>0;
                     if(mask.r>0.5f && mask.a==0) {
                         ++transparent;
-                        if(descriptors[i].premultiplySource) matches &= approxEq(c,destination_,compareAlpha);
+                        if(descriptors[i].premultiplySource) matches &= approxEq(c,captureExpected(destination_));
                     }
                 }
                 check(text==0 ? "Font text follows literal custom blend and coverage" :
@@ -242,38 +233,7 @@ class CustomBlendApp : public App {
         std::printf("SKIP swapchain readback: grabScreen is not implemented on Web; pixel coverage uses Fbo and MSAA Fbo\n");
 #else
         Pixels screen; check("swapchain readback",grabScreen(screen));
-        // Low-precision or absent destination alpha cannot use the RGBA oracle.
-        // GL visuals/configs can differ from the nominal swapchain format.
-        const auto format=internal::currentTarget().colorFormat;
-        const char* formatName="unknown";
-        const char* alphaSource="swapchain color format";
-        int alphaBits=0;
-        switch(format) {
-            case SG_PIXELFORMAT_RGBA8: formatName="RGBA8"; alphaBits=8; break;
-            case SG_PIXELFORMAT_BGRA8: formatName="BGRA8"; alphaBits=8; break;
-            case SG_PIXELFORMAT_RGB10A2: formatName="RGB10A2"; alphaBits=2; break;
-            default: break;
-        }
-#if defined(SOKOL_GLCORE) || defined(SOKOL_GLES3)
-        GLint previousDrawFbo=0;
-        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&previousDrawFbo);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER,0);
-#if defined(SOKOL_GLES3)
-        const GLenum attachment=GL_BACK;
-        alphaSource="GL default framebuffer GL_BACK attachment";
-#else
-        const GLenum attachment=GL_BACK_LEFT;
-        alphaSource="GL default framebuffer GL_BACK_LEFT attachment";
-#endif
-        glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER,attachment,
-            GL_FRAMEBUFFER_ATTACHMENT_ALPHA_SIZE,&alphaBits);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER,GLuint(previousDrawFbo));
-#endif
-        const bool compareAlpha=alphaBits>=8;
-        std::printf("SWAPCHAIN alpha_bits=%d source=%s\n",alphaBits,alphaSource);
-        if(!compareAlpha) std::printf("SKIP swapchain alpha: format=%s (%d), alpha_bits=%d < 8, source=%s; checking RGB only, alpha covered by Fbo targets\n",
-            formatName,int(format),alphaBits,alphaSource);
-        if(screen.isAllocated()) checkCases(screen,float(screen.getWidth())/width,"swapchain",compareAlpha);
+        if(screen.isAllocated()) checkCases(screen,float(screen.getWidth())/width,"opaque window capture",true);
 #endif
         resetStyle();
         setBlendMode(BlendMode::Custom); setCustomBlendDesc(descriptors[0]);

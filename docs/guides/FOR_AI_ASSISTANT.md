@@ -2951,7 +2951,8 @@ int getFramebufferHeight()  // Returns the current window framebuffer's height.
 int getFramebufferWidth()  // Returns the current window framebuffer's width.
 bool getKeepScreenOn() [macos,windows,linux,android,ios,web]  // Returns the keep-screen-on setting.
 int getMaxUpdateSteps()  // Returns the limit on fixed-rate update steps.
-IVec2 getWindowPosition() [macos,windows,linux]  // Returns the current window’s position in OS screen coordinates; returns (-1, -1) when unavailable.
+IVec2 getWindowPos() [macos,windows,linux]  // Returns the current window’s position in OS screen coordinates; returns (-1, -1) when unavailable.
+IVec2 getWindowPosition() ⚠️deprecated [macos,windows,linux]  // Deprecated: use getWindowPos instead. Removed in v1.0.0.
 bool grabScreen(Pixels & outPixels) [macos,windows,linux,ios,android]  // Read this window's screen into Pixels. What is captured depends on when you call it
 bool isFullscreen()  // Returns this window's observed fullscreen state.
 bool isRecording()  // Returns whether the global screen recorder is capturing.
@@ -2968,7 +2969,8 @@ void setKeepScreenOn(bool enabled) [macos,windows,linux,android,ios,web]  // Req
 void setMaxUpdateSteps(int steps)  // Sets the maximum number of fixed update steps per loop pass.
 void setOrientation(Orientation mask) [android,ios]  // Sets the allowed screen orientations.
 void setWindowDecorated(bool decorated)  // Shows or hides window decorations while keeping the client size on Windows, macOS and X11.
-void setWindowPosition(int x, int y) [macos,windows,linux]  // Moves the window to a screen position.
+void setWindowPos(int x, int y) [macos,windows,linux]  // Moves the window to a screen position.
+void setWindowPosition(int x, int y) ⚠️deprecated [macos,windows,linux]  // Deprecated: use setWindowPos instead. Removed in v1.0.0.
 void setWindowSize(int width, int height)  // Resizes the window in the current coordinate units.
 void setWindowSizeLogical(int width, int height)  // Resizes the current window using logical dimensions.
 void setWindowTitle(const std::string & title)  // Sets the window title.
@@ -3167,7 +3169,8 @@ Vec3 worldToScreen(const Vec3 & worldPos)  // Projects a world position into scr
 ### 3D Camera
 
 ```cpp
-const Vec3 & getCameraPosition()  // Returns the camera position stored for lighting.
+const Vec3 & getCameraPos()  // Returns the camera position stored for lighting.
+const Vec3 & getCameraPosition() ⚠️deprecated  // Deprecated: use getCameraPos instead. Removed in v1.0.0.
 float getFarClip()  // Returns the stored screen-projection far-clip override.
 float getNearClip()  // Returns the stored screen-projection near-clip override.
 ```
@@ -3185,7 +3188,8 @@ void endShadowPass()  // Ends the active shadow-depth pass.
 Environment * getEnvironment()  // Returns the current window's selected environment.
 int getNumLights()  // Returns the number of registered lights in the current window.
 void removeLight(Light & light)  // Unregisters a light from the current window.
-void setCameraPosition(const Vec3 & pos) [+1]  // Sets the camera position used for lighting calculations.
+void setCameraPos(const Vec3 & pos) [+1]  // Sets the camera position used for lighting calculations.
+void setCameraPosition(const Vec3 & pos) [+1] ⚠️deprecated  // Deprecated: use setCameraPos instead. Removed in v1.0.0.
 void setEnvironment(Environment & env)  // Selects an environment for PBR lighting in the current window.
 void setMaterial(Material & material)  // Selects a material for subsequent mesh drawing.
 void shadowDraw(const Mesh & mesh)  // Draws a mesh's depth into the active shadow pass.
@@ -3304,6 +3308,12 @@ void setCustomBlendDesc(const BlendDesc & desc)  // Stores a blend equation and 
 void setStencilDesc(const StencilDesc & desc)  // Applies one stencil descriptor to subsequent drawing as Style state.
 void setViewport(const Rect & rect)  // Changes the viewport relative to the last saved viewport, without pushing.
 void setViewportNormalized(const Rect & rect)  // Changes the viewport using 0–1 units of the last saved viewport.
+```
+
+### utilities
+
+```cpp
+internal::RenderContext & getDefaultContext() ⚠️deprecated  // Deprecated: use the free drawing functions instead. Removed in v1.0.0.
 ```
 
 ### Other
@@ -3692,7 +3702,8 @@ Quaternion EasyCam::getOrientation() const  // Returns the camera's orientation 
 bool EasyCam::getOrtho() const  // Returns whether orthographic projection is selected.
 int EasyCam::getPanButton() const ⚠️deprecated  // Returns the mouse button assigned to panning.
 MouseButton EasyCam::getPanMouseButton() const  // Returns the pan binding as MouseButton.
-Vec3 EasyCam::getPosition() const  // Returns the camera's position.
+Vec3 EasyCam::getPos() const  // Returns the camera's position.
+Vec3 EasyCam::getPosition() const ⚠️deprecated  // Deprecated: use EasyCam::getPos instead. Removed in v1.0.0.
 Vec3 EasyCam::getTarget() const  // Returns the camera's look-at target.
 Vec3 EasyCam::getUpAxis() const  // Returns the camera's configured up axis.
 bool EasyCam::isMouseInputEnabled() const  // Returns whether automatic mouse input is enabled.
@@ -3910,7 +3921,7 @@ Font & Font::setOversampling(int n)  // Set the glyph rasterization oversampling
 void Font::setTcyDigits(int maxDigits, TcyMode inMode, TcyMode overflowMode)  // Configures how ASCII digit runs are placed in vertical text.
 void Font::setTcyLatin(TcyMode mode)  // Sets how ASCII letter runs are placed in vertical text.
 void Font::setWritingMode(WritingMode mode)  // Selects horizontal or vertical text layout.
-float Font::stringWidth(const std::string & text) const  // Returns the text width through the getWidth compatibility alias.
+float Font::stringWidth(const std::string & text) const ⚠️deprecated  // Deprecated: use Font::getWidth instead. Removed in v1.0.0.
 std::string Font::wrapTextHorizontal(const std::string & text) const  // Insert newlines to wrap horizontal text.
 std::string Font::wrapTextIfEnabled(const std::string & text) const  // Apply wrapping for the current writing mode.
 std::string Font::wrapTextVertical(const std::string & text) const  // Insert newlines to wrap vertical text into columns.
@@ -4151,7 +4162,8 @@ float Light::getIntensity() const  // Returns the light intensity.
 float Light::getLensShiftX() const  // Returns the projector's horizontal lens shift.
 float Light::getLensShiftY() const  // Returns the projector's vertical lens shift.
 float Light::getLinearAttenuation() const  // Returns the linear attenuation coefficient.
-const Vec3 & Light::getPosition() const  // Returns the light's position.
+const Vec3 & Light::getPos() const  // Returns the light's position.
+const Vec3 & Light::getPosition() const ⚠️deprecated  // Deprecated: use Light::getPos instead. Removed in v1.0.0.
 const Texture * Light::getProjectionTexture() const  // Returns the projection texture.
 float Light::getProjectorAspect() const  // Returns the projector aspect ratio.
 float Light::getQuadraticAttenuation() const  // Returns the quadratic attenuation coefficient.
@@ -5041,10 +5053,12 @@ void Sound::clearChannelGains()  // Clear the per-output-channel gains.
 void Sound::clearChannelMap()  // Clear the explicit channel routing.
 std::shared_ptr<const std::vector<float>> Sound::getChannelGains() const  // Return a snapshot of the per-output-channel gains.
 std::shared_ptr<const std::vector<std::vector<int>>> Sound::getChannelMap() const  // Return a snapshot of the explicit channel routing.
+float Sound::getCurrentTime() const  // Return the playback position.
 float Sound::getDuration() const  // Return the total audio duration.
 MixMode Sound::getMixMode() const  // Return the stored channel mixing mode.
 float Sound::getPan() const  // Return the stored stereo balance.
-float Sound::getPosition() const  // Return the playback position.
+float Sound::getPos() const  // Returns the playback position as a fraction from 0 to 1.
+float Sound::getPosition() const ⚠️deprecated  // Deprecated: use Sound::getCurrentTime (seconds) instead. Removed in v1.0.0.
 float Sound::getSpeed() const  // Return the stored playback speed.
 float Sound::getVolume() const  // Return the stored volume multiplier.
 bool Sound::isLoaded() const  // Report whether a source is assigned.
@@ -5061,10 +5075,12 @@ bool Sound::play()  // Start playback from the beginning.
 void Sound::resume()  // Resume the paused voice.
 void Sound::setChannelGains(const std::vector<float> & gains)  // Set a gain multiplier for each output channel.
 void Sound::setChannelMap(const std::vector<int> & map) [+1]  // Set explicit routing from source channels to output channels.
+void Sound::setCurrentTime(float seconds)  // Seek to a playback time.
 void Sound::setLoop(bool loop)  // Enable or disable looping.
 void Sound::setMixMode(MixMode m)  // Set the channel routing preset.
 void Sound::setPan(float pan)  // Set the stereo balance.
-void Sound::setPosition(float seconds)  // Seek to a playback time.
+void Sound::setPos(float fraction)  // Seeks to a playback position given as a fraction from 0 to 1.
+void Sound::setPosition(float seconds) ⚠️deprecated  // Deprecated: use Sound::setCurrentTime (seconds) instead. Removed in v1.0.0.
 void Sound::setSpeed(float speed)  // Sets the playback speed.
 void Sound::setVolume(float vol)  // Sets the playback volume.
 void Sound::stop()  // Stops playback and releases the voice.
@@ -5590,7 +5606,8 @@ fs::path VideoPlayer::getPath() const [macos,windows,linux,ios,web]  // Returns 
 const Pixels & VideoPlayer::getPixels() const [macos,windows,linux,ios,web]  // Return read-only RGBA Pixels owned by the player; may be empty on any platform during hardware decode.
 unsigned char * VideoPlayer::getPixelsUV() [macos,windows,linux,ios,web]  // Returns a pointer to the interleaved NV12 chroma plane.
 unsigned char * VideoPlayer::getPixelsY() [macos,windows,linux,ios,web]  // Returns a pointer to the NV12 luma plane.
-float VideoPlayer::getPosition() const [macos,windows,linux,ios,web]  // Returns the normalized playback position.
+float VideoPlayer::getPos() const [macos,windows,linux,ios,web]  // Returns the normalized playback position.
+float VideoPlayer::getPosition() const ⚠️deprecated [macos,windows,linux,ios,web]  // Deprecated: use VideoPlayer::getPos instead. Removed in v1.0.0.
 float VideoPlayer::getRotation() const [macos,windows,linux,ios,web]  // Returns the stream display rotation in radians.
 int VideoPlayer::getRotationDeg() const [macos,windows,linux,ios,web]  // Returns the stream display rotation in degrees.
 Texture & VideoPlayer::getTexture() [+1] [macos,windows,linux,ios,web]  // Return the display texture; may be empty on any platform during hardware decode.
@@ -5618,7 +5635,7 @@ void VideoPlayer::setGammaCorrection(float gamma) [macos,windows,linux,ios,web] 
 void VideoPlayer::setLoopImpl(bool loop) [macos,windows,linux,ios,web]  // Applies the loop setting to the playback backend.
 void VideoPlayer::setPanImpl(float pan) [macos,windows,linux,ios,web]  // Handles an unsupported audio pan request.
 void VideoPlayer::setPausedImpl(bool paused) [macos,windows,linux,ios,web]  // Changes the backend pause state.
-void VideoPlayer::setPositionImpl(float pct) [macos,windows,linux,ios,web]  // Seeks the backend and remembers the requested poster position.
+void VideoPlayer::setPosImpl(float pct) [macos,windows,linux,ios,web]  // Seeks the backend and remembers the requested poster position.
 void VideoPlayer::setSpeedImpl(float speed) [macos,windows,linux,ios,web]  // Applies the playback speed to the backend.
 void VideoPlayer::setUseHwAccel(bool enable) [macos,windows,linux,ios,web]  // Sets the hardware decoding preference.
 void VideoPlayer::setVolumeImpl(float vol) [macos,windows,linux,ios,web]  // Applies the audio volume to the playback backend.
@@ -5649,7 +5666,8 @@ float VideoPlayerBase::getHeight() const  // Returns the video height.
 std::string VideoPlayerBase::getHwAccelName() const  // Return the reported decode backend name.
 float VideoPlayerBase::getPan() const  // Returns the stored stereo pan.
 const Pixels & VideoPlayerBase::getPixels() const  // Return read-only RGBA Pixels owned by the player; may be empty on any platform during hardware decode.
-float VideoPlayerBase::getPosition() const  // Return the normalized playback position.
+float VideoPlayerBase::getPos() const  // Return the normalized playback position.
+float VideoPlayerBase::getPosition() const ⚠️deprecated  // Deprecated: use VideoPlayerBase::getPos instead. Removed in v1.0.0.
 float VideoPlayerBase::getResyncThreshold() const  // Returns the playback catch-up threshold in seconds.
 float VideoPlayerBase::getSpeed() const  // Returns the stored playback speed.
 Texture & VideoPlayerBase::getTexture() [+1]  // Return the player's video texture.
@@ -5687,8 +5705,10 @@ void VideoPlayerBase::setPan(float pan)  // Sets the requested stereo pan.
 void VideoPlayerBase::setPanImpl(float pan)  // Apply stereo pan to the playback backend.
 void VideoPlayerBase::setPaused(bool paused)  // Pauses or resumes playback.
 void VideoPlayerBase::setPausedImpl(bool paused)  // Provide backend pause control.
-void VideoPlayerBase::setPosition(float pct)  // Seek to a normalized playback position.
-void VideoPlayerBase::setPositionImpl(float pct)  // Provide backend seeking to a normalized position.
+void VideoPlayerBase::setPos(float pct)  // Seek to a normalized playback position.
+void VideoPlayerBase::setPosImpl(float pct)  // Provide backend seeking to a normalized position.
+void VideoPlayerBase::setPosition(float fraction) ⚠️deprecated  // Deprecated: use VideoPlayerBase::setPos instead. Removed in v1.0.0.
+void VideoPlayerBase::setPositionImpl(float) ⚠️deprecated  // Deprecated seek hook: override setPosImpl instead. Removed in v1.0.0.
 void VideoPlayerBase::setResyncThreshold(float seconds)  // Sets the Linux playback lag threshold for trying to catch up (default 0.5 seconds), not a maximum lag; keyframe spacing and decoding speed determine the lag. `tcx::hap::Player` uses it for hard audio resynchronization.
 void VideoPlayerBase::setSpeed(float speed)  // Sets the requested playback speed.
 void VideoPlayerBase::setSpeedImpl(float speed)  // Apply playback speed to the playback backend.
@@ -5741,7 +5761,8 @@ std::shared_ptr<App> Window::getApp() const  // Returns the App currently attach
 Appearance Window::getAppearance() const  // Returns this window's requested appearance, initially Auto.
 float Window::getFps() const  // Returns this window's measured update rate.
 int Window::getHeight() const  // Returns this window's content height.
-IVec2 Window::getPosition() const [macos,windows,linux]  // Reads this window’s position in OS screen coordinates; use it on desktop when you need the decorated frame location. Returns (-1, -1) when unavailable.
+IVec2 Window::getPos() const [macos,windows,linux]  // Reads this window’s position in OS screen coordinates; use it on desktop when you need the decorated frame location. Returns (-1, -1) when unavailable.
+IVec2 Window::getPosition() const ⚠️deprecated [macos,windows,linux]  // Deprecated: use Window::getPos instead. Removed in v1.0.0.
 float Window::getTargetFps() const  // Returns this window's target drawing rate.
 const std::string & Window::getTitle() const  // Returns the title stored for this window.
 int Window::getWidth() const  // Returns this window's content width.
@@ -5761,7 +5782,8 @@ void Window::setImeCaretRect(Rect rect)  // Positions composition and candidates
 void Window::setImeEnabled(bool enabled)  // Enables IME for this window; enabled by default.
 void Window::setImePresentation(ImePresentation presentation)  // Chooses OS or application drawing of marked text for this window.
 void Window::setIndependentFps(float updateFps, float drawFps)  // Sets separate update and drawing rates for this window.
-void Window::setPosition(int x, int y) [macos,windows,linux]  // Move this window on the desktop, in screen coordinates with the primary display's top-left at (0, 0); a display left of or above the primary one has negative coordinates. To fill a second display, move the window there first and then call setFullscreen — fullscreen covers the display the window is currently on
+void Window::setPos(int x, int y) [macos,windows,linux]  // Move this window on the desktop, in screen coordinates with the primary display's top-left at (0, 0); a display left of or above the primary one has negative coordinates. To fill a second display, move the window there first and then call setFullscreen — fullscreen covers the display the window is currently on
+void Window::setPosition(int x, int y) ⚠️deprecated [macos,windows,linux]  // Deprecated: use Window::setPos instead. Removed in v1.0.0.
 void Window::setQuitOnClose(bool enabled)  // Sets whether closing this window also quits the process.
 void Window::setSize(int width, int height)  // Resizes this window's content area.
 void Window::setTitle(const std::string & title)  // Sets this window's title.

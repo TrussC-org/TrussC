@@ -263,7 +263,8 @@ public:
 
     LightType getType() const { return type_; }
     const Vec3& getDirection() const { return direction_; }
-    const Vec3& getPosition() const { return position_; }
+    const Vec3& getPos() const { return position_; }
+    [[deprecated("Use getPos() instead. Will be removed in v1.0.0")]] const Vec3& getPosition() const { return getPos(); }
 
     // === Color settings ===
 

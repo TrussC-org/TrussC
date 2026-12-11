@@ -11,7 +11,7 @@
 //      Guest (DLL) share a single instance during hot reload on Windows.
 //      `inline` functions with static locals create per-module instances
 //      under MSVC's per-DLL symbol namespace — splitting events(),
-//      getDefaultContext(), timers, the logger, etc. between modules
+//      ::trussc::internal::getDefaultContext(), timers, the logger, etc. between modules
 //      causes silent breakage (drawRectRounded white, tweens frozen, no
 //      logs in guest, ...). Moving the definition into this .cpp keeps
 //      one canonical instance shared via the host's exported symbols.
@@ -4480,11 +4480,11 @@ void ScreenRecorder::State::onAfterFrame() {
 } // namespace trussc
 
 namespace trussc {
-void setWindowPosition(int x, int y) {
+void setWindowPos(int x, int y) {
     if (auto* w = internal::currentWindow()) internal::WindowRequestAccess::setPosition(*w, x, y, internal::WindowGeometryCall::GlobalPosition);
 }
-IVec2 getWindowPosition() {
-    if (auto* w = internal::currentWindow()) return w->getPosition();
+IVec2 getWindowPos() {
+    if (auto* w = internal::currentWindow()) return w->getPos();
     return {};
 }
 }

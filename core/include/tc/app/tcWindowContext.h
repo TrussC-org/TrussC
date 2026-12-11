@@ -20,7 +20,7 @@
 //
 // Hot-reload note: windowApiContext() is NON-inline (defined in tcGlobal.cpp)
 // so Host and Guest share one instance — same pattern as events() and
-// getDefaultContext(). Each Window prewires the RenderContext / CoreEvents
+// ::trussc::internal::getDefaultContext(). Each Window prewires the RenderContext / CoreEvents
 // pointers below to its owned state before exposing those references.
 
 namespace trussc {

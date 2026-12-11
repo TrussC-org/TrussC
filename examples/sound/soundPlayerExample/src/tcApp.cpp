@@ -87,7 +87,7 @@ void tcApp::draw() {
 
         setColor(0.7f);
         drawBitmapString(format("Position: {:.1f} / {:.1f} sec",
-                music.getPosition(), music.getDuration()), 50, y);
+                music.getCurrentTime(), music.getDuration()), 50, y);
         y += 20;
 
         drawBitmapString(format("Volume: {:.0f}%", music.getVolume() * 100), 50, y);
@@ -104,7 +104,7 @@ void tcApp::draw() {
         y += 30;
 
         // Progress bar
-        float pos = music.getPosition();
+        float pos = music.getCurrentTime();
         float dur = music.getDuration();
         float progress = dur > 0 ? pos / dur : 0;
 

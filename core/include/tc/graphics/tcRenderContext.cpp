@@ -302,8 +302,8 @@ bool internal::RenderContext::drawBitmapStringBillboard(const std::string& text,
     sgl_begin_quads();
     sgl_c4f(currentR_, currentG_, currentB_, currentA_);
 
-    const float charH = bitmapfont::CHAR_TEX_HEIGHT;
-    const float tabW  = bitmapfont::CHAR_TEX_WIDTH * 8.0f;
+    const float charH = bitmapfont::CELL_H;
+    const float tabW  = bitmapfont::CELL_W * 8.0f;
     float cursorX = 0;
     float cursorY = 0;
 
@@ -381,8 +381,8 @@ void internal::RenderContext::drawBitmapString(const std::string& text, float x,
         sgl_begin_quads();
         sgl_c4f(currentR_, currentG_, currentB_, currentA_);
 
-        const float charH = bitmapfont::CHAR_TEX_HEIGHT;
-        const float tabW  = bitmapfont::CHAR_TEX_WIDTH * 8.0f;
+        const float charH = bitmapfont::CELL_H;
+        const float tabW  = bitmapfont::CELL_W * 8.0f;
         float cursorX = 0;
         float cursorY = 0;
 
@@ -428,8 +428,8 @@ void internal::RenderContext::drawBitmapString(const std::string& text, float x,
         sgl_begin_quads();
         sgl_c4f(currentR_, currentG_, currentB_, currentA_);
 
-        const float charH = bitmapfont::CHAR_TEX_HEIGHT;
-        const float tabW  = bitmapfont::CHAR_TEX_WIDTH * 8.0f;
+        const float charH = bitmapfont::CELL_H;
+        const float tabW  = bitmapfont::CELL_W * 8.0f;
         float cursorX = 0;
         float cursorY = 0;
 
@@ -486,8 +486,8 @@ void internal::RenderContext::drawBitmapString(const std::string& text, float x,
     sgl_begin_quads();
     sgl_c4f(currentR_, currentG_, currentB_, currentA_);
 
-    const float charH = bitmapfont::CHAR_TEX_HEIGHT;
-    const float tabW  = bitmapfont::CHAR_TEX_WIDTH * 8.0f;
+    const float charH = bitmapfont::CELL_H;
+    const float tabW  = bitmapfont::CELL_W * 8.0f;
     float cursorX = 0;
     float cursorY = 0;  // Top-aligned
 
@@ -556,8 +556,8 @@ void internal::RenderContext::drawBitmapString(const std::string& text, float x,
         sgl_begin_quads();
         sgl_c4f(currentR_, currentG_, currentB_, currentA_);
 
-        const float charH = bitmapfont::CHAR_TEX_HEIGHT;
-        const float tabW  = bitmapfont::CHAR_TEX_WIDTH * 8.0f;
+        const float charH = bitmapfont::CELL_H;
+        const float tabW  = bitmapfont::CELL_W * 8.0f;
         float cursorX = 0;
         float cursorY = 0;
 
@@ -602,8 +602,8 @@ void internal::RenderContext::drawBitmapString(const std::string& text, float x,
         sgl_begin_quads();
         sgl_c4f(currentR_, currentG_, currentB_, currentA_);
 
-        const float charH = bitmapfont::CHAR_TEX_HEIGHT;
-        const float tabW  = bitmapfont::CHAR_TEX_WIDTH * 8.0f;
+        const float charH = bitmapfont::CELL_H;
+        const float tabW  = bitmapfont::CELL_W * 8.0f;
         float cursorX = 0;
         float cursorY = 0;
 

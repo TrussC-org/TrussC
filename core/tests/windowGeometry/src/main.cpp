@@ -40,9 +40,9 @@ struct Secondary : Window {
     ~Secondary() { native_ = nullptr; internal::WindowRequestAccess::unbind(*this); internal::WindowRequestAccess::endApp(*this); }
 };
 struct Probe : App {
-    void setup() override { setWindowPosition(-1920, 0); setFullscreen(true); setWindowTitle("Secondary"); }
+    void setup() override { setWindowPos(-1920, 0); setFullscreen(true); setWindowTitle("Secondary"); }
     void update() override { setWindowSize(600, 400); setWindowSizeLogical(620, 420); }
-    void keyPressed(const KeyEventArgs&) override { setWindowPosition(-1200, 30); }
+    void keyPressed(const KeyEventArgs&) override { setWindowPos(-1200, 30); }
 };
 void expect(Window& target, internal::WindowControl op, const char* label) {
     check(label, !calls.empty() && calls.back().window == &target && calls.back().op == op);
@@ -69,12 +69,12 @@ struct GeometryObservation {
         polls = pollCount;
         expectedWidth = phase ? 480 : 320;
         expectedHeight = phase ? 300 : 240;
-        position = getWindowPosition();
+        position = getWindowPos();
         width = getWindowWidth(); height = getWindowHeight();
         size = getWindowSize();
         hasHandle = window != nullptr;
         if (window) {
-            handlePosition = window->getPosition();
+            handlePosition = window->getPos();
             handleWidth = window->getWidth(); handleHeight = window->getHeight();
         }
         pixelPerfect = internal::pixelPerfectMode();
@@ -150,11 +150,11 @@ struct GeometryDisplayApp : App {
     void setup() override {
         observation.started = std::chrono::steady_clock::now();
         setWindowSizeLogical(320, 240);
-        setWindowPosition(80, 70);
+        setWindowPos(80, 70);
         observation.capture(getWindow(), phase, 0);
     }
     void update() override {
-        const auto position = getWindowPosition();
+        const auto position = getWindowPos();
         const bool observable = getWindowWidth() == (phase ? 480 : 320) &&
             getWindowHeight() == (phase ? 300 : 240) && position == IVec2(80, 70);
         observation.capture(getWindow(), phase, frames + 1);
@@ -201,7 +201,7 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
         calls[1].window == &secondary && calls[1].op == internal::WindowControl::Fullscreen);
     expect(secondary, internal::WindowControl::Size, "update logical size targets secondary");
     auto fromSecondaryEvent = secondary.events().keyPressed.listen([&](const KeyEventArgs&) {
-        mainWindow->setPosition(10, 20);
+        mainWindow->setPos(10, 20);
         expect(*mainWindow, internal::WindowControl::Position, "main handle inside secondary event");
         check("event restores secondary context", internal::currentWindowCtx() == &trussc::internal::WindowRequestAccess::context(secondary));
     });
@@ -209,9 +209,9 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     secondary.events().keyPressed.notify(key);
     expect(secondary, internal::WindowControl::Position, "event position targets secondary");
     { internal::AppOwnerScope owner(internal::appOwner(*app));
-    check("global getter reports actual target position", getWindowPosition() == IVec2(-1730, 41));
+    check("global getter reports actual target position", getWindowPos() == IVec2(-1730, 41));
     expect(secondary, internal::WindowControl::PositionQuery, "getter follows secondary context"); }
-    mainWindow->setPosition(10, 20);
+    mainWindow->setPos(10, 20);
     expect(*mainWindow, internal::WindowControl::Position, "main handle from secondary callback context");
     check("explicit main restores secondary context", internal::currentWindowCtx() == &trussc::internal::WindowRequestAccess::context(secondary));
     mainWindow->setTitle("Main");
@@ -222,9 +222,9 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     expect(secondary, internal::WindowControl::Size, "App::setSize targets own window from main");
     check("App::setSize restores main", internal::currentWindowCtx() == &trussc::internal::WindowRequestAccess::context(*mainWindow));
     const auto beforeAmbiguous = calls.size();
-    setWindowPosition(50, 60);
+    setWindowPos(50, 60);
     check("unowned ambiguous position changes no Window", calls.size() == beforeAmbiguous);
-    secondary.setPosition(-100, -200);
+    secondary.setPos(-100, -200);
     expect(secondary, internal::WindowControl::Position, "explicit secondary from main");
     throws = true;
     try { secondary.setSize(12, 13); check("fault injected", false); } catch (const std::runtime_error&) {}

@@ -34,7 +34,7 @@ template<class F> decltype(auto) fixtureCall(F&& fn) {
 }
 void fixtureSetWindowSize(int w, int h) { fixtureCall([&] { tc::setWindowSize(w, h); }); }
 void fixtureSetWindowSizeLogical(int w, int h) { fixtureCall([&] { tc::setWindowSizeLogical(w, h); }); }
-void fixtureSetWindowPosition(int x, int y) { fixtureCall([&] { tc::setWindowPosition(x, y); }); }
+void fixtureSetWindowPosition(int x, int y) { fixtureCall([&] { tc::setWindowPos(x, y); }); }
 void fixtureToggleFullscreen() { fixtureCall([] { tc::toggleFullscreen(); }); }
 bool fixtureIsFullscreen() { return fixtureCall([] { return tc::isFullscreen(); }); }
 double nativeWidth = 0, nativeHeight = 0;
@@ -214,8 +214,8 @@ void testFullscreenCalls(Window& main, Window& secondary) {
     auto listener = getLogger().onLog.listen([&](LogEventArgs& e) {
         ++messages; message = e.message; level = e.level;
     });
-    const char* names[] = {"setWindowSize()", "setWindowSizeLogical()", "setWindowPosition()",
-        "Window::setSize()", "Window::setPosition()", "App::setSize()"};
+    const char* names[] = {"setWindowSize()", "setWindowSizeLogical()", "setWindowPos()",
+        "Window::setSize()", "Window::setPos()", "App::setSize()"};
     const char* reasons[] = {"", " ignored: the window is entering fullscreen",
         " ignored while fullscreen; call it once isFullscreen() returns false",
         " ignored: the window is still leaving fullscreen; call it once isFullscreen() returns false"};
@@ -244,7 +244,7 @@ void testFullscreenCalls(Window& main, Window& secondary) {
                             case 3: internal::currentWindowCtx() = &trussc::internal::WindowRequestAccess::context(((target == &main) ? secondary : main));
                                 target->setSize(value, 240); break;
                             case 4: internal::currentWindowCtx() = &trussc::internal::WindowRequestAccess::context(((target == &main) ? secondary : main));
-                                target->setPosition(value < 0 ? (std::numeric_limits<int>::max)() : value, 20); break;
+                                target->setPos(value < 0 ? (std::numeric_limits<int>::max)() : value, 20); break;
                             case 5: internal::currentWindowCtx() = &trussc::internal::WindowRequestAccess::context(((target == &main) ? secondary : main));
                                 target->getApp()->setSize(value > 0 ? float(value) : NAN, 240); break;
                         }

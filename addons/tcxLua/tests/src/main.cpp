@@ -355,7 +355,7 @@ int main(int argc, char** argv) {
     check("window position funcs available on Linux",
         luaBool("type(getWindowPosition) == 'function' and type(setWindowPosition) == 'function'"));
     check("Window position methods available on Linux",
-        luaBool("Window.getPosition ~= nil and Window.setPosition ~= nil"));
+        luaBool("Window.getPos ~= nil and Window.setPos ~= nil"));
 #endif
 
     // A nested result uses its declaration's registration, including inherited returns.
@@ -387,7 +387,7 @@ int main(int argc, char** argv) {
             assert(not player:isLoaded() and not player:isPlaying())
             player:stop()
             player:setPaused(true)
-            player:setPosition(0.5)
+            player:setPos(0.5)
             player:setVolume(0.25)
             player:setSpeed(0.5)
             player:setLoop(true)

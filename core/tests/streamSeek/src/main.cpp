@@ -12,9 +12,9 @@
 // playing.
 //
 // Guards the invariants:
-// - setPosition() on a stream moves the audio (the decoder seeks and the
-//   ring refills), not only what getPosition() reports.
-// - getPosition() on a stream reports the requested target from the call
+// - setCurrentTime() on a stream moves the audio (the decoder seeks and the
+//   ring refills), not only what getCurrentTime() reports.
+// - getCurrentTime() on a stream reports the requested target from the call
 //   on, never the old position, until the audio has moved there; then the
 //   position being played, which starts at the target.
 // - A paused stream reports the target at once, the voice itself does not
@@ -45,15 +45,15 @@
 //   none.
 // - A seek to getDuration() on a long file (the float duration a few frames
 //   past the last frame) does not fail: a looping stream loops.
-// - A stream whose length is unknown ignores setPosition(), with one
+// - A stream whose length is unknown ignores setCurrentTime(), with one
 //   warning.
-// - After the engine is re-initialized at another rate, getPosition()
+// - After the engine is re-initialized at another rate, getCurrentTime()
 //   carries over (exactly, for a stream paused across the re-init, so the
 //   check does not depend on how long init() takes), also for a voice that
-//   has ended (and its pending seek), and setPosition() lands at the target.
+//   has ended (and its pending seek), and setCurrentTime() lands at the target.
 // - A voice that ended and whose slot another play() took, and a voice
 //   whose decoder does not reopen at the re-init (a test hook), keep their
-//   getPosition() across the re-init (the latter also a pending target).
+//   getCurrentTime() across the re-init (the latter also a pending target).
 // - The re-init migration clamps a pending target past the end of a long
 //   MP3 (the seek does not fail), and a migration seek that fails (a test
 //   hook) ends the stream with one error log.
@@ -61,8 +61,8 @@
 //   also when the mixer read the ring's write position before the worker
 //   wrote the tail (a test hook delays the mixer there).
 // - A stream whose length is unknown restarts from the beginning at a
-//   re-init, and getPosition() says so.
-// - AudioEngine::getPlayingSounds() reports a stream's position as getPosition()
+//   re-init, and getCurrentTime() says so.
+// - AudioEngine::getPlayingSounds() reports a stream's position as getCurrentTime()
 //   does, after a re-init at another rate and after shutdown() and an init
 //   at another rate (no migration: the voice keeps its old rate).
 // A watchdog turns a StreamWorker that never comes back into a FAIL.
@@ -257,16 +257,16 @@ static float secondsSince(chrono::steady_clock::time_point t0) {
 }
 
 // How far playback moved on from `target`, which it started from no earlier
-// than `t0`: wait (up to 2 s) until getPosition() is past target + 0.05 s,
+// than `t0`: wait (up to 2 s) until getCurrentTime() is past target + 0.05 s,
 // and measure the time since `t0`. The position may not be past the target
 // by more than that time plus kAheadSec, a margin for the mixer running
-// ahead of the clock. getPosition() never reads below the target meanwhile,
+// ahead of the clock. getCurrentTime() never reads below the target meanwhile,
 // so a voice that plays on from elsewhere does not pass by reaching the
 // window later.
 constexpr float kAheadSec = 0.05f;
 struct PlayedFrom {
     float position = -1.0f;
-    float lowest = 1e9f;  // lowest getPosition() during the wait
+    float lowest = 1e9f;  // lowest getCurrentTime() during the wait
     float sec = 0.0f;     // seconds from t0 to the read
     bool moved = false;   // past target + 0.05 s within 2 s
     bool ok(float target) const {
@@ -282,11 +282,11 @@ struct PlayedFrom {
 static PlayedFrom playedFrom(Sound& s, float target, chrono::steady_clock::time_point t0) {
     PlayedFrom r;
     r.moved = waitFor([&] {
-        const float q = s.getPosition();
+        const float q = s.getCurrentTime();
         if (q < r.lowest) r.lowest = q;
         return q > target + 0.05f;
     }, 2000);
-    r.position = s.getPosition();
+    r.position = s.getCurrentTime();
     r.sec = secondsSince(t0);
     return r;
 }
@@ -352,7 +352,7 @@ static SeekTrace seekAndTrace(Sound& s, float target, float newLevel, bool delay
                 if (approx(sample, newLevel, 0.02f)) ++block.targetFrames;
             }
             block.level = b.frameCount > 0 ? (float)(sum / b.frameCount) : 0.0f;
-            block.position = voice.getPosition();
+            block.position = voice.getCurrentTime();
             block.seek = internal::streamSeekStateForTests(voice);
             recording->blocks.push_back(block);
         });
@@ -360,8 +360,8 @@ static SeekTrace seekAndTrace(Sound& s, float target, float newLevel, bool delay
     {
         lock_guard<mutex> lock(recording->lock);
         t.t0 = chrono::steady_clock::now();
-        s.setPosition(target);
-        t.first = s.getPosition();
+        s.setCurrentTime(target);
+        t.first = s.getCurrentTime();
         recording->armed = true;
     }
     if (delayObserver) {
@@ -374,7 +374,7 @@ static SeekTrace seekAndTrace(Sound& s, float target, float newLevel, bool delay
         }, 2000);
     }
     waitFor([&] {
-        const float p = s.getPosition();
+        const float p = s.getCurrentTime();
         t.minSeen = min(t.minSeen, p);
         lock_guard<mutex> lock(recording->lock);
         for (const auto& b : recording->blocks) {
@@ -463,7 +463,7 @@ TC_CORE_TEST_MAIN() {
     const fs::path longMp3 = dir / "long.mp3";           // silent, ~18 min (see below)
     const fs::path endWav = dir / "end.wav";      // 0 for 11000 frames, 0.5 for 1000
     // A length whose float duration (what loadStream() stores) times the
-    // rate, minus one, is past the last frame: Sound::setPosition(getDuration())
+    // rate, minus one, is past the last frame: Sound::setCurrentTime(getDuration())
     // then targets a frame after the end (~18 minutes, ~4 MB).
     uint32_t longMp3Frames = 0;
     for (uint32_t n = 44500; n < 46000 && longMp3Frames == 0; ++n) {
@@ -529,23 +529,23 @@ TC_CORE_TEST_MAIN() {
                   migratedOther.totalFrames == migrated.totalFrames);
             check("MP3 cache: re-init does not scan or build", preparedOnce());
             for (float target : {900.0f, 100.0f, 600.0f}) {
-                m.setPosition(target);
+                m.setCurrentTime(target);
                 const bool applied = waitFor([&] {
                     const auto state = internal::streamSeekStateForTests(m);
                     return state.request != 0 && state.applied == state.request;
                 }, 2000);
                 check("MP3 cache: long forward/backward seek is applied at target",
-                      applied && m.isPlaying() && approx(m.getPosition(), target, 0.001f));
+                      applied && m.isPlaying() && approx(m.getCurrentTime(), target, 0.001f));
             }
         }
         m.stop();
         m = Sound{};
-        other.setPosition(800.0f);
+        other.setCurrentTime(800.0f);
         check("MP3 cache: remaining voice can seek after the original is released",
               waitFor([&] {
                   const auto state = internal::streamSeekStateForTests(other);
                   return state.request != 0 && state.applied == state.request;
-              }, 2000) && approx(other.getPosition(), 800.0f, 0.001f));
+              }, 2000) && approx(other.getCurrentTime(), 800.0f, 0.001f));
         check("MP3 cache: seeks do not scan or build", preparedOnce());
         other.stop();
     }
@@ -560,25 +560,33 @@ TC_CORE_TEST_MAIN() {
     check("it plays from the start (level 0.1)", waitLevel(0.1f), to_string(g_level.load()));
 
     SeekTrace t = seekAndTrace(s, 2.0f, 0.5f);
-    check("getPosition() is the target right after setPosition()", approx(t.first, 2.0f, 0.001f),
+    check("getCurrentTime() is the target right after setCurrentTime()", approx(t.first, 2.0f, 0.001f),
           to_string(t.first));
     check("the audio moved to the target (level 0.5)", t.switched, to_string(g_level.load()));
-    check("getPosition() never reported the old position meanwhile", t.minSeen >= 2.0f - 0.001f,
+    check("getCurrentTime() never reported the old position meanwhile", t.minSeen >= 2.0f - 0.001f,
           to_string(t.minSeen));
-    check("getPosition() is still the target when the audio moves", t.atTarget(2.0f), t.detail());
+    check("getCurrentTime() is still the target when the audio moves", t.atTarget(2.0f), t.detail());
     PlayedFrom pf = playedFrom(s, 2.0f, t.t0);
-    check("then getPosition() follows the playback from the target", pf.ok(2.0f), pf.detail());
+    check("then getCurrentTime() follows the playback from the target", pf.ok(2.0f), pf.detail());
 
     // --- seek while paused -------------------------------------------------------
     s.pause();
     sleepMs(50);
+    s.setPos(0.5f);
+    check("normalized stream seek maps to seconds", approx(s.getCurrentTime(), s.getDuration() * 0.5f, 0.001f) && approx(s.getPos(), 0.5f, 0.001f));
+    s.setCurrentTime(0.75f);
+    check("seconds stream seek maps to normalized position", approx(s.getPos(), 0.75f / s.getDuration(), 0.001f));
+    s.setPos(-1.0f);
+    check("normalized stream seek clamps below zero", s.getCurrentTime() == 0.0f && s.getPos() == 0.0f);
+    s.setPos(2.0f);
+    check("normalized stream seek clamps above one", s.getPos() <= 1.0f && approx(s.getCurrentTime(), s.getDuration(), 0.001f));
     const float voiceBefore = streamVoicePosition();
-    s.setPosition(0.25f);
-    check("paused: getPosition() is the target at once", approx(s.getPosition(), 0.25f, 0.001f),
-          to_string(s.getPosition()));
+    s.setCurrentTime(0.25f);
+    check("paused: getCurrentTime() is the target at once", approx(s.getCurrentTime(), 0.25f, 0.001f),
+          to_string(s.getCurrentTime()));
     sleepMs(100);
-    check("paused: getPosition() stays at the target", approx(s.getPosition(), 0.25f, 0.001f),
-          to_string(s.getPosition()));
+    check("paused: getCurrentTime() stays at the target", approx(s.getCurrentTime(), 0.25f, 0.001f),
+          to_string(s.getCurrentTime()));
     const float voiceAfter = streamVoicePosition();
     check("paused: the voice itself has not moved (the mixer applies the seek)",
           voiceBefore > 2.0f && approx(voiceAfter, voiceBefore, 0.001f),
@@ -588,34 +596,34 @@ TC_CORE_TEST_MAIN() {
     check("resumed: it plays from the target (level 0.1)", waitLevel(0.1f),
           to_string(g_level.load()));
     pf = playedFrom(s, 0.25f, t0);
-    check("resumed: getPosition() follows from the target", pf.ok(0.25f), pf.detail());
+    check("resumed: getCurrentTime() follows from the target", pf.ok(0.25f), pf.detail());
 
     // --- repeated seeks: the last one wins ---------------------------------------
-    s.setPosition(2.5f);
-    s.setPosition(0.2f);
+    s.setCurrentTime(2.5f);
+    s.setCurrentTime(0.2f);
     t0 = chrono::steady_clock::now();
-    s.setPosition(1.8f);
-    check("repeated: getPosition() is the last target", approx(s.getPosition(), 1.8f, 0.001f),
-          to_string(s.getPosition()));
+    s.setCurrentTime(1.8f);
+    check("repeated: getCurrentTime() is the last target", approx(s.getCurrentTime(), 1.8f, 0.001f),
+          to_string(s.getCurrentTime()));
     check("repeated: the audio is at the last target (level 0.5)", waitLevel(0.5f),
           to_string(g_level.load()));
     pf = playedFrom(s, 1.8f, t0);
-    check("repeated: getPosition() follows from the last target", pf.ok(1.8f), pf.detail());
+    check("repeated: getCurrentTime() follows from the last target", pf.ok(1.8f), pf.detail());
 
     // Paused: the worker serves the first request while the second waits for
     // the mixer, which only runs again on resume.
     s.pause();
-    s.setPosition(2.6f);
+    s.setCurrentTime(2.6f);
     sleepMs(50);
-    s.setPosition(0.4f);
-    check("repeated while paused: getPosition() is the last target",
-          approx(s.getPosition(), 0.4f, 0.001f), to_string(s.getPosition()));
+    s.setCurrentTime(0.4f);
+    check("repeated while paused: getCurrentTime() is the last target",
+          approx(s.getCurrentTime(), 0.4f, 0.001f), to_string(s.getCurrentTime()));
     t0 = chrono::steady_clock::now();
     s.resume();
     check("repeated while paused: the audio is at the last target (level 0.1)", waitLevel(0.1f),
           to_string(g_level.load()));
     pf = playedFrom(s, 0.4f, t0);
-    check("repeated while paused: getPosition() follows from the last target", pf.ok(0.4f),
+    check("repeated while paused: getCurrentTime() follows from the last target", pf.ok(0.4f),
           pf.detail());
     s.stop();
 
@@ -651,7 +659,7 @@ TC_CORE_TEST_MAIN() {
             g_blockLevels.clear();
         }
         g_record.store(true);
-        g.setPosition(2.0f);
+        g.setCurrentTime(2.0f);
         const uint64_t called = g_blocks.load();
         sleepMs(60);   // the worker serves nothing meanwhile
         internal::setStreamFaultForTests(internal::StreamFaultForTests::None);
@@ -672,7 +680,7 @@ TC_CORE_TEST_MAIN() {
                 if (b.second < -0.01f) ++oldBlocks;
             }
         }
-        check("pending: nothing of the old position is heard after setPosition()",
+        check("pending: nothing of the old position is heard after setCurrentTime()",
               blocks > 10 && oldBlocks == 0,
               to_string(oldBlocks) + " of " + to_string(blocks) + " blocks at the old level");
         check("pending: once served, the audio is at the target (level 0.5)", served,
@@ -683,7 +691,7 @@ TC_CORE_TEST_MAIN() {
         check("pending: a short non-looping stream plays", (bool)n.loadStream(tailWav) && n.play());
         // The whole file is in the ring after 50 ms: the worker has hit its
         // end. Nothing signals that, so a sleep that overruns past the 0.3 s
-        // file would let it end before setPosition(): check and retry.
+        // file would let it end before setCurrentTime(): check and retry.
         bool early = false;
         string earlyDetail;
         for (int attempt = 1; attempt <= 3 && !early; ++attempt) {
@@ -693,7 +701,7 @@ TC_CORE_TEST_MAIN() {
             }
             sleepMs(50);
             bool playing = n.isPlaying();
-            float pos = n.getPosition();
+            float pos = n.getCurrentTime();
             early = playing && pos < 0.2f;
             earlyDetail = to_string(attempt) + " attempts, last: position " + to_string(pos) +
                           ", isPlaying " + (playing ? "true" : "false");
@@ -702,7 +710,7 @@ TC_CORE_TEST_MAIN() {
               early ? earlyDetail : earlyDetail + ", " + tcCoreTest::streamSeekFailureState(n, g_level.load()));
         if (early) {
             internal::setStreamFaultForTests(internal::StreamFaultForTests::Stalls);
-            n.setPosition(0.0f);
+            n.setCurrentTime(0.0f);
             const uint64_t pendingAt = g_blocks.load();
             // Process 0.4 s of callbacks, longer than what the ring held.
             const bool pending = waitFor([&] {
@@ -752,17 +760,17 @@ TC_CORE_TEST_MAIN() {
         // the thread there): from the target, not the old position, by at
         // most the time between them plus a margin for the mixer running ahead.
         const auto t0 = chrono::steady_clock::now();
-        eager.setPosition(2.0f);
-        const float p = eager.getPosition();
+        eager.setCurrentTime(2.0f);
+        const float p = eager.getCurrentTime();
         const float sec = chrono::duration<float>(chrono::steady_clock::now() - t0).count();
-        check("eager: getPosition() is the target at once", p >= 2.0f && p - 2.0f <= sec + 0.05f,
+        check("eager: getCurrentTime() is the target at once", p >= 2.0f && p - 2.0f <= sec + 0.05f,
               to_string(p) + " (" + to_string(sec) + " s between the calls)");
     }
     // The file reaches 0.5 by itself after 1 s: the voice is past the target
     // when it is heard.
     {
         const bool heard = waitLevel(0.5f);
-        const float p = eager.getPosition();
+        const float p = eager.getCurrentTime();
         check("eager: the audio moved (level 0.5)", heard && p >= 2.0f,
               to_string(g_level.load()) + " at " + to_string(p));
     }
@@ -789,28 +797,33 @@ TC_CORE_TEST_MAIN() {
         const LoadResult r = u.loadStream(unknownFlac);
         check("loadStream() accepts a FLAC whose length is unknown", (bool)r, r.message);
         check("its duration is 0 (unknown)", u.getDuration() == 0.0f, to_string(u.getDuration()));
+        check("unknown duration has zero normalized position", u.getPos() == 0.0f);
         check("it plays (level 0.3)",
               u.play() && waitLevel(0.3f), to_string(g_level.load()));
         // With no known end there is nothing to clamp a target to: the
         // seek is refused (it used to jump to the start).
-        waitFor([&] { return u.getPosition() > 0.05f; }, 2000);
+        waitFor([&] { return u.getCurrentTime() > 0.05f; }, 2000);
         const size_t warned = countLogs(LogLevel::Warning, "length is unknown");
-        const float before = u.getPosition();
-        u.setPosition(0.4f);
-        const float after = u.getPosition();
-        check("unknown length: setPosition() is ignored (getPosition() goes on)",
+        const float before = u.getCurrentTime();
+        u.setPos(0.5f);
+        check("unknown length: setPos() warns instead of silently ignoring the seek",
+              countLogs(LogLevel::Warning, "length is unknown") == warned + 1,
+              lastLog(LogLevel::Warning));
+        u.setCurrentTime(0.4f);
+        const float after = u.getCurrentTime();
+        check("unknown length: setCurrentTime() is ignored (getCurrentTime() goes on)",
               before > 0.05f && after >= before, to_string(before) + " -> " + to_string(after));
-        // getPosition() would report an accepted target at once: it never
+        // getCurrentTime() would report an accepted target at once: it never
         // drops below `after`, and goes past it.
-        u.setPosition(0.0f);
-        float lowest = u.getPosition();
+        u.setCurrentTime(0.0f);
+        float lowest = u.getCurrentTime();
         const bool movedOn = waitFor([&] {
-            const float q = u.getPosition();
+            const float q = u.getCurrentTime();
             if (q < lowest) lowest = q;
             return q > after;
         }, 2000);
-        check("unknown length: the audio did not jump (getPosition() still goes on)",
-              movedOn && lowest >= after, to_string(lowest) + " -> " + to_string(u.getPosition()));
+        check("unknown length: the audio did not jump (getCurrentTime() still goes on)",
+              movedOn && lowest >= after, to_string(lowest) + " -> " + to_string(u.getCurrentTime()));
         check("unknown length: the refused seek is logged once",
               countLogs(LogLevel::Warning, "length is unknown") == warned + 1,
               lastLog(LogLevel::Warning));
@@ -840,7 +853,7 @@ TC_CORE_TEST_MAIN() {
         // Advance beyond the other stream's ring capacity, so a stuck
         // worker cannot pass by playing only already buffered frames.
         check("the other stream is still refilled beyond its initial ring",
-              waitFor([&] { return bgm.getPosition() > 1.0f; }, 2000) && waitLevel(0.5f),
+              waitFor([&] { return bgm.getCurrentTime() > 1.0f; }, 2000) && waitLevel(0.5f),
               to_string(g_level.load()));
         check("the emptied looping voice stays stopped", !vanish.isPlaying());
         check("the error is logged once",
@@ -916,7 +929,7 @@ TC_CORE_TEST_MAIN() {
         check("a stream plays", (bool)f.loadStream(dcWav) && f.play() && waitLevel(0.1f),
               to_string(g_level.load()));
         internal::setStreamFaultForTests(internal::StreamFaultForTests::SeekFails);
-        f.setPosition(2.0f);
+        f.setCurrentTime(2.0f);
         check("a failed seek request ends the stream with an error log",
               waitFor([&] { return countLogs(LogLevel::Error, "seek to frame") == logged + 1; }, 1000),
               lastLog(LogLevel::Error));
@@ -991,7 +1004,7 @@ TC_CORE_TEST_MAIN() {
         m.stop();
 
         // getDuration() is a float: on this ~18 minute file,
-        // setPosition(getDuration()) targets a frame past the last one, and a
+        // setCurrentTime(getDuration()) targets a frame past the last one, and a
         // seek there fails in dr_mp3. The worker clamps it to the last frame,
         // so a looping stream loops instead of halting.
         Sound l;
@@ -1001,25 +1014,25 @@ TC_CORE_TEST_MAIN() {
               internal::lastStreamSeekPointsForTests() == 1024,
               to_string(internal::lastStreamSeekPointsForTests()));
         const double target = (double)l.getDuration() * kRate - 1.0;
-        check("MP3 long: setPosition(getDuration()) targets a frame past the last one",
+        check("MP3 long: setCurrentTime(getDuration()) targets a frame past the last one",
               (uint64_t)target > longMp3Total,
               to_string((uint64_t)target) + " vs " + to_string(longMp3Total) + " frames");
-        waitFor([&] { return l.getPosition() > 0.05f; }, 2000);
+        waitFor([&] { return l.getCurrentTime() > 0.05f; }, 2000);
         const size_t failed = countLogs(LogLevel::Error, "seek to frame");
-        l.setPosition(l.getDuration());
-        // getPosition() reports the target until the audio moves there; then
+        l.setCurrentTime(l.getDuration());
+        // getCurrentTime() reports the target until the audio moves there; then
         // the voice loops back to the start.
-        const bool looped = waitFor([&] { return l.getPosition() < 1.0f; }, 2000);
+        const bool looped = waitFor([&] { return l.getCurrentTime() < 1.0f; }, 2000);
         check("MP3 long: the seek to the end does not fail",
               countLogs(LogLevel::Error, "seek to frame") == failed, lastLog(LogLevel::Error));
-        const float p = l.getPosition();
+        const float p = l.getCurrentTime();
         check("MP3 long: it looped to the start", looped && l.isPlaying() && p < 1.0f, to_string(p));
         l.stop();
     }
 
     // --- seek after an underrun at speed 10 ------------------------------------------
     // At speed 10 the mixer can end up to 8 frames past the written data when
-    // the worker falls behind. setPosition(getDuration()) leaves one frame
+    // the worker falls behind. setCurrentTime(getDuration()) leaves one frame
     // before the loop point, so the refill after the seek is one frame off the
     // 1024-frame chunks and can fill the whole ring plus a frame, bounded by
     // the mixer's read position. If the mixer then moved back to the seek's
@@ -1043,7 +1056,7 @@ TC_CORE_TEST_MAIN() {
             internal::setStreamFaultForTests(internal::StreamFaultForTests::Stalls);
             sleepMs(80);   // o's ring (34 ms at speed 10) drains; bg's holds ~340 ms
             o.setSpeed(0.0f);
-            o.setPosition(o.getDuration());
+            o.setCurrentTime(o.getDuration());
             internal::setStreamFaultForTests(internal::StreamFaultForTests::None);
             sleepMs(600);  // longer than bg's ring
             if (!waitLevel(0.5f)) ++starved;
@@ -1062,41 +1075,41 @@ TC_CORE_TEST_MAIN() {
         check("re-init: a stream plays", (bool)r.loadStream(dcWav) && r.play());
         // Two voices that have ended, one of them with a seek the mixer never
         // applies (it no longer runs the voice). Their slots stay in the
-        // engine, and getPosition() still reads them.
+        // engine, and getCurrentTime() still reads them.
         Sound ended, endedSeek;
         check("re-init: two short streams play to their end",
               (bool)ended.loadStream(shortWav) && (bool)endedSeek.loadStream(shortWav) &&
               ended.play() && endedSeek.play() &&
               waitFor([&] { return !ended.isPlaying() && !endedSeek.isPlaying(); }, 1000));
-        endedSeek.setPosition(0.1f);
-        const float endedBefore = ended.getPosition();
-        const float endedSeekBefore = endedSeek.getPosition();
-        waitFor([&] { return r.getPosition() > 0.25f; }, 2000);
+        endedSeek.setCurrentTime(0.1f);
+        const float endedBefore = ended.getCurrentTime();
+        const float endedSeekBefore = endedSeek.getCurrentTime();
+        waitFor([&] { return r.getCurrentTime() > 0.25f; }, 2000);
         // Paused across the re-init, so the position cannot move however long
         // init() takes: it carries over exactly. The migration rebuilds a
         // paused voice like a playing one. The mixer reads `paused` under the
-        // engine lock that getPosition() takes, so `before` is final.
+        // engine lock that getCurrentTime() takes, so `before` is final.
         r.pause();
-        const float before = r.getPosition();
+        const float before = r.getCurrentTime();
         AudioSettings s96 = settings;
         s96.sampleRate = 96000;
         check("re-init: the engine restarts at 96 kHz", engine.init(s96));
-        const float after = r.getPosition();
-        check("re-init: getPosition() carries over", before > 0.2f && approx(after, before, 0.001f),
+        const float after = r.getCurrentTime();
+        check("re-init: getCurrentTime() carries over", before > 0.2f && approx(after, before, 0.001f),
               to_string(before) + " -> " + to_string(after));
         r.resume();
-        check("re-init: an ended voice's getPosition() carries over",
-              endedBefore > 0.15f && approx(ended.getPosition(), endedBefore, 0.001f),
-              to_string(endedBefore) + " -> " + to_string(ended.getPosition()));
+        check("re-init: an ended voice's getCurrentTime() carries over",
+              endedBefore > 0.15f && approx(ended.getCurrentTime(), endedBefore, 0.001f),
+              to_string(endedBefore) + " -> " + to_string(ended.getCurrentTime()));
         check("re-init: an ended voice's pending seek target carries over",
-              approx(endedSeekBefore, 0.1f, 0.001f) && approx(endedSeek.getPosition(), 0.1f, 0.001f),
-              to_string(endedSeekBefore) + " -> " + to_string(endedSeek.getPosition()));
+              approx(endedSeekBefore, 0.1f, 0.001f) && approx(endedSeek.getCurrentTime(), 0.1f, 0.001f),
+              to_string(endedSeekBefore) + " -> " + to_string(endedSeek.getCurrentTime()));
         const auto t0 = chrono::steady_clock::now();
-        r.setPosition(1.5f);
-        check("re-init: setPosition() lands at the target (level 0.5)", waitLevel(0.5f),
+        r.setCurrentTime(1.5f);
+        check("re-init: setCurrentTime() lands at the target (level 0.5)", waitLevel(0.5f),
               to_string(g_level.load()));
         const PlayedFrom pf = playedFrom(r, 1.5f, t0);
-        check("re-init: getPosition() follows from the target", pf.ok(1.5f), pf.detail());
+        check("re-init: getCurrentTime() follows from the target", pf.ok(1.5f), pf.detail());
         r.stop();
     }
 
@@ -1107,9 +1120,9 @@ TC_CORE_TEST_MAIN() {
         // that rate, or the voice is left converted to the rate that failed.
         Sound r;
         check("failed re-init: a stream plays", (bool)r.loadStream(dcWav) && r.play());
-        waitFor([&] { return r.getPosition() > 0.25f; }, 2000);
+        waitFor([&] { return r.getCurrentTime() > 0.25f; }, 2000);
         r.pause();
-        const float before = r.getPosition();
+        const float before = r.getCurrentTime();
         // The decoder outputs frames at the engine rate, so frames / rate is
         // the duration; it must stay the same across the rates below.
         const auto framesBefore = internal::streamSeekStateForTests(r).totalFrames;
@@ -1121,20 +1134,20 @@ TC_CORE_TEST_MAIN() {
         AudioSettings third = settings;
         third.sampleRate = 32000;
         check("failed re-init: init at a third rate succeeds", engine.init(third));
-        const float after = r.getPosition();
+        const float after = r.getCurrentTime();
         const auto framesAfter = internal::streamSeekStateForTests(r).totalFrames;
         check("failed re-init: the decoder outputs at the third rate",
               framesBefore > 0 && approx((float)framesAfter / 32000.0f, (float)framesBefore / 96000.0f, 0.01f),
               to_string(framesBefore) + " frames at 96 kHz -> " + to_string(framesAfter) + " frames at 32 kHz");
-        check("failed re-init: getPosition() carries over", before > 0.2f && approx(after, before, 0.001f),
+        check("failed re-init: getCurrentTime() carries over", before > 0.2f && approx(after, before, 0.001f),
               to_string(before) + " -> " + to_string(after));
         r.resume();
         const auto t0 = chrono::steady_clock::now();
-        r.setPosition(1.5f);
-        check("failed re-init: setPosition() lands at the target (level 0.5)", waitLevel(0.5f),
+        r.setCurrentTime(1.5f);
+        check("failed re-init: setCurrentTime() lands at the target (level 0.5)", waitLevel(0.5f),
               to_string(g_level.load()));
         const PlayedFrom pf = playedFrom(r, 1.5f, t0);
-        check("failed re-init: getPosition() follows from the target", pf.ok(1.5f), pf.detail());
+        check("failed re-init: getCurrentTime() follows from the target", pf.ok(1.5f), pf.detail());
         r.stop();
         // Back to the rate the next block expects.
         AudioSettings back = settings;
@@ -1198,9 +1211,9 @@ TC_CORE_TEST_MAIN() {
         check("stream rate: a Sound loaded before the re-init plays at 96 kHz",
               reinitAt(kRate) && (bool)s.loadStream(dcWav) && reinitAt(96000) && s.play());
         s.pause();
-        s.setPosition(2.0f);
-        check("stream rate: setPosition(2.0) / getPosition() agree after a re-init",
-              approx(s.getPosition(), 2.0f, 0.001f), to_string(s.getPosition()));
+        s.setCurrentTime(2.0f);
+        check("stream rate: setCurrentTime(2.0) / getCurrentTime() agree after a re-init",
+              approx(s.getCurrentTime(), 2.0f, 0.001f), to_string(s.getCurrentTime()));
         s.stop();
         voice->playing = false;
         voiceIdle->playing = false;
@@ -1220,7 +1233,7 @@ TC_CORE_TEST_MAIN() {
         Sound e;
         check("near end: a stream plays (silent part)",
               (bool)e.loadStream(endWav) && e.play() &&
-              waitFor([&] { return e.getPosition() > 0.02f; }, 2000));
+              waitFor([&] { return e.getCurrentTime() > 0.02f; }, 2000));
         {
             lock_guard<mutex> lock(g_blockMutex);
             g_blockLevels.clear();
@@ -1228,7 +1241,7 @@ TC_CORE_TEST_MAIN() {
         }
         g_record.store(true);
         internal::setStreamFaultForTests(internal::StreamFaultForTests::MixerLags);
-        e.setPosition(11000.0f / kRate);
+        e.setCurrentTime(11000.0f / kRate);
         const bool ended = waitFor([&] { return !e.isPlaying(); }, 3000);
         g_record.store(false);
         internal::setStreamFaultForTests(internal::StreamFaultForTests::None);
@@ -1247,23 +1260,23 @@ TC_CORE_TEST_MAIN() {
     }
 
     // --- the re-init migration clamps a pending target past the end ------------------
-    // The pending target of setPosition(getDuration()) on the long MP3 is past
+    // The pending target of setCurrentTime(getDuration()) on the long MP3 is past
     // its last frame at 48 kHz, and so at 96 kHz. The migration seeks the new
     // decoder there itself; it clamps like the worker.
     {
         Sound l;
         check("re-init clamp: the long MP3 streams, looping",
               (bool)l.loadStream(longMp3) && (l.setLoop(true), l.play()) &&
-              waitFor([&] { return l.getPosition() > 0.05f; }, 2000));
+              waitFor([&] { return l.getCurrentTime() > 0.05f; }, 2000));
         l.pause();   // the seek stays pending: a paused voice does not apply it
-        l.setPosition(l.getDuration());
+        l.setCurrentTime(l.getDuration());
         const size_t failed = countLogs(LogLevel::Error, "seek to frame");
         check("re-init clamp: the engine restarts at 96 kHz", reinitAt(96000));
         check("re-init clamp: the migration's seek to the end does not fail",
               countLogs(LogLevel::Error, "seek to frame") == failed, lastLog(LogLevel::Error));
         l.resume();
-        const bool looped = waitFor([&] { return l.getPosition() < 1.0f; }, 2000);
-        const float p = l.getPosition();
+        const bool looped = waitFor([&] { return l.getCurrentTime() < 1.0f; }, 2000);
+        const float p = l.getCurrentTime();
         check("re-init clamp: it looped to the start", looped && l.isPlaying() && p < 1.0f,
               to_string(p));
         l.stop();
@@ -1273,7 +1286,7 @@ TC_CORE_TEST_MAIN() {
         Sound f;
         check("re-init seek fails: a stream plays",
               (bool)f.loadStream(dcWav) && f.play() &&
-              waitFor([&] { return f.getPosition() > 0.1f; }, 2000));
+              waitFor([&] { return f.getCurrentTime() > 0.1f; }, 2000));
         internal::setStreamFaultForTests(internal::StreamFaultForTests::SeekFails);
         const size_t logged = countLogs(LogLevel::Error, "failed after an engine re-init");
         const bool restarted = reinitAt(otherRate());
@@ -1294,7 +1307,7 @@ TC_CORE_TEST_MAIN() {
         check("slot reused: a short stream plays to its end",
               (bool)ended.loadStream(shortWav) && ended.play() &&
               waitFor([&] { return !ended.isPlaying(); }, 1000));
-        const float before = ended.getPosition();
+        const float before = ended.getCurrentTime();
         // Eight eager voices take all eight slots, the ended voice's too.
         vector<Sound> fill(8);
         bool allPlay = true;
@@ -1302,9 +1315,9 @@ TC_CORE_TEST_MAIN() {
         check("slot reused: eight voices take every slot", allPlay);
         for (auto& f : fill) f.stop();
         check("slot reused: the engine restarts at another rate", reinitAt(otherRate()));
-        check("slot reused: the ended voice's getPosition() carries over",
-              before > 0.15f && approx(ended.getPosition(), before, 0.001f),
-              to_string(before) + " -> " + to_string(ended.getPosition()));
+        check("slot reused: the ended voice's getCurrentTime() carries over",
+              before > 0.15f && approx(ended.getCurrentTime(), before, 0.001f),
+              to_string(before) + " -> " + to_string(ended.getCurrentTime()));
     }
 
     // --- a voice whose decoder does not reopen at the re-init ------------------------------
@@ -1312,16 +1325,16 @@ TC_CORE_TEST_MAIN() {
         Sound a, b;
         check("reopen fails: two streams play",
               (bool)a.loadStream(dcWav) && a.play() && (bool)b.loadStream(dcWav) && b.play() &&
-              waitFor([&] { return a.getPosition() > 0.25f && b.getPosition() > 0.0f; }, 2000));
+              waitFor([&] { return a.getCurrentTime() > 0.25f && b.getCurrentTime() > 0.0f; }, 2000));
         // b holds a seek that stays pending (paused).
         b.pause();
-        b.setPosition(2.5f);
+        b.setCurrentTime(2.5f);
         // a stays playing (the check below is that a playing voice ends), so
         // it plays on until init() stops the device: bound the gain by the
         // time from reading the position to the end of init(), plus a margin
         // for the mixer running ahead.
         const auto t0 = chrono::steady_clock::now();
-        const float before = a.getPosition();
+        const float before = a.getCurrentTime();
         const size_t warned = countLogs(LogLevel::Warning, "stream playback migration failed");
         const auto statsBefore = engine.getStats();
         internal::setStreamFaultForTests(internal::StreamFaultForTests::ReopenFails);
@@ -1335,13 +1348,13 @@ TC_CORE_TEST_MAIN() {
               engine.getStats().droppedPlays == statsBefore.droppedPlays &&
               countLogs(LogLevel::Warning, "stream playback migration failed") == warned + 2,
               lastLog(LogLevel::Warning));
-        const float after = a.getPosition();
-        check("reopen fails: getPosition() carries over",
+        const float after = a.getCurrentTime();
+        check("reopen fails: getCurrentTime() carries over",
               before > 0.2f && after >= before && after - before <= elapsedSec + 0.05f,
               to_string(before) + " -> " + to_string(after) + " (" +
                   to_string(elapsedSec) + " s from the read to the end of init())");
         check("reopen fails: a pending target carries over",
-              approx(b.getPosition(), 2.5f, 0.001f), to_string(b.getPosition()));
+              approx(b.getCurrentTime(), 2.5f, 0.001f), to_string(b.getCurrentTime()));
         a.stop();
         b.stop();
     }
@@ -1351,16 +1364,16 @@ TC_CORE_TEST_MAIN() {
         Sound u;
         check("unknown length re-init: the FLAC plays (level 0.3)",
               (bool)u.loadStream(unknownFlac) && u.play() &&
-              waitLevel(0.3f) && waitFor([&] { return u.getPosition() > 0.2f; }, 2000));
+              waitLevel(0.3f) && waitFor([&] { return u.getCurrentTime() > 0.2f; }, 2000));
         // Paused across the re-init, so the new decoder does not play on from
-        // 0 while init() finishes: getPosition() is 0 exactly, however long
+        // 0 while init() finishes: getCurrentTime() is 0 exactly, however long
         // init() takes.
         u.pause();
-        const float before = u.getPosition();
+        const float before = u.getCurrentTime();
         check("unknown length re-init: the engine restarts at another rate", reinitAt(otherRate()));
-        const float after = u.getPosition();
+        const float after = u.getCurrentTime();
         u.resume();
-        check("unknown length re-init: getPosition() restarts from 0 with the audio",
+        check("unknown length re-init: getCurrentTime() restarts from 0 with the audio",
               before > 0.15f && after < 0.001f, to_string(before) + " -> " + to_string(after));
         check("unknown length re-init: it plays again (level 0.3)", waitLevel(0.3f),
               to_string(g_level.load()));
@@ -1369,7 +1382,7 @@ TC_CORE_TEST_MAIN() {
     }
 
     // --- getPlayingSounds() reports a stream's position at the voice's own rate ------------------
-    // It divides positionF by the rate the voice counts (as getPosition()
+    // It divides positionF by the rate the voice counts (as getCurrentTime()
     // does), not the engine's current rate. The re-init migration brings a
     // playing voice to the new rate; an init after shutdown() does not
     // migrate, so a voice left over keeps the old one.
@@ -1377,20 +1390,20 @@ TC_CORE_TEST_MAIN() {
         Sound v;
         check("getPlayingSounds(): a stream plays",
               (bool)v.loadStream(dcWav) && v.play() &&
-              waitFor([&] { return v.getPosition() > 0.25f; }, 2000));
+              waitFor([&] { return v.getCurrentTime() > 0.25f; }, 2000));
         check("getPlayingSounds(): the engine restarts at another rate", reinitAt(otherRate()));
         v.pause();
-        float mine = v.getPosition(), listed = streamVoicePosition();
-        check("getPlayingSounds(): after a re-init it agrees with getPosition()",
+        float mine = v.getCurrentTime(), listed = streamVoicePosition();
+        check("getPlayingSounds(): after a re-init it agrees with getCurrentTime()",
               mine > 0.2f && approx(listed, mine, 0.001f),
               to_string(listed) + " vs " + to_string(mine));
         engine.shutdown();
         check("getPlayingSounds(): the engine inits at another rate after shutdown()",
               reinitAt(otherRate()));
-        mine = v.getPosition();
+        mine = v.getCurrentTime();
         listed = streamVoicePosition();
         check("getPlayingSounds(): after shutdown() and an init at another rate it agrees with "
-              "getPosition()",
+              "getCurrentTime()",
               mine > 0.2f && approx(listed, mine, 0.001f),
               to_string(listed) + " vs " + to_string(mine));
         v.stop();

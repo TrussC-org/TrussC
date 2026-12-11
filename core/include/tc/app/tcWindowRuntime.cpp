@@ -128,7 +128,7 @@ void Window::setVisible(bool visible) {
         return;
     }
     if (!visible && !binding_.geometry.hiddenPosition) {
-        const auto position = getPosition();
+        const auto position = getPos();
         binding_.geometry.hiddenX = position.x;
         binding_.geometry.hiddenY = position.y;
     }
