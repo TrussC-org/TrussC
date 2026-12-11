@@ -50976,7 +50976,7 @@ details.en = '''
 - Applies to the current blend mode and subsequent blend changes, style resets, image draws, and child Node draws.
 - `EasyCam::begin()` saves the target's depth flag and enables it through this same path, keeping the current blend mode. `end()` restores the saved flag and pipeline. Explicit `disableDepthTest()` inside the camera takes effect immediately.
 - Outside camera scopes the flag persists across frames until changed. Fbo entry and return inherit the flag; each active target has its own flag and camera stack. Fbos have a depth buffer.
-- Use `disableDepthTest()` for overlays that should ignore scene depth. Perspective screen setup separately selects its depth-tested 3D pipeline.
+- Use `disableDepthTest()` for overlays that should ignore scene depth. Perspective screen setup separately selects its depth-tested 3D pipeline. It stays selected through `popStyle()`, `resetStyle()` and the style reset before each Node's `draw()`, so 3D shapes on the default screen hide each other by depth without this call; an explicit `setBlendMode()`, `enableDepthTest()` or `disableDepthTest()` replaces it with a blend pipeline that follows the flag.
 '''
 details.ja = '''
 - 通常のブレンドモードでの描画では深度テストは最初は無効です。有効時は保存された深度と同じか手前のピクセルが描かれます（LESS_EQUAL）。
@@ -50985,7 +50985,7 @@ details.ja = '''
 - 現在のブレンドモードと、その後のブレンド変更、スタイルリセット、画像描画、子 Node の描画に適用されます。
 - `EasyCam::begin()` は描画先の深度フラグを保存し、この関数と同じ経路で有効にします。現在のブレンドモードを維持し、`end()` で保存したフラグとパイプラインを復元します。カメラ内の明示的な `disableDepthTest()` も即座に反映されます。
 - カメラの範囲外では変更するまでフレームをまたいで維持されます。Fbo への移行と復帰時にはフラグを引き継ぎます。各描画先は独自のフラグとカメラスタックを持ち、Fbo には深度バッファがあります。
-- シーンの深度を無視する重ね描きには `disableDepthTest()` を使ってください。透視投影の画面設定は別途、深度テスト付きの3Dパイプラインを選択します。
+- シーンの深度を無視する重ね描きには `disableDepthTest()` を使ってください。透視投影の画面設定は別途、深度テスト付きの3Dパイプラインを選択します。このパイプラインは `popStyle()`、`resetStyle()`、各 Node の `draw()` の前のスタイルリセットを通しても選択されたままなので、既定の画面では、この関数を呼ばなくても 3D の図形は深度に従って互いを隠します。`setBlendMode()`、`enableDepthTest()`、`disableDepthTest()` を明示的に呼ぶと、フラグに従うブレンド用パイプラインに切り替わります。
 '''
 details.ko = '''
 - 일반 블렌드 모드 그리기는 깊이 테스트가 꺼진 상태로 시작합니다. 켜면 저장된 깊이와 같거나 더 가까운 픽셀이 통과합니다(LESS_EQUAL).
@@ -50994,7 +50994,7 @@ details.ko = '''
 - 현재 블렌드 모드와 이후 블렌드 변경, 스타일 초기화, 이미지 그리기, 자식 Node 그리기에 적용됩니다.
 - `EasyCam::begin()`은 타깃의 깊이 플래그를 저장하고 이 함수와 같은 경로로 활성화하며 현재 블렌드 모드를 유지합니다. `end()`는 저장한 플래그와 파이프라인을 복원합니다. 카메라 안에서 명시적으로 호출한 `disableDepthTest()`도 즉시 적용됩니다.
 - 카메라 범위 밖에서는 변경할 때까지 프레임을 넘어 유지됩니다. Fbo 진입과 복귀 시 플래그를 이어받으며 각 타깃은 자체 플래그와 카메라 스택을 가집니다. Fbo에는 깊이 버퍼가 있습니다.
-- 씬 깊이를 무시할 오버레이에는 `disableDepthTest()`를 사용하세요. 원근 화면 설정은 별도로 깊이 테스트를 사용하는 3D 파이프라인을 선택합니다.
+- 씬 깊이를 무시할 오버레이에는 `disableDepthTest()`를 사용하세요. 원근 화면 설정은 별도로 깊이 테스트를 사용하는 3D 파이프라인을 선택합니다. 이 파이프라인은 `popStyle()`, `resetStyle()`, 각 Node의 `draw()` 전 스타일 초기화를 거쳐도 선택된 상태로 유지되므로, 기본 화면에서는 이 함수를 호출하지 않아도 3D 도형이 깊이에 따라 서로를 가립니다. `setBlendMode()`, `enableDepthTest()`, `disableDepthTest()`를 명시적으로 호출하면 플래그를 따르는 블렌드 파이프라인으로 바뀝니다.
 '''
 related = ["disableDepthTest", "isDepthTestEnabled", "setBlendMode"]
 snippet = '''
@@ -56953,17 +56953,17 @@ description.ko = "대응하는 pushStyle()이 저장한 스타일을 복원한�
 details.en = '''
 - `popStyle()` takes the style saved by the matching `pushStyle()` off the stack and makes it current again. The color, fill and stroke, point and curve settings, text alignment, and blend mode all return at once. See `pushStyle` for the full list of saved items and for how TrussC resets the style before each Node's `draw()`.
 - If nothing is left on the stack (more pops than pushes), a rate-limited warning is logged and nothing happens. The stack and the current style stay as they are. Inside a Node's `draw()`, a pop that would remove a style pushed outside that node is refused in the same way.
-- The depth test setting is not saved by `pushStyle()` and is not restored by `popStyle()`. `popStyle()` restores the blend mode with the current depth test setting, so call `disableDepthTest()` yourself when you want the depth test off.
+- The depth test setting is not saved by `pushStyle()` and is not restored by `popStyle()`. `popStyle()` restores the blend mode with the current depth test setting, so call `disableDepthTest()` yourself when you want the depth test off. The depth-tested 3D pipeline that perspective screen setup selects stays selected when the restored blend mode is the one it already has.
 '''
 details.ja = '''
 - `popStyle()` は、対応する `pushStyle()` がスタックに保存したスタイルを取り出し、現在の状態に戻します。色、塗りとストローク、点や曲線の設定、文字の配置、ブレンドモードがまとめて戻ります。保存される項目の一覧と、Node の `draw()` の前にスタイルがリセットされる仕組みは `pushStyle` を参照してください。
 - スタックに何も残っていない状態で呼ぶと（push より pop が多い場合）、頻度を抑えた警告が出力され、何も起こりません。スタックと現在のスタイルはそのまま保たれます。Node の `draw()` の中では、その Node の外で push されたスタイルを取り出そうとする pop も、同じように無視されます。
-- デプステストの設定は `pushStyle()` で保存されず、`popStyle()` でも復元されません。`popStyle()` は現在のデプステスト設定のままブレンドモードを戻すため、デプステストを無効にしたい場合は `disableDepthTest()` を明示的に呼んでください。
+- デプステストの設定は `pushStyle()` で保存されず、`popStyle()` でも復元されません。`popStyle()` は現在のデプステスト設定のままブレンドモードを戻すため、デプステストを無効にしたい場合は `disableDepthTest()` を明示的に呼んでください。透視投影の画面設定が選択した深度テスト付きの3Dパイプラインは、戻すブレンドモードがそのパイプラインと同じなら選択されたままです。
 '''
 details.ko = '''
 - `popStyle()`은 대응하는 `pushStyle()`이 스택에 저장한 스타일을 꺼내어 현재 상태로 되돌립니다. 색상, 채우기와 스트로크, 포인트·곡선 설정, 텍스트 정렬, 블렌드 모드가 한꺼번에 돌아갑니다. 저장되는 항목의 목록과 Node의 `draw()` 전에 스타일이 초기화되는 방식은 `pushStyle`을 참고하세요.
 - 스택에 아무것도 남지 않은 상태에서 호출하면(push보다 pop이 많은 경우) 빈도를 제한한 경고가 출력되고 아무 일도 일어나지 않습니다. 스택과 현재 스타일은 그대로 유지됩니다. Node의 `draw()` 안에서는 그 Node 바깥에서 push된 스타일을 꺼내려는 pop도 같은 방식으로 무시됩니다.
-- 깊이 테스트 설정은 `pushStyle()`로 저장되지 않고 `popStyle()`로 복원되지도 않습니다. `popStyle()`은 현재 깊이 테스트 설정 그대로 블렌드 모드를 되돌리므로, 깊이 테스트를 끄려면 `disableDepthTest()`를 명시적으로 호출하세요.
+- 깊이 테스트 설정은 `pushStyle()`로 저장되지 않고 `popStyle()`로 복원되지도 않습니다. `popStyle()`은 현재 깊이 테스트 설정 그대로 블렌드 모드를 되돌리므로, 깊이 테스트를 끄려면 `disableDepthTest()`를 명시적으로 호출하세요. 원근 화면 설정이 선택한 깊이 테스트 3D 파이프라인은 되돌리는 블렌드 모드가 그 파이프라인과 같으면 선택된 상태로 유지됩니다.
 '''
 related = ["pushStyle", "popMatrix"]
 
