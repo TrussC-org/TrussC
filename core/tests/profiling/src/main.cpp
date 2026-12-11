@@ -1305,7 +1305,7 @@ void threadEntryReadCost() {
     for (size_t perThread : {1000u, 10000u}) {
         startProfiling(1, 60);
         const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-        const std::vector<ProfileFunction> symbols{{"leaf", "fixture", 1}, {"Worker::run()", "fixture", 2}, {"start_thread", "fixture", 3}};
+        const std::vector<ProfileFunction> symbols{{.name = "leaf", .module = "fixture", .address = 1}, {.name = "Worker::run()", .module = "fixture", .address = 2}, {.name = "start_thread", .module = "fixture", .address = 3}};
         for (size_t t = 0; t < 16; ++t) {
             const auto id = registerProfileThread(9000 + t, 1, "");
             for (size_t i = 0; i < perThread; ++i) {
@@ -1346,7 +1346,7 @@ void threadEntryDeepReadCost() {
     for (size_t i = 0; i < 64; ++i) {
         auto name = "EntryBench::function" + std::to_string(i) + "(std::string const&, std::vector<unsigned long>)";
         name.resize(69, ' ');
-        symbols.push_back({name, "fixture", i + 1});
+        symbols.push_back({.name = name, .module = "fixture", .address = i + 1});
     }
     for (size_t t = 0; t < 8; ++t) {
         const auto id = registerProfileThread(19000 + t, 1, "");
@@ -1386,11 +1386,11 @@ void threadEntries() {
     stopProfiling();
     const auto a = registerProfileThread(8100, 1, "");
     const auto b = registerProfileThread(8101, 1, "");
-    const std::vector<ProfileFunction> symbols{{"leaf", "app", 1}, {"Worker::run()", "app", 2},
-        {"std::__invoke<void>()", "runtime", 3}, {"std::__invoke_impl<void>()", "runtime", 4},
-        {"start_thread", "runtime", 5}, {"thread_start", "runtime", 6}, {"Alpha::run()", "app", 7},
-        {"trussc::Thread::startThread()::{lambda()#1}::operator()()", "runtime", 8}, {"_pthread_start", "runtime", 9},
-        {"[unresolved]", "", 0}, {"_start", "runtime", 10}};
+    const std::vector<ProfileFunction> symbols{{.name = "leaf", .module = "app", .address = 1}, {.name = "Worker::run()", .module = "app", .address = 2},
+        {.name = "std::__invoke<void>()", .module = "runtime", .address = 3}, {.name = "std::__invoke_impl<void>()", .module = "runtime", .address = 4},
+        {.name = "start_thread", .module = "runtime", .address = 5}, {.name = "thread_start", .module = "runtime", .address = 6}, {.name = "Alpha::run()", .module = "app", .address = 7},
+        {.name = "trussc::Thread::startThread()::{lambda()#1}::operator()()", .module = "runtime", .address = 8}, {.name = "_pthread_start", .module = "runtime", .address = 9},
+        {.name = "[unresolved]", .module = "", .address = 0}, {.name = "_start", .module = "runtime", .address = 10}};
     auto append = [&](uint64_t id, std::vector<size_t> frames) {
         ProfileCapturedSample sample; sample.time = now; sample.frames = std::move(frames);
         appendProfileThreadSample(id, std::move(sample), symbols);
