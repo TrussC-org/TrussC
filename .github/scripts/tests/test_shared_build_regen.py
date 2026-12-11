@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -73,6 +74,12 @@ file(APPEND "${{CMAKE_BINARY_DIR}}/configure-calls" "configure\\n")
         root = self.core / f'build-core/{platform}-{backend}-{generator.lower().replace(" ", "-")}'
         return root if generator == 'Ninja Multi-Config' else root / config
 
+    @staticmethod
+    def next_second():
+        # make 3.81 (macOS) compares whole-second mtimes: an input changed in the same second
+        # as the last build looks up to date, so the build under test would skip it.
+        time.sleep(1.1)
+
     def build(self, app, config='RelWithDebInfo'):
         return self.command('cmake', '--build', app / 'build', '--config', config)
 
@@ -107,6 +114,7 @@ file(APPEND "${{CMAKE_BINARY_DIR}}/configure-calls" "configure\\n")
             self.assertEqual(before, self.objects(entry))
             self.assertEqual((entry / 'tc_app_settings.cmake').stat().st_mtime_ns, settings_time)
         # Same invocation must rebuild the archive and relink the executable.
+        self.next_second()
         (self.core / 'core.cpp').write_text('int fixture() { return 44; }\n', encoding='utf-8')
         self.build(first)
         exe = first / 'bin/first'
@@ -199,6 +207,7 @@ file(APPEND "${{CMAKE_BINARY_DIR}}/configure-calls" "configure\\n")
         self.assertIn(changed, self.configure_output.splitlines())
         self.build(second)
         for app, expected in ((first, 43), (second, 42), (first, 43)):
+            self.next_second()
             self.assertIn(changed, self.build(app).splitlines())
             self.assertNotIn("This app's core settings differ", self.build(app))
             exe = app / 'bin' / app.name
