@@ -41,7 +41,7 @@ foreach(_TC_DIR IN LISTS _TC_CORE_TEST_DIRS)
             OR EXISTS "${_TC_DIR}/own-binary")
         continue()
     endif()
-    # The desktop CLI fixture also compiles tools/src (system is unavailable on iOS).
+    # The desktop CLI fixture also compiles tools/trusscli/src (system is unavailable on iOS).
     if(CMAKE_SYSTEM_NAME STREQUAL "iOS" AND _TC_NAME STREQUAL "trusscliPresets")
         continue()
     endif()

@@ -3,7 +3,7 @@
 #include <tcxImGui.h>
 #include "PaneWidgets.h"
 #include "Buttons.h"
-#include "../../src/GraphLayout.h"
+#include "../GraphLayout.h"
 #include <imgui/imgui_internal.h>
 #include <algorithm>
 #include <cmath>

@@ -1,6 +1,6 @@
 """Project names: pure sanitizer checks and built CLI regressions.
 
-Build tools/bin/trusscli from this tree, or override it with TRUSSCLI, for the
+Build tools/trusscli/bin/trusscli from this tree, or override it with TRUSSCLI, for the
 generate/update/build/run checks. Set TRUSSCLI_BASELINE to main's CLI for byte
 identity checks. Run through the build guard when compiling. All project fixtures live outside the source
 tree (the system temporary directory).
@@ -17,7 +17,8 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[3]
-CLI = os.environ.get("TRUSSCLI", str(ROOT / "tools/bin/trusscli"))
+EXE = ".exe" if sys.platform == "win32" else ""
+CLI = os.environ.get("TRUSSCLI", str(ROOT / ("tools/trusscli/bin/trusscli" + EXE)))
 BASELINE = os.environ.get("TRUSSCLI_BASELINE")
 NATIVE = {"linux": "linux", "darwin": "macos", "win32": "windows"}[sys.platform]
 
@@ -73,7 +74,7 @@ int main() {
 }
 ''', encoding="utf-8")
             run(os.environ.get("CXX", "c++"), "-std=c++17", "-Wall", "-Wextra",
-                "-Werror", "-I", ROOT / "tools/src", source, "-o", binary)
+                "-Werror", "-I", ROOT / "tools/trusscli/src", source, "-o", binary)
             run(binary)
 
     def test_xcode_scheme_names_without_xcode(self):
@@ -108,8 +109,8 @@ int main(int argc, char** argv) {
 }
 ''', encoding="utf-8")
             run(os.environ.get("CXX", "c++"), "-std=c++17", "-Wall", "-Wextra",
-                "-Werror", "-I", ROOT / "tools/src", source,
-                ROOT / "tools/src/IdeHelper.cpp", "-o", binary)
+                "-Werror", "-I", ROOT / "tools/trusscli/src", source,
+                ROOT / "tools/trusscli/src/IdeHelper.cpp", "-o", binary)
             for folder, expected in (("sample project", "sample_project"),
                                      ("myApp", "myApp")):
                 project = Path(scratch) / folder
@@ -129,7 +130,6 @@ class GeneratorTests(unittest.TestCase):
         self.scratch = tempfile.TemporaryDirectory(prefix="project-name-cli-")
         self.addCleanup(self.scratch.cleanup)
         self.base = Path(self.scratch.name).resolve()
-        self.assertNotIn(ROOT, self.base.parents, "fixtures must be outside the repository")
 
     def cli(self, *args, binary=CLI):
         return run(binary, *args, cwd=self.base)

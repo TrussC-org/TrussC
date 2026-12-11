@@ -76,13 +76,13 @@ static addonVersions::Paths resolveAddonVersions(const string& project, const st
 
 #ifdef _WIN32
 static fs::path runningExecutablePath() {
-    // Use the module path, including when invoked via PATH or the tools/ copy.
+    // Use the module path, including when invoked via PATH.
     vector<wchar_t> buffer(32768);
     DWORD length = GetModuleFileNameW(nullptr, buffer.data(),
                                      static_cast<DWORD>(buffer.size()));
     if (length == 0 || length >= buffer.size()) return {};
     error_code ec;
-    // Resolve the tools/trusscli.exe symlink to the binary that is locked.
+    // Resolve a PATH symlink to the binary that is locked.
     return fs::canonical(fs::path(wstring(buffer.data(), length)), ec);
 }
 #endif
@@ -529,7 +529,7 @@ static string queryTrussCVersion(const string& tcRoot) {
     return out;
 }
 
-// Same five HEAD objects and separator as tools/CMakeLists.txt. Never inspect
+// Same HEAD:tools/trusscli tree object as tools/trusscli/local.cmake. Never inspect
 // the working tree or a project's separately selected TrussC version.
 static string queryTrusscliSourceId(const string& tcRoot) {
     return trusscVersion::trusscliSourceId(tcRoot);
@@ -1246,9 +1246,9 @@ static int cmdUpgrade(const vector<string>& args) {
         fs::current_path(previousDir, ec);
     }
     if (rc == 0) {
-        // build_win.bat updates tools/bin and its tools/ link or copy. Also
+        // build_win.bat updates tools/trusscli/bin. Also
         // refresh the running location if it was a copy elsewhere.
-        const fs::path rebuilt = toolsDir / "bin" / "trusscli.exe";
+        const fs::path rebuilt = toolsDir / "trusscli" / "bin" / "trusscli.exe";
         if (!fs::equivalent(rebuilt, exePath, ec)) {
             fs::copy_file(rebuilt, exePath, fs::copy_options::overwrite_existing, ec);
             if (ec) rc = -1;
@@ -3707,12 +3707,6 @@ int main(int argc, char* argv[]) try {
         oldPath += ".old";
         error_code ec;
         fs::remove(oldPath, ec);
-        // A tools/ copy can become a symlink to tools/bin after upgrading.
-        if (exePath.filename() == "trusscli.exe" &&
-            exePath.parent_path().filename() == "bin" &&
-            exePath.parent_path().parent_path().filename() == "tools") {
-            fs::remove(exePath.parent_path().parent_path() / "trusscli.exe.old", ec);
-        }
     }
 #endif
     vector<string> args(argv + 1, argv + argc);

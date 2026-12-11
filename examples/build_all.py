@@ -396,21 +396,21 @@ def get_platform_info():
             "os": "windows",
             "build_dir": "build-windows",
             "cmake_generator": win_gen,
-            "pg_bin_path": ["tools", "bin", "trusscli.exe"]
+            "pg_bin_path": ["tools", "trusscli", "bin", "trusscli.exe"]
         }
     elif system == "Darwin":
         return {
             "os": "macos",
             "build_dir": "build-macos",
             "cmake_generator": None,
-            "pg_bin_path": ["tools", "bin", "TrussC Hub.app", "Contents", "MacOS", "TrussC Hub"]
+            "pg_bin_path": ["tools", "trusscli", "bin", "TrussC Hub.app", "Contents", "MacOS", "TrussC Hub"]
         }
     else:
         return {
             "os": "linux",
             "build_dir": "build-linux",
             "cmake_generator": None,
-            "pg_bin_path": ["tools", "bin", "trusscli"]
+            "pg_bin_path": ["tools", "trusscli", "bin", "trusscli"]
         }
 
 def find_project_generator(root_dir, platform_info):
@@ -419,9 +419,8 @@ def find_project_generator(root_dir, platform_info):
     # Priority list of paths to check
     search_paths = [
         os.path.join(root_dir, *platform_info["pg_bin_path"]),
-        os.path.join(root_dir, "tools", "bin", exe_name),
-        os.path.join(root_dir, "tools", "bin", "TrussC Hub.app", "Contents", "MacOS", "TrussC Hub"),
-        os.path.join(root_dir, "tools", "bin", "Release", exe_name),
+        os.path.join(root_dir, "tools", "trusscli", "bin", exe_name),
+        os.path.join(root_dir, "tools", "trusscli", "bin", "TrussC Hub.app", "Contents", "MacOS", "TrussC Hub"),
     ]
 
     for pg_path in search_paths:

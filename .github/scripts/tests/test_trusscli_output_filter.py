@@ -1,6 +1,6 @@
 """Short build output (#1240): the filter behind `trusscli build` / `run` / `update`.
 
-tools/src/BuildOutputFilter is compiled with a small driver
+tools/trusscli/src/BuildOutputFilter is compiled with a small driver
 (build_output_filter_driver.cpp) that feeds stdin through the filter and prints
 the screen text. Fixtures are in .github/scripts/tests/fixtures/build_output/. No device,
 cmake or trusscli binary is needed; run through the build guard:
@@ -33,9 +33,9 @@ class FilterTests(unittest.TestCase):
         cls.driver = Path(cls.scratch) / "driver"
         compiler = os.environ.get("CXX", "c++")
         subprocess.run([compiler, "-std=c++17", "-Wall", "-Wextra", "-Werror",
-                        "-I", str(ROOT / "tools/src"),
+                        "-I", str(ROOT / "tools/trusscli/src"),
                         str(TESTS / "build_output_filter_driver.cpp"),
-                        str(ROOT / "tools/src/BuildOutputFilter.cpp"),
+                        str(ROOT / "tools/trusscli/src/BuildOutputFilter.cpp"),
                         "-o", str(cls.driver)], check=True)
 
     @classmethod

@@ -11,7 +11,7 @@ dependencies. Running the test needs no MIDI device, ALSA sequencer or display.
 still builds against its real headers.
 
 ```sh
-tools/bin/trusscli update -p addons/tcxMidi/tests --tc-root "$PWD" --ide cmake
+tools/trusscli/bin/trusscli update -p addons/tcxMidi/tests --tc-root "$PWD" --ide cmake
 cmake -S addons/tcxMidi/tests -B addons/tcxMidi/tests/build-linux
 cmake --build addons/tcxMidi/tests/build-linux --config Release -j 4
 addons/tcxMidi/tests/bin/tests

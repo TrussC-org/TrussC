@@ -1,5 +1,5 @@
 #include "ProfilerPane.h"
-#include "../../src/ClassGraph.h"
+#include "../ClassGraph.h"
 #include <TrussC.h>
 #include <tcxImGui.h>
 #include <imgui/imgui_internal.h>

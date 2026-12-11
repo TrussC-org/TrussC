@@ -16,7 +16,8 @@ import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
-CLI = Path(os.environ.get("TRUSSCLI", ROOT / "tools/bin/trusscli")).resolve()
+EXE = ".exe" if sys.platform == "win32" else ""
+CLI = Path(os.environ.get("TRUSSCLI", ROOT / ("tools/trusscli/bin/trusscli" + EXE))).resolve()
 
 
 def host_uses_deb():
@@ -58,9 +59,9 @@ class BuildOperationTests(unittest.TestCase):
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-pthread", "-Wall", "-Wextra", "-Werror",
                         "-Wno-missing-field-initializers",  # Dist.cpp uses defaulted CopyItem fields.
                         "-include", str(scratch / "TrussC.h"), "-I", str(scratch),
-                        "-I", str(ROOT / "tools/src"), "-I", str(ROOT / "core/include"),
+                        "-I", str(ROOT / "tools/trusscli/src"), "-I", str(ROOT / "core/include"),
                         str(ROOT / ".github/scripts/tests/projectops_build_driver.cpp"),
-                        *[str(ROOT / "tools/src" / (name + ".cpp")) for name in sources],
+                        *[str(ROOT / "tools/trusscli/src" / (name + ".cpp")) for name in sources],
                         *(["-Wl,--wrap=access"] if sys.platform == "linux" else []),
                         "-o", str(cls.driver)], check=True)
 
@@ -511,6 +512,12 @@ sys.stdout.write("FIRST_OUTPUT\\n" + ("x" * {width} + "\\n") * {lines} + "LAST_O
                     f'return {code}; }}\n', encoding="utf-8")
                 modified = max(time.time(), self.app.stat().st_mtime if self.app.exists() else 0) + 3
                 os.utime(self.project / "src/main.cpp", (modified, modified))
+                # Make 3.81 compares whole seconds: an object rebuilt in the same second as the
+                # previous link would look no newer than the binary and skip the relink, so the
+                # old binary would run. Age the binary so the new object always relinks.
+                if self.app.exists():
+                    old = time.time() - 10
+                    os.utime(self.app, (old, old))
                 report = self.operate("run")
                 self.assertEqual(report["success"], code == 0, report)
                 self.assertEqual(report["exitCode"], code)

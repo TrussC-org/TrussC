@@ -146,6 +146,8 @@ an app you can run. The Hub itself is built once, the first time:
 
 **Linux:** Run `./tools/build_linux.sh` (dependencies are installed automatically)
 
+Build output lives in `tools/trusscli/bin/`: `TrussC Hub.app` and the `trusscli` symlink on macOS, `trusscli.exe` on Windows, and `trusscli` on Linux.
+
 The same program is the `trusscli` command for the terminal; `trusscli` with no arguments opens the Hub.
 
 ---

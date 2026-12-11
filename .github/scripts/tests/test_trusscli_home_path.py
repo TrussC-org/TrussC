@@ -25,7 +25,14 @@ int main(int argc, char** argv) {
     assert(homeShortened(home) == "~");
     assert(homeShortened("TrussC: " + home + "/a (b)\nlog " + home + "/c") == "TrussC: ~/a (b)\nlog ~/c");
     // Only whole path components.
-    assert(homeShortened(home + "x/hubTour") == home + "x/hubTour");
+    std::string sibling = home + "x/hubTour";
+    std::string expected = sibling;
+    // A scratch HOME may itself live under the account home.
+    if (const passwd* account = getpwuid(getuid()); account && account->pw_dir) {
+        const std::string accountHome = account->pw_dir;
+        if (expected.starts_with(accountHome + "/")) expected.replace(0, accountHome.size(), "~");
+    }
+    assert(homeShortened(sibling) == expected);
     assert(homeShortened("/elsewhere/project") == "/elsewhere/project");
     // Never in the middle of another path ("/private" + home), but the resolved home counts.
     assert(homeShortened("/private" + home + "/x") == "/private" + home + "/x");
@@ -34,7 +41,7 @@ int main(int argc, char** argv) {
 }
 ''', encoding="utf-8")
             binary = root / "test"
-            subprocess.run(["c++", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "tools/gui2/src"),
+            subprocess.run(["c++", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "tools/trusscli/src/hub"),
                             str(source), "-o", str(binary)], check=True)
             real = root / "real home"
             real.mkdir()

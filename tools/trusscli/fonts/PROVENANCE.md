@@ -1,6 +1,6 @@
 # Hub font provenance
 
-The Hub (`tools/`) embeds Latin subsets of two OFL fonts. Each subset was made from an upstream release archive with fonttools 4.60.2 `pyftsubset`. The license files are copied unchanged from the same archives.
+The Hub (`tools/trusscli/`) embeds Latin subsets of two OFL fonts. Each subset was made from an upstream release archive with fonttools 4.60.2 `pyftsubset`. The license files are copied unchanged from the same archives.
 
 ## Inter
 

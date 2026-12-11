@@ -12,7 +12,7 @@ or render into an `Fbo`, and display the result in a later `draw()`.
 From the repository root, generate the project and build on Linux:
 
 ```sh
-tools/bin/trusscli update -p examples/graphics/grabScreenExample --tc-root . --ide cmake
+tools/trusscli/bin/trusscli update -p examples/graphics/grabScreenExample --tc-root . --ide cmake
 cmake -S examples/graphics/grabScreenExample -B examples/graphics/grabScreenExample/build-linux -G "Unix Makefiles"
 cmake --build examples/graphics/grabScreenExample/build-linux --config Release -j 2
 examples/graphics/grabScreenExample/bin/grabScreenExample

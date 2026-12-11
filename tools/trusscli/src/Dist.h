@@ -3,7 +3,7 @@
 // =============================================================================
 // Dist - `trusscli pack`: package a built project to run on another machine
 // (#1272). Everything here is plain logic over files, without running the
-// build, so core/tests/trusscliDist can test it; tools/src/main.cpp (cmdDist)
+// build, so core/tests/trusscliDist can test it; tools/trusscli/src/main.cpp (cmdDist)
 // builds the project and drives it.
 //
 // Package layout (Windows / Linux):

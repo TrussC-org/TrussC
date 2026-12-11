@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare #821 scenes on two refs on the same machine (no git fetch).
 
-Requires a display/GPU and built tools/bin/trusscli in this checkout.
+Requires a display/GPU and built tools/trusscli/bin/trusscli in this checkout.
 Linux: run under Xvfb with LIBGL_ALWAYS_SOFTWARE=1 and Mesa's EGL vendor.
 Use TC_BUILD_WRAPPER to put a local build guard in front of each CMake call.
 Worktrees are temporary; PNGs and samples.json remain under --output.
@@ -80,10 +80,10 @@ def compare_refs(base_ref, head_ref, output):
     base, head = commit(base_ref), commit(head_ref)
     merge_base = run(['git', 'merge-base', base, head], capture=True)
     print(f'Record merge-base {merge_base}; compare head {head}', flush=True)
-    trusscli = ROOT / 'tools/bin' / ('trusscli.exe' if sys.platform == 'win32' else 'trusscli')
+    trusscli = ROOT / 'tools/trusscli/bin' / ('trusscli.exe' if sys.platform == 'win32' else 'trusscli')
     searched = [trusscli]
     if not trusscli.is_file() and sys.platform == 'darwin':
-        trusscli = ROOT / 'tools/bin/TrussC Hub.app/Contents/MacOS/TrussC Hub'
+        trusscli = ROOT / 'tools/trusscli/bin/TrussC Hub.app/Contents/MacOS/TrussC Hub'
         searched.append(trusscli)
     if not trusscli.is_file():
         raise RuntimeError('Build trusscli first; searched: ' + ', '.join(map(str, searched)))
