@@ -1556,9 +1556,12 @@ static string batchWithExits(const string& source, const vector<int>& codes, boo
     istringstream in(source);
     string line, text;
     size_t call = 0;
+    bool cut = false;
     while (getline(in, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
-        if (native && line.find("REM Create symlink to binary") == 0) break;
+        // Stop before the install steps (tools\bin cleanup, PATH prompt). If the
+        // marker moves, fail here: the PATH prompt would wait on stdin forever.
+        if (native && line.find("REM An old-layout upgrade restores") == 0) { cut = true; break; }
         if (native && (line.find("vswhere.exe") != string::npos ||
                        line.find("if defined VS_PATH call") == 0 ||
                        line.find("pause") != string::npos)) continue;
@@ -1571,7 +1574,7 @@ static string batchWithExits(const string& source, const vector<int>& codes, boo
         }
         text += line + "\r\n";
     }
-    if (call != codes.size()) return {};
+    if (call != codes.size() || (native && !cut)) return {};
     if (native) text += "echo BUILD_SCRIPT_SUCCESS\r\nexit /b 0\r\n";
     return text;
 }
