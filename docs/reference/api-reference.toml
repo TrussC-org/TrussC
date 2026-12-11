@@ -13778,7 +13778,7 @@ details.en = '''
 - Pixel access and `save()` use the CPU `Pixels`; drawing uses the GPU `Texture`. Changes to the texture do not update the CPU pixels.
 - Loading uploads pixels into an Immutable texture. `allocate()` creates a Dynamic texture without uploading the zero-filled CPU pixels.
 - `setColor()` marks the image as dirty. After editing through `getPixels()` or `getPixelsData()`, call `setDirty()` yourself, then call `update()` to upload changes to a Dynamic texture. Drawing and `getTexture()` do not upload changes automatically.
-- `crop()`, `resize()`, `halve()` and the mirror methods rebuild the texture while preserving its usage and mipmap setting. Immutable textures receive the changed pixels immediately; Dynamic textures require `update()`.
+- `crop()`, `resize()`, `halve()` and the mirror methods rebuild the texture while preserving its usage and mipmap setting. Both Immutable and Dynamic textures receive the changed pixels immediately. Calling `update()` afterwards has no effect unless the pixels are edited again.
 - Direct edits through the returned pixel reference or pointer do not cancel a pending asynchronous load; its result can replace those edits. See `Image::loadAsync` for cancellation and delivery rules.
 - Images cannot be copied. Moving transfers committed pixels and texture resources; see `Image::loadAsync` for the effect on pending requests and listeners.
 - See `Texture` for GPU resource rules and upload costs, and `TextureFormat` for pixel and texture formats.
@@ -13789,7 +13789,7 @@ details.ja = '''
 - ピクセルの参照と `save()` は CPU の `Pixels` を使い、描画は GPU の `Texture` を使います。テクスチャを変更しても CPU ピクセルは更新されません。
 - 読み込みではピクセルを Immutable テクスチャに転送します。`allocate()` は Dynamic テクスチャを作成しますが、ゼロで初期化した CPU ピクセルは転送しません。
 - `setColor()` は画像を更新が必要な状態にします。`getPixels()` または `getPixelsData()` で編集した場合は、自分で `setDirty()` を呼び、その後 `update()` で Dynamic テクスチャに変更を転送してください。描画と `getTexture()` は変更を自動転送しません。
-- `crop()`、`resize()`、`halve()`、各反転メソッドは、使用方法とミップマップ設定を保持してテクスチャを作り直します。Immutable テクスチャには変更したピクセルを直ちに転送し、Dynamic テクスチャには `update()` が必要です。
+- `crop()`、`resize()`、`halve()`、各反転メソッドは、使用方法とミップマップ設定を保持してテクスチャを作り直します。Immutable と Dynamic のどちらも変更したピクセルを直ちに転送します。その後の `update()` は、ピクセルを再編集しない限り何もしません。
 - 取得したピクセル参照やポインタでの直接編集は、進行中の非同期読み込みを取り消しません。その結果が編集内容を置き換えることがあります。取消しと通知の規則は `Image::loadAsync` を参照してください。
 - Image はコピーできません。移動すると確定済みのピクセルとテクスチャリソースを引き継ぎます。進行中の要求とリスナーへの影響は `Image::loadAsync` を参照してください。
 - GPU リソースの扱いと転送コストは `Texture`、ピクセルとテクスチャの形式は `TextureFormat` を参照してください。
@@ -13800,7 +13800,7 @@ details.ko = '''
 - 픽셀 접근과 `save()`는 CPU의 `Pixels`를 사용하고, 그리기는 GPU의 `Texture`를 사용합니다. 텍스처를 변경해도 CPU 픽셀은 갱신되지 않습니다.
 - 로드하면 픽셀을 Immutable 텍스처에 업로드합니다. `allocate()`는 Dynamic 텍스처를 생성하지만, 0으로 초기화한 CPU 픽셀은 업로드하지 않습니다.
 - `setColor()`는 이미지를 갱신이 필요한 상태로 표시합니다. `getPixels()` 또는 `getPixelsData()`로 편집한 경우 직접 `setDirty()`를 호출한 뒤 `update()`를 호출하여 Dynamic 텍스처에 변경 사항을 업로드합니다. 그리기와 `getTexture()`는 변경 사항을 자동으로 업로드하지 않습니다.
-- `crop()`, `resize()`, `halve()`와 미러 메서드는 사용 방식과 밉맵 설정을 유지하면서 텍스처를 다시 생성합니다. Immutable 텍스처에는 변경된 픽셀을 즉시 업로드하며, Dynamic 텍스처에는 `update()`가 필요합니다.
+- `crop()`, `resize()`, `halve()`와 미러 메서드는 사용 방식과 밉맵 설정을 유지하면서 텍스처를 다시 생성합니다. Immutable과 Dynamic 텍스처 모두 변경된 픽셀을 즉시 업로드합니다. 이후 픽셀을 다시 편집하지 않으면 `update()`는 아무 작업도 하지 않습니다.
 - 반환된 픽셀 참조나 포인터를 통한 직접 편집은 진행 중인 비동기 로드를 취소하지 않습니다. 로드 결과가 편집 내용을 대체할 수 있습니다. 취소와 알림 규칙은 `Image::loadAsync`를 참조합니다.
 - Image는 복사할 수 없습니다. 이동하면 확정된 픽셀과 텍스처 리소스를 이전합니다. 진행 중인 요청과 리스너에 미치는 영향은 `Image::loadAsync`를 참조합니다.
 - GPU 리소스 규칙과 업로드 비용은 `Texture`, 픽셀과 텍스처 형식은 `TextureFormat`을 참조합니다.
@@ -13884,17 +13884,24 @@ description.ko = "이미지를 직사각형 영역으로 잘라 대체한다."
 details.en = '''
 - `crop(x, y, w, h)` copies a region starting at the top-left-based pixel coordinate `(x, y)` into a new `w × h` buffer. Samples outside the source repeat the nearest edge pixel.
 - An unallocated image or nonpositive `w` or `h` leaves the pixels unchanged. Pending asynchronous loading is canceled even for invalid or unchanged requests.
-- Preserves the pixel format and channel count, then rebuilds the texture. See `Image` for when `update()` is required and `Texture` for GPU resource rules.
+- Preserves the pixel format and channel count, then rebuilds the texture. Both Immutable and Dynamic textures receive the pixels immediately; no `update()` call is needed. See `Texture` for GPU resource rules.
 '''
 details.ja = '''
 - `crop(x, y, w, h)` は、左上原点のピクセル座標 `(x, y)` からの領域を、新しい `w × h` バッファにコピーします。元画像の範囲外には、最も近い端のピクセルを繰り返します。
 - 画像が未確保の場合や `w` または `h` が正でない場合、ピクセルは変更しません。無効な要求や変更のない要求でも、進行中の非同期読み込みを取り消します。
-- ピクセル形式とチャンネル数を保持し、テクスチャを作り直します。`update()` が必要な条件は `Image`、GPU リソースの扱いは `Texture` を参照してください。
+- ピクセル形式とチャンネル数を保持し、テクスチャを作り直します。Immutable と Dynamic のどちらもピクセルを直ちに転送するため、`update()` は不要です。GPU リソースの扱いは `Texture` を参照してください。
 '''
 details.ko = '''
 - `crop(x, y, w, h)`는 왼쪽 위가 원점인 픽셀 좌표 `(x, y)`에서 시작하는 영역을 새 `w × h` 버퍼에 복사합니다. 원본 범위 밖에서는 가장 가까운 가장자리 픽셀을 반복합니다.
 - 이미지가 할당되지 않았거나 `w` 또는 `h`가 양수가 아니면 픽셀을 변경하지 않습니다. 유효하지 않거나 변경이 없는 요청도 진행 중인 비동기 로드를 취소합니다.
-- 픽셀 형식과 채널 수를 유지하고 텍스처를 다시 생성합니다. `update()`가 필요한 조건은 `Image`, GPU 리소스 규칙은 `Texture`를 참조합니다.
+- 픽셀 형식과 채널 수를 유지하고 텍스처를 다시 생성합니다. Immutable과 Dynamic 모두 픽셀을 즉시 업로드하므로 `update()`가 필요하지 않습니다. GPU 리소스 규칙은 `Texture`를 참조합니다.
+'''
+snippet = '''
+// tcApp.h: Image image;
+void tcApp::setup() {
+    image.allocate(16, 16, 4);
+    image.crop(0, 0, 8, 8);
+}
 '''
 
 ["Image::getChannels"]
@@ -14053,21 +14060,31 @@ description.ja = "2×2 の平均で画像を縮小する。"
 description.ko = "2×2 평균으로 이미지를 축소한다."
 details.en = '''
 - Replaces the pixels with 2×2 box averages at `max(width / 2, 1) × max(height / 2, 1)`, using integer division. An unmatched final row or column of an odd dimension is omitted; a dimension of one repeats its only sample.
-- U8 RGB channels in three- or four-channel buffers use a gamma 2.2 conversion for averaging in linear light. Alpha, one- and two-channel buffers and F32 values are averaged directly.
+- Four-channel U8 and F32 buffers average premultiplied linear RGB and alpha, then divide RGB by alpha and encode U8 RGB. Alpha is clamped to [0, 1]; zero alpha gives zero RGB. U8 premultiplied RGB is clamped to [0, alpha]; F32 RGB preserves HDR and negative values without clamping. Opaque buffers keep the previous arithmetic.
+- U8 RGB channels in three- or four-channel buffers use a gamma 2.2 conversion for averaging in linear light. Alpha and one- and two-channel buffers stay linear; F32 RGB needs no gamma conversion.
 - An unallocated image is unchanged. Pending asynchronous loading is canceled before this check, including for unchanged requests.
-- Preserves the pixel format and channel count, then rebuilds the texture. See `Image` for when `update()` is required and `Texture` for GPU resource rules.
+- Preserves the pixel format and channel count, then rebuilds the texture. Both Immutable and Dynamic textures receive the pixels immediately; no `update()` call is needed. See `Texture` for GPU resource rules.
 '''
 details.ja = '''
 - ピクセルを 2×2 のボックス平均に置き換え、整数除算による `max(width / 2, 1) × max(height / 2, 1)` に縮小します。奇数寸法の末尾に余る行や列は使わず、寸法が 1 の場合は唯一のサンプルを繰り返します。
-- 3 または 4 チャンネルの U8 バッファの RGB は、ガンマ 2.2 で変換して線形光で平均します。アルファ、1・2 チャンネルのバッファ、F32 値は直接平均します。
+- 4 チャンネルの U8 と F32 は、アルファを掛けた線形 RGB とアルファを平均し、RGB をアルファで割って U8 RGB を符号化します。アルファを [0, 1] に制限し、アルファが 0 なら RGB も 0 にします。U8 の乗算済み RGB は [0, alpha] に制限します。F32 の RGB は制限せず、HDR と負の値を保持します。不透明なバッファは従来の計算を保持します。
+- 3 または 4 チャンネルの U8 バッファの RGB は、ガンマ 2.2 で変換して線形光で平均します。アルファと 1・2 チャンネルは線形のまま扱い、F32 RGB にはガンマ変換を行いません。
 - 未確保の画像は変更しません。この確認より前に、変更のない要求でも進行中の非同期読み込みを取り消します。
-- ピクセル形式とチャンネル数を保持し、テクスチャを作り直します。`update()` が必要な条件は `Image`、GPU リソースの扱いは `Texture` を参照してください。
+- ピクセル形式とチャンネル数を保持し、テクスチャを作り直します。Immutable と Dynamic のどちらもピクセルを直ちに転送するため、`update()` は不要です。GPU リソースの扱いは `Texture` を参照してください。
 '''
 details.ko = '''
 - 픽셀을 2×2 박스 평균으로 대체하고 정수 나눗셈에 따른 `max(width / 2, 1) × max(height / 2, 1)` 크기로 축소합니다. 홀수 크기에서 남는 마지막 행이나 열은 사용하지 않으며, 크기가 1이면 유일한 샘플을 반복합니다.
-- 3채널 또는 4채널 U8 버퍼의 RGB는 감마 2.2로 변환하여 선형 광량에서 평균합니다. 알파, 1채널과 2채널 버퍼, F32 값은 직접 평균합니다.
+- 4채널 U8과 F32는 알파를 곱한 선형 RGB와 알파를 평균한 뒤 RGB를 알파로 나누고 U8 RGB를 인코딩합니다. 알파는 [0, 1]로 제한하며 알파가 0이면 RGB도 0입니다. U8은 알파를 곱한 RGB를 [0, alpha]로 제한하고, F32 RGB는 제한 없이 HDR과 음수 값을 유지합니다. 불투명 버퍼는 기존 계산을 유지합니다.
+- 3채널 또는 4채널 U8 버퍼의 RGB는 감마 2.2로 변환하여 선형 광량에서 평균합니다. 알파와 1채널 및 2채널 데이터는 선형으로 유지하며 F32 RGB에는 감마 변환을 적용하지 않습니다.
 - 할당되지 않은 이미지는 변경하지 않습니다. 이 확인 전에 변경이 없는 요청도 진행 중인 비동기 로드를 취소합니다.
-- 픽셀 형식과 채널 수를 유지하고 텍스처를 다시 생성합니다. `update()`가 필요한 조건은 `Image`, GPU 리소스 규칙은 `Texture`를 참조합니다.
+- 픽셀 형식과 채널 수를 유지하고 텍스처를 다시 생성합니다. Immutable과 Dynamic 모두 픽셀을 즉시 업로드하므로 `update()`가 필요하지 않습니다. GPU 리소스 규칙은 `Texture`를 참조합니다.
+'''
+snippet = '''
+// tcApp.h: Image image;
+void tcApp::setup() {
+    image.allocate(16, 16, 4);
+    image.halve();
+}
 '''
 
 ["Image::isAllocated"]
@@ -14183,17 +14200,24 @@ description.ko = "이미지를 좌우 또는 상하로 뒤집는다."
 details.en = '''
 - `mirror(horizontal, vertical)` flips left to right when `horizontal` is true and top to bottom when `vertical` is true. Both true produce a half-turn; dimensions, channels and pixel format are unchanged.
 - An unallocated image or two false arguments leaves the pixels unchanged. Pending asynchronous loading is canceled even for unchanged requests.
-- Rebuilds the texture after a flip. See `Image` for when `update()` is required and `Texture` for GPU resource rules.
+- Rebuilds the texture after a flip. Both Immutable and Dynamic textures receive the pixels immediately; no `update()` call is needed. See `Texture` for GPU resource rules.
 '''
 details.ja = '''
 - `mirror(horizontal, vertical)` は、`horizontal` が true なら左右、`vertical` が true なら上下を反転します。両方が true なら半回転になり、寸法、チャンネル数、ピクセル形式は変わりません。
 - 未確保の画像や両方の引数が false の場合、ピクセルは変更しません。変更のない要求でも、進行中の非同期読み込みを取り消します。
-- 反転後にテクスチャを作り直します。`update()` が必要な条件は `Image`、GPU リソースの扱いは `Texture` を参照してください。
+- 反転後にテクスチャを作り直します。Immutable と Dynamic のどちらもピクセルを直ちに転送するため、`update()` は不要です。GPU リソースの扱いは `Texture` を参照してください。
 '''
 details.ko = '''
 - `mirror(horizontal, vertical)`는 `horizontal`이 true이면 좌우를, `vertical`이 true이면 상하를 뒤집습니다. 둘 다 true이면 반 바퀴 회전하며 크기, 채널 수와 픽셀 형식은 유지합니다.
 - 할당되지 않은 이미지이거나 두 인수가 모두 false이면 픽셀을 변경하지 않습니다. 변경이 없는 요청도 진행 중인 비동기 로드를 취소합니다.
-- 뒤집은 후 텍스처를 다시 생성합니다. `update()`가 필요한 조건은 `Image`, GPU 리소스 규칙은 `Texture`를 참조합니다.
+- 뒤집은 후 텍스처를 다시 생성합니다. Immutable과 Dynamic 모두 픽셀을 즉시 업로드하므로 `update()`가 필요하지 않습니다. GPU 리소스 규칙은 `Texture`를 참조합니다.
+'''
+snippet = '''
+// tcApp.h: Image image;
+void tcApp::setup() {
+    image.allocate(16, 16, 4);
+    image.mirror(true, false);
+}
 '''
 
 ["Image::mirrorH"]
@@ -14236,24 +14260,34 @@ description.ja = "画像を新しい寸法に再サンプリングする。"
 description.ko = "이미지를 새 크기로 재샘플링한다."
 details.en = '''
 - `resize(newW, newH)` sets the target dimensions in pixels. Each axis uses BoxArea filtering when shrinking and Catmull-Rom bicubic filtering when enlarging, with a horizontal pass followed by a vertical pass.
-- U8 RGB channels in three- or four-channel buffers use gamma 2.2 conversion to process in linear light. Alpha, one- and two-channel buffers and F32 values are processed directly.
+- Four-channel U8 and F32 buffers average premultiplied linear RGB and alpha, then divide RGB by alpha and encode U8 RGB. Alpha is clamped to [0, 1]; zero alpha gives zero RGB. U8 premultiplied RGB is clamped to [0, alpha]; F32 RGB preserves HDR and negative values without clamping. Opaque buffers keep the previous arithmetic.
+- U8 RGB channels in three- or four-channel buffers use gamma 2.2 conversion to process in linear light. Alpha and one- and two-channel buffers stay linear; F32 RGB needs no gamma conversion.
 - An unallocated image or nonpositive target dimension leaves pixels unchanged. The same dimensions also leave pixels unchanged, but still rebuild the texture. Pending asynchronous loading is canceled for all requests, including invalid or unchanged ones.
-- Preserves the channel count and pixel format. See `Image` for texture synchronization and `Texture` for GPU resource rules.
+- Preserves the channel count and pixel format and uploads immediately for both Immutable and Dynamic images. No `update()` call is needed. See `Texture` for GPU resource rules.
 - This is CPU resampling. For resizing with the GPU sampler, draw the source into an `Fbo` at the target size, using mipmaps when needed.
 '''
 details.ja = '''
 - `resize(newW, newH)` は、目標の寸法をピクセル単位で指定します。各軸で縮小には BoxArea、拡大には Catmull-Rom バイキュービックを使い、横方向、縦方向の順に処理します。
-- 3 または 4 チャンネルの U8 バッファの RGB は、ガンマ 2.2 で変換して線形光で処理します。アルファ、1・2 チャンネルのバッファ、F32 値は直接処理します。
+- 4 チャンネルの U8 と F32 は、アルファを掛けた線形 RGB とアルファを平均し、RGB をアルファで割って U8 RGB を符号化します。アルファを [0, 1] に制限し、アルファが 0 なら RGB も 0 にします。U8 の乗算済み RGB は [0, alpha] に制限します。F32 の RGB は制限せず、HDR と負の値を保持します。不透明なバッファは従来の計算を保持します。
+- 3 または 4 チャンネルの U8 バッファの RGB は、ガンマ 2.2 で変換して線形光で処理します。アルファと 1・2 チャンネルは線形のまま扱い、F32 RGB にはガンマ変換を行いません。
 - 未確保の画像や正でない目標寸法ではピクセルを変更しません。同じ寸法でもピクセルは変更しませんが、テクスチャは作り直します。無効な要求や変更のない要求を含むすべての要求で、進行中の非同期読み込みを取り消します。
-- チャンネル数とピクセル形式を保持します。テクスチャの同期は `Image`、GPU リソースの扱いは `Texture` を参照してください。
+- チャンネル数とピクセル形式を保持し、Immutable と Dynamic のどちらも直ちに転送します。`update()` は不要です。GPU リソースの扱いは `Texture` を参照してください。
 - CPU で再サンプリングします。GPU のサンプラーでリサイズする場合は、必要に応じてミップマップを使い、目標寸法の `Fbo` に元画像を描画してください。
 '''
 details.ko = '''
 - `resize(newW, newH)`는 목표 크기를 픽셀 단위로 지정합니다. 각 축에서 축소에는 BoxArea, 확대에는 Catmull-Rom 바이큐빅 필터를 사용하며 가로 처리 후 세로 처리를 수행합니다.
-- 3채널 또는 4채널 U8 버퍼의 RGB는 감마 2.2로 변환하여 선형 광량에서 처리합니다. 알파, 1채널과 2채널 버퍼, F32 값은 직접 처리합니다.
+- 4채널 U8과 F32는 알파를 곱한 선형 RGB와 알파를 평균한 뒤 RGB를 알파로 나누고 U8 RGB를 인코딩합니다. 알파는 [0, 1]로 제한하며 알파가 0이면 RGB도 0입니다. U8은 알파를 곱한 RGB를 [0, alpha]로 제한하고, F32 RGB는 제한 없이 HDR과 음수 값을 유지합니다. 불투명 버퍼는 기존 계산을 유지합니다.
+- 3채널 또는 4채널 U8 버퍼의 RGB는 감마 2.2로 변환하여 선형 광량에서 처리합니다. 알파와 1채널 및 2채널 데이터는 선형으로 유지하며 F32 RGB에는 감마 변환을 적용하지 않습니다.
 - 할당되지 않은 이미지이거나 목표 크기가 양수가 아니면 픽셀을 변경하지 않습니다. 같은 크기에서도 픽셀은 변경하지 않지만 텍스처는 다시 생성합니다. 유효하지 않거나 변경이 없는 요청을 포함한 모든 요청은 진행 중인 비동기 로드를 취소합니다.
-- 채널 수와 픽셀 형식을 유지합니다. 텍스처 동기화는 `Image`, GPU 리소스 규칙은 `Texture`를 참조합니다.
+- 채널 수와 픽셀 형식을 유지하고 Immutable과 Dynamic 모두 즉시 업로드합니다. `update()`는 필요하지 않습니다. GPU 리소스 규칙은 `Texture`를 참조합니다.
 - CPU에서 재샘플링합니다. GPU 샘플러로 크기를 조절하려면 필요에 따라 밉맵을 사용하여 목표 크기의 `Fbo`에 원본을 그립니다.
+'''
+snippet = '''
+// tcApp.h: Image image;
+void tcApp::setup() {
+    image.allocate(16, 16, 4);
+    image.resize(192, 192);
+}
 '''
 
 ["Image::save"]
@@ -14344,6 +14378,7 @@ description.en = "Uploads pending CPU pixel changes to the texture."
 description.ja = "保留中の CPU ピクセルの変更をテクスチャに転送する。"
 description.ko = "대기 중인 CPU 픽셀 변경 사항을 텍스처에 업로드한다."
 details.en = '''
+- After `resize()`, `halve()`, `crop()` or a mirror operation, the texture is already synchronized and `update()` does nothing until further pixel edits.
 - Attempts an upload only when the image is dirty and its texture is allocated. Use `setColor()`, or call `setDirty()` after direct pixel edits; see `Image` for CPU and GPU synchronization.
 - Images created with `allocate()` use Dynamic textures. Loaded images use Immutable textures, whose uploads are ignored. A width, height or channel mismatch also prevents uploading.
 - Clears the dirty flag after the upload attempt, even if the texture rejects it. With no allocated texture, it leaves the dirty flag unchanged.
@@ -14352,6 +14387,7 @@ details.en = '''
 - See `Texture` for GPU resource rules and upload costs.
 '''
 details.ja = '''
+- `resize()`、`halve()`、`crop()`、反転操作の直後はテクスチャが同期済みで、再びピクセルを編集するまで `update()` は何もしません。
 - 画像が更新を必要とし、テクスチャが確保済みの場合だけ転送を試みます。`setColor()` を使うか、直接編集後に `setDirty()` を呼んでください。CPU と GPU の同期は `Image` を参照してください。
 - `allocate()` した画像は Dynamic テクスチャを使います。読み込んだ画像は Immutable テクスチャを使い、転送は無視されます。幅、高さ、チャンネル数が一致しない場合も転送しません。
 - テクスチャ側が転送を受け付けなかった場合も、転送を試みた後は更新が必要な状態を解除します。テクスチャが未確保の場合は、その状態を保持します。
@@ -14360,6 +14396,7 @@ details.ja = '''
 - GPU リソースの扱いと転送コストは `Texture` を参照してください。
 '''
 details.ko = '''
+- `resize()`, `halve()`, `crop()` 또는 미러 작업 직후에는 텍스처가 동기화되어 있으므로 픽셀을 다시 편집하기 전까지 `update()`는 아무 작업도 하지 않습니다.
 - 이미지가 갱신이 필요한 상태이고 텍스처가 할당되어 있을 때만 업로드를 시도합니다. `setColor()`를 사용하거나 직접 편집한 뒤 `setDirty()`를 호출합니다. CPU와 GPU의 동기화는 `Image`를 참조합니다.
 - `allocate()`로 만든 이미지는 Dynamic 텍스처를 사용합니다. 로드한 이미지는 Immutable 텍스처를 사용하며 업로드를 무시합니다. 너비, 높이 또는 채널 수가 일치하지 않아도 업로드하지 않습니다.
 - 텍스처가 업로드를 거부해도 업로드 시도 후에는 갱신 필요 상태를 해제합니다. 텍스처가 할당되지 않았으면 해당 상태를 유지합니다.
@@ -25639,20 +25676,23 @@ description.ja = "ピクセルを平均してバッファを半分の寸法に�
 description.ko = "픽셀을 평균하여 버퍼를 절반 크기로 축소한다."
 details.en = '''
 - Replaces the buffer with dimensions `max(getWidth() / 2, 1)` × `max(getHeight() / 2, 1)`, using integer division and preserving format and channel count.
+- Four-channel U8 and F32 buffers average premultiplied linear RGB and alpha, then divide RGB by alpha and encode U8 RGB. Alpha is clamped to [0, 1]; zero alpha gives zero RGB. U8 premultiplied RGB is clamped to [0, alpha]; F32 RGB preserves HDR and negative values without clamping. Opaque buffers keep the previous arithmetic.
 - Averages each 2 × 2 source block; an odd final row or column is omitted when its dimension exceeds one, and a dimension of one repeats the same sample.
-- U8 RGB channels in three- or four-channel buffers are averaged in linear light using a gamma 2.2 conversion, then converted back and rounded. Alpha, one- and two-channel data, and F32 values are averaged directly.
+- U8 RGB channels in three- or four-channel buffers are averaged in linear light using a gamma 2.2 conversion, then converted back and rounded. Alpha and one- and two-channel data stay linear; F32 RGB needs no gamma conversion.
 - Does nothing if unallocated; use a source with positive dimensions. The operation allocates replacement storage and invalidates previous data pointers.
 '''
 details.ja = '''
 - 整数除算による `max(getWidth() / 2, 1)` × `max(getHeight() / 2, 1)` の寸法でバッファを置き換え、形式とチャンネル数を保持します。
+- 4 チャンネルの U8 と F32 は、アルファを掛けた線形 RGB とアルファを平均し、RGB をアルファで割って U8 RGB を符号化します。アルファを [0, 1] に制限し、アルファが 0 なら RGB も 0 にします。U8 の乗算済み RGB は [0, alpha] に制限します。F32 の RGB は制限せず、HDR と負の値を保持します。不透明なバッファは従来の計算を保持します。
 - コピー元の 2 × 2 ピクセルを平均します。寸法が 1 より大きい奇数の場合、末尾の行または列は使いません。寸法が 1 の方向では同じサンプルを繰り返します。
-- U8 の 3・4 チャンネルバッファの RGB は、ガンマ 2.2 の変換で線形光にして平均し、元に戻して丸めます。アルファ、1・2 チャンネルのデータ、F32 の値は直接平均します。
+- U8 の 3・4 チャンネルバッファの RGB は、ガンマ 2.2 の変換で線形光にして平均し、元に戻して丸めます。アルファと 1・2 チャンネルは線形のまま扱い、F32 RGB にはガンマ変換を行いません。
 - 未確保なら何もしません。コピー元には正の寸法を使ってください。置き換え用の保存領域を確保するため、以前のデータポインタは無効になります。
 '''
 details.ko = '''
 - 정수 나눗셈을 사용한 `max(getWidth() / 2, 1)` × `max(getHeight() / 2, 1)` 크기로 버퍼를 교체하며 형식과 채널 수를 유지합니다.
+- 4채널 U8과 F32는 알파를 곱한 선형 RGB와 알파를 평균한 뒤 RGB를 알파로 나누고 U8 RGB를 인코딩합니다. 알파는 [0, 1]로 제한하며 알파가 0이면 RGB도 0입니다. U8은 알파를 곱한 RGB를 [0, alpha]로 제한하고, F32 RGB는 제한 없이 HDR과 음수 값을 유지합니다. 불투명 버퍼는 기존 계산을 유지합니다.
 - 원본의 2 × 2 픽셀 블록을 평균합니다. 크기가 1보다 큰 홀수이면 마지막 행 또는 열을 사용하지 않으며, 크기가 1인 방향에서는 같은 샘플을 반복합니다.
-- U8의 3채널 및 4채널 버퍼에서 RGB는 감마 2.2 변환으로 선형광으로 바꾸어 평균한 뒤 다시 변환하고 반올림합니다. 알파, 1채널과 2채널 데이터, F32 값은 직접 평균합니다.
+- U8의 3채널 및 4채널 버퍼에서 RGB는 감마 2.2 변환으로 선형광으로 바꾸어 평균한 뒤 다시 변환하고 반올림합니다. 알파와 1채널 및 2채널 데이터는 선형으로 유지하며 F32 RGB에는 감마 변환을 적용하지 않습니다.
 - 할당되지 않았으면 아무 작업도 하지 않습니다. 원본에는 양수 크기를 사용해야 합니다. 교체할 저장 공간을 할당하므로 이전 데이터 포인터는 무효가 됩니다.
 '''
 
@@ -25888,21 +25928,24 @@ description.ja = "ピクセルバッファを新しい寸法に再サンプリ�
 description.ko = "픽셀 버퍼를 새 크기로 리샘플링한다."
 details.en = '''
 - `resize(newW, newH)` replaces the buffer at the requested pixel dimensions while preserving format and channel count; each axis independently uses area-weighted box averaging for reduction or Catmull-Rom bicubic interpolation for enlargement.
-- U8 RGB channels in three- or four-channel buffers use gamma 2.2 conversion for filtering in linear light, followed by conversion back and rounding. Alpha, one- and two-channel data, and F32 values are filtered directly.
+- Four-channel U8 and F32 buffers average premultiplied linear RGB and alpha, then divide RGB by alpha and encode U8 RGB. Alpha is clamped to [0, 1]; zero alpha gives zero RGB. U8 premultiplied RGB is clamped to [0, alpha]; F32 RGB preserves HDR and negative values without clamping. Opaque buffers keep the previous arithmetic.
+- U8 RGB channels in three- or four-channel buffers use gamma 2.2 conversion for filtering in linear light, followed by conversion back and rounding. Alpha and one- and two-channel data stay linear; F32 RGB needs no gamma conversion.
 - Does nothing if unallocated, either target dimension is nonpositive, or both target dimensions already match; use a source with positive dimensions.
 - The intermediate buffer stores linear floats, without U8 rounding between passes; U8 input retains its range clipping; only the final U8 result is encoded and rounded.
 - Runs two CPU passes with intermediate and replacement buffers; successful resizing invalidates previous data pointers.
 '''
 details.ja = '''
 - `resize(newW, newH)` は形式とチャンネル数を保持し、指定したピクセル寸法でバッファを置き換えます。各軸は独立に、縮小時は面積に応じた重み付きボックス平均、拡大時は Catmull-Rom バイキュービック補間を使います。
-- U8 の 3・4 チャンネルバッファの RGB は、ガンマ 2.2 の変換で線形光にして処理し、元に戻して丸めます。アルファ、1・2 チャンネルのデータ、F32 の値は直接処理します。
+- 4 チャンネルの U8 と F32 は、アルファを掛けた線形 RGB とアルファを平均し、RGB をアルファで割って U8 RGB を符号化します。アルファを [0, 1] に制限し、アルファが 0 なら RGB も 0 にします。U8 の乗算済み RGB は [0, alpha] に制限します。F32 の RGB は制限せず、HDR と負の値を保持します。不透明なバッファは従来の計算を保持します。
+- U8 の 3・4 チャンネルバッファの RGB は、ガンマ 2.2 の変換で線形光にして処理し、元に戻して丸めます。アルファと 1・2 チャンネルは線形のまま扱い、F32 RGB にはガンマ変換を行いません。
 - 未確保、いずれかの指定寸法が正でない場合、または両方の指定寸法が現在と同じ場合は何もしません。コピー元には正の寸法を使ってください。
 - 中間バッファは線形の float 値を保持し、途中で U8 への丸めを行いません。U8 入力の値域クリップは維持します。最後の U8 出力だけを変換して丸めます。
 - 中間バッファと置き換え用バッファを使い、CPU で 2 回処理します。寸法の変更に成功すると、以前のデータポインタは無効になります。
 '''
 details.ko = '''
 - `resize(newW, newH)`는 형식과 채널 수를 유지하며 요청한 픽셀 크기로 버퍼를 교체합니다. 각 축은 독립적으로 축소 시 면적 가중 박스 평균을, 확대 시 Catmull-Rom 바이큐빅 보간을 사용합니다.
-- U8의 3채널 및 4채널 버퍼에서 RGB는 감마 2.2 변환으로 선형광에서 필터링한 뒤 다시 변환하고 반올림합니다. 알파, 1채널과 2채널 데이터, F32 값은 직접 필터링합니다.
+- 4채널 U8과 F32는 알파를 곱한 선형 RGB와 알파를 평균한 뒤 RGB를 알파로 나누고 U8 RGB를 인코딩합니다. 알파는 [0, 1]로 제한하며 알파가 0이면 RGB도 0입니다. U8은 알파를 곱한 RGB를 [0, alpha]로 제한하고, F32 RGB는 제한 없이 HDR과 음수 값을 유지합니다. 불투명 버퍼는 기존 계산을 유지합니다.
+- U8의 3채널 및 4채널 버퍼에서 RGB는 감마 2.2 변환으로 선형광에서 필터링한 뒤 다시 변환하고 반올림합니다. 알파와 1채널 및 2채널 데이터는 선형으로 유지하며 F32 RGB에는 감마 변환을 적용하지 않습니다.
 - 할당되지 않았거나 대상 크기 중 하나가 양수가 아니거나 두 대상 크기가 현재와 같으면 아무 작업도 하지 않습니다. 원본에는 양수 크기를 사용해야 합니다.
 - 중간 버퍼는 선형 float 값을 유지하며 두 패스 사이에서 U8 반올림을 하지 않습니다. U8 입력의 값 범위 클리핑은 유지합니다. 최종 U8 결과만 변환하고 반올림합니다.
 - 중간 버퍼와 교체할 버퍼를 사용하여 CPU에서 두 번 처리합니다. 크기 변경에 성공하면 이전 데이터 포인터는 무효가 됩니다.
