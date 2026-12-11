@@ -4064,6 +4064,14 @@ void machDeadThreadResume() {
         "live suspended thread never qualifies as gone");
     finish.store(true);
     worker.join();
+    // join returns once the pthread is done; the Mach thread can still be in teardown for a
+    // moment (thread_info succeeds, thread_resume says KERN_FAILURE). Wait until it is gone.
+    for (int i = 0; i < 2000; ++i) {
+        thread_basic_info_data_t probe{};
+        mach_msg_type_number_t probeCount = THREAD_BASIC_INFO_COUNT;
+        if (thread_info(port, THREAD_BASIC_INFO, reinterpret_cast<thread_info_t>(&probe), &probeCount) != KERN_SUCCESS) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
     const auto resume = thread_resume(port);
     thread_basic_info_data_t info{};
     mach_msg_type_number_t count = THREAD_BASIC_INFO_COUNT;
