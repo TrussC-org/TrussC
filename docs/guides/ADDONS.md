@@ -429,7 +429,7 @@ using namespace tcx;        // then qualify by addon:  osc::Receiver
 using namespace tcx::osc;   // then bare:              Receiver
 ```
 
-**Note:** TrussC core uses `tc::`; addons use `tcx::<addonname>`. Addons still shipping in flat `tcx::` or legacy `trussc::` keep temporary silent compat aliases until v1.0.0 — see `tcxOsc` / `addons/tcxTemplate` for the migration pattern.
+**Note:** TrussC core uses `tc::`; addons use `tcx::<addonname>`. Addons still shipping in flat `tcx::` or legacy `trussc::` keep temporary silent compat aliases until v1.0.0 — see `tcxOsc` for the migration pattern.
 
 ### File Names
 

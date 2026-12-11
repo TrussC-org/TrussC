@@ -762,7 +762,7 @@ if (fbo.readStencil(stencilBytes)) stencilBytes.save("stencil.png");
 - `begin()` preserves previous frame content (trail/afterimage effects)
 - `begin(r,g,b,a)` clears with specified color
 - Use `clear()` inside begin/end to clear to transparent black
-- Nested `begin()` is NOT supported. Must `end()` before another `begin()`.
+- Nested Fbos work: `begin()` on another Fbo inside an active one is fine, and its `end()` returns to the outer one. Beginning the same Fbo again inside itself is refused.
 - Without a stencil attachment, non-default StencilDesc and clearStencil each
   warn once per target; drawing uses default state.
 - Stencil diagnostics preserve source color/stencil and reuse an internal R8 Fbo.
@@ -1271,7 +1271,7 @@ No GPL, no LGPL. Breakdown:
 - **sokol**: zlib
 - **stb / dr_libs / miniaudio**: Public Domain or MIT-0
 - **Dear ImGui / nlohmann-json / pugixml / cpp-httplib**: MIT
-- **official bundled addons (16)**: all MIT / BSD / Apache-2.0 / zlib / Public Domain
+- **official bundled addons (18)**: all MIT / BSD / Apache-2.0 / zlib / Public Domain
 - **mbedTLS (tcxTls) only** is dual Apache-2.0 / GPL → the **Apache-2.0 option is chosen**, so no contamination.
 
 Sample assets are CC0 etc. Full inventory: `docs/LICENSE.md`.
@@ -1948,16 +1948,16 @@ Each addon gets its **own sub-namespace** under `tcx`: `tcxOsc` → `tcx::osc`, 
 using namespace tcx;          // then qualify by addon:  osc::Receiver
 using namespace tcx::osc;     // then bare:              Receiver
 ```
-(Core stays `tc::`.) Migrating an addon that shipped as flat `tcx::` or legacy `trussc::`? Move the types into `tcx::<addonname>` and add temporary silent compat aliases (`namespace tcx { using osc::Foo; }`) until v1.0.0 — see `tcxOsc` and `addons/tcxTemplate` for the pattern.
+(Core stays `tc::`.) Migrating an addon that shipped as flat `tcx::` or legacy `trussc::`? Move the types into `tcx::<addonname>` and add temporary silent compat aliases (`namespace tcx { using osc::Foo; }`) until v1.0.0 — see `tcxOsc` for the pattern.
 
 ### How do I publish/distribute my addon?
 
-To publish so others can `trusscli addon clone / add` it, add to the working `src/`: a root **`addon.json`** (at minimum description / author / license / category / keywords — an empty `{}` is still discoverable), a **`LICENSES.md`** inventory, a runnable **`example-basic/`**, and a README. Then on GitHub make it **public**, name the repo **`tcx…`**, and add the topic **`trussc-addon`** — a daily crawl lists it in the registry within ~a day (`git tag v0.1.0` sets the version). Starting from `addons/tcxTemplate` via "Use this template" is fastest (it ships a CI workflow that goes green after a rename by building the example).
+To publish so others can `trusscli addon clone / add` it, add to the working `src/`: a root **`addon.json`** (at minimum description / author / license / category / keywords — an empty `{}` is still discoverable), a **`LICENSES.md`** inventory, a runnable **`example-basic/`**, and a README. Then on GitHub make it **public**, name the repo **`tcx…`**, and add the topic **`trussc-addon`** — a daily crawl lists it in the registry within ~a day (`git tag v0.1.0` sets the version). Starting from a copy of the template repository https://github.com/TrussC-org/tcxTemplate is fastest (it ships a CI workflow that goes green after a rename by building the example).
 
 ### Which addons are bundled (official)?
 
-The official addons shipped in the TrussC repo (bundled) are defined by the `.gitignore` whitelist — currently these 16:
-**tcxBox2d** (2D physics) / **tcxMidi** / **tcxCurl** (HTTPS) / **tcxImGui** / **tcxNodeInspector** / **tcxHap** (video codec) / **tcxLua** / **tcxLut** / **tcxOsc** / **tcxQuadWarp** (projection mapping) / **tcxTls** (TLS) / **tcxWebSocket** / **tcxGltf** / **tcxObj** / **tcxDepthCamera** / **tcxDepthRecord**.
+The official addons shipped in the TrussC repo (bundled) are defined by the `.gitignore` whitelist — currently these 18:
+**tcxBox2d** (2D physics) / **tcxBox2d3** (experimental Box2D v3; exclusive with tcxBox2d) / **tcxMidi** / **tcxCurl** (HTTPS) / **tcxImGui** / **tcxNodeInspector** / **tcxHap** (video codec) / **tcxLua** / **tcxLut** / **tcxOsc** / **tcxQuadWarp** (projection mapping) / **tcxTls** (TLS) / **tcxWebSocket** / **tcxGltf** / **tcxObj** / **tcxDepthCamera** / **tcxDepthRecord** / **tcxInputReplay** (input recording and replay).
 These + core are all permissive-licensed. Anything else (even if it sits under `addons/`, it's gitignored) is an external addon and needs an individual license check.
 
 ### How do I publish my addon to the registry? (crawl conditions)
