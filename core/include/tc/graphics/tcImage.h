@@ -253,9 +253,8 @@ public:
     // === Texture update ===
 
     // Apply pixel changes to texture
-    // Note: Due to sokol limitations, can only be called once per frame
-    // Calling twice in same frame will ignore the second call (with warning)
     // Call after editing with setColor() or getPixels()
+    // Uploads immediately; calling it more than once per frame is fine
     void update() {
         if (dirty_ && texture_.isAllocated()) {
             texture_.loadData(pixels_);
