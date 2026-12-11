@@ -1,6 +1,7 @@
 """Headless command help regressions; set TRUSSCLI to the binary to test."""
 
 import os
+import sys
 from pathlib import Path
 import re
 import subprocess
@@ -9,7 +10,8 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[3]
-CLI = Path(os.environ.get("TRUSSCLI", ROOT / "tools/trusscli/bin/trusscli")).resolve()
+EXE = ".exe" if sys.platform == "win32" else ""
+CLI = Path(os.environ.get("TRUSSCLI", ROOT / ("tools/trusscli/bin/trusscli" + EXE))).resolve()
 
 
 class HelpTests(unittest.TestCase):

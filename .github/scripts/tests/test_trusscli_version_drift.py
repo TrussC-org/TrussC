@@ -6,6 +6,7 @@ only in the temporary fixture. Run through tcbuild.sh (one unit probe compiles).
 import io
 import json
 import os
+import sys
 from pathlib import Path
 import shutil
 import subprocess
@@ -14,7 +15,8 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
-CLI = Path(os.environ.get('TRUSSCLI', ROOT / 'tools/trusscli/bin/trusscli')).resolve()
+EXE = ".exe" if sys.platform == "win32" else ""
+CLI = Path(os.environ.get('TRUSSCLI', ROOT / ('tools/trusscli/bin/trusscli' + EXE))).resolve()
 INPUTS = ('tools/trusscli',)
 NOTE = 'TrussC has changed since trusscli was built'
 

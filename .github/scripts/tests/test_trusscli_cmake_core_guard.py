@@ -12,7 +12,8 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
-CLI = Path(os.environ.get("TRUSSCLI", ROOT / "tools/trusscli/bin/trusscli")).resolve()
+EXE = ".exe" if sys.platform == "win32" else ""
+CLI = Path(os.environ.get("TRUSSCLI", ROOT / ("tools/trusscli/bin/trusscli" + EXE))).resolve()
 HOST_PRESET = {"darwin": "macos", "linux": "linux", "win32": "windows"}[sys.platform]
 
 
@@ -33,7 +34,9 @@ class CoreGuardTests(unittest.TestCase):
         self.framework.mkdir()
         shutil.copytree(ROOT / "core", self.framework / "core",
                         ignore=shutil.ignore_patterns("build*", "*.o", "*.a"))
-        (self.framework / "examples").symlink_to(ROOT / "examples", target_is_directory=True)
+        # trusscli new only reads the project template; copy it (a symlink needs
+        # Developer Mode or admin rights on Windows).
+        shutil.copytree(ROOT / "examples/templates", self.framework / "examples/templates")
         self.project = self.base / "sample"
         self.run_command([CLI, "new", self.project, "--tc-root", self.framework, "--ide", "cmake"])
 

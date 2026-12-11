@@ -8,6 +8,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
+EXE = ".exe" if sys.platform == "win32" else ""
 sys.path.insert(0, str(ROOT / '.github/scripts'))
 from check_build_warnings import run_build
 
@@ -284,13 +285,13 @@ file(APPEND "${{CMAKE_BINARY_DIR}}/configure-calls" "configure\\n")
         self.assertEqual(len(entries), 1)
         self.assertIn(shutil.which('make'), entries[0].read_text(encoding='utf-8'))
 
-    @unittest.skipUnless(Path(os.environ.get('TRUSSCLI', ROOT / 'tools/trusscli/bin/trusscli')).is_file(),
+    @unittest.skipUnless(Path(os.environ.get('TRUSSCLI', ROOT / ('tools/trusscli/bin/trusscli' + EXE))).is_file(),
                          'build trusscli and set TRUSSCLI')
     def test_private_hook_survives_trusscli_update(self):
         app = self.apps[0]
         hook = 'target_compile_definitions(TrussC PRIVATE PRIVATE_HOOK)\n'
         (app / 'core-local.cmake.in').write_text(hook, encoding='utf-8')
-        self.command(os.environ.get('TRUSSCLI', ROOT / 'tools/trusscli/bin/trusscli'), 'update', '-p', app,
+        self.command(os.environ.get('TRUSSCLI', ROOT / ('tools/trusscli/bin/trusscli' + EXE)), 'update', '-p', app,
                      '--tc-root', ROOT, '--ide', 'cmake')
         self.command('cmake', '-S', app, '-B', app / 'build',
                      '-G', 'Unix Makefiles', f'-DTRUSSC_DIR={self.core}',
