@@ -12,6 +12,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
+EXE = ".exe" if sys.platform == "win32" else ""
 
 
 @unittest.skipIf(shutil.which(os.environ.get("CXX", "c++")) is None, "builds its driver with a GCC/Clang-style c++")
@@ -362,7 +363,7 @@ int main(int argc, char** argv) {
 
     def test_shared_build_type_storage_is_read_by_cli(self):
         self.assertTrue(self.call("create")["success"])
-        cli = Path(os.environ.get("TRUSSCLI", ROOT / "tools/trusscli/bin/trusscli"))
+        cli = Path(os.environ.get("TRUSSCLI", ROOT / ("tools/trusscli/bin/trusscli" + EXE)))
         for value in ("Debug", "Release", "RelWithDebInfo"):
             with self.subTest(value=value):
                 self.assertEqual(self.call("store-type", fallback=value)["type"], value)

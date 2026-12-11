@@ -1,5 +1,5 @@
 // =============================================================================
-// bitmapStringExtendedExample
+// bitmapStringExtendedExample - View bitmap text, custom symbols, and an animated glyph with drawBitmapString(), registerGlyph(), and updateGlyph().
 // -----------------------------------------------------------------------------
 // Demonstrates the extension points around drawBitmapString:
 //   - UTF-8 + halfwidth/fullwidth aware rendering

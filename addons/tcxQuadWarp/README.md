@@ -1,5 +1,11 @@
 # tcxQuadWarp
 
+Public C++ names live in `tcx::quadwarp`. Compatibility names are deprecated and will be removed in v1.0.0.
+
+```cpp
+void tcApp::setup() { tcx::quadwarp::QuadWarp warp; }
+```
+
 `tcx::quadwarp::QuadWarp` maps source coordinates onto a perspective quad.
 Set the source rectangle with `setSourceRect()` and the four screen corners
 with `dstPoints`, in perimeter order. Use `getMatrix()` to render the warp.

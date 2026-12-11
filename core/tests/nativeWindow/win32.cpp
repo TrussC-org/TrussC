@@ -70,7 +70,7 @@ void operator delete(void* p, const std::nothrow_t&) noexcept { std::free(p); }
 #define DefWindowProcW testDefWindowProc
 #define SOKOL_NO_ENTRY
 #define SOKOL_APP_TC_IMPL
-#include "sokol_app_tc.h"
+#include "tc_app.h"
 #undef calloc
 #undef GetClientRect
 #undef CreateWindowExW

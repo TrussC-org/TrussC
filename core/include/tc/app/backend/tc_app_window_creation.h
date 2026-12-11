@@ -1,6 +1,6 @@
 // Internal, shared native publication transaction. Policy stays at the caller.
-#ifndef SOKOL_WINDOW_CREATION_INCLUDED
-#define SOKOL_WINDOW_CREATION_INCLUDED
+#ifndef TC_APP_WINDOW_CREATION_INCLUDED
+#define TC_APP_WINDOW_CREATION_INCLUDED
 #include <utility>
 template<class Window, class Rollback>
 // [TrussC] Shared native fork record.

@@ -1,4 +1,4 @@
-// [TrussC] Internal single-window Vulkan host shared by sokol_app_tc.h's
+// [TrussC] Internal single-window Vulkan host shared by tc_app.h's
 // X11 and Win32 adapters. Ported from sokol_app.h 93aa187b; the parent header's
 // zlib/libpng license applies. Include once for types, then with
 // _SAPP_TC_VK_IMPL after the native window and process records are defined.

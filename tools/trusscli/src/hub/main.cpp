@@ -3255,7 +3255,7 @@ class HubApp : public App {
 
 public:
     void setup() override {
-        imguiSetup();
+        tcx::imgui::setup();
         exitListener = events().exitRequested.listen([this](ExitRequestEventArgs& args) {
             if (!busy()) return;
             args.cancel = true;
@@ -3667,7 +3667,7 @@ public:
         const double updateDelta = context ? context->updateDeltaTime : 0;
         if (context) context->updateDeltaTime = (std::max)(0.000001, std::chrono::duration<double>(now - lastDraw).count());
         lastDraw = now;
-        const bool began = imguiBegin();
+        const bool began = tcx::imgui::begin();
         if (context) context->updateDeltaTime = updateDelta;
         if (!began) return;
         if (!firstFrameShown) {
@@ -3710,7 +3710,7 @@ public:
         }
         ImGui::End();
         copiedChip();
-        imguiEnd();
+        tcx::imgui::end();
         auto* inputState = ImGui::GetInputTextState(ImGui::GetActiveID());
         textInputActive = ImGui::GetIO().WantTextInput || inputState != nullptr;
         if (caretTimer) cancelAsyncTimer(caretTimer);
@@ -3735,7 +3735,7 @@ public:
         redrawListener.disconnect();
         visibilityListener.disconnect();
         filesOpenedListener.disconnect();
-        imguiShutdown();
+        tcx::imgui::shutdown();
     }
 };
 }

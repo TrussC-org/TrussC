@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
-source = (ROOT / 'core/include/sokol/sokol_app_tc.h').read_text(encoding='utf-8')
+source = (ROOT / 'core/include/tc/app/backend/tc_app.h').read_text(encoding='utf-8')
 source = source[source.index('#elif defined(_WIN32)\n/*== Windows'):]
 start = source.index('void sapp_tc_destroy_window(sapp_tc_window win) {')
 opening = source.index('{', start)

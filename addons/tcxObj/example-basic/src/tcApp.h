@@ -22,6 +22,6 @@ private:
     Environment env_;
     Mesh sphereMesh_;
 
-    ObjLoader loader_;
+    tcx::obj::Loader loader_;
     bool hasModel_ = false;
 };

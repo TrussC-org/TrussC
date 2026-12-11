@@ -1,5 +1,5 @@
-#ifndef SOKOL_WINDOW_FULLSCREEN_INCLUDED
-#define SOKOL_WINDOW_FULLSCREEN_INCLUDED
+#ifndef TC_APP_WINDOW_FULLSCREEN_INCLUDED
+#define TC_APP_WINDOW_FULLSCREEN_INCLUDED
 enum class _sapp_tc_fullscreen_phase { Windowed, Entering, Fullscreen, Exiting };
 
 // Fullscreen notifications only update this plain state. Native callers toggle

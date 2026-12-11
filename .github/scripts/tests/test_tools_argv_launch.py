@@ -12,7 +12,8 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
-CLI = os.environ.get("TRUSSCLI", str(ROOT / "tools/trusscli/bin/trusscli"))
+EXE = ".exe" if sys.platform == "win32" else ""
+CLI = os.environ.get("TRUSSCLI", str(ROOT / ("tools/trusscli/bin/trusscli" + EXE)))
 
 
 @unittest.skipUnless(sys.platform == "linux", "Linux launch fixture")

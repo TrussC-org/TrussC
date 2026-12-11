@@ -1,5 +1,5 @@
 // =============================================================================
-// audioDeviceExample - Live audio device + sample rate switching
+// audioDeviceExample - Switch playback devices and sample rates while a sine tone plays, and view audioDeviceChanged event details.
 //
 // A sine wave runs continuously through App::audioOut(). The ImGui panel
 // lets the user pick a playback device and sample rate; each change calls
@@ -52,7 +52,7 @@ void tcApp::setup() {
     }
     AudioEngine::getInstance().setup(initial);
 
-    imguiSetup();
+    tcx::imgui::setup();
     refreshDevices();
 
     // Enable MCP debugger + ImGui tools so this example can be driven
@@ -78,7 +78,7 @@ void tcApp::cleanup() {
     // ImGui's GPU resources get freed in the wrong order and the MSVC
     // runtime aborts on Windows. App's cleanup() runs before the static
     // teardown that calls sg_shutdown, so this is the safe spot.
-    imguiShutdown();
+    tcx::imgui::shutdown();
 }
 
 void tcApp::audioOut(AudioOutBuffer& buf) {
@@ -147,7 +147,7 @@ void tcApp::draw() {
         frequency.load(), amplitude.load()), 40, 62);
 
     // ----- ImGui panel -----
-    imguiBegin();
+    tcx::imgui::begin();
 
     ImGui::SetNextWindowPos(ImVec2(10, 100), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize(ImVec2(420, 440), ImGuiCond_FirstUseEver);
@@ -208,7 +208,7 @@ void tcApp::draw() {
                               : lastDeviceEventMessage.c_str());
 
     ImGui::End();
-    imguiEnd();
+    tcx::imgui::end();
 
     setColor(0.4f);
     drawBitmapString("FPS: " + to_string((int)getFrameRate()), 40, getHeight() - 30);

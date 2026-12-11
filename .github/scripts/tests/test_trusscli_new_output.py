@@ -8,7 +8,8 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
-CLI = Path(os.environ.get('TRUSSCLI', ROOT / 'tools/trusscli/bin/trusscli')).resolve()
+EXE = ".exe" if sys.platform == "win32" else ""
+CLI = Path(os.environ.get('TRUSSCLI', ROOT / ('tools/trusscli/bin/trusscli' + EXE))).resolve()
 FAKE = '''#!/bin/sh
 echo "$*" >> cmake-calls
 [ "${FAKE_NO_DIR:-0}" = 1 ] || mkdir -p build-linux

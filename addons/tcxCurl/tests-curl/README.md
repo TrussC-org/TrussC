@@ -1,6 +1,6 @@
 # tcxCurl tests-curl
 
-Headless console test (no window) for `HttpClient` over a real TLS
+Headless console test (no window) for `tcx::curl::HttpClient` over a real TLS
 connection. It links tcxCurl (libcurl), so it is kept apart from the
 curl-free `../tests` and carries a `daily-only` marker.
 

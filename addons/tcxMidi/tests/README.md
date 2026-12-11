@@ -1,6 +1,6 @@
 # MIDI unit tests
 
-Console TrussC project using the production `MidiOut` and linked logger/event
+Console TrussC project using the production `tcx::midi::MidiOut` and linked logger/event
 implementation with a small libremidi output backend double. The existing
 `examples/build_all.py --addon-tests-only` CI lane discovers `tests/src/`, builds
 this project and runs its `tests` executable (nonzero exit means failure).
@@ -28,7 +28,7 @@ text, unchanged MIDI bytes/clamping, empty messages, and recovery after an error
 or explicit close/reopen. For each failure reason, 100 consecutive failures
 return false with exactly one warning; reopening by index, name or virtual port
 allows one more warning per reason. Closing and failed open attempts reset the
-gates too, and separate MidiOut objects have independent gates.
+gates too, and separate tcx::midi::MidiOut objects have independent gates.
 Existing calls ignoring the result also compile.
 The harness uses a plain `main()` without starting the TrussC app loop.
 
@@ -49,7 +49,7 @@ and one automatic main-thread Warning without polling. Counters and gates
 survive close/reopen; inline events remain independent of polling losses.
 
 Device lifecycle tests (`deviceLifecycle.cpp`, #415) run the same checks for
-`MidiIn` and `MidiOut`. The double's observer keeps the removal callbacks of
+`tcx::midi::MidiIn` and `tcx::midi::MidiOut`. The double's observer keeps the removal callbacks of
 every live watch; the test marks a port unplugged and calls them from a worker
 thread, as a backend would. They cover the five rules: `isConnected()` only
 while open; `setup()` reopening the last port by name (also when indices

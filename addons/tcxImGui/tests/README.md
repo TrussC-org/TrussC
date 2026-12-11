@@ -88,7 +88,7 @@ Cases (`src/main.cpp`):
 - the value the variable already holds: a toggle `MenuItem`, a drag and a
   selected radio button run no handler, and the reply is `ok`; a mixed
   `CheckboxFlags` still takes `false` (bits cleared) and `true`.
-- tcxNodeInspector's `ImGuiReflector` (a test dependency, see `addons.make`):
+- tcxNodeInspector's `tcx::nodeinspector::Reflector` (a test dependency, see `addons.make`):
   an injected value is applied but not recorded as an edit; a click is.
 
 CI (`examples/build_all.py --addon-tests-only`) builds and runs this on every

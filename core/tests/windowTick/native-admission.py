@@ -215,8 +215,8 @@ def mac_init_exit_probe(native):
 #include <cstdio>
 #include <cstring>
 #include <vector>
-#include "sokol_app_tc.h"
-#include "util/sokol_window_event.h"
+#include "tc_app.h"
+#include "tc_app_window_event.h"
 using BOOL=bool;
 constexpr bool YES=true,NO=false;
 constexpr int _SAPP_TC_MAX_WINDOWS=1;
@@ -354,7 +354,7 @@ def main():
     import os
     import subprocess
     import tempfile
-    native = (Path(__file__).resolve().parents[3] / 'core/include/sokol/sokol_app_tc.h').read_text(encoding='utf-8')
+    native = (Path(__file__).resolve().parents[3] / 'core/include/tc/app/backend/tc_app.h').read_text(encoding='utf-8')
     source = mac_init_exit_probe(native)
     variants = [('baseline', source)]
     app_delegate = body(source, 'int application_should_terminate(')
@@ -372,7 +372,7 @@ def main():
             path = Path(scratch) / (name + '.cpp')
             binary = Path(scratch) / name
             path.write_text('#include <initializer_list>\n' + code, encoding='utf-8')
-            subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++20', '-I'+str(Path(__file__).resolve().parents[3]/'core/include/sokol'), str(path), '-o', str(binary)], check=True)
+            subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++20', '-I'+str(Path(__file__).resolve().parents[3]/'core/include/tc/app/backend'), str(path), '-o', str(binary)], check=True)
             result = subprocess.run([str(binary)], capture_output=True, text=True, encoding='utf-8', timeout=10)
             failed = result.stdout.count('macOS intended exception: FAIL:')
             valid = result.returncode == (0 if name == 'baseline' else 1) and (failed == 0 if name == 'baseline' else failed > 0)

@@ -1,3 +1,7 @@
+// =============================================================================
+// example-serialize - Edit a sprite in the inspector and watch its reflectToJson output update live.
+// =============================================================================
+
 #include "tcApp.h"
 
 void tcApp::setup() {
@@ -17,7 +21,7 @@ void tcApp::setup() {
     sceneRoot_->addChild(sprite_);
 
     // The inspector runs itself; F1 toggles it. Select the sprite to edit it.
-    NodeInspector::attach(*sceneRoot_, KEY_F1).setAccent(Color(0.16f, 0.55f, 0.62f));
+    tcx::nodeinspector::Inspector::attach(*sceneRoot_, KEY_F1).setAccent(Color(0.16f, 0.55f, 0.62f));
     setSelectedNode(sprite_.get());
 }
 
