@@ -7,8 +7,9 @@ Usage:
 The Hub must be a build with MCP enabled so its tools answer at Control level. After
 tools/build_mac.command, reconfigure its build folder:
   cmake -S tools/trusscli -B tools/trusscli/build -DTRUSSC_MCP_DEV=ON && cmake --build tools/trusscli/build
-and pass tools/trusscli/bin/TrussC Hub.app/Contents/MacOS/TrussC Hub (rerun build_mac.command
-afterwards for a normal Hub). It runs with a temporary HOME that holds the demo project (myApp/, created from
+and pass tools/trusscli/bin/TrussC Hub.app/Contents/MacOS/TrussC Hub. The flag stays in that
+build folder's cache, so switch it back afterwards for a normal Hub (-DTRUSSC_MCP_DEV=OFF, same commands).
+It runs with a temporary HOME that holds the demo project (myApp/, created from
 myApp/src next to this script) and a local clone of this TrussC commit, so the shots show neither
 your recent projects nor paths with your user name. It drives the UI through the Hub's own MCP endpoint: widgets are found by label, so small
 layout changes don't break the script. macOS only for now (the profiler samples on macOS).
