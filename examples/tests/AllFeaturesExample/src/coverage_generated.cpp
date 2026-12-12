@@ -1882,7 +1882,6 @@ struct Cover_GraphicsBackend : af::Scope<GraphicsBackend> {
 struct Cover_HasTexture : af::Scope<HasTexture> {
     ~Cover_HasTexture(); // Never instantiated.
     static void run() {
-        (void)HasTexture();
         (void)af::val<const HasTexture>().draw(af::val<float>(), af::val<float>());
         (void)af::val<const HasTexture>().draw(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>());
         (void)af::val<const HasTexture>().getMagFilter();

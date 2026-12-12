@@ -21,14 +21,6 @@ namespace fs = std::filesystem;
 // ---------------------------------------------------------------------------
 class HasTexture {
 public:
-    HasTexture() = default;
-    HasTexture(const HasTexture&) {}
-    HasTexture& operator=(const HasTexture&) { return *this; }
-    HasTexture(HasTexture&& other) noexcept { other.invalidateLifetimeObservers_(); }
-    HasTexture& operator=(HasTexture&& other) noexcept {
-        if (this != &other) other.invalidateLifetimeObservers_();
-        return *this;
-    }
     virtual ~HasTexture() = default;
 
     // Borrowed observers expire on destruction or a move from this object.
@@ -114,6 +106,18 @@ public:
         (void)path;
         return SaveResult::fail(SaveError::WriteFailed, "Texture saving is not implemented");
     }
+
+protected:
+    // A copy or move never carries the source's lifetime token.
+    HasTexture() = default;
+    HasTexture(const HasTexture&) {}
+    HasTexture& operator=(const HasTexture&) { return *this; }
+    HasTexture(HasTexture&& other) noexcept { other.invalidateLifetimeObservers_(); }
+    HasTexture& operator=(HasTexture&& other) noexcept {
+        if (this != &other) other.invalidateLifetimeObservers_();
+        return *this;
+    }
+
 private:
     // Internal source rendering/extent contract for borrowed TextureNodes.
     virtual Vec2 sizeForNode(const Texture& texture) const {
