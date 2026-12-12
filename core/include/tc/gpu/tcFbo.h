@@ -508,6 +508,7 @@ public:
 
 private:
     friend class TextureNode;
+    friend class internal::RenderPassScope;
     friend struct internal::FboStencilAccess;
     friend class internal::FontAtlasManager;
     internal::DebugName debugName_{internal::DebugObjectKind::Fbo, this};

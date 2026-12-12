@@ -16,6 +16,12 @@ from check_build_warnings import run_build
 # per entry: linking/compiling an interceptor affects every entry in that binary.
 # Keep exact operations here, not a blanket exemption for a test directory.
 REVIEWED_TARGET_OPTIONS = {
+    # Optional surfaceless Image readback checks; EGL provides a context only,
+    # with no symbol interception or changes to other entries' behavior.
+    ('imageUsage', 'target_compile_definitions',
+     ('allCoreTests', 'PRIVATE', 'TC_IMAGE_USAGE_EGL')),
+    ('imageUsage', 'target_link_libraries',
+     ('allCoreTests', 'PRIVATE', 'EGL')),
     # Only places the ELF naming fixture beside its test executable; no interception.
     ('profiling', 'set_target_properties',
      ('profilingElfGuest', 'PROPERTIES', 'LIBRARY_OUTPUT_DIRECTORY',

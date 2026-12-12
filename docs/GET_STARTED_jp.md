@@ -175,7 +175,7 @@ Monitor 画面には、実行中のアプリのメモリ使用量、フレーム
 アプリの動作が重いときは、プロファイラ（どの処理にどれだけ時間がかかっているかを計測するツール）で原因を探せます。
 アプリの実行中に Monitor 画面の **PROFILER** タブを開き、**START** を押してください。数秒たつと、関数ごとの
 1 フレームあたりの処理時間が表に並びます。行を展開すると、その関数が呼び出している関数をたどれます。
-コードを変更する必要はありません。各ビューの見方は [TrussC_Hub.md › PROFILER](guides/TrussC_Hub.md#4-profiler--where-the-time-goes) で説明しています。
+コードを変更する必要はありません。各ビューの見方は [TrussC_Hub.md › PROFILER](guides/TrussC_Hub.md#4-profiler--where-the-time-goes) で説明しています。MCP コマンド、単発キャプチャ、プラットフォームごとの注意点は [PROFILER.md](guides/PROFILER.md)（英語）を参照してください。
 
 ---
 

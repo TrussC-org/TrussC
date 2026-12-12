@@ -1,5 +1,7 @@
 # Running TrussC Installations on Windows
 
+## 1. Smart App Control (Windows 11)
+
 A checklist for PCs that run a TrussC app unattended for days or weeks: exhibitions, signage, museum pieces. Windows' defaults are made for a desk PC. Left alone, they can turn the display off, restart the machine at night, block the exe, or keep a crashed app on screen behind a dialog.
 
 Almost everything here is configuration, not code. The registry and power commands change the whole machine and need an administrator prompt.
@@ -7,8 +9,6 @@ Almost everything here is configuration, not code. The registry and power comman
 For Linux boxes (Raspberry Pi and other SBCs), see [HEADLESS_LINUX.md](HEADLESS_LINUX.md).
 
 ---
-
-## 1. Smart App Control (Windows 11)
 
 Smart App Control starts in an evaluation mode and can switch itself to enforcement days or weeks after setup. From then on it blocks unsigned executables, including your app. The error reads "... was blocked by your organization's Device Guard policy", and SmartScreen's "Run anyway" does not help.
 
@@ -58,7 +58,11 @@ reg add "HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\MyAp
 reg add "HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\MyApp.exe" /v DumpCount /t REG_DWORD /d 10 /f
 ```
 
-**Keep the symbols.** A dump is only readable with the matching `.pdb`. `trusscli build` and VS Code builds are RelWithDebInfo by default, so the `.pdb` sits next to the `.exe` in `bin/`. The Visual Studio solution (`--ide vs`) opens in Debug: pick RelWithDebInfo (or Release) in the configuration drop-down before you build an exe to deploy. A Debug exe needs Visual Studio's debug runtime and won't start on a PC without Visual Studio. Archive the `.exe` and `.pdb` together for every build you deploy. Open the `.dmp` in Visual Studio (or WinDbg) with that `.pdb` to see the call stack.
+**Keep the symbols.** A dump is only readable with the matching `.pdb`. `trusscli build` and VS Code builds are RelWithDebInfo by default, so the `.pdb` sits next to the `.exe` in `bin/`.
+
+The Visual Studio solution (`--ide vs`) opens in Debug: pick RelWithDebInfo (or Release) in the configuration drop-down before you build an exe to deploy. A Debug exe needs Visual Studio's debug runtime and won't start on a PC without Visual Studio.
+
+Archive the `.exe` and `.pdb` together for every build you deploy. Open the `.dmp` in Visual Studio (or WinDbg) with that `.pdb` to see the call stack.
 
 **Reading the Event Log.** Event Viewer → Windows Logs → Application → "Application Error" (event 1000) names the faulting module and offset. An entry with `ucrtbase.dll` and `0xc0000409` usually means an uncaught C++ exception or `abort()`, not a buffer overrun.
 
@@ -74,7 +78,19 @@ reg add "HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\MyAp
    - **anchorbolt** ([tettou771/anchorbolt](https://github.com/tettou771/anchorbolt)): `anchorbolt start` supervises a TrussC app: it restarts the app when it exits or stops responding, collects the logs, and can report to a fleet dashboard. Start anchorbolt from the scheduled task instead of the app.
    - **Without anchorbolt:** a small loop script that restarts the exe when it exits works, as long as the crash dialog is suppressed (section 4).
 
-On D3D11 device loss, `events().deviceLost` fires once and the app exits with code 1 unless a listener cancels; project templates use `return TC_RUN_APP(...)` to propagate the exit code to a watchdog (ordinary exits return 0).
+### Exit code for a watchdog
+
+Return the framework exit code so the watchdog detects startup failure or D3D11 device loss (code 1 by default). Project templates already propagate it:
+
+```cpp
+// main.cpp (tcApp.h includes TrussC.h and uses namespace tc)
+#include "tcApp.h"
+int main() {
+    return TC_RUN_APP(tcApp, WindowSettings());
+}
+```
+
+With `TRUSSC_LOG_FILE` set, D3D11 and main-window startup failures are recorded with their HRESULT or Win32 error code. A device-loss listener can cancel the default exit; see [the device-loss reference](FOR_AI_ASSISTANT.md#devicelosteventargs--carries-information-about-a-lost-graphics-device) for that behavior.
 
 ## 6. Working directory and file paths
 
@@ -83,7 +99,6 @@ A Task Scheduler task with an empty "Start in" runs with the working directory a
 - Set "Start in" to the exe folder in the task or shortcut.
 - Load assets with paths under `bin/data`, the way the examples do. `getDataPath("file")` gives the absolute path.
 - Log file names resolve against `bin/data` too: `getLogger().setLogFile("logs/app.log")` writes `bin/data/logs/app.log` and creates `logs` if it is missing. A relative `TRUSSC_LOG_FILE` resolves the same way. Check the return value: on failure `setLogFile()` returns false and logs why.
-- If window or GPU startup fails before `setup()` runs, `runApp()` returns 1; otherwise it returns 0. `TC_RUN_APP` passes this status to `main()`. With `TRUSSC_LOG_FILE` set, D3D11 and main-window startup failures are recorded with their HRESULT or Win32 error code so a supervisor can identify a failed start.
 
 ## 7. GPU on dual-GPU machines
 

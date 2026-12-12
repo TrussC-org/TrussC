@@ -1,5 +1,7 @@
 # TrussC Hub
 
+## 1. Start the Hub
+
 TrussC Hub is the app you use to create, build and run TrussC projects, and to look inside a running app:
 its memory and frame rate, its log, which code is heavy (the profiler) and how its code is put together
 (structure). The same program is also the `trusscli` command; started without arguments it opens the Hub.
@@ -11,16 +13,13 @@ its memory and frame rate, its log, which code is heavy (the profiler) and how i
   <img src="../images/hub/overview.png" width="720" alt="TrussC Hub: a running app's health and console">
 </p>
 
-## 1. Start the Hub
-
-Build the Hub once from the TrussC folder (building turns source code into an app you can run):
+Build the Hub once from the TrussC folder:
 
 - **macOS:** double-click `tools/build_mac.command`. It builds `TrussC Hub.app` and opens it.
 - **Windows:** double-click `tools/build_win.bat`.
 - **Linux:** run `./tools/build_linux.sh` (it installs missing packages first).
 
 Build output lives in `tools/trusscli/bin/`: `TrussC Hub.app` and the `trusscli` symlink on macOS, `trusscli.exe` on Windows, and `trusscli` on Linux.
-The Hub is an ordinary TrussC project in `tools/trusscli/`, with its project-specific build settings in `local.cmake`.
 
 After that, open **TrussC Hub** directly, or run `trusscli` with no arguments.
 
@@ -86,13 +85,7 @@ The profiler samples the app 1000 times a second (1000 Hz) and records which fun
 It does not slow the app down noticeably and needs no changes to your code. It works in the default
 RelWithDebInfo build; Release builds leave it out.
 
-**With hot reload, read the numbers with care.** Hot reload (`TC_HOT_RELOAD`) applies code changes while
-the app runs. On macOS and Linux a hot reload build compiles your app's code at `-O0` (no optimization)
-so that it reloads fast, which makes your functions look slower than they really are. The profiler shows
-a "Hot reload: your code runs unoptimized" note when this applies. For real numbers, profile a normal
-build (without `TC_HOT_RELOAD`).
-
-There are three views. Start with **Callstack**.
+There are three views. Start with **Callstack**. For MCP commands, one-shot captures and platform caveats, see [PROFILER.md](PROFILER.md).
 
 ### Callstack
 
@@ -103,6 +96,16 @@ There are three views. Start with **Callstack**.
 A call tree: each function with the functions it calls below it. **ms** is the time per frame in a
 function including everything it calls. **Self**, the time in the function's own code only, is opt-in:
 right-click the column header to add it.
+
+The **All / My code** buttons choose which functions the tree shows:
+
+- **My code** (default) shows only your app's functions: `tcApp::update()`, `tcApp::draw()`, event handlers
+  and anything else TrussC calls in your code. Time spent inside TrussC, the standard library or the system
+  on behalf of your function is added to its Self.
+- **All** shows every frame from the app's run loop down. Long chains of TrussC internals are folded into
+  one row; the faint **+N** after a name says how many frames were folded, and the tooltip lists them.
+- The heaviest branch opens by itself. Expand rows to see which calls take the time.
+- Right-click a row to open the function's source in your editor at that line (macOS, while the app runs).
 
 When the app runs more than one thread, the top level is a list of thread rows:
 
@@ -116,16 +119,6 @@ When the app runs more than one thread, the top level is a list of thread rows:
   **(unnamed) tcApp::setup lambda**. Name it with `setCurrentThreadName("physics")`. Worker threads that
   the system starts for its own libraries are grouped as **(system threads)**.
 - Expanding a thread row fetches that thread's call tree from the app.
-
-The **All / My code** buttons choose which functions the tree shows:
-
-- **My code** (default) shows only your app's functions: `tcApp::update()`, `tcApp::draw()`, event handlers
-  and anything else TrussC calls in your code. Time spent inside TrussC, the standard library or the system
-  on behalf of your function is added to its Self.
-- **All** shows every frame from the app's run loop down. Long chains of TrussC internals are folded into
-  one row; the faint **+N** after a name says how many frames were folded, and the tooltip lists them.
-- The heaviest branch opens by itself. Expand rows to see which calls take the time.
-- Right-click a row to open the function's source in your editor at that line (macOS, while the app runs).
 
 ### Nodes
 
@@ -167,11 +160,11 @@ splits between update, draw and events. **Code outside Nodes** lists your own cl
 
 Hover a box to highlight its links. Click a box to open its files in your editor.
 
-On Windows (MSVC), STRUCTURE is partial for now: **Files** shows "Not available here yet", because the
-include data it reads is not written there, and **Classes** shows each Node class with its instance count and time
-but without the inheritance lines.
+On Windows (MSVC), **Files** shows "Not available here yet". **Classes** shows each Node class with its instance count and time, without inheritance lines.
 
 ## 6. Tips
+
+With hot reload on macOS/Linux, app code runs unoptimized (`-O0`); profile a normal build for representative timings.
 
 - **Zoom the Hub:** press Cmd+=, Cmd+- or Cmd+0 (Ctrl on Windows/Linux) to increase, decrease or reset UI size.
 

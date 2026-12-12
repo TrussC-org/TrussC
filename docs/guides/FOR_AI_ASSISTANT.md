@@ -1203,6 +1203,10 @@ AI agents can drive and verify the running app directly. As a chat assistant you
 won't use this yourself; just know it exists so you can point users to it
 (details: docs/guides/AI_AUTOMATION.md, agent workflows: the trussc-dev-skill repo).
 
+### Find where main-thread time goes
+
+Use the sampling profiler when a TrussC app slows down or stutters. Start from the Hub's **PROFILER** tab, `tc_get_profile` with Control permission, or a `TRUSSC_PROFILE_CAPTURE_*` one-shot capture. Use RelWithDebInfo (the default) or Debug; Release and MinSizeRel leave profiling out. See [PROFILER.md](PROFILER.md) for commands, result fields and platform caveats.
+
 ### Numeric image inspection
 
 Use `tc_analyze_image` to verify drawing without image content tokens:
@@ -4066,6 +4070,7 @@ SaveResult Image::save(const fs::path & path) const  // Saves the CPU image pixe
 void Image::setColor(int x, int y, const Color & c)  // Sets a CPU pixel color.
 void Image::setDebugName(const std::string & name)  // Sets the image name used for MCP inspection.
 void Image::setDirty()  // Marks the image as needing a texture update.
+void Image::setUsage(TextureUsage usage)  // Selects the texture usage for an image.
 void Image::update()  // Uploads pending CPU pixel changes to the texture.
 ```
 
@@ -4115,6 +4120,16 @@ bool JsonWriteReflector::visit(const char * name, float & v) [+8]  // Writes one
 ### KeyEventArgs — Carries keyboard event data.
 
 ```cpp
+```
+
+### LayerNode — Owns an Fbo, draws its children into it, and composites the group in tree order.
+
+```cpp
+void LayerNode::disableClear()  // Keeps the previous frame for trails or feedback.
+void LayerNode::enableClear()  // Clears the layer each frame; enabled by default.
+Fbo & LayerNode::getFbo() [+1]  // Returns the owned Fbo.
+void LayerNode::setClearColor(const Color & color)  // Sets the color used to clear the layer before its children draw.
+void LayerNode::setOpacity(float opacity)  // Sets group opacity, clamped to 0–1; the default is 1.
 ```
 
 ### LayoutMod — A Mod that arranges child RectNodes in a vertical or horizontal stack.
@@ -5763,6 +5778,11 @@ unsigned char * VideoWriter::lockFrame(int & strideOut) [macos]  // Returns a wr
 SaveResult VideoWriter::open(const fs::path & path, int width, int height, const VideoRecordSettings & settings = {}) [macos,windows,linux,android,ios]  // Opens an encoder for a video output file.
 SaveResult VideoWriter::submitFrame(double timeSec) [macos]  // Submits the previously locked encoder frame.
 SaveResult VideoWriter::writeAudio(const float * interleaved, int frames, double timeSec) [macos,windows,linux,android,ios]  // Appends audio samples at a specified presentation time.
+```
+
+### ViewportNode — Uses its rectangle as a small screen for its children.
+
+```cpp
 ```
 
 ### ViewportScope — Scope guard returned by scopedViewport().

@@ -538,8 +538,7 @@ LoadResult Image::finishLoad(const fs::path& path, bool mipmaps) try {
         return result;
     }
     mipmaps_ = mipmaps;
-    usage_ = TextureUsage::Immutable;
-    if (!texture_.allocateImageLoad(pixels_, mipmaps)) {
+    if (!texture_.allocateImageLoad(pixels_, usage_, mipmaps)) {
         clearCommitted();
         return internal::imageDecodeOutOfMemory();
     }
@@ -724,9 +723,10 @@ void Font::applyAsync(AsyncState& ready) {
     if (atlasManager_) ready.result = LoadResult::success();
 }
 
-bool Texture::allocateImageLoad(const Pixels& pixels, bool mipmaps) {
-    if (!sg_isvalid() || !mipmaps) {
-        allocatePixels(pixels, TextureUsage::Immutable, mipmaps, nullptr);
+bool Texture::allocateImageLoad(const Pixels& pixels, TextureUsage usage, bool mipmaps) {
+    if (!sg_isvalid() || !mipmaps || (usage != TextureUsage::Immutable && usage != TextureUsage::Dynamic)) {
+        allocatePixels(pixels, usage, mipmaps, nullptr);
+        if (usage != TextureUsage::Immutable) loadData(pixels);
         return !sg_isvalid() || bool(retirement_);
     }
     internal::ImageDecodeAllocationScope allocation;
@@ -743,7 +743,22 @@ bool Texture::allocateImageLoad(const Pixels& pixels, bool mipmaps) {
         source = &current;
     }
     const sg_range data = {blob.data(), blob.size()};
-    allocatePixels(pixels, TextureUsage::Immutable, true, &data);
+    allocatePixels(pixels, usage, true, &data);
+    if (allocated_ && usage != TextureUsage::Immutable) {
+        // Reuse the checked chain above: build each mip only once at load time.
+        const bool resume = internal::suspendForImageUpload();
+        size_t offset = 0;
+        int width = width_, height = height_;
+        for (int level = 0; level < numMipLevels_; ++level) {
+            const size_t size = size_t(width) * size_t(height) * computeBytesPerPixel();
+            const sg_range mip = {blob.data() + offset, size};
+            internal::uploadImageData(image_, mip, level, &uploadState_);
+            offset += size;
+            width = std::max(width / 2, 1);
+            height = std::max(height / 2, 1);
+        }
+        if (resume) internal::ensureCurrentPass();
+    }
     return bool(retirement_);
 }
 
