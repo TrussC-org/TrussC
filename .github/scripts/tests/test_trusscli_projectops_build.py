@@ -783,12 +783,12 @@ while True:
                 config = {} if author is None else {'author': author}
                 (self.project / 'pack.json').write_text(json.dumps(config), encoding='utf-8')
                 result = subprocess.run([str(self.driver), 'pack-installer', str(self.project)],
-                                        env=self.env, capture_output=True, text=True, umask=0o002, check=True)
+                                        env=self.env, capture_output=True, text=True, encoding="utf-8", errors="replace", umask=0o002, check=True)
                 report = json.loads(result.stdout)
                 self.assertTrue(report['success'], report)
                 self.assertEqual(report['output'].count(advice), 0 if author else 1)
                 package = next((self.project / 'pack').glob('*.deb'))
-                listing = subprocess.check_output(['dpkg-deb', '-c', str(package)], text=True)
+                listing = subprocess.check_output(['dpkg-deb', '-c', str(package)], text=True, encoding="utf-8", errors="replace")
                 modes = {}
                 for line in listing.splitlines():
                     fields = line.split()
@@ -813,7 +813,7 @@ while True:
 
     def windows_symbols(self):
         result = subprocess.run([str(self.driver), 'windows-symbols', str(self.project)],
-                                capture_output=True, text=True, check=True)
+                                capture_output=True, text=True, encoding="utf-8", errors="replace", check=True)
         report = json.loads(result.stdout)
         self.assertTrue(report['success'], report)
         return report
@@ -849,7 +849,7 @@ while True:
 
     def test_nsis_omits_copyright_without_author(self):
         for author in ('', 'Example Studio'):
-            script = subprocess.check_output([str(self.driver), 'nsis', str(self.project), author], text=True)
+            script = subprocess.check_output([str(self.driver), 'nsis', str(self.project), author], text=True, encoding="utf-8", errors="replace")
             self.assertEqual('LegalCopyright' in script, bool(author))
             self.assertEqual('CompanyName' in script, bool(author))
             self.assertNotIn('LegalCopyright" ""', script)
