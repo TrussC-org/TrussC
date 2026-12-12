@@ -291,9 +291,18 @@ bool internal::RenderContext::drawBitmapStringBillboard(const std::string& text,
     sgl_matrix_mode_modelview();
     sgl_push_matrix();
     sgl_load_identity();
-    sgl_translate(screen.x, screen.y, 0.0f);
-    sgl_scale(pixelScale, pixelScale, 1.0f);
-    sgl_translate(offset.x, offset.y, 0.0f);
+    if (screenFixed) {
+        // Glyphs at a fixed pixel size: put the top-left of the block on whole
+        // pixels, like the 2D screen-fixed path (see snapToTargetPixel).
+        sgl_translate(internal::snapToTargetPixel(screen.x + offset.x * pixelScale),
+                      internal::snapToTargetPixel(screen.y + offset.y * pixelScale), 0.0f);
+        sgl_scale(pixelScale, pixelScale, 1.0f);
+    } else {
+        // Perspective-scaled glyphs stay where the projection puts them.
+        sgl_translate(screen.x, screen.y, 0.0f);
+        sgl_scale(pixelScale, pixelScale, 1.0f);
+        sgl_translate(offset.x, offset.y, 0.0f);
+    }
 
     internal::loadTemporaryPipeline(internal::activeFill2D());
     sgl_enable_texture();
@@ -344,24 +353,40 @@ bool internal::RenderContext::drawBitmapStringBillboard(const std::string& text,
 }
 
 // ---------------------------------------------------------------------------
-// Bitmap string drawing (base version)
+// Bitmap string drawing (2D)
+//
+// One implementation for every (x, y) overload. Scale, alignment and
+// screenFixed are independent:
+//   screenFixed = true : only the anchor (x, y) goes through the current
+//                        matrix; the glyphs are drawn unrotated in screen
+//                        pixels, `scale` times their normal size, and the
+//                        alignment offset is applied on screen, so aligned
+//                        text sits on the transformed anchor under any
+//                        rotation or scale.
+//   screenFixed = false: the glyphs follow the current matrix (rotation and
+//                        scale), `scale` times their normal size in local
+//                        units; the alignment offset is local too.
+// The alignment offset is scaled with the glyphs in both modes.
 // ---------------------------------------------------------------------------
-void internal::RenderContext::drawBitmapString(const std::string& text, float x, float y, bool screenFixed) {
+void internal::RenderContext::drawBitmapString2D(const std::string& text, float x, float y, float scale,
+                                                 Direction h, Direction v, bool screenFixed) {
     if (text.empty()) return;
     ensureFontAtlasForText(text);
     const auto& atlas = internal::bitmapFontAtlas();
     if (!atlas.atlasInitialized) return;
 
-    // Calculate offset based on current alignment settings
-    Vec2 offset = calcBitmapAlignOffset(text, textAlignH_, textAlignV_);
+    const Vec2 offset = calcBitmapAlignOffset(text, h, v);
 
     if (screenFixed) {
-        // Transform local position to world coordinates using current matrix
+        // Transform the anchor to world coordinates using current matrix, then
+        // align on screen: the offset must not be rotated or scaled with it.
+        // The glyphs are upright here, so the block is snapped to whole pixels
+        // (see snapToTargetPixel); the following path below is not.
         Mat4 currentMat = getMatrix();
-        float localX = x + offset.x;
-        float localY = y + offset.y;
-        float worldX = currentMat.m[0]*localX + currentMat.m[1]*localY + currentMat.m[3];
-        float worldY = currentMat.m[4]*localX + currentMat.m[5]*localY + currentMat.m[7];
+        float worldX = internal::snapToTargetPixel(
+            currentMat.m[0]*x + currentMat.m[1]*y + currentMat.m[3] + offset.x * scale);
+        float worldY = internal::snapToTargetPixel(
+            currentMat.m[4]*x + currentMat.m[5]*y + currentMat.m[7] + offset.y * scale);
 
         // Switch to ortho projection for screen-fixed 2D drawing
         sgl_matrix_mode_projection();
@@ -373,111 +398,11 @@ void internal::RenderContext::drawBitmapString(const std::string& text, float x,
         sgl_push_matrix();
         sgl_load_identity();
         sgl_translate(worldX, worldY, 0.0f);
-
-        internal::loadTemporaryPipeline(internal::activeFill2D());
-        sgl_enable_texture();
-        sgl_texture(atlas.view, atlas.sampler);
-
-        sgl_begin_quads();
-        sgl_c4f(currentR_, currentG_, currentB_, currentA_);
-
-        const float charH = bitmapfont::CELL_H;
-        const float tabW  = bitmapfont::CELL_W * 8.0f;
-        float cursorX = 0;
-        float cursorY = 0;
-
-        const char* p  = text.data();
-        const char* pe = p + text.size();
-        while (p < pe) {
-            unsigned char b0 = (unsigned char)*p;
-            if (b0 == '\n') { ++p; cursorX = 0; cursorY += style_.bitmapLineHeight; continue; }
-            if (b0 == '\t') { ++p; cursorX += tabW; continue; }
-            if (b0 < 32)    { ++p; continue; }
-            uint32_t cp = bitmapfont::utf8Decode(p, pe);
-            if (cp == 0) break;
-
-            float u, v, u2, v2;
-            bitmapfont::getCodepointTexCoord(cp, atlas.rows, u, v, u2, v2);
-            float gw = (float)bitmapfont::codepointPixelWidth(cp);
-
-            sgl_v2f_t2f(cursorX, cursorY, u, v);
-            sgl_v2f_t2f(cursorX + gw, cursorY, u2, v);
-            sgl_v2f_t2f(cursorX + gw, cursorY + charH, u2, v2);
-            sgl_v2f_t2f(cursorX, cursorY + charH, u, v2);
-
-            cursorX += gw;
-        }
-
-        sgl_end();
-        sgl_disable_texture();
-        internal::restoreCurrentPipeline();   // FBO-aware (matches the scaled/highlight paths below)
-
-        // Restore matrices
-        sgl_pop_matrix();
-        sgl_matrix_mode_projection();
-        sgl_pop_matrix();
-        sgl_matrix_mode_modelview();
     } else {
         pushMatrix();
-        translate(x + offset.x, y + offset.y);
-
-        internal::loadTemporaryPipeline(internal::activeFill2D());
-        sgl_enable_texture();
-        sgl_texture(atlas.view, atlas.sampler);
-
-        sgl_begin_quads();
-        sgl_c4f(currentR_, currentG_, currentB_, currentA_);
-
-        const float charH = bitmapfont::CELL_H;
-        const float tabW  = bitmapfont::CELL_W * 8.0f;
-        float cursorX = 0;
-        float cursorY = 0;
-
-        const char* p  = text.data();
-        const char* pe = p + text.size();
-        while (p < pe) {
-            unsigned char b0 = (unsigned char)*p;
-            if (b0 == '\n') { ++p; cursorX = 0; cursorY += style_.bitmapLineHeight; continue; }
-            if (b0 == '\t') { ++p; cursorX += tabW; continue; }
-            if (b0 < 32)    { ++p; continue; }
-            uint32_t cp = bitmapfont::utf8Decode(p, pe);
-            if (cp == 0) break;
-
-            float u, v, u2, v2;
-            bitmapfont::getCodepointTexCoord(cp, atlas.rows, u, v, u2, v2);
-            float gw = (float)bitmapfont::codepointPixelWidth(cp);
-
-            sgl_v2f_t2f(cursorX, cursorY, u, v);
-            sgl_v2f_t2f(cursorX + gw, cursorY, u2, v);
-            sgl_v2f_t2f(cursorX + gw, cursorY + charH, u2, v2);
-            sgl_v2f_t2f(cursorX, cursorY + charH, u, v2);
-
-            cursorX += gw;
-        }
-
-        sgl_end();
-        sgl_disable_texture();
-        internal::restoreCurrentPipeline();   // FBO-aware (matches the scaled/highlight paths below)
-
-        popMatrix();
+        translate(x + offset.x * scale, y + offset.y * scale);
     }
-}
-
-// ---------------------------------------------------------------------------
-// Bitmap string drawing (scale version)
-// ---------------------------------------------------------------------------
-void internal::RenderContext::drawBitmapString(const std::string& text, float x, float y, float scale) {
-    if (text.empty()) return;
-    ensureFontAtlasForText(text);
-    const auto& atlas = internal::bitmapFontAtlas();
-    if (!atlas.atlasInitialized) return;
-
-    // Calculate offset based on current alignment settings
-    Vec2 offset = calcBitmapAlignOffset(text, textAlignH_, textAlignV_);
-
-    pushMatrix();
-    translate(x + offset.x * scale, y + offset.y * scale);
-    sgl_scale(scale, scale, 1.0f);
+    if (scale != 1.0f) sgl_scale(scale, scale, 1.0f);
 
     internal::loadTemporaryPipeline(internal::activeFill2D());
     sgl_enable_texture();
@@ -489,7 +414,7 @@ void internal::RenderContext::drawBitmapString(const std::string& text, float x,
     const float charH = bitmapfont::CELL_H;
     const float tabW  = bitmapfont::CELL_W * 8.0f;
     float cursorX = 0;
-    float cursorY = 0;  // Top-aligned
+    float cursorY = 0;
 
     const char* p  = text.data();
     const char* pe = p + text.size();
@@ -501,12 +426,12 @@ void internal::RenderContext::drawBitmapString(const std::string& text, float x,
         uint32_t cp = bitmapfont::utf8Decode(p, pe);
         if (cp == 0) break;
 
-        float u, v, u2, v2;
-        bitmapfont::getCodepointTexCoord(cp, atlas.rows, u, v, u2, v2);
+        float u, vt, u2, v2;
+        bitmapfont::getCodepointTexCoord(cp, atlas.rows, u, vt, u2, v2);
         float gw = (float)bitmapfont::codepointPixelWidth(cp);
 
-        sgl_v2f_t2f(cursorX, cursorY, u, v);
-        sgl_v2f_t2f(cursorX + gw, cursorY, u2, v);
+        sgl_v2f_t2f(cursorX, cursorY, u, vt);
+        sgl_v2f_t2f(cursorX + gw, cursorY, u2, vt);
         sgl_v2f_t2f(cursorX + gw, cursorY + charH, u2, v2);
         sgl_v2f_t2f(cursorX, cursorY + charH, u, v2);
 
@@ -515,126 +440,38 @@ void internal::RenderContext::drawBitmapString(const std::string& text, float x,
 
     sgl_end();
     sgl_disable_texture();
-    internal::restoreCurrentPipeline();
-
-    popMatrix();
-}
-
-// ---------------------------------------------------------------------------
-// Bitmap string drawing (Direction version)
-// ---------------------------------------------------------------------------
-void internal::RenderContext::drawBitmapString(const std::string& text, float x, float y,
-                                      Direction h, Direction v, bool screenFixed) {
-    if (text.empty()) return;
-    ensureFontAtlasForText(text);
-    const auto& atlas = internal::bitmapFontAtlas();
-    if (!atlas.atlasInitialized) return;
-
-    Vec2 offset = calcBitmapAlignOffset(text, h, v);
+    internal::restoreCurrentPipeline();   // FBO-aware
 
     if (screenFixed) {
-        Mat4 currentMat = getMatrix();
-        float localX = x + offset.x;
-        float localY = y + offset.y;
-        float worldX = currentMat.m[0]*localX + currentMat.m[1]*localY + currentMat.m[3];
-        float worldY = currentMat.m[4]*localX + currentMat.m[5]*localY + currentMat.m[7];
-
-        sgl_matrix_mode_projection();
-        sgl_push_matrix();
-        internal::sglLoadProjection(internal::screen2DProjection(
-            internal::currentWindowContext().currentTarget->camera.currentViewW, internal::currentWindowContext().currentTarget->camera.currentViewH));
-
-        sgl_matrix_mode_modelview();
-        sgl_push_matrix();
-        sgl_load_identity();
-        sgl_translate(worldX, worldY, 0.0f);
-
-        internal::loadTemporaryPipeline(internal::activeFill2D());
-        sgl_enable_texture();
-        sgl_texture(atlas.view, atlas.sampler);
-
-        sgl_begin_quads();
-        sgl_c4f(currentR_, currentG_, currentB_, currentA_);
-
-        const float charH = bitmapfont::CELL_H;
-        const float tabW  = bitmapfont::CELL_W * 8.0f;
-        float cursorX = 0;
-        float cursorY = 0;
-
-        const char* p  = text.data();
-        const char* pe = p + text.size();
-        while (p < pe) {
-            unsigned char b0 = (unsigned char)*p;
-            if (b0 == '\n') { ++p; cursorX = 0; cursorY += style_.bitmapLineHeight; continue; }
-            if (b0 == '\t') { ++p; cursorX += tabW; continue; }
-            if (b0 < 32)    { ++p; continue; }
-            uint32_t cp = bitmapfont::utf8Decode(p, pe);
-            if (cp == 0) break;
-
-            float u, v_, u2, v2;
-            bitmapfont::getCodepointTexCoord(cp, atlas.rows, u, v_, u2, v2);
-            float gw = (float)bitmapfont::codepointPixelWidth(cp);
-
-            sgl_v2f_t2f(cursorX, cursorY, u, v_);
-            sgl_v2f_t2f(cursorX + gw, cursorY, u2, v_);
-            sgl_v2f_t2f(cursorX + gw, cursorY + charH, u2, v2);
-            sgl_v2f_t2f(cursorX, cursorY + charH, u, v2);
-
-            cursorX += gw;
-        }
-
-        sgl_end();
-        sgl_disable_texture();
-        internal::restoreCurrentPipeline();
-
+        // Restore matrices
         sgl_pop_matrix();
         sgl_matrix_mode_projection();
         sgl_pop_matrix();
         sgl_matrix_mode_modelview();
     } else {
-        pushMatrix();
-        translate(x + offset.x, y + offset.y);
-
-        internal::loadTemporaryPipeline(internal::activeFill2D());
-        sgl_enable_texture();
-        sgl_texture(atlas.view, atlas.sampler);
-
-        sgl_begin_quads();
-        sgl_c4f(currentR_, currentG_, currentB_, currentA_);
-
-        const float charH = bitmapfont::CELL_H;
-        const float tabW  = bitmapfont::CELL_W * 8.0f;
-        float cursorX = 0;
-        float cursorY = 0;
-
-        const char* p  = text.data();
-        const char* pe = p + text.size();
-        while (p < pe) {
-            unsigned char b0 = (unsigned char)*p;
-            if (b0 == '\n') { ++p; cursorX = 0; cursorY += style_.bitmapLineHeight; continue; }
-            if (b0 == '\t') { ++p; cursorX += tabW; continue; }
-            if (b0 < 32)    { ++p; continue; }
-            uint32_t cp = bitmapfont::utf8Decode(p, pe);
-            if (cp == 0) break;
-
-            float u, v_, u2, v2;
-            bitmapfont::getCodepointTexCoord(cp, atlas.rows, u, v_, u2, v2);
-            float gw = (float)bitmapfont::codepointPixelWidth(cp);
-
-            sgl_v2f_t2f(cursorX, cursorY, u, v_);
-            sgl_v2f_t2f(cursorX + gw, cursorY, u2, v_);
-            sgl_v2f_t2f(cursorX + gw, cursorY + charH, u2, v2);
-            sgl_v2f_t2f(cursorX, cursorY + charH, u, v2);
-
-            cursorX += gw;
-        }
-
-        sgl_end();
-        sgl_disable_texture();
-        internal::restoreCurrentPipeline();
-
         popMatrix();
     }
+}
+
+// Uses the current text alignment (setTextAlign)
+void internal::RenderContext::drawBitmapString(const std::string& text, float x, float y, bool screenFixed) {
+    drawBitmapString2D(text, x, y, 1.0f, textAlignH_, textAlignV_, screenFixed);
+}
+
+void internal::RenderContext::drawBitmapString(const std::string& text, float x, float y, float scale,
+                                               bool screenFixed) {
+    drawBitmapString2D(text, x, y, scale, textAlignH_, textAlignV_, screenFixed);
+}
+
+// Explicit alignment
+void internal::RenderContext::drawBitmapString(const std::string& text, float x, float y,
+                                      Direction h, Direction v, bool screenFixed) {
+    drawBitmapString2D(text, x, y, 1.0f, h, v, screenFixed);
+}
+
+void internal::RenderContext::drawBitmapString(const std::string& text, float x, float y, float scale,
+                                               Direction h, Direction v, bool screenFixed) {
+    drawBitmapString2D(text, x, y, scale, h, v, screenFixed);
 }
 
 // ---------------------------------------------------------------------------

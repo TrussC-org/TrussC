@@ -467,6 +467,17 @@ namespace internal {
     inline float targetPixelScale() {
         return currentTarget().isFbo || pixelPerfectMode() ? 1.0f : windowDimensions(currentWindowContext()).dpiScale;
     }
+    // Snap a screen coordinate (logical units of the current target) to whole
+    // physical pixels. Screen-fixed bitmap text uses it for its top-left: the
+    // glyph atlas is sampled without filtering, so a block that starts half a
+    // pixel off the grid puts every sample on a texel boundary and each glyph
+    // (or pixel column / row) falls to either side on its own. Half a pixel
+    // goes towards +x / +y (floor, not round), so text moved by whole pixels
+    // keeps its spacing across zero.
+    inline float snapToTargetPixel(float v) {
+        const float scale = targetPixelScale();
+        return scale > 0 ? std::floor(v * scale + 0.5f) / scale : v;
+    }
     // Camera coordinates retain fractional logical extents at fractional DPI.
     inline Vec2 targetLogicalSize() {
         const auto& target = currentTarget();
@@ -1533,7 +1544,9 @@ inline void ensureFontAtlasForText(const std::string& text) {
 }
 
 // Draw bitmap string
-// screenFixed = true (default): fixed to screen (cancel rotation/scale)
+// For the (x, y) forms scale, alignment and screenFixed are independent:
+// screenFixed = true (default): fixed to screen (cancel rotation/scale); the
+//                               glyphs are `scale` times their normal pixel size
 // screenFixed = false: follow current matrix transformation (rotation/scale applied)
 inline void drawBitmapString(const std::string& text, Vec3 pos, bool screenFixed = true) {
     ::trussc::internal::getDefaultContext().drawBitmapString(text, pos, screenFixed);
@@ -1544,23 +1557,30 @@ inline void drawBitmapString(const std::string& text, float x, float y, bool scr
 }
 
 // Draw bitmap string (with scale)
+// The Vec3 form is a billboard whose size follows perspective (see RenderContext)
 inline void drawBitmapString(const std::string& text, Vec3 pos, float scale) {
     ::trussc::internal::getDefaultContext().drawBitmapString(text, pos, scale);
 }
 
-inline void drawBitmapString(const std::string& text, float x, float y, float scale) {
-    ::trussc::internal::getDefaultContext().drawBitmapString(text, x, y, scale);
+inline void drawBitmapString(const std::string& text, float x, float y, float scale, bool screenFixed = true) {
+    ::trussc::internal::getDefaultContext().drawBitmapString(text, x, y, scale, screenFixed);
 }
 
 // Draw bitmap string (with alignment)
 inline void drawBitmapString(const std::string& text, Vec3 pos,
-                              Direction h, Direction v) {
-    ::trussc::internal::getDefaultContext().drawBitmapString(text, pos, h, v);
+                              Direction h, Direction v, bool screenFixed = true) {
+    ::trussc::internal::getDefaultContext().drawBitmapString(text, pos, h, v, screenFixed);
 }
 
 inline void drawBitmapString(const std::string& text, float x, float y,
-                              Direction h, Direction v) {
-    ::trussc::internal::getDefaultContext().drawBitmapString(text, x, y, h, v);
+                              Direction h, Direction v, bool screenFixed = true) {
+    ::trussc::internal::getDefaultContext().drawBitmapString(text, x, y, h, v, screenFixed);
+}
+
+// Draw bitmap string (with scale and alignment)
+inline void drawBitmapString(const std::string& text, float x, float y, float scale,
+                              Direction h, Direction v, bool screenFixed = true) {
+    ::trussc::internal::getDefaultContext().drawBitmapString(text, x, y, scale, h, v, screenFixed);
 }
 
 // Set text alignment
@@ -1637,10 +1657,13 @@ inline void drawBitmapStringHighlight(const std::string& text, float x, float y,
     const Vec2 offset = internal::bitmapAlignOffset(textWidth, textHeight, getTextAlignH(), getTextAlignV());
     const float offsetX = offset.x, offsetY = offset.y;
 
-    // Convert local coordinates to world coordinates (including offset)
+    // Convert the anchor to world coordinates, then align on screen (same rule
+    // as the screen-fixed drawBitmapString: the offset does not go through the
+    // matrix) and snap to whole pixels. The box below is placed from the
+    // snapped position, so it stays on its text.
     Mat4 currentMat = getMatrix();
-    float worldX = currentMat.m[0]*(x + offsetX) + currentMat.m[1]*(y + offsetY) + currentMat.m[3];
-    float worldY = currentMat.m[4]*(x + offsetX) + currentMat.m[5]*(y + offsetY) + currentMat.m[7];
+    float worldX = internal::snapToTargetPixel(currentMat.m[0]*x + currentMat.m[1]*y + currentMat.m[3] + offsetX);
+    float worldY = internal::snapToTargetPixel(currentMat.m[4]*x + currentMat.m[5]*y + currentMat.m[7] + offsetY);
 
     // Switch to ortho projection (same coordinate system as drawBitmapString)
     sgl_matrix_mode_projection();

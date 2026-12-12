@@ -1023,6 +1023,16 @@ public:
     // (Large implementations in tcRenderContext.cpp)
     // -----------------------------------------------------------------------
 
+    // 2D forms. Scale, alignment and screenFixed are independent:
+    //   screenFixed=true  (default): the position goes through the current
+    //                      matrix, but the glyphs are drawn unrotated at
+    //                      `scale` times their normal pixel size.
+    //   screenFixed=false: the glyphs follow the current matrix (rotation and
+    //                      scale), `scale` times their normal size.
+    // Forms without h / v use the current text alignment (setTextAlign). The
+    // alignment offset is scaled with the glyphs. Screen-fixed text is
+    // aligned on screen around the transformed anchor; following text is
+    // aligned in local coordinates.
     void drawBitmapString(const std::string& text, float x, float y, bool screenFixed = true);
 
     // Vec3 overload. The position is transformed by the current model matrix to
@@ -1041,15 +1051,17 @@ public:
         drawBitmapString(text, pos.x, pos.y, screenFixed);
     }
 
-    void drawBitmapString(const std::string& text, float x, float y, float scale);
+    void drawBitmapString(const std::string& text, float x, float y, float scale, bool screenFixed = true);
 
     // Vec3 + scale overload. Billboards through the current camera context with
     // a perspective-scaled glyph cell (like screenFixed=false) multiplied by
     // `scale`, so the label shrinks with distance. At z=0 on the default screen
     // the perspective factor is 1, matching the 2D (x, y, scale) overload's size.
+    // Unlike the 2D scale form it has no screenFixed argument.
     void drawBitmapString(const std::string& text, Vec3 pos, float scale) {
         if (drawBitmapStringBillboard(text, pos, textAlignH_, textAlignV_, /*screenFixed=*/false, scale)) return;
-        drawBitmapString(text, pos.x, pos.y, scale);
+        // No camera context: plain 2D that follows the transform, as before
+        drawBitmapString(text, pos.x, pos.y, scale, false);
     }
 
     // -----------------------------------------------------------------------
@@ -1070,6 +1082,10 @@ public:
 
     // Draw with alignment specified (Implementation in tcRenderContext.cpp)
     void drawBitmapString(const std::string& text, float x, float y,
+                          Direction h, Direction v, bool screenFixed = true);
+
+    // Scale and alignment together
+    void drawBitmapString(const std::string& text, float x, float y, float scale,
                           Direction h, Direction v, bool screenFixed = true);
 
     // Vec3 + alignment overload. Same billboard rule as the Vec3 overloads
@@ -1257,6 +1273,11 @@ private:
     // Text alignment (shortcut to style_)
     Direction& textAlignH_ = style_.textAlignH;
     Direction& textAlignV_ = style_.textAlignV;
+
+    // Shared implementation of the 2D drawBitmapString overloads
+    // (Implementation in tcRenderContext.cpp)
+    void drawBitmapString2D(const std::string& text, float x, float y, float scale,
+                            Direction h, Direction v, bool screenFixed);
 
     // Calculate bitmap string alignment offset
     Vec2 calcBitmapAlignOffset(const std::string& text, Direction h, Direction v) const {
