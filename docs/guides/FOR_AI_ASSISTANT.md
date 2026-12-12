@@ -4855,6 +4855,8 @@ void RectNode::setWidth(float w)  // Sets the rectangle's width.
 ```cpp
 void RectNodeButton::draw()  // Draws the button background and its centered label.
 bool RectNodeButton::isPressed() const  // Returns whether the button is in its pressed state.
+void RectNodeButton::onMouseEnter()  // Requests a redraw when the pointer enters the button.
+void RectNodeButton::onMouseLeave()  // Requests a redraw when the pointer leaves the button.
 bool RectNodeButton::onMousePress(const MouseEventArgs & e)  // Sets the button's pressed state and runs the inherited press handling.
 bool RectNodeButton::onMouseRelease(const MouseEventArgs & e)  // Clears the button's pressed state and runs the inherited release handling.
 ```

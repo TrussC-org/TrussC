@@ -67506,20 +67506,72 @@ protected:
 };
 '''
 
+["RectNodeButton::onMouseEnter"]
+description.en = "Requests a redraw when the pointer enters the button."
+description.ja = "ポインタがボタンに入ったときに再描画を要求する。"
+description.ko = "포인터가 버튼에 들어오면 다시 그리기를 요청한다."
+details.en = '''
+- This protected override calls `redraw()` so the hover color appears, also in `EVENT_DRIVEN` mode. In continuous drawing the request changes nothing.
+- A subclass that overrides it should call `RectNodeButton::onMouseEnter()` to keep the redraw.
+'''
+details.ja = '''
+- この protected のオーバーライドは `redraw()` を呼び、`EVENT_DRIVEN` モードでも hover の色が出るようにします。毎フレーム描画している場合は何も変わりません。
+- サブクラスでオーバーライドするときは、再描画を残すために `RectNodeButton::onMouseEnter()` を呼んでください。
+'''
+details.ko = '''
+- 이 protected 재정의 함수는 `redraw()`를 호출하여 `EVENT_DRIVEN` 모드에서도 hover 색이 보이게 합니다. 매 프레임 그리는 경우에는 달라지는 것이 없습니다.
+- 하위 클래스에서 재정의할 때는 다시 그리기를 유지하도록 `RectNodeButton::onMouseEnter()`를 호출하세요.
+'''
+snippet = '''
+class Ball : public RectNodeButton {
+protected:
+    void onMouseEnter() override {
+        RectNodeButton::onMouseEnter();
+        label = "hover";
+    }
+};
+'''
+
+["RectNodeButton::onMouseLeave"]
+description.en = "Requests a redraw when the pointer leaves the button."
+description.ja = "ポインタがボタンから出たときに再描画を要求する。"
+description.ko = "포인터가 버튼에서 나가면 다시 그리기를 요청한다."
+details.en = '''
+- This protected override calls `redraw()` so the button returns to its normal color, also in `EVENT_DRIVEN` mode. In continuous drawing the request changes nothing.
+- A subclass that overrides it should call `RectNodeButton::onMouseLeave()` to keep the redraw.
+'''
+details.ja = '''
+- この protected のオーバーライドは `redraw()` を呼び、`EVENT_DRIVEN` モードでもボタンが通常の色に戻るようにします。毎フレーム描画している場合は何も変わりません。
+- サブクラスでオーバーライドするときは、再描画を残すために `RectNodeButton::onMouseLeave()` を呼んでください。
+'''
+details.ko = '''
+- 이 protected 재정의 함수는 `redraw()`를 호출하여 `EVENT_DRIVEN` 모드에서도 버튼이 보통 색으로 돌아가게 합니다. 매 프레임 그리는 경우에는 달라지는 것이 없습니다.
+- 하위 클래스에서 재정의할 때는 다시 그리기를 유지하도록 `RectNodeButton::onMouseLeave()`를 호출하세요.
+'''
+snippet = '''
+class Ball : public RectNodeButton {
+protected:
+    void onMouseLeave() override {
+        RectNodeButton::onMouseLeave();
+        label = "";
+    }
+};
+'''
+
 ["RectNodeButton::onMousePress"]
 description.en = "Sets the button's pressed state and runs the inherited press handling."
 description.ja = "ボタンを押下状態にして継承元の押下処理を実行する。"
 description.ko = "버튼을 눌린 상태로 설정하고 상속한 누름 처리를 실행한다."
 details.en = '''
-- This protected override sets the pressed state to `true` for any mouse button, then calls `RectNode::onMousePress(e)`, which notifies `mousePressed` listeners and calls the simple `onMousePress(Vec2, int)` hook.
+- This protected override sets the pressed state to `true` for any mouse button, requests a redraw (so `EVENT_DRIVEN` apps show the press), then calls `RectNode::onMousePress(e)`, which notifies `mousePressed` listeners and calls the simple `onMousePress(Vec2, int)` hook.
 - Listeners and the simple hook see the updated state. The function returns `true`, consuming the press and making the button the grab target; see `Node::onMousePress` for shared coordinates and delivery rules.
 '''
 details.ja = '''
-- この protected のオーバーライドは、どのマウスボタンでも押下状態を `true` にしてから `RectNode::onMousePress(e)` を呼びます。継承元は `mousePressed` のリスナーに通知し、簡易版の `onMousePress(Vec2, int)` を呼びます。
+- この protected のオーバーライドは、どのマウスボタンでも押下状態を `true` にし、再描画を要求して（`EVENT_DRIVEN` でも押した色が出ます）から `RectNode::onMousePress(e)` を呼びます。継承元は `mousePressed` のリスナーに通知し、簡易版の `onMousePress(Vec2, int)` を呼びます。
 - リスナーと簡易版からは更新後の状態が見えます。戻り値は `true` で、押下を処理済みにして、このボタンがポインタをつかみます。共通の座標と伝達規則は `Node::onMousePress` を参照してください。
 '''
 details.ko = '''
-- 이 protected 재정의 함수는 마우스 버튼 종류와 관계없이 눌림 상태를 `true`로 설정한 다음 `RectNode::onMousePress(e)`를 호출합니다. 상속한 처리는 `mousePressed` 리스너에 알리고 간단한 `onMousePress(Vec2, int)` 훅을 호출합니다.
+- 이 protected 재정의 함수는 마우스 버튼 종류와 관계없이 눌림 상태를 `true`로 설정하고 다시 그리기를 요청한 다음(`EVENT_DRIVEN`에서도 누른 색이 보입니다) `RectNode::onMousePress(e)`를 호출합니다. 상속한 처리는 `mousePressed` 리스너에 알리고 간단한 `onMousePress(Vec2, int)` 훅을 호출합니다.
 - 리스너와 간단한 훅에서는 갱신된 상태를 확인할 수 있습니다. `true`를 반환하여 누름을 처리하고 이 버튼이 포인터를 잡게 합니다. 공통 좌표 및 전달 규칙은 `Node::onMousePress`를 참조하세요.
 '''
 snippet = '''
@@ -67537,15 +67589,15 @@ description.en = "Clears the button's pressed state and runs the inherited relea
 description.ja = "ボタンの押下状態を解除して継承元のリリース処理を実行する。"
 description.ko = "버튼의 눌림 상태를 해제하고 상속한 해제 처리를 실행한다."
 details.en = '''
-- This protected override clears the pressed state for any delivered mouse button, then calls `RectNode::onMouseRelease(e)`, which notifies `mouseReleased` listeners and calls the simple `onMouseRelease(Vec2, int)` hook.
+- This protected override clears the pressed state for any delivered mouse button, requests a redraw, then calls `RectNode::onMouseRelease(e)`, which notifies `mouseReleased` listeners and calls the simple `onMouseRelease(Vec2, int)` hook.
 - Listeners and the simple hook see the cleared state, and the function returns `true`. A captured release also arrives outside the button; this handler does not require a preceding press or check whether the pointer is inside. See `Node::onMouseRelease` for shared delivery rules.
 '''
 details.ja = '''
-- この protected のオーバーライドは、届いたマウスボタンの種類に関係なく押下状態を解除してから `RectNode::onMouseRelease(e)` を呼びます。継承元は `mouseReleased` のリスナーに通知し、簡易版の `onMouseRelease(Vec2, int)` を呼びます。
+- この protected のオーバーライドは、届いたマウスボタンの種類に関係なく押下状態を解除し、再描画を要求してから `RectNode::onMouseRelease(e)` を呼びます。継承元は `mouseReleased` のリスナーに通知し、簡易版の `onMouseRelease(Vec2, int)` を呼びます。
 - リスナーと簡易版からは解除後の状態が見え、戻り値は `true` です。ポインタをつかんでいる場合はボタンの外でもリリースが届きます。このハンドラは先行する押下を必須とせず、ポインタが内側かどうかも確認しません。共通の伝達規則は `Node::onMouseRelease` を参照してください。
 '''
 details.ko = '''
-- 이 protected 재정의 함수는 전달된 마우스 버튼 종류와 관계없이 눌림 상태를 해제한 다음 `RectNode::onMouseRelease(e)`를 호출합니다. 상속한 처리는 `mouseReleased` 리스너에 알리고 간단한 `onMouseRelease(Vec2, int)` 훅을 호출합니다.
+- 이 protected 재정의 함수는 전달된 마우스 버튼 종류와 관계없이 눌림 상태를 해제하고 다시 그리기를 요청한 다음 `RectNode::onMouseRelease(e)`를 호출합니다. 상속한 처리는 `mouseReleased` 리스너에 알리고 간단한 `onMouseRelease(Vec2, int)` 훅을 호출합니다.
 - 리스너와 간단한 훅에서는 해제된 상태를 확인할 수 있으며 `true`를 반환합니다. 포인터를 잡고 있으면 버튼 밖에서도 해제를 받습니다. 이 핸들러는 앞선 누름을 필수로 요구하거나 포인터가 내부에 있는지 확인하지 않습니다. 공통 전달 규칙은 `Node::onMouseRelease`를 참조하세요.
 '''
 snippet = '''
