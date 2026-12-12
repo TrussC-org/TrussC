@@ -2618,7 +2618,7 @@ void beginShape()  // Open a vertex buffer for a custom polygon, closed with end
 void beginStroke()  // Begin drawing a stroke.
 void drawArc(Vec3 center, float radius, float angleBegin, float angleEnd) [+1]  // Draw a circular arc spanning two angles.
 void drawBezier(Vec3 p0, Vec3 p1, Vec3 p2, Vec3 p3) [+2]  // Draw a Bezier curve.
-void drawBitmapString(const std::string & text, Vec3 pos, bool screenFixed = true) [+5]  // Draw fixed-size bitmap text at a 2D position, or as a screen-facing label in 3D space.
+void drawBitmapString(const std::string & text, Vec3 pos, bool screenFixed = true) [+6]  // Draw fixed-size bitmap text at a 2D position, or as a screen-facing label in 3D space.
 void drawBitmapStringHighlight(const std::string & text, float x, float y, const Color & background = Color(0, 0, 0), const Color & foreground = Color(1, 1, 1))  // Draw bitmap text with a solid background rectangle behind it.
 void drawBox(float w, float h, float d) [+5]  // Draw a 3D box.
 void drawCircle(Vec3 center, float radius) [+1]  // Draw a circle.
@@ -4855,15 +4855,21 @@ void RectNode::setSize(float w, float h) [+2]  // Sets the rectangle's dimension
 void RectNode::setWidth(float w)  // Sets the rectangle's width.
 ```
 
-### RectNodeButton — Provides a rectangular button with hover and press feedback.
+### RectNodeButton — Provides a rectangular button with click events, hover and press feedback, and a disabled state.
 
 ```cpp
+void RectNodeButton::clearFont()  // Removes the label font and returns to the bitmap label.
 void RectNodeButton::draw()  // Draws the button background and its centered label.
+const Font & RectNodeButton::getFont() const  // Returns the Font the button draws its label with.
+bool RectNodeButton::isEnabled() const  // Returns whether the button is enabled.
 bool RectNodeButton::isPressed() const  // Returns whether the button is in its pressed state.
+bool RectNodeButton::onMouseDrag(const MouseDragEventArgs & e)  // Runs the inherited drag handling unless the button is disabled.
 void RectNodeButton::onMouseEnter()  // Requests a redraw when the pointer enters the button.
 void RectNodeButton::onMouseLeave()  // Requests a redraw when the pointer leaves the button.
 bool RectNodeButton::onMousePress(const MouseEventArgs & e)  // Sets the button's pressed state and runs the inherited press handling.
 bool RectNodeButton::onMouseRelease(const MouseEventArgs & e)  // Clears the button's pressed state and runs the inherited release handling.
+void RectNodeButton::setEnabled(bool enabled)  // Enables or disables the button.
+void RectNodeButton::setFont(const Font & font)  // Sets the Font used to draw the button's label.
 ```
 
 ### Reflector — Defines the visitor interface for reflected values.
@@ -5894,6 +5900,7 @@ enum BlendMode { Alpha, Add, Multiply, Screen, Subtract, Disabled, Custom }  // 
 enum BlendOp { Add, Subtract, ReverseSubtract, Minimum, Maximum }  // Selects Add, Subtract, ReverseSubtract, Minimum or Maximum.
 enum ChipSoundNote::Wave { Sin, Square, Triangle, Sawtooth, Noise, PinkNoise, Silent }  // Defines the waveform choices for ChipSoundNote.
 enum Codec { None, LZ4 }  // Selects a byte-buffer compression codec.
+enum CornerType { Round, Squircle, Superellipse }  // Selects the corner shape of a RectNodeButton background.
 enum Cursor { Default, Arrow, IBeam, Crosshair, Hand, ResizeEW, ResizeNS, ResizeNWSE, ResizeNESW, ResizeAll, NotAllowed, Custom0, Custom1, Custom2, Custom3, Custom4, Custom5, Custom6, Custom7, Custom8, Custom9, Custom10, Custom11, Custom12, Custom13, Custom14, Custom15 }  // Selects a mouse cursor shape.
 enum CurveStyle::Mode { Tolerance, Resolution }  // Selects how curves are divided into line segments.
 enum Deliver { Inline, Main }  // Selects the delivery thread for an event listener.
