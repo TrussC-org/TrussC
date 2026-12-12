@@ -2984,6 +2984,7 @@ struct Cover_Profile : af::Scope<Profile> {
         (void)af::val<Profile>().threads;
         (void)af::val<Profile>().truncated;
         (void)af::val<Profile>().unattributed;
+        (void)af::val<Profile>().waitSamples;
     }
 };
 
@@ -3016,9 +3017,11 @@ struct Cover_ProfileFunction : af::Scope<ProfileFunction> {
         (void)af::val<ProfileFunction>().address;
         (void)af::val<ProfileFunction>().module;
         (void)af::val<ProfileFunction>().name;
+        (void)af::val<ProfileFunction>().own;
         (void)af::val<ProfileFunction>().self;
         (void)af::val<ProfileFunction>().shortName;
         (void)af::val<ProfileFunction>().total;
+        (void)af::val<ProfileFunction>().wait;
     }
 };
 

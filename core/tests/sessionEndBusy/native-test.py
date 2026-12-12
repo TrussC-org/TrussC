@@ -325,6 +325,7 @@ Context* nonWindowContextIfInitialized() { return nullptr; }
 void endAppAttachment(std::shared_ptr<int>, Context&) {}
 void retireAppOwner(std::shared_ptr<Owner>) { state.owners.pop_back(); }
 void cancelLogoutWatchdog() {}
+void shutdownProfileCapture() noexcept {}
 void stopSystemAppearance() noexcept {}
 void destroySessionAuthority(void* authority) { if (authority) ++authorityDisposals; }
 bool sg_isvalid() { return true; }

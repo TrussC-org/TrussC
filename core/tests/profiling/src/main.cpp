@@ -2046,6 +2046,16 @@ void ownAndWaitCapture() {
         if (shortFunctionName(fn.name).starts_with("std::")) check(fn.own == 0, "std hash/library functions have zero own samples");
     }
     check(p.waitSamples > 0 && waitLeaf, "sleep produces wait samples and a flagged wait leaf");
+    if (!(p.waitSamples > 0 && waitLeaf)) {
+        // Name the leaves, so a C library whose wait leaf is not on the list can be added.
+        logNotice("profiling test") << "waitSamples=" << p.waitSamples << " samples=" << p.samples;
+        for (size_t i = 0; i < std::min<size_t>(8, p.functions.size()); ++i)
+            logNotice("profiling test") << "  self=" << p.functions[i].self << " total=" << p.functions[i].total
+                << " wait=" << p.functions[i].wait << " " << p.functions[i].name << " (" << p.functions[i].module << ")";
+        for (const auto& e : p.edges)
+            if (e.calleeShort.find("sleep") != std::string::npos || e.callerShort.find("sleep") != std::string::npos)
+                logNotice("profiling test") << "  edge " << e.caller << " -> " << e.callee << " " << e.samples;
+    }
     check(p.waitSamples <= p.samples && own <= p.samples - p.waitSamples, "real capture wait and own counts stay within selected samples");
 }
 #endif
