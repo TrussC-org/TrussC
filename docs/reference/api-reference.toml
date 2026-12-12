@@ -43113,16 +43113,13 @@ details.ko = '''
 '''
 related = ["VideoPlayerBase::hasAudio", "VideoPlayerBase::getAudioData"]
 snippet = '''
-class tcApp : public App {
-    VideoPlayer player;
-    void setup() override {
-        player.load("movie.mp4");
-        auto audioBytes = player.extractAudioData();
-        if (audioBytes.empty()) {
-            logWarning("Video") << "No audio extracted";
-        }
+void tcApp::setup() {
+    player.load("movie.mp4");
+    auto audioBytes = player.extractAudioData();
+    if (audioBytes.empty()) {
+        logWarning("Video") << "No audio extracted";
     }
-};
+}
 '''
 
 ["VideoPlayer::getAudioSampleRate"]
@@ -63083,16 +63080,13 @@ details.ko = '''
 '''
 related = ["VideoPlayer::extractAudioData", "VideoPlayerBase::getAudioData"]
 snippet = '''
-class tcApp : public App {
-    VideoPlayer player;
-    void setup() override {
-        player.load("movie.mp4");
-        auto audioBytes = player.extractAudioData();
-        if (audioBytes.empty()) {
-            logWarning("Video") << "No audio extracted";
-        }
+void tcApp::setup() {
+    player.load("movie.mp4");
+    auto audioBytes = player.extractAudioData();
+    if (audioBytes.empty()) {
+        logWarning("Video") << "No audio extracted";
     }
-};
+}
 '''
 
 ["VideoPlayerBase::getAudioData"]
