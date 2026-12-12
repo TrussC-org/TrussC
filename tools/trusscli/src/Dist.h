@@ -109,9 +109,10 @@ struct BinaryInfo {
     std::string format;               // "pe", "elf", "macho"
     std::string arch;                 // "x64", "arm64", "x86", "universal", or "" if unknown
     std::vector<std::string> imports; // PE only: imported DLL names, lowercase
+    std::vector<std::string> pdbNames; // PE only: CodeView RSDS filenames, lowercase
 };
 
-// Reads the header (and, for PE, the import table) of an executable or DLL.
+// Reads the header (and PE import/debug directories) of an executable or DLL.
 // Never throws; a file it cannot read gives valid == false.
 BinaryInfo readBinaryInfo(const fs::path& file);
 

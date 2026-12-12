@@ -57,9 +57,10 @@ The top of the package is your project's `bin/` folder, minus build leftovers:
 | (written by pack, Windows) | the VC++ runtime DLLs the app imports |
 
 Windows `.pdb` files go to a separate `<name>-<version>-windows-<arch>-symbols/` folder next to the package. Keep it to read crash reports; do not ship it.
+A `.pdb` is copied only when a packaged `.exe` or `.dll` was built with it (the binary records its PDB name). A leftover PDB from an older build, such as a RelWithDebInfo PDB next to a Release exe, is skipped with a warning. To get symbols that match, pack without `--release` (the default build keeps debug symbols):
 
 ```sh
-trusscli pack --release --archive
+trusscli pack --archive
 ```
 
 ### Other programs and large data
@@ -210,6 +211,8 @@ Optional. `trusscli pack --init` writes it with every key, so turning something 
 | `licenses` | `[]` | `[{"name": "Node.js", "file": "..."}]`: your own third-party notices |
 | `installer.showEula` | `false` | Windows installer: an EULA page with "I Agree" |
 | `installer.showNotices` | `false` | Windows installer: a read-only page with the third-party notices |
+
+With no `author`, `--installer` prints an advisory and leaves the copyright line absent; set it in `pack.json`: `{"author": "Example Studio"}`.
 
 Unknown keys give a warning and are ignored. Use the template to check the supported keys:
 

@@ -166,6 +166,32 @@ void readPe(const std::string& d, BinaryInfo& info) {
     auto add = [&](const std::string& name) {
         if (!name.empty() && seen.insert(name).second) info.imports.push_back(name);
     };
+    // Directory 6: IMAGE_DEBUG_DIRECTORY records (28 bytes). CodeView data
+    // uses a file pointer, and RSDS stores signature/GUID/age before the path.
+    if (directoryCount > 6) {
+        const size_t directory = optional + directories + 6 * 8;
+        size_t at = 0;
+        const uint32_t rva = le32(d, directory);
+        const uint32_t size = le32(d, directory + 4);
+        if (rva && offsetOf(rva, at)) {
+            const size_t bytes = (std::min)(static_cast<size_t>(size), d.size() - at);
+            for (size_t entry = 0; entry + 28 <= bytes; entry += 28) {
+                const size_t record = at + entry;
+                if (le32(d, record + 12) != 2) continue; // IMAGE_DEBUG_TYPE_CODEVIEW
+                const size_t dataSize = le32(d, record + 16);
+                const size_t data = le32(d, record + 24);
+                if (dataSize < 25 || data > d.size() || dataSize > d.size() - data ||
+                    d.compare(data, 4, "RSDS") != 0) continue;
+                const size_t end = d.find('\0', data + 24);
+                if (end == std::string::npos || end >= data + dataSize) continue;
+                std::string path = d.substr(data + 24, end - data - 24);
+                // PE paths can use Windows separators even on a Unix host.
+                std::replace(path.begin(), path.end(), '\\', '/');
+                const std::string name = lower(path.substr(path.find_last_of('/') + 1));
+                if (!name.empty()) info.pdbNames.push_back(name);
+            }
+        }
+    }
     // Directory 1: imports (20-byte descriptors, Name at +12, ends with zeros).
     if (directoryCount > 1) {
         size_t at = 0;
@@ -973,6 +999,23 @@ bool makePlan(const PlanInput& in, Plan& plan, std::string& error) {
         }
     }
 
+    if (in.platform == Platform::Windows) {
+        // A Release build can overwrite an EXE while leaving its old PDB.
+        // Only packaged binaries' CodeView entries establish a symbol match.
+        std::set<std::string> pdbNames;
+        for (const auto& item : plan.files) {
+            const std::string ext = lower(item.source.extension().string());
+            if (ext != ".exe" && ext != ".dll") continue;
+            const auto info = readBinaryInfo(item.source);
+            pdbNames.insert(info.pdbNames.begin(), info.pdbNames.end());
+        }
+        std::erase_if(plan.symbols, [&](const CopyItem& symbol) {
+            if (pdbNames.count(lower(toUtf8(fromUtf8(symbol.target).filename())))) return false;
+            plan.warnings.push_back("Skipped stale PDB " + symbol.target +
+                ": no packaged executable or DLL names it in a CodeView RSDS entry");
+            return true;
+        });
+    }
     if (!plan.symbols.empty())
         plan.symbolsDir = in.outputDir / fromUtf8(plan.folderName + "-symbols");
     if (in.platform == Platform::Linux) plan.launcherName = in.projectName + ".sh";

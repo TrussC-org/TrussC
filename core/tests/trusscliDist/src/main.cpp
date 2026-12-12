@@ -653,9 +653,12 @@ void testPackage(const fs::path& self, const fs::path& scratch) {
     write(project / "extra" / "tool" / "run.js", "include me");
     write(project / "LICENSE-node", "node license\n");
     fs::path executable;
+    const auto selfPdbs = dist::readBinaryInfo(self).pdbNames;
     if (platform == dist::Platform::Windows) {
         executable = bin / "myApp.exe";
-        write(bin / "myApp.pdb", "symbols");
+        // The copied test binary names its own PDB; myApp.pdb matches nothing.
+        if (!selfPdbs.empty()) write(bin / selfPdbs[0], "symbols");
+        write(bin / "myApp.pdb", "stale");
         write(bin / "myApp.ilk", "leftover");
     } else if (platform == dist::Platform::MacOS) {
         executable = bin / "myApp.app" / "Contents" / "MacOS" / "myApp";
@@ -746,9 +749,15 @@ void testPackage(const fs::path& self, const fs::path& scratch) {
 
     if (platform == dist::Platform::Windows) {
         check("exe copied", fs::exists(pkg / "myApp.exe"));
-        check("pdb in the symbols folder, not the package",
-              fs::exists(plan.symbolsDir / "myApp.pdb") && !fs::exists(pkg / "myApp.pdb") &&
-                  plan.symbolsDir.filename() == plan.folderName + "-symbols");
+        if (!selfPdbs.empty()) {
+            check("pdb in the symbols folder, not the package",
+                  fs::exists(plan.symbolsDir / selfPdbs[0]) && !fs::exists(pkg / selfPdbs[0]) &&
+                      plan.symbolsDir.filename() == plan.folderName + "-symbols");
+        }
+        bool staleWarned = false;
+        for (const auto& w : plan.warnings) staleWarned = staleWarned || contains(w, "Skipped stale PDB myApp.pdb");
+        check("a PDB no packaged binary names is skipped with a warning",
+              staleWarned && !fs::exists(plan.symbolsDir / "myApp.pdb") && !fs::exists(pkg / "myApp.pdb"));
         check("build leftovers dropped", !fs::exists(pkg / "myApp.ilk"));
         bool allRuntime = !runtimeImports.empty();
         for (const auto& dll : runtimeImports) allRuntime = allRuntime && fs::exists(pkg / dll);

@@ -1,4 +1,5 @@
 #include "ProjectOps.h"
+#include "Dist.h"
 #include "GeneratedFile.h"
 #include "TrussC.h"
 #include <cerrno>
@@ -39,6 +40,33 @@ void removeBuildDirectory(const fs::path& path) { fs::remove_all(path); }
 int main(int argc, char** argv) {
     if (argc < 3) return 2;
     std::string mode = argv[1];
+    if (mode == "windows-symbols") {
+        dist::PlanInput input;
+        input.platform = dist::Platform::Windows;
+        input.projectDir = argv[2];
+        input.binDir = input.projectDir / "bin";
+        input.outputDir = input.projectDir / "pack";
+        input.projectName = "sample";
+        input.config.name = "sample";
+        input.config.version = "1.0.0";
+        input.config.exclude = {"excluded.dll"};
+        dist::Plan plan;
+        std::string error;
+        const bool success = dist::makePlan(input, plan, error) && dist::writePackage(input, plan, error);
+        tc::Json symbols = tc::Json::array();
+        for (const auto& symbol : plan.symbols) symbols.push_back(symbol.target);
+        std::cout << tc::Json{{"success", success}, {"error", error}, {"symbols", symbols},
+            {"warnings", plan.warnings}, {"symbolsDir", plan.symbolsDir.string()}};
+        return 0;
+    }
+    if (mode == "nsis") {
+        dist::NsisInput input;
+        input.name = "sample";
+        input.version = "1.0.0";
+        if (argc > 3) input.author = argv[3];
+        std::cout << dist::nsisScript(input);
+        return 0;
+    }
     if (mode == "android-devices") {
         std::cout << tc::Json(projectOps::parseAndroidDevices(argv[2]));
         return 0;
@@ -97,7 +125,7 @@ int main(int argc, char** argv) {
                 return false;
             };
             distInput.archive = mode == "stop" || mode == "force" || mode == "pre-stopped-archive";
-            distInput.installer = mode == "installer-stop" || mode == "installer-force";
+            distInput.installer = mode == "installer" || mode == "installer-stop" || mode == "installer-force";
             return projectOps::dist(distInput, log);
         }
         if (runOperation) {

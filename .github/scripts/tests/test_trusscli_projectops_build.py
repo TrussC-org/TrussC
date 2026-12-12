@@ -9,6 +9,7 @@ from pathlib import Path
 import select
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
@@ -18,6 +19,29 @@ import unittest
 ROOT = Path(__file__).resolve().parents[3]
 EXE = ".exe" if sys.platform == "win32" else ""
 CLI = Path(os.environ.get("TRUSSCLI", ROOT / ("tools/trusscli/bin/trusscli" + EXE))).resolve()
+
+
+def pe_fixture(pdb_path=None, pe32=False):
+    """One raw-data section, optionally containing a CodeView RSDS entry."""
+    data = bytearray(1024)
+    data[:2] = b'MZ'
+    struct.pack_into('<I', data, 0x3c, 0x80)
+    data[0x80:0x84] = b'PE\0\0'
+    optional_size = 224 if pe32 else 240
+    struct.pack_into('<HH', data, 0x84, 0x14c if pe32 else 0x8664, 1)
+    struct.pack_into('<H', data, 0x94, optional_size)
+    optional = 0x98
+    struct.pack_into('<H', data, optional, 0x10b if pe32 else 0x20b)
+    directories = optional + (96 if pe32 else 112)
+    struct.pack_into('<I', data, directories - 4, 16)
+    section = optional + optional_size
+    struct.pack_into('<IIII', data, section + 8, 512, 0x1000, 512, 512)
+    if pdb_path is not None:
+        rsds = b'RSDS' + bytes(range(16)) + struct.pack('<I', 1) + pdb_path.encode() + b'\0'
+        struct.pack_into('<II', data, directories + 6 * 8, 0x1000, 28)
+        struct.pack_into('<IIII', data, 512 + 12, 2, len(rsds), 0x1040, 576)
+        data[576:576 + len(rsds)] = rsds
+    return data
 
 
 def host_uses_deb():
@@ -736,6 +760,101 @@ while True:
                 '    (Path(sys.argv[3]) / sys.argv[-2]).write_text("partial archive")\n'
                 + rest, encoding="utf-8")
             (self.base / "fake-bin" / tool).chmod(0o755)
+
+    @unittest.skipUnless(host_uses_deb() and all(shutil.which(tool) for tool in
+                         ("dpkg-deb", "dpkg-shlibdeps", "strip")), "requires Debian packaging tools")
+    def test_deb_permissions_and_missing_author(self):
+        self.env["TRUSSC_DIR"] = str(ROOT)
+        self.app.parent.mkdir(parents=True)
+        shutil.copy2('/bin/true', self.app)
+        data = self.app.parent / 'data'
+        data.mkdir()
+        (data / 'readme.txt').write_text('asset', encoding='utf-8')
+        (data / 'helper.sh').write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
+        for directory in (self.app.parent, data):
+            directory.chmod(0o775)
+        self.app.chmod(0o775)
+        (data / 'readme.txt').chmod(0o664)
+        (data / 'helper.sh').chmod(0o775)
+        (data / 'readme-link').symlink_to('readme.txt')
+        advice = 'No author in pack.json: the installer has no copyright line. Set "author" to fill it in.'
+        for author in (None, '', 'Example Studio'):
+            with self.subTest(author=author):
+                config = {} if author is None else {'author': author}
+                (self.project / 'pack.json').write_text(json.dumps(config), encoding='utf-8')
+                result = subprocess.run([str(self.driver), 'pack-installer', str(self.project)],
+                                        env=self.env, capture_output=True, text=True, encoding="utf-8", errors="replace", umask=0o002, check=True)
+                report = json.loads(result.stdout)
+                self.assertTrue(report['success'], report)
+                self.assertEqual(report['output'].count(advice), 0 if author else 1)
+                package = next((self.project / 'pack').glob('*.deb'))
+                listing = subprocess.check_output(['dpkg-deb', '-c', str(package)], text=True, encoding="utf-8", errors="replace")
+                modes = {}
+                for line in listing.splitlines():
+                    fields = line.split()
+                    mode, owner, path = fields[0], fields[1], fields[5]
+                    self.assertEqual(owner, 'root/root', line)
+                    modes[path] = mode
+                    if mode.startswith('d'):
+                        self.assertEqual(mode, 'drwxr-xr-x', line)
+                    elif mode.startswith('-'):
+                        expected = '-rwxr-xr-x' if 'x' in mode else '-rw-r--r--'
+                        self.assertEqual(mode, expected, line)
+                self.assertEqual(modes['./opt/sample/sample'], '-rwxr-xr-x')
+                self.assertEqual(modes['./opt/sample/data/helper.sh'], '-rwxr-xr-x')
+                self.assertEqual(modes['./opt/sample/data/readme.txt'], '-rw-r--r--')
+                self.assertTrue(modes['./opt/sample/data/readme-link'].startswith('l'))
+                self.assertTrue(modes['./usr/bin/sample'].startswith('l'))
+                self.assertEqual(self.app.stat().st_mode & 0o777, 0o775)
+                self.assertEqual((data / 'readme.txt').stat().st_mode & 0o777, 0o664)
+        (self.project / 'pack.json').write_text('{}', encoding='utf-8')
+        report = self.operate('pack')
+        self.assertNotIn(advice, report['output'])
+
+    def windows_symbols(self):
+        result = subprocess.run([str(self.driver), 'windows-symbols', str(self.project)],
+                                capture_output=True, text=True, encoding="utf-8", errors="replace", check=True)
+        report = json.loads(result.stdout)
+        self.assertTrue(report['success'], report)
+        return report
+
+    def test_windows_symbols_skip_same_stem_without_codeview(self):
+        binary = self.project / 'bin'
+        binary.mkdir()
+        (binary / 'sample.exe').write_bytes(pe_fixture())
+        (binary / 'sample.pdb').write_bytes(b'stale symbols')
+        report = self.windows_symbols()
+        self.assertEqual(report['symbols'], [])
+        self.assertIn('Skipped stale PDB sample.pdb', '\n'.join(report['warnings']))
+        self.assertEqual(report['symbolsDir'], '')
+        self.assertFalse(list((self.project / 'pack').glob('*-symbols')))
+
+    def test_windows_symbols_copy_codeview_matches(self):
+        binary = self.project / 'bin'
+        (binary / 'plugins').mkdir(parents=True)
+        (binary / 'sample.exe').write_bytes(pe_fixture(r'C:\build\renamed.PDB'))
+        (binary / 'library.DLL').write_bytes(pe_fixture('library.pdb', pe32=True))
+        (binary / 'plugins/helper.dll').write_bytes(pe_fixture(r'D:\obj\HELPER.PDB'))
+        (binary / 'excluded.dll').write_bytes(pe_fixture('excluded.pdb'))
+        for name in ('renamed.pdb', 'sample.pdb', 'old.pdb', 'library.PDB',
+                     'excluded.pdb', 'plugins/helper.pdb'):
+            (binary / name).write_bytes(b'fixture')
+        report = self.windows_symbols()
+        self.assertEqual(set(report['symbols']), {'renamed.pdb', 'library.PDB', 'plugins/helper.pdb'})
+        for stale in ('sample.pdb', 'old.pdb', 'excluded.pdb'):
+            self.assertIn('Skipped stale PDB ' + stale, '\n'.join(report['warnings']))
+        actual = {p.relative_to(report['symbolsDir']).as_posix()
+                  for p in Path(report['symbolsDir']).rglob('*') if p.is_file()}
+        self.assertEqual(actual, set(report['symbols']))
+
+    def test_nsis_omits_copyright_without_author(self):
+        for author in ('', 'Example Studio'):
+            script = subprocess.check_output([str(self.driver), 'nsis', str(self.project), author], text=True, encoding="utf-8", errors="replace")
+            self.assertEqual('LegalCopyright' in script, bool(author))
+            self.assertEqual('CompanyName' in script, bool(author))
+            self.assertNotIn('LegalCopyright" ""', script)
+            if author:
+                self.assertIn(author, script)
 
     @unittest.skipUnless(sys.platform == "linux", "Linux packaging fixtures")
     def test_dist_archive_and_installer_stop_cooperatively(self):
