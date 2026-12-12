@@ -78853,17 +78853,17 @@ description.ko = "대기 함수가 없는 샘플에서 리프부터 루트로 ma
 details.en = '''
 - A hot library call shows up as time of the app function that calls it: a slow `std::unordered_map::find` inside `updateParticles()` adds to `updateParticles()`'s `own`.
 - Waits are left out, so `own` divided by `samples - waitSamples` is the function's share of the busy time.
-- The function list keeps the top N by `self` and the top N by `own`, so an app function with little self time but large `own` is not cut.
+- The `tc_get_profile` function list keeps the top N by `self` and the top N by `own`, so an app function with little self time but large `own` is not cut. `getProfile().functions` returns every function.
 '''
 details.ja = '''
 - 重いライブラリ呼び出しは、それを呼んだアプリ関数の時間として出ます。`updateParticles()` の中の遅い `std::unordered_map::find` は `updateParticles()` の `own` に入ります。
 - 待機は含まないので、`own` を `samples - waitSamples` で割ると、処理中の時間に占めるその関数の割合になります。
-- 関数リストは `self` の上位 N 件と `own` の上位 N 件を残すので、self は小さくても `own` が大きいアプリ関数は削られません。
+- `tc_get_profile` の関数リストは `self` の上位 N 件と `own` の上位 N 件を残すので、self は小さくても `own` が大きいアプリ関数は削られません。`getProfile().functions` はすべての関数を返します。
 '''
 details.ko = '''
 - 무거운 라이브러리 호출은 그것을 부른 앱 함수의 시간으로 나타납니다. `updateParticles()` 안의 느린 `std::unordered_map::find`는 `updateParticles()`의 `own`에 들어갑니다.
 - 대기는 제외하므로 `own`을 `samples - waitSamples`로 나누면 바쁜 시간 중 그 함수의 비율이 됩니다.
-- 함수 목록은 `self` 상위 N개와 `own` 상위 N개를 남기므로, self는 작아도 `own`이 큰 앱 함수는 잘리지 않습니다.
+- `tc_get_profile`의 함수 목록은 `self` 상위 N개와 `own` 상위 N개를 남기므로, self는 작아도 `own`이 큰 앱 함수는 잘리지 않습니다. `getProfile().functions`는 모든 함수를 반환합니다.
 '''
 related = ["Profile::waitSamples", "ProfileFunction::wait", "getProfile"]
 snippet = '''
