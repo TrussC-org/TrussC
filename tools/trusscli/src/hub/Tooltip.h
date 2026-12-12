@@ -1,4 +1,5 @@
 #pragma once
+#include <sstream>
 #include "Theme.h"
 #include <algorithm>
 #include <cfloat>
@@ -147,7 +148,7 @@ inline void tooltipRows(const std::vector<TipRow>& rows) {
     if (!ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_NoSharedDelay | ImGuiHoveredFlags_AllowWhenDisabled)) return;
     tooltipFrame(rows, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
 }
-inline void tooltipForRect(const std::string& key, ImVec2 min, ImVec2 max, const std::string& value) {
+inline void tooltipForRect(const std::string& key, ImVec2 min, ImVec2 max, const std::string& value, const std::string& secondaryLine = {}) {
     static std::string hoverKey;
     static double hoverStart = 0;
     static int hoverFrame = -1;
@@ -161,7 +162,16 @@ inline void tooltipForRect(const std::string& key, ImVec2 min, ImVec2 max, const
     if (ImGui::GetTime() - hoverStart < tooltipDelay) return;
     const float maxWidth = (std::min)(320.0f, ImGui::GetMainViewport()->Size.x - 32) - 16;
     std::vector<TipRow> rows;
-    for (auto& line : wrapTooltip(value, maxWidth)) rows.push_back({TipCell{std::move(line)}});
+    std::istringstream lines(value);
+    std::string line;
+    while (std::getline(lines, line)) {
+        const bool secondary = line == secondaryLine;
+        for (auto& wrapped : wrapTooltip(line, maxWidth)) {
+            TipCell cell{std::move(wrapped)};
+            cell.secondary = secondary;
+            rows.push_back({std::move(cell)});
+        }
+    }
     tooltipFrame(rows, min, max);
 }
 }

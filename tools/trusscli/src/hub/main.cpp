@@ -3130,7 +3130,7 @@ class HubApp : public App {
             const auto files = includeGraphMonitor.snapshot();
             const bool previousFramework = structurePaneState.showFramework;
             const bool previousAllLinks = structurePaneState.allLinks;
-            gui2::structurePane(structurePaneState, snapshot ? &*snapshot : nullptr, files.graph, files.classes,
+            gui2::structurePane(structurePaneState, snapshot ? &*snapshot : nullptr, files.graph, files.classes, files.lifecycle,
                 files.graph.status == projectOps::IncludeGraph::Status::ok || fs::exists(utf8ToPath(project.path) / ProjectGenerator::buildDirForPreset(
 #if defined(__APPLE__)
                     "macos"
@@ -3204,7 +3204,7 @@ class HubApp : public App {
         const bool split = canSplit && profilerSplit;
         if (split && monitorTab == 0) monitorTab = 1;
         if (runMonitor) {
-            runMonitor->profileVisible(monitor && (monitorTab == 1 || (monitorTab == 2 && structurePaneState.view == gui2::kStructureClasses && runMonitor->snapshot().profile.running.value_or(false))), profilerPaneState.window);
+            runMonitor->profileVisible(monitor && (monitorTab == 1 || (monitorTab == 2 && runMonitor->snapshot().profile.running.value_or(false))), profilerPaneState.window);
             runMonitor->profileTreeVisible(monitor && monitorTab == 1 && profilerPaneState.view == 2);
             runMonitor->profileThreadTrees(monitor && monitorTab == 1 && profilerPaneState.view == 2 ? profilerPaneState.openThreads : std::vector<std::string>{});
             runMonitor->structureVisible(monitor && monitorTab == 2 && structurePaneState.view == gui2::kStructureClasses);
@@ -3218,7 +3218,7 @@ class HubApp : public App {
 #endif
         const auto projectDir = utf8ToPath(project.path);
         const auto target = profilerExecutable.empty() ? sanitizeProjectName(projectDir.filename().string()) : profilerExecutable;
-        includeGraphMonitor.filesVisible(monitor && monitorTab == 2 && structurePaneState.view == gui2::kStructureFiles,
+        includeGraphMonitor.filesVisible(monitor && monitorTab == 2,
             projectDir, projectDir / ProjectGenerator::buildDirForPreset(preset), target);
         if (wide) ImGui::BeginChild("##monitor-column", ImVec2(monitorColumnWidth, 0));
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + gui2::captionOffset());

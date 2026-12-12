@@ -1,5 +1,6 @@
 #pragma once
 #include <nlohmann/json.hpp>
+#include "IncludeGraph.h"
 #include <tc/utils/internal/tcProfileClassify.h>
 #include <array>
 #include <optional>
@@ -41,6 +42,13 @@ struct ProfileView {
     std::vector<ProfileRow> callTree;
     bool hasCallTree = false;
 };
+struct LifecycleWeight {
+    double samples = 0, share = 0;
+    bool available = false;
+};
+// Audio and thread time have no byPhase slots in the current profiler schema.
+std::array<LifecycleWeight, lifecycleCount> lifecycleWeights(const ProfileView& profile,
+    const std::vector<std::string>& types);
 using ProfileSource = trussc::internal::ProfileCodeSource;
 bool isIdleFunction(const std::string& name);
 // Samples in the waiting phases (Present: display/vsync, Idle: the OS loop between frames).
