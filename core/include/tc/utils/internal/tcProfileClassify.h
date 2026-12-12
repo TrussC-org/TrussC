@@ -145,12 +145,17 @@ inline bool isProfileWaitFunction(std::string_view name) {
     auto leaf = withoutStub(std::string(name));
     leaf = leaf.substr(0, leaf.find('('));
     while (!leaf.empty() && leaf.back() == ' ') leaf.pop_back();
+    // ntdll exports every Nt* system call under a Zw* alias too; symbols may resolve to either.
+    if (leaf.starts_with("Zw")) leaf.replace(0, 2, "Nt");
     static constexpr std::string_view waits[] = {
         "mach_msg2_trap", "mach_msg_trap", "semaphore_wait_trap", "semaphore_timedwait_trap",
         "__psynch_cvwait", "__psynch_mutexwait", "__semwait_signal", "__ulock_wait", "__ulock_wait2",
         "__select", "kevent", "kevent64", "kevent_id", "__workq_kernreturn", "poll", "__pselect",
-        "NtWaitForSingleObject", "NtWaitForMultipleObjects", "ZwWaitForSingleObject", "ZwWaitForMultipleObjects",
-        "NtDelayExecution", "NtUserMsgWaitForMultipleObjectsEx", "NtUserGetMessage", "NtUserWaitMessage",
+        "NtWaitForSingleObject", "NtWaitForMultipleObjects", "NtDelayExecution",
+        "NtUserMsgWaitForMultipleObjectsEx", "NtUserGetMessage", "NtUserWaitMessage",
+        // SRW locks / condition variables / WaitOnAddress, the thread pool's idle wait, IOCP, keyed events.
+        "NtWaitForAlertByThreadId", "NtWaitForWorkViaWorkerFactory", "NtRemoveIoCompletion", "NtRemoveIoCompletionEx",
+        "NtWaitForKeyedEvent", "NtSignalAndWaitForSingleObject",
         "epoll_wait", "epoll_pwait", "ppoll", "select", "pselect", "nanosleep", "clock_nanosleep", "futex",
         "__futex_abstimed_wait_common", "__futex_abstimed_wait_common64", "pthread_cond_wait", "pthread_cond_timedwait",
         // glibc exports these waits under a GLOBAL "__" name beside the WEAK public alias.

@@ -1963,7 +1963,8 @@ void swapchainBeginCapture() {
 void profileClassification() {
     for (const auto& [name, wait] : std::vector<std::pair<std::string, bool>>{
             {"mach_msg2_trap", true}, {"[stub] semaphore_timedwait_trap()", true},
-            {"futex(int)", true}, {"NtWaitForSingleObject", true}, {"__poll", true},
+            {"futex(int)", true}, {"NtWaitForSingleObject", true}, {"ZwDelayExecution", true},
+            {"ZwWaitForMultipleObjects", true}, {"Zwanzig()", false}, {"__poll", true},
             {"pthread_cond_clockwait", true}, {"hashLookupHotLoop()", false}, {"pollSomething()", false}})
         check(isProfileWaitFunction(name) == wait, "shared wait classifier table");
     for (const auto& [module, app] : std::vector<std::pair<std::string, bool>>{
@@ -2032,7 +2033,8 @@ void ownAndWaitCapture() {
     stopProfiling();
     const auto p = getProfile();
     const auto hot = std::find_if(p.functions.begin(), p.functions.end(), [](const auto& fn) {
-        return fn.name.find("hashLookupHotLoop(") != std::string::npos;
+        // DbgHelp names (Windows) carry no parameter list, so match the bare name.
+        return fn.name.find("hashLookupHotLoop") != std::string::npos;
     });
     check(sum > 0 && hot != p.functions.end() && hot->total > 0 && hot->own >= .7 * hot->total,
         "hash lookup app function owns most of its inclusive samples");
