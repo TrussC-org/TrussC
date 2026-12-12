@@ -3238,6 +3238,9 @@ inline void drawCone(float x, float y, float z, float radius, float height, int 
 // TrussC application base class
 #include "tcBaseApp.h"
 
+#include "tc/types/tcLayerNode.h"
+#include "tc/types/tcViewportNode.h"
+
 // TrussC headless mode (no window)
 #include "tc/app/tcHeadlessApp.h"
 

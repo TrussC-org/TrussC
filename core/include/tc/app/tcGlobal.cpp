@@ -1269,6 +1269,7 @@ void RenderTarget::restartClear(float r, float g, float b, float a) {
     }
 }
 
+TargetPassScope::TargetPassScope(RenderTarget& target, uint64_t token) : target_(&target), token_(token) {}
 TargetPassScope::TargetPassScope(RenderTarget& target) : target_(&target), token_(pushTarget(target)) {}
 TargetPassScope::TargetPassScope(const sg_pass& pass, int width, int height,
                                 sg_pixel_format format, int samples, bool depth) : target_(&owned_) {

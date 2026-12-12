@@ -79827,3 +79827,157 @@ void tcApp::setup() {
 ```
 '''
 related = ["Shader", "FullscreenShader", "BlendDesc", "Shader::clearBlendMode"]
+
+["LayerNode"]
+category = "scene_graph"
+description.en = "Owns an Fbo, draws its children into it, and composites the group in tree order."
+description.ja = "Fbo を所有し、子を描画してからツリー順に画像を重ねます。"
+description.ko = "Fbo를 소유하고 자식을 그린 뒤 트리 순서대로 이미지를 합성합니다."
+details.en = '''
+The Fbo is allocated on drawing and reallocated when size changes. Set positive dimensions; invalid dimensions or a failed activation skip the subtree with a warning. The default clear color is transparent, and clearing is enabled every frame.
+```cpp
+// tcApp.cpp: setup()
+auto layer = make_shared<LayerNode>();
+layer->setSize(400, 300);
+```
+'''
+details.ja = '''
+Fbo は描画時に確保され、サイズが変わると再確保されます。寸法は正の値にしてください。無効な寸法や描画先の有効化失敗では警告を出し、子の描画をスキップします。初期状態では毎フレーム透明色で消去します。
+```cpp
+// tcApp.cpp: setup()
+auto layer = make_shared<LayerNode>();
+layer->setSize(400, 300);
+```
+'''
+details.ko = '''
+Fbo는 그릴 때 할당되며 크기가 바뀌면 다시 할당됩니다. 양수 크기를 설정하세요. 크기가 잘못되거나 대상 활성화에 실패하면 경고하고 자식 그리기를 건너뜁니다. 기본적으로 매 프레임 투명색으로 지웁니다.
+```cpp
+// tcApp.cpp: setup()
+auto layer = make_shared<LayerNode>();
+layer->setSize(400, 300);
+```
+'''
+snippet = '''
+// tcApp.cpp
+void tcApp::setup() {
+    auto layer = make_shared<LayerNode>();
+    layer->setSize(400, 300);
+    layer->setOpacity(0.5f);
+    addChild(layer);
+}
+'''
+
+["ViewportNode"]
+category = "scene_graph"
+description.en = "Uses its rectangle as a small screen for its children."
+description.ja = "矩形を子の描画用の小さな画面にします。"
+description.ko = "사각형을 자식을 그리는 작은 화면으로 사용합니다."
+details.en = '''
+Children start at the viewport origin with a fresh screen projection. Nested viewports use the current viewport as their base. Rotation and scale do not resize or rotate the viewport; set its rectangle instead.
+```cpp
+// tcApp.cpp: setup()
+auto viewport = make_shared<ViewportNode>();
+viewport->setRect(20, 20, 400, 300);
+```
+'''
+details.ja = '''
+子は新しい画面投影でビューポートの原点から描画します。入れ子では現在のビューポートを基準にします。回転とスケールはビューポートに適用しません。矩形を設定してください。
+```cpp
+// tcApp.cpp: setup()
+auto viewport = make_shared<ViewportNode>();
+viewport->setRect(20, 20, 400, 300);
+```
+'''
+details.ko = '''
+자식은 새 화면 투영으로 뷰포트 원점부터 그립니다. 중첩된 뷰포트는 현재 뷰포트를 기준으로 합니다. 회전과 스케일은 뷰포트에 적용되지 않습니다. 사각형을 설정하세요.
+```cpp
+// tcApp.cpp: setup()
+auto viewport = make_shared<ViewportNode>();
+viewport->setRect(20, 20, 400, 300);
+```
+'''
+snippet = '''
+// tcApp.cpp
+void tcApp::setup() {
+    auto viewport = make_shared<ViewportNode>();
+    viewport->setRect(20, 20, 400, 300);
+    addChild(viewport);
+}
+'''
+
+["LayerNode::getFbo"]
+category = "scene_graph"
+description.en = "Returns the owned Fbo."
+description.ja = "所有する Fbo を返します。"
+description.ko = "소유한 Fbo를 반환합니다."
+snippet = '''
+// tcApp.cpp
+void tcApp::setup() {
+    auto layer = make_shared<LayerNode>();
+    Fbo& canvas = layer->getFbo();
+    (void)canvas;
+    addChild(layer);
+}
+'''
+
+["LayerNode::setClearColor"]
+category = "scene_graph"
+description.en = "Sets the color used to clear the layer before its children draw."
+description.ja = "子を描画する前にレイヤーを消去する色を設定します。"
+description.ko = "자식을 그리기 전에 레이어를 지울 색을 설정합니다."
+snippet = '''
+// tcApp.cpp
+void tcApp::setup() {
+    auto layer = make_shared<LayerNode>();
+    layer->setClearColor(Color(0, 0, 0, 0));
+    addChild(layer);
+}
+'''
+
+["LayerNode::enableClear"]
+category = "scene_graph"
+description.en = "Clears the layer each frame; enabled by default."
+description.ja = "フレームごとの消去を有効にします。初期状態では有効です。"
+description.ko = "프레임마다 지우기를 켭니다. 기본적으로 켜져 있습니다."
+snippet = '''
+// tcApp.cpp
+void tcApp::setup() {
+    auto layer = make_shared<LayerNode>();
+    layer->enableClear();
+    addChild(layer);
+}
+'''
+
+["LayerNode::disableClear"]
+category = "scene_graph"
+description.en = "Keeps the previous frame for trails or feedback."
+description.ja = "前フレームを残して残像やフィードバックに使います。"
+description.ko = "잔상이나 피드백을 위해 이전 프레임을 유지합니다."
+snippet = '''
+// tcApp.cpp
+void tcApp::setup() {
+    auto layer = make_shared<LayerNode>();
+    layer->disableClear();
+    addChild(layer);
+}
+'''
+
+["LayerNode::setOpacity"]
+category = "scene_graph"
+description.en = "Sets group opacity, clamped to 0–1; the default is 1."
+description.ja = "グループの不透明度を 0〜1 に制限して設定します。初期値は 1 です。"
+description.ko = "그룹 불투명도를 0–1로 제한하여 설정합니다. 기본값은 1입니다."
+snippet = '''
+// tcApp.cpp
+void tcApp::setup() {
+    auto layer = make_shared<LayerNode>();
+    layer->setOpacity(0.5f);
+    addChild(layer);
+}
+'''
+
+["LayerNode::drawChildren"]
+hide = true
+
+["ViewportNode::drawChildren"]
+hide = true
