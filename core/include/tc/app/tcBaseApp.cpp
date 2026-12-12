@@ -21,6 +21,12 @@ App::App() {
 App::~App() { internal::retireAppOwner(constructorTicket_.owner); }
 
 void App::onSetupDone() {
+    if (constructorTicket_.hasAppAudioOverride && !AudioEngine::getInstance().isInitialized()) {
+        logWarning("App") << "audioOut()/audioIn() override detected, but AudioEngine is not initialized "
+            "after setup(). Call AudioEngine::getInstance().init() in setup(); "
+            "calling init() later (for example after choosing a device) is also fine. "
+            "This warning is emitted once per App at startup.";
+    }
     // Only a Window's root can end synchronously here. A descendant's
     // setup must return through the live tree before the outer turn ends it.
     if (getRootNode() == this && internal::processPendingQuit()) return;

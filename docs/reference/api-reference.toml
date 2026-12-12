@@ -249,6 +249,14 @@ description.en = "Called inline on the native capture thread for every microphon
 description.ja = "ネイティブのキャプチャスレッドで、マイクの各ブロックを受け取ります。"
 description.ko = "네이티브 캡처 스레드에서 마이크의 각 블록을 인라인으로 받습니다."
 details.en = '''
+- If you override `audioOut()` or `audioIn()` and the engine is still uninitialized when the first `setup()` returns, TrussC logs one warning per App. Call `init()` in `setup()` as below, or later after choosing a device; delayed initialization is fine. Non-public or overloaded callback names are conservatively treated as overrides.
+
+```cpp
+void tcApp::setup() {
+    AudioEngine::getInstance().init();
+}
+```
+
 - Audio callbacks run inline on the audio/capture thread and are not thread-safe with the main thread. Do not touch Nodes or the GPU; share data through atomics, a lock, or a ring buffer. For main-thread reads, use `MicInput::getBuffer()` for input and `AudioEngine::getAnalysisBuffer()` for output in `update()`.
 - Called once per native device block while an explicitly started `MicInput` is capturing. Overriding this function or registering a listener does not start capture. Web capture continues to update only the `MicInput` ring.
 - `buf.data` contains `frameCount * channels` read-only interleaved float samples; native capture is mono. `sampleRate` is the capture rate in Hz, and `framePosition` counts captured frames from this MicInput start.
@@ -258,6 +266,14 @@ details.en = '''
 - Two running `MicInput`s both feed the one `audioIn` event, possibly concurrently from two capture threads. Each has its own `framePosition` starting at 0; `AudioInBuffer` carries no source ID.
 '''
 details.ja = '''
+- `audioOut()` または `audioIn()` をオーバーライドし、最初の `setup()` が戻った時点でエンジンが未初期化なら、App ごとに一度警告します。下記のように `setup()` で `init()` を呼ぶか、デバイス選択後に呼んでください。後からの初期化でも問題ありません。非公開やオーバーロードされたコールバック名も保守的にオーバーライドとして扱います。
+
+```cpp
+void tcApp::setup() {
+    AudioEngine::getInstance().init();
+}
+```
+
 - 音声コールバックはオーディオ／キャプチャスレッドでインライン実行し、メインスレッドとの共有はスレッドセーフではありません。Node や GPU を操作せず、データは atomic、ロック、リングバッファで共有してください。メインスレッドでは `update()` で入力を `MicInput::getBuffer()`、出力を `AudioEngine::getAnalysisBuffer()` から読んでください。
 - 明示的に開始した `MicInput` が収録している間、ネイティブのデバイスブロックごとに 1 回呼ばれます。オーバーライドやリスナー登録だけでは収録は始まりません。Web では従来どおり `MicInput` のリングだけを更新します。
 - `buf.data` は `frameCount * channels` 個の読み取り専用インターリーブ float サンプルです。ネイティブ収録はモノラルです。`sampleRate` は収録レート（Hz）、`framePosition` は今回の MicInput 開始から数えた収録フレーム位置です。
@@ -267,6 +283,14 @@ details.ja = '''
 - 2 つの `MicInput` を同時に動かすと、両方が同じ `audioIn` イベントに通知し、2 つのキャプチャスレッドから並行して呼ばれる場合があります。それぞれの `framePosition` は 0 から始まり、`AudioInBuffer` にソース ID はありません。
 '''
 details.ko = '''
+- `audioOut()` 또는 `audioIn()`을 오버라이드하고 첫 `setup()`이 반환될 때 엔진이 초기화되지 않았다면 App마다 한 번 경고합니다. 아래처럼 `setup()`에서 `init()`을 호출하거나 장치 선택 후 호출하세요. 나중에 초기화해도 괜찮습니다. 비공개이거나 오버로드된 콜백 이름도 보수적으로 오버라이드로 취급합니다.
+
+```cpp
+void tcApp::setup() {
+    AudioEngine::getInstance().init();
+}
+```
+
 - 오디오 콜백은 오디오/캡처 스레드에서 인라인으로 실행하며 메인 스레드와의 공유는 스레드 안전하지 않습니다. Node나 GPU를 조작하지 않고 atomic, 잠금 또는 링 버퍼로 데이터를 공유합니다. 메인 스레드에서는 `update()`에서 입력을 `MicInput::getBuffer()`, 출력을 `AudioEngine::getAnalysisBuffer()`로 읽습니다.
 - 명시적으로 시작한 `MicInput`이 캡처하는 동안 네이티브 장치 블록마다 한 번 호출됩니다. 오버라이드나 리스너 등록만으로 캡처를 시작하지 않습니다. Web에서는 기존처럼 `MicInput` 링만 갱신합니다.
 - `buf.data`는 `frameCount * channels`개의 읽기 전용 인터리브 float 샘플입니다. 네이티브 캡처는 모노입니다. `sampleRate`는 캡처 레이트(Hz)이며 `framePosition`은 이번 MicInput 시작부터 센 캡처 프레임 위치입니다.
@@ -300,8 +324,12 @@ details.en = '''
 - `buf.data` holds `frameCount * channels` float samples, interleaved (for stereo: L, R, L, R, ...). The sample for frame `i` and channel `c` is `buf.data[i * buf.channels + c]`. Read `sampleRate` and `channels` from `buf` instead of assuming them (the default is 48 kHz, 2 channels). `framePosition` is the number of this buffer's first frame, counted from when the engine started.
 - Overriding this function alone does not start an audio device. It is called only while the audio engine runs, and the engine starts with `AudioEngine::init()` or with a `Sound::load()` that initializes it. With `AudioBackend::Null` the engine runs silently, which is useful for headless apps and CI.
 
+- If you override `audioOut()` or `audioIn()` and the engine is still uninitialized when the first `setup()` returns, TrussC logs one warning per App. Call `init()` in `setup()` as below, or later after choosing a device; delayed initialization is fine. Non-public or overloaded callback names are conservatively treated as overrides.
+
 ```cpp
-void tcApp::setup() { AudioEngine::getInstance().init(); }
+void tcApp::setup() {
+    AudioEngine::getInstance().init();
+}
 ```
 
 - It runs on the audio thread, once per device buffer, after all `Sound` voices are mixed. Keep it real-time safe: do not allocate memory, do not call engine functions such as `play()` or `load()`, and do not take heavy locks.
@@ -317,8 +345,12 @@ details.ja = '''
 - `buf.data` には float のサンプルが `frameCount * channels` 個、チャンネル交互（ステレオなら L, R, L, R, …）に並んでいます。フレーム `i`、チャンネル `c` のサンプルは `buf.data[i * buf.channels + c]` です。`sampleRate` と `channels` は決め打ちせず、`buf` から読んでください（デフォルトは 48 kHz、2 チャンネルです）。`framePosition` は、エンジンが動き始めてから数えた、このバッファの先頭フレームの番号です。
 - オーバーライドしただけでは、オーディオデバイスは動きません。この関数が呼ばれるのはオーディオエンジンが動いている間だけで、エンジンは `AudioEngine::init()` か、エンジンを初期化する `Sound::load()` で動き出します。`AudioBackend::Null` にすると音を出さずに動くため、headless アプリや CI で利用できます。
 
+- `audioOut()` または `audioIn()` をオーバーライドし、最初の `setup()` が戻った時点でエンジンが未初期化なら、App ごとに一度警告します。下記のように `setup()` で `init()` を呼ぶか、デバイス選択後に呼んでください。後からの初期化でも問題ありません。非公開やオーバーロードされたコールバック名も保守的にオーバーライドとして扱います。
+
 ```cpp
-void tcApp::setup() { AudioEngine::getInstance().init(); }
+void tcApp::setup() {
+    AudioEngine::getInstance().init();
+}
 ```
 
 - オーディオスレッドで、デバイスのバッファごとに 1 回、すべての `Sound` がミックスされたあとに呼ばれます。リアルタイム処理のため、メモリの確保、`play()` や `load()` のようなエンジンの呼び出し、重いロックは行わないでください。
@@ -334,8 +366,12 @@ details.ko = '''
 - `buf.data` 에는 float 샘플이 `frameCount * channels` 개, 채널이 번갈아 (스테레오라면 L, R, L, R, ...) 들어 있습니다. 프레임 `i`, 채널 `c` 의 샘플은 `buf.data[i * buf.channels + c]` 입니다. `sampleRate` 와 `channels` 는 가정하지 말고 `buf` 에서 읽으세요 (기본값은 48 kHz, 2 채널입니다). `framePosition` 은 엔진이 시작된 뒤부터 센, 이 버퍼 첫 프레임의 번호입니다.
 - 오버라이드만으로는 오디오 디바이스가 시작되지 않습니다. 이 함수는 오디오 엔진이 동작하는 동안에만 호출되며, 엔진은 `AudioEngine::init()` 또는 엔진을 초기화하는 `Sound::load()` 로 시작됩니다. `AudioBackend::Null` 이면 소리 없이 동작하므로 headless 앱이나 CI 에서 사용할 수 있습니다.
 
+- `audioOut()` 또는 `audioIn()`을 오버라이드하고 첫 `setup()`이 반환될 때 엔진이 초기화되지 않았다면 App마다 한 번 경고합니다. 아래처럼 `setup()`에서 `init()`을 호출하거나 장치 선택 후 호출하세요. 나중에 초기화해도 괜찮습니다. 비공개이거나 오버로드된 콜백 이름도 보수적으로 오버라이드로 취급합니다.
+
 ```cpp
-void tcApp::setup() { AudioEngine::getInstance().init(); }
+void tcApp::setup() {
+    AudioEngine::getInstance().init();
+}
 ```
 
 - 오디오 스레드에서 디바이스 버퍼마다 1 회, 모든 `Sound` 보이스가 믹스된 뒤에 호출됩니다. 실시간 처리이므로 메모리 할당, `play()` 나 `load()` 같은 엔진 호출, 무거운 락은 하지 않아야 합니다.
