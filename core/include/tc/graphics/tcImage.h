@@ -56,7 +56,7 @@ public:
     {
         other.dirty_ = false;
         other.mipmaps_ = false;
-        other.usage_ = TextureUsage::Immutable;
+        other.usage_ = TextureUsage::Dynamic;
     }
 
     Image& operator=(Image&& other) noexcept {
@@ -70,7 +70,7 @@ public:
             usage_ = other.usage_;
             other.dirty_ = false;
             other.mipmaps_ = false;
-            other.usage_ = TextureUsage::Immutable;
+            other.usage_ = TextureUsage::Dynamic;
         }
         return *this;
     }
@@ -125,8 +125,7 @@ public:
             return r;
         }
         mipmaps_ = mipmaps;
-        usage_ = TextureUsage::Immutable;
-        if (!texture_.allocateImageLoad(pixels_, mipmaps)) {
+        if (!texture_.allocateImageLoad(pixels_, usage_, mipmaps)) {
             clearCommitted();
             return internal::imageDecodeOutOfMemory();
         }
@@ -148,7 +147,7 @@ public:
 
     // === Allocation / Deallocation ===
 
-    // Allocate empty image (for dynamic updates via setColor + update()).
+    // Allocate empty image using the selected usage (Dynamic by default).
     //
     // `mipmaps=true` builds a mip chain alongside the Dynamic texture; each
     // subsequent `update()` regenerates the chain CPU-side (2x2 box average)
@@ -160,16 +159,27 @@ public:
         pixels_.allocate(width, height, channels);
         if (!pixels_.isAllocated()) return;  // Pixels logged why
         mipmaps_ = mipmaps;
-        usage_ = TextureUsage::Dynamic;
-        // Dynamic so the texture can be re-uploaded with update(). When
-        // mipmaps=true, the underlying texture also carries a mip chain.
-        texture_.allocate(pixels_, TextureUsage::Dynamic, mipmaps);
+        texture_.allocate(pixels_, usage_, mipmaps);
     }
 
     // Release resources
     void clear() {
         async_.cancel();
         clearCommitted();
+    }
+
+    // Select usage for future loads/allocations. Rebuild an existing texture
+    // from current CPU pixels, retaining its mipmap setting.
+    // Accepts Immutable, Dynamic and Stream; other usages warn and are ignored.
+    void setUsage(TextureUsage usage) {
+        if (usage != TextureUsage::Immutable && usage != TextureUsage::Dynamic &&
+            usage != TextureUsage::Stream) {
+            logWarning("Image") << "Image::setUsage() accepts only TextureUsage::Immutable, TextureUsage::Dynamic or TextureUsage::Stream; keeping current usage";
+            return;
+        }
+        if (usage_ == usage) return;
+        usage_ = usage;
+        if (pixels_.isAllocated()) rebuildTexture_();
     }
 
     // === State ===
@@ -256,6 +266,13 @@ public:
     // Call after editing with setColor() or getPixels()
     // Uploads immediately; calling it more than once per frame is fine
     void update() {
+        if (usage_ == TextureUsage::Immutable) {
+            if (!immutableUpdateWarned_) {
+                immutableUpdateWarned_ = true;
+                logWarning("Image") << "Image::update() on an Immutable image does nothing; call setUsage(TextureUsage::Dynamic)";
+            }
+            return;
+        }
         if (dirty_ && texture_.isAllocated()) {
             texture_.loadData(pixels_);
             dirty_ = false;
@@ -279,14 +296,12 @@ private:
         texture_.clear();
         dirty_ = false;
         mipmaps_ = false;
-        usage_ = TextureUsage::Immutable;
     }
     LoadResult finishLoad(const fs::path& path, bool mipmaps);
     internal::DebugName debugName_{internal::DebugObjectKind::Image, this};
     // Re-allocate the GPU texture from the current pixels_ contents using the
     // Image's stored usage and mipmaps flag. Called by halve/resize/crop/
-    // mirror; works whether the Image was originally Immutable (load) or
-    // Dynamic (allocate).
+    // mirror and setUsage; works with either Immutable or Dynamic usage.
     //
     // Immutable allocation includes the pixels. Dynamic allocation creates a
     // new sg_image, then loadData() uploads immediately (also outside a pass).
@@ -301,7 +316,8 @@ private:
     Texture texture_;
     bool dirty_ = false;
     bool mipmaps_ = false;
-    TextureUsage usage_ = TextureUsage::Immutable;
+    TextureUsage usage_ = TextureUsage::Dynamic;
+    bool immutableUpdateWarned_ = false;
 };
 
 } // namespace trussc

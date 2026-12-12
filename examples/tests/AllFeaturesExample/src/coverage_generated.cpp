@@ -2012,6 +2012,7 @@ struct Cover_Image : af::Scope<Image> {
         (void)af::val<Image>().setFilter(af::val<TextureFilter>());
         (void)af::val<Image>().setMagFilter(af::val<TextureFilter>());
         (void)af::val<Image>().setMinFilter(af::val<TextureFilter>());
+        (void)af::val<Image>().setUsage(af::val<TextureUsage>());
         (void)af::val<Image>().setWrap(af::val<TextureWrap>());
         (void)af::val<Image>().setWrapU(af::val<TextureWrap>());
         (void)af::val<Image>().setWrapV(af::val<TextureWrap>());

@@ -354,7 +354,7 @@ private:
     friend class Image;
     // Only file/memory image loads use this non-throwing mip path. The owned
     // blob and temporary level unwind before a failed load is reported.
-    bool allocateImageLoad(const Pixels& pixels, bool mipmaps);
+    bool allocateImageLoad(const Pixels& pixels, TextureUsage usage, bool mipmaps);
 
     void allocatePixels(const Pixels& pixels, TextureUsage usage, bool mipmaps,
                         const sg_range* imageLoadMips);
