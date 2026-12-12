@@ -1201,6 +1201,9 @@ jobs:
       - name: standalone file I/O and serial headers
         run: python3 .github/scripts/tests/test_standalone_headers.py -v
 
+      - name: MCP typed arguments reject unsupported types
+        run: python3 .github/scripts/tests/test_mcp_argument_types.py
+
       - name: test generated-file guard and regression checks
         if: always()
         run: |

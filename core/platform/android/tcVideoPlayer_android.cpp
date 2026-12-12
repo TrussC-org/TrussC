@@ -39,7 +39,7 @@ void VideoPlayer::previousFramePlatform() {}
 
 bool VideoPlayer::hasAudioPlatform() const { return false; }
 uint32_t VideoPlayer::getAudioCodecPlatform() const { return 0; }
-std::vector<uint8_t> VideoPlayer::getAudioDataPlatform() const { return {}; }
+std::vector<uint8_t> VideoPlayer::extractAudioDataPlatform() const { return {}; }
 int VideoPlayer::getAudioSampleRatePlatform() const { return 0; }
 int VideoPlayer::getAudioChannelsPlatform() const { return 0; }
 

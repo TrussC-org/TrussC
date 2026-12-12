@@ -197,7 +197,7 @@ public:
     uint32_t getAudioCodec() const { return state_->audioCodec_; }
     int getAudioSampleRate() const { return state_->audioSampleRate_; }
     int getAudioChannels() const { return state_->audioChannels_; }
-    std::vector<uint8_t> getAudioData() const;
+    std::vector<uint8_t> extractAudioData() const;
 
 private:
     bool createD3D11Device();
@@ -585,7 +585,7 @@ bool TCVideoPlayerImpl::loadMediaInfo(const std::string& path) {
     return true;
 }
 
-std::vector<uint8_t> TCVideoPlayerImpl::getAudioData() const {
+std::vector<uint8_t> TCVideoPlayerImpl::extractAudioData() const {
     const auto state = state_;
     if (!state->hasAudio_ || state->mediaPath_.empty()) {
         return {};
@@ -1132,9 +1132,9 @@ int VideoPlayer::getAudioChannelsPlatform() const {
     return 0;
 }
 
-std::vector<uint8_t> VideoPlayer::getAudioDataPlatform() const {
+std::vector<uint8_t> VideoPlayer::extractAudioDataPlatform() const {
     if (platformHandle_) {
-        return static_cast<TCVideoPlayerImpl*>(platformHandle_)->getAudioData();
+        return static_cast<TCVideoPlayerImpl*>(platformHandle_)->extractAudioData();
     }
     return {};
 }

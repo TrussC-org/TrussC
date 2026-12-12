@@ -106,7 +106,7 @@ public:
     uint32_t getAudioCodec() const { return audioCodec_; }
     int getAudioSampleRate() const { return audioSampleRate_; }
     int getAudioChannels() const { return audioChannels_; }
-    std::vector<uint8_t> getAudioData() const;
+    std::vector<uint8_t> extractAudioData() const;
 
     bool        isUsingHwAccel() const { return hwType_ != AV_HWDEVICE_TYPE_NONE && !decodedInSoftware_; }
     std::string getHwAccelName() const {
@@ -1293,7 +1293,7 @@ static void createADTSHeader(uint8_t* hdr, int frameSize, int sampleRate, int ch
     hdr[6] = 0xFC;
 }
 
-std::vector<uint8_t> TCVideoPlayerImpl::getAudioData() const {
+std::vector<uint8_t> TCVideoPlayerImpl::extractAudioData() const {
     const auto status = status_;
     if (!hasAudio_ || filePath_.empty()) return {};
 
@@ -1730,9 +1730,9 @@ uint32_t VideoPlayer::getAudioCodecPlatform() const {
     return 0;
 }
 
-std::vector<uint8_t> VideoPlayer::getAudioDataPlatform() const {
+std::vector<uint8_t> VideoPlayer::extractAudioDataPlatform() const {
     if (platformHandle_)
-        return static_cast<TCVideoPlayerImpl*>(platformHandle_)->getAudioData();
+        return static_cast<TCVideoPlayerImpl*>(platformHandle_)->extractAudioData();
     return {};
 }
 

@@ -281,7 +281,10 @@ public:
 
     // Get raw audio data (original codec, not decoded)
     // Returns empty vector if no audio
-    virtual std::vector<uint8_t> getAudioData() const { return {}; }
+    virtual std::vector<uint8_t> extractAudioData() const { return {}; }
+
+    [[deprecated("Use extractAudioData(). Will be removed in v1.0.0")]]
+    std::vector<uint8_t> getAudioData() const { return extractAudioData(); }
 
     // Get audio properties
     virtual int getAudioSampleRate() const { return 0; }

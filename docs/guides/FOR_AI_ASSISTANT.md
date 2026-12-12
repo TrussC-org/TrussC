@@ -3077,7 +3077,7 @@ std::string getParentDirectory(const fs::path & path)  // Returns the parent por
 fs::path getTempPath(const fs::path & path = fs::path(""))  // Return a path for temporary files.
 fs::path getUserDataPath(const fs::path & path = fs::path(""))  // Return a path for files the app writes and keeps.
 std::string joinPath(const fs::path & dir, const fs::path & file)  // Joins two filesystem paths.
-std::vector<std::string> listDirectory(const fs::path & path)  // Lists the immediate files and directories in a directory.
+std::vector<fs::path> listDirectory(const fs::path & path)  // Lists the immediate files and directories in a directory.
 const char * loadErrorName(LoadError e)  // Returns the short name of a load error.
 Json loadJson(const fs::path & path) [+1]  // Loads a JSON file; use the LoadResult overload to distinguish failure from valid null.
 std::string loadTextFile(const fs::path & path)  // Loads an entire file into a string.
@@ -5594,11 +5594,11 @@ void VideoGrabber::update() [macos,windows,linux,ios,web]  // Process camera upd
 ```cpp
 void VideoPlayer::close() [macos,windows,linux,ios,web]  // Closes the video and releases its resources.
 void VideoPlayer::draw(float x, float y) const [+1] [macos,windows,linux,ios,web]  // Draws the current video image.
+std::vector<uint8_t> VideoPlayer::extractAudioData() const [macos,windows,linux,ios]  // Extracts the source audio bytes.
 bool VideoPlayer::extractFrame(const fs::path & path, Pixels & outPixels, float timeSec, float * outDuration = nullptr) [+3] [macos,windows,linux,ios,web]  // Extracts a video frame at a specified time.
 bool VideoPlayer::extractKeyFrame(const fs::path & path, Pixels & outPixels, float timeSec, float * outDuration = nullptr) [+3] [macos,windows,linux,ios,web]  // Extracts an approximate frame using a backward keyframe seek.
 int VideoPlayer::getAudioChannels() const [macos,windows,linux,ios]  // Returns the audio channel count.
 uint32_t VideoPlayer::getAudioCodec() const [macos,windows,linux,ios]  // Returns the source audio codec identifier.
-std::vector<uint8_t> VideoPlayer::getAudioData() const [macos,windows,linux,ios]  // Extracts the source audio bytes.
 int VideoPlayer::getAudioSampleRate() const [macos,windows,linux,ios]  // Returns the source audio sample rate.
 bool VideoPlayer::getAutoPoster() const [macos,windows,linux,ios,web]  // Returns whether automatic poster frames are enabled.
 int VideoPlayer::getCurrentFrameImpl() const [macos,windows,linux,ios,web]  // Returns the current frame index through the playback backend.
@@ -5656,10 +5656,11 @@ bool VideoPlayerBase::canUseFrameApis() const  // Check whether frame-based oper
 void VideoPlayerBase::clearPlaybackError()  // Clear pending and delivered playback errors.
 void VideoPlayerBase::close()  // Closes the video and releases its resources.
 bool VideoPlayerBase::dispatchPlaybackError(const char * logModule = "VideoPlayer")  // Deliver a queued playback error.
+std::vector<uint8_t> VideoPlayerBase::extractAudioData() const  // Return audio bytes in their original format.
 void VideoPlayerBase::firstFrame()  // Seeks to the first video frame.
 int VideoPlayerBase::getAudioChannels() const  // Return the audio channel count.
 uint32_t VideoPlayerBase::getAudioCodec() const  // Return the audio codec identifier.
-std::vector<uint8_t> VideoPlayerBase::getAudioData() const  // Return audio bytes in their original format.
+std::vector<uint8_t> VideoPlayerBase::getAudioData() const ⚠️deprecated  // Deprecated: use extractAudioData().
 int VideoPlayerBase::getAudioSampleRate() const  // Return the audio sample rate.
 int VideoPlayerBase::getCurrentFrame() const  // Return the current frame index.
 int VideoPlayerBase::getCurrentFrameImpl() const  // Provide the backend current-frame query.

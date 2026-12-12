@@ -496,7 +496,7 @@ public:
         return audioTrack_->channels;
     }
 
-    std::vector<uint8_t> getAudioData() const override {
+    std::vector<uint8_t> extractAudioData() const override {
         if (!audioTrack_) return {};
 
         // For AAC, we need to add ADTS headers to each frame
@@ -982,7 +982,7 @@ private:
     }
 
     // -------------------------------------------------------------------------
-    // Audio data extraction helpers (for getAudioData())
+    // Audio data extraction helpers (for extractAudioData())
     // -------------------------------------------------------------------------
 
     // Mutable diagnostics belong to this player and survive close/load; moves

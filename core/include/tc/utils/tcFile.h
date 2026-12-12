@@ -87,7 +87,7 @@ inline bool createDirectory(const fs::path& path) {
 
 // List files and directories in a directory
 // Returns vector of filenames (not full paths)
-std::vector<std::string> listDirectory(const fs::path& path);
+std::vector<fs::path> listDirectory(const fs::path& path);
 
 // Remove file
 inline bool removeFile(const fs::path& path) {

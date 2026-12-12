@@ -949,7 +949,7 @@ int VideoPlayer::getAudioChannelsPlatform() const {
     return impl.audioChannels;
 }
 
-std::vector<uint8_t> VideoPlayer::getAudioDataPlatform() const {
+std::vector<uint8_t> VideoPlayer::extractAudioDataPlatform() const {
     if (!platformHandle_) return {};
     TCVideoPlayerImpl* impl = (__bridge TCVideoPlayerImpl*)platformHandle_;
 

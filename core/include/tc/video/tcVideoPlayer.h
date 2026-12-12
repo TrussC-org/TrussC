@@ -531,7 +531,7 @@ public:
 
     bool hasAudio() const override { return hasAudioPlatform(); }
     TC_PLATFORMS("macos,windows,linux,ios") uint32_t getAudioCodec() const override { return getAudioCodecPlatform(); }
-    TC_PLATFORMS("macos,windows,linux,ios") std::vector<uint8_t> getAudioData() const override { return getAudioDataPlatform(); }
+    TC_PLATFORMS("macos,windows,linux,ios") std::vector<uint8_t> extractAudioData() const override { return extractAudioDataPlatform(); }
     TC_PLATFORMS("macos,windows,linux,ios") int getAudioSampleRate() const override { return getAudioSampleRatePlatform(); }
     TC_PLATFORMS("macos,windows,linux,ios") int getAudioChannels() const override { return getAudioChannelsPlatform(); }
 
@@ -831,7 +831,7 @@ private:
     // Audio access
     bool hasAudioPlatform() const;
     uint32_t getAudioCodecPlatform() const;
-    std::vector<uint8_t> getAudioDataPlatform() const;
+    std::vector<uint8_t> extractAudioDataPlatform() const;
     int getAudioSampleRatePlatform() const;
     int getAudioChannelsPlatform() const;
 
