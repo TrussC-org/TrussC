@@ -3802,7 +3802,6 @@ sg_view Fbo::getTextureView() const  // Returns the color sampling view; support
 int Fbo::getWidth() const  // Returns the framebuffer width.
 bool Fbo::isActive() const  // Reports whether the framebuffer has an active rendering scope.
 bool Fbo::isAllocated() const  // Reports whether framebuffer allocation succeeded.
-std::shared_ptr<void> Fbo::lifetimeToken() const  // Returns a token for observing this Fbo object's lifetime.
 bool Fbo::readPixels(unsigned char * pixels) const [+1] [macos,windows,linux,ios,android,web]  // Reads an ended Fbo as RGBA8 into Pixels with automatic sizing or a byte buffer allocated by the caller.
 bool Fbo::readPixelsFloat(float * pixels) const [+1] [macos,ios,windows,linux,android,web]  // Reads an ended Fbo as F32 into Pixels with automatic sizing or a float buffer allocated by the caller, using the source channel count.
 bool Fbo::readStencil(Pixels & pixels) const [macos,windows,linux,ios,android,web]  // Reads ended single-sample Fbo stencil bytes into one-channel U8 Pixels for debugging.
@@ -3987,6 +3986,7 @@ Texture & HasTexture::getTexture() [+1]  // Provides access to an object's textu
 TextureWrap HasTexture::getWrapU() const  // Returns the texture wrap mode on the U axis.
 TextureWrap HasTexture::getWrapV() const  // Returns the texture wrap mode on the V axis.
 bool HasTexture::hasTexture() const  // Returns whether the underlying texture is allocated.
+std::shared_ptr<void> HasTexture::lifetimeToken() const  // Returns a per-object token for borrowed observers.
 SaveResult HasTexture::save(const fs::path & path) const  // Provides a virtual interface for saving texture contents.
 void HasTexture::setFilter(TextureFilter filter)  // Sets both texture minification and magnification filters.
 void HasTexture::setMagFilter(TextureFilter filter)  // Sets the texture magnification filter.
@@ -5323,6 +5323,7 @@ bool Texture::isAllocated() const  // Returns the texture allocation flag.
 bool Texture::isCompressed() const  // Reports whether the stored pixel format is compressed.
 bool Texture::isCubemap() const  // Returns the stored cubemap flag.
 bool Texture::isPremultipliedAlpha() const  // Returns whether the texture is marked as using premultiplied alpha.
+std::shared_ptr<void> Texture::lifetimeToken() const  // Returns a per-object token for borrowed observers.
 void Texture::loadCubemapData(const void *const * faces, size_t faceSize)  // Uploads all six cubemap faces together.
 void Texture::loadData(const Pixels & pixels) [+2]  // Uploads pixel data to an allocated texture.
 void Texture::setFilter(TextureFilter filter)  // Sets both minification and magnification filters.
@@ -5334,6 +5335,18 @@ void Texture::setWrapU(TextureWrap wrap)  // Sets the horizontal wrap mode.
 void Texture::setWrapV(TextureWrap wrap)  // Sets the vertical wrap mode.
 void Texture::unbind() const  // Disables immediate-mode texturing.
 void Texture::updateCompressed(const void * data, size_t dataSize)  // Recreates the texture from replacement compressed data.
+```
+
+### TextureNode — Displays a borrowed HasTexture or Texture inside a RectNode.
+
+```cpp
+void TextureNode::draw()  // Draws the selected texture region using the current fit mode.
+FitMode TextureNode::getFitMode() const  // Returns the current fit mode.
+bool TextureNode::localToTexture(const Vec2 & local, Vec2 & texturePoint) const  // Maps a node-local point to top-left-origin texture pixels.
+void TextureNode::resetSubsection()  // Uses the whole current texture as the source region again.
+void TextureNode::setFitMode(FitMode mode)  // Sets how the selected source region fits the node rect.
+void TextureNode::setSource(const HasTexture & source) [+1]  // Changes the borrowed HasTexture or Texture displayed by the node.
+void TextureNode::setSubsection(const Rect & source)  // Selects a source rect in texture pixels before fitting.
 ```
 
 ### Thread — Provides a base class for background workers.
@@ -5897,6 +5910,7 @@ enum Direction { Left, Center, Right, Top, Bottom, Baseline }  // Represents a d
 enum EaseMode { In, Out, InOut }  // Selects the direction of an easing curve.
 enum EaseType { Linear, Quad, Cubic, Quart, Quint, Sine, Expo, Circ, Back, Elastic, Bounce, Custom }  // Selects an easing curve family.
 enum EasyCam::Modifier { None, Shift, Ctrl, Alt, Super }  // Specifies a modifier key for camera mouse control.
+enum FitMode { None, Fit, Fill, Stretch }  // Places a selected texture region inside a TextureNode.
 enum ImageType { Color, Grayscale }  // Defines color and grayscale image types.
 enum ImeCompositionEventArgs::Style { Unspecified, Input, Converted, Target, Error }  // Unspecified, Input, Converted, Target and Error marked-text hints.
 enum ImePresentation { System, Inline }  // System draws preedit with the OS; Inline requests app-drawn preedit.

@@ -146,6 +146,12 @@ public:
         return *this;
     }
 
+    // Borrowed observers expire on destruction or a move from this object.
+    TC_LUA_SKIP std::shared_ptr<void> lifetimeToken() const {
+        if (!aliveToken_) aliveToken_ = std::make_shared<char>();
+        return aliveToken_;
+    }
+
     // === Allocation/Deallocation ===
 
     // Allocate empty texture (channel-based, backward compatible)
@@ -351,6 +357,7 @@ public:
     }
 
 private:
+    mutable std::shared_ptr<void> aliveToken_;
     friend class Image;
     // Only file/memory image loads use this non-throwing mip path. The owned
     // blob and temporary level unwind before a failed load is reported.
@@ -814,6 +821,7 @@ private:
     // used to live here has been folded into that single implementation.
 
     void moveFrom(Texture&& other) {
+        other.aliveToken_.reset();
         uploadState_ = other.uploadState_;
         other.uploadState_ = {};
         retirement_ = std::move(other.retirement_);
