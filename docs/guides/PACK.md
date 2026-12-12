@@ -1,18 +1,6 @@
 # Packing an App (`trusscli pack`)
 
-`trusscli dist` is now `trusscli pack`; rename `dist.json` to `pack.json`. Output now goes to `pack/`: `dist/` is no longer written; delete it yourself when you no longer need it.
-
-```sh
-mv dist.json pack.json
-trusscli pack --release
-```
-
-Until v1.0.0, `dist` remains a deprecated alias and `dist.json` is read with the warning `dist.json is deprecated; rename it to pack.json (removed in v1.0.0)` when `pack.json` is absent. When both files exist, `pack.json` takes precedence and a warning asks you to delete or merge `dist.json`. `--init` never overwrites either file; with only `dist.json`, rename it first:
-
-```sh
-mv dist.json pack.json
-trusscli pack --release
-```
+## Packing an app
 
 `trusscli build` makes an executable that runs on your machine. `trusscli pack` packages it so it runs on another one: a folder with everything the app needs, and optionally an archive or an installer.
 
@@ -35,11 +23,7 @@ Other options:
 | `--app-name`, `--app-version`, `--app-author` | Override the values in `pack.json` |
 | `-j`, `--verbose`, `-p` | As in `trusscli build` |
 
-```sh
-trusscli pack --release
-```
-
-The default `pack/` folder contains a `.gitignore` with `*`, created only if absent (a folder given with `--output` gets none). It stays outside the app folder and is not included in archives or installers. Existing `dist/` folders are left untouched.
+The default `pack/` folder contains a `.gitignore` with `*`, created only if absent (a folder given with `--output` gets none). It stays outside the app folder and is not included in archives or installers.
 
 ## 1. What goes into the package
 
@@ -68,18 +52,17 @@ trusscli pack --archive
 Files the app uses have to be in the package too. Find them from the app relative to the app, never by their path on your machine: `getDataPath()` resolves against the data folder next to the app, `bin/data/` during development and `data/` in the package.
 
 ```cpp
-void tcApp::setup() { auto path = getDataPath("nodeApp/index.js"); }
+// tcApp.cpp
+void tcApp::setup() {
+    auto path = getDataPath("nodeApp/index.js");
+}
 ```
 
-> **macOS is not settled yet:** where these files land inside the `.app` may change (see [5. macOS](#5-macos)). The examples below are tested on Linux.
+For macOS bundle layout, see [5. macOS](#5-macos).
 
-```cpp
-void tcApp::setup() { auto path = getDataPath("nodeApp/index.js"); }
-```
+### Other programs
 
-#### Other programs
-
-A program the app runs (a Node.js app, a converter, ...) usually has its own repository. Keep it either way:
+A program the app runs (a Node.js app, a converter, ...) usually has its own repository. Resolve bundled files with `getDataPath()` (see [Other programs and large data](#other-programs-and-large-data)). Prefer keeping it in `bin/data/` as a submodule; for a program shared by several projects, use the external-folder alternative below.
 
 **1. In `bin/data/` as a git submodule.** It keeps its own history, this project records which commit it uses, and it goes into the package as it is.
 
@@ -87,11 +70,11 @@ A program the app runs (a Node.js app, a converter, ...) usually has its own rep
 git submodule add https://github.com/me/nodeApp.git bin/data/nodeApp
 ```
 
-```cpp
-fs::path nodeAppDir() { return getDataPath("nodeApp"); }   // development and package alike
-```
+Use `getDataPath("nodeApp")` in `tcApp` for both development and the package.
 
-**2. Outside the project, copied by `include`.** For a program several projects share. `include` copies it into the package only; `bin/` and git are not involved.
+### Shared programs outside the project
+
+For a program several TrussC projects share, use `pack.json` to copy it into the package. For a program used by only one project, prefer [Other programs](#other-programs). `include` copies it into the package only; `bin/` and git are not involved.
 
 ```
 projectLocation/
@@ -100,43 +83,27 @@ projectLocation/
     index.js
 ```
 
-`to` is where it goes in the package; choose what suits the app. During development it is not there (only the package gets the copy), so the app also looks in the original place:
+Copy the shared program to `data/nodeApp` with this `pack.json` entry:
 
-| `pack.json` | In the package | Found with |
-|---|---|---|
-| `{"from": "../nodeApp", "to": "data/nodeApp"}` | `data/nodeApp/` | `getDataPath("nodeApp")`; during development `getDataPath("../../../nodeApp")` |
-| `{"from": "../nodeApp", "to": "nodeApp"}` | `nodeApp/`, next to the executable | `getExecutableDir() / "nodeApp"`; during development `getExecutableDir() / "../../nodeApp"` |
-
-> **Note:** `getExecutableDir()` takes no argument; join a path to it with `/`.
-
-```cpp
-void tcApp::setup() { auto path = getExecutableDir() / "nodeApp"; }
+```json
+{"include": [{"from": "../nodeApp", "to": "data/nodeApp"}]}
 ```
 
-```cpp
-// With "to": "data/nodeApp".
-fs::path nodeAppDir() {
-    const fs::path packaged = getDataPath("nodeApp");   // in the package
-    if (fs::exists(packaged)) return packaged;
-    return getDataPath("../../../nodeApp");             // development: bin/data/../../../ is projectLocation
-}
-// then run: node <nodeAppDir()>/index.js
-```
+During development, the program is still outside the project. Resolve the packaged location first, then the development location. In this example, `tcApp.h` includes `TrussC.h` and TrussC's usual `using namespace tc;` setup:
 
 ```cpp
-// With "to": "nodeApp" (next to the executable).
-fs::path nodeAppDir() {
-    const fs::path packaged = getExecutableDir() / "nodeApp";   // in the package
+// tcApp.h
+fs::path nodeAppDir();
+
+// tcApp.cpp
+fs::path tcApp::nodeAppDir() {
+    const fs::path packaged = getDataPath("nodeApp");
     if (fs::exists(packaged)) return packaged;
-    return getExecutableDir() / "../../nodeApp";                // development: bin/../../ is projectLocation
+    return getDataPath("../../../nodeApp");
 }
 ```
 
 Run it with `trusscli run` during development and package it with `trusscli pack`; neither the code nor `pack.json` changes in between. `from` is read on your machine when packaging: a path relative to the project folder, as above, works on every developer's machine and in CI, an absolute one only on yours.
-
-```sh
-trusscli pack --release
-```
 
 A script also needs its interpreter on the other machine, and `pack` cannot tell that the app runs one. Either ship it yourself (for example the `node` executable, with another `include` entry, and have the app run that one), or tell the people installing the app to install it.
 
@@ -144,9 +111,9 @@ A script also needs its interpreter on the other machine, and `pack` cannot tell
 {"include": [{"from": "../node", "to": "data/tools/node"}]}
 ```
 
-#### Large data
+### Large data
 
-Put it in `bin/data/`. `pack` packages what is in `bin/`, whether git tracks it or not, so keep large files out of the repository in one of two ways:
+For files used by a TrussC app (see [Other programs and large data](#other-programs-and-large-data)), put large data in `bin/data/`. `pack` packages what is in `bin/`, whether git tracks it or not, so keep large files out of the repository in one of two ways:
 
 - **Ignore them** with `.gitignore` (`bin/data/videos/`) and share them another way, for example a shared drive. Cloning the repository does not bring them; copy the shared files before packaging.
   ```sh
@@ -176,11 +143,9 @@ trusscli pack --app-name MyApp
 
 ## 2. `pack.json`
 
-`pack --init` writes `"schemaVersion": 1`. Files without it are treated as version 1.
-Newer schema versions produce a warning; known fields are still read.
-There is no C++ API for manifest schema selection.
+Use the optional `pack.json` manifest to set the app's name, version, included files and installer options. Run `trusscli pack --init` to write a template, then change the values you need.
 
-Optional. `trusscli pack --init` writes it with every key, so turning something on is changing a value:
+`pack --init` writes `"schemaVersion": 1`; files without it are treated as version 1. Newer schema versions produce a warning, and known fields are still read.
 
 ```json
 {
@@ -225,10 +190,12 @@ trusscli pack --init
 The installed `data/` folder under Windows Program Files or Linux `/opt/<package>/` is not writable by normal users; on macOS it is inside the signed `.app` bundle. Use `getDataPath()` for bundled files the app reads, `getUserDataPath()` for files it writes and keeps, and `getTempPath()` for temporary files. For a persistent writable path:
 
 ```cpp
-void tcApp::setup() { auto path = getUserDataPath("settings.json"); }
+void tcApp::setup() {
+    auto path = getUserDataPath("settings.json");
+}
 ```
 
-For example, with a `Json settings;` member in `tcApp.h`, load and save settings in `tcApp.cpp`:
+These examples use `TrussC.h` and the usual `using namespace tc;` in `tcApp.h`; declare the shown methods there. With a `Json settings;` member, load and save settings in `tcApp.cpp`:
 
 ```cpp
 void tcApp::setup() {
@@ -243,7 +210,7 @@ void tcApp::exit() {
 
 The user-data folder is created on first use: `%LOCALAPPDATA%\<app>\` on Windows, `$XDG_DATA_HOME/<app>/` (default `~/.local/share/<app>/`) on Linux, and `~/Library/Application Support/<id>/` on macOS. Here `<app>` is the executable name and `<id>` is the bundle ID.
 
-#### Uninstalling keeps the user data
+### Uninstalling keeps the user data
 
 Uninstalling the app does not delete its user-data folder. The Windows uninstaller, `pacman -R`, `apt remove` and `apt purge`, and moving the app to the Trash on macOS all leave it. That is why settings survive an update or a reinstall. To remove the settings too, delete the folder by hand:
 
@@ -253,7 +220,7 @@ Uninstalling the app does not delete its user-data folder. The Windows uninstall
 | Linux | `rm -r ~/.local/share/myApp` |
 | macOS | `rm -r ~/Library/Application\ Support/<id>` |
 
-To let people reset the app from inside it, delete the folder from the app. With the `Json settings;` member above:
+The C++ examples below use `TrussC.h`, `using namespace tc;` and `using namespace std;` in `tcApp.h`. To let people reset the app from inside it, delete the folder from the app. With a `Json settings;` member in `tcApp.h` and a `void keyPressed(int key) override;` declaration (see [Saving settings and other user files](#saving-settings-and-other-user-files)):
 
 ```cpp
 void tcApp::keyPressed(int key) {
@@ -290,11 +257,7 @@ The installer installs for all users under Program Files and registers in Apps &
 
 Without NSIS, `--installer` fails after the folder (and archive) are written.
 
-The package holds the VC++ runtime DLLs the app imports, so the app runs on a PC without the Visual C++ Redistributable. A Debug build is refused (its runtime cannot be redistributed). An app that uses Media Foundation (video) gets a warning: Windows N / KN editions do not have it. There is no packaging API that installs Media Foundation; enable the OS Media Feature Pack on the target PC. Package a release build with:
-
-```sh
-trusscli pack --release
-```
+The package holds the VC++ runtime DLLs the app imports, so the app runs on a PC without the Visual C++ Redistributable. A Debug build is refused (its runtime cannot be redistributed). An app that uses Media Foundation (video) gets a warning: Windows N / KN editions do not have it. Install the Media Feature Pack on that PC.
 
 ## 4. Linux
 
@@ -302,18 +265,16 @@ trusscli pack --release
 
 The executable uses the distribution's shared libraries (ffmpeg, GTK 3, GStreamer, X11, GL, ...) down to their version numbers, and needs at least the glibc it was built with. Built on current Arch, an app needs `libavcodec.so.63` and glibc 2.43; Ubuntu 24.04 has `libavcodec.so.60` and glibc 2.39, so it does not start there. `pack` does not bundle these libraries: glibc, GL drivers and X11/Wayland break when copied to another system, and a distribution's ffmpeg may be built with GPL codecs.
 
-```sh
-trusscli pack --installer
-```
-
 So `<platform>` in the package name is the distribution and release it was built on, from `/etc/os-release`: `arch`, `endeavouros`, `ubuntu24.04`, `linuxmint22`. Derivatives that use their base's repositories usually run each other's builds: an `endeavouros` build runs on Arch, a `linuxmint22` build on Ubuntu 24.04.
 
 ### Packages (`--installer`)
 
 `--installer` builds a package for the distribution `pack` runs on: a pacman package on Arch and its derivatives, a `.deb` on Debian, Ubuntu and their derivatives. On other distributions use `--archive`.
 
+To build the native package, run:
+
 ```sh
-trusscli pack --archive
+trusscli pack --installer
 ```
 
 The package installs the app to `/opt/<package>/`, links `/usr/bin/<package>` to the launcher, and adds a Start menu entry with its icon (the first PNG in the project's `icon/` folder, else TrussC's). Its dependencies are found from the libraries the app loads, so the package manager installs them with it. People install and remove it with:
@@ -325,11 +286,7 @@ The package installs the app to `/opt/<package>/`, links `/usr/bin/<package>` to
 
 (The `./` matters: without it apt looks for the name in its repositories.)
 
-Packages do not ask questions during installation, so there is no desktop shortcut and no "start at login" choice. There is no packaging API for these Linux installation choices.
-
-```sh
-trusscli pack --installer
-```
+Packages do not ask questions during installation, so there is no desktop shortcut and no "start at login" choice.
 
 Tools needed to build them: `makepkg` and `objdump` (`sudo pacman -S --needed base-devel`), or `dpkg-deb` and `dpkg-shlibdeps` (`sudo apt install dpkg-dev binutils`).
 
@@ -380,3 +337,15 @@ trusscli info licenses
 ```
 
 Your own terms go in `EULA.txt`. Only the Windows installer asks for acceptance ("I Agree", with `installer.showEula`). Linux packages install `EULA.txt` and the notices under `/opt/<package>/`; Arch packages also link them from `/usr/share/licenses/<package>`.
+
+## Upgrading from trusscli dist
+
+`trusscli dist` is now `trusscli pack`. Rename the manifest once:
+
+```sh
+mv dist.json pack.json
+trusscli pack
+```
+
+Output goes to `pack/`; delete the old `dist/` folder when you no longer need it.
+Until v1.0.0, `dist` remains a deprecated alias and `dist.json` is read with a warning when `pack.json` is absent. When both exist, `pack.json` takes precedence; delete or merge `dist.json`. `--init` never overwrites either file.
