@@ -102,6 +102,10 @@ protected:
     };
     std::shared_ptr<Device> openDevice() override {
         if (!state_.canOpen) return {};
+        std::lock_guard lock(state_.mutex);
+        // setup() has joined the old worker. Count only this session's captures,
+        // so entries made while draining the old session cannot satisfy a wait.
+        state_.entered = 0;
         state_.draining = false;
         return std::make_shared<CountingDevice>(state_, isThreaded());
     }
@@ -185,7 +189,7 @@ void lifecycle() {
         state.drain();
         check("setup while capture is active", camera.setup());
         check("setup closed the old session before reopening", state.opens == 2 && state.closes == 1);
-        check("reopened worker entered capture", state.waitEntered(2));
+        check("reopened worker entered capture", state.waitEntered(1));
         state.drain();
         state.canOpen = false;
         check("failed setup closes the old session", !camera.setup() && !state.open && state.active == 0);
@@ -195,7 +199,7 @@ void lifecycle() {
         check("repeated close balances successful opens", state.opens == state.closes);
         check("capture never overlaps a closed device", !state.capturedWhileClosed && !state.closedWhileActive);
         check("setup after repeated close", camera.setup());
-        check("worker active before implicit teardown", state.waitEntered(3));
+        check("worker active before implicit teardown", state.waitEntered(1));
         // No explicit close(): backend members die while the Device is capturing.
     }
     check("destructor closes every session", state.opens == 3 && state.closes == 3);
