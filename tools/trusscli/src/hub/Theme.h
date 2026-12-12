@@ -79,7 +79,7 @@ inline Theme draftingTheme(bool paper, bool cyanotype) {
     p.textOnAccent = token(0xffffff, 0x03131d, 0x1a1400);
     p.graphLine = p.accentText = paper ? p.accent : p.accentHovered;
     p.accent2 = p.accent2Text = token(0x0a8073, 0x5ee0d0, 0x8fd3ff);
-    p.phaseDraw = p.text;
+    p.phaseDraw = token(0x6b3fb5, 0xb892ff, 0xc9a7ff);
     p.phaseEvent = token(0x996500, 0xeab45c, 0xff917d);
     p.accentSoft = p.accent;
     p.accent2Soft = p.accent2;

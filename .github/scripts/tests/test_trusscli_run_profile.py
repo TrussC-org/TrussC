@@ -22,6 +22,40 @@ class RunProfileTest(unittest.TestCase):
 using namespace projectOps;
 using Json = nlohmann::json;
 int main() {
+    ProfileView weighted;
+    weighted.running = true;
+    ProfileRow heavy, light, remainder;
+    heavy.type = "Heavy"; light.type = "Light"; remainder.type = "Other";
+    heavy.byPhase[phaseUpdate] = 70;
+    light.byPhase[phaseUpdate] = 2;
+    remainder.byPhase[phaseUpdate] = 28;
+    heavy.byPhase[phaseDraw] = 0;
+    light.byPhase[phaseDraw] = 0;
+    heavy.byPhase[phaseSetup] = 3;
+    remainder.byPhase[phaseSetup] = 1;
+    weighted.classes = {heavy, light, remainder};
+    auto weights = lifecycleWeights(weighted, {"Heavy"});
+    assert(weights[lifecycleUpdate].available && std::abs(weights[lifecycleUpdate].share - .70) < 1e-9);
+    assert(weights[lifecycleUpdate].samples == 70);
+    assert(weights[lifecycleSetup].share == .75);
+    assert(weights[lifecycleDraw].available && weights[lifecycleDraw].share == 0);
+    assert(!weights[lifecycleEvents].available);
+    assert(!weights[lifecycleAudio].available && !weights[lifecycleThreads].available);
+    weights = lifecycleWeights(weighted, {"Light"});
+    assert(std::abs(weights[lifecycleUpdate].share - .02) < 1e-9);
+    weights = lifecycleWeights(weighted, {"Heavy", "Light", "Heavy"}); // file aggregation, no double count
+    assert(std::abs(weights[lifecycleUpdate].share - .72) < 1e-9 && weights[lifecycleUpdate].samples == 72);
+    weights = lifecycleWeights(weighted, {"Absent"});
+    assert(weights[lifecycleUpdate].share == 0 && weights[lifecycleUpdate].samples == 0);
+    weighted.supported = false;
+    assert(!lifecycleWeights(weighted, {"Heavy"})[lifecycleUpdate].available);
+    weighted.supported = true;
+    weighted.running = false;
+    weights = lifecycleWeights(weighted, {"Heavy"});
+    for (const auto& slot : weights) assert(!slot.available && slot.share == 0 && slot.samples == 0);
+    weighted.running.reset();
+    assert(!lifecycleWeights(weighted, {"Heavy"})[lifecycleUpdate].available);
+
     auto threadProfile = parseProfile(Json::parse(R"json({"threads":[
         {"id":"1","name":"ignored","entry":"","samples":100,"main":true},
         {"id":"2","name":"Audio","entry":"","samples":40,"main":false},

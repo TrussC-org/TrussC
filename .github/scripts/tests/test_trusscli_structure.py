@@ -15,6 +15,7 @@ class StructureTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="structure-") as temporary:
             source = Path(temporary) / "test.cpp"
             source.write_text(r'''
+#include "hub/LifecycleStrip.h"
 #include "ClassGraph.h"
 #include "IncludeGraph.h"
 #include "IncludeGraphMonitor.h"
@@ -51,6 +52,17 @@ std::string escaped(const fs::path& path) {
     return result;
 }
 int main(int argc, char** argv) {
+    // Tiny shares remain visible; full opacity uses width, independent of declarations.
+    assert(gui2::lifecycleFillWidth(0, 12, 1) == 0);
+    assert(gui2::lifecycleFillWidth(.001, 12, 1) == 2);
+    assert(gui2::lifecycleFillWidth(.5, 12, 1) == 6);
+    assert(gui2::lifecycleFillWidth(1, 12, 1) == 12);
+    assert(gui2::lifecycleFillWidth(.001, 24, 2) == 4);
+    assert(gui2::lifecycleDeclarationAlpha(true, false, false) == .30f);
+    assert(gui2::lifecycleDeclarationAlpha(true, false, true) == .35f);
+    assert(gui2::lifecycleDeclarationAlpha(false, false, false) == 0);
+    assert(gui2::lifecycleDeclarationAlpha(true, true, false) == 0);
+
     assert(argc == 2);
     const fs::path classProject = fs::path(argv[1]) / "class-files";
     put(classProject / "src/A.h", "class A : public B {}; struct C final {}; class D; friend class E; // class Commented {};\nconst char* s = \"class Literal {};\";\ntemplate<class T> class [[nodiscard]] alignas(8) Template {};\n");
@@ -58,7 +70,53 @@ int main(int argc, char** argv) {
     put(classProject / "other/A.hpp", "class A {};\n");
     put(classProject / "build/Hidden.h", "class BuildOnly {};\n");
     put(classProject / "addons/Hidden.h", "class AddonOnly {};\n");
-    const auto foundClasses = classFiles(classProject);
+    put(classProject / "src/Lifecycle.h", R"src(
+class Lifecycle {
+    void setup() override;
+    void update() override;
+    void draw() override;
+    void mousePressed(int, int, int) override;
+    void keyPressed(int) override;
+    void audioOut(float*, int, int) override;
+    std::thread worker;
+};
+class Empty {
+    // void update() override; listen(event); std::thread fake;
+    /* void setup(); void draw(); void mousePressed(); void audioOut(); */
+    const char* text = "listen(event); std::thread fake; void update();";
+    const char* raw = R"q(void draw(); listen(event);)q";
+    class Nested { void draw(); };
+    class OtherNested { void setup(); };
+};
+struct Listening { void work() { listen(event, callback); } };
+struct InputNode { bool onMousePress(Vec2, int) override; bool onKeyPress(int) override; };
+class Worker : public Thread { void threadedFunction() override; };
+class DefinedInCpp {};
+class EscapedComment {
+    // continued comment \
+    void draw(); std::thread fake;
+};
+)src");
+    put(classProject / "src/Elsewhere.cpp", R"src(
+void DefinedInCpp::update() { }
+void DefinedInCpp::work() { listen(event, callback); std::thread job([] {}); }
+// void Empty::update() {}
+const char* fake = "void Empty::draw() {}";
+struct CppOnly { void draw() {} };
+)src");
+    ClassLifecycle lifecycle;
+    const auto foundClasses = classFiles(classProject, &lifecycle);
+    for (const auto& slot : lifecycle.at("Lifecycle")) assert(slot == std::vector<std::string>{"src/Lifecycle.h"});
+    for (const auto& slot : lifecycle.at("Empty")) assert(slot.empty());
+    for (const auto& slot : lifecycle.at("EscapedComment")) assert(slot.empty());
+    assert(lifecycle.at("Listening")[lifecycleEvents].size() == 1);
+    assert(lifecycle.at("InputNode")[lifecycleEvents].size() == 1);
+    assert(lifecycle.at("Worker")[lifecycleThreads] == std::vector<std::string>{"src/Lifecycle.h"});
+    assert(lifecycle.at("DefinedInCpp")[lifecycleUpdate] == std::vector<std::string>{"src/Elsewhere.cpp"});
+    assert(lifecycle.at("DefinedInCpp")[lifecycleEvents].size() == 1);
+    assert(lifecycle.at("DefinedInCpp")[lifecycleThreads].size() == 1);
+    assert(lifecycle.at("CppOnly")[lifecycleDraw].size() == 1);
+    assert(foundClasses.at("DefinedInCpp").back() == "src/Elsewhere.cpp");
     assert((foundClasses.at("A") == std::vector<std::string>{"other/A.hpp", "src/A.h", "src/A.cpp"}));
     assert((foundClasses.at("C") == std::vector<std::string>{"src/A.h", "src/A.cpp"}));
     assert(foundClasses.count("Template"));

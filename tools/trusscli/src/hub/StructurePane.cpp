@@ -1,4 +1,5 @@
 #include "StructurePane.h"
+#include "LifecycleStrip.h"
 #include <TrussC.h>
 #include <tcxImGui.h>
 #include "PaneWidgets.h"
@@ -7,6 +8,7 @@
 #include <imgui/imgui_internal.h>
 #include <algorithm>
 #include <cmath>
+#include <cctype>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -28,6 +30,8 @@ struct Box {
     std::string sharedReason;
     int area = -1;
     std::optional<double> ms;
+    projectOps::LifecycleDeclarations declared;
+    std::array<projectOps::LifecycleWeight, projectOps::lifecycleCount> weights{};
 };
 std::string boxBadge(const Box& box, bool classes, bool profileCurrent) {
     if (!classes) return box.badge;
@@ -39,6 +43,23 @@ std::string boxBadge(const Box& box, bool classes, bool profileCurrent) {
         badge += timing;
     }
     return badge;
+}
+std::string sourceClassName(const std::string& type) {
+    std::string name;
+    int depth = 0;
+    for (char c : type) {
+        if (c == '<') ++depth;
+        else if (c == '>' && depth > 0) --depth;
+        else if (depth == 0) name += c;
+    }
+    const auto scope = name.rfind("::");
+    return scope == std::string::npos ? name : name.substr(scope + 2);
+}
+const char* lifecycleNames[] = {"Setup", "Update", "Draw", "Events", "Audio", "Threads"};
+ImVec4 lifecycleColor(size_t slot) {
+    const auto& p = theme().palette;
+    const ImVec4 colors[] = {p.success, p.accent, p.phaseDraw, p.phaseEvent, p.accent2, p.textDim};
+    return colors[slot];
 }
 ImVec4 faded(ImVec4 c, float alpha) { c.w *= alpha; return c; }
 void dashedLine(ImDrawList* draw, ImVec2 a, ImVec2 b, ImU32 color) {
@@ -78,7 +99,7 @@ void dashedRoundedRect(ImDrawList* draw, ImVec2 a, ImVec2 b, float radius, ImU32
 
 }
 void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot* monitor,
-    const projectOps::IncludeGraph& files, const std::map<std::string, std::vector<std::string>>& classFiles, bool hasBuild,
+    const projectOps::IncludeGraph& files, const std::map<std::string, std::vector<std::string>>& classFiles, const projectOps::ClassLifecycle& lifecycle, bool hasBuild,
     const std::function<void(const std::string&)>& openFile,
     const std::function<void(const std::string&)>& showProfiler) {
     using namespace projectOps;
@@ -161,6 +182,17 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         ImGui::SameLine();
         if (button("structure.show_profiler")) showProfiler(state.selected);
     }
+    for (size_t slot = 0; slot < lifecycleCount; ++slot) {
+        if (slot) ImGui::SameLine();
+        const auto swatch = ImGui::GetCursorScreenPos();
+        const float width = 12, height = 6;
+        const float top = swatch.y + (ImGui::GetTextLineHeight() - height) * .5f;
+        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(swatch.x, top),
+            ImVec2(swatch.x + width, top + height), ImGui::GetColorU32(lifecycleColor(slot)), 3);
+        ImGui::Dummy(ImVec2(width, ImGui::GetTextLineHeight()));
+        ImGui::SameLine(0, 3);
+        ImGui::TextColored(slot >= lifecycleAudio ? theme().palette.textSubtle : theme().palette.textDim, "%s", lifecycleNames[slot]);
+    }
     ImGui::BeginChild("##structure-canvas", ImVec2(0, 0), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     if (classes && (!monitor || (monitor->classGraphRevision == 0 && !monitor->classGraphUnsupported))) {
         centeredState("structure.no_app");
@@ -187,17 +219,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             b.full = node.type;
             b.framework = node.framework;
             if (!b.framework) {
-                std::string name = node.type.empty() ? node.displayName : node.type;
-                std::string untemplated;
-                int depth = 0;
-                for (char c : name) {
-                    if (c == '<') ++depth;
-                    else if (c == '>' && depth > 0) --depth;
-                    else if (depth == 0) untemplated += c;
-                }
-                name = std::move(untemplated);
-                const auto scope = name.rfind("::");
-                if (scope != std::string::npos) name = name.substr(scope + 2);
+                const auto name = sourceClassName(node.type.empty() ? node.displayName : node.type);
                 const auto found = classFiles.find(name);
                 if (found != classFiles.end()) b.files = found->second;
             }
@@ -251,6 +273,41 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             original.push_back(b);
         }
         for (const auto& e : files.edges) { originalEdges.emplace_back(e.from, e.to); conditions.push_back(e.conditional); }
+    }
+    // Class evidence is scanned off the UI thread. Files union the classes they contain,
+    // and each profiler row is counted once even if a class has several source files.
+    for (auto& box : original) {
+        std::vector<std::string> matchedTypes;
+        for (const auto& [name, declarations] : lifecycle) {
+            bool matches = classes ? sourceClassName(box.full) == name : false;
+            const auto found = classFiles.find(name);
+            if (!classes && found != classFiles.end()) {
+                for (const auto& file : found->second)
+                    if (file == box.path || std::find(box.files.begin(), box.files.end(), file) != box.files.end()) matches = true;
+            }
+            if (!matches) continue;
+            for (size_t slot = 0; slot < lifecycleCount; ++slot)
+                for (const auto& file : declarations[slot])
+                    if (std::find(box.declared[slot].begin(), box.declared[slot].end(), file) == box.declared[slot].end()) box.declared[slot].push_back(file);
+        }
+        if (monitor) {
+            for (const auto& row : monitor->profile.classes) {
+                if (classes) {
+                    if (row.type == box.full) matchedTypes.push_back(row.type);
+                } else {
+                    const auto found = classFiles.find(sourceClassName(row.type));
+                    if (found == classFiles.end()) continue;
+                    for (const auto& file : found->second) {
+                        if (file == box.path || std::find(box.files.begin(), box.files.end(), file) != box.files.end()) {
+                            matchedTypes.push_back(row.type);
+                            break;
+                        }
+                    }
+                }
+            }
+            if (monitor->state == MonitorSnapshot::State::Connected && !monitor->profileUnsupported && !monitor->profileLastRun)
+                box.weights = lifecycleWeights(monitor->profile, matchedTypes);
+        }
     }
     // Fold large groups without changing the underlying graph or its selection.
     std::map<int, std::string> folded;
@@ -641,10 +698,27 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             dashedLine(draw, b, ImVec2(a.x, b.y), border);
             dashedLine(draw, ImVec2(a.x, b.y), a, border);
         } else draw->AddRect(a, b, border, corner(6) * state.zoom);
+        const ImVec2 stripA(a.x + 6 * state.zoom, b.y - 8 * state.zoom);
+        const ImVec2 stripB(b.x - 6 * state.zoom, b.y - 2 * state.zoom);
+        const float gap = state.zoom;
+        const float slotWidth = (stripB.x - stripA.x - gap * (lifecycleCount - 1)) / static_cast<float>(lifecycleCount);
+        if (6 * state.zoom >= 3) for (size_t slot = 0; slot < lifecycleCount; ++slot) {
+            const auto& weight = box.weights[slot];
+            const ImVec2 start(stripA.x + slot * (slotWidth + gap), stripA.y);
+            const ImVec2 end(start.x + slotWidth, stripB.y);
+            const float rounding = 3 * state.zoom;
+            const float baseAlpha = lifecycleDeclarationAlpha(!box.declared[slot].empty(),
+                box.framework || box.common, theme().palette.light);
+            if (baseAlpha > 0)
+                draw->AddRectFilled(start, end, ImGui::GetColorU32(faded(lifecycleColor(slot), opacity * baseAlpha)), rounding);
+            if (weight.available && weight.share > 0) {
+                const float width = lifecycleFillWidth(weight.share, slotWidth, state.zoom);
+                draw->AddRectFilled(start, ImVec2(start.x + width, end.y), ImGui::GetColorU32(faded(lifecycleColor(slot), opacity)), rounding);
+            }
+        }
         const float font = canvasFont(ImGui::GetFontSize() * state.zoom);
-        const float y = a.y + (28 * state.zoom - font) * .5f;
+        const float y = a.y + (20 * state.zoom - font) * .5f;
         const bool textVisible = font >= kMinTextPx && onCanvas(ImVec2(a.x, y), ImVec2(b.x, y + font));
-        bool elided = false;
         if (textVisible) {
             std::string badge = boxBadge(box, classes, profileCurrent);
             float badgeWidth = measure(font, badge.c_str());
@@ -664,15 +738,10 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
                 while (end > 0 && (static_cast<unsigned char>(name[end]) & 0xc0) == 0x80) --end;
                 name.resize(end);
             }
-            elided = name != box.name;
+            const bool elided = name != box.name;
             if (elided) name += "…";
             draw->AddText(ImGui::GetFont(), font, ImVec2(a.x + (box.area >= 0 ? 24 : 10) * state.zoom, y), ImGui::GetColorU32(faded(box.framework ? theme().palette.textDim : theme().palette.text, opacity)), name.c_str());
             if (!badge.empty()) draw->AddText(ImGui::GetFont(), font, ImVec2(b.x - badgeWidth - 8 * state.zoom, y), ImGui::GetColorU32(faded(theme().palette.textDim, opacity)), badge.c_str());
-        }
-        if (classes && hovered == i && (!box.files.empty() || elided || !textVisible) && (!textVisible || mouse.y < a.y + 28 * state.zoom)) {
-            std::string tip = box.full;
-            for (const auto& file : box.files) tip += "\n" + file;
-            tooltipForRect("class:" + box.full, a, !textVisible ? b : ImVec2(b.x, a.y + 28 * state.zoom), tip);
         }
         if (box.area >= 0) {
             // Drawn triangle: the Hub font has no arrow glyphs.
@@ -685,19 +754,44 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     }
     titleLayers.Merge(draw);
     if (classes && !monitor->classGraphLive) draw->AddText(ImGui::GetFont(), ImGui::GetFontSize() * theme().shape.captionScale, ImVec2(origin.x + 8, origin.y + 8), ImGui::GetColorU32(theme().palette.textDim), text("structure.last_run"));
-    if (!classes && hovered >= 0) {
+    if (hovered >= 0) {
         const auto& box = boxes[hovered];
         const auto& rect = layout.boxes[hovered];
         std::string tip = box.full;
+        if (classes && box.instances > 0) tip += "  ×" + std::to_string(box.instances);
         if (box.files.empty() && !box.path.empty()) tip += "\n" + box.path;
         for (const auto& file : box.files) tip += "\n" + file;
         if (box.common) tip += "\n" + box.sharedReason;
-        if (box.ms) {
-            char timing[48];
-            snprintf(timing, sizeof(timing), "\n%.2f ms/frame", *box.ms);
-            tip += timing;
+        std::string missing;
+        for (size_t slot = 0; slot < lifecycleCount; ++slot) {
+            const auto& weight = box.weights[slot];
+            const bool declared = !box.declared[slot].empty();
+            if (!declared) {
+                if (!missing.empty()) missing += ", ";
+                missing += lifecycleNames[slot];
+            }
+            if (weight.available && weight.share > 0) {
+                char timing[128];
+                std::string phase = lifecycleNames[slot];
+                std::transform(phase.begin(), phase.end(), phase.begin(), [](unsigned char c) { return std::tolower(c); });
+                snprintf(timing, sizeof(timing), "\n%s   %.1f%% of %s time", lifecycleNames[slot], weight.share * 100, phase.c_str());
+                tip += timing;
+                const auto ms = monitor ? profileMilliseconds(weight.samples, monitor->profile.sampleHz,
+                    monitor->profile.seconds, monitor->frameFps()) : std::nullopt;
+                if (ms) {
+                    snprintf(timing, sizeof(timing), " · %.2f ms/frame", *ms);
+                    tip += timing;
+                }
+            } else if (declared) {
+                tip += "\n" + std::string(lifecycleNames[slot]) + (slot >= lifecycleAudio ? "  declared (no phase timing)" : "  declared");
+            }
         }
-        tooltipForRect("file:" + box.full, position(rect.x, rect.y), position(rect.x + rect.w, rect.y + rect.h), tip);
+        if (!missing.empty()) tip += "\nNot declared: " + missing;
+        const std::string declarationNote = "Declared = found in the source scan; may not be called.";
+        tip += "\n" + declarationNote;
+        if (!monitor || !monitor->profile.running.value_or(false)) tip += "\nStart the profiler for timing.";
+        tooltipForRect((classes ? "class:" : "file:") + box.full, position(rect.x, rect.y),
+            position(rect.x + rect.w, rect.y + rect.h), tip, declarationNote);
     }
     ImGui::EndChild();
 }

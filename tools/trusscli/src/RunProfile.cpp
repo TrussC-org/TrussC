@@ -13,6 +13,25 @@
 #endif
 
 namespace projectOps {
+std::array<LifecycleWeight, lifecycleCount> lifecycleWeights(const ProfileView& profile,
+    const std::vector<std::string>& types) {
+    std::array<LifecycleWeight, lifecycleCount> result{};
+    if (!profile.running.value_or(false) || !profile.supported.value_or(true)) return result;
+    const size_t phases[] = {phaseSetup, phaseUpdate, phaseDraw, phaseEvent};
+    for (size_t slot = 0; slot < 4; ++slot) {
+        double total = 0;
+        for (const auto& row : profile.classes) {
+            const auto value = row.byPhase[phases[slot]];
+            if (!value || !std::isfinite(*value) || *value < 0) continue;
+            result[slot].available = true;
+            total += *value;
+            if (std::find(types.begin(), types.end(), row.type) != types.end()) result[slot].samples += *value;
+        }
+        if (total > 0) result[slot].share = result[slot].samples / total;
+    }
+    return result;
+}
+
 using Json = nlohmann::json;
 namespace {
 // The sampler demangles names, but compiler clones ("_ZN...E.cold.1", ".llvm.123") fail
