@@ -4122,6 +4122,16 @@ bool JsonWriteReflector::visit(const char * name, float & v) [+8]  // Writes one
 ```cpp
 ```
 
+### LayerNode — Owns an Fbo, draws its children into it, and composites the group in tree order.
+
+```cpp
+void LayerNode::disableClear()  // Keeps the previous frame for trails or feedback.
+void LayerNode::enableClear()  // Clears the layer each frame; enabled by default.
+Fbo & LayerNode::getFbo() [+1]  // Returns the owned Fbo.
+void LayerNode::setClearColor(const Color & color)  // Sets the color used to clear the layer before its children draw.
+void LayerNode::setOpacity(float opacity)  // Sets group opacity, clamped to 0–1; the default is 1.
+```
+
 ### LayoutMod — A Mod that arranges child RectNodes in a vertical or horizontal stack.
 
 ```cpp
@@ -5755,6 +5765,11 @@ unsigned char * VideoWriter::lockFrame(int & strideOut) [macos]  // Returns a wr
 SaveResult VideoWriter::open(const fs::path & path, int width, int height, const VideoRecordSettings & settings = {}) [macos,windows,linux,android,ios]  // Opens an encoder for a video output file.
 SaveResult VideoWriter::submitFrame(double timeSec) [macos]  // Submits the previously locked encoder frame.
 SaveResult VideoWriter::writeAudio(const float * interleaved, int frames, double timeSec) [macos,windows,linux,android,ios]  // Appends audio samples at a specified presentation time.
+```
+
+### ViewportNode — Uses its rectangle as a small screen for its children.
+
+```cpp
 ```
 
 ### ViewportScope — Scope guard returned by scopedViewport().
