@@ -160,6 +160,7 @@ def orderingRegression():
     sgl_context sgl_get_context(){return {}; } void sgl_set_context(sgl_context){}
     bool tc_internal_gpu_frame_has_work(){return false;} void endGpuFrame(){}
     struct ProcessDrawingScope{};
+    void (*profileCaptureTick)()=nullptr;
     struct TeardownSteps{template<class F>void run(const char*,F f){f();}};
     struct Operations{void (*queues)()=+[]{++callbacks;};} operations;
     auto& hostServiceOperationsForTests(){return operations;}
@@ -325,6 +326,7 @@ Context* nonWindowContextIfInitialized() { return nullptr; }
 void endAppAttachment(std::shared_ptr<int>, Context&) {}
 void retireAppOwner(std::shared_ptr<Owner>) { state.owners.pop_back(); }
 void cancelLogoutWatchdog() {}
+void shutdownProfileCapture() noexcept {}
 void stopSystemAppearance() noexcept {}
 void destroySessionAuthority(void* authority) { if (authority) ++authorityDisposals; }
 bool sg_isvalid() { return true; }

@@ -2989,6 +2989,7 @@ struct Cover_Profile : af::Scope<Profile> {
         (void)af::val<Profile>().classes;
         (void)af::val<Profile>().dropped;
         (void)af::val<Profile>().edges;
+        (void)af::val<Profile>().frames;
         (void)af::val<Profile>().functions;
         (void)af::val<Profile>().nodes;
         (void)af::val<Profile>().running;
@@ -2998,6 +2999,7 @@ struct Cover_Profile : af::Scope<Profile> {
         (void)af::val<Profile>().threads;
         (void)af::val<Profile>().truncated;
         (void)af::val<Profile>().unattributed;
+        (void)af::val<Profile>().waitSamples;
     }
 };
 
@@ -3016,8 +3018,10 @@ struct Cover_ProfileEdge : af::Scope<ProfileEdge> {
     static void run() {
         (void)af::val<ProfileEdge>().callee;
         (void)af::val<ProfileEdge>().calleeAddress;
+        (void)af::val<ProfileEdge>().calleeShort;
         (void)af::val<ProfileEdge>().caller;
         (void)af::val<ProfileEdge>().callerAddress;
+        (void)af::val<ProfileEdge>().callerShort;
         (void)af::val<ProfileEdge>().samples;
     }
 };
@@ -3028,8 +3032,11 @@ struct Cover_ProfileFunction : af::Scope<ProfileFunction> {
         (void)af::val<ProfileFunction>().address;
         (void)af::val<ProfileFunction>().module;
         (void)af::val<ProfileFunction>().name;
+        (void)af::val<ProfileFunction>().own;
         (void)af::val<ProfileFunction>().self;
+        (void)af::val<ProfileFunction>().shortName;
         (void)af::val<ProfileFunction>().total;
+        (void)af::val<ProfileFunction>().wait;
     }
 };
 

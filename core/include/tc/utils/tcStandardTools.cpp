@@ -12,6 +12,7 @@
 #include "tcStandardTools.h"
 #include "internal/tcProfilerInternal.h"
 #include <map>
+#include <numeric>
 #include "tcAnalyzeImage.h"
 #include "tcAudioTools.h"
 
@@ -69,18 +70,28 @@ void writeMcpMembers(T& object, Json& out, bool includeDerived) {
 #if TC_PROFILER
 Json internal::profileToJson(const Profile& p, bool supported, int top) {
     json functions = json::array(), edges = json::array(), nodes = json::array(), classes = json::array();
-    for (const auto& f : p.functions) {
-        if (functions.size() == static_cast<size_t>(top)) break;
+    // Keep the union of the self ranking and own ranking, preserving self order.
+    std::vector<size_t> byOwn(p.functions.size());
+    std::iota(byOwn.begin(), byOwn.end(), size_t{0});
+    std::stable_sort(byOwn.begin(), byOwn.end(), [&](size_t a, size_t b) { return p.functions[a].own > p.functions[b].own; });
+    std::vector<bool> keep(p.functions.size());
+    for (size_t i = 0; i < std::min(p.functions.size(), static_cast<size_t>(top)); ++i) {
+        keep[i] = true;
+        if (p.functions[byOwn[i]].own) keep[byOwn[i]] = true;
+    }
+    for (size_t i = 0; i < p.functions.size(); ++i) {
+        if (!keep[i]) continue;
+        const auto& f = p.functions[i];
         std::ostringstream address; address << "0x" << std::hex << f.address;
-        functions.push_back({{"name", f.name}, {"module", f.module}, {"address", address.str()},
-            {"self", f.self}, {"total", f.total}});
+        functions.push_back({{"name", f.name}, {"shortName", f.shortName}, {"module", f.module}, {"address", address.str()},
+            {"self", f.self}, {"total", f.total}, {"wait", f.wait}, {"own", f.own}});
     }
     for (const auto& e : p.edges) {
         if (edges.size() == static_cast<size_t>(top)) break;
         std::ostringstream callerAddress, calleeAddress;
         callerAddress << "0x" << std::hex << e.callerAddress;
         calleeAddress << "0x" << std::hex << e.calleeAddress;
-        edges.push_back({{"caller", e.caller}, {"callerAddress", callerAddress.str()},
+        edges.push_back({{"caller", e.caller}, {"callerShort", e.callerShort}, {"calleeShort", e.calleeShort}, {"callerAddress", callerAddress.str()},
             {"callee", e.callee}, {"calleeAddress", calleeAddress.str()}, {"samples", e.samples}});
     }
     for (const auto& n : p.nodes) {
@@ -100,7 +111,7 @@ Json internal::profileToJson(const Profile& p, bool supported, int top) {
         threads.push_back({{"id", std::to_string(t.id)}, {"name", name}, {"entry", json::parse(json(t.entry).dump(-1, ' ', false, json::error_handler_t::replace))}, {"samples", t.samples}, {"main", t.main}, {"cpuSeconds", t.cpuSeconds}, {"alive", t.alive}});
     }
     return json{{"threads", threads}, {"status", "ok"}, {"schemaVersion", 1}, {"supported", supported}, {"running", p.running},
-        {"seconds", p.seconds}, {"sampleHz", p.sampleHz}, {"samples", p.samples}, {"dropped", p.dropped},
+        {"frames", p.frames}, {"seconds", p.seconds}, {"sampleHz", p.sampleHz}, {"samples", p.samples}, {"waitSamples", p.waitSamples}, {"dropped", p.dropped},
         {"truncated", p.truncated}, {"unattributed", p.unattributed}, {"functions", functions}, {"edges", edges}, {"nodes", nodes}, {"classes", classes}};
 }
 

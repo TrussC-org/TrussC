@@ -1,5 +1,6 @@
 #pragma once
 #include <nlohmann/json.hpp>
+#include <tc/utils/internal/tcProfileClassify.h>
 #include <array>
 #include <optional>
 #include <string>
@@ -40,7 +41,7 @@ struct ProfileView {
     std::vector<ProfileRow> callTree;
     bool hasCallTree = false;
 };
-enum class ProfileSource { app, trussc, addon, library, system };
+using ProfileSource = trussc::internal::ProfileCodeSource;
 bool isIdleFunction(const std::string& name);
 // Samples in the waiting phases (Present: display/vsync, Idle: the OS loop between frames).
 double waitingPhaseSamples(const ProfileRow& row);

@@ -19,6 +19,10 @@
 
 namespace trussc::internal {
 
+std::string shortProfileName(std::string_view name);
+
+void recordProfileFrame(std::chrono::steady_clock::time_point start = {});
+
 // SplitMix64 state belongs only to the sampler thread. Returns seconds in
 // [0.5, 1.5] * baseSeconds; zero is also a valid seed.
 double drawProfileInterval(uint64_t& state, double baseSeconds) noexcept;

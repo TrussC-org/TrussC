@@ -1,5 +1,6 @@
 #include <TrussC.h>
 #include "internal/tcAppearance.h"
+#include "tc/utils/internal/tcProfileCapture.h"
 #include "tc/utils/internal/tcAsyncDialog.h"
 #include "tc/app/internal/tcCommandLine.h"
 #include "tc/app/backend/tc_app_ime.h"
@@ -558,6 +559,7 @@ void beginRuntimeRun() {
     if constexpr (Platform::isWindows() || Platform::isLinux())
         state.pendingOpenedFiles = filesFromCommandLine(getCommandLineArgs());
 
+    initializeProfileCapture();
     prepareRuntimeExit();
     prepareLogoutWatchdog();
 #ifdef _WIN32
@@ -631,6 +633,7 @@ void shutdownRuntime() noexcept {
     if (state.stopping) return;
     if (!state.stopping) state.endingWindows.swap(state.windows);
     state.stopping = true;
+    shutdownProfileCapture();
     stopSystemAppearance();
     bufferReadbacks().shutdown();
     TeardownSteps steps;
@@ -1622,6 +1625,7 @@ void beforeHostTurn() noexcept {
     steps.run("host turn services", [&] {
         restoreWindowContext(nullptr);
         ProcessDrawingScope drawing;
+        if (profileCaptureTick) profileCaptureTick();
         if (state.reload) {
             state.pollingReload = true;
             struct RestorePoll { bool& flag; ~RestorePoll() { flag = false; } } restore{state.pollingReload};
@@ -1713,7 +1717,7 @@ void deliverPendingWindowVisibilityAtReadyEntry(Window& window) {
     event.window_width = b.metadata.width; event.window_height = b.metadata.height;
     event.framebuffer_width = b.metadata.fb_width; event.framebuffer_height = b.metadata.fb_height;
     const float dpi = b.metadata.dpi_scale > 0 ? b.metadata.dpi_scale : WindowRequestAccess::context(window).dpiScale;
-    convertWindowEvent(&event, window, {dpi, b.metadata.pointer_locked, b.metadata.reliable_button_bits});
+    convertWindowEvent(&event, window, {.dpiScale = dpi, .pointerLocked = b.metadata.pointer_locked, .reliableButtonBits = b.metadata.reliable_button_bits});
 }
 WindowEntryScope::WindowEntryScope(Window& window, bool tick, bool bootstrap, bool pendingVisibility)
     : window_(window), keepAlive_(window.hostOwner_.lock()), previous_(currentWindowCtx()),
@@ -2450,7 +2454,7 @@ void dispatchWindowEventForTests(const sapp_event* input, Window& window) {
         enterWindowEvent(input, b.handle, &window); return;
     }
     // Explicit synthetic context for GPU-free test bindings, which have no native producer.
-    WindowEventContext delivery{WindowRequestAccess::context(window).dpiScale, b.metadata.pointer_locked, false};
+    WindowEventContext delivery{.dpiScale = WindowRequestAccess::context(window).dpiScale, .pointerLocked = b.metadata.pointer_locked, .reliableButtonBits = false};
 #if defined(_WIN32) || defined(__EMSCRIPTEN__) || (defined(__linux__) && !defined(__ANDROID__))
     delivery.reliableButtonBits = true;
 #endif
@@ -2506,8 +2510,8 @@ void enterWindowEvent(const sapp_event* event, sapp_tc_window handle, void* user
                 : sapp_tc_window_read_metadata(handle, &metadata);
             // A failed read keeps delivering with the window's own DPI, as before
             // step 1; desktop admission below still requires live metadata.
-            delivery = read ? WindowEventContext{metadata.dpi_scale, metadata.pointer_locked, metadata.reliable_button_bits}
-                            : WindowEventContext{WindowRequestAccess::context(*window).dpiScale, false, false};
+            delivery = read ? WindowEventContext{.dpiScale = metadata.dpi_scale, .pointerLocked = metadata.pointer_locked, .reliableButtonBits = metadata.reliable_button_bits}
+                            : WindowEventContext{.dpiScale = WindowRequestAccess::context(*window).dpiScale, .pointerLocked = false, .reliableButtonBits = false};
         }
         if (injectedWindowEvent && injectedWindowEvent->window == window && injectedWindowEvent->pending) {
             injectedWindowEvent->pending = false;

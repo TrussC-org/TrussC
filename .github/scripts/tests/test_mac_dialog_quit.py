@@ -161,6 +161,7 @@ void retireAppOwner(std::shared_ptr<Owner>) {}
 bool sg_isvalid() { return false; }
 void sapp_tc_gl_activate_idle() {}
 void cancelLogoutWatchdog() noexcept {}
+void shutdownProfileCapture() noexcept {}
 void stopSystemAppearance() noexcept {}
 void cancelAsyncDialogs() {}
 int orders = 0, cancels = 0;

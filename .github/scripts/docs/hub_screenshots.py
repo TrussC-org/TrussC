@@ -4,9 +4,13 @@
 Usage:
   python3 .github/scripts/docs/hub_screenshots.py --hub "<path to TrussC Hub binary>"
 
-The Hub must be a build with MCP enabled (trusscli build --mcp) so its tools answer at Control
-level. It runs with a temporary HOME that holds the demo project (hubTour/, created from
-hubTour/src next to this script) and a local clone of this TrussC commit, so the shots show neither
+The Hub must be a build with MCP enabled so its tools answer at Control level. After
+tools/build_mac.command, reconfigure its build folder:
+  cmake -S tools/trusscli -B tools/trusscli/build -DTRUSSC_MCP_DEV=ON && cmake --build tools/trusscli/build
+and pass tools/trusscli/bin/TrussC Hub.app/Contents/MacOS/TrussC Hub. The flag stays in that
+build folder's cache, so switch it back afterwards for a normal Hub (-DTRUSSC_MCP_DEV=OFF, same commands).
+It runs with a temporary HOME that holds the demo project (myApp/, created from
+myApp/src next to this script) and a local clone of this TrussC commit, so the shots show neither
 your recent projects nor paths with your user name. It drives the UI through the Hub's own MCP endpoint: widgets are found by label, so small
 layout changes don't break the script. macOS only for now (the profiler samples on macOS).
 
@@ -77,13 +81,15 @@ def move_away():
 
 def shot(name):
     move_away()
-    for item in call("tc_get_screenshot", {"format": "png"}):
+    content = call("tc_get_screenshot", {"format": "png"})
+    for item in content:
         if item.get("type") == "image":
             OUT.mkdir(parents=True, exist_ok=True)
             (OUT / f"{name}.png").write_bytes(base64.b64decode(item["data"]))
             print("saved", OUT / f"{name}.png")
             return
-    raise RuntimeError(f"screenshot failed for {name}")
+    detail = "; ".join(item.get("text", "")[:200] for item in content if item.get("type") == "text")
+    raise RuntimeError(f"screenshot failed for {name}: {detail or 'no image in reply'}")
 
 
 def main():
@@ -106,10 +112,10 @@ def main():
     # Point the Hub at the clone so the shots show ~/TrussC.
     (home / ".trussc").mkdir()
     (home / ".trussc/gui2.json").write_text(json.dumps({"framework": str(home / "TrussC")}), encoding='utf-8')
-    project = home / "hubTour"
+    project = home / "myApp"
     subprocess.run([options.hub, "new", str(project), "--tc-root", str(home / "TrussC")], env=env, check=True,
                    stdout=subprocess.DEVNULL)
-    for source in (pathlib.Path(__file__).parent / "hubTour/src").iterdir():
+    for source in (pathlib.Path(__file__).parent / "myApp/src").iterdir():
         shutil.copy(source, project / "src" / source.name)
     hub = subprocess.Popen([options.hub, "--hub-open", str(project)], env=env,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

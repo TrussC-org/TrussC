@@ -10,6 +10,8 @@
 #include <set>
 #include <tuple>
 #include <condition_variable>
+#include <ctime>
+#include "tc/utils/internal/tcProfileClassify.h"
 
 #if defined(__linux__)
 #include <fstream>
@@ -205,7 +207,7 @@ void measurementStats() {
     expireProfileSamples(samples, stacks, 0.5);
     check(samples.size() == 1 && stacks.entries.size() == 1 && samples.front().stack->frames.empty(),
         "sample bytes exclude expired samples and freed frame entries");
-    ProfileStats stats{7, 123, 40, 1000, 2000, 10};
+    ProfileStats stats{7, 123, 40, 1000, 2000, 10, 0, {}};
     stats = {};
     check(stats.suspends == 0 && stats.totalSuspendNs == 0 && stats.maxSuspendNs == 0 &&
         stats.retainedSampleBytes == 0 && stats.symbolBytes == 0 && stats.retainedSamples == 0,
@@ -232,7 +234,7 @@ void interning() {
     expireProfileSamples(samples, stacks, 2);
     check(stacks.entries.size() == 3 && samples.front().stack == shared && shared->references == 1,
         "expiry keeps shared stack while one retained sample remains");
-    ProfileSymbols cache; cache.functions = {{"leaf", "app", 1}, {"root", "app", 2}};
+    ProfileSymbols cache; cache.functions = {{"leaf", {}, "app", 1}, {"root", {}, "app", 2}};
     const auto snapshot = countProfileSamples(samples, cache, 2, 4);
     expireProfileSamples(samples, stacks, 3);
     check(stacks.entries.size() == 2, "expiry frees shared entry when its last sample expires");
@@ -280,7 +282,7 @@ Profile referenceProfile(const std::deque<SyntheticSample>& samples, const Profi
             const auto& frame = symbols.functions[sample.frames[i]];
             auto [it, added] = functions.try_emplace(referenceFunctionKey(frame), frame);
             auto& fn = it->second;
-            if (added) fn.self = fn.total = 0;
+            if (added) { fn.self = fn.total = 0; fn.shortName = shortProfileName(fn.name); }
             if (i == 0) ++fn.self;
             if (seen.insert(referenceFunctionKey(frame)).second) ++fn.total;
             if (i + 1 < sample.frames.size()) {
@@ -288,7 +290,7 @@ Profile referenceProfile(const std::deque<SyntheticSample>& samples, const Profi
                 const EdgeKey key{referenceFunctionKey(caller), referenceFunctionKey(frame)};
                 if (seenEdges.insert(key).second) {
                     auto [edge, inserted] = edges.try_emplace(key,
-                        ProfileEdge{caller.name, frame.name, caller.address, frame.address, 0});
+                        ProfileEdge{caller.name, frame.name, shortProfileName(caller.name), shortProfileName(frame.name), caller.address, frame.address, 0});
                     ++edge->second.samples;
                 }
             }
@@ -381,7 +383,7 @@ Json referenceTree(const std::deque<SyntheticSample>& samples, const ProfileSymb
 void equivalence() {
     ProfileSymbols cache;
     for (size_t i = 0; i < 80; ++i)
-        cache.functions.push_back({"name" + std::to_string(i), "module" + std::to_string(i % 3),
+        cache.functions.push_back({"name" + std::to_string(i), {}, "module" + std::to_string(i % 3),
             0x100 + (i % 37) * 16, 999, 888}); // Aliases deliberately disagree on names.
     cache.types = {"A", "B", "A", "C"};
     std::mt19937 rng(712345);
@@ -739,7 +741,7 @@ SyntheticSample sample(double time, uint64_t id, const char* type, ProfilePhase 
     // Synthetic classes have independent names, unlike the real RTTI cache.
     if (*type) { entry.type = symbols.types.size(); symbols.types.push_back(type); }
     entry.phase = phase;
-    auto resolve = [](uintptr_t pc) { return ProfileFunction{pc == 100 ? "leaf" : "parent", "app", pc, 0, 0}; };
+    auto resolve = [](uintptr_t pc) { return ProfileFunction{pc == 100 ? "leaf" : "parent", {}, "app", pc, 0, 0}; };
     entry.frames = {symbols.function(100, false, resolve), symbols.function(200, false, resolve), symbols.function(100, false, resolve)};
     return entry;
 }
@@ -902,7 +904,7 @@ void linkRegister() {
     stack = capture(0x1300, begin);
     ProfileSymbols cache;
     SyntheticSample entry;
-    auto resolve = [](uintptr_t pc) { return ProfileFunction{"fn", "app", pc, 0, 0}; };
+    auto resolve = [](uintptr_t pc) { return ProfileFunction{"fn", {}, "app", pc, 0, 0}; };
     for (size_t i = 0; i < stack.count; ++i)
         entry.frames.push_back(cache.function(stack.addresses[i], i != 0, resolve));
     dropProfileLinkRegister(entry, stack, cache);
@@ -1148,9 +1150,9 @@ void callEdges() {
 }
 void callTrees() {
     ProfileSymbols cache;
-    cache.functions = {{"main", "app", 0x100, 0, 0}, {"a", "app", 0x200, 0, 0},
-        {"b", "app", 0x300, 0, 0}, {"b", "app", 0x400, 0, 0},
-        {"b", "app", 0x300, 0, 0}};
+    cache.functions = {{"main", {}, "app", 0x100, 0, 0}, {"a", {}, "app", 0x200, 0, 0},
+        {"b", {}, "app", 0x300, 0, 0}, {"b", {}, "app", 0x400, 0, 0},
+        {"b", {}, "app", 0x300, 0, 0}};
     auto sample = [](std::initializer_list<size_t> frames) {
         SyntheticSample s; s.time = 1; s.frames = frames; return s;
     };
@@ -1218,8 +1220,8 @@ void threadSelection() {
     const auto b = registerProfileThread(72, 1, "worker-b");
     check(a != b && a > 0 && b > a, "positive distinct monotonic thread IDs");
     check(registerProfileThread(71, 1, "worker-a-renamed") == a, "name refresh preserves identity");
-    const std::vector<ProfileFunction> functions{{"a-leaf", "synthetic", 0xa1}, {"a-root", "synthetic", 0xa2},
-        {"b-leaf", "synthetic", 0xb1}, {"b-root", "synthetic", 0xb2}};
+    const std::vector<ProfileFunction> functions{{"a-leaf", {}, "synthetic", 0xa1}, {"a-root", {}, "synthetic", 0xa2},
+        {"b-leaf", {}, "synthetic", 0xb1}, {"b-root", {}, "synthetic", 0xb2}};
     auto append = [&](uint64_t thread, double time, std::vector<size_t> frames, bool dropped = false, bool truncated = false) {
         ProfileCapturedSample sample;
         sample.time = time; sample.frames = std::move(frames); sample.dropped = dropped; sample.truncated = truncated;
@@ -1303,7 +1305,7 @@ void threadEntryReadCost() {
     for (size_t perThread : {1000u, 10000u}) {
         startProfiling(1, 60);
         const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-        const std::vector<ProfileFunction> symbols{{"leaf", "fixture", 1}, {"Worker::run()", "fixture", 2}, {"start_thread", "fixture", 3}};
+        const std::vector<ProfileFunction> symbols{{.name = "leaf", .module = "fixture", .address = 1}, {.name = "Worker::run()", .module = "fixture", .address = 2}, {.name = "start_thread", .module = "fixture", .address = 3}};
         for (size_t t = 0; t < 16; ++t) {
             const auto id = registerProfileThread(9000 + t, 1, "");
             for (size_t i = 0; i < perThread; ++i) {
@@ -1344,7 +1346,7 @@ void threadEntryDeepReadCost() {
     for (size_t i = 0; i < 64; ++i) {
         auto name = "EntryBench::function" + std::to_string(i) + "(std::string const&, std::vector<unsigned long>)";
         name.resize(69, ' ');
-        symbols.push_back({name, "fixture", i + 1});
+        symbols.push_back({.name = name, .module = "fixture", .address = i + 1});
     }
     for (size_t t = 0; t < 8; ++t) {
         const auto id = registerProfileThread(19000 + t, 1, "");
@@ -1384,11 +1386,11 @@ void threadEntries() {
     stopProfiling();
     const auto a = registerProfileThread(8100, 1, "");
     const auto b = registerProfileThread(8101, 1, "");
-    const std::vector<ProfileFunction> symbols{{"leaf", "app", 1}, {"Worker::run()", "app", 2},
-        {"std::__invoke<void>()", "runtime", 3}, {"std::__invoke_impl<void>()", "runtime", 4},
-        {"start_thread", "runtime", 5}, {"thread_start", "runtime", 6}, {"Alpha::run()", "app", 7},
-        {"trussc::Thread::startThread()::{lambda()#1}::operator()()", "runtime", 8}, {"_pthread_start", "runtime", 9},
-        {"[unresolved]", "", 0}, {"_start", "runtime", 10}};
+    const std::vector<ProfileFunction> symbols{{.name = "leaf", .module = "app", .address = 1}, {.name = "Worker::run()", .module = "app", .address = 2},
+        {.name = "std::__invoke<void>()", .module = "runtime", .address = 3}, {.name = "std::__invoke_impl<void>()", .module = "runtime", .address = 4},
+        {.name = "start_thread", .module = "runtime", .address = 5}, {.name = "thread_start", .module = "runtime", .address = 6}, {.name = "Alpha::run()", .module = "app", .address = 7},
+        {.name = "trussc::Thread::startThread()::{lambda()#1}::operator()()", .module = "runtime", .address = 8}, {.name = "_pthread_start", .module = "runtime", .address = 9},
+        {.name = "[unresolved]", .module = "", .address = 0}, {.name = "_start", .module = "runtime", .address = 10}};
     auto append = [&](uint64_t id, std::vector<size_t> frames) {
         ProfileCapturedSample sample; sample.time = now; sample.frames = std::move(frames);
         appendProfileThreadSample(id, std::move(sample), symbols);
@@ -1442,26 +1444,26 @@ void threadEntries() {
     };
     for (const auto* root : {"[unresolved]", "[stub] app_fn", "_start", "__libc_start_main", "__libc_start_call_main",
             "mainCRTStartup", "WinMainCRTStartup", "__scrt_common_main_seh", "invoke_main", "start"}) {
-        check(entryFor({ProfileFunction{"app_fn", "app", 1}, ProfileFunction{root, "runtime", 2}}) == "app_fn",
+        check(entryFor({ProfileFunction{"app_fn", {}, "app", 1}, ProfileFunction{root, {}, "runtime", 2}}) == "app_fn",
             "unknown, stub and platform CRT startup roots do not override app_fn");
     }
-    check(entryFor({ProfileFunction{"app_fn", "app", 1}, fallback}) == "app_fn", "app_fn wins over module-offset fallback");
-    check(entryFor({ProfileFunction{"[unresolved]", "", 0}}).empty() && entryFor({fallback}).empty(),
+    check(entryFor({ProfileFunction{"app_fn", {}, "app", 1}, fallback}) == "app_fn", "app_fn wins over module-offset fallback");
+    check(entryFor({ProfileFunction{"[unresolved]", {}, "", 0}}).empty() && entryFor({fallback}).empty(),
         "unknown-only stacks have empty entries");
     for (const auto* trampoline : {"std::__1::__thread_proxy<std::tuple<lambda>>()",
             "std::__1::__thread_proxy[abi:ne220106]<std::tuple<lambda>>()",
             "void* std::__1::__thread_proxy[abi:ne220106]<std::tuple<lambda>>(void*)",
             "std::thread::_State_impl<std::thread::_Invoker<std::tuple<lambda>>>::_M_run()",
             "std::thread::_Invoke<std::tuple<lambda>, 0>(void*)"}) {
-        check(entryFor({ProfileFunction{"lambda::operator()()", "app", 1},
-                ProfileFunction{trampoline, "runtime", 2}, ProfileFunction{"start_thread", "runtime", 3}}) == trampoline,
+        check(entryFor({ProfileFunction{"lambda::operator()()", {}, "app", 1},
+                ProfileFunction{trampoline, {}, "runtime", 2}, ProfileFunction{"start_thread", {}, "runtime", 3}}) == trampoline,
             "lambda std::thread entry retains the outermost callable-carrying trampoline");
     }
-    check(entryFor({ProfileFunction{"_pthread_wqthread", "runtime", 1},
-            ProfileFunction{"start_wqthread", "runtime", 2}}).empty(), "GCD-only worker stack has no entry");
-    check(entryFor({ProfileFunction{"clone(void*)", "app", 1}}) == "clone(void*)",
+    check(entryFor({ProfileFunction{"_pthread_wqthread", {}, "runtime", 1},
+            ProfileFunction{"start_wqthread", {}, "runtime", 2}}).empty(), "GCD-only worker stack has no entry");
+    check(entryFor({ProfileFunction{"clone(void*)", {}, "app", 1}}) == "clone(void*)",
         "application overload named like a C runtime frame stays an entry");
-    check(entryFor({ProfileFunction{"my_start_thread_app", "app", 1}}) == "my_start_thread_app",
+    check(entryFor({ProfileFunction{"my_start_thread_app", {}, "app", 1}}) == "my_start_thread_app",
         "application symbols merely containing runtime words remain eligible");
 }
 
@@ -1635,7 +1637,7 @@ void mcpTool() {
 void cachingAndOrder() {
     ProfileSymbols cache;
     int resolutions = 0, demangles = 0;
-    auto resolve = [&](uintptr_t lookup) { ++resolutions; return ProfileFunction{"fn", "app", lookup, 0, 0}; };
+    auto resolve = [&](uintptr_t lookup) { ++resolutions; return ProfileFunction{"fn", {}, "app", lookup, 0, 0}; };
     const auto first = cache.function(100, false, resolve);
     check(cache.function(100, false, resolve) == first && resolutions == 1,
           "repeated lookup PCs resolve only once");
@@ -1658,8 +1660,8 @@ void cachingAndOrder() {
     // Reverse address/ID/name order relative to sample frequency. Function
     // 300 ties 200 on self=0 but wins total=3 vs 1.
     const size_t extra = symbols.functions.size();
-    symbols.functions.push_back({"third", "app", 300, 0, 0});
-    symbols.functions.push_back({"busy", "app", 400, 0, 0});
+    symbols.functions.push_back({"third", {}, "app", 300, 0, 0});
+    symbols.functions.push_back({"busy", {}, "app", 400, 0, 0});
     a.frames.push_back(extra); b.frames = {extra + 1, extra, a.frames[0]}; c.frames = b.frames;
     const auto out = readSyntheticProfile({a, b, c}, symbols, 0, 4);
     check(out.functions.size() == 4 && out.functions[0].address == 400 && out.functions[1].address == 100 &&
@@ -1958,6 +1960,181 @@ void swapchainBeginCapture() {
     clearProfileIdle();
     shutdownRuntime(); endFrameworkLifetime();
 }
+void profileClassification() {
+    for (const auto& [name, wait] : std::vector<std::pair<std::string, bool>>{
+            {"mach_msg2_trap", true}, {"[stub] semaphore_timedwait_trap()", true},
+            {"futex(int)", true}, {"NtWaitForSingleObject", true}, {"ZwDelayExecution", true},
+            {"ZwWaitForMultipleObjects", true}, {"Zwanzig()", false}, {"__poll", true},
+            {"pthread_cond_clockwait", true}, {"hashLookupHotLoop()", false}, {"pollSomething()", false}})
+        check(isProfileWaitFunction(name) == wait, "shared wait classifier table");
+    for (const auto& [module, app] : std::vector<std::pair<std::string, bool>>{
+            {"/tmp/profiling", true}, {"profiling.EXE", true}, {"libguest.dylib.3.tmp.so", true},
+            {"guest.dll.3.tmp.dll", true}, {"libguest.so", true}, {"libother.so", false}})
+        check(isProfileAppModule(module, "profiling") == app, "shared app module classifier table");
+    for (const auto& [name, source] : std::vector<std::pair<std::string, ProfileCodeSource>>{
+            {"void trussc::Node::forEach<int>()", ProfileCodeSource::trussc},
+            {"std::__1::vector<int>::size()", ProfileCodeSource::library},
+            {"ImGui::Button()", ProfileCodeSource::addon}, {"User::run() (.cold.1)", ProfileCodeSource::app}})
+        check(profileCodeSource(name, "profiling", false, "profiling") == source, "shared code source classifier table");
+    for (const auto* name : {"main()", "_start", "WinMain", "__scrt_common_main_seh()", "wmainCRTStartup"})
+        check(isProfileProgramEntry(name), "shared program entry classifier table");
+    check(!isProfileProgramEntry("App::main()"), "member main is app code");
+
+    ProfileReadSnapshot snapshot;
+    snapshot.profile.samples = 20;
+    snapshot.functions = {{"std::__1::__hash_table<int>::find<int>(int)", {}, "libguest.so", 1},
+        {"User::lookup()", {}, "libguest.so", 2}, {"main()", {}, "libguest.so", 3},
+        {"nanosleep()", {}, "libc.so", 4}, {"syscall", {}, "libc.so", 5},
+        {"User::outer()", {}, "libguest.so", 6}};
+    snapshot.stacks = {{{0, 1, 1, 5, 2}, 12}, {{4, 3, 1, 2}, 5}, {{0, 2}, 3}};
+    const auto p = aggregateProfile(snapshot);
+    uint64_t own = 0;
+    for (const auto& fn : p.functions) {
+        own += fn.own;
+        if (fn.address == 2) check(fn.own == 12 && fn.total == 17, "nearest app owns non-wait library work once despite recursion");
+        else check(fn.own == 0, "library, outer app, and program entries receive no own samples");
+        // syscall only runs below nanosleep here, so it counts as part of that wait.
+        check(fn.wait == (fn.address == 4 || fn.address == 5), "wait flag comes from the name or from running only below a wait");
+    }
+    check(p.waitSamples == 5 && own == 12 && own <= p.samples - p.waitSamples, "wait anywhere in stack excludes own attribution");
+    {
+        // glibc 2.41+ sleeps in an unnamed syscall trampoline below clock_nanosleep.
+        ProfileReadSnapshot below;
+        below.profile.samples = 13;
+        below.functions = {{"libc.so.6+0xb46e0", {}, "libc.so.6", 1}, {"clock_nanosleep", {}, "libc.so.6", 2},
+            {"User::sleepy()", {}, "libguest.so", 3}, {"libc.so.6+0x1b2b40", {}, "libc.so.6", 4}};
+        below.stacks = {{{0, 1, 2}, 7}, {{3, 1, 2}, 2}, {{3, 2}, 4}};
+        const auto b = aggregateProfile(below);
+        for (const auto& fn : b.functions) {
+            if (fn.address == 1) check(fn.wait, "a function seen only below a wait is a wait");
+            if (fn.address == 4) check(!fn.wait, "a function also seen outside waits is not a wait");
+            if (fn.address == 3) check(fn.own == 4, "trampoline below a wait leaves own unchanged");
+        }
+        check(b.waitSamples == 9, "trampolines below waits leave waitSamples unchanged");
+    }
+    const auto wire = profileToJson(p, true, 1);
+    check(wire["functions"].size() == 2 && wire["waitSamples"] == 5 &&
+        wire["functions"][1]["own"] == 12 && wire["functions"][1]["wait"] == false,
+        "topN keeps own leader with no self samples and serializes new fields");
+}
+#if TC_TEST_LINUX_PROFILER || TC_TEST_MACH_PROFILER || TC_TEST_WIN_PROFILER
+#if defined(_MSC_VER)
+__declspec(noinline)
+#else
+__attribute__((noinline))
+#endif
+uint64_t hashLookupHotLoop(const std::unordered_map<std::string, int>& values, const std::vector<std::string>& keys) {
+    uint64_t sum = 0;
+    for (int repeat = 0; repeat < 100; ++repeat)
+        for (const auto& key : keys) {
+            const auto found = values.find(key);
+            if (found != values.end()) sum += static_cast<uint64_t>(found->second);
+        }
+    return sum;
+}
+void ownAndWaitCapture() {
+    std::unordered_map<std::string, int> values;
+    std::vector<std::string> keys;
+    for (int i = 0; i < 2048; ++i) {
+        keys.push_back(std::string(100, 'x') + std::to_string(i));
+        values.emplace(keys.back(), i);
+    }
+    check(startProfiling(1000, 30), "own/wait capture starts");
+    uint64_t sum = 0;
+    // Process CPU time includes the sampler but cannot expire while descheduled.
+    const auto begin = std::clock();
+    do { sum += hashLookupHotLoop(values, keys); }
+    while (double(std::clock() - begin) / CLOCKS_PER_SEC < .4);
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    stopProfiling();
+    const auto p = getProfile();
+    const auto hot = std::find_if(p.functions.begin(), p.functions.end(), [](const auto& fn) {
+        // DbgHelp names (Windows) carry no parameter list, so match the bare name.
+        return fn.name.find("hashLookupHotLoop") != std::string::npos;
+    });
+    check(sum > 0 && hot != p.functions.end() && hot->total > 0 && hot->own >= .7 * hot->total,
+        "hash lookup app function owns most of its inclusive samples");
+    uint64_t own = 0;
+    bool waitLeaf = false;
+    for (const auto& fn : p.functions) {
+        own += fn.own;
+        waitLeaf |= fn.wait && fn.self > 0;
+        if (shortFunctionName(fn.name).starts_with("std::")) check(fn.own == 0, "std hash/library functions have zero own samples");
+    }
+    check(p.waitSamples > 0 && waitLeaf, "sleep produces wait samples and a flagged wait leaf");
+    if (!(p.waitSamples > 0 && waitLeaf)) {
+        // Name the leaves, so a C library whose wait leaf is not on the list can be added.
+        logNotice("profiling test") << "waitSamples=" << p.waitSamples << " samples=" << p.samples;
+        for (size_t i = 0; i < std::min<size_t>(8, p.functions.size()); ++i)
+            logNotice("profiling test") << "  self=" << p.functions[i].self << " total=" << p.functions[i].total
+                << " wait=" << p.functions[i].wait << " " << p.functions[i].name << " (" << p.functions[i].module << ")";
+        for (const auto& e : p.edges)
+            if (e.calleeShort.find("sleep") != std::string::npos || e.callerShort.find("sleep") != std::string::npos)
+                logNotice("profiling test") << "  edge " << e.caller << " -> " << e.callee << " " << e.samples;
+    }
+    check(p.waitSamples <= p.samples && own <= p.samples - p.waitSamples, "real capture wait and own counts stay within selected samples");
+}
+#endif
+void shortNames() {
+    const std::pair<std::string_view, std::string_view> cases[] = {
+        {"plain_symbol", "plain_symbol"}, {"_ZN3foo3barEv", "_ZN3foo3barEv"},
+        {"0x1234", "0x1234"}, {"libfoo+0x123", "libfoo+0x123"},
+        {"foo()", "foo()"}, {"foo(int, void (*)(int)) const", "foo(…) const"},
+        {"std::__1::vector<std::__cxx11::basic_string<char>>::at(unsigned long)", "std::vector<…>::at(…)"},
+        {"foo[abi:ne180100][abi:v160006](int)", "foo(…)"},
+        {"A<B<C<D>>, E<F>>::f<G<H>>(int)", "A<…>::f<…>(…)"},
+        {"A<>::f()", "A<…>::f()"},
+        {"A::operator<(A const&) const", "A::operator<(…) const"},
+        {"A::operator<<(int)", "A::operator<<(…)"},
+        {"A::operator<=(A const&)", "A::operator<=(…)"},
+        {"A::operator->()", "A::operator->()"},
+        {"A::operator<=>(A const&) const", "A::operator<=>(…) const"},
+        {"A::operator()<std::vector<int>>(int)", "A::operator()<…>(…)"},
+        {"foo()::{lambda(int, int)#1}::operator()(int) const", "foo()::{lambda(…)#1}::operator()(…) const"},
+        {"foo()::{lambda()#2}::operator()() const", "foo()::{lambda()#2}::operator()() const"},
+        {"(anonymous namespace)::f()", "(anonymous namespace)::f()"},
+        {"(anonymous namespace)::A<int>::f((anonymous namespace)::T)", "(anonymous namespace)::A<…>::f(…)"},
+        {"`anonymous namespace'::hashLookupHotLoop", "`anonymous namespace'::hashLookupHotLoop"},
+        {"public: class std::__1::vector<struct Thing> __cdecl Foo::bar(class X<int>, struct Y)",
+         "public: class std::vector<…> __cdecl Foo::bar(…)"},
+        {"std::__1::__hash_iterator<std::__1::__hash_node<std::__1::__hash_value_type<std::__1::basic_string<char>, int>, void*>*> std::__1::__hash_table<...>::find<std::__1::basic_string<char>>(std::__1::basic_string<char> const&)",
+         "std::__hash_iterator<…> std::__hash_table<…>::find<…>(…)"},
+    };
+    for (const auto& [name, expected] : cases)
+        check(shortProfileName(name) == expected, (std::string("short name: ") + std::string(name)).c_str());
+    ProfileSymbols symbols;
+    symbols.functions = {{"root<int>()", {}, "app", 1}, {"leaf(double)", {}, "app", 2}};
+    ProfileStacks stacks;
+    std::deque<ProfileSample> samples;
+    ProfileCapturedSample sample; sample.time = 1; sample.frames = {1, 0};
+    storeProfileSample(samples, stacks, std::move(sample));
+    const auto profile = aggregateProfile(samples, symbols, 0, 2);
+    const auto wire = profileToJson(profile, true, 100);
+    check(wire["functions"][0]["shortName"] == "leaf(…)", "function shortName reaches MCP JSON");
+    check(wire["edges"][0]["callerShort"] == "root<…>()" &&
+          wire["edges"][0]["calleeShort"] == "leaf(…)", "edge short names reach MCP JSON");
+}
+void frameCounts() {
+    auto* previous = currentWindowCtx();
+    auto& ctx = nonWindowContext();
+    currentWindowCtx() = &ctx;
+    check(startProfiling(500, 2), "frame count session starts");
+    const auto other = registerProfileThread(987654, 1, "frame-count-fixture");
+    for (int i = 0; i < 40; ++i) {
+        runMainUpdate();
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    stopProfiling();
+    const auto full = getProfile();
+    const auto trailing = getProfile(full.seconds / 2);
+    check(full.frames >= 39 && full.frames <= 40, "known update frame count retained");
+    check(trailing.frames >= 16 && trailing.frames <= 24, "trailing half-window contains about half the frames");
+    check(getProfile(0, other).frames == full.frames, "frame count is independent of selected thread");
+    check(profileToJson(full, true, 100)["frames"] == full.frames, "MCP serializes frame count");
+    resetProfiling();
+    check(getProfile().frames == 0, "reset clears frame starts");
+    currentWindowCtx() = previous;
+}
 struct HeadlessIdleApp : App {};
 void headlessIdleCapture() {
     beginRuntimeRun(); beginFrameworkLifetime();
@@ -2002,6 +2179,16 @@ void headlessIdleCapture() {
         check(profileAmbientSlot.load() == nullptr, "next headless host entry clears Idle");
         afterHostTurn();
     }
+    check(startProfiling(500, 2), "headless catch-up frame session starts");
+    const bool wasRunning = headless::running;
+    headless::running = true;
+    HeadlessUpdateState updateState;
+    const auto updatesBefore = context.updateCount;
+    runHeadlessUpdatePass(*app, context, updateState, 0.035, 0.01);
+    stopProfiling();
+    check(context.updateCount >= updatesBefore + 3 && getProfile().frames == 1,
+          "multiple headless catch-up updates count as one loop frame");
+    headless::running = wasRunning;
     clearProfileIdle();
     shutdownRuntime();
     currentWindowCtx() = previousContext;
@@ -2214,7 +2401,7 @@ void elfPlt() {
         const auto image = parseProfileElf(bytes, 0x1000);
         if (auto stub = nameProfileElfStub(image, pc, "/tmp/app", 0x1000)) return *stub;
         const auto* symbol = findProfileElfSymbol(image, pc);
-        return symbol ? ProfileFunction{symbol->name, "/tmp/app", symbol->start, 0, 0} : ProfileFunction{};
+        return symbol ? ProfileFunction{symbol->name, {}, "/tmp/app", symbol->start, 0, 0} : ProfileFunction{};
     };
     const auto entry = resolve(0x1200 + pltHeader + 7);
     check(entry.name == "[stub] getpid" && entry.address == 0x1200 + pltHeader &&
@@ -2379,14 +2566,14 @@ void linuxMappingsAndStorage() {
     exact();
     for (uintptr_t i = 1; i <= 80; ++i) {
         symbols.function(i, false, [=](uintptr_t pc) {
-            return ProfileFunction{std::string(i % 2 ? 90 : 4, 'n'), std::string(100, 'm'), pc};
+            return ProfileFunction{std::string(i % 2 ? 90 : 4, 'n'), {}, std::string(100, 'm'), pc};
         });
         exact(); // Includes vector growth, SSO, entry strings and map rehashes.
     }
     symbols.type(&typeid(int), [](const char*) { return std::string(200, 't'); }); exact();
     symbols.type(&typeid(double), [](const char*) { return std::string("short"); }); exact();
     symbols.type(&typeid(int), [](const char*) { return std::string("unused"); }); exact();
-    symbols.function(1, false, [](uintptr_t pc) { return ProfileFunction{"unused", "app", pc}; }); exact();
+    symbols.function(1, false, [](uintptr_t pc) { return ProfileFunction{"unused", {}, "app", pc}; }); exact();
     const auto image = [] {
         ProfileElfImage result;
         result.symbols.reserve(20);
@@ -2405,12 +2592,12 @@ void linuxMappingsAndStorage() {
     exact();
     check(!symbols.refreshImages(), "unchanged image epoch retains caches"); exact();
     symbols.addElfImage(1, image()); exact();
-    symbols.function(1, false, [](uintptr_t pc) { return ProfileFunction{"replacement", "app", pc}; }); exact();
+    symbols.function(1, false, [](uintptr_t pc) { return ProfileFunction{"replacement", {}, "app", pc}; }); exact();
     symbols.type(&typeid(int), [](const char*) { return std::string(250, 'r'); }); exact();
     profileImagesChanged(); symbols.refreshImages(); exact();
     symbols = {}; exact(); // Same reset operation as the shared profile store.
     symbols.addElfImage(3, image()); exact();
-    symbols.function(1, false, [](uintptr_t pc) { return ProfileFunction{std::string(90, 'n'), "app", pc}; }); exact();
+    symbols.function(1, false, [](uintptr_t pc) { return ProfileFunction{std::string(90, 'n'), {}, "app", pc}; }); exact();
 }
 
 void elfSymbols() {
@@ -2463,7 +2650,7 @@ void elfSymbols() {
     auto rejected = [&] {
         const auto parsed = parseProfileElf(bytes, 0x1000);
         const auto* match = findProfileElfSymbol(parsed, 0x1101);
-        const auto fallback = match ? ProfileFunction{match->name, "app", match->start, 0, 0} :
+        const auto fallback = match ? ProfileFunction{match->name, {}, "app", match->start, 0, 0} :
             nameProfileFunction(0x1101, "app", 0x1000, "dynamic", 0x1100, false);
         return parsed.symbols.empty() && fallback.name == "dynamic" && fallback.address == 0x1100;
     };
@@ -2563,14 +2750,14 @@ void elfReloadSymbols() {
     for (int variant = 0; variant < 3; ++variant) {
         ProfileSymbols rows;
         rows.refreshImages();
-        const auto root = rows.function(200, false, [](uintptr_t) { return ProfileFunction{"hostRoot", "app", 200}; });
-        const auto before = rows.function(100, false, [](uintptr_t) { return ProfileFunction{"busy", "app", 100}; });
+        const auto root = rows.function(200, false, [](uintptr_t) { return ProfileFunction{"hostRoot", {}, "app", 200}; });
+        const auto before = rows.function(100, false, [](uintptr_t) { return ProfileFunction{"busy", {}, "app", 100}; });
         profileImagesChanged();
         rows.refreshImages();
         const auto after = rows.function(100, false, [&](uintptr_t) {
-            return ProfileFunction{variant == 1 ? "renamed" : "busy", variant == 2 ? "guest-2" : "app", 100};
+            return ProfileFunction{variant == 1 ? "renamed" : "busy", {}, variant == 2 ? "guest-2" : "app", 100};
         });
-        const auto rootAfter = rows.function(200, false, [](uintptr_t) { return ProfileFunction{"hostRoot", "app", 200}; });
+        const auto rootAfter = rows.function(200, false, [](uintptr_t) { return ProfileFunction{"hostRoot", {}, "app", 200}; });
         std::deque<SyntheticSample> samples;
         for (int i = 0; i < 5; ++i) {
             SyntheticSample sample; sample.time = 1;
@@ -2599,13 +2786,13 @@ void elfReloadSymbols() {
     // Deterministic same-address rows also cover loaders that choose a new base.
     ProfileSymbols same;
     same.refreshImages();
-    const auto oldIndex = same.function(100, false, [](uintptr_t) { return ProfileFunction{"oldGuest", "guest", 100, 0, 0}; });
+    const auto oldIndex = same.function(100, false, [](uintptr_t) { return ProfileFunction{"oldGuest", {}, "guest", 100, 0, 0}; });
     SyntheticStore store({});
     ProfileCapturedSample oldSample; oldSample.time = 1; oldSample.frames = {oldIndex};
     storeProfileSample(store.samples, store.stacks, std::move(oldSample));
     profileImagesChanged();
     check(same.refreshImages(), "inactive profiler accepts reload notification");
-    const auto newIndex = same.function(100, false, [](uintptr_t) { return ProfileFunction{"newGuest", "guest", 100, 0, 0}; });
+    const auto newIndex = same.function(100, false, [](uintptr_t) { return ProfileFunction{"newGuest", {}, "guest", 100, 0, 0}; });
     ProfileCapturedSample newSample; newSample.time = 2; newSample.frames = {newIndex};
     storeProfileSample(store.samples, store.stacks, std::move(newSample));
     const auto snapshot = countProfileSamples(store.samples, same, 0, 3);
@@ -3897,7 +4084,8 @@ void machDeadThreadResume() {
     check(!profileMachThreadGone(port, KERN_INVALID_ARGUMENT) &&
         !profileMachThreadGone(port, KERN_TERMINATED) &&
         !profileMachThreadGone(port, MACH_SEND_INVALID_DEST) &&
-        !profileMachThreadGone(port, MIG_SERVER_DIED), "live thread never qualifies as gone");
+        !profileMachThreadGone(port, MIG_SERVER_DIED) &&
+        !profileMachThreadGone(port, KERN_FAILURE), "live thread never qualifies as gone");
     const auto suspended = thread_suspend(port);
     // No check()/stdio until the target has resumed.
     const bool suspendedGone = profileMachThreadGone(port, KERN_INVALID_ARGUMENT) ||
@@ -3908,6 +4096,9 @@ void machDeadThreadResume() {
         "live suspended thread never qualifies as gone");
     finish.store(true);
     worker.join();
+    // join returns once the pthread is done; the Mach thread can still be in teardown for a
+    // moment (thread_info succeeds, thread_resume says KERN_FAILURE). profileMachThreadGone
+    // waits that out, as the sampler needs it to.
     const auto resume = thread_resume(port);
     thread_basic_info_data_t info{};
     mach_msg_type_number_t count = THREAD_BASIC_INFO_COUNT;
@@ -3915,7 +4106,7 @@ void machDeadThreadResume() {
     std::printf("Mach exited-thread probe: resume=%d, thread_info=%d\n", resume, query);
     check(resume != KERN_SUCCESS && profileMachThreadGone(port, resume),
         "real exited thread is confirmed safe after resume failure");
-    check(!profileMachThreadGone(port, KERN_FAILURE), "unrelated resume error remains fatal");
+    check(!profileMachThreadGone(port, KERN_RESOURCE_SHORTAGE), "unrelated resume error remains fatal");
     mach_port_deallocate(mach_task_self(), port);
     mach_vm_address_t stack = 0;
     const auto allocated = mach_vm_allocate(mach_task_self(), &stack, vm_page_size, VM_FLAGS_ANYWHERE);
@@ -4007,8 +4198,12 @@ TC_CORE_TEST_MAIN() {
     phaseCounters();
     expiry();
     aggregation();
+    profileClassification();
 #if TC_TEST_LINUX_PROFILER || TC_TEST_MACH_PROFILER || TC_TEST_WIN_PROFILER
     eventCapture();
+    ownAndWaitCapture();
+    shortNames();
+    frameCounts();
     headlessIdleCapture();
     swapchainBeginCapture();
 #if !TC_TEST_WIN_PROFILER
