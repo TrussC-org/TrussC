@@ -1203,6 +1203,10 @@ AI agents can drive and verify the running app directly. As a chat assistant you
 won't use this yourself; just know it exists so you can point users to it
 (details: docs/guides/AI_AUTOMATION.md, agent workflows: the trussc-dev-skill repo).
 
+### Find where main-thread time goes
+
+Use the sampling profiler when a TrussC app slows down or stutters. Start from the Hub's **PROFILER** tab, `tc_get_profile` with Control permission, or a `TRUSSC_PROFILE_CAPTURE_*` one-shot capture. Use RelWithDebInfo (the default) or Debug; Release and MinSizeRel leave profiling out. See [PROFILER.md](PROFILER.md) for commands, result fields and platform caveats.
+
 ### Numeric image inspection
 
 Use `tc_analyze_image` to verify drawing without image content tokens:
