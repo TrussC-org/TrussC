@@ -196,9 +196,12 @@ int runSurfaceless() {
     EGLDisplay display = EGL_NO_DISPLAY;
     EGLContext context = EGL_NO_CONTEXT;
     bool initialized = false;
+    // Other combined fixtures wrap the linked eglMakeCurrent (--wrap); resolve
+    // this fixture's entry directly from the EGL implementation.
+    const auto makeCurrent = reinterpret_cast<PFNEGLMAKECURRENTPROC>(eglGetProcAddress("eglMakeCurrent"));
     auto cleanup = [&] {
-        if (context != EGL_NO_CONTEXT) {
-            eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+        if (context != EGL_NO_CONTEXT && makeCurrent) {
+            makeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
             eglDestroyContext(display, context);
         }
         if (initialized) eglTerminate(display);
@@ -225,7 +228,8 @@ int runSurfaceless() {
         EGL_CONTEXT_OPENGL_PROFILE_MASK, EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT, EGL_NONE};
     context = eglCreateContext(display, config, EGL_NO_CONTEXT, contextAttributes);
     if (context == EGL_NO_CONTEXT) return unavailable("context creation failed");
-    if (!eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, context))
+    if (!makeCurrent) return unavailable("eglMakeCurrent not found");
+    if (!makeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, context))
         return unavailable("make-current failed");
     sg_desc desc = {};
     desc.environment.defaults.color_format = SG_PIXELFORMAT_RGBA8;
