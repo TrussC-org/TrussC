@@ -205,9 +205,10 @@ static void cover_graphics_shapes() {
     (void)drawBitmapString(af::val<const std::string>(), af::val<Vec3>(), af::val<bool>());
     (void)drawBitmapString(af::val<const std::string>(), af::val<float>(), af::val<float>(), af::val<bool>());
     (void)drawBitmapString(af::val<const std::string>(), af::val<Vec3>(), af::val<float>());
-    (void)drawBitmapString(af::val<const std::string>(), af::val<float>(), af::val<float>(), af::val<float>());
-    (void)drawBitmapString(af::val<const std::string>(), af::val<Vec3>(), af::val<Direction>(), af::val<Direction>());
-    (void)drawBitmapString(af::val<const std::string>(), af::val<float>(), af::val<float>(), af::val<Direction>(), af::val<Direction>());
+    (void)drawBitmapString(af::val<const std::string>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<bool>());
+    (void)drawBitmapString(af::val<const std::string>(), af::val<Vec3>(), af::val<Direction>(), af::val<Direction>(), af::val<bool>());
+    (void)drawBitmapString(af::val<const std::string>(), af::val<float>(), af::val<float>(), af::val<Direction>(), af::val<Direction>(), af::val<bool>());
+    (void)drawBitmapString(af::val<const std::string>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<Direction>(), af::val<Direction>(), af::val<bool>());
     (void)drawBitmapStringHighlight(af::val<const std::string>(), af::val<float>(), af::val<float>(), af::val<const Color>(), af::val<const Color>());
     (void)drawBox(af::val<float>(), af::val<float>(), af::val<float>());
     (void)drawBox(af::val<float>());
@@ -3305,8 +3306,15 @@ struct Cover_RectNodeButton : af::Scope<RectNodeButton> {
 #endif
         (void)af::val<RectNodeButton>().cancelTimer(af::val<uint64_t>());
         (void)af::val<RectNodeButton>().cleanup();
+        (void)af::val<RectNodeButton>().clearFont();
+        (void)af::val<RectNodeButton>().clicked;
+        (void)af::val<RectNodeButton>().cornerRadius;
+        (void)af::val<RectNodeButton>().cornerType;
         (void)af::val<RectNodeButton>().destroy();
         (void)af::val<RectNodeButton>().disableEvents();
+        (void)af::val<RectNodeButton>().disabledColor;
+        (void)af::val<RectNodeButton>().doubleClickInterval;
+        (void)af::val<RectNodeButton>().doubleClicked;
         (void)af::val<RectNodeButton>().draw();
         (void)af::val<RectNodeButton>().enableEvents();
         (void)af::val<RectNodeButton>().findByInstanceId(af::val<uint64_t>());
@@ -3321,6 +3329,7 @@ struct Cover_RectNodeButton : af::Scope<RectNodeButton> {
         (void)af::val<const RectNodeButton>().getDisplayName();
         (void)af::val<const RectNodeButton>().getEuler();
         (void)af::val<const RectNodeButton>().getEulerDeg();
+        (void)af::val<const RectNodeButton>().getFont();
         (void)af::val<const RectNodeButton>().getGlobalMatrix();
         (void)af::val<const RectNodeButton>().getGlobalMatrixInverse();
         (void)af::val<const RectNodeButton>().getGlobalPos();
@@ -3363,11 +3372,15 @@ struct Cover_RectNodeButton : af::Scope<RectNodeButton> {
         (void)af::val<const RectNodeButton>().isActive();
         (void)af::val<const RectNodeButton>().isClipping();
         (void)af::val<const RectNodeButton>().isDead();
+        (void)af::val<const RectNodeButton>().isEnabled();
         (void)af::val<const RectNodeButton>().isEventsEnabled();
         (void)af::val<const RectNodeButton>().isMouseOver();
         (void)af::val<const RectNodeButton>().isPressed();
         (void)af::val<const RectNodeButton>().isVisible();
         (void)af::val<RectNodeButton>().label;
+        (void)af::val<RectNodeButton>().labelColor;
+        (void)af::val<RectNodeButton>().labelScale;
+        (void)af::val<RectNodeButton>().labelScreenFixed;
         (void)af::val<RectNodeButton>().localMatrixChanged;
         (void)af::val<const RectNodeButton>().localToGlobal(af::val<const Vec3>());
         (void)af::val<RectNodeButton>().mouseDragged;
@@ -3385,9 +3398,11 @@ struct Cover_RectNodeButton : af::Scope<RectNodeButton> {
         (void)af::val<RectNodeButton>().setActive(af::val<bool>());
         (void)af::val<RectNodeButton>().setCameraContext(af::val<std::shared_ptr<const CameraContext>>());
         (void)af::val<RectNodeButton>().setClipping(af::val<bool>());
+        (void)af::val<RectNodeButton>().setEnabled(af::val<bool>());
         (void)af::val<RectNodeButton>().setEuler(af::val<const Vec3>());
         (void)af::val<RectNodeButton>().setEuler(af::val<float>(), af::val<float>(), af::val<float>());
         (void)af::val<RectNodeButton>().setEulerDeg(af::val<const Vec3>());
+        (void)af::val<RectNodeButton>().setFont(af::val<const Font>());
         (void)af::val<RectNodeButton>().setGlobalPos(af::val<const Vec3>());
         (void)af::val<RectNodeButton>().setGlobalPos(af::val<float>(), af::val<float>(), af::val<float>());
         (void)af::val<RectNodeButton>().setHeight(af::val<float>());
@@ -3413,6 +3428,7 @@ struct Cover_RectNodeButton : af::Scope<RectNodeButton> {
         (void)af::val<RectNodeButton>().setY(af::val<float>());
         (void)af::val<RectNodeButton>().setZ(af::val<float>());
         (void)af::val<RectNodeButton>().setup();
+        (void)af::val<RectNodeButton>().superellipseN;
         (void)af::val<RectNodeButton>().update();
     }
 };

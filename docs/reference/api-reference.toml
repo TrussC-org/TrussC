@@ -28384,60 +28384,340 @@ details.ko = '''
 '''
 related = ["RectNode::getWidth", "RectNode::onSizeChanged", "RectNode"]
 
-["RectNodeButton"]
-keywords = ["click", "ui", "widget", "press", "control"]
-description.en = "Provides a rectangular button with hover and press feedback."
-description.ja = "ホバーと押下の状態を表示する矩形ボタンを提供する。"
-description.ko = "호버와 누름 상태를 표시하는 사각형 버튼을 제공한다."
+["CornerType"]
+keywords = ["corner", "rounded", "squircle", "superellipse", "button"]
+description.en = "Selects the corner shape of a RectNodeButton background."
+description.ja = "RectNodeButton の背景の角の形状を指定する。"
+description.ko = "RectNodeButton 배경의 모서리 모양을 지정한다."
 details.en = '''
-- This `RectNode` subclass enables events on construction and draws a filled rectangle using `normalColor`, `hoverColor`, or `pressColor`; the pressed state takes precedence over hover.
-- Set `label` to draw white bitmap text anchored at the rectangle's center. An empty label draws no text; bitmap text behavior follows `drawBitmapString`.
-- Listen to the inherited `mousePressed` and `mouseReleased` events. `isPressed()` is set before the corresponding event is notified, and the button does not restrict presses to the left mouse button.
-- See `RectNode` for dimensions and hit testing, `Node` for ownership and event handling, and `EventListener` for subscription lifetime.
+- `Round` draws circular arc corners with `drawRectRounded`, and `Squircle` draws curvature-continuous corners with `drawRectSquircle`. Both take their size from `RectNodeButton::cornerRadius` and ignore `RectNodeButton::superellipseN`.
+- `Superellipse` draws the whole outline as one curve with `drawSuperellipse`. It takes its shape from `RectNodeButton::superellipseN` and ignores `RectNodeButton::cornerRadius`.
+- Set it through `RectNodeButton::cornerType`; the default is `CornerType::Round`, which is the plain rectangle while the radius is `0`.
 '''
 details.ja = '''
-- `RectNode` の派生クラスで、生成時にイベントを有効にします。`normalColor`、`hoverColor`、`pressColor` を使って塗りつぶした矩形を描画し、押下状態をホバー状態より優先します。
-- `label` を設定すると、矩形の中心を基準に白いビットマップ文字を描画します。空文字列なら文字は描画しません。文字の動作は `drawBitmapString` に従います。
-- 継承した `mousePressed` と `mouseReleased` イベントを購読してください。対応するイベントの通知前に `isPressed()` の状態を更新します。押下はマウスの左ボタンに限定しません。
-- 寸法とヒットテストは `RectNode`、所有権とイベント処理は `Node`、購読の寿命は `EventListener` を参照してください。
+- `Round` は `drawRectRounded` で円弧の角を、`Squircle` は `drawRectSquircle` で曲率が連続した角を描画します。どちらも大きさは `RectNodeButton::cornerRadius` で決まり、`RectNodeButton::superellipseN` は無視します。
+- `Superellipse` は `drawSuperellipse` で輪郭全体を 1 本の曲線として描画します。形は `RectNodeButton::superellipseN` で決まり、`RectNodeButton::cornerRadius` は無視します。
+- `RectNodeButton::cornerType` で指定します。デフォルトは `CornerType::Round` で、半径が `0` の間は通常の矩形になります。
 '''
 details.ko = '''
-- `RectNode`의 파생 클래스로 생성 시 이벤트를 활성화합니다. `normalColor`, `hoverColor`, `pressColor`로 채운 사각형을 그리며 누름 상태가 호버 상태보다 우선합니다.
-- `label`을 설정하면 사각형 중심을 기준으로 흰색 비트맵 텍스트를 그립니다. 빈 문자열이면 텍스트를 그리지 않습니다. 텍스트 동작은 `drawBitmapString`을 따릅니다.
-- 상속한 `mousePressed`와 `mouseReleased` 이벤트를 구독하세요. 해당 이벤트를 알리기 전에 `isPressed()` 상태를 갱신합니다. 누름은 마우스 왼쪽 버튼으로 제한하지 않습니다.
-- 치수와 충돌 검사는 `RectNode`, 소유권과 이벤트 처리는 `Node`, 구독 수명은 `EventListener`를 참조하세요.
+- `Round`는 `drawRectRounded`로 원호 모서리를, `Squircle`은 `drawRectSquircle`로 곡률이 연속인 모서리를 그립니다. 둘 다 크기는 `RectNodeButton::cornerRadius`로 정해지며 `RectNodeButton::superellipseN`은 무시합니다.
+- `Superellipse`는 `drawSuperellipse`로 윤곽 전체를 하나의 곡선으로 그립니다. 모양은 `RectNodeButton::superellipseN`으로 정해지며 `RectNodeButton::cornerRadius`는 무시합니다.
+- `RectNodeButton::cornerType`으로 지정합니다. 기본값은 `CornerType::Round`이며 반지름이 `0`인 동안에는 일반 사각형이 됩니다.
 '''
-related = ["RectNode", "Node"]
+related = ["RectNodeButton::cornerType", "RectNodeButton::cornerRadius", "RectNodeButton::superellipseN", "drawRectRounded", "drawRectSquircle", "drawSuperellipse"]
+value_desc.Round.en = "Circular arc corners, sized by cornerRadius"
+value_desc.Round.ja = "円弧の角。大きさは cornerRadius で決まる"
+value_desc.Round.ko = "원호 모서리. 크기는 cornerRadius로 정해진다"
+value_desc.Squircle.en = "Curvature-continuous corners, sized by cornerRadius"
+value_desc.Squircle.ja = "曲率が連続した角。大きさは cornerRadius で決まる"
+value_desc.Squircle.ko = "곡률이 연속인 모서리. 크기는 cornerRadius로 정해진다"
+value_desc.Superellipse.en = "Whole outline as one superellipse, shaped by superellipseN"
+value_desc.Superellipse.ja = "輪郭全体が 1 つのスーパー楕円。形は superellipseN で決まる"
+value_desc.Superellipse.ko = "윤곽 전체가 하나의 초타원. 모양은 superellipseN으로 정해진다"
+
+["RectNodeButton"]
+keywords = ["click", "ui", "widget", "press", "control", "double click", "disabled", "rounded"]
+description.en = "Provides a rectangular button with click events, hover and press feedback, and a disabled state."
+description.ja = "クリックのイベント、ホバーと押下の表示、無効状態を備えた矩形ボタンを提供する。"
+description.ko = "클릭 이벤트, 호버와 누름 표시, 비활성 상태를 갖춘 사각형 버튼을 제공한다."
+details.en = '''
+- This `RectNode` subclass enables events on construction and fills its background with `normalColor`, `hoverColor`, `pressColor`, or `disabledColor`. The disabled state takes precedence over the pressed state, and the pressed state over hover.
+- Listen to `clicked` to react to a click. It is notified when a mouse button that was pressed on the button is released while the pointer is still inside it; `MouseEventArgs::button` tells which mouse button it was. `doubleClicked` follows the second of two quick clicks.
+- The inherited `mousePressed` and `mouseReleased` events are notified as on any `RectNode`. `isPressed()` is updated before each of them, for any mouse button.
+- `setEnabled(false)` disables the button. It is still drawn and still swallows the press, but it notifies no events.
+- Customize the look with the public fields: the four state colors, `cornerType` / `cornerRadius` / `superellipseN` for the corner shape, and `label`, `labelColor`, `labelScale`, `labelScreenFixed`, and `setFont()` for the label. With the defaults it is a sharp rectangle with white bitmap text at its center.
+- For any other look, derive a class and override `draw()`; use `isPressed()`, `isMouseOver()`, and `isEnabled()` to choose what to draw.
+- See `RectNode` for dimensions and hit testing, `Node` for ownership and event handling, and `EventListener` for subscription lifetime. Hit testing stays the full rectangle for every corner shape.
+'''
+details.ja = '''
+- `RectNode` の派生クラスで、生成時にイベントを有効にします。背景は `normalColor`、`hoverColor`、`pressColor`、`disabledColor` のいずれかで塗りつぶします。無効状態を押下状態より優先し、押下状態をホバー状態より優先します。
+- クリックに反応するには `clicked` を購読してください。ボタン上で押したマウスボタンを、ポインタがボタンの内側にあるうちに離すと通知します。どのマウスボタンかは `MouseEventArgs::button` でわかります。`doubleClicked` は、素早い 2 回のクリックの 2 回目に続けて通知します。
+- 継承した `mousePressed` と `mouseReleased` は、ほかの `RectNode` と同じように通知します。どのマウスボタンでも、それぞれの通知の前に `isPressed()` の状態を更新します。
+- `setEnabled(false)` でボタンを無効にできます。無効なボタンも描画され、押下も受け止めますが、イベントは通知しません。
+- 見た目は public のフィールドで変えられます。状態ごとの 4 つの色、角の形状を決める `cornerType` / `cornerRadius` / `superellipseN`、ラベル用の `label`、`labelColor`、`labelScale`、`labelScreenFixed`、`setFont()` があります。既定では角の尖った矩形で、中心に白いビットマップ文字を描画します。
+- それ以外の見た目にするには、派生クラスで `draw()` をオーバーライドしてください。描く内容は `isPressed()`、`isMouseOver()`、`isEnabled()` で切り替えられます。
+- 寸法とヒットテストは `RectNode`、所有権とイベント処理は `Node`、購読の寿命は `EventListener` を参照してください。ヒットテストは、角の形状に関係なく矩形全体のままです。
+'''
+details.ko = '''
+- `RectNode`의 파생 클래스로 생성 시 이벤트를 활성화합니다. 배경은 `normalColor`, `hoverColor`, `pressColor`, `disabledColor` 중 하나로 채웁니다. 비활성 상태가 누름 상태보다 우선하고 누름 상태가 호버 상태보다 우선합니다.
+- 클릭에 반응하려면 `clicked`를 구독하세요. 버튼 위에서 누른 마우스 버튼을 포인터가 버튼 안에 있는 동안 떼면 통지합니다. 어느 마우스 버튼인지는 `MouseEventArgs::button`으로 알 수 있습니다. `doubleClicked`는 빠른 두 번의 클릭 중 두 번째에 이어서 통지합니다.
+- 상속한 `mousePressed`와 `mouseReleased`는 다른 `RectNode`와 같이 통지합니다. 어느 마우스 버튼이든 각 통지 전에 `isPressed()` 상태를 갱신합니다.
+- `setEnabled(false)`로 버튼을 비활성화할 수 있습니다. 비활성 버튼도 그려지고 누름도 받아내지만 이벤트는 통지하지 않습니다.
+- 모양은 public 필드로 바꿀 수 있습니다. 상태별 네 가지 색, 모서리 모양을 정하는 `cornerType` / `cornerRadius` / `superellipseN`, 라벨용 `label`, `labelColor`, `labelScale`, `labelScreenFixed`, `setFont()`가 있습니다. 기본값에서는 모서리가 각진 사각형이며 중심에 흰색 비트맵 텍스트를 그립니다.
+- 그 밖의 모양을 만들려면 파생 클래스에서 `draw()`를 재정의하세요. 그릴 내용은 `isPressed()`, `isMouseOver()`, `isEnabled()`로 고를 수 있습니다.
+- 치수와 충돌 검사는 `RectNode`, 소유권과 이벤트 처리는 `Node`, 구독 수명은 `EventListener`를 참조하세요. 충돌 검사는 모서리 모양과 관계없이 사각형 전체로 유지됩니다.
+'''
+related = ["RectNode", "Node", "CornerType", "EventListener"]
+snippet = '''
+// In tcApp.h:
+//   Font font;
+//   EventListener clickListener;
+//   void onStart(MouseEventArgs& e);
+
+void tcApp::setup() {
+    font.load(TC_FONT_SANS, 18);
+
+    auto button = make_shared<RectNodeButton>();
+    button->setRect(20, 20, 160, 48);
+    button->label = "Start";
+    button->cornerType = CornerType::Superellipse;
+    button->setFont(font);
+    clickListener = button->clicked.listen(this, &tcApp::onStart);
+    addChild(button);
+}
+
+void tcApp::onStart(MouseEventArgs& e) {
+    if (e.button == MouseButton::Left) logNotice() << "start";
+}
+'''
+
+["RectNodeButton::clearFont"]
+description.en = "Removes the label font and returns to the bitmap label."
+description.ja = "ラベルのフォントを解除してビットマップのラベルに戻す。"
+description.ko = "라벨 폰트를 해제하고 비트맵 라벨로 되돌린다."
+details.en = '''
+- `clearFont()` replaces the button's own `Font` copy with an unloaded `Font`, so `getFont().isLoaded()` becomes `false` and subsequent draws use the bitmap label with `labelScale` and `labelScreenFixed` again.
+- The `Font` that was passed to `setFont()` is not affected. See `RectNodeButton::setFont`.
+'''
+details.ja = '''
+- `clearFont()` は、ボタンが保持している `Font` のコピーを未ロードの `Font` に置き換えます。`getFont().isLoaded()` は `false` になり、以降の描画ではビットマップのラベルと `labelScale`、`labelScreenFixed` を再び使います。
+- `setFont()` に渡した元の `Font` には影響しません。`RectNodeButton::setFont` を参照してください。
+'''
+details.ko = '''
+- `clearFont()`는 버튼이 보관한 `Font` 복사본을 로드되지 않은 `Font`로 바꿉니다. `getFont().isLoaded()`는 `false`가 되고 이후 그리기에서는 비트맵 라벨과 `labelScale`, `labelScreenFixed`를 다시 사용합니다.
+- `setFont()`에 전달한 원래 `Font`에는 영향을 주지 않습니다. `RectNodeButton::setFont`를 참조하세요.
+'''
+related = ["RectNodeButton::setFont", "RectNodeButton::getFont", "RectNodeButton::labelScale"]
+
+["RectNodeButton::clicked"]
+keywords = ["click", "tap", "button", "event"]
+description.en = "An event notified when the button is clicked."
+description.ja = "ボタンがクリックされたときに通知されるイベント。"
+description.ko = "버튼이 클릭되면 통지되는 이벤트이다."
+details.en = '''
+- This public `Event<MouseEventArgs>` is notified when a mouse button that was pressed on this button is released while the pointer is still inside its rectangle. It is notified after `mouseReleased`, with a copy of the release's arguments: `pos` is local to the button and `globalPos` stays in screen coordinates.
+- Every mouse button clicks, each on its own press and release pair; read `MouseEventArgs::button` to tell which one it was. A touch arrives as `MouseButton::Left`.
+- Nothing is notified when the press is released outside the button, when a release arrives without a press of that mouse button on this button, or while the button is disabled. `mousePressed` and `mouseReleased` are not affected by any of this.
+- Register with `.listen(...)` and retain the returned `EventListener`; destroying it disconnects the listener.
+- Whether the pointer is inside is decided by `hitTest(e.pos)`, so it uses the same 2D local position that the listeners receive.
+'''
+details.ja = '''
+- public の `Event<MouseEventArgs>` です。このボタン上で押したマウスボタンを、ポインタが矩形の内側にあるうちに離すと通知します。`mouseReleased` のあとに、リリースの引数のコピーで通知します。`pos` はボタンのローカル座標で、`globalPos` は画面座標のままです。
+- どのマウスボタンでもクリックになり、ボタンごとに押下とリリースの組で判定します。どのボタンかは `MouseEventArgs::button` で判別してください。タッチは `MouseButton::Left` として届きます。
+- ボタンの外で離した場合、このボタン上でそのマウスボタンを押していないのにリリースが届いた場合、ボタンが無効の間は通知しません。いずれの場合も `mousePressed` と `mouseReleased` の動作は変わりません。
+- `.listen(...)` で登録し、返された `EventListener` を保持してください。破棄するとリスナーの登録が解除されます。
+- ポインタが内側かどうかは `hitTest(e.pos)` で判定します。リスナーが受け取るのと同じ 2D のローカル座標を使います。
+'''
+details.ko = '''
+- public `Event<MouseEventArgs>`입니다. 이 버튼 위에서 누른 마우스 버튼을 포인터가 사각형 안에 있는 동안 떼면 통지합니다. `mouseReleased` 다음에 해제 인자의 복사본으로 통지합니다. `pos`는 버튼의 로컬 좌표이며 `globalPos`는 화면 좌표를 유지합니다.
+- 모든 마우스 버튼이 클릭이 되며 버튼마다 누름과 해제의 짝으로 판정합니다. 어느 버튼인지는 `MouseEventArgs::button`으로 구분하세요. 터치는 `MouseButton::Left`로 전달됩니다.
+- 버튼 밖에서 뗀 경우, 이 버튼 위에서 해당 마우스 버튼을 누르지 않았는데 해제가 전달된 경우, 버튼이 비활성인 동안에는 통지하지 않습니다. 어느 경우에도 `mousePressed`와 `mouseReleased`의 동작은 바뀌지 않습니다.
+- `.listen(...)`으로 등록하고 반환된 `EventListener`를 보관하세요. 이를 파괴하면 리스너 등록이 해제됩니다.
+- 포인터가 안쪽인지는 `hitTest(e.pos)`로 판정합니다. 리스너가 받는 것과 같은 2D 로컬 좌표를 사용합니다.
+'''
+related = ["RectNodeButton::doubleClicked", "RectNode::mouseReleased", "RectNodeButton::setEnabled", "EventListener"]
+snippet = '''
+// In tcApp.h:
+//   EventListener clickListener;
+//   void onClick(MouseEventArgs& e);
+
+void tcApp::setup() {
+    auto button = make_shared<RectNodeButton>();
+    button->setRect(20, 20, 120, 40);
+    button->label = "OK";
+    clickListener = button->clicked.listen(this, &tcApp::onClick);
+    addChild(button);
+}
+
+void tcApp::onClick(MouseEventArgs& e) {
+    if (e.button == MouseButton::Right) logNotice() << "right click";
+    else logNotice() << "click";
+}
+'''
+
+["RectNodeButton::cornerRadius"]
+description.en = "Stores the corner radius used by the Round and Squircle corner types."
+description.ja = "Round と Squircle の角の種類で使う角の半径を保持する。"
+description.ko = "Round와 Squircle 모서리 종류에서 사용할 모서리 반지름을 저장한다."
+details.en = '''
+- This public `float` field defaults to `0`, which draws the plain sharp rectangle. The unit is the button's local coordinates, the same as its width and height.
+- A value above `0` rounds the corners with `drawRectRounded` for `CornerType::Round` or `drawRectSquircle` for `CornerType::Squircle`. Those functions limit the radius to half of the shorter side. A value of `0` or below draws the plain rectangle.
+- `CornerType::Superellipse` ignores this field; it uses `superellipseN` instead.
+- Hit testing is not affected: the whole rectangle stays clickable.
+'''
+details.ja = '''
+- public の `float` フィールドで、初期値は `0` です。`0` のときは角の尖った通常の矩形を描画します。単位はボタンのローカル座標で、幅と高さと同じです。
+- `0` より大きい値では、`CornerType::Round` なら `drawRectRounded`、`CornerType::Squircle` なら `drawRectSquircle` で角を丸めます。これらの関数は半径を短い辺の半分までに制限します。`0` 以下の値では通常の矩形を描画します。
+- `CornerType::Superellipse` はこのフィールドを無視し、代わりに `superellipseN` を使います。
+- ヒットテストには影響しません。矩形全体がクリックできるままです。
+'''
+details.ko = '''
+- public `float` 필드이며 기본값은 `0`입니다. `0`이면 모서리가 각진 일반 사각형을 그립니다. 단위는 버튼의 로컬 좌표로 너비, 높이와 같습니다.
+- `0`보다 큰 값에서는 `CornerType::Round`이면 `drawRectRounded`, `CornerType::Squircle`이면 `drawRectSquircle`로 모서리를 둥글게 합니다. 이 함수들은 반지름을 짧은 변의 절반까지로 제한합니다. `0` 이하의 값에서는 일반 사각형을 그립니다.
+- `CornerType::Superellipse`는 이 필드를 무시하고 대신 `superellipseN`을 사용합니다.
+- 충돌 검사에는 영향을 주지 않습니다. 사각형 전체를 계속 클릭할 수 있습니다.
+'''
+related = ["RectNodeButton::cornerType", "RectNodeButton::superellipseN", "drawRectRounded", "drawRectSquircle"]
+snippet = '''
+void tcApp::setup() {
+    auto button = make_shared<RectNodeButton>();
+    button->setRect(20, 20, 120, 40);
+    button->label = "Save";
+    button->cornerRadius = 10;
+    button->cornerType = CornerType::Squircle;
+    addChild(button);
+}
+'''
+
+["RectNodeButton::cornerType"]
+description.en = "Stores which corner shape the button background uses."
+description.ja = "ボタンの背景に使う角の形状の種類を保持する。"
+description.ko = "버튼 배경에 사용할 모서리 모양의 종류를 저장한다."
+details.en = '''
+- This public `CornerType` field defaults to `CornerType::Round`. With the default `cornerRadius` of `0` that is the plain sharp rectangle.
+- `CornerType::Round` and `CornerType::Squircle` round the corners by `cornerRadius` and ignore `superellipseN`.
+- `CornerType::Superellipse` draws the whole background as a superellipse shaped by `superellipseN` and ignores `cornerRadius`, so it is rounded even while the radius is `0`.
+- See `CornerType` for the shapes and `RectNodeButton::draw` for rendering behavior.
+'''
+details.ja = '''
+- public の `CornerType` フィールドで、初期値は `CornerType::Round` です。`cornerRadius` が既定の `0` であれば、角の尖った通常の矩形になります。
+- `CornerType::Round` と `CornerType::Squircle` は `cornerRadius` の大きさで角を丸め、`superellipseN` は無視します。
+- `CornerType::Superellipse` は背景全体を `superellipseN` で決まるスーパー楕円として描画し、`cornerRadius` は無視します。そのため、半径が `0` のままでも丸い形になります。
+- 形状は `CornerType`、描画の動作は `RectNodeButton::draw` を参照してください。
+'''
+details.ko = '''
+- public `CornerType` 필드이며 기본값은 `CornerType::Round`입니다. `cornerRadius`가 기본값 `0`이면 모서리가 각진 일반 사각형이 됩니다.
+- `CornerType::Round`와 `CornerType::Squircle`은 `cornerRadius` 크기로 모서리를 둥글게 하며 `superellipseN`은 무시합니다.
+- `CornerType::Superellipse`는 배경 전체를 `superellipseN`으로 정해지는 초타원으로 그리며 `cornerRadius`는 무시합니다. 따라서 반지름이 `0`이어도 둥근 모양이 됩니다.
+- 모양은 `CornerType`, 그리기 동작은 `RectNodeButton::draw`를 참조하세요.
+'''
+related = ["CornerType", "RectNodeButton::cornerRadius", "RectNodeButton::superellipseN"]
+
+["RectNodeButton::disabledColor"]
+description.en = "Stores the button background color used while disabled."
+description.ja = "無効状態のボタンの背景色を保持する。"
+description.ko = "비활성 상태에서 사용할 버튼 배경색을 저장한다."
+details.en = '''
+- This public `Color` field defaults to `Color(0.22f, 0.22f, 0.22f)` with alpha 1.
+- It is used whenever `isEnabled()` returns `false` and takes precedence over the three other background colors. The label of a disabled button is drawn in a color halfway between `labelColor` and this color.
+- See `RectNodeButton::hoverColor` for color units and `RectNodeButton::setEnabled` for the disabled state.
+'''
+details.ja = '''
+- public の `Color` フィールドで、初期値はアルファ 1 の `Color(0.22f, 0.22f, 0.22f)` です。
+- `isEnabled()` が `false` の間に使い、ほかの 3 つの背景色より優先されます。無効なボタンのラベルは、`labelColor` とこの色の中間の色で描画します。
+- 色の単位は `RectNodeButton::hoverColor`、無効状態は `RectNodeButton::setEnabled` を参照してください。
+'''
+details.ko = '''
+- public `Color` 필드이며 기본값은 알파가 1인 `Color(0.22f, 0.22f, 0.22f)`입니다.
+- `isEnabled()`가 `false`인 동안 사용하며 다른 세 배경색보다 우선합니다. 비활성 버튼의 라벨은 `labelColor`와 이 색의 중간 색으로 그립니다.
+- 색 단위는 `RectNodeButton::hoverColor`를, 비활성 상태는 `RectNodeButton::setEnabled`를 참조하세요.
+'''
+related = ["RectNodeButton::setEnabled", "RectNodeButton::labelColor", "RectNodeButton::normalColor"]
+
+["RectNodeButton::doubleClickInterval"]
+description.en = "Stores the longest time between the two clicks of a double click."
+description.ja = "ダブルクリックとみなす 2 回のクリックの最大間隔を保持する。"
+description.ko = "더블 클릭으로 인정할 두 클릭 사이의 최대 간격을 저장한다."
+details.en = '''
+- This public `double` field is in seconds and defaults to `0.4`.
+- `doubleClicked` is notified when a click follows the previous click of the same mouse button by this time or less. The time is measured between the two `clicked` notifications, that is, between the two releases.
+- A value of `0` or below turns double clicks off: `doubleClicked` is never notified.
+'''
+details.ja = '''
+- public の `double` フィールドで、単位は秒、初期値は `0.4` です。
+- 同じマウスボタンの前回のクリックからこの時間以内に次のクリックがあると、`doubleClicked` を通知します。時間は 2 回の `clicked` の通知の間、つまり 2 回のリリースの間で測ります。
+- `0` 以下にするとダブルクリックは無効になり、`doubleClicked` は通知しません。
+'''
+details.ko = '''
+- public `double` 필드이며 단위는 초, 기본값은 `0.4`입니다.
+- 같은 마우스 버튼의 이전 클릭으로부터 이 시간 이내에 다음 클릭이 있으면 `doubleClicked`를 통지합니다. 시간은 두 번의 `clicked` 통지 사이, 즉 두 번의 해제 사이로 잽니다.
+- `0` 이하로 하면 더블 클릭이 꺼지며 `doubleClicked`는 통지하지 않습니다.
+'''
+related = ["RectNodeButton::doubleClicked", "RectNodeButton::clicked"]
+
+["RectNodeButton::doubleClicked"]
+keywords = ["double click", "dblclick", "button", "event"]
+description.en = "An event notified when the button is double-clicked."
+description.ja = "ボタンがダブルクリックされたときに通知されるイベント。"
+description.ko = "버튼이 더블 클릭되면 통지되는 이벤트이다."
+details.en = '''
+- This public `Event<MouseEventArgs>` is notified right after the second `clicked` of two clicks of the same mouse button that are at most `doubleClickInterval` seconds apart. The order is `clicked`, `clicked`, `doubleClicked`; the first click is never delayed.
+- A double click uses up both clicks, so a third quick click starts a new count and a fourth one can complete the next double click.
+- Each mouse button is counted on its own; clicks of different mouse buttons never pair. `MouseEventArgs::button` tells which one it was, and the arguments are a copy of the second release's.
+- A disabled button notifies nothing, and disabling the button discards a click that was waiting for its second.
+'''
+details.ja = '''
+- public の `Event<MouseEventArgs>` です。同じマウスボタンの 2 回のクリックの間隔が `doubleClickInterval` 秒以内のとき、2 回目の `clicked` の直後に通知します。順番は `clicked`、`clicked`、`doubleClicked` で、1 回目のクリックを遅らせることはありません。
+- ダブルクリックは 2 回分のクリックを使い切ります。3 回目の素早いクリックは新しいカウントの 1 回目になり、4 回目で次のダブルクリックになります。
+- マウスボタンごとに別々に数えるため、異なるマウスボタンのクリックが組になることはありません。どのボタンかは `MouseEventArgs::button` でわかります。引数は 2 回目のリリースのコピーです。
+- 無効なボタンは何も通知しません。ボタンを無効にすると、2 回目を待っていたクリックも破棄します。
+'''
+details.ko = '''
+- public `Event<MouseEventArgs>`입니다. 같은 마우스 버튼의 두 클릭 간격이 `doubleClickInterval`초 이내이면 두 번째 `clicked` 직후에 통지합니다. 순서는 `clicked`, `clicked`, `doubleClicked`이며 첫 번째 클릭을 지연시키지 않습니다.
+- 더블 클릭은 두 번의 클릭을 모두 소비합니다. 세 번째 빠른 클릭은 새 카운트의 첫 번째가 되고 네 번째에서 다음 더블 클릭이 됩니다.
+- 마우스 버튼마다 따로 세므로 서로 다른 마우스 버튼의 클릭은 짝이 되지 않습니다. 어느 버튼인지는 `MouseEventArgs::button`으로 알 수 있으며 인자는 두 번째 해제의 복사본입니다.
+- 비활성 버튼은 아무것도 통지하지 않습니다. 버튼을 비활성화하면 두 번째를 기다리던 클릭도 버립니다.
+'''
+related = ["RectNodeButton::clicked", "RectNodeButton::doubleClickInterval", "EventListener"]
 
 ["RectNodeButton::draw"]
 description.en = "Draws the button background and its centered label."
 description.ja = "ボタンの背景と中央寄せのラベルを描画する。"
 description.ko = "버튼 배경과 가운데 정렬된 라벨을 그린다."
 details.en = '''
-- Fills the local rectangle from `(0, 0)` to `(getWidth(), getHeight())`, choosing `pressColor` while pressed, otherwise `hoverColor` when hovered, and otherwise `normalColor`.
-- A nonempty `label` is drawn in opaque white with horizontal and vertical center alignment at `(getWidth() / 2, getHeight() / 2)`; an empty label is skipped. Text uses the default screen-fixed bitmap drawing, so glyphs do not rotate or scale with the button; see `drawBitmapString`.
-- This public override leaves fill mode enabled and leaves the current color white when a label is drawn, or the selected background color otherwise. See `Node::draw` for shared drawing lifecycle and stack rules.
+- Fills the background over the local rectangle from `(0, 0)` to `(getWidth(), getHeight())`, choosing `disabledColor` while disabled, otherwise `pressColor` while pressed, otherwise `hoverColor` when hovered, and otherwise `normalColor`.
+- The background shape follows `cornerType`: `CornerType::Round` and `CornerType::Squircle` use `drawRectRounded` and `drawRectSquircle` with `cornerRadius`, or the plain `drawRect` when the radius is `0` or below; `CornerType::Superellipse` uses `drawSuperellipse` with `superellipseN`.
+- A nonempty `label` is drawn in `labelColor`, centered horizontally and vertically at `(getWidth() / 2, getHeight() / 2)`; an empty label is skipped. A disabled button draws it in the color halfway between `labelColor` and `disabledColor`.
+- The bitmap label is drawn at `labelScale` times its pixel size. With the default `labelScreenFixed` of `true` it is fixed to the screen, so glyphs do not rotate or scale with the button, and it stays centered on the button's center however the button is rotated or scaled; set `labelScreenFixed` to `false` to make it follow the button's transform. `labelScale` does not change which of the two applies. See `drawBitmapString`.
+- A loaded `Font` set with `setFont()` is drawn with `Font::drawString` instead. A `Font` label always follows the button's transform and ignores `labelScale` and `labelScreenFixed`.
+- This public override leaves fill mode enabled and leaves the label's color current when a label is drawn, or the selected background color otherwise. See `Node::draw` for shared drawing lifecycle and stack rules.
 '''
 details.ja = '''
-- ローカル座標の `(0, 0)` から `(getWidth(), getHeight())` までの矩形を塗りつぶします。押下中は `pressColor`、それ以外でホバー中は `hoverColor`、どちらでもない場合は `normalColor` を使います。
-- `label` が空でなければ、`(getWidth() / 2, getHeight() / 2)` を基準に、横と縦を中央揃えにした不透明な白の文字を描画します。空の場合は省略します。文字は標準の画面固定ビットマップ描画を使うため、ボタンに合わせて回転や拡大縮小はしません。`drawBitmapString` を参照してください。
-- この public のオーバーライドは塗りつぶしを有効なままにし、現在色はラベルを描いた場合は白、それ以外は選択した背景色のままになります。共通の描画ライフサイクルとスタック規則は `Node::draw` を参照してください。
+- ローカル座標の `(0, 0)` から `(getWidth(), getHeight())` までの矩形に背景を塗りつぶします。無効の間は `disabledColor`、それ以外で押下中は `pressColor`、それ以外でホバー中は `hoverColor`、どれでもない場合は `normalColor` を使います。
+- 背景の形状は `cornerType` に従います。`CornerType::Round` と `CornerType::Squircle` は `cornerRadius` を渡して `drawRectRounded` と `drawRectSquircle` を使い、半径が `0` 以下なら通常の `drawRect` を使います。`CornerType::Superellipse` は `superellipseN` を渡して `drawSuperellipse` を使います。
+- `label` が空でなければ、`(getWidth() / 2, getHeight() / 2)` を基準に、横と縦を中央揃えにして `labelColor` で描画します。空の場合は省略します。無効なボタンでは、`labelColor` と `disabledColor` の中間の色で描画します。
+- ビットマップのラベルは、ピクセル単位の大きさの `labelScale` 倍で描画します。`labelScreenFixed` が既定の `true` のときは画面に固定されるため、文字はボタンに合わせて回転や拡大縮小をせず、ボタンをどう回転・拡大縮小してもボタンの中心に揃ったままになります。ボタンの変換に従わせるには `labelScreenFixed` を `false` にします。どちらになるかは `labelScale` では変わりません。`drawBitmapString` を参照してください。
+- `setFont()` でロード済みの `Font` を設定した場合は、代わりに `Font::drawString` で描画します。`Font` のラベルは常にボタンの変換に従い、`labelScale` と `labelScreenFixed` は無視します。
+- この public のオーバーライドは塗りつぶしを有効なままにし、現在色はラベルを描いた場合はラベルの色、それ以外は選択した背景色のままになります。共通の描画ライフサイクルとスタック規則は `Node::draw` を参照してください。
 '''
 details.ko = '''
-- 로컬 좌표 `(0, 0)`부터 `(getWidth(), getHeight())`까지 사각형을 채웁니다. 눌린 상태이면 `pressColor`, 그렇지 않고 호버 상태이면 `hoverColor`, 둘 다 아니면 `normalColor`를 사용합니다.
-- `label`이 비어 있지 않으면 `(getWidth() / 2, getHeight() / 2)`를 기준으로 가로와 세로를 가운데 정렬하여 불투명한 흰색 글자를 그립니다. 비어 있으면 생략합니다. 글자는 기본 화면 고정 비트맵 그리기를 사용하므로 버튼을 따라 회전하거나 확대 및 축소되지 않습니다. `drawBitmapString`을 참조하세요.
-- 이 public 재정의 함수는 채우기 모드를 활성 상태로 남기며 현재 색은 라벨을 그렸으면 흰색, 그렇지 않으면 선택한 배경색으로 남깁니다. 공통 그리기 수명 주기와 스택 규칙은 `Node::draw`를 참조하세요.
+- 로컬 좌표 `(0, 0)`부터 `(getWidth(), getHeight())`까지의 사각형에 배경을 채웁니다. 비활성인 동안에는 `disabledColor`, 그렇지 않고 눌린 상태이면 `pressColor`, 그렇지 않고 호버 상태이면 `hoverColor`, 어느 것도 아니면 `normalColor`를 사용합니다.
+- 배경 모양은 `cornerType`을 따릅니다. `CornerType::Round`와 `CornerType::Squircle`은 `cornerRadius`를 전달하여 `drawRectRounded`와 `drawRectSquircle`을 사용하고 반지름이 `0` 이하이면 일반 `drawRect`를 사용합니다. `CornerType::Superellipse`는 `superellipseN`을 전달하여 `drawSuperellipse`를 사용합니다.
+- `label`이 비어 있지 않으면 `(getWidth() / 2, getHeight() / 2)`를 기준으로 가로와 세로를 가운데 정렬하여 `labelColor`로 그립니다. 비어 있으면 생략합니다. 비활성 버튼에서는 `labelColor`와 `disabledColor`의 중간 색으로 그립니다.
+- 비트맵 라벨은 픽셀 단위 크기의 `labelScale`배로 그립니다. `labelScreenFixed`가 기본값 `true`이면 화면에 고정되므로 글자는 버튼을 따라 회전하거나 확대 및 축소되지 않으며 버튼을 어떻게 회전하거나 확대 및 축소해도 버튼 중심에 맞은 상태를 유지합니다. 버튼의 변환을 따르게 하려면 `labelScreenFixed`를 `false`로 설정합니다. 어느 쪽이 되는지는 `labelScale`로 바뀌지 않습니다. `drawBitmapString`을 참조하세요.
+- `setFont()`로 로드된 `Font`를 설정하면 대신 `Font::drawString`으로 그립니다. `Font` 라벨은 항상 버튼의 변환을 따르며 `labelScale`과 `labelScreenFixed`는 무시합니다.
+- 이 public 재정의 함수는 채우기 모드를 활성 상태로 남기며 현재 색은 라벨을 그렸으면 라벨의 색, 그렇지 않으면 선택한 배경색으로 남깁니다. 공통 그리기 수명 주기와 스택 규칙은 `Node::draw`를 참조하세요.
 '''
 snippet = '''
-class Ball : public RectNodeButton {
+class IconButton : public RectNodeButton {
 public:
     void draw() override {
-        RectNodeButton::draw();
-        setColor(1.0f, 0.5f, 0.0f);
-        drawCircle(10, 10, 3);
+        if (!isEnabled()) setColor(0.2f, 0.2f, 0.2f);
+        else if (isPressed()) setColor(0.9f, 0.4f, 0.1f);
+        else if (isMouseOver()) setColor(1.0f, 0.6f, 0.2f);
+        else setColor(1.0f, 0.5f, 0.0f);
+        drawCircle(getWidth() / 2, getHeight() / 2, getHeight() / 2);
     }
 };
 '''
+
+["RectNodeButton::getFont"]
+description.en = "Returns the Font the button draws its label with."
+description.ja = "ボタンがラベルの描画に使う Font を返す。"
+description.ko = "버튼이 라벨을 그릴 때 사용하는 Font를 반환한다."
+details.en = '''
+- Returns a `const Font&` to the button's own copy. It is unloaded (`isLoaded()` returns `false`) until `setFont()` stores a loaded `Font`, and again after `clearFont()`.
+- Use `getFont().isLoaded()` to tell whether the label is drawn with a `Font` or as bitmap text. The reference stays valid for the button's lifetime, but `setFont()` and `clearFont()` change what it refers to.
+'''
+details.ja = '''
+- ボタンが保持しているコピーへの `const Font&` を返します。`setFont()` でロード済みの `Font` を設定するまでと、`clearFont()` のあとは未ロード（`isLoaded()` が `false`）です。
+- ラベルを `Font` で描くのかビットマップ文字で描くのかは `getFont().isLoaded()` で判別できます。参照はボタンが生きている間有効ですが、`setFont()` と `clearFont()` で内容が変わります。
+'''
+details.ko = '''
+- 버튼이 보관한 복사본에 대한 `const Font&`를 반환합니다. `setFont()`로 로드된 `Font`를 설정하기 전과 `clearFont()` 이후에는 로드되지 않은 상태(`isLoaded()`가 `false`)입니다.
+- 라벨을 `Font`로 그리는지 비트맵 텍스트로 그리는지는 `getFont().isLoaded()`로 구분할 수 있습니다. 참조는 버튼이 살아 있는 동안 유효하지만 `setFont()`와 `clearFont()`로 내용이 바뀝니다.
+'''
+related = ["RectNodeButton::setFont", "RectNodeButton::clearFont", "Font::isLoaded"]
 
 ["RectNodeButton::hoverColor"]
 description.en = "Stores the button background color used while hovered."
@@ -28445,16 +28725,34 @@ description.ja = "ホバー中のボタンの背景色を保持する。"
 description.ko = "호버 상태에서 사용할 버튼 배경색을 저장한다."
 details.en = '''
 - This public `Color` field defaults to `Color(0.4f, 0.4f, 0.5f)` with alpha 1. Color components use 0–1 floats.
-- It is used when `isMouseOver()` is `true` and the button is not pressed; `pressColor` takes precedence. See `RectNodeButton::draw` for rendering behavior.
+- It is used when `isMouseOver()` is `true` and the button is enabled and not pressed; `pressColor` and `disabledColor` take precedence. See `RectNodeButton::draw` for rendering behavior.
 '''
 details.ja = '''
 - public の `Color` フィールドで、初期値はアルファ 1 の `Color(0.4f, 0.4f, 0.5f)` です。色の成分は 0〜1 の浮動小数点数です。
-- `isMouseOver()` が `true` で、押下中ではない場合に使います。`pressColor` が優先されます。描画の動作は `RectNodeButton::draw` を参照してください。
+- `isMouseOver()` が `true` で、ボタンが有効かつ押下中ではない場合に使います。`pressColor` と `disabledColor` が優先されます。描画の動作は `RectNodeButton::draw` を参照してください。
 '''
 details.ko = '''
 - public `Color` 필드이며 기본값은 알파가 1인 `Color(0.4f, 0.4f, 0.5f)`입니다. 색 성분은 0–1 범위의 실수를 사용합니다.
-- `isMouseOver()`가 `true`이고 눌린 상태가 아닐 때 사용합니다. `pressColor`가 우선합니다. 그리기 동작은 `RectNodeButton::draw`를 참조하세요.
+- `isMouseOver()`가 `true`이고 버튼이 활성이며 눌린 상태가 아닐 때 사용합니다. `pressColor`와 `disabledColor`가 우선합니다. 그리기 동작은 `RectNodeButton::draw`를 참조하세요.
 '''
+
+["RectNodeButton::isEnabled"]
+description.en = "Returns whether the button is enabled."
+description.ja = "ボタンが有効かどうかを返す。"
+description.ko = "버튼이 활성 상태인지 반환한다."
+details.en = '''
+- Returns the state set by `setEnabled()`, initially `true`.
+- This is not `isEventsEnabled()` or `isActive()`: a disabled button is still drawn and still a hit target. See `RectNodeButton::setEnabled`.
+'''
+details.ja = '''
+- `setEnabled()` で設定した状態を返し、初期値は `true` です。
+- `isEventsEnabled()` や `isActive()` とは別の状態です。無効なボタンも描画され、ヒットテストの対象のままです。`RectNodeButton::setEnabled` を参照してください。
+'''
+details.ko = '''
+- `setEnabled()`로 설정한 상태를 반환하며 초기값은 `true`입니다.
+- `isEventsEnabled()`나 `isActive()`와는 다른 상태입니다. 비활성 버튼도 그려지며 충돌 검사 대상으로 남습니다. `RectNodeButton::setEnabled`를 참조하세요.
+'''
+related = ["RectNodeButton::setEnabled", "RectNodeButton::disabledColor"]
 
 ["RectNodeButton::isPressed"]
 description.en = "Returns whether the button is in its pressed state."
@@ -28463,14 +28761,17 @@ description.ko = "버튼이 눌린 상태인지 반환한다."
 details.en = '''
 - Returns the stored `bool` state, initially `false`; it does not query the current physical mouse buttons.
 - `RectNodeButton::onMousePress` sets it to `true` and `RectNodeButton::onMouseRelease` clears it, without filtering the button. Leaving the button does not clear it.
+- A disabled button is never pressed: a press on it does not set the state, and `setEnabled(false)` clears it.
 '''
 details.ja = '''
 - 保存された `bool` の状態を返し、初期値は `false` です。現在のマウスボタンの物理的な状態を問い合わせるものではありません。
 - `RectNodeButton::onMousePress` で `true` にし、`RectNodeButton::onMouseRelease` で解除します。どのボタンかは判別しません。ポインタがボタンから離れても解除しません。
+- 無効なボタンは押下状態になりません。無効なボタンを押しても状態は変わらず、`setEnabled(false)` は押下状態を解除します。
 '''
 details.ko = '''
 - 저장된 `bool` 상태를 반환하며 초기값은 `false`입니다. 현재 물리적 마우스 버튼 상태를 조회하지는 않습니다.
 - `RectNodeButton::onMousePress`가 `true`로 설정하고 `RectNodeButton::onMouseRelease`가 해제하며 버튼 종류는 구분하지 않습니다. 포인터가 버튼 영역을 벗어나도 해제하지 않습니다.
+- 비활성 버튼은 눌린 상태가 되지 않습니다. 비활성 버튼을 눌러도 상태는 바뀌지 않으며 `setEnabled(false)`는 눌린 상태를 해제합니다.
 '''
 
 ["RectNodeButton::label"]
@@ -28479,15 +28780,15 @@ description.ja = "ボタンに表示するテキストを保持する。"
 description.ko = "버튼에 표시할 텍스트를 저장한다."
 details.en = '''
 - This public `string` field is empty by default; assigning text changes the label used on subsequent draws.
-- Empty text is not drawn. See `RectNodeButton::draw` for the label's color, alignment, and transform behavior.
+- Empty text is not drawn. Use `labelColor`, `labelScale`, `labelScreenFixed`, and `setFont()` to style it; see `RectNodeButton::draw` for the label's alignment and transform behavior.
 '''
 details.ja = '''
 - public の `string` フィールドで、初期値は空です。文字列を代入すると、以降の描画に使うラベルが変わります。
-- 空の文字列は描画しません。ラベルの色、配置、変換の扱いは `RectNodeButton::draw` を参照してください。
+- 空の文字列は描画しません。見た目は `labelColor`、`labelScale`、`labelScreenFixed`、`setFont()` で変えられます。ラベルの配置と変換の扱いは `RectNodeButton::draw` を参照してください。
 '''
 details.ko = '''
 - public `string` 필드이며 기본값은 빈 문자열입니다. 문자열을 대입하면 이후 그리기에 사용할 라벨이 바뀝니다.
-- 빈 문자열은 그리지 않습니다. 라벨의 색, 정렬, 변환 동작은 `RectNodeButton::draw`를 참조하세요.
+- 빈 문자열은 그리지 않습니다. 모양은 `labelColor`, `labelScale`, `labelScreenFixed`, `setFont()`로 바꿀 수 있습니다. 라벨의 정렬과 변환 동작은 `RectNodeButton::draw`를 참조하세요.
 '''
 snippet = '''
 void tcApp::setup() {
@@ -28498,21 +28799,87 @@ void tcApp::setup() {
 }
 '''
 
+["RectNodeButton::labelColor"]
+description.en = "Stores the color of the button's label."
+description.ja = "ボタンのラベルの色を保持する。"
+description.ko = "버튼 라벨의 색을 저장한다."
+details.en = '''
+- This public `Color` field defaults to opaque white, `Color(1.0f, 1.0f, 1.0f)`. It applies to the bitmap label and to a label drawn with a `Font`.
+- While the button is disabled the label is drawn in the color halfway between this color and `disabledColor`.
+- See `RectNodeButton::hoverColor` for color units and `RectNodeButton::draw` for rendering behavior.
+'''
+details.ja = '''
+- public の `Color` フィールドで、初期値は不透明な白の `Color(1.0f, 1.0f, 1.0f)` です。ビットマップのラベルにも、`Font` で描くラベルにも使います。
+- ボタンが無効の間は、この色と `disabledColor` の中間の色でラベルを描画します。
+- 色の単位は `RectNodeButton::hoverColor`、描画の動作は `RectNodeButton::draw` を参照してください。
+'''
+details.ko = '''
+- public `Color` 필드이며 기본값은 불투명한 흰색 `Color(1.0f, 1.0f, 1.0f)`입니다. 비트맵 라벨과 `Font`로 그리는 라벨 모두에 사용합니다.
+- 버튼이 비활성인 동안에는 이 색과 `disabledColor`의 중간 색으로 라벨을 그립니다.
+- 색 단위는 `RectNodeButton::hoverColor`를, 그리기 동작은 `RectNodeButton::draw`를 참조하세요.
+'''
+related = ["RectNodeButton::label", "RectNodeButton::disabledColor"]
+
+["RectNodeButton::labelScale"]
+description.en = "Stores the scale of the button's bitmap label."
+description.ja = "ボタンのビットマップのラベルの拡大率を保持する。"
+description.ko = "버튼 비트맵 라벨의 배율을 저장한다."
+details.en = '''
+- This public `float` field defaults to `1`, the normal size of the bitmap label. Other values draw the glyphs at that many times their size, still centered in the button. Use a positive value.
+- It changes the size only. Whether the label is fixed to the screen or follows the button's transform is set by `labelScreenFixed`, for every scale.
+- It is ignored while a loaded `Font` is set with `setFont()`; choose the size when loading the `Font` instead.
+'''
+details.ja = '''
+- public の `float` フィールドで、初期値は `1`（ビットマップのラベルの通常の大きさ）です。それ以外の値では、文字をその倍率の大きさで描画し、ボタンの中央に揃えます。正の値を指定してください。
+- 変わるのは大きさだけです。ラベルを画面に固定するか、ボタンの変換に従わせるかは、どの倍率でも `labelScreenFixed` で決まります。
+- `setFont()` でロード済みの `Font` を設定している間は無視します。大きさは `Font` をロードするときに指定してください。
+'''
+details.ko = '''
+- public `float` 필드이며 기본값은 `1`(비트맵 라벨의 보통 크기)입니다. 그 밖의 값에서는 글자를 그 배율의 크기로 그리며 버튼 가운데에 맞춥니다. 양수 값을 지정하세요.
+- 바뀌는 것은 크기뿐입니다. 라벨을 화면에 고정할지 버튼의 변환을 따르게 할지는 어떤 배율에서도 `labelScreenFixed`로 정해집니다.
+- `setFont()`로 로드된 `Font`를 설정한 동안에는 무시합니다. 크기는 `Font`를 로드할 때 지정하세요.
+'''
+related = ["RectNodeButton::label", "RectNodeButton::labelScreenFixed", "RectNodeButton::setFont", "drawBitmapString"]
+
+["RectNodeButton::labelScreenFixed"]
+description.en = "Stores whether the button's bitmap label is fixed to the screen."
+description.ja = "ボタンのビットマップのラベルを画面に固定するかどうかを保持する。"
+description.ko = "버튼 비트맵 라벨을 화면에 고정할지 여부를 저장한다."
+details.en = '''
+- This public `bool` field defaults to `true`: the bitmap label keeps its pixel size (times `labelScale`) and stays upright when the button is rotated or scaled; only its position moves with the button, and it stays centered on the button's center. (In earlier versions the label of a rotated or scaled button drifted away from the center.)
+- Set it to `false` to make the bitmap label rotate and scale together with the button.
+- It applies to the bitmap label only. A label drawn with a `Font` set by `setFont()` always follows the button's transform, because `Font` has no screen-fixed drawing.
+- It is passed to `drawBitmapString` as `screenFixed`; see that entry for the two modes.
+'''
+details.ja = '''
+- public の `bool` フィールドで、初期値は `true` です。`true` のとき、ボタンを回転や拡大縮小しても、ビットマップのラベルはピクセル単位の大きさ（`labelScale` 倍）のまま正立し、位置だけがボタンと一緒に動いて、ボタンの中心に揃ったままになります。（以前のバージョンでは、回転や拡大縮小したボタンのラベルは中心からずれていました。）
+- `false` にすると、ビットマップのラベルはボタンと一緒に回転と拡大縮小をします。
+- 対象はビットマップのラベルだけです。`setFont()` で設定した `Font` で描くラベルは、`Font` に画面固定の描画がないため、常にボタンの変換に従います。
+- この値は `drawBitmapString` に `screenFixed` として渡します。2 つのモードについてはそちらを参照してください。
+'''
+details.ko = '''
+- public `bool` 필드이며 기본값은 `true`입니다. `true`이면 버튼을 회전하거나 확대 및 축소해도 비트맵 라벨은 픽셀 단위 크기(`labelScale`배) 그대로 똑바로 서고 위치만 버튼과 함께 움직이며 버튼 중심에 맞은 상태를 유지합니다. (이전 버전에서는 회전하거나 확대 및 축소한 버튼의 라벨이 중심에서 벗어났습니다.)
+- `false`로 설정하면 비트맵 라벨이 버튼과 함께 회전하고 확대 및 축소됩니다.
+- 비트맵 라벨에만 적용됩니다. `setFont()`로 설정한 `Font`로 그리는 라벨은 `Font`에 화면 고정 그리기가 없으므로 항상 버튼의 변환을 따릅니다.
+- 이 값은 `drawBitmapString`에 `screenFixed`로 전달합니다. 두 모드는 해당 항목을 참조하세요.
+'''
+related = ["RectNodeButton::labelScale", "RectNodeButton::setFont", "drawBitmapString"]
+
 ["RectNodeButton::normalColor"]
 description.en = "Stores the button background color used while idle."
 description.ja = "通常時のボタンの背景色を保持する。"
 description.ko = "기본 상태에서 사용할 버튼 배경색을 저장한다."
 details.en = '''
 - This public `Color` field defaults to dark gray, `Color(0.3f, 0.3f, 0.3f)`, with alpha 1.
-- It is used when the button is neither pressed nor hovered. See `RectNodeButton::hoverColor` for color units and `RectNodeButton::draw` for rendering behavior.
+- It is used when the button is enabled and neither pressed nor hovered. See `RectNodeButton::hoverColor` for color units and `RectNodeButton::draw` for rendering behavior.
 '''
 details.ja = '''
 - public の `Color` フィールドで、初期値はアルファ 1 のダークグレー `Color(0.3f, 0.3f, 0.3f)` です。
-- 押下中でもホバー中でもない場合に使います。色の単位は `RectNodeButton::hoverColor`、描画の動作は `RectNodeButton::draw` を参照してください。
+- ボタンが有効で、押下中でもホバー中でもない場合に使います。色の単位は `RectNodeButton::hoverColor`、描画の動作は `RectNodeButton::draw` を参照してください。
 '''
 details.ko = '''
 - public `Color` 필드이며 기본값은 알파가 1인 진한 회색 `Color(0.3f, 0.3f, 0.3f)`입니다.
-- 눌린 상태도 호버 상태도 아닐 때 사용합니다. 색 단위는 `RectNodeButton::hoverColor`를, 그리기 동작은 `RectNodeButton::draw`를 참조하세요.
+- 버튼이 활성이고 눌린 상태도 호버 상태도 아닐 때 사용합니다. 색 단위는 `RectNodeButton::hoverColor`를, 그리기 동작은 `RectNodeButton::draw`를 참조하세요.
 '''
 
 ["RectNodeButton::pressColor"]
@@ -28521,15 +28888,117 @@ description.ja = "押下中のボタンの背景色を保持する。"
 description.ko = "눌린 상태에서 사용할 버튼 배경색을 저장한다."
 details.en = '''
 - This public `Color` field defaults to `Color(0.2f, 0.2f, 0.3f)` with alpha 1.
-- It takes precedence over both other background colors whenever `isPressed()` returns `true`, including outside the button. See `RectNodeButton::hoverColor` for color units and `RectNodeButton::draw` for rendering behavior.
+- It takes precedence over `normalColor` and `hoverColor` whenever `isPressed()` returns `true`, including outside the button; a disabled button is never pressed and uses `disabledColor`. See `RectNodeButton::hoverColor` for color units and `RectNodeButton::draw` for rendering behavior.
 '''
 details.ja = '''
 - public の `Color` フィールドで、初期値はアルファ 1 の `Color(0.2f, 0.2f, 0.3f)` です。
-- `isPressed()` が `true` の間は、ポインタがボタンの外にあっても、ほかの 2 つの背景色より優先されます。色の単位は `RectNodeButton::hoverColor`、描画の動作は `RectNodeButton::draw` を参照してください。
+- `isPressed()` が `true` の間は、ポインタがボタンの外にあっても、`normalColor` と `hoverColor` より優先されます。無効なボタンは押下状態にならず、`disabledColor` を使います。色の単位は `RectNodeButton::hoverColor`、描画の動作は `RectNodeButton::draw` を参照してください。
 '''
 details.ko = '''
 - public `Color` 필드이며 기본값은 알파가 1인 `Color(0.2f, 0.2f, 0.3f)`입니다.
-- `isPressed()`가 `true`인 동안에는 포인터가 버튼 밖에 있어도 다른 두 배경색보다 우선합니다. 색 단위는 `RectNodeButton::hoverColor`를, 그리기 동작은 `RectNodeButton::draw`를 참조하세요.
+- `isPressed()`가 `true`인 동안에는 포인터가 버튼 밖에 있어도 `normalColor`와 `hoverColor`보다 우선합니다. 비활성 버튼은 눌린 상태가 되지 않으며 `disabledColor`를 사용합니다. 색 단위는 `RectNodeButton::hoverColor`를, 그리기 동작은 `RectNodeButton::draw`를 참조하세요.
+'''
+
+["RectNodeButton::setEnabled"]
+keywords = ["disable", "disabled", "inactive", "grayed out"]
+description.en = "Enables or disables the button."
+description.ja = "ボタンの有効・無効を切り替える。"
+description.ko = "버튼을 활성화하거나 비활성화한다."
+details.en = '''
+- `setEnabled(false)` disables the button. It is then drawn with `disabledColor` and a dimmed label, shows no hover or press color, and notifies none of `mousePressed`, `mouseDragged`, `mouseReleased`, `clicked`, and `doubleClicked`.
+- A disabled button is still a hit target: it consumes the press, the drag, and the release, so a click on it does not reach the nodes behind it or its parent.
+- Disabling a button that is pressed clears `isPressed()` at once and discards the pending click and double-click count, so no `clicked` follows when the mouse button is released or the button is enabled again.
+- This is separate from `disableEvents()`, which makes the node invisible to hit testing so the click falls through, and from `setActive(false)`, which stops updating and drawing it. Setting the current state again does nothing.
+'''
+details.ja = '''
+- `setEnabled(false)` でボタンを無効にします。無効なボタンは `disabledColor` と暗くしたラベルで描画し、ホバーと押下の色は表示しません。`mousePressed`、`mouseDragged`、`mouseReleased`、`clicked`、`doubleClicked` のどれも通知しません。
+- 無効なボタンもヒットテストの対象のままです。押下、ドラッグ、リリースを処理済みにするので、クリックが背後のノードや親に届くことはありません。
+- 押下中のボタンを無効にすると、`isPressed()` をすぐに解除し、保留中のクリックとダブルクリックのカウントを破棄します。そのあとでマウスボタンを離しても、ボタンを再び有効にしても、`clicked` は通知しません。
+- `disableEvents()` や `setActive(false)` とは別の機能です。`disableEvents()` はノードをヒットテストの対象から外すためクリックが背後に抜け、`setActive(false)` は更新と描画を止めます。現在と同じ状態を設定しても何もしません。
+'''
+details.ko = '''
+- `setEnabled(false)`로 버튼을 비활성화합니다. 비활성 버튼은 `disabledColor`와 어둡게 한 라벨로 그리며 호버와 누름 색은 표시하지 않습니다. `mousePressed`, `mouseDragged`, `mouseReleased`, `clicked`, `doubleClicked` 중 어느 것도 통지하지 않습니다.
+- 비활성 버튼도 충돌 검사 대상으로 남습니다. 누름, 드래그, 해제를 처리하므로 클릭이 뒤에 있는 노드나 부모에게 전달되지 않습니다.
+- 눌린 상태의 버튼을 비활성화하면 `isPressed()`를 즉시 해제하고 보류 중인 클릭과 더블 클릭 카운트를 버립니다. 그 뒤에 마우스 버튼을 떼거나 버튼을 다시 활성화해도 `clicked`는 통지하지 않습니다.
+- `disableEvents()`나 `setActive(false)`와는 다른 기능입니다. `disableEvents()`는 노드를 충돌 검사 대상에서 제외하므로 클릭이 뒤로 빠져나가고 `setActive(false)`는 갱신과 그리기를 멈춥니다. 현재와 같은 상태를 설정하면 아무것도 하지 않습니다.
+'''
+related = ["RectNodeButton::isEnabled", "RectNodeButton::disabledColor", "Node::disableEvents", "Node::setActive"]
+snippet = '''
+void tcApp::update() {
+    // `submit` is a shared_ptr<RectNodeButton> member, `ready` a bool.
+    submit->setEnabled(ready);
+}
+'''
+
+["RectNodeButton::setFont"]
+keywords = ["font", "label", "truetype", "text"]
+description.en = "Sets the Font used to draw the button's label."
+description.ja = "ボタンのラベルの描画に使う Font を設定する。"
+description.ko = "버튼 라벨을 그릴 때 사용할 Font를 설정한다."
+details.en = '''
+- `setFont(const Font& font)` stores the button's own copy of `font`. Copies of a `Font` share its glyph atlas, so this is cheap, and the button does not depend on the lifetime of the `Font` you passed.
+- While the stored `Font` is loaded, the label is drawn with `Font::drawString`, centered horizontally and vertically in the button, in `labelColor`. `labelScale` and `labelScreenFixed` are ignored: a `Font` label always rotates and scales with the button, because `Font` has no screen-fixed drawing.
+- A `Font` that is not loaded draws the bitmap label instead of nothing. That includes a `Font` that was never loaded, whose load failed, or that was still loading asynchronously when it was passed; call `setFont()` again after the load has finished.
+- The copy is taken when you call it: later changes to the original `Font`, such as loading another size, do not reach the button. Call `clearFont()` to return to the bitmap label.
+'''
+details.ja = '''
+- `setFont(const Font& font)` は `font` のコピーをボタン自身が保持します。`Font` のコピーはグリフのアトラスを共有するためコストは小さく、渡した `Font` の寿命にボタンが左右されることもありません。
+- 保持している `Font` がロード済みの間は、`Font::drawString` を使い、ボタンの中央に横と縦を揃えて `labelColor` でラベルを描画します。`labelScale` と `labelScreenFixed` は無視します。`Font` には画面固定の描画がないため、`Font` のラベルは常にボタンと一緒に回転と拡大縮小をします。
+- ロードされていない `Font` を設定した場合は、何も描かないのではなくビットマップのラベルを描画します。一度もロードしていない `Font`、ロードに失敗した `Font`、渡した時点で非同期ロード中だった `Font` が該当します。ロードが終わってからもう一度 `setFont()` を呼んでください。
+- コピーは呼び出した時点のものです。別のサイズをロードするなど、元の `Font` をあとで変更してもボタンには反映されません。ビットマップのラベルに戻すには `clearFont()` を呼びます。
+'''
+details.ko = '''
+- `setFont(const Font& font)`는 `font`의 복사본을 버튼이 직접 보관합니다. `Font` 복사본은 글리프 아틀라스를 공유하므로 비용이 작고 전달한 `Font`의 수명에 버튼이 좌우되지도 않습니다.
+- 보관한 `Font`가 로드된 동안에는 `Font::drawString`을 사용하여 버튼 가운데에 가로와 세로를 맞추고 `labelColor`로 라벨을 그립니다. `labelScale`과 `labelScreenFixed`는 무시합니다. `Font`에는 화면 고정 그리기가 없으므로 `Font` 라벨은 항상 버튼과 함께 회전하고 확대 및 축소됩니다.
+- 로드되지 않은 `Font`를 설정하면 아무것도 그리지 않는 대신 비트맵 라벨을 그립니다. 한 번도 로드하지 않은 `Font`, 로드에 실패한 `Font`, 전달한 시점에 비동기 로드 중이던 `Font`가 해당합니다. 로드가 끝난 뒤 `setFont()`를 다시 호출하세요.
+- 복사본은 호출한 시점의 것입니다. 다른 크기를 로드하는 등 원래 `Font`를 나중에 변경해도 버튼에는 반영되지 않습니다. 비트맵 라벨로 되돌리려면 `clearFont()`를 호출합니다.
+'''
+related = ["RectNodeButton::clearFont", "RectNodeButton::getFont", "RectNodeButton::labelColor", "Font::load"]
+snippet = '''
+void tcApp::setup() {
+    // `font` is a Font member of tcApp.
+    font.load(TC_FONT_SANS, 18);
+
+    auto button = make_shared<RectNodeButton>();
+    button->setRect(20, 20, 160, 48);
+    button->label = "Start";
+    button->setFont(font);
+    addChild(button);
+}
+'''
+
+["RectNodeButton::superellipseN"]
+description.en = "Stores the exponent n used by the Superellipse corner type."
+description.ja = "Superellipse の角の種類で使う指数 n を保持する。"
+description.ko = "Superellipse 모서리 종류에서 사용할 지수 n을 저장한다."
+details.en = '''
+- This public `float` field defaults to `5`, the default `n` of `drawSuperellipse`. It is passed to `drawSuperellipse` as `n` when `cornerType` is `CornerType::Superellipse`.
+- `2` gives an ellipse, `4` a squircle, and larger values come closer to the rectangle; nothing is drawn when it is `0` or below. See `drawSuperellipse` for the shape.
+- `CornerType::Round` and `CornerType::Squircle` ignore this field; they use `cornerRadius` instead.
+- Hit testing is not affected: the whole rectangle stays clickable.
+'''
+details.ja = '''
+- public の `float` フィールドで、初期値は `drawSuperellipse` の `n` の既定値と同じ `5` です。`cornerType` が `CornerType::Superellipse` のとき、`drawSuperellipse` に `n` として渡します。
+- `2` で楕円、`4` でスクワークルになり、値が大きいほど矩形に近づきます。`0` 以下では何も描画しません。形状は `drawSuperellipse` を参照してください。
+- `CornerType::Round` と `CornerType::Squircle` はこのフィールドを無視し、代わりに `cornerRadius` を使います。
+- ヒットテストには影響しません。矩形全体がクリックできるままです。
+'''
+details.ko = '''
+- public `float` 필드이며 기본값은 `drawSuperellipse`의 `n` 기본값과 같은 `5`입니다. `cornerType`이 `CornerType::Superellipse`일 때 `drawSuperellipse`에 `n`으로 전달합니다.
+- `2`는 타원, `4`는 스쿼클이 되며 값이 클수록 사각형에 가까워집니다. `0` 이하이면 아무것도 그리지 않습니다. 모양은 `drawSuperellipse`를 참조하세요.
+- `CornerType::Round`와 `CornerType::Squircle`은 이 필드를 무시하고 대신 `cornerRadius`를 사용합니다.
+- 충돌 검사에는 영향을 주지 않습니다. 사각형 전체를 계속 클릭할 수 있습니다.
+'''
+related = ["RectNodeButton::cornerType", "RectNodeButton::cornerRadius", "drawSuperellipse"]
+snippet = '''
+void tcApp::setup() {
+    auto button = make_shared<RectNodeButton>();
+    button->setRect(20, 20, 160, 48);
+    button->label = "Play";
+    button->cornerType = CornerType::Superellipse;
+    button->superellipseN = 4;
+    addChild(button);
+}
 '''
 
 ["OccludedEventArgs"]
@@ -50354,12 +50823,15 @@ description.ko = "2D 좌표에 고정 크기 비트맵 텍스트를 그린다. 3
 details.en = '''
 - Draws `text` using the built-in bitmap font. Each ASCII character occupies an 8x16 pixel cell (a 13-pixel-tall glyph plus padding); non-ASCII characters use their own registered width, falling back to a half-width placeholder glyph when not registered. The position (x, y) follows the same coordinate conventions as other 2D drawing — see `drawRect` for the basics.
 - Printable ASCII (`U+0020`–`U+007E`) always uses the built-in glyphs, even after `bitmapfont::registerGlyph()`; use a non-ASCII codepoint such as `U+E000` for a custom glyph.
-- By default (`screenFixed = true`, used by `(text, x, y)` and `(text, x, y, screenFixed)`), the glyph size stays fixed in pixels and ignores any rotation or scale from `pushMatrix`; only the position moves with the current matrix. Pass `screenFixed = false`, or use the `(text, x, y, scale)` overload, to make the text rotate and scale together with the current transform.
+- For the `(x, y)` forms, size, alignment, and following the transform are three separate settings. By default (`screenFixed = true`) the text is fixed to the screen: only the position moves with the current matrix, and the glyphs stay upright at their pixel size, ignoring any rotation or scale from `pushMatrix`. Pass `screenFixed = false` as the last argument to make the text rotate and scale together with the current transform.
+- `scale` only multiplies the glyph size. `(text, x, y, scale)` is screen-fixed like the other forms and draws the glyphs at `scale` times their pixel size; `(text, x, y, scale, false)` follows the transform. Earlier versions made the scale form always follow the transform, so pass `false` where a scaled text inside a rotated or scaled drawing relied on that. Write `scale` as a `float` such as `2.0f`: with exactly four arguments an `int` or `double` literal (`2`, `2.0`) is ambiguous between `scale` and `screenFixed` and does not compile.
+- To align one call without `setTextAlign()`, pass `Direction h, Direction v`: `(text, x, y, h, v)`, or `(text, x, y, scale, h, v)` together with a scale. Both take an optional `screenFixed` at the end. The alignment offset is scaled with the glyphs, so centered text stays centered at any `scale`.
+- Screen-fixed text is aligned on screen: only the anchor (x, y) goes through the current matrix, and the alignment offset is then applied in screen pixels. Centered text is therefore centered on the transformed anchor under any rotation or scale, whether the alignment comes from `setTextAlign()` or from `h` and `v`. With `screenFixed = false` the alignment is applied in local coordinates and turns with the text. Earlier versions also rotated and scaled the offset of screen-fixed text with the matrix, which moved aligned labels off their anchor inside rotated or scaled drawings; code that corrected for that by hand should drop the correction.
 - A newline (`\n`) starts a new line. The spacing between lines defaults to the font height (`getBitmapFontHeight()`) and can be changed with `setBitmapLineHeight()`. A tab (`\t`) advances by 8 character widths.
-- The anchor point used for (x, y) is controlled by `setTextAlign()`; see that entry for the available alignments and what they affect.
+- For the forms without `h` and `v`, the anchor point used for (x, y) is controlled by `setTextAlign()`; see that entry for the available alignments and what they affect.
 - Fill and stroke settings have no effect on bitmap text: it is always drawn filled, using the current drawing color set by `setColor()`.
 - For multi-line text, a center or right horizontal alignment aligns the whole block to the width of its widest line, not each line individually, so shorter lines are not re-centered on their own.
-- The `Vec3` overloads project the position through the current camera (an `EasyCam` scope or the default screen) and draw the label as a screen-facing billboard with no depth test, so it is always drawn on top of the 3D scene. On the default screen, `z = 0` lines up exactly with the 2D coordinates. A point behind the camera draws nothing. `screenFixed = true` keeps a constant pixel size regardless of distance; `screenFixed = false` scales the label in world units at its depth, so it shrinks with distance (an extra `scale` multiplies this size in that overload).
+- The `Vec3` overloads project the position through the current camera (an `EasyCam` scope or the default screen) and draw the label as a screen-facing billboard with no depth test, so it is always drawn on top of the 3D scene. On the default screen, `z = 0` lines up exactly with the 2D coordinates. A point behind the camera draws nothing. `screenFixed = true` keeps a constant pixel size regardless of distance; `screenFixed = false` scales the label in world units at its depth, so it shrinks with distance. The `(text, Vec3 pos, scale)` overload always uses this distance-dependent size multiplied by `scale`; it has no `screenFixed` argument, unlike the `(x, y)` scale form.
 - The first draw of a character that has not been used before updates the shared font atlas texture; later draws of the same characters are cheap.
 - The old `bitmapfont` names are deprecated and will be removed in v1.0.0. Use `GLYPH_WIDTH_HALF` for `GLYPH_WIDTH`, `CELL_W`/`CELL_H` for `CHAR_TEX_WIDTH`/`CHAR_TEX_HEIGHT`, `CELLS_PER_ROW` for `CHARS_PER_ROW`, `TEX_CELL_W`/`TEX_CELL_H` for `TEX_CHAR_WIDTH`/`TEX_CHAR_HEIGHT`, and `asciiGlyph()` for `getCharBitmap()`. Replace `getCharTexCoord()` with `lookupGlyph()` and the cell size, as below. These ratios are for the full 512x512 atlas from `generateAtlasPixels()`; there is no public API for the renderer's current UV coordinates, so draw text with `drawBitmapString()`.
 ```cpp
@@ -50373,12 +50845,15 @@ void tcApp::setup() {
 details.ja = '''
 - `text` を組み込みのビットマップフォントで描画します。ASCII 文字は 8x16 ピクセルのセル（13ピクセルの高さのグリフにパディングを加えたもの）を占め、ASCII 以外の文字は登録済みの幅を使用し、未登録の場合は半角相当のプレースホルダーグリフになります。位置 (x, y) の座標の考え方は他の2D描画と同じです。基本的な考え方は `drawRect` を参照してください。
 - 表示可能な ASCII（`U+0020`〜`U+007E`）は、`bitmapfont::registerGlyph()` で登録しても常に組み込みの字形を使います。独自の字形には `U+E000` など ASCII 以外のコードポイントを使ってください。
-- デフォルト（`screenFixed = true`。`(text, x, y)` と `(text, x, y, screenFixed)` で使用）では、グリフのサイズはピクセル単位で固定され、`pushMatrix` による回転や拡大縮小の影響を受けません。位置だけが現在の行列に従って移動します。テキストを現在の変形と一緒に回転・拡大縮小させたい場合は、`screenFixed = false` を指定するか、`(text, x, y, scale)` オーバーロードを使用してください。
+- `(x, y)` を取る形式では、大きさ、揃え、変形への追従の 3 つを別々に指定します。デフォルト（`screenFixed = true`）では、テキストは画面に固定されます。位置だけが現在の行列に従って移動し、グリフはピクセル単位の大きさのまま正立して、`pushMatrix` による回転や拡大縮小の影響を受けません。テキストを現在の変形と一緒に回転・拡大縮小させたい場合は、最後の引数に `screenFixed = false` を指定してください。
+- `scale` はグリフの大きさだけを変えます。`(text, x, y, scale)` もほかの形式と同じく画面に固定され、グリフをピクセル単位の大きさの `scale` 倍で描画します。変形に追従させるには `(text, x, y, scale, false)` とします。以前のバージョンでは scale 付きの形式は常に変形に追従していたため、回転や拡大縮小の中で拡大したテキストを描いていてその動作に頼っていた箇所では `false` を渡してください。`scale` は `2.0f` のように `float` で書いてください。引数がちょうど 4 つのとき、`int` や `double` のリテラル（`2`、`2.0`）は `scale` と `screenFixed` のどちらとも解釈できるため、コンパイルできません。
+- `setTextAlign()` を使わずに 1 回の呼び出しだけ揃えたい場合は、`Direction h, Direction v` を渡します。`(text, x, y, h, v)`、または scale と合わせた `(text, x, y, scale, h, v)` が使えます。どちらも最後に `screenFixed` を指定できます。揃えのオフセットはグリフと一緒に拡大されるので、中央揃えのテキストはどの `scale` でも中央に揃います。
+- 画面に固定されたテキストは、画面上で揃えます。現在の行列を通るのは基準点 (x, y) だけで、揃えのオフセットはそのあと画面のピクセル単位で適用します。そのため、`setTextAlign()` で揃えた場合も `h` と `v` を渡した場合も、中央揃えのテキストはどんな回転や拡大縮小の下でも変換後の基準点の中央に来ます。`screenFixed = false` のときは、揃えをローカル座標で適用し、テキストと一緒に回転します。以前のバージョンでは、画面に固定されたテキストでも揃えのオフセットが行列で回転・拡大縮小されていたため、回転や拡大縮小の中では揃えたラベルが基準点からずれていました。そのずれを手作業で補正していたコードでは、補正を取り除いてください。
 - 改行文字 (`\n`) で次の行に移ります。行の間隔はデフォルトでフォントの高さ（`getBitmapFontHeight()` の値）になり、`setBitmapLineHeight()` で変更できます。タブ文字 (`\t`) は半角文字8個分だけ進みます。
-- (x, y) の基準点は `setTextAlign()` で設定します。利用できる配置の種類と影響範囲はそちらを参照してください。
+- `h` と `v` を取らない形式では、(x, y) の基準点は `setTextAlign()` で設定します。利用できる配置の種類と影響範囲はそちらを参照してください。
 - 塗り（fill）やストローク（stroke）の設定はビットマップテキストには影響しません。常に塗りで描画され、`setColor()` で設定した現在の描画色が使われます。
 - 複数行のテキストで中央揃えや右揃えを指定すると、最も長い行の幅を基準にブロック全体が揃えられます。各行が個別に中央揃えされるわけではないため、短い行はブロックの基準位置からずれて見えます。
-- `Vec3` 版のオーバーロードは、現在のカメラ（`EasyCam` のスコープ、またはデフォルトの画面）を通して位置を投影し、深度テストなしで画面に正対するビルボードとしてラベルを描画します。そのため常に3Dシーンの手前に描画されます。デフォルトの画面では `z = 0` が2D座標とそのまま一致します。カメラの後ろにある点は描画されません。`screenFixed = true` のときは距離に関わらずピクセルサイズが一定になり、`screenFixed = false` のときはラベルの奥行きにおけるワールド単位でサイズが決まるため、距離が遠くなるほど小さく見えます（このオーバーロードでは、この大きさに `scale` を掛け合わせます）。
+- `Vec3` 版のオーバーロードは、現在のカメラ（`EasyCam` のスコープ、またはデフォルトの画面）を通して位置を投影し、深度テストなしで画面に正対するビルボードとしてラベルを描画します。そのため常に3Dシーンの手前に描画されます。デフォルトの画面では `z = 0` が2D座標とそのまま一致します。カメラの後ろにある点は描画されません。`screenFixed = true` のときは距離に関わらずピクセルサイズが一定になり、`screenFixed = false` のときはラベルの奥行きにおけるワールド単位でサイズが決まるため、距離が遠くなるほど小さく見えます。`(text, Vec3 pos, scale)` のオーバーロードは、常にこの距離に応じた大きさに `scale` を掛けて描画します。`(x, y)` の scale 付きの形式と違い、`screenFixed` 引数はありません。
 - まだ使われていない文字を初めて描画するときは、共有のフォントアトラステクスチャが更新されます。同じ文字を描画する以降の呼び出しは軽量です。
 - 旧 `bitmapfont` の名前は非推奨で、v1.0.0 で削除されます。`GLYPH_WIDTH` は `GLYPH_WIDTH_HALF`、`CHAR_TEX_WIDTH`/`CHAR_TEX_HEIGHT` は `CELL_W`/`CELL_H`、`CHARS_PER_ROW` は `CELLS_PER_ROW`、`TEX_CHAR_WIDTH`/`TEX_CHAR_HEIGHT` は `TEX_CELL_W`/`TEX_CELL_H`、`getCharBitmap()` は `asciiGlyph()` に置き換えてください。`getCharTexCoord()` は、下のように `lookupGlyph()` とセルの寸法で置き換えます。この比率は `generateAtlasPixels()` が返す 512x512 のアトラス全体に対するものです。レンダラーが今使っている UV 座標を得る公開 API はないので、テキストは `drawBitmapString()` で描画してください。
 ```cpp
@@ -50392,12 +50867,15 @@ void tcApp::setup() {
 details.ko = '''
 - `text`를 내장된 비트맵 폰트로 그립니다. ASCII 문자는 8x16 픽셀 셀(13픽셀 높이의 글리프에 여백을 더한 것)을 차지하며, ASCII가 아닌 문자는 등록된 고유 너비를 사용하고, 등록되지 않은 경우 반각 크기의 대체 글리프가 사용됩니다. 위치 (x, y)의 좌표 개념은 다른 2D 드로잉과 동일합니다. 기본 개념은 `drawRect`를 참조하세요.
 - 출력 가능한 ASCII(`U+0020`–`U+007E`)는 `bitmapfont::registerGlyph()`로 등록해도 항상 내장 글리프를 사용합니다. 사용자 정의 글리프에는 `U+E000`처럼 ASCII가 아닌 코드 포인트를 사용합니다.
-- 기본값(`screenFixed = true`, `(text, x, y)` 및 `(text, x, y, screenFixed)`에서 사용)에서는 글리프 크기가 픽셀 단위로 고정되어 `pushMatrix`에 의한 회전이나 크기 조절의 영향을 받지 않습니다. 위치만 현재 행렬을 따라 이동합니다. 텍스트를 현재 변환과 함께 회전·확대/축소하려면 `screenFixed = false`를 지정하거나 `(text, x, y, scale)` 오버로드를 사용하세요.
+- `(x, y)`를 받는 형식에서는 크기, 정렬, 변환 추종의 세 가지를 따로 지정합니다. 기본값(`screenFixed = true`)에서는 텍스트가 화면에 고정됩니다. 위치만 현재 행렬을 따라 이동하고 글리프는 픽셀 단위 크기 그대로 똑바로 서며 `pushMatrix`에 의한 회전이나 크기 조절의 영향을 받지 않습니다. 텍스트를 현재 변환과 함께 회전·확대/축소하려면 마지막 인자에 `screenFixed = false`를 지정하세요.
+- `scale`은 글리프 크기만 바꿉니다. `(text, x, y, scale)`도 다른 형식과 같이 화면에 고정되며 글리프를 픽셀 단위 크기의 `scale`배로 그립니다. 변환을 따르게 하려면 `(text, x, y, scale, false)`로 호출합니다. 이전 버전에서는 scale이 있는 형식이 항상 변환을 따랐으므로 회전이나 확대/축소 안에서 확대한 텍스트를 그리면서 그 동작에 의존하던 곳에서는 `false`를 전달하세요. `scale`은 `2.0f`처럼 `float`로 쓰세요. 인자가 정확히 네 개일 때 `int`나 `double` 리터럴(`2`, `2.0`)은 `scale`과 `screenFixed` 어느 쪽으로도 해석될 수 있어 컴파일되지 않습니다.
+- `setTextAlign()` 없이 한 번의 호출만 정렬하려면 `Direction h, Direction v`를 전달합니다. `(text, x, y, h, v)` 또는 scale과 함께 쓰는 `(text, x, y, scale, h, v)`를 사용할 수 있습니다. 둘 다 마지막에 `screenFixed`를 지정할 수 있습니다. 정렬 오프셋은 글리프와 함께 확대되므로 가운데 정렬한 텍스트는 어떤 `scale`에서도 가운데에 맞습니다.
+- 화면에 고정된 텍스트는 화면에서 정렬합니다. 현재 행렬을 거치는 것은 기준점 (x, y)뿐이며 정렬 오프셋은 그다음 화면 픽셀 단위로 적용합니다. 따라서 `setTextAlign()`으로 정렬하든 `h`와 `v`를 전달하든 가운데 정렬한 텍스트는 어떤 회전이나 확대/축소에서도 변환된 기준점의 가운데에 옵니다. `screenFixed = false`이면 정렬을 로컬 좌표에서 적용하며 텍스트와 함께 회전합니다. 이전 버전에서는 화면에 고정된 텍스트에서도 정렬 오프셋이 행렬에 의해 회전·확대/축소되어 회전이나 확대/축소 안에서는 정렬한 라벨이 기준점에서 벗어났습니다. 그 어긋남을 직접 보정하던 코드에서는 보정을 제거하세요.
 - 줄바꿈 문자(`\n`)로 다음 줄로 넘어갑니다. 줄 간격은 기본적으로 폰트 높이(`getBitmapFontHeight()` 값)이며, `setBitmapLineHeight()`로 변경할 수 있습니다. 탭 문자(`\t`)는 반각 문자 8개 너비만큼 이동합니다.
-- (x, y)의 기준점은 `setTextAlign()`으로 설정합니다. 사용 가능한 정렬 종류와 영향 범위는 해당 항목을 참조하세요.
+- `h`와 `v`를 받지 않는 형식에서는 (x, y)의 기준점을 `setTextAlign()`으로 설정합니다. 사용 가능한 정렬 종류와 영향 범위는 해당 항목을 참조하세요.
 - 채우기(fill)와 선(stroke) 설정은 비트맵 텍스트에 영향을 주지 않습니다. 항상 채워진 상태로 그려지며, `setColor()`로 설정한 현재 드로잉 색상이 사용됩니다.
 - 여러 줄 텍스트에서 가운데 정렬이나 오른쪽 정렬을 지정하면, 가장 긴 줄의 너비를 기준으로 블록 전체가 정렬됩니다. 각 줄이 개별적으로 가운데 정렬되는 것은 아니므로, 짧은 줄은 블록의 기준 위치에서 벗어난 것처럼 보입니다.
-- `Vec3` 오버로드는 현재 카메라(`EasyCam` 스코프 또는 기본 화면)를 통해 위치를 투영하고, 깊이 테스트 없이 화면을 향하는 빌보드로 라벨을 그립니다. 그래서 항상 3D 장면 위에 그려집니다. 기본 화면에서는 `z = 0`이 2D 좌표와 정확히 일치합니다. 카메라 뒤에 있는 점은 그려지지 않습니다. `screenFixed = true`이면 거리와 관계없이 픽셀 크기가 일정하게 유지되고, `screenFixed = false`이면 라벨의 깊이에서의 월드 단위로 크기가 정해져 거리가 멀어질수록 작아집니다(이 오버로드에서는 이 크기에 `scale`을 곱합니다).
+- `Vec3` 오버로드는 현재 카메라(`EasyCam` 스코프 또는 기본 화면)를 통해 위치를 투영하고, 깊이 테스트 없이 화면을 향하는 빌보드로 라벨을 그립니다. 그래서 항상 3D 장면 위에 그려집니다. 기본 화면에서는 `z = 0`이 2D 좌표와 정확히 일치합니다. 카메라 뒤에 있는 점은 그려지지 않습니다. `screenFixed = true`이면 거리와 관계없이 픽셀 크기가 일정하게 유지되고, `screenFixed = false`이면 라벨의 깊이에서의 월드 단위로 크기가 정해져 거리가 멀어질수록 작아집니다. `(text, Vec3 pos, scale)` 오버로드는 항상 이 거리에 따른 크기에 `scale`을 곱해 그립니다. `(x, y)`의 scale 형식과 달리 `screenFixed` 인자가 없습니다.
 - 아직 사용되지 않은 문자를 처음 그릴 때는 공유 폰트 아틀라스 텍스처가 업데이트됩니다. 이후 같은 문자를 그리는 호출은 가볍습니다.
 - 이전 `bitmapfont` 이름은 사용 중단되었으며 v1.0.0에서 제거됩니다. `GLYPH_WIDTH`는 `GLYPH_WIDTH_HALF`, `CHAR_TEX_WIDTH`/`CHAR_TEX_HEIGHT`는 `CELL_W`/`CELL_H`, `CHARS_PER_ROW`는 `CELLS_PER_ROW`, `TEX_CHAR_WIDTH`/`TEX_CHAR_HEIGHT`는 `TEX_CELL_W`/`TEX_CELL_H`, `getCharBitmap()`은 `asciiGlyph()`로 바꾸세요. `getCharTexCoord()`는 아래처럼 `lookupGlyph()`와 셀 크기로 바꿉니다. 이 비율은 `generateAtlasPixels()`가 반환하는 512x512 아틀라스 전체에 대한 값입니다. 렌더러가 현재 사용하는 UV 좌표를 얻는 공개 API는 없으므로 텍스트는 `drawBitmapString()`으로 그리세요.
 ```cpp
@@ -50413,6 +50891,10 @@ snippet = '''
 void tcApp::draw() {
     setColor(1, 1, 1);
     drawBitmapString("FPS: " + to_string(getFrameRate()), 10, 10);
+
+    // Twice the size, centered on the window; still fixed to the screen.
+    drawBitmapString("PAUSED", getWidth() / 2.0f, getHeight() / 2.0f, 2.0f,
+                     Direction::Center, Direction::Center);
 }
 '''
 
@@ -50426,19 +50908,19 @@ description.ko = "배경 사각형과 함께 비트맵 텍스트를 그린다."
 details.en = '''
 - Draws `text` the same way as `drawBitmapString`, but first fills a solid rectangle behind it so the text stays readable over any background. `background` defaults to black and `foreground` to white; pass your own `Color` values to change either.
 - The background rectangle is sized to the text's measured width and height (adding horizontal padding only, so adjacent lines do not overlap) and is positioned using the same alignment currently set by `setTextAlign()`.
-- Unlike `drawBitmapString`, this function has no `Vec3`, `screenFixed` or `scale` overload: it always draws in screen-fixed 2D, at (x, y) in the current coordinate space.
+- Unlike `drawBitmapString`, this function has no `Vec3`, `screenFixed` or `scale` overload: it always draws in screen-fixed 2D, at (x, y) in the current coordinate space. As with screen-fixed `drawBitmapString`, only (x, y) goes through the current matrix and the alignment is applied on screen, so the box and its text stay together on the transformed anchor under any rotation or scale.
 - It saves and restores your drawing style internally (equivalent to `pushStyle()`/`popStyle()`), so calling it does not change your current fill/stroke state or color afterward.
 '''
 details.ja = '''
 - `drawBitmapString` と同じ方法で `text` を描画しますが、その前に背景の矩形を塗りつぶして描くため、どんな背景の上でもテキストが読みやすくなります。`background` の既定値は黒、`foreground` の既定値は白です。それぞれ独自の `Color` を渡すことで変更できます。
 - 背景の矩形は、テキストの幅と高さに合わせたサイズになります（水平方向のみパディングを加えるため、隣接する行とは重なりません）。位置は現在 `setTextAlign()` で設定されている配置に合わせて決まります。
-- `drawBitmapString` と異なり、この関数には `Vec3` 版、`screenFixed`、`scale` のオーバーロードはありません。常に画面に固定された2Dとして、現在の座標空間の (x, y) に描画されます。
+- `drawBitmapString` と異なり、この関数には `Vec3` 版、`screenFixed`、`scale` のオーバーロードはありません。常に画面に固定された2Dとして、現在の座標空間の (x, y) に描画されます。画面に固定された `drawBitmapString` と同じく、現在の行列を通るのは (x, y) だけで、揃えは画面上で適用します。そのため、どんな回転や拡大縮小の下でも、矩形とテキストは変換後の基準点に一緒に揃います。
 - 内部で描画スタイルを保存・復元します（`pushStyle()` / `popStyle()` と同等）。そのため呼び出し後も、現在の塗り・ストロークの状態や色は変わりません。
 '''
 details.ko = '''
 - `drawBitmapString`와 같은 방식으로 `text`를 그리지만, 그 전에 배경 사각형을 채워 그리므로 어떤 배경 위에서도 텍스트를 읽기 쉽게 유지합니다. `background`의 기본값은 검정색, `foreground`의 기본값은 흰색입니다. 각각에 원하는 `Color` 값을 전달해 바꿀 수 있습니다.
 - 배경 사각형은 텍스트의 측정된 너비와 높이에 맞춰 크기가 정해집니다(가로 방향에만 여백을 추가하므로 인접한 줄과 겹치지 않습니다). 위치는 현재 `setTextAlign()`으로 설정된 정렬에 맞춰 결정됩니다.
-- `drawBitmapString`과 달리 이 함수에는 `Vec3`, `screenFixed`, `scale` 오버로드가 없습니다. 항상 화면에 고정된 2D로, 현재 좌표 공간의 (x, y)에 그려집니다.
+- `drawBitmapString`과 달리 이 함수에는 `Vec3`, `screenFixed`, `scale` 오버로드가 없습니다. 항상 화면에 고정된 2D로, 현재 좌표 공간의 (x, y)에 그려집니다. 화면에 고정된 `drawBitmapString`과 마찬가지로 현재 행렬을 거치는 것은 (x, y)뿐이며 정렬은 화면에서 적용합니다. 따라서 어떤 회전이나 확대/축소에서도 사각형과 텍스트가 변환된 기준점에 함께 맞습니다.
 - 내부에서 그리기 스타일을 저장하고 복원합니다(`pushStyle()` / `popStyle()`과 동일). 따라서 호출 후에도 현재의 채우기·선 상태나 색상은 변경되지 않습니다.
 '''
 related = ["drawBitmapString", "Font::drawString", "setTextAlign"]
@@ -67689,6 +68171,24 @@ protected:
 };
 '''
 
+["RectNodeButton::onMouseDrag"]
+description.en = "Runs the inherited drag handling unless the button is disabled."
+description.ja = "ボタンが無効でなければ継承元のドラッグ処理を実行する。"
+description.ko = "버튼이 비활성이 아니면 상속한 드래그 처리를 실행한다."
+details.en = '''
+- This protected override calls `RectNode::onMouseDrag(e)` while the button is enabled, which notifies `mouseDragged` listeners and calls the simple `onMouseDrag(Vec2, int)` hook, exactly as on a `RectNode`.
+- While the button is disabled it notifies nothing and returns `true`: the disabled button consumed the press and holds the grab, so the drag ends there. See `RectNodeButton::setEnabled`.
+'''
+details.ja = '''
+- この protected のオーバーライドは、ボタンが有効な間は `RectNode::onMouseDrag(e)` を呼びます。継承元は `RectNode` と同じように `mouseDragged` のリスナーに通知し、簡易版の `onMouseDrag(Vec2, int)` を呼びます。
+- ボタンが無効の間は何も通知せず `true` を返します。無効なボタンは押下を処理済みにしてポインタをつかんでいるので、ドラッグもここで止まります。`RectNodeButton::setEnabled` を参照してください。
+'''
+details.ko = '''
+- 이 protected 재정의 함수는 버튼이 활성인 동안 `RectNode::onMouseDrag(e)`를 호출합니다. 상속한 처리는 `RectNode`와 같이 `mouseDragged` 리스너에 알리고 간단한 `onMouseDrag(Vec2, int)` 훅을 호출합니다.
+- 버튼이 비활성인 동안에는 아무것도 통지하지 않고 `true`를 반환합니다. 비활성 버튼은 누름을 처리하여 포인터를 잡고 있으므로 드래그도 여기에서 끝납니다. `RectNodeButton::setEnabled`를 참조하세요.
+'''
+related = ["RectNode::onMouseDrag", "RectNodeButton::setEnabled"]
+
 ["RectNodeButton::onMouseEnter"]
 description.en = "Requests a redraw when the pointer enters the button."
 description.ja = "ポインタがボタンに入ったときに再描画を要求する。"
@@ -67748,14 +68248,17 @@ description.ko = "버튼을 눌린 상태로 설정하고 상속한 누름 처�
 details.en = '''
 - This protected override sets the pressed state to `true` for any mouse button, requests a redraw (so `EVENT_DRIVEN` apps show the press), then calls `RectNode::onMousePress(e)`, which notifies `mousePressed` listeners and calls the simple `onMousePress(Vec2, int)` hook.
 - Listeners and the simple hook see the updated state. The function returns `true`, consuming the press and making the button the grab target; see `Node::onMousePress` for shared coordinates and delivery rules.
+- It also records the press for `clicked`. While the button is disabled it does none of this: it only returns `true`, so the press is consumed without any notification.
 '''
 details.ja = '''
 - この protected のオーバーライドは、どのマウスボタンでも押下状態を `true` にし、再描画を要求して（`EVENT_DRIVEN` でも押した色が出ます）から `RectNode::onMousePress(e)` を呼びます。継承元は `mousePressed` のリスナーに通知し、簡易版の `onMousePress(Vec2, int)` を呼びます。
 - リスナーと簡易版からは更新後の状態が見えます。戻り値は `true` で、押下を処理済みにして、このボタンがポインタをつかみます。共通の座標と伝達規則は `Node::onMousePress` を参照してください。
+- あわせて `clicked` のために押下を記録します。ボタンが無効の間はこれらを行わず、`true` を返すだけです。押下は通知なしで処理済みになります。
 '''
 details.ko = '''
 - 이 protected 재정의 함수는 마우스 버튼 종류와 관계없이 눌림 상태를 `true`로 설정하고 다시 그리기를 요청한 다음(`EVENT_DRIVEN`에서도 누른 색이 보입니다) `RectNode::onMousePress(e)`를 호출합니다. 상속한 처리는 `mousePressed` 리스너에 알리고 간단한 `onMousePress(Vec2, int)` 훅을 호출합니다.
 - 리스너와 간단한 훅에서는 갱신된 상태를 확인할 수 있습니다. `true`를 반환하여 누름을 처리하고 이 버튼이 포인터를 잡게 합니다. 공통 좌표 및 전달 규칙은 `Node::onMousePress`를 참조하세요.
+- 아울러 `clicked`를 위해 누름을 기록합니다. 버튼이 비활성인 동안에는 이 작업을 하지 않고 `true`만 반환합니다. 누름은 통지 없이 처리됩니다.
 '''
 snippet = '''
 class Ball : public RectNodeButton {
@@ -67773,15 +68276,18 @@ description.ja = "ボタンの押下状態を解除して継承元のリリー�
 description.ko = "버튼의 눌림 상태를 해제하고 상속한 해제 처리를 실행한다."
 details.en = '''
 - This protected override clears the pressed state for any delivered mouse button, requests a redraw, then calls `RectNode::onMouseRelease(e)`, which notifies `mouseReleased` listeners and calls the simple `onMouseRelease(Vec2, int)` hook.
-- Listeners and the simple hook see the cleared state, and the function returns `true`. A captured release also arrives outside the button; this handler does not require a preceding press or check whether the pointer is inside. See `Node::onMouseRelease` for shared delivery rules.
+- Listeners and the simple hook see the cleared state, and the function returns `true`. A captured release also arrives outside the button; for `mouseReleased` this handler does not require a preceding press or check whether the pointer is inside. See `Node::onMouseRelease` for shared delivery rules.
+- After that it notifies `clicked` when the release completes a click, and then `doubleClicked` for a double click. While the button is disabled it only clears the pressed state and returns `true`, without any notification.
 '''
 details.ja = '''
 - この protected のオーバーライドは、届いたマウスボタンの種類に関係なく押下状態を解除し、再描画を要求してから `RectNode::onMouseRelease(e)` を呼びます。継承元は `mouseReleased` のリスナーに通知し、簡易版の `onMouseRelease(Vec2, int)` を呼びます。
-- リスナーと簡易版からは解除後の状態が見え、戻り値は `true` です。ポインタをつかんでいる場合はボタンの外でもリリースが届きます。このハンドラは先行する押下を必須とせず、ポインタが内側かどうかも確認しません。共通の伝達規則は `Node::onMouseRelease` を参照してください。
+- リスナーと簡易版からは解除後の状態が見え、戻り値は `true` です。ポインタをつかんでいる場合はボタンの外でもリリースが届きます。`mouseReleased` については、このハンドラは先行する押下を必須とせず、ポインタが内側かどうかも確認しません。共通の伝達規則は `Node::onMouseRelease` を参照してください。
+- そのあと、リリースでクリックが成立した場合は `clicked` を、ダブルクリックの場合は続けて `doubleClicked` を通知します。ボタンが無効の間は、押下状態を解除して `true` を返すだけで、何も通知しません。
 '''
 details.ko = '''
 - 이 protected 재정의 함수는 전달된 마우스 버튼 종류와 관계없이 눌림 상태를 해제하고 다시 그리기를 요청한 다음 `RectNode::onMouseRelease(e)`를 호출합니다. 상속한 처리는 `mouseReleased` 리스너에 알리고 간단한 `onMouseRelease(Vec2, int)` 훅을 호출합니다.
-- 리스너와 간단한 훅에서는 해제된 상태를 확인할 수 있으며 `true`를 반환합니다. 포인터를 잡고 있으면 버튼 밖에서도 해제를 받습니다. 이 핸들러는 앞선 누름을 필수로 요구하거나 포인터가 내부에 있는지 확인하지 않습니다. 공통 전달 규칙은 `Node::onMouseRelease`를 참조하세요.
+- 리스너와 간단한 훅에서는 해제된 상태를 확인할 수 있으며 `true`를 반환합니다. 포인터를 잡고 있으면 버튼 밖에서도 해제를 받습니다. `mouseReleased`에 대해서는 이 핸들러가 앞선 누름을 필수로 요구하거나 포인터가 내부에 있는지 확인하지 않습니다. 공통 전달 규칙은 `Node::onMouseRelease`를 참조하세요.
+- 그다음 해제로 클릭이 성립하면 `clicked`를, 더블 클릭이면 이어서 `doubleClicked`를 통지합니다. 버튼이 비활성인 동안에는 눌린 상태를 해제하고 `true`를 반환할 뿐 아무것도 통지하지 않습니다.
 '''
 snippet = '''
 class Ball : public RectNodeButton {
