@@ -488,6 +488,29 @@ struct DistOperation {
         fs::create_directories(root / "DEBIAN", ec);
         ofstream(root / "DEBIAN" / "control", ios::binary) << dist::debControl(deb);
 
+        // System paths must have predictable modes regardless of the user's
+        // umask. Never chmod through symlinks (including /usr/bin's launcher).
+        const auto normalizeMode = [&](const fs::path& path) {
+            const auto status = fs::symlink_status(path, ec);
+            if (ec || fs::is_symlink(status)) return;
+            const auto executableBits = fs::perms::owner_exec | fs::perms::group_exec | fs::perms::others_exec;
+            const bool executable = fs::is_directory(status) || (status.permissions() & executableBits) != fs::perms::none;
+            fs::permissions(path, executable ? fs::perms::owner_all | fs::perms::group_read |
+                fs::perms::group_exec | fs::perms::others_read | fs::perms::others_exec :
+                fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read | fs::perms::others_read, ec);
+        };
+        normalizeMode(root);
+        if (!ec) {
+            for (fs::recursive_directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
+                normalizeMode(it->path());
+                if (ec) break;
+            }
+        }
+        if (ec) {
+            error = "cannot normalize package permissions in " + work.string() + ": " + ec.message();
+            return {};
+        }
+
         const fs::path out = input.outputDir / (deb.package + "_" + deb.version + "_" + deb.arch + ".deb");
         fs::remove(out, ec);
         cout << "Building the .deb with dpkg-deb ...\n";
@@ -567,6 +590,9 @@ struct DistOperation {
         if (appAuthorGiven) config.author = appAuthor;
         if (config.name.empty()) config.name = projectName;
         if (config.version.empty()) config.version = dist::kDefaultVersion;
+        if (installer && config.author.empty()) {
+            cout << "No author in pack.json: the installer has no copyright line. Set \"author\" to fill it in.\n";
+        }
         {
             string version;
             if (!dist::normalizeVersion(config.version, version)) {
