@@ -41,6 +41,7 @@
 // Uses Event system
 #include "../events/tcEvent.h"
 #include "../events/tcEventListener.h"
+#include "tcReflect.h"
 #include "tcFileIO.h"   // fs alias + pathToUtf8
 
 namespace trussc {
@@ -500,7 +501,11 @@ public:
 
     template<typename T>
     LogStream& operator<<(const T& value) {
-        stream_ << value;
+        if constexpr (internal::PrintsAsEnumLabel<T>) {
+            stream_ << enumLabel(value);
+        } else {
+            stream_ << value;
+        }
         return *this;
     }
 

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <ostream>
+
 #include <cmath>
 #include <algorithm>
 #include <random>
@@ -135,6 +137,12 @@ struct Vec2 {
     }
 };
 
+// Write components in member order, preserving the stream's formatting.
+inline std::ostream& operator<<(std::ostream& out, const Vec2& value) {
+    out.put('(');
+    return out << value.x << ", " << value.y << ')';
+}
+
 // Scalar * vector
 inline Vec2 operator*(float s, const Vec2& v) { return v * s; }
 
@@ -239,6 +247,12 @@ struct Vec3 {
     Vec2 xy() const { return Vec2(x, y); }
 };
 
+// Write components in member order, preserving the stream's formatting.
+inline std::ostream& operator<<(std::ostream& out, const Vec3& value) {
+    out.put('(');
+    return out << value.x << ", " << value.y << ", " << value.z << ')';
+}
+
 // Scalar * vector
 inline Vec3 operator*(float s, const Vec3& v) { return v * s; }
 
@@ -268,6 +282,12 @@ struct IVec2 {
 
     Vec2 toVec2() const { return Vec2((float)x, (float)y); }
 };
+
+// Write components in member order, preserving the stream's formatting.
+inline std::ostream& operator<<(std::ostream& out, const IVec2& value) {
+    out.put('(');
+    return out << value.x << ", " << value.y << ')';
+}
 
 inline IVec2 operator*(int s, const IVec2& v) { return v * s; }
 
@@ -300,6 +320,12 @@ struct IVec3 {
     Vec3 toVec3() const { return Vec3((float)x, (float)y, (float)z); }
     IVec2 xy() const { return IVec2(x, y); }
 };
+
+// Write components in member order, preserving the stream's formatting.
+inline std::ostream& operator<<(std::ostream& out, const IVec3& value) {
+    out.put('(');
+    return out << value.x << ", " << value.y << ", " << value.z << ')';
+}
 
 inline IVec3 operator*(int s, const IVec3& v) { return v * s; }
 
@@ -379,6 +405,12 @@ struct Vec4 {
     Vec2 xy() const { return Vec2(x, y); }
     Vec3 xyz() const { return Vec3(x, y, z); }
 };
+
+// Write components in member order, preserving the stream's formatting.
+inline std::ostream& operator<<(std::ostream& out, const Vec4& value) {
+    out.put('(');
+    return out << value.x << ", " << value.y << ", " << value.z << ", " << value.w << ')';
+}
 
 // Scalar * vector
 inline Vec4 operator*(float s, const Vec4& v) { return v * s; }
@@ -546,6 +578,12 @@ struct Quaternion {
         );
     }
 };
+
+// Write components in member order, preserving the stream's formatting.
+inline std::ostream& operator<<(std::ostream& out, const Quaternion& value) {
+    out.put('(');
+    return out << value.w << ", " << value.x << ", " << value.y << ", " << value.z << ')';
+}
 
 // =============================================================================
 // Mat3 - 3x3 matrix (for 2D transformations)

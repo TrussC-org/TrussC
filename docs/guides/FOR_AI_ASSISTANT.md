@@ -3009,6 +3009,7 @@ LogStream logNotice(const std::string & module = std::string(""))  // Logs a mes
 LogStream logVerbose(const std::string & module = std::string(""))  // Creates a stream for verbose-level log messages.
 LogStream logWarning(const std::string & module = std::string(""))  // Creates a stream for warning-level logging.
 Json nodeToJson(Node & node, int maxDepth, bool includeDerived = false)  // Serializes a node and its subtree to JSON.
+std::ostream & operator<<(std::ostream & out, const Vec2 & value) [+11]  // Write math and color components to an output stream.
 Json parseJson(const std::string & str) [+1]  // Parses JSON text; use the LoadResult overload to distinguish failure from valid null.
 Xml parseXml(const std::string & str)  // Parses an XML string into an Xml object.
 JsonReadReflector reflectFromJson(T & obj, const Json & j)  // Applies JSON values to an object's reflected members.
@@ -3049,7 +3050,7 @@ int toInt(const std::string & str)  // Parse a string as an integer.
 int64_t toInt64(const std::string & str)  // Converts a string to a 64-bit integer.
 std::string toJsonString(const Json & j, int indent = 2)  // Serializes a Json value to a string.
 std::string toLower(const std::string & src)  // Return a lowercase copy of a string.
-std::string toString(const T & value) [+4]  // Convert a value to a string.
+std::string toString(const T & value) [+4]  // Convert a value to readable text.
 std::string toUpper(const std::string & src)  // Return an uppercase copy of a string.
 std::string trim(const std::string & src)  // Remove whitespace from both ends of a string.
 std::string trimBack(const std::string & src)  // Remove trailing whitespace from a string.

@@ -695,6 +695,18 @@ static void cover_utility() {
     (void)logVerbose(af::val<const std::string>());
     (void)logWarning(af::val<const std::string>());
     (void)nodeToJson(af::val<Node>(), af::val<int>(), af::val<bool>());
+    (void)operator<<(af::val<std::ostream>(), af::val<const Vec2>());
+    (void)operator<<(af::val<std::ostream>(), af::val<const Vec3>());
+    (void)operator<<(af::val<std::ostream>(), af::val<const IVec2>());
+    (void)operator<<(af::val<std::ostream>(), af::val<const IVec3>());
+    (void)operator<<(af::val<std::ostream>(), af::val<const Vec4>());
+    (void)operator<<(af::val<std::ostream>(), af::val<const Quaternion>());
+    (void)operator<<(af::val<std::ostream>(), af::val<const Rect>());
+    (void)operator<<(af::val<std::ostream>(), af::val<const Color>());
+    (void)operator<<(af::val<std::ostream>(), af::val<const ColorLinear>());
+    (void)operator<<(af::val<std::ostream>(), af::val<const ColorHSB>());
+    (void)operator<<(af::val<std::ostream>(), af::val<const ColorOKLab>());
+    (void)operator<<(af::val<std::ostream>(), af::val<const ColorOKLCH>());
     (void)parseJson(af::val<const std::string>());
     (void)parseJson(af::val<const std::string>(), af::val<Json>());
     (void)parseXml(af::val<const std::string>());
