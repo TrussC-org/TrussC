@@ -61784,34 +61784,117 @@ related = ["toUpper", "trim"]
 
 ["toString"]
 category = "utility"
-keywords = ["stringify", "format", "convert", "str"]
+keywords = ["string", "convert", "format", "precision", "bool", "path", "enum"]
 of = ["ofToString"]
-description.en = "Convert a value to a string."
-description.ja = "値を文字列に変換する。"
-description.ko = "값을 문자열로 변환한다."
+description.en = "Convert a value to readable text."
+description.ja = "値を読みやすい文字列に変換します。"
+description.ko = "값을 읽기 쉬운 문자열로 변환합니다."
 details.en = '''
-- `toString(value)` formats a value through its output-stream insertion operator; supported types must provide `operator<<`.
-- `toString(value, precision)` uses fixed-point formatting with the specified number of digits after the decimal point for floating-point values.
-- `toString(value, width, fill)` pads to a minimum width with the chosen character; `toString(value, precision, width, fill)` combines both options. Width never truncates longer output.
-- The vector overload returns elements enclosed in braces and separated by `", "`, such as `"{1, 2, 3}"`; an empty vector returns `"{}"`.
+- Vectors, colors, Rect and Quaternion use parenthesized components; see `operator<<` for their order. A vector container uses braces, such as `{(1, 2), (3, 4)}`; an empty container returns `{}`.
+- Scoped enums use `enumLabel()`: a `TC_ENUM_LABELS` table takes precedence and unknown values return `?`. Unscoped enums keep their numeric output. A scoped enum that has its own `operator<<` keeps using it.
+- Booleans return `true` or `false`. For numeric text, convert to int:
+```cpp
+void tcApp::setup() {
+    logNotice() << toString(int(true));
+}
+```
+- Paths return unquoted UTF-8 text, matching `logNotice() << path`.
+- Precision uses fixed decimal places on every floating-point component. Width and fill pad the next output without truncation; for component types this is only the first component:
+```cpp
+void tcApp::setup() {
+    logNotice() << toString(Vec2(1, 2), 1, 5, '0');
+}
+```
 '''
 details.ja = '''
-- `toString(value)` は値の出力ストリーム挿入演算子で文字列化します。対応する型には `operator<<` が必要です。
-- `toString(value, precision)` は固定小数点形式を使い、浮動小数点数の小数点以下の桁数を指定します。
-- `toString(value, width, fill)` は指定した文字で最小幅まで埋めます。`toString(value, precision, width, fill)` では両方を指定できます。幅を超える出力は切り詰めません。
-- ベクター版は要素を波括弧で囲み、`", "` で区切った `"{1, 2, 3}"` のような文字列を返します。空のベクターは `"{}"` を返します。
+- ベクトル、色、Rect、Quaternion は成分を丸括弧で囲みます。順序は `operator<<` を参照してください。vector コンテナーは `{(1, 2), (3, 4)}` のように波括弧で囲み、空なら `{}` を返します。
+- scoped enum は `enumLabel()` を使います。`TC_ENUM_LABELS` の表を優先し、不明な値は `?` を返します。unscoped enum は数値を出力します。自前の `operator<<` を持つ scoped enum は、そちらを使い続けます。
+- bool は `true` または `false` を返します。数値の文字列が必要なら int に変換します。
+```cpp
+void tcApp::setup() {
+    logNotice() << toString(int(true));
+}
+```
+- パスは引用符なしの UTF-8 文字列を返し、`logNotice() << path` と一致します。
+- precision は浮動小数点の全成分の小数点以下の桁数を固定します。width と fill は切り詰めずに次の出力を埋めます。成分を持つ型では最初の成分だけに適用します。
+```cpp
+void tcApp::setup() {
+    logNotice() << toString(Vec2(1, 2), 1, 5, '0');
+}
+```
 '''
 details.ko = '''
-- `toString(value)`는 값의 출력 스트림 삽입 연산자로 문자열을 만듭니다. 지원하는 타입에는 `operator<<`가 필요합니다.
-- `toString(value, precision)`은 고정 소수점 형식을 사용하며 부동소수점 값의 소수점 아래 자릿수를 지정합니다.
-- `toString(value, width, fill)`은 지정한 문자로 최소 너비까지 채웁니다. `toString(value, precision, width, fill)`은 두 옵션을 함께 지정합니다. 너비보다 긴 출력은 잘라내지 않습니다.
-- 벡터 버전은 요소를 중괄호로 감싸고 `", "`로 구분한 `"{1, 2, 3}"` 같은 문자열을 반환합니다. 빈 벡터는 `"{}"`를 반환합니다.
+- 벡터, 색상, Rect, Quaternion은 성분을 소괄호로 감쌉니다. 순서는 `operator<<`를 참조합니다. vector 컨테이너는 `{(1, 2), (3, 4)}`처럼 중괄호로 감싸며 비어 있으면 `{}`를 반환합니다.
+- scoped enum은 `enumLabel()`을 사용합니다. `TC_ENUM_LABELS` 테이블을 우선하며 알 수 없는 값은 `?`를 반환합니다. unscoped enum은 숫자를 출력합니다. 자체 `operator<<`가 있는 scoped enum은 계속 그것을 사용합니다.
+- bool은 `true` 또는 `false`를 반환합니다. 숫자 문자열이 필요하면 int로 변환합니다.
+```cpp
+void tcApp::setup() {
+    logNotice() << toString(int(true));
+}
+```
+- 경로는 따옴표 없는 UTF-8 문자열을 반환하며 `logNotice() << path`와 일치합니다.
+- precision은 모든 부동소수점 성분의 소수점 아래 자릿수를 고정합니다. width와 fill은 자르지 않고 다음 출력을 채웁니다. 성분이 있는 타입에서는 첫 성분에만 적용합니다.
+```cpp
+void tcApp::setup() {
+    logNotice() << toString(Vec2(1, 2), 1, 5, '0');
+}
+```
 '''
-related = ["toInt", "toFloat", "joinString"]
+related = ["operator<<", "enumLabel", "toInt", "toFloat", "joinString"]
 snippet = '''
 void tcApp::setup() {
-    string number = toString(42, 5, '0');
-    string decimal = toString(6.28318, 2);
+    string position = "position: " + toString(Vec2(120, 45), 1);
+    string points = toString(vector<Vec2>{{1, 2}, {3, 4}});
+    string mode = toString(BlendMode::Add);
+    string visible = toString(true);
+    string path = toString(fs::path("images/photo.png"));
+}
+'''
+
+["operator<<"]
+category = "utility"
+description.en = "Write math and color components to an output stream."
+description.ja = "数学型と色の成分を出力ストリームに書き込みます。"
+description.ko = "수학 타입과 색상 성분을 출력 스트림에 씁니다."
+details.en = '''
+- Vec2, Vec3, Vec4, IVec2 and IVec3 print `(x, y)`, `(x, y, z)` or `(x, y, z, w)`. Rect prints `(x, y, width, height)` and Quaternion prints `(w, x, y, z)`.
+- Color and ColorLinear print `(r, g, b, a)`; ColorHSB prints `(h, s, b, a)`; ColorOKLab prints `(L, a, b, alpha)`; ColorOKLCH prints `(L, C, H, alpha)`. Values are printed directly in their own color space.
+- The overloads live in namespace trussc and work with standard streams, toString and LogStream. Stream precision and formatting apply to the components.
+- LogStream also prints scoped enums through enumLabel. Standard bool output stays numeric; use toString for words:
+```cpp
+void tcApp::setup() {
+    logNotice() << toString(true);
+}
+```
+'''
+details.ja = '''
+- Vec2、Vec3、Vec4、IVec2、IVec3 は `(x, y)`、`(x, y, z)`、`(x, y, z, w)` を出力します。Rect は `(x, y, width, height)`、Quaternion は `(w, x, y, z)` を出力します。
+- Color と ColorLinear は `(r, g, b, a)`、ColorHSB は `(h, s, b, a)`、ColorOKLab は `(L, a, b, alpha)`、ColorOKLCH は `(L, C, H, alpha)` を出力します。各色空間の値をそのまま出力します。
+- オーバーロードは namespace trussc にあり、標準ストリーム、toString、LogStream で使えます。ストリームの精度と書式は各成分に適用します。
+- LogStream は scoped enum も enumLabel で出力します。標準の bool 出力は数値です。単語で出力する場合は toString を使います。
+```cpp
+void tcApp::setup() {
+    logNotice() << toString(true);
+}
+```
+'''
+details.ko = '''
+- Vec2, Vec3, Vec4, IVec2, IVec3은 `(x, y)`, `(x, y, z)`, `(x, y, z, w)`를 출력합니다. Rect는 `(x, y, width, height)`를, Quaternion은 `(w, x, y, z)`를 출력합니다.
+- Color와 ColorLinear는 `(r, g, b, a)`를, ColorHSB는 `(h, s, b, a)`를, ColorOKLab은 `(L, a, b, alpha)`를, ColorOKLCH는 `(L, C, H, alpha)`를 출력합니다. 각 색 공간의 값을 그대로 출력합니다.
+- 오버로드는 namespace trussc에 있으며 표준 스트림, toString, LogStream에서 사용합니다. 스트림 정밀도와 서식을 각 성분에 적용합니다.
+- LogStream은 scoped enum도 enumLabel로 출력합니다. 표준 bool 출력은 숫자입니다. 단어로 출력하려면 toString을 사용합니다.
+```cpp
+void tcApp::setup() {
+    logNotice() << toString(true);
+}
+```
+'''
+related = ["toString", "enumLabel", "logNotice"]
+snippet = '''
+void tcApp::setup() {
+    logNotice() << Vec2(120, 45);
+    logNotice() << Color(1, 0.5f, 0, 1);
+    logNotice() << EaseType::Cubic;
 }
 '''
 

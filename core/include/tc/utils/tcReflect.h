@@ -102,6 +102,7 @@
 #include <array>
 #include <utility>
 #include <type_traits>
+#include <ostream>
 #include "../utils/tcAnnotations.h"
 
 // Value window scanned by the compile-time enum reflection below. Only valid
@@ -326,6 +327,14 @@ inline const char* enumLabel(E value) {
         return "?";
     }
 }
+
+namespace internal {
+// toString() and log streams print a scoped enum through enumLabel(), unless the
+// enum already has its own operator<< (that one keeps working as before).
+template <class T>
+concept PrintsAsEnumLabel = std::is_enum_v<T> && !std::is_convertible_v<T, int> &&
+    !requires(std::ostream& out, const T& value) { out << value; };
+} // namespace internal
 
 // Visitor over a type's values. One overload per supported type; each returns
 // true if the value was edited this call.

@@ -177,6 +177,12 @@ struct Color {
     bool operator!=(const Color& c) const { return !(*this == c); }
 };
 
+// Write components in member order, preserving the stream's formatting.
+inline std::ostream& operator<<(std::ostream& out, const Color& value) {
+    out.put('(');
+    return out << value.r << ", " << value.g << ", " << value.b << ", " << value.a << ')';
+}
+
 // =============================================================================
 // ColorLinear (Linear RGB)
 // =============================================================================
@@ -244,6 +250,12 @@ struct ColorLinear {
     bool operator!=(const ColorLinear& c) const { return !(*this == c); }
 };
 
+// Write components in member order, preserving the stream's formatting.
+inline std::ostream& operator<<(std::ostream& out, const ColorLinear& value) {
+    out.put('(');
+    return out << value.r << ", " << value.g << ", " << value.b << ", " << value.a << ')';
+}
+
 // =============================================================================
 // ColorHSB
 // =============================================================================
@@ -308,6 +320,12 @@ struct ColorHSB {
     }
 };
 
+// Write components in member order, preserving the stream's formatting.
+inline std::ostream& operator<<(std::ostream& out, const ColorHSB& value) {
+    out.put('(');
+    return out << value.h << ", " << value.s << ", " << value.b << ", " << value.a << ')';
+}
+
 // =============================================================================
 // ColorOKLab
 // =============================================================================
@@ -353,6 +371,12 @@ struct ColorOKLab {
         );
     }
 };
+
+// Write components in member order, preserving the stream's formatting.
+inline std::ostream& operator<<(std::ostream& out, const ColorOKLab& value) {
+    out.put('(');
+    return out << value.L << ", " << value.a << ", " << value.b << ", " << value.alpha << ')';
+}
 
 // =============================================================================
 // ColorOKLCH
@@ -412,6 +436,12 @@ struct ColorOKLCH {
         );
     }
 };
+
+// Write components in member order, preserving the stream's formatting.
+inline std::ostream& operator<<(std::ostream& out, const ColorOKLCH& value) {
+    out.put('(');
+    return out << value.L << ", " << value.C << ", " << value.H << ", " << value.alpha << ')';
+}
 
 // =============================================================================
 // Conversion method implementations
