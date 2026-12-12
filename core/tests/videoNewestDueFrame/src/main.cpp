@@ -135,7 +135,7 @@ void workerSeekChecks(const tc::fs::path& path, bool audio = false) {
             player.setPaused(true);
             const auto pixel = player.getPixels().getData()[0];
             const auto shown = player.getCurrentTime();
-            if (target == 106) player.setPosition(target / 300.0f);
+            if (target == 106) player.setPos(target / 300.0f);
             else player.setFrame(target);
             check("seek getters retain displayed PTS until update", player.getCurrentTime() == shown);
             bool preroll = false;
@@ -181,7 +181,7 @@ void workerSeekChecks(const tc::fs::path& path, bool audio = false) {
         }));
         check("playing backward seek never shows preroll", !preroll);
         player.setPaused(true);
-        player.setPosition(1.0f);
+        player.setPos(1.0f);
         check("paused end seek presents final frame", waitFor(player, [&] { return atFrame(player, 299); }));
     }
 }
@@ -308,7 +308,7 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
         player.setPaused(true);
         player.setFrame(30);
         check("audio tail initial paused seek", waitFor(player, [&] { return atFrame(player, 30); }));
-        player.setPosition(1.0f);
+        player.setPos(1.0f);
         check("audio tail endpoint presents final picture", waitFor(player, [&] { return atFrame(player, 299); }));
         for (int i = 0; i < 20; ++i) {
             Access::updateHeadlessForTests(player);
@@ -351,10 +351,10 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
         check("hardware pixel format sufficient", player.isUsingHwAccel() && warnings == 1);
         Access::decodedBackendForTests(player, AV_PIX_FMT_YUV420P, true, true);
         check("hardware frames context sufficient", player.isUsingHwAccel() && warnings == 1);
-        player.setPosition(0.0f);
+        player.setPos(0.0f);
         Access::stepPlaybackForTests(player, 0.0, 2);
         check("seek naturally rechecks the next decoded frame", !player.isUsingHwAccel() && player.getHwAccelName() == "software" && warnings == 2);
-        player.setPosition(0.0f);
+        player.setPos(0.0f);
         Access::stepPlaybackForTests(player, 0.0, 2);
         check("seek does not repeat a fallback warning", warnings == 2);
         close();
@@ -431,7 +431,7 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
         load(player);
         auto state = Access::stepPlaybackForTests(player, 2.01, 1);
         const double shown = state.presentedPts;
-        player.setPosition(0.01f);
+        player.setPos(0.01f);
         state = Access::stepPlaybackForTests(player, 0.3, 1);
         check("manual backward seek presents target without preroll",
               state.seeks == 2 && state.presented && nearlyEqual(state.presentedPts, 0.3) && state.presentedPts < shown);
@@ -445,7 +445,7 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
         state = Access::stepPlaybackForTests(player, 0.501, 1);
         check("previousFrame presents previous frame", state.presented && nearlyEqual(state.presentedPts, 0.5));
         player.setLoop(true);
-        player.setPosition(0.99f);
+        player.setPos(0.99f);
         Access::stepPlaybackForTests(player, 29.999, 1);
         for (int i = 0; i < 20 && !state.seekPending; ++i)
             state = Access::stepPlaybackForTests(player, 29.999, 1);
@@ -479,14 +479,14 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     {
         tc::VideoPlayer player;
         load(player);
-        player.setPosition(0.5f);
+        player.setPos(0.5f);
         auto state = Access::stepPlaybackForTests(player, 15.0, 1, true);
         check("seek before play preserves clock and decodes actual requested image",
               nearlyEqual(state.clockPts, 15.0) && state.presented && nearlyEqual(state.presentedPts, 15.0));
         state = Access::stepPlaybackForTests(player, 15.0, 0, true);
         check("play after completed seek keeps requested clock",
               nearlyEqual(state.clockPts, 15.0) && nearlyEqual(state.presentedPts, 15.0));
-        player.setPosition(0.99f);
+        player.setPos(0.99f);
         state = Access::stepPlaybackForTests(player, 30.0, 1);
         for (int i = 0; i < 20 && !state.finished; ++i)
             state = Access::stepPlaybackForTests(player, 30.0, 1);
@@ -510,7 +510,7 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     {
         tc::VideoPlayer player;
         load(player);
-        player.setPosition(1.0f / 30.0f);
+        player.setPos(1.0f / 30.0f);
         Access::stepPlaybackForTests(player, 1.0, 1);
         const auto beforeStop = Access::stepPlaybackForTests(player, 1.01, 1);
         player.setSpeed(0.0f);

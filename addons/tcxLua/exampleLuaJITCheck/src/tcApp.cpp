@@ -1,7 +1,7 @@
 #include "tcApp.h"
 
 void tcApp::setup() {
-    lua = tcx_lua.getLuaState();
+    lua = tcx_lua.createState();
 
     couldUseLuaJITFromSol2 = tcx_lua.canUseLuaJITFromSol2();
     estimatedLuaVersion = tcx_lua.getLuaVersionEstimated(lua);

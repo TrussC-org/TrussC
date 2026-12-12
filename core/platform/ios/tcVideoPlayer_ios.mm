@@ -68,8 +68,8 @@ static std::string tcLogText(id obj) {
 - (void)stop;
 - (void)setPaused:(BOOL)paused;
 
-- (float)getPosition;
-- (void)setPosition:(float)pct;
+- (float)getPos;
+- (void)setPos:(float)pct;
 - (void)setVolume:(float)vol;
 - (void)setSpeed:(float)speed;
 
@@ -466,7 +466,7 @@ static std::string tcLogText(id obj) {
     }
 }
 
-- (float)getPosition {
+- (float)getPos {
     if (!_isReady || _duration <= 0) return 0.0f;
 
     CMTime currentTime = [self.player currentTime];
@@ -474,7 +474,7 @@ static std::string tcLogText(id obj) {
     return currentSec / _duration;
 }
 
-- (void)setPosition:(float)pct {
+- (void)setPos:(float)pct {
     if (!_isReady) return;
 
     pct = (pct < 0.0f) ? 0.0f : (pct > 1.0f) ? 1.0f : pct;
@@ -527,7 +527,7 @@ static std::string tcLogText(id obj) {
     if (!_isReady || _frameRate <= 0) return;
 
     float pct = (float)frame / (float)[self getTotalFrames];
-    [self setPosition:pct];
+    [self setPos:pct];
 }
 
 - (void)nextFrame {
@@ -833,16 +833,16 @@ bool VideoPlayer::isFinishedPlatform() const {
     return impl.isFinished;
 }
 
-float VideoPlayer::getPositionPlatform() const {
+float VideoPlayer::getPosPlatform() const {
     if (!platformHandle_) return 0.0f;
     TCVideoPlayerImpl* impl = (__bridge TCVideoPlayerImpl*)platformHandle_;
-    return [impl getPosition];
+    return [impl getPos];
 }
 
-void VideoPlayer::setPositionPlatform(float pct) {
+void VideoPlayer::setPosPlatform(float pct) {
     if (!platformHandle_) return;
     TCVideoPlayerImpl* impl = (__bridge TCVideoPlayerImpl*)platformHandle_;
-    [impl setPosition:pct];
+    [impl setPos:pct];
 }
 
 float VideoPlayer::getDurationPlatform() const {

@@ -22,7 +22,7 @@ Inspired by openFrameworks, implemented simply with modern C++.
 - Windows: double-click `tools/build_win.bat`
 - Linux: run `./tools/build_linux.sh`
 
-The script offers to add `trusscli` to your PATH, then opens the TrussC Hub.
+The script offers to add `trusscli` to your PATH, then opens the TrussC Hub. Builds before this layout change lived in `tools/bin`; the build script moves your PATH entry.
 
 For headless Linux builds with dependencies installed, run `./tools/build_linux.sh --no-deps --jobs 2 --non-interactive --no-launch`; macOS accepts the same options with `./tools/build_mac.command` (`--no-deps` is a no-op).
 
@@ -121,7 +121,7 @@ See also: [The Tau Manifesto](https://tauday.com/tau-manifesto)
 core/       TrussC itself (include TrussC.h)
 addons/     Official addons (tcxImGui, tcxOsc, tcxBox2d, ...)
 examples/   Example projects
-tools/      trusscli source and build scripts
+tools/      build scripts; trusscli/ is the Hub and CLI project
 docs/       Guides and design documents
 ```
 

@@ -1,6 +1,6 @@
 #include "../../../../core/tests/common/tcTestFailure.h"
 #include <TrussC.h>
-#include <tcLut.h>
+#include <tcxLut.h>
 #include <cstdio>
 #include <limits>
 #include <new>

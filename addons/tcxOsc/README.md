@@ -1,5 +1,11 @@
 # tcxOsc
 
+Public C++ names live in `tcx::osc`. Compatibility names are deprecated and will be removed in v1.0.0.
+
+```cpp
+void tcApp::setup() { tcx::osc::Message message("/example"); }
+```
+
 OSC (Open Sound Control) send/receive for [TrussC](https://github.com/TrussC-org/TrussC).
 Talk to other OSC apps — TouchDesigner, Max/MSP, Pure Data, Processing, VJ/lighting
 software, phones — straight from a TrussC app over UDP. No external library; it's a
@@ -11,33 +17,27 @@ types `int64` (`h`), `float64` (`d`), timetag (`t`), symbol (`S`), char (`c`), R
 color (`r`), MIDI message (`m`), nil (`N`), impulse (`I`) and arrays (`[` ... `]`).
 Bundles (with NTP timetags) can nest messages and other bundles.
 
-> **Namespace:** the classes live in **`tcx`** (`tcx::OscSender`, `tcx::OscMessage`, …),
-> like every other addon. They used to live in the core `trussc` (`tc`) namespace by
-> mistake; `tc::OscSender` still compiles as a deprecated alias so existing code keeps
-> working, but it **will be removed in v1.0.0**. Migrate to `tcx::` — in practice just
-> add `using namespace tcx;` and the unqualified names (`OscSender`, …) keep working.
-
 ## Features
 
 - **Sender** — multi-destination (`send()` fans out to every connected host), or
   one-off `sendTo(host, port, …)`. Broadcast is enabled automatically for a `.255`
   address.
 - **Receiver** — two ways to consume incoming messages:
-  - **Event style** (`onMessageReceived`, `onBundleReceived`, `onParseError`):
+  - **Event style** (`onMessage`, `onBundle`, `onError`):
     callbacks fire on the receive thread the moment a packet arrives.
   - **Polling style** (`hasNewMessage()` / `getNextMessage()`): drain a queue from
     `update()` on the main thread — no threading to think about.
-- **Bundles** — build nested `OscBundle`s with a timetag; the receiver dispatches each
-  contained message individually (and also emits `onBundleReceived`).
+- **Bundles** — build nested `tcx::osc::Bundle`s with a timetag; the receiver dispatches each
+  contained message individually (and also emits `onBundle`).
 - **Robust parser** — a packet is either read in full or rejected (reported once via
-  `onParseError`, nothing delivered). Rejected: a type tag that is not an OSC 1.0
+  `onError`, nothing delivered). Rejected: a type tag that is not an OSC 1.0
   tag, argument data that runs past the end of the packet, a `[` or `]` without its
   pair, and a bundle element whose size runs past the end of the data. A bundle with
   a nested message or bundle that fails to parse is rejected as a whole. Bundles
   nest as deep as the packet holds (no depth limit; parsing, dispatching and freeing
   walk the nesting iteratively, and copies share nested bundles).
 - **Missing padding** — a message that ends before the zero padding of its last
-  item (to a 4-byte boundary) is accepted, and each `OscReceiver` logs one warning
+  item (to a 4-byte boundary) is accepted, and each `tcx::osc::Receiver` logs one warning
   the first time it gets one.
 
 ## Install
@@ -60,8 +60,8 @@ using namespace tc;
 using namespace tcx;
 
 class tcApp : public App {
-    OscSender   sender_;
-    OscReceiver receiver_;
+    tcx::osc::Sender   sender_;
+    tcx::osc::Receiver receiver_;
     EventListener msgListener_;
 
     void setup() override {
@@ -69,13 +69,13 @@ class tcApp : public App {
         receiver_.setup(9000);              // listen on port
 
         // Event style: callback runs on the RECEIVE THREAD (see note below)
-        msgListener_ = receiver_.onMessageReceived.listen([](OscMessage& m) {
+        msgListener_ = receiver_.onMessage.listen([](tcx::osc::Message& m) {
             logNotice("osc") << "got " << m.toString();
         });
     }
 
     void update() override {
-        OscMessage m("/wek/inputs");
+        tcx::osc::Message m("/wek/inputs");
         m.addFloat(getMouseX() / (float)getWidth());
         m.addFloat(getMouseY() / (float)getHeight());
         sender_.send(m);
@@ -86,7 +86,7 @@ class tcApp : public App {
 ## Port ownership and multicast
 
 `setup(port)` owns the port exclusively. If another receiver already uses it,
-setup returns `false`, logs one error and reports it through `onParseError`.
+setup returns `false`, logs one error and reports it through `onError`.
 Starting the event example twice now reaches its "Failed to bind port" branch.
 
 For several receivers on one multicast port, use
@@ -145,7 +145,7 @@ before decoding: at most **65,536 bytes** (the UDP datagram size). There is no
 argument, work-unit or bundle-depth limit; a 5000-float message fits, and a
 bundle nested a few thousand levels deep (as many as fit in 65,536 bytes) parses.
 Over-size packets are rejected whole; the next valid packet can proceed.
-If you need a depth limit, check it in your `onBundleReceived` handler.
+If you need a depth limit, check it in your `onBundle` handler.
 The receiver reports the first limit loss with a separate lifetime Warning.
 Rejected datagrams are not queue-message losses. Main-thread event delivery
 uses a separate store from the polling queue and is unlimited by default.
@@ -164,7 +164,7 @@ Main 전달은 기본 무제한이며 이벤트의 `setMainThreadDeliveryLimit(c
 // Polling style — all on the main thread, no locks:
 void update() override {
     while (receiver_.hasNewMessage()) {
-        OscMessage m;
+        tcx::osc::Message m;
         if (receiver_.getNextMessage(m)) {
             logNotice("osc") << m.toString();
         }
@@ -174,17 +174,17 @@ void update() override {
 
 ## API
 
-### OscMessage
+### tcx::osc::Message
 
 ```cpp
-OscMessage msg("/address");
+tcx::osc::Message msg("/address");
 msg.addInt(42).addFloat(1.5f).addString("hi").addBool(true);
 msg.addBlob(data, size);
 msg.addInt64(1234567890123).addDouble(0.1);   // 'h', 'd'
-msg.addTimetag(OscBundle::TIMETAG_IMMEDIATELY); // 't' (NTP format)
+msg.addTimetag(tcx::osc::Bundle::TIMETAG_IMMEDIATELY); // 't' (NTP format)
 msg.addSymbol("name").addChar('A');           // 'S', 'c'
-msg.addRgba({255, 128, 0, 255});              // 'r': osc::OscRgba, bytes 0-255
-msg.addMidi({0, 0x90, 60, 100});              // 'm': osc::OscMidi {port, status, data1, data2}
+msg.addRgba({255, 128, 0, 255});              // 'r': tcx::osc::Rgba, bytes 0-255
+msg.addMidi({0, 0x90, 60, 100});              // 'm': tcx::osc::Midi {port, status, data1, data2}
 msg.addNil().addImpulse();                    // 'N', 'I' (no data)
 msg.addArrayBegin().addInt(1).addInt(2).addArrayEnd();  // '[' i i ']'
 
@@ -202,8 +202,8 @@ vector<uint8_t> b = msg.getArgAsBlob(0);
 bool   flag   = msg.getArgAsBool(0);
 uint64_t t    = msg.getArgAsTimetag(0);
 char   c      = msg.getArgAsChar(0);
-osc::OscRgba rgba = msg.getArgAsRgba(0);
-osc::OscMidi midi = msg.getArgAsMidi(0);
+tcx::osc::Rgba rgba = msg.getArgAsRgba(0);
+tcx::osc::Midi midi = msg.getArgAsMidi(0);
 string debug  = msg.toString();             // "/address i:42 f:1.5 s:\"hi\""
 ```
 
@@ -211,21 +211,21 @@ string debug  = msg.toString();             // "/address i:42 f:1.5 s:\"hi\""
 so `getArgType(i)` and the argument at index `i` always belong together. A
 received message relays unchanged: `toBytes()` writes each argument by its tag.
 
-### OscBundle
+### tcx::osc::Bundle
 
 ```cpp
-OscBundle bundle;                  // immediate timetag by default
+tcx::osc::Bundle bundle;                  // immediate timetag by default
 bundle.addMessage(msg);
 bundle.addBundle(inner);           // bundles can nest
 bundle.setTimetag(ntp);            // optional scheduled execution (NTP format)
 
 size_t count = bundle.getElementCount();
-if (bundle.isMessage(i)) OscMessage m = bundle.getMessageAt(i);
-if (bundle.isBundle(i))  OscBundle  b = bundle.getBundleAt(i);   // copy
-const OscBundle* child = bundle.bundleAt(i);  // no copy; nullptr if not a bundle
+if (bundle.isMessage(i)) tcx::osc::Message m = bundle.getMessageAt(i);
+if (bundle.isBundle(i))  tcx::osc::Bundle  b = bundle.getBundleAt(i);   // copy
+const tcx::osc::Bundle* child = bundle.bundleAt(i);  // no copy; nullptr if not a bundle
 ```
 
-### OscSender
+### tcx::osc::Sender
 
 ```cpp
 bool setup(host, port);            // clear destinations + add one (convenience)
@@ -234,16 +234,16 @@ void disconnect(host, port);       // remove one
 void disconnect();                 // remove all (socket stays open)
 void close();                      // close socket + clear destinations
 
-bool send(const OscMessage&);      // send to every connected destination
-bool send(const OscBundle&);
-bool sendTo(host, port, const OscMessage&);   // one-off, ignores destination list
-bool sendTo(host, port, const OscBundle&);
+bool send(const tcx::osc::Message&);      // send to every connected destination
+bool send(const tcx::osc::Bundle&);
+bool sendTo(host, port, const tcx::osc::Message&);   // one-off, ignores destination list
+bool sendTo(host, port, const tcx::osc::Bundle&);
 
 bool isConnected() const;
 const vector<Destination>& getConnectedAddresses() const;
 ```
 
-### OscReceiver
+### tcx::osc::Receiver
 
 ```cpp
 bool setup(port);                  // exclusive bind + start receiving
@@ -255,21 +255,21 @@ int  getPort() const;
 bool isListening() const;
 
 // Message/bundle events fire on the receive thread; setup errors fire during setup.
-Event<OscMessage> onMessageReceived;
-Event<OscBundle>  onBundleReceived;   // see the note below
-Event<string>     onParseError;
+Event<tcx::osc::Message> onMessage;
+Event<tcx::osc::Bundle>  onBundle;   // see the note below
+Event<string>     onError;
 
 // Polling (call from update(); buffer turns on at the first
 // hasNewMessage() / getNextMessage())
 bool     hasNewMessage();
-bool     getNextMessage(OscMessage& out);
+bool     getNextMessage(tcx::osc::Message& out);
 void     setBufferSize(size_t);        // default 1024; oldest dropped when full
 size_t   getBufferSize() const;
 uint64_t getDroppedMessageCount() const;  // cumulative queue losses; first loss warns automatically
 ```
 
-> **`onBundleReceived`** hands each listener the parsed bundle itself, not a copy,
-> and that `OscBundle&` is valid only during the call. A listener may edit that
+> **`onBundle`** hands each listener the parsed bundle itself, not a copy,
+> and that `tcx::osc::Bundle&` is valid only during the call. A listener may edit that
 > bundle, but must not keep a reference to an enclosing bundle (from an earlier
 > call for the same packet) and modify it (e.g. `addMessage()` / `clear()`) while a
 > nested bundle of that packet is being dispatched.
@@ -281,7 +281,7 @@ themselves on `127.0.0.1`, so you can try OSC without a second machine. Type an 
 toggle int/float/string args, and watch them arrive in the receive pane.
 
 - **`example-osc-event/`** (port 9000) — the **event** style. Registers
-  `onMessageReceived` / `onParseError` listeners and shows the key gotcha: callbacks run
+  `onMessage` / `onError` listeners and shows the key gotcha: callbacks run
   on the receive thread, so the log buffer is guarded with a `mutex`. Also demonstrates
   building and sending a **bundle**.
 - **`example-osc-polling/`** (port 9001) — the **polling** style. Drains messages with
@@ -302,16 +302,16 @@ example prints in its title bar.
 MIT (author: tettou771). No third-party dependencies — the OSC codec is implemented
 here directly on top of the core `UdpSocket`.
 
-OOM guarantees for public parser results apply to Release builds, or iterator debugging off (`_ITERATOR_DEBUG_LEVEL=0` on MSVC). Preflight itself allocates no storage, but constructing or returning an empty `OscMessage` or `OscBundle` can allocate STL iterator proxies in MSVC Debug. Persistent failure tests for those result constructions SKIP with a reason when iterator debugging is enabled.
+OOM guarantees for public parser results apply to Release builds, or iterator debugging off (`_ITERATOR_DEBUG_LEVEL=0` on MSVC). Preflight itself allocates no storage, but constructing or returning an empty `tcx::osc::Message` or `tcx::osc::Bundle` can allocate STL iterator proxies in MSVC Debug. Persistent failure tests for those result constructions SKIP with a reason when iterator debugging is enabled.
 
 ### OSC byte spans
 
-`addBlob()` and both `OscMessage::fromBytes()` and `OscBundle::fromBytes()` accept `span<const uint8_t>`. A byte vector converts implicitly. These overloads forward to the pointer APIs and preserve parser bounds and the `ok` / `paddingMissing` results.
+`addBlob()` and both `tcx::osc::Message::fromBytes()` and `tcx::osc::Bundle::fromBytes()` accept `span<const uint8_t>`. A byte vector converts implicitly. These overloads forward to the pointer APIs and preserve parser bounds and the `ok` / `paddingMissing` results.
 
 ```cpp
 void tcApp::setup() {
     vector<uint8_t> bytes{1, 2, 3};
-    tcx::osc::OscMessage message("/blob");
+    tcx::osc::Message message("/blob");
     message.addBlob(bytes);
 }
 ```
@@ -321,7 +321,18 @@ Parse a serialized message using its vector length:
 ```cpp
 void tcApp::setup() {
     bool ok = false;
-    auto bytes = tcx::osc::OscMessage("/blob").toBytes();
-    auto message = tcx::osc::OscMessage::fromBytes(bytes, ok);
+    auto bytes = tcx::osc::Message("/blob").toBytes();
+    auto message = tcx::osc::Message::fromBytes(bytes, ok);
 }
 ```
+
+`tcx::osc::Rgba` stores OSC wire bytes, with each channel in `[0, 255]`.
+
+```cpp
+void tcApp::setup() {
+    tcx::osc::Message message("/color"); message.addRgba({255, 128, 0, 255});
+}
+```
+
+The receiver events are `onMessage`, `onBundle`, and `onError`. `onError` carries
+`std::string`; each deprecated event spelling refers to the same event object.

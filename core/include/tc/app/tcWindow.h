@@ -132,13 +132,13 @@ public:
 
     // Move this window on the desktop. Coordinates are SCREEN coordinates with
     // the primary display's top-left at (0, 0) — the same space the global
-    // getWindowPosition()/setWindowPosition() use, and what the OS display
+    // getWindowPos()/setWindowPos() use, and what the OS display
     // settings show. A display placed left of or above the primary one has
     // negative coordinates.
     //
     // Implemented natively per platform (macOS NSWindow, Windows HWND, X11)
     // because sokol_app has no per-window move entry point. The global
-    // setWindowPosition() targets the current window; this handle always targets
+    // setWindowPos() targets the current window; this handle always targets
     // this window. No-op if the native window is gone.
     //
     // Ordering matters for multi-display setups: setFullscreen() covers the
@@ -147,11 +147,13 @@ public:
     // target display FIRST, then go fullscreen. This is the same order
     // openFrameworks uses in its GLFW backend.
     // Ignored with one Notice while fullscreen or during macOS transitions.
-    TC_PLATFORMS("macos,windows,linux") void setPosition(int x, int y);
+    TC_PLATFORMS("macos,windows,linux") void setPos(int x, int y);
+    TC_PLATFORMS("macos,windows,linux") [[deprecated("Use setPos() instead. Will be removed in v1.0.0")]] void setPosition(int x, int y) { setPos(x, y); }
 
-    // Current position in the same screen-coordinate space as setPosition().
+    // Current position in the same screen-coordinate space as setPos().
     // Returns (-1, -1) if the native window is gone.
-    TC_PLATFORMS("macos,windows,linux") IVec2 getPosition() const;
+    TC_PLATFORMS("macos,windows,linux") IVec2 getPos() const;
+    TC_PLATFORMS("macos,windows,linux") [[deprecated("Use getPos() instead. Will be removed in v1.0.0")]] IVec2 getPosition() const { return getPos(); }
 
     // Desktop fullscreen uses this Window's native state: animated phases on
     // macOS, borderless fullscreen on Windows, and EWMH requests on X11.
@@ -868,12 +870,12 @@ inline void Window::setTitle(const std::string& title) {
 inline void Window::setSize(int width, int height) {
     control(internal::WindowControl::Size, width, height);
 }
-inline void Window::setPosition(int x, int y) {
+inline void Window::setPos(int x, int y) {
     control(internal::WindowControl::Position, x, y, nullptr, internal::WindowGeometryCall::WindowPosition);
 }
-inline IVec2 Window::getPosition() const {
+inline IVec2 Window::getPos() const {
     if (!isOpen()) {
-        logWarning("Platform") << "Window::getPosition() requires an open window; returning (-1, -1)";
+        logWarning("Platform") << "Window::getPos() requires an open window; returning (-1, -1)";
         return {-1, -1};
     }
     return const_cast<Window*>(this)->control(internal::WindowControl::PositionQuery);

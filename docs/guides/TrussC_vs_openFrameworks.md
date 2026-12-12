@@ -325,7 +325,7 @@ Reference for oF users finding equivalent features in TrussC.
 | `ofEnableBlendMode` | `setBlendMode(mode)` |  |
 | `ofSetColor` | `setColor(r, g, b, a)` | Range 0-1 instead of 0-255 |
 | `ofSetFrameRate` | `setFps(fps)` |  |
-| `ofSetLineWidth` | `setStrokeWeight(weight)` |  |
+| `ofSetLineWidth` | `setStrokeWeight(weight)` | Only drawStroke() / beginStroke(); drawLine() and noFill() outlines stay 1px |
 | `ofVertex` | `vertex(x, y, z)` |  |
 
 ### **Transform**
@@ -441,7 +441,7 @@ Reference for oF users finding equivalent features in TrussC.
 
 | openFrameworks | TrussC | Notes |
 |:---|:---|:---|
-| `ofxOsc` | `OscReceiver / OscSender` | tcxOsc addon |
+| `ofxOsc` | `tcx::osc::Receiver / tcx::osc::Sender` | tcxOsc addon |
 
 ### **Log**
 

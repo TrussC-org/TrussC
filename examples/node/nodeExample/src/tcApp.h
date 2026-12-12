@@ -4,111 +4,57 @@
 using namespace std;
 using namespace tc;
 
-// =============================================================================
-// Rotating container node
-// Parent node for child nodes. Can test mouse local coordinates
-// =============================================================================
-class RotatingContainer : public Node {
+// A frame that keeps turning. Everything it draws, and every child node,
+// turns with it: positions inside are relative to the frame's center.
+class TurningFrame : public Node {
 public:
-    float rotationSpeed = 0.5f;
-    float size = 200.0f;
+    float speed = 0.4f;   // radians per second
+    Color color;
 
     void update() override {
-        setRot(getRot() + (float)getDeltaTime() * rotationSpeed);
+        setRot(getRot() + speed * getDeltaTime());
     }
 
     void draw() override {
-        // Display container boundary (local coords 0,0 is center)
+        // Outline of the frame
         noFill();
-        setColor(0.5f, 0.5f, 0.5f);
-        drawRect(-size/2, -size/2, size, size);
+        setColor(0.3f);
+        drawRect(-110, -110, 220, 220);
         fill();
 
-        // Center point
-        setColor(1.0f, 1.0f, 0.0f);
-        drawCircle(0, 0, 5);
+        // The frame's own x and y axes
+        setColor(0.95f, 0.42f, 0.40f);
+        drawLine(0, 0, 60, 0);
+        setColor(0.45f, 0.85f, 0.60f);
+        drawLine(0, 0, 0, 60);
 
-        // Display local coordinate axes
-        setColor(1.0f, 0.3f, 0.3f);  // X-axis = Red
-        drawLine(0, 0, 50, 0);
-        setColor(0.3f, 1.0f, 0.3f);  // Y-axis = Green
-        drawLine(0, 0, 0, 50);
-
-        // Title (displayed above rectangle)
-        setColor(1.0f, 1.0f, 1.0f, 0.8f);
-        drawBitmapString("Local Coord System", -size/2, -size/2 - 12, false);
+        // getMouseX() / getMouseY() inside a node give the mouse position
+        // in that node's own coordinates
+        noFill();
+        setColor(color);
+        drawCircle(getMouseX(), getMouseY(), 12);
+        fill();
     }
 };
 
-// =============================================================================
-// Mouse follower node (uses local coordinates)
-// =============================================================================
-class MouseFollower : public Node {
+// A small square, placed as a child of a frame
+class Square : public Node {
 public:
-    float radius = 15.0f;
-    float r = 0.3f, g = 0.7f, b = 1.0f;
+    Color color;
 
     void draw() override {
-        // getMouseX/Y() returns local coords considering parent transform
-        // Draws at correct position even if parent is rotated
-        float mx = getMouseX();
-        float my = getMouseY();
-
-        // Parent container size (RotatingContainer's size/2 is boundary)
-        float bound = 125.0f;  // About half of container size
-        bool insideBox = (mx >= -bound && mx <= bound && my >= -bound && my <= bound);
-
-        setColor(r, g, b, 0.8f);
-        drawCircle(mx, my, radius);
-
-        // Center point
-        setColor(1.0f, 1.0f, 1.0f);
-        drawCircle(mx, my, 3);
-
-        // Show local coords only when inside rectangle
-        if (insideBox) {
-            setColor(1.0f, 1.0f, 1.0f, 0.9f);
-            drawBitmapString(format("local: {:.0f}, {:.0f}", mx, my), mx, my);
-        }
+        setColor(color);
+        drawRect(-16, -16, 32, 32);
     }
 };
 
-// =============================================================================
-// Fixed position child node (placed in local coords)
-// =============================================================================
-class FixedChild : public Node {
-public:
-    float size = 30.0f;
-    float hue = 0.0f;
-
-    void draw() override {
-        // Set color based on hue
-        float r = (sin(hue) * 0.5f + 0.5f);
-        float g = (sin(hue + TAU / 3) * 0.5f + 0.5f);
-        float b = (sin(hue + TAU * 2 / 3) * 0.5f + 0.5f);
-
-        setColor(r, g, b);
-        drawRect(-size/2, -size/2, size, size);
-    }
-};
-
-// =============================================================================
-// Main app
-// =============================================================================
 class tcApp : public App {
 public:
     void setup() override;
-    void update() override;
     void draw() override;
 
-    void keyPressed(int key) override;
-    void mousePressed(const MouseEventArgs& e) override;
-    void mouseDragged(const MouseDragEventArgs& e) override;
-
 private:
-    // Nodes
-    std::shared_ptr<RotatingContainer> container1_;
-    std::shared_ptr<RotatingContainer> container2_;
-    std::shared_ptr<MouseFollower> follower1_;
-    std::shared_ptr<MouseFollower> follower2_;
+    shared_ptr<TurningFrame> addFrame(float x, float speed, Color color);
+
+    shared_ptr<TurningFrame> left, right;
 };

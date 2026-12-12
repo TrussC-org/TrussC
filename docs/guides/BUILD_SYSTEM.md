@@ -272,8 +272,7 @@ trusscli cache clear
 ### Keeping `trusscli` in sync
 
 `trusscli` prints a reminder on every command when its binary inputs at HEAD
-have changed since it was configured: `tools/src`, `tools/CMakeLists.txt`,
-`tools/addons.make`, and `tools/icon`. Rebuild it with:
+have changed since it was configured: the HEAD tree object for `tools/trusscli/`. Rebuild it with:
 
 ```bash
 trusscli upgrade
@@ -291,8 +290,7 @@ doctor's Version sync result compares the same binary inputs.
 For unattended trusscli builds with dependencies installed, run `./tools/build_linux.sh --no-deps --jobs 2 --non-interactive --no-launch` (macOS: `./tools/build_mac.command`, where `--no-deps` is a no-op).
 
 On Windows, `upgrade` runs `tools/build_win.bat`, which sets up Visual Studio
-and rebuilds both `tools/bin/trusscli.exe` (the PATH location) and the
-`tools/trusscli.exe` link or copy. The running executable is renamed to
+and rebuilds `tools/trusscli/bin/trusscli.exe` (the PATH location). The running executable is renamed to
 `trusscli.exe.old` before building; the next start removes it. If the build
 fails, the previous executable is restored and manual rebuild instructions
 are printed.
@@ -335,7 +333,7 @@ cmake -S . -B build-manual -DTRUSSC_DIR="/path/to/TrussC/core"
 cmake --build build-manual --parallel
 ```
 
-The generated CMakeLists keeps `../../../core` as its fallback. If that path is
+The generated CMakeLists uses a relative core fallback for projects inside the TrussC repository (`../../../core` for examples, `../../core` for `tools/trusscli`). External projects keep the template fallback and use the core path from their presets. If the fallback path is
 missing, configuration stops with an error naming `TRUSSC_DIR`, `trusscli update`,
 and the host preset (`macos`, `linux`, or `windows`). Run `trusscli update` to
 regenerate the project files and presets after moving your TrussC installation.
@@ -1015,6 +1013,32 @@ This is useful for:
 - Linking system libraries installed via package managers (e.g. `brew`, `apt`)
 - Adding project-specific compile definitions
 - Any CMake configuration that only applies to this project
+
+### App precompiled headers
+
+App targets precompile `<TrussC.h>` for C++ sources by default, including addon sources compiled into the target and the hot reload guest. C sources and the generated icon translation unit do not use this PCH. If a `.cpp` that does not include `TrussC.h` collides with TrussC names, or the project bundles its own stb implementation, disable PCH for both app and guest in `local.cmake` (there is no tcApp API for this build setting):
+
+```cmake
+# local.cmake
+set(TRUSSC_APP_PCH OFF)
+```
+
+ccache does not cache PCH compiles, so with a PCH a cached clean rebuild compiles everything again. App PCH is therefore turned off automatically when the build goes through ccache or sccache, and configure prints `App PCH off: ccache is in use`. This is recognized when:
+- `CMAKE_CXX_COMPILER_LAUNCHER` is `ccache` or `sccache` with the Makefile or Ninja generators;
+- the compiler is a ccache symlink, such as `/usr/lib/ccache/g++`.
+
+A custom wrapper script, `CCACHE_*` environment variables, and the Xcode and Visual Studio generators are not recognized. Set `TRUSSC_APP_PCH` in `local.cmake` to decide yourself; it overrides the automatic choice:
+
+```cmake
+# local.cmake
+set(TRUSSC_APP_PCH ON)
+```
+
+For a source that defines a macro before `<TrussC.h>` or must not see `TrussC.h` at all, exclude just that source in `local.cmake`:
+
+```cmake
+set_source_files_properties(src/raw.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+```
 
 ### Example
 

@@ -4,8 +4,8 @@
 // tcxDepthTypes.h - Common value types for depth cameras
 // =============================================================================
 //
-// Plain data structs shared by the DepthCamera base and all implementations.
-// The centerpiece is DepthFrame: the canonical, device-independent
+// Plain data structs shared by the Camera base and all implementations.
+// The centerpiece is Frame: the canonical, device-independent
 // representation of one frame. The whole point of a depth camera is to get at
 // this frame; everything else (deprojection, meshing, recording) is built on
 // top of it by the base, so implementations only have to FILL a DepthFrame.
@@ -18,12 +18,12 @@
 
 namespace tcx::depthcamera {
 
-using namespace tc;
+using namespace trussc;
 
 // What kind of sensor produced the depth. Informational only - never branch on
 // this to decide which methods/data exist; use hasColor()/hasInfrared() on the
 // frame and capability interfaces + as<>() for that. This is for UI / logging.
-enum class DepthSensorType {
+enum class SensorType {
     Unknown,
     StructuredLight,  // e.g. Kinect v1, Orbbec Astra, Xtion
     Stereo,           // e.g. Orbbec Gemini, RealSense D4xx
@@ -35,7 +35,7 @@ enum class DepthSensorType {
 // a depth sample d (meters) at pixel (x, y):
 //   X = (x - cx) * d / fx,  Y = (y - cy) * d / fy,  Z = d
 // Distortion (Brown-Conrady) is optional; most SDKs hand back undistorted depth.
-struct DepthIntrinsics {
+struct Intrinsics {
     int   width  = 0;
     int   height = 0;
     float fx = 0.0f, fy = 0.0f;
@@ -74,10 +74,10 @@ struct StreamFreshness {
 };
 
 // =============================================================================
-// DepthFrame - the canonical, device-independent frame
+// Frame - the canonical, device-independent frame
 // =============================================================================
 //
-// Owned and triple-buffered by the DepthCamera base. An implementation fills it
+// Owned and triple-buffered by the Camera base. An implementation fills it
 // in captureInto(); everything the base offers (distance, world coordinates,
 // meshing, recording) reads from it. Color and IR live here too (registered to
 // the depth resolution) since they are common to essentially every RGBD camera;
@@ -88,7 +88,7 @@ struct StreamFreshness {
 // natively uint16 mm (depthScale = 0.001), which keeps frames compact (great
 // for recording); long-range LiDAR can use a coarser scale (e.g. 0.01 = cm,
 // reaching ~655 m) without changing the meters-based API.
-struct DepthFrame {
+struct Frame {
     int   w = 0;                        // depth resolution
     int   h = 0;
     float depthScale = 0.001f;          // meters per depth unit (mm by default)
@@ -104,13 +104,13 @@ struct DepthFrame {
     // empty the mapping is computed from the calibration. Nothing is registered
     // automatically; use registerColorToDepth() if you want a depth-aligned image.
     Pixels color;                       // optional RGBA, NATIVE color resolution
-    DepthIntrinsics colorIntrinsics;    // color camera intrinsics (color res)
+    Intrinsics colorIntrinsics;    // color camera intrinsics (color res)
     Mat4 depthToColor;                  // depth-cam space -> color-cam space (identity = same cam)
     std::vector<Vec2> colorUV;          // optional per-depth-pixel UV into color (0-1)
 
     Pixels ir;                          // optional single-channel active brightness
 
-    DepthIntrinsics intrinsics;         // depth camera intrinsics
+    Intrinsics intrinsics;         // depth camera intrinsics
     double timestamp = 0.0;             // seconds (capture time)
 
     bool hasColor()    const { return color.isAllocated(); }
@@ -119,10 +119,10 @@ struct DepthFrame {
     bool hasColorUV()  const { return !colorUV.empty(); }
 };
 
-// Options for DepthCamera::toMesh(). Everything is built in a single pass over
+// Options for Camera::toMesh(). Everything is built in a single pass over
 // the depth image, so invalid points are skipped and the optional attributes
 // stay aligned with the kept vertices. Color attributes require frame.hasColor().
-struct DepthMeshOptions {
+struct MeshOptions {
     bool texCoords = false;  // add UVs into the (depth-registered) color image
     bool colors    = false;  // bake per-vertex RGB (self-contained mesh)
     int  step      = 1;      // decimation: keep every Nth pixel per axis
@@ -130,17 +130,26 @@ struct DepthMeshOptions {
 
 } // namespace tcx::depthcamera
 
-// -----------------------------------------------------------------------------
-// Backward compatibility. The canonical namespace is now `tcx::depthcamera`.
-// These silent flat aliases keep older `tcx::` code compiling. DEPRECATED —
-// removed in v1.0.0. (No [[deprecated]] attribute: under the usual
-// `using namespace tc;` it would warn on idiomatic unqualified use too.)
-// -----------------------------------------------------------------------------
-namespace tcx { // deprecated: remove at v1.0.0
-    using depthcamera::DepthSensorType;
-    using depthcamera::DepthIntrinsics;
-    using depthcamera::Stream;
-    using depthcamera::StreamFreshness;
-    using depthcamera::DepthFrame;
-    using depthcamera::DepthMeshOptions;
+// Compatibility names are removed in v1.0.0.
+namespace tcx { using DepthSensorType [[deprecated("Use tcx::depthcamera::SensorType. Will be removed in v1.0.0")]] = tcx::depthcamera::SensorType; }
+namespace tcx { using DepthIntrinsics [[deprecated("Use tcx::depthcamera::Intrinsics. Will be removed in v1.0.0")]] = tcx::depthcamera::Intrinsics; }
+namespace tcx { using Stream [[deprecated("Use tcx::depthcamera::Stream. Will be removed in v1.0.0")]] = tcx::depthcamera::Stream; }
+namespace tcx { using StreamFreshness [[deprecated("Use tcx::depthcamera::StreamFreshness. Will be removed in v1.0.0")]] = tcx::depthcamera::StreamFreshness; }
+namespace tcx { using DepthFrame [[deprecated("Use tcx::depthcamera::Frame. Will be removed in v1.0.0")]] = tcx::depthcamera::Frame; }
+namespace tcx { using DepthMeshOptions [[deprecated("Use tcx::depthcamera::MeshOptions. Will be removed in v1.0.0")]] = tcx::depthcamera::MeshOptions; }
+
+namespace tcx::depthcamera {
+using DepthSensorType [[deprecated("Use tcx::depthcamera::SensorType. Will be removed in v1.0.0")]] = SensorType;
+}
+
+namespace tcx::depthcamera {
+using DepthIntrinsics [[deprecated("Use tcx::depthcamera::Intrinsics. Will be removed in v1.0.0")]] = Intrinsics;
+}
+
+namespace tcx::depthcamera {
+using DepthFrame [[deprecated("Use tcx::depthcamera::Frame. Will be removed in v1.0.0")]] = Frame;
+}
+
+namespace tcx::depthcamera {
+using DepthMeshOptions [[deprecated("Use tcx::depthcamera::MeshOptions. Will be removed in v1.0.0")]] = MeshOptions;
 }

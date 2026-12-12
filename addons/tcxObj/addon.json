@@ -1,4 +1,5 @@
 {
+  "screenshot": "docs/preview.png",
   "description": "Wavefront OBJ model import/export",
   "author": "tettou771",
   "license": "MIT",

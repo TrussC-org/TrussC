@@ -8,7 +8,7 @@
 
 #include "coverage.h"
 
-#include <tcLut.h>
+#include <tcxLut.h>
 #include <tcxDepthCamera.h>
 #include <tcxDepthRecord.h>
 #include <tcxImGui.h>
@@ -88,20 +88,20 @@ void coverAddons() {
     lut.clear();
 
     // tcxOsc
-    tcx::osc::OscSender sender;
+    tcx::osc::Sender sender;
     (void)sender.setup("127.0.0.1", 12345);
     sender.disconnect();
-    tcx::osc::OscReceiver receiver;
+    tcx::osc::Receiver receiver;
     (void)receiver.setup(12346);
     (void)receiver.hasNewMessage();
     receiver.close();
 
     // tcxObj
-    tcx::obj::ObjLoader loader;
+    tcx::obj::Loader loader;
     (void)loader.load(fs::path("model.obj"));
-    (void)loader.getMesh();
+    (void)loader.toMesh();
     (void)loader.getNumGroups();
-    tcx::obj::ObjExporter exporter;
+    tcx::obj::Exporter exporter;
     exporter.addMesh(af::val<Mesh>(), "mesh").setScale(1.0f).setFlipYZ(false);
 
     // tcxQuadWarp
@@ -113,20 +113,20 @@ void coverAddons() {
     warp.draw();
 
     // tcxDepthCamera / tcxDepthRecord
-    tcx::depthcamera::SyntheticDepthCamera cam;
-    tcx::depthrecord::DepthRecorder recorder;
+    tcx::depthcamera::SyntheticCamera cam;
+    tcx::depthrecord::Recorder recorder;
     (void)recorder.isRecording();
     (void)recorder.getFrameCount();
     recorder.record(cam);
     recorder.stop();
 
     // tcxImGui
-    tcx::imgui::imguiSetup();
-    tcx::imgui::imguiBegin();
+    tcx::imgui::setup();
+    tcx::imgui::begin();
     ImGui::Text("coverage");
-    tcx::imgui::imguiEnd();
-    (void)tcx::imgui::imguiWantsMouse();
-    (void)tcx::imgui::imguiWantsKeyboard();
+    tcx::imgui::end();
+    (void)tcx::imgui::wantsMouse();
+    (void)tcx::imgui::wantsKeyboard();
 }
 
 } // namespace

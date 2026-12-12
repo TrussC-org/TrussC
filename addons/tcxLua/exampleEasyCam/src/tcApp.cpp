@@ -1,7 +1,7 @@
 #include "tcApp.h"
 
 void tcApp::setup() {
-    lua = tcx_lua.getLuaState();
+    lua = tcx_lua.createState();
 
     std::string setupLuaSource = R"LUA(
         setWindowTitle("easyCamExample");
@@ -58,7 +58,7 @@ void tcApp::draw() {
 
                 -- Enable lighting
                 addLight(light)
-                setCameraPosition(cam:getPosition())
+                setCameraPos(cam:getPos())
                 setColor(1.0, 1.0, 1.0, 1.0)
 
                 -- Right: Red cone

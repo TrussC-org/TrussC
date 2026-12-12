@@ -30,6 +30,8 @@
 // Platform bits for internal process health counters
 #if defined(__APPLE__)
 #include <mach/mach.h>
+#include <pthread.h>
+#include <sys/resource.h>
 #include <unistd.h>
 #elif defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
@@ -40,8 +42,11 @@
 #endif
 #include <windows.h>
 #include <psapi.h>
+#include <tlhelp32.h>
 #elif !defined(__EMSCRIPTEN__)
+#include <dirent.h>
 #include <fstream>
+#include <sys/resource.h>
 #include <unistd.h>
 #endif
 
@@ -222,7 +227,7 @@ std::optional<IVec2> windowToolPosition(const Window& w) {
     if (headless::isActive()) return std::nullopt;
     const auto* ops = trussc::internal::WindowRequestAccess::binding(w).operations;
     if (!ops || !ops->position) return std::nullopt;
-    return w.getPosition();
+    return w.getPos();
 }
 
 IVec2 windowToolReplySize(const Window& w) {
@@ -426,6 +431,94 @@ int64_t currentPid() {
 #else
     return (int64_t)getpid();
 #endif
+}
+
+// User + system CPU time of the whole process so far, in seconds; nullopt where it
+// cannot be read. A monitor turns the change between two polls into a CPU percentage.
+std::optional<double> processCpuSeconds() {
+#if defined(_WIN32)
+    FILETIME created, exited, kernel, user;
+    if (!GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user)) return std::nullopt;
+    const auto ticks = [](const FILETIME& t) { return (uint64_t(t.dwHighDateTime) << 32) | t.dwLowDateTime; };
+    return double(ticks(kernel) + ticks(user)) / 1e7;  // 100 ns units
+#elif defined(__EMSCRIPTEN__)
+    return std::nullopt;
+#else
+    rusage usage{};
+    if (getrusage(RUSAGE_SELF, &usage) != 0) return std::nullopt;
+    const auto seconds = [](const timeval& t) { return double(t.tv_sec) + double(t.tv_usec) / 1e6; };
+    return seconds(usage.ru_utime) + seconds(usage.ru_stime);
+#endif
+}
+
+// CPU time of each live thread of this process so far, as {id, seconds}. Empty where
+// threads cannot be listed. Ids are the OS thread ids (mach thread id, Linux tid,
+// Windows thread id), stable for a thread's life.
+std::vector<std::pair<uint64_t, double>> threadCpuSeconds() {
+    std::vector<std::pair<uint64_t, double>> result;
+#if defined(__APPLE__)
+    thread_act_array_t threads = nullptr;
+    mach_msg_type_number_t count = 0;
+    if (task_threads(mach_task_self(), &threads, &count) != KERN_SUCCESS) return result;
+    for (mach_msg_type_number_t i = 0; i < count; ++i) {
+        thread_basic_info_data_t basic{};
+        mach_msg_type_number_t basicCount = THREAD_BASIC_INFO_COUNT;
+        thread_identifier_info_data_t ident{};
+        mach_msg_type_number_t identCount = THREAD_IDENTIFIER_INFO_COUNT;
+        if (thread_info(threads[i], THREAD_BASIC_INFO, reinterpret_cast<thread_info_t>(&basic), &basicCount) == KERN_SUCCESS &&
+            thread_info(threads[i], THREAD_IDENTIFIER_INFO, reinterpret_cast<thread_info_t>(&ident), &identCount) == KERN_SUCCESS) {
+            const auto seconds = [](const time_value_t& t) { return double(t.seconds) + double(t.microseconds) / 1e6; };
+            result.emplace_back(ident.thread_id, seconds(basic.user_time) + seconds(basic.system_time));
+        }
+        mach_port_deallocate(mach_task_self(), threads[i]);
+    }
+    vm_deallocate(mach_task_self(), reinterpret_cast<vm_address_t>(threads), count * sizeof(thread_act_t));
+#elif defined(_WIN32)
+    const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) return result;
+    const DWORD pid = GetCurrentProcessId();
+    THREADENTRY32 entry{};
+    entry.dwSize = sizeof(entry);
+    for (BOOL more = Thread32First(snapshot, &entry); more; more = Thread32Next(snapshot, &entry)) {
+        if (entry.th32OwnerProcessID != pid) continue;
+        const HANDLE thread = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ThreadID);
+        if (!thread) continue;
+        FILETIME created, exited, kernel, user;
+        if (GetThreadTimes(thread, &created, &exited, &kernel, &user)) {
+            const auto ticks = [](const FILETIME& t) { return (uint64_t(t.dwHighDateTime) << 32) | t.dwLowDateTime; };
+            result.emplace_back(entry.th32ThreadID, double(ticks(kernel) + ticks(user)) / 1e7);
+        }
+        CloseHandle(thread);
+    }
+    CloseHandle(snapshot);
+#elif !defined(__EMSCRIPTEN__)
+    const long ticksPerSecond = sysconf(_SC_CLK_TCK);
+    DIR* dir = opendir("/proc/self/task");
+    if (!dir || ticksPerSecond <= 0) { if (dir) closedir(dir); return result; }
+    while (const dirent* item = readdir(dir)) {
+        char* end = nullptr;
+        const unsigned long long tid = std::strtoull(item->d_name, &end, 10);
+        if (end == item->d_name || *end) continue;
+        std::ifstream stat(std::string("/proc/self/task/") + item->d_name + "/stat");
+        std::string line;
+        if (!std::getline(stat, line)) continue;
+        // Fields after the ")" that closes the name: state is field 3, utime 14, stime 15.
+        const auto close = line.rfind(')');
+        if (close == std::string::npos) continue;
+        std::istringstream fields(line.substr(close + 2));
+        std::string field;
+        unsigned long long utime = 0, stime = 0;
+        bool ok = true;
+        for (int index = 3; index <= 15 && ok; ++index) {
+            ok = static_cast<bool>(fields >> field);
+            if (ok && index == 14) utime = std::strtoull(field.c_str(), nullptr, 10);
+            if (ok && index == 15) stime = std::strtoull(field.c_str(), nullptr, 10);
+        }
+        if (ok) result.emplace_back(tid, double(utime + stime) / double(ticksPerSecond));
+    }
+    closedir(dir);
+#endif
+    return result;
 }
 
 } // namespace trussc::mcp::internal
@@ -915,8 +1008,8 @@ void registerStandardTools(Server& server) {
                 // set its windowed restore geometry with the existing APIs.
                 if ((a.contains("x") && !unsupported.contains("x")) ||
                     (a.contains("y") && !unsupported.contains("y"))) {
-                    const auto position = w.getPosition();
-                    // Same dispatch as setWindowPosition(), explicitly addressed:
+                    const auto position = w.getPos();
+                    // Same dispatch as setWindowPos(), explicitly addressed:
                     // global APIs select the App owner, not a WindowEntryScope.
                     trussc::internal::WindowRequestAccess::setPosition(w, a.value("x", position.x),
                         a.value("y", position.y), trussc::internal::WindowGeometryCall::GlobalPosition);
@@ -1563,9 +1656,10 @@ void registerStandardTools(Server& server) {
             return json(nullptr);  // ignored — deferred result is sent instead
         });
 
-    coreTool(server, "tc_get_health", "Liveness snapshot: fps, frame count, uptime seconds, window size, TrussC version, pid, rssBytes (process resident bytes), privateBytes (private memory: Windows Private Bytes, Linux/Android RssAnon, macOS/iOS footprint incl. GPU memory the app owns; omitted on Web or read failure; the value to graph for leaks), mainQueuePending, memoryBytes (sokol-tracked allocation bytes).")
+    coreTool(server, "tc_get_health", "Liveness snapshot: fps, frame count, uptime seconds, window size, TrussC version, pid, rssBytes (process resident bytes), privateBytes (private memory: Windows Private Bytes, Linux/Android RssAnon, macOS/iOS footprint incl. GPU memory the app owns; omitted on Web or read failure; the value to graph for leaks), mainQueuePending, memoryBytes (sokol-tracked allocation bytes), cpuSeconds (process user + system CPU time so far; the change between two polls over the time between them is the CPU share, 1.0 per busy core; omitted on Web or read failure). With threads=true also threadCpuSeconds: [{id, cpuSeconds}] for each live thread (OS thread ids; omitted on Web).")
         .level(ToolLevel::Public)
         .arg<int>("window", "Positive Window ID; omit only with exactly one open window", false)
+        .arg<bool>("threads", "Also list each thread's CPU time as threadCpuSeconds (default false)", false)
         .bind([resolveWindowCtx](const json& args) -> json {
             json error;
             const bool specified = args.is_object() && args.contains("window");
@@ -1597,6 +1691,17 @@ void registerStandardTools(Server& server) {
                         {"mainQueuePending", trussc::internal::getMainThreadQueuePending()},
                         {"memoryBytes", trussc::getSokolMemoryBytes()}};
             if (const auto bytes = trussc::getMemoryUsage()) health["privateBytes"] = bytes;
+            // Threads first, then the process total, so the total read afterwards already
+            // covers the CPU time the threads used while they were being listed.
+            if (args.is_object() && args.contains("threads") && args.at("threads").is_boolean() && args.at("threads").get<bool>()) {
+#ifndef __EMSCRIPTEN__
+                json threads = json::array();
+                for (const auto& [id, seconds] : internal::threadCpuSeconds())
+                    threads.push_back({{"id", id}, {"cpuSeconds", seconds}});
+                health["threadCpuSeconds"] = std::move(threads);
+#endif
+            }
+            if (const auto cpu = internal::processCpuSeconds()) health["cpuSeconds"] = *cpu;
             return health;
         });
 

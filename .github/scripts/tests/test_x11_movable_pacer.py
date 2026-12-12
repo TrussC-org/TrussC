@@ -26,7 +26,7 @@ def body(source, marker):
 
 def main():
     before = (FIXTURES / 'before.inc').read_text(encoding='utf-8')
-    source = Path(os.environ.get('TC_X11_PACING_HEADER', ROOT / 'core/include/sokol/sokol_app_tc.h')).read_text(encoding='utf-8')
+    source = Path(os.environ.get('TC_X11_PACING_HEADER', ROOT / 'core/include/tc/app/backend/tc_app.h')).read_text(encoding='utf-8')
     markers = [line for line in before.splitlines() if line.startswith('static ') and line.endswith('{')]
     # Helper ordering matches the snapshot; the role selector is new.
     current = '\n\n'.join(body(source, marker) for marker in markers)

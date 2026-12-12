@@ -11,7 +11,8 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[3]
-CLI = Path(os.environ.get("TRUSSCLI", ROOT / "tools/bin/trusscli")).resolve()
+EXE = ".exe" if sys.platform == "win32" else ""
+CLI = Path(os.environ.get("TRUSSCLI", ROOT / ("tools/trusscli/bin/trusscli" + EXE))).resolve()
 NATIVE = {"linux": "linux", "darwin": "macos", "win32": "windows"}[sys.platform]
 BUILD_DIRS = ("build", "build-linux", "build-macos", "build-windows",
               "build-web", "build-android", "xcode-ios")

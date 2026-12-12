@@ -125,8 +125,10 @@ float getDisplayScaleFactor();
 
 // Current window's decorated frame top-left, OS screen coordinates relative
 // to the primary screen's top-left. Negative coordinates are allowed.
-TC_PLATFORMS("macos,windows,linux") IVec2 getWindowPosition();
-TC_PLATFORMS("macos,windows,linux") void setWindowPosition(int x, int y);
+TC_PLATFORMS("macos,windows,linux") IVec2 getWindowPos();
+TC_PLATFORMS("macos,windows,linux") [[deprecated("Use getWindowPos() instead. Will be removed in v1.0.0")]] inline IVec2 getWindowPosition() { return getWindowPos(); }
+TC_PLATFORMS("macos,windows,linux") void setWindowPos(int x, int y);
+TC_PLATFORMS("macos,windows,linux") [[deprecated("Use setWindowPos() instead. Will be removed in v1.0.0")]] inline void setWindowPosition(int x, int y) { setWindowPos(x, y); }
 namespace internal {
 // Screen/page layout owns size on these platforms. Public size calls must
 // reach the no-op endpoint before validation so each call emits one Notice.

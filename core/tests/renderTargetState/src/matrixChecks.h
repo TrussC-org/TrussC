@@ -143,7 +143,7 @@ void runMatrixChecks() {
     Fbo first, second;
     first.allocate(160, 96); second.allocate(160, 96);
     setupScreenFovWithSize(0, 96, 64);
-    setCameraPosition(1, 2, 3);
+    setCameraPos(1, 2, 3);
     pushMatrix(); translate(8, 9);
     pushScissor(2, 3, 80, 50);
     screen.viewport = {1, 2, 90, 60, true};
@@ -160,7 +160,7 @@ void runMatrixChecks() {
         check("fresh activation has identity model, empty scopes and full viewport",
               sameMatrix(getMatrix(), Mat4::identity()) && target.matrixStack.empty() &&
               target.cameraStack.empty() && target.scissorStack.empty() && !target.currentScissor.active &&
-              target.viewport.w == 160 && target.viewport.h == 96 && getCameraPosition().x == 0);
+              target.viewport.w == 160 && target.viewport.h == 96 && getCameraPos().x == 0);
         check("drawing getters and target camera extent", tc::getViewportWidth() == 160 && tc::getViewportHeight() == 96 &&
               tc::getViewportSize().x == 160 && target.camera.currentViewW == 160 && target.camera.currentViewH == 96 &&
               sameMatrix(getViewMatrix(), target.camera.currentViewMatrix) && sameMatrix(getProjectionMatrix(), target.camera.currentProjectionMatrix));
@@ -213,7 +213,7 @@ void runMatrixChecks() {
         check("return restores screen pointer, model, stacks, viewport and pipeline",
               screen.camera.currentCameraContext == pointer && sameMatrix(getMatrix(), model) && screen.matrixStack.size() == screenDepth + 1 &&
               screen.scissorStack.size() == 1 && screen.viewport.x == 1 && screen.viewport.w == 90 && screen.selectedPipeline == selection &&
-              getCameraPosition().x == 1);
+              getCameraPos().x == 1);
         auto pixels = readTarget(*fbo);
         expectPixel(pixels, 43, 33, Color(1, 0, 0), "clear/restart reapplies V*M");
         expectPixel(pixels, 3, 3, Color(0, 0, 0), "Fbo does not inherit screen transform or clip");
@@ -318,12 +318,12 @@ void runMatrixChecks() {
     for (int i = 0; i < 2; ++i) {
         Fbo& fbo = i ? second : first;
         fbo.begin(0, 0, 0); setupScreenOrtho();
-        setCameraPosition(i ? Vec3(300, 48, 10) : Vec3(80, 48, 100));
-        const auto eye = getCameraPosition();
+        setCameraPos(i ? Vec3(300, 48, 10) : Vec3(80, 48, 100));
+        const auto eye = getCameraPos();
         const auto vp = (getProjectionMatrix() * getViewMatrix()).transposed();
         mesh.draw();
         const auto snapshot = internal::currentTarget().deferredPbrDraws.back().cmd;
-        setCameraPosition(7, 8, 9); light.setIntensity(3);
+        setCameraPos(7, 8, 9); light.setIntensity(3);
         check("PBR uniforms retain submitted target eye, model, view and world light",
               snapshot.fsp.cameraPos[0] == eye.x && snapshot.fsp.cameraPos[2] == eye.z &&
               snapshot.vsp.model[0] == 1 && snapshot.vsp.model[12] == 0 &&

@@ -56,12 +56,9 @@ void tcApp::draw() {
 
     // --- 4. Back to default (no depth) for the 2D overlay ---
     disableDepthTest();
-    setColor(0, 0, 0, 0.65f);
-    drawRect(20, 20, 360, 60);
-    setColor(1, 1, 1);
-    drawBitmapString("enableDepthTest / disableDepthTest", 32, 40);
-    drawBitmapString(string("depthTest is ") + (isDepthTestEnabled() ? "ON" : "OFF")
-                     + " here  (overlay draws on top)", 32, 58);
+    drawBitmapStringHighlight("enableDepthTest / disableDepthTest", 20, 30);
+    drawBitmapStringHighlight(string("depthTest is ") + (isDepthTestEnabled() ? "ON" : "OFF")
+                              + " here  (overlay draws on top)", 20, 48);
 
     // =========================================================
     // Challenge:

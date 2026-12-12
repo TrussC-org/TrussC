@@ -19,4 +19,4 @@ The executable is `bin/colorToolExample.exe` on Windows and `bin/colorToolExampl
 ./bin/colorToolExample 00ff80
 ```
 
-The no-arguments GUI pattern comes from [tools/src/main.cpp](../../../tools/src/main.cpp), in `trusscli`'s `main()`. The GUI shows a color swatch and command usage.
+The no-arguments GUI pattern comes from [tools/trusscli/src/main.cpp](../../../tools/trusscli/src/main.cpp), in `trusscli`'s `main()`. The GUI shows a color swatch and command usage.

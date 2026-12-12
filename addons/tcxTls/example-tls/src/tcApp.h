@@ -2,7 +2,7 @@
 
 #include <TrussC.h>
 #include <mutex>
-#include "tcTlsClient.h"
+#include "tcxTls.h"
 using namespace tc;
 
 class tcApp : public App {
@@ -14,7 +14,7 @@ public:
     void cleanup() override;
 
 private:
-    TlsClient client;
+    tcx::tls::Client client;
 
     // Event listeners
     EventListener connectListener;

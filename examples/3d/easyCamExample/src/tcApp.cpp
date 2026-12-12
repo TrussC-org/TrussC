@@ -48,7 +48,7 @@ void tcApp::draw() {
 
     // Enable lighting
     addLight(light);
-    setCameraPosition(cam.getPosition());
+    setCameraPos(cam.getPos());
     setColor(1.0f, 1.0f, 1.0f);
 
     // Right: Red cone

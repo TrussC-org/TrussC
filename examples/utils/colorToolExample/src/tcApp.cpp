@@ -6,7 +6,7 @@
 // main.cpp only forwards argc/argv; argument handling stays here because TrussC
 // has no app argument accessor. Color::fromHex does the conversion without a
 // window or runtime. The no-arguments GUI pattern also appears in
-// tools/src/main.cpp, in trusscli's main(). See README.md for build commands.
+// tools/trusscli/src/main.cpp, in trusscli's main(). See README.md for build commands.
 // =============================================================================
 
 #include "tcApp.h"

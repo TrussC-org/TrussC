@@ -1,13 +1,19 @@
 # tcxHap
 
+Public C++ names live in `tcx::hap`. Compatibility names are deprecated and will be removed in v1.0.0.
+
+```cpp
+void tcApp::setup() { tcx::hap::Player player; }
+```
+
 HAP video playback addon. Add `tcxHap` to your project's `addons.make`.
 
 ## Read Hap frames as pixels
 
-`HapPlayer::getPixels()` is always empty: frames stay BC/DXT-compressed on the
+`tcx::hap::Player::getPixels()` is always empty: frames stay BC/DXT-compressed on the
 GPU, and the call performs no CPU decode. For pixels, allocate an Fbo at the
 loaded video's size, draw into it, and call `readPixels()`. With `hap`, `fbo`,
-and `pixels` declared as `HapPlayer`, `Fbo`, and `Pixels` members of `tcApp`:
+and `pixels` declared as `tcx::hap::Player`, `Fbo`, and `Pixels` members of `tcApp`:
 
 ```cpp
 void tcApp::setup() {
@@ -52,7 +58,7 @@ and hot reload on Linux/macOS are unaffected by this declaration.
 ## GPU requirements
 
 HAP movies store BC-compressed textures, such as BC1 for Hap and BC3 for
-Hap Alpha / Hap Q. `HapPlayer` requires GPU sampling support for the movie's
+Hap Alpha / Hap Q. `tcx::hap::Player` requires GPU sampling support for the movie's
 BC format. Without it, loading fails with
 `Compressed texture format not supported on this GPU`.
 

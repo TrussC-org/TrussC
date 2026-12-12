@@ -54,7 +54,7 @@
 // Run the core tests under AddressSanitizer after changing stb_truetype or
 // core/include/impl/stb_impl.cpp; CI does not build with ASan. For this test,
 // from the repository root:
-//   tools/bin/trusscli update -p core/tests/fontSfntCheck --tc-root "$PWD" --ide cmake
+//   tools/trusscli/bin/trusscli update -p core/tests/fontSfntCheck --tc-root "$PWD" --ide cmake
 //   cd core/tests/fontSfntCheck
 //   cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Release \
 //     -DCMAKE_CXX_FLAGS="-fsanitize=address -fno-omit-frame-pointer -g" \

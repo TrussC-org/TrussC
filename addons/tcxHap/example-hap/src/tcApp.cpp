@@ -1,3 +1,7 @@
+// =============================================================================
+// example-hap - Drop a HAP video into the window to play it with playback status and controls.
+// =============================================================================
+
 #include "tcApp.h"
 
 void tcApp::setup() {
@@ -100,11 +104,11 @@ void tcApp::keyPressed(int key) {
         // Number keys 1-9 for seeking to 10%-90%
         case '1': case '2': case '3': case '4': case '5':
         case '6': case '7': case '8': case '9':
-            player_.setPosition((key - '0') * 0.1f);
+            player_.setPos((key - '0') * 0.1f);
             logNotice("tcApp") << "Seek to " << ((key - '0') * 10) << "%";
             break;
         case '0':
-            player_.setPosition(0);
+            player_.setPos(0);
             logNotice("tcApp") << "Seek to 0%";
             break;
         case '[':

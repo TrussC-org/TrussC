@@ -302,7 +302,7 @@ class WarningTests(unittest.TestCase):
         batch = (ROOT / 'tools/build_win.bat').read_bytes()
         self.assertEqual(batch.count(b'\n'), batch.count(b'\r\n'))
         self.assertIn(b'if not defined TC_NO_LAUNCH (\r\n', batch)
-        self.assertIn(b'    start "" "%SCRIPT_DIR%\\trusscli.exe"\r\n)', batch)
+        self.assertIn(b'    start "" "%SOURCE_DIR%\\bin\\trusscli.exe"\r\n)', batch)
         self.assertIn(b') else (\r\n    REM The unattended PATH prompt may have reached EOF after a successful build.\r\n    exit /b 0\r\n)', batch)
         attributes = subprocess.check_output(['git', 'check-attr', 'eol', '--', 'tools/build_win.bat'])
         self.assertIn(b'eol: crlf', attributes)
@@ -810,8 +810,8 @@ void registerSystemLogForkGuard() { pthread_atfork(nullptr, nullptr, systemLogFo
             wrong.chmod(0o755)
             own_shell = directory / 'Git Bash' / 'bash'
             own_shell.parent.mkdir()
-            shutil.copyfile(shutil.which('bash'), own_shell)
-            own_shell.chmod(0o755)
+            # macOS rejects copied system executables during signature checks.
+            own_shell.symlink_to(shutil.which('bash'))
             env = dict(os.environ, PATH=str(directory) + os.pathsep + os.environ['PATH'])
             for option in ('--capture', '--capture-builds'):
                 log = directory / 'build.log'

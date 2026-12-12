@@ -28,20 +28,20 @@ sg_pipeline appliedPipeline = {};
 void applyPipeline(sg_pipeline pipeline) {
     appliedPipeline = pipeline;
     sg_apply_pipeline(pipeline);
-    tc::internal::applyDrawStencilRef(tc::internal::currentTarget().stencilDescKey);
+    trussc::internal::applyDrawStencilRef(trussc::internal::currentTarget().stencilDescKey);
 }
 void applyViewport(int x, int y, int w, int h, bool originTopLeft) {
-    sg_apply_viewport(x, y, w, h, originTopLeft && tc::internal::currentTarget().rectangleOriginTopLeft());
+    sg_apply_viewport(x, y, w, h, originTopLeft && trussc::internal::currentTarget().rectangleOriginTopLeft());
 }
 void applyScissor(int x, int y, int w, int h, bool originTopLeft) {
-    sg_apply_scissor_rect(x, y, w, h, originTopLeft && tc::internal::currentTarget().rectangleOriginTopLeft());
+    sg_apply_scissor_rect(x, y, w, h, originTopLeft && trussc::internal::currentTarget().rectangleOriginTopLeft());
 }
 void applyBindings(const sg_bindings* bindings);
 void releasePipeline(sg_pipeline) {} // target cache owns the pipelines
 void releaseProgram(sg_shader shader) {
     recipes.erase(shader.id);
-    tc::internal::retirePipelineProgram(shader);
-    tc::internal::deferGpuDestroy(shader);
+    trussc::internal::retirePipelineProgram(shader);
+    trussc::internal::deferGpuDestroy(shader);
 }
 }
 }
@@ -88,8 +88,8 @@ void applyBindings(const sg_bindings* bindings) {
     sg_apply_bindings(bindings);
 }
 struct TargetFrame {
-    tc::internal::RenderTarget* target = nullptr;
-    tc::internal::WindowContext* window = nullptr;
+    trussc::internal::RenderTarget* target = nullptr;
+    trussc::internal::WindowContext* window = nullptr;
     uint64_t activation = 0;
     uint64_t gpuFrame = 0;
     uint64_t reservedFrame = UINT64_MAX;
@@ -113,19 +113,19 @@ bool beginTargetFrame(simgui_tc_context context, const simgui_frame_desc_t& desc
         slot = std::make_unique<TargetFrame>();
         if (!sg_add_commit_listener({TargetFrame::committed, slot.get()})) {
             slot.reset();
-            tc::logError("ImGui") << "could not register GPU-frame reservation";
+            trussc::logError("ImGui") << "could not register GPU-frame reservation";
             return false;
         }
     }
     auto& frame = *slot;
     if (frame.reservedFrame == frame.gpuFrame) {
-        tc::logError("ImGui") << "one render per context per Sokol frame; use a separate ImGui context for another target";
+        trussc::logError("ImGui") << "one render per context per Sokol frame; use a separate ImGui context for another target";
         return false;
     }
     frame.reservedFrame = frame.gpuFrame; // reserve before NewFrame, including deferred window UI
     frame.submitted = false;
-    frame.target = &tc::internal::currentTarget();
-    frame.window = &tc::internal::currentWindowContext();
+    frame.target = &trussc::internal::currentTarget();
+    frame.window = &trussc::internal::currentWindowContext();
     frame.activation = frame.target->activation;
     simgui_tc_set_context(context);
     // An Fbo frame has no native input surface, even when a window manager
@@ -133,7 +133,7 @@ bool beginTargetFrame(simgui_tc_context context, const simgui_frame_desc_t& desc
     const bool savedCursorControl = _simgui.desc.disable_set_mouse_cursor;
     _simgui.desc.disable_set_mouse_cursor = savedCursorControl || frame.target->isFbo ||
         !frame.window->pointerValid || frame.window->mouseX < 0 || frame.window->mouseY < 0 ||
-        frame.window->mouseX >= tc::getWindowWidth() || frame.window->mouseY >= tc::getWindowHeight();
+        frame.window->mouseX >= trussc::getWindowWidth() || frame.window->mouseY >= trussc::getWindowHeight();
     suppressNativeKeyboard = frame.target->isFbo;
     simgui_new_frame(&desc);
     suppressNativeKeyboard = false;
@@ -145,21 +145,21 @@ bool validateTargetFrame(simgui_tc_context context) {
     if (found == frames.end() || !found->second ||
         found->second->reservedFrame != found->second->gpuFrame || found->second->submitted) return false;
     auto& frame = *found->second;
-    auto& target = tc::internal::currentTarget();
-    if (frame.window == &tc::internal::currentWindowContext() &&
+    auto& target = trussc::internal::currentTarget();
+    if (frame.window == &trussc::internal::currentWindowContext() &&
         frame.target == &target && frame.activation == target.activation) return true;
     frame.submitted = true;
     simgui_tc_set_context(context);
     ImGui::EndFrame();
-    tc::logError("ImGui") << "UI must end on the target activation where it began";
+    trussc::logError("ImGui") << "UI must end on the target activation where it began";
     return false;
 }
 void renderTargetFrame(simgui_tc_context context) {
     if (!validateTargetFrame(context)) return;
     frames.at(context.ptr)->submitted = true; // dispatch at most once
     simgui_tc_set_context(context);
-    auto& target = tc::internal::currentTarget();
-    tc::internal::ensureCurrentPass();
+    auto& target = trussc::internal::currentTarget();
+    trussc::internal::ensureCurrentPass();
     target.flushLayers();
     auto select = [&](sg_shader shader) {
         auto desc = recipes.at(shader.id);
@@ -170,7 +170,7 @@ void renderTargetFrame(simgui_tc_context context) {
             desc.colors[0].blend.src_factor_alpha = SG_BLENDFACTOR_ONE;
             desc.colors[0].blend.dst_factor_alpha = SG_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
         }
-        return target.pipeline(tc::internal::PipelineKey::raw(tc::internal::PipelineRole::ImGui, desc));
+        return target.pipeline(trussc::internal::PipelineKey::raw(trussc::internal::PipelineRole::ImGui, desc));
     };
     const auto filtered = select(_simgui.def_shd);
     const auto unfilterable = select(_simgui.shd_unfilterable);
@@ -180,9 +180,9 @@ void renderTargetFrame(simgui_tc_context context) {
         // Q3: consume preceding draws, upload outside the pass, then continue
         // this same target with LOAD before drawing the UI at its original point.
         // Each context owns its buffers and is reserved once per GPU frame.
-        tc::internal::parkWindowPass();
+        trussc::internal::parkWindowPass();
         simgui_flush();
-        tc::internal::ensureCurrentPass();
+        trussc::internal::ensureCurrentPass();
         simgui_draw();
     } else ImGui::EndFrame();
     // Backend applies a full-target viewport/scissor. Restore target state for

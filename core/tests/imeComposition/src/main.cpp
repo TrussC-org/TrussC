@@ -1,5 +1,5 @@
 #include <TrussC.h>
-#include "sokol/util/sokol_ime.h"
+#include "tc/app/backend/tc_app_ime.h"
 #include "../../common/tcCoreTest.h"
 #include "../../common/tcWindowTest.h"
 #include "../../common/tcInjectedWindowTest.h"

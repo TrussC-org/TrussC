@@ -134,7 +134,7 @@ or needs an addon. Such a test is built and run alone, as before. Today:
 ### Running tests locally
 
 ```sh
-tools/bin/trusscli update -p core/tests/allCoreTests --tc-root "$PWD" --ide cmake
+tools/trusscli/bin/trusscli update -p core/tests/allCoreTests --tc-root "$PWD" --ide cmake
 cd core/tests/allCoreTests
 cmake -S . -B build-linux -DCMAKE_BUILD_TYPE=Release && cmake --build build-linux -j
 ./bin/allCoreTests --list                 # registered tests, one per line
@@ -409,11 +409,11 @@ checks wait for confirmed entry, and size-restoration checks wait for exit.
   first relative write into the data folder outside a bundle logs one Notice.
 - `dataPathLoads/` — the loaders share the same path rule (#273):
   `Pixels::load` / `loadHDR`, `Sound::load` / `loadStream` and tcxLut's
-  `Lut3D::load` resolve a relative path against `getDataPath()` with no
+  `tcx::lut::Lut3D::load` resolve a relative path against `getDataPath()` with no
   working-directory fallback (the test moves the CWD elsewhere; a file only
   there is not found), `Pixels::save("a.png")` then `Pixels::load("a.png")`
   round-trips, and a UTF-8 WAV name loads. `getDataPath()` called from two
-  threads at once, before anything else, agrees with the main thread. `Lut3D`
+  threads at once, before anything else, agrees with the main thread. `tcx::lut::Lut3D`
   is checked up to its `.cube` parse; `Font::load` needs a GPU and is not run.
   The data-root base is normalized without changing filename components
   (including `symlink/..`), and absolute inputs pass through unchanged (#365 P2).
@@ -997,7 +997,7 @@ checks wait for confirmed entry, and size-restoration checks wait for exit.
   For this test, from the repository root:
 
   ```sh
-  tools/bin/trusscli update -p core/tests/fontSfntCheck --tc-root "$PWD" --ide cmake
+  tools/trusscli/bin/trusscli update -p core/tests/fontSfntCheck --tc-root "$PWD" --ide cmake
   cd core/tests/fontSfntCheck
   cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_CXX_FLAGS="-fsanitize=address -fno-omit-frame-pointer -g" \
@@ -1077,7 +1077,7 @@ checks wait for confirmed entry, and size-restoration checks wait for exit.
 - `trusscliPresets/` — trusscli's project files (#350): `update`, `addon add`
   and `addon remove` keep the project's IDE, web / android / ios targets and
   web backend. Its `local.cmake` compiles trusscli's own sources
-  (`tools/src`, without trusscli's `main.cpp` and GUI) into the test. The IDE
+  (`tools/trusscli/src`, without trusscli's `main.cpp` and GUI) into the test. The IDE
   written by `ProjectGenerator` as `"vendor": {"trussc": {"ide": ...}}` reads
   back for every IDE, and so do the targets and the web backend; the presets
   fill the settings and explicit flags win (`--ide`, `--no-web` /
@@ -1108,7 +1108,7 @@ checks wait for confirmed entry, and size-restoration checks wait for exit.
   presets, and the refresh replaces only the `windows` preset's pins (the
   no-VS fallback entry pins nothing).
   Not covered: the argument parsing and output of the commands in
-  `tools/src/main.cpp` (including the ones that call the build / clean
+  `tools/trusscli/src/main.cpp` (including the ones that call the build / clean
   helpers), the IDE files, the native CMake configure, and Visual Studio
   detection on a real toolchain change (manual Windows check).
 - `windowSetApp/` — constructor-only App ownership, nested constructor attribution,
@@ -1210,7 +1210,7 @@ Process and close coverage:
 - `windowTick/event-converter-test` classifies quit/device loss as process events;
   they have no Window raw-event fan-out. Native input keeps raw-before-typed order.
 - `trusscliDist/` — the packaging logic of `trusscli pack` (#1272), compiled in
-  from `tools/src/Dist.cpp`: `pack.json` keys, warnings for unknown and
+  from `tools/trusscli/src/Dist.cpp`: `pack.json` keys, warnings for unknown and
   later-phase keys, version and file-name rules, `exclude` globs, the PE /
   ELF / Mach-O header reader (on this test's own executable), license
   collection with its gaps reported, and a package written from a fake

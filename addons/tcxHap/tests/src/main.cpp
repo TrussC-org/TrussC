@@ -5,7 +5,7 @@
 //
 // Four HAP movies with the same -6 dB 440 Hz sine in different PCM formats
 // (bin/data, made with ffmpeg, see README.md) are parsed with MovParser and
-// decoded with loadPcmTrack(), the path HapPlayer uses:
+// decoded with loadPcmTrack(), the path tcx::hap::Player uses:
 // - 'sowt' (16-bit little-endian) is the reference;
 // - 'twos' (16-bit big-endian) matches it exactly;
 // - 'fl32' with 'enda' = 0 (big-endian) and 'fl32' with 'enda' = 1
@@ -783,7 +783,7 @@ static void pcmTableTests(const fs::path& data) {
     }
 
     // v2 'lpcm' formats SoundBuffer does not decode: reported as not
-    // supported, and loadPcmTrack() returns false (HapPlayer then loads
+    // supported, and loadPcmTrack() returns false (tcx::hap::Player then loads
     // without audio)
     const V2Case unsupported[] = {
         {"lpcm v2 24-bit", 24, LPCM_FLAG_SIGNED_INTEGER | kPacked, false, false},
@@ -947,7 +947,7 @@ static void clockTests() {
             t = s.time;
             if (s.resynced) resyncs++;
             if (s.wrapped) {
-                // HapPlayer moves the audio to the wrapped time
+                // tcx::hap::Player moves the audio to the wrapped time
                 wraps++;
                 audioExact = t;
             } else {
@@ -1219,7 +1219,7 @@ public:
     }
 private:
     void checkBadFirstFrame(const fs::path& path) {
-        HapPlayer player;
+        tcx::hap::Player player;
         int warnings = 0;
         auto logger = getLogger().onLog.listen([&](LogEventArgs& log) {
             if (log.level == LogLevel::Warning && log.message.find("[HapDecoder]") == 0) ++warnings;
@@ -1234,12 +1234,12 @@ private:
         player.setFrame(1); // Second sample (frame 2).
         check("second sample after bad first table decodes", player.isFrameNew() && player.getCurrentFrame() == 1 &&
               player.getInvalidFrameCount() == 1 && warnings == 1 && !player.hasError());
-        HapPlayer moved(std::move(player));
+        tcx::hap::Player moved(std::move(player));
         check("player move construction carries invalid count", moved.getInvalidFrameCount() == 1 &&
               moved.getInvalidFrameCount() == 1 && moved.getCurrentFrame() == 1);
         moved.setFrame(0);
         check("player move construction carries warning state", moved.getInvalidFrameCount() == 2 && warnings == 1);
-        HapPlayer destination;
+        tcx::hap::Player destination;
         const bool destinationLoaded = bool(destination.load(path));
         check("move assignment destination loads", destinationLoaded);
         if (!destinationLoaded) return;
@@ -1261,7 +1261,7 @@ private:
         if (!reloaded) return;
         destination.setFrame(0);
         check("player reload preserves warning state", destination.getInvalidFrameCount() == 4 && warnings == 2);
-        HapPlayer fresh;
+        tcx::hap::Player fresh;
         const bool freshLoaded = bool(fresh.load(path));
         check("fresh move source loads", freshLoaded);
         if (!freshLoaded) return;
@@ -1272,7 +1272,7 @@ private:
     }
 
     void checkBadFrame(const fs::path& path) {
-        HapPlayer player;
+        tcx::hap::Player player;
         if (!player.load(path)) { check("bad-frame fixture loads", false); return; }
         player.play();
         player.setFrame(1);
@@ -1310,7 +1310,7 @@ private:
         check("HAP bad-frame burst produces only one warning", warnings == 1);
         player.setFrame(2);
         check("HAP repeated invalid frames keep one warning", warnings == 1);
-        HapPlayer other;
+        tcx::hap::Player other;
         check("second HAP player loads", bool(other.load(path)));
         other.setFrame(2);
         check("HAP warning gate is per decoder", warnings == 2);
@@ -1318,11 +1318,11 @@ private:
     }
 
     void checkFailure(const fs::path& path, int expectedCode) {
-        HapPlayer player;
+        tcx::hap::Player player;
         if (!player.load(path)) { check("error fixture loads", false); return; }
         player.setFrame(0);
         const auto texture = player.getTexture().getImage();
-        const auto position = player.getPosition();
+        const auto position = player.getPos();
         check("HAP first frame ready", player.isReady());
         int events = 0;
         int errorLogs = 0;
@@ -1340,7 +1340,7 @@ private:
         player.update();
         check("HAP failure reported and logged once", events == 1 && errorLogs == 1 && player.hasError());
         check("HAP error retains frame and position", player.isLoaded() && player.isReady() &&
-              player.getTexture().getImage().id == texture.id && player.getPosition() == position);
+              player.getTexture().getImage().id == texture.id && player.getPos() == position);
         player.close();
         check("HAP close clears error", !player.hasError());
     }
@@ -1393,7 +1393,7 @@ public:
         check("wide BC1 fixture fits MOV dimensions", width <= 65535);
         check("wide BC1 fixture written", writeBytes(wide, buildShaderFailureMovie(width, 4, true)));
         {
-            HapPlayer oversized;
+            tcx::hap::Player oversized;
             int events = 0;
             auto listener = oversized.onError.listen([&](VideoErrorEventArgs&) { ++events; });
             check("wide BC1 fixture loads for CPU decoding", bool(oversized.load(wide)));
@@ -1409,7 +1409,7 @@ public:
         fs::remove(wide);
         const auto path = fs::temp_directory_path() / "tcxHap_shader_failure.mov";
         check("HAP-Q shader failure fixture written", writeBytes(path, buildShaderFailureMovie()));
-        HapPlayer player, other;
+        tcx::hap::Player player, other;
         if (!player.load(path) || !other.load(path)) {
             check("HAP-Q shader failure fixture loads", false);
             fs::remove(path);
@@ -1441,7 +1441,7 @@ public:
             reserved.push_back(shader);
         }
 
-        const auto drawMany = [&](const HapPlayer& p) {
+        const auto drawMany = [&](const tcx::hap::Player& p) {
             fbo.begin();
             clear(0, 0, 0, 1);
             for (int i = 0; i < 64; ++i) p.draw(0, 0, 4, 4);
@@ -1470,7 +1470,7 @@ public:
         for (auto shader : reserved) sg_dealloc_shader(shader);
         drawMany(player);
         check("HAP-Q: available resources alone do not trigger a retry", attempts == 3 && errors == 3);
-        HapPlayer moved(std::move(player));
+        tcx::hap::Player moved(std::move(player));
         drawMany(moved);
         other = std::move(moved);
         drawMany(other);
@@ -1479,7 +1479,7 @@ public:
         other.setFrame(0);
         drawMany(other);
         check("HAP-Q: next load retries successfully once", attempts == 4 && errors == 3 && warnings == 0);
-        HapPlayer loaded(std::move(other));
+        tcx::hap::Player loaded(std::move(other));
         drawMany(loaded);
         check("HAP-Q: moves preserve a successfully loaded shader", attempts == 4 && errors == 3);
         int pixelsWarnings = 0;
@@ -1503,14 +1503,14 @@ public:
 int runRecordedFormatsTests();
 
 int main(int argc, char** argv) {
-    static_assert(std::is_same_v<decltype(std::declval<tcx::hap::HapPlayer&>().getPixels()), const tc::Pixels&>);
-    static_assert(std::is_same_v<decltype(std::declval<const tcx::hap::HapPlayer&>().getPixels()), const tc::Pixels&>);
+    static_assert(std::is_same_v<decltype(std::declval<tcx::hap::Player&>().getPixels()), const tc::Pixels&>);
+    static_assert(std::is_same_v<decltype(std::declval<const tcx::hap::Player&>().getPixels()), const tc::Pixels&>);
     {
         int warnings = 0;
         auto logger = getLogger().onLog.listen([&](LogEventArgs& log) {
             if (log.level == LogLevel::Warning && log.message.find("[HapPlayer]") == 0) ++warnings;
         });
-        tcx::hap::HapPlayer player;
+        tcx::hap::Player player;
         check("Hap pixels empty before load", !player.getPixels().isAllocated());
         player.close();
         check("Hap pixels empty after close", !player.getPixels().isAllocated());

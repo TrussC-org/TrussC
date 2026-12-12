@@ -888,7 +888,7 @@ struct StreamInstance {
         return MA_SUCCESS;
     }
 
-    // Sound::setPosition() clamps to the float getDuration(), which on a
+    // Sound::setCurrentTime() clamps to the float getDuration(), which on a
     // file of ~17 minutes or more can land a few frames past the last one;
     // dr_mp3 fails a seek past the end. Clamp to the last frame when the
     // length is known. The worker and the re-init migration.
@@ -1916,7 +1916,7 @@ void AudioEngine::mixStreamVoice(PlayingSound& sound, SoundStream& src,
     // stays 0 and the position freezes alongside the audio.
     //
     // When looping, wrap positionF by the file's total engine-rate frame
-    // count so getPosition() cycles like the eager path does.
+    // count so getCurrentTime() cycles like the eager path does.
     if (posAdvance > 0.0) {
         sound.positionF += posAdvance;
         if (sound.loop.load() && stream->totalFramesInFile > 0) {
@@ -1934,7 +1934,7 @@ void AudioEngine::mixStreamVoice(PlayingSound& sound, SoundStream& src,
 }
 
 // ---------------------------------------------------------------------------
-// Seek / position of a voice (Sound::setPosition() / getPosition())
+// Seek / position of a voice (Sound::setCurrentTime() / getCurrentTime())
 // ---------------------------------------------------------------------------
 namespace internal {
 
@@ -1991,7 +1991,7 @@ void seekVoice(PlayingSound& voice, double frame) {
         return;
     }
     logWarning("SoundStream") << refusedPath
-                              << ": setPosition() is ignored, the stream's length is unknown";
+                              << ": setCurrentTime() is ignored, the stream's length is unknown";
 }
 
 double voicePosition(const PlayingSound& voice) {
@@ -2523,7 +2523,7 @@ void AudioEngine::migrateVoicesToNewRate(int oldRate, int newRate) {
         if (!slot->playing && !slot->paused) {
             // An ended voice is not rebuilt (nothing plays it again). It
             // keeps positionF, a pending seek's target and positionRateHz_
-            // at the old rate, so Sound::getPosition() reads the same time,
+            // at the old rate, so Sound::getCurrentTime() reads the same time,
             // like an ended voice whose slot another play() took, which this
             // loop never sees.
             continue;
@@ -2570,7 +2570,7 @@ void AudioEngine::migrateVoicesToNewRate(int oldRate, int newRate) {
                 slot->playing = false;
                 // The voice ends here and keeps its position at the old rate
                 // (positionRateHz_ stays). The request dies with the stream,
-                // so a pending target becomes the position getPosition()
+                // so a pending target becomes the position getCurrentTime()
                 // reports, as it did before the re-init.
                 slot->positionF = pos;
                 // Drop the stale stream so its old decoder is destroyed.
@@ -2584,7 +2584,7 @@ void AudioEngine::migrateVoicesToNewRate(int oldRate, int newRate) {
                 // clamped to the last frame like the worker's seeks (a target
                 // past the end fails in dr_mp3). A failed seek leaves the
                 // decoder at an unknown frame: halt the stream as the worker
-                // does (one error log; a later setPosition() retries).
+                // does (one error log; a later setCurrentTime() retries).
                 startFrame = newStream->clampSeekTarget(tSec * (double)newRate);
                 const ma_result sr = newStream->seekDecoder((uint64_t)startFrame);
                 if (sr != MA_SUCCESS) {

@@ -1,9 +1,15 @@
 # tcxGltf
 
-`tcx::gltf::GltfModel` loads glTF 2.0 (`.gltf` / `.glb`) geometry, materials and textures using cgltf v1.15.
+Public C++ names live in `tcx::gltf`. Compatibility names are deprecated and will be removed in v1.0.0.
 
 ```cpp
-tcx::gltf::GltfModel model;
+void tcApp::setup() { tcx::gltf::Model model; }
+```
+
+`tcx::gltf::Model` loads glTF 2.0 (`.gltf` / `.glb`) geometry, materials and textures using cgltf v1.15.
+
+```cpp
+tcx::gltf::Model model;
 auto result = model.load("model.gltf");
 if (result) {
     model.draw(); // in a graphics context

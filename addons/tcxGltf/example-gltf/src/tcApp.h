@@ -17,7 +17,7 @@ private:
 
     EasyCam cam;
     Environment env;
-    GltfModel model;
+    tcx::gltf::Model model;
     Light keyLight;
     Light fillLight;
     string modelName;

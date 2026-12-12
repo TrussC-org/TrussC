@@ -16,7 +16,7 @@
 #define SOKOL_IMPL
 #include "sokol_log.h"
 #define SOKOL_APP_TC_IMPL
-#include "sokol_app_tc.h"
+#include "tc/app/backend/tc_app.h"
 #include "../tcNativeWindowEvent.h"
 #include "sokol_gfx.h"
 #include "sokol_glue.h"

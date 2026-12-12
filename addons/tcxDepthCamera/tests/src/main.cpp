@@ -61,7 +61,7 @@ struct TestState {
     }
 };
 
-class CountingCamera : public DepthCamera {
+class CountingCamera : public tcx::depthcamera::Camera {
 public:
     explicit CountingCamera(TestState& state) : state_(state), witness_{state} {}
 
@@ -79,7 +79,7 @@ protected:
             state.open = false;
             ++state.closes;
         }
-        StreamFreshness captureInto(DepthFrame& dst) override {
+        StreamFreshness captureInto(tcx::depthcamera::Frame& dst) override {
             ++state.active;
             if (!state.open) state.capturedWhileClosed = true;
             ++call;
@@ -129,7 +129,7 @@ void ownThreadTeardown() {
         bool wroteAfterCallback = false;
         std::function<void()> action;
     };
-    class CallbackCamera : public DepthCamera {
+    class CallbackCamera : public tcx::depthcamera::Camera {
     public:
         explicit CallbackCamera(std::shared_ptr<Probe> probe) : probe_(std::move(probe)) {}
     protected:
@@ -141,7 +141,7 @@ void ownThreadTeardown() {
                 probe->released = true;
                 probe->changed.notify_all();
             }
-            StreamFreshness captureInto(DepthFrame& dst) override {
+            StreamFreshness captureInto(tcx::depthcamera::Frame& dst) override {
                 {
                     std::unique_lock lock(probe->mutex);
                     probe->changed.wait(lock, [&] { return probe->start; });
@@ -251,17 +251,17 @@ bool waitForFrame(Camera& camera) {
 }
 
 // Gate actual playback to verify EOF and looping without racing the producer.
-class GatedPlayback : public PlaybackDepthCamera {
+class GatedPlayback : public tcx::depthrecord::PlaybackCamera {
 public:
     GatedPlayback(const std::string& path, TestState& state)
-        : PlaybackDepthCamera(path), state_(state) {}
+        : tcx::depthrecord::PlaybackCamera(path), state_(state) {}
     ~GatedPlayback() override { state_.drain(); }
 protected:
     struct GatedDevice : PlaybackDevice {
         TestState& state;
         bool threaded;
         GatedDevice(TestState& value, bool useThread) : state(value), threaded(useThread) {}
-        StreamFreshness captureInto(DepthFrame& dst) override {
+        StreamFreshness captureInto(tcx::depthcamera::Frame& dst) override {
             if (threaded) {
                 std::unique_lock lock(state.mutex);
                 ++state.entered;
@@ -289,7 +289,7 @@ void playback() {
         TestState state;
         CountingCamera source(state);
         source.setup();
-        DepthRecorder recorder;
+        tcx::depthrecord::Recorder recorder;
         check("create playback fixture", recorder.start(path.string(), REC_DEPTH));
         for (int i = 0; i < 5; ++i) {
             source.update();
@@ -334,7 +334,7 @@ void playback() {
     bool teardown = true;
     for (int i = 0; i < 20; ++i) {
         // Exercise the shipped destructor itself, with no subclass or close().
-        auto camera = std::make_unique<PlaybackDepthCamera>(path.string());
+        auto camera = std::make_unique<tcx::depthrecord::PlaybackCamera>(path.string());
         camera->setThreaded(true);
         camera->setLoop(true);
         teardown &= camera->setup() && waitForFrame(*camera);
@@ -342,7 +342,7 @@ void playback() {
     }
     check("threaded PlaybackDepthCamera teardown without close", teardown);
     {
-        SyntheticDepthCamera camera(8, 8);
+        tcx::depthcamera::SyntheticCamera camera(8, 8);
         camera.enableDepth();
         camera.setThreaded(true);
         check("threaded SyntheticDepthCamera teardown without close", camera.setup() && waitForFrame(camera));
@@ -351,9 +351,9 @@ void playback() {
 
 // A backend that reports a loss: the test calls lose() where a real backend
 // calls reportLost() from its SDK callback or from captureInto().
-class LossCamera : public SyntheticDepthCamera {
+class LossCamera : public tcx::depthcamera::SyntheticCamera {
 public:
-    LossCamera() : SyntheticDepthCamera(4, 4) { enableDepth(); }
+    LossCamera() : tcx::depthcamera::SyntheticCamera(4, 4) { enableDepth(); }
     ~LossCamera() override { close(); }  // the worker calls lose(): join it while this still exists
     void lose(const std::string& reason) { reportLost(reason); }
     // Report the loss from inside captureInto(), on the capture thread
@@ -368,7 +368,7 @@ protected:
         LossCamera& owner;
         LossDevice(LossCamera& o, bool threaded)
             : SyntheticDevice(4, 4, true, false, threaded), owner(o) {}
-        StreamFreshness captureInto(DepthFrame& dst) override {
+        StreamFreshness captureInto(tcx::depthcamera::Frame& dst) override {
             ++owner.captures;
             if (owner.loseOnCapture_.exchange(false)) owner.reportLost(owner.reasonOnCapture_);
             return SyntheticDevice::captureInto(dst);
@@ -393,7 +393,7 @@ struct LossRecorder {
     bool connectedInside = true;
     bool onMain = false;
     EventListener sub;
-    void attach(DepthCamera& cam, Deliver deliver = Deliver::Inline) {
+    void attach(tcx::depthcamera::Camera& cam, Deliver deliver = Deliver::Inline) {
         sub = cam.onDisconnect.listen([this, &cam](DeviceDisconnectEventArgs& e) {
             ++count;
             reason = e.reason;
@@ -461,7 +461,7 @@ void deviceLifecycle() {
         // The destructor of an open camera
         LossRecorder rec;
         // A camera class with no destructor of its own, so only the base can fire
-        auto cam = std::make_unique<SyntheticDepthCamera>(4, 4);
+        auto cam = std::make_unique<tcx::depthcamera::SyntheticCamera>(4, 4);
         rec.attach(*cam);
         cam->enableDepth();
         cam->setThreaded(true);

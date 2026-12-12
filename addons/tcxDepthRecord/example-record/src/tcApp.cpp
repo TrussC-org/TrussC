@@ -1,3 +1,7 @@
+// =============================================================================
+// example-record - Watch a recorded SyntheticDepthCamera point cloud replay through PlaybackDepthCamera.
+// =============================================================================
+
 #include "tcApp.h"
 
 #include <filesystem>
@@ -9,13 +13,13 @@ void tcApp::setup() {
     recPath = (std::filesystem::temp_directory_path() /
                "tcxDepthRecord_example.tcdc").string();
 
-    // 1) Record the SyntheticDepthCamera (no hardware) to a .tcdc file.
+    // 1) Record the tcx::depthcamera::SyntheticCamera (no hardware) to a .tcdc file.
     {
-        SyntheticDepthCamera cam(640, 480);
+        tcx::depthcamera::SyntheticCamera cam(640, 480);
         cam.enableDepth();
         cam.enableColor();
         cam.setup();   // inline (not threaded) -> deterministic capture
-        DepthRecorder rec;
+        tcx::depthrecord::Recorder rec;
         rec.start(recPath);
         for (int i = 0; i < 90; ++i) {
             cam.update();
@@ -28,8 +32,8 @@ void tcApp::setup() {
                              << " frames to " << recPath;
     }
 
-    // 2) Play it back through the SAME DepthCamera interface.
-    playback = make_shared<PlaybackDepthCamera>(recPath);
+    // 2) Play it back through the SAME tcx::depthcamera::Camera interface.
+    playback = make_shared<tcx::depthrecord::PlaybackCamera>(recPath);
     playback->enableDepth();
     playback->enableColor();
     playback->setup();

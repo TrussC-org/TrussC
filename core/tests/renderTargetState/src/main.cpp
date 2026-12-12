@@ -176,6 +176,7 @@ bool sameMatrix(const Mat4&, const Mat4&);
 #include "depthSetterChecks.h"
 #include "easyCamDepthChecks.h"
 #include "blendDepthChecks.h"
+#include "screenDepthChecks.h"
 #include "cameraChecks.h"
 #include "resizeChecks.h"
 }

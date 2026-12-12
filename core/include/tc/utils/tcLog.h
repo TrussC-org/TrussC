@@ -440,7 +440,7 @@ inline void closeLogFile() {
 
 // ---------------------------------------------------------------------------
 // Deprecated tc-prefixed aliases (legacy, pre-namespace naming).
-// Removed in v1.0.0 — the tc:: namespace makes the prefix redundant.
+// Removed in v1.0.0 — the trussc:: namespace makes the prefix redundant.
 // ---------------------------------------------------------------------------
 [[deprecated("Use getLogger() instead. Will be removed in v1.0.0")]]
 inline Logger& tcGetLogger() { return getLogger(); }

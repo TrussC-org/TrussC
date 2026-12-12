@@ -33,7 +33,7 @@ bool contains(const Ports& ports, const std::string& name) {
 }
 
 bool listed(bool input, const std::string& name) {
-    const auto ports = input ? MidiIn::listDevices() : MidiOut::listDevices();
+    const auto ports = input ? tcx::midi::MidiIn::listDevices() : tcx::midi::MidiOut::listDevices();
     for (const auto& port : ports) {
         std::printf("%s %d %s\n", input ? "INPUT" : "OUTPUT",
                     port.getPortNumber(), port.getName().c_str());
@@ -43,11 +43,11 @@ bool listed(bool input, const std::string& name) {
     });
 }
 
-bool receiveNote(MidiIn& input) {
+bool receiveNote(tcx::midi::MidiIn& input) {
     // Bound (test hang): a missing note fails after 5 s, even while other messages keep arriving; elapsed time is not asserted.
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     do {
-        MidiMessage message;
+        tcx::midi::Message message;
         while (input.getNextMessage(message)) {
             if (message.bytes == std::vector<unsigned char>{0x90, 60, 100}) return true;
             if (std::chrono::steady_clock::now() >= deadline) return false;
@@ -60,8 +60,8 @@ bool receiveNote(MidiIn& input) {
 bool loopback(const std::string& name) {
     if (!check(listed(true, name), "external loopback input listed") ||
         !check(listed(false, name), "external loopback output listed")) return false;
-    MidiIn input;
-    MidiOut output;
+    tcx::midi::MidiIn input;
+    tcx::midi::MidiOut output;
     input.hasNewMessage(); // Enable polling before sending.
     if (!check(input.openPort(name), "external input opened by name") ||
         !check(output.openPort(name), "external output opened by name")) return false;
@@ -74,8 +74,8 @@ bool virtualPorts() {
     const std::string sourceName = "tc982-src-" + suffix;
     const std::string sinkName = "tc982-dst-" + suffix;
     // Each object creates a separate backend client, like another application.
-    MidiOut source;
-    MidiIn sink;
+    tcx::midi::MidiOut source;
+    tcx::midi::MidiIn sink;
     sink.hasNewMessage();
     if (!check(source.openVirtualPort(sourceName), "second client creates virtual source") ||
         !check(sink.openVirtualPort(sinkName), "second client creates virtual destination")) return false;
@@ -89,8 +89,8 @@ bool virtualPorts() {
     if (!check(listed(true, sourceName), "virtual source listed") ||
         !check(listed(false, sinkName), "virtual destination listed")) return false;
 
-    MidiIn input;
-    MidiOut output;
+    tcx::midi::MidiIn input;
+    tcx::midi::MidiOut output;
     input.hasNewMessage();
     if (!check(input.openPort(sourceName), "virtual source opened by name") ||
         !check(output.openPort(sinkName), "virtual destination opened by name")) return false;
@@ -132,15 +132,15 @@ bool lifecycle() {
     const std::string sinkName = "tc415-dst-" + suffix;
     const std::string otherName = "tc415-other-" + suffix;
 
-    MidiOut peerSource;   // another client's virtual source, which our input opens
-    MidiIn peerSink;      // another client's virtual destination, which our output opens
-    MidiOut other;        // a third port: removing it must not matter
+    tcx::midi::MidiOut peerSource;   // another client's virtual source, which our input opens
+    tcx::midi::MidiIn peerSink;      // another client's virtual destination, which our output opens
+    tcx::midi::MidiOut other;        // a third port: removing it must not matter
     peerSink.hasNewMessage();
     if (!check(peerSource.openVirtualPort(sourceName) && peerSink.openVirtualPort(sinkName) &&
                other.openVirtualPort(otherName), "lifecycle: peers created")) return false;
 
-    MidiIn input;
-    MidiOut output;
+    tcx::midi::MidiIn input;
+    tcx::midi::MidiOut output;
     input.hasNewMessage();
     int inputLost = 0, outputLost = 0;
     bool inputClosedWhenFired = false;

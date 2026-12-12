@@ -759,7 +759,7 @@ static void bakeTransform(Mesh& mesh, const Mat4& m) {
 // GltfModel implementation
 // ---------------------------------------------------------------------------
 
-LoadResult GltfModel::load(const fs::path& path) {
+LoadResult Model::load(const fs::path& path) {
     nodes_.clear();
     textures_.clear();
     loaded_ = false;
@@ -944,7 +944,7 @@ LoadResult GltfModel::load(const fs::path& path) {
     }
 }
 
-void GltfModel::draw() const {
+void Model::draw() const {
     for (const auto& node : nodes_) {
         Material mat = node.material;
         setMaterial(mat);

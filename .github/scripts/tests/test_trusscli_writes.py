@@ -12,9 +12,10 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[3]
+EXE = ".exe" if sys.platform == "win32" else ""
 sys.path.insert(0, str(ROOT / ".github/scripts"))
 from check_build_warnings import run_build
-CLI = Path(os.environ.get("TRUSSCLI", ROOT / "tools/bin/trusscli")).resolve()
+CLI = Path(os.environ.get("TRUSSCLI", ROOT / ("tools/trusscli/bin/trusscli" + EXE))).resolve()
 
 
 class WriteTests(unittest.TestCase):

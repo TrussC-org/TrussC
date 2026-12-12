@@ -14,7 +14,7 @@
 #include <sstream>
 #include <android/native_activity.h>
 #include <jni.h>
-#include "sokol_app_tc.h"
+#include "tc/app/backend/tc_app.h"
 
 // GLES3 for screen capture
 #include <GLES3/gl3.h>
@@ -309,12 +309,12 @@ void setOrientation(Orientation mask) {
 }
 
 IVec2 internal::singleWindowPosition() {
-    logWarning("Platform") << "getWindowPosition() is not supported on Android";
+    logWarning("Platform") << "getWindowPos() is not supported on Android";
     return IVec2(-1, -1);
 }
 
 void internal::setSingleWindowPosition(int x, int y) {
-    logWarning("Platform") << "setWindowPosition() is not supported on Android";
+    logWarning("Platform") << "setWindowPos() is not supported on Android";
     (void)x; (void)y;
 }
 
