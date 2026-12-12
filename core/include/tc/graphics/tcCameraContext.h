@@ -101,6 +101,9 @@ inline void registerCameraContext(const Mat4& view, const Mat4& projection,
 struct PickRaySource {
     float screenX = 0.0f;
     float screenY = 0.0f;
+    // Layer/viewport descendants are picked through the composed image's
+    // enclosing camera, rather than their offscreen or viewport camera stamp.
+    bool compositedSubtree = false;
     bool hasFixedRay = false;
     Ray fixedRay;
 

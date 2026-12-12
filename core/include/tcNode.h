@@ -1391,6 +1391,27 @@ private:
         return fireKeyRelease(e);
     }
 
+    friend class RectNode;
+    friend class ViewportNode;
+
+    // Coordinate frame inherited by children after a render subtree boundary.
+    virtual Mat4 getChildGlobalMatrix() const { return getGlobalMatrix(); }
+    virtual bool resetsChildModelMatrix() const { return false; }
+
+    // Viewports discard the model transform within the current render pass,
+    // while a containing layer still transforms its composed image.
+    Mat4 viewportChildGlobalMatrix() const {
+        Mat4 model = getLocalMatrix();
+        auto ancestor = parent_.lock();
+        while (ancestor && !ancestor->resetsChildModelMatrix()) {
+            model = ancestor->getLocalMatrix() * model;
+            ancestor = ancestor->parent_.lock();
+        }
+        const auto origin = model * Vec3(0, 0, 0);
+        const auto base = ancestor ? ancestor->getChildGlobalMatrix() : Mat4::identity();
+        return base * Mat4::translate(origin.x, origin.y, 0);
+    }
+
 protected:
     // Resolve this node's effective camera context and the global ray to test
     // it with. A node stamped with its own context gets a ray unprojected
@@ -1401,7 +1422,7 @@ protected:
     std::pair<const CameraContext*, Ray> resolvePickRay(
             internal::PickRaySource& pick, const CameraContext* inheritedCtx,
             const Ray& globalRay) const {
-        const CameraContext* ctx = cameraContext_ ? cameraContext_.get() : inheritedCtx;
+        const CameraContext* ctx = !pick.compositedSubtree && cameraContext_ ? cameraContext_.get() : inheritedCtx;
         if (ctx == inheritedCtx) return {ctx, globalRay};
         return {ctx, pick.rayFor(ctx)};
     }
@@ -1425,7 +1446,7 @@ protected:
         // subtree can be hit.
         Mat4 localInverse;
         if (!getLocalMatrix().tryInvert(localInverse)) return HitResult{};
-        Mat4 globalInverse = localInverse * parentInverseMatrix;
+        Mat4 globalInverse = pick.compositedSubtree ? getGlobalMatrixInverse() : localInverse * parentInverseMatrix;
 
         // Convert global ray to local ray
         Ray localRay = ray.transformed(globalInverse);
@@ -1777,7 +1798,7 @@ private:
 
     void updateGlobalMatrix() const {
         if (auto p = parent_.lock()) {
-            globalMatrix_ = p->getGlobalMatrix() * getLocalMatrix();
+            globalMatrix_ = p->getChildGlobalMatrix() * getLocalMatrix();
         } else {
             globalMatrix_ = getLocalMatrix();
         }

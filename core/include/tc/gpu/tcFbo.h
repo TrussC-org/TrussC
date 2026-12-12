@@ -513,6 +513,7 @@ public:
     sg_sampler getSampler() const { return curColorTex_().getSampler(); }
 
 private:
+    friend class internal::RenderPassScope;
     friend struct internal::FboStencilAccess;
     friend class internal::FontAtlasManager;
     internal::DebugName debugName_{internal::DebugObjectKind::Fbo, this};
