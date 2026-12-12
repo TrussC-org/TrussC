@@ -26,11 +26,11 @@ public:
     void keyPressed(int key) override;
 
 private:
-    void startMidi();   // open ports once midiReady() (deferred for the web)
+    void startMidi();   // open ports once tcx::midi::midiReady() (deferred for the web)
     void reconnect();   // reopen a port that was lost, every 2 seconds
 
-    MidiIn  midiIn_;
-    MidiOut midiOut_;
+    tcx::midi::MidiIn  midiIn_;
+    tcx::midi::MidiOut midiOut_;
     bool    started_ = false;
     bool    hadIn_ = false;    // an input port has been opened once
     bool    hadOut_ = false;

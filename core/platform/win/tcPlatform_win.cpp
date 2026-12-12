@@ -20,7 +20,7 @@
 #include <d3d11.h>
 
 // sokol_app のウィンドウ取得
-#include "sokol_app_tc.h"
+#include "tc/app/backend/tc_app.h"
 
 // stb_image_write（スクリーンショット保存用）
 #include "stb/stb_image_write.h"
@@ -174,7 +174,7 @@ IVec2 internal::windowPositionNative(const void* handle) {
     if (hwnd && GetWindowRect(hwnd, &rect)) {
         return IVec2(rect.left, rect.top);
     }
-    logWarning("Platform") << "getWindowPosition() could not read the native window position";
+    logWarning("Platform") << "getWindowPos() could not read the native window position";
     return IVec2(-1, -1);
 }
 

@@ -347,11 +347,11 @@ int main() {
 ''', encoding="utf-8")
             driver = Path(temporary) / "driver"
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-Wall", "-Wextra", "-Werror",
-                            "-I", str(ROOT / "core/include"), "-I", str(ROOT / "tools/src"), str(source),
-                            str(ROOT / "tools/src/RunProfile.cpp"),
-                            str(ROOT / "tools/src/AddressSymbolizer.cpp"),
-                            str(ROOT / "tools/src/ProcessCapture.cpp"),
-                            *[str(ROOT / ("tools/src/" + name + ".cpp")) for name in
+                            "-I", str(ROOT / "core/include"), "-I", str(ROOT / "tools/trusscli/src"), str(source),
+                            str(ROOT / "tools/trusscli/src/RunProfile.cpp"),
+                            str(ROOT / "tools/trusscli/src/AddressSymbolizer.cpp"),
+                            str(ROOT / "tools/trusscli/src/ProcessCapture.cpp"),
+                            *[str(ROOT / ("tools/trusscli/src/" + name + ".cpp")) for name in
                               ("ClassGraph", "IncludeGraph", "IncludeGraphMonitor", "GraphLayout")], "-o", str(driver)], check=True)
             subprocess.run([str(driver)], check=True)
 
@@ -455,6 +455,6 @@ int main(int argc, char** argv) {
             driver = Path(temporary) / "driver"
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-pthread",
                             "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "core/include"),
-                            "-I", str(ROOT / "tools/src"), str(source),
-                            str(ROOT / "tools/src/AddressSymbolizer.cpp"), "-o", str(driver)], check=True)
+                            "-I", str(ROOT / "tools/trusscli/src"), str(source),
+                            str(ROOT / "tools/trusscli/src/AddressSymbolizer.cpp"), "-o", str(driver)], check=True)
             subprocess.run([str(driver), temporary], check=True)

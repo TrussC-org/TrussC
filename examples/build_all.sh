@@ -42,11 +42,11 @@ PLATFORM=$(detect_platform)
 find_pg() {
     local PG_BIN=""
     if [ "$PLATFORM" == "macos" ]; then
-        PG_BIN="$ROOT_DIR/tools/bin/TrussC Hub.app/Contents/MacOS/TrussC Hub"
+        PG_BIN="$ROOT_DIR/tools/trusscli/bin/TrussC Hub.app/Contents/MacOS/TrussC Hub"
     elif [ "$PLATFORM" == "windows" ]; then
-        PG_BIN="$ROOT_DIR/tools/bin/trusscli.exe"
+        PG_BIN="$ROOT_DIR/tools/trusscli/bin/trusscli.exe"
     else
-        PG_BIN="$ROOT_DIR/tools/bin/trusscli"
+        PG_BIN="$ROOT_DIR/tools/trusscli/bin/trusscli"
     fi
 
     if [ ! -f "$PG_BIN" ]; then

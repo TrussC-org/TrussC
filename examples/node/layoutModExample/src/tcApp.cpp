@@ -1,156 +1,78 @@
 // =============================================================================
-// layoutModExample - LayoutMod Demo Implementation
+// layoutModExample - Let LayoutMod place the children.
+//
+// A node with a LayoutMod lines its children up in a column or a row, with a
+// gap between them and padding around them. No child is given a position.
+// After adding or removing children, call updateLayout().
+// A row inside a column makes a grid.
 // =============================================================================
 
 #include "tcApp.h"
 
-void tcApp::setup() {
-    // -------------------------------------------------------------------------
-    // VStack container (Vertical layout)
-    // -------------------------------------------------------------------------
-    vContainer_ = make_shared<LayoutContainer>(200, 350);
-    vContainer_->setPos(50, 80);
-    vContainer_->title = "VStack (Vertical)";
-    vContainer_->layout = vContainer_->addMod<LayoutMod>(LayoutDirection::Vertical, 10.0f);
-    vContainer_->layout->setPadding(15);
-    addChild(vContainer_);
+static const Color kCoral(0.95f, 0.42f, 0.40f), kGreen(0.45f, 0.85f, 0.60f);
+static const Color kBlue(0.35f, 0.60f, 0.95f), kYellow(0.98f, 0.80f, 0.38f);
+static const Color kViolet(0.66f, 0.52f, 0.95f);
 
-    // Add initial items
-    for (int i = 0; i < 3; i++) {
-        addBoxToVStack();
-    }
-
-    // -------------------------------------------------------------------------
-    // HStack container (Horizontal layout)
-    // -------------------------------------------------------------------------
-    hContainer_ = make_shared<LayoutContainer>(450, 80);
-    hContainer_->setPos(280, 80);
-    hContainer_->title = "HStack (Horizontal)";
-    hContainer_->layout = hContainer_->addMod<LayoutMod>(LayoutDirection::Horizontal, 10.0f);
-    hContainer_->layout->setPadding(10);
-    addChild(hContainer_);
-
-    // Add initial items
-    for (int i = 0; i < 4; i++) {
-        addBoxToHStack();
-    }
-
-    // -------------------------------------------------------------------------
-    // Grid-like container (nested VStack + HStack)
-    // -------------------------------------------------------------------------
-    gridContainer_ = make_shared<LayoutContainer>(450, 220);
-    gridContainer_->setPos(280, 210);
-    gridContainer_->title = "Nested Layout (VStack of HStacks)";
-    gridContainer_->layout = gridContainer_->addMod<LayoutMod>(LayoutDirection::Vertical, 10.0f);
-    gridContainer_->layout->setPadding(15);
-    addChild(gridContainer_);
-
-    // Create rows
-    Color rowColors[] = {
-        Color(0.4f, 0.25f, 0.25f),
-        Color(0.25f, 0.4f, 0.25f),
-        Color(0.25f, 0.25f, 0.4f)
-    };
-
-    for (int row = 0; row < 3; row++) {
-        auto rowContainer = make_shared<LayoutContainer>(420, 50);
-        rowContainer->bgColor = Color(0.12f, 0.12f, 0.15f);
-        rowContainer->addMod<LayoutMod>(LayoutDirection::Horizontal, 8.0f)->setPadding(5);
-
-        for (int col = 0; col < 5; col++) {
-            auto box = make_shared<ColorBox>(75, 40, rowColors[row]);
-            box->label = format("R{}C{}", row + 1, col + 1);
-            rowContainer->addChild(box);
-        }
-
-        // Update layout after adding children
-        if (auto* layout = rowContainer->getMod<LayoutMod>()) {
-            layout->updateLayout();
-        }
-
-        gridContainer_->addChild(rowContainer);
-    }
-
-    // Update grid container layout
-    gridContainer_->layout->updateLayout();
-
-    logNotice("tcApp") << "=== layoutModExample ===";
-    logNotice("tcApp") << "LayoutMod demo - automatic layout of child nodes";
-    logNotice("tcApp") << "";
-    logNotice("tcApp") << "Keys:";
-    logNotice("tcApp") << "  V - Add box to VStack";
-    logNotice("tcApp") << "  H - Add box to HStack";
-    logNotice("tcApp") << "  D - Remove last from VStack";
-    logNotice("tcApp") << "  F - Remove last from HStack";
+// A panel whose children are laid out in `direction`, 10 apart, 15 from the edges
+shared_ptr<Panel> tcApp::addPanel(float x, float y, float w, float h, LayoutDirection direction) {
+    auto panel = make_shared<Panel>();
+    panel->setRect(x, y, w, h);
+    panel->addMod<LayoutMod>(direction, 10.0f)->setPadding(15);
+    addChild(panel);
+    return panel;
 }
 
-void tcApp::update() {
-    // Child nodes updated automatically
+void tcApp::setup() {
+    // A column
+    vertical = addPanel(60, 110, 220, 430, LayoutDirection::Vertical);
+    for (int i = 0; i < 4; i++) keyPressed('V');
+
+    // A row
+    horizontal = addPanel(340, 110, 560, 90, LayoutDirection::Horizontal);
+    for (int i = 0; i < 4; i++) keyPressed('H');
+
+    // A column of rows
+    nested = addPanel(340, 260, 560, 280, LayoutDirection::Vertical);
+    const Color rowColors[3] = { kGreen, kYellow, kViolet };
+    for (int r = 0; r < 3; r++) {
+        auto row = make_shared<Panel>();
+        row->setSize(530, 76);
+        row->addMod<LayoutMod>(LayoutDirection::Horizontal, 8.0f)->setPadding(5);
+        for (int c = 0; c < 5; c++) {
+            row->addChild(make_shared<Box>(97, 66, rowColors[r], toString(r + 1) + "-" + toString(c + 1)));
+        }
+        row->getMod<LayoutMod>()->updateLayout();
+        nested->addChild(row);
+    }
+    nested->getMod<LayoutMod>()->updateLayout();
 }
 
 void tcApp::draw() {
-    clear(0.08f, 0.08f, 0.1f);
+    clear(0.07f, 0.08f, 0.10f);
 
-    // Instructions
-    setColor(0.6f, 0.6f, 0.65f);
-    drawBitmapString("Press V/H to add boxes, D/F to remove", 50, 30);
-    drawBitmapString(format("VStack items: {}  HStack items: {}",
-        vContainer_->getChildCount(), hContainer_->getChildCount()), 50, 50);
-
-    // Info for nested layout
-    setColor(0.5f, 0.5f, 0.55f);
-    drawBitmapString("Nested layout: VStack containing HStack rows", 280, 450);
-
-    // Frame rate
-    setColor(0.4f, 0.4f, 0.45f);
-    drawBitmapString(format("FPS: {:.1f}", getFrameRate()), getWidth() - 100, 30);
+    setColor(0.9f);
+    drawBitmapString("Vertical", 60, 88);
+    drawBitmapString("Horizontal", 340, 88);
+    drawBitmapString("Nested: a column of rows", 340, 238);
+    setColor(0.55f);
+    drawBitmapString("V / H: add a box     D / F: remove the last one", 60, 50);
 }
 
 void tcApp::keyPressed(int key) {
-    switch (key) {
-        case 'V':
-            addBoxToVStack();
-            break;
-        case 'H':
-            addBoxToHStack();
-            break;
-        case 'D':
-            removeLastFromVStack();
-            break;
-        case 'F':
-            removeLastFromHStack();
-            break;
+    if (key == 'V') {
+        vertical->addChild(make_shared<Box>(190, 44, kBlue, "Box " + toString(++boxCount)));
+        vertical->getMod<LayoutMod>()->updateLayout();
     }
-}
-
-void tcApp::addBoxToVStack() {
-    boxCounter_++;
-    auto box = make_shared<ColorBox>(170, 40, Color(0.3f, 0.35f, 0.45f));
-    box->label = format("Box {}", boxCounter_);
-    vContainer_->addChild(box);
-    vContainer_->layout->updateLayout();
-}
-
-void tcApp::addBoxToHStack() {
-    boxCounter_++;
-    auto box = make_shared<ColorBox>(80, 60, Color(0.45f, 0.35f, 0.3f));
-    box->label = format("B{}", boxCounter_);
-    hContainer_->addChild(box);
-    hContainer_->layout->updateLayout();
-}
-
-void tcApp::removeLastFromVStack() {
-    const auto& children = vContainer_->getChildren();
-    if (!children.empty()) {
-        vContainer_->removeChild(children.back());
-        vContainer_->layout->updateLayout();
+    if (key == 'H') {
+        horizontal->addChild(make_shared<Box>(80, 60, kCoral, "Box " + toString(++boxCount)));
+        horizontal->getMod<LayoutMod>()->updateLayout();
     }
+    if (key == 'D') removeLastBox(vertical);
+    if (key == 'F') removeLastBox(horizontal);
 }
 
-void tcApp::removeLastFromHStack() {
-    const auto& children = hContainer_->getChildren();
-    if (!children.empty()) {
-        hContainer_->removeChild(children.back());
-        hContainer_->layout->updateLayout();
-    }
+void tcApp::removeLastBox(shared_ptr<Panel> panel) {
+    if (panel->getChildren().empty()) return;
+    panel->removeChild(panel->getChildren().back());
+    panel->getMod<LayoutMod>()->updateLayout();
 }

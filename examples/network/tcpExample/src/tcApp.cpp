@@ -1,5 +1,5 @@
 // =============================================================================
-// tcApp.cpp - TCP Socket Sample (Server & Client)
+// tcpExample - Send messages between a TCP server and client and view connection events and replies.
 // =============================================================================
 
 #include "tcApp.h"

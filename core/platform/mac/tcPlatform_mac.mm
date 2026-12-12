@@ -22,7 +22,7 @@
 #import <CoreLocation/CoreLocation.h>
 
 // sokol_app の swapchain 取得関数
-#include "sokol_app_tc.h"
+#include "tc/app/backend/tc_app.h"
 
 namespace trussc {
 
@@ -94,7 +94,7 @@ bool getKeepScreenOn() { return keepScreenOn_; }
 IVec2 internal::windowPositionNative(const void* handle) {
     NSWindow* window = (__bridge NSWindow*)handle;
     if (!window) {
-        logWarning("Platform") << "getWindowPosition() requires an NSWindow";
+        logWarning("Platform") << "getWindowPos() requires an NSWindow";
         return IVec2(-1, -1);
     }
     NSScreen* primary = [[NSScreen screens] firstObject];

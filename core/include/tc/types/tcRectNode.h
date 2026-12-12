@@ -347,12 +347,22 @@ public:
 protected:
     bool onMousePress(const MouseEventArgs& e) override {
         isPressed_ = true;
+        redraw();
         return RectNode::onMousePress(e);  // Also fire parent's event
     }
 
     bool onMouseRelease(const MouseEventArgs& e) override {
         isPressed_ = false;
+        redraw();
         return RectNode::onMouseRelease(e);
+    }
+
+    void onMouseEnter() override {
+        redraw();
+    }
+
+    void onMouseLeave() override {
+        redraw();
     }
 
 private:

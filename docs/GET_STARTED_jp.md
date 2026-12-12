@@ -130,6 +130,8 @@ TrussC Hub は、プロジェクトの作成・ビルド・実行を行うアプ
 
 **Linux:** `./tools/build_linux.sh` を実行（依存パッケージは自動でインストールされます）
 
+Build output lives in `tools/trusscli/bin/`: `TrussC Hub.app` and the `trusscli` symlink on macOS, `trusscli.exe` on Windows, and `trusscli` on Linux.
+
 同じプログラムがターミナル用の `trusscli` コマンドにもなります。引数なしの `trusscli` は Hub を開きます。
 
 ---
@@ -242,6 +244,9 @@ public:
 
     // ファイルドロップ
     void filesDropped(const vector<fs::path>& files) override;
+
+private:
+    float x = 0;
 };
 ```
 
@@ -253,30 +258,36 @@ public:
 #include "tcApp.h"
 
 void tcApp::setup() {
-    // 初期化
+    x = getWidth() / 2;
 }
 
 void tcApp::update() {
-    // 毎フレーム呼ばれる
+    x += 2;
+    if (x > getWidth()) {
+        x = 0;
+    }
 }
 
 void tcApp::draw() {
-    clear(0.12);  // 背景色（0.0〜1.0 のグレースケール）
-
+    clear(0.12);
     setColor(colors::white);
-    drawCircle(getWidth()/2, getHeight()/2, 100);
+    drawCircle(x, getHeight() / 2, 50);
 }
 
 void tcApp::keyPressed(int key) {
-    if (key == 'f') toggleFullscreen();
+    if (key == 'f') {
+        toggleFullscreen();
+    }
 }
 
 void tcApp::mousePressed(Vec2 pos, int button) {
-    // マウスクリックの処理（pos.x, pos.y で座標を取得）
+    x = pos.x;
 }
 
 // ... 必要に応じて他のオーバーライドを実装
 ```
+
+`setup()` で円を中央に置き、`update()` で毎フレーム 2 ピクセルずつ右へ動かして、右端を越えたら左端に戻します。`draw()` はその位置に円を描きます。クリックすると円がクリックした位置に移り、F キーでフルスクリーンを切り替えます。
 
 ---
 

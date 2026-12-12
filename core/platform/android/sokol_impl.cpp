@@ -1,10 +1,10 @@
 // =============================================================================
 // sokol backend implementation (Android)
-// sokol_app_tc.h owns the sapp_* implementation on Android; sokol_app.h is
+// tc_app.h owns the sapp_* implementation on Android; sokol_app.h is
 // included declarations-only (no SOKOL_APP_IMPL).
 // =============================================================================
 // NOTE: SOKOL_NO_ENTRY is NOT defined on Android.
-// sokol_app_tc.h exports ANativeActivity_onCreate() as the entry point,
+// tc_app.h exports ANativeActivity_onCreate() as the entry point,
 // which calls sokol_main() (defined below) to get the sapp_desc.
 // sapp_run() is NOT supported on Android.
 // =============================================================================
@@ -23,7 +23,7 @@
 #include "sokol_log.h"
 
 #define SOKOL_APP_TC_IMPL
-#include "sokol_app_tc.h"
+#include "tc/app/backend/tc_app.h"
 #include "../tcNativeWindowEvent.h"
 
 #include "sokol_gfx.h"
@@ -40,7 +40,7 @@
 // ---------------------------------------------------------------------------
 // Android entry point bridge
 // ---------------------------------------------------------------------------
-// sokol_app_tc.h's exported ANativeActivity_onCreate calls sokol_main() to
+// tc_app.h's exported ANativeActivity_onCreate calls sokol_main() to
 // get the sapp_desc (declared by sokol_app.h, defined by nobody else).
 //
 // Strategy: user's main() calls runApp<tcApp>() which stores the descriptor

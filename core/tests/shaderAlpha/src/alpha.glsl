@@ -33,3 +33,16 @@ void main() {
 }
 @end
 @program overlay overlay_vs overlay_fs
+
+@vs fullscreen_vs
+layout(location=0) in vec2 position;
+layout(location=1) in vec2 texcoord0;
+out vec2 uv;
+void main() { gl_Position = vec4(position, 0.0, 1.0); uv = texcoord0; }
+@end
+@fs fullscreen_fs
+in vec2 uv;
+out vec4 frag_color;
+void main() { frag_color = vec4(0.2, 0.1, 0.05, 0.25) + vec4(uv, 0.0, 0.0) * 0.00001; }
+@end
+@program fullscreen fullscreen_vs fullscreen_fs

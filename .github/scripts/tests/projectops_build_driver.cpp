@@ -90,7 +90,7 @@ int main(int argc, char** argv) {
         if (distOperation) {
             projectOps::DistInput distInput;
             distInput.build = input;
-            distInput.build.update.executablePath = fs::path(std::getenv("TRUSSC_DIR")) / "tools/bin/trusscli";
+            distInput.build.update.executablePath = fs::path(std::getenv("TRUSSC_DIR")) / "tools/trusscli/bin/trusscli";
             distInput.noBuild = mode != "build-stop" && mode != "fetch";
             if (mode == "fetch") distInput.build.confirmFetch = [&](const std::vector<std::string>&) {
                 fetchAsked = true;

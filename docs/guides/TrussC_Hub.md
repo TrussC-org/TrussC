@@ -19,6 +19,9 @@ Build the Hub once from the TrussC folder (building turns source code into an ap
 - **Windows:** double-click `tools/build_win.bat`.
 - **Linux:** run `./tools/build_linux.sh` (it installs missing packages first).
 
+Build output lives in `tools/trusscli/bin/`: `TrussC Hub.app` and the `trusscli` symlink on macOS, `trusscli.exe` on Windows, and `trusscli` on Linux.
+The Hub is an ordinary TrussC project in `tools/trusscli/`, with its project-specific build settings in `local.cmake`.
+
 After that, open **TrussC Hub** directly, or run `trusscli` with no arguments.
 
 The first screen lists recent projects. **New project** creates one. To open an existing one, click

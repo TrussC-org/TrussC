@@ -9,8 +9,8 @@
 // Feed every incoming message to update(); it picks out timing-clock (0xF8)
 // and song-position (0xF2) messages and tracks tempo + song position.
 //
-//   MidiClock clock;
-//   midiIn.onMessage.listen([&](MidiMessage& m){ clock.update(m); });
+//   Clock clock;
+//   midiIn.onMessage.listen([&](Message& m){ clock.update(m); });
 //   ... clock.getBpm(), clock.getBeats(), clock.getSeconds() ...
 //
 // "Beats" here are MIDI beats = 16th notes = 6 clock ticks (24 PPQN), matching
@@ -23,14 +23,14 @@
 
 namespace tcx::midi {
 
-using namespace tc;
+using namespace trussc;
 
-class MidiClock {
+class Clock {
 public:
-    MidiClock() { reset(); }
+    Clock() { reset(); }
 
     // Returns true if the message was a clock-related message we consumed.
-    bool update(const MidiMessage& m) {
+    bool update(const Message& m) {
         if (m.bytes.empty()) return false;
         switch (m.bytes[0]) {
             case 0xF8:  // timing clock
@@ -86,4 +86,11 @@ private:
 
 }  // namespace tcx::midi
 
-namespace tcx { using midi::MidiClock; } // deprecated: remove at v1.0.0
+
+
+// Compatibility names are removed in v1.0.0.
+namespace tcx { using MidiClock [[deprecated("Use tcx::midi::Clock. Will be removed in v1.0.0")]] = tcx::midi::Clock; }
+
+namespace tcx::midi {
+using MidiClock [[deprecated("Use tcx::midi::Clock. Will be removed in v1.0.0")]] = Clock;
+}

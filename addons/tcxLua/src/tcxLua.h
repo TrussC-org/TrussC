@@ -6,11 +6,11 @@
 #include <fstream>
 #include "tcxLuaEvents.h"
 
-// namespace tcx::lua {
+namespace tcx::lua {
 
-class tcxLua {
+class Bindings {
 public:
-    struct LuaModulePreferences {
+    struct ModulePreferences {
         bool base = true;
         bool math = true;
         bool string = true;
@@ -24,10 +24,16 @@ public:
         bool ffi = false;
         bool utf8 = false;
 
-        LuaModulePreferences() {}
+        ModulePreferences() {}
     };
 
-    std::shared_ptr<sol::state> getLuaState(LuaModulePreferences module_preference = LuaModulePreferences());
+    using LuaModulePreferences [[deprecated("Use ModulePreferences. Will be removed in v1.0.0")]] = ModulePreferences;
+
+    std::shared_ptr<sol::state> createState(ModulePreferences module_preference = ModulePreferences());
+    [[deprecated("Use createState. Will be removed in v1.0.0")]]
+    std::shared_ptr<sol::state> getLuaState(ModulePreferences preferences = ModulePreferences()) {
+        return createState(preferences);
+    }
     void setBindings(const std::shared_ptr<sol::state>& lua);
 
     /// @brief Get Estimated Lua version by checking Lua feature from Lua code side
@@ -143,4 +149,6 @@ protected:
     }
 };
 
-// } // namespace tcx::lua
+} // namespace tcx::lua
+
+using tcxLua [[deprecated("Use tcx::lua::Bindings. Will be removed in v1.0.0")]] = tcx::lua::Bindings;

@@ -36,8 +36,8 @@ class DriverTests(unittest.TestCase):
                 raise subprocess.CalledProcessError(1, words)
 
         with tempfile.TemporaryDirectory(dir=ROOT) as temp:
-            checkout = Path(temp)/'checkout'; (checkout/'tools/bin').mkdir(parents=True)
-            (checkout/'tools/bin'/('trusscli.exe' if driver.sys.platform == 'win32' else 'trusscli')).touch()
+            checkout = Path(temp)/'checkout'; (checkout/'tools/trusscli/bin').mkdir(parents=True)
+            (checkout/'tools/trusscli/bin'/('trusscli.exe' if driver.sys.platform == 'win32' else 'trusscli')).touch()
             with patch.object(driver, 'ROOT', checkout), patch.object(driver, 'commit', side_effect=['base-sha','head-sha']), \
                  patch.object(driver, 'run', side_effect=run), \
                  patch.object(driver, 'accepted_at', side_effect=[base_accepted or {}, head_accepted or {}]) as accepted, \
@@ -109,7 +109,7 @@ class DriverTests(unittest.TestCase):
             with self.subTest(platform=platform, paths=paths), tempfile.TemporaryDirectory(dir=ROOT) as temp:
                 checkout = Path(temp)/'checkout'
                 for path in paths:
-                    binary = checkout/'tools/bin'/path
+                    binary = checkout/'tools/trusscli/bin'/path
                     binary.parent.mkdir(parents=True, exist_ok=True); binary.touch()
                 with patch.object(driver.sys, 'platform', platform), patch.object(driver, 'ROOT', checkout), \
                      patch.object(driver, 'commit', return_value='sha'), patch.object(driver, 'run', return_value='sha'), \
@@ -117,7 +117,7 @@ class DriverTests(unittest.TestCase):
                      patch.object(driver, 'build', return_value=checkout/'binary') as build:
                     driver.compare_refs('base', 'head', Path(temp)/'output')
                     build.assert_called_once()
-                    self.assertEqual(build.call_args.args[1], checkout/'tools/bin'/expected)
+                    self.assertEqual(build.call_args.args[1], checkout/'tools/trusscli/bin'/expected)
 
     def test_missing_trusscli_names_searched_paths(self):
         for platform, paths in (
@@ -131,7 +131,7 @@ class DriverTests(unittest.TestCase):
                     with self.assertRaises(RuntimeError) as error:
                         driver.compare_refs('base', 'head', Path(temp)/'output')
                     for path in paths:
-                        self.assertIn(str(checkout/'tools/bin'/path), str(error.exception))
+                        self.assertIn(str(checkout/'tools/trusscli/bin'/path), str(error.exception))
                     build.assert_not_called()
 
     def test_builds_share_cache_with_checkout_relative_paths(self):
@@ -154,8 +154,8 @@ class DriverTests(unittest.TestCase):
     def test_nonempty_output_is_preserved(self):
         with tempfile.TemporaryDirectory(dir=ROOT) as temp:
             keep = Path(temp)/'keep'; keep.write_text('existing', encoding="utf-8")
-            checkout = Path(temp)/'checkout'; (checkout/'tools/bin').mkdir(parents=True)
-            (checkout/'tools/bin'/('trusscli.exe' if driver.sys.platform == 'win32' else 'trusscli')).touch()
+            checkout = Path(temp)/'checkout'; (checkout/'tools/trusscli/bin').mkdir(parents=True)
+            (checkout/'tools/trusscli/bin'/('trusscli.exe' if driver.sys.platform == 'win32' else 'trusscli')).touch()
             with patch.object(driver,'ROOT',checkout), patch.object(driver,'commit',return_value='sha'), patch.object(driver,'run',return_value='sha'):
                 with self.assertRaisesRegex(RuntimeError,'Output must be empty'):
                     driver.compare_refs('base','head',Path(temp))

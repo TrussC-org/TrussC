@@ -68,9 +68,9 @@ struct LegacyBlendShader : Shader {
 void warningChecks() {
     int warnings = 0;
     auto listener = getLogger().onLog.listen([&](LogEventArgs& event) {
-        if (event.level == LogLevel::Warning && event.message.find("createPipelineDesc() blend") != std::string::npos &&
-            event.message.find("setBlendMode()") != std::string::npos &&
-            event.message.find("setCustomBlendDesc()") != std::string::npos) ++warnings;
+        if (event.level == LogLevel::Warning && event.message.find("blend in createPipelineDesc()") != std::string::npos &&
+            event.message.find("ignored since v0.9.1 (#1757)") != std::string::npos &&
+            event.message.find("shader.setBlendMode(BlendMode::Disabled);") != std::string::npos) ++warnings;
     });
     LegacyBlendShader legacy;
     check("legacy shader first load", legacy.load(alpha_shader_desc));
@@ -97,15 +97,20 @@ BlendDesc customBlend() {
     return desc;
 }
 Color expectedBlend(int scenario) {
-    if (scenario == 0) return Color(0.35f, 0.175f, 0.0875f, 0.4375f);
+    if (scenario == 5) return Color(1.0f, 0.8f, 0.4f, 0.5f);
+    if (scenario == 0 || scenario == 6) return Color(0.35f, 0.175f, 0.0875f, 0.4375f);
     if (scenario == 2) return Color(0.8f, 0.4f, 0.2f, 0.5f);
     return Color(0.4f, 0.2f, 0.1f, 0.5f);
 }
 void blendScene(Shader& shader, bool generated, int scenario) {
     clear();
     setCustomBlendDesc(customBlend());
-    setBlendMode(scenario == 0 || scenario == 3 ? BlendMode::Alpha :
+    setBlendMode(scenario == 0 || scenario >= 3 ? BlendMode::Alpha :
         scenario == 1 ? BlendMode::Add : BlendMode::Custom);
+    shader.clearBlendMode();
+    if (scenario == 4) shader.setBlendMode(BlendMode::Add);
+    if (scenario == 5) shader.setBlendDesc(BlendDesc::premultipliedAdd());
+    if (scenario == 6) { shader.setBlendMode(BlendMode::Add); shader.clearBlendMode(); }
     shader.begin();
     for (int i = 0; i < 2; ++i) {
         if (scenario == 3 && i == 1) setBlendMode(BlendMode::Add);
@@ -118,6 +123,12 @@ void blendScene(Shader& shader, bool generated, int scenario) {
         }
     }
     shader.end();
+    if (scenario >= 4) {
+        check("own blend preserves global mode and custom slot", getBlendMode() == BlendMode::Alpha &&
+            getCustomBlendDesc() == customBlend() &&
+            internal::currentTarget().customBlendId == internal::blendDescId(customBlend()));
+        shader.clearBlendMode(); // Recorded draws retain their own selection.
+    }
     // Both the selected mode and the custom descriptor must already be captured.
     setCustomBlendDesc(BlendDesc{});
     setBlendMode(BlendMode::Disabled);
@@ -138,7 +149,7 @@ void blendFboChecks() {
         check("blend shader loads", shader.load(generated ? overlay_shader_desc : alpha_shader_desc));
         Fbo fbo;
         fbo.allocate(32, 16);
-        for (int scenario = 0; scenario < 4; ++scenario) {
+        for (int scenario = 0; scenario < 7; ++scenario) {
             std::printf("Fbo generated=%d scenario=%d\n", generated, scenario);
             fbo.begin();
             blendScene(shader, generated, scenario);
@@ -163,6 +174,7 @@ void blendFboChecks() {
     }
     resetBlendMode();
 }
+#include "ownBlendChecks.h"
 class AlphaApp : public App {
     Shader mesh_, generated_;
     EventListener capture_;
@@ -171,16 +183,16 @@ class AlphaApp : public App {
         check("window mesh loads", mesh_.load(alpha_shader_desc));
         check("window generated loads", generated_.load(overlay_shader_desc));
         capture_ = events().afterFrame.listen([this] {
-            std::printf("window generated=%d scenario=%d\n", scene_ >= 4, scene_%4);
+            std::printf("window generated=%d scenario=%d\n", scene_ >= 7, scene_%7);
             Pixels pixels;
             check("window blend readback", grabScreen(pixels));
-            if (pixels.isAllocated()) expectBlend(pixels, scene_%4, false);
-            if (++scene_ == 8) { completed = true; exitApp(); }
+            if (pixels.isAllocated()) expectBlend(pixels, scene_%7, false);
+            if (++scene_ == 14) { completed = true; exitApp(); }
         });
     }
     void draw() override {
-        if (scene_ == 0) { pixelChecks(); blendFboChecks(); completed = false; }
-        blendScene(scene_ < 4 ? mesh_ : generated_, scene_ >= 4, scene_%4);
+        if (scene_ == 0) { pixelChecks(); blendFboChecks(); ownBlendChecks(); completed = false; }
+        blendScene(scene_ < 7 ? mesh_ : generated_, scene_ >= 7, scene_%7);
     }
 };
 #if defined(TC_SHADER_ALPHA_EGL) && defined(SOKOL_GLCORE)
@@ -234,6 +246,7 @@ int runSurfaceless() {
         internal::currentWindowCtx() = &owner;
         pixelChecks();
         blendFboChecks();
+        ownBlendChecks();
         sg_commit();
         internal::currentWindowCtx() = previous;
     }

@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[3]
 class RunMonitorTest(unittest.TestCase):
     @unittest.skipUnless(os.name == "posix", "uses a POSIX case-insensitive wide-string shim")
     def test_windows_environment_preserves_unicode(self):
-        production = (ROOT / "tools/src/ProcessCapture.cpp").read_text(encoding="utf-8")
+        production = (ROOT / "tools/trusscli/src/ProcessCapture.cpp").read_text(encoding="utf-8")
         block = production.split("    vector<wchar_t> environmentBlock;", 1)[1]
         block = "    vector<wchar_t> environmentBlock;" + block.split("    PROCESS_INFORMATION process", 1)[0]
         with tempfile.TemporaryDirectory(prefix="monitor-environment-") as temporary:
@@ -55,14 +55,14 @@ int main() {
 ''', encoding="utf-8")
             driver = Path(temporary) / "environment"
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-pthread",
-                            "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "tools/src"),
+                            "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "tools/trusscli/src"),
                             str(source), "-o", str(driver)], check=True)
             subprocess.run([str(driver)], check=True)
 
     @unittest.skipIf(shutil.which(os.environ.get("CXX", "c++")) is None, "builds its driver with a GCC/Clang-style c++")
     def test_profile_threads_without_sockets(self):
         # Exercise the real polling worker even on runners that prohibit loopback bind.
-        production = (ROOT / "tools/src/RunMonitor.cpp").read_text(encoding="utf-8")
+        production = (ROOT / "tools/trusscli/src/RunMonitor.cpp").read_text(encoding="utf-8")
         begin = production.index("Json RunMonitor::call(")
         end = production.index("void RunMonitor::profileAction(", begin)
         transport = r'''Json fakeMonitorCall(const char*, const Json&);
@@ -183,15 +183,15 @@ int main() {
             driver = Path(temporary) / "driver"
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-pthread",
                             "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "core/include"),
-                            "-I", str(ROOT / "tools/src"), str(source), str(monitor_source),
-                            *[str(ROOT / ("tools/src/" + name + ".cpp")) for name in
+                            "-I", str(ROOT / "tools/trusscli/src"), str(source), str(monitor_source),
+                            *[str(ROOT / ("tools/trusscli/src/" + name + ".cpp")) for name in
                               ("RunProfile", "ClassGraph", "IncludeGraph", "IncludeGraphMonitor", "GraphLayout",
                                "AddressSymbolizer", "ProcessCapture")], "-o", str(driver)], check=True)
             subprocess.run([str(driver)], check=True)
 
     @unittest.skipIf(shutil.which(os.environ.get("CXX", "c++")) is None, "builds its driver with a GCC/Clang-style c++")
     def test_client_and_history(self):
-        production = (ROOT / "tools/src/ProjectRun.cpp").read_text(encoding="utf-8")
+        production = (ROOT / "tools/trusscli/src/ProjectRun.cpp").read_text(encoding="utf-8")
         setup = production.split("                    if (input.monitor && buildInput.mcp && input.session.empty()) {", 1)[1]
         setup = setup.split("                    auto launch =", 1)[0]
         with tempfile.TemporaryDirectory(prefix="run-monitor-") as temporary:
@@ -203,6 +203,7 @@ int main() {
 #include <algorithm>
 #include <cassert>
 #include <chrono>
+#include <cmath>
 #include <functional>
 #include <iostream>
 #include <random>
@@ -338,7 +339,14 @@ int main() {
             if (failing) { response.status = 503; --active; return; }
             value = {{"pid", wrongPid ? 456 : 123}, {"rssBytes", 10485760},
                      {"fps", 42.5}, {"mainQueuePending", 7}};
-            if (metrics) { value["cpuPercent"] = 125.5; value["maxFrameMs"] = 48; }
+            if (metrics) {
+                // CPU time that runs at 125 % of wall time: one thread at 100 %, one at 25 %.
+                assert(rpc["params"]["arguments"]["threads"] == true);
+                const double wall = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+                value["cpuSeconds"] = wall * 1.25;
+                value["threadCpuSeconds"] = Json::array({{{"id", 11}, {"cpuSeconds", wall}}, {{"id", 12}, {"cpuSeconds", wall * .25}}});
+                value["maxFrameMs"] = 48;
+            }
         } else if (name == "tc_get_status") {
             ++statuses;
             value = {{"values", Json::array({{{"name", "wave"}, {"value", -2}, {"mode", "graph"}},
@@ -406,7 +414,11 @@ int main() {
     metrics = true;
     assert(until([&] { return monitor.snapshot().cpuSeen; }));
     snapshot = monitor.snapshot();
-    assert(snapshot.cpu.back().value == 125.5 && snapshot.maxFrameMs == 48);
+    // The percentages come from deltas over the monitor's own poll clock: near, not exact.
+    const auto near = [](std::optional<double> value, double expected) { return value && std::abs(*value - expected) < expected * .2; };
+    assert(near(snapshot.cpu.back().value, 125) && snapshot.maxFrameMs == 48);
+    assert(snapshot.cpuThreads.size() == 2);
+    assert(near(snapshot.cpuThreads.at(11).back().value, 100) && near(snapshot.cpuThreads.at(12).back().value, 25));
     metrics = false;
     assert(until([&] { return !monitor.snapshot().cpu.back().value; }));
     snapshot = monitor.snapshot();
@@ -556,9 +568,9 @@ int main() {
             driver = Path(temporary) / "driver"
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-pthread",
                             "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "core/include"),
-                            "-I", str(ROOT / "tools/src"), str(source),
-                            str(ROOT / "tools/src/RunMonitor.cpp"), str(ROOT / "tools/src/RunProfile.cpp"),
-                            *[str(ROOT / ("tools/src/" + name + ".cpp")) for name in
+                            "-I", str(ROOT / "tools/trusscli/src"), str(source),
+                            str(ROOT / "tools/trusscli/src/RunMonitor.cpp"), str(ROOT / "tools/trusscli/src/RunProfile.cpp"),
+                            *[str(ROOT / ("tools/trusscli/src/" + name + ".cpp")) for name in
                               ("ClassGraph", "IncludeGraph", "IncludeGraphMonitor", "GraphLayout", "AddressSymbolizer", "ProcessCapture")], "-o", str(driver)], check=True)
             result = subprocess.run([str(driver)], check=False)
             if result.returncode == 77:

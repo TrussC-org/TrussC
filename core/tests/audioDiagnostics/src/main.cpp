@@ -58,7 +58,7 @@
 //   A failed allocation ends the load cleanly and keeps previous PCM.
 // - A voice on a buffer with no frames, or with fewer samples than
 //   numSamples * channels, stops at its first mix (looping or not), and
-//   setPosition() on an empty buffer lands on 0.
+//   setCurrentTime() on an empty buffer lands on 0.
 // - AudioEngine::init() that can't open the output device returns false,
 //   leaves the engine uninitialized and logs one error through the logger,
 //   naming the requested device; a later init() succeeds (#279). A missing
@@ -727,7 +727,7 @@ static void checkVorbisSizing(const fs::path& dir, const string& tag) {
 
 // --- Voices on buffers with nothing to play ------------------------------------
 // A voice on an empty buffer (or one whose samples are shorter than
-// numSamples * channels) stops at its first mix; setPosition() on an empty
+// numSamples * channels) stops at its first mix; setCurrentTime() on an empty
 // buffer lands on 0.
 static void checkEmptyVoices() {
     auto stops = [](Sound& s) {
@@ -748,11 +748,31 @@ static void checkEmptyVoices() {
     Sound seek;
     seek.loadFromBuffer(empty);
     check("voice: a voice on an empty buffer starts again", seek.play());
-    seek.setPosition(1.0f);
-    check("voice: setPosition() on an empty buffer lands on 0", seek.getPosition() == 0.0f,
-          to_string(seek.getPosition()));
-    check("voice: after setPosition() it stops", stops(seek));
+    seek.setPos(0.5f);
+    check("voice: empty duration has zero normalized position", seek.getPos() == 0.0f);
+    seek.setCurrentTime(1.0f);
+    check("voice: setCurrentTime() on an empty buffer lands on 0", seek.getCurrentTime() == 0.0f,
+          to_string(seek.getCurrentTime()));
+    check("voice: after setCurrentTime() it stops", stops(seek));
     seek.stop();
+
+    auto twoSeconds = make_shared<SoundBuffer>();
+    vector<int16_t> silence(96000, 0);
+    check("normalized: two-second eager source loads", (bool)twoSeconds->loadPcmFromMemory(silence.data(), silence.size() * sizeof(int16_t), 1, 48000));
+    Sound normalized;
+    normalized.loadFromBuffer(twoSeconds);
+    normalized.setSpeed(0.0f);
+    check("normalized: eager voice starts", normalized.play());
+    normalized.pause();
+    normalized.setPos(0.25f);
+    check("normalized: eager fraction maps to seconds", normalized.getPos() == 0.25f && normalized.getCurrentTime() == 0.5f);
+    normalized.setCurrentTime(1.5f);
+    check("normalized: eager seconds map to fraction", normalized.getPos() == 0.75f);
+    normalized.setPos(-1.0f);
+    check("normalized: eager fraction clamps below zero", normalized.getCurrentTime() == 0.0f);
+    normalized.setPos(2.0f);
+    check("normalized: eager fraction clamps to last frame", abs(normalized.getCurrentTime() - (2.0f - 1.0f / 48000.0f)) < 0.000001f);
+    normalized.stop();
 
     // numSamples claims more frames than samples holds
     auto shortBuf = make_shared<SoundBuffer>();

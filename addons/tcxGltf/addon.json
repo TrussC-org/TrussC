@@ -1,5 +1,6 @@
 {
   "schemaVersion": 1,
+  "screenshot": "docs/preview.png",
   "description": "glTF 2.0 / GLB model loader (cgltf)",
   "author": "tettou771",
   "license": "MIT",

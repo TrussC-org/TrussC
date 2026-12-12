@@ -271,7 +271,7 @@ jobs:
         with:
           path: |
             core/build-core
-            tools/build
+            tools/trusscli/build
           key: ${{ runner.os }}-${{ env.RUNNER_IMAGE }}-build-v5-${{ hashFiles('core/**/*.h', 'core/**/*.cpp', 'core/**/*.mm') }}
           restore-keys: |
             ${{ runner.os }}-${{ env.RUNNER_IMAGE }}-build-v5-
@@ -282,7 +282,7 @@ jobs:
         with:
           path: |
             core/build-core
-            tools/build
+            tools/trusscli/build
           key: ${{ runner.os }}-${{ env.RUNNER_IMAGE }}-build-v5-${{ hashFiles('core/**/*.h', 'core/**/*.cpp', 'core/**/*.mm') }}
           restore-keys: |
             ${{ runner.os }}-${{ env.RUNNER_IMAGE }}-build-v5-
@@ -543,7 +543,7 @@ jobs:
         with:
           path: |
             core/build-core
-            tools/build
+            tools/trusscli/build
           key: ${{ runner.os }}-${{ env.RUNNER_IMAGE }}-build-v5-${{ hashFiles('core/**/*.h', 'core/**/*.cpp', 'core/**/*.mm') }}
           restore-keys: |
             ${{ runner.os }}-${{ env.RUNNER_IMAGE }}-build-v5-
@@ -695,7 +695,7 @@ jobs:
         with:
           path: |
             core/build-core
-            tools/build
+            tools/trusscli/build
           key: android-build-v4-${{ hashFiles('core/**/*.h', 'core/**/*.cpp') }}
           restore-keys: android-build-v4-
 
@@ -705,7 +705,7 @@ jobs:
         with:
           path: |
             core/build-core
-            tools/build
+            tools/trusscli/build
           key: android-build-v4-${{ hashFiles('core/**/*.h', 'core/**/*.cpp') }}
           restore-keys: android-build-v4-
 
@@ -747,7 +747,7 @@ jobs:
         shell: bash
         run: |
           python3 .github/scripts/check_build_warnings.py --capture "$RUNNER_TEMP/warning_build_7.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
-          PG=tools/bin/trusscli
+          PG=tools/trusscli/bin/trusscli
           EXAMPLE=examples/tests/AllFeaturesExample
 
           # Update project with Android preset
@@ -844,7 +844,7 @@ jobs:
         with:
           path: |
             core/build-core
-            tools/build
+            tools/trusscli/build
           key: web-build-v3-${{ hashFiles('core/**/*.h', 'core/**/*.cpp') }}
           restore-keys: |
             web-build-v3-
@@ -855,7 +855,7 @@ jobs:
         with:
           path: |
             core/build-core
-            tools/build
+            tools/trusscli/build
           key: web-build-v3-${{ hashFiles('core/**/*.h', 'core/**/*.cpp') }}
           restore-keys: |
             web-build-v3-
@@ -1130,8 +1130,8 @@ jobs:
         shell: bash
         run: |
           python3 .github/scripts/check_build_warnings.py --capture "$RUNNER_TEMP/warning_build_12.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
-          cmake -S tools -B tools/build -DCMAKE_BUILD_TYPE=Release
-          cmake --build tools/build --config Release --parallel 4
+          cmake -S tools/trusscli -B tools/trusscli/build -DCMAKE_BUILD_TYPE=MinSizeRel
+          cmake --build tools/trusscli/build --config MinSizeRel --parallel 4
           TC_BUILD
 
       - name: Check build warnings (12)
@@ -1275,13 +1275,15 @@ jobs:
         if: always()
         run: python3 .github/scripts/tests/test_apt_dependencies.py -v
 
-      - name: shader target regression checks
+      - name: shader and app target regression checks
         if: always()
         run: |
           python3 .github/scripts/tests/test_shader_targets.py -v
+          python3 .github/scripts/tests/test_app_pch.py -v
           python3 .github/scripts/tests/test_hot_reload_paths.py -v
           python3 .github/scripts/tests/test_hot_reload_watcher.py -v
           python3 .github/scripts/tests/test_shared_build_regen.py -v
+          python3 .github/scripts/tests/test_build_info.py -v
 
       - name: core test symbol checker regression checks
         if: always()
@@ -1375,7 +1377,7 @@ jobs:
                        else
                          echo "  -> unexpected skip"; ok=0
                        fi ;;
-              failure|cancelled) retry=1 ;;
+              failure|cancelled|abandoned) retry=1 ;; # abandoned: a matrix job that never got a runner
               *) ok=0 ;;
             esac
           }

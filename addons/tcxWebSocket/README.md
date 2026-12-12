@@ -1,8 +1,15 @@
 # tcxWebSocket ingress limits
 
+Public C++ names live in `tcx::websocket`. Compatibility names are deprecated and will be removed in v1.0.0.
+
+```cpp
+void tcApp::setup() { tcx::websocket::Client client; }
+```
+Use `<tcxWebSocket.h>`; `<tcWebSocketClient.h>` remains supported.
+
 ## English
 
-`WebSocketClient::setMaxMessageSize(size_t bytes)` sets the message allowance
+`tcx::websocket::Client::setMaxMessageSize(size_t bytes)` sets the message allowance
 for the next connection (default **64 MiB**). Network input needs a finite
 memory allowance. Native frame lengths and fragmented totals are checked before
 payload buffering. Storage grows geometrically as bytes arrive, capped by the
@@ -11,7 +18,7 @@ payload storage. Excess input is rejected with Close **1009**, one Warning,
 and an internal rejection count. Zero or a value above `SIZE_MAX - 14` returns
 `false`, leaves the setting unchanged, warns once and is counted.
 
-`WebSocketClient::setMaxHandshakeSize(size_t bytes)` sets the native upgrade
+`tcx::websocket::Client::setMaxHandshakeSize(size_t bytes)` sets the native upgrade
 header allowance for the next connection (default **64 KiB**, including
 CRLFCRLF). Network metadata needs a finite memory allowance. The limit is
 checked before adding bytes; excess input rejects the upgrade and closes once,
@@ -38,14 +45,14 @@ including values at or above 2 GiB.
 
 ## 日本語
 
-`WebSocketClient::setMaxMessageSize(size_t bytes)` は次の接続のメッセージ上限を
+`tcx::websocket::Client::setMaxMessageSize(size_t bytes)` は次の接続のメッセージ上限を
 設定します（既定 **64 MiB**）。ネットワーク入力のメモリ使用量を有限にするための
 制限です。ネイティブではペイロードを保持する前にフレーム長と断片の合計を検証します。
 超過時はメッセージを拒否して Close **1009** を送り、Warning を1回出し、内部の
 拒否カウンターを加算します。0 または `SIZE_MAX - 14` を超える値は `false` を返し、
 設定を維持し、Warning を1回出し、計数します。
 
-`WebSocketClient::setMaxHandshakeSize(size_t bytes)` は次のネイティブ接続の
+`tcx::websocket::Client::setMaxHandshakeSize(size_t bytes)` は次のネイティブ接続の
 upgrade ヘッダー上限を設定します（既定 **64 KiB**、CRLFCRLF を含む）。
 ネットワークのメタデータのメモリ使用量を有限にするための制限です。追加前に検証し、
 超過時は upgrade を拒否して1回切断し、Warning を1回出し、内部の拒否カウンターを
@@ -67,14 +74,14 @@ Web では効果がありません。wasm32 の JavaScript 側では上限を符
 
 ## 한국어
 
-`WebSocketClient::setMaxMessageSize(size_t bytes)`는 다음 연결의 메시지 한도를
+`tcx::websocket::Client::setMaxMessageSize(size_t bytes)`는 다음 연결의 메시지 한도를
 설정합니다(기본 **64 MiB**). 네트워크 입력의 메모리 사용량을 유한하게 유지하기 위한
 제한입니다. 네이티브에서는 페이로드를 저장하기 전에 프레임 길이와 조각의 합계를
 검증합니다. 초과 메시지는 Close **1009**로 거부하고 Warning을 한 번 기록하며 내부
 거부 카운터를 증가시킵니다. 0 또는 `SIZE_MAX - 14`보다 큰 값은 `false`를 반환하고
 설정을 유지하며 Warning 한 번과 카운터 증가로 보고합니다.
 
-`WebSocketClient::setMaxHandshakeSize(size_t bytes)`는 다음 네이티브 연결의
+`tcx::websocket::Client::setMaxHandshakeSize(size_t bytes)`는 다음 네이티브 연결의
 upgrade 헤더 한도를 설정합니다(기본 **64 KiB**, CRLFCRLF 포함). 네트워크 메타데이터의
 메모리 사용량을 유한하게 유지하기 위한 제한입니다. 바이트를 추가하기 전에 검사하고,
 초과하면 upgrade를 거부하고 한 번 연결을 닫으며 Warning 한 번과 내부 거부 카운터로

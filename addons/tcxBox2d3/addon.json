@@ -1,5 +1,6 @@
 {
   "schemaVersion": 1,
+  "screenshot": "docs/preview.png",
   "description": "Experimental 2D physics with Box2D v3.2; exclusive with tcxBox2d",
   "author": "tettou771",
   "license": "MIT",

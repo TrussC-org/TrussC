@@ -1,7 +1,7 @@
 // Complete native constructor and dispatcher with real Mesa/X11 surfaces.
 #define SOKOL_NO_ENTRY
 #define SOKOL_APP_TC_IMPL
-#include "sokol_app_tc.h"
+#include "tc_app.h"
 #include <cstdio>
 #include <cstring>
 #include <type_traits>

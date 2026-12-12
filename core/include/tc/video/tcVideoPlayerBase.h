@@ -144,22 +144,46 @@ public:
 
     virtual float getDuration() const = 0;
 
-    virtual float getPosition() const = 0;
+    // Keep existing subclasses overriding getPosition()/setPositionImpl() working.
+    // Remove this bridge in v1.0.0; getPos() and setPosImpl() become pure virtual.
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable: 4996)
+#elif defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+#elif defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
+    virtual float getPos() const { return getPosition(); }
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#elif defined(__clang__)
+#pragma clang diagnostic pop
+#elif defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
+    [[deprecated("Use getPos() instead. Will be removed in v1.0.0")]]
+    virtual float getPosition() const { return getPos(); }
+    [[deprecated("Use setPos() instead. Will be removed in v1.0.0")]]
+    void setPosition(float fraction) { setPos(fraction); }
 
-    virtual void setPosition(float pct) {
+
+    virtual void setPos(float pct) {
         if (!initialized_) return;
         pct = (pct < 0.0f) ? 0.0f : (pct > 1.0f) ? 1.0f : pct;
-        setPositionImpl(pct);
+        setPosImpl(pct);
     }
 
     float getCurrentTime() const {
-        return getPosition() * getDuration();
+        return getPos() * getDuration();
     }
 
     void setCurrentTime(float seconds) {
         float duration = getDuration();
         if (duration > 0.0f) {
-            setPosition(seconds / duration);
+            setPos(seconds / duration);
         }
     }
 
@@ -310,7 +334,7 @@ protected:
         if (std::isfinite(rate) && rate > 0.0f) return true;
         if (unknownFrameRateWarning_.isFirstTime()) {
             logWarning("VideoPlayer") << "Frame rate is unknown; frame APIs return 0 or do nothing. "
-                                      "Use getPosition()/setPosition() and getDuration().";
+                                      "Use getPos()/setPos() and getDuration().";
         }
         return false;
     }
@@ -398,7 +422,27 @@ protected:
     virtual void playImpl() = 0;
     virtual void stopImpl() = 0;
     virtual void setPausedImpl(bool paused) = 0;
-    virtual void setPositionImpl(float pct) = 0;
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable: 4996)
+#elif defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+#elif defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
+    virtual void setPosImpl(float pct) { setPositionImpl(pct); }
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#elif defined(__clang__)
+#pragma clang diagnostic pop
+#elif defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
+    // Legacy subclass hook, retained until v1.0.0; setPosImpl() becomes pure virtual then.
+    [[deprecated("Use setPosImpl() instead. Will be removed in v1.0.0")]]
+    virtual void setPositionImpl(float) {}
     virtual void setVolumeImpl(float vol) = 0;
     virtual void setSpeedImpl(float speed) = 0;
     virtual void setPanImpl(float pan) = 0;

@@ -42,7 +42,7 @@ int main() {
 }
 ''', encoding="utf-8")
             binary = root / "test"
-            subprocess.run(["c++", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "tools/gui2/src"),
+            subprocess.run(["c++", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "tools/trusscli/src/hub"),
                             str(source), "-o", str(binary)], check=True)
             subprocess.run([str(binary)], check=True)
 

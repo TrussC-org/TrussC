@@ -1,5 +1,5 @@
 // =============================================================================
-// tcApp.cpp - UDP Socket Example
+// udpExample - Send UDP messages to a local receiver and view the received text and sender addresses.
 // =============================================================================
 
 #include "tcApp.h"

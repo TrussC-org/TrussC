@@ -28,7 +28,7 @@
 // streams?) without scanning frames.
 //
 // Compression: depth = hi/lo byte split + LZ4 (HiloLZ4), color/ir = LZ4. All
-// lossless, via core tc::compress. Little-endian host assumed.
+// lossless, via core trussc::compress. Little-endian host assumed.
 //
 // =============================================================================
 
@@ -42,7 +42,7 @@
 
 namespace tcx::depthrecord {
 
-using namespace tc;
+using namespace trussc;
 
 // Official block types. Addon/custom blocks use >= BLOCK_CUSTOM_BASE.
 enum BlockType : std::uint8_t {
@@ -65,7 +65,7 @@ struct TcdcHeader {
     std::uint32_t version;
     std::uint8_t  depthCodec;    // DepthCodecId
     std::uint8_t  colorCodec;    // ColorCodecId
-    std::uint8_t  sensorType;    // DepthSensorType
+    std::uint8_t  sensorType;    // tcx::depthcamera::SensorType
     std::uint8_t  reserved;
     std::int32_t  width;
     std::int32_t  height;
@@ -109,8 +109,8 @@ template <class T> bool rd(std::istream& i, T& v) {
     return static_cast<bool>(i.read(reinterpret_cast<char*>(&v), sizeof(T)));
 }
 
-inline TcdcHeader makeHeader(const DepthFrame& f, DepthCodecId dc, ColorCodecId cc,
-                             DepthSensorType sensor) {
+inline TcdcHeader makeHeader(const tcx::depthcamera::Frame& f, DepthCodecId dc, ColorCodecId cc,
+                             tcx::depthcamera::SensorType sensor) {
     TcdcHeader h{};
     h.magic[0]='T'; h.magic[1]='C'; h.magic[2]='D'; h.magic[3]='C';
     h.version = TCDC_VERSION;
@@ -118,11 +118,11 @@ inline TcdcHeader makeHeader(const DepthFrame& f, DepthCodecId dc, ColorCodecId 
     h.colorCodec = static_cast<std::uint8_t>(cc);
     h.sensorType = static_cast<std::uint8_t>(sensor);
     h.width = f.w; h.height = f.h; h.depthScale = f.depthScale;
-    const DepthIntrinsics& in = f.intrinsics;
+    const tcx::depthcamera::Intrinsics& in = f.intrinsics;
     h.inWidth=in.width; h.inHeight=in.height;
     h.fx=in.fx; h.fy=in.fy; h.cx=in.cx; h.cy=in.cy;
     h.k1=in.k1; h.k2=in.k2; h.k3=in.k3; h.p1=in.p1; h.p2=in.p2;
-    const DepthIntrinsics& ci = f.colorIntrinsics;
+    const tcx::depthcamera::Intrinsics& ci = f.colorIntrinsics;
     h.cinWidth=ci.width; h.cinHeight=ci.height;
     h.cfx=ci.fx; h.cfy=ci.fy; h.ccx=ci.cx; h.ccy=ci.cy;
     h.ck1=ci.k1; h.ck2=ci.k2; h.ck3=ci.k3; h.cp1=ci.p1; h.cp2=ci.p2;
@@ -130,13 +130,13 @@ inline TcdcHeader makeHeader(const DepthFrame& f, DepthCodecId dc, ColorCodecId 
     return h;
 }
 
-inline void applyHeader(const TcdcHeader& h, DepthFrame& f) {
+inline void applyHeader(const TcdcHeader& h, tcx::depthcamera::Frame& f) {
     f.w=h.width; f.h=h.height; f.depthScale=h.depthScale;
-    DepthIntrinsics& in=f.intrinsics;
+    tcx::depthcamera::Intrinsics& in=f.intrinsics;
     in.width=h.inWidth; in.height=h.inHeight;
     in.fx=h.fx; in.fy=h.fy; in.cx=h.cx; in.cy=h.cy;
     in.k1=h.k1; in.k2=h.k2; in.k3=h.k3; in.p1=h.p1; in.p2=h.p2;
-    DepthIntrinsics& ci=f.colorIntrinsics;
+    tcx::depthcamera::Intrinsics& ci=f.colorIntrinsics;
     ci.width=h.cinWidth; ci.height=h.cinHeight;
     ci.fx=h.cfx; ci.fy=h.cfy; ci.cx=h.ccx; ci.cy=h.ccy;
     ci.k1=h.ck1; ci.k2=h.ck2; ci.k3=h.ck3; ci.p1=h.cp1; ci.p2=h.cp2;
@@ -160,13 +160,13 @@ constexpr std::uint32_t COLOR_BLOCK_FIELDS =
 static_assert(DEPTH_BLOCK_FIELDS == 12 && COLOR_BLOCK_FIELDS == 17,
               "the .tcdc block layout changed");
 
-// DepthRecorder used to write a color block's length as 13 + compressed size,
+// Recorder used to write a color block's length as 13 + compressed size,
 // one 4-byte field short. Readers accept exactly that length as well.
 constexpr std::uint32_t LEGACY_COLOR_BLOCK_FIELDS = 13;
 
 // --- block writers (each writes one TLV block) -------------------------------
 
-inline void writeDepthBlock(std::ostream& o, const DepthFrame& f, DepthCodecId dc,
+inline void writeDepthBlock(std::ostream& o, const tcx::depthcamera::Frame& f, DepthCodecId dc,
                             std::vector<std::uint8_t>& scratch,
                             std::vector<std::uint8_t>& comp) {
     const std::uint32_t n = static_cast<std::uint32_t>(f.depth.size());
@@ -192,7 +192,7 @@ inline void writeDepthBlock(std::ostream& o, const DepthFrame& f, DepthCodecId d
     o.write(reinterpret_cast<const char*>(comp.data()), comp.size());
 }
 
-inline void writeColorBlock(std::ostream& o, const DepthFrame& f, ColorCodecId cc,
+inline void writeColorBlock(std::ostream& o, const tcx::depthcamera::Frame& f, ColorCodecId cc,
                             std::vector<std::uint8_t>& comp) {
     const Pixels& c = f.color;
     const std::int32_t cw=c.getWidth(), ch=c.getHeight();
@@ -224,11 +224,11 @@ inline void writeColorBlock(std::ostream& o, const DepthFrame& f, ColorCodecId c
 // of the destination, and decoding must produce exactly the expected number of
 // bytes. If a check fails the parser returns false with `why` set and leaves
 // that stream empty in dst; the caller skips the block. Blocks written by
-// DepthRecorder pass as long as the header's width x height (taken from the
+// Recorder pass as long as the header's width x height (taken from the
 // first recorded frame) matches the depth plane.
 
 // decompress() takes and returns the decoded size as an int, so a byte size
-// above INT_MAX can't be decoded. DepthRecorder doesn't produce a valid block
+// above INT_MAX can't be decoded. Recorder doesn't produce a valid block
 // above it: compress() fails past LZ4_MAX_INPUT_SIZE bytes (LZ4) or INT_MAX
 // bytes (plain copy).
 inline bool decodableSize(std::uint32_t rawBytes) {
@@ -250,7 +250,7 @@ inline bool decodedExactly(int got, std::uint64_t expected) {
 }
 
 inline bool parseDepthPayload(std::istream& in, const TcdcHeader& h, std::uint32_t len,
-                              std::uint64_t room, DepthFrame& dst,
+                              std::uint64_t room, tcx::depthcamera::Frame& dst,
                               std::vector<std::uint8_t>& scratch,
                               std::uint64_t& used, const char*& why) {
     auto fail = [&](const char* reason) {
@@ -311,7 +311,7 @@ inline bool parseDepthPayload(std::istream& in, const TcdcHeader& h, std::uint32
 }
 
 inline bool parseColorPayload(std::istream& in, const TcdcHeader& h, std::uint32_t len,
-                              std::uint64_t room, DepthFrame& dst,
+                              std::uint64_t room, tcx::depthcamera::Frame& dst,
                               std::vector<std::uint8_t>& scratch,
                               std::uint64_t& used, const char*& why) {
     auto fail = [&](const char* reason) {
@@ -374,21 +374,14 @@ inline bool parseColorPayload(std::istream& in, const TcdcHeader& h, std::uint32
 } // namespace tcd_detail
 } // namespace tcx::depthrecord
 
-// -----------------------------------------------------------------------------
-// Backward compatibility. The canonical namespace is now `tcx::depthrecord`.
-// These silent aliases keep older flat `tcx::` code compiling. DEPRECATED.
-// (No [[deprecated]] attribute: under the usual `using namespace tc;` it would
-//  warn on idiomatic unqualified use too. See README for migration.)
-// -----------------------------------------------------------------------------
-namespace tcx { // deprecated: remove at v1.0.0
-    using depthrecord::BlockType;
-    using depthrecord::BLOCK_DEPTH;
-    using depthrecord::BLOCK_COLOR;
-    using depthrecord::BLOCK_INFRARED;
-    using depthrecord::BLOCK_CUSTOM_BASE;
-    using depthrecord::DepthCodecId;
-    using depthrecord::ColorCodecId;
-    using depthrecord::TCDC_VERSION;
-    using depthrecord::TCDC_MAX_STREAM_TYPES;
-    using depthrecord::TcdcHeader;
-}
+// Compatibility names are removed in v1.0.0.
+namespace tcx { using BlockType [[deprecated("Use tcx::depthrecord::BlockType. Will be removed in v1.0.0")]] = tcx::depthrecord::BlockType; }
+namespace tcx { [[deprecated("Use tcx::depthrecord::BLOCK_DEPTH. Will be removed in v1.0.0")]] inline constexpr auto BLOCK_DEPTH = tcx::depthrecord::BLOCK_DEPTH; }
+namespace tcx { [[deprecated("Use tcx::depthrecord::BLOCK_COLOR. Will be removed in v1.0.0")]] inline constexpr auto BLOCK_COLOR = tcx::depthrecord::BLOCK_COLOR; }
+namespace tcx { [[deprecated("Use tcx::depthrecord::BLOCK_INFRARED. Will be removed in v1.0.0")]] inline constexpr auto BLOCK_INFRARED = tcx::depthrecord::BLOCK_INFRARED; }
+namespace tcx { [[deprecated("Use tcx::depthrecord::BLOCK_CUSTOM_BASE. Will be removed in v1.0.0")]] inline constexpr auto BLOCK_CUSTOM_BASE = tcx::depthrecord::BLOCK_CUSTOM_BASE; }
+namespace tcx { using DepthCodecId [[deprecated("Use tcx::depthrecord::DepthCodecId. Will be removed in v1.0.0")]] = tcx::depthrecord::DepthCodecId; }
+namespace tcx { using ColorCodecId [[deprecated("Use tcx::depthrecord::ColorCodecId. Will be removed in v1.0.0")]] = tcx::depthrecord::ColorCodecId; }
+namespace tcx { [[deprecated("Use tcx::depthrecord::TCDC_VERSION. Will be removed in v1.0.0")]] inline constexpr auto TCDC_VERSION = tcx::depthrecord::TCDC_VERSION; }
+namespace tcx { [[deprecated("Use tcx::depthrecord::TCDC_MAX_STREAM_TYPES. Will be removed in v1.0.0")]] inline constexpr auto TCDC_MAX_STREAM_TYPES = tcx::depthrecord::TCDC_MAX_STREAM_TYPES; }
+namespace tcx { using TcdcHeader [[deprecated("Use tcx::depthrecord::TcdcHeader. Will be removed in v1.0.0")]] = tcx::depthrecord::TcdcHeader; }

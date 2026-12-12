@@ -4,79 +4,47 @@
 using namespace std;
 using namespace tc;
 
-// =============================================================================
-// AnimBox - Animated box that uses TweenMod
-// =============================================================================
-class AnimBox : public RectNode {
+// A square with a TweenMod. The TweenMod animates the node's position,
+// scale and rotation; the square itself only draws.
+class Box : public Node {
 public:
-    using Ptr = shared_ptr<AnimBox>;
-
-    Color boxColor = Color(0.4f, 0.5f, 0.7f);
-    string label;
+    float size;
+    Color color;
+    Vec2 home;                    // where it starts
     TweenMod* tween = nullptr;
 
-    AnimBox(float size = 60) {
-        setSize(size, size);
+    Box(float x, float y, float boxSize, Color boxColor) {
+        home = Vec2(x, y);
+        size = boxSize;
+        color = boxColor;
         tween = addMod<TweenMod>();
+        reset();
+    }
+
+    // Back to the start, unscaled and unrotated
+    void reset() {
+        setPos(home.x, home.y);
+        setScale(1.0f);
+        setRot(0);
     }
 
     void draw() override {
-        // Background with alpha
-        Color c = boxColor;
-        if (tween && tween->isPlaying()) {
-            c = c * 1.2f;  // Brighter when animating
-        }
-        setColor(c);
-        fill();
-        drawRect(0, 0, getWidth(), getHeight());
-
-        // Border
-        noFill();
-        setColor(0.8f, 0.8f, 0.9f);
-        drawRect(0, 0, getWidth(), getHeight());
-
-        // Label
-        if (!label.empty()) {
-            setColor(1.0f, 1.0f, 1.0f);
-            drawBitmapString(label, getWidth() / 2 - label.length() * 4, getHeight() / 2 + 4);
-        }
+        setColor(color);
+        drawRect(-size / 2, -size / 2, size, size);
     }
 };
 
-// =============================================================================
-// EaseDemo - Shows different easing types
-// =============================================================================
-struct EaseDemo {
-    AnimBox::Ptr box;
-    string name;
-    EaseType type;
-};
-
-// =============================================================================
-// Main app
-// =============================================================================
 class tcApp : public App {
 public:
     void setup() override;
-    void update() override;
     void draw() override;
     void keyPressed(int key) override;
 
 private:
-    // Main demo boxes
-    AnimBox::Ptr moveBox_;
-    AnimBox::Ptr scaleBox_;
-    AnimBox::Ptr rotateBox_;
-    AnimBox::Ptr comboBox_;
+    shared_ptr<Box> addBox(float y, float size, Color color);
+    void play();
 
-    // Easing comparison
-    vector<EaseDemo> easeDemos_;
-
-    // State
-    bool animating_ = false;
-    float baseX_ = 100;
-    float targetX_ = 400;
-
-    void startAnimations();
-    void resetPositions();
+    shared_ptr<Box> moveBox, scaleBox, rotateBox, comboBox;
+    shared_ptr<Box> cubicBox, elasticBox, bounceBox;
+    vector<shared_ptr<Box>> boxes;   // all of them, for reset
 };

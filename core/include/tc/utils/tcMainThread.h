@@ -7,7 +7,7 @@
 //
 // The Node tree and all GPU/draw state are owned by the main thread. Worker
 // threads (network onReceive, async timer callbacks, audio callbacks, user
-// tc::Thread subclasses) must NOT touch the tree directly — doing so is a data
+// trussc::Thread subclasses) must NOT touch the tree directly — doing so is a data
 // race on Node::children_ and friends (it crashes, see SECURITY/threading docs).
 //
 // runOnMainThread() is the safe path: it queues `fn` and the framework runs it

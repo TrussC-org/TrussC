@@ -1,5 +1,5 @@
 // =============================================================================
-// videoPlayerExample - TrussC VideoPlayer sample
+// videoPlayerExample - Play a video with VideoPlayer and view playback progress, volume, and speed.
 // =============================================================================
 // Demonstrates video playback using tc::VideoPlayer.
 // - Space: Play/Pause
@@ -62,7 +62,7 @@ void tcApp::draw() {
         // Progress bar at bottom
         float barHeight = 10;
         float barY = getHeight() - barHeight;
-        float progress = video_.getPosition();
+        float progress = video_.getPos();
 
         // Background
         setColor(0.2f);
@@ -79,7 +79,7 @@ void tcApp::draw() {
             setColor(1.0f);
             int currentFrame = video_.getCurrentFrame();
             int totalFrames = video_.getTotalFrames();
-            float currentTime = video_.getPosition() * video_.getDuration();
+            float currentTime = video_.getPos() * video_.getDuration();
 
             string info = formatTime(currentTime) + " / " +
                          formatTime(video_.getDuration()) +
@@ -138,11 +138,11 @@ void tcApp::keyPressed(int key) {
     }
     else if (key == KEY_LEFT) {
         // Seek backward 5%
-        video_.setPosition(video_.getPosition() - 0.05f);
+        video_.setPos(video_.getPos() - 0.05f);
     }
     else if (key == KEY_RIGHT) {
         // Seek forward 5%
-        video_.setPosition(video_.getPosition() + 0.05f);
+        video_.setPos(video_.getPos() + 0.05f);
     }
     else if (key == KEY_UP) {
         // Volume up

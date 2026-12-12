@@ -55,7 +55,7 @@
     #define TC_ASSERT_MAIN_THREAD(op)                                          \
         assert(::trussc::isMainThread() &&                                     \
             "TrussC: " op " must run on the main thread. From a network "      \
-            "onReceive / async timer / audio / tc::Thread callback, wrap the "  \
+            "onReceive / async timer / audio / trussc::Thread callback, wrap the "  \
             "tree edit in runOnMainThread([...]{ ... }).")
 #endif
 
@@ -762,6 +762,10 @@ public:
     }
 
 private:
+    // typeid on a smart-pointer dereference is a call inside typeid, which clang
+    // flags (-Wpotentially-evaluated-expression); take the Node by reference.
+    static const std::type_info* profileTypeOf_(const Node& node) { return &typeid(node); }
+
     bool shortNodeMouseBaseCalled_ = false; // Set only by the deprecated base short forms.
 
     // -------------------------------------------------------------------------
@@ -1173,7 +1177,7 @@ private:
         // Bubble up from the hit node until consumed
         for (Ptr current = result.node; current; current = current->getParent()) {
 #if TC_PROFILER
-            internal::ProfileScope profileNode(current->instanceId_, &typeid(*current), ProfilePhase::Event);
+            internal::ProfileScope profileNode(current->instanceId_, profileTypeOf_(*current), ProfilePhase::Event);
 #endif
             MouseEventArgs local = current->localizeMouse(e);
             const bool handled = current->fireMousePress(local);
@@ -1204,7 +1208,7 @@ private:
             Ptr grabbed = ctx.grabbedNode.lock();
             if (grabbed) {
 #if TC_PROFILER
-                internal::ProfileScope profileNode(grabbed->instanceId_, &typeid(*grabbed), ProfilePhase::Event);
+                internal::ProfileScope profileNode(grabbed->instanceId_, profileTypeOf_(*grabbed), ProfilePhase::Event);
 #endif
                 MouseEventArgs local = grabbed->localizeMouse(e);
                 const bool handled = grabbed->fireMouseRelease(local);
@@ -1225,7 +1229,7 @@ private:
 
         for (Ptr current = result.node; current; current = current->getParent()) {
 #if TC_PROFILER
-            internal::ProfileScope profileNode(current->instanceId_, &typeid(*current), ProfilePhase::Event);
+            internal::ProfileScope profileNode(current->instanceId_, profileTypeOf_(*current), ProfilePhase::Event);
 #endif
             MouseEventArgs local = current->localizeMouse(e);
             const bool handled = current->fireMouseRelease(local);
@@ -1251,7 +1255,7 @@ private:
         Ptr grabbed = ctx.grabbedNode.lock();
         if (grabbed) {
 #if TC_PROFILER
-            internal::ProfileScope profileNode(grabbed->instanceId_, &typeid(*grabbed), ProfilePhase::Event);
+            internal::ProfileScope profileNode(grabbed->instanceId_, profileTypeOf_(*grabbed), ProfilePhase::Event);
 #endif
             internal::MouseEventRaw local = grabbed->localizeMouse(e);
             local.button = ctx.grabbedButton;
@@ -1267,7 +1271,7 @@ private:
         if (!dispatch.current()) return nullptr;
         for (Ptr current = result.node; current; current = current->getParent()) {
 #if TC_PROFILER
-            internal::ProfileScope profileNode(current->instanceId_, &typeid(*current), ProfilePhase::Event);
+            internal::ProfileScope profileNode(current->instanceId_, profileTypeOf_(*current), ProfilePhase::Event);
 #endif
             internal::MouseEventRaw local = current->localizeMouse(e);
             const bool handled = current->fireMouseMove(internal::toMoveArgs(local));
@@ -1289,7 +1293,7 @@ private:
         // Bubble up from hit node to ancestors until consumed
         for (Ptr current = result.node; current; current = current->getParent()) {
 #if TC_PROFILER
-            internal::ProfileScope profileNode(current->instanceId_, &typeid(*current), ProfilePhase::Event);
+            internal::ProfileScope profileNode(current->instanceId_, profileTypeOf_(*current), ProfilePhase::Event);
 #endif
             ScrollEventArgs local = current->localizeScroll(e);
             if (current->fireMouseScroll(local)) {
@@ -1334,13 +1338,13 @@ private:
         if (prev != hit) {
             if (prev) {
 #if TC_PROFILER
-                internal::ProfileScope profileNode(prev->instanceId_, &typeid(*prev), ProfilePhase::Event);
+                internal::ProfileScope profileNode(prev->instanceId_, profileTypeOf_(*prev), ProfilePhase::Event);
 #endif
                 prev->fireMouseLeave();
             }
             if (hit) {
 #if TC_PROFILER
-                internal::ProfileScope profileNode(hit->instanceId_, &typeid(*hit), ProfilePhase::Event);
+                internal::ProfileScope profileNode(hit->instanceId_, profileTypeOf_(*hit), ProfilePhase::Event);
 #endif
                 hit->fireMouseEnter();
             }

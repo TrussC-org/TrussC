@@ -482,7 +482,7 @@ ${POSTLUDE}`);
     });
     fs.writeFileSync(nodePath.join(outdir, 'trussctype_generated.cpp'),
         `${PRELUDE(true)}${decls.map((d) => `void ${d}(const std::shared_ptr<sol::state>& lua);`).join('\n')}
-void tcxLua::setGeneratedTypeBindings(const std::shared_ptr<sol::state>& lua) {
+void tcx::lua::Bindings::setGeneratedTypeBindings(const std::shared_ptr<sol::state>& lua) {
 ${decls.map((d) => `    ${d}(lua);`).join('\n')}
 ${tail}}
 ${POSTLUDE}`);

@@ -8,7 +8,7 @@
 // .glb (JSON and BIN chunks) to a temp directory and loads it with GltfModel.
 // Texture cases use the dummy GPU backend; no window or device is needed.
 //
-// It checks that GltfModel validates model data before reading it:
+// It checks that tcx::gltf::Model validates model data before reading it:
 //   - valid models (indexed, non-indexed, node hierarchy, sparse, GLB) load
 //     as before; sparse values are read tightly packed, also on a strided view
 //   - an accessor or buffer view that runs past its buffer view / buffer (or
@@ -63,7 +63,7 @@ bool jsonTokenFits(size_t count, size_t length, bool stringToken);
 
 using namespace std;
 using namespace tc;
-using tcx::gltf::GltfModel;
+using tcx::gltf::Model;
 namespace gltf_internal = tcx::gltf::internal;
 
 static int g_pass = 0, g_fail = 0;
@@ -243,7 +243,7 @@ static fs::path writeGlb(const GltfBuilder& b) {
 // it logged exactly one Error and left the model empty.
 // `lastWarning` (when given) receives the text of the last warning logged.
 // With `asGlb`, `b` is written as a .glb instead of a .gltf.
-static bool loadCase(const string& name, const GltfBuilder& b, bool expectOk, GltfModel& model,
+static bool loadCase(const string& name, const GltfBuilder& b, bool expectOk, tcx::gltf::Model& model,
                      string* lastWarning = nullptr, bool asGlb = false) {
     fs::path p = asGlb ? writeGlb(b) : writeGltf(b);
     WarningCounter warnings;
@@ -305,7 +305,7 @@ int main() {
             b.primitive += R"({"attributes":{"POSITION":0,"NORMAL":2},"indices":1,"material":)" +
                            to_string(i % 2) + "}";
         }
-        GltfModel model;
+        tcx::gltf::Model model;
         if (loadCase("many textures", b, true, model)) {
             check("many textures: all primitives loaded", model.getNodeCount() == primitiveCount);
             for (int i = 0; i < primitiveCount && i < model.getNodeCount(); ++i) {
@@ -380,7 +380,7 @@ int main() {
     {
         fs::path oldRoot = getDataPathRoot();
         setDataPathRoot(g_dir);
-        GltfModel model;
+        tcx::gltf::Model model;
         WarningCounter logs;
         auto result = model.load(string("missing.gltf"));
         string expected = "file not found: " + pathToUtf8(g_dir / "missing.gltf");
@@ -421,7 +421,7 @@ int main() {
     {
         auto path = writeGltf(triangle());
         ofstream(path, ios::binary | ios::app).write("\0\0\0", 3);
-        GltfModel model;
+        tcx::gltf::Model model;
         check("glTF trailing NULs match parser end of input", model.load(path).ok() && model.getNodeCount() == 1);
         auto b = triangle();
         while (b.json(false).size() % 4 == 0) b.extra += ' ';
@@ -483,7 +483,7 @@ int main() {
                 "},\"values\":{\"bufferView\":" + to_string(vv) +
                 ",\"byteOffset\":" + (kind == 4 ? "2" : "0") + "}}");
         }
-        GltfModel model;
+        tcx::gltf::Model model;
         auto result = model.load(writeGltf(b));
         check("misaligned accessor reports alignment cause " + to_string(kind),
               !result && result.message.find("align") != string::npos && model.getNodeCount() == 0);
@@ -498,7 +498,7 @@ int main() {
             while (json[end - 1] == '=') { json.erase(end - 1, 1); --end; }
             auto path = g_dir / "unpadded.gltf";
             ofstream(path, ios::binary) << json;
-            GltfModel model;
+            tcx::gltf::Model model;
             check("unpadded base64 loads tail " + to_string(tail),
                   model.load(path).ok() && model.getNodeCount() == 1 &&
                   model.getNode(0).mesh.getNumVertices() == 3);
@@ -519,7 +519,7 @@ int main() {
         json += "]}";
         const auto path = g_dir / "large-tables.gltf";
         ofstream(path, ios::binary) << json;
-        GltfModel model;
+        tcx::gltf::Model model;
         size_t tableNotices = 0;
         auto listener = getLogger().onLog.listen([&](LogEventArgs& event) {
             if (event.message.find("large local parse tables") != string::npos) ++tableNotices;
@@ -558,13 +558,13 @@ int main() {
     {
         GltfBuilder b = triangle();
         b.bufferLength = 1000000000;
-        GltfModel model;
+        tcx::gltf::Model model;
         loadCase("inline buffer length exceeds decoded payload", b, false, model);
     }
     {
         GltfBuilder b = triangle();
         b.extra = "\"unused\":" + string(65, '[') + "0" + string(65, ']') + ",";
-        GltfModel model;
+        tcx::gltf::Model model;
         loadCase("nested JSON exceeds parser depth", b, false, model);
         b.extra = "\"unused\":" + string(63, '[') + "0" + string(63, ']') + ",";
         loadCase("JSON at parser depth boundary", b, true, model);
@@ -572,7 +572,7 @@ int main() {
     {
         GltfBuilder b = triangle();
         b.accessors[0] = accessorJson(0, CT_FLOAT, "18446744073709551616", "VEC3");
-        GltfModel model;
+        tcx::gltf::Model model;
         loadCase("integer count outside parser width", b, false, model);
         b = triangle();
         b.primitive = R"({"attributes":{"POSITION":4294967296},"indices":1})";
@@ -596,7 +596,7 @@ int main() {
             ",\"componentType\":5123},\"values\":{\"bufferView\":" +
             to_string(missingIndices ? storedValue : absentView) + "}}"));
         b.primitive = R"({"attributes":{"POSITION":3},"indices":1})";
-        GltfModel model;
+        tcx::gltf::Model model;
         loadCase(missingIndices ? "sparse index storage absent" : "sparse value storage absent", b, false, model);
     }
     {
@@ -604,7 +604,7 @@ int main() {
         bytes[8] = 20; bytes[9] = bytes[10] = bytes[11] = 0;
         auto path = g_dir / "length.glb";
         ofstream(path, ios::binary).write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
-        GltfModel model;
+        tcx::gltf::Model model;
         auto result = model.load(path);
         check("GLB chunks must fit the declared file length", !result && !model.isLoaded());
     }
@@ -628,7 +628,7 @@ int main() {
         ofstream(folder / utf8ToPath("頂点 %20.bin"), ios::binary)
             .write(reinterpret_cast<const char*>(b.bin.data()), (streamsize)b.bin.size());
         ofstream(folder / utf8ToPath("モデル.gltf"), ios::binary) << document.dump();
-        GltfModel model;
+        tcx::gltf::Model model;
         WarningCounter logs;
         auto result = model.load(utf8ToPath("読み込み%20/モデル.gltf"));
         check("encoded URI: relative model, external buffer and texture load",
@@ -667,7 +667,7 @@ int main() {
             }
             fs::path fileName = utf8ToPath(external ? "外部.gltf" : "埋込.gltf");
             ofstream(g_dir / fileName, ios::binary) << json;
-            GltfModel m;
+            tcx::gltf::Model m;
             WarningCounter warnings;
             bool loaded = m.load(fileName).ok();
             string name = external ? "UTF-8 glTF external buffer" : "UTF-8 glTF data URI buffer";
@@ -686,7 +686,7 @@ int main() {
 
     // ----- valid models load as before ---------------------------------------
     {
-        GltfModel m;
+        tcx::gltf::Model m;
         if (loadCase("valid indexed triangle", triangle(), true, m)) {
             const auto& mesh = m.getNode(0).mesh;
             check("valid indexed triangle: one node", m.getNodeCount() == 1);
@@ -702,7 +702,7 @@ int main() {
     {
         GltfBuilder b = triangle();
         b.primitive = R"({"attributes":{"POSITION":0}})";
-        GltfModel m;
+        tcx::gltf::Model m;
         if (loadCase("valid non-indexed triangle", b, true, m)) {
             check("valid non-indexed triangle: 3 vertices, no indices",
                   m.getNodeCount() == 1 && m.getNode(0).mesh.getNumVertices() == 3 &&
@@ -714,7 +714,7 @@ int main() {
         GltfBuilder b = triangle();
         b.nodes = R"([{"children":[1]},{"mesh":0,"translation":[0,0,2]}])";
         b.scenes = R"([{"nodes":[0]}],"scene":0)";
-        GltfModel m;
+        tcx::gltf::Model m;
         if (loadCase("valid node hierarchy", b, true, m)) {
             check("valid node hierarchy: child transform baked",
                   m.getNodeCount() == 1 && vecNear(m.getNode(0).mesh.getVertices()[1], 1, 0, 2));
@@ -731,7 +731,7 @@ int main() {
             ",\"sparse\":{\"count\":1,\"indices\":{\"bufferView\":" + to_string(siv) +
             ",\"componentType\":5123},\"values\":{\"bufferView\":" + to_string(svv) + "}}"));
         b.primitive = R"({"attributes":{"POSITION":3},"indices":1})";
-        GltfModel m;
+        tcx::gltf::Model m;
         if (loadCase("valid sparse accessor", b, true, m)) {
             const auto& v = m.getNode(0).mesh.getVertices();
             check("valid sparse accessor: sparse value applied",
@@ -742,7 +742,7 @@ int main() {
     // ----- GLB: data in the BIN chunk -------------------------------------------
     {
         // Positions and indices read from the BIN chunk
-        GltfModel m;
+        tcx::gltf::Model m;
         if (loadCase("valid GLB", triangle(), true, m, nullptr, true)) {
             const auto& mesh = m.getNode(0).mesh;
             check("valid GLB: 3 vertices, 3 indices",
@@ -759,14 +759,14 @@ int main() {
         GltfBuilder b = triangle();
         b.views[0] = "{\"buffer\":0,\"byteOffset\":" + to_string(b.bin.size() - 28) +
                      ",\"byteLength\":36}";
-        GltfModel m;
+        tcx::gltf::Model m;
         loadCase("GLB buffer view past the BIN chunk", b, false, m, nullptr, true);
     }
     {
         // The buffer declares more bytes than the BIN chunk holds
         GltfBuilder b = triangle();
         b.bufferLength = (long long)b.bin.size() + 16;
-        GltfModel m;
+        tcx::gltf::Model m;
         loadCase("GLB buffer longer than the BIN chunk", b, false, m, nullptr, true);
     }
 
@@ -775,31 +775,31 @@ int main() {
         GltfBuilder b = triangle();
         b.accessors[0] = accessorJson(0, CT_FLOAT, "4", "VEC3");
         b.accessors[2] = accessorJson(2, CT_FLOAT, "4", "VEC3");
-        GltfModel m;
+        tcx::gltf::Model m;
         loadCase("accessor count past its buffer view", b, false, m);
     }
     {
         GltfBuilder b = triangle();
         b.accessors[0] = accessorJson(0, CT_FLOAT, "3", "VEC3", ",\"byteOffset\":4");
-        GltfModel m;
+        tcx::gltf::Model m;
         loadCase("accessor offset past its buffer view", b, false, m);
     }
     {
         GltfBuilder b = triangle();
         b.addViewJson(b.bin.size() - 8, 16);  // runs 8 bytes past the buffer
-        GltfModel m;
+        tcx::gltf::Model m;
         loadCase("buffer view past its buffer", b, false, m);
     }
     {
         GltfBuilder b = triangle();
         b.accessors[1] = accessorJson(7, CT_USHORT, "3", "SCALAR");
-        GltfModel m;
+        tcx::gltf::Model m;
         loadCase("reference to a missing buffer view", b, false, m);
     }
     {
         GltfBuilder b = triangle();
         b.primitive = R"({"attributes":{"POSITION":9},"indices":1})";
-        GltfModel m;
+        tcx::gltf::Model m;
         loadCase("reference to a missing accessor", b, false, m);
     }
     if (is64) {
@@ -807,7 +807,7 @@ int main() {
         GltfBuilder b = triangle();
         b.accessors[0] = accessorJson(0, CT_FLOAT, HUGE_COUNT, "VEC3");
         b.primitive = R"({"attributes":{"POSITION":0}})";
-        GltfModel m;
+        tcx::gltf::Model m;
         loadCase("position count too large to address", b, false, m);
     }
     if (is64) {
@@ -817,7 +817,7 @@ int main() {
         int v = b.addView(idx32, sizeof(idx32));
         b.addAccessor(accessorJson(v, CT_UINT, HUGE_COUNT, "SCALAR"));
         b.primitive = R"({"attributes":{"POSITION":0},"indices":3})";
-        GltfModel m;
+        tcx::gltf::Model m;
         loadCase("index count too large to address", b, false, m);
     }
     if (is64) {
@@ -831,7 +831,7 @@ int main() {
             ",\"sparse\":{\"count\":" + HUGE_COUNT + ",\"indices\":{\"bufferView\":" + to_string(siv) +
             ",\"componentType\":5125},\"values\":{\"bufferView\":" + to_string(svv) + "}}"));
         b.primitive = R"({"attributes":{"POSITION":3}})";
-        GltfModel m;
+        tcx::gltf::Model m;
         loadCase("sparse count too large to address", b, false, m);
     }
     if (is64) {
@@ -846,7 +846,7 @@ int main() {
             ",\"sparse\":{\"count\":1,\"indices\":{\"bufferView\":" + to_string(siv) +
             ",\"componentType\":5123},\"values\":{\"bufferView\":" + to_string(svv) + "}}"));
         b.primitive = R"({"attributes":{"POSITION":3}})";
-        GltfModel m;
+        tcx::gltf::Model m;
         string warning;
         loadCase("accessor without a buffer view, count too large", b, false, m, &warning);
         check("accessor without a buffer view, count too large: reported as such",
@@ -870,7 +870,7 @@ int main() {
             ",\"sparse\":{\"count\":2,\"indices\":{\"bufferView\":" + to_string(siv) +
             ",\"componentType\":5123},\"values\":{\"bufferView\":" + to_string(svv) + "}}"));
         b.primitive = R"({"attributes":{"POSITION":3}})";
-        GltfModel m;
+        tcx::gltf::Model m;
         if (loadCase("valid sparse accessor on a strided view", b, true, m)) {
             const auto& v = m.getNode(0).mesh.getVertices();
             check("valid sparse accessor on a strided view: values read tightly packed",
@@ -888,7 +888,7 @@ int main() {
             ",\"sparse\":{\"count\":2,\"indices\":{\"bufferView\":" + to_string(siv) +
             ",\"componentType\":5123},\"values\":{\"bufferView\":" + to_string(svv) + "}}"));
         b.primitive = R"({"attributes":{"POSITION":3}})";
-        GltfModel m;
+        tcx::gltf::Model m;
         loadCase("sparse values past their buffer view", b, false, m);
     }
     {
@@ -896,7 +896,7 @@ int main() {
         // VEC3 element: refused
         GltfBuilder b = triangle();
         b.views[0] = "{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36,\"byteStride\":4}";
-        GltfModel m;
+        tcx::gltf::Model m;
         string warning;
         loadCase("byteStride smaller than the element", b, false, m, &warning);
         check("byteStride smaller than the element: reported as such",
@@ -907,7 +907,7 @@ int main() {
         // validation failure, not as a range problem
         GltfBuilder b = triangle();
         b.addAccessor(accessorJson(2, CT_INT, "3", "VEC3"));
-        GltfModel m;
+        tcx::gltf::Model m;
         string warning;
         loadCase("unsupported component type", b, false, m, &warning);
         check("unsupported component type: reported by validation",
@@ -923,7 +923,7 @@ int main() {
         b.addAccessor(accessorJson(0, CT_FLOAT, "3", "VEC3",
             ",\"sparse\":{\"count\":1,\"indices\":{\"bufferView\":" + to_string(siv) +
             ",\"componentType\":5124},\"values\":{\"bufferView\":" + to_string(svv) + "}}"));
-        GltfModel m;
+        tcx::gltf::Model m;
         string warning;
         loadCase("unsupported sparse index type", b, false, m, &warning);
         check("unsupported sparse index type: reported by validation",
@@ -934,7 +934,7 @@ int main() {
     {
         GltfBuilder b = triangle();
         b.accessors[2] = accessorJson(2, CT_FLOAT, "2", "VEC3");  // 2 normals, 3 positions
-        GltfModel m;
+        tcx::gltf::Model m;
         loadCase("attribute counts differ", b, false, m);
     }
     {
@@ -943,7 +943,7 @@ int main() {
         int v = b.addView(idx, sizeof(idx));
         b.addAccessor(accessorJson(v, CT_USHORT, "3", "SCALAR"));
         b.primitive = R"({"attributes":{"POSITION":0},"indices":3})";
-        GltfModel m;
+        tcx::gltf::Model m;
         loadCase("index past the vertex count", b, false, m);
     }
     {
@@ -952,7 +952,7 @@ int main() {
         GltfBuilder b = triangle();
         b.addAccessor(accessorJson(0, CT_FLOAT, "3", "VEC2"));
         b.primitive = R"({"attributes":{"POSITION":3},"indices":1})";
-        GltfModel m;
+        tcx::gltf::Model m;
         string warning;
         loadCase("index past the vertices read", b, false, m, &warning);
         check("index past the vertices read: reported by the loader",
@@ -963,7 +963,7 @@ int main() {
         GltfBuilder b = triangle();
         b.primitive = R"({"attributes":{"POSITION":0,"NORMAL":2},"indices":1},)"
                       R"({"attributes":{"NORMAL":2},"indices":1})";
-        GltfModel m;
+        tcx::gltf::Model m;
         string warning;
         if (loadCase("primitive without positions", b, true, m, &warning)) {
             check("primitive without positions: skipped, the other one loaded",
@@ -979,7 +979,7 @@ int main() {
         b.primitive = R"({"attributes":{"NORMAL":2}},)"
                       R"({"attributes":{"POSITION":0,"NORMAL":2},"indices":1},)"
                       R"({"attributes":{"NORMAL":2},"indices":1})";
-        GltfModel m;
+        tcx::gltf::Model m;
         WarningCounter warnings;
         bool ok = m.load(writeGltf(b)).ok();
         check("two primitives without positions: loads, one node",
@@ -994,7 +994,7 @@ int main() {
         b.addAccessor(accessorJson(-1, CT_FLOAT, "3", "VEC3"));
         b.primitive = R"({"attributes":{"POSITION":3}},)"
                       R"({"attributes":{"POSITION":0,"NORMAL":2},"indices":1})";
-        GltfModel m;
+        tcx::gltf::Model m;
         string warning;
         if (loadCase("position accessor without a buffer view", b, true, m, &warning)) {
             check("position accessor without a buffer view: skipped, the other one loaded",
@@ -1012,7 +1012,7 @@ int main() {
                                    "SCALAR"));
         b.primitive = R"({"attributes":{"POSITION":0},"indices":3},)"
                       R"({"attributes":{"POSITION":0,"NORMAL":2},"indices":1})";
-        GltfModel m;
+        tcx::gltf::Model m;
         string warning;
         if (loadCase("index accessor without a buffer view", b, true, m, &warning)) {
             check("index accessor without a buffer view: skipped, the other one loaded",
@@ -1033,7 +1033,7 @@ int main() {
         b.primitive = R"({"attributes":{"POSITION":3}},)"
                       R"({"attributes":{"POSITION":0},"indices":4},)"
                       R"({"attributes":{"POSITION":0,"NORMAL":2},"indices":1})";
-        GltfModel m;
+        tcx::gltf::Model m;
         string warning;
         if (loadCase("accessors on a buffer without data", b, true, m, &warning)) {
             check("accessors on a buffer without data: both skipped, the other one loaded",
@@ -1054,7 +1054,7 @@ int main() {
             ",\"sparse\":{\"count\":4,\"indices\":{\"bufferView\":" + to_string(siv) +
             ",\"componentType\":5123},\"values\":{\"bufferView\":" + to_string(svv) + "}}"));
         b.primitive = R"({"attributes":{"POSITION":3}})";
-        GltfModel m;
+        tcx::gltf::Model m;
         loadCase("more sparse values than elements", b, false, m);
     }
     {
@@ -1075,7 +1075,7 @@ int main() {
                 ",\"sparse\":{\"count\":2,\"indices\":{\"bufferView\":" + to_string(siv) +
                 ",\"componentType\":5123},\"values\":{\"bufferView\":" + to_string(svv) + "}}"));
             b.primitive = R"({"attributes":{"POSITION":3}})";
-            GltfModel m;
+            tcx::gltf::Model m;
             string warning;
             loadCase(c.name, b, false, m, &warning);
             check(string(c.name) + ": reported as not increasing",
@@ -1132,7 +1132,7 @@ int main() {
                 const auto pos = b.extra.find(R"("source":0)");
                 b.extra.insert(pos, R"("sampler":0,)");
             }
-            GltfModel model;
+            tcx::gltf::Model model;
             const string label = string("sampler: ") + c.name;
             if (!loadCase(label, b, true, model)) continue;
             const Texture* texture = model.getNode(0).material.getBaseColorTexture();
@@ -1165,7 +1165,7 @@ int main() {
                          {"pbrMetallicRoughness":{"baseColorTexture":{"index":1}}}],)";
         b.primitive = R"({"attributes":{"POSITION":0},"material":0},
                          {"attributes":{"POSITION":0},"material":1})";
-        GltfModel model;
+        tcx::gltf::Model model;
         if (loadCase("shared image with different samplers", b, true, model)) {
             const auto* first = model.getNode(0).material.getBaseColorTexture();
             const auto* second = model.getNode(1).material.getBaseColorTexture();
@@ -1200,7 +1200,7 @@ int main() {
         GltfBuilder b = texturedTriangle(Json{{"uri", pathToUtf8(outside)}}.dump());
         fs::path modelPath = modelDir / "model.gltf";
         ofstream(modelPath, ios::binary) << b.json();
-        GltfModel m;
+        tcx::gltf::Model m;
         WarningCounter warnings;
         bool loaded = m.load(modelPath).ok();
         check("absolute image uri: geometry loads",
@@ -1232,7 +1232,7 @@ int main() {
                   "\"textures\":[{\"source\":0}],"
                   "\"materials\":[{\"pbrMetallicRoughness\":{\"baseColorTexture\":{\"index\":0}}}],";
         b.primitive = R"({"attributes":{"POSITION":0,"NORMAL":2},"indices":1,"material":0})";
-        GltfModel m;
+        tcx::gltf::Model m;
         if (loadCase("image in a buffer without data", b, true, m)) {
             check("image in a buffer without data: texture skipped",
                   m.getNodeCount() == 1 && !m.getNode(0).material.hasBaseColorTexture());
@@ -1241,7 +1241,7 @@ int main() {
 
     {
         // An external image that does not exist: skipped with a warning
-        GltfModel m;
+        tcx::gltf::Model m;
         string warning;
         if (loadCase("missing image file", texturedTriangle(R"({"uri":"missing.png"})"), true, m,
                      &warning)) {
@@ -1259,7 +1259,7 @@ int main() {
         // the image is skipped because no such file exists (the same
         // outcome, through the missing-file warning). Either way load()
         // succeeds, without that texture, and nothing escapes.
-        GltfModel m;
+        tcx::gltf::Model m;
         string warning;
         bool threw = false;
         bool ok = false;
@@ -1286,7 +1286,7 @@ int main() {
         GltfBuilder b = texturedTriangle(R"({"uri":"missing.png"})");
         b.primitive = R"({"attributes":{"POSITION":0,"NORMAL":2},"indices":1},)"
                       R"({"attributes":{"POSITION":0,"NORMAL":2},"indices":1,"material":0})";
-        GltfModel m;
+        tcx::gltf::Model m;
         gltf_internal::setTextureLoadHookForTests(+[] { throw bad_alloc(); });
         string warning;
         bool threw = false;
@@ -1368,7 +1368,7 @@ int main() {
     }
 
     {
-        GltfModel model;
+        tcx::gltf::Model model;
         string warning;
         gltf_internal::setTextureLoadHookForTests(+[] { throw length_error("mesh vertex count exceeds the Mesh index width"); });
         loadCase("mesh width failure", texturedTriangle(R"({"uri":"missing.png"})"), false, model, &warning);
@@ -1390,7 +1390,7 @@ int main() {
             b.nodes = "[{\"mesh\":0,\"scale\":[" + to_string(scaling.x) + "," +
                 to_string(scaling.y) + "," + to_string(scaling.z) + "],\"rotation\":[0,0," +
                 to_string(std::sin(angle/2)) + "," + to_string(std::cos(angle/2)) + "]}]";
-            GltfModel model;
+            tcx::gltf::Model model;
             if (loadCase("normal node transform", b, true, model)) {
                 const Vec3 expected = (Mat4::rotateZ(angle) * (source / scaling)).normalized();
                 for (const Vec3& n : model.getNode(0).mesh.getNormals())
@@ -1401,7 +1401,7 @@ int main() {
     {
         auto b = triangle();
         b.nodes = R"([{"mesh":0,"scale":[0,0,0]}])";
-        GltfModel model;
+        tcx::gltf::Model model;
         if (loadCase("degenerate node transform", b, true, model))
             check("zero baked normal keeps original", model.getNode(0).mesh.getNormal(0) == Vec3(0,0,1));
     }
@@ -1413,7 +1413,7 @@ int main() {
         GltfBuilder b = triangle();
         b.scenes = "";
         b.nodes = R"([{"children":[1]},{"mesh":0,"translation":[0,0,2]}])";
-        GltfModel m;
+        tcx::gltf::Model m;
         if (loadCase("no scene", b, true, m)) {
             check("no scene: loaded from the root node",
                   m.getNodeCount() == 1 && vecNear(m.getNode(0).mesh.getVertices()[1], 1, 0, 2));
@@ -1423,7 +1423,7 @@ int main() {
         GltfBuilder b = triangle();
         b.scenes = "";
         b.nodes = "";
-        GltfModel m;
+        tcx::gltf::Model m;
         loadCase("no scene and no nodes", b, false, m);
     }
     {
@@ -1438,7 +1438,7 @@ int main() {
         }
         nodes += R"({"mesh":0,"translation":[0,0,1]}])";
         b.nodes = nodes;
-        GltfModel m;
+        tcx::gltf::Model m;
         if (loadCase("deep node hierarchy", b, true, m)) {
             check("deep node hierarchy: transforms accumulated",
                   m.getNodeCount() == 1 &&
@@ -1451,7 +1451,7 @@ int main() {
         GltfBuilder b = triangle();
         b.scenes = "";
         b.nodes = R"([{"children":[1]},{"children":[0],"mesh":0}])";
-        GltfModel m;
+        tcx::gltf::Model m;
         string warning;
         loadCase("node cycle", b, false, m, &warning);
         check("node cycle: reported by validation",
@@ -1462,7 +1462,7 @@ int main() {
         GltfBuilder b = triangle();
         b.scenes = "";
         b.nodes = R"([{"children":[0],"mesh":0}])";
-        GltfModel m;
+        tcx::gltf::Model m;
         loadCase("node that is its own child", b, false, m);
     }
     {
@@ -1470,7 +1470,7 @@ int main() {
         // entries) is refused by the loader's walk
         GltfBuilder b = triangle();
         b.scenes = R"([{"nodes":[0,0]}])";
-        GltfModel m;
+        tcx::gltf::Model m;
         string warning;
         loadCase("scene lists a node twice", b, false, m, &warning);
         check("scene lists a node twice: reported by the loader",
@@ -1479,7 +1479,7 @@ int main() {
 
     // ----- a failed load after a good one leaves the model empty ---------------
     {
-        GltfModel m;
+        tcx::gltf::Model m;
         bool first = m.load(writeGltf(triangle())).ok();
         GltfBuilder bad = triangle();
         bad.accessors[0] = accessorJson(0, CT_FLOAT, "4", "VEC3");

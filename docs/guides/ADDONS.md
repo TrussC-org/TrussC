@@ -429,7 +429,7 @@ using namespace tcx;        // then qualify by addon:  osc::Receiver
 using namespace tcx::osc;   // then bare:              Receiver
 ```
 
-**Note:** TrussC core uses `tc::`; addons use `tcx::<addonname>`. Addons still shipping in flat `tcx::` or legacy `trussc::` keep temporary silent compat aliases until v1.0.0 — see `tcxOsc` / `addons/tcxTemplate` for the migration pattern.
+**Note:** TrussC core uses `tc::`; addons use `tcx::<addonname>`. Addons still shipping in flat `tcx::` or legacy `trussc::` keep temporary silent compat aliases until v1.0.0 — see `tcxOsc` for the migration pattern.
 
 ### File Names
 
@@ -450,6 +450,37 @@ namespace tcx::box2d {
 ```
 
 ---
+
+### Bundled addon API names for v1.0
+
+Public types use the addon namespace: `tcx::osc::Sender`, `tcx::obj::Loader`,
+`tcx::hap::Player`, `tcx::websocket::Client`, and `tcx::depthcamera::Frame`.
+`tcx::midi::MidiIn`, `tcx::midi::MidiOut`, `tcx::quadwarp::QuadWarp`,
+`tcx::lut::Lut3D`, and `tcx::lut::LutShader` keep their names. `tcx::lut::LutShader`
+avoids a collision with the core `Shader` name.
+
+Use `<tcxLut.h>`, `<tcxTls.h>`, and `<tcxWebSocket.h>` for those addons.
+InputReplay's individual headers are scoped, for example
+`<tcxInputReplay/Button.h>`; `<tcxInputReplay.h>` includes the toolbar.
+Public addon headers spell framework references `trussc::`; application code
+can continue to use `tc::` and `using namespace tc;`.
+
+Old type names, flat aliases, and replaced entry points are deprecated until
+v1.0.0. Use the addon namespace explicitly:
+
+```cpp
+void tcApp::setup() {
+    tcx::osc::Message message("/color"); message.addRgba({255, 128, 0, 255});
+}
+```
+
+`osc::Rgba` channels are OSC wire bytes, from 0 to 255, as in this example.
+Use `tcx::imgui::setup/shutdown/begin/end/wantsMouse/wantsKeyboard` for ImGui,
+and `osc::Receiver::onMessage/onBundle/onError` for OSC events.
+Create fresh Lua states with `tcx::lua::Bindings::createState()` and merge OBJ
+groups with `tcx::obj::Loader::toMesh()`. A depth `Recorder` finalizes itself
+on destruction.
+
 
 ## Dependencies
 
@@ -734,17 +765,13 @@ glTF 2.0 / GLB model loader using cgltf.
 
 Hap video codec for fast GPU-accelerated playback.
 
-`HapPlayer::getPixels()` is always empty. For pixels, draw the video into an
+`tcx::hap::Player::getPixels()` is always empty. For pixels, draw the video into an
 Fbo and check the return value of `fbo.readPixels(pixels)`; see
 [tcxHap README › Read Hap frames as pixels](../../addons/tcxHap/README.md#read-hap-frames-as-pixels).
 
 ```cpp
-fbo.begin();
-hap.draw(0, 0);
-fbo.end();
-if (fbo.readPixels(pixels)) {
-    // use pixels
-}
+// tcApp.h: tcx::hap::Player player; Fbo fbo; Pixels pixels;
+void tcApp::draw() { fbo.begin(); player.draw(0, 0); fbo.end(); if (fbo.readPixels(pixels)) logNotice() << pixels.getWidth(); }
 ```
 
 Playback requires GPU support for the movie's BC-compressed texture format.
@@ -754,10 +781,21 @@ experiment). Where BC is not supported, for example on the Simulator, loading
 fails cleanly with `Compressed texture format not supported on this GPU`,
 without a crash. See
 [tcxHap GPU requirements](../../addons/tcxHap/README.md#gpu-requirements).
+There is no API that enables BC formats on unsupported hardware; check load success:
 
-`HapPlayer::load()` resolves relative paths against the data folder via
+```cpp
+// tcApp.h: tcx::hap::Player player;
+void tcApp::setup() { if (!player.load("movie.mov")) logError() << "Movie load failed"; }
+```
+
+`tcx::hap::Player::load()` resolves relative paths against the data folder via
 `getDataPath()`, like `VideoPlayer::load()`. Absolute paths pass through;
 there is no working-directory fallback.
+
+```cpp
+// tcApp.h: tcx::hap::Player player;
+void tcApp::setup() { player.load("movies/clip.mov"); }
+```
 
 **Features:**
 - Hap, Hap Alpha, Hap Q codecs
@@ -799,14 +837,20 @@ See [tcxInputReplay README](../../addons/tcxInputReplay/README.md) for the toolb
 
 3D LUT (Look-Up Table) color grading.
 
-`Lut3D::load()` resolves relative paths against the data folder via
+`tcx::lut::Lut3D::load()` resolves relative paths against the data folder via
 `getDataPath()`, like `Image::load()`. Absolute paths pass through;
 there is no working-directory fallback.
 
-OOM recovery in `Lut3D::load()` is supported in Release builds, or with
+```cpp
+// tcApp.h: tcx::lut::Lut3D lut;
+void tcApp::setup() { lut.load("luts/grade.cube"); }
+```
+
+OOM recovery in `tcx::lut::Lut3D::load()` is supported in Release builds, or with
 iterator debugging off (`_ITERATOR_DEBUG_LEVEL=0` on MSVC). In MSVC Debug,
 empty strings and `fs::path` storage can allocate iterator proxies before
-the load's recovery guard.
+the load's recovery guard. There is no runtime API to change iterator-debug
+allocation; use Release or configure `_ITERATOR_DEBUG_LEVEL=0` when compiling.
 
 **Features:**
 - Load .cube LUT files
@@ -826,9 +870,9 @@ Wavefront OBJ model import/export.
 OSC (Open Sound Control) protocol send/receive.
 
 **Features:**
-- OscSender (send OSC messages)
-- OscReceiver (receive OSC messages)
-- OscMessage, OscBundle (message construction)
+- tcx::osc::Sender (send OSC messages)
+- tcx::osc::Receiver (receive OSC messages)
+- tcx::osc::Message, tcx::osc::Bundle (message construction)
 
 ### tcxQuadWarp
 

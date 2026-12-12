@@ -1,5 +1,5 @@
 // =============================================================================
-// computeReadbackAsyncExample - Read a GPU sum without blocking the app.
+// computeReadbackAsyncExample - Display a GPU-computed sum delivered asynchronously with readAsync().
 //
 // readAsync delivers the result in a later update. Check the result before
 // accessing its values; this path also works on WebGPU.

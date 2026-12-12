@@ -103,8 +103,8 @@ VENDORED_VERSIONS = {
     ],
     "LuaJIT": [("addons/tcxLua/LuaJIT/src/luajit_rolling.h", _line(r'define LUAJIT_VERSION\s+"LuaJIT (\d+\.\d+)'))],
     # Hub fonts: binary subsets; the release tag is recorded next to them.
-    "Inter": [("tools/gui2/fonts/PROVENANCE.md", _line(r"^- Inter release tag: `v([^`]+)`"))],
-    "JetBrains Mono": [("tools/gui2/fonts/PROVENANCE.md", _line(r"^- JetBrains Mono release tag: `v([^`]+)`"))],
+    "Inter": [("tools/trusscli/fonts/PROVENANCE.md", _line(r"^- Inter release tag: `v([^`]+)`"))],
+    "JetBrains Mono": [("tools/trusscli/fonts/PROVENANCE.md", _line(r"^- JetBrains Mono release tag: `v([^`]+)`"))],
 }
 
 

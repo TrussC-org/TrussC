@@ -58,7 +58,7 @@ int main(int argc, char** argv) {
 ''', encoding="utf-8")
             driver = root / "driver"
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-Wall", "-Wextra", "-Werror",
-                            "-I", str(ROOT / "tools/src"), str(source),
-                            str(ROOT / "tools/src/SourceLocator.cpp"),
-                            str(ROOT / "tools/src/ProcessCapture.cpp"), "-o", str(driver)], check=True)
+                            "-I", str(ROOT / "tools/trusscli/src"), str(source),
+                            str(ROOT / "tools/trusscli/src/SourceLocator.cpp"),
+                            str(ROOT / "tools/trusscli/src/ProcessCapture.cpp"), "-o", str(driver)], check=True)
             subprocess.run([str(driver), str(project)], check=True)

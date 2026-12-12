@@ -1,5 +1,6 @@
 {
   "schemaVersion": 1,
+  "screenshot": "docs/preview.png",
   "description": "OSC (Open Sound Control) protocol",
   "author": "tettou771",
   "license": "MIT",

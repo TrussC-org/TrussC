@@ -16,7 +16,7 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 #include "tc/utils/tcLog.h"
-#include "sokol_app_tc.h"
+#include "tc/app/backend/tc_app.h"
 
 // ---------------------------------------------------------------------------
 // Helper: get root view controller from sokol window

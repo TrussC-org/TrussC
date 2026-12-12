@@ -18,7 +18,7 @@ def policyRegression():
             depth += (text[end] == '{') - (text[end] == '}'); end += 1
         return text[match.start():end]
     runtime = source('core/include/tc/app/tcWindowRuntime.cpp')
-    native = source('core/include/sokol/sokol_app_tc.h')
+    native = source('core/include/tc/app/backend/tc_app.h')
     code = r'''
     #include <atomic>
     #include <cstdio>
@@ -408,7 +408,7 @@ def body(s,m):
  while depth:depth+=(s[b]=='{')-(s[b]=='}');b+=1
  return s[a:b]
 win=(root/'core/platform/win/tcPlatform_win.cpp').read_text(encoding='utf-8')
-mac=(root/'core/include/sokol/sokol_app_tc.h').read_text(encoding='utf-8')
+mac=(root/'core/include/tc/app/backend/tc_app.h').read_text(encoding='utf-8')
 code=r'''
 #include <cstdio>
 #include <cmath>

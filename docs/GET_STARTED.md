@@ -146,6 +146,8 @@ an app you can run. The Hub itself is built once, the first time:
 
 **Linux:** Run `./tools/build_linux.sh` (dependencies are installed automatically)
 
+Build output lives in `tools/trusscli/bin/`: `TrussC Hub.app` and the `trusscli` symlink on macOS, `trusscli.exe` on Windows, and `trusscli` on Linux.
+
 The same program is the `trusscli` command for the terminal; `trusscli` with no arguments opens the Hub.
 
 ---
@@ -263,6 +265,9 @@ public:
 
     // File drop
     void filesDropped(const vector<fs::path>& files) override;
+
+private:
+    float x = 0;
 };
 ```
 
@@ -274,30 +279,36 @@ Override only what you need. All methods have empty default implementations.
 #include "tcApp.h"
 
 void tcApp::setup() {
-    // Initialization
+    x = getWidth() / 2;
 }
 
 void tcApp::update() {
-    // Called every frame
+    x += 2;
+    if (x > getWidth()) {
+        x = 0;
+    }
 }
 
 void tcApp::draw() {
-    clear(0.12);  // Background color (grayscale, 0.0–1.0)
-
+    clear(0.12);
     setColor(colors::white);
-    drawCircle(getWidth()/2, getHeight()/2, 100);
+    drawCircle(x, getHeight() / 2, 50);
 }
 
 void tcApp::keyPressed(int key) {
-    if (key == 'f') toggleFullscreen();
+    if (key == 'f') {
+        toggleFullscreen();
+    }
 }
 
 void tcApp::mousePressed(Vec2 pos, int button) {
-    // Handle mouse click at pos.x, pos.y
+    x = pos.x;
 }
 
 // ... implement other overrides as needed
 ```
+
+`setup()` puts the circle in the middle. `update()` moves it 2 pixels to the right every frame and sends it back to the left edge after it passes the right edge. `draw()` draws the circle at that position. Clicking moves the circle to where you click, and the F key toggles fullscreen.
 
 ---
 

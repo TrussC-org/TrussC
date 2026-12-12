@@ -4,7 +4,7 @@
 // The native windowing layer (X11 window + shared GL context with one
 // GLXWindow or EGLSurface per window, timer-paced ticks at the measured refresh
 // rate, sapp_event conversion with the full sokol_app XKB keytable) lives in
-// sokol/sokol_app_tc.h and knows nothing about TrussC. This file maps its C
+// tc/app/backend/tc_app.h and knows nothing about TrussC. This file maps its C
 // API onto TrussC:
 //   tick_cb   -> WindowContext switch + per-window dt + update/draw the tree
 //   event_cb  -> CoreEvents + App hooks + Node-tree dispatch (same keycode
@@ -17,7 +17,7 @@
 
 #if defined(__linux__) && !defined(__ANDROID__) && (defined(SOKOL_GLCORE) || defined(SOKOL_GLES3) || defined(SOKOL_VULKAN))
 #include "tcWindowGeometryX11.h"
-#include "sokol_app_tc.h"   // declarations only (impl lives in sokol_impl.cpp)
+#include "tc/app/backend/tc_app.h"   // declarations only (impl lives in sokol_impl.cpp)
 #include <unistd.h>
 #include "stb/stb_image.h"
 

@@ -4,19 +4,12 @@
 using namespace std;
 using namespace tc;
 
-// =============================================================================
-// tcApp - TrueType font & alignment sample
-// =============================================================================
-
 class tcApp : public App {
 public:
     void setup() override;
     void draw() override;
 
 private:
-    Font font;
-    Font fontSmall;
-    Font fontLarge;
-
-    std::string testText = "Hello, TrussC!";
+    // One Font object per size
+    Font small, medium, large;
 };

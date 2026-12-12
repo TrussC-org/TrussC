@@ -336,8 +336,8 @@ TC_CORE_TEST_MAIN() {
         check("three loops preserve every sample without silence", exact);
     }
     sound.pause();
-    sound.setPosition(0.05f);
-    check("explicit seek reports target", std::abs(sound.getPosition() - 0.05f) < 0.00001f);
+    sound.setCurrentTime(0.05f);
+    check("explicit seek reports target", std::abs(sound.getCurrentTime() - 0.05f) < 0.00001f);
     {
         std::lock_guard<std::mutex> lock(mutex);
         heard.clear();
@@ -359,10 +359,10 @@ TC_CORE_TEST_MAIN() {
         check("decoder seek plays correct tail and wraps", complete && found);
     }
     sound.pause();
-    float before = sound.getPosition();
+    float before = sound.getCurrentTime();
     settings.sampleRate = 96000;
     check("custom decoder reopens at engine re-init", engine.init(settings));
-    check("re-init retains stream position", std::abs(sound.getPosition() - before) < 0.0001f);
+    check("re-init retains stream position", std::abs(sound.getCurrentTime() - before) < 0.0001f);
     sound.stop();
     // Restore the original rate: compare complete AAC loops sample by sample,
     // including encoder delay and padding, independently of callback timing.

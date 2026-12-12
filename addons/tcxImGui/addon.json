@@ -1,5 +1,6 @@
 {
   "schemaVersion": 1,
+  "screenshot": "docs/preview.png",
   "description": "Dear ImGui integration",
   "author": "tettou771",
   "license": "MIT",

@@ -123,11 +123,9 @@ addons/*
 # trusscli / Project Generator (built binary + build artifacts in tools/)
 # =============================================================================
 
-# Exclude trusscli binaries and build output (only source is tracked).
-# trusscli is the single binary that backs both the CLI and the GUI
-# ("TrussC Hub").
+# Ignore output left by builds using the old tools layout.
 tools/trusscli.exe
-tools/trusscli
+tools/trusscli.app
 tools/bin/
 tools/build/
 

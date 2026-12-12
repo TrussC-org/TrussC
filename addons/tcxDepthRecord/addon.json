@@ -1,5 +1,6 @@
 {
   "schemaVersion": 1,
+  "screenshot": "docs/preview.png",
   "description": "Record & replay depth recordings (.tcdc) for any tcxDepthCamera",
   "author": "tettou771",
   "license": "MIT",

@@ -1,18 +1,9 @@
-// =============================================================================
-// scrollContainerExample - ScrollContainer + LayoutMod Demo
-// =============================================================================
-
 #include "tcApp.h"
 
-int main(int argc, char* argv[]) {
-    (void)argc;
-    (void)argv;
-
+int main() {
     WindowSettings settings;
-    settings.title = "scrollContainerExample";
     settings.setSize(960, 600);
+    settings.setTitle("scrollContainerExample - TrussC");
 
-    TC_RUN_APP(tcApp, settings);
-
-    return 0;
+    return TC_RUN_APP(tcApp, settings);
 }

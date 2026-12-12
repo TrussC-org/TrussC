@@ -420,7 +420,7 @@ bool VideoPlayer::isFinishedPlatform() const {
     return result != 0;
 }
 
-float VideoPlayer::getPositionPlatform() const {
+float VideoPlayer::getPosPlatform() const {
     // emscripten_run_script_double doesn't exist, multiply by 1000 and get as int
     int pos1000 = emscripten_run_script_int(R"JS(
         (function() {
@@ -432,7 +432,7 @@ float VideoPlayer::getPositionPlatform() const {
     return pos1000 / 1000.0f;
 }
 
-void VideoPlayer::setPositionPlatform(float pct) {
+void VideoPlayer::setPosPlatform(float pct) {
     char script[256];
     snprintf(script, sizeof(script), R"JS(
         (function() {

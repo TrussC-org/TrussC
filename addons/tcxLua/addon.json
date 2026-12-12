@@ -1,5 +1,6 @@
 {
   "schemaVersion": 1,
+  "screenshot": "docs/preview.png",
   "description": "Lua binding",
   "author": "Fumiya Funatsu, tettou771",
   "license": "MIT",

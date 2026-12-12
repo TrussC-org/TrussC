@@ -10,7 +10,7 @@ R1–R3 in #1098.
 Build through the addon path from the repository root:
 
 ```sh
-tools/bin/trusscli update -p addons/tcxMidi/tests-sysex --tc-root "$PWD" --ide cmake
+tools/trusscli/bin/trusscli update -p addons/tcxMidi/tests-sysex --tc-root "$PWD" --ide cmake
 /path/to/tcbuild.sh cmake -S addons/tcxMidi/tests-sysex -B addons/tcxMidi/tests-sysex/build-linux -DCMAKE_BUILD_TYPE=Release
 /path/to/tcbuild.sh cmake --build addons/tcxMidi/tests-sysex/build-linux --config Release
 addons/tcxMidi/tests-sysex/bin/tests-sysex
@@ -42,7 +42,7 @@ addons/tcxMidi/tests-sysex/bin/tests-sysex --alsa-roundtrip --require-device
 ```
 
 This opens two real ALSA clients and sends patterned 1,048,577-byte and
-1,048,576-byte SysEx through `MidiOut::sendSysex`. A raw sequencer receiver
+1,048,576-byte SysEx through `tcx::midi::MidiOut::sendSysex`. A raw sequencer receiver
 checks all 2,097,153 bytes in order, with a 200-cell input pool. The raw
 subscription avoids depending on observer virtual-port enumeration (#982). No external MIDI
 hardware, MIDI Through device, display, or root privileges are needed, but the

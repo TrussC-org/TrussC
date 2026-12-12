@@ -4,7 +4,7 @@
 
 #include "TrussC.h"
 #include "tc/utils/internal/tcAsyncDialog.h"
-#include "sokol_app_tc.h"
+#include "tc/app/backend/tc_app.h"
 #include "tc/utils/tcTeardown.h"
 
 #if defined(__APPLE__)

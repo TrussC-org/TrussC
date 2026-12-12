@@ -28,7 +28,7 @@ xvfb-run -a python3 .github/scripts/render_regression.py <base-ref> <head-ref>
 ```
 
 The driver creates two temporary detached worktrees, records on their merge-base,
-compares on head, and self-checks head. Build `tools/bin/trusscli` first. Set
+compares on head, and self-checks head. Build `tools/trusscli/bin/trusscli` first. Set
 `TC_BUILD_WRAPPER` when local builds require a build guard. Outputs remain in
 `render-regression-output`; the worktrees are removed even if a comparison fails.
 The initial batch, whose base lacks the harness, self-checks head only.

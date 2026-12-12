@@ -350,7 +350,7 @@ public:
     }
 
     // Change background color during FBO rendering (restart pass)
-    // Called from tc::clear()
+    // Called from trussc::clear()
     void clearColor(float r, float g, float b, float a) {
         if (!target_.activation || target_.activeWindow != &internal::currentWindowContext() ||
             internal::currentWindowContext().currentTarget != &target_) return;

@@ -22,7 +22,7 @@
 // sokol headers
 #include "sokol/sokol_log.h"
 #define SOKOL_NO_ENTRY  // We define our own main()
-#include "sokol/sokol_app_tc.h"
+#include "tc/app/backend/tc_app.h"
 #include "tc/app/internal/tcWindowFullscreen.h"
 #include "sokol/sokol_gfx.h"
 #include "sokol/sokol_glue.h"
@@ -318,7 +318,7 @@ namespace internal {
 // Reopen namespace
 namespace trussc {
 
-// Version: git-tag derived — tc::getVersion() in tc/utils/tcVersion.h
+// Version: git-tag derived — trussc::getVersion() in tc/utils/tcVersion.h
 
 // Math constants defined in tcMath.h: TAU, HALF_TAU, QUARTER_TAU, PI
 
@@ -455,11 +455,11 @@ inline int getViewportHeight() {
     return scale > 0 ? int(target->height / scale) : 0;
 }
 inline Vec2 getViewportSize() { return Vec2(float(getViewportWidth()), float(getViewportHeight())); }
-[[deprecated("Use getViewportWidth(). Will be removed in v1.0.0")]]
+[[deprecated("Use getWindowWidth() for the window, or getViewportWidth() for the current drawing target (Fbo or viewport). Will be removed in v1.0.0")]]
 inline int getWidth() { return getViewportWidth(); }
-[[deprecated("Use getViewportHeight(). Will be removed in v1.0.0")]]
+[[deprecated("Use getWindowHeight() for the window, or getViewportHeight() for the current drawing target (Fbo or viewport). Will be removed in v1.0.0")]]
 inline int getHeight() { return getViewportHeight(); }
-[[deprecated("Use getViewportSize(). Will be removed in v1.0.0")]]
+[[deprecated("Use getWindowSize() for the window, or getViewportSize() for the current drawing target (Fbo or viewport). Will be removed in v1.0.0")]]
 inline Vec2 getSize() { return getViewportSize(); }
 inline Mat4 getViewMatrix() { auto* target = internal::drawingApiTarget(); return target ? target->camera.currentViewMatrix : Mat4{}; }
 inline Mat4 getProjectionMatrix() { auto* target = internal::drawingApiTarget(); return target ? target->camera.currentProjectionMatrix : Mat4{}; }
@@ -542,90 +542,90 @@ bool isInSwapchainPass();
 
 // Set drawing color (float: 0.0 ~ 1.0)
 inline void setColor(float r, float g, float b, float a = 1.0f) {
-    getDefaultContext().setColor(r, g, b, a);
+    ::trussc::internal::getDefaultContext().setColor(r, g, b, a);
 }
 
 // Grayscale (0.0-1.0)
 inline void setColor(float gray, float a = 1.0f) {
-    getDefaultContext().setColor(gray, a);
+    ::trussc::internal::getDefaultContext().setColor(gray, a);
 }
 
 // Set using Color struct
 inline void setColor(const Color& c) {
-    getDefaultContext().setColor(c);
+    ::trussc::internal::getDefaultContext().setColor(c);
 }
 
 // Get current drawing color
 inline Color getColor() {
-    return getDefaultContext().getColor();
+    return ::trussc::internal::getDefaultContext().getColor();
 }
 
 // Set using HSB (H: 0-1, S: 0-1, B: 0-1)
 inline void setColorHSB(float h, float s, float b, float a = 1.0f) {
-    getDefaultContext().setColorHSB(h, s, b, a);
+    ::trussc::internal::getDefaultContext().setColorHSB(h, s, b, a);
 }
 
 // Set using OKLab (L: 0-1, a: ~-0.4-0.4, b: ~-0.4-0.4)
 inline void setColorOKLab(float L, float a_lab, float b_lab, float alpha = 1.0f) {
-    getDefaultContext().setColorOKLab(L, a_lab, b_lab, alpha);
+    ::trussc::internal::getDefaultContext().setColorOKLab(L, a_lab, b_lab, alpha);
 }
 
 // Set using OKLCH (L: 0-1, C: 0-0.4, H: 0-1) - most perceptually natural
 inline void setColorOKLCH(float L, float C, float H, float alpha = 1.0f) {
-    getDefaultContext().setColorOKLCH(L, C, H, alpha);
+    ::trussc::internal::getDefaultContext().setColorOKLCH(L, C, H, alpha);
 }
 
 // Enable fill mode (solid shapes)
 inline void fill() {
-    getDefaultContext().fill();
+    ::trussc::internal::getDefaultContext().fill();
 }
 
 // Enable stroke mode (outlines only) - like oF's noFill()
 inline void noFill() {
-    getDefaultContext().noFill();
+    ::trussc::internal::getDefaultContext().noFill();
 }
 
 // Stroke style
 inline void setStrokeWeight(float weight) {
-    getDefaultContext().setStrokeWeight(weight);
+    ::trussc::internal::getDefaultContext().setStrokeWeight(weight);
 }
 
 inline float getStrokeWeight() {
-    return getDefaultContext().getStrokeWeight();
+    return ::trussc::internal::getDefaultContext().getStrokeWeight();
 }
 
 inline void setStrokeCap(StrokeCap cap) {
-    getDefaultContext().setStrokeCap(cap);
+    ::trussc::internal::getDefaultContext().setStrokeCap(cap);
 }
 
 inline StrokeCap getStrokeCap() {
-    return getDefaultContext().getStrokeCap();
+    return ::trussc::internal::getDefaultContext().getStrokeCap();
 }
 
 inline void setStrokeJoin(StrokeJoin join) {
-    getDefaultContext().setStrokeJoin(join);
+    ::trussc::internal::getDefaultContext().setStrokeJoin(join);
 }
 
 inline StrokeJoin getStrokeJoin() {
-    return getDefaultContext().getStrokeJoin();
+    return ::trussc::internal::getDefaultContext().getStrokeJoin();
 }
 
 // Point drawing state (size in logical pixels, like strokeWeight). Drives the
 // GPU splat path of a Mesh drawn in PrimitiveMode::Points.
 inline void setPointSize(float px) {
-    getDefaultContext().setPointSize(px);
+    ::trussc::internal::getDefaultContext().setPointSize(px);
 }
 
 inline float getPointSize() {
-    return getDefaultContext().getPointSize();
+    return ::trussc::internal::getDefaultContext().getPointSize();
 }
 
 inline void setPointStyle(PointStyle s) {
-    getDefaultContext().setPointStyle(s);
+    ::trussc::internal::getDefaultContext().setPointStyle(s);
 }
 
 inline PointStyle getPointStyle() {
-    return getDefaultContext().getPointStyle();
+    return ::trussc::internal::getDefaultContext().getPointStyle();
 }
 
 // ---------------------------------------------------------------------------
@@ -770,7 +770,7 @@ inline void resetBlendMode() {
 
 // Stencil is ordinary Style state; reset changes state, never stored bytes.
 inline void setStencilDesc(const StencilDesc& desc) {
-    getDefaultContext().setStencilDesc(desc);
+    ::trussc::internal::getDefaultContext().setStencilDesc(desc);
 }
 inline StencilDesc getStencilDesc() {
     auto* target = internal::drawingApiTarget();
@@ -795,7 +795,13 @@ inline void restoreBlendPipeline() {
 // entry/return inherits it. EasyCam::begin() saves this flag and enables it,
 // keeping the current blend mode; end() restores the saved flag and pipeline.
 // Explicit disableDepthTest() also takes effect inside a camera scope.
+// Lit mesh draws (a Material selected, mesh with normals) use the PBR pipeline,
+// which always tests and writes depth; these flags do not affect them.
 // Screen setup still selects the always-depth-tested 3D pipeline separately.
+// popStyle() / resetStyle() (and so the reset before each Node's draw()) keep
+// that selection when they restore the blend mode it already has; an explicit
+// setBlendMode(), enableDepthTest() or disableDepthTest() replaces it with a
+// blend pipeline.
 
 // Enable depth test/write on the current (and future) blend pipelines
 inline void enableDepthTest() {
@@ -1247,130 +1253,130 @@ inline void disable3D() {
 
 // Rectangle (top-left coordinate + size)
 inline void drawRect(Vec3 pos, Vec2 size) {
-    getDefaultContext().drawRect(pos, size);
+    ::trussc::internal::getDefaultContext().drawRect(pos, size);
 }
 
 inline void drawRect(Vec3 pos, float w, float h) {
-    getDefaultContext().drawRect(pos, w, h);
+    ::trussc::internal::getDefaultContext().drawRect(pos, w, h);
 }
 
 inline void drawRect(float x, float y, float w, float h) {
-    getDefaultContext().drawRect(x, y, w, h);
+    ::trussc::internal::getDefaultContext().drawRect(x, y, w, h);
 }
 
 // Rounded rectangle (circular arc corners)
 inline void drawRectRounded(Vec3 pos, Vec2 size, float radius) {
-    getDefaultContext().drawRectRounded(pos, size, radius);
+    ::trussc::internal::getDefaultContext().drawRectRounded(pos, size, radius);
 }
 
 inline void drawRectRounded(float x, float y, float w, float h, float radius) {
-    getDefaultContext().drawRectRounded(x, y, w, h, radius);
+    ::trussc::internal::getDefaultContext().drawRectRounded(x, y, w, h, radius);
 }
 
 // Squircle rectangle (curvature-continuous corners, iOS-style)
 inline void drawRectSquircle(Vec3 pos, Vec2 size, float radius) {
-    getDefaultContext().drawRectSquircle(pos, size, radius);
+    ::trussc::internal::getDefaultContext().drawRectSquircle(pos, size, radius);
 }
 
 inline void drawRectSquircle(float x, float y, float w, float h, float radius) {
-    getDefaultContext().drawRectSquircle(x, y, w, h, radius);
+    ::trussc::internal::getDefaultContext().drawRectSquircle(x, y, w, h, radius);
 }
 
 // Superellipse inscribed in the rect (pos, size) — drop-in alternative to
 // drawRectRounded. n morphs the shape (2=ellipse, 4=squircle, higher->rect);
 // default n=5 approximates the Apple app-icon silhouette.
 inline void drawSuperellipse(Vec3 pos, Vec2 size, float n = 5.0f) {
-    getDefaultContext().drawSuperellipse(pos, size, n);
+    ::trussc::internal::getDefaultContext().drawSuperellipse(pos, size, n);
 }
 
 inline void drawSuperellipse(float x, float y, float w, float h, float n = 5.0f) {
-    getDefaultContext().drawSuperellipse(x, y, w, h, n);
+    ::trussc::internal::getDefaultContext().drawSuperellipse(x, y, w, h, n);
 }
 
 // Circle
 inline void drawCircle(Vec3 center, float radius) {
-    getDefaultContext().drawCircle(center, radius);
+    ::trussc::internal::getDefaultContext().drawCircle(center, radius);
 }
 
 inline void drawCircle(float cx, float cy, float radius) {
-    getDefaultContext().drawCircle(cx, cy, radius);
+    ::trussc::internal::getDefaultContext().drawCircle(cx, cy, radius);
 }
 
 // Ellipse
 inline void drawEllipse(Vec3 center, Vec2 radii) {
-    getDefaultContext().drawEllipse(center, radii);
+    ::trussc::internal::getDefaultContext().drawEllipse(center, radii);
 }
 
 inline void drawEllipse(Vec3 center, float rx, float ry) {
-    getDefaultContext().drawEllipse(center, rx, ry);
+    ::trussc::internal::getDefaultContext().drawEllipse(center, rx, ry);
 }
 
 inline void drawEllipse(float cx, float cy, float rx, float ry) {
-    getDefaultContext().drawEllipse(cx, cy, rx, ry);
+    ::trussc::internal::getDefaultContext().drawEllipse(cx, cy, rx, ry);
 }
 
 // Arc — see RenderContext::drawArc for semantics. Angles in radians.
 inline void drawArc(Vec3 center, float radius, float angleBegin, float angleEnd) {
-    getDefaultContext().drawArc(center, radius, angleBegin, angleEnd);
+    ::trussc::internal::getDefaultContext().drawArc(center, radius, angleBegin, angleEnd);
 }
 inline void drawArc(float x, float y, float radius, float angleBegin, float angleEnd) {
-    getDefaultContext().drawArc(x, y, radius, angleBegin, angleEnd);
+    ::trussc::internal::getDefaultContext().drawArc(x, y, radius, angleBegin, angleEnd);
 }
 
 // Bezier — stroke-only. Cubic / quadratic / N-th order via overloading.
 inline void drawBezier(Vec3 p0, Vec3 p1, Vec3 p2, Vec3 p3) {
-    getDefaultContext().drawBezier(p0, p1, p2, p3);
+    ::trussc::internal::getDefaultContext().drawBezier(p0, p1, p2, p3);
 }
 inline void drawBezier(Vec3 p0, Vec3 p1, Vec3 p2) {
-    getDefaultContext().drawBezier(p0, p1, p2);
+    ::trussc::internal::getDefaultContext().drawBezier(p0, p1, p2);
 }
 inline void drawBezier(const std::vector<Vec3>& controlPoints) {
-    getDefaultContext().drawBezier(controlPoints);
+    ::trussc::internal::getDefaultContext().drawBezier(controlPoints);
 }
 
 // Catmull-Rom curve — stroke-only. p1->p2 is the drawn segment, with
 // p0/p3 acting as tangent influences. Same semantics as oF's drawCurve.
 inline void drawCurve(Vec3 p0, Vec3 p1, Vec3 p2, Vec3 p3) {
-    getDefaultContext().drawCurve(p0, p1, p2, p3);
+    ::trussc::internal::getDefaultContext().drawCurve(p0, p1, p2, p3);
 }
 // Chained Catmull-Rom through N points (open). Requires N >= 4.
 inline void drawCurve(const std::vector<Vec3>& points) {
-    getDefaultContext().drawCurve(points);
+    ::trussc::internal::getDefaultContext().drawCurve(points);
 }
 // Chained Catmull-Rom with closed=true for a smooth wraparound loop.
 inline void drawCurve(const std::vector<Vec3>& points, bool closed) {
-    getDefaultContext().drawCurve(points, closed);
+    ::trussc::internal::getDefaultContext().drawCurve(points, closed);
 }
 
 // Line
 inline void drawLine(Vec3 p1, Vec3 p2) {
-    getDefaultContext().drawLine(p1, p2);
+    ::trussc::internal::getDefaultContext().drawLine(p1, p2);
 }
 
 inline void drawLine(float x1, float y1, float x2, float y2) {
-    getDefaultContext().drawLine(x1, y1, x2, y2);
+    ::trussc::internal::getDefaultContext().drawLine(x1, y1, x2, y2);
 }
 
 inline void drawLine(float x1, float y1, float z1, float x2, float y2, float z2) {
-    getDefaultContext().drawLine(x1, y1, z1, x2, y2, z2);
+    ::trussc::internal::getDefaultContext().drawLine(x1, y1, z1, x2, y2, z2);
 }
 
 // Triangle
 inline void drawTriangle(Vec3 p1, Vec3 p2, Vec3 p3) {
-    getDefaultContext().drawTriangle(p1, p2, p3);
+    ::trussc::internal::getDefaultContext().drawTriangle(p1, p2, p3);
 }
 
 inline void drawTriangle(float x1, float y1, float x2, float y2, float x3, float y3) {
-    getDefaultContext().drawTriangle(x1, y1, x2, y2, x3, y3);
+    ::trussc::internal::getDefaultContext().drawTriangle(x1, y1, x2, y2, x3, y3);
 }
 
 // Point
 inline void drawPoint(Vec3 pos) {
-    getDefaultContext().drawPoint(pos);
+    ::trussc::internal::getDefaultContext().drawPoint(pos);
 }
 
 inline void drawPoint(float x, float y) {
-    getDefaultContext().drawPoint(x, y);
+    ::trussc::internal::getDefaultContext().drawPoint(x, y);
 }
 
 // -----------------------------------------------------------------------
@@ -1378,19 +1384,19 @@ inline void drawPoint(float x, float y) {
 // -----------------------------------------------------------------------
 
 inline void setCurveTolerance(float pixels) {
-    getDefaultContext().setCurveTolerance(pixels);
+    ::trussc::internal::getDefaultContext().setCurveTolerance(pixels);
 }
 inline void setCurveResolution(int n) {
-    getDefaultContext().setCurveResolution(n);
+    ::trussc::internal::getDefaultContext().setCurveResolution(n);
 }
 inline float getCurveTolerance() {
-    return getDefaultContext().getCurveTolerance();
+    return ::trussc::internal::getDefaultContext().getCurveTolerance();
 }
 inline int getCurveResolution() {
-    return getDefaultContext().getCurveResolution();
+    return ::trussc::internal::getDefaultContext().getCurveResolution();
 }
 inline CurveStyle::Mode getCurveMode() {
-    return getDefaultContext().getCurveMode();
+    return ::trussc::internal::getDefaultContext().getCurveMode();
 }
 
 // Legacy alias. Forwards to setCurveResolution to avoid double-warning;
@@ -1398,7 +1404,7 @@ inline CurveStyle::Mode getCurveMode() {
 // Will be removed in v1.0.0
 [[deprecated("Use setCurveResolution(int), or setCurveTolerance(float) for adaptive quality. Will be removed in v1.0.0")]]
 inline void setCircleResolution(int res) {
-    getDefaultContext().setCurveResolution(res);
+    ::trussc::internal::getDefaultContext().setCurveResolution(res);
 }
 
 [[deprecated("Use getCurveResolution() instead. Will be removed in v1.0.0")]]
@@ -1408,11 +1414,11 @@ inline int getCircleResolution() {
 
 // Check fill/stroke state
 inline bool isFillEnabled() {
-    return getDefaultContext().isFillEnabled();
+    return ::trussc::internal::getDefaultContext().isFillEnabled();
 }
 
 inline bool isStrokeEnabled() {
-    return getDefaultContext().isStrokeEnabled();
+    return ::trussc::internal::getDefaultContext().isStrokeEnabled();
 }
 
 // ---------------------------------------------------------------------------
@@ -1423,7 +1429,7 @@ inline bool isStrokeEnabled() {
 // getBitmapStringWidth / getBitmapStringHeight, so it follows setBitmapLineHeight.
 [[deprecated("Use getBitmapStringBBox() instead. Will be removed in v1.0.0")]]
 inline void getBitmapStringBounds(const std::string& text, float& width, float& height) {
-    const auto& ctx = getDefaultContext();
+    const auto& ctx = ::trussc::internal::getDefaultContext();
     width  = ctx.getBitmapStringWidth(text);
     height = ctx.getBitmapStringHeight(text);
 }
@@ -1530,75 +1536,75 @@ inline void ensureFontAtlasForText(const std::string& text) {
 // screenFixed = true (default): fixed to screen (cancel rotation/scale)
 // screenFixed = false: follow current matrix transformation (rotation/scale applied)
 inline void drawBitmapString(const std::string& text, Vec3 pos, bool screenFixed = true) {
-    getDefaultContext().drawBitmapString(text, pos, screenFixed);
+    ::trussc::internal::getDefaultContext().drawBitmapString(text, pos, screenFixed);
 }
 
 inline void drawBitmapString(const std::string& text, float x, float y, bool screenFixed = true) {
-    getDefaultContext().drawBitmapString(text, x, y, screenFixed);
+    ::trussc::internal::getDefaultContext().drawBitmapString(text, x, y, screenFixed);
 }
 
 // Draw bitmap string (with scale)
 inline void drawBitmapString(const std::string& text, Vec3 pos, float scale) {
-    getDefaultContext().drawBitmapString(text, pos, scale);
+    ::trussc::internal::getDefaultContext().drawBitmapString(text, pos, scale);
 }
 
 inline void drawBitmapString(const std::string& text, float x, float y, float scale) {
-    getDefaultContext().drawBitmapString(text, x, y, scale);
+    ::trussc::internal::getDefaultContext().drawBitmapString(text, x, y, scale);
 }
 
 // Draw bitmap string (with alignment)
 inline void drawBitmapString(const std::string& text, Vec3 pos,
                               Direction h, Direction v) {
-    getDefaultContext().drawBitmapString(text, pos, h, v);
+    ::trussc::internal::getDefaultContext().drawBitmapString(text, pos, h, v);
 }
 
 inline void drawBitmapString(const std::string& text, float x, float y,
                               Direction h, Direction v) {
-    getDefaultContext().drawBitmapString(text, x, y, h, v);
+    ::trussc::internal::getDefaultContext().drawBitmapString(text, x, y, h, v);
 }
 
 // Set text alignment
 inline void setTextAlign(Direction h, Direction v) {
-    getDefaultContext().setTextAlign(h, v);
+    ::trussc::internal::getDefaultContext().setTextAlign(h, v);
 }
 
 // Get current text alignment
 inline Direction getTextAlignH() {
-    return getDefaultContext().getTextAlignH();
+    return ::trussc::internal::getDefaultContext().getTextAlignH();
 }
 
 inline Direction getTextAlignV() {
-    return getDefaultContext().getTextAlignV();
+    return ::trussc::internal::getDefaultContext().getTextAlignV();
 }
 
 // Set bitmap font line height (spacing for \n in drawBitmapString)
 inline void setBitmapLineHeight(float h) {
-    getDefaultContext().setBitmapLineHeight(h);
+    ::trussc::internal::getDefaultContext().setBitmapLineHeight(h);
 }
 
 // Get bitmap font line height (spacing for \n in drawBitmapString)
 inline float getBitmapLineHeight() {
-    return getDefaultContext().getBitmapLineHeight();
+    return ::trussc::internal::getDefaultContext().getBitmapLineHeight();
 }
 
-// Get bitmap font character height (CHAR_TEX_HEIGHT = 16)
+// Get bitmap font character height (CELL_H = 16)
 inline float getBitmapFontHeight() {
-    return getDefaultContext().getBitmapFontHeight();
+    return ::trussc::internal::getDefaultContext().getBitmapFontHeight();
 }
 
 // Get bitmap string width
 inline float getBitmapStringWidth(const std::string& text) {
-    return getDefaultContext().getBitmapStringWidth(text);
+    return ::trussc::internal::getDefaultContext().getBitmapStringWidth(text);
 }
 
 // Get bitmap string height
 inline float getBitmapStringHeight(const std::string& text) {
-    return getDefaultContext().getBitmapStringHeight(text);
+    return ::trussc::internal::getDefaultContext().getBitmapStringHeight(text);
 }
 
 // Get bitmap string bounding box
 inline Rect getBitmapStringBBox(const std::string& text) {
-    return getDefaultContext().getBitmapStringBBox(text);
+    return ::trussc::internal::getDefaultContext().getBitmapStringBBox(text);
 }
 
 // Draw bitmap string with background highlight
@@ -1657,8 +1663,8 @@ inline void drawBitmapStringHighlight(const std::string& text, float x, float y,
 
     sgl_begin_quads();
     sgl_c4f(foreground.r, foreground.g, foreground.b, foreground.a);
-    const float charH = bitmapfont::CHAR_TEX_HEIGHT;
-    const float tabW  = bitmapfont::CHAR_TEX_WIDTH * 8.0f;
+    const float charH = bitmapfont::CELL_H;
+    const float tabW  = bitmapfont::CELL_W * 8.0f;
     float cursorX = worldX;
     float cursorY = worldY;
 
@@ -3128,7 +3134,7 @@ namespace trussc {
 // 3D Primitives (respects fill/noFill state)
 inline void drawBox(float w, float h, float d) {
     auto mesh = createBox(w, h, d);
-    if (getDefaultContext().isFillEnabled()) {
+    if (::trussc::internal::getDefaultContext().isFillEnabled()) {
         mesh.draw();
     } else {
         mesh.drawWireframe();
@@ -3160,7 +3166,7 @@ inline void drawBox(float x, float y, float z, float size) {
 
 inline void drawSphere(float radius, int resolution = 16) {
     auto mesh = createSphere(radius, resolution);
-    if (getDefaultContext().isFillEnabled()) {
+    if (::trussc::internal::getDefaultContext().isFillEnabled()) {
         mesh.draw();
     } else {
         mesh.drawWireframe();
@@ -3180,7 +3186,7 @@ inline void drawSphere(float x, float y, float z, float radius, int resolution =
 
 inline void drawCone(float radius, float height, int resolution = 16) {
     auto mesh = createCone(radius, height, resolution);
-    if (getDefaultContext().isFillEnabled()) {
+    if (::trussc::internal::getDefaultContext().isFillEnabled()) {
         mesh.draw();
     } else {
         mesh.drawWireframe();
