@@ -160,6 +160,7 @@ def orderingRegression():
     sgl_context sgl_get_context(){return {}; } void sgl_set_context(sgl_context){}
     bool tc_internal_gpu_frame_has_work(){return false;} void endGpuFrame(){}
     struct ProcessDrawingScope{};
+    void (*profileCaptureTick)()=nullptr;
     struct TeardownSteps{template<class F>void run(const char*,F f){f();}};
     struct Operations{void (*queues)()=+[]{++callbacks;};} operations;
     auto& hostServiceOperationsForTests(){return operations;}

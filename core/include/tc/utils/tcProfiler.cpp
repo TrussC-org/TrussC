@@ -647,7 +647,10 @@ Profile aggregateProfile(const ProfileReadSnapshot& snapshot) {
             profileCodeSource(function->name, function->module, false, executable) == ProfileCodeSource::app &&
             !isProfileProgramEntry(function->name));
     }
-    std::vector<uint32_t> seen(dense.functions.size());
+    std::vector<uint32_t> seen(dense.functions.size()), seenBelow(dense.functions.size());
+    // Samples in which a function sits below (leafward of) a listed wait: the syscall
+    // trampolines a wait calls, such as glibc 2.41+'s unnamed __syscall_cancel_arch.
+    std::vector<uint64_t> belowWait(dense.functions.size());
     struct EdgeCount {
         uint64_t key, samples = 0;
         size_t caller, callee;
@@ -660,11 +663,18 @@ Profile aggregateProfile(const ProfileReadSnapshot& snapshot) {
         // No limit on stack count: recycle stamps if the ordinal wraps.
         if (++stamp == 0) {
             std::fill(seen.begin(), seen.end(), 0);
+            std::fill(seenBelow.begin(), seenBelow.end(), 0);
             for (auto& edge : edges) edge.stamp = 0;
             stamp = 1;
         }
         bool waiting = false;
         size_t owner = out.functions.size();
+        size_t firstWait = 0;
+        while (firstWait < stack.frames.size() && !out.functions[dense.indices[stack.frames[firstWait]]].wait) ++firstWait;
+        for (size_t i = 0; i < firstWait && firstWait < stack.frames.size(); ++i) {
+            const uint32_t index = dense.indices[stack.frames[i]];
+            if (seenBelow[index] != stamp) { seenBelow[index] = stamp; belowWait[index] += stack.samples; }
+        }
         for (size_t i = 0; i < stack.frames.size(); ++i) {
             const uint32_t index = dense.indices[stack.frames[i]];
             auto& fn = out.functions[index];
@@ -692,6 +702,10 @@ Profile aggregateProfile(const ProfileReadSnapshot& snapshot) {
         if (waiting) out.waitSamples += stack.samples;
         else if (owner != out.functions.size()) out.functions[owner].own += stack.samples;
     }
+    // A function seen only below waits is part of the wait (mark after counting, so the
+    // listed waits alone decide waitSamples and own above).
+    for (size_t i = 0; i < out.functions.size(); ++i)
+        if (!out.functions[i].wait && out.functions[i].total && belowWait[i] == out.functions[i].total) out.functions[i].wait = true;
     // Dense indices order by function identity, so edges follow caller/callee key order.
     std::sort(edges.begin(), edges.end(), [](const auto& a, const auto& b) { return a.key < b.key; });
     out.edges.reserve(edges.size());
@@ -2472,23 +2486,34 @@ bool profileMachThreadGone(uint32_t port, int resumeError) noexcept {
         return error == KERN_TERMINATED || error == MACH_SEND_INVALID_DEST;
     };
     // A thread that exits during thread_resume can also kill the port mid-RPC
-    // (MIG_SERVER_DIED). Each of these only allows the thread_info check below.
+    // (MIG_SERVER_DIED), and one already in kernel teardown answers KERN_FAILURE.
+    // Each of these only allows the thread_info check below.
     if (!goneError(resumeError) && resumeError != KERN_INVALID_ARGUMENT &&
-        resumeError != MIG_SERVER_DIED) return false;
-    thread_basic_info_data_t info{};
-    mach_msg_type_number_t count = THREAD_BASIC_INFO_COUNT;
-    const auto error = thread_info(port, THREAD_BASIC_INFO, reinterpret_cast<thread_info_t>(&info), &count);
-    if (goneError(error)) return true;
-    // This is a retained, previously suspended thread right, so its name
-    // cannot be reused for another object. With the valid BASIC_INFO flavor
-    // and count above, XNU returns INVALID_ARGUMENT only when it cannot convert
-    // the port to a thread (thread_info / thread_info_internal in XNU).
-    // Observed on macOS 26: even after pthread_join, the defunct port can still
-    // report SEND rather than DEAD_NAME. Requiring DEAD_NAME loses this race.
-    mach_port_type_t type = 0;
-    return error == KERN_INVALID_ARGUMENT &&
-        mach_port_type(mach_task_self(), port, &type) == KERN_SUCCESS &&
-        (type & (MACH_PORT_TYPE_SEND | MACH_PORT_TYPE_DEAD_NAME));
+        resumeError != MIG_SERVER_DIED && resumeError != KERN_FAILURE) return false;
+    // Teardown can outlast the failed resume by a few milliseconds, with thread_info
+    // still answering. A thread in teardown never returns to user code, so waiting
+    // here is safe; only a thread that stays alive is treated as a real failure.
+    for (int attempt = 0; attempt < 250; ++attempt) { // about 50 ms
+        thread_basic_info_data_t info{};
+        mach_msg_type_number_t count = THREAD_BASIC_INFO_COUNT;
+        const auto error = thread_info(port, THREAD_BASIC_INFO, reinterpret_cast<thread_info_t>(&info), &count);
+        if (goneError(error)) return true;
+        // This is a retained, previously suspended thread right, so its name
+        // cannot be reused for another object. With the valid BASIC_INFO flavor
+        // and count above, XNU returns INVALID_ARGUMENT only when it cannot convert
+        // the port to a thread (thread_info / thread_info_internal in XNU).
+        // Observed on macOS 26: even after pthread_join, the defunct port can still
+        // report SEND rather than DEAD_NAME. Requiring DEAD_NAME loses this race.
+        if (error == KERN_INVALID_ARGUMENT) {
+            mach_port_type_t type = 0;
+            return mach_port_type(mach_task_self(), port, &type) == KERN_SUCCESS &&
+                (type & (MACH_PORT_TYPE_SEND | MACH_PORT_TYPE_DEAD_NAME));
+        }
+        // The thread can also die during this thread_info RPC: ask again.
+        if (error != KERN_SUCCESS && error != MIG_SERVER_DIED) return false;
+        std::this_thread::sleep_for(std::chrono::microseconds(200));
+    }
+    return false;
 }
 #endif
 #if TC_LINUX_PROFILER

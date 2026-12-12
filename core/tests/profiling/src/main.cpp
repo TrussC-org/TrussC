@@ -1993,9 +1993,25 @@ void profileClassification() {
         own += fn.own;
         if (fn.address == 2) check(fn.own == 12 && fn.total == 17, "nearest app owns non-wait library work once despite recursion");
         else check(fn.own == 0, "library, outer app, and program entries receive no own samples");
-        check(fn.wait == (fn.address == 4), "wait flag comes from function name");
+        // syscall only runs below nanosleep here, so it counts as part of that wait.
+        check(fn.wait == (fn.address == 4 || fn.address == 5), "wait flag comes from the name or from running only below a wait");
     }
     check(p.waitSamples == 5 && own == 12 && own <= p.samples - p.waitSamples, "wait anywhere in stack excludes own attribution");
+    {
+        // glibc 2.41+ sleeps in an unnamed syscall trampoline below clock_nanosleep.
+        ProfileReadSnapshot below;
+        below.profile.samples = 13;
+        below.functions = {{"libc.so.6+0xb46e0", {}, "libc.so.6", 1}, {"clock_nanosleep", {}, "libc.so.6", 2},
+            {"User::sleepy()", {}, "libguest.so", 3}, {"libc.so.6+0x1b2b40", {}, "libc.so.6", 4}};
+        below.stacks = {{{0, 1, 2}, 7}, {{3, 1, 2}, 2}, {{3, 2}, 4}};
+        const auto b = aggregateProfile(below);
+        for (const auto& fn : b.functions) {
+            if (fn.address == 1) check(fn.wait, "a function seen only below a wait is a wait");
+            if (fn.address == 4) check(!fn.wait, "a function also seen outside waits is not a wait");
+            if (fn.address == 3) check(fn.own == 4, "trampoline below a wait leaves own unchanged");
+        }
+        check(b.waitSamples == 9, "trampolines below waits leave waitSamples unchanged");
+    }
     const auto wire = profileToJson(p, true, 1);
     check(wire["functions"].size() == 2 && wire["waitSamples"] == 5 &&
         wire["functions"][1]["own"] == 12 && wire["functions"][1]["wait"] == false,
@@ -4068,7 +4084,8 @@ void machDeadThreadResume() {
     check(!profileMachThreadGone(port, KERN_INVALID_ARGUMENT) &&
         !profileMachThreadGone(port, KERN_TERMINATED) &&
         !profileMachThreadGone(port, MACH_SEND_INVALID_DEST) &&
-        !profileMachThreadGone(port, MIG_SERVER_DIED), "live thread never qualifies as gone");
+        !profileMachThreadGone(port, MIG_SERVER_DIED) &&
+        !profileMachThreadGone(port, KERN_FAILURE), "live thread never qualifies as gone");
     const auto suspended = thread_suspend(port);
     // No check()/stdio until the target has resumed.
     const bool suspendedGone = profileMachThreadGone(port, KERN_INVALID_ARGUMENT) ||
@@ -4080,13 +4097,8 @@ void machDeadThreadResume() {
     finish.store(true);
     worker.join();
     // join returns once the pthread is done; the Mach thread can still be in teardown for a
-    // moment (thread_info succeeds, thread_resume says KERN_FAILURE). Wait until it is gone.
-    for (int i = 0; i < 2000; ++i) {
-        thread_basic_info_data_t probe{};
-        mach_msg_type_number_t probeCount = THREAD_BASIC_INFO_COUNT;
-        if (thread_info(port, THREAD_BASIC_INFO, reinterpret_cast<thread_info_t>(&probe), &probeCount) != KERN_SUCCESS) break;
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    }
+    // moment (thread_info succeeds, thread_resume says KERN_FAILURE). profileMachThreadGone
+    // waits that out, as the sampler needs it to.
     const auto resume = thread_resume(port);
     thread_basic_info_data_t info{};
     mach_msg_type_number_t count = THREAD_BASIC_INFO_COUNT;
@@ -4094,7 +4106,7 @@ void machDeadThreadResume() {
     std::printf("Mach exited-thread probe: resume=%d, thread_info=%d\n", resume, query);
     check(resume != KERN_SUCCESS && profileMachThreadGone(port, resume),
         "real exited thread is confirmed safe after resume failure");
-    check(!profileMachThreadGone(port, KERN_FAILURE), "unrelated resume error remains fatal");
+    check(!profileMachThreadGone(port, KERN_RESOURCE_SHORTAGE), "unrelated resume error remains fatal");
     mach_port_deallocate(mach_task_self(), port);
     mach_vm_address_t stack = 0;
     const auto allocated = mach_vm_allocate(mach_task_self(), &stack, vm_page_size, VM_FLAGS_ANYWHERE);
