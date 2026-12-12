@@ -383,6 +383,7 @@ public:
         if (enabled_ == enabled) return;
         enabled_ = enabled;
         if (!enabled_) resetPressState();
+        redraw();  // Show the new state in EVENT_DRIVEN apps too
     }
     bool isEnabled() const { return enabled_; }
 
