@@ -78841,9 +78841,9 @@ description.ko = "ProfileFunction::shortName 규칙을 적용한 피호출자의
 
 ["ProfileFunction::wait"]
 category = "utility"
-description.en = "True when the function name identifies a recognized OS wait."
-description.ja = "関数名が既知の OS 待機関数を示す場合に true です。"
-description.ko = "함수 이름이 알려진 OS 대기 함수를 나타내면 true입니다."
+description.en = "True when the function name identifies a recognized OS wait, or when the function only runs below one (such as an unnamed syscall trampoline)."
+description.ja = "関数名が既知の OS 待機関数を示す場合、またはその関数が待機関数の下でしか実行されない場合（名前のないシステムコールの中継関数など）に true です。"
+description.ko = "함수 이름이 알려진 OS 대기 함수를 나타내거나, 함수가 그런 대기 함수 아래에서만 실행되면(이름 없는 시스템 호출 중계 함수 등) true입니다."
 
 ["ProfileFunction::own"]
 category = "utility"
