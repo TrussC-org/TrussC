@@ -330,6 +330,9 @@ public:
     Texture& getTexture() override { return texture_; }
     const Texture& getTexture() const override { return texture_; }
 
+private:
+    Vec2 sizeForNode(const Texture&) const override { return Vec2(getWidth(), getHeight()); }
+
 protected:
     bool canUseFrameApis() const {
         if (!initialized_) return false;
