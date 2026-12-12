@@ -23,7 +23,7 @@ void declareArgument() {
 ''', encoding="utf-8")
         result = subprocess.run([compiler, "-std=c++20", "-fsyntax-only", "-I",
                                  str(ROOT / "core/include"), str(source)],
-                                capture_output=True, text=True, timeout=60)
+                                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
         assert result.returncode != 0, "Unsupported argument type compiled"
         assert "Unsupported MCP argument type" in result.stderr, result.stderr
     print("Unsupported MCP argument type: compile-error diagnostic PASS")
