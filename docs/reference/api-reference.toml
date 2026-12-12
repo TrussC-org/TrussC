@@ -13824,13 +13824,13 @@ details.ko = '''
 keywords = ["picture", "photo", "bitmap", "sprite", "of image"]
 of = ["ofImage"]
 description.en = "An image containing CPU pixels and a GPU texture."
-description.ja = "CPU ピクセルと GPU テクスチャを持つ画像を表す。"
-description.ko = "CPU 픽셀과 GPU 텍스처를 가진 이미지를 나타낸다."
+description.ja = "CPU ピクセルと GPU テクスチャを持つ画像を表します。"
+description.ko = "CPU 픽셀과 GPU 텍스처를 가진 이미지를 나타냅니다."
 details.en = '''
 - Linux decodes JPEG with libjpeg-turbo; CMYK/YCCK JPEGs fall back to stb_image.
 - Moving a loading Image, or copying, assigning or moving a loading SoundBuffer or Font, is not supported; the destination is not loading. If you keep loading objects in a container, make sure it does not move them: call `reserve()` on a `vector` before loading, or hold them through pointers such as `unique_ptr`.
 - Pixel access and `save()` use the CPU `Pixels`; drawing uses the GPU `Texture`. Changes to the texture do not update the CPU pixels.
-- Loading uploads pixels into an Immutable texture. `allocate()` creates a Dynamic texture without uploading the zero-filled CPU pixels.
+- Loading and `allocate()` use Dynamic textures by default. `setUsage()` selects the usage for both. Dynamic allocation does not upload the zero-filled CPU pixels.
 - `setColor()` marks the image as dirty. After editing through `getPixels()` or `getPixelsData()`, call `setDirty()` yourself, then call `update()` to upload changes to a Dynamic texture. Drawing and `getTexture()` do not upload changes automatically.
 - `crop()`, `resize()`, `halve()` and the mirror methods rebuild the texture while preserving its usage and mipmap setting. Both Immutable and Dynamic textures receive the changed pixels immediately. Calling `update()` afterwards has no effect unless the pixels are edited again.
 - Direct edits through the returned pixel reference or pointer do not cancel a pending asynchronous load; its result can replace those edits. See `Image::loadAsync` for cancellation and delivery rules.
@@ -13841,7 +13841,7 @@ details.ja = '''
 - Linux では libjpeg-turbo で JPEG をデコードします。CMYK/YCCK JPEG は stb_image にフォールバックします。
 - 読み込み中の Image の移動や、読み込み中の SoundBuffer・Font のコピー・代入・移動はサポートしません。コピー先・移動先は読み込み中にはなりません。読み込み中のオブジェクトをコンテナに入れる場合は、中身が移動しないようにしてください。`vector` なら読み込む前に `reserve()` するか、`unique_ptr` などのポインタで持ちます。
 - ピクセルの参照と `save()` は CPU の `Pixels` を使い、描画は GPU の `Texture` を使います。テクスチャを変更しても CPU ピクセルは更新されません。
-- 読み込みではピクセルを Immutable テクスチャに転送します。`allocate()` は Dynamic テクスチャを作成しますが、ゼロで初期化した CPU ピクセルは転送しません。
+- 読み込みと `allocate()` は既定で Dynamic テクスチャを使います。どちらも `setUsage()` で使用方法を選べます。Dynamic の確保ではゼロで初期化した CPU ピクセルは転送しません。
 - `setColor()` は画像を更新が必要な状態にします。`getPixels()` または `getPixelsData()` で編集した場合は、自分で `setDirty()` を呼び、その後 `update()` で Dynamic テクスチャに変更を転送してください。描画と `getTexture()` は変更を自動転送しません。
 - `crop()`、`resize()`、`halve()`、各反転メソッドは、使用方法とミップマップ設定を保持してテクスチャを作り直します。Immutable と Dynamic のどちらも変更したピクセルを直ちに転送します。その後の `update()` は、ピクセルを再編集しない限り何もしません。
 - 取得したピクセル参照やポインタでの直接編集は、進行中の非同期読み込みを取り消しません。その結果が編集内容を置き換えることがあります。取消しと通知の規則は `Image::loadAsync` を参照してください。
@@ -13850,9 +13850,9 @@ details.ja = '''
 '''
 details.ko = '''
 - Linux에서는 libjpeg-turbo로 JPEG를 디코딩합니다. CMYK/YCCK JPEG는 stb_image로 폴백합니다.
-- 로드 중인 Image의 이동, 그리고 로드 중인 SoundBuffer, Font의 복사, 대입 또는 이동은 지원하지 않습니다. 대상은 로드 중인 상태가 되지 않습니다. 로드 중인 객체를 컨테이너에 넣을 때는 내용이 이동하지 않게 하세요. `vector`라면 로드 전에 `reserve()`하거나 `unique_ptr` 같은 포인터로 보관합니다.
+- 로드 중인 Image의 이동, 그리고 로드 중인 SoundBuffer, Font의 복사, 대입 또는 이동은 지원하지 않습니다. 대상은 로드 중인 상태가 되지 않습니다. 로드 중인 객체를 컨테이너에 넣을 때는 내용이 이동하지 않게 합니다. `vector`라면 로드 전에 `reserve()`하거나 `unique_ptr` 같은 포인터로 보관합니다.
 - 픽셀 접근과 `save()`는 CPU의 `Pixels`를 사용하고, 그리기는 GPU의 `Texture`를 사용합니다. 텍스처를 변경해도 CPU 픽셀은 갱신되지 않습니다.
-- 로드하면 픽셀을 Immutable 텍스처에 업로드합니다. `allocate()`는 Dynamic 텍스처를 생성하지만, 0으로 초기화한 CPU 픽셀은 업로드하지 않습니다.
+- 로드와 `allocate()`는 기본적으로 Dynamic 텍스처를 사용합니다. 두 경우 모두 `setUsage()`로 사용 방식을 선택합니다. Dynamic 할당은 0으로 초기화한 CPU 픽셀을 업로드하지 않습니다.
 - `setColor()`는 이미지를 갱신이 필요한 상태로 표시합니다. `getPixels()` 또는 `getPixelsData()`로 편집한 경우 직접 `setDirty()`를 호출한 뒤 `update()`를 호출하여 Dynamic 텍스처에 변경 사항을 업로드합니다. 그리기와 `getTexture()`는 변경 사항을 자동으로 업로드하지 않습니다.
 - `crop()`, `resize()`, `halve()`와 미러 메서드는 사용 방식과 밉맵 설정을 유지하면서 텍스처를 다시 생성합니다. Immutable과 Dynamic 텍스처 모두 변경된 픽셀을 즉시 업로드합니다. 이후 픽셀을 다시 편집하지 않으면 `update()`는 아무 작업도 하지 않습니다.
 - 반환된 픽셀 참조나 포인터를 통한 직접 편집은 진행 중인 비동기 로드를 취소하지 않습니다. 로드 결과가 편집 내용을 대체할 수 있습니다. 취소와 알림 규칙은 `Image::loadAsync`를 참조합니다.
@@ -13873,28 +13873,28 @@ void tcApp::draw() {
 
 ["Image::allocate"]
 description.en = "Allocates an image for pixel updates."
-description.ja = "ピクセル更新用の画像を確保する。"
-description.ko = "픽셀 갱신용 이미지를 할당한다."
+description.ja = "ピクセル更新用の画像を確保します。"
+description.ko = "픽셀 갱신용 이미지를 할당합니다."
 details.en = '''
-- `allocate(width, height, channels = 4, mipmaps = false)` replaces the image with a zero-filled U8 pixel buffer and a Dynamic texture. Width and height are in pixels.
+- `allocate(width, height, channels = 4, mipmaps = false)` replaces the image with a zero-filled U8 pixel buffer and a texture using the selected usage (Dynamic by default). Width and height are in pixels.
 - CPU channel counts from 1 to 4 are accepted. The current GPU allocation selects RGBA8 for four channels and R8 otherwise; see `TextureFormat` for format details.
-- Edit the pixels and call `update()` to upload them; allocation alone does not upload the CPU buffer or mark it as dirty. See `Image` for CPU and GPU synchronization.
+- For Dynamic usage, edit the pixels and call `update()` to upload them; allocation alone does not upload the CPU buffer or mark it as dirty. See `Image` for CPU and GPU synchronization.
 - With `mipmaps = true`, each upload rebuilds and uploads the mip chain using CPU 2×2 averaging.
 - Negative dimensions, invalid channel counts and byte-count overflow log an error and leave the CPU buffer empty. Zero dimensions are accepted by the CPU allocator; GPU allocation is separate. `isAllocated()` reports CPU allocation even if GPU allocation fails.
 - Cancels pending asynchronous loading before releasing the previous image. See `Texture` for GPU resource rules.
 '''
 details.ja = '''
-- `allocate(width, height, channels = 4, mipmaps = false)` は、画像をゼロで初期化した U8 ピクセルバッファと Dynamic テクスチャに置き換えます。幅と高さの単位はピクセルです。
+- `allocate(width, height, channels = 4, mipmaps = false)` は、画像をゼロで初期化した U8 ピクセルバッファと選択済みの使用方法（既定は Dynamic）のテクスチャに置き換えます。幅と高さの単位はピクセルです。
 - CPU のチャンネル数には 1～4 を指定できます。現在の GPU 確保では、4 チャンネルの場合は RGBA8、それ以外は R8 を選びます。形式の詳細は `TextureFormat` を参照してください。
-- ピクセルを編集し、`update()` で転送してください。確保だけでは CPU バッファを転送せず、更新が必要な状態にもなりません。CPU と GPU の同期は `Image` を参照してください。
+- Dynamic の場合はピクセルを編集し、`update()` で転送してください。確保だけでは CPU バッファを転送せず、更新が必要な状態にもなりません。CPU と GPU の同期は `Image` を参照してください。
 - `mipmaps = true` の場合、転送ごとに CPU の 2×2 平均処理でミップマップ連鎖を作り直し、転送します。
 - 負の寸法、不正なチャンネル数、バイト数のオーバーフローではエラーを記録し、CPU バッファを空にします。CPU の確保処理は寸法 0 を受け付けますが、GPU の確保は別です。GPU の確保に失敗しても、`isAllocated()` は CPU の確保状態を返します。
 - 以前の画像を解放する前に、進行中の非同期読み込みを取り消します。GPU リソースの扱いは `Texture` を参照してください。
 '''
 details.ko = '''
-- `allocate(width, height, channels = 4, mipmaps = false)`는 이미지를 0으로 초기화한 U8 픽셀 버퍼와 Dynamic 텍스처로 대체합니다. 너비와 높이의 단위는 픽셀입니다.
+- `allocate(width, height, channels = 4, mipmaps = false)`는 이미지를 0으로 초기화한 U8 픽셀 버퍼와 선택한 사용 방식(기본값 Dynamic)의 텍스처로 대체합니다. 너비와 높이의 단위는 픽셀입니다.
 - CPU 채널 수는 1부터 4까지 지정할 수 있습니다. 현재 GPU 할당은 4채널이면 RGBA8, 그 외에는 R8을 선택합니다. 형식의 자세한 내용은 `TextureFormat`을 참조합니다.
-- 픽셀을 편집하고 `update()`를 호출하여 업로드합니다. 할당만으로는 CPU 버퍼를 업로드하거나 갱신이 필요한 상태로 표시하지 않습니다. CPU와 GPU의 동기화는 `Image`를 참조합니다.
+- Dynamic에서는 픽셀을 편집하고 `update()`를 호출하여 업로드합니다. 할당만으로는 CPU 버퍼를 업로드하거나 갱신이 필요한 상태로 표시하지 않습니다. CPU와 GPU의 동기화는 `Image`를 참조합니다.
 - `mipmaps = true`이면 업로드할 때마다 CPU의 2×2 평균 처리로 밉맵 체인을 다시 생성하고 업로드합니다.
 - 음수 크기, 잘못된 채널 수, 바이트 수 오버플로는 오류를 기록하고 CPU 버퍼를 비웁니다. CPU 할당은 크기 0을 허용하지만 GPU 할당은 별개입니다. GPU 할당에 실패해도 `isAllocated()`는 CPU 할당 상태를 반환합니다.
 - 이전 이미지를 해제하기 전에 진행 중인 비동기 로드를 취소합니다. GPU 리소스 규칙은 `Texture`를 참조합니다.
@@ -14162,14 +14162,14 @@ details.ko = '''
 category = "graphics_texture"
 keywords = ["open", "read", "file"]
 description.en = "Loads an image from a file."
-description.ja = "ファイルから画像を読み込む。"
-description.ko = "파일에서 이미지를 로드한다."
+description.ja = "ファイルから画像を読み込みます。"
+description.ko = "파일에서 이미지를 로드합니다."
 details.en = '''
 - HTTP(S) URLs are not supported. Download the bytes with `tcxCurl`, then call `loadFromMemory()`.
 - OOM recovery is supported in Release builds, or with iterator debugging off (`_ITERATOR_DEBUG_LEVEL=0` on MSVC). With iterator debugging enabled, even an empty `std::string` or container, including a move on return, can allocate a proxy; persistent allocation failure can terminate in a `noexcept` operation. Diagnostic text and logging are best effort under OOM.
 - Encoded image size has no cap, for files and for memory inputs alike. CPU `Pixels` loading has no GPU axis cap and lets the decoder read headers; GPU uploads still check device dimensions. Allocation failure reports an error without publishing a partial image.
 - Local image input is limited to what stb_image can address (about 2 GiB).
-- `load(path, mipmaps = false)` decodes the file into four-channel U8 RGBA pixels and uploads an Immutable texture. Relative paths resolve through `getDataPath()`; absolute paths are used as given.
+- `load(path, mipmaps = false)` decodes the file into four-channel U8 RGBA pixels and uploads a Dynamic texture by default. Relative paths resolve through `getDataPath()`; absolute paths are used as given.
 - The decoder supports JPEG, PNG, TGA, BMP, PSD, GIF, Radiance HDR, Softimage PIC and binary PPM/PGM, subject to each decoder's supported variants. This method produces U8 pixels even for HDR or higher-bit-depth input; use `Pixels::loadHDR()` for floating-point HDR pixels.
 - On macOS and iOS, files rejected by the first decoder are tried with ImageIO, including HEIC/HEIF, TIFF and JPEG 2000 where supported by the OS. This fallback sets alpha to 1.
 - Returns a `LoadResult` that is true on success. An unavailable file returns `FileNotFound`, rejected image data returns `DecodeFailed`, dimensions above the active GPU texture limit return `TooLarge`, and texture upload failure returns `Unknown`.
@@ -14182,7 +14182,7 @@ details.ja = '''
 - OOM からの回復は Release ビルド、またはイテレータデバッグ無効時（MSVC では `_ITERATOR_DEBUG_LEVEL=0`）に対応します。イテレータデバッグが有効だと、空の `std::string` やコンテナ、返却時のムーブでもプロキシを確保するため、持続的なメモリ確保失敗は `noexcept` 操作内で終了を招く場合があります。OOM 時の診断文とログは可能な範囲で出力します。
 - 符号化済み画像のサイズに上限はなく、ファイルでもメモリ入力でも同じです。CPU の `Pixels` 読み込みには GPU の軸上限を適用せず、ヘッダーの解釈はデコーダーに任せます。GPU 転送時のデバイス寸法の確認は残ります。メモリ確保に失敗するとエラーを報告し、部分的な画像は公開しません。
 - ローカル画像入力は stb_image が扱える範囲（約 2 GiB）に制限されます。
-- `load(path, mipmaps = false)` はファイルを 4 チャンネルの U8 RGBA ピクセルにデコードし、Immutable テクスチャに転送します。相対パスは `getDataPath()` で解決し、絶対パスはそのまま使います。
+- `load(path, mipmaps = false)` はファイルを 4 チャンネルの U8 RGBA ピクセルにデコードし、既定で Dynamic テクスチャに転送します。相対パスは `getDataPath()` で解決し、絶対パスはそのまま使います。
 - デコーダーは JPEG、PNG、TGA、BMP、PSD、GIF、Radiance HDR、Softimage PIC、バイナリ PPM/PGM に対応します。各形式の対応範囲はデコーダーによります。HDR や高ビット深度の入力も、このメソッドでは U8 ピクセルになります。浮動小数点の HDR ピクセルには `Pixels::loadHDR()` を使ってください。
 - macOS と iOS では、最初のデコーダーが読み込めなかったファイルを ImageIO でも試します。OS が対応する HEIC/HEIF、TIFF、JPEG 2000 などを読み込めます。このフォールバックではアルファを 1 にします。
 - 成功時に真となる `LoadResult` を返します。利用できないファイルは `FileNotFound`、デコードできない画像データは `DecodeFailed`、使用中の GPU のテクスチャ上限を超える寸法は `TooLarge`、テクスチャ転送の失敗は `Unknown` です。
@@ -14191,11 +14191,11 @@ details.ja = '''
 - メインスレッドで呼び出してください。GPU リソースの扱いは `Texture` を参照してください。遅延読み込みには `loadAsync()`、ワーカーでの CPU デコードには `Pixels::load()` を使ってください。
 '''
 details.ko = '''
-- HTTP(S) URL은 지원하지 않습니다. `tcxCurl`로 바이트를 다운로드한 뒤 `loadFromMemory()`에 전달하세요.
+- HTTP(S) URL은 지원하지 않습니다. `tcxCurl`로 바이트를 다운로드한 뒤 `loadFromMemory()`에 전달합니다.
 - OOM 복구는 Release 빌드 또는 반복자 디버깅을 끈 경우(MSVC의 `_ITERATOR_DEBUG_LEVEL=0`)에 지원합니다. 반복자 디버깅이 켜져 있으면 빈 `std::string`이나 컨테이너 및 반환 시 이동도 프록시를 할당할 수 있어 지속적인 할당 실패가 `noexcept` 연산에서 종료를 일으킬 수 있습니다. OOM 시 진단 메시지와 로그는 가능한 범위에서 출력합니다.
 - 인코딩된 이미지 크기에는 한도가 없으며 파일과 메모리 입력 모두 같습니다. CPU `Pixels` 로드에는 GPU 축 한도를 적용하지 않으며 헤더 해석은 디코더에 맡깁니다. GPU 업로드는 장치 크기를 확인합니다. 메모리 할당에 실패하면 오류를 보고하며 부분 이미지를 공개하지 않습니다.
 - 로컬 이미지 입력은 stb_image가 처리할 수 있는 범위(약 2 GiB)로 제한됩니다.
-- `load(path, mipmaps = false)`는 파일을 4채널 U8 RGBA 픽셀로 디코딩하고 Immutable 텍스처에 업로드합니다. 상대 경로는 `getDataPath()`로 해석하며 절대 경로는 그대로 사용합니다.
+- `load(path, mipmaps = false)`는 파일을 4채널 U8 RGBA 픽셀로 디코딩하고 기본적으로 Dynamic 텍스처에 업로드합니다. 상대 경로는 `getDataPath()`로 해석하며 절대 경로는 그대로 사용합니다.
 - 디코더는 JPEG, PNG, TGA, BMP, PSD, GIF, Radiance HDR, Softimage PIC, 바이너리 PPM/PGM을 지원합니다. 각 형식의 세부 지원 범위는 디코더에 따릅니다. 이 메서드는 HDR이나 높은 비트 깊이의 입력도 U8 픽셀로 변환합니다. 부동소수점 HDR 픽셀에는 `Pixels::loadHDR()`를 사용합니다.
 - macOS와 iOS에서는 첫 디코더가 읽지 못한 파일을 ImageIO로도 시도합니다. OS가 지원하는 HEIC/HEIF, TIFF, JPEG 2000 등을 읽을 수 있습니다. 이 대체 경로는 알파를 1로 설정합니다.
 - 성공 시 참으로 평가되는 `LoadResult`를 반환합니다. 사용할 수 없는 파일은 `FileNotFound`, 디코딩할 수 없는 이미지 데이터는 `DecodeFailed`, 활성 GPU의 텍스처 한도를 초과하는 크기는 `TooLarge`, 텍스처 업로드 실패는 `Unknown`을 반환합니다.
@@ -14217,13 +14217,13 @@ void tcApp::draw() {
 
 ["Image::loadFromMemory"]
 description.en = "Loads an encoded image from memory."
-description.ja = "メモリ上の符号化された画像を読み込む。"
-description.ko = "메모리에서 인코딩된 이미지를 로드한다."
+description.ja = "メモリ上の符号化された画像を読み込みます。"
+description.ko = "메모리에서 인코딩된 이미지를 로드합니다."
 details.en = '''
 - OOM recovery is supported in Release builds, or with iterator debugging off (`_ITERATOR_DEBUG_LEVEL=0` on MSVC). With iterator debugging enabled, even an empty `std::string` or container, including a move on return, can allocate a proxy; persistent allocation failure can terminate in a `noexcept` operation. Diagnostic text and logging are best effort under OOM.
 - Encoded image size has no cap, for files and for memory inputs alike. CPU `Pixels` loading has no GPU axis cap and lets the decoder read headers; GPU uploads still check device dimensions. Allocation failure reports an error without publishing a partial image.
 - Local image input is limited to what stb_image can address (about 2 GiB).
-- `loadFromMemory(buffer, len, mipmaps = false)` decodes `len` bytes of encoded image data into four-channel U8 RGBA pixels and uploads an Immutable texture. It copies the decoded pixels and does not retain the input buffer.
+- `loadFromMemory(buffer, len, mipmaps = false)` decodes `len` bytes of encoded image data into four-channel U8 RGBA pixels and uploads a Dynamic texture by default. It copies the decoded pixels and does not retain the input buffer.
 - Uses the same primary decoder as `Image::load`, without the platform file-loading fallback. `mipmaps = true` builds a mip chain.
 - Returns `LoadResult`: `DecodeFailed` for rejected data, `TooLarge` for dimensions above the active GPU texture limit, or `Unknown` for texture upload failure. Clears the previous image and cancels asynchronous loading before decoding; failure leaves the image empty.
 - Without an active GPU, successful decoding keeps CPU pixels and leaves the texture unallocated. Call on the main thread; see `Texture` for GPU resource rules. For worker decoding, use `Pixels::loadFromMemory()`.
@@ -14232,7 +14232,7 @@ details.ja = '''
 - OOM からの回復は Release ビルド、またはイテレータデバッグ無効時（MSVC では `_ITERATOR_DEBUG_LEVEL=0`）に対応します。イテレータデバッグが有効だと、空の `std::string` やコンテナ、返却時のムーブでもプロキシを確保するため、持続的なメモリ確保失敗は `noexcept` 操作内で終了を招く場合があります。OOM 時の診断文とログは可能な範囲で出力します。
 - 符号化済み画像のサイズに上限はなく、ファイルでもメモリ入力でも同じです。CPU の `Pixels` 読み込みには GPU の軸上限を適用せず、ヘッダーの解釈はデコーダーに任せます。GPU 転送時のデバイス寸法の確認は残ります。メモリ確保に失敗するとエラーを報告し、部分的な画像は公開しません。
 - ローカル画像入力は stb_image が扱える範囲（約 2 GiB）に制限されます。
-- `loadFromMemory(buffer, len, mipmaps = false)` は、符号化された画像データ `len` バイトを 4 チャンネルの U8 RGBA ピクセルにデコードし、Immutable テクスチャに転送します。デコードしたピクセルをコピーし、入力バッファは保持しません。
+- `loadFromMemory(buffer, len, mipmaps = false)` は、符号化された画像データ `len` バイトを 4 チャンネルの U8 RGBA ピクセルにデコードし、既定で Dynamic テクスチャに転送します。デコードしたピクセルをコピーし、入力バッファは保持しません。
 - `Image::load` と同じ最初のデコーダーを使いますが、プラットフォーム固有のファイル読み込みへのフォールバックは行いません。`mipmaps = true` はミップマップ連鎖を作成します。
 - `LoadResult` を返し、デコードできないデータは `DecodeFailed`、使用中の GPU のテクスチャ上限を超える寸法は `TooLarge`、テクスチャ転送の失敗は `Unknown` です。デコード前に以前の画像を消去して非同期読み込みを取り消し、失敗時は画像が空になります。
 - 有効な GPU がない場合、デコード成功時は CPU ピクセルを保持し、テクスチャは未確保のままです。メインスレッドで呼び出してください。GPU リソースの扱いは `Texture` を参照してください。ワーカーでのデコードには `Pixels::loadFromMemory()` を使ってください。
@@ -14241,7 +14241,7 @@ details.ko = '''
 - OOM 복구는 Release 빌드 또는 반복자 디버깅을 끈 경우(MSVC의 `_ITERATOR_DEBUG_LEVEL=0`)에 지원합니다. 반복자 디버깅이 켜져 있으면 빈 `std::string`이나 컨테이너 및 반환 시 이동도 프록시를 할당할 수 있어 지속적인 할당 실패가 `noexcept` 연산에서 종료를 일으킬 수 있습니다. OOM 시 진단 메시지와 로그는 가능한 범위에서 출력합니다.
 - 인코딩된 이미지 크기에는 한도가 없으며 파일과 메모리 입력 모두 같습니다. CPU `Pixels` 로드에는 GPU 축 한도를 적용하지 않으며 헤더 해석은 디코더에 맡깁니다. GPU 업로드는 장치 크기를 확인합니다. 메모리 할당에 실패하면 오류를 보고하며 부분 이미지를 공개하지 않습니다.
 - 로컬 이미지 입력은 stb_image가 처리할 수 있는 범위(약 2 GiB)로 제한됩니다.
-- `loadFromMemory(buffer, len, mipmaps = false)`는 인코딩된 이미지 데이터 `len`바이트를 4채널 U8 RGBA 픽셀로 디코딩하고 Immutable 텍스처에 업로드합니다. 디코딩된 픽셀을 복사하며 입력 버퍼는 보관하지 않습니다.
+- `loadFromMemory(buffer, len, mipmaps = false)`는 인코딩된 이미지 데이터 `len`바이트를 4채널 U8 RGBA 픽셀로 디코딩하고 기본적으로 Dynamic 텍스처에 업로드합니다. 디코딩된 픽셀을 복사하며 입력 버퍼는 보관하지 않습니다.
 - `Image::load`와 같은 기본 디코더를 사용하지만 플랫폼별 파일 로드 대체 경로는 사용하지 않습니다. `mipmaps = true`는 밉맵 체인을 생성합니다.
 - `LoadResult`를 반환하며, 디코딩할 수 없는 데이터는 `DecodeFailed`, 활성 GPU의 텍스처 한도를 초과하는 크기는 `TooLarge`, 텍스처 업로드 실패는 `Unknown`을 반환합니다. 디코딩 전에 이전 이미지를 비우고 비동기 로드를 취소하며, 실패하면 이미지는 빈 상태가 됩니다.
 - 활성 GPU가 없으면 디코딩 성공 시 CPU 픽셀을 유지하고 텍스처는 할당하지 않습니다. 메인 스레드에서 호출합니다. GPU 리소스 규칙은 `Texture`를 참조합니다. 워커 디코딩에는 `Pixels::loadFromMemory()`를 사용합니다.
@@ -14410,6 +14410,57 @@ void tcApp::draw() {
 }
 '''
 
+["Image::setUsage"]
+description.en = "Selects the texture usage for an image."
+description.ja = "画像のテクスチャの使用方法を選びます。"
+description.ko = "이미지의 텍스처 사용 방식을 선택합니다."
+details.en = '''
+- Accepts `TextureUsage::Immutable`, `TextureUsage::Dynamic` and `TextureUsage::Stream`. `RenderTarget` or `Storage` logs a warning on every call naming the accepted values and leaves the current usage unchanged.
+- Images default to `TextureUsage::Dynamic`, including file, memory and asynchronous loads. The selection is retained across `clear()`, loads and allocations.
+- On an allocated Image, changing usage rebuilds the texture from the current CPU pixels and preserves mipmaps. On an empty Image, it selects usage for the next load or allocation. Selecting the current usage does nothing.
+- Immutable is an explicit write guarantee. `update()` cannot upload changes and warns once per Image. Select Dynamic before editing:
+```cpp
+void tcApp::setup() {
+    image.setUsage(TextureUsage::Dynamic);
+}
+```
+'''
+details.ja = '''
+- `TextureUsage::Immutable`、`TextureUsage::Dynamic`、`TextureUsage::Stream` を受け付けます。`RenderTarget` または `Storage` を指定すると、呼び出すたびに受け付ける値を示す警告を記録し、現在の使用方法を保持します。
+- ファイル・メモリ・非同期の読み込みを含め、画像の既定は `TextureUsage::Dynamic` です。選択は `clear()`、読み込み、確保の後も保持します。
+- 確保済みの Image では、使用方法を変えると現在の CPU ピクセルからテクスチャを作り直し、ミップマップを保持します。空の Image では次の読み込みや確保で使う方法を選びます。同じ使用方法の指定は何もしません。
+- Immutable は明示的に書き込みを防ぎます。`update()` では転送できず、Image ごとに一度警告します。編集する前に Dynamic を選んでください。
+```cpp
+void tcApp::setup() {
+    image.setUsage(TextureUsage::Dynamic);
+}
+```
+'''
+details.ko = '''
+- `TextureUsage::Immutable`, `TextureUsage::Dynamic`, `TextureUsage::Stream`을 허용합니다. `RenderTarget` 또는 `Storage`를 지정하면 호출할 때마다 허용되는 값을 명시한 경고를 기록하고 현재 사용 방식을 유지합니다.
+- 파일, 메모리, 비동기 로드를 포함하여 이미지의 기본값은 `TextureUsage::Dynamic`입니다. 선택은 `clear()`, 로드, 할당 후에도 유지됩니다.
+- 할당된 Image에서 사용 방식을 바꾸면 현재 CPU 픽셀로 텍스처를 다시 만들고 밉맵을 유지합니다. 빈 Image에서는 다음 로드나 할당에 사용할 방식을 선택합니다. 현재 사용 방식을 다시 선택하면 아무 작업도 하지 않습니다.
+- Immutable은 명시적으로 쓰기를 막습니다. `update()`는 업로드할 수 없으며 Image마다 한 번 경고합니다. 편집하기 전에 Dynamic을 선택합니다.
+```cpp
+void tcApp::setup() {
+    image.setUsage(TextureUsage::Dynamic);
+}
+```
+'''
+related = ["Image::load", "Image::update", "TextureUsage"]
+snippet = '''
+// tcApp.h: Image image;
+void tcApp::setup() {
+    image.load("photo.png");
+    image.setUsage(TextureUsage::Immutable);
+}
+void tcApp::update() {
+    image.setUsage(TextureUsage::Dynamic);
+    image.setColor(0, 0, colors::red);
+    image.update();
+}
+'''
+
 ["Image::setDirty"]
 description.en = "Marks the image as needing a texture update."
 description.ja = "画像をテクスチャの更新が必要な状態にする。"
@@ -14429,13 +14480,18 @@ details.ko = '''
 
 ["Image::update"]
 description.en = "Uploads pending CPU pixel changes to the texture."
-description.ja = "保留中の CPU ピクセルの変更をテクスチャに転送する。"
-description.ko = "대기 중인 CPU 픽셀 변경 사항을 텍스처에 업로드한다."
+description.ja = "保留中の CPU ピクセルの変更をテクスチャに転送します。"
+description.ko = "대기 중인 CPU 픽셀 변경 사항을 텍스처에 업로드합니다."
 details.en = '''
 - After `resize()`, `halve()`, `crop()` or a mirror operation, the texture is already synchronized and `update()` does nothing until further pixel edits.
 - Attempts an upload only when the image is dirty and its texture is allocated. Use `setColor()`, or call `setDirty()` after direct pixel edits; see `Image` for CPU and GPU synchronization.
-- Images created with `allocate()` use Dynamic textures. Loaded images use Immutable textures, whose uploads are ignored. A width, height or channel mismatch also prevents uploading.
-- Clears the dirty flag after the upload attempt, even if the texture rejects it. With no allocated texture, it leaves the dirty flag unchanged.
+- Images use Dynamic textures by default, including loaded images. On an Immutable Image, `update()` does nothing and warns once per Image; select Dynamic to enable uploads. A width, height or channel mismatch also prevents uploading.
+```cpp
+void tcApp::setup() {
+    image.setUsage(TextureUsage::Dynamic);
+}
+```
+- Clears the dirty flag after the upload attempt, even if the texture rejects it. With no allocated texture or with Immutable usage, it leaves the dirty flag unchanged.
 - Copies immediately through staging storage, including repeated uploads in one device frame. During a render pass, flushes pending drawing, suspends the pass, copies, and resumes with its contents preserved; the next draw sees the new pixels.
 - With Dynamic mipmaps, `loadData(pixels)` rebuilds lower mip levels on the CPU and copies them into the existing GPU image. The image and view keep their identity. The pointer overload updates only the base level.
 - See `Texture` for GPU resource rules and upload costs.
@@ -14443,8 +14499,13 @@ details.en = '''
 details.ja = '''
 - `resize()`、`halve()`、`crop()`、反転操作の直後はテクスチャが同期済みで、再びピクセルを編集するまで `update()` は何もしません。
 - 画像が更新を必要とし、テクスチャが確保済みの場合だけ転送を試みます。`setColor()` を使うか、直接編集後に `setDirty()` を呼んでください。CPU と GPU の同期は `Image` を参照してください。
-- `allocate()` した画像は Dynamic テクスチャを使います。読み込んだ画像は Immutable テクスチャを使い、転送は無視されます。幅、高さ、チャンネル数が一致しない場合も転送しません。
-- テクスチャ側が転送を受け付けなかった場合も、転送を試みた後は更新が必要な状態を解除します。テクスチャが未確保の場合は、その状態を保持します。
+- 読み込んだ画像を含め、既定は Dynamic です。Immutable の Image では `update()` は何もせず、Image ごとに一度警告します。転送するには Dynamic を選んでください。幅、高さ、チャンネル数が一致しない場合も転送しません。
+```cpp
+void tcApp::setup() {
+    image.setUsage(TextureUsage::Dynamic);
+}
+```
+- テクスチャ側が転送を受け付けなかった場合も、転送を試みた後は更新が必要な状態を解除します。テクスチャが未確保または Immutable の場合は、その状態を保持します。
 - ステージング領域経由で直ちにコピーし、同じデバイスフレーム内でも繰り返し転送できます。描画パス中では記録済みの描画を実行してパスを中断し、コピー後に内容を保持して再開します。直後の描画には新しいピクセルが使われます。
 - Dynamic のミップマップ付きテクスチャでは、`loadData(pixels)` が CPU で下位ミップを生成し、既存の GPU 画像へコピーします。画像とビューのハンドルは維持されます。ポインタ版は基本レベルのみを更新します。
 - GPU リソースの扱いと転送コストは `Texture` を参照してください。
@@ -14452,8 +14513,13 @@ details.ja = '''
 details.ko = '''
 - `resize()`, `halve()`, `crop()` 또는 미러 작업 직후에는 텍스처가 동기화되어 있으므로 픽셀을 다시 편집하기 전까지 `update()`는 아무 작업도 하지 않습니다.
 - 이미지가 갱신이 필요한 상태이고 텍스처가 할당되어 있을 때만 업로드를 시도합니다. `setColor()`를 사용하거나 직접 편집한 뒤 `setDirty()`를 호출합니다. CPU와 GPU의 동기화는 `Image`를 참조합니다.
-- `allocate()`로 만든 이미지는 Dynamic 텍스처를 사용합니다. 로드한 이미지는 Immutable 텍스처를 사용하며 업로드를 무시합니다. 너비, 높이 또는 채널 수가 일치하지 않아도 업로드하지 않습니다.
-- 텍스처가 업로드를 거부해도 업로드 시도 후에는 갱신 필요 상태를 해제합니다. 텍스처가 할당되지 않았으면 해당 상태를 유지합니다.
+- 로드한 이미지를 포함하여 기본값은 Dynamic입니다. Immutable Image에서 `update()`는 아무 작업도 하지 않고 Image마다 한 번 경고합니다. 업로드하려면 Dynamic을 선택합니다. 너비, 높이 또는 채널 수가 일치하지 않아도 업로드하지 않습니다.
+```cpp
+void tcApp::setup() {
+    image.setUsage(TextureUsage::Dynamic);
+}
+```
+- 텍스처가 업로드를 거부해도 업로드 시도 후에는 갱신 필요 상태를 해제합니다. 텍스처가 할당되지 않았거나 Immutable이면 해당 상태를 유지합니다.
 - 스테이징 저장소를 통해 즉시 복사하며 같은 디바이스 프레임에서도 반복 업로드할 수 있습니다. 렌더 패스 중에는 대기 중인 그리기를 실행하고 패스를 중단한 뒤 복사하고 내용을 보존하여 재개합니다. 바로 다음 그리기는 새 픽셀을 사용합니다.
 - Dynamic 밉맵 텍스처에서는 `loadData(pixels)`가 CPU에서 하위 밉을 생성하고 기존 GPU 이미지로 복사합니다. 이미지와 뷰의 핸들은 유지됩니다. 포인터 오버로드는 기본 레벨만 갱신합니다.
 - GPU 리소스 규칙과 업로드 비용은 `Texture`를 참조합니다.
@@ -14461,7 +14527,7 @@ details.ko = '''
 snippet = '''
 // tcApp.h: Image image;
 void tcApp::setup() {
-    image.allocate(64, 64);
+    image.load("photo.png");
 }
 void tcApp::draw() {
     image.setColor(0, 0, Color(1.0f, 0.0f, 0.0f, 1.0f));
@@ -36504,8 +36570,8 @@ details.ko = '''
 '''
 keywords = ["render target", "immutable", "dynamic"]
 related = ["Texture", "TextureFormat"]
-value_desc.Immutable.en = "Set once, cannot update (for Image::load)"
-value_desc.Dynamic.en = "Update periodically from CPU (for Image::allocate)"
+value_desc.Immutable.en = "Set once, cannot update (explicit Image::setUsage opt-in)"
+value_desc.Dynamic.en = "Update periodically from CPU (Image default)"
 value_desc.Stream.en = "Update every frame (for VideoGrabber)"
 value_desc.RenderTarget.en = "For FBO color attachment"
 value_desc.Storage.en = "Single-sample 2D compute output, also sampled for drawing"

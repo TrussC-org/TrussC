@@ -4066,6 +4066,7 @@ SaveResult Image::save(const fs::path & path) const  // Saves the CPU image pixe
 void Image::setColor(int x, int y, const Color & c)  // Sets a CPU pixel color.
 void Image::setDebugName(const std::string & name)  // Sets the image name used for MCP inspection.
 void Image::setDirty()  // Marks the image as needing a texture update.
+void Image::setUsage(TextureUsage usage)  // Selects the texture usage for an image.
 void Image::update()  // Uploads pending CPU pixel changes to the texture.
 ```
 
