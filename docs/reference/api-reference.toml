@@ -56698,19 +56698,22 @@ description.en = "Enable stroke mode."
 description.ja = "ストロークモードを有効にする。"
 description.ko = "stroke 모드를 켠다."
 details.en = '''
-- With stroke enabled, shapes are drawn as outlines only, using the current color and `setStrokeWeight()`; `fill()` switches back to solid shapes. Fill and stroke are mutually exclusive: turning one on turns the other off.
+- With stroke enabled, shapes (`drawRect()`, `drawCircle()`, and `beginShape()` outlines) are drawn as 1px outlines using the current color, regardless of `setStrokeWeight()`; `fill()` switches back to solid shapes. Fill and stroke are mutually exclusive: turning one on turns the other off.
+- For thick lines or outlines, use `drawStroke()`, `beginStroke()` / `endStroke()`, `Path::drawStroke()`, or `StrokeMesh`; these follow `setStrokeWeight()`.
 - Default is fill enabled, so `noFill()` is needed to see outlines.
 - `pushStyle()` / `popStyle()` save and restore this along with the rest of the drawing style; `resetStyle()` restores fill enabled (stroke disabled).
 - Check the current state with `isStrokeEnabled()`.
 '''
 details.ja = '''
-- ストロークが有効な間は、シェイプは現在の色と `setStrokeWeight()` で指定した太さの輪郭のみとして描かれます。`fill()` にすると、再び塗りつぶしに戻ります。塗りつぶしとストロークは排他的で、どちらかを有効にすると、もう一方は無効になります。
+- ストロークが有効な間は、シェイプ（`drawRect()`、`drawCircle()`、`beginShape()` の輪郭）は、`setStrokeWeight()` に関わらず現在の色で 1px の輪郭として描かれます。`fill()` にすると、再び塗りつぶしに戻ります。塗りつぶしとストロークは排他的で、どちらかを有効にすると、もう一方は無効になります。
+- 太い線や輪郭には `drawStroke()`、`beginStroke()` / `endStroke()`、`Path::drawStroke()`、`StrokeMesh` を使います。これらは `setStrokeWeight()` に従います。
 - デフォルトは塗りつぶし有効なので、輪郭を見るには `noFill()` が必要です。
 - `pushStyle()` / `popStyle()` を使うと、他の描画スタイルと一緒にこの状態も保存・復元できます。`resetStyle()` は塗りつぶし有効（ストローク無効）に戻します。
 - 現在の状態は `isStrokeEnabled()` で確認できます。
 '''
 details.ko = '''
-- stroke가 켜져 있는 동안 도형은 현재 색상과 `setStrokeWeight()`로 지정한 두께의 외곽선만으로 그려집니다. `fill()`을 사용하면 다시 채우기로 돌아갑니다. 채우기와 stroke는 서로 배타적이며, 하나를 켜면 다른 하나는 꺼집니다.
+- stroke가 켜져 있는 동안 도형(`drawRect()`, `drawCircle()`, `beginShape()`의 외곽선)은 `setStrokeWeight()`와 관계없이 현재 색상의 1px 외곽선으로 그려집니다. `fill()`을 사용하면 다시 채우기로 돌아갑니다. 채우기와 stroke는 서로 배타적이며, 하나를 켜면 다른 하나는 꺼집니다.
+- 두꺼운 선이나 외곽선에는 `drawStroke()`, `beginStroke()` / `endStroke()`, `Path::drawStroke()`, `StrokeMesh`를 사용합니다. 이들은 `setStrokeWeight()`를 따릅니다.
 - 기본값은 채우기 켜짐이므로, 외곽선을 보려면 `noFill()`이 필요합니다.
 - `pushStyle()` / `popStyle()`을 사용하면 다른 드로잉 스타일과 함께 이 상태도 저장·복원할 수 있습니다. `resetStyle()`은 채우기 켜짐(stroke 꺼짐)으로 되돌립니다.
 - 현재 상태는 `isStrokeEnabled()`로 확인할 수 있습니다.
@@ -56719,8 +56722,13 @@ related = ["setStrokeWeight", "fill", "isStrokeEnabled", "pushStyle"]
 snippet = '''
 void tcApp::draw() {
     noFill();
-    setStrokeWeight(3.0f);
-    drawRect(20, 20, 100, 60);  // outline only, 3px thick
+    drawRect(20, 20, 100, 60);  // 1px outline
+
+    Path ring;
+    ring.arc(200, 50, 30, 30, 0, TAU);
+    ring.close();
+    setStrokeWeight(5.0f);
+    ring.drawStroke();          // 5px outline
 }
 '''
 
@@ -60115,33 +60123,32 @@ related = ["setPointStyle", "getPointSize"]
 category = "graphics_style"
 keywords = ["line width", "thickness", "ofsetlinewidth"]
 of = ["ofSetLineWidth"]
+of_notes.en = "Only drawStroke() / beginStroke(); drawLine() and noFill() outlines stay 1px"
+of_notes.ja = "drawStroke() / beginStroke() のみ。drawLine() と noFill() の輪郭は 1px のまま"
+of_notes.ko = "drawStroke() / beginStroke()에만 적용. drawLine()과 noFill() 외곽선은 1px 그대로"
 description.en = "Set the stroke width."
 description.ja = "ストロークの太さを設定する。"
 description.ko = "stroke 두께를 설정한다."
 details.en = '''
-- Sets the width, in logical pixels, used when drawing shape outlines (`noFill()` mode) via `StrokeMesh`. Default is 1.0.
-- `drawLine()` is not affected by this setting: it always draws a fixed 1px line regardless of `setStrokeWeight()`.
+- Sets the width, in logical pixels, for `drawStroke()`, `beginStroke()` / `endStroke()`, `Path::drawStroke()`, and `StrokeMesh`. Default is 1.0.
+- `drawLine()` and `noFill()` outlines (`drawRect()`, `drawCircle()`, and `beginShape()`) always stay 1px by design. Use the stroke APIs above for thick lines or outlines, as shown below.
 - `pushStyle()` / `popStyle()` save and restore this along with the rest of the drawing style.
-- Known issue: [#915](https://github.com/TrussC-org/TrussC/issues/915) (drawLine() ignores it).
 '''
 details.ja = '''
-- `StrokeMesh` を使ってシェイプの輪郭を描く際（`noFill()` モード）の太さを、論理ピクセル単位で設定します。デフォルトは 1.0 です。
-- `drawLine()` はこの設定の影響を受けません。`setStrokeWeight()` に関わらず、常に固定 1px の線として描かれます。
+- `drawStroke()`、`beginStroke()` / `endStroke()`、`Path::drawStroke()`、`StrokeMesh` の太さを論理ピクセル単位で設定します。デフォルトは 1.0 です。
+- `drawLine()` と `noFill()` の輪郭（`drawRect()`、`drawCircle()`、`beginShape()`）は、設計上常に 1px です。太い線や輪郭には、下の例のように上記のストローク API を使います。
 - `pushStyle()` / `popStyle()` を使うと、他の描画スタイルと一緒にこの値も保存・復元できます。
-- 既知の問題: [#915](https://github.com/TrussC-org/TrussC/issues/915)（drawLine() には効かない）。
 '''
 details.ko = '''
-- `StrokeMesh`를 사용해 도형의 외곽선을 그릴 때(`noFill()` 모드) 사용하는 두께를 논리 픽셀 단위로 설정합니다. 기본값은 1.0입니다.
-- `drawLine()`은 이 설정의 영향을 받지 않습니다. `setStrokeWeight()`와 관계없이 항상 고정된 1px 선으로 그려집니다.
+- `drawStroke()`, `beginStroke()` / `endStroke()`, `Path::drawStroke()`, `StrokeMesh`의 두께를 논리 픽셀 단위로 설정합니다. 기본값은 1.0입니다.
+- `drawLine()`과 `noFill()`의 외곽선(`drawRect()`, `drawCircle()`, `beginShape()`)은 설계상 항상 1px입니다. 두꺼운 선이나 외곽선에는 아래 예제처럼 위의 stroke API를 사용합니다.
 - `pushStyle()` / `popStyle()`을 사용하면 다른 드로잉 스타일과 함께 이 값도 저장·복원할 수 있습니다.
-- 알려진 문제: [#915](https://github.com/TrussC-org/TrussC/issues/915)(drawLine()에는 적용되지 않음).
 '''
 related = ["getStrokeWeight", "fill", "drawLine"]
 snippet = '''
 void tcApp::draw() {
-    noFill();
     setStrokeWeight(5.0f);
-    drawCircle(100, 100, 40);
+    drawStroke(20, 20, 120, 80);
 }
 '''
 
