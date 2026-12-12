@@ -1,3 +1,4 @@
+#include "SchemaVersion.h"
 #include "ProjectAddons.h"
 #include "GeneratedFile.h"
 #include "TrussCVersion.h"
@@ -503,6 +504,7 @@ static Json readJson(const fs::path& path) {
     try {
         if (!fs::is_regular_file(path)) return Json::object();
         auto data = Json::parse(trusscVersion::readBounded(path, 16 * 1024 * 1024));
+        if (path.filename() == "addon.json") manifestSchema::warn(data, path.string());
         return data.is_object() ? data : Json::object();
     } catch (const exception&) {
         return Json::object();

@@ -1,3 +1,4 @@
+#include "SchemaVersion.h"
 #include "OperationLog.h"
 #include "AddonVersions.h"
 #include "TrussCVersion.h"
@@ -34,7 +35,9 @@ Spec parse(const std::string& text) {
 
 static Json manifest(const fs::path& path) {
     // Bound (untrusted manifests): cap each file at 16 MiB before JSON parsing.
-    return fs::exists(path) ? Json::parse(trusscVersion::readBounded(path, 16 * 1024 * 1024)) : Json::object();
+    auto data = fs::exists(path) ? Json::parse(trusscVersion::readBounded(path, 16 * 1024 * 1024)) : Json::object();
+    if (path.filename() == "addon.json") manifestSchema::warn(data, path.string());
+    return data;
 }
 
 static Json presets(const fs::path& project) {

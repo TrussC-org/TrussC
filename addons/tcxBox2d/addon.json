@@ -1,4 +1,5 @@
 {
+  "schemaVersion": 1,
   "screenshot": "docs/preview.png",
   "description": "2D physics engine (Box2D)",
   "author": "tettou771",

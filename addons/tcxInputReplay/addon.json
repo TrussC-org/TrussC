@@ -1,4 +1,5 @@
 {
+  "schemaVersion": 1,
   "screenshot": "docs/preview.png",
   "description": "Input recording and replay with a Node toolbar, ring capture and scene marks",
   "author": "tettou771",

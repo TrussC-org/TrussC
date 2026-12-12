@@ -1,4 +1,5 @@
 {
+  "schemaVersion": 1,
   "description": "HTTPS client (libcurl)",
   "author": "tettou771",
   "license": "MIT",

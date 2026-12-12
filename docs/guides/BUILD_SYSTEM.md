@@ -225,6 +225,16 @@ trusscli use-local /path/to/TrussC
 trusscli build --release
 ```
 
+`--tc-root` overrides the framework for one command without changing the saved
+local path or shared version pin. Use `use-local` to save a persistent selection.
+Generated build files reflect the framework used by that command; the next
+command resolves the saved selection again.
+
+```bash
+trusscli build --tc-root /path/to/TrussC --release
+trusscli use-local /path/to/TrussC
+```
+
 Return to the shared pin with `use-local --clear`. Remove both selections with
 `use --clear` to return to the current installation:
 
