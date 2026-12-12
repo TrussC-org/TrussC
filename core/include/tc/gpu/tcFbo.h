@@ -89,12 +89,6 @@ public:
     Fbo(const Fbo&) = delete;
     Fbo& operator=(const Fbo&) = delete;
 
-    // Lifetime token for observers that hold a raw pointer to this Fbo
-    // (e.g. ScreenRecorder auto-stops when the recorded Fbo is destroyed).
-    // Per-object: it deliberately does NOT transfer on move, so an observer
-    // watching a moved-from Fbo expires when that shell is destroyed.
-    std::shared_ptr<void> lifetimeToken() const { return aliveToken_; }
-
     // Move-enabled
     Fbo(Fbo&& other) noexcept : Fbo() {
         target_.isFbo = true;
@@ -513,6 +507,7 @@ public:
     sg_sampler getSampler() const { return curColorTex_().getSampler(); }
 
 private:
+    friend class TextureNode;
     friend struct internal::FboStencilAccess;
     friend class internal::FontAtlasManager;
     internal::DebugName debugName_{internal::DebugObjectKind::Fbo, this};
@@ -990,10 +985,8 @@ private:
     }
 
 private:
-    std::shared_ptr<void> aliveToken_ = std::make_shared<char>();
-
     void moveFrom(Fbo&& other) {
-        // aliveToken_ intentionally not moved (see lifetimeToken())
+        other.invalidateLifetimeObservers_();
         target_ = std::move(other.target_);
         target_.owner = this;
         format_ = other.format_;

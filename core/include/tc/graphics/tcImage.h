@@ -54,6 +54,7 @@ public:
         , mipmaps_(other.mipmaps_)
         , usage_(other.usage_)
     {
+        other.invalidateLifetimeObservers_();
         other.dirty_ = false;
         other.mipmaps_ = false;
         other.usage_ = TextureUsage::Immutable;
@@ -62,6 +63,7 @@ public:
     Image& operator=(Image&& other) noexcept {
         async_.cancel();
         if (this != &other) {
+            other.invalidateLifetimeObservers_();
             debugName_.moveFrom(other.debugName_);
             pixels_ = std::move(other.pixels_);
             texture_ = std::move(other.texture_);

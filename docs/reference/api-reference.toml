@@ -10503,25 +10503,6 @@ details.ko = '''
 - 이 Fbo가 현재 그리기 타깃이라는 뜻은 아니며 중첩 규칙은 `Fbo::begin`을 참조하세요.
 '''
 
-["Fbo::lifetimeToken"]
-description.en = "Returns a token for observing this Fbo object's lifetime."
-description.ja = "この Fbo オブジェクトの生存を監視するトークンを返す。"
-description.ko = "이 Fbo 객체의 수명을 관찰하는 토큰을 반환한다."
-details.en = '''
-- Returns a `shared_ptr<void>` token for observers holding a raw Fbo pointer. Store it as `weak_ptr<void> token = fbo.lifetimeToken();` to detect destruction with `token.expired()`; retaining a shared pointer keeps the token alive.
-- The token belongs to the object, survives `clear()` and reallocation, and does not transfer on move. An observer of a moved-from Fbo continues to observe that original object.
-- `ScreenRecorder` uses this mechanism to stop automatically when the recorded Fbo is destroyed.
-'''
-details.ja = '''
-- Fbo の生ポインターを持つ監視側に `shared_ptr<void>` のトークンを返します。`weak_ptr<void> token = fbo.lifetimeToken();` として保持すると、`token.expired()` で破棄を検出できます。shared pointer を保持するとトークンは生存し続けます。
-- トークンはオブジェクト固有で、`clear()` や再確保をまたいで保持され、ムーブしても移りません。移動元 Fbo の監視側は、その元のオブジェクトを引き続き監視します。
-- `ScreenRecorder` はこの仕組みを使い、録画対象の Fbo が破棄されると自動停止します。
-'''
-details.ko = '''
-- Fbo의 원시 포인터를 가진 관찰자에게 `shared_ptr<void>` 토큰을 반환합니다. `weak_ptr<void> token = fbo.lifetimeToken();`으로 보관하면 `token.expired()`로 파괴를 감지할 수 있으며 shared pointer를 보관하면 토큰이 계속 유지됩니다.
-- 토큰은 객체마다 고유하며 `clear()`와 재할당 후에도 유지되고 이동 시 이전되지 않습니다. 이동된 원본 Fbo의 관찰자는 계속 원래 객체를 관찰합니다.
-- `ScreenRecorder`는 이 방식을 사용하여 녹화 대상 Fbo가 파괴되면 자동으로 정지합니다.
-'''
 
 ["Fbo::isAllocated"]
 description.en = "Reports whether framebuffer allocation succeeded."
@@ -79827,3 +79808,465 @@ void tcApp::setup() {
 ```
 '''
 related = ["Shader", "FullscreenShader", "BlendDesc", "Shader::clearBlendMode"]
+
+["FitMode"]
+description.en = "Places a selected texture region inside a TextureNode."
+description.ja = "TextureNode 内で選択したテクスチャ領域の配置方法を指定します。"
+description.ko = "TextureNode 안에서 선택한 텍스처 영역을 배치하는 방법을 지정합니다."
+details.en = '''
+Stretch fills the rect and is the default. Fit preserves aspect ratio with centered transparent margins. Fill preserves aspect ratio and crops the center. None draws at native size from the top left, clipping overflow and leaving uncovered space transparent.
+
+```cpp
+monitor->setFitMode(FitMode::Fit);
+```
+'''
+details.ja = '''
+既定値の Stretch は矩形全体に引き伸ばします。Fit は縦横比を保ち、中央に配置して余白を透明にします。Fill は縦横比を保って中央を切り抜きます。None は左上から等倍で描画し、はみ出す部分を切り、残りを透明にします。
+
+```cpp
+monitor->setFitMode(FitMode::Fit);
+```
+'''
+details.ko = '''
+기본값 Stretch는 사각형 전체에 맞춰 늘립니다. Fit은 종횡비를 유지하고 가운데 배치하며 여백을 투명하게 합니다. Fill은 종횡비를 유지하며 중앙을 잘라냅니다. None은 왼쪽 위에서 원래 크기로 그리며 넘치는 부분을 자르고 남은 영역을 투명하게 합니다.
+
+```cpp
+monitor->setFitMode(FitMode::Fit);
+```
+'''
+snippet = '''
+// tcApp.h
+#include <TrussC.h>
+using namespace tc;
+class tcApp : public App {
+    Image image;
+    std::shared_ptr<TextureNode> monitor;
+    void setup() override;
+};
+// tcApp.cpp
+#include "tcApp.h"
+void tcApp::setup() {
+    image.allocate(640, 360);
+    monitor = std::make_shared<TextureNode>(image);
+    monitor->setFitMode(FitMode::Fit);
+}
+'''
+
+["TextureNode"]
+description.en = "Displays a borrowed HasTexture or Texture inside a RectNode."
+description.ja = "借用した HasTexture または Texture を RectNode 内に表示します。"
+description.ko = "빌린 HasTexture 또는 Texture를 RectNode 안에 표시합니다."
+details.en = '''
+The source remains owned by the app. Destruction or a move from the source makes the node warn once and draw nothing. Keep the source as an app member as shown below. getTexture() is resolved on every draw, including Fbo version changes. The node destructor never accesses the source.
+
+```cpp
+monitor = std::make_shared<TextureNode>(image);
+monitor->setRect(20, 20, 320, 180);
+addChild(monitor);
+```
+'''
+details.ja = '''
+参照元の所有権はアプリに残ります。参照元を破棄またはムーブすると、一度警告して描画を省略します。以下のように参照元をアプリのメンバーとして保持してください。描画のたびに getTexture() を取得し、Fbo のバージョン変更にも追従します。ノードのデストラクターは参照元にアクセスしません。
+
+```cpp
+monitor = std::make_shared<TextureNode>(image);
+monitor->setRect(20, 20, 320, 180);
+addChild(monitor);
+```
+'''
+details.ko = '''
+소스의 소유권은 앱에 남습니다. 소스를 파괴하거나 이동하면 한 번 경고하고 그리기를 생략합니다. 아래처럼 소스를 앱 멤버로 유지합니다. 그릴 때마다 getTexture()를 조회하므로 Fbo 버전 변경도 반영합니다. 노드 소멸자는 소스에 접근하지 않습니다.
+
+```cpp
+monitor = std::make_shared<TextureNode>(image);
+monitor->setRect(20, 20, 320, 180);
+addChild(monitor);
+```
+'''
+snippet = '''
+// tcApp.h
+#include <TrussC.h>
+using namespace tc;
+class tcApp : public App {
+    Image image;
+    std::shared_ptr<TextureNode> monitor;
+    void setup() override;
+};
+// tcApp.cpp
+#include "tcApp.h"
+void tcApp::setup() {
+    image.allocate(640, 360);
+    monitor = std::make_shared<TextureNode>(image);
+    monitor->setRect(20, 20, 320, 180);
+    addChild(monitor);
+}
+'''
+
+["TextureNode::setSource"]
+description.en = "Changes the borrowed HasTexture or Texture displayed by the node."
+description.ja = "ノードに表示する借用元の HasTexture または Texture を変更します。"
+description.ko = "노드에 표시할 빌린 HasTexture 또는 Texture를 변경합니다."
+details.en = '''
+Uses the same borrowed pointer and lifetime token as construction. Keep each source alive as an app member. Switching sources resets the expired-source warning, so a new source that later expires warns once again. Fit mode, node rect and subsection are preserved; reset the subsection if it does not fit the new texture.
+
+```cpp
+// tcApp.h
+#include <TrussC.h>
+using namespace tc;
+class tcApp : public App {
+    Image image;
+    Fbo fbo;
+    Texture texture;
+    std::shared_ptr<TextureNode> monitor;
+    void setup() override;
+};
+// tcApp.cpp
+#include "tcApp.h"
+void tcApp::setup() {
+    image.allocate(640, 360);
+    fbo.allocate(640, 360);
+    texture.allocate(640, 360);
+    monitor = std::make_shared<TextureNode>(image);
+    monitor->setRect(20, 20, 320, 180);
+    addChild(monitor);
+    monitor->setSource(fbo);
+    monitor->setSource(texture);
+    monitor->setSource(image);
+}
+```
+'''
+details.ja = '''
+コンストラクターと同じ借用ポインターと寿命トークンを使います。各参照元をアプリのメンバーとして保持してください。切り替えると失効警告をリセットし、新しい参照元が後で失効した場合も一度警告します。配置方法、ノードの矩形、切り抜き領域は保持します。新しいテクスチャに切り抜き領域が収まらない場合はリセットしてください。
+
+```cpp
+// tcApp.h
+#include <TrussC.h>
+using namespace tc;
+class tcApp : public App {
+    Image image;
+    Fbo fbo;
+    Texture texture;
+    std::shared_ptr<TextureNode> monitor;
+    void setup() override;
+};
+// tcApp.cpp
+#include "tcApp.h"
+void tcApp::setup() {
+    image.allocate(640, 360);
+    fbo.allocate(640, 360);
+    texture.allocate(640, 360);
+    monitor = std::make_shared<TextureNode>(image);
+    monitor->setRect(20, 20, 320, 180);
+    addChild(monitor);
+    monitor->setSource(fbo);
+    monitor->setSource(texture);
+    monitor->setSource(image);
+}
+```
+'''
+details.ko = '''
+생성자와 동일한 빌린 포인터와 수명 토큰을 사용합니다. 각 소스를 앱 멤버로 유지합니다. 소스를 바꾸면 만료 경고를 초기화하므로 새 소스가 나중에 만료될 때도 한 번 경고합니다. 배치 모드, 노드 사각형과 잘라내기 영역은 유지합니다. 잘라내기 영역이 새 텍스처 범위를 벗어나면 초기화합니다.
+
+```cpp
+// tcApp.h
+#include <TrussC.h>
+using namespace tc;
+class tcApp : public App {
+    Image image;
+    Fbo fbo;
+    Texture texture;
+    std::shared_ptr<TextureNode> monitor;
+    void setup() override;
+};
+// tcApp.cpp
+#include "tcApp.h"
+void tcApp::setup() {
+    image.allocate(640, 360);
+    fbo.allocate(640, 360);
+    texture.allocate(640, 360);
+    monitor = std::make_shared<TextureNode>(image);
+    monitor->setRect(20, 20, 320, 180);
+    addChild(monitor);
+    monitor->setSource(fbo);
+    monitor->setSource(texture);
+    monitor->setSource(image);
+}
+```
+'''
+snippet = '''
+// tcApp.h
+#include <TrussC.h>
+using namespace tc;
+class tcApp : public App {
+    Image image;
+    Fbo fbo;
+    Texture texture;
+    std::shared_ptr<TextureNode> monitor;
+    void setup() override;
+};
+// tcApp.cpp
+#include "tcApp.h"
+void tcApp::setup() {
+    image.allocate(640, 360);
+    fbo.allocate(640, 360);
+    texture.allocate(640, 360);
+    monitor = std::make_shared<TextureNode>(image);
+    monitor->setRect(20, 20, 320, 180);
+    addChild(monitor);
+    monitor->setSource(fbo);
+    monitor->setSource(texture);
+    monitor->setSource(image);
+}
+'''
+
+["TextureNode::setFitMode"]
+description.en = "Sets how the selected source region fits the node rect."
+description.ja = "選択した参照元領域をノードの矩形に収める方法を設定します。"
+description.ko = "선택한 소스 영역을 노드 사각형에 맞추는 방법을 설정합니다."
+details.en = '''
+Applies after setSubsection; the destination comes from the node size. See FitMode for placement rules.
+
+```cpp
+monitor->setFitMode(FitMode::Fill);
+```
+'''
+details.ja = '''
+setSubsection の後に適用し、描画先はノードのサイズから決まります。配置規則は FitMode を参照してください。
+
+```cpp
+monitor->setFitMode(FitMode::Fill);
+```
+'''
+details.ko = '''
+setSubsection 이후에 적용하며 대상은 노드 크기로 결정합니다. 배치 규칙은 FitMode를 참조합니다.
+
+```cpp
+monitor->setFitMode(FitMode::Fill);
+```
+'''
+snippet = '''
+// tcApp.h
+#include <TrussC.h>
+using namespace tc;
+class tcApp : public App {
+    Image image;
+    std::shared_ptr<TextureNode> monitor;
+    void setup() override;
+};
+// tcApp.cpp
+#include "tcApp.h"
+void tcApp::setup() {
+    image.allocate(640, 360);
+    monitor = std::make_shared<TextureNode>(image);
+    monitor->setFitMode(FitMode::Fill);
+}
+'''
+
+["TextureNode::getFitMode"]
+description.en = "Returns the current fit mode."
+description.ja = "現在の配置方法を返します。"
+description.ko = "현재 배치 모드를 반환합니다."
+snippet = '''
+// tcApp.h
+#include <TrussC.h>
+using namespace tc;
+class tcApp : public App {
+    Image image;
+    std::shared_ptr<TextureNode> monitor;
+    void setup() override;
+};
+// tcApp.cpp
+#include "tcApp.h"
+void tcApp::setup() {
+    image.allocate(640, 360);
+    monitor = std::make_shared<TextureNode>(image);
+    auto mode = monitor->getFitMode();
+    (void)mode;
+}
+'''
+
+["TextureNode::setSubsection"]
+description.en = "Selects a source rect in texture pixels before fitting."
+description.ja = "配置前にテクスチャのピクセル単位で参照元矩形を選択します。"
+description.ko = "배치 전에 텍스처 픽셀 단위로 소스 사각형을 선택합니다."
+details.en = '''
+A nonpositive, nonfinite or out-of-bounds source rect draws nothing and rejects mapping. Select a positive rect within the current texture, as below. The subsection and fit mode compose into one source-to-destination mapping.
+
+```cpp
+monitor->setSubsection(Rect(0, 0, image.getWidth(), image.getHeight()));
+monitor->setFitMode(FitMode::Fit);
+```
+'''
+details.ja = '''
+正の大きさでない矩形、非有限値、テクスチャ範囲外の矩形は描画せず、座標変換も失敗します。以下のように現在のテクスチャ内の正の大きさの矩形を指定してください。切り抜きと配置は一つの参照元から描画先への変換として合成します。
+
+```cpp
+monitor->setSubsection(Rect(0, 0, image.getWidth(), image.getHeight()));
+monitor->setFitMode(FitMode::Fit);
+```
+'''
+details.ko = '''
+크기가 양수가 아니거나 유한하지 않은 값 또는 텍스처 범위 밖의 사각형은 그리지 않으며 좌표 변환도 실패합니다. 아래처럼 현재 텍스처 안에서 양수 크기의 사각형을 선택합니다. 잘라내기와 배치는 하나의 소스에서 대상까지의 변환으로 결합합니다.
+
+```cpp
+monitor->setSubsection(Rect(0, 0, image.getWidth(), image.getHeight()));
+monitor->setFitMode(FitMode::Fit);
+```
+'''
+snippet = '''
+// tcApp.h
+#include <TrussC.h>
+using namespace tc;
+class tcApp : public App {
+    Image image;
+    std::shared_ptr<TextureNode> monitor;
+    void setup() override;
+};
+// tcApp.cpp
+#include "tcApp.h"
+void tcApp::setup() {
+    image.allocate(640, 360);
+    monitor = std::make_shared<TextureNode>(image);
+    monitor->setSubsection(Rect(0, 0, image.getWidth(), image.getHeight()));
+    monitor->setFitMode(FitMode::Fit);
+}
+'''
+
+["TextureNode::resetSubsection"]
+description.en = "Uses the whole current texture as the source region again."
+description.ja = "現在のテクスチャ全体を参照元領域に戻します。"
+description.ko = "현재 텍스처 전체를 다시 소스 영역으로 사용합니다."
+snippet = '''
+// tcApp.h
+#include <TrussC.h>
+using namespace tc;
+class tcApp : public App {
+    Image image;
+    std::shared_ptr<TextureNode> monitor;
+    void setup() override;
+};
+// tcApp.cpp
+#include "tcApp.h"
+void tcApp::setup() {
+    image.allocate(640, 360);
+    monitor = std::make_shared<TextureNode>(image);
+    monitor->resetSubsection();
+}
+'''
+
+["TextureNode::localToTexture"]
+description.en = "Maps a node-local point to top-left-origin texture pixels."
+description.ja = "ノードのローカル座標を左上原点のテクスチャのピクセル座標に変換します。"
+description.ko = "노드 로컬 좌표를 왼쪽 위 원점의 텍스처 픽셀 좌표로 변환합니다."
+details.en = '''
+Inverts the same mapping used for drawing, including crop and fit. Returns false in transparent margins, outside the node, for invalid extents or if the source is unavailable; the output stays unchanged. Check the return value as below. Right and bottom edges are excluded. Coordinates are pixels, not normalized UV.
+
+```cpp
+Vec2 pixel;
+if (!monitor->localToTexture(Vec2(30, 30), pixel)) return;
+logNotice() << pixel.x;
+```
+'''
+details.ja = '''
+切り抜きと配置を含め、描画と同じ変換を逆にたどります。透明な余白、ノードの外側、不正な大きさ、参照元が利用できない場合は false を返し、出力を変更しません。以下のように戻り値を確認してください。右端と下端は含みません。正規化した UV ではなくピクセル座標です。
+
+```cpp
+Vec2 pixel;
+if (!monitor->localToTexture(Vec2(30, 30), pixel)) return;
+logNotice() << pixel.x;
+```
+'''
+details.ko = '''
+잘라내기와 배치를 포함하여 그리기에 쓰는 동일한 변환을 역으로 적용합니다. 투명한 여백, 노드 밖, 잘못된 크기 또는 소스를 사용할 수 없는 경우 false를 반환하고 출력을 유지합니다. 아래처럼 반환값을 확인합니다. 오른쪽과 아래쪽 경계는 포함하지 않습니다. 정규화 UV가 아닌 픽셀 좌표입니다.
+
+```cpp
+Vec2 pixel;
+if (!monitor->localToTexture(Vec2(30, 30), pixel)) return;
+logNotice() << pixel.x;
+```
+'''
+snippet = '''
+// tcApp.h
+#include <TrussC.h>
+using namespace tc;
+class tcApp : public App {
+    Image image;
+    std::shared_ptr<TextureNode> monitor;
+    void setup() override;
+};
+// tcApp.cpp
+#include "tcApp.h"
+void tcApp::setup() {
+    image.allocate(640, 360);
+    monitor = std::make_shared<TextureNode>(image);
+    Vec2 pixel;
+    if (!monitor->localToTexture(Vec2(30, 30), pixel)) return;
+    logNotice() << pixel.x;
+}
+'''
+
+["TextureNode::draw"]
+description.en = "Draws the selected texture region using the current fit mode."
+description.ja = "現在の配置方法で選択したテクスチャ領域を描画します。"
+description.ko = "현재 배치 모드로 선택한 텍스처 영역을 그립니다."
+details.en = '''
+Called automatically by Node::drawTree. Uses the inherited drawing color and blend mode.
+'''
+details.ja = '''
+Node::drawTree が自動で呼び出します。継承した描画色とブレンドモードを使います。
+'''
+details.ko = '''
+Node::drawTree가 자동으로 호출합니다. 상속한 그리기 색과 혼합 모드를 사용합니다.
+'''
+
+["HasTexture::lifetimeToken"]
+description.en = "Returns a per-object token for borrowed observers."
+description.ja = "借用する監視側にオブジェクト固有のトークンを返します。"
+description.ko = "빌린 소스를 관찰하는 쪽에 객체별 토큰을 반환합니다."
+details.en = '''
+Store the token weakly, as below; a shared pointer keeps it alive. It expires on destruction or a move from the source, but survives clear and reallocation. ScreenRecorder uses the inherited HasTexture token for Fbo recording.
+
+```cpp
+std::weak_ptr<void> token = image.lifetimeToken();
+```
+'''
+details.ja = '''
+以下のように弱参照で保持してください。shared pointer を保持するとトークンが生存し続けます。破棄または移動元になった時点で失効し、clear と再確保では維持します。ScreenRecorder は Fbo の録画に継承した HasTexture のトークンを使います。
+
+```cpp
+std::weak_ptr<void> token = image.lifetimeToken();
+```
+'''
+details.ko = '''
+아래처럼 약한 참조로 보관합니다. shared pointer로 보관하면 토큰이 계속 유지됩니다. 파괴하거나 이동의 소스가 되면 만료되며 clear와 재할당 시에는 유지합니다. ScreenRecorder는 Fbo 녹화에 상속한 HasTexture 토큰을 사용합니다.
+
+```cpp
+std::weak_ptr<void> token = image.lifetimeToken();
+```
+'''
+
+["Texture::lifetimeToken"]
+description.en = "Returns a per-object token for borrowed observers."
+description.ja = "借用する監視側にオブジェクト固有のトークンを返します。"
+description.ko = "빌린 소스를 관찰하는 쪽에 객체별 토큰을 반환합니다."
+details.en = '''
+Store the token weakly, as below; a shared pointer keeps it alive. It expires on destruction or a move from the source, but survives clear and reallocation. ScreenRecorder uses the inherited HasTexture token for Fbo recording.
+
+```cpp
+std::weak_ptr<void> token = image.getTexture().lifetimeToken();
+```
+'''
+details.ja = '''
+以下のように弱参照で保持してください。shared pointer を保持するとトークンが生存し続けます。破棄または移動元になった時点で失効し、clear と再確保では維持します。ScreenRecorder は Fbo の録画に継承した HasTexture のトークンを使います。
+
+```cpp
+std::weak_ptr<void> token = image.getTexture().lifetimeToken();
+```
+'''
+details.ko = '''
+아래처럼 약한 참조로 보관합니다. shared pointer로 보관하면 토큰이 계속 유지됩니다. 파괴하거나 이동의 소스가 되면 만료되며 clear와 재할당 시에는 유지합니다. ScreenRecorder는 Fbo 녹화에 상속한 HasTexture 토큰을 사용합니다.
+
+```cpp
+std::weak_ptr<void> token = image.getTexture().lifetimeToken();
+```
+'''

@@ -4348,11 +4348,11 @@ SaveResult ScreenRecorder::State::startSource(Source src, const Fbo* fbo, int w,
 void ScreenRecorder::State::onAfterFrame() {
     Delivery delivery(*this);
     if (source_ == Source::None || !writer_.isOpen()) return;
-    // Recorded Fbo was destroyed: finalize instead of reading a dangling
+    // Recorded Fbo was destroyed or moved: finalize instead of reading a dangling
     // pointer. The file stays valid up to the last captured frame.
     if (source_ == Source::Fbo && fboAlive_.expired()) {
         logWarning("ScreenRecorder")
-            << "recorded Fbo was destroyed; stopping and finalizing";
+            << "recorded Fbo was destroyed or moved; stopping and finalizing";
         stop();
         return;
     }

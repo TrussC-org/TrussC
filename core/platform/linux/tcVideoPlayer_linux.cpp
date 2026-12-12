@@ -1604,6 +1604,13 @@ void VideoPlayer::drawNV12Platform(float x, float y, float w, float h) const {
     static_cast<internal::NV12VideoShader*>(nv12ShaderHandle_)->draw(x, y, w, h, textureY_, textureUV_);
 }
 
+void VideoPlayer::drawNV12Platform(float x, float y, float w, float h,
+                                   float sx, float sy, float sw, float sh) const {
+    static_cast<internal::NV12VideoShader*>(nv12ShaderHandle_)->drawSubsection(
+        x, y, w, h, textureY_, textureUV_, sx / getWidth(), sy / getHeight(),
+        sw / getWidth(), sh / getHeight());
+}
+
 void VideoPlayer::playPlatform() {
     if (platformHandle_) {
         static_cast<TCVideoPlayerImpl*>(platformHandle_)->play();
