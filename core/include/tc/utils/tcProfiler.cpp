@@ -410,6 +410,9 @@ std::string shortProfileName(std::string_view name) {
     for (size_t i = 0; i < text.size();) {
         const auto op = operatorEnd(i);
         if (op != i) { out.append(text.substr(i, op - i)); i = op; continue; }
+        // A namespace label, not a parameter list: keep it readable.
+        static constexpr std::string_view anonymous = "(anonymous namespace)";
+        if (text.substr(i).starts_with(anonymous)) { out.append(anonymous); i += anonymous.size(); continue; }
         const char open = text[i];
         if (open == '<' || open == '(') {
             const char close = open == '<' ? '>' : ')';
@@ -928,6 +931,7 @@ struct ProfilerState {
     std::set<uint64_t> stoppedLiveIds; // Built once at stop, erased on retirement.
     std::atomic<bool> running{false};
     bool retainCaptureStart = false; // Guarded by mutex; one-shot capture owns this session.
+    uint64_t session = 0; // Guarded by mutex; bumped by every successful start.
     double hz = 1000, window = 60, started = 0;
     std::atomic<double> stopped{0}; // Abnormal exits publish without taking the store lock.
     std::atomic<const char*> deferredWarning{nullptr}; // Published after the numeric code; no allocation.
@@ -2731,6 +2735,7 @@ bool startProfiling(double sampleHz, double windowSeconds) {
         state.hz = sampleHz;
         state.window = windowSeconds;
         state.retainCaptureStart = false;
+        ++state.session;
     }
     resetProfiling();
     state.running.store(true);
@@ -2826,6 +2831,12 @@ std::deque<std::pair<double, double>> internal::profileCpuPointsForTest(uint64_t
     auto& state = profiler();
     std::lock_guard lock(state.mutex);
     return (!thread || thread == state.mainThread.id ? state.mainThread : state.threads.at(thread)).cpu;
+}
+void internal::constructProfilerState() { (void)profiler(); }
+uint64_t internal::profileSession() {
+    auto& state = profiler();
+    std::lock_guard lock(state.mutex);
+    return state.session;
 }
 void internal::retainProfileCaptureStart(bool retain) {
     auto& state = profiler();

@@ -12,6 +12,8 @@ const auto launch = Clock::now();
 Clock::time_point setupDone, captureStarted;
 bool capturedInSetup = false, keptRunning = false;
 std::vector<fs::path> reserved;
+fs::path captureDir;
+bool appTookOver = false;
 
 void check(bool ok, const char* message) {
     if (!ok) ++failures;
@@ -48,6 +50,12 @@ struct CaptureApp : App {
     }
     void update() override {
         const double seconds = std::chrono::duration<double>(Clock::now() - setupDone).count();
+        // App code takes over the profiler mid-capture: a restart is the app's session, a stop ends the capture.
+        if (mode == "restart" && seconds > 0.2 && !appTookOver) { appTookOver = true; startProfiling(50, 5); }
+        if (mode == "stop" && seconds > 0.2 && !appTookOver) { appTookOver = true; stopProfiling(); }
+        // std::exit while a DELAY capture runs: the exit hook saves it with the profiler state still alive.
+        if (mode == "exit-delay" && starts == 1 &&
+            std::chrono::duration<double>(Clock::now() - captureStarted).count() > 0.1) std::exit(0);
         if (seconds > ((mode == "early-exit" || mode == "long-duration") ? 0.01 : (mode == "capture" ? 1.2 : 0.7))) { keptRunning = true; exitApp(); }
     }
 };
@@ -58,6 +66,10 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     environment("TRUSSC_PROFILE_CAPTURE_DURATION", mode == "early-exit" || mode == "setup-exit" ? "30" : "1.0");
     if (mode == "long-duration") environment("TRUSSC_PROFILE_CAPTURE_DURATION", "100000");
     environment("TRUSSC_PROFILE_CAPTURE_DELAY", mode == "capture" ? "0.3" : "0");
+    if (mode == "exit-delay") {
+        environment("TRUSSC_PROFILE_CAPTURE_DURATION", "10");
+        environment("TRUSSC_PROFILE_CAPTURE_DELAY", "0.01");
+    }
     if (mode == "pending") environment("TRUSSC_PROFILE_CAPTURE_DELAY", "10");
     environment("TRUSSC_PROFILE_CAPTURE_PATH", nullptr);
     if (mode == "invalid") environment("TRUSSC_PROFILE_CAPTURE_DURATION", "not-a-number");
@@ -72,6 +84,26 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     const auto originalCwd = fs::current_path();
     fs::create_directories(dir);
     setUserDataPathRoot(dir);
+    captureDir = dir;
+    if (mode == "exit-delay") {
+        // Registered before the runtime's exit hook, so it runs after the capture was saved.
+        std::atexit([] {
+            size_t files = 0;
+            bool incomplete = false;
+            for (const auto& entry : fs::recursive_directory_iterator(captureDir)) {
+                if (entry.path().extension() != ".json") continue;
+                ++files;
+                std::ifstream input(entry.path());
+                incomplete = Json::parse(input)["complete"] == false;
+            }
+            // The logger is already gone here, so report with printf.
+            const bool ok = files == 1 && incomplete && finishes == 1;
+            std::printf("%s: std::exit during a DELAY capture saves it as incomplete\n", ok ? "PASS" : "FAIL");
+            std::fflush(stdout);
+            fs::remove_all(captureDir);
+            if (!ok) std::_Exit(1);
+        });
+    }
     fs::path target;
     if (mode == "file") {
         target = dir / "exact.json";
@@ -116,17 +148,20 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
         if (entry.path().extension() == ".json" &&
             std::find(reserved.begin(), reserved.end(), entry.path()) == reserved.end()) files.push_back(entry.path());
     }
-    const bool requested = mode == "capture" || mode == "immediate" || mode == "collision" ||
+    const bool requested = mode == "capture" || mode == "immediate" || mode == "collision" || mode == "stop" ||
         mode == "early-exit" || mode == "long-duration" || mode == "setup-exit" || mode == "file" || mode == "folder" || mode == "relative" || mode == "overrun";
     const bool expected = supported && requested;
     check(files.size() == (expected || mode == "file" ? 1u : 0u), "one capture file, or none for skipped requests");
     check(!leftovers, "temporary files and reservations cleaned up");
     check(mode == "setup-exit" || keptRunning, "app keeps running after capture until its own exit");
-    check(starts == (expected ? 1 : 0) && finishes == starts, "exactly two capture notice logs");
+    if (mode == "restart") {
+        check(!supported || (starts == 1 && finishes == 0), "a restarted session drops the capture without saving");
+        check(!supported || (isProfiling() && getProfile().sampleHz == 50), "the app's restarted session keeps running");
+    } else check(starts == (expected ? 1 : 0) && finishes == starts, "exactly two capture notice logs");
     if (expected && files.size() == 1) {
         std::ifstream input(files.front());
         const auto value = Json::parse(input);
-        const bool complete = mode != "early-exit" && mode != "long-duration" && mode != "setup-exit";
+        const bool complete = mode != "early-exit" && mode != "long-duration" && mode != "setup-exit" && mode != "stop";
         check(value["complete"] == complete, "complete flag matches finished or early exit");
         check(capturedInSetup == (mode != "capture"), "only zero DELAY captures setup");
         if (mode == "capture")
@@ -162,7 +197,8 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     if (expected && mode == "collision" && files.size() == 1)
         check(files.front().stem().string().ends_with("-2"), "timestamp collision adds a numeric suffix");
     if (mode == "busy" && supported) check(isProfiling(), "existing app profiling session survives");
-    check(warnings == (expected || (supported && mode == "pending") || mode == "none" || mode == "path-only" ? 0 : 1), "ignored variables warn exactly once");
+    const bool quiet = expected || (supported && mode == "pending") || mode == "none" || mode == "path-only";
+    check(warnings == (quiet ? 0 : 1), "ignored variables warn exactly once");
     stopProfiling();
     fs::remove_all(dir);
     return failures ? 1 : 0;

@@ -19,7 +19,9 @@ struct Capture {
     CaptureClock::time_point since;
     double delay = 0, duration = 0;
     bool started = false;
-    fs::path requested, path, reservation;
+    uint64_t session = 0; // The profiler session this capture started.
+    fs::path requested, path;
+    std::string base; // Folder output: profile-<datetime>, numbered at save time if taken.
 };
 Capture capture;
 
@@ -31,14 +33,19 @@ bool parseSeconds(const char* text, double& result, bool positive) {
         && (positive ? result > 0 : result >= 0);
 }
 
-void releaseReservation() {
-    if (!capture.reservation.empty()) {
-        fs::remove(capture.reservation);
-        capture.reservation.clear();
+// Folder output never overwrites: take the first free profile-<datetime>[-N].json, at start
+// for the log line and again when saving, in case another process took that name meanwhile.
+void pickFreeName() {
+    if (capture.base.empty()) return;
+    const auto folder = capture.path.parent_path();
+    for (uint64_t suffix = 1; ; ++suffix) {
+        const auto path = folder / (capture.base + (suffix == 1 ? "" : "-" + std::to_string(suffix)) + ".json");
+        if (!fs::exists(path)) { capture.path = path; return; }
     }
 }
 
 void chooseOutput(const fs::path& requested) {
+    capture.base.clear();
     if (requested.extension() == ".json") {
         capture.path = requested;
         fs::create_directories(requested.parent_path());
@@ -54,21 +61,13 @@ void chooseOutput(const fs::path& requested) {
 #endif
     char stamp[32];
     std::strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", &local);
-    const std::string base = std::string("profile-") + stamp;
-    for (uint64_t suffix = 1; ; ++suffix) {
-        const auto path = requested / (base + (suffix == 1 ? "" : "-" + std::to_string(suffix)) + ".json");
-        const fs::path lock = path.string() + ".lock";
-        // Reserve a name without exposing an empty JSON file. Other capture
-        // processes use the same lock; stale locks simply consume one suffix.
-        if (!fs::create_directory(lock)) continue;
-        if (fs::exists(path)) { fs::remove(lock); continue; }
-        capture.path = path;
-        capture.reservation = lock;
-        return;
-    }
+    capture.base = std::string("profile-") + stamp;
+    capture.path = requested / (capture.base + ".json");
+    pickFreeName();
 }
 
 void saveCapture(const Profile& profile, bool complete) {
+    pickFreeName();
     auto value = profileToJson(profile, true, 1000);
     value["complete"] = complete;
     const auto text = value.dump(2, ' ', false, Json::error_handler_t::replace);
@@ -88,22 +87,25 @@ void saveCapture(const Profile& profile, bool complete) {
     try {
         if (!written || !closed) throw std::runtime_error("Cannot write " + temp.string());
 #if defined(_WIN32)
-        if (!MoveFileExW(temp.c_str(), capture.path.c_str(), MOVEFILE_REPLACE_EXISTING))
+        if (!MoveFileExW(temp.c_str(), capture.path.c_str(), capture.base.empty() ? MOVEFILE_REPLACE_EXISTING : 0))
             throw std::system_error(static_cast<int>(GetLastError()), std::system_category(), "Cannot replace capture");
 #else
         fs::rename(temp, capture.path);
 #endif
     } catch (...) { fs::remove(temp); throw; }
     std::ostringstream summary;
-    summary << (complete ? "Capture finished: " : "Capture cut short: ") << capture.path.string();
+    summary << (complete ? "Capture finished: " : "Capture cut short: ") << capture.path.string()
+        << "\nTop self (self = share of non-wait samples, total = share of all samples):";
     const auto active = profile.samples - profile.waitSamples;
     const double percent = active ? 100.0 / static_cast<double>(active) : 0;
+    // total includes stacks that end in a wait, so it is a share of all samples.
+    const double totalPercent = profile.samples ? 100.0 / static_cast<double>(profile.samples) : 0;
     size_t count = 0;
     for (const auto& fn : profile.functions) {
         if (fn.wait) continue;
         if (count++ == 5) break;
         summary << "\n" << fn.shortName << " self " << fn.self * percent
-            << "% total " << fn.total * percent << "%";
+            << "% total " << fn.total * totalPercent << "%";
     }
     logNotice("Profiler") << summary.str();
     std::vector<const ProfileFunction*> own;
@@ -121,14 +123,19 @@ void finishCapture(bool complete) noexcept {
     if (!capture.started) return;
     capture.started = false;
     try {
+        // App code or MCP restarted profiling: that session is theirs, so leave it running.
+        if (profileSession() != capture.session) {
+            logWarning("Profiler") << "Environment capture dropped: profiling was restarted before it finished";
+            return;
+        }
+        // Stopped by the app before DURATION: save what was captured as incomplete.
+        if (!isProfiling()) complete = false;
         stopProfiling();
         saveCapture(getProfile(), complete);
     } catch (const std::exception& e) {
         logWarning("Profiler") << "Environment capture failed: " << e.what();
     }
-    retainProfileCaptureStart(false);
-    try { releaseReservation(); }
-    catch (const std::exception& e) { logWarning("Profiler") << "Capture reservation cleanup failed: " << e.what(); }
+    try { retainProfileCaptureStart(false); } catch (...) {}
 }
 
 void tickCapture();
@@ -142,17 +149,16 @@ void startCapture() {
     try {
         chooseOutput(capture.requested);
         if (!startProfiling(1000, capture.duration)) {
-            releaseReservation();
             logWarning("Profiler") << "Environment capture skipped: profiler could not start";
             return;
         }
         retainProfileCaptureStart(true);
+        capture.session = profileSession();
         capture.started = true;
         capture.since = CaptureClock::now();
         profileCaptureTick = tickCapture;
         logNotice("Profiler") << "Capture started: " << capture.duration << " seconds, " << capture.path.string();
     } catch (const std::exception& e) {
-        releaseReservation();
         logWarning("Profiler") << "Environment capture failed: " << e.what();
     }
 }
@@ -161,7 +167,8 @@ void tickCapture() {
     const double elapsed = std::chrono::duration<double>(CaptureClock::now() - capture.since).count();
     if (!capture.started) {
         if (elapsed >= capture.delay) startCapture();
-    } else if (elapsed >= capture.duration) {
+    } else if (elapsed >= capture.duration || profileSession() != capture.session || !isProfiling()) {
+        // Also end early when the app stopped or restarted profiling.
         finishCapture(true);
     }
 }
@@ -205,6 +212,9 @@ void initializeProfileCapture() {
         logWarning("Profiler") << "Invalid TRUSSC_PROFILE_CAPTURE_DELAY: expected finite seconds >= 0";
         return;
     }
+    // The exit hook registered after this (prepareRuntimeExit) saves the capture, so the
+    // profiler state must already exist: statics are destroyed in reverse order of creation.
+    constructProfilerState();
     // Freeze relative paths before any App constructor or setup can change cwd.
     try { capture.requested = fs::absolute(path ? fs::path(path) : getUserDataPath()); }
     catch (const std::exception& e) {
