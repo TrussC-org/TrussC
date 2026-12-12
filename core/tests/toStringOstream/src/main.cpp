@@ -22,13 +22,16 @@ void checkValue(const char* name, const T& value, const char* expected) {
 template <class T>
 concept Streamable = requires(std::ostream& out, const T& value) { out << value; };
 static_assert(!Streamable<Mat3> && !Streamable<Mat4>);
+} // namespace
+
+// Outside the anonymous namespace: clang's enum reflection does not name
+// enumerators of an enum declared in one.
 enum class Reflected { Below = -2, Above = 7 };
 enum class Labeled { First, Second, Missing };
 TC_ENUM_LABELS(Labeled, "custom first", "custom second", nullptr)
 enum Numbered { Seven = 7 };
 enum class Custom { A };
 std::ostream& operator<<(std::ostream& out, Custom) { return out << "app's own"; }
-} // namespace
 
 TC_CORE_TEST_MAIN() {
     checkValue("Vec2", Vec2{1, 2}, "(1, 2)");
