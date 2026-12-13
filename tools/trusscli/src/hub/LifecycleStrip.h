@@ -8,7 +8,10 @@ namespace gui2 {
 // Stack data is authoritative; older apps use the four scope phase counters.
 inline bool lifecycleHasSamples(const projectOps::ProfileView& profile) {
     const auto positive = [](double value) { return std::isfinite(value) && value > 0; };
-    if (profile.hasLifecycleStacks) {
+    if (profile.hasLifecycleClasses) {
+        for (const auto& group : profile.lifecycleClasses)
+            for (double samples : group.byPhase) if (positive(samples)) return true;
+    } else if (profile.hasLifecycleStacks) {
         for (const auto& stack : profile.lifecycleStacks)
             for (double samples : stack.byPhase) if (positive(samples)) return true;
     } else {

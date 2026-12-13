@@ -170,6 +170,7 @@ void RunMonitor::start(int64_t pid, int port, const std::string& token) {
         memoryHistory_ = MemoryHistory{};
         lastCpu_.reset();
         lastThreadCpu_.clear();
+        publishLocked();
     }
     done_ = false;
     verified_ = false;
@@ -185,10 +186,19 @@ void RunMonitor::finish() {
     std::lock_guard lock(dataMutex_);
     data_.state = MonitorSnapshot::State::Exited;
     data_.classGraphLive = false;
+    publishLocked();
 }
-MonitorSnapshot RunMonitor::snapshot() const {
+void RunMonitor::publishLocked() {
+    // One owning copy per completed poll; UI readers only copy the shared pointer.
+    published_ = std::make_shared<const MonitorSnapshot>(data_);
+}
+std::shared_ptr<const MonitorSnapshot> RunMonitor::snapshot() const {
     std::lock_guard lock(dataMutex_);
-    return data_;
+    return published_;
+}
+bool RunMonitor::profileRunning() const {
+    std::lock_guard lock(dataMutex_);
+    return published_->profile.running.value_or(false);
 }
 Json RunMonitor::call(const char* name, const Json& arguments, bool* toolError, Json* errorBody) {
     if (toolError) *toolError = false;
@@ -253,6 +263,7 @@ void RunMonitor::profileAction(const std::string& action) {
         data_.profile.callTree.clear();
         data_.profile.hasCallTree = false;
     }
+    publishLocked();
     profileActions_.push_back(action);
     wake_.notify_all();
 }
@@ -378,7 +389,7 @@ bool RunMonitor::health(double time) {
 bool RunMonitor::quit() {
     std::lock_guard lock(requestMutex_);
     // Recheck identity immediately before controlling the endpoint.
-    if (done_ || !health(snapshot().elapsed)) return false;
+    if (done_ || !health(snapshot()->elapsed)) return false;
     const auto result = call("tc_quit");
     return result.is_object() && !result.contains("error");
 }
@@ -606,9 +617,10 @@ void RunMonitor::poll() {
                 }
             }
         }
-        if (profileChanged) {
+        {
             std::lock_guard dataLock(dataMutex_);
-            ++data_.profileRevision;
+            if (profileChanged) ++data_.profileRevision;
+            publishLocked();
         }
         if (now >= nextHealth) nextHealth += std::chrono::seconds(1);
         if (nextHealth < std::chrono::steady_clock::now()) nextHealth = std::chrono::steady_clock::now();

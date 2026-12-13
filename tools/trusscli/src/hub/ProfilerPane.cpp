@@ -51,14 +51,14 @@ static void functionTooltip(const std::string& name, const projectOps::ProfileRo
     }
     tooltipRows(rows);
 }
-void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, bool supportedTarget, const std::string& executable, const ProfilerSourceContext& source) {
+void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, const projectOps::MonitorSnapshot* frameSnapshot, bool supportedTarget, const std::string& executable, const ProfilerSourceContext& source) {
     using namespace projectOps;
     state.openThreads.clear();
-    if (!monitor || !supportedTarget) {
+    if (!monitor || !frameSnapshot || !supportedTarget) {
         centeredState(supportedTarget ? "profiler.no_app" : "profiler.unsupported");
         return;
     }
-    auto snapshot = monitor->snapshot();
+    const auto& snapshot = *frameSnapshot;
     const auto& profile = snapshot.profile;
     auto sourcePopup = [&](const std::string& type, bool allowed, const std::string& address = std::string{}, const std::string& module = std::string{}) {
         // Include every table cell in the context hit area without changing left-click behavior.

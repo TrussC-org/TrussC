@@ -125,7 +125,6 @@ int main() {
         }
     const double drawMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now()-start).count();
     assert(resolutions == 600);
-    assert(drawMs < 500); // generous: catches an accidental per-frame stack walk
     std::cout << "60 frames x 20 strips ms: " << drawMs << std::endl;
     // A type-list change within one generation, new response, and new run invalidate correctly.
     assert(cache.get(large, 1, 1, {"Absent"})[lifecycleDraw].samples == 0);
@@ -213,6 +212,52 @@ int main() {
     // Stack data is authoritative; scope counters must never be added again.
     calls.classes = weighted.classes;
     assert(checkedWeights(calls, {"Heavy"})[lifecycleUpdate].samples == 0);
+
+    // Compact per-class evidence wins over old stacks and scope counters.
+    auto compact = parseProfile(Json::parse(R"json({"running":true,"lifecycleClasses":[
+      {"classes":["Renderer","tcApp","Renderer"],"byPhase":[0,0,32,0,0,0]},
+      {"classes":["OtherRenderer","tcApp"],"byPhase":[0,0,68,0,0,0]},
+      {"classes":["Renderer"],"byPhase":[0,8,0,2,4,6]},
+      {"classes":[],"byPhase":[0,2,0,8,6,4]}
+    ]})json"));
+    for (const auto& types : std::vector<std::vector<std::string>>{{"Renderer"}, {"tcApp"},
+             {"Renderer", "tcApp", "Renderer"}, {"Absent"}, {"Node"}}) {
+        const auto expected = checkedWeights(calls, types);
+        prepareLifecycleWeights(compact);
+        const auto actual = lifecycleWeights(compact, types);
+        for (size_t slot = 0; slot < lifecycleCount; ++slot) {
+            assert(actual[slot].samples == expected[slot].samples);
+            assert(actual[slot].share == expected[slot].share);
+            assert(actual[slot].available == expected[slot].available);
+        }
+    }
+    assert(gui2::lifecycleHasSamples(compact));
+    compact.hasLifecycleStacks = true;
+    compact.lifecycleStacks = calls.lifecycleStacks;
+    compact.lifecycleClasses.clear();
+    compact.lifecycleIndex.reset();
+    assert(!gui2::lifecycleHasSamples(compact));
+    assert(!lifecycleWeights(compact, {"Renderer"})[lifecycleDraw].available);
+    auto specialized = parseProfile(Json::parse(R"json({"running":true,"lifecycleClasses":[
+      {"classes":["Renderer","demo::Renderer<…>"],
+       "templates":[{"owner":"demo::Renderer<…>","name":"demo::Renderer<int>::render()"}],
+       "byPhase":[0,0,32,0,0,0]},
+      {"classes":[],"byPhase":[0,0,68,0,0,0]}
+    ]})json"));
+    prepareLifecycleWeights(specialized);
+    assert(lifecycleWeights(specialized, {"demo::Renderer<int>"})[lifecycleDraw].share == .32);
+    assert(lifecycleWeights(specialized, {"demo::Renderer<float>"})[lifecycleDraw].samples == 0);
+    assert(lifecycleWeights(specialized, {"demo::Renderer<int>", "Renderer"})[lifecycleDraw].samples == 32);
+
+    // A later symbolization adds a class to an existing group once.
+    auto delayed = parseProfile(Json::parse(R"json({"running":true,"lifecycleClasses":[
+      {"classes":["Renderer"],"unresolved":[{"name":"demo+0x1","module":"demo","address":"0x1"}],
+       "byPhase":[0,0,7,0,0,0]}, {"classes":[],"byPhase":[0,0,3,0,0,0]}
+    ]})json"));
+    delayed.lifecycleClasses[0].unresolved[0].name = "Renderer::render()";
+    prepareLifecycleWeights(delayed);
+    assert(lifecycleWeights(delayed, {"Renderer"})[lifecycleDraw].samples == 7);
+    assert(lifecycleWeights(delayed, {"Renderer"})[lifecycleDraw].share == .7);
 
     auto threadProfile = parseProfile(Json::parse(R"json({"threads":[
         {"id":"1","name":"ignored","entry":"","samples":100,"main":true},

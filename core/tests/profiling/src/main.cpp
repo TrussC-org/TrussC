@@ -1703,14 +1703,45 @@ void phaseCounters() {
           "interned stacks retain phase correlation independently of scoped class totals");
     appendProfileLifecycle(snapshot, snapshot, -1);
     auto encoded = profileSnapshotToJson(snapshot, true, 1, false, 100);
-    check(encoded["lifecycleStacks"].size() == 1 && encoded["lifecycleStacks"][0]["byPhase"] == Json::array({1,1,1,1,0,0}) &&
-          encoded["lifecycleStacks"][0]["frames"].size() == 2 &&
-          encoded["lifecycleStacks"][0]["frames"][0]["name"] == "Renderer::render()",
-          "lifecycle stack serialization keeps phase counts and recursive frames regardless of topN/minSamples");
+    check(encoded["lifecycleClasses"].size() == 1 && encoded["lifecycleClasses"][0]["byPhase"] == Json::array({1,1,1,1,0,0}) &&
+          encoded["lifecycleClasses"][0]["classes"] == Json::array({"Renderer"}) && !encoded.contains("lifecycleStacks"),
+          "lifecycle class serialization keeps once-per-sample recursion counts regardless of topN/minSamples");
     appendProfileLifecycle(snapshot, snapshot, 4);
     appendProfileLifecycle(snapshot, snapshot, 5);
-    check(snapshot.lifecycleStacks[1].byPhase[4] == count && snapshot.lifecycleStacks[3].byPhase[5] == count,
-          "audio and worker stack samples get their own lifecycle slots");
+    encoded = profileSnapshotToJson(snapshot, true, 1, false, 100);
+    uint64_t audioCount = 0, workerCount = 0;
+    for (const auto& group : encoded["lifecycleClasses"]) {
+        audioCount += group["byPhase"][4].get<uint64_t>();
+        workerCount += group["byPhase"][5].get<uint64_t>();
+    }
+    check(audioCount == count + 1 && workerCount == count + 1,
+          "audio and worker stack samples get their own lifecycle slots including unknown classes");
+    ProfileReadSnapshot compact;
+    compact.lifecycleRequested = true;
+    compact.functions = {{"demo::Renderer<int>::render()", {}, "app", 1},
+        {"demo::Renderer<int>::helper()", {}, "app", 2}, {"tcApp::draw()", {}, "app", 3},
+        {"trussc::Node::draw()", {}, "app", 4}, {"demo+0x123", {}, "demo", 0x123}};
+    ProfileCountedStack first;
+    first.frames = {0, 0, 2, 3}; first.samples = 7;
+    first.byPhase[static_cast<size_t>(ProfilePhase::Draw)] = 7;
+    auto second = first; second.frames = {1, 2}; second.samples = 3;
+    second.byPhase[static_cast<size_t>(ProfilePhase::Draw)] = 3;
+    auto unknown = first; unknown.frames = {4}; unknown.samples = 5;
+    unknown.byPhase[static_cast<size_t>(ProfilePhase::Draw)] = 5;
+    compact.stacks = {first, second, unknown};
+    const auto grouped = profileSnapshotToJson(compact, true, 1, false, 100);
+    uint64_t allDraw = 0, rendererDraw = 0, unknownDraw = 0;
+    bool templatePreserved = false;
+    for (const auto& group : grouped["lifecycleClasses"]) {
+        const auto draw = group["byPhase"][2].get<uint64_t>();
+        allDraw += draw;
+        if (group["classes"] == Json::array({"Renderer", "demo::Renderer<…>", "tcApp"})) rendererDraw += draw;
+        if (group.contains("templates")) templatePreserved = true;
+        if (group.contains("unresolved")) unknownDraw += draw;
+    }
+    check(allDraw == 15 && rendererDraw == 10 && unknownDraw == 5 && templatePreserved,
+          "compact evidence preserves nested owners, recursion, specialization and unresolved denominators");
+
 
 }
 
