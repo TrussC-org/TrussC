@@ -10,6 +10,7 @@ struct IncludeGraphSnapshot {
     IncludeGraph graph;
     std::map<std::string, std::vector<std::string>> classes;
     ClassLifecycle lifecycle;
+    ClassSourceDetails details;
     std::filesystem::path projectDir;
     std::uint64_t revision = 0;
     bool loading = false;

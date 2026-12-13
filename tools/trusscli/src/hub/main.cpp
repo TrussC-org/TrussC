@@ -888,7 +888,13 @@ class HubApp : public App {
             runMonitor.reset();
             const bool showFramework = structurePaneState.showFramework;
             const bool allLinks = structurePaneState.allLinks;
+            const int classLinks = structurePaneState.classLinks;
+            const bool classLinksUserPicked = structurePaneState.classLinksUserPicked;
+            const bool classLinksDefaultDecided = structurePaneState.classLinksDefaultDecided;
             structurePaneState = {};
+            structurePaneState.classLinks = classLinks;
+            structurePaneState.classLinksUserPicked = classLinksUserPicked;
+            structurePaneState.classLinksDefaultDecided = classLinksDefaultDecided;
             structurePaneState.showFramework = showFramework;
             structurePaneState.allLinks = allLinks;
             profilerExecutable.clear();
@@ -3147,6 +3153,8 @@ class HubApp : public App {
             const auto files = includeGraphMonitor.snapshot();
             const bool previousFramework = structurePaneState.showFramework;
             const bool previousAllLinks = structurePaneState.allLinks;
+            std::vector<std::string> overviewAddons;
+            for (const auto& addon : addons) if (addon.explicitSelection) overviewAddons.push_back(addon.name);
             gui2::structurePane(structurePaneState, snapshot ? &*snapshot : nullptr, files.graph, files.classes, files.lifecycle,
                 files.graph.status == projectOps::IncludeGraph::Status::ok || fs::exists(utf8ToPath(project.path) / ProjectGenerator::buildDirForPreset(
 #if defined(__APPLE__)
@@ -3157,6 +3165,18 @@ class HubApp : public App {
                     "linux"
 #endif
                 )),
+                files.revision, files.details, overviewAddons,
+                [this](const std::string& id) {
+                    if (runMonitor) {
+                        profilerPaneState.view = 0; // Nodes
+                        profilerPaneState.typeFilter.clear();
+                        profilerPaneState.selected = id;
+                        runMonitor->selectProfileNode(id);
+                        monitorTab = 1;
+                        savePreferences();
+                        redraw();
+                    }
+                },
                 [this](const std::string& path) {
                     pendingOpens.emplace_back((utf8ToPath(project.path) / path).string(), 0);
                 },
@@ -3224,7 +3244,7 @@ class HubApp : public App {
             runMonitor->profileVisible(monitor && (monitorTab == 1 || (monitorTab == 2 && runMonitor->snapshot().profile.running.value_or(false))), profilerPaneState.window, monitorTab == 2);
             runMonitor->profileTreeVisible(monitor && monitorTab == 1 && profilerPaneState.view == 2);
             runMonitor->profileThreadTrees(monitor && monitorTab == 1 && profilerPaneState.view == 2 ? profilerPaneState.openThreads : std::vector<std::string>{});
-            runMonitor->structureVisible(monitor && monitorTab == 2 && structurePaneState.view == gui2::kStructureClasses);
+            runMonitor->structureVisible(monitor && monitorTab == 2 && structurePaneState.view != gui2::kStructureFiles);
         }
 #if defined(__APPLE__)
         const auto preset = "macos";

@@ -64,8 +64,8 @@ struct MonitorSnapshot {
     std::string profileMessage; // the app's reason when the profiler is unavailable
     unsigned profileRevision = 0;
     bool profileLastRun = false;
-    ClassGraph classGraph;
-    nlohmann::json classGraphReply;
+    ClassGraph classGraph, classGraphFramework;
+    std::shared_ptr<const StructureTree> structureTree;
     unsigned classGraphRevision = 0;
     bool classGraphLive = false, classGraphUnsupported = false;
 };

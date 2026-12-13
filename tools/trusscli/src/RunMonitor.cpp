@@ -468,18 +468,27 @@ void RunMonitor::poll() {
             if (connected) {
                 if (structure && !unsupported && now >= nextClasses) {
                     bool toolError = false;
-                    // Observed classes cover all descendants independently of tree depth.
-                    const auto response = call("tc_get_node_tree", {{"depth", 0}, {"includeClasses", true}}, &toolError);
+                    // Read nesting as well as the catalog for live class containment.
+                    const auto response = call("tc_get_node_tree", {{"depth", -1}, {"includeClasses", true}}, &toolError);
                     const bool missing = response.is_object() && (!response.contains("classes") || !response["classes"].is_array());
                     const bool rejected = response.is_object() && response.contains("status") && response["status"] == "error";
+                    // Prepare replacements before taking the UI snapshot mutex.
+                    ClassGraph graph, frameworkGraph;
+                    std::shared_ptr<const StructureTree> tree;
+                    if (!toolError && !missing && !rejected && response.is_object()) {
+                        graph = parseClassGraph(response);
+                        frameworkGraph = parseClassGraph(response, {true});
+                        tree = parseStructureTree(response);
+                    }
                     std::lock_guard dataLock(dataMutex_);
                     if (toolError || missing || rejected) {
                         data_.classGraphUnsupported = true;
                         data_.classGraphLive = false;
                         ++data_.classGraphRevision;
                     } else if (response.is_object()) {
-                        data_.classGraphReply = response;
-                        data_.classGraph = parseClassGraph(response);
+                        data_.classGraph = std::move(graph);
+                        data_.classGraphFramework = std::move(frameworkGraph);
+                        data_.structureTree = std::move(tree);
                         data_.classGraphLive = true;
                         ++data_.classGraphRevision;
                     }

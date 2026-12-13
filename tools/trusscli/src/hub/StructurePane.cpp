@@ -1,5 +1,6 @@
 #include "StructurePane.h"
 #include "LifecycleStrip.h"
+#include "../StructureOverview.h"
 #include <TrussC.h>
 #include <tcxImGui.h>
 #include "PaneWidgets.h"
@@ -100,6 +101,8 @@ void dashedRoundedRect(ImDrawList* draw, ImVec2 a, ImVec2 b, float radius, ImU32
 }
 void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot* monitor,
     const projectOps::IncludeGraph& files, const std::map<std::string, std::vector<std::string>>& classFiles, const projectOps::ClassLifecycle& lifecycle, bool hasBuild,
+    std::uint64_t sourceRevision, const projectOps::ClassSourceDetails& details, const std::vector<std::string>& addons,
+    const std::function<void(const std::string&)>& selectNode,
     const std::function<void(const std::string&)>& openFile,
     const std::function<void(const std::string&)>& showProfiler) {
     using namespace projectOps;
@@ -108,12 +111,62 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         state.view = !hasBuild && monitor && monitor->state != MonitorSnapshot::State::Exited ? kStructureClasses : kStructureFiles;
         state.initialized = true;
     }
+    state.updateClassLinksDefault(monitor);
     const int previous = state.view;
-    const char* views[] = {"structure.files", "structure.classes"};
-    segmented(views, 2, state.view);
+    const char* views[] = {"structure.files", "structure.classes", "structure.overview"};
+    segmented(views, 3, state.view);
     if (previous != state.view) { state.fit = true; state.selected.clear(); }
+    if (state.view == kStructureOverview) {
+        const auto& rows = state.overview.get(files, classFiles, lifecycle, details, addons, monitor, sourceRevision);
+        ImGui::SameLine();
+        if (button("structure.copy_text")) ImGui::SetClipboardText(projectOps::overviewText(rows).c_str());
+        ImGui::BeginChild("##structure-overview");
+        if (rows.empty()) ImGui::TextDisabled("No overview data available.");
+        if (ImGui::BeginTable("##overview-rows", 2, ImGuiTableFlags_SizingFixedFit)) {
+            ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("Threads").x + ImGui::GetStyle().ItemSpacing.x);
+            ImGui::TableSetupColumn("Content", ImGuiTableColumnFlags_WidthStretch);
+            int id = 0;
+            for (const auto& row : rows) {
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::TextColored(theme().palette.textDim, "%s", row.label.c_str());
+                ImGui::TableNextColumn();
+                const float startX = ImGui::GetCursorPosX();
+                bool first = true;
+                for (const auto& part : row.parts) {
+                    const float width = ImGui::CalcTextSize(part.text.c_str()).x;
+                    if (!first && ImGui::GetCursorPosX() + width > ImGui::GetWindowContentRegionMax().x)
+                        ImGui::NewLine();
+                    if (ImGui::GetCursorPosX() < startX) ImGui::SetCursorPosX(startX);
+                    ImGui::PushID(id++);
+                    const bool clickable = !part.file.empty() || !part.node.empty();
+                    ImGui::PushTextWrapPos(ImGui::GetWindowContentRegionMax().x);
+                    ImGui::TextColored(clickable ? theme().palette.accentText : theme().palette.text, "%s", part.text.c_str());
+                    ImGui::PopTextWrapPos();
+                    if (!row.threadDetails.empty() && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", row.threadDetails.c_str());
+                    if (clickable && ImGui::IsItemHovered()) {
+                        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                        ImGui::SetTooltip("%s", part.node.empty() ? part.file.c_str() : "Select live node");
+                        if (ImGui::IsItemClicked()) {
+                            if (!part.node.empty()) selectNode(part.node);
+                            else openFile(part.file);
+                        }
+                    }
+                    ImGui::PopID();
+                    ImGui::SameLine(0, 0);
+                    first = false;
+                }
+                ImGui::NewLine();
+                ImGui::Spacing();
+            }
+            ImGui::EndTable();
+        }
+        ImGui::EndChild();
+        return;
+    }
     const bool classes = state.view == kStructureClasses;
-    const auto graph = monitor ? parseClassGraph(monitor->classGraphReply, {state.showFramework}) : ClassGraph{};
+    const ClassGraph emptyGraph;
+    const auto& graph = monitor ? (state.showFramework ? monitor->classGraphFramework : monitor->classGraph) : emptyGraph;
     auto common = classes ? std::vector<bool>{} : commonFileBoxes(files);
     const auto crossArea = classes ? std::vector<std::vector<std::string>>{} : crossAreaFileBoxes(files, common);
     for (size_t i = 0; i < crossArea.size(); ++i) {
@@ -129,6 +182,13 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     if (classes) {
         ImGui::SameLine();
         if (checkbox("structure.show_framework", &state.showFramework, ImGui::GetFrameHeight())) state.fit = true;
+        ImGui::SameLine();
+        const char* links[] = {"structure.both", "structure.inheritance_links", "structure.contains_links"};
+        const float fitReserve = ImGui::CalcTextSize(text("structure.fit")).x + ImGui::GetStyle().FramePadding.x * 2 + ImGui::GetStyle().ItemSpacing.x;
+        if (ImGui::GetContentRegionAvail().x < segmentedWidth(links, 3) + fitReserve) ImGui::NewLine();
+        const int previousLinks = state.classLinks;
+        if (segmented(links, 3, state.classLinks)) state.pickClassLinks(state.classLinks);
+        if (previousLinks != state.classLinks) state.fit = true;
     } else {
         ImGui::SameLine();
         if (checkbox("structure.all_links", &state.allLinks, ImGui::GetFrameHeight())) state.fit = true;
@@ -183,7 +243,8 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         if (button("structure.show_profiler")) showProfiler(state.selected);
     }
     for (size_t slot = 0; slot < lifecycleCount; ++slot) {
-        if (slot) ImGui::SameLine();
+        const float itemWidth = 15 + ImGui::CalcTextSize(lifecycleNames[slot]).x;
+        if (slot && ImGui::GetItemRectMax().x + itemWidth + ImGui::GetStyle().ItemSpacing.x <= ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x) ImGui::SameLine();
         const auto swatch = ImGui::GetCursorScreenPos();
         const float width = 12, height = 6;
         const float top = swatch.y + (ImGui::GetTextLineHeight() - height) * .5f;
@@ -192,6 +253,11 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         ImGui::Dummy(ImVec2(width, ImGui::GetTextLineHeight()));
         ImGui::SameLine(0, 3);
         ImGui::TextColored(slot >= lifecycleAudio ? theme().palette.textSubtle : theme().palette.textDim, "%s", lifecycleNames[slot]);
+    }
+    if (classes) {
+        ImGui::TextColored(theme().palette.accent2, "→ Contains ×N");
+        ImGui::SameLine();
+        ImGui::TextDisabled("— Inheritance");
     }
     ImGui::BeginChild("##structure-canvas", ImVec2(0, 0), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     if (classes && (!monitor || (monitor->classGraphRevision == 0 && !monitor->classGraphUnsupported))) {
@@ -209,6 +275,8 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         ImGui::EndChild();
         return;
     }
+    const bool containsOnly = classes && state.classLinks == 2;
+    const auto& containmentNodes = graph.containmentNodes;
     std::vector<Box> original;
     std::vector<std::pair<int, int>> originalEdges;
     std::vector<bool> conditions;
@@ -234,7 +302,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             }
             original.push_back(b);
         }
-        if (inheritance) originalEdges = graph.edges;
+        if (inheritance && !containsOnly) originalEdges = graph.edges;
         conditions.resize(originalEdges.size(), false);
     } else {
         for (size_t index = 0; index < files.boxes.size(); ++index) {
@@ -307,34 +375,20 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
                 box.weights = state.lifecycleWeights.get(monitor->profile, monitor->pid, monitor->profileRevision, matchedTypes);
         }
     }
-    // Fold large groups without changing the underlying graph or its selection.
-    std::map<int, std::string> folded;
-    std::map<std::string, std::vector<int>> groups;
-    if (classes) {
-        std::vector<std::vector<int>> children(original.size());
-        std::vector<int> parents(original.size());
-        for (const auto& e : originalEdges) if (e.first >= 0 && e.second >= 0 && e.first < (int)original.size() && e.second < (int)original.size()) { children[e.first].push_back(e.second); ++parents[e.second]; }
-        for (int i = 0; i < (int)original.size(); ++i) {
-            std::vector<int> leaves;
-            for (int child : children[i]) if (children[child].empty() && parents[child] == 1) leaves.push_back(child);
-            std::sort(leaves.begin(), leaves.end(), [&](int a, int b) { return original[a].instances != original[b].instances ? original[a].instances > original[b].instances : original[a].full < original[b].full; });
-            const std::string key = "class:" + original[i].full;
-            if (leaves.size() > 8) for (size_t j = 8; j < leaves.size(); ++j) groups[key].push_back(leaves[j]);
-        }
-    }
-    for (const auto& group : groups) if (!state.expanded.count(group.first)) for (int i : group.second) folded[i] = group.first;
+    // Fold memberships and labels are prepared with the live graph.
     std::vector<Box> boxes;
     std::vector<int> mapping(original.size(), -1);
     std::map<std::string, int> groupIndex;
     for (int i = 0; i < (int)original.size(); ++i) {
-        auto found = folded.find(i);
-        if (found == folded.end()) { mapping[i] = (int)boxes.size(); boxes.push_back(original[i]); continue; }
-        const auto& key = found->second;
+        if (containsOnly && !containmentNodes.count(i)) continue;
+        const std::string emptyKey;
+        const auto& key = classes && !containsOnly && i < static_cast<int>(graph.foldKeys.size()) ? graph.foldKeys[i] : emptyKey;
+        if (key.empty() || state.expanded.count(key)) { mapping[i] = (int)boxes.size(); boxes.push_back(original[i]); continue; }
         if (!groupIndex.count(key)) {
             Box b;
             b.folder = true;
             b.group = key;
-            b.name = classes ? "+" + std::to_string(groups[key].size()) + text("structure.more") : key.substr(7) + "/";
+            b.name = classes ? graph.foldLabels.at(key) + text("structure.more") : key.substr(7) + "/";
             b.full = b.name;
             groupIndex[key] = (int)boxes.size();
             boxes.push_back(b);
@@ -392,12 +446,19 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     for (const auto& edge : originalEdges) {
         if (edge.first >= 0 && edge.second >= 0 && edge.first < static_cast<int>(original.size()) && edge.second < static_cast<int>(original.size()) && original[edge.first].common && !original[edge.second].common) ++hiddenLinks;
     }
+    // Contains uses ownership depth alone; Both keeps the inheritance layout.
+    if (containsOnly) for (const auto& edge : graph.contains) {
+        const int source = graphIndex[mapping[edge.from]], target = graphIndex[mapping[edge.to]];
+        if (source != target) graphEdges.emplace_back(source, target);
+    }
     GraphLayout layout;
     FileAreaLayout areas;
     std::vector<bool> visible(boxes.size(), true);
     if (classes) {
-        const auto graphLayout = layoutLayered(graphSizes, graphEdges, 44, 12);
+        const auto graphLayout = layoutLayered(graphSizes, graphEdges, 44,
+            containsOnly ? 44 : 12);
         layout.size = graphLayout.size;
+        layout.size.w += 32; // Space for containment arrowheads and count labels.
         layout.boxes.resize(boxes.size());
         for (size_t i = 0; i < graphBoxes.size(); ++i) layout.boxes[graphBoxes[i]] = graphLayout.boxes[i];
     } else {
@@ -543,6 +604,12 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             if (!boxes[focus].common && edge.first == focus && boxes[edge.second].common) lit.insert(edge.second);
         }
     }
+    if (classes && monitor->classGraphLive && state.classLinks != 1 && focus >= 0)
+        for (const auto& edge : graph.contains) {
+            const int source = mapping[edge.from], target = mapping[edge.to];
+            if (source == focus) lit.insert(target);
+            if (target == focus) lit.insert(source);
+        }
     auto* draw = ImGui::GetWindowDrawList();
     const ImVec2 clipMin = draw->GetClipRectMin(), clipMax = draw->GetClipRectMax();
     auto onCanvas = [&](ImVec2 a, ImVec2 b) {
@@ -622,6 +689,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     const float liveAlpha = classes && !monitor->classGraphLive ? .5f : 1.0f;
     for (size_t i = 0; i < edges.size(); ++i) {
         const auto& edge = edges[i];
+        if (classes && state.classLinks == 2) continue;
         if (!classes && focus >= 0) {
             if (edge.first != focus && edge.second != focus) continue;
         } else {
@@ -674,6 +742,55 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
                 if (j % 2) draw->AddLine(last, p, color);
                 last = p;
             }
+        }
+    }
+    if (classes && monitor->classGraphLive && state.classLinks != 1) {
+        const bool sameLayout = state.containmentLayout.size() == layout.boxes.size() &&
+            std::equal(layout.boxes.begin(), layout.boxes.end(), state.containmentLayout.begin(), [](const auto& a, const auto& b) { return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h; });
+        if (!sameLayout || state.containmentRevision != monitor->classGraphRevision || state.containmentFramework != state.showFramework || state.containmentPid != monitor->pid || state.containmentLinks != state.classLinks) {
+            state.containmentLayout = layout.boxes;
+            state.containmentRevision = monitor->classGraphRevision;
+            state.containmentPid = monitor->pid;
+            state.containmentLinks = state.classLinks;
+            state.containmentFramework = state.showFramework;
+            state.containmentPaths.clear();
+            for (const auto& edge : graph.contains)
+                state.containmentPaths.push_back(routeContainmentPath(layout.boxes, mapping[edge.from], mapping[edge.to], edge.port, edge.ports));
+        }
+        const auto color = ImGui::GetColorU32(theme().palette.accent2);
+        for (size_t i = 0; i < graph.contains.size(); ++i) {
+            const auto& edge = graph.contains[i];
+            const auto& path = state.containmentPaths[i];
+            if (path.empty()) continue;
+            const auto b = position(path.back().first, path.back().second);
+            bool hit = false;
+            for (size_t j = 1; j < path.size(); ++j) {
+                const auto a = position(path[j - 1].first, path[j - 1].second);
+                const auto end = position(path[j].first, path[j].second);
+                draw->AddLine(a, end, color, 2);
+                const auto closest = ImLineClosestPoint(a, end, mouse);
+                const float dx = closest.x - mouse.x, dy = closest.y - mouse.y;
+                hit |= dx*dx + dy*dy <= 25;
+            }
+            const float arrow = 5 * state.zoom;
+            draw->AddTriangleFilled(b, ImVec2(b.x - arrow, b.y - arrow), ImVec2(b.x + arrow, b.y - arrow), color);
+            const auto& label = edge.label;
+            const auto& target = layout.boxes[mapping[edge.to]];
+            // Match graph text zoom and fit within this port's lane. Labels on
+            // distinct incoming edges cannot overlap, even at compact widths.
+            const float pitch = target.w / (edge.ports + 1);
+            const float font = canvasFont(std::min(ImGui::GetFontSize(),
+                (pitch - 8) * ImGui::GetFontSize() / ImGui::CalcTextSize(label.c_str()).x) * state.zoom);
+            if (font >= kMinTextPx) {
+                titleLayers.SetCurrentChannel(draw, 1);
+                const ImVec2 labelAt(b.x + 4 * state.zoom, b.y - 8 * state.zoom - font);
+                const auto labelSize = ImGui::GetFont()->CalcTextSizeA(font, FLT_MAX, 0, label.c_str());
+                draw->AddRectFilled(ImVec2(labelAt.x - 1, labelAt.y), ImVec2(labelAt.x + labelSize.x + 1, labelAt.y + labelSize.y), ImGui::GetColorU32(theme().palette.card));
+                draw->AddText(ImGui::GetFont(), font, labelAt, color, label.c_str());
+                titleLayers.SetCurrentChannel(draw, 0);
+                hit |= mouse.x >= labelAt.x && mouse.x <= labelAt.x + labelSize.x && mouse.y >= labelAt.y && mouse.y <= labelAt.y + labelSize.y;
+            }
+            if (canvasHover && hovered < 0 && hit) ImGui::SetTooltip("%s", edge.tooltip.c_str());
         }
     }
     for (int i = 0; i < (int)boxes.size(); ++i) {

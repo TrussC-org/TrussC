@@ -188,20 +188,35 @@ size_t bodyEnd(const std::string& text, size_t opening) {
     }
     return text.size();
 }
-void scanLifecycle(const std::string& tokens, const std::string& file, LifecycleDeclarations& slots) {
+void scanLifecycle(const std::string& tokens, const std::string& file, LifecycleDeclarations& slots, ClassDetails* details = nullptr) {
     static const std::array<std::regex, lifecycleCount> patterns = {
         std::regex(R"(\bvoid\s+setup\s*\()"), std::regex(R"(\bvoid\s+update\s*\()"),
         std::regex(R"(\bvoid\s+draw\s*\()"),
         std::regex(R"(\b((void|bool)\s+(mousePressed|mouseReleased|mouseMoved|mouseDragged|mouseScrolled|mouseEntered|mouseExited|keyPressed|keyReleased|windowResized|dragEvent|gotMessage|touchDown|touchPressed|touchMoved|touchUp|touchReleased|touchCancelled|filesDropped|onMousePress|onMouseRelease|onMouseMove|onMouseDrag|onMouseScroll|onMouseEnter|onMouseLeave|onKeyPress|onKeyRelease)\s*\(|listen\s*\())"),
         std::regex(R"(\bvoid\s+audioOut\s*\()"), std::regex(R"(\b(std\s*::\s*(thread|jthread)\b|void\s+threadedFunction\s*\())")};
+    if (details) {
+        const std::regex reaction(R"(\b(?:void|bool)\s+(mousePressed|mouseReleased|mouseMoved|mouseDragged|mouseScrolled|mouseEntered|mouseExited|keyPressed|keyReleased|windowResized|dragEvent|gotMessage|touchDown|touchPressed|touchMoved|touchUp|touchReleased|touchCancelled|filesDropped|onMousePress|onMouseRelease|onMouseMove|onMouseDrag|onMouseScroll|onMouseEnter|onMouseLeave|onKeyPress|onKeyRelease)\s*\()");
+        for (std::sregex_iterator it(tokens.begin(), tokens.end(), reaction), end; it != end; ++it) {
+            const auto name = (*it)[1].str();
+            if (std::find(details->reactions.begin(), details->reactions.end(), name) == details->reactions.end()) details->reactions.push_back(name);
+        }
+        const std::regex listener(R"(\.\s*([A-Za-z_][A-Za-z_0-9]*)\s*\.\s*listen\s*\()");
+        for (std::sregex_iterator it(tokens.begin(), tokens.end(), listener), end; it != end; ++it) {
+            const auto name = (*it)[1].str();
+            if (std::find(details->reactions.begin(), details->reactions.end(), name) == details->reactions.end()) details->reactions.push_back(name);
+        }
+    }
     for (size_t i = 0; i < slots.size(); ++i) {
         if (std::regex_search(tokens, patterns[i]) && std::find(slots[i].begin(), slots[i].end(), file) == slots[i].end())
             slots[i].push_back(file);
     }
 }
 }
-std::map<std::string, std::vector<std::string>> classFiles(const std::filesystem::path& projectDir, ClassLifecycle* lifecycle) {
+std::map<std::string, std::vector<std::string>> classFiles(const std::filesystem::path& projectDir, ClassLifecycle* lifecycle, ClassSourceDetails* details) {
+    ClassLifecycle localLifecycle;
+    if (details && !lifecycle) lifecycle = &localLifecycle;
     if (lifecycle) lifecycle->clear();
+    if (details) details->clear();
     namespace fs = std::filesystem;
     std::map<std::string, std::vector<std::string>> result;
     std::map<std::string, std::string> sourceTexts;
@@ -252,7 +267,13 @@ std::map<std::string, std::vector<std::string>> classFiles(const std::filesystem
                         nestedOffset = stop;
                         remaining = body.substr(stop);
                     }
-                    scanLifecycle(body, relative, (*lifecycle)[name]);
+                    scanLifecycle(body, relative, (*lifecycle)[name], details ? &(*details)[name] : nullptr);
+                    if (details && (*match)[6].str() == ":") {
+                        const auto bases = text.substr(start + match->length(), opening - start - match->length());
+                        const std::regex base(R"((?:^|,)\s*(?:(?:public|protected|private|virtual)\s+)*((?:[A-Za-z_][A-Za-z_0-9]*::)*[A-Za-z_][A-Za-z_0-9]*))");
+                        for (std::sregex_iterator it(bases.begin(), bases.end(), base), end; it != end; ++it)
+                            (*details)[name].bases.push_back((*it)[1].str());
+                    }
                 }
             }
             auto& files = result[name];
@@ -274,7 +295,7 @@ std::map<std::string, std::vector<std::string>> classFiles(const std::filesystem
                 auto& files = result[name];
                 if (std::find(files.begin(), files.end(), relative) == files.end()) files.push_back(relative);
                 const auto opening = static_cast<size_t>(match->position() + match->length() - 1);
-                scanLifecycle("void " + (*match)[2].str() + "(" + tokens.substr(opening, bodyEnd(tokens, opening) - opening), relative, (*lifecycle)[name]);
+                scanLifecycle("void " + (*match)[2].str() + "(" + tokens.substr(opening, bodyEnd(tokens, opening) - opening), relative, (*lifecycle)[name], details ? &(*details)[name] : nullptr);
             }
         }
     }
@@ -293,6 +314,114 @@ std::map<std::string, std::vector<std::string>> classFiles(const std::filesystem
         for (const auto& pair : pairs) files.insert(files.end(), pair.begin(), pair.end());
     }
     return result;
+}
+// Read naming evidence off the UI thread. Comments/literals cannot manufacture calls.
+std::vector<std::string> sourceThreadNames(const std::filesystem::path& directory, bool application) {
+    namespace fs = std::filesystem;
+    std::set<std::string> names;
+    const std::set<std::string> extensions = {".h", ".hpp", ".hh", ".hxx", ".inl", ".cpp", ".cc", ".cxx", ".c", ".mm", ".m"};
+    const std::set<std::string> skipped = {"bin", "lib", "libs", "vendor", "vendors", "third_party", "thirdparty", "external", "externals", "deps", "tests", "generated"};
+    struct Token { std::string text; bool literal = false; };
+    // Bound (source evidence memory): scan at most 64 MiB per directory, 16 MiB per file.
+    size_t remaining = 64 * 1024 * 1024;
+    std::error_code error;
+    fs::recursive_directory_iterator it(directory, fs::directory_options::skip_permission_denied, error), end;
+    for (; it != end; it.increment(error)) {
+        if (error) { error.clear(); continue; }
+        const auto path = it->path();
+        if (it->is_directory(error)) {
+            const auto name = path.filename().string();
+            if (name.starts_with(".") || name.starts_with("build") || name.starts_with("example") || (application && name == "addons") || skipped.count(name)) it.disable_recursion_pending();
+            continue;
+        }
+        if (!it->is_regular_file(error) || !extensions.count(path.extension().string())) continue;
+        const auto bytes = fs::file_size(path, error);
+        if (error || bytes > 16 * 1024 * 1024 || bytes > remaining) { error.clear(); continue; }
+        remaining -= static_cast<size_t>(bytes);
+        std::ifstream input(path, std::ios::binary);
+        std::string raw(static_cast<size_t>(bytes), '\0');
+        input.read(raw.data(), static_cast<std::streamsize>(raw.size()));
+        raw.resize(static_cast<size_t>(input.gcount()));
+        // C++ line splicing happens before comments and literals. Compact in
+        // place so continued comments cannot manufacture naming calls.
+        size_t output = 0;
+        for (size_t i = 0; i < raw.size(); ++i) {
+            if (raw[i] == '\\' && i + 1 < raw.size()) {
+                if (raw[i + 1] == '\n') { ++i; continue; }
+                if (raw[i + 1] == '\r' && i + 2 < raw.size() && raw[i + 2] == '\n') { i += 2; continue; }
+            }
+            raw[output++] = raw[i];
+        }
+        raw.resize(output);
+        std::vector<Token> tokens;
+        auto identifier = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; };
+        // Bound (token storage): stop evidence collection after one million tokens per file.
+        for (size_t i = 0; i < raw.size() && tokens.size() < 1000000;) {
+            if (std::isspace(static_cast<unsigned char>(raw[i]))) { ++i; continue; }
+            if (raw.compare(i, 2, "//") == 0) {
+                const auto end = raw.find('\n', i + 2);
+                i = end == std::string::npos ? raw.size() : end;
+                continue;
+            }
+            if (raw.compare(i, 2, "/*") == 0) {
+                i += 2;
+                size_t depth = 1;
+                while (i < raw.size() && depth) {
+                    if (raw.compare(i, 2, "/*") == 0) { ++depth; i += 2; }
+                    else if (raw.compare(i, 2, "*/") == 0) { --depth; i += 2; }
+                    else ++i;
+                }
+                continue;
+            }
+            if (raw.compare(i, 2, "R\"") == 0) {
+                const auto start = i;
+                i += 2;
+                // Bound (C++ raw delimiter): the language permits at most 16 characters.
+                while (i < raw.size() && i - start <= 18 && raw[i] != '(' && raw[i] != '\n') ++i;
+                if (i < raw.size() && raw[i] == '(') {
+                    const auto endMarker = ")" + raw.substr(start + 2, i - start - 2) + "\"";
+                    const auto end = raw.find(endMarker, i + 1);
+                    i = end == std::string::npos ? raw.size() : end + endMarker.size();
+                }
+                tokens.push_back({"?", false});
+                continue;
+            }
+            if (raw[i] == '"' || raw[i] == '\'') {
+                const auto quote = raw[i++];
+                const auto start = i;
+                bool escaped = false;
+                while (i < raw.size() && raw[i] != quote) {
+                    if (raw[i] == '\\') { escaped = true; i += std::min(size_t{2}, raw.size() - i); }
+                    else ++i;
+                }
+                // Bound (thread evidence): OS names are short; retain at most 1024 literal bytes.
+                const bool valid = quote == '"' && !escaped && i < raw.size() && i - start <= 1024;
+                tokens.push_back({valid ? raw.substr(start, i - start) : "?", valid});
+                if (i < raw.size()) ++i;
+                continue;
+            }
+            const auto start = i++;
+            if (identifier(raw[start])) while (i < raw.size() && identifier(raw[i])) ++i;
+            // Bound (source token memory): oversized identifiers cannot name a thread API.
+            tokens.push_back({i - start <= 256 ? raw.substr(start, i - start) : "?", false});
+        }
+        std::map<std::string, std::string> constants;
+        for (size_t i = 0; i + 2 < tokens.size(); ++i) {
+            size_t next = i + 1;
+            if (next + 1 < tokens.size() && tokens[next].text == "[" && tokens[next + 1].text == "]") next += 2;
+            if (next + 1 < tokens.size() && tokens[next].text == "=" && tokens[next + 1].literal)
+                constants.emplace(tokens[i].text, tokens[next + 1].text);
+        }
+        for (size_t i = 0; i + 2 < tokens.size(); ++i) {
+            if (tokens[i].literal || (tokens[i].text != "setCurrentThreadName" && tokens[i].text != "setThreadName" && tokens[i].text != "Thread") || tokens[i + 1].text != "(") continue;
+            size_t arg = i + 2;
+            if (tokens[arg].literal) { if (!tokens[arg].text.empty()) names.insert(tokens[arg].text); continue; }
+            while (arg + 3 < tokens.size() && tokens[arg + 1].text == ":" && tokens[arg + 2].text == ":") arg += 3;
+            const auto found = constants.find(tokens[arg].text);
+            if (found != constants.end() && !found->second.empty()) names.insert(found->second);
+        }
+    }
+    return {names.begin(), names.end()};
 }
 int sharedAreaThreshold(int units) {
     return (std::max)(kSharedAreaMinimum, static_cast<int>(std::ceil(kSharedAreaShare * units)));
