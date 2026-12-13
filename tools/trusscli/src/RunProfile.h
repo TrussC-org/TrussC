@@ -39,12 +39,20 @@ struct LifecycleStack {
     std::vector<ProfileRow> frames; // Leaf first.
     std::array<double, lifecycleCount> byPhase{};
 };
+struct LifecycleClassGroup {
+    std::vector<std::string> classes;
+    std::vector<ProfileRow> unresolved; // Sparse module offsets for background symbolization.
+    std::vector<std::pair<std::string, std::string>> templates; // owner, original callable
+    std::array<double, lifecycleCount> byPhase{};
+};
 struct LifecycleIndex;
 struct ProfileView {
     // Immutable, prepared by the monitor worker after symbolization.
     std::shared_ptr<const LifecycleIndex> lifecycleIndex;
     std::vector<LifecycleStack> lifecycleStacks;
     bool hasLifecycleStacks = false;
+    bool hasLifecycleClasses = false;
+    std::vector<LifecycleClassGroup> lifecycleClasses;
     std::optional<bool> supported, running, truncated;
     std::optional<double> schemaVersion, seconds, sampleHz, samples, dropped, unattributed;
     std::string status;

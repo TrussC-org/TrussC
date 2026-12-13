@@ -563,6 +563,7 @@ class HubApp : public App {
     size_t progressRevision = 0, observedProgressRevision = 0;
     std::optional<double> observedSample;
     std::optional<projectOps::MonitorSnapshot::State> observedMonitorState;
+    std::shared_ptr<const projectOps::MonitorSnapshot> frameMonitor;
     const projectOps::RunMonitor* observedMonitor = nullptr;
     bool textInputActive = false;
     using LayoutState = std::tuple<bool, bool, std::string, size_t, size_t, size_t, size_t, bool, bool>;
@@ -2778,9 +2779,9 @@ class HubApp : public App {
         return !(window && window->getWidth() < monitorSplitWidth * frameZoom() && window->getHeight() < 640);
     }
     void monitorGraphs(bool wide = false) {
-        if (!runMonitor) { caption("monitor.off"); return; }
+        if (!frameMonitor) { caption("monitor.off"); return; }
         gui2::prepareStackedCaption();
-        const auto data = runMonitor->snapshot();
+        const auto& data = *frameMonitor;
         bool appStarted = false;
         {
             std::lock_guard<std::mutex> lock(logMutex);
@@ -3055,8 +3056,8 @@ class HubApp : public App {
             if (ranApp) {
                 std::string summary = text("monitor.run_time");
                 summary += formatElapsed(runSeconds);
-                if (runMonitor) {
-                    const auto data = runMonitor->snapshot();
+                if (frameMonitor) {
+                    const auto& data = *frameMonitor;
                     summary = formatElapsed(runSeconds) + " | " + sampleText(data.firstMemory)
                         + " -> " + sampleText(data.lastMemory) + " MB";
                     // No valid sample (e.g. ended during startup): no fps part at all.
@@ -3149,13 +3150,13 @@ class HubApp : public App {
         profilerSplitIcon(canSplit, split);
         ImGui::SetCursorPosY(canSplit ? gui2::afterHeaderActionsY() : gui2::contentTopY());
         if (monitorTab == 2) {
-            const auto snapshot = runMonitor ? std::optional<projectOps::MonitorSnapshot>(runMonitor->snapshot()) : std::nullopt;
+            const auto& snapshot = frameMonitor;
             const auto files = includeGraphMonitor.snapshot();
             const bool previousFramework = structurePaneState.showFramework;
             const bool previousAllLinks = structurePaneState.allLinks;
             std::vector<std::string> overviewAddons;
             for (const auto& addon : addons) if (addon.explicitSelection) overviewAddons.push_back(addon.name);
-            gui2::structurePane(structurePaneState, snapshot ? &*snapshot : nullptr, files.graph, files.classes, files.lifecycle,
+            gui2::structurePane(structurePaneState, snapshot.get(), files.graph, files.classes, files.lifecycle,
                 files.graph.status == projectOps::IncludeGraph::Status::ok || fs::exists(utf8ToPath(project.path) / ProjectGenerator::buildDirForPreset(
 #if defined(__APPLE__)
                     "macos"
@@ -3192,7 +3193,7 @@ class HubApp : public App {
             if (previousFramework != structurePaneState.showFramework || previousAllLinks != structurePaneState.allLinks) savePreferences();
         } else {
             const auto files = includeGraphMonitor.snapshot();
-            const auto pid = runMonitor ? runMonitor->snapshot().pid : 0;
+            const auto pid = frameMonitor ? frameMonitor->pid : 0;
             if (sourcePid != pid || sourceProject != project.path) {
                 sourceJobs.clear();
                 sourceAddresses = std::make_shared<AddressLocations>();
@@ -3230,7 +3231,7 @@ class HubApp : public App {
             source.open = [this](const gui2::SourceLocations& locations) {
                 for (const auto& location : locations) pendingOpens.push_back(location);
             };
-            gui2::profilerPane(profilerPaneState, runMonitor.get(), activeTarget == Target::Native && !buildOnlyResult, profilerExecutable, source);
+            gui2::profilerPane(profilerPaneState, runMonitor.get(), frameMonitor.get(), activeTarget == Target::Native && !buildOnlyResult, profilerExecutable, source);
         }
         endCard(false);
     }
@@ -3241,7 +3242,7 @@ class HubApp : public App {
         const bool split = canSplit && profilerSplit;
         if (split && monitorTab == 0) monitorTab = 1;
         if (runMonitor) {
-            runMonitor->profileVisible(monitor && (monitorTab == 1 || (monitorTab == 2 && runMonitor->snapshot().profile.running.value_or(false))), profilerPaneState.window, monitorTab == 2);
+            runMonitor->profileVisible(monitor && (monitorTab == 1 || (monitorTab == 2 && frameMonitor && frameMonitor->profile.running.value_or(false))), profilerPaneState.window, monitorTab == 2);
             runMonitor->profileTreeVisible(monitor && monitorTab == 1 && profilerPaneState.view == 2);
             runMonitor->profileThreadTrees(monitor && monitorTab == 1 && profilerPaneState.view == 2 ? profilerPaneState.openThreads : std::vector<std::string>{});
             runMonitor->structureVisible(monitor && monitorTab == 2 && structurePaneState.view != gui2::kStructureFiles);
@@ -3419,6 +3420,7 @@ public:
                 changed = true;
             }
         }
+        frameMonitor = runMonitor ? runMonitor->snapshot() : nullptr;
         if (runMonitor.get() != observedMonitor) {
             observedMonitor = runMonitor.get();
             observedSample.reset();
@@ -3432,7 +3434,7 @@ public:
                 runMonitor->profileThreadTrees({});
                 runMonitor->structureVisible(false);
             }
-            const auto snapshot = runMonitor->snapshot();
+            const auto& snapshot = *frameMonitor;
             if (snapshot.lastSample != observedSample || snapshot.state != observedMonitorState || snapshot.profileRevision != observedProfileRevision || snapshot.classGraphRevision != observedClassGraphRevision) {
                 observedProfileRevision = snapshot.profileRevision;
                 observedClassGraphRevision = snapshot.classGraphRevision;

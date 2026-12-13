@@ -1,13 +1,39 @@
 #pragma once
-// Shared profiler classification. Standard library only; also used by trusscli.
+// Shared profiler classification and symbol normalization; also used by trusscli.
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <string_view>
+#ifndef _WIN32
+#include <cstdlib>
+#include <cxxabi.h>
+#endif
 
 namespace trussc::internal {
+inline std::string profileDemangledName(const std::string& name) {
+#ifdef _WIN32
+    return name;
+#else
+    const bool mangled = name.starts_with("_Z") || name.starts_with("__Z");
+    if (!mangled) return name;
+    std::string symbol = name.starts_with("__Z") ? name.substr(1) : name;
+    std::string suffix;
+    const auto dot = symbol.find('.');
+    if (dot != std::string::npos) {
+        suffix = " [" + symbol.substr(dot + 1) + "]";
+        symbol.resize(dot);
+    }
+    int status = 0;
+    char* text = abi::__cxa_demangle(symbol.c_str(), nullptr, nullptr, &status);
+    if (status != 0 || !text) return name;
+    std::string result = text;
+    std::free(text);
+    return result + suffix;
+#endif
+}
 // Compiler-split parts of a function carry a suffix after the signature: clang's
 // " (.cold.1)", GCC's " [clone .cold]" / " [clone .isra.0]". They are the same function.
 inline std::string withoutCloneSuffix(std::string name) {
@@ -140,6 +166,45 @@ inline std::string shortFunctionName(const std::string& original) noexcept {
 }
 inline std::string withoutStub(const std::string& name) {
     return name.starts_with("[stub] ") ? name.substr(7) : name;
+}
+inline std::optional<std::string> profileThreadCallable(const std::string& name) {
+    // The C++ runtime starts a std::thread in a template trampoline; an optimized build inlines the
+    // user's callable into it, so the callable only survives as a template argument:
+    //   libc++     std::__thread_proxy<std::tuple<std::unique_ptr<std::__thread_struct>, F, Args...>>
+    //   libstdc++  std::thread::_State_impl<std::thread::_Invoker<std::tuple<F, Args...>>>::_M_run()
+    //   MSVC       std::thread::_Invoke<std::tuple<F, Args...>, 0>
+    if (name.find("__thread_proxy") == std::string::npos && name.find("thread::_State_impl") == std::string::npos &&
+        name.find("thread::_Invoke") == std::string::npos) return std::nullopt;
+    const auto tuple = name.find("tuple<");
+    if (tuple == std::string::npos) return std::nullopt;
+    int depth = 0, parens = 0;
+    std::string argument;
+    // Walk the tuple's top-level arguments: the first one outside std:: is the callable (libc++ puts its
+    // own unique_ptr<__thread_struct> first). A TrussC callable or a bare function pointer names no app code.
+    for (size_t i = tuple + 6; i < name.size(); ++i) {
+        const char c = name[i];
+        if ((c == ',' || c == '>') && depth == 0 && parens == 0) {
+            const auto first = argument.find_first_not_of(' ');
+            const auto trimmed = first == std::string::npos ? std::string{} : argument.substr(first);
+            argument.clear();
+            if (trimmed.starts_with("std::") && c == ',') continue;
+            if (trimmed.empty() || trimmed.starts_with("std::") || trimmed.starts_with("trussc::") ||
+                trimmed.starts_with("tc::") || trimmed.find("*)") != std::string::npos) return std::nullopt;
+            return trimmed;
+        }
+        if (c == '(') ++parens;
+        else if (c == ')') --parens;
+        else if (c == '<') ++depth;
+        else if (c == '>') --depth;
+        argument += c;
+    }
+    return std::nullopt;
+}
+inline std::string profileClassQualifier(const std::string& name) {
+    const auto shortened = shortFunctionName(withoutStub(name));
+    const auto arguments = shortened.find('(');
+    const auto scope = shortened.rfind("::", arguments);
+    return scope == std::string::npos ? std::string{} : shortened.substr(0, scope);
 }
 inline bool isProfileWaitFunction(std::string_view name) {
     auto leaf = withoutStub(std::string(name));

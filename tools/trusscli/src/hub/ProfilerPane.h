@@ -42,5 +42,5 @@ struct ProfilerSourceContext {
     std::function<std::optional<SourceLocations>(SourceOpenRequest)> resolve;
     std::function<void(const SourceLocations&)> open;
 };
-void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, bool supportedTarget, const std::string& executable, const ProfilerSourceContext& source);
+void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, const projectOps::MonitorSnapshot* frameSnapshot, bool supportedTarget, const std::string& executable, const ProfilerSourceContext& source);
 }

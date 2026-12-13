@@ -167,6 +167,7 @@ bool symbolizeProfile(ProfileView& profile, AddressSymbolizer& symbolizer) {
     };
     for (auto& row : profile.functions) visit(visit, row);
     for (auto& row : profile.callTree) visit(visit, row);
+    for (auto& group : profile.lifecycleClasses) for (auto& row : group.unresolved) visit(visit, row);
     for (auto& stack : profile.lifecycleStacks) for (auto& row : stack.frames) visit(visit, row);
     return changed;
 }

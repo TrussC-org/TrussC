@@ -11,7 +11,10 @@
 #include <mutex>
 #include "tcStandardTools.h"
 #include "internal/tcProfilerInternal.h"
+#include "internal/tcProfileClassify.h"
 #include <map>
+#include <tuple>
+#include <unordered_map>
 #include <numeric>
 #include "tcAnalyzeImage.h"
 #include "tcAudioTools.h"
@@ -183,18 +186,81 @@ Json internal::profileSnapshotToJson(const ProfileReadSnapshot& snapshot, bool s
     bool tree, uint64_t minSamples) {
     auto out = profileToJson(aggregateProfile(snapshot), supported, topN);
     if (tree) out["callTree"] = profileCallTree(snapshot, minSamples);
-    // Unpruned stack groups: topN/minSamples must not change lifecycle shares.
-    if (snapshot.main && !snapshot.lifecycleStacks.empty()) {
-        auto stacks = Json::array();
-        for (const auto& stack : snapshot.lifecycleStacks) {
-            auto frames = Json::array();
-            for (const auto& frame : stack.frames) {
-                std::ostringstream address; address << "0x" << std::hex << frame.address;
-                frames.push_back({{"name", frame.name}, {"module", frame.module}, {"address", address.str()}});
+    // Group by the app-class evidence, not full call stacks. Keep group identities
+    // so a file containing several classes still credits each sample only once.
+    // This function runs in the second (worker) stage for presenting apps.
+    if (snapshot.main && snapshot.lifecycleRequested) {
+        using Counts = std::array<uint64_t, 6>;
+        using Key = std::tuple<std::vector<std::string>, std::vector<std::pair<std::string, std::string>>,
+            std::vector<std::tuple<std::string, std::string, uintptr_t>>>;
+        std::map<Key, Counts> groups;
+        std::unordered_map<std::string, std::pair<std::string, std::string>> names;
+        auto collect = [&](const ProfileReadSnapshot& source, int threadSlot) {
+            const size_t phases[] = {static_cast<size_t>(ProfilePhase::Setup),
+                static_cast<size_t>(ProfilePhase::Update), static_cast<size_t>(ProfilePhase::Draw),
+                static_cast<size_t>(ProfilePhase::Event)};
+            for (const auto& stack : source.stacks) {
+                Counts counts{};
+                if (threadSlot >= 0) counts[threadSlot] = stack.samples;
+                else for (size_t slot = 0; slot < 4; ++slot) counts[slot] = stack.byPhase[phases[slot]];
+                if (std::all_of(counts.begin(), counts.end(), [](auto n) { return n == 0; })) continue;
+                Key key;
+                for (size_t index : stack.frames) {
+                    const auto& frame = source.functions[index];
+                    // macOS can resolve private app symbols later through the Hub's
+                    // existing background symbolizer. Retain only those sparse frames.
+                    if (frame.name.find("+0x") != std::string::npos) {
+                        std::get<2>(key).emplace_back(frame.name, frame.module, frame.address);
+                        continue;
+                    }
+                    auto [found, added] = names.try_emplace(frame.name);
+                    if (added) {
+                        auto name = profileDemangledName(frame.name);
+                        name = profileThreadCallable(name).value_or(name);
+                        if (profileCodeSource(name, "", false, "") == ProfileCodeSource::app) {
+                            auto owner = profileClassQualifier(name);
+                            if (!owner.empty()) found->second = {std::move(owner), std::move(name)};
+                        }
+                    }
+                    const auto& [owner, name] = found->second;
+                    if (owner.empty()) continue;
+                    std::get<0>(key).push_back(owner);
+                    auto bare = owner.substr(owner.rfind("::") == std::string::npos ? 0 : owner.rfind("::") + 2);
+                    bare.resize(bare.find('<') == std::string::npos ? bare.size() : bare.find('<'));
+                    std::get<0>(key).push_back(std::move(bare));
+                    // Preserve legacy specialization matching, including callable
+                    // templates; ordinary methods need no function names on the wire.
+                    if (name.find('<') != std::string::npos) std::get<1>(key).emplace_back(owner, name);
+                }
+                auto unique = [](auto& values) {
+                    std::sort(values.begin(), values.end());
+                    values.erase(std::unique(values.begin(), values.end()), values.end());
+                };
+                unique(std::get<0>(key)); unique(std::get<1>(key)); unique(std::get<2>(key));
+                auto& sum = groups[key];
+                for (size_t slot = 0; slot < 6; ++slot) sum[slot] += counts[slot];
             }
-            stacks.push_back({{"frames", std::move(frames)}, {"byPhase", stack.byPhase}});
+        };
+        collect(snapshot, -1);
+        for (const auto& source : snapshot.lifecycleThreads) collect(source, source.lifecycleThreadSlot);
+        auto rows = Json::array();
+        for (const auto& [key, counts] : groups) {
+            Json row{{"classes", std::get<0>(key)}, {"byPhase", counts}};
+            if (!std::get<1>(key).empty()) {
+                row["templates"] = Json::array();
+                for (const auto& [owner, name] : std::get<1>(key))
+                    row["templates"].push_back({{"owner", owner}, {"name", name}});
+            }
+            if (!std::get<2>(key).empty()) {
+                row["unresolved"] = Json::array();
+                for (const auto& [name, module, pc] : std::get<2>(key)) {
+                    std::ostringstream address; address << "0x" << std::hex << pc;
+                    row["unresolved"].push_back({{"name", name}, {"module", module}, {"address", address.str()}});
+                }
+            }
+            rows.push_back(std::move(row));
         }
-        out["lifecycleStacks"] = std::move(stacks);
+        out["lifecycleClasses"] = std::move(rows);
     }
     return out;
 }
@@ -856,7 +922,7 @@ void registerStandardTools(Server& server) {
         .arg<double>("windowSeconds", "Start only: retention (default 60, positive, max 3600 seconds)", false)
         .arg<int>("topN", "Rows per list (default 20, range 1-1000)", false)
         .arg<bool>("tree", "Read/stop only: include callTree (default false)", false)
-        .arg<bool>("lifecycle", "Read/stop only: include lifecycleStacks (default false); costs one extra pass over all threads' samples", false)
+        .arg<bool>("lifecycle", "Read/stop only: include compact lifecycleClasses phase counts (default false)", false)
         .arg<int>("treeMinSamples", "Read/stop only: fold smaller siblings (default 2, minimum 1)", false)
         .bind([](const json& args) -> json {
             const bool supported = isProfilingSupported();

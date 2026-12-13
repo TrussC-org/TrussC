@@ -76,7 +76,8 @@ public:
     void start(int64_t pid, int port, const std::string& token);
     void finish();
     bool quit(); // Serialized with polling; bounded, worker-thread use only.
-    MonitorSnapshot snapshot() const;
+    std::shared_ptr<const MonitorSnapshot> snapshot() const;
+    bool profileRunning() const;
     void profileAction(const std::string& action);
     void profileVisible(bool visible, int seconds, bool lifecycle = false);
     void profileTreeVisible(bool visible);
@@ -92,7 +93,9 @@ private:
     std::condition_variable wake_;
     std::atomic<bool> done_{false};
     std::thread worker_;
-    MonitorSnapshot data_;
+    MonitorSnapshot data_; // Mutable polling state, never exposed to readers.
+    std::shared_ptr<const MonitorSnapshot> published_ = std::make_shared<const MonitorSnapshot>();
+    void publishLocked(); // Caller holds dataMutex_.
     AddressSymbolizer symbolizer_;
     MemoryHistory memoryHistory_;
     FpsAverage fpsAverage_;
