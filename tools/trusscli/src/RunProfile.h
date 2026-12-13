@@ -33,7 +33,13 @@ std::string profileThreadLabel(const ProfileThread& thread);
 // The user's callable inside a std::thread start trampoline (inlined there in optimized builds), or nullopt.
 std::optional<std::string> threadCallable(const std::string& demangled);
 std::string threadCallableLabel(const std::string& callable);
+struct LifecycleStack {
+    std::vector<ProfileRow> frames; // Leaf first.
+    std::array<double, lifecycleCount> byPhase{};
+};
 struct ProfileView {
+    std::vector<LifecycleStack> lifecycleStacks;
+    bool hasLifecycleStacks = false;
     std::optional<bool> supported, running, truncated;
     std::optional<double> schemaVersion, seconds, sampleHz, samples, dropped, unattributed;
     std::string status;
@@ -46,7 +52,8 @@ struct LifecycleWeight {
     double samples = 0, share = 0;
     bool available = false;
 };
-// Audio and thread time have no byPhase slots in the current profiler schema.
+// Stack evidence credits each matching app class (or file union) once per sample.
+// Older apps fall back to their scope-attributed class counters.
 std::array<LifecycleWeight, lifecycleCount> lifecycleWeights(const ProfileView& profile,
     const std::vector<std::string>& types);
 using ProfileSource = trussc::internal::ProfileCodeSource;

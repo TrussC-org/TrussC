@@ -17,6 +17,7 @@ class RunProfileTest(unittest.TestCase):
             source.write_text(r'''
 #include "RunProfile.h"
 #include "AddressSymbolizer.h"
+#include "hub/LifecycleStrip.h"
 #include <cassert>
 #include <cmath>
 using namespace projectOps;
@@ -55,6 +56,46 @@ int main() {
     for (const auto& slot : weights) assert(!slot.available && slot.share == 0 && slot.samples == 0);
     weighted.running.reset();
     assert(!lifecycleWeights(weighted, {"Heavy"})[lifecycleUpdate].available);
+
+    // A Renderer without draw() is measured through tcApp::draw. Stack frames
+    // are leaf first, and every frame carries resolved profiler names.
+    auto calls = parseProfile(Json::parse(R"json({"running":true,"lifecycleStacks":[
+      {"frames":[{"name":"Renderer::drawMeshes()"},{"name":"Renderer::render()"},
+                 {"name":"tcApp::draw()"}],"byPhase":[0,0,32,0,0,0]},
+      {"frames":[{"name":"OtherRenderer::render()"},{"name":"tcApp::draw()"}],"byPhase":[0,0,68,0,0,0]},
+      {"frames":[{"name":"Renderer::render()::{lambda()#1}::operator()() const"},
+                 {"name":"Renderer::render()"},{"name":"Renderer::render()"}],"byPhase":[0,8,0,2,4,6]},
+      {"frames":[{"name":"trussc::Node::draw()"}],"byPhase":[0,2,0,8,6,4]}
+    ]})json"));
+    weights = lifecycleWeights(calls, {"Renderer"});
+    assert(weights[lifecycleDraw].samples == 32 && weights[lifecycleDraw].share == .32);
+    assert(std::abs(gui2::lifecycleFillWidth(weights[lifecycleDraw].share, 20, 1) - 6.4f) < 1e-6);
+    assert(gui2::lifecycleDeclarationAlpha(false, false, false) == 0); // no override tint
+    assert(weights[lifecycleUpdate].samples == 8 && weights[lifecycleUpdate].share == .8);
+    assert(weights[lifecycleEvents].share == .2 && weights[lifecycleAudio].share == .4);
+    assert(weights[lifecycleThreads].share == .6);
+    assert(lifecycleWeights(calls, {"tcApp"})[lifecycleDraw].share == 1);
+    assert(lifecycleWeights(calls, {"Renderer", "tcApp", "Renderer"})[lifecycleDraw].samples == 100);
+    assert(lifecycleWeights(calls, {"Absent"})[lifecycleDraw].samples == 0);
+    assert(lifecycleWeights(calls, {"trussc::Node", "Node"})[lifecycleUpdate].samples == 0);
+    auto lambdaOnly = calls;
+    lambdaOnly.lifecycleStacks[2].frames.resize(1);
+    assert(lifecycleWeights(lambdaOnly, {"Renderer"})[lifecycleUpdate].samples == 8);
+    auto namespaced = calls;
+    namespaced.lifecycleStacks[0].frames[0].name = "void demo::Renderer::drawMeshes<int>()";
+    namespaced.lifecycleStacks[0].frames.resize(1);
+    assert(lifecycleWeights(namespaced, {"demo::Renderer"})[lifecycleDraw].samples == 32);
+    assert(lifecycleWeights(namespaced, {"Renderer"})[lifecycleDraw].samples == 32);
+    auto templates = calls;
+    templates.lifecycleStacks[0].frames = {ProfileRow{}};
+    templates.lifecycleStacks[0].frames[0].name = "demo::Renderer<int>::render()";
+    templates.lifecycleStacks[1].frames = {ProfileRow{}};
+    templates.lifecycleStacks[1].frames[0].name = "demo::Renderer<float>::render()";
+    assert(lifecycleWeights(templates, {"demo::Renderer<int>"})[lifecycleDraw].share == .32);
+    assert(lifecycleWeights(templates, {"Renderer"})[lifecycleDraw].share == 1);
+    // Stack data is authoritative; scope counters must never be added again.
+    calls.classes = weighted.classes;
+    assert(lifecycleWeights(calls, {"Heavy"})[lifecycleUpdate].samples == 0);
 
     auto threadProfile = parseProfile(Json::parse(R"json({"threads":[
         {"id":"1","name":"ignored","entry":"","samples":100,"main":true},
@@ -396,6 +437,7 @@ int main() {
             source = Path(temporary) / "test.cpp"
             source.write_text(r'''
 #include "AddressSymbolizer.h"
+#include "hub/LifecycleStrip.h"
 #include "RunProfile.h"
 #include "ProcessCapture.h"
 #include <atomic>

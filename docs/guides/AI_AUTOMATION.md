@@ -324,6 +324,18 @@ not wait for new audio. The existing `getAudioAnalysisBuffer()` reads this same
 ring while keeping its 4096-sample limit and L/R mono average.
 
 
+Main-thread `tc_get_profile` reads also include `lifecycleStacks` when phase samples
+are available. Each group has leaf-first `frames: [{name, module, address}]` using
+the profiler's resolved symbols, and six `byPhase` counts in Structure strip order:
+setup, update, draw, events, audio, threads. These groups cover the same window
+across all sampled threads and are unaffected by `topN`, `tree` or `treeMinSamples`.
+Audio means the engine's `audio` callback thread; other workers use threads.
+The Hub credits each source-discovered app class on a stack once per sample;
+multiple methods and recursion do not add extra weight. Shares use all samples in
+that phase as the denominator, so inclusive class shares can overlap. A measured
+slot can be filled without a declared lifecycle override. Older apps without this
+field retain scope-attributed class timing.
+
 `edges` contains `{caller, callerAddress, callee, calleeAddress, samples}` objects.
 Caller and callee reuse the function rows' `(address, module, name)` keys. Adjacent captured
 frames produce caller -> callee edges; each caller/callee key pair, including a recursive

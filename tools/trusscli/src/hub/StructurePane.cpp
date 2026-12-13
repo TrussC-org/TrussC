@@ -291,19 +291,16 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
                     if (std::find(box.declared[slot].begin(), box.declared[slot].end(), file) == box.declared[slot].end()) box.declared[slot].push_back(file);
         }
         if (monitor) {
-            for (const auto& row : monitor->profile.classes) {
-                if (classes) {
-                    if (row.type == box.full) matchedTypes.push_back(row.type);
-                } else {
-                    const auto found = classFiles.find(sourceClassName(row.type));
-                    if (found == classFiles.end()) continue;
-                    for (const auto& file : found->second) {
-                        if (file == box.path || std::find(box.files.begin(), box.files.end(), file) != box.files.end()) {
-                            matchedTypes.push_back(row.type);
-                            break;
-                        }
-                    }
-                }
+            // Only source-discovered app classes are eligible, including classes without
+            // lifecycle overrides. Never credit framework boxes, even when shown.
+            for (const auto& [name, sourceFiles] : classFiles) {
+                bool matches = classes && !box.framework && sourceClassName(box.full) == name;
+                if (!classes) for (const auto& file : sourceFiles)
+                    if (file == box.path || std::find(box.files.begin(), box.files.end(), file) != box.files.end()) matches = true;
+                if (!matches) continue;
+                if (classes || monitor->profile.hasLifecycleStacks) matchedTypes.push_back(classes ? box.full : name);
+                else for (const auto& row : monitor->profile.classes)
+                    if (sourceClassName(row.type) == name) matchedTypes.push_back(row.type);
             }
             if (monitor->state == MonitorSnapshot::State::Connected && !monitor->profileUnsupported && !monitor->profileLastRun)
                 box.weights = lifecycleWeights(monitor->profile, matchedTypes);
@@ -776,6 +773,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
                 std::transform(phase.begin(), phase.end(), phase.begin(), [](unsigned char c) { return std::tolower(c); });
                 snprintf(timing, sizeof(timing), "\n%s   %.1f%% of %s time", lifecycleNames[slot], weight.share * 100, phase.c_str());
                 tip += timing;
+                if (!declared) tip += " (measured through calls)";
                 const auto ms = monitor ? profileMilliseconds(weight.samples, monitor->profile.sampleHz,
                     monitor->profile.seconds, monitor->frameFps()) : std::nullopt;
                 if (ms) {

@@ -183,11 +183,24 @@ Json internal::profileSnapshotToJson(const ProfileReadSnapshot& snapshot, bool s
     bool tree, uint64_t minSamples) {
     auto out = profileToJson(aggregateProfile(snapshot), supported, topN);
     if (tree) out["callTree"] = profileCallTree(snapshot, minSamples);
+    // Unpruned stack groups: topN/minSamples must not change lifecycle shares.
+    if (snapshot.main && !snapshot.lifecycleStacks.empty()) {
+        auto stacks = Json::array();
+        for (const auto& stack : snapshot.lifecycleStacks) {
+            auto frames = Json::array();
+            for (const auto& frame : stack.frames) {
+                std::ostringstream address; address << "0x" << std::hex << frame.address;
+                frames.push_back({{"name", frame.name}, {"module", frame.module}, {"address", address.str()}});
+            }
+            stacks.push_back({{"frames", std::move(frames)}, {"byPhase", stack.byPhase}});
+        }
+        out["lifecycleStacks"] = std::move(stacks);
+    }
     return out;
 }
 
 Json internal::readProfileToJson(double seconds, bool supported, int topN, bool tree, uint64_t minSamples, uint64_t thread) {
-    return profileSnapshotToJson(snapshotProfile(seconds, thread), supported, topN, tree, minSamples);
+    return profileSnapshotToJson(snapshotProfile(seconds, thread, true), supported, topN, tree, minSamples);
 }
 
 #endif // TC_PROFILER

@@ -17,6 +17,40 @@ std::array<LifecycleWeight, lifecycleCount> lifecycleWeights(const ProfileView& 
     const std::vector<std::string>& types) {
     std::array<LifecycleWeight, lifecycleCount> result{};
     if (!profile.running.value_or(false) || !profile.supported.value_or(true)) return result;
+    if (profile.hasLifecycleStacks) {
+        std::array<double, lifecycleCount> totals{};
+        for (const auto& stack : profile.lifecycleStacks) {
+            bool matched = false;
+            for (const auto& frame : stack.frames) {
+                if (matched) break;
+                const auto callable = threadCallable(frame.name);
+                const auto name = callable.value_or(frame.name);
+                if (trussc::internal::profileCodeSource(name, "", false, "") != ProfileSource::app) continue;
+                const auto owner = classQualifier(name);
+                for (const auto& type : types) {
+                    if (owner == type) matched = true;
+                    // Display qualifiers shorten template arguments. Keep concrete
+                    // class boxes separate, while a source file unions instantiations.
+                    else if (type.find('<') != std::string::npos) {
+                        if (owner == classQualifier(type + "::__phase__()") && name.find(type + "::") != std::string::npos) matched = true;
+                    } else if (type.find("::") == std::string::npos) {
+                        auto unqualified = owner.substr(owner.rfind("::") == std::string::npos ? 0 : owner.rfind("::") + 2);
+                        unqualified = unqualified.substr(0, unqualified.find('<'));
+                        if (unqualified == type) matched = true;
+                    }
+                }
+            }
+            for (size_t slot = 0; slot < lifecycleCount; ++slot) {
+                totals[slot] += stack.byPhase[slot];
+                if (matched) result[slot].samples += stack.byPhase[slot];
+            }
+        }
+        for (size_t slot = 0; slot < lifecycleCount; ++slot) {
+            result[slot].available = totals[slot] > 0;
+            if (totals[slot] > 0) result[slot].share = result[slot].samples / totals[slot];
+        }
+        return result;
+    }
     const size_t phases[] = {phaseSetup, phaseUpdate, phaseDraw, phaseEvent};
     for (size_t slot = 0; slot < 4; ++slot) {
         double total = 0;
@@ -444,6 +478,21 @@ ProfileView parseProfile(const Json& json, int topN) {
             if (thread.cpuSeconds && *thread.cpuSeconds < 0) thread.cpuSeconds.reset();
             thread.alive = boolean(value, "alive");
             result.threads.push_back(std::move(thread));
+        }
+    }
+    if (json.is_object() && json.contains("lifecycleStacks") && json["lifecycleStacks"].is_array()) {
+        result.hasLifecycleStacks = true;
+        for (const auto& value : json["lifecycleStacks"]) {
+            if (!value.is_object() || !value.contains("byPhase") || !value["byPhase"].is_array()) continue;
+            LifecycleStack stack;
+            stack.frames = list(value, "frames");
+            for (size_t slot = 0; slot < lifecycleCount && slot < value["byPhase"].size(); ++slot) {
+                const auto& count = value["byPhase"][slot];
+                if (!count.is_number()) continue;
+                const double n = count.get<double>();
+                if (std::isfinite(n) && n >= 0) stack.byPhase[slot] = n;
+            }
+            result.lifecycleStacks.push_back(std::move(stack));
         }
     }
     result.functions = list(json, "functions");
