@@ -83,12 +83,17 @@ Json RunMonitor::call(const char* name, const Json& arguments, bool* toolError, 
 using namespace projectOps;
 using Json = nlohmann::json;
 std::atomic<bool> sampling{false}, present{true}, legacy{false};
-std::atomic<int> reads{0}, threadReads{0};
+std::atomic<int> reads{0}, threadReads{0}, lifecycleReads{0};
 namespace projectOps {
 Json fakeMonitorCall(const char* tool, const Json& args) {
     const std::string name = tool;
     if (name == "tc_get_health") return {{"pid", 123}, {"rssBytes", 100}, {"fps", 60}};
     if (name != "tc_get_profile") return Json::object();
+    if (args.value("lifecycle", false)) {
+        assert(!args.contains("thread"));
+        assert(args.at("action") == "read" || args.at("action") == "stop");
+        ++lifecycleReads;
+    }
     const auto action = args.at("action").get<std::string>();
     if (action == "start") {
         assert(args.at("sampleHz") == 1000 && args.at("windowSeconds") == 30);
@@ -96,6 +101,8 @@ Json fakeMonitorCall(const char* tool, const Json& args) {
     }
     if (action == "stop" || action == "reset") sampling = false;
     Json result = {{"supported", true}, {"running", sampling.load()}, {"samples", 100}};
+    if (args.value("lifecycle", false)) result["lifecycleStacks"] = Json::array({
+        {{"frames", Json::array({{{"name", "Renderer::render()"}}})}, {"byPhase", {0, 0, 32, 0, 0, 0}}}});
     if (!legacy) {
         result["threads"] = Json::array({{{"id", "1"}, {"name", ""}, {"entry", ""}, {"samples", 100}, {"main", true}}});
         if (present) result["threads"].push_back({{"id", "2"}, {"name", "Audio"}, {"entry", ""}, {"samples", 40}, {"main", false}});
@@ -124,6 +131,19 @@ int main() {
     monitor.profileVisible(true, 10);
     monitor.start(123, 1, "fake");
     assert(until([&] { return monitor.snapshot().profileRevision > 0; }));
+    assert(lifecycleReads == 0); // Profiler reads never request lifecycle stacks.
+    monitor.structureVisible(true);
+    monitor.profileVisible(true, 10, true); // Structure Classes and Files request stacks.
+    monitor.profileAction("stop");
+    assert(until([&] { return monitor.snapshot().profile.hasLifecycleStacks; }));
+    assert(lifecycleReads > 0 && monitor.snapshot().profile.lifecycleStacks.size() == 1);
+    const auto structureRevision = monitor.snapshot().profileRevision;
+    monitor.structureVisible(false);
+    monitor.profileVisible(true, 10); // Profiler returns to the default.
+    monitor.profileAction("stop");
+    assert(until([&] { return monitor.snapshot().profileRevision > structureRevision &&
+        !monitor.snapshot().profile.hasLifecycleStacks; }));
+    const auto afterStructure = lifecycleReads.load();
     const auto revision = monitor.snapshot().profileRevision;
     const auto mainReads = reads.load();
     monitor.profileThreadTrees({"2", "2", "999", "1"});
@@ -176,6 +196,7 @@ int main() {
     monitor.profileThreadTrees({"2"});
     assert(until([&] { return reads > previousReads; }));
     monitor.finish();
+    assert(lifecycleReads == afterStructure); // Profiler and worker trees stay opt-out.
     assert(monitor.snapshot().profile.threads.empty());
     assert(monitor.snapshot().profileThreadViews.empty() && threadReads == previousThreadReads);
 }

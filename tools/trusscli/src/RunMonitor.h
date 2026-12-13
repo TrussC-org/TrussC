@@ -78,7 +78,7 @@ public:
     bool quit(); // Serialized with polling; bounded, worker-thread use only.
     MonitorSnapshot snapshot() const;
     void profileAction(const std::string& action);
-    void profileVisible(bool visible, int seconds);
+    void profileVisible(bool visible, int seconds, bool lifecycle = false);
     void profileTreeVisible(bool visible);
     void profileThreadTrees(std::vector<std::string> ids);
     void structureVisible(bool visible);
@@ -104,6 +104,7 @@ private:
     std::string token_;
     bool verified_ = false;
     bool profileVisible_ = false;
+    bool profileLifecycle_ = false;
     bool profileTreeVisible_ = false;
     std::vector<std::string> profileThreadIds_;
     bool structureVisible_ = false;

@@ -23,6 +23,9 @@ class RunProfileTest(unittest.TestCase):
 using namespace projectOps;
 using Json = nlohmann::json;
 int main() {
+    // Plain Profiler replies omit the optional all-thread lifecycle data.
+    auto plain = parseProfile(Json{{"running", true}, {"samples", 100}});
+    assert(!plain.hasLifecycleStacks && plain.lifecycleStacks.empty());
     ProfileView weighted;
     weighted.running = true;
     ProfileRow heavy, light, remainder;

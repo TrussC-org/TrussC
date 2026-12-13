@@ -3204,7 +3204,7 @@ class HubApp : public App {
         const bool split = canSplit && profilerSplit;
         if (split && monitorTab == 0) monitorTab = 1;
         if (runMonitor) {
-            runMonitor->profileVisible(monitor && (monitorTab == 1 || (monitorTab == 2 && runMonitor->snapshot().profile.running.value_or(false))), profilerPaneState.window);
+            runMonitor->profileVisible(monitor && (monitorTab == 1 || (monitorTab == 2 && runMonitor->snapshot().profile.running.value_or(false))), profilerPaneState.window, monitorTab == 2);
             runMonitor->profileTreeVisible(monitor && monitorTab == 1 && profilerPaneState.view == 2);
             runMonitor->profileThreadTrees(monitor && monitorTab == 1 && profilerPaneState.view == 2 ? profilerPaneState.openThreads : std::vector<std::string>{});
             runMonitor->structureVisible(monitor && monitorTab == 2 && structurePaneState.view == gui2::kStructureClasses);
