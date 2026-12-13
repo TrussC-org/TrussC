@@ -274,6 +274,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         }
         for (const auto& e : files.edges) { originalEdges.emplace_back(e.from, e.to); conditions.push_back(e.conditional); }
     }
+    const bool showLifecycle = monitor && !monitor->profileLastRun && lifecycleHasSamples(monitor->profile);
     // Class evidence is scanned off the UI thread. Files union the classes they contain,
     // and each profiler row is counted once even if a class has several source files.
     for (auto& box : original) {
@@ -699,7 +700,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         const ImVec2 stripB(b.x - 6 * state.zoom, b.y - 2 * state.zoom);
         const float gap = state.zoom;
         const float slotWidth = (stripB.x - stripA.x - gap * (lifecycleCount - 1)) / static_cast<float>(lifecycleCount);
-        if (6 * state.zoom >= 3) for (size_t slot = 0; slot < lifecycleCount; ++slot) {
+        if (showLifecycle && 6 * state.zoom >= 3) for (size_t slot = 0; slot < lifecycleCount; ++slot) {
             const auto& weight = box.weights[slot];
             const ImVec2 start(stripA.x + slot * (slotWidth + gap), stripA.y);
             const ImVec2 end(start.x + slotWidth, stripB.y);
@@ -759,35 +760,37 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         if (box.files.empty() && !box.path.empty()) tip += "\n" + box.path;
         for (const auto& file : box.files) tip += "\n" + file;
         if (box.common) tip += "\n" + box.sharedReason;
-        std::string missing;
-        for (size_t slot = 0; slot < lifecycleCount; ++slot) {
-            const auto& weight = box.weights[slot];
-            const bool declared = !box.declared[slot].empty();
-            if (!declared) {
-                if (!missing.empty()) missing += ", ";
-                missing += lifecycleNames[slot];
-            }
-            if (weight.available && weight.share > 0) {
-                char timing[128];
-                std::string phase = lifecycleNames[slot];
-                std::transform(phase.begin(), phase.end(), phase.begin(), [](unsigned char c) { return std::tolower(c); });
-                snprintf(timing, sizeof(timing), "\n%s   %.1f%% of %s time", lifecycleNames[slot], weight.share * 100, phase.c_str());
-                tip += timing;
-                if (!declared) tip += " (measured through calls)";
-                const auto ms = monitor ? profileMilliseconds(weight.samples, monitor->profile.sampleHz,
-                    monitor->profile.seconds, monitor->frameFps()) : std::nullopt;
-                if (ms) {
-                    snprintf(timing, sizeof(timing), " · %.2f ms/frame", *ms);
-                    tip += timing;
+        const std::string declarationNote = showLifecycle ? "Declared = found in the source scan; may not be called." : "";
+        if (showLifecycle) {
+            std::string missing;
+            for (size_t slot = 0; slot < lifecycleCount; ++slot) {
+                const auto& weight = box.weights[slot];
+                const bool declared = !box.declared[slot].empty();
+                if (!declared) {
+                    if (!missing.empty()) missing += ", ";
+                    missing += lifecycleNames[slot];
                 }
-            } else if (declared) {
-                tip += "\n" + std::string(lifecycleNames[slot]) + (slot >= lifecycleAudio ? "  declared (no phase timing)" : "  declared");
+                if (weight.available && weight.share > 0) {
+                    char timing[128];
+                    std::string phase = lifecycleNames[slot];
+                    std::transform(phase.begin(), phase.end(), phase.begin(), [](unsigned char c) { return std::tolower(c); });
+                    snprintf(timing, sizeof(timing), "\n%s   %.1f%% of %s time", lifecycleNames[slot], weight.share * 100, phase.c_str());
+                    tip += timing;
+                    if (!declared) tip += " (measured through calls)";
+                    const auto ms = monitor ? profileMilliseconds(weight.samples, monitor->profile.sampleHz,
+                        monitor->profile.seconds, monitor->frameFps()) : std::nullopt;
+                    if (ms) {
+                        snprintf(timing, sizeof(timing), " · %.2f ms/frame", *ms);
+                        tip += timing;
+                    }
+                } else if (declared) {
+                    tip += "\n" + std::string(lifecycleNames[slot]) + (slot >= lifecycleAudio ? "  declared (no phase timing)" : "  declared");
+                }
             }
+            if (!missing.empty()) tip += "\nNot declared: " + missing;
+            tip += "\n" + declarationNote;
+            if (!monitor || !monitor->profile.running.value_or(false)) tip += "\nStart the profiler for timing.";
         }
-        if (!missing.empty()) tip += "\nNot declared: " + missing;
-        const std::string declarationNote = "Declared = found in the source scan; may not be called.";
-        tip += "\n" + declarationNote;
-        if (!monitor || !monitor->profile.running.value_or(false)) tip += "\nStart the profiler for timing.";
         tooltipForRect((classes ? "class:" : "file:") + box.full, position(rect.x, rect.y),
             position(rect.x + rect.w, rect.y + rect.h), tip, declarationNote);
     }

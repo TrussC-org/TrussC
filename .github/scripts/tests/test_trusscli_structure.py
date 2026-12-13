@@ -52,6 +52,27 @@ std::string escaped(const fs::path& path) {
     return result;
 }
 int main(int argc, char** argv) {
+    // The same gate hides declarations and tooltip phases without moving boxes.
+    ProfileView profile;
+    assert(!gui2::lifecycleHasSamples(profile)); // profiler never started
+    profile.running = true;
+    profile.samples = 100; // unrelated (e.g. idle) samples do not reveal phases
+    profile.classes.resize(1);
+    profile.classes[0].byPhase[phaseIdle] = 100;
+    profile.classes[0].byPhase[phaseDraw] = 0;
+    assert(!gui2::lifecycleHasSamples(profile));
+    profile.classes[0].byPhase[phaseDraw] = 1;
+    assert(gui2::lifecycleHasSamples(profile)); // older app fallback
+    profile.hasLifecycleStacks = true;
+    assert(!gui2::lifecycleHasSamples(profile)); // empty opt-in data wins over fallback
+    profile.lifecycleStacks.resize(1);
+    assert(!gui2::lifecycleHasSamples(profile)); // started, no phase samples yet
+    for (size_t slot = 0; slot < lifecycleCount; ++slot) {
+        profile.lifecycleStacks[0].byPhase[slot] = 1;
+        assert(gui2::lifecycleHasSamples(profile)); // any phase, including Audio/Threads
+        profile.lifecycleStacks[0].byPhase[slot] = 0;
+    }
+
     // Tiny shares remain visible; full opacity uses width, independent of declarations.
     assert(gui2::lifecycleFillWidth(0, 12, 1) == 0);
     assert(gui2::lifecycleFillWidth(.001, 12, 1) == 2);
