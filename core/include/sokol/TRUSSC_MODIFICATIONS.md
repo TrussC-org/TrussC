@@ -10,12 +10,13 @@ until its implementation slice lands.
 
 ## Provenance and classification
 
-**Upstream base:** https://github.com/floooh/sokol commit `55481695` (2026-12-07).
+**Upstream base:** https://github.com/floooh/sokol commit `ca779ed` (2026-12-12).
 
 This machine-readable base record applies to the patched copies `sokol_gfx.h`,
 `sokol_glue.h` and `util/sokol_gl_tc.h` (upstream `util/sokol_gl.h`).
 The latter two, `sokol_log.h` and `sokol_imgui.h` are unchanged upstream
-between e7a48ed6 and 93aa187b, and between 93aa187b and 55481695;
+between e7a48ed6 and 93aa187b, between 93aa187b and 55481695, and
+between 55481695 and ca779ed;
 their local patches remain unchanged. Only `sokol_gfx.h` changed in this update.
 `sokol_app_tc.h` has original `sokol_app.h` lineage, graduated into the standalone
 TrussC fork in P0–P6 (`6d73d9a2`, `6686f275`, `30da93d1`, `7a1347e2`,
@@ -178,7 +179,7 @@ are unchanged. `util/sokol_gl_tc.h` remains here because it extends sokol_gl.
 | `sokol_glue.h` | One local RGB10A2 translation patch. |
 | `sokol_log.h` | Unmodified upstream. |
 | `util/sokol_gl_tc.h` | Renamed fork of `util/sokol_gl.h`; no other sokol header depends on it; local public API uses `sgl_tc_`. |
-| `addons/tcxImGui/src/sokol_imgui.h` | 93aa187b/#713 Q3/Q4 with `[TrussC]` `simgui_tc_*` multi-context patches; update alongside core, following its [ledger](../../../addons/tcxImGui/src/imgui/TRUSSC_MODIFICATIONS.md). |
+| `addons/tcxImGui/src/sokol_imgui.h` | ca779ed/#713 Q3/Q4 with `[TrussC]` `simgui_tc_*` multi-context patches; update alongside core, following its [ledger](../../../addons/tcxImGui/src/imgui/TRUSSC_MODIFICATIONS.md). |
 
 Core/util layout matches upstream. Audio uses miniaudio instead of
 `sokol_audio.h` (rationale: `tc/sound/tcAudio_impl.cpp`). App's supported `sapp_*` API
@@ -934,9 +935,42 @@ remove each retired declaration and every reachable definition together.
 
 ## sokol_gfx.h
 
-Patched upstream 55481695 copy; use the three-way process below. The usage
+Patched upstream ca779ed copy; use the three-way process below. The usage
 comment's example include is back to upstream's `sokol_app.h` (owner 12/10, when the
 app layer moved to `tc/app/backend/tc_app.h`), so it is no longer a carried change.
+
+### Upstream update ca779ed (2026-12-13)
+
+Three-way merge from 55481695 (2026-12-07) to ca779ed (2026-12-12).
+All carried modifications in the previous update table remain. All apply cleanly
+except the Metal helper relocation and empty-frame commit, reconciled manually:
+move the fork's bounded/failure-aware acquire/ensure helper and upstream blit
+helpers before setup/discard, retain transactional uniform growth in place,
+and reuse ensure once before finishing blits and presenting managed drawables.
+Every existing marker and attribution is retained; no carried feature is removed.
+
+Upstream #1676 now acquires a frame permit before transient buffer/image writes
+and submits pending work before shutdown waits. The fork uses its existing
+ensure helper at those new call sites. #332/#599 already protected empty-frame
+uniform rotation; that overlap is retained with #270's bounded acquisition and
+#821/#864/#910 presentation semantics. No framework-side hazard workaround was
+removed. sokol_glue.h, sokol_log.h, util/sokol_gl_tc.h's upstream base, and the
+addon sokol_imgui.h base advance to ca779ed without content changes because
+their upstream files are byte-identical. Shader descriptors and generated shader
+interfaces are unchanged; sokol-shdc stays at 2428a421.
+
+Small app follow-ups in `tc/app/backend/tc_app.h`: upstream e8cd2e0 maps Win32
+scan code 0x056 to WORLD_1; 3b4a74d corrects Web Quote to APOSTROPHE and adds
+IntlBackslash as WORLD_1. Linux
+already maps LSGT to WORLD_1 (6092e31), and Win32's per-window CHAR decoder
+already accepts low surrogate 0xDC00 (23e112b). macOS/iOS build with ARC;
+non-ARC fixes are inapplicable. Existing display-link invalidation, single
+EAGLContext creation, and cursor restore-before-destroy paths are retained.
+Upstream 454507e moves
+iOS valid state before makeKeyAndVisible so its synchronous callbacks see a
+ready backend.
+KEY_UP/DOWN char_code changes require an owner decision and are not ported.
+Full candidate dispositions and device checks are in the update REPORT.md.
 
 ### Upstream update 55481695 (2026-12-10)
 
@@ -1499,7 +1533,7 @@ from the current TrussC copy, THEIRS from the intended local upstream checkout:
 ```bash
 # Run from TrussC; set the local upstream checkout and this file's base.
 sokol_clone=/path/to/local/sokol
-base_sha=55481695
+base_sha=ca779ed
 merge_dir=$(mktemp -d)
 git -C "$sokol_clone" show "${base_sha}:sokol_glue.h" > "$merge_dir/BASE.h"
 cp "$sokol_clone/sokol_glue.h" "$merge_dir/THEIRS.h"

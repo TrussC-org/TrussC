@@ -6623,8 +6623,8 @@ _SOKOL_PRIVATE void _sapp_tc_ios_show_keyboard(bool shown) {
     #else
         _sapp_tc_ios_gles3_init(windowScene);
     #endif
-    [_sapp_tc.ios.window makeKeyAndVisible];
     _sapp_tc.valid = true;
+    [_sapp_tc.ios.window makeKeyAndVisible];
 }
 
 - (BOOL)application:(UIApplication*)application didFinishLaunchingWithOptions:(NSDictionary*)launchOptions {
@@ -7739,7 +7739,7 @@ static void _sapp_tc_init_keytable(void) {
     _sapp_tc.keycodes[0x01B] = SAPP_KEYCODE_RIGHT_BRACKET;
     _sapp_tc.keycodes[0x027] = SAPP_KEYCODE_SEMICOLON;
     _sapp_tc.keycodes[0x035] = SAPP_KEYCODE_SLASH;
-    _sapp_tc.keycodes[0x056] = SAPP_KEYCODE_WORLD_2;
+    _sapp_tc.keycodes[0x056] = SAPP_KEYCODE_WORLD_1;
     _sapp_tc.keycodes[0x00E] = SAPP_KEYCODE_BACKSPACE;
     _sapp_tc.keycodes[0x153] = SAPP_KEYCODE_DELETE;
     _sapp_tc.keycodes[0x14F] = SAPP_KEYCODE_END;
@@ -17661,8 +17661,9 @@ static struct {
     { "Backquote",      SAPP_KEYCODE_GRAVE_ACCENT },
     { "BracketLeft",    SAPP_KEYCODE_LEFT_BRACKET },
     { "Backslash",      SAPP_KEYCODE_BACKSLASH },
+    { "IntlBackslash",  SAPP_KEYCODE_WORLD_1 },
     { "BracketRight",   SAPP_KEYCODE_RIGHT_BRACKET },
-    { "Quote",          SAPP_KEYCODE_GRAVE_ACCENT },    // FIXME: ???
+    { "Quote",          SAPP_KEYCODE_APOSTROPHE },
     { 0, SAPP_KEYCODE_INVALID },
 };
 
