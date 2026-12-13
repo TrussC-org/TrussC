@@ -7,6 +7,7 @@ namespace gui2 {
 // STRUCTURE views, in segmented-control order: Files first (the essential picture), then Classes.
 constexpr int kStructureFiles = 0, kStructureClasses = 1;
 struct StructurePaneState {
+    projectOps::LifecycleWeightCache lifecycleWeights;
     int view = kStructureFiles;
     bool initialized = false, fit = true, fitAll = false;
     float zoom = 1, x = 0, y = 0;

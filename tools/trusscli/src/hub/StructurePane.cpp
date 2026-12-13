@@ -304,7 +304,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
                     if (sourceClassName(row.type) == name) matchedTypes.push_back(row.type);
             }
             if (monitor->state == MonitorSnapshot::State::Connected && !monitor->profileUnsupported && !monitor->profileLastRun)
-                box.weights = lifecycleWeights(monitor->profile, matchedTypes);
+                box.weights = state.lifecycleWeights.get(monitor->profile, monitor->pid, monitor->profileRevision, matchedTypes);
         }
     }
     // Fold large groups without changing the underlying graph or its selection.

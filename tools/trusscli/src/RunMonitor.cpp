@@ -415,6 +415,7 @@ void RunMonitor::poll() {
             symbolsChanged = symbolizeProfile(view, symbolizer_) || symbolsChanged;
         }
         if (symbolsChanged) {
+            prepareLifecycleWeights(pendingProfile);
             std::lock_guard dataLock(dataMutex_);
             if (data_.profileRevision == pendingRevision) {
                 data_.profile = std::move(pendingProfile);
@@ -513,6 +514,7 @@ void RunMonitor::poll() {
                     }
                     auto profile = parseProfile(response);
                     symbolizeProfile(profile, symbolizer_);
+                    prepareLifecycleWeights(profile);
                     if (action == "start" && response.is_object()) {
                         tree = parseNodeTree(call("tc_get_node_tree", {{"depth", -1}}));
                         lastTree = now;

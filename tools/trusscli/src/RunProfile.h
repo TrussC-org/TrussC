@@ -4,6 +4,8 @@
 #include <tc/utils/internal/tcProfileClassify.h>
 #include <array>
 #include <optional>
+#include <memory>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -37,7 +39,10 @@ struct LifecycleStack {
     std::vector<ProfileRow> frames; // Leaf first.
     std::array<double, lifecycleCount> byPhase{};
 };
+struct LifecycleIndex;
 struct ProfileView {
+    // Immutable, prepared by the monitor worker after symbolization.
+    std::shared_ptr<const LifecycleIndex> lifecycleIndex;
     std::vector<LifecycleStack> lifecycleStacks;
     bool hasLifecycleStacks = false;
     std::optional<bool> supported, running, truncated;
@@ -56,6 +61,18 @@ struct LifecycleWeight {
 // Older apps fall back to their scope-attributed class counters.
 std::array<LifecycleWeight, lifecycleCount> lifecycleWeights(const ProfileView& profile,
     const std::vector<std::string>& types);
+// Rebuild whenever the snapshot's stack names change. Optional count aids regression checks.
+void prepareLifecycleWeights(ProfileView& profile, size_t* resolvedFunctions = nullptr);
+class LifecycleWeightCache {
+public:
+    const std::array<LifecycleWeight, lifecycleCount>& get(const ProfileView& profile,
+        int64_t pid, unsigned revision, const std::vector<std::string>& types);
+private:
+    int64_t pid_ = 0;
+    unsigned revision_ = 0;
+    std::shared_ptr<const LifecycleIndex> index_;
+    std::map<std::vector<std::string>, std::array<LifecycleWeight, lifecycleCount>> weights_;
+};
 using ProfileSource = trussc::internal::ProfileCodeSource;
 bool isIdleFunction(const std::string& name);
 // Samples in the waiting phases (Present: display/vsync, Idle: the OS loop between frames).
