@@ -6,7 +6,7 @@
 // Up to 8 directional or point lights. No IBL, no normal mapping, no shadows.
 //
 // Used by LightingMode::GpuPbr via the internal PbrPipeline singleton.
-// Vertex layout: pos(float3) + normal(float3) + texcoord0(float2) = 32 bytes.
+// Vertex layout: pos(3) + normal(3) + uv(2) + tangent(4) + color(4) = 64 bytes.
 // =============================================================================
 
 @vs vs_pbr
@@ -20,12 +20,14 @@ in vec3 position;
 in vec3 normal;
 in vec2 texcoord0;
 in vec4 tangent;
+in vec4 color0;
 
 out vec3 v_worldPos;
 out vec3 v_worldNormal;
 out vec3 v_worldTangent;
 out float v_bitangentSign;
 out vec2 v_uv;
+out vec4 v_color;
 
 void main() {
     vec4 wp = model * vec4(position, 1.0);
@@ -36,6 +38,7 @@ void main() {
     v_worldTangent = normalize((model * vec4(tangent.xyz, 0.0)).xyz);
     v_bitangentSign = tangent.w;
     v_uv = texcoord0;
+    v_color = color0;
     gl_Position = viewProj * wp;
 }
 @end
@@ -116,6 +119,7 @@ in vec3 v_worldNormal;
 in vec3 v_worldTangent;
 in float v_bitangentSign;
 in vec2 v_uv;
+in vec4 v_color;
 
 out vec4 frag_color;
 
@@ -599,8 +603,8 @@ void main() {
         N = normalize(TBN * mapN);
     }
 
-    vec3 albedo      = baseColor.rgb;
-    float alpha      = baseColor.a;
+    vec3 albedo      = baseColor.rgb * v_color.rgb;
+    float alpha      = baseColor.a * v_color.a;
     float metallic   = pbrParams.x;
     float roughness  = pbrParams.y;
     float ao         = pbrParams.z;

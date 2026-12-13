@@ -106,6 +106,7 @@ public:
         pd.layout.attrs[ATTR_tc_pbr_pbr_mesh_normal].format    = SG_VERTEXFORMAT_FLOAT3;
         pd.layout.attrs[ATTR_tc_pbr_pbr_mesh_texcoord0].format = SG_VERTEXFORMAT_FLOAT2;
         pd.layout.attrs[ATTR_tc_pbr_pbr_mesh_tangent].format   = SG_VERTEXFORMAT_FLOAT4;
+        pd.layout.attrs[ATTR_tc_pbr_pbr_mesh_color0].format    = SG_VERTEXFORMAT_FLOAT4;
 
         pd.depth.compare = SG_COMPAREFUNC_LESS_EQUAL;
         pd.depth.write_enabled = true;
@@ -786,9 +787,9 @@ private:
         sg_pipeline_desc pd = {};
         pd.shader = shadowShader_;
 
-        // Match PBR vertex layout stride (48 bytes) — shadow VS only reads position
+        // Match PBR vertex layout stride (64 bytes) — shadow VS only reads position
         pd.layout.attrs[ATTR_tc_shadow_shadow_depth_position].format = SG_VERTEXFORMAT_FLOAT3;
-        pd.layout.buffers[0].stride = 48;
+        pd.layout.buffers[0].stride = 64;
 
         pd.depth.compare = SG_COMPAREFUNC_LESS_EQUAL;
         pd.depth.write_enabled = true;
