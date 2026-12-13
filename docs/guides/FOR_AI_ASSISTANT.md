@@ -1203,6 +1203,10 @@ AI agents can drive and verify the running app directly. As a chat assistant you
 won't use this yourself; just know it exists so you can point users to it
 (details: docs/guides/AI_AUTOMATION.md, agent workflows: the trussc-dev-skill repo).
 
+### Find where main-thread time goes
+
+Use the sampling profiler when a TrussC app slows down or stutters. Start from the Hub's **PROFILER** tab, `tc_get_profile` with Control permission, or a `TRUSSC_PROFILE_CAPTURE_*` one-shot capture. Use RelWithDebInfo (the default) or Debug; Release and MinSizeRel leave profiling out. See [PROFILER.md](PROFILER.md) for commands, result fields and platform caveats.
+
 ### Numeric image inspection
 
 Use `tc_analyze_image` to verify drawing without image content tokens:
@@ -3802,7 +3806,6 @@ sg_view Fbo::getTextureView() const  // Returns the color sampling view; support
 int Fbo::getWidth() const  // Returns the framebuffer width.
 bool Fbo::isActive() const  // Reports whether the framebuffer has an active rendering scope.
 bool Fbo::isAllocated() const  // Reports whether framebuffer allocation succeeded.
-std::shared_ptr<void> Fbo::lifetimeToken() const  // Returns a token for observing this Fbo object's lifetime.
 bool Fbo::readPixels(unsigned char * pixels) const [+1] [macos,windows,linux,ios,android,web]  // Reads an ended Fbo as RGBA8 into Pixels with automatic sizing or a byte buffer allocated by the caller.
 bool Fbo::readPixelsFloat(float * pixels) const [+1] [macos,ios,windows,linux,android,web]  // Reads an ended Fbo as F32 into Pixels with automatic sizing or a float buffer allocated by the caller, using the source channel count.
 bool Fbo::readStencil(Pixels & pixels) const [macos,windows,linux,ios,android,web]  // Reads ended single-sample Fbo stencil bytes into one-channel U8 Pixels for debugging.
@@ -3987,6 +3990,7 @@ Texture & HasTexture::getTexture() [+1]  // Provides access to an object's textu
 TextureWrap HasTexture::getWrapU() const  // Returns the texture wrap mode on the U axis.
 TextureWrap HasTexture::getWrapV() const  // Returns the texture wrap mode on the V axis.
 bool HasTexture::hasTexture() const  // Returns whether the underlying texture is allocated.
+std::shared_ptr<void> HasTexture::lifetimeToken() const  // Returns a per-object token for borrowed observers.
 SaveResult HasTexture::save(const fs::path & path) const  // Provides a virtual interface for saving texture contents.
 void HasTexture::setFilter(TextureFilter filter)  // Sets both texture minification and magnification filters.
 void HasTexture::setMagFilter(TextureFilter filter)  // Sets the texture magnification filter.
@@ -4066,6 +4070,7 @@ SaveResult Image::save(const fs::path & path) const  // Saves the CPU image pixe
 void Image::setColor(int x, int y, const Color & c)  // Sets a CPU pixel color.
 void Image::setDebugName(const std::string & name)  // Sets the image name used for MCP inspection.
 void Image::setDirty()  // Marks the image as needing a texture update.
+void Image::setUsage(TextureUsage usage)  // Selects the texture usage for an image.
 void Image::update()  // Uploads pending CPU pixel changes to the texture.
 ```
 
@@ -4115,6 +4120,16 @@ bool JsonWriteReflector::visit(const char * name, float & v) [+8]  // Writes one
 ### KeyEventArgs — Carries keyboard event data.
 
 ```cpp
+```
+
+### LayerNode — Owns an Fbo, draws its children into it, and composites the group in tree order.
+
+```cpp
+void LayerNode::disableClear()  // Keeps the previous frame for trails or feedback.
+void LayerNode::enableClear()  // Clears the layer each frame; enabled by default.
+Fbo & LayerNode::getFbo() [+1]  // Returns the owned Fbo.
+void LayerNode::setClearColor(const Color & color)  // Sets the color used to clear the layer before its children draw.
+void LayerNode::setOpacity(float opacity)  // Sets group opacity, clamped to 0–1; the default is 1.
 ```
 
 ### LayoutMod — A Mod that arranges child RectNodes in a vertical or horizontal stack.
@@ -5323,6 +5338,7 @@ bool Texture::isAllocated() const  // Returns the texture allocation flag.
 bool Texture::isCompressed() const  // Reports whether the stored pixel format is compressed.
 bool Texture::isCubemap() const  // Returns the stored cubemap flag.
 bool Texture::isPremultipliedAlpha() const  // Returns whether the texture is marked as using premultiplied alpha.
+std::shared_ptr<void> Texture::lifetimeToken() const  // Returns a per-object token for borrowed observers.
 void Texture::loadCubemapData(const void *const * faces, size_t faceSize)  // Uploads all six cubemap faces together.
 void Texture::loadData(const Pixels & pixels) [+2]  // Uploads pixel data to an allocated texture.
 void Texture::setFilter(TextureFilter filter)  // Sets both minification and magnification filters.
@@ -5334,6 +5350,18 @@ void Texture::setWrapU(TextureWrap wrap)  // Sets the horizontal wrap mode.
 void Texture::setWrapV(TextureWrap wrap)  // Sets the vertical wrap mode.
 void Texture::unbind() const  // Disables immediate-mode texturing.
 void Texture::updateCompressed(const void * data, size_t dataSize)  // Recreates the texture from replacement compressed data.
+```
+
+### TextureNode — Displays a borrowed HasTexture or Texture inside a RectNode.
+
+```cpp
+void TextureNode::draw()  // Draws the selected texture region using the current fit mode.
+FitMode TextureNode::getFitMode() const  // Returns the current fit mode.
+bool TextureNode::localToTexture(const Vec2 & local, Vec2 & texturePoint) const  // Maps a node-local point to top-left-origin texture pixels.
+void TextureNode::resetSubsection()  // Uses the whole current texture as the source region again.
+void TextureNode::setFitMode(FitMode mode)  // Sets how the selected source region fits the node rect.
+void TextureNode::setSource(const HasTexture & source) [+1]  // Changes the borrowed HasTexture or Texture displayed by the node.
+void TextureNode::setSubsection(const Rect & source)  // Selects a source rect in texture pixels before fitting.
 ```
 
 ### Thread — Provides a base class for background workers.
@@ -5752,6 +5780,11 @@ SaveResult VideoWriter::submitFrame(double timeSec) [macos]  // Submits the prev
 SaveResult VideoWriter::writeAudio(const float * interleaved, int frames, double timeSec) [macos,windows,linux,android,ios]  // Appends audio samples at a specified presentation time.
 ```
 
+### ViewportNode — Uses its rectangle as a small screen for its children.
+
+```cpp
+```
+
 ### ViewportScope — Scope guard returned by scopedViewport().
 
 ```cpp
@@ -5897,6 +5930,7 @@ enum Direction { Left, Center, Right, Top, Bottom, Baseline }  // Represents a d
 enum EaseMode { In, Out, InOut }  // Selects the direction of an easing curve.
 enum EaseType { Linear, Quad, Cubic, Quart, Quint, Sine, Expo, Circ, Back, Elastic, Bounce, Custom }  // Selects an easing curve family.
 enum EasyCam::Modifier { None, Shift, Ctrl, Alt, Super }  // Specifies a modifier key for camera mouse control.
+enum FitMode { None, Fit, Fill, Stretch }  // Places a selected texture region inside a TextureNode.
 enum ImageType { Color, Grayscale }  // Defines color and grayscale image types.
 enum ImeCompositionEventArgs::Style { Unspecified, Input, Converted, Target, Error }  // Unspecified, Input, Converted, Target and Error marked-text hints.
 enum ImePresentation { System, Inline }  // System draws preedit with the OS; Inline requests app-drawn preedit.

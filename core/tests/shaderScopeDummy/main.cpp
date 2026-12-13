@@ -1470,12 +1470,16 @@ bool scissorLogicalProbe(float dpi, bool pixelPerfect) {
     ok &= is(target.currentScissor, 10 * s, 10 * s, 40 * s, 40 * s);
     popScissor();
     ok &= !target.currentScissor.active && target.scissorStack.empty();
-    // A clipping RectNode passes its global rectangle in logical units.
+    // A clipping RectNode passes its model-space rectangle in logical units.
+    // drawTree applies the local matrix before beginDraw(); mirror that here.
     {
         ClipRectNode node; node.setPos(5, 7); node.setSize(30, 40); node.setClipping(true);
+        pushMatrix();
+        multMatrix(node.getLocalMatrix());
         node.beginDraw();
         ok &= is(target.currentScissor, 5 * s, 7 * s, 30 * s, 40 * s);
         node.endDraw();
+        popMatrix();
         ok &= !target.currentScissor.active && target.scissorStack.empty();
     }
     // An Fbo target is attachment pixels already: no scale at any host DPI.

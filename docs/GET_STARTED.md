@@ -195,7 +195,7 @@ When the app feels slow, the profiler (a tool that measures how much time each p
 helps you find the cause. While the app runs, open the **PROFILER** tab on the Monitor screen and press
 **START**. After a few seconds the table lists the time each function takes per frame. Expand a row to
 follow the functions it calls. Nothing in your code needs to change.
-[TrussC_Hub.md › PROFILER](guides/TrussC_Hub.md#4-profiler--where-the-time-goes) explains the views.
+[TrussC_Hub.md › PROFILER](guides/TrussC_Hub.md#4-profiler--where-the-time-goes) explains the views. See [PROFILER.md](guides/PROFILER.md) for MCP commands, one-shot captures and platform caveats.
 
 ---
 

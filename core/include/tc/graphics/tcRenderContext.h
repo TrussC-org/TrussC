@@ -1140,6 +1140,7 @@ public:
     }
 
 private:
+    friend class RenderPassScope;
     // Style structure
     struct Style {
         float r = 1.0f, g = 1.0f, b = 1.0f, a = 1.0f;

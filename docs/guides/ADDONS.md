@@ -1,20 +1,39 @@
 # TrussC Addons
 
-TrussC can be extended with an addon system, similar to openFrameworks' ofxAddon.
+## Using Addons
 
----
+An addon is a library folder named `tcxXxx`. Use one by writing its name in `addons.make` and running `trusscli update`. This guide covers using addons, writing one and publishing it to the registry.
 
-## Table of Contents
+For example, add OSC support:
 
-1. [Design Philosophy](#design-philosophy)
-2. [Using Addons](#using-addons)
-3. [Installing Existing Addons](#installing-existing-addons)
-4. [Creating Addons](#creating-addons)
-5. [Naming Conventions](#naming-conventions)
-6. [Dependencies](#dependencies)
-7. [addon.json Specification](#addonjson-specification)
-8. [Registry & Distribution](#registry--distribution)
-9. [Bundled Addon Details](#bundled-addon-details)
+```make
+# addons.make
+tcxOsc
+```
+
+```sh
+trusscli update
+```
+
+List one addon per line; `#` starts a comment. For physics addons, Box2D v2 and v3 cannot be used together (see [Bundled Addon Details](#bundled-addon-details)).
+
+### CMakeLists.txt (Reference)
+
+CMakeLists.txt is shared across all projects. No editing required.
+
+The generated file uses `../../../core` as a fallback and checks that
+`cmake/trussc_app.cmake` exists before including it. Configure with
+`cmake --preset <host>` (`macos`, `linux`, or `windows`). For a manual configure
+outside the repository, pass `-DTRUSSC_DIR=<TrussC-root>/core`. If the core cannot
+be found, the error also suggests `trusscli update` to regenerate the presets.
+
+`trussc_app()` automatically:
+
+- Gets project name from folder name
+- Collects and builds `src/*.cpp`
+- Links TrussC
+- Adds addons from `addons.make`
+- Configures macOS bundle, icons, etc.
 
 ---
 
@@ -61,81 +80,6 @@ See [BUILD_SYSTEM.md](BUILD_SYSTEM.md#6-project-local-cmake-config-localcmake) f
 
 ---
 
-## Using Addons
-
-Create `addons.make` in the project folder and list addon names one per line.
-The following physics choices use the same header with different APIs.
-
-### Select Box2D v3 for a new physics project
-
-`tcxBox2d3` provides experimental Box2D v3.2 physics. Select it alone: v2 and
-v3 share `tcx::box2d` and `tcxBox2d.h`, and cannot be used together. There is
-no API for combining the two addons in one project.
-
-```make
-# addons.make
-tcxBox2d3
-```
-
-Include the shared header and step the v3 World explicitly:
-
-```cpp
-#include <TrussC.h>
-#include <tcxBox2d.h>
-using namespace tc;
-using namespace tcx;
-class tcApp : public App {
-    box2d::World world;
-    void setup() override { world.setup(); }
-    void update() override { world.update(); }
-};
-```
-
-### Select Box2D v2 for an existing physics project
-
-`tcxBox2d` is frozen at Box2D v2.4. New projects should select `tcxBox2d3`;
-existing v2 projects keep their v2 selection and API:
-
-```make
-# addons.make
-tcxBox2d
-```
-
-The v2 World steps automatically:
-
-```cpp
-#include <TrussC.h>
-#include <tcxBox2d.h>
-using namespace tc;
-using namespace tcx;
-class tcApp : public App {
-    box2d::World world;
-    void setup() override { world.setup(Vec2(0, 300)); }
-};
-```
-
-Other addons can be listed one per line in `addons.make`; `#` starts a comment.
-
-### CMakeLists.txt (Reference)
-
-CMakeLists.txt is shared across all projects. No editing required.
-
-The generated file uses `../../../core` as a fallback and checks that
-`cmake/trussc_app.cmake` exists before including it. Configure with
-`cmake --preset <host>` (`macos`, `linux`, or `windows`). For a manual configure
-outside the repository, pass `-DTRUSSC_DIR=<TrussC-root>/core`. If the core cannot
-be found, the error also suggests `trusscli update` to regenerate the presets.
-
-`trussc_app()` automatically:
-
-- Gets project name from folder name
-- Collects and builds `src/*.cpp`
-- Links TrussC
-- Adds addons from `addons.make`
-- Configures macOS bundle, icons, etc.
-
----
-
 ## Installing Existing Addons
 
 ### Bundled Addons
@@ -145,7 +89,7 @@ Addons included with TrussC:
 | Addon | Description |
 |-------|-------------|
 | tcxBox2d | Box2D v2.4, frozen; existing projects |
-| tcxBox2d3 | Box2D v3.2, experimental; select without tcxBox2d |
+| tcxBox2d3 | Box2D v3.2, experimental |
 | tcxCurl | HTTPS client (libcurl) |
 | tcxGltf | glTF 2.0 / GLB model loader (cgltf) |
 | tcxHap | Hap video codec for fast GPU playback |
@@ -167,7 +111,7 @@ Addons included with TrussC:
 tc_v0.0.1/
 └── addons/
     ├── tcxBox2d/        # Box2D v2.4, frozen
-    ├── tcxBox2d3/       # Box2D v3.2, experimental (choose one version)
+    ├── tcxBox2d3/       # Box2D v3.2, experimental
     ├── tcxOsc/          # Official
     └── tcxSomeAddon/    # Third-party
 ```
@@ -238,7 +182,7 @@ FetchContent_Declare(box2d3
 Both upstream versions export a `box2d` target. Each addon disables upstream
 samples and tests, fetches its dependency, then links its own library to
 `box2d` and `TrussC`. v3 requires C17. See the addon CMakeLists.txt files for
-the complete configuration. There is no API for loading both versions together.
+the complete configuration and [Bundled Addon Details](#bundled-addon-details) for version compatibility.
 
 ### Shipping a runtime file with the app (`tc_addon_bundle_file`)
 
@@ -326,16 +270,25 @@ private:
 
 ### Events, Threads and Teardown
 
-**Asynchronous work owns everything it touches until it ends; the public class is the handle, and the worker never knows the handle's address.**
+If your addon owns a thread or fires events from one, a callback can touch an object the app already destroyed. Keep worker state in a `shared_ptr<State>` captured by the worker, and stop and wait in the destructor. See [Audio listener lifetime example](#audio-listener-lifetime-example) for the lifetime pattern.
 
 - Put asynchronously used buffers, mutexes, queues, rings, OS handles and devices in one heap `State`, held by the public handle's `shared_ptr<State>`. Workers capture only that state, never `this`; use a `weak_ptr` for a delivery target.
-- `stop()` and destruction request stop and wait for completion from another thread. On the worker's own thread they return without waiting, and the worker retains the state until it finishes (`internal::KeptThreads`, in `tc/utils/tcKeptThreads.h`, keeps self-thread handles for a later join and detaches them on self-destruction). Restart creates a new `State`; the old worker finishes with the old state.
-- Delivery uses liveness tokens: `Deliver::Main` carries one automatically; `runOnMainThread(fn, weakToken)` accepts the same `weak_ptr<atomic<bool>>` and drops delivery if it is expired or false. These tokens do not wait for callbacks already running. Workers enqueue and return; they must never wait for the main thread.
+- `stop()` and destruction request stop and wait for completion from another thread. On the worker's own thread they return without waiting, and the worker retains the state until it finishes. Restart creates a new `State`; the old worker finishes with the old state.
+- Guard queued callbacks against a destroyed receiver: `Deliver::Main` drops queued calls when the listener has died; `runOnMainThread(fn, weakToken)` accepts a `weak_ptr<atomic<bool>>` and drops delivery if it is expired or false. These tokens do not wait for callbacks already running. Workers enqueue and return; they must never wait for the main thread.
 - C callbacks receive the `State` as `user_data`; keep it alive until the API's unregister/stop has returned. On Web without pthreads, nothing waits: callbacks resolving after stop inspect the state's stopped flag and drop their work.
 - Add no teardown timeout. Where an existing bounded wait expires, log and return while the worker keeps the state; never free it underneath a callback.
-- Process-wide owners (audio engine, stream worker, MCP state, console channel, global recorder and main-thread queue) must remain usable during exit: allocate them once and retain them through a static pointer without deleting them. A hot reload guest still stops its workers before unloading.
 
-`tc::Thread` retains its ofThread-compatible subclass contract: call `waitForThread()` in the subclass destructor. It joins from another thread; on itself it requests stop by default and returns, and the base destructor detaches. A self-destroyed worker must then access no members.
+### Process and Thread lifetime
+
+For addon workers, retain shared state until work ends (see [Events, Threads and Teardown](#events-threads-and-teardown)).
+
+Process-wide owners (audio engine, stream worker, MCP state, console channel, global recorder and main-thread queue) must remain usable during exit: allocate them once and retain them through a static pointer without deleting them. A hot reload guest still stops its workers before unloading.
+
+`Thread` retains its ofThread-compatible subclass contract: call `waitForThread()` in the subclass destructor. It joins from another thread; on itself it requests stop by default and returns, and the base destructor detaches. A self-destroyed worker must then access no members.
+
+### Event delivery and teardown barriers
+
+Disconnecting a listener does not wait for callbacks on another thread. Keep worker state alive as described in [Events, Threads and Teardown](#events-threads-and-teardown).
 
 Addons often fire an `Event<T>` from a thread they own (a receive thread, a device callback), or listen to one that fires off the main thread (`AudioEngine::audioOut`). `Event` guarantees the first point below; the component that owns the thread takes care of the rest:
 
@@ -343,57 +296,92 @@ Addons often fire an `Event<T>` from a thread they own (a receive thread, a devi
 2. **Across threads, `Event` does not wait.** `disconnect()` (or destroying the `EventListener`) returns while the callback may still be running on the other thread. Two safe patterns:
    - The receiver listens with `Deliver::Main`: the callback runs on the main thread, and a queued call is dropped if the listener has died.
    - For latency-critical sources such as audio, **the component that owns the thread provides a "stop and wait for in-flight callbacks" barrier and calls it during teardown**: `AudioEngine::waitForAudioCallbacks()` for `audioOut` / `audioIn`, the async timer scheduler for `callAfterAsync` / `callEveryAsync` (`cancelAllAsyncTimers()`, also run from `~Node`), and `TcpClient::disconnect()`, which joins the receive thread. If your addon owns a thread that fires events, give it such a stop-and-wait, and let it return at once when it is called from that thread itself.
-3. **Order:** the barrier runs before the state the callback touches is destroyed. Call it from the most-derived class's destructor (or from an explicit `close()` / `stop()`), not from a base-class destructor: by the time a base-class destructor runs, the derived members are already gone.
-4. **A listener must return.** The framework's own teardown (an App's `audioOut()` / `audioIn()` on exit, hot reload or window close) waits for a listener in flight without a time limit: one that never returns hangs the app, with an error in the log after one second, rather than letting the App be destroyed under it. The public `AudioEngine::waitForAudioCallbacks()` gives up after one second and returns `false` instead. Either way, a listener on the audio thread (or any thread you stop this way) must not wait on the main thread or on a lock the tearing-down thread may hold.
 
-An addon listener retains its state through any callback still in flight:
+### Barrier order and callback completion
+
+For cross-thread event teardown (see [Event delivery and teardown barriers](#event-delivery-and-teardown-barriers)):
+
+1. **Order:** the barrier runs before the state the callback touches is destroyed. Call it from the most-derived class's destructor (or from an explicit `close()` / `stop()`), not from a base-class destructor: by the time a base-class destructor runs, the derived members are already gone.
+2. **A listener must return.** The framework's own teardown (an App's `audioOut()` / `audioIn()` on exit, hot reload or window close) waits for a listener in flight without a time limit: one that never returns hangs the app, with an error in the log after one second, rather than letting the App be destroyed under it. The public `AudioEngine::waitForAudioCallbacks()` gives up after one second and returns `false` instead. Either way, a listener on the audio thread (or any thread you stop this way) must not wait on the main thread or on a lock the tearing-down thread may hold.
+
+### Audio listener lifetime example
+
+An addon listener retains its state through any callback still in flight. The barrier must run before callback state is destroyed; see [Event delivery and teardown barriers](#event-delivery-and-teardown-barriers). This standalone example uses TrussC's usual `using namespace tc;` setup:
 
 ```cpp
+// tcApp.h
+#include "TrussC.h"
+
+using namespace tc;
+
 class Scope {
     struct State {
         std::vector<float> ring;
-        void push(const tc::AudioOutBuffer& b);
+        void push(const AudioOutBuffer& b) {
+            // Consume b here; publish analysis through a synchronized buffer.
+        }
     };
 public:
     Scope() {
         // Audio thread (Inline): no Nodes/GPU; share via atomics/lock/ring; visualize in update() via getAnalysisBuffer().
-        listener_ = tc::AudioEngine::getInstance().audioOut.listen(
-            [state = state_](tc::AudioOutBuffer& b) { state->push(b); },
-            tc::audio::priority::Monitor);
+        listener_ = AudioEngine::getInstance().audioOut.listen(
+            [state = state_](AudioOutBuffer& b) { state->push(b); },
+            audio::priority::Monitor);
     }
     ~Scope() {
         listener_.disconnect();
-        if (!tc::AudioEngine::getInstance().waitForAudioCallbacks()) {
-            tc::logError("Scope") << "Audio callback still running; it retains its state";
+        if (!AudioEngine::getInstance().waitForAudioCallbacks()) {
+            logError("Scope") << "Audio callback still running; it retains its state";
         }
     }
 private:
     std::shared_ptr<State> state_ = std::make_shared<State>();
-    tc::EventListener listener_;
+    EventListener listener_;
+};
+
+class tcApp : public App {
+    Scope scope;
 };
 ```
 
 ### Warning Once
 
-To log a warning only the first time (an unsupported format, a missing device), gate it with a `tc::OnceGate` instead of a `static bool warned` flag. `isFirstTime()` is true the first time; give the constructor an interval in seconds to make it true again once that much time has passed since the last true. It is thread-safe and lock-free, so audio and worker threads can use it too:
+To log a warning only the first time (an unsupported format, a missing device), gate it with a `OnceGate` instead of a `static bool warned` flag. `isFirstTime()` is true the first time; give the constructor an interval in seconds to make it true again once that much time has passed since the last true. It is thread-safe and lock-free, so audio and worker threads can use it too:
 
 ```cpp
-static tc::OnceGate unsupportedWarned;
-if (unsupportedWarned.isFirstTime()) {
-    tc::logWarning("tcxMyAddon") << "format not supported; skipping";
-}
+// tcApp.h
+#include "TrussC.h"
 
-static tc::OnceGate queueFull{5.0};               // at most once per 5 s
-if (queueFull.isFirstTime()) {
-    tc::logWarning("tcxMyAddon") << "queue full, dropping frames";
+using namespace tc;
+
+class tcApp : public App {
+public:
+    void update() override;
+};
+```
+
+```cpp
+// tcApp.cpp
+#include "tcApp.h"
+
+void tcApp::update() {
+    static OnceGate unsupportedWarned;
+    if (unsupportedWarned.isFirstTime()) {
+        logWarning("tcxMyAddon") << "format not supported; skipping";
+    }
+
+    static OnceGate queueFull{5.0};               // at most once per 5 s
+    if (queueFull.isFirstTime()) {
+        logWarning("tcxMyAddon") << "queue full, dropping frames";
+    }
 }
 ```
 
-For a warning that should fire once per object (once per connection, say), make the gate a member of that object: `tc::OnceGate timeoutWarned_;`.
+For a warning that should fire once per object (once per connection, say), make the gate a member of that object: `OnceGate timeoutWarned_;`.
 
 ### Holding on to Nodes
 
-An addon that keeps a `Node` beyond a single call (a target to follow, a selection, a root to draw) stores it as `std::weak_ptr<tc::Node>`, or as `Node::Ptr` when the addon means to own it, never as a raw `Node*`. The app can remove and free the node at any time, and a raw pointer then dangles. Call `lock()` for each use and keep the returned `shared_ptr` while you work with the node. `tcxNodeInspector` keeps its attached root, drag target and selection this way.
+An addon that keeps a `Node` beyond a single call (a target to follow, a selection, a root to draw) stores it as `std::weak_ptr<Node>`, or as `Node::Ptr` when the addon means to own it, never as a raw `Node*`. The app can remove and free the node at any time, and a raw pointer then dangles. Call `lock()` for each use and keep the returned `shared_ptr` while you work with the node. `tcxNodeInspector` keeps its attached root, drag target and selection this way.
 
 ---
 
@@ -418,7 +406,7 @@ namespace tcx::addonname {
 | Addon | Namespace |
 |-------|-----------|
 | tcxBox2d (v2, frozen) | `tcx::box2d` |
-| tcxBox2d3 (v3.2, experimental; exclusive with v2) | `tcx::box2d` |
+| tcxBox2d3 (v3.2, experimental) | `tcx::box2d` |
 | tcxGui | `tcx::gui` |
 | tcxOsc | `tcx::osc` |
 
@@ -451,36 +439,9 @@ namespace tcx::box2d {
 
 ---
 
-### Bundled addon API names for v1.0
+### Bundled addon API names
 
-Public types use the addon namespace: `tcx::osc::Sender`, `tcx::obj::Loader`,
-`tcx::hap::Player`, `tcx::websocket::Client`, and `tcx::depthcamera::Frame`.
-`tcx::midi::MidiIn`, `tcx::midi::MidiOut`, `tcx::quadwarp::QuadWarp`,
-`tcx::lut::Lut3D`, and `tcx::lut::LutShader` keep their names. `tcx::lut::LutShader`
-avoids a collision with the core `Shader` name.
-
-Use `<tcxLut.h>`, `<tcxTls.h>`, and `<tcxWebSocket.h>` for those addons.
-InputReplay's individual headers are scoped, for example
-`<tcxInputReplay/Button.h>`; `<tcxInputReplay.h>` includes the toolbar.
-Public addon headers spell framework references `trussc::`; application code
-can continue to use `tc::` and `using namespace tc;`.
-
-Old type names, flat aliases, and replaced entry points are deprecated until
-v1.0.0. Use the addon namespace explicitly:
-
-```cpp
-void tcApp::setup() {
-    tcx::osc::Message message("/color"); message.addRgba({255, 128, 0, 255});
-}
-```
-
-`osc::Rgba` channels are OSC wire bytes, from 0 to 255, as in this example.
-Use `tcx::imgui::setup/shutdown/begin/end/wantsMouse/wantsKeyboard` for ImGui,
-and `osc::Receiver::onMessage/onBundle/onError` for OSC events.
-Create fresh Lua states with `tcx::lua::Bindings::createState()` and merge OBJ
-groups with `tcx::obj::Loader::toMesh()`. A depth `Recorder` finalizes itself
-on destruction.
-
+Use each addon's namespace and current headers; renamed types and deprecated aliases are listed in [MIGRATION_0_9.md](MIGRATION_0_9.md#bundled-addon-api-names-for-v10).
 
 ## Dependencies
 
@@ -556,7 +517,7 @@ All fields are optional — an empty `{}` is valid and signals "this is a TrussC
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `schemaVersion` | integer | Manifest schema version. Write `1`; omitted versions are treated as `1`. Newer versions produce a warning and known fields are still read. There is no C++ API for manifest schema selection. |
+| `schemaVersion` | integer | Manifest schema version. Write `1`; omitted versions are treated as `1`. Newer versions produce a warning and known fields are still read. |
 | `name` | string | Addon name. Should match the repository name. If omitted, the registry uses the repo name. |
 | `description` | string | One-line summary. Used in registry listings and `trusscli addon list`. |
 | `version` | string | Self-reported version (e.g., `"0.1.0"`). If empty, the crawler falls back to the latest git tag. |
@@ -640,23 +601,6 @@ A repository is included in the registry when **all** of the following are true:
 
 GitHub topics are **not** inherited by forks, so forks only appear in the registry if the forker explicitly adds the topic. This means the upstream original is referenced by default, and intentional forks can coexist.
 
-### Crawler
-
-A GitHub Actions workflow on `trussc-addons` runs on a daily cron (and on demand) to:
-
-1. Search GitHub for `topic:trussc-addon`.
-2. Filter results by the conditions above.
-3. Fetch each repo's `addon.json` (and the latest git tag as a `version` fallback).
-4. Emit `registry.json` and publish it to `gh-pages`.
-
-The published `registry.json` is consumed by:
-
-- `trusscli` (`addon list`, `addon search`, `addon clone`)
-- The TrussC website
-- Third-party tools
-
-> **Note on rate limits:** Direct topic searches by every user would hit GitHub API rate limits. Using a precomputed `registry.json` over GitHub Pages gives everyone a free, fast endpoint.
-
 ### Registry Entry Schema
 
 Each addon entry in `registry.json` looks like:
@@ -690,10 +634,6 @@ Two different repos can produce addons with the same `name` (for example, a bund
 
 `trusscli addon clone <name>` should accept both forms; a bare `<name>` that maps to multiple entries should prompt the user to disambiguate with `<owner>/<name>`.
 
-### Discovery Safety
-
-The crawler refuses to commit an empty or catastrophically reduced (>50%) `addons_list.json` to guard against transient GitHub Search indexing lag wiping the registry. When this safety floor triggers, the existing list is preserved until the next successful run.
-
 ### Addon Author Checklist
 
 To make your addon discoverable:
@@ -707,18 +647,23 @@ To make your addon discoverable:
 
 ## Bundled Addon Details
 
+Choose one Box2D version per project: v2 and v3 share `tcx::box2d` and `<tcxBox2d.h>`, so they cannot be linked together. There is no API for combining them. New projects use `tcxBox2d3`; existing v2 projects keep `tcxBox2d`.
+
 ### tcxBox2d — frozen Box2D v2
 
 `tcxBox2d` provides frozen Box2D v2.4 physics for existing projects; use
 `tcxBox2d3` for new projects. Its World steps automatically, with body nodes
-or RigidBody2D and ColliderRenderer2D Mods. Select only `tcxBox2d` in
-`addons.make` for v2; there is no API for mixing v2 and v3 in one project.
+or RigidBody2D and ColliderRenderer2D Mods. Select `tcxBox2d` in `addons.make` for v2. Box2D v2 and v3 cannot be used together (see [Bundled Addon Details](#bundled-addon-details)).
 
 Set up a v2 World inside `tcApp`:
 
 ```cpp
+// tcApp.h
 box2d::World world;
-void setup() override { world.setup(Vec2(0, 300)); }
+// tcApp.cpp
+void tcApp::setup() {
+    world.setup(Vec2(0, 300));
+}
 ```
 
 Include `<tcxBox2d.h>` and use namespaces `tc` and `tcx`.
@@ -728,14 +673,20 @@ See the [v2 README](../../addons/tcxBox2d/README.md) for bodies and events.
 
 `tcxBox2d3` provides experimental Box2D v3.2 physics for new projects, using
 namespace `tcx::box2d` and header `<tcxBox2d.h>`. Select only `tcxBox2d3` in
-`addons.make`; there is no API for combining it with `tcxBox2d`.
+`addons.make` (see the compatibility note in [Bundled Addon Details](#bundled-addon-details)).
 
 Step the v3 World explicitly inside `tcApp` (namespaces `tc` and `tcx`):
 
 ```cpp
+// tcApp.h
 box2d::World world;
-void setup() override { world.setup(); }
-void update() override { world.update(); }
+// tcApp.cpp
+void tcApp::setup() {
+    world.setup();
+}
+void tcApp::update() {
+    world.update();
+}
 ```
 
 RigidBody2D Mods own bodies and expose post-step contact, sensor and hit
@@ -770,14 +721,25 @@ Fbo and check the return value of `fbo.readPixels(pixels)`; see
 [tcxHap README › Read Hap frames as pixels](../../addons/tcxHap/README.md#read-hap-frames-as-pixels).
 
 ```cpp
-// tcApp.h: tcx::hap::Player player; Fbo fbo; Pixels pixels;
-void tcApp::draw() { fbo.begin(); player.draw(0, 0); fbo.end(); if (fbo.readPixels(pixels)) logNotice() << pixels.getWidth(); }
+// tcApp.h
+// Allocate fbo to the movie dimensions after loading in setup().
+tcx::hap::Player player;
+Fbo fbo;
+Pixels pixels;
+// tcApp.cpp
+void tcApp::draw() {
+    fbo.begin();
+    player.draw(0, 0);
+    fbo.end();
+    if (fbo.readPixels(pixels)) {
+        logNotice() << pixels.getWidth();
+    }
+}
 ```
 
 Playback requires GPU support for the movie's BC-compressed texture format.
 On iOS, TrussC's Metal backend enables BC texture formats when the GPU reports
-BC support (Hap1 and Hap Q playback checked on an iPhone 16 in the #645
-experiment). Where BC is not supported, for example on the Simulator, loading
+BC support. Where BC is not supported, for example on the Simulator, loading
 fails cleanly with `Compressed texture format not supported on this GPU`,
 without a crash. See
 [tcxHap GPU requirements](../../addons/tcxHap/README.md#gpu-requirements).
@@ -785,7 +747,9 @@ There is no API that enables BC formats on unsupported hardware; check load succ
 
 ```cpp
 // tcApp.h: tcx::hap::Player player;
-void tcApp::setup() { if (!player.load("movie.mov")) logError() << "Movie load failed"; }
+void tcApp::setup() {
+    if (!player.load("movie.mov")) logError() << "Movie load failed";
+}
 ```
 
 `tcx::hap::Player::load()` resolves relative paths against the data folder via
@@ -794,7 +758,9 @@ there is no working-directory fallback.
 
 ```cpp
 // tcApp.h: tcx::hap::Player player;
-void tcApp::setup() { player.load("movies/clip.mov"); }
+void tcApp::setup() {
+    player.load("movies/clip.mov");
+}
 ```
 
 **Features:**
@@ -843,14 +809,12 @@ there is no working-directory fallback.
 
 ```cpp
 // tcApp.h: tcx::lut::Lut3D lut;
-void tcApp::setup() { lut.load("luts/grade.cube"); }
+void tcApp::setup() {
+    lut.load("luts/grade.cube");
+}
 ```
 
-OOM recovery in `tcx::lut::Lut3D::load()` is supported in Release builds, or with
-iterator debugging off (`_ITERATOR_DEBUG_LEVEL=0` on MSVC). In MSVC Debug,
-empty strings and `fs::path` storage can allocate iterator proxies before
-the load's recovery guard. There is no runtime API to change iterator-debug
-allocation; use Release or configure `_ITERATOR_DEBUG_LEVEL=0` when compiling.
+For allocation failure behavior, see the [tcxLut README](../../addons/tcxLut/README.md).
 
 **Features:**
 - Load .cube LUT files
@@ -917,11 +881,9 @@ WebSocket client and server.
 - Events fire on the client's network threads; use `Deliver::Main` for
   listeners that touch the scene or GPU (see `tcWebSocketClient.h`)
 
-## MCP tools in addons (v0.8)
+## MCP tools in addons
 
-Registration declares tools; the app or a dev build grants access. Official
-addons declare a level on every tool; third-party authors choose their own
-levels and are responsible for what they expose. For example:
+Give addon tools `ReadOnly` for inspection or `Control` for mutations, then let the app select its permission level. Registration alone never starts a listener. Official addons declare a level on every tool; third-party authors choose levels for their tools. For example, register during addon setup:
 
 ```cpp
 mcp::tool("tcx_example_reset", "Reset the simulation")
@@ -933,10 +895,10 @@ Use `ReadOnly` for inspection and `Control` for mutations. Omitted `.level()`
 means `Public`; use that only for data/actions intended for ordinary access,
 or exclude development-only tools with a preprocessor guard. Only `tc_` is
 reserved for core (registration is rejected); `tcx_` is free for everyone.
-Register during addon setup regardless of the grant, and let the app call
+Register during addon setup regardless of the permission level, and let the app call
 `mcp::setToolLevel(mcp::ToolLevel::ReadOnly)` (or `Control`) in `setup()`.
 Registration alone never starts a listener. `Control` includes `ReadOnly`;
-list/call checks use the current grant regardless of registration order.
+list/call checks use the current permission level regardless of registration order.
 
 For development use `trusscli run --mcp` (`TRUSSC_MCP_DEV=ON`, Control).
 A build without `--mcp` clears the switch. In an ordinary build,
@@ -944,17 +906,19 @@ A build without `--mcp` clears the switch. In an ordinary build,
 which reports `toolLevel`; it does not expose addon tools. `TRUSSC_MCP=0`
 closes even dev builds. HOST/TOKEN environment settings are dev-only;
 ordinary apps choose an address with `startHttpServer(port, host, token)`
-before granting a level. The first opener decides the address.
+before granting a level. The first server start decides the address.
 
-Without a code grant or a dev build, core and official addons expose nothing
+Without a permission setting in code or a dev build, core and official addons expose nothing
 beyond the loopback health exception. Third-party addons may register Public
 tools; check the Verbose MCP tool list or `tools/list` after opting in to a
-listener. The Notice exposure line reports the level and tool count. To log the
+listener. The Notice log line reports the level and tool count. To log the
 full name list, enable Verbose logging in `tcApp::setup()`:
 
 ```cpp
-void setup() override { setLogLevel(LogLevel::Verbose); }
+void tcApp::setup() {
+    setLogLevel(LogLevel::Verbose);
+}
 ```
 
-See [AI_AUTOMATION.md](AI_AUTOMATION.md) for grants, custom Public
+See [AI_AUTOMATION.md](AI_AUTOMATION.md) for permission levels, custom Public
 listeners, compatibility aliases, and the supervisor model.

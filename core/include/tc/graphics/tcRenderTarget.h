@@ -751,6 +751,7 @@ RenderTargetResources* leaseTargetResources(sg_pixel_format format, int samples,
 
 // Internal scopes own fixed targets or borrow a stable owner target. All stack
 // operations live in the host, including destruction during early returns.
+class RenderPassScope;
 class TargetPassScope {
 public:
     explicit TargetPassScope(RenderTarget& target);
@@ -761,6 +762,8 @@ public:
     TargetPassScope& operator=(const TargetPassScope&) = delete;
     bool active() const { return token_ != 0 && target_->activation == token_; }
 private:
+    friend class RenderPassScope;
+    TargetPassScope(RenderTarget& target, uint64_t token);
     RenderTarget owned_;
     RenderTarget* target_;
     uint64_t token_ = 0;

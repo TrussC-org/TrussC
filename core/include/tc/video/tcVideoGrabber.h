@@ -572,6 +572,7 @@ private:
     }
 
     void moveFrom(VideoGrabber&& other) {
+        other.invalidateLifetimeObservers_();
         deviceId_ = other.deviceId_;
         deviceUniqueId_ = std::move(other.deviceUniqueId_);
         useDeviceUniqueId_ = other.useDeviceUniqueId_;

@@ -158,7 +158,7 @@ public:
             // nothing in this subtree can be hit.
             Mat4 localInverse;
             if (!getLocalMatrix().tryInvert(localInverse)) return HitResult{};
-            Mat4 globalInverse = localInverse * parentInverseMatrix;
+            Mat4 globalInverse = pick.compositedSubtree ? getGlobalMatrixInverse() : localInverse * parentInverseMatrix;
             Ray localRay = ray.transformed(globalInverse);
 
             const Ray::Hit h = localRay.intersectZPlane();
@@ -181,6 +181,29 @@ public:
         // Derived classes call drawRect(0, 0, width, height) etc.
     }
 
+private:
+    friend class LayerNode;
+    friend class ViewportNode;
+
+    // A composed subtree is bounded by its visible canvas. Its descendants'
+    // draw-time camera stamps describe the intermediate pass, not the image.
+    HitResult findCompositedHit(internal::PickRaySource& pick,
+                               const CameraContext* inheritedCtx, Ray ray,
+                               const Mat4& parentInverse) {
+        if (!isActive() || !isVisible()) return {};
+        auto [ctx, enclosingRay] = resolvePickRay(pick, inheritedCtx, ray);
+        Mat4 inverse;
+        if (!getChildGlobalMatrix().tryInvert(inverse)) return {};
+        const auto hit = enclosingRay.transformed(inverse).intersectZPlane();
+        if (!hit.hit || hit.point.x < 0 || hit.point.y < 0 ||
+            hit.point.x >= getWidth() || hit.point.y >= getHeight()) return {};
+        const bool previous = pick.compositedSubtree;
+        pick.compositedSubtree = true;
+        auto result = Node::findHitNodeRecursive(pick, ctx, enclosingRay, parentInverse);
+        pick.compositedSubtree = previous;
+        return result;
+    }
+
 protected:
     // -------------------------------------------------------------------------
     // Clipping via beginDraw/endDraw hooks
@@ -188,13 +211,14 @@ protected:
 
     void beginDraw() override {
         if (clipping_) {
-            // Convert local coordinates (0,0) and (width_, height_) to global
-            Vec3 g1 = localToGlobal(Vec3(0, 0, 0));
-            Vec3 g2 = localToGlobal(Vec3(width_, height_, 0));
+            // Use the active pass model matrix: layer coordinates stay in the
+            // Fbo and pushScissor applies the viewport origin exactly once.
+            Vec3 g1 = getMatrix() * Vec3(0, 0, 0);
+            Vec3 g2 = getMatrix() * Vec3(width_, height_, 0);
             float gx1 = g1.x, gy1 = g1.y, gx2 = g2.x, gy2 = g2.y;
 
             // Scissor rectangles are in the target's logical coordinates, the
-            // same units as the global positions above.
+            // same units as the model positions above.
             float sx = std::min(gx1, gx2);
             float sy = std::min(gy1, gy2);
             float sw = std::abs(gx2 - gx1);

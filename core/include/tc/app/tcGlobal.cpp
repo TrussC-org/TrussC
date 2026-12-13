@@ -1269,6 +1269,7 @@ void RenderTarget::restartClear(float r, float g, float b, float a) {
     }
 }
 
+TargetPassScope::TargetPassScope(RenderTarget& target, uint64_t token) : target_(&target), token_(token) {}
 TargetPassScope::TargetPassScope(RenderTarget& target) : target_(&target), token_(pushTarget(target)) {}
 TargetPassScope::TargetPassScope(const sg_pass& pass, int width, int height,
                                 sg_pixel_format format, int samples, bool depth) : target_(&owned_) {
@@ -4348,11 +4349,11 @@ SaveResult ScreenRecorder::State::startSource(Source src, const Fbo* fbo, int w,
 void ScreenRecorder::State::onAfterFrame() {
     Delivery delivery(*this);
     if (source_ == Source::None || !writer_.isOpen()) return;
-    // Recorded Fbo was destroyed: finalize instead of reading a dangling
+    // Recorded Fbo was destroyed or moved: finalize instead of reading a dangling
     // pointer. The file stays valid up to the last captured frame.
     if (source_ == Source::Fbo && fboAlive_.expired()) {
         logWarning("ScreenRecorder")
-            << "recorded Fbo was destroyed; stopping and finalizing";
+            << "recorded Fbo was destroyed or moved; stopping and finalizing";
         stop();
         return;
     }

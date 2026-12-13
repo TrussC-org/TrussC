@@ -1,5 +1,7 @@
 # TrussC Build System
 
+## 1. Creating and Updating Projects
+
 TrussC uses a modern CMake-based build system designed to be driven by **TrussC Hub** (GUI) and `trusscli` (CLI), which create and update projects.
 
 > ⚠️ **IMPORTANT**
@@ -12,19 +14,6 @@ TrussC uses a modern CMake-based build system designed to be driven by **TrussC 
 > - For project-specific CMake config: Create `local.cmake` in your project root (see [Section 6](#6-project-local-cmake-config-localcmake)).
 
 ---
-
-Linux JPEG decoding requires the system **libjpeg-turbo** through `pkg-config libjpeg`.
-The installer includes `libjpeg-dev` (Ubuntu: `libjpeg-turbo8-dev`;
-Debian/Pi OS: `libjpeg62-turbo-dev`). To install it manually:
-
-```bash
-sudo apt install libjpeg-dev
-```
-
-Configure fails if the package is missing or lacks `JCS_EXT_RGBA`; there is no
-stb fallback for JPEG on Linux. Other image formats and other platforms keep stb_image.
-
-## 1. Creating and Updating Projects
 
 Projects are created and updated by **TrussC Hub** (GUI) and `trusscli` (CLI). They handle:
 - Creating new projects
@@ -71,6 +60,10 @@ trusscli update -p path/to/myProject --tc-root path/to/TrussC
 trusscli new path/to/myNewApp
 ```
 
+### CLI configure results
+
+For project creation and updates with `trusscli` (see [CLI Mode](#cli-mode-automation)), configuration results are summarized as follows.
+
 On Linux, project creation prints a short result and the next command:
 
 ```text
@@ -95,27 +88,11 @@ rest of the file stays), removes `build-windows` and configures again. When
 no usable Visual Studio is found it changes nothing and says so.
 `trusscli doctor` reports the same check.
 
-`update`, `addon add` and `addon remove` keep the project's IDE, its Web /
-Android / iOS targets and its web backend: they read them back from the
-project's `CMakePresets.json` (the IDE is stored there as
-`"vendor": {"trussc": {"ide": "..."}}`), then apply the flags you pass. So
-`trusscli update --web` once is enough, and `--no-web` / `--no-android` /
-`--no-ios` drop a target again. A kept target is configured again on every
-regeneration. Its toolchain path saved in `CMakePresets.json` is reused when
-the current shell has no emsdk / Android NDK set up and the file still
-exists; if its configure fails anyway, that is a warning naming
-`trusscli update --no-web` (or `--no-android` / `--no-ios`), and the rest of
-the regeneration (e.g. the addon change) stands. A target you pass as a flag
-must configure, or the command fails.
-Scripts that want an exact target set pass every flag, as
-`examples/build_all.py` does. `CMakePresets.json` is gitignored, so after a
-fresh clone the defaults apply (`vscode`, native only) until you pass the
-flags again. A saved setting that cannot be used — a file that does not
-parse, an unknown IDE id, or an IDE this OS cannot generate (`xcode` off
-macOS, `vs` off Windows, e.g. in a folder shared between machines) — is
-reported with a warning and replaced by the default. `TC_WEB_BACKEND` is read
-the way CMake builds it: `"WGPU"` (or unset) is WebGPU, any other value is
-GLES3 (WebGL), with a warning unless it is `"GLES3"`.
+### Remembered cross-platform targets
+
+`update`, `addon add` and `addon remove` remember the IDE and Web/Android/iOS targets and the Web backend, so `--web` once is enough and `--no-web` drops it again. These settings live in the gitignored `CMakePresets.json`; pass the flags again after a fresh clone. See the [trusscli reference](FOR_AI_ASSISTANT.md#trusscli-command-reference) for command options.
+
+A kept target is reconfigured on every regeneration. Its saved toolchain path in `CMakePresets.json` is reused when the shell has no SDK and the file still exists. If a kept target fails to configure, regeneration continues with a warning naming `trusscli update --no-web`, `--no-android` or `--no-ios`; a target passed as a flag must configure or the command fails.
 
 ### Build with a project's pinned TrussC version
 
@@ -129,43 +106,9 @@ trusscli use v0.8.1
 trusscli build --release
 ```
 
-For example, an addon pinned with `@ref` needs a core that can load external
-addon paths. An older core stops with `cannot load external addon paths
-(TRUSSC_ADDON_PATHS is unavailable); select a newer TrussC version`.
-Select a core with that support, such as `main`:
+Tags take priority over branches, and branches over short commit IDs; IDs shorter than 7 characters are treated as ref names.
 
-```bash
-trusscli use main
-```
-
-`use` saves the selection and prepares its sources; `update` refreshes them and
-regenerates project files. Tags, branches, full commit IDs, unique short commit
-IDs (7–39 hexadecimal characters), and forks (`owner/repo@ref`) are supported.
-Tags take priority over branches, and branches over short commit IDs. A short
-commit ID is printed as `Resolved <short> to <full>` and saved as the full
-40-character ID in `.trussc-version` and the cache folder name. Short commit IDs
-in external addon `@ref` selections also save the full ID in `addons.make`.
-For example:
-
-```bash
-trusscli use 006a086b
-```
-
-With Git, an ambiguous commit ID lists candidates and stops. Use a longer ID from that
-list; IDs shorter than 7 characters are treated as ref names:
-
-```bash
-trusscli use <longer-commit-id>
-```
-
-Without Git, short commit IDs are resolved once through the GitHub commits API,
-then the archive is fetched using the full ID. This works for external addons
-without archive commit metadata. If the API rate limit is reached (60 requests
-per hour without authentication), use a full ID or install Git:
-
-```bash
-trusscli use <40-character-commit-id>
-```
+`use` saves the selection and prepares its sources; `update` refreshes them and regenerates project files. Tags, branches, full commit IDs, unique short IDs (7–39 hexadecimal characters), and forks (`owner/repo@ref`) are supported. Short IDs resolve to full IDs before being saved. If a short ID is ambiguous, use a longer ID; without Git, resolution uses the GitHub API, so use a full ID or install Git if rate-limited. Features unavailable in the pinned core stop with a message; select a newer core to use them.
 
 ### Run a Web build locally or on the LAN
 
@@ -292,7 +235,7 @@ The comparison uses the installed checkout selected by `TRUSSC_DIR` or the
 executable location, independently of a project's pinned TrussC version.
 Commits affecting only core, addons, tests, or other tools files, and uncommitted
 edits anywhere, do not trigger the reminder. Without Git or known build metadata,
-the reminder stays silent. There is no tcApp API for this CLI check.
+the reminder stays silent.
 
 `trusscli version` and `trusscli doctor` still show full Git describe strings;
 doctor's Version sync result compares the same binary inputs.
@@ -928,13 +871,7 @@ ShaderStream, sgl, and ImGui vertex/index draws still use their existing transie
 write path: overflow drops those writes, so drawing can use old or uninitialized
 buffer contents. ImGui font and image texture updates sent in a frame that exceeds
 the limit can stay garbled until ImGui rebuilds its atlas, because ImGui treats
-them as uploaded. Raise `setVulkanUploadSize()` before startup as shown here:
-
-```cpp
-WindowSettings settings;
-settings.setVulkanUploadSize(128 * 1024 * 1024);
-runApp<tcApp>(settings);
-```
+them as uploaded. Raise `setVulkanUploadSize()` before startup as shown above.
 
 ### Vulkan per-frame uniform draw budget
 
@@ -993,7 +930,7 @@ The machine-local choice lives in `CMakePresets.json` under
 `vendor.trussc.buildType`, alongside the `use-local` marker, and survives
 `trusscli update` and `trusscli clean`. Web uses MinSizeRel and Android uses
 Release independently of this choice. `pack` selects its own build type and
-leaves the saved choice unchanged. There is no tcApp API for this CLI setting.
+leaves the saved choice unchanged.
 
 | Build Type | Optimization | Debug Symbols | assert() | Use Case |
 |---|---|---|---|---|
@@ -1026,7 +963,7 @@ This is useful for:
 
 ### App precompiled headers
 
-App targets precompile `<TrussC.h>` for C++ sources by default, including addon sources compiled into the target and the hot reload guest. C sources and the generated icon translation unit do not use this PCH. If a `.cpp` that does not include `TrussC.h` collides with TrussC names, or the project bundles its own stb implementation, disable PCH for both app and guest in `local.cmake` (there is no tcApp API for this build setting):
+App targets precompile `<TrussC.h>` for C++ sources by default, including addon sources compiled into the target and the hot reload guest. C sources and the generated icon translation unit do not use this PCH. If a `.cpp` that does not include `TrussC.h` collides with TrussC names, or the project bundles its own stb implementation, disable PCH for both app and guest in `local.cmake`:
 
 ```cmake
 # local.cmake
@@ -1350,7 +1287,7 @@ On the next build, cmake reconfigures back to a single static binary. The `TC_RU
   ```
   A hot-reload guest fails to compile with `hot reload is not supported here:` followed by the reason. The macro expands to nothing in ordinary builds and in the host, even when `main.cpp` includes the same header. Remove `TC_HOT_RELOAD` to build the app normally. `tcxHap` uses this macro on Windows because its snappy dependency is not linked into the guest.
 - **Supported platforms**: macOS (`.dylib`), Linux (`.so`), Windows (`.dll`). Wasm / iOS / Android fall back to static mode automatically.
-- **Windows guest state**: the guest DLL compiles its own copy of every header-inline variable, so framework state that host and app code share lives in the host behind non-inline functions ([Architecture §5.G](../architecture/README.md#g-one-instance-per-process-header-inline-state)): MCP tools, events, timers, audio, recording, the main-thread queue, `setFps()` / `redraw()`, the clip / fov defaults, touch-as-mouse, the data path root, bitmap-font glyphs, the overlay (tcxImGui) queries, the debug counters behind `getNodeCount()` / `getTextureCount()` / `getFboCount()`, the current window context and the secondary windows' double-attach guard (so guest code sees the host's release when a window closes; a closed App is not attached again, so after that you attach a new App) all reach the host from a Windows guest too, and guest code sees the host's `WindowSettings::pixelPerfect` and sokol_gl budget. The GPU caches (FBO contexts and pipelines, IBL bake pipelines, font atlases and samplers) are the host's as well, so a reload reuses them instead of filling the host's sokol pools with a new set each time. What each module still keeps for itself is listed in `.github/scripts/header_state_allowlist.txt` with the reason it is harmless: small derived caches (demangled type names). Warn-once gates (`static OnceGate`) are per module too; after a reload a warning can show once more. Addons' own header-inline state is the guest's by design.
+- **Windows guest state**: the guest DLL has its own copy of header-inline statics. Framework state lives in the host, so a reload keeps GPU caches and events; your own header-inline statics belong to the guest. See [Architecture §5.G](../architecture/README.md#g-one-instance-per-process-header-inline-state).
 - **Comment style**: Use `//` to disable. `/* */` block comments are not detected by the cmake scanner.
 - **Build tool**: `trusscli build` handles hot reload state changes in one step. Raw `cmake --build` may require building twice when toggling `TC_HOT_RELOAD` on/off.
 - **Build errors**: If the code doesn't compile, the previous version keeps running. Fix the error and save again.

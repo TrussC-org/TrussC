@@ -8,5 +8,5 @@
   "msaaResolve.fbo": {"maxPixels": 38, "reason": "4x MSAA samples in GL Fbos now use the y-down pattern and tie rule of Metal/D3D11; edge pixels move by one sample"},
   "pbrNormalMirror.fbo": {"maxPixels": 1, "reason": "y-down rasterization in GL Fbos rounds one interpolated shading value by 1 LSB"},
   "pbrNormalTangent.fbo": {"maxPixels": 1, "reason": "y-down rasterization in GL Fbos rounds one interpolated shading value by 1 LSB"},
-  "pbrNormalUniformSphere.fbo": {"maxPixels": 1, "reason": "y-down rasterization in GL Fbos rounds one interpolated shading value by 1 LSB"}
+  "pbrNormalUniformSphere.fbo": {"maxPixels": 1, "reason": "the PBR shader now multiplies an interpolated white vertex color (#1814); one shading value rounds 1 LSB differently"}
 }

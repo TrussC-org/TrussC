@@ -547,6 +547,18 @@ public:
     /// via getDataPath), as UTF-8.
     fs::path getPath() const { return sourcePath_; }
 
+private:
+    void drawSubsectionForNode(float x, float y, float w, float h,
+                              float sx, float sy, float sw, float sh) const override {
+#if defined(__linux__) && !defined(__ANDROID__)
+        if (nv12Mode_ && nv12ShaderHandle_ && !posterActive_) {
+            drawNV12Platform(x, y, w, h, sx, sy, sw, sh);
+            return;
+        }
+#endif
+        if (texture_.isAllocated()) texture_.drawSubsection(x, y, w, h, sx, sy, sw, sh);
+    }
+
 protected:
     bool isNV12Mode() const { return nv12Mode_; }
     const Texture& getTextureY() const { return textureY_; }
@@ -675,6 +687,7 @@ private:
     // -------------------------------------------------------------------------
 
     void moveFrom(VideoPlayer&& other) {
+        other.invalidateLifetimeObservers_();
         other.async_.cancel();
         movePlaybackErrorFrom(other);
         width_ = other.width_;
@@ -969,6 +982,8 @@ private:
 
 #if defined(__linux__) && !defined(__ANDROID__)
     void drawNV12Platform(float x, float y, float w, float h) const;
+    void drawNV12Platform(float x, float y, float w, float h,
+                          float sx, float sy, float sw, float sh) const;
 #endif
 };
 

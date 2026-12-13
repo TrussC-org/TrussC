@@ -535,6 +535,17 @@ public:
         }
     }
 
+private:
+    void drawSubsectionForNode(float x, float y, float w, float h,
+                              float sx, float sy, float sw, float sh) const override {
+        if (!initialized_ || !texture_.isAllocated()) return;
+        if (hapFormat_ == Format::YCoCgDXT5) {
+            drawWithYCoCgShader(x, y, w, h, sx, sy, sw, sh);
+        } else {
+            texture_.drawSubsection(x, y, w, h, sx, sy, sw, sh);
+        }
+    }
+
 protected:
     // -------------------------------------------------------------------------
     // Implementation methods
@@ -686,6 +697,7 @@ private:
     // -------------------------------------------------------------------------
 
     void moveFrom(Player&& other) {
+        other.invalidateLifetimeObservers_();
         movePlaybackErrorFrom(other);
         // Move base class state
         width_ = other.width_;
@@ -959,17 +971,23 @@ private:
     }
 
     void drawWithYCoCgShader(float x, float y, float w, float h) const {
+        drawWithYCoCgShader(x, y, w, h, 0, 0, getWidth(), getHeight());
+    }
+
+    void drawWithYCoCgShader(float x, float y, float w, float h,
+                             float sx, float sy, float sw, float sh) const {
         // Lazy init shader
         initYCoCgShader();
         if (!ycocgShader_.isLoaded()) {
             // Fallback to standard draw (will show wrong colors)
-            texture_.draw(x, y, w, h);
+            texture_.drawSubsection(x, y, w, h, sx, sy, sw, sh);
             return;
         }
 
         const auto& target = trussc::internal::currentTarget();
         const auto data = detail::makeYCoCgDrawData(x, y, w, h,
-            target.camera.currentProjectionMatrix, target.camera.currentViewMatrix, trussc::getMatrix(), trussc::getColor());
+            target.camera.currentProjectionMatrix, target.camera.currentViewMatrix, trussc::getMatrix(), trussc::getColor(),
+            sx / getWidth(), sy / getHeight(), sw / getWidth(), sh / getHeight());
 
         trussc::pushShader(ycocgShader_);
         ycocgShader_.setTexture(0, texture_.getView(), texture_.getSampler());

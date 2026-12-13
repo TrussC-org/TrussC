@@ -1,5 +1,13 @@
 # Migrating to v0.9.0
 
+## Migration overview
+
+For apps and addons migrating from v0.8, read [Part 1: From v0.8 to v0.9](#from-v08-to-v09). From v0.7.7, apply [Part 2: From v0.7.7 to v0.8](#from-v077-to-v08) first, then Part 1.
+
+After updating, delete your build folders or do a clean build.
+
+Examples use `using namespace tc;` and `using namespace std;`, with objects stored as `tcApp` members. The guide is English only.
+
 ## App packaging: dist → pack
 
 `trusscli dist` is now `trusscli pack`; rename `dist.json` to `pack.json`. Output now goes to `pack/`: `dist/` is no longer written; delete it yourself when you no longer need it.
@@ -9,19 +17,7 @@ mv dist.json pack.json
 trusscli pack --release
 ```
 
-Until v1.0.0, `dist` remains a deprecated alias and `dist.json` is read with a warning when `pack.json` is absent. When both files exist, `pack.json` takes precedence and a warning asks you to delete or merge `dist.json`. `--init` never overwrites either file; with only `dist.json`, rename it first:
-
-```sh
-mv dist.json pack.json
-trusscli pack --release
-```
-
-
-For apps and addons migrating from v0.8, read [Part 1: From v0.8 to v0.9](#from-v08-to-v09). From v0.7.7, apply [Part 2: From v0.7.7 to v0.8](#from-v077-to-v08) first, then Part 1.
-
-After updating, delete your build folders or do a clean build.
-
-Examples use `using namespace tc;` and `using namespace std;`, with objects stored as `tcApp` members. The guide is English only.
+Until v1.0.0, `dist` remains a deprecated alias and `dist.json` is read with a warning when `pack.json` is absent. When both files exist, `pack.json` takes precedence and a warning asks you to delete or merge `dist.json`. `--init` never overwrites either file; rename `dist.json` before using it.
 
 ## From v0.8 to v0.9
 
@@ -29,7 +25,7 @@ For apps and addons written for v0.8, these are the source and behavior changes 
 
 ### VideoPlayer and VideoGrabber getPixels()
 
-`VideoPlayer::getPixels()` and `VideoGrabber::getPixels()` now return `const Pixels&` instead of a raw pointer, giving read-only access to frame dimensions, format and RGBA bytes (#1546, PR #1589).
+`VideoPlayer::getPixels()` and `VideoGrabber::getPixels()` now return `const Pixels&` instead of a raw pointer, giving read-only access to frame dimensions, format and RGBA bytes.
 
 Before (`video` is a `VideoPlayer` member; the same change applies to `VideoGrabber`):
 
@@ -47,39 +43,40 @@ void tcApp::update() {
 }
 ```
 
-The returned storage belongs to the video object. For editable pixels, use `clone()` to copy it into an owned `Pixels` member:
+The returned storage belongs to the video object. Use `video.getPixels().clone()` for an editable owned copy.
+
+During hardware decoding, `getPixels()` and `getTexture()` may be empty; use `draw()` for display. For CPU pixels, draw into an Fbo and check readback success. The following example uses members declared in `tcApp.h` and methods declared there as overrides:
 
 ```cpp
+// tcApp.h
+VideoPlayer video;
+Fbo fbo;
+Pixels pixels;
+
+// tcApp.cpp
+void tcApp::setup() {
+    if (!video.load("movie.mp4")) return;
+    fbo.allocate(video.getWidth(), video.getHeight());
+    video.play();
+}
 void tcApp::update() {
-    pixels = video.getPixels().clone();
+    video.update();
+    if (!video.isFrameNew()) return;
+    {
+        auto target = fbo.scoped();
+        video.draw(0, 0);
+    }
+    if (fbo.readPixels(pixels)) {
+        logNotice() << pixels.getWidth();
+    }
 }
-```
-
-`VideoPlayer::getPixels()` and `getTexture()` may be empty during hardware decoding on any platform; pixel access does not trigger conversion or GPU readback. Use `video.draw()` for display. To obtain CPU pixels, allocate an `Fbo` member to the video's dimensions after loading, in `tcApp::setup()`:
-
-```cpp
-fbo.allocate(video.getWidth(), video.getHeight());
-```
-
-In `tcApp::update()`, after `video.update()` and only when `video.isFrameNew()`, draw into that Fbo in a scope:
-
-```cpp
-{ auto target = fbo.scoped();
-    video.draw(0, 0);
-}
-```
-
-After the scope ends, read into a `Pixels pixels` member and check success before using it:
-
-```cpp
-if (fbo.readPixels(pixels)) logNotice() << pixels.getWidth();
 ```
 
 Fbo readback does not work on the Vulkan beta; see [Vulkan backend (beta)](#vulkan-backend-beta).
 
 ### Window::getFps() and getTargetFps()
 
-`Window::getFps()` now measures that window's update rate, matching global `getFps()`, so code that needs the configured drawing target must use `Window::getTargetFps()` (#1562, PR #1575).
+`Window::getFps()` now measures that window's update rate, matching global `getFps()`, so code that needs the configured drawing target must use `Window::getTargetFps()`.
 
 Before (reading the configured target):
 
@@ -101,7 +98,7 @@ The target retains `VSYNC` (-1), `EVENT_DRIVEN` (0), or a positive rate. Global 
 
 ### MouseButton in events and mouse state
 
-`MouseEventArgs::button`, `MouseDragEventArgs::button` and `getMouseButton()` now use `MouseButton` instead of integers, matching input injection (#1564, PR #1586).
+`MouseEventArgs::button`, `MouseDragEventArgs::button` and `getMouseButton()` now use `MouseButton` instead of integers, matching input injection.
 
 Before:
 
@@ -131,7 +128,7 @@ The deprecated short `(Vec2, int)` callbacks still take integers; prefer the ric
 
 ### DragDropEventArgs::files and filesDropped()
 
-Dropped file lists now use `vector<filesystem::path>`, matching file-open events and preserving native paths (#1565, PR #1579).
+Dropped file lists now use `vector<filesystem::path>`, matching file-open events and preserving native paths.
 
 Before:
 
@@ -167,7 +164,7 @@ void tcApp::filesDropped(const DragDropEventArgs& e) {
 
 ### TouchEventArgs::touches
 
-`TouchEventArgs::touches` is now a `vector<TouchPoint>` containing only the event's active entries, removing the fixed array's inactive slots and separate `numTouches` count (#1570, PR #1577).
+`TouchEventArgs::touches` is now a `vector<TouchPoint>` containing only the event's active entries, removing the fixed array's inactive slots and separate `numTouches` count.
 
 Before:
 
@@ -189,7 +186,7 @@ Use `e.touches.size()` for the count, including when constructing injected event
 
 ### tcx::hap::Player::getPixels()
 
-`tcx::hap::Player::getPixels()` now always returns empty `Pixels`, keeping Hap frames compressed on the GPU instead of silently decoding a full RGBA frame in a getter (#1593, PR #1595).
+`tcx::hap::Player::getPixels()` now always returns empty `Pixels`, keeping Hap frames compressed on the GPU instead of silently decoding a full RGBA frame in a getter.
 
 Before (`hap` is a `tcx::hap::Player` member, with the tcxHap addon enabled):
 
@@ -223,7 +220,7 @@ Fbo readback does not work on the Vulkan beta; see [Vulkan backend (beta)](#vulk
 
 ### EasyCam mouse button setters
 
-`EasyCam` now names its enum setters `setOrbitMouseButton()` and `setPanMouseButton()` to match `MouseButton` and their getters (PR #1603).
+`EasyCam` now names its enum setters `setOrbitMouseButton()` and `setPanMouseButton()` to match `MouseButton` and their getters.
 
 Before (`cam` is an `EasyCam` member):
 
@@ -249,8 +246,8 @@ The integer setters `setOrbitButton(int)` / `setPanButton(int)` and integer gett
 
 Additional breaks found in the merged v0.9 PRs are included in the migration examples:
 
-- PR #1589: video pixels are read-only, including from non-const players and grabbers; use `clone()` into owned `Pixels` to edit ([VideoPlayer and VideoGrabber getPixels()](#videoplayer-and-videograbber-getpixels)).
-- PR #1592: `VideoPlayer::getTexture()` may be empty during hardware decoding on any platform; use `draw()` into an Fbo for pixels ([VideoPlayer and VideoGrabber getPixels()](#videoplayer-and-videograbber-getpixels)).
+- video pixels are read-only, including from non-const players and grabbers; use `clone()` into owned `Pixels` to edit ([VideoPlayer and VideoGrabber getPixels()](#videoplayer-and-videograbber-getpixels)).
+- `VideoPlayer::getTexture()` may be empty during hardware decoding on any platform; use `draw()` into an Fbo for pixels ([VideoPlayer and VideoGrabber getPixels()](#videoplayer-and-videograbber-getpixels)).
 
 ### Vulkan backend (beta)
 
@@ -738,15 +735,24 @@ So a transform outside the Fbo no longer affects drawing inside it. Put each tra
 
 ```cpp
 // Before: relied on the outer transform reaching the drawing inside the Fbo
-pushMatrix(); translate(20, 10);
-fbo.begin(); mesh.draw(); fbo.end();
+pushMatrix();
+translate(20, 10);
+fbo.begin();
+mesh.draw();
+fbo.end();
 popMatrix();
 
 // After: each transform stays on its own target
 fbo.begin();
-pushMatrix(); translate(20, 10); mesh.draw(); popMatrix();
+pushMatrix();
+translate(20, 10);
+mesh.draw();
+popMatrix();
 fbo.end();
-pushMatrix(); translate(100, 40); fbo.draw(0, 0); popMatrix();
+pushMatrix();
+translate(100, 40);
+fbo.draw(0, 0);
+popMatrix();
 ```
 
 - **Balance pushes and pops on the same target.** This covers matrices, scissor, and EasyCam `begin()`/`end()`. Pushes left open inside an Fbo are warned about and discarded at `end()`. A push made on the screen cannot be popped, and does not clip, inside an Fbo.
@@ -802,13 +808,19 @@ v0.7.7 told you to call it outside `draw()`, for example at the end of `update()
 ```cpp
 // Before
 void tcApp::update() {
-    if (captureRequested) { grabScreen(pixels); captureRequested = false; }
+    if (captureRequested) {
+        grabScreen(pixels);
+        captureRequested = false;
+    }
 }
 
 // After: captureListener is an EventListener member
 void tcApp::setup() {
     captureListener = events().afterFrame.listen([this] {
-        if (captureRequested) { grabScreen(pixels); captureRequested = false; }
+        if (captureRequested) {
+            grabScreen(pixels);
+            captureRequested = false;
+        }
     });
 }
 ```
@@ -822,11 +834,15 @@ void tcApp::setup() {
 ```cpp
 // Before
 suspendSwapchainPass();
-fbo.begin(); /* ... */ fbo.end();
+fbo.begin();
+// ...
+fbo.end();
 resumeSwapchainPass();
 
 // After
-fbo.begin(); /* ... */ fbo.end();
+fbo.begin();
+// ...
+fbo.end();
 ```
 
 #### Cubemap textures are uploaded in one call
@@ -1277,6 +1293,15 @@ void tcApp::setup() {
 
 `mcp::registerInspectionTools()`, `mcp::registerControlTools()` and `mcp::registerDebuggerTools()` are deprecated and will be removed in v1.0.0; use `mcp::setToolLevel()` instead. Until then they keep the v0.7.7 rule: they set the tool level but do not open the MCP server, which still needs `TRUSSC_MCP=1` or `mcp::startHttpServer()`. `mcp::setToolLevel()` opens the server by itself.
 
+`registerInspectionTools()` is deprecated in favor of `setToolLevel(ReadOnly)`;
+`registerControlTools()` and `registerDebuggerTools()` are deprecated in favor
+of `setToolLevel(Control)`. `enableDebugger()` remains a deprecated no-op;
+replace it with the appropriate grant. All four aliases are scheduled for
+removal at v1.0.0. Until then the three `register*Tools()` aliases keep the
+v0.7 rule: they set the level but do not open the server (`TRUSSC_MCP=1`,
+`startHttpServer()` or a dev build does), while `setToolLevel()` opens it.
+The environment change is breaking in v0.8.0.
+
 #### MCP window ids
 
 - `tc_list_windows` returns each window's positive `id` instead of `index`, and the `main` field is gone. Pass that `id` as the `window` argument of other tools. Resource list indexes are unchanged.
@@ -1330,3 +1355,34 @@ You do not need these to upgrade.
 - **Hot reload:** `TC_NO_HOT_RELOAD("reason");` declares that code cannot be hot-reloaded, so a hot-reload build stops with that reason. tcxHap declares it on Windows, so a hot-reload build that uses tcxHap on Windows now stops with this message; remove `TC_HOT_RELOAD` to build normally.
 - **trusscli:** `-j` / `--jobs`, `build --dry-run`, and `build` / `run --mcp`.
 - **tcxImGui:** `tcx::imgui::begin()` / `tcx::imgui::Manager::begin()` now return `bool`; submit widgets only when it returns `true`. Existing code still compiles. New `setup(initialVertices)`, `setupOffscreen()` and `scoped()`. ImGui can now draw into an Fbo.
+
+## Bundled addon API names for v1.0
+
+Public types use the addon namespace: `tcx::osc::Sender`, `tcx::obj::Loader`,
+`tcx::hap::Player`, `tcx::websocket::Client`, and `tcx::depthcamera::Frame`.
+`tcx::midi::MidiIn`, `tcx::midi::MidiOut`, `tcx::quadwarp::QuadWarp`,
+`tcx::lut::Lut3D`, and `tcx::lut::LutShader` keep their names. `tcx::lut::LutShader`
+avoids a collision with the core `Shader` name.
+
+Use `<tcxLut.h>`, `<tcxTls.h>`, and `<tcxWebSocket.h>` for those addons.
+InputReplay's individual headers are scoped, for example
+`<tcxInputReplay/Button.h>`; `<tcxInputReplay.h>` includes the toolbar.
+Public addon headers spell framework references `trussc::`; application code
+can continue to use `tc::` and `using namespace tc;`.
+
+Old type names, flat aliases, and replaced entry points are deprecated until
+v1.0.0. Use the addon namespace explicitly:
+
+```cpp
+void tcApp::setup() {
+    tcx::osc::Message message("/color");
+    message.addRgba({255, 128, 0, 255});
+}
+```
+
+`osc::Rgba` channels are OSC wire bytes, from 0 to 255, as in this example.
+Use `tcx::imgui::setup/shutdown/begin/end/wantsMouse/wantsKeyboard` for ImGui,
+and `osc::Receiver::onMessage/onBundle/onError` for OSC events.
+Create fresh Lua states with `tcx::lua::Bindings::createState()` and merge OBJ
+groups with `tcx::obj::Loader::toMesh()`. A depth `Recorder` finalizes itself
+on destruction.
