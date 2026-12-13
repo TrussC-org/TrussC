@@ -846,7 +846,8 @@ class HubApp : public App {
             preferences["uiZoom"] = uiZoom();
             preferences["structureShowFramework"] = structurePaneState.showFramework;
             preferences["structureAllLinks"] = structurePaneState.allLinks;
-            preferences["monitorTab"] = monitorTab;
+            // The monitor tab is kept for the session only: the Hub always starts on CONSOLE.
+            preferences.erase("monitorTab");
             preferences.erase("profilerTab");
             preferences["profilerSplit"] = profilerSplit;
             preferences["recents"] = recents;
@@ -3391,8 +3392,6 @@ public:
                 const float saved = preferences["uiZoom"].get<float>();
                 for (int i = 0; i < 6; ++i) if (std::abs(saved - zoomSteps[i]) < .001f) zoomIndex = i;
             }
-            monitorTab = preferences.value("monitorTab", preferences.value("profilerTab", false) ? 1 : 0);
-            monitorTab = (std::max)(0, (std::min)(2, monitorTab));
             profilerSplit = preferences.value("profilerSplit", false);
             structurePaneState.showFramework = preferences.value("structureShowFramework", false);
             structurePaneState.allLinks = preferences.value("structureAllLinks", false);
