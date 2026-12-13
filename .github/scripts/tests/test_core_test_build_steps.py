@@ -22,6 +22,11 @@ REVIEWED_TARGET_OPTIONS = {
      ('allCoreTests', 'PRIVATE', 'TC_IMAGE_USAGE_EGL')),
     ('imageUsage', 'target_link_libraries',
      ('allCoreTests', 'PRIVATE', 'EGL')),
+    # Optional surfaceless lit Mesh pixel checks; same EGL context-only use.
+    ('meshVertexColorMaterial', 'target_compile_definitions',
+     ('allCoreTests', 'PRIVATE', 'TC_MESH_COLOR_EGL')),
+    ('meshVertexColorMaterial', 'target_link_libraries',
+     ('allCoreTests', 'PRIVATE', 'EGL')),
     # Only places the ELF naming fixture beside its test executable; no interception.
     ('profiling', 'set_target_properties',
      ('profilingElfGuest', 'PROPERTIES', 'LIBRARY_OUTPUT_DIRECTORY',

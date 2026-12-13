@@ -19025,14 +19025,17 @@ description.en = "Appends a vertex color."
 description.ja = "頂点カラーを追加する。"
 description.ko = "정점 색상을 추가한다."
 details.en = '''
+- GPU PBR and `drawWithLighting()` multiply vertex RGBA into the material base RGBA. Missing vertex colors count as white, including when only part of the mesh has colors.
 - Accepts a `Color` or `r, g, b, a` components in the 0–1 range; `a` defaults to `1.0f`, and values are stored without clamping.
 - Appends to the color array independently of the vertex array and returns this mesh as `Mesh&` for chaining.
 '''
 details.ja = '''
+- GPU PBR と `drawWithLighting()` は頂点の RGBA をマテリアルのベース RGBA に乗算します。一部の頂点だけに色がある場合も、色のない頂点は白として扱います。
 - `Color` または 0〜1 の範囲の `r, g, b, a` 成分を受け取ります。`a` の既定値は `1.0f` で、値は範囲に制限せず保存します。
 - 頂点配列とは独立した色配列の末尾に追加し、呼び出しを連結できるように自身を `Mesh&` で返します。
 '''
 details.ko = '''
+- GPU PBR과 `drawWithLighting()`은 정점 RGBA를 재질의 기본 RGBA에 곱합니다. 일부 정점에만 색상이 있어도 색상이 없는 정점은 흰색으로 처리합니다.
 - `Color` 또는 0~1 범위의 `r, g, b, a` 성분을 받습니다. `a`의 기본값은 `1.0f`이며 값을 범위로 제한하지 않고 저장합니다.
 - 정점 배열과 독립된 색상 배열의 끝에 추가하고, 호출을 연결할 수 있도록 자신을 `Mesh&`로 반환합니다.
 '''
@@ -19264,17 +19267,24 @@ description.ko = "다른 메시의 데이터를 추가한다."
 details.en = '''
 - Copies the vertices, normals, colors, texture coordinates, and tangents from `const Mesh& other` to the ends of the corresponding arrays and returns this mesh as `Mesh&`.
 - Adds the original destination vertex count to each copied index; it does not generate indices for unindexed vertices or change the destination primitive mode.
-- Copies attribute arrays as supplied without filling missing values. If `other` has no vertices, none of its data is appended.
+- Before copying supplied colors, pads gaps in the destination color array with white to align them with the appended vertices. Missing colors at draw time count as white for material drawing. Other attribute arrays are copied without padding. If `other` has no vertices, none of its data is appended.
 '''
 details.ja = '''
 - `const Mesh& other` の頂点、法線、色、テクスチャ座標、接線を対応する配列の末尾へコピーし、自身を `Mesh&` で返します。
 - コピーする各インデックスには追加前の追加先の頂点数を加えます。インデックスのない頂点にインデックスを生成したり、追加先のプリミティブモードを変更したりはしません。
-- 属性配列は不足分を補わずにそのままコピーします。`other` に頂点がない場合は、どのデータも追加しません。
+- 色が指定されている場合は、追加する頂点に対応するように、コピー前に追加先の色配列の不足分を白で補います。マテリアルを使う描画では、描画時に不足する色も白として扱います。他の属性配列は不足分を補わずにコピーします。`other` に頂点がない場合は、どのデータも追加しません。
 '''
 details.ko = '''
 - `const Mesh& other`의 정점, 법선, 색상, 텍스처 좌표, 접선을 대응하는 배열의 끝에 복사하고 자신을 `Mesh&`로 반환합니다.
 - 복사하는 각 인덱스에 추가 전 대상 메시의 정점 수를 더합니다. 인덱스가 없는 정점의 인덱스를 생성하거나 대상 메시의 프리미티브 모드를 변경하지 않습니다.
-- 부족한 값을 채우지 않고 속성 배열을 그대로 복사합니다. `other`에 정점이 없으면 어떤 데이터도 추가하지 않습니다.
+- 색상이 지정되어 있으면 추가하는 정점에 대응하도록 복사 전에 대상 색상 배열의 부족한 부분을 흰색으로 채웁니다. 재질을 사용하는 그리기에서는 그리기 시 부족한 색상도 흰색으로 처리합니다. 다른 속성 배열은 부족한 값을 채우지 않고 복사합니다. `other`에 정점이 없으면 어떤 데이터도 추가하지 않습니다.
+'''
+snippet = '''
+void tcApp::setup() {
+    Mesh colored = createBox(100);
+    colored.addColors(std::vector<Color>(colored.getNumVertices(), Color(0.2f, 0.6f, 0.2f)));
+    colored.append(createBox(50));
+}
 '''
 
 ["Mesh::clear"]
@@ -19401,6 +19411,7 @@ description.en = "Draws the mesh."
 description.ja = "メッシュを描画する。"
 description.ko = "메시를 그린다."
 details.en = '''
+- GPU PBR and `drawWithLighting()` multiply vertex RGBA into the material base RGBA. Missing vertex colors count as white, including when only part of the mesh has colors.
 - With no arguments, uses `drawGpuPoints()` for `PrimitiveMode::Points`; otherwise uses `drawGpuPbr()` when a material is active and the mesh has at least one normal per vertex, or `drawNoLighting()` when those conditions are not met.
 - The `const Texture&` and `const Image&` overloads use `drawNoLightingWithTexture()` regardless of the active material or primitive mode.
 - All overloads return without drawing when the vertex array is empty.
@@ -19409,6 +19420,7 @@ details.en = '''
 - GPU PBR and point draws capture their state when called and execute later in layer submission order, sharing the render target's depth buffer with 2D drawing.
 '''
 details.ja = '''
+- GPU PBR と `drawWithLighting()` は頂点の RGBA をマテリアルのベース RGBA に乗算します。一部の頂点だけに色がある場合も、色のない頂点は白として扱います。
 - 引数なしでは、`PrimitiveMode::Points` に `drawGpuPoints()` を使います。それ以外では、マテリアルが設定され、各頂点に少なくとも 1 個の法線がある場合に `drawGpuPbr()` を使い、条件を満たさない場合は `drawNoLighting()` を使います。
 - `const Texture&` と `const Image&` のオーバーロードは、設定中のマテリアルやプリミティブモードにかかわらず `drawNoLightingWithTexture()` を使います。
 - すべてのオーバーロードは、頂点配列が空の場合は描画せずに戻ります。
@@ -19417,6 +19429,7 @@ details.ja = '''
 - GPU PBR 描画と点の描画は呼び出し時の状態を記録し、あとでレイヤーへの登録順に実行します。2D 描画と描画先の深度バッファを共有します。
 '''
 details.ko = '''
+- GPU PBR과 `drawWithLighting()`은 정점 RGBA를 재질의 기본 RGBA에 곱합니다. 일부 정점에만 색상이 있어도 색상이 없는 정점은 흰색으로 처리합니다.
 - 인수가 없으면 `PrimitiveMode::Points`에 `drawGpuPoints()`를 사용합니다. 그 외에는 머티리얼이 설정되어 있고 정점마다 법선이 하나 이상 있으면 `drawGpuPbr()`를 사용하며, 조건을 만족하지 않으면 `drawNoLighting()`을 사용합니다.
 - `const Texture&`와 `const Image&` 오버로드는 설정된 머티리얼이나 프리미티브 모드에 관계없이 `drawNoLightingWithTexture()`를 사용합니다.
 - 모든 오버로드는 정점 배열이 비어 있으면 그리지 않고 반환합니다.
@@ -19603,21 +19616,21 @@ description.ko = "CPU에서 계산한 조명으로 메시를 그린다."
 details.en = '''
 - Calculates lighting on the CPU for each submitted vertex using the active lights and material; set a material with `setMaterial()` before calling for non-Points modes, as a missing material is not checked.
 - Transforms positions with the current model matrix and normals with its inverse transpose, then renormalizes and calls `calculateLighting()`. Non-uniform scale and shear keep normals perpendicular to the surface; mirrors keep them pointing outward. A degenerate transform that maps a normal to zero leaves it unchanged.
-- When every vertex has a color, that color replaces the material's base color for lighting and supplies the output alpha; otherwise the active material supplies the base color.
+- GPU PBR and `drawWithLighting()` multiply vertex RGBA into the material base RGBA. Missing vertex colors count as white, including when only part of the mesh has colors.
 - Expands strip, fan, and loop modes to triangle or line lists and skips an entire primitive if any referenced vertex or normal is missing; incomplete trailing primitives are ignored.
 - Points mode calls `drawNoLighting()` instead and does not calculate lighting.
 '''
 details.ja = '''
 - 設定中のライトとマテリアルを使い、送信する各頂点のライティングを CPU で計算します。Points 以外のモードで呼び出す前に `setMaterial()` でマテリアルを設定してください。未設定かどうかは確認しません。
 - 現在のモデル行列で位置を、その逆転置行列で法線を変換し、法線を再正規化して `calculateLighting()` を呼びます。非一様スケールやせん断でも法線は面に垂直で、鏡映でも外向きを保ちます。縮退した変換で法線がゼロになる場合は元の法線を保持します。
-- 全頂点に色がある場合は、その色をマテリアルのベースカラーの代わりに使ってライティングを計算し、出力のアルファにも使います。それ以外では設定中のマテリアルのベースカラーを使います。
+- GPU PBR と `drawWithLighting()` は頂点の RGBA をマテリアルのベース RGBA に乗算します。一部の頂点だけに色がある場合も、色のない頂点は白として扱います。
 - ストリップ、ファン、ループのモードを三角形または線のリストに展開します。参照先の頂点または法線が 1 個でもない場合はプリミティブ全体を飛ばし、末尾の不完全なプリミティブは無視します。
 - Points モードでは代わりに `drawNoLighting()` を呼び、ライティングは計算しません。
 '''
 details.ko = '''
 - 설정된 조명과 머티리얼을 사용하여 제출하는 정점마다 CPU에서 조명을 계산합니다. Points 이외의 모드에서 호출하기 전에 `setMaterial()`로 머티리얼을 설정해야 합니다. 머티리얼이 없는지 확인하지 않습니다.
 - 현재 모델 행렬로 위치를, 그 역전치 행렬로 법선을 변환하고 법선을 다시 정규화한 다음 `calculateLighting()`을 호출합니다. 비균일 스케일과 전단에서도 법선은 표면에 수직이며, 반사 변환에서도 바깥 방향을 유지합니다. 퇴화한 변환이 법선을 0으로 만들면 원래 법선을 유지합니다.
-- 모든 정점에 색상이 있으면 해당 색상을 머티리얼의 기본 색상 대신 사용하여 조명을 계산하고 출력 알파에도 사용합니다. 그렇지 않으면 설정된 머티리얼의 기본 색상을 사용합니다.
+- GPU PBR과 `drawWithLighting()`은 정점 RGBA를 재질의 기본 RGBA에 곱합니다. 일부 정점에만 색상이 있어도 색상이 없는 정점은 흰색으로 처리합니다.
 - 스트립, 팬, 루프 모드를 삼각형 또는 선 목록으로 펼칩니다. 참조하는 정점이나 법선이 하나라도 없으면 프리미티브 전체를 건너뛰고, 끝의 불완전한 프리미티브는 무시합니다.
 - Points 모드에서는 대신 `drawNoLighting()`을 호출하고 조명을 계산하지 않습니다.
 '''
@@ -20264,7 +20277,7 @@ description.ko = "메시 데이터를 GPU 정점 및 인덱스 버퍼에 업로�
 related = ["Mesh::markGpuDirty", "Mesh::drawGpuPbr", "Mesh::getGpuVertexBuffer"]
 details.en = '''
 - `uploadToGpu() const` prepares buffers for PBR rendering or a custom GPU pipeline. `drawGpuPbr()` calls it automatically; call it explicitly before accessing the buffers for a custom rendering pipeline.
-- Uploads each vertex as 12 consecutive floats: position XYZ, normal XYZ, UV, and tangent XYZW, totaling 48 bytes. Missing normals use `(0, 1, 0)`, missing UVs use `(0, 0)`, and missing tangents use `(0, 0, 0, 0)`; vertex colors are not included.
+- Uploads each vertex as 16 consecutive floats: position XYZ, normal XYZ, UV, tangent XYZW, and color RGBA, totaling 64 bytes. Missing normals use `(0, 1, 0)`, missing UVs use `(0, 0)`, missing tangents use `(0, 0, 0, 0)`, and missing colors use white `(1, 1, 1, 1)`.
 - Uploads an index list converted for the primitive mode; see `Mesh::getGpuIndexBuffer` for topology and draw-count rules.
 - Returns immediately when the vertex buffer exists and its recorded revision matches `getDataRevision()`, so repeated calls without changes avoid packing and uploading. Mesh data mutators and non-const data getters advance the revision, including clearing and rebuilding the same number of vertices.
 - If a mutable data reference is retained across uploads, call `markGpuDirty()` after later writes through that reference; obtaining the reference advances the revision, but subsequent writes do not. PBR and point uploads track their uploaded revisions separately.
@@ -20274,7 +20287,7 @@ details.en = '''
 '''
 details.ja = '''
 - `uploadToGpu() const` は、PBR 描画や独自の GPU パイプライン用のバッファを準備します。`drawGpuPbr()` が自動で呼び出します。独自の描画パイプラインでバッファにアクセスする場合は、先に明示的に呼び出してください。
-- 各頂点を、位置 XYZ、法線 XYZ、UV、接線 XYZW の順に連続する 12 個の float、合計 48 バイトでアップロードします。不足する法線には `(0, 1, 0)`、UV には `(0, 0)`、接線には `(0, 0, 0, 0)` を使用し、頂点色は含めません。
+- 各頂点を、位置 XYZ、法線 XYZ、UV、接線 XYZW、色 RGBA の順に連続する 16 個の float、合計 64 バイトでアップロードします。不足する法線には `(0, 1, 0)`、UV には `(0, 0)`、接線には `(0, 0, 0, 0)`、色には白 `(1, 1, 1, 1)` を使用します。
 - プリミティブモードに応じて変換したインデックスリストをアップロードします。接続形式と描画数の扱いは `Mesh::getGpuIndexBuffer` を参照してください。
 - 頂点バッファが存在し、記録済みのリビジョンが `getDataRevision()` と一致する場合は即座に戻るため、変更のない繰り返し呼び出しではデータの詰め直しとアップロードを省略します。メッシュのデータ変更関数と非 const のデータゲッターはリビジョンを進め、クリア後に同じ数の頂点を追加し直した場合も同様です。
 - 変更可能なデータ参照をアップロード後も保持する場合、その参照を通じた後の書き込み後に `markGpuDirty()` を呼び出してください。参照の取得時にはリビジョンが進みますが、その後の書き込みでは進みません。PBR 用と点群用のアップロードは、アップロード済みのリビジョンを別々に記録します。
@@ -20284,7 +20297,7 @@ details.ja = '''
 '''
 details.ko = '''
 - `uploadToGpu() const`는 PBR 렌더링이나 사용자 정의 GPU 파이프라인용 버퍼를 준비합니다. `drawGpuPbr()`이 자동으로 호출합니다. 사용자 정의 렌더링 파이프라인에서 버퍼에 접근하려면 먼저 명시적으로 호출하세요.
-- 각 정점을 위치 XYZ, 법선 XYZ, UV, 접선 XYZW 순서의 연속된 float 12개, 총 48바이트로 업로드합니다. 누락된 법선에는 `(0, 1, 0)`, UV에는 `(0, 0)`, 접선에는 `(0, 0, 0, 0)`을 사용하며 정점 색상은 포함하지 않습니다.
+- 각 정점을 위치 XYZ, 법선 XYZ, UV, 접선 XYZW, 색상 RGBA 순서의 연속된 float 16개, 총 64바이트로 업로드합니다. 누락된 법선에는 `(0, 1, 0)`, UV에는 `(0, 0)`, 접선에는 `(0, 0, 0, 0)`, 색상에는 흰색 `(1, 1, 1, 1)`을 사용합니다.
 - 프리미티브 모드에 맞게 변환한 인덱스 리스트를 업로드합니다. 연결 형식과 그리기 개수 규칙은 `Mesh::getGpuIndexBuffer`를 참고하세요.
 - 정점 버퍼가 존재하고 기록된 리비전이 `getDataRevision()`과 일치하면 즉시 반환하므로, 변경 없이 반복 호출하면 데이터 패킹과 업로드를 생략합니다. 메시 데이터 변경 함수와 non-const 데이터 getter는 리비전을 증가시키며, 데이터를 비우고 같은 수의 정점을 다시 추가하는 경우도 포함합니다.
 - 수정 가능한 데이터 참조를 업로드 이후에도 보관한다면, 나중에 그 참조로 값을 쓴 후 `markGpuDirty()`를 호출하세요. 참조를 얻을 때는 리비전이 증가하지만 이후의 쓰기에서는 증가하지 않습니다. PBR 업로드와 포인트 업로드는 업로드된 리비전을 별도로 기록합니다.
@@ -59820,6 +59833,7 @@ description.en = "Selects a material for subsequent mesh drawing."
 description.ja = "以降のメッシュ描画に使うマテリアルを選択する。"
 description.ko = "이후 메시 그리기에 사용할 재질을 선택한다."
 details.en = '''
+- GPU PBR and `drawWithLighting()` multiply vertex RGBA into the material base RGBA. Missing vertex colors count as white, including when only part of the mesh has colors.
 - Accepts a `Material&` and selects it in the current window. Ordinary `Mesh::draw()` uses GPU PBR when the mesh has a normal for every vertex; point meshes use their separate drawing path.
 - Selection stores the object's address without copying or owning it. Keep it at a stable address while selected; subsequent draws read its current values. Destroying it clears matching selections in all window contexts.
 - The selection persists until another material is selected or `clearMaterial()` is called; clearing does not restore an earlier selection.
@@ -59837,6 +59851,7 @@ void tcApp::draw() {
 ```
 '''
 details.ja = '''
+- GPU PBR と `drawWithLighting()` は頂点の RGBA をマテリアルのベース RGBA に乗算します。一部の頂点だけに色がある場合も、色のない頂点は白として扱います。
 - `Material&` を受け取り、現在のウィンドウで選択します。通常の `Mesh::draw()` は、すべての頂点に法線がある場合に GPU で PBR 描画します。点のメッシュは専用の描画処理を使います。
 - オブジェクトをコピー・所有せず、そのアドレスを保存します。選択中はアドレスが変わらない場所に保持してください。以降の描画では現在の値を読み取り、破棄するとすべてのウィンドウの該当する選択を解除します。
 - 別のマテリアルを選択するか `clearMaterial()` を呼ぶまで選択を保持します。解除しても以前の選択には戻りません。
@@ -59854,6 +59869,7 @@ void tcApp::draw() {
 ```
 '''
 details.ko = '''
+- GPU PBR과 `drawWithLighting()`은 정점 RGBA를 재질의 기본 RGBA에 곱합니다. 일부 정점에만 색상이 있어도 색상이 없는 정점은 흰색으로 처리합니다.
 - `Material&`를 받아 현재 창에서 선택합니다. 일반적인 `Mesh::draw()`는 모든 정점에 법선이 있으면 GPU PBR로 그립니다. 점 메시는 별도의 그리기 경로를 사용합니다.
 - 객체를 복사하거나 소유하지 않고 주소를 저장합니다. 선택된 동안 주소가 바뀌지 않는 곳에 보관하세요. 이후 그리기는 현재 값을 읽으며, 객체를 파괴하면 모든 창의 해당 선택을 해제합니다.
 - 다른 재질을 선택하거나 `clearMaterial()`을 호출할 때까지 선택을 유지합니다. 해제해도 이전 선택은 복원하지 않습니다.

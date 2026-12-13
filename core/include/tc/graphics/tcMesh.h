@@ -580,7 +580,11 @@ public:
             normals_.push_back(n);
         }
 
-        // Append colors
+        // Keep incoming colors aligned with their vertices across uncolored gaps.
+        // Trailing missing colors are resolved as white at upload/draw time.
+        if (!other.colors_.empty() && colors_.size() < baseIndex) {
+            colors_.resize(baseIndex, Color(1, 1, 1, 1));
+        }
         for (const auto& c : other.colors_) {
             colors_.push_back(c);
         }
@@ -717,7 +721,8 @@ public:
         const Mat4 normalMatrix = internal::meshNormalMatrix(modelMatrix);
 
         const Material& baseMaterial = *internal::currentWindowContext().currentMaterial;
-        bool useVertexColors = hasColors() && colors_.size() >= vertices_.size();
+        Material mat = baseMaterial;
+        const Color& base = baseMaterial.getBaseColor();
 
         if (internal::isLineMesh(mode_)) sgl_begin_lines();
         else sgl_begin_triangles();
@@ -731,17 +736,11 @@ public:
 
             const Vec3 worldNormal = internal::transformMeshNormal(normalMatrix, localNormal);
 
-            // Lighting calculation
-            Color litColor;
-            if (useVertexColors) {
-                // Use vertex color as base color
-                Material mat = baseMaterial;
-                mat.setBaseColor(colors_[idx]);
-                litColor = calculateLighting(worldPos, worldNormal, mat);
-                litColor.a = colors_[idx].a;
-            } else {
-                litColor = calculateLighting(worldPos, worldNormal, baseMaterial);
-            }
+            // Match GPU PBR: multiply RGBA, treating missing colors as white.
+            const Color color = materialVertexColor(idx);
+            mat.setBaseColor(Color(base.r * color.r, base.g * color.g,
+                                   base.b * color.b, base.a * color.a));
+            const Color litColor = calculateLighting(worldPos, worldNormal, mat);
 
             sgl_c4f(litColor.r, litColor.g, litColor.b, litColor.a);
             sgl_v3f(localPos.x, localPos.y, localPos.z);
@@ -1117,7 +1116,7 @@ public:
     // above). Compare with != only; the value itself has no meaning.
     uint64_t getDataRevision() const { return dataRevision_; }
 
-    // Upload interleaved (pos, normal, uv) data to a sg_buffer. Lazy; no-op if
+    // Upload interleaved (pos, normal, uv, tangent, color) data to a sg_buffer. Lazy; no-op if
     // already clean and sizes match. Called automatically from drawGpuPbr().
     void uploadToGpu() const {
         if (vbuf_.id != 0 && gpuRevision_ == dataRevision_) return;
@@ -1139,12 +1138,13 @@ public:
             return;
         }
 
-        // Pack interleaved: pos(3) + normal(3) + uv(2) + tangent(4) = 48 bytes
+        // Pack interleaved: pos(3) + normal(3) + uv(2) + tangent(4) + color(4) = 64 bytes
         struct PbrVertex {
             float x, y, z;
             float nx, ny, nz;
             float u, v;
             float tx, ty, tz, tw;
+            float r, g, b, a;
         };
         std::vector<PbrVertex> packed;
         packed.resize(vertices_.size());
@@ -1153,6 +1153,8 @@ public:
             pv.x = vertices_[i].x;
             pv.y = vertices_[i].y;
             pv.z = vertices_[i].z;
+            const Color color = materialVertexColor(i);
+            pv.r = color.r; pv.g = color.g; pv.b = color.b; pv.a = color.a;
             if (i < normals_.size()) {
                 pv.nx = normals_[i].x;
                 pv.ny = normals_[i].y;
@@ -1254,6 +1256,10 @@ public:
     int getGpuPointCount() const { return gpuPointCount_; }
 
 private:
+    Color materialVertexColor(size_t index) const {
+        return index < colors_.size() ? colors_[index] : Color(1, 1, 1, 1);
+    }
+
     // Bump the data revision. Unsigned wrap-around is well defined, and the
     // upload check only uses ==, so a wrap cannot cause a missed upload unless
     // exactly 2^64 changes happen between two uploads.
