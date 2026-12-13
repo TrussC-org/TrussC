@@ -13,6 +13,118 @@
 #endif
 
 namespace projectOps {
+struct LifecycleIndex {
+    struct Function { std::string name, owner; std::vector<size_t> stacks; };
+    std::vector<Function> functions;
+    struct Class { std::vector<size_t> stacks; std::array<LifecycleWeight, lifecycleCount> weights{}; };
+    std::map<std::string, Class> classes;
+    std::vector<std::array<double, lifecycleCount>> samples;
+    std::array<double, lifecycleCount> totals{};
+};
+void prepareLifecycleWeights(ProfileView& profile, size_t* resolvedFunctions) {
+    auto index = std::make_shared<LifecycleIndex>();
+    // Name is the complete identity used by the resolver; include clones and trampolines.
+    // Addresses alone can be reused across hot-reload modules.
+    std::map<std::string, size_t> functions;
+    for (const auto& stack : profile.lifecycleStacks) {
+        const size_t stackId = index->samples.size();
+        index->samples.push_back(stack.byPhase);
+        for (size_t slot = 0; slot < lifecycleCount; ++slot) index->totals[slot] += stack.byPhase[slot];
+        for (const auto& frame : stack.frames) {
+            auto [found, inserted] = functions.try_emplace(frame.name, index->functions.size());
+            if (inserted) {
+                if (resolvedFunctions) ++*resolvedFunctions;
+                auto name = threadCallable(frame.name).value_or(frame.name);
+                auto owner = trussc::internal::profileCodeSource(name, "", false, "") == ProfileSource::app
+                    ? classQualifier(name) : std::string{};
+                index->functions.push_back({std::move(name), std::move(owner), {}});
+            }
+            auto& function = index->functions[found->second];
+            if (function.owner.empty()) continue;
+            if (function.stacks.empty() || function.stacks.back() != stackId) function.stacks.push_back(stackId);
+            auto add = [&](const std::string& key) {
+                auto& stacks = index->classes[key].stacks;
+                if (stacks.empty() || stacks.back() != stackId) stacks.push_back(stackId);
+            };
+            add(function.owner);
+            const auto scope = function.owner.rfind("::");
+            auto bare = function.owner.substr(scope == std::string::npos ? 0 : scope + 2);
+            bare.resize(bare.find('<') == std::string::npos ? bare.size() : bare.find('<'));
+            add(bare);
+        }
+    }
+    for (auto& [name, entry] : index->classes) {
+        for (size_t stack : entry.stacks)
+            for (size_t slot = 0; slot < lifecycleCount; ++slot) entry.weights[slot].samples += index->samples[stack][slot];
+        for (size_t slot = 0; slot < lifecycleCount; ++slot) {
+            entry.weights[slot].available = index->totals[slot] > 0;
+            if (entry.weights[slot].available) entry.weights[slot].share = entry.weights[slot].samples / index->totals[slot];
+        }
+    }
+    profile.lifecycleIndex = std::move(index);
+}
+const std::array<LifecycleWeight, lifecycleCount>& LifecycleWeightCache::get(const ProfileView& profile,
+    int64_t pid, unsigned revision, const std::vector<std::string>& types) {
+    if (pid != pid_ || revision != revision_ || index_ != profile.lifecycleIndex) {
+        weights_.clear();
+        pid_ = pid;
+        revision_ = revision;
+        index_ = profile.lifecycleIndex;
+    }
+    auto [found, inserted] = weights_.try_emplace(types);
+    if (inserted) found->second = lifecycleWeights(profile, types);
+    return found->second;
+}
+std::array<LifecycleWeight, lifecycleCount> lifecycleWeights(const ProfileView& profile,
+    const std::vector<std::string>& types) {
+    std::array<LifecycleWeight, lifecycleCount> result{};
+    if (!profile.running.value_or(false) || !profile.supported.value_or(true)) return result;
+    if (profile.hasLifecycleStacks) {
+        if (!profile.lifecycleIndex) {
+            auto prepared = profile;
+            prepareLifecycleWeights(prepared);
+            return lifecycleWeights(prepared, types);
+        }
+        const auto& index = *profile.lifecycleIndex;
+        if (types.size() == 1 && types[0].find('<') == std::string::npos) {
+            if (const auto found = index.classes.find(types[0]); found != index.classes.end()) return found->second.weights;
+            for (size_t slot = 0; slot < lifecycleCount; ++slot) result[slot].available = index.totals[slot] > 0;
+            return result;
+        }
+        // File unions retain stack identities, so overlapping owners count once.
+        std::vector<bool> matched(index.samples.size());
+        for (const auto& type : types) {
+            if (const auto found = index.classes.find(type); found != index.classes.end())
+                for (size_t stack : found->second.stacks) matched[stack] = true;
+            if (type.find('<') == std::string::npos) continue;
+            const auto owner = classQualifier(type + "::__phase__()");
+            for (const auto& function : index.functions)
+                if (function.owner == owner && function.name.find(type + "::") != std::string::npos)
+                    for (size_t stack : function.stacks) matched[stack] = true;
+        }
+        for (size_t stack = 0; stack < matched.size(); ++stack) if (matched[stack])
+            for (size_t slot = 0; slot < lifecycleCount; ++slot) result[slot].samples += index.samples[stack][slot];
+        for (size_t slot = 0; slot < lifecycleCount; ++slot) {
+            result[slot].available = index.totals[slot] > 0;
+            if (result[slot].available) result[slot].share = result[slot].samples / index.totals[slot];
+        }
+        return result;
+    }
+    const size_t phases[] = {phaseSetup, phaseUpdate, phaseDraw, phaseEvent};
+    for (size_t slot = 0; slot < 4; ++slot) {
+        double total = 0;
+        for (const auto& row : profile.classes) {
+            const auto value = row.byPhase[phases[slot]];
+            if (!value || !std::isfinite(*value) || *value < 0) continue;
+            result[slot].available = true;
+            total += *value;
+            if (std::find(types.begin(), types.end(), row.type) != types.end()) result[slot].samples += *value;
+        }
+        if (total > 0) result[slot].share = result[slot].samples / total;
+    }
+    return result;
+}
+
 using Json = nlohmann::json;
 namespace {
 // The sampler demangles names, but compiler clones ("_ZN...E.cold.1", ".llvm.123") fail
@@ -425,6 +537,21 @@ ProfileView parseProfile(const Json& json, int topN) {
             if (thread.cpuSeconds && *thread.cpuSeconds < 0) thread.cpuSeconds.reset();
             thread.alive = boolean(value, "alive");
             result.threads.push_back(std::move(thread));
+        }
+    }
+    if (json.is_object() && json.contains("lifecycleStacks") && json["lifecycleStacks"].is_array()) {
+        result.hasLifecycleStacks = true;
+        for (const auto& value : json["lifecycleStacks"]) {
+            if (!value.is_object() || !value.contains("byPhase") || !value["byPhase"].is_array()) continue;
+            LifecycleStack stack;
+            stack.frames = list(value, "frames");
+            for (size_t slot = 0; slot < lifecycleCount && slot < value["byPhase"].size(); ++slot) {
+                const auto& count = value["byPhase"][slot];
+                if (!count.is_number()) continue;
+                const double n = count.get<double>();
+                if (std::isfinite(n) && n >= 0) stack.byPhase[slot] = n;
+            }
+            result.lifecycleStacks.push_back(std::move(stack));
         }
     }
     result.functions = list(json, "functions");

@@ -256,9 +256,10 @@ void RunMonitor::profileAction(const std::string& action) {
     profileActions_.push_back(action);
     wake_.notify_all();
 }
-void RunMonitor::profileVisible(bool visible, int seconds) {
+void RunMonitor::profileVisible(bool visible, int seconds, bool lifecycle) {
     std::lock_guard lock(dataMutex_);
     profileVisible_ = visible;
+    profileLifecycle_ = visible && lifecycle;
     const int range = seconds == 0 ? 30 : seconds;
     if ((profileTreeVisible_ || !profileThreadIds_.empty()) && profileSeconds_ != range) {
         profileActions_.push_back("read");
@@ -414,6 +415,7 @@ void RunMonitor::poll() {
             symbolsChanged = symbolizeProfile(view, symbolizer_) || symbolsChanged;
         }
         if (symbolsChanged) {
+            prepareLifecycleWeights(pendingProfile);
             std::lock_guard dataLock(dataMutex_);
             if (data_.profileRevision == pendingRevision) {
                 data_.profile = std::move(pendingProfile);
@@ -434,6 +436,7 @@ void RunMonitor::poll() {
             std::deque<std::string> actions, selections;
             bool visible = false;
             bool treeVisible = false;
+            bool lifecycle = false;
             bool running = false;
             bool profileHasSamples = false;
             bool structure = false;
@@ -446,6 +449,7 @@ void RunMonitor::poll() {
                 selections.swap(nodeSelections_);
                 visible = profileVisible_;
                 treeVisible = profileTreeVisible_;
+                lifecycle = profileLifecycle_;
                 threadIds = profileThreadIds_;
                 profileChanged = std::erase_if(data_.profileThreadViews, [&](const auto& entry) {
                     return std::find(threadIds.begin(), threadIds.end(), entry.first) == threadIds.end();
@@ -497,6 +501,7 @@ void RunMonitor::poll() {
                         // The Hub reads at most 30 s; a shorter retained window halves memory and read cost.
                         args["windowSeconds"] = 30;
                     }
+                    if (lifecycle && (action == "read" || action == "stop")) args["lifecycle"] = true;
                     if (treeVisible && (action == "read" || action == "stop")) args["tree"] = true;
                     bool toolError = false;
                     Json errorBody;
@@ -509,6 +514,7 @@ void RunMonitor::poll() {
                     }
                     auto profile = parseProfile(response);
                     symbolizeProfile(profile, symbolizer_);
+                    prepareLifecycleWeights(profile);
                     if (action == "start" && response.is_object()) {
                         tree = parseNodeTree(call("tc_get_node_tree", {{"depth", -1}}));
                         lastTree = now;

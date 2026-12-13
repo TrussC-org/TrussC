@@ -319,6 +319,11 @@ void clearProfileSamples(std::deque<ProfileSample>& samples, ProfileStacks& stac
 struct ProfileCountedStack {
     std::vector<size_t> frames; // Indices into the snapshot's compact symbol rows.
     uint64_t samples = 0;
+    std::array<uint64_t, static_cast<size_t>(ProfilePhase::Count)> byPhase{};
+};
+struct ProfileLifecycleStack {
+    std::vector<ProfileFunction> frames; // Leaf first, resolved by the existing symbolizer.
+    std::array<uint64_t, 6> byPhase{}; // Setup, update, draw, events, audio, threads.
 };
 struct ProfileEntryCount {
     size_t function = ProfileSymbols::noType; // Outermost eligible function, or none.
@@ -328,6 +333,7 @@ struct ProfileThreadEntries {
     std::vector<ProfileEntryCount> stacks; // Unique retained stacks and live counts; no sample scan.
 };
 struct ProfileReadSnapshot {
+    std::vector<ProfileLifecycleStack> lifecycleStacks; // All threads, independent of selected profiler view.
     std::vector<ProfileThreadEntries> threadEntries; // Parallel to profile.threads; whole retained window.
     std::vector<std::shared_ptr<const std::string>> entrySymbols; // Needed names, owned once at publish.
     bool main = true; // Non-main snapshots suppress main-only edges.
@@ -335,6 +341,8 @@ struct ProfileReadSnapshot {
     std::vector<ProfileCountedStack> stacks; // First selected occurrence order.
     std::vector<ProfileFunction> functions; // Only referenced symbol rows, no store pointers.
 };
+// Add main phase counts (threadSlot=-1), or audio/thread samples (4/5).
+void appendProfileLifecycle(ProfileReadSnapshot& target, const ProfileReadSnapshot& source, int threadSlot);
 // Dense rows ordered by (address, module, name); identical functions share a row.
 // This view borrows only from its owning snapshot, never from the store.
 struct ProfileDenseFunctions {
@@ -347,7 +355,7 @@ std::deque<std::pair<double, double>> profileCpuPointsForTest(uint64_t thread);
 double profileCpuSeconds(const std::deque<std::pair<double, double>>& cpu, bool alive, double begin, double end);
 
 // Main-stage snapshot only; aggregation remains independent of profiler state.
-ProfileReadSnapshot snapshotProfile(double seconds, uint64_t thread = 0);
+ProfileReadSnapshot snapshotProfile(double seconds, uint64_t thread = 0, bool lifecycle = false);
 // Main-stage validation, before a control action such as stop.
 void validateProfileThread(uint64_t thread);
 // Platform discovery supplies an incarnation token that changes when a native

@@ -63,7 +63,7 @@ Compare function `self` counts to find sampled work in the function itself and `
 
 Use `tc_get_profile` with Control permission to start, stop, reset or read the sampling profiler. Unsupported or failed starts return `status:"error"`, a message, and `supported`/`running`. The following fields describe the retained capture; see [Start profiling](#start-profiling) for launch methods and [Platform and build caveats](#platform-and-build-caveats) for target support.
 
-`action`: read (default), start, stop, reset. `seconds`: trailing snapshot window, default 0 = retained window. Sampling intervals are randomized around 1/sampleHz so samples do not lock to the frame rate. Start-only `sampleHz`: positive, default 1000, max 1000; `windowSeconds`: positive, default 60, max 3600. `topN`: integer 1–1000, default 20 **per list**. Returns Profile fields (`running`, `seconds`, `sampleHz`, `samples`, `dropped`, `truncated`, `unattributed`, `functions`, `edges`, `nodes`, `classes`, `threads`) plus `status`, `schemaVersion:1`, `supported`. Functions sort by self then total descending; nodes/classes by samples descending. Edges sort by samples descending, then caller name, then callee name; topN limits edges after sorting. Node IDs are decimal strings, function and edge addresses hex strings, `byPhase` follows ProfilePhase.
+`action`: read (default), start, stop, reset. `seconds`: trailing snapshot window, default 0 = retained window. Sampling intervals are randomized around 1/sampleHz so samples do not lock to the frame rate. Start-only `sampleHz`: positive, default 1000, max 1000; `windowSeconds`: positive, default 60, max 3600. `topN`: integer 1–1000, default 20 **per list**. Read/stop-only `lifecycle`: boolean, default false; see [Lifecycle stacks](#lifecycle-stacks). Returns Profile fields (`running`, `seconds`, `sampleHz`, `samples`, `dropped`, `truncated`, `unattributed`, `functions`, `edges`, `nodes`, `classes`, `threads`) plus `status`, `schemaVersion:1`, `supported`. Functions sort by self then total descending; nodes/classes by samples descending. Edges sort by samples descending, then caller name, then callee name; topN limits edges after sorting. Node IDs are decimal strings, function and edge addresses hex strings, `byPhase` follows ProfilePhase.
 
 ### Select a profiler thread
 
@@ -118,6 +118,16 @@ Caller and callee reuse the function rows' `(address, module, name)` keys. Adjac
 frames produce caller -> callee edges; each caller/callee key pair, including a recursive
 self-edge, counts once per sample. Edges have no `byPhase` breakdown. These are
 sample counts, not invocation counts.
+
+### Lifecycle stacks
+
+Main-thread `tc_get_profile` reads and stops with `lifecycle:true` include `lifecycleStacks` when phase samples are available (Control permission; see [MCP request and result fields](#mcp-request-and-result-fields)). Requesting them costs one extra pass over all threads' samples, so only the Hub's STRUCTURE view asks for them. Each group has leaf-first `frames: [{name, module, address}]` using the profiler's resolved symbols, and six `byPhase` counts in STRUCTURE strip order: setup, update, draw, events, audio, threads. The groups cover the same window across all sampled threads and are unaffected by `topN`, `tree` or `treeMinSamples`. Audio means the engine's `audio` callback thread; other workers count as threads.
+
+The Hub credits each app class found in the source once per sample when it appears on a stack; several methods or recursion do not add weight. Shares use all samples in that phase as the denominator, so the shares of nested classes can overlap. A class that does draw work without overriding `draw()` (for example a renderer called from `tcApp::draw()`) gets a filled Draw slot. Apps built before this field keep scope-attributed class timing.
+
+```json
+{"name":"tc_get_profile","arguments":{"action":"read","seconds":10,"lifecycle":true}}
+```
 
 ### Main-thread phases
 

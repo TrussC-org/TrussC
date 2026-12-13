@@ -544,7 +544,10 @@ ProfileReadSnapshot countProfileSamples(const std::deque<ProfileSample>& samples
                 selected.push_back(sample.stack);
                 snapshot.stacks.push_back({{}, 0});
             }
-            ++snapshot.stacks[it->second].samples;
+            auto& counted = snapshot.stacks[it->second];
+            ++counted.samples;
+            const auto phase = static_cast<size_t>(sample.phase);
+            if (phase < counted.byPhase.size()) ++counted.byPhase[phase];
         }
         if (sample.type == ProfileSymbols::noType) continue;
         const auto& type = symbols.types[sample.type];
@@ -576,6 +579,20 @@ ProfileReadSnapshot countProfileSamples(const std::deque<ProfileSample>& samples
         }
     }
     return snapshot;
+}
+
+void appendProfileLifecycle(ProfileReadSnapshot& target, const ProfileReadSnapshot& source, int threadSlot) {
+    const size_t phases[] = {static_cast<size_t>(ProfilePhase::Setup),
+        static_cast<size_t>(ProfilePhase::Update), static_cast<size_t>(ProfilePhase::Draw),
+        static_cast<size_t>(ProfilePhase::Event)};
+    for (const auto& stack : source.stacks) {
+        ProfileLifecycleStack row;
+        if (threadSlot >= 0) row.byPhase[threadSlot] = stack.samples;
+        else for (size_t slot = 0; slot < 4; ++slot) row.byPhase[slot] = stack.byPhase[phases[slot]];
+        if (std::all_of(row.byPhase.begin(), row.byPhase.end(), [](auto n) { return n == 0; })) continue;
+        for (size_t index : stack.frames) row.frames.push_back(source.functions[index]);
+        target.lifecycleStacks.push_back(std::move(row));
+    }
 }
 
 ProfileDenseFunctions::ProfileDenseFunctions(const ProfileReadSnapshot& snapshot) {
@@ -2881,7 +2898,7 @@ void internal::recordProfileFrame(Clock::time_point start) {
     state.frameStarts.push_back(time);
 }
 Profile getProfile(double seconds, uint64_t thread) { return internal::aggregateProfile(internal::snapshotProfile(seconds, thread)); }
-internal::ProfileReadSnapshot internal::snapshotProfile(double seconds, uint64_t thread) {
+internal::ProfileReadSnapshot internal::snapshotProfile(double seconds, uint64_t thread, bool lifecycle) {
     auto& state = profiler();
     flushProfileSamplerWarning(state);
     ProfileReadSnapshot snapshot;
@@ -2898,6 +2915,14 @@ internal::ProfileReadSnapshot internal::snapshotProfile(double seconds, uint64_t
         const auto& selected = main ? state.mainThread : state.threads.at(thread);
         snapshot = internal::countProfileSamples(selected.samples, state.symbols, begin, end);
         snapshot.main = main;
+        if (main && lifecycle) {
+            internal::appendProfileLifecycle(snapshot, snapshot, -1);
+            for (const auto& [id, row] : state.threads) {
+                (void)id;
+                internal::appendProfileLifecycle(snapshot, internal::countProfileSamples(row.samples, state.symbols, begin, end),
+                    row.name == "audio" ? 4 : 5);
+            }
+        }
         const auto firstFrame = std::lower_bound(state.frameStarts.begin(), state.frameStarts.end(), begin);
         snapshot.profile.frames = static_cast<uint64_t>(std::upper_bound(firstFrame, state.frameStarts.end(), end) - firstFrame);
         std::unordered_map<size_t, size_t> entryIndices;

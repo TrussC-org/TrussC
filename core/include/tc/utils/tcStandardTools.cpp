@@ -183,11 +183,24 @@ Json internal::profileSnapshotToJson(const ProfileReadSnapshot& snapshot, bool s
     bool tree, uint64_t minSamples) {
     auto out = profileToJson(aggregateProfile(snapshot), supported, topN);
     if (tree) out["callTree"] = profileCallTree(snapshot, minSamples);
+    // Unpruned stack groups: topN/minSamples must not change lifecycle shares.
+    if (snapshot.main && !snapshot.lifecycleStacks.empty()) {
+        auto stacks = Json::array();
+        for (const auto& stack : snapshot.lifecycleStacks) {
+            auto frames = Json::array();
+            for (const auto& frame : stack.frames) {
+                std::ostringstream address; address << "0x" << std::hex << frame.address;
+                frames.push_back({{"name", frame.name}, {"module", frame.module}, {"address", address.str()}});
+            }
+            stacks.push_back({{"frames", std::move(frames)}, {"byPhase", stack.byPhase}});
+        }
+        out["lifecycleStacks"] = std::move(stacks);
+    }
     return out;
 }
 
-Json internal::readProfileToJson(double seconds, bool supported, int topN, bool tree, uint64_t minSamples, uint64_t thread) {
-    return profileSnapshotToJson(snapshotProfile(seconds, thread), supported, topN, tree, minSamples);
+Json internal::readProfileToJson(double seconds, bool supported, int topN, bool tree, uint64_t minSamples, uint64_t thread, bool lifecycle) {
+    return profileSnapshotToJson(snapshotProfile(seconds, thread, lifecycle), supported, topN, tree, minSamples);
 }
 
 #endif // TC_PROFILER
@@ -843,6 +856,7 @@ void registerStandardTools(Server& server) {
         .arg<double>("windowSeconds", "Start only: retention (default 60, positive, max 3600 seconds)", false)
         .arg<int>("topN", "Rows per list (default 20, range 1-1000)", false)
         .arg<bool>("tree", "Read/stop only: include callTree (default false)", false)
+        .arg<bool>("lifecycle", "Read/stop only: include lifecycleStacks (default false); costs one extra pass over all threads' samples", false)
         .arg<int>("treeMinSamples", "Read/stop only: fold smaller siblings (default 2, minimum 1)", false)
         .bind([](const json& args) -> json {
             const bool supported = isProfilingSupported();
@@ -853,7 +867,7 @@ void registerStandardTools(Server& server) {
             for (auto it = args.begin(); it != args.end(); ++it)
                 if (it.key() != "action" && it.key() != "seconds" && it.key() != "sampleHz" &&
                     it.key() != "windowSeconds" && it.key() != "topN" &&
-                    it.key() != "tree" && it.key() != "treeMinSamples" && it.key() != "thread") return error("Unknown field: " + it.key());
+                    it.key() != "tree" && it.key() != "lifecycle" && it.key() != "treeMinSamples" && it.key() != "thread") return error("Unknown field: " + it.key());
             if (args.contains("action") && !args["action"].is_string()) return error("action must be a string");
             const std::string action = args.value("action", "read");
             if (action != "read" && action != "start" && action != "stop" && action != "reset") return error("Unknown action");
@@ -861,6 +875,10 @@ void registerStandardTools(Server& server) {
                 return error("sampleHz and windowSeconds apply only to start");
             if (action != "read" && action != "stop" && (args.contains("tree") || args.contains("treeMinSamples")))
                 return error("tree and treeMinSamples apply only to read and stop");
+            if (args.contains("lifecycle") && action != "read" && action != "stop")
+                return error("lifecycle applies only to read and stop");
+            if (args.contains("lifecycle") && !args["lifecycle"].is_boolean()) return error("lifecycle must be a boolean");
+            const bool lifecycle = args.value("lifecycle", false);
             uint64_t thread = 0;
             if (args.contains("thread")) {
                 if (action != "read" && action != "stop") return error("thread applies only to read and stop");
@@ -908,8 +926,8 @@ void registerStandardTools(Server& server) {
                 }
                 if (target) {
                     mcp::deferToolResultTwoStage([seconds = args.value("seconds", 0.0), top,
-                        tree = args.value("tree", false), min = args.value("treeMinSamples", uint64_t{2}), supported, thread] {
-                        auto snapshot = trussc::internal::snapshotProfile(seconds, thread);
+                        tree = args.value("tree", false), min = args.value("treeMinSamples", uint64_t{2}), supported, thread, lifecycle] {
+                        auto snapshot = trussc::internal::snapshotProfile(seconds, thread, lifecycle);
                         return [snapshot = std::move(snapshot), top, tree, min, supported] {
                             return trussc::internal::profileSnapshotToJson(snapshot, supported, top, tree, min);
                         };
@@ -918,9 +936,9 @@ void registerStandardTools(Server& server) {
                 }
             }
             return trussc::internal::readProfileToJson(args.value("seconds", 0.0), supported, top,
-                args.value("tree", false), args.value("treeMinSamples", uint64_t{2}), thread);
+                args.value("tree", false), args.value("treeMinSamples", uint64_t{2}), thread, lifecycle);
 #else
-            (void)top; (void)thread;
+            (void)top; (void)thread; (void)lifecycle;
             return error("Profiler is not available in this build; build with RelWithDebInfo (or Debug)");
 #endif
         });

@@ -1673,11 +1673,13 @@ void cachingAndOrder() {
 void phaseCounters() {
     ProfileSymbols symbols;
     symbols.types = {"PhaseNode"};
+    symbols.functions = {{"Renderer::render()", {}, "app", 0x20}};
     std::deque<SyntheticSample> entries;
     for (size_t i = 0; i < static_cast<size_t>(ProfilePhase::Count); ++i) {
         SyntheticSample entry;
         entry.scoped = true; entry.type = 0; entry.id = 321;
         entry.phase = static_cast<ProfilePhase>(i);
+        entry.frames = {0, 0};
         entries.push_back(entry);
     }
     SyntheticSample unscoped;
@@ -1695,6 +1697,21 @@ void phaseCounters() {
     check(all, "all phases retain their own counters without a serialized sentinel");
     check(profile.samples == count + 1 && profile.unattributed == 1 && json["unattributed"] == profile.unattributed &&
           profile.dropped == 1, "unattributed counts accepted unscoped samples and JSON agrees");
+    SyntheticStore stored(entries);
+    auto snapshot = countProfileSamples(stored.samples, symbols, 0, 1);
+    check(snapshot.stacks.size() == 2 && snapshot.stacks[0].byPhase[static_cast<size_t>(ProfilePhase::Draw)] == 1,
+          "interned stacks retain phase correlation independently of scoped class totals");
+    appendProfileLifecycle(snapshot, snapshot, -1);
+    auto encoded = profileSnapshotToJson(snapshot, true, 1, false, 100);
+    check(encoded["lifecycleStacks"].size() == 1 && encoded["lifecycleStacks"][0]["byPhase"] == Json::array({1,1,1,1,0,0}) &&
+          encoded["lifecycleStacks"][0]["frames"].size() == 2 &&
+          encoded["lifecycleStacks"][0]["frames"][0]["name"] == "Renderer::render()",
+          "lifecycle stack serialization keeps phase counts and recursive frames regardless of topN/minSamples");
+    appendProfileLifecycle(snapshot, snapshot, 4);
+    appendProfileLifecycle(snapshot, snapshot, 5);
+    check(snapshot.lifecycleStacks[1].byPhase[4] == count && snapshot.lifecycleStacks[3].byPhase[5] == count,
+          "audio and worker stack samples get their own lifecycle slots");
+
 }
 
 void expiry() {

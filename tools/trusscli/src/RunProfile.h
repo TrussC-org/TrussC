@@ -1,8 +1,11 @@
 #pragma once
 #include <nlohmann/json.hpp>
+#include "IncludeGraph.h"
 #include <tc/utils/internal/tcProfileClassify.h>
 #include <array>
 #include <optional>
+#include <memory>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -32,7 +35,16 @@ std::string profileThreadLabel(const ProfileThread& thread);
 // The user's callable inside a std::thread start trampoline (inlined there in optimized builds), or nullopt.
 std::optional<std::string> threadCallable(const std::string& demangled);
 std::string threadCallableLabel(const std::string& callable);
+struct LifecycleStack {
+    std::vector<ProfileRow> frames; // Leaf first.
+    std::array<double, lifecycleCount> byPhase{};
+};
+struct LifecycleIndex;
 struct ProfileView {
+    // Immutable, prepared by the monitor worker after symbolization.
+    std::shared_ptr<const LifecycleIndex> lifecycleIndex;
+    std::vector<LifecycleStack> lifecycleStacks;
+    bool hasLifecycleStacks = false;
     std::optional<bool> supported, running, truncated;
     std::optional<double> schemaVersion, seconds, sampleHz, samples, dropped, unattributed;
     std::string status;
@@ -40,6 +52,26 @@ struct ProfileView {
     std::vector<ProfileThread> threads;
     std::vector<ProfileRow> callTree;
     bool hasCallTree = false;
+};
+struct LifecycleWeight {
+    double samples = 0, share = 0;
+    bool available = false;
+};
+// Stack evidence credits each matching app class (or file union) once per sample.
+// Older apps fall back to their scope-attributed class counters.
+std::array<LifecycleWeight, lifecycleCount> lifecycleWeights(const ProfileView& profile,
+    const std::vector<std::string>& types);
+// Rebuild whenever the snapshot's stack names change. Optional count aids regression checks.
+void prepareLifecycleWeights(ProfileView& profile, size_t* resolvedFunctions = nullptr);
+class LifecycleWeightCache {
+public:
+    const std::array<LifecycleWeight, lifecycleCount>& get(const ProfileView& profile,
+        int64_t pid, unsigned revision, const std::vector<std::string>& types);
+private:
+    int64_t pid_ = 0;
+    unsigned revision_ = 0;
+    std::shared_ptr<const LifecycleIndex> index_;
+    std::map<std::vector<std::string>, std::array<LifecycleWeight, lifecycleCount>> weights_;
 };
 using ProfileSource = trussc::internal::ProfileCodeSource;
 bool isIdleFunction(const std::string& name);

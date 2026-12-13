@@ -1,5 +1,6 @@
 #pragma once
 #include <filesystem>
+#include <array>
 #include <map>
 #include <string>
 #include <vector>
@@ -48,7 +49,13 @@ std::string fileBoxBadge(const FileBox& box);
 std::vector<std::vector<std::string>> crossAreaFileBoxes(const IncludeGraph& graph,
     const std::vector<bool>& common);
 std::vector<bool> shortcutFileEdges(const IncludeGraph& graph, const std::vector<bool>& common);
-std::map<std::string, std::vector<std::string>> classFiles(const std::filesystem::path& projectDir);
+enum LifecycleSlot : size_t { lifecycleSetup, lifecycleUpdate, lifecycleDraw, lifecycleEvents,
+    lifecycleAudio, lifecycleThreads, lifecycleCount };
+using LifecycleDeclarations = std::array<std::vector<std::string>, lifecycleCount>;
+using ClassLifecycle = std::map<std::string, LifecycleDeclarations>;
+// Source evidence, not proof that a method is called. Keys follow classFiles' simple class names.
+std::map<std::string, std::vector<std::string>> classFiles(const std::filesystem::path& projectDir,
+    ClassLifecycle* lifecycle = nullptr);
 IncludeGraph buildIncludeGraph(const std::filesystem::path& projectDir,
     const std::filesystem::path& buildDir, const std::string& appTarget);
 }
