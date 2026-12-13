@@ -3,7 +3,6 @@
 #include "GeneratedFile.h"
 #include "ProcessCapture.h"
 #ifdef _WIN32
-#include "BuildSetup.h"   // quoteWindowsArgument
 #include "VsDetector.h"
 #include <windows.h>
 #include <shellapi.h>
@@ -14,40 +13,22 @@
 
 using namespace std;
 
+// Called on the Hub's launch worker, including all filesystem/CLI discovery.
+// Some launchers remain alive for the editor's lifetime: observe only startup.
+static string launchEditor(const vector<string>& argv, projectOps::ProcessOptions options) {
+    options.inheritOutput = true;
+    // Bound (startup feedback): observe failures for five seconds without waiting for editor lifetime.
+    options.detachAfter = chrono::seconds(5);
 #ifdef _WIN32
-// Readable text for a Win32 error code.
-static string windowsErrorText(DWORD code) {
-    wchar_t* buffer = nullptr;
-    const DWORD length = FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
-        nullptr, code, 0, reinterpret_cast<LPWSTR>(&buffer), 0, nullptr);
-    string text;
-    if (length && buffer) {
-        wstring wide(buffer, length);
-        while (!wide.empty() && (wide.back() == L'\r' || wide.back() == L'\n' || wide.back() == L' ')) wide.pop_back();
-        text = fs::path(wide).string();
-    }
-    if (buffer) LocalFree(buffer);
-    return (text.empty() ? "error" : text) + " (" + to_string(code) + ")";
+    options.waitForExit = true;
+    options.noConsole = options.hideConsole;
+#endif
+    const auto result = projectOps::runProcess(argv, {}, options);
+    if (result.exitCode == 0) return {};
+    return argv.front() + (result.exitCode == -1 ? " could not be started" : " exited with code " + to_string(result.exitCode));
 }
 
-// Starts `program` with `arguments` without waiting for it and without touching
-// its console (a GUI app). Empty on success; otherwise why it could not start.
-static string launchDetachedWindows(const fs::path& program, const vector<string>& arguments, const fs::path& workingDirectory) {
-    wstring commandLine = fs::path(quoteWindowsArgument(program.string())).wstring();
-    for (const auto& argument : arguments) commandLine += L" " + fs::path(quoteWindowsArgument(argument)).wstring();
-    const wstring application = program.wstring();
-    const wstring directory = workingDirectory.wstring();
-    STARTUPINFOW startup = {};
-    startup.cb = sizeof(startup);
-    PROCESS_INFORMATION process = {};
-    if (!CreateProcessW(application.c_str(), commandLine.data(), nullptr, nullptr, FALSE, CREATE_UNICODE_ENVIRONMENT,
-            nullptr, directory.empty() ? nullptr : directory.c_str(), &startup, &process))
-        return windowsErrorText(GetLastError());
-    CloseHandle(process.hThread);
-    CloseHandle(process.hProcess);
-    return "";
-}
-
+#ifdef _WIN32
 // devenv.exe of the newest Visual Studio installation that has one, or empty.
 static fs::path findDevenv() {
     for (const auto& vs : VsDetector::detectInstalledVersions()) {   // newest first
@@ -101,7 +82,6 @@ string IdeHelper::openInIde(IdeType ideType, const string& projectPath) {
             break;
     }
 #elif defined(_WIN32)
-    options.waitForExit = false;
     // Windows programs such as explorer.exe ignore mixed-slash paths, so pass backslashes.
     const fs::path nativePath = fs::path(path).make_preferred();
     switch (ideType) {
@@ -109,10 +89,7 @@ string IdeHelper::openInIde(IdeType ideType, const string& projectPath) {
         case IdeType::Cursor: {
             options.hideConsole = true;
             const string name = (ideType == IdeType::VSCode) ? "code" : "cursor";
-            // runProcess reports a program it cannot start (not on PATH) as exit code -1.
-            if (projectOps::runProcess({name, nativePath.string()}, {}, options).exitCode != 0)
-                return string(getIdeName(ideType)) + " not found (could not start \"" + name + "\")";
-            return "";
+            return launchEditor({name, nativePath.string()}, options);
         }
         case IdeType::Xcode:
             return "Xcode is not available on Windows";
@@ -136,7 +113,7 @@ string IdeHelper::openInIde(IdeType ideType, const string& projectPath) {
             }
             const fs::path devenv = findDevenv();
             if (!devenv.empty()) {
-                const string problem = launchDetachedWindows(devenv, {solution.string()}, fs::path(options.workingDirectory));
+                const string problem = launchEditor({devenv.string(), solution.string()}, options);
                 if (!problem.empty()) return "Failed to start Visual Studio: " + problem;
                 return "";
             }
@@ -150,41 +127,35 @@ string IdeHelper::openInIde(IdeType ideType, const string& projectPath) {
             return "";
         }
         case IdeType::CMakeOnly:
-            if (isFile) { projectOps::runProcess({"explorer.exe", nativePath.string()}, {}, options); return ""; }
+            if (isFile) { return launchEditor({"explorer.exe", nativePath.string()}, options); }
             // Start an interactive terminal in the project directory.
             argv = {"cmd.exe", "/k"};
             options.newConsole = true;
             break;
     }
 #else
-    // Linux: launchers are fire-and-forget. Only a program that cannot be started
-    // counts as a failure; its exit code (e.g. gnome-terminal --wait when the
-    // window closes) is never seen.
+    // Observe startup failures on the worker; a running editor is left alone.
     string problem;
     switch (ideType) {
         case IdeType::VSCode:
         case IdeType::Cursor:
-            problem = projectOps::launchDetached({ideType == IdeType::VSCode ? "code" : "cursor", path}, options.workingDirectory);
+            problem = launchEditor({ideType == IdeType::VSCode ? "code" : "cursor", path}, options);
             break;
         case IdeType::Xcode:
             return "Xcode is not available on Linux";
         case IdeType::VisualStudio:
             return "Visual Studio is not available on Linux";
         case IdeType::CMakeOnly:
-            if (isFile) { problem = projectOps::launchDetached({"xdg-open", path}, options.workingDirectory); break; }
-            problem = projectOps::launchDetached({"x-terminal-emulator", "--working-directory=" + path}, path);
-            if (!problem.empty()) problem = projectOps::launchDetached({"gnome-terminal", "--working-directory=" + path}, path);
+            if (isFile) { problem = launchEditor({"xdg-open", path}, options); break; }
+            problem = launchEditor({"x-terminal-emulator", "--working-directory=" + path}, options);
+            if (!problem.empty()) problem = launchEditor({"gnome-terminal", "--working-directory=" + path}, options);
             break;
     }
     if (!problem.empty()) return "Failed to open project in " + string(getIdeName(ideType)) + ": " + problem;
     return "";
 #endif
 
-    if (!argv.empty() && projectOps::runProcess(argv, {}, options).exitCode != 0) {
-        return "Failed to open project in " + string(getIdeName(ideType));
-    }
-
-    return "";  // Success
+    return argv.empty() ? string{} : launchEditor(argv, options);
 }
 
 string IdeHelper::openFileInProject(IdeType ideType, const string& projectPath, const string& filePath, int line) {
@@ -227,17 +198,10 @@ string IdeHelper::openFileInProject(IdeType ideType, const string& projectPath, 
     options.workingDirectory = project;
     options.inheritOutput = true;
 #ifdef _WIN32
-    options.waitForExit = false;
     options.hideConsole = true;
-    if (projectOps::runProcess(argv, {}, options).exitCode != 0)
-        return string(getIdeName(ideType)) + " not found (could not start \"" + cli + "\")";
-    return "";
-#else
-    // Fire-and-forget, as in openInIde: an editor CLI may wait for its window.
-    if (auto problem = projectOps::launchDetached(argv, options.workingDirectory); !problem.empty())
-        return "Failed to open the file in " + string(getIdeName(ideType)) + ": " + problem;
-    return "";
 #endif
+    const auto problem = launchEditor(argv, options);
+    return problem.empty() ? string{} : "Failed to open the file in " + string(getIdeName(ideType)) + ": " + problem;
 }
 
 void IdeHelper::generateXcodeSchemes(const string& path) {

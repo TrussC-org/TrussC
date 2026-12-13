@@ -624,7 +624,7 @@ class HubApp : public App {
         packNote = problem.empty() ? "" : text("export.reveal_failed");
     }
     bool graphicsUpdate = false, graphicsSdkWarning = false;
-    std::string driftRevision;
+    std::string driftRevision, editorWarning;
     const bool androidHome = hasSetupEnvironment("ANDROID_HOME");
     const bool javaHome = hasSetupEnvironment("JAVA_HOME");
     std::vector<projectOps::AddonEntry> addons, beforeAdd;
@@ -802,26 +802,43 @@ class HubApp : public App {
             if (revision != "unknown") driftRevision = revision;
         }
     }
-    void driftBanner() {
-        if (monitor || driftRevision.empty()) return;
-        if (preferences.contains("dismissedDrift") && preferences["dismissedDrift"].is_string() && preferences["dismissedDrift"] == driftRevision) return;
+    // Shared yellow banner for source drift and editor launch failures.
+    bool warningBanner(const char* message, const char* id) {
         const auto pos = ImGui::GetCursorScreenPos();
         const float width = ImGui::GetContentRegionAvail().x;
-        const float height = ImGui::GetTextLineHeight() + 16;
+        const float textWidth = (std::max)(1.0f, width - ImGui::GetTextLineHeight() - 40);
+        const float height = ImGui::CalcTextSize(message, nullptr, false, textWidth).y + 16;
         auto* draw = ImGui::GetWindowDrawList();
         draw->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + height), ImGui::GetColorU32(theme().palette.warningSoft), gui2::corner(10));
-        draw->AddText(ImVec2(pos.x + 12, pos.y + 8), ImGui::GetColorU32(theme().palette.warningText), text("setup.drift"));
-        ImGui::SetCursorScreenPos(ImVec2(pos.x + width - height, pos.y));
-        ImGui::PushID("drift-dismiss");
-        if (removeButton(height)) {
-            preferences["dismissedDrift"] = driftRevision;
-            savePreferences();
-        }
+        draw->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(pos.x + 12, pos.y + 8), ImGui::GetColorU32(theme().palette.warningText), message, nullptr, textWidth);
+        ImGui::SetCursorScreenPos(ImVec2(pos.x + width - ImGui::GetTextLineHeight() - 16, pos.y));
+        ImGui::PushID(id);
+        const bool dismissed = removeButton(ImGui::GetTextLineHeight() + 16);
         ImGui::PopID();
         ImGui::SetCursorScreenPos(ImVec2(pos.x, pos.y + height));
         ImGui::Dummy(ImVec2(width, 0));
         if (!home)
             ImGui::SetCursorScreenPos({pos.x, pos.y + height + gui2::draftSpacing::cardGap});
+        return dismissed;
+    }
+    void driftBanner() {
+        if (!editorWarning.empty()) {
+            if (warningBanner(editorWarning.c_str(), "editor-dismiss")) editorWarning.clear();
+            return;
+        }
+        if (monitor || driftRevision.empty()) return;
+        if (preferences.contains("dismissedDrift") && preferences["dismissedDrift"].is_string() && preferences["dismissedDrift"] == driftRevision) return;
+        if (warningBanner(text("setup.drift"), "drift-dismiss")) {
+            preferences["dismissedDrift"] = driftRevision;
+            savePreferences();
+        }
+    }
+    // Consume only on the main thread. No persisted dismissal: each failure
+    // replaces the message, including another attempt with the same error.
+    void editorOpenFailed(const std::string& problem) {
+        editorWarning = problem;
+        log(problem);
+        openStarted = {};
     }
     void savePreferences() {
         try {
@@ -1329,9 +1346,9 @@ class HubApp : public App {
             if (monitorDisabled && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
                 tooltip((std::string(text(navLabel)) + "\n" + text("nav.monitor_tip")).c_str());
             ImGui::SetCursorPosY(frameTop);
-            if (monitor) return;
         }
         driftBanner();
+        if (monitor) return;
         }
         if (headerOnly || project.path.empty()) return;
         beginCard("##project");
@@ -3432,8 +3449,11 @@ public:
         }
         if (openingFile.valid() && openingFile.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             changed = true;
-            auto problem = openingFile.get();
-            if (!problem.empty()) error(problem);
+            std::string problem;
+            try { problem = openingFile.get(); }
+            catch (const std::exception& e) { problem = e.what(); }
+            catch (...) { problem = "Unknown error opening the editor"; }
+            if (!problem.empty()) editorOpenFailed(problem);
         }
         if (!openingFile.valid() && !pendingOpens.empty()) {
             const auto ide = project.presets.hasIde ? project.presets.ide : IdeType::CMakeOnly;
@@ -3444,12 +3464,11 @@ public:
         }
         if (openingProject.valid() && openingProject.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             changed = true;
-            auto problem = openingProject.get();
-            if (!problem.empty()) {
-                openStarted = {}; // A failed launch can be retried at once.
-                error(problem);
-            }
-            else hubDiagnostic.clear();
+            std::string problem;
+            try { problem = openingProject.get(); }
+            catch (const std::exception& e) { problem = e.what(); }
+            catch (...) { problem = "Unknown error opening the editor"; }
+            if (!problem.empty()) editorOpenFailed(problem);
         }
         if (openLog.valid() && openLog.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             changed = true;

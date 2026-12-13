@@ -18,6 +18,7 @@ enum class IdeType {
 class IdeHelper {
 public:
     // Open project in specified IDE
+    // Observe launcher startup for up to five seconds; call on a worker thread.
     // Returns empty string on success, error message on failure
     static std::string openInIde(IdeType ideType, const std::string& path);
 

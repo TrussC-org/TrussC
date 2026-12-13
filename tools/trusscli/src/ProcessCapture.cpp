@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <mutex>
 #include <sstream>
+#include <climits>
 
 #ifdef _WIN32
 #include "BuildSetup.h"   // quoteWindowsArgument
@@ -25,6 +26,13 @@
 #include <signal.h>
 #include <spawn.h>
 #include <sys/wait.h>
+#include <sys/resource.h>
+#include <time.h>
+#ifdef __linux__
+#include <sys/syscall.h>
+#elif defined(__APPLE__)
+#include <sys/sysctl.h>
+#endif
 #include <unistd.h>
 extern char** environ;
 #endif
@@ -276,6 +284,145 @@ string launchDetached(const vector<string>& argv, const string& workingDirectory
     if (got == static_cast<ssize_t>(sizeof error)) return argv[0] + ": " + strerror(error);
     return {};
 }
+// The Hub owns only this short-lived helper. The editor is its child and is
+// reparented when observation ends, so no Hub thread waits for an editor's life.
+static ProcessResult observeEditor(const vector<string>& argv, const ProcessOptions& options) {
+    ProcessResult result;
+    const string program = findExecutable(argv[0]);
+    if (program.empty()) return result;
+    vector<char*> arguments;
+    for (const auto& argument : argv) arguments.push_back(const_cast<char*>(argument.c_str()));
+    arguments.push_back(nullptr);
+    vector<string> environment;
+    for (char** entry = environ; *entry; ++entry) {
+        const string value = *entry;
+        if (!options.environment.count(value.substr(0, value.find('=')))) environment.push_back(value);
+    }
+    for (const auto& [key, value] : options.environment) environment.push_back(key + "=" + value);
+    vector<char*> environmentPointers;
+    for (auto& value : environment) environmentPointers.push_back(value.data());
+    environmentPointers.push_back(nullptr);
+    const char* directory = options.workingDirectory.empty() ? nullptr : options.workingDirectory.c_str();
+    const char* executable = program.c_str();
+    char* const* childArguments = arguments.data();
+    char* const* childEnvironment = environmentPointers.data();
+    const auto observationMilliseconds = options.detachAfter.count();
+    struct rlimit descriptorLimit;
+    if (getrlimit(RLIMIT_NOFILE, &descriptorLimit) != 0) return result;
+    rlim_t descriptorEnd = descriptorLimit.rlim_max;
+#ifdef __APPLE__
+    // Darwin commonly reports an infinite hard rlimit. Its kernel ceiling is
+    // finite and covers descriptors above a subsequently lowered soft limit.
+    int kernelDescriptorLimit = 0;
+    size_t limitSize = sizeof kernelDescriptorLimit;
+    if (sysctlbyname("kern.maxfilesperproc", &kernelDescriptorLimit, &limitSize, nullptr, 0) != 0 ||
+        kernelDescriptorLimit <= 0) return result;
+    descriptorEnd = descriptorEnd == RLIM_INFINITY ? static_cast<rlim_t>(kernelDescriptorLimit) :
+        max(descriptorEnd, static_cast<rlim_t>(kernelDescriptorLimit));
+#endif
+    descriptorEnd = min(descriptorEnd, static_cast<rlim_t>(INT_MAX));
+    int report[2];
+    if (pipe(report) != 0) return result;
+    fcntl(report[0], F_SETFD, FD_CLOEXEC);
+    fcntl(report[1], F_SETFD, FD_CLOEXEC);
+    const pid_t helper = fork();
+    if (helper == 0) {
+        // Only async-signal-safe operations after fork in this multithreaded app.
+        close(report[0]);
+        if (report[1] != 3) {
+            if (dup2(report[1], 3) < 0) _exit(1);
+            close(report[1]);
+        }
+        fcntl(3, F_SETFD, FD_CLOEXEC);
+#if defined(__linux__) && defined(SYS_close_range)
+        if (syscall(SYS_close_range, 4u, ~0u, 0u) != 0)
+#endif
+            for (rlim_t fd = 4; fd < descriptorEnd; ++fd) close(static_cast<int>(fd));
+        setsid();
+        int execReport[2];
+        if (pipe(execReport) != 0) _exit(1);
+        if (fcntl(execReport[1], F_SETFD, FD_CLOEXEC) < 0 ||
+            fcntl(execReport[0], F_SETFL, O_NONBLOCK) < 0) _exit(1);
+        const pid_t editor = fork();
+        if (editor == 0) {
+            close(3);
+            close(execReport[0]);
+            int error = 0;
+            if (directory && chdir(directory) != 0) error = errno;
+            else {
+                execve(executable, childArguments, childEnvironment);
+                error = errno;
+            }
+            const ssize_t ignored = write(execReport[1], &error, sizeof error);
+            (void)ignored;
+            _exit(127);
+        }
+        close(execReport[1]);
+        const pid_t started = editor > 0 ? editor : -1;
+        if (write(3, &started, sizeof started) != sizeof started) _exit(1);
+        int exitCode = -1;
+        if (editor > 0) {
+            timespec began{};
+            clock_gettime(CLOCK_MONOTONIC, &began);
+            for (;;) {
+                int status = 0;
+                const pid_t waited = waitpid(editor, &status, WNOHANG);
+                if (waited == editor) {
+                    int error = 0;
+                    ssize_t got;
+                    do { got = read(execReport[0], &error, sizeof error); } while (got < 0 && errno == EINTR);
+                    if (got == 0 && WIFEXITED(status)) exitCode = WEXITSTATUS(status);
+                    break;
+                }
+                if (waited < 0 && errno != EINTR) break;
+                timespec now{};
+                clock_gettime(CLOCK_MONOTONIC, &now);
+                const auto elapsed = (now.tv_sec - began.tv_sec) * 1000LL +
+                                     (now.tv_nsec - began.tv_nsec) / 1000000;
+                if (elapsed >= observationMilliseconds) { exitCode = 0; break; }
+                const timespec pause{0, 10000000};
+                nanosleep(&pause, nullptr);
+            }
+        }
+        // No blocking exec handshake: even a child stuck in chdir/exec must
+        // outlive the helper rather than hold it past the observation window.
+        close(execReport[0]);
+        const ssize_t ignored = write(3, &exitCode, sizeof exitCode);
+        (void)ignored;
+        _exit(0);
+    }
+    close(report[1]);
+    if (helper < 0) { close(report[0]); return result; }
+    // Reap even when a notification callback throws. This waits only for the
+    // observation helper, never for the long-lived editor.
+    struct HelperOwner {
+        pid_t pid;
+        int descriptor;
+        ~HelperOwner() {
+            close(descriptor);
+            int status;
+            while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+        }
+    } owner{helper, report[0]};
+    auto receive = [&](void* value, size_t size) {
+        size_t received = 0;
+        while (received < size) {
+            const ssize_t count = read(report[0], static_cast<char*>(value) + received, size - received);
+            if (count < 0 && errno == EINTR) continue;
+            if (count <= 0) return false;
+            received += static_cast<size_t>(count);
+        }
+        return true;
+    };
+    pid_t editor = -1;
+    if (!receive(&editor, sizeof editor)) return result;
+    if (editor > 0) {
+        if (options.spawned) options.spawned(editor);
+        if (options.started) options.started();
+    }
+    receive(&result.exitCode, sizeof result.exitCode);
+    return result;
+}
 #endif
 
 ProcessResult runProcess(const vector<string>& argv,
@@ -292,6 +439,8 @@ ProcessResult runProcess(const vector<string>& argv,
     cout.flush();
     cerr.flush();
 #ifndef _WIN32
+    if (options.detachAfter.count() > 0 && options.inheritOutput && !ownGroup)
+        return observeEditor(argv, options);
     vector<char*> cargv;
     for (const auto& argument : argv) cargv.push_back(const_cast<char*>(argument.c_str()));
     cargv.push_back(nullptr);
@@ -323,7 +472,7 @@ ProcessResult runProcess(const vector<string>& argv,
     }
     posix_spawnattr_t attributes;
     posix_spawnattr_init(&attributes);
-    if (ownGroup) {
+    if (ownGroup || options.detachAfter.count() > 0) {
         posix_spawnattr_setpgroup(&attributes, 0);
         posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETPGROUP);
     }
@@ -373,7 +522,8 @@ ProcessResult runProcess(const vector<string>& argv,
     HANDLE job = ownGroup ? CreateJobObjectW(nullptr, nullptr) : nullptr;
     STARTUPINFOW startup = {};
     startup.cb = sizeof(startup);
-    startup.dwFlags = options.newConsole ? 0 : STARTF_USESTDHANDLES;
+    const bool isolatedLaunch = options.detachAfter.count() > 0 && options.inheritOutput && !ownGroup;
+    startup.dwFlags = options.newConsole || isolatedLaunch ? 0 : STARTF_USESTDHANDLES;
     if (options.hideConsole && GetConsoleCP() == 0) {
         startup.dwFlags |= STARTF_USESHOWWINDOW;
         startup.wShowWindow = SW_HIDE;
@@ -390,7 +540,7 @@ ProcessResult runProcess(const vector<string>& argv,
     DWORD flags = CREATE_SUSPENDED;
     // CLI children retain the console group so Ctrl-C reaches their own
     // handlers exactly as before; GUI/layer children get an isolated group.
-    if (ownGroup) flags |= CREATE_NEW_PROCESS_GROUP;
+    if (ownGroup || options.detachAfter.count() > 0) flags |= CREATE_NEW_PROCESS_GROUP;
     if (options.newConsole) flags |= CREATE_NEW_CONSOLE;
     else if (options.noConsole || (!options.waitForExit && options.hideConsole)) flags |= CREATE_NO_WINDOW;
     else if (GetConsoleCP() == 0) flags |= ownGroup ? CREATE_NEW_CONSOLE : CREATE_NO_WINDOW;
@@ -424,7 +574,7 @@ ProcessResult runProcess(const vector<string>& argv,
     auto wideCommandLine = filesystem::path(commandLine).wstring();
     const auto wideDirectory = filesystem::path(options.workingDirectory).wstring();
     const BOOL started = (!ownGroup || job) && CreateProcessW(wideApplication.empty() ? nullptr : wideApplication.c_str(),
-        wideCommandLine.data(), nullptr, nullptr, TRUE, flags, environmentBlock.empty() ? nullptr : environmentBlock.data(),
+        wideCommandLine.data(), nullptr, nullptr, isolatedLaunch ? FALSE : TRUE, flags, environmentBlock.empty() ? nullptr : environmentBlock.data(),
         wideDirectory.empty() ? nullptr : wideDirectory.c_str(), &startup, &process);
     if (writeEnd) CloseHandle(writeEnd);
     if (!started || (job && !AssignProcessToJobObject(job, process.hProcess))) {
@@ -495,6 +645,10 @@ ProcessResult runProcess(const vector<string>& argv,
             ProcessRunner::state(handle, ProcessState::StillRunning);
     };
     char buffer[4096];
+#ifdef _WIN32
+    const auto detachDeadline = chrono::steady_clock::now() + options.detachAfter;
+    const bool observeLaunch = options.detachAfter.count() > 0 && options.inheritOutput && !ownGroup;
+#endif
     bool exited = false, pipeClosed = options.inheritOutput;
 #ifndef _WIN32
     int status = 0;
@@ -522,6 +676,11 @@ ProcessResult runProcess(const vector<string>& argv,
 #else
     while (true) {
         checkStop();
+        if (observeLaunch && !exited && chrono::steady_clock::now() >= detachDeadline) {
+            CloseHandle(process.hProcess);
+            result.exitCode = 0;
+            return result;
+        }
         DWORD available = 0;
         if (!pipeClosed && !PeekNamedPipe(readEnd, nullptr, 0, nullptr, &available, nullptr)) pipeClosed = true;
         if (available) {

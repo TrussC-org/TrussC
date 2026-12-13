@@ -43,6 +43,9 @@ struct ProcessOptions {
     std::map<std::string, std::string> environment; // ASCII child-only overrides (MCP endpoint); preserve the inherited environment.
     std::function<void(int64_t)> spawned;
     std::function<bool()> gracefulStop; // Worker; true gives MCP a grace period before signals.
+    // Editor launchers: observe early failure, then leave the app running. Only
+    // used with inheritOutput and without cancellation/timeout; never kills it.
+    std::chrono::milliseconds detachAfter{0};
     bool inheritOutput = false;
     bool hideConsole = false; // Known console tools only: SW_HIDE also hides an app's first window, so Stop would send CTRL_BREAK instead of WM_CLOSE.
 #ifdef _WIN32
