@@ -582,17 +582,13 @@ ProfileReadSnapshot countProfileSamples(const std::deque<ProfileSample>& samples
 }
 
 void appendProfileLifecycle(ProfileReadSnapshot& target, const ProfileReadSnapshot& source, int threadSlot) {
-    const size_t phases[] = {static_cast<size_t>(ProfilePhase::Setup),
-        static_cast<size_t>(ProfilePhase::Update), static_cast<size_t>(ProfilePhase::Draw),
-        static_cast<size_t>(ProfilePhase::Event)};
-    for (const auto& stack : source.stacks) {
-        ProfileLifecycleStack row;
-        if (threadSlot >= 0) row.byPhase[threadSlot] = stack.samples;
-        else for (size_t slot = 0; slot < 4; ++slot) row.byPhase[slot] = stack.byPhase[phases[slot]];
-        if (std::all_of(row.byPhase.begin(), row.byPhase.end(), [](auto n) { return n == 0; })) continue;
-        for (size_t index : stack.frames) row.frames.push_back(source.functions[index]);
-        target.lifecycleStacks.push_back(std::move(row));
-    }
+    target.lifecycleRequested = true;
+    if (&target == &source && threadSlot == -1) return; // Reuse main's existing counted stacks.
+    ProfileReadSnapshot copy;
+    copy.stacks = source.stacks;
+    copy.functions = source.functions;
+    copy.lifecycleThreadSlot = threadSlot;
+    target.lifecycleThreads.push_back(std::move(copy));
 }
 
 ProfileDenseFunctions::ProfileDenseFunctions(const ProfileReadSnapshot& snapshot) {
@@ -2919,8 +2915,10 @@ internal::ProfileReadSnapshot internal::snapshotProfile(double seconds, uint64_t
             internal::appendProfileLifecycle(snapshot, snapshot, -1);
             for (const auto& [id, row] : state.threads) {
                 (void)id;
-                internal::appendProfileLifecycle(snapshot, internal::countProfileSamples(row.samples, state.symbols, begin, end),
-                    row.name == "audio" ? 4 : 5);
+                auto counted = internal::countProfileSamples(row.samples, state.symbols, begin, end);
+                counted.profile = {}; // Only stacks and their symbol rows are needed by the worker.
+                counted.lifecycleThreadSlot = row.name == "audio" ? 4 : 5;
+                snapshot.lifecycleThreads.push_back(std::move(counted));
             }
         }
         const auto firstFrame = std::lower_bound(state.frameStarts.begin(), state.frameStarts.end(), begin);

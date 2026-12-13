@@ -225,14 +225,14 @@ void profileToolStages() {
     appendProfileLifecycle(snapshot, snapshot, -1);
     auto expected = profileSnapshotToJson(snapshot, true, 20, false, 1);
     check("profile stage fixture includes unpruned Draw lifecycle stacks",
-        expected["lifecycleStacks"].size() == 2 && expected["lifecycleStacks"][0]["byPhase"][2] == 2);
+        expected["lifecycleClasses"].size() == 1 && expected["lifecycleClasses"][0]["byPhase"][2] == 3);
     expected["sampleHz"] = 1000.0;
     const auto lifecycleFlat = expected.dump();
-    expected.erase("lifecycleStacks");
+    expected.erase("lifecycleClasses");
     const auto flat = expected.dump();
     expected["callTree"] = profileCallTree(samples, symbols, 0, 1, 1);
     const auto tree = expected.dump();
-    expected["lifecycleStacks"] = profileSnapshotToJson(snapshot, true, 20, false, 1)["lifecycleStacks"];
+    expected["lifecycleClasses"] = profileSnapshotToJson(snapshot, true, 20, false, 1)["lifecycleClasses"];
     const auto lifecycleTree = expected.dump();
     auto reference = [&](bool includeTree, int lifecycle) -> const std::string& {
         return lifecycle == 1 ? (includeTree ? lifecycleTree : lifecycleFlat) : (includeTree ? tree : flat);

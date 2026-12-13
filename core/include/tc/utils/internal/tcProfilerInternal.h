@@ -321,10 +321,6 @@ struct ProfileCountedStack {
     uint64_t samples = 0;
     std::array<uint64_t, static_cast<size_t>(ProfilePhase::Count)> byPhase{};
 };
-struct ProfileLifecycleStack {
-    std::vector<ProfileFunction> frames; // Leaf first, resolved by the existing symbolizer.
-    std::array<uint64_t, 6> byPhase{}; // Setup, update, draw, events, audio, threads.
-};
 struct ProfileEntryCount {
     size_t function = ProfileSymbols::noType; // Outermost eligible function, or none.
     uint64_t samples = 0;
@@ -333,7 +329,11 @@ struct ProfileThreadEntries {
     std::vector<ProfileEntryCount> stacks; // Unique retained stacks and live counts; no sample scan.
 };
 struct ProfileReadSnapshot {
-    std::vector<ProfileLifecycleStack> lifecycleStacks; // All threads, independent of selected profiler view.
+    bool lifecycleRequested = false;
+    int lifecycleThreadSlot = -1;
+    // Owning compact counted stacks: names copied once per thread, never per stack.
+    // Classification and per-class grouping happen in the HTTP worker.
+    std::vector<ProfileReadSnapshot> lifecycleThreads;
     std::vector<ProfileThreadEntries> threadEntries; // Parallel to profile.threads; whole retained window.
     std::vector<std::shared_ptr<const std::string>> entrySymbols; // Needed names, owned once at publish.
     bool main = true; // Non-main snapshots suppress main-only edges.

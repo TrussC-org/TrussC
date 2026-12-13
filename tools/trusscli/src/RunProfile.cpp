@@ -7,10 +7,6 @@
 #include <filesystem>
 #include <string_view>
 #include <tuple>
-#ifndef _WIN32
-#include <cstdlib>
-#include <cxxabi.h>
-#endif
 
 namespace projectOps {
 struct LifecycleIndex {
@@ -23,39 +19,51 @@ struct LifecycleIndex {
 };
 void prepareLifecycleWeights(ProfileView& profile, size_t* resolvedFunctions) {
     auto index = std::make_shared<LifecycleIndex>();
-    // Name is the complete identity used by the resolver; include clones and trampolines.
-    // Addresses alone can be reused across hot-reload modules.
     std::map<std::string, size_t> functions;
-    for (const auto& stack : profile.lifecycleStacks) {
-        const size_t stackId = index->samples.size();
-        index->samples.push_back(stack.byPhase);
-        for (size_t slot = 0; slot < lifecycleCount; ++slot) index->totals[slot] += stack.byPhase[slot];
-        for (const auto& frame : stack.frames) {
-            auto [found, inserted] = functions.try_emplace(frame.name, index->functions.size());
-            if (inserted) {
-                if (resolvedFunctions) ++*resolvedFunctions;
-                auto name = threadCallable(frame.name).value_or(frame.name);
-                auto owner = trussc::internal::profileCodeSource(name, "", false, "") == ProfileSource::app
-                    ? classQualifier(name) : std::string{};
-                index->functions.push_back({std::move(name), std::move(owner), {}});
-            }
-            auto& function = index->functions[found->second];
-            if (function.owner.empty()) continue;
-            if (function.stacks.empty() || function.stacks.back() != stackId) function.stacks.push_back(stackId);
-            auto add = [&](const std::string& key) {
-                auto& stacks = index->classes[key].stacks;
-                if (stacks.empty() || stacks.back() != stackId) stacks.push_back(stackId);
-            };
-            add(function.owner);
-            const auto scope = function.owner.rfind("::");
-            auto bare = function.owner.substr(scope == std::string::npos ? 0 : scope + 2);
-            bare.resize(bare.find('<') == std::string::npos ? bare.size() : bare.find('<'));
-            add(bare);
+    auto addClass = [&](const std::string& type, size_t groupId) {
+        auto& groups = index->classes[type].stacks;
+        if (groups.empty() || groups.back() != groupId) groups.push_back(groupId);
+    };
+    auto addFrame = [&](const std::string& frameName, size_t groupId) {
+        auto [found, inserted] = functions.try_emplace(frameName, index->functions.size());
+        if (inserted) {
+            if (resolvedFunctions) ++*resolvedFunctions;
+            auto name = threadCallable(frameName).value_or(frameName);
+            auto owner = trussc::internal::profileCodeSource(name, "", false, "") == ProfileSource::app
+                ? classQualifier(name) : std::string{};
+            index->functions.push_back({std::move(name), std::move(owner), {}});
+        }
+        auto& function = index->functions[found->second];
+        if (function.owner.empty()) return;
+        if (function.stacks.empty() || function.stacks.back() != groupId) function.stacks.push_back(groupId);
+        addClass(function.owner, groupId);
+        const auto scope = function.owner.rfind("::");
+        auto bare = function.owner.substr(scope == std::string::npos ? 0 : scope + 2);
+        bare.resize(bare.find('<') == std::string::npos ? bare.size() : bare.find('<'));
+        addClass(bare, groupId);
+    };
+    auto addCounts = [&](const auto& counts) {
+        const size_t groupId = index->samples.size();
+        index->samples.push_back(counts);
+        for (size_t slot = 0; slot < lifecycleCount; ++slot) index->totals[slot] += counts[slot];
+        return groupId;
+    };
+    if (profile.hasLifecycleClasses) {
+        for (const auto& group : profile.lifecycleClasses) {
+            const size_t groupId = addCounts(group.byPhase);
+            for (const auto& type : group.classes) addClass(type, groupId);
+            for (const auto& [owner, name] : group.templates) index->functions.push_back({name, owner, {groupId}});
+            for (const auto& frame : group.unresolved) addFrame(frame.name, groupId);
+        }
+    } else {
+        for (const auto& stack : profile.lifecycleStacks) {
+            const size_t groupId = addCounts(stack.byPhase);
+            for (const auto& frame : stack.frames) addFrame(frame.name, groupId);
         }
     }
     for (auto& [name, entry] : index->classes) {
-        for (size_t stack : entry.stacks)
-            for (size_t slot = 0; slot < lifecycleCount; ++slot) entry.weights[slot].samples += index->samples[stack][slot];
+        for (size_t groupId : entry.stacks)
+            for (size_t slot = 0; slot < lifecycleCount; ++slot) entry.weights[slot].samples += index->samples[groupId][slot];
         for (size_t slot = 0; slot < lifecycleCount; ++slot) {
             entry.weights[slot].available = index->totals[slot] > 0;
             if (entry.weights[slot].available) entry.weights[slot].share = entry.weights[slot].samples / index->totals[slot];
@@ -79,7 +87,7 @@ std::array<LifecycleWeight, lifecycleCount> lifecycleWeights(const ProfileView& 
     const std::vector<std::string>& types) {
     std::array<LifecycleWeight, lifecycleCount> result{};
     if (!profile.running.value_or(false) || !profile.supported.value_or(true)) return result;
-    if (profile.hasLifecycleStacks) {
+    if (profile.hasLifecycleClasses || profile.hasLifecycleStacks) {
         if (!profile.lifecycleIndex) {
             auto prepared = profile;
             prepareLifecycleWeights(prepared);
@@ -129,27 +137,7 @@ using Json = nlohmann::json;
 namespace {
 // The sampler demangles names, but compiler clones ("_ZN...E.cold.1", ".llvm.123") fail
 // there and arrive mangled. Retry without the clone suffix so they read and classify normally.
-std::string demangled(const std::string& name) {
-#ifdef _WIN32
-    return name;
-#else
-    const bool mangled = name.starts_with("_Z") || name.starts_with("__Z");
-    if (!mangled) return name;
-    std::string symbol = name.starts_with("__Z") ? name.substr(1) : name;
-    std::string suffix;
-    const auto dot = symbol.find('.');
-    if (dot != std::string::npos) {
-        suffix = " [" + symbol.substr(dot + 1) + "]";
-        symbol.resize(dot);
-    }
-    int status = 0;
-    char* text = abi::__cxa_demangle(symbol.c_str(), nullptr, nullptr, &status);
-    if (status != 0 || !text) return name;
-    std::string result = text;
-    std::free(text);
-    return result + suffix;
-#endif
-}
+std::string demangled(const std::string& name) { return trussc::internal::profileDemangledName(name); }
 std::optional<double> number(const Json& object, const char* key) {
     if (!object.is_object()) return {};
     const auto it = object.find(key);
@@ -268,39 +256,7 @@ double idleSamples(const ProfileView& profile) {
 }
 bool executableModule(const std::string& module, const std::string& executable) { return trussc::internal::isProfileExecutableModule(module, executable); }
 bool appModule(const std::string& module, const std::string& executable) { return trussc::internal::isProfileAppModule(module, executable); }
-std::optional<std::string> threadCallable(const std::string& name) {
-    // The C++ runtime starts a std::thread in a template trampoline; an optimized build inlines the
-    // user's callable into it, so the callable only survives as a template argument:
-    //   libc++     std::__thread_proxy<std::tuple<std::unique_ptr<std::__thread_struct>, F, Args...>>
-    //   libstdc++  std::thread::_State_impl<std::thread::_Invoker<std::tuple<F, Args...>>>::_M_run()
-    //   MSVC       std::thread::_Invoke<std::tuple<F, Args...>, 0>
-    if (name.find("__thread_proxy") == std::string::npos && name.find("thread::_State_impl") == std::string::npos &&
-        name.find("thread::_Invoke") == std::string::npos) return std::nullopt;
-    const auto tuple = name.find("tuple<");
-    if (tuple == std::string::npos) return std::nullopt;
-    int depth = 0, parens = 0;
-    std::string argument;
-    // Walk the tuple's top-level arguments: the first one outside std:: is the callable (libc++ puts its
-    // own unique_ptr<__thread_struct> first). A TrussC callable or a bare function pointer names no app code.
-    for (size_t i = tuple + 6; i < name.size(); ++i) {
-        const char c = name[i];
-        if ((c == ',' || c == '>') && depth == 0 && parens == 0) {
-            const auto first = argument.find_first_not_of(' ');
-            const auto trimmed = first == std::string::npos ? std::string{} : argument.substr(first);
-            argument.clear();
-            if (trimmed.starts_with("std::") && c == ',') continue;
-            if (trimmed.empty() || trimmed.starts_with("std::") || trimmed.starts_with("trussc::") ||
-                trimmed.starts_with("tc::") || trimmed.find("*)") != std::string::npos) return std::nullopt;
-            return trimmed;
-        }
-        if (c == '(') ++parens;
-        else if (c == ')') --parens;
-        else if (c == '<') ++depth;
-        else if (c == '>') --depth;
-        argument += c;
-    }
-    return std::nullopt;
-}
+std::optional<std::string> threadCallable(const std::string& name) { return trussc::internal::profileThreadCallable(name); }
 std::string threadCallableLabel(const std::string& callable) {
     // "tcApp::setup()::$_0" / "tcApp::setup()::'lambda'()" read as "tcApp::setup lambda".
     for (const char* marker : {"::$_", "::'lambda", "::<lambda_", "::{lambda"}) {
@@ -317,13 +273,7 @@ std::string threadCallableLabel(const std::string& callable) {
 ProfileSource profileSource(const ProfileRow& row, const std::string& executable) {
     return trussc::internal::profileCodeSource(row.name, row.module, row.stub, executable);
 }
-std::string classQualifier(const std::string& name) {
-    // Share the template, return type, operator and lambda parsing used by display names.
-    const auto shortened = shortFunctionName(withoutStub(name));
-    const auto arguments = shortened.find('(');
-    const auto scope = shortened.rfind("::", arguments);
-    return scope == std::string::npos ? std::string{} : shortened.substr(0, scope);
-}
+std::string classQualifier(const std::string& name) { return trussc::internal::profileClassQualifier(name); }
 std::vector<ProfileRow> foldStubs(std::vector<ProfileRow> functions) {
     return foldStubs(std::move(functions), "");
 }
@@ -537,6 +487,28 @@ ProfileView parseProfile(const Json& json, int topN) {
             if (thread.cpuSeconds && *thread.cpuSeconds < 0) thread.cpuSeconds.reset();
             thread.alive = boolean(value, "alive");
             result.threads.push_back(std::move(thread));
+        }
+    }
+    if (json.is_object() && json.contains("lifecycleClasses") && json["lifecycleClasses"].is_array()) {
+        result.hasLifecycleClasses = true;
+        for (const auto& value : json["lifecycleClasses"]) {
+            if (!value.is_object() || !value.contains("classes") || !value["classes"].is_array() ||
+                !value.contains("byPhase") || !value["byPhase"].is_array()) continue;
+            LifecycleClassGroup group;
+            for (const auto& type : value["classes"]) if (type.is_string()) group.classes.push_back(type.get<std::string>());
+            std::sort(group.classes.begin(), group.classes.end());
+            group.classes.erase(std::unique(group.classes.begin(), group.classes.end()), group.classes.end());
+            for (size_t slot = 0; slot < lifecycleCount && slot < value["byPhase"].size(); ++slot) {
+                const auto& item = value["byPhase"][slot];
+                if (!item.is_number()) continue;
+                const double count = item.get<double>();
+                if (std::isfinite(count) && count >= 0) group.byPhase[slot] = count;
+            }
+            if (value.contains("templates") && value["templates"].is_array())
+                for (const auto& item : value["templates"])
+                    if (item.is_object()) group.templates.emplace_back(string(item, "owner"), string(item, "name"));
+            group.unresolved = list(value, "unresolved");
+            result.lifecycleClasses.push_back(std::move(group));
         }
     }
     if (json.is_object() && json.contains("lifecycleStacks") && json["lifecycleStacks"].is_array()) {
