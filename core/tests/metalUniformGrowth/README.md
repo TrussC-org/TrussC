@@ -51,3 +51,8 @@ stencil clear/default discard, and the absence of stencil on depth-only targets.
 
 The project-root `core-local.cmake.in` installs the private core hook in the
 app build’s `test-core` directory, including after `trusscli update`.
+
+The runner extracts transient buffer/image writes and backend discard into
+`sync_mock.mm`. It checks acquisition before either write, reuse of one pending
+command buffer, finishing a pending blit before shutdown submission, and both
+pending-work and idle shutdown ordering.
