@@ -43103,14 +43103,17 @@ details.ko = '''
 '''
 related = ["Texture", "Sound"]
 platform_note.en = '''
+- On Web, each player owns its video element, canvas, and playback state; multiple players can play, seek, draw, and close independently.
 - Playback uses AVFoundation on macOS and iOS, Media Foundation on Windows, FFmpeg on Linux, and an HTML5 video element with canvas copying on Web.
 - Android playback is unimplemented: the backend load operation logs a warning and fails, and playback hooks perform no work.
 '''
 platform_note.ja = '''
+- Web では各プレーヤーが video 要素、canvas、再生状態を個別に所有し、複数のプレーヤーを独立して再生、シーク、描画、終了できます。
 - 再生には macOS と iOS で AVFoundation、Windows で Media Foundation、Linux で FFmpeg、Web で HTML5 の video 要素と canvas 経由のコピーを使用します。
 - Android の再生は未実装です。バックエンドの読み込みは警告を出して失敗し、再生処理は何もしません。
 '''
 platform_note.ko = '''
+- Web에서는 각 플레이어가 video 요소, canvas와 재생 상태를 개별적으로 소유하므로 여러 플레이어를 독립적으로 재생, 탐색, 그리기, 닫기 할 수 있습니다.
 - 재생에는 macOS와 iOS에서 AVFoundation, Windows에서 Media Foundation, Linux에서 FFmpeg, Web에서 HTML5 video 요소와 canvas를 통한 복사를 사용합니다.
 - Android 재생은 미구현입니다. 백엔드 불러오기는 경고를 출력하고 실패하며 재생 처리는 아무 작업도 하지 않습니다.
 '''
