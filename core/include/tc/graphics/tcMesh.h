@@ -636,6 +636,15 @@ public:
     // Draw with texture
     void draw(const Texture& texture) const {
         if (vertices_.empty()) return;
+        if (mode_ == PrimitiveMode::Points) {
+            drawNoLightingWithTexture(texture);
+            return;
+        }
+        if (hasNormals() && normals_.size() >= vertices_.size() &&
+            internal::currentWindowContext().currentMaterial) {
+            drawGpuPbrWithBaseColorTexture(&texture);
+            return;
+        }
         drawNoLightingWithTexture(texture);
     }
 
@@ -728,6 +737,12 @@ public:
 
     // Draw with lighting (CPU-side lighting calculation)
     void drawWithLighting() const {
+        drawWithLightingTexture(nullptr);
+    }
+
+private:
+    // CPU fallback keeps the per-draw texture and material/vertex RGBA.
+    void drawWithLightingTexture(const Texture* texture) const {
         if (mode_ == PrimitiveMode::Points) {
             drawNoLighting();
             return;
@@ -741,6 +756,7 @@ public:
         Material mat = baseMaterial;
         const Color& base = baseMaterial.getBaseColor();
 
+        if (texture) texture->bind();
         if (internal::isLineMesh(mode_)) sgl_begin_lines();
         else sgl_begin_triangles();
 
@@ -759,6 +775,10 @@ public:
                                    base.b * color.b, base.a * color.a));
             const Color litColor = calculateLighting(worldPos, worldNormal, mat);
 
+            if (texture) {
+                const Vec2 uv = idx < texCoords_.size() ? texCoords_[idx] : Vec2(0, 0);
+                sgl_t2f(uv.x, uv.y);
+            }
             sgl_c4f(litColor.r, litColor.g, litColor.b, litColor.a);
             sgl_v3f(localPos.x, localPos.y, localPos.z);
         };
@@ -777,8 +797,10 @@ public:
         }
 
         sgl_end();
+        if (texture) texture->unbind();
     }
 
+public:
     // Draw with texture (no lighting)
     void drawNoLightingWithTexture(const Texture& texture) const {
         if (vertices_.empty()) return;
@@ -924,6 +946,9 @@ private:
         const Vec2 uv = hasValidTexCoords() ? texCoords_[index] : Vec2(0, 0);
         writer.texCoord(uv.x, uv.y);
     }
+
+    // Per-draw override; never changes the active Material.
+    void drawGpuPbrWithBaseColorTexture(const Texture* texture) const;
 
     // Draw Triangle Fan as triangles
     void drawTriangleFan(bool useColors, bool useIndices) const {

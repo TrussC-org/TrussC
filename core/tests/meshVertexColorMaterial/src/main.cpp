@@ -107,6 +107,223 @@ void pixelChecks() {
     clearLights();
     resetBlendMode();
 }
+// #1822: explicit Texture/Image overrides only this draw's base color map.
+void texturedChecks() {
+    Image image;
+    image.allocate(1,1);
+    image.setColor(0,0,Color(0.3f,0.7f,0.5f,0.6f));
+    image.update();
+    Image original;
+    original.allocate(1,1);
+    original.setColor(0,0,Color(0.8f,0.2f,0.4f,1.0f));
+    original.update();
+    Light light;
+    light.setDirectional(0,0,-1);
+    addLight(light);
+    for (bool colored : {false,true}) {
+        Mesh mesh = panel(0,colored);
+        for (int i = 0; i < 6; ++i) mesh.addTexCoord(0.5f,0.5f);
+        for (bool lit : {false,true}) for (bool mapped : {false,true}) {
+            Material material;
+            material.setBaseColor(materialColor);
+            material.setMetallic(0.0f);
+            material.setBaseColorTexture(mapped ? &original.getTexture() : nullptr);
+            auto renderTexture = [&](int route) {
+                // Finish the preceding frame before recycling its Fbo resources.
+                sg_commit();
+                internal::drainPendingGpuDestroys();
+                Fbo target;
+                target.allocate(96,32);
+                target.begin();
+                clear();
+                setBlendMode(BlendMode::Disabled);
+                setColor(0.9f,0.1f,0.2f,0.7f);
+                if (lit) setMaterial(material);
+                else clearMaterial();
+                if (route == 0) mesh.draw(image.getTexture());
+                if (route == 1) mesh.draw(image);
+                if (route == 2) {
+                    if (lit) {
+                        Material reference = material;
+                        reference.setBaseColorTexture(&image.getTexture());
+                        setMaterial(reference);
+                        mesh.draw();
+                        setMaterial(material);
+                    } else mesh.drawNoLightingWithTexture(image.getTexture());
+                }
+                if (route == 3) mesh.draw();
+                if (route < 2) {
+                    check("texture overload selects PBR only with material",
+                          internal::currentTarget().deferredPbrDraws.empty() == !lit);
+                    check("explicit texture leaves material map unchanged",
+                          material.getBaseColorTexture() == (mapped ? &original.getTexture() : nullptr));
+                }
+                clearMaterial();
+                target.end();
+                std::array<unsigned char, 96*32*4> pixels{};
+                check("textured RGBA readback",target.readPixels(pixels.data()));
+                return pixels;
+            };
+            const auto before = renderTexture(3);
+            const auto expected = renderTexture(2);
+            for (int route : {0,1}) {
+                const auto actual = renderTexture(route);
+                bool matches = true;
+                for (int y = 8; y < 24; ++y) for (int x = 8; x < 24; ++x)
+                    for (int c = 0; c < 4; ++c) {
+                        const auto i = (y*96+x)*4+c;
+                        matches &= std::abs(int(actual[i])-int(expected[i])) <= 2;
+                    }
+                check(lit ? "explicit texture matches lit material map times vertex color"
+                          : "unlit explicit texture preserves drawing/vertex color",matches);
+                check("textured reference rendered",expected[(16*96+16)*4+3] != 0);
+            }
+            check("later ordinary draw retains original material texture",before == renderTexture(3));
+        }
+    }
+    clearLights();
+    setColor(1.0f);
+    resetBlendMode();
+}
+// Review regressions: topology, rejected primitives, unavailable resources.
+void texturedEdgeChecks() {
+    Image image;
+    image.allocate(1,1);
+    image.setColor(0,0,Color(0.3f,0.7f,0.5f,0.6f));
+    image.update();
+    Material material;
+    material.setBaseColor(materialColor);
+    material.setMetallic(0);
+    // An unavailable explicit texture must suppress this existing map too.
+    material.setBaseColorTexture(&image.getTexture());
+    Light light;
+    light.setDirectional(0,0,-1);
+    addLight(light);
+    auto renderEdge = [&](Mesh& mesh, const Texture& texture, int route, const Image* inputImage = nullptr) {
+        sg_commit();
+        internal::drainPendingGpuDestroys();
+        Fbo target;
+        target.allocate(96,32);
+        target.begin();
+        clear();
+        setBlendMode(BlendMode::Disabled);
+        setColor(0.9f,0.1f,0.2f,0.7f);
+        setMaterial(material);
+        if (route == 1) mesh.drawNoLightingWithTexture(texture);
+        else if (route == 2) {
+            Material reference = material;
+            reference.setBaseColorTexture(nullptr);
+            setMaterial(reference);
+            mesh.draw();
+        } else if (route == 3) {
+            // Independently form the CPU-lit vertex colors before texturing.
+            Mesh reference(mesh);
+            reference.clearColors();
+            for (size_t i = 0; i < mesh.getVertices().size(); ++i) {
+                Material m = material;
+                const auto& colors = mesh.getColors();
+                m.setBaseColor(i < colors.size() ? product(materialColor,colors[i]) : materialColor);
+                reference.addColor(calculateLighting(mesh.getVertices()[i],mesh.getNormals()[i],m));
+            }
+            reference.drawNoLightingWithTexture(texture);
+        } else {
+            std::vector<sg_buffer> held;
+            if (route == 4 || route == 5) {
+                // Reserve all remaining slots to exercise allocation fallback.
+                for (;;) {
+                    const sg_buffer buffer = sg_alloc_buffer();
+                    if (!buffer.id) break;
+                    held.push_back(buffer);
+                }
+            }
+            if (route == 5 && !held.empty()) {
+                // Leave exactly one slot: vertex allocation succeeds, index fails.
+                sg_dealloc_buffer(held.back());
+                held.pop_back();
+            }
+            if (inputImage) mesh.draw(*inputImage);
+            else mesh.draw(texture);
+            auto& commands = internal::currentTarget().deferredPbrDraws;
+            if (route == 4 || route == 5) {
+                check("buffer exhaustion uses lit CPU fallback",commands.empty());
+                // Broken builds may queue an unusable index buffer.
+                commands.clear();
+            }
+            if (mesh.getMode() == PrimitiveMode::Points)
+                check("textured points never use triangle PBR",commands.empty());
+            if (!texture.isAllocated() && mesh.getMode() != PrimitiveMode::Points) {
+                check("unavailable texture still records material draw",!commands.empty());
+                if (!commands.empty()) {
+                    const auto& cmd = commands.back().cmd;
+                    check("unavailable texture uses valid fallback view",
+                          sg_query_view_state(cmd.bind.views[VIEW_tc_pbr_baseColorTex]) == SG_RESOURCESTATE_VALID);
+                    check("unavailable texture uses valid fallback sampler",
+                          sg_query_sampler_state(cmd.bind.samplers[SMP_tc_pbr_baseColorTexSmp]) == SG_RESOURCESTATE_VALID);
+                    check("unavailable texture disables sampling",cmd.fsp.texFlags[0] == 0);
+                    // Report invalid bindings without submitting them to the
+                    // driver when running this test against a broken build.
+                    if (sg_query_view_state(cmd.bind.views[VIEW_tc_pbr_baseColorTex]) != SG_RESOURCESTATE_VALID ||
+                        sg_query_sampler_state(cmd.bind.samplers[SMP_tc_pbr_baseColorTexSmp]) != SG_RESOURCESTATE_VALID)
+                        commands.clear();
+                }
+            }
+            for (auto buffer : held) sg_dealloc_buffer(buffer);
+        }
+        clearMaterial();
+        target.end();
+        std::array<unsigned char,96*32*4> pixels{};
+        check("edge-case RGBA readback",target.readPixels(pixels.data()));
+        return pixels;
+    };
+    for (int count : {1,2,6}) {
+        Mesh points;
+        points.setMode(PrimitiveMode::Points);
+        for (int i = 0; i < count; ++i) {
+            points.addVertex(8+(i%3)*8,8+(i/3)*8,0);
+            points.addNormal(0,0,1);
+            points.addTexCoord(0.5f,0.5f);
+        }
+        const auto expected = renderEdge(points,image.getTexture(),1);
+        const auto actual = renderEdge(points,image.getTexture(),0);
+        check("one/two/six textured points retain exact topology",actual == expected);
+        int covered = 0;
+        for (size_t i = 3; i < actual.size(); i += 4) covered += actual[i] != 0;
+        check("each textured point renders one pixel",covered == count);
+    }
+    for (bool colored : {false,true}) {
+        Mesh mesh = panel(0,colored);
+        for (int i = 0; i < 6; ++i) { mesh.addTexCoord(0.5f,0.5f); mesh.addIndex(i); }
+        const auto expected = renderEdge(mesh,image.getTexture(),0);
+        Mesh rejected(mesh);
+        for (unsigned int i : {999u,999u,999u}) rejected.addIndex(i);
+        check("rejected primitive preserves surviving textured PBR pixels",
+              renderEdge(rejected,image.getTexture(),0) == expected);
+        Texture empty;
+        Image pending;
+        Image failed;
+        check("missing image load fails",!failed.load("/nonexistent/trussc-review-image.png"));
+        const auto identity = renderEdge(mesh,empty,2);
+        for (const Texture* texture : {&empty,&pending.getTexture(),&failed.getTexture()})
+            check("missing/pending image preserves material with identity texture",
+                  renderEdge(mesh,*texture,0) == identity);
+        check("pending Image overload uses identity texture",
+              renderEdge(mesh,pending.getTexture(),0,&pending) == identity);
+        check("failed Image overload uses identity texture",
+              renderEdge(mesh,failed.getTexture(),0,&failed) == identity);
+        Mesh fresh = panel(0,colored);
+        for (int i = 0; i < 6; ++i) fresh.addTexCoord(0.5f,0.5f);
+        const auto cpuExpected = renderEdge(fresh,image.getTexture(),3);
+        for (int route : {4,5}) {
+            // Each case must begin without cached buffers.
+            Mesh allocationMesh(fresh);
+            check("allocation fallback retains material texture and vertex RGBA",
+                  renderEdge(allocationMesh,image.getTexture(),route) == cpuExpected);
+        }
+    }
+    clearLights();
+    setColor(1.0f);
+    resetBlendMode();
+}
 int runSurfaceless() {
     EGLDisplay display = EGL_NO_DISPLAY;
     EGLContext context = EGL_NO_CONTEXT;
@@ -160,6 +377,8 @@ int runSurfaceless() {
         auto* previous = internal::currentWindowCtx();
         internal::currentWindowCtx() = &owner;
         pixelChecks();
+        texturedChecks();
+        texturedEdgeChecks();
         sg_commit();
         internal::drainPendingGpuDestroys();
         internal::currentWindowCtx() = previous;

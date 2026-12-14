@@ -10828,21 +10828,21 @@ description.ja = "フレームバッファの内容を画像ファイルに保�
 description.ko = "프레임버퍼 내용을 이미지 파일로 저장한다."
 details.en = '''
 - `save(path)` synchronously copies the framebuffer into an RGBA8 `Image` and saves its pixels. The copy also uploads that Image's texture. See `Fbo::readPixels` for conversion, orientation, readback cost, timing, and platform restrictions.
-- The case-insensitive extension selects JPEG for `.jpg` or `.jpeg` at quality 90, BMP for `.bmp`, and PNG for every other extension. Float attachments are saved through RGBA8 conversion rather than as HDR data.
+- The case-insensitive extension selects JPEG for `.jpg` or `.jpeg` at quality 90, BMP for `.bmp`, TGA for `.tga`, and PNG for every other extension. Float attachments are saved through RGBA8 conversion rather than as HDR data.
 - Returns `SaveResult` after the save finishes. Readback failure returns `SaveError::WriteFailed` with the message `Cannot read Fbo pixels`; encoding and filesystem errors are reported by the image saver.
 - Relative paths are resolved with `getDataPath()`, missing parent directories are created, and bundle paths return `SaveError::AccessDenied`.
 - Writes to `<file>.tmp`, checks writing and close, then replaces the destination by rename. Failed writes preserve the previous file and remove the temporary file. Atomic replacement does not guarantee durability after power loss.
 '''
 details.ja = '''
 - `save(path)` はフレームバッファを RGBA8 の `Image` に同期コピーして、そのピクセルを保存します。コピー時にはその Image のテクスチャもアップロードします。変換、上下の向き、読み出しの負荷、タイミング、プラットフォーム制限は `Fbo::readPixels` を参照してください。
-- 拡張子は大文字・小文字を区別せず、`.jpg` と `.jpeg` は品質 90 の JPEG、`.bmp` は BMP、それ以外はすべて PNG を選びます。浮動小数点の添付画像も HDR データとしてではなく RGBA8 への変換を経て保存します。
+- 拡張子は大文字・小文字を区別せず、`.jpg` と `.jpeg` は品質 90 の JPEG、`.bmp` は BMP、`.tga` は TGA、それ以外はすべて PNG を選びます。浮動小数点の添付画像も HDR データとしてではなく RGBA8 への変換を経て保存します。
 - 保存完了後に `SaveResult` を返します。読み出し失敗時はメッセージ `Cannot read Fbo pixels` を持つ `SaveError::WriteFailed` を返し、エンコードやファイルシステムのエラーは画像保存処理が報告します。
 - 相対パスは `getDataPath()` で解決し、存在しない親フォルダーを作成します。バンドル内のパスは `SaveError::AccessDenied` を返します。
 - `<file>.tmp` に書き込み、書き込みとクローズを確認してから名前変更で保存先を置き換えます。書き込みに失敗すると既存ファイルを保持し、一時ファイルを削除します。アトミックな置換は電源断時の永続性を保証しません。
 '''
 details.ko = '''
 - `save(path)`는 프레임버퍼를 RGBA8 `Image`로 동기 복사한 뒤 픽셀을 저장합니다. 복사할 때 해당 Image의 텍스처도 업로드합니다. 변환, 상하 방향, 읽기 비용, 호출 시점, 플랫폼 제한은 `Fbo::readPixels`를 참조하세요.
-- 확장자는 대소문자를 구분하지 않으며 `.jpg`와 `.jpeg`는 품질 90의 JPEG, `.bmp`는 BMP, 나머지는 모두 PNG를 선택합니다. 부동소수점 첨부 이미지도 HDR 데이터가 아닌 RGBA8 변환을 거쳐 저장합니다.
+- 확장자는 대소문자를 구분하지 않으며 `.jpg`와 `.jpeg`는 품질 90의 JPEG, `.bmp`는 BMP, `.tga`는 TGA, 나머지는 모두 PNG를 선택합니다. 부동소수점 첨부 이미지도 HDR 데이터가 아닌 RGBA8 변환을 거쳐 저장합니다.
 - 저장이 완료된 뒤 `SaveResult`를 반환합니다. 읽기에 실패하면 메시지가 `Cannot read Fbo pixels`인 `SaveError::WriteFailed`를 반환하며 인코딩과 파일 시스템 오류는 이미지 저장 처리가 보고합니다.
 - 상대 경로는 `getDataPath()`로 해석하고 없는 상위 폴더를 생성하며 번들 내부 경로는 `SaveError::AccessDenied`를 반환합니다.
 - `<file>.tmp`에 쓰고 쓰기와 닫기를 확인한 뒤 이름 변경으로 대상을 교체합니다. 쓰기에 실패하면 기존 파일을 보존하고 임시 파일을 삭제합니다. 원자적 교체는 전원 차단 시 영속성을 보장하지 않습니다.
@@ -10854,7 +10854,7 @@ void tcApp::draw() {
     if (saved) return;
     fbo.begin(0.2f, 0.4f, 0.6f);
     fbo.end();
-    auto result = fbo.save("output.png");
+    auto result = fbo.save("output.tga");
     saved = true;
     if (!result) logError("Fbo") << result.message;
 }
@@ -11696,6 +11696,7 @@ description.en = "Draws text with the loaded font."
 description.ja = "読み込んだフォントでテキストを描画する。"
 description.ko = "로드된 폰트로 텍스트를 그린다."
 details.en = '''
+- In horizontal writing, `Center` centers each line on x and `Right` aligns each line’s right edge to x, just like `drawBitmapString` and `drawBitmapStringHighlight`.
 - For N horizontal lines, the Font block is `N * lineHeight` tall: `Top`, `Center`, and `Bottom` anchor the block, with `(lineHeight - (ascent - descent)) / 2` above and below each metric box; `Baseline` anchors the first line's baseline.
 
 `Top` includes half-leading above the first metric box. To place the glyph metric top exactly at y, use a loaded `Font font` member and baseline alignment:
@@ -11715,6 +11716,7 @@ void tcApp::draw() {
 - Call Font methods on the main thread. `loadAsync` handles background preparation internally, while shared-cache access, GPU work, and completion delivery occur on the main thread.
 '''
 details.ja = '''
+- 横書きでは、`drawBitmapString` と `drawBitmapStringHighlight` と同じく、`Center` は各行の中央を x に、`Right` は各行の右端を x に揃えます。
 - 横書きの Font テキストは N 行で高さ `N * lineHeight` のブロックを作り、`Top`・`Center`・`Bottom` はブロックを基準に、各メトリクスボックスの上下に `(lineHeight - (ascent - descent)) / 2` を配置します。`Baseline` は先頭行のベースラインを基準にします。
 
 `Top` では、先頭のメトリクスボックスの上に半行間（half-leading）が入ります。グリフのメトリクス上端を y に正確に合わせるには、読み込み済みの `Font font` メンバーを使ってベースライン揃えを指定します。
@@ -11734,6 +11736,7 @@ void tcApp::draw() {
 - Font の関数はメインスレッドで呼び出してください。`loadAsync` は内部でバックグラウンドの準備を行いますが、共有キャッシュへのアクセス、GPU 処理、完了通知はメインスレッドで行います。
 '''
 details.ko = '''
+- 가로쓰기에서는 `drawBitmapString`, `drawBitmapStringHighlight`와 같이 `Center`는 각 줄의 중앙을 x에, `Right`는 각 줄의 오른쪽 끝을 x에 맞춥니다.
 - 가로쓰기 Font 텍스트는 N줄로 높이가 `N * lineHeight`인 블록을 만들며 `Top`, `Center`, `Bottom`은 블록을 기준으로 각 메트릭 상자 위아래에 `(lineHeight - (ascent - descent)) / 2`를 배치합니다. `Baseline`은 첫 줄의 기준선을 기준으로 합니다.
 
 `Top`은 첫 메트릭 상자 위의 반행간을 포함합니다. 글리프 메트릭 상단을 정확히 y에 맞추려면 로드된 `Font font` 멤버로 기준선 정렬을 지정합니다.
@@ -14331,21 +14334,21 @@ description.ja = "CPU の画像ピクセルをファイルに保存する。"
 description.ko = "CPU 이미지 픽셀을 파일에 저장한다."
 details.en = '''
 - Saves the current CPU pixels without GPU readback or an `update()` requirement. Returns a `SaveResult` that is true on success; empty or F32 pixels return `WriteFailed`.
-- Selects the encoder from the case-insensitive extension: `jpg` or `jpeg` uses JPEG quality 90, `bmp` uses BMP, and every other extension uses PNG. The supplied filename is retained.
+- Selects the encoder from the case-insensitive extension: `jpg` or `jpeg` uses JPEG quality 90, `bmp` uses BMP, `tga` uses TGA, and every other extension uses PNG. The supplied filename is retained.
 - Relative paths resolve through `getDataPath()`, absolute paths are used as given, and missing parent directories are created. Paths inside the app bundle return `AccessDenied`.
 - Encodes into memory, writes to `<file>.tmp`, checks writing and closing, then replaces the destination by rename. Failed writes preserve the previous file and remove the temporary file.
 - Atomic replacement does not guarantee durability after a power loss.
 '''
 details.ja = '''
 - GPU から読み戻さず、現在の CPU ピクセルを保存します。`update()` は不要です。成功時に真となる `SaveResult` を返し、空のピクセルや F32 ピクセルは `WriteFailed` になります。
-- 大文字小文字を区別せず拡張子でエンコーダーを選びます。`jpg` と `jpeg` は品質 90 の JPEG、`bmp` は BMP、それ以外はすべて PNG です。指定したファイル名は変更しません。
+- 大文字小文字を区別せず拡張子でエンコーダーを選びます。`jpg` と `jpeg` は品質 90 の JPEG、`bmp` は BMP、`tga` は TGA、それ以外はすべて PNG です。指定したファイル名は変更しません。
 - 相対パスは `getDataPath()` で解決し、絶対パスはそのまま使い、不足する親フォルダを作成します。アプリのバンドル内のパスは `AccessDenied` になります。
 - メモリ上で符号化し、`<file>.tmp` に書き込んで書き込みとクローズを確認してから、名前変更で保存先を置き換えます。書き込み失敗時は以前のファイルを保持し、一時ファイルを削除します。
 - アトミックな置換は、電源断後の永続性を保証するものではありません。
 '''
 details.ko = '''
 - GPU에서 읽어 오지 않고 현재 CPU 픽셀을 저장합니다. `update()`는 필요하지 않습니다. 성공 시 참으로 평가되는 `SaveResult`를 반환하며 빈 픽셀이나 F32 픽셀은 `WriteFailed`를 반환합니다.
-- 대소문자를 구분하지 않는 확장자로 인코더를 선택합니다. `jpg`와 `jpeg`는 품질 90의 JPEG, `bmp`는 BMP, 그 외 모든 확장자는 PNG를 사용합니다. 지정한 파일명은 유지합니다.
+- 대소문자를 구분하지 않는 확장자로 인코더를 선택합니다. `jpg`와 `jpeg`는 품질 90의 JPEG, `bmp`는 BMP, `tga`는 TGA, 그 외 모든 확장자는 PNG를 사용합니다. 지정한 파일명은 유지합니다.
 - 상대 경로는 `getDataPath()`로 해석하고 절대 경로는 그대로 사용하며 없는 상위 폴더를 생성합니다. 앱 번들 내부 경로는 `AccessDenied`를 반환합니다.
 - 메모리에서 인코딩하고 `<file>.tmp`에 쓴 뒤 쓰기와 닫기를 확인하고 이름 변경으로 저장 대상을 대체합니다. 쓰기에 실패하면 이전 파일을 보존하고 임시 파일을 삭제합니다.
 - 원자적 대체는 전원 차단 후의 영속성을 보장하지 않습니다.
@@ -14355,7 +14358,7 @@ snippet = '''
 void tcApp::setup() {
     if (!image.load("photo.png")) return;
     image.resize(320, 240);
-    auto result = image.save("exports/photo.png");
+    auto result = image.save("exports/photo.tga");
     if (!result) logError("Image") << result.message;
 }
 '''
@@ -19413,28 +19416,46 @@ description.ko = "메시를 그린다."
 details.en = '''
 - GPU PBR and `drawWithLighting()` multiply vertex RGBA into the material base RGBA. Missing vertex colors count as white, including when only part of the mesh has colors.
 - With no arguments, uses `drawGpuPoints()` for `PrimitiveMode::Points`; otherwise uses `drawGpuPbr()` when a material is active and the mesh has at least one normal per vertex, or `drawNoLighting()` when those conditions are not met.
-- The `const Texture&` and `const Image&` overloads use `drawNoLightingWithTexture()` regardless of the active material or primitive mode.
+- The `const Texture&` and `const Image&` overloads retain unlit point rendering for `PrimitiveMode::Points`; other modes use GPU PBR when a material is active and each vertex has a normal. The supplied texture replaces the base color texture for this draw only: material color × texture × vertex color, lit; `setColor()` does not tint it. The Material itself is unchanged. Unavailable explicit textures use an identity texture contribution. Otherwise they keep the unlit `drawNoLightingWithTexture()` behavior.
 - All overloads return without drawing when the vertex array is empty.
 - GPU paths retain mesh-owned buffers and reuse unchanged uploads. Mesh editing functions and non-const array getters mark the data changed; the next corresponding GPU draw rebuilds its buffers. Later writes through a reference retained across draws require `markGpuDirty()`.
+```cpp
+void tcApp::draw() { mesh.markGpuDirty(); mesh.draw(); }
+```
 - Clearing CPU arrays does not immediately release GPU buffers. After clearing all vertices, direct calls to `drawGpuPbr()` or `drawGpuPoints()` can still draw previously uploaded data.
+```cpp
+void tcApp::draw() { mesh.draw(); }
+```
 - GPU PBR and point draws capture their state when called and execute later in layer submission order, sharing the render target's depth buffer with 2D drawing.
 '''
 details.ja = '''
 - GPU PBR と `drawWithLighting()` は頂点の RGBA をマテリアルのベース RGBA に乗算します。一部の頂点だけに色がある場合も、色のない頂点は白として扱います。
 - 引数なしでは、`PrimitiveMode::Points` に `drawGpuPoints()` を使います。それ以外では、マテリアルが設定され、各頂点に少なくとも 1 個の法線がある場合に `drawGpuPbr()` を使い、条件を満たさない場合は `drawNoLighting()` を使います。
-- `const Texture&` と `const Image&` のオーバーロードは、設定中のマテリアルやプリミティブモードにかかわらず `drawNoLightingWithTexture()` を使います。
+- `const Texture&` と `const Image&` のオーバーロードは、`PrimitiveMode::Points` では従来のライティングなしの点描画を維持します。他のモードではマテリアルが設定され、各頂点に法線がある場合に GPU PBR を使います。渡したテクスチャはその描画だけのベースカラーテクスチャとなり、マテリアル色 × テクスチャ × 頂点色にライティングを適用します。`setColor()` は影響せず、Material 自体も変更しません。渡したテクスチャが利用できない場合は、テクスチャの寄与を白として扱います。それ以外は従来どおり `drawNoLightingWithTexture()` で描画します。
 - すべてのオーバーロードは、頂点配列が空の場合は描画せずに戻ります。
 - GPU 描画ではメッシュが所有するバッファを保持し、変更のないアップロード済みデータを再利用します。メッシュの編集関数と非 const の配列取得関数はデータを変更済みにし、次の対応する GPU 描画でバッファを作り直します。描画をまたいで保持した参照から後で書き込む場合は、`markGpuDirty()` が必要です。
+```cpp
+void tcApp::draw() { mesh.markGpuDirty(); mesh.draw(); }
+```
 - CPU 側の配列を空にしても GPU バッファはすぐには解放しません。全頂点を削除したあとに `drawGpuPbr()` や `drawGpuPoints()` を直接呼ぶと、以前アップロードしたデータが描画される場合があります。
+```cpp
+void tcApp::draw() { mesh.draw(); }
+```
 - GPU PBR 描画と点の描画は呼び出し時の状態を記録し、あとでレイヤーへの登録順に実行します。2D 描画と描画先の深度バッファを共有します。
 '''
 details.ko = '''
 - GPU PBR과 `drawWithLighting()`은 정점 RGBA를 재질의 기본 RGBA에 곱합니다. 일부 정점에만 색상이 있어도 색상이 없는 정점은 흰색으로 처리합니다.
 - 인수가 없으면 `PrimitiveMode::Points`에 `drawGpuPoints()`를 사용합니다. 그 외에는 머티리얼이 설정되어 있고 정점마다 법선이 하나 이상 있으면 `drawGpuPbr()`를 사용하며, 조건을 만족하지 않으면 `drawNoLighting()`을 사용합니다.
-- `const Texture&`와 `const Image&` 오버로드는 설정된 머티리얼이나 프리미티브 모드에 관계없이 `drawNoLightingWithTexture()`를 사용합니다.
+- `const Texture&`와 `const Image&` 오버로드는 `PrimitiveMode::Points`에서 기존의 조명 없는 점 그리기를 유지합니다. 다른 모드에서는 재질이 설정되어 있고 각 정점에 법선이 있으면 GPU PBR을 사용합니다. 전달한 텍스처는 해당 그리기의 기본 색상 텍스처를 대체하며, 재질 색상 × 텍스처 × 정점 색상에 조명을 적용합니다. `setColor()`는 영향을 주지 않으며 Material 자체도 변경하지 않습니다. 전달한 텍스처를 사용할 수 없으면 텍스처 기여를 흰색으로 처리합니다. 그 외에는 기존의 `drawNoLightingWithTexture()` 동작을 유지합니다.
 - 모든 오버로드는 정점 배열이 비어 있으면 그리지 않고 반환합니다.
 - GPU 그리기는 메시가 소유한 버퍼를 유지하고 변경되지 않은 업로드 데이터를 재사용합니다. 메시 편집 함수와 비 const 배열 접근 함수는 데이터를 변경된 것으로 표시하며, 다음 해당 GPU 그리기에서 버퍼를 다시 만듭니다. 그리기를 거쳐 유지한 참조로 나중에 값을 변경하면 `markGpuDirty()`가 필요합니다.
+```cpp
+void tcApp::draw() { mesh.markGpuDirty(); mesh.draw(); }
+```
 - CPU 배열을 비워도 GPU 버퍼는 즉시 해제되지 않습니다. 모든 정점을 삭제한 후 `drawGpuPbr()`나 `drawGpuPoints()`를 직접 호출하면 이전에 업로드한 데이터가 그려질 수 있습니다.
+```cpp
+void tcApp::draw() { mesh.draw(); }
+```
 - GPU PBR 그리기와 점 그리기는 호출 시점의 상태를 기록하고 나중에 레이어 제출 순서대로 실행합니다. 2D 그리기와 그리기 대상의 깊이 버퍼를 공유합니다.
 '''
 snippet = '''
@@ -19560,27 +19581,45 @@ description.ja = "ライティングなしでテクスチャ付きのメッシ�
 description.ko = "조명 없이 텍스처를 적용하여 메시를 그린다."
 details.en = '''
 - Under `pushShader()`, only `Triangles`, `TriangleStrip` and `TriangleFan` use the custom shader: they forward positions, colors and UVs without binding or unbinding the supplied texture. Select sampling with `Shader::setTexture()`; the shader controls color modulation and blending, ignoring the texture premultiplied-alpha flag. Lines, strips, loops and points retain the built-in textured path. The binding and modulation rules below apply to that built-in path.
-- Accepts `const Texture&` and draws using the mesh's primitive mode without lighting; an empty vertex array produces no drawing.
+- Accepts `const Texture&` and draws using the mesh's primitive mode without lighting, even with an active Material. Use `draw(texture)` for material lighting. An empty vertex array produces no drawing.
+```cpp
+void tcApp::draw() { setMaterial(material); mesh.draw(texture); clearMaterial(); }
+```
 - Uses normalized texture coordinates only when there is at least one coordinate per vertex; otherwise every vertex uses `(0, 0)`.
 - Uses vertex colors when there is at least one color per vertex and otherwise uses the current drawing color; this color modulates the texture.
 - Uses indices when present and otherwise uses vertex order; out-of-range indices are skipped individually. Triangle fans with fewer than three indices use vertex order instead.
 - Binds the supplied texture only if it is allocated, then submits vertices from CPU arrays. An unallocated texture leaves the earlier texture state unchanged, so drawing may use an earlier binding or remain untextured. Unbinds afterward, disabling texture drawing rather than restoring an earlier binding.
+```cpp
+void tcApp::draw() { if (texture.isAllocated()) mesh.drawNoLightingWithTexture(texture); }
+```
 '''
 details.ja = '''
 - `pushShader()` 中は `Triangles`、`TriangleStrip`、`TriangleFan` のみがカスタムシェーダーを使い、位置・色・UV を渡します。引数のテクスチャはバインドも解除もしません。サンプリングには `Shader::setTexture()` を使います。色の乗算とブレンドはシェーダーが制御し、テクスチャのアルファ乗算済みフラグは使いません。線・線ストリップ・ループ・点は組み込み経路を維持します。以下のバインドと乗算の規則は組み込み経路に適用されます。
-- `const Texture&` を受け取り、メッシュのプリミティブモードでライティングなしに描画します。頂点配列が空の場合は描画しません。
+- `const Texture&` を受け取り、Material が設定されていてもメッシュのプリミティブモードでライティングなしに描画します。マテリアルのライティングには `draw(texture)` を使います。頂点配列が空の場合は描画しません。
+```cpp
+void tcApp::draw() { setMaterial(material); mesh.draw(texture); clearMaterial(); }
+```
 - 各頂点に少なくとも 1 個の座標がある場合だけ正規化テクスチャ座標を使い、それ以外では全頂点が `(0, 0)` を使います。
 - 各頂点に少なくとも 1 個の色がある場合は頂点カラーを使い、それ以外は現在の描画色を使います。この色をテクスチャに乗算します。
 - インデックスがあればその順序を使い、なければ頂点順を使います。範囲外のインデックスは個別に飛ばします。三角形ファンのインデックスが 3 個未満の場合は、代わりに頂点順を使います。
 - 指定されたテクスチャが確保済みの場合だけバインドし、CPU 配列から頂点を送ります。未確保の場合は以前のテクスチャ状態を使うため、以前のバインドで描画するか、テクスチャなしで描画します。そのあとアンバインドし、以前のバインドは復元せず、テクスチャ描画を無効にします。
+```cpp
+void tcApp::draw() { if (texture.isAllocated()) mesh.drawNoLightingWithTexture(texture); }
+```
 '''
 details.ko = '''
 - `pushShader()` 안에서는 `Triangles`, `TriangleStrip`, `TriangleFan`만 커스텀 셰이더로 위치, 색상, UV를 전달하며 인수 텍스처를 바인딩하거나 해제하지 않습니다. 샘플링은 `Shader::setTexture()`로 지정합니다. 색상 곱셈과 블렌딩은 셰이더가 제어하며 텍스처의 알파 사전 곱셈 플래그는 사용하지 않습니다. 선, 선 스트립, 루프, 점은 내장 경로를 유지합니다. 아래 바인딩 및 곱셈 규칙은 내장 경로에 적용됩니다.
-- `const Texture&`를 받아 메시의 프리미티브 모드로 조명 없이 그립니다. 정점 배열이 비어 있으면 그리지 않습니다.
+- `const Texture&`를 받아 Material이 설정되어 있어도 메시의 프리미티브 모드로 조명 없이 그립니다. 재질 조명에는 `draw(texture)`를 사용합니다. 정점 배열이 비어 있으면 그리지 않습니다.
+```cpp
+void tcApp::draw() { setMaterial(material); mesh.draw(texture); clearMaterial(); }
+```
 - 정점마다 좌표가 하나 이상 있을 때만 정규화된 텍스처 좌표를 사용하며, 그렇지 않으면 모든 정점이 `(0, 0)`을 사용합니다.
 - 정점마다 색상이 하나 이상 있으면 정점 색상을 사용하고, 그렇지 않으면 현재 그리기 색상을 사용합니다. 이 색상을 텍스처에 곱합니다.
 - 인덱스가 있으면 인덱스 순서를 사용하고 없으면 정점 순서를 사용합니다. 범위를 벗어난 인덱스는 개별적으로 건너뜁니다. 삼각형 팬의 인덱스가 세 개 미만이면 대신 정점 순서를 사용합니다.
 - 지정된 텍스처가 할당된 경우에만 바인딩하고 CPU 배열에서 정점을 제출합니다. 할당되지 않은 텍스처는 이전 텍스처 상태를 유지하므로 이전 바인딩으로 그리거나 텍스처 없이 그립니다. 이후 바인딩을 해제하며, 이전 바인딩을 복원하지 않고 텍스처 그리기를 비활성화합니다.
+```cpp
+void tcApp::draw() { if (texture.isAllocated()) mesh.drawNoLightingWithTexture(texture); }
+```
 '''
 related = ["Mesh::drawNoLighting", "Texture"]
 
@@ -20805,23 +20844,22 @@ description.ko = "로컬 좌표의 레이와 추가 포인터 히트 영역의 �
 details.en = '''
 - Override the protected virtual `bool hitTest(const Ray& localRay, float& outDistance)` for pointer picking, rather than physics collision. On a hit, write the distance along the normalized local ray to `outDistance` and return `true`; the default returns `false`.
 - The owner's ray test runs first. If it misses, Mods are tested until one returns `true`, making the owner the hit node; this adds a shape and cannot reject a hit already accepted by the owner.
-- The search does not check the owner's event-enabled flag before calling Mods, so check `getOwner()->isEventsEnabled()` if the shape should honor it. See `Node::hitTest` for shared picking rules.
+- The search calls Mods' hit tests only when the owner has enabled events. See `Node::hitTest` for shared picking rules.
 '''
 details.ja = '''
 - protected の仮想関数 `bool hitTest(const Ray& localRay, float& outDistance)` をオーバーライドして、物理衝突ではなくポインタのヒット判定を定義します。ヒット時は、正規化されたローカルのレイに沿った距離を `outDistance` に書き込み、`true` を返します。標準実装は `false` を返します。
 - 最初に所有ノード自身のレイ判定を呼びます。外れた場合は、いずれかの Mod が `true` を返すまで判定し、所有ノードをヒット対象にします。形状を追加する仕組みなので、所有ノードが受け入れたヒットを拒否することはできません。
-- 検索は Mod を呼ぶ前に所有ノードのイベントフラグを確認しません。フラグに従う場合は `getOwner()->isEventsEnabled()` を確認してください。共通のヒット判定規則は `Node::hitTest` を参照してください。
+- 検索は所有ノードのイベントが有効な場合だけ Mod のヒット判定を呼びます。共通のヒット判定規則は `Node::hitTest` を参照してください。
 '''
 details.ko = '''
 - protected 가상 함수 `bool hitTest(const Ray& localRay, float& outDistance)`를 재정의하여 물리 충돌이 아닌 포인터 히트 검사를 정의합니다. 히트하면 정규화된 로컬 레이를 따른 거리를 `outDistance`에 기록하고 `true`를 반환합니다. 기본 구현은 `false`를 반환합니다.
 - 소유 노드 자체의 레이 검사를 먼저 호출합니다. 빗나가면 Mod 중 하나가 `true`를 반환할 때까지 검사하고 소유 노드를 히트 대상으로 선택합니다. 영역을 추가하는 방식이므로 소유 노드가 이미 받아들인 히트를 거부할 수는 없습니다.
-- 검색은 Mod를 호출하기 전에 소유 노드의 이벤트 활성화 플래그를 확인하지 않습니다. 이 플래그를 따르려면 `getOwner()->isEventsEnabled()`를 확인하세요. 공통 히트 검사 규칙은 `Node::hitTest`를 참조하세요.
+- 검색은 소유 노드의 이벤트가 활성화된 경우에만 Mod의 히트 검사를 호출합니다. 공통 히트 검사 규칙은 `Node::hitTest`를 참조하세요.
 '''
 snippet = '''
 class Ball : public Mod {
 protected:
     bool hitTest(const Ray& localRay, float& outDistance) override {
-        if (!getOwner()->isEventsEnabled()) return false;
         auto h = localRay.intersectSphere(30.0f);
         if (h.hit) outDistance = h.t;
         return h.hit;
@@ -21657,15 +21695,18 @@ description.ja = "受信側の座標系でのカーソル位置を表す。"
 description.ko = "수신 측 좌표계의 커서 위치를 나타낸다."
 details.en = '''
 - For `events().mouseXxx` listeners and App mouse callbacks, `pos == globalPos`. Screen coordinates are relative to the window's content area, with (0, 0) at the upper left, x increasing rightward, and y increasing downward.
-- In a node callback, `pos` is converted through the inverse of that node's global transform into local coordinates; `globalPos` retains the screen position. The same convention applies to mouse move, drag, and scroll arguments.
+- Unproject the screen position through the receiving node's picking camera and intersect the ray with its own local z = 0 plane. Camera stamps are inherited; within a composed LayerNode/ViewportNode subtree, descendant camera stamps are ignored and the enclosing camera is used. Without a camera stamp, use the vertical screen ray.
+- If there is no forward plane intersection or the node transform cannot be inverted, fall back to `globalToLocal(Vec3(screenX, screenY, 0))`. Each bubbled receiver computes its own position; `globalPos` remains in screen coordinates.
 '''
 details.ja = '''
 - `events().mouseXxx` のリスナーと App のマウスコールバックでは `pos == globalPos` です。スクリーン座標はウィンドウの内容領域を基準とし、左上が (0, 0)、右方向が x の正方向、下方向が y の正方向です。
-- ノードのコールバックでは、そのノードのグローバル変換の逆変換を使って `pos` をローカル座標に変換します。`globalPos` はスクリーン座標を保持します。マウス移動、ドラッグ、スクロールの引数にも同じ規則が適用されます。
+- スクリーン位置を受信ノードのピッキング用カメラで逆投影し、レイと自身のローカル z = 0 平面との交点を求めます。カメラ情報は親から継承します。合成される LayerNode/ViewportNode のサブツリー内では子孫のカメラ情報を無視し、外側のカメラを使います。カメラ情報がなければスクリーンに垂直なレイを使います。
+- 前方の交点がない場合やノード変換の逆行列を求められない場合は `globalToLocal(Vec3(screenX, screenY, 0))` に戻ります。バブリング先ごとに位置を計算し、`globalPos` はスクリーン座標を保持します。
 '''
 details.ko = '''
 - `events().mouseXxx` 리스너와 App 마우스 콜백에서는 `pos == globalPos`입니다. 스크린 좌표는 창의 내용 영역을 기준으로 하며, 왼쪽 위가 (0, 0)이고 x는 오른쪽으로, y는 아래쪽으로 증가합니다.
-- 노드 콜백에서는 해당 노드의 전역 변환에 대한 역변환으로 `pos`를 로컬 좌표로 변환합니다. `globalPos`는 스크린 위치를 유지합니다. 마우스 이동, 드래그, 스크롤 인자에도 같은 규칙을 적용합니다.
+- 화면 위치를 수신 노드의 피킹 카메라로 역투영하고 레이와 자신의 로컬 z = 0 평면의 교점을 구합니다. 카메라 정보는 부모에서 상속합니다. 합성되는 LayerNode/ViewportNode 서브트리에서는 자손의 카메라 정보를 무시하고 바깥쪽 카메라를 사용합니다. 카메라 정보가 없으면 화면에 수직인 레이를 사용합니다.
+- 전방 교점이 없거나 노드 변환을 역변환할 수 없으면 `globalToLocal(Vec3(screenX, screenY, 0))`로 대체합니다. 버블링 수신 노드마다 위치를 계산하며 `globalPos`는 화면 좌표를 유지합니다.
 '''
 
 ["MouseEventArgs::shift"]
@@ -21807,18 +21848,15 @@ description.ja = "ローカル座標でのカーソル移動量を保持する�
 description.ko = "로컬 좌표의 커서 이동량을 담는다."
 details.en = '''
 - For mouse input, movement is computed from the previous recorded cursor position, rather than the previous frame or only the previous event of the same kind; presses and releases also update that position.
-- Both move and drag arguments use `Vec2` fields: at App level, `delta` equals `globalDelta`, while a node receives `delta` as the difference between the current and previous screen positions transformed with its current transform; `globalDelta` remains in screen coordinates.
-- See `MouseEventArgs::pos` for coordinate conventions and units; `delta` uses local coordinates and `globalDelta` uses screen coordinates.
+- At App level, `delta == globalDelta`. For a node, `delta` is the difference between the current and previous cursor points computed with the current receiver-plane convention in `MouseEventArgs::pos` (including its fallback). `globalDelta` remains in screen coordinates.
 '''
 details.ja = '''
 - マウス入力の移動量は、前フレームや同じ種類の直前イベントだけではなく、前回記録したカーソル位置から計算します。ボタンを押したときと離したときも、その位置を更新します。
-- 移動とドラッグの引数はどちらも `Vec2` フィールドを使います。App レベルでは `delta == globalDelta` です。ノードが受け取る `delta` は、現在と直前のスクリーン位置を現在のノード変換で変換した差になります。`globalDelta` はスクリーン座標のままです。
-- 座標の規則と単位は `MouseEventArgs::pos` を参照してください。`delta` はローカル座標、`globalDelta` はスクリーン座標を使います。
+- App レベルでは `delta == globalDelta` です。ノードの `delta` は `MouseEventArgs::pos` の現在の受信平面の規則（フォールバックを含む）で求めた現在と直前のカーソル位置の差です。`globalDelta` はスクリーン座標を保持します。
 '''
 details.ko = '''
 - 마우스 입력의 이동량은 이전 프레임이나 같은 종류의 직전 이벤트만을 기준으로 하지 않고, 이전에 기록한 커서 위치로부터 계산합니다. 버튼을 누르거나 놓을 때도 해당 위치를 갱신합니다.
-- 이동과 드래그 인자는 모두 `Vec2` 필드를 사용합니다. App 수준에서는 `delta == globalDelta`입니다. 노드가 받는 `delta`는 현재와 직전 화면 위치를 현재 노드 변환으로 변환한 뒤 구한 차이입니다. `globalDelta`는 화면 좌표로 유지됩니다.
-- 좌표 규칙과 단위는 `MouseEventArgs::pos`를 참조하세요. `delta`는 로컬 좌표, `globalDelta`는 화면 좌표를 사용합니다.
+- App 수준에서는 `delta == globalDelta`입니다. 노드의 `delta`는 `MouseEventArgs::pos`의 현재 수신 평면 규칙(대체 동작 포함)으로 구한 현재와 직전 커서 위치의 차이입니다. `globalDelta`는 화면 좌표를 유지합니다.
 '''
 related = ["MouseMoveEventArgs::globalDelta", "MouseDragEventArgs::delta", "MouseEventArgs::pos"]
 
@@ -22684,15 +22722,15 @@ description.en = "Disables this node's event flag."
 description.ja = "このノードのイベントフラグを無効にする。"
 description.ko = "이 노드의 이벤트 플래그를 비활성화한다."
 details.en = '''
-- `disableEvents()` sets this node's event-enabled flag to `false`; `RectNode` then rejects direct hits, while its children are still tested.
+- `disableEvents()` sets this node's event-enabled flag to `false`; tree searches skip this node's and its Mods' hit tests, while its children are still tested.
 - This does not cancel an existing pointer grab or suppress key callbacks; see `Node::onMousePress` and `Node::hitTest` for the input rules.
 '''
 details.ja = '''
-- `disableEvents()` は、このノードのイベントフラグを `false` にします。`RectNode` 自身はヒットしなくなりますが、子のヒット判定は続きます。
+- `disableEvents()` は、このノードのイベントフラグを `false` にします。ツリーの検索は自身と付属 Mod のヒット判定を省略しますが、子のヒット判定は続きます。
 - 既存のポインタのつかみ状態やキーのコールバックは解除しません。入力の規則については `Node::onMousePress` と `Node::hitTest` を参照してください。
 '''
 details.ko = '''
-- `disableEvents()`는 이 노드의 이벤트 플래그를 `false`로 설정합니다. 이후 `RectNode` 자체는 히트하지 않지만 자식의 히트 검사는 계속합니다.
+- `disableEvents()`는 이 노드의 이벤트 플래그를 `false`로 설정합니다. 트리 검색은 이 노드와 연결된 Mod의 히트 검사를 건너뛰지만 자식의 히트 검사는 계속합니다.
 - 기존 포인터 잡기 상태를 해제하거나 키 콜백을 차단하지 않습니다. 입력 규칙은 `Node::onMousePress`와 `Node::hitTest`를 참조하세요.
 '''
 related = ["Node::enableEvents", "Node::isEventsEnabled", "Node::onMousePress", "Node::hitTest"]
@@ -22771,17 +22809,17 @@ description.ja = "このノードのイベントフラグを有効にする。"
 description.ko = "이 노드의 이벤트 플래그를 활성화한다."
 details.en = '''
 - `enableEvents()` sets this node's event-enabled flag to `true`; the flag is initially `false`.
-- `RectNode` checks this flag when testing hits; a plain `Node` also needs a hit shape as described in `Node::hitTest`.
+- Tree searches check this flag before calling any node's or its Mods' hit tests; a plain `Node` also needs a hit shape as described in `Node::hitTest`.
 - See `Node::onMousePress` for input handling; this flag does not gate key callbacks or events passed from a child to its parents.
 '''
 details.ja = '''
 - `enableEvents()` は、このノードのイベントフラグを `true` にします。初期値は `false` です。
-- `RectNode` はヒット判定時にこのフラグを確認します。通常の `Node` には、`Node::hitTest` で説明するヒット形状も必要です。
+- ツリーの検索は、すべてのノードと付属 Mod のヒット判定を呼ぶ前にこのフラグを確認します。通常の `Node` には、`Node::hitTest` で説明するヒット形状も必要です。
 - 入力処理については `Node::onMousePress` を参照してください。このフラグは、キーのコールバックや子から親へ渡されるイベントを制限しません。
 '''
 details.ko = '''
 - `enableEvents()`는 이 노드의 이벤트 플래그를 `true`로 설정합니다. 초기값은 `false`입니다.
-- `RectNode`는 히트 검사 시 이 플래그를 확인합니다. 일반 `Node`에는 `Node::hitTest`에서 설명하는 히트 영역도 필요합니다.
+- 트리 검색은 모든 노드와 연결된 Mod의 히트 검사를 호출하기 전에 이 플래그를 확인합니다. 일반 `Node`에는 `Node::hitTest`에서 설명하는 히트 영역도 필요합니다.
 - 입력 처리는 `Node::onMousePress`를 참조하세요. 이 플래그는 키 콜백이나 자식에서 부모로 전달되는 이벤트를 제한하지 않습니다.
 '''
 related = ["isOverlayHovered", "getMousePos", "Node::disableEvents", "Node::isEventsEnabled", "Node::hitTest", "Node::onMousePress"]
@@ -23263,16 +23301,19 @@ description.en = "Returns the mouse X coordinate in this node's local space."
 description.ja = "このノードのローカル座標系でマウスの X 座標を返す。"
 description.ko = "이 노드의 로컬 좌표계에서 마우스 X 좌표를 반환한다."
 details.en = '''
-- Returns the X component of `globalToLocal(Vec3(getGlobalMouseX(), getGlobalMouseY(), 0))` as a `float`, using the current window's mouse position.
-- Uses the current node transform without camera unprojection. For camera-aware hit positions, use `Node::findHitNodeFromScreen` and its result's `localPoint`; see `Node::localToGlobal` for coordinate spaces.
+- Returns the X component of the receiver-plane point as a `float`, using the current window's current mouse position. Uses the current node transform and camera snapshot, including for previous-frame positions.
+- Unproject the screen position through the receiving node's picking camera and intersect the ray with its own local z = 0 plane. Camera stamps are inherited; within a composed LayerNode/ViewportNode subtree, descendant camera stamps are ignored and the enclosing camera is used. Without a camera stamp, use the vertical screen ray.
+- If there is no forward plane intersection or the node transform cannot be inverted, fall back to `globalToLocal(Vec3(screenX, screenY, 0))`. Each bubbled receiver computes its own position; `globalPos` remains in screen coordinates.
 '''
 details.ja = '''
-- 現在のウィンドウのマウス位置を使い、`globalToLocal(Vec3(getGlobalMouseX(), getGlobalMouseY(), 0))` の X 成分を `float` で返します。
-- 現在のノード変換を使用し、カメラによる逆投影は行いません。カメラを考慮したヒット位置には `Node::findHitNodeFromScreen` の結果の `localPoint` を使用してください。座標系については `Node::localToGlobal` を参照してください。
+- 現在のウィンドウの現在のマウス位置から求めた受信ノードの平面上の点の X 成分を `float` で返します。前フレームの位置にも現在のノード変換とカメラ情報を使います。
+- スクリーン位置を受信ノードのピッキング用カメラで逆投影し、レイと自身のローカル z = 0 平面との交点を求めます。カメラ情報は親から継承します。合成される LayerNode/ViewportNode のサブツリー内では子孫のカメラ情報を無視し、外側のカメラを使います。カメラ情報がなければスクリーンに垂直なレイを使います。
+- 前方の交点がない場合やノード変換の逆行列を求められない場合は `globalToLocal(Vec3(screenX, screenY, 0))` に戻ります。バブリング先ごとに位置を計算し、`globalPos` はスクリーン座標を保持します。
 '''
 details.ko = '''
-- 현재 창의 마우스 위치를 사용하여 `globalToLocal(Vec3(getGlobalMouseX(), getGlobalMouseY(), 0))`의 X 성분을 `float`로 반환합니다.
-- 현재 노드 변환을 사용하며 카메라 역투영은 수행하지 않습니다. 카메라를 고려한 히트 위치에는 `Node::findHitNodeFromScreen` 결과의 `localPoint`를 사용하세요. 좌표계는 `Node::localToGlobal`을 참조하세요.
+- 현재 창의 현재 마우스 위치로 구한 수신 노드 평면 위 점의 X 성분을 `float`로 반환합니다. 이전 프레임 위치에도 현재 노드 변환과 카메라 정보를 사용합니다.
+- 화면 위치를 수신 노드의 피킹 카메라로 역투영하고 레이와 자신의 로컬 z = 0 평면의 교점을 구합니다. 카메라 정보는 부모에서 상속합니다. 합성되는 LayerNode/ViewportNode 서브트리에서는 자손의 카메라 정보를 무시하고 바깥쪽 카메라를 사용합니다. 카메라 정보가 없으면 화면에 수직인 레이를 사용합니다.
+- 전방 교점이 없거나 노드 변환을 역변환할 수 없으면 `globalToLocal(Vec3(screenX, screenY, 0))`로 대체합니다. 버블링 수신 노드마다 위치를 계산하며 `globalPos`는 화면 좌표를 유지합니다.
 '''
 related = ["Node::getMouseY", "Node::getPMouseX", "Node::localToGlobal", "Node::findHitNodeFromScreen"]
 snippet = '''
@@ -23291,16 +23332,19 @@ description.en = "Returns the mouse Y coordinate in this node's local space."
 description.ja = "このノードのローカル座標系でマウスの Y 座標を返す。"
 description.ko = "이 노드의 로컬 좌표계에서 마우스 Y 좌표를 반환한다."
 details.en = '''
-- Returns the Y component of `globalToLocal(Vec3(getGlobalMouseX(), getGlobalMouseY(), 0))` as a `float`, using the current window's mouse position.
-- Uses the current node transform without camera unprojection. See `Node::getMouseX` for camera-aware hit positions and `Node::localToGlobal` for coordinate spaces.
+- Returns the Y component of the receiver-plane point as a `float`, using the current window's current mouse position. Uses the current node transform and camera snapshot, including for previous-frame positions.
+- Unproject the screen position through the receiving node's picking camera and intersect the ray with its own local z = 0 plane. Camera stamps are inherited; within a composed LayerNode/ViewportNode subtree, descendant camera stamps are ignored and the enclosing camera is used. Without a camera stamp, use the vertical screen ray.
+- If there is no forward plane intersection or the node transform cannot be inverted, fall back to `globalToLocal(Vec3(screenX, screenY, 0))`. Each bubbled receiver computes its own position; `globalPos` remains in screen coordinates.
 '''
 details.ja = '''
-- 現在のウィンドウのマウス位置を使い、`globalToLocal(Vec3(getGlobalMouseX(), getGlobalMouseY(), 0))` の Y 成分を `float` で返します。
-- 現在のノード変換を使用し、カメラによる逆投影は行いません。カメラを考慮したヒット位置については `Node::getMouseX`、座標系については `Node::localToGlobal` を参照してください。
+- 現在のウィンドウの現在のマウス位置から求めた受信ノードの平面上の点の Y 成分を `float` で返します。前フレームの位置にも現在のノード変換とカメラ情報を使います。
+- スクリーン位置を受信ノードのピッキング用カメラで逆投影し、レイと自身のローカル z = 0 平面との交点を求めます。カメラ情報は親から継承します。合成される LayerNode/ViewportNode のサブツリー内では子孫のカメラ情報を無視し、外側のカメラを使います。カメラ情報がなければスクリーンに垂直なレイを使います。
+- 前方の交点がない場合やノード変換の逆行列を求められない場合は `globalToLocal(Vec3(screenX, screenY, 0))` に戻ります。バブリング先ごとに位置を計算し、`globalPos` はスクリーン座標を保持します。
 '''
 details.ko = '''
-- 현재 창의 마우스 위치를 사용하여 `globalToLocal(Vec3(getGlobalMouseX(), getGlobalMouseY(), 0))`의 Y 성분을 `float`로 반환합니다.
-- 현재 노드 변환을 사용하며 카메라 역투영은 수행하지 않습니다. 카메라를 고려한 히트 위치는 `Node::getMouseX`를, 좌표계는 `Node::localToGlobal`을 참조하세요.
+- 현재 창의 현재 마우스 위치로 구한 수신 노드 평면 위 점의 Y 성분을 `float`로 반환합니다. 이전 프레임 위치에도 현재 노드 변환과 카메라 정보를 사용합니다.
+- 화면 위치를 수신 노드의 피킹 카메라로 역투영하고 레이와 자신의 로컬 z = 0 평면의 교점을 구합니다. 카메라 정보는 부모에서 상속합니다. 합성되는 LayerNode/ViewportNode 서브트리에서는 자손의 카메라 정보를 무시하고 바깥쪽 카메라를 사용합니다. 카메라 정보가 없으면 화면에 수직인 레이를 사용합니다.
+- 전방 교점이 없거나 노드 변환을 역변환할 수 없으면 `globalToLocal(Vec3(screenX, screenY, 0))`로 대체합니다. 버블링 수신 노드마다 위치를 계산하며 `globalPos`는 화면 좌표를 유지합니다.
 '''
 related = ["Node::getMouseX", "Node::getPMouseY", "Node::localToGlobal"]
 snippet = '''
@@ -23339,19 +23383,19 @@ description.en = "Returns the previous-frame mouse X coordinate in this node's l
 description.ja = "このノードのローカル座標系で前フレームのマウスの X 座標を返す。"
 description.ko = "이 노드의 로컬 좌표계에서 이전 프레임의 마우스 X 좌표를 반환한다."
 details.en = '''
-- Returns the X component of `globalToLocal(Vec3(getGlobalPMouseX(), getGlobalPMouseY(), 0))` as a `float`, using the current window's saved previous-frame mouse position.
-- Applies the current node transform, not the transform from the previous frame.
-- Does not unproject through a camera; see `Node::getMouseX` for camera-aware hit positions and `Node::localToGlobal` for coordinate spaces.
+- Returns the X component of the receiver-plane point as a `float`, using the current window's saved previous-frame mouse position. Uses the current node transform and camera snapshot, including for previous-frame positions.
+- Unproject the screen position through the receiving node's picking camera and intersect the ray with its own local z = 0 plane. Camera stamps are inherited; within a composed LayerNode/ViewportNode subtree, descendant camera stamps are ignored and the enclosing camera is used. Without a camera stamp, use the vertical screen ray.
+- If there is no forward plane intersection or the node transform cannot be inverted, fall back to `globalToLocal(Vec3(screenX, screenY, 0))`. Each bubbled receiver computes its own position; `globalPos` remains in screen coordinates.
 '''
 details.ja = '''
-- 現在のウィンドウに保存された前フレームのマウス位置を使い、`globalToLocal(Vec3(getGlobalPMouseX(), getGlobalPMouseY(), 0))` の X 成分を `float` で返します。
-- 前フレームの変換ではなく、現在のノード変換を適用します。
-- カメラによる逆投影は行いません。カメラを考慮したヒット位置については `Node::getMouseX`、座標系については `Node::localToGlobal` を参照してください。
+- 現在のウィンドウの保存された前フレームのマウス位置から求めた受信ノードの平面上の点の X 成分を `float` で返します。前フレームの位置にも現在のノード変換とカメラ情報を使います。
+- スクリーン位置を受信ノードのピッキング用カメラで逆投影し、レイと自身のローカル z = 0 平面との交点を求めます。カメラ情報は親から継承します。合成される LayerNode/ViewportNode のサブツリー内では子孫のカメラ情報を無視し、外側のカメラを使います。カメラ情報がなければスクリーンに垂直なレイを使います。
+- 前方の交点がない場合やノード変換の逆行列を求められない場合は `globalToLocal(Vec3(screenX, screenY, 0))` に戻ります。バブリング先ごとに位置を計算し、`globalPos` はスクリーン座標を保持します。
 '''
 details.ko = '''
-- 현재 창에 저장된 이전 프레임의 마우스 위치를 사용하여 `globalToLocal(Vec3(getGlobalPMouseX(), getGlobalPMouseY(), 0))`의 X 성분을 `float`로 반환합니다.
-- 이전 프레임의 변환이 아닌 현재 노드 변환을 적용합니다.
-- 카메라 역투영은 수행하지 않습니다. 카메라를 고려한 히트 위치는 `Node::getMouseX`를, 좌표계는 `Node::localToGlobal`을 참조하세요.
+- 현재 창의 저장된 이전 프레임의 마우스 위치로 구한 수신 노드 평면 위 점의 X 성분을 `float`로 반환합니다. 이전 프레임 위치에도 현재 노드 변환과 카메라 정보를 사용합니다.
+- 화면 위치를 수신 노드의 피킹 카메라로 역투영하고 레이와 자신의 로컬 z = 0 평면의 교점을 구합니다. 카메라 정보는 부모에서 상속합니다. 합성되는 LayerNode/ViewportNode 서브트리에서는 자손의 카메라 정보를 무시하고 바깥쪽 카메라를 사용합니다. 카메라 정보가 없으면 화면에 수직인 레이를 사용합니다.
+- 전방 교점이 없거나 노드 변환을 역변환할 수 없으면 `globalToLocal(Vec3(screenX, screenY, 0))`로 대체합니다. 버블링 수신 노드마다 위치를 계산하며 `globalPos`는 화면 좌표를 유지합니다.
 '''
 related = ["Node::getMouseX", "Node::getPMouseY", "Node::localToGlobal"]
 
@@ -23362,19 +23406,19 @@ description.en = "Returns the previous-frame mouse Y coordinate in this node's l
 description.ja = "このノードのローカル座標系で前フレームのマウスの Y 座標を返す。"
 description.ko = "이 노드의 로컬 좌표계에서 이전 프레임의 마우스 Y 좌표를 반환한다."
 details.en = '''
-- Returns the Y component of `globalToLocal(Vec3(getGlobalPMouseX(), getGlobalPMouseY(), 0))` as a `float`, using the current window's saved previous-frame mouse position.
-- Applies the current node transform, not the transform from the previous frame.
-- Does not unproject through a camera; see `Node::getMouseX` for camera-aware hit positions and `Node::localToGlobal` for coordinate spaces.
+- Returns the Y component of the receiver-plane point as a `float`, using the current window's saved previous-frame mouse position. Uses the current node transform and camera snapshot, including for previous-frame positions.
+- Unproject the screen position through the receiving node's picking camera and intersect the ray with its own local z = 0 plane. Camera stamps are inherited; within a composed LayerNode/ViewportNode subtree, descendant camera stamps are ignored and the enclosing camera is used. Without a camera stamp, use the vertical screen ray.
+- If there is no forward plane intersection or the node transform cannot be inverted, fall back to `globalToLocal(Vec3(screenX, screenY, 0))`. Each bubbled receiver computes its own position; `globalPos` remains in screen coordinates.
 '''
 details.ja = '''
-- 現在のウィンドウに保存された前フレームのマウス位置を使い、`globalToLocal(Vec3(getGlobalPMouseX(), getGlobalPMouseY(), 0))` の Y 成分を `float` で返します。
-- 前フレームの変換ではなく、現在のノード変換を適用します。
-- カメラによる逆投影は行いません。カメラを考慮したヒット位置については `Node::getMouseX`、座標系については `Node::localToGlobal` を参照してください。
+- 現在のウィンドウの保存された前フレームのマウス位置から求めた受信ノードの平面上の点の Y 成分を `float` で返します。前フレームの位置にも現在のノード変換とカメラ情報を使います。
+- スクリーン位置を受信ノードのピッキング用カメラで逆投影し、レイと自身のローカル z = 0 平面との交点を求めます。カメラ情報は親から継承します。合成される LayerNode/ViewportNode のサブツリー内では子孫のカメラ情報を無視し、外側のカメラを使います。カメラ情報がなければスクリーンに垂直なレイを使います。
+- 前方の交点がない場合やノード変換の逆行列を求められない場合は `globalToLocal(Vec3(screenX, screenY, 0))` に戻ります。バブリング先ごとに位置を計算し、`globalPos` はスクリーン座標を保持します。
 '''
 details.ko = '''
-- 현재 창에 저장된 이전 프레임의 마우스 위치를 사용하여 `globalToLocal(Vec3(getGlobalPMouseX(), getGlobalPMouseY(), 0))`의 Y 성분을 `float`로 반환합니다.
-- 이전 프레임의 변환이 아닌 현재 노드 변환을 적용합니다.
-- 카메라 역투영은 수행하지 않습니다. 카메라를 고려한 히트 위치는 `Node::getMouseX`를, 좌표계는 `Node::localToGlobal`을 참조하세요.
+- 현재 창의 저장된 이전 프레임의 마우스 위치로 구한 수신 노드 평면 위 점의 Y 성분을 `float`로 반환합니다. 이전 프레임 위치에도 현재 노드 변환과 카메라 정보를 사용합니다.
+- 화면 위치를 수신 노드의 피킹 카메라로 역투영하고 레이와 자신의 로컬 z = 0 평면의 교점을 구합니다. 카메라 정보는 부모에서 상속합니다. 합성되는 LayerNode/ViewportNode 서브트리에서는 자손의 카메라 정보를 무시하고 바깥쪽 카메라를 사용합니다. 카메라 정보가 없으면 화면에 수직인 레이를 사용합니다.
+- 전방 교점이 없거나 노드 변환을 역변환할 수 없으면 `globalToLocal(Vec3(screenX, screenY, 0))`로 대체합니다. 버블링 수신 노드마다 위치를 계산하며 `globalPos`는 화면 좌표를 유지합니다.
 '''
 related = ["Node::getMouseY", "Node::getPMouseX", "Node::localToGlobal"]
 
@@ -26077,7 +26121,7 @@ description.ko = "CPU 픽셀을 이미지 파일로 저장한다."
 details.en = '''
 - PNG encoding under real memory exhaustion is a known limitation of stb_image_write (the process may abort inside the encoder).
 - OOM recovery is supported in Release builds, or with iterator debugging off (`_ITERATOR_DEBUG_LEVEL=0` on MSVC). With iterator debugging enabled, even an empty `std::string` or container, including a move on return, can allocate a proxy; persistent allocation failure can terminate in a `noexcept` operation. Diagnostic text and logging are best effort under OOM.
-- Selects JPEG for `.jpg` or `.jpeg`, BMP for `.bmp`, and PNG for every other extension, ignoring extension case and preserving the requested filename. JPEG quality is 90.
+- Selects JPEG for `.jpg` or `.jpeg`, BMP for `.bmp`, TGA for `.tga`, and PNG for every other extension, ignoring extension case and preserving the requested filename. JPEG quality is 90.
 - Returns `SaveResult`; unallocated data, a null data pointer, or F32 format returns `SaveError::WriteFailed`.
 - Resolves relative paths through `getDataPath()`, leaves absolute paths unchanged, and creates missing parent directories. Paths inside the application bundle return `SaveError::AccessDenied`.
 - Encodes in memory before writing to `<file>.tmp`, checks writing, flushing, and closing, and then attempts atomic replacement by renaming the temporary file. On failure, preserves the previous destination and attempts to remove a temporary file that was opened.
@@ -26086,7 +26130,7 @@ details.en = '''
 details.ja = '''
 - 実際のメモリ枯渇時の PNG エンコードには stb_image_write の既知の制約があり、エンコーダー内でプロセスが異常終了する場合があります。
 - OOM からの回復は Release ビルド、またはイテレータデバッグ無効時（MSVC では `_ITERATOR_DEBUG_LEVEL=0`）に対応します。イテレータデバッグが有効だと、空の `std::string` やコンテナ、返却時のムーブでもプロキシを確保するため、持続的なメモリ確保失敗は `noexcept` 操作内で終了を招く場合があります。OOM 時の診断文とログは可能な範囲で出力します。
-- 拡張子の大文字小文字を区別せず、`.jpg`・`.jpeg` は JPEG、`.bmp` は BMP、それ以外は PNG で保存し、指定したファイル名を保持します。JPEG の品質は 90 です。
+- 拡張子の大文字小文字を区別せず、`.jpg`・`.jpeg` は JPEG、`.bmp` は BMP、`.tga` は TGA、それ以外は PNG で保存し、指定したファイル名を保持します。JPEG の品質は 90 です。
 - `SaveResult` を返します。データが未確保、データポインタが null、または F32 形式の場合は `SaveError::WriteFailed` を返します。
 - 相対パスは `getDataPath()` で解決し、絶対パスはそのまま使い、存在しない親フォルダを作成します。アプリケーションのバンドル内のパスは `SaveError::AccessDenied` を返します。
 - メモリ上でエンコードしてから `<file>.tmp` に書き込み、書き込み、フラッシュ、クローズを確認した後、一時ファイルの名前変更によるアトミックな置き換えを試みます。失敗時は以前の保存先を保持し、開いた一時ファイルの削除を試みます。
@@ -26095,7 +26139,7 @@ details.ja = '''
 details.ko = '''
 - 실제 메모리 고갈 시 PNG 인코딩에는 stb_image_write의 알려진 제약이 있으며, 인코더 내부에서 프로세스가 중단될 수 있습니다.
 - OOM 복구는 Release 빌드 또는 반복자 디버깅을 끈 경우(MSVC의 `_ITERATOR_DEBUG_LEVEL=0`)에 지원합니다. 반복자 디버깅이 켜져 있으면 빈 `std::string`이나 컨테이너 및 반환 시 이동도 프록시를 할당할 수 있어 지속적인 할당 실패가 `noexcept` 연산에서 종료를 일으킬 수 있습니다. OOM 시 진단 메시지와 로그는 가능한 범위에서 출력합니다.
-- 확장자의 대소문자를 구분하지 않고 `.jpg`와 `.jpeg`는 JPEG, `.bmp`는 BMP, 그 외는 PNG로 저장하며 요청한 파일명을 유지합니다. JPEG 품질은 90입니다.
+- 확장자의 대소문자를 구분하지 않고 `.jpg`와 `.jpeg`는 JPEG, `.bmp`는 BMP, `.tga`는 TGA, 그 외는 PNG로 저장하며 요청한 파일명을 유지합니다. JPEG 품질은 90입니다.
 - `SaveResult`를 반환합니다. 데이터가 할당되지 않았거나 데이터 포인터가 null이거나 F32 형식이면 `SaveError::WriteFailed`를 반환합니다.
 - 상대 경로는 `getDataPath()`로 해석하고 절대 경로는 그대로 사용하며, 없는 상위 폴더를 생성합니다. 애플리케이션 번들 내부 경로는 `SaveError::AccessDenied`를 반환합니다.
 - 메모리에서 인코딩한 뒤 `<file>.tmp`에 쓰고 쓰기, 플러시, 닫기를 확인한 다음 임시 파일의 이름 변경으로 원자적 교체를 시도합니다. 실패하면 이전 대상 파일을 보존하고 열린 임시 파일의 삭제를 시도합니다.
@@ -26106,7 +26150,7 @@ void tcApp::setup() {
     Pixels pixels;
     pixels.allocate(1, 1);
     pixels.setColor(0, 0, Color(1.0f, 0.0f, 0.0f));
-    auto result = pixels.save("red.png");
+    auto result = pixels.save("red.tga");
 }
 '''
 
@@ -50424,7 +50468,7 @@ details.en = '''
 - A newline (`\n`) starts a new line. The spacing between lines defaults to the font height (`getBitmapFontHeight()`) and can be changed with `setBitmapLineHeight()`. A tab (`\t`) advances by 8 character widths.
 - The anchor point used for (x, y) is controlled by `setTextAlign()`; see that entry for the available alignments and what they affect.
 - Fill and stroke settings have no effect on bitmap text: it is always drawn filled, using the current drawing color set by `setColor()`.
-- For multi-line text, a center or right horizontal alignment aligns the whole block to the width of its widest line, not each line individually, so shorter lines are not re-centered on their own.
+- For multi-line text, `Center` centers each line on x and `Right` aligns each line’s right edge to x, just like horizontal `Font::drawString`. Vertical alignment still applies to the whole block.
 - The `Vec3` overloads project the position through the current camera (an `EasyCam` scope or the default screen) and draw the label as a screen-facing billboard with no depth test, so it is always drawn on top of the 3D scene. On the default screen, `z = 0` lines up exactly with the 2D coordinates. A point behind the camera draws nothing. `screenFixed = true` keeps a constant pixel size regardless of distance; `screenFixed = false` scales the label in world units at its depth, so it shrinks with distance (an extra `scale` multiplies this size in that overload).
 - The first draw of a character that has not been used before updates the shared font atlas texture; later draws of the same characters are cheap.
 - The old `bitmapfont` names are deprecated and will be removed in v1.0.0. Use `GLYPH_WIDTH_HALF` for `GLYPH_WIDTH`, `CELL_W`/`CELL_H` for `CHAR_TEX_WIDTH`/`CHAR_TEX_HEIGHT`, `CELLS_PER_ROW` for `CHARS_PER_ROW`, `TEX_CELL_W`/`TEX_CELL_H` for `TEX_CHAR_WIDTH`/`TEX_CHAR_HEIGHT`, and `asciiGlyph()` for `getCharBitmap()`. Replace `getCharTexCoord()` with `lookupGlyph()` and the cell size, as below. These ratios are for the full 512x512 atlas from `generateAtlasPixels()`; there is no public API for the renderer's current UV coordinates, so draw text with `drawBitmapString()`.
@@ -50443,7 +50487,7 @@ details.ja = '''
 - 改行文字 (`\n`) で次の行に移ります。行の間隔はデフォルトでフォントの高さ（`getBitmapFontHeight()` の値）になり、`setBitmapLineHeight()` で変更できます。タブ文字 (`\t`) は半角文字8個分だけ進みます。
 - (x, y) の基準点は `setTextAlign()` で設定します。利用できる配置の種類と影響範囲はそちらを参照してください。
 - 塗り（fill）やストローク（stroke）の設定はビットマップテキストには影響しません。常に塗りで描画され、`setColor()` で設定した現在の描画色が使われます。
-- 複数行のテキストで中央揃えや右揃えを指定すると、最も長い行の幅を基準にブロック全体が揃えられます。各行が個別に中央揃えされるわけではないため、短い行はブロックの基準位置からずれて見えます。
+- 複数行のテキストでは、横書きの `Font::drawString` と同じく、`Center` は各行の中央を x に、`Right` は各行の右端を x に揃えます。垂直方向の揃えはブロック全体に適用されます。
 - `Vec3` 版のオーバーロードは、現在のカメラ（`EasyCam` のスコープ、またはデフォルトの画面）を通して位置を投影し、深度テストなしで画面に正対するビルボードとしてラベルを描画します。そのため常に3Dシーンの手前に描画されます。デフォルトの画面では `z = 0` が2D座標とそのまま一致します。カメラの後ろにある点は描画されません。`screenFixed = true` のときは距離に関わらずピクセルサイズが一定になり、`screenFixed = false` のときはラベルの奥行きにおけるワールド単位でサイズが決まるため、距離が遠くなるほど小さく見えます（このオーバーロードでは、この大きさに `scale` を掛け合わせます）。
 - まだ使われていない文字を初めて描画するときは、共有のフォントアトラステクスチャが更新されます。同じ文字を描画する以降の呼び出しは軽量です。
 - 旧 `bitmapfont` の名前は非推奨で、v1.0.0 で削除されます。`GLYPH_WIDTH` は `GLYPH_WIDTH_HALF`、`CHAR_TEX_WIDTH`/`CHAR_TEX_HEIGHT` は `CELL_W`/`CELL_H`、`CHARS_PER_ROW` は `CELLS_PER_ROW`、`TEX_CHAR_WIDTH`/`TEX_CHAR_HEIGHT` は `TEX_CELL_W`/`TEX_CELL_H`、`getCharBitmap()` は `asciiGlyph()` に置き換えてください。`getCharTexCoord()` は、下のように `lookupGlyph()` とセルの寸法で置き換えます。この比率は `generateAtlasPixels()` が返す 512x512 のアトラス全体に対するものです。レンダラーが今使っている UV 座標を得る公開 API はないので、テキストは `drawBitmapString()` で描画してください。
@@ -50462,7 +50506,7 @@ details.ko = '''
 - 줄바꿈 문자(`\n`)로 다음 줄로 넘어갑니다. 줄 간격은 기본적으로 폰트 높이(`getBitmapFontHeight()` 값)이며, `setBitmapLineHeight()`로 변경할 수 있습니다. 탭 문자(`\t`)는 반각 문자 8개 너비만큼 이동합니다.
 - (x, y)의 기준점은 `setTextAlign()`으로 설정합니다. 사용 가능한 정렬 종류와 영향 범위는 해당 항목을 참조하세요.
 - 채우기(fill)와 선(stroke) 설정은 비트맵 텍스트에 영향을 주지 않습니다. 항상 채워진 상태로 그려지며, `setColor()`로 설정한 현재 드로잉 색상이 사용됩니다.
-- 여러 줄 텍스트에서 가운데 정렬이나 오른쪽 정렬을 지정하면, 가장 긴 줄의 너비를 기준으로 블록 전체가 정렬됩니다. 각 줄이 개별적으로 가운데 정렬되는 것은 아니므로, 짧은 줄은 블록의 기준 위치에서 벗어난 것처럼 보입니다.
+- 여러 줄 텍스트에서는 가로쓰기 `Font::drawString`과 같이 `Center`는 각 줄의 중앙을 x에, `Right`는 각 줄의 오른쪽 끝을 x에 맞춥니다. 수직 정렬은 블록 전체에 적용됩니다.
 - `Vec3` 오버로드는 현재 카메라(`EasyCam` 스코프 또는 기본 화면)를 통해 위치를 투영하고, 깊이 테스트 없이 화면을 향하는 빌보드로 라벨을 그립니다. 그래서 항상 3D 장면 위에 그려집니다. 기본 화면에서는 `z = 0`이 2D 좌표와 정확히 일치합니다. 카메라 뒤에 있는 점은 그려지지 않습니다. `screenFixed = true`이면 거리와 관계없이 픽셀 크기가 일정하게 유지되고, `screenFixed = false`이면 라벨의 깊이에서의 월드 단위로 크기가 정해져 거리가 멀어질수록 작아집니다(이 오버로드에서는 이 크기에 `scale`을 곱합니다).
 - 아직 사용되지 않은 문자를 처음 그릴 때는 공유 폰트 아틀라스 텍스처가 업데이트됩니다. 이후 같은 문자를 그리는 호출은 가볍습니다.
 - 이전 `bitmapfont` 이름은 사용 중단되었으며 v1.0.0에서 제거됩니다. `GLYPH_WIDTH`는 `GLYPH_WIDTH_HALF`, `CHAR_TEX_WIDTH`/`CHAR_TEX_HEIGHT`는 `CELL_W`/`CELL_H`, `CHARS_PER_ROW`는 `CELLS_PER_ROW`, `TEX_CHAR_WIDTH`/`TEX_CHAR_HEIGHT`는 `TEX_CELL_W`/`TEX_CELL_H`, `getCharBitmap()`은 `asciiGlyph()`로 바꾸세요. `getCharTexCoord()`는 아래처럼 `lookupGlyph()`와 셀 크기로 바꿉니다. 이 비율은 `generateAtlasPixels()`가 반환하는 512x512 아틀라스 전체에 대한 값입니다. 렌더러가 현재 사용하는 UV 좌표를 얻는 공개 API는 없으므로 텍스트는 `drawBitmapString()`으로 그리세요.
@@ -60347,24 +60391,24 @@ description.ko = "Font 및 비트맵 텍스트의 정렬 기준점을 설정한�
 details.en = '''
 - For N horizontal lines, the Font block is `N * lineHeight` tall: `Top`, `Center`, and `Bottom` anchor the block, with `(lineHeight - (ascent - descent)) / 2` above and below each metric box; `Baseline` anchors the first line's baseline.
 - Sets the horizontal anchor `h` (`Left`, `Center`, or `Right`) and vertical anchor `v` (`Top`, `Center`, `Bottom`, or `Baseline`) used by every `drawBitmapString` overload and by `drawBitmapStringHighlight` for the (x, y) position passed to them. The default is `(Left, Top)`.
-- The horizontal anchor is measured against each string's own width at draw time, so it follows the text as its content changes between calls; for multi-line text it aligns the whole block to its widest line (see `drawBitmapString`).
-- The vertical anchor uses the whole text height as returned by `getBitmapStringHeight()`, which includes every line and the current `setBitmapLineHeight()`. With `Center` the block is centered on y, and with `Bottom` the last line ends at y. `drawBitmapStringHighlight` uses the same offsets, so its background rectangle always matches the text.
+- The horizontal anchor is measured against each string's own width at draw time, so it follows the text as its content changes between calls; for multi-line text, `Center` centers each line on x and `Right` aligns each line’s right edge to x, as with horizontal `Font::drawString`.
+- The vertical anchor uses the whole text height as returned by `getBitmapStringHeight()`, which includes every line and the current `setBitmapLineHeight()`. With `Center` the block is centered on y, and with `Bottom` the last line ends at y. `drawBitmapStringHighlight` aligns each line the same way; its background remains one rectangle covering the whole block, using the widest line.
 - `Baseline` positions (x, y) at the first line's baseline (the bottom of the 13-pixel glyph, with the 3 pixels of cell padding below it), whatever the number of lines or `setBitmapLineHeight()`, matching how most text editors and other font APIs place a baseline.
 - This value is part of the saved drawing style, so it is captured and restored by `pushStyle()`/`popStyle()`.
 '''
 details.ja = '''
 - 横書きの Font テキストは N 行で高さ `N * lineHeight` のブロックを作り、`Top`・`Center`・`Bottom` はブロックを基準に、各メトリクスボックスの上下に `(lineHeight - (ascent - descent)) / 2` を配置します。`Baseline` は先頭行のベースラインを基準にします。
 - `drawBitmapString` のすべてのオーバーロードと `drawBitmapStringHighlight` が、引数の (x, y) をどこに合わせるかを決める、水平方向の基準 `h`（`Left`、`Center`、`Right`）と垂直方向の基準 `v`（`Top`、`Center`、`Bottom`、`Baseline`）を設定します。既定値は `(Left, Top)` です。
-- 水平方向の基準点は描画のたびに、その文字列自身の幅を使って計算されます。そのため呼び出しごとにテキストの内容が変わっても追従します。複数行テキストの場合、水平方向の基準は最も長い行を基準にブロック全体に適用されます（詳しくは `drawBitmapString` を参照してください）。
-- 垂直方向の基準には、`getBitmapStringHeight()` が返す文字列全体の高さを使います。この高さにはすべての行と、現在の `setBitmapLineHeight()` の値が含まれます。`Center` では文字列全体が y を中心に配置され、`Bottom` では最後の行の下端が y に揃います。`drawBitmapStringHighlight` も同じオフセットを使うため、背景の矩形は常にテキストと一致します。
+- 水平方向の基準点は描画のたびに、その文字列自身の幅を使って計算されます。そのため呼び出しごとにテキストの内容が変わっても追従します。複数行テキストでは、横書きの `Font::drawString` と同じく、`Center` は各行の中央を x に、`Right` は各行の右端を x に揃えます。
+- 垂直方向の基準には、`getBitmapStringHeight()` が返す文字列全体の高さを使います。この高さにはすべての行と、現在の `setBitmapLineHeight()` の値が含まれます。`Center` では文字列全体が y を中心に配置され、`Bottom` では最後の行の下端が y に揃います。`drawBitmapStringHighlight` も各行を同じように揃えます。背景は最も長い行の幅を使い、ブロック全体を覆う一つの矩形です。
 - `Baseline` を指定すると、(x, y) が1行目のベースライン（高さ13ピクセルのグリフの下端。その下に3ピクセルのセルのパディングが続きます）に合わせられます。行数や `setBitmapLineHeight()` には影響されません。これは多くのテキストエディタや他のフォント API でのベースラインの考え方と同じです。
 - この値は描画スタイルの一部として保存されるため、`pushStyle()` / `popStyle()` で保存・復元されます。
 '''
 details.ko = '''
 - 가로쓰기 Font 텍스트는 N줄로 높이가 `N * lineHeight`인 블록을 만들며 `Top`, `Center`, `Bottom`은 블록을 기준으로 각 메트릭 상자 위아래에 `(lineHeight - (ascent - descent)) / 2`를 배치합니다. `Baseline`은 첫 줄의 기준선을 기준으로 합니다.
 - `drawBitmapString`의 모든 오버로드와 `drawBitmapStringHighlight`가 전달받은 (x, y)를 어디에 맞출지 정하는, 수평 기준 `h`(`Left`, `Center`, `Right`)와 수직 기준 `v`(`Top`, `Center`, `Bottom`, `Baseline`)를 설정합니다. 기본값은 `(Left, Top)`입니다.
-- 수평 기준점은 그릴 때마다 해당 문자열 자신의 너비를 기준으로 다시 계산되므로, 호출마다 텍스트 내용이 바뀌어도 따라갑니다. 여러 줄 텍스트의 경우 수평 기준은 가장 긴 줄을 기준으로 블록 전체에 적용됩니다(자세한 내용은 `drawBitmapString` 참조).
-- 수직 기준에는 `getBitmapStringHeight()`가 반환하는 문자열 전체의 높이를 사용합니다. 이 높이에는 모든 줄과 현재 `setBitmapLineHeight()` 값이 포함됩니다. `Center`이면 문자열 전체가 y를 중심으로 배치되고, `Bottom`이면 마지막 줄의 하단이 y에 맞춰집니다. `drawBitmapStringHighlight`도 같은 오프셋을 사용하므로 배경 사각형은 항상 텍스트와 일치합니다.
+- 수평 기준점은 그릴 때마다 해당 문자열 자신의 너비를 기준으로 다시 계산되므로, 호출마다 텍스트 내용이 바뀌어도 따라갑니다. 여러 줄 텍스트에서는 가로쓰기 `Font::drawString`과 같이 `Center`는 각 줄의 중앙을 x에, `Right`는 각 줄의 오른쪽 끝을 x에 맞춥니다.
+- 수직 기준에는 `getBitmapStringHeight()`가 반환하는 문자열 전체의 높이를 사용합니다. 이 높이에는 모든 줄과 현재 `setBitmapLineHeight()` 값이 포함됩니다. `Center`이면 문자열 전체가 y를 중심으로 배치되고, `Bottom`이면 마지막 줄의 하단이 y에 맞춰집니다. `drawBitmapStringHighlight`도 각 줄을 같은 방식으로 정렬합니다. 배경은 가장 긴 줄의 너비를 사용하여 블록 전체를 덮는 하나의 사각형입니다.
 - `Baseline`을 지정하면 (x, y)가 첫 줄의 베이스라인(높이 13픽셀 글리프의 하단이며, 그 아래에 셀 여백 3픽셀이 이어짐)에 맞춰집니다. 줄 수나 `setBitmapLineHeight()`의 영향을 받지 않습니다. 이는 대부분의 텍스트 편집기나 다른 폰트 API의 베이스라인 개념과 같습니다.
 - 이 값은 드로잉 스타일의 일부로 저장되므로, `pushStyle()` / `popStyle()`로 저장·복원됩니다.
 '''
@@ -61740,19 +61784,37 @@ description.en = "Convert a value or string bytes to hexadecimal text."
 description.ja = "値または文字列のバイト列を 16 進表記に変換する。"
 description.ko = "값이나 문자열 바이트를 16진수 표기로 변환한다."
 details.en = '''
+- Byte types (`char`, `signed char`, `unsigned char`, including `uint8_t`) return two uppercase hexadecimal digits, padded with a leading zero. Signed bytes are interpreted as unsigned byte values: `toHex(uint8_t{10})` returns `"0A"`, and `toHex(static_cast<signed char>(-1))` returns `"FF"`.
 - The `int` overload returns uppercase hexadecimal without a `0x` prefix. Its optional `width` defaults to `0`; positive widths specify a minimum length padded with leading zeros, without truncation.
 - The `string` overload returns two uppercase hexadecimal digits per byte, with no separators. Use `toHex(string("AB"))` to get `"4142"`; empty string input returns an empty string.
-- The generic overload inserts the value into an output stream with hexadecimal and uppercase formatting. A string literal uses this generic overload and is output as text rather than encoded as bytes.
+- For other types, the generic overload inserts the value into an output stream with hexadecimal and uppercase formatting. A string literal uses this generic overload and is output as text rather than encoded as bytes.
+```cpp
+void tcApp::setup() {
+    auto hex = tc::toHex(std::string("AB")); // "4142"
+}
+```
 '''
 details.ja = '''
+- バイト型（`char`、`signed char`、`unsigned char`、`uint8_t` を含む）は、先頭をゼロで埋めた大文字の 16 進表記を 2 桁で返します。符号付きバイトは符号なしのバイト値として扱います。`toHex(uint8_t{10})` は `"0A"`、`toHex(static_cast<signed char>(-1))` は `"FF"` を返します。
 - `int` 版は `0x` 接頭辞なしの大文字の 16 進表記を返します。省略可能な `width` の既定値は `0` です。正の値を指定すると、その最小文字数まで先頭をゼロで埋めますが、切り詰めは行いません。
 - `string` 版は、1 バイトごとに大文字の 16 進表記を 2 桁ずつ、区切りなしで返します。`toHex(string("AB"))` は `"4142"` を返し、空文字列には空文字列を返します。
-- 汎用版は、16 進数と大文字の書式を設定した出力ストリームに値を書き込みます。文字列リテラルはこの汎用版を使うため、バイト列に変換せず文字列のまま出力します。
+- その他の型では、汎用版は 16 進数と大文字の書式を設定した出力ストリームに値を書き込みます。文字列リテラルはこの汎用版を使うため、バイト列に変換せず文字列のまま出力します。
+```cpp
+void tcApp::setup() {
+    auto hex = tc::toHex(std::string("AB")); // "4142"
+}
+```
 '''
 details.ko = '''
+- 바이트 타입(`char`, `signed char`, `unsigned char`, `uint8_t` 포함)은 앞을 0으로 채운 대문자 16진수 두 자리를 반환합니다. 부호 있는 바이트는 부호 없는 바이트 값으로 처리합니다. `toHex(uint8_t{10})`은 `"0A"`, `toHex(static_cast<signed char>(-1))`은 `"FF"`를 반환합니다.
 - `int` 버전은 `0x` 접두사 없이 대문자 16진수 표기를 반환합니다. 선택적인 `width`의 기본값은 `0`입니다. 양수이면 해당 최소 길이까지 앞을 0으로 채우며 잘라내지는 않습니다.
 - `string` 버전은 바이트마다 대문자 16진수 두 자리를 구분 없이 반환합니다. `toHex(string("AB"))`는 `"4142"`를 반환하며 빈 문자열에는 빈 문자열을 반환합니다.
-- 일반 템플릿 버전은 16진수와 대문자 서식을 설정한 출력 스트림에 값을 삽입합니다. 문자열 리터럴은 이 일반 버전을 사용하므로 바이트를 인코딩하지 않고 텍스트 그대로 출력합니다.
+- 다른 타입에서는 일반 템플릿 버전이 16진수와 대문자 서식을 설정한 출력 스트림에 값을 삽입합니다. 문자열 리터럴은 이 일반 버전을 사용하므로 바이트를 인코딩하지 않고 텍스트 그대로 출력합니다.
+```cpp
+void tcApp::setup() {
+    auto hex = tc::toHex(std::string("AB")); // "4142"
+}
+```
 '''
 related = ["toBinary", "toBase64"]
 
@@ -66966,7 +67028,7 @@ details.en = '''
 - The ray is transformed into local coordinates and its direction is normalized; `outDistance` is therefore measured along that local ray. The search computes `localPoint` as `localRay.at(outDistance)`.
 - `bool hitTest(Vec2 local)` also defaults to `false`, but the tree searches call the ray overload; overriding only the point overload does not make a node pickable.
 - Searches skip an inactive or invisible node and its entire subtree, and also skip a subtree whose local transform cannot be inverted. Children are tested in reverse draw order before their parent, and the first hit wins without comparing distances.
-- The search calls this node's ray test first, then attached Mods' ray tests until one succeeds. It does not check `isEventsEnabled()` itself; `RectNode` checks the flag in its own tests, and custom tests must check it if they should honor it.
+- The search checks `isEventsEnabled()` before calling this node's ray test or any attached Mods' ray tests. When enabled, the node's test runs first, then Mods' tests until one succeeds. Disabling a node still allows enabled children to be hit.
 - A node whose effective camera context is not pickable, such as an FBO context, does not receive its own shape tests; descendants with a different context can still be tested.
 - See `RectNode` for rectangle size and clipping, `Node::localToGlobal` for coordinate transforms, and `Node::onMousePress` for input handling.
 '''
@@ -66975,7 +67037,7 @@ details.ja = '''
 - レイはローカル座標に変換され、方向が正規化されます。そのため `outDistance` はローカルのレイに沿った距離です。検索では `localRay.at(outDistance)` を `localPoint` に設定します。
 - `bool hitTest(Vec2 local)` も初期状態では `false` を返しますが、ツリーの検索はレイ版を呼びます。点の版だけをオーバーライドしても、ノードはヒット対象になりません。
 - 検索では、非アクティブまたは非表示のノードとその子孫を除外し、ローカル変換の逆行列を求められない部分ツリーも除外します。親より先に子を描画の逆順で判定し、距離を比較せず最初のヒットを採用します。
-- まずノード自身のレイ判定を呼び、ヒットしなければ付属する Mod のレイ判定を成功するまで呼びます。検索自体は `isEventsEnabled()` を確認しません。`RectNode` は自身の判定で確認するため、独自の判定でもフラグに従う場合は確認してください。
+- 検索はノード自身と付属 Mod のレイ判定を呼ぶ前に `isEventsEnabled()` を確認します。有効な場合は自身の判定を先に呼び、ヒットしなければ Mod の判定を成功するまで呼びます。ノードを無効にしても、有効な子はヒット対象になります。
 - FBO のカメラ情報など、有効なカメラ情報がヒット対象外に設定されているノードでは、自身の形状判定を呼びません。別のカメラ情報を持つ子孫は判定できます。
 - 長方形のサイズとクリッピングについては `RectNode`、座標変換については `Node::localToGlobal`、入力処理については `Node::onMousePress` を参照してください。
 '''
@@ -66984,7 +67046,7 @@ details.ko = '''
 - 레이는 로컬 좌표로 변환되고 방향이 정규화됩니다. 따라서 `outDistance`는 로컬 레이를 따른 거리입니다. 검색은 `localRay.at(outDistance)`를 `localPoint`로 설정합니다.
 - `bool hitTest(Vec2 local)`도 기본적으로 `false`를 반환하지만 트리 검색은 레이 버전을 호출합니다. 점 버전만 재정의하면 노드는 히트 대상이 되지 않습니다.
 - 검색은 비활성 또는 비표시 노드와 모든 자손을 제외하며, 로컬 변환의 역행렬을 구할 수 없는 하위 트리도 제외합니다. 부모보다 먼저 자식을 그리기 역순으로 검사하고, 거리를 비교하지 않고 첫 히트를 선택합니다.
-- 먼저 노드 자체의 레이 검사를 호출하고, 히트하지 않으면 연결된 Mod의 레이 검사를 성공할 때까지 호출합니다. 검색 자체는 `isEventsEnabled()`를 확인하지 않습니다. `RectNode`는 자체 검사에서 확인하므로 사용자 정의 검사도 이 플래그를 따르려면 직접 확인해야 합니다.
+- 검색은 노드 자체와 연결된 Mod의 레이 검사를 호출하기 전에 `isEventsEnabled()`를 확인합니다. 활성화된 경우 노드 자체를 먼저 검사하고, 히트하지 않으면 Mod를 성공할 때까지 검사합니다. 노드를 비활성화해도 활성화된 자식은 히트 대상이 됩니다.
 - FBO 카메라 정보처럼 유효한 카메라 정보가 히트 대상으로 설정되지 않은 노드는 자체 영역 검사를 받지 않습니다. 다른 카메라 정보를 가진 자손은 계속 검사할 수 있습니다.
 - 사각형 크기와 클리핑은 `RectNode`를, 좌표 변환은 `Node::localToGlobal`을, 입력 처리는 `Node::onMousePress`를 참조하세요.
 '''
@@ -66995,7 +67057,6 @@ public:
     void setup() override { enableEvents(); }
 protected:
     bool hitTest(const Ray& localRay, float& outDistance) override {
-        if (!isEventsEnabled()) return false;
         auto h = localRay.intersectSphere(30.0f);
         if (h.hit) outDistance = h.t;
         return h.hit;

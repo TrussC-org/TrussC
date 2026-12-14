@@ -56,7 +56,7 @@ void startWorkers() {
 }
 class Flower : Node { void draw(); };
 )cpp";
-    std::ofstream(project / "src/tcApp.cpp") << "void tcApp::draw() {}\n";
+    std::ofstream(project / "src/tcApp.cpp") << "void tcApp::draw() {}\n\nvoid tcApp::update() {}\n";
     files.appThreadNames = sourceThreadNames(project / "src");
     assert(files.appThreadNames == (std::vector<std::string>{"app-loader", "constructor-name", "custom-worker-name"}));
     // Fuzz-style hostile source: huge comments/literals, nested comments,
@@ -108,8 +108,29 @@ void launch() {
         std::vector<std::string>{"Addons", "Entry", "Reacts", "Threads", "Roles"}));
     bool opensApp = false;
     for (const auto& row : rows) for (const auto& part : row.parts)
-        if (part.text == "tcApp (App)") opensApp = part.file == "src/tcApp.h";
+        if (part.text == "tcApp (App)") opensApp = part.file == "src/tcApp.h" && part.line == 3;
     assert(opensApp);
+    auto expectPart = [](const auto& rows, const std::string& label, const std::string& value, const std::string& file, int line) {
+        for (const auto& row : rows) if (row.label == label) for (const auto& part : row.parts)
+            if (part.text == value) { assert(part.file == file && part.line == line); return; }
+        assert(false);
+    };
+    expectPart(rows, "Entry", "src/main.cpp", "src/main.cpp", 0);
+    expectPart(rows, "Reacts", "keyPressed → tcApp", "src/tcApp.h", 5);
+    expectPart(rows, "Reacts", "onMousePress → Button", "src/tcApp.h", 6);
+    expectPart(rows, "Reacts", "mousePressed → Button", "src/tcApp.h", 7);
+    expectPart(rows, "Threads", "Worker: thread code", "src/tcApp.h", 9);
+    expectPart(rows, "Roles", "tcApp: update, draw, events", "src/tcApp.h", 3);
+    // update is declared in tcApp.h (line 4) and defined in tcApp.cpp: the definition wins.
+    assert(details.at("tcApp").methodLocations.at("update").file == "src/tcApp.cpp");
+    assert(details.at("tcApp").methodLocations.at("update").line == 3);
+    assert(details.at("tcApp").methodLocations.at("draw").file == "src/tcApp.cpp");
+    assert(details.at("tcApp").methodLocations.at("draw").line == 1);
+    auto withoutLines = details;
+    for (auto& [name, info] : withoutLines) { info.declarationLines.clear(); info.methodLocations.clear(); }
+    const auto fallback = structureOverview(files, classes, lifecycle, withoutLines, {"tcxOsc", "tcxImGui"}, nullptr);
+    assert(overviewText(fallback) == text); // Line metadata never changes Copy as text.
+    expectPart(fallback, "Reacts", "keyPressed → tcApp", "src/tcApp.h", 0);
     MonitorSnapshot monitor;
     monitor.state = MonitorSnapshot::State::Connected;
     monitor.classGraphLive = true;
@@ -256,6 +277,51 @@ void launch() {
     monitor.state = MonitorSnapshot::State::Exited;
     assert(overviewText(cache.get(files, classes, lifecycle, details, {}, &monitor, 2)).find("(live)") == std::string::npos);
     assert(cache.rebuilds() == rebuilds + 1);
+    // Physical lines survive multiline comments/raw literals, nested classes,
+    // CRLF and C++ line splicing. No second source parser is needed.
+    const auto scan = project / "scan";
+    std::filesystem::create_directories(scan);
+    std::ofstream(scan / "Lines.h", std::ios::binary) <<
+        "/* comment\nclass Fake {};\n*/\n" // 1-3
+        "const char* raw = R\"tag(\nclass FakeToo {};\n)tag\";\n" // 4-6
+        "// continued comment \\\nclass Hidden {};\n" // 7-8
+        "class Lines : App {\r\n" // 9
+        "  void setup();\r\n" // 10
+        "  struct Nested {\n    void update();\n  };\n" // 11-13
+        "  void draw();\n" // 14
+        "  void keyPressed(int);\n" // 15
+        "  std::thread worker;\n" // 16
+        "  void threadedFunction();\n" // 17
+        "};\n" // 18
+        "// continued CRLF \\\r\nclass HiddenCRLF {};\r\n" // 19-20
+        "class After {};\n"; // 21
+    std::ofstream(scan / "Elsewhere.cpp") <<
+        "/* multiline\n comment */\n" // 1-2
+        "void Lines::audioOut() {}\n" // 3
+        "void Lines::mousePressed(int) {\n" // 4
+        "  events().mouseReleased.listen([] {});\n" // 5
+        "}\n";
+    const auto scanned = classFiles(scan, &lifecycle, &details);
+    const auto& lines = details.at("Lines");
+    assert(lines.declarationLines.at("Lines.h") == 9);
+    assert(details.at("After").declarationLines.at("Lines.h") == 21);
+    assert(!scanned.count("HiddenCRLF"));
+    assert(details.at("Nested").declarationLines.at("Lines.h") == 11);
+    assert(details.at("Nested").methodLocations.at("update").line == 12);
+    assert(!lines.methodLocations.count("update"));
+    assert(!scanned.count("Fake") && !scanned.count("FakeToo") && !scanned.count("Hidden"));
+    for (const auto& [method, line] : std::map<std::string, int>{{"setup", 10}, {"draw", 14}, {"keyPressed", 15}, {"threadedFunction", 17}}) {
+        assert(lines.methodLocations.at(method).file == "Lines.h");
+        assert(lines.methodLocations.at(method).line == line);
+    }
+    for (const auto& [method, line] : std::map<std::string, int>{{"audioOut", 3}, {"mousePressed", 4}, {"mouseReleased", 5}}) {
+        assert(lines.methodLocations.at(method).file == "Elsewhere.cpp");
+        assert(lines.methodLocations.at(method).line == line);
+    }
+    const auto scannedRows = structureOverview({}, scanned, lifecycle, details, {}, nullptr);
+    expectPart(scannedRows, "Reacts", "mousePressed → Lines", "Elsewhere.cpp", 4);
+    expectPart(scannedRows, "Reacts", "mouseReleased → Lines", "Elsewhere.cpp", 5);
+    expectPart(scannedRows, "Threads", "Lines: thread code", "Lines.h", 17);
 }
 ''', encoding="utf-8")
             driver = work / "driver"

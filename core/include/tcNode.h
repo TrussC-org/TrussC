@@ -620,22 +620,22 @@ public:
 
     // Mouse X in this node's local coordinate system
     float getMouseX() const {
-        return globalToLocal(Vec3(trussc::getGlobalMouseX(), trussc::getGlobalMouseY(), 0)).x;
+        return mousePointFromScreen(trussc::getGlobalMouseX(), trussc::getGlobalMouseY()).x;
     }
 
     // Mouse Y in this node's local coordinate system
     float getMouseY() const {
-        return globalToLocal(Vec3(trussc::getGlobalMouseX(), trussc::getGlobalMouseY(), 0)).y;
+        return mousePointFromScreen(trussc::getGlobalMouseX(), trussc::getGlobalMouseY()).y;
     }
 
     // Previous frame mouse X (in local coordinate system)
     float getPMouseX() const {
-        return globalToLocal(Vec3(trussc::getGlobalPMouseX(), trussc::getGlobalPMouseY(), 0)).x;
+        return mousePointFromScreen(trussc::getGlobalPMouseX(), trussc::getGlobalPMouseY()).x;
     }
 
     // Previous frame mouse Y (in local coordinate system)
     float getPMouseY() const {
-        return globalToLocal(Vec3(trussc::getGlobalPMouseX(), trussc::getGlobalPMouseY(), 0)).y;
+        return mousePointFromScreen(trussc::getGlobalPMouseX(), trussc::getGlobalPMouseY()).y;
     }
 
     // -------------------------------------------------------------------------
@@ -1109,10 +1109,34 @@ private:
     // Event dispatch (called by App only via friend access)
     // -------------------------------------------------------------------------
 
+    // Walk the same camera inheritance as picking. Once a composed canvas is
+    // entered, descendant stamps belong to intermediate render passes.
+    std::pair<const CameraContext*, bool> mouseCameraContext() const {
+        auto parent = parent_.lock();
+        auto state = parent ? parent->mouseCameraContext()
+                            : std::pair<const CameraContext*, bool>{nullptr, false};
+        if (!state.second && cameraContext_) state.first = cameraContext_.get();
+        state.second = state.second || resetsChildModelMatrix();
+        return state;
+    }
+
+    Vec3 mousePointFromScreen(float screenX, float screenY) const {
+        const auto* ctx = mouseCameraContext().first;
+        const Ray ray = ctx ? ctx->screenPointToRay(screenX, screenY)
+                            : Ray::fromScreenPoint2D(screenX, screenY);
+        Mat4 inverse;
+        if (getGlobalMatrix().tryInvert(inverse)) {
+            const auto hit = ray.transformed(inverse).intersectZPlane();
+            if (hit.hit) return hit.point;
+        }
+        // Parallel rays (or no forward intersection) retain the legacy value.
+        return globalToLocal(Vec3(screenX, screenY, 0));
+    }
+
     // Press/release: lean args carry no movement, so only pos is localized.
     MouseEventArgs localizeMouse(const MouseEventArgs& s) {
         MouseEventArgs a = s;
-        Vec3 lp = globalToLocal(Vec3(s.globalPos.x, s.globalPos.y, 0));
+        Vec3 lp = mousePointFromScreen(s.globalPos.x, s.globalPos.y);
         a.pos = Vec2(lp.x, lp.y);
         a.syncLegacy();
         return a;
@@ -1122,9 +1146,9 @@ private:
     // local space. globalPos / globalDelta / button / modifiers are preserved.
     internal::MouseEventRaw localizeMouse(const internal::MouseEventRaw& s) {
         internal::MouseEventRaw a = s;
-        Vec3 lp = globalToLocal(Vec3(s.globalPos.x, s.globalPos.y, 0));
-        Vec3 lpPrev = globalToLocal(Vec3(s.globalPos.x - s.globalDelta.x,
-                                         s.globalPos.y - s.globalDelta.y, 0));
+        Vec3 lp = mousePointFromScreen(s.globalPos.x, s.globalPos.y);
+        Vec3 lpPrev = mousePointFromScreen(s.globalPos.x - s.globalDelta.x,
+                                          s.globalPos.y - s.globalDelta.y);
         a.pos = Vec2(lp.x, lp.y);
         a.delta = Vec2(lp.x - lpPrev.x, lp.y - lpPrev.y);
         return a;
@@ -1132,7 +1156,7 @@ private:
 
     ScrollEventArgs localizeScroll(const ScrollEventArgs& s) {
         ScrollEventArgs a = s;
-        Vec3 lp = globalToLocal(Vec3(s.globalPos.x, s.globalPos.y, 0));
+        Vec3 lp = mousePointFromScreen(s.globalPos.x, s.globalPos.y);
         a.pos = Vec2(lp.x, lp.y);
         a.syncLegacy();
         return a;
@@ -1468,9 +1492,10 @@ protected:
 
         // If no child hit, check self: the node's own hitTest OR any mod's
         // hitTest (mouse picking). First true wins (mods short-circuit once
-        // hit). Skipped when this node's context is unpickable (drawn into an
-        // FBO — a main-screen click must not pick offscreen geometry).
-        if (!bestResult.hit() && (!ctx || (ctx->pickable && (pick.hasFixedRay || ctx->containsScreenPoint(pick.screenX, pick.screenY))))) {
+        // hit). Both require this node to enable events. Skipped when its
+        // context is unpickable (drawn into an FBO — a main-screen click must
+        // not pick offscreen geometry).
+        if (!bestResult.hit() && isEventsEnabled() && (!ctx || (ctx->pickable && (pick.hasFixedRay || ctx->containsScreenPoint(pick.screenX, pick.screenY))))) {
             float distance;
             bool hit = hitTest(localRay, distance);
             if (!hit) {
