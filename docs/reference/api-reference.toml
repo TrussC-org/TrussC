@@ -61734,19 +61734,37 @@ description.en = "Convert a value or string bytes to hexadecimal text."
 description.ja = "値または文字列のバイト列を 16 進表記に変換する。"
 description.ko = "값이나 문자열 바이트를 16진수 표기로 변환한다."
 details.en = '''
+- Byte types (`char`, `signed char`, `unsigned char`, including `uint8_t`) return two uppercase hexadecimal digits, padded with a leading zero. Signed bytes are interpreted as unsigned byte values: `toHex(uint8_t{10})` returns `"0A"`, and `toHex(static_cast<signed char>(-1))` returns `"FF"`.
 - The `int` overload returns uppercase hexadecimal without a `0x` prefix. Its optional `width` defaults to `0`; positive widths specify a minimum length padded with leading zeros, without truncation.
 - The `string` overload returns two uppercase hexadecimal digits per byte, with no separators. Use `toHex(string("AB"))` to get `"4142"`; empty string input returns an empty string.
-- The generic overload inserts the value into an output stream with hexadecimal and uppercase formatting. A string literal uses this generic overload and is output as text rather than encoded as bytes.
+- For other types, the generic overload inserts the value into an output stream with hexadecimal and uppercase formatting. A string literal uses this generic overload and is output as text rather than encoded as bytes.
+```cpp
+void tcApp::setup() {
+    auto hex = tc::toHex(std::string("AB")); // "4142"
+}
+```
 '''
 details.ja = '''
+- バイト型（`char`、`signed char`、`unsigned char`、`uint8_t` を含む）は、先頭をゼロで埋めた大文字の 16 進表記を 2 桁で返します。符号付きバイトは符号なしのバイト値として扱います。`toHex(uint8_t{10})` は `"0A"`、`toHex(static_cast<signed char>(-1))` は `"FF"` を返します。
 - `int` 版は `0x` 接頭辞なしの大文字の 16 進表記を返します。省略可能な `width` の既定値は `0` です。正の値を指定すると、その最小文字数まで先頭をゼロで埋めますが、切り詰めは行いません。
 - `string` 版は、1 バイトごとに大文字の 16 進表記を 2 桁ずつ、区切りなしで返します。`toHex(string("AB"))` は `"4142"` を返し、空文字列には空文字列を返します。
-- 汎用版は、16 進数と大文字の書式を設定した出力ストリームに値を書き込みます。文字列リテラルはこの汎用版を使うため、バイト列に変換せず文字列のまま出力します。
+- その他の型では、汎用版は 16 進数と大文字の書式を設定した出力ストリームに値を書き込みます。文字列リテラルはこの汎用版を使うため、バイト列に変換せず文字列のまま出力します。
+```cpp
+void tcApp::setup() {
+    auto hex = tc::toHex(std::string("AB")); // "4142"
+}
+```
 '''
 details.ko = '''
+- 바이트 타입(`char`, `signed char`, `unsigned char`, `uint8_t` 포함)은 앞을 0으로 채운 대문자 16진수 두 자리를 반환합니다. 부호 있는 바이트는 부호 없는 바이트 값으로 처리합니다. `toHex(uint8_t{10})`은 `"0A"`, `toHex(static_cast<signed char>(-1))`은 `"FF"`를 반환합니다.
 - `int` 버전은 `0x` 접두사 없이 대문자 16진수 표기를 반환합니다. 선택적인 `width`의 기본값은 `0`입니다. 양수이면 해당 최소 길이까지 앞을 0으로 채우며 잘라내지는 않습니다.
 - `string` 버전은 바이트마다 대문자 16진수 두 자리를 구분 없이 반환합니다. `toHex(string("AB"))`는 `"4142"`를 반환하며 빈 문자열에는 빈 문자열을 반환합니다.
-- 일반 템플릿 버전은 16진수와 대문자 서식을 설정한 출력 스트림에 값을 삽입합니다. 문자열 리터럴은 이 일반 버전을 사용하므로 바이트를 인코딩하지 않고 텍스트 그대로 출력합니다.
+- 다른 타입에서는 일반 템플릿 버전이 16진수와 대문자 서식을 설정한 출력 스트림에 값을 삽입합니다. 문자열 리터럴은 이 일반 버전을 사용하므로 바이트를 인코딩하지 않고 텍스트 그대로 출력합니다.
+```cpp
+void tcApp::setup() {
+    auto hex = tc::toHex(std::string("AB")); // "4142"
+}
+```
 '''
 related = ["toBinary", "toBase64"]
 
