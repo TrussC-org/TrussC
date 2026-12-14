@@ -169,6 +169,87 @@ TC_CORE_TEST_MAIN() {
               s.projectorIndex == -1 && !s.projectorOverflow);
     }
 
+    {
+        // Exercise the shader capacity independently of the public registration cap.
+        vector<Light> lights(internal::maxLights + 3);
+        vector<Light*> input{nullptr};
+        lights.front().disable();
+        for (auto& light : lights) input.push_back(&light);
+        auto enabled = internal::enabledPbrLights(input);
+        check("GPU light list skips null/disabled entries and fits shader capacity",
+              enabled.size() == internal::maxLights &&
+              enabled.front() == &lights[1] && enabled.back() == &lights[internal::maxLights]);
+    }
+
+    {
+        Light light;
+        light.setDiffuse(0.1f, 0.2f, 0.3f, 0.4f);
+        light.setAmbient(0.5f, 0.6f, 0.7f, 0.8f);
+        light.setSpecular(0.9f, 0.8f, 0.7f, 0.6f);
+        light.setIntensity(2.0f);
+        tc_pbr_fs_params_t packed{};
+        internal::packPbrLightColors(packed, 2, light);
+        check("GPU captures diffuse RGB and intensity separately from alpha",
+              packed.lightColorIntensity[2][0] == 0.1f &&
+              packed.lightColorIntensity[2][1] == 0.2f &&
+              packed.lightColorIntensity[2][2] == 0.3f &&
+              packed.lightColorIntensity[2][3] == 2.0f);
+        check("GPU captures independent ambient/specular RGB without alpha",
+              packed.lightAmbient[2][0] == 0.5f && packed.lightAmbient[2][1] == 0.6f &&
+              packed.lightAmbient[2][2] == 0.7f && packed.lightAmbient[2][3] == 0.0f &&
+              packed.lightSpecular[2][0] == 0.9f && packed.lightSpecular[2][1] == 0.8f &&
+              packed.lightSpecular[2][2] == 0.7f && packed.lightSpecular[2][3] == 0.0f);
+    }
+
+    {
+        Light off, first, last;
+        off.disable();
+        off.setSpot(0, 0, 0, 0, -1, 0);
+        off.setProjectionTexture(&texA);
+        off.setIesProfile(&iesA);
+        first.setSpot(0, 0, 0, 0, -1, 0);
+        first.setProjectionTexture(&texB);
+        first.setIesProfile(&iesB);
+        first.enableShadow(); last.enableShadow();
+        vector<Light*> registered{&off, &first, &last};
+        auto enabled = internal::enabledPbrLights(registered);
+        auto slots = selectPbrSpecialLightSlots(enabled);
+        check("disabled light is excluded; enabled order is preserved",
+              enabled == vector<Light*>{&first, &last});
+        check("disabled projector/IES does not consume slots or warn",
+              slots.projectorIndex == 0 && slots.iesIndex == 0 &&
+              !slots.projectorOverflow && !slots.iesOverflow);
+        check("shadow owner is remapped to compact GPU index",
+              internal::pbrShadowLightIndex(registered, enabled, 1) == 0 &&
+              internal::pbrShadowLightIndex(registered, enabled, 2) == 1);
+        check("disabled shadow owner cannot shadow GPU light zero",
+              internal::pbrShadowLightIndex(registered, enabled, 0) == -1);
+        first.disableShadow();
+        check("disableShadow suppresses an already captured slot",
+              internal::pbrShadowLightIndex(registered, enabled, 1) == -1);
+        off.enable();
+        enabled = internal::enabledPbrLights(registered);
+        check("enable restores original order without registration changes",
+              enabled == registered);
+        slots = selectPbrSpecialLightSlots(enabled);
+        check("re-enabled first attachment owns both slots and reports overflow",
+              slots.projectorIndex == 0 && slots.iesIndex == 0 &&
+              slots.projectorOverflow && slots.iesOverflow);
+        for (auto* light : registered) light->disable();
+        check("all disabled produces an empty GPU list",
+              internal::enabledPbrLights(registered).empty());
+        // These must be safe no-ops even without GPU initialization.
+        clearLights(); addLight(first);
+        beginShadowPass(first); shadowDraw(Mesh{}); endShadowPass();
+        check("disabled light begins no shadow pass",
+              !internal::currentWindowContext().shadow.inPass);
+        first.enable();
+        beginShadowPass(first); endShadowPass();
+        check("disabled shadow flag begins no shadow pass",
+              !internal::currentWindowContext().shadow.inPass);
+        clearLights();
+    }
+
     printf("%s\n", g_fail == 0 ? "pbrLightLimits: all passed" : "pbrLightLimits: FAILED");
     return g_fail ? 1 : 0;
 }

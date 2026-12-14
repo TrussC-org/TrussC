@@ -92,3 +92,9 @@ Stroke fixtures (#1381) use a white background and thick dark strokes: round sta
 square end, alternating miter / round / bevel corners, a closed loop with mixed
 joins, and a cap change that affects only the end; `strokeConstantStyles` covers
 all nine constant cap/join combinations.
+
+Light-state fixtures (#1823) compare enabled, disabled and removed lights in one
+frame, isolate blue ambient and green specular reflection with zero diffuse,
+check additive ambient outside a projector's direct-light frustum,
+and render enabled/disabled shadows after a disabled registered light. Both
+screen and Fbo captures exercise deferred state capture and shadow-index remapping.
