@@ -2995,18 +2995,20 @@ class HubApp : public App {
         const int headlineLines = wrapped(openingShown && loadingProject() ? text("hub.opening") : status);
         if (failed) ImGui::PopStyleColor();
         const float headlineY = ImGui::GetItemRectMin().y;
-        const float headlineHeight = ImGui::GetItemRectSize().y;
+        const float headlineAscent = ImGui::GetFontBaked()->Ascent;
         ImGui::PopFont();
         if (operation.valid() && current == projectOps::OperationPhase::Running && started && cancel && !cancel->stopRequested()) {
             const auto elapsed = formatElapsed(std::chrono::duration<double>(std::chrono::steady_clock::now() - *started).count());
             gui2::pushMono(theme().shape.captionScale);
             const float timeWidth = ImGui::CalcTextSize(elapsed.c_str()).x;
+            const float timeAscent = ImGui::GetFontBaked()->Ascent;
             ImGui::PopFont();
             const float nextX = ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x;
             const float right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
             if (headlineLines == 1 && nextX + timeWidth <= right) {
                 ImGui::SameLine();
-                ImGui::SetCursorScreenPos(ImVec2(nextX, headlineY + (headlineHeight - ImGui::GetStyle().FontSizeBase * theme().shape.captionScale) * .5f));
+                // Share the headline's baseline: the two fonts differ in size and ascent.
+                ImGui::SetCursorScreenPos(ImVec2(nextX, headlineY + headlineAscent - timeAscent));
             }
             gui2::pushMono(theme().shape.captionScale);
             ImGui::TextColored(theme().palette.textDim, "%s", elapsed.c_str());

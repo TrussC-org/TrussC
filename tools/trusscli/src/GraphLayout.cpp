@@ -434,7 +434,7 @@ FileAreaLayout layoutFileAreas(const std::vector<Size>& sizes,
         for (const auto& [a, b] : unitEdges) {
             if (component[a] != component[b]) groupEdges.emplace(component[a], component[b]);
         }
-        const auto layout = layoutLayered(groupSizes, {groupEdges.begin(), groupEdges.end()}, 44, 12, true);
+        const auto layout = layoutLayered(groupSizes, {groupEdges.begin(), groupEdges.end()}, 44, 12, false); // No width wrapping: rows mean include depth only.
         const float padding = scope < 0 ? 0 : 10;
         for (size_t i = 0; i < units.size(); ++i) {
             auto rect = localRects[i];

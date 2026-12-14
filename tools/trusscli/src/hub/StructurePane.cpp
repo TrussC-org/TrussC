@@ -1,6 +1,7 @@
 #include "StructurePane.h"
 #include "LifecycleStrip.h"
 #include "../StructureOverview.h"
+#include <array>
 #include <TrussC.h>
 #include <tcxImGui.h>
 #include "PaneWidgets.h"
@@ -29,7 +30,7 @@ struct Box {
     int instances = -1;
     bool common = false, unreached = false;
     int includers = 0;
-    std::string sharedReason;
+    std::string sharedReason, sharedIncludes;
     int area = -1;
     std::optional<double> ms;
     projectOps::LifecycleDeclarations declared;
@@ -329,16 +330,16 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
                     b.sharedReason += crossArea[index][i];
                 }
             } else if (b.common) b.sharedReason = "Included directly by " + std::to_string(b.includers) + " " + text(b.includers == 1 ? "structure.file" : "structure.files_count");
-            b.badge = fileBoxBadge(node);
+            // The box shows only its name and, for a folded area, "+N"; file kinds, shared
+            // includes and includer counts live in the tooltip so boxes stay narrow.
             std::set<int> sharedIncludees;
             for (const auto& edge : files.edges) if (edge.from == static_cast<int>(index) && edge.to >= 0 && edge.to < static_cast<int>(crossArea.size()) && !crossArea[edge.to].empty()) sharedIncludees.insert(edge.to);
             if (!sharedIncludees.empty()) {
                 char badge[64];
                 snprintf(badge, sizeof(badge), text("structure.shared_badge"), static_cast<int>(sharedIncludees.size()));
-                b.badge += " · " + std::string(badge);
+                b.sharedIncludes = badge;
             }
-            if (b.area >= 0 && collapsed[b.area]) b.badge += " · +" + std::to_string(ownership.frames[b.area].members.size() - 1);
-            if (b.common) b.badge += " · " + std::to_string(b.includers);
+            if (b.area >= 0 && collapsed[b.area]) b.badge = "+" + std::to_string(ownership.frames[b.area].members.size() - 1);
             original.push_back(b);
         }
         for (const auto& e : files.edges) { originalEdges.emplace_back(e.from, e.to); conditions.push_back(e.conditional); }
@@ -418,11 +419,13 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         hiddenShortcuts.push_back(mergedShortcuts.at(e.first));
     }
     const bool profileCurrent = classes && monitor->profile.running.value_or(false);
+    const float textBand = showLifecycle ? 20.0f : 22.0f; // Box rows the name is centred in.
     std::vector<Size> sizes;
     for (const auto& b : boxes) {
         const std::string number = boxBadge(b, classes, profileCurrent);
         float width = ImGui::CalcTextSize(b.name.c_str()).x + ImGui::CalcTextSize(number.c_str()).x + (b.area >= 0 ? 42 : 28);
-        float height = 28;
+        // The strip row under the name exists only while profile samples do.
+        float height = showLifecycle ? 28 : 22;
         // Size never depends on zoom: a zoom-dependent size feeds back into fit and oscillates.
         const float cap = !classes && b.area >= 0 && collapsed[b.area] ? 260.0f : 220.0f;
         width = (std::max)(72.0f, (std::min)(cap, width));
@@ -528,6 +531,15 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         state.fitAll = false;
         state.autoFit = true;
     }
+    if (!state.anchorPath.empty()) {
+        for (size_t i = 0; i < boxes.size(); ++i) {
+            if (boxes[i].path != state.anchorPath || i >= layout.boxes.size()) continue;
+            state.x = state.anchorX - layout.boxes[i].x * state.zoom;
+            state.y = state.anchorY - layout.boxes[i].y * state.zoom;
+            break;
+        }
+        state.anchorPath.clear();
+    }
     ImGui::InvisibleButton("##canvas-input", available, ImGuiButtonFlags_MouseButtonLeft);
     const bool canvasHover = ImGui::IsItemHovered();
     const ImVec2 mouse = ImGui::GetIO().MousePos;
@@ -541,8 +553,9 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             state.x = mouse.x - origin.x - (mouse.x - origin.x - state.x) * state.zoom / old;
             state.y = mouse.y - origin.y - (mouse.y - origin.y - state.y) * state.zoom / old;
         } else {
-            // Same step ImGui uses for scrolling windows, so the canvas feels like the lists around it.
-            const float step = 5 * ImGui::GetFontSize();
+            // A third of ImGui's window scroll step: a trackpad sends many small deltas and the
+            // full step overshoots on the canvas.
+            const float step = 5 * ImGui::GetFontSize() / 3;
             state.x += io.MouseWheelH * step;
             state.y += io.MouseWheel * step;
         }
@@ -564,7 +577,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     if (doubleClicked && hovered < 0) { state.fit = true; state.fitAll = true; }
     else if (canvasHover && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         if (hovered < 0) state.selected.clear();
-        else if (boxes[hovered].folder) { state.expanded.insert(boxes[hovered].group); state.fit = true; }
+        else if (boxes[hovered].folder) { state.expanded.insert(boxes[hovered].group); state.autoFit = false; }
         else {
             const auto& box = boxes[hovered];
             const auto& rect = layout.boxes[hovered];
@@ -572,7 +585,10 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             const bool onAreaToggle = !classes && box.area >= 0 && mouse.x < top.x + 25 * state.zoom;
             if (onAreaToggle) {
                 if (!state.collapsedFileAreas.erase(box.path)) state.collapsedFileAreas.insert(box.path);
-                state.fit = true;
+                state.anchorPath = box.path;
+                state.anchorX = state.x + rect.x * state.zoom;
+                state.anchorY = state.y + rect.y * state.zoom;
+                state.autoFit = false;
             }
             if (classes) state.selected = box.full;
             if (doubleClicked && !onAreaToggle && !box.framework) {
@@ -643,9 +659,15 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         for (int i = 0; i < static_cast<int>(areas.frames.size()); ++i) {
             if (!areas.frameVisible[i] || (ownership.frames[i].parent >= 0 ? 1 : 0) != depth) continue;
             const auto& rect = areas.frames[i];
-            const auto a = position(rect.x, rect.y);
+            auto a = position(rect.x, rect.y);
             const auto b = position(rect.x + rect.w, rect.y + rect.h);
             const auto& palette = theme().palette;
+            // When the owner sits inside its frame, hang the frame from the owner's vertical
+            // centre: the owner becomes the group's title and the caption is redundant.
+            const auto& ownerRect = layout.boxes[ownership.frames[i].owner];
+            const bool ownerTitled = ownerRect.x >= rect.x && ownerRect.x + ownerRect.w <= rect.x + rect.w &&
+                ownerRect.y >= rect.y && ownerRect.y + ownerRect.h <= rect.y + rect.h;
+            if (ownerTitled) a.y = position(0, ownerRect.y + ownerRect.h * .5f).y;
             const float opacity = focus >= 0 ? .35f : 1.0f;
             draw->AddRectFilled(a, b, ImGui::GetColorU32(palette.card), corner(8) * state.zoom);
             if (depth == 0) draw->AddRectFilled(a, b, ImGui::GetColorU32(faded(palette.accent, .04f * opacity)), corner(8) * state.zoom);
@@ -656,7 +678,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             const float height = canvasFont(ImGui::GetFontSize() * theme().shape.captionScale * state.zoom);
             const auto titlePos = position(rect.x + 10, rect.y);
             const ImVec2 textPos(titlePos.x, titlePos.y - height * .5f);
-            if (height >= kMinTextPx && onCanvas(ImVec2(a.x, textPos.y), ImVec2(b.x, textPos.y + height))) {
+            if (!ownerTitled && height >= kMinTextPx && onCanvas(ImVec2(a.x, textPos.y), ImVec2(b.x, textPos.y + height))) {
                 const float width = measure(height, title.c_str());
                 draw->AddRectFilled(ImVec2(textPos.x - 3 * state.zoom, textPos.y), ImVec2(textPos.x + width + 3 * state.zoom, textPos.y + height), ImGui::GetColorU32(palette.card));
                 if (depth == 0) draw->AddRectFilled(ImVec2(textPos.x - 3 * state.zoom, textPos.y), ImVec2(textPos.x + width + 3 * state.zoom, textPos.y + height), ImGui::GetColorU32(faded(palette.accent, .04f * opacity)));
@@ -740,12 +762,29 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             b = position(route.bx, route.by);
             mid = position(0, route.midY).y;
         }
-        if (!conditional[i]) draw->AddBezierCubic(a, ImVec2(a.x, mid), ImVec2(b.x, mid), b, color, 1);
+        // Cubic segments of the link. A link that climbs (e.g. from the unreached shelf) still
+        // leaves the bottom of its source and enters the top of its target: it dips below the
+        // source, rises beside it, overshoots the target and drops into it.
+        std::vector<std::array<ImVec2, 4>> segments;
+        if (a.y < b.y) segments.push_back({a, ImVec2(a.x, mid), ImVec2(b.x, mid), b});
         else {
-            ImVec2 last = a;
+            const float d = 16 * state.zoom;
+            const float sourceHalf = from.w * .5f * state.zoom, targetHalf = to.w * .5f * state.zoom;
+            float side = (a.x + b.x) * .5f;
+            // Rise clear of both boxes when they overlap horizontally.
+            if (std::abs(a.x - b.x) < sourceHalf + targetHalf)
+                side = b.x >= a.x ? (std::max)(a.x + sourceHalf, b.x + targetHalf) + d : (std::min)(a.x - sourceHalf, b.x - targetHalf) - d;
+            const float middle = (a.y + b.y) * .5f;
+            segments.push_back({a, ImVec2(a.x, a.y + d * 2), ImVec2(side, a.y + d * 2), ImVec2(side, middle)});
+            segments.push_back({ImVec2(side, middle), ImVec2(side, b.y - d * 2), ImVec2(b.x, b.y - d * 2), b});
+        }
+        for (const auto& c : segments) {
+            if (!conditional[i]) { draw->AddBezierCubic(c[0], c[1], c[2], c[3], color, 1); continue; }
+            ImVec2 last = c[0];
             for (int j = 1; j <= 24; ++j) {
                 const float t = j / 24.0f, u = 1 - t;
-                ImVec2 p(u*u*u*a.x + 3*u*u*t*a.x + 3*u*t*t*b.x + t*t*t*b.x, u*u*u*a.y + 3*u*u*t*mid + 3*u*t*t*mid + t*t*t*b.y);
+                ImVec2 p(u*u*u*c[0].x + 3*u*u*t*c[1].x + 3*u*t*t*c[2].x + t*t*t*c[3].x,
+                         u*u*u*c[0].y + 3*u*u*t*c[1].y + 3*u*t*t*c[2].y + t*t*t*c[3].y);
                 if (j % 2) draw->AddLine(last, p, color);
                 last = p;
             }
@@ -839,9 +878,11 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
                 draw->AddRectFilled(start, ImVec2(start.x + width, end.y), ImGui::GetColorU32(faded(lifecycleColor(slot), opacity)), rounding);
             }
         }
-        const float font = canvasFont(ImGui::GetFontSize() * state.zoom);
-        const float y = a.y + (20 * state.zoom - font) * .5f;
-        const bool textVisible = font >= kMinTextPx && onCanvas(ImVec2(a.x, y), ImVec2(b.x, y + font));
+        // Names stay readable at any zoom: below kMinTextPx the size is floored and the
+        // name elides to the box width instead of disappearing.
+        const float font = (std::max)(kMinTextPx, canvasFont(ImGui::GetFontSize() * state.zoom));
+        const float y = a.y + (textBand * state.zoom - font) * .5f;
+        const bool textVisible = onCanvas(ImVec2(a.x, y), ImVec2(b.x, y + font));
         if (textVisible) {
             std::string badge = boxBadge(box, classes, profileCurrent);
             float badgeWidth = measure(font, badge.c_str());
@@ -869,7 +910,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         if (box.area >= 0) {
             // Drawn triangle: the Hub font has no arrow glyphs.
             const ImU32 chevronColor = ImGui::GetColorU32(faded(theme().palette.textDim, opacity));
-            const ImVec2 c(a.x + 13 * state.zoom, a.y + 14 * state.zoom);
+            const ImVec2 c(a.x + 13 * state.zoom, (a.y + b.y) * .5f); // Box centre, with or without the strip row.
             const float r = 4 * state.zoom;
             if (r * 2 >= 2 && !collapsed[box.area]) draw->AddTriangleFilled(ImVec2(c.x - r, c.y - r * .6f), ImVec2(c.x + r, c.y - r * .6f), ImVec2(c.x, c.y + r * .7f), chevronColor);
             else if (r * 2 >= 2) draw->AddTriangleFilled(ImVec2(c.x - r * .6f, c.y - r), ImVec2(c.x - r * .6f, c.y + r), ImVec2(c.x + r * .7f, c.y), chevronColor);
@@ -885,6 +926,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         if (box.files.empty() && !box.path.empty()) tip += "\n" + box.path;
         for (const auto& file : box.files) tip += "\n" + file;
         if (box.common) tip += "\n" + box.sharedReason;
+        if (!box.sharedIncludes.empty()) tip += "\n" + box.sharedIncludes;
         const std::string declarationNote = showLifecycle ? "Declared = found in the source scan; may not be called." : "";
         if (showLifecycle) {
             std::string missing;

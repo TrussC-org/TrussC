@@ -22,6 +22,10 @@ struct StructurePaneState {
     float canvasWidth = 0; // Refit when the canvas width changes (narrow <-> wide).
     float layoutWidth = 0;
     bool autoFit = true; // Cleared when the user pans or zooms.
+    // Expanding or folding a file area keeps the clicked box where it was on screen
+    // (same zoom) instead of refitting the whole graph.
+    std::string anchorPath;
+    float anchorX = 0, anchorY = 0;
     std::string selected;
     std::set<std::string> expanded;
     bool showFramework = false;
