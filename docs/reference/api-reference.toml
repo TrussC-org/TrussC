@@ -80819,3 +80819,385 @@ void tcApp::draw() {
     camera.setViewport(region);
 }
 '''
+
+["OrbitMod"]
+category = "scene_graph"
+description.en = "Exclusive EasyCam-style controls for a CameraNode. Target and orbit pose use parent coordinates. Zoom scales the configured orthographic height with distance, like EasyCam."
+description.ja = "CameraNode 用の排他的な EasyCam 風操作です。ターゲットと周回姿勢は親の座標系です。平行投影では EasyCam と同様、設定済みの表示高さを距離に比例して拡大縮小します。"
+description.ko = "CameraNode의 배타적인 EasyCam 방식 조작입니다. 타깃과 궤도 자세는 부모 좌표를 사용합니다. 직교 투영의 설정된 높이는 EasyCam처럼 거리에 비례하여 확대·축소됩니다."
+details.en = "Mouse input needs a camera that draws to the window in this version. Fbo cameras warn on enableMouseInput() and every press rejected because of the Fbo destination; screen-to-Fbo input mapping is unavailable. Call enableMouseInput() from the owning window lifecycle. Removal or destruction disconnects listeners. OrbitMod owns the camera local position and orientation: each application overwrites setPos()/setQuaternion() and cancels setMatrices(), warning if direct-matrix mode is active. Parent transforms remain effective.\n```cpp\nvoid tcApp::setup() {\n    auto* orbit = camera->addMod<OrbitMod>();\n    orbit->enableMouseInput();\n}\n```"
+details.ja = "このバージョンのマウス入力にはウィンドウへ描画するカメラが必要です。Fbo カメラでは enableMouseInput() 時と Fbo が理由で押下を拒否するたびに警告します。画面から Fbo への入力マッピングは未対応です。所有ウィンドウのライフサイクルで enableMouseInput() を呼びます。削除・破棄時に購読を解除します。OrbitMod はカメラのローカル位置と向きを所有し、適用のたびに setPos()/setQuaternion() を上書きし setMatrices() を解除します。直接行列モードで適用すると警告します。親の変換は引き続き有効です。\n```cpp\nvoid tcApp::setup() {\n    auto* orbit = camera->addMod<OrbitMod>();\n    orbit->enableMouseInput();\n}\n```"
+details.ko = "이 버전의 마우스 입력에는 창에 그리는 카메라가 필요합니다. Fbo 카메라는 enableMouseInput() 호출 시와 Fbo 대상 때문에 누름을 거부할 때마다 경고합니다. 화면에서 Fbo로의 입력 매핑은 지원하지 않습니다. 소유 창의 수명 주기에서 enableMouseInput()을 호출합니다. 제거나 소멸 시 리스너를 해제합니다. OrbitMod는 카메라의 로컬 위치와 방향을 소유하며 적용할 때마다 setPos()/setQuaternion()을 덮어쓰고 setMatrices()를 취소합니다. 직접 행렬 모드에서 적용하면 경고합니다. 부모 변환은 유지됩니다.\n```cpp\nvoid tcApp::setup() {\n    auto* orbit = camera->addMod<OrbitMod>();\n    orbit->enableMouseInput();\n}\n```"
+snippet = '''
+// tcApp.h
+class tcApp : public App {
+    std::shared_ptr<CameraNode> camera = std::make_shared<CameraNode>();
+public:
+    void setup() override {
+        auto* orbit = camera->addMod<OrbitMod>();
+        orbit->enableMouseInput();
+    }
+    void draw() override {
+        auto view = camera->scopedView();
+        if (view.active()) drawBox(80);
+    }
+};
+'''
+
+["OrbitMod::reset"]
+category = "scene_graph"
+description.en = "Resets target to zero, distance to 400 and orientation to the configured up axis."
+description.ja = "ターゲットを原点、距離を400、姿勢を設定済みの上方向の初期姿勢に戻します。"
+description.ko = "타깃을 원점, 거리를 400, 방향을 설정된 위쪽 축의 초기 자세로 되돌립니다."
+snippet = '''
+// tcApp.cpp
+void tcApp::setup() {
+    auto camera = std::make_shared<CameraNode>();
+    auto* orbit = camera->addMod<OrbitMod>();
+    orbit->reset();
+}
+'''
+
+["OrbitMod::setTarget"]
+category = "scene_graph"
+description.en = "Sets the target in camera-parent coordinates, using a Vec3 or three floats."
+description.ja = "親の座標系でターゲットを Vec3 または3つの float で設定します。"
+description.ko = "카메라 부모 좌표에서 타깃을 Vec3 또는 float 세 개로 설정합니다."
+snippet = '''
+// tcApp.cpp
+void tcApp::setup() {
+    auto camera = std::make_shared<CameraNode>();
+    auto* orbit = camera->addMod<OrbitMod>();
+    orbit->setTarget(0, 0, 0);
+}
+'''
+
+["OrbitMod::getTarget"]
+category = "scene_graph"
+description.en = "Returns the orbit target in camera-parent coordinates."
+description.ja = "親の座標系の周回ターゲットを返します。"
+description.ko = "부모 좌표의 궤도 타깃을 반환합니다."
+snippet = '''
+// tcApp.cpp
+void tcApp::setup() {
+    auto camera = std::make_shared<CameraNode>();
+    auto* orbit = camera->addMod<OrbitMod>();
+    (void)orbit->getTarget();
+}
+'''
+
+["OrbitMod::setDistance"]
+category = "scene_graph"
+description.en = "Sets orbit distance, clamped to at least 0.1; default 400."
+description.ja = "周回距離を設定します。下限は0.1、初期値は400です。"
+description.ko = "궤도 거리를 설정합니다. 최솟값은 0.1, 기본값은 400입니다."
+snippet = '''
+// tcApp.cpp
+void tcApp::setup() {
+    auto camera = std::make_shared<CameraNode>();
+    auto* orbit = camera->addMod<OrbitMod>();
+    orbit->setDistance(500);
+}
+'''
+
+["OrbitMod::getDistance"]
+category = "scene_graph"
+description.en = "Returns the orbit distance."
+description.ja = "周回距離を返します。"
+description.ko = "궤도 거리를 반환합니다."
+snippet = '''
+// tcApp.cpp
+void tcApp::setup() {
+    auto camera = std::make_shared<CameraNode>();
+    auto* orbit = camera->addMod<OrbitMod>();
+    (void)orbit->getDistance();
+}
+'''
+
+["OrbitMod::setUpAxis"]
+category = "scene_graph"
+description.en = "Sets the up axis (default Y-up) and rebuilds the initial orientation. Set it before the orbit angles."
+description.ja = "上方向（初期値 Y-up）を設定し初期姿勢を再構築します。周回角度の前に設定してください。"
+description.ko = "위쪽 축(기본 Y-up)을 설정하고 초기 방향을 재구성합니다. 궤도 각도보다 먼저 설정합니다."
+snippet = '''
+// tcApp.cpp
+void tcApp::setup() {
+    auto camera = std::make_shared<CameraNode>();
+    auto* orbit = camera->addMod<OrbitMod>();
+    orbit->setUpAxis(0, 0, 1);
+}
+'''
+
+["OrbitMod::getUpAxis"]
+category = "scene_graph"
+description.en = "Returns the configured up axis."
+description.ja = "設定された上方向を返します。"
+description.ko = "설정된 위쪽 축을 반환합니다."
+snippet = '''
+// tcApp.cpp
+void tcApp::setup() {
+    auto camera = std::make_shared<CameraNode>();
+    auto* orbit = camera->addMod<OrbitMod>();
+    (void)orbit->getUpAxis();
+}
+'''
+
+["OrbitMod::setAzimuth"]
+category = "scene_graph"
+description.en = "Sets azimuth in radians, preserving the current elevation, as in EasyCam."
+description.ja = "EasyCam と同じく、仰角を保持して方位角をラジアンで設定します。"
+description.ko = "EasyCam처럼 현재 고도각을 유지하며 방위각을 라디안으로 설정합니다."
+snippet = '''
+// tcApp.cpp
+void tcApp::setup() {
+    auto camera = std::make_shared<CameraNode>();
+    auto* orbit = camera->addMod<OrbitMod>();
+    orbit->setAzimuth(0.4f);
+}
+'''
+
+["OrbitMod::setElevation"]
+category = "scene_graph"
+description.en = "Sets elevation in radians, preserving azimuth. Pole views are supported without clamping."
+description.ja = "方位角を保持して仰角をラジアンで設定します。極方向の視点にも対応し制限しません。"
+description.ko = "방위각을 유지하며 고도각을 라디안으로 설정합니다. 극점 시점도 제한 없이 지원합니다."
+snippet = '''
+// tcApp.cpp
+void tcApp::setup() {
+    auto camera = std::make_shared<CameraNode>();
+    auto* orbit = camera->addMod<OrbitMod>();
+    orbit->setElevation(0.3f);
+}
+'''
+
+["OrbitMod::getAzimuth"]
+category = "scene_graph"
+description.en = "Returns azimuth derived from the orientation, in radians."
+description.ja = "姿勢から求めた方位角をラジアンで返します。"
+description.ko = "방향에서 계산한 방위각을 라디안으로 반환합니다."
+snippet = '''
+// tcApp.cpp
+void tcApp::setup() {
+    auto camera = std::make_shared<CameraNode>();
+    auto* orbit = camera->addMod<OrbitMod>();
+    (void)orbit->getAzimuth();
+}
+'''
+
+["OrbitMod::getElevation"]
+category = "scene_graph"
+description.en = "Returns elevation derived from the orientation, in radians."
+description.ja = "姿勢から求めた仰角をラジアンで返します。"
+description.ko = "방향에서 계산한 고도각을 라디안으로 반환합니다."
+snippet = '''
+// tcApp.cpp
+void tcApp::setup() {
+    auto camera = std::make_shared<CameraNode>();
+    auto* orbit = camera->addMod<OrbitMod>();
+    (void)orbit->getElevation();
+}
+'''
+
+["OrbitMod::setSensitivity"]
+category = "scene_graph"
+description.en = "Sets orbit and roll sensitivity; default 1. Interior orbit uses 0.01 radians per pixel at this default."
+description.ja = "回転とロールの感度を設定します。初期値1では内部の周回は1pxあたり0.01ラジアンです。"
+description.ko = "궤도와 롤 감도를 설정합니다. 기본값 1에서 내부 궤도는 픽셀당 0.01라디안입니다."
+snippet = '''
+// tcApp.cpp
+void tcApp::setup() {
+    auto camera = std::make_shared<CameraNode>();
+    auto* orbit = camera->addMod<OrbitMod>();
+    orbit->setSensitivity(1);
+}
+'''
+
+["OrbitMod::setZoomSensitivity"]
+category = "scene_graph"
+description.en = "Sets wheel zoom sensitivity, like EasyCam; default 10 distance units per step."
+description.ja = "EasyCam と同じホイールズーム感度を設定します。初期値は1ステップあたり距離10です。"
+description.ko = "EasyCam과 같은 휠 줌 감도를 설정합니다. 기본값은 단계당 거리 10입니다."
+details.en = "Ignore non-finite or out-of-range scroll input. The unclamped distance must have magnitude at most sqrt(FLT_MAX)/4, leaving headroom for finite camera geometry. Accepted zoom keeps distance at least 0.1."
+details.ja = "非有限値や範囲外のスクロール入力は無視します。カメラ計算を有限に保つため、制限前の距離の絶対値は sqrt(FLT_MAX)/4 以下とします。受理したズームの最小距離は 0.1 です。"
+details.ko = "유한하지 않거나 범위를 벗어난 스크롤 입력은 무시합니다. 카메라 계산을 유한하게 유지하기 위해 제한 전 거리의 절댓값은 sqrt(FLT_MAX)/4 이하여야 합니다. 허용된 줌의 최소 거리는 0.1입니다."
+snippet = '''
+// tcApp.cpp
+void tcApp::setup() {
+    auto camera = std::make_shared<CameraNode>();
+    auto* orbit = camera->addMod<OrbitMod>();
+    orbit->setZoomSensitivity(10);
+}
+'''
+
+["OrbitMod::setPanSensitivity"]
+category = "scene_graph"
+description.en = "Sets pan sensitivity; default 1, moving the target by 0.5 units per pixel in the camera plane."
+description.ja = "パン感度を設定します。初期値1ではカメラ平面で1pxあたりターゲットを0.5移動します。"
+description.ko = "팬 감도를 설정합니다. 기본값 1에서 카메라 평면의 픽셀당 타깃을 0.5 이동합니다."
+snippet = '''
+// tcApp.cpp
+void tcApp::setup() {
+    auto camera = std::make_shared<CameraNode>();
+    auto* orbit = camera->addMod<OrbitMod>();
+    orbit->setPanSensitivity(1);
+}
+'''
+
+["OrbitMod::setOrbitMouseButton"]
+category = "scene_graph"
+description.en = "Sets the orbit button; default Left. Returns this mod."
+description.ja = "回転ボタンを設定します。初期値は Left。この Mod を返します。"
+description.ko = "궤도 버튼을 설정합니다. 기본값은 Left이며 이 Mod를 반환합니다."
+snippet = '''
+// tcApp.cpp
+void tcApp::setup() {
+    auto camera = std::make_shared<CameraNode>();
+    auto* orbit = camera->addMod<OrbitMod>();
+    orbit->setOrbitMouseButton(MouseButton::Left);
+}
+'''
+
+["OrbitMod::getOrbitMouseButton"]
+category = "scene_graph"
+description.en = "Returns the configured orbit button."
+description.ja = "設定された回転ボタンを返します。"
+description.ko = "설정된 궤도 버튼을 반환합니다."
+snippet = '''
+// tcApp.cpp
+void tcApp::setup() {
+    auto camera = std::make_shared<CameraNode>();
+    auto* orbit = camera->addMod<OrbitMod>();
+    (void)orbit->getOrbitMouseButton();
+}
+'''
+
+["OrbitMod::setPanMouseButton"]
+category = "scene_graph"
+description.en = "Sets the pan button; default Middle. Returns this mod."
+description.ja = "パンボタンを設定します。初期値は Middle。この Mod を返します。"
+description.ko = "팬 버튼을 설정합니다. 기본값은 Middle이며 이 Mod를 반환합니다."
+snippet = '''
+// tcApp.cpp
+void tcApp::setup() {
+    auto camera = std::make_shared<CameraNode>();
+    auto* orbit = camera->addMod<OrbitMod>();
+    orbit->setPanMouseButton(MouseButton::Middle);
+}
+'''
+
+["OrbitMod::getPanMouseButton"]
+category = "scene_graph"
+description.en = "Returns the configured pan button."
+description.ja = "設定されたパンボタンを返します。"
+description.ko = "설정된 팬 버튼을 반환합니다."
+snippet = '''
+// tcApp.cpp
+void tcApp::setup() {
+    auto camera = std::make_shared<CameraNode>();
+    auto* orbit = camera->addMod<OrbitMod>();
+    (void)orbit->getPanMouseButton();
+}
+'''
+
+["OrbitMod::setDragModifier"]
+category = "scene_graph"
+description.en = "Requires None (default), Shift, Ctrl, Alt or Super for presses and scrolls. An accepted drag continues until release even after the modifier is released."
+description.ja = "押下とスクロールに None（初期値）、Shift、Ctrl、Alt、Super を要求します。取得したドラッグは修飾キーを離してもボタンを離すまで続きます。"
+description.ko = "누름과 스크롤에 None(기본), Shift, Ctrl, Alt, Super를 요구합니다. 수락된 드래그는 수정자 키를 놓아도 버튼 해제까지 계속됩니다."
+snippet = '''
+// tcApp.cpp
+void tcApp::setup() {
+    auto camera = std::make_shared<CameraNode>();
+    auto* orbit = camera->addMod<OrbitMod>();
+    orbit->setDragModifier(OrbitMod::Modifier::Shift);
+}
+'''
+
+["OrbitMod::getDragModifier"]
+category = "scene_graph"
+description.en = "Returns the configured EasyCam::Modifier."
+description.ja = "設定された EasyCam::Modifier を返します。"
+description.ko = "설정된 EasyCam::Modifier를 반환합니다."
+snippet = '''
+// tcApp.cpp
+void tcApp::setup() {
+    auto camera = std::make_shared<CameraNode>();
+    auto* orbit = camera->addMod<OrbitMod>();
+    (void)orbit->getDragModifier();
+}
+'''
+
+["OrbitMod::enableMouseInput"]
+category = "scene_graph"
+description.en = "Subscribes to the current window, once. Like EasyCam, left drag orbits, middle drag pans and wheel up decreases distance. Buttons, modifiers and sensitivities use the same defaults and setters. Only unconsumed presses and scrolls inside the screen viewport are claimed. Drag ownership lasts until release. Input starts disabled."
+description.ja = "現在のウィンドウに一度だけ購読します。EasyCam と同じく左ドラッグで周回、中でパン、上スクロールで距離減少。ボタン・修飾キー・感度の初期値と setter も同じです。画面 viewport 内の未消費の押下とスクロールだけを取得し、ドラッグは解放まで保持します。初期状態では無効です。"
+description.ko = "현재 창에 한 번 구독합니다. EasyCam처럼 왼쪽 드래그는 궤도, 가운데는 팬, 위 스크롤은 거리 감소입니다. 버튼, 수정자 키, 감도의 기본값과 setter도 같습니다. 화면 viewport 안의 미소비 누름과 스크롤만 수락하고 드래그는 해제까지 유지합니다. 초기에는 비활성입니다."
+details.en = "Mouse input needs a camera that draws to the window in this version. Fbo cameras warn on enableMouseInput() and every press rejected because of the Fbo destination; screen-to-Fbo input mapping is unavailable. Call enableMouseInput() from the owning window lifecycle. Removal or destruction disconnects listeners. OrbitMod owns the camera local position and orientation: each application overwrites setPos()/setQuaternion() and cancels setMatrices(), warning if direct-matrix mode is active. Parent transforms remain effective.\n```cpp\nvoid tcApp::setup() {\n    auto* orbit = camera->addMod<OrbitMod>();\n    orbit->enableMouseInput();\n}\n```"
+details.ja = "このバージョンのマウス入力にはウィンドウへ描画するカメラが必要です。Fbo カメラでは enableMouseInput() 時と Fbo が理由で押下を拒否するたびに警告します。画面から Fbo への入力マッピングは未対応です。所有ウィンドウのライフサイクルで enableMouseInput() を呼びます。削除・破棄時に購読を解除します。OrbitMod はカメラのローカル位置と向きを所有し、適用のたびに setPos()/setQuaternion() を上書きし setMatrices() を解除します。直接行列モードで適用すると警告します。親の変換は引き続き有効です。\n```cpp\nvoid tcApp::setup() {\n    auto* orbit = camera->addMod<OrbitMod>();\n    orbit->enableMouseInput();\n}\n```"
+details.ko = "이 버전의 마우스 입력에는 창에 그리는 카메라가 필요합니다. Fbo 카메라는 enableMouseInput() 호출 시와 Fbo 대상 때문에 누름을 거부할 때마다 경고합니다. 화면에서 Fbo로의 입력 매핑은 지원하지 않습니다. 소유 창의 수명 주기에서 enableMouseInput()을 호출합니다. 제거나 소멸 시 리스너를 해제합니다. OrbitMod는 카메라의 로컬 위치와 방향을 소유하며 적용할 때마다 setPos()/setQuaternion()을 덮어쓰고 setMatrices()를 취소합니다. 직접 행렬 모드에서 적용하면 경고합니다. 부모 변환은 유지됩니다.\n```cpp\nvoid tcApp::setup() {\n    auto* orbit = camera->addMod<OrbitMod>();\n    orbit->enableMouseInput();\n}\n```"
+snippet = '''
+// tcApp.cpp
+void tcApp::setup() {
+    auto camera = std::make_shared<CameraNode>();
+    auto* orbit = camera->addMod<OrbitMod>();
+    orbit->enableMouseInput();
+}
+'''
+
+["OrbitMod::disableMouseInput"]
+category = "scene_graph"
+description.en = "Disconnects all window listeners and cancels active gestures without changing the orbit pose."
+description.ja = "全ウィンドウ listener を解除し、姿勢を変えずに進行中の操作を終了します。"
+description.ko = "모든 창 리스너를 해제하고 궤도 자세를 바꾸지 않으며 진행 중 동작을 취소합니다."
+snippet = '''
+// tcApp.cpp
+void tcApp::setup() {
+    auto camera = std::make_shared<CameraNode>();
+    auto* orbit = camera->addMod<OrbitMod>();
+    orbit->disableMouseInput();
+}
+'''
+
+["OrbitMod::isMouseInputEnabled"]
+category = "scene_graph"
+description.en = "Returns whether automatic window mouse listeners are enabled."
+description.ja = "ウィンドウのマウス自動購読が有効か返します。"
+description.ko = "창 마우스 자동 리스너가 활성인지 반환합니다."
+snippet = '''
+// tcApp.cpp
+void tcApp::setup() {
+    auto camera = std::make_shared<CameraNode>();
+    auto* orbit = camera->addMod<OrbitMod>();
+    (void)orbit->isMouseInputEnabled();
+}
+'''
+
+["OrbitMod::setup"]
+category = "scene_graph"
+description.en = "Applies the initial orbit pose when the owner joins a live tree. Protected Mod lifecycle hook."
+description.ja = "所有ノードが有効なツリーに参加した際に初期周回姿勢を適用する protected の Mod フックです。"
+description.ko = "소유 노드가 활성 트리에 참여할 때 초기 궤도 자세를 적용하는 protected Mod 훅입니다."
+
+["OrbitMod::earlyUpdate"]
+category = "scene_graph"
+description.en = "Applies the orbit pose before the owner update. Protected Mod lifecycle hook."
+description.ja = "所有ノードの更新前に周回姿勢を適用する protected の Mod フックです。"
+description.ko = "소유 노드 업데이트 전에 궤도 자세를 적용하는 protected Mod 훅입니다."
+
+["OrbitMod::onDestroy"]
+category = "scene_graph"
+description.en = "Disconnects window listeners when removed from its owner. Protected Mod lifecycle hook."
+description.ja = "所有ノードからの削除時にウィンドウ購読を解除する protected の Mod フックです。"
+description.ko = "소유 노드에서 제거될 때 창 리스너를 해제하는 protected Mod 훅입니다."
+
+["OrbitMod::isExclusive"]
+category = "scene_graph"
+description.en = "Returns true to request exclusive attachment through the Mod policy hook."
+description.ja = "Mod の制約フックを通じて排他的なアタッチを要求するため true を返します。"
+description.ko = "Mod 정책 훅으로 배타적 부착을 요청하기 위해 true를 반환합니다."
+
+["OrbitMod::canAttachTo"]
+category = "scene_graph"
+description.en = "Accepts CameraNode owners; rejects other types with a warning through the Mod policy hook."
+description.ja = "Mod の制約フックで CameraNode を許可し、それ以外は警告して拒否します。"
+description.ko = "Mod 정책 훅으로 CameraNode 소유자를 허용하고 다른 타입은 경고와 함께 거절합니다."

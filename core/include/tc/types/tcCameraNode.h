@@ -173,6 +173,7 @@ private:
     Mat4 directView_, directProjection_;
     Vec3 directEye_;
     friend class CameraViewScope;
+    friend class OrbitMod;
 };
 
 inline CameraViewScope::CameraViewScope(const CameraNode& camera) {
