@@ -15369,7 +15369,7 @@ details.en = '''
 - `setPadding(value)` sets all sides; `setPadding(vertical, horizontal)` sets opposite pairs; `setPadding(top, right, bottom, left)` sets each side separately.
 - Placement starts at the left and top padding, aligns children to that cross-axis edge, and sets each arranged child's local Z position to zero.
 - Layout runs on attachment, on layout setter calls, and on `updateLayout()`. Changes to children, active states, or sizes do not trigger automatic layout; call `updateLayout()` after those changes.
-- Layout does nothing without a `RectNode` owner. Adding another `LayoutMod` to the same node replaces the previous instance of that type. See `Node` for scene graph threading and lifetime rules.
+- `Node::addMod` rejects owners other than `RectNode` or its subclasses and duplicate `LayoutMod` additions with a warning and `nullptr`, preserving the existing instance. Remove the existing Mod explicitly before adding a replacement. See `Node` for scene graph threading and lifetime rules.
 '''
 details.ja = '''
 - `container->addMod<LayoutMod>(direction, spacing)` で追加すると、親の `RectNode` に直接属するアクティブな `RectNode` の子を、子リストの順に並べます。縦配置は下方向、横配置は右方向へ進み、それ以外の子は対象にしません。
@@ -15379,7 +15379,7 @@ details.ja = '''
 - `setPadding(value)` は全辺、`setPadding(vertical, horizontal)` は上下と左右、`setPadding(top, right, bottom, left)` は各辺を個別に設定します。
 - 左と上のパディングを起点に配置し、交差軸ではその端に子を揃えます。配置する各子のローカル Z 座標は 0 に設定します。
 - 配置は追加時、レイアウトの各セッターの呼び出し時、`updateLayout()` の呼び出し時に行います。子、アクティブ状態、サイズの変更では自動更新しないため、変更後に `updateLayout()` を呼び出してください。
-- 所有者が `RectNode` でなければ配置は何もしません。同じノードに別の `LayoutMod` を追加すると、同じ型の既存インスタンスを置き換えます。シーングラフのスレッドと寿命の扱いは `Node` を参照してください。
+- `Node::addMod` は `RectNode` とその派生クラス以外への追加、および `LayoutMod` の重複追加を警告と `nullptr` で拒否し、既存インスタンスを保持します。置き換えるには既存の Mod を明示的に削除してから追加してください。シーングラフのスレッドと寿命の扱いは `Node` を参照してください。
 '''
 details.ko = '''
 - `container->addMod<LayoutMod>(direction, spacing)`로 추가하면 부모 `RectNode`에 직접 속한 활성 상태의 `RectNode` 자식을 자식 목록 순서대로 배치합니다. 세로 배치는 아래쪽으로, 가로 배치는 오른쪽으로 진행하며, 다른 자식은 건너뜁니다.
@@ -15389,7 +15389,7 @@ details.ko = '''
 - `setPadding(value)`는 모든 변을, `setPadding(vertical, horizontal)`은 위아래와 좌우를, `setPadding(top, right, bottom, left)`는 각 변을 개별적으로 설정합니다.
 - 왼쪽과 위쪽 패딩에서 배치를 시작하고 교차축에서는 해당 가장자리에 자식을 맞춥니다. 배치하는 각 자식의 로컬 Z 좌표는 0으로 설정합니다.
 - 배치는 부착 시, 레이아웃 설정 함수 호출 시, `updateLayout()` 호출 시 실행합니다. 자식, 활성 상태 또는 크기가 바뀌어도 자동 갱신하지 않으므로 변경 후 `updateLayout()`를 호출하세요.
-- 소유자가 `RectNode`가 아니면 배치 작업을 하지 않습니다. 같은 노드에 다른 `LayoutMod`를 추가하면 같은 타입의 기존 인스턴스를 교체합니다. 장면 그래프의 스레드 및 수명 규칙은 `Node`를 참조하세요.
+- `Node::addMod`는 `RectNode` 또는 그 파생 클래스 이외의 소유자와 중복 `LayoutMod` 추가를 경고와 `nullptr`로 거부하고 기존 인스턴스를 유지합니다. 교체하려면 기존 Mod를 명시적으로 제거한 뒤 추가하세요. 장면 그래프의 스레드 및 수명 규칙은 `Node`를 참조하세요.
 '''
 related = ["LayoutDirection", "LayoutMod::updateLayout", "Node::addChild", "RectNode", "AxisMode", "Node"]
 snippet = '''
@@ -20753,7 +20753,13 @@ details.en = '''
 - Attachment sets the owner and registers the mod before calling `setup()` immediately; active nodes call `earlyUpdate()` before `Node::update()` and the mod's `update()` afterward.
 - During visible drawing, the mod's `draw()` runs after `Node::draw()` in the node's local coordinates; input hooks run after the node's corresponding handler, and returning `true` from a mouse hook counts as the node consuming the event.
 - `removeMod<T>()` and node destruction call `onDestroy()`; removal during `earlyUpdate()`, `update()`, `draw()`, or dispatched input hooks delays `onDestroy()` and deletion until the outermost mod dispatch finishes, so `removeSelf()` is safe inside those callbacks. This guarantee does not apply to `setup()` or `onDestroy()`; calling `removeSelf()` in `setup()` can destroy the mod immediately and leave `addMod()` returning a dangling pointer.
-- The current attachment implementation does not consult `isExclusive()` or `canAttachTo()`; adding the same template type replaces its existing instance without calling that instance's `onDestroy()`.
+- `addMod<T>()` checks `canAttachTo()` before setting the owner. Rejection or a duplicate exact type where either Mod is exclusive logs a warning, returns `nullptr`, and preserves existing Mods. Non-exclusive exact-type additions still replace the old instance without calling its `onDestroy()`. Use a compatible node and check the returned pointer.
+```cpp
+void tcApp::setup() {
+    auto node = make_shared<RectNode>(); if (auto layout = node->addMod<LayoutMod>()) layout->setSpacing(12.0f);
+}
+```
+
 - Use the main thread for attachment and scene operations; see `Node` for the scene graph's threading rules.
 '''
 details.ja = '''
@@ -20761,7 +20767,13 @@ details.ja = '''
 - 取り付け時には所有元を設定して Mod を登録した後、直ちに `setup()` を呼びます。アクティブなノードでは、`Node::update()` の前に `earlyUpdate()`、後に Mod の `update()` を呼びます。
 - 表示中の描画では、`Node::draw()` の後にノードのローカル座標で Mod の `draw()` を呼びます。入力フックは対応するノードのハンドラの後に呼ばれ、マウスのフックが `true` を返すとノードがイベントを処理済みにしたものとして扱います。
 - `removeMod<T>()` とノードの破棄では `onDestroy()` を呼びます。`earlyUpdate()`、`update()`、`draw()`、またはイベントの呼び出し処理中の入力フック内で削除した場合は、一番外側の Mod の呼び出し処理が終わるまで `onDestroy()` と破棄を遅らせるため、これらのコールバック内で `removeSelf()` を使用できます。この保証は `setup()` と `onDestroy()` には適用されません。`setup()` 内で `removeSelf()` を呼ぶと Mod が直ちに破棄され、`addMod()` が破棄済みのオブジェクトへのポインタを返す場合があります。
-- 現在の取り付け処理は `isExclusive()` と `canAttachTo()` を確認しません。同じテンプレート型を追加すると、既存インスタンスの `onDestroy()` を呼ばずに置き換えます。
+- `addMod<T>()` は所有元を設定する前に `canAttachTo()` を確認します。拒否された場合、または同じ型の既存・追加 Mod のどちらかが排他的な場合は、警告を出して `nullptr` を返し、既存 Mod を保持します。非排他的な同型の追加は、従来どおり `onDestroy()` を呼ばずに置き換えます。適合するノードを使い、戻り値を確認してください。
+```cpp
+void tcApp::setup() {
+    auto node = make_shared<RectNode>(); if (auto layout = node->addMod<LayoutMod>()) layout->setSpacing(12.0f);
+}
+```
+
 - 取り付けやシーンの操作はメインスレッドで行ってください。シーングラフのスレッド規則は `Node` を参照してください。
 '''
 details.ko = '''
@@ -20769,7 +20781,13 @@ details.ko = '''
 - 부착 시 소유 노드를 설정하고 Mod를 등록한 뒤 즉시 `setup()`을 호출합니다. 활성 노드는 `Node::update()` 전에 `earlyUpdate()`를 호출하고 그 후에 Mod의 `update()`를 호출합니다.
 - 표시되는 노드의 그리기에서는 `Node::draw()` 후에 노드의 로컬 좌표로 Mod의 `draw()`를 호출합니다. 입력 훅은 대응하는 노드 핸들러 이후에 호출되며 마우스 훅에서 `true`를 반환하면 노드가 이벤트를 처리한 것으로 간주합니다.
 - `removeMod<T>()`와 노드 소멸 시 `onDestroy()`를 호출합니다. `earlyUpdate()`, `update()`, `draw()` 또는 이벤트 전달 중 호출되는 입력 훅 안에서 제거하면 가장 바깥쪽 Mod 호출 처리가 끝날 때까지 `onDestroy()`와 소멸을 미루므로 이 콜백 안에서 `removeSelf()`를 사용할 수 있습니다. 이 보장은 `setup()`과 `onDestroy()`에는 적용되지 않습니다. `setup()` 안에서 `removeSelf()`를 호출하면 Mod가 즉시 소멸하여 `addMod()`가 이미 소멸한 객체의 포인터를 반환할 수 있습니다.
-- 현재 부착 구현은 `isExclusive()`와 `canAttachTo()`를 확인하지 않습니다. 같은 템플릿 타입을 추가하면 기존 인스턴스의 `onDestroy()`를 호출하지 않고 교체합니다.
+- `addMod<T>()`는 소유자를 설정하기 전에 `canAttachTo()`를 확인합니다. 거부되거나 같은 타입의 기존 또는 새 Mod가 배타적이면 경고를 기록하고 `nullptr`를 반환하며 기존 Mod를 유지합니다. 비배타적인 같은 타입의 추가는 기존처럼 `onDestroy()` 호출 없이 교체합니다. 호환되는 노드를 사용하고 반환 포인터를 확인하세요.
+```cpp
+void tcApp::setup() {
+    auto node = make_shared<RectNode>(); if (auto layout = node->addMod<LayoutMod>()) layout->setSpacing(12.0f);
+}
+```
+
 - 부착과 장면 조작은 메인 스레드에서 수행하세요. 장면 그래프의 스레드 규칙은 `Node`를 참조하세요.
 '''
 related = ["Node", "LayoutMod", "TweenMod", "Node::addChild"]
@@ -20780,15 +20798,33 @@ description.ja = "この Mod が所有者として受け入れるノードを判
 description.ko = "이 Mod가 소유자로 받아들일 노드인지 판정한다."
 details.en = '''
 - Override the protected virtual `bool canAttachTo(Node* node)` to describe acceptable owner types; return `false` to indicate rejection. The default returns `true`.
-- `Node::addMod` does not call this function, so its result does not restrict attachment automatically.
+- `Node::addMod` calls this before setting the owner or running `setup()`. Returning `false` logs a warning and returns `nullptr` without attaching or replacing a Mod. Use a compatible node and check the result.
+```cpp
+void tcApp::setup() {
+    auto node = make_shared<RectNode>(); if (auto layout = node->addMod<LayoutMod>()) layout->setSpacing(12.0f);
+}
+```
+
 '''
 details.ja = '''
 - protected の仮想関数 `bool canAttachTo(Node* node)` をオーバーライドして、受け入れる所有ノードの型を指定します。拒否する場合は `false` を返します。標準実装は `true` を返します。
-- `Node::addMod` はこの関数を呼ばないため、戻り値によってアタッチ先が自動的に制限されることはありません。
+- `Node::addMod` は所有元の設定や `setup()` の前にこの関数を呼びます。`false` なら警告を出して `nullptr` を返し、Mod の取り付けや置換は行いません。適合するノードを使い、戻り値を確認してください。
+```cpp
+void tcApp::setup() {
+    auto node = make_shared<RectNode>(); if (auto layout = node->addMod<LayoutMod>()) layout->setSpacing(12.0f);
+}
+```
+
 '''
 details.ko = '''
 - protected 가상 함수 `bool canAttachTo(Node* node)`를 재정의하여 허용할 소유 노드 타입을 지정합니다. 거부하려면 `false`를 반환합니다. 기본 구현은 `true`를 반환합니다.
-- `Node::addMod`는 이 함수를 호출하지 않으므로 반환값으로 부착 대상이 자동으로 제한되지는 않습니다.
+- `Node::addMod`는 소유자 설정이나 `setup()` 전에 이 함수를 호출합니다. `false`이면 경고를 기록하고 `nullptr`를 반환하며 Mod를 부착하거나 교체하지 않습니다. 호환되는 노드를 사용하고 결과를 확인하세요.
+```cpp
+void tcApp::setup() {
+    auto node = make_shared<RectNode>(); if (auto layout = node->addMod<LayoutMod>()) layout->setSpacing(12.0f);
+}
+```
+
 '''
 snippet = '''
 class Ball : public Mod {
@@ -20909,15 +20945,33 @@ description.ja = "この Mod 型がノードごとに単一インスタンスを
 description.ko = "이 Mod 타입이 노드당 단일 인스턴스를 요청하는지 반환한다."
 details.en = '''
 - Override the protected virtual `bool isExclusive() const` to return `true` for an exclusive Mod type, as `LayoutMod` does. The default returns `false`.
-- `Node::addMod` does not call this function: it always stores one Mod per exact C++ type, and adding that type again replaces the previous instance without calling its `onDestroy()`.
+- `Node::addMod` stores one Mod per exact C++ type. If either the existing or incoming instance is exclusive, a duplicate addition warns and returns `nullptr`, preserving the existing instance. Use `getMod<T>()` to reuse it.
+```cpp
+void tcApp::setup() {
+    auto layout = getMod<LayoutMod>(); if (!layout) layout = addMod<LayoutMod>();
+}
+```
+
 '''
 details.ja = '''
 - `LayoutMod` のように単一インスタンスを要求する型では、protected の仮想関数 `bool isExclusive() const` をオーバーライドして `true` を返します。標準実装は `false` を返します。
-- `Node::addMod` はこの関数を呼びません。常に完全に同じ C++ 型ごとに 1 個の Mod を保存し、同じ型を再追加すると、以前のインスタンスの `onDestroy()` を呼ばずに置き換えます。
+- `Node::addMod` は同じ C++ 型ごとに 1 個の Mod を保存します。既存または追加するインスタンスが排他的なら、同型の追加は警告を出して `nullptr` を返し、既存インスタンスを保持します。再利用には `getMod<T>()` を使ってください。
+```cpp
+void tcApp::setup() {
+    auto layout = getMod<LayoutMod>(); if (!layout) layout = addMod<LayoutMod>();
+}
+```
+
 '''
 details.ko = '''
 - `LayoutMod`처럼 단일 인스턴스를 요청하는 타입에서는 protected 가상 함수 `bool isExclusive() const`를 재정의하여 `true`를 반환합니다. 기본 구현은 `false`를 반환합니다.
-- `Node::addMod`는 이 함수를 호출하지 않습니다. 항상 정확히 같은 C++ 타입마다 Mod 하나를 저장하며 같은 타입을 다시 추가하면 이전 인스턴스의 `onDestroy()`를 호출하지 않고 교체합니다.
+- `Node::addMod`는 정확히 같은 C++ 타입마다 Mod 하나를 저장합니다. 기존 또는 새 인스턴스가 배타적이면 중복 추가 시 경고를 기록하고 `nullptr`를 반환하며 기존 인스턴스를 유지합니다. 재사용하려면 `getMod<T>()`를 사용하세요.
+```cpp
+void tcApp::setup() {
+    auto layout = getMod<LayoutMod>(); if (!layout) layout = addMod<LayoutMod>();
+}
+```
+
 '''
 snippet = '''
 class Ball : public Mod {
@@ -22952,7 +23006,13 @@ description.ko = "타입 T의 Mod를 생성하여 부착한다."
 details.en = '''
 - Call `addMod<T>(args...)` with a Mod subclass; arguments are forwarded to its constructor. Returns `T*` for further configuration. The node owns the Mod; the returned pointer does not transfer ownership.
 - Sets the owner and stores the Mod. If this node is already set up in the running App's tree, the Mod's `setup()` runs before `addMod` returns; otherwise it runs when the node joins the tree, right after the node's own `setup()`. Pass settings as constructor arguments so `setup()` sees them; see `Mod::setup`.
-- Only one Mod is stored per exact C++ type. Adding that type again destroys and replaces the previous instance without calling its `onDestroy()`; its old pointers become invalid. Attachment does not check `isExclusive()` or `canAttachTo()`.
+- `canAttachTo(this)` is checked before attaching. A rejected owner, or an existing exact-type Mod where either instance is exclusive, causes a warning and a `nullptr` return; existing Mods remain unchanged. Non-exclusive exact-type additions still replace the previous instance without `onDestroy()` and invalidate its old pointers. Use a compatible node and check the result.
+```cpp
+void tcApp::setup() {
+    auto node = make_shared<RectNode>(); if (auto layout = node->addMod<LayoutMod>()) layout->setSpacing(12.0f);
+}
+```
+
 - During an active node's update, Mods run `earlyUpdate()` before frame timers and `Node::update()`, then `update()` afterward. During drawing, their `draw()` runs after the node's own `draw()` in the same local coordinates. Visibility and activity follow `Node::setActive`.
 - Mod iteration order is unspecified. Each update, draw, or event pass takes a snapshot of attached types; a newly added type is visited on a later pass.
 - Use the Mod APIs on the main thread. Removal normally calls `onDestroy()` before freeing the Mod; removal during Mod iteration defers this until the outermost iteration finishes. Node destruction calls `onDestroy()` on remaining attached Mods.
@@ -22961,7 +23021,13 @@ details.en = '''
 details.ja = '''
 - Mod の派生クラスを指定して `addMod<T>(args...)` と呼びます。引数はコンストラクタへそのまま渡します。追加の設定に使える `T*` を返します。Mod はノードが所有し、戻り値のポインタに所有権は移りません。
 - 所有ノードを設定して Mod を保存します。このノードが実行中の App のツリーで setup 済みなら、`addMod` が戻る前に Mod の `setup()` を呼びます。そうでなければ、ノードがツリーに加わったとき、ノード自身の `setup()` の直後に呼びます。`setup()` で使う設定はコンストラクタの引数で渡してください。`Mod::setup` を参照してください。
-- 同じ C++ の型の Mod は 1 個だけ保持します。同じ型を再び追加すると、以前のインスタンスを `onDestroy()` を呼ばずに破棄して置き換え、以前のポインタは無効になります。取り付け時に `isExclusive()` や `canAttachTo()` は確認しません。
+- 取り付け前に `canAttachTo(this)` を確認します。所有元が拒否された場合、または同型の既存・追加 Mod のどちらかが排他的な場合は、警告を出して `nullptr` を返し、既存 Mod を保持します。非排他的な同型の追加は、従来どおり `onDestroy()` を呼ばずに置き換え、以前のポインタは無効になります。適合するノードを使い、戻り値を確認してください。
+```cpp
+void tcApp::setup() {
+    auto node = make_shared<RectNode>(); if (auto layout = node->addMod<LayoutMod>()) layout->setSpacing(12.0f);
+}
+```
+
 - アクティブなノードの更新では、フレームタイマーと `Node::update()` より前に Mod の `earlyUpdate()`、そのあとに `update()` を呼びます。描画では、ノード自身の `draw()` のあとに、同じローカル座標で Mod の `draw()` を呼びます。表示状態とアクティブ状態の扱いは `Node::setActive` に従います。
 - Mod を処理する順番は未規定です。更新、描画、イベントの各処理は開始時の型の一覧を使うため、新しく追加した型は後の処理から対象になります。
 - Mod の API はメインスレッドで使用してください。通常の取り外しでは、Mod の解放前に `onDestroy()` を呼びます。Mod を処理している最中の取り外しでは、一番外側の処理が終わるまで延期します。ノードの破棄時には、残っている Mod の `onDestroy()` を呼びます。
@@ -22970,7 +23036,13 @@ details.ja = '''
 details.ko = '''
 - Mod 파생 클래스를 지정하여 `addMod<T>(args...)`로 호출합니다. 인자는 생성자로 그대로 전달합니다. 추가 설정에 사용할 수 있는 `T*`를 반환합니다. Mod는 노드가 소유하며 반환 포인터로 소유권이 이전되지 않습니다.
 - 소유 노드를 설정하고 Mod를 저장합니다. 이 노드가 실행 중인 App의 트리에서 이미 setup되었다면 `addMod`가 반환되기 전에 Mod의 `setup()`을 호출합니다. 그렇지 않으면 노드가 트리에 들어갈 때 노드 자체의 `setup()` 직후에 호출합니다. `setup()`에서 사용할 설정은 생성자 인수로 전달하세요. `Mod::setup`을 참조하세요.
-- 정확히 같은 C++ 타입의 Mod는 하나만 저장합니다. 같은 타입을 다시 추가하면 이전 인스턴스를 `onDestroy()` 호출 없이 소멸시키고 교체하며 이전 포인터는 무효가 됩니다. 부착 시 `isExclusive()`나 `canAttachTo()`는 확인하지 않습니다.
+- 부착 전에 `canAttachTo(this)`를 확인합니다. 소유자가 거부되거나 같은 타입의 기존 또는 새 Mod가 배타적이면 경고를 기록하고 `nullptr`를 반환하며 기존 Mod를 유지합니다. 비배타적인 같은 타입의 추가는 기존처럼 `onDestroy()` 호출 없이 교체하며 이전 포인터는 무효가 됩니다. 호환되는 노드를 사용하고 결과를 확인하세요.
+```cpp
+void tcApp::setup() {
+    auto node = make_shared<RectNode>(); if (auto layout = node->addMod<LayoutMod>()) layout->setSpacing(12.0f);
+}
+```
+
 - 활성 노드의 업데이트에서는 프레임 타이머와 `Node::update()` 전에 Mod의 `earlyUpdate()`를 호출하고 그 뒤에 `update()`를 호출합니다. 그리기에서는 노드 자체의 `draw()` 뒤에 같은 로컬 좌표에서 Mod의 `draw()`를 호출합니다. 표시 상태와 활성 상태는 `Node::setActive` 규칙을 따릅니다.
 - Mod 처리 순서는 정해져 있지 않습니다. 업데이트, 그리기, 이벤트의 각 처리에서는 시작 시점의 타입 목록을 사용하므로 새로 추가한 타입은 이후 처리부터 방문합니다.
 - Mod API는 메인 스레드에서 사용하세요. 일반적인 제거에서는 Mod를 해제하기 전에 `onDestroy()`를 호출합니다. Mod 순회 중 제거하면 가장 바깥쪽 순회가 끝날 때까지 이를 미룹니다. 노드를 소멸시킬 때는 남아 있는 Mod의 `onDestroy()`를 호출합니다.
@@ -68020,15 +68092,15 @@ description.ja = "レイアウト Mod が排他的であることを返す。"
 description.ko = "레이아웃 Mod가 배타적임을 반환한다."
 details.en = '''
 - This protected override always returns `true`.
-- `Node::addMod` does not consult this hook. Adding the same concrete Mod type again replaces its existing instance; different concrete types, including subclasses, occupy separate slots.
+- `Node::addMod` consults this hook and rejects a duplicate of the same concrete Mod type with a warning and `nullptr`, preserving the existing instance. Different concrete types, including subclasses, occupy separate slots.
 '''
 details.ja = '''
 - この protected のオーバーライドは常に `true` を返します。
-- `Node::addMod` はこのフックを参照しません。同じ具象型の Mod を再び追加すると既存のインスタンスを置き換えます。派生クラスを含め、具象型が異なる Mod は別々に保持されます。
+- `Node::addMod` はこのフックを参照し、同じ具象型の Mod の重複追加を警告と `nullptr` で拒否して既存インスタンスを保持します。派生クラスを含め、具象型が異なる Mod は別々に保持されます。
 '''
 details.ko = '''
 - 이 protected 오버라이드는 항상 `true`를 반환합니다.
-- `Node::addMod`는 이 훅을 확인하지 않습니다. 같은 구체 타입의 Mod를 다시 추가하면 기존 인스턴스를 교체합니다. 파생 클래스를 포함하여 구체 타입이 다른 Mod는 각각 별도로 보관합니다.
+- `Node::addMod`는 이 훅을 확인하고 같은 구체 타입의 Mod 중복 추가를 경고와 `nullptr`로 거부하며 기존 인스턴스를 유지합니다. 파생 클래스를 포함하여 구체 타입이 다른 Mod는 각각 별도로 보관합니다.
 '''
 related = ["LayoutMod", "Mod", "Node::addMod"]
 
@@ -68038,15 +68110,15 @@ description.ja = "アタッチ先の候補が RectNode かを調べる。"
 description.ko = "부착 대상 후보가 RectNode인지 확인한다."
 details.en = '''
 - This protected override returns `true` when `node` points to a `RectNode` or subclass, and `false` for other node types or `nullptr`.
-- `Node::addMod` does not consult this hook, so it can attach a `LayoutMod` to another node type. In that case, `updateLayout()` does nothing.
+- `Node::addMod` checks this hook before attachment and setup. Other node types are rejected with a warning and `nullptr`.
 '''
 details.ja = '''
 - この protected のオーバーライドは、`node` が `RectNode` またはその派生クラスを指す場合に `true` を返し、それ以外のノード型や `nullptr` では `false` を返します。
-- `Node::addMod` はこのフックを参照しないため、別のノード型にも `LayoutMod` をアタッチできます。その場合、`updateLayout()` は何もしません。
+- `Node::addMod` はアタッチと setup の前にこのフックを確認します。他のノード型への追加は警告と `nullptr` で拒否します。
 '''
 details.ko = '''
 - 이 protected 오버라이드는 `node`가 `RectNode` 또는 그 파생 클래스를 가리키면 `true`를 반환하고, 다른 노드 타입이나 `nullptr`이면 `false`를 반환합니다.
-- `Node::addMod`는 이 훅을 확인하지 않으므로 다른 노드 타입에도 `LayoutMod`를 부착할 수 있습니다. 이 경우 `updateLayout()`은 아무 작업도 하지 않습니다.
+- `Node::addMod`는 부착과 setup 전에 이 훅을 확인합니다. 다른 노드 타입에 대한 추가는 경고와 `nullptr`로 거부합니다.
 '''
 related = ["LayoutMod", "RectNode", "Node::addMod", "LayoutMod::updateLayout"]
 
