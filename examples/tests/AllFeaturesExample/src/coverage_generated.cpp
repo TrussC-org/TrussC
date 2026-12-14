@@ -373,7 +373,6 @@ static void cover_math_random() {
     (void)noise(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>());
     (void)noise(af::val<const Vec2>());
     (void)noise(af::val<const Vec3>());
-    (void)noise(af::val<float>(), af::val<float>(), af::val<float>(), af::val<int>());
     (void)random();
     (void)random(af::val<float>());
     (void)random(af::val<float>(), af::val<float>());
@@ -388,7 +387,6 @@ static void cover_math_random() {
     (void)signedNoise(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>());
     (void)signedNoise(af::val<const Vec2>());
     (void)signedNoise(af::val<const Vec3>());
-    (void)signedNoise(af::val<float>(), af::val<float>(), af::val<float>(), af::val<int>());
 }
 
 static void cover_math_trig() {
