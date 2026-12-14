@@ -140,6 +140,8 @@ inline const char* text(const std::string& id) {
         {"profiler.open_in", "Open in "},
         {"profiler.source_missing", "No project source could be resolved"},
         {"profiler.source_loading", "Locating source…"},
+        {"profiler.toggle", "Toggle profiler"},
+        {"profiler.indicator", "● PROFILING %llds"},
         {"profiler.start", "START"},
         {"profiler.stop", "PAUSE"},
         {"profiler.stop_tip", "Pause sampling · the app keeps running"},

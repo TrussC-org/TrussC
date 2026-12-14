@@ -548,6 +548,17 @@ class HubApp : public App {
     }
     EventListener exitListener, redrawListener, visibilityListener, filesOpenedListener;
     using Clock = std::chrono::steady_clock;
+    // Capture duration is independent of the profiler pane's trailing sample window.
+    std::optional<Clock::time_point> profilingStarted;
+    long long profilingSeconds = 0;
+    void updateProfilingIndicator(Clock::time_point now) {
+        const bool running = runMonitor && frameMonitor &&
+            frameMonitor->state == projectOps::MonitorSnapshot::State::Connected &&
+            !frameMonitor->profileLastRun && frameMonitor->profile.running.value_or(false);
+        if (!running || runMonitor.get() != observedMonitor) profilingStarted.reset();
+        if (running && !profilingStarted) profilingStarted = now;
+        profilingSeconds = profilingStarted ? std::chrono::duration_cast<std::chrono::seconds>(now - *profilingStarted).count() : 0;
+    }
     Clock::time_point lastDraw = Clock::now();
     Clock::time_point lastAnimation = Clock::now();
     // One precise (scheduler-thread) timer for the caret's next blink flip.
@@ -1200,6 +1211,7 @@ class HubApp : public App {
         else if (id == "new") shortcuts = {{"", {mac ? "⌘N" : "Ctrl+N"}}};
         else if (id == "run") shortcuts = {{"Run", {mac ? "⌘R" : "Ctrl+R", "F5"}}, {"Build", {mac ? "⇧⌘R" : "Ctrl+Shift+R"}}};
         else shortcuts = {{"", mac ? std::vector<const char*>{"⌘.", "⇧F5"} : std::vector<const char*>{"Shift+F5"}}};
+        if (id == "run" || id == "stop") shortcuts.push_back({text("profiler.toggle"), {mac ? "⌘I" : "Ctrl+I"}});
         float labelWidth = 0;
         for (const auto& shortcut : shortcuts) labelWidth = (std::max)(labelWidth, tipTextWidth(shortcut.label));
         // Labels dim, keys in the primary color 12 px right of them; alternatives 8 px apart.
@@ -1246,6 +1258,8 @@ class HubApp : public App {
             (ImGui::GetIO().ConfigMacOSXBehaviors && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Period, flags));
         if (!busy() && !home && !project.path.empty() && (build || startRun)) run(build);
         if (operation.valid() && stopKey) stop();
+        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_I, flags) && monitor && operation.valid())
+            gui2::toggleProfiler(profilerPaneState, runMonitor.get(), frameMonitor.get(), activeTarget == Target::Native && !buildOnlyResult);
     }
     void hubMessage() {
         if (openingShown && loadingProject()) ImGui::TextDisabled("%s", text("hub.opening"));
@@ -1653,11 +1667,36 @@ class HubApp : public App {
             if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + width <= rowRight) ImGui::SameLine();
         };
         const float runWidth = (std::max)(ImGui::CalcTextSize(text("monitor.stop")).x, ImGui::CalcTextSize(text("hub.build")).x) + 40;
+        bool indicatorVisible = false;
+        const float indicatorGap = 14 * frameZoom();
         if (operation.valid() && !inlineOperation) {
             ImGui::BeginDisabled(!cancel || cancel->stopRequested());
             if (dangerButton("monitor.stop", true, runWidth)) stop();
             shortcutTooltip("stop");
             ImGui::EndDisabled();
+            if (profilingStarted) {
+                gui2::pushMono(theme().shape.captionScale);
+                char label[96];
+                std::snprintf(label, sizeof(label), text("profiler.indicator"), profilingSeconds);
+                float available = rowRight - ImGui::GetItemRectMax().x
+                    - ImGui::GetStyle().ItemSpacing.x - indicatorGap - mcpWidth;
+                // Reserve Monitor's space before adding anything to the STOP row.
+                // Also keep the Edit group on this row if it fits without the indicator.
+                const float groupWidth = theme().shape.itemSpacing.x * 1.5f
+                    + editWidth + folderWidth + exportWidth + 2 * ImGui::GetStyle().ItemSpacing.x;
+                if (inMonitor && ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x
+                    + mcpWidth + groupWidth <= rowRight) available -= groupWidth;
+                if (ImGui::CalcTextSize(label).x > available)
+                    std::snprintf(label, sizeof(label), "● %llds", profilingSeconds);
+                if (ImGui::CalcTextSize(label).x <= available) {
+                    ImGui::SameLine();
+                    ImGui::TextColored(theme().palette.accent, "●");
+                    ImGui::SameLine(0, 0);
+                    ImGui::TextColored(theme().palette.textDim, "%s", label + sizeof("●") - 1);
+                    indicatorVisible = true;
+                }
+                ImGui::PopFont();
+            }
         } else {
             const bool disabled = busy() || project.path.empty();
             // Disabled run actions stay blue and fade, like the per-target buttons.
@@ -1689,7 +1728,8 @@ class HubApp : public App {
             ImGui::PopStyleVar();
             shortcutTooltip("run");
         }
-        nextControl(mcpWidth);
+        if (indicatorVisible) ImGui::SameLine(0, indicatorGap);
+        else nextControl(mcpWidth);
         ImGui::BeginDisabled(busy());
         if (checkbox("hub.mcp", &mcp, ImGui::GetFrameHeight())) {
             if (!preferences["monitor"].is_object()) preferences["monitor"] = Json::object();
@@ -3422,6 +3462,7 @@ public:
             }
         }
         frameMonitor = runMonitor ? runMonitor->snapshot() : nullptr;
+        updateProfilingIndicator(now);
         if (runMonitor.get() != observedMonitor) {
             observedMonitor = runMonitor.get();
             observedSample.reset();
@@ -3450,6 +3491,7 @@ public:
             observedIncludeGraphRevision = includeSnapshot.revision;
             changed = true;
         }
+        // The run clock also refreshes the profiling indicator once a second.
         if (operation.valid() && now - lastSecond >= std::chrono::seconds(1)) {
             lastSecond = now;
             changed = true;
