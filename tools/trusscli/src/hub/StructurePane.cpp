@@ -5,6 +5,7 @@
 #include <tcxImGui.h>
 #include "PaneWidgets.h"
 #include "Buttons.h"
+#include "Tooltip.h"
 #include "../GraphLayout.h"
 #include <imgui/imgui_internal.h>
 #include <algorithm>
@@ -107,7 +108,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     const std::function<void(const std::string&)>& showProfiler) {
     using namespace projectOps;
     if (!state.initialized) {
-        // Files by default; Classes only when there is no build to read files from but a live app.
+        // Files by default; Nodes only when there is no build to read files from but a live app.
         state.view = !hasBuild && monitor && monitor->state != MonitorSnapshot::State::Exited ? kStructureClasses : kStructureFiles;
         state.initialized = true;
     }
@@ -143,10 +144,10 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
                     ImGui::PushTextWrapPos(ImGui::GetWindowContentRegionMax().x);
                     ImGui::TextColored(clickable ? theme().palette.accentText : theme().palette.text, "%s", part.text.c_str());
                     ImGui::PopTextWrapPos();
-                    if (!row.threadDetails.empty() && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", row.threadDetails.c_str());
+                    if (!row.threadDetails.empty()) tooltip(row.threadDetails);
+                    else if (clickable) tooltip(part.node.empty() ? part.file : text("structure.select_live_node"));
                     if (clickable && ImGui::IsItemHovered()) {
                         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-                        ImGui::SetTooltip("%s", part.node.empty() ? part.file.c_str() : "Select live node");
                         if (ImGui::IsItemClicked()) {
                             if (!part.node.empty()) selectNode(part.node);
                             else openFile(part.file);
@@ -183,11 +184,11 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         ImGui::SameLine();
         if (checkbox("structure.show_framework", &state.showFramework, ImGui::GetFrameHeight())) state.fit = true;
         ImGui::SameLine();
-        const char* links[] = {"structure.both", "structure.inheritance_links", "structure.contains_links"};
+        const char* links[] = {"structure.inheritance_links", "structure.contains_links"};
         const float fitReserve = ImGui::CalcTextSize(text("structure.fit")).x + ImGui::GetStyle().FramePadding.x * 2 + ImGui::GetStyle().ItemSpacing.x;
-        if (ImGui::GetContentRegionAvail().x < segmentedWidth(links, 3) + fitReserve) ImGui::NewLine();
+        if (ImGui::GetContentRegionAvail().x < segmentedWidth(links, 2) + fitReserve) ImGui::NewLine();
         const int previousLinks = state.classLinks;
-        if (segmented(links, 3, state.classLinks)) state.pickClassLinks(state.classLinks);
+        if (segmented(links, 2, state.classLinks)) state.pickClassLinks(state.classLinks);
         if (previousLinks != state.classLinks) state.fit = true;
     } else {
         ImGui::SameLine();
@@ -275,7 +276,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         ImGui::EndChild();
         return;
     }
-    const bool containsOnly = classes && state.classLinks == 2;
+    const bool containsOnly = classes && state.classLinks == 1;
     const auto& containmentNodes = graph.containmentNodes;
     std::vector<Box> original;
     std::vector<std::pair<int, int>> originalEdges;
@@ -446,7 +447,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     for (const auto& edge : originalEdges) {
         if (edge.first >= 0 && edge.second >= 0 && edge.first < static_cast<int>(original.size()) && edge.second < static_cast<int>(original.size()) && original[edge.first].common && !original[edge.second].common) ++hiddenLinks;
     }
-    // Contains uses ownership depth alone; Both keeps the inheritance layout.
+    // Contains uses ownership depth alone; Inheritance uses only base-class edges.
     if (containsOnly) for (const auto& edge : graph.contains) {
         const int source = graphIndex[mapping[edge.from]], target = graphIndex[mapping[edge.to]];
         if (source != target) graphEdges.emplace_back(source, target);
@@ -604,7 +605,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             if (!boxes[focus].common && edge.first == focus && boxes[edge.second].common) lit.insert(edge.second);
         }
     }
-    if (classes && monitor->classGraphLive && state.classLinks != 1 && focus >= 0)
+    if (containsOnly && monitor->classGraphLive && focus >= 0)
         for (const auto& edge : graph.contains) {
             const int source = mapping[edge.from], target = mapping[edge.to];
             if (source == focus) lit.insert(target);
@@ -689,7 +690,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     const float liveAlpha = classes && !monitor->classGraphLive ? .5f : 1.0f;
     for (size_t i = 0; i < edges.size(); ++i) {
         const auto& edge = edges[i];
-        if (classes && state.classLinks == 2) continue;
+        if (classes && state.classLinks == 1) continue;
         if (!classes && focus >= 0) {
             if (edge.first != focus && edge.second != focus) continue;
         } else {
@@ -744,14 +745,13 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             }
         }
     }
-    if (classes && monitor->classGraphLive && state.classLinks != 1) {
+    if (containsOnly && monitor->classGraphLive) {
         const bool sameLayout = state.containmentLayout.size() == layout.boxes.size() &&
             std::equal(layout.boxes.begin(), layout.boxes.end(), state.containmentLayout.begin(), [](const auto& a, const auto& b) { return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h; });
-        if (!sameLayout || state.containmentRevision != monitor->classGraphRevision || state.containmentFramework != state.showFramework || state.containmentPid != monitor->pid || state.containmentLinks != state.classLinks) {
+        if (!sameLayout || state.containmentRevision != monitor->classGraphRevision || state.containmentFramework != state.showFramework || state.containmentPid != monitor->pid) {
             state.containmentLayout = layout.boxes;
             state.containmentRevision = monitor->classGraphRevision;
             state.containmentPid = monitor->pid;
-            state.containmentLinks = state.classLinks;
             state.containmentFramework = state.showFramework;
             state.containmentPaths.clear();
             for (const auto& edge : graph.contains)
@@ -790,7 +790,9 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
                 titleLayers.SetCurrentChannel(draw, 0);
                 hit |= mouse.x >= labelAt.x && mouse.x <= labelAt.x + labelSize.x && mouse.y >= labelAt.y && mouse.y <= labelAt.y + labelSize.y;
             }
-            if (canvasHover && hovered < 0 && hit) ImGui::SetTooltip("%s", edge.tooltip.c_str());
+            // Lines are hit-tested above; anchor the themed tip on a small rect at the mouse.
+            if (canvasHover && hovered < 0 && hit)
+                tooltipForRect("contains:" + edge.tooltip, ImVec2(mouse.x - 5, mouse.y - 5), ImVec2(mouse.x + 5, mouse.y + 5), edge.tooltip);
         }
     }
     for (int i = 0; i < (int)boxes.size(); ++i) {

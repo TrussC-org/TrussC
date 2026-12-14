@@ -6,7 +6,7 @@
 #include <functional>
 #include <set>
 namespace gui2 {
-// STRUCTURE views, in segmented-control order: Files first (the essential picture), then Classes and Overview.
+// STRUCTURE views, in segmented-control order: Files first (the essential picture), then Nodes and Overview.
 constexpr int kStructureFiles = 0, kStructureClasses = 1, kStructureOverview = 2;
 struct StructurePaneState {
     projectOps::LifecycleWeightCache lifecycleWeights;
@@ -15,7 +15,6 @@ struct StructurePaneState {
     std::vector<projectOps::ContainmentPath> containmentPaths;
     unsigned containmentRevision = 0;
     int64_t containmentPid = 0;
-    int containmentLinks = -1;
     bool containmentFramework = false;
     int view = kStructureFiles;
     bool initialized = false, fit = true, fitAll = false;
@@ -26,13 +25,13 @@ struct StructurePaneState {
     std::string selected;
     std::set<std::string> expanded;
     bool showFramework = false;
-    int classLinks = 0; // Both, Inheritance, Contains.
+    int classLinks = 0; // Inheritance, Contains.
     bool classLinksDefaultDecided = false, classLinksUserPicked = false;
     // Resolve once from the first live graph; disconnected/retained data cannot decide it.
     void updateClassLinksDefault(const projectOps::MonitorSnapshot* monitor) {
         if (classLinksUserPicked || classLinksDefaultDecided || !monitor || !monitor->classGraphLive) return;
         classLinksDefaultDecided = true;
-        if (!monitor->classGraph.contains.empty()) { classLinks = 2; fit = true; }
+        if (!monitor->classGraph.contains.empty()) { classLinks = 1; fit = true; }
     }
     void pickClassLinks(int links) {
         classLinksUserPicked = true; // Clicking the current option also locks the choice.

@@ -67,6 +67,9 @@ std::vector<OverviewRow> structureOverview(const IncludeGraph& files,
         return it == classes.end() || it->second.empty() ? std::string{} : it->second.front();
     };
     auto keep = [&](OverviewRow row) { if (!row.parts.empty()) result.push_back(std::move(row)); };
+    OverviewRow addonRow{"Addons", {}};
+    for (const auto& name : addons) append(addonRow, {name, {}, {}}, ", ");
+    keep(std::move(addonRow));
     OverviewRow entry{"Entry", {}};
     for (const auto& box : files.boxes) if (box.entry) append(entry, {box.relPath, box.relPath, {}});
     for (const auto& [name, info] : details) {
@@ -108,17 +111,16 @@ std::vector<OverviewRow> structureOverview(const IncludeGraph& files,
         for (size_t slot = 0; slot < 5; ++slot) {
             std::string role;
             if (weights[slot].available && weights[slot].samples > 0) role = std::string(names[slot]) + " " + (weights[slot].share < .005 ? "<1%" : fixed(weights[slot].share * 100, "%", 0));
-            else if (!declarations[slot].empty()) role = std::string(names[slot]) + " (declared)";
+            else if (!declarations[slot].empty()) role = std::string(names[slot]);
             if (!role.empty()) { if (!value.empty()) value += ", "; value += role; }
         }
         auto label = name;
         if (instances[name] > 1) label += " ×" + std::to_string(instances[name]);
         if (!value.empty()) append(roles, {label + ": " + value, fileFor(name), {}});
     }
-    keep(std::move(roles));
     OverviewRow reacts{"Reacts", {}};
     for (const auto& [name, info] : details) for (const auto& reaction : info.reactions)
-        append(reacts, {reaction + " → " + name + " (declared)", fileFor(name), {}});
+        append(reacts, {reaction + " → " + name, fileFor(name), {}});
     keep(std::move(reacts));
     OverviewRow frame{"Frame", {}};
     if (measured) {
@@ -134,9 +136,6 @@ std::vector<OverviewRow> structureOverview(const IncludeGraph& files,
         }
     }
     keep(std::move(frame));
-    OverviewRow addonRow{"Addons", {}};
-    for (const auto& name : addons) append(addonRow, {name, {}, {}}, ", ");
-    keep(std::move(addonRow));
     OverviewRow threads{"Threads", {}};
     using Labels = std::vector<std::pair<std::string, int>>;
     Labels appLabels, frameworkLabels, systemLabels;
@@ -190,7 +189,7 @@ std::vector<OverviewRow> structureOverview(const IncludeGraph& files,
     for (const auto& [label, count] : appLabels)
         append(threads, {label + (count > 1 ? " ×" + std::to_string(count) : ""), {}, {}});
     for (const auto& [name, declarations] : lifecycle) if (!declarations[lifecycleThreads].empty())
-        append(threads, {name + ": thread code (declared)", fileFor(name), {}});
+        append(threads, {name + ": thread code", fileFor(name), {}});
     if (measured && !monitor->profile.threads.empty()) {
         append(threads, {"framework " + std::to_string(frameworkCount), {}, {}});
         append(threads, {"system " + std::to_string(systemCount), {}, {}});
@@ -199,6 +198,7 @@ std::vector<OverviewRow> structureOverview(const IncludeGraph& files,
             "\nsystem " + std::to_string(systemCount) + ": " + (systemLabels.empty() ? std::string("(none)") : collapsed(systemLabels));
     }
     keep(std::move(threads));
+    keep(std::move(roles));
     return result;
 }
 const std::vector<OverviewRow>& StructureOverviewCache::get(const IncludeGraph& files,

@@ -463,6 +463,24 @@ class OpenCommand(unittest.TestCase):
 
 
 
+class StructurePresentation(unittest.TestCase):
+    def test_nodes_selector_and_themed_overview_tips(self):
+        pane = (ROOT / "tools/trusscli/src/hub/StructurePane.cpp").read_text(encoding="utf-8")
+        strings = (ROOT / "tools/trusscli/src/hub/Strings.h").read_text(encoding="utf-8")
+        self.assertIn('{"structure.classes", "Nodes"}', strings)
+        self.assertIn('{"structure.select_live_node", "Select live node"}', strings)
+        self.assertNotIn('structure.both', strings + pane)
+        self.assertIn('const char* links[] = {"structure.inheritance_links", "structure.contains_links"};', pane)
+        self.assertIn('segmented(links, 2, state.classLinks)', pane)
+        overview = pane.split('if (state.view == kStructureOverview) {', 1)[1].split('const bool classes', 1)[0]
+        self.assertNotIn('SetTooltip', overview)
+        self.assertIn('tooltip(row.threadDetails)', overview)
+        self.assertIn('tooltip(part.node.empty() ? part.file : text("structure.select_live_node"))', overview)
+        self.assertNotIn('state.classLinks !=', pane)
+        self.assertIn('if (containsOnly && monitor->classGraphLive && focus >= 0)', pane)
+        self.assertIn('if (containsOnly && monitor->classGraphLive) {', pane)
+
+
 class WindowsRegressionStructure(unittest.TestCase):
     def test_build_type_reader_is_scoped_before_replacement(self):
         source = (ROOT / "tools/trusscli/src/BuildPreferences.h").read_text(encoding="utf-8")

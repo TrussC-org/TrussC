@@ -60,7 +60,7 @@ std::string escaped(const fs::path& path) {
     return result;
 }
 int main(int argc, char** argv) {
-    // Classes default resolves once from live data, then stays stable for this Hub session.
+    // Nodes default resolves once from live data, then stays stable for this Hub session.
     gui2::StructurePaneState noData;
     MonitorSnapshot initial;
     noData.updateClassLinksDefault(nullptr);
@@ -71,11 +71,11 @@ int main(int argc, char** argv) {
     assert(noData.classLinks == 0 && !noData.classLinksDefaultDecided);
     initial.classGraphLive = true;
     noData.updateClassLinksDefault(&initial);
-    assert(noData.classLinks == 2 && noData.classLinksDefaultDecided);
+    assert(noData.classLinks == 1 && noData.classLinksDefaultDecided);
     initial.classGraphLive = false;
     initial.classGraph.contains.clear();
     noData.updateClassLinksDefault(&initial);
-    assert(noData.classLinks == 2); // Disconnect/poll changes cannot flicker the default.
+    assert(noData.classLinks == 1); // Disconnect/poll changes cannot flicker the default.
     initial.classGraphLive = true;
     gui2::StructurePaneState liveWithoutContains;
     liveWithoutContains.updateClassLinksDefault(&initial);
@@ -83,9 +83,9 @@ int main(int argc, char** argv) {
     initial.classGraph.contains.push_back({});
     liveWithoutContains.updateClassLinksDefault(&initial);
     assert(liveWithoutContains.classLinks == 0); // First live graph decided it.
-    for (int links : {0, 1, 2}) {
+    for (int links : {0, 1}) {
         gui2::StructurePaneState picked;
-        picked.pickClassLinks(links); // Includes clicking the already-selected Both.
+        picked.pickClassLinks(links); // Includes clicking the already-selected Inheritance.
         picked.updateClassLinksDefault(&initial);
         assert(picked.classLinks == links && picked.classLinksUserPicked);
         picked.updateClassLinksDefault(nullptr); // New run, waiting for data.

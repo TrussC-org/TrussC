@@ -100,9 +100,12 @@ void launch() {
     auto text = overviewText(rows);
     assert(text.find("Entry\tsrc/main.cpp · tcApp (App)\n") != std::string::npos);
     assert(text.find("Scene\t") == std::string::npos && text.find("Frame\t") == std::string::npos);
-    assert(text.find("keyPressed → tcApp (declared)") != std::string::npos);
-    assert(text.find("Worker: thread code (declared)") != std::string::npos);
+    assert(text.find("keyPressed → tcApp") != std::string::npos);
+    assert(text.find("Worker: thread code") != std::string::npos);
     assert(text.find("Addons\ttcxOsc, tcxImGui\n") != std::string::npos);
+    assert(text.find("(declared)") == std::string::npos);
+    assert((std::vector<std::string>{rows[0].label, rows[1].label, rows[2].label, rows[3].label, rows[4].label} ==
+        std::vector<std::string>{"Addons", "Entry", "Reacts", "Threads", "Roles"}));
     bool opensApp = false;
     for (const auto& row : rows) for (const auto& part : row.parts)
         if (part.text == "tcApp (App)") opensApp = part.file == "src/tcApp.h";
@@ -128,11 +131,15 @@ void launch() {
     monitor.profile.classes = {app, button};
     ProfileThread thread; thread.main = true; thread.id = "7";
     monitor.profile.threads = {thread, thread};
-    rows = structureOverview(files, classes, lifecycle, details, {}, &monitor);
+    rows = structureOverview(files, classes, lifecycle, details, {"tcxOsc"}, &monitor);
     text = overviewText(rows);
+    std::vector<std::string> labels;
+    for (const auto& row : rows) labels.push_back(row.label);
+    assert((labels == std::vector<std::string>{"Addons", "Entry", "Scene", "Reacts", "Frame", "Threads", "Roles"}));
+    assert(text.find("(declared)") == std::string::npos);
     assert(text.find("Scene\ttcApp ×1 → (Garden ×1 → (Flower ×2)) (live)\n") != std::string::npos);
     assert(text.find("draw 70%") != std::string::npos);
-    assert(text.find("Flower ×2: draw (declared)") != std::string::npos);
+    assert(text.find("Flower ×2: draw") != std::string::npos);
     assert(text.find("Threads\tMain ×2") != std::string::npos);
     auto named = [](const std::string& name, const std::string& entry = "") {
         ProfileThread thread; thread.name = name; thread.entry = entry; return thread;
@@ -146,7 +153,7 @@ void launch() {
     monitor.profile.threads[8].name = std::string("future-addon-worker").substr(0, 15);
     auto grouped = structureOverview(files, classes, lifecycle, details, {}, &monitor);
     const auto groupedText = overviewText(grouped);
-    assert(groupedText.find("Threads\tMain · Worker · NamedWorker · app-loader · custom-worker-n · (unnamed) Worker::run lambda · Worker: thread code (declared) · framework 4 · system 7\n") != std::string::npos);
+    assert(groupedText.find("Threads\tMain · Worker · NamedWorker · app-loader · custom-worker-n · (unnamed) Worker::run lambda · Worker: thread code · framework 4 · system 7\n") != std::string::npos);
     assert(groupedText.find("framework 4: audio · mcp-worker ×2 · future-addon-wo") != std::string::npos);
     assert(groupedText.find("system 7: llvmpipe-0 · llvmpipe-1 · gmain · lifecycle-demo ×3 · pool-spawner") != std::string::npos);
     for (const auto& row : grouped) if (row.label == "Threads") {
