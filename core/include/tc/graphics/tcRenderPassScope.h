@@ -2,6 +2,9 @@
 
 namespace trussc::internal {
 
+// Clear color and depth in the installed viewport, without restarting the attachment.
+void clearCameraViewport(const Color& color);
+
 // Shared subtree boundary. TargetPassScope owns activation; the viewport stack
 // captures camera/scissor state, independently of user pushes and pops.
 class RenderPassScope {
@@ -39,6 +42,38 @@ public:
                 rc_.setStackFloor(0, rc_.getStyleStackDepth(), nullptr);
             } else {
                 logWarning("RenderPassScope") << "Fbo activation failed; subtree skipped";
+            }
+        } catch (...) { restore(); throw; }
+    }
+
+    // Camera rectangles use integer pixel edges within the selected destination, unlike
+    // nested ViewportNode rectangles. Never use Fbo::begin(clear) here.
+    RenderPassScope(Fbo* fbo, const Rect& rect, const Color* clearColor) : RenderPassScope() {
+        try {
+            if (fbo && &fbo->target_ != &currentTarget()) {
+                const auto previousActivation = fbo->target_.activation;
+                if (!headless::isActive()) fbo->beginInternal(0, 0, 0, 0, false, true);
+                active_ = !previousActivation && fbo->target_.activation &&
+                    window_.currentTarget == &fbo->target_;
+                if (!active_) {
+                    logWarning("RenderPassScope") << "Fbo activation failed; camera skipped";
+                    return;
+                }
+                pass_.reset(new TargetPassScope(fbo->target_, fbo->target_.activation));
+                rc_.setStackFloor(0, rc_.getStyleStackDepth(), nullptr);
+            }
+            const float scale = targetPixelScale();
+            const Rect logical(rect.x / scale, rect.y / scale, rect.width / scale, rect.height / scale);
+            if (!validViewportRect(logical, Rect{})) { active_ = false; return; }
+            installViewport(logical, Rect{});
+            auto& target = currentTarget();
+            // Keep exact pixel edges through fractional-DPI logical conversion.
+            target.viewport = {rect.x, rect.y, rect.width, rect.height, true};
+            target.currentScissor = target.viewport;
+            rc_.resetMatrix();
+            if (sg_isvalid()) {
+                applyTargetDrawingState();
+                if (clearColor) clearCameraViewport(*clearColor);
             }
         } catch (...) { restore(); throw; }
     }

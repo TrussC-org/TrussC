@@ -92,3 +92,13 @@ Stroke fixtures (#1381) use a white background and thick dark strokes: round sta
 square end, alternating miter / round / bevel corners, a closed loop with mixed
 joins, and a cap change that affects only the end; `strokeConstantStyles` covers
 all nine constant cap/join combinations.
+
+CameraNode scenes (#1881) cover a pass on the current destination with an
+inherited viewport, one borrowed-Fbo camera, two cameras sharing one Fbo, a
+moving/scaled parent, expired-Fbo skip/warning, direct GL matrices, and viewport
+color/depth clearing. The depth scene preserves earlier near geometry when
+clearing is disabled and admits farther geometry after a region clear. Existing
+EasyCam scenes remain in the baseline comparison. All CameraNode probes have
+zero channel tolerance. The tiles scene checks every pixel of a 127×65 4x MSAA
+Fbo partitioned into thirds horizontally and halves vertically, including shared
+boundaries and the right/bottom edges.
