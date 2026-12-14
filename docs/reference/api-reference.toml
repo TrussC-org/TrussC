@@ -10115,6 +10115,7 @@ description.ja = "フレームバッファの内容を Image にコピーする�
 description.ko = "프레임버퍼 내용을 Image로 복사한다."
 details.en = '''
 - `copyTo(Image& image)` replaces the destination with an Fbo-sized, four-channel U8 image, reads RGBA8 pixels into it, then calls `setDirty()` and `update()` on success. This performs GPU readback followed by a GPU upload.
+- When the source texture is marked premultiplied, converts RGB to straight RGB before uploading, preserving alpha (zero alpha clears RGB). Straight sources keep their bytes. On success the destination texture is marked straight, including reused Images. `readPixels()` still returns raw bytes.
 - Returns the readback result. An unallocated Fbo returns `false` without changing the destination; otherwise, the destination is allocated before readback and may be replaced even when readback fails.
 - See `Fbo::readPixels` for timing, conversion, orientation, and platform restrictions, and `Image` for CPU pixels and GPU texture updates.
 
@@ -10132,6 +10133,7 @@ cmake --build --preset windows --config Debug
 '''
 details.ja = '''
 - `copyTo(Image& image)` はコピー先を Fbo と同じサイズの 4 チャンネル U8 画像に置き換え、RGBA8 ピクセルを読み出し、成功時に `setDirty()` と `update()` を呼びます。GPU からの読み出しに続いて GPU へのアップロードを行います。
+- コピー元テクスチャが乗算済みの場合、アップロード前に RGB をストレート RGB に変換し、アルファを保持します（アルファ 0 の RGB は 0）。ストレートのコピー元はバイトを保持します。成功時には再利用する Image も含め、コピー先テクスチャをストレートに設定します。`readPixels()` は引き続き生バイトを返します。
 - 読み出しの成否を返します。未確保の Fbo はコピー先を変更せずに `false` を返します。それ以外は読み出し前にコピー先を確保するため、読み出しに失敗してもコピー先が置き換わる場合があります。
 - 呼び出すタイミング、変換、上下の向き、プラットフォーム制限は `Fbo::readPixels` を、CPU ピクセルと GPU テクスチャの更新は `Image` を参照してください。
 
@@ -10149,6 +10151,7 @@ cmake --build --preset windows --config Debug
 '''
 details.ko = '''
 - `copyTo(Image& image)`는 대상을 Fbo와 같은 크기의 4채널 U8 이미지로 교체하고 RGBA8 픽셀을 읽은 뒤 성공하면 `setDirty()`와 `update()`를 호출합니다. GPU에서 읽은 다음 GPU로 업로드합니다.
+- 원본 텍스처가 미리 곱한 상태이면 업로드 전에 RGB를 스트레이트 RGB로 변환하고 알파는 유지합니다(알파가 0이면 RGB도 0). 스트레이트 원본의 바이트는 유지합니다. 성공하면 재사용 Image를 포함한 대상 텍스처를 스트레이트로 설정합니다. `readPixels()`는 계속 원시 바이트를 반환합니다.
 - 읽기 성공 여부를 반환합니다. 할당되지 않은 Fbo는 대상을 변경하지 않고 `false`를 반환합니다. 그 외에는 읽기 전에 대상을 할당하므로 읽기에 실패해도 대상이 교체될 수 있습니다.
 - 호출 시점, 변환, 상하 방향, 플랫폼 제한은 `Fbo::readPixels`를, CPU 픽셀과 GPU 텍스처 갱신은 `Image`를 참조하세요.
 
