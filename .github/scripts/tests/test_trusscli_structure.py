@@ -311,6 +311,23 @@ struct CppOnly { void draw() {} };
     linked.edges.push_back({5, 3}); // A real includer prevents synthetic ownership parents.
     assert(fileOwnership(linked, {}).unreached[3]);
 
+    // An unused class (own header included by nobody) that includes a shared header is not
+    // adopted into that header's area; a same-name implementation still joins its header.
+    IncludeGraph leftovers;
+    for (const auto* name : {"main", "App", "Common", "Listener", "Foo", "Foo"})
+        leftovers.boxes.push_back({name, name});
+    leftovers.boxes[0].entry = true;
+    leftovers.boxes[0].hasSource = true;
+    for (int node : {1, 2, 3, 4}) leftovers.boxes[node].hasHeader = true;
+    leftovers.boxes[3].hasSource = true; // Listener.h + Listener.cpp, merged
+    leftovers.boxes[5].hasSource = true; // Foo.cpp in another directory than Foo.h
+    leftovers.boxes[5].hasHeader = true;
+    leftovers.edges = {{0, 1}, {1, 2}, {1, 4}, {3, 2}, {5, 4}};
+    const auto leftoverOwnership = fileOwnership(leftovers, {});
+    assert(leftoverOwnership.unreached[3]);
+    assert(leftoverOwnership.frame[3] < 0 || leftoverOwnership.frames[leftoverOwnership.frame[3]].owner != 2);
+    assert(!leftoverOwnership.unreached[5]);
+
     IncludeGraph commonGraph;
     commonGraph.boxes.push_back({"TrussC", "", true});
     commonGraph.boxes.push_back({"tcxAddon", "", true});
@@ -807,7 +824,7 @@ char c = '\'';
 # include /*comment*/ "Model.h"
 #include \
 "space name.h"
-#if FEATURE
+#if defined(_WIN32)
 # include "Conditional.hpp"
 #elif OTHER
 #include "Model.h"
@@ -830,7 +847,8 @@ char c = '\'';
     put(build / ".ninja_deps", "");
     assert(buildIncludeGraph(project, build, "App").status == IncludeGraph::Status::unsupported);
     const auto extra = project / "other/Extra.cpp";
-    put(extra, "#include \"../src/Model.h\"\n");
+    // An include guard and an app feature flag do not make an include conditional.
+    put(extra, "#ifndef EXTRA_H\n#define EXTRA_H\n#if USE_MODEL\n#include \"../src/Model.h\"\n#endif\n#endif\n");
     std::string dependencies = "obj: " + escaped(main) + " \\\n " + escaped(model) + " " + escaped(modelCpp) + " " + escaped(conditional) + " \\\n " + escaped(shared) + " " + escaped(core) + " " + escaped(addon) + " " + escaped(sdk) + " " + escaped(extra) + "\n";
     put(dep, dependencies);
     auto graph = buildIncludeGraph(project, "build-macos", "App");

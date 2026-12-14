@@ -553,13 +553,16 @@ FileOwnership fileOwnership(const IncludeGraph& graph, const std::vector<bool>& 
         parents[edge.to].push_back(edge.from);
     }
     // Linked implementations participate in ownership through their project headers.
-    // Keep these reverse edges local: they are not includes or drawn links.
+    // A box that has its own header but nobody includes it is an unused class, not a
+    // helper translation unit: it links only to a same-name header, never to a shared
+    // header it happens to use. Keep these reverse edges local: they are not includes or drawn links.
     for (const auto& edge : graph.edges) {
         if (!included(edge.from) || !included(edge.to) || edge.from == edge.to) continue;
         const auto& implementation = graph.boxes[edge.from];
         const auto& headerBox = graph.boxes[edge.to];
         if (!implementation.hasSource || implementation.entry || hasIncluders[edge.from] ||
-            !headerBox.hasHeader || headerBox.framework) continue;
+            !headerBox.hasHeader || headerBox.framework ||
+            (implementation.hasHeader && implementation.name != headerBox.name)) continue;
         children[edge.to].push_back(edge.from);
         parents[edge.from].push_back(edge.to);
     }
@@ -738,6 +741,15 @@ std::vector<std::vector<std::string>> crossAreaFileBoxes(const IncludeGraph& gra
     }
     return result;
 }
+namespace {
+// Macros whose #if/#ifdef decide which platform or build configuration (debug/release)
+// compiles an include. Anything else (include guards, app feature flags) is not shown.
+bool platformCondition(const std::string& condition) {
+    static const std::regex macro(R"(\b(_WIN32|_WIN64|__APPLE__|__MACH__|TARGET_OS_[A-Z_]+|TARGET_IPHONE_SIMULATOR|__ANDROID__|__linux__|__unix__|__EMSCRIPTEN__|__FreeBSD__|NDEBUG|DEBUG|_DEBUG)\b)");
+    return std::regex_search(condition, macro);
+}
+}
+
 IncludeGraph buildIncludeGraph(const fs::path& projectDir, const fs::path& buildDir, const std::string& appTarget) {
     IncludeGraph result;
 #ifdef _WIN32
@@ -850,7 +862,11 @@ IncludeGraph buildIncludeGraph(const fs::path& projectDir, const fs::path& build
         if (!own(path) || (!source(path) && !header(path) && !shader(path))) continue;
         std::istringstream lines(directives(read(path)));
         std::string line;
-        int nesting = 0;
+        // Only platform and build-configuration conditions make an include conditional.
+        // Include guards and app feature flags are ignored: the stack keeps, per open
+        // #if, whether that block is platform/config-dependent.
+        std::vector<bool> blocks;
+        auto conditional = [&] { return std::find(blocks.begin(), blocks.end(), true) != blocks.end(); };
         while (std::getline(lines, line)) {
             line = trim(line);
             if (line.empty() || line[0] != '#') continue;
@@ -859,8 +875,9 @@ IncludeGraph buildIncludeGraph(const fs::path& projectDir, const fs::path& build
             while (split < line.size() && (std::isalnum(static_cast<unsigned char>(line[split])) || line[split] == '_')) ++split;
             const auto directive = line.substr(0, split);
             const auto operand = trim(line.substr(split));
-            if (directive == "if" || directive == "ifdef" || directive == "ifndef") ++nesting;
-            else if (directive == "endif") nesting = std::max(0, nesting - 1);
+            if (directive == "if" || directive == "ifdef" || directive == "ifndef") blocks.push_back(platformCondition(operand));
+            else if ((directive == "elif" || directive == "elifdef" || directive == "elifndef") && !blocks.empty()) blocks.back() = blocks.back() || platformCondition(operand);
+            else if (directive == "endif" && !blocks.empty()) blocks.pop_back();
             else if (directive == "include") {
                 if (operand.empty() || (operand[0] != '"' && operand[0] != '<')) {
                     ++result.unresolvedIncludes;
@@ -897,7 +914,7 @@ IncludeGraph buildIncludeGraph(const fs::path& projectDir, const fs::path& build
                     ++result.unresolvedIncludes;
                     continue;
                 }
-                includes[path].push_back({resolved, nesting > 0});
+                includes[path].push_back({resolved, conditional()});
             }
         }
     }
