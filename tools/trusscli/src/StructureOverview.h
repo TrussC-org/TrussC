@@ -5,6 +5,7 @@
 namespace projectOps {
 struct OverviewPart {
     std::string text, file, node;
+    int line = 0;
 };
 struct OverviewRow {
     std::string label;

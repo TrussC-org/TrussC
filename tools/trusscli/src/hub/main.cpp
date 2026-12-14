@@ -3181,8 +3181,8 @@ class HubApp : public App {
                         redraw();
                     }
                 },
-                [this](const std::string& path) {
-                    pendingOpens.emplace_back((utf8ToPath(project.path) / path).string(), 0);
+                [this](const std::string& path, int line) {
+                    pendingOpens.emplace_back((utf8ToPath(project.path) / path).string(), line);
                 },
                 [this](const std::string& type) {
                     profilerPaneState.view = 1;
