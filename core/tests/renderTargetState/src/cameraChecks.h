@@ -13,6 +13,9 @@ class PickProbe : public App {
         distance = 1;
         return true;
     }
+public:
+    // Isolate camera pickability from the independent event opt-in policy.
+    PickProbe() { enableEvents(); }
 };
 
 CameraSnapshot cameraSnapshot() {

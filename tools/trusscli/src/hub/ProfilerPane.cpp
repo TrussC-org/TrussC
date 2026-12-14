@@ -132,8 +132,7 @@ void profilerPane(ProfilerPaneState& state, projectOps::RunMonitor* monitor, con
     }
     if (connected) {
     if (smallPrimaryButton(running ? "profiler.stop" : "profiler.start", kControlScale)) {
-        if (!running) state.threadOrder.clear();   // a new session starts with a fresh row order
-        monitor->profileAction(running ? "stop" : "start");
+        toggleProfiler(state, monitor, frameSnapshot, supportedTarget);
     }
     if (running) {
         tooltip(text("profiler.stop_tip"));

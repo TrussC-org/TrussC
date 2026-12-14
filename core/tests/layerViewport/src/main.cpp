@@ -105,6 +105,33 @@ void pickingChecks(Window& fixture) {
     }
 }
 
+void orthoGetterChecks(Window& fixture) {
+    Fbo screen;
+    screen.allocate(1920, 1080);
+    auto root = std::make_shared<TreeDriver>();
+    auto child = std::make_shared<HitPaint>();
+    child->setRect(100, 100, 100, 100);
+    root->addChild(child);
+    screen.begin(0,0,0,0);
+    setupScreenOrtho();
+    root->drawChildren();
+    screen.end();
+    std::vector<unsigned char> pixels(1920 * 1080 * 4);
+    check("1080p image readback", screen.readPixels(pixels.data()));
+    auto& ctx = internal::WindowRequestAccess::context(fixture);
+    ctx.mouseX = 120; ctx.mouseY = 150;
+    ctx.pmouseX = 113; ctx.pmouseY = 146;
+    const size_t index = (150 * 1920 + 120) * 4;
+    std::printf("ortho drawnPixel=(%u,%u,%u,%u) mouse=(%g,%g) localGetter=(%g,%g) legacy=(%g,%g) previous=(%g,%g)\n",
+        pixels[index],pixels[index+1],pixels[index+2],pixels[index+3],ctx.mouseX,ctx.mouseY,
+        child->getMouseX(),child->getMouseY(),child->globalToLocal(Vec3(120,150,0)).x,child->globalToLocal(Vec3(120,150,0)).y,
+        child->getPMouseX(),child->getPMouseY());
+    check("visible child returns pixel-local mouse", pixels[index]==255 &&
+        std::abs(child->getMouseX()-20)<0.001f && std::abs(child->getMouseY()-50)<0.001f);
+    check("visible child previous getters remain pixels",
+        std::abs(child->getPMouseX()-13)<0.001f && std::abs(child->getPMouseY()-46)<0.001f);
+}
+
 void clippingChecks() {
     Fbo canvas;
     canvas.allocate(32, 32);
@@ -349,6 +376,7 @@ int runSurfaceless() {
         checks();
         clippingChecks();
         pickingChecks(fixture);
+        orthoGetterChecks(fixture);
         sg_commit();
         internal::currentWindowCtx() = previous;
     }

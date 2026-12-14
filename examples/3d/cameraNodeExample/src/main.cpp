@@ -1,0 +1,12 @@
+// =============================================================================
+// main.cpp - Entry point
+// =============================================================================
+
+#include "tcApp.h"
+
+int main() {
+    tc::WindowSettings settings;
+    settings.setSize(800, 400);
+
+    return TC_RUN_APP(tcApp, settings);
+}

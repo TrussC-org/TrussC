@@ -899,7 +899,7 @@ private:
         target_.scissorStack.clear();
     }
 
-    void beginInternal(float r, float g, float b, float a, bool doClear) {
+    void beginInternal(float r, float g, float b, float a, bool doClear, bool preserveDepth = false) {
         if (!allocated_) return;
         if (sg_query_view_state(depthAttView_) != SG_RESOURCESTATE_VALID ||
             sg_query_view_state(target_.sampleCount > 1 ? msaaColorAttView_ : curColorTex_().getAttachmentView()) != SG_RESOURCESTATE_VALID ||
@@ -967,7 +967,9 @@ private:
             target_.clearAction = {};
             target_.clearAction.colors[0].load_action = doClear ? SG_LOADACTION_CLEAR : SG_LOADACTION_LOAD;
             target_.clearAction.colors[0].clear_value = {r, g, b, a};
-            target_.clearAction.depth.load_action = SG_LOADACTION_CLEAR;
+            // Camera passes clear only their own viewport, or preserve depth.
+            // Public Fbo::begin keeps its existing full-depth-clear behavior.
+            target_.clearAction.depth.load_action = preserveDepth ? SG_LOADACTION_LOAD : SG_LOADACTION_CLEAR;
             target_.clearAction.depth.clear_value = 1;
             target_.clearAction.stencil.load_action = SG_LOADACTION_LOAD;
             internal::setupScreenFovWithSize(TAU / 8, float(target_.width), float(target_.height), 0, 0, false);
