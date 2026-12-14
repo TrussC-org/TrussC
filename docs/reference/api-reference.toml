@@ -20645,21 +20645,21 @@ description.en = "Selects how source audio channels are routed to output channel
 description.ja = "音源のチャンネルを出力チャンネルへ割り当てる方法を表す。"
 description.ko = "음원의 채널을 출력 채널에 배분하는 방식을 나타낸다."
 details.en = '''
-- Set it with `Sound::setMixMode()`; during eager playback, the default `Auto` sends a mono source to every output channel and maps a multichannel source to matching channels, dropping excess source channels and leaving excess output channels silent.
-- During eager playback, `DownmixMono` averages all source channels and sends the result to every output channel.
-- Streaming sources are decoded to stereo before routing, even for mono files: `Auto` maps those two channels to matching outputs and leaves outputs beyond the first two silent; `DownmixMono` averages the two decoded channels and sends the result to every output channel.
+- Set it with `Sound::setMixMode()`; the default `Auto` sends a mono source to every output channel and maps a multichannel source to matching channels, dropping excess source channels and leaving excess output channels silent.
+- `DownmixMono` averages all source channels and sends the result to every output channel.
+- Streaming preserves the file's channel count and uses the same routing rules as eager playback.
 - A nonempty map set by `Sound::setChannelMap()` overrides this mode; channel gains, pan, and volume are applied after routing.
 '''
 details.ja = '''
-- `Sound::setMixMode()` で設定します。一括読み込みの再生では、既定の `Auto` はモノラル音源を全出力チャンネルへ送り、複数チャンネルの音源は対応するチャンネルへ割り当てます。余った音源チャンネルは使用せず、余った出力チャンネルは無音になります。
-- 一括読み込みの再生では、`DownmixMono` は全音源チャンネルの平均を取り、その結果を全出力チャンネルへ送ります。
-- ストリーミングでは、モノラルのファイルも割り当て前にステレオへデコードします。`Auto` はその 2 チャンネルを対応する出力へ割り当て、3 番目以降の出力は無音になります。`DownmixMono` はデコード後の 2 チャンネルの平均を取り、その結果を全出力チャンネルへ送ります。
+- `Sound::setMixMode()` で設定します。既定の `Auto` はモノラル音源を全出力チャンネルへ送り、複数チャンネルの音源は対応するチャンネルへ割り当てます。余った音源チャンネルは使用せず、余った出力チャンネルは無音になります。
+- `DownmixMono` は全音源チャンネルの平均を取り、その結果を全出力チャンネルへ送ります。
+- ストリーミングはファイルのチャンネル数を保持し、一括読み込みの再生と同じ割り当て規則を使います。
 - `Sound::setChannelMap()` で空でないマップを設定すると、そのマップがこのモードより優先されます。チャンネルゲイン、パン、音量は割り当て後に適用されます。
 '''
 details.ko = '''
-- `Sound::setMixMode()`로 설정합니다. 일괄 로딩 재생에서는 기본값인 `Auto`가 모노 음원을 모든 출력 채널로 보내고 다채널 음원은 대응하는 채널에 배분합니다. 초과하는 음원 채널은 사용하지 않으며 남는 출력 채널은 무음이 됩니다.
-- 일괄 로딩 재생에서는 `DownmixMono`가 모든 음원 채널의 평균을 구해 모든 출력 채널로 보냅니다.
-- 스트리밍에서는 모노 파일도 채널 배분 전에 스테레오로 디코딩합니다. `Auto`는 이 두 채널을 대응하는 출력에 배분하고 세 번째 이후의 출력은 무음이 됩니다. `DownmixMono`는 디코딩된 두 채널의 평균을 구해 모든 출력 채널로 보냅니다.
+- `Sound::setMixMode()`로 설정합니다. 기본값인 `Auto`가 모노 음원을 모든 출력 채널로 보내고 다채널 음원은 대응하는 채널에 배분합니다. 초과하는 음원 채널은 사용하지 않으며 남는 출력 채널은 무음이 됩니다.
+- `DownmixMono`가 모든 음원 채널의 평균을 구해 모든 출력 채널로 보냅니다.
+- 스트리밍은 파일의 채널 수를 유지하며 일괄 로딩 재생과 같은 배분 규칙을 사용합니다.
 - `Sound::setChannelMap()`으로 비어 있지 않은 맵을 설정하면 해당 맵이 이 모드보다 우선합니다. 채널 게인, 팬, 음량은 채널 배분 후에 적용됩니다.
 '''
 keywords = ["channel", "downmix", "mono"]
@@ -26558,17 +26558,17 @@ description.ja = "出力チャンネルごとのソースチャンネルの割�
 description.ko = "출력 채널별 소스 채널 할당을 저장한다."
 details.en = '''
 - Each outer element corresponds to an output channel and lists the source-channel indices to sum into it without averaging. Empty inner lists and outputs beyond the outer vector are silent; invalid source indices contribute zero.
-- A null pointer or empty outer vector uses `mixMode`; a nonempty map overrides it. Stream indices address the decoder's stereo output, with `0` for left and `1` for right.
+- A null pointer or empty outer vector uses `mixMode`; a nonempty map overrides it. Source indices address the file's original channels for both eager and streamed audio, including indices `2` and above for multichannel files.
 - `channelMap` and `channelGains` hold shared pointers to const vectors. The UI thread publishes replacement vectors with `internal::sharedStore`, and the audio thread reads them with `internal::sharedLoad` once per voice per callback; storage uses C++20 atomic shared pointers when available and a spinlock fallback otherwise.
 '''
 details.ja = '''
 - 外側の各要素は出力チャンネルに対応し、その出力へ平均せずに加算するソースチャンネルのインデックスを列挙します。内側のリストが空の出力と外側のベクトルの範囲外の出力は無音になり、無効なソースのインデックスはゼロとして扱われます。
-- ポインタが null または外側のベクトルが空の場合は `mixMode` を使い、空でないマップがある場合はそちらを優先します。ストリームのインデックスはデコーダのステレオ出力を指し、`0` が左、`1` が右です。
+- ポインタが null または外側のベクトルが空の場合は `mixMode` を使い、空でないマップがある場合はそちらを優先します。一括読み込みとストリーミングのどちらも、入力番号は元のファイルのチャンネルを指します。複数チャンネルのファイルでは `2` 以降も指定できます。
 - `channelMap` と `channelGains` は const ベクトルへの共有ポインタを保持します。UI スレッドは `internal::sharedStore` で新しいベクトルを公開し、オーディオスレッドはコールバックごとに各ボイスについて一度 `internal::sharedLoad` で読み取ります。C++20 のアトミック共有ポインタが利用できる場合はそれを使い、それ以外ではスピンロックを使います。
 '''
 details.ko = '''
 - 바깥쪽 각 요소는 출력 채널에 대응하며 해당 출력에 평균을 내지 않고 더할 소스 채널 인덱스를 나열합니다. 안쪽 목록이 비어 있는 출력과 바깥쪽 벡터 범위를 벗어난 출력은 무음이며, 유효하지 않은 소스 인덱스는 0으로 처리합니다.
-- 포인터가 null이거나 바깥쪽 벡터가 비어 있으면 `mixMode`를 사용하며, 비어 있지 않은 맵이 있으면 맵을 우선합니다. 스트림 인덱스는 디코더의 스테레오 출력을 가리키며 `0`은 왼쪽, `1`은 오른쪽입니다.
+- 포인터가 null이거나 바깥쪽 벡터가 비어 있으면 `mixMode`를 사용하며, 비어 있지 않은 맵이 있으면 맵을 우선합니다. 일괄 로딩과 스트리밍 모두 입력 번호는 파일의 원래 채널을 가리킵니다. 다채널 파일에서는 `2` 이상의 번호도 지정할 수 있습니다.
 - `channelMap`과 `channelGains`는 const 벡터의 공유 포인터를 저장합니다. UI 스레드는 `internal::sharedStore`로 새 벡터를 공개하고, 오디오 스레드는 콜백마다 각 보이스에 대해 한 번 `internal::sharedLoad`로 읽습니다. C++20 원자적 공유 포인터를 사용할 수 있으면 이를 사용하고, 그렇지 않으면 스핀록을 사용합니다.
 '''
 
@@ -26615,17 +26615,17 @@ description.ja = "明示的なチャンネルマップがない場合のチャ�
 description.ko = "명시적 채널 맵이 없을 때 사용할 채널 믹싱 방식을 선택한다."
 details.en = '''
 - Stores a `MixMode` value as an atomic int and defaults to `(int)MixMode::Auto`. A nonempty `channelMap` overrides this setting.
-- `Auto` sends mono buffers to every output and otherwise matches source and output indices, dropping extra source channels and leaving extra outputs silent. Streams use their decoded stereo channels. `DownmixMono` averages the available source channels and sends the result to every output.
+- `Auto` sends mono buffers to every output and otherwise matches source and output indices, dropping extra source channels and leaving extra outputs silent. Streaming preserves the file's channel count and uses the same routing rules as eager playback. `DownmixMono` averages the available source channels and sends the result to every output.
 - For atomic-field thread handling, see `PlayingSound::volume`.
 '''
 details.ja = '''
 - `MixMode` の値をアトミックな int として保持し、既定値は `(int)MixMode::Auto` です。空でない `channelMap` がある場合はそちらを優先します。
-- `Auto` はモノラルバッファをすべての出力へ送り、それ以外ではソースと出力のインデックスを対応させ、余ったソースチャンネルを捨て、余った出力を無音にします。ストリームではデコード後のステレオチャンネルを使います。`DownmixMono` は利用できるソースチャンネルを平均し、その結果をすべての出力へ送ります。
+- `Auto` はモノラルバッファをすべての出力へ送り、それ以外ではソースと出力のインデックスを対応させ、余ったソースチャンネルを捨て、余った出力を無音にします。ストリーミングはファイルのチャンネル数を保持し、一括読み込みの再生と同じ割り当て規則を使います。`DownmixMono` は利用できるソースチャンネルを平均し、その結果をすべての出力へ送ります。
 - アトミックなフィールドのスレッドの扱いは `PlayingSound::volume` を参照してください。
 '''
 details.ko = '''
 - `MixMode` 값을 원자적 int로 저장하며 기본값은 `(int)MixMode::Auto`입니다. 비어 있지 않은 `channelMap`이 있으면 맵을 우선합니다.
-- `Auto`는 모노 버퍼를 모든 출력으로 보내며, 그 외에는 소스와 출력 인덱스를 대응시켜 남는 소스 채널은 버리고 남는 출력은 무음으로 처리합니다. 스트림은 디코딩된 스테레오 채널을 사용합니다. `DownmixMono`는 사용 가능한 소스 채널의 평균을 모든 출력으로 보냅니다.
+- `Auto`는 모노 버퍼를 모든 출력으로 보내며, 그 외에는 소스와 출력 인덱스를 대응시켜 남는 소스 채널은 버리고 남는 출력은 무음으로 처리합니다. 스트리밍은 파일의 채널 수를 유지하며 일괄 로딩 재생과 같은 배분 규칙을 사용합니다. `DownmixMono`는 사용 가능한 소스 채널의 평균을 모든 출력으로 보냅니다.
 - 원자적 필드의 스레드 처리는 `PlayingSound::volume`을 참조하세요.
 '''
 
@@ -31737,21 +31737,21 @@ details.en = '''
 - The `vector<int>` overload assigns one zero-based source-channel index to each output channel; `-1` or any negative entry makes that output silent.
 - The `vector<vector<int>>` overload sums the listed source channels into each output without normalization. An empty inner list is silent, and out-of-range source indices contribute zero.
 - Outputs beyond the map's size are silent. A non-empty map overrides `MixMode`; an empty map clears explicit routing and restores the current mode.
-- For streamed audio, source indices refer to the decoder's stereo output, channels `0` and `1`, rather than the file's original channel layout.
+- Source indices address the file's original channels for both eager and streamed audio, including indices `2` and above for multichannel files.
 - Stores immutable routing settings and updates the current voice. For threading and shared voice rules, see `Sound::play`.
 '''
 details.ja = '''
 - `vector<int>` 版は、各出力チャンネルにゼロ始まりの入力チャンネル番号を一つ割り当てます。`-1` を含む負の値は、その出力を無音にします。
 - `vector<vector<int>>` 版は、一覧内の入力チャンネルを正規化せずに各出力へ加算します。空の内側の一覧は無音になり、範囲外の入力チャンネル番号はゼロとして扱います。
 - マップの要素数を超える出力は無音になります。空でないマップは `MixMode` より優先され、空のマップは明示的なルーティングを解除して現在の方式に戻します。
-- ストリーミング音声の入力番号は、元のファイルのチャンネル構成ではなく、デコーダのステレオ出力のチャンネル `0` と `1` を指します。
+- 一括読み込みとストリーミングのどちらも、入力番号は元のファイルのチャンネルを指します。複数チャンネルのファイルでは `2` 以降も指定できます。
 - 変更できないルーティング設定を保存し、現在のボイスを更新します。スレッドと共有ボイスの扱いについては `Sound::play` を参照してください。
 '''
 details.ko = '''
 - `vector<int>` 오버로드는 각 출력 채널에 0부터 시작하는 입력 채널 번호 하나를 지정합니다. `-1`을 포함한 음수 값은 해당 출력을 무음으로 만듭니다.
 - `vector<vector<int>>` 오버로드는 목록의 입력 채널을 정규화 없이 각 출력에 합산합니다. 빈 내부 목록은 무음이며 범위를 벗어난 입력 채널 번호는 0으로 처리합니다.
 - 맵의 크기를 벗어난 출력은 무음입니다. 비어 있지 않은 맵은 `MixMode`보다 우선하며, 빈 맵은 명시적인 라우팅을 해제하고 현재 모드로 되돌립니다.
-- 스트리밍 오디오의 입력 번호는 파일의 원래 채널 구성이 아닌 디코더의 스테레오 출력 채널 `0`과 `1`을 가리킵니다.
+- 일괄 로딩과 스트리밍 모두 입력 번호는 파일의 원래 채널을 가리킵니다. 다채널 파일에서는 `2` 이상의 번호도 지정할 수 있습니다.
 - 변경할 수 없는 라우팅 설정을 저장하고 현재 보이스를 갱신합니다. 스레드 및 공유 보이스 처리 규칙은 `Sound::play`를 참조하세요.
 '''
 related = ["Sound::setChannelGains", "Sound::getChannelMap", "Sound::clearChannelMap", "Sound::setMixMode", "Sound::play"]
@@ -31787,19 +31787,19 @@ description.ja = "チャンネルルーティングのプリセットを設定�
 description.ko = "채널 라우팅 프리셋을 설정한다."
 details.en = '''
 - `MixMode::Auto` is the default: mono sources are sent to every output channel, while multichannel sources use matching channel indices; extra outputs are silent and extra source channels are omitted.
-- `MixMode::DownmixMono` averages all source channels and sends the same result to every output channel. Streams use the decoder's stereo output as their source channels.
+- `MixMode::DownmixMono` averages all source channels and sends the same result to every output channel. Streaming preserves the file's channel count and uses the same routing rules as eager playback.
 - A non-empty channel map overrides the preset until cleared. Channel gains, pan, and overall volume still apply afterward.
 - Updates this `Sound`'s stored mode and its current voice. For threading and shared voice rules, see `Sound::play`.
 '''
 details.ja = '''
 - 既定の `MixMode::Auto` は、モノラル音源をすべての出力チャンネルへ送り、複数チャンネルの音源は同じ番号のチャンネルへ送ります。余った出力は無音になり、余った入力チャンネルは使いません。
-- `MixMode::DownmixMono` は、すべての入力チャンネルの平均を取り、同じ結果をすべての出力チャンネルへ送ります。ストリームでは、デコーダのステレオ出力を入力チャンネルとして使います。
+- `MixMode::DownmixMono` は、すべての入力チャンネルの平均を取り、同じ結果をすべての出力チャンネルへ送ります。ストリーミングはファイルのチャンネル数を保持し、一括読み込みの再生と同じ割り当て規則を使います。
 - 空でないチャンネルマップは、解除するまでプリセットより優先されます。その後もチャンネルゲイン、パン、全体の音量が適用されます。
 - この `Sound` に保存する方式と現在のボイスを更新します。スレッドと共有ボイスの扱いについては `Sound::play` を参照してください。
 '''
 details.ko = '''
 - 기본값인 `MixMode::Auto`는 모노 음원을 모든 출력 채널로 보내며, 다채널 음원은 같은 번호의 채널로 보냅니다. 남는 출력은 무음이며 남는 입력 채널은 사용하지 않습니다.
-- `MixMode::DownmixMono`는 모든 입력 채널의 평균을 구하고 같은 결과를 모든 출력 채널로 보냅니다. 스트림에서는 디코더의 스테레오 출력을 입력 채널로 사용합니다.
+- `MixMode::DownmixMono`는 모든 입력 채널의 평균을 구하고 같은 결과를 모든 출력 채널로 보냅니다. 스트리밍은 파일의 채널 수를 유지하며 일괄 로딩 재생과 같은 배분 규칙을 사용합니다.
 - 비어 있지 않은 채널 맵은 해제할 때까지 프리셋보다 우선합니다. 그 뒤에도 채널 게인, 패닝, 전체 음량이 적용됩니다.
 - 이 `Sound`에 저장된 모드와 현재 보이스를 갱신합니다. 스레드 및 공유 보이스 처리 규칙은 `Sound::play`를 참조하세요.
 '''
@@ -33001,8 +33001,8 @@ description.ko = "재생 중 필요에 따라 디코딩하는 파일 음원을 �
 details.en = '''
 - This `SoundSource` subclass suits long music or spoken audio. Loading probes and closes the file; each playing voice opens its own file and decoder, and a worker decodes into a ring buffer.
 - `loadStream(path, maxPolyphony)` supports WAV, MP3, and FLAC extensions without case sensitivity. The per-source voice limit defaults to 1 and values below 1 become 1; exceeding it rejects a new play.
-- The source inherits `channels`, `sampleRate`, and `kind()` and reports `SoundSource::Stream`. Its `sampleRate` metadata retains the engine rate used when loading; each voice decodes stereo float audio at the current engine rate, including after reinitialization at a different rate. `getDuration()` returns seconds.
-- Each opened voice uses a file handle, decoder, and a ring buffer of 16384 stereo float frames, or 128 KiB, instead of keeping the full decoded file in RAM.
+- The source inherits `channels`, `sampleRate`, and `kind()` and reports `SoundSource::Stream`. Each voice preserves the file's channel count and decodes float audio at the current engine rate. `sampleRate` follows rate changes for playing streams and at the next `play()` for other streams. `getDuration()` returns seconds.
+- Each opened voice uses a file handle, decoder, and a ring buffer of 16384 frames with the file's channel count (`16384 * channels * sizeof(float)` bytes), instead of keeping the full decoded file in RAM.
 - Playback speed supports 0 through 10; negative speeds are treated as 0, and 0 holds the current sample. Seeking requires decoder seeking and a ring-buffer refill; `Sound::getCurrentTime()` reports the requested target while waiting. See `Sound::setCurrentTime()` for seek behavior.
 - A source with unknown duration reports 0 and cannot seek. Reinitializing the engine at a different sample rate restarts such a stream from the beginning.
 - On Web, `Sound::loadStream()` logs a warning and falls back to full decoding into a `SoundBuffer`. Playback ownership and audio-listener restrictions are described in `Sound` and `AudioEngine`.
@@ -33010,8 +33010,8 @@ details.en = '''
 details.ja = '''
 - `SoundSource` を継承し、長い音楽や音声に適しています。読み込み時はファイルを調べて閉じます。再生する各ボイスが個別にファイルとデコーダを開き、ワーカーがリングバッファへデコードします。
 - `loadStream(path, maxPolyphony)` は大文字・小文字を区別せず WAV、MP3、FLAC の拡張子に対応します。音源ごとのボイス上限は既定で 1、1 未満の指定は 1 になります。上限を超える新しい再生は拒否されます。
-- `channels`、`sampleRate`、`kind()` を継承し、種別は `SoundSource::Stream` です。音源のメタデータである `sampleRate` は読み込み時のエンジンのサンプルレートを保持します。各ボイスは現在のエンジンのサンプルレートでステレオの float 音声にデコードし、異なるレートで再初期化したあとも新しいレートを使います。`getDuration()` は秒単位で返します。
-- 開いたボイスごとに、ファイルハンドル、デコーダ、16384 ステレオ float フレーム、つまり 128 KiB のリングバッファを使い、デコード済みのファイル全体を RAM に保持せずに再生します。
+- `channels`、`sampleRate`、`kind()` を継承し、種別は `SoundSource::Stream` です。各ボイスはファイルのチャンネル数を保持し、現在のエンジンのレートで float 音声にデコードします。レート変更時、再生中のストリームの `sampleRate` は更新され、それ以外では次の `play()` で更新されます。`getDuration()` は秒単位で返します。
+- 開いたボイスごとに、ファイルハンドル、デコーダ、ファイルのチャンネル数を持つ 16384 フレームのリングバッファ（`16384 * channels * sizeof(float)` バイト）を使い、デコード済みのファイル全体を RAM に保持せずに再生します。
 - 再生速度は 0〜10 に対応します。負の速度は 0 として扱い、0 では現在のサンプルを保持します。シークにはデコーダのシークとリングバッファの補充が必要です。待機中の `Sound::getCurrentTime()` は要求した位置を返します。シークの動作は `Sound::setCurrentTime()` を参照してください。
 - 長さが不明な音源は長さとして 0 を返し、シークできません。エンジンを異なるサンプルレートで再初期化すると、そのストリームは先頭から再開します。
 - Web の `Sound::loadStream()` は警告を出し、`SoundBuffer` への全体デコードに切り替わります。再生の所有権とオーディオのリスナー内での制約は、`Sound` と `AudioEngine` を参照してください。
@@ -33019,8 +33019,8 @@ details.ja = '''
 details.ko = '''
 - `SoundSource`를 상속하며 긴 음악이나 음성에 적합합니다. 로딩 시 파일을 조사한 뒤 닫습니다. 재생하는 각 보이스가 파일과 디코더를 별도로 열고 작업 스레드가 링 버퍼로 디코딩합니다.
 - `loadStream(path, maxPolyphony)`는 대소문자를 구분하지 않고 WAV, MP3, FLAC 확장자를 지원합니다. 음원별 보이스 제한은 기본 1이며 1보다 작은 값은 1이 됩니다. 제한을 초과하는 새 재생은 거부합니다.
-- `channels`, `sampleRate`, `kind()`를 상속하며 종류는 `SoundSource::Stream`입니다. 음원의 `sampleRate` 메타데이터는 로딩 시 엔진 샘플레이트를 유지합니다. 각 보이스는 현재 엔진 샘플레이트의 스테레오 float 오디오로 디코딩하며 다른 레이트로 재초기화한 뒤에도 새 레이트를 사용합니다. `getDuration()`은 초 단위로 반환합니다.
-- 연 보이스마다 파일 핸들, 디코더, 16384 스테레오 float 프레임, 즉 128 KiB의 링 버퍼를 사용하며 디코딩한 전체 파일을 RAM에 보관하지 않고 재생합니다.
+- `channels`, `sampleRate`, `kind()`를 상속하며 종류는 `SoundSource::Stream`입니다. 각 보이스는 파일의 채널 수를 유지하고 현재 엔진 레이트의 float 오디오로 디코딩합니다. 레이트 변경 시 재생 중인 스트림의 `sampleRate`가 갱신되며 그 외에는 다음 `play()`에서 갱신됩니다. `getDuration()`은 초 단위로 반환합니다.
+- 연 보이스마다 파일 핸들, 디코더, 파일의 채널 수를 갖는 16384 프레임의 링 버퍼(`16384 * channels * sizeof(float)` 바이트)를 사용하며 디코딩한 전체 파일을 RAM에 보관하지 않고 재생합니다.
 - 재생 속도는 0~10을 지원합니다. 음수 속도는 0으로 처리하며 0에서는 현재 샘플을 유지합니다. 탐색에는 디코더 탐색과 링 버퍼 재충전이 필요합니다. 대기 중 `Sound::getCurrentTime()`은 요청한 위치를 반환합니다. 탐색 동작은 `Sound::setCurrentTime()`을 참조하세요.
 - 길이를 알 수 없는 음원은 길이로 0을 반환하며 탐색할 수 없습니다. 엔진을 다른 샘플레이트로 재초기화하면 해당 스트림은 처음부터 다시 시작합니다.
 - Web의 `Sound::loadStream()`은 경고를 기록하고 `SoundBuffer`로 전체 디코딩하는 방식으로 전환합니다. 재생 소유권과 오디오 리스너 내부의 제약은 `Sound`와 `AudioEngine`을 참조하세요.
@@ -33089,7 +33089,7 @@ details.en = '''
 - TrussC adds no channel-count or sample-rate ceiling and no decoder memory budget. Supported formats still depend on the decoder; Vorbis retains its fixed channel-array bound.
 - `loadStream(path, maxPolyphony = 1)` synchronously opens and probes WAV, MP3, or FLAC files, selecting the format from the extension without regard to case. OGG and AAC/M4A are unsupported by this entry point.
 - Relative paths resolve through `getDataPath`; absolute paths pass through unchanged. Returns a `LoadResult` that converts to `true` on success and `false` on failure.
-- On success, `channels` becomes `2`, `sampleRate` becomes the audio engine's current rate in Hz, and the duration is recorded in seconds. These fields describe the converted output at load time; after the engine re-initializes at another rate, `sampleRate` follows the new rate for a stream that is playing, and for any other stream at its next `play()`. This function does not initialize the audio engine.
+- On success, `channels` becomes the file's channel count, `sampleRate` becomes the audio engine's current rate in Hz, and the duration is recorded in seconds. The sample rate describes the converted output at load time; after the engine re-initializes at another rate, `sampleRate` follows the new rate for a stream that is playing, and for any other stream at its next `play()`. This function does not initialize the audio engine.
 - `maxPolyphony` limits simultaneous voices sharing this source, defaults to `1`, and is raised to `1` if smaller. Additional playback is rejected when the limit is reached; per-voice decoders and ring buffers are created when playback starts.
 - Loading probes and closes the file; later playback reopens it and a worker decodes audio on demand. MP3 loading also scans frame headers to prepare a seek table shared by the voices.
 - Failure includes unreadable files, unsupported formats, decoder or MP3 seek-table preparation errors, and files with no audio frames (`LoadError::DecodeFailed`). Failure clears the recorded path but preserves previously stored channels, sample rate, duration, and polyphony limit.
@@ -33099,7 +33099,7 @@ details.ja = '''
 - TrussC独自のチャンネル数・サンプルレートの上限や、デコーダーのメモリ予算はありません。対応する形式はデコーダーによって異なり、Vorbisの固定チャンネル配列の制約は残ります。
 - `loadStream(path, maxPolyphony = 1)` は WAV、MP3、FLAC ファイルを同期的に開いて調べ、拡張子の大文字・小文字を区別せず形式を選びます。この入口では OGG と AAC/M4A に対応しません。
 - 相対パスは `getDataPath` で解決し、絶対パスはそのまま使用します。成功時に `true`、失敗時に `false` に変換される `LoadResult` を返します。
-- 成功すると `channels` は `2`、`sampleRate` はオーディオエンジンの現在の Hz 単位のレートになり、長さを秒単位で記録します。これらのフィールドは読み込み時の変換後の出力を表します。エンジンが別のレートで再初期化されると、再生中のストリームの `sampleRate` は新しいレートに更新され、それ以外のストリームでは次の `play()` で更新されます。この関数はオーディオエンジンを初期化しません。
+- 成功すると `channels` はファイルのチャンネル数、`sampleRate` はオーディオエンジンの現在の Hz 単位のレートになり、長さを秒単位で記録します。サンプルレートは読み込み時の変換後の出力を表します。エンジンが別のレートで再初期化されると、再生中のストリームの `sampleRate` は新しいレートに更新され、それ以外のストリームでは次の `play()` で更新されます。この関数はオーディオエンジンを初期化しません。
 - `maxPolyphony` はこのソースを共有する同時再生数を制限し、既定値は `1` です。`1` 未満を指定すると `1` になります。上限に達すると追加の再生を拒否し、再生ごとのデコーダーとリングバッファーは再生開始時に作成します。
 - 読み込み時はファイルを調べて閉じ、再生時に開き直してワーカーが必要に応じてデコードします。MP3 では読み込み時にフレームヘッダーも走査し、各再生で共有するシークテーブルを準備します。
 - 読めないファイル、非対応形式、デコーダーや MP3 シークテーブルの準備エラー、音声フレームのないファイル（`LoadError::DecodeFailed`）では失敗します。失敗すると記録されたパスを消去しますが、以前のチャンネル数、サンプルレート、長さ、同時再生数の上限は保持します。
@@ -33109,7 +33109,7 @@ details.ko = '''
 - TrussC 자체의 채널 수·샘플레이트 상한이나 디코더 메모리 예산은 없습니다. 지원 형식은 디코더에 따라 다르며 Vorbis의 고정 채널 배열 한도는 유지됩니다.
 - `loadStream(path, maxPolyphony = 1)`은 WAV, MP3, FLAC 파일을 동기적으로 열어 조사하며 확장자의 대소문자를 구분하지 않고 형식을 선택합니다. 이 진입점은 OGG와 AAC/M4A를 지원하지 않습니다.
 - 상대 경로는 `getDataPath`로 해석하며 절대 경로는 그대로 사용합니다. 성공 시 `true`, 실패 시 `false`로 변환되는 `LoadResult`를 반환합니다.
-- 성공하면 `channels`는 `2`, `sampleRate`는 오디오 엔진의 현재 Hz 단위 레이트가 되며 길이를 초 단위로 기록합니다. 이 필드들은 로드 시 변환된 출력을 나타내며, 엔진이 다른 레이트로 재초기화되면 재생 중인 스트림의 `sampleRate`는 새 레이트로 갱신되고 그 외의 스트림은 다음 `play()`에서 갱신됩니다. 이 함수는 오디오 엔진을 초기화하지 않습니다.
+- 성공하면 `channels`는 파일의 채널 수, `sampleRate`는 오디오 엔진의 현재 Hz 단위 레이트가 되며 길이를 초 단위로 기록합니다. 샘플레이트는 로드 시 변환된 출력을 나타내며, 엔진이 다른 레이트로 재초기화되면 재생 중인 스트림의 `sampleRate`는 새 레이트로 갱신되고 그 외의 스트림은 다음 `play()`에서 갱신됩니다. 이 함수는 오디오 엔진을 초기화하지 않습니다.
 - `maxPolyphony`는 이 소스를 공유하는 동시 재생 수를 제한하며 기본값은 `1`입니다. `1` 미만을 지정하면 `1`로 올립니다. 제한에 도달하면 추가 재생을 거부하며, 재생별 디코더와 링 버퍼는 재생 시작 시 생성합니다.
 - 로드 시 파일을 조사한 뒤 닫으며, 이후 재생 시 다시 열어 워커가 필요에 따라 디코딩합니다. MP3 로드에서는 프레임 헤더도 검사하여 각 재생이 공유하는 탐색 테이블을 준비합니다.
 - 읽을 수 없는 파일, 지원하지 않는 형식, 디코더 또는 MP3 탐색 테이블 준비 오류, 오디오 프레임이 없는 파일(`LoadError::DecodeFailed`)은 실패합니다. 실패하면 기록된 경로를 지우지만 기존 채널 수, 샘플레이트, 길이, 동시 재생 수 제한은 유지합니다.
