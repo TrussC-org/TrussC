@@ -3043,6 +3043,39 @@ struct Cover_OnceGate : af::Scope<OnceGate> {
     }
 };
 
+struct Cover_OrbitMod : af::Scope<OrbitMod> {
+    ~Cover_OrbitMod(); // Never instantiated.
+    static void run() {
+        (void)af::val<OrbitMod>().disableMouseInput();
+        (void)af::val<OrbitMod>().enableMouseInput();
+        (void)af::val<const OrbitMod>().getAzimuth();
+        (void)af::val<const OrbitMod>().getDistance();
+        (void)af::val<const OrbitMod>().getDragModifier();
+        (void)af::val<const OrbitMod>().getElevation();
+        (void)af::val<const OrbitMod>().getOrbitMouseButton();
+        (void)af::val<OrbitMod>().getOwner();
+        (void)af::val<const OrbitMod>().getOwner();
+        (void)af::val<const OrbitMod>().getPanMouseButton();
+        (void)af::val<const OrbitMod>().getTarget();
+        (void)af::val<const OrbitMod>().getUpAxis();
+        (void)af::val<const OrbitMod>().isMouseInputEnabled();
+        (void)af::val<OrbitMod>().reset();
+        (void)af::val<OrbitMod>().setAzimuth(af::val<float>());
+        (void)af::val<OrbitMod>().setDistance(af::val<float>());
+        (void)af::val<OrbitMod>().setDragModifier(af::val<Modifier>());
+        (void)af::val<OrbitMod>().setElevation(af::val<float>());
+        (void)af::val<OrbitMod>().setOrbitMouseButton(af::val<MouseButton>());
+        (void)af::val<OrbitMod>().setPanMouseButton(af::val<MouseButton>());
+        (void)af::val<OrbitMod>().setPanSensitivity(af::val<float>());
+        (void)af::val<OrbitMod>().setSensitivity(af::val<float>());
+        (void)af::val<OrbitMod>().setTarget(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<OrbitMod>().setTarget(af::val<const Vec3>());
+        (void)af::val<OrbitMod>().setUpAxis(af::val<const Vec3>());
+        (void)af::val<OrbitMod>().setUpAxis(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<OrbitMod>().setZoomSensitivity(af::val<float>());
+    }
+};
+
 struct Cover_Path : af::Scope<Path> {
     ~Cover_Path(); // Never instantiated.
     static void run() {
@@ -6268,6 +6301,7 @@ void af::coverGenerated() {
     af_generated::Cover_ObservedClass::run();
     af_generated::Cover_OccludedEventArgs::run();
     af_generated::Cover_OnceGate::run();
+    af_generated::Cover_OrbitMod::run();
     af_generated::Cover_Path::run();
     af_generated::Cover_Pixels::run();
     af_generated::Cover_Platform::run();

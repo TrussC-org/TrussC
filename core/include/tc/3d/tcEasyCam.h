@@ -5,6 +5,7 @@
 // Supports configurable up axis (Y-up default, Z-up for scientific/VQF coords)
 
 #include <cmath>
+#include "internal/tcOrbitState.h"
 #include "tc/events/tcCoreEvents.h"
 
 namespace trussc {
@@ -17,10 +18,7 @@ public:
     enum class Modifier { None, Shift, Ctrl, Alt, Super };
 
     EasyCam()
-        : target_{0.0f, 0.0f, 0.0f}
-        , upAxis_{0.0f, 1.0f, 0.0f}
-        , distance_(400.0f)
-        , fov_(0.785398f)  // 45 degrees (radians)
+        : fov_(0.785398f)  // 45 degrees (radians)
         , nearClip_(0.1f)
         , farClip_(10000.0f)
         , mouseInputEnabled_(false)  // Call enableMouseInput() to enable
@@ -28,9 +26,6 @@ public:
         , isPanning_(false)
         , lastMouseX_(0.0f)
         , lastMouseY_(0.0f)
-        , sensitivity_(1.0f)
-        , zoomSensitivity_(10.0f)
-        , panSensitivity_(1.0f)
     {}
 
     // ---------------------------------------------------------------------------
@@ -52,8 +47,8 @@ public:
 
         // Camera basis from orientation quaternion (no gimbal lock / no pole
         // singularity, so straight-down top-down views are valid).
-        Vec3 eye   = eyePosition();
-        Vec3 camUp = orientation_.rotate(Vec3(0.0f, 1.0f, 0.0f));
+        Vec3 eye   = orbit_.eyePosition();
+        Vec3 camUp = orbit_.orientation_.rotate(Vec3(0.0f, 1.0f, 0.0f));
 
         // Create matrices using Mat4 (row-major)
         Mat4 projection;
@@ -63,7 +58,7 @@ public:
             // Perspective shows a world height of 2*distance*tan(fov/2) there;
             // ortho uses the same extent (no orthoZoom_ — distance_ is the one
             // source of zoom).
-            float halfH = distance_ * std::tan(fov_ * 0.5f);
+            float halfH = orbit_.distance_ * std::tan(fov_ * 0.5f);
             float halfW = halfH * aspect;
             projection = Mat4::ortho(-halfW, halfW, -halfH, halfH, nearClip_, farClip_);
         } else {
@@ -81,7 +76,7 @@ public:
 
         // camUp is orthogonal to the view direction by construction, so lookAt
         // never degenerates (even looking straight down the world up axis).
-        Mat4 view = Mat4::lookAt(eye, target_, camUp);
+        Mat4 view = Mat4::lookAt(eye, orbit_.target_, camUp);
 
         // Save for worldToScreen/screenToWorld
         internal::currentWindowContext().currentTarget->camera.currentProjectionMatrix = projection;
@@ -120,9 +115,9 @@ public:
 
     // Reset camera
     void reset() {
-        target_ = {0.0f, 0.0f, 0.0f};
-        distance_ = 400.0f;
-        orientation_ = baseOrientation();   // azimuth 0, elevation 0
+        orbit_.target_ = {0.0f, 0.0f, 0.0f};
+        orbit_.distance_ = 400.0f;
+        orbit_.orientation_ = orbit_.baseOrientation();   // azimuth 0, elevation 0
     }
 
     // ---------------------------------------------------------------------------
@@ -131,15 +126,15 @@ public:
 
     // Set target position
     void setTarget(float x, float y, float z) {
-        target_ = {x, y, z};
+        orbit_.target_ = {x, y, z};
     }
 
     void setTarget(const Vec3& t) {
-        target_ = t;
+        orbit_.target_ = t;
     }
 
     Vec3 getTarget() const {
-        return target_;
+        return orbit_.target_;
     }
 
     // Set up axis for the camera coordinate system.
@@ -147,8 +142,8 @@ public:
     // Rebuilds orientation to the azimuth-0 / elevation-0 pose for the new up
     // axis. Call this at setup time, before any setAzimuth/setElevation.
     void setUpAxis(const Vec3& up) {
-        upAxis_ = up;
-        orientation_ = baseOrientation();
+        orbit_.upAxis_ = up;
+        orbit_.orientation_ = orbit_.baseOrientation();
     }
 
     void setUpAxis(float x, float y, float z) {
@@ -156,17 +151,18 @@ public:
     }
 
     Vec3 getUpAxis() const {
-        return upAxis_;
+        return orbit_.upAxis_;
     }
 
     // Set distance between camera and target
     void setDistance(float d) {
-        distance_ = d;
-        if (distance_ < 0.1f) distance_ = 0.1f;
+        orbit_.distance_ = d;
+        // Bound (camera separation): keep the eye distinct from the orbit target.
+        if (orbit_.distance_ < 0.1f) orbit_.distance_ = 0.1f;
     }
 
     float getDistance() const {
-        return distance_;
+        return orbit_.distance_;
     }
 
     // ---------------------------------------------------------------------------
@@ -182,28 +178,16 @@ public:
     // no pole singularity, so elevation is NOT clamped: deg2rad(90) gives a true
     // straight-down top-down view.
     void setAzimuth(float radians) {
-        setOrbit(radians, getElevation());
+        orbit_.setOrbit(radians, getElevation());
     }
 
     void setElevation(float radians) {
-        setOrbit(getAzimuth(), radians);
+        orbit_.setOrbit(getAzimuth(), radians);
     }
 
     // Derived live from the orientation (consistent with mouse-drag too).
-    float getElevation() const {
-        Vec3 back = orientation_.rotate(Vec3(0.0f, 0.0f, 1.0f));
-        float d = back.dot(upAxis_);
-        if (d >  1.0f) d =  1.0f;
-        if (d < -1.0f) d = -1.0f;
-        return std::asin(d);
-    }
-
-    float getAzimuth() const {
-        Vec3 right, forward;
-        getOrbitAxes(right, forward);
-        Vec3 back = orientation_.rotate(Vec3(0.0f, 0.0f, 1.0f));
-        return std::atan2(back.dot(right), back.dot(forward));
-    }
+    float getElevation() const { return orbit_.getElevation(); }
+    float getAzimuth() const { return orbit_.getAzimuth(); }
 
     // ---------------------------------------------------------------------------
     // Orthographic projection (oF-compatible: ofCamera::enableOrtho)
@@ -240,15 +224,15 @@ public:
 
     // Sensitivity settings
     void setSensitivity(float s) {
-        sensitivity_ = s;
+        orbit_.sensitivity_ = s;
     }
 
     void setZoomSensitivity(float s) {
-        zoomSensitivity_ = s;
+        orbit_.zoomSensitivity_ = s;
     }
 
     void setPanSensitivity(float s) {
-        panSensitivity_ = s;
+        orbit_.panSensitivity_ = s;
     }
 
     // ---------------------------------------------------------------------------
@@ -358,58 +342,6 @@ public:
     void mouseScrolled(float dx, float dy) { onMouseScrolled(dx, dy); }
 
 private:
-    // Compute right and forward axes from upAxis
-    void getOrbitAxes(Vec3& right, Vec3& forward) const {
-        // Choose a reference axis that isn't parallel to upAxis
-        if (std::fabs(upAxis_.z) > 0.9f) {
-            // Z-up: right=X, forward=-Y
-            right   = {1.0f, 0.0f, 0.0f};
-            forward = {0.0f, -1.0f, 0.0f};
-        } else {
-            // Y-up (default): right=X, forward=Z
-            right   = {1.0f, 0.0f, 0.0f};
-            forward = {0.0f, 0.0f, 1.0f};
-        }
-    }
-
-    // Shortest-arc rotation that takes unit vector a onto unit vector b.
-    static Quaternion rotationFromTo(Vec3 a, Vec3 b) {
-        a = a.normalized();
-        b = b.normalized();
-        float d = a.dot(b);
-        if (d >  0.999999f) return Quaternion();                 // already aligned
-        if (d < -0.999999f) {                                    // opposite: 180°
-            Vec3 axis = Vec3(1.0f, 0.0f, 0.0f).cross(a);
-            if (axis.dot(axis) < 1e-6f) axis = Vec3(0.0f, 0.0f, 1.0f).cross(a);
-            return Quaternion::fromAxisAngle(axis.normalized(), HALF_TAU);
-        }
-        Vec3 axis = a.cross(b).normalized();
-        return Quaternion::fromAxisAngle(axis, std::acos(d));
-    }
-
-    // Orientation for azimuth 0 / elevation 0 with the current up axis.
-    // Maps local +Y -> upAxis (and consistently +Z -> forward, +X -> right).
-    Quaternion baseOrientation() const {
-        return rotationFromTo(Vec3(0.0f, 1.0f, 0.0f), upAxis_);
-    }
-
-    // Build orientation_ from spherical orbit angles via composed axis-angle
-    // rotations (valid at every angle, including the poles).
-    void setOrbit(float azimuth, float elevation) {
-        Quaternion base    = baseOrientation();
-        Quaternion qAz     = Quaternion::fromAxisAngle(upAxis_, azimuth);
-        Quaternion afterAz = (qAz * base);
-        Vec3 right         = afterAz.rotate(Vec3(1.0f, 0.0f, 0.0f));
-        Quaternion qEl     = Quaternion::fromAxisAngle(right, -elevation);
-        orientation_       = (qEl * afterAz).normalized();
-    }
-
-    // Eye position: target plus the camera's "back" direction times distance.
-    Vec3 eyePosition() const {
-        Vec3 back = orientation_.rotate(Vec3(0.0f, 0.0f, 1.0f));
-        return target_ + back * distance_;
-    }
-
     float inputOriginX() const { return inputCamera_ ? inputCamera_->viewX : 0; }
     float inputOriginY() const { return inputCamera_ ? inputCamera_->viewY : 0; }
     bool isInsideControlArea(float x, float y) const {
@@ -475,20 +407,11 @@ private:
             // Yaw about the world up axis, pitch about the camera's right axis.
             // Accumulated on the quaternion, so it can orbit fully overhead with
             // no gimbal lock and no elevation clamp.
-            Quaternion qYaw   = Quaternion::fromAxisAngle(upAxis_, -dx * 0.01f * sensitivity_);
-            Vec3 camRight     = orientation_.rotate(Vec3(1.0f, 0.0f, 0.0f));
-            Quaternion qPitch = Quaternion::fromAxisAngle(camRight, -dy * 0.01f * sensitivity_);
-            orientation_ = (qYaw * qPitch * orientation_).normalized();
+            orbit_.rotate(dx, dy);
         } else if (isPanning_ && button == panButton_) {
             claimed = true;
             // Pan in the camera's own right/up plane.
-            Vec3 camRight = orientation_.rotate(Vec3(1.0f, 0.0f, 0.0f));
-            Vec3 camUp    = orientation_.rotate(Vec3(0.0f, 1.0f, 0.0f));
-
-            float panX = dx * 0.5f * panSensitivity_;
-            float panY = dy * 0.5f * panSensitivity_;
-
-            target_ = target_ - camRight * panX + camUp * panY;
+            orbit_.pan(dx, dy);
         }
 
         lastMouseX_ = x;
@@ -510,8 +433,7 @@ private:
         if (dy == 0.0f) return false;
         // Wheel changes distance to the target in both modes; ortho derives its
         // extent from distance_, so the zoom feel stays consistent across toggle.
-        distance_ -= dy * zoomSensitivity_;
-        if (distance_ < 0.1f) distance_ = 0.1f;
+        orbit_.zoom(dy);
         return true;
     }
 
@@ -523,20 +445,17 @@ public:
 
     // Get camera position
     Vec3 getPos() const {
-        return eyePosition();
+        return orbit_.eyePosition();
     }
 
     [[deprecated("Use getPos() instead. Will be removed in v1.0.0")]] Vec3 getPosition() const { return getPos(); }
 
     // Direct access to the camera orientation quaternion.
-    Quaternion getOrientation() const { return orientation_; }
-    void setOrientation(const Quaternion& q) { orientation_ = q.normalized(); }
+    Quaternion getOrientation() const { return orbit_.orientation_; }
+    void setOrientation(const Quaternion& q) { orbit_.orientation_ = q.normalized(); }
 
 private:
-    Vec3 target_;         // Look-at target
-    Vec3 upAxis_;         // Up axis (default Y-up, set to Z-up for scientific coords)
-    float distance_;      // Distance from target
-    Quaternion orientation_;  // Camera orientation (gimbal-lock free)
+    internal::OrbitState orbit_;
 
     float fov_;           // Field of view (radians)
     float nearClip_;      // Near clipping plane
@@ -553,10 +472,6 @@ private:
     int orbitButton_ = static_cast<int>(MouseButton::Left);
     int panButton_ = static_cast<int>(MouseButton::Middle);
     Modifier dragModifier_ = Modifier::None;
-
-    float sensitivity_;       // Rotation sensitivity
-    float zoomSensitivity_;   // Zoom sensitivity
-    float panSensitivity_;    // Pan sensitivity
 
     std::shared_ptr<const CameraContext> inputCamera_;
     Rect controlArea_;        // Constraint area for mouse input
