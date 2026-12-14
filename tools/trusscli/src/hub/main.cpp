@@ -1126,6 +1126,8 @@ class HubApp : public App {
     }
     void run(bool buildOnly, Target target = Target::Native) {
         if (loadingProject()) return;
+        // Build and run output is what matters next: show CONSOLE (#1854 follow-up).
+        monitorTab = 0;
         activeTarget = target;
         profilerExecutable = sanitizeProjectName(fs::canonical(utf8ToPath(project.path)).filename().string());
         completionMessage.clear();
