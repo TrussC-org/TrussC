@@ -215,6 +215,7 @@ struct Scene { int tolerance = 0; } scenes[1];
 struct App {
     std::string sceneName;
     bool selfCheck = true;
+    int variant_ = 0;
     Json samples_ = Json::object(), scissorEvidence_ = Json::object();
     int logicalW_ = 1, logicalH_ = 1, scene_ = 0;
     std::set<std::string> captured_;
