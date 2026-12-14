@@ -21654,15 +21654,18 @@ description.ja = "受信側の座標系でのカーソル位置を表す。"
 description.ko = "수신 측 좌표계의 커서 위치를 나타낸다."
 details.en = '''
 - For `events().mouseXxx` listeners and App mouse callbacks, `pos == globalPos`. Screen coordinates are relative to the window's content area, with (0, 0) at the upper left, x increasing rightward, and y increasing downward.
-- In a node callback, `pos` is converted through the inverse of that node's global transform into local coordinates; `globalPos` retains the screen position. The same convention applies to mouse move, drag, and scroll arguments.
+- Unproject the screen position through the receiving node's picking camera and intersect the ray with its own local z = 0 plane. Camera stamps are inherited; within a composed LayerNode/ViewportNode subtree, descendant camera stamps are ignored and the enclosing camera is used. Without a camera stamp, use the vertical screen ray.
+- If there is no forward plane intersection or the node transform cannot be inverted, fall back to `globalToLocal(Vec3(screenX, screenY, 0))`. Each bubbled receiver computes its own position; `globalPos` remains in screen coordinates.
 '''
 details.ja = '''
 - `events().mouseXxx` のリスナーと App のマウスコールバックでは `pos == globalPos` です。スクリーン座標はウィンドウの内容領域を基準とし、左上が (0, 0)、右方向が x の正方向、下方向が y の正方向です。
-- ノードのコールバックでは、そのノードのグローバル変換の逆変換を使って `pos` をローカル座標に変換します。`globalPos` はスクリーン座標を保持します。マウス移動、ドラッグ、スクロールの引数にも同じ規則が適用されます。
+- スクリーン位置を受信ノードのピッキング用カメラで逆投影し、レイと自身のローカル z = 0 平面との交点を求めます。カメラ情報は親から継承します。合成される LayerNode/ViewportNode のサブツリー内では子孫のカメラ情報を無視し、外側のカメラを使います。カメラ情報がなければスクリーンに垂直なレイを使います。
+- 前方の交点がない場合やノード変換の逆行列を求められない場合は `globalToLocal(Vec3(screenX, screenY, 0))` に戻ります。バブリング先ごとに位置を計算し、`globalPos` はスクリーン座標を保持します。
 '''
 details.ko = '''
 - `events().mouseXxx` 리스너와 App 마우스 콜백에서는 `pos == globalPos`입니다. 스크린 좌표는 창의 내용 영역을 기준으로 하며, 왼쪽 위가 (0, 0)이고 x는 오른쪽으로, y는 아래쪽으로 증가합니다.
-- 노드 콜백에서는 해당 노드의 전역 변환에 대한 역변환으로 `pos`를 로컬 좌표로 변환합니다. `globalPos`는 스크린 위치를 유지합니다. 마우스 이동, 드래그, 스크롤 인자에도 같은 규칙을 적용합니다.
+- 화면 위치를 수신 노드의 피킹 카메라로 역투영하고 레이와 자신의 로컬 z = 0 평면의 교점을 구합니다. 카메라 정보는 부모에서 상속합니다. 합성되는 LayerNode/ViewportNode 서브트리에서는 자손의 카메라 정보를 무시하고 바깥쪽 카메라를 사용합니다. 카메라 정보가 없으면 화면에 수직인 레이를 사용합니다.
+- 전방 교점이 없거나 노드 변환을 역변환할 수 없으면 `globalToLocal(Vec3(screenX, screenY, 0))`로 대체합니다. 버블링 수신 노드마다 위치를 계산하며 `globalPos`는 화면 좌표를 유지합니다.
 '''
 
 ["MouseEventArgs::shift"]
@@ -21804,18 +21807,15 @@ description.ja = "ローカル座標でのカーソル移動量を保持する�
 description.ko = "로컬 좌표의 커서 이동량을 담는다."
 details.en = '''
 - For mouse input, movement is computed from the previous recorded cursor position, rather than the previous frame or only the previous event of the same kind; presses and releases also update that position.
-- Both move and drag arguments use `Vec2` fields: at App level, `delta` equals `globalDelta`, while a node receives `delta` as the difference between the current and previous screen positions transformed with its current transform; `globalDelta` remains in screen coordinates.
-- See `MouseEventArgs::pos` for coordinate conventions and units; `delta` uses local coordinates and `globalDelta` uses screen coordinates.
+- At App level, `delta == globalDelta`. For a node, `delta` is the difference between the current and previous cursor points computed with the current receiver-plane convention in `MouseEventArgs::pos` (including its fallback). `globalDelta` remains in screen coordinates.
 '''
 details.ja = '''
 - マウス入力の移動量は、前フレームや同じ種類の直前イベントだけではなく、前回記録したカーソル位置から計算します。ボタンを押したときと離したときも、その位置を更新します。
-- 移動とドラッグの引数はどちらも `Vec2` フィールドを使います。App レベルでは `delta == globalDelta` です。ノードが受け取る `delta` は、現在と直前のスクリーン位置を現在のノード変換で変換した差になります。`globalDelta` はスクリーン座標のままです。
-- 座標の規則と単位は `MouseEventArgs::pos` を参照してください。`delta` はローカル座標、`globalDelta` はスクリーン座標を使います。
+- App レベルでは `delta == globalDelta` です。ノードの `delta` は `MouseEventArgs::pos` の現在の受信平面の規則（フォールバックを含む）で求めた現在と直前のカーソル位置の差です。`globalDelta` はスクリーン座標を保持します。
 '''
 details.ko = '''
 - 마우스 입력의 이동량은 이전 프레임이나 같은 종류의 직전 이벤트만을 기준으로 하지 않고, 이전에 기록한 커서 위치로부터 계산합니다. 버튼을 누르거나 놓을 때도 해당 위치를 갱신합니다.
-- 이동과 드래그 인자는 모두 `Vec2` 필드를 사용합니다. App 수준에서는 `delta == globalDelta`입니다. 노드가 받는 `delta`는 현재와 직전 화면 위치를 현재 노드 변환으로 변환한 뒤 구한 차이입니다. `globalDelta`는 화면 좌표로 유지됩니다.
-- 좌표 규칙과 단위는 `MouseEventArgs::pos`를 참조하세요. `delta`는 로컬 좌표, `globalDelta`는 화면 좌표를 사용합니다.
+- App 수준에서는 `delta == globalDelta`입니다. 노드의 `delta`는 `MouseEventArgs::pos`의 현재 수신 평면 규칙(대체 동작 포함)으로 구한 현재와 직전 커서 위치의 차이입니다. `globalDelta`는 화면 좌표를 유지합니다.
 '''
 related = ["MouseMoveEventArgs::globalDelta", "MouseDragEventArgs::delta", "MouseEventArgs::pos"]
 
@@ -23260,16 +23260,19 @@ description.en = "Returns the mouse X coordinate in this node's local space."
 description.ja = "このノードのローカル座標系でマウスの X 座標を返す。"
 description.ko = "이 노드의 로컬 좌표계에서 마우스 X 좌표를 반환한다."
 details.en = '''
-- Returns the X component of `globalToLocal(Vec3(getGlobalMouseX(), getGlobalMouseY(), 0))` as a `float`, using the current window's mouse position.
-- Uses the current node transform without camera unprojection. For camera-aware hit positions, use `Node::findHitNodeFromScreen` and its result's `localPoint`; see `Node::localToGlobal` for coordinate spaces.
+- Returns the X component of the receiver-plane point as a `float`, using the current window's current mouse position. Uses the current node transform and camera snapshot, including for previous-frame positions.
+- Unproject the screen position through the receiving node's picking camera and intersect the ray with its own local z = 0 plane. Camera stamps are inherited; within a composed LayerNode/ViewportNode subtree, descendant camera stamps are ignored and the enclosing camera is used. Without a camera stamp, use the vertical screen ray.
+- If there is no forward plane intersection or the node transform cannot be inverted, fall back to `globalToLocal(Vec3(screenX, screenY, 0))`. Each bubbled receiver computes its own position; `globalPos` remains in screen coordinates.
 '''
 details.ja = '''
-- 現在のウィンドウのマウス位置を使い、`globalToLocal(Vec3(getGlobalMouseX(), getGlobalMouseY(), 0))` の X 成分を `float` で返します。
-- 現在のノード変換を使用し、カメラによる逆投影は行いません。カメラを考慮したヒット位置には `Node::findHitNodeFromScreen` の結果の `localPoint` を使用してください。座標系については `Node::localToGlobal` を参照してください。
+- 現在のウィンドウの現在のマウス位置から求めた受信ノードの平面上の点の X 成分を `float` で返します。前フレームの位置にも現在のノード変換とカメラ情報を使います。
+- スクリーン位置を受信ノードのピッキング用カメラで逆投影し、レイと自身のローカル z = 0 平面との交点を求めます。カメラ情報は親から継承します。合成される LayerNode/ViewportNode のサブツリー内では子孫のカメラ情報を無視し、外側のカメラを使います。カメラ情報がなければスクリーンに垂直なレイを使います。
+- 前方の交点がない場合やノード変換の逆行列を求められない場合は `globalToLocal(Vec3(screenX, screenY, 0))` に戻ります。バブリング先ごとに位置を計算し、`globalPos` はスクリーン座標を保持します。
 '''
 details.ko = '''
-- 현재 창의 마우스 위치를 사용하여 `globalToLocal(Vec3(getGlobalMouseX(), getGlobalMouseY(), 0))`의 X 성분을 `float`로 반환합니다.
-- 현재 노드 변환을 사용하며 카메라 역투영은 수행하지 않습니다. 카메라를 고려한 히트 위치에는 `Node::findHitNodeFromScreen` 결과의 `localPoint`를 사용하세요. 좌표계는 `Node::localToGlobal`을 참조하세요.
+- 현재 창의 현재 마우스 위치로 구한 수신 노드 평면 위 점의 X 성분을 `float`로 반환합니다. 이전 프레임 위치에도 현재 노드 변환과 카메라 정보를 사용합니다.
+- 화면 위치를 수신 노드의 피킹 카메라로 역투영하고 레이와 자신의 로컬 z = 0 평면의 교점을 구합니다. 카메라 정보는 부모에서 상속합니다. 합성되는 LayerNode/ViewportNode 서브트리에서는 자손의 카메라 정보를 무시하고 바깥쪽 카메라를 사용합니다. 카메라 정보가 없으면 화면에 수직인 레이를 사용합니다.
+- 전방 교점이 없거나 노드 변환을 역변환할 수 없으면 `globalToLocal(Vec3(screenX, screenY, 0))`로 대체합니다. 버블링 수신 노드마다 위치를 계산하며 `globalPos`는 화면 좌표를 유지합니다.
 '''
 related = ["Node::getMouseY", "Node::getPMouseX", "Node::localToGlobal", "Node::findHitNodeFromScreen"]
 snippet = '''
@@ -23288,16 +23291,19 @@ description.en = "Returns the mouse Y coordinate in this node's local space."
 description.ja = "このノードのローカル座標系でマウスの Y 座標を返す。"
 description.ko = "이 노드의 로컬 좌표계에서 마우스 Y 좌표를 반환한다."
 details.en = '''
-- Returns the Y component of `globalToLocal(Vec3(getGlobalMouseX(), getGlobalMouseY(), 0))` as a `float`, using the current window's mouse position.
-- Uses the current node transform without camera unprojection. See `Node::getMouseX` for camera-aware hit positions and `Node::localToGlobal` for coordinate spaces.
+- Returns the Y component of the receiver-plane point as a `float`, using the current window's current mouse position. Uses the current node transform and camera snapshot, including for previous-frame positions.
+- Unproject the screen position through the receiving node's picking camera and intersect the ray with its own local z = 0 plane. Camera stamps are inherited; within a composed LayerNode/ViewportNode subtree, descendant camera stamps are ignored and the enclosing camera is used. Without a camera stamp, use the vertical screen ray.
+- If there is no forward plane intersection or the node transform cannot be inverted, fall back to `globalToLocal(Vec3(screenX, screenY, 0))`. Each bubbled receiver computes its own position; `globalPos` remains in screen coordinates.
 '''
 details.ja = '''
-- 現在のウィンドウのマウス位置を使い、`globalToLocal(Vec3(getGlobalMouseX(), getGlobalMouseY(), 0))` の Y 成分を `float` で返します。
-- 現在のノード変換を使用し、カメラによる逆投影は行いません。カメラを考慮したヒット位置については `Node::getMouseX`、座標系については `Node::localToGlobal` を参照してください。
+- 現在のウィンドウの現在のマウス位置から求めた受信ノードの平面上の点の Y 成分を `float` で返します。前フレームの位置にも現在のノード変換とカメラ情報を使います。
+- スクリーン位置を受信ノードのピッキング用カメラで逆投影し、レイと自身のローカル z = 0 平面との交点を求めます。カメラ情報は親から継承します。合成される LayerNode/ViewportNode のサブツリー内では子孫のカメラ情報を無視し、外側のカメラを使います。カメラ情報がなければスクリーンに垂直なレイを使います。
+- 前方の交点がない場合やノード変換の逆行列を求められない場合は `globalToLocal(Vec3(screenX, screenY, 0))` に戻ります。バブリング先ごとに位置を計算し、`globalPos` はスクリーン座標を保持します。
 '''
 details.ko = '''
-- 현재 창의 마우스 위치를 사용하여 `globalToLocal(Vec3(getGlobalMouseX(), getGlobalMouseY(), 0))`의 Y 성분을 `float`로 반환합니다.
-- 현재 노드 변환을 사용하며 카메라 역투영은 수행하지 않습니다. 카메라를 고려한 히트 위치는 `Node::getMouseX`를, 좌표계는 `Node::localToGlobal`을 참조하세요.
+- 현재 창의 현재 마우스 위치로 구한 수신 노드 평면 위 점의 Y 성분을 `float`로 반환합니다. 이전 프레임 위치에도 현재 노드 변환과 카메라 정보를 사용합니다.
+- 화면 위치를 수신 노드의 피킹 카메라로 역투영하고 레이와 자신의 로컬 z = 0 평면의 교점을 구합니다. 카메라 정보는 부모에서 상속합니다. 합성되는 LayerNode/ViewportNode 서브트리에서는 자손의 카메라 정보를 무시하고 바깥쪽 카메라를 사용합니다. 카메라 정보가 없으면 화면에 수직인 레이를 사용합니다.
+- 전방 교점이 없거나 노드 변환을 역변환할 수 없으면 `globalToLocal(Vec3(screenX, screenY, 0))`로 대체합니다. 버블링 수신 노드마다 위치를 계산하며 `globalPos`는 화면 좌표를 유지합니다.
 '''
 related = ["Node::getMouseX", "Node::getPMouseY", "Node::localToGlobal"]
 snippet = '''
@@ -23336,19 +23342,19 @@ description.en = "Returns the previous-frame mouse X coordinate in this node's l
 description.ja = "このノードのローカル座標系で前フレームのマウスの X 座標を返す。"
 description.ko = "이 노드의 로컬 좌표계에서 이전 프레임의 마우스 X 좌표를 반환한다."
 details.en = '''
-- Returns the X component of `globalToLocal(Vec3(getGlobalPMouseX(), getGlobalPMouseY(), 0))` as a `float`, using the current window's saved previous-frame mouse position.
-- Applies the current node transform, not the transform from the previous frame.
-- Does not unproject through a camera; see `Node::getMouseX` for camera-aware hit positions and `Node::localToGlobal` for coordinate spaces.
+- Returns the X component of the receiver-plane point as a `float`, using the current window's saved previous-frame mouse position. Uses the current node transform and camera snapshot, including for previous-frame positions.
+- Unproject the screen position through the receiving node's picking camera and intersect the ray with its own local z = 0 plane. Camera stamps are inherited; within a composed LayerNode/ViewportNode subtree, descendant camera stamps are ignored and the enclosing camera is used. Without a camera stamp, use the vertical screen ray.
+- If there is no forward plane intersection or the node transform cannot be inverted, fall back to `globalToLocal(Vec3(screenX, screenY, 0))`. Each bubbled receiver computes its own position; `globalPos` remains in screen coordinates.
 '''
 details.ja = '''
-- 現在のウィンドウに保存された前フレームのマウス位置を使い、`globalToLocal(Vec3(getGlobalPMouseX(), getGlobalPMouseY(), 0))` の X 成分を `float` で返します。
-- 前フレームの変換ではなく、現在のノード変換を適用します。
-- カメラによる逆投影は行いません。カメラを考慮したヒット位置については `Node::getMouseX`、座標系については `Node::localToGlobal` を参照してください。
+- 現在のウィンドウの保存された前フレームのマウス位置から求めた受信ノードの平面上の点の X 成分を `float` で返します。前フレームの位置にも現在のノード変換とカメラ情報を使います。
+- スクリーン位置を受信ノードのピッキング用カメラで逆投影し、レイと自身のローカル z = 0 平面との交点を求めます。カメラ情報は親から継承します。合成される LayerNode/ViewportNode のサブツリー内では子孫のカメラ情報を無視し、外側のカメラを使います。カメラ情報がなければスクリーンに垂直なレイを使います。
+- 前方の交点がない場合やノード変換の逆行列を求められない場合は `globalToLocal(Vec3(screenX, screenY, 0))` に戻ります。バブリング先ごとに位置を計算し、`globalPos` はスクリーン座標を保持します。
 '''
 details.ko = '''
-- 현재 창에 저장된 이전 프레임의 마우스 위치를 사용하여 `globalToLocal(Vec3(getGlobalPMouseX(), getGlobalPMouseY(), 0))`의 X 성분을 `float`로 반환합니다.
-- 이전 프레임의 변환이 아닌 현재 노드 변환을 적용합니다.
-- 카메라 역투영은 수행하지 않습니다. 카메라를 고려한 히트 위치는 `Node::getMouseX`를, 좌표계는 `Node::localToGlobal`을 참조하세요.
+- 현재 창의 저장된 이전 프레임의 마우스 위치로 구한 수신 노드 평면 위 점의 X 성분을 `float`로 반환합니다. 이전 프레임 위치에도 현재 노드 변환과 카메라 정보를 사용합니다.
+- 화면 위치를 수신 노드의 피킹 카메라로 역투영하고 레이와 자신의 로컬 z = 0 평면의 교점을 구합니다. 카메라 정보는 부모에서 상속합니다. 합성되는 LayerNode/ViewportNode 서브트리에서는 자손의 카메라 정보를 무시하고 바깥쪽 카메라를 사용합니다. 카메라 정보가 없으면 화면에 수직인 레이를 사용합니다.
+- 전방 교점이 없거나 노드 변환을 역변환할 수 없으면 `globalToLocal(Vec3(screenX, screenY, 0))`로 대체합니다. 버블링 수신 노드마다 위치를 계산하며 `globalPos`는 화면 좌표를 유지합니다.
 '''
 related = ["Node::getMouseX", "Node::getPMouseY", "Node::localToGlobal"]
 
@@ -23359,19 +23365,19 @@ description.en = "Returns the previous-frame mouse Y coordinate in this node's l
 description.ja = "このノードのローカル座標系で前フレームのマウスの Y 座標を返す。"
 description.ko = "이 노드의 로컬 좌표계에서 이전 프레임의 마우스 Y 좌표를 반환한다."
 details.en = '''
-- Returns the Y component of `globalToLocal(Vec3(getGlobalPMouseX(), getGlobalPMouseY(), 0))` as a `float`, using the current window's saved previous-frame mouse position.
-- Applies the current node transform, not the transform from the previous frame.
-- Does not unproject through a camera; see `Node::getMouseX` for camera-aware hit positions and `Node::localToGlobal` for coordinate spaces.
+- Returns the Y component of the receiver-plane point as a `float`, using the current window's saved previous-frame mouse position. Uses the current node transform and camera snapshot, including for previous-frame positions.
+- Unproject the screen position through the receiving node's picking camera and intersect the ray with its own local z = 0 plane. Camera stamps are inherited; within a composed LayerNode/ViewportNode subtree, descendant camera stamps are ignored and the enclosing camera is used. Without a camera stamp, use the vertical screen ray.
+- If there is no forward plane intersection or the node transform cannot be inverted, fall back to `globalToLocal(Vec3(screenX, screenY, 0))`. Each bubbled receiver computes its own position; `globalPos` remains in screen coordinates.
 '''
 details.ja = '''
-- 現在のウィンドウに保存された前フレームのマウス位置を使い、`globalToLocal(Vec3(getGlobalPMouseX(), getGlobalPMouseY(), 0))` の Y 成分を `float` で返します。
-- 前フレームの変換ではなく、現在のノード変換を適用します。
-- カメラによる逆投影は行いません。カメラを考慮したヒット位置については `Node::getMouseX`、座標系については `Node::localToGlobal` を参照してください。
+- 現在のウィンドウの保存された前フレームのマウス位置から求めた受信ノードの平面上の点の Y 成分を `float` で返します。前フレームの位置にも現在のノード変換とカメラ情報を使います。
+- スクリーン位置を受信ノードのピッキング用カメラで逆投影し、レイと自身のローカル z = 0 平面との交点を求めます。カメラ情報は親から継承します。合成される LayerNode/ViewportNode のサブツリー内では子孫のカメラ情報を無視し、外側のカメラを使います。カメラ情報がなければスクリーンに垂直なレイを使います。
+- 前方の交点がない場合やノード変換の逆行列を求められない場合は `globalToLocal(Vec3(screenX, screenY, 0))` に戻ります。バブリング先ごとに位置を計算し、`globalPos` はスクリーン座標を保持します。
 '''
 details.ko = '''
-- 현재 창에 저장된 이전 프레임의 마우스 위치를 사용하여 `globalToLocal(Vec3(getGlobalPMouseX(), getGlobalPMouseY(), 0))`의 Y 성분을 `float`로 반환합니다.
-- 이전 프레임의 변환이 아닌 현재 노드 변환을 적용합니다.
-- 카메라 역투영은 수행하지 않습니다. 카메라를 고려한 히트 위치는 `Node::getMouseX`를, 좌표계는 `Node::localToGlobal`을 참조하세요.
+- 현재 창의 저장된 이전 프레임의 마우스 위치로 구한 수신 노드 평면 위 점의 Y 성분을 `float`로 반환합니다. 이전 프레임 위치에도 현재 노드 변환과 카메라 정보를 사용합니다.
+- 화면 위치를 수신 노드의 피킹 카메라로 역투영하고 레이와 자신의 로컬 z = 0 평면의 교점을 구합니다. 카메라 정보는 부모에서 상속합니다. 합성되는 LayerNode/ViewportNode 서브트리에서는 자손의 카메라 정보를 무시하고 바깥쪽 카메라를 사용합니다. 카메라 정보가 없으면 화면에 수직인 레이를 사용합니다.
+- 전방 교점이 없거나 노드 변환을 역변환할 수 없으면 `globalToLocal(Vec3(screenX, screenY, 0))`로 대체합니다. 버블링 수신 노드마다 위치를 계산하며 `globalPos`는 화면 좌표를 유지합니다.
 '''
 related = ["Node::getMouseY", "Node::getPMouseX", "Node::localToGlobal"]
 
