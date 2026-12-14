@@ -17,7 +17,8 @@ inline void centeredText(const char* label) {
     ImGui::PopStyleColor();
 }
 inline void centeredState(const char* id) { centeredText(text(id)); }
-inline void segmented(const char* const* labels, int count, int& selected, float scale = gui2::buttonScale) {
+inline bool segmented(const char* const* labels, int count, int& selected, float scale = gui2::buttonScale) {
+    bool picked = false;
     pushMono(scale, true);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     ImGui::PushID(labels[0]);
@@ -32,7 +33,7 @@ inline void segmented(const char* const* labels, int count, int& selected, float
         ImGui::PushID(i);
         // The visible text before ### names the option for MCP widget lookups; the id stays "option".
         const std::string optionId = std::string(text(labels[i])) + "###option";
-        if (ImGui::InvisibleButton(optionId.c_str(), ImVec2(size.x + lead + pad, height))) selected = i;
+        if (ImGui::InvisibleButton(optionId.c_str(), ImVec2(size.x + lead + pad, height))) { selected = i; picked = true; }
         const bool disabled = (ImGui::GetCurrentContext()->CurrentItemFlags & ImGuiItemFlags_Disabled) != 0;
         const bool hovered = !disabled && ImGui::IsItemHovered();
         auto* draw = ImGui::GetWindowDrawList();
@@ -46,6 +47,7 @@ inline void segmented(const char* const* labels, int count, int& selected, float
     ImGui::PopID();
     ImGui::PopStyleVar();
     ImGui::PopFont();
+    return picked;
 }
 inline float segmentedWidth(const char* const* labels, int count, float scale = gui2::buttonScale) {
     pushMono(scale, true);

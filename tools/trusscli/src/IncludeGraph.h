@@ -24,6 +24,8 @@ struct IncludeGraph {
     std::vector<FileEdge> edges;
     // Per box: project-relative paths of every file it holds, headers first (empty for frameworks).
     std::vector<std::vector<std::string>> boxFiles;
+    // Thread names observed in app/framework source naming calls.
+    std::vector<std::string> appThreadNames, frameworkThreadNames;
     int unresolvedIncludes = 0;
     bool possiblyStale = false;
 };
@@ -53,9 +55,14 @@ enum LifecycleSlot : size_t { lifecycleSetup, lifecycleUpdate, lifecycleDraw, li
     lifecycleAudio, lifecycleThreads, lifecycleCount };
 using LifecycleDeclarations = std::array<std::vector<std::string>, lifecycleCount>;
 using ClassLifecycle = std::map<std::string, LifecycleDeclarations>;
+struct ClassDetails {
+    std::vector<std::string> bases, reactions;
+};
+using ClassSourceDetails = std::map<std::string, ClassDetails>;
 // Source evidence, not proof that a method is called. Keys follow classFiles' simple class names.
 std::map<std::string, std::vector<std::string>> classFiles(const std::filesystem::path& projectDir,
-    ClassLifecycle* lifecycle = nullptr);
+    ClassLifecycle* lifecycle = nullptr, ClassSourceDetails* details = nullptr);
+std::vector<std::string> sourceThreadNames(const std::filesystem::path& directory, bool application = false);
 IncludeGraph buildIncludeGraph(const std::filesystem::path& projectDir,
     const std::filesystem::path& buildDir, const std::string& appTarget);
 }
