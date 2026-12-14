@@ -20838,23 +20838,22 @@ description.ko = "로컬 좌표의 레이와 추가 포인터 히트 영역의 �
 details.en = '''
 - Override the protected virtual `bool hitTest(const Ray& localRay, float& outDistance)` for pointer picking, rather than physics collision. On a hit, write the distance along the normalized local ray to `outDistance` and return `true`; the default returns `false`.
 - The owner's ray test runs first. If it misses, Mods are tested until one returns `true`, making the owner the hit node; this adds a shape and cannot reject a hit already accepted by the owner.
-- The search does not check the owner's event-enabled flag before calling Mods, so check `getOwner()->isEventsEnabled()` if the shape should honor it. See `Node::hitTest` for shared picking rules.
+- The search calls Mods' hit tests only when the owner has enabled events. See `Node::hitTest` for shared picking rules.
 '''
 details.ja = '''
 - protected の仮想関数 `bool hitTest(const Ray& localRay, float& outDistance)` をオーバーライドして、物理衝突ではなくポインタのヒット判定を定義します。ヒット時は、正規化されたローカルのレイに沿った距離を `outDistance` に書き込み、`true` を返します。標準実装は `false` を返します。
 - 最初に所有ノード自身のレイ判定を呼びます。外れた場合は、いずれかの Mod が `true` を返すまで判定し、所有ノードをヒット対象にします。形状を追加する仕組みなので、所有ノードが受け入れたヒットを拒否することはできません。
-- 検索は Mod を呼ぶ前に所有ノードのイベントフラグを確認しません。フラグに従う場合は `getOwner()->isEventsEnabled()` を確認してください。共通のヒット判定規則は `Node::hitTest` を参照してください。
+- 検索は所有ノードのイベントが有効な場合だけ Mod のヒット判定を呼びます。共通のヒット判定規則は `Node::hitTest` を参照してください。
 '''
 details.ko = '''
 - protected 가상 함수 `bool hitTest(const Ray& localRay, float& outDistance)`를 재정의하여 물리 충돌이 아닌 포인터 히트 검사를 정의합니다. 히트하면 정규화된 로컬 레이를 따른 거리를 `outDistance`에 기록하고 `true`를 반환합니다. 기본 구현은 `false`를 반환합니다.
 - 소유 노드 자체의 레이 검사를 먼저 호출합니다. 빗나가면 Mod 중 하나가 `true`를 반환할 때까지 검사하고 소유 노드를 히트 대상으로 선택합니다. 영역을 추가하는 방식이므로 소유 노드가 이미 받아들인 히트를 거부할 수는 없습니다.
-- 검색은 Mod를 호출하기 전에 소유 노드의 이벤트 활성화 플래그를 확인하지 않습니다. 이 플래그를 따르려면 `getOwner()->isEventsEnabled()`를 확인하세요. 공통 히트 검사 규칙은 `Node::hitTest`를 참조하세요.
+- 검색은 소유 노드의 이벤트가 활성화된 경우에만 Mod의 히트 검사를 호출합니다. 공통 히트 검사 규칙은 `Node::hitTest`를 참조하세요.
 '''
 snippet = '''
 class Ball : public Mod {
 protected:
     bool hitTest(const Ray& localRay, float& outDistance) override {
-        if (!getOwner()->isEventsEnabled()) return false;
         auto h = localRay.intersectSphere(30.0f);
         if (h.hit) outDistance = h.t;
         return h.hit;
@@ -22717,15 +22716,15 @@ description.en = "Disables this node's event flag."
 description.ja = "このノードのイベントフラグを無効にする。"
 description.ko = "이 노드의 이벤트 플래그를 비활성화한다."
 details.en = '''
-- `disableEvents()` sets this node's event-enabled flag to `false`; `RectNode` then rejects direct hits, while its children are still tested.
+- `disableEvents()` sets this node's event-enabled flag to `false`; tree searches skip this node's and its Mods' hit tests, while its children are still tested.
 - This does not cancel an existing pointer grab or suppress key callbacks; see `Node::onMousePress` and `Node::hitTest` for the input rules.
 '''
 details.ja = '''
-- `disableEvents()` は、このノードのイベントフラグを `false` にします。`RectNode` 自身はヒットしなくなりますが、子のヒット判定は続きます。
+- `disableEvents()` は、このノードのイベントフラグを `false` にします。ツリーの検索は自身と付属 Mod のヒット判定を省略しますが、子のヒット判定は続きます。
 - 既存のポインタのつかみ状態やキーのコールバックは解除しません。入力の規則については `Node::onMousePress` と `Node::hitTest` を参照してください。
 '''
 details.ko = '''
-- `disableEvents()`는 이 노드의 이벤트 플래그를 `false`로 설정합니다. 이후 `RectNode` 자체는 히트하지 않지만 자식의 히트 검사는 계속합니다.
+- `disableEvents()`는 이 노드의 이벤트 플래그를 `false`로 설정합니다. 트리 검색은 이 노드와 연결된 Mod의 히트 검사를 건너뛰지만 자식의 히트 검사는 계속합니다.
 - 기존 포인터 잡기 상태를 해제하거나 키 콜백을 차단하지 않습니다. 입력 규칙은 `Node::onMousePress`와 `Node::hitTest`를 참조하세요.
 '''
 related = ["Node::enableEvents", "Node::isEventsEnabled", "Node::onMousePress", "Node::hitTest"]
@@ -22804,17 +22803,17 @@ description.ja = "このノードのイベントフラグを有効にする。"
 description.ko = "이 노드의 이벤트 플래그를 활성화한다."
 details.en = '''
 - `enableEvents()` sets this node's event-enabled flag to `true`; the flag is initially `false`.
-- `RectNode` checks this flag when testing hits; a plain `Node` also needs a hit shape as described in `Node::hitTest`.
+- Tree searches check this flag before calling any node's or its Mods' hit tests; a plain `Node` also needs a hit shape as described in `Node::hitTest`.
 - See `Node::onMousePress` for input handling; this flag does not gate key callbacks or events passed from a child to its parents.
 '''
 details.ja = '''
 - `enableEvents()` は、このノードのイベントフラグを `true` にします。初期値は `false` です。
-- `RectNode` はヒット判定時にこのフラグを確認します。通常の `Node` には、`Node::hitTest` で説明するヒット形状も必要です。
+- ツリーの検索は、すべてのノードと付属 Mod のヒット判定を呼ぶ前にこのフラグを確認します。通常の `Node` には、`Node::hitTest` で説明するヒット形状も必要です。
 - 入力処理については `Node::onMousePress` を参照してください。このフラグは、キーのコールバックや子から親へ渡されるイベントを制限しません。
 '''
 details.ko = '''
 - `enableEvents()`는 이 노드의 이벤트 플래그를 `true`로 설정합니다. 초기값은 `false`입니다.
-- `RectNode`는 히트 검사 시 이 플래그를 확인합니다. 일반 `Node`에는 `Node::hitTest`에서 설명하는 히트 영역도 필요합니다.
+- 트리 검색은 모든 노드와 연결된 Mod의 히트 검사를 호출하기 전에 이 플래그를 확인합니다. 일반 `Node`에는 `Node::hitTest`에서 설명하는 히트 영역도 필요합니다.
 - 입력 처리는 `Node::onMousePress`를 참조하세요. 이 플래그는 키 콜백이나 자식에서 부모로 전달되는 이벤트를 제한하지 않습니다.
 '''
 related = ["isOverlayHovered", "getMousePos", "Node::disableEvents", "Node::isEventsEnabled", "Node::hitTest", "Node::onMousePress"]
@@ -67014,7 +67013,7 @@ details.en = '''
 - The ray is transformed into local coordinates and its direction is normalized; `outDistance` is therefore measured along that local ray. The search computes `localPoint` as `localRay.at(outDistance)`.
 - `bool hitTest(Vec2 local)` also defaults to `false`, but the tree searches call the ray overload; overriding only the point overload does not make a node pickable.
 - Searches skip an inactive or invisible node and its entire subtree, and also skip a subtree whose local transform cannot be inverted. Children are tested in reverse draw order before their parent, and the first hit wins without comparing distances.
-- The search calls this node's ray test first, then attached Mods' ray tests until one succeeds. It does not check `isEventsEnabled()` itself; `RectNode` checks the flag in its own tests, and custom tests must check it if they should honor it.
+- The search checks `isEventsEnabled()` before calling this node's ray test or any attached Mods' ray tests. When enabled, the node's test runs first, then Mods' tests until one succeeds. Disabling a node still allows enabled children to be hit.
 - A node whose effective camera context is not pickable, such as an FBO context, does not receive its own shape tests; descendants with a different context can still be tested.
 - See `RectNode` for rectangle size and clipping, `Node::localToGlobal` for coordinate transforms, and `Node::onMousePress` for input handling.
 '''
@@ -67023,7 +67022,7 @@ details.ja = '''
 - レイはローカル座標に変換され、方向が正規化されます。そのため `outDistance` はローカルのレイに沿った距離です。検索では `localRay.at(outDistance)` を `localPoint` に設定します。
 - `bool hitTest(Vec2 local)` も初期状態では `false` を返しますが、ツリーの検索はレイ版を呼びます。点の版だけをオーバーライドしても、ノードはヒット対象になりません。
 - 検索では、非アクティブまたは非表示のノードとその子孫を除外し、ローカル変換の逆行列を求められない部分ツリーも除外します。親より先に子を描画の逆順で判定し、距離を比較せず最初のヒットを採用します。
-- まずノード自身のレイ判定を呼び、ヒットしなければ付属する Mod のレイ判定を成功するまで呼びます。検索自体は `isEventsEnabled()` を確認しません。`RectNode` は自身の判定で確認するため、独自の判定でもフラグに従う場合は確認してください。
+- 検索はノード自身と付属 Mod のレイ判定を呼ぶ前に `isEventsEnabled()` を確認します。有効な場合は自身の判定を先に呼び、ヒットしなければ Mod の判定を成功するまで呼びます。ノードを無効にしても、有効な子はヒット対象になります。
 - FBO のカメラ情報など、有効なカメラ情報がヒット対象外に設定されているノードでは、自身の形状判定を呼びません。別のカメラ情報を持つ子孫は判定できます。
 - 長方形のサイズとクリッピングについては `RectNode`、座標変換については `Node::localToGlobal`、入力処理については `Node::onMousePress` を参照してください。
 '''
@@ -67032,7 +67031,7 @@ details.ko = '''
 - 레이는 로컬 좌표로 변환되고 방향이 정규화됩니다. 따라서 `outDistance`는 로컬 레이를 따른 거리입니다. 검색은 `localRay.at(outDistance)`를 `localPoint`로 설정합니다.
 - `bool hitTest(Vec2 local)`도 기본적으로 `false`를 반환하지만 트리 검색은 레이 버전을 호출합니다. 점 버전만 재정의하면 노드는 히트 대상이 되지 않습니다.
 - 검색은 비활성 또는 비표시 노드와 모든 자손을 제외하며, 로컬 변환의 역행렬을 구할 수 없는 하위 트리도 제외합니다. 부모보다 먼저 자식을 그리기 역순으로 검사하고, 거리를 비교하지 않고 첫 히트를 선택합니다.
-- 먼저 노드 자체의 레이 검사를 호출하고, 히트하지 않으면 연결된 Mod의 레이 검사를 성공할 때까지 호출합니다. 검색 자체는 `isEventsEnabled()`를 확인하지 않습니다. `RectNode`는 자체 검사에서 확인하므로 사용자 정의 검사도 이 플래그를 따르려면 직접 확인해야 합니다.
+- 검색은 노드 자체와 연결된 Mod의 레이 검사를 호출하기 전에 `isEventsEnabled()`를 확인합니다. 활성화된 경우 노드 자체를 먼저 검사하고, 히트하지 않으면 Mod를 성공할 때까지 검사합니다. 노드를 비활성화해도 활성화된 자식은 히트 대상이 됩니다.
 - FBO 카메라 정보처럼 유효한 카메라 정보가 히트 대상으로 설정되지 않은 노드는 자체 영역 검사를 받지 않습니다. 다른 카메라 정보를 가진 자손은 계속 검사할 수 있습니다.
 - 사각형 크기와 클리핑은 `RectNode`를, 좌표 변환은 `Node::localToGlobal`을, 입력 처리는 `Node::onMousePress`를 참조하세요.
 '''
@@ -67043,7 +67042,6 @@ public:
     void setup() override { enableEvents(); }
 protected:
     bool hitTest(const Ray& localRay, float& outDistance) override {
-        if (!isEventsEnabled()) return false;
         auto h = localRay.intersectSphere(30.0f);
         if (h.hit) outDistance = h.t;
         return h.hit;
