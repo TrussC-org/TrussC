@@ -304,14 +304,14 @@ bool internal::RenderContext::drawBitmapStringBillboard(const std::string& text,
 
     const float charH = bitmapfont::CELL_H;
     const float tabW  = bitmapfont::CELL_W * 8.0f;
-    float cursorX = 0;
+    float cursorX = bitmapLineOffset(text.data(), text.data() + text.size(), h, offset.x);
     float cursorY = 0;
 
     const char* p  = text.data();
     const char* pe = p + text.size();
     while (p < pe) {
         unsigned char b0 = (unsigned char)*p;
-        if (b0 == '\n') { ++p; cursorX = 0; cursorY += style_.bitmapLineHeight; continue; }
+        if (b0 == '\n') { ++p; cursorX = bitmapLineOffset(p, pe, h, offset.x); cursorY += style_.bitmapLineHeight; continue; }
         if (b0 == '\t') { ++p; cursorX += tabW; continue; }
         if (b0 < 32)    { ++p; continue; }
         uint32_t cp = bitmapfont::utf8Decode(p, pe);
@@ -383,14 +383,14 @@ void internal::RenderContext::drawBitmapString(const std::string& text, float x,
 
         const float charH = bitmapfont::CELL_H;
         const float tabW  = bitmapfont::CELL_W * 8.0f;
-        float cursorX = 0;
+        float cursorX = bitmapLineOffset(text.data(), text.data() + text.size(), textAlignH_, offset.x);
         float cursorY = 0;
 
         const char* p  = text.data();
         const char* pe = p + text.size();
         while (p < pe) {
             unsigned char b0 = (unsigned char)*p;
-            if (b0 == '\n') { ++p; cursorX = 0; cursorY += style_.bitmapLineHeight; continue; }
+            if (b0 == '\n') { ++p; cursorX = bitmapLineOffset(p, pe, textAlignH_, offset.x); cursorY += style_.bitmapLineHeight; continue; }
             if (b0 == '\t') { ++p; cursorX += tabW; continue; }
             if (b0 < 32)    { ++p; continue; }
             uint32_t cp = bitmapfont::utf8Decode(p, pe);
@@ -430,14 +430,14 @@ void internal::RenderContext::drawBitmapString(const std::string& text, float x,
 
         const float charH = bitmapfont::CELL_H;
         const float tabW  = bitmapfont::CELL_W * 8.0f;
-        float cursorX = 0;
+        float cursorX = bitmapLineOffset(text.data(), text.data() + text.size(), textAlignH_, offset.x);
         float cursorY = 0;
 
         const char* p  = text.data();
         const char* pe = p + text.size();
         while (p < pe) {
             unsigned char b0 = (unsigned char)*p;
-            if (b0 == '\n') { ++p; cursorX = 0; cursorY += style_.bitmapLineHeight; continue; }
+            if (b0 == '\n') { ++p; cursorX = bitmapLineOffset(p, pe, textAlignH_, offset.x); cursorY += style_.bitmapLineHeight; continue; }
             if (b0 == '\t') { ++p; cursorX += tabW; continue; }
             if (b0 < 32)    { ++p; continue; }
             uint32_t cp = bitmapfont::utf8Decode(p, pe);
@@ -488,14 +488,14 @@ void internal::RenderContext::drawBitmapString(const std::string& text, float x,
 
     const float charH = bitmapfont::CELL_H;
     const float tabW  = bitmapfont::CELL_W * 8.0f;
-    float cursorX = 0;
+    float cursorX = bitmapLineOffset(text.data(), text.data() + text.size(), textAlignH_, offset.x);
     float cursorY = 0;  // Top-aligned
 
     const char* p  = text.data();
     const char* pe = p + text.size();
     while (p < pe) {
         unsigned char b0 = (unsigned char)*p;
-        if (b0 == '\n') { ++p; cursorX = 0; cursorY += style_.bitmapLineHeight; continue; }
+        if (b0 == '\n') { ++p; cursorX = bitmapLineOffset(p, pe, textAlignH_, offset.x); cursorY += style_.bitmapLineHeight; continue; }
         if (b0 == '\t') { ++p; cursorX += tabW; continue; }
         if (b0 < 32)    { ++p; continue; }
         uint32_t cp = bitmapfont::utf8Decode(p, pe);
@@ -558,14 +558,14 @@ void internal::RenderContext::drawBitmapString(const std::string& text, float x,
 
         const float charH = bitmapfont::CELL_H;
         const float tabW  = bitmapfont::CELL_W * 8.0f;
-        float cursorX = 0;
+        float cursorX = bitmapLineOffset(text.data(), text.data() + text.size(), h, offset.x);
         float cursorY = 0;
 
         const char* p  = text.data();
         const char* pe = p + text.size();
         while (p < pe) {
             unsigned char b0 = (unsigned char)*p;
-            if (b0 == '\n') { ++p; cursorX = 0; cursorY += style_.bitmapLineHeight; continue; }
+            if (b0 == '\n') { ++p; cursorX = bitmapLineOffset(p, pe, h, offset.x); cursorY += style_.bitmapLineHeight; continue; }
             if (b0 == '\t') { ++p; cursorX += tabW; continue; }
             if (b0 < 32)    { ++p; continue; }
             uint32_t cp = bitmapfont::utf8Decode(p, pe);
@@ -604,14 +604,14 @@ void internal::RenderContext::drawBitmapString(const std::string& text, float x,
 
         const float charH = bitmapfont::CELL_H;
         const float tabW  = bitmapfont::CELL_W * 8.0f;
-        float cursorX = 0;
+        float cursorX = bitmapLineOffset(text.data(), text.data() + text.size(), h, offset.x);
         float cursorY = 0;
 
         const char* p  = text.data();
         const char* pe = p + text.size();
         while (p < pe) {
             unsigned char b0 = (unsigned char)*p;
-            if (b0 == '\n') { ++p; cursorX = 0; cursorY += style_.bitmapLineHeight; continue; }
+            if (b0 == '\n') { ++p; cursorX = bitmapLineOffset(p, pe, h, offset.x); cursorY += style_.bitmapLineHeight; continue; }
             if (b0 == '\t') { ++p; cursorX += tabW; continue; }
             if (b0 < 32)    { ++p; continue; }
             uint32_t cp = bitmapfont::utf8Decode(p, pe);

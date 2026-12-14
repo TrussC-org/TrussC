@@ -3540,6 +3540,32 @@ Ray CameraContext::screenPointToRay(float screenX, float screenY) const  // Conv
 Vec3 CameraContext::worldToScreen(const Vec3 & worldPos) const  // Projects a world position into screen coordinates.
 ```
 
+### CameraNode — A camera node. Local -Z is forward and +Y is up. The default lens is perspective with fov TAU / 8, clips 0.1 and 10000. scopedView() explicitly activates drawing; ordinary tree drawing does not activate a camera.
+
+```cpp
+void CameraNode::disableClear()  // Preserves both color and depth at scope entry.
+void CameraNode::enableClear()  // Enables color and depth clearing inside this viewport only, at scope entry. Enabled by default.
+void CameraNode::resetFbo()  // Selects the destination active at scope entry.
+CameraViewScope CameraNode::scopedView() const  // Starts an explicit noncopyable camera pass, enables depth and sets the lighting eye. Restores parent camera, viewport, scissor, depth, model and style on scope exit. Check active() before drawing. There is no automatic scene traversal or Fbo compositing.
+void CameraNode::setClearColor(const Color & color)  // Sets the viewport clear color. Transparent by default. Color is premultiplied when written to the destination.
+void CameraNode::setFarClip(float farClip)  // Updates the stored far clip. Requires a finite value greater than the stored near clip.
+void CameraNode::setFbo(Fbo & fbo)  // Borrows an Fbo with its lifetime token. An expired borrow warns once and skips the pass. Rebind with setFbo() or select the current destination with resetFbo(). Display the Fbo explicitly after the scope.
+void CameraNode::setFov(float fovRadians)  // Updates the stored perspective fov in radians without changing projection mode. Accepts finite values in (0, TAU / 2).
+void CameraNode::setFovDeg(float fovDegrees)  // Updates the stored perspective fov in degrees without changing projection mode. Accepts finite values in (0, 180).
+void CameraNode::setMatrices(const Mat4 & view, const Mat4 & projection)  // Selects direct world-view and GL clip-Z [-1, 1] projection matrices. The projection is converted once to the backend convention per scope. The lighting eye comes from inverse(view). Singular or non-finite input retains the previous settings. Direct matrices override node and parent pose.
+void CameraNode::setNearClip(float nearClip)  // Updates the stored near clip. Requires a finite positive value less than the stored far clip.
+void CameraNode::setOrtho(float viewHeight, float nearClip, float farClip)  // Stores an orthographic lens with a positive finite world-space view height. Width follows the viewport aspect, independent of camera distance. Clips follow setPerspective(). Direct matrix mode remains active until useNodePose().
+void CameraNode::setPerspective(float fovRadians, float nearClip, float farClip)  // Stores the perspective lens. Fov is in radians, greater than zero and less than TAU / 2. Clips must be finite with 0 < nearClip < farClip. Invalid input retains the previous settings. In direct matrix mode, call useNodePose() to use the stored lens.
+void CameraNode::setViewport(const Normalized & viewport)  // Sets a normalized rectangle within the full destination, independent of the inherited viewport. The default is (0, 0, 1, 1). Finite coordinates within [0, 1] and positive extents are required; invalid input retains the previous rectangle.
+void CameraNode::useNodePose()  // Returns to the stored lens and inherited node pose. Parent scale transforms the eye but does not zoom the lens; forward and up are orthonormalized. A degenerate pose skips the pass; check active() before drawing.
+```
+
+### CameraViewScope — A camera pass guard. Check active() before drawing.
+
+```cpp
+bool CameraViewScope::active() const  // Returns whether this camera pass is active. Draw only when true.
+```
+
 ### CharEventArgs — One typed Unicode scalar, with repeat, modifier, and injection information.
 
 ```cpp
@@ -4609,6 +4635,11 @@ void Node::update()  // Called on every update step while the node is active, be
 bool Node::HitResult::hit() const  // Returns whether the result contains a hit node.
 ```
 
+### Normalized — A rectangle in normalized destination coordinates, with a top-left origin.
+
+```cpp
+```
+
 ### ObservedClass — An owned observed class row; see getObservedClasses for scope and thread rules.
 
 ```cpp
@@ -5092,7 +5123,7 @@ void Sound::loadFromBuffer(const SoundBuffer & buf) [+1]  // Assign a prepared P
 LoadResult Sound::loadStream(const fs::path & path, int maxPolyphony = 1) [macos,windows,linux,android,ios]  // Prepare an audio file for streaming playback.
 void Sound::loadTestTone(float frequency = 440.0, float duration = 1.0)  // Generate a sine-wave test tone as the sound source.
 void Sound::pause()  // Pause the current voice.
-bool Sound::play()  // Start playback from the beginning.
+bool Sound::play()  // Start playback.
 void Sound::resume()  // Resume the paused voice.
 void Sound::setChannelGains(const std::vector<float> & gains)  // Set a gain multiplier for each output channel.
 void Sound::setChannelMap(const std::vector<int> & map) [+1]  // Set explicit routing from source channels to output channels.

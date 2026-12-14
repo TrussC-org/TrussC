@@ -1665,7 +1665,7 @@ inline void drawBitmapStringHighlight(const std::string& text, float x, float y,
     sgl_c4f(foreground.r, foreground.g, foreground.b, foreground.a);
     const float charH = bitmapfont::CELL_H;
     const float tabW  = bitmapfont::CELL_W * 8.0f;
-    float cursorX = worldX;
+    float cursorX = worldX + internal::bitmapLineOffset(text.data(), text.data() + text.size(), getTextAlignH(), offsetX);
     float cursorY = worldY;
 
     {
@@ -1673,7 +1673,7 @@ inline void drawBitmapStringHighlight(const std::string& text, float x, float y,
         const char* pe = p + text.size();
         while (p < pe) {
             unsigned char b0 = (unsigned char)*p;
-            if (b0 == '\n') { ++p; cursorX = worldX; cursorY += lineHeight; continue; }
+            if (b0 == '\n') { ++p; cursorX = worldX + internal::bitmapLineOffset(p, pe, getTextAlignH(), offsetX); cursorY += lineHeight; continue; }
             if (b0 == '\t') { ++p; cursorX += tabW; continue; }
             if (b0 < 32)    { ++p; continue; }
             uint32_t cp = bitmapfont::utf8Decode(p, pe);
@@ -3241,6 +3241,7 @@ inline void drawCone(float x, float y, float z, float radius, float height, int 
 
 #include "tc/types/tcLayerNode.h"
 #include "tc/types/tcViewportNode.h"
+#include "tc/types/tcCameraNode.h"
 
 // TrussC headless mode (no window)
 #include "tc/app/tcHeadlessApp.h"

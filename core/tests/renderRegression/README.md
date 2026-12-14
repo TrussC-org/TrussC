@@ -106,3 +106,13 @@ The `shaderAlpha` test repeats the Fbo/Image checks using surfaceless EGL on
 Linux. Set `TC_FBO_ALPHA_OUTPUT` to an output directory to save the seven
 original headless PNG captures plus a straight-source capture for a same-machine
 base/head pixel comparison.
+
+CameraNode scenes (#1881) cover a pass on the current destination with an
+inherited viewport, one borrowed-Fbo camera, two cameras sharing one Fbo, a
+moving/scaled parent, expired-Fbo skip/warning, direct GL matrices, and viewport
+color/depth clearing. The depth scene preserves earlier near geometry when
+clearing is disabled and admits farther geometry after a region clear. Existing
+EasyCam scenes remain in the baseline comparison. All CameraNode probes have
+zero channel tolerance. The tiles scene checks every pixel of a 127×65 4x MSAA
+Fbo partitioned into thirds horizontally and halves vertically, including shared
+boundaries and the right/bottom edges.

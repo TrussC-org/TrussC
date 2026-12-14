@@ -382,23 +382,7 @@ public:
 
     // === Data update (except Immutable and Storage) ===
 
-    void loadData(const Pixels& pixels) {
-        if (!sg_isvalid()) return;
-        if (mipmapped_ && allocated_ && usage_ != TextureUsage::Immutable) {
-            if (pixels.getWidth() != width_ || pixels.getHeight() != height_ || pixels.getChannels() != channels_) return;
-            // Suspend once for the chain, including a lazy CPU recording.
-            const bool resume = internal::suspendForImageUpload();
-            Pixels current = pixels.clone();
-            for (int level = 0; level < numMipLevels_; ++level) {
-                if (level) current.halve();
-                const sg_range mip = {current.getDataVoid(), current.getTotalBytes()};
-                internal::uploadImageData(image_, mip, level, &uploadState_);
-            }
-            if (resume) internal::ensureCurrentPass();
-            return;
-        }
-        loadData(pixels.getDataVoid(), pixels.getWidth(), pixels.getHeight(), pixels.getChannels());
-    }
+    void loadData(const Pixels& pixels);
 
     // Upload pixel data to texture
     void loadData(const void* data, int width, int height, int channels) {

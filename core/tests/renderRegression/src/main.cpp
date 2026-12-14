@@ -31,6 +31,8 @@ struct Scene { const char* name; int tolerance; };
 // Baseline comparison tolerances (maximum difference in any RGBA8 channel).
 // Only rasterized 3D/MSAA scenes have a nonzero allowance; never auto-adjust.
 constexpr Scene scenes[] = {
+    {"cameraNodeCurrent", 0}, {"cameraNodeSingle", 0}, {"cameraNodeSplit", 0}, {"cameraNodeParent", 0},
+    {"cameraNodeExpired", 0}, {"cameraNodeDirect", 0}, {"cameraNodeDepth", 0}, {"cameraNodeTiles", 0},
     {"strokeRoundStartSquareEnd", 0}, {"strokeAlternatingMiterRoundBevel", 0},
     {"strokeClosedMixedJoins", 0}, {"strokeMidCapChangeEndOnly", 0},
     {"strokeConstantStyles", 0},
@@ -195,6 +197,7 @@ class RegressionApp : public App {
     #include "followupScenes.h"
     #include "normalScenes.h"
     #include "strokeScenes.h"
+    #include "cameraNodeScenes.h"
     void prepare() {
         if (is("imguiWindowFbo")) {
             screenUi_.setup(); fboUi_.setupOffscreen();
@@ -259,6 +262,7 @@ class RegressionApp : public App {
             // emitted by the later onRender listener installed in setup().
             return;
         }
+        if (drawCameraNodeScene()) return;
         if (drawStrokeScene()) return;
         if (drawNormalScene(w, h)) return;
         if (drawFollowupScene(w, h)) return;
@@ -405,6 +409,7 @@ class RegressionApp : public App {
         const float s = probeScale(offscreen);
         const float w = px.getWidth()/s, h = px.getHeight()/s;
         assertFollowupScene(px, offscreen, label, s);
+        assertCameraNodeScene(px, offscreen, label, s);
         if (is("imguiWindowFbo")) {
             expect(px,offscreen,label+" before UI retained",24,24,{0,0,255,255},s,0);
             expect(px,offscreen,label+" independent context",48,48,
@@ -612,6 +617,7 @@ class RegressionApp : public App {
             return; // Render the settled size before capturing it.
         }
         if (++phase_ != 3) return;
+        assertCameraNodeAlpha();
         Pixels screen;
         if (grabScreen(screen) && screen.isAllocated()) capture(screen, "screen", false);
         else check(name()+" grabScreen", false);

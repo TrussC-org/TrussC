@@ -132,7 +132,7 @@ public:
 
     // Draw a single Mesh with the current PBR state.
     // Assumes mesh has uploaded GPU buffers and currentMaterial is set.
-    void drawMesh(const Mesh& mesh) {
+    void drawMesh(const Mesh& mesh, const Texture* baseColorTextureOverride = nullptr) {
         ensureInit();
         if (!shaderReady_) return;   // warned once in ensureInit()
 
@@ -235,7 +235,16 @@ public:
                 bind.samplers[smpSlot]  = fallbackSampler_;
             }
         };
-        bindMatTex(VIEW_tc_pbr_baseColorTex,          SMP_tc_pbr_baseColorTexSmp,          pbrMat.getBaseColorTexture());
+        const Texture* baseColorTexture = baseColorTextureOverride
+            ? baseColorTextureOverride : pbrMat.getBaseColorTexture();
+        // A missing/pending explicit image overrides the material map with
+        // identity, just as an unbound texture does. Never capture zero handles.
+        if (baseColorTexture && (!baseColorTexture->isAllocated() ||
+            sg_query_view_state(baseColorTexture->getView()) != SG_RESOURCESTATE_VALID ||
+            sg_query_sampler_state(baseColorTexture->getSampler()) != SG_RESOURCESTATE_VALID)) {
+            baseColorTexture = nullptr;
+        }
+        bindMatTex(VIEW_tc_pbr_baseColorTex,          SMP_tc_pbr_baseColorTexSmp,          baseColorTexture);
         bindMatTex(VIEW_tc_pbr_metallicRoughnessTex,  SMP_tc_pbr_metallicRoughnessTexSmp,  pbrMat.getMetallicRoughnessTexture());
         bindMatTex(VIEW_tc_pbr_emissiveTex,           SMP_tc_pbr_emissiveTexSmp,           pbrMat.getEmissiveTexture());
         bindMatTex(VIEW_tc_pbr_occlusionTex,          SMP_tc_pbr_occlusionTexSmp,          pbrMat.getOcclusionTexture());
@@ -363,7 +372,7 @@ public:
         }
 
         // PBR texture map flags
-        fsp.texFlags[0] = pbrMat.hasBaseColorTexture()          ? 1.0f : 0.0f;
+        fsp.texFlags[0] = (baseColorTexture != nullptr)          ? 1.0f : 0.0f;
         fsp.texFlags[1] = pbrMat.hasMetallicRoughnessTexture()  ? 1.0f : 0.0f;
         fsp.texFlags[2] = pbrMat.hasEmissiveTexture()           ? 1.0f : 0.0f;
         fsp.texFlags[3] = pbrMat.hasOcclusionTexture()          ? 1.0f : 0.0f;
@@ -858,12 +867,37 @@ PbrPipeline& getPbrPipeline();
 // PbrPipeline is complete) rather than in tcMesh.h which sees only the
 // forward declaration.
 inline void Mesh::drawGpuPbr() const {
-    uploadToGpu();
-    if (vbuf_.id == 0) {
-        if (!vertices_.empty()) drawWithLighting();
+    drawGpuPbrWithBaseColorTexture(nullptr);
+}
+
+inline void Mesh::drawGpuPbrWithBaseColorTexture(const Texture* texture) const {
+    if (texture && std::any_of(indices_.begin(), indices_.end(),
+                              [&](unsigned int i) { return i >= vertices_.size(); })) {
+        // Normalize first, then reject whole primitives. Retain the same PBR
+        // shading for surviving geometry without changing the source mesh.
+        Mesh valid(*this);
+        valid.mode_ = internal::isLineMesh(mode_) ? PrimitiveMode::Lines : PrimitiveMode::Triangles;
+        valid.indices_.clear();
+        const auto list = internal::meshListIndices(mode_, vertices_.size(), indices_);
+        const size_t stride = internal::isLineMesh(mode_) ? 2 : 3;
+        for (size_t i = 0; i + stride <= list.size(); i += stride) {
+            bool ok = true;
+            for (size_t j = 0; j < stride; ++j) ok &= list[i+j] < vertices_.size();
+            if (ok) valid.indices_.insert(valid.indices_.end(), list.begin()+i, list.begin()+i+stride);
+        }
+        if (!valid.indices_.empty()) valid.drawGpuPbrWithBaseColorTexture(texture);
         return;
     }
-    internal::getPbrPipeline().drawMesh(*this);
+    uploadToGpu();
+    if (sg_query_buffer_state(vbuf_) != SG_RESOURCESTATE_VALID ||
+        sg_query_buffer_state(ibuf_) != SG_RESOURCESTATE_VALID) {
+        if (!vertices_.empty()) {
+            if (texture) drawWithLightingTexture(texture);
+            else drawWithLighting();
+        }
+        return;
+    }
+    internal::getPbrPipeline().drawMesh(*this, texture);
 }
 
 } // namespace trussc

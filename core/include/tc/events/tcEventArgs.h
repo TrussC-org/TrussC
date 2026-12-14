@@ -84,7 +84,8 @@ struct KeyEventArgs {
 // (a move carries no button, a press carries no delta, etc.).
 //
 // Coordinate convention (the rich Vec2 fields):
-//   - `pos`       : position in the receiving node's LOCAL space.
+//   - `pos`       : pick ray intersection with the receiving node's local z=0 plane.
+//                   At app level this is the screen position.
 //   - `globalPos` : position in SCREEN space.
 //   When handled at app level (events().mouseXxx or App::mouseXxx) there is no
 //   node transform, so `pos == globalPos`. Inside a Node's onMouseXxx the two
