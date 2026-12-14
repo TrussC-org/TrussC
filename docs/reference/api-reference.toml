@@ -13879,7 +13879,23 @@ description.ja = "ピクセル更新用の画像を確保します。"
 description.ko = "픽셀 갱신용 이미지를 할당합니다."
 details.en = '''
 - `allocate(width, height, channels = 4, mipmaps = false)` replaces the image with a zero-filled U8 pixel buffer and a texture using the selected usage (Dynamic by default). Width and height are in pixels.
-- CPU channel counts from 1 to 4 are accepted. The current GPU allocation selects RGBA8 for four channels and R8 otherwise; see `TextureFormat` for format details.
+- CPU channel counts from 1 to 4 are accepted. GPU storage uses R8 for one channel, RG8 for two, and RGBA8 for three or four; RGB uploads add alpha 255. See `TextureFormat` for format details.
+- R8 / R32F textures draw red with the normal texture shader. To draw one-channel data as gray, expand to four channels before upload; `Pixels::getColor()` already returns gray for one-channel data. For data textures kept as R, a custom shader can read `.r` and use `vec4(vec3(value), 1.0)`.
+
+```cpp
+Pixels gray;
+gray.allocate(heights.getWidth(), heights.getHeight(), 4);
+for (int y = 0; y < heights.getHeight(); y++) {
+    for (int x = 0; x < heights.getWidth(); x++) {
+        gray.setColor(x, y, heights.getColor(x, y));
+    }
+}
+image.allocate(gray.getWidth(), gray.getHeight(), 4);
+image.getPixels() = std::move(gray);
+image.setDirty();
+image.update();
+```
+
 - For Dynamic usage, edit the pixels and call `update()` to upload them; allocation alone does not upload the CPU buffer or mark it as dirty. See `Image` for CPU and GPU synchronization.
 - With `mipmaps = true`, each upload rebuilds and uploads the mip chain using CPU 2×2 averaging.
 - Negative dimensions, invalid channel counts and byte-count overflow log an error and leave the CPU buffer empty. Zero dimensions are accepted by the CPU allocator; GPU allocation is separate. `isAllocated()` reports CPU allocation even if GPU allocation fails.
@@ -13887,7 +13903,23 @@ details.en = '''
 '''
 details.ja = '''
 - `allocate(width, height, channels = 4, mipmaps = false)` は、画像をゼロで初期化した U8 ピクセルバッファと選択済みの使用方法（既定は Dynamic）のテクスチャに置き換えます。幅と高さの単位はピクセルです。
-- CPU のチャンネル数には 1～4 を指定できます。現在の GPU 確保では、4 チャンネルの場合は RGBA8、それ以外は R8 を選びます。形式の詳細は `TextureFormat` を参照してください。
+- CPU のチャンネル数には 1～4 を指定できます。GPU 形式は 1 チャンネルが R8、2 チャンネルが RG8、3・4 チャンネルが RGBA8 で、RGB の転送時にはアルファ 255 を追加します。形式の詳細は `TextureFormat` を参照してください。
+- R8 / R32F テクスチャは通常のテクスチャシェーダーでは赤く描画されます。1 チャンネルのデータをグレーで描画するには、転送前に 4 チャンネルへ展開してください。`Pixels::getColor()` は 1 チャンネルのデータをグレーとして返します。データ用テクスチャを R のまま保持する場合は、カスタムシェーダーで `.r` を読み、`vec4(vec3(value), 1.0)` として使えます。
+
+```cpp
+Pixels gray;
+gray.allocate(heights.getWidth(), heights.getHeight(), 4);
+for (int y = 0; y < heights.getHeight(); y++) {
+    for (int x = 0; x < heights.getWidth(); x++) {
+        gray.setColor(x, y, heights.getColor(x, y));
+    }
+}
+image.allocate(gray.getWidth(), gray.getHeight(), 4);
+image.getPixels() = std::move(gray);
+image.setDirty();
+image.update();
+```
+
 - Dynamic の場合はピクセルを編集し、`update()` で転送してください。確保だけでは CPU バッファを転送せず、更新が必要な状態にもなりません。CPU と GPU の同期は `Image` を参照してください。
 - `mipmaps = true` の場合、転送ごとに CPU の 2×2 平均処理でミップマップ連鎖を作り直し、転送します。
 - 負の寸法、不正なチャンネル数、バイト数のオーバーフローではエラーを記録し、CPU バッファを空にします。CPU の確保処理は寸法 0 を受け付けますが、GPU の確保は別です。GPU の確保に失敗しても、`isAllocated()` は CPU の確保状態を返します。
@@ -13895,7 +13927,23 @@ details.ja = '''
 '''
 details.ko = '''
 - `allocate(width, height, channels = 4, mipmaps = false)`는 이미지를 0으로 초기화한 U8 픽셀 버퍼와 선택한 사용 방식(기본값 Dynamic)의 텍스처로 대체합니다. 너비와 높이의 단위는 픽셀입니다.
-- CPU 채널 수는 1부터 4까지 지정할 수 있습니다. 현재 GPU 할당은 4채널이면 RGBA8, 그 외에는 R8을 선택합니다. 형식의 자세한 내용은 `TextureFormat`을 참조합니다.
+- CPU 채널 수는 1부터 4까지 지정할 수 있습니다. GPU 형식은 1채널 R8, 2채널 RG8, 3·4채널 RGBA8이며 RGB 업로드에는 알파 255를 추가합니다. 형식의 자세한 내용은 `TextureFormat`을 참조합니다.
+- R8 / R32F 텍스처는 일반 텍스처 셰이더에서 빨갛게 그려집니다. 1채널 데이터를 회색으로 그리려면 업로드 전에 4채널로 확장하세요. `Pixels::getColor()`는 1채널 데이터를 회색으로 반환합니다. 데이터 텍스처를 R로 유지하려면 커스텀 셰이더에서 `.r`을 읽고 `vec4(vec3(value), 1.0)`으로 사용할 수 있습니다.
+
+```cpp
+Pixels gray;
+gray.allocate(heights.getWidth(), heights.getHeight(), 4);
+for (int y = 0; y < heights.getHeight(); y++) {
+    for (int x = 0; x < heights.getWidth(); x++) {
+        gray.setColor(x, y, heights.getColor(x, y));
+    }
+}
+image.allocate(gray.getWidth(), gray.getHeight(), 4);
+image.getPixels() = std::move(gray);
+image.setDirty();
+image.update();
+```
+
 - Dynamic에서는 픽셀을 편집하고 `update()`를 호출하여 업로드합니다. 할당만으로는 CPU 버퍼를 업로드하거나 갱신이 필요한 상태로 표시하지 않습니다. CPU와 GPU의 동기화는 `Image`를 참조합니다.
 - `mipmaps = true`이면 업로드할 때마다 CPU의 2×2 평균 처리로 밉맵 체인을 다시 생성하고 업로드합니다.
 - 음수 크기, 잘못된 채널 수, 바이트 수 오버플로는 오류를 기록하고 CPU 버퍼를 비웁니다. CPU 할당은 크기 0을 허용하지만 GPU 할당은 별개입니다. GPU 할당에 실패해도 `isAllocated()`는 CPU 할당 상태를 반환합니다.
@@ -35831,8 +35879,21 @@ details.en = '''
 - The `TextureFormat` overload selects the GPU format explicitly; the channel-count overload selects RGBA8 only for four channels and R8 for every other channel count, without converting the supplied data.
 - Usage defaults to `TextureUsage::Immutable`; `allocate(pixels)` uploads its initial data, and later `loadData` calls cannot update it. The dimension-based overloads provide no initial data, so their default Immutable usage fails sokol validation.
 - Choose `TextureUsage::Dynamic` for periodic uploads or `TextureUsage::Stream` for uploads every frame; both initially allocate empty storage, including when passed `Pixels`, so call `loadData` afterward. `TextureUsage::RenderTarget` creates attachment storage for off-screen rendering; see `Fbo::begin`.
-- Floating-point `Pixels` select RGBA32F; other `Pixels` use the channel-count format selection. See `TextureFormat` for format and channel definitions.
-- For `Pixels`, `mipmaps` defaults to `false`; Immutable generates the mip chain during allocation only for four-channel pixels, Dynamic regenerates it through `loadData(pixels)`, and Stream and RenderTarget ignore this option. Generated mip counts are limited to the GPU descriptor capacity.
+- `Pixels` select R8 / RG8 / RGBA8 for U8 and R32F / RG32F / RGBA32F for F32 (one / two / four GPU channels). Three-channel RGB is expanded to RGBA with alpha 255 / 1.0; the source stays unchanged. R / RG components retain their values. `getChannels()` reports the GPU channel count.
+- R8 / R32F textures draw red with the normal texture shader. To draw one-channel data as gray, expand to four channels before upload; `Pixels::getColor()` already returns gray for one-channel data. For data textures kept as R, a custom shader can read `.r` and use `vec4(vec3(value), 1.0)`.
+
+```cpp
+Pixels gray;
+gray.allocate(heights.getWidth(), heights.getHeight(), 4);
+for (int y = 0; y < heights.getHeight(); y++) {
+    for (int x = 0; x < heights.getWidth(); x++) {
+        gray.setColor(x, y, heights.getColor(x, y));
+    }
+}
+texture.allocate(gray);
+```
+
+- For `Pixels`, `mipmaps` defaults to `false`; Immutable generates the mip chain during allocation for four GPU channels (including expanded RGB), Dynamic regenerates it through `loadData(pixels)`, and Stream and RenderTarget ignore this option. Generated mip counts are limited to the GPU descriptor capacity.
 - Dimension-based overloads default `sampleCount` to 1; for RenderTarget usage, values above 1 currently fail validation. Use `Fbo::allocate` for multisampling. The format overload also accepts `mipLevels`, defaults it to 1, clamps values below 1 to 1, and allocates the requested chain for RenderTarget usage; it does not generate mip contents.
 - Returns no value; check `isAllocated` for success. Missing graphics initialization leaves it false; exceeding the device size limit or a recoverable GPU image creation failure logs an error and leaves it false. Validation errors terminate the process by default in validation-enabled builds. Requested dimensions and channel count remain stored.
 - Filter, wrap, and premultiplied-alpha settings survive reallocation; see `Texture` for GPU resource rules.
@@ -35843,8 +35904,21 @@ details.ja = '''
 - `TextureFormat` を指定する版では GPU 形式を明示的に選べます。チャンネル数を指定する版は 4 チャンネルだけを RGBA8、それ以外を R8 とし、渡されたデータの変換は行いません。
 - 用途の既定値は `TextureUsage::Immutable` です。`allocate(pixels)` は初期データを転送し、その後の `loadData` では更新できません。幅と高さを指定する版は初期データを渡さないため、既定の Immutable では sokol の検証に失敗します。
 - 定期的に転送する場合は `TextureUsage::Dynamic`、毎フレーム転送する場合は `TextureUsage::Stream` を指定してください。どちらも `Pixels` を渡した場合を含めて空の領域を確保するため、その後に `loadData` が必要です。`TextureUsage::RenderTarget` は画面外描画用のアタッチメント領域を作成します。`Fbo::begin` を参照してください。
-- 浮動小数点の `Pixels` は RGBA32F を選び、それ以外の `Pixels` はチャンネル数による形式選択を使用します。形式とチャンネルの定義は `TextureFormat` を参照してください。
-- `Pixels` 版の `mipmaps` の既定値は `false` です。Immutable は 4 チャンネルの場合だけ確保時にミップチェーンを生成し、Dynamic は `loadData(pixels)` で再生成します。Stream と RenderTarget はこの指定を無視します。生成するミップ数は GPU 記述子の上限に制限されます。
+- `Pixels` は U8 で R8 / RG8 / RGBA8、F32 で R32F / RG32F / RGBA32F（GPU の 1 / 2 / 4 チャンネル）を選びます。3 チャンネルの RGB はアルファ 255 / 1.0 を追加して RGBA に変換し、元のデータは変更しません。R / RG の成分値は保持されます。`getChannels()` は GPU のチャンネル数を返します。
+- R8 / R32F テクスチャは通常のテクスチャシェーダーでは赤く描画されます。1 チャンネルのデータをグレーで描画するには、転送前に 4 チャンネルへ展開してください。`Pixels::getColor()` は 1 チャンネルのデータをグレーとして返します。データ用テクスチャを R のまま保持する場合は、カスタムシェーダーで `.r` を読み、`vec4(vec3(value), 1.0)` として使えます。
+
+```cpp
+Pixels gray;
+gray.allocate(heights.getWidth(), heights.getHeight(), 4);
+for (int y = 0; y < heights.getHeight(); y++) {
+    for (int x = 0; x < heights.getWidth(); x++) {
+        gray.setColor(x, y, heights.getColor(x, y));
+    }
+}
+texture.allocate(gray);
+```
+
+- `Pixels` 版の `mipmaps` の既定値は `false` です。Immutable は GPU が 4 チャンネルの場合（RGB 変換後を含む）に確保時にミップチェーンを生成し、Dynamic は `loadData(pixels)` で再生成します。Stream と RenderTarget はこの指定を無視します。生成するミップ数は GPU 記述子の上限に制限されます。
 - 幅と高さを指定する版の `sampleCount` の既定値は 1 です。現在、RenderTarget で 1 を超える値を指定すると検証に失敗します。マルチサンプリングには `Fbo::allocate` を使用してください。形式を指定する版では `mipLevels` も指定でき、既定値は 1、1 未満は 1 になります。RenderTarget では指定したミップチェーンの領域を確保しますが、その内容は生成しません。
 - 戻り値はありません。成功は `isAllocated` で確認してください。グラフィックスが未初期化の場合は false のままです。デバイスのサイズ上限を超えた場合や、復帰可能な GPU 画像の作成失敗ではエラーを記録し、false のままになります。検証が有効なビルドでは、既定で検証エラーによりプロセスが終了します。指定した幅、高さ、チャンネル数は保持されます。
 - フィルタ、ラップ、アルファ乗算済みの設定は再確保後も保持されます。GPU リソースの扱いは `Texture` を参照してください。
@@ -35855,8 +35929,21 @@ details.ko = '''
 - `TextureFormat` 오버로드는 GPU 형식을 명시적으로 선택합니다. 채널 수 오버로드는 4채널일 때만 RGBA8을 선택하고 나머지는 R8을 선택하며, 전달된 데이터를 변환하지 않습니다.
 - 용도의 기본값은 `TextureUsage::Immutable`입니다. `allocate(pixels)`는 초기 데이터를 업로드하며 이후 `loadData`로 갱신할 수 없습니다. 크기를 받는 오버로드는 초기 데이터를 제공하지 않으므로 기본 Immutable 용도로 호출하면 sokol 검증에 실패합니다.
 - 주기적으로 업로드할 때는 `TextureUsage::Dynamic`, 매 프레임 업로드할 때는 `TextureUsage::Stream`을 선택합니다. 두 용도 모두 `Pixels`를 전달해도 빈 저장 공간을 할당하므로 이후 `loadData`를 호출해야 합니다. `TextureUsage::RenderTarget`은 화면 밖 렌더링용 부착 저장 공간을 생성합니다. `Fbo::begin`을 참조하세요.
-- 부동소수점 `Pixels`는 RGBA32F를 선택하며, 나머지 `Pixels`는 채널 수에 따른 형식 선택을 사용합니다. 형식과 채널 정의는 `TextureFormat`을 참조하세요.
-- `Pixels` 오버로드의 `mipmaps` 기본값은 `false`입니다. Immutable은 4채널일 때만 할당 시 밉 체인을 생성하고 Dynamic은 `loadData(pixels)`로 다시 생성합니다. Stream과 RenderTarget은 이 옵션을 무시합니다. 생성되는 밉 수는 GPU 기술자의 용량으로 제한됩니다.
+- `Pixels`는 U8에서 R8 / RG8 / RGBA8, F32에서 R32F / RG32F / RGBA32F(GPU 1 / 2 / 4채널)를 선택합니다. 3채널 RGB는 알파 255 / 1.0을 추가하여 RGBA로 변환하며 원본은 변경하지 않습니다. R / RG 성분 값은 유지됩니다. `getChannels()`는 GPU 채널 수를 반환합니다.
+- R8 / R32F 텍스처는 일반 텍스처 셰이더에서 빨갛게 그려집니다. 1채널 데이터를 회색으로 그리려면 업로드 전에 4채널로 확장하세요. `Pixels::getColor()`는 1채널 데이터를 회색으로 반환합니다. 데이터 텍스처를 R로 유지하려면 커스텀 셰이더에서 `.r`을 읽고 `vec4(vec3(value), 1.0)`으로 사용할 수 있습니다.
+
+```cpp
+Pixels gray;
+gray.allocate(heights.getWidth(), heights.getHeight(), 4);
+for (int y = 0; y < heights.getHeight(); y++) {
+    for (int x = 0; x < heights.getWidth(); x++) {
+        gray.setColor(x, y, heights.getColor(x, y));
+    }
+}
+texture.allocate(gray);
+```
+
+- `Pixels` 오버로드의 `mipmaps` 기본값은 `false`입니다. Immutable은 GPU가 4채널인 경우(RGB 변환 후 포함) 할당 시 밉 체인을 생성하고 Dynamic은 `loadData(pixels)`로 다시 생성합니다. Stream과 RenderTarget은 이 옵션을 무시합니다. 생성되는 밉 수는 GPU 기술자의 용량으로 제한됩니다.
 - 크기를 받는 오버로드의 `sampleCount` 기본값은 1입니다. 현재 RenderTarget 용도에서 1을 초과하는 값을 지정하면 검증에 실패합니다. 멀티샘플링에는 `Fbo::allocate`를 사용합니다. 형식 오버로드는 `mipLevels`도 받으며 기본값은 1이고 1 미만의 값은 1로 조정합니다. RenderTarget에서는 요청한 밉 체인의 공간을 할당하지만 내용을 생성하지 않습니다.
 - 반환값은 없습니다. 성공 여부는 `isAllocated`로 확인합니다. 그래픽이 초기화되지 않으면 false로 남습니다. 장치 크기 제한을 초과하거나 복구 가능한 GPU 이미지 생성 실패가 발생하면 오류를 기록하고 false로 남습니다. 검증이 활성화된 빌드에서는 기본적으로 검증 오류가 프로세스를 종료합니다. 요청한 크기와 채널 수는 저장됩니다.
 - 필터, 래핑, 알파 사전 곱셈 설정은 재할당 후에도 유지됩니다. GPU 리소스 규칙은 `Texture`를 참조하세요.
@@ -36351,7 +36438,7 @@ description.ko = "할당된 텍스처에 픽셀 데이터를 업로드한다."
 details.en = '''
 - Staging sizes and row/slice pitches must fit sokol's signed integer representation; an unrepresentable transfer logs an error.
 - Use after allocating a Dynamic or Stream texture and whenever its CPU data changes; accepts `Pixels` or a data pointer with width, height, and channel count, and replaces the whole texture rather than a subsection.
-- Width, height, and channel count must match the allocation exactly; mismatches, an unallocated texture, Immutable or Storage usage, or missing graphics initialization return without uploading. The function returns no value and does not resize or convert the input.
+- Width, height, and GPU channel count (after RGB expansion for `Pixels`) must match the allocation exactly; mismatches, an unallocated texture, Immutable or Storage usage, or missing graphics initialization return without uploading. The function returns no value. The `Pixels` overload expands three-channel RGB to four-channel RGBA with opaque alpha; the pointer overload requires the GPU channel count.
 - Pointer data must be tightly packed in the allocated GPU format and remain valid during the call; the byte count is computed from the explicit format, or from the stored channel count for channel-count allocations, and the pointer overload does not receive a buffer length. `Pixels` uploads do not validate that the component type matches the texture.
 - With channel-count allocations of two or three channels, the GPU format is R8 although the CPU byte count uses two or three bytes per pixel; this does not describe matching pixel data. Use explicit `TextureFormat::R8` for single-channel data or `TextureFormat::RG8` for two-channel data.
 - Copies immediately through staging storage, including repeated uploads in one device frame. During a render pass, flushes pending drawing, suspends the pass, copies, and resumes with its contents preserved; the next draw sees the new pixels.
@@ -36362,7 +36449,7 @@ details.en = '''
 details.ja = '''
 - ステージング領域のサイズと行・スライスの間隔は sokol の符号付き整数で表せる必要があり、表せない転送はエラーを記録します。
 - Dynamic または Stream のテクスチャを確保した後や、CPU のデータを変更したときに呼び出します。`Pixels`、またはデータポインタと幅、高さ、チャンネル数を受け取り、一部分ではなくテクスチャ全体を置き換えます。
-- 幅、高さ、チャンネル数は確保時と完全に一致させてください。不一致、未確保、Immutable・Storage、グラフィックス未初期化の場合は転送せずに戻ります。戻り値はなく、入力のサイズ変更や形式変換も行いません。
+- 幅、高さ、GPU のチャンネル数（`Pixels` 版では RGB 変換後）は確保時と完全に一致させてください。不一致、未確保、Immutable・Storage、グラフィックス未初期化の場合は転送せずに戻ります。戻り値はありません。`Pixels` 版は 3 チャンネル RGB を不透明なアルファ付き RGBA に変換します。ポインタ版には GPU のチャンネル数を渡してください。
 - ポインタのデータは確保した GPU 形式で隙間なく並べ、呼び出し中は有効に保ってください。バイト数は明示的に指定した形式から計算し、チャンネル数を指定して確保した場合は保持しているチャンネル数を使用します。ポインタ版はバッファ長を受け取りません。`Pixels` 版も成分の型がテクスチャと一致するかは検証しません。
 - チャンネル数を 2 または 3 として確保した場合、GPU 形式は R8 ですが、CPU のバイト数は 1 ピクセルあたり 2 または 3 バイトとして計算され、ピクセル形式が一致しません。1 チャンネルのデータには `TextureFormat::R8`、2 チャンネルのデータには `TextureFormat::RG8` を明示的に指定してください。
 - ステージング領域経由で直ちにコピーし、同じデバイスフレーム内でも繰り返し転送できます。描画パス中では記録済みの描画を実行してパスを中断し、コピー後に内容を保持して再開します。直後の描画には新しいピクセルが使われます。
@@ -36373,7 +36460,7 @@ details.ja = '''
 details.ko = '''
 - 스테이징 크기와 행·슬라이스 간격은 sokol의 부호 있는 정수로 표현할 수 있어야 하며, 표현할 수 없는 전송은 오류를 기록합니다.
 - Dynamic 또는 Stream 텍스처를 할당한 뒤나 CPU 데이터를 변경했을 때 호출합니다. `Pixels` 또는 데이터 포인터와 너비, 높이, 채널 수를 받으며, 일부 영역이 아니라 텍스처 전체를 교체합니다.
-- 너비, 높이, 채널 수는 할당한 값과 정확히 일치해야 합니다. 값이 다르거나 텍스처가 할당되지 않았거나 Immutable 또는 Storage이거나 그래픽이 초기화되지 않았으면 업로드 없이 반환합니다. 반환값은 없으며 입력의 크기나 형식을 변환하지 않습니다.
+- 너비, 높이, GPU 채널 수(`Pixels`의 RGB 변환 후)는 할당한 값과 정확히 일치해야 합니다. 값이 다르거나 텍스처가 할당되지 않았거나 Immutable 또는 Storage이거나 그래픽이 초기화되지 않았으면 업로드 없이 반환합니다. 반환값은 없습니다. `Pixels` 오버로드는 3채널 RGB를 불투명 알파가 있는 RGBA로 변환합니다. 포인터 오버로드에는 GPU 채널 수를 전달합니다.
 - 포인터 데이터는 할당된 GPU 형식으로 빈틈없이 배치되어야 하며 호출 중 유효해야 합니다. 바이트 수는 명시적으로 지정한 형식으로 계산하며, 채널 수로 할당한 경우에는 저장된 채널 수를 사용합니다. 포인터 오버로드는 버퍼 길이를 받지 않습니다. `Pixels` 업로드도 성분 자료형이 텍스처와 일치하는지 검증하지 않습니다.
 - 채널 수를 2 또는 3으로 지정하여 할당하면 GPU 형식은 R8이지만 CPU 바이트 수는 픽셀당 2 또는 3바이트로 계산되므로 픽셀 형식이 일치하지 않습니다. 단일 채널 데이터에는 `TextureFormat::R8`, 2채널 데이터에는 `TextureFormat::RG8`을 명시적으로 지정합니다.
 - 스테이징 저장소를 통해 즉시 복사하며 같은 디바이스 프레임에서도 반복 업로드할 수 있습니다. 렌더 패스 중에는 대기 중인 그리기를 실행하고 패스를 중단한 뒤 복사하고 내용을 보존하여 재개합니다. 바로 다음 그리기는 새 픽셀을 사용합니다.
