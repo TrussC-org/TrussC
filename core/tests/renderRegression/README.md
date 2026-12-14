@@ -98,3 +98,13 @@ frame, isolate blue ambient and green specular reflection with zero diffuse,
 check additive ambient outside a projector's direct-light frustum,
 and render enabled/disabled shadows after a disabled registered light. Both
 screen and Fbo captures exercise deferred state capture and shadow-index remapping.
+
+CameraNode scenes (#1881) cover a pass on the current destination with an
+inherited viewport, one borrowed-Fbo camera, two cameras sharing one Fbo, a
+moving/scaled parent, expired-Fbo skip/warning, direct GL matrices, and viewport
+color/depth clearing. The depth scene preserves earlier near geometry when
+clearing is disabled and admits farther geometry after a region clear. Existing
+EasyCam scenes remain in the baseline comparison. All CameraNode probes have
+zero channel tolerance. The tiles scene checks every pixel of a 127×65 4x MSAA
+Fbo partitioned into thirds horizontally and halves vertically, including shared
+boundaries and the right/bottom edges.

@@ -1,6 +1,6 @@
 # allCoreTests does not merge per-test addons.make files.
 if(NOT TARGET tcxHap)
-    add_subdirectory("${TRUSSC_DIR}/../addons/tcxHap" "${CMAKE_BINARY_DIR}/textureNode-hap")
+    add_subdirectory("${TRUSSC_DIR}/../addons/tcxHap" "${CMAKE_BINARY_DIR}/tcxHap")
 endif()
 target_link_libraries(${PROJECT_NAME} PRIVATE tcxHap)
 

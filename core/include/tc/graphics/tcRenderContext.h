@@ -126,6 +126,22 @@ inline Vec2 bitmapAlignOffset(float width, float height, Direction h, Direction 
     return Vec2(offsetX, offsetY);
 }
 
+// Horizontal placement of one line relative to the aligned block's left edge.
+// Measure with the same advances as the draw loops, without allocating substrings.
+inline float bitmapLineOffset(const char* p, const char* end, Direction h, float blockOffsetX) {
+    if (h != Direction::Center && h != Direction::Right) return 0;
+    float width = 0;
+    while (p < end && *p != '\n') {
+        unsigned char b0 = (unsigned char)*p;
+        if (b0 == '\t') { ++p; width += bitmapfont::CELL_W * 8.0f; continue; }
+        if (b0 < 32) { ++p; continue; }
+        uint32_t cp = bitmapfont::utf8Decode(p, end);
+        if (cp == 0) break;
+        width += (float)bitmapfont::codepointPixelWidth(cp);
+    }
+    return (h == Direction::Center ? -width / 2 : -width) - blockOffsetX;
+}
+
 class RenderContext {
 public:
     // -----------------------------------------------------------------------
