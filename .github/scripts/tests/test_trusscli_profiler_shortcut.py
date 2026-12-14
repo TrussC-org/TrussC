@@ -12,11 +12,11 @@ ROOT = Path(__file__).resolve().parents[3]
 class ProfilerShortcut(unittest.TestCase):
     @unittest.skipIf(shutil.which(os.environ.get("CXX", "c++")) is None, "needs C++ compiler")
     def test_toggle_and_indicator(self):
-        header = (ROOT / "tools/trusscli/src/hub/ProfilerPane.h").read_text()
+        header = (ROOT / "tools/trusscli/src/hub/ProfilerPane.h").read_text(encoding="utf-8")
         toggle = header[header.index("inline void toggleProfiler("):header.index("struct SourceOpenRequest")]
-        hub = (ROOT / "tools/trusscli/src/hub/main.cpp").read_text()
+        hub = (ROOT / "tools/trusscli/src/hub/main.cpp").read_text(encoding="utf-8")
         clock = hub[hub.index("    std::optional<Clock::time_point> profilingStarted;"):hub.index("    Clock::time_point lastDraw")]
-        pane = (ROOT / "tools/trusscli/src/hub/ProfilerPane.cpp").read_text()
+        pane = (ROOT / "tools/trusscli/src/hub/ProfilerPane.cpp").read_text(encoding="utf-8")
         self.assertIn("toggleProfiler(state, monitor, frameSnapshot, supportedTarget)", pane)
         self.assertIn("ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_I, flags) && monitor && operation.valid()", hub)
         source = r'''
@@ -120,7 +120,7 @@ int main() {
         with tempfile.TemporaryDirectory(prefix="profiler-shortcut-") as directory:
             cpp = Path(directory) / "test.cpp"
             binary = Path(directory) / "test"
-            cpp.write_text(source)
+            cpp.write_text(source, encoding="utf-8")
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17", "-Wall", "-Wextra", "-Werror", str(cpp), "-o", str(binary)], check=True)
             subprocess.run([str(binary)], check=True)
 
