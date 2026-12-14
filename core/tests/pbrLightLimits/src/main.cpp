@@ -183,6 +183,8 @@ TC_CORE_TEST_MAIN() {
 
     {
         Light light;
+        check("default ambient is zero; default specular is white",
+              light.getAmbient() == Color(0, 0, 0, 1) && light.getSpecular() == Color(1, 1, 1, 1));
         light.setDiffuse(0.1f, 0.2f, 0.3f, 0.4f);
         light.setAmbient(0.5f, 0.6f, 0.7f, 0.8f);
         light.setSpecular(0.9f, 0.8f, 0.7f, 0.6f);
@@ -215,7 +217,7 @@ TC_CORE_TEST_MAIN() {
         auto enabled = internal::enabledPbrLights(registered);
         auto slots = selectPbrSpecialLightSlots(enabled);
         check("disabled light is excluded; enabled order is preserved",
-              enabled == vector<Light*>{&first, &last});
+              enabled.size() == 2 && enabled[0] == &first && enabled[1] == &last);
         check("disabled projector/IES does not consume slots or warn",
               slots.projectorIndex == 0 && slots.iesIndex == 0 &&
               !slots.projectorOverflow && !slots.iesOverflow);
@@ -230,7 +232,7 @@ TC_CORE_TEST_MAIN() {
         off.enable();
         enabled = internal::enabledPbrLights(registered);
         check("enable restores original order without registration changes",
-              enabled == registered);
+              enabled.size() == registered.size() && enabled[0] == &off && enabled[1] == &first && enabled[2] == &last);
         slots = selectPbrSpecialLightSlots(enabled);
         check("re-enabled first attachment owns both slots and reports overflow",
               slots.projectorIndex == 0 && slots.iesIndex == 0 &&
@@ -239,12 +241,28 @@ TC_CORE_TEST_MAIN() {
         check("all disabled produces an empty GPU list",
               internal::enabledPbrLights(registered).empty());
         // These must be safe no-ops even without GPU initialization.
-        clearLights(); addLight(first);
+        clearLights();
+        Light unregistered;
+        beginShadowPass(unregistered); endShadowPass();
+        check("unregistered light does not warn", countWarnings("light.enableShadow()") == 0);
+        addLight(first);
         beginShadowPass(first); shadowDraw(Mesh{}); endShadowPass();
         check("disabled light begins no shadow pass",
               !internal::currentWindowContext().shadow.inPass);
+        check("disabled light does not warn about enableShadow", countWarnings("light.enableShadow()") == 0);
         first.enable();
         beginShadowPass(first); endShadowPass();
+        beginShadowPass(first); endShadowPass();
+        addLight(unregistered); beginShadowPass(unregistered); endShadowPass();
+        check("missing enableShadow warns once in a frame", countWarnings("light.enableShadow()") == 1);
+        auto& ctx = internal::currentWindowContext();
+        ++ctx.updateCount; ++ctx.resourceTickCount;
+        beginShadowPass(first); endShadowPass();
+        check("missing enableShadow warns again next frame", countWarnings("light.enableShadow()") == 2);
+        first.disable();
+        ++ctx.updateCount; ++ctx.resourceTickCount;
+        beginShadowPass(first); endShadowPass();
+        check("disabled light stays silent next frame", countWarnings("light.enableShadow()") == 2);
         check("disabled shadow flag begins no shadow pass",
               !internal::currentWindowContext().shadow.inPass);
         clearLights();

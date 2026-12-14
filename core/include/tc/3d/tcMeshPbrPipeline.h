@@ -27,6 +27,7 @@
 //
 // =============================================================================
 
+#include <array>
 #include <cstring>
 #include <map>
 #include <tuple>
@@ -57,19 +58,28 @@ struct PbrDrawCommand {
 
 // Resolve the GPU light list once per draw; all texture and shadow indices use
 // this same compact order. Registration itself is unchanged by disable().
-inline std::vector<Light*> enabledPbrLights(const std::vector<Light*>& lights) {
-    std::vector<Light*> result;
+struct PbrLightList {
+    std::array<Light*, maxLights> lights{};
+    size_t count = 0;
+    size_t size() const { return count; }
+    bool empty() const { return count == 0; }
+    Light* operator[](size_t i) const { return lights[i]; }
+    Light* front() const { return lights[0]; }
+    Light* back() const { return lights[count - 1]; }
+};
+
+inline PbrLightList enabledPbrLights(const std::vector<Light*>& lights) {
+    PbrLightList result;
     // Bound (shader): packed lights must fit the shader's MAX_LIGHTS uniform arrays.
-    result.reserve(maxLights);
     for (auto* light : lights) {
-        if (light && light->isEnabled()) result.push_back(light);
+        if (light && light->isEnabled()) result.lights[result.count++] = light;
         if (result.size() == maxLights) break;
     }
     return result;
 }
 
 inline int pbrShadowLightIndex(const std::vector<Light*>& registered,
-                               const std::vector<Light*>& enabled, int index) {
+                               const PbrLightList& enabled, int index) {
     if (index < 0 || index >= static_cast<int>(registered.size())) return -1;
     const Light* light = registered[index];
     if (!light || !light->isShadowEnabled()) return -1;
@@ -108,7 +118,8 @@ struct PbrSpecialLightSlots {
     bool iesOverflow = false;         // another IES light got no slot
 };
 
-inline PbrSpecialLightSlots selectPbrSpecialLightSlots(const std::vector<Light*>& lights) {
+template<class LightList>
+inline PbrSpecialLightSlots selectPbrSpecialLightSlots(const LightList& lights) {
     PbrSpecialLightSlots r;
     int n = static_cast<int>(lights.size());
     if (n > maxLights) n = maxLights;
@@ -584,7 +595,16 @@ public:
         auto& registered = internal::currentWindowContext().activeLights;
         if (lightIndex < 0 || lightIndex >= static_cast<int>(registered.size())) return;
         const Light& light = *registered[lightIndex];
-        if (!light.isEnabled() || !light.isShadowEnabled()) return;
+        if (!light.isEnabled()) return;
+        if (!light.isShadowEnabled()) {
+            auto& ctx = internal::currentWindowContext();
+            const uint64_t frame = internal::resourceFrameKey();
+            if (ctx.shadowDisabledWarningFrame != frame) {
+                ctx.shadowDisabledWarningFrame = frame;
+                logWarning("Shadow") << "beginShadowPass: call light.enableShadow() before beginning a shadow pass";
+            }
+            return;
+        }
         ensureShadowInit();
         // No shadow shader (warned once): no pass; sh.inPass stays false, so
         // shadowDraw()/endShadowPass() are no-ops.

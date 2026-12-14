@@ -3,6 +3,21 @@ Light stateLight_, skippedLight_;
 Material stateMaterial_;
 
 bool drawLightScene() {
+    if (is("pbrLightAmbientAo")) {
+        clearLights();
+        stateLight_.enable(); stateLight_.setDiffuse(0, 0, 0);
+        stateLight_.setSpecular(0, 0, 0); stateLight_.setAmbient(1, 1, 1);
+        addLight(stateLight_);
+        stateMaterial_.setBaseColor(1, 1, 1).setRoughness(1);
+        setMaterial(stateMaterial_); setColor(1, 1, 1);
+        for (int i = 0; i < 3; ++i) {
+            stateMaterial_.setAo(i * 0.5f);
+            pushMatrix(); translate(64 + 64 * i, 96); triangle_.draw(); popMatrix();
+        }
+        stateMaterial_.setAo(1);
+        clearMaterial(); clearLights(); addLight(light_);
+        return true;
+    }
     if (is("pbrLightStates")) {
         clearLights();
         stateLight_.enable();
@@ -63,7 +78,12 @@ void assertLightScene(const Pixels& px, bool offscreen, const std::string& label
         const Color c = px.getColor(int(x*s), int(y*s));
         return c;
     };
-    if (is("pbrLightStates")) {
+    if (is("pbrLightAmbientAo")) {
+        check(label+" AO zero removes all ambient", rgb(64, 96).r == 0);
+        check(label+" AO scales ambient", rgb(128, 96).r > 0 && rgb(192, 96).r > rgb(128, 96).r);
+    } else if (is("pbrDefaultLight")) {
+        check(label+" default light illuminates sphere", rgb(128, 125).r > rgb(8, 8).r + 0.05f);
+    } else if (is("pbrLightStates")) {
         const Color diffuse = rgb(40, 96), disabled = rgb(80, 96), removed = rgb(120, 96);
         const Color ambient = rgb(160, 96), specular = rgb(200, 96);
         check(label+" diffuse is red", diffuse.r > diffuse.g + 0.1f);

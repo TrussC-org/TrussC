@@ -660,7 +660,7 @@ void main() {
         }
         // Match the CPU light's ambient convention: baseColor * 0.2, with
         // no intensity, attenuation, cone, projector, IES or shadow modulation.
-        Lo += contribution + lightAmbient[i].rgb * albedo * 0.2;
+        Lo += contribution + lightAmbient[i].rgb * albedo * 0.2 * ao;
     }
 
     // Indirect (IBL). Split-sum approximation:

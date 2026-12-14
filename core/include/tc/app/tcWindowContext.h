@@ -258,6 +258,7 @@ struct WindowContext {
 
     // --- per-window shadow maps, slot assignment and active pass ---
     ShadowSlotState shadow;
+    uint64_t shadowDisabledWarningFrame = UINT64_MAX; // at most one warning per window/frame
 
     // --- frame timing (per window) ---
     // getDeltaTime()/getFrameRate()/getFrameElapsedTime() resolve through the

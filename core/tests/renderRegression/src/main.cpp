@@ -45,6 +45,7 @@ constexpr Scene scenes[] = {
     {"pbrNormalRotated", 0},
     {"pbrNormalMirror", 0},
     {"pbrNormalTangent", 0},
+    {"pbrDefaultLight", 2}, {"pbrLightAmbientAo", 2},
     {"pbrLightStates", 2}, {"pbrShadowEnabledState", 2}, {"pbrShadowDisabledState", 2},
     {"blendModes", 0}, {"text", 0}, {"premultImage", 0},
     {"fboClearLoad", 0}, {"msaaResolve", 2}, {"transformPbr", 2},
@@ -194,6 +195,7 @@ class RegressionApp : public App {
     #include "followupScenes.h"
     #include "normalScenes.h"
     #include "lightScenes.h"
+    #include "defaultLightScene.h"
     #include "strokeScenes.h"
     void prepare() {
         if (is("imguiWindowFbo")) {
@@ -262,6 +264,7 @@ class RegressionApp : public App {
         if (drawStrokeScene()) return;
         if (drawNormalScene(w, h)) return;
         if (drawLightScene()) return;
+        if (drawDefaultLightScene(w, h)) return;
         if (drawFollowupScene(w, h)) return;
         if (is("blendModes")) {
             constexpr BlendMode blends[] = {BlendMode::Alpha, BlendMode::Add, BlendMode::Multiply,

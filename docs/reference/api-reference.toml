@@ -15806,10 +15806,11 @@ description.en = "Defines a directional, point, or spot light for 3D rendering."
 description.ja = "3D 描画用の平行光源、点光源、スポットライトを定義する。"
 description.ko = "3D 렌더링용 평행광원, 점광원 또는 스포트라이트를 정의한다."
 details.en = '''
+- Ambient also applies on the GPU PBR path; opt in with `light.setAmbient(0.1f, 0.1f, 0.1f);`.
 - Disabled lights neither occupy these GPU slots nor cause overflow warnings; selection follows registration order among enabled lights.
 - Configure the light with `setDirectional()`, `setPoint()`, or `setSpot()`, then register it with `addLight(light)`; registration is per window, allows up to eight lights, and ignores duplicate registration.
 - Positions use world coordinates; directions describe light travel and nonzero directions are normalized. Spot angles are half-angles in radians, defaulting to an inner angle of `0` and an outer angle of approximately `TAU / 8`.
-- Defaults to an enabled directional light traveling along `(0, -1, 0)`, with position `(0, 0, 0)`, white diffuse and specular colors, ambient RGB `(0.2, 0.2, 0.2)`, intensity `1`, and attenuation coefficients `(1, 0, 0)`.
+- Defaults to an enabled directional light traveling along `(0, -1, 0)`, with position `(0, 0, 0)`, white diffuse and specular colors, ambient RGB `(0, 0, 0)`, intensity `1`, and attenuation coefficients `(1, 0, 0)`.
 - For point and spot lights, CPU distance attenuation uses `1 / (constant + linear * distance + quadratic * distance * distance)` at nonzero distances and `1` at zero distance. GPU distance attenuation uses `1 / max(constant + linear * distance + quadratic * distance * distance, 1e-5)`. GPU PBR and CPU lighting use diffuse, ambient and specular colors.
 - `enable()` and `disable()` affect both CPU lighting and GPU PBR.
 - Registration stores the object's address without taking ownership. Keep registered lights in stable storage; copying or moving to a new object does not transfer registration, and destruction unregisters the original object from every window.
@@ -15817,10 +15818,11 @@ details.en = '''
 - Shadows are initially disabled; directional and spot lights support shadow passes for up to four lights per frame. See `beginShadowPass` for the drawing sequence and `calculateLighting` for CPU lighting behavior.
 '''
 details.ja = '''
+- 環境光は GPU PBR パスにも適用されます。`light.setAmbient(0.1f, 0.1f, 0.1f);` で設定します。
 - 無効な光源はこれらの GPU スロットを占有せず、超過警告の原因にもなりません。有効な光源の登録順で選択します。
 - `setDirectional()`、`setPoint()`、`setSpot()` で設定し、`addLight(light)` で登録します。登録はウィンドウごとに最大 8 個までで、重複登録は無視します。
 - 位置はワールド座標で、方向は光が進む向きを表し、ゼロでない方向は正規化します。スポットの角度はラジアン単位の半角で、既定の内側角は `0`、外側角は約 `TAU / 8` です。
-- 既定では有効な平行光源で、光の進行方向は `(0, -1, 0)`、位置は `(0, 0, 0)`、拡散色と鏡面反射色は白、環境光の RGB は `(0.2, 0.2, 0.2)`、強度は `1`、減衰係数は `(1, 0, 0)` です。
+- 既定では有効な平行光源で、光の進行方向は `(0, -1, 0)`、位置は `(0, 0, 0)`、拡散色と鏡面反射色は白、環境光の RGB は `(0, 0, 0)`、強度は `1`、減衰係数は `(1, 0, 0)` です。
 - 点光源とスポットライトの CPU での距離減衰は、距離がゼロでない場合に `1 / (constant + linear * distance + quadratic * distance * distance)` を使用し、距離がゼロの場合は `1` です。GPU での距離減衰は `1 / max(constant + linear * distance + quadratic * distance * distance, 1e-5)` を使用します。GPU PBR と CPU のライティングは拡散色・環境光色・鏡面反射色を使用します。
 - `enable()` と `disable()` は CPU と GPU PBR の両方に作用します。
 - 登録は所有権を取得せずにオブジェクトのアドレスを保持します。登録済みのライトはアドレスが変わらない場所に保持してください。別のオブジェクトへのコピーやムーブでは登録を移さず、元のオブジェクトの破棄時にすべてのウィンドウから登録を解除します。
@@ -15828,10 +15830,11 @@ details.ja = '''
 - 影は初期状態では無効です。平行光源とスポットライトは、1 フレームに最大 4 個のライトのシャドウパスに対応します。描画手順は `beginShadowPass`、CPU のライティング動作は `calculateLighting` を参照してください。
 '''
 details.ko = '''
+- 주변광은 GPU PBR 경로에도 적용됩니다. `light.setAmbient(0.1f, 0.1f, 0.1f);`로 설정하세요.
 - 비활성 광원은 이 GPU 슬롯을 차지하지 않으며 초과 경고도 유발하지 않습니다. 활성 광원의 등록 순서로 선택합니다.
 - `setDirectional()`, `setPoint()`, `setSpot()`으로 설정한 후 `addLight(light)`로 등록합니다. 등록은 창마다 최대 여덟 개까지 가능하며 중복 등록은 무시합니다.
 - 위치는 월드 좌표를 사용하며 방향은 빛이 진행하는 방향을 나타냅니다. 0이 아닌 방향은 정규화합니다. 스포트라이트 각도는 라디안 단위의 반각이며, 기본 안쪽 각도는 `0`, 바깥쪽 각도는 약 `TAU / 8`입니다.
-- 기본값은 활성화된 평행광원이며, 빛의 진행 방향은 `(0, -1, 0)`, 위치는 `(0, 0, 0)`, 확산색과 정반사색은 흰색, 주변광 RGB는 `(0.2, 0.2, 0.2)`, 강도는 `1`, 감쇠 계수는 `(1, 0, 0)`입니다.
+- 기본값은 활성화된 평행광원이며, 빛의 진행 방향은 `(0, -1, 0)`, 위치는 `(0, 0, 0)`, 확산색과 정반사색은 흰색, 주변광 RGB는 `(0, 0, 0)`, 강도는 `1`, 감쇠 계수는 `(1, 0, 0)`입니다.
 - 점광원과 스포트라이트의 CPU 거리 감쇠는 거리가 0이 아닐 때 `1 / (constant + linear * distance + quadratic * distance * distance)`를 사용하고, 거리가 0이면 `1`입니다. GPU 거리 감쇠는 `1 / max(constant + linear * distance + quadratic * distance * distance, 1e-5)`를 사용합니다. GPU PBR과 CPU 조명은 확산색, 주변광색, 정반사색을 사용합니다.
 - `enable()`과 `disable()`은 CPU 조명과 GPU PBR 모두에 적용됩니다.
 - 등록은 소유권을 가져오지 않고 객체 주소를 보관합니다. 등록된 광원은 주소가 변하지 않는 저장 공간에 유지해야 합니다. 새 객체로 복사하거나 이동해도 등록은 이전되지 않으며, 원래 객체가 파괴되면 모든 창에서 등록이 해제됩니다.
@@ -15991,15 +15994,15 @@ description.en = "Returns the ambient light color."
 description.ja = "ライトの環境色を返す。"
 description.ko = "조명의 앰비언트 색상을 반환한다."
 details.en = '''
-- Returns the stored color as `const Color&`; the default is `Color(0.2f, 0.2f, 0.2f, 1.0f)`. Color channels use the 0–1 convention, but stored values are not clamped.
+- Returns the stored color as `const Color&`; the default is `Color(0, 0, 0, 1.0f)`. Color channels use the 0–1 convention, but stored values are not clamped.
 - Used by CPU Phong lighting and GPU PBR; alpha is ignored.
 '''
 details.ja = '''
-- 保存されている色を `const Color&` で返します。既定値は `Color(0.2f, 0.2f, 0.2f, 1.0f)` です。色の各成分は 0〜1 を基準としますが、保存される値はクランプされません。
+- 保存されている色を `const Color&` で返します。既定値は `Color(0, 0, 0, 1.0f)` です。色の各成分は 0〜1 を基準としますが、保存される値はクランプされません。
 - CPU Phong と GPU PBR で使います。アルファ値は無視します。
 '''
 details.ko = '''
-- 저장된 색상을 `const Color&`로 반환합니다. 기본값은 `Color(0.2f, 0.2f, 0.2f, 1.0f)`입니다. 색상 성분은 0–1을 기준으로 하지만 저장된 값을 제한하지 않습니다.
+- 저장된 색상을 `const Color&`로 반환합니다. 기본값은 `Color(0, 0, 0, 1.0f)`입니다. 색상 성분은 0–1을 기준으로 하지만 저장된 값을 제한하지 않습니다.
 - CPU Phong과 GPU PBR에서 사용하며 알파는 무시합니다.
 '''
 
@@ -16486,19 +16489,22 @@ description.en = "Sets the ambient light color."
 description.ja = "光源の環境光色を設定する。"
 description.ko = "조명의 앰비언트 색상을 설정한다."
 details.en = '''
-- Accepts a `Color` or `r, g, b, a` components, with `a` defaulting to `1.0f`. The initial color is `Color(0.2f, 0.2f, 0.2f, 1.0f)`; component units follow `Light::setDiffuse`.
+- Ambient also applies on the GPU PBR path; opt in with `light.setAmbient(0.1f, 0.1f, 0.1f);`.
+- Accepts a `Color` or `r, g, b, a` components, with `a` defaulting to `1.0f`. The initial color is `Color(0, 0, 0, 1.0f)`; component units follow `Light::setDiffuse`.
 - CPU Phong lighting uses RGB for the ambient contribution, independently of intensity and distance attenuation; alpha is ignored.
-- GPU PBR adds `RGB * baseColor * 0.2`, independently of intensity, attenuation and shadows; alpha is ignored.
+- GPU PBR adds `RGB * baseColor * 0.2 * ao`, independently of intensity, attenuation and shadows; alpha is ignored.
 '''
 details.ja = '''
-- `Color` または `r, g, b, a` 成分を指定します。`a` の省略値は `1.0f`、初期色は `Color(0.2f, 0.2f, 0.2f, 1.0f)` です。成分の単位は `Light::setDiffuse` を参照してください。
+- 環境光は GPU PBR パスにも適用されます。`light.setAmbient(0.1f, 0.1f, 0.1f);` で設定します。
+- `Color` または `r, g, b, a` 成分を指定します。`a` の省略値は `1.0f`、初期色は `Color(0, 0, 0, 1.0f)` です。成分の単位は `Light::setDiffuse` を参照してください。
 - CPU の Phong 計算は RGB を環境光の寄与に使います。強度と距離減衰の影響は受けず、アルファ値は使いません。
-- GPU PBR は `RGB * baseColor * 0.2` を加算し、強度・減衰・影の影響を受けません。アルファ値は無視します。
+- GPU PBR は `RGB * baseColor * 0.2 * ao` を加算し、強度・減衰・影の影響を受けません。アルファ値は無視します。
 '''
 details.ko = '''
-- `Color` 또는 `r, g, b, a` 성분을 지정합니다. `a`의 기본 인수는 `1.0f`이며 초기 색상은 `Color(0.2f, 0.2f, 0.2f, 1.0f)`입니다. 성분 단위는 `Light::setDiffuse`를 참조하세요.
+- 주변광은 GPU PBR 경로에도 적용됩니다. `light.setAmbient(0.1f, 0.1f, 0.1f);`로 설정하세요.
+- `Color` 또는 `r, g, b, a` 성분을 지정합니다. `a`의 기본 인수는 `1.0f`이며 초기 색상은 `Color(0, 0, 0, 1.0f)`입니다. 성분 단위는 `Light::setDiffuse`를 참조하세요.
 - CPU Phong 계산은 RGB를 앰비언트 기여에 사용합니다. 강도와 거리 감쇠의 영향을 받지 않으며 알파는 사용하지 않습니다.
-- GPU PBR은 `RGB * baseColor * 0.2`를 더하며 강도, 감쇠, 그림자의 영향을 받지 않습니다. 알파는 무시합니다.
+- GPU PBR은 `RGB * baseColor * 0.2 * ao`를 더하며 강도, 감쇠, 그림자의 영향을 받지 않습니다. 알파는 무시합니다.
 '''
 related = ["Light::getAmbient", "Light::setDiffuse", "Light::calculate"]
 
@@ -48821,6 +48827,7 @@ description.en = "Begins a shadow-depth pass from a light's viewpoint."
 description.ja = "ライトの視点からシャドウ深度パスを開始する。"
 description.ko = "조명 시점에서 섀도 깊이 패스를 시작한다."
 details.en = '''
+- For an enabled registered light without shadows enabled, a warning tells you to call `light.enableShadow()`, at most once per window per frame. Disabled lights do not warn.
 - Before PBR drawing, call `beginShadowPass(light)`, draw each caster with `shadowDraw(mesh)`, and call `endShadowPass()`. Repeat for each shadow-casting light.
 - The light must be registered with `addLight` in the current window; an unregistered light does nothing. Directional lights use their shadow-area orthographic view, and spot lights use their perspective view; point lights are ignored with a one-time warning.
 - `beginShadowPass()` skips lights unless both `isEnabled()` and `isShadowEnabled()` are true. Render casters explicitly with the shadow-pass functions.
@@ -48830,6 +48837,7 @@ details.en = '''
 - Nested shadow passes are rejected with a warning. If the shadow shader is unavailable, no pass starts; outside an active pass, `shadowDraw()` and `endShadowPass()` do nothing.
 '''
 details.ja = '''
+- 登録済みの有効なライトで影が無効なら、`light.enableShadow()` を呼ぶように警告します。警告はウィンドウごとに 1 フレームに一度までで、無効なライトには出しません。
 - PBR 描画の前に `beginShadowPass(light)` を呼び、影を落とす各メッシュを `shadowDraw(mesh)` で描画してから `endShadowPass()` を呼んでください。影を落とすライトごとに繰り返します。
 - ライトは現在のウィンドウで `addLight` に登録しておく必要があり、未登録なら何もしません。平行光はシャドウ領域の平行投影、スポットライトは透視投影を使います。点光源は無視し、警告を一度だけ出します。
 - `beginShadowPass()` は `isEnabled()` と `isShadowEnabled()` が両方 true の場合のみ実行します。影を落とすメッシュはシャドウパス内で明示的に描画します。
@@ -48839,6 +48847,7 @@ details.ja = '''
 - シャドウパスの入れ子は警告を出して拒否します。シャドウシェーダーが利用できない場合はパスを開始しません。実行中のパスがなければ、`shadowDraw()` と `endShadowPass()` は何もしません。
 '''
 details.ko = '''
+- 등록된 활성 광원에서 그림자가 비활성화되어 있으면 `light.enableShadow()`를 호출하라는 경고를 창마다 프레임당 최대 한 번 출력합니다. 비활성 광원에는 경고하지 않습니다.
 - PBR 그리기 전에 `beginShadowPass(light)`를 호출하고, 그림자를 만드는 각 메시를 `shadowDraw(mesh)`로 그린 뒤 `endShadowPass()`를 호출하세요. 그림자를 만드는 조명마다 반복합니다.
 - 조명은 현재 창에서 `addLight`로 등록되어 있어야 하며, 미등록 조명에는 아무것도 하지 않습니다. 방향광은 그림자 영역의 직교 투영을, 스포트라이트는 원근 투영을 사용합니다. 점광원은 무시하고 경고를 한 번 출력합니다.
 - `beginShadowPass()`는 `isEnabled()`와 `isShadowEnabled()`가 모두 true일 때만 실행합니다. 그림자를 만드는 메시를 그림자 패스 안에서 명시적으로 그리세요.

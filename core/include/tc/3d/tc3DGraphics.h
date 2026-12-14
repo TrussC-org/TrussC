@@ -79,6 +79,7 @@ inline void clearMaterial() {
 
 // Begin a shadow depth pass from the given light's point of view.
 // The light must be registered (via addLight), enabled, and shadow-enabled.
+// An enabled registered light without enableShadow() warns once per frame.
 // Otherwise no pass starts; shadowDraw()/endShadowPass() are no-ops.
 // Between begin/end, call shadowDraw() for each shadow-casting mesh.
 // Can be called for up to 4 different lights per frame
