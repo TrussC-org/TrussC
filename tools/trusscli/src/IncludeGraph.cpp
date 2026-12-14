@@ -17,20 +17,25 @@ bool shader(const fs::path& path) {
     const auto ext = path.extension().string();
     return ext == ".glsl" || ext == ".vert" || ext == ".frag" || ext == ".metal" || ext == ".hlsl" || ext == ".wgsl";
 }
-std::string joined(const std::string& text) {
+std::string joined(const std::string& text, std::vector<size_t>* lineStarts = nullptr) {
+    // Map joined token offsets back to physical lines, including spliced newlines.
+    if (lineStarts) *lineStarts = {0};
     std::string result;
     for (size_t i = 0; i < text.size(); ++i) {
         if (text[i] == '\\' && i + 1 < text.size()) {
             if (text[i + 1] == '\n') {
+                if (lineStarts) lineStarts->push_back(result.size());
                 ++i;
                 continue;
             }
             if (text[i + 1] == '\r' && i + 2 < text.size() && text[i + 2] == '\n') {
+                if (lineStarts) lineStarts->push_back(result.size());
                 i += 2;
                 continue;
             }
         }
         result += text[i];
+        if (lineStarts && text[i] == '\n') lineStarts->push_back(result.size());
     }
     return result;
 }
@@ -153,8 +158,8 @@ std::string directives(const std::string& input) {
 #endif
 }
 namespace {
-std::string sourceTokens(std::string text) {
-    text = joined(text);
+std::string sourceTokens(std::string text, std::vector<size_t>& lineStarts) {
+    text = joined(text, &lineStarts);
     // Blank comments and literals while preserving token boundaries.
     for (size_t i = 0; i < text.size();) {
         size_t stop = i;
@@ -188,7 +193,7 @@ size_t bodyEnd(const std::string& text, size_t opening) {
     }
     return text.size();
 }
-void scanLifecycle(const std::string& tokens, const std::string& file, LifecycleDeclarations& slots, ClassDetails* details = nullptr) {
+void scanLifecycle(const std::string& tokens, const std::string& file, LifecycleDeclarations& slots, ClassDetails* details, const std::function<int(size_t)>& lineAt) {
     static const std::array<std::regex, lifecycleCount> patterns = {
         std::regex(R"(\bvoid\s+setup\s*\()"), std::regex(R"(\bvoid\s+update\s*\()"),
         std::regex(R"(\bvoid\s+draw\s*\()"),
@@ -199,16 +204,22 @@ void scanLifecycle(const std::string& tokens, const std::string& file, Lifecycle
         for (std::sregex_iterator it(tokens.begin(), tokens.end(), reaction), end; it != end; ++it) {
             const auto name = (*it)[1].str();
             if (std::find(details->reactions.begin(), details->reactions.end(), name) == details->reactions.end()) details->reactions.push_back(name);
+            details->methodLocations.try_emplace(name, SourceLocation{file, lineAt(static_cast<size_t>(it->position()))});
         }
         const std::regex listener(R"(\.\s*([A-Za-z_][A-Za-z_0-9]*)\s*\.\s*listen\s*\()");
         for (std::sregex_iterator it(tokens.begin(), tokens.end(), listener), end; it != end; ++it) {
             const auto name = (*it)[1].str();
             if (std::find(details->reactions.begin(), details->reactions.end(), name) == details->reactions.end()) details->reactions.push_back(name);
+            details->methodLocations.try_emplace(name, SourceLocation{file, lineAt(static_cast<size_t>(it->position()))});
         }
     }
     for (size_t i = 0; i < slots.size(); ++i) {
-        if (std::regex_search(tokens, patterns[i]) && std::find(slots[i].begin(), slots[i].end(), file) == slots[i].end())
-            slots[i].push_back(file);
+        for (std::sregex_iterator match(tokens.begin(), tokens.end(), patterns[i]), end; match != end; ++match) {
+            if (std::find(slots[i].begin(), slots[i].end(), file) == slots[i].end()) slots[i].push_back(file);
+            const char* methodNames[] = {"setup", "update", "draw", "", "audioOut", "threadedFunction"};
+            if (details && i != lifecycleEvents && (i != lifecycleThreads || match->str().find("threadedFunction") != std::string::npos))
+                details->methodLocations.try_emplace(methodNames[i], SourceLocation{file, lineAt(static_cast<size_t>(match->position()))});
+        }
     }
 }
 }
@@ -219,7 +230,14 @@ std::map<std::string, std::vector<std::string>> classFiles(const std::filesystem
     if (details) details->clear();
     namespace fs = std::filesystem;
     std::map<std::string, std::vector<std::string>> result;
-    std::map<std::string, std::string> sourceTexts;
+    struct SourceText {
+        std::string tokens;
+        std::vector<size_t> lineStarts;
+        int lineAt(size_t offset) const {
+            return static_cast<int>(std::upper_bound(lineStarts.begin(), lineStarts.end(), offset) - lineStarts.begin());
+        }
+    };
+    std::map<std::string, SourceText> sourceTexts;
     const std::set<std::string> skipped = {"bin", "addons", "lib", "libs", "vendor", "vendors", "third_party", "thirdparty", "3rdparty", "external", "externals", "extern", "deps"};
     const std::set<std::string> headers = {".h", ".hpp", ".hh", ".hxx", ".inl"};
     const std::vector<std::string> sources = {".cpp", ".cc", ".cxx", ".mm", ".m"};
@@ -239,8 +257,8 @@ std::map<std::string, std::vector<std::string>> classFiles(const std::filesystem
         if (!isHeader && std::find(sources.begin(), sources.end(), path.extension().string()) == sources.end()) continue;
         std::ifstream input(path, std::ios::binary);
         std::string text{std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
-        text = sourceTokens(std::move(text));
-        if (lifecycle) sourceTexts[path.lexically_relative(projectDir).generic_string()] = text;
+        SourceText source;
+        text = sourceTokens(std::move(text), source.lineStarts);
         for (std::sregex_iterator match(text.begin(), text.end(), definition), last; match != last; ++match) {
             const size_t start = static_cast<size_t>(match->position());
             size_t previous = start;
@@ -250,6 +268,7 @@ std::map<std::string, std::vector<std::string>> classFiles(const std::filesystem
             if (text.substr(word, previous - word) == "friend") continue;
             auto relative = path.lexically_relative(projectDir).generic_string();
             const auto name = (*match)[4].str();
+            if (details) (*details)[name].declarationLines.try_emplace(relative, source.lineAt(start));
             if (lifecycle) {
                 const auto opening = text.find('{', start + match->length() - 1);
                 if (opening != std::string::npos) {
@@ -267,7 +286,8 @@ std::map<std::string, std::vector<std::string>> classFiles(const std::filesystem
                         nestedOffset = stop;
                         remaining = body.substr(stop);
                     }
-                    scanLifecycle(body, relative, (*lifecycle)[name], details ? &(*details)[name] : nullptr);
+                    scanLifecycle(body, relative, (*lifecycle)[name], details ? &(*details)[name] : nullptr,
+                        [&](size_t offset) { return source.lineAt(opening + 1 + offset); });
                     if (details && (*match)[6].str() == ":") {
                         const auto bases = text.substr(start + match->length(), opening - start - match->length());
                         const std::regex base(R"((?:^|,)\s*(?:(?:public|protected|private|virtual)\s+)*((?:[A-Za-z_][A-Za-z_0-9]*::)*[A-Za-z_][A-Za-z_0-9]*))");
@@ -285,17 +305,24 @@ std::map<std::string, std::vector<std::string>> classFiles(const std::filesystem
                 error.clear();
             }
         }
+        if (lifecycle) {
+            source.tokens = std::move(text);
+            sourceTexts.emplace(path.lexically_relative(projectDir).generic_string(), std::move(source));
+        }
     }
     if (lifecycle) {
         const std::regex method(R"(\b([A-Za-z_][A-Za-z_0-9]*)\s*::\s*([A-Za-z_][A-Za-z_0-9]*)\s*\([^;{}]*\)[^;{}]*\{)");
-        for (const auto& [relative, tokens] : sourceTexts) {
+        for (const auto& [relative, source] : sourceTexts) {
+            const auto& tokens = source.tokens;
             for (std::sregex_iterator match(tokens.begin(), tokens.end(), method), last; match != last; ++match) {
                 const auto name = (*match)[1].str();
                 if (!result.count(name)) continue;
                 auto& files = result[name];
                 if (std::find(files.begin(), files.end(), relative) == files.end()) files.push_back(relative);
                 const auto opening = static_cast<size_t>(match->position() + match->length() - 1);
-                scanLifecycle("void " + (*match)[2].str() + "(" + tokens.substr(opening, bodyEnd(tokens, opening) - opening), relative, (*lifecycle)[name], details ? &(*details)[name] : nullptr);
+                const auto prefix = "void " + (*match)[2].str() + "(";
+                scanLifecycle(prefix + tokens.substr(opening, bodyEnd(tokens, opening) - opening), relative, (*lifecycle)[name], details ? &(*details)[name] : nullptr,
+                    [&](size_t offset) { return source.lineAt(offset < prefix.size() ? static_cast<size_t>(match->position()) : opening + offset - prefix.size()); });
             }
         }
     }

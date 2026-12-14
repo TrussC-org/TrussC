@@ -66,6 +66,20 @@ std::vector<OverviewRow> structureOverview(const IncludeGraph& files,
         const auto it = classes.find(simpleType(name));
         return it == classes.end() || it->second.empty() ? std::string{} : it->second.front();
     };
+    auto sourcePart = [&](std::string text, const std::string& name, const std::string& method = "") {
+        OverviewPart part{std::move(text), fileFor(name), {}};
+        const auto info = details.find(name);
+        if (info == details.end()) return part;
+        const auto location = info->second.methodLocations.find(method);
+        if (location != info->second.methodLocations.end()) {
+            part.file = location->second.file;
+            part.line = location->second.line;
+        } else {
+            const auto declaration = info->second.declarationLines.find(part.file);
+            if (declaration != info->second.declarationLines.end()) part.line = declaration->second;
+        }
+        return part;
+    };
     auto keep = [&](OverviewRow row) { if (!row.parts.empty()) result.push_back(std::move(row)); };
     OverviewRow addonRow{"Addons", {}};
     for (const auto& name : addons) append(addonRow, {name, {}, {}}, ", ");
@@ -74,7 +88,7 @@ std::vector<OverviewRow> structureOverview(const IncludeGraph& files,
     for (const auto& box : files.boxes) if (box.entry) append(entry, {box.relPath, box.relPath, {}});
     for (const auto& [name, info] : details) {
         if (std::any_of(info.bases.begin(), info.bases.end(), [](const auto& base) { return base == "App" || base == "tc::App" || base == "trussc::App"; }))
-            append(entry, {name + " (App)", fileFor(name), {}});
+            append(entry, sourcePart(name + " (App)", name));
     }
     keep(std::move(entry));
     const bool live = monitor && monitor->state == MonitorSnapshot::State::Connected;
@@ -116,11 +130,11 @@ std::vector<OverviewRow> structureOverview(const IncludeGraph& files,
         }
         auto label = name;
         if (instances[name] > 1) label += " ×" + std::to_string(instances[name]);
-        if (!value.empty()) append(roles, {label + ": " + value, fileFor(name), {}});
+        if (!value.empty()) append(roles, sourcePart(label + ": " + value, name));
     }
     OverviewRow reacts{"Reacts", {}};
     for (const auto& [name, info] : details) for (const auto& reaction : info.reactions)
-        append(reacts, {reaction + " → " + name, fileFor(name), {}});
+        append(reacts, sourcePart(reaction + " → " + name, name, reaction));
     keep(std::move(reacts));
     OverviewRow frame{"Frame", {}};
     if (measured) {
@@ -189,7 +203,7 @@ std::vector<OverviewRow> structureOverview(const IncludeGraph& files,
     for (const auto& [label, count] : appLabels)
         append(threads, {label + (count > 1 ? " ×" + std::to_string(count) : ""), {}, {}});
     for (const auto& [name, declarations] : lifecycle) if (!declarations[lifecycleThreads].empty())
-        append(threads, {name + ": thread code", fileFor(name), {}});
+        append(threads, sourcePart(name + ": thread code", name, "threadedFunction"));
     if (measured && !monitor->profile.threads.empty()) {
         append(threads, {"framework " + std::to_string(frameworkCount), {}, {}});
         append(threads, {"system " + std::to_string(systemCount), {}, {}});

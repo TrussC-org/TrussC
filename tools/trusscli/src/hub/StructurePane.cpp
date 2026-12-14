@@ -104,7 +104,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     const projectOps::IncludeGraph& files, const std::map<std::string, std::vector<std::string>>& classFiles, const projectOps::ClassLifecycle& lifecycle, bool hasBuild,
     std::uint64_t sourceRevision, const projectOps::ClassSourceDetails& details, const std::vector<std::string>& addons,
     const std::function<void(const std::string&)>& selectNode,
-    const std::function<void(const std::string&)>& openFile,
+    const std::function<void(const std::string&, int)>& openFile,
     const std::function<void(const std::string&)>& showProfiler) {
     using namespace projectOps;
     if (!state.initialized) {
@@ -150,7 +150,7 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
                         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
                         if (ImGui::IsItemClicked()) {
                             if (!part.node.empty()) selectNode(part.node);
-                            else openFile(part.file);
+                            else openFile(part.file, part.line);
                         }
                     }
                     ImGui::PopID();
@@ -564,14 +564,14 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             }
             if (classes) {
                 state.selected = boxes[hovered].full;
-                for (const auto& file : boxes[hovered].files) openFile(file);
+                for (const auto& file : boxes[hovered].files) openFile(file, 0);
             }
             // Files: hovering already shows a box's links, so a click opens its files (header and
             // sources together) instead of pinning the selection.
             if (!classes && !toggledArea && !boxes[hovered].framework) {
                 const auto& box = boxes[hovered];
-                if (!box.files.empty()) for (const auto& file : box.files) openFile(file);
-                else if (!box.path.empty()) openFile(box.path);
+                if (!box.files.empty()) for (const auto& file : box.files) openFile(file, 0);
+                else if (!box.path.empty()) openFile(box.path, 0);
             }
         }
     }

@@ -55,8 +55,14 @@ enum LifecycleSlot : size_t { lifecycleSetup, lifecycleUpdate, lifecycleDraw, li
     lifecycleAudio, lifecycleThreads, lifecycleCount };
 using LifecycleDeclarations = std::array<std::vector<std::string>, lifecycleCount>;
 using ClassLifecycle = std::map<std::string, LifecycleDeclarations>;
+struct SourceLocation {
+    std::string file;
+    int line = 0; // 1-based; zero means unknown.
+};
 struct ClassDetails {
     std::vector<std::string> bases, reactions;
+    std::map<std::string, int> declarationLines; // Project-relative file -> class line.
+    std::map<std::string, SourceLocation> methodLocations;
 };
 using ClassSourceDetails = std::map<std::string, ClassDetails>;
 // Source evidence, not proof that a method is called. Keys follow classFiles' simple class names.
