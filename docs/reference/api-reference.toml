@@ -11696,6 +11696,7 @@ description.en = "Draws text with the loaded font."
 description.ja = "読み込んだフォントでテキストを描画する。"
 description.ko = "로드된 폰트로 텍스트를 그린다."
 details.en = '''
+- In horizontal writing, `Center` centers each line on x and `Right` aligns each line’s right edge to x, just like `drawBitmapString` and `drawBitmapStringHighlight`.
 - For N horizontal lines, the Font block is `N * lineHeight` tall: `Top`, `Center`, and `Bottom` anchor the block, with `(lineHeight - (ascent - descent)) / 2` above and below each metric box; `Baseline` anchors the first line's baseline.
 
 `Top` includes half-leading above the first metric box. To place the glyph metric top exactly at y, use a loaded `Font font` member and baseline alignment:
@@ -11715,6 +11716,7 @@ void tcApp::draw() {
 - Call Font methods on the main thread. `loadAsync` handles background preparation internally, while shared-cache access, GPU work, and completion delivery occur on the main thread.
 '''
 details.ja = '''
+- 横書きでは、`drawBitmapString` と `drawBitmapStringHighlight` と同じく、`Center` は各行の中央を x に、`Right` は各行の右端を x に揃えます。
 - 横書きの Font テキストは N 行で高さ `N * lineHeight` のブロックを作り、`Top`・`Center`・`Bottom` はブロックを基準に、各メトリクスボックスの上下に `(lineHeight - (ascent - descent)) / 2` を配置します。`Baseline` は先頭行のベースラインを基準にします。
 
 `Top` では、先頭のメトリクスボックスの上に半行間（half-leading）が入ります。グリフのメトリクス上端を y に正確に合わせるには、読み込み済みの `Font font` メンバーを使ってベースライン揃えを指定します。
@@ -11734,6 +11736,7 @@ void tcApp::draw() {
 - Font の関数はメインスレッドで呼び出してください。`loadAsync` は内部でバックグラウンドの準備を行いますが、共有キャッシュへのアクセス、GPU 処理、完了通知はメインスレッドで行います。
 '''
 details.ko = '''
+- 가로쓰기에서는 `drawBitmapString`, `drawBitmapStringHighlight`와 같이 `Center`는 각 줄의 중앙을 x에, `Right`는 각 줄의 오른쪽 끝을 x에 맞춥니다.
 - 가로쓰기 Font 텍스트는 N줄로 높이가 `N * lineHeight`인 블록을 만들며 `Top`, `Center`, `Bottom`은 블록을 기준으로 각 메트릭 상자 위아래에 `(lineHeight - (ascent - descent)) / 2`를 배치합니다. `Baseline`은 첫 줄의 기준선을 기준으로 합니다.
 
 `Top`은 첫 메트릭 상자 위의 반행간을 포함합니다. 글리프 메트릭 상단을 정확히 y에 맞추려면 로드된 `Font font` 멤버로 기준선 정렬을 지정합니다.
@@ -50418,7 +50421,7 @@ details.en = '''
 - A newline (`\n`) starts a new line. The spacing between lines defaults to the font height (`getBitmapFontHeight()`) and can be changed with `setBitmapLineHeight()`. A tab (`\t`) advances by 8 character widths.
 - The anchor point used for (x, y) is controlled by `setTextAlign()`; see that entry for the available alignments and what they affect.
 - Fill and stroke settings have no effect on bitmap text: it is always drawn filled, using the current drawing color set by `setColor()`.
-- For multi-line text, a center or right horizontal alignment aligns the whole block to the width of its widest line, not each line individually, so shorter lines are not re-centered on their own.
+- For multi-line text, `Center` centers each line on x and `Right` aligns each line’s right edge to x, just like horizontal `Font::drawString`. Vertical alignment still applies to the whole block.
 - The `Vec3` overloads project the position through the current camera (an `EasyCam` scope or the default screen) and draw the label as a screen-facing billboard with no depth test, so it is always drawn on top of the 3D scene. On the default screen, `z = 0` lines up exactly with the 2D coordinates. A point behind the camera draws nothing. `screenFixed = true` keeps a constant pixel size regardless of distance; `screenFixed = false` scales the label in world units at its depth, so it shrinks with distance (an extra `scale` multiplies this size in that overload).
 - The first draw of a character that has not been used before updates the shared font atlas texture; later draws of the same characters are cheap.
 - The old `bitmapfont` names are deprecated and will be removed in v1.0.0. Use `GLYPH_WIDTH_HALF` for `GLYPH_WIDTH`, `CELL_W`/`CELL_H` for `CHAR_TEX_WIDTH`/`CHAR_TEX_HEIGHT`, `CELLS_PER_ROW` for `CHARS_PER_ROW`, `TEX_CELL_W`/`TEX_CELL_H` for `TEX_CHAR_WIDTH`/`TEX_CHAR_HEIGHT`, and `asciiGlyph()` for `getCharBitmap()`. Replace `getCharTexCoord()` with `lookupGlyph()` and the cell size, as below. These ratios are for the full 512x512 atlas from `generateAtlasPixels()`; there is no public API for the renderer's current UV coordinates, so draw text with `drawBitmapString()`.
@@ -50437,7 +50440,7 @@ details.ja = '''
 - 改行文字 (`\n`) で次の行に移ります。行の間隔はデフォルトでフォントの高さ（`getBitmapFontHeight()` の値）になり、`setBitmapLineHeight()` で変更できます。タブ文字 (`\t`) は半角文字8個分だけ進みます。
 - (x, y) の基準点は `setTextAlign()` で設定します。利用できる配置の種類と影響範囲はそちらを参照してください。
 - 塗り（fill）やストローク（stroke）の設定はビットマップテキストには影響しません。常に塗りで描画され、`setColor()` で設定した現在の描画色が使われます。
-- 複数行のテキストで中央揃えや右揃えを指定すると、最も長い行の幅を基準にブロック全体が揃えられます。各行が個別に中央揃えされるわけではないため、短い行はブロックの基準位置からずれて見えます。
+- 複数行のテキストでは、横書きの `Font::drawString` と同じく、`Center` は各行の中央を x に、`Right` は各行の右端を x に揃えます。垂直方向の揃えはブロック全体に適用されます。
 - `Vec3` 版のオーバーロードは、現在のカメラ（`EasyCam` のスコープ、またはデフォルトの画面）を通して位置を投影し、深度テストなしで画面に正対するビルボードとしてラベルを描画します。そのため常に3Dシーンの手前に描画されます。デフォルトの画面では `z = 0` が2D座標とそのまま一致します。カメラの後ろにある点は描画されません。`screenFixed = true` のときは距離に関わらずピクセルサイズが一定になり、`screenFixed = false` のときはラベルの奥行きにおけるワールド単位でサイズが決まるため、距離が遠くなるほど小さく見えます（このオーバーロードでは、この大きさに `scale` を掛け合わせます）。
 - まだ使われていない文字を初めて描画するときは、共有のフォントアトラステクスチャが更新されます。同じ文字を描画する以降の呼び出しは軽量です。
 - 旧 `bitmapfont` の名前は非推奨で、v1.0.0 で削除されます。`GLYPH_WIDTH` は `GLYPH_WIDTH_HALF`、`CHAR_TEX_WIDTH`/`CHAR_TEX_HEIGHT` は `CELL_W`/`CELL_H`、`CHARS_PER_ROW` は `CELLS_PER_ROW`、`TEX_CHAR_WIDTH`/`TEX_CHAR_HEIGHT` は `TEX_CELL_W`/`TEX_CELL_H`、`getCharBitmap()` は `asciiGlyph()` に置き換えてください。`getCharTexCoord()` は、下のように `lookupGlyph()` とセルの寸法で置き換えます。この比率は `generateAtlasPixels()` が返す 512x512 のアトラス全体に対するものです。レンダラーが今使っている UV 座標を得る公開 API はないので、テキストは `drawBitmapString()` で描画してください。
@@ -50456,7 +50459,7 @@ details.ko = '''
 - 줄바꿈 문자(`\n`)로 다음 줄로 넘어갑니다. 줄 간격은 기본적으로 폰트 높이(`getBitmapFontHeight()` 값)이며, `setBitmapLineHeight()`로 변경할 수 있습니다. 탭 문자(`\t`)는 반각 문자 8개 너비만큼 이동합니다.
 - (x, y)의 기준점은 `setTextAlign()`으로 설정합니다. 사용 가능한 정렬 종류와 영향 범위는 해당 항목을 참조하세요.
 - 채우기(fill)와 선(stroke) 설정은 비트맵 텍스트에 영향을 주지 않습니다. 항상 채워진 상태로 그려지며, `setColor()`로 설정한 현재 드로잉 색상이 사용됩니다.
-- 여러 줄 텍스트에서 가운데 정렬이나 오른쪽 정렬을 지정하면, 가장 긴 줄의 너비를 기준으로 블록 전체가 정렬됩니다. 각 줄이 개별적으로 가운데 정렬되는 것은 아니므로, 짧은 줄은 블록의 기준 위치에서 벗어난 것처럼 보입니다.
+- 여러 줄 텍스트에서는 가로쓰기 `Font::drawString`과 같이 `Center`는 각 줄의 중앙을 x에, `Right`는 각 줄의 오른쪽 끝을 x에 맞춥니다. 수직 정렬은 블록 전체에 적용됩니다.
 - `Vec3` 오버로드는 현재 카메라(`EasyCam` 스코프 또는 기본 화면)를 통해 위치를 투영하고, 깊이 테스트 없이 화면을 향하는 빌보드로 라벨을 그립니다. 그래서 항상 3D 장면 위에 그려집니다. 기본 화면에서는 `z = 0`이 2D 좌표와 정확히 일치합니다. 카메라 뒤에 있는 점은 그려지지 않습니다. `screenFixed = true`이면 거리와 관계없이 픽셀 크기가 일정하게 유지되고, `screenFixed = false`이면 라벨의 깊이에서의 월드 단위로 크기가 정해져 거리가 멀어질수록 작아집니다(이 오버로드에서는 이 크기에 `scale`을 곱합니다).
 - 아직 사용되지 않은 문자를 처음 그릴 때는 공유 폰트 아틀라스 텍스처가 업데이트됩니다. 이후 같은 문자를 그리는 호출은 가볍습니다.
 - 이전 `bitmapfont` 이름은 사용 중단되었으며 v1.0.0에서 제거됩니다. `GLYPH_WIDTH`는 `GLYPH_WIDTH_HALF`, `CHAR_TEX_WIDTH`/`CHAR_TEX_HEIGHT`는 `CELL_W`/`CELL_H`, `CHARS_PER_ROW`는 `CELLS_PER_ROW`, `TEX_CHAR_WIDTH`/`TEX_CHAR_HEIGHT`는 `TEX_CELL_W`/`TEX_CELL_H`, `getCharBitmap()`은 `asciiGlyph()`로 바꾸세요. `getCharTexCoord()`는 아래처럼 `lookupGlyph()`와 셀 크기로 바꿉니다. 이 비율은 `generateAtlasPixels()`가 반환하는 512x512 아틀라스 전체에 대한 값입니다. 렌더러가 현재 사용하는 UV 좌표를 얻는 공개 API는 없으므로 텍스트는 `drawBitmapString()`으로 그리세요.
@@ -60341,24 +60344,24 @@ description.ko = "Font 및 비트맵 텍스트의 정렬 기준점을 설정한�
 details.en = '''
 - For N horizontal lines, the Font block is `N * lineHeight` tall: `Top`, `Center`, and `Bottom` anchor the block, with `(lineHeight - (ascent - descent)) / 2` above and below each metric box; `Baseline` anchors the first line's baseline.
 - Sets the horizontal anchor `h` (`Left`, `Center`, or `Right`) and vertical anchor `v` (`Top`, `Center`, `Bottom`, or `Baseline`) used by every `drawBitmapString` overload and by `drawBitmapStringHighlight` for the (x, y) position passed to them. The default is `(Left, Top)`.
-- The horizontal anchor is measured against each string's own width at draw time, so it follows the text as its content changes between calls; for multi-line text it aligns the whole block to its widest line (see `drawBitmapString`).
-- The vertical anchor uses the whole text height as returned by `getBitmapStringHeight()`, which includes every line and the current `setBitmapLineHeight()`. With `Center` the block is centered on y, and with `Bottom` the last line ends at y. `drawBitmapStringHighlight` uses the same offsets, so its background rectangle always matches the text.
+- The horizontal anchor is measured against each string's own width at draw time, so it follows the text as its content changes between calls; for multi-line text, `Center` centers each line on x and `Right` aligns each line’s right edge to x, as with horizontal `Font::drawString`.
+- The vertical anchor uses the whole text height as returned by `getBitmapStringHeight()`, which includes every line and the current `setBitmapLineHeight()`. With `Center` the block is centered on y, and with `Bottom` the last line ends at y. `drawBitmapStringHighlight` aligns each line the same way; its background remains one rectangle covering the whole block, using the widest line.
 - `Baseline` positions (x, y) at the first line's baseline (the bottom of the 13-pixel glyph, with the 3 pixels of cell padding below it), whatever the number of lines or `setBitmapLineHeight()`, matching how most text editors and other font APIs place a baseline.
 - This value is part of the saved drawing style, so it is captured and restored by `pushStyle()`/`popStyle()`.
 '''
 details.ja = '''
 - 横書きの Font テキストは N 行で高さ `N * lineHeight` のブロックを作り、`Top`・`Center`・`Bottom` はブロックを基準に、各メトリクスボックスの上下に `(lineHeight - (ascent - descent)) / 2` を配置します。`Baseline` は先頭行のベースラインを基準にします。
 - `drawBitmapString` のすべてのオーバーロードと `drawBitmapStringHighlight` が、引数の (x, y) をどこに合わせるかを決める、水平方向の基準 `h`（`Left`、`Center`、`Right`）と垂直方向の基準 `v`（`Top`、`Center`、`Bottom`、`Baseline`）を設定します。既定値は `(Left, Top)` です。
-- 水平方向の基準点は描画のたびに、その文字列自身の幅を使って計算されます。そのため呼び出しごとにテキストの内容が変わっても追従します。複数行テキストの場合、水平方向の基準は最も長い行を基準にブロック全体に適用されます（詳しくは `drawBitmapString` を参照してください）。
-- 垂直方向の基準には、`getBitmapStringHeight()` が返す文字列全体の高さを使います。この高さにはすべての行と、現在の `setBitmapLineHeight()` の値が含まれます。`Center` では文字列全体が y を中心に配置され、`Bottom` では最後の行の下端が y に揃います。`drawBitmapStringHighlight` も同じオフセットを使うため、背景の矩形は常にテキストと一致します。
+- 水平方向の基準点は描画のたびに、その文字列自身の幅を使って計算されます。そのため呼び出しごとにテキストの内容が変わっても追従します。複数行テキストでは、横書きの `Font::drawString` と同じく、`Center` は各行の中央を x に、`Right` は各行の右端を x に揃えます。
+- 垂直方向の基準には、`getBitmapStringHeight()` が返す文字列全体の高さを使います。この高さにはすべての行と、現在の `setBitmapLineHeight()` の値が含まれます。`Center` では文字列全体が y を中心に配置され、`Bottom` では最後の行の下端が y に揃います。`drawBitmapStringHighlight` も各行を同じように揃えます。背景は最も長い行の幅を使い、ブロック全体を覆う一つの矩形です。
 - `Baseline` を指定すると、(x, y) が1行目のベースライン（高さ13ピクセルのグリフの下端。その下に3ピクセルのセルのパディングが続きます）に合わせられます。行数や `setBitmapLineHeight()` には影響されません。これは多くのテキストエディタや他のフォント API でのベースラインの考え方と同じです。
 - この値は描画スタイルの一部として保存されるため、`pushStyle()` / `popStyle()` で保存・復元されます。
 '''
 details.ko = '''
 - 가로쓰기 Font 텍스트는 N줄로 높이가 `N * lineHeight`인 블록을 만들며 `Top`, `Center`, `Bottom`은 블록을 기준으로 각 메트릭 상자 위아래에 `(lineHeight - (ascent - descent)) / 2`를 배치합니다. `Baseline`은 첫 줄의 기준선을 기준으로 합니다.
 - `drawBitmapString`의 모든 오버로드와 `drawBitmapStringHighlight`가 전달받은 (x, y)를 어디에 맞출지 정하는, 수평 기준 `h`(`Left`, `Center`, `Right`)와 수직 기준 `v`(`Top`, `Center`, `Bottom`, `Baseline`)를 설정합니다. 기본값은 `(Left, Top)`입니다.
-- 수평 기준점은 그릴 때마다 해당 문자열 자신의 너비를 기준으로 다시 계산되므로, 호출마다 텍스트 내용이 바뀌어도 따라갑니다. 여러 줄 텍스트의 경우 수평 기준은 가장 긴 줄을 기준으로 블록 전체에 적용됩니다(자세한 내용은 `drawBitmapString` 참조).
-- 수직 기준에는 `getBitmapStringHeight()`가 반환하는 문자열 전체의 높이를 사용합니다. 이 높이에는 모든 줄과 현재 `setBitmapLineHeight()` 값이 포함됩니다. `Center`이면 문자열 전체가 y를 중심으로 배치되고, `Bottom`이면 마지막 줄의 하단이 y에 맞춰집니다. `drawBitmapStringHighlight`도 같은 오프셋을 사용하므로 배경 사각형은 항상 텍스트와 일치합니다.
+- 수평 기준점은 그릴 때마다 해당 문자열 자신의 너비를 기준으로 다시 계산되므로, 호출마다 텍스트 내용이 바뀌어도 따라갑니다. 여러 줄 텍스트에서는 가로쓰기 `Font::drawString`과 같이 `Center`는 각 줄의 중앙을 x에, `Right`는 각 줄의 오른쪽 끝을 x에 맞춥니다.
+- 수직 기준에는 `getBitmapStringHeight()`가 반환하는 문자열 전체의 높이를 사용합니다. 이 높이에는 모든 줄과 현재 `setBitmapLineHeight()` 값이 포함됩니다. `Center`이면 문자열 전체가 y를 중심으로 배치되고, `Bottom`이면 마지막 줄의 하단이 y에 맞춰집니다. `drawBitmapStringHighlight`도 각 줄을 같은 방식으로 정렬합니다. 배경은 가장 긴 줄의 너비를 사용하여 블록 전체를 덮는 하나의 사각형입니다.
 - `Baseline`을 지정하면 (x, y)가 첫 줄의 베이스라인(높이 13픽셀 글리프의 하단이며, 그 아래에 셀 여백 3픽셀이 이어짐)에 맞춰집니다. 줄 수나 `setBitmapLineHeight()`의 영향을 받지 않습니다. 이는 대부분의 텍스트 편집기나 다른 폰트 API의 베이스라인 개념과 같습니다.
 - 이 값은 드로잉 스타일의 일부로 저장되므로, `pushStyle()` / `popStyle()`로 저장·복원됩니다.
 '''
