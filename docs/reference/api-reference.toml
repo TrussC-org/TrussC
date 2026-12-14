@@ -57145,7 +57145,10 @@ details.en = '''
 - Accepts one to four `float` coordinates, a `Vec2`, or a `Vec3`. Vector overloads use the vector components as coordinates.
 - Coordinates have no fixed units. Nearby coordinates produce smoothly changing values; multiplying coordinates by a larger scale produces faster variation over the same input distance.
 - Returns a `float` calculated as `signedNoise(...) * 0.5f + 0.5f`, with a nominal range of 0–1. The result is not clamped.
-- The seeded 3D overload is `noise(float x, float y, float z, int seed)`. An `int` fourth argument selects this overload; a `float` fourth argument selects the four-coordinate overload. Only the lowest eight bits of `seed` are used, so seeds differing by 256 produce the same pattern.
+- `noise(float x, float y, float z, int seed)` is deprecated and will be removed in v1.0.0. The integer only shifts x: it samples `noise(x + seed, y, z)`, using only the lowest eight bits (256 equals 0; -1 equals 255). TrussC provides no independently seeded noise API. Pass a `float` fourth argument for the 4D form:
+```cpp
+void tcApp::draw() { (void)noise(0.25f, 0.5f, 0.75f, 1.0f); }
+```
 - The four-coordinate overload averages signed 3D samples at `(x, y, z)` and `(x + w, y + w, z + w)` before remapping the result. It approximates 4D noise rather than evaluating a four-dimensional gradient field.
 - The same coordinates and seed produce the same value; overloads without a seed use seed `0`. The underlying 3D pattern repeats every 256 coordinate units along each axis.
 - `noise`, `signedNoise`, and `fbm` calculate values on the CPU without changing shared state or requiring graphics initialization, and can be called from any thread.
@@ -57154,7 +57157,10 @@ details.ja = '''
 - 1〜4 個の `float` 座標、`Vec2`、または `Vec3` を受け取ります。ベクトルのオーバーロードは各成分を座標として使用します。
 - 座標に固定の単位はありません。近い座標では値が滑らかに変化し、座標に掛ける倍率を大きくすると、同じ入力距離でより速く変化します。
 - `signedNoise(...) * 0.5f + 0.5f` を `float` で返し、範囲の目安は 0〜1 です。結果はクランプされません。
-- シード付き 3D のオーバーロードは `noise(float x, float y, float z, int seed)` です。第 4 引数が `int` ならこのオーバーロード、`float` なら 4 座標のオーバーロードが選ばれます。`seed` は下位 8 ビットだけを使用するため、256 だけ異なるシードは同じパターンになります。
+- `noise(float x, float y, float z, int seed)` は非推奨で、v1.0.0 で削除予定です。整数は x をずらすだけで、`noise(x + seed, y, z)` に相当します。下位 8 ビットだけを使うため、256 は 0、-1 は 255 と同じです。独立したシード付きノイズの API はありません。4D 形式では第 4 引数に `float` を渡してください:
+```cpp
+void tcApp::draw() { (void)noise(0.25f, 0.5f, 0.75f, 1.0f); }
+```
 - 4 座標のオーバーロードは、`(x, y, z)` と `(x + w, y + w, z + w)` での符号付き 3D ノイズを平均してから変換します。4 次元の勾配場を計算する方式ではなく、4D ノイズの近似です。
 - 同じ座標とシードからは同じ値を返し、シードを指定しないオーバーロードはシード `0` を使用します。基になる 3D パターンは各軸で座標 256 単位ごとに繰り返します。
 - `noise`、`signedNoise`、`fbm` は共有状態を変更せずに CPU で値を計算し、グラフィックスの初期化も必要としないため、どのスレッドからでも呼び出せます。
@@ -57163,7 +57169,10 @@ details.ko = '''
 - 1~4개의 `float` 좌표, `Vec2` 또는 `Vec3`를 받습니다. 벡터 오버로드는 각 성분을 좌표로 사용합니다.
 - 좌표에는 고정된 단위가 없습니다. 가까운 좌표에서는 값이 부드럽게 변하며, 좌표에 곱하는 배율을 높이면 같은 입력 거리에서 더 빠르게 변합니다.
 - `signedNoise(...) * 0.5f + 0.5f`를 `float`로 반환하며 명목상 범위는 0~1입니다. 결과를 클램프하지 않습니다.
-- 시드가 있는 3D 오버로드는 `noise(float x, float y, float z, int seed)`입니다. 네 번째 인수가 `int`이면 이 오버로드를 선택하고, `float`이면 네 좌표 오버로드를 선택합니다. `seed`의 하위 8비트만 사용하므로 256만큼 차이 나는 시드는 같은 패턴을 만듭니다.
+- `noise(float x, float y, float z, int seed)`는 deprecated이며 v1.0.0에서 제거될 예정입니다. 정수는 x만 이동하여 `noise(x + seed, y, z)`를 샘플링합니다. 하위 8비트만 사용하므로 256은 0, -1은 255와 같습니다. 독립적인 시드 노이즈 API는 없습니다. 4D 형식에는 네 번째 인수를 `float`로 전달하세요:
+```cpp
+void tcApp::draw() { (void)noise(0.25f, 0.5f, 0.75f, 1.0f); }
+```
 - 네 좌표 오버로드는 `(x, y, z)`와 `(x + w, y + w, z + w)`에서 구한 부호 있는 3D 노이즈를 평균한 후 변환합니다. 4차원 기울기장을 계산하는 방식이 아니라 4D 노이즈의 근사입니다.
 - 좌표와 시드가 같으면 같은 값을 반환하며, 시드를 지정하지 않는 오버로드는 시드 `0`을 사용합니다. 기반 3D 패턴은 각 축에서 좌표 256단위마다 반복됩니다.
 - `noise`, `signedNoise`, `fbm`은 공유 상태를 변경하지 않고 CPU에서 값을 계산하며 그래픽 초기화도 필요하지 않으므로 어느 스레드에서나 호출할 수 있습니다.
@@ -61228,16 +61237,28 @@ description.en = "Returns signed Perlin noise."
 description.ja = "符号付きのパーリンノイズを返す。"
 description.ko = "부호 있는 Perlin 노이즈를 반환한다."
 details.en = '''
+- `signedNoise(float, float, float, int)` is deprecated until removal in v1.0.0. The integer only shifts x, using its lowest eight bits; there is no independently seeded noise API. Use a `float` fourth argument for the 4D form:
+```cpp
+void tcApp::draw() { (void)signedNoise(0.25f, 0.5f, 0.75f, 1.0f); }
+```
 - Accepts one to four `float` coordinates, a `Vec2`, a `Vec3`, or three `float` coordinates followed by an `int` seed. Returns a `float` centered on zero, with a nominal range of -1–1; the result is not clamped.
 - The one- and two-coordinate overloads sample 3D noise with omitted coordinates set to zero. One- through three-coordinate forms, including the seeded form, return zero when all supplied coordinates are integers.
 - Coordinate units, seed selection, the four-coordinate approximation, determinism, and threading rules are described in `noise`.
 '''
 details.ja = '''
+- `signedNoise(float, float, float, int)` は非推奨で、v1.0.0 で削除予定です。整数は下位 8 ビットで x をずらすだけで、独立したシード付きノイズの API はありません。4D 形式では第 4 引数に `float` を渡してください:
+```cpp
+void tcApp::draw() { (void)signedNoise(0.25f, 0.5f, 0.75f, 1.0f); }
+```
 - 1〜4 個の `float` 座標、`Vec2`、`Vec3`、または 3 個の `float` 座標と末尾の `int` シードを受け取ります。0 を中心とする `float` を返し、範囲の目安は -1〜1 ですが、結果はクランプされません。
 - 1 座標と 2 座標のオーバーロードは、省略された座標を 0 として 3D ノイズを計算します。シード付きの形式を含め、1〜3 座標の形式では、指定した座標がすべて整数の場合に 0 を返します。
 - 座標の単位、シードの選択、4 座標の近似、再現性、スレッドの扱いは `noise` を参照してください。
 '''
 details.ko = '''
+- `signedNoise(float, float, float, int)`는 deprecated이며 v1.0.0에서 제거될 예정입니다. 정수는 하위 8비트로 x만 이동하며 독립적인 시드 노이즈 API는 없습니다. 4D 형식에는 네 번째 인수를 `float`로 전달하세요:
+```cpp
+void tcApp::draw() { (void)signedNoise(0.25f, 0.5f, 0.75f, 1.0f); }
+```
 - 1~4개의 `float` 좌표, `Vec2`, `Vec3` 또는 3개의 `float` 좌표 뒤에 오는 `int` 시드를 받습니다. 0을 중심으로 하는 `float`를 반환하며 명목상 범위는 -1~1이지만 결과를 클램프하지 않습니다.
 - 한 좌표 및 두 좌표 오버로드는 생략된 좌표를 0으로 설정하여 3D 노이즈를 계산합니다. 시드가 있는 형식을 포함해 1~3개 좌표 형식에서는 지정한 좌표가 모두 정수이면 0을 반환합니다.
 - 좌표 단위, 시드 선택, 네 좌표 근사, 재현성, 스레드 처리 규칙은 `noise`를 참조하세요.
