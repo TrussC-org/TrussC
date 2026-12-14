@@ -8,6 +8,7 @@
 #include <vector>
 #include <bitset>
 #include <cstdint>
+#include <type_traits>
 #include <unordered_map>
 #include <cmath>
 #include <chrono>
@@ -340,7 +341,16 @@ inline bool toBool(const std::string& str) {
 template <class T>
 std::string toHex(const T& value) {
     std::ostringstream out;
-    out << std::hex << std::uppercase << value;
+    out << std::hex << std::uppercase;
+    if constexpr (std::is_same_v<std::remove_cv_t<T>, char> ||
+                  std::is_same_v<std::remove_cv_t<T>, signed char> ||
+                  std::is_same_v<std::remove_cv_t<T>, unsigned char>) {
+        // Format the byte value, including signed bytes, rather than a character.
+        out << std::setfill('0') << std::setw(2)
+            << static_cast<unsigned int>(static_cast<unsigned char>(value));
+    } else {
+        out << value;
+    }
     return out.str();
 }
 
