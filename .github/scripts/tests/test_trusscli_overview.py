@@ -56,7 +56,7 @@ void startWorkers() {
 }
 class Flower : Node { void draw(); };
 )cpp";
-    std::ofstream(project / "src/tcApp.cpp") << "void tcApp::draw() {}\n";
+    std::ofstream(project / "src/tcApp.cpp") << "void tcApp::draw() {}\n\nvoid tcApp::update() {}\n";
     files.appThreadNames = sourceThreadNames(project / "src");
     assert(files.appThreadNames == (std::vector<std::string>{"app-loader", "constructor-name", "custom-worker-name"}));
     // Fuzz-style hostile source: huge comments/literals, nested comments,
@@ -121,7 +121,9 @@ void launch() {
     expectPart(rows, "Reacts", "mousePressed → Button", "src/tcApp.h", 7);
     expectPart(rows, "Threads", "Worker: thread code", "src/tcApp.h", 9);
     expectPart(rows, "Roles", "tcApp: update, draw, events", "src/tcApp.h", 3);
-    assert(details.at("tcApp").methodLocations.at("update").line == 4);
+    // update is declared in tcApp.h (line 4) and defined in tcApp.cpp: the definition wins.
+    assert(details.at("tcApp").methodLocations.at("update").file == "src/tcApp.cpp");
+    assert(details.at("tcApp").methodLocations.at("update").line == 3);
     assert(details.at("tcApp").methodLocations.at("draw").file == "src/tcApp.cpp");
     assert(details.at("tcApp").methodLocations.at("draw").line == 1);
     auto withoutLines = details;

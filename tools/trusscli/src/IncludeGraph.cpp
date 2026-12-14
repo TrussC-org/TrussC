@@ -193,7 +193,14 @@ size_t bodyEnd(const std::string& text, size_t opening) {
     }
     return text.size();
 }
-void scanLifecycle(const std::string& tokens, const std::string& file, LifecycleDeclarations& slots, ClassDetails* details, const std::function<int(size_t)>& lineAt) {
+void scanLifecycle(const std::string& tokens, const std::string& file, LifecycleDeclarations& slots, ClassDetails* details,
+    const std::function<int(size_t)>& lineAt, bool definitions = false) {
+    // Out-of-line definitions (Class::method in a .cpp) win over the class-body declaration.
+    auto locate = [&](const std::string& name, size_t offset) {
+        SourceLocation location{file, lineAt(offset)};
+        if (definitions) details->methodLocations.insert_or_assign(name, location);
+        else details->methodLocations.try_emplace(name, location);
+    };
     static const std::array<std::regex, lifecycleCount> patterns = {
         std::regex(R"(\bvoid\s+setup\s*\()"), std::regex(R"(\bvoid\s+update\s*\()"),
         std::regex(R"(\bvoid\s+draw\s*\()"),
@@ -204,13 +211,13 @@ void scanLifecycle(const std::string& tokens, const std::string& file, Lifecycle
         for (std::sregex_iterator it(tokens.begin(), tokens.end(), reaction), end; it != end; ++it) {
             const auto name = (*it)[1].str();
             if (std::find(details->reactions.begin(), details->reactions.end(), name) == details->reactions.end()) details->reactions.push_back(name);
-            details->methodLocations.try_emplace(name, SourceLocation{file, lineAt(static_cast<size_t>(it->position()))});
+            locate(name, static_cast<size_t>(it->position()));
         }
         const std::regex listener(R"(\.\s*([A-Za-z_][A-Za-z_0-9]*)\s*\.\s*listen\s*\()");
         for (std::sregex_iterator it(tokens.begin(), tokens.end(), listener), end; it != end; ++it) {
             const auto name = (*it)[1].str();
             if (std::find(details->reactions.begin(), details->reactions.end(), name) == details->reactions.end()) details->reactions.push_back(name);
-            details->methodLocations.try_emplace(name, SourceLocation{file, lineAt(static_cast<size_t>(it->position()))});
+            locate(name, static_cast<size_t>(it->position()));
         }
     }
     for (size_t i = 0; i < slots.size(); ++i) {
@@ -218,7 +225,7 @@ void scanLifecycle(const std::string& tokens, const std::string& file, Lifecycle
             if (std::find(slots[i].begin(), slots[i].end(), file) == slots[i].end()) slots[i].push_back(file);
             const char* methodNames[] = {"setup", "update", "draw", "", "audioOut", "threadedFunction"};
             if (details && i != lifecycleEvents && (i != lifecycleThreads || match->str().find("threadedFunction") != std::string::npos))
-                details->methodLocations.try_emplace(methodNames[i], SourceLocation{file, lineAt(static_cast<size_t>(match->position()))});
+                locate(methodNames[i], static_cast<size_t>(match->position()));
         }
     }
 }
@@ -322,7 +329,8 @@ std::map<std::string, std::vector<std::string>> classFiles(const std::filesystem
                 const auto opening = static_cast<size_t>(match->position() + match->length() - 1);
                 const auto prefix = "void " + (*match)[2].str() + "(";
                 scanLifecycle(prefix + tokens.substr(opening, bodyEnd(tokens, opening) - opening), relative, (*lifecycle)[name], details ? &(*details)[name] : nullptr,
-                    [&](size_t offset) { return source.lineAt(offset < prefix.size() ? static_cast<size_t>(match->position()) : opening + offset - prefix.size()); });
+                    [&](size_t offset) { return source.lineAt(offset < prefix.size() ? static_cast<size_t>(match->position()) : opening + offset - prefix.size()); },
+                    true);
             }
         }
     }
