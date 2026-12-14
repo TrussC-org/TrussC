@@ -31802,25 +31802,28 @@ related = ["Sound::resume", "Sound::isPaused", "Sound::play"]
 ["Sound::play"]
 category = "sound"
 keywords = ["start", "resume", "go", "playback", "dropped", "polyphony"]
-description.en = "Start playback from the beginning."
-description.ja = "先頭から再生を開始する。"
-description.ko = "처음부터 재생을 시작한다."
+description.en = "Start playback."
+description.ja = "再生を開始する。"
+description.ko = "재생을 시작한다."
 details.en = '''
-- Stops this `Sound`'s previous voice before starting a new voice at the beginning, using its stored volume, pan, speed, loop, mix mode, channel map, and channel gains. Use `resume()` to continue paused playback.
+- A position set before `play()` is applied once via `setCurrentTime()`; later plain `play()` calls start from the beginning.
+- Stops this `Sound`'s previous voice before starting a new voice, using its stored volume, pan, speed, loop, mix mode, channel map, and channel gains. Use `resume()` to continue paused playback.
 - Returns `true` when a voice is created, or `false` when no source is loaded or the engine rejects playback. Voice creation alone does not validate an externally supplied buffer's PCM data.
 - The engine rejects playback when the `AudioSettings::maxPolyphony` cap (none by default) is reached, copies sharing a stream reach its `maxPolyphony`, the stream file cannot be reopened, or no output device is running. Rejections are logged as warnings and counted in `AudioEngine::getStats()`.
 - Copies share the current voice, so stopping or pausing through one copy affects the others, and restarting through one copy first stops that shared voice. Keep a `Sound` or a copy alive while it plays; destroying or overwriting its last handle stops the voice and frees its slot, including looping and one-shot playback.
 - Serialize application access to each `Sound`; its stored settings are not synchronized between application threads. Settings can be changed while the audio thread mixes the voice, but loading, playback control, and position access belong outside audio callbacks because they can allocate, perform file I/O, or take engine locks.
 '''
 details.ja = '''
-- この `Sound` の前のボイスを停止してから、保存されている音量、パン、速度、ループ、ミックス方式、チャンネルマップ、チャンネルゲインを使って新しいボイスを先頭から再生します。一時停止から続ける場合は `resume()` を使います。
+- `play()` 前に指定した位置は `setCurrentTime()` を通して一度だけ適用し、その後の通常の `play()` は先頭から再生します。
+- この `Sound` の前のボイスを停止してから、保存されている音量、パン、速度、ループ、ミックス方式、チャンネルマップ、チャンネルゲインを使って新しいボイスを再生します。一時停止から続ける場合は `resume()` を使います。
 - ボイスを作成すると `true`、音源が読み込まれていない場合やエンジンが再生を拒否した場合は `false` を返します。ボイスの作成だけでは、外部から渡したバッファの PCM データを検証しません。
 - `AudioSettings::maxPolyphony` の上限（既定では上限なし）に達した場合、ストリームを共有するコピーが `maxPolyphony` に達した場合、ストリームのファイルを開き直せない場合、出力デバイスが動作していない場合に、エンジンは再生を拒否します。拒否は警告として記録され、`AudioEngine::getStats()` で集計されます。
 - コピーは現在のボイスを共有するため、一つのコピーから停止や一時停止をすると他のコピーにも影響し、再生し直す場合も最初に共有ボイスを停止します。再生中は `Sound` またはそのコピーを保持してください。最後のハンドルを破棄または上書きすると、ループ再生でも一回再生でもボイスが停止し、スロットが解放されます。
 - 各 `Sound` へのアプリ側のアクセスは直列化してください。保存される設定はアプリのスレッド間では同期されません。オーディオスレッドがボイスをミックスしている間も設定を変更できますが、読み込み、再生制御、再生位置へのアクセスは、メモリ確保、ファイル I/O、エンジンのロック取得を行う場合があるため、オーディオコールバックの外で行ってください。
 '''
 details.ko = '''
-- 이 `Sound`의 이전 보이스를 정지한 뒤 저장된 음량, 패닝, 속도, 반복, 믹싱 방식, 채널 맵, 채널 게인을 사용하여 새 보이스를 처음부터 재생합니다. 일시정지된 재생을 이어가려면 `resume()`을 사용합니다.
+- `play()` 전에 지정한 위치는 `setCurrentTime()`을 통해 한 번 적용하며 이후 일반 `play()`는 처음부터 재생합니다.
+- 이 `Sound`의 이전 보이스를 정지한 뒤 저장된 음량, 패닝, 속도, 반복, 믹싱 방식, 채널 맵, 채널 게인을 사용하여 새 보이스를 재생합니다. 일시정지된 재생을 이어가려면 `resume()`을 사용합니다.
 - 보이스를 생성하면 `true`를 반환하며, 음원이 로드되지 않았거나 엔진이 재생을 거부하면 `false`를 반환합니다. 보이스 생성만으로 외부에서 전달한 버퍼의 PCM 데이터를 검증하지는 않습니다.
 - `AudioSettings::maxPolyphony` 상한(기본값은 상한 없음)에 도달하거나, 스트림을 공유하는 복사본이 `maxPolyphony`에 도달하거나, 스트림 파일을 다시 열 수 없거나, 출력 장치가 동작하지 않으면 엔진이 재생을 거부합니다. 거부는 경고로 기록되며 `AudioEngine::getStats()`에서 집계됩니다.
 - 복사본은 현재 보이스를 공유하므로 한 복사본에서 정지하거나 일시정지하면 다른 복사본에도 영향을 주며, 다시 재생할 때도 먼저 공유 보이스를 정지합니다. 재생하는 동안 `Sound` 또는 복사본을 유지해야 합니다. 마지막 핸들을 파괴하거나 덮어쓰면 반복 재생과 한 번 재생 모두 보이스가 정지하고 슬롯이 해제됩니다.
@@ -31990,7 +31993,7 @@ description.en = "Seek to a playback time."
 description.ja = "指定した再生時刻にシークする。"
 description.ko = "지정한 재생 시각으로 시크한다."
 details.en = '''
-- `seconds` is an absolute time in seconds, rather than a normalized fraction. Requires a current voice and a loaded source; otherwise the call does nothing. Changing position does not start or resume playback.
+- `seconds` is an absolute time in seconds, rather than a normalized fraction. Requires a loaded source; otherwise the call does nothing. With no voice, or after its voice has ended or been stopped through a copy, remembers the latest request for the next successful `play()` (eager or streaming). The request is consumed once applied, and `stop()` clears it. Changing position does not start or resume playback.
 - Negative times are clamped to the beginning. For an eager buffer, times at or beyond the end are clamped to its last frame, or zero for an empty buffer; known-length streams also clamp to their available frames.
 - Eager playback changes position immediately. A stream changes audio position after the decoder seeks and the buffer refills; `getCurrentTime()` reports the requested position immediately, the latest pending request wins, and a paused stream plays from that position when resumed.
 - A stream with unknown length, reported by `getDuration()` as `0`, ignores the seek and logs a warning once per voice.
@@ -31998,7 +32001,7 @@ details.en = '''
 - This call takes an engine lock; for threading and shared voice rules, see `Sound::play`.
 '''
 details.ja = '''
-- `seconds` は正規化された割合ではなく、秒単位の絶対時刻です。現在のボイスと読み込まれた音源が必要で、どちらかがなければ何もしません。位置の変更では再生の開始や一時停止の解除は行いません。
+- `seconds` は正規化された割合ではなく、秒単位の絶対時刻です。読み込まれた音源がなければ何もしません。ボイスがない場合や、自然終了またはコピーからの停止後は、最後の要求を次に成功する `play()` まで保持します（通常音源・ストリーム共通）。適用後は消費され、`stop()` でも消去します。位置の変更では再生の開始や一時停止の解除は行いません。
 - 負の時刻は先頭に制限します。全体を読み込んだバッファでは、末尾以降の時刻を最後のフレームに制限し、空のバッファではゼロにします。長さが分かるストリームも、利用できるフレームの範囲に制限します。
 - 全体を読み込んだ音声は直ちに位置を変更します。ストリームではデコーダのシークとバッファの補充後に音が移ります。`getCurrentTime()` は要求した位置を直ちに返し、未完了の要求が複数ある場合は最後の要求が有効になり、一時停止中のストリームは再開時にその位置から再生します。
 - `getDuration()` が `0` を返す長さ不明のストリームでは、シークを無視し、ボイスごとに一度警告を記録します。
@@ -32006,7 +32009,7 @@ details.ja = '''
 - この呼び出しはエンジンのロックを取得します。スレッドと共有ボイスの扱いについては `Sound::play` を参照してください。
 '''
 details.ko = '''
-- `seconds`는 정규화된 비율이 아닌 초 단위 절대 시각입니다. 현재 보이스와 로드된 음원이 필요하며, 둘 중 하나라도 없으면 아무 작업도 하지 않습니다. 위치를 변경해도 재생을 시작하거나 일시정지를 해제하지 않습니다.
+- `seconds`는 정규화된 비율이 아닌 초 단위 절대 시각입니다. 로드된 음원이 없으면 아무 작업도 하지 않습니다. 보이스가 없거나 자연 종료 또는 복사본에서 정지한 후에는 마지막 요청을 다음에 성공하는 `play()`까지 기억합니다(일반 음원과 스트림 공통). 적용 후 요청을 소비하며 `stop()`도 요청을 지웁니다. 위치를 변경해도 재생을 시작하거나 일시정지를 해제하지 않습니다.
 - 음수 시각은 처음으로 제한합니다. 전체를 로드한 버퍼에서는 끝 이후의 시각을 마지막 프레임으로 제한하며 빈 버퍼에서는 0으로 제한합니다. 길이를 아는 스트림도 사용 가능한 프레임 범위로 제한합니다.
 - 전체를 로드한 오디오는 즉시 위치를 변경합니다. 스트림은 디코더가 시크하고 버퍼를 보충한 뒤 소리가 이동합니다. `getCurrentTime()`은 요청한 위치를 즉시 반환하며, 완료되지 않은 요청이 여러 개이면 마지막 요청이 적용되고, 일시정지 중인 스트림은 재개할 때 해당 위치부터 재생합니다.
 - `getDuration()`이 `0`을 반환하는 길이 미상의 스트림은 시크를 무시하고 보이스마다 한 번 경고를 기록합니다.
@@ -32015,11 +32018,8 @@ details.ko = '''
 '''
 related = ["Sound::getCurrentTime", "Sound::getDuration", "Sound::loadStream", "Sound::play"]
 snippet = '''
-// tcApp member: Sound sound;
-void tcApp::setup() {
-    if (sound.load("music.wav") && sound.play()) {
-        sound.setCurrentTime(10.0f);
-    }
+void tcApp::setup() { // tcApp member: Sound sound;
+    if (sound.load("music.wav")) { sound.setCurrentTime(10.0f); sound.play(); }
 }
 '''
 
@@ -32095,16 +32095,19 @@ description.en = "Stops playback and releases the voice."
 description.ja = "再生を停止してボイスを解放する。"
 description.ko = "재생을 정지하고 보이스를 해제한다."
 details.en = '''
+- Clears any start position remembered before `play()`.
 - Stops the current voice, clears its paused state, and frees its engine playback slot. Copies sharing the voice also observe it as stopped.
 - The loaded source and playback settings are retained, and the next `play()` starts from the beginning. Calling `stop()` again has no effect; use `pause()` and `resume()` to retain the playback position.
 - For a streaming voice, its decoder and file are also released. If the decoding worker is currently refilling that voice, they close when the worker releases its reference.
 '''
 details.ja = '''
+- `play()` 前に保持した開始位置も消去します。
 - 現在のボイスを停止し、一時停止状態を解除して、エンジンの再生枠を空けます。同じボイスを共有するコピーからも停止した状態になります。
 - 読み込んだ音源と再生設定は保持され、次の `play()` は先頭から再生します。繰り返し `stop()` を呼んでも何も変わりません。再生位置を保つには `pause()` と `resume()` を使ってください。
 - ストリーミングのボイスでは、デコーダとファイルも解放します。デコード用のワーカーがそのボイスのデータを補充中の場合、ワーカーが参照を解放した時点で閉じられます。
 '''
 details.ko = '''
+- `play()` 전에 기억한 시작 위치도 지웁니다.
 - 현재 보이스를 정지하고 일시 정지 상태를 해제하며 엔진의 재생 슬롯을 비웁니다. 같은 보이스를 공유하는 복사본에서도 정지 상태로 보입니다.
 - 로드된 소스와 재생 설정은 유지되며 다음 `play()`는 처음부터 재생합니다. `stop()`을 다시 호출해도 아무 변화가 없습니다. 재생 위치를 유지하려면 `pause()`와 `resume()`을 사용합니다.
 - 스트리밍 보이스는 디코더와 파일도 해제합니다. 디코딩 작업 스레드가 해당 보이스의 데이터를 보충 중이면 작업 스레드가 참조를 해제할 때 닫힙니다.
@@ -79903,24 +79906,21 @@ description.en = "Seeks to a playback position given as a fraction from 0 to 1."
 description.ja = "0〜1 の割合で指定した再生位置にシークする。"
 description.ko = "0~1 비율로 지정한 재생 위치로 시크한다."
 details.en = '''
-- Clamps `fraction` to 0–1 and calls `setCurrentTime(fraction * getDuration())`. Like `setCurrentTime()`, it needs a current voice; when the duration is 0 or unknown, it does nothing.
+- Clamps `fraction` to 0–1 and calls `setCurrentTime(fraction * getDuration())`. With a loaded source but no active voice (including after completion or a stop through a copy), remembers the position for the next successful `play()`, as described in `setCurrentTime()`; a duration of 0 or unknown cannot select a nonzero position.
 - To seek in seconds, use `setCurrentTime()`. See `Sound::setCurrentTime` for how a stream seeks.
 '''
 details.ja = '''
-- `fraction` を 0〜1 に収め、`setCurrentTime(fraction * getDuration())` を呼びます。`setCurrentTime()` と同じく現在のボイスが必要です。長さが 0 または不明な場合は何もしません。
+- `fraction` を 0〜1 に収め、`setCurrentTime(fraction * getDuration())` を呼びます。読み込んだ音源があり有効なボイスがない場合（自然終了やコピーからの停止後も含む）は、`setCurrentTime()` と同じく次に成功する `play()` の開始位置として保持します。長さが 0 または不明な場合はゼロ以外の位置を指定できません。
 - 秒で指定するなら `setCurrentTime()` を使ってください。ストリームでのシークの動作は `Sound::setCurrentTime` を参照してください。
 '''
 details.ko = '''
-- `fraction`을 0~1 범위로 제한하고 `setCurrentTime(fraction * getDuration())`을 호출합니다. `setCurrentTime()`과 마찬가지로 현재 보이스가 필요하며, 길이가 0이거나 알 수 없으면 아무 작업도 하지 않습니다.
+- `fraction`을 0~1 범위로 제한하고 `setCurrentTime(fraction * getDuration())`을 호출합니다. 로드된 음원이 있고 활성 보이스가 없으면(자연 종료 또는 복사본에서 정지한 후 포함) `setCurrentTime()`과 같이 다음에 성공하는 `play()`의 시작 위치로 기억합니다. 길이가 0이거나 알 수 없으면 0 이외의 위치를 지정할 수 없습니다.
 - 초 단위로 지정하려면 `setCurrentTime()`을 사용하세요. 스트림의 시크 동작은 `Sound::setCurrentTime`을 참조하세요.
 '''
 related = ["Sound::getPos", "Sound::setCurrentTime", "Sound::getDuration"]
 snippet = '''
-Sound sound; // tcApp member
-void tcApp::setup() {
-    if (sound.load("music.wav") && sound.play()) {
-        sound.setPos(0.5f);
-    }
+void tcApp::setup() { // tcApp member: Sound sound;
+    if (sound.load("music.wav")) { sound.setPos(0.5f); sound.play(); }
 }
 '''
 

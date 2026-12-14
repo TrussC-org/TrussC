@@ -274,6 +274,16 @@ void runScreenRecorderCaptureHookForTests(int frames) {
     if (auto hook = g_screenRecorderCaptureHook.load(std::memory_order_acquire)) hook(frames);
 }
 
+namespace {
+std::atomic<void (*)()> soundStartHook{nullptr};
+}
+void setSoundStartHookForTests(void (*hook)()) {
+    soundStartHook.store(hook, std::memory_order_release);
+}
+void runSoundStartHookForTests() {
+    if (auto hook = soundStartHook.load(std::memory_order_acquire)) hook();
+}
+
 void setAudioRecorderCaptureHookForTests(void (*hook)(int frames)) {
     g_recorderCaptureHook.store(hook, std::memory_order_release);
 }
@@ -1578,6 +1588,10 @@ LoadResult internal::loadFFmpegAudioStream(const fs::path& path, Sound& sound) {
 // SoundBuffer and streaming SoundStream sources.
 // ---------------------------------------------------------------------------
 std::shared_ptr<PlayingSound> AudioEngine::play(std::shared_ptr<SoundSource> source) {
+    return playImpl(std::move(source), false);
+}
+
+std::shared_ptr<PlayingSound> AudioEngine::playImpl(std::shared_ptr<SoundSource> source, bool paused) {
     if (!source) return nullptr;
     if (!isConnected()) {
         noteDroppedPlay(DropReason::NotRunning, source.get());
@@ -1642,7 +1656,7 @@ std::shared_ptr<PlayingSound> AudioEngine::play(std::shared_ptr<SoundSource> sou
     voice->speed = 1.0f;
     voice->loop = false;
     voice->playing = true;
-    voice->paused = false;
+    voice->paused = paused;
     // For streams the decoder already resampled to engine rate, so
     // rateRatio = 1.0 (no pitch adjust). For eager buffers, retain
     // the existing buffer/engine ratio compensation.
