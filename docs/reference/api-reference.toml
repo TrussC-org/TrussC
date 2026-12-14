@@ -3349,18 +3349,36 @@ description.ja = "レイアウト軸のサイズの決め方を指定する。"
 description.ko = "레이아웃 축의 크기 결정 방식을 지정한다."
 details.en = '''
 - Use with `LayoutMod::setCrossAxis` and `LayoutMod::setMainAxis`. Both default to `None`, which leaves sizes unchanged.
-- `Fill` stretches active `RectNode` children across the parent’s cross axis, excluding padding. On the main axis, `Fill` does not change sizes.
+- Cross-axis `Fill` stretches active `RectNode` children to the parent’s cross-axis size minus padding. Main-axis `Fill` divides the parent's main-axis length after subtracting padding and spacing equally among participating children, overriding their fixed sizes as cross-axis `Fill` does. Sizes use floating-point coordinates without pixel rounding; the last child takes the rounding remainder.
 - `Content` resizes the parent to fit its active `RectNode` children: the main axis includes their total size, spacing, and padding; the cross axis includes the largest child size and padding.
+
+```cpp
+void tcApp::setup() {
+    auto container = make_shared<RectNode>(); container->addMod<LayoutMod>()->setMainAxis(AxisMode::Fill);
+}
+```
 '''
 details.ja = '''
 - `LayoutMod::setCrossAxis` と `LayoutMod::setMainAxis` に指定します。どちらも既定値は `None` で、サイズを変更しません。
-- `Fill` は、親の余白を除いた交差軸の幅に合わせて、アクティブな `RectNode` の子を伸ばします。主軸に指定した `Fill` はサイズを変更しません。
+- 交差軸の `Fill` は、親のサイズからパディングを引いたサイズにアクティブな `RectNode` の子を合わせます。主軸の `Fill` は親の主軸長からパディングと間隔を引いた長さを配置対象の子に均等に分け、交差軸の `Fill` と同様に固定サイズを上書きします。サイズはピクセル単位に丸めず浮動小数点座標で計算し、最後の子が丸めの端数を受け取ります。
 - `Content` は、アクティブな `RectNode` の子に合わせて親のサイズを変更します。主軸では子のサイズの合計、子の間隔、余白を含み、交差軸では最大の子のサイズと余白を含みます。
+
+```cpp
+void tcApp::setup() {
+    auto container = make_shared<RectNode>(); container->addMod<LayoutMod>()->setMainAxis(AxisMode::Fill);
+}
+```
 '''
 details.ko = '''
 - `LayoutMod::setCrossAxis`와 `LayoutMod::setMainAxis`에 지정합니다. 두 설정의 기본값은 크기를 변경하지 않는 `None`입니다.
-- `Fill`은 패딩을 제외한 부모의 교차 축 크기에 맞춰 활성 상태의 `RectNode` 자식을 늘립니다. 주축에 지정한 `Fill`은 크기를 변경하지 않습니다.
+- 교차축 `Fill`은 활성 상태의 `RectNode` 자식 크기를 부모의 교차축 크기에서 패딩을 뺀 값으로 설정합니다. 주축 `Fill`은 부모의 주축 길이에서 패딩과 간격을 뺀 길이를 배치 대상 자식에게 균등하게 나누며 교차축 `Fill`과 마찬가지로 고정 크기를 덮어씁니다. 크기는 픽셀 단위로 반올림하지 않고 부동소수점 좌표로 계산하며 마지막 자식이 반올림 나머지를 받습니다.
 - `Content`는 활성 상태의 `RectNode` 자식에 맞춰 부모 크기를 변경합니다. 주축에서는 자식 크기의 합계, 간격, 패딩을 포함하고, 교차 축에서는 가장 큰 자식 크기와 패딩을 포함합니다.
+
+```cpp
+void tcApp::setup() {
+    auto container = make_shared<RectNode>(); container->addMod<LayoutMod>()->setMainAxis(AxisMode::Fill);
+}
+```
 '''
 keywords = ["layout", "sizing", "fill"]
 related = ["Direction", "LayoutMod"]
@@ -10828,21 +10846,21 @@ description.ja = "フレームバッファの内容を画像ファイルに保�
 description.ko = "프레임버퍼 내용을 이미지 파일로 저장한다."
 details.en = '''
 - `save(path)` synchronously copies the framebuffer into an RGBA8 `Image` and saves its pixels. The copy also uploads that Image's texture. See `Fbo::readPixels` for conversion, orientation, readback cost, timing, and platform restrictions.
-- The case-insensitive extension selects JPEG for `.jpg` or `.jpeg` at quality 90, BMP for `.bmp`, and PNG for every other extension. Float attachments are saved through RGBA8 conversion rather than as HDR data.
+- The case-insensitive extension selects JPEG for `.jpg` or `.jpeg` at quality 90, BMP for `.bmp`, TGA for `.tga`, and PNG for every other extension. Float attachments are saved through RGBA8 conversion rather than as HDR data.
 - Returns `SaveResult` after the save finishes. Readback failure returns `SaveError::WriteFailed` with the message `Cannot read Fbo pixels`; encoding and filesystem errors are reported by the image saver.
 - Relative paths are resolved with `getDataPath()`, missing parent directories are created, and bundle paths return `SaveError::AccessDenied`.
 - Writes to `<file>.tmp`, checks writing and close, then replaces the destination by rename. Failed writes preserve the previous file and remove the temporary file. Atomic replacement does not guarantee durability after power loss.
 '''
 details.ja = '''
 - `save(path)` はフレームバッファを RGBA8 の `Image` に同期コピーして、そのピクセルを保存します。コピー時にはその Image のテクスチャもアップロードします。変換、上下の向き、読み出しの負荷、タイミング、プラットフォーム制限は `Fbo::readPixels` を参照してください。
-- 拡張子は大文字・小文字を区別せず、`.jpg` と `.jpeg` は品質 90 の JPEG、`.bmp` は BMP、それ以外はすべて PNG を選びます。浮動小数点の添付画像も HDR データとしてではなく RGBA8 への変換を経て保存します。
+- 拡張子は大文字・小文字を区別せず、`.jpg` と `.jpeg` は品質 90 の JPEG、`.bmp` は BMP、`.tga` は TGA、それ以外はすべて PNG を選びます。浮動小数点の添付画像も HDR データとしてではなく RGBA8 への変換を経て保存します。
 - 保存完了後に `SaveResult` を返します。読み出し失敗時はメッセージ `Cannot read Fbo pixels` を持つ `SaveError::WriteFailed` を返し、エンコードやファイルシステムのエラーは画像保存処理が報告します。
 - 相対パスは `getDataPath()` で解決し、存在しない親フォルダーを作成します。バンドル内のパスは `SaveError::AccessDenied` を返します。
 - `<file>.tmp` に書き込み、書き込みとクローズを確認してから名前変更で保存先を置き換えます。書き込みに失敗すると既存ファイルを保持し、一時ファイルを削除します。アトミックな置換は電源断時の永続性を保証しません。
 '''
 details.ko = '''
 - `save(path)`는 프레임버퍼를 RGBA8 `Image`로 동기 복사한 뒤 픽셀을 저장합니다. 복사할 때 해당 Image의 텍스처도 업로드합니다. 변환, 상하 방향, 읽기 비용, 호출 시점, 플랫폼 제한은 `Fbo::readPixels`를 참조하세요.
-- 확장자는 대소문자를 구분하지 않으며 `.jpg`와 `.jpeg`는 품질 90의 JPEG, `.bmp`는 BMP, 나머지는 모두 PNG를 선택합니다. 부동소수점 첨부 이미지도 HDR 데이터가 아닌 RGBA8 변환을 거쳐 저장합니다.
+- 확장자는 대소문자를 구분하지 않으며 `.jpg`와 `.jpeg`는 품질 90의 JPEG, `.bmp`는 BMP, `.tga`는 TGA, 나머지는 모두 PNG를 선택합니다. 부동소수점 첨부 이미지도 HDR 데이터가 아닌 RGBA8 변환을 거쳐 저장합니다.
 - 저장이 완료된 뒤 `SaveResult`를 반환합니다. 읽기에 실패하면 메시지가 `Cannot read Fbo pixels`인 `SaveError::WriteFailed`를 반환하며 인코딩과 파일 시스템 오류는 이미지 저장 처리가 보고합니다.
 - 상대 경로는 `getDataPath()`로 해석하고 없는 상위 폴더를 생성하며 번들 내부 경로는 `SaveError::AccessDenied`를 반환합니다.
 - `<file>.tmp`에 쓰고 쓰기와 닫기를 확인한 뒤 이름 변경으로 대상을 교체합니다. 쓰기에 실패하면 기존 파일을 보존하고 임시 파일을 삭제합니다. 원자적 교체는 전원 차단 시 영속성을 보장하지 않습니다.
@@ -10854,7 +10872,7 @@ void tcApp::draw() {
     if (saved) return;
     fbo.begin(0.2f, 0.4f, 0.6f);
     fbo.end();
-    auto result = fbo.save("output.png");
+    auto result = fbo.save("output.tga");
     saved = true;
     if (!result) logError("Fbo") << result.message;
 }
@@ -11696,6 +11714,7 @@ description.en = "Draws text with the loaded font."
 description.ja = "読み込んだフォントでテキストを描画する。"
 description.ko = "로드된 폰트로 텍스트를 그린다."
 details.en = '''
+- In horizontal writing, `Center` centers each line on x and `Right` aligns each line’s right edge to x, just like `drawBitmapString` and `drawBitmapStringHighlight`.
 - For N horizontal lines, the Font block is `N * lineHeight` tall: `Top`, `Center`, and `Bottom` anchor the block, with `(lineHeight - (ascent - descent)) / 2` above and below each metric box; `Baseline` anchors the first line's baseline.
 
 `Top` includes half-leading above the first metric box. To place the glyph metric top exactly at y, use a loaded `Font font` member and baseline alignment:
@@ -11715,6 +11734,7 @@ void tcApp::draw() {
 - Call Font methods on the main thread. `loadAsync` handles background preparation internally, while shared-cache access, GPU work, and completion delivery occur on the main thread.
 '''
 details.ja = '''
+- 横書きでは、`drawBitmapString` と `drawBitmapStringHighlight` と同じく、`Center` は各行の中央を x に、`Right` は各行の右端を x に揃えます。
 - 横書きの Font テキストは N 行で高さ `N * lineHeight` のブロックを作り、`Top`・`Center`・`Bottom` はブロックを基準に、各メトリクスボックスの上下に `(lineHeight - (ascent - descent)) / 2` を配置します。`Baseline` は先頭行のベースラインを基準にします。
 
 `Top` では、先頭のメトリクスボックスの上に半行間（half-leading）が入ります。グリフのメトリクス上端を y に正確に合わせるには、読み込み済みの `Font font` メンバーを使ってベースライン揃えを指定します。
@@ -11734,6 +11754,7 @@ void tcApp::draw() {
 - Font の関数はメインスレッドで呼び出してください。`loadAsync` は内部でバックグラウンドの準備を行いますが、共有キャッシュへのアクセス、GPU 処理、完了通知はメインスレッドで行います。
 '''
 details.ko = '''
+- 가로쓰기에서는 `drawBitmapString`, `drawBitmapStringHighlight`와 같이 `Center`는 각 줄의 중앙을 x에, `Right`는 각 줄의 오른쪽 끝을 x에 맞춥니다.
 - 가로쓰기 Font 텍스트는 N줄로 높이가 `N * lineHeight`인 블록을 만들며 `Top`, `Center`, `Bottom`은 블록을 기준으로 각 메트릭 상자 위아래에 `(lineHeight - (ascent - descent)) / 2`를 배치합니다. `Baseline`은 첫 줄의 기준선을 기준으로 합니다.
 
 `Top`은 첫 메트릭 상자 위의 반행간을 포함합니다. 글리프 메트릭 상단을 정확히 y에 맞추려면 로드된 `Font font` 멤버로 기준선 정렬을 지정합니다.
@@ -13858,7 +13879,23 @@ description.ja = "ピクセル更新用の画像を確保します。"
 description.ko = "픽셀 갱신용 이미지를 할당합니다."
 details.en = '''
 - `allocate(width, height, channels = 4, mipmaps = false)` replaces the image with a zero-filled U8 pixel buffer and a texture using the selected usage (Dynamic by default). Width and height are in pixels.
-- CPU channel counts from 1 to 4 are accepted. The current GPU allocation selects RGBA8 for four channels and R8 otherwise; see `TextureFormat` for format details.
+- CPU channel counts from 1 to 4 are accepted. GPU storage uses R8 for one channel, RG8 for two, and RGBA8 for three or four; RGB uploads add alpha 255. See `TextureFormat` for format details.
+- R8 / R32F textures draw red with the normal texture shader. To draw one-channel data as gray, expand to four channels before upload; `Pixels::getColor()` already returns gray for one-channel data. For data textures kept as R, a custom shader can read `.r` and use `vec4(vec3(value), 1.0)`.
+
+```cpp
+Pixels gray;
+gray.allocate(heights.getWidth(), heights.getHeight(), 4);
+for (int y = 0; y < heights.getHeight(); y++) {
+    for (int x = 0; x < heights.getWidth(); x++) {
+        gray.setColor(x, y, heights.getColor(x, y));
+    }
+}
+image.allocate(gray.getWidth(), gray.getHeight(), 4);
+image.getPixels() = std::move(gray);
+image.setDirty();
+image.update();
+```
+
 - For Dynamic usage, edit the pixels and call `update()` to upload them; allocation alone does not upload the CPU buffer or mark it as dirty. See `Image` for CPU and GPU synchronization.
 - With `mipmaps = true`, each upload rebuilds and uploads the mip chain using CPU 2×2 averaging.
 - Negative dimensions, invalid channel counts and byte-count overflow log an error and leave the CPU buffer empty. Zero dimensions are accepted by the CPU allocator; GPU allocation is separate. `isAllocated()` reports CPU allocation even if GPU allocation fails.
@@ -13866,7 +13903,23 @@ details.en = '''
 '''
 details.ja = '''
 - `allocate(width, height, channels = 4, mipmaps = false)` は、画像をゼロで初期化した U8 ピクセルバッファと選択済みの使用方法（既定は Dynamic）のテクスチャに置き換えます。幅と高さの単位はピクセルです。
-- CPU のチャンネル数には 1～4 を指定できます。現在の GPU 確保では、4 チャンネルの場合は RGBA8、それ以外は R8 を選びます。形式の詳細は `TextureFormat` を参照してください。
+- CPU のチャンネル数には 1～4 を指定できます。GPU 形式は 1 チャンネルが R8、2 チャンネルが RG8、3・4 チャンネルが RGBA8 で、RGB の転送時にはアルファ 255 を追加します。形式の詳細は `TextureFormat` を参照してください。
+- R8 / R32F テクスチャは通常のテクスチャシェーダーでは赤く描画されます。1 チャンネルのデータをグレーで描画するには、転送前に 4 チャンネルへ展開してください。`Pixels::getColor()` は 1 チャンネルのデータをグレーとして返します。データ用テクスチャを R のまま保持する場合は、カスタムシェーダーで `.r` を読み、`vec4(vec3(value), 1.0)` として使えます。
+
+```cpp
+Pixels gray;
+gray.allocate(heights.getWidth(), heights.getHeight(), 4);
+for (int y = 0; y < heights.getHeight(); y++) {
+    for (int x = 0; x < heights.getWidth(); x++) {
+        gray.setColor(x, y, heights.getColor(x, y));
+    }
+}
+image.allocate(gray.getWidth(), gray.getHeight(), 4);
+image.getPixels() = std::move(gray);
+image.setDirty();
+image.update();
+```
+
 - Dynamic の場合はピクセルを編集し、`update()` で転送してください。確保だけでは CPU バッファを転送せず、更新が必要な状態にもなりません。CPU と GPU の同期は `Image` を参照してください。
 - `mipmaps = true` の場合、転送ごとに CPU の 2×2 平均処理でミップマップ連鎖を作り直し、転送します。
 - 負の寸法、不正なチャンネル数、バイト数のオーバーフローではエラーを記録し、CPU バッファを空にします。CPU の確保処理は寸法 0 を受け付けますが、GPU の確保は別です。GPU の確保に失敗しても、`isAllocated()` は CPU の確保状態を返します。
@@ -13874,7 +13927,23 @@ details.ja = '''
 '''
 details.ko = '''
 - `allocate(width, height, channels = 4, mipmaps = false)`는 이미지를 0으로 초기화한 U8 픽셀 버퍼와 선택한 사용 방식(기본값 Dynamic)의 텍스처로 대체합니다. 너비와 높이의 단위는 픽셀입니다.
-- CPU 채널 수는 1부터 4까지 지정할 수 있습니다. 현재 GPU 할당은 4채널이면 RGBA8, 그 외에는 R8을 선택합니다. 형식의 자세한 내용은 `TextureFormat`을 참조합니다.
+- CPU 채널 수는 1부터 4까지 지정할 수 있습니다. GPU 형식은 1채널 R8, 2채널 RG8, 3·4채널 RGBA8이며 RGB 업로드에는 알파 255를 추가합니다. 형식의 자세한 내용은 `TextureFormat`을 참조합니다.
+- R8 / R32F 텍스처는 일반 텍스처 셰이더에서 빨갛게 그려집니다. 1채널 데이터를 회색으로 그리려면 업로드 전에 4채널로 확장하세요. `Pixels::getColor()`는 1채널 데이터를 회색으로 반환합니다. 데이터 텍스처를 R로 유지하려면 커스텀 셰이더에서 `.r`을 읽고 `vec4(vec3(value), 1.0)`으로 사용할 수 있습니다.
+
+```cpp
+Pixels gray;
+gray.allocate(heights.getWidth(), heights.getHeight(), 4);
+for (int y = 0; y < heights.getHeight(); y++) {
+    for (int x = 0; x < heights.getWidth(); x++) {
+        gray.setColor(x, y, heights.getColor(x, y));
+    }
+}
+image.allocate(gray.getWidth(), gray.getHeight(), 4);
+image.getPixels() = std::move(gray);
+image.setDirty();
+image.update();
+```
+
 - Dynamic에서는 픽셀을 편집하고 `update()`를 호출하여 업로드합니다. 할당만으로는 CPU 버퍼를 업로드하거나 갱신이 필요한 상태로 표시하지 않습니다. CPU와 GPU의 동기화는 `Image`를 참조합니다.
 - `mipmaps = true`이면 업로드할 때마다 CPU의 2×2 평균 처리로 밉맵 체인을 다시 생성하고 업로드합니다.
 - 음수 크기, 잘못된 채널 수, 바이트 수 오버플로는 오류를 기록하고 CPU 버퍼를 비웁니다. CPU 할당은 크기 0을 허용하지만 GPU 할당은 별개입니다. GPU 할당에 실패해도 `isAllocated()`는 CPU 할당 상태를 반환합니다.
@@ -14331,21 +14400,21 @@ description.ja = "CPU の画像ピクセルをファイルに保存する。"
 description.ko = "CPU 이미지 픽셀을 파일에 저장한다."
 details.en = '''
 - Saves the current CPU pixels without GPU readback or an `update()` requirement. Returns a `SaveResult` that is true on success; empty or F32 pixels return `WriteFailed`.
-- Selects the encoder from the case-insensitive extension: `jpg` or `jpeg` uses JPEG quality 90, `bmp` uses BMP, and every other extension uses PNG. The supplied filename is retained.
+- Selects the encoder from the case-insensitive extension: `jpg` or `jpeg` uses JPEG quality 90, `bmp` uses BMP, `tga` uses TGA, and every other extension uses PNG. The supplied filename is retained.
 - Relative paths resolve through `getDataPath()`, absolute paths are used as given, and missing parent directories are created. Paths inside the app bundle return `AccessDenied`.
 - Encodes into memory, writes to `<file>.tmp`, checks writing and closing, then replaces the destination by rename. Failed writes preserve the previous file and remove the temporary file.
 - Atomic replacement does not guarantee durability after a power loss.
 '''
 details.ja = '''
 - GPU から読み戻さず、現在の CPU ピクセルを保存します。`update()` は不要です。成功時に真となる `SaveResult` を返し、空のピクセルや F32 ピクセルは `WriteFailed` になります。
-- 大文字小文字を区別せず拡張子でエンコーダーを選びます。`jpg` と `jpeg` は品質 90 の JPEG、`bmp` は BMP、それ以外はすべて PNG です。指定したファイル名は変更しません。
+- 大文字小文字を区別せず拡張子でエンコーダーを選びます。`jpg` と `jpeg` は品質 90 の JPEG、`bmp` は BMP、`tga` は TGA、それ以外はすべて PNG です。指定したファイル名は変更しません。
 - 相対パスは `getDataPath()` で解決し、絶対パスはそのまま使い、不足する親フォルダを作成します。アプリのバンドル内のパスは `AccessDenied` になります。
 - メモリ上で符号化し、`<file>.tmp` に書き込んで書き込みとクローズを確認してから、名前変更で保存先を置き換えます。書き込み失敗時は以前のファイルを保持し、一時ファイルを削除します。
 - アトミックな置換は、電源断後の永続性を保証するものではありません。
 '''
 details.ko = '''
 - GPU에서 읽어 오지 않고 현재 CPU 픽셀을 저장합니다. `update()`는 필요하지 않습니다. 성공 시 참으로 평가되는 `SaveResult`를 반환하며 빈 픽셀이나 F32 픽셀은 `WriteFailed`를 반환합니다.
-- 대소문자를 구분하지 않는 확장자로 인코더를 선택합니다. `jpg`와 `jpeg`는 품질 90의 JPEG, `bmp`는 BMP, 그 외 모든 확장자는 PNG를 사용합니다. 지정한 파일명은 유지합니다.
+- 대소문자를 구분하지 않는 확장자로 인코더를 선택합니다. `jpg`와 `jpeg`는 품질 90의 JPEG, `bmp`는 BMP, `tga`는 TGA, 그 외 모든 확장자는 PNG를 사용합니다. 지정한 파일명은 유지합니다.
 - 상대 경로는 `getDataPath()`로 해석하고 절대 경로는 그대로 사용하며 없는 상위 폴더를 생성합니다. 앱 번들 내부 경로는 `AccessDenied`를 반환합니다.
 - 메모리에서 인코딩하고 `<file>.tmp`에 쓴 뒤 쓰기와 닫기를 확인하고 이름 변경으로 저장 대상을 대체합니다. 쓰기에 실패하면 이전 파일을 보존하고 임시 파일을 삭제합니다.
 - 원자적 대체는 전원 차단 후의 영속성을 보장하지 않습니다.
@@ -14355,7 +14424,7 @@ snippet = '''
 void tcApp::setup() {
     if (!image.load("photo.png")) return;
     image.resize(320, 240);
-    auto result = image.save("exports/photo.png");
+    auto result = image.save("exports/photo.tga");
     if (!result) logError("Image") << result.message;
 }
 '''
@@ -15344,31 +15413,31 @@ details.en = '''
 - Add it with `container->addMod<LayoutMod>(direction, spacing)` to arrange a `RectNode` parent's active direct `RectNode` children in child-list order. Vertical layout proceeds downward; horizontal layout proceeds rightward. Other children are skipped.
 - Defaults are `LayoutDirection::Vertical`, zero spacing and padding, and `AxisMode::None` for both axes. Spacing, padding, sizes, and positions use the parent's local coordinates.
 - The main axis follows the layout direction; the cross axis is perpendicular. Cross-axis `Fill` sets each child's cross-axis size to the parent size minus padding. Cross-axis `Content` sizes the parent to the largest child plus padding.
-- Main-axis `Content` sizes the parent to the sum of child sizes, gaps, and padding. Main-axis `Fill` currently leaves sizes unchanged, as `None` does.
+- Main-axis `Content` sizes the parent to the sum of child sizes, gaps, and padding. Main-axis `Fill` divides the parent's main-axis length after subtracting padding and spacing equally among participating children, overriding their fixed sizes as cross-axis `Fill` does. Sizes use floating-point coordinates without pixel rounding; the last child takes the rounding remainder.
 - `setPadding(value)` sets all sides; `setPadding(vertical, horizontal)` sets opposite pairs; `setPadding(top, right, bottom, left)` sets each side separately.
 - Placement starts at the left and top padding, aligns children to that cross-axis edge, and sets each arranged child's local Z position to zero.
 - Layout runs on attachment, on layout setter calls, and on `updateLayout()`. Changes to children, active states, or sizes do not trigger automatic layout; call `updateLayout()` after those changes.
-- Layout does nothing without a `RectNode` owner. Adding another `LayoutMod` to the same node replaces the previous instance of that type. See `Node` for scene graph threading and lifetime rules.
+- `Node::addMod` rejects owners other than `RectNode` or its subclasses and duplicate `LayoutMod` additions with a warning and `nullptr`, preserving the existing instance. Remove the existing Mod explicitly before adding a replacement. See `Node` for scene graph threading and lifetime rules.
 '''
 details.ja = '''
 - `container->addMod<LayoutMod>(direction, spacing)` で追加すると、親の `RectNode` に直接属するアクティブな `RectNode` の子を、子リストの順に並べます。縦配置は下方向、横配置は右方向へ進み、それ以外の子は対象にしません。
 - 既定値は `LayoutDirection::Vertical`、間隔とパディングが 0、両軸のサイズモードが `AxisMode::None` です。間隔、パディング、サイズ、位置は親のローカル座標を使用します。
 - 主軸は配置方向、交差軸はそれに直交する方向です。交差軸の `Fill` は親のサイズからパディングを引いたサイズを各子に設定し、交差軸の `Content` は最大の子のサイズにパディングを加えたサイズを親に設定します。
-- 主軸の `Content` は子のサイズ、間隔、パディングの合計を親のサイズに設定します。主軸の `Fill` は現在、`None` と同様にサイズを変更しません。
+- 主軸の `Content` は子のサイズ、間隔、パディングの合計を親のサイズに設定します。主軸の `Fill` は親の主軸長からパディングと間隔を引いた長さを配置対象の子に均等に分け、交差軸の `Fill` と同様に固定サイズを上書きします。サイズはピクセル単位に丸めず浮動小数点座標で計算し、最後の子が丸めの端数を受け取ります。
 - `setPadding(value)` は全辺、`setPadding(vertical, horizontal)` は上下と左右、`setPadding(top, right, bottom, left)` は各辺を個別に設定します。
 - 左と上のパディングを起点に配置し、交差軸ではその端に子を揃えます。配置する各子のローカル Z 座標は 0 に設定します。
 - 配置は追加時、レイアウトの各セッターの呼び出し時、`updateLayout()` の呼び出し時に行います。子、アクティブ状態、サイズの変更では自動更新しないため、変更後に `updateLayout()` を呼び出してください。
-- 所有者が `RectNode` でなければ配置は何もしません。同じノードに別の `LayoutMod` を追加すると、同じ型の既存インスタンスを置き換えます。シーングラフのスレッドと寿命の扱いは `Node` を参照してください。
+- `Node::addMod` は `RectNode` とその派生クラス以外への追加、および `LayoutMod` の重複追加を警告と `nullptr` で拒否し、既存インスタンスを保持します。置き換えるには既存の Mod を明示的に削除してから追加してください。シーングラフのスレッドと寿命の扱いは `Node` を参照してください。
 '''
 details.ko = '''
 - `container->addMod<LayoutMod>(direction, spacing)`로 추가하면 부모 `RectNode`에 직접 속한 활성 상태의 `RectNode` 자식을 자식 목록 순서대로 배치합니다. 세로 배치는 아래쪽으로, 가로 배치는 오른쪽으로 진행하며, 다른 자식은 건너뜁니다.
 - 기본값은 `LayoutDirection::Vertical`, 간격과 패딩 0, 두 축의 크기 모드 `AxisMode::None`입니다. 간격, 패딩, 크기, 위치는 부모의 로컬 좌표를 사용합니다.
 - 주축은 배치 방향이며 교차축은 그에 수직인 방향입니다. 교차축의 `Fill`은 부모 크기에서 패딩을 뺀 크기를 각 자식에 설정하고, 교차축의 `Content`는 가장 큰 자식의 크기에 패딩을 더한 크기를 부모에 설정합니다.
-- 주축의 `Content`는 자식 크기, 간격, 패딩의 합을 부모 크기로 설정합니다. 주축의 `Fill`은 현재 `None`과 마찬가지로 크기를 변경하지 않습니다.
+- 주축의 `Content`는 자식 크기, 간격, 패딩의 합을 부모 크기로 설정합니다. 주축 `Fill`은 부모의 주축 길이에서 패딩과 간격을 뺀 길이를 배치 대상 자식에게 균등하게 나누며 교차축 `Fill`과 마찬가지로 고정 크기를 덮어씁니다. 크기는 픽셀 단위로 반올림하지 않고 부동소수점 좌표로 계산하며 마지막 자식이 반올림 나머지를 받습니다.
 - `setPadding(value)`는 모든 변을, `setPadding(vertical, horizontal)`은 위아래와 좌우를, `setPadding(top, right, bottom, left)`는 각 변을 개별적으로 설정합니다.
 - 왼쪽과 위쪽 패딩에서 배치를 시작하고 교차축에서는 해당 가장자리에 자식을 맞춥니다. 배치하는 각 자식의 로컬 Z 좌표는 0으로 설정합니다.
 - 배치는 부착 시, 레이아웃 설정 함수 호출 시, `updateLayout()` 호출 시 실행합니다. 자식, 활성 상태 또는 크기가 바뀌어도 자동 갱신하지 않으므로 변경 후 `updateLayout()`를 호출하세요.
-- 소유자가 `RectNode`가 아니면 배치 작업을 하지 않습니다. 같은 노드에 다른 `LayoutMod`를 추가하면 같은 타입의 기존 인스턴스를 교체합니다. 장면 그래프의 스레드 및 수명 규칙은 `Node`를 참조하세요.
+- `Node::addMod`는 `RectNode` 또는 그 파생 클래스 이외의 소유자와 중복 `LayoutMod` 추가를 경고와 `nullptr`로 거부하고 기존 인스턴스를 유지합니다. 교체하려면 기존 Mod를 명시적으로 제거한 뒤 추가하세요. 장면 그래프의 스레드 및 수명 규칙은 `Node`를 참조하세요.
 '''
 related = ["LayoutDirection", "LayoutMod::updateLayout", "Node::addChild", "RectNode", "AxisMode", "Node"]
 snippet = '''
@@ -15593,18 +15662,39 @@ description.ja = "主軸のサイズモードを設定する。"
 description.ko = "주축의 크기 모드를 설정한다."
 details.en = '''
 - The main axis is height for a vertical layout and width for a horizontal layout.
-- `AxisMode::Content` sets the owner's main-axis size to the sum of participating children's sizes, gaps, and padding. `None` is the default and leaves sizes unchanged; `Fill` currently also leaves main-axis sizes unchanged.
+- `AxisMode::Content` sets the owner's main-axis size to the sum of participating children's sizes, gaps, and padding. `None` is the default and leaves sizes unchanged.
+- `Fill` divides the parent's main-axis length after subtracting padding and spacing equally among participating children, overriding their fixed sizes as cross-axis `Fill` does. Sizes use floating-point coordinates without pixel rounding; the last child takes the rounding remainder.
 - Immediately calls `updateLayout()` and returns `*this` as `LayoutMod&` for chaining. For shared layout rules, see `LayoutMod::updateLayout`.
+
+```cpp
+void tcApp::setup() {
+    auto container = make_shared<RectNode>(); container->addMod<LayoutMod>()->setMainAxis(AxisMode::Fill);
+}
+```
 '''
 details.ja = '''
 - 主軸は、縦方向のレイアウトでは高さ、横方向では幅です。
-- `AxisMode::Content` は所有ノードの主軸サイズを、配置対象の子のサイズ、間隔、パディングの合計にします。既定値の `None` はサイズを変更せず、現在の `Fill` も主軸のサイズを変更しません。
+- `AxisMode::Content` は所有ノードの主軸サイズを、配置対象の子のサイズ、間隔、パディングの合計にします。既定値の `None` はサイズを変更しません。
+- `Fill` は親の主軸長からパディングと間隔を引いた長さを配置対象の子に均等に分け、交差軸の `Fill` と同様に固定サイズを上書きします。サイズはピクセル単位に丸めず浮動小数点座標で計算し、最後の子が丸めの端数を受け取ります。
 - 直ちに `updateLayout()` を呼び、連続して設定できるように `*this` を `LayoutMod&` で返します。共通の配置規則は `LayoutMod::updateLayout` を参照してください。
+
+```cpp
+void tcApp::setup() {
+    auto container = make_shared<RectNode>(); container->addMod<LayoutMod>()->setMainAxis(AxisMode::Fill);
+}
+```
 '''
 details.ko = '''
 - 주축은 세로 레이아웃에서는 높이이고 가로 레이아웃에서는 너비입니다.
-- `AxisMode::Content`는 소유 노드의 주축 크기를 배치 대상 자식의 크기, 간격, 패딩의 합으로 설정합니다. 기본값인 `None`은 크기를 변경하지 않으며 현재 `Fill`도 주축 크기를 변경하지 않습니다.
+- `AxisMode::Content`는 소유 노드의 주축 크기를 배치 대상 자식의 크기, 간격, 패딩의 합으로 설정합니다. 기본값인 `None`은 크기를 변경하지 않습니다.
+- `Fill`은 부모의 주축 길이에서 패딩과 간격을 뺀 길이를 배치 대상 자식에게 균등하게 나누며 교차축 `Fill`과 마찬가지로 고정 크기를 덮어씁니다. 크기는 픽셀 단위로 반올림하지 않고 부동소수점 좌표로 계산하며 마지막 자식이 반올림 나머지를 받습니다.
 - 즉시 `updateLayout()`을 호출하고 연속 설정을 위해 `*this`를 `LayoutMod&`로 반환합니다. 공통 배치 규칙은 `LayoutMod::updateLayout`을 참조하세요.
+
+```cpp
+void tcApp::setup() {
+    auto container = make_shared<RectNode>(); container->addMod<LayoutMod>()->setMainAxis(AxisMode::Fill);
+}
+```
 '''
 related = ["AxisMode", "LayoutMod::getMainAxis", "LayoutMod::updateLayout"]
 
@@ -19413,28 +19503,46 @@ description.ko = "메시를 그린다."
 details.en = '''
 - GPU PBR and `drawWithLighting()` multiply vertex RGBA into the material base RGBA. Missing vertex colors count as white, including when only part of the mesh has colors.
 - With no arguments, uses `drawGpuPoints()` for `PrimitiveMode::Points`; otherwise uses `drawGpuPbr()` when a material is active and the mesh has at least one normal per vertex, or `drawNoLighting()` when those conditions are not met.
-- The `const Texture&` and `const Image&` overloads use `drawNoLightingWithTexture()` regardless of the active material or primitive mode.
+- The `const Texture&` and `const Image&` overloads retain unlit point rendering for `PrimitiveMode::Points`; other modes use GPU PBR when a material is active and each vertex has a normal. The supplied texture replaces the base color texture for this draw only: material color × texture × vertex color, lit; `setColor()` does not tint it. The Material itself is unchanged. Unavailable explicit textures use an identity texture contribution. Otherwise they keep the unlit `drawNoLightingWithTexture()` behavior.
 - All overloads return without drawing when the vertex array is empty.
 - GPU paths retain mesh-owned buffers and reuse unchanged uploads. Mesh editing functions and non-const array getters mark the data changed; the next corresponding GPU draw rebuilds its buffers. Later writes through a reference retained across draws require `markGpuDirty()`.
+```cpp
+void tcApp::draw() { mesh.markGpuDirty(); mesh.draw(); }
+```
 - Clearing CPU arrays does not immediately release GPU buffers. After clearing all vertices, direct calls to `drawGpuPbr()` or `drawGpuPoints()` can still draw previously uploaded data.
+```cpp
+void tcApp::draw() { mesh.draw(); }
+```
 - GPU PBR and point draws capture their state when called and execute later in layer submission order, sharing the render target's depth buffer with 2D drawing.
 '''
 details.ja = '''
 - GPU PBR と `drawWithLighting()` は頂点の RGBA をマテリアルのベース RGBA に乗算します。一部の頂点だけに色がある場合も、色のない頂点は白として扱います。
 - 引数なしでは、`PrimitiveMode::Points` に `drawGpuPoints()` を使います。それ以外では、マテリアルが設定され、各頂点に少なくとも 1 個の法線がある場合に `drawGpuPbr()` を使い、条件を満たさない場合は `drawNoLighting()` を使います。
-- `const Texture&` と `const Image&` のオーバーロードは、設定中のマテリアルやプリミティブモードにかかわらず `drawNoLightingWithTexture()` を使います。
+- `const Texture&` と `const Image&` のオーバーロードは、`PrimitiveMode::Points` では従来のライティングなしの点描画を維持します。他のモードではマテリアルが設定され、各頂点に法線がある場合に GPU PBR を使います。渡したテクスチャはその描画だけのベースカラーテクスチャとなり、マテリアル色 × テクスチャ × 頂点色にライティングを適用します。`setColor()` は影響せず、Material 自体も変更しません。渡したテクスチャが利用できない場合は、テクスチャの寄与を白として扱います。それ以外は従来どおり `drawNoLightingWithTexture()` で描画します。
 - すべてのオーバーロードは、頂点配列が空の場合は描画せずに戻ります。
 - GPU 描画ではメッシュが所有するバッファを保持し、変更のないアップロード済みデータを再利用します。メッシュの編集関数と非 const の配列取得関数はデータを変更済みにし、次の対応する GPU 描画でバッファを作り直します。描画をまたいで保持した参照から後で書き込む場合は、`markGpuDirty()` が必要です。
+```cpp
+void tcApp::draw() { mesh.markGpuDirty(); mesh.draw(); }
+```
 - CPU 側の配列を空にしても GPU バッファはすぐには解放しません。全頂点を削除したあとに `drawGpuPbr()` や `drawGpuPoints()` を直接呼ぶと、以前アップロードしたデータが描画される場合があります。
+```cpp
+void tcApp::draw() { mesh.draw(); }
+```
 - GPU PBR 描画と点の描画は呼び出し時の状態を記録し、あとでレイヤーへの登録順に実行します。2D 描画と描画先の深度バッファを共有します。
 '''
 details.ko = '''
 - GPU PBR과 `drawWithLighting()`은 정점 RGBA를 재질의 기본 RGBA에 곱합니다. 일부 정점에만 색상이 있어도 색상이 없는 정점은 흰색으로 처리합니다.
 - 인수가 없으면 `PrimitiveMode::Points`에 `drawGpuPoints()`를 사용합니다. 그 외에는 머티리얼이 설정되어 있고 정점마다 법선이 하나 이상 있으면 `drawGpuPbr()`를 사용하며, 조건을 만족하지 않으면 `drawNoLighting()`을 사용합니다.
-- `const Texture&`와 `const Image&` 오버로드는 설정된 머티리얼이나 프리미티브 모드에 관계없이 `drawNoLightingWithTexture()`를 사용합니다.
+- `const Texture&`와 `const Image&` 오버로드는 `PrimitiveMode::Points`에서 기존의 조명 없는 점 그리기를 유지합니다. 다른 모드에서는 재질이 설정되어 있고 각 정점에 법선이 있으면 GPU PBR을 사용합니다. 전달한 텍스처는 해당 그리기의 기본 색상 텍스처를 대체하며, 재질 색상 × 텍스처 × 정점 색상에 조명을 적용합니다. `setColor()`는 영향을 주지 않으며 Material 자체도 변경하지 않습니다. 전달한 텍스처를 사용할 수 없으면 텍스처 기여를 흰색으로 처리합니다. 그 외에는 기존의 `drawNoLightingWithTexture()` 동작을 유지합니다.
 - 모든 오버로드는 정점 배열이 비어 있으면 그리지 않고 반환합니다.
 - GPU 그리기는 메시가 소유한 버퍼를 유지하고 변경되지 않은 업로드 데이터를 재사용합니다. 메시 편집 함수와 비 const 배열 접근 함수는 데이터를 변경된 것으로 표시하며, 다음 해당 GPU 그리기에서 버퍼를 다시 만듭니다. 그리기를 거쳐 유지한 참조로 나중에 값을 변경하면 `markGpuDirty()`가 필요합니다.
+```cpp
+void tcApp::draw() { mesh.markGpuDirty(); mesh.draw(); }
+```
 - CPU 배열을 비워도 GPU 버퍼는 즉시 해제되지 않습니다. 모든 정점을 삭제한 후 `drawGpuPbr()`나 `drawGpuPoints()`를 직접 호출하면 이전에 업로드한 데이터가 그려질 수 있습니다.
+```cpp
+void tcApp::draw() { mesh.draw(); }
+```
 - GPU PBR 그리기와 점 그리기는 호출 시점의 상태를 기록하고 나중에 레이어 제출 순서대로 실행합니다. 2D 그리기와 그리기 대상의 깊이 버퍼를 공유합니다.
 '''
 snippet = '''
@@ -19559,25 +19667,43 @@ description.en = "Draws the mesh with a texture and no lighting."
 description.ja = "ライティングなしでテクスチャ付きのメッシュを描画する。"
 description.ko = "조명 없이 텍스처를 적용하여 메시를 그린다."
 details.en = '''
-- Accepts `const Texture&` and draws using the mesh's primitive mode without lighting; an empty vertex array produces no drawing.
+- Accepts `const Texture&` and draws using the mesh's primitive mode without lighting, even with an active Material. Use `draw(texture)` for material lighting. An empty vertex array produces no drawing.
+```cpp
+void tcApp::draw() { setMaterial(material); mesh.draw(texture); clearMaterial(); }
+```
 - Uses normalized texture coordinates only when there is at least one coordinate per vertex; otherwise every vertex uses `(0, 0)`.
 - Uses vertex colors when there is at least one color per vertex and otherwise uses the current drawing color; this color modulates the texture.
 - Uses indices when present and otherwise uses vertex order; out-of-range indices are skipped individually. Triangle fans with fewer than three indices use vertex order instead.
 - Binds the supplied texture only if it is allocated, then submits vertices from CPU arrays. An unallocated texture leaves the earlier texture state unchanged, so drawing may use an earlier binding or remain untextured. Unbinds afterward, disabling texture drawing rather than restoring an earlier binding.
+```cpp
+void tcApp::draw() { if (texture.isAllocated()) mesh.drawNoLightingWithTexture(texture); }
+```
 '''
 details.ja = '''
-- `const Texture&` を受け取り、メッシュのプリミティブモードでライティングなしに描画します。頂点配列が空の場合は描画しません。
+- `const Texture&` を受け取り、Material が設定されていてもメッシュのプリミティブモードでライティングなしに描画します。マテリアルのライティングには `draw(texture)` を使います。頂点配列が空の場合は描画しません。
+```cpp
+void tcApp::draw() { setMaterial(material); mesh.draw(texture); clearMaterial(); }
+```
 - 各頂点に少なくとも 1 個の座標がある場合だけ正規化テクスチャ座標を使い、それ以外では全頂点が `(0, 0)` を使います。
 - 各頂点に少なくとも 1 個の色がある場合は頂点カラーを使い、それ以外は現在の描画色を使います。この色をテクスチャに乗算します。
 - インデックスがあればその順序を使い、なければ頂点順を使います。範囲外のインデックスは個別に飛ばします。三角形ファンのインデックスが 3 個未満の場合は、代わりに頂点順を使います。
 - 指定されたテクスチャが確保済みの場合だけバインドし、CPU 配列から頂点を送ります。未確保の場合は以前のテクスチャ状態を使うため、以前のバインドで描画するか、テクスチャなしで描画します。そのあとアンバインドし、以前のバインドは復元せず、テクスチャ描画を無効にします。
+```cpp
+void tcApp::draw() { if (texture.isAllocated()) mesh.drawNoLightingWithTexture(texture); }
+```
 '''
 details.ko = '''
-- `const Texture&`를 받아 메시의 프리미티브 모드로 조명 없이 그립니다. 정점 배열이 비어 있으면 그리지 않습니다.
+- `const Texture&`를 받아 Material이 설정되어 있어도 메시의 프리미티브 모드로 조명 없이 그립니다. 재질 조명에는 `draw(texture)`를 사용합니다. 정점 배열이 비어 있으면 그리지 않습니다.
+```cpp
+void tcApp::draw() { setMaterial(material); mesh.draw(texture); clearMaterial(); }
+```
 - 정점마다 좌표가 하나 이상 있을 때만 정규화된 텍스처 좌표를 사용하며, 그렇지 않으면 모든 정점이 `(0, 0)`을 사용합니다.
 - 정점마다 색상이 하나 이상 있으면 정점 색상을 사용하고, 그렇지 않으면 현재 그리기 색상을 사용합니다. 이 색상을 텍스처에 곱합니다.
 - 인덱스가 있으면 인덱스 순서를 사용하고 없으면 정점 순서를 사용합니다. 범위를 벗어난 인덱스는 개별적으로 건너뜁니다. 삼각형 팬의 인덱스가 세 개 미만이면 대신 정점 순서를 사용합니다.
 - 지정된 텍스처가 할당된 경우에만 바인딩하고 CPU 배열에서 정점을 제출합니다. 할당되지 않은 텍스처는 이전 텍스처 상태를 유지하므로 이전 바인딩으로 그리거나 텍스처 없이 그립니다. 이후 바인딩을 해제하며, 이전 바인딩을 복원하지 않고 텍스처 그리기를 비활성화합니다.
+```cpp
+void tcApp::draw() { if (texture.isAllocated()) mesh.drawNoLightingWithTexture(texture); }
+```
 '''
 related = ["Mesh::drawNoLighting", "Texture"]
 
@@ -20645,21 +20771,21 @@ description.en = "Selects how source audio channels are routed to output channel
 description.ja = "音源のチャンネルを出力チャンネルへ割り当てる方法を表す。"
 description.ko = "음원의 채널을 출력 채널에 배분하는 방식을 나타낸다."
 details.en = '''
-- Set it with `Sound::setMixMode()`; during eager playback, the default `Auto` sends a mono source to every output channel and maps a multichannel source to matching channels, dropping excess source channels and leaving excess output channels silent.
-- During eager playback, `DownmixMono` averages all source channels and sends the result to every output channel.
-- Streaming sources are decoded to stereo before routing, even for mono files: `Auto` maps those two channels to matching outputs and leaves outputs beyond the first two silent; `DownmixMono` averages the two decoded channels and sends the result to every output channel.
+- Set it with `Sound::setMixMode()`; the default `Auto` sends a mono source to every output channel and maps a multichannel source to matching channels, dropping excess source channels and leaving excess output channels silent.
+- `DownmixMono` averages all source channels and sends the result to every output channel.
+- Streaming preserves the file's channel count and uses the same routing rules as eager playback.
 - A nonempty map set by `Sound::setChannelMap()` overrides this mode; channel gains, pan, and volume are applied after routing.
 '''
 details.ja = '''
-- `Sound::setMixMode()` で設定します。一括読み込みの再生では、既定の `Auto` はモノラル音源を全出力チャンネルへ送り、複数チャンネルの音源は対応するチャンネルへ割り当てます。余った音源チャンネルは使用せず、余った出力チャンネルは無音になります。
-- 一括読み込みの再生では、`DownmixMono` は全音源チャンネルの平均を取り、その結果を全出力チャンネルへ送ります。
-- ストリーミングでは、モノラルのファイルも割り当て前にステレオへデコードします。`Auto` はその 2 チャンネルを対応する出力へ割り当て、3 番目以降の出力は無音になります。`DownmixMono` はデコード後の 2 チャンネルの平均を取り、その結果を全出力チャンネルへ送ります。
+- `Sound::setMixMode()` で設定します。既定の `Auto` はモノラル音源を全出力チャンネルへ送り、複数チャンネルの音源は対応するチャンネルへ割り当てます。余った音源チャンネルは使用せず、余った出力チャンネルは無音になります。
+- `DownmixMono` は全音源チャンネルの平均を取り、その結果を全出力チャンネルへ送ります。
+- ストリーミングはファイルのチャンネル数を保持し、一括読み込みの再生と同じ割り当て規則を使います。
 - `Sound::setChannelMap()` で空でないマップを設定すると、そのマップがこのモードより優先されます。チャンネルゲイン、パン、音量は割り当て後に適用されます。
 '''
 details.ko = '''
-- `Sound::setMixMode()`로 설정합니다. 일괄 로딩 재생에서는 기본값인 `Auto`가 모노 음원을 모든 출력 채널로 보내고 다채널 음원은 대응하는 채널에 배분합니다. 초과하는 음원 채널은 사용하지 않으며 남는 출력 채널은 무음이 됩니다.
-- 일괄 로딩 재생에서는 `DownmixMono`가 모든 음원 채널의 평균을 구해 모든 출력 채널로 보냅니다.
-- 스트리밍에서는 모노 파일도 채널 배분 전에 스테레오로 디코딩합니다. `Auto`는 이 두 채널을 대응하는 출력에 배분하고 세 번째 이후의 출력은 무음이 됩니다. `DownmixMono`는 디코딩된 두 채널의 평균을 구해 모든 출력 채널로 보냅니다.
+- `Sound::setMixMode()`로 설정합니다. 기본값인 `Auto`가 모노 음원을 모든 출력 채널로 보내고 다채널 음원은 대응하는 채널에 배분합니다. 초과하는 음원 채널은 사용하지 않으며 남는 출력 채널은 무음이 됩니다.
+- `DownmixMono`가 모든 음원 채널의 평균을 구해 모든 출력 채널로 보냅니다.
+- 스트리밍은 파일의 채널 수를 유지하며 일괄 로딩 재생과 같은 배분 규칙을 사용합니다.
 - `Sound::setChannelMap()`으로 비어 있지 않은 맵을 설정하면 해당 맵이 이 모드보다 우선합니다. 채널 게인, 팬, 음량은 채널 배분 후에 적용됩니다.
 '''
 keywords = ["channel", "downmix", "mono"]
@@ -20675,7 +20801,13 @@ details.en = '''
 - Attachment sets the owner and registers the mod before calling `setup()` immediately; active nodes call `earlyUpdate()` before `Node::update()` and the mod's `update()` afterward.
 - During visible drawing, the mod's `draw()` runs after `Node::draw()` in the node's local coordinates; input hooks run after the node's corresponding handler, and returning `true` from a mouse hook counts as the node consuming the event.
 - `removeMod<T>()` and node destruction call `onDestroy()`; removal during `earlyUpdate()`, `update()`, `draw()`, or dispatched input hooks delays `onDestroy()` and deletion until the outermost mod dispatch finishes, so `removeSelf()` is safe inside those callbacks. This guarantee does not apply to `setup()` or `onDestroy()`; calling `removeSelf()` in `setup()` can destroy the mod immediately and leave `addMod()` returning a dangling pointer.
-- The current attachment implementation does not consult `isExclusive()` or `canAttachTo()`; adding the same template type replaces its existing instance without calling that instance's `onDestroy()`.
+- `addMod<T>()` checks `canAttachTo()` before setting the owner. Rejection or a duplicate exact type where either Mod is exclusive logs a warning, returns `nullptr`, and preserves existing Mods. Non-exclusive exact-type additions still replace the old instance without calling its `onDestroy()`. Use a compatible node and check the returned pointer.
+```cpp
+void tcApp::setup() {
+    auto node = make_shared<RectNode>(); if (auto layout = node->addMod<LayoutMod>()) layout->setSpacing(12.0f);
+}
+```
+
 - Use the main thread for attachment and scene operations; see `Node` for the scene graph's threading rules.
 '''
 details.ja = '''
@@ -20683,7 +20815,13 @@ details.ja = '''
 - 取り付け時には所有元を設定して Mod を登録した後、直ちに `setup()` を呼びます。アクティブなノードでは、`Node::update()` の前に `earlyUpdate()`、後に Mod の `update()` を呼びます。
 - 表示中の描画では、`Node::draw()` の後にノードのローカル座標で Mod の `draw()` を呼びます。入力フックは対応するノードのハンドラの後に呼ばれ、マウスのフックが `true` を返すとノードがイベントを処理済みにしたものとして扱います。
 - `removeMod<T>()` とノードの破棄では `onDestroy()` を呼びます。`earlyUpdate()`、`update()`、`draw()`、またはイベントの呼び出し処理中の入力フック内で削除した場合は、一番外側の Mod の呼び出し処理が終わるまで `onDestroy()` と破棄を遅らせるため、これらのコールバック内で `removeSelf()` を使用できます。この保証は `setup()` と `onDestroy()` には適用されません。`setup()` 内で `removeSelf()` を呼ぶと Mod が直ちに破棄され、`addMod()` が破棄済みのオブジェクトへのポインタを返す場合があります。
-- 現在の取り付け処理は `isExclusive()` と `canAttachTo()` を確認しません。同じテンプレート型を追加すると、既存インスタンスの `onDestroy()` を呼ばずに置き換えます。
+- `addMod<T>()` は所有元を設定する前に `canAttachTo()` を確認します。拒否された場合、または同じ型の既存・追加 Mod のどちらかが排他的な場合は、警告を出して `nullptr` を返し、既存 Mod を保持します。非排他的な同型の追加は、従来どおり `onDestroy()` を呼ばずに置き換えます。適合するノードを使い、戻り値を確認してください。
+```cpp
+void tcApp::setup() {
+    auto node = make_shared<RectNode>(); if (auto layout = node->addMod<LayoutMod>()) layout->setSpacing(12.0f);
+}
+```
+
 - 取り付けやシーンの操作はメインスレッドで行ってください。シーングラフのスレッド規則は `Node` を参照してください。
 '''
 details.ko = '''
@@ -20691,7 +20829,13 @@ details.ko = '''
 - 부착 시 소유 노드를 설정하고 Mod를 등록한 뒤 즉시 `setup()`을 호출합니다. 활성 노드는 `Node::update()` 전에 `earlyUpdate()`를 호출하고 그 후에 Mod의 `update()`를 호출합니다.
 - 표시되는 노드의 그리기에서는 `Node::draw()` 후에 노드의 로컬 좌표로 Mod의 `draw()`를 호출합니다. 입력 훅은 대응하는 노드 핸들러 이후에 호출되며 마우스 훅에서 `true`를 반환하면 노드가 이벤트를 처리한 것으로 간주합니다.
 - `removeMod<T>()`와 노드 소멸 시 `onDestroy()`를 호출합니다. `earlyUpdate()`, `update()`, `draw()` 또는 이벤트 전달 중 호출되는 입력 훅 안에서 제거하면 가장 바깥쪽 Mod 호출 처리가 끝날 때까지 `onDestroy()`와 소멸을 미루므로 이 콜백 안에서 `removeSelf()`를 사용할 수 있습니다. 이 보장은 `setup()`과 `onDestroy()`에는 적용되지 않습니다. `setup()` 안에서 `removeSelf()`를 호출하면 Mod가 즉시 소멸하여 `addMod()`가 이미 소멸한 객체의 포인터를 반환할 수 있습니다.
-- 현재 부착 구현은 `isExclusive()`와 `canAttachTo()`를 확인하지 않습니다. 같은 템플릿 타입을 추가하면 기존 인스턴스의 `onDestroy()`를 호출하지 않고 교체합니다.
+- `addMod<T>()`는 소유자를 설정하기 전에 `canAttachTo()`를 확인합니다. 거부되거나 같은 타입의 기존 또는 새 Mod가 배타적이면 경고를 기록하고 `nullptr`를 반환하며 기존 Mod를 유지합니다. 비배타적인 같은 타입의 추가는 기존처럼 `onDestroy()` 호출 없이 교체합니다. 호환되는 노드를 사용하고 반환 포인터를 확인하세요.
+```cpp
+void tcApp::setup() {
+    auto node = make_shared<RectNode>(); if (auto layout = node->addMod<LayoutMod>()) layout->setSpacing(12.0f);
+}
+```
+
 - 부착과 장면 조작은 메인 스레드에서 수행하세요. 장면 그래프의 스레드 규칙은 `Node`를 참조하세요.
 '''
 related = ["Node", "LayoutMod", "TweenMod", "Node::addChild"]
@@ -20702,15 +20846,33 @@ description.ja = "この Mod が所有者として受け入れるノードを判
 description.ko = "이 Mod가 소유자로 받아들일 노드인지 판정한다."
 details.en = '''
 - Override the protected virtual `bool canAttachTo(Node* node)` to describe acceptable owner types; return `false` to indicate rejection. The default returns `true`.
-- `Node::addMod` does not call this function, so its result does not restrict attachment automatically.
+- `Node::addMod` calls this before setting the owner or running `setup()`. Returning `false` logs a warning and returns `nullptr` without attaching or replacing a Mod. Use a compatible node and check the result.
+```cpp
+void tcApp::setup() {
+    auto node = make_shared<RectNode>(); if (auto layout = node->addMod<LayoutMod>()) layout->setSpacing(12.0f);
+}
+```
+
 '''
 details.ja = '''
 - protected の仮想関数 `bool canAttachTo(Node* node)` をオーバーライドして、受け入れる所有ノードの型を指定します。拒否する場合は `false` を返します。標準実装は `true` を返します。
-- `Node::addMod` はこの関数を呼ばないため、戻り値によってアタッチ先が自動的に制限されることはありません。
+- `Node::addMod` は所有元の設定や `setup()` の前にこの関数を呼びます。`false` なら警告を出して `nullptr` を返し、Mod の取り付けや置換は行いません。適合するノードを使い、戻り値を確認してください。
+```cpp
+void tcApp::setup() {
+    auto node = make_shared<RectNode>(); if (auto layout = node->addMod<LayoutMod>()) layout->setSpacing(12.0f);
+}
+```
+
 '''
 details.ko = '''
 - protected 가상 함수 `bool canAttachTo(Node* node)`를 재정의하여 허용할 소유 노드 타입을 지정합니다. 거부하려면 `false`를 반환합니다. 기본 구현은 `true`를 반환합니다.
-- `Node::addMod`는 이 함수를 호출하지 않으므로 반환값으로 부착 대상이 자동으로 제한되지는 않습니다.
+- `Node::addMod`는 소유자 설정이나 `setup()` 전에 이 함수를 호출합니다. `false`이면 경고를 기록하고 `nullptr`를 반환하며 Mod를 부착하거나 교체하지 않습니다. 호환되는 노드를 사용하고 결과를 확인하세요.
+```cpp
+void tcApp::setup() {
+    auto node = make_shared<RectNode>(); if (auto layout = node->addMod<LayoutMod>()) layout->setSpacing(12.0f);
+}
+```
+
 '''
 snippet = '''
 class Ball : public Mod {
@@ -20802,23 +20964,22 @@ description.ko = "로컬 좌표의 레이와 추가 포인터 히트 영역의 �
 details.en = '''
 - Override the protected virtual `bool hitTest(const Ray& localRay, float& outDistance)` for pointer picking, rather than physics collision. On a hit, write the distance along the normalized local ray to `outDistance` and return `true`; the default returns `false`.
 - The owner's ray test runs first. If it misses, Mods are tested until one returns `true`, making the owner the hit node; this adds a shape and cannot reject a hit already accepted by the owner.
-- The search does not check the owner's event-enabled flag before calling Mods, so check `getOwner()->isEventsEnabled()` if the shape should honor it. See `Node::hitTest` for shared picking rules.
+- The search calls Mods' hit tests only when the owner has enabled events. See `Node::hitTest` for shared picking rules.
 '''
 details.ja = '''
 - protected の仮想関数 `bool hitTest(const Ray& localRay, float& outDistance)` をオーバーライドして、物理衝突ではなくポインタのヒット判定を定義します。ヒット時は、正規化されたローカルのレイに沿った距離を `outDistance` に書き込み、`true` を返します。標準実装は `false` を返します。
 - 最初に所有ノード自身のレイ判定を呼びます。外れた場合は、いずれかの Mod が `true` を返すまで判定し、所有ノードをヒット対象にします。形状を追加する仕組みなので、所有ノードが受け入れたヒットを拒否することはできません。
-- 検索は Mod を呼ぶ前に所有ノードのイベントフラグを確認しません。フラグに従う場合は `getOwner()->isEventsEnabled()` を確認してください。共通のヒット判定規則は `Node::hitTest` を参照してください。
+- 検索は所有ノードのイベントが有効な場合だけ Mod のヒット判定を呼びます。共通のヒット判定規則は `Node::hitTest` を参照してください。
 '''
 details.ko = '''
 - protected 가상 함수 `bool hitTest(const Ray& localRay, float& outDistance)`를 재정의하여 물리 충돌이 아닌 포인터 히트 검사를 정의합니다. 히트하면 정규화된 로컬 레이를 따른 거리를 `outDistance`에 기록하고 `true`를 반환합니다. 기본 구현은 `false`를 반환합니다.
 - 소유 노드 자체의 레이 검사를 먼저 호출합니다. 빗나가면 Mod 중 하나가 `true`를 반환할 때까지 검사하고 소유 노드를 히트 대상으로 선택합니다. 영역을 추가하는 방식이므로 소유 노드가 이미 받아들인 히트를 거부할 수는 없습니다.
-- 검색은 Mod를 호출하기 전에 소유 노드의 이벤트 활성화 플래그를 확인하지 않습니다. 이 플래그를 따르려면 `getOwner()->isEventsEnabled()`를 확인하세요. 공통 히트 검사 규칙은 `Node::hitTest`를 참조하세요.
+- 검색은 소유 노드의 이벤트가 활성화된 경우에만 Mod의 히트 검사를 호출합니다. 공통 히트 검사 규칙은 `Node::hitTest`를 참조하세요.
 '''
 snippet = '''
 class Ball : public Mod {
 protected:
     bool hitTest(const Ray& localRay, float& outDistance) override {
-        if (!getOwner()->isEventsEnabled()) return false;
         auto h = localRay.intersectSphere(30.0f);
         if (h.hit) outDistance = h.t;
         return h.hit;
@@ -20832,15 +20993,33 @@ description.ja = "この Mod 型がノードごとに単一インスタンスを
 description.ko = "이 Mod 타입이 노드당 단일 인스턴스를 요청하는지 반환한다."
 details.en = '''
 - Override the protected virtual `bool isExclusive() const` to return `true` for an exclusive Mod type, as `LayoutMod` does. The default returns `false`.
-- `Node::addMod` does not call this function: it always stores one Mod per exact C++ type, and adding that type again replaces the previous instance without calling its `onDestroy()`.
+- `Node::addMod` stores one Mod per exact C++ type. If either the existing or incoming instance is exclusive, a duplicate addition warns and returns `nullptr`, preserving the existing instance. Use `getMod<T>()` to reuse it.
+```cpp
+void tcApp::setup() {
+    auto layout = getMod<LayoutMod>(); if (!layout) layout = addMod<LayoutMod>();
+}
+```
+
 '''
 details.ja = '''
 - `LayoutMod` のように単一インスタンスを要求する型では、protected の仮想関数 `bool isExclusive() const` をオーバーライドして `true` を返します。標準実装は `false` を返します。
-- `Node::addMod` はこの関数を呼びません。常に完全に同じ C++ 型ごとに 1 個の Mod を保存し、同じ型を再追加すると、以前のインスタンスの `onDestroy()` を呼ばずに置き換えます。
+- `Node::addMod` は同じ C++ 型ごとに 1 個の Mod を保存します。既存または追加するインスタンスが排他的なら、同型の追加は警告を出して `nullptr` を返し、既存インスタンスを保持します。再利用には `getMod<T>()` を使ってください。
+```cpp
+void tcApp::setup() {
+    auto layout = getMod<LayoutMod>(); if (!layout) layout = addMod<LayoutMod>();
+}
+```
+
 '''
 details.ko = '''
 - `LayoutMod`처럼 단일 인스턴스를 요청하는 타입에서는 protected 가상 함수 `bool isExclusive() const`를 재정의하여 `true`를 반환합니다. 기본 구현은 `false`를 반환합니다.
-- `Node::addMod`는 이 함수를 호출하지 않습니다. 항상 정확히 같은 C++ 타입마다 Mod 하나를 저장하며 같은 타입을 다시 추가하면 이전 인스턴스의 `onDestroy()`를 호출하지 않고 교체합니다.
+- `Node::addMod`는 정확히 같은 C++ 타입마다 Mod 하나를 저장합니다. 기존 또는 새 인스턴스가 배타적이면 중복 추가 시 경고를 기록하고 `nullptr`를 반환하며 기존 인스턴스를 유지합니다. 재사용하려면 `getMod<T>()`를 사용하세요.
+```cpp
+void tcApp::setup() {
+    auto layout = getMod<LayoutMod>(); if (!layout) layout = addMod<LayoutMod>();
+}
+```
+
 '''
 snippet = '''
 class Ball : public Mod {
@@ -21654,15 +21833,18 @@ description.ja = "受信側の座標系でのカーソル位置を表す。"
 description.ko = "수신 측 좌표계의 커서 위치를 나타낸다."
 details.en = '''
 - For `events().mouseXxx` listeners and App mouse callbacks, `pos == globalPos`. Screen coordinates are relative to the window's content area, with (0, 0) at the upper left, x increasing rightward, and y increasing downward.
-- In a node callback, `pos` is converted through the inverse of that node's global transform into local coordinates; `globalPos` retains the screen position. The same convention applies to mouse move, drag, and scroll arguments.
+- Unproject the screen position through the receiving node's picking camera and intersect the ray with its own local z = 0 plane. Camera stamps are inherited; within a composed LayerNode/ViewportNode subtree, descendant camera stamps are ignored and the enclosing camera is used. Without a camera stamp, use the vertical screen ray.
+- If there is no forward plane intersection or the node transform cannot be inverted, fall back to `globalToLocal(Vec3(screenX, screenY, 0))`. Each bubbled receiver computes its own position; `globalPos` remains in screen coordinates.
 '''
 details.ja = '''
 - `events().mouseXxx` のリスナーと App のマウスコールバックでは `pos == globalPos` です。スクリーン座標はウィンドウの内容領域を基準とし、左上が (0, 0)、右方向が x の正方向、下方向が y の正方向です。
-- ノードのコールバックでは、そのノードのグローバル変換の逆変換を使って `pos` をローカル座標に変換します。`globalPos` はスクリーン座標を保持します。マウス移動、ドラッグ、スクロールの引数にも同じ規則が適用されます。
+- スクリーン位置を受信ノードのピッキング用カメラで逆投影し、レイと自身のローカル z = 0 平面との交点を求めます。カメラ情報は親から継承します。合成される LayerNode/ViewportNode のサブツリー内では子孫のカメラ情報を無視し、外側のカメラを使います。カメラ情報がなければスクリーンに垂直なレイを使います。
+- 前方の交点がない場合やノード変換の逆行列を求められない場合は `globalToLocal(Vec3(screenX, screenY, 0))` に戻ります。バブリング先ごとに位置を計算し、`globalPos` はスクリーン座標を保持します。
 '''
 details.ko = '''
 - `events().mouseXxx` 리스너와 App 마우스 콜백에서는 `pos == globalPos`입니다. 스크린 좌표는 창의 내용 영역을 기준으로 하며, 왼쪽 위가 (0, 0)이고 x는 오른쪽으로, y는 아래쪽으로 증가합니다.
-- 노드 콜백에서는 해당 노드의 전역 변환에 대한 역변환으로 `pos`를 로컬 좌표로 변환합니다. `globalPos`는 스크린 위치를 유지합니다. 마우스 이동, 드래그, 스크롤 인자에도 같은 규칙을 적용합니다.
+- 화면 위치를 수신 노드의 피킹 카메라로 역투영하고 레이와 자신의 로컬 z = 0 평면의 교점을 구합니다. 카메라 정보는 부모에서 상속합니다. 합성되는 LayerNode/ViewportNode 서브트리에서는 자손의 카메라 정보를 무시하고 바깥쪽 카메라를 사용합니다. 카메라 정보가 없으면 화면에 수직인 레이를 사용합니다.
+- 전방 교점이 없거나 노드 변환을 역변환할 수 없으면 `globalToLocal(Vec3(screenX, screenY, 0))`로 대체합니다. 버블링 수신 노드마다 위치를 계산하며 `globalPos`는 화면 좌표를 유지합니다.
 '''
 
 ["MouseEventArgs::shift"]
@@ -21804,18 +21986,15 @@ description.ja = "ローカル座標でのカーソル移動量を保持する�
 description.ko = "로컬 좌표의 커서 이동량을 담는다."
 details.en = '''
 - For mouse input, movement is computed from the previous recorded cursor position, rather than the previous frame or only the previous event of the same kind; presses and releases also update that position.
-- Both move and drag arguments use `Vec2` fields: at App level, `delta` equals `globalDelta`, while a node receives `delta` as the difference between the current and previous screen positions transformed with its current transform; `globalDelta` remains in screen coordinates.
-- See `MouseEventArgs::pos` for coordinate conventions and units; `delta` uses local coordinates and `globalDelta` uses screen coordinates.
+- At App level, `delta == globalDelta`. For a node, `delta` is the difference between the current and previous cursor points computed with the current receiver-plane convention in `MouseEventArgs::pos` (including its fallback). `globalDelta` remains in screen coordinates.
 '''
 details.ja = '''
 - マウス入力の移動量は、前フレームや同じ種類の直前イベントだけではなく、前回記録したカーソル位置から計算します。ボタンを押したときと離したときも、その位置を更新します。
-- 移動とドラッグの引数はどちらも `Vec2` フィールドを使います。App レベルでは `delta == globalDelta` です。ノードが受け取る `delta` は、現在と直前のスクリーン位置を現在のノード変換で変換した差になります。`globalDelta` はスクリーン座標のままです。
-- 座標の規則と単位は `MouseEventArgs::pos` を参照してください。`delta` はローカル座標、`globalDelta` はスクリーン座標を使います。
+- App レベルでは `delta == globalDelta` です。ノードの `delta` は `MouseEventArgs::pos` の現在の受信平面の規則（フォールバックを含む）で求めた現在と直前のカーソル位置の差です。`globalDelta` はスクリーン座標を保持します。
 '''
 details.ko = '''
 - 마우스 입력의 이동량은 이전 프레임이나 같은 종류의 직전 이벤트만을 기준으로 하지 않고, 이전에 기록한 커서 위치로부터 계산합니다. 버튼을 누르거나 놓을 때도 해당 위치를 갱신합니다.
-- 이동과 드래그 인자는 모두 `Vec2` 필드를 사용합니다. App 수준에서는 `delta == globalDelta`입니다. 노드가 받는 `delta`는 현재와 직전 화면 위치를 현재 노드 변환으로 변환한 뒤 구한 차이입니다. `globalDelta`는 화면 좌표로 유지됩니다.
-- 좌표 규칙과 단위는 `MouseEventArgs::pos`를 참조하세요. `delta`는 로컬 좌표, `globalDelta`는 화면 좌표를 사용합니다.
+- App 수준에서는 `delta == globalDelta`입니다. 노드의 `delta`는 `MouseEventArgs::pos`의 현재 수신 평면 규칙(대체 동작 포함)으로 구한 현재와 직전 커서 위치의 차이입니다. `globalDelta`는 화면 좌표를 유지합니다.
 '''
 related = ["MouseMoveEventArgs::globalDelta", "MouseDragEventArgs::delta", "MouseEventArgs::pos"]
 
@@ -22681,15 +22860,15 @@ description.en = "Disables this node's event flag."
 description.ja = "このノードのイベントフラグを無効にする。"
 description.ko = "이 노드의 이벤트 플래그를 비활성화한다."
 details.en = '''
-- `disableEvents()` sets this node's event-enabled flag to `false`; `RectNode` then rejects direct hits, while its children are still tested.
+- `disableEvents()` sets this node's event-enabled flag to `false`; tree searches skip this node's and its Mods' hit tests, while its children are still tested.
 - This does not cancel an existing pointer grab or suppress key callbacks; see `Node::onMousePress` and `Node::hitTest` for the input rules.
 '''
 details.ja = '''
-- `disableEvents()` は、このノードのイベントフラグを `false` にします。`RectNode` 自身はヒットしなくなりますが、子のヒット判定は続きます。
+- `disableEvents()` は、このノードのイベントフラグを `false` にします。ツリーの検索は自身と付属 Mod のヒット判定を省略しますが、子のヒット判定は続きます。
 - 既存のポインタのつかみ状態やキーのコールバックは解除しません。入力の規則については `Node::onMousePress` と `Node::hitTest` を参照してください。
 '''
 details.ko = '''
-- `disableEvents()`는 이 노드의 이벤트 플래그를 `false`로 설정합니다. 이후 `RectNode` 자체는 히트하지 않지만 자식의 히트 검사는 계속합니다.
+- `disableEvents()`는 이 노드의 이벤트 플래그를 `false`로 설정합니다. 트리 검색은 이 노드와 연결된 Mod의 히트 검사를 건너뛰지만 자식의 히트 검사는 계속합니다.
 - 기존 포인터 잡기 상태를 해제하거나 키 콜백을 차단하지 않습니다. 입력 규칙은 `Node::onMousePress`와 `Node::hitTest`를 참조하세요.
 '''
 related = ["Node::enableEvents", "Node::isEventsEnabled", "Node::onMousePress", "Node::hitTest"]
@@ -22768,17 +22947,17 @@ description.ja = "このノードのイベントフラグを有効にする。"
 description.ko = "이 노드의 이벤트 플래그를 활성화한다."
 details.en = '''
 - `enableEvents()` sets this node's event-enabled flag to `true`; the flag is initially `false`.
-- `RectNode` checks this flag when testing hits; a plain `Node` also needs a hit shape as described in `Node::hitTest`.
+- Tree searches check this flag before calling any node's or its Mods' hit tests; a plain `Node` also needs a hit shape as described in `Node::hitTest`.
 - See `Node::onMousePress` for input handling; this flag does not gate key callbacks or events passed from a child to its parents.
 '''
 details.ja = '''
 - `enableEvents()` は、このノードのイベントフラグを `true` にします。初期値は `false` です。
-- `RectNode` はヒット判定時にこのフラグを確認します。通常の `Node` には、`Node::hitTest` で説明するヒット形状も必要です。
+- ツリーの検索は、すべてのノードと付属 Mod のヒット判定を呼ぶ前にこのフラグを確認します。通常の `Node` には、`Node::hitTest` で説明するヒット形状も必要です。
 - 入力処理については `Node::onMousePress` を参照してください。このフラグは、キーのコールバックや子から親へ渡されるイベントを制限しません。
 '''
 details.ko = '''
 - `enableEvents()`는 이 노드의 이벤트 플래그를 `true`로 설정합니다. 초기값은 `false`입니다.
-- `RectNode`는 히트 검사 시 이 플래그를 확인합니다. 일반 `Node`에는 `Node::hitTest`에서 설명하는 히트 영역도 필요합니다.
+- 트리 검색은 모든 노드와 연결된 Mod의 히트 검사를 호출하기 전에 이 플래그를 확인합니다. 일반 `Node`에는 `Node::hitTest`에서 설명하는 히트 영역도 필요합니다.
 - 입력 처리는 `Node::onMousePress`를 참조하세요. 이 플래그는 키 콜백이나 자식에서 부모로 전달되는 이벤트를 제한하지 않습니다.
 '''
 related = ["isOverlayHovered", "getMousePos", "Node::disableEvents", "Node::isEventsEnabled", "Node::hitTest", "Node::onMousePress"]
@@ -22875,7 +23054,13 @@ description.ko = "타입 T의 Mod를 생성하여 부착한다."
 details.en = '''
 - Call `addMod<T>(args...)` with a Mod subclass; arguments are forwarded to its constructor. Returns `T*` for further configuration. The node owns the Mod; the returned pointer does not transfer ownership.
 - Sets the owner and stores the Mod. If this node is already set up in the running App's tree, the Mod's `setup()` runs before `addMod` returns; otherwise it runs when the node joins the tree, right after the node's own `setup()`. Pass settings as constructor arguments so `setup()` sees them; see `Mod::setup`.
-- Only one Mod is stored per exact C++ type. Adding that type again destroys and replaces the previous instance without calling its `onDestroy()`; its old pointers become invalid. Attachment does not check `isExclusive()` or `canAttachTo()`.
+- `canAttachTo(this)` is checked before attaching. A rejected owner, or an existing exact-type Mod where either instance is exclusive, causes a warning and a `nullptr` return; existing Mods remain unchanged. Non-exclusive exact-type additions still replace the previous instance without `onDestroy()` and invalidate its old pointers. Use a compatible node and check the result.
+```cpp
+void tcApp::setup() {
+    auto node = make_shared<RectNode>(); if (auto layout = node->addMod<LayoutMod>()) layout->setSpacing(12.0f);
+}
+```
+
 - During an active node's update, Mods run `earlyUpdate()` before frame timers and `Node::update()`, then `update()` afterward. During drawing, their `draw()` runs after the node's own `draw()` in the same local coordinates. Visibility and activity follow `Node::setActive`.
 - Mod iteration order is unspecified. Each update, draw, or event pass takes a snapshot of attached types; a newly added type is visited on a later pass.
 - Use the Mod APIs on the main thread. Removal normally calls `onDestroy()` before freeing the Mod; removal during Mod iteration defers this until the outermost iteration finishes. Node destruction calls `onDestroy()` on remaining attached Mods.
@@ -22884,7 +23069,13 @@ details.en = '''
 details.ja = '''
 - Mod の派生クラスを指定して `addMod<T>(args...)` と呼びます。引数はコンストラクタへそのまま渡します。追加の設定に使える `T*` を返します。Mod はノードが所有し、戻り値のポインタに所有権は移りません。
 - 所有ノードを設定して Mod を保存します。このノードが実行中の App のツリーで setup 済みなら、`addMod` が戻る前に Mod の `setup()` を呼びます。そうでなければ、ノードがツリーに加わったとき、ノード自身の `setup()` の直後に呼びます。`setup()` で使う設定はコンストラクタの引数で渡してください。`Mod::setup` を参照してください。
-- 同じ C++ の型の Mod は 1 個だけ保持します。同じ型を再び追加すると、以前のインスタンスを `onDestroy()` を呼ばずに破棄して置き換え、以前のポインタは無効になります。取り付け時に `isExclusive()` や `canAttachTo()` は確認しません。
+- 取り付け前に `canAttachTo(this)` を確認します。所有元が拒否された場合、または同型の既存・追加 Mod のどちらかが排他的な場合は、警告を出して `nullptr` を返し、既存 Mod を保持します。非排他的な同型の追加は、従来どおり `onDestroy()` を呼ばずに置き換え、以前のポインタは無効になります。適合するノードを使い、戻り値を確認してください。
+```cpp
+void tcApp::setup() {
+    auto node = make_shared<RectNode>(); if (auto layout = node->addMod<LayoutMod>()) layout->setSpacing(12.0f);
+}
+```
+
 - アクティブなノードの更新では、フレームタイマーと `Node::update()` より前に Mod の `earlyUpdate()`、そのあとに `update()` を呼びます。描画では、ノード自身の `draw()` のあとに、同じローカル座標で Mod の `draw()` を呼びます。表示状態とアクティブ状態の扱いは `Node::setActive` に従います。
 - Mod を処理する順番は未規定です。更新、描画、イベントの各処理は開始時の型の一覧を使うため、新しく追加した型は後の処理から対象になります。
 - Mod の API はメインスレッドで使用してください。通常の取り外しでは、Mod の解放前に `onDestroy()` を呼びます。Mod を処理している最中の取り外しでは、一番外側の処理が終わるまで延期します。ノードの破棄時には、残っている Mod の `onDestroy()` を呼びます。
@@ -22893,7 +23084,13 @@ details.ja = '''
 details.ko = '''
 - Mod 파생 클래스를 지정하여 `addMod<T>(args...)`로 호출합니다. 인자는 생성자로 그대로 전달합니다. 추가 설정에 사용할 수 있는 `T*`를 반환합니다. Mod는 노드가 소유하며 반환 포인터로 소유권이 이전되지 않습니다.
 - 소유 노드를 설정하고 Mod를 저장합니다. 이 노드가 실행 중인 App의 트리에서 이미 setup되었다면 `addMod`가 반환되기 전에 Mod의 `setup()`을 호출합니다. 그렇지 않으면 노드가 트리에 들어갈 때 노드 자체의 `setup()` 직후에 호출합니다. `setup()`에서 사용할 설정은 생성자 인수로 전달하세요. `Mod::setup`을 참조하세요.
-- 정확히 같은 C++ 타입의 Mod는 하나만 저장합니다. 같은 타입을 다시 추가하면 이전 인스턴스를 `onDestroy()` 호출 없이 소멸시키고 교체하며 이전 포인터는 무효가 됩니다. 부착 시 `isExclusive()`나 `canAttachTo()`는 확인하지 않습니다.
+- 부착 전에 `canAttachTo(this)`를 확인합니다. 소유자가 거부되거나 같은 타입의 기존 또는 새 Mod가 배타적이면 경고를 기록하고 `nullptr`를 반환하며 기존 Mod를 유지합니다. 비배타적인 같은 타입의 추가는 기존처럼 `onDestroy()` 호출 없이 교체하며 이전 포인터는 무효가 됩니다. 호환되는 노드를 사용하고 결과를 확인하세요.
+```cpp
+void tcApp::setup() {
+    auto node = make_shared<RectNode>(); if (auto layout = node->addMod<LayoutMod>()) layout->setSpacing(12.0f);
+}
+```
+
 - 활성 노드의 업데이트에서는 프레임 타이머와 `Node::update()` 전에 Mod의 `earlyUpdate()`를 호출하고 그 뒤에 `update()`를 호출합니다. 그리기에서는 노드 자체의 `draw()` 뒤에 같은 로컬 좌표에서 Mod의 `draw()`를 호출합니다. 표시 상태와 활성 상태는 `Node::setActive` 규칙을 따릅니다.
 - Mod 처리 순서는 정해져 있지 않습니다. 업데이트, 그리기, 이벤트의 각 처리에서는 시작 시점의 타입 목록을 사용하므로 새로 추가한 타입은 이후 처리부터 방문합니다.
 - Mod API는 메인 스레드에서 사용하세요. 일반적인 제거에서는 Mod를 해제하기 전에 `onDestroy()`를 호출합니다. Mod 순회 중 제거하면 가장 바깥쪽 순회가 끝날 때까지 이를 미룹니다. 노드를 소멸시킬 때는 남아 있는 Mod의 `onDestroy()`를 호출합니다.
@@ -23260,16 +23457,19 @@ description.en = "Returns the mouse X coordinate in this node's local space."
 description.ja = "このノードのローカル座標系でマウスの X 座標を返す。"
 description.ko = "이 노드의 로컬 좌표계에서 마우스 X 좌표를 반환한다."
 details.en = '''
-- Returns the X component of `globalToLocal(Vec3(getGlobalMouseX(), getGlobalMouseY(), 0))` as a `float`, using the current window's mouse position.
-- Uses the current node transform without camera unprojection. For camera-aware hit positions, use `Node::findHitNodeFromScreen` and its result's `localPoint`; see `Node::localToGlobal` for coordinate spaces.
+- Returns the X component of the receiver-plane point as a `float`, using the current window's current mouse position. Uses the current node transform and camera snapshot, including for previous-frame positions.
+- Unproject the screen position through the receiving node's picking camera and intersect the ray with its own local z = 0 plane. Camera stamps are inherited; within a composed LayerNode/ViewportNode subtree, descendant camera stamps are ignored and the enclosing camera is used. Without a camera stamp, use the vertical screen ray.
+- If there is no forward plane intersection or the node transform cannot be inverted, fall back to `globalToLocal(Vec3(screenX, screenY, 0))`. Each bubbled receiver computes its own position; `globalPos` remains in screen coordinates.
 '''
 details.ja = '''
-- 現在のウィンドウのマウス位置を使い、`globalToLocal(Vec3(getGlobalMouseX(), getGlobalMouseY(), 0))` の X 成分を `float` で返します。
-- 現在のノード変換を使用し、カメラによる逆投影は行いません。カメラを考慮したヒット位置には `Node::findHitNodeFromScreen` の結果の `localPoint` を使用してください。座標系については `Node::localToGlobal` を参照してください。
+- 現在のウィンドウの現在のマウス位置から求めた受信ノードの平面上の点の X 成分を `float` で返します。前フレームの位置にも現在のノード変換とカメラ情報を使います。
+- スクリーン位置を受信ノードのピッキング用カメラで逆投影し、レイと自身のローカル z = 0 平面との交点を求めます。カメラ情報は親から継承します。合成される LayerNode/ViewportNode のサブツリー内では子孫のカメラ情報を無視し、外側のカメラを使います。カメラ情報がなければスクリーンに垂直なレイを使います。
+- 前方の交点がない場合やノード変換の逆行列を求められない場合は `globalToLocal(Vec3(screenX, screenY, 0))` に戻ります。バブリング先ごとに位置を計算し、`globalPos` はスクリーン座標を保持します。
 '''
 details.ko = '''
-- 현재 창의 마우스 위치를 사용하여 `globalToLocal(Vec3(getGlobalMouseX(), getGlobalMouseY(), 0))`의 X 성분을 `float`로 반환합니다.
-- 현재 노드 변환을 사용하며 카메라 역투영은 수행하지 않습니다. 카메라를 고려한 히트 위치에는 `Node::findHitNodeFromScreen` 결과의 `localPoint`를 사용하세요. 좌표계는 `Node::localToGlobal`을 참조하세요.
+- 현재 창의 현재 마우스 위치로 구한 수신 노드 평면 위 점의 X 성분을 `float`로 반환합니다. 이전 프레임 위치에도 현재 노드 변환과 카메라 정보를 사용합니다.
+- 화면 위치를 수신 노드의 피킹 카메라로 역투영하고 레이와 자신의 로컬 z = 0 평면의 교점을 구합니다. 카메라 정보는 부모에서 상속합니다. 합성되는 LayerNode/ViewportNode 서브트리에서는 자손의 카메라 정보를 무시하고 바깥쪽 카메라를 사용합니다. 카메라 정보가 없으면 화면에 수직인 레이를 사용합니다.
+- 전방 교점이 없거나 노드 변환을 역변환할 수 없으면 `globalToLocal(Vec3(screenX, screenY, 0))`로 대체합니다. 버블링 수신 노드마다 위치를 계산하며 `globalPos`는 화면 좌표를 유지합니다.
 '''
 related = ["Node::getMouseY", "Node::getPMouseX", "Node::localToGlobal", "Node::findHitNodeFromScreen"]
 snippet = '''
@@ -23288,16 +23488,19 @@ description.en = "Returns the mouse Y coordinate in this node's local space."
 description.ja = "このノードのローカル座標系でマウスの Y 座標を返す。"
 description.ko = "이 노드의 로컬 좌표계에서 마우스 Y 좌표를 반환한다."
 details.en = '''
-- Returns the Y component of `globalToLocal(Vec3(getGlobalMouseX(), getGlobalMouseY(), 0))` as a `float`, using the current window's mouse position.
-- Uses the current node transform without camera unprojection. See `Node::getMouseX` for camera-aware hit positions and `Node::localToGlobal` for coordinate spaces.
+- Returns the Y component of the receiver-plane point as a `float`, using the current window's current mouse position. Uses the current node transform and camera snapshot, including for previous-frame positions.
+- Unproject the screen position through the receiving node's picking camera and intersect the ray with its own local z = 0 plane. Camera stamps are inherited; within a composed LayerNode/ViewportNode subtree, descendant camera stamps are ignored and the enclosing camera is used. Without a camera stamp, use the vertical screen ray.
+- If there is no forward plane intersection or the node transform cannot be inverted, fall back to `globalToLocal(Vec3(screenX, screenY, 0))`. Each bubbled receiver computes its own position; `globalPos` remains in screen coordinates.
 '''
 details.ja = '''
-- 現在のウィンドウのマウス位置を使い、`globalToLocal(Vec3(getGlobalMouseX(), getGlobalMouseY(), 0))` の Y 成分を `float` で返します。
-- 現在のノード変換を使用し、カメラによる逆投影は行いません。カメラを考慮したヒット位置については `Node::getMouseX`、座標系については `Node::localToGlobal` を参照してください。
+- 現在のウィンドウの現在のマウス位置から求めた受信ノードの平面上の点の Y 成分を `float` で返します。前フレームの位置にも現在のノード変換とカメラ情報を使います。
+- スクリーン位置を受信ノードのピッキング用カメラで逆投影し、レイと自身のローカル z = 0 平面との交点を求めます。カメラ情報は親から継承します。合成される LayerNode/ViewportNode のサブツリー内では子孫のカメラ情報を無視し、外側のカメラを使います。カメラ情報がなければスクリーンに垂直なレイを使います。
+- 前方の交点がない場合やノード変換の逆行列を求められない場合は `globalToLocal(Vec3(screenX, screenY, 0))` に戻ります。バブリング先ごとに位置を計算し、`globalPos` はスクリーン座標を保持します。
 '''
 details.ko = '''
-- 현재 창의 마우스 위치를 사용하여 `globalToLocal(Vec3(getGlobalMouseX(), getGlobalMouseY(), 0))`의 Y 성분을 `float`로 반환합니다.
-- 현재 노드 변환을 사용하며 카메라 역투영은 수행하지 않습니다. 카메라를 고려한 히트 위치는 `Node::getMouseX`를, 좌표계는 `Node::localToGlobal`을 참조하세요.
+- 현재 창의 현재 마우스 위치로 구한 수신 노드 평면 위 점의 Y 성분을 `float`로 반환합니다. 이전 프레임 위치에도 현재 노드 변환과 카메라 정보를 사용합니다.
+- 화면 위치를 수신 노드의 피킹 카메라로 역투영하고 레이와 자신의 로컬 z = 0 평면의 교점을 구합니다. 카메라 정보는 부모에서 상속합니다. 합성되는 LayerNode/ViewportNode 서브트리에서는 자손의 카메라 정보를 무시하고 바깥쪽 카메라를 사용합니다. 카메라 정보가 없으면 화면에 수직인 레이를 사용합니다.
+- 전방 교점이 없거나 노드 변환을 역변환할 수 없으면 `globalToLocal(Vec3(screenX, screenY, 0))`로 대체합니다. 버블링 수신 노드마다 위치를 계산하며 `globalPos`는 화면 좌표를 유지합니다.
 '''
 related = ["Node::getMouseX", "Node::getPMouseY", "Node::localToGlobal"]
 snippet = '''
@@ -23336,19 +23539,19 @@ description.en = "Returns the previous-frame mouse X coordinate in this node's l
 description.ja = "このノードのローカル座標系で前フレームのマウスの X 座標を返す。"
 description.ko = "이 노드의 로컬 좌표계에서 이전 프레임의 마우스 X 좌표를 반환한다."
 details.en = '''
-- Returns the X component of `globalToLocal(Vec3(getGlobalPMouseX(), getGlobalPMouseY(), 0))` as a `float`, using the current window's saved previous-frame mouse position.
-- Applies the current node transform, not the transform from the previous frame.
-- Does not unproject through a camera; see `Node::getMouseX` for camera-aware hit positions and `Node::localToGlobal` for coordinate spaces.
+- Returns the X component of the receiver-plane point as a `float`, using the current window's saved previous-frame mouse position. Uses the current node transform and camera snapshot, including for previous-frame positions.
+- Unproject the screen position through the receiving node's picking camera and intersect the ray with its own local z = 0 plane. Camera stamps are inherited; within a composed LayerNode/ViewportNode subtree, descendant camera stamps are ignored and the enclosing camera is used. Without a camera stamp, use the vertical screen ray.
+- If there is no forward plane intersection or the node transform cannot be inverted, fall back to `globalToLocal(Vec3(screenX, screenY, 0))`. Each bubbled receiver computes its own position; `globalPos` remains in screen coordinates.
 '''
 details.ja = '''
-- 現在のウィンドウに保存された前フレームのマウス位置を使い、`globalToLocal(Vec3(getGlobalPMouseX(), getGlobalPMouseY(), 0))` の X 成分を `float` で返します。
-- 前フレームの変換ではなく、現在のノード変換を適用します。
-- カメラによる逆投影は行いません。カメラを考慮したヒット位置については `Node::getMouseX`、座標系については `Node::localToGlobal` を参照してください。
+- 現在のウィンドウの保存された前フレームのマウス位置から求めた受信ノードの平面上の点の X 成分を `float` で返します。前フレームの位置にも現在のノード変換とカメラ情報を使います。
+- スクリーン位置を受信ノードのピッキング用カメラで逆投影し、レイと自身のローカル z = 0 平面との交点を求めます。カメラ情報は親から継承します。合成される LayerNode/ViewportNode のサブツリー内では子孫のカメラ情報を無視し、外側のカメラを使います。カメラ情報がなければスクリーンに垂直なレイを使います。
+- 前方の交点がない場合やノード変換の逆行列を求められない場合は `globalToLocal(Vec3(screenX, screenY, 0))` に戻ります。バブリング先ごとに位置を計算し、`globalPos` はスクリーン座標を保持します。
 '''
 details.ko = '''
-- 현재 창에 저장된 이전 프레임의 마우스 위치를 사용하여 `globalToLocal(Vec3(getGlobalPMouseX(), getGlobalPMouseY(), 0))`의 X 성분을 `float`로 반환합니다.
-- 이전 프레임의 변환이 아닌 현재 노드 변환을 적용합니다.
-- 카메라 역투영은 수행하지 않습니다. 카메라를 고려한 히트 위치는 `Node::getMouseX`를, 좌표계는 `Node::localToGlobal`을 참조하세요.
+- 현재 창의 저장된 이전 프레임의 마우스 위치로 구한 수신 노드 평면 위 점의 X 성분을 `float`로 반환합니다. 이전 프레임 위치에도 현재 노드 변환과 카메라 정보를 사용합니다.
+- 화면 위치를 수신 노드의 피킹 카메라로 역투영하고 레이와 자신의 로컬 z = 0 평면의 교점을 구합니다. 카메라 정보는 부모에서 상속합니다. 합성되는 LayerNode/ViewportNode 서브트리에서는 자손의 카메라 정보를 무시하고 바깥쪽 카메라를 사용합니다. 카메라 정보가 없으면 화면에 수직인 레이를 사용합니다.
+- 전방 교점이 없거나 노드 변환을 역변환할 수 없으면 `globalToLocal(Vec3(screenX, screenY, 0))`로 대체합니다. 버블링 수신 노드마다 위치를 계산하며 `globalPos`는 화면 좌표를 유지합니다.
 '''
 related = ["Node::getMouseX", "Node::getPMouseY", "Node::localToGlobal"]
 
@@ -23359,19 +23562,19 @@ description.en = "Returns the previous-frame mouse Y coordinate in this node's l
 description.ja = "このノードのローカル座標系で前フレームのマウスの Y 座標を返す。"
 description.ko = "이 노드의 로컬 좌표계에서 이전 프레임의 마우스 Y 좌표를 반환한다."
 details.en = '''
-- Returns the Y component of `globalToLocal(Vec3(getGlobalPMouseX(), getGlobalPMouseY(), 0))` as a `float`, using the current window's saved previous-frame mouse position.
-- Applies the current node transform, not the transform from the previous frame.
-- Does not unproject through a camera; see `Node::getMouseX` for camera-aware hit positions and `Node::localToGlobal` for coordinate spaces.
+- Returns the Y component of the receiver-plane point as a `float`, using the current window's saved previous-frame mouse position. Uses the current node transform and camera snapshot, including for previous-frame positions.
+- Unproject the screen position through the receiving node's picking camera and intersect the ray with its own local z = 0 plane. Camera stamps are inherited; within a composed LayerNode/ViewportNode subtree, descendant camera stamps are ignored and the enclosing camera is used. Without a camera stamp, use the vertical screen ray.
+- If there is no forward plane intersection or the node transform cannot be inverted, fall back to `globalToLocal(Vec3(screenX, screenY, 0))`. Each bubbled receiver computes its own position; `globalPos` remains in screen coordinates.
 '''
 details.ja = '''
-- 現在のウィンドウに保存された前フレームのマウス位置を使い、`globalToLocal(Vec3(getGlobalPMouseX(), getGlobalPMouseY(), 0))` の Y 成分を `float` で返します。
-- 前フレームの変換ではなく、現在のノード変換を適用します。
-- カメラによる逆投影は行いません。カメラを考慮したヒット位置については `Node::getMouseX`、座標系については `Node::localToGlobal` を参照してください。
+- 現在のウィンドウの保存された前フレームのマウス位置から求めた受信ノードの平面上の点の Y 成分を `float` で返します。前フレームの位置にも現在のノード変換とカメラ情報を使います。
+- スクリーン位置を受信ノードのピッキング用カメラで逆投影し、レイと自身のローカル z = 0 平面との交点を求めます。カメラ情報は親から継承します。合成される LayerNode/ViewportNode のサブツリー内では子孫のカメラ情報を無視し、外側のカメラを使います。カメラ情報がなければスクリーンに垂直なレイを使います。
+- 前方の交点がない場合やノード変換の逆行列を求められない場合は `globalToLocal(Vec3(screenX, screenY, 0))` に戻ります。バブリング先ごとに位置を計算し、`globalPos` はスクリーン座標を保持します。
 '''
 details.ko = '''
-- 현재 창에 저장된 이전 프레임의 마우스 위치를 사용하여 `globalToLocal(Vec3(getGlobalPMouseX(), getGlobalPMouseY(), 0))`의 Y 성분을 `float`로 반환합니다.
-- 이전 프레임의 변환이 아닌 현재 노드 변환을 적용합니다.
-- 카메라 역투영은 수행하지 않습니다. 카메라를 고려한 히트 위치는 `Node::getMouseX`를, 좌표계는 `Node::localToGlobal`을 참조하세요.
+- 현재 창의 저장된 이전 프레임의 마우스 위치로 구한 수신 노드 평면 위 점의 Y 성분을 `float`로 반환합니다. 이전 프레임 위치에도 현재 노드 변환과 카메라 정보를 사용합니다.
+- 화면 위치를 수신 노드의 피킹 카메라로 역투영하고 레이와 자신의 로컬 z = 0 평면의 교점을 구합니다. 카메라 정보는 부모에서 상속합니다. 합성되는 LayerNode/ViewportNode 서브트리에서는 자손의 카메라 정보를 무시하고 바깥쪽 카메라를 사용합니다. 카메라 정보가 없으면 화면에 수직인 레이를 사용합니다.
+- 전방 교점이 없거나 노드 변환을 역변환할 수 없으면 `globalToLocal(Vec3(screenX, screenY, 0))`로 대체합니다. 버블링 수신 노드마다 위치를 계산하며 `globalPos`는 화면 좌표를 유지합니다.
 '''
 related = ["Node::getMouseY", "Node::getPMouseX", "Node::localToGlobal"]
 
@@ -26074,7 +26277,7 @@ description.ko = "CPU 픽셀을 이미지 파일로 저장한다."
 details.en = '''
 - PNG encoding under real memory exhaustion is a known limitation of stb_image_write (the process may abort inside the encoder).
 - OOM recovery is supported in Release builds, or with iterator debugging off (`_ITERATOR_DEBUG_LEVEL=0` on MSVC). With iterator debugging enabled, even an empty `std::string` or container, including a move on return, can allocate a proxy; persistent allocation failure can terminate in a `noexcept` operation. Diagnostic text and logging are best effort under OOM.
-- Selects JPEG for `.jpg` or `.jpeg`, BMP for `.bmp`, and PNG for every other extension, ignoring extension case and preserving the requested filename. JPEG quality is 90.
+- Selects JPEG for `.jpg` or `.jpeg`, BMP for `.bmp`, TGA for `.tga`, and PNG for every other extension, ignoring extension case and preserving the requested filename. JPEG quality is 90.
 - Returns `SaveResult`; unallocated data, a null data pointer, or F32 format returns `SaveError::WriteFailed`.
 - Resolves relative paths through `getDataPath()`, leaves absolute paths unchanged, and creates missing parent directories. Paths inside the application bundle return `SaveError::AccessDenied`.
 - Encodes in memory before writing to `<file>.tmp`, checks writing, flushing, and closing, and then attempts atomic replacement by renaming the temporary file. On failure, preserves the previous destination and attempts to remove a temporary file that was opened.
@@ -26083,7 +26286,7 @@ details.en = '''
 details.ja = '''
 - 実際のメモリ枯渇時の PNG エンコードには stb_image_write の既知の制約があり、エンコーダー内でプロセスが異常終了する場合があります。
 - OOM からの回復は Release ビルド、またはイテレータデバッグ無効時（MSVC では `_ITERATOR_DEBUG_LEVEL=0`）に対応します。イテレータデバッグが有効だと、空の `std::string` やコンテナ、返却時のムーブでもプロキシを確保するため、持続的なメモリ確保失敗は `noexcept` 操作内で終了を招く場合があります。OOM 時の診断文とログは可能な範囲で出力します。
-- 拡張子の大文字小文字を区別せず、`.jpg`・`.jpeg` は JPEG、`.bmp` は BMP、それ以外は PNG で保存し、指定したファイル名を保持します。JPEG の品質は 90 です。
+- 拡張子の大文字小文字を区別せず、`.jpg`・`.jpeg` は JPEG、`.bmp` は BMP、`.tga` は TGA、それ以外は PNG で保存し、指定したファイル名を保持します。JPEG の品質は 90 です。
 - `SaveResult` を返します。データが未確保、データポインタが null、または F32 形式の場合は `SaveError::WriteFailed` を返します。
 - 相対パスは `getDataPath()` で解決し、絶対パスはそのまま使い、存在しない親フォルダを作成します。アプリケーションのバンドル内のパスは `SaveError::AccessDenied` を返します。
 - メモリ上でエンコードしてから `<file>.tmp` に書き込み、書き込み、フラッシュ、クローズを確認した後、一時ファイルの名前変更によるアトミックな置き換えを試みます。失敗時は以前の保存先を保持し、開いた一時ファイルの削除を試みます。
@@ -26092,7 +26295,7 @@ details.ja = '''
 details.ko = '''
 - 실제 메모리 고갈 시 PNG 인코딩에는 stb_image_write의 알려진 제약이 있으며, 인코더 내부에서 프로세스가 중단될 수 있습니다.
 - OOM 복구는 Release 빌드 또는 반복자 디버깅을 끈 경우(MSVC의 `_ITERATOR_DEBUG_LEVEL=0`)에 지원합니다. 반복자 디버깅이 켜져 있으면 빈 `std::string`이나 컨테이너 및 반환 시 이동도 프록시를 할당할 수 있어 지속적인 할당 실패가 `noexcept` 연산에서 종료를 일으킬 수 있습니다. OOM 시 진단 메시지와 로그는 가능한 범위에서 출력합니다.
-- 확장자의 대소문자를 구분하지 않고 `.jpg`와 `.jpeg`는 JPEG, `.bmp`는 BMP, 그 외는 PNG로 저장하며 요청한 파일명을 유지합니다. JPEG 품질은 90입니다.
+- 확장자의 대소문자를 구분하지 않고 `.jpg`와 `.jpeg`는 JPEG, `.bmp`는 BMP, `.tga`는 TGA, 그 외는 PNG로 저장하며 요청한 파일명을 유지합니다. JPEG 품질은 90입니다.
 - `SaveResult`를 반환합니다. 데이터가 할당되지 않았거나 데이터 포인터가 null이거나 F32 형식이면 `SaveError::WriteFailed`를 반환합니다.
 - 상대 경로는 `getDataPath()`로 해석하고 절대 경로는 그대로 사용하며, 없는 상위 폴더를 생성합니다. 애플리케이션 번들 내부 경로는 `SaveError::AccessDenied`를 반환합니다.
 - 메모리에서 인코딩한 뒤 `<file>.tmp`에 쓰고 쓰기, 플러시, 닫기를 확인한 다음 임시 파일의 이름 변경으로 원자적 교체를 시도합니다. 실패하면 이전 대상 파일을 보존하고 열린 임시 파일의 삭제를 시도합니다.
@@ -26103,7 +26306,7 @@ void tcApp::setup() {
     Pixels pixels;
     pixels.allocate(1, 1);
     pixels.setColor(0, 0, Color(1.0f, 0.0f, 0.0f));
-    auto result = pixels.save("red.png");
+    auto result = pixels.save("red.tga");
 }
 '''
 
@@ -26558,17 +26761,17 @@ description.ja = "出力チャンネルごとのソースチャンネルの割�
 description.ko = "출력 채널별 소스 채널 할당을 저장한다."
 details.en = '''
 - Each outer element corresponds to an output channel and lists the source-channel indices to sum into it without averaging. Empty inner lists and outputs beyond the outer vector are silent; invalid source indices contribute zero.
-- A null pointer or empty outer vector uses `mixMode`; a nonempty map overrides it. Stream indices address the decoder's stereo output, with `0` for left and `1` for right.
+- A null pointer or empty outer vector uses `mixMode`; a nonempty map overrides it. Source indices address the file's original channels for both eager and streamed audio, including indices `2` and above for multichannel files.
 - `channelMap` and `channelGains` hold shared pointers to const vectors. The UI thread publishes replacement vectors with `internal::sharedStore`, and the audio thread reads them with `internal::sharedLoad` once per voice per callback; storage uses C++20 atomic shared pointers when available and a spinlock fallback otherwise.
 '''
 details.ja = '''
 - 外側の各要素は出力チャンネルに対応し、その出力へ平均せずに加算するソースチャンネルのインデックスを列挙します。内側のリストが空の出力と外側のベクトルの範囲外の出力は無音になり、無効なソースのインデックスはゼロとして扱われます。
-- ポインタが null または外側のベクトルが空の場合は `mixMode` を使い、空でないマップがある場合はそちらを優先します。ストリームのインデックスはデコーダのステレオ出力を指し、`0` が左、`1` が右です。
+- ポインタが null または外側のベクトルが空の場合は `mixMode` を使い、空でないマップがある場合はそちらを優先します。一括読み込みとストリーミングのどちらも、入力番号は元のファイルのチャンネルを指します。複数チャンネルのファイルでは `2` 以降も指定できます。
 - `channelMap` と `channelGains` は const ベクトルへの共有ポインタを保持します。UI スレッドは `internal::sharedStore` で新しいベクトルを公開し、オーディオスレッドはコールバックごとに各ボイスについて一度 `internal::sharedLoad` で読み取ります。C++20 のアトミック共有ポインタが利用できる場合はそれを使い、それ以外ではスピンロックを使います。
 '''
 details.ko = '''
 - 바깥쪽 각 요소는 출력 채널에 대응하며 해당 출력에 평균을 내지 않고 더할 소스 채널 인덱스를 나열합니다. 안쪽 목록이 비어 있는 출력과 바깥쪽 벡터 범위를 벗어난 출력은 무음이며, 유효하지 않은 소스 인덱스는 0으로 처리합니다.
-- 포인터가 null이거나 바깥쪽 벡터가 비어 있으면 `mixMode`를 사용하며, 비어 있지 않은 맵이 있으면 맵을 우선합니다. 스트림 인덱스는 디코더의 스테레오 출력을 가리키며 `0`은 왼쪽, `1`은 오른쪽입니다.
+- 포인터가 null이거나 바깥쪽 벡터가 비어 있으면 `mixMode`를 사용하며, 비어 있지 않은 맵이 있으면 맵을 우선합니다. 일괄 로딩과 스트리밍 모두 입력 번호는 파일의 원래 채널을 가리킵니다. 다채널 파일에서는 `2` 이상의 번호도 지정할 수 있습니다.
 - `channelMap`과 `channelGains`는 const 벡터의 공유 포인터를 저장합니다. UI 스레드는 `internal::sharedStore`로 새 벡터를 공개하고, 오디오 스레드는 콜백마다 각 보이스에 대해 한 번 `internal::sharedLoad`로 읽습니다. C++20 원자적 공유 포인터를 사용할 수 있으면 이를 사용하고, 그렇지 않으면 스핀록을 사용합니다.
 '''
 
@@ -26615,17 +26818,17 @@ description.ja = "明示的なチャンネルマップがない場合のチャ�
 description.ko = "명시적 채널 맵이 없을 때 사용할 채널 믹싱 방식을 선택한다."
 details.en = '''
 - Stores a `MixMode` value as an atomic int and defaults to `(int)MixMode::Auto`. A nonempty `channelMap` overrides this setting.
-- `Auto` sends mono buffers to every output and otherwise matches source and output indices, dropping extra source channels and leaving extra outputs silent. Streams use their decoded stereo channels. `DownmixMono` averages the available source channels and sends the result to every output.
+- `Auto` sends mono buffers to every output and otherwise matches source and output indices, dropping extra source channels and leaving extra outputs silent. Streaming preserves the file's channel count and uses the same routing rules as eager playback. `DownmixMono` averages the available source channels and sends the result to every output.
 - For atomic-field thread handling, see `PlayingSound::volume`.
 '''
 details.ja = '''
 - `MixMode` の値をアトミックな int として保持し、既定値は `(int)MixMode::Auto` です。空でない `channelMap` がある場合はそちらを優先します。
-- `Auto` はモノラルバッファをすべての出力へ送り、それ以外ではソースと出力のインデックスを対応させ、余ったソースチャンネルを捨て、余った出力を無音にします。ストリームではデコード後のステレオチャンネルを使います。`DownmixMono` は利用できるソースチャンネルを平均し、その結果をすべての出力へ送ります。
+- `Auto` はモノラルバッファをすべての出力へ送り、それ以外ではソースと出力のインデックスを対応させ、余ったソースチャンネルを捨て、余った出力を無音にします。ストリーミングはファイルのチャンネル数を保持し、一括読み込みの再生と同じ割り当て規則を使います。`DownmixMono` は利用できるソースチャンネルを平均し、その結果をすべての出力へ送ります。
 - アトミックなフィールドのスレッドの扱いは `PlayingSound::volume` を参照してください。
 '''
 details.ko = '''
 - `MixMode` 값을 원자적 int로 저장하며 기본값은 `(int)MixMode::Auto`입니다. 비어 있지 않은 `channelMap`이 있으면 맵을 우선합니다.
-- `Auto`는 모노 버퍼를 모든 출력으로 보내며, 그 외에는 소스와 출력 인덱스를 대응시켜 남는 소스 채널은 버리고 남는 출력은 무음으로 처리합니다. 스트림은 디코딩된 스테레오 채널을 사용합니다. `DownmixMono`는 사용 가능한 소스 채널의 평균을 모든 출력으로 보냅니다.
+- `Auto`는 모노 버퍼를 모든 출력으로 보내며, 그 외에는 소스와 출력 인덱스를 대응시켜 남는 소스 채널은 버리고 남는 출력은 무음으로 처리합니다. 스트리밍은 파일의 채널 수를 유지하며 일괄 로딩 재생과 같은 배분 규칙을 사용합니다. `DownmixMono`는 사용 가능한 소스 채널의 평균을 모든 출력으로 보냅니다.
 - 원자적 필드의 스레드 처리는 `PlayingSound::volume`을 참조하세요.
 '''
 
@@ -31647,25 +31850,28 @@ related = ["Sound::resume", "Sound::isPaused", "Sound::play"]
 ["Sound::play"]
 category = "sound"
 keywords = ["start", "resume", "go", "playback", "dropped", "polyphony"]
-description.en = "Start playback from the beginning."
-description.ja = "先頭から再生を開始する。"
-description.ko = "처음부터 재생을 시작한다."
+description.en = "Start playback."
+description.ja = "再生を開始する。"
+description.ko = "재생을 시작한다."
 details.en = '''
-- Stops this `Sound`'s previous voice before starting a new voice at the beginning, using its stored volume, pan, speed, loop, mix mode, channel map, and channel gains. Use `resume()` to continue paused playback.
+- A position set before `play()` is applied once via `setCurrentTime()`; later plain `play()` calls start from the beginning.
+- Stops this `Sound`'s previous voice before starting a new voice, using its stored volume, pan, speed, loop, mix mode, channel map, and channel gains. Use `resume()` to continue paused playback.
 - Returns `true` when a voice is created, or `false` when no source is loaded or the engine rejects playback. Voice creation alone does not validate an externally supplied buffer's PCM data.
 - The engine rejects playback when the `AudioSettings::maxPolyphony` cap (none by default) is reached, copies sharing a stream reach its `maxPolyphony`, the stream file cannot be reopened, or no output device is running. Rejections are logged as warnings and counted in `AudioEngine::getStats()`.
 - Copies share the current voice, so stopping or pausing through one copy affects the others, and restarting through one copy first stops that shared voice. Keep a `Sound` or a copy alive while it plays; destroying or overwriting its last handle stops the voice and frees its slot, including looping and one-shot playback.
 - Serialize application access to each `Sound`; its stored settings are not synchronized between application threads. Settings can be changed while the audio thread mixes the voice, but loading, playback control, and position access belong outside audio callbacks because they can allocate, perform file I/O, or take engine locks.
 '''
 details.ja = '''
-- この `Sound` の前のボイスを停止してから、保存されている音量、パン、速度、ループ、ミックス方式、チャンネルマップ、チャンネルゲインを使って新しいボイスを先頭から再生します。一時停止から続ける場合は `resume()` を使います。
+- `play()` 前に指定した位置は `setCurrentTime()` を通して一度だけ適用し、その後の通常の `play()` は先頭から再生します。
+- この `Sound` の前のボイスを停止してから、保存されている音量、パン、速度、ループ、ミックス方式、チャンネルマップ、チャンネルゲインを使って新しいボイスを再生します。一時停止から続ける場合は `resume()` を使います。
 - ボイスを作成すると `true`、音源が読み込まれていない場合やエンジンが再生を拒否した場合は `false` を返します。ボイスの作成だけでは、外部から渡したバッファの PCM データを検証しません。
 - `AudioSettings::maxPolyphony` の上限（既定では上限なし）に達した場合、ストリームを共有するコピーが `maxPolyphony` に達した場合、ストリームのファイルを開き直せない場合、出力デバイスが動作していない場合に、エンジンは再生を拒否します。拒否は警告として記録され、`AudioEngine::getStats()` で集計されます。
 - コピーは現在のボイスを共有するため、一つのコピーから停止や一時停止をすると他のコピーにも影響し、再生し直す場合も最初に共有ボイスを停止します。再生中は `Sound` またはそのコピーを保持してください。最後のハンドルを破棄または上書きすると、ループ再生でも一回再生でもボイスが停止し、スロットが解放されます。
 - 各 `Sound` へのアプリ側のアクセスは直列化してください。保存される設定はアプリのスレッド間では同期されません。オーディオスレッドがボイスをミックスしている間も設定を変更できますが、読み込み、再生制御、再生位置へのアクセスは、メモリ確保、ファイル I/O、エンジンのロック取得を行う場合があるため、オーディオコールバックの外で行ってください。
 '''
 details.ko = '''
-- 이 `Sound`의 이전 보이스를 정지한 뒤 저장된 음량, 패닝, 속도, 반복, 믹싱 방식, 채널 맵, 채널 게인을 사용하여 새 보이스를 처음부터 재생합니다. 일시정지된 재생을 이어가려면 `resume()`을 사용합니다.
+- `play()` 전에 지정한 위치는 `setCurrentTime()`을 통해 한 번 적용하며 이후 일반 `play()`는 처음부터 재생합니다.
+- 이 `Sound`의 이전 보이스를 정지한 뒤 저장된 음량, 패닝, 속도, 반복, 믹싱 방식, 채널 맵, 채널 게인을 사용하여 새 보이스를 재생합니다. 일시정지된 재생을 이어가려면 `resume()`을 사용합니다.
 - 보이스를 생성하면 `true`를 반환하며, 음원이 로드되지 않았거나 엔진이 재생을 거부하면 `false`를 반환합니다. 보이스 생성만으로 외부에서 전달한 버퍼의 PCM 데이터를 검증하지는 않습니다.
 - `AudioSettings::maxPolyphony` 상한(기본값은 상한 없음)에 도달하거나, 스트림을 공유하는 복사본이 `maxPolyphony`에 도달하거나, 스트림 파일을 다시 열 수 없거나, 출력 장치가 동작하지 않으면 엔진이 재생을 거부합니다. 거부는 경고로 기록되며 `AudioEngine::getStats()`에서 집계됩니다.
 - 복사본은 현재 보이스를 공유하므로 한 복사본에서 정지하거나 일시정지하면 다른 복사본에도 영향을 주며, 다시 재생할 때도 먼저 공유 보이스를 정지합니다. 재생하는 동안 `Sound` 또는 복사본을 유지해야 합니다. 마지막 핸들을 파괴하거나 덮어쓰면 반복 재생과 한 번 재생 모두 보이스가 정지하고 슬롯이 해제됩니다.
@@ -31737,21 +31943,21 @@ details.en = '''
 - The `vector<int>` overload assigns one zero-based source-channel index to each output channel; `-1` or any negative entry makes that output silent.
 - The `vector<vector<int>>` overload sums the listed source channels into each output without normalization. An empty inner list is silent, and out-of-range source indices contribute zero.
 - Outputs beyond the map's size are silent. A non-empty map overrides `MixMode`; an empty map clears explicit routing and restores the current mode.
-- For streamed audio, source indices refer to the decoder's stereo output, channels `0` and `1`, rather than the file's original channel layout.
+- Source indices address the file's original channels for both eager and streamed audio, including indices `2` and above for multichannel files.
 - Stores immutable routing settings and updates the current voice. For threading and shared voice rules, see `Sound::play`.
 '''
 details.ja = '''
 - `vector<int>` 版は、各出力チャンネルにゼロ始まりの入力チャンネル番号を一つ割り当てます。`-1` を含む負の値は、その出力を無音にします。
 - `vector<vector<int>>` 版は、一覧内の入力チャンネルを正規化せずに各出力へ加算します。空の内側の一覧は無音になり、範囲外の入力チャンネル番号はゼロとして扱います。
 - マップの要素数を超える出力は無音になります。空でないマップは `MixMode` より優先され、空のマップは明示的なルーティングを解除して現在の方式に戻します。
-- ストリーミング音声の入力番号は、元のファイルのチャンネル構成ではなく、デコーダのステレオ出力のチャンネル `0` と `1` を指します。
+- 一括読み込みとストリーミングのどちらも、入力番号は元のファイルのチャンネルを指します。複数チャンネルのファイルでは `2` 以降も指定できます。
 - 変更できないルーティング設定を保存し、現在のボイスを更新します。スレッドと共有ボイスの扱いについては `Sound::play` を参照してください。
 '''
 details.ko = '''
 - `vector<int>` 오버로드는 각 출력 채널에 0부터 시작하는 입력 채널 번호 하나를 지정합니다. `-1`을 포함한 음수 값은 해당 출력을 무음으로 만듭니다.
 - `vector<vector<int>>` 오버로드는 목록의 입력 채널을 정규화 없이 각 출력에 합산합니다. 빈 내부 목록은 무음이며 범위를 벗어난 입력 채널 번호는 0으로 처리합니다.
 - 맵의 크기를 벗어난 출력은 무음입니다. 비어 있지 않은 맵은 `MixMode`보다 우선하며, 빈 맵은 명시적인 라우팅을 해제하고 현재 모드로 되돌립니다.
-- 스트리밍 오디오의 입력 번호는 파일의 원래 채널 구성이 아닌 디코더의 스테레오 출력 채널 `0`과 `1`을 가리킵니다.
+- 일괄 로딩과 스트리밍 모두 입력 번호는 파일의 원래 채널을 가리킵니다. 다채널 파일에서는 `2` 이상의 번호도 지정할 수 있습니다.
 - 변경할 수 없는 라우팅 설정을 저장하고 현재 보이스를 갱신합니다. 스레드 및 공유 보이스 처리 규칙은 `Sound::play`를 참조하세요.
 '''
 related = ["Sound::setChannelGains", "Sound::getChannelMap", "Sound::clearChannelMap", "Sound::setMixMode", "Sound::play"]
@@ -31787,19 +31993,19 @@ description.ja = "チャンネルルーティングのプリセットを設定�
 description.ko = "채널 라우팅 프리셋을 설정한다."
 details.en = '''
 - `MixMode::Auto` is the default: mono sources are sent to every output channel, while multichannel sources use matching channel indices; extra outputs are silent and extra source channels are omitted.
-- `MixMode::DownmixMono` averages all source channels and sends the same result to every output channel. Streams use the decoder's stereo output as their source channels.
+- `MixMode::DownmixMono` averages all source channels and sends the same result to every output channel. Streaming preserves the file's channel count and uses the same routing rules as eager playback.
 - A non-empty channel map overrides the preset until cleared. Channel gains, pan, and overall volume still apply afterward.
 - Updates this `Sound`'s stored mode and its current voice. For threading and shared voice rules, see `Sound::play`.
 '''
 details.ja = '''
 - 既定の `MixMode::Auto` は、モノラル音源をすべての出力チャンネルへ送り、複数チャンネルの音源は同じ番号のチャンネルへ送ります。余った出力は無音になり、余った入力チャンネルは使いません。
-- `MixMode::DownmixMono` は、すべての入力チャンネルの平均を取り、同じ結果をすべての出力チャンネルへ送ります。ストリームでは、デコーダのステレオ出力を入力チャンネルとして使います。
+- `MixMode::DownmixMono` は、すべての入力チャンネルの平均を取り、同じ結果をすべての出力チャンネルへ送ります。ストリーミングはファイルのチャンネル数を保持し、一括読み込みの再生と同じ割り当て規則を使います。
 - 空でないチャンネルマップは、解除するまでプリセットより優先されます。その後もチャンネルゲイン、パン、全体の音量が適用されます。
 - この `Sound` に保存する方式と現在のボイスを更新します。スレッドと共有ボイスの扱いについては `Sound::play` を参照してください。
 '''
 details.ko = '''
 - 기본값인 `MixMode::Auto`는 모노 음원을 모든 출력 채널로 보내며, 다채널 음원은 같은 번호의 채널로 보냅니다. 남는 출력은 무음이며 남는 입력 채널은 사용하지 않습니다.
-- `MixMode::DownmixMono`는 모든 입력 채널의 평균을 구하고 같은 결과를 모든 출력 채널로 보냅니다. 스트림에서는 디코더의 스테레오 출력을 입력 채널로 사용합니다.
+- `MixMode::DownmixMono`는 모든 입력 채널의 평균을 구하고 같은 결과를 모든 출력 채널로 보냅니다. 스트리밍은 파일의 채널 수를 유지하며 일괄 로딩 재생과 같은 배분 규칙을 사용합니다.
 - 비어 있지 않은 채널 맵은 해제할 때까지 프리셋보다 우선합니다. 그 뒤에도 채널 게인, 패닝, 전체 음량이 적용됩니다.
 - 이 `Sound`에 저장된 모드와 현재 보이스를 갱신합니다. 스레드 및 공유 보이스 처리 규칙은 `Sound::play`를 참조하세요.
 '''
@@ -31835,7 +32041,7 @@ description.en = "Seek to a playback time."
 description.ja = "指定した再生時刻にシークする。"
 description.ko = "지정한 재생 시각으로 시크한다."
 details.en = '''
-- `seconds` is an absolute time in seconds, rather than a normalized fraction. Requires a current voice and a loaded source; otherwise the call does nothing. Changing position does not start or resume playback.
+- `seconds` is an absolute time in seconds, rather than a normalized fraction. Requires a loaded source; otherwise the call does nothing. With no voice, or after its voice has ended or been stopped through a copy, remembers the latest request for the next successful `play()` (eager or streaming). The request is consumed once applied, and `stop()` clears it. Changing position does not start or resume playback.
 - Negative times are clamped to the beginning. For an eager buffer, times at or beyond the end are clamped to its last frame, or zero for an empty buffer; known-length streams also clamp to their available frames.
 - Eager playback changes position immediately. A stream changes audio position after the decoder seeks and the buffer refills; `getCurrentTime()` reports the requested position immediately, the latest pending request wins, and a paused stream plays from that position when resumed.
 - A stream with unknown length, reported by `getDuration()` as `0`, ignores the seek and logs a warning once per voice.
@@ -31843,7 +32049,7 @@ details.en = '''
 - This call takes an engine lock; for threading and shared voice rules, see `Sound::play`.
 '''
 details.ja = '''
-- `seconds` は正規化された割合ではなく、秒単位の絶対時刻です。現在のボイスと読み込まれた音源が必要で、どちらかがなければ何もしません。位置の変更では再生の開始や一時停止の解除は行いません。
+- `seconds` は正規化された割合ではなく、秒単位の絶対時刻です。読み込まれた音源がなければ何もしません。ボイスがない場合や、自然終了またはコピーからの停止後は、最後の要求を次に成功する `play()` まで保持します（通常音源・ストリーム共通）。適用後は消費され、`stop()` でも消去します。位置の変更では再生の開始や一時停止の解除は行いません。
 - 負の時刻は先頭に制限します。全体を読み込んだバッファでは、末尾以降の時刻を最後のフレームに制限し、空のバッファではゼロにします。長さが分かるストリームも、利用できるフレームの範囲に制限します。
 - 全体を読み込んだ音声は直ちに位置を変更します。ストリームではデコーダのシークとバッファの補充後に音が移ります。`getCurrentTime()` は要求した位置を直ちに返し、未完了の要求が複数ある場合は最後の要求が有効になり、一時停止中のストリームは再開時にその位置から再生します。
 - `getDuration()` が `0` を返す長さ不明のストリームでは、シークを無視し、ボイスごとに一度警告を記録します。
@@ -31851,7 +32057,7 @@ details.ja = '''
 - この呼び出しはエンジンのロックを取得します。スレッドと共有ボイスの扱いについては `Sound::play` を参照してください。
 '''
 details.ko = '''
-- `seconds`는 정규화된 비율이 아닌 초 단위 절대 시각입니다. 현재 보이스와 로드된 음원이 필요하며, 둘 중 하나라도 없으면 아무 작업도 하지 않습니다. 위치를 변경해도 재생을 시작하거나 일시정지를 해제하지 않습니다.
+- `seconds`는 정규화된 비율이 아닌 초 단위 절대 시각입니다. 로드된 음원이 없으면 아무 작업도 하지 않습니다. 보이스가 없거나 자연 종료 또는 복사본에서 정지한 후에는 마지막 요청을 다음에 성공하는 `play()`까지 기억합니다(일반 음원과 스트림 공통). 적용 후 요청을 소비하며 `stop()`도 요청을 지웁니다. 위치를 변경해도 재생을 시작하거나 일시정지를 해제하지 않습니다.
 - 음수 시각은 처음으로 제한합니다. 전체를 로드한 버퍼에서는 끝 이후의 시각을 마지막 프레임으로 제한하며 빈 버퍼에서는 0으로 제한합니다. 길이를 아는 스트림도 사용 가능한 프레임 범위로 제한합니다.
 - 전체를 로드한 오디오는 즉시 위치를 변경합니다. 스트림은 디코더가 시크하고 버퍼를 보충한 뒤 소리가 이동합니다. `getCurrentTime()`은 요청한 위치를 즉시 반환하며, 완료되지 않은 요청이 여러 개이면 마지막 요청이 적용되고, 일시정지 중인 스트림은 재개할 때 해당 위치부터 재생합니다.
 - `getDuration()`이 `0`을 반환하는 길이 미상의 스트림은 시크를 무시하고 보이스마다 한 번 경고를 기록합니다.
@@ -31860,11 +32066,8 @@ details.ko = '''
 '''
 related = ["Sound::getCurrentTime", "Sound::getDuration", "Sound::loadStream", "Sound::play"]
 snippet = '''
-// tcApp member: Sound sound;
-void tcApp::setup() {
-    if (sound.load("music.wav") && sound.play()) {
-        sound.setCurrentTime(10.0f);
-    }
+void tcApp::setup() { // tcApp member: Sound sound;
+    if (sound.load("music.wav")) { sound.setCurrentTime(10.0f); sound.play(); }
 }
 '''
 
@@ -31940,16 +32143,19 @@ description.en = "Stops playback and releases the voice."
 description.ja = "再生を停止してボイスを解放する。"
 description.ko = "재생을 정지하고 보이스를 해제한다."
 details.en = '''
+- Clears any start position remembered before `play()`.
 - Stops the current voice, clears its paused state, and frees its engine playback slot. Copies sharing the voice also observe it as stopped.
 - The loaded source and playback settings are retained, and the next `play()` starts from the beginning. Calling `stop()` again has no effect; use `pause()` and `resume()` to retain the playback position.
 - For a streaming voice, its decoder and file are also released. If the decoding worker is currently refilling that voice, they close when the worker releases its reference.
 '''
 details.ja = '''
+- `play()` 前に保持した開始位置も消去します。
 - 現在のボイスを停止し、一時停止状態を解除して、エンジンの再生枠を空けます。同じボイスを共有するコピーからも停止した状態になります。
 - 読み込んだ音源と再生設定は保持され、次の `play()` は先頭から再生します。繰り返し `stop()` を呼んでも何も変わりません。再生位置を保つには `pause()` と `resume()` を使ってください。
 - ストリーミングのボイスでは、デコーダとファイルも解放します。デコード用のワーカーがそのボイスのデータを補充中の場合、ワーカーが参照を解放した時点で閉じられます。
 '''
 details.ko = '''
+- `play()` 전에 기억한 시작 위치도 지웁니다.
 - 현재 보이스를 정지하고 일시 정지 상태를 해제하며 엔진의 재생 슬롯을 비웁니다. 같은 보이스를 공유하는 복사본에서도 정지 상태로 보입니다.
 - 로드된 소스와 재생 설정은 유지되며 다음 `play()`는 처음부터 재생합니다. `stop()`을 다시 호출해도 아무 변화가 없습니다. 재생 위치를 유지하려면 `pause()`와 `resume()`을 사용합니다.
 - 스트리밍 보이스는 디코더와 파일도 해제합니다. 디코딩 작업 스레드가 해당 보이스의 데이터를 보충 중이면 작업 스레드가 참조를 해제할 때 닫힙니다.
@@ -33001,8 +33207,8 @@ description.ko = "재생 중 필요에 따라 디코딩하는 파일 음원을 �
 details.en = '''
 - This `SoundSource` subclass suits long music or spoken audio. Loading probes and closes the file; each playing voice opens its own file and decoder, and a worker decodes into a ring buffer.
 - `loadStream(path, maxPolyphony)` supports WAV, MP3, and FLAC extensions without case sensitivity. The per-source voice limit defaults to 1 and values below 1 become 1; exceeding it rejects a new play.
-- The source inherits `channels`, `sampleRate`, and `kind()` and reports `SoundSource::Stream`. Its `sampleRate` metadata retains the engine rate used when loading; each voice decodes stereo float audio at the current engine rate, including after reinitialization at a different rate. `getDuration()` returns seconds.
-- Each opened voice uses a file handle, decoder, and a ring buffer of 16384 stereo float frames, or 128 KiB, instead of keeping the full decoded file in RAM.
+- The source inherits `channels`, `sampleRate`, and `kind()` and reports `SoundSource::Stream`. Each voice preserves the file's channel count and decodes float audio at the current engine rate. `sampleRate` follows rate changes for playing streams and at the next `play()` for other streams. `getDuration()` returns seconds.
+- Each opened voice uses a file handle, decoder, and a ring buffer of 16384 frames with the file's channel count (`16384 * channels * sizeof(float)` bytes), instead of keeping the full decoded file in RAM.
 - Playback speed supports 0 through 10; negative speeds are treated as 0, and 0 holds the current sample. Seeking requires decoder seeking and a ring-buffer refill; `Sound::getCurrentTime()` reports the requested target while waiting. See `Sound::setCurrentTime()` for seek behavior.
 - A source with unknown duration reports 0 and cannot seek. Reinitializing the engine at a different sample rate restarts such a stream from the beginning.
 - On Web, `Sound::loadStream()` logs a warning and falls back to full decoding into a `SoundBuffer`. Playback ownership and audio-listener restrictions are described in `Sound` and `AudioEngine`.
@@ -33010,8 +33216,8 @@ details.en = '''
 details.ja = '''
 - `SoundSource` を継承し、長い音楽や音声に適しています。読み込み時はファイルを調べて閉じます。再生する各ボイスが個別にファイルとデコーダを開き、ワーカーがリングバッファへデコードします。
 - `loadStream(path, maxPolyphony)` は大文字・小文字を区別せず WAV、MP3、FLAC の拡張子に対応します。音源ごとのボイス上限は既定で 1、1 未満の指定は 1 になります。上限を超える新しい再生は拒否されます。
-- `channels`、`sampleRate`、`kind()` を継承し、種別は `SoundSource::Stream` です。音源のメタデータである `sampleRate` は読み込み時のエンジンのサンプルレートを保持します。各ボイスは現在のエンジンのサンプルレートでステレオの float 音声にデコードし、異なるレートで再初期化したあとも新しいレートを使います。`getDuration()` は秒単位で返します。
-- 開いたボイスごとに、ファイルハンドル、デコーダ、16384 ステレオ float フレーム、つまり 128 KiB のリングバッファを使い、デコード済みのファイル全体を RAM に保持せずに再生します。
+- `channels`、`sampleRate`、`kind()` を継承し、種別は `SoundSource::Stream` です。各ボイスはファイルのチャンネル数を保持し、現在のエンジンのレートで float 音声にデコードします。レート変更時、再生中のストリームの `sampleRate` は更新され、それ以外では次の `play()` で更新されます。`getDuration()` は秒単位で返します。
+- 開いたボイスごとに、ファイルハンドル、デコーダ、ファイルのチャンネル数を持つ 16384 フレームのリングバッファ（`16384 * channels * sizeof(float)` バイト）を使い、デコード済みのファイル全体を RAM に保持せずに再生します。
 - 再生速度は 0〜10 に対応します。負の速度は 0 として扱い、0 では現在のサンプルを保持します。シークにはデコーダのシークとリングバッファの補充が必要です。待機中の `Sound::getCurrentTime()` は要求した位置を返します。シークの動作は `Sound::setCurrentTime()` を参照してください。
 - 長さが不明な音源は長さとして 0 を返し、シークできません。エンジンを異なるサンプルレートで再初期化すると、そのストリームは先頭から再開します。
 - Web の `Sound::loadStream()` は警告を出し、`SoundBuffer` への全体デコードに切り替わります。再生の所有権とオーディオのリスナー内での制約は、`Sound` と `AudioEngine` を参照してください。
@@ -33019,8 +33225,8 @@ details.ja = '''
 details.ko = '''
 - `SoundSource`를 상속하며 긴 음악이나 음성에 적합합니다. 로딩 시 파일을 조사한 뒤 닫습니다. 재생하는 각 보이스가 파일과 디코더를 별도로 열고 작업 스레드가 링 버퍼로 디코딩합니다.
 - `loadStream(path, maxPolyphony)`는 대소문자를 구분하지 않고 WAV, MP3, FLAC 확장자를 지원합니다. 음원별 보이스 제한은 기본 1이며 1보다 작은 값은 1이 됩니다. 제한을 초과하는 새 재생은 거부합니다.
-- `channels`, `sampleRate`, `kind()`를 상속하며 종류는 `SoundSource::Stream`입니다. 음원의 `sampleRate` 메타데이터는 로딩 시 엔진 샘플레이트를 유지합니다. 각 보이스는 현재 엔진 샘플레이트의 스테레오 float 오디오로 디코딩하며 다른 레이트로 재초기화한 뒤에도 새 레이트를 사용합니다. `getDuration()`은 초 단위로 반환합니다.
-- 연 보이스마다 파일 핸들, 디코더, 16384 스테레오 float 프레임, 즉 128 KiB의 링 버퍼를 사용하며 디코딩한 전체 파일을 RAM에 보관하지 않고 재생합니다.
+- `channels`, `sampleRate`, `kind()`를 상속하며 종류는 `SoundSource::Stream`입니다. 각 보이스는 파일의 채널 수를 유지하고 현재 엔진 레이트의 float 오디오로 디코딩합니다. 레이트 변경 시 재생 중인 스트림의 `sampleRate`가 갱신되며 그 외에는 다음 `play()`에서 갱신됩니다. `getDuration()`은 초 단위로 반환합니다.
+- 연 보이스마다 파일 핸들, 디코더, 파일의 채널 수를 갖는 16384 프레임의 링 버퍼(`16384 * channels * sizeof(float)` 바이트)를 사용하며 디코딩한 전체 파일을 RAM에 보관하지 않고 재생합니다.
 - 재생 속도는 0~10을 지원합니다. 음수 속도는 0으로 처리하며 0에서는 현재 샘플을 유지합니다. 탐색에는 디코더 탐색과 링 버퍼 재충전이 필요합니다. 대기 중 `Sound::getCurrentTime()`은 요청한 위치를 반환합니다. 탐색 동작은 `Sound::setCurrentTime()`을 참조하세요.
 - 길이를 알 수 없는 음원은 길이로 0을 반환하며 탐색할 수 없습니다. 엔진을 다른 샘플레이트로 재초기화하면 해당 스트림은 처음부터 다시 시작합니다.
 - Web의 `Sound::loadStream()`은 경고를 기록하고 `SoundBuffer`로 전체 디코딩하는 방식으로 전환합니다. 재생 소유권과 오디오 리스너 내부의 제약은 `Sound`와 `AudioEngine`을 참조하세요.
@@ -33089,7 +33295,7 @@ details.en = '''
 - TrussC adds no channel-count or sample-rate ceiling and no decoder memory budget. Supported formats still depend on the decoder; Vorbis retains its fixed channel-array bound.
 - `loadStream(path, maxPolyphony = 1)` synchronously opens and probes WAV, MP3, or FLAC files, selecting the format from the extension without regard to case. OGG and AAC/M4A are unsupported by this entry point.
 - Relative paths resolve through `getDataPath`; absolute paths pass through unchanged. Returns a `LoadResult` that converts to `true` on success and `false` on failure.
-- On success, `channels` becomes `2`, `sampleRate` becomes the audio engine's current rate in Hz, and the duration is recorded in seconds. These fields describe the converted output at load time; after the engine re-initializes at another rate, `sampleRate` follows the new rate for a stream that is playing, and for any other stream at its next `play()`. This function does not initialize the audio engine.
+- On success, `channels` becomes the file's channel count, `sampleRate` becomes the audio engine's current rate in Hz, and the duration is recorded in seconds. The sample rate describes the converted output at load time; after the engine re-initializes at another rate, `sampleRate` follows the new rate for a stream that is playing, and for any other stream at its next `play()`. This function does not initialize the audio engine.
 - `maxPolyphony` limits simultaneous voices sharing this source, defaults to `1`, and is raised to `1` if smaller. Additional playback is rejected when the limit is reached; per-voice decoders and ring buffers are created when playback starts.
 - Loading probes and closes the file; later playback reopens it and a worker decodes audio on demand. MP3 loading also scans frame headers to prepare a seek table shared by the voices.
 - Failure includes unreadable files, unsupported formats, decoder or MP3 seek-table preparation errors, and files with no audio frames (`LoadError::DecodeFailed`). Failure clears the recorded path but preserves previously stored channels, sample rate, duration, and polyphony limit.
@@ -33099,7 +33305,7 @@ details.ja = '''
 - TrussC独自のチャンネル数・サンプルレートの上限や、デコーダーのメモリ予算はありません。対応する形式はデコーダーによって異なり、Vorbisの固定チャンネル配列の制約は残ります。
 - `loadStream(path, maxPolyphony = 1)` は WAV、MP3、FLAC ファイルを同期的に開いて調べ、拡張子の大文字・小文字を区別せず形式を選びます。この入口では OGG と AAC/M4A に対応しません。
 - 相対パスは `getDataPath` で解決し、絶対パスはそのまま使用します。成功時に `true`、失敗時に `false` に変換される `LoadResult` を返します。
-- 成功すると `channels` は `2`、`sampleRate` はオーディオエンジンの現在の Hz 単位のレートになり、長さを秒単位で記録します。これらのフィールドは読み込み時の変換後の出力を表します。エンジンが別のレートで再初期化されると、再生中のストリームの `sampleRate` は新しいレートに更新され、それ以外のストリームでは次の `play()` で更新されます。この関数はオーディオエンジンを初期化しません。
+- 成功すると `channels` はファイルのチャンネル数、`sampleRate` はオーディオエンジンの現在の Hz 単位のレートになり、長さを秒単位で記録します。サンプルレートは読み込み時の変換後の出力を表します。エンジンが別のレートで再初期化されると、再生中のストリームの `sampleRate` は新しいレートに更新され、それ以外のストリームでは次の `play()` で更新されます。この関数はオーディオエンジンを初期化しません。
 - `maxPolyphony` はこのソースを共有する同時再生数を制限し、既定値は `1` です。`1` 未満を指定すると `1` になります。上限に達すると追加の再生を拒否し、再生ごとのデコーダーとリングバッファーは再生開始時に作成します。
 - 読み込み時はファイルを調べて閉じ、再生時に開き直してワーカーが必要に応じてデコードします。MP3 では読み込み時にフレームヘッダーも走査し、各再生で共有するシークテーブルを準備します。
 - 読めないファイル、非対応形式、デコーダーや MP3 シークテーブルの準備エラー、音声フレームのないファイル（`LoadError::DecodeFailed`）では失敗します。失敗すると記録されたパスを消去しますが、以前のチャンネル数、サンプルレート、長さ、同時再生数の上限は保持します。
@@ -33109,7 +33315,7 @@ details.ko = '''
 - TrussC 자체의 채널 수·샘플레이트 상한이나 디코더 메모리 예산은 없습니다. 지원 형식은 디코더에 따라 다르며 Vorbis의 고정 채널 배열 한도는 유지됩니다.
 - `loadStream(path, maxPolyphony = 1)`은 WAV, MP3, FLAC 파일을 동기적으로 열어 조사하며 확장자의 대소문자를 구분하지 않고 형식을 선택합니다. 이 진입점은 OGG와 AAC/M4A를 지원하지 않습니다.
 - 상대 경로는 `getDataPath`로 해석하며 절대 경로는 그대로 사용합니다. 성공 시 `true`, 실패 시 `false`로 변환되는 `LoadResult`를 반환합니다.
-- 성공하면 `channels`는 `2`, `sampleRate`는 오디오 엔진의 현재 Hz 단위 레이트가 되며 길이를 초 단위로 기록합니다. 이 필드들은 로드 시 변환된 출력을 나타내며, 엔진이 다른 레이트로 재초기화되면 재생 중인 스트림의 `sampleRate`는 새 레이트로 갱신되고 그 외의 스트림은 다음 `play()`에서 갱신됩니다. 이 함수는 오디오 엔진을 초기화하지 않습니다.
+- 성공하면 `channels`는 파일의 채널 수, `sampleRate`는 오디오 엔진의 현재 Hz 단위 레이트가 되며 길이를 초 단위로 기록합니다. 샘플레이트는 로드 시 변환된 출력을 나타내며, 엔진이 다른 레이트로 재초기화되면 재생 중인 스트림의 `sampleRate`는 새 레이트로 갱신되고 그 외의 스트림은 다음 `play()`에서 갱신됩니다. 이 함수는 오디오 엔진을 초기화하지 않습니다.
 - `maxPolyphony`는 이 소스를 공유하는 동시 재생 수를 제한하며 기본값은 `1`입니다. `1` 미만을 지정하면 `1`로 올립니다. 제한에 도달하면 추가 재생을 거부하며, 재생별 디코더와 링 버퍼는 재생 시작 시 생성합니다.
 - 로드 시 파일을 조사한 뒤 닫으며, 이후 재생 시 다시 열어 워커가 필요에 따라 디코딩합니다. MP3 로드에서는 프레임 헤더도 검사하여 각 재생이 공유하는 탐색 테이블을 준비합니다.
 - 읽을 수 없는 파일, 지원하지 않는 형식, 디코더 또는 MP3 탐색 테이블 준비 오류, 오디오 프레임이 없는 파일(`LoadError::DecodeFailed`)은 실패합니다. 실패하면 기록된 경로를 지우지만 기존 채널 수, 샘플레이트, 길이, 동시 재생 수 제한은 유지합니다.
@@ -35673,8 +35879,21 @@ details.en = '''
 - The `TextureFormat` overload selects the GPU format explicitly; the channel-count overload selects RGBA8 only for four channels and R8 for every other channel count, without converting the supplied data.
 - Usage defaults to `TextureUsage::Immutable`; `allocate(pixels)` uploads its initial data, and later `loadData` calls cannot update it. The dimension-based overloads provide no initial data, so their default Immutable usage fails sokol validation.
 - Choose `TextureUsage::Dynamic` for periodic uploads or `TextureUsage::Stream` for uploads every frame; both initially allocate empty storage, including when passed `Pixels`, so call `loadData` afterward. `TextureUsage::RenderTarget` creates attachment storage for off-screen rendering; see `Fbo::begin`.
-- Floating-point `Pixels` select RGBA32F; other `Pixels` use the channel-count format selection. See `TextureFormat` for format and channel definitions.
-- For `Pixels`, `mipmaps` defaults to `false`; Immutable generates the mip chain during allocation only for four-channel pixels, Dynamic regenerates it through `loadData(pixels)`, and Stream and RenderTarget ignore this option. Generated mip counts are limited to the GPU descriptor capacity.
+- `Pixels` select R8 / RG8 / RGBA8 for U8 and R32F / RG32F / RGBA32F for F32 (one / two / four GPU channels). Three-channel RGB is expanded to RGBA with alpha 255 / 1.0; the source stays unchanged. R / RG components retain their values. `getChannels()` reports the GPU channel count.
+- R8 / R32F textures draw red with the normal texture shader. To draw one-channel data as gray, expand to four channels before upload; `Pixels::getColor()` already returns gray for one-channel data. For data textures kept as R, a custom shader can read `.r` and use `vec4(vec3(value), 1.0)`.
+
+```cpp
+Pixels gray;
+gray.allocate(heights.getWidth(), heights.getHeight(), 4);
+for (int y = 0; y < heights.getHeight(); y++) {
+    for (int x = 0; x < heights.getWidth(); x++) {
+        gray.setColor(x, y, heights.getColor(x, y));
+    }
+}
+texture.allocate(gray);
+```
+
+- For `Pixels`, `mipmaps` defaults to `false`; Immutable generates the mip chain during allocation for four GPU channels (including expanded RGB), Dynamic regenerates it through `loadData(pixels)`, and Stream and RenderTarget ignore this option. Generated mip counts are limited to the GPU descriptor capacity.
 - Dimension-based overloads default `sampleCount` to 1; for RenderTarget usage, values above 1 currently fail validation. Use `Fbo::allocate` for multisampling. The format overload also accepts `mipLevels`, defaults it to 1, clamps values below 1 to 1, and allocates the requested chain for RenderTarget usage; it does not generate mip contents.
 - Returns no value; check `isAllocated` for success. Missing graphics initialization leaves it false; exceeding the device size limit or a recoverable GPU image creation failure logs an error and leaves it false. Validation errors terminate the process by default in validation-enabled builds. Requested dimensions and channel count remain stored.
 - Filter, wrap, and premultiplied-alpha settings survive reallocation; see `Texture` for GPU resource rules.
@@ -35685,8 +35904,21 @@ details.ja = '''
 - `TextureFormat` を指定する版では GPU 形式を明示的に選べます。チャンネル数を指定する版は 4 チャンネルだけを RGBA8、それ以外を R8 とし、渡されたデータの変換は行いません。
 - 用途の既定値は `TextureUsage::Immutable` です。`allocate(pixels)` は初期データを転送し、その後の `loadData` では更新できません。幅と高さを指定する版は初期データを渡さないため、既定の Immutable では sokol の検証に失敗します。
 - 定期的に転送する場合は `TextureUsage::Dynamic`、毎フレーム転送する場合は `TextureUsage::Stream` を指定してください。どちらも `Pixels` を渡した場合を含めて空の領域を確保するため、その後に `loadData` が必要です。`TextureUsage::RenderTarget` は画面外描画用のアタッチメント領域を作成します。`Fbo::begin` を参照してください。
-- 浮動小数点の `Pixels` は RGBA32F を選び、それ以外の `Pixels` はチャンネル数による形式選択を使用します。形式とチャンネルの定義は `TextureFormat` を参照してください。
-- `Pixels` 版の `mipmaps` の既定値は `false` です。Immutable は 4 チャンネルの場合だけ確保時にミップチェーンを生成し、Dynamic は `loadData(pixels)` で再生成します。Stream と RenderTarget はこの指定を無視します。生成するミップ数は GPU 記述子の上限に制限されます。
+- `Pixels` は U8 で R8 / RG8 / RGBA8、F32 で R32F / RG32F / RGBA32F（GPU の 1 / 2 / 4 チャンネル）を選びます。3 チャンネルの RGB はアルファ 255 / 1.0 を追加して RGBA に変換し、元のデータは変更しません。R / RG の成分値は保持されます。`getChannels()` は GPU のチャンネル数を返します。
+- R8 / R32F テクスチャは通常のテクスチャシェーダーでは赤く描画されます。1 チャンネルのデータをグレーで描画するには、転送前に 4 チャンネルへ展開してください。`Pixels::getColor()` は 1 チャンネルのデータをグレーとして返します。データ用テクスチャを R のまま保持する場合は、カスタムシェーダーで `.r` を読み、`vec4(vec3(value), 1.0)` として使えます。
+
+```cpp
+Pixels gray;
+gray.allocate(heights.getWidth(), heights.getHeight(), 4);
+for (int y = 0; y < heights.getHeight(); y++) {
+    for (int x = 0; x < heights.getWidth(); x++) {
+        gray.setColor(x, y, heights.getColor(x, y));
+    }
+}
+texture.allocate(gray);
+```
+
+- `Pixels` 版の `mipmaps` の既定値は `false` です。Immutable は GPU が 4 チャンネルの場合（RGB 変換後を含む）に確保時にミップチェーンを生成し、Dynamic は `loadData(pixels)` で再生成します。Stream と RenderTarget はこの指定を無視します。生成するミップ数は GPU 記述子の上限に制限されます。
 - 幅と高さを指定する版の `sampleCount` の既定値は 1 です。現在、RenderTarget で 1 を超える値を指定すると検証に失敗します。マルチサンプリングには `Fbo::allocate` を使用してください。形式を指定する版では `mipLevels` も指定でき、既定値は 1、1 未満は 1 になります。RenderTarget では指定したミップチェーンの領域を確保しますが、その内容は生成しません。
 - 戻り値はありません。成功は `isAllocated` で確認してください。グラフィックスが未初期化の場合は false のままです。デバイスのサイズ上限を超えた場合や、復帰可能な GPU 画像の作成失敗ではエラーを記録し、false のままになります。検証が有効なビルドでは、既定で検証エラーによりプロセスが終了します。指定した幅、高さ、チャンネル数は保持されます。
 - フィルタ、ラップ、アルファ乗算済みの設定は再確保後も保持されます。GPU リソースの扱いは `Texture` を参照してください。
@@ -35697,8 +35929,21 @@ details.ko = '''
 - `TextureFormat` 오버로드는 GPU 형식을 명시적으로 선택합니다. 채널 수 오버로드는 4채널일 때만 RGBA8을 선택하고 나머지는 R8을 선택하며, 전달된 데이터를 변환하지 않습니다.
 - 용도의 기본값은 `TextureUsage::Immutable`입니다. `allocate(pixels)`는 초기 데이터를 업로드하며 이후 `loadData`로 갱신할 수 없습니다. 크기를 받는 오버로드는 초기 데이터를 제공하지 않으므로 기본 Immutable 용도로 호출하면 sokol 검증에 실패합니다.
 - 주기적으로 업로드할 때는 `TextureUsage::Dynamic`, 매 프레임 업로드할 때는 `TextureUsage::Stream`을 선택합니다. 두 용도 모두 `Pixels`를 전달해도 빈 저장 공간을 할당하므로 이후 `loadData`를 호출해야 합니다. `TextureUsage::RenderTarget`은 화면 밖 렌더링용 부착 저장 공간을 생성합니다. `Fbo::begin`을 참조하세요.
-- 부동소수점 `Pixels`는 RGBA32F를 선택하며, 나머지 `Pixels`는 채널 수에 따른 형식 선택을 사용합니다. 형식과 채널 정의는 `TextureFormat`을 참조하세요.
-- `Pixels` 오버로드의 `mipmaps` 기본값은 `false`입니다. Immutable은 4채널일 때만 할당 시 밉 체인을 생성하고 Dynamic은 `loadData(pixels)`로 다시 생성합니다. Stream과 RenderTarget은 이 옵션을 무시합니다. 생성되는 밉 수는 GPU 기술자의 용량으로 제한됩니다.
+- `Pixels`는 U8에서 R8 / RG8 / RGBA8, F32에서 R32F / RG32F / RGBA32F(GPU 1 / 2 / 4채널)를 선택합니다. 3채널 RGB는 알파 255 / 1.0을 추가하여 RGBA로 변환하며 원본은 변경하지 않습니다. R / RG 성분 값은 유지됩니다. `getChannels()`는 GPU 채널 수를 반환합니다.
+- R8 / R32F 텍스처는 일반 텍스처 셰이더에서 빨갛게 그려집니다. 1채널 데이터를 회색으로 그리려면 업로드 전에 4채널로 확장하세요. `Pixels::getColor()`는 1채널 데이터를 회색으로 반환합니다. 데이터 텍스처를 R로 유지하려면 커스텀 셰이더에서 `.r`을 읽고 `vec4(vec3(value), 1.0)`으로 사용할 수 있습니다.
+
+```cpp
+Pixels gray;
+gray.allocate(heights.getWidth(), heights.getHeight(), 4);
+for (int y = 0; y < heights.getHeight(); y++) {
+    for (int x = 0; x < heights.getWidth(); x++) {
+        gray.setColor(x, y, heights.getColor(x, y));
+    }
+}
+texture.allocate(gray);
+```
+
+- `Pixels` 오버로드의 `mipmaps` 기본값은 `false`입니다. Immutable은 GPU가 4채널인 경우(RGB 변환 후 포함) 할당 시 밉 체인을 생성하고 Dynamic은 `loadData(pixels)`로 다시 생성합니다. Stream과 RenderTarget은 이 옵션을 무시합니다. 생성되는 밉 수는 GPU 기술자의 용량으로 제한됩니다.
 - 크기를 받는 오버로드의 `sampleCount` 기본값은 1입니다. 현재 RenderTarget 용도에서 1을 초과하는 값을 지정하면 검증에 실패합니다. 멀티샘플링에는 `Fbo::allocate`를 사용합니다. 형식 오버로드는 `mipLevels`도 받으며 기본값은 1이고 1 미만의 값은 1로 조정합니다. RenderTarget에서는 요청한 밉 체인의 공간을 할당하지만 내용을 생성하지 않습니다.
 - 반환값은 없습니다. 성공 여부는 `isAllocated`로 확인합니다. 그래픽이 초기화되지 않으면 false로 남습니다. 장치 크기 제한을 초과하거나 복구 가능한 GPU 이미지 생성 실패가 발생하면 오류를 기록하고 false로 남습니다. 검증이 활성화된 빌드에서는 기본적으로 검증 오류가 프로세스를 종료합니다. 요청한 크기와 채널 수는 저장됩니다.
 - 필터, 래핑, 알파 사전 곱셈 설정은 재할당 후에도 유지됩니다. GPU 리소스 규칙은 `Texture`를 참조하세요.
@@ -36193,7 +36438,7 @@ description.ko = "할당된 텍스처에 픽셀 데이터를 업로드한다."
 details.en = '''
 - Staging sizes and row/slice pitches must fit sokol's signed integer representation; an unrepresentable transfer logs an error.
 - Use after allocating a Dynamic or Stream texture and whenever its CPU data changes; accepts `Pixels` or a data pointer with width, height, and channel count, and replaces the whole texture rather than a subsection.
-- Width, height, and channel count must match the allocation exactly; mismatches, an unallocated texture, Immutable or Storage usage, or missing graphics initialization return without uploading. The function returns no value and does not resize or convert the input.
+- Width, height, and GPU channel count (after RGB expansion for `Pixels`) must match the allocation exactly; mismatches, an unallocated texture, Immutable or Storage usage, or missing graphics initialization return without uploading. The function returns no value. The `Pixels` overload expands three-channel RGB to four-channel RGBA with opaque alpha; the pointer overload requires the GPU channel count.
 - Pointer data must be tightly packed in the allocated GPU format and remain valid during the call; the byte count is computed from the explicit format, or from the stored channel count for channel-count allocations, and the pointer overload does not receive a buffer length. `Pixels` uploads do not validate that the component type matches the texture.
 - With channel-count allocations of two or three channels, the GPU format is R8 although the CPU byte count uses two or three bytes per pixel; this does not describe matching pixel data. Use explicit `TextureFormat::R8` for single-channel data or `TextureFormat::RG8` for two-channel data.
 - Copies immediately through staging storage, including repeated uploads in one device frame. During a render pass, flushes pending drawing, suspends the pass, copies, and resumes with its contents preserved; the next draw sees the new pixels.
@@ -36204,7 +36449,7 @@ details.en = '''
 details.ja = '''
 - ステージング領域のサイズと行・スライスの間隔は sokol の符号付き整数で表せる必要があり、表せない転送はエラーを記録します。
 - Dynamic または Stream のテクスチャを確保した後や、CPU のデータを変更したときに呼び出します。`Pixels`、またはデータポインタと幅、高さ、チャンネル数を受け取り、一部分ではなくテクスチャ全体を置き換えます。
-- 幅、高さ、チャンネル数は確保時と完全に一致させてください。不一致、未確保、Immutable・Storage、グラフィックス未初期化の場合は転送せずに戻ります。戻り値はなく、入力のサイズ変更や形式変換も行いません。
+- 幅、高さ、GPU のチャンネル数（`Pixels` 版では RGB 変換後）は確保時と完全に一致させてください。不一致、未確保、Immutable・Storage、グラフィックス未初期化の場合は転送せずに戻ります。戻り値はありません。`Pixels` 版は 3 チャンネル RGB を不透明なアルファ付き RGBA に変換します。ポインタ版には GPU のチャンネル数を渡してください。
 - ポインタのデータは確保した GPU 形式で隙間なく並べ、呼び出し中は有効に保ってください。バイト数は明示的に指定した形式から計算し、チャンネル数を指定して確保した場合は保持しているチャンネル数を使用します。ポインタ版はバッファ長を受け取りません。`Pixels` 版も成分の型がテクスチャと一致するかは検証しません。
 - チャンネル数を 2 または 3 として確保した場合、GPU 形式は R8 ですが、CPU のバイト数は 1 ピクセルあたり 2 または 3 バイトとして計算され、ピクセル形式が一致しません。1 チャンネルのデータには `TextureFormat::R8`、2 チャンネルのデータには `TextureFormat::RG8` を明示的に指定してください。
 - ステージング領域経由で直ちにコピーし、同じデバイスフレーム内でも繰り返し転送できます。描画パス中では記録済みの描画を実行してパスを中断し、コピー後に内容を保持して再開します。直後の描画には新しいピクセルが使われます。
@@ -36215,7 +36460,7 @@ details.ja = '''
 details.ko = '''
 - 스테이징 크기와 행·슬라이스 간격은 sokol의 부호 있는 정수로 표현할 수 있어야 하며, 표현할 수 없는 전송은 오류를 기록합니다.
 - Dynamic 또는 Stream 텍스처를 할당한 뒤나 CPU 데이터를 변경했을 때 호출합니다. `Pixels` 또는 데이터 포인터와 너비, 높이, 채널 수를 받으며, 일부 영역이 아니라 텍스처 전체를 교체합니다.
-- 너비, 높이, 채널 수는 할당한 값과 정확히 일치해야 합니다. 값이 다르거나 텍스처가 할당되지 않았거나 Immutable 또는 Storage이거나 그래픽이 초기화되지 않았으면 업로드 없이 반환합니다. 반환값은 없으며 입력의 크기나 형식을 변환하지 않습니다.
+- 너비, 높이, GPU 채널 수(`Pixels`의 RGB 변환 후)는 할당한 값과 정확히 일치해야 합니다. 값이 다르거나 텍스처가 할당되지 않았거나 Immutable 또는 Storage이거나 그래픽이 초기화되지 않았으면 업로드 없이 반환합니다. 반환값은 없습니다. `Pixels` 오버로드는 3채널 RGB를 불투명 알파가 있는 RGBA로 변환합니다. 포인터 오버로드에는 GPU 채널 수를 전달합니다.
 - 포인터 데이터는 할당된 GPU 형식으로 빈틈없이 배치되어야 하며 호출 중 유효해야 합니다. 바이트 수는 명시적으로 지정한 형식으로 계산하며, 채널 수로 할당한 경우에는 저장된 채널 수를 사용합니다. 포인터 오버로드는 버퍼 길이를 받지 않습니다. `Pixels` 업로드도 성분 자료형이 텍스처와 일치하는지 검증하지 않습니다.
 - 채널 수를 2 또는 3으로 지정하여 할당하면 GPU 형식은 R8이지만 CPU 바이트 수는 픽셀당 2 또는 3바이트로 계산되므로 픽셀 형식이 일치하지 않습니다. 단일 채널 데이터에는 `TextureFormat::R8`, 2채널 데이터에는 `TextureFormat::RG8`을 명시적으로 지정합니다.
 - 스테이징 저장소를 통해 즉시 복사하며 같은 디바이스 프레임에서도 반복 업로드할 수 있습니다. 렌더 패스 중에는 대기 중인 그리기를 실행하고 패스를 중단한 뒤 복사하고 내용을 보존하여 재개합니다. 바로 다음 그리기는 새 픽셀을 사용합니다.
@@ -42858,14 +43103,17 @@ details.ko = '''
 '''
 related = ["Texture", "Sound"]
 platform_note.en = '''
+- On Web, each player owns its video element, canvas, and playback state; multiple players can play, seek, draw, and close independently.
 - Playback uses AVFoundation on macOS and iOS, Media Foundation on Windows, FFmpeg on Linux, and an HTML5 video element with canvas copying on Web.
 - Android playback is unimplemented: the backend load operation logs a warning and fails, and playback hooks perform no work.
 '''
 platform_note.ja = '''
+- Web では各プレーヤーが video 要素、canvas、再生状態を個別に所有し、複数のプレーヤーを独立して再生、シーク、描画、終了できます。
 - 再生には macOS と iOS で AVFoundation、Windows で Media Foundation、Linux で FFmpeg、Web で HTML5 の video 要素と canvas 経由のコピーを使用します。
 - Android の再生は未実装です。バックエンドの読み込みは警告を出して失敗し、再生処理は何もしません。
 '''
 platform_note.ko = '''
+- Web에서는 각 플레이어가 video 요소, canvas와 재생 상태를 개별적으로 소유하므로 여러 플레이어를 독립적으로 재생, 탐색, 그리기, 닫기 할 수 있습니다.
 - 재생에는 macOS와 iOS에서 AVFoundation, Windows에서 Media Foundation, Linux에서 FFmpeg, Web에서 HTML5 video 요소와 canvas를 통한 복사를 사용합니다.
 - Android 재생은 미구현입니다. 백엔드 불러오기는 경고를 출력하고 실패하며 재생 처리는 아무 작업도 하지 않습니다.
 '''
@@ -50418,7 +50666,7 @@ details.en = '''
 - A newline (`\n`) starts a new line. The spacing between lines defaults to the font height (`getBitmapFontHeight()`) and can be changed with `setBitmapLineHeight()`. A tab (`\t`) advances by 8 character widths.
 - The anchor point used for (x, y) is controlled by `setTextAlign()`; see that entry for the available alignments and what they affect.
 - Fill and stroke settings have no effect on bitmap text: it is always drawn filled, using the current drawing color set by `setColor()`.
-- For multi-line text, a center or right horizontal alignment aligns the whole block to the width of its widest line, not each line individually, so shorter lines are not re-centered on their own.
+- For multi-line text, `Center` centers each line on x and `Right` aligns each line’s right edge to x, just like horizontal `Font::drawString`. Vertical alignment still applies to the whole block.
 - The `Vec3` overloads project the position through the current camera (an `EasyCam` scope or the default screen) and draw the label as a screen-facing billboard with no depth test, so it is always drawn on top of the 3D scene. On the default screen, `z = 0` lines up exactly with the 2D coordinates. A point behind the camera draws nothing. `screenFixed = true` keeps a constant pixel size regardless of distance; `screenFixed = false` scales the label in world units at its depth, so it shrinks with distance (an extra `scale` multiplies this size in that overload).
 - The first draw of a character that has not been used before updates the shared font atlas texture; later draws of the same characters are cheap.
 - The old `bitmapfont` names are deprecated and will be removed in v1.0.0. Use `GLYPH_WIDTH_HALF` for `GLYPH_WIDTH`, `CELL_W`/`CELL_H` for `CHAR_TEX_WIDTH`/`CHAR_TEX_HEIGHT`, `CELLS_PER_ROW` for `CHARS_PER_ROW`, `TEX_CELL_W`/`TEX_CELL_H` for `TEX_CHAR_WIDTH`/`TEX_CHAR_HEIGHT`, and `asciiGlyph()` for `getCharBitmap()`. Replace `getCharTexCoord()` with `lookupGlyph()` and the cell size, as below. These ratios are for the full 512x512 atlas from `generateAtlasPixels()`; there is no public API for the renderer's current UV coordinates, so draw text with `drawBitmapString()`.
@@ -50437,7 +50685,7 @@ details.ja = '''
 - 改行文字 (`\n`) で次の行に移ります。行の間隔はデフォルトでフォントの高さ（`getBitmapFontHeight()` の値）になり、`setBitmapLineHeight()` で変更できます。タブ文字 (`\t`) は半角文字8個分だけ進みます。
 - (x, y) の基準点は `setTextAlign()` で設定します。利用できる配置の種類と影響範囲はそちらを参照してください。
 - 塗り（fill）やストローク（stroke）の設定はビットマップテキストには影響しません。常に塗りで描画され、`setColor()` で設定した現在の描画色が使われます。
-- 複数行のテキストで中央揃えや右揃えを指定すると、最も長い行の幅を基準にブロック全体が揃えられます。各行が個別に中央揃えされるわけではないため、短い行はブロックの基準位置からずれて見えます。
+- 複数行のテキストでは、横書きの `Font::drawString` と同じく、`Center` は各行の中央を x に、`Right` は各行の右端を x に揃えます。垂直方向の揃えはブロック全体に適用されます。
 - `Vec3` 版のオーバーロードは、現在のカメラ（`EasyCam` のスコープ、またはデフォルトの画面）を通して位置を投影し、深度テストなしで画面に正対するビルボードとしてラベルを描画します。そのため常に3Dシーンの手前に描画されます。デフォルトの画面では `z = 0` が2D座標とそのまま一致します。カメラの後ろにある点は描画されません。`screenFixed = true` のときは距離に関わらずピクセルサイズが一定になり、`screenFixed = false` のときはラベルの奥行きにおけるワールド単位でサイズが決まるため、距離が遠くなるほど小さく見えます（このオーバーロードでは、この大きさに `scale` を掛け合わせます）。
 - まだ使われていない文字を初めて描画するときは、共有のフォントアトラステクスチャが更新されます。同じ文字を描画する以降の呼び出しは軽量です。
 - 旧 `bitmapfont` の名前は非推奨で、v1.0.0 で削除されます。`GLYPH_WIDTH` は `GLYPH_WIDTH_HALF`、`CHAR_TEX_WIDTH`/`CHAR_TEX_HEIGHT` は `CELL_W`/`CELL_H`、`CHARS_PER_ROW` は `CELLS_PER_ROW`、`TEX_CHAR_WIDTH`/`TEX_CHAR_HEIGHT` は `TEX_CELL_W`/`TEX_CELL_H`、`getCharBitmap()` は `asciiGlyph()` に置き換えてください。`getCharTexCoord()` は、下のように `lookupGlyph()` とセルの寸法で置き換えます。この比率は `generateAtlasPixels()` が返す 512x512 のアトラス全体に対するものです。レンダラーが今使っている UV 座標を得る公開 API はないので、テキストは `drawBitmapString()` で描画してください。
@@ -50456,7 +50704,7 @@ details.ko = '''
 - 줄바꿈 문자(`\n`)로 다음 줄로 넘어갑니다. 줄 간격은 기본적으로 폰트 높이(`getBitmapFontHeight()` 값)이며, `setBitmapLineHeight()`로 변경할 수 있습니다. 탭 문자(`\t`)는 반각 문자 8개 너비만큼 이동합니다.
 - (x, y)의 기준점은 `setTextAlign()`으로 설정합니다. 사용 가능한 정렬 종류와 영향 범위는 해당 항목을 참조하세요.
 - 채우기(fill)와 선(stroke) 설정은 비트맵 텍스트에 영향을 주지 않습니다. 항상 채워진 상태로 그려지며, `setColor()`로 설정한 현재 드로잉 색상이 사용됩니다.
-- 여러 줄 텍스트에서 가운데 정렬이나 오른쪽 정렬을 지정하면, 가장 긴 줄의 너비를 기준으로 블록 전체가 정렬됩니다. 각 줄이 개별적으로 가운데 정렬되는 것은 아니므로, 짧은 줄은 블록의 기준 위치에서 벗어난 것처럼 보입니다.
+- 여러 줄 텍스트에서는 가로쓰기 `Font::drawString`과 같이 `Center`는 각 줄의 중앙을 x에, `Right`는 각 줄의 오른쪽 끝을 x에 맞춥니다. 수직 정렬은 블록 전체에 적용됩니다.
 - `Vec3` 오버로드는 현재 카메라(`EasyCam` 스코프 또는 기본 화면)를 통해 위치를 투영하고, 깊이 테스트 없이 화면을 향하는 빌보드로 라벨을 그립니다. 그래서 항상 3D 장면 위에 그려집니다. 기본 화면에서는 `z = 0`이 2D 좌표와 정확히 일치합니다. 카메라 뒤에 있는 점은 그려지지 않습니다. `screenFixed = true`이면 거리와 관계없이 픽셀 크기가 일정하게 유지되고, `screenFixed = false`이면 라벨의 깊이에서의 월드 단위로 크기가 정해져 거리가 멀어질수록 작아집니다(이 오버로드에서는 이 크기에 `scale`을 곱합니다).
 - 아직 사용되지 않은 문자를 처음 그릴 때는 공유 폰트 아틀라스 텍스처가 업데이트됩니다. 이후 같은 문자를 그리는 호출은 가볍습니다.
 - 이전 `bitmapfont` 이름은 사용 중단되었으며 v1.0.0에서 제거됩니다. `GLYPH_WIDTH`는 `GLYPH_WIDTH_HALF`, `CHAR_TEX_WIDTH`/`CHAR_TEX_HEIGHT`는 `CELL_W`/`CELL_H`, `CHARS_PER_ROW`는 `CELLS_PER_ROW`, `TEX_CHAR_WIDTH`/`TEX_CHAR_HEIGHT`는 `TEX_CELL_W`/`TEX_CELL_H`, `getCharBitmap()`은 `asciiGlyph()`로 바꾸세요. `getCharTexCoord()`는 아래처럼 `lookupGlyph()`와 셀 크기로 바꿉니다. 이 비율은 `generateAtlasPixels()`가 반환하는 512x512 아틀라스 전체에 대한 값입니다. 렌더러가 현재 사용하는 UV 좌표를 얻는 공개 API는 없으므로 텍스트는 `drawBitmapString()`으로 그리세요.
@@ -60341,24 +60589,24 @@ description.ko = "Font 및 비트맵 텍스트의 정렬 기준점을 설정한�
 details.en = '''
 - For N horizontal lines, the Font block is `N * lineHeight` tall: `Top`, `Center`, and `Bottom` anchor the block, with `(lineHeight - (ascent - descent)) / 2` above and below each metric box; `Baseline` anchors the first line's baseline.
 - Sets the horizontal anchor `h` (`Left`, `Center`, or `Right`) and vertical anchor `v` (`Top`, `Center`, `Bottom`, or `Baseline`) used by every `drawBitmapString` overload and by `drawBitmapStringHighlight` for the (x, y) position passed to them. The default is `(Left, Top)`.
-- The horizontal anchor is measured against each string's own width at draw time, so it follows the text as its content changes between calls; for multi-line text it aligns the whole block to its widest line (see `drawBitmapString`).
-- The vertical anchor uses the whole text height as returned by `getBitmapStringHeight()`, which includes every line and the current `setBitmapLineHeight()`. With `Center` the block is centered on y, and with `Bottom` the last line ends at y. `drawBitmapStringHighlight` uses the same offsets, so its background rectangle always matches the text.
+- The horizontal anchor is measured against each string's own width at draw time, so it follows the text as its content changes between calls; for multi-line text, `Center` centers each line on x and `Right` aligns each line’s right edge to x, as with horizontal `Font::drawString`.
+- The vertical anchor uses the whole text height as returned by `getBitmapStringHeight()`, which includes every line and the current `setBitmapLineHeight()`. With `Center` the block is centered on y, and with `Bottom` the last line ends at y. `drawBitmapStringHighlight` aligns each line the same way; its background remains one rectangle covering the whole block, using the widest line.
 - `Baseline` positions (x, y) at the first line's baseline (the bottom of the 13-pixel glyph, with the 3 pixels of cell padding below it), whatever the number of lines or `setBitmapLineHeight()`, matching how most text editors and other font APIs place a baseline.
 - This value is part of the saved drawing style, so it is captured and restored by `pushStyle()`/`popStyle()`.
 '''
 details.ja = '''
 - 横書きの Font テキストは N 行で高さ `N * lineHeight` のブロックを作り、`Top`・`Center`・`Bottom` はブロックを基準に、各メトリクスボックスの上下に `(lineHeight - (ascent - descent)) / 2` を配置します。`Baseline` は先頭行のベースラインを基準にします。
 - `drawBitmapString` のすべてのオーバーロードと `drawBitmapStringHighlight` が、引数の (x, y) をどこに合わせるかを決める、水平方向の基準 `h`（`Left`、`Center`、`Right`）と垂直方向の基準 `v`（`Top`、`Center`、`Bottom`、`Baseline`）を設定します。既定値は `(Left, Top)` です。
-- 水平方向の基準点は描画のたびに、その文字列自身の幅を使って計算されます。そのため呼び出しごとにテキストの内容が変わっても追従します。複数行テキストの場合、水平方向の基準は最も長い行を基準にブロック全体に適用されます（詳しくは `drawBitmapString` を参照してください）。
-- 垂直方向の基準には、`getBitmapStringHeight()` が返す文字列全体の高さを使います。この高さにはすべての行と、現在の `setBitmapLineHeight()` の値が含まれます。`Center` では文字列全体が y を中心に配置され、`Bottom` では最後の行の下端が y に揃います。`drawBitmapStringHighlight` も同じオフセットを使うため、背景の矩形は常にテキストと一致します。
+- 水平方向の基準点は描画のたびに、その文字列自身の幅を使って計算されます。そのため呼び出しごとにテキストの内容が変わっても追従します。複数行テキストでは、横書きの `Font::drawString` と同じく、`Center` は各行の中央を x に、`Right` は各行の右端を x に揃えます。
+- 垂直方向の基準には、`getBitmapStringHeight()` が返す文字列全体の高さを使います。この高さにはすべての行と、現在の `setBitmapLineHeight()` の値が含まれます。`Center` では文字列全体が y を中心に配置され、`Bottom` では最後の行の下端が y に揃います。`drawBitmapStringHighlight` も各行を同じように揃えます。背景は最も長い行の幅を使い、ブロック全体を覆う一つの矩形です。
 - `Baseline` を指定すると、(x, y) が1行目のベースライン（高さ13ピクセルのグリフの下端。その下に3ピクセルのセルのパディングが続きます）に合わせられます。行数や `setBitmapLineHeight()` には影響されません。これは多くのテキストエディタや他のフォント API でのベースラインの考え方と同じです。
 - この値は描画スタイルの一部として保存されるため、`pushStyle()` / `popStyle()` で保存・復元されます。
 '''
 details.ko = '''
 - 가로쓰기 Font 텍스트는 N줄로 높이가 `N * lineHeight`인 블록을 만들며 `Top`, `Center`, `Bottom`은 블록을 기준으로 각 메트릭 상자 위아래에 `(lineHeight - (ascent - descent)) / 2`를 배치합니다. `Baseline`은 첫 줄의 기준선을 기준으로 합니다.
 - `drawBitmapString`의 모든 오버로드와 `drawBitmapStringHighlight`가 전달받은 (x, y)를 어디에 맞출지 정하는, 수평 기준 `h`(`Left`, `Center`, `Right`)와 수직 기준 `v`(`Top`, `Center`, `Bottom`, `Baseline`)를 설정합니다. 기본값은 `(Left, Top)`입니다.
-- 수평 기준점은 그릴 때마다 해당 문자열 자신의 너비를 기준으로 다시 계산되므로, 호출마다 텍스트 내용이 바뀌어도 따라갑니다. 여러 줄 텍스트의 경우 수평 기준은 가장 긴 줄을 기준으로 블록 전체에 적용됩니다(자세한 내용은 `drawBitmapString` 참조).
-- 수직 기준에는 `getBitmapStringHeight()`가 반환하는 문자열 전체의 높이를 사용합니다. 이 높이에는 모든 줄과 현재 `setBitmapLineHeight()` 값이 포함됩니다. `Center`이면 문자열 전체가 y를 중심으로 배치되고, `Bottom`이면 마지막 줄의 하단이 y에 맞춰집니다. `drawBitmapStringHighlight`도 같은 오프셋을 사용하므로 배경 사각형은 항상 텍스트와 일치합니다.
+- 수평 기준점은 그릴 때마다 해당 문자열 자신의 너비를 기준으로 다시 계산되므로, 호출마다 텍스트 내용이 바뀌어도 따라갑니다. 여러 줄 텍스트에서는 가로쓰기 `Font::drawString`과 같이 `Center`는 각 줄의 중앙을 x에, `Right`는 각 줄의 오른쪽 끝을 x에 맞춥니다.
+- 수직 기준에는 `getBitmapStringHeight()`가 반환하는 문자열 전체의 높이를 사용합니다. 이 높이에는 모든 줄과 현재 `setBitmapLineHeight()` 값이 포함됩니다. `Center`이면 문자열 전체가 y를 중심으로 배치되고, `Bottom`이면 마지막 줄의 하단이 y에 맞춰집니다. `drawBitmapStringHighlight`도 각 줄을 같은 방식으로 정렬합니다. 배경은 가장 긴 줄의 너비를 사용하여 블록 전체를 덮는 하나의 사각형입니다.
 - `Baseline`을 지정하면 (x, y)가 첫 줄의 베이스라인(높이 13픽셀 글리프의 하단이며, 그 아래에 셀 여백 3픽셀이 이어짐)에 맞춰집니다. 줄 수나 `setBitmapLineHeight()`의 영향을 받지 않습니다. 이는 대부분의 텍스트 편집기나 다른 폰트 API의 베이스라인 개념과 같습니다.
 - 이 값은 드로잉 스타일의 일부로 저장되므로, `pushStyle()` / `popStyle()`로 저장·복원됩니다.
 '''
@@ -61734,19 +61982,37 @@ description.en = "Convert a value or string bytes to hexadecimal text."
 description.ja = "値または文字列のバイト列を 16 進表記に変換する。"
 description.ko = "값이나 문자열 바이트를 16진수 표기로 변환한다."
 details.en = '''
+- Byte types (`char`, `signed char`, `unsigned char`, including `uint8_t`) return two uppercase hexadecimal digits, padded with a leading zero. Signed bytes are interpreted as unsigned byte values: `toHex(uint8_t{10})` returns `"0A"`, and `toHex(static_cast<signed char>(-1))` returns `"FF"`.
 - The `int` overload returns uppercase hexadecimal without a `0x` prefix. Its optional `width` defaults to `0`; positive widths specify a minimum length padded with leading zeros, without truncation.
 - The `string` overload returns two uppercase hexadecimal digits per byte, with no separators. Use `toHex(string("AB"))` to get `"4142"`; empty string input returns an empty string.
-- The generic overload inserts the value into an output stream with hexadecimal and uppercase formatting. A string literal uses this generic overload and is output as text rather than encoded as bytes.
+- For other types, the generic overload inserts the value into an output stream with hexadecimal and uppercase formatting. A string literal uses this generic overload and is output as text rather than encoded as bytes.
+```cpp
+void tcApp::setup() {
+    auto hex = tc::toHex(std::string("AB")); // "4142"
+}
+```
 '''
 details.ja = '''
+- バイト型（`char`、`signed char`、`unsigned char`、`uint8_t` を含む）は、先頭をゼロで埋めた大文字の 16 進表記を 2 桁で返します。符号付きバイトは符号なしのバイト値として扱います。`toHex(uint8_t{10})` は `"0A"`、`toHex(static_cast<signed char>(-1))` は `"FF"` を返します。
 - `int` 版は `0x` 接頭辞なしの大文字の 16 進表記を返します。省略可能な `width` の既定値は `0` です。正の値を指定すると、その最小文字数まで先頭をゼロで埋めますが、切り詰めは行いません。
 - `string` 版は、1 バイトごとに大文字の 16 進表記を 2 桁ずつ、区切りなしで返します。`toHex(string("AB"))` は `"4142"` を返し、空文字列には空文字列を返します。
-- 汎用版は、16 進数と大文字の書式を設定した出力ストリームに値を書き込みます。文字列リテラルはこの汎用版を使うため、バイト列に変換せず文字列のまま出力します。
+- その他の型では、汎用版は 16 進数と大文字の書式を設定した出力ストリームに値を書き込みます。文字列リテラルはこの汎用版を使うため、バイト列に変換せず文字列のまま出力します。
+```cpp
+void tcApp::setup() {
+    auto hex = tc::toHex(std::string("AB")); // "4142"
+}
+```
 '''
 details.ko = '''
+- 바이트 타입(`char`, `signed char`, `unsigned char`, `uint8_t` 포함)은 앞을 0으로 채운 대문자 16진수 두 자리를 반환합니다. 부호 있는 바이트는 부호 없는 바이트 값으로 처리합니다. `toHex(uint8_t{10})`은 `"0A"`, `toHex(static_cast<signed char>(-1))`은 `"FF"`를 반환합니다.
 - `int` 버전은 `0x` 접두사 없이 대문자 16진수 표기를 반환합니다. 선택적인 `width`의 기본값은 `0`입니다. 양수이면 해당 최소 길이까지 앞을 0으로 채우며 잘라내지는 않습니다.
 - `string` 버전은 바이트마다 대문자 16진수 두 자리를 구분 없이 반환합니다. `toHex(string("AB"))`는 `"4142"`를 반환하며 빈 문자열에는 빈 문자열을 반환합니다.
-- 일반 템플릿 버전은 16진수와 대문자 서식을 설정한 출력 스트림에 값을 삽입합니다. 문자열 리터럴은 이 일반 버전을 사용하므로 바이트를 인코딩하지 않고 텍스트 그대로 출력합니다.
+- 다른 타입에서는 일반 템플릿 버전이 16진수와 대문자 서식을 설정한 출력 스트림에 값을 삽입합니다. 문자열 리터럴은 이 일반 버전을 사용하므로 바이트를 인코딩하지 않고 텍스트 그대로 출력합니다.
+```cpp
+void tcApp::setup() {
+    auto hex = tc::toHex(std::string("AB")); // "4142"
+}
+```
 '''
 related = ["toBinary", "toBase64"]
 
@@ -66960,7 +67226,7 @@ details.en = '''
 - The ray is transformed into local coordinates and its direction is normalized; `outDistance` is therefore measured along that local ray. The search computes `localPoint` as `localRay.at(outDistance)`.
 - `bool hitTest(Vec2 local)` also defaults to `false`, but the tree searches call the ray overload; overriding only the point overload does not make a node pickable.
 - Searches skip an inactive or invisible node and its entire subtree, and also skip a subtree whose local transform cannot be inverted. Children are tested in reverse draw order before their parent, and the first hit wins without comparing distances.
-- The search calls this node's ray test first, then attached Mods' ray tests until one succeeds. It does not check `isEventsEnabled()` itself; `RectNode` checks the flag in its own tests, and custom tests must check it if they should honor it.
+- The search checks `isEventsEnabled()` before calling this node's ray test or any attached Mods' ray tests. When enabled, the node's test runs first, then Mods' tests until one succeeds. Disabling a node still allows enabled children to be hit.
 - A node whose effective camera context is not pickable, such as an FBO context, does not receive its own shape tests; descendants with a different context can still be tested.
 - See `RectNode` for rectangle size and clipping, `Node::localToGlobal` for coordinate transforms, and `Node::onMousePress` for input handling.
 '''
@@ -66969,7 +67235,7 @@ details.ja = '''
 - レイはローカル座標に変換され、方向が正規化されます。そのため `outDistance` はローカルのレイに沿った距離です。検索では `localRay.at(outDistance)` を `localPoint` に設定します。
 - `bool hitTest(Vec2 local)` も初期状態では `false` を返しますが、ツリーの検索はレイ版を呼びます。点の版だけをオーバーライドしても、ノードはヒット対象になりません。
 - 検索では、非アクティブまたは非表示のノードとその子孫を除外し、ローカル変換の逆行列を求められない部分ツリーも除外します。親より先に子を描画の逆順で判定し、距離を比較せず最初のヒットを採用します。
-- まずノード自身のレイ判定を呼び、ヒットしなければ付属する Mod のレイ判定を成功するまで呼びます。検索自体は `isEventsEnabled()` を確認しません。`RectNode` は自身の判定で確認するため、独自の判定でもフラグに従う場合は確認してください。
+- 検索はノード自身と付属 Mod のレイ判定を呼ぶ前に `isEventsEnabled()` を確認します。有効な場合は自身の判定を先に呼び、ヒットしなければ Mod の判定を成功するまで呼びます。ノードを無効にしても、有効な子はヒット対象になります。
 - FBO のカメラ情報など、有効なカメラ情報がヒット対象外に設定されているノードでは、自身の形状判定を呼びません。別のカメラ情報を持つ子孫は判定できます。
 - 長方形のサイズとクリッピングについては `RectNode`、座標変換については `Node::localToGlobal`、入力処理については `Node::onMousePress` を参照してください。
 '''
@@ -66978,7 +67244,7 @@ details.ko = '''
 - 레이는 로컬 좌표로 변환되고 방향이 정규화됩니다. 따라서 `outDistance`는 로컬 레이를 따른 거리입니다. 검색은 `localRay.at(outDistance)`를 `localPoint`로 설정합니다.
 - `bool hitTest(Vec2 local)`도 기본적으로 `false`를 반환하지만 트리 검색은 레이 버전을 호출합니다. 점 버전만 재정의하면 노드는 히트 대상이 되지 않습니다.
 - 검색은 비활성 또는 비표시 노드와 모든 자손을 제외하며, 로컬 변환의 역행렬을 구할 수 없는 하위 트리도 제외합니다. 부모보다 먼저 자식을 그리기 역순으로 검사하고, 거리를 비교하지 않고 첫 히트를 선택합니다.
-- 먼저 노드 자체의 레이 검사를 호출하고, 히트하지 않으면 연결된 Mod의 레이 검사를 성공할 때까지 호출합니다. 검색 자체는 `isEventsEnabled()`를 확인하지 않습니다. `RectNode`는 자체 검사에서 확인하므로 사용자 정의 검사도 이 플래그를 따르려면 직접 확인해야 합니다.
+- 검색은 노드 자체와 연결된 Mod의 레이 검사를 호출하기 전에 `isEventsEnabled()`를 확인합니다. 활성화된 경우 노드 자체를 먼저 검사하고, 히트하지 않으면 Mod를 성공할 때까지 검사합니다. 노드를 비활성화해도 활성화된 자식은 히트 대상이 됩니다.
 - FBO 카메라 정보처럼 유효한 카메라 정보가 히트 대상으로 설정되지 않은 노드는 자체 영역 검사를 받지 않습니다. 다른 카메라 정보를 가진 자손은 계속 검사할 수 있습니다.
 - 사각형 크기와 클리핑은 `RectNode`를, 좌표 변환은 `Node::localToGlobal`을, 입력 처리는 `Node::onMousePress`를 참조하세요.
 '''
@@ -66989,7 +67255,6 @@ public:
     void setup() override { enableEvents(); }
 protected:
     bool hitTest(const Ray& localRay, float& outDistance) override {
-        if (!isEventsEnabled()) return false;
         auto h = localRay.intersectSphere(30.0f);
         if (h.hit) outDistance = h.t;
         return h.hit;
@@ -67920,15 +68185,15 @@ description.ja = "レイアウト Mod が排他的であることを返す。"
 description.ko = "레이아웃 Mod가 배타적임을 반환한다."
 details.en = '''
 - This protected override always returns `true`.
-- `Node::addMod` does not consult this hook. Adding the same concrete Mod type again replaces its existing instance; different concrete types, including subclasses, occupy separate slots.
+- `Node::addMod` consults this hook and rejects a duplicate of the same concrete Mod type with a warning and `nullptr`, preserving the existing instance. Different concrete types, including subclasses, occupy separate slots.
 '''
 details.ja = '''
 - この protected のオーバーライドは常に `true` を返します。
-- `Node::addMod` はこのフックを参照しません。同じ具象型の Mod を再び追加すると既存のインスタンスを置き換えます。派生クラスを含め、具象型が異なる Mod は別々に保持されます。
+- `Node::addMod` はこのフックを参照し、同じ具象型の Mod の重複追加を警告と `nullptr` で拒否して既存インスタンスを保持します。派生クラスを含め、具象型が異なる Mod は別々に保持されます。
 '''
 details.ko = '''
 - 이 protected 오버라이드는 항상 `true`를 반환합니다.
-- `Node::addMod`는 이 훅을 확인하지 않습니다. 같은 구체 타입의 Mod를 다시 추가하면 기존 인스턴스를 교체합니다. 파생 클래스를 포함하여 구체 타입이 다른 Mod는 각각 별도로 보관합니다.
+- `Node::addMod`는 이 훅을 확인하고 같은 구체 타입의 Mod 중복 추가를 경고와 `nullptr`로 거부하며 기존 인스턴스를 유지합니다. 파생 클래스를 포함하여 구체 타입이 다른 Mod는 각각 별도로 보관합니다.
 '''
 related = ["LayoutMod", "Mod", "Node::addMod"]
 
@@ -67938,15 +68203,15 @@ description.ja = "アタッチ先の候補が RectNode かを調べる。"
 description.ko = "부착 대상 후보가 RectNode인지 확인한다."
 details.en = '''
 - This protected override returns `true` when `node` points to a `RectNode` or subclass, and `false` for other node types or `nullptr`.
-- `Node::addMod` does not consult this hook, so it can attach a `LayoutMod` to another node type. In that case, `updateLayout()` does nothing.
+- `Node::addMod` checks this hook before attachment and setup. Other node types are rejected with a warning and `nullptr`.
 '''
 details.ja = '''
 - この protected のオーバーライドは、`node` が `RectNode` またはその派生クラスを指す場合に `true` を返し、それ以外のノード型や `nullptr` では `false` を返します。
-- `Node::addMod` はこのフックを参照しないため、別のノード型にも `LayoutMod` をアタッチできます。その場合、`updateLayout()` は何もしません。
+- `Node::addMod` はアタッチと setup の前にこのフックを確認します。他のノード型への追加は警告と `nullptr` で拒否します。
 '''
 details.ko = '''
 - 이 protected 오버라이드는 `node`가 `RectNode` 또는 그 파생 클래스를 가리키면 `true`를 반환하고, 다른 노드 타입이나 `nullptr`이면 `false`를 반환합니다.
-- `Node::addMod`는 이 훅을 확인하지 않으므로 다른 노드 타입에도 `LayoutMod`를 부착할 수 있습니다. 이 경우 `updateLayout()`은 아무 작업도 하지 않습니다.
+- `Node::addMod`는 부착과 setup 전에 이 훅을 확인합니다. 다른 노드 타입에 대한 추가는 경고와 `nullptr`로 거부합니다.
 '''
 related = ["LayoutMod", "RectNode", "Node::addMod", "LayoutMod::updateLayout"]
 
@@ -79731,24 +79996,21 @@ description.en = "Seeks to a playback position given as a fraction from 0 to 1."
 description.ja = "0〜1 の割合で指定した再生位置にシークする。"
 description.ko = "0~1 비율로 지정한 재생 위치로 시크한다."
 details.en = '''
-- Clamps `fraction` to 0–1 and calls `setCurrentTime(fraction * getDuration())`. Like `setCurrentTime()`, it needs a current voice; when the duration is 0 or unknown, it does nothing.
+- Clamps `fraction` to 0–1 and calls `setCurrentTime(fraction * getDuration())`. With a loaded source but no active voice (including after completion or a stop through a copy), remembers the position for the next successful `play()`, as described in `setCurrentTime()`; a duration of 0 or unknown cannot select a nonzero position.
 - To seek in seconds, use `setCurrentTime()`. See `Sound::setCurrentTime` for how a stream seeks.
 '''
 details.ja = '''
-- `fraction` を 0〜1 に収め、`setCurrentTime(fraction * getDuration())` を呼びます。`setCurrentTime()` と同じく現在のボイスが必要です。長さが 0 または不明な場合は何もしません。
+- `fraction` を 0〜1 に収め、`setCurrentTime(fraction * getDuration())` を呼びます。読み込んだ音源があり有効なボイスがない場合（自然終了やコピーからの停止後も含む）は、`setCurrentTime()` と同じく次に成功する `play()` の開始位置として保持します。長さが 0 または不明な場合はゼロ以外の位置を指定できません。
 - 秒で指定するなら `setCurrentTime()` を使ってください。ストリームでのシークの動作は `Sound::setCurrentTime` を参照してください。
 '''
 details.ko = '''
-- `fraction`을 0~1 범위로 제한하고 `setCurrentTime(fraction * getDuration())`을 호출합니다. `setCurrentTime()`과 마찬가지로 현재 보이스가 필요하며, 길이가 0이거나 알 수 없으면 아무 작업도 하지 않습니다.
+- `fraction`을 0~1 범위로 제한하고 `setCurrentTime(fraction * getDuration())`을 호출합니다. 로드된 음원이 있고 활성 보이스가 없으면(자연 종료 또는 복사본에서 정지한 후 포함) `setCurrentTime()`과 같이 다음에 성공하는 `play()`의 시작 위치로 기억합니다. 길이가 0이거나 알 수 없으면 0 이외의 위치를 지정할 수 없습니다.
 - 초 단위로 지정하려면 `setCurrentTime()`을 사용하세요. 스트림의 시크 동작은 `Sound::setCurrentTime`을 참조하세요.
 '''
 related = ["Sound::getPos", "Sound::setCurrentTime", "Sound::getDuration"]
 snippet = '''
-Sound sound; // tcApp member
-void tcApp::setup() {
-    if (sound.load("music.wav") && sound.play()) {
-        sound.setPos(0.5f);
-    }
+void tcApp::setup() { // tcApp member: Sound sound;
+    if (sound.load("music.wav")) { sound.setPos(0.5f); sound.play(); }
 }
 '''
 
