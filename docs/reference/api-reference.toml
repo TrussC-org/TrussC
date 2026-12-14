@@ -9984,6 +9984,7 @@ void tcApp::draw() {
 ```
 - Draw between `begin()` and the matching `end()`. `begin()` preserves existing color with LOAD, while `begin(r, g, b, a = 1.0f)` clears color to the supplied components, conventionally 0–1. Both forms clear depth to 1 at the start of a new activation.
 - Every activation starts with an identity model matrix, empty matrix/camera/scissor stacks, no scissor, a viewport covering the whole attachment, and a perspective camera with a `TAU / 8` field of view. Coordinates use attachment pixels with the origin at the top left.
+- Entry selects depth-tested 3D drawing with the inherited blend mode (including a Custom descriptor), independently of the logical depth-test flag. For example, after `disableDepthTest(); fbo.begin();`, ordinary unlit geometry is depth-tested while `isDepthTestEnabled()` remains false. Calling `disableDepthTest()` inside the pass disables depth testing; `enableDepthTest()` enables it. Calling `setBlendMode(BlendMode::Alpha)` inside the pass selects drawing with the current logical depth-test flag.
 - Inherits the parent's logical blend mode and depth-test flag. On `end()`, these flags pass back to the parent, and the returned blend mode takes effect immediately.
 - Distinct Fbos may nest. The parent pauses while the child renders; the child's `end()` restores the parent's drawing state and resumes its open pass with color and depth LOAD.
 - Close matrix, camera, scissor, and shader scopes on the target where they began. Unmatched scopes are discarded with warnings at `end()`.
@@ -10001,6 +10002,7 @@ void tcApp::draw() {
 ```
 - `begin()` と対応する `end()` の間で描画します。`begin()` は LOAD で既存の色を保持し、`begin(r, g, b, a = 1.0f)` は指定した成分で色をクリアします。色成分は通常 0〜1 で指定します。どちらも新しい描画開始時に深度を 1 にクリアします。
 - 毎回、モデル行列は単位行列、行列・カメラ・シザースタックは空、シザーは無効、ビューポートは添付画像全体、透視投影カメラの視野角は `TAU / 8` で開始します。座標は添付画像のピクセル単位で、左上が原点です。
+- 開始時は、論理的な深度テストの有効状態とは独立して、引き継いだブレンドモード（Custom の設定を含む）で深度テスト付きの 3D 描画を選択します。例えば `disableDepthTest(); fbo.begin();` の後は、`isDepthTestEnabled()` が false のままでも通常の非ライティング描画に深度テストが適用されます。パス内で `disableDepthTest()` を呼ぶと無効、`enableDepthTest()` を呼ぶと有効になります。パス内の `setBlendMode(BlendMode::Alpha)` は現在の論理的な深度テストの有効状態に従って描画を選択します。
 - 親の論理ブレンドモードと深度テストの有効状態を引き継ぎます。`end()` ではこれらの状態を親へ渡し、戻されたブレンドモードは直ちに描画へ反映されます。
 - 異なる Fbo は入れ子にできます。子の描画中は親を一時停止し、子の `end()` で親の描画状態を復元して、開いていた親のパスを色と深度の LOAD で再開します。
 - 行列・カメラ・シザー・シェーダーのスコープは、開始した描画先で閉じてください。閉じていないスコープは `end()` で警告を記録して破棄します。
@@ -10018,6 +10020,7 @@ void tcApp::draw() {
 ```
 - `begin()`과 대응하는 `end()` 사이에서 그립니다. `begin()`은 LOAD로 기존 색상을 유지하며 `begin(r, g, b, a = 1.0f)`는 지정한 성분으로 색상을 지웁니다. 색상 성분은 일반적으로 0–1로 지정합니다. 두 형태 모두 새 활성화가 시작될 때 깊이를 1로 지웁니다.
 - 매번 모델 행렬은 단위 행렬, 행렬·카메라·시저 스택은 빈 상태, 시저는 비활성 상태, 뷰포트는 전체 첨부 이미지, 원근 카메라의 시야각은 `TAU / 8`로 시작합니다. 좌표는 첨부 이미지 픽셀 단위이며 왼쪽 위가 원점입니다.
+- 시작 시 논리 깊이 테스트 플래그와 독립적으로 상속한 블렌드 모드(Custom 설정 포함)를 사용하는 깊이 테스트가 활성화된 3D 그리기를 선택합니다. 예를 들어 `disableDepthTest(); fbo.begin();` 이후에는 `isDepthTestEnabled()`가 false인 상태에서도 일반 비조명 도형에 깊이 테스트가 적용됩니다. 패스 안에서 `disableDepthTest()`를 호출하면 비활성화되고 `enableDepthTest()`를 호출하면 활성화됩니다. 패스 안에서 `setBlendMode(BlendMode::Alpha)`를 호출하면 현재 논리 깊이 테스트 플래그에 따라 그리기를 선택합니다.
 - 부모의 논리 블렌드 모드와 깊이 테스트 활성 상태를 상속합니다. `end()`에서 이 상태를 부모에 전달하며 반환된 블렌드 모드는 즉시 그리기에 적용됩니다.
 - 서로 다른 Fbo는 중첩할 수 있습니다. 자식을 그리는 동안 부모를 일시 중지하며 자식의 `end()`에서 부모의 그리기 상태를 복원하고 열려 있던 부모 패스를 색상과 깊이 LOAD로 재개합니다.
 - 행렬·카메라·시저·셰이더 스코프는 시작한 타깃에서 닫아야 합니다. 닫지 않은 스코프는 `end()`에서 경고를 기록하고 버립니다.
