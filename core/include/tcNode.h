@@ -701,11 +701,27 @@ public:
         return mods_.count(std::type_index(typeid(T))) > 0;
     }
 
-    // Add a mod to this node (returns pointer for chaining)
+    // Add a mod to this node (returns nullptr if attachment is rejected).
+    // An exclusive instance cannot be replaced; non-exclusive types keep
+    // the existing one-slot-per-exact-type replacement behavior.
     template<typename T, typename... Args>
     T* addMod(Args&&... args) {
         TC_ASSERT_MAIN_THREAD("addMod()");
         auto mod = std::make_unique<T>(std::forward<Args>(args)...);
+        // Call through Mod so protected overrides remain accessible to Node.
+        Mod& candidate = *mod;
+        if (!candidate.canAttachTo(this)) {
+            logWarning("Node") << "addMod<" << shortTypeName(typeid(T))
+                               << "> rejected by canAttachTo()";
+            return nullptr;
+        }
+        auto existing = mods_.find(std::type_index(typeid(T)));
+        if (existing != mods_.end()
+            && (existing->second->isExclusive() || candidate.isExclusive())) {
+            logWarning("Node") << "addMod<" << shortTypeName(typeid(T))
+                               << "> rejected: an exclusive Mod of this type is already attached";
+            return nullptr;
+        }
         T* ptr = mod.get();
         mod->owner_ = this;
         mods_[std::type_index(typeid(T))] = std::move(mod);
