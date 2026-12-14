@@ -979,9 +979,12 @@ private:
             target_.clearAction.depth.clear_value = 1;
             target_.clearAction.stencil.load_action = SG_LOADACTION_LOAD;
             internal::setupScreenFovWithSize(TAU / 8, float(target_.width), float(target_.height), 0, 0, false);
-            // Match the base: camera setup selects 3D; a fresh Fbo starts in
-            // the inherited 2D blend mode, including its logical depth flag.
-            internal::loadPipeline(internal::active2D(target_.currentBlendMode));
+            // Start depth-tested like the window's screen setup, while keeping
+            // the inherited blend mode. Explicit blend/depth calls still use
+            // the inherited logical depth flag, independently of this selection.
+            auto selection = internal::fillSelection(target_.currentBlendMode, true, target_.customBlendId);
+            selection.role = internal::PipelineRole::Geometry3D;
+            internal::loadPipeline(target_.immediatePipeline(selection));
             if (!internal::startPreparedTarget(target_, token)) {
                 target_.finalize = nullptr;
                 internal::popTarget(target_, token);

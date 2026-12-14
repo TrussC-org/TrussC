@@ -119,15 +119,20 @@ inline float fbm(float x, float y, float z, int octaves = 4, float lacunarity = 
 }
 
 // ---------------------------------------------------------------------------
-// Seeded noise
+// Legacy seeded noise (deprecated; retained until v1.0.0)
 // ---------------------------------------------------------------------------
 
+// Only the low 8 bits are used: the int argument merely shifts x.
+// For the four-coordinate form, pass a float: signedNoise(x, y, z, 1.0f).
+[[deprecated("The int argument only shifts x; use a float 4th argument for the 4D form. Will be removed in v1.0.0")]]
 inline float signedNoise(float x, float y, float z, int seed) {
     return stb_perlin_noise3_seed(x, y, z, 0, 0, 0, seed);
 }
 
+// For the four-coordinate form, pass a float: noise(x, y, z, 1.0f).
+[[deprecated("The int argument only shifts x; use a float 4th argument for the 4D form. Will be removed in v1.0.0")]]
 inline float noise(float x, float y, float z, int seed) {
-    return signedNoise(x, y, z, seed) * 0.5f + 0.5f;
+    return stb_perlin_noise3_seed(x, y, z, 0, 0, 0, seed) * 0.5f + 0.5f;
 }
 
 } // namespace trussc

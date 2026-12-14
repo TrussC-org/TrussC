@@ -212,20 +212,34 @@ bool inheritedPipelineProbe() {
     Fbo fbo; fbo.allocate(16,16);
     bool ok = true;
     for (bool depth : {false,true}) {
-        setBlendMode(BlendMode::Add);
-        if (depth) enableDepthTest(); else disableDepthTest();
-        fbo.begin(0,0,0);
-        const auto role = internal::currentTarget().selectedPipeline;
-        setColor(1,0,0,0.5f); drawRect(0,0,16,16);
-        setColor(0,1,0,0.5f); drawRect(0,0,16,16);
-        fbo.end();
-        const bool correct = role == internal::fillSelection(BlendMode::Add, depth) &&
-            !appliedPipeline.depth.write_enabled &&
-            appliedPipeline.depth.compare == (depth ? SG_COMPAREFUNC_LESS_EQUAL : SG_COMPAREFUNC_ALWAYS) &&
-            appliedPipeline.colors[0].blend.src_factor_rgb == SG_BLENDFACTOR_SRC_ALPHA &&
-            appliedPipeline.colors[0].blend.dst_factor_rgb == SG_BLENDFACTOR_ONE;
-        std::printf("INHERITED PIPELINE depth=%d role=0x%x descriptor=%d expected=1\n",depth,unsigned(role.role),correct);
-        ok &= correct;
+        for (int selection = 0; selection < 3; ++selection) {
+            setBlendMode(BlendMode::Add);
+            if (depth) enableDepthTest(); else disableDepthTest();
+            fbo.begin(0,0,0);
+            // Fbo screen setup starts depth-tested, independently of the inherited
+            // logical depth flag. Explicit setters select a blend pipeline again.
+            if (selection == 1) {
+                if (depth) enableDepthTest(); else disableDepthTest();
+            } else if (selection == 2) {
+                setBlendMode(BlendMode::Add);
+            }
+            const bool pipelineDepth = selection == 0 || depth;
+            auto expected = internal::fillSelection(BlendMode::Add, pipelineDepth);
+            if (selection == 0) expected.role = internal::PipelineRole::Geometry3D;
+            const bool inheritedDepth = internal::currentTarget().depthTestEnabled == depth;
+            const auto role = internal::currentTarget().selectedPipeline;
+            setColor(1,0,0,0.5f); drawRect(0,0,16,16);
+            setColor(0,1,0,0.5f); drawRect(0,0,16,16);
+            fbo.end();
+            const bool correct = inheritedDepth && role == expected &&
+                !appliedPipeline.depth.write_enabled &&
+                appliedPipeline.depth.compare == (pipelineDepth ? SG_COMPAREFUNC_LESS_EQUAL : SG_COMPAREFUNC_ALWAYS) &&
+                appliedPipeline.colors[0].blend.src_factor_rgb == SG_BLENDFACTOR_SRC_ALPHA &&
+                appliedPipeline.colors[0].blend.dst_factor_rgb == SG_BLENDFACTOR_ONE;
+            const char* selections[] = {"begin", "depth", "blend"};
+            std::printf("INHERITED PIPELINE depth=%d selection=%s role=0x%x descriptor=%d expected=1\n",depth,selections[selection],unsigned(role.role),correct);
+            ok &= correct;
+        }
     }
     window.teardownTargets();
     internal::currentWindowCtx() = previous;

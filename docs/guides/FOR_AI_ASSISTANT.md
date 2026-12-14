@@ -4657,6 +4657,39 @@ bool OnceGate::isFirstTime()  // Checks whether the gate allows an action.
 void OnceGate::reset()  // Restores the gate to its initial state.
 ```
 
+### OrbitMod — Exclusive EasyCam-style controls for a CameraNode. Target and orbit pose use parent coordinates. Zoom scales the configured orthographic height with distance, like EasyCam.
+
+```cpp
+bool OrbitMod::canAttachTo(Node * node)  // Accepts CameraNode owners; rejects other types with a warning through the Mod policy hook.
+void OrbitMod::disableMouseInput()  // Disconnects all window listeners and cancels active gestures without changing the orbit pose.
+void OrbitMod::earlyUpdate()  // Applies the orbit pose before the owner update. Protected Mod lifecycle hook.
+void OrbitMod::enableMouseInput()  // Subscribes to the current window, once. Like EasyCam, left drag orbits, middle drag pans and wheel up decreases distance. Buttons, modifiers and sensitivities use the same defaults and setters. Only unconsumed presses and scrolls inside the screen viewport are claimed. Drag ownership lasts until release. Input starts disabled.
+float OrbitMod::getAzimuth() const  // Returns azimuth derived from the orientation, in radians.
+float OrbitMod::getDistance() const  // Returns the orbit distance.
+Modifier OrbitMod::getDragModifier() const  // Returns the configured EasyCam::Modifier.
+float OrbitMod::getElevation() const  // Returns elevation derived from the orientation, in radians.
+MouseButton OrbitMod::getOrbitMouseButton() const  // Returns the configured orbit button.
+MouseButton OrbitMod::getPanMouseButton() const  // Returns the configured pan button.
+Vec3 OrbitMod::getTarget() const  // Returns the orbit target in camera-parent coordinates.
+Vec3 OrbitMod::getUpAxis() const  // Returns the configured up axis.
+bool OrbitMod::isExclusive() const  // Returns true to request exclusive attachment through the Mod policy hook.
+bool OrbitMod::isMouseInputEnabled() const  // Returns whether automatic window mouse listeners are enabled.
+void OrbitMod::onDestroy()  // Disconnects window listeners when removed from its owner. Protected Mod lifecycle hook.
+void OrbitMod::reset()  // Resets target to zero, distance to 400 and orientation to the configured up axis.
+void OrbitMod::setAzimuth(float radians)  // Sets azimuth in radians, preserving the current elevation, as in EasyCam.
+void OrbitMod::setDistance(float d)  // Sets orbit distance, clamped to at least 0.1; default 400.
+OrbitMod & OrbitMod::setDragModifier(Modifier m)  // Requires None (default), Shift, Ctrl, Alt or Super for presses and scrolls. An accepted drag continues until release even after the modifier is released.
+void OrbitMod::setElevation(float radians)  // Sets elevation in radians, preserving azimuth. Pole views are supported without clamping.
+OrbitMod & OrbitMod::setOrbitMouseButton(MouseButton button)  // Sets the orbit button; default Left. Returns this mod.
+OrbitMod & OrbitMod::setPanMouseButton(MouseButton button)  // Sets the pan button; default Middle. Returns this mod.
+void OrbitMod::setPanSensitivity(float s)  // Sets pan sensitivity; default 1, moving the target by 0.5 units per pixel in the camera plane.
+void OrbitMod::setSensitivity(float s)  // Sets orbit and roll sensitivity; default 1. Interior orbit uses 0.01 radians per pixel at this default.
+void OrbitMod::setTarget(float x, float y, float z) [+1]  // Sets the target in camera-parent coordinates, using a Vec3 or three floats.
+void OrbitMod::setup()  // Applies the initial orbit pose when the owner joins a live tree. Protected Mod lifecycle hook.
+void OrbitMod::setUpAxis(const Vec3 & up) [+1]  // Sets the up axis (default Y-up) and rebuilds the initial orientation. Set it before the orbit angles.
+void OrbitMod::setZoomSensitivity(float s)  // Sets wheel zoom sensitivity, like EasyCam; default 10 distance units per step.
+```
+
 ### Path — Stores paths made from straight lines and curves.
 
 ```cpp

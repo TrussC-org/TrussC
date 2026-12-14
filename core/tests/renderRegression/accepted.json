@@ -12,5 +12,6 @@
   "fboTintAlpha.screen": {"maxPixels": 3072, "reason": "#1819: premultiply tint RGB for premultiplied Fbo draws at zero, half and colored half alpha; evidence/display-base and evidence/display-head"},
   "fboCopyStraightAlpha.screen": {"maxPixels": 4096, "reason": "#1819/#1820: correct faded Fbo tint and upload copied Image pixels with matching straight-alpha metadata; evidence/display-base and evidence/display-head"},
   "fboTintAlpha.fbo": {"maxPixels": 3072, "reason": "#1819: premultiply tint RGB for premultiplied Fbo draws at zero, half and colored half alpha; evidence/display-base and evidence/display-head"},
-  "fboCopyStraightAlpha.fbo": {"maxPixels": 4096, "reason": "#1819/#1820: correct faded Fbo tint and upload copied Image pixels with matching straight-alpha metadata; evidence/display-base and evidence/display-head"}
+  "fboCopyStraightAlpha.fbo": {"maxPixels": 4096, "reason": "#1819/#1820: correct faded Fbo tint and upload copied Image pixels with matching straight-alpha metadata; evidence/display-base and evidence/display-head"},
+  "defaultDepth.0.fbo": {"maxPixels": 3763, "reason": "#1834: Fbo entry now depth-tests like the window; the near red box occludes the far blue box without an explicit depth setter"}
 }

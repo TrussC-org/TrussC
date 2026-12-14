@@ -47,7 +47,7 @@ constexpr Scene scenes[] = {
     {"pbrNormalRotated", 0},
     {"pbrNormalMirror", 0},
     {"pbrNormalTangent", 0},
-    {"blendModes", 0}, {"text", 0}, {"premultImage", 0},
+    {"defaultDepth", 0}, {"blendModes", 0}, {"text", 0}, {"premultImage", 0},
     {"fboTintAlpha", 0}, {"fboCopyStraightAlpha", 0},
     {"fboClearLoad", 0}, {"msaaResolve", 2}, {"transformPbr", 2},
     {"easyCamFbo", 2}, {"scissorFbo", 0}, {"fullscreenShader", 0},
@@ -206,6 +206,8 @@ class RegressionApp : public App {
             },2000);
         }
         phase_ = 0; settleFrames_ = 0;
+        setDefaultScreenFov(is("defaultDepth") ? TAU / 8 : 0);
+        if (is("defaultDepth")) { disableDepthTest(); resetBlendMode(); }
         const bool resize = is("resizePixelPerfect");
         // Four captures in this scene: both sizes with both coordinate modes.
         logicalW_ = resize && variant_ >= 2 ? 320 : 256;
@@ -266,7 +268,20 @@ class RegressionApp : public App {
         if (drawStrokeScene()) return;
         if (drawNormalScene(w, h)) return;
         if (drawFollowupScene(w, h)) return;
-        if (is("blendModes")) {
+        if (is("defaultDepth")) {
+            // Exercise entry before any blend/depth/camera call replaces it.
+            const auto selected = internal::currentTarget().selectedPipeline;
+            check(name()+" starts depth-tested with logical depth disabled",
+                selected == internal::ImmediateSelection{internal::PipelineRole::Geometry3D, BlendMode::Alpha, true} &&
+                !isDepthTestEnabled());
+            if (variant_ == 1) disableDepthTest();
+            if (variant_ == 2) enableDepthTest();
+            if (variant_ == 3) setBlendMode(BlendMode::Alpha);
+            pushMatrix(); scale(w/256, h/192, h/192);
+            setColor(1, 0, 0); drawBox(100, 90, 0, 120, 100, 10);
+            setColor(0, 0, 1); drawBox(160, 110, -100, 120, 100, 10);
+            popMatrix();
+        } else if (is("blendModes")) {
             constexpr BlendMode blends[] = {BlendMode::Alpha, BlendMode::Add, BlendMode::Multiply,
                 BlendMode::Screen, BlendMode::Subtract, BlendMode::Disabled};
             for (int i = 0; i < 6; ++i) {
@@ -409,6 +424,13 @@ class RegressionApp : public App {
         const float s = probeScale(offscreen);
         const float w = px.getWidth()/s, h = px.getHeight()/s;
         assertFollowupScene(px, offscreen, label, s);
+        if (is("defaultDepth")) {
+            const bool depth = variant_ == 0 || variant_ == 2;
+            expect(px, offscreen, label+" overlap respects startup or explicit depth", w/2, h/2,
+                depth ? Rgba{255,0,0,255} : Rgba{0,0,255,255}, s, 0);
+            expect(px, offscreen, label+" far blue remains visible", w*180/256, h*110/192,
+                {0,0,255,255}, s, 0);
+        }
         assertCameraNodeScene(px, offscreen, label, s);
         if (is("imguiWindowFbo")) {
             expect(px,offscreen,label+" before UI retained",24,24,{0,0,255,255},s,0);
@@ -547,6 +569,7 @@ class RegressionApp : public App {
         std::string key = name();
         if (is("resizePixelPerfect")) key += "." + std::to_string(logicalW_) + "x" +
             std::to_string(logicalH_) + (internal::pixelPerfectMode() ? ".pixel" : ".logical");
+        if (is("defaultDepth")) key += "." + std::to_string(variant_);
         key += "." + target;
         captured_.insert(key);
         Json sampled = Json::array();
@@ -643,7 +666,7 @@ class RegressionApp : public App {
             check("grabScreen/readPixels identical RGB pattern", identical);
         }
         phase_ = 0;
-        if (is("resizePixelPerfect") && ++variant_ < 4) { prepare(); return; }
+        if ((is("resizePixelPerfect") || is("defaultDepth")) && ++variant_ < 4) { prepare(); return; }
         variant_ = 0;
         if (++scene_ < std::size(scenes)) { prepare(); return; }
         if (mode != "--self-check") {
@@ -758,10 +781,15 @@ public:
         if (completed) return;
         if (phase_ == 0) return; // All platforms wait for the requested framebuffer size.
         allocateTarget();
-        setBlendMode(BlendMode::Alpha); fill(); resetScissor();
+        // Explicit setBlendMode would replace the frame's startup selection.
+        if (!is("defaultDepth")) setBlendMode(BlendMode::Alpha);
+        fill(); resetScissor();
         clear(0,0,0,1);
         // Run this window path before any Fbo can open its lazy recording.
-        if (is("textureImmediate")) drawScene(float(getWindowWidth()), float(getWindowHeight()), false);
+        if (is("textureImmediate") || is("defaultDepth")) {
+            drawScene(float(getWindowWidth()), float(getWindowHeight()), false);
+            if (is("defaultDepth")) disableDepthTest(); // Independent Fbo entry baseline.
+        }
         // Put an outer transform across begin() to verify FBO model
         // isolation, without changing the independent screen scene.
         const bool transform = is("transformPbr");
@@ -770,13 +798,14 @@ public:
         target_.begin(0,0,0,transparent ? 0.0f : 1.0f);
         drawScene(float(target_.getWidth()),float(target_.getHeight()),true);
         target_.end();
+        if (is("defaultDepth")) disableDepthTest(); // Next frame starts with the same logical flag.
         if (transform) popMatrix();
         if (transparent) {
             target_.begin(); rect(80,16,32,48,Color(0,1,0)); target_.end();
             // Copy the loaded Fbo without blending; screen probes check RGB only.
             setBlendMode(BlendMode::Disabled); setColor(1,1,1);
             target_.draw(0,0,getWindowWidth(),getWindowHeight()); setBlendMode(BlendMode::Alpha);
-        } else if (!is("textureImmediate")) {
+        } else if (!is("textureImmediate") && !is("defaultDepth")) {
             // pixelPerfect is toggled internally between same-size captures;
             // App's RectNode size changes only on a native resize event. Query
             // the current coordinate size (framebuffer / screenScale) instead.

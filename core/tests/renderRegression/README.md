@@ -107,6 +107,14 @@ Linux. Set `TC_FBO_ALPHA_OUTPUT` to an output directory to save the seven
 original headless PNG captures plus a straight-source capture for a same-machine
 base/head pixel comparison.
 
+`defaultDepth` (#1834) draws a near red box before an overlapping far blue box
+on both the window and an Fbo, using the default perspective screen setup.
+Variant 0 checks that red stays above blue without a depth setter. Variants
+1–3 check explicit disable, enable, and Alpha blend selection respectively;
+the overlap must be blue, red, and blue. Each variant also probes visible blue
+outside the red box, with zero channel tolerance. The window and Fbo assertions
+use the same expected colors, with DPI-scaled coordinates on the window.
+
 CameraNode scenes (#1881) cover a pass on the current destination with an
 inherited viewport, one borrowed-Fbo camera, two cameras sharing one Fbo, a
 moving/scaled parent, expired-Fbo skip/warning, direct GL matrices, and viewport
