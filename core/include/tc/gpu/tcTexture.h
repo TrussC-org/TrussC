@@ -771,8 +771,8 @@ private:
         // Blend pipeline for the active target. An explicit non-Alpha blend mode
         // set via setBlendMode() takes priority — texture draws (including
         // Fbo::draw) must honor it, e.g. compositing an Fbo with Subtract.
-        // Under the default Alpha mode, behavior is preserved: premultiplied
-        // sources use the premult pipeline on every destination.
+        // Under the default Alpha mode, premultiplied sources use the
+        // premult pipeline on every destination.
         BlendMode blend = internal::currentWindowContext().currentTarget->currentBlendMode;
         if (blend != BlendMode::Alpha) {
             internal::loadTemporaryPipeline(internal::active2D(blend));
@@ -787,6 +787,11 @@ private:
 
         // Draw with current color
         Color col = getColor();
+        if (blend == BlendMode::Alpha && premultipliedAlpha_) {
+            col.r *= col.a;
+            col.g *= col.a;
+            col.b *= col.a;
+        }
         sgl_begin_quads();
         sgl_c4f(col.r, col.g, col.b, col.a);
 

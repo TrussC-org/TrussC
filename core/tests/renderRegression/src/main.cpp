@@ -49,7 +49,8 @@ constexpr Scene scenes[] = {
     {"pbrNormalTangent", 0},
     {"pbrDefaultLight", 2}, {"pbrLightAmbientAo", 2},
     {"pbrLightStates", 2}, {"pbrShadowEnabledState", 2}, {"pbrShadowDisabledState", 2},
-    {"blendModes", 0}, {"text", 0}, {"premultImage", 0},
+    {"defaultDepth", 0}, {"blendModes", 0}, {"text", 0}, {"premultImage", 0},
+    {"fboTintAlpha", 0}, {"fboCopyStraightAlpha", 0},
     {"fboClearLoad", 0}, {"msaaResolve", 2}, {"transformPbr", 2},
     {"easyCamFbo", 2}, {"scissorFbo", 0}, {"fullscreenShader", 0},
     {"pbrShadowFbo", 2}, {"pointMeshTransform", 2},
@@ -154,7 +155,8 @@ Rgba pixel(const Pixels& pixels, int x, int y) {
 }
 
 class RegressionApp : public App {
-    Fbo target_;
+    Fbo target_, tintSource_, copySource_;
+    Image tintImage_, copiedImage_;
     tcx::imgui::Manager screenUi_, fboUi_;
     Texture premult_, coverage_;
     Mesh triangle_, points_, receiver_;
@@ -208,6 +210,8 @@ class RegressionApp : public App {
             },2000);
         }
         phase_ = 0; settleFrames_ = 0;
+        setDefaultScreenFov(is("defaultDepth") ? TAU / 8 : 0);
+        if (is("defaultDepth")) { disableDepthTest(); resetBlendMode(); }
         const bool resize = is("resizePixelPerfect");
         // Four captures in this scene: both sizes with both coordinate modes.
         logicalW_ = resize && variant_ >= 2 ? 320 : 256;
@@ -270,7 +274,20 @@ class RegressionApp : public App {
         if (drawLightScene()) return;
         if (drawDefaultLightScene(w, h)) return;
         if (drawFollowupScene(w, h)) return;
-        if (is("blendModes")) {
+        if (is("defaultDepth")) {
+            // Exercise entry before any blend/depth/camera call replaces it.
+            const auto selected = internal::currentTarget().selectedPipeline;
+            check(name()+" starts depth-tested with logical depth disabled",
+                selected == internal::ImmediateSelection{internal::PipelineRole::Geometry3D, BlendMode::Alpha, true} &&
+                !isDepthTestEnabled());
+            if (variant_ == 1) disableDepthTest();
+            if (variant_ == 2) enableDepthTest();
+            if (variant_ == 3) setBlendMode(BlendMode::Alpha);
+            pushMatrix(); scale(w/256, h/192, h/192);
+            setColor(1, 0, 0); drawBox(100, 90, 0, 120, 100, 10);
+            setColor(0, 0, 1); drawBox(160, 110, -100, 120, 100, 10);
+            popMatrix();
+        } else if (is("blendModes")) {
             constexpr BlendMode blends[] = {BlendMode::Alpha, BlendMode::Add, BlendMode::Multiply,
                 BlendMode::Screen, BlendMode::Subtract, BlendMode::Disabled};
             for (int i = 0; i < 6; ++i) {
@@ -298,6 +315,22 @@ class RegressionApp : public App {
         } else if (is("premultImage")) {
             rect(0, 0, w, h, Color(0, 0, 1));
             setColor(1, 1, 1); premult_.draw(16, 16, 64, 64);
+        } else if (is("fboTintAlpha")) {
+            rect(0, 0, w, h, Color(0.5f));
+            constexpr float alphas[] = {0, 0.5f, 1, 0.5f};
+            for (int i = 0; i < 4; ++i) {
+                setColor(i == 3 ? 0.5f : 1.0f, 1, 1, alphas[i]);
+                tintSource_.draw(16+i*56, 16, 32, 32);
+                tintImage_.draw(16+i*56, 64, 32, 32);
+            }
+        } else if (is("fboCopyStraightAlpha")) {
+            rect(0, 0, w, h, Color(0.5f));
+            setColor(1, 1, 1);
+            copySource_.draw(16, 16);
+            copiedImage_.draw(16, 64);
+            setColor(1, 1, 1, 0.5f);
+            copySource_.draw(128, 16);
+            copiedImage_.draw(128, 64);
         } else if (is("fboClearLoad")) {
             rect(16, 16, 48, 48, Color(1, 0, 0, 0.5f));
         } else if (is("msaaResolve")) {
@@ -398,6 +431,13 @@ class RegressionApp : public App {
         const float w = px.getWidth()/s, h = px.getHeight()/s;
         assertFollowupScene(px, offscreen, label, s);
         assertLightScene(px, offscreen, label, s);
+        if (is("defaultDepth")) {
+            const bool depth = variant_ == 0 || variant_ == 2;
+            expect(px, offscreen, label+" overlap respects startup or explicit depth", w/2, h/2,
+                depth ? Rgba{255,0,0,255} : Rgba{0,0,255,255}, s, 0);
+            expect(px, offscreen, label+" far blue remains visible", w*180/256, h*110/192,
+                {0,0,255,255}, s, 0);
+        }
         assertCameraNodeScene(px, offscreen, label, s);
         if (is("imguiWindowFbo")) {
             expect(px,offscreen,label+" before UI retained",24,24,{0,0,255,255},s,0);
@@ -441,6 +481,27 @@ class RegressionApp : public App {
             expect(px, offscreen, label+" R8 coverage glyph", 21, 73, {255,255,255,255}, s);
         } else if (is("premultImage")) {
             expect(px, offscreen, label+" premult", 32, 32, Rgba{128,0,127,255}, s);
+        } else if (is("fboTintAlpha")) {
+            constexpr Rgba expected[] = {{128,128,128,255}, {192,64,64,255},
+                {255,0,0,255}, {128,64,64,255}};
+            for (int i = 0; i < 4; ++i) {
+                expect(px, offscreen, label+" Fbo tint "+std::to_string(i), 24+i*56, 24, expected[i], s);
+                expect(px, offscreen, label+" Image tint "+std::to_string(i), 24+i*56, 72, expected[i], s);
+                const auto fboPixel = at(px, 24+i*56, 24, s);
+                const auto imagePixel = at(px, 24+i*56, 72, s);
+                check(label+" Fbo/Image tint equality "+std::to_string(i), fboPixel == imagePixel);
+            }
+        } else if (is("fboCopyStraightAlpha")) {
+            constexpr Rgba expected[] = {{192,64,64,255}, {0,255,0,255}, {128,128,128,255}};
+            constexpr Rgba faded[] = {{160,96,96,255}, {64,192,64,255}, {128,128,128,255}};
+            for (int i = 0; i < 3; ++i) {
+                for (int row = 0; row < 2; ++row) {
+                    expect(px, offscreen, label+" copy "+std::to_string(i)+" row "+std::to_string(row),
+                        24+i*32, 24+row*48, expected[i], s);
+                    expect(px, offscreen, label+" faded copy "+std::to_string(i)+" row "+std::to_string(row),
+                        136+i*32, 24+row*48, faded[i], s);
+                }
+            }
         } else if (is("fboClearLoad")) {
             Rgba red{128,0,0,128}, green{0,255,0,255};
             int allowance = 1;
@@ -515,6 +576,7 @@ class RegressionApp : public App {
         std::string key = name();
         if (is("resizePixelPerfect")) key += "." + std::to_string(logicalW_) + "x" +
             std::to_string(logicalH_) + (internal::pixelPerfectMode() ? ".pixel" : ".logical");
+        if (is("defaultDepth")) key += "." + std::to_string(variant_);
         key += "." + target;
         captured_.insert(key);
         Json sampled = Json::array();
@@ -612,7 +674,7 @@ class RegressionApp : public App {
             check("grabScreen/readPixels identical RGB pattern", identical);
         }
         phase_ = 0;
-        if (is("resizePixelPerfect") && ++variant_ < 4) { prepare(); return; }
+        if ((is("resizePixelPerfect") || is("defaultDepth")) && ++variant_ < 4) { prepare(); return; }
         variant_ = 0;
         if (++scene_ < std::size(scenes)) { prepare(); return; }
         if (mode != "--self-check") {
@@ -650,6 +712,51 @@ public:
         const unsigned char texel[] = {128,0,0,128};
         Pixels image; image.allocate(1,1,4); std::memcpy(image.getData(),texel,sizeof(texel));
         premult_.allocate(image); premult_.setPremultipliedAlpha(true);
+        tintSource_.allocate(32, 32);
+        tintSource_.begin(1, 0, 0, 1); tintSource_.end();
+        tintImage_.allocate(1, 1, 4);
+        const unsigned char redTexel[] = {255, 0, 0, 255};
+        std::memcpy(tintImage_.getPixelsData(), redTexel, sizeof redTexel);
+        tintImage_.setDirty(); tintImage_.update();
+        copySource_.allocate(96, 32);
+        copySource_.begin(0, 0, 0, 0);
+        setBlendMode(BlendMode::Alpha);
+        rect(0, 0, 32, 32, Color(1, 0, 0, 0.5f));
+        rect(32, 0, 32, 32, Color(0, 1, 0, 1));
+        copySource_.end();
+        copiedImage_.getTexture().setPremultipliedAlpha(true);
+        check("Fbo copyTo succeeds", copySource_.copyTo(copiedImage_));
+        check("copyTo resets reused destination alpha flag", !copiedImage_.getTexture().isPremultipliedAlpha());
+        if (copiedImage_.isAllocated()) {
+            const auto& copied = copiedImage_.getPixels();
+            check("copyTo straight translucent red", pixel(copied, 16, 16) == Rgba{255,0,0,128});
+            check("copyTo opaque green unchanged", pixel(copied, 48, 16) == Rgba{0,255,0,255});
+            check("copyTo transparent black", pixel(copied, 80, 16) == Rgba{0,0,0,0});
+        }
+        Pixels raw;
+        check("Fbo raw readPixels succeeds", copySource_.readPixels(raw));
+        if (raw.isAllocated()) check("readPixels stays premultiplied", pixel(raw, 16, 16) == Rgba{128,0,0,128});
+        // Exercise explicitly straight storage on the display backend too.
+        Fbo straight, comparison;
+        straight.allocate(32, 16); comparison.allocate(64, 16);
+        straight.begin(0.25f, 0, 0, 0.5f); straight.end();
+        straight.getTexture().setPremultipliedAlpha(false);
+        Image straightCopy;
+        straightCopy.getTexture().setPremultipliedAlpha(true);
+        check("straight Fbo copy succeeds", straight.copyTo(straightCopy));
+        check("straight copy destination flag", !straightCopy.getTexture().isPremultipliedAlpha());
+        if (straightCopy.isAllocated())
+            check("straight copy bytes unchanged", pixel(straightCopy.getPixels(), 8, 8) == Rgba{64,0,0,128});
+        comparison.begin(0.5f, 0.5f, 0.5f, 1);
+        setColor(1, 1, 1); straight.draw(0, 0); straightCopy.draw(32, 0);
+        comparison.end();
+        Pixels compared;
+        check("straight copy draw readback", comparison.readPixels(compared));
+        if (compared.isAllocated()) {
+            check("straight source draw", pixel(compared, 8, 8) == Rgba{96,64,64,255});
+            check("straight copy draw matches source", pixel(compared, 40, 8) == pixel(compared, 8, 8));
+        }
+        setColor(1, 1, 1);
         // Embedded default bitmap font, 'R', copied into an R8 coverage page.
         auto* atlas = bitmapfont::generateAtlasPixels(1);
         std::vector<unsigned char> glyph(8*16);
@@ -682,10 +789,15 @@ public:
         if (completed) return;
         if (phase_ == 0) return; // All platforms wait for the requested framebuffer size.
         allocateTarget();
-        setBlendMode(BlendMode::Alpha); fill(); resetScissor();
+        // Explicit setBlendMode would replace the frame's startup selection.
+        if (!is("defaultDepth")) setBlendMode(BlendMode::Alpha);
+        fill(); resetScissor();
         clear(0,0,0,1);
         // Run this window path before any Fbo can open its lazy recording.
-        if (is("textureImmediate")) drawScene(float(getWindowWidth()), float(getWindowHeight()), false);
+        if (is("textureImmediate") || is("defaultDepth")) {
+            drawScene(float(getWindowWidth()), float(getWindowHeight()), false);
+            if (is("defaultDepth")) disableDepthTest(); // Independent Fbo entry baseline.
+        }
         // Put an outer transform across begin() to verify FBO model
         // isolation, without changing the independent screen scene.
         const bool transform = is("transformPbr");
@@ -694,13 +806,14 @@ public:
         target_.begin(0,0,0,transparent ? 0.0f : 1.0f);
         drawScene(float(target_.getWidth()),float(target_.getHeight()),true);
         target_.end();
+        if (is("defaultDepth")) disableDepthTest(); // Next frame starts with the same logical flag.
         if (transform) popMatrix();
         if (transparent) {
             target_.begin(); rect(80,16,32,48,Color(0,1,0)); target_.end();
             // Copy the loaded Fbo without blending; screen probes check RGB only.
             setBlendMode(BlendMode::Disabled); setColor(1,1,1);
             target_.draw(0,0,getWindowWidth(),getWindowHeight()); setBlendMode(BlendMode::Alpha);
-        } else if (!is("textureImmediate")) {
+        } else if (!is("textureImmediate") && !is("defaultDepth")) {
             // pixelPerfect is toggled internally between same-size captures;
             // App's RectNode size changes only on a native resize event. Query
             // the current coordinate size (framebuffer / screenScale) instead.
