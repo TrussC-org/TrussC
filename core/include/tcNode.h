@@ -1468,9 +1468,10 @@ protected:
 
         // If no child hit, check self: the node's own hitTest OR any mod's
         // hitTest (mouse picking). First true wins (mods short-circuit once
-        // hit). Skipped when this node's context is unpickable (drawn into an
-        // FBO — a main-screen click must not pick offscreen geometry).
-        if (!bestResult.hit() && (!ctx || (ctx->pickable && (pick.hasFixedRay || ctx->containsScreenPoint(pick.screenX, pick.screenY))))) {
+        // hit). Both require this node to enable events. Skipped when its
+        // context is unpickable (drawn into an FBO — a main-screen click must
+        // not pick offscreen geometry).
+        if (!bestResult.hit() && isEventsEnabled() && (!ctx || (ctx->pickable && (pick.hasFixedRay || ctx->containsScreenPoint(pick.screenX, pick.screenY))))) {
             float distance;
             bool hit = hitTest(localRay, distance);
             if (!hit) {
