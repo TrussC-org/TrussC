@@ -40,13 +40,13 @@ Scenes wait until the framebuffer matches the requested size (at most 60
 frames on every platform), then render and capture, with fixed geometry and a
 fixed seed. There is one 256x192 logical window with the default VSync interval (`0` is treated as `1`). The resize scene
 captures 256x192 and 320x224 with pixelPerfect both off and on, so a run produces
-48 images. Captures and JSON sizes are framebuffer pixels. Screen assertions
+84 images. Captures and JSON sizes are framebuffer pixels. Screen assertions
 use DPI-scaled logical coordinates with pixelPerfect off and framebuffer coordinates with it on; FBO assertions use framebuffer pixels.
 The text scene uses the embedded default bitmap glyphs and an R8 coverage page.
 
 | Maximum RGBA8 channel difference | Scenes |
 | --- | --- |
-| 0 | blendModes, text, premultImage, fboClearLoad, scissorFbo, fullscreenShader, resizePixelPerfect, userShaderOtherFormat, readbackRoundTrip, midFrameFlush, midPassClear, sglFboInterrupt, textureImmediate, depthStencil, imguiWindowFbo |
+| 0 | blendModes, text, premultImage, fboTintAlpha, fboCopyStraightAlpha, fboClearLoad, scissorFbo, fullscreenShader, resizePixelPerfect, userShaderOtherFormat, readbackRoundTrip, midFrameFlush, midPassClear, sglFboInterrupt, textureImmediate, depthStencil, imguiWindowFbo |
 | 2 | msaaResolve, transformPbr, easyCamFbo, pbrShadowFbo, pointMeshTransform, msaaInterrupted |
 
 Tolerances live in the source table. A change to a tolerance needs an explanation
@@ -92,3 +92,17 @@ Stroke fixtures (#1381) use a white background and thick dark strokes: round sta
 square end, alternating miter / round / bevel corners, a closed loop with mixed
 joins, and a cap change that affects only the end; `strokeConstantStyles` covers
 all nine constant cap/join combinations.
+
+`fboTintAlpha` (#1819) compares opaque red Fbo and Image draws with tint alpha
+0, 0.5 and 1, plus a colored translucent tint. `fboCopyStraightAlpha` (#1820)
+compares a translucent red / opaque green / transparent Fbo with its copied
+Image at full and half tint alpha. CPU probes also check straight Image pixels
+and unchanged premultiplied `readPixels()` bytes. The copied Image starts with
+a premultiplied texture flag to test destination reuse. Setup also checks a raw
+straight-alpha source: its bytes stay unchanged and its copied Image draws the
+same pixels over gray. Both scenes capture screen and Fbo destinations.
+
+The `shaderAlpha` test repeats the Fbo/Image checks using surfaceless EGL on
+Linux. Set `TC_FBO_ALPHA_OUTPUT` to an output directory to save the seven
+original headless PNG captures plus a straight-source capture for a same-machine
+base/head pixel comparison.

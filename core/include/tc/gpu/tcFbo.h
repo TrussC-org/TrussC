@@ -1,6 +1,7 @@
 #pragma once
 #include "tc/utils/tcDebugName.h"
 #include "tc/utils/tcAnnotations.h"
+#include "tc/utils/internal/tcPixelAlpha.h"
 
 // =============================================================================
 // tcFbo.h - Framebuffer Object (off-screen rendering)
@@ -437,6 +438,11 @@ public:
         image.allocate(target_.width, target_.height, 4);
         bool result = readPixels(image.getPixelsData());
         if (result) {
+            if (curColorTex_().isPremultipliedAlpha()) {
+                internal::unpremultiplyRgba8(image.getPixelsData(),
+                    static_cast<std::size_t>(target_.width) * target_.height);
+            }
+            image.getTexture().setPremultipliedAlpha(false);
             image.setDirty();
             image.update();
         }

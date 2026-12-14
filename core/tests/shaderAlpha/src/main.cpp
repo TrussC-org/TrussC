@@ -5,6 +5,7 @@
 #include "alpha.glsl.h"
 #include <array>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #if defined(TC_SHADER_ALPHA_EGL) && defined(SOKOL_GLCORE)
 #include <EGL/egl.h>
@@ -30,7 +31,9 @@ void descriptorChecks() {
         blend.src_factor_alpha == SG_BLENDFACTOR_ONE &&
         blend.dst_factor_alpha == SG_BLENDFACTOR_ONE_MINUS_SRC_ALPHA);
 }
+#include "fboAlphaChecks.h"
 void pixelChecks() {
+    fboAlphaChecks();
     Shader shader;
     if (!shader.load(alpha_shader_desc)) { check("custom Shader loads", false); return; }
     Fbo fbo;
