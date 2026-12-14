@@ -5092,7 +5092,7 @@ void Sound::loadFromBuffer(const SoundBuffer & buf) [+1]  // Assign a prepared P
 LoadResult Sound::loadStream(const fs::path & path, int maxPolyphony = 1) [macos,windows,linux,android,ios]  // Prepare an audio file for streaming playback.
 void Sound::loadTestTone(float frequency = 440.0, float duration = 1.0)  // Generate a sine-wave test tone as the sound source.
 void Sound::pause()  // Pause the current voice.
-bool Sound::play()  // Start playback from the beginning.
+bool Sound::play()  // Start playback.
 void Sound::resume()  // Resume the paused voice.
 void Sound::setChannelGains(const std::vector<float> & gains)  // Set a gain multiplier for each output channel.
 void Sound::setChannelMap(const std::vector<int> & map) [+1]  // Set explicit routing from source channels to output channels.
