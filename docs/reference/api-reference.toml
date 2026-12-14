@@ -19413,28 +19413,46 @@ description.ko = "메시를 그린다."
 details.en = '''
 - GPU PBR and `drawWithLighting()` multiply vertex RGBA into the material base RGBA. Missing vertex colors count as white, including when only part of the mesh has colors.
 - With no arguments, uses `drawGpuPoints()` for `PrimitiveMode::Points`; otherwise uses `drawGpuPbr()` when a material is active and the mesh has at least one normal per vertex, or `drawNoLighting()` when those conditions are not met.
-- The `const Texture&` and `const Image&` overloads use `drawNoLightingWithTexture()` regardless of the active material or primitive mode.
+- The `const Texture&` and `const Image&` overloads retain unlit point rendering for `PrimitiveMode::Points`; other modes use GPU PBR when a material is active and each vertex has a normal. The supplied texture replaces the base color texture for this draw only: material color × texture × vertex color, lit; `setColor()` does not tint it. The Material itself is unchanged. Unavailable explicit textures use an identity texture contribution. Otherwise they keep the unlit `drawNoLightingWithTexture()` behavior.
 - All overloads return without drawing when the vertex array is empty.
 - GPU paths retain mesh-owned buffers and reuse unchanged uploads. Mesh editing functions and non-const array getters mark the data changed; the next corresponding GPU draw rebuilds its buffers. Later writes through a reference retained across draws require `markGpuDirty()`.
+```cpp
+void tcApp::draw() { mesh.markGpuDirty(); mesh.draw(); }
+```
 - Clearing CPU arrays does not immediately release GPU buffers. After clearing all vertices, direct calls to `drawGpuPbr()` or `drawGpuPoints()` can still draw previously uploaded data.
+```cpp
+void tcApp::draw() { mesh.draw(); }
+```
 - GPU PBR and point draws capture their state when called and execute later in layer submission order, sharing the render target's depth buffer with 2D drawing.
 '''
 details.ja = '''
 - GPU PBR と `drawWithLighting()` は頂点の RGBA をマテリアルのベース RGBA に乗算します。一部の頂点だけに色がある場合も、色のない頂点は白として扱います。
 - 引数なしでは、`PrimitiveMode::Points` に `drawGpuPoints()` を使います。それ以外では、マテリアルが設定され、各頂点に少なくとも 1 個の法線がある場合に `drawGpuPbr()` を使い、条件を満たさない場合は `drawNoLighting()` を使います。
-- `const Texture&` と `const Image&` のオーバーロードは、設定中のマテリアルやプリミティブモードにかかわらず `drawNoLightingWithTexture()` を使います。
+- `const Texture&` と `const Image&` のオーバーロードは、`PrimitiveMode::Points` では従来のライティングなしの点描画を維持します。他のモードではマテリアルが設定され、各頂点に法線がある場合に GPU PBR を使います。渡したテクスチャはその描画だけのベースカラーテクスチャとなり、マテリアル色 × テクスチャ × 頂点色にライティングを適用します。`setColor()` は影響せず、Material 自体も変更しません。渡したテクスチャが利用できない場合は、テクスチャの寄与を白として扱います。それ以外は従来どおり `drawNoLightingWithTexture()` で描画します。
 - すべてのオーバーロードは、頂点配列が空の場合は描画せずに戻ります。
 - GPU 描画ではメッシュが所有するバッファを保持し、変更のないアップロード済みデータを再利用します。メッシュの編集関数と非 const の配列取得関数はデータを変更済みにし、次の対応する GPU 描画でバッファを作り直します。描画をまたいで保持した参照から後で書き込む場合は、`markGpuDirty()` が必要です。
+```cpp
+void tcApp::draw() { mesh.markGpuDirty(); mesh.draw(); }
+```
 - CPU 側の配列を空にしても GPU バッファはすぐには解放しません。全頂点を削除したあとに `drawGpuPbr()` や `drawGpuPoints()` を直接呼ぶと、以前アップロードしたデータが描画される場合があります。
+```cpp
+void tcApp::draw() { mesh.draw(); }
+```
 - GPU PBR 描画と点の描画は呼び出し時の状態を記録し、あとでレイヤーへの登録順に実行します。2D 描画と描画先の深度バッファを共有します。
 '''
 details.ko = '''
 - GPU PBR과 `drawWithLighting()`은 정점 RGBA를 재질의 기본 RGBA에 곱합니다. 일부 정점에만 색상이 있어도 색상이 없는 정점은 흰색으로 처리합니다.
 - 인수가 없으면 `PrimitiveMode::Points`에 `drawGpuPoints()`를 사용합니다. 그 외에는 머티리얼이 설정되어 있고 정점마다 법선이 하나 이상 있으면 `drawGpuPbr()`를 사용하며, 조건을 만족하지 않으면 `drawNoLighting()`을 사용합니다.
-- `const Texture&`와 `const Image&` 오버로드는 설정된 머티리얼이나 프리미티브 모드에 관계없이 `drawNoLightingWithTexture()`를 사용합니다.
+- `const Texture&`와 `const Image&` 오버로드는 `PrimitiveMode::Points`에서 기존의 조명 없는 점 그리기를 유지합니다. 다른 모드에서는 재질이 설정되어 있고 각 정점에 법선이 있으면 GPU PBR을 사용합니다. 전달한 텍스처는 해당 그리기의 기본 색상 텍스처를 대체하며, 재질 색상 × 텍스처 × 정점 색상에 조명을 적용합니다. `setColor()`는 영향을 주지 않으며 Material 자체도 변경하지 않습니다. 전달한 텍스처를 사용할 수 없으면 텍스처 기여를 흰색으로 처리합니다. 그 외에는 기존의 `drawNoLightingWithTexture()` 동작을 유지합니다.
 - 모든 오버로드는 정점 배열이 비어 있으면 그리지 않고 반환합니다.
 - GPU 그리기는 메시가 소유한 버퍼를 유지하고 변경되지 않은 업로드 데이터를 재사용합니다. 메시 편집 함수와 비 const 배열 접근 함수는 데이터를 변경된 것으로 표시하며, 다음 해당 GPU 그리기에서 버퍼를 다시 만듭니다. 그리기를 거쳐 유지한 참조로 나중에 값을 변경하면 `markGpuDirty()`가 필요합니다.
+```cpp
+void tcApp::draw() { mesh.markGpuDirty(); mesh.draw(); }
+```
 - CPU 배열을 비워도 GPU 버퍼는 즉시 해제되지 않습니다. 모든 정점을 삭제한 후 `drawGpuPbr()`나 `drawGpuPoints()`를 직접 호출하면 이전에 업로드한 데이터가 그려질 수 있습니다.
+```cpp
+void tcApp::draw() { mesh.draw(); }
+```
 - GPU PBR 그리기와 점 그리기는 호출 시점의 상태를 기록하고 나중에 레이어 제출 순서대로 실행합니다. 2D 그리기와 그리기 대상의 깊이 버퍼를 공유합니다.
 '''
 snippet = '''
@@ -19559,25 +19577,43 @@ description.en = "Draws the mesh with a texture and no lighting."
 description.ja = "ライティングなしでテクスチャ付きのメッシュを描画する。"
 description.ko = "조명 없이 텍스처를 적용하여 메시를 그린다."
 details.en = '''
-- Accepts `const Texture&` and draws using the mesh's primitive mode without lighting; an empty vertex array produces no drawing.
+- Accepts `const Texture&` and draws using the mesh's primitive mode without lighting, even with an active Material. Use `draw(texture)` for material lighting. An empty vertex array produces no drawing.
+```cpp
+void tcApp::draw() { setMaterial(material); mesh.draw(texture); clearMaterial(); }
+```
 - Uses normalized texture coordinates only when there is at least one coordinate per vertex; otherwise every vertex uses `(0, 0)`.
 - Uses vertex colors when there is at least one color per vertex and otherwise uses the current drawing color; this color modulates the texture.
 - Uses indices when present and otherwise uses vertex order; out-of-range indices are skipped individually. Triangle fans with fewer than three indices use vertex order instead.
 - Binds the supplied texture only if it is allocated, then submits vertices from CPU arrays. An unallocated texture leaves the earlier texture state unchanged, so drawing may use an earlier binding or remain untextured. Unbinds afterward, disabling texture drawing rather than restoring an earlier binding.
+```cpp
+void tcApp::draw() { if (texture.isAllocated()) mesh.drawNoLightingWithTexture(texture); }
+```
 '''
 details.ja = '''
-- `const Texture&` を受け取り、メッシュのプリミティブモードでライティングなしに描画します。頂点配列が空の場合は描画しません。
+- `const Texture&` を受け取り、Material が設定されていてもメッシュのプリミティブモードでライティングなしに描画します。マテリアルのライティングには `draw(texture)` を使います。頂点配列が空の場合は描画しません。
+```cpp
+void tcApp::draw() { setMaterial(material); mesh.draw(texture); clearMaterial(); }
+```
 - 各頂点に少なくとも 1 個の座標がある場合だけ正規化テクスチャ座標を使い、それ以外では全頂点が `(0, 0)` を使います。
 - 各頂点に少なくとも 1 個の色がある場合は頂点カラーを使い、それ以外は現在の描画色を使います。この色をテクスチャに乗算します。
 - インデックスがあればその順序を使い、なければ頂点順を使います。範囲外のインデックスは個別に飛ばします。三角形ファンのインデックスが 3 個未満の場合は、代わりに頂点順を使います。
 - 指定されたテクスチャが確保済みの場合だけバインドし、CPU 配列から頂点を送ります。未確保の場合は以前のテクスチャ状態を使うため、以前のバインドで描画するか、テクスチャなしで描画します。そのあとアンバインドし、以前のバインドは復元せず、テクスチャ描画を無効にします。
+```cpp
+void tcApp::draw() { if (texture.isAllocated()) mesh.drawNoLightingWithTexture(texture); }
+```
 '''
 details.ko = '''
-- `const Texture&`를 받아 메시의 프리미티브 모드로 조명 없이 그립니다. 정점 배열이 비어 있으면 그리지 않습니다.
+- `const Texture&`를 받아 Material이 설정되어 있어도 메시의 프리미티브 모드로 조명 없이 그립니다. 재질 조명에는 `draw(texture)`를 사용합니다. 정점 배열이 비어 있으면 그리지 않습니다.
+```cpp
+void tcApp::draw() { setMaterial(material); mesh.draw(texture); clearMaterial(); }
+```
 - 정점마다 좌표가 하나 이상 있을 때만 정규화된 텍스처 좌표를 사용하며, 그렇지 않으면 모든 정점이 `(0, 0)`을 사용합니다.
 - 정점마다 색상이 하나 이상 있으면 정점 색상을 사용하고, 그렇지 않으면 현재 그리기 색상을 사용합니다. 이 색상을 텍스처에 곱합니다.
 - 인덱스가 있으면 인덱스 순서를 사용하고 없으면 정점 순서를 사용합니다. 범위를 벗어난 인덱스는 개별적으로 건너뜁니다. 삼각형 팬의 인덱스가 세 개 미만이면 대신 정점 순서를 사용합니다.
 - 지정된 텍스처가 할당된 경우에만 바인딩하고 CPU 배열에서 정점을 제출합니다. 할당되지 않은 텍스처는 이전 텍스처 상태를 유지하므로 이전 바인딩으로 그리거나 텍스처 없이 그립니다. 이후 바인딩을 해제하며, 이전 바인딩을 복원하지 않고 텍스처 그리기를 비활성화합니다.
+```cpp
+void tcApp::draw() { if (texture.isAllocated()) mesh.drawNoLightingWithTexture(texture); }
+```
 '''
 related = ["Mesh::drawNoLighting", "Texture"]
 
