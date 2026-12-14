@@ -10828,21 +10828,21 @@ description.ja = "フレームバッファの内容を画像ファイルに保�
 description.ko = "프레임버퍼 내용을 이미지 파일로 저장한다."
 details.en = '''
 - `save(path)` synchronously copies the framebuffer into an RGBA8 `Image` and saves its pixels. The copy also uploads that Image's texture. See `Fbo::readPixels` for conversion, orientation, readback cost, timing, and platform restrictions.
-- The case-insensitive extension selects JPEG for `.jpg` or `.jpeg` at quality 90, BMP for `.bmp`, and PNG for every other extension. Float attachments are saved through RGBA8 conversion rather than as HDR data.
+- The case-insensitive extension selects JPEG for `.jpg` or `.jpeg` at quality 90, BMP for `.bmp`, TGA for `.tga`, and PNG for every other extension. Float attachments are saved through RGBA8 conversion rather than as HDR data.
 - Returns `SaveResult` after the save finishes. Readback failure returns `SaveError::WriteFailed` with the message `Cannot read Fbo pixels`; encoding and filesystem errors are reported by the image saver.
 - Relative paths are resolved with `getDataPath()`, missing parent directories are created, and bundle paths return `SaveError::AccessDenied`.
 - Writes to `<file>.tmp`, checks writing and close, then replaces the destination by rename. Failed writes preserve the previous file and remove the temporary file. Atomic replacement does not guarantee durability after power loss.
 '''
 details.ja = '''
 - `save(path)` はフレームバッファを RGBA8 の `Image` に同期コピーして、そのピクセルを保存します。コピー時にはその Image のテクスチャもアップロードします。変換、上下の向き、読み出しの負荷、タイミング、プラットフォーム制限は `Fbo::readPixels` を参照してください。
-- 拡張子は大文字・小文字を区別せず、`.jpg` と `.jpeg` は品質 90 の JPEG、`.bmp` は BMP、それ以外はすべて PNG を選びます。浮動小数点の添付画像も HDR データとしてではなく RGBA8 への変換を経て保存します。
+- 拡張子は大文字・小文字を区別せず、`.jpg` と `.jpeg` は品質 90 の JPEG、`.bmp` は BMP、`.tga` は TGA、それ以外はすべて PNG を選びます。浮動小数点の添付画像も HDR データとしてではなく RGBA8 への変換を経て保存します。
 - 保存完了後に `SaveResult` を返します。読み出し失敗時はメッセージ `Cannot read Fbo pixels` を持つ `SaveError::WriteFailed` を返し、エンコードやファイルシステムのエラーは画像保存処理が報告します。
 - 相対パスは `getDataPath()` で解決し、存在しない親フォルダーを作成します。バンドル内のパスは `SaveError::AccessDenied` を返します。
 - `<file>.tmp` に書き込み、書き込みとクローズを確認してから名前変更で保存先を置き換えます。書き込みに失敗すると既存ファイルを保持し、一時ファイルを削除します。アトミックな置換は電源断時の永続性を保証しません。
 '''
 details.ko = '''
 - `save(path)`는 프레임버퍼를 RGBA8 `Image`로 동기 복사한 뒤 픽셀을 저장합니다. 복사할 때 해당 Image의 텍스처도 업로드합니다. 변환, 상하 방향, 읽기 비용, 호출 시점, 플랫폼 제한은 `Fbo::readPixels`를 참조하세요.
-- 확장자는 대소문자를 구분하지 않으며 `.jpg`와 `.jpeg`는 품질 90의 JPEG, `.bmp`는 BMP, 나머지는 모두 PNG를 선택합니다. 부동소수점 첨부 이미지도 HDR 데이터가 아닌 RGBA8 변환을 거쳐 저장합니다.
+- 확장자는 대소문자를 구분하지 않으며 `.jpg`와 `.jpeg`는 품질 90의 JPEG, `.bmp`는 BMP, `.tga`는 TGA, 나머지는 모두 PNG를 선택합니다. 부동소수점 첨부 이미지도 HDR 데이터가 아닌 RGBA8 변환을 거쳐 저장합니다.
 - 저장이 완료된 뒤 `SaveResult`를 반환합니다. 읽기에 실패하면 메시지가 `Cannot read Fbo pixels`인 `SaveError::WriteFailed`를 반환하며 인코딩과 파일 시스템 오류는 이미지 저장 처리가 보고합니다.
 - 상대 경로는 `getDataPath()`로 해석하고 없는 상위 폴더를 생성하며 번들 내부 경로는 `SaveError::AccessDenied`를 반환합니다.
 - `<file>.tmp`에 쓰고 쓰기와 닫기를 확인한 뒤 이름 변경으로 대상을 교체합니다. 쓰기에 실패하면 기존 파일을 보존하고 임시 파일을 삭제합니다. 원자적 교체는 전원 차단 시 영속성을 보장하지 않습니다.
@@ -10854,7 +10854,7 @@ void tcApp::draw() {
     if (saved) return;
     fbo.begin(0.2f, 0.4f, 0.6f);
     fbo.end();
-    auto result = fbo.save("output.png");
+    auto result = fbo.save("output.tga");
     saved = true;
     if (!result) logError("Fbo") << result.message;
 }
@@ -14331,21 +14331,21 @@ description.ja = "CPU の画像ピクセルをファイルに保存する。"
 description.ko = "CPU 이미지 픽셀을 파일에 저장한다."
 details.en = '''
 - Saves the current CPU pixels without GPU readback or an `update()` requirement. Returns a `SaveResult` that is true on success; empty or F32 pixels return `WriteFailed`.
-- Selects the encoder from the case-insensitive extension: `jpg` or `jpeg` uses JPEG quality 90, `bmp` uses BMP, and every other extension uses PNG. The supplied filename is retained.
+- Selects the encoder from the case-insensitive extension: `jpg` or `jpeg` uses JPEG quality 90, `bmp` uses BMP, `tga` uses TGA, and every other extension uses PNG. The supplied filename is retained.
 - Relative paths resolve through `getDataPath()`, absolute paths are used as given, and missing parent directories are created. Paths inside the app bundle return `AccessDenied`.
 - Encodes into memory, writes to `<file>.tmp`, checks writing and closing, then replaces the destination by rename. Failed writes preserve the previous file and remove the temporary file.
 - Atomic replacement does not guarantee durability after a power loss.
 '''
 details.ja = '''
 - GPU から読み戻さず、現在の CPU ピクセルを保存します。`update()` は不要です。成功時に真となる `SaveResult` を返し、空のピクセルや F32 ピクセルは `WriteFailed` になります。
-- 大文字小文字を区別せず拡張子でエンコーダーを選びます。`jpg` と `jpeg` は品質 90 の JPEG、`bmp` は BMP、それ以外はすべて PNG です。指定したファイル名は変更しません。
+- 大文字小文字を区別せず拡張子でエンコーダーを選びます。`jpg` と `jpeg` は品質 90 の JPEG、`bmp` は BMP、`tga` は TGA、それ以外はすべて PNG です。指定したファイル名は変更しません。
 - 相対パスは `getDataPath()` で解決し、絶対パスはそのまま使い、不足する親フォルダを作成します。アプリのバンドル内のパスは `AccessDenied` になります。
 - メモリ上で符号化し、`<file>.tmp` に書き込んで書き込みとクローズを確認してから、名前変更で保存先を置き換えます。書き込み失敗時は以前のファイルを保持し、一時ファイルを削除します。
 - アトミックな置換は、電源断後の永続性を保証するものではありません。
 '''
 details.ko = '''
 - GPU에서 읽어 오지 않고 현재 CPU 픽셀을 저장합니다. `update()`는 필요하지 않습니다. 성공 시 참으로 평가되는 `SaveResult`를 반환하며 빈 픽셀이나 F32 픽셀은 `WriteFailed`를 반환합니다.
-- 대소문자를 구분하지 않는 확장자로 인코더를 선택합니다. `jpg`와 `jpeg`는 품질 90의 JPEG, `bmp`는 BMP, 그 외 모든 확장자는 PNG를 사용합니다. 지정한 파일명은 유지합니다.
+- 대소문자를 구분하지 않는 확장자로 인코더를 선택합니다. `jpg`와 `jpeg`는 품질 90의 JPEG, `bmp`는 BMP, `tga`는 TGA, 그 외 모든 확장자는 PNG를 사용합니다. 지정한 파일명은 유지합니다.
 - 상대 경로는 `getDataPath()`로 해석하고 절대 경로는 그대로 사용하며 없는 상위 폴더를 생성합니다. 앱 번들 내부 경로는 `AccessDenied`를 반환합니다.
 - 메모리에서 인코딩하고 `<file>.tmp`에 쓴 뒤 쓰기와 닫기를 확인하고 이름 변경으로 저장 대상을 대체합니다. 쓰기에 실패하면 이전 파일을 보존하고 임시 파일을 삭제합니다.
 - 원자적 대체는 전원 차단 후의 영속성을 보장하지 않습니다.
@@ -14355,7 +14355,7 @@ snippet = '''
 void tcApp::setup() {
     if (!image.load("photo.png")) return;
     image.resize(320, 240);
-    auto result = image.save("exports/photo.png");
+    auto result = image.save("exports/photo.tga");
     if (!result) logError("Image") << result.message;
 }
 '''
@@ -26074,7 +26074,7 @@ description.ko = "CPU 픽셀을 이미지 파일로 저장한다."
 details.en = '''
 - PNG encoding under real memory exhaustion is a known limitation of stb_image_write (the process may abort inside the encoder).
 - OOM recovery is supported in Release builds, or with iterator debugging off (`_ITERATOR_DEBUG_LEVEL=0` on MSVC). With iterator debugging enabled, even an empty `std::string` or container, including a move on return, can allocate a proxy; persistent allocation failure can terminate in a `noexcept` operation. Diagnostic text and logging are best effort under OOM.
-- Selects JPEG for `.jpg` or `.jpeg`, BMP for `.bmp`, and PNG for every other extension, ignoring extension case and preserving the requested filename. JPEG quality is 90.
+- Selects JPEG for `.jpg` or `.jpeg`, BMP for `.bmp`, TGA for `.tga`, and PNG for every other extension, ignoring extension case and preserving the requested filename. JPEG quality is 90.
 - Returns `SaveResult`; unallocated data, a null data pointer, or F32 format returns `SaveError::WriteFailed`.
 - Resolves relative paths through `getDataPath()`, leaves absolute paths unchanged, and creates missing parent directories. Paths inside the application bundle return `SaveError::AccessDenied`.
 - Encodes in memory before writing to `<file>.tmp`, checks writing, flushing, and closing, and then attempts atomic replacement by renaming the temporary file. On failure, preserves the previous destination and attempts to remove a temporary file that was opened.
@@ -26083,7 +26083,7 @@ details.en = '''
 details.ja = '''
 - 実際のメモリ枯渇時の PNG エンコードには stb_image_write の既知の制約があり、エンコーダー内でプロセスが異常終了する場合があります。
 - OOM からの回復は Release ビルド、またはイテレータデバッグ無効時（MSVC では `_ITERATOR_DEBUG_LEVEL=0`）に対応します。イテレータデバッグが有効だと、空の `std::string` やコンテナ、返却時のムーブでもプロキシを確保するため、持続的なメモリ確保失敗は `noexcept` 操作内で終了を招く場合があります。OOM 時の診断文とログは可能な範囲で出力します。
-- 拡張子の大文字小文字を区別せず、`.jpg`・`.jpeg` は JPEG、`.bmp` は BMP、それ以外は PNG で保存し、指定したファイル名を保持します。JPEG の品質は 90 です。
+- 拡張子の大文字小文字を区別せず、`.jpg`・`.jpeg` は JPEG、`.bmp` は BMP、`.tga` は TGA、それ以外は PNG で保存し、指定したファイル名を保持します。JPEG の品質は 90 です。
 - `SaveResult` を返します。データが未確保、データポインタが null、または F32 形式の場合は `SaveError::WriteFailed` を返します。
 - 相対パスは `getDataPath()` で解決し、絶対パスはそのまま使い、存在しない親フォルダを作成します。アプリケーションのバンドル内のパスは `SaveError::AccessDenied` を返します。
 - メモリ上でエンコードしてから `<file>.tmp` に書き込み、書き込み、フラッシュ、クローズを確認した後、一時ファイルの名前変更によるアトミックな置き換えを試みます。失敗時は以前の保存先を保持し、開いた一時ファイルの削除を試みます。
@@ -26092,7 +26092,7 @@ details.ja = '''
 details.ko = '''
 - 실제 메모리 고갈 시 PNG 인코딩에는 stb_image_write의 알려진 제약이 있으며, 인코더 내부에서 프로세스가 중단될 수 있습니다.
 - OOM 복구는 Release 빌드 또는 반복자 디버깅을 끈 경우(MSVC의 `_ITERATOR_DEBUG_LEVEL=0`)에 지원합니다. 반복자 디버깅이 켜져 있으면 빈 `std::string`이나 컨테이너 및 반환 시 이동도 프록시를 할당할 수 있어 지속적인 할당 실패가 `noexcept` 연산에서 종료를 일으킬 수 있습니다. OOM 시 진단 메시지와 로그는 가능한 범위에서 출력합니다.
-- 확장자의 대소문자를 구분하지 않고 `.jpg`와 `.jpeg`는 JPEG, `.bmp`는 BMP, 그 외는 PNG로 저장하며 요청한 파일명을 유지합니다. JPEG 품질은 90입니다.
+- 확장자의 대소문자를 구분하지 않고 `.jpg`와 `.jpeg`는 JPEG, `.bmp`는 BMP, `.tga`는 TGA, 그 외는 PNG로 저장하며 요청한 파일명을 유지합니다. JPEG 품질은 90입니다.
 - `SaveResult`를 반환합니다. 데이터가 할당되지 않았거나 데이터 포인터가 null이거나 F32 형식이면 `SaveError::WriteFailed`를 반환합니다.
 - 상대 경로는 `getDataPath()`로 해석하고 절대 경로는 그대로 사용하며, 없는 상위 폴더를 생성합니다. 애플리케이션 번들 내부 경로는 `SaveError::AccessDenied`를 반환합니다.
 - 메모리에서 인코딩한 뒤 `<file>.tmp`에 쓰고 쓰기, 플러시, 닫기를 확인한 다음 임시 파일의 이름 변경으로 원자적 교체를 시도합니다. 실패하면 이전 대상 파일을 보존하고 열린 임시 파일의 삭제를 시도합니다.
@@ -26103,7 +26103,7 @@ void tcApp::setup() {
     Pixels pixels;
     pixels.allocate(1, 1);
     pixels.setColor(0, 0, Color(1.0f, 0.0f, 0.0f));
-    auto result = pixels.save("red.png");
+    auto result = pixels.save("red.tga");
 }
 '''
 
