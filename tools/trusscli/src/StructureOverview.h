@@ -11,6 +11,7 @@ struct OverviewRow {
     std::string label;
     std::vector<OverviewPart> parts;
     std::string threadDetails = {};
+    bool attention = false; // Drawn highlighted (the Notice row).
 };
 std::vector<OverviewRow> structureOverview(const IncludeGraph& files,
     const std::map<std::string, std::vector<std::string>>& classes,

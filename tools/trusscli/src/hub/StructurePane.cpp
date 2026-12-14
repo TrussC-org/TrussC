@@ -131,7 +131,9 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             for (const auto& row : rows) {
                 ImGui::TableNextRow();
                 ImGui::TableNextColumn();
-                ImGui::TextColored(theme().palette.textDim, "%s", row.label.c_str());
+                // The Notice row sits last but stands out while it exists.
+                if (row.attention) ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, ImGui::GetColorU32(gui2::alpha(theme().palette.warningSoft, .6f)));
+                ImGui::TextColored(row.attention ? theme().palette.warningText : theme().palette.textDim, "%s", row.label.c_str());
                 ImGui::TableNextColumn();
                 const float startX = ImGui::GetCursorPosX();
                 bool first = true;
@@ -143,16 +145,16 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
                     ImGui::PushID(id++);
                     const bool clickable = !part.file.empty() || !part.node.empty();
                     ImGui::PushTextWrapPos(ImGui::GetWindowContentRegionMax().x);
-                    ImGui::TextColored(clickable ? theme().palette.accentText : theme().palette.text, "%s", part.text.c_str());
+                    ImGui::TextColored(clickable ? theme().palette.accentText : row.attention ? theme().palette.warningText : theme().palette.text, "%s", part.text.c_str());
                     ImGui::PopTextWrapPos();
                     if (!row.threadDetails.empty()) tooltip(row.threadDetails);
                     else if (clickable) tooltip(part.node.empty() ? part.file : text("structure.select_live_node"));
                     if (clickable && ImGui::IsItemHovered()) {
                         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-                        if (ImGui::IsItemClicked()) {
-                            if (!part.node.empty()) selectNode(part.node);
-                            else openFile(part.file, part.line);
-                        }
+                        // Selecting a live node is a click; opening a source is a double click,
+                        // as in the Files and Nodes graphs.
+                        if (!part.node.empty()) { if (ImGui::IsItemClicked()) selectNode(part.node); }
+                        else if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) openFile(part.file, part.line);
                     }
                     ImGui::PopID();
                     ImGui::SameLine(0, 0);
@@ -295,13 +297,6 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             }
             b.instances = node.instances;
             b.dashed = !node.framework && node.instances == 0;
-            if (monitor->profile.running.value_or(false)) {
-                for (const auto& row : monitor->profile.classes) if (row.type == node.type && row.self) {
-                    const double samples = (std::max)(0.0, *row.self - projectOps::waitingPhaseSamples(row));
-                    b.ms = profileMilliseconds(samples, monitor->profile.sampleHz, monitor->profile.seconds, monitor->frameFps());
-                    break;
-                }
-            }
             original.push_back(b);
         }
         if (inheritance && !containsOnly) originalEdges = graph.edges;
@@ -375,6 +370,18 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
             }
             if (monitor->state == MonitorSnapshot::State::Connected && !monitor->profileUnsupported && !monitor->profileLastRun)
                 box.weights = state.lifecycleWeights.get(monitor->profile, monitor->pid, monitor->profileRevision, matchedTypes);
+            // The box's ms uses the strip's basis (inclusive of calls, per frame: update + draw +
+            // events), so a filled strip never sits next to "0.00 ms". Read from the per-snapshot
+            // weight cache, never recomputed per frame.
+            if (classes && monitor->profile.running.value_or(false)) {
+                double samples = 0;
+                bool available = false;
+                for (size_t slot : {size_t(lifecycleUpdate), size_t(lifecycleDraw), size_t(lifecycleEvents)}) {
+                    available |= box.weights[slot].available;
+                    samples += box.weights[slot].samples;
+                }
+                if (available) box.ms = profileMilliseconds(samples, monitor->profile.sampleHz, monitor->profile.seconds, monitor->frameFps());
+            }
         }
     }
     // Fold memberships and labels are prepared with the live graph.
@@ -929,14 +936,9 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         if (!box.sharedIncludes.empty()) tip += "\n" + box.sharedIncludes;
         const std::string declarationNote = showLifecycle ? "Declared = found in the source scan; may not be called." : "";
         if (showLifecycle) {
-            std::string missing;
             for (size_t slot = 0; slot < lifecycleCount; ++slot) {
                 const auto& weight = box.weights[slot];
                 const bool declared = !box.declared[slot].empty();
-                if (!declared) {
-                    if (!missing.empty()) missing += ", ";
-                    missing += lifecycleNames[slot];
-                }
                 if (weight.available && weight.share > 0) {
                     char timing[128];
                     std::string phase = lifecycleNames[slot];
@@ -954,7 +956,6 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
                     tip += "\n" + std::string(lifecycleNames[slot]) + (slot >= lifecycleAudio ? "  declared (no phase timing)" : "  declared");
                 }
             }
-            if (!missing.empty()) tip += "\nNot declared: " + missing;
             tip += "\n" + declarationNote;
             if (!monitor || !monitor->profile.running.value_or(false)) tip += "\nStart the profiler for timing.";
         }

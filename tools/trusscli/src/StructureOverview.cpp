@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <functional>
 
 namespace projectOps {
@@ -213,6 +214,27 @@ std::vector<OverviewRow> structureOverview(const IncludeGraph& files,
     }
     keep(std::move(threads));
     keep(std::move(roles));
+    // Notice lists only facts the Hub already shows elsewhere: here, the files the
+    // Files view shelves as not reached from main (unused classes included).
+    OverviewRow notice{"Notice", {}};
+    notice.attention = true;
+    if (files.status == IncludeGraph::Status::ok) {
+        const auto ownership = fileOwnership(files, commonFileBoxes(files));
+        std::vector<OverviewPart> unreached;
+        for (size_t i = 0; i < files.boxes.size() && i < ownership.unreached.size(); ++i) {
+            const auto& box = files.boxes[i];
+            if (ownership.unreached[i] && !box.framework && !box.vendored)
+                unreached.push_back({std::filesystem::path(box.relPath).filename().string(), box.relPath, {}});
+        }
+        if (!unreached.empty()) {
+            notice.parts.push_back({"not reached from main: ", {}, {}});
+            for (size_t i = 0; i < unreached.size(); ++i) {
+                if (i) notice.parts.push_back({", ", {}, {}});
+                notice.parts.push_back(std::move(unreached[i]));
+            }
+        }
+    }
+    keep(std::move(notice));
     return result;
 }
 const std::vector<OverviewRow>& StructureOverviewCache::get(const IncludeGraph& files,
