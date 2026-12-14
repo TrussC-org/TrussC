@@ -19559,6 +19559,7 @@ description.en = "Draws the mesh with a texture and no lighting."
 description.ja = "ライティングなしでテクスチャ付きのメッシュを描画する。"
 description.ko = "조명 없이 텍스처를 적용하여 메시를 그린다."
 details.en = '''
+- Under `pushShader()`, only `Triangles`, `TriangleStrip` and `TriangleFan` use the custom shader: they forward positions, colors and UVs without binding or unbinding the supplied texture. Select sampling with `Shader::setTexture()`; the shader controls color modulation and blending, ignoring the texture premultiplied-alpha flag. Lines, strips, loops and points retain the built-in textured path. The binding and modulation rules below apply to that built-in path.
 - Accepts `const Texture&` and draws using the mesh's primitive mode without lighting; an empty vertex array produces no drawing.
 - Uses normalized texture coordinates only when there is at least one coordinate per vertex; otherwise every vertex uses `(0, 0)`.
 - Uses vertex colors when there is at least one color per vertex and otherwise uses the current drawing color; this color modulates the texture.
@@ -19566,6 +19567,7 @@ details.en = '''
 - Binds the supplied texture only if it is allocated, then submits vertices from CPU arrays. An unallocated texture leaves the earlier texture state unchanged, so drawing may use an earlier binding or remain untextured. Unbinds afterward, disabling texture drawing rather than restoring an earlier binding.
 '''
 details.ja = '''
+- `pushShader()` 中は `Triangles`、`TriangleStrip`、`TriangleFan` のみがカスタムシェーダーを使い、位置・色・UV を渡します。引数のテクスチャはバインドも解除もしません。サンプリングには `Shader::setTexture()` を使います。色の乗算とブレンドはシェーダーが制御し、テクスチャのアルファ乗算済みフラグは使いません。線・線ストリップ・ループ・点は組み込み経路を維持します。以下のバインドと乗算の規則は組み込み経路に適用されます。
 - `const Texture&` を受け取り、メッシュのプリミティブモードでライティングなしに描画します。頂点配列が空の場合は描画しません。
 - 各頂点に少なくとも 1 個の座標がある場合だけ正規化テクスチャ座標を使い、それ以外では全頂点が `(0, 0)` を使います。
 - 各頂点に少なくとも 1 個の色がある場合は頂点カラーを使い、それ以外は現在の描画色を使います。この色をテクスチャに乗算します。
@@ -19573,6 +19575,7 @@ details.ja = '''
 - 指定されたテクスチャが確保済みの場合だけバインドし、CPU 配列から頂点を送ります。未確保の場合は以前のテクスチャ状態を使うため、以前のバインドで描画するか、テクスチャなしで描画します。そのあとアンバインドし、以前のバインドは復元せず、テクスチャ描画を無効にします。
 '''
 details.ko = '''
+- `pushShader()` 안에서는 `Triangles`, `TriangleStrip`, `TriangleFan`만 커스텀 셰이더로 위치, 색상, UV를 전달하며 인수 텍스처를 바인딩하거나 해제하지 않습니다. 샘플링은 `Shader::setTexture()`로 지정합니다. 색상 곱셈과 블렌딩은 셰이더가 제어하며 텍스처의 알파 사전 곱셈 플래그는 사용하지 않습니다. 선, 선 스트립, 루프, 점은 내장 경로를 유지합니다. 아래 바인딩 및 곱셈 규칙은 내장 경로에 적용됩니다.
 - `const Texture&`를 받아 메시의 프리미티브 모드로 조명 없이 그립니다. 정점 배열이 비어 있으면 그리지 않습니다.
 - 정점마다 좌표가 하나 이상 있을 때만 정규화된 텍스처 좌표를 사용하며, 그렇지 않으면 모든 정점이 `(0, 0)`을 사용합니다.
 - 정점마다 색상이 하나 이상 있으면 정점 색상을 사용하고, 그렇지 않으면 현재 그리기 색상을 사용합니다. 이 색상을 텍스처에 곱합니다.
@@ -35817,18 +35820,21 @@ description.en = "Draws the texture as a rectangle."
 description.ja = "テクスチャを矩形として描画する。"
 description.ko = "텍스처를 사각형으로 그린다."
 details.en = '''
+- Under `pushShader()`, Texture/Image/Fbo draws supply quad positions, UVs and the current color to the custom shader. Bind sampling resources explicitly with `Shader::setTexture()`; the draw does not bind or unbind this texture. The shader controls sampling, color modulation and blending, without selecting a blend pipeline from this texture's premultiplied-alpha flag. The modulation, blending and binding rules below apply only without an active shader.
 - `draw(x, y)` draws the whole texture at its pixel width and height; `draw(x, y, w, h)` stretches it to the requested size without preserving its aspect ratio.
 - `(x, y)` is the rectangle origin in the current drawing coordinates, and `w` and `h` use the same units; the current drawing transform applies.
 - Multiplies the texture by the current drawing color; use `setColor(1.0f)` for an untinted draw. Under `BlendMode::Alpha`, the premultiplied-alpha flag selects the blending behavior on both windows and Fbos; other blend modes take priority.
 - Does nothing when unallocated, requires no explicit `bind`, and disables texturing afterward rather than restoring a previous binding. See `Texture` for GPU resource rules.
 '''
 details.ja = '''
+- `pushShader()` 中は Texture/Image/Fbo の矩形の位置・UV・現在の色をカスタムシェーダーへ渡します。サンプリング用リソースは `Shader::setTexture()` で明示します。描画はこのテクスチャをバインドも解除もしません。サンプリング・色の乗算・ブレンドはシェーダーが制御し、このテクスチャのアルファ乗算済みフラグからブレンドを選びません。以下の乗算・ブレンド・バインドの規則はシェーダーが無効な場合のみ適用されます。
 - `draw(x, y)` はテクスチャ全体を元のピクセル幅と高さで描画します。`draw(x, y, w, h)` は縦横比を維持せず、指定した大きさに引き伸ばします。
 - `(x, y)` は現在の描画座標での矩形の原点で、`w` と `h` も同じ単位です。現在の描画変換が適用されます。
 - テクスチャに現在の描画色を乗算します。色を付けずに描く場合は `setColor(1.0f)` を使用してください。`BlendMode::Alpha` ではウィンドウと Fbo の両方でアルファ乗算済みのフラグに応じたブレンドを使用し、それ以外のブレンドモードを指定している場合はそちらを優先します。
 - 未確保の場合は何もしません。明示的な `bind` は不要で、描画後は以前のバインドを復元せずテクスチャ描画を無効にします。GPU リソースの扱いは `Texture` を参照してください。
 '''
 details.ko = '''
+- `pushShader()` 안에서는 Texture/Image/Fbo의 사각형 위치, UV, 현재 색상을 커스텀 셰이더에 전달합니다. 샘플링 리소스는 `Shader::setTexture()`로 명시하며 이 텍스처를 바인딩하거나 해제하지 않습니다. 샘플링, 색상 곱셈, 블렌딩은 셰이더가 제어하며 이 텍스처의 알파 사전 곱셈 플래그로 블렌드 파이프라인을 선택하지 않습니다. 아래 곱셈, 블렌딩, 바인딩 규칙은 활성 셰이더가 없을 때만 적용됩니다.
 - `draw(x, y)`는 텍스처 전체를 원래 픽셀 너비와 높이로 그립니다. `draw(x, y, w, h)`는 종횡비를 유지하지 않고 지정한 크기로 늘립니다.
 - `(x, y)`는 현재 그리기 좌표에서 사각형의 원점이며 `w`와 `h`도 같은 단위를 사용합니다. 현재 그리기 변환이 적용됩니다.
 - 텍스처에 현재 그리기 색을 곱합니다. 색을 입히지 않으려면 `setColor(1.0f)`를 사용합니다. `BlendMode::Alpha`에서는 창과 Fbo 모두 알파 사전 곱셈 플래그에 따라 블렌딩하며, 다른 블렌드 모드를 지정하면 해당 모드가 우선합니다.
