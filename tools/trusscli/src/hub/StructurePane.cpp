@@ -469,12 +469,22 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     ImGui::InvisibleButton("##canvas-input", available, ImGuiButtonFlags_MouseButtonLeft);
     const bool canvasHover = ImGui::IsItemHovered();
     const ImVec2 mouse = ImGui::GetIO().MousePos;
-    if (canvasHover && ImGui::GetIO().MouseWheel != 0) {
-        const float old = state.zoom;
-        state.zoom = (std::max)(kMinZoom, (std::min)(2.0f, old * std::pow(1.1f, ImGui::GetIO().MouseWheel)));
+    // Wheel / two-finger scroll pans in both axes; Cmd/Ctrl + wheel zooms around the cursor.
+    // Windows precision touchpads and browsers deliver a pinch as Ctrl + wheel, so it zooms too.
+    const auto& io = ImGui::GetIO();
+    if (canvasHover && (io.MouseWheel != 0 || io.MouseWheelH != 0)) {
+        if (io.KeyCtrl || io.KeySuper) {
+            const float old = state.zoom;
+            state.zoom = (std::max)(kMinZoom, (std::min)(2.0f, old * std::pow(1.1f, io.MouseWheel)));
+            state.x = mouse.x - origin.x - (mouse.x - origin.x - state.x) * state.zoom / old;
+            state.y = mouse.y - origin.y - (mouse.y - origin.y - state.y) * state.zoom / old;
+        } else {
+            // Same step ImGui uses for scrolling windows, so the canvas feels like the lists around it.
+            const float step = 5 * ImGui::GetFontSize();
+            state.x += io.MouseWheelH * step;
+            state.y += io.MouseWheel * step;
+        }
         state.autoFit = false;
-        state.x = mouse.x - origin.x - (mouse.x - origin.x - state.x) * state.zoom / old;
-        state.y = mouse.y - origin.y - (mouse.y - origin.y - state.y) * state.zoom / old;
     }
     int hovered = -1;
     auto position = [&](float x, float y) { return ImVec2(origin.x + state.x + x * state.zoom, origin.y + state.y + y * state.zoom); };
@@ -486,28 +496,24 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
         if (canvasHover && mouse.x >= a.x && mouse.x <= b.x && mouse.y >= a.y && mouse.y <= b.y) hovered = i;
     }
     if (canvasHover && hovered < 0 && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) { state.x += ImGui::GetIO().MouseDelta.x; state.y += ImGui::GetIO().MouseDelta.y; state.autoFit = false; }
-    if (canvasHover && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && hovered < 0) { state.fit = true; state.fitAll = true; }
+    // Single click selects (and expands folders / toggles file areas); double click opens the
+    // source in the editor, so browsing the graph never launches the editor by accident.
+    const bool doubleClicked = canvasHover && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+    if (doubleClicked && hovered < 0) { state.fit = true; state.fitAll = true; }
     else if (canvasHover && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         if (hovered < 0) state.selected.clear();
         else if (boxes[hovered].folder) { state.expanded.insert(boxes[hovered].group); state.fit = true; }
         else {
+            const auto& box = boxes[hovered];
             const auto& rect = layout.boxes[hovered];
             const auto top = position(rect.x, rect.y);
-            bool toggledArea = false;
-            if (!classes && boxes[hovered].area >= 0 && mouse.x < top.x + 25 * state.zoom) {
-                const auto& path = boxes[hovered].path;
-                if (!state.collapsedFileAreas.erase(path)) state.collapsedFileAreas.insert(path);
+            const bool onAreaToggle = !classes && box.area >= 0 && mouse.x < top.x + 25 * state.zoom;
+            if (onAreaToggle) {
+                if (!state.collapsedFileAreas.erase(box.path)) state.collapsedFileAreas.insert(box.path);
                 state.fit = true;
-                toggledArea = true;
             }
-            if (classes) {
-                state.selected = boxes[hovered].full;
-                for (const auto& file : boxes[hovered].files) openFile(file);
-            }
-            // Files: hovering already shows a box's links, so a click opens its files (header and
-            // sources together) instead of pinning the selection.
-            if (!classes && !toggledArea && !boxes[hovered].framework) {
-                const auto& box = boxes[hovered];
+            if (classes) state.selected = box.full;
+            if (doubleClicked && !onAreaToggle && !box.framework) {
                 if (!box.files.empty()) for (const auto& file : box.files) openFile(file);
                 else if (!box.path.empty()) openFile(box.path);
             }
