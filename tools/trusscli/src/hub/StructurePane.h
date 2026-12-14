@@ -49,6 +49,6 @@ void structurePane(StructurePaneState& state, const projectOps::MonitorSnapshot*
     const projectOps::IncludeGraph& files, const std::map<std::string, std::vector<std::string>>& classFiles, const projectOps::ClassLifecycle& lifecycle, bool hasBuild,
     std::uint64_t sourceRevision, const projectOps::ClassSourceDetails& details, const std::vector<std::string>& addons,
     const std::function<void(const std::string&)>& selectNode,
-    const std::function<void(const std::string&)>& openFile,
+    const std::function<void(const std::string&, int)>& openFile,
     const std::function<void(const std::string&)>& showProfiler);
 }
