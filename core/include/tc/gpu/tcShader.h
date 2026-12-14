@@ -133,10 +133,7 @@ public:
         recipe_ = pipDesc;
         recipe_.label = nullptr; // subclass-owned label need not outlive load()
         pipelineRecipe_.reset(internal::PipelineKey::raw(internal::PipelineRole::Shader, recipe_));
-        auto vertexRecipe = recipe_;
-        vertexRecipe.layout = {};
-        vertexRecipe.index_type = SG_INDEXTYPE_NONE;
-        vertexPipelineRecipe_.reset(internal::PipelineKey::raw(internal::PipelineRole::Shader, vertexRecipe));
+        resetVertexRecipes_();
         std::memcpy(&cachedRecipe_, &recipe_, sizeof(recipe_));
 
         // Create dynamic vertex buffer
@@ -405,6 +402,24 @@ public:
     // Reuse this shader's current scope, or bracket the call with begin()/end().
     // Matrices and color must be supplied explicitly through uniforms.
     void drawVertices(int vertexCount, int instanceCount = 1) {
+        drawGenerated_(vertexCount, instanceCount, {}, SG_INDEXTYPE_NONE);
+    }
+
+    // Indexed variant: draws every index of `indices` per instance. gl_VertexIndex is the
+    // fetched index value (base vertex 0), so a vertex shared by several triangles is
+    // shaded once and reused through the post-transform cache (order indices row by row
+    // for grids). An unallocated buffer draws nothing and warns at most once per second.
+    TC_LUA_SKIP void drawVertices(const IndexBuffer& indices, int instanceCount = 1) {
+        if (!indices.isAllocated()) {
+            static OnceGate unallocated{1.0};
+            if (unallocated.isFirstTime()) logWarning("Shader") << "drawVertices requires an allocated IndexBuffer";
+            return;
+        }
+        drawGenerated_(indices.count_, instanceCount, indices.buffer_, indices.type_);
+    }
+
+private:
+    void drawGenerated_(int vertexCount, int instanceCount, sg_buffer indices, sg_index_type indexType) {
         if (vertexCount < 0 || instanceCount < 0) {
             static OnceGate negativeCount{1.0};
             if (negativeCount.isFirstTime()) {
@@ -431,7 +446,7 @@ public:
         }
         if (!scoped) begin();
         try {
-            const auto selection = selectDrawPipeline_(true);
+            const auto selection = selectDrawPipeline_(true, indexType);
             if (selection.raw.id) {
                 internal::DeferredShaderDraw draw;
                 draw.stencilDescKey = internal::currentTarget().stencilDescKey;
@@ -442,12 +457,13 @@ public:
                 snapshotUniforms_(draw);
                 fillTextureBindings(draw.bindings);
                 setupBindings(draw.bindings);
-                // The empty-layout variant never binds vertex or index buffers.
+                // The empty-layout variants never bind vertex buffers; only the
+                // indexed variants bind the caller's index buffer.
                 for (int i = 0; i < SG_MAX_VERTEXBUFFER_BINDSLOTS; ++i) {
                     draw.bindings.vertex_buffers[i] = {};
                     draw.bindings.vertex_buffer_offsets[i] = 0;
                 }
-                draw.bindings.index_buffer = {};
+                draw.bindings.index_buffer = indices;
                 draw.bindings.index_buffer_offset = 0;
                 if (validateStorageBindings(draw.bindings)) enqueueDraw_(std::move(draw));
             }
@@ -459,6 +475,7 @@ public:
         if (!scoped) end();
     }
 
+public:
     void submitVertices(const ShaderVertex* data, int count, PrimitiveType type) {
         if (count == 0 || !loaded) return;
         if (count < 0 || !data || (size_t)count > SIZE_MAX / sizeof(ShaderVertex)) {
@@ -538,6 +555,19 @@ protected:
     sg_shader shader = {};
     sg_pipeline_desc recipe_ = {};
     internal::PipelineRecipe pipelineRecipe_, vertexPipelineRecipe_;
+    // Generated-vertex variants that read an index buffer (UInt16 / UInt32).
+    internal::PipelineRecipe indexedPipelineRecipe16_, indexedPipelineRecipe32_;
+    // The generated-vertex variants: no vertex layout; none / UInt16 / UInt32 indices.
+    void resetVertexRecipes_() {
+        auto vertexRecipe = recipe_;
+        vertexRecipe.layout = {};
+        vertexRecipe.index_type = SG_INDEXTYPE_NONE;
+        vertexPipelineRecipe_.reset(internal::PipelineKey::raw(internal::PipelineRole::Shader, vertexRecipe));
+        vertexRecipe.index_type = SG_INDEXTYPE_UINT16;
+        indexedPipelineRecipe16_.reset(internal::PipelineKey::raw(internal::PipelineRole::Shader, vertexRecipe));
+        vertexRecipe.index_type = SG_INDEXTYPE_UINT32;
+        indexedPipelineRecipe32_.reset(internal::PipelineKey::raw(internal::PipelineRole::Shader, vertexRecipe));
+    }
     sg_buffer vertexBuffer = {};
     sg_buffer indexBuffer = {};
     bool loaded = false;
@@ -691,10 +721,12 @@ private:
             << " To keep this blend for this shader:\n    " << suggestion;
     }
 
-    internal::PipelineSelection selectDrawPipeline_(bool generated) {
+    internal::PipelineSelection selectDrawPipeline_(bool generated, sg_index_type generatedIndex = SG_INDEXTYPE_NONE) {
         refreshPipelineRecipes_();
         auto& target = internal::currentTarget();
-        auto& recipe = generated ? vertexPipelineRecipe_ : pipelineRecipe_;
+        auto& recipe = !generated ? pipelineRecipe_
+            : generatedIndex == SG_INDEXTYPE_UINT16 ? indexedPipelineRecipe16_
+            : generatedIndex == SG_INDEXTYPE_UINT32 ? indexedPipelineRecipe32_ : vertexPipelineRecipe_;
         if (!hasOwnBlend_ && !usesTargetBlendMode_()) {
             return recipe.select(target);
         }
@@ -718,10 +750,7 @@ private:
     void refreshPipelineRecipes_() {
         if (std::memcmp(&recipe_, &cachedRecipe_, sizeof(recipe_)) == 0) return;
         pipelineRecipe_.reset(internal::PipelineKey::raw(internal::PipelineRole::Shader, recipe_));
-        auto vertexRecipe = recipe_;
-        vertexRecipe.layout = {};
-        vertexRecipe.index_type = SG_INDEXTYPE_NONE;
-        vertexPipelineRecipe_.reset(internal::PipelineKey::raw(internal::PipelineRole::Shader, vertexRecipe));
+        resetVertexRecipes_();
         std::memcpy(&cachedRecipe_, &recipe_, sizeof(recipe_));
     }
     sg_pipeline_desc cachedRecipe_ = {};
@@ -785,6 +814,8 @@ private:
         std::memcpy(&cachedRecipe_, &other.cachedRecipe_, sizeof(cachedRecipe_));
         pipelineRecipe_ = std::move(other.pipelineRecipe_);
         vertexPipelineRecipe_ = std::move(other.vertexPipelineRecipe_);
+        indexedPipelineRecipe16_ = std::move(other.indexedPipelineRecipe16_);
+        indexedPipelineRecipe32_ = std::move(other.indexedPipelineRecipe32_);
         vertexBuffer = other.vertexBuffer;
         indexBuffer = other.indexBuffer;
         loaded = other.loaded;

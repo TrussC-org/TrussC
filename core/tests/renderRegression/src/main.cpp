@@ -56,7 +56,8 @@ constexpr Scene scenes[] = {
     {"pbrShadowFbo", 2}, {"pointMeshTransform", 2},
     {"resizePixelPerfect", 0}, {"userShaderOtherFormat", 0},
     {"readbackRoundTrip", 0}, {"midFrameFlush", 0}, {"midPassClear", 0},
-    {"sglFboInterrupt", 0}, {"textureImmediate", 0}, {"msaaInterrupted", 2}, {"depthStencil", 0}, {"imguiWindowFbo", 0}
+    {"sglFboInterrupt", 0}, {"textureImmediate", 0}, {"msaaInterrupted", 2}, {"depthStencil", 0}, {"imguiWindowFbo", 0},
+    {"indexedVertices", 0}
 };
 int failures = 0;
 bool completed = false;
@@ -163,7 +164,8 @@ class RegressionApp : public App {
     Material emissive_;
     Light light_;
     EasyCam camera_;
-    Shader user_;
+    Shader user_, grid_;
+    IndexBuffer gridEven_, gridOdd_;
     FullscreenShader fullscreen_, discard_;
     EventListener after_, afterUi_;
     Json samples_ = Json::object();
@@ -364,6 +366,10 @@ class RegressionApp : public App {
             rect(w-32, h-32, 16, 16, Color(0, 1, 0));
         } else if (is("fullscreenShader")) {
             fullscreen_.draw();
+        } else if (is("indexedVertices")) {
+            // Two instances, each drawn from a UInt16 (even cells) and a UInt32 (odd cells) buffer.
+            grid_.drawVertices(gridEven_, 2);
+            grid_.drawVertices(gridOdd_, 2);
         } else if (is("pbrShadowFbo")) {
             light_.setDiffuse(1,1,1); light_.setSpecular(1,1,1); light_.setDirectional(0.6f,0,-1);
             shadowPass(offscreen);
@@ -529,6 +535,22 @@ class RegressionApp : public App {
                 expect(px, true, label+" corrected left edge", 71, 48, {0,0,0,255}, 1, 2);
                 expect(px, true, label+" corrected interior", 72, 48, {232,0,0,255}, 1, 2);
             }
+        } else if (is("indexedVertices")) {
+            // Cell centers of 4x3 grids at x 1/16..7/16 and 9/16..15/16, y 1/8..7/8 of the target.
+            const auto cell = [&](int instance, int column, int row) {
+                return std::array<float,2>{w*(1.75f+8*instance+1.5f*column)/16, h*(2.0f+2*row)/8};
+            };
+            const struct { int instance, column, row; Rgba color; const char* what; } cells[] = {
+                {0,0,0,{255,0,0,255},"UInt16 cell"}, {0,1,0,{255,0,255,255},"UInt32 cell"},
+                {0,3,2,{255,0,255,255},"last UInt32 cell"}, {0,2,2,{255,0,0,255},"last UInt16 cell"},
+                {1,0,1,{0,255,255,255},"second instance UInt32 cell"}, {1,1,1,{0,255,0,255},"second instance UInt16 cell"},
+                {1,3,2,{0,255,255,255},"second instance last cell"}};
+            for (const auto& c : cells) {
+                const auto xy = cell(c.instance, c.column, c.row);
+                expect(px, offscreen, label+" "+c.what, xy[0], xy[1], c.color, s, 0);
+            }
+            expect(px, offscreen, label+" exterior", w/32, h/16, {0,0,0,255}, s, 0);
+            expect(px, offscreen, label+" gap between instances", w/2, h/2, {0,0,0,255}, s, 0);
         } else if (is("fullscreenShader")) {
             expect(px, offscreen, label+" upper left", w/4, h/4, {255,255,0,255}, s);
             expect(px, offscreen, label+" lower right", w*3/4, h*3/4, {0,0,0,255}, s);
@@ -709,6 +731,17 @@ public:
         check("user shader loaded", user_.load(regression_mesh_shader_desc));
         check("fullscreen shader loaded", fullscreen_.load(regression_full_shader_desc));
         check("discard shader loaded", discard_.load(regression_discard_shader_desc));
+        check("grid shader loaded", grid_.load(regression_grid_shader_desc));
+        // Checkerboard halves of a row-major 4x3 quad grid over 5x4 points.
+        std::vector<uint16_t> even; std::vector<uint32_t> odd;
+        for (int y = 0; y < 3; ++y) for (int x = 0; x < 4; ++x) {
+            const int p = y*5+x;
+            for (int corner : {p, p+1, p+6, p, p+6, p+5}) {
+                if ((x+y) % 2 == 0) even.push_back(uint16_t(corner));
+                else odd.push_back(uint32_t(corner) + 65536u);
+            }
+        }
+        check("grid index buffers allocated", gridEven_.allocate(even) && gridOdd_.allocate(odd));
         const unsigned char texel[] = {128,0,0,128};
         Pixels image; image.allocate(1,1,4); std::memcpy(image.getData(),texel,sizeof(texel));
         premult_.allocate(image); premult_.setPremultipliedAlpha(true);
