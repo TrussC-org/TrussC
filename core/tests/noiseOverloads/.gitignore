@@ -1,5 +1,2 @@
-CMakeLists.txt
-CMakePresets.json
 build-*/
 bin/
-icon/
