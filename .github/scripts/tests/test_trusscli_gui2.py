@@ -109,17 +109,19 @@ int main(int argc, char** argv) {
         std::cout << tc::Json{{"legacyIgnored", legacyIgnored}, {"toggledClosed", toggledClosed},
             {"reopenedOpen", second.healthOpen}, {"keyDropped", !second.preferences.contains("healthOpen")}};
     } else if (mode == "monitor_tab") {
+        // The tab is kept for the session only: saved keys are ignored and dropped.
         PreferencesFixture legacy;
         legacy.preferences["profilerTab"] = true;
+        legacy.preferences["monitorTab"] = 2;
         legacy.loadRecents();
-        const int migrated = legacy.monitorTab;
+        const int ignored = legacy.monitorTab;
         legacy.monitorTab = 2;
         legacy.savePreferences();
         PreferencesFixture restored;
         std::ifstream(projectHub::preferencesPath()) >> restored.preferences;
         restored.loadRecents();
-        std::cout << tc::Json{{"migrated", migrated}, {"restored", restored.monitorTab},
-            {"legacyDropped", !restored.preferences.contains("profilerTab")}};
+        std::cout << tc::Json{{"ignored", ignored}, {"restored", restored.monitorTab},
+            {"keysDropped", !restored.preferences.contains("profilerTab") && !restored.preferences.contains("monitorTab")}};
     } else if (mode == "structure_links") {
         PreferencesFixture first;
         first.loadRecents();
@@ -228,9 +230,9 @@ int main(int argc, char** argv) {
         saved = json.loads((self.base / ".trussc/gui2.json").read_text(encoding="utf-8"))
         self.assertNotIn("healthOpen", saved)
 
-    def test_monitor_tab_migration_and_roundtrip(self):
+    def test_monitor_tab_starts_on_console(self):
         self.assertEqual(self.call("monitor_tab"), {
-            "migrated": 1, "restored": 2, "legacyDropped": True})
+            "ignored": 0, "restored": 0, "keysDropped": True})
 
     def test_recents_limit_and_appearance_dropped(self):
         result = self.call("recents")
@@ -459,6 +461,24 @@ class OpenCommand(unittest.TestCase):
                 self.assertIn(expected, result.stdout + result.stderr)
 
 
+
+
+class StructurePresentation(unittest.TestCase):
+    def test_nodes_selector_and_themed_overview_tips(self):
+        pane = (ROOT / "tools/trusscli/src/hub/StructurePane.cpp").read_text(encoding="utf-8")
+        strings = (ROOT / "tools/trusscli/src/hub/Strings.h").read_text(encoding="utf-8")
+        self.assertIn('{"structure.classes", "Nodes"}', strings)
+        self.assertIn('{"structure.select_live_node", "Select live node"}', strings)
+        self.assertNotIn('structure.both', strings + pane)
+        self.assertIn('const char* links[] = {"structure.inheritance_links", "structure.contains_links"};', pane)
+        self.assertIn('segmented(links, 2, state.classLinks)', pane)
+        overview = pane.split('if (state.view == kStructureOverview) {', 1)[1].split('const bool classes', 1)[0]
+        self.assertNotIn('SetTooltip', overview)
+        self.assertIn('tooltip(row.threadDetails)', overview)
+        self.assertIn('tooltip(part.node.empty() ? part.file : text("structure.select_live_node"))', overview)
+        self.assertNotIn('state.classLinks !=', pane)
+        self.assertIn('if (containsOnly && monitor->classGraphLive && focus >= 0)', pane)
+        self.assertIn('if (containsOnly && monitor->classGraphLive) {', pane)
 
 
 class WindowsRegressionStructure(unittest.TestCase):

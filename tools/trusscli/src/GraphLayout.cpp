@@ -4,8 +4,70 @@
 #include <set>
 #include <algorithm>
 #include <functional>
+#include <queue>
+#include <limits>
+#include <cmath>
 
 namespace projectOps {
+ContainmentRoute routeContainment(const GraphRect& from, const GraphRect& to, int port, int ports) {
+    const bool upward = to.y <= from.y;
+    const float ay = from.y + from.h;
+    const float controlY = upward ? std::min(ay, to.y) - 22 : (ay + to.y) * .5f;
+    return {from.x + from.w * .5f, ay,
+        to.x + to.w * (port + 1.0f) / (ports + 1.0f), to.y, controlY, upward ? ay + 22 : controlY};
+}
+// Route on an orthogonal visibility grid. Every segment is checked against every
+// box, including intermediate rows. Callers cache paths with the layout.
+ContainmentPath routeContainmentPath(const std::vector<GraphRect>& boxes, int from, int to, int port, int ports) {
+    const auto route = routeContainment(boxes[from], boxes[to], port, ports);
+    const std::pair<float, float> start{route.ax, route.ay + 10}, end{route.bx, route.by};
+    const float approach = route.by - 24;
+    std::vector<float> xs{start.first, end.first}, ys{start.second, approach};
+    for (const auto& box : boxes) {
+        xs.push_back(box.x - 10); xs.push_back(box.x + box.w + 10);
+        ys.push_back(box.y - 10); ys.push_back(box.y + box.h + 10);
+    }
+    auto unique = [](auto& values) { std::sort(values.begin(), values.end()); values.erase(std::unique(values.begin(), values.end()), values.end()); };
+    unique(xs); unique(ys);
+    const int width = static_cast<int>(xs.size()), height = static_cast<int>(ys.size());
+    auto index = [&](float x, float y) { return static_cast<int>(std::lower_bound(ys.begin(), ys.end(), y) - ys.begin()) * width + static_cast<int>(std::lower_bound(xs.begin(), xs.end(), x) - xs.begin()); };
+    auto clear = [&](float ax, float ay, float bx, float by, int endpoint = -1) {
+        for (size_t i = 0; i < boxes.size(); ++i) {
+            if (static_cast<int>(i) == endpoint) continue;
+            const auto& rect = boxes[i];
+            const GraphRect box{rect.x - 6, rect.y - 6, rect.w + 12, rect.h + 12};
+            if (ax == bx && ax > box.x && ax < box.x + box.w && std::max(ay, by) > box.y && std::min(ay, by) < box.y + box.h) return false;
+            if (ay == by && ay > box.y && ay < box.y + box.h && std::max(ax, bx) > box.x && std::min(ax, bx) < box.x + box.w) return false;
+        }
+        return true;
+    };
+    const int first = index(start.first, start.second), last = index(end.first, approach);
+    std::vector<float> distances(width * height, std::numeric_limits<float>::infinity());
+    std::vector<int> previous(width * height, -1);
+    using Step = std::pair<float, int>;
+    std::priority_queue<Step, std::vector<Step>, std::greater<Step>> pending;
+    distances[first] = 0; pending.emplace(0, first);
+    while (!pending.empty()) {
+        const auto [distance, current] = pending.top(); pending.pop();
+        if (distance != distances[current]) continue;
+        if (current == last) break;
+        const int x = current % width, y = current / width;
+        for (const auto& [dx, dy] : {std::pair{-1, 0}, {1, 0}, {0, -1}, {0, 1}}) {
+            const int nx = x + dx, ny = y + dy;
+            if (nx < 0 || nx >= width || ny < 0 || ny >= height || !clear(xs[x], ys[y], xs[nx], ys[ny])) continue;
+            const int next = ny * width + nx;
+            const float cost = distance + std::abs(xs[x] - xs[nx]) + std::abs(ys[y] - ys[ny]) + 1;
+            if (cost < distances[next]) { distances[next] = cost; previous[next] = current; pending.emplace(cost, next); }
+        }
+    }
+    if (!std::isfinite(distances[last]) || !clear(end.first, approach, end.first, end.second, to) || !clear(route.ax, route.ay, start.first, start.second, from)) return {};
+    ContainmentPath reversed;
+    for (int current = last; current != -1; current = previous[current]) reversed.emplace_back(xs[current % width], ys[current / width]);
+    std::reverse(reversed.begin(), reversed.end());
+    reversed.insert(reversed.begin(), {route.ax, route.ay});
+    reversed.push_back(end);
+    return reversed;
+}
 void layoutFileShelf(GraphLayout& layout, const std::vector<Size>& sizes,
     const std::vector<int>& nodes, float captionWidth, float y, float width) {
     if (nodes.empty()) return;

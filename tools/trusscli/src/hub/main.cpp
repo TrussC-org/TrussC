@@ -846,7 +846,8 @@ class HubApp : public App {
             preferences["uiZoom"] = uiZoom();
             preferences["structureShowFramework"] = structurePaneState.showFramework;
             preferences["structureAllLinks"] = structurePaneState.allLinks;
-            preferences["monitorTab"] = monitorTab;
+            // The monitor tab is kept for the session only: the Hub always starts on CONSOLE.
+            preferences.erase("monitorTab");
             preferences.erase("profilerTab");
             preferences["profilerSplit"] = profilerSplit;
             preferences["recents"] = recents;
@@ -889,7 +890,13 @@ class HubApp : public App {
             runMonitor.reset();
             const bool showFramework = structurePaneState.showFramework;
             const bool allLinks = structurePaneState.allLinks;
+            const int classLinks = structurePaneState.classLinks;
+            const bool classLinksUserPicked = structurePaneState.classLinksUserPicked;
+            const bool classLinksDefaultDecided = structurePaneState.classLinksDefaultDecided;
             structurePaneState = {};
+            structurePaneState.classLinks = classLinks;
+            structurePaneState.classLinksUserPicked = classLinksUserPicked;
+            structurePaneState.classLinksDefaultDecided = classLinksDefaultDecided;
             structurePaneState.showFramework = showFramework;
             structurePaneState.allLinks = allLinks;
             profilerExecutable.clear();
@@ -1119,6 +1126,8 @@ class HubApp : public App {
     }
     void run(bool buildOnly, Target target = Target::Native) {
         if (loadingProject()) return;
+        // Build and run output is what matters next: show CONSOLE (#1854 follow-up).
+        monitorTab = 0;
         activeTarget = target;
         profilerExecutable = sanitizeProjectName(fs::canonical(utf8ToPath(project.path)).filename().string());
         completionMessage.clear();
@@ -3148,6 +3157,8 @@ class HubApp : public App {
             const auto files = includeGraphMonitor.snapshot();
             const bool previousFramework = structurePaneState.showFramework;
             const bool previousAllLinks = structurePaneState.allLinks;
+            std::vector<std::string> overviewAddons;
+            for (const auto& addon : addons) if (addon.explicitSelection) overviewAddons.push_back(addon.name);
             gui2::structurePane(structurePaneState, snapshot.get(), files.graph, files.classes, files.lifecycle,
                 files.graph.status == projectOps::IncludeGraph::Status::ok || fs::exists(utf8ToPath(project.path) / ProjectGenerator::buildDirForPreset(
 #if defined(__APPLE__)
@@ -3158,6 +3169,18 @@ class HubApp : public App {
                     "linux"
 #endif
                 )),
+                files.revision, files.details, overviewAddons,
+                [this](const std::string& id) {
+                    if (runMonitor) {
+                        profilerPaneState.view = 0; // Nodes
+                        profilerPaneState.typeFilter.clear();
+                        profilerPaneState.selected = id;
+                        runMonitor->selectProfileNode(id);
+                        monitorTab = 1;
+                        savePreferences();
+                        redraw();
+                    }
+                },
                 [this](const std::string& path) {
                     pendingOpens.emplace_back((utf8ToPath(project.path) / path).string(), 0);
                 },
@@ -3225,7 +3248,7 @@ class HubApp : public App {
             runMonitor->profileVisible(monitor && (monitorTab == 1 || (monitorTab == 2 && frameMonitor && frameMonitor->profile.running.value_or(false))), profilerPaneState.window, monitorTab == 2);
             runMonitor->profileTreeVisible(monitor && monitorTab == 1 && profilerPaneState.view == 2);
             runMonitor->profileThreadTrees(monitor && monitorTab == 1 && profilerPaneState.view == 2 ? profilerPaneState.openThreads : std::vector<std::string>{});
-            runMonitor->structureVisible(monitor && monitorTab == 2 && structurePaneState.view == gui2::kStructureClasses);
+            runMonitor->structureVisible(monitor && monitorTab == 2 && structurePaneState.view != gui2::kStructureFiles);
         }
 #if defined(__APPLE__)
         const auto preset = "macos";
@@ -3371,8 +3394,6 @@ public:
                 const float saved = preferences["uiZoom"].get<float>();
                 for (int i = 0; i < 6; ++i) if (std::abs(saved - zoomSteps[i]) < .001f) zoomIndex = i;
             }
-            monitorTab = preferences.value("monitorTab", preferences.value("profilerTab", false) ? 1 : 0);
-            monitorTab = (std::max)(0, (std::min)(2, monitorTab));
             profilerSplit = preferences.value("profilerSplit", false);
             structurePaneState.showFramework = preferences.value("structureShowFramework", false);
             structurePaneState.allLinks = preferences.value("structureAllLinks", false);

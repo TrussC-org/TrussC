@@ -17,6 +17,13 @@ struct GraphLayout {
 };
 GraphLayout layoutLayered(const std::vector<Size>& boxSizes,
     const std::vector<std::pair<int, int>>& edges, float layerGap, float siblingGap, bool wrapLeaves = false);
+struct ContainmentRoute {
+    float ax, ay, bx, by, controlY, sourceControlY;
+};
+// Incoming ports are evenly spaced on the target's top edge, in stable edge order.
+using ContainmentPath = std::vector<std::pair<float, float>>;
+ContainmentPath routeContainmentPath(const std::vector<GraphRect>& boxes, int from, int to, int port, int ports);
+ContainmentRoute routeContainment(const GraphRect& from, const GraphRect& to, int port, int ports);
 // Append a shelf, reserving captionWidth to the left of every row. width is the main graph width.
 void layoutFileShelf(GraphLayout& layout, const std::vector<Size>& sizes,
     const std::vector<int>& nodes, float captionWidth, float y, float width);
