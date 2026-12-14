@@ -733,6 +733,14 @@ void recordSwapchainClearQuad(float r, float g, float b, float a) {
 }
 } // anonymous namespace
 
+namespace internal {
+void clearCameraViewport(const Color& color) {
+    // The scope installs its destination-relative viewport and scissor first.
+    // The erase pipeline writes depth=1 and ignores blending/stencil state.
+    recordSwapchainClearQuad(color.r * color.a, color.g * color.a, color.b * color.a, color.a);
+}
+} // namespace internal
+
 void clear(float r, float g, float b, float a /* = 1.0f */) {
     // Skip in headless mode (no graphics context)
     if (headless::isActive()) return;

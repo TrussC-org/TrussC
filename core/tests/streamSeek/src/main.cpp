@@ -214,6 +214,11 @@ static bool writeSilentMp3(const fs::path& path, uint32_t frames) {
 
 // Mean of the left channel over the last audioOut block.
 static atomic<float> g_level{0.0f};
+// Audit every sample from before play through the first target block.
+static atomic<bool> g_auditStart{false};
+static atomic<int> g_wrongStartSamples{0};
+static bool g_startCallbacksRan = false;
+
 
 // Every audioOut block is numbered; while g_record is set, each block's mean
 // is logged with its number.
@@ -434,6 +439,13 @@ TC_CORE_TEST_MAIN() {
     }
 
     EventListener levelSub = engine.audioOut.listen([](AudioOutBuffer& b) {
+        if (g_auditStart.load()) {
+            for (int i = 0; i < b.frameCount * b.channels; ++i) {
+                const float sample = b.data[i];
+                if (fabs(sample) > 0.001f && fabs(sample - 0.5f) > 0.001f)
+                    g_wrongStartSamples.fetch_add(1);
+            }
+        }
         double sum = 0.0;
         for (int i = 0; i < b.frameCount; ++i) sum += b.data[i * b.channels];
         const float level = b.frameCount > 0 ? (float)(sum / b.frameCount) : 0.0f;
@@ -483,6 +495,95 @@ TC_CORE_TEST_MAIN() {
           writeFlacUnknownLength(emptyFlac, 0, 0.3f) &&
           writeSilentMp3(shortMp3, 1300) && writeWav(endWav, {{11000.0f / kRate, 0.0f}, {1000.0f / kRate, 0.5f}}) &&
           longMp3Frames > 0 && writeSilentMp3(longMp3, longMp3Frames));
+
+    // --- one-shot positions set before play (#1838), eager and streaming ---
+    for (bool streaming : {false, true}) {
+        const string label = streaming ? "pre-play stream: " : "pre-play eager: ";
+        Sound s;
+        check(label + "load", (bool)(streaming ? s.loadStream(dcWav) : s.load(dcWav)));
+        s.setSpeed(0.0f); // Hold the selected sample so assertions need no timing window.
+        s.setCurrentTime(0.25f);
+        s.setCurrentTime(2.0f); // Last request wins.
+        check(label + "silent before start audit", waitLevel(0.0f));
+        g_wrongStartSamples.store(0);
+        g_auditStart.store(true);
+        internal::setSoundStartHookForTests([] {
+            // Model caller preemption after the engine publishes its voice.
+            // Require actual mixer callbacks in this interval, not a lucky race.
+            const auto before = g_blocks.load();
+            g_startCallbacksRan = waitFor([&] { return g_blocks.load() >= before + 8; }, 1000);
+        });
+        const bool started = s.play();
+        internal::setSoundStartHookForTests(nullptr);
+        check(label + "remember seconds", started && waitLevel(0.5f));
+        g_auditStart.store(false);
+        engine.waitForAudioCallbacks();
+        check(label + "mixer ran before settings", g_startCallbacksRan);
+        check(label + "first audible samples are at target", g_wrongStartSamples.load() == 0,
+              to_string(g_wrongStartSamples.load()));
+        check(label + "position is the requested target", approx(s.getCurrentTime(), 2.0f, 0.001f));
+        check(label + "plain replay starts at zero", s.play() && waitLevel(0.1f));
+        check(label + "start position consumed", s.getCurrentTime() < 1.0f);
+        s.stop();
+        s.setPos(0.5f);
+        check(label + "remember normalized position", s.play() && waitLevel(0.5f));
+        check(label + "normalized target in seconds", approx(s.getCurrentTime(), 1.5f, 0.001f));
+        s.stop();
+        s.setCurrentTime(2.0f);
+        s.stop();
+        check(label + "stop clears reservation", s.play() && waitLevel(0.1f));
+        s.stop();
+        s.setCurrentTime(-1.0f);
+        check(label + "negative start clamps to zero", s.play() && waitLevel(0.1f));
+        s.stop();
+        s.setPos(2.0f);
+        // At the final frame a non-looping stream has no next sample for
+        // interpolation. Check its clamped target rather than sustained audio.
+        check(label + "normalized start clamps to end",
+              s.play() && approx(s.getCurrentTime(), s.getDuration() - 1.0f / kRate, 0.0001f));
+        s.stop();
+        // Natural completion leaves a retained, inactive voice on this handle.
+        for (bool normalized : {false, true}) {
+            s.setSpeed(10.0f);
+            s.setCurrentTime(2.9f);
+            check(label + "play to natural completion", s.play() &&
+                  waitFor([&] { return !s.isPlaying(); }, 2000));
+            s.setSpeed(0.0f);
+            if (normalized) s.setPos(0.5f);
+            else s.setCurrentTime(2.0f);
+            check(label + (normalized ? "normalized replay after completion" : "seconds replay after completion"),
+                  s.play() && waitLevel(0.5f) &&
+                  approx(s.getCurrentTime(), normalized ? 1.5f : 2.0f, 0.001f));
+            s.stop();
+        }
+        check(label + "start shared voice", s.play() && waitLevel(0.1f));
+        Sound copy = s;
+        copy.stop();
+        s.setCurrentTime(2.0f);
+        check(label + "seconds after copy stops voice", s.play() && waitLevel(0.5f) &&
+              approx(s.getCurrentTime(), 2.0f, 0.001f));
+        copy = s;
+        copy.stop();
+        s.setPos(0.5f);
+        check(label + "normalized after copy stops voice", s.play() && waitLevel(0.5f) &&
+              approx(s.getCurrentTime(), 1.5f, 0.001f));
+        s.stop();
+        // Exhaust the configured eight slots, then retry the reserved start.
+        vector<Sound> blockers(8);
+        auto silent = make_shared<SoundBuffer>();
+        silent->generateSineWave(440.0f, 3.0f, 0.0f);
+        for (auto& blocker : blockers) {
+            blocker.loadFromBuffer(silent);
+            blocker.setSpeed(0.0f);
+            check(label + "reserve engine slot", blocker.play());
+        }
+        s.setCurrentTime(2.0f);
+        check(label + "play fails at engine cap", !s.play());
+        blockers.clear();
+        check(label + "failed play retains start for retry", s.play() && waitLevel(0.5f));
+        check(label + "retry position", approx(s.getCurrentTime(), 2.0f, 0.001f));
+        s.stop();
+    }
 
     // --- MP3 preparation is per load, shared across voices and engine rates (#463) ---
     {

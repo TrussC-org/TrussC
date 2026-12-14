@@ -1,5 +1,6 @@
 // Resource preparation and publication are implemented in the host.
 #include <TrussC.h>
+#include "tc/gpu/detail/tcTexturePixels.h"
 
 namespace trussc {
 namespace internal {
@@ -762,6 +763,30 @@ bool Texture::allocateImageLoad(const Pixels& pixels, TextureUsage usage, bool m
     return bool(retirement_);
 }
 
+void Texture::loadData(const Pixels& pixels) {
+    if (!sg_isvalid() || !allocated_ || usage_ == TextureUsage::Immutable || usage_ == TextureUsage::Storage) return;
+    if (!pixels.isAllocated() || pixels.getWidth() != width_ || pixels.getHeight() != height_) return;
+    if (pixels.getChannels() == 3 && channels_ == 4) {
+        Pixels expanded = internal::expandTextureRGB(pixels);
+        if (expanded.isAllocated()) loadData(expanded);
+        return;
+    }
+    if (mipmapped_ && allocated_ && usage_ != TextureUsage::Immutable) {
+        if (pixels.getWidth() != width_ || pixels.getHeight() != height_ || pixels.getChannels() != channels_) return;
+        // Suspend once for the chain, including a lazy CPU recording.
+        const bool resume = internal::suspendForImageUpload();
+        Pixels current = pixels.clone();
+        for (int level = 0; level < numMipLevels_; ++level) {
+            if (level) current.halve();
+            const sg_range mip = {current.getDataVoid(), current.getTotalBytes()};
+            internal::uploadImageData(image_, mip, level, &uploadState_);
+        }
+        if (resume) internal::ensureCurrentPass();
+        return;
+    }
+    loadData(pixels.getDataVoid(), pixels.getWidth(), pixels.getHeight(), pixels.getChannels());
+}
+
 void Texture::allocatePixels(const Pixels& pixels, TextureUsage usage, bool mipmaps,
                     const sg_range* imageLoadMips) {
     clear();
@@ -780,12 +805,28 @@ void Texture::allocatePixels(const Pixels& pixels, TextureUsage usage, bool mipm
         numMipLevels_ = 1;
     }
 
-    if (pixels.isFloat()) {
-        pixelFormat_ = SG_PIXELFORMAT_RGBA32F;
+    // GPU storage has no RGB format. Keep R/RG compact and expand only RGB.
+    channels_ = channels_ == 3 ? 4 : channels_;
+    pixelFormat_ = pixels.isFloat()
+        ? (channels_ == 1 ? SG_PIXELFORMAT_R32F : channels_ == 2 ? SG_PIXELFORMAT_RG32F : SG_PIXELFORMAT_RGBA32F)
+        : (channels_ == 1 ? SG_PIXELFORMAT_R8 : channels_ == 2 ? SG_PIXELFORMAT_RG8 : SG_PIXELFORMAT_RGBA8);
+    // Reject ineligible GPU uploads before allocating or copying RGB pixels.
+    // Preserve the selected format/dimensions for headless metadata queries.
+    if (!pixels.isAllocated() || !sg_isvalid()) return;
+    const auto sizeResult = internal::checkImageSize(width_, height_);
+    if (!sizeResult) {
+        logError("Texture") << sizeResult.message;
+        return;
     }
-
     if (usage == TextureUsage::Immutable) {
-        createResources(pixels.getDataVoid(), imageLoadMips);
+        Pixels expanded;
+        const Pixels* source = &pixels;
+        if (pixels.getChannels() == 3) {
+            expanded = internal::expandTextureRGB(pixels);
+            if (!expanded.isAllocated()) return;
+            source = &expanded;
+        }
+        createResources(source->getDataVoid(), imageLoadMips);
     } else {
         createResources(nullptr);
     }
