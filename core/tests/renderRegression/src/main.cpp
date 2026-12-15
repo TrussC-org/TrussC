@@ -49,7 +49,7 @@ constexpr Scene scenes[] = {
     {"pbrNormalTangent", 0},
     {"pbrDefaultLight", 2}, {"pbrLightAmbientAo", 2},
     {"pbrLightStates", 2}, {"pbrShadowEnabledState", 2}, {"pbrShadowDisabledState", 2},
-    {"defaultDepth", 0}, {"blendModes", 0}, {"text", 0}, {"premultImage", 0},
+    {"defaultDepth", 0}, {"pushShaderDraws", 0}, {"blendModes", 0}, {"text", 0}, {"premultImage", 0},
     {"fboTintAlpha", 0}, {"fboCopyStraightAlpha", 0},
     {"fboClearLoad", 0}, {"msaaResolve", 2}, {"transformPbr", 2},
     {"easyCamFbo", 2}, {"scissorFbo", 0}, {"fullscreenShader", 0},
@@ -163,7 +163,9 @@ class RegressionApp : public App {
     Material emissive_;
     Light light_;
     EasyCam camera_;
-    Shader user_;
+    Shader user_, drawUv_;
+    Image shaderImage_;
+    Fbo shaderSource_;
     FullscreenShader fullscreen_, discard_;
     EventListener after_, afterUi_;
     Json samples_ = Json::object();
@@ -250,6 +252,31 @@ class RegressionApp : public App {
         endShadowPass();
     }
     void drawScene(float w, float h, bool offscreen) {
+        if (is("pushShaderDraws")) {
+            // Small #1825 sketch: identical probes on the window and an Fbo.
+            setColor(1,1,1);
+            const float size[] = {w,h,0,0};
+            drawUv_.setUniform(1, size, sizeof(size));
+            pushShader(drawUv_);
+            premult_.draw(16,16,32,32);
+            shaderImage_.draw(64,16,32,32);
+            shaderSource_.draw(112,16,32,32);
+            premult_.drawSubsection(160,16,32,32,0,0,0.5f,1);
+            premult_.drawFlippedY(208,16,32,32);
+            for (int i=0; i<4; ++i) {
+                Mesh mesh; mesh.setMode(i < 2 ? PrimitiveMode::Triangles : PrimitiveMode::TriangleFan);
+                const float x = 16.0f + i*48;
+                mesh.addVertex(x,64,0).addVertex(x+32,64,0).addVertex(x+32,96,0).addVertex(x,96,0);
+                for (int j=0; j<4; ++j) mesh.addTexCoord(0.75f,0.25f);
+                if (i < 2) mesh.addIndex(0).addIndex(1).addIndex(2).addIndex(0).addIndex(2).addIndex(3);
+                if (i % 2) mesh.draw(premult_); else mesh.draw();
+            }
+            // Missing UVs must reset to zero after a UV-carrying draw.
+            Mesh noUv; noUv.addVertex(208,64,0).addVertex(240,64,0).addVertex(224,96,0); noUv.draw();
+            popShader();
+            rect(16,112,32,32,Color(0,0,1));
+            return;
+        }
         if (is("imguiWindowFbo")) {
             // Both independent contexts render before the same sg_commit.
             // Different colors expose any shared-buffer overwrite.
@@ -469,7 +496,20 @@ class RegressionApp : public App {
             expect(px, offscreen, label+" miter corner", 210, 38, strokeInk, s, 1);
             expect(px, offscreen, label+" bevel corner", 210, 154, paper, s, 1);
         }
-        if (is("blendModes")) {
+        if (is("pushShaderDraws")) {
+            for (int x : {16,64,112}) {
+                const bool flippedSource = x == 112 && !internal::fboStorageCanonical();
+                expect(px, offscreen, label+" UV upper left", float(x+8), 24,
+                    flippedSource ? Rgba{255,0,0,255} : Rgba{255,255,0,255}, s, 0);
+                expect(px, offscreen, label+" UV lower right", float(x+24), 40,
+                    flippedSource ? Rgba{0,255,0,255} : Rgba{0,0,0,255}, s, 0);
+            }
+            expect(px, offscreen, label+" subsection UV", 184,24,{255,255,0,255},s,0);
+            expect(px, offscreen, label+" flipped UV", 216,24,{255,0,0,255},s,0);
+            for (int x : {32,80,128,176}) expect(px,offscreen,label+" mesh UV",float(x),80,{0,255,0,255},s,0);
+            expect(px,offscreen,label+" missing UV",224,72,{255,255,0,255},s,0);
+            expect(px,offscreen,label+" post shader",32,128,{0,0,255,255},s,0);
+        } else if (is("blendModes")) {
             constexpr Rgba expected[] = {{160,96,95,255}, {192,160,191,255},
                 {64,80,95,255}, {160,144,191,255}, {0,96,191,255}, {255,64,0,128}};
             for (int i=0;i<6;++i)
@@ -706,6 +746,9 @@ class RegressionApp : public App {
 public:
     void setup() override {
         randomSeed(821); setDefaultScreenFov(0); gpu_ = gpuName();
+        check("draw UV shader loaded", drawUv_.load(regression_draw_uv_shader_desc));
+        shaderImage_.allocate(1,1); shaderImage_.setColor(0,0,Color(1,1,1)); shaderImage_.update();
+        shaderSource_.allocate(4,4); shaderSource_.begin(1,1,1,1); shaderSource_.end();
         check("user shader loaded", user_.load(regression_mesh_shader_desc));
         check("fullscreen shader loaded", fullscreen_.load(regression_full_shader_desc));
         check("discard shader loaded", discard_.load(regression_discard_shader_desc));

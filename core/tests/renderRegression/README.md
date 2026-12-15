@@ -40,7 +40,7 @@ Scenes wait until the framebuffer matches the requested size (at most 60
 frames on every platform), then render and capture, with fixed geometry and a
 fixed seed. There is one 256x192 logical window with the default VSync interval (`0` is treated as `1`). The resize scene
 captures 256x192 and 320x224 with pixelPerfect both off and on, so a run produces
-84 images. Captures and JSON sizes are framebuffer pixels. Screen assertions
+120 images. Captures and JSON sizes are framebuffer pixels. Screen assertions
 use DPI-scaled logical coordinates with pixelPerfect off and framebuffer coordinates with it on; FBO assertions use framebuffer pixels.
 The text scene uses the embedded default bitmap glyphs and an R8 coverage page.
 
@@ -120,6 +120,31 @@ Variant 0 checks that red stays above blue without a depth setter. Variants
 the overlap must be blue, red, and blue. Each variant also probes visible blue
 outside the red box, with zero channel tolerance. The window and Fbo assertions
 use the same expected colors, with DPI-scaled coordinates on the window.
+
+The `pushShaderDraws` scene is the small #1825 reproduction sketch. It probes
+Texture, Image, Fbo, subsection and flipped draws under `pushShader()`, Mesh UVs
+with and without a texture (indexed triangles and non-indexed fans), missing
+UVs, and drawing after `popShader()`. UV quadrants have exact pixel assertions
+on both the main window and an offscreen target. Before the fix, texture draws
+bypass the shader and Mesh UV probes stay yellow instead of green.
+
+The source Fbo in `pushShaderDraws` supplies flipped V coordinates when
+`internal::fboStorageCanonical()` is false. The assertions check that orientation
+on both destinations. To exercise that native GL fallback on Mesa under an
+already-running private Xvfb (use a high display number), run the display fixture
+with these additional environment settings:
+
+```sh
+MESA_GL_VERSION_OVERRIDE=4.3 \
+MESA_EXTENSION_OVERRIDE='-GL_MESA_framebuffer_flip_y -GL_ARB_clip_control' \
+core/tests/allCoreTests/bin/allCoreTests renderRegression --self-check
+```
+
+The #1825 before/after pair uses the same reproduction fixture with only the
+Mesh and Texture draw headers taken from `origin/main`. Only
+`pushShaderDraws.screen` and `pushShaderDraws.fbo` change (9216 pixels each on
+Linux Mesa); `accepted.json` records these intended shader-routing changes.
+Review corrections alone leave all 82 captured images unchanged.
 
 CameraNode scenes (#1881) cover a pass on the current destination with an
 inherited viewport, one borrowed-Fbo camera, two cameras sharing one Fbo, a
