@@ -332,16 +332,16 @@ std::pair<size_t, size_t> internal::captureWindowSize(const internal::WindowCont
 namespace internal {
 namespace {
 using Microsoft::WRL::ComPtr;
-class D3DMcpCapture final : public McpCaptureBackend {
+class D3DWindowCapture final : public WindowCaptureBackend {
     ComPtr<ID3D11Texture2D> mips_, staging_;
     ComPtr<ID3D11ShaderResourceView> view_;
     ID3D11Device* device_ = nullptr; // textures retain the device
     D3D11_TEXTURE2D_DESC source_{};
     unsigned mip_ = ~0u;
-    std::shared_ptr<McpCaptureBuffer> image_;
+    std::shared_ptr<WindowCaptureBuffer> image_;
     std::shared_ptr<void> lease_;
 public:
-    bool start(int requested, const std::shared_ptr<McpCaptureBuffer>& image,
+    bool start(int requested, const std::shared_ptr<WindowCaptureBuffer>& image,
                const std::shared_ptr<void>& lease) override {
         if (!sg_isvalid() || hasPublicFboActivation()) return false;
         CapturePrefixScope phase;
@@ -359,7 +359,7 @@ public:
             (desc.Format != DXGI_FORMAT_R10G10B10A2_UNORM && desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM &&
              desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM_SRGB)) return false;
         mcp::internal::reconcileWindowCapture(desc.Width, desc.Height);
-        const unsigned mip = mcpCaptureMip(int(desc.Width), requested);
+        const unsigned mip = windowCaptureMip(int(desc.Width), requested);
         if (device_ != device || source_.Width != desc.Width || source_.Height != desc.Height || source_.Format != desc.Format) {
             mips_.Reset(); staging_.Reset(); view_.Reset(); mip_ = ~0u;
             source_ = desc; device_ = device;
@@ -383,7 +383,7 @@ public:
             if (FAILED(device->CreateTexture2D(&texture, nullptr, staging_.GetAddressOf()))) return false;
             mip_ = mip;
         }
-        allocateMcpCapture(*image, width, height);
+        allocateWindowCapture(*image, width, height);
         if (mip || desc.SampleDesc.Count > 1) {
             if (desc.SampleDesc.Count > 1) context->ResolveSubresource(mips_.Get(), 0, back.Get(), 0, desc.Format);
             else context->CopySubresourceRegion(mips_.Get(), 0, 0, 0, 0, back.Get(), 0, nullptr);
@@ -394,7 +394,7 @@ public:
             context->CopySubresourceRegion(staging_.Get(), 0, 0, 0, 0, back.Get(), 0, nullptr);
         }
         image->layout = desc.Format == DXGI_FORMAT_R10G10B10A2_UNORM
-            ? McpCaptureBuffer::Layout::RGB10A2 : McpCaptureBuffer::Layout::BGRA8;
+            ? WindowCaptureBuffer::Layout::RGB10A2 : WindowCaptureBuffer::Layout::BGRA8;
         image_ = image; lease_ = lease;
         return true;
     }
@@ -416,10 +416,10 @@ public:
     }
 };
 }
-std::shared_ptr<McpCaptureBackend> makeMcpCaptureBackend() { return std::make_shared<D3DMcpCapture>(); }
+std::shared_ptr<WindowCaptureBackend> makeWindowCaptureBackend() { return std::make_shared<D3DWindowCapture>(); }
 }
 #else
-std::shared_ptr<internal::McpCaptureBackend> internal::makeMcpCaptureBackend() { return {}; }
+std::shared_ptr<internal::WindowCaptureBackend> internal::makeWindowCaptureBackend() { return {}; }
 #endif
 
 bool captureWindow(Pixels& outPixels) {
@@ -622,12 +622,6 @@ bool captureWindow(Pixels& outPixels) {
 // ---------------------------------------------------------------------------
 // saveScreenshot - スクリーンショットをファイルに保存
 // ---------------------------------------------------------------------------
-bool internal::captureWindowToFile(const std::filesystem::path& requestedPath) {
-    const auto path = internal::resolveScreenshotPath(requestedPath);
-    Pixels pixels;
-    if (!captureWindow(pixels)) return false;
-    return internal::saveScreenshotPixels(pixels, path);
-}
 
 bool internal::saveScreenshotPixels(const Pixels& pixels, const std::filesystem::path& requestedPath) {
     return writeScreenshotPixels(pixels, requestedPath).ok();

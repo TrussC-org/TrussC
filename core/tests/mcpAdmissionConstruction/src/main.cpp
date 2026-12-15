@@ -16,9 +16,10 @@ namespace {
 thread_local bool failNextAllocation = false;
 thread_local int failAllocationAfter = -1;
 #ifdef TC_ADMISSION_CAPTURE_PROBE
-thread_local size_t encoderMallocSize = 0;
-thread_local int encoderMallocMatches = 0;
-thread_local bool failEncoderMalloc = false;
+std::atomic<size_t> encoderMallocSize{0};
+std::atomic<int> encoderMallocMatches{0};
+std::atomic<bool> failEncoderMalloc{false};
+std::atomic<bool> encoderFailedOnWorker{false};
 std::atomic<bool> failParsingOnce{false};
 std::atomic<size_t> serverBytesRead{0};
 std::atomic<bool> countServerReads{false};
@@ -54,11 +55,12 @@ void operator delete[](void* p, std::size_t) noexcept { std::free(p); }
 
 #ifdef TC_ADMISSION_CAPTURE_PROBE
 #include <GL/gl.h>
+#include <GL/glext.h>
 extern "C" void* __wrap_malloc(size_t size) {
     if (encoderMallocSize != 0 && size == encoderMallocSize) {
         ++encoderMallocMatches;
-        if (failEncoderMalloc) {
-            failEncoderMalloc = false;
+        if (failEncoderMalloc.exchange(false)) {
+            encoderFailedOnWorker = !trussc::isMainThread();
             return nullptr;
         }
     }
@@ -80,9 +82,66 @@ extern "C" bool __wrap_sg_isvalid() { return true; }
 extern "C" void __wrap_sg_tc_submit_prefix() {}
 extern "C" int __wrap_sapp_width() { return 3840; }
 extern "C" int __wrap_sapp_height() { return 2160; }
-extern "C" void __wrap_glReadPixels(GLint, GLint, GLsizei w, GLsizei h, GLenum, GLenum, void* data) {
-    std::memset(data, 127, size_t(w) * h * 4);
+// One capture backend/PBO in this fixture. Model offsets and binding restoration
+// rather than treating the PBO offset nullptr as a host destination.
+namespace {
+GLuint packBuffer = 0;
+std::vector<unsigned char> pbo;
+bool fencePending = false;
+int pboReads = 0, pboMaps = 0, fenceTimeouts = 0;
+void requireProbe(bool ok) { if (!ok) std::abort(); }
 }
+extern "C" void __real_glGetIntegerv(GLenum, GLint*);
+extern "C" void __wrap_glGetIntegerv(GLenum name, GLint* value) {
+    if (name == GL_PIXEL_PACK_BUFFER_BINDING) *value = packBuffer;
+    else __real_glGetIntegerv(name, value);
+}
+extern "C" void __wrap_glGenBuffers(GLsizei n, GLuint* buffers) {
+    requireProbe(n == 1); *buffers = 1;
+}
+extern "C" void __wrap_glBindBuffer(GLenum target, GLuint buffer) {
+    requireProbe(target == GL_PIXEL_PACK_BUFFER && buffer <= 1); packBuffer = buffer;
+}
+extern "C" void __wrap_glBufferData(GLenum target, GLsizeiptr bytes, const void* data, GLenum usage) {
+    requireProbe(target == GL_PIXEL_PACK_BUFFER && packBuffer == 1 && !data && usage == GL_STREAM_READ);
+    pbo.resize(size_t(bytes));
+}
+extern "C" void __wrap_glDeleteBuffers(GLsizei n, const GLuint* buffers) {
+    requireProbe(n == 1 && *buffers <= 1);
+    if (*buffers) { pbo.clear(); packBuffer = 0; }
+}
+extern "C" void __wrap_glReadPixels(GLint, GLint, GLsizei w, GLsizei h, GLenum format, GLenum type, void* data) {
+    const size_t bytes = size_t(w) * h * 4;
+    requireProbe(format == GL_RGBA && type == GL_UNSIGNED_BYTE);
+    if (packBuffer) {
+        const auto offset = reinterpret_cast<uintptr_t>(data);
+        requireProbe(offset <= pbo.size() && bytes <= pbo.size() - offset);
+        std::memset(pbo.data() + offset, 127, bytes); ++pboReads;
+    } else { requireProbe(data != nullptr); std::memset(data, 127, bytes); }
+}
+extern "C" GLsync __wrap_glFenceSync(GLenum condition, GLbitfield flags) {
+    requireProbe(condition == GL_SYNC_GPU_COMMANDS_COMPLETE && flags == 0);
+    fencePending = true;
+    return reinterpret_cast<GLsync>(&fencePending);
+}
+extern "C" GLenum __wrap_glClientWaitSync(GLsync sync, GLbitfield flags, GLuint64 timeout) {
+    requireProbe(sync == reinterpret_cast<GLsync>(&fencePending) && flags == 0 && timeout == 0);
+    if (fencePending) { fencePending = false; ++fenceTimeouts; return GL_TIMEOUT_EXPIRED; }
+    return GL_ALREADY_SIGNALED;
+}
+extern "C" void __wrap_glDeleteSync(GLsync sync) {
+    requireProbe(sync == reinterpret_cast<GLsync>(&fencePending));
+}
+extern "C" void* __wrap_glMapBufferRange(GLenum target, GLintptr offset, GLsizeiptr bytes, GLbitfield access) {
+    requireProbe(target == GL_PIXEL_PACK_BUFFER && packBuffer == 1 && offset == 0 &&
+        size_t(bytes) == pbo.size() && access == GL_MAP_READ_BIT);
+    ++pboMaps; return pbo.data();
+}
+extern "C" GLboolean __wrap_glUnmapBuffer(GLenum target) {
+    requireProbe(target == GL_PIXEL_PACK_BUFFER && packBuffer == 1); return GL_TRUE;
+}
+extern "C" void __wrap_glFlush() {}
+
 #endif
 namespace trussc::mcp::internal {
 json pixelsToImageJson(const Pixels&, const std::string&, int, int);
@@ -99,7 +158,16 @@ json dispatch(const std::string& body, bool deferred = false) {
     auto future = promise->get_future();
     getHttpChannel().send(mcp::McpRequest{body, promise});
     mcp::processHttpQueue();
-    if (deferred) drainDeferredResponses(&internal::currentWindowContext());
+    if (deferred) {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        do {
+            drainDeferredResponses(&internal::currentWindowContext());
+            if (std::chrono::steady_clock::now() >= deadline) {
+                std::fprintf(stderr, "deferred response timed out\n"); std::abort();
+            }
+            std::this_thread::yield();
+        } while (future.wait_for(std::chrono::seconds(0)) != std::future_status::ready);
+    }
     return json::parse(future.get()());
 }
 json content(const json& reply) {
@@ -108,6 +176,7 @@ json content(const json& reply) {
 } // namespace
 TC_CORE_TEST_MAIN() {
     getMainThreadId();
+    internal::appRunToken() = std::make_shared<std::atomic<bool>>(true);
     tcCoreTest::WindowFixture receiver;
     trussc::internal::WindowRequestAccess::context(*receiver.window).fbWidth = 3840;
     trussc::internal::WindowRequestAccess::context(*receiver.window).fbHeight = 2160;
@@ -124,6 +193,29 @@ TC_CORE_TEST_MAIN() {
     Pixels screenshot;
     check("saved screenshot has 4K dimensions", screenshot.load(dir / "4k.png") &&
         screenshot.getWidth() == 3840 && screenshot.getHeight() == 2160);
+    check("capture uses PBO mapping after a pending fence", pboReads == 1 && pboMaps == 1 && fenceTimeouts == 1 && packBuffer == 0);
+    check("saved screenshot contains modeled framebuffer bytes", screenshot.getData() &&
+        screenshot.getData()[0] == 127 && screenshot.getData()[screenshot.getTotalBytes() - 4] == 127);
+    // Select the filtered PNG buffer for this 4K input, leaving request
+    // construction unaffected. Its malloc runs on the production Writer thread.
+    encoderMallocSize = size_t(3840 * 4 + 1) * 2160;
+    encoderMallocMatches = 0;
+    encoderFailedOnWorker = false;
+    failEncoderMalloc = true;
+    const auto failedSave = dispatch(request("tc_save_screenshot", {{"path", "encoder-failure.png"}}), true);
+    encoderMallocSize = 0;
+    const bool encoderFailureConsumed = !failEncoderMalloc.exchange(false);
+    check("Writer consumes encoder allocation failure", encoderFailureConsumed && encoderMallocMatches == 1 && encoderFailedOnWorker);
+    check("MCP reports Writer encoder failure with request id", failedSave.at("id") == 19 &&
+        failedSave.at("result").value("isError", false));
+    check("failed encoder publishes no file", !fs::exists(dir / "encoder-failure.png"));
+    {
+        std::vector<std::shared_ptr<void>> credits;
+        for (int i = 0; i < 8; ++i) credits.push_back(mcp::internal::acquireScreenshotCredit());
+        check("completed success/failure release all eight screenshot slots", std::all_of(credits.begin(), credits.end(), [](const auto& credit) { return bool(credit); }));
+    }
+    const auto recovered = content(dispatch(request("tc_save_screenshot", {{"path", "recovered.png"}}), true));
+    check("production save succeeds after Writer encoder failure", recovered.value("status", "") == "ok" && fs::exists(dir / "recovered.png"));
 #endif
     {
         Pixels source;

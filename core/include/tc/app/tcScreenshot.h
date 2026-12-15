@@ -2,7 +2,7 @@
 #include "tc/utils/tcSaveResult.h"
 #include "tc/utils/tcResourceLoad.h"
 #include <deque>
-#include "internal/tcMcpScreenshot.h"
+#include "internal/tcWindowCapture.h"
 
 namespace trussc {
 namespace fs = std::filesystem;
@@ -11,10 +11,11 @@ struct ScreenshotSaveEventArgs {
     fs::path path;
     SaveResult result;
 };
-// Capture the requesting window at its next present; completion is delivered
-// on main in a later frame. Native readback itself still runs on main.
+// Capture at the next present; desktop readback and file writing are asynchronous.
+// Completion is delivered on main a few frames later.
 // Completions are delivered during runApp / runHeadlessApp; in a bare main()
 // without an app run, no completion event fires.
+[[deprecated("Use saveScreenshot() instead. Will be removed in v1.0.0")]]
 void saveScreenshotAsync(const fs::path& path);
 // Completions are delivered during runApp / runHeadlessApp; in a bare main()
 // without an app run, no completion event fires.
@@ -30,7 +31,15 @@ struct ScreenshotQueue {
     std::deque<std::shared_ptr<ScreenshotState>> pending;
     ~ScreenshotQueue();
 };
-void submitScreenshot(ScreenshotQueue* window, const fs::path& path);
+struct ScreenshotWriteResult {
+    fs::path path;
+    bool queued = false;
+    std::atomic<bool> done{false};
+    SaveResult result;
+};
+const fs::path& screenshotPath(const std::shared_ptr<ScreenshotState>&);
+std::shared_ptr<ScreenshotWriteResult> submitScreenshot(WindowContext* window, const fs::path& path,
+                                                       std::shared_ptr<void> admission = {});
 void captureScreenshots(ScreenshotQueue& window);
 void closeScreenshots(ScreenshotQueue& window) noexcept;
 #ifdef __EMSCRIPTEN__

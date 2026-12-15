@@ -58793,122 +58793,143 @@ description.en = "Queues a screenshot of the rendered window."
 description.ja = "描画済みウィンドウのスクリーンショット保存を予約する。"
 description.ko = "렌더링된 윈도우의 스크린샷 저장을 예약한다."
 details.en = '''
-- Queues a capture on the resolved Window and requests a frame, including EVENT_DRIVEN drawing. Capture occurs after the complete afterFrame notification.
-- PNG encoding under real memory exhaustion is a known limitation of stb_image_write (the process may abort inside the encoder).
-- Call from main-thread setup, update, draw, or event callbacks. Captures the current window's completed frame after `present()`, even when called while drawing into an Fbo.
-- Returns `true` when the destination is prepared and capture is queued, not when the file is written. Native platforms check the path and create missing parent folders before returning; an empty path or preparation failure returns `false`.
-- Native relative paths resolve against the data folder. Paths inside an application bundle on macOS/iOS are refused with an Error directing you to `getUserDataPath()`.
-- Native capture and encoding run later during frame processing; the checked write uses a temporary file and replacement, and a write failure logs one Error.
-- In App code it uses the App's own window; elsewhere it needs exactly one open window, and otherwise logs an error and does nothing (see `events`).
+Queues the requesting window's completed frame after the full `events().afterFrame` notification, including EVENT_DRIVEN drawing. Call on the main thread in setup, update, draw or an event callback. Desktop readback is asynchronous; encoding and writing run on the Writer thread. `bool` reports whether the destination was prepared and the request queued.
 
-Native opaque windows return alpha 255 everywhere, with RGB matching the screen. Transparent macOS windows (`WindowSettings::setTransparent(true)`) return straight RGBA: RGB is un-premultiplied with rounding, and alpha 0 becomes `(0, 0, 0, 0)`. This applies to `grabScreen()`, screenshot files and MCP screenshots; Fbo readback is unchanged.
+The file appears a few frames later. To act after it exists, retain an `EventListener screenshotListener` member and listen to `onScreenshotSave()`; it reports success or failure, including rejected requests:
 
 ```cpp
-// tcApp.cpp
-void tcApp::keyPressed(int key) {
-    if (key == 'S') {
-        saveScreenshot("frame.png");
-    }
+void tcApp::setup() {
+    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) { if (!e.result) logError() << e.result.message; });
 }
 ```
 
-- Vulkan beta in v0.9 does not support this readback path; it intentionally fails with a warning. For capture work, clear the Vulkan override and rebuild with the platform's default backend (there is no runtime backend switch):
+For pixels in the same frame, retain an `EventListener frameListener` and `Texture texture` as tcApp members and call synchronous `grabScreen()` in `events().afterFrame`:
 
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
+```cpp
+void tcApp::setup() {
+    frameListener = events().afterFrame.listen([this] { Pixels pixels; if (grabScreen(pixels)) texture.allocate(pixels); });
+}
 ```
 
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
+Paths are fixed at submission and missing parent folders are created. Relative paths use the data folder. macOS/iOS refuse paths inside the app bundle; use writable user data:
+
+```cpp
+void tcApp::keyPressed(int key) { if (key == 'S') saveScreenshot(getUserDataPath("frame.png")); }
 ```
+
+Closing or ending the App before capture reports failure. A hidden secondary window waits for its own presentation; hiding during an active readback cancels that capture. Native writes across windows run one at a time in capture-completion order. Completion requires an active `runApp` or `runHeadlessApp`; there is no API to deliver an event after that run ends. Headless requests report failure through the same event.
+
+Native opaque captures have alpha 255. Transparent macOS captures contain straight RGBA. The Web fallback submits a PNG/JPEG canvas download and fires the event after submission; there is no API to observe the browser's disk-write completion. Vulkan readback is unavailable; there is no runtime API to enable it, so rebuild with the platform default backend. PNG encoding under actual memory exhaustion can abort in stb_image_write; no API guarantees completion under memory exhaustion.
 '''
 details.ja = '''
-- 解決した Window に capture を予約し、EVENT_DRIVEN でもフレームを要求します。afterFrame の全通知後に capture します。
-- 実際のメモリ枯渇時の PNG エンコードには stb_image_write の既知の制約があり、エンコーダー内でプロセスが異常終了する場合があります。
-- メインスレッドの setup、update、draw、イベントコールバックから呼び出してください。Fbo に描画している間に呼んでも、`present()` 後に現在のウィンドウの完成したフレームを取得します。
-- 保存先の準備ができ、キャプチャを予約すると `true` を返します。ファイルの書き込み完了を意味するものではありません。ネイティブ環境では、戻る前にパスを確認して不足する親フォルダーを作成します。空のパスや準備の失敗では `false` を返します。
-- ネイティブ環境の相対パスはデータフォルダーを基準に解決します。macOS/iOS のアプリバンドル内への保存は拒否し、`getUserDataPath()` を案内する Error を記録します。
-- ネイティブ環境のキャプチャとエンコードは、その後のフレーム処理中に実行します。書き込み結果を確認しながら一時ファイルから置き換え、書き込みの失敗は Error を 1 件記録します。
-- App のコードではその App のウィンドウが対象です。それ以外の場所では、開いているウィンドウがちょうど 1 つのときだけ動き、そうでなければエラーを記録して何もしません（`events` を参照）。
+要求元ウィンドウの完成したフレームを `events().afterFrame` の全通知後に撮影します。EVENT_DRIVEN でもフレームを要求します。メインスレッドの setup、update、draw、イベントコールバックで呼びます。デスクトップの読み戻しは非同期で、エンコードと書き込みは Writer スレッドで行います。戻り値の `bool` は保存先の準備と要求の受付の結果です。
 
-ネイティブの不透明ウィンドウでは、全ピクセルのアルファは255で、RGBは画面と一致します。macOSの透明ウィンドウ（`WindowSettings::setTransparent(true)`）ではストレートRGBAを返します。RGBは丸め付きでアンプリマルチプライし、アルファ0は `(0, 0, 0, 0)` になります。`grabScreen()`、スクリーンショットファイル、MCPのスクリーンショットに適用し、Fboの読み戻しは変更しません。
+ファイルは数フレーム後にできます。ファイルができてから処理するには、`EventListener screenshotListener` をメンバーに保持して `onScreenshotSave()` を使います。受付を拒否した要求も含め、成功または失敗を通知します。
 
 ```cpp
-// tcApp.cpp
-void tcApp::keyPressed(int key) {
-    if (key == 'S') {
-        saveScreenshot("frame.png");
-    }
+void tcApp::setup() {
+    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) { if (!e.result) logError() << e.result.message; });
 }
 ```
 
-- v0.9 の Vulkan ベータ版はこの読み戻し経路に対応しておらず、警告を出して意図的に失敗します。キャプチャには Vulkan の指定を外し、プラットフォーム標準のバックエンドで再ビルドしてください（実行時にバックエンドを切り替える API はありません）。
+同じフレームでピクセルを使うには、`EventListener frameListener` と `Texture texture` を tcApp のメンバーに保持し、`events().afterFrame` で同期の `grabScreen()` を呼びます。
 
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
+```cpp
+void tcApp::setup() {
+    frameListener = events().afterFrame.listen([this] { Pixels pixels; if (grabScreen(pixels)) texture.allocate(pixels); });
+}
 ```
 
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
+パスは要求時に確定し、不足する親フォルダーを作成します。相対パスはデータフォルダーを基準にします。macOS/iOS のアプリバンドル内には保存できないため、書き込み可能なユーザーデータを使います。
+
+```cpp
+void tcApp::keyPressed(int key) { if (key == 'S') saveScreenshot(getUserDataPath("frame.png")); }
 ```
+
+撮影前にウィンドウを閉じた場合や App が終了した場合は失敗を通知します。非表示の副ウィンドウは自身の画面表示を待ち、読み戻し中に非表示になった場合はその撮影を取り消します。ネイティブでは全ウィンドウの書き込みを撮影完了順に 1 件ずつ行います。通知には実行中の `runApp` または `runHeadlessApp` が必要で、その実行の終了後にイベントを届ける API はありません。ヘッドレス要求も同じイベントで失敗を通知します。
+
+ネイティブの不透明な撮影画像のアルファは 255 です。macOS の透明ウィンドウはストレート RGBA です。Web の代替経路は PNG/JPEG のキャンバスダウンロードを送信してからイベントを通知します。ブラウザーのディスク書き込み完了を確認する API はありません。Vulkan の読み戻しには未対応で、実行時に有効にする API はないため、標準バックエンドで再ビルドします。実際のメモリ枯渇時には stb_image_write 内で PNG エンコードが異常終了する場合があり、メモリ枯渇時の完了を保証する API はありません。
 '''
 details.ko = '''
-- 해석한 Window에 capture를 예약하고 EVENT_DRIVEN에서도 프레임을 요청합니다. afterFrame 알림이 모두 끝난 후 capture합니다.
-- 실제 메모리 고갈 시 PNG 인코딩에는 stb_image_write의 알려진 제약이 있으며, 인코더 내부에서 프로세스가 중단될 수 있습니다.
-- 메인 스레드의 setup, update, draw, 이벤트 콜백에서 호출하세요. Fbo에 그리는 동안 호출해도 `present()` 후 현재 윈도우의 완성된 프레임을 캡처합니다.
-- 저장 경로 준비와 캡처 예약이 완료되면 `true`를 반환합니다. 파일 쓰기가 끝났다는 뜻은 아닙니다. 네이티브 환경에서는 반환 전에 경로를 확인하고 없는 상위 폴더를 만듭니다. 빈 경로나 준비 실패는 `false`를 반환합니다.
-- 네이티브 환경의 상대 경로는 데이터 폴더를 기준으로 해석합니다. macOS/iOS의 앱 번들 내부 경로는 거부하고 `getUserDataPath()`를 안내하는 Error를 기록합니다.
-- 네이티브 환경의 캡처와 인코딩은 이후 프레임 처리 중 실행합니다. 쓰기 결과를 확인하며 임시 파일에서 교체하고 쓰기에 실패하면 Error 한 건을 기록합니다.
-- App 코드에서는 그 App의 창이 대상입니다. 그 밖의 곳에서는 열린 창이 정확히 하나일 때만 동작하며, 그렇지 않으면 오류를 기록하고 아무 동작도 하지 않습니다(`events` 참조).
+요청한 창의 완성된 프레임을 `events().afterFrame` 알림이 모두 끝난 후 캡처합니다. EVENT_DRIVEN에서도 프레임을 요청합니다. 메인 스레드의 setup, update, draw 또는 이벤트 콜백에서 호출합니다. 데스크톱 읽기는 비동기이며 인코딩과 쓰기는 Writer 스레드에서 수행합니다. 반환하는 `bool`은 대상 준비와 요청 등록 결과입니다.
 
-네이티브 불투명 윈도우에서는 모든 픽셀의 알파가 255이며 RGB는 화면과 일치합니다. macOS 투명 윈도우(`WindowSettings::setTransparent(true)`)에서는 스트레이트 RGBA를 반환합니다. RGB는 반올림하여 언프리멀티플라이하며 알파 0은 `(0, 0, 0, 0)`이 됩니다. `grabScreen()`, 스크린샷 파일, MCP 스크린샷에 적용하며 Fbo 읽기는 변경하지 않습니다.
+파일은 몇 프레임 후에 생성됩니다. 파일 생성 후 처리하려면 `EventListener screenshotListener`를 멤버로 유지하고 `onScreenshotSave()`를 사용합니다. 거부된 요청을 포함해 성공 또는 실패를 알립니다.
 
 ```cpp
-// tcApp.cpp
-void tcApp::keyPressed(int key) {
-    if (key == 'S') {
-        saveScreenshot("frame.png");
-    }
+void tcApp::setup() {
+    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) { if (!e.result) logError() << e.result.message; });
 }
 ```
 
-- v0.9의 Vulkan 베타는 이 읽기 경로를 지원하지 않으며 경고와 함께 의도적으로 실패합니다. 캡처 작업에는 Vulkan 지정을 해제하고 플랫폼 기본 백엔드로 다시 빌드합니다(실행 중 백엔드를 전환하는 API는 없습니다).
+같은 프레임에서 픽셀을 사용하려면 `EventListener frameListener`와 `Texture texture`를 tcApp 멤버로 유지하고 `events().afterFrame`에서 동기 `grabScreen()`을 호출합니다.
 
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
+```cpp
+void tcApp::setup() {
+    frameListener = events().afterFrame.listen([this] { Pixels pixels; if (grabScreen(pixels)) texture.allocate(pixels); });
+}
 ```
 
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
+경로는 요청 시 확정되며 없는 상위 폴더를 만듭니다. 상대 경로는 데이터 폴더를 기준으로 합니다. macOS/iOS 앱 번들 내부에는 저장할 수 없으므로 쓰기 가능한 사용자 데이터를 사용합니다.
+
+```cpp
+void tcApp::keyPressed(int key) { if (key == 'S') saveScreenshot(getUserDataPath("frame.png")); }
 ```
+
+캡처 전에 창을 닫거나 App이 끝나면 실패를 알립니다. 숨겨진 보조 창은 자신의 화면 표시를 기다리며 읽기 도중 숨겨지면 해당 캡처를 취소합니다. 네이티브에서는 모든 창의 쓰기를 캡처 완료 순서대로 한 건씩 수행합니다. 알림에는 실행 중인 `runApp` 또는 `runHeadlessApp`이 필요하며 실행 종료 후 이벤트를 전달하는 API는 없습니다. 헤드리스 요청도 같은 이벤트로 실패를 알립니다.
+
+네이티브 불투명 캡처의 알파는 255입니다. macOS 투명 창은 스트레이트 RGBA입니다. Web 대체 경로는 PNG/JPEG 캔버스 다운로드를 제출한 뒤 이벤트를 알립니다. 브라우저의 디스크 쓰기 완료를 확인하는 API는 없습니다. Vulkan 읽기는 지원하지 않으며 실행 중 활성화하는 API가 없으므로 기본 백엔드로 다시 빌드합니다. 실제 메모리 고갈 시 stb_image_write 내부에서 PNG 인코딩이 중단될 수 있으며 메모리 고갈 시 완료를 보장하는 API는 없습니다.
 '''
-related = ["grabScreen", "startRecording", "captureWindow", "Fbo::readPixels"]
+related = ["onScreenshotSave", "ScreenshotSaveEventArgs", "saveScreenshotAsync", "grabScreen", "startRecording", "captureWindow", "Fbo::readPixels"]
 platform_note.en = '''
-- Extensions are case-insensitive. Linux, Android, and iOS support png/jpg/jpeg/bmp; macOS additionally supports tiff/tif/gif, and Windows additionally supports tga.
-- On native platforms, unsupported or missing extensions append `.png`, such as `shot.xyz.png` or `shot.png`. A warning names the actual destination and supported formats; reported paths use that destination.
-- Web downloads PNG or JPEG using png/jpg/jpeg extensions. Other or missing extensions append `.png` with a warning; directories are ignored, and an empty filename receives a timestamped PNG name.
-- Web creates no folders or temporary files. `true` still means queued; later encoding or download failures, including a canvas tainted by cross-origin content without CORS, are logged as Errors. Browser disk completion cannot be observed, and the browser may request permission for multiple downloads.
-- `grabScreen()` is unsupported on Web.
+Extensions are case-insensitive. Linux, Android and iOS support png/jpg/jpeg/bmp; macOS also supports tiff/tif/gif and Windows also supports tga. Missing or unsupported extensions append `.png` and warn with the actual destination. Choose the format explicitly:
+
+```cpp
+void tcApp::keyPressed(int key) { if (key == 'S') saveScreenshot("frame.png"); }
+```
+
+Web uses only the download filename, supports PNG/JPEG, gives an empty name a timestamp, and appends `.png` for other extensions. It creates no folders or temporary files. `bool` means queued; receive encoding or download failures through the completion listener retained as an `EventListener screenshotListener` member:
+
+```cpp
+void tcApp::setup() {
+    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) { if (!e.result) logError() << e.result.message; });
+}
+```
+
+There is no API to confirm the browser's actual disk completion, bypass its download policy, or get synchronous window pixels on Web.
 '''
 platform_note.ja = '''
-- 拡張子の大文字と小文字は区別しません。Linux、Android、iOS は png/jpg/jpeg/bmp に対応し、macOS はさらに tiff/tif/gif、Windows はさらに tga に対応します。
-- ネイティブ環境では、未対応の拡張子や拡張子なしの場合に `.png` を追加し、`shot.xyz.png` や `shot.png` として保存します。警告には実際の保存先と対応形式を示し、報告するパスにもその保存先を使います。
-- Web では png/jpg/jpeg の拡張子で PNG または JPEG をダウンロードします。それ以外や拡張子なしの場合は、警告して `.png` を追加します。ディレクトリーは無視し、空のファイル名にはタイムスタンプ付きの PNG 名を使います。
-- Web ではフォルダーや一時ファイルを作成しません。`true` は予約済みを意味し、その後のエンコードやダウンロードの失敗は Error を記録します。CORS を許可していない別オリジンの内容で canvas が汚染された場合も含みます。ブラウザでのディスク保存完了は確認できず、複数ダウンロードの許可を求められる場合があります。
-- `grabScreen()` は Web に対応していません。
+拡張子の大文字と小文字は区別しません。Linux、Android、iOS は png/jpg/jpeg/bmp、macOS はさらに tiff/tif/gif、Windows はさらに tga に対応します。拡張子が未対応または省略されている場合は `.png` を追加し、実際の保存先を警告します。形式を明示して指定します。
+
+```cpp
+void tcApp::keyPressed(int key) { if (key == 'S') saveScreenshot("frame.png"); }
+```
+
+Web はダウンロードファイル名だけを使い、PNG/JPEG に対応します。空の名前にはタイムスタンプを付け、それ以外の拡張子には `.png` を追加します。フォルダーや一時ファイルは作成しません。`bool` は受付結果で、エンコードやダウンロードの失敗は、`EventListener screenshotListener` をメンバーに保持して受け取ります。
+
+```cpp
+void tcApp::setup() {
+    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) { if (!e.result) logError() << e.result.message; });
+}
+```
+
+ブラウザーの実際のディスク書き込み完了を確認する API、ダウンロードポリシーを回避する API、Web でウィンドウのピクセルを同期取得する API はありません。
 '''
 platform_note.ko = '''
-- 확장자는 대소문자를 구분하지 않습니다. Linux, Android, iOS는 png/jpg/jpeg/bmp를 지원하며 macOS는 추가로 tiff/tif/gif를, Windows는 추가로 tga를 지원합니다.
-- 네이티브 환경에서는 지원하지 않거나 없는 확장자에 `.png`를 붙여 `shot.xyz.png` 또는 `shot.png`로 저장합니다. 경고에 실제 저장 경로와 지원 형식을 표시하며 보고하는 경로에도 해당 저장 경로를 사용합니다.
-- Web에서는 png/jpg/jpeg 확장자로 PNG 또는 JPEG를 다운로드합니다. 다른 확장자이거나 확장자가 없으면 경고와 함께 `.png`를 붙입니다. 디렉터리는 무시하며 빈 파일명에는 타임스탬프가 포함된 PNG 이름을 사용합니다.
-- Web에서는 폴더나 임시 파일을 만들지 않습니다. `true`는 예약되었다는 뜻이며 이후 인코딩이나 다운로드 실패는 Error로 기록합니다. CORS를 허용하지 않은 다른 출처의 콘텐츠로 canvas가 오염된 경우도 포함합니다. 브라우저의 디스크 저장 완료는 확인할 수 없으며 여러 다운로드의 허용을 요청할 수 있습니다.
-- `grabScreen()`은 Web에서 지원하지 않습니다.
+확장자는 대소문자를 구분하지 않습니다. Linux, Android, iOS는 png/jpg/jpeg/bmp를 지원하며 macOS는 추가로 tiff/tif/gif, Windows는 추가로 tga를 지원합니다. 지원하지 않거나 없는 확장자에는 `.png`를 붙이고 실제 대상을 경고합니다. 형식을 명시하여 지정합니다.
+
+```cpp
+void tcApp::keyPressed(int key) { if (key == 'S') saveScreenshot("frame.png"); }
+```
+
+Web은 다운로드 파일 이름만 사용하며 PNG/JPEG를 지원합니다. 빈 이름에는 타임스탬프를 붙이며 다른 확장자에는 `.png`를 덧붙입니다. 폴더나 임시 파일은 만들지 않습니다. `bool`은 등록 결과이며 인코딩 또는 다운로드 실패는 `EventListener screenshotListener`를 멤버로 유지하여 받습니다.
+
+```cpp
+void tcApp::setup() {
+    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) { if (!e.result) logError() << e.result.message; });
+}
+```
+
+브라우저의 실제 디스크 쓰기 완료를 확인하거나 다운로드 정책을 우회하거나 Web에서 창 픽셀을 동기로 가져오는 API는 없습니다.
 '''
 snippet = '''
 void tcApp::keyPressed(int key) {
@@ -71753,20 +71774,68 @@ details.en = '''
 - On native platforms, `path` is the resolved absolute output path after extension normalization; if path resolution throws, it retains the requested path. On Web, it contains only the download filename.
 - `onScreenshotSave()` delivers the result on the main thread in a later frame, including rejected requests. Delivery requires `runApp` or `runHeadlessApp` and is suppressed after the requesting app run ends.
 - On Web, success means that the download click was submitted; the browser's actual disk-save completion cannot be observed.
+
+The file is written a few frames later. Retain `EventListener screenshotListener` as a tcApp member and act on the completion result:
+
+```cpp
+void tcApp::setup() {
+    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) { if (!e.result) logError() << e.result.message; });
+}
+```
+
+For pixels in the same frame, retain `EventListener frameListener` and `Texture texture` members:
+
+```cpp
+void tcApp::setup() {
+    frameListener = events().afterFrame.listen([this] { Pixels pixels; if (grabScreen(pixels)) texture.allocate(pixels); });
+}
+```
 '''
 details.ja = '''
 - `path` は保存先を示し、`result` は成功または失敗を表す `SaveResult` です。`if (e.result)` で確認できます。
 - ネイティブ環境の `path` は拡張子の補正後に解決した絶対保存パスです。パス解決で例外が発生した場合は要求時のパスを保持します。Web ではダウンロードファイル名だけを保持します。
 - `onScreenshotSave()` は、受付を拒否した要求も含め、後のフレームのメインスレッドで結果を通知します。通知には `runApp` または `runHeadlessApp` による実行が必要で、要求元のアプリ実行が終了すると通知を抑止します。
 - Web の成功はダウンロード用のクリックを送信したことを示します。ブラウザが実際にディスクへ保存し終えたかは確認できません。
+
+ファイルは数フレーム後に書き込みます。`EventListener screenshotListener` を tcApp のメンバーに保持し、完了結果を受け取ります。
+
+```cpp
+void tcApp::setup() {
+    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) { if (!e.result) logError() << e.result.message; });
+}
+```
+
+同じフレームでピクセルを使うには、`EventListener frameListener` と `Texture texture` をメンバーに保持します。
+
+```cpp
+void tcApp::setup() {
+    frameListener = events().afterFrame.listen([this] { Pixels pixels; if (grabScreen(pixels)) texture.allocate(pixels); });
+}
+```
 '''
 details.ko = '''
 - `path`는 저장 대상을 나타내고 `result`는 성공 또는 실패를 나타내는 `SaveResult`입니다. `if (e.result)`로 확인할 수 있습니다.
 - 네이티브 환경의 `path`는 확장자 보정 후 해석한 절대 출력 경로입니다. 경로 해석 중 예외가 발생하면 요청한 경로를 유지합니다. Web에서는 다운로드 파일 이름만 저장합니다.
 - `onScreenshotSave()`는 거부된 요청도 포함하여 이후 프레임의 메인 스레드에서 결과를 알립니다. 알림에는 `runApp` 또는 `runHeadlessApp` 실행이 필요하며 요청한 앱 실행이 끝나면 알림을 억제합니다.
 - Web의 성공은 다운로드 클릭을 제출했다는 뜻입니다. 브라우저가 실제로 디스크 저장을 완료했는지는 확인할 수 없습니다.
+
+파일은 몇 프레임 후에 기록됩니다. `EventListener screenshotListener`를 tcApp 멤버로 유지하고 완료 결과를 받습니다.
+
+```cpp
+void tcApp::setup() {
+    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) { if (!e.result) logError() << e.result.message; });
+}
+```
+
+같은 프레임에서 픽셀을 사용하려면 `EventListener frameListener`와 `Texture texture`를 멤버로 유지합니다.
+
+```cpp
+void tcApp::setup() {
+    frameListener = events().afterFrame.listen([this] { Pixels pixels; if (grabScreen(pixels)) texture.allocate(pixels); });
+}
+```
 '''
-related = ["saveScreenshotAsync", "onScreenshotSave", "SaveResult"]
+related = ["saveScreenshot", "saveScreenshotAsync", "onScreenshotSave", "SaveResult"]
 
 ["ScreenshotSaveEventArgs::path"]
 description.en = "Contains the screenshot's resolved output destination."
@@ -71811,91 +71880,64 @@ details.ko = '''
 related = ["SaveResult", "ScreenshotSaveEventArgs", "onScreenshotSave"]
 
 ["saveScreenshotAsync"]
-description.en = "Requests an asynchronous screenshot save."
-description.ja = "スクリーンショットの非同期保存を要求する。"
-description.ko = "스크린샷의 비동기 저장을 요청한다."
+description.en = "Provides a deprecated alias for saveScreenshot()."
+description.ja = "saveScreenshot() の非推奨の別名を提供する。"
+description.ko = "saveScreenshot()의 사용 중단 예정 별칭을 제공한다."
 details.en = '''
-- Queues an asynchronous capture on the resolved Window and requests a frame. Each Window drains only its own capture queue.
-- Call `saveScreenshotAsync(path)` on the main thread to capture the requesting window at its next presentation. The function returns `void`; receive the result through `onScreenshotSave()`.
-- The destination is fixed at submission. Path and extension rules are described in `ScreenshotSaveEventArgs::path`.
-- On native platforms, encoding and writing run on a worker, but GPU readback still runs on the main thread and may stall the capture frame.
-- Hidden secondary windows wait for their own next presentation without blocking captures in other windows. Requests for the main window also request a redraw.
-- Native writes across all windows run one at a time in capture-completion order. A slow write delays later writes; serialize other saves to the same destination yourself.
-- Closing the window before capture, calling without a render window, or supplying an empty native path produces a deferred failure. Headless calls have no render window.
-- On Web, the canvas is captured and submitted as a PNG or JPEG download. The meaning of success is described in `ScreenshotSaveEventArgs::result`.
-- Completion timing, application lifetime and listener retention are described in `onScreenshotSave`.
-- In App code it uses the App's own window; elsewhere it needs exactly one open window, and otherwise logs an error and does nothing (see `events`).
+Deprecated; use `saveScreenshot()`. This void compatibility name forwards to it and will be removed in v1.0.0. The file is written a few frames later; retain an `EventListener screenshotListener` member and listen for completion:
 
-For window readback alpha precision and the Fbo alternative for exact alpha, see `grabScreen`.
-
-- Vulkan beta in v0.9 does not support this readback path; it intentionally fails with a warning. For capture work, clear the Vulkan override and rebuild with the platform's default backend (there is no runtime backend switch):
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
+```cpp
+void tcApp::setup() {
+    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) { if (!e.result) logError() << e.result.message; });
+}
 ```
 
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
+For pixels in the same frame, retain `EventListener frameListener` and `Texture texture` members and use `grabScreen()` in `events().afterFrame`:
+
+```cpp
+void tcApp::setup() {
+    frameListener = events().afterFrame.listen([this] { Pixels pixels; if (grabScreen(pixels)) texture.allocate(pixels); });
+}
 ```
 '''
 details.ja = '''
-- 解決した Window に非同期 capture を予約してフレームを要求します。各 Window は自分の capture queue だけを処理します。
-- メインスレッドで `saveScreenshotAsync(path)` を呼ぶと、要求元ウィンドウの次の画面表示時に撮影します。戻り値は `void` で、結果は `onScreenshotSave()` で受け取ります。
-- 保存先は要求時に確定します。パスと拡張子の規則は、`ScreenshotSaveEventArgs::path` を参照してください。
-- ネイティブではエンコードと書き込みをワーカーで行いますが、GPU からの読み戻しはメインスレッドで行うため、撮影するフレームが停止する場合があります。
-- 非表示の副ウィンドウは自身の次の画面表示を待ち、他のウィンドウの撮影を妨げません。メインウィンドウへの要求は再描画も要求します。
-- ネイティブでは全ウィンドウの書き込みを撮影完了順に 1 件ずつ処理します。遅い書き込みは後続の書き込みを遅らせます。同じ保存先への他の保存処理は、呼び出し側で直列化してください。
-- 撮影前にウィンドウを閉じた場合、描画ウィンドウなしで呼んだ場合、ネイティブで空のパスを渡した場合は、後から失敗を通知します。ヘッドレス実行には描画ウィンドウがありません。
-- Web ではキャンバスを撮影し、PNG または JPEG のダウンロードとして送信します。成功の意味は、`ScreenshotSaveEventArgs::result` を参照してください。
-- 完了通知のタイミング、アプリの実行期間、リスナーの保持については、`onScreenshotSave` を参照してください。
-- App のコードではその App のウィンドウが対象です。それ以外の場所では、開いているウィンドウがちょうど 1 つのときだけ動き、そうでなければエラーを記録して何もしません（`events` を参照）。
+非推奨です。`saveScreenshot()` を使います。戻り値が void の互換名で、呼び出しを転送し、v1.0.0 で削除します。ファイルは数フレーム後に書き込みます。`EventListener screenshotListener` をメンバーに保持して完了を受け取ります。
 
-ウィンドウの読み戻しのアルファ精度と、正確なアルファ値に Fbo を使う方法は `grabScreen` を参照してください。
-
-- v0.9 の Vulkan ベータ版はこの読み戻し経路に対応しておらず、警告を出して意図的に失敗します。キャプチャには Vulkan の指定を外し、プラットフォーム標準のバックエンドで再ビルドしてください（実行時にバックエンドを切り替える API はありません）。
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
+```cpp
+void tcApp::setup() {
+    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) { if (!e.result) logError() << e.result.message; });
+}
 ```
 
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
+同じフレームでピクセルを使うには、`EventListener frameListener` と `Texture texture` をメンバーに保持し、`events().afterFrame` で `grabScreen()` を使います。
+
+```cpp
+void tcApp::setup() {
+    frameListener = events().afterFrame.listen([this] { Pixels pixels; if (grabScreen(pixels)) texture.allocate(pixels); });
+}
 ```
 '''
 details.ko = '''
-- 해석한 Window에 비동기 capture를 예약하고 프레임을 요청합니다. 각 Window는 자신의 capture queue만 처리합니다.
-- 메인 스레드에서 `saveScreenshotAsync(path)`를 호출하면 요청한 창이 다음에 화면을 표시할 때 캡처합니다. 반환형은 `void`이며 결과는 `onScreenshotSave()`로 받습니다.
-- 저장 대상은 요청 시 확정됩니다. 경로와 확장자 규칙은 `ScreenshotSaveEventArgs::path`를 참조하세요.
-- 네이티브에서는 워커가 인코딩과 쓰기를 수행하지만 GPU 읽기는 메인 스레드에서 수행하므로 캡처하는 프레임이 지연될 수 있습니다.
-- 숨겨진 보조 창은 자신의 다음 화면 표시를 기다리며 다른 창의 캡처를 막지 않습니다. 메인 창에 대한 요청은 다시 그리기도 요청합니다.
-- 네이티브에서는 모든 창의 쓰기를 캡처 완료 순서대로 한 건씩 처리합니다. 느린 쓰기는 이후 쓰기를 지연시킵니다. 같은 대상에 대한 다른 저장 작업은 호출자가 직렬화해야 합니다.
-- 캡처 전에 창을 닫거나, 렌더 창 없이 호출하거나, 네이티브에서 빈 경로를 전달하면 나중에 실패를 통지합니다. 헤드리스 실행에는 렌더 창이 없습니다.
-- Web에서는 캔버스를 캡처하여 PNG 또는 JPEG 다운로드로 제출합니다. 성공의 의미는 `ScreenshotSaveEventArgs::result`를 참조하세요.
-- 완료 통지 시점, 앱 실행 기간과 리스너 유지는 `onScreenshotSave`를 참조하세요.
-- App 코드에서는 그 App의 창이 대상입니다. 그 밖의 곳에서는 열린 창이 정확히 하나일 때만 동작하며, 그렇지 않으면 오류를 기록하고 아무 동작도 하지 않습니다(`events` 참조).
+사용 중단 예정입니다. `saveScreenshot()`을 사용합니다. void를 반환하는 호환 이름이며 호출을 전달하고 v1.0.0에서 제거됩니다. 파일은 몇 프레임 후에 기록됩니다. `EventListener screenshotListener`를 멤버로 유지하고 완료를 받습니다.
 
-윈도우 읽기의 알파 정밀도와 정확한 알파 값을 위해 Fbo를 사용하는 방법은 `grabScreen`을 참조합니다.
-
-- v0.9의 Vulkan 베타는 이 읽기 경로를 지원하지 않으며 경고와 함께 의도적으로 실패합니다. 캡처 작업에는 Vulkan 지정을 해제하고 플랫폼 기본 백엔드로 다시 빌드합니다(실행 중 백엔드를 전환하는 API는 없습니다).
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
+```cpp
+void tcApp::setup() {
+    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) { if (!e.result) logError() << e.result.message; });
+}
 ```
 
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
+같은 프레임에서 픽셀을 사용하려면 `EventListener frameListener`와 `Texture texture`를 멤버로 유지하고 `events().afterFrame`에서 `grabScreen()`을 사용합니다.
+
+```cpp
+void tcApp::setup() {
+    frameListener = events().afterFrame.listen([this] { Pixels pixels; if (grabScreen(pixels)) texture.allocate(pixels); });
+}
 ```
 '''
 related = ["onScreenshotSave", "ScreenshotSaveEventArgs", "saveScreenshot", "Fbo::readPixels", "grabScreen"]
 snippet = '''
 void tcApp::setup() {
-    saveScreenshotAsync("screenshot.png");
+    saveScreenshot("screenshot.png");
 }
 '''
 
@@ -71905,20 +71947,68 @@ description.ja = "スクリーンショットの非同期保存の完了イベ�
 description.ko = "스크린샷 비동기 저장의 완료 이벤트를 반환한다."
 details.en = '''
 - Returns the host-owned `Event<ScreenshotSaveEventArgs>&`. Register with `onScreenshotSave().listen(...)` and retain the returned `EventListener` as a member; destroying it disconnects the listener.
-- While the requesting application run remains active, each `saveScreenshotAsync` request produces one notification on the main thread in a later frame, including rejected requests. Notification never occurs inside the request call.
+- While the requesting application run remains active, each `saveScreenshot` request produces one notification on the main thread in a later frame, including rejected requests. Notification never occurs inside the request call.
 - Notifications are delivered during `runApp` or `runHeadlessApp`. A bare `main()` without an application run receives no completion events, and notifications belonging to an ended run are suppressed.
+
+The file is written a few frames later. Retain `EventListener screenshotListener` as a tcApp member and act on the completion result:
+
+```cpp
+void tcApp::setup() {
+    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) { if (!e.result) logError() << e.result.message; });
+}
+```
+
+For pixels in the same frame, retain `EventListener frameListener` and `Texture texture` members:
+
+```cpp
+void tcApp::setup() {
+    frameListener = events().afterFrame.listen([this] { Pixels pixels; if (grabScreen(pixels)) texture.allocate(pixels); });
+}
+```
 '''
 details.ja = '''
 - ホストが所有する `Event<ScreenshotSaveEventArgs>&` を返します。`onScreenshotSave().listen(...)` で登録し、返された `EventListener` をメンバーとして保持してください。破棄するとリスナーの登録が解除されます。
-- 要求元のアプリの実行が続いている間は、受付に失敗した要求も含め、`saveScreenshotAsync` の各要求について後のフレームのメインスレッドで 1 回通知します。要求の呼び出し中には通知しません。
+- 要求元のアプリの実行が続いている間は、受付に失敗した要求も含め、`saveScreenshot` の各要求について後のフレームのメインスレッドで 1 回通知します。要求の呼び出し中には通知しません。
 - 通知は `runApp` または `runHeadlessApp` の実行中に行います。アプリの実行を伴わない単独の `main()` では完了イベントは発生せず、終了したアプリ実行に属する通知も行いません。
+
+ファイルは数フレーム後に書き込みます。`EventListener screenshotListener` を tcApp のメンバーに保持し、完了結果を受け取ります。
+
+```cpp
+void tcApp::setup() {
+    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) { if (!e.result) logError() << e.result.message; });
+}
+```
+
+同じフレームでピクセルを使うには、`EventListener frameListener` と `Texture texture` をメンバーに保持します。
+
+```cpp
+void tcApp::setup() {
+    frameListener = events().afterFrame.listen([this] { Pixels pixels; if (grabScreen(pixels)) texture.allocate(pixels); });
+}
+```
 '''
 details.ko = '''
 - 호스트가 소유하는 `Event<ScreenshotSaveEventArgs>&`를 반환합니다. `onScreenshotSave().listen(...)`으로 등록하고 반환된 `EventListener`를 멤버로 유지해야 합니다. 파괴하면 리스너 등록이 해제됩니다.
-- 요청한 앱의 실행이 유지되는 동안에는 거부된 요청을 포함해 각 `saveScreenshotAsync` 요청에 대해 이후 프레임의 메인 스레드에서 한 번 통지합니다. 요청 호출 중에는 통지하지 않습니다.
+- 요청한 앱의 실행이 유지되는 동안에는 거부된 요청을 포함해 각 `saveScreenshot` 요청에 대해 이후 프레임의 메인 스레드에서 한 번 통지합니다. 요청 호출 중에는 통지하지 않습니다.
 - 통지는 `runApp` 또는 `runHeadlessApp` 실행 중에 전달됩니다. 앱 실행이 없는 일반 `main()`에서는 완료 이벤트가 발생하지 않으며, 종료된 앱 실행에 속한 통지도 전달하지 않습니다.
+
+파일은 몇 프레임 후에 기록됩니다. `EventListener screenshotListener`를 tcApp 멤버로 유지하고 완료 결과를 받습니다.
+
+```cpp
+void tcApp::setup() {
+    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) { if (!e.result) logError() << e.result.message; });
+}
+```
+
+같은 프레임에서 픽셀을 사용하려면 `EventListener frameListener`와 `Texture texture`를 멤버로 유지합니다.
+
+```cpp
+void tcApp::setup() {
+    frameListener = events().afterFrame.listen([this] { Pixels pixels; if (grabScreen(pixels)) texture.allocate(pixels); });
+}
+```
 '''
-related = ["saveScreenshotAsync", "ScreenshotSaveEventArgs", "EventListener"]
+related = ["saveScreenshot", "saveScreenshotAsync", "ScreenshotSaveEventArgs", "EventListener"]
 snippet = '''
 // tcApp.h: add this member to tcApp.
 EventListener screenshotListener;
