@@ -1,4 +1,5 @@
 @echo off
+setlocal EnableExtensions DisableDelayedExpansion
 REM =============================================================================
 REM trusscli Build Script (Windows)
 REM =============================================================================
@@ -6,6 +7,53 @@ REM Run this script to build trusscli (TrussC Hub GUI + the
 REM trusscli command-line tool — same binary, different entry points).
 REM =============================================================================
 
+set "JOBS="
+:parse_args
+if "%~1"=="" goto args_done
+if "%~1"=="--jobs" goto parse_jobs
+if "%~1"=="--help" goto help
+if "%~1"=="-h" goto help
+echo ERROR: Unknown option: %~1 >&2
+call :usage
+exit /b 1
+
+:parse_jobs
+set "JOBS=%~2"
+if not defined JOBS goto invalid_jobs
+REM Validate as text, so leading zeros and large counts are not batch arithmetic.
+setlocal EnableDelayedExpansion
+set "NON_DIGITS=!JOBS!"
+for %%d in (0 1 2 3 4 5 6 7 8 9) do set "NON_DIGITS=!NON_DIGITS:%%d=!"
+if defined NON_DIGITS (
+    endlocal
+    goto invalid_jobs
+)
+set "NON_ZERO=!JOBS:0=!"
+if not defined NON_ZERO (
+    endlocal
+    goto invalid_jobs
+)
+endlocal
+shift
+shift
+goto parse_args
+
+:invalid_jobs
+echo ERROR: --jobs requires a positive integer. >&2
+call :usage
+exit /b 1
+
+:help
+call :usage
+exit /b 0
+
+:usage
+echo Usage: %~nx0 [options]
+echo   --jobs N           Use N parallel build jobs ^(positive integer^)
+echo   -h, --help         Show this help
+exit /b 0
+
+:args_done
 echo ==========================================
 echo   trusscli Build Script
 echo ==========================================
@@ -103,10 +151,29 @@ if %ERRORLEVEL% neq 0 (
     exit /b 1
 )
 
-REM Build
+REM Calculate parallel jobs from available RAM, matching build_linux.sh.
+if defined JOBS goto jobs_ready
+set "AVAIL_MIB="
+REM Convert KiB to MiB in PowerShell before using signed 32-bit batch arithmetic.
+for /f %%m in ('powershell -NoProfile -Command "try { $kb = (Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).FreePhysicalMemory; if ($null -eq $kb -or $kb -lt 0) { exit 1 }; [math]::Floor($kb / 1024) } catch { exit 1 }" 2^>nul') do set "AVAIL_MIB=%%m"
+if not defined AVAIL_MIB (
+    echo Available memory query failed; using the build tool's default parallel jobs.
+    goto jobs_ready
+)
+set /a JOBS=AVAIL_MIB / 1536
+if %JOBS% lss 1 set "JOBS=1"
+set /a MAX_JOBS=%NUMBER_OF_PROCESSORS% + 2
+if %JOBS% gtr %MAX_JOBS% set "JOBS=%MAX_JOBS%"
+
+:jobs_ready
+REM Build; an empty JOBS preserves the previous fallback of bare --parallel.
 echo.
-echo Building...
-cmake --build . --config MinSizeRel --parallel
+if defined JOBS (
+    echo Building ^(parallel jobs: %JOBS%^)...
+) else (
+    echo Building...
+)
+cmake --build . --config MinSizeRel --parallel %JOBS%
 if %ERRORLEVEL% neq 0 (
     echo.
     echo ERROR: Build failed!

@@ -24,7 +24,7 @@ Inspired by openFrameworks, implemented simply with modern C++.
 
 The script offers to add `trusscli` to your PATH, then opens the TrussC Hub. Builds before this layout change lived in `tools/bin`; the build script moves your PATH entry.
 
-For headless Linux builds with dependencies installed, run `./tools/build_linux.sh --no-deps --jobs 2 --non-interactive --no-launch`; macOS accepts the same options with `./tools/build_mac.command` (`--no-deps` is a no-op).
+For headless Linux builds with dependencies installed, run `./tools/build_linux.sh --no-deps --jobs 2 --non-interactive --no-launch`; macOS accepts the same options with `./tools/build_mac.command` (`--no-deps` is a no-op). On Windows, use `set "TC_NO_LAUNCH=1"` followed by `tools\build_win.bat --jobs 2 <NUL` (`--jobs N` selects the parallel job count).
 
 **2. Create a project and run it**, in whichever way you prefer:
 
