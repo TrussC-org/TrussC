@@ -2009,6 +2009,7 @@ bool runWindowTick(std::chrono::steady_clock::time_point now, double sourceDurat
             if (!presentation && tc_internal_gpu_frame_has_work()) endGpuFrame();
         }
 #ifndef __EMSCRIPTEN__
+        if (hidden || currentWindowCloseRecorded()) failMcpScreenshots(ctx);
         // Expiry does not require a frame. Keep producers queued for a safe
         // readback after a later admitted frame, until their existing deadline.
         // Admission itself may block, so expiry uses a fresh clock sample.

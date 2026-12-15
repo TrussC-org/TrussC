@@ -826,7 +826,7 @@ void registerStandardTools(Server& server) {
     };
 
 
-    coreTool(server, "tc_get_screenshot", "Returns the image to you as PNG/JPEG. Defaults to full-resolution PNG; pass width for a downscaled monitoring thumbnail (aspect preserved, never upscales) and format 'jpg' for small payloads. Cheap to poll. A Window is captured only while visible: one tc_list_windows reports occluded fails at once, and one that renders no frame within 5 s fails then.")
+    coreTool(server, "tc_get_screenshot", "Returns the image to you as PNG/JPEG. Defaults to full-resolution PNG; pass width for a downscaled monitoring thumbnail (aspect preserved, never upscales) and format 'jpg' for small payloads. GPU downscale and asynchronous readback share one capture per window/frame; replies can arrive one or more frames later. A capture can still delay the frame that follows it on slow machines. A Window is captured only while visible: one tc_list_windows reports occluded fails at once, and one that renders no frame within 5 s fails then.")
         .level(ToolLevel::ReadOnly)
         .arg<std::string>("format", "'png' (default, lossless) or 'jpg'", false)
         .arg<int>("width", "Target width in pixels, aspect preserved (clamped 16-4096; never upscales; omit = full resolution)", false)
@@ -854,26 +854,21 @@ void registerStandardTools(Server& server) {
             auto* ctx = resolveWindowCtx(windowIdx, err, !args.contains("window"));
             if (!ctx) return err;
 
-            // Two-stage deferral: the main stage runs right after the TARGET
-            // window's present(), inside that window's own tick, where its
-            // drawable is current (mid-frame the framebuffer is blank —
-            // drawing is deferred; from another window's tick a secondary
-            // window's back buffer is not the one read, #243). It only grabs
-            // the pixels; the returned closure — downscale + encode + Base64 —
-            // runs on the HTTP worker blocked on this reply.
             const float dpiScale = ctx->dpiScale;
-            mcp::deferToolResultTwoStage([format, reqWidth, quality, dpiScale]() -> std::function<json()> {
-                auto px = std::make_shared<trussc::Pixels>();
-                bool grabbed = trussc::captureWindow(*px);
-                return [px, grabbed, format, reqWidth, quality, dpiScale]() -> json {
-                    if (!grabbed) {
-                        return json{{"status", "error"}, {"message", "Failed to grab screen"}};
+            auto request = trussc::internal::queueMcpScreenshot(*ctx, reqWidth);
+            mcp::deferToolResultTwoStage([request, format, reqWidth, quality, dpiScale]() -> std::function<json()> {
+                return [request, format, reqWidth, quality, dpiScale]() -> json {
+                    if (!request->image) {
+                        return json{{"status", "error"}, {"message", "Failed to grab screen (window hidden, closed, reloaded or device unavailable)"}};
                     }
-                    auto image = internal::pixelsToImageJson(*px, format, reqWidth, quality);
-                    image["dpiScale"] = dpiScale;
-                    return internal::imageContentResult(std::move(image));
+                    auto& image = *request->image;
+                    trussc::internal::prepareMcpCapture(image);
+                    auto result = internal::pixelsToImageJson(*image.pixels, format, reqWidth, quality);
+                    result["dpiScale"] = dpiScale;
+                    return internal::imageContentResult(std::move(result));
                 };
             }, ctx);
+            mcp::internal::deferralState().ready = [request] { return request->done; };
             return json(nullptr);  // ignored — deferred result is sent instead
         });
 

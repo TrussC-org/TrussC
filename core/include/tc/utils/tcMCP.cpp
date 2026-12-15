@@ -379,7 +379,7 @@ DeferralState& deferralState() {
 
 void resetDeferralState() noexcept {
     auto& state = deferralState();
-    state.produce = {}; state.produceTwoStage = {}; state.envelope = {};
+    state.produce = {}; state.produceTwoStage = {}; state.envelope = {}; state.ready = {};
     state.requested = state.twoStageRequested = state.hasEnvelope = state.observeWindow = false;
     state.owner = state.target = nullptr;
     state.appOwner.reset();

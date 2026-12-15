@@ -2,6 +2,7 @@
 #include "tc/utils/tcSaveResult.h"
 #include "tc/utils/tcResourceLoad.h"
 #include <deque>
+#include "internal/tcMcpScreenshot.h"
 
 namespace trussc {
 namespace fs = std::filesystem;

@@ -2318,7 +2318,8 @@ namespace internal {
     bool captureWindowAsync(
         const std::function<void(const CaptureReadback&)>& completion,
         const std::shared_ptr<CaptureStagingPool>& pool = nullptr,
-        const std::function<void()>& finished = {});
+        const std::function<void()>& finished = {},
+        int requestedWidth = 0);
 #endif
 }
 

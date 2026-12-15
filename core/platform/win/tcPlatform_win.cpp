@@ -18,6 +18,7 @@
 #include <shellscalingapi.h>
 #include <shellapi.h>
 #include <d3d11.h>
+#include <wrl/client.h>
 
 // sokol_app のウィンドウ取得
 #include "tc/app/backend/tc_app.h"
@@ -326,6 +327,100 @@ std::pair<size_t, size_t> internal::captureWindowSize(const internal::WindowCont
     const auto dimensions = windowDimensions(ctx);
     return {size_t(std::max(0, dimensions.fbWidth)), size_t(std::max(0, dimensions.fbHeight))};
 }
+
+#if !defined(SOKOL_VULKAN)
+namespace internal {
+namespace {
+using Microsoft::WRL::ComPtr;
+class D3DMcpCapture final : public McpCaptureBackend {
+    ComPtr<ID3D11Texture2D> mips_, staging_;
+    ComPtr<ID3D11ShaderResourceView> view_;
+    ID3D11Device* device_ = nullptr; // textures retain the device
+    D3D11_TEXTURE2D_DESC source_{};
+    unsigned mip_ = ~0u;
+    std::shared_ptr<McpCaptureBuffer> image_;
+    std::shared_ptr<void> lease_;
+public:
+    bool start(int requested, const std::shared_ptr<McpCaptureBuffer>& image,
+               const std::shared_ptr<void>& lease) override {
+        if (!sg_isvalid() || hasPublicFboActivation()) return false;
+        CapturePrefixScope phase;
+        auto* rtv = (ID3D11RenderTargetView*)windowCaptureSource().swapchain.d3d11.render_view;
+        auto* device = (ID3D11Device*)sg_d3d11_device();
+        auto* context = (ID3D11DeviceContext*)sg_d3d11_device_context();
+        if (!rtv || !device || !context) return false;
+        ComPtr<ID3D11Resource> resource;
+        rtv->GetResource(resource.GetAddressOf());
+        ComPtr<ID3D11Texture2D> back;
+        if (!resource || FAILED(resource.As(&back))) return false;
+        D3D11_TEXTURE2D_DESC desc{};
+        back->GetDesc(&desc);
+        if (!desc.Width || !desc.Height || desc.Width > INT_MAX || desc.Height > INT_MAX ||
+            (desc.Format != DXGI_FORMAT_R10G10B10A2_UNORM && desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM &&
+             desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM_SRGB)) return false;
+        mcp::internal::reconcileWindowCapture(desc.Width, desc.Height);
+        const unsigned mip = mcpCaptureMip(int(desc.Width), requested);
+        if (device_ != device || source_.Width != desc.Width || source_.Height != desc.Height || source_.Format != desc.Format) {
+            mips_.Reset(); staging_.Reset(); view_.Reset(); mip_ = ~0u;
+            source_ = desc; device_ = device;
+        }
+        if ((mip || desc.SampleDesc.Count > 1) && !mips_) {
+            auto texture = desc;
+            texture.MipLevels = 0; texture.ArraySize = 1;
+            texture.SampleDesc = {1, 0}; texture.Usage = D3D11_USAGE_DEFAULT;
+            texture.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+            texture.CPUAccessFlags = 0; texture.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
+            if (FAILED(device->CreateTexture2D(&texture, nullptr, mips_.GetAddressOf())) ||
+                FAILED(device->CreateShaderResourceView(mips_.Get(), nullptr, view_.GetAddressOf()))) return false;
+        }
+        const int width = int(desc.Width >> mip), height = (std::max)(1, int(desc.Height >> mip));
+        if (mip != mip_) {
+            staging_.Reset();
+            auto texture = desc;
+            texture.Width = width; texture.Height = height; texture.MipLevels = 1; texture.ArraySize = 1;
+            texture.SampleDesc = {1, 0}; texture.Usage = D3D11_USAGE_STAGING;
+            texture.BindFlags = 0; texture.CPUAccessFlags = D3D11_CPU_ACCESS_READ; texture.MiscFlags = 0;
+            if (FAILED(device->CreateTexture2D(&texture, nullptr, staging_.GetAddressOf()))) return false;
+            mip_ = mip;
+        }
+        allocateMcpCapture(*image, width, height);
+        if (mip || desc.SampleDesc.Count > 1) {
+            if (desc.SampleDesc.Count > 1) context->ResolveSubresource(mips_.Get(), 0, back.Get(), 0, desc.Format);
+            else context->CopySubresourceRegion(mips_.Get(), 0, 0, 0, 0, back.Get(), 0, nullptr);
+            if (mip) context->GenerateMips(view_.Get());
+            context->CopySubresourceRegion(staging_.Get(), 0, 0, 0, 0, mips_.Get(), mip, nullptr);
+        } else {
+            // Full-resolution single-sample requests need no intermediate copy.
+            context->CopySubresourceRegion(staging_.Get(), 0, 0, 0, 0, back.Get(), 0, nullptr);
+        }
+        image->layout = desc.Format == DXGI_FORMAT_R10G10B10A2_UNORM
+            ? McpCaptureBuffer::Layout::RGB10A2 : McpCaptureBuffer::Layout::BGRA8;
+        image_ = image; lease_ = lease;
+        return true;
+    }
+    PollState poll() override {
+        auto* context = (ID3D11DeviceContext*)sg_d3d11_device_context();
+        if (!context || !image_) return PollState::Failed;
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        const HRESULT result = context->Map(staging_.Get(), 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &mapped);
+        if (result == DXGI_ERROR_WAS_STILL_DRAWING) return PollState::Pending;
+        if (FAILED(result)) { image_.reset(); lease_.reset(); return PollState::Failed; }
+        auto& pixels = *image_->pixels;
+        const size_t stride = size_t(pixels.getWidth())*4;
+        const bool ok = mapped.pData && mapped.RowPitch >= stride;
+        if (ok) for (int y = 0; y < pixels.getHeight(); ++y)
+            std::memcpy(pixels.getData() + size_t(y)*stride, (const char*)mapped.pData + size_t(y)*mapped.RowPitch, stride);
+        context->Unmap(staging_.Get(), 0);
+        image_.reset(); lease_.reset();
+        return ok ? PollState::Complete : PollState::Failed;
+    }
+};
+}
+std::shared_ptr<McpCaptureBackend> makeMcpCaptureBackend() { return std::make_shared<D3DMcpCapture>(); }
+}
+#else
+std::shared_ptr<internal::McpCaptureBackend> internal::makeMcpCaptureBackend() { return {}; }
+#endif
 
 bool captureWindow(Pixels& outPixels) {
 #if defined(SOKOL_VULKAN)
