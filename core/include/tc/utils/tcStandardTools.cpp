@@ -815,7 +815,7 @@ void registerStandardTools(Server& server) {
         // a window that turns hidden later still gets the timeout.
         if (requireVisible && win->isOccluded()) {
             err = json{{"status", "error"},
-                       {"message", "window " + std::to_string(windowIdx) +
+                       {"message", "window " + std::to_string(trussc::internal::WindowRequestAccess::creationId(*win)) +
                                    " is not visible (the OS reports it hidden: minimized, "
                                    "covered, on another Space, or the screen locked or "
                                    "off), so it renders no frames: make it visible and "
@@ -855,14 +855,14 @@ void registerStandardTools(Server& server) {
             if (!ctx) return err;
 
             const float dpiScale = ctx->dpiScale;
-            auto request = trussc::internal::queueMcpScreenshot(*ctx, reqWidth);
+            auto request = trussc::internal::queueWindowCapture(*ctx, reqWidth, acquireScreenshotCredit());
             mcp::deferToolResultTwoStage([request, format, reqWidth, quality, dpiScale]() -> std::function<json()> {
                 return [request, format, reqWidth, quality, dpiScale]() -> json {
                     if (!request->image) {
                         return json{{"status", "error"}, {"message", "Failed to grab screen (window hidden, closed, reloaded or device unavailable)"}};
                     }
                     auto& image = *request->image;
-                    trussc::internal::prepareMcpCapture(image);
+                    trussc::internal::prepareWindowCapture(image);
                     auto result = internal::pixelsToImageJson(*image.pixels, format, reqWidth, quality);
                     result["dpiScale"] = dpiScale;
                     return internal::imageContentResult(std::move(result));
@@ -1637,7 +1637,7 @@ void registerStandardTools(Server& server) {
     };
     server.registerTool(std::move(stencil));
 
-    coreTool(server, "tc_save_screenshot", "Writes an image file to disk; returns only the path and status. A Window is captured only while visible: one tc_list_windows reports occluded fails at once, and one that renders no frame within 5 s fails then.")
+    coreTool(server, "tc_save_screenshot", "Writes a full-resolution image through asynchronous desktop readback and the file Writer; replies with the path and status after writing. A Window is captured only while visible: one tc_list_windows reports occluded fails at once, and one that renders no frame within 5 s fails then.")
         .level(ToolLevel::ReadOnly)
         .arg<std::string>("path", "File path")
         .arg<int>("window", "Positive window ID from tc_list_windows; omit only with exactly one open window; target must be visible", false)
@@ -1650,20 +1650,13 @@ void registerStandardTools(Server& server) {
             auto* ctx = resolveWindowCtx(windowIdx, err, !args.contains("window"));
             if (!ctx) return err;
             auto credit = acquireScreenshotCredit();
-            const auto destination = trussc::internal::resolveScreenshotPath(
-                trussc::internal::utf8ToPath(path));
-            std::filesystem::path prepared;
-            if (!trussc::internal::prepareOutputPath(destination, prepared, "Screenshot"))
-                return json{{"status", "error"}, {"message", "Failed to prepare screenshot destination"}};
-            // Both windows use MCP deferral: the slot lives until
-            // capture, expiration, owner cleanup or shutdown releases the job.
-            // App-authored saveScreenshot() keeps its independent path queue.
-            mcp::deferToolResultUntilAfterFrame([windowIdx, destination, credit]() -> json {
-                WindowCaptureAdmission admission(credit);
-                bool ok = trussc::internal::captureWindowToFile(destination);
-                if (ok) return json{{"status", "ok"}, {"path", trussc::internal::pathToUtf8(destination)}, {"window", windowIdx}};
-                return json{{"status", "error"}, {"message", "Failed to capture window " + std::to_string(windowIdx)}};
+            auto saved = trussc::internal::submitScreenshot(ctx,
+                trussc::internal::utf8ToPath(path), credit);
+            mcp::deferToolResultUntilAfterFrame([saved, windowIdx, credit]() -> json {
+                if (saved->result) return json{{"status", "ok"}, {"path", trussc::internal::pathToUtf8(saved->path)}, {"window", windowIdx}};
+                return json{{"status", "error"}, {"message", saved->result.message}};
             }, ctx);
+            mcp::internal::deferralState().ready = [saved] { return saved->done.load(std::memory_order_acquire); };
             return json(nullptr);  // deferred result is sent instead
         });
 

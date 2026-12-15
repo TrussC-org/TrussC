@@ -197,12 +197,12 @@ std::pair<size_t, size_t> internal::captureWindowSize(const internal::WindowCont
 #if defined(SOKOL_GLCORE) || defined(SOKOL_GLES3)
 namespace internal {
 namespace {
-class GLMcpCapture final : public McpCaptureBackend {
+class GLWindowCapture final : public WindowCaptureBackend {
     GLuint target_ = 0, color_ = 0, pbo_ = 0;
     GLuint resolve_ = 0, resolveColor_ = 0;
     GLsync fence_ = nullptr;
     int width_ = 0, height_ = 0, sourceWidth_ = 0, sourceHeight_ = 0;
-    std::shared_ptr<McpCaptureBuffer> image_;
+    std::shared_ptr<WindowCaptureBuffer> image_;
     std::shared_ptr<void> lease_;
     void release() {
         if (fence_) glDeleteSync(fence_);
@@ -224,8 +224,8 @@ class GLMcpCapture final : public McpCaptureBackend {
         return glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
     }
 public:
-    ~GLMcpCapture() override { release(); }
-    bool start(int requested, const std::shared_ptr<McpCaptureBuffer>& image,
+    ~GLWindowCapture() override { release(); }
+    bool start(int requested, const std::shared_ptr<WindowCaptureBuffer>& image,
                const std::shared_ptr<void>& lease) override {
         if (!sg_isvalid() || hasPublicFboActivation()) return false;
         CapturePrefixScope phase;
@@ -252,7 +252,7 @@ public:
             glBindBuffer(GL_PIXEL_PACK_BUFFER, pbo_);
             glBufferData(GL_PIXEL_PACK_BUFFER, size_t(width)*height*4, nullptr, GL_STREAM_READ);
         }
-        allocateMcpCapture(*image, width, height);
+        allocateWindowCapture(*image, width, height);
         state.bindSource(source.swapchain.gl.framebuffer);
         // MSAA blits cannot scale: resolve first, then shrink. Both targets
         // persist until the window or requested size changes.
@@ -297,7 +297,7 @@ public:
     }
 };
 }
-std::shared_ptr<McpCaptureBackend> makeMcpCaptureBackend() { return std::make_shared<GLMcpCapture>(); }
+std::shared_ptr<WindowCaptureBackend> makeWindowCaptureBackend() { return std::make_shared<GLWindowCapture>(); }
 }
 
 bool captureWindow(Pixels& outPixels) {
@@ -358,7 +358,7 @@ bool captureWindow(Pixels& outPixels) {
 }
 
 #else
-std::shared_ptr<internal::McpCaptureBackend> internal::makeMcpCaptureBackend() { return {}; }
+std::shared_ptr<internal::WindowCaptureBackend> internal::makeWindowCaptureBackend() { return {}; }
 bool captureWindow(Pixels&) {
     if (internal::currentWindowContext().captureWarning.isFirstTime())
         logWarning("Screenshot") << "captureWindow is not supported on the Vulkan backend yet";
@@ -366,12 +366,6 @@ bool captureWindow(Pixels&) {
 }
 #endif
 
-bool internal::captureWindowToFile(const std::filesystem::path& requestedPath) {
-    const auto path = internal::resolveScreenshotPath(requestedPath);
-    Pixels pixels;
-    if (!captureWindow(pixels)) return false;
-    return internal::saveScreenshotPixels(pixels, path);
-}
 
 bool internal::saveScreenshotPixels(const Pixels& pixels, const std::filesystem::path& requestedPath) {
     return writeScreenshotPixels(pixels, requestedPath).ok();

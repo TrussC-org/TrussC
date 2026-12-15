@@ -320,7 +320,7 @@ bool internal::captureWindowAsync(
     id<MTLDevice> device = srcTexture.device;
     if ((__bridge const void*)device != sg_mtl_device()) return false;
 
-    const unsigned mip = internal::mcpCaptureMip(int(width), requestedWidth);
+    const unsigned mip = internal::windowCaptureMip(int(width), requestedWidth);
     const NSUInteger sourceWidth = width, sourceHeight = height;
     id<MTLTexture> mips = nil;
     if (mip) {
@@ -423,17 +423,17 @@ bool internal::captureWindowAsync(
 
 namespace internal {
 namespace {
-class MetalMcpCapture final : public McpCaptureBackend {
+class MetalWindowCapture final : public WindowCaptureBackend {
     struct Result {
         std::atomic<PollState> status{PollState::Pending};
         bool ok = false;
-        std::shared_ptr<McpCaptureBuffer> image;
+        std::shared_ptr<WindowCaptureBuffer> image;
         std::shared_ptr<void> lease;
     };
     std::shared_ptr<CaptureStagingPool> pool_ = makeCaptureStagingPool();
     std::shared_ptr<Result> result_;
 public:
-    bool start(int width, const std::shared_ptr<McpCaptureBuffer>& image,
+    bool start(int width, const std::shared_ptr<WindowCaptureBuffer>& image,
                const std::shared_ptr<void>& lease) override {
         CapturePrefixScope phase;
         id<CAMetalDrawable> drawable = (__bridge id<CAMetalDrawable>)windowCaptureSource().drawable;
@@ -445,7 +445,7 @@ public:
         return captureWindowAsync([result](const CaptureReadback& rb) {
             try {
                 if (rb.getLayout().byteSize) {
-                    allocateMcpCapture(*result->image, rb.width, rb.height);
+                    allocateWindowCapture(*result->image, rb.width, rb.height);
                     auto& pixels = *result->image->pixels;
                     result->ok = rb.readInto(pixels.getData(), size_t(rb.width)*4, pixels.getTotalBytes(), true);
                 }
@@ -462,7 +462,7 @@ public:
     }
 };
 }
-std::shared_ptr<McpCaptureBackend> makeMcpCaptureBackend() { return std::make_shared<MetalMcpCapture>(); }
+std::shared_ptr<WindowCaptureBackend> makeWindowCaptureBackend() { return std::make_shared<MetalWindowCapture>(); }
 }
 
 bool captureWindow(Pixels& outPixels) {
@@ -525,12 +525,6 @@ bool captureWindow(Pixels& outPixels) {
     return true;
 }
 
-bool internal::captureWindowToFile(const std::filesystem::path& requestedPath) {
-    const auto path = internal::resolveScreenshotPath(requestedPath);
-    Pixels pixels;
-    if (!captureWindow(pixels)) return false;
-    return internal::saveScreenshotPixels(pixels, path);
-}
 
 bool internal::saveScreenshotPixels(const Pixels& pixels, const std::filesystem::path& requestedPath) {
     return writeScreenshotPixels(pixels, requestedPath).ok();

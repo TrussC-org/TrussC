@@ -3,7 +3,7 @@
 
 namespace trussc::internal {
 namespace {
-// Register only windows that use this tool. Ordinary frame drains neither
+// Register only windows with captures. Ordinary frame drains neither
 // allocate a window list nor dereference arbitrary deferred-target tokens.
 using CaptureWindows = std::map<const void*, WindowContext*>;
 CaptureWindows*& captureWindows() {
@@ -11,17 +11,17 @@ CaptureWindows*& captureWindows() {
     return windows;
 }
 }
-std::shared_ptr<McpScreenshotRequest> queueMcpScreenshot(WindowContext& ctx, int width) {
-    auto request = std::make_shared<McpScreenshotRequest>();
-    request->admission = mcp::internal::acquireScreenshotCredit();
+std::shared_ptr<WindowCaptureRequest> queueWindowCapture(WindowContext& ctx, int width, std::shared_ptr<void> admission) {
+    auto request = std::make_shared<WindowCaptureRequest>();
+    request->admission = std::move(admission);
     request->width = width;
     auto& windows = captureWindows();
     if (!windows) windows = new CaptureWindows;
     (*windows)[&ctx] = &ctx;
-    ctx.mcpScreenshots.pending.push_back(request);
+    ctx.windowCaptures.pending.push_back(request);
     return request;
 }
-void allocateMcpCapture(McpCaptureBuffer& image, int width, int height) {
+void allocateWindowCapture(WindowCaptureBuffer& image, int width, int height) {
     size_t rowBytes = 0, bytes = 0;
     if (!captureLayout(width, height, 4, rowBytes, bytes))
         throw std::runtime_error("invalid screenshot dimensions");
@@ -29,14 +29,14 @@ void allocateMcpCapture(McpCaptureBuffer& image, int width, int height) {
     if (pixels.getWidth() != width || pixels.getHeight() != height || !pixels.isAllocated())
         pixels.allocate(width, height, 4);
 }
-void prepareMcpCapture(McpCaptureBuffer& image) {
+void prepareWindowCapture(WindowCaptureBuffer& image) {
     std::call_once(image.prepared, [&] {
         auto& pixels = *image.pixels;
         auto* data = pixels.getData();
         const size_t count = pixels.getTotalBytes() / 4;
-        if (image.layout == McpCaptureBuffer::Layout::BGRA8) {
+        if (image.layout == WindowCaptureBuffer::Layout::BGRA8) {
             for (size_t i = 0; i < count; ++i) std::swap(data[4*i], data[4*i+2]);
-        } else if (image.layout == McpCaptureBuffer::Layout::RGB10A2) {
+        } else if (image.layout == WindowCaptureBuffer::Layout::RGB10A2) {
             for (size_t i = 0; i < count; ++i) {
                 uint32_t packed;
                 std::memcpy(&packed, data + 4*i, 4);
@@ -55,43 +55,54 @@ void prepareMcpCapture(McpCaptureBuffer& image) {
         normalizeWindowCaptureAlpha(data, count, image.premultiplied);
     });
 }
-void failMcpScreenshots(WindowContext& ctx) noexcept {
-    auto& queue = ctx.mcpScreenshots;
-    for (auto& weak : queue.pending) if (auto request = weak.lock()) request->done = true;
-    queue.pending.clear();
-    for (auto& request : queue.active) { request->image.reset(); request->done = true; }
+void finishWindowCapture(WindowCaptureRequest& request, std::shared_ptr<WindowCaptureBuffer> image) {
+    if (request.done) return;
+    request.image = std::move(image);
+    request.done = true;
+    auto callback = std::move(request.completed);
+    if (callback) callback(request.image);
 }
-void cancelMcpScreenshots(WindowContext& ctx) noexcept {
+void failWindowCaptures(WindowContext& ctx, bool includeWaiting) noexcept {
+    auto& queue = ctx.windowCaptures;
+    TeardownSteps steps;
+    for (auto& weak : queue.pending) if (auto request = weak.lock()) {
+        if (includeWaiting || !request->waitWhileHidden) steps.run("capture cancellation", [&] { finishWindowCapture(*request); });
+    }
+    queue.pending.erase(std::remove_if(queue.pending.begin(), queue.pending.end(), [](auto& weak) {
+        auto request = weak.lock(); return !request || request->done;
+    }), queue.pending.end());
+    for (auto& request : queue.active) steps.run("capture cancellation", [&] { finishWindowCapture(*request); });
+}
+void cancelWindowCaptures(WindowContext& ctx) noexcept {
     if (auto* windows = captureWindows()) windows->erase(&ctx);
-    failMcpScreenshots(ctx);
-    auto& queue = ctx.mcpScreenshots;
+    failWindowCaptures(ctx);
+    auto& queue = ctx.windowCaptures;
     queue.backend.reset();
     queue.active.clear();
     queue.image.reset();
     queue.buffers.clear();
 }
-void advanceMcpScreenshots(const void* target) {
+void advanceWindowCaptures(const void* target) {
     const auto* windows = captureWindows();
     if (!windows) return;
     const auto found = windows->find(target);
     if (found == windows->end()) return;
     auto& ctx = *found->second;
-    auto& queue = ctx.mcpScreenshots;
+    auto& queue = ctx.windowCaptures;
     if (queue.pending.empty() && queue.active.empty()) return;
     if (ctx.hostWindow && (!ctx.hostWindow->isVisible() || ctx.hostWindow->isOccluded() ||
                            WindowRequestAccess::closeRequested(*ctx.hostWindow))) {
-        failMcpScreenshots(ctx);
+        failWindowCaptures(ctx, false);
         return;
     }
     try {
         if (!queue.active.empty()) {
             const auto status = queue.backend->poll();
-            if (status == McpCaptureBackend::PollState::Pending) return;
+            if (status == WindowCaptureBackend::PollState::Pending) return;
             for (auto& request : queue.active) {
                 // A hidden/reloaded window can already have failed this request.
                 if (!request->done) {
-                    if (status == McpCaptureBackend::PollState::Complete) request->image = queue.image;
-                    request->done = true;
+                    finishWindowCapture(*request, status == WindowCaptureBackend::PollState::Complete ? queue.image : nullptr);
                 }
             }
             queue.active.clear();
@@ -107,9 +118,9 @@ void advanceMcpScreenshots(const void* target) {
         }
         queue.pending.clear();
         if (queue.active.empty()) return;
-        if (!queue.backend) queue.backend = makeMcpCaptureBackend();
-        if (!queue.backend) { cancelMcpScreenshots(ctx); return; }
-        auto image = std::make_shared<McpCaptureBuffer>();
+        if (!queue.backend) queue.backend = makeWindowCaptureBackend();
+        if (!queue.backend) { cancelWindowCaptures(ctx); return; }
+        auto image = std::make_shared<WindowCaptureBuffer>();
         // Workers own their buffer until encoding finishes. Reuse only a free
         // buffer; concurrent HTTP encodes must never observe a later capture.
         for (auto& buffer : queue.buffers) if (buffer.use_count() == 1) { image->pixels = buffer; break; }
@@ -121,17 +132,17 @@ void advanceMcpScreenshots(const void* target) {
         // Native completion keeps admission even if the deferral times out.
         auto leases = std::make_shared<std::vector<std::shared_ptr<void>>>();
         for (auto& request : queue.active) leases->push_back(request->admission);
-        if (!queue.backend->start(fullSize ? 0 : width, image, leases)) cancelMcpScreenshots(ctx);
+        if (!queue.backend->start(fullSize ? 0 : width, image, leases)) cancelWindowCaptures(ctx);
     } catch (...) {
-        cancelMcpScreenshots(ctx);
+        cancelWindowCaptures(ctx);
     }
 }
 #if defined(__ANDROID__) || defined(__EMSCRIPTEN__) || (defined(__APPLE__) && TARGET_OS_IPHONE) || (!defined(__linux__) && !defined(_WIN32) && !defined(__APPLE__))
 namespace {
-// Keep the existing mobile/Web capture behavior outside the desktop Decision.
-class SynchronousMcpCapture final : public McpCaptureBackend {
+// Keep the synchronous mobile fallback; native encoding still uses the Writer.
+class SynchronousWindowCapture final : public WindowCaptureBackend {
 public:
-    bool start(int, const std::shared_ptr<McpCaptureBuffer>& image, const std::shared_ptr<void>&) override {
+    bool start(int, const std::shared_ptr<WindowCaptureBuffer>& image, const std::shared_ptr<void>&) override {
         const bool ok = captureWindow(*image->pixels);
         if (ok) std::call_once(image->prepared, [] {}); // already normalized by the native synchronous path
         return ok;
@@ -139,6 +150,6 @@ public:
     PollState poll() override { return PollState::Complete; }
 };
 }
-std::shared_ptr<McpCaptureBackend> makeMcpCaptureBackend() { return std::make_shared<SynchronousMcpCapture>(); }
+std::shared_ptr<WindowCaptureBackend> makeWindowCaptureBackend() { return std::make_shared<SynchronousWindowCapture>(); }
 #endif
 }

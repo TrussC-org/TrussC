@@ -287,8 +287,8 @@ Context*& currentWindowCtx() { static Context* ctx = nullptr; return ctx; }
 void restoreWindowContext(Context* ctx) { currentWindowCtx() = ctx; }
 void closeScreenshots(int) {}
 // No MCP screenshots are pending in this disposal probe.
-template<class T> void cancelMcpScreenshots(T&) noexcept {}
-template<class T> void failMcpScreenshots(T&) noexcept {}
+template<class T> void cancelWindowCaptures(T&) noexcept {}
+template<class T> void failWindowCaptures(T&) noexcept {}
 // No GPU readbacks are queued by this disposal probe.
 struct BufferReadbacks { void shutdown() {} };
 BufferReadbacks& bufferReadbacks() { static BufferReadbacks queue; return queue; }

@@ -522,7 +522,6 @@ static void cover_other() {
     (void)operator*(af::val<int>(), af::val<const IVec3>());
     (void)operator*(af::val<float>(), af::val<const Vec4>());
     (void)runtime();
-    (void)saveScreenshotAsync(af::val<const fs::path>());
     (void)setAndroidForegroundService(af::val<bool>());
     (void)setDrawWhileHidden(af::val<bool>());
     (void)setResourceLoadConcurrency(af::val<int>());

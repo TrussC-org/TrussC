@@ -2523,7 +2523,18 @@ That is the whole procedure — no linker flags, no per-addon steps. In particul
 ### "I want to save / load / communicate" → which API?
 
 - Save an image: `Image::save(path)` / FBO contents: `Fbo::save(path)`
-- Save a screenshot: `saveScreenshot(path)` (raw pixels: `grabScreen(Pixels&)`)
+- Save a screenshot: `saveScreenshot(path)` queues asynchronous desktop readback and Writer encoding/writing. The file appears a few frames later; retain an `EventListener screenshotListener` member and wait for completion:
+  ```cpp
+  void tcApp::setup() {
+      screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) { if (!e.result) logError() << e.result.message; });
+  }
+  ```
+  `saveScreenshotAsync()` is deprecated until removal in v1.0.0; use `saveScreenshot()`. For same-frame pixels, retain `EventListener frameListener` and `Texture texture` members:
+  ```cpp
+  void tcApp::setup() {
+      frameListener = events().afterFrame.listen([this] { Pixels pixels; if (grabScreen(pixels)) texture.allocate(pixels); });
+  }
+  ```
 - Window readback (screenshots, MCP captures and window recording) has four alpha levels (0, 85, 170, 255) on the RGB10A2 main window on macOS/iOS/Windows, with no effect on the opaque on-screen view; Linux GLCORE and secondary desktop windows store 8-bit alpha (Linux EGL may omit alpha), and exact alpha requires drawing into an Fbo and using `Fbo::readPixels()` or `Fbo::save()`.
 - Record video: `startRecording(path)` / `stopRecording()`
 - JSON read/write: `loadJson(path)` / `saveJson(j, path)` / `parseJson(str)` / `toJsonString(j)` (the type `Json` = nlohmann/json)
@@ -3427,7 +3438,7 @@ float remainder(float x, float y) [std]  // Returns the IEEE floating-point rema
 void requestExitApp() ⚠️deprecated  // Asks the process to quit, through a deprecated alias of exitApp().
 Right  // Provides shorthand for `Direction::Right`.
 Runtime & runtime()  // Returns the object that represents the whole running process.
-void saveScreenshotAsync(const fs::path & path)  // Requests an asynchronous screenshot save.
+void saveScreenshotAsync(const fs::path & path) ⚠️deprecated  // Provides a deprecated alias for saveScreenshot().
 void setAndroidForegroundService(bool enabled)  // Opts in to Android mediaPlayback foreground service for background playback; visible opt-in requests notification permission on Android 13+ without delaying the service. No wake lock is acquired.
 void setDrawWhileHidden(bool allow)  // Keeps desktop windows drawing while hidden for Spout/Syphon/NDI or recording; has no effect on iOS/Android.
 void setResourceLoadConcurrency(int count)  // Sets how many resource loads can prepare at once.

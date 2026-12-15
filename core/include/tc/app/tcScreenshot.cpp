@@ -17,11 +17,12 @@ std::FILE* openScreenshotTemporary(const fs::path& path, fs::path& temporary) {
         if (file || errno != EEXIST) return file;
     }
 }
-struct ScreenshotState {
-    fs::path path;
+struct ScreenshotState : ScreenshotWriteResult {
     std::weak_ptr<std::atomic<bool>> run = appRunToken();
     std::weak_ptr<AppOwner> owner = currentAppOwner();
-    Pixels pixels;
+    std::shared_ptr<WindowCaptureBuffer> image;
+    std::shared_ptr<WindowCaptureRequest> capture;
+    bool captured = false;
 };
 namespace {
 struct Writer {
@@ -36,16 +37,18 @@ void reportUndeliverable(const ScreenshotState& state, const SaveResult& result)
         << (result ? "Screenshot completion unavailable" : result.message)
         << "; app run already ended";
 }
-void complete(const std::shared_ptr<ScreenshotState>& state, SaveResult result) {
+void complete(const std::shared_ptr<ScreenshotState>& state, SaveResult result, bool reported = false) {
     // Release the captured pixels before posting completion.
-    state->pixels = Pixels{};
+    state->image.reset();
+    state->result = result;
+    state->done.store(true, std::memory_order_release);
     if (!appRunIsAlive(state->run)) {
-        reportUndeliverable(*state, result);
+        if (!reported) reportUndeliverable(*state, result);
         return;
     }
-    enqueueResourceLoad([state, result = std::move(result)]() mutable {
+    enqueueResourceLoad([state, result = std::move(result), reported]() mutable {
         if (!appRunIsAlive(state->run)) {
-            reportUndeliverable(*state, result);
+            if (!reported) reportUndeliverable(*state, result);
             return;
         }
         AppOwnerScope scope(state->owner.lock());
@@ -72,7 +75,10 @@ void write(const std::shared_ptr<ScreenshotState>& state) {
             }
             fs::path resolved;
             auto result = prepareOutputPath(job->path, resolved, "Screenshot");
-            if (result) result = writeScreenshotPixels(job->pixels, job->path);
+            if (result) {
+                prepareWindowCapture(*job->image);
+                result = writeScreenshotPixels(*job->image->pixels, job->path);
+            }
             complete(job, std::move(result));
             std::lock_guard<std::mutex> lock(owner.mutex);
             owner.jobs.pop_front();
@@ -83,70 +89,84 @@ void write(const std::shared_ptr<ScreenshotState>& state) {
 }
 ScreenshotQueue::ScreenshotQueue() = default;
 ScreenshotQueue::~ScreenshotQueue() { registration.reset(); closeScreenshots(*this); }
+const fs::path& screenshotPath(const std::shared_ptr<ScreenshotState>& state) { return state->path; }
 void closeScreenshots(ScreenshotQueue& window) noexcept {
     if (frameworkShutdown()) return;
     TeardownSteps steps;
-    while (!window.pending.empty()) {
-        auto job = std::move(window.pending.front());
-        window.pending.pop_front();
-        steps.run("screenshot cancellation", [&] {
-            complete(job, SaveResult::fail(SaveError::WriteFailed,
-                                         "Window closed before screenshot capture"));
-        });
-    }
-}
-void submitScreenshot(ScreenshotQueue* window, const fs::path& requested) {
-    auto state = std::make_shared<ScreenshotState>();
-#ifdef __EMSCRIPTEN__
-    state->path = resolveScreenshotDownloadName(requested);
-#else
-    std::error_code ec;
-    state->path = fs::absolute(resolveScreenshotPath(requested), ec).lexically_normal();
-    if (ec) {
-        state->path = requested;
-        complete(state, SaveResult::fail(SaveError::WriteFailed, ec.message()));
-        return;
-    }
-#endif
-    if (!window
-#ifndef __EMSCRIPTEN__
-        || requested.empty()
-#endif
-        ) {
-        complete(state, SaveResult::fail(SaveError::WriteFailed,
-            !window ? "No render window for screenshot" : "No file name in path"));
-        return;
-    }
-    // Merely creating a window must not start the async host/reaper.
-    if (!window->registration)
-        window->registration = registerResourceStop([window] {
-            closeScreenshots(*window);
-        });
-    window->pending.push_back(state);
-}
-void captureScreenshots(ScreenshotQueue& window) {
     auto jobs = std::move(window.pending);
     window.pending.clear();
-    for (auto& state : jobs) {
-        if (!appRunIsAlive(state->run)) { complete(state, SaveResult::fail(SaveError::WriteFailed, "App run ended")); continue; }
+    for (auto& job : jobs) {
+        if (job->captured || job->done.load()) continue;
+        steps.run("screenshot cancellation", [&] {
+            if (job->capture) finishWindowCapture(*job->capture);
+            else complete(job, SaveResult::fail(SaveError::WriteFailed,
+                                                "Window closed before screenshot capture"));
+        });
+    }
+}
+std::shared_ptr<ScreenshotWriteResult> submitScreenshot(WindowContext* window, const fs::path& requested,
+                                                       std::shared_ptr<void> admission) {
+    auto state = std::make_shared<ScreenshotState>();
+    state->path = requested;
+    auto reject = [&](SaveResult result) {
+        reportSaveFailure(result, "Screenshot");
+        complete(state, std::move(result), true);
+        return state;
+    };
 #ifdef __EMSCRIPTEN__
+    state->path = resolveScreenshotDownloadName(requested);
+    fs::path resolved;
+    auto prepared = prepareOutputPath(state->path, resolved, "Screenshot", true);
+#else
+    if (requested.empty()) return reject(SaveResult::fail(SaveError::WriteFailed, "No file name in path"));
+    std::error_code ec;
+    state->path = fs::absolute(resolveScreenshotPath(requested), ec).lexically_normal();
+    if (ec) return reject(SaveResult::fail(SaveError::WriteFailed, ec.message()));
+    fs::path resolved;
+    auto prepared = prepareOutputPath(state->path, resolved, "Screenshot");
+#endif
+    // prepareOutputPath already logs rejected paths.
+    if (!prepared) { complete(state, std::move(prepared), true); return state; }
+    if (!window) return reject(SaveResult::fail(SaveError::WriteFailed, "No render window for screenshot"));
+    auto& queue = window->asyncScreenshots;
+    if (!queue.registration)
+        queue.registration = registerResourceStop([&queue] { closeScreenshots(queue); });
+#ifndef __EMSCRIPTEN__
+    state->capture = queueWindowCapture(*window, 0, admission);
+    state->capture->waitWhileHidden = !admission;
+    state->capture->completed = [weak = std::weak_ptr<ScreenshotState>(state)](auto image) {
+        auto job = weak.lock();
+        if (!job) return; // An expired MCP deferral releases an unstarted save.
+        job->capture.reset();
+        if (!image || !appRunIsAlive(job->run)) {
+            complete(job, SaveResult::fail(SaveError::WriteFailed,
+                                          "Window closed before screenshot capture"));
+            return;
+        }
+        job->captured = true;
+        job->image = std::move(image);
+        write(job);
+    };
+#endif
+    // App saves live until capture; MCP saves live with their admitted deferral.
+    if (!admission) queue.pending.push_back(state);
+    state->queued = true;
+    window->loop.redrawCount = std::max(window->loop.redrawCount, 1);
+    return state;
+}
+void captureScreenshots(ScreenshotQueue& window) {
+#ifdef __EMSCRIPTEN__
+    auto jobs = std::move(window.pending);
+    window.pending.clear();
+    for (auto& state : jobs)
         captureScreenshotDownload(state->path, [state](SaveResult result) { complete(state, std::move(result)); });
 #else
-        if (!captureWindow(state->pixels)) {
-            complete(state, SaveResult::fail(SaveError::WriteFailed, "Screenshot capture failed"));
-            continue;
-        }
-        write(state);
+    window.pending.erase(std::remove_if(window.pending.begin(), window.pending.end(), [](auto& state) {
+        return state->captured || state->done.load();
+    }), window.pending.end());
 #endif
-    }
 }
 
 }
-void saveScreenshotAsync(const fs::path& path) {
-    if (headless::isActive()) { internal::submitScreenshot(nullptr, path); return; }
-    auto* window = internal::findWindowApiContext();
-    if (!window) return;
-    internal::submitScreenshot(&window->asyncScreenshots, path);
-    window->loop.redrawCount = std::max(window->loop.redrawCount, 1);
-}
+void saveScreenshotAsync(const fs::path& path) { saveScreenshot(path); }
 }

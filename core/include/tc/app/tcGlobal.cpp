@@ -890,7 +890,6 @@ void WindowContext::teardownTargets() noexcept {
     swapchainTarget.resumable = true;
     shaderScopeTargets.clear();
     shaderStack.clear();
-    pendingScreenshotPaths.clear();
     currentTarget = &swapchainTarget;
     if (sg_isvalid() && swapchainTarget.resources().context.id) {
         sgl_tc_context_complete(swapchainTarget.resources().context);
@@ -1997,8 +1996,8 @@ bool runWindowTick(std::chrono::steady_clock::time_point now, double sourceDurat
     if (window) ctx.suspended = window->isOccluded();
     const bool hidden = nativeDrawGated || ctx.suspended || ctx.lifecycleSuspended;
     // Preserve the existing capture override even while a window is hidden.
-    const bool capturePending = forceDraw || !ctx.pendingScreenshotPaths.empty()
-        || !ctx.asyncScreenshots.pending.empty();
+    const bool capturePending = forceDraw || !ctx.asyncScreenshots.pending.empty()
+        || !ctx.windowCaptures.active.empty();
     const auto nonPresentingExit = [&] {
         if (currentWindowCloseRecorded() || (window && !window->isVisible() && !ctx.drawWhileHidden))
             sg_tc_mtl_cancel_drawables(ctx.swapchainTarget.ownerId);
@@ -2009,7 +2008,7 @@ bool runWindowTick(std::chrono::steady_clock::time_point now, double sourceDurat
             if (!presentation && tc_internal_gpu_frame_has_work()) endGpuFrame();
         }
 #ifndef __EMSCRIPTEN__
-        if (hidden || currentWindowCloseRecorded()) failMcpScreenshots(ctx);
+        if (hidden || currentWindowCloseRecorded()) failWindowCaptures(ctx, false);
         // Expiry does not require a frame. Keep producers queued for a safe
         // readback after a later admitted frame, until their existing deadline.
         // Admission itself may block, so expiry uses a fresh clock sample.

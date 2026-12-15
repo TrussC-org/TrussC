@@ -2356,82 +2356,28 @@ TC_PLATFORMS("macos,windows,linux,ios,android") inline bool grabScreen(Pixels& o
 }
 
 namespace internal {
-    // Capture every path queued by saveScreenshot() on the CURRENT window's
-    // queue (WindowContext::pendingScreenshotPaths). Requests appended during
-    // the drain remain queued for the next drain. The common host tick calls
-    // this after the complete afterFrame notification, while that window's
-    // context and lastSwapchainDrawable are current, for main and secondaries
-    // on every rendering backend. Failures log via logError.
-    // Each window also answers the MCP requests aimed at it here
-    // (tc_get_screenshot / tc_save_screenshot with a window index): only
-    // inside its own tick is its drawable the one a readback sees (#243).
+    // Called with this window's finished drawable current, after afterFrame.
     inline void drainPendingScreenshots() {
         auto& ctx = currentWindowContext();
-        auto& queue = ctx.pendingScreenshotPaths;
-        // Snapshot before any stage that can log: saves queued from a callback
-        // during this drain wait for the next one.
-        const size_t count = queue.size();
         #ifndef __EMSCRIPTEN__
         mcp::internal::drainDeferredResponses(ctx.deferredResponseTarget, true, windowClockNow(), false);
         #endif
         captureScreenshots(ctx.asyncScreenshots);
-        if (count == 0) return;
-        for (size_t i = 0; i < count && i < queue.size(); ++i) {
-            // Logging callbacks may append without invalidating the local path.
-            auto path = std::move(queue[i]);
-            captureWindowToFile(path);
-        }
-        queue.erase(queue.begin(), queue.begin() + std::min(count, queue.size()));
     }
 }
 
 namespace internal {
-// App-authored captures use their existing queue. External requests use MCP's
-// admitted deferral path instead.
 inline bool queueScreenshot(const std::filesystem::path& path) {
-    auto* resolvedContext = findWindowApiContext();
-    if (!resolvedContext) return false;
-    std::filesystem::path resolved;
-#ifdef __EMSCRIPTEN__
-    auto name = internal::resolveScreenshotDownloadName(path);
-    if (!internal::prepareOutputPath(name, resolved, "Screenshot", true)) return false;
-#else
-    if (path.empty()) {
-        internal::reportSaveFailure(internal::saveFailure(getDataPath(path), "No file name in path"), "Screenshot");
-        return false;
-    }
-    const auto destination = internal::resolveScreenshotPath(path);
-    if (!internal::prepareOutputPath(destination, resolved, "Screenshot")) return false;
-#endif
-
-    resolvedContext->pendingScreenshotPaths.push_back(std::move(resolved));
-    resolvedContext->loop.redrawCount = std::max(resolvedContext->loop.redrawCount, 1);
-    return true;
+    auto* ctx = headless::isActive() ? nullptr : findWindowApiContext();
+    return submitScreenshot(ctx, path)->queued;
 }
-} // namespace internal
+}
 
-// Save a screenshot of the current frame to a file. Safe to call from anywhere
-// (setup/update/draw/event handlers): the actual capture is deferred to just
-// after present() and the complete events().afterFrame notification. A request
-// queued by an afterFrame listener captures that same finished frame. It always
-// grabs the fully-rendered frame — no black
-// captures on Linux when called inside draw().
-//
-// Returns true if the destination was prepared and the capture was queued;
-// false if the destination is inside the app bundle (with an Error naming
-// getUserDataPath()) or the parent directory could not be created (e.g. no write
-// permission). The rare failure of the deferred write itself (permission/disk
-// after the directory check) is reported via logError("Screenshot").
-// Relative paths resolve against the data path. The format comes from the
-// extension (case-insensitive): png/jpg/jpeg/bmp; macOS also writes tiff/tif/gif,
-// Windows also tga. Unsupported or missing extensions append .png and warn
-// with the actual destination and supported formats.
-//
-// Web: queue a canvas download (PNG/JPEG). Only the filename is used; an empty
-// name gets a timestamped default. Returns true when queued; encoded output is
-// handed to the browser (disk completion is not observable). Later failures
-// (including a tainted canvas) are logged. The browser may ask for permission
-// to allow multiple downloads.
+// Queue the requesting window's finished frame. Desktop GPU readback is
+// asynchronous; encoding and writing run on the Writer. The bool reports queue
+// acceptance. onScreenshotSave() reports success or failure on main in a later
+// frame, including rejected requests. Paths are prepared at submission.
+// Web submits a canvas download; browser disk completion is not observable.
 inline bool saveScreenshot(const std::filesystem::path& path) {
     return internal::queueScreenshot(path);
 }

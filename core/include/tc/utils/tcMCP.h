@@ -38,7 +38,7 @@ using json = nlohmann::json;
 #include "tcThreadChannel.h"
 #include "tcVersion.h"
 #include "tcMcpLimits.h"
-namespace trussc::internal { void advanceMcpScreenshots(const void* target); }
+namespace trussc::internal { void advanceWindowCaptures(const void* target); }
 namespace trussc::mcp::internal {
 // Retain only the outstanding screenshot slot through native completion.
 class WindowCaptureAdmission {
@@ -397,7 +397,7 @@ inline void drainDeferredResponses(const void* targetWindow = nullptr,
                                    bool frameAvailable = true,
                                    std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now(),
                                    bool expireAllTargets = true) {
-    if (targetWindow && frameAvailable) ::trussc::internal::advanceMcpScreenshots(targetWindow);
+    if (targetWindow && frameAvailable) ::trussc::internal::advanceWindowCaptures(targetWindow);
     std::vector<internal::DeferredResponse> ready;
     std::vector<internal::DeferredResponse> expired;
     {
