@@ -32,10 +32,12 @@ struct Writer {
     std::deque<std::shared_ptr<ScreenshotState>> jobs;
 };
 Writer& writer() { static auto* value = new Writer; return *value; }
+// The App that requested the save has ended, so its onScreenshotSave() listeners
+// are gone. A written file needs no report; a failure is still logged.
 void reportUndeliverable(const ScreenshotState& state, const SaveResult& result) {
-    logError("Screenshot") << pathToDisplayUtf8(state.path) << ": "
-        << (result ? "Screenshot completion unavailable" : result.message)
-        << "; app run already ended";
+    if (result) return;
+    logError("Screenshot") << pathToDisplayUtf8(state.path) << ": " << result.message
+        << " (the App that requested it has ended)";
 }
 void complete(const std::shared_ptr<ScreenshotState>& state, SaveResult result, bool reported = false) {
     // Release the captured pixels before posting completion.

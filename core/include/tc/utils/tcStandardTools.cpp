@@ -1652,8 +1652,10 @@ void registerStandardTools(Server& server) {
             auto credit = acquireScreenshotCredit();
             auto saved = trussc::internal::submitScreenshot(ctx,
                 trussc::internal::utf8ToPath(path), credit);
-            mcp::deferToolResultUntilAfterFrame([saved, windowIdx, credit]() -> json {
-                if (saved->result) return json{{"status", "ok"}, {"path", trussc::internal::pathToUtf8(saved->path)}, {"window", windowIdx}};
+            // Report the resolved id, also when the caller omitted "window".
+            const auto windowId = ctx->hostWindow ? trussc::internal::WindowRequestAccess::creationId(*ctx->hostWindow) : uint64_t(windowIdx);
+            mcp::deferToolResultUntilAfterFrame([saved, windowId, credit]() -> json {
+                if (saved->result) return json{{"status", "ok"}, {"path", trussc::internal::pathToUtf8(saved->path)}, {"window", windowId}};
                 return json{{"status", "error"}, {"message", saved->result.message}};
             }, ctx);
             mcp::internal::deferralState().ready = [saved] { return saved->done.load(std::memory_order_acquire); };

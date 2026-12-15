@@ -68,7 +68,7 @@ TC_CORE_TEST_MAIN() {
     auto logs = getLogger().onLog.listen([&](LogEventArgs& args) {
         if (args.level == LogLevel::Error &&
             args.message.find("ended-run.png") != std::string::npos &&
-            args.message.find("Window closed before screenshot capture; app run already ended") != std::string::npos)
+            args.message.find("Window closed before screenshot capture (the App that requested it has ended)") != std::string::npos)
             ++endedRunErrors;
     });
     for (int pass = 0; pass < 2; ++pass) {
