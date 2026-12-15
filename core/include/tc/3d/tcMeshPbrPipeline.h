@@ -27,6 +27,7 @@
 //
 // =============================================================================
 
+#include <array>
 #include <cstring>
 #include <map>
 #include <tuple>
@@ -55,6 +56,55 @@ struct PbrDrawCommand {
     uint32_t           stencilDescKey = 0;
 };
 
+// Resolve the GPU light list once per draw; all texture and shadow indices use
+// this same compact order. Registration itself is unchanged by disable().
+struct PbrLightList {
+    std::array<Light*, maxLights> lights{};
+    size_t count = 0;
+    size_t size() const { return count; }
+    bool empty() const { return count == 0; }
+    Light* operator[](size_t i) const { return lights[i]; }
+    Light* front() const { return lights[0]; }
+    Light* back() const { return lights[count - 1]; }
+};
+
+inline PbrLightList enabledPbrLights(const std::vector<Light*>& lights) {
+    PbrLightList result;
+    // Bound (shader): packed lights must fit the shader's MAX_LIGHTS uniform arrays.
+    for (auto* light : lights) {
+        if (light && light->isEnabled()) result.lights[result.count++] = light;
+        if (result.size() == maxLights) break;
+    }
+    return result;
+}
+
+inline int pbrShadowLightIndex(const std::vector<Light*>& registered,
+                               const PbrLightList& enabled, int index) {
+    if (index < 0 || index >= static_cast<int>(registered.size())) return -1;
+    const Light* light = registered[index];
+    if (!light || !light->isShadowEnabled()) return -1;
+    for (int i = 0; i < static_cast<int>(enabled.size()); ++i) {
+        if (enabled[i] == light) return i;
+    }
+    return -1;
+}
+
+inline void packPbrLightColors(tc_pbr_fs_params_t& fsp, int i, const Light& light) {
+    const Color& c = light.getDiffuse();
+    fsp.lightColorIntensity[i][0] = c.r;
+    fsp.lightColorIntensity[i][1] = c.g;
+    fsp.lightColorIntensity[i][2] = c.b;
+    fsp.lightColorIntensity[i][3] = light.getIntensity();
+    const Color& ambient = light.getAmbient();
+    const Color& specular = light.getSpecular();
+    fsp.lightAmbient[i][0] = ambient.r;
+    fsp.lightAmbient[i][1] = ambient.g;
+    fsp.lightAmbient[i][2] = ambient.b;
+    fsp.lightSpecular[i][0] = specular.r;
+    fsp.lightSpecular[i][1] = specular.g;
+    fsp.lightSpecular[i][2] = specular.b;
+}
+
 // Which registered lights get the PBR shader's single projector slot and
 // single IES slot. The projector slot goes to the first Spot light with a
 // projection texture, the IES slot to the first light with an IES profile,
@@ -68,7 +118,8 @@ struct PbrSpecialLightSlots {
     bool iesOverflow = false;         // another IES light got no slot
 };
 
-inline PbrSpecialLightSlots selectPbrSpecialLightSlots(const std::vector<Light*>& lights) {
+template<class LightList>
+inline PbrSpecialLightSlots selectPbrSpecialLightSlots(const LightList& lights) {
     PbrSpecialLightSlots r;
     int n = static_cast<int>(lights.size());
     if (n > maxLights) n = maxLights;
@@ -138,7 +189,7 @@ public:
 
         // Lighting / material / environment / shadow state is all per-window.
         auto& wctx = internal::currentWindowContext();
-        auto& activeLights = wctx.activeLights;
+        const auto activeLights = enabledPbrLights(wctx.activeLights);
         auto& sh = wctx.shadow;
         const auto shadowGeneration = sh.storage;
 
@@ -322,12 +373,8 @@ public:
                 fsp.lightPosType[i][3] = (L.getType() == LightType::Spot) ? 2.0f : 1.0f;
             }
 
-            // Light color and attenuation (common to all types)
-            const Color& c = L.getDiffuse();
-            fsp.lightColorIntensity[i][0] = c.r;
-            fsp.lightColorIntensity[i][1] = c.g;
-            fsp.lightColorIntensity[i][2] = c.b;
-            fsp.lightColorIntensity[i][3] = L.getIntensity();
+            // Light colors and attenuation (common to all types)
+            packPbrLightColors(fsp, i, L);
             fsp.lightAttenuation[i][0] = L.getConstantAttenuation();
             fsp.lightAttenuation[i][1] = L.getLinearAttenuation();
             fsp.lightAttenuation[i][2] = L.getQuadraticAttenuation();
@@ -400,7 +447,7 @@ public:
         for (int s = 0; s < liveSlotCount; s++) {
             Mat4 svpT = sh.viewProj[s].transposed();
             std::memcpy(fsp.shadowViewProj[s], svpT.m, sizeof(fsp.shadowViewProj[s]));
-            fsp.shadowSlotParams[s][0] = static_cast<float>(sh.lightIndex[s]);
+            fsp.shadowSlotParams[s][0] = static_cast<float>(pbrShadowLightIndex(wctx.activeLights, activeLights, sh.lightIndex[s]));
             fsp.shadowSlotParams[s][1] = sh.bias[s];
             fsp.shadowSlotParams[s][2] = 1.0f;    // shadow strength
             fsp.shadowSlotParams[s][3] = sh.softness[s];  // emitter size (world units, 0 = hard/PCSS off)
@@ -554,6 +601,19 @@ private:
     // -------------------------------------------------------------------------
 public:
     void beginShadowPass(int lightIndex) {
+        auto& registered = internal::currentWindowContext().activeLights;
+        if (lightIndex < 0 || lightIndex >= static_cast<int>(registered.size())) return;
+        const Light& light = *registered[lightIndex];
+        if (!light.isEnabled()) return;
+        if (!light.isShadowEnabled()) {
+            auto& ctx = internal::currentWindowContext();
+            const uint64_t frame = internal::resourceFrameKey();
+            if (ctx.shadowDisabledWarningFrame != frame) {
+                ctx.shadowDisabledWarningFrame = frame;
+                logWarning("Shadow") << "beginShadowPass: call light.enableShadow() before beginning a shadow pass";
+            }
+            return;
+        }
         ensureShadowInit();
         // No shadow shader (warned once): no pass; sh.inPass stays false, so
         // shadowDraw()/endShadowPass() are no-ops.
@@ -564,7 +624,6 @@ public:
             logWarning("Shadow") << "recursive beginShadowPass rejected";
             return;
         }
-        const Light& light = *wctx.activeLights[lightIndex];
 
         // Point lights are not supported yet: they need a cube/omni shadow map,
         // which this single-2D-layer pipeline can't express. Warn once and no-op

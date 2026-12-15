@@ -39,14 +39,14 @@ source paths per worktree so base and head share entries.
 Scenes wait until the framebuffer matches the requested size (at most 60
 frames on every platform), then render and capture, with fixed geometry and a
 fixed seed. There is one 256x192 logical window with the default VSync interval (`0` is treated as `1`). The resize scene
-captures 256x192 and 320x224 with pixelPerfect both off and on, so the current 38-scene inventory produces
-82 images. Captures and JSON sizes are framebuffer pixels. Screen assertions
+captures 256x192 and 320x224 with pixelPerfect both off and on, so a run produces
+120 images. Captures and JSON sizes are framebuffer pixels. Screen assertions
 use DPI-scaled logical coordinates with pixelPerfect off and framebuffer coordinates with it on; FBO assertions use framebuffer pixels.
 The text scene uses the embedded default bitmap glyphs and an R8 coverage page.
 
 | Maximum RGBA8 channel difference | Scenes |
 | --- | --- |
-| 0 | blendModes, text, premultImage, fboClearLoad, scissorFbo, fullscreenShader, resizePixelPerfect, userShaderOtherFormat, readbackRoundTrip, midFrameFlush, midPassClear, sglFboInterrupt, textureImmediate, depthStencil, imguiWindowFbo |
+| 0 | blendModes, text, premultImage, fboTintAlpha, fboCopyStraightAlpha, fboClearLoad, scissorFbo, fullscreenShader, resizePixelPerfect, userShaderOtherFormat, readbackRoundTrip, midFrameFlush, midPassClear, sglFboInterrupt, textureImmediate, depthStencil, imguiWindowFbo |
 | 2 | msaaResolve, transformPbr, easyCamFbo, pbrShadowFbo, pointMeshTransform, msaaInterrupted |
 
 Tolerances live in the source table. A change to a tolerance needs an explanation
@@ -92,6 +92,34 @@ Stroke fixtures (#1381) use a white background and thick dark strokes: round sta
 square end, alternating miter / round / bevel corners, a closed loop with mixed
 joins, and a cap change that affects only the end; `strokeConstantStyles` covers
 all nine constant cap/join combinations.
+
+Light-state fixtures (#1823) compare enabled, disabled and removed lights in one
+frame, isolate blue ambient and green specular reflection with zero diffuse,
+check additive ambient outside a projector's direct-light frustum,
+and render enabled/disabled shadows after a disabled registered light. Both
+screen and Fbo captures exercise deferred state capture and shadow-index remapping.
+
+`fboTintAlpha` (#1819) compares opaque red Fbo and Image draws with tint alpha
+0, 0.5 and 1, plus a colored translucent tint. `fboCopyStraightAlpha` (#1820)
+compares a translucent red / opaque green / transparent Fbo with its copied
+Image at full and half tint alpha. CPU probes also check straight Image pixels
+and unchanged premultiplied `readPixels()` bytes. The copied Image starts with
+a premultiplied texture flag to test destination reuse. Setup also checks a raw
+straight-alpha source: its bytes stay unchanged and its copied Image draws the
+same pixels over gray. Both scenes capture screen and Fbo destinations.
+
+The `shaderAlpha` test repeats the Fbo/Image checks using surfaceless EGL on
+Linux. Set `TC_FBO_ALPHA_OUTPUT` to an output directory to save the seven
+original headless PNG captures plus a straight-source capture for a same-machine
+base/head pixel comparison.
+
+`defaultDepth` (#1834) draws a near red box before an overlapping far blue box
+on both the window and an Fbo, using the default perspective screen setup.
+Variant 0 checks that red stays above blue without a depth setter. Variants
+1–3 check explicit disable, enable, and Alpha blend selection respectively;
+the overlap must be blue, red, and blue. Each variant also probes visible blue
+outside the red box, with zero channel tolerance. The window and Fbo assertions
+use the same expected colors, with DPI-scaled coordinates on the window.
 
 The `pushShaderDraws` scene is the small #1825 reproduction sketch. It probes
 Texture, Image, Fbo, subsection and flipped draws under `pushShader()`, Mesh UVs
