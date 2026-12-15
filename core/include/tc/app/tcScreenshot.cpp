@@ -95,9 +95,11 @@ const fs::path& screenshotPath(const std::shared_ptr<ScreenshotState>& state) { 
 void closeScreenshots(ScreenshotQueue& window) noexcept {
     if (frameworkShutdown()) return;
     TeardownSteps steps;
-    auto jobs = std::move(window.pending);
-    window.pending.clear();
-    for (auto& job : jobs) {
+    // Pop one at a time: moving the whole deque allocates a container proxy
+    // on MSVC, which must not happen in this noexcept teardown.
+    while (!window.pending.empty()) {
+        auto job = std::move(window.pending.front());
+        window.pending.pop_front();
         if (job->captured || job->done.load()) continue;
         steps.run("screenshot cancellation", [&] {
             if (job->capture) finishWindowCapture(*job->capture);
