@@ -74088,7 +74088,7 @@ description.ko = "16비트 또는 32비트 인덱스를 업로드합니다. 인�
 details.en = '''
 - allocate(const vector<uint16_t>&) and allocate(const vector<uint32_t>&) clear any previous buffer first, then copy the indices into a new immutable GPU buffer synchronously; the caller keeps its vector. A braced list is ambiguous between the two overloads, so pass a typed vector.
 - Returns true when the sokol buffer is valid. An empty vector, a byte size beyond INT_MAX (sokol stores sizes as int), headless apps and resource creation failures warn (at most once per 5 seconds per buffer) and return false, leaving the object empty.
-- Index values are not checked against anything: there is no vertex buffer, and the shader decides what each `gl_VertexIndex` means. For grids, emit indices row by row so neighbouring triangles reuse recently shaded points.
+- Index values are not checked against anything: there is no vertex buffer, and the shader decides what each `gl_VertexIndex` means. For grids, emit indices row by row so neighboring triangles reuse recently shaded points.
 '''
 details.ja = '''
 - allocate(const vector<uint16_t>&) と allocate(const vector<uint32_t>&) は、先に以前のバッファを解放してから、index を変更不可の新しい GPU バッファへ同期的にコピーします。vector は呼び出し側が所有したままです。波括弧の初期化リストは 2 つのオーバーロードで曖昧になるため、型付きの vector を渡してください。
