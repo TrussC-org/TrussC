@@ -855,7 +855,7 @@ TC_LUA_SKIP [[nodiscard]] inline ShaderScope Shader::scoped() { return ShaderSco
 // ---------------------------------------------------------------------------
 inline void internal::ShaderWriter::end() {
     Shader* shader = internal::getCurrentShader();
-    if (shader && !vertices.empty()) {
+    if (shader && !failed && !vertices.empty()) {
         // Apply current transformation matrix to vertices
         Mat4 mat = getMatrix();
         for (auto& v : vertices) {

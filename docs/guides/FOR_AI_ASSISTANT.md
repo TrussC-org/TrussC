@@ -832,11 +832,50 @@ shader.load(myShader_shader_desc);  // Function name from @program
 pushShader(shader);
 shader.setUniform(0, &fsParams, sizeof(fsParams));
 shader.setUniform(1, &vsParams, sizeof(vsParams));
-drawRect(0, 0, 100, 100);   // All draw calls go through shader
+drawRect(0, 0, 100, 100);   // Shape vertices go through shader
 popShader();
 ```
 
 Uniform slots match `layout(binding=N)`. Vertex layout is fixed: position(vec3), texcoord(vec2), color(vec4).
+
+`pushShader()` routes triangle/quad geometry from shape helpers, triangle-based
+unlit Mesh draws (`Triangles`, `TriangleStrip`, `TriangleFan`, including
+`mesh.draw(texture)`), and Texture / Image / Fbo draws through the active shader.
+Texture draws supply their quad UVs (including subsections and flips); Mesh supplies `addTexCoord()`
+data, or (0, 0) when UVs are missing or incomplete. Custom shaders select their
+own texture bindings and blending; the texture premultiplied-alpha flag does not
+select a blend pipeline in this path. Textured Mesh lines, strips, loops and points
+retain their built-in drawing path. Passing a texture to a shader draw does not
+select a shader slot:
+
+```cpp
+void tcApp::draw() { shader.setTexture(0, image.getTexture().getView(), image.getTexture().getSampler());
+    pushShader(shader); image.draw(0, 0); popShader(); }
+```
+
+`Path::draw()` / `drawFill()`, `Font::drawString()` and bitmap strings still use
+their built-in pipelines under `pushShader()`; these paths are follow-up work
+from #1825. To process a Path, render it into an Fbo and sample it with a
+`FullscreenShader` (`effect`, loaded with a shader sampling binding 0):
+
+```cpp
+void tcApp::draw() { source.begin(0, 0, 0, 0); path.drawFill(); source.end();
+    effect.setTexture(0, source.getTextureView(), source.getSampler()); effect.draw(); }
+```
+
+For Font text, use the same offscreen pass:
+
+```cpp
+void tcApp::draw() { source.begin(0, 0, 0, 0); font.drawString("hi", 0, 32); source.end();
+    effect.setTexture(0, source.getTextureView(), source.getSampler()); effect.draw(); }
+```
+
+For bitmap text:
+
+```cpp
+void tcApp::draw() { source.begin(0, 0, 0, 0); drawBitmapString("hi", 0, 32); source.end();
+    effect.setTexture(0, source.getTextureView(), source.getSampler()); effect.draw(); }
+```
 
 ### Shader coordinates on the main window
 
