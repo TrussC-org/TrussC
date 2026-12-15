@@ -47,6 +47,8 @@ constexpr Scene scenes[] = {
     {"pbrNormalRotated", 0},
     {"pbrNormalMirror", 0},
     {"pbrNormalTangent", 0},
+    {"pbrDefaultLight", 2}, {"pbrLightAmbientAo", 2},
+    {"pbrLightStates", 2}, {"pbrShadowEnabledState", 2}, {"pbrShadowDisabledState", 2},
     {"defaultDepth", 0}, {"blendModes", 0}, {"text", 0}, {"premultImage", 0},
     {"fboTintAlpha", 0}, {"fboCopyStraightAlpha", 0},
     {"fboClearLoad", 0}, {"msaaResolve", 2}, {"transformPbr", 2},
@@ -196,6 +198,8 @@ class RegressionApp : public App {
     }
     #include "followupScenes.h"
     #include "normalScenes.h"
+    #include "lightScenes.h"
+    #include "defaultLightScene.h"
     #include "strokeScenes.h"
     #include "cameraNodeScenes.h"
     void prepare() {
@@ -267,6 +271,8 @@ class RegressionApp : public App {
         if (drawCameraNodeScene()) return;
         if (drawStrokeScene()) return;
         if (drawNormalScene(w, h)) return;
+        if (drawLightScene()) return;
+        if (drawDefaultLightScene(w, h)) return;
         if (drawFollowupScene(w, h)) return;
         if (is("defaultDepth")) {
             // Exercise entry before any blend/depth/camera call replaces it.
@@ -359,12 +365,12 @@ class RegressionApp : public App {
         } else if (is("fullscreenShader")) {
             fullscreen_.draw();
         } else if (is("pbrShadowFbo")) {
-            light_.setDiffuse(1,1,1); light_.setDirectional(0.6f,0,-1);
+            light_.setDiffuse(1,1,1); light_.setSpecular(1,1,1); light_.setDirectional(0.6f,0,-1);
             shadowPass(offscreen);
             Material surface; surface.setBaseColor(0.5f,0.5f,0.5f).setRoughness(1);
             setMaterial(surface);
             pushMatrix(); translate(128,96,0); receiver_.draw(); popMatrix(); clearMaterial();
-            light_.setDiffuse(0,0,0);
+            light_.setDiffuse(0,0,0); light_.setSpecular(0,0,0);
             pbr(w/2, h/2);
             light_.setDiffuse(0,0,0); light_.setDirectional(0,0,-1);
         } else if (is("pointMeshTransform")) {
@@ -424,6 +430,7 @@ class RegressionApp : public App {
         const float s = probeScale(offscreen);
         const float w = px.getWidth()/s, h = px.getHeight()/s;
         assertFollowupScene(px, offscreen, label, s);
+        assertLightScene(px, offscreen, label, s);
         if (is("defaultDepth")) {
             const bool depth = variant_ == 0 || variant_ == 2;
             expect(px, offscreen, label+" overlap respects startup or explicit depth", w/2, h/2,
@@ -574,7 +581,8 @@ class RegressionApp : public App {
         captured_.insert(key);
         Json sampled = Json::array();
         for (auto xy : {std::array<int,2>{8,8}, {24,24}, {32,32}, {80,32}, {128,32}, {132,90}, {149,99}, {128,96}, {18,20}, {21,73},
-                        {80,48}, {64,48}, {71,48}, {72,48}, {99,48}, {296,200}, {80,80}, {140,104}, {32,156}, {140,156}}) {
+                        {80,48}, {64,48}, {71,48}, {72,48}, {99,48}, {296,200}, {80,80}, {140,104}, {32,156}, {140,156},
+                        {40,96}, {80,96}, {120,96}, {160,96}, {200,96}, {240,96}}) {
             const float s = probeScale(offscreen);
             if (int(xy[0]*s) < px.getWidth() && int(xy[1]*s) < px.getHeight())
                 sampled.push_back({{"xy", {int(xy[0]*s),int(xy[1]*s)}}, {"rgba", at(px,xy[0],xy[1],s)}});
@@ -767,7 +775,7 @@ public:
         points_.setMode(PrimitiveMode::Points); points_.addVertex(24,24,0).addColor(Color(0,1,0));
         points_.addVertex(80,64,0).addColor(Color(1,0,1));
         emissive_.setBaseColor(0,0,0).setEmissive(1,0,0).setEmissiveStrength(1);
-        light_.setDirectional(0,0,-1); light_.setDiffuse(0,0,0); light_.setAmbient(0,0,0);
+        light_.setDirectional(0,0,-1); light_.setDiffuse(0,0,0); light_.setAmbient(0,0,0); light_.setSpecular(0,0,0);
         light_.enableShadow(64); addLight(light_);
         receiver_ = createPlane(160,112);
         light_.setShadowArea(Vec3(128,96,0),128);

@@ -93,6 +93,12 @@ square end, alternating miter / round / bevel corners, a closed loop with mixed
 joins, and a cap change that affects only the end; `strokeConstantStyles` covers
 all nine constant cap/join combinations.
 
+Light-state fixtures (#1823) compare enabled, disabled and removed lights in one
+frame, isolate blue ambient and green specular reflection with zero diffuse,
+check additive ambient outside a projector's direct-light frustum,
+and render enabled/disabled shadows after a disabled registered light. Both
+screen and Fbo captures exercise deferred state capture and shadow-index remapping.
+
 `fboTintAlpha` (#1819) compares opaque red Fbo and Image draws with tint alpha
 0, 0.5 and 1, plus a colored translucent tint. `fboCopyStraightAlpha` (#1820)
 compares a translucent red / opaque green / transparent Fbo with its copied
