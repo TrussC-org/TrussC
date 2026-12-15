@@ -7,6 +7,9 @@ REM Run this script to build trusscli (TrussC Hub GUI + the
 REM trusscli command-line tool — same binary, different entry points).
 REM =============================================================================
 
+REM Save the script path first: shift below also moves %0.
+set "TC_SELF_DIR=%~dp0"
+set "TC_SELF_NAME=%~nx0"
 set "JOBS="
 :parse_args
 if "%~1"=="" goto args_done
@@ -21,15 +24,16 @@ exit /b 1
 set "JOBS=%~2"
 if not defined JOBS goto invalid_jobs
 REM Validate as text, so leading zeros and large counts are not batch arithmetic.
+REM The # prefix keeps the variable defined: !X:2=! on an empty X yields "2=".
 setlocal EnableDelayedExpansion
-set "NON_DIGITS=!JOBS!"
+set "NON_DIGITS=#!JOBS!"
 for %%d in (0 1 2 3 4 5 6 7 8 9) do set "NON_DIGITS=!NON_DIGITS:%%d=!"
-if defined NON_DIGITS (
+if not "!NON_DIGITS!"=="#" (
     endlocal
     goto invalid_jobs
 )
-set "NON_ZERO=!JOBS:0=!"
-if not defined NON_ZERO (
+set "NON_ZERO=#!JOBS:0=!"
+if "!NON_ZERO!"=="#" (
     endlocal
     goto invalid_jobs
 )
@@ -48,7 +52,7 @@ call :usage
 exit /b 0
 
 :usage
-echo Usage: %~nx0 [options]
+echo Usage: %TC_SELF_NAME% [options]
 echo   --jobs N           Use N parallel build jobs ^(positive integer^)
 echo   -h, --help         Show this help
 exit /b 0
@@ -60,7 +64,7 @@ echo ==========================================
 echo.
 
 REM Move to script directory
-cd /d "%~dp0"
+cd /d "%TC_SELF_DIR%"
 set SCRIPT_DIR=%cd%
 
 REM Build the ordinary TrussC project beside this script.
@@ -168,6 +172,8 @@ if %JOBS% gtr %MAX_JOBS% set "JOBS=%MAX_JOBS%"
 :jobs_ready
 REM Build; an empty JOBS preserves the previous fallback of bare --parallel.
 echo.
+REM The nested TrussC core build reads only CMAKE_BUILD_PARALLEL_LEVEL.
+if defined JOBS set "CMAKE_BUILD_PARALLEL_LEVEL=%JOBS%"
 if defined JOBS (
     echo Building ^(parallel jobs: %JOBS%^)...
 ) else (
