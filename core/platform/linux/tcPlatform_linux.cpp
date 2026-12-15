@@ -195,6 +195,111 @@ std::pair<size_t, size_t> internal::captureWindowSize(const internal::WindowCont
 }
 
 #if defined(SOKOL_GLCORE) || defined(SOKOL_GLES3)
+namespace internal {
+namespace {
+class GLMcpCapture final : public McpCaptureBackend {
+    GLuint target_ = 0, color_ = 0, pbo_ = 0;
+    GLuint resolve_ = 0, resolveColor_ = 0;
+    GLsync fence_ = nullptr;
+    int width_ = 0, height_ = 0, sourceWidth_ = 0, sourceHeight_ = 0;
+    std::shared_ptr<McpCaptureBuffer> image_;
+    std::shared_ptr<void> lease_;
+    void release() {
+        if (fence_) glDeleteSync(fence_);
+        fence_ = nullptr;
+        glDeleteBuffers(1, &pbo_);
+        glDeleteFramebuffers(1, &target_);
+        glDeleteRenderbuffers(1, &color_);
+        glDeleteFramebuffers(1, &resolve_);
+        glDeleteRenderbuffers(1, &resolveColor_);
+        pbo_ = target_ = color_ = resolve_ = resolveColor_ = 0;
+    }
+    bool target(GLuint& fbo, GLuint& color, int width, int height) {
+        glGenFramebuffers(1, &fbo);
+        glGenRenderbuffers(1, &color);
+        glBindRenderbuffer(GL_RENDERBUFFER, color);
+        glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, width, height);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo);
+        glFramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, color);
+        return glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    }
+public:
+    ~GLMcpCapture() override { release(); }
+    bool start(int requested, const std::shared_ptr<McpCaptureBuffer>& image,
+               const std::shared_ptr<void>& lease) override {
+        if (!sg_isvalid() || hasPublicFboActivation()) return false;
+        CapturePrefixScope phase;
+        const auto source = windowCaptureSource();
+        if (source.width <= 0 || source.height <= 0) return false;
+        const int width = requested > 0 ? (std::min)(requested, source.width) : source.width;
+        const int height = (std::max)(1, int(std::lround(double(source.height)*width/source.width)));
+        mcp::internal::reconcileWindowCapture(size_t(source.width), size_t(source.height));
+        GLReadbackState state;
+        GLint renderbuffer = 0;
+        glGetIntegerv(GL_RENDERBUFFER_BINDING, &renderbuffer);
+        const GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
+        struct Restore {
+            GLint renderbuffer; GLboolean scissor;
+            ~Restore() { glBindRenderbuffer(GL_RENDERBUFFER, renderbuffer); if (scissor) glEnable(GL_SCISSOR_TEST); }
+        } restore{renderbuffer, scissor};
+        glDisable(GL_SCISSOR_TEST);
+        while (glGetError() != GL_NO_ERROR) {}
+        if (width != width_ || height != height_ || source.width != sourceWidth_ || source.height != sourceHeight_) {
+            release();
+            width_ = width; height_ = height; sourceWidth_ = source.width; sourceHeight_ = source.height;
+            if ((width != source.width || height != source.height) && !target(target_, color_, width, height)) return false;
+            glGenBuffers(1, &pbo_);
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, pbo_);
+            glBufferData(GL_PIXEL_PACK_BUFFER, size_t(width)*height*4, nullptr, GL_STREAM_READ);
+        }
+        allocateMcpCapture(*image, width, height);
+        state.bindSource(source.swapchain.gl.framebuffer);
+        // MSAA blits cannot scale: resolve first, then shrink. Both targets
+        // persist until the window or requested size changes.
+        if (source.swapchain.sample_count > 1 && width != source.width) {
+            if (!resolve_ && !target(resolve_, resolveColor_, source.width, source.height)) return false;
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, resolve_);
+            glBlitFramebuffer(0, 0, source.width, source.height, 0, 0, source.width, source.height,
+                              GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, resolve_);
+        }
+        if (width != source.width || height != source.height) {
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, target_);
+            glBlitFramebuffer(0, 0, source.width, source.height, 0, 0, width, height,
+                              GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, target_);
+        }
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, pbo_);
+        glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        if (glGetError() != GL_NO_ERROR) return false;
+        fence_ = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+        if (!fence_) return false;
+        glFlush();
+        image->bottomUp = true;
+        image_ = image; lease_ = lease;
+        return true;
+    }
+    PollState poll() override {
+        if (!fence_) return PollState::Failed;
+        const GLenum status = glClientWaitSync(fence_, 0, 0);
+        if (status == GL_TIMEOUT_EXPIRED) return PollState::Pending;
+        glDeleteSync(fence_); fence_ = nullptr;
+        if (status == GL_WAIT_FAILED) { image_.reset(); lease_.reset(); return PollState::Failed; }
+        GLReadbackState state;
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, pbo_);
+        const size_t bytes = image_->pixels->getTotalBytes();
+        const void* mapped = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, bytes, GL_MAP_READ_BIT);
+        if (!mapped) { image_.reset(); lease_.reset(); return PollState::Failed; }
+        std::memcpy(image_->pixels->getData(), mapped, bytes);
+        const bool ok = glUnmapBuffer(GL_PIXEL_PACK_BUFFER) == GL_TRUE;
+        image_.reset(); lease_.reset();
+        return ok ? PollState::Complete : PollState::Failed;
+    }
+};
+}
+std::shared_ptr<McpCaptureBackend> makeMcpCaptureBackend() { return std::make_shared<GLMcpCapture>(); }
+}
+
 bool captureWindow(Pixels& outPixels) {
     if (!sg_isvalid()) return false;
     if (internal::hasPublicFboActivation()) return false;
@@ -253,6 +358,7 @@ bool captureWindow(Pixels& outPixels) {
 }
 
 #else
+std::shared_ptr<internal::McpCaptureBackend> internal::makeMcpCaptureBackend() { return {}; }
 bool captureWindow(Pixels&) {
     if (internal::currentWindowContext().captureWarning.isFirstTime())
         logWarning("Screenshot") << "captureWindow is not supported on the Vulkan backend yet";

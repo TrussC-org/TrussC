@@ -719,6 +719,7 @@ inline void Window::teardown() noexcept {
         internal::FrameworkEventAccess::notifyShutdown(events_.exit, steps);
     }
     internal::closeScreenshots(ctx_.asyncScreenshots);
+    internal::cancelMcpScreenshots(ctx_);
     mcp::internal::retireDeferredTarget(&ctx_);
     if (appEventState_) appEventState_->active.store(false);
     ctx_.appEventListeners.clear();

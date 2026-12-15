@@ -486,6 +486,9 @@ void dispatchDeviceLost(uint32_t reason) noexcept {
     DeviceLostEventArgs args;
     args.reason = reason;
     TeardownSteps steps;
+    steps.run("device loss capture cancellation", [&] {
+        for (auto* window : openWindows()) failMcpScreenshots(WindowRequestAccess::context(*window));
+    });
     steps.run("device loss notification", [&] {
         notifyProcessEvent(runtime().events.deviceLost, &CoreEvents::deviceLost, "deviceLost",
             [&](const auto& saved) { FrameworkEventAccess::forEachOwned(saved, [&](auto& callback, auto enter) {
@@ -1206,6 +1209,7 @@ void endAppAttachment(const std::shared_ptr<App>& app, WindowContext& context) n
     resetAppNodeReferences(*app);
     steps.run("App tree cleanup", [&] { app->cleanupTree(); });
     resetAppNodeReferences(*app);
+    cancelMcpScreenshots(context);
     context.hoveredNode.reset();
     context.prevHoveredNode.reset();
     context.grabbedNode.reset();

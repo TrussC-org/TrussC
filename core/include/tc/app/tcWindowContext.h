@@ -300,6 +300,7 @@ struct WindowContext {
     // identically for main and secondaries. See TrussC.h drainPendingScreenshots().
     std::vector<std::filesystem::path> pendingScreenshotPaths;
     ScreenshotQueue asyncScreenshots;
+    McpScreenshotQueue mcpScreenshots;
 
     // --- per-window shader stack (pushShader / popShader) ------------------
     // Made per-window so an unbalanced push in window A can't leak into B.
