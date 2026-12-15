@@ -1933,6 +1933,7 @@ struct Cover_FullscreenShader : af::Scope<FullscreenShader> {
         (void)af::val<FullscreenShader>().clearBlendMode();
         (void)af::val<FullscreenShader>().draw();
         (void)af::val<FullscreenShader>().drawVertices(af::val<int>(), af::val<int>());
+        (void)af::val<FullscreenShader>().drawVertices(af::val<const IndexBuffer>(), af::val<int>());
         (void)af::val<FullscreenShader>().end();
         (void)af::val<const FullscreenShader>().isLoaded();
         (void)af::val<FullscreenShader>().load(af::val<const sg_shader_desc *(*)(sg_backend)>());
@@ -2174,6 +2175,18 @@ struct Cover_ImeCompositionEventArgs__Segment : af::Scope<ImeCompositionEventArg
         (void)af::val<ImeCompositionEventArgs::Segment>().end;
         (void)af::val<ImeCompositionEventArgs::Segment>().start;
         (void)af::val<ImeCompositionEventArgs::Segment>().style;
+    }
+};
+
+struct Cover_IndexBuffer : af::Scope<IndexBuffer> {
+    ~Cover_IndexBuffer(); // Never instantiated.
+    static void run() {
+        (void)IndexBuffer();
+        (void)af::val<IndexBuffer>().allocate(af::val<const std::vector<uint16_t>>());
+        (void)af::val<IndexBuffer>().allocate(af::val<const std::vector<uint32_t>>());
+        (void)af::val<IndexBuffer>().clear();
+        (void)af::val<const IndexBuffer>().getCount();
+        (void)af::val<const IndexBuffer>().isAllocated();
     }
 };
 
@@ -4238,6 +4251,7 @@ struct Cover_Shader : af::Scope<Shader> {
         (void)af::val<Shader>().clear();
         (void)af::val<Shader>().clearBlendMode();
         (void)af::val<Shader>().drawVertices(af::val<int>(), af::val<int>());
+        (void)af::val<Shader>().drawVertices(af::val<const IndexBuffer>(), af::val<int>());
         (void)af::val<Shader>().end();
         (void)af::val<const Shader>().isLoaded();
         (void)af::val<Shader>().load(af::val<const sg_shader_desc *(*)(sg_backend)>());
@@ -6270,6 +6284,7 @@ void af::coverGenerated() {
     af_generated::Cover_ImeCompositionEventArgs::run();
     af_generated::Cover_ImeCompositionEventArgs__Range::run();
     af_generated::Cover_ImeCompositionEventArgs__Segment::run();
+    af_generated::Cover_IndexBuffer::run();
     af_generated::Cover_InputEvent::run();
     af_generated::Cover_InputModifiers::run();
     af_generated::Cover_JsonReadReflector::run();

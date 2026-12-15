@@ -31060,28 +31060,32 @@ related = ["FullscreenShader", "Shader::setUniform", "Shader::setTexture", "push
 
 ["Shader::drawVertices"]
 category = "graphics_shader"
-keywords = ["vertex pulling", "procedural", "instancing"]
-description.en = "Draws non-indexed triangles without uploading vertices or indices."
-description.ja = "頂点やインデックスを転送せず、非インデックス方式の三角形を描画します。"
-description.ko = "정점이나 인덱스를 업로드하지 않고 비인덱스 삼각형을 그립니다."
+keywords = ["vertex pulling", "procedural", "instancing", "index buffer", "indexed draw"]
+description.en = "Draws triangles generated in the vertex shader, without uploading vertices; optionally indexed by an IndexBuffer."
+description.ja = "頂点を転送せず vertex shader で生成した三角形を描画します。IndexBuffer による indexed 描画もできます。"
+description.ko = "정점을 업로드하지 않고 vertex shader에서 생성한 삼각형을 그립니다. IndexBuffer로 인덱스 그리기도 할 수 있습니다."
 details.en = '''- Call `drawVertices(vertexCount, instanceCount = 1)` after loading a shader without vertex attributes. Use `gl_VertexIndex` and optionally `gl_InstanceIndex` to generate or pull vertices. Known attribute-consuming shaders are refused with a warning. Zero counts or an unloaded shader do nothing. Negative counts are refused on every call; negative-count and vertex-attribute warnings are each limited to once per second.
-- Selects a cached empty-layout, non-indexed variant of the loaded pipeline recipe for the current target, preserving blend/depth state and attachment compatibility. `load()` and `submitVertices()` keep their existing layouts. No vertex or index data is uploaded.
+- `drawVertices(const IndexBuffer& indices, instanceCount = 1)` draws every index of `indices` per instance (C++ only). `gl_VertexIndex` is the fetched index value (base vertex 0) on every sokol backend, so a vertex shared by several triangles is shaded once and reused from the post-transform cache. The index type (UInt16/UInt32) follows the data given to IndexBuffer::allocate(); UInt32 also works on WebGL2 and WebGPU. Order grid indices row by row for cache reuse. The same guards apply; an unallocated buffer draws nothing and warns at most once per second.
+- Selects a cached empty-layout variant of the loaded pipeline recipe for the current target (non-indexed, UInt16 or UInt32), preserving blend/depth state, the shader's own blend and attachment compatibility. `load()` and `submitVertices()` keep their existing layouts. No vertex data is uploaded; the indexed form only binds the caller's index buffer.
 - Reuses this shader's current `begin()`/`end()` scope on the same target activation. Otherwise it brackets the call with `begin()`/`end()` automatically. Records uniform bytes and texture/sampler/storage bindings in the ordinary deferred target queue; preceding draws run before a compute dispatch and later draws see its results.
 - Supply transforms and color explicitly through `setUniform()`; the drawing matrix and color are not applied to generated vertices. Inherited calls on FullscreenShader also use `setUniform()`, rather than `setParams()`.
 - Reading a storage buffer in a vertex shader needs GPU support; Raspberry Pi 5 (GLES 3.1, V3D) has none, but fragment and compute reads work.'''
 details.ja = '''- 頂点属性のないシェーダーを読み込んだ後、`drawVertices(vertexCount, instanceCount = 1)` を呼びます。`gl_VertexIndex` と必要に応じて `gl_InstanceIndex` で頂点を生成・取得します。頂点属性を使うと判明しているシェーダーは警告を出して拒否します。個数が 0 または未読み込みなら何もしません。負の個数は毎回拒否します。負の個数と頂点属性の警告は、それぞれ毎秒 1 回までです。
-- 現在のターゲットに対応する、空の頂点レイアウトと非インデックス方式のパイプラインをキャッシュして選びます。読み込んだ設定のブレンド・深度状態とアタッチメントの互換性を保ちます。`load()` と `submitVertices()` のレイアウトは変えません。頂点・インデックスの転送はありません。
+- `drawVertices(const IndexBuffer& indices, instanceCount = 1)` は、インスタンスごとに `indices` のすべての index を描画します（C++ 専用）。すべての sokol バックエンドで `gl_VertexIndex` は取り出した index の値（base vertex は 0）になるため、複数の三角形が共有する頂点は 1 回だけ shading され、post-transform cache から再利用されます。index の型（UInt16/UInt32）は IndexBuffer::allocate() に渡したデータで決まります。UInt32 は WebGL2 と WebGPU でも使えます。キャッシュを効かせるには、グリッドの index を行ごとに並べてください。ガードは同じです。未確保のバッファでは何も描画せず、警告は毎秒 1 回までです。
+- 現在のターゲットに対応する、空の頂点レイアウトのパイプライン（非インデックス、UInt16、UInt32）をキャッシュして選びます。読み込んだ設定のブレンド・深度状態、シェーダー独自のブレンド、アタッチメントの互換性を保ちます。`load()` と `submitVertices()` のレイアウトは変えません。頂点データの転送はなく、indexed 版は呼び出し側の index buffer を割り当てるだけです。
 - このシェーダーの `begin()`/`end()` スコープ内では、同じターゲットの有効化を確認してそのスコープを使います。それ以外では自動で `begin()`/`end()` で囲みます。uniform のバイト列と texture・sampler・storage の割り当てを通常の遅延描画キューに記録します。compute dispatch は先行する描画の後に実行し、後続の描画には結果が反映されます。
 - 変換と色は `setUniform()` で明示的に渡してください。描画用の行列と色は生成した頂点に適用しません。FullscreenShader で継承した呼び出しも `setParams()` ではなく `setUniform()` を使います。
 - 頂点シェーダーで storage buffer を読むには GPU の対応が必要です。Raspberry Pi 5（GLES 3.1、V3D）は非対応ですが、fragment と compute では読み取れます。'''
 details.ko = '''- 정점 속성이 없는 셰이더를 로드한 후 `drawVertices(vertexCount, instanceCount = 1)`을 호출합니다. `gl_VertexIndex`와 필요에 따라 `gl_InstanceIndex`로 정점을 생성하거나 읽습니다. 정점 속성을 사용하는 것으로 확인된 셰이더는 경고 후 거부합니다. 개수가 0이거나 로드되지 않았으면 아무 작업도 하지 않습니다. 음수 개수는 매번 거부합니다. 음수 개수와 정점 속성 경고는 각각 초당 한 번으로 제한합니다.
-- 현재 타깃에 맞는 빈 정점 레이아웃과 비인덱스 파이프라인 변형을 캐시하여 선택합니다. 로드한 설정의 블렌드/깊이 상태와 어태치먼트 호환성을 유지합니다. `load()`와 `submitVertices()`의 레이아웃은 유지합니다. 정점이나 인덱스 데이터를 업로드하지 않습니다.
+- `drawVertices(const IndexBuffer& indices, instanceCount = 1)`은 인스턴스마다 `indices`의 모든 인덱스를 그립니다(C++ 전용). 모든 sokol 백엔드에서 `gl_VertexIndex`는 가져온 인덱스 값(base vertex 0)이므로, 여러 삼각형이 공유하는 정점은 한 번만 셰이딩되고 post-transform cache에서 재사용됩니다. 인덱스 타입(UInt16/UInt32)은 IndexBuffer::allocate()에 전달한 데이터를 따릅니다. UInt32는 WebGL2와 WebGPU에서도 사용할 수 있습니다. 캐시 재사용을 위해 그리드 인덱스는 행 단위로 나열합니다. 같은 가드를 적용하며, 할당되지 않은 버퍼는 아무것도 그리지 않고 경고는 초당 한 번으로 제한합니다.
+- 현재 타깃에 맞는 빈 정점 레이아웃 파이프라인 변형(비인덱스, UInt16, UInt32)을 캐시하여 선택합니다. 로드한 설정의 블렌드/깊이 상태, 셰이더 자체 블렌드와 어태치먼트 호환성을 유지합니다. `load()`와 `submitVertices()`의 레이아웃은 유지합니다. 정점 데이터를 업로드하지 않으며, 인덱스 버전은 호출자의 index buffer만 바인딩합니다.
 - 이 셰이더의 `begin()`/`end()` 범위 안에서는 같은 타깃 활성화인지 확인하고 범위를 재사용합니다. 그 밖에서는 호출을 자동으로 `begin()`/`end()`로 감쌉니다. uniform 바이트와 texture/sampler/storage 바인딩을 일반 지연 타깃 큐에 기록합니다. compute dispatch는 앞선 그리기 후 실행되며 이후 그리기에 결과를 반영합니다.
 - 변환과 색상은 `setUniform()`으로 명시적으로 전달합니다. 그리기 행렬과 색상은 생성한 정점에 적용하지 않습니다. FullscreenShader에서 상속한 호출도 `setParams()` 대신 `setUniform()`을 사용합니다.
 - 정점 셰이더에서 storage buffer를 읽으려면 GPU 지원이 필요합니다. Raspberry Pi 5(GLES 3.1, V3D)는 지원하지 않지만 fragment와 compute에서는 읽을 수 있습니다.'''
 snippet = '''shader.setUniform(UB_draw_params, params);
-shader.drawVertices(3, particleCount);'''
-related = ["Shader::begin", "Shader::setUniform", "Shader::setStorageBuffer", "Shader::submitVertices"]
+shader.drawVertices(3, particleCount);
+shader.drawVertices(gridIndices, tileCount); // IndexBuffer: one grid per instance'''
+related = ["Shader::begin", "Shader::setUniform", "Shader::setStorageBuffer", "Shader::submitVertices", "IndexBuffer", "IndexBuffer::allocate"]
 
 ["Shader::begin"]
 category = "graphics_shader"
@@ -74050,6 +74054,117 @@ snippet = '''
 sg_view view = buffer.getView();
 '''
 related = ["StorageBuffer::getBuffer", "Shader::setStorageBuffer"]
+
+["IndexBuffer"]
+category = "graphics_shader"
+keywords = ["index buffer", "indexed draw", "vertex pulling", "instancing"]
+description.en = "Owns an immutable GPU index buffer for indexed generated-vertex draws (C++ only)."
+description.ja = "生成頂点の indexed 描画に使う、変更不可の GPU index buffer を所有します（C++ 専用）。"
+description.ko = "생성 정점의 인덱스 그리기에 쓰는 변경 불가능한 GPU index buffer를 소유합니다(C++ 전용)."
+details.en = '''
+- Pass it to Shader::drawVertices(indices, instanceCount). The vertex shader receives each fetched index as `gl_VertexIndex`, so a grid point shared by several triangles is shaded once and reused from the post-transform cache instead of once per triangle. For a 12x16-quad grid that is 221 unique points instead of 1,152 vertex invocations per instance.
+- The index type follows the data: `vector<uint16_t>` selects UInt16 and `vector<uint32_t>` selects UInt32. UInt32 also works on WebGL2 and WebGPU. Contents are fixed after allocate(); allocate again to change them.
+- All operations and destruction belong on the main thread after GPU initialization. Headless apps warn and refuse allocation. Copying is disabled; move construction/assignment transfers the buffer, leaving the source empty. clear() and destruction use the deferred GPU destruction queue, so draws already recorded keep the buffer until the frame is presented.
+'''
+details.ja = '''
+- Shader::drawVertices(indices, instanceCount) に渡します。vertex shader には取り出した index の値が `gl_VertexIndex` として届くため、複数の三角形が共有するグリッドの点は三角形ごとではなく 1 回だけ shading され、post-transform cache から再利用されます。12x16 quad のグリッドなら、インスタンスあたり 1,152 回の vertex shader 呼び出しが 221 個の点で済みます。
+- index の型はデータで決まります。`vector<uint16_t>` なら UInt16、`vector<uint32_t>` なら UInt32 です。UInt32 は WebGL2 と WebGPU でも使えます。allocate() 後の内容は変更できません。変えるときは allocate() し直してください。
+- GPU 初期化後のメインスレッドで、破棄を含むすべての操作を行ってください。ヘッドレスでは警告を出して確保を拒否します。コピーはできません。ムーブ構築・代入はバッファを移し、移動元を空にします。clear() とデストラクターは GPU 遅延破棄キューを使うため、記録済みの描画はフレームの表示までバッファを保持します。
+'''
+details.ko = '''
+- Shader::drawVertices(indices, instanceCount)에 전달합니다. vertex shader는 가져온 각 인덱스 값을 `gl_VertexIndex`로 받으므로, 여러 삼각형이 공유하는 그리드 점은 삼각형마다가 아니라 한 번만 셰이딩되고 post-transform cache에서 재사용됩니다. 12x16 quad 그리드라면 인스턴스당 1,152번의 정점 셰이더 호출이 221개의 점으로 줄어듭니다.
+- 인덱스 타입은 데이터를 따릅니다. `vector<uint16_t>`는 UInt16, `vector<uint32_t>`는 UInt32를 선택합니다. UInt32는 WebGL2와 WebGPU에서도 사용할 수 있습니다. allocate() 후에는 내용을 변경할 수 없으므로 바꾸려면 다시 allocate()합니다.
+- GPU 초기화 후 메인 스레드에서 소멸을 포함한 모든 작업을 수행합니다. 헤드리스 앱에서는 경고 후 할당을 거부합니다. 복사는 지원하지 않습니다. 이동 생성/대입은 버퍼를 이전하고 원본을 비웁니다. clear()와 소멸자는 GPU 지연 소멸 큐를 사용하므로 이미 기록된 그리기는 프레임을 표시할 때까지 버퍼를 유지합니다.
+'''
+snippet = '''
+// Row-major 4x3 quad grid over 5x4 points
+vector<uint16_t> indices;
+for (int y = 0; y < 3; ++y) for (int x = 0; x < 4; ++x) {
+    uint16_t p = uint16_t(y * 5 + x);
+    indices.insert(indices.end(), {p, uint16_t(p + 1), uint16_t(p + 6), p, uint16_t(p + 6), uint16_t(p + 5)});
+}
+gridIndices.allocate(indices);
+'''
+related = ["IndexBuffer::allocate", "Shader::drawVertices", "StorageBuffer"]
+
+["IndexBuffer::allocate"]
+description.en = "Uploads 16-bit or 32-bit indices; the index type follows the vector type."
+description.ja = "16 ビットまたは 32 ビットの index を転送します。index の型は vector の型で決まります。"
+description.ko = "16비트 또는 32비트 인덱스를 업로드합니다. 인덱스 타입은 vector 타입을 따릅니다."
+details.en = '''
+- allocate(const vector<uint16_t>&) and allocate(const vector<uint32_t>&) clear any previous buffer first, then copy the indices into a new immutable GPU buffer synchronously; the caller keeps its vector. A braced list is ambiguous between the two overloads, so pass a typed vector.
+- Returns true when the sokol buffer is valid. An empty vector, a byte size beyond INT_MAX (sokol stores sizes as int), headless apps and resource creation failures warn (at most once per 5 seconds per buffer) and return false, leaving the object empty.
+- Index values are not checked against anything: there is no vertex buffer, and the shader decides what each `gl_VertexIndex` means. For grids, emit indices row by row so neighboring triangles reuse recently shaded points.
+'''
+details.ja = '''
+- allocate(const vector<uint16_t>&) と allocate(const vector<uint32_t>&) は、先に以前のバッファを解放してから、index を変更不可の新しい GPU バッファへ同期的にコピーします。vector は呼び出し側が所有したままです。波括弧の初期化リストは 2 つのオーバーロードで曖昧になるため、型付きの vector を渡してください。
+- sokol のバッファが有効なら true を返します。空の vector、INT_MAX を超えるバイト数（sokol はサイズを int で保持します）、ヘッドレス、リソース作成の失敗では警告を出し（バッファごとに 5 秒に 1 回まで）、false を返して空の状態にします。
+- index の値は何とも照合しません。vertex buffer はなく、各 `gl_VertexIndex` の意味はシェーダーが決めます。グリッドでは index を行ごとに並べると、隣の三角形が直前に shading した点を再利用できます。
+'''
+details.ko = '''
+- allocate(const vector<uint16_t>&)와 allocate(const vector<uint32_t>&)는 먼저 이전 버퍼를 해제한 뒤, 인덱스를 변경 불가능한 새 GPU 버퍼로 동기적으로 복사합니다. vector는 호출자가 계속 소유합니다. 중괄호 초기화 목록은 두 오버로드 사이에서 모호하므로 타입이 지정된 vector를 전달합니다.
+- sokol 버퍼가 유효하면 true를 반환합니다. 빈 vector, INT_MAX를 넘는 바이트 크기(sokol은 크기를 int로 저장합니다), 헤드리스 앱, 리소스 생성 실패 시 경고(버퍼마다 5초에 한 번까지) 후 false를 반환하고 빈 상태로 유지합니다.
+- 인덱스 값은 어떤 것과도 대조하지 않습니다. vertex buffer가 없으며 각 `gl_VertexIndex`의 의미는 셰이더가 정합니다. 그리드는 인덱스를 행 단위로 나열하면 이웃 삼각형이 방금 셰이딩한 점을 재사용합니다.
+'''
+snippet = '''
+vector<uint32_t> indices = {0, 1, 2, 0, 2, 3};
+bool ready = quadIndices.allocate(indices); // UInt32
+'''
+related = ["IndexBuffer", "IndexBuffer::clear", "IndexBuffer::getCount", "Shader::drawVertices"]
+
+["IndexBuffer::clear"]
+description.en = "Releases the owned index buffer and resets its count."
+description.ja = "所有する index buffer を解放し、index 数を初期化します。"
+description.ko = "소유한 index buffer를 해제하고 인덱스 수를 초기화합니다."
+details.en = '''
+- Safe on an empty object. Defers the buffer through the GPU destruction queue; draws already recorded keep their handle until consumed. Call on the main thread. isAllocated() becomes false and getCount() becomes zero.
+'''
+details.ja = '''
+- 空のオブジェクトでも呼べます。バッファを GPU 遅延破棄キューへ渡します。記録済みの描画は消費されるまでハンドルを保持します。メインスレッドで呼んでください。isAllocated() は false、getCount() は 0 になります。
+'''
+details.ko = '''
+- 빈 객체에서도 호출할 수 있습니다. 버퍼를 GPU 지연 소멸 큐에 전달합니다. 기록된 그리기는 소비할 때까지 핸들을 유지합니다. 메인 스레드에서 호출합니다. isAllocated()는 false, getCount()는 0이 됩니다.
+'''
+snippet = '''
+gridIndices.clear();
+'''
+related = ["IndexBuffer::allocate", "IndexBuffer::isAllocated"]
+
+["IndexBuffer::isAllocated"]
+description.en = "Returns whether the index buffer is valid."
+description.ja = "index buffer が有効か返します。"
+description.ko = "index buffer가 유효한지 반환합니다."
+details.en = '''
+- False initially, after clear(), a failed allocate(), or a move from this object. Checks GPU initialization and the sokol buffer state; a successful allocate() makes it true. Shader::drawVertices(indices) draws nothing and warns while this is false.
+'''
+details.ja = '''
+- 初期状態、clear() 後、allocate() の失敗後、所有権をムーブした後は false です。GPU の初期化と sokol のバッファの状態を確認します。allocate() が成功すると true になります。false の間、Shader::drawVertices(indices) は警告を出して何も描画しません。
+'''
+details.ko = '''
+- 초기 상태, clear() 후, allocate() 실패 후 또는 소유권을 이동한 후에는 false입니다. GPU 초기화와 sokol 버퍼 상태를 확인합니다. allocate()에 성공하면 true가 됩니다. false인 동안 Shader::drawVertices(indices)는 경고 후 아무것도 그리지 않습니다.
+'''
+snippet = '''
+if (gridIndices.isAllocated()) shader.drawVertices(gridIndices, instanceCount);
+'''
+related = ["IndexBuffer::allocate", "IndexBuffer::clear"]
+
+["IndexBuffer::getCount"]
+description.en = "Returns the number of indices, which one drawVertices() instance draws."
+description.ja = "index 数を返します。drawVertices() は 1 インスタンスにつきこの数を描画します。"
+description.ko = "인덱스 수를 반환합니다. drawVertices()는 인스턴스마다 이 수만큼 그립니다."
+details.en = '''
+- Returns an element count, not bytes, for either index type. Zero for an empty or moved-from object. Use a multiple of three for triangle lists.
+'''
+details.ja = '''
+- index の型にかかわらず、バイト数ではなく要素数を返します。空、またはムーブ元のオブジェクトは 0 を返します。三角形リストでは 3 の倍数にしてください。
+'''
+details.ko = '''
+- 인덱스 타입과 관계없이 바이트 수가 아닌 요소 수를 반환합니다. 비어 있거나 이동한 원본 객체는 0을 반환합니다. 삼각형 목록에서는 3의 배수로 지정합니다.
+'''
+snippet = '''
+int triangles = gridIndices.getCount() / 3;
+'''
+related = ["IndexBuffer::allocate", "Shader::drawVertices"]
 
 ["ComputeShader::setStorageBuffer"]
 description.en = "Binds persistent storage to a reflected compute buffer slot."

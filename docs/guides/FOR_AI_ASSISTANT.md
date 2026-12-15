@@ -4144,6 +4144,15 @@ void Image::update()  // Uploads pending CPU pixel changes to the texture.
 ```cpp
 ```
 
+### IndexBuffer — Owns an immutable GPU index buffer for indexed generated-vertex draws (C++ only).
+
+```cpp
+bool IndexBuffer::allocate(const std::vector<uint16_t> & indices) [+1]  // Uploads 16-bit or 32-bit indices; the index type follows the vector type.
+void IndexBuffer::clear()  // Releases the owned index buffer and resets its count.
+int IndexBuffer::getCount() const  // Returns the number of indices, which one drawVertices() instance draws.
+bool IndexBuffer::isAllocated() const  // Returns whether the index buffer is valid.
+```
+
 ### InputEvent — Copies input to send to a Window with Window::injectInput.
 
 ```cpp
@@ -5146,7 +5155,7 @@ void Shader::clear()  // Releases this shader's GPU resources and resets its loa
 void Shader::clearBlendMode()  // Clears this shader’s own blend setting.
 sg_pipeline_desc Shader::createPipelineDesc()  // Builds the pipeline settings used by this shader.
 void Shader::createVertexBuffer()  // Creates the vertex and index buffers for shader drawing.
-void Shader::drawVertices(int vertexCount, int instanceCount = 1)  // Draws non-indexed triangles without uploading vertices or indices.
+void Shader::drawVertices(int vertexCount, int instanceCount = 1) [+1]  // Draws triangles generated in the vertex shader, without uploading vertices; optionally indexed by an IndexBuffer.
 void Shader::end()  // Ends this shader's active drawing scope.
 void Shader::fillTextureBindings(sg_bindings & bind) const  // Copies stored texture bindings into a sokol bindings structure.
 bool Shader::isLoaded() const  // Returns whether shader loading succeeded.

@@ -40,13 +40,13 @@ Scenes wait until the framebuffer matches the requested size (at most 60
 frames on every platform), then render and capture, with fixed geometry and a
 fixed seed. There is one 256x192 logical window with the default VSync interval (`0` is treated as `1`). The resize scene
 captures 256x192 and 320x224 with pixelPerfect both off and on, so a run produces
-120 images. Captures and JSON sizes are framebuffer pixels. Screen assertions
+122 images. Captures and JSON sizes are framebuffer pixels. Screen assertions
 use DPI-scaled logical coordinates with pixelPerfect off and framebuffer coordinates with it on; FBO assertions use framebuffer pixels.
 The text scene uses the embedded default bitmap glyphs and an R8 coverage page.
 
 | Maximum RGBA8 channel difference | Scenes |
 | --- | --- |
-| 0 | blendModes, text, premultImage, fboTintAlpha, fboCopyStraightAlpha, fboClearLoad, scissorFbo, fullscreenShader, resizePixelPerfect, userShaderOtherFormat, readbackRoundTrip, midFrameFlush, midPassClear, sglFboInterrupt, textureImmediate, depthStencil, imguiWindowFbo |
+| 0 | blendModes, text, premultImage, fboTintAlpha, fboCopyStraightAlpha, fboClearLoad, scissorFbo, fullscreenShader, resizePixelPerfect, userShaderOtherFormat, readbackRoundTrip, midFrameFlush, midPassClear, sglFboInterrupt, textureImmediate, depthStencil, imguiWindowFbo, indexedVertices |
 | 2 | msaaResolve, transformPbr, easyCamFbo, pbrShadowFbo, pointMeshTransform, msaaInterrupted |
 
 Tolerances live in the source table. A change to a tolerance needs an explanation
@@ -155,3 +155,10 @@ EasyCam scenes remain in the baseline comparison. All CameraNode probes have
 zero channel tolerance. The tiles scene checks every pixel of a 127×65 4x MSAA
 Fbo partitioned into thirds horizontally and halves vertically, including shared
 boundaries and the right/bottom edges.
+
+`indexedVertices` (#1884) draws a vertex-attribute-free grid with
+`Shader::drawVertices(IndexBuffer, 2)`: a 4x3-quad grid per instance, split into a
+checkerboard of a UInt16 buffer and a UInt32 buffer whose indices carry +65536.
+Exact pixels check each instance's color, the UInt32 cells' blue marker and the
+black gaps. It is the last scene, so it is reported as `NEW` against bases
+recorded before it and leaves the existing captures unchanged.

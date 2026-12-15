@@ -406,7 +406,8 @@ class WorkflowTests(unittest.TestCase):
         for name in ('blendModes','text','premultImage','fboClearLoad','msaaResolve','transformPbr',
                      'easyCamFbo','scissorFbo','fullscreenShader','pbrShadowFbo','pointMeshTransform',
                      'resizePixelPerfect','userShaderOtherFormat','readbackRoundTrip','midFrameFlush','midPassClear',
-                     'sglFboInterrupt','textureImmediate','msaaInterrupted','depthStencil','imguiWindowFbo'):
+                     'sglFboInterrupt','textureImmediate','msaaInterrupted','depthStencil','imguiWindowFbo',
+                     'indexedVertices'):
             self.assertRegex(source,r'\{"'+name+r'", [02]\}')
 
 
