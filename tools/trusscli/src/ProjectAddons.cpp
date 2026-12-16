@@ -78,6 +78,9 @@ static void writeRegistryCache(const string& jsonText, bool required) {
     }
     try {
         writeGeneratedFile(path, jsonText);
+        // Hub uses this timestamp for its 24-hour refresh interval, even when
+        // the downloaded registry is identical and the writer keeps its bytes.
+        fs::last_write_time(path, fs::file_time_type::clock::now());
     } catch (...) {
         if (required) throw;
         // Best-effort for CLI listings; refresh reports a cache write failure.
