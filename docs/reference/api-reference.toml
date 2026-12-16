@@ -54991,21 +54991,21 @@ details.en = '''
 - The string argument accepts `strftime` formatting plus `%i`, which is replaced with the millisecond component padded to at least three digits before `strftime` runs.
 - Returns an empty string when `strftime` returns zero, including when the formatted output does not fit in the 256-byte buffer.
 - This function and the calendar getters use local time. Each call reads the clock independently, so separate calls can cross a second or date boundary.
-- Windows uses `localtime_s`; other platforms use `localtime`, whose result uses shared storage. On those platforms, serialize concurrent local-time conversions, including this function and the calendar getters.
+- This function and the calendar getters can be called from any thread. Windows uses `localtime_s`; POSIX platforms use `localtime_r`.
 '''
 details.ja = '''
 - 引数を省略すると `%Y-%m-%d-%H-%M-%S-%i` を使い、`2024-01-15-18-29-35-299` のような文字列を返します。
 - 文字列の引数には `strftime` の書式と `%i` を使えます。`%i` は `strftime` の実行前に、少なくとも 3 桁になるようゼロ埋めしたミリ秒の部分に置換します。
 - 整形結果が 256 バイトのバッファに収まらない場合など、`strftime` がゼロを返すと空文字列を返します。
 - この関数と暦の各要素を返す関数はローカル時刻を使います。呼び出しごとに独立して時刻を読むため、別々の呼び出しの間に秒や日付が変わることがあります。
-- Windows では `localtime_s` を使い、それ以外では結果を共有領域に置く `localtime` を使います。後者のプラットフォームでは、この関数や暦の各要素を返す関数を含め、ローカル時刻への変換が同時に実行されないようにしてください。
+- この関数と暦の各要素を返す関数は、どのスレッドからでも呼び出せます。Windows では `localtime_s`、POSIX プラットフォームでは `localtime_r` を使います。
 '''
 details.ko = '''
 - 인수를 생략하면 `%Y-%m-%d-%H-%M-%S-%i`를 사용하며, `2024-01-15-18-29-35-299` 같은 문자열을 반환합니다.
 - 문자열 인수에는 `strftime` 서식과 `%i`를 사용할 수 있습니다. `%i`는 `strftime` 실행 전에 최소 세 자리가 되도록 0으로 채운 밀리초 부분으로 치환합니다.
 - 서식화 결과가 256바이트 버퍼에 들어가지 않는 경우 등 `strftime`이 0을 반환하면 빈 문자열을 반환합니다.
 - 이 함수와 달력 구성 요소를 반환하는 함수들은 현지 시각을 사용합니다. 호출마다 시계를 독립적으로 읽으므로, 별도 호출 사이에 초나 날짜가 바뀔 수 있습니다.
-- Windows에서는 `localtime_s`를 사용하고, 다른 플랫폼에서는 결과를 공유 저장 공간에 두는 `localtime`을 사용합니다. 후자의 플랫폼에서는 이 함수와 달력 구성 요소를 반환하는 함수들을 포함하여 현지 시각 변환이 동시에 실행되지 않도록 해야 합니다.
+- 이 함수와 달력 구성 요소를 반환하는 함수들은 어느 스레드에서나 호출할 수 있습니다. Windows에서는 `localtime_s`를, POSIX 플랫폼에서는 `localtime_r`를 사용합니다.
 '''
 snippet = '''
 void tcApp::setup() {
