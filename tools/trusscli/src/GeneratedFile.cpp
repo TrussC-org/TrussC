@@ -1,9 +1,40 @@
 #include "GeneratedFile.h"
 #include "TrussC.h"
 #include <cctype>
+#include <fstream>
 #include <stdexcept>
 
+namespace {
+std::string normalizeCRLF(const std::string& text) {
+    std::string normalized;
+    normalized.reserve(text.size());
+    for (size_t i = 0; i < text.size(); ++i) {
+        if (text[i] == '\r' && i + 1 < text.size() && text[i + 1] == '\n') continue;
+        normalized += text[i];
+    }
+    return normalized;
+}
+
+bool hasSameText(const std::filesystem::path& path, const std::string& text) {
+    // Bound (existing generated text): use the CLI's 16 MiB metadata limit.
+    // A failed/oversized read only disables the optimization, never the write.
+    constexpr size_t limit = 16 * 1024 * 1024;
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(path, error)) return false;
+    const auto size = std::filesystem::file_size(path, error);
+    if (error || size > limit) return false;
+    std::ifstream file(path, std::ios::binary);
+    if (!file) return false;
+    std::string existing(static_cast<size_t>(size), '\0');
+    file.read(existing.data(), static_cast<std::streamsize>(existing.size()));
+    if (!file || file.peek() != std::char_traits<char>::eof() || file.bad()) return false;
+    return normalizeCRLF(existing) == normalizeCRLF(text);
+}
+} // namespace
+
 void writeGeneratedFile(const std::filesystem::path& path, const std::string& text) {
+    if (hasSameText(path, text)) return;
+
     std::string bytes;
     bytes.reserve(text.size());
     for (size_t i = 0; i < text.size(); ++i) {
