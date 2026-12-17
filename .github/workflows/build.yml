@@ -360,7 +360,8 @@ jobs:
       - name: trusscli regression tests
         if: runner.os == 'Linux' && matrix.shard == 1
         shell: bash
-        run: python3 -m unittest discover -s .github/scripts/tests -p "test_trusscli_*.py" -v
+        # Two module workers bound fixture compiler concurrency on hosted runners.
+        run: python3 .github/scripts/run_trusscli_tests.py --jobs 2
 
       # Configure and build must agree on localized /showIncludes bytes (#417).
       - name: Windows UTF-8 console header dependencies
@@ -1223,6 +1224,10 @@ jobs:
       - name: core test runner regression checks
         if: always()
         run: python3 .github/scripts/test_core_test_runner.py
+
+      - name: trusscli test runner regression checks
+        if: always()
+        run: python3 .github/scripts/tests/test_run_trusscli_tests.py -v
 
       - name: display test verdict regression checks
         if: always()
