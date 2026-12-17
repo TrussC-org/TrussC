@@ -1,24 +1,6 @@
-# Per-PR / per-push CI: the FAST lane. Every platform in parallel, each job
-# kept to what catches breakage cheaply: AllFeaturesExample on every platform
-# (desktop, Android, web, iOS), plus the core library + trusscli and the core
-# behavioral tests (core/tests incl. the hot reload host/guest split) on
-# desktop, split over three jobs per OS (#806). Affected addon tests run
-# on Linux/macOS; the full addon suite stays in daily.yml. Runs only for main:
-# changes land on next/<topic> branches
-# without CI and reach main as one batch PR per topic. AllFeaturesExample
-# references every documented public core API and the repo-contained bundled
-# addons without running them (its src/coverage.h), so each platform compiles
-# every call and links it against its own implementation. A textual check
-# (.github/scripts/check_header_state.py) keeps new mutable state out of header-inline
-# code, where a Windows hot reload guest would get its own copy. Target: about
-# 10 minutes wall-clock (the slowest job). Building every example on every
-# platform lives in daily.yml, once a day on main, opening an issue on failure.
-#
-# Also runs for the merge queue (merge_group): each queued PR is built on top
-# of main plus the PRs queued ahead of it, so PRs no longer need "Update
-# branch" before merging. Queue runs restore caches but never save them (the
-# queue's temporary refs are deleted right after, so a saved cache would only
-# push useful ones out of the 10 GB repo limit).
+# PRs run macOS shard 1/3 (including AllFeaturesExample); macOS/iOS changes
+# run all three shards, macOS addon tests and iOS. Queue, push and manual runs
+# keep full coverage. Reference checks run independently; ci-ok is the gate.
 name: Build
 
 on:
@@ -51,6 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       docs_only: ${{ steps.detect.outputs.docs_only }}
+      macos_full: ${{ steps.detect.outputs.macos_full }}
       addons: ${{ steps.addons.outputs.selected }}
     steps:
       - uses: actions/checkout@v5
@@ -83,6 +66,7 @@ jobs:
           else
             echo "Non-diff event ($event): building everything."
             echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            echo "macos_full=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -91,6 +75,7 @@ jobs:
              ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
             echo "Base $base unavailable: building everything."
             echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            echo "macos_full=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -101,8 +86,20 @@ jobs:
           if [ -z "$files" ]; then
             echo "Empty diff: building everything (conservative)."
             echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            echo "macos_full=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+
+          # Match whole shared build scripts conservatively, including their
+          # macOS/iOS sections. Any CI edit may change macOS job behavior.
+          macos_full=false
+          while IFS= read -r f; do
+            case "$f" in
+              core/platform/mac/*|core/platform/ios/*|*.mm|core/include/tc/app/backend/tc_app*.h|.github/*|*/CMakeLists.txt|*.cmake|tools/build*|examples/build_all.py)
+                macos_full=true ;;
+            esac
+          done <<< "$files"
+          echo "macos_full=$macos_full" >> "$GITHUB_OUTPUT"
 
           docs_only=true
           while IFS= read -r f; do
@@ -136,6 +133,8 @@ jobs:
         # build and run half of the combined tests each. The own-binary tests
         # are dealt over all three shards.
         shard: [1, 2, 3]
+        # Default PRs keep shard 1/3; macOS/iOS changes retain all shards.
+        exclude: ${{ fromJSON(github.event_name == 'pull_request' && needs.changes.outputs.macos_full != 'true' && '[{"preset":"macos","shard":2},{"preset":"macos","shard":3}]' || '[]') }}
         include:
           - preset: macos
             os: macos-latest
@@ -466,7 +465,7 @@ jobs:
   # Always completes for PRs and merge groups, including an empty selection.
   # No workflow paths filter: ci-ok must receive a result for unrelated changes.
   addon-tests:
-    name: addon-tests (${{ matrix.preset }})
+    name: addon-tests (${{ matrix.os == 'ubuntu-latest' && 'linux' || 'macos' }})
     needs: changes
     # An all-addons run (runner, selector or workflow changes) takes ~25-30 min.
     timeout-minutes: 45
@@ -474,12 +473,7 @@ jobs:
       fail-fast: false
       matrix:
         selected: ["${{ needs.changes.outputs.addons }}"]
-        os: [ubuntu-latest, macos-latest]
-        include:
-          - os: ubuntu-latest
-            preset: linux
-          - os: macos-latest
-            preset: macos
+        os: ${{ fromJSON(github.event_name == 'pull_request' && needs.changes.outputs.macos_full != 'true' && '["ubuntu-latest"]' || '["ubuntu-latest","macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - name: No affected addons
@@ -934,7 +928,7 @@ jobs:
   # No ccache: the Xcode generator ignores CMAKE_<LANG>_COMPILER_LAUNCHER.
   build-ios:
     needs: changes
-    if: needs.changes.outputs.docs_only != 'true'
+    if: needs.changes.outputs.docs_only != 'true' && (github.event_name != 'pull_request' || needs.changes.outputs.macos_full == 'true')
     timeout-minutes: 60
     runs-on: macos-latest
 
@@ -1034,7 +1028,7 @@ jobs:
   #   orphan a sidecar key with no such symbol    (renamed/removed; hard)
   #   undocumented a public symbol with no prose  (soft report, not a gate yet)
   # structure.js runs the same clang AST dump the probe used (macOS: clang + SDK).
-  # Cheap job — always runs, including on docs-only changes (not gated).
+  # Runs independently on every event, including docs-only PRs.
   reference-check:
     timeout-minutes: 20
     runs-on: macos-latest
@@ -1242,6 +1236,10 @@ jobs:
         if: always()
         run: python3 .github/scripts/tests/test_daily_workflow.py -v
 
+      - name: macOS event split regression checks
+        if: always()
+        run: python3 .github/scripts/tests/test_macos_ci.py -v
+
       - name: affected addon CI regression checks
         if: always()
         run: python3 .github/scripts/tests/test_addon_ci.py -v
@@ -1358,6 +1356,7 @@ jobs:
           RUN_ID: ${{ github.run_id }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
           DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
+          MACOS_FULL: ${{ needs.changes.outputs.macos_full }}
           R_CHANGES: ${{ needs.changes.result }}
           R_BUILD: ${{ needs.build.result }}
           R_ADDONS: ${{ needs.addon-tests.result }}
@@ -1389,7 +1388,11 @@ jobs:
           check "build"           "$R_BUILD"    skippable
           check "build-android"   "$R_ANDROID"  skippable
           check "build-web"       "$R_WEB"      skippable
-          check "build-ios"       "$R_IOS"      skippable
+          if [ "$EVENT_NAME" = "pull_request" ] && [ "${MACOS_FULL:-false}" != "true" ] && [ "$R_IOS" = "skipped" ]; then
+            echo "build-ios: skipped on PR (covered by merge queue)"
+          else
+            check "build-ios"       "$R_IOS"      skippable
+          fi
           check "reference-check" "$R_REF"
           check "header-state-check" "$R_HDR"
           if [ "$EVENT_NAME" != "pull_request" ] && [ "$EVENT_NAME" != "merge_group" ] && [ "$R_RENDER" = "skipped" ]; then
