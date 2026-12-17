@@ -10,11 +10,15 @@ void check(const char* label, bool ok) {
     if (!ok) ++failures;
 }
 bool approxEq(float a, float b) { return std::abs(a - b) < 0.001f; }
+bool sameRect(const Rect& a, const Rect& b) {
+    return a.x == b.x && a.y == b.y && a.width == b.width && a.height == b.height;
+}
 bool same(const Mat4& a, const Mat4& b) {
     for (int i = 0; i < 16; ++i) if (!approxEq(a.m[i], b.m[i])) return false;
     return true;
 }
 static_assert(!std::is_copy_constructible_v<CameraViewScope> && !std::is_move_constructible_v<CameraViewScope>);
+static_assert(!std::is_convertible_v<CameraViewScope, bool>);
 void cpuChecks() {
     Window fixture;
     internal::WindowRequestAccess::bindForTests(fixture, 1881);
@@ -27,6 +31,19 @@ void cpuChecks() {
     auto rig = std::make_shared<Node>();
     auto camera = std::make_shared<CameraNode>();
     rig->addChild(camera);
+    const CameraNode& settings = *camera;
+    check("default getters", approxEq(settings.getFov(), TAU / 8) && approxEq(settings.getFovDeg(), 45) &&
+        approxEq(settings.getNearClip(), 0.1f) && settings.getFarClip() == 10000 && !settings.isOrtho() &&
+        settings.getOrthoHeight() == 2 && settings.isClearEnabled() && !settings.hasFbo() &&
+        settings.getClearColor() == Color(0, 0, 0, 0) && sameRect(settings.getViewportNormalized(), Rect(0, 0, 1, 1)));
+    camera->setClearColor(Color(0.1f, 0.2f, 0.3f, 0.4f));
+    camera->disableClear();
+    check("clear getters", settings.getClearColor() == Color(0.1f, 0.2f, 0.3f, 0.4f) && !settings.isClearEnabled());
+    camera->enableClear();
+    check("clear reenabled", settings.isClearEnabled());
+    bool drew = false;
+    if (auto view = camera->scopedView()) { drew = view.active(); }
+    check("one-line scope condition", drew);
     rig->setPos(10, 20, 30); rig->setScale(2, 3, 4);
     camera->setPos(0, 0, 10);
     setViewport(Rect(15, 25, 100, 80));
@@ -53,9 +70,13 @@ void cpuChecks() {
     check("restore viewport scissor depth model style pipeline and leaked push", target.viewport.x == savedViewport.x && target.viewport.w == savedViewport.w &&
         target.currentScissor.x == savedScissor.x && target.currentScissor.w == savedScissor.w && !target.depthTestEnabled &&
         same(target.currentMatrix, savedMatrix) && getColor() == savedColor && target.selectedPipeline == savedPipeline && target.viewportStack.empty());
-    camera->setViewport(Normalized(0.5f, 0, 0.5f, 1));
+    camera->setViewportNormalized(Rect(0.5f, 0, 0.5f, 1));
     camera->setOrtho(80, 1, 200);
     camera->setFovDeg(60); // Does not switch from ortho.
+    check("ortho and stored fov getters", settings.isOrtho() && settings.getOrthoHeight() == 80 &&
+        approxEq(settings.getFov(), TAU / 6) && approxEq(settings.getFovDeg(), 60) &&
+        settings.getNearClip() == 1 && settings.getFarClip() == 200 &&
+        sameRect(settings.getViewportNormalized(), Rect(0.5f, 0, 0.5f, 1)));
     rig->setPos(30, 40, 50);
     {
         auto pass = camera->scopedView();
@@ -101,8 +122,8 @@ void cpuChecks() {
     camera->setFov(0); camera->setFov(std::numeric_limits<float>::quiet_NaN());
     camera->setNearClip(0); camera->setFarClip(0.1f);
     camera->setPerspective(TAU, 1, 2); camera->setOrtho(0, 1, 2);
-    camera->setViewport(Normalized(0, 0, 0, 1));
-    camera->setViewport(Normalized(0.5f, 0, 1, 1));
+    camera->setViewportNormalized(Rect(0, 0, 0, 1));
+    camera->setViewportNormalized(Rect(0.5f, 0, 1, 1));
     {
         auto pass = camera->scopedView();
         check("invalid lens and viewport retain last valid settings", pass.active() && same(getProjectionMatrix(),
@@ -113,6 +134,9 @@ void cpuChecks() {
         auto pass = camera->scopedView();
         check("lens setters update stored projection", same(getProjectionMatrix(), internal::toBackendClip(Mat4::perspective(TAU / 6, 0.75f, 1, 500))));
     }
+    check("perspective getters after setters and rejected input", !settings.isOrtho() &&
+        approxEq(settings.getFov(), TAU / 6) && settings.getNearClip() == 1 && settings.getFarClip() == 500 &&
+        sameRect(settings.getViewportNormalized(), Rect(0.5f, 0, 0.5f, 1)));
     // Every boundary must be shared, including odd extents and fractional DPI.
     for (float dpi : {1.0f, 1.25f, 1.3f}) {
         window.dpiScale = dpi;
@@ -120,7 +144,7 @@ void cpuChecks() {
             target.width = window.fbWidth = extent;
             target.height = window.fbHeight = extent + 2;
             for (int parts : {2, 3}) for (int y = 0; y < parts; ++y) for (int x = 0; x < parts; ++x) {
-                camera->setViewport(Normalized(float(x) / parts, float(y) / parts, 1.0f / parts, 1.0f / parts));
+                camera->setViewportNormalized(Rect(float(x) / parts, float(y) / parts, 1.0f / parts, 1.0f / parts));
                 auto pass = camera->scopedView();
                 const int x0 = int(std::round(float(x) / parts * extent));
                 const int x1 = int(std::round((float(x) / parts + 1.0f / parts) * extent));
@@ -136,7 +160,7 @@ void cpuChecks() {
     }
     window.dpiScale = 1;
     target.width = window.fbWidth = 600; target.height = window.fbHeight = 400;
-    camera->setViewport(Normalized(0.5f, 0, 0.5f, 1));
+    camera->setViewportNormalized(Rect(0.5f, 0, 0.5f, 1));
     int lensWarnings = 0;
     auto lensListener = getLogger().onLog.listen([&](const LogEventArgs& e) {
         if (e.level == LogLevel::Warning && e.message.find("[CameraNode] invalid camera settings") == 0) ++lensWarnings;
@@ -157,7 +181,7 @@ void cpuChecks() {
     camera->setPerspective(TAU / 6, 1e10f, 2e10f);
     const Mat4 largeClips = Mat4::perspective(TAU / 6, 0.75f, 1e10f, 2e10f);
     retainedLens("unusable far setter retains working lens with warning", largeClips, [&] { camera->setFarClip(2e30f); });
-    camera->setViewport(Normalized(0, 0, 1, 1));
+    camera->setViewportNormalized(Rect(0, 0, 1, 1));
     camera->setPerspective(TAU / 6, 1, 500);
     retainedLens("destination aspect checked before retaining ortho lens", Mat4::perspective(TAU / 6, 1.5f, 1, 500),
         [&] { camera->setOrtho(3e38f, 1, 500); });
@@ -165,13 +189,31 @@ void cpuChecks() {
     auto listener = getLogger().onLog.listen([&](const LogEventArgs& e) {
         if (e.level == LogLevel::Warning && e.message.find("[CameraNode] borrowed Fbo") == 0) ++warnings;
     });
-    { Fbo expired; camera->setFbo(expired); }
+    { Fbo expired; camera->setFbo(expired); check("Fbo selection stored", settings.hasFbo()); }
+    check("expired Fbo remains selected until reset", settings.hasFbo());
     for (int i = 0; i < 2; ++i) {
         auto pass = camera->scopedView();
         check("expired Fbo skips without fallback or parent mutation", !pass.active() && target.camera.currentCameraContext == savedCamera.currentCameraContext);
     }
     check("expired warning emitted once", warnings == 1);
     camera->resetFbo();
+    check("Fbo selection reset", !settings.hasFbo());
+    int zeroWarnings = 0;
+    auto zeroListener = getLogger().onLog.listen([&](const LogEventArgs& e) {
+        if (e.level == LogLevel::Warning && e.message == "[CameraNode] destination size is 0; pass skipped") ++zeroWarnings;
+    });
+    target.width = 0;
+    bool drewZero = false;
+    if (auto view = camera->scopedView()) { drewZero = true; }
+    check("zero destination warns and bool skips body", !drewZero && zeroWarnings == 1 &&
+        target.camera.currentCameraContext == savedCamera.currentCameraContext && target.viewport.x == savedViewport.x);
+    target.width = 600;
+    camera->setViewportNormalized(Rect(0, 0, 0.0001f, 1));
+    {
+        auto view = camera->scopedView();
+        check("rounded zero viewport inactive", !view && !view.active() && target.viewport.x == savedViewport.x);
+    }
+    camera->setViewportNormalized(Rect(0, 0, 1, 1));
     try {
         auto pass = camera->scopedView();
         check("resetFbo selects current destination", pass.active());

@@ -52,16 +52,16 @@
         };
         if (is("cameraNodeTiles")) {
             for (int y = 0; y < 2; ++y) for (int x = 0; x < 3; ++x) {
-                camera.setViewport(Normalized(float(x) / 3, float(y) / 2, 1.0f / 3, 0.5f));
+                camera.setViewportNormalized(Rect(float(x) / 3, float(y) / 2, 1.0f / 3, 0.5f));
                 camera.setClearColor(Color(float(x == 0), float(x == 1), float(y)));
                 auto pass = camera.scopedView();
                 check(name()+" tile active", pass.active());
             }
         } else if (is("cameraNodeSplit")) {
-            camera.setViewport(Normalized(0, 0, 0.5f, 1));
+            camera.setViewportNormalized(Rect(0, 0, 0.5f, 1));
             camera.setClearColor(Color(1, 0, 0));
             { auto pass = camera.scopedView(); check(name()+" left active", pass.active()); }
-            camera.setViewport(Normalized(0.5f, 0, 0.5f, 1));
+            camera.setViewportNormalized(Rect(0.5f, 0, 0.5f, 1));
             camera.setClearColor(Color(0, 1, 0));
             { auto pass = camera.scopedView(); check(name()+" right active", pass.active()); }
         } else if (is("cameraNodeParent")) {
@@ -69,10 +69,10 @@
             auto child = std::make_shared<CameraNode>();
             child->setFbo(cameraCanvas_); child->setPos(0, 0, 10); child->setOrtho(64, 1, 100);
             rig->addChild(child);
-            child->setViewport(Normalized(0, 0, 0.5f, 1));
+            child->setViewportNormalized(Rect(0, 0, 0.5f, 1));
             { auto pass = child->scopedView(); if (pass.active()) box(Color(1, 0, 0)); }
             rig->setPos(20, 0, 0); rig->setScale(2, 3, 4);
-            child->setViewport(Normalized(0.5f, 0, 0.5f, 1));
+            child->setViewportNormalized(Rect(0.5f, 0, 0.5f, 1));
             { auto pass = child->scopedView();
               if (pass.active()) { check(name()+" moving lighting eye", getCameraPos() == Vec3(20, 0, 40)); translate(20, 0, 0); box(Color(0, 1, 0)); } }
         } else if (is("cameraNodeDirect")) {
@@ -93,13 +93,13 @@
             // First two thirds retain depth when clearing is disabled; the
             // last third clears both color and depth before the farther box.
             for (int side = 0; side < 3; ++side) {
-                camera.setViewport(Normalized(float(side) / 3, 0, 1.0f / 3, 1));
+                camera.setViewportNormalized(Rect(float(side) / 3, 0, 1.0f / 3, 1));
                 camera.enableClear();
                 { auto pass = camera.scopedView(); if (pass.active()) box(Color(1, 0, 0), 2); }
                 if (side < 2) camera.disableClear();
                 { auto pass = camera.scopedView(); if (pass.active()) box(Color(0, 1, 0), -2); }
             }
-            camera.setViewport(Normalized(0, 0, 1.0f / 3, 1));
+            camera.setViewportNormalized(Rect(0, 0, 1.0f / 3, 1));
             camera.disableClear();
             { auto pass = camera.scopedView(); if (pass.active()) box(Color(0, 0, 1), -4); }
         } else {

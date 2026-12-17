@@ -1246,9 +1246,13 @@ struct Cover_CameraNode : af::Scope<CameraNode> {
         (void)af::val<const CameraNode>().getChildCount();
         (void)af::val<const CameraNode>().getChildIndex();
         (void)af::val<const CameraNode>().getChildren();
+        (void)af::val<const CameraNode>().getClearColor();
         (void)af::val<const CameraNode>().getDisplayName();
         (void)af::val<const CameraNode>().getEuler();
         (void)af::val<const CameraNode>().getEulerDeg();
+        (void)af::val<const CameraNode>().getFarClip();
+        (void)af::val<const CameraNode>().getFov();
+        (void)af::val<const CameraNode>().getFovDeg();
         (void)af::val<const CameraNode>().getGlobalMatrix();
         (void)af::val<const CameraNode>().getGlobalMatrixInverse();
         (void)af::val<const CameraNode>().getGlobalPos();
@@ -1260,6 +1264,8 @@ struct Cover_CameraNode : af::Scope<CameraNode> {
         (void)af::val<const CameraNode>().getMouseX();
         (void)af::val<const CameraNode>().getMouseY();
         (void)af::val<const CameraNode>().getName();
+        (void)af::val<const CameraNode>().getNearClip();
+        (void)af::val<const CameraNode>().getOrthoHeight();
         (void)af::val<const CameraNode>().getPMouseX();
         (void)af::val<const CameraNode>().getPMouseY();
         (void)af::val<const CameraNode>().getParent();
@@ -1272,17 +1278,21 @@ struct Cover_CameraNode : af::Scope<CameraNode> {
         (void)af::val<const CameraNode>().getScaleY();
         (void)af::val<const CameraNode>().getScaleZ();
         (void)af::val<const CameraNode>().getTypeName();
+        (void)af::val<const CameraNode>().getViewportNormalized();
         (void)af::val<const CameraNode>().getX();
         (void)af::val<const CameraNode>().getY();
         (void)af::val<const CameraNode>().getZ();
         (void)af::val<const CameraNode>().globalToLocal(af::val<const Vec3>());
+        (void)af::val<const CameraNode>().hasFbo();
         (void)af::val<const CameraNode>().hasName();
         (void)af::val<const CameraNode>().indexOfChild(af::val<const Node *>());
         (void)af::val<CameraNode>().insertChild(af::val<size_t>(), af::val<Ptr>(), af::val<bool>());
         (void)af::val<const CameraNode>().isActive();
+        (void)af::val<const CameraNode>().isClearEnabled();
         (void)af::val<const CameraNode>().isDead();
         (void)af::val<const CameraNode>().isEventsEnabled();
         (void)af::val<const CameraNode>().isMouseOver();
+        (void)af::val<const CameraNode>().isOrtho();
         (void)af::val<const CameraNode>().isVisible();
         (void)af::val<CameraNode>().localMatrixChanged;
         (void)af::val<const CameraNode>().localToGlobal(af::val<const Vec3>());
@@ -1322,7 +1332,7 @@ struct Cover_CameraNode : af::Scope<CameraNode> {
         (void)af::val<CameraNode>().setScaleX(af::val<float>());
         (void)af::val<CameraNode>().setScaleY(af::val<float>());
         (void)af::val<CameraNode>().setScaleZ(af::val<float>());
-        (void)af::val<CameraNode>().setViewport(af::val<const Normalized>());
+        (void)af::val<CameraNode>().setViewportNormalized(af::val<const Rect>());
         (void)af::val<CameraNode>().setVisible(af::val<bool>());
         (void)af::val<CameraNode>().setX(af::val<float>());
         (void)af::val<CameraNode>().setY(af::val<float>());
@@ -3014,17 +3024,6 @@ struct Cover_Node__HitResult : af::Scope<Node::HitResult> {
         (void)af::val<const Node::HitResult>().hit();
         (void)af::val<Node::HitResult>().localPoint;
         (void)af::val<Node::HitResult>().node;
-    }
-};
-
-struct Cover_Normalized : af::Scope<Normalized> {
-    ~Cover_Normalized(); // Never instantiated.
-    static void run() {
-        (void)Normalized(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>());
-        (void)af::val<Normalized>().height;
-        (void)af::val<Normalized>().width;
-        (void)af::val<Normalized>().x;
-        (void)af::val<Normalized>().y;
     }
 };
 
@@ -6311,7 +6310,6 @@ void af::coverGenerated() {
     af_generated::Cover_NetworkInterface::run();
     af_generated::Cover_Node::run();
     af_generated::Cover_Node__HitResult::run();
-    af_generated::Cover_Normalized::run();
     af_generated::Cover_ObservedClass::run();
     af_generated::Cover_OccludedEventArgs::run();
     af_generated::Cover_OnceGate::run();

@@ -81069,16 +81069,23 @@ void tcApp::draw() {
 }
 '''
 
-["CameraNode::setViewport"]
+["CameraNode::setViewportNormalized"]
 category = "scene_graph"
-description.en = "Sets a normalized rectangle within the full destination, independent of the inherited viewport. The default is (0, 0, 1, 1). Finite coordinates within [0, 1] and positive extents are required; invalid input retains the previous rectangle."
-description.ja = "親の viewport に依存せず、描画先全体に対する正規化矩形を設定します。初期値は (0, 0, 1, 1) です。座標は有限の [0, 1] 内、幅と高さは正の値が必要です。不正な値では前の矩形を保持します。"
-description.ko = "상속된 viewport와 관계없이 전체 대상 안의 정규화 사각형을 설정합니다. 기본값은 (0, 0, 1, 1)입니다. 좌표는 유한한 [0, 1] 범위여야 하며 크기는 양수여야 합니다. 잘못된 입력은 이전 사각형을 유지합니다."
+description.en = "Sets a normalized rectangle with a top-left origin within the full destination, independent of the inherited viewport. The default is (0, 0, 1, 1). Finite coordinates within [0, 1] and positive extents are required; invalid input retains the previous rectangle."
+description.ja = "親の viewport に依存せず、描画先全体に対する左上原点の正規化矩形を設定します。初期値は (0, 0, 1, 1) です。座標は有限の [0, 1] 内、幅と高さは正の値が必要です。不正な値では前の矩形を保持します。"
+description.ko = "상속된 viewport와 관계없이 전체 대상 안의 왼쪽 위 원점 정규화 사각형을 설정합니다. 기본값은 (0, 0, 1, 1)입니다. 좌표는 유한한 [0, 1] 범위여야 하며 크기는 양수여야 합니다. 잘못된 입력은 이전 사각형을 유지합니다."
 snippet = '''
+// tcApp.h
+class tcApp : public App {
+    std::shared_ptr<CameraNode> left = std::make_shared<CameraNode>();
+    std::shared_ptr<CameraNode> right = std::make_shared<CameraNode>();
+    void setup() override;
+};
 // tcApp.cpp
-void tcApp::draw() {
-    CameraNode camera;
-    camera.setViewport(Normalized(0.5f, 0, 0.5f, 1));
+void tcApp::setup() {
+    left->setViewportNormalized(Rect(0, 0, 0.5f, 1));
+    right->setViewportNormalized(Rect(0.5f, 0, 0.5f, 1));
+    float fov = left->getFov(); (void)fov;
 }
 '''
 
@@ -81201,6 +81208,125 @@ void tcApp::draw() {
 }
 '''
 
+["CameraNode::getFov"]
+category = "scene_graph"
+description.en = "Returns the stored perspective field of view in radians."
+description.ja = "保存した透視投影の視野角をラジアンで返します。"
+description.ko = "저장된 원근 시야각을 라디안으로 반환합니다."
+snippet = '''
+void tcApp::draw() {
+    CameraNode camera;
+    (void)camera.getFov();
+}
+'''
+
+["CameraNode::getFovDeg"]
+category = "scene_graph"
+description.en = "Returns the stored perspective field of view in degrees."
+description.ja = "保存した透視投影の視野角を度で返します。"
+description.ko = "저장된 원근 시야각을 도 단위로 반환합니다."
+snippet = '''
+void tcApp::draw() {
+    CameraNode camera;
+    (void)camera.getFovDeg();
+}
+'''
+
+["CameraNode::getNearClip"]
+category = "scene_graph"
+description.en = "Returns the stored near clip distance."
+description.ja = "保存した近クリップ距離を返します。"
+description.ko = "저장된 가까운 클립 거리를 반환합니다."
+snippet = '''
+void tcApp::draw() {
+    CameraNode camera;
+    (void)camera.getNearClip();
+}
+'''
+
+["CameraNode::getFarClip"]
+category = "scene_graph"
+description.en = "Returns the stored far clip distance."
+description.ja = "保存した遠クリップ距離を返します。"
+description.ko = "저장된 먼 클립 거리를 반환합니다."
+snippet = '''
+void tcApp::draw() {
+    CameraNode camera;
+    (void)camera.getFarClip();
+}
+'''
+
+["CameraNode::isOrtho"]
+category = "scene_graph"
+description.en = "Returns whether the stored lens is orthographic."
+description.ja = "保存したレンズが平行投影かを返します。"
+description.ko = "저장된 렌즈가 직교 투영인지 반환합니다."
+snippet = '''
+void tcApp::draw() {
+    CameraNode camera;
+    (void)camera.isOrtho();
+}
+'''
+
+["CameraNode::getOrthoHeight"]
+category = "scene_graph"
+description.en = "Returns the stored orthographic view height in world units."
+description.ja = "保存した平行投影の表示高さをワールド単位で返します。"
+description.ko = "저장된 직교 투영 높이를 월드 단위로 반환합니다."
+snippet = '''
+void tcApp::draw() {
+    CameraNode camera;
+    (void)camera.getOrthoHeight();
+}
+'''
+
+["CameraNode::getViewportNormalized"]
+category = "scene_graph"
+description.en = "Returns the stored normalized destination rectangle."
+description.ja = "保存した描画先の正規化矩形を返します。"
+description.ko = "저장된 대상의 정규화 사각형을 반환합니다."
+snippet = '''
+void tcApp::draw() {
+    CameraNode camera;
+    (void)camera.getViewportNormalized();
+}
+'''
+
+["CameraNode::getClearColor"]
+category = "scene_graph"
+description.en = "Returns the stored clear color."
+description.ja = "保存した消去色を返します。"
+description.ko = "저장된 지우기 색을 반환합니다."
+snippet = '''
+void tcApp::draw() {
+    CameraNode camera;
+    (void)camera.getClearColor();
+}
+'''
+
+["CameraNode::isClearEnabled"]
+category = "scene_graph"
+description.en = "Returns whether clearing is enabled."
+description.ja = "消去が有効かを返します。"
+description.ko = "지우기가 활성화되어 있는지 반환합니다."
+snippet = '''
+void tcApp::draw() {
+    CameraNode camera;
+    (void)camera.isClearEnabled();
+}
+'''
+
+["CameraNode::hasFbo"]
+category = "scene_graph"
+description.en = "Returns whether an Fbo destination is selected, including an expired borrow; resetFbo() clears the selection."
+description.ja = "失効した借用先も含め、Fbo の描画先が選択されているかを返します。resetFbo() で選択を解除します。"
+description.ko = "만료된 대상도 포함하여 Fbo 대상이 선택되었는지 반환합니다. resetFbo()로 선택을 해제합니다."
+snippet = '''
+void tcApp::draw() { CameraNode camera;
+    camera.resetFbo(); (void)camera.hasFbo();
+}
+'''
+
 ["CameraNode::setMatrices"]
 category = "scene_graph"
 description.en = "Selects direct world-view and GL clip-Z [-1, 1] projection matrices. The projection is converted once to the backend convention per scope. The lighting eye comes from inverse(view). Singular or non-finite input retains the previous settings. Direct matrices override node and parent pose."
@@ -81217,57 +81343,39 @@ void tcApp::draw() {
 
 ["CameraNode::useNodePose"]
 category = "scene_graph"
-description.en = "Returns to the stored lens and inherited node pose. Parent scale transforms the eye but does not zoom the lens; forward and up are orthonormalized. A degenerate pose skips the pass; check active() before drawing."
-description.ja = "保存したレンズと親を含むノード姿勢に戻します。親のスケールは視点位置に反映しますがレンズのズームには使わず、前方と上方向を正規直交化します。退化した姿勢ではパスをスキップするため、描画前に active() を確認します。"
-description.ko = "저장된 렌즈와 상속된 노드 자세로 돌아갑니다. 부모 배율은 시점에 적용되지만 렌즈를 확대하지 않으며 앞과 위 방향을 정규 직교화합니다. 퇴화한 자세는 패스를 건너뛰므로 그리기 전에 active()를 확인합니다."
+description.en = "Returns to the stored lens and inherited node pose. Parent scale transforms the eye but does not zoom the lens; forward and up are orthonormalized. A degenerate pose skips the pass; use an if condition or check active() before drawing."
+description.ja = "保存したレンズと親を含むノード姿勢に戻します。親のスケールは視点位置に反映しますがレンズのズームには使わず、前方と上方向を正規直交化します。退化した姿勢ではパスをスキップするため、if 条件で明示的な bool 変換を使うか、描画前に active() を確認します。"
+description.ko = "저장된 렌즈와 상속된 노드 자세로 돌아갑니다. 부모 배율은 시점에 적용되지만 렌즈를 확대하지 않으며 앞과 위 방향을 정규 직교화합니다. 퇴화한 자세는 패스를 건너뛰므로 if 조건에서 명시적 bool 변환을 사용하거나 그리기 전에 active()를 확인합니다."
 snippet = '''
 // tcApp.cpp
 void tcApp::draw() {
     CameraNode camera;
     camera.useNodePose();
-    auto view = camera.scopedView();
-    if (view.active()) drawBox(80);
+    if (auto view = camera.scopedView()) drawBox(80);
 }
 '''
 
 ["CameraNode::scopedView"]
 category = "scene_graph"
-description.en = "Starts an explicit noncopyable camera pass, enables depth and sets the lighting eye. Restores parent camera, viewport, scissor, depth, model and style on scope exit. Check active() before drawing. There is no automatic scene traversal or Fbo compositing."
-description.ja = "コピーできないカメラパスを明示的に開始し、深度と照明用の視点を設定します。終了時に親のカメラ、viewport、scissor、深度、モデル行列、スタイルを復元します。描画前に active() を確認します。シーンの自動走査や Fbo の合成は行いません。"
-description.ko = "복사할 수 없는 카메라 패스를 명시적으로 시작하고 깊이 및 조명 시점을 설정합니다. 종료 시 부모 카메라, viewport, scissor, 깊이, 모델 및 스타일을 복원합니다. 그리기 전에 active()를 확인합니다. 자동 장면 순회나 Fbo 합성은 없습니다."
+description.en = "Starts an explicit noncopyable camera pass, enables depth and sets the lighting eye. Restores parent camera, viewport, scissor, depth, model and style on scope exit. Use the explicit bool conversion in an if condition, or check active() before drawing. There is no automatic scene traversal or Fbo compositing. A zero-size destination or rounded viewport skips the pass and warns at most once every 60 seconds."
+description.ja = "コピーできないカメラパスを明示的に開始し、深度と照明用の視点を設定します。終了時に親のカメラ、viewport、scissor、深度、モデル行列、スタイルを復元します。if 条件で明示的な bool 変換を使うか、描画前に active() を確認します。シーンの自動走査や Fbo の合成は行いません。 描画先または丸めた viewport のサイズがゼロの場合、パスをスキップし、60 秒に一度まで警告します。"
+description.ko = "복사할 수 없는 카메라 패스를 명시적으로 시작하고 깊이 및 조명 시점을 설정합니다. 종료 시 부모 카메라, viewport, scissor, 깊이, 모델 및 스타일을 복원합니다. if 조건에서 명시적 bool 변환을 사용하거나 그리기 전에 active()를 확인합니다. 자동 장면 순회나 Fbo 합성은 없습니다. 대상 또는 반올림한 viewport의 크기가 0이면 패스를 건너뛰고 60초에 한 번까지 경고합니다."
 snippet = '''
 // tcApp.cpp
-void tcApp::draw() {
-    CameraNode camera;
-    auto view = camera.scopedView();
-    if (view.active()) drawBox(80);
-}
-'''
-
-["Normalized"]
-category = "scene_graph"
-description.en = "A rectangle in normalized destination coordinates, with a top-left origin."
-description.ja = "描画先を正規化した、左上原点の矩形です。"
-description.ko = "왼쪽 위를 원점으로 하는 정규화된 대상 사각형입니다."
-snippet = '''
-// tcApp.cpp
-void tcApp::draw() {
-    CameraNode camera;
-    camera.setViewport(Normalized(0, 0, 1, 1));
+void tcApp::draw() { CameraNode camera;
+    if (auto view = camera.scopedView()) drawBox(80);
 }
 '''
 
 ["CameraViewScope"]
 category = "scene_graph"
-description.en = "A camera pass guard. Check active() before drawing."
-description.ja = "カメラパスのガードです。描画前に active() を確認します。"
-description.ko = "카메라 패스 가드입니다. 그리기 전에 active()를 확인합니다."
+description.en = "A camera pass guard. Use the explicit bool conversion in an if condition, or check active() before drawing."
+description.ja = "カメラパスのガードです。if 条件で明示的な bool 変換を使うか、描画前に active() を確認します。"
+description.ko = "카메라 패스 가드입니다. if 조건에서 명시적 bool 변환을 사용하거나 그리기 전에 active()를 확인합니다."
 snippet = '''
 // tcApp.cpp
-void tcApp::draw() {
-    CameraNode camera;
-    auto view = camera.scopedView();
-    if (view.active()) drawBox(80);
+void tcApp::draw() { CameraNode camera;
+    if (auto view = camera.scopedView()) drawBox(80);
 }
 '''
 
@@ -81278,66 +81386,8 @@ description.ja = "このカメラパスが有効かを返します。true のと
 description.ko = "이 카메라 패스가 활성 상태인지 반환합니다. true일 때만 그립니다."
 snippet = '''
 // tcApp.cpp
-void tcApp::draw() {
-    CameraNode camera;
-    auto view = camera.scopedView();
-    if (view.active()) drawBox(80);
-}
-'''
-
-["Normalized::x"]
-category = "scene_graph"
-description.en = "Normalized horizontal origin."
-description.ja = "正規化した横方向の原点です。"
-description.ko = "정규화된 가로 원점입니다."
-snippet = '''
-// tcApp.cpp
-void tcApp::draw() {
-    CameraNode camera;
-    Normalized region(0, 0, 0.5f, 1);
-    camera.setViewport(region);
-}
-'''
-
-["Normalized::y"]
-category = "scene_graph"
-description.en = "Normalized vertical origin."
-description.ja = "正規化した縦方向の原点です。"
-description.ko = "정규화된 세로 원점입니다."
-snippet = '''
-// tcApp.cpp
-void tcApp::draw() {
-    CameraNode camera;
-    Normalized region(0, 0, 0.5f, 1);
-    camera.setViewport(region);
-}
-'''
-
-["Normalized::width"]
-category = "scene_graph"
-description.en = "Normalized width."
-description.ja = "正規化した幅です。"
-description.ko = "정규화된 너비입니다."
-snippet = '''
-// tcApp.cpp
-void tcApp::draw() {
-    CameraNode camera;
-    Normalized region(0, 0, 0.5f, 1);
-    camera.setViewport(region);
-}
-'''
-
-["Normalized::height"]
-category = "scene_graph"
-description.en = "Normalized height."
-description.ja = "正規化した高さです。"
-description.ko = "정규화된 높이입니다."
-snippet = '''
-// tcApp.cpp
-void tcApp::draw() {
-    CameraNode camera;
-    Normalized region(0, 0, 0.5f, 1);
-    camera.setViewport(region);
+void tcApp::draw() { CameraNode camera;
+    if (auto view = camera.scopedView()) drawBox(80);
 }
 '''
 
