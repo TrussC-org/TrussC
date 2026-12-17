@@ -4850,12 +4850,16 @@ const char * Platform::name()  // Returns the short name of the target platform.
 ### Process — Runs an external program in the background and reports its output line by line.
 
 ```cpp
+void Process::clearEnv() [macos,windows,linux]  // Discards all saved child environment changes.
 int Process::getExitCode() const [macos,windows,linux]  // Returns the exit code of the last finished run.
 bool Process::getKillOnDestroy() const [macos,windows,linux]  // Returns whether destroying the Process kills a running program.
+std::int64_t Process::getPid() const [macos,windows,linux]  // Returns the OS process id of the last successful start.
 bool Process::isRunning() const [macos,windows,linux]  // Returns whether the program is running.
 void Process::kill() [macos,windows,linux]  // Ends the program and the processes it started.
+void Process::setEnv(const std::string & name, const std::string & value) [macos,windows,linux]  // Stores an added or overridden child environment variable.
 void Process::setKillOnDestroy(bool kill) [macos,windows,linux]  // Sets whether destroying the Process kills a running program.
 bool Process::startAsync(const std::vector<std::string> & args, const fs::path & workingDir = fs::path()) [macos,windows,linux]  // Starts the program in the background.
+void Process::unsetEnv(const std::string & name) [macos,windows,linux]  // Stores a removal from the inherited child environment.
 int Process::waitForExit() [macos,windows,linux]  // Blocks until the program has exited and returns its exit code.
 ```
 

@@ -37578,20 +37578,205 @@ description.en = "Starts the program in the background."
 description.ja = "プログラムをバックグラウンドで起動します。"
 description.ko = "프로그램을 백그라운드에서 시작합니다."
 details.en = '''
+- Saved `setEnv()` / `unsetEnv()` changes apply to every later start until changed or `clearEnv()`; the parent and a running child are unchanged. `args[0]` lookup always uses the parent's PATH, even if the child overrides PATH. To select a specific executable, pass its path (here `server` is an App member of type `Process`):
+
+```cpp
+void tcApp::setup() {
+    server.startAsync({getDataPath("server").string()});
+}
+```
+
 - `startAsync(args, workingDir)` starts `args[0]` with the remaining arguments; an empty `workingDir` keeps the current directory. The rules for arguments and PATH are those of `runProcess`.
 - Returns false and logs why when it is already running or the program could not be started. A finished `Process` can be started again.
 - Call from the main thread, including before `runApp()`/`runHeadlessApp()`. Calling it from its own listener on the worker thread (`Deliver::Inline`) returns false.
 '''
 details.ja = '''
+- `setEnv()` / `unsetEnv()` の設定は変更または `clearEnv()` まで毎回の起動に適用します。親や実行中の子は変えません。子の PATH を変更しても、`args[0]` は親の PATH で探します。特定の実行ファイルを選ぶにはパスを渡してください（`server` は App の `Process` メンバーです）。
+
+```cpp
+void tcApp::setup() {
+    server.startAsync({getDataPath("server").string()});
+}
+```
+
 - `startAsync(args, workingDir)` は `args[0]` を残りの引数とともに起動します。`workingDir` が空の場合は現在のディレクトリのままです。引数と PATH の扱いは `runProcess` と同じです。
 - すでに実行中の場合やプログラムを起動できなかった場合は false を返し、理由をログに出します。終了した `Process` は再び起動できます。
 - `runApp()`/`runHeadlessApp()` より前も含め、メインスレッドから呼んでください。ワーカースレッド上の自身のリスナー（`Deliver::Inline`）から呼ぶと false を返します。
 '''
 details.ko = '''
+- 저장한 `setEnv()` / `unsetEnv()` 설정은 변경하거나 `clearEnv()`를 호출할 때까지 이후 모든 시작에 적용됩니다. 부모와 실행 중인 자식은 바꾸지 않습니다. 자식의 PATH를 바꿔도 `args[0]`은 부모의 PATH로 찾습니다. 특정 실행 파일을 선택하려면 경로를 전달하세요(`server`는 App의 `Process` 멤버입니다).
+
+```cpp
+void tcApp::setup() {
+    server.startAsync({getDataPath("server").string()});
+}
+```
+
 - `startAsync(args, workingDir)`는 `args[0]`을 나머지 인자와 함께 시작합니다. `workingDir`가 비어 있으면 현재 디렉터리를 그대로 씁니다. 인자와 PATH 규칙은 `runProcess`와 같습니다.
 - 이미 실행 중이거나 프로그램을 시작하지 못하면 false를 반환하고 이유를 로그에 남깁니다. 끝난 `Process`는 다시 시작할 수 있습니다.
 - `runApp()`/`runHeadlessApp()` 이전을 포함하여 메인 스레드에서 호출해야 합니다. 워커 스레드에서 실행되는 자신의 리스너(`Deliver::Inline`)에서 호출하면 false를 반환합니다.
 '''
+
+["Process::setEnv"]
+description.en = "Stores an added or overridden child environment variable."
+description.ja = "子の環境変数の追加・上書きを保存します。"
+description.ko = "자식 환경 변수의 추가 또는 재정의를 저장합니다."
+details.en = '''
+`server` below is an App member of type `Process`.
+
+`setEnv(name, value)` stores UTF-8 names and values for every later `startAsync()`, including restarts. It changes neither the parent nor an already running child. Windows names are case-insensitive. An empty value is retained as an empty variable. Empty names, names containing `=` or NUL, and values containing NUL log an error and leave the settings unchanged. Use a nonempty name and a NUL-free value:
+
+```cpp
+void tcApp::setup() {
+    server.setEnv("TRUSSC_MCP_PORT", "9301");
+}
+```
+'''
+details.ja = '''
+下記の `server` は App の `Process` メンバーです。
+
+`setEnv(name, value)` は UTF-8 の名前と値を保存し、再起動を含む以降の `startAsync()` に適用します。親や実行中の子は変更しません。Windows の名前は大文字・小文字を区別しません。空の値は空の変数として保持します。空の名前、`=` または NUL を含む名前、NUL を含む値はエラーをログに出し、設定は変更しません。空でない名前と NUL のない値を使ってください。
+
+```cpp
+void tcApp::setup() {
+    server.setEnv("TRUSSC_MCP_PORT", "9301");
+}
+```
+'''
+details.ko = '''
+아래 `server`는 App의 `Process` 멤버입니다.
+
+`setEnv(name, value)`는 UTF-8 이름과 값을 저장하여 재시작을 포함한 이후 모든 `startAsync()`에 적용합니다. 부모나 실행 중인 자식은 바꾸지 않습니다. Windows 이름은 대소문자를 구분하지 않습니다. 빈 값은 빈 변수로 유지합니다. 빈 이름, `=` 또는 NUL이 포함된 이름, NUL이 포함된 값은 오류를 기록하고 설정을 바꾸지 않습니다. 비어 있지 않은 이름과 NUL 없는 값을 사용하세요.
+
+```cpp
+void tcApp::setup() {
+    server.setEnv("TRUSSC_MCP_PORT", "9301");
+}
+```
+'''
+related = ["Process", "Process::startAsync"]
+
+["Process::unsetEnv"]
+description.en = "Stores a removal from the inherited child environment."
+description.ja = "継承する子の環境変数の削除を保存します。"
+description.ko = "상속할 자식 환경 변수의 제거를 저장합니다."
+details.en = '''
+`server` below is an App member of type `Process`.
+
+`unsetEnv(name)` removes the variable from every later child until changed by `setEnv()` or discarded by `clearEnv()`. The parent and running child are unchanged. Windows names are case-insensitive. Invalid names (empty, containing `=` or NUL) log an error and leave the settings unchanged. Use a nonempty variable name:
+
+```cpp
+void tcApp::setup() {
+    server.unsetEnv("DISPLAY");
+}
+```
+'''
+details.ja = '''
+下記の `server` は App の `Process` メンバーです。
+
+`unsetEnv(name)` は `setEnv()` で変更するか `clearEnv()` で破棄するまで、以降の子から変数を削除します。親や実行中の子は変更しません。Windows の名前は大文字・小文字を区別しません。不正な名前（空、`=` または NUL を含む）はエラーをログに出し、設定は変更しません。空でない変数名を使ってください。
+
+```cpp
+void tcApp::setup() {
+    server.unsetEnv("DISPLAY");
+}
+```
+'''
+details.ko = '''
+아래 `server`는 App의 `Process` 멤버입니다.
+
+`unsetEnv(name)`는 `setEnv()`로 바꾸거나 `clearEnv()`로 버릴 때까지 이후 자식에서 변수를 제거합니다. 부모나 실행 중인 자식은 바꾸지 않습니다. Windows 이름은 대소문자를 구분하지 않습니다. 잘못된 이름(빈 이름, `=` 또는 NUL 포함)은 오류를 기록하고 설정을 바꾸지 않습니다. 비어 있지 않은 변수 이름을 사용하세요.
+
+```cpp
+void tcApp::setup() {
+    server.unsetEnv("DISPLAY");
+}
+```
+'''
+related = ["Process", "Process::startAsync"]
+
+["Process::clearEnv"]
+description.en = "Discards all saved child environment changes."
+description.ja = "保存した子の環境変数の変更をすべて破棄します。"
+description.ko = "저장한 자식 환경 변수 변경을 모두 버립니다."
+details.en = '''
+`server` below is an App member of type `Process`.
+
+`clearEnv()` discards additions, overrides and removals. Every later start inherits the parent environment unchanged again. It does not empty the child environment or change an already running child.
+
+```cpp
+void tcApp::setup() {
+    server.clearEnv();
+}
+```
+'''
+details.ja = '''
+下記の `server` は App の `Process` メンバーです。
+
+`clearEnv()` は追加・上書き・削除の設定を破棄します。以降の起動では再び親の環境をそのまま継承します。子の環境を空にしたり、実行中の子を変更したりはしません。
+
+```cpp
+void tcApp::setup() {
+    server.clearEnv();
+}
+```
+'''
+details.ko = '''
+아래 `server`는 App의 `Process` 멤버입니다.
+
+`clearEnv()`는 추가, 재정의, 제거 설정을 버립니다. 이후 시작은 다시 부모 환경을 그대로 상속합니다. 자식 환경을 비우거나 실행 중인 자식을 바꾸지 않습니다.
+
+```cpp
+void tcApp::setup() {
+    server.clearEnv();
+}
+```
+'''
+related = ["Process", "Process::startAsync"]
+
+["Process::getPid"]
+description.en = "Returns the OS process id of the last successful start."
+description.ja = "最後に起動に成功したプログラムの OS プロセス ID を返します。"
+description.ko = "마지막으로 시작에 성공한 프로그램의 OS 프로세스 ID를 반환합니다."
+details.en = '''
+`server` below is an App member of type `Process`.
+
+Returns an `int64_t` pid, or `-1` before the first successful start. The pid is available when `startAsync()` returns true and remains after exit or a failed start. The OS may reuse an exited pid; use this value for logging/display only. Use `Process::kill()` to stop an owned child, not signals sent to this saved pid:
+
+```cpp
+void tcApp::cleanup() {
+    server.kill();
+}
+```
+'''
+details.ja = '''
+下記の `server` は App の `Process` メンバーです。
+
+`int64_t` の PID を返します。最初の起動成功前は `-1` です。`startAsync()` が true を返す時点で取得でき、終了後や起動失敗後も保持します。終了した PID は OS が再利用するため、ログ・表示専用です。保存した PID にシグナルを送らず、所有する子の停止には `Process::kill()` を使ってください。
+
+```cpp
+void tcApp::cleanup() {
+    server.kill();
+}
+```
+'''
+details.ko = '''
+아래 `server`는 App의 `Process` 멤버입니다.
+
+`int64_t` pid를 반환하며 첫 시작 성공 전에는 `-1`입니다. `startAsync()`가 true를 반환하면 읽을 수 있고 종료 후나 시작 실패 후에도 유지됩니다. OS가 종료된 pid를 재사용할 수 있으므로 로그와 표시 전용입니다. 저장한 pid로 신호를 보내지 말고 소유한 자식의 종료에는 `Process::kill()`을 사용하세요.
+
+```cpp
+void tcApp::cleanup() {
+    server.kill();
+}
+```
+'''
+snippet = '''
+void tcApp::setup() {
+    if (server.startAsync({"server"})) logNotice() << server.getPid();
+}
+'''
+related = ["Process", "Process::startAsync"]
 
 ["Process::isRunning"]
 description.en = "Returns whether the program is running."
