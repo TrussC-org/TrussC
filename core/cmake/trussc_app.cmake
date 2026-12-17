@@ -621,6 +621,16 @@ file(WRITE \"${_TC_HOST_IMPORT_DEF}\" \"NAME \\\"$<TARGET_FILE_NAME:${PROJECT_NA
     # guest target already gets this; keep the normal build consistent.
     target_include_directories(${PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
+    # C4996 ([[deprecated]] and CRT deprecations) is normally level 3.
+    # Show it at MSVC's default /W1 without raising other warning levels.
+    # PRIVATE keeps this policy on app sources, including hot-reload code.
+    if(MSVC)
+        target_compile_options(${PROJECT_NAME} PRIVATE /w14996)
+        if(TARGET guest)
+            target_compile_options(guest PRIVATE /w14996)
+        endif()
+    endif()
+
     # Opt-in compiler warnings on the USER's own sources (`trusscli build
     # --warnings` passes -DTRUSSC_WARNINGS=ON). TrussC / sokol / stb headers are
     # SYSTEM includes (see core/CMakeLists.txt), so only the app's code is
