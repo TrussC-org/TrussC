@@ -185,8 +185,13 @@ void tcx::lua::Bindings::setTrussCGeneratedBindings(const std::shared_ptr<sol::s
         [](const std::string & text, float x, float y, bool screenFixed) { return trussc::drawBitmapString(text, x, y, screenFixed); },
         [](const std::string & text, trussc::Vec3 pos, float scale) { return trussc::drawBitmapString(text, pos, scale); },
         [](const std::string & text, float x, float y, float scale) { return trussc::drawBitmapString(text, x, y, scale); },
+        [](const std::string & text, float x, float y, float scale, bool screenFixed) { return trussc::drawBitmapString(text, x, y, scale, screenFixed); },
         [](const std::string & text, trussc::Vec3 pos, trussc::Direction h, trussc::Direction v) { return trussc::drawBitmapString(text, pos, h, v); },
-        [](const std::string & text, float x, float y, trussc::Direction h, trussc::Direction v) { return trussc::drawBitmapString(text, x, y, h, v); }
+        [](const std::string & text, trussc::Vec3 pos, trussc::Direction h, trussc::Direction v, bool screenFixed) { return trussc::drawBitmapString(text, pos, h, v, screenFixed); },
+        [](const std::string & text, float x, float y, trussc::Direction h, trussc::Direction v) { return trussc::drawBitmapString(text, x, y, h, v); },
+        [](const std::string & text, float x, float y, trussc::Direction h, trussc::Direction v, bool screenFixed) { return trussc::drawBitmapString(text, x, y, h, v, screenFixed); },
+        [](const std::string & text, float x, float y, float scale, trussc::Direction h, trussc::Direction v) { return trussc::drawBitmapString(text, x, y, scale, h, v); },
+        [](const std::string & text, float x, float y, float scale, trussc::Direction h, trussc::Direction v, bool screenFixed) { return trussc::drawBitmapString(text, x, y, scale, h, v, screenFixed); }
     ));
     lua->set_function("drawBitmapStringHighlight", sol::overload(
         [](const std::string & text, float x, float y) { return trussc::drawBitmapStringHighlight(text, x, y); },
