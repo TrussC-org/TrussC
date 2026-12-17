@@ -623,12 +623,18 @@ file(WRITE \"${_TC_HOST_IMPORT_DEF}\" \"NAME \\\"$<TARGET_FILE_NAME:${PROJECT_NA
 
     # C4996 ([[deprecated]] and CRT deprecations) is normally level 3.
     # Show it at MSVC's default /W1 without raising other warning levels.
+    # The CRT "use the _s version" / POSIX-name notices share C4996; keep them
+    # hidden as before. Defined empty, so an app's own plain
+    # `#define _CRT_SECURE_NO_WARNINGS` is an identical redefinition (no C4005).
     # PRIVATE keeps this policy on app sources, including hot-reload code.
     if(MSVC)
-        target_compile_options(${PROJECT_NAME} PRIVATE /w14996)
-        if(TARGET guest)
-            target_compile_options(guest PRIVATE /w14996)
-        endif()
+        foreach(_tc_target ${PROJECT_NAME} guest)
+            if(TARGET ${_tc_target})
+                target_compile_options(${_tc_target} PRIVATE /w14996)
+                target_compile_definitions(${_tc_target} PRIVATE
+                    _CRT_SECURE_NO_WARNINGS= _CRT_NONSTDC_NO_WARNINGS=)
+            endif()
+        endforeach()
     endif()
 
     # Opt-in compiler warnings on the USER's own sources (`trusscli build
