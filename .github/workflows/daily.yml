@@ -129,8 +129,8 @@ jobs:
             echo "TRUSSC_FETCHCONTENT_UPDATES_DISCONNECTED=ON" >> "$GITHUB_ENV"
           fi
 
-      # Same cache keys as build.yml, so the sweep starts warm from PR builds
-      # (the build-directory cache only when the runner image matches).
+      # Share compiler caches with build.yml; CMake build directories below
+      # use a separate Daily namespace.
       - name: Setup compiler cache
         id: compiler_cache
         # Cache setup is optional on Windows; build and test failures still gate CI.
@@ -165,6 +165,8 @@ jobs:
         shell: bash
         run: echo "RUNNER_IMAGE=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_ENV"
 
+      # Keep daily's toolchain paths out of Build / merge-queue CMake caches.
+      # Put "daily" before "build-v5" so Build's restore prefix cannot match.
       # A restored CMake cache may retain a launcher from an earlier run.
       - name: Cache build directories
         if: steps.compiler_cache.outcome == 'success'
@@ -173,9 +175,9 @@ jobs:
           path: |
             core/build-core
             tools/trusscli/build
-          key: ${{ runner.os }}-${{ env.RUNNER_IMAGE }}-build-v5-${{ hashFiles('core/**/*.h', 'core/**/*.cpp', 'core/**/*.mm') }}
+          key: ${{ runner.os }}-${{ env.RUNNER_IMAGE }}-daily-build-v5-${{ hashFiles('core/**/*.h', 'core/**/*.cpp', 'core/**/*.mm') }}
           restore-keys: |
-            ${{ runner.os }}-${{ env.RUNNER_IMAGE }}-build-v5-
+            ${{ runner.os }}-${{ env.RUNNER_IMAGE }}-daily-build-v5-
 
       - name: Cache sokol-shdc
         uses: actions/cache@v5
@@ -383,9 +385,9 @@ jobs:
           path: |
             core/build-core
             tools/trusscli/build
-          key: web-build-v3-${{ hashFiles('core/**/*.h', 'core/**/*.cpp') }}
+          key: web-daily-build-v3-${{ hashFiles('core/**/*.h', 'core/**/*.cpp') }}
           restore-keys: |
-            web-build-v3-
+            web-daily-build-v3-
 
       - name: Cache sokol-shdc
         uses: actions/cache@v5
