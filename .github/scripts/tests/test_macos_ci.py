@@ -69,7 +69,7 @@ class MacosWorkflowTests(unittest.TestCase):
                 rows = matrix_rows(self.jobs['build']['strategy']['matrix'], event, full)
                 for preset in ('linux', 'windows', 'macos'):
                     self.assertEqual([r['shard'] for r in rows if r['preset'] == preset],
-                                     ['1'] if preset == 'macos' and reduced else (['1', '2', '3'] if preset == 'macos' else ['1', '2', '3', '4', '5', '6']))
+                                     ['1'] if preset == 'macos' and reduced else (['1', '2', '3'] if preset == 'macos' else ['1', '2', '3', '4', '5']))
                 addons = matrix_rows(self.jobs['addon-tests']['strategy']['matrix'], event, full)
                 self.assertEqual([r['os'] for r in addons], ['ubuntu-latest'] if reduced
                                  else ['ubuntu-latest', 'macos-latest'])
@@ -81,7 +81,7 @@ class MacosWorkflowTests(unittest.TestCase):
                     self.assertEqual(should_run({'if': condition}, {}), docs != 'true' and not reduced)
         build = self.jobs['build']
         for row in rows:
-            self.assertEqual(row['shard_count'], '3' if row['preset'] == 'macos' else '6')
+            self.assertEqual(row['shard_count'], '3' if row['preset'] == 'macos' else '5')
             self.assertEqual(row['balance'], '' if row['preset'] == 'macos' else '--balance-core-tests')
         core = next(s for s in build['steps'] if s.get('name') == 'Build & run core tests')
         self.assertIn('--core-tests-only --shard ${{ matrix.shard }}/${{ matrix.shard_count }} ${{ matrix.balance }}', core['run'])

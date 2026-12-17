@@ -127,12 +127,12 @@ jobs:
       fail-fast: false
       matrix:
         preset: [macos, windows, linux]
-        # Linux/Windows use six cost-balanced shards; macOS retains its split.
+        # Linux/Windows use five cost-balanced shards; macOS retains its split.
         # trusscli regressions run independently so shard 1 reserves only the
         # AllFeatures and OS-specific tooling work.
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5]
         # Default PRs keep shard 1/3; macOS/iOS changes retain all shards.
-        exclude: ${{ fromJSON(github.event_name == 'pull_request' && needs.changes.outputs.macos_full != 'true' && '[{"preset":"macos","shard":2},{"preset":"macos","shard":3},{"preset":"macos","shard":4},{"preset":"macos","shard":5},{"preset":"macos","shard":6}]' || '[{"preset":"macos","shard":4},{"preset":"macos","shard":5},{"preset":"macos","shard":6}]') }}
+        exclude: ${{ fromJSON(github.event_name == 'pull_request' && needs.changes.outputs.macos_full != 'true' && '[{"preset":"macos","shard":2},{"preset":"macos","shard":3},{"preset":"macos","shard":4},{"preset":"macos","shard":5}]' || '[{"preset":"macos","shard":4},{"preset":"macos","shard":5}]') }}
         include:
           - preset: macos
             os: macos-latest
@@ -155,13 +155,13 @@ jobs:
           # (from vcvars) is version-agnostic anyway. Local dev is unchanged.
           - preset: windows
             os: windows-latest
-            shard_count: 6
+            shard_count: 5
             balance: --balance-core-tests
             launcher: sccache
             cmake_gen: Ninja
           - preset: linux
             os: ubuntu-latest
-            shard_count: 6
+            shard_count: 5
             balance: --balance-core-tests
             launcher: ccache
 
@@ -226,7 +226,7 @@ jobs:
           # stay well under the 10 GB per-repo limit. Same cap for sccache.
           # One compiler cache per OS, saved by shard 1 only (#806): its key
           # gets a timestamp, so every shard would add its own 0.5-1.7 GB entry
-          # and pass the 10 GB repo limit. Shards 2-6 restore it and hit on the
+          # and pass the 10 GB repo limit. Shards 2-5 restore it and hit on the
           # library and trusscli; their test sources miss whenever a core header
           # changed, which a batch PR nearly always does anyway. (The
           # actions/cache steps above and below need no shard term: their keys

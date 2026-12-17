@@ -1,22 +1,259 @@
 {
-  "_source": "#1944, merge-queue run 50083059248: Linux core builds total 3939s. Defaults are estimates calibrated to that total, not per-test measurements. Known Linux own-binary measurements are from the issue body. Windows uses the same relative costs; shard-1 reserves use the measured AllFeatures/UTF-8 steps plus tooling allowance. Revisit after 3+ CI runs. Windows scale 0.82 is an estimate from (558 + 2*1384)/4037 = 0.824; shard 2 was not reported, so this assumes it resembles shard 3.",
+  "_source": "PR #1947, first CI run 50103001061 (2026-12-17), ci-logs-1947/build__{linux,windows}__shard_*_6__.log and .steps.tsv. Per-project seconds from Building & running to Running (configure + build, before runtime output; timestamp buffering can include a small amount of execution time); OS-specific measurements replace the old Linux extrapolation/Windows scale. Buffered sub-0.1s intervals are not measurements: six Linux and three Windows unit tests retain defaults. Combined sources compile in parallel and have no individual completion/start pairs; their 7s default remains an estimate. Cold-shard reserve 226s is the rounded mean core-step residual after measured projects and combined/default weights (Linux shards 2-6: 225.7s; Windows shards 2-6: 225.5s), including shared-core startup, combined harness/link and runtime. Shard 1 reuses the Release core built by AllFeatures instead; its reserve covers measured extra steps (Linux 263s, Windows UTF-8 + AllFeatures 681s). Single-run cache/runner variation requires remeasurement.",
   "defaults": {
     "combined": 7,
     "own": 70,
     "unit": 8
   },
   "tests": {
-    "hotReloadLifecycle": 180,
-    "inspectorTextureLifetime": 108,
-    "fboOrientation": 90,
-    "stencilDesc": 95
+    "androidBackQuit": {
+      "linux": 0.5,
+      "windows": 2.3
+    },
+    "atomicSharedPtr": {
+      "linux": 1.0
+    },
+    "audioDiagnostics": {
+      "linux": 38.1,
+      "windows": 32.2
+    },
+    "compressBounds": {
+      "linux": 4.2,
+      "windows": 3.7
+    },
+    "dataPathLoads": {
+      "linux": 15.7,
+      "windows": 15.3
+    },
+    "documentTables": {
+      "linux": 0.9,
+      "windows": 2.8
+    },
+    "eventClearAllocation": {
+      "linux": 17.0,
+      "windows": 15.5
+    },
+    "eventDisconnectAllocation": {
+      "linux": 45.9,
+      "windows": 23.2
+    },
+    "fboOrientation": {
+      "linux": 87.0,
+      "windows": 34.9
+    },
+    "fontScratch": {
+      "linux": 1.8
+    },
+    "frameGpuWork": {
+      "windows": 2.6
+    },
+    "grabScreenReuse": {
+      "linux": 20.5,
+      "windows": 13.7
+    },
+    "grabberUniqueId": {
+      "linux": 1.2,
+      "windows": 0.9
+    },
+    "headlessConsole": {
+      "linux": 23.7,
+      "windows": 16.5
+    },
+    "hotReloadLifecycle": {
+      "linux": 172.8,
+      "windows": 187.4
+    },
+    "hotReloadScan": {
+      "linux": 0.1,
+      "windows": 1.0
+    },
+    "httpAdmission": {
+      "windows": 11.0
+    },
+    "imageDecodeBounds": {
+      "linux": 40.7,
+      "windows": 28.4
+    },
+    "importRecovery": {
+      "linux": 24.2,
+      "windows": 19.4
+    },
+    "inspectorTextureLifetime": {
+      "linux": 104.6,
+      "windows": 17.8
+    },
+    "jpegDecode": {
+      "linux": 2.2,
+      "windows": 1.0
+    },
+    "keepScreenOn": {
+      "linux": 15.5,
+      "windows": 11.9
+    },
+    "localTextRead": {
+      "linux": 12.2,
+      "windows": 15.7
+    },
+    "logAllocationFailure": {
+      "linux": 15.8,
+      "windows": 13.5
+    },
+    "mainWindowRouting": {
+      "linux": 217.5,
+      "windows": 4.3
+    },
+    "matroskaDuration": {
+      "linux": 1.2,
+      "windows": 2.4
+    },
+    "mcpAdmissionConstruction": {
+      "linux": 41.0,
+      "windows": 23.3
+    },
+    "metalUniformGrowth": {
+      "linux": 289.1,
+      "windows": 207.3
+    },
+    "mtlFlush": {
+      "linux": 1.1,
+      "windows": 1.9
+    },
+    "nativeWindow": {
+      "linux": 1.8,
+      "windows": 3.7
+    },
+    "networkBindAddressStorage": {
+      "linux": 24.4,
+      "windows": 12.5
+    },
+    "noiseOverloads": {
+      "windows": 10.9
+    },
+    "pipelinePoolUsage": {
+      "linux": 21.0,
+      "windows": 1.6
+    },
+    "recorderLogReentry": {
+      "linux": 27.8,
+      "windows": 27.1
+    },
+    "resourceLoadCreditsWeb": {
+      "linux": 14.3,
+      "windows": 15.7
+    },
+    "safeLocaltime": {
+      "linux": 1.0,
+      "windows": 5.1
+    },
+    "serialBaudRate": {
+      "linux": 17.3,
+      "windows": 14.1
+    },
+    "sessionEndBusy": {
+      "linux": 28.8,
+      "windows": 20.3
+    },
+    "sglLayerUpload": {
+      "linux": 0.9,
+      "windows": 2.2
+    },
+    "sglMatrixStack": {
+      "linux": 0.8,
+      "windows": 1.7
+    },
+    "sglPoolLimits": {
+      "linux": 0.9,
+      "windows": 2.3
+    },
+    "sglStencilRef": {
+      "windows": 2.0
+    },
+    "sglVertexLayout": {
+      "linux": 0.9,
+      "windows": 1.7
+    },
+    "shaderAlpha": {
+      "linux": 23.9,
+      "windows": 14.3
+    },
+    "shaderScopeDummy": {
+      "linux": 20.4,
+      "windows": 2.0
+    },
+    "shaderStreamOverflow": {
+      "linux": 1.7,
+      "windows": 3.0
+    },
+    "shaderTargetOrdering": {
+      "linux": 0.5,
+      "windows": 1.5
+    },
+    "stencilDesc": {
+      "linux": 91.1,
+      "windows": 41.6
+    },
+    "stencilRefValidation": {
+      "linux": 0.6,
+      "windows": 1.9
+    },
+    "tcpServerClients": {
+      "linux": 31.0,
+      "windows": 28.6
+    },
+    "texturePixels": {
+      "linux": 20.7,
+      "windows": 14.7
+    },
+    "textureUploadStaging": {
+      "windows": 2.0
+    },
+    "videoDecodeThreadsCheck": {
+      "linux": 23.3,
+      "windows": 14.8
+    },
+    "videoGrabberRGB32": {
+      "linux": 3.7,
+      "windows": 3.2
+    },
+    "videoNV12Copy": {
+      "linux": 0.6,
+      "windows": 1.9
+    },
+    "webDropSize": {
+      "linux": 0.9,
+      "windows": 2.8
+    },
+    "webgpuUniformGrowth": {
+      "linux": 0.2,
+      "windows": 1.0
+    },
+    "windowAttachDummy": {
+      "linux": 42.1,
+      "windows": 1.7
+    },
+    "windowControlReentry": {
+      "linux": 281.8,
+      "windows": 4.3
+    },
+    "windowVisible": {
+      "linux": 22.2,
+      "windows": 17.2
+    },
+    "x11Regression": {
+      "linux": 5.6,
+      "windows": 1.1
+    },
+    "x11WindowGeometry": {
+      "linux": 0.9,
+      "windows": 1.2
+    }
   },
   "shard_1_reserve": {
-    "linux": 180,
-    "windows": 720
+    "linux": 263,
+    "windows": 681
   },
-  "platform_scale": {
-    "linux": 1.0,
-    "windows": 0.82
+  "cold_shard_reserve": {
+    "linux": 226,
+    "windows": 226
   }
 }

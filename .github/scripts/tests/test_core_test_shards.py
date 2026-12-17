@@ -27,6 +27,20 @@ class CoreShardTests(unittest.TestCase):
         self.assertEqual((assignments, loads), assign_shards(
             {kind: list(reversed(paths)) for kind, paths in groups.items()}, 3, 'windows', costs))
 
+    def test_platform_measurements_and_cold_start_reserve(self):
+        costs = {'defaults': {'own': 10},
+                 'tests': {'measured': {'linux': 90, 'windows': 20},
+                           'linuxOnly': {'linux': 30}},
+                 'shard_1_reserve': {'linux': 40, 'windows': 40},
+                 'cold_shard_reserve': {'linux': 15, 'windows': 15}}
+        groups = {'own': ['measured', 'linuxOnly', 'newTest']}
+        linux, loads = assign_shards(groups, 2, 'linux', costs)
+        self.assertEqual(linux[1]['own'], ['measured'])
+        self.assertEqual(sum(loads), 40 + 15 + 90 + 30 + 10)
+        windows, loads = assign_shards(groups, 2, 'windows', costs)
+        self.assertEqual(windows[1]['own'], ['measured', 'linuxOnly'])
+        self.assertEqual(sum(loads), 40 + 15 + 20 + 10 + 10)
+
     def test_real_runner_preserves_every_build_and_execution(self):
         projects = runner.find_core_tests(ROOT)
         all_projects = runner.find_core_tests(ROOT, True)
@@ -34,7 +48,7 @@ class CoreShardTests(unittest.TestCase):
         compiled = {p for p in all_projects if runner.is_combined_core_test(p)}
         for preset in ('linux', 'windows'):
             seen_compiled, seen_run, seen_own, seen_units = [], [], [], []
-            for shard in range(1, 7):
+            for shard in range(1, 6):
                 def combined(tests, pg, platform, args):
                     seen_compiled.extend(args.core_test_select)
                     seen_run.extend(tests)
@@ -47,7 +61,7 @@ class CoreShardTests(unittest.TestCase):
                     return 0
 
                 with patch.object(sys, 'argv', ['build_all.py', '--core-tests-only',
-                            '--balance-core-tests', '--shard', f'{shard}/6']), \
+                            '--balance-core-tests', '--shard', f'{shard}/5']), \
                      patch.object(runner, 'get_platform_info', return_value={'os': preset}), \
                      patch.object(runner, 'find_project_generator', return_value='unused'), \
                      patch.object(runner, 'run_combined_core_tests', side_effect=combined), \

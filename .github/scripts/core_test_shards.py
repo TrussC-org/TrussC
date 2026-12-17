@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Deterministic cost-balanced native core-test assignment (#1944).
 
-Largest estimated build first, then lowest loaded shard (ties by name/index).
-Shard 1 reserves time for AllFeatures and OS-specific tooling. No test is dropped.
+Largest measured/estimated build first, then lowest loaded shard (ties by name/index).
+Shard 1 reserves AllFeatures/tooling time; other shards reserve cold core startup.
+No test is dropped. OS-specific measurements fall back to category defaults.
 """
 import json
 from pathlib import Path
@@ -12,10 +13,17 @@ COSTS = Path(__file__).with_name('core_test_costs.json')
 
 def assign_shards(groups, count, preset, costs=None):
     costs = costs if costs is not None else json.loads(COSTS.read_text(encoding='utf-8'))
-    loads = [costs['shard_1_reserve'].get(preset, 0)] + [0] * (count - 1)
+    loads = [costs['shard_1_reserve'].get(preset, 0)] + [
+        costs.get('cold_shard_reserve', {}).get(preset, 0)] * (count - 1)
     assignments = [{} for _ in range(count)]
     scale = costs.get('platform_scale', {}).get(preset, 1)
-    items = [(kind, str(path), costs['tests'].get(Path(path).name, costs['defaults'][kind]) * scale)
+    def test_cost(kind, path):
+        value = costs['tests'].get(Path(path).name, costs['defaults'][kind])
+        if isinstance(value, dict):
+            return value.get(preset, costs['defaults'][kind] * scale)
+        return value * scale
+
+    items = [(kind, str(path), test_cost(kind, path))
              for kind, paths in groups.items() for path in paths]
     for kind, path, cost in sorted(items, key=lambda item: (-item[2], Path(item[1]).name, item[0])):
         index = min(range(count), key=lambda i: (loads[i], i))
@@ -31,7 +39,7 @@ def main():
     import build_all as runner
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--preset', choices=('linux', 'windows'), required=True)
-    parser.add_argument('--shards', type=int, default=6)
+    parser.add_argument('--shards', type=int, default=5)
     args = parser.parse_args()
     if args.shards < 1:
         parser.error('--shards must be positive')
