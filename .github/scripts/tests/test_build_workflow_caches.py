@@ -66,6 +66,32 @@ class BuildWorkflowCacheTests(unittest.TestCase):
         self.workflow = yaml.load((ROOT / '.github/workflows/build.yml').read_text(encoding="utf-8"),
                                   Loader=yaml.BaseLoader)
 
+    def test_daily_core_build_caches_are_isolated_in_both_directions(self):
+        daily = yaml.load((ROOT / '.github/workflows/daily.yml').read_text(encoding="utf-8"),
+                          Loader=yaml.BaseLoader)
+
+        def core_caches(workflow):
+            return [(job_name, step['with'])
+                    for job_name, job in workflow['jobs'].items()
+                    for step in job.get('steps', [])
+                    if step.get('uses', '').startswith('actions/cache')
+                    and 'core/build-core' in step.get('with', {}).get('path', '').splitlines()]
+
+        daily_caches = core_caches(daily)
+        build_caches = core_caches(self.workflow)
+        self.assertEqual({job for job, _ in daily_caches}, {'sweep', 'sweep-web'})
+        self.assertTrue(build_caches)
+        for daily_job, daily_cache in daily_caches:
+            for build_job, build_cache in build_caches:
+                # Actions tries key-prefix matches as well as restore-keys.
+                # Check both ways: appending "daily-" to a shared prefix still
+                # lets Build restore a Daily entry through its broader prefix.
+                for reader, writer in ((daily_cache, build_cache), (build_cache, daily_cache)):
+                    with self.subTest(daily=daily_job, build=build_job, reader=reader['key']):
+                        prefixes = [reader['key']] + reader.get('restore-keys', '').splitlines()
+                        for prefix in prefixes:
+                            self.assertFalse(writer['key'].startswith(prefix.strip()))
+
     def test_cache_steps_cannot_save_on_merge_group(self):
         for job_name, job in self.workflow['jobs'].items():
             for step in job.get('steps', []):
