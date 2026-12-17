@@ -117,10 +117,17 @@ class RunnerTests(unittest.TestCase):
         import yaml
         workflow = yaml.load((ROOT / '.github/workflows/build.yml').read_text(encoding='utf-8'),
                              Loader=yaml.BaseLoader)
-        steps = workflow['jobs']['build']['steps']
+        steps = workflow['jobs']['trusscli-tests']['steps']
         cli = next(step for step in steps if step.get('name') == 'trusscli regression tests')
         self.assertEqual(cli['run'], 'python3 .github/scripts/run_trusscli_tests.py --jobs 2')
-        self.assertEqual(cli['if'], "runner.os == 'Linux' && matrix.shard == 1")
+        self.assertNotIn('if', cli)
+        job = workflow['jobs']['trusscli-tests']
+        self.assertEqual(job['needs'], 'changes')
+        self.assertEqual(job['runs-on'], 'ubuntu-latest')
+        self.assertEqual(job['if'], "needs.changes.outputs.docs_only != 'true'")
+        self.assertIn('trusscli-tests', workflow['jobs']['ci-ok']['needs'])
+        self.assertFalse(any(s.get('name') == 'trusscli regression tests'
+                             for s in workflow['jobs']['build']['steps']))
         self.assertTrue(any('tests/test_run_trusscli_tests.py' in step.get('run', '')
                             for job in workflow['jobs'].values() for step in job.get('steps', [])))
 
