@@ -95,7 +95,7 @@ jobs:
           macos_full=false
           while IFS= read -r f; do
             case "$f" in
-              core/platform/mac/*|core/platform/ios/*|*.mm|core/include/tc/app/backend/tc_app*.h|.github/*|*/CMakeLists.txt|*.cmake|tools/build*|examples/build_all.py)
+              core/platform/mac/*|core/platform/ios/*|*.mm|core/include/tc/app/backend/tc_app*.h|.github/*|*/CMakeLists.txt|*.cmake|tools/build*|examples/build_all*)
                 macos_full=true ;;
             esac
           done <<< "$files"

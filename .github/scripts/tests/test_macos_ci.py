@@ -121,7 +121,7 @@ class MacosWorkflowTests(unittest.TestCase):
         }
         with tempfile.TemporaryDirectory() as scratch:
             git = Path(scratch) / 'git'
-            git.write_text('#!/bin/sh\nif [ "$1" = cat-file ]; then exit "${BASE_STATUS:-0}"; fi\nprintf "%s\\n" "$FILES"\n')
+            git.write_text('#!/bin/sh\nif [ "$1" = cat-file ]; then exit "${BASE_STATUS:-0}"; fi\nprintf "%s\\n" "$FILES"\n', encoding='utf-8')
             git.chmod(0o755)
             for event in ('pull_request', 'merge_group', 'push', 'workflow_dispatch'):
                 script = detect.replace('${{ github.event_name }}', event)
@@ -129,12 +129,12 @@ class MacosWorkflowTests(unittest.TestCase):
                 for files, expected in paths.items():
                     for missing in ('0', '1'):
                         output = Path(scratch) / 'output'
-                        output.write_text('')
+                        output.write_text('', encoding='utf-8')
                         env = dict(os.environ, PATH=scratch + os.pathsep + os.environ['PATH'],
                                    GITHUB_OUTPUT=str(output), FILES=files, BASE_STATUS=missing)
                         subprocess.run(['bash', '-euo', 'pipefail', '-c', script], env=env,
-                                       check=True, capture_output=True, text=True)
-                        values = dict(line.split('=', 1) for line in output.read_text().splitlines())
+                                       check=True, capture_output=True, text=True, encoding='utf-8')
+                        values = dict(line.split('=', 1) for line in output.read_text(encoding='utf-8').splitlines())
                         with self.subTest(event=event, files=files, missing=missing):
                             self.assertEqual(values['macos_full'], 'true' if missing == '1' or
                                              event == 'workflow_dispatch' else expected)
@@ -171,7 +171,7 @@ class MacosWorkflowTests(unittest.TestCase):
                                PATH=scratch + os.pathsep + os.environ['PATH'],
                                REPO='offline/test', RUN_ID='1', RUN_ATTEMPT='1')
                     result = subprocess.run(['bash', '-eu', '-c', step['run']], env=env,
-                                            capture_output=True, text=True)
+                                            capture_output=True, text=True, encoding='utf-8')
                     with self.subTest(event=event, docs=docs, macos_full=full, values=values):
                         self.assertEqual(result.returncode == 0, passed, result.stdout + result.stderr)
 
