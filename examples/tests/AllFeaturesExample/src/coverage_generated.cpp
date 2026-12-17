@@ -365,14 +365,17 @@ static void cover_math_interpolation() {
 }
 
 static void cover_math_random() {
-    (void)fbm(af::val<float>(), af::val<float>(), af::val<int>(), af::val<float>(), af::val<float>());
+    (void)fbm(af::val<const Vec2>(), af::val<int>(), af::val<float>(), af::val<float>());
+    (void)fbm(af::val<float>(), af::val<float>());
     (void)fbm(af::val<float>(), af::val<float>(), af::val<float>(), af::val<int>(), af::val<float>(), af::val<float>());
+    (void)fbm(af::val<const Vec3>(), af::val<int>(), af::val<float>(), af::val<float>());
     (void)noise(af::val<float>());
     (void)noise(af::val<float>(), af::val<float>());
     (void)noise(af::val<float>(), af::val<float>(), af::val<float>());
     (void)noise(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>());
     (void)noise(af::val<const Vec2>());
     (void)noise(af::val<const Vec3>());
+    (void)noise(af::val<const Vec4>());
     (void)random();
     (void)random(af::val<float>());
     (void)random(af::val<float>(), af::val<float>());
@@ -387,6 +390,7 @@ static void cover_math_random() {
     (void)signedNoise(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>());
     (void)signedNoise(af::val<const Vec2>());
     (void)signedNoise(af::val<const Vec3>());
+    (void)signedNoise(af::val<const Vec4>());
 }
 
 static void cover_math_trig() {

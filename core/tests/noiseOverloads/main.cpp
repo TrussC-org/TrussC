@@ -18,6 +18,9 @@ float legacySigned(float x, float y, float z, int seed) {
 float legacyNormalized(float x, float y, float z, int seed) {
     return trussc::noise(x, y, z, seed);
 }
+float legacyFbm(float x, float y, int octaves, float lacunarity, float gain) {
+    return trussc::fbm(x, y, octaves, lacunarity, gain);
+}
 #if defined(_MSC_VER)
 #pragma warning(pop)
 #else
@@ -52,6 +55,37 @@ int main() {
         check(signedNoise(x, y, z, w) == expected, "float selects four-coordinate signed form");
         check(noise(x, y, z, w) == expected * 0.5f + 0.5f,
               "float selects four-coordinate normalized form");
+        check(noise(Vec2(x, y)) == noise(x, y), "Vec2 normalized noise");
+        check(noise(Vec3(x, y, z)) == noise(x, y, z), "Vec3 normalized noise");
+        check(noise(Vec4(x, y, z, w)) == noise(x, y, z, w), "Vec4 normalized noise");
+        check(signedNoise(Vec2(x, y)) == signedNoise(x, y), "Vec2 signed noise");
+        check(signedNoise(Vec3(x, y, z)) == signedNoise(x, y, z), "Vec3 signed noise");
+        check(signedNoise(Vec4(x, y, z, w)) == signedNoise(x, y, z, w), "Vec4 signed noise");
+        check(fbm(Vec2(x, y)) == fbm(x, y), "two-scalar fbm keeps defaults");
+        check(fbm(Vec3(x, y, z)) == fbm(x, y, z), "Vec3 fbm keeps defaults");
+        for (int octaves : {1, 3, 4, 7}) {
+            for (float lacunarity : {1.5f, 2.0f}) {
+                for (float gain : {0.25f, 0.5f, 0.75f}) {
+                    float sum = 0.0f, amplitude = 1.0f, frequency = 1.0f, amplitudeSum = 0.0f;
+                    for (int i = 0; i < octaves; ++i) {
+                        sum += signedNoise(x * frequency, y * frequency) * amplitude;
+                        amplitudeSum += amplitude;
+                        amplitude *= gain;
+                        frequency *= lacunarity;
+                    }
+                    const float expected2d = (sum / amplitudeSum) * 0.5f + 0.5f;
+                    check(fbm(Vec2(x, y), octaves, lacunarity, gain) == expected2d,
+                          "Vec2 fbm preserves the original loop");
+                    check(legacyFbm(x, y, octaves, lacunarity, gain) == expected2d,
+                          "legacy 2D fbm preserves results");
+                    check(fbm(Vec3(x, y, z), octaves, lacunarity, gain) ==
+                              fbm(x, y, z, octaves, lacunarity, gain),
+                          "Vec3 fbm equals scalar form with custom parameters");
+                }
+            }
+        }
+        check(fbm(Vec2(x, y), 3) == legacyFbm(x, y, 3, 2.0f, 0.5f), "Vec2 octave default parameters");
+        check(fbm(Vec3(x, y, z), 3) == fbm(x, y, z, 3), "Vec3 octave default parameters");
     }
     return failures ? 1 : 0;
 }

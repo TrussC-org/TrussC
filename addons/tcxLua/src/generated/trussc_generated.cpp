@@ -310,6 +310,10 @@ void tcx::lua::Bindings::setTrussCGeneratedBindings(const std::shared_ptr<sol::s
     lua->set_function("exp", [](float x) { return std::exp(x); });
     lua->set_function("exp2", [](float x) { return std::exp2(x); });
     lua->set_function("fbm", sol::overload(
+        [](const trussc::Vec2 & p) { return trussc::fbm(p); },
+        [](const trussc::Vec2 & p, int octaves) { return trussc::fbm(p, octaves); },
+        [](const trussc::Vec2 & p, int octaves, float lacunarity) { return trussc::fbm(p, octaves, lacunarity); },
+        [](const trussc::Vec2 & p, int octaves, float lacunarity, float gain) { return trussc::fbm(p, octaves, lacunarity, gain); },
         [](float x, float y) { return trussc::fbm(x, y); },
         [](float x, float y, int octaves) { return trussc::fbm(x, y, octaves); },
         [](float x, float y, int octaves, float lacunarity) { return trussc::fbm(x, y, octaves, lacunarity); },
@@ -317,7 +321,11 @@ void tcx::lua::Bindings::setTrussCGeneratedBindings(const std::shared_ptr<sol::s
         [](float x, float y, float z) { return trussc::fbm(x, y, z); },
         [](float x, float y, float z, int octaves) { return trussc::fbm(x, y, z, octaves); },
         [](float x, float y, float z, int octaves, float lacunarity) { return trussc::fbm(x, y, z, octaves, lacunarity); },
-        [](float x, float y, float z, int octaves, float lacunarity, float gain) { return trussc::fbm(x, y, z, octaves, lacunarity, gain); }
+        [](float x, float y, float z, int octaves, float lacunarity, float gain) { return trussc::fbm(x, y, z, octaves, lacunarity, gain); },
+        [](const trussc::Vec3 & p) { return trussc::fbm(p); },
+        [](const trussc::Vec3 & p, int octaves) { return trussc::fbm(p, octaves); },
+        [](const trussc::Vec3 & p, int octaves, float lacunarity) { return trussc::fbm(p, octaves, lacunarity); },
+        [](const trussc::Vec3 & p, int octaves, float lacunarity, float gain) { return trussc::fbm(p, octaves, lacunarity, gain); }
     ));
     lua->set_function("fftMagnitude", [](const std::vector<std::complex<float>> & spectrum) { return trussc::fftMagnitude(spectrum); });
     lua->set_function("fftMagnitudeDb", [](const std::vector<std::complex<float>> & spectrum, float minDb) { return trussc::fftMagnitudeDb(spectrum, minDb); });
@@ -611,6 +619,7 @@ void tcx::lua::Bindings::setTrussCGeneratedBindings(const std::shared_ptr<sol::s
         [](float x, float y, float z, float w) { return trussc::noise(x, y, z, w); },
         [](const trussc::Vec2 & v) { return trussc::noise(v); },
         [](const trussc::Vec3 & v) { return trussc::noise(v); },
+        [](const trussc::Vec4 & v) { return trussc::noise(v); },
         [](float x, float y, float z, int seed) { return trussc::noise(x, y, z, seed); }
     ));
     lua->set_function("onScreenshotSave", []() -> decltype(auto) { return trussc::onScreenshotSave(); });
@@ -878,6 +887,7 @@ void tcx::lua::Bindings::setTrussCGeneratedBindings(const std::shared_ptr<sol::s
         [](float x, float y, float z, float w) { return trussc::signedNoise(x, y, z, w); },
         [](const trussc::Vec2 & v) { return trussc::signedNoise(v); },
         [](const trussc::Vec3 & v) { return trussc::signedNoise(v); },
+        [](const trussc::Vec4 & v) { return trussc::signedNoise(v); },
         [](float x, float y, float z, int seed) { return trussc::signedNoise(x, y, z, seed); }
     ));
     lua->set_function("sin", [](float x) { return std::sin(x); });

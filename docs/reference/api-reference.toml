@@ -51854,34 +51854,54 @@ description.en = "Combines Perlin noise layers into fractal Brownian motion nois
 description.ja = "パーリンノイズを重ねてフラクタルブラウン運動ノイズを生成する。"
 description.ko = "Perlin 노이즈를 겹쳐 프랙탈 브라운 운동 노이즈를 생성한다."
 details.en = '''
-- Supports 2D and 3D coordinates through `fbm(x, y, octaves, lacunarity, gain)` and `fbm(x, y, z, octaves, lacunarity, gain)`.
+- Pass coordinates as `Vec2` or `Vec3`: `fbm(Vec2(x, y), octaves, lacunarity, gain)` or `fbm(Vec3(x, y, z), octaves, lacunarity, gain)`. `fbm(x, y)` still uses four 2D layers; the scalar 3D form remains available.
 - `octaves` is the number of layers and defaults to `4`. Frequency and amplitude start at `1.0f`; each successive layer multiplies them by `lacunarity` and `gain`, whose defaults are `2.0f` and `0.5f`.
 - Returns a `float` calculated as `(sum / amplitudeSum) * 0.5f + 0.5f`, where `sum` is the amplitude-weighted sum of signed noise samples. With nonnegative weights, the nominal output range is 0–1; the result is not clamped.
-- With three arguments, a `float` third argument selects the 3D coordinate overload, while an `int` third argument selects the 2D octave count: `fbm(0.1f, 0.2f, 4)` uses four 2D layers. A `double` third argument makes the call ambiguous; convert it to `float` or use a float literal, as in `fbm(0.1f, 0.2f, 0.3f)`.
+- `fbm(x, y, int octaves, ...)` is deprecated until removal in v1.0.0. Use the vector form to make the coordinate dimension explicit:
+```cpp
+void tcApp::draw() { (void)fbm(Vec2(0.1f, 0.2f), 3); }
+```
 - Arguments are not validated. If `octaves <= 0`, normalization divides zero by zero; any other combination that produces a zero amplitude sum also causes division by zero.
+```cpp
+void tcApp::draw() { (void)fbm(Vec2(0.1f, 0.2f), 4, 2.0f, 0.5f); }
+```
 - Shared coordinate, determinism, and threading rules are described in `noise`. Each layer performs one CPU evaluation of `signedNoise`, so evaluation cost grows with `octaves`.
 '''
 details.ja = '''
-- 2D 座標には `fbm(x, y, octaves, lacunarity, gain)`、3D 座標には `fbm(x, y, z, octaves, lacunarity, gain)` を使用できます。
+- 座標を `Vec2` または `Vec3` で渡します: `fbm(Vec2(x, y), octaves, lacunarity, gain)` または `fbm(Vec3(x, y, z), octaves, lacunarity, gain)`。`fbm(x, y)` は引き続き 2D の 4 層を使用し、スカラーの 3D 形式も利用できます。
 - `octaves` は重ねる層の数で、既定値は `4` です。周波数と振幅は `1.0f` から始まり、次の層ごとにそれぞれ `lacunarity` と `gain` を掛けます。既定値はそれぞれ `2.0f` と `0.5f` です。
 - 符号付きノイズに振幅を掛けて合計した値を `sum`、振幅の合計を `amplitudeSum` として、`(sum / amplitudeSum) * 0.5f + 0.5f` を `float` で返します。重みが非負の場合、出力範囲の目安は 0〜1 ですが、結果はクランプされません。
-- 引数が 3 個の場合、第 3 引数が `float` なら 3D 座標のオーバーロード、`int` なら 2D の層数を指定するオーバーロードが選ばれます。`fbm(0.1f, 0.2f, 4)` は 2D ノイズを 4 層重ねます。第 3 引数が `double` だと呼び出しが曖昧になるため、`float` に変換するか、`fbm(0.1f, 0.2f, 0.3f)` のように float リテラルを使用してください。
+- `fbm(x, y, int octaves, ...)` は非推奨で、v1.0.0 で削除予定です。座標の次元を明示するにはベクトル形式を使用してください:
+```cpp
+void tcApp::draw() { (void)fbm(Vec2(0.1f, 0.2f), 3); }
+```
 - 引数は検証されません。`octaves <= 0` の場合、正規化で 0 を 0 で割ります。それ以外でも振幅の合計が 0 になる組み合わせではゼロ除算が発生します。
+```cpp
+void tcApp::draw() { (void)fbm(Vec2(0.1f, 0.2f), 4, 2.0f, 0.5f); }
+```
 - 共通の座標、再現性、スレッドの扱いは `noise` を参照してください。各層で CPU による `signedNoise` の計算を 1 回行うため、計算量は `octaves` に比例して増えます。
 '''
 details.ko = '''
-- 2D 좌표에는 `fbm(x, y, octaves, lacunarity, gain)`, 3D 좌표에는 `fbm(x, y, z, octaves, lacunarity, gain)`을 사용할 수 있습니다.
+- 좌표를 `Vec2` 또는 `Vec3`로 전달합니다: `fbm(Vec2(x, y), octaves, lacunarity, gain)` 또는 `fbm(Vec3(x, y, z), octaves, lacunarity, gain)`. `fbm(x, y)`는 계속 2D의 4개 층을 사용하며 스칼라 3D 형식도 사용할 수 있습니다.
 - `octaves`는 겹치는 층의 수이며 기본값은 `4`입니다. 주파수와 진폭은 `1.0f`에서 시작하고 다음 층마다 각각 `lacunarity`와 `gain`을 곱합니다. 기본값은 각각 `2.0f`와 `0.5f`입니다.
 - 부호 있는 노이즈에 진폭을 곱해 합산한 값을 `sum`, 진폭의 합을 `amplitudeSum`으로 하여 `(sum / amplitudeSum) * 0.5f + 0.5f`를 `float`로 반환합니다. 가중치가 음수가 아니면 명목상 출력 범위는 0~1이지만 결과를 클램프하지 않습니다.
-- 인수가 3개일 때 세 번째 인수가 `float`이면 3D 좌표 오버로드를 선택하고, `int`이면 2D의 층 수를 지정하는 오버로드를 선택합니다. `fbm(0.1f, 0.2f, 4)`는 2D 노이즈를 4층 겹칩니다. 세 번째 인수가 `double`이면 호출이 모호해지므로 `float`로 변환하거나 `fbm(0.1f, 0.2f, 0.3f)`처럼 float 리터럴을 사용하세요.
+- `fbm(x, y, int octaves, ...)`는 deprecated이며 v1.0.0에서 제거될 예정입니다. 좌표 차원을 명시하려면 벡터 형식을 사용하세요:
+```cpp
+void tcApp::draw() { (void)fbm(Vec2(0.1f, 0.2f), 3); }
+```
 - 인수를 검증하지 않습니다. `octaves <= 0`이면 정규화에서 0을 0으로 나눕니다. 그 밖에도 진폭의 합이 0이 되는 조합에서는 0으로 나누기가 발생합니다.
+```cpp
+void tcApp::draw() { (void)fbm(Vec2(0.1f, 0.2f), 4, 2.0f, 0.5f); }
+```
 - 공통 좌표, 재현성, 스레드 처리 규칙은 `noise`를 참조하세요. 각 층에서 CPU로 `signedNoise`를 한 번 계산하므로 계산량은 `octaves`에 비례하여 증가합니다.
 '''
 related = ["noise", "signedNoise"]
 snippet = '''
 void tcApp::draw() {
-    float value = fbm(0.3f, 0.7f, getElapsedTimef() * 0.1f, 4, 2.0f, 0.5f);
-    setColor(value);
+    const float x = 0.3f, y = 0.7f;
+    float a = fbm(Vec2(x, y) * 0.01f, 3);
+    float b = fbm(Vec3(x, y, getElapsedTimef()) * 0.01f);
+    setColor(a * b);
     drawCircle(200.0f, 200.0f, 80.0f);
 }
 '''
@@ -57179,7 +57199,7 @@ description.en = "Returns Perlin noise mapped around a midpoint of 0.5."
 description.ja = "中心値が 0.5 になるように変換したパーリンノイズを返す。"
 description.ko = "중심값이 0.5가 되도록 변환한 Perlin 노이즈를 반환한다."
 details.en = '''
-- Accepts one to four `float` coordinates, a `Vec2`, or a `Vec3`. Vector overloads use the vector components as coordinates.
+- Accepts one to four `float` coordinates, a `Vec2`, a `Vec3`, or a `Vec4`. Vector overloads use the vector components as coordinates.
 - Coordinates have no fixed units. Nearby coordinates produce smoothly changing values; multiplying coordinates by a larger scale produces faster variation over the same input distance.
 - Returns a `float` calculated as `signedNoise(...) * 0.5f + 0.5f`, with a nominal range of 0–1. The result is not clamped.
 - `noise(float x, float y, float z, int seed)` is deprecated and will be removed in v1.0.0. The integer only shifts x: it samples `noise(x + seed, y, z)`, using only the lowest eight bits (256 equals 0; -1 equals 255). TrussC provides no independently seeded noise API. Pass a `float` fourth argument for the 4D form:
@@ -57191,7 +57211,7 @@ void tcApp::draw() { (void)noise(0.25f, 0.5f, 0.75f, 1.0f); }
 - `noise`, `signedNoise`, and `fbm` calculate values on the CPU without changing shared state or requiring graphics initialization, and can be called from any thread.
 '''
 details.ja = '''
-- 1〜4 個の `float` 座標、`Vec2`、または `Vec3` を受け取ります。ベクトルのオーバーロードは各成分を座標として使用します。
+- 1〜4 個の `float` 座標、`Vec2`、`Vec3`、または `Vec4` を受け取ります。ベクトルのオーバーロードは各成分を座標として使用します。
 - 座標に固定の単位はありません。近い座標では値が滑らかに変化し、座標に掛ける倍率を大きくすると、同じ入力距離でより速く変化します。
 - `signedNoise(...) * 0.5f + 0.5f` を `float` で返し、範囲の目安は 0〜1 です。結果はクランプされません。
 - `noise(float x, float y, float z, int seed)` は非推奨で、v1.0.0 で削除予定です。整数は x をずらすだけで、`noise(x + seed, y, z)` に相当します。下位 8 ビットだけを使うため、256 は 0、-1 は 255 と同じです。独立したシード付きノイズの API はありません。4D 形式では第 4 引数に `float` を渡してください:
@@ -57203,7 +57223,7 @@ void tcApp::draw() { (void)noise(0.25f, 0.5f, 0.75f, 1.0f); }
 - `noise`、`signedNoise`、`fbm` は共有状態を変更せずに CPU で値を計算し、グラフィックスの初期化も必要としないため、どのスレッドからでも呼び出せます。
 '''
 details.ko = '''
-- 1~4개의 `float` 좌표, `Vec2` 또는 `Vec3`를 받습니다. 벡터 오버로드는 각 성분을 좌표로 사용합니다.
+- 1~4개의 `float` 좌표, `Vec2`, `Vec3` 또는 `Vec4`를 받습니다. 벡터 오버로드는 각 성분을 좌표로 사용합니다.
 - 좌표에는 고정된 단위가 없습니다. 가까운 좌표에서는 값이 부드럽게 변하며, 좌표에 곱하는 배율을 높이면 같은 입력 거리에서 더 빠르게 변합니다.
 - `signedNoise(...) * 0.5f + 0.5f`를 `float`로 반환하며 명목상 범위는 0~1입니다. 결과를 클램프하지 않습니다.
 - `noise(float x, float y, float z, int seed)`는 deprecated이며 v1.0.0에서 제거될 예정입니다. 정수는 x만 이동하여 `noise(x + seed, y, z)`를 샘플링합니다. 하위 8비트만 사용하므로 256은 0, -1은 255와 같습니다. 독립적인 시드 노이즈 API는 없습니다. 4D 형식에는 네 번째 인수를 `float`로 전달하세요:
@@ -61299,7 +61319,7 @@ details.en = '''
 ```cpp
 void tcApp::draw() { (void)signedNoise(0.25f, 0.5f, 0.75f, 1.0f); }
 ```
-- Accepts one to four `float` coordinates, a `Vec2`, a `Vec3`, or three `float` coordinates followed by an `int` seed. Returns a `float` centered on zero, with a nominal range of -1–1; the result is not clamped.
+- Accepts one to four `float` coordinates, a `Vec2`, a `Vec3`, a `Vec4`, or three `float` coordinates followed by an `int` seed. Returns a `float` centered on zero, with a nominal range of -1–1; the result is not clamped.
 - The one- and two-coordinate overloads sample 3D noise with omitted coordinates set to zero. One- through three-coordinate forms, including the seeded form, return zero when all supplied coordinates are integers.
 - Coordinate units, seed selection, the four-coordinate approximation, determinism, and threading rules are described in `noise`.
 '''
@@ -61308,7 +61328,7 @@ details.ja = '''
 ```cpp
 void tcApp::draw() { (void)signedNoise(0.25f, 0.5f, 0.75f, 1.0f); }
 ```
-- 1〜4 個の `float` 座標、`Vec2`、`Vec3`、または 3 個の `float` 座標と末尾の `int` シードを受け取ります。0 を中心とする `float` を返し、範囲の目安は -1〜1 ですが、結果はクランプされません。
+- 1〜4 個の `float` 座標、`Vec2`、`Vec3`、`Vec4`、または 3 個の `float` 座標と末尾の `int` シードを受け取ります。0 を中心とする `float` を返し、範囲の目安は -1〜1 ですが、結果はクランプされません。
 - 1 座標と 2 座標のオーバーロードは、省略された座標を 0 として 3D ノイズを計算します。シード付きの形式を含め、1〜3 座標の形式では、指定した座標がすべて整数の場合に 0 を返します。
 - 座標の単位、シードの選択、4 座標の近似、再現性、スレッドの扱いは `noise` を参照してください。
 '''
@@ -61317,7 +61337,7 @@ details.ko = '''
 ```cpp
 void tcApp::draw() { (void)signedNoise(0.25f, 0.5f, 0.75f, 1.0f); }
 ```
-- 1~4개의 `float` 좌표, `Vec2`, `Vec3` 또는 3개의 `float` 좌표 뒤에 오는 `int` 시드를 받습니다. 0을 중심으로 하는 `float`를 반환하며 명목상 범위는 -1~1이지만 결과를 클램프하지 않습니다.
+- 1~4개의 `float` 좌표, `Vec2`, `Vec3`, `Vec4` 또는 3개의 `float` 좌표 뒤에 오는 `int` 시드를 받습니다. 0을 중심으로 하는 `float`를 반환하며 명목상 범위는 -1~1이지만 결과를 클램프하지 않습니다.
 - 한 좌표 및 두 좌표 오버로드는 생략된 좌표를 0으로 설정하여 3D 노이즈를 계산합니다. 시드가 있는 형식을 포함해 1~3개 좌표 형식에서는 지정한 좌표가 모두 정수이면 0을 반환합니다.
 - 좌표 단위, 시드 선택, 네 좌표 근사, 재현성, 스레드 처리 규칙은 `noise`를 참조하세요.
 '''
