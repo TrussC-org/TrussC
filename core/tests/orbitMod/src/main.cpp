@@ -125,8 +125,8 @@ void runChecks() {
     window.fbHeight = window.swapchainTarget.height = 400;
     window.dpiScale = 1;
     auto left = std::make_shared<CameraNode>(), right = std::make_shared<CameraNode>();
-    left->setViewport(Normalized(0, 0, 0.5f, 1));
-    right->setViewport(Normalized(0.5f, 0, 0.5f, 1));
+    left->setViewportNormalized(Rect(0, 0, 0.5f, 1));
+    right->setViewportNormalized(Rect(0.5f, 0, 0.5f, 1));
     auto* orbit = left->addMod<OrbitMod>();
     auto* other = right->addMod<OrbitMod>();
     AttachmentProbe probe;

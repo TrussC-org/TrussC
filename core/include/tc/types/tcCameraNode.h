@@ -2,15 +2,9 @@
 
 #include "../../tcNode.h"
 #include "tc/graphics/tcRenderPassScope.h"
+#include "tc/utils/tcOnceGate.h"
 
 namespace trussc {
-
-// Destination-relative viewport coordinates, with a top-left origin.
-struct Normalized {
-    float x, y, width, height;
-    Normalized(float x, float y, float width, float height)
-        : x(x), y(y), width(width), height(height) {}
-};
 
 class CameraNode;
 
@@ -18,6 +12,7 @@ class CameraNode;
 class [[nodiscard]] TC_LUA_SKIP CameraViewScope {
 public:
     bool active() const { return pass_ && pass_->active(); }
+    explicit operator bool() const { return active(); }
     CameraViewScope(const CameraViewScope&) = delete;
     CameraViewScope& operator=(const CameraViewScope&) = delete;
     CameraViewScope(CameraViewScope&&) = delete;
@@ -37,7 +32,7 @@ public:
         warnedExpired_ = false;
     }
     void resetFbo() { fbo_ = nullptr; alive_.reset(); warnedExpired_ = false; }
-    void setViewport(const Normalized& viewport) {
+    void setViewportNormalized(const Rect& viewport) {
         // Bound (destination): normalized edges must stay inside the selected target.
         if (!std::isfinite(viewport.x) || !std::isfinite(viewport.y) ||
             !std::isfinite(viewport.width) || !std::isfinite(viewport.height) ||
@@ -73,6 +68,16 @@ public:
         if (!validLens(ortho_, fov_, orthoHeight_, nearClip_, farClip)) { invalid(); return; }
         farClip_ = farClip;
     }
+    float getFov() const { return fov_; }
+    float getFovDeg() const { return fov_ * (360.0f / TAU); }
+    float getNearClip() const { return nearClip_; }
+    float getFarClip() const { return farClip_; }
+    bool isOrtho() const { return ortho_; }
+    float getOrthoHeight() const { return orthoHeight_; }
+    Rect getViewportNormalized() const { return viewport_; }
+    Color getClearColor() const { return clearColor_; }
+    bool isClearEnabled() const { return clearEnabled_; }
+    bool hasFbo() const { return fbo_ != nullptr; }
     // Projection input uses GL clip-Z [-1, 1], on every backend.
     void setMatrices(const Mat4& view, const Mat4& projection) {
         Mat4 inverseView, inverseProjection;
@@ -166,7 +171,7 @@ private:
     Fbo* fbo_ = nullptr;
     std::weak_ptr<void> alive_;
     mutable bool warnedExpired_ = false;
-    Normalized viewport_{0, 0, 1, 1};
+    Rect viewport_{0, 0, 1, 1};
     Color clearColor_{0, 0, 0, 0};
     bool clearEnabled_ = true, ortho_ = false, direct_ = false;
     float fov_ = TAU / 8, nearClip_ = 0.1f, farClip_ = 10000, orthoHeight_ = 2;
@@ -188,10 +193,15 @@ inline CameraViewScope::CameraViewScope(const CameraNode& camera) {
     const float scale = camera.fbo_ ? 1.0f : internal::targetPixelScale();
     const float width = camera.fbo_ ? float(camera.fbo_->getWidth()) : float(target.width);
     const float height = camera.fbo_ ? float(camera.fbo_->getHeight()) : float(target.height);
-    if (!(width > 0 && height > 0)) return;
+    auto warnZeroSize = [] {
+        static OnceGate zeroSizeWarned{60.0};
+        if (zeroSizeWarned.isFirstTime())
+            logWarning("CameraNode") << "destination size is 0; pass skipped";
+    };
+    if (!(width > 0 && height > 0)) { warnZeroSize(); return; }
     const Rect pixels = camera.pixelViewport(width, height);
     const float viewWidth = pixels.width / scale, viewHeight = pixels.height / scale;
-    if (!(viewWidth > 0 && viewHeight > 0)) return;
+    if (!(viewWidth > 0 && viewHeight > 0)) { warnZeroSize(); return; }
     Mat4 view, projection;
     Vec3 eye;
     if (!camera.matrices(viewWidth / viewHeight, view, projection, eye)) {

@@ -3597,8 +3597,18 @@ Vec3 CameraContext::worldToScreen(const Vec3 & worldPos) const  // Projects a wo
 ```cpp
 void CameraNode::disableClear()  // Preserves both color and depth at scope entry.
 void CameraNode::enableClear()  // Enables color and depth clearing inside this viewport only, at scope entry. Enabled by default.
+Color CameraNode::getClearColor() const  // Returns the stored clear color.
+float CameraNode::getFarClip() const  // Returns the stored far clip distance.
+float CameraNode::getFov() const  // Returns the stored perspective field of view in radians.
+float CameraNode::getFovDeg() const  // Returns the stored perspective field of view in degrees.
+float CameraNode::getNearClip() const  // Returns the stored near clip distance.
+float CameraNode::getOrthoHeight() const  // Returns the stored orthographic view height in world units.
+Rect CameraNode::getViewportNormalized() const  // Returns the stored normalized destination rectangle.
+bool CameraNode::hasFbo() const  // Returns whether an Fbo destination is selected, including an expired borrow; resetFbo() clears the selection.
+bool CameraNode::isClearEnabled() const  // Returns whether clearing is enabled.
+bool CameraNode::isOrtho() const  // Returns whether the stored lens is orthographic.
 void CameraNode::resetFbo()  // Selects the destination active at scope entry.
-CameraViewScope CameraNode::scopedView() const  // Starts an explicit noncopyable camera pass, enables depth and sets the lighting eye. Restores parent camera, viewport, scissor, depth, model and style on scope exit. Check active() before drawing. There is no automatic scene traversal or Fbo compositing.
+CameraViewScope CameraNode::scopedView() const  // Starts an explicit noncopyable camera pass, enables depth and sets the lighting eye. Restores parent camera, viewport, scissor, depth, model and style on scope exit. Use the explicit bool conversion in an if condition, or check active() before drawing. There is no automatic scene traversal or Fbo compositing. A zero-size destination or rounded viewport skips the pass and warns at most once every 60 seconds.
 void CameraNode::setClearColor(const Color & color)  // Sets the viewport clear color. Transparent by default. Color is premultiplied when written to the destination.
 void CameraNode::setFarClip(float farClip)  // Updates the stored far clip. Requires a finite value greater than the stored near clip.
 void CameraNode::setFbo(Fbo & fbo)  // Borrows an Fbo with its lifetime token. An expired borrow warns once and skips the pass. Rebind with setFbo() or select the current destination with resetFbo(). Display the Fbo explicitly after the scope.
@@ -3608,11 +3618,11 @@ void CameraNode::setMatrices(const Mat4 & view, const Mat4 & projection)  // Sel
 void CameraNode::setNearClip(float nearClip)  // Updates the stored near clip. Requires a finite positive value less than the stored far clip.
 void CameraNode::setOrtho(float viewHeight, float nearClip, float farClip)  // Stores an orthographic lens with a positive finite world-space view height. Width follows the viewport aspect, independent of camera distance. Clips follow setPerspective(). Direct matrix mode remains active until useNodePose().
 void CameraNode::setPerspective(float fovRadians, float nearClip, float farClip)  // Stores the perspective lens. Fov is in radians, greater than zero and less than TAU / 2. Clips must be finite with 0 < nearClip < farClip. Invalid input retains the previous settings. In direct matrix mode, call useNodePose() to use the stored lens.
-void CameraNode::setViewport(const Normalized & viewport)  // Sets a normalized rectangle within the full destination, independent of the inherited viewport. The default is (0, 0, 1, 1). Finite coordinates within [0, 1] and positive extents are required; invalid input retains the previous rectangle.
-void CameraNode::useNodePose()  // Returns to the stored lens and inherited node pose. Parent scale transforms the eye but does not zoom the lens; forward and up are orthonormalized. A degenerate pose skips the pass; check active() before drawing.
+void CameraNode::setViewportNormalized(const Rect & viewport)  // Sets a normalized rectangle with a top-left origin within the full destination, independent of the inherited viewport. The default is (0, 0, 1, 1). Finite coordinates within [0, 1] and positive extents are required; invalid input retains the previous rectangle.
+void CameraNode::useNodePose()  // Returns to the stored lens and inherited node pose. Parent scale transforms the eye but does not zoom the lens; forward and up are orthonormalized. A degenerate pose skips the pass; use an if condition or check active() before drawing.
 ```
 
-### CameraViewScope — A camera pass guard. Check active() before drawing.
+### CameraViewScope — A camera pass guard. Use the explicit bool conversion in an if condition, or check active() before drawing.
 
 ```cpp
 bool CameraViewScope::active() const  // Returns whether this camera pass is active. Draw only when true.
@@ -4694,11 +4704,6 @@ void Node::update()  // Called on every update step while the node is active, be
 
 ```cpp
 bool Node::HitResult::hit() const  // Returns whether the result contains a hit node.
-```
-
-### Normalized — A rectangle in normalized destination coordinates, with a top-left origin.
-
-```cpp
 ```
 
 ### ObservedClass — An owned observed class row; see getObservedClasses for scope and thread rules.
