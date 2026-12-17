@@ -2905,14 +2905,14 @@ int getYear()  // Returns the current year.
 ### Math - Random & Noise
 
 ```cpp
-float fbm(float x, float y, int octaves = 4, float lacunarity = 2.0, float gain = 0.5) [+1]  // Combines Perlin noise layers into fractal Brownian motion noise.
-float noise(float x) [+6]  // Returns Perlin noise mapped around a midpoint of 0.5.
+float fbm(const Vec2 & p, int octaves = 4, float lacunarity = 2.0, float gain = 0.5) [+4]  // Combines Perlin noise layers into fractal Brownian motion noise.
+float noise(float x) [+7]  // Returns Perlin noise mapped around a midpoint of 0.5.
 float random() [+2]  // Returns a uniformly distributed random floating-point value.
 float randomGaussian(float mean, float stddev) [+1]  // Returns a normally distributed float, with mean 0 and standard deviation 1 by default.
 int randomInt(int max) [+1]  // Returns a uniformly distributed random integer.
 void randomSeed(unsigned int seed)  // Sets the random number generator seed.
 void shuffle(std::vector<T> & values)  // Shuffles a vector in place using the shared random engine.
-float signedNoise(float x) [+6]  // Returns signed Perlin noise.
+float signedNoise(float x) [+7]  // Returns signed Perlin noise.
 ```
 
 ### Math - Interpolation
