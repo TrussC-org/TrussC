@@ -69,7 +69,7 @@ class MacosWorkflowTests(unittest.TestCase):
                 rows = matrix_rows(self.jobs['build']['strategy']['matrix'], event, full)
                 for preset in ('linux', 'windows', 'macos'):
                     self.assertEqual([r['shard'] for r in rows if r['preset'] == preset],
-                                     ['1'] if preset == 'macos' and reduced else ['1', '2', '3'])
+                                     ['1'] if preset == 'macos' and reduced else (['1', '2', '3'] if preset == 'macos' else ['1', '2', '3', '4', '5', '6']))
                 addons = matrix_rows(self.jobs['addon-tests']['strategy']['matrix'], event, full)
                 self.assertEqual([r['os'] for r in addons], ['ubuntu-latest'] if reduced
                                  else ['ubuntu-latest', 'macos-latest'])
@@ -80,9 +80,11 @@ class MacosWorkflowTests(unittest.TestCase):
                         'github.event_name', repr(event))
                     self.assertEqual(should_run({'if': condition}, {}), docs != 'true' and not reduced)
         build = self.jobs['build']
-        self.assertNotIn('shard_count', str(build))
+        for row in rows:
+            self.assertEqual(row['shard_count'], '3' if row['preset'] == 'macos' else '6')
+            self.assertEqual(row['balance'], '' if row['preset'] == 'macos' else '--balance-core-tests')
         core = next(s for s in build['steps'] if s.get('name') == 'Build & run core tests')
-        self.assertIn('--core-tests-only --shard ${{ matrix.shard }}/3', core['run'])
+        self.assertIn('--core-tests-only --shard ${{ matrix.shard }}/${{ matrix.shard_count }} ${{ matrix.balance }}', core['run'])
         self.assertNotIn('if', core)
         self.assertNotIn('continue-on-error', core)
         features = next(s for s in build['steps'] if 'AllFeaturesExample' in s.get('name', ''))
@@ -145,7 +147,7 @@ class MacosWorkflowTests(unittest.TestCase):
     def test_required_gate_for_both_events(self):
         gate = self.jobs['ci-ok']
         self.assertEqual(gate['if'], 'always()')
-        self.assertEqual(set(gate['needs']), {'changes', 'build', 'addon-tests', 'build-android',
+        self.assertEqual(set(gate['needs']), {'changes', 'build', 'trusscli-tests', 'addon-tests', 'build-android',
                          'build-web', 'build-ios', 'reference-check', 'header-state-check', 'render-regression'})
         step = gate['steps'][0]
         results = {key: 'success' for key in step['env'] if key.startswith('R_')}
@@ -158,7 +160,7 @@ class MacosWorkflowTests(unittest.TestCase):
                                                       ('true', 'false'), ('true', 'false')):
                 baseline = dict(results)
                 if docs == 'true':
-                    baseline.update({key: 'skipped' for key in ('R_BUILD', 'R_ANDROID', 'R_WEB', 'R_IOS', 'R_RENDER')})
+                    baseline.update({key: 'skipped' for key in ('R_BUILD', 'R_CLI', 'R_ANDROID', 'R_WEB', 'R_IOS', 'R_RENDER')})
                 elif event == 'pull_request' and full != 'true':
                     baseline['R_IOS'] = 'skipped'
                 cases = [(baseline, True)]
@@ -174,6 +176,28 @@ class MacosWorkflowTests(unittest.TestCase):
                                             capture_output=True, text=True, encoding='utf-8')
                     with self.subTest(event=event, docs=docs, macos_full=full, values=values):
                         self.assertEqual(result.returncode == 0, passed, result.stdout + result.stderr)
+
+    @unittest.skipIf(os.name == 'nt', 'executes the Linux aggregate shell step')
+    def test_runner_shortage_exception_never_waives_linux_cli_failure(self):
+        step = self.jobs['ci-ok']['steps'][0]
+        results = {key: 'success' for key in step['env'] if key.startswith('R_')}
+        with tempfile.TemporaryDirectory(dir=ROOT) as scratch:
+            gh = Path(scratch) / 'gh'
+            gh.write_text('#!/bin/sh\ncase "$*" in *annotations*) '
+                          'echo "not acquired by Runner";; *) printf "%s\\n" "$JOBS";; esac\n',
+                          encoding='utf-8')
+            gh.chmod(0o755)
+            for cli in ('success', 'failure', 'cancelled'):
+                rows = '1\tcancelled\t1\tbuild (macos, shard 1/3)'
+                if cli != 'success':
+                    rows += f'\n2\t{cli}\t0\ttrusscli-tests (linux)'
+                env = dict(os.environ, **dict(results, R_BUILD='cancelled', R_CLI=cli),
+                           EVENT_NAME='merge_group', DOCS_ONLY='false', MACOS_FULL='true',
+                           PATH=scratch + os.pathsep + os.environ['PATH'], JOBS=rows,
+                           REPO='offline/test', RUN_ID='1', RUN_ATTEMPT='1')
+                proc = subprocess.run(['bash', '-eu', '-c', step['run']], env=env,
+                                      capture_output=True, text=True, encoding='utf-8')
+                self.assertEqual(proc.returncode == 0, cli == 'success', proc.stdout + proc.stderr)
 
     def test_regression_is_in_ci(self):
         self.assertTrue(any(s.get('run') == 'python3 .github/scripts/tests/test_macos_ci.py -v'

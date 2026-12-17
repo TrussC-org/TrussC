@@ -1,0 +1,22 @@
+{
+  "_source": "#1944, merge-queue run 50083059248: Linux core builds total 3939s. Defaults are estimates calibrated to that total, not per-test measurements. Known Linux own-binary measurements are from the issue body. Windows uses the same relative costs; shard-1 reserves use the measured AllFeatures/UTF-8 steps plus tooling allowance. Revisit after 3+ CI runs. Windows scale 0.82 is an estimate from (558 + 2*1384)/4037 = 0.824; shard 2 was not reported, so this assumes it resembles shard 3.",
+  "defaults": {
+    "combined": 7,
+    "own": 70,
+    "unit": 8
+  },
+  "tests": {
+    "hotReloadLifecycle": 180,
+    "inspectorTextureLifetime": 108,
+    "fboOrientation": 90,
+    "stencilDesc": 95
+  },
+  "shard_1_reserve": {
+    "linux": 180,
+    "windows": 720
+  },
+  "platform_scale": {
+    "linux": 1.0,
+    "windows": 0.82
+  }
+}

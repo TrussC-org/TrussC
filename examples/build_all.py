@@ -14,6 +14,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / ".github/scripts"))
 from check_build_warnings import run_build
+from core_test_shards import assign_shards
 
 # =============================================================================
 # Configuration & Constants
@@ -1185,6 +1186,7 @@ def main():
     parser.add_argument('--include-daily', action='store_true', help="With --addon-tests-only or --core-tests-only: also run harnesses marked daily-only (the daily workflow passes this)")
     parser.add_argument('--core-tests-only', action='store_true', help="Build AND RUN every core/tests/*/ harness (console, non-zero exit fails). Daily-only harnesses are skipped unless --include-daily is given. No-op if none exist. With --web also, with --web-only instead: build the ones with a web-test marker for WebAssembly and run them under node.")
     parser.add_argument('--shard', metavar='N/M', default='1/1', help="With --core-tests-only: run shard N of M (CI splits the core tests over M jobs). Shard 1 builds and runs the unit tests; the own-binary tests, sorted by name, are dealt round-robin over all M shards, and the combined tests over shards 2..M (all in shard 1 when M is 1). Default 1/1: everything.")
+    parser.add_argument('--balance-core-tests', action='store_true', help='With --core-tests-only --shard: use checked-in build costs across every shard (Linux/Windows CI); otherwise keep the legacy split.')
     parser.add_argument('--verbose', action='store_true', help="Show the full output of every build and test (CI uses this). The default prints a dot line, diagnostics, FAIL lines and a summary; the full output is in build-logs/ either way.")
     args = parser.parse_args()
     global VERBOSE
@@ -1286,7 +1288,23 @@ def main():
         # relink libTrussC; build the reload host last to keep it current.
         own.sort(key=lambda t: os.path.basename(t) == "hotReloadLifecycle")
         args.core_test_select = None
-        if args.shard_count > 1:
+        if args.shard_count > 1 and args.balance_core_tests:
+            assignments, _ = assign_shards(
+                {'combined': all_combined, 'own': own, 'unit': unit_tests},
+                args.shard_count, platform_info['os'])
+            selected = assignments[args.shard_index - 1]
+            all_combined = selected.get('combined', [])
+            args.core_test_select = sorted(os.path.basename(t) for t in all_combined)
+            combined = [t for t in combined if t in all_combined]
+            own = selected.get('own', [])
+            own.sort(key=lambda t: os.path.basename(t) == "hotReloadLifecycle")
+            unit_tests = selected.get('unit', [])
+            if args.shard_index != 1:
+                web_tests = []
+            Colors.print(f"Shard {args.shard_index}/{args.shard_count}: "
+                         f"{len(all_combined)} combined, {len(own)} own-binary, "
+                         f"{len(unit_tests)} unit test(s)", Colors.YELLOW)
+        elif args.shard_count > 1:
             # Deterministic: the same names always land in the same shard.
             shard, shards = args.shard_index, args.shard_count
             names = sorted(os.path.basename(t) for t in all_combined)

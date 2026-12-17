@@ -610,7 +610,7 @@ int main() {
             self.assertEqual(cache.hits('sccache'), 5)
 
     def test_workflow_checks_each_build_even_on_failure(self):
-        for filename, expected in [('build.yml', 13), ('daily.yml', 7)]:
+        for filename, expected in [('build.yml', 14), ('daily.yml', 7)]:
             workflow = yaml.load((ROOT / '.github/workflows' / filename).read_text(encoding='utf-8'),
                                  Loader=yaml.BaseLoader)
             count = 0
@@ -784,7 +784,7 @@ void registerSystemLogForkGuard() { pthread_atfork(nullptr, nullptr, systemLogFo
     def test_wrapped_workflow_steps_use_the_running_shell(self):
         # Python's Windows PATH search can choose the System32 WSL launcher
         # for bare bash, even though the step itself runs in Git Bash.
-        for filename, expected in [('build.yml', 13), ('daily.yml', 8)]:
+        for filename, expected in [('build.yml', 14), ('daily.yml', 8)]:
             workflow = yaml.load((ROOT / '.github/workflows' / filename).read_text(encoding='utf-8'),
                                  Loader=yaml.BaseLoader)
             wrapped = 0

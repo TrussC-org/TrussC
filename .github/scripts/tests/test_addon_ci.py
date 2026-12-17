@@ -122,7 +122,7 @@ class AddonWorkflowTests(unittest.TestCase):
             for docs in ('true', 'false'):
                 for result in ('success', 'skipped', 'failure', 'cancelled'):
                     env = dict(os.environ, EVENT_NAME=event, DOCS_ONLY=docs,
-                               **{key: 'success' for key in ('R_CHANGES', 'R_BUILD', 'R_ANDROID',
+                               **{key: 'success' for key in ('R_CHANGES', 'R_BUILD', 'R_CLI', 'R_ANDROID',
                                   'R_WEB', 'R_IOS', 'R_REF', 'R_HDR', 'R_RENDER')}, R_ADDONS=result)
                     proc = subprocess.run(['bash', '-eu', '-c', script], env=env,
                                           capture_output=True, text=True, encoding='utf-8')
