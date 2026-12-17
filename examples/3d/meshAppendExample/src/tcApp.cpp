@@ -1,101 +1,99 @@
 // =============================================================================
-// meshAppendExample - View a rotating space station built from transformed primitives with Mesh::append().
-// =============================================================================
-// Demonstrates Mesh::append() and transform methods (translate, rotate, scale).
+// meshAppendExample - Build one mesh out of simple shapes with Mesh::append().
 //
-// This example builds a 3D space station by combining multiple primitives
-// (sphere, torus, cylinder, box, cone) into a single Mesh. Each primitive is
-// transformed before being appended, allowing complex models to be constructed
-// from simple building blocks.
+// A tree is a trunk and three cones appended into one mesh. The forest is that
+// tree appended again and again, each copy moved and turned by the mesh's own
+// scale() / rotateY() / translate(). In the end everything is a single mesh,
+// drawn with one draw() call.
 //
-// Key features demonstrated:
-//   - Mesh::append()   : Combine multiple meshes into one
-//   - Mesh::translate(): Move a mesh in 3D space
-//   - Mesh::rotateX/Y/Z(): Rotate a mesh around an axis
-//   - createSphere(), createTorus(), createCylinder(), createBox(), createCone()
+// The colours are vertex colours, so they stay with each part when the meshes
+// are appended.
 // =============================================================================
 
 #include "tcApp.h"
 
-void tcApp::setup() {
-    setWindowTitle("meshAppendExample");
+static const int kTrees = 24;
 
-    // Build a space station by combining primitives
-
-    // Central core (sphere)
-    Mesh core = createSphere(52.5f, 16);
-    spaceStation.append(core);
-
-    // Habitat ring (torus)
-    Mesh ring = createTorus(180.0f, 22.5f, 16, 24);
-    spaceStation.append(ring);
-
-    // Connection spokes (4 cylinders from core to ring, 2x thicker than solar panel arms)
-    for (int i = 0; i < 4; i++) {
-        Mesh spoke = createCylinder(12.0f, 127.5f, 8);
-        spoke.rotateX(HALF_TAU / 2);
-        spoke.translate(0, 0, 90.0f);  // Center between core and ring
-        spoke.rotateY(i * TAU / 4);    // Rotate around Y
-        spaceStation.append(spoke);
-    }
-
-    // Solar panels (flat boxes on each end)
-    for (int side = -1; side <= 1; side += 2) {
-        // Panel arm (spans from core to panels)
-        Mesh arm = createCylinder(6.0f, 210.0f, 6);
-        arm.translate(0, side * 105.0f, 0);  // Center the arm between core and panels
-        spaceStation.append(arm);
-
-        // Solar panel (flat box)
-        Mesh panel = createBox(225.0f, 3.0f, 60.0f);
-        panel.translate(0, side * 210.0f, 0);
-        spaceStation.append(panel);
-
-        // Second panel
-        Mesh panel2 = createBox(225.0f, 3.0f, 60.0f);
-        panel2.translate(0, side * 210.0f, 75.0f);
-        spaceStation.append(panel2);
-
-        Mesh panel3 = createBox(225.0f, 3.0f, 60.0f);
-        panel3.translate(0, side * 210.0f, -75.0f);
-        spaceStation.append(panel3);
-    }
-
-    // Docking modules (small cylinders at ends of core)
-    for (int side = -1; side <= 1; side += 2) {
-        Mesh dock = createCylinder(30.0f, 45.0f, 8);
-        dock.rotateX(HALF_TAU / 2);
-        dock.translate(side * 180.0f, 0, 0);
-        spaceStation.append(dock);
-
-        // Docking cone
-        Mesh cone = createCone(18.0f, 22.5f, 8);
-        cone.rotateZ(side * HALF_TAU / 2);
-        cone.translate(side * 210.0f, 0, 0);
-        spaceStation.append(cone);
+// Give every vertex of a mesh the same colour
+static void paint(Mesh& mesh, Color color) {
+    for (int i = 0; i < mesh.getNumVertices(); i++) {
+        mesh.addColor(color);
     }
 }
 
-void tcApp::update() {
-    rotationY += 0.005f;
-    rotationX = sin(getElapsedTimef() * 0.3f) * 0.2f;
+void tcApp::setup() {
+    Color brown(0.36f, 0.24f, 0.15f);
+    Color green(0.08f, 0.38f, 0.20f);
+    Color grass(0.34f, 0.56f, 0.20f);
+
+    // A tree: a trunk and three cones, with its root at the origin
+    tree = createCylinder(10, 80, 8);
+    tree.translate(0, 40, 0);
+    paint(tree, brown);
+
+    Mesh bottom = createCone(75, 110, 7);
+    bottom.translate(0, 115, 0);
+    paint(bottom, green);
+    tree.append(bottom);
+
+    Mesh middle = createCone(58, 100, 7);
+    middle.translate(0, 180, 0);
+    paint(middle, green);
+    tree.append(middle);
+
+    Mesh top = createCone(40, 95, 7);
+    top.translate(0, 245, 0);
+    paint(top, green);
+    tree.append(top);
+
+    // The forest: the ground, and the tree appended many times
+    forest = createCylinder(820, 10, 48);
+    forest.translate(0, -5, 0);
+    paint(forest, grass);
+
+    for (int i = 0; i < kTrees; i++) {
+        float angle = i * TAU * 0.382f;
+        float radius = 150 * sqrt(float(i));
+
+        Mesh copy = tree;
+        copy.scale(1.0f + 0.3f * sin(i * 2.4f));       // some taller, some shorter
+        copy.rotateY(i);
+        copy.translate(cos(angle) * radius, 0, sin(angle) * radius);
+        forest.append(copy);
+    }
+
+    material = Material::plastic(Color(1.0f), 0.9f);
+
+    cam.setDistance(2100);
+    cam.setTarget(0, 100, 0);
+    cam.setElevation(0.06f * TAU);
+    cam.enableMouseInput();
+
+    // A warm light from the upper left and a blue one from the right
+    sun.setDirectional(Vec3(0.6f, -1.0f, -0.7f));
+    sun.setDiffuse(1.0f, 0.95f, 0.85f);
+    sun.setIntensity(1.6f);
+    sky.setDirectional(Vec3(-0.9f, 0.1f, -0.3f));
+    sky.setDiffuse(0.35f, 0.60f, 0.95f);
+    sky.setIntensity(0.5f);
 }
 
 void tcApp::draw() {
-    clear(0.05f);
+    clear(0.07f, 0.08f, 0.10f);
 
-    pushMatrix();
-    translate(getWidth() / 2, getHeight() / 2, 0);
-    rotateX(rotationX);
-    rotateY(rotationY);
+    cam.begin();
+    clearLights();
+    addLight(sun);
+    addLight(sky);
+    setCameraPos(cam.getPos());
 
-    // Draw the space station
-    setColor(0.7f, 0.75f, 0.8f);
-    spaceStation.draw();
+    setMaterial(material);
+    forest.draw();
+    clearMaterial();
 
-    // Draw wireframe overlay
-    setColor(0.3f, 0.4f, 0.5f);
-    spaceStation.drawWireframe();
+    cam.end();
 
-    popMatrix();
+    setColor(0.9f);
+    drawBitmapString("vertices in a tree: " + toString(tree.getNumVertices()), 60, 50);
+    drawBitmapString("vertices in the forest: " + toString(forest.getNumVertices()) + ", drawn with one draw()", 60, 68);
 }
