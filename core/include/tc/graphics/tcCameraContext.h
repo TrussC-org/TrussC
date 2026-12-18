@@ -109,6 +109,8 @@ struct PickRaySource {
     // Layer/viewport descendants are picked through the composed image's
     // enclosing camera, rather than their offscreen or viewport camera stamp.
     bool compositedSubtree = false;
+    // Scene3D supplies the view being tested, rather than the last draw stamp.
+    bool sceneView = false;
     bool hasFixedRay = false;
     Ray fixedRay;
 
