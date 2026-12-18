@@ -1488,10 +1488,17 @@ trusscli doctor                Check the dev environment
 trusscli clean                 Delete build directories (--all: every target's, incl. xcode-ios, and the generated build-web.* scripts)
 trusscli build                 Build (auto-selects native; configures first when the build folder has no CMake cache; -j N caps parallel jobs; --dry-run prints the cmake commands). Prints a short progress line, warnings/errors and a Done:/Failed: summary; the full output is in <build folder>/build.log; --verbose shows it all on screen
 trusscli run                   Build and launch
+trusscli profile               Print one profiler report (--seconds N / --json)
 trusscli pack                  Package the native app into pack/ (pack.json; --release / --archive / --installer / --init)
 trusscli version               Show version (trusscli + current TrussC)
 ```
 Common options: `-p, --path <path>`, `--tc-root <path>`, `-h, --help` (per-command help).
+
+For a terminal profiler report, launch `trusscli run --mcp --relwithdebinfo` and run
+`trusscli profile --seconds 5` in another terminal in the same project.
+`trusscli profile --json > profile.json` prints the raw `tc_get_profile` payload for scripts.
+Both commands print once and exit. See [PROFILER.md](PROFILER.md#terminal-report) for filters and attachment options.
+
 
 Packaging uses `pack.json`; the Hub button is **Pack**. Until v1.0.0, `dist` remains a deprecated alias and `dist.json` is a warning-producing fallback when `pack.json` is absent. When both exist, `pack.json` wins. When only `dist.json` exists, rename it before packaging:
 

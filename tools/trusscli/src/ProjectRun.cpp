@@ -1,10 +1,12 @@
 #include "ProjectOps.h"
 #include "RunMonitor.h"
+#include "RunMcpInfo.h"
 #include "GeneratedFile.h"
 #include "ProjectName.h"
 #include "ProjectGenerator.h"
 #include "PresetRoot.h"
 #include <deque>
+#include <functional>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -46,6 +48,12 @@ namespace projectOps {
 // clean, regenerate). bin/ would ship it with `trusscli pack`.
 fs::path runMonitorLogPath(const string& projectPath) {
     return fs::path(projectPath) / ProjectGenerator::buildDirForPreset(kNativePreset ? kNativePreset : "") / "run-monitor.log";
+}
+
+// Beside run-monitor.log, same lifetime: written when the CLI launches a dev build with
+// --mcp, removed when the app exits. `trusscli profile` attaches through it.
+fs::path runMcpInfoPath(const string& projectPath) {
+    return fs::path(projectPath) / ProjectGenerator::buildDirForPreset(kNativePreset ? kNativePreset : "") / "run-mcp.json";
 }
 
 #ifdef __linux__
@@ -651,7 +659,14 @@ Result run(const RunInput& input, const LogCallback& callback, CancelHandle* can
                         if (buildInput.phase) buildInput.phase(OperationPhase::Running);
                     };
                     options.inheritOutput = input.inheritOutput;
-                    if (input.monitor && buildInput.mcp && input.session.empty()) {
+                    fs::path mcpInfo;
+                    struct RemoveMcpInfo {
+                        fs::path& path;
+                        ~RemoveMcpInfo() { if (!path.empty()) { error_code error; fs::remove(path, error); } }
+                    } removeMcpInfo{mcpInfo};
+                    CancelHandle attachmentCancel;
+                    bool attachmentFailed = false;
+                    if (buildInput.mcp && input.session.empty()) {
                         const int port = RunMonitor::choosePort();
                         random_device random;
                         string token;
@@ -660,8 +675,32 @@ Result run(const RunInput& input, const LogCallback& callback, CancelHandle* can
                             token += "0123456789abcdef"[byte >> 4];
                             token += "0123456789abcdef"[byte & 0xf];
                         }
-                        options.spawned = [monitor = input.monitor, port, token](int64_t pid) { monitor->start(pid, port, token); };
-                        options.gracefulStop = [monitor = input.monitor] { return monitor->quit(); };
+                        if (input.monitor) {
+                            options.spawned = [monitor = input.monitor, port, token](int64_t pid) { monitor->start(pid, port, token); };
+                            options.gracefulStop = [monitor = input.monitor] { return monitor->quit(); };
+                        } else if (port > 0) {
+                            // A failed attachment write must still stop and reap the owned child.
+                            if (!options.cancel) options.cancel = &attachmentCancel;
+                            mcpInfo = runMcpInfoPath(projectPath);
+                            options.spawned = [&, port, token](int64_t pid) {
+                                try {
+                                    string buildType;
+                                    ifstream cache(mcpInfo.parent_path() / "CMakeCache.txt");
+                                    for (string line; getline(cache, line);) {
+                                        if (line.rfind("CMAKE_BUILD_TYPE:", 0) == 0 && line.find('=') != string::npos)
+                                            buildType = line.substr(line.find('=') + 1);
+                                    }
+                                    auto executableName = fs::path(binPath).filename();
+                                    if (executableName.extension() == ".exe") executableName = executableName.stem();
+                                    writeRunMcpInfo(mcpInfo, nlohmann::json{{"pid", pid}, {"startTime", processStartTime(pid)},
+                                        {"port", port}, {"token", token}, {"name", executableName.string()}, {"buildType", buildType}});
+                                } catch (const exception& error) {
+                                    attachmentFailed = true;
+                                    emit("Error: " + string(error.what()) + "\n", MessageKind::ErrorOutput);
+                                    options.cancel->requestStop();
+                                }
+                            };
+                        }
                         if (port > 0) {
                             options.environment = {{"TRUSSC_MCP_PORT", to_string(port)},
                                 {"TRUSSC_MCP_HOST", "127.0.0.1"}, {"TRUSSC_MCP_TOKEN", token}, {"TRUSSC_MCP", "1"}};
@@ -700,7 +739,7 @@ Result run(const RunInput& input, const LogCallback& callback, CancelHandle* can
                     }
                     result.exitCode = child.exitCode;
                     result.stopped = child.stopped;
-                    result.success = child.exitCode == 0 && !child.stopped;
+                    result.success = child.exitCode == 0 && !child.stopped && !attachmentFailed;
                     if (!result.success && result.failureReason.empty())
                         result.failureReason = child.stopped ? "Run stopped" : "App failed (exit code " + to_string(child.exitCode) + ").";
                 }
