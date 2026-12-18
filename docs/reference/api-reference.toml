@@ -82483,3 +82483,39 @@ category = "scene_graph"
 description.en = "Accepts CameraNode owners; rejects other types with a warning through the Mod policy hook."
 description.ja = "Mod の制約フックで CameraNode を許可し、それ以外は警告して拒否します。"
 description.ko = "Mod 정책 훅으로 CameraNode 소유자를 허용하고 다른 타입은 경고와 함께 거절합니다."
+
+["Scene3D"]
+category = "scene_graph"
+description.en = "A Node holding an independent 3D world. Its transform does not move the world. Each explicitly registered camera draws the children in tree order, once per camera in registration order. Nested scenes repeat for each outer camera. Without a registered camera it skips children and warns once until registration changes; register a camera with addCamera(). Unregistered CameraNodes do not activate a pass. Picking uses only screen views; TextureNode-to-world picking has no API in v1."
+description.ja = "独立した 3D の世界を持つ Node です。自身の変換は世界を動かしません。明示的に登録したカメラの登録順に、それぞれ一度ずつ子をツリー順で描画します。入れ子のシーンは外側のカメラごとに繰り返します。カメラ未登録では子を描画せず、登録状態が変わるまで一度警告します。addCamera() で登録します。未登録の CameraNode はパスを開始しません。ヒット判定は画面向けのビューだけです。v1 に TextureNode から世界を選択する API はありません。"
+description.ko = "독립적인 3D 세계를 담는 Node입니다. 자체 변환은 세계를 움직이지 않습니다. 명시적으로 등록한 카메라의 등록 순서대로 자식을 트리 순서로 한 번씩 그립니다. 중첩 장면은 바깥 카메라마다 반복합니다. 카메라가 없으면 자식을 건너뛰고 등록 상태가 바뀔 때까지 한 번 경고합니다. addCamera()로 등록합니다. 미등록 CameraNode는 패스를 시작하지 않습니다. 히트 검사는 화면 뷰만 사용합니다. v1에는 TextureNode에서 세계를 선택하는 API가 없습니다."
+snippet = '''
+void tcApp::setup() { auto scene = std::make_shared<Scene3D>(); addChild(scene);
+    auto camera = std::make_shared<CameraNode>(); camera->setPos(0, 0, 600);
+    scene->addChild(camera); scene->addCamera(camera); }
+'''
+
+["Scene3D::addCamera"]
+category = "scene_graph"
+description.en = "Registers and retains a camera at the end of the pass order. Null and duplicate registrations are ignored. Parenting is separate: use addChild() to place its pose in the world. Changes during drawing apply to the next traversal."
+description.ja = "パス順の末尾にカメラを登録して保持します。null と重複登録は無視します。親子関係は別です。世界に姿勢を配置するには addChild() を使います。描画中の変更は次の走査から適用します。"
+description.ko = "패스 순서의 끝에 카메라를 등록하고 보유합니다. null과 중복 등록은 무시합니다. 부모 관계는 별도입니다. 세계에 자세를 배치하려면 addChild()를 사용합니다. 그리는 중의 변경은 다음 순회부터 적용합니다."
+snippet = '''
+void tcApp::setup() { auto scene = std::make_shared<Scene3D>(); addChild(scene);
+    auto camera = std::make_shared<CameraNode>(); camera->setPos(0, 0, 600);
+    scene->addChild(camera); scene->addCamera(camera); }
+'''
+
+["Scene3D::removeCamera"]
+category = "scene_graph"
+description.en = "Unregisters a camera without removing it from the Node tree. An unregistered camera is ignored."
+description.ja = "Node ツリーからは削除せず、カメラの登録を解除します。未登録のカメラは無視します。"
+description.ko = "Node 트리에서 제거하지 않고 카메라 등록을 해제합니다. 미등록 카메라는 무시합니다."
+snippet = '''
+void tcApp::setup() { auto scene = std::make_shared<Scene3D>();
+    auto camera = std::make_shared<CameraNode>(); scene->addCamera(camera);
+    scene->removeCamera(camera); }
+'''
+
+["Scene3D::drawChildren"]
+hide = true

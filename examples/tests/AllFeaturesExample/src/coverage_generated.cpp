@@ -3838,6 +3838,115 @@ struct Cover_SaveResult : af::Scope<SaveResult> {
     }
 };
 
+struct Cover_Scene3D : af::Scope<Scene3D> {
+    ~Cover_Scene3D(); // Never instantiated.
+    static void run() {
+        (void)af::val<Scene3D>().addCamera(af::val<std::shared_ptr<CameraNode>>());
+        (void)af::val<Scene3D>().addChild(af::val<Ptr>(), af::val<bool>());
+        (void)af::val<Scene3D>().callAfter(af::val<double>(), af::val<std::function<void ()>>());
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
+        (void)af::val<Scene3D>().callAfterAsync(af::val<double>(), af::val<std::function<void ()>>());
+#endif
+        (void)af::val<Scene3D>().callEvery(af::val<double>(), af::val<std::function<void ()>>());
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
+        (void)af::val<Scene3D>().callEveryAsync(af::val<double>(), af::val<std::function<void ()>>());
+#endif
+        (void)af::val<Scene3D>().callEveryCatchUp(af::val<double>(), af::val<std::function<void ()>>(), af::val<int>());
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
+        (void)af::val<Scene3D>().cancelAllAsyncTimers();
+#endif
+        (void)af::val<Scene3D>().cancelAllTimers();
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
+        (void)af::val<Scene3D>().cancelAsyncTimer(af::val<uint64_t>());
+#endif
+        (void)af::val<Scene3D>().cancelTimer(af::val<uint64_t>());
+        (void)af::val<Scene3D>().cleanup();
+        (void)af::val<Scene3D>().destroy();
+        (void)af::val<Scene3D>().disableEvents();
+        (void)af::val<Scene3D>().draw();
+        (void)af::val<Scene3D>().enableEvents();
+        (void)af::val<Scene3D>().findByInstanceId(af::val<uint64_t>());
+        (void)af::val<Scene3D>().findHitNode(af::val<const Ray>());
+        (void)af::val<Scene3D>().findHitNodeFromScreen(af::val<float>(), af::val<float>());
+        (void)af::val<const Scene3D>().getCameraContext();
+        (void)af::val<const Scene3D>().getChildCount();
+        (void)af::val<const Scene3D>().getChildIndex();
+        (void)af::val<const Scene3D>().getChildren();
+        (void)af::val<const Scene3D>().getDisplayName();
+        (void)af::val<const Scene3D>().getEuler();
+        (void)af::val<const Scene3D>().getEulerDeg();
+        (void)af::val<const Scene3D>().getGlobalMatrix();
+        (void)af::val<const Scene3D>().getGlobalMatrixInverse();
+        (void)af::val<const Scene3D>().getGlobalPos();
+        (void)af::val<const Scene3D>().getInstanceId();
+        (void)af::val<const Scene3D>().getLocalMatrix();
+        (void)af::val<const Scene3D>().getModByTypeName(af::val<const std::string>());
+        (void)af::val<const Scene3D>().getModTypeNames();
+        (void)af::val<const Scene3D>().getMods();
+        (void)af::val<const Scene3D>().getMouseX();
+        (void)af::val<const Scene3D>().getMouseY();
+        (void)af::val<const Scene3D>().getName();
+        (void)af::val<const Scene3D>().getPMouseX();
+        (void)af::val<const Scene3D>().getPMouseY();
+        (void)af::val<const Scene3D>().getParent();
+        (void)af::val<const Scene3D>().getPos();
+        (void)af::val<const Scene3D>().getQuaternion();
+        (void)af::val<const Scene3D>().getRot();
+        (void)af::val<const Scene3D>().getRotDeg();
+        (void)af::val<const Scene3D>().getScale();
+        (void)af::val<const Scene3D>().getScaleX();
+        (void)af::val<const Scene3D>().getScaleY();
+        (void)af::val<const Scene3D>().getScaleZ();
+        (void)af::val<const Scene3D>().getTypeName();
+        (void)af::val<const Scene3D>().getX();
+        (void)af::val<const Scene3D>().getY();
+        (void)af::val<const Scene3D>().getZ();
+        (void)af::val<const Scene3D>().globalToLocal(af::val<const Vec3>());
+        (void)af::val<const Scene3D>().hasName();
+        (void)af::val<const Scene3D>().indexOfChild(af::val<const Node *>());
+        (void)af::val<Scene3D>().insertChild(af::val<size_t>(), af::val<Ptr>(), af::val<bool>());
+        (void)af::val<const Scene3D>().isActive();
+        (void)af::val<const Scene3D>().isDead();
+        (void)af::val<const Scene3D>().isEventsEnabled();
+        (void)af::val<const Scene3D>().isMouseOver();
+        (void)af::val<const Scene3D>().isVisible();
+        (void)af::val<Scene3D>().localMatrixChanged;
+        (void)af::val<const Scene3D>().localToGlobal(af::val<const Vec3>());
+        (void)af::val<Scene3D>().moveToBack();
+        (void)af::val<Scene3D>().moveToFront();
+        (void)af::val<Scene3D>().onChildAdded(af::val<Ptr>());
+        (void)af::val<Scene3D>().onChildRemoved(af::val<Ptr>());
+        (void)af::val<Scene3D>().removeAllChildren();
+        (void)af::val<Scene3D>().removeCamera(af::val<std::shared_ptr<CameraNode>>());
+        (void)af::val<Scene3D>().removeChild(af::val<Ptr>());
+        (void)af::val<Scene3D>().setActive(af::val<bool>());
+        (void)af::val<Scene3D>().setCameraContext(af::val<std::shared_ptr<const CameraContext>>());
+        (void)af::val<Scene3D>().setEuler(af::val<const Vec3>());
+        (void)af::val<Scene3D>().setEuler(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<Scene3D>().setEulerDeg(af::val<const Vec3>());
+        (void)af::val<Scene3D>().setGlobalPos(af::val<const Vec3>());
+        (void)af::val<Scene3D>().setGlobalPos(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<Scene3D>().setName(af::val<const std::string>());
+        (void)af::val<Scene3D>().setPos(af::val<const Vec3>());
+        (void)af::val<Scene3D>().setPos(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<Scene3D>().setQuaternion(af::val<const Quaternion>());
+        (void)af::val<Scene3D>().setRot(af::val<float>());
+        (void)af::val<Scene3D>().setRotDeg(af::val<float>());
+        (void)af::val<Scene3D>().setScale(af::val<const Vec3>());
+        (void)af::val<Scene3D>().setScale(af::val<float>());
+        (void)af::val<Scene3D>().setScale(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<Scene3D>().setScaleX(af::val<float>());
+        (void)af::val<Scene3D>().setScaleY(af::val<float>());
+        (void)af::val<Scene3D>().setScaleZ(af::val<float>());
+        (void)af::val<Scene3D>().setVisible(af::val<bool>());
+        (void)af::val<Scene3D>().setX(af::val<float>());
+        (void)af::val<Scene3D>().setY(af::val<float>());
+        (void)af::val<Scene3D>().setZ(af::val<float>());
+        (void)af::val<Scene3D>().setup();
+        (void)af::val<Scene3D>().update();
+    }
+};
+
 struct Cover_ScreenRecorder : af::Scope<ScreenRecorder> {
     ~Cover_ScreenRecorder(); // Never instantiated.
     static void run() {
@@ -6374,6 +6483,7 @@ void af::coverGenerated() {
     af_generated::Cover_RuntimeEvents::run();
     af_generated::Cover_RuntimeSettings::run();
     af_generated::Cover_SaveResult::run();
+    af_generated::Cover_Scene3D::run();
     af_generated::Cover_ScreenRecorder::run();
     af_generated::Cover_ScreenshotSaveEventArgs::run();
     af_generated::Cover_ScrollBar::run();
