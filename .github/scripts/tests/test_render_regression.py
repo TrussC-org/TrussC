@@ -215,6 +215,7 @@ struct Scene { int tolerance = 0; } scenes[1];
 struct App {
     std::string sceneName;
     bool selfCheck = true;
+    int variant_ = 0;
     Json samples_ = Json::object(), scissorEvidence_ = Json::object();
     int logicalW_ = 1, logicalH_ = 1, scene_ = 0;
     std::set<std::string> captured_;
@@ -387,11 +388,11 @@ class WorkflowTests(unittest.TestCase):
     def test_aggregate_gate_for_each_event_and_result(self):
         workflow = yaml.load((ROOT/'.github/workflows/build.yml').read_text(encoding="utf-8"),Loader=yaml.BaseLoader)
         script = workflow['jobs']['ci-ok']['steps'][0]['run']
-        for event in ('push','workflow_dispatch','pull_request','merge_group'):
+        for event in ('workflow_dispatch','pull_request','merge_group'):
             for result in ('success','skipped','failure','cancelled'):
                 for docs in ('true','false'):
                     env = dict(driver.os.environ, EVENT_NAME=event, DOCS_ONLY=docs,
-                               **{key:'success' for key in ('R_CHANGES','R_BUILD','R_ADDONS','R_ANDROID','R_WEB','R_IOS','R_REF','R_HDR')},
+                               **{key:'success' for key in ('R_CHANGES','R_BUILD','R_CLI','R_ADDONS','R_ANDROID','R_WEB','R_IOS','R_REF','R_HDR')},
                                R_RENDER=result)
                     proc = subprocess.run(['bash','-eu','-c',script],env=env,capture_output=True,text=True, encoding="utf-8")
                     ok = result == 'success' or (result == 'skipped' and
@@ -405,7 +406,8 @@ class WorkflowTests(unittest.TestCase):
         for name in ('blendModes','text','premultImage','fboClearLoad','msaaResolve','transformPbr',
                      'easyCamFbo','scissorFbo','fullscreenShader','pbrShadowFbo','pointMeshTransform',
                      'resizePixelPerfect','userShaderOtherFormat','readbackRoundTrip','midFrameFlush','midPassClear',
-                     'sglFboInterrupt','textureImmediate','msaaInterrupted','depthStencil','imguiWindowFbo'):
+                     'sglFboInterrupt','textureImmediate','msaaInterrupted','depthStencil','imguiWindowFbo',
+                     'indexedVertices'):
             self.assertRegex(source,r'\{"'+name+r'", [02]\}')
 
 

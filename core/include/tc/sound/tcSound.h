@@ -996,6 +996,11 @@ namespace internal {
     void runScreenRecorderCaptureHookForTests(int frames);
     void runAudioRecorderCaptureHookForTests(int frames);   // calls the hook, if set
 
+    // Test hook: hold Sound::play after publication, before settings/seek.
+    // nullptr disables it; state lives in tcAudio_impl.cpp.
+    void setSoundStartHookForTests(void (*hook)());
+    void runSoundStartHookForTests();
+
     // Test hook, not a user setting: make the StreamWorker's decoder calls
     // fail, or make the worker skip every stream (Stalls: a worker that falls
     // behind, e.g. on slow storage; seek requests wait too), so a headless
@@ -1298,6 +1303,10 @@ public:
     void mixAudio(float* buffer, int num_frames, int num_channels);
 
 private:
+    friend class Sound;
+    // Sound initializes settings and seeks while the published voice is paused.
+    std::shared_ptr<PlayingSound> playImpl(std::shared_ptr<SoundSource> source, bool paused);
+
     // Out of line (tcAudio_impl.cpp): they own the diagnostics state.
     AudioEngine();
     ~AudioEngine();
@@ -1778,8 +1787,9 @@ public:
     // Playback Control
     // -------------------------------------------------------------------------
 
-    // Start playing from the beginning (this Sound's previous voice is
-    // stopped first). Returns false when nothing will play: not loaded, or
+    // Start playing from the beginning, or from a position remembered by
+    // setCurrentTime()/setPos() before play() (consumed once). The previous voice is
+    // stopped first. Returns false when nothing will play: not loaded, or
     // the engine dropped the play — the AudioSettings::maxPolyphony cap, if
     // you set one, reached, the stream's own maxPolyphony reached
     // (copies of a streamed Sound share it), the stream file could not be
@@ -1788,10 +1798,13 @@ public:
     bool play() {
         if (!buffer_) return false;
 
-        // Stop if already playing
+        // Preserve the one-shot start position across the internal stop.
+        const auto startTime = pendingStartTime_;
         stop();
+        pendingStartTime_ = startTime;
 
-        if (auto voice = AudioEngine::getInstance().play(buffer_)) {
+        if (auto voice = AudioEngine::getInstance().playImpl(buffer_, true)) {
+            internal::runSoundStartHookForTests();
             // playing_ points at the voice and shares ownership of its
             // VoiceOwner, which every copy of this Sound then shares too.
             auto owner = std::make_shared<internal::VoiceOwner>(voice);
@@ -1805,6 +1818,12 @@ public:
             playing_->mixMode.store((int)mixMode_, std::memory_order_release);
             internal::sharedStore(playing_->channelMap,   channelMap_);
             internal::sharedStore(playing_->channelGains, channelGains_);
+            if (pendingStartTime_) {
+                setCurrentTime(*pendingStartTime_);
+                pendingStartTime_.reset();
+            }
+            // Publish readiness only after all settings and the seek request.
+            playing_->paused.store(false, std::memory_order_release);
         }
         return playing_ != nullptr;
     }
@@ -1812,6 +1831,7 @@ public:
     // Stop and release the voice (a stream's decoder and file too). Copies
     // that share the voice see it stopped.
     void stop() {
+        pendingStartTime_.reset();
         if (playing_) {
             internal::releaseVoice(*playing_);
             playing_.reset();
@@ -1998,7 +2018,9 @@ public:
         return rate > 0 ? (float)(internal::voicePosition(*playing_) / (double)rate) : 0.0f;
     }
 
-    // Seek to `seconds`. Eager sounds move at once. A stream moves after
+    // Seek to `seconds`. With a loaded source but no active voice, remember the
+    // latest request for the next successful play(); stop() clears it.
+    // Eager sounds move at once. A stream moves after
     // its decoder has seeked and the ring has refilled. Measured seek to
     // first post-seek output callback on WASAPI/CoreAudio: about 1.5 audio
     // callbacks on average, about 2 at p95 (13-16 ms mean with 10 ms callbacks).
@@ -2011,7 +2033,13 @@ public:
     // unknown (getDuration() is 0) cannot seek: the call is ignored with a
     // warning.
     void setCurrentTime(float seconds) {
-        if (!playing_ || !buffer_) return;
+        if (!buffer_) return;
+        if (!playing_ || !playing_->playing.load()) {
+            pendingStartTime_ = seconds;
+            if (!playing_) return;
+            // Retain position reporting on a finished voice as well as the
+            // reservation for its replacement on the next play().
+        }
         const int rate = positionRate();
         double pos = seconds * (double)rate;
         if (pos < 0) pos = 0;
@@ -2070,6 +2098,7 @@ private:
     // Points at the voice; owns (and shares with copies) its VoiceOwner.
     std::shared_ptr<PlayingSound> playing_;
     friend class internal::SoundStreamAccess;
+    std::optional<float> pendingStartTime_;
     float   volume_  = 1.0f;
     float   pan_     = 0.0f;
     float   speed_   = 1.0f;

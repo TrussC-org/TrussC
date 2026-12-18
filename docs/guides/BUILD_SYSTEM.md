@@ -240,7 +240,7 @@ the reminder stays silent.
 `trusscli version` and `trusscli doctor` still show full Git describe strings;
 doctor's Version sync result compares the same binary inputs.
 
-For unattended trusscli builds with dependencies installed, run `./tools/build_linux.sh --no-deps --jobs 2 --non-interactive --no-launch` (macOS: `./tools/build_mac.command`, where `--no-deps` is a no-op).
+For unattended trusscli builds with dependencies installed, run `./tools/build_linux.sh --no-deps --jobs 2 --non-interactive --no-launch` (macOS: `./tools/build_mac.command`, where `--no-deps` is a no-op). On Windows, use `set "TC_NO_LAUNCH=1"` followed by `tools\build_win.bat --jobs 2 <NUL` (`--jobs N` selects the parallel job count).
 
 On Windows, `upgrade` runs `tools/build_win.bat`, which sets up Visual Studio
 and rebuilds `tools/trusscli/bin/trusscli.exe` (the PATH location). The running executable is renamed to
@@ -310,9 +310,9 @@ keep it on until you reconfigure without it (e.g. `trusscli update`).
 
 `trusscli build -j N` (also `--jobs N`, and the same on `trusscli run` and `trusscli upgrade`)
 runs at most N compile jobs at once, for example to keep several builds side by side within
-RAM. trusscli passes it as `cmake --build … --parallel=N` on every OS. Without `-j` the build
-tool decides (Ninja: CPU threads + 2), except on Linux, where trusscli limits the count by
-available RAM (about 1.5 GB per job). An environment `CMAKE_BUILD_PARALLEL_LEVEL` has no
+RAM. trusscli passes it as `cmake --build … --parallel=N` on every OS. Without `-j`, trusscli limits the count by
+available RAM on Linux and Windows, or total RAM on macOS (about 1.5 GiB per job),
+with at least one job and at most CPU threads + 2. An environment `CMAKE_BUILD_PARALLEL_LEVEL` has no
 effect, because trusscli always passes `--parallel`.
 
 `trusscli build --dry-run` prints the cmake commands it would run (configure and build), one

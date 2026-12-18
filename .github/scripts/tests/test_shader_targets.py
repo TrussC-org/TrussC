@@ -35,6 +35,8 @@ class ShaderTargetTests(unittest.TestCase):
                                 (module.parent / 'tc_acquire_shdc.cmake').as_posix())
         source = source.replace('${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../tools/sokol-shdc',
                                 (ROOT / 'core/tools/sokol-shdc').as_posix())
+        source = source.replace('${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tc_generate_shader.cmake',
+                                (module.parent / 'tc_generate_shader.cmake').as_posix())
         for generator in (None, 'Ninja'):
             if generator == 'Ninja' and not shutil.which('ninja'):
                 continue
@@ -88,7 +90,7 @@ trussc_compile_shaders(fixture "${CMAKE_CURRENT_SOURCE_DIR}/src")
     @unittest.skipIf(sys.platform == 'win32', 'requires Unix Makefiles/Ninja with a Unix compiler')
     def test_unchanged_shared_header_does_not_recompile_consumers(self):
         # Exercise the real helper/compiler, including recovery of a deleted
-        # header. A stamp-only OUTPUT would miss that recovery with Makefiles.
+        # header, including Makefiles, which do not track missing BYPRODUCTS.
         for generator, separate_output in itertools.product(('Unix Makefiles', 'Ninja'), (False, True)):
             if not shutil.which('make' if generator == 'Unix Makefiles' else 'ninja'):
                 continue
@@ -269,6 +271,8 @@ trussc_compile_shaders(fixture "${{CMAKE_CURRENT_SOURCE_DIR}}/src")
             mutant = project / 'mutant.cmake'
             source = module.read_text(encoding='utf-8')
             self.assertIn('if(_TC_SHADER_CODE MATCHES', source)
+            source = source.replace('${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tc_generate_shader.cmake',
+                                    (module.parent / 'tc_generate_shader.cmake').as_posix())
             mutant.write_text(source.replace('if(_TC_SHADER_CODE MATCHES',
                                              'if(FALSE AND _TC_SHADER_CODE MATCHES')
                               .replace('${CMAKE_CURRENT_LIST_DIR}/tc_acquire_shdc.cmake',

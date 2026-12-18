@@ -32,6 +32,8 @@ jobs:
   check:
     runs-on: ubuntu-latest
     outputs:
+      # Unset MACOS_RUNNER keeps hosted behavior; fork PRs always stay hosted.
+      macos_runner: ${{ vars.MACOS_RUNNER == 'air' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","macOS","ARM64","trussc-air"]' || '["macos-latest"]' }}
       run: ${{ steps.c.outputs.run }}
       last_green: ${{ steps.c.outputs.last_green }}
     steps:
@@ -86,7 +88,7 @@ jobs:
             preset: linux
             launcher: ccache
 
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os == 'macos-latest' && fromJSON(needs.check.outputs.macos_runner) || matrix.os }}
 
     env:
       TRUSSC_CMAKE_GENERATOR: ${{ matrix.cmake_gen }}
@@ -94,10 +96,14 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: Check Air toolchain and local cache
+        if: runner.os == 'macOS' && runner.environment == 'self-hosted'
+        uses: ./.github/actions/air-runner
+
       # Reuse one dependency tree across every configure in this job.
       - name: Cache FetchContent
         id: fetchcontent
-        if: github.event_name != 'merge_group'
+        if: github.event_name != 'merge_group' && runner.environment != 'self-hosted'
         uses: actions/cache@v5
         with:
           # Sources and populate stamps only; <dep>-build object trees are
@@ -109,7 +115,7 @@ jobs:
 
       - name: Cache FetchContent (restore only, merge queue)
         id: fetchcontent-restore
-        if: github.event_name == 'merge_group'
+        if: github.event_name == 'merge_group' && runner.environment != 'self-hosted'
         uses: actions/cache/restore@v5
         with:
           # Sources and populate stamps only; <dep>-build object trees are
@@ -120,6 +126,7 @@ jobs:
           key: fetchcontent-${{ runner.os }}-${{ github.job }}-${{ hashFiles('addons/*/CMakeLists.txt') }}
 
       - name: Configure shared FetchContent
+        if: runner.environment != 'self-hosted'
         shell: bash
         env:
           FETCHCONTENT_CACHE_HIT: ${{ steps.fetchcontent.outputs.cache-hit == 'true' || steps.fetchcontent-restore.outputs.cache-hit == 'true' }}
@@ -129,12 +136,13 @@ jobs:
             echo "TRUSSC_FETCHCONTENT_UPDATES_DISCONNECTED=ON" >> "$GITHUB_ENV"
           fi
 
-      # Same cache keys as build.yml, so the sweep starts warm from PR builds
-      # (the build-directory cache only when the runner image matches).
+      # Share compiler caches with build.yml; CMake build directories below
+      # use a separate Daily namespace.
       - name: Setup compiler cache
         id: compiler_cache
         # Cache setup is optional on Windows; build and test failures still gate CI.
         continue-on-error: ${{ runner.os == 'Windows' }}
+        if: runner.environment != 'self-hosted'
         uses: hendrikmuhs/ccache-action@v1.2
         with:
           variant: ${{ matrix.launcher }}
@@ -165,19 +173,22 @@ jobs:
         shell: bash
         run: echo "RUNNER_IMAGE=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_ENV"
 
+      # Keep daily's toolchain paths out of Build / merge-queue CMake caches.
+      # Put "daily" before "build-v5" so Build's restore prefix cannot match.
       # A restored CMake cache may retain a launcher from an earlier run.
       - name: Cache build directories
-        if: steps.compiler_cache.outcome == 'success'
+        if: steps.compiler_cache.outcome == 'success' && runner.environment != 'self-hosted'
         uses: actions/cache@v5
         with:
           path: |
             core/build-core
             tools/trusscli/build
-          key: ${{ runner.os }}-${{ env.RUNNER_IMAGE }}-build-v5-${{ hashFiles('core/**/*.h', 'core/**/*.cpp', 'core/**/*.mm') }}
+          key: ${{ runner.os }}-${{ env.RUNNER_IMAGE }}-daily-build-v5-${{ hashFiles('core/**/*.h', 'core/**/*.cpp', 'core/**/*.mm') }}
           restore-keys: |
-            ${{ runner.os }}-${{ env.RUNNER_IMAGE }}-build-v5-
+            ${{ runner.os }}-${{ env.RUNNER_IMAGE }}-daily-build-v5-
 
       - name: Cache sokol-shdc
+        if: runner.environment != 'self-hosted'
         uses: actions/cache@v5
         with:
           path: core/tools/sokol-shdc
@@ -383,9 +394,9 @@ jobs:
           path: |
             core/build-core
             tools/trusscli/build
-          key: web-build-v3-${{ hashFiles('core/**/*.h', 'core/**/*.cpp') }}
+          key: web-daily-build-v3-${{ hashFiles('core/**/*.h', 'core/**/*.cpp') }}
           restore-keys: |
-            web-build-v3-
+            web-daily-build-v3-
 
       - name: Cache sokol-shdc
         uses: actions/cache@v5

@@ -29,11 +29,11 @@ string supportedFormats() {
 }
 
 void checkQueued(const fs::path& requested, const fs::path& expected, bool warn) {
-    auto& queue = internal::currentWindowContext().pendingScreenshotPaths;
+    auto& queue = internal::currentWindowContext().asyncScreenshots.pending;
     queue.clear();
     const auto count = warnings.size();
     check("queue " + internal::pathToUtf8(requested.filename()), saveScreenshot(requested));
-    check("queued actual destination", queue.size() == 1 && queue.front() == expected);
+    check("queued actual destination", queue.size() == 1 && internal::screenshotPath(queue.front()) == expected);
     check("warning count", warnings.size() == count + (warn ? 1 : 0));
     if (warn && warnings.size() > count) {
         check("warning names actual destination",
@@ -55,7 +55,7 @@ void checkMcp(const fs::path& requested, const fs::path& expected) {
     check("MCP fallback warns once", warnings.size() == count + 1);
     check("MCP warning names actual destination", warnings.size() > count &&
           warnings.back().find(internal::pathToUtf8(expected)) != string::npos);
-    check("MCP capture leaves application queue independent", internal::currentWindowContext().pendingScreenshotPaths.empty());
+    check("MCP capture leaves application queue independent", internal::currentWindowContext().asyncScreenshots.pending.empty());
     // No GPU in this tier: cancel the queued producer after checking its
     // deferred destination. Native file encoders are exercised by --screen.
     deferred.envelope = {};
@@ -75,7 +75,15 @@ void checkFile(const fs::path& path, const string& magic) {
 class ScreenshotApp : public App {
     bool queued = false;
     size_t warningsBeforeCapture = 0;
+    int saved = 0;
+    EventListener completion;
 public:
+    void setup() override {
+        completion = onScreenshotSave().listen([this](ScreenshotSaveEventArgs& e) {
+            check("deferred screenshot succeeds", bool(e.result));
+            ++saved;
+        });
+    }
     void draw() override {
         clear(0.25f, 0.5f, 0.75f);
         if (queued) return;
@@ -88,7 +96,7 @@ public:
         check("deferred mixed-case BMP", saveScreenshot(sandbox / "deferred.BmP"));
     }
     void update() override {
-        if (!queued) return; // Previous frame's afterFrame drain has completed.
+        if (saved != 5) return;
         check("deferred fallbacks warn once per path",
               warnings.size() == warningsBeforeCapture + 2);
         const string png("\x89PNG\r\n\x1a\n", 8);
@@ -99,10 +107,6 @@ public:
         checkFile(sandbox / "deferred.BmP", "BM");
         check("no file at unknown requested name", !fs::exists(sandbox / "deferred.xyz"));
         check("no file at extensionless requested name", !fs::exists(sandbox / "deferred"));
-        const auto count = warnings.size();
-        check("direct file worker", internal::captureWindowToFile(sandbox / "direct.xyz"));
-        checkFile(sandbox / "direct.xyz.png", png);
-        check("direct worker warns once", warnings.size() == count + 1);
         check("no duplicate suffix", !fs::exists(sandbox / "deferred.xyz.png.png"));
         exitApp();
     }

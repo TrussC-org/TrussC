@@ -856,6 +856,97 @@ while True:
             if author:
                 self.assertIn(author, script)
 
+    def test_nsis_failed_upgrade_aborts_before_removing_or_copying(self):
+        script = subprocess.check_output([str(self.driver), 'nsis', str(self.project)],
+                                         text=True, encoding='utf-8')
+        guard = ("  ClearErrors\n"
+                 "  ExecWait '\"$0\\Uninstall.exe\" /S _?=$0' $1\n"
+                 "  IfErrors previousUninstallFailed\n"
+                 "  IntCmp $1 0 previousUninstalled\n"
+                 "  previousUninstallFailed:\n"
+                 '  MessageBox MB_OK|MB_ICONSTOP "The previous version could not be uninstalled. '
+                 'Uninstall it manually, then run this installer again." /SD IDOK\n'
+                 "  SetErrorLevel 1\n"
+                 "  Abort\n"
+                 "  previousUninstalled:\n")
+        self.assertIn(guard, script)
+        end = script.index(guard) + len(guard)
+        self.assertLessEqual(end, script.index('  Delete "$0\\Uninstall.exe"'))
+        self.assertLess(end, script.index('  File /r '))
+
+    @unittest.skipUnless(host_uses_deb() and os.geteuid() != 0,
+                         "Debian staging permission fixtures require a non-root user")
+    def test_deb_staging_failures_stop_pack(self):
+        self.env['TRUSSC_DIR'] = str(ROOT)
+        self.app.parent.mkdir(parents=True)
+        shutil.copy2('/bin/true', self.app)
+        report = self.operate('pack')
+        self.assertTrue(report['success'], report)
+        package = next((self.project / 'pack').glob('*/sample')).parent
+        work = package.with_name(package.name + '-deb')
+        fake_bin = self.base / 'fake-bin'
+        fake_bin.mkdir()
+        calls = self.base / 'calls'
+        self.env.update(PATH=str(fake_bin) + os.pathsep + self.env['PATH'],
+                        TEST_STAGE=str(work), TEST_CALLS=str(calls))
+        script = f'#!{sys.executable}\n' + r'''import os, sys
+from pathlib import Path
+name = Path(sys.argv[0]).name
+work = Path(os.environ['TEST_STAGE'])
+case = os.environ['TEST_STAGE_FAILURE']
+with open(os.environ['TEST_CALLS'], 'a', encoding='utf-8') as log:
+    log.write(name + '\n')
+if name == 'strip':
+    if case == 'create-debian':
+        (work / 'debian').touch()
+    if case == 'create-control':
+        (work / 'root/DEBIAN').touch()
+    if case == 'write-control':
+        (work / 'root/DEBIAN/control').mkdir(parents=True)
+elif name == 'dpkg-shlibdeps':
+    print('shlibs:Depends=libc6')
+    if case == 'remove-debian':
+        (work / 'debian').chmod(0o500)
+elif name == 'dpkg-deb':
+    Path(sys.argv[-1]).write_text('package', encoding='utf-8')
+    if case == 'cleanup':
+        (work / 'blocked').mkdir()
+        (work / 'blocked/file').touch()
+        (work / 'blocked').chmod(0o500)
+'''
+        for tool in ('strip', 'dpkg-shlibdeps', 'dpkg-deb'):
+            (fake_bin / tool).write_text(script, encoding='utf-8')
+            (fake_bin / tool).chmod(0o755)
+        for case, expected, last_tool in (
+                ('remove-work', 'cannot remove ' + str(work), None),
+                ('create-debian', 'cannot create ' + str(work / 'debian'), 'strip'),
+                ('remove-debian', 'cannot remove ' + str(work / 'debian'), 'dpkg-shlibdeps'),
+                ('create-control', 'cannot create ' + str(work / 'root/DEBIAN'), 'dpkg-shlibdeps'),
+                ('write-control', 'cannot write ' + str(work / 'root/DEBIAN/control'), 'dpkg-shlibdeps'),
+                ('cleanup', 'cannot remove ' + str(work), 'dpkg-deb')):
+            with self.subTest(case=case):
+                self.env['TEST_STAGE_FAILURE'] = case
+                calls.write_text('', encoding='utf-8')
+                if case == 'remove-work':
+                    work.mkdir()
+                    (work / 'old-file').touch()
+                    work.chmod(0o500)
+                try:
+                    report = self.operate('pack-installer')
+                    self.assertFalse(report['success'], report)
+                    self.assertIn(expected, report['output'])
+                    invoked = calls.read_text(encoding='utf-8').splitlines()
+                    self.assertEqual(invoked[-1] if invoked else None, last_tool)
+                    if last_tool != 'dpkg-deb':
+                        self.assertNotIn('Building the .deb', report['output'])
+                finally:
+                    if work.exists():
+                        work.chmod(0o700)
+                        for path in work.rglob('*'):
+                            if path.is_dir():
+                                path.chmod(0o700)
+                        shutil.rmtree(work)
+
     @unittest.skipUnless(sys.platform == "linux", "Linux packaging fixtures")
     def test_dist_archive_and_installer_stop_cooperatively(self):
         for step in ("cmake", "strip", "dpkg-shlibdeps", "dpkg-deb"):

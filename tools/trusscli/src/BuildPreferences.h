@@ -18,6 +18,12 @@
 #ifdef __APPLE__
 #include <sys/sysctl.h>
 #endif
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 namespace trusscliBuild {
 using namespace std;
@@ -55,14 +61,14 @@ inline void storeNativeBuildType(const filesystem::path& projectPath, const stri
 
 // The --parallel argument for cmake --build. -j wins. Without it, jobs are
 // limited by RAM (~1.5 GB per compile job) to prevent memory exhaustion on
-// small machines (SBCs, 8 GB Macs), capped at CPU count + 2. Linux uses
-// available RAM, macOS total RAM; elsewhere use CPU count + 2.
+// small machines (SBCs, 8 GB Macs), capped at CPU count + 2. Use available
+// RAM on Linux/Windows, total RAM on macOS; elsewhere use CPU count + 2.
 inline int parallelBuildJobs(int jobs = 0, bool quiet = true, ostream& output = cout) {
     if (jobs > 0) {
         if (!quiet) output << "  * Parallel jobs: " << jobs << " (-j)\n";
         return jobs;
     }
-#if defined(__linux__) || defined(__APPLE__)
+#if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
     // Bound (build memory): allow one compile job per 1.5 GiB of RAM, with at least one job.
     const double bytesPerJob = 1.5 * 1024 * 1024 * 1024;
     double ramBytes = 0;
@@ -76,16 +82,26 @@ inline int parallelBuildJobs(int jobs = 0, bool quiet = true, ostream& output = 
             break;
         }
     }
-#else
+#elif defined(__APPLE__)
     int64_t memsize = 0;
     size_t len = sizeof(memsize);
     if (sysctlbyname("hw.memsize", &memsize, &len, nullptr, 0) == 0) {
         ramBytes = (double)memsize;
     }
+#else
+    MEMORYSTATUSEX memoryStatus{};
+    memoryStatus.dwLength = sizeof(memoryStatus);
+    if (GlobalMemoryStatusEx(&memoryStatus)) {
+        ramBytes = (std::max)(1.0, (double)memoryStatus.ullAvailPhys);
+    }
 #endif
     if (ramBytes > 0) {
-        int ramJobs = max(1, (int)(ramBytes / bytesPerJob));
+        int ramJobs = (std::max)(1, (int)(ramBytes / bytesPerJob));
+#ifdef _WIN32
+        long cpus = std::thread::hardware_concurrency();
+#else
         long cpus = sysconf(_SC_NPROCESSORS_ONLN);
+#endif
         // Bound (build CPU): cap the RAM-based job count at online CPU count plus two.
         if (cpus > 0 && ramJobs >= (int)cpus + 2) {
             ramJobs = (int)cpus + 2;
@@ -99,7 +115,7 @@ inline int parallelBuildJobs(int jobs = 0, bool quiet = true, ostream& output = 
     }
 #endif
     // Bound (build fallback): use CPU count plus two jobs when RAM detection is unavailable.
-    return max(1u, std::thread::hardware_concurrency()) + 2;
+    return (std::max)(1u, std::thread::hardware_concurrency()) + 2;
 }
 
 inline string parallelBuildArg(int jobs, ostream& output = cout) {

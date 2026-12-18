@@ -284,6 +284,21 @@ int main() {
             utf8ToPath("tcxGltf-テスト-" + to_string(chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directories(g_dir);
 
+    for (int i = 0; i < 4; ++i) {
+        const char* modes[] = {"{}", R"({"alphaMode":"OPAQUE"})",
+            R"({"alphaMode":"MASK","alphaCutoff":0.7})", R"({"alphaMode":"BLEND"})"};
+        auto b = triangle();
+        b.extra = string("\"materials\":[") + modes[i] + "],";
+        b.primitive = R"({"attributes":{"POSITION":0,"NORMAL":2},"indices":1,"material":0})";
+        Model model;
+        if (loadCase("alpha mode " + to_string(i), b, true, model)) {
+            const auto& material = model.getNode(0).material;
+            const AlphaMode expected[] = {AlphaMode::Opaque, AlphaMode::Opaque, AlphaMode::Cutout, AlphaMode::Blend};
+            check("glTF alphaMode mapped", material.getAlphaMode() == expected[i]);
+            check("glTF alphaCutoff mapped/defaulted", fabs(material.getAlphaCutoff() - (i == 2 ? 0.7f : 0.5f)) < 1e-6f);
+        }
+    }
+
     {
         // Run before other texture cases, with all 64 sampler slots available.
         // The whole model loads synchronously, without collecting retired handles.

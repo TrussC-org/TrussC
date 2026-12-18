@@ -382,23 +382,7 @@ public:
 
     // === Data update (except Immutable and Storage) ===
 
-    void loadData(const Pixels& pixels) {
-        if (!sg_isvalid()) return;
-        if (mipmapped_ && allocated_ && usage_ != TextureUsage::Immutable) {
-            if (pixels.getWidth() != width_ || pixels.getHeight() != height_ || pixels.getChannels() != channels_) return;
-            // Suspend once for the chain, including a lazy CPU recording.
-            const bool resume = internal::suspendForImageUpload();
-            Pixels current = pixels.clone();
-            for (int level = 0; level < numMipLevels_; ++level) {
-                if (level) current.halve();
-                const sg_range mip = {current.getDataVoid(), current.getTotalBytes()};
-                internal::uploadImageData(image_, mip, level, &uploadState_);
-            }
-            if (resume) internal::ensureCurrentPass();
-            return;
-        }
-        loadData(pixels.getDataVoid(), pixels.getWidth(), pixels.getHeight(), pixels.getChannels());
-    }
+    void loadData(const Pixels& pixels);
 
     // Upload pixel data to texture
     void loadData(const void* data, int width, int height, int channels) {
@@ -784,11 +768,26 @@ private:
 
     void drawInternal(float x, float y, float w, float h,
                       float u0, float v0, float u1, float v1) const {
+        if (internal::isShaderActive()) {
+            // Custom shaders own their bindings (Shader::setTexture); this
+            // draw supplies the quad, current tint and the selected UV range.
+            if (!internal::shaderWriter.prepare(4)) return;
+            auto& writer = internal::getActiveWriter();
+            const Color col = getColor();
+            writer.begin(PrimitiveType::Quads);
+            writer.color(col.r, col.g, col.b, col.a);
+            writer.texCoord(u0, v0); writer.vertex(x, y, 0);
+            writer.texCoord(u1, v0); writer.vertex(x + w, y, 0);
+            writer.texCoord(u1, v1); writer.vertex(x + w, y + h, 0);
+            writer.texCoord(u0, v1); writer.vertex(x, y + h, 0);
+            writer.end();
+            return;
+        }
         // Blend pipeline for the active target. An explicit non-Alpha blend mode
         // set via setBlendMode() takes priority — texture draws (including
         // Fbo::draw) must honor it, e.g. compositing an Fbo with Subtract.
-        // Under the default Alpha mode, behavior is preserved: premultiplied
-        // sources use the premult pipeline on every destination.
+        // Under the default Alpha mode, premultiplied sources use the
+        // premult pipeline on every destination.
         BlendMode blend = internal::currentWindowContext().currentTarget->currentBlendMode;
         if (blend != BlendMode::Alpha) {
             internal::loadTemporaryPipeline(internal::active2D(blend));
@@ -803,6 +802,11 @@ private:
 
         // Draw with current color
         Color col = getColor();
+        if (blend == BlendMode::Alpha && premultipliedAlpha_) {
+            col.r *= col.a;
+            col.g *= col.a;
+            col.b *= col.a;
+        }
         sgl_begin_quads();
         sgl_c4f(col.r, col.g, col.b, col.a);
 

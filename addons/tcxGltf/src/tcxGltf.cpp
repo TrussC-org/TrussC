@@ -602,6 +602,12 @@ static Material loadGltfMaterial(const cgltf_material* mat,
                                  const fs::path& baseDir) {
     Material m;
     if (!mat) return m;
+    switch (mat->alpha_mode) {
+        case cgltf_alpha_mode_mask: m.setAlphaMode(AlphaMode::Cutout); break;
+        case cgltf_alpha_mode_blend: m.setAlphaMode(AlphaMode::Blend); break;
+        default: m.setAlphaMode(AlphaMode::Opaque); break;
+    }
+    m.setAlphaCutoff(mat->alpha_cutoff);
 
     if (mat->has_pbr_metallic_roughness) {
         const auto& pbr = mat->pbr_metallic_roughness;

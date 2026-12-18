@@ -28,6 +28,15 @@ struct ProfilerPaneState {
     std::string typeFilter, selected;
     std::set<std::string> expandedClasses, expandedMethods;
 };
+// Shared by the pane button and the Hub shortcut; never start an unavailable run.
+inline void toggleProfiler(ProfilerPaneState& state, projectOps::RunMonitor* monitor,
+    const projectOps::MonitorSnapshot* snapshot, bool supportedTarget) {
+    if (!monitor || !snapshot || !supportedTarget || snapshot->profileUnsupported ||
+        snapshot->state != projectOps::MonitorSnapshot::State::Connected) return;
+    const bool running = !snapshot->profileLastRun && snapshot->profile.running.value_or(false);
+    if (!running) state.threadOrder.clear();
+    monitor->profileAction(running ? "stop" : "start");
+}
 struct SourceOpenRequest {
     std::vector<std::string> files;
     std::string address;

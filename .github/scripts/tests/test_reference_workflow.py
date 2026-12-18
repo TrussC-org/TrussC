@@ -36,8 +36,9 @@ class ReferenceWorkflowTests(unittest.TestCase):
     def test_ci_lanes_bootstrap(self):
         self.assertEqual(self.workflow['on']['pull_request']['branches'], ['main'])
         self.assertIn('merge_group', self.workflow['on'])
-        self.assertEqual(self.job['runs-on'], 'macos-latest')
-        self.assertNotIn('if', self.job)
+        self.assertEqual(self.job['needs'], 'changes')
+        self.assertEqual(self.job['runs-on'], '${{ fromJSON(needs.changes.outputs.macos_runner) }}')
+        self.assertEqual(self.job['if'], "github.event_name != 'schedule'")
         steps = self.job['steps']
         runs = [step.get('run') for step in steps]
         bootstrap = runs.index('docs/scripts/regenerate.sh --shaders-only')

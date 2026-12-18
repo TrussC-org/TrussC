@@ -38,6 +38,7 @@ using json = nlohmann::json;
 #include "tcThreadChannel.h"
 #include "tcVersion.h"
 #include "tcMcpLimits.h"
+namespace trussc::internal { void advanceWindowCaptures(const void* target); }
 namespace trussc::mcp::internal {
 // Retain only the outstanding screenshot slot through native completion.
 class WindowCaptureAdmission {
@@ -261,6 +262,7 @@ inline ReplyThunk carryCaptureAdmission(ReplyThunk work, std::shared_ptr<void> a
 struct DeferredResponse {
     json id = nullptr;  // request id retained for deferred error replies
     std::shared_ptr<std::promise<ReplyThunk>> response;  // unblocks the HTTP worker
+    std::function<bool()> ready; // optional nonblocking native completion test
     std::function<ReplyThunk()> makeEnvelope;            // main stage → worker thunk
     const void* target = nullptr;                        // explicit WindowContext to run in
     std::chrono::steady_clock::time_point deadline;      // give up without a frame after this
@@ -289,6 +291,7 @@ struct DeferralState {
     json id = nullptr;  // copied into DeferredResponse when queued
     bool requested = false;                  // set by deferToolResultUntilAfterFrame()
     std::function<json()> produce;           // tool content producer (runs fully on main)
+    std::function<bool()> ready; // internal asynchronous capture readiness
     bool twoStageRequested = false;          // set by deferToolResultTwoStage()
     std::function<std::function<json()>()> produceTwoStage;  // main stage → worker stage
     const void* target = nullptr;            // explicit WindowContext after admission
@@ -387,13 +390,14 @@ inline void completeRetiredResponse(DeferredResponse& entry) noexcept {
 // Run the deferred main stages aimed at an explicit WindowContext and unblock
 // their HTTP workers. Call right after that Window's present(). Only the main
 // part of each envelope runs here; the returned thunk executes on the HTTP
-// worker. A null target performs process deadline maintenance only. Non-presenting ticks use
-// frameAvailable=false: retry producers later, but still answer expired
-// requests without attempting a GPU readback.
+// worker. A null target maintains deadlines and hands off completed async
+// replies. Non-presenting ticks use frameAvailable=false: retry readback
+// producers later, but answer completed or expired requests without GPU work.
 inline void drainDeferredResponses(const void* targetWindow = nullptr,
                                    bool frameAvailable = true,
                                    std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now(),
                                    bool expireAllTargets = true) {
+    if (targetWindow && frameAvailable) ::trussc::internal::advanceWindowCaptures(targetWindow);
     std::vector<internal::DeferredResponse> ready;
     std::vector<internal::DeferredResponse> expired;
     {
@@ -416,8 +420,9 @@ inline void drainDeferredResponses(const void* targetWindow = nullptr,
                 if (!d.observationFrames || now >= d.deadline) ready.push_back(std::move(d));
                 else keep.push_back(std::move(d));
             }
-            else if (frameAvailable && d.target == targetWindow) ready.push_back(std::move(d));
+            else if (frameAvailable && d.target == targetWindow && !d.ready) ready.push_back(std::move(d));
             else if (((expireAllTargets && !targetWindow) || d.target == targetWindow) && now >= d.deadline) expired.push_back(std::move(d));
+            else if (d.ready && d.ready()) ready.push_back(std::move(d));
             else keep.push_back(std::move(d));
         }
         list.swap(keep);
@@ -1175,6 +1180,7 @@ TC_PLATFORMS("macos,windows,linux,ios,android") inline void processHttpQueue() {
                 d.target = ds.target;
                 d.deadline = std::chrono::steady_clock::now() + internal::kTargetedDeferralTimeout;
                 d.owner = ds.owner;
+                d.ready = std::move(ds.ready);
                 d.observeWindow = ds.observeWindow;
                 if (d.observeWindow) {
                     d.observationFrames = 3;
