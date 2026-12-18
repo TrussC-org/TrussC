@@ -1,18 +1,9 @@
-// =============================================================================
-// uiExample - UI Components Sample
-// =============================================================================
-
 #include "tcApp.h"
 
-int main(int argc, char* argv[]) {
-    (void)argc;
-    (void)argv;
-
+int main() {
     WindowSettings settings;
-    settings.title = "uiExample";
     settings.setSize(960, 600);
+    settings.setTitle("uiExample - TrussC");
 
-    TC_RUN_APP(tcApp, settings);
-
-    return 0;
+    return TC_RUN_APP(tcApp, settings);
 }

@@ -16,7 +16,7 @@ int main() {
     const auto generation = internal::nextAppGeneration();
     internal::appOwner(*a->getApp())->generation=generation;
     { internal::AppCallbackScope owner(internal::appOwner(*b->getApp()));
-      tcx::nodeinspector::NodeInspector::setToggleKey(KEY_F1); }
+      tcx::nodeinspector::Inspector::setToggleKey(KEY_F1); }
     const auto before=b->events().keyPressed.listenerCount();
     internal::dispatchHotReloadUnload(generation);
     const auto after=b->events().keyPressed.listenerCount();
@@ -28,7 +28,7 @@ int main() {
     std::printf("ADDON_PROBE own generation retires B key listeners: %zu -> %zu\n", after, retired);
     const auto exitBaseline = b->events().exit.listenerCount();
     { internal::AppCallbackScope owner(internal::appOwner(*b->getApp()));
-      tcx::nodeinspector::NodeInspector::setToggleKey(KEY_F1); }
+      tcx::nodeinspector::Inspector::setToggleKey(KEY_F1); }
     b->destroyApp();
     internal::applyPendingAppForTests(*b);
     const bool endedCleanly = !b->getApp() && b->events().keyPressed.listenerCount() == retired &&

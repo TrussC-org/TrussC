@@ -1,5 +1,5 @@
 // =============================================================================
-// curlExample - tcxCurl HTTPS client example
+// curlExample - Fetch and display a JSON post over HTTPS with tcxCurl HttpClient.
 // =============================================================================
 // Fetches data from a public JSON API and displays the results.
 // Press SPACE to fetch a new random entry.
@@ -14,7 +14,7 @@ using namespace tcx;
 
 class tcApp : public tc::App {
 public:
-    HttpClient client;
+    tcx::curl::HttpClient client;
     string title = "Press SPACE to fetch data";
     string body;
     string status = "Ready";

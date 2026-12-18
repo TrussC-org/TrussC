@@ -48,7 +48,7 @@ class CommandQuotingTests(unittest.TestCase):
                 self.assertIn('shadow_depth', (build / 'headers/test.glsl.h').read_text(encoding='utf-8'))
 
     def test_macos_post_build_arguments_and_failure_policy(self):
-        source = (ROOT / 'core/CMakeLists.txt').read_text(encoding='utf-8')
+        source = (ROOT / 'core/cmake/trussc_app_helpers.cmake').read_text(encoding='utf-8')
         blocks = re.findall(r'    add_custom_command\(TARGET \$\{TARGET_NAME\} POST_BUILD\n.*?\n    \)',
                             source, re.S)
         self.assertEqual(len(blocks), 2)

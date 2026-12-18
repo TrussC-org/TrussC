@@ -36,7 +36,7 @@ int main(int argc, char**) {
 ''', encoding='utf-8')
             binary = base / ('probe.exe' if os.name == 'nt' else 'probe')
             subprocess.run([compiler, '-std=c++17', '-Wall',
-                            '-Wextra', '-Werror', '-I', str(ROOT / 'tools/src'),
+                            '-Wextra', '-Werror', '-I', str(ROOT / 'tools/trusscli/src'),
                             str(source), '-o', str(binary)], check=True)
             for content in (b'', b'\n\ny\nn\n', 'Dist テスト\n作者 테스트\n'.encode(),
                             b'raw\xff\x83\r\n' + b'x' * 4096 + b'\nlast line'):

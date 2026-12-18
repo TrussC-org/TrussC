@@ -35,6 +35,15 @@ function qualifyType(t) {
     for (const name of TRUSSC_TYPES) out = out.replace(new RegExp('(^|[^:\\w])(' + name + ')(?![\\w])', 'g'), '$1trussc::$2');
     return out;
 }
+// TC_LUA_SKIP types have no usertype, so a parameter of that type cannot be
+// passed from Lua. An overload taking one stays C++ only, even when its method
+// is bound through an unskipped overload (lua_skip is tracked per symbol).
+const LUA_SKIP_TYPES = new Set();
+for (const id in data) { const e = data[id]; if (e.kind === 'type' && e.lua_skip && !e.owner && !e.ns) LUA_SKIP_TYPES.add(e.name); }
+function namesLuaSkippedType(type) {
+    const base = type.replace(/[&*]/g, ' ').replace(/\b(const|volatile)\b/g, ' ').trim().replace(/^(?:trussc|tc)::/, '');
+    return LUA_SKIP_TYPES.has(base);
+}
 const PRIM = new Set(['void','bool','char','short','int','long','float','double','unsigned','signed','size_t','wchar_t','char16_t','char32_t','int8_t','int16_t','int32_t','int64_t','uint8_t','uint16_t','uint32_t','uint64_t']);
 function argBindable(a) {
     if (/\bstd::span\s*</.test(a.type)) return false; // non-owning C++ buffers have no Lua representation
@@ -168,6 +177,7 @@ function emitType(typeEntry, cppType, luaName, T) {
             // bindability: every overload's args must be bindable to use a member ptr;
             // skip individual unbindable overloads when emitting lambdas.
             const usable = sigs.filter(s => !/\binternal::/.test(s.ret || '')   // skip internal:: (incomplete) returns
+                && !(s.args || []).some(a => namesLuaSkippedType(a.type))  // C++-only overloads
                 && (s.args || []).map(a => ({ ...a, type: subT(a.type, T) })).every(argBindable));
             if (!usable.length) { skip.unbindable++; continue; }
             const target = e.static ? statics : methods;
@@ -482,7 +492,7 @@ ${POSTLUDE}`);
     });
     fs.writeFileSync(nodePath.join(outdir, 'trussctype_generated.cpp'),
         `${PRELUDE(true)}${decls.map((d) => `void ${d}(const std::shared_ptr<sol::state>& lua);`).join('\n')}
-void tcxLua::setGeneratedTypeBindings(const std::shared_ptr<sol::state>& lua) {
+void tcx::lua::Bindings::setGeneratedTypeBindings(const std::shared_ptr<sol::state>& lua) {
 ${decls.map((d) => `    ${d}(lua);`).join('\n')}
 ${tail}}
 ${POSTLUDE}`);

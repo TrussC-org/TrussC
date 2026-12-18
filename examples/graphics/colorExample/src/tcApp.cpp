@@ -21,7 +21,7 @@ void tcApp::setup() {
     logNotice("tcApp") << "  3: Gradient comparison";
 
     // Initialize ImGui
-    imguiSetup();
+    tcx::imgui::setup();
 }
 
 // ---------------------------------------------------------------------------
@@ -44,16 +44,16 @@ void tcApp::draw() {
     }
 
     // ImGui
-    imguiBegin();
+    tcx::imgui::begin();
     drawGui();
-    imguiEnd();
+    tcx::imgui::end();
 }
 
 // ---------------------------------------------------------------------------
 // cleanup
 // ---------------------------------------------------------------------------
 void tcApp::cleanup() {
-    imguiShutdown();
+    tcx::imgui::shutdown();
 }
 
 // ---------------------------------------------------------------------------

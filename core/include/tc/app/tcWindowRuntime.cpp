@@ -1,6 +1,9 @@
 #include <TrussC.h>
+#include "internal/tcAppearance.h"
+#include "tc/utils/internal/tcProfileCapture.h"
 #include "tc/utils/internal/tcAsyncDialog.h"
 #include "tc/app/internal/tcCommandLine.h"
+#include "tc/app/backend/tc_app_ime.h"
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #endif
@@ -19,6 +22,27 @@ Window::Window()
     ctx_.deferredResponseTarget = &ctx_;
     clearColorSet_ = true;
     internal::WindowRequestAccess::prepareInitialBindings(*this);
+}
+
+void Window::syncIme() {
+    if (isOpen()) sapp_tc_window_set_ime(binding_.handle, imeEnabled_, imePresentation_ == ImePresentation::Inline,
+        imeHasCaret_, imeCaretRect_.x, imeCaretRect_.y, imeCaretRect_.width, imeCaretRect_.height, internal::pixelPerfectMode());
+}
+void Window::setImeEnabled(bool enabled) {
+    if (exitDelivered_) return;
+    imeEnabled_ = enabled;
+    syncIme();
+}
+void Window::setImePresentation(ImePresentation presentation) {
+    if (exitDelivered_) return;
+    imePresentation_ = presentation;
+    syncIme();
+}
+void Window::setImeCaretRect(Rect rect) {
+    if (exitDelivered_ || !std::isfinite(rect.x) || !std::isfinite(rect.y) ||
+        !std::isfinite(rect.width) || !std::isfinite(rect.height) || rect.width < 0 || rect.height < 0) return;
+    imeCaretRect_ = rect; imeHasCaret_ = true;
+    syncIme();
 }
 
 bool Window::injectInput(const InputEvent& input, const std::string& tag) {
@@ -104,7 +128,7 @@ void Window::setVisible(bool visible) {
         return;
     }
     if (!visible && !binding_.geometry.hiddenPosition) {
-        const auto position = getPosition();
+        const auto position = getPos();
         binding_.geometry.hiddenX = position.x;
         binding_.geometry.hiddenY = position.y;
     }
@@ -317,6 +341,23 @@ void notifyRequestListeners(const Snapshot& saved, T& aggregate, const char* nam
     });
 }
 }
+void dispatchAppearanceChanged(Appearance appearance) {
+    if (runtimeEnding()) return;
+    RuntimeActivityScope activity;
+    AppOwnerScope process({});
+    WindowContextScope context(nullptr);
+    AppearanceEventArgs args{appearance};
+    auto saved = FrameworkEventAccess::snapshot(runtime().events.appearanceChanged);
+    TeardownSteps steps;
+    FrameworkEventAccess::forEachOwned(saved, [&](auto& callback, auto enter) {
+        steps.run("Runtime appearanceChanged listener", [&] {
+            enter([&] {
+                EntryStackGuard listener(AppEntry::Event, "appearanceChanged");
+                callback(args);
+            });
+        });
+    });
+}
 void dispatchConsoleEvent(ConsoleEventArgs& args) {
     RuntimeActivityScope activity;
     AppOwnerScope process({});
@@ -445,6 +486,9 @@ void dispatchDeviceLost(uint32_t reason) noexcept {
     DeviceLostEventArgs args;
     args.reason = reason;
     TeardownSteps steps;
+    steps.run("device loss capture cancellation", [&] {
+        for (auto* window : openWindows()) failWindowCaptures(WindowRequestAccess::context(*window));
+    });
     steps.run("device loss notification", [&] {
         notifyProcessEvent(runtime().events.deviceLost, &CoreEvents::deviceLost, "deviceLost",
             [&](const auto& saved) { FrameworkEventAccess::forEachOwned(saved, [&](auto& callback, auto enter) {
@@ -518,6 +562,7 @@ void beginRuntimeRun() {
     if constexpr (Platform::isWindows() || Platform::isLinux())
         state.pendingOpenedFiles = filesFromCommandLine(getCommandLineArgs());
 
+    initializeProfileCapture();
     prepareRuntimeExit();
     prepareLogoutWatchdog();
 #ifdef _WIN32
@@ -591,6 +636,8 @@ void shutdownRuntime() noexcept {
     if (state.stopping) return;
     if (!state.stopping) state.endingWindows.swap(state.windows);
     state.stopping = true;
+    shutdownProfileCapture();
+    stopSystemAppearance();
     bufferReadbacks().shutdown();
     TeardownSteps steps;
 #if defined(__APPLE__) && TARGET_OS_OSX
@@ -742,7 +789,7 @@ CoreEvents& unavailableWindowEvents() {
             auto disable = [](auto&... event) { (FrameworkEventAccess::disableSubscriptions(event), ...); };
             disable(events.update, events.draw, events.onRender, events.afterFrame,
                 events.exit, events.hotReloadUnload, events.exitRequested, events.backPressed, events.deviceLost,
-                events.keyPressed, events.keyReleased, events.charInput, events.mousePressed, events.mouseReleased,
+                events.keyPressed, events.keyReleased, events.charInput, events.imeComposition, events.mousePressed, events.mouseReleased,
                 events.mouseMoved, events.mouseDragged, events.mouseScrolled, events.windowResized,
                 events.occludedChanged, events.focusChanged, events.filesDropped, events.clipboardPasted, events.closeRequested,
                 events.touchPressed, events.touchMoved, events.touchReleased, events.rawEvent);
@@ -1162,6 +1209,8 @@ void endAppAttachment(const std::shared_ptr<App>& app, WindowContext& context) n
     resetAppNodeReferences(*app);
     steps.run("App tree cleanup", [&] { app->cleanupTree(); });
     resetAppNodeReferences(*app);
+    closeScreenshots(context.asyncScreenshots);
+    cancelWindowCaptures(context);
     context.hoveredNode.reset();
     context.prevHoveredNode.reset();
     context.grabbedNode.reset();
@@ -1341,7 +1390,13 @@ const WindowNativeOperations& productionWindowOperations() {
     static const WindowNativeOperations operations{readMetadata, acquireSwapchain, activate,
         nativeWindowSetTitle, nativeWindowSetSize, nativeWindowSetPosition, nativeWindowPosition,
         nativeWindowSetFullscreen, nativeWindowFullscreenPhase, nativeWindowToggleFullscreen, closeRecorded, sendEvent,
-        nativeWindowBringToFront};
+        nativeWindowBringToFront
+#if defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
+        , [](sapp_tc_window handle, void*, int& width, int& height) {
+            return sapp_tc_window_x11_read_client_size(handle, &width, &height);
+        }
+#endif
+    };
     return operations;
 }
 void publishWindowMetadata(Window& window, const sapp_tc_window_metadata& metadata) {
@@ -1407,6 +1462,9 @@ bool bindNativeWindow(uint32_t id, void* user) noexcept {
     try {
         auto& window = *static_cast<Window*>(user);
         if (!bindWindow(window, {id}, productionWindowOperations(), nullptr)) return false;
+        startSystemAppearance();
+        applyNativeWindowAppearance(window);
+        WindowRequestAccess::syncIme(window);
 #if defined(__linux__) && !defined(__ANDROID__) && (defined(SOKOL_GLCORE) || defined(SOKOL_GLES3) || defined(SOKOL_VULKAN))
         nativeWindowSetClass(id);
 #endif
@@ -1572,6 +1630,7 @@ void beforeHostTurn() noexcept {
     steps.run("host turn services", [&] {
         restoreWindowContext(nullptr);
         ProcessDrawingScope drawing;
+        if (profileCaptureTick) profileCaptureTick();
         if (state.reload) {
             state.pollingReload = true;
             struct RestorePoll { bool& flag; ~RestorePoll() { flag = false; } } restore{state.pollingReload};
@@ -1663,7 +1722,7 @@ void deliverPendingWindowVisibilityAtReadyEntry(Window& window) {
     event.window_width = b.metadata.width; event.window_height = b.metadata.height;
     event.framebuffer_width = b.metadata.fb_width; event.framebuffer_height = b.metadata.fb_height;
     const float dpi = b.metadata.dpi_scale > 0 ? b.metadata.dpi_scale : WindowRequestAccess::context(window).dpiScale;
-    convertWindowEvent(&event, window, {dpi, b.metadata.pointer_locked, b.metadata.reliable_button_bits});
+    convertWindowEvent(&event, window, {.dpiScale = dpi, .pointerLocked = b.metadata.pointer_locked, .reliableButtonBits = b.metadata.reliable_button_bits});
 }
 WindowEntryScope::WindowEntryScope(Window& window, bool tick, bool bootstrap, bool pendingVisibility)
     : window_(window), keepAlive_(window.hostOwner_.lock()), previous_(currentWindowCtx()),
@@ -1717,6 +1776,7 @@ WindowEntryScope::~WindowEntryScope() noexcept { leave(); }
             case SAPP_EVENTTYPE_KEY_DOWN:          return "keyPressed()";
             case SAPP_EVENTTYPE_KEY_UP:            return "keyReleased()";
             case SAPP_EVENTTYPE_CHAR:              return "charInput()";
+            case SAPP_EVENTTYPE_TC_IME_COMPOSITION: return "imeComposition";
             case SAPP_EVENTTYPE_MOUSE_DOWN:        return "mousePressed()";
             case SAPP_EVENTTYPE_MOUSE_UP:          return "mouseReleased()";
             case SAPP_EVENTTYPE_MOUSE_ENTER:
@@ -1810,6 +1870,11 @@ VisibilityDelivery prepareWindowVisibilityDelivery(Window& window, sapp_event_ty
         const bool visibilityChanged = visibility == VisibilityDelivery::RawThenTyped;
         const auto visibilityRevision = WindowRequestAccess::binding(window).visibilityRevision;
         auto currentVisibility = [&] { return WindowRequestAccess::binding(window).visibilityRevision == visibilityRevision; };
+        // A nested cancellation supersedes this snapshot for raw and typed listeners.
+        const bool composition = ev->type == SAPP_EVENTTYPE_TC_IME_COMPOSITION && ev->_tc_ime_composition;
+        auto& compositionRevision = WindowRequestAccess::binding(window).imeCompositionRevision;
+        const auto revision = composition ? ++compositionRevision : compositionRevision;
+        auto currentComposition = [&] { return compositionRevision == revision; };
         WindowCallbackTimeScope callbackTime;
         // Each event is an entry point (#349): the listeners, the App's
         // handler and the Node handlers it reaches leave the stacks as they
@@ -1908,7 +1973,10 @@ VisibilityDelivery prepareWindowVisibilityDelivery(Window& window, sapp_event_ty
             return valid ? Vec2(x, y) - previous : Vec2(0, 0);
         };
         // Notify raw event listeners (used by addons like tcxImGui)
-        if (!delivery.drop) window.events().rawEvent.notify(*ev);
+        if (!delivery.drop) {
+            if (composition) GuardedEventDelivery<const sapp_event>::notify(window.events().rawEvent, *ev, currentComposition);
+            else window.events().rawEvent.notify(*ev);
+        }
         if (visibilityChanged && currentVisibility()) {
             logNotice("Window") << (hidden ? "Window is hidden" : "Window is visible");
             OccludedEventArgs args; args.occluded = hidden;
@@ -2255,6 +2323,17 @@ VisibilityDelivery prepareWindowVisibilityDelivery(Window& window, sapp_event_ty
             case SAPP_EVENTTYPE_QUIT_REQUESTED:
                 if (!dispatchExitRequested()) sapp_cancel_quit();
                 break;
+            case SAPP_EVENTTYPE_TC_IME_COMPOSITION: {
+                if (!composition || !currentComposition()) break;
+                const auto& snapshot = *static_cast<const _sapp_tc_ime_snapshot*>(ev->_tc_ime_composition);
+                ImeCompositionEventArgs args;
+                args.text = snapshot.text; args.caret = snapshot.caret;
+                args.selection = {snapshot.selection_start, snapshot.selection_end};
+                for (const auto& segment : snapshot.segments)
+                    args.segments.push_back({segment.start, segment.end, static_cast<ImeCompositionEventArgs::Style>(segment.style)});
+                GuardedEventDelivery<ImeCompositionEventArgs>::notify(window.events().imeComposition, args, currentComposition);
+                break;
+            }
             case SAPP_EVENTTYPE_CHAR: {
                 CharEventArgs args;
                 args.codepoint = ev->char_code;
@@ -2329,6 +2408,7 @@ static inline bool validInjectedWindowEvent(const sapp_event& e) {
         case SAPP_EVENTTYPE_RESTORED: case SAPP_EVENTTYPE_FOCUSED: case SAPP_EVENTTYPE_UNFOCUSED:
         case SAPP_EVENTTYPE_SUSPENDED: case SAPP_EVENTTYPE_RESUMED: case SAPP_EVENTTYPE_QUIT_REQUESTED:
         case SAPP_EVENTTYPE_CLIPBOARD_PASTED: case SAPP_EVENTTYPE_FILES_DROPPED: case SAPP_EVENTTYPE_TC_DEVICE_LOST:
+        case SAPP_EVENTTYPE_TC_IME_COMPOSITION:
         case SAPP_EVENTTYPE_TC_REDRAW_REQUESTED:
         case SAPP_EVENTTYPE_TC_RESIZE_REDRAW_REQUESTED:
         case _SAPP_EVENTTYPE_NUM: case _SAPP_EVENTTYPE_FORCE_U32: return false;
@@ -2379,7 +2459,7 @@ void dispatchWindowEventForTests(const sapp_event* input, Window& window) {
         enterWindowEvent(input, b.handle, &window); return;
     }
     // Explicit synthetic context for GPU-free test bindings, which have no native producer.
-    WindowEventContext delivery{WindowRequestAccess::context(window).dpiScale, b.metadata.pointer_locked, false};
+    WindowEventContext delivery{.dpiScale = WindowRequestAccess::context(window).dpiScale, .pointerLocked = b.metadata.pointer_locked, .reliableButtonBits = false};
 #if defined(_WIN32) || defined(__EMSCRIPTEN__) || (defined(__linux__) && !defined(__ANDROID__))
     delivery.reliableButtonBits = true;
 #endif
@@ -2435,8 +2515,8 @@ void enterWindowEvent(const sapp_event* event, sapp_tc_window handle, void* user
                 : sapp_tc_window_read_metadata(handle, &metadata);
             // A failed read keeps delivering with the window's own DPI, as before
             // step 1; desktop admission below still requires live metadata.
-            delivery = read ? WindowEventContext{metadata.dpi_scale, metadata.pointer_locked, metadata.reliable_button_bits}
-                            : WindowEventContext{WindowRequestAccess::context(*window).dpiScale, false, false};
+            delivery = read ? WindowEventContext{.dpiScale = metadata.dpi_scale, .pointerLocked = metadata.pointer_locked, .reliableButtonBits = metadata.reliable_button_bits}
+                            : WindowEventContext{.dpiScale = WindowRequestAccess::context(*window).dpiScale, .pointerLocked = false, .reliableButtonBits = false};
         }
         if (injectedWindowEvent && injectedWindowEvent->window == window && injectedWindowEvent->pending) {
             injectedWindowEvent->pending = false;
@@ -2477,7 +2557,7 @@ bool enterWindowTick(Window& window, sapp_tc_window handle, std::chrono::steady_
     syncWindowAppSize(window);
     const auto& metadata = WindowRequestAccess::binding(window).metadata;
     const bool gated = (window.isOccluded() && !ctx.drawWhileHidden) || ctx.fbWidth <= 0 || ctx.fbHeight <= 0;
-    bool forceDraw = !ctx.asyncScreenshots.pending.empty() || !ctx.pendingScreenshotPaths.empty();
+    bool forceDraw = !ctx.asyncScreenshots.pending.empty() || !ctx.windowCaptures.active.empty();
 #ifndef __EMSCRIPTEN__
     forceDraw = forceDraw || mcp::internal::hasDeferredResponsesForTarget(ctx.deferredResponseTarget);
 #endif

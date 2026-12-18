@@ -17,7 +17,7 @@ model should match the tier of each input source.
 
 | Tier | Meaning | Examples |
 |:-----|:--------|:---------|
-| **Safe** | Hardened or defense-in-depth covered. Okay for untrusted input. | `Xml` (pugixml), `Json` (nlohmann), `OscReceiver`, `TcpClient` byte stream. |
+| **Safe** | Hardened or defense-in-depth covered. Okay for untrusted input. | `Xml` (pugixml), `Json` (nlohmann), `tcx::osc::Receiver`, `TcpClient` byte stream. |
 | **Caution** | Works for well-formed files. Malformed or crafted input may cause crashes or resource exhaustion. Okay for files you ship; review before exposing to network/drop-in. | `Image::load` (stb_image), `VideoPlayer`, `tcxHap` MOV parser, `tcxObj` loader, `tcxGltf`. |
 | **Unsafe** | Upstream does not claim memory safety. **Must not** be fed attacker-controlled data. | `Font::load` / anything going through `stb_truetype`. |
 
@@ -58,17 +58,17 @@ out-of-bounds reads. Treat these as "caution" tier.
 
 ### Certificate verification is ON by default
 
-`TlsClient` and `WebSocketClient` verify the server certificate chain against
+`tcx::tls::Client` and `tcx::websocket::Client` verify the server certificate chain against
 a trust anchor. A failed verification aborts the handshake.
 
 ### Where trust anchors come from (priority order)
 
-On the first handshake, `TlsClient` resolves a trust anchor set using the first
+On the first handshake, `tcx::tls::Client` resolves a trust anchor set using the first
 of the following that succeeds:
 
 1. **User-supplied PEM** — if you called `setCACertificate()` /
-   `setCACertificateFile()` (on `TlsClient`) or `setTlsCACertificate()` (on
-   `WebSocketClient`). This replaces the default set; nothing else is consulted.
+   `setCACertificateFile()` (on `tcx::tls::Client`) or `setTlsCACertificate()` (on
+   `tcx::websocket::Client`). This replaces the default set; nothing else is consulted.
    Use this for private CAs or when you want to pin to a specific issuer.
 2. **OS trust store** — on POSIX, a well-known bundle path
    (`/etc/ssl/cert.pem`, `/etc/ssl/certs/ca-certificates.crt`,
@@ -84,8 +84,8 @@ of the following that succeeds:
 The source that was used is logged at notice level on first connect, e.g.:
 
 ```
-[notice] TlsClient: loaded 150 CAs from /etc/ssl/cert.pem
-[notice] TlsClient: loaded 130 CAs from bundled cacert.pem (Certificate data from Mozilla last updated on: …)
+[notice] tcx::tls::Client: loaded 150 CAs from /etc/ssl/cert.pem
+[notice] tcx::tls::Client: loaded 130 CAs from bundled cacert.pem (Certificate data from Mozilla last updated on: …)
 ```
 
 If all three sources fail, an error is logged and every subsequent handshake
@@ -97,12 +97,12 @@ Self-signed certs on localhost, staging boxes, etc.:
 
 ```cpp
 // tcxTls
-TlsClient tls;
+tcx::tls::Client tls;
 tls.setVerifyNone();   // skip verification entirely
 tls.connect(host, port);
 
 // tcxWebSocket
-WebSocketClient ws;
+tcx::websocket::Client ws;
 ws.setTlsVerifyNone();        // skip verification
 // or
 ws.setTlsCACertificate(pem);  // supply a custom CA (PEM string)
@@ -124,7 +124,7 @@ list of third-party versions; `.github/scripts/check_dependencies.py` checks it 
 - `tcxCurl` uses libcurl with `CURLOPT_SSL_VERIFYPEER` / `VERIFYHOST` at their
   defaults (both enabled). Automatic redirect following is off. For a device
   with a self-signed certificate, pass its certificate (or CA) as PEM with
-  `HttpClient::setTlsCACertificate(pem)`; verification stays on and that PEM
+  `tcx::curl::HttpClient::setTlsCACertificate(pem)`; verification stays on and that PEM
   replaces the OS default store. There is no option to turn verification off.
 - `tcxWebSocket` refuses to silently downgrade `wss://` to an unverified
   session. A user who wants that must call `setTlsVerifyNone()` explicitly.

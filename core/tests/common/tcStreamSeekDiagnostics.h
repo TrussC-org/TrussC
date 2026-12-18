@@ -14,7 +14,7 @@ inline std::string streamSeekFailureState(const tc::Sound& sound, float level) {
     out << std::boolalpha
         << "level=" << level
         << ", isPlaying()=" << sound.isPlaying()
-        << ", getPosition()=" << sound.getPosition()
+        << ", getPos()=" << sound.getPos()
         << ", hasStream=" << s.hasStream
         << ", seekRequestSeq=" << s.request
         << ", seekServedSeq=" << s.served

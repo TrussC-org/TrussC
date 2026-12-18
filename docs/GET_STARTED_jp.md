@@ -130,6 +130,8 @@ TrussC Hub は、プロジェクトの作成・ビルド・実行を行うアプ
 
 **Linux:** `./tools/build_linux.sh` を実行（依存パッケージは自動でインストールされます）
 
+Build output lives in `tools/trusscli/bin/`: `TrussC Hub.app` and the `trusscli` symlink on macOS, `trusscli.exe` on Windows, and `trusscli` on Linux.
+
 同じプログラムがターミナル用の `trusscli` コマンドにもなります。引数なしの `trusscli` は Hub を開きます。
 
 ---
@@ -162,7 +164,7 @@ Monitor 画面には、実行中のアプリのメモリ使用量、フレーム
 
 エディタからビルドすることもできます。`F7` でビルド（または `Cmd+Shift+B` / `Ctrl+Shift+B`）、`F5` でデバッガ付きで実行します。
 
-> **ヒント:** アプリを終了してリビルドしなくても、プログラムを実行したままコードの変更を反映できる「ホットリロード」という機能があります。`tcApp.cpp` の `#include "tcApp.h"` の下に `TC_HOT_RELOAD(tcApp)` を追記すると有効になり、それ以降はソースを保存するたびに数秒で反映されます。詳しくは [Hot Reload](guides/BUILD_SYSTEM.md#7-hot-reload-development) をご覧ください。
+> **ヒント:** アプリを終了してリビルドしなくても、プログラムを実行したままコードの変更を反映できる「ホットリロード」という機能があります。`tcApp.cpp` の `#include "tcApp.h"` の下に `TC_HOT_RELOAD(tcApp)` を追記すると有効になり、それ以降はソースを保存するたびに数秒で反映されます。詳しくは [Hot Reload](guides/BUILD_SYSTEM.md#8-hot-reload-development) をご覧ください。
 
 ### プロファイラで、負荷の重い処理を見つけ出す
 
@@ -173,7 +175,7 @@ Monitor 画面には、実行中のアプリのメモリ使用量、フレーム
 アプリの動作が重いときは、プロファイラ（どの処理にどれだけ時間がかかっているかを計測するツール）で原因を探せます。
 アプリの実行中に Monitor 画面の **PROFILER** タブを開き、**START** を押してください。数秒たつと、関数ごとの
 1 フレームあたりの処理時間が表に並びます。行を展開すると、その関数が呼び出している関数をたどれます。
-コードを変更する必要はありません。各ビューの見方は [TrussC_Hub.md › PROFILER](guides/TrussC_Hub.md#4-profiler--where-the-time-goes) で説明しています。
+コードを変更する必要はありません。各ビューの見方は [TrussC_Hub.md › PROFILER](guides/TrussC_Hub.md#4-profiler--where-the-time-goes) で説明しています。MCP コマンド、単発キャプチャ、プラットフォームごとの注意点は [PROFILER.md](guides/PROFILER.md)（英語）を参照してください。
 
 ---
 
@@ -242,6 +244,9 @@ public:
 
     // ファイルドロップ
     void filesDropped(const vector<fs::path>& files) override;
+
+private:
+    float x = 0;
 };
 ```
 
@@ -253,30 +258,36 @@ public:
 #include "tcApp.h"
 
 void tcApp::setup() {
-    // 初期化
+    x = getWidth() / 2;
 }
 
 void tcApp::update() {
-    // 毎フレーム呼ばれる
+    x += 2;
+    if (x > getWidth()) {
+        x = 0;
+    }
 }
 
 void tcApp::draw() {
-    clear(0.12);  // 背景色（0.0〜1.0 のグレースケール）
-
+    clear(0.12);
     setColor(colors::white);
-    drawCircle(getWidth()/2, getHeight()/2, 100);
+    drawCircle(x, getHeight() / 2, 50);
 }
 
 void tcApp::keyPressed(int key) {
-    if (key == 'f') toggleFullscreen();
+    if (key == 'f') {
+        toggleFullscreen();
+    }
 }
 
 void tcApp::mousePressed(Vec2 pos, int button) {
-    // マウスクリックの処理（pos.x, pos.y で座標を取得）
+    x = pos.x;
 }
 
 // ... 必要に応じて他のオーバーライドを実装
 ```
+
+`setup()` で円を中央に置き、`update()` で毎フレーム 2 ピクセルずつ右へ動かして、右端を越えたら左端に戻します。`draw()` はその位置に円を描きます。クリックすると円がクリックした位置に移り、F キーでフルスクリーンを切り替えます。
 
 ---
 

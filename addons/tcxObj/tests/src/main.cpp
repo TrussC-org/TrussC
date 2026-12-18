@@ -18,7 +18,7 @@
 //     list is skipped with a warning; the other faces still load
 //   - a quad or pentagon with a vertex index one past the end: tinyobjloader
 //     drops the quad; ear clipping of the pentagon does not read the missing
-//     vertex (AddressSanitizer builds check this), and ObjLoader skips the
+//     vertex (AddressSanitizer builds check this), and tcx::obj::Loader skips the
 //     triangles that use it
 //   - a normal index in a file with no normals is ignored, as before
 //   - computed normals keep their direction and area weighting at small and
@@ -55,7 +55,7 @@ static_assert(requires { static_cast<VendorStreamLoader>(&tinyobj::LoadObj); });
 
 using namespace std;
 using namespace tc;
-using tcx::obj::ObjLoader;
+using tcx::obj::Loader;
 
 static int g_pass = 0, g_fail = 0;
 static void check(const string& name, bool ok) {
@@ -65,7 +65,7 @@ static void check(const string& name, bool ok) {
 }
 
 // Counts warnings (and worse) logged while it is alive, how many of them
-// are ObjLoader's own note about skipped faces, and how many carry
+// are tcx::obj::Loader's own note about skipped faces, and how many carry
 // tinyobjloader's note about a face it dropped while triangulating.
 struct WarningCounter {
     int count = 0;
@@ -102,14 +102,14 @@ struct ObjLoadResult {
 
 static ObjLoadResult loadObjText(const string& text) {
     ObjLoadResult r;
-    ObjLoader loader;
+    tcx::obj::Loader loader;
     WarningCounter warnings;
     r.ok = loader.load(writeObj(text)).ok();
     r.warnings = warnings.count;
     r.skippedWarnings = warnings.skipped;
     r.invalidFaceWarnings = warnings.invalidFace;
     r.groups = loader.getNumGroups();
-    r.mesh = loader.getMesh();
+    r.mesh = loader.toMesh();
     return r;
 }
 
@@ -150,7 +150,7 @@ static void testExporterSaves() {
     mesh.addVertex(0, 0, 0).addVertex(1, 0, 0).addVertex(0, 1, 0);
     mesh.addTexCoord(0, 0).addTexCoord(1, 0).addTexCoord(0, 1);
     mesh.addColor(Color(1, 0, 0)).addColor(Color(1, 0, 0)).addColor(Color(1, 0, 0));
-    tcx::obj::ObjExporter exporter;
+    tcx::obj::Exporter exporter;
     exporter.addMesh(mesh, "triangle");
     exporter.setVertexColorMode(tcx::obj::VertexColorMode::BakeTexture).setBakeTextureSize(4);
     const auto obj = g_dir / "saved.obj";
@@ -196,7 +196,7 @@ static void testExporterSaves() {
 
     errors = 0;
     Image emptyImage;
-    tcx::obj::ObjExporter emptyTexture;
+    tcx::obj::Exporter emptyTexture;
     emptyTexture.addMesh(mesh, "triangle", emptyImage);
     result = emptyTexture.save(obj);
     check("export: empty texture fails with one Error", result.error == SaveError::WriteFailed && errors == 1);
@@ -205,7 +205,7 @@ static void testExporterSaves() {
           !fs::exists(tempPath(obj)) && !fs::exists(tempPath(mtl)));
 
     errors = 0;
-    result = tcx::obj::ObjExporter().save(obj);
+    result = tcx::obj::Exporter().save(obj);
     check("export: no meshes fails with one Error", result.error == SaveError::WriteFailed && errors == 1);
     errors = 0;
     result = exporter.save({});
@@ -233,7 +233,7 @@ static void testExporterSaves() {
     result = exporter.save(obj);
     check("export: retry replaces previous OBJ successfully",
           result.ok() && errors == 0 && readFile(obj) != previousObj);
-    tcx::obj::ObjExporter geometryOnly;
+    tcx::obj::Exporter geometryOnly;
     geometryOnly.addMesh(mesh);
     const auto geometryPath = g_dir / "geometry.obj";
     check("export: geometry without material succeeds", geometryOnly.save(geometryPath).ok());
@@ -251,7 +251,7 @@ static int runTests() {
     fs::create_directories(g_dir);
     // Match a running app: Material destruction lazily initializes core's
     // window context. Do that before injecting addon allocation failures.
-    { ObjLoader warm; warm.load(writeObj(TRI_V + "f 1 2 3\n")); }
+    { tcx::obj::Loader warm; warm.load(writeObj(TRI_V + "f 1 2 3\n")); }
 
     {
         const string input = TRI_V + "t name 0/0/1 #label\nf 1 2 3\n";
@@ -268,7 +268,7 @@ static int runTests() {
         ok = tinyobj::LoadObj(&attrib, &shapes, &materials, &warnings, &errors, &stream);
         check("vendor stream tags accept a value starting with hash", ok && shapes.size() == 1 &&
               shapes[0].mesh.tags[0].stringValues == vector<string>{"#label"});
-        ObjLoader loader;
+        tcx::obj::Loader loader;
         check("framework tags accept a value starting with hash",
               loader.load(path).ok() && loader.getNumGroups() == 1);
     }
@@ -279,7 +279,7 @@ static int runTests() {
             if (e.level >= LogLevel::Warning) levels.push_back(e.level);
             if (e.level == LogLevel::Warning) warning += e.message;
         });
-        ObjLoader loader;
+        tcx::obj::Loader loader;
         auto result = loader.load(writeObj(TRI_V +
             "mtllib missing-rejection.mtl\nt name 2/0/0 1\nf 1 2 3\n"));
         check("upstream-compatible tags retain missing-MTL Warning",
@@ -293,7 +293,7 @@ static int runTests() {
                                  string("0/1000000000/0"), string("0/0/1000000000"),
                                  string("2147483648/0/0"), string("2/0/0")}) {
         auto path = writeObj(TRI_V + "f 1 2 3\nt sample " + counts + " 1\n");
-        ObjLoader loader;
+        tcx::obj::Loader loader;
         modelAllocationProbe::begin();
         auto result = loader.load(path);
         modelAllocationProbe::end();
@@ -313,7 +313,7 @@ static int runTests() {
               shapes[0].mesh.tags.size() == 1 && shapes[0].mesh.tags[0].intValues.size() == 8192 &&
               shapes[0].mesh.tags[0].intValues.back() == 7);
 
-        ObjLoader loader;
+        tcx::obj::Loader loader;
         auto path = writeObj(input);
         for (bool persistent : {false, true}) {
             if (persistent && tcTest::skipPersistentAllocationFailure("OBJ load entry")) continue;
@@ -352,7 +352,7 @@ static int runTests() {
             check("default vendor tag clamp is preserved across groups",
                   ok && shapes.size() == static_cast<size_t>(groupCount) &&
                   retainedTagValues == static_cast<size_t>(groupCount) * 8192);
-            ObjLoader loader;
+            tcx::obj::Loader loader;
             auto path = writeObj(input);
             modelAllocationProbe::begin();
             auto result = loader.load(path);
@@ -370,9 +370,9 @@ static int runTests() {
         ofstream(g_dir / "sweep.mtl") << "newmtl sample\nmap_Kd sweep.png\n";
         for (const string& input : {TRI_V + "mtllib sweep.mtl\nusemtl sample\ng first\nf 1 2 3\ng second\nf 1 2 3\n", TRI_V}) {
             auto path = writeObj(input);
-            { ObjLoader warm; warm.load(path); }
+            { tcx::obj::Loader warm; warm.load(path); }
             size_t requests = 0;
-            { ObjLoader model;
+            { tcx::obj::Loader model;
               modelAllocationProbe::begin();
               model.load(path);
               modelAllocationProbe::end();
@@ -386,7 +386,7 @@ static int runTests() {
                     // does after a frame, before enabling fault injection.
                     sg_commit();
                     tc::internal::drainPendingGpuDestroys();
-                    ObjLoader model;
+                    tcx::obj::Loader model;
                     LoadResult result;
                     bool escaped = false;
                     modelAllocationProbe::beginNth(nth, persistent);
@@ -412,7 +412,7 @@ static int runTests() {
         check("base-compatible tag grammar: " + tag,
               tinyobj::LoadObj(&attrib, &shapes, &materials, &warnings, &errors, &stream) &&
               shapes.size() == 1 && shapes[0].mesh.tags.size() == 1);
-        ObjLoader loader;
+        tcx::obj::Loader loader;
         check("framework accepts base-compatible tag grammar: " + tag,
               loader.load(writeObj(TRI_V + tag + "\nf 1 2 3\n")).ok());
     }
@@ -426,14 +426,14 @@ static int runTests() {
             if (e.level == LogLevel::Warning) ++warnings;
         });
         size_t requests;
-        { ObjLoader loader;
+        { tcx::obj::Loader loader;
           modelAllocationProbe::begin();
           loader.load(path);
           modelAllocationProbe::end();
           requests = modelAllocationProbe::requests; }
         bool reported = true, sawMissingMaterials = false;
         for (size_t nth = 1; nth <= requests; ++nth) {
-            ObjLoader loader;
+            tcx::obj::Loader loader;
             warnings = 0;
             modelAllocationProbe::beginNth(nth, false);
             auto result = loader.load(path);
@@ -455,11 +455,11 @@ static int runTests() {
         ofstream(path, ios::binary) << '#';
         fs::resize_file(path, commentBytes);
         ofstream(path, ios::binary | ios::app) << (materialFile ? "\nnewmtl sample\nKd 1 0 0\n" : "\n" + TRI_V + "f 1 2 3\n");
-        ObjLoader loader;
+        tcx::obj::Loader loader;
         auto obj = materialFile ? writeObj("mtllib large.mtl\n" + TRI_V + "usemtl sample\nf 1 2 3\n") : path;
         auto result = loader.load(obj);
         check("large local " + string(materialFile ? "MTL" : "OBJ") + " loads without a byte cap",
-              result.ok() && loader.getMesh().getNumVertices() == 3);
+              result.ok() && loader.toMesh().getNumVertices() == 3);
         if (materialFile && result && loader.getNumGroups())
             check("large local MTL keeps its material",
                   loader.getGroups()[0].material.getBaseColor().r == 1 &&
@@ -476,7 +476,7 @@ static int runTests() {
         auto listener = getLogger().onLog.listen([&](LogEventArgs& e) {
             if (e.level == LogLevel::Error) errors.push_back(e.message);
         });
-        ObjLoader loader;
+        tcx::obj::Loader loader;
         auto result = loader.load("missing.obj");
         string expected = "file not found: " + pathToUtf8(g_dir / "missing.obj");
         check("missing OBJ: FileNotFound and exactly one shared Error",
@@ -505,7 +505,7 @@ static int runTests() {
             result = loader.load(writeObj("mtllib valid.mtl\n" + TRI_V + "usemtl red\nf 1 2 3\n"));
             check("valid MTL form keeps geometry with Warning: " + statement,
                   result.ok() && errors.empty() && warnings > 0 &&
-                  loader.getMesh().getNumVertices() == 3);
+                  loader.toMesh().getNumVertices() == 3);
         }
         setDataPathRoot(oldRoot);
     }
@@ -527,17 +527,17 @@ static int runTests() {
         ofstream(g_dir / utf8ToPath("三角.obj"), ios::binary)
             << "mtllib 材質.mtl\n" << TRI_V
             << "vt 0 0\nvt 1 0\nvt 0 1\nusemtl red\nf 1/1 2/2 3/3\n";
-        ObjLoader loader;
+        tcx::obj::Loader loader;
         bool loaded = loader.load(utf8ToPath("三角.obj")).ok();
         check("UTF-8 OBJ: triangle and material loaded",
-              loaded && loader.getNumGroups() == 1 && loader.getMesh().getNumIndices() == 3);
+              loaded && loader.getNumGroups() == 1 && loader.toMesh().getNumIndices() == 3);
         bool textured = loaded && loader.getNumGroups() == 1 && loader.getGroups()[0].hasTexture;
         check("UTF-8 OBJ: texture pixels loaded",
               textured && loader.getGroups()[0].texture.getWidth() == 2 &&
               loader.getGroups()[0].texture.getColor(0, 0).r == 1.0f);
         if (textured) {
             auto& group = loader.getGroups()[0];
-            tcx::obj::ObjExporter exporter;
+            tcx::obj::Exporter exporter;
             exporter.addMesh(group.mesh, "triangle", group.texture);
             check("UTF-8 OBJ: export relative Japanese filename",
                   exporter.save(utf8ToPath("モデル.obj")).ok());
@@ -549,7 +549,7 @@ static int runTests() {
                 if (line == "mtllib モデル.mtl") utf8Mtl = true;
             }
             check("UTF-8 OBJ: mtllib contains UTF-8 bytes", utf8Mtl);
-            ObjLoader roundTrip;
+            tcx::obj::Loader roundTrip;
             bool reloaded = roundTrip.load(utf8ToPath("モデル.obj")).ok();
             check("UTF-8 OBJ: export loads with its texture",
                   reloaded && roundTrip.getNumGroups() == 1 &&
@@ -755,7 +755,7 @@ static int runTests() {
     // triangle is passed through without them).
     {
         // A quad is split directly; tinyobjloader drops it with a warning
-        // before reading any position, so ObjLoader never sees it
+        // before reading any position, so tcx::obj::Loader never sees it
         auto r = loadObjText(PENTA_V + "f 1 2 3\nf 1 2 3 6\n");
         check("quad with a vertex index one past the end: loads", r.ok);
         check("quad with a vertex index one past the end: only the good face",
@@ -768,7 +768,7 @@ static int runTests() {
         // vertex when it picks the projection axes, when it tests an ear
         // and when it tests other vertices against an ear (this vertex order
         // reaches all three). The triangles that use the missing vertex are
-        // then skipped by ObjLoader
+        // then skipped by tcx::obj::Loader
         auto r = loadObjText(PENTA_V + "f 6 1 2 3 4\n");
         check("pentagon with a vertex index one past the end: loads", r.ok);
         check("pentagon with a vertex index one past the end: only good faces",

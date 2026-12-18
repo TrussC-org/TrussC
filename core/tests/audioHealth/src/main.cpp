@@ -141,7 +141,7 @@ TC_CORE_TEST_MAIN() {
     check("startup wait has no underrun warning", countWarnings("stream underrun") == 0);
     internal::setStreamFaultForTests(internal::StreamFaultForTests::None);
     gate.resume();
-    check("decoded frames reach the mixer", waitFor([&] { return stream.getPosition() > 0; }));
+    check("decoded frames reach the mixer", waitFor([&] { return stream.getCurrentTime() > 0; }));
 
     internal::setStreamFaultForTests(internal::StreamFaultForTests::Stalls);
     stream.setSpeed(10);
@@ -158,12 +158,12 @@ TC_CORE_TEST_MAIN() {
     gate.resume();
     check("next paused callback parked", gate.park());
     check("paused silence is excluded", engine.getStats().underrunFrames == underruns);
-    stream.setPosition(1);
+    stream.setCurrentTime(1);
     stream.resume();
     gate.resume();
     check("pending seek callback parked", gate.park());
     check("pending seek silence is excluded", engine.getStats().underrunFrames == underruns);
-    // Unlike getPosition(), the inspection snapshot reads the mixer's
+    // Unlike getCurrentTime(), the inspection snapshot reads the mixer's
     // positionF, so reaching the target proves the seek has been applied.
     internal::setStreamFaultForTests(internal::StreamFaultForTests::SeekRefillStalls);
     gate.resume();
@@ -181,7 +181,7 @@ TC_CORE_TEST_MAIN() {
     stream.setSpeed(1);
     internal::setStreamFaultForTests(internal::StreamFaultForTests::None);
     gate.resume();
-    check("playback resumes after seek refill", waitFor([&] { return stream.getPosition() > 1; }));
+    check("playback resumes after seek refill", waitFor([&] { return stream.getCurrentTime() > 1; }));
     internal::setStreamFaultForTests(internal::StreamFaultForTests::Stalls);
     stream.setSpeed(10);
     check("starvation after seek playback is counted again",
@@ -245,7 +245,7 @@ TC_CORE_TEST_MAIN() {
 
     Sound ending;
     check("normal-end stream starts", bool(ending.loadStream(path)) && ending.play());
-    ending.setPosition(ending.getDuration() - 0.01f);
+    ending.setCurrentTime(ending.getDuration() - 0.01f);
     check("normal stream end is reached", waitFor([&] { return !ending.isPlaying(); }));
     const auto atEnd = engine.getStats().underrunFrames;
     check("ended callback parked", gate.park());

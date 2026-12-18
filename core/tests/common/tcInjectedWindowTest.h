@@ -1,6 +1,6 @@
 #pragma once
 #include <TrussC.h>
-#include "sokol/util/sokol_window_event.h"
+#include "tc/app/backend/tc_app_window_event.h"
 
 namespace tcCoreTest {
 // Virtual native producer for deterministic input tests. Calls the same gate

@@ -41,7 +41,7 @@ public:
     void fail() { reportPlaybackError("decoder failed", -42); }
     void moveErrorFrom(FakePlayer& other) { movePlaybackErrorFrom(other); }
     float getDuration() const override { return 2; }
-    float getPosition() const override { return position; }
+    float getPos() const override { return position; }
     float getFrameRate() const override { return initialized_ ? 1.0f : 0.0f; }
 
     const Pixels& getPixels() const override { return pixels; }
@@ -55,7 +55,7 @@ protected:
     void playImpl() override {}
     void stopImpl() override { ++stops; position = 0; std::memset(pixels.getData(), 0, pixels.getTotalBytes()); }
     void setPausedImpl(bool paused) override { if (paused) ++pauses; }
-    void setPositionImpl(float p) override { position = p; }
+    void setPosImpl(float p) override { position = p; }
     void setVolumeImpl(float) override {}
     void setSpeedImpl(float) override {}
     void setPanImpl(float) override {}
@@ -86,10 +86,10 @@ void checkState() {
     check("one event for the stopped playback", events == 1 && player.pauses == 1);
     check("polling retains message", player.getErrorMessage() == "decoder failed");
     check("loaded and last picture retained", player.isLoaded() && player.isReady() && std::equal(lastPixels.getData(), lastPixels.getData() + lastPixels.getTotalBytes(), player.pixels.getData()));
-    check("error neither rewinds nor announces a frame", player.stops == 0 && player.getPosition() == 0.5f && !player.isFrameNew());
-    player.setPosition(0.25f);
+    check("error neither rewinds nor announces a frame", player.stops == 0 && player.getPos() == 0.5f && !player.isFrameNew());
+    player.setPos(0.25f);
     player.play();
-    check("app can seek and retry without clearing error", player.isPlaying() && player.hasError() && player.getPosition() == 0.25f);
+    check("app can seek and retry without clearing error", player.isPlaying() && player.hasError() && player.getPos() == 0.25f);
     player.fail();
     player.update();
     check("a failed retry is reported", events == 2);
@@ -224,7 +224,7 @@ public:
             if (chrono::steady_clock::now() < replayAt) return;
             waitingForWarningInterval = false;
             replaying = true;
-            player.setPosition(0);
+            player.setPos(0);
             player.play();
         }
         if (checkingRecoverySeek) {
@@ -295,8 +295,8 @@ public:
             // Two seeks in one app frame force the second poster upload to
             // defer to update() under VideoPlayer's own upload budget, exercising
             // the removed errorStopped_ guard. Texture itself has no frame limit.
-            player.setPosition(0);
-            player.setPosition(0);
+            player.setPos(0);
+            player.setPos(0);
             check("seek after failure returns safely and keeps error state", player.isLoaded() &&
                   !player.isPlaying() && !player.isDone() && player.hasError() &&
                   player.getErrorMessage() == errorBeforeSeek);

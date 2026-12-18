@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[3]
-header = (root / 'core/include/sokol/sokol_app_tc.h').read_text(encoding='utf-8')
+header = (root / 'core/include/tc/app/backend/tc_app.h').read_text(encoding='utf-8')
 
 # Source contracts only: Android SDK/device verification is still required.
 java = root / 'core/resources/android/java/org/trussc/core'

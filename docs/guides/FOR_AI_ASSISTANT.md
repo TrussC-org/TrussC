@@ -762,7 +762,7 @@ if (fbo.readStencil(stencilBytes)) stencilBytes.save("stencil.png");
 - `begin()` preserves previous frame content (trail/afterimage effects)
 - `begin(r,g,b,a)` clears with specified color
 - Use `clear()` inside begin/end to clear to transparent black
-- Nested `begin()` is NOT supported. Must `end()` before another `begin()`.
+- Nested Fbos work: `begin()` on another Fbo inside an active one is fine, and its `end()` returns to the outer one. Beginning the same Fbo again inside itself is refused.
 - Without a stencil attachment, non-default StencilDesc and clearStencil each
   warn once per target; drawing uses default state.
 - Stencil diagnostics preserve source color/stencil and reuse an internal R8 Fbo.
@@ -832,11 +832,50 @@ shader.load(myShader_shader_desc);  // Function name from @program
 pushShader(shader);
 shader.setUniform(0, &fsParams, sizeof(fsParams));
 shader.setUniform(1, &vsParams, sizeof(vsParams));
-drawRect(0, 0, 100, 100);   // All draw calls go through shader
+drawRect(0, 0, 100, 100);   // Shape vertices go through shader
 popShader();
 ```
 
 Uniform slots match `layout(binding=N)`. Vertex layout is fixed: position(vec3), texcoord(vec2), color(vec4).
+
+`pushShader()` routes triangle/quad geometry from shape helpers, triangle-based
+unlit Mesh draws (`Triangles`, `TriangleStrip`, `TriangleFan`, including
+`mesh.draw(texture)`), and Texture / Image / Fbo draws through the active shader.
+Texture draws supply their quad UVs (including subsections and flips); Mesh supplies `addTexCoord()`
+data, or (0, 0) when UVs are missing or incomplete. Custom shaders select their
+own texture bindings and blending; the texture premultiplied-alpha flag does not
+select a blend pipeline in this path. Textured Mesh lines, strips, loops and points
+retain their built-in drawing path. Passing a texture to a shader draw does not
+select a shader slot:
+
+```cpp
+void tcApp::draw() { shader.setTexture(0, image.getTexture().getView(), image.getTexture().getSampler());
+    pushShader(shader); image.draw(0, 0); popShader(); }
+```
+
+`Path::draw()` / `drawFill()`, `Font::drawString()` and bitmap strings still use
+their built-in pipelines under `pushShader()`; these paths are follow-up work
+from #1825. To process a Path, render it into an Fbo and sample it with a
+`FullscreenShader` (`effect`, loaded with a shader sampling binding 0):
+
+```cpp
+void tcApp::draw() { source.begin(0, 0, 0, 0); path.drawFill(); source.end();
+    effect.setTexture(0, source.getTextureView(), source.getSampler()); effect.draw(); }
+```
+
+For Font text, use the same offscreen pass:
+
+```cpp
+void tcApp::draw() { source.begin(0, 0, 0, 0); font.drawString("hi", 0, 32); source.end();
+    effect.setTexture(0, source.getTextureView(), source.getSampler()); effect.draw(); }
+```
+
+For bitmap text:
+
+```cpp
+void tcApp::draw() { source.begin(0, 0, 0, 0); drawBitmapString("hi", 0, 32); source.end();
+    effect.setTexture(0, source.getTextureView(), source.getSampler()); effect.draw(); }
+```
 
 ### Shader coordinates on the main window
 
@@ -1203,6 +1242,10 @@ AI agents can drive and verify the running app directly. As a chat assistant you
 won't use this yourself; just know it exists so you can point users to it
 (details: docs/guides/AI_AUTOMATION.md, agent workflows: the trussc-dev-skill repo).
 
+### Find where main-thread time goes
+
+Use the sampling profiler when a TrussC app slows down or stutters. Start from the Hub's **PROFILER** tab, `tc_get_profile` with Control permission, or a `TRUSSC_PROFILE_CAPTURE_*` one-shot capture. Use RelWithDebInfo (the default) or Debug; Release and MinSizeRel leave profiling out. See [PROFILER.md](PROFILER.md) for commands, result fields and platform caveats.
+
 ### Numeric image inspection
 
 Use `tc_analyze_image` to verify drawing without image content tokens:
@@ -1271,7 +1314,7 @@ No GPL, no LGPL. Breakdown:
 - **sokol**: zlib
 - **stb / dr_libs / miniaudio**: Public Domain or MIT-0
 - **Dear ImGui / nlohmann-json / pugixml / cpp-httplib**: MIT
-- **official bundled addons (16)**: all MIT / BSD / Apache-2.0 / zlib / Public Domain
+- **official bundled addons (18)**: all MIT / BSD / Apache-2.0 / zlib / Public Domain
 - **mbedTLS (tcxTls) only** is dual Apache-2.0 / GPL → the **Apache-2.0 option is chosen**, so no contamination.
 
 Sample assets are CC0 etc. Full inventory: `docs/LICENSE.md`.
@@ -1316,7 +1359,7 @@ Multiple Windows are supported on macOS, Windows and Linux X11. Create a Window 
 
 ### How does one C++ codebase run on every platform?
 
-One C++ codebase builds for macOS / Windows / Linux / iOS / Android / web (WebAssembly). The foundation is two layers: **sokol_app_tc** (TrussC's self-contained fork of sokol_app, since v0.7.0 — same `sapp_*` API plus multi-window) abstracts window creation and input across platforms, and **sokol_gfx** maps drawing to each OS's native graphics API (backend auto-selected: macOS/iOS=Metal, Windows=Direct3D 11, Linux=OpenGL, Android/RPi=GLES3, web=WebGPU). OS-specific code lives in `core/platform/{mac,ios,win,linux,android,web}/` (`.mm` Objective-C++ on mac/ios, `.cpp` elsewhere). CMake detects the platform at configure time and links the right sources / backend defines / frameworks, so your app code is platform-agnostic.
+One C++ codebase builds for macOS / Windows / Linux / iOS / Android / web (WebAssembly). The foundation is two layers: **tc/app/backend/tc_app.h** (TrussC's self-contained fork of sokol_app, since v0.7.0 — same `sapp_*` API plus multi-window) abstracts window creation and input across platforms, and **sokol_gfx** maps drawing to each OS's native graphics API (backend auto-selected: macOS/iOS=Metal, Windows=Direct3D 11, Linux=OpenGL, Android/RPi=GLES3, web=WebGPU). OS-specific code lives in `core/platform/{mac,ios,win,linux,android,web}/` (`.mm` Objective-C++ on mac/ios, `.cpp` elsewhere). CMake detects the platform at configure time and links the right sources / backend defines / frameworks, so your app code is platform-agnostic.
 
 ### How do shaders work across all backends? (sokol-shdc)
 
@@ -1337,7 +1380,7 @@ The surface (`setup`/`update`/`draw`, `drawCircle`-style calls) resembles oF, bu
 ### What do oF functions / types map to?
 
 Mostly "drop `of`, lowercase the first letter." Common ones:
-- Drawing: `ofDrawRectangle`→`drawRect`, `ofDrawCircle`→`drawCircle`, `ofSetColor`→`setColor` (**0–1**), `ofSetLineWidth`→`setStrokeWeight`
+- Drawing: `ofDrawRectangle`→`drawRect`, `ofDrawCircle`→`drawCircle`, `ofSetColor`→`setColor` (**0–1**), `ofSetLineWidth`→`setStrokeWeight` (only `drawStroke()` / `beginStroke()`; `drawLine()` and `noFill()` outlines stay 1px)
 - Transform: `ofPushMatrix`/`ofPopMatrix`→`pushMatrix`/`popMatrix` (scope-bound form: `auto m = scopedMatrix();`; `scopedStyle()` for `ofPushStyle`), `ofTranslate`→`translate`, `ofRotateDeg`→`rotateDeg` (default is `rotate(radians)`)
 - Math: `ofMap`→`remap`, `ofLerp`→`lerp`, `ofRandom`→`random`, `ofNoise`→`noise`
 - Queries: `ofGetWidth`/`ofGetHeight`→`getWindowWidth`/`getWindowHeight`, `ofGetMouseX`/`Y`→`getMouseX`/`getMouseY`
@@ -1445,10 +1488,17 @@ trusscli doctor                Check the dev environment
 trusscli clean                 Delete build directories (--all: every target's, incl. xcode-ios, and the generated build-web.* scripts)
 trusscli build                 Build (auto-selects native; configures first when the build folder has no CMake cache; -j N caps parallel jobs; --dry-run prints the cmake commands). Prints a short progress line, warnings/errors and a Done:/Failed: summary; the full output is in <build folder>/build.log; --verbose shows it all on screen
 trusscli run                   Build and launch
+trusscli profile               Print one profiler report (--seconds N / --json)
 trusscli pack                  Package the native app into pack/ (pack.json; --release / --archive / --installer / --init)
 trusscli version               Show version (trusscli + current TrussC)
 ```
 Common options: `-p, --path <path>`, `--tc-root <path>`, `-h, --help` (per-command help).
+
+For a terminal profiler report, launch `trusscli run --mcp --relwithdebinfo` and run
+`trusscli profile --seconds 5` in another terminal in the same project.
+`trusscli profile --json > profile.json` prints the raw `tc_get_profile` payload for scripts.
+Both commands print once and exit. See [PROFILER.md](PROFILER.md#terminal-report) for filters and attachment options.
+
 
 Packaging uses `pack.json`; the Hub button is **Pack**. Until v1.0.0, `dist` remains a deprecated alias and `dist.json` is a warning-producing fallback when `pack.json` is absent. When both exist, `pack.json` wins. When only `dist.json` exists, rename it before packaging:
 
@@ -1948,16 +1998,16 @@ Each addon gets its **own sub-namespace** under `tcx`: `tcxOsc` → `tcx::osc`, 
 using namespace tcx;          // then qualify by addon:  osc::Receiver
 using namespace tcx::osc;     // then bare:              Receiver
 ```
-(Core stays `tc::`.) Migrating an addon that shipped as flat `tcx::` or legacy `trussc::`? Move the types into `tcx::<addonname>` and add temporary silent compat aliases (`namespace tcx { using osc::Foo; }`) until v1.0.0 — see `tcxOsc` and `addons/tcxTemplate` for the pattern.
+(Core stays `tc::`.) Migrating an addon that shipped as flat `tcx::` or legacy `trussc::`? Move the types into `tcx::<addonname>` and add temporary silent compat aliases (`namespace tcx { using osc::Foo; }`) until v1.0.0 — see `tcxOsc` for the pattern.
 
 ### How do I publish/distribute my addon?
 
-To publish so others can `trusscli addon clone / add` it, add to the working `src/`: a root **`addon.json`** (at minimum description / author / license / category / keywords — an empty `{}` is still discoverable), a **`LICENSES.md`** inventory, a runnable **`example-basic/`**, and a README. Then on GitHub make it **public**, name the repo **`tcx…`**, and add the topic **`trussc-addon`** — a daily crawl lists it in the registry within ~a day (`git tag v0.1.0` sets the version). Starting from `addons/tcxTemplate` via "Use this template" is fastest (it ships a CI workflow that goes green after a rename by building the example).
+To publish so others can `trusscli addon clone / add` it, add to the working `src/`: a root **`addon.json`** (at minimum description / author / license / category / keywords — an empty `{}` is still discoverable), a **`LICENSES.md`** inventory, a runnable **`example-basic/`**, and a README. Then on GitHub make it **public**, name the repo **`tcx…`**, and add the topic **`trussc-addon`** — a daily crawl lists it in the registry within ~a day (`git tag v0.1.0` sets the version). Starting from a copy of the template repository https://github.com/TrussC-org/tcxTemplate is fastest (it ships a CI workflow that goes green after a rename by building the example).
 
 ### Which addons are bundled (official)?
 
-The official addons shipped in the TrussC repo (bundled) are defined by the `.gitignore` whitelist — currently these 16:
-**tcxBox2d** (2D physics) / **tcxMidi** / **tcxCurl** (HTTPS) / **tcxImGui** / **tcxNodeInspector** / **tcxHap** (video codec) / **tcxLua** / **tcxLut** / **tcxOsc** / **tcxQuadWarp** (projection mapping) / **tcxTls** (TLS) / **tcxWebSocket** / **tcxGltf** / **tcxObj** / **tcxDepthCamera** / **tcxDepthRecord**.
+The official addons shipped in the TrussC repo (bundled) are defined by the `.gitignore` whitelist — currently these 18:
+**tcxBox2d** (2D physics) / **tcxBox2d3** (experimental Box2D v3; exclusive with tcxBox2d) / **tcxMidi** / **tcxCurl** (HTTPS) / **tcxImGui** / **tcxNodeInspector** / **tcxHap** (video codec) / **tcxLua** / **tcxLut** / **tcxOsc** / **tcxQuadWarp** (projection mapping) / **tcxTls** (TLS) / **tcxWebSocket** / **tcxGltf** / **tcxObj** / **tcxDepthCamera** / **tcxDepthRecord** / **tcxInputReplay** (input recording and replay).
 These + core are all permissive-licensed. Anything else (even if it sits under `addons/`, it's gitignored) is an external addon and needs an individual license check.
 
 ### How do I publish my addon to the registry? (crawl conditions)
@@ -2308,7 +2358,7 @@ Rules for callbacks that are not on the main thread:
 
 ### Build error: "is not a full path to an existing compiler tool" (after updating Visual Studio)
 
-The build folder's `CMakeCache.txt` still points at the compiler of the old Visual Studio install, for example after moving from VS 2022 to VS 2026 or after an update that changed the MSVC version folder. The project's `CMakePresets.json` pins the same old MSVC, Windows SDK and ninja paths. `trusscli build` handles this: when a pinned path is gone, it detects Visual Studio again, replaces only those paths in the `windows` preset of `CMakePresets.json`, removes `build-windows` and configures again, and prints what it did. A project whose presets pin no Visual Studio path is not touched: delete `build-windows` and run `trusscli build`. `trusscli doctor` reports the missing path. A `--ide vs` project also has a `vs/` solution whose `CMakeCache.txt` still points at the old compiler: run `trusscli update` to regenerate it. With plain CMake, run `trusscli update` (or `trusscli build` once) first. `tools/build_win.bat` detects this for trusscli itself and cleans its cache automatically. When a new Visual Studio is installed next to the old one, the old compiler still exists, so the cache is kept and the build can fail; delete `tools/build` and run `build_win.bat` again.
+The build folder's `CMakeCache.txt` still points at the compiler of the old Visual Studio install, for example after moving from VS 2022 to VS 2026 or after an update that changed the MSVC version folder. The project's `CMakePresets.json` pins the same old MSVC, Windows SDK and ninja paths. `trusscli build` handles this: when a pinned path is gone, it detects Visual Studio again, replaces only those paths in the `windows` preset of `CMakePresets.json`, removes `build-windows` and configures again, and prints what it did. A project whose presets pin no Visual Studio path is not touched: delete `build-windows` and run `trusscli build`. `trusscli doctor` reports the missing path. A `--ide vs` project also has a `vs/` solution whose `CMakeCache.txt` still points at the old compiler: run `trusscli update` to regenerate it. With plain CMake, run `trusscli update` (or `trusscli build` once) first. `tools/build_win.bat` detects this for trusscli itself and cleans its cache automatically. When a new Visual Studio is installed next to the old one, the old compiler still exists, so the cache is kept and the build can fail; delete `tools/trusscli/build` and run `build_win.bat` again.
 
 ### Build error: "... is not a directory", "could not load cache", or a missing Makefile / build.ninja
 
@@ -2480,7 +2530,18 @@ That is the whole procedure — no linker flags, no per-addon steps. In particul
 ### "I want to save / load / communicate" → which API?
 
 - Save an image: `Image::save(path)` / FBO contents: `Fbo::save(path)`
-- Save a screenshot: `saveScreenshot(path)` (raw pixels: `grabScreen(Pixels&)`)
+- Save a screenshot: `saveScreenshot(path)` queues asynchronous desktop readback and Writer encoding/writing. The file appears a few frames later; retain an `EventListener screenshotListener` member and wait for completion:
+  ```cpp
+  void tcApp::setup() {
+      screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) { if (!e.result) logError() << e.result.message; });
+  }
+  ```
+  `saveScreenshotAsync()` is deprecated until removal in v1.0.0; use `saveScreenshot()`. For same-frame pixels, retain `EventListener frameListener` and `Texture texture` members:
+  ```cpp
+  void tcApp::setup() {
+      frameListener = events().afterFrame.listen([this] { Pixels pixels; if (grabScreen(pixels)) texture.allocate(pixels); });
+  }
+  ```
 - Window readback (screenshots, MCP captures and window recording) has four alpha levels (0, 85, 170, 255) on the RGB10A2 main window on macOS/iOS/Windows, with no effect on the opaque on-screen view; Linux GLCORE and secondary desktop windows store 8-bit alpha (Linux EGL may omit alpha), and exact alpha requires drawing into an Fbo and using `Fbo::readPixels()` or `Fbo::save()`.
 - Record video: `startRecording(path)` / `stopRecording()`
 - JSON read/write: `loadJson(path)` / `saveJson(j, path)` / `parseJson(str)` / `toJsonString(j)` (the type `Json` = nlohmann/json)
@@ -2538,6 +2599,8 @@ MCP exposure logs report `ToolLevel <level>: <N> tools` at Notice level; the ful
 void setup() override { setLogLevel(LogLevel::Verbose); }
 ```
 
+`tc_get_screenshot` uses GPU downscale and asynchronous readback on Linux GL/GLES, Windows D3D11 and macOS Metal. Requests for one window in one frame share a capture at the largest requested width (full size if any omits `width`). Replies may arrive one or more frames later. A capture can still delay the frame that follows it on slow machines; no API guarantees hitch-free polling. `tc_save_screenshot`, `grabScreen()` and `captureWindow()` keep synchronous, full-resolution capture.
+
 A rebuild-free loop: build and launch (`trusscli run --mcp`) → `tc_get_screenshot` to see the current state → `tc_get_node_tree` to read pos / rotation (radians) / rotationDeg (derived degrees) / color as numbers → `tc_set_node_members` to nudge them directly → screenshot to check → repeat → finally bake the values into C++ source. Main tools: `tc_get_node_tree` / `tc_get_selected_node` / `tc_select_node` / `tc_set_node_members`. In default builds, mouse/key injection is opt-in via `mcp::setToolLevel(mcp::ToolLevel::Control)` in `setup()`. Drive ImGui UIs with dedicated tools (`tcx_imgui_get_widgets` / `tcx_imgui_click` / `tcx_imgui_input` / `tcx_imgui_checkbox`) — raw `tc_mouse_click` doesn't reach ImGui. `tcx_imgui_get_widgets` also returns each value widget's current value (full-precision floats, `DragFloat3` as one array, colors 0-1 as the variable holds them, `SliderAngle` in radians). `tcx_imgui_input` takes values in the form `tcx_imgui_get_widgets` / `tcx_imgui_get_touched` report (the variable's form): `SliderAngle` input and its response value are radians, with `"unit": "rad"` in the response, although the widget displays degrees. Non-numeric or non-finite angle text returns `{"status": "error", "message": "..."}`. When the user says "make it like this" after tweaking sliders or the NodeInspector by hand, call `tcx_imgui_get_touched`: it lists exactly what they changed since startup, with current values (ImGui value widgets — including `Checkbox`, `MenuItem`/`Selectable` with a `bool*`, `RadioButton` with an `int*` and `ListBox` — + per-node inspector edits; buttons, menu headers, action menu items, `MenuItem(label, shortcut, bool selected)` toggles, plain `Selectable`s and `RadioButton(label, bool)` change no variable and are not listed); write those into the code, then `tcx_imgui_reset_touched`. Expose your own state with `TC_REFLECT`, or return JSON via `mcp::tool` / `mcp::resource`. This enables a closed AI development loop, so you can hand off long, autonomous development sessions.
 
 Use `tc_get_stencil` with `{fbo: debugNameOrIndex}` (from `tc_list_fbos`) to inspect an owned Fbo's stencil as a lossless grayscale PNG. Optional positive `width` returns a nearest-neighbor preview without upscaling. Its image content block is followed by metadata: `width`, `height`, `sourceWidth`, `sourceHeight`, `format:"R8"`, `encoding:"png"`, `origin:"top-left"`, `interpretation:"exact"|"preview"`, `frame`, and `target:{fbo:index}`. Window/main targets, MSAA Fbos and unsupported readback return errors.
@@ -2565,7 +2628,7 @@ TrussC/
 ├── addons/             # optional tcx addons
 ├── examples/           # 18 topic groups: graphics, 3d, sound, video, node, shader, ...
 │   └── templates/emptyExample/  # the file layout every new app copies
-├── tools/              # trusscli source (src/), tool tests, build/check scripts
+├── tools/              # build scripts; trusscli/ contains src/, fonts/, icon/, local.cmake
 │   └── bin/            # trusscli binary (created by the setup/build script)
 └── docs/
     ├── guides/         # how-to guides
@@ -2614,7 +2677,7 @@ void beginShape()  // Open a vertex buffer for a custom polygon, closed with end
 void beginStroke()  // Begin drawing a stroke.
 void drawArc(Vec3 center, float radius, float angleBegin, float angleEnd) [+1]  // Draw a circular arc spanning two angles.
 void drawBezier(Vec3 p0, Vec3 p1, Vec3 p2, Vec3 p3) [+2]  // Draw a Bezier curve.
-void drawBitmapString(const std::string & text, Vec3 pos, bool screenFixed = true) [+5]  // Draw fixed-size bitmap text at a 2D position, or as a screen-facing label in 3D space.
+void drawBitmapString(const std::string & text, Vec3 pos, bool screenFixed = true) [+6]  // Draw fixed-size bitmap text at a 2D position, or as a screen-facing label in 3D space.
 void drawBitmapStringHighlight(const std::string & text, float x, float y, const Color & background = Color(0, 0, 0), const Color & foreground = Color(1, 1, 1))  // Draw bitmap text with a solid background rectangle behind it.
 void drawBox(float w, float h, float d) [+5]  // Draw a 3D box.
 void drawCircle(Vec3 center, float radius) [+1]  // Draw a circle.
@@ -2672,7 +2735,7 @@ bool isStrokeEnabled()  // Check whether stroke mode is enabled.
 void noFill()  // Enable stroke mode.
 void popScissor()  // Restores the clipping rectangle saved by the matching pushScissor().
 void popStyle()  // Restore the style saved by the matching pushStyle().
-void pushScissor(float x, float y, float w, float h)  // Saves the current clipping rectangle and limits drawing to a new rectangle inside it.
+void pushScissor(float x, float y, float w, float h)  // Saves clipping and intersects it with a viewport-local rectangle.
 void pushStyle()  // Save the current style onto a stack.
 void resetBlendMode()  // Reset the blend mode to Alpha (the default).
 void resetScissor()  // Turns clipping off so the whole window or Fbo can be drawn again.
@@ -2849,14 +2912,14 @@ int getYear()  // Returns the current year.
 ### Math - Random & Noise
 
 ```cpp
-float fbm(float x, float y, int octaves = 4, float lacunarity = 2.0, float gain = 0.5) [+1]  // Combines Perlin noise layers into fractal Brownian motion noise.
-float noise(float x) [+6]  // Returns Perlin noise mapped around a midpoint of 0.5.
+float fbm(const Vec2 & p, int octaves = 4, float lacunarity = 2.0, float gain = 0.5) [+4]  // Combines Perlin noise layers into fractal Brownian motion noise.
+float noise(float x) [+7]  // Returns Perlin noise mapped around a midpoint of 0.5.
 float random() [+2]  // Returns a uniformly distributed random floating-point value.
 float randomGaussian(float mean, float stddev) [+1]  // Returns a normally distributed float, with mean 0 and standard deviation 1 by default.
 int randomInt(int max) [+1]  // Returns a uniformly distributed random integer.
 void randomSeed(unsigned int seed)  // Sets the random number generator seed.
 void shuffle(std::vector<T> & values)  // Shuffles a vector in place using the shared random engine.
-float signedNoise(float x) [+6]  // Returns signed Perlin noise.
+float signedNoise(float x) [+7]  // Returns signed Perlin noise.
 ```
 
 ### Math - Interpolation
@@ -2951,7 +3014,8 @@ int getFramebufferHeight()  // Returns the current window framebuffer's height.
 int getFramebufferWidth()  // Returns the current window framebuffer's width.
 bool getKeepScreenOn() [macos,windows,linux,android,ios,web]  // Returns the keep-screen-on setting.
 int getMaxUpdateSteps()  // Returns the limit on fixed-rate update steps.
-IVec2 getWindowPosition() [macos,windows,linux]  // Returns the current window’s position in OS screen coordinates; returns (-1, -1) when unavailable.
+IVec2 getWindowPos() [macos,windows,linux]  // Returns the current window’s position in OS screen coordinates; returns (-1, -1) when unavailable.
+IVec2 getWindowPosition() ⚠️deprecated [macos,windows,linux]  // Deprecated: use getWindowPos instead. Removed in v1.0.0.
 bool grabScreen(Pixels & outPixels) [macos,windows,linux,ios,android]  // Read this window's screen into Pixels. What is captured depends on when you call it
 bool isFullscreen()  // Returns this window's observed fullscreen state.
 bool isRecording()  // Returns whether the global screen recorder is capturing.
@@ -2968,7 +3032,8 @@ void setKeepScreenOn(bool enabled) [macos,windows,linux,android,ios,web]  // Req
 void setMaxUpdateSteps(int steps)  // Sets the maximum number of fixed update steps per loop pass.
 void setOrientation(Orientation mask) [android,ios]  // Sets the allowed screen orientations.
 void setWindowDecorated(bool decorated)  // Shows or hides window decorations while keeping the client size on Windows, macOS and X11.
-void setWindowPosition(int x, int y) [macos,windows,linux]  // Moves the window to a screen position.
+void setWindowPos(int x, int y) [macos,windows,linux]  // Moves the window to a screen position.
+void setWindowPosition(int x, int y) ⚠️deprecated [macos,windows,linux]  // Deprecated: use setWindowPos instead. Removed in v1.0.0.
 void setWindowSize(int width, int height)  // Resizes the window in the current coordinate units.
 void setWindowSizeLogical(int width, int height)  // Resizes the current window using logical dimensions.
 void setWindowTitle(const std::string & title)  // Sets the window title.
@@ -3007,6 +3072,7 @@ LogStream logNotice(const std::string & module = std::string(""))  // Logs a mes
 LogStream logVerbose(const std::string & module = std::string(""))  // Creates a stream for verbose-level log messages.
 LogStream logWarning(const std::string & module = std::string(""))  // Creates a stream for warning-level logging.
 Json nodeToJson(Node & node, int maxDepth, bool includeDerived = false)  // Serializes a node and its subtree to JSON.
+std::ostream & operator<<(std::ostream & out, const Vec2 & value) [+11]  // Write math and color components to an output stream.
 Json parseJson(const std::string & str) [+1]  // Parses JSON text; use the LoadResult overload to distinguish failure from valid null.
 Xml parseXml(const std::string & str)  // Parses an XML string into an Xml object.
 JsonReadReflector reflectFromJson(T & obj, const Json & j)  // Applies JSON values to an object's reflected members.
@@ -3022,7 +3088,7 @@ void setLogLevel(LogLevel level)  // Sets all three log output thresholds togeth
 void setSystemLogLevel(LogLevel level)  // Sets the minimum severity for system log output.
 const std::string & shortTypeName(const std::type_info & ti)  // Returns a readable type name without its outer qualification.
 std::vector<std::string> splitString(const std::string & source, const std::string & delimiter, bool ignoreEmpty = false, bool trim = false)  // Split a string at a delimiter.
-bool startProfiling(double sampleHz = 1000, double windowSeconds = 60)  // Starts sampling at 1000 Hz by default and returns whether it started. macOS, Linux, and Windows x64 (MSVC/clang-cl) sample all process threads by default, including audio, and exclude the sampler. Main retains elapsed-time sampling, including waits; other threads contribute best-effort running samples only. Windows samples non-main threads only if CPU cycle time advanced since the previous check and is advancing at the check (running now). The NT snapshot refreshes thread identities about every 100 ms, never running state. If the Windows NT thread-discovery adapter is unavailable, Windows warns and falls back to main-only capture.
+bool startProfiling(double sampleHz = 1000, double windowSeconds = 60)  // Starts sampling at 1000 Hz by default and returns whether it started. macOS, Linux, and Windows x64 (MSVC/clang-cl) sample all process threads by default, including audio, and exclude the sampler. Main retains elapsed-time sampling, including waits; other threads contribute best-effort running samples only. Windows samples non-main threads only if CPU cycle time advanced since the previous check and is advancing at the check (running now). The NT snapshot refreshes thread identities about every 100 ms, never running state. If the Windows NT thread-discovery adapter is unavailable, Windows warns and falls back to main-only capture. Environment capture: TRUSSC_PROFILE_CAPTURE_DURATION=15 TRUSSC_PROFILE_CAPTURE_DELAY=0 TRUSSC_PROFILE_CAPTURE_PATH=./profiles ./myApp. With DELAY 0 it includes setup; DELAY > 0 counts from app start and starts capture at the first main-loop turn after DELAY (after setup returns if still running), without pausing the app. DURATION counts from the actual capture start. Saves JSON with complete=true (false on early normal exit), and keeps running; memory is about 2.9 MB/min per sampled thread at 1000 Hz.
 void stopProfiling()  // Stops sampling and preserves the last window.
 void stringReplace(std::string & input, const std::string & searchStr, const std::string & replaceStr)  // Replace substrings in place.
 std::size_t stringTimesInString(const std::string & haystack, const std::string & needle)  // Count occurrences of a substring.
@@ -3047,7 +3113,7 @@ int toInt(const std::string & str)  // Parse a string as an integer.
 int64_t toInt64(const std::string & str)  // Converts a string to a 64-bit integer.
 std::string toJsonString(const Json & j, int indent = 2)  // Serializes a Json value to a string.
 std::string toLower(const std::string & src)  // Return a lowercase copy of a string.
-std::string toString(const T & value) [+4]  // Convert a value to a string.
+std::string toString(const T & value) [+4]  // Convert a value to readable text.
 std::string toUpper(const std::string & src)  // Return an uppercase copy of a string.
 std::string trim(const std::string & src)  // Remove whitespace from both ends of a string.
 std::string trimBack(const std::string & src)  // Remove trailing whitespace from a string.
@@ -3075,7 +3141,7 @@ std::string getParentDirectory(const fs::path & path)  // Returns the parent por
 fs::path getTempPath(const fs::path & path = fs::path(""))  // Return a path for temporary files.
 fs::path getUserDataPath(const fs::path & path = fs::path(""))  // Return a path for files the app writes and keeps.
 std::string joinPath(const fs::path & dir, const fs::path & file)  // Joins two filesystem paths.
-std::vector<std::string> listDirectory(const fs::path & path)  // Lists the immediate files and directories in a directory.
+std::vector<fs::path> listDirectory(const fs::path & path)  // Lists the immediate files and directories in a directory.
 const char * loadErrorName(LoadError e)  // Returns the short name of a load error.
 Json loadJson(const fs::path & path) [+1]  // Loads a JSON file; use the LoadResult overload to distinguish failure from valid null.
 std::string loadTextFile(const fs::path & path)  // Loads an entire file into a string.
@@ -3167,7 +3233,8 @@ Vec3 worldToScreen(const Vec3 & worldPos)  // Projects a world position into scr
 ### 3D Camera
 
 ```cpp
-const Vec3 & getCameraPosition()  // Returns the camera position stored for lighting.
+const Vec3 & getCameraPos()  // Returns the camera position stored for lighting.
+const Vec3 & getCameraPosition() ⚠️deprecated  // Deprecated: use getCameraPos instead. Removed in v1.0.0.
 float getFarClip()  // Returns the stored screen-projection far-clip override.
 float getNearClip()  // Returns the stored screen-projection near-clip override.
 ```
@@ -3185,7 +3252,8 @@ void endShadowPass()  // Ends the active shadow-depth pass.
 Environment * getEnvironment()  // Returns the current window's selected environment.
 int getNumLights()  // Returns the number of registered lights in the current window.
 void removeLight(Light & light)  // Unregisters a light from the current window.
-void setCameraPosition(const Vec3 & pos) [+1]  // Sets the camera position used for lighting calculations.
+void setCameraPos(const Vec3 & pos) [+1]  // Sets the camera position used for lighting calculations.
+void setCameraPosition(const Vec3 & pos) [+1] ⚠️deprecated  // Deprecated: use setCameraPos instead. Removed in v1.0.0.
 void setEnvironment(Environment & env)  // Selects an environment for PBR lighting in the current window.
 void setMaterial(Material & material)  // Selects a material for subsequent mesh drawing.
 void shadowDraw(const Mesh & mesh)  // Draws a mesh's depth into the active shadow pass.
@@ -3284,15 +3352,32 @@ bool beginStencil() ⚠️deprecated  // Deprecated attachment query; leaves ste
 void clearStencil(uint8_t value = 0)  // Replaces the entire stencil attachment with a byte, without a begin call.
 void endStencil() ⚠️deprecated  // Deprecated helper that clears stencil to 0 and resets the desc; Style resets can drop the desc before end. Removed in v0.9.
 BlendDesc getCustomBlendDesc()  // Returns a copy of the custom blend slot, regardless of the active mode.
-int getHeight()  // Returns the current drawing target's height.
+int getHeight() ⚠️deprecated  // Deprecated: use getWindowHeight() for the window, or getViewportHeight() for the current drawing target. Removed in v1.0.0.
 Mat4 getProjectionMatrix()  // Returns the current drawing target's camera projection matrix.
-Vec2 getSize()  // Returns the width and height of the active drawing target as a Vec2.
+Vec2 getSize() ⚠️deprecated  // Deprecated: use getWindowSize() for the window, or getViewportSize() for the current drawing target. Removed in v1.0.0.
 StencilDesc getStencilDesc()  // Returns the current stencil Style descriptor.
 Mat4 getViewMatrix()  // Returns the current drawing target's camera view matrix.
-int getWidth()  // Returns the current drawing target's width.
+int getViewportHeight()  // Returns the current viewport height.
+Vec2 getViewportSize()  // Returns the current viewport size as Vec2.
+int getViewportWidth()  // Returns the current viewport width.
+int getWidth() ⚠️deprecated  // Deprecated: use getWindowWidth() for the window, or getViewportWidth() for the current drawing target. Removed in v1.0.0.
+void popViewport()  // Restores the viewport and camera saved by pushViewport.
+void pushViewport() [+1]  // Saves the viewport and camera and enters a viewport.
+void pushViewportNormalized(const Rect & rect)  // Saves the current viewport and enters a viewport in 0–1 units of it.
 void resetStencilDesc()  // Restores the default stencil descriptor without clearing stored bytes or other Style state.
+void resetViewport()  // Returns to the viewport saved by the last push, or the full target.
+ViewportScope scopedViewport(const Rect & rect) [+1]  // Draws in a small screen and restores the previous viewport and camera on scope exit.
+ViewportScope scopedViewportNormalized(const Rect & rect)  // Enters a viewport in 0–1 units of the current viewport and restores it on scope exit.
 void setCustomBlendDesc(const BlendDesc & desc)  // Stores a blend equation and source-conversion flag; updates an active Custom mode immediately.
 void setStencilDesc(const StencilDesc & desc)  // Applies one stencil descriptor to subsequent drawing as Style state.
+void setViewport(const Rect & rect)  // Changes the viewport relative to the last saved viewport, without pushing.
+void setViewportNormalized(const Rect & rect)  // Changes the viewport using 0–1 units of the last saved viewport.
+```
+
+### utilities
+
+```cpp
+internal::RenderContext & getDefaultContext() ⚠️deprecated  // Deprecated: use the free drawing functions instead. Removed in v1.0.0.
 ```
 
 ### Other
@@ -3312,6 +3397,7 @@ void exitApp(int code = 0)  // Requests orderly app shutdown with an exit code; 
 float exp2(float x) [std]  // Returns two raised to the given power.
 std::vector<std::string> getCommandLineArgs()  // Returns the process command-line arguments as UTF-8 strings, including the executable.
 int getResourceLoadConcurrency()  // Returns how many resource loads can prepare at once.
+Appearance getSystemAppearance()  // Returns the cached system appearance as Light or Dark, never Auto.
 const std::string & getWindowTitle()  // Returns the current Window title.
 HALF_TAU  // Represents half a turn in radians.
 bool isWindowOccluded()  // Reports whether the current Window is hidden by native visibility signals.
@@ -3359,11 +3445,12 @@ float remainder(float x, float y) [std]  // Returns the IEEE floating-point rema
 void requestExitApp() ⚠️deprecated  // Asks the process to quit, through a deprecated alias of exitApp().
 Right  // Provides shorthand for `Direction::Right`.
 Runtime & runtime()  // Returns the object that represents the whole running process.
-void saveScreenshotAsync(const fs::path & path)  // Requests an asynchronous screenshot save.
+void saveScreenshotAsync(const fs::path & path) ⚠️deprecated  // Provides a deprecated alias for saveScreenshot().
 void setAndroidForegroundService(bool enabled)  // Opts in to Android mediaPlayback foreground service for background playback; visible opt-in requests notification permission on Android 13+ without delaying the service. No wake lock is acquired.
 void setDrawWhileHidden(bool allow)  // Keeps desktop windows drawing while hidden for Spout/Syphon/NDI or recording; has no effect on iOS/Android.
 void setResourceLoadConcurrency(int count)  // Sets how many resource loads can prepare at once.
 void setUpdateWhileHidden(bool allow)  // Controls updates while hidden: pause desktop work or opt in to Android background CPU work; iOS opt-in is not supported yet.
+void setWindowAppearance(Appearance appearance) [macos,windows,linux]  // Sets native chrome appearance for the App token's window or the sole open window.
 float tanh(float x) [std]  // Returns the hyperbolic tangent.
 TAU  // Represents one full turn in radians.
 Top  // Provides the shorthand constant for Direction::Top.
@@ -3400,6 +3487,11 @@ void App::touchPressed(const TouchEventArgs & touch)  // Called when one or more
 void App::touchReleased(const TouchEventArgs & touch)  // Called when fingers lift off the screen, or when the OS cancels the touches.
 void App::windowFocusChanged(bool focused)  // Called when this App's window gains or loses keyboard focus.
 void App::windowResized(int width, int height)  // Called when the window size changes, and once at startup before setup().
+```
+
+### AppearanceEventArgs — Carries the resolved process appearance after a system change.
+
+```cpp
 ```
 
 ### AudioDeviceChangedArgs — Carries information about the audio device opened by the engine.
@@ -3484,26 +3576,64 @@ BlendDesc BlendDesc::premultipliedAdd()  // Adds RGB and alpha with One/One; lea
 BlendDesc BlendDesc::screenKeepAlpha()  // Screens RGB with OneMinusDstColor/One and preserves destination alpha.
 ```
 
-### BuildInfo — Provides build configuration timestamps.
+### BuildInfo — Provides timestamps from the latest build.
 
 ```cpp
 const char * BuildInfo::date()  // Returns the build date.
 const char * BuildInfo::dateTime()  // Returns the build date and time.
-int BuildInfo::day()  // Returns the day of the month when the build was configured.
-int BuildInfo::hour()  // Returns the hour when the build was configured.
-int BuildInfo::minute()  // Returns the minute when the build was configured.
-int BuildInfo::month()  // Returns the month when the build was configured.
-int BuildInfo::second()  // Returns the second when the build was configured.
+int BuildInfo::day()  // Returns the day of the month when the app was built.
+int BuildInfo::hour()  // Returns the hour when the app was built.
+int BuildInfo::minute()  // Returns the minute when the app was built.
+int BuildInfo::month()  // Returns the month when the app was built.
+int BuildInfo::second()  // Returns the second when the app was built.
 const char * BuildInfo::time()  // Returns the build time.
 int64_t BuildInfo::timestamp()  // Returns the build timestamp.
-int BuildInfo::year()  // Returns the year when the build was configured.
+int BuildInfo::year()  // Returns the year when the app was built.
 ```
 
 ### CameraContext — Stores the camera snapshot used to render part of a scene.
 
 ```cpp
+bool CameraContext::containsScreenPoint(float x, float y) const  // Tests whether a screen point is inside the viewport.
 Ray CameraContext::screenPointToRay(float screenX, float screenY) const  // Converts a screen point into a world-space ray.
 Vec3 CameraContext::worldToScreen(const Vec3 & worldPos) const  // Projects a world position into screen coordinates.
+```
+
+### CameraNode — A camera node. Local -Z is forward and +Y is up. The default lens is perspective with fov TAU / 8, clips 0.1 and 10000. scopedView() explicitly activates drawing; ordinary tree drawing does not activate a camera.
+
+```cpp
+void CameraNode::disableClear()  // Preserves both color and depth at scope entry.
+void CameraNode::enableClear()  // Enables color and depth clearing inside this viewport only, at scope entry. Enabled by default.
+Color CameraNode::getClearColor() const  // Returns the stored clear color.
+float CameraNode::getFarClip() const  // Returns the stored far clip distance.
+float CameraNode::getFov() const  // Returns the stored perspective field of view in radians.
+float CameraNode::getFovDeg() const  // Returns the stored perspective field of view in degrees.
+float CameraNode::getNearClip() const  // Returns the stored near clip distance.
+float CameraNode::getOrthoHeight() const  // Returns the stored orthographic view height in world units.
+Rect CameraNode::getViewportNormalized() const  // Returns the stored normalized destination rectangle.
+bool CameraNode::hasFbo() const  // Returns whether an Fbo destination is selected, including an expired borrow; resetFbo() clears the selection.
+bool CameraNode::isClearEnabled() const  // Returns whether clearing is enabled.
+bool CameraNode::isOrtho() const  // Returns whether the stored lens is orthographic.
+void CameraNode::resetFbo()  // Selects the destination active at scope entry.
+CameraViewScope CameraNode::scopedView() const  // Starts an explicit noncopyable camera pass, enables depth and sets the lighting eye. Restores parent camera, viewport, scissor, depth, model and style on scope exit. Use the explicit bool conversion in an if condition, or check active() before drawing. There is no automatic scene traversal or Fbo compositing. A zero-size destination or rounded viewport skips the pass and warns at most once every 60 seconds.
+void CameraNode::setClearColor(const Color & color)  // Sets the viewport clear color. Transparent by default. Color is premultiplied when written to the destination.
+void CameraNode::setFarClip(float farClip)  // Updates the stored far clip. Requires a finite value greater than the stored near clip. A valid call selects the computed lens and Node pose.
+void CameraNode::setFbo(Fbo & fbo)  // Borrows an Fbo with its lifetime token. An expired borrow warns once and skips the pass. Rebind with setFbo() or select the current destination with resetFbo(). Display the Fbo explicitly after the scope.
+void CameraNode::setFov(float fovRadians)  // Updates the stored perspective fov in radians and selects the computed lens and Node pose, preserving the stored perspective/ortho choice. Accepts finite values in (0, TAU / 2).
+void CameraNode::setFovDeg(float fovDegrees)  // Updates the stored perspective fov in degrees and selects the computed lens and Node pose, preserving the stored perspective/ortho choice. Accepts finite values in (0, 180).
+void CameraNode::setMatrices(const Mat4 & view, const Mat4 & projection)  // Selects direct world-view and GL clip-Z [-1, 1] projection matrices. The projection is converted once to the backend convention per scope. The lighting eye comes from inverse(view). Singular or non-finite input retains the previous settings. Direct matrices override node and parent pose.
+void CameraNode::setNearClip(float nearClip)  // Updates the stored near clip. Requires a finite positive value less than the stored far clip. A valid call selects the computed lens and Node pose.
+void CameraNode::setOrtho(float viewHeight, float nearClip, float farClip)  // Stores an orthographic lens with a positive finite world-space view height. Width follows the viewport aspect, independent of camera distance. Clips follow setPerspective(). A valid call selects this computed lens and the Node pose.
+void CameraNode::setPerspective(float fovRadians, float nearClip, float farClip)  // Stores the perspective lens. Fov is in radians, greater than zero and less than TAU / 2. Clips must be finite with 0 < nearClip < farClip. Invalid input retains the previous settings. A valid call selects this computed lens and the Node pose.
+void CameraNode::setProjection(const Mat4 & projection)  // Supplies a GL clip-Z [-1, 1] projection while the view and lighting eye follow the Node and its parents. The matrix is converted once per scope. Singular or non-finite input retains the previous settings. The last valid lens call wins: setPerspective, setOrtho, setFov, setFovDeg, setNearClip and setFarClip select the computed lens and Node pose; setMatrices overrides both matrices. useNodePose preserves a setProjection lens, but returns from setMatrices to the computed lens. OrbitMod pose and distance updates preserve a supplied projection. To restore the computed perspective lens, call setPerspective.
+void CameraNode::setViewportNormalized(const Rect & viewport)  // Sets a normalized rectangle with a top-left origin within the full destination, independent of the inherited viewport. The default is (0, 0, 1, 1). Finite coordinates within [0, 1] and positive extents are required; invalid input retains the previous rectangle.
+void CameraNode::useNodePose()  // Uses the inherited Node pose, preserving a setProjection lens; after setMatrices, returns to the stored computed lens. Parent scale transforms the eye but does not zoom the lens; forward and up are orthonormalized. A degenerate pose skips the pass; use an if condition or check active() before drawing.
+```
+
+### CameraViewScope — A camera pass guard. Use the explicit bool conversion in an if condition, or check active() before drawing.
+
+```cpp
+bool CameraViewScope::active() const  // Returns whether this camera pass is active. Draw only when true.
 ```
 
 ### CharEventArgs — One typed Unicode scalar, with repeat, modifier, and injection information.
@@ -3673,7 +3803,8 @@ Quaternion EasyCam::getOrientation() const  // Returns the camera's orientation 
 bool EasyCam::getOrtho() const  // Returns whether orthographic projection is selected.
 int EasyCam::getPanButton() const ⚠️deprecated  // Returns the mouse button assigned to panning.
 MouseButton EasyCam::getPanMouseButton() const  // Returns the pan binding as MouseButton.
-Vec3 EasyCam::getPosition() const  // Returns the camera's position.
+Vec3 EasyCam::getPos() const  // Returns the camera's position.
+Vec3 EasyCam::getPosition() const ⚠️deprecated  // Deprecated: use EasyCam::getPos instead. Removed in v1.0.0.
 Vec3 EasyCam::getTarget() const  // Returns the camera's look-at target.
 Vec3 EasyCam::getUpAxis() const  // Returns the camera's configured up axis.
 bool EasyCam::isMouseInputEnabled() const  // Returns whether automatic mouse input is enabled.
@@ -3771,7 +3902,6 @@ sg_view Fbo::getTextureView() const  // Returns the color sampling view; support
 int Fbo::getWidth() const  // Returns the framebuffer width.
 bool Fbo::isActive() const  // Reports whether the framebuffer has an active rendering scope.
 bool Fbo::isAllocated() const  // Reports whether framebuffer allocation succeeded.
-std::shared_ptr<void> Fbo::lifetimeToken() const  // Returns a token for observing this Fbo object's lifetime.
 bool Fbo::readPixels(unsigned char * pixels) const [+1] [macos,windows,linux,ios,android,web]  // Reads an ended Fbo as RGBA8 into Pixels with automatic sizing or a byte buffer allocated by the caller.
 bool Fbo::readPixelsFloat(float * pixels) const [+1] [macos,ios,windows,linux,android,web]  // Reads an ended Fbo as F32 into Pixels with automatic sizing or a float buffer allocated by the caller, using the source channel count.
 bool Fbo::readStencil(Pixels & pixels) const [macos,windows,linux,ios,android,web]  // Reads ended single-sample Fbo stencil bytes into one-channel U8 Pixels for debugging.
@@ -3891,7 +4021,7 @@ Font & Font::setOversampling(int n)  // Set the glyph rasterization oversampling
 void Font::setTcyDigits(int maxDigits, TcyMode inMode, TcyMode overflowMode)  // Configures how ASCII digit runs are placed in vertical text.
 void Font::setTcyLatin(TcyMode mode)  // Sets how ASCII letter runs are placed in vertical text.
 void Font::setWritingMode(WritingMode mode)  // Selects horizontal or vertical text layout.
-float Font::stringWidth(const std::string & text) const  // Returns the text width through the getWidth compatibility alias.
+float Font::stringWidth(const std::string & text) const ⚠️deprecated  // Deprecated: use Font::getWidth instead. Removed in v1.0.0.
 std::string Font::wrapTextHorizontal(const std::string & text) const  // Insert newlines to wrap horizontal text.
 std::string Font::wrapTextIfEnabled(const std::string & text) const  // Apply wrapping for the current writing mode.
 std::string Font::wrapTextVertical(const std::string & text) const  // Insert newlines to wrap vertical text into columns.
@@ -3956,6 +4086,7 @@ Texture & HasTexture::getTexture() [+1]  // Provides access to an object's textu
 TextureWrap HasTexture::getWrapU() const  // Returns the texture wrap mode on the U axis.
 TextureWrap HasTexture::getWrapV() const  // Returns the texture wrap mode on the V axis.
 bool HasTexture::hasTexture() const  // Returns whether the underlying texture is allocated.
+std::shared_ptr<void> HasTexture::lifetimeToken() const  // Returns a per-object token for borrowed observers.
 SaveResult HasTexture::save(const fs::path & path) const  // Provides a virtual interface for saving texture contents.
 void HasTexture::setFilter(TextureFilter filter)  // Sets both texture minification and magnification filters.
 void HasTexture::setMagFilter(TextureFilter filter)  // Sets the texture magnification filter.
@@ -4035,7 +4166,22 @@ SaveResult Image::save(const fs::path & path) const  // Saves the CPU image pixe
 void Image::setColor(int x, int y, const Color & c)  // Sets a CPU pixel color.
 void Image::setDebugName(const std::string & name)  // Sets the image name used for MCP inspection.
 void Image::setDirty()  // Marks the image as needing a texture update.
+void Image::setUsage(TextureUsage usage)  // Selects the texture usage for an image.
 void Image::update()  // Uploads pending CPU pixel changes to the texture.
+```
+
+### ImeCompositionEventArgs — A full marked-text snapshot with Unicode scalar offsets.
+
+```cpp
+```
+
+### IndexBuffer — Owns an immutable GPU index buffer for indexed generated-vertex draws (C++ only).
+
+```cpp
+bool IndexBuffer::allocate(const std::vector<uint16_t> & indices) [+1]  // Uploads 16-bit or 32-bit indices; the index type follows the vector type.
+void IndexBuffer::clear()  // Releases the owned index buffer and resets its count.
+int IndexBuffer::getCount() const  // Returns the number of indices, which one drawVertices() instance draws.
+bool IndexBuffer::isAllocated() const  // Returns whether the index buffer is valid.
 ```
 
 ### InputEvent — Copies input to send to a Window with Window::injectInput.
@@ -4079,6 +4225,16 @@ bool JsonWriteReflector::visit(const char * name, float & v) [+8]  // Writes one
 ### KeyEventArgs — Carries keyboard event data.
 
 ```cpp
+```
+
+### LayerNode — Owns an Fbo, draws its children into it, and composites the group in tree order.
+
+```cpp
+void LayerNode::disableClear()  // Keeps the previous frame for trails or feedback.
+void LayerNode::enableClear()  // Clears the layer each frame; enabled by default.
+Fbo & LayerNode::getFbo() [+1]  // Returns the owned Fbo.
+void LayerNode::setClearColor(const Color & color)  // Sets the color used to clear the layer before its children draw.
+void LayerNode::setOpacity(float opacity)  // Sets group opacity, clamped to 0–1; the default is 1.
 ```
 
 ### LayoutMod — A Mod that arranges child RectNodes in a vertical or horizontal stack.
@@ -4127,7 +4283,8 @@ float Light::getIntensity() const  // Returns the light intensity.
 float Light::getLensShiftX() const  // Returns the projector's horizontal lens shift.
 float Light::getLensShiftY() const  // Returns the projector's vertical lens shift.
 float Light::getLinearAttenuation() const  // Returns the linear attenuation coefficient.
-const Vec3 & Light::getPosition() const  // Returns the light's position.
+const Vec3 & Light::getPos() const  // Returns the light's position.
+const Vec3 & Light::getPosition() const ⚠️deprecated  // Deprecated: use Light::getPos instead. Removed in v1.0.0.
 const Texture * Light::getProjectionTexture() const  // Returns the projection texture.
 float Light::getProjectorAspect() const  // Returns the projector aspect ratio.
 float Light::getQuadraticAttenuation() const  // Returns the quadratic attenuation coefficient.
@@ -4250,6 +4407,8 @@ Material Material::bronze()  // Creates a bronze material preset.
 Material Material::copper()  // Creates a copper material preset.
 Material Material::emerald()  // Creates an emerald material preset.
 Material Material::fromPhong(const Color & diffuse, const Color & specular, float shininess, const Color & emissive = Color(0, 0, 0))  // Converts Phong material parameters into a PBR material.
+float Material::getAlphaCutoff() const  // Returns the Cutout alpha threshold; the default is 0.5.
+AlphaMode Material::getAlphaMode() const  // Returns the alpha mode; the default is AlphaMode::Opaque.
 float Material::getAo() const  // Returns the ambient occlusion factor.
 const Color & Material::getBaseColor() const  // Returns the material's base color.
 const Texture * Material::getBaseColorTexture() const  // Returns the base color texture pointer.
@@ -4271,6 +4430,8 @@ Material Material::iron()  // Creates an iron material preset.
 Material Material::plastic(const Color & baseColor, float roughness = 0.5)  // Creates a plastic-like material with the supplied color.
 Material Material::rubber(const Color & baseColor)  // Creates a rubber-like material with the supplied color.
 Material Material::ruby()  // Creates a ruby material preset.
+Material & Material::setAlphaCutoff(float cutoff)  // Sets the Cutout alpha threshold, clamped to [0, 1]; the default is 0.5. Returns this material.
+Material & Material::setAlphaMode(AlphaMode mode)  // Sets the GPU PBR alpha mode; the default is AlphaMode::Opaque. Returns this material.
 Material & Material::setAo(float ao)  // Sets the ambient occlusion factor.
 Material & Material::setBaseColor(const Color & c) [+1]  // Sets the material's base color.
 Material & Material::setBaseColorTexture(const Texture * tex)  // Sets the base color texture map.
@@ -4574,6 +4735,39 @@ bool OnceGate::isFirstTime()  // Checks whether the gate allows an action.
 void OnceGate::reset()  // Restores the gate to its initial state.
 ```
 
+### OrbitMod — Exclusive EasyCam-style controls for a CameraNode. Target and orbit pose use parent coordinates. Zoom scales the configured orthographic height with distance, like EasyCam.
+
+```cpp
+bool OrbitMod::canAttachTo(Node * node)  // Accepts CameraNode owners; rejects other types with a warning through the Mod policy hook.
+void OrbitMod::disableMouseInput()  // Disconnects all window listeners and cancels active gestures without changing the orbit pose.
+void OrbitMod::earlyUpdate()  // Applies the orbit pose before the owner update. Protected Mod lifecycle hook.
+void OrbitMod::enableMouseInput()  // Subscribes to the current window, once. Like EasyCam, left drag orbits, middle drag pans and wheel up decreases distance. Buttons, modifiers and sensitivities use the same defaults and setters. Only unconsumed presses and scrolls inside the screen viewport are claimed. Drag ownership lasts until release. Input starts disabled.
+float OrbitMod::getAzimuth() const  // Returns azimuth derived from the orientation, in radians.
+float OrbitMod::getDistance() const  // Returns the orbit distance.
+Modifier OrbitMod::getDragModifier() const  // Returns the configured EasyCam::Modifier.
+float OrbitMod::getElevation() const  // Returns elevation derived from the orientation, in radians.
+MouseButton OrbitMod::getOrbitMouseButton() const  // Returns the configured orbit button.
+MouseButton OrbitMod::getPanMouseButton() const  // Returns the configured pan button.
+Vec3 OrbitMod::getTarget() const  // Returns the orbit target in camera-parent coordinates.
+Vec3 OrbitMod::getUpAxis() const  // Returns the configured up axis.
+bool OrbitMod::isExclusive() const  // Returns true to request exclusive attachment through the Mod policy hook.
+bool OrbitMod::isMouseInputEnabled() const  // Returns whether automatic window mouse listeners are enabled.
+void OrbitMod::onDestroy()  // Disconnects window listeners when removed from its owner. Protected Mod lifecycle hook.
+void OrbitMod::reset()  // Resets target to zero, distance to 400 and orientation to the configured up axis.
+void OrbitMod::setAzimuth(float radians)  // Sets azimuth in radians, preserving the current elevation, as in EasyCam.
+void OrbitMod::setDistance(float d)  // Sets orbit distance, clamped to at least 0.1; default 400.
+OrbitMod & OrbitMod::setDragModifier(Modifier m)  // Requires None (default), Shift, Ctrl, Alt or Super for presses and scrolls. An accepted drag continues until release even after the modifier is released.
+void OrbitMod::setElevation(float radians)  // Sets elevation in radians, preserving azimuth. Pole views are supported without clamping.
+OrbitMod & OrbitMod::setOrbitMouseButton(MouseButton button)  // Sets the orbit button; default Left. Returns this mod.
+OrbitMod & OrbitMod::setPanMouseButton(MouseButton button)  // Sets the pan button; default Middle. Returns this mod.
+void OrbitMod::setPanSensitivity(float s)  // Sets pan sensitivity; default 1, moving the target by 0.5 units per pixel in the camera plane.
+void OrbitMod::setSensitivity(float s)  // Sets orbit and roll sensitivity; default 1. Interior orbit uses 0.01 radians per pixel at this default.
+void OrbitMod::setTarget(float x, float y, float z) [+1]  // Sets the target in camera-parent coordinates, using a Vec3 or three floats.
+void OrbitMod::setup()  // Applies the initial orbit pose when the owner joins a live tree. Protected Mod lifecycle hook.
+void OrbitMod::setUpAxis(const Vec3 & up) [+1]  // Sets the up axis (default Y-up) and rebuilds the initial orientation. Set it before the orbit angles.
+void OrbitMod::setZoomSensitivity(float s)  // Sets wheel zoom sensitivity, like EasyCam; default 10 distance units per step.
+```
+
 ### Path — Stores paths made from straight lines and curves.
 
 ```cpp
@@ -4673,12 +4867,16 @@ const char * Platform::name()  // Returns the short name of the target platform.
 ### Process — Runs an external program in the background and reports its output line by line.
 
 ```cpp
+void Process::clearEnv() [macos,windows,linux]  // Discards all saved child environment changes.
 int Process::getExitCode() const [macos,windows,linux]  // Returns the exit code of the last finished run.
 bool Process::getKillOnDestroy() const [macos,windows,linux]  // Returns whether destroying the Process kills a running program.
+std::int64_t Process::getPid() const [macos,windows,linux]  // Returns the OS process id of the last successful start.
 bool Process::isRunning() const [macos,windows,linux]  // Returns whether the program is running.
 void Process::kill() [macos,windows,linux]  // Ends the program and the processes it started.
+void Process::setEnv(const std::string & name, const std::string & value) [macos,windows,linux]  // Stores an added or overridden child environment variable.
 void Process::setKillOnDestroy(bool kill) [macos,windows,linux]  // Sets whether destroying the Process kills a running program.
 bool Process::startAsync(const std::vector<std::string> & args, const fs::path & workingDir = fs::path()) [macos,windows,linux]  // Starts the program in the background.
+void Process::unsetEnv(const std::string & name) [macos,windows,linux]  // Stores a removal from the inherited child environment.
 int Process::waitForExit() [macos,windows,linux]  // Blocks until the program has exited and returns its exit code.
 ```
 
@@ -4742,6 +4940,11 @@ Vec3 Quaternion::rotate(const Vec3 & v) const  // Rotates a vector by this quate
 Quaternion Quaternion::slerp(const Quaternion & a, const Quaternion & b, float t)  // Interpolates between quaternion rotations.
 Vec3 Quaternion::toEuler() const  // Converts this quaternion to Euler angles.
 Mat4 Quaternion::toMatrix() const  // Converts this quaternion to a rotation matrix.
+```
+
+### Range — A half-open Unicode scalar range in text.
+
+```cpp
 ```
 
 ### Ray — Represents a ray for hit testing and picking.
@@ -4809,13 +5012,21 @@ void RectNode::setSize(float w, float h) [+2]  // Sets the rectangle's dimension
 void RectNode::setWidth(float w)  // Sets the rectangle's width.
 ```
 
-### RectNodeButton — Provides a rectangular button with hover and press feedback.
+### RectNodeButton — Provides a rectangular button with click events, hover and press feedback, and a disabled state.
 
 ```cpp
+void RectNodeButton::clearFont()  // Removes the label font and returns to the bitmap label.
 void RectNodeButton::draw()  // Draws the button background and its centered label.
+const Font & RectNodeButton::getFont() const  // Returns the Font the button draws its label with.
+bool RectNodeButton::isEnabled() const  // Returns whether the button is enabled.
 bool RectNodeButton::isPressed() const  // Returns whether the button is in its pressed state.
+bool RectNodeButton::onMouseDrag(const MouseDragEventArgs & e)  // Runs the inherited drag handling unless the button is disabled.
+void RectNodeButton::onMouseEnter()  // Requests a redraw when the pointer enters the button.
+void RectNodeButton::onMouseLeave()  // Requests a redraw when the pointer leaves the button.
 bool RectNodeButton::onMousePress(const MouseEventArgs & e)  // Sets the button's pressed state and runs the inherited press handling.
 bool RectNodeButton::onMouseRelease(const MouseEventArgs & e)  // Clears the button's pressed state and runs the inherited release handling.
+void RectNodeButton::setEnabled(bool enabled)  // Enables or disables the button.
+void RectNodeButton::setFont(const Font & font)  // Sets the Font used to draw the button's label.
 ```
 
 ### Reflector — Defines the visitor interface for reflected values.
@@ -4933,6 +5144,11 @@ void ScrollContainer::updateScrollBounds()  // Recalculates the scroll limits fr
 void ScrollEventArgs::syncLegacy()  // Copies the scroll amounts into legacy scroll fields.
 ```
 
+### Segment — A half-open marked-text range with a native style hint.
+
+```cpp
+```
+
 ### SendResult — Contains the immediate result of an asynchronous send request.
 
 ```cpp
@@ -4976,9 +5192,10 @@ const std::string & SerialDeviceInfo::getDevicePath() const  // Returns the devi
 void Shader::applyUniforms()  // Uploads all stored uniform blocks to the current GPU pipeline.
 void Shader::begin()  // Starts a scope for drawing with this shader.
 void Shader::clear()  // Releases this shader's GPU resources and resets its loaded state.
+void Shader::clearBlendMode()  // Clears this shader’s own blend setting.
 sg_pipeline_desc Shader::createPipelineDesc()  // Builds the pipeline settings used by this shader.
 void Shader::createVertexBuffer()  // Creates the vertex and index buffers for shader drawing.
-void Shader::drawVertices(int vertexCount, int instanceCount = 1)  // Draws non-indexed triangles without uploading vertices or indices.
+void Shader::drawVertices(int vertexCount, int instanceCount = 1) [+1]  // Draws triangles generated in the vertex shader, without uploading vertices; optionally indexed by an IndexBuffer.
 void Shader::end()  // Ends this shader's active drawing scope.
 void Shader::fillTextureBindings(sg_bindings & bind) const  // Copies stored texture bindings into a sokol bindings structure.
 bool Shader::isLoaded() const  // Returns whether shader loading succeeded.
@@ -4987,6 +5204,8 @@ void Shader::onBegin()  // Runs when this shader's drawing scope begins.
 void Shader::onEnd()  // Runs when this shader's drawing scope ends.
 sg_pipeline Shader::pipelineForCurrentTarget()  // Returns a shader pipeline compatible with the current render target.
 ShaderScope Shader::scoped()  // Calls `Shader::begin()` now and `Shader::end()` automatically at scope exit, also on an early return.
+void Shader::setBlendDesc(const BlendDesc & desc)  // Sets and activates this shader’s own blend equations.
+void Shader::setBlendMode(BlendMode mode)  // Sets a fixed blend mode for this shader.
 bool Shader::setStorageBuffer(int slot, const StorageBuffer & buffer)  // Binds read-only storage for deferred graphics drawing (C++ only).
 void Shader::setTexture(int slot, sg_image image, sg_sampler sampler) [+1]  // Stores a texture binding for a shader slot.
 void Shader::setUniform(int slot, float value) [+9]  // Stores uniform-block data for a shader slot.
@@ -5007,10 +5226,12 @@ void Sound::clearChannelGains()  // Clear the per-output-channel gains.
 void Sound::clearChannelMap()  // Clear the explicit channel routing.
 std::shared_ptr<const std::vector<float>> Sound::getChannelGains() const  // Return a snapshot of the per-output-channel gains.
 std::shared_ptr<const std::vector<std::vector<int>>> Sound::getChannelMap() const  // Return a snapshot of the explicit channel routing.
+float Sound::getCurrentTime() const  // Return the playback position.
 float Sound::getDuration() const  // Return the total audio duration.
 MixMode Sound::getMixMode() const  // Return the stored channel mixing mode.
 float Sound::getPan() const  // Return the stored stereo balance.
-float Sound::getPosition() const  // Return the playback position.
+float Sound::getPos() const  // Returns the playback position as a fraction from 0 to 1.
+float Sound::getPosition() const ⚠️deprecated  // Deprecated: use Sound::getCurrentTime (seconds) instead. Removed in v1.0.0.
 float Sound::getSpeed() const  // Return the stored playback speed.
 float Sound::getVolume() const  // Return the stored volume multiplier.
 bool Sound::isLoaded() const  // Report whether a source is assigned.
@@ -5023,14 +5244,16 @@ void Sound::loadFromBuffer(const SoundBuffer & buf) [+1]  // Assign a prepared P
 LoadResult Sound::loadStream(const fs::path & path, int maxPolyphony = 1) [macos,windows,linux,android,ios]  // Prepare an audio file for streaming playback.
 void Sound::loadTestTone(float frequency = 440.0, float duration = 1.0)  // Generate a sine-wave test tone as the sound source.
 void Sound::pause()  // Pause the current voice.
-bool Sound::play()  // Start playback from the beginning.
+bool Sound::play()  // Start playback.
 void Sound::resume()  // Resume the paused voice.
 void Sound::setChannelGains(const std::vector<float> & gains)  // Set a gain multiplier for each output channel.
 void Sound::setChannelMap(const std::vector<int> & map) [+1]  // Set explicit routing from source channels to output channels.
+void Sound::setCurrentTime(float seconds)  // Seek to a playback time.
 void Sound::setLoop(bool loop)  // Enable or disable looping.
 void Sound::setMixMode(MixMode m)  // Set the channel routing preset.
 void Sound::setPan(float pan)  // Set the stereo balance.
-void Sound::setPosition(float seconds)  // Seek to a playback time.
+void Sound::setPos(float fraction)  // Seeks to a playback position given as a fraction from 0 to 1.
+void Sound::setPosition(float seconds) ⚠️deprecated  // Deprecated: use Sound::setCurrentTime (seconds) instead. Removed in v1.0.0.
 void Sound::setSpeed(float speed)  // Sets the playback speed.
 void Sound::setVolume(float vol)  // Sets the playback volume.
 void Sound::stop()  // Stops playback and releases the voice.
@@ -5267,6 +5490,7 @@ bool Texture::isAllocated() const  // Returns the texture allocation flag.
 bool Texture::isCompressed() const  // Reports whether the stored pixel format is compressed.
 bool Texture::isCubemap() const  // Returns the stored cubemap flag.
 bool Texture::isPremultipliedAlpha() const  // Returns whether the texture is marked as using premultiplied alpha.
+std::shared_ptr<void> Texture::lifetimeToken() const  // Returns a per-object token for borrowed observers.
 void Texture::loadCubemapData(const void *const * faces, size_t faceSize)  // Uploads all six cubemap faces together.
 void Texture::loadData(const Pixels & pixels) [+2]  // Uploads pixel data to an allocated texture.
 void Texture::setFilter(TextureFilter filter)  // Sets both minification and magnification filters.
@@ -5278,6 +5502,18 @@ void Texture::setWrapU(TextureWrap wrap)  // Sets the horizontal wrap mode.
 void Texture::setWrapV(TextureWrap wrap)  // Sets the vertical wrap mode.
 void Texture::unbind() const  // Disables immediate-mode texturing.
 void Texture::updateCompressed(const void * data, size_t dataSize)  // Recreates the texture from replacement compressed data.
+```
+
+### TextureNode — Displays a borrowed HasTexture or Texture inside a RectNode.
+
+```cpp
+void TextureNode::draw()  // Draws the selected texture region using the current fit mode.
+FitMode TextureNode::getFitMode() const  // Returns the current fit mode.
+bool TextureNode::localToTexture(const Vec2 & local, Vec2 & texturePoint) const  // Maps a node-local point to top-left-origin texture pixels.
+void TextureNode::resetSubsection()  // Uses the whole current texture as the source region again.
+void TextureNode::setFitMode(FitMode mode)  // Sets how the selected source region fits the node rect.
+void TextureNode::setSource(const HasTexture & source) [+1]  // Changes the borrowed HasTexture or Texture displayed by the node.
+void TextureNode::setSubsection(const Rect & source)  // Selects a source rect in texture pixels before fitting.
 ```
 
 ### Thread — Provides a base class for background workers.
@@ -5539,11 +5775,11 @@ void VideoGrabber::update() [macos,windows,linux,ios,web]  // Process camera upd
 ```cpp
 void VideoPlayer::close() [macos,windows,linux,ios,web]  // Closes the video and releases its resources.
 void VideoPlayer::draw(float x, float y) const [+1] [macos,windows,linux,ios,web]  // Draws the current video image.
+std::vector<uint8_t> VideoPlayer::extractAudioData() const [macos,windows,linux,ios]  // Extracts the source audio bytes.
 bool VideoPlayer::extractFrame(const fs::path & path, Pixels & outPixels, float timeSec, float * outDuration = nullptr) [+3] [macos,windows,linux,ios,web]  // Extracts a video frame at a specified time.
 bool VideoPlayer::extractKeyFrame(const fs::path & path, Pixels & outPixels, float timeSec, float * outDuration = nullptr) [+3] [macos,windows,linux,ios,web]  // Extracts an approximate frame using a backward keyframe seek.
 int VideoPlayer::getAudioChannels() const [macos,windows,linux,ios]  // Returns the audio channel count.
 uint32_t VideoPlayer::getAudioCodec() const [macos,windows,linux,ios]  // Returns the source audio codec identifier.
-std::vector<uint8_t> VideoPlayer::getAudioData() const [macos,windows,linux,ios]  // Extracts the source audio bytes.
 int VideoPlayer::getAudioSampleRate() const [macos,windows,linux,ios]  // Returns the source audio sample rate.
 bool VideoPlayer::getAutoPoster() const [macos,windows,linux,ios,web]  // Returns whether automatic poster frames are enabled.
 int VideoPlayer::getCurrentFrameImpl() const [macos,windows,linux,ios,web]  // Returns the current frame index through the playback backend.
@@ -5556,7 +5792,8 @@ fs::path VideoPlayer::getPath() const [macos,windows,linux,ios,web]  // Returns 
 const Pixels & VideoPlayer::getPixels() const [macos,windows,linux,ios,web]  // Return read-only RGBA Pixels owned by the player; may be empty on any platform during hardware decode.
 unsigned char * VideoPlayer::getPixelsUV() [macos,windows,linux,ios,web]  // Returns a pointer to the interleaved NV12 chroma plane.
 unsigned char * VideoPlayer::getPixelsY() [macos,windows,linux,ios,web]  // Returns a pointer to the NV12 luma plane.
-float VideoPlayer::getPosition() const [macos,windows,linux,ios,web]  // Returns the normalized playback position.
+float VideoPlayer::getPos() const [macos,windows,linux,ios,web]  // Returns the normalized playback position.
+float VideoPlayer::getPosition() const ⚠️deprecated [macos,windows,linux,ios,web]  // Deprecated: use VideoPlayer::getPos instead. Removed in v1.0.0.
 float VideoPlayer::getRotation() const [macos,windows,linux,ios,web]  // Returns the stream display rotation in radians.
 int VideoPlayer::getRotationDeg() const [macos,windows,linux,ios,web]  // Returns the stream display rotation in degrees.
 Texture & VideoPlayer::getTexture() [+1] [macos,windows,linux,ios,web]  // Return the display texture; may be empty on any platform during hardware decode.
@@ -5584,7 +5821,7 @@ void VideoPlayer::setGammaCorrection(float gamma) [macos,windows,linux,ios,web] 
 void VideoPlayer::setLoopImpl(bool loop) [macos,windows,linux,ios,web]  // Applies the loop setting to the playback backend.
 void VideoPlayer::setPanImpl(float pan) [macos,windows,linux,ios,web]  // Handles an unsupported audio pan request.
 void VideoPlayer::setPausedImpl(bool paused) [macos,windows,linux,ios,web]  // Changes the backend pause state.
-void VideoPlayer::setPositionImpl(float pct) [macos,windows,linux,ios,web]  // Seeks the backend and remembers the requested poster position.
+void VideoPlayer::setPosImpl(float pct) [macos,windows,linux,ios,web]  // Seeks the backend and remembers the requested poster position.
 void VideoPlayer::setSpeedImpl(float speed) [macos,windows,linux,ios,web]  // Applies the playback speed to the backend.
 void VideoPlayer::setUseHwAccel(bool enable) [macos,windows,linux,ios,web]  // Sets the hardware decoding preference.
 void VideoPlayer::setVolumeImpl(float vol) [macos,windows,linux,ios,web]  // Applies the audio volume to the playback backend.
@@ -5600,10 +5837,11 @@ bool VideoPlayerBase::canUseFrameApis() const  // Check whether frame-based oper
 void VideoPlayerBase::clearPlaybackError()  // Clear pending and delivered playback errors.
 void VideoPlayerBase::close()  // Closes the video and releases its resources.
 bool VideoPlayerBase::dispatchPlaybackError(const char * logModule = "VideoPlayer")  // Deliver a queued playback error.
+std::vector<uint8_t> VideoPlayerBase::extractAudioData() const  // Return audio bytes in their original format.
 void VideoPlayerBase::firstFrame()  // Seeks to the first video frame.
 int VideoPlayerBase::getAudioChannels() const  // Return the audio channel count.
 uint32_t VideoPlayerBase::getAudioCodec() const  // Return the audio codec identifier.
-std::vector<uint8_t> VideoPlayerBase::getAudioData() const  // Return audio bytes in their original format.
+std::vector<uint8_t> VideoPlayerBase::getAudioData() const ⚠️deprecated  // Deprecated: use extractAudioData().
 int VideoPlayerBase::getAudioSampleRate() const  // Return the audio sample rate.
 int VideoPlayerBase::getCurrentFrame() const  // Return the current frame index.
 int VideoPlayerBase::getCurrentFrameImpl() const  // Provide the backend current-frame query.
@@ -5615,7 +5853,8 @@ float VideoPlayerBase::getHeight() const  // Returns the video height.
 std::string VideoPlayerBase::getHwAccelName() const  // Return the reported decode backend name.
 float VideoPlayerBase::getPan() const  // Returns the stored stereo pan.
 const Pixels & VideoPlayerBase::getPixels() const  // Return read-only RGBA Pixels owned by the player; may be empty on any platform during hardware decode.
-float VideoPlayerBase::getPosition() const  // Return the normalized playback position.
+float VideoPlayerBase::getPos() const  // Return the normalized playback position.
+float VideoPlayerBase::getPosition() const ⚠️deprecated  // Deprecated: use VideoPlayerBase::getPos instead. Removed in v1.0.0.
 float VideoPlayerBase::getResyncThreshold() const  // Returns the playback catch-up threshold in seconds.
 float VideoPlayerBase::getSpeed() const  // Returns the stored playback speed.
 Texture & VideoPlayerBase::getTexture() [+1]  // Return the player's video texture.
@@ -5653,9 +5892,11 @@ void VideoPlayerBase::setPan(float pan)  // Sets the requested stereo pan.
 void VideoPlayerBase::setPanImpl(float pan)  // Apply stereo pan to the playback backend.
 void VideoPlayerBase::setPaused(bool paused)  // Pauses or resumes playback.
 void VideoPlayerBase::setPausedImpl(bool paused)  // Provide backend pause control.
-void VideoPlayerBase::setPosition(float pct)  // Seek to a normalized playback position.
-void VideoPlayerBase::setPositionImpl(float pct)  // Provide backend seeking to a normalized position.
-void VideoPlayerBase::setResyncThreshold(float seconds)  // Sets the Linux playback lag threshold for trying to catch up (default 0.5 seconds), not a maximum lag; keyframe spacing and decoding speed determine the lag. HapPlayer uses it for hard audio resynchronization.
+void VideoPlayerBase::setPos(float pct)  // Seek to a normalized playback position.
+void VideoPlayerBase::setPosImpl(float pct)  // Provide backend seeking to a normalized position.
+void VideoPlayerBase::setPosition(float fraction) ⚠️deprecated  // Deprecated: use VideoPlayerBase::setPos instead. Removed in v1.0.0.
+void VideoPlayerBase::setPositionImpl(float) ⚠️deprecated  // Deprecated seek hook: override setPosImpl instead. Removed in v1.0.0.
+void VideoPlayerBase::setResyncThreshold(float seconds)  // Sets the Linux playback lag threshold for trying to catch up (default 0.5 seconds), not a maximum lag; keyframe spacing and decoding speed determine the lag. `tcx::hap::Player` uses it for hard audio resynchronization.
 void VideoPlayerBase::setSpeed(float speed)  // Sets the requested playback speed.
 void VideoPlayerBase::setSpeedImpl(float speed)  // Apply playback speed to the playback backend.
 void VideoPlayerBase::setVolume(float vol)  // Sets the audio volume.
@@ -5691,6 +5932,16 @@ SaveResult VideoWriter::submitFrame(double timeSec) [macos]  // Submits the prev
 SaveResult VideoWriter::writeAudio(const float * interleaved, int frames, double timeSec) [macos,windows,linux,android,ios]  // Appends audio samples at a specified presentation time.
 ```
 
+### ViewportNode — Uses its rectangle as a small screen for its children.
+
+```cpp
+```
+
+### ViewportScope — Scope guard returned by scopedViewport().
+
+```cpp
+```
+
 ### Window — A window on the screen, with its own App, events and drawing state.
 
 ```cpp
@@ -5699,9 +5950,11 @@ void Window::close()  // Requests closure of this window.
 void Window::destroyApp()  // Removes the App from this window and leaves the window open and empty.
 CoreEvents & Window::events()  // Returns this window's event collection.
 std::shared_ptr<App> Window::getApp() const  // Returns the App currently attached to this window.
+Appearance Window::getAppearance() const  // Returns this window's requested appearance, initially Auto.
 float Window::getFps() const  // Returns this window's measured update rate.
 int Window::getHeight() const  // Returns this window's content height.
-IVec2 Window::getPosition() const [macos,windows,linux]  // Reads this window’s position in OS screen coordinates; use it on desktop when you need the decorated frame location. Returns (-1, -1) when unavailable.
+IVec2 Window::getPos() const [macos,windows,linux]  // Reads this window’s position in OS screen coordinates; use it on desktop when you need the decorated frame location. Returns (-1, -1) when unavailable.
+IVec2 Window::getPosition() const ⚠️deprecated [macos,windows,linux]  // Deprecated: use Window::getPos instead. Removed in v1.0.0.
 float Window::getTargetFps() const  // Returns this window's target drawing rate.
 const std::string & Window::getTitle() const  // Returns the title stored for this window.
 int Window::getWidth() const  // Returns this window's content width.
@@ -5712,12 +5965,17 @@ bool Window::isOccluded() const  // Returns whether this window is explicitly hi
 bool Window::isOpen() const  // Returns whether this window is open.
 bool Window::isVisible() const  // Returns this open window's requested visibility.
 void Window::setApp(Args &&... args)  // Creates a new App of the given class and puts it in this window.
+void Window::setAppearance(Appearance appearance) [macos,windows,linux]  // Sets this window's requested native chrome appearance, initially Auto.
 void Window::setClearColor(const Color & c)  // Sets this window's background clear color.
 void Window::setDrawWhileHidden(bool allow)  // Keeps desktop windows drawing while hidden for Spout/Syphon/NDI or recording; has no effect on iOS/Android.
 void Window::setFps(float fps)  // Sets this window's target frame rate.
 void Window::setFullscreen(bool full)  // Sets this window's fullscreen mode.
+void Window::setImeCaretRect(Rect rect)  // Positions composition and candidates at this window’s caret line.
+void Window::setImeEnabled(bool enabled)  // Enables IME for this window; enabled by default.
+void Window::setImePresentation(ImePresentation presentation)  // Chooses OS or application drawing of marked text for this window.
 void Window::setIndependentFps(float updateFps, float drawFps)  // Sets separate update and drawing rates for this window.
-void Window::setPosition(int x, int y) [macos,windows,linux]  // Move this window on the desktop, in screen coordinates with the primary display's top-left at (0, 0); a display left of or above the primary one has negative coordinates. To fill a second display, move the window there first and then call setFullscreen — fullscreen covers the display the window is currently on
+void Window::setPos(int x, int y) [macos,windows,linux]  // Move this window on the desktop, in screen coordinates with the primary display's top-left at (0, 0); a display left of or above the primary one has negative coordinates. To fill a second display, move the window there first and then call setFullscreen — fullscreen covers the display the window is currently on
+void Window::setPosition(int x, int y) ⚠️deprecated [macos,windows,linux]  // Deprecated: use Window::setPos instead. Removed in v1.0.0.
 void Window::setQuitOnClose(bool enabled)  // Sets whether closing this window also quits the process.
 void Window::setSize(int width, int height)  // Resizes this window's content area.
 void Window::setTitle(const std::string & title)  // Sets this window's title.
@@ -5743,6 +6001,7 @@ WindowSettings & WindowSettings::setShaderPoolSize(int count)  // Sets the start
 WindowSettings & WindowSettings::setSize(int w, int h)  // Sets the initial window dimensions.
 WindowSettings & WindowSettings::setSwapInterval(int interval)  // Sets the requested VSync presentation interval.
 WindowSettings & WindowSettings::setTitle(const std::string & t)  // Sets the initial window title.
+WindowSettings & WindowSettings::setTransparent(bool enabled)  // Requests transparent window compositing at creation.
 WindowSettings & WindowSettings::setVisible(bool enabled)  // Sets whether a window starts visible.
 WindowSettings & WindowSettings::setVulkanUploadSize(size_t bytes)  // Sets Vulkan's startup per-frame CPU-to-GPU upload limit; default 64 MiB, ignored by other backends.
 ```
@@ -5803,6 +6062,8 @@ ToolBuilder & mcp::ToolBuilder::level(ToolLevel value)  // Sets the access level
 ## Enums
 
 ```cpp
+enum AlphaMode { Opaque, Cutout, Blend }  // Controls GPU PBR alpha handling: Opaque, Cutout or Blend.
+enum Appearance { Auto, Light, Dark }  // Selects automatic, light, or dark native window appearance.
 enum AudioBackend { Default, Null, WASAPI, DirectSound, WinMM, CoreAudio, PulseAudio, ALSA, JACK, AAudio, OpenSLES, WebAudio }  // Selects the audio engine backend.
 enum AudioContentType { Default, Music }  // Selects the AAudio output content type for background music.
 enum AudioInitFailure { None, NoBackend, DeviceOpen, DeviceStart }  // Identifies the stage at which audio initialization failed.
@@ -5815,6 +6076,7 @@ enum BlendMode { Alpha, Add, Multiply, Screen, Subtract, Disabled, Custom }  // 
 enum BlendOp { Add, Subtract, ReverseSubtract, Minimum, Maximum }  // Selects Add, Subtract, ReverseSubtract, Minimum or Maximum.
 enum ChipSoundNote::Wave { Sin, Square, Triangle, Sawtooth, Noise, PinkNoise, Silent }  // Defines the waveform choices for ChipSoundNote.
 enum Codec { None, LZ4 }  // Selects a byte-buffer compression codec.
+enum CornerType { Round, Squircle, Superellipse }  // Selects the corner shape of a RectNodeButton background.
 enum Cursor { Default, Arrow, IBeam, Crosshair, Hand, ResizeEW, ResizeNS, ResizeNWSE, ResizeNESW, ResizeAll, NotAllowed, Custom0, Custom1, Custom2, Custom3, Custom4, Custom5, Custom6, Custom7, Custom8, Custom9, Custom10, Custom11, Custom12, Custom13, Custom14, Custom15 }  // Selects a mouse cursor shape.
 enum CurveStyle::Mode { Tolerance, Resolution }  // Selects how curves are divided into line segments.
 enum Deliver { Inline, Main }  // Selects the delivery thread for an event listener.
@@ -5822,7 +6084,10 @@ enum Direction { Left, Center, Right, Top, Bottom, Baseline }  // Represents a d
 enum EaseMode { In, Out, InOut }  // Selects the direction of an easing curve.
 enum EaseType { Linear, Quad, Cubic, Quart, Quint, Sine, Expo, Circ, Back, Elastic, Bounce, Custom }  // Selects an easing curve family.
 enum EasyCam::Modifier { None, Shift, Ctrl, Alt, Super }  // Specifies a modifier key for camera mouse control.
+enum FitMode { None, Fit, Fill, Stretch }  // Places a selected texture region inside a TextureNode.
 enum ImageType { Color, Grayscale }  // Defines color and grayscale image types.
+enum ImeCompositionEventArgs::Style { Unspecified, Input, Converted, Target, Error }  // Unspecified, Input, Converted, Target and Error marked-text hints.
+enum ImePresentation { System, Inline }  // System draws preedit with the OS; Inline requests app-drawn preedit.
 enum KinsokuLevel { Off, PunctuationOnly, Standard }  // Selects Japanese line-breaking restrictions for text wrapping.
 enum LayoutDirection { Vertical, Horizontal }  // Selects the stacking axis for child layout.
 enum LightType { Directional, Point, Spot }  // Identifies a directional, point, or spot light.
@@ -6300,7 +6565,7 @@ Sound sfx = bundle.build();
         cam.setOrbitMouseButton(MouseButton::Right);
     }
     ```
-20. **`setBlendMode()` inside a 3D scene kills depth — restore it with `enableDepthTest()`.** Every blend pipeline (Alpha, Add, even Disabled) has depth write/test OFF by default; only the 3D pipeline (screen setup / `EasyCam::begin()`) writes depth. Geometry then renders in submission order (e.g. a box's unlit bottom face overwrites its lit front face). Call `tc::enableDepthTest()` after the blend-mode change to restore depth testing (LESS_EQUAL) for all subsequent draws. `Add`, `Screen`, `Multiply` and `Subtract` test without writing depth; `Alpha` (the default, also used for opaque 3D) and `Disabled` keep writing it. Translucent `Alpha` also writes depth, so draw opaque objects first and translucent ones back to front; TrussC does not sort draws. The setting persists like the blend mode (across frames and Fbo passes) until `disableDepthTest()` — call that before 2D overlays (HUD, text) so they draw on top. Query with `isDepthTestEnabled()`.
+20. **`setBlendMode()` inside a 3D scene kills depth — restore it with `enableDepthTest()`.** Every blend pipeline (Alpha, Add, even Disabled) has depth write/test OFF by default; only the 3D pipeline selected by perspective screen setup writes depth. (`EasyCam::begin()` turns the flag on for its scope, so a blend-mode change inside an EasyCam keeps depth.) Geometry then renders in submission order (e.g. a box's unlit bottom face overwrites its lit front face). Call `tc::enableDepthTest()` after the blend-mode change to restore depth testing (LESS_EQUAL) for all subsequent draws. `Add`, `Screen`, `Multiply` and `Subtract` test without writing depth; `Alpha` (the default, also used for opaque 3D) and `Disabled` keep writing it. Translucent `Alpha` also writes depth, so draw opaque objects first and translucent ones back to front; TrussC does not sort draws. The setting persists like the blend mode (across frames and Fbo passes) until `disableDepthTest()` — call that before 2D overlays (HUD, text) so they draw on top. Lit drawing (a material selected with `setMaterial()`, then a mesh with normals, including `drawBox()`/`drawSphere()`) ignores the flag and always tests and writes depth, so also call `clearMaterial()` before unlit overlays. Query with `isDepthTestEnabled()`.
 21. **IBL no-ops on iOS Safari (wasm).** `Environment::loadProcedural()`/`loadFromHDR()` return false on iOS web (the cube-face bake breaks the canvas swapchain there); PBR falls back to flat hemisphere ambient + direct lights. Don't rely on IBL reflections for cross-platform looks if you target iOS web. Native, desktop web, and Android web are unaffected.
 22. **Don't hand-parse JSON/XML.** `tc::Json` (nlohmann) and `tc::Xml` (pugixml) are bundled and included via `<TrussC.h>` — use `loadJson`/`parseJson`/`loadXml`/`parseXml`.
 23. **Move things with `getDeltaTime()` / `getElapsedTime()`, not a fixed step per frame.** The frame rate follows the monitor (60/120/144 Hz, or 30 on some external displays), so `x += 2` runs at different speeds on different screens; `x += speed * getDeltaTime()` does not.

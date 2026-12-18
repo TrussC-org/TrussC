@@ -17,7 +17,7 @@ void tcApp::draw() {
     clear(0.12f);
 
     // Show current window position
-    auto pos = getWindowPosition();
+    auto pos = getWindowPos();
     string info = "Window Position: (" + to_string(pos.x) + ", " + to_string(pos.y) + ")";
     drawBitmapString(info, 20, 40);
 
@@ -32,14 +32,14 @@ void tcApp::draw() {
 }
 
 void tcApp::keyPressed(int key) {
-    auto pos = getWindowPosition();
+    auto pos = getWindowPos();
     int step = 50;
 
-    if (key == KEY_LEFT)  setWindowPosition(pos.x - step, pos.y);
-    if (key == KEY_RIGHT) setWindowPosition(pos.x + step, pos.y);
-    if (key == KEY_UP)    setWindowPosition(pos.x, pos.y - step);
-    if (key == KEY_DOWN)  setWindowPosition(pos.x, pos.y + step);
-    if (key == 'R') setWindowPosition(100, 100);
+    if (key == KEY_LEFT)  setWindowPos(pos.x - step, pos.y);
+    if (key == KEY_RIGHT) setWindowPos(pos.x + step, pos.y);
+    if (key == KEY_UP)    setWindowPos(pos.x, pos.y - step);
+    if (key == KEY_DOWN)  setWindowPos(pos.x, pos.y + step);
+    if (key == 'R') setWindowPos(100, 100);
 }
 
 void tcApp::keyReleased(int key) {}

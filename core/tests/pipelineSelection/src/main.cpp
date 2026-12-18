@@ -91,19 +91,23 @@ void recipeMutationChecks() {
     for (bool blend : {true, false, true}) {
         const Color expected(blend ? 0.5f : 1.f, 0, 0);
         fbo.begin(0,0,0);
-        shader.setBlend(blend); setColor(1,0,0,0.5f);
+        setBlendMode(blend ? BlendMode::Alpha : BlendMode::Disabled);
+        shader.setBlend(!blend); setColor(1,0,0,0.5f);
         shader.begin(); drawRect(-0.8f,-0.8f,1.6f,1.6f); shader.end();
         fbo.end();
-        expect(read(fbo),16,12,expected,"draw uses current protected recipe blend");
+        expect(read(fbo),16,12,expected,"draw uses current target blend");
         fbo.begin(0,0,0);
+        setBlendMode(BlendMode::Add);
         fullscreen.setBlend(blend); fullscreen.draw();
         fbo.end();
         expect(read(fbo),16,12,expected,"FullscreenShader uses current protected recipe blend");
         fbo.begin(0,0,0);
-        generated.setBlend(blend); generated.drawVertices(3);
+        setBlendMode(blend ? BlendMode::Alpha : BlendMode::Disabled);
+        generated.setBlend(!blend); generated.drawVertices(3);
         fbo.end();
-        expect(read(fbo),16,12,expected,"drawVertices uses current protected recipe blend");
+        expect(read(fbo),16,12,expected,"drawVertices uses current target blend");
     }
+    resetBlendMode();
 }
 void recipeRetirementChecks(RecipeShader& shader) {
     auto& target = internal::currentTarget();
@@ -392,6 +396,8 @@ void nv12RotationChecks() {
 #endif
 }
 void transformedConsumers(int samples, TextureFormat format) {
+    // The preceding style fixture leaves Add selected; choose Alpha explicitly.
+    setBlendMode(BlendMode::Alpha);
     Fbo fbo; fbo.allocate(160,96,samples,format);
     Texture source; unsigned char bytes[]={255,0,0,255}; source.allocate(1,1,TextureFormat::RGBA8,TextureUsage::Dynamic); source.loadData(bytes,1,1,4);
     auto lut=tcx::lut::createIdentity(2); tcx::lut::LutShader shader; check("LUT loads",shader.load()); shader.setLut(lut); shader.setTexture(source);
@@ -451,7 +457,11 @@ void transformedConsumers(int samples, TextureFormat format) {
     shader.drawSubsection(5,5,20,24,1,0,1,1); popScissor(); fbo.end();
     auto halfPixels=read(fbo);
     expect(halfPixels,44,20,Color(0,128.f/255,0),"LUT half-alpha subsection UVs");
-    check("LUT retains its established alpha equation",std::abs(std::lround(halfPixels.getColor(44,20).a*255)-128)<=1);
+    check("LUT Alpha preserves opaque destination alpha",std::abs(std::lround(halfPixels.getColor(44,20).a*255)-255)<=1);
+    fbo.begin(0,0,0,0); setupScreenOrtho(); translate(20,10); scale(2,1); pushScissor(40,16,12,16);
+    shader.drawSubsection(5,5,20,24,1,0,1,1); popScissor(); fbo.end();
+    const auto transparentPixels=read(fbo);
+    check("LUT Alpha accumulates on transparent destination",std::abs(std::lround(transparentPixels.getColor(44,20).a*255)-128)<=1);
     save(halfPixels,"lut-half-subsection-"+std::to_string(samples)+"-"+formatName(format));
 #if defined(__linux__) && !defined(__ANDROID__)
     // Fractional host DPI cannot leak into an attachment-coordinate NV12 draw.

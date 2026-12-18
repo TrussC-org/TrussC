@@ -27,6 +27,11 @@ class CameraContext {
 public:
     Mat4  view       = Mat4::identity();
     Mat4  projection = Mat4::identity();
+    float viewX = 0.0f, viewY = 0.0f;
+    bool viewportBounded = false;
+    bool containsScreenPoint(float x, float y) const {
+        return !viewportBounded || (x >= viewX && y >= viewY && x < viewX + viewW && y < viewY + viewH);
+    }
     float viewW = 0.0f;
     float viewH = 0.0f;
     // FBO contexts are not pickable: a click on the main screen must not be
@@ -45,11 +50,18 @@ public:
             return Ray::fromScreenPoint2D(screenX, screenY);
         }
 
+        screenX -= viewX;
+        screenY -= viewY;
         // Screen -> NDC (flip Y: screen Y is down, NDC Y is up)
         float ndcX = (screenX / viewW) * 2.0f - 1.0f;
         float ndcY = 1.0f - (screenY / viewH) * 2.0f;
 
-        Mat4 invMvp = (projection * view).inverted();
+        Mat4 invMvp;
+        // Orthographic screen matrices have small determinants at ordinary
+        // desktop resolutions; use the scale-relative checked inverse.
+        if (!(projection * view).tryInvert(invMvp)) {
+            return Ray::fromScreenPoint2D(screenX + viewX, screenY + viewY);
+        }
         Vec4 nearClip = invMvp * Vec4(ndcX, ndcY, internal::ndcNearZ(), 1.0f);
         Vec4 midClip  = invMvp * Vec4(ndcX, ndcY, internal::ndcMidZ(),  1.0f);
         if (std::abs(nearClip.w) < 1e-7f || std::abs(midClip.w) < 1e-7f) {
@@ -67,8 +79,8 @@ public:
         Vec4 clip = (projection * view) * Vec4(worldPos.x, worldPos.y, worldPos.z, 1.0f);
         if (clip.w < 1e-4f) return Vec3(0.0f, 0.0f, -1.0f);   // behind / at camera
         Vec3 ndc(clip.x / clip.w, clip.y / clip.w, clip.z / clip.w);
-        return Vec3((ndc.x + 1.0f) * 0.5f * viewW,
-                    (1.0f - ndc.y) * 0.5f * viewH,
+        return Vec3(viewX + (ndc.x + 1.0f) * 0.5f * viewW,
+                    viewY + (1.0f - ndc.y) * 0.5f * viewH,
                     internal::depthFromNdcZ(ndc.z));
     }
 };
@@ -94,6 +106,9 @@ inline void registerCameraContext(const Mat4& view, const Mat4& projection,
 struct PickRaySource {
     float screenX = 0.0f;
     float screenY = 0.0f;
+    // Layer/viewport descendants are picked through the composed image's
+    // enclosing camera, rather than their offscreen or viewport camera stamp.
+    bool compositedSubtree = false;
     bool hasFixedRay = false;
     Ray fixedRay;
 

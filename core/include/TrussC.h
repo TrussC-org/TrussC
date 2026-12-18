@@ -22,7 +22,7 @@
 // sokol headers
 #include "sokol/sokol_log.h"
 #define SOKOL_NO_ENTRY  // We define our own main()
-#include "sokol/sokol_app_tc.h"
+#include "tc/app/backend/tc_app.h"
 #include "tc/app/internal/tcWindowFullscreen.h"
 #include "sokol/sokol_gfx.h"
 #include "sokol/sokol_glue.h"
@@ -306,6 +306,7 @@ namespace internal {
 // RenderContext class (holds drawing state)
 #include "tc/graphics/tcRenderContext.h"
 #include "tc/app/internal/tcWindowRuntime.h"
+#include "tc/app/internal/tcAppearance.h"
 
 // Global mouse state + window-space getters (mouseX/Y, getGlobalMouseX, ...)
 #include "tc/app/tcMouseGlobal.h"
@@ -317,7 +318,7 @@ namespace internal {
 // Reopen namespace
 namespace trussc {
 
-// Version: git-tag derived — tc::getVersion() in tc/utils/tcVersion.h
+// Version: git-tag derived — trussc::getVersion() in tc/utils/tcVersion.h
 
 // Math constants defined in tcMath.h: TAU, HALF_TAU, QUARTER_TAU, PI
 
@@ -439,29 +440,51 @@ inline int getFramebufferHeight() {
 
 // Active drawing extent in coordinate units; explicitly window-named getters
 // continue to report the window even inside an Fbo.
-inline int getWidth() {
+inline int getViewportWidth() {
     auto* target = internal::drawingApiTarget();
     if (!target) return 0;
+    if (target->explicitViewport) return int(target->viewportLogicalSize.x);
     const float scale = target->isFbo || internal::pixelPerfectMode() ? 1.0f : getDpiScale();
     return scale > 0 ? int(target->width / scale) : 0;
 }
-inline int getHeight() {
+inline int getViewportHeight() {
     auto* target = internal::drawingApiTarget();
     if (!target) return 0;
+    if (target->explicitViewport) return int(target->viewportLogicalSize.y);
     const float scale = target->isFbo || internal::pixelPerfectMode() ? 1.0f : getDpiScale();
     return scale > 0 ? int(target->height / scale) : 0;
 }
-inline Vec2 getSize() { return Vec2(float(getWidth()), float(getHeight())); }
+inline Vec2 getViewportSize() { return Vec2(float(getViewportWidth()), float(getViewportHeight())); }
+[[deprecated("Use getWindowWidth() for the window, or getViewportWidth() for the current drawing target (Fbo or viewport). Will be removed in v1.0.0")]]
+inline int getWidth() { return getViewportWidth(); }
+[[deprecated("Use getWindowHeight() for the window, or getViewportHeight() for the current drawing target (Fbo or viewport). Will be removed in v1.0.0")]]
+inline int getHeight() { return getViewportHeight(); }
+[[deprecated("Use getWindowSize() for the window, or getViewportSize() for the current drawing target (Fbo or viewport). Will be removed in v1.0.0")]]
+inline Vec2 getSize() { return getViewportSize(); }
 inline Mat4 getViewMatrix() { auto* target = internal::drawingApiTarget(); return target ? target->camera.currentViewMatrix : Mat4{}; }
 inline Mat4 getProjectionMatrix() { auto* target = internal::drawingApiTarget(); return target ? target->camera.currentProjectionMatrix : Mat4{}; }
 namespace internal {
     inline float targetPixelScale() {
         return currentTarget().isFbo || pixelPerfectMode() ? 1.0f : windowDimensions(currentWindowContext()).dpiScale;
     }
+    // Snap a screen coordinate (logical units of the current target) to whole
+    // physical pixels. Screen-fixed bitmap text uses it for its top-left: the
+    // glyph atlas is sampled without filtering, so a block that starts half a
+    // pixel off the grid puts every sample on a texel boundary and each glyph
+    // (or pixel column / row) falls to either side on its own. Half a pixel
+    // goes towards +x / +y (floor, not round), so text moved by whole pixels
+    // keeps its spacing across zero.
+    inline float snapToTargetPixel(float v) {
+        const float scale = targetPixelScale();
+        return scale > 0 ? std::floor(v * scale + 0.5f) / scale : v;
+    }
     // Camera coordinates retain fractional logical extents at fractional DPI.
     inline Vec2 targetLogicalSize() {
         const auto& target = currentTarget();
+        if (target.explicitViewport) return target.viewportLogicalSize;
         const float scale = targetPixelScale();
+        // Implicit screen cameras follow the target extent, including a resize
+        // before the GPU viewport has been reapplied.
         return Vec2(target.width / scale, target.height / scale);
     }
 }
@@ -474,6 +497,8 @@ inline void beginFrame() {
 
     internal::prepareWindowTarget();
     // Screen setup below reapplies the cleared scissor to this window's sgl context.
+    internal::currentTarget().discardViewports(true);
+    internal::currentTarget().explicitViewport = false;
     internal::currentWindowContext().resetScissorAtFrameStart();
     internal::currentWindowContext().framePending = true;
 
@@ -528,90 +553,90 @@ bool isInSwapchainPass();
 
 // Set drawing color (float: 0.0 ~ 1.0)
 inline void setColor(float r, float g, float b, float a = 1.0f) {
-    getDefaultContext().setColor(r, g, b, a);
+    ::trussc::internal::getDefaultContext().setColor(r, g, b, a);
 }
 
 // Grayscale (0.0-1.0)
 inline void setColor(float gray, float a = 1.0f) {
-    getDefaultContext().setColor(gray, a);
+    ::trussc::internal::getDefaultContext().setColor(gray, a);
 }
 
 // Set using Color struct
 inline void setColor(const Color& c) {
-    getDefaultContext().setColor(c);
+    ::trussc::internal::getDefaultContext().setColor(c);
 }
 
 // Get current drawing color
 inline Color getColor() {
-    return getDefaultContext().getColor();
+    return ::trussc::internal::getDefaultContext().getColor();
 }
 
 // Set using HSB (H: 0-1, S: 0-1, B: 0-1)
 inline void setColorHSB(float h, float s, float b, float a = 1.0f) {
-    getDefaultContext().setColorHSB(h, s, b, a);
+    ::trussc::internal::getDefaultContext().setColorHSB(h, s, b, a);
 }
 
 // Set using OKLab (L: 0-1, a: ~-0.4-0.4, b: ~-0.4-0.4)
 inline void setColorOKLab(float L, float a_lab, float b_lab, float alpha = 1.0f) {
-    getDefaultContext().setColorOKLab(L, a_lab, b_lab, alpha);
+    ::trussc::internal::getDefaultContext().setColorOKLab(L, a_lab, b_lab, alpha);
 }
 
 // Set using OKLCH (L: 0-1, C: 0-0.4, H: 0-1) - most perceptually natural
 inline void setColorOKLCH(float L, float C, float H, float alpha = 1.0f) {
-    getDefaultContext().setColorOKLCH(L, C, H, alpha);
+    ::trussc::internal::getDefaultContext().setColorOKLCH(L, C, H, alpha);
 }
 
 // Enable fill mode (solid shapes)
 inline void fill() {
-    getDefaultContext().fill();
+    ::trussc::internal::getDefaultContext().fill();
 }
 
 // Enable stroke mode (outlines only) - like oF's noFill()
 inline void noFill() {
-    getDefaultContext().noFill();
+    ::trussc::internal::getDefaultContext().noFill();
 }
 
 // Stroke style
 inline void setStrokeWeight(float weight) {
-    getDefaultContext().setStrokeWeight(weight);
+    ::trussc::internal::getDefaultContext().setStrokeWeight(weight);
 }
 
 inline float getStrokeWeight() {
-    return getDefaultContext().getStrokeWeight();
+    return ::trussc::internal::getDefaultContext().getStrokeWeight();
 }
 
 inline void setStrokeCap(StrokeCap cap) {
-    getDefaultContext().setStrokeCap(cap);
+    ::trussc::internal::getDefaultContext().setStrokeCap(cap);
 }
 
 inline StrokeCap getStrokeCap() {
-    return getDefaultContext().getStrokeCap();
+    return ::trussc::internal::getDefaultContext().getStrokeCap();
 }
 
 inline void setStrokeJoin(StrokeJoin join) {
-    getDefaultContext().setStrokeJoin(join);
+    ::trussc::internal::getDefaultContext().setStrokeJoin(join);
 }
 
 inline StrokeJoin getStrokeJoin() {
-    return getDefaultContext().getStrokeJoin();
+    return ::trussc::internal::getDefaultContext().getStrokeJoin();
 }
 
 // Point drawing state (size in logical pixels, like strokeWeight). Drives the
 // GPU splat path of a Mesh drawn in PrimitiveMode::Points.
 inline void setPointSize(float px) {
-    getDefaultContext().setPointSize(px);
+    ::trussc::internal::getDefaultContext().setPointSize(px);
 }
 
 inline float getPointSize() {
-    return getDefaultContext().getPointSize();
+    return ::trussc::internal::getDefaultContext().getPointSize();
 }
 
 inline void setPointStyle(PointStyle s) {
-    getDefaultContext().setPointStyle(s);
+    ::trussc::internal::getDefaultContext().setPointStyle(s);
 }
 
 inline PointStyle getPointStyle() {
-    return getDefaultContext().getPointStyle();
+    return ::trussc::internal::getDefaultContext().getPointStyle();
 }
 
 // ---------------------------------------------------------------------------
@@ -648,7 +673,9 @@ namespace internal {
 // Set scissor rectangle (logical coordinates of the current render target)
 inline void setScissor(float x, float y, float w, float h) {
     const float scale = internal::targetPixelScale();
-    internal::setScissorPixels(x * scale, y * scale, w * scale, h * scale);
+    const auto& viewport = internal::currentTarget().viewport;
+    internal::setScissorPixels(x * scale + (viewport.active ? viewport.x : 0),
+                               y * scale + (viewport.active ? viewport.y : 0), w * scale, h * scale);
 }
 
 // Reset scissor to the active target attachment
@@ -667,7 +694,9 @@ inline void pushScissor(float x, float y, float w, float h) {
 
     // The stack holds framebuffer pixels, so intersect in pixels.
     const float scale = internal::targetPixelScale();
-    x *= scale; y *= scale; w *= scale; h *= scale;
+    x = x * scale + (target.viewport.active ? target.viewport.x : 0);
+    y = y * scale + (target.viewport.active ? target.viewport.y : 0);
+    w *= scale; h *= scale;
     if (target.currentScissor.active) {
         float nx, ny, nw, nh;
         intersectRect(target.currentScissor.x, target.currentScissor.y,
@@ -752,7 +781,7 @@ inline void resetBlendMode() {
 
 // Stencil is ordinary Style state; reset changes state, never stored bytes.
 inline void setStencilDesc(const StencilDesc& desc) {
-    getDefaultContext().setStencilDesc(desc);
+    ::trussc::internal::getDefaultContext().setStencilDesc(desc);
 }
 inline StencilDesc getStencilDesc() {
     auto* target = internal::drawingApiTarget();
@@ -777,7 +806,13 @@ inline void restoreBlendPipeline() {
 // entry/return inherits it. EasyCam::begin() saves this flag and enables it,
 // keeping the current blend mode; end() restores the saved flag and pipeline.
 // Explicit disableDepthTest() also takes effect inside a camera scope.
+// Lit mesh draws (a Material selected, mesh with normals) use the PBR pipeline,
+// which always tests and writes depth; these flags do not affect them.
 // Screen setup still selects the always-depth-tested 3D pipeline separately.
+// popStyle() / resetStyle() (and so the reset before each Node's draw()) keep
+// that selection when they restore the blend mode it already has; an explicit
+// setBlendMode(), enableDepthTest() or disableDepthTest() replaces it with a
+// blend pipeline.
 
 // Enable depth test/write on the current (and future) blend pipelines
 inline void enableDepthTest() {
@@ -840,7 +875,6 @@ namespace internal {
     inline void updateScreenCameraWithSize(float fovRadians, float viewW, float viewH,
                                           float nearDist = 0.0f, float farDist = 0.0f,
                                           bool pickable = true) {
-        if (headless::isActive()) return;
         const float effectiveFov = fovRadians <= 0.0f ? minFovForCalc : fovRadians;
         const float dist = viewH / (2.0f * std::tan(effectiveFov * 0.5f));
         auto& camera = currentTarget().camera;
@@ -889,7 +923,7 @@ namespace internal {
     inline void setupScreenFov(float fovRadians, float nearDist, float farDist) {
         auto& target = internal::currentTarget();
         const auto dimensions = windowDimensions(currentWindowContext());
-        if (!target.isFbo) {
+        if (!target.isFbo && !target.explicitViewport) {
             target.automaticViewport = false;
             target.width = dimensions.fbWidth;
             target.height = dimensions.fbHeight;
@@ -897,13 +931,149 @@ namespace internal {
         }
         // Per-window: framebuffer size and dpi come from the ACTIVE window
         // context (a secondary window on another display has its own scale).
-        float dpiScale = dimensions.dpiScale;
-        const bool pixelPerfect = pixelPerfectMode();
-        float viewW = target.isFbo ? float(target.width) : (pixelPerfect ? float(target.width) : target.width / dpiScale);
-        float viewH = target.isFbo ? float(target.height) : (pixelPerfect ? float(target.height) : target.height / dpiScale);
-        setupScreenFovWithSize(fovRadians, viewW, viewH, nearDist, farDist);
+        const auto size = targetLogicalSize();
+        setupScreenFovWithSize(fovRadians, size.x, size.y, nearDist, farDist);
     }
 } // namespace internal
+
+namespace internal {
+    inline Rect viewportBase() {
+        const auto& target = currentTarget();
+        const float scale = targetPixelScale();
+        if (target.viewportStack.empty())
+            return Rect(0, 0, target.width / scale, target.height / scale);
+        const auto& saved = target.viewportStack.back();
+        if (saved.explicitViewport)
+            return Rect(saved.logicalOrigin.x, saved.logicalOrigin.y, saved.logicalSize.x, saved.logicalSize.y);
+        return saved.viewport.active ? Rect(saved.viewport.x / scale, saved.viewport.y / scale,
+            saved.viewport.w / scale, saved.viewport.h / scale) : Rect(0, 0, target.width / scale, target.height / scale);
+    }
+    inline bool validViewportRect(const Rect& rect, const Rect& base) {
+        const float scale = targetPixelScale();
+        if (std::isfinite(rect.x) && std::isfinite(rect.y) &&
+            std::isfinite((base.x + rect.x) * scale) && std::isfinite((base.y + rect.y) * scale) &&
+            std::isfinite(rect.width * scale) && std::isfinite(rect.height * scale) &&
+            rect.width > 0 && rect.height > 0 && rect.width * scale > 0 && rect.height * scale > 0) return true;
+        logWarning("Viewport") << "invalid viewport rectangle; state retained";
+        return false;
+    }
+    inline uint64_t pushViewportImpl() {
+        auto& target = currentTarget();
+        const uint64_t token = target.nextViewportToken++;
+        target.viewportStack.push_back({token, target.viewport, target.viewportLogicalOrigin, target.viewportLogicalSize,
+            target.camera, target.cameraStack, target.currentScissor, target.scissorStack, target.selectedPipeline,
+            target.automaticViewport, target.automaticScreenProjection, target.depthTestEnabled, target.explicitViewport});
+        return token;
+    }
+    inline void installViewport(const Rect& rect, const Rect& base) {
+        auto& target = currentTarget();
+        const float scale = targetPixelScale();
+        const Vec2 origin(base.x + rect.x, base.y + rect.y);
+        // Flush recorded commands under their original viewport before changing it.
+        target.flushLayers();
+        target.viewport = {origin.x * scale, origin.y * scale, rect.width * scale, rect.height * scale, true};
+        target.viewportLogicalOrigin = origin;
+        target.viewportLogicalSize = Vec2(rect.width, rect.height);
+        target.explicitViewport = true;
+        target.cameraStack.clear();
+        target.scissorStack.clear();
+        target.automaticViewport = false;
+        updateScreenCameraWithSize(defaultScreenFov(), rect.width, rect.height, 0, 0, !target.isFbo);
+        if (sg_isvalid()) {
+            loadPipeline(defaultScreenFov() <= 0 ? activeFill2D() : active3D());
+            applyTargetDrawingState();
+        }
+    }
+    inline uint64_t pushViewportImpl(const Rect& rect) {
+        // A pushed rectangle is relative to the current viewport, including a prior set.
+        const auto size = targetLogicalSize();
+        const auto& target = currentTarget();
+        const float scale = targetPixelScale();
+        const Vec2 origin = target.explicitViewport ? target.viewportLogicalOrigin :
+            (target.viewport.active ? Vec2(target.viewport.x / scale, target.viewport.y / scale) : Vec2{});
+        const Rect base(origin.x, origin.y, size.x, size.y);
+        if (!validViewportRect(rect, base)) return 0;
+        const auto token = pushViewportImpl();
+        installViewport(rect, base);
+        return token;
+    }
+    inline Rect normalizedViewportRect(const Rect& rect, const Vec2& size) {
+        return Rect(rect.x * size.x, rect.y * size.y, rect.width * size.x, rect.height * size.y);
+    }
+}
+
+inline void setViewport(const Rect& rect) {
+    const auto base = internal::viewportBase();
+    if (internal::validViewportRect(rect, base)) internal::installViewport(rect, base);
+}
+inline void setViewportNormalized(const Rect& rect) {
+    const auto base = internal::viewportBase();
+    setViewport(internal::normalizedViewportRect(rect, Vec2(base.width, base.height)));
+}
+inline void resetViewport() {
+    const auto base = internal::viewportBase();
+    setViewport(Rect(0, 0, base.width, base.height));
+}
+inline void pushViewport() { internal::pushViewportImpl(); }
+inline void pushViewport(const Rect& rect) { internal::pushViewportImpl(rect); }
+inline void pushViewportNormalized(const Rect& rect) {
+    internal::pushViewportImpl(internal::normalizedViewportRect(rect, internal::targetLogicalSize()));
+}
+inline void popViewport() {
+    auto& target = internal::currentTarget();
+    if (target.viewportStack.empty()) {
+        logWarning("Viewport") << "popViewport() called with an empty stack; state retained";
+        return;
+    }
+    target.flushLayers();
+    target.restoreViewport();
+    if (sg_isvalid() && target.automaticScreenProjection && &target == &internal::currentWindowContext().swapchainTarget)
+        internal::refreshWindowDrawingSize();
+    if (sg_isvalid()) internal::applyTargetDrawingState();
+}
+
+class ViewportScope;
+TC_LUA_SKIP [[nodiscard]] inline ViewportScope scopedViewport(const Rect& rect);
+TC_LUA_SKIP [[nodiscard]] inline ViewportScope scopedViewport();
+TC_LUA_SKIP [[nodiscard]] inline ViewportScope scopedViewportNormalized(const Rect& rect);
+class [[nodiscard]] TC_LUA_SKIP ViewportScope {
+public:
+    ~ViewportScope() {
+        if (!token_ || internal::frameworkShutdown()) return;
+        // A stale scope must never pop another activation, frame, or push.
+        if (&internal::currentWindowContext() != window_ || window_->currentTarget != target_ ||
+            target_->activation != activation_ || target_->ownerId != ownerId_) return;
+        auto& stack = target_->viewportStack;
+        auto found = std::find_if(stack.begin(), stack.end(), [this](const auto& entry) { return entry.token == token_; });
+        if (found == stack.end()) return;
+        if (stack.back().token != token_)
+            logWarning("Viewport") << "scope discarded unmatched viewport pushes";
+        while (stack.back().token != token_) popViewport();
+        popViewport();
+    }
+    ViewportScope(const ViewportScope&) = delete;
+    ViewportScope& operator=(const ViewportScope&) = delete;
+    ViewportScope(ViewportScope&&) = delete;
+    ViewportScope& operator=(ViewportScope&&) = delete;
+private:
+    ViewportScope()
+        : window_(&internal::currentWindowContext()), target_(&internal::currentTarget()),
+          activation_(target_->activation), ownerId_(target_->ownerId), token_(internal::pushViewportImpl()) {}
+    explicit ViewportScope(const Rect& rect)
+        : window_(&internal::currentWindowContext()), target_(&internal::currentTarget()),
+          activation_(target_->activation), ownerId_(target_->ownerId), token_(internal::pushViewportImpl(rect)) {}
+    internal::WindowContext* window_;
+    internal::RenderTarget* target_;
+    uint64_t activation_, ownerId_, token_;
+    friend ViewportScope scopedViewport(const Rect& rect);
+    friend ViewportScope scopedViewport();
+    friend ViewportScope scopedViewportNormalized(const Rect& rect);
+};
+TC_LUA_SKIP [[nodiscard]] inline ViewportScope scopedViewport(const Rect& rect) { return ViewportScope(rect); }
+TC_LUA_SKIP [[nodiscard]] inline ViewportScope scopedViewport() { return ViewportScope(); }
+TC_LUA_SKIP [[nodiscard]] inline ViewportScope scopedViewportNormalized(const Rect& rect) {
+    return ViewportScope(internal::normalizedViewportRect(rect, internal::targetLogicalSize()));
+}
 
 // Public FOV entry points accept fov == 0 (orthographic) or 0 < fov < TAU/2.
 namespace internal {
@@ -1005,8 +1175,8 @@ inline Vec3 worldToScreen(const Vec3& worldPos) {
     if (!target) return {};
     const float scale = target->isFbo || internal::pixelPerfectMode() ? 1.0f : getDpiScale();
     if (scale <= 0) return {};
-    float viewW = target->camera.currentViewW;
-    float viewH = target->camera.currentViewH;
+    float viewW = !target->explicitViewport ? target->camera.currentViewW : target->viewportLogicalSize.x;
+    float viewH = !target->explicitViewport ? target->camera.currentViewH : target->viewportLogicalSize.y;
     if (viewW == 0) viewW = target->width / scale;
     if (viewH == 0) viewH = target->height / scale;
     if (viewW <= 0 || viewH <= 0) return {};
@@ -1038,8 +1208,8 @@ inline Vec3 screenToWorld(const Vec2& screenPos, float worldZ = 0.0f) {
     if (!target) return {};
     const float scale = target->isFbo || internal::pixelPerfectMode() ? 1.0f : getDpiScale();
     if (scale <= 0) return {};
-    float viewW = target->camera.currentViewW;
-    float viewH = target->camera.currentViewH;
+    float viewW = !target->explicitViewport ? target->camera.currentViewW : target->viewportLogicalSize.x;
+    float viewH = !target->explicitViewport ? target->camera.currentViewH : target->viewportLogicalSize.y;
     if (viewW == 0) viewW = target->width / scale;
     if (viewH == 0) viewH = target->height / scale;
     if (viewW <= 0 || viewH <= 0) return {};
@@ -1094,130 +1264,130 @@ inline void disable3D() {
 
 // Rectangle (top-left coordinate + size)
 inline void drawRect(Vec3 pos, Vec2 size) {
-    getDefaultContext().drawRect(pos, size);
+    ::trussc::internal::getDefaultContext().drawRect(pos, size);
 }
 
 inline void drawRect(Vec3 pos, float w, float h) {
-    getDefaultContext().drawRect(pos, w, h);
+    ::trussc::internal::getDefaultContext().drawRect(pos, w, h);
 }
 
 inline void drawRect(float x, float y, float w, float h) {
-    getDefaultContext().drawRect(x, y, w, h);
+    ::trussc::internal::getDefaultContext().drawRect(x, y, w, h);
 }
 
 // Rounded rectangle (circular arc corners)
 inline void drawRectRounded(Vec3 pos, Vec2 size, float radius) {
-    getDefaultContext().drawRectRounded(pos, size, radius);
+    ::trussc::internal::getDefaultContext().drawRectRounded(pos, size, radius);
 }
 
 inline void drawRectRounded(float x, float y, float w, float h, float radius) {
-    getDefaultContext().drawRectRounded(x, y, w, h, radius);
+    ::trussc::internal::getDefaultContext().drawRectRounded(x, y, w, h, radius);
 }
 
 // Squircle rectangle (curvature-continuous corners, iOS-style)
 inline void drawRectSquircle(Vec3 pos, Vec2 size, float radius) {
-    getDefaultContext().drawRectSquircle(pos, size, radius);
+    ::trussc::internal::getDefaultContext().drawRectSquircle(pos, size, radius);
 }
 
 inline void drawRectSquircle(float x, float y, float w, float h, float radius) {
-    getDefaultContext().drawRectSquircle(x, y, w, h, radius);
+    ::trussc::internal::getDefaultContext().drawRectSquircle(x, y, w, h, radius);
 }
 
 // Superellipse inscribed in the rect (pos, size) — drop-in alternative to
 // drawRectRounded. n morphs the shape (2=ellipse, 4=squircle, higher->rect);
 // default n=5 approximates the Apple app-icon silhouette.
 inline void drawSuperellipse(Vec3 pos, Vec2 size, float n = 5.0f) {
-    getDefaultContext().drawSuperellipse(pos, size, n);
+    ::trussc::internal::getDefaultContext().drawSuperellipse(pos, size, n);
 }
 
 inline void drawSuperellipse(float x, float y, float w, float h, float n = 5.0f) {
-    getDefaultContext().drawSuperellipse(x, y, w, h, n);
+    ::trussc::internal::getDefaultContext().drawSuperellipse(x, y, w, h, n);
 }
 
 // Circle
 inline void drawCircle(Vec3 center, float radius) {
-    getDefaultContext().drawCircle(center, radius);
+    ::trussc::internal::getDefaultContext().drawCircle(center, radius);
 }
 
 inline void drawCircle(float cx, float cy, float radius) {
-    getDefaultContext().drawCircle(cx, cy, radius);
+    ::trussc::internal::getDefaultContext().drawCircle(cx, cy, radius);
 }
 
 // Ellipse
 inline void drawEllipse(Vec3 center, Vec2 radii) {
-    getDefaultContext().drawEllipse(center, radii);
+    ::trussc::internal::getDefaultContext().drawEllipse(center, radii);
 }
 
 inline void drawEllipse(Vec3 center, float rx, float ry) {
-    getDefaultContext().drawEllipse(center, rx, ry);
+    ::trussc::internal::getDefaultContext().drawEllipse(center, rx, ry);
 }
 
 inline void drawEllipse(float cx, float cy, float rx, float ry) {
-    getDefaultContext().drawEllipse(cx, cy, rx, ry);
+    ::trussc::internal::getDefaultContext().drawEllipse(cx, cy, rx, ry);
 }
 
 // Arc — see RenderContext::drawArc for semantics. Angles in radians.
 inline void drawArc(Vec3 center, float radius, float angleBegin, float angleEnd) {
-    getDefaultContext().drawArc(center, radius, angleBegin, angleEnd);
+    ::trussc::internal::getDefaultContext().drawArc(center, radius, angleBegin, angleEnd);
 }
 inline void drawArc(float x, float y, float radius, float angleBegin, float angleEnd) {
-    getDefaultContext().drawArc(x, y, radius, angleBegin, angleEnd);
+    ::trussc::internal::getDefaultContext().drawArc(x, y, radius, angleBegin, angleEnd);
 }
 
 // Bezier — stroke-only. Cubic / quadratic / N-th order via overloading.
 inline void drawBezier(Vec3 p0, Vec3 p1, Vec3 p2, Vec3 p3) {
-    getDefaultContext().drawBezier(p0, p1, p2, p3);
+    ::trussc::internal::getDefaultContext().drawBezier(p0, p1, p2, p3);
 }
 inline void drawBezier(Vec3 p0, Vec3 p1, Vec3 p2) {
-    getDefaultContext().drawBezier(p0, p1, p2);
+    ::trussc::internal::getDefaultContext().drawBezier(p0, p1, p2);
 }
 inline void drawBezier(const std::vector<Vec3>& controlPoints) {
-    getDefaultContext().drawBezier(controlPoints);
+    ::trussc::internal::getDefaultContext().drawBezier(controlPoints);
 }
 
 // Catmull-Rom curve — stroke-only. p1->p2 is the drawn segment, with
 // p0/p3 acting as tangent influences. Same semantics as oF's drawCurve.
 inline void drawCurve(Vec3 p0, Vec3 p1, Vec3 p2, Vec3 p3) {
-    getDefaultContext().drawCurve(p0, p1, p2, p3);
+    ::trussc::internal::getDefaultContext().drawCurve(p0, p1, p2, p3);
 }
 // Chained Catmull-Rom through N points (open). Requires N >= 4.
 inline void drawCurve(const std::vector<Vec3>& points) {
-    getDefaultContext().drawCurve(points);
+    ::trussc::internal::getDefaultContext().drawCurve(points);
 }
 // Chained Catmull-Rom with closed=true for a smooth wraparound loop.
 inline void drawCurve(const std::vector<Vec3>& points, bool closed) {
-    getDefaultContext().drawCurve(points, closed);
+    ::trussc::internal::getDefaultContext().drawCurve(points, closed);
 }
 
 // Line
 inline void drawLine(Vec3 p1, Vec3 p2) {
-    getDefaultContext().drawLine(p1, p2);
+    ::trussc::internal::getDefaultContext().drawLine(p1, p2);
 }
 
 inline void drawLine(float x1, float y1, float x2, float y2) {
-    getDefaultContext().drawLine(x1, y1, x2, y2);
+    ::trussc::internal::getDefaultContext().drawLine(x1, y1, x2, y2);
 }
 
 inline void drawLine(float x1, float y1, float z1, float x2, float y2, float z2) {
-    getDefaultContext().drawLine(x1, y1, z1, x2, y2, z2);
+    ::trussc::internal::getDefaultContext().drawLine(x1, y1, z1, x2, y2, z2);
 }
 
 // Triangle
 inline void drawTriangle(Vec3 p1, Vec3 p2, Vec3 p3) {
-    getDefaultContext().drawTriangle(p1, p2, p3);
+    ::trussc::internal::getDefaultContext().drawTriangle(p1, p2, p3);
 }
 
 inline void drawTriangle(float x1, float y1, float x2, float y2, float x3, float y3) {
-    getDefaultContext().drawTriangle(x1, y1, x2, y2, x3, y3);
+    ::trussc::internal::getDefaultContext().drawTriangle(x1, y1, x2, y2, x3, y3);
 }
 
 // Point
 inline void drawPoint(Vec3 pos) {
-    getDefaultContext().drawPoint(pos);
+    ::trussc::internal::getDefaultContext().drawPoint(pos);
 }
 
 inline void drawPoint(float x, float y) {
-    getDefaultContext().drawPoint(x, y);
+    ::trussc::internal::getDefaultContext().drawPoint(x, y);
 }
 
 // -----------------------------------------------------------------------
@@ -1225,19 +1395,19 @@ inline void drawPoint(float x, float y) {
 // -----------------------------------------------------------------------
 
 inline void setCurveTolerance(float pixels) {
-    getDefaultContext().setCurveTolerance(pixels);
+    ::trussc::internal::getDefaultContext().setCurveTolerance(pixels);
 }
 inline void setCurveResolution(int n) {
-    getDefaultContext().setCurveResolution(n);
+    ::trussc::internal::getDefaultContext().setCurveResolution(n);
 }
 inline float getCurveTolerance() {
-    return getDefaultContext().getCurveTolerance();
+    return ::trussc::internal::getDefaultContext().getCurveTolerance();
 }
 inline int getCurveResolution() {
-    return getDefaultContext().getCurveResolution();
+    return ::trussc::internal::getDefaultContext().getCurveResolution();
 }
 inline CurveStyle::Mode getCurveMode() {
-    return getDefaultContext().getCurveMode();
+    return ::trussc::internal::getDefaultContext().getCurveMode();
 }
 
 // Legacy alias. Forwards to setCurveResolution to avoid double-warning;
@@ -1245,7 +1415,7 @@ inline CurveStyle::Mode getCurveMode() {
 // Will be removed in v1.0.0
 [[deprecated("Use setCurveResolution(int), or setCurveTolerance(float) for adaptive quality. Will be removed in v1.0.0")]]
 inline void setCircleResolution(int res) {
-    getDefaultContext().setCurveResolution(res);
+    ::trussc::internal::getDefaultContext().setCurveResolution(res);
 }
 
 [[deprecated("Use getCurveResolution() instead. Will be removed in v1.0.0")]]
@@ -1255,11 +1425,11 @@ inline int getCircleResolution() {
 
 // Check fill/stroke state
 inline bool isFillEnabled() {
-    return getDefaultContext().isFillEnabled();
+    return ::trussc::internal::getDefaultContext().isFillEnabled();
 }
 
 inline bool isStrokeEnabled() {
-    return getDefaultContext().isStrokeEnabled();
+    return ::trussc::internal::getDefaultContext().isStrokeEnabled();
 }
 
 // ---------------------------------------------------------------------------
@@ -1270,7 +1440,7 @@ inline bool isStrokeEnabled() {
 // getBitmapStringWidth / getBitmapStringHeight, so it follows setBitmapLineHeight.
 [[deprecated("Use getBitmapStringBBox() instead. Will be removed in v1.0.0")]]
 inline void getBitmapStringBounds(const std::string& text, float& width, float& height) {
-    const auto& ctx = getDefaultContext();
+    const auto& ctx = ::trussc::internal::getDefaultContext();
     width  = ctx.getBitmapStringWidth(text);
     height = ctx.getBitmapStringHeight(text);
 }
@@ -1374,78 +1544,87 @@ inline void ensureFontAtlasForText(const std::string& text) {
 }
 
 // Draw bitmap string
-// screenFixed = true (default): fixed to screen (cancel rotation/scale)
+// For the (x, y) forms scale, alignment and screenFixed are independent:
+// screenFixed = true (default): fixed to screen (cancel rotation/scale); the
+//                               glyphs are `scale` times their normal pixel size
 // screenFixed = false: follow current matrix transformation (rotation/scale applied)
 inline void drawBitmapString(const std::string& text, Vec3 pos, bool screenFixed = true) {
-    getDefaultContext().drawBitmapString(text, pos, screenFixed);
+    ::trussc::internal::getDefaultContext().drawBitmapString(text, pos, screenFixed);
 }
 
 inline void drawBitmapString(const std::string& text, float x, float y, bool screenFixed = true) {
-    getDefaultContext().drawBitmapString(text, x, y, screenFixed);
+    ::trussc::internal::getDefaultContext().drawBitmapString(text, x, y, screenFixed);
 }
 
 // Draw bitmap string (with scale)
+// The Vec3 form is a billboard whose size follows perspective (see RenderContext)
 inline void drawBitmapString(const std::string& text, Vec3 pos, float scale) {
-    getDefaultContext().drawBitmapString(text, pos, scale);
+    ::trussc::internal::getDefaultContext().drawBitmapString(text, pos, scale);
 }
 
-inline void drawBitmapString(const std::string& text, float x, float y, float scale) {
-    getDefaultContext().drawBitmapString(text, x, y, scale);
+inline void drawBitmapString(const std::string& text, float x, float y, float scale, bool screenFixed = true) {
+    ::trussc::internal::getDefaultContext().drawBitmapString(text, x, y, scale, screenFixed);
 }
 
 // Draw bitmap string (with alignment)
 inline void drawBitmapString(const std::string& text, Vec3 pos,
-                              Direction h, Direction v) {
-    getDefaultContext().drawBitmapString(text, pos, h, v);
+                              Direction h, Direction v, bool screenFixed = true) {
+    ::trussc::internal::getDefaultContext().drawBitmapString(text, pos, h, v, screenFixed);
 }
 
 inline void drawBitmapString(const std::string& text, float x, float y,
-                              Direction h, Direction v) {
-    getDefaultContext().drawBitmapString(text, x, y, h, v);
+                              Direction h, Direction v, bool screenFixed = true) {
+    ::trussc::internal::getDefaultContext().drawBitmapString(text, x, y, h, v, screenFixed);
+}
+
+// Draw bitmap string (with scale and alignment)
+inline void drawBitmapString(const std::string& text, float x, float y, float scale,
+                              Direction h, Direction v, bool screenFixed = true) {
+    ::trussc::internal::getDefaultContext().drawBitmapString(text, x, y, scale, h, v, screenFixed);
 }
 
 // Set text alignment
 inline void setTextAlign(Direction h, Direction v) {
-    getDefaultContext().setTextAlign(h, v);
+    ::trussc::internal::getDefaultContext().setTextAlign(h, v);
 }
 
 // Get current text alignment
 inline Direction getTextAlignH() {
-    return getDefaultContext().getTextAlignH();
+    return ::trussc::internal::getDefaultContext().getTextAlignH();
 }
 
 inline Direction getTextAlignV() {
-    return getDefaultContext().getTextAlignV();
+    return ::trussc::internal::getDefaultContext().getTextAlignV();
 }
 
 // Set bitmap font line height (spacing for \n in drawBitmapString)
 inline void setBitmapLineHeight(float h) {
-    getDefaultContext().setBitmapLineHeight(h);
+    ::trussc::internal::getDefaultContext().setBitmapLineHeight(h);
 }
 
 // Get bitmap font line height (spacing for \n in drawBitmapString)
 inline float getBitmapLineHeight() {
-    return getDefaultContext().getBitmapLineHeight();
+    return ::trussc::internal::getDefaultContext().getBitmapLineHeight();
 }
 
-// Get bitmap font character height (CHAR_TEX_HEIGHT = 16)
+// Get bitmap font character height (CELL_H = 16)
 inline float getBitmapFontHeight() {
-    return getDefaultContext().getBitmapFontHeight();
+    return ::trussc::internal::getDefaultContext().getBitmapFontHeight();
 }
 
 // Get bitmap string width
 inline float getBitmapStringWidth(const std::string& text) {
-    return getDefaultContext().getBitmapStringWidth(text);
+    return ::trussc::internal::getDefaultContext().getBitmapStringWidth(text);
 }
 
 // Get bitmap string height
 inline float getBitmapStringHeight(const std::string& text) {
-    return getDefaultContext().getBitmapStringHeight(text);
+    return ::trussc::internal::getDefaultContext().getBitmapStringHeight(text);
 }
 
 // Get bitmap string bounding box
 inline Rect getBitmapStringBBox(const std::string& text) {
-    return getDefaultContext().getBitmapStringBBox(text);
+    return ::trussc::internal::getDefaultContext().getBitmapStringBBox(text);
 }
 
 // Draw bitmap string with background highlight
@@ -1478,10 +1657,13 @@ inline void drawBitmapStringHighlight(const std::string& text, float x, float y,
     const Vec2 offset = internal::bitmapAlignOffset(textWidth, textHeight, getTextAlignH(), getTextAlignV());
     const float offsetX = offset.x, offsetY = offset.y;
 
-    // Convert local coordinates to world coordinates (including offset)
+    // Convert the anchor to world coordinates, then align on screen (same rule
+    // as the screen-fixed drawBitmapString: the offset does not go through the
+    // matrix) and snap to whole pixels. The box below is placed from the
+    // snapped position, so it stays on its text.
     Mat4 currentMat = getMatrix();
-    float worldX = currentMat.m[0]*(x + offsetX) + currentMat.m[1]*(y + offsetY) + currentMat.m[3];
-    float worldY = currentMat.m[4]*(x + offsetX) + currentMat.m[5]*(y + offsetY) + currentMat.m[7];
+    float worldX = internal::snapToTargetPixel(currentMat.m[0]*x + currentMat.m[1]*y + currentMat.m[3] + offsetX);
+    float worldY = internal::snapToTargetPixel(currentMat.m[4]*x + currentMat.m[5]*y + currentMat.m[7] + offsetY);
 
     // Switch to ortho projection (same coordinate system as drawBitmapString)
     sgl_matrix_mode_projection();
@@ -1504,9 +1686,9 @@ inline void drawBitmapStringHighlight(const std::string& text, float x, float y,
 
     sgl_begin_quads();
     sgl_c4f(foreground.r, foreground.g, foreground.b, foreground.a);
-    const float charH = bitmapfont::CHAR_TEX_HEIGHT;
-    const float tabW  = bitmapfont::CHAR_TEX_WIDTH * 8.0f;
-    float cursorX = worldX;
+    const float charH = bitmapfont::CELL_H;
+    const float tabW  = bitmapfont::CELL_W * 8.0f;
+    float cursorX = worldX + internal::bitmapLineOffset(text.data(), text.data() + text.size(), getTextAlignH(), offsetX);
     float cursorY = worldY;
 
     {
@@ -1514,7 +1696,7 @@ inline void drawBitmapStringHighlight(const std::string& text, float x, float y,
         const char* pe = p + text.size();
         while (p < pe) {
             unsigned char b0 = (unsigned char)*p;
-            if (b0 == '\n') { ++p; cursorX = worldX; cursorY += lineHeight; continue; }
+            if (b0 == '\n') { ++p; cursorX = worldX + internal::bitmapLineOffset(p, pe, getTextAlignH(), offsetX); cursorY += lineHeight; continue; }
             if (b0 == '\t') { ++p; cursorX += tabW; continue; }
             if (b0 < 32)    { ++p; continue; }
             uint32_t cp = bitmapfont::utf8Decode(p, pe);
@@ -1557,6 +1739,9 @@ inline void setWindowTitle(const std::string& title) {
     if (internal::routeSetWindowTitleToWindow(title)) return;
 
 }
+
+// Set native chrome on the App token's Window or the sole open Window.
+TC_PLATFORMS("macos,windows,linux") void setWindowAppearance(Appearance appearance);
 
 // App callbacks use their Window; other callers need exactly one open Window.
 const std::string& getWindowTitle();
@@ -2156,7 +2341,8 @@ namespace internal {
     bool captureWindowAsync(
         const std::function<void(const CaptureReadback&)>& completion,
         const std::shared_ptr<CaptureStagingPool>& pool = nullptr,
-        const std::function<void()>& finished = {});
+        const std::function<void()>& finished = {},
+        int requestedWidth = 0);
 #endif
 }
 
@@ -2193,82 +2379,28 @@ TC_PLATFORMS("macos,windows,linux,ios,android") inline bool grabScreen(Pixels& o
 }
 
 namespace internal {
-    // Capture every path queued by saveScreenshot() on the CURRENT window's
-    // queue (WindowContext::pendingScreenshotPaths). Requests appended during
-    // the drain remain queued for the next drain. The common host tick calls
-    // this after the complete afterFrame notification, while that window's
-    // context and lastSwapchainDrawable are current, for main and secondaries
-    // on every rendering backend. Failures log via logError.
-    // Each window also answers the MCP requests aimed at it here
-    // (tc_get_screenshot / tc_save_screenshot with a window index): only
-    // inside its own tick is its drawable the one a readback sees (#243).
+    // Called with this window's finished drawable current, after afterFrame.
     inline void drainPendingScreenshots() {
         auto& ctx = currentWindowContext();
-        auto& queue = ctx.pendingScreenshotPaths;
-        // Snapshot before any stage that can log: saves queued from a callback
-        // during this drain wait for the next one.
-        const size_t count = queue.size();
         #ifndef __EMSCRIPTEN__
         mcp::internal::drainDeferredResponses(ctx.deferredResponseTarget, true, windowClockNow(), false);
         #endif
         captureScreenshots(ctx.asyncScreenshots);
-        if (count == 0) return;
-        for (size_t i = 0; i < count && i < queue.size(); ++i) {
-            // Logging callbacks may append without invalidating the local path.
-            auto path = std::move(queue[i]);
-            captureWindowToFile(path);
-        }
-        queue.erase(queue.begin(), queue.begin() + std::min(count, queue.size()));
     }
 }
 
 namespace internal {
-// App-authored captures use their existing queue. External requests use MCP's
-// admitted deferral path instead.
 inline bool queueScreenshot(const std::filesystem::path& path) {
-    auto* resolvedContext = findWindowApiContext();
-    if (!resolvedContext) return false;
-    std::filesystem::path resolved;
-#ifdef __EMSCRIPTEN__
-    auto name = internal::resolveScreenshotDownloadName(path);
-    if (!internal::prepareOutputPath(name, resolved, "Screenshot", true)) return false;
-#else
-    if (path.empty()) {
-        internal::reportSaveFailure(internal::saveFailure(getDataPath(path), "No file name in path"), "Screenshot");
-        return false;
-    }
-    const auto destination = internal::resolveScreenshotPath(path);
-    if (!internal::prepareOutputPath(destination, resolved, "Screenshot")) return false;
-#endif
-
-    resolvedContext->pendingScreenshotPaths.push_back(std::move(resolved));
-    resolvedContext->loop.redrawCount = std::max(resolvedContext->loop.redrawCount, 1);
-    return true;
+    auto* ctx = headless::isActive() ? nullptr : findWindowApiContext();
+    return submitScreenshot(ctx, path)->queued;
 }
-} // namespace internal
+}
 
-// Save a screenshot of the current frame to a file. Safe to call from anywhere
-// (setup/update/draw/event handlers): the actual capture is deferred to just
-// after present() and the complete events().afterFrame notification. A request
-// queued by an afterFrame listener captures that same finished frame. It always
-// grabs the fully-rendered frame — no black
-// captures on Linux when called inside draw().
-//
-// Returns true if the destination was prepared and the capture was queued;
-// false if the destination is inside the app bundle (with an Error naming
-// getUserDataPath()) or the parent directory could not be created (e.g. no write
-// permission). The rare failure of the deferred write itself (permission/disk
-// after the directory check) is reported via logError("Screenshot").
-// Relative paths resolve against the data path. The format comes from the
-// extension (case-insensitive): png/jpg/jpeg/bmp; macOS also writes tiff/tif/gif,
-// Windows also tga. Unsupported or missing extensions append .png and warn
-// with the actual destination and supported formats.
-//
-// Web: queue a canvas download (PNG/JPEG). Only the filename is used; an empty
-// name gets a timestamped default. Returns true when queued; encoded output is
-// handed to the browser (disk completion is not observable). Later failures
-// (including a tainted canvas) are logged. The browser may ask for permission
-// to allow multiple downloads.
+// Queue the requesting window's finished frame. Desktop GPU readback is
+// asynchronous; encoding and writing run on the Writer. The bool reports queue
+// acceptance. onScreenshotSave() reports success or failure on main in a later
+// frame, including rejected requests. Paths are prepared at submission.
+// Web submits a canvas download; browser disk completion is not observable.
 inline bool saveScreenshot(const std::filesystem::path& path) {
     return internal::queueScreenshot(path);
 }
@@ -2361,6 +2493,7 @@ struct WindowSettings {
     bool visible = true;
     // Desktop windows start hidden without being shown for even one frame.
     WindowSettings& setVisible(bool enabled) { visible = enabled; return *this; }
+    bool transparent = false;  // Creation-time page/desktop compositing (Web and macOS)
     bool decorated = true;  // false: borderless/chromeless window (no title bar)
     int swapInterval = 1;  // VSync: 1 = on (default); 0 is treated as 1 on desktop/iOS, ignored on Web/Android
     int maxFrameLatency = 2;  // Windows D3D11 only; other backends ignore this setting
@@ -2404,6 +2537,13 @@ struct WindowSettings {
     // still take keyboard focus and be closed programmatically (exitApp()).
     WindowSettings& setDecorated(bool enabled) {
         decorated = enabled;
+        return *this;
+    }
+
+    // Read at creation, independently for each window. Unsupported platforms
+    // keep an opaque surface and warn for every requested transparent window.
+    WindowSettings& setTransparent(bool enabled) {
+        transparent = enabled;
         return *this;
     }
 
@@ -2553,6 +2693,7 @@ namespace internal {
         // isMainThread() / runOnMainThread() / the Node main-thread asserts all
         // key off this. (sokol's init_cb runs on the main thread.)
         getMainThreadId();
+        startSystemAppearance();
 
         // TRUSSC_LOG_FILE was opened before sapp_run() (openEnvLogFile above).
 
@@ -2651,6 +2792,11 @@ inline sapp_tc_window_desc buildNativeWindowDescriptor(const WindowSettings& set
     }
     d.title = settings.title.c_str();
     d.borderless = !settings.decorated;
+    if constexpr (Platform::isMacOS() || Platform::isWeb()) {
+        d.transparent = settings.transparent;
+    } else if (settings.transparent) {
+        logWarning("Window") << "WindowSettings::setTransparent(): not supported on this platform; window stays opaque";
+    }
     d.no_high_dpi = !settings.highDpi;
     d.fullscreen = settings.fullscreen;
     d.hidden = !settings.visible;
@@ -2693,6 +2839,10 @@ inline sapp_desc buildWindowDescriptor(const WindowSettings& settings, Window* t
     desc.sample_count = window.sample_count;
     desc.fullscreen = window.fullscreen;
     desc._tc_borderless = window.borderless;
+    desc.alpha = window.transparent;
+#ifdef __EMSCRIPTEN__
+    desc.html5.premultiplied_alpha = window.transparent;
+#endif
     if constexpr (Platform::isDesktop()) desc._tc_start_hidden = window.hidden;
     else if (window.hidden) logNotice("Window") << "WindowSettings::setVisible(): unsupported on this platform";
     desc.swap_interval = window.swap_interval;
@@ -2928,6 +3078,7 @@ inline void bindCursorImage(Cursor cursor, const Image& image,
 
 // TrussC custom shader
 #include "tc/gpu/tcStorageBuffer.h"
+#include "tc/gpu/tcIndexBuffer.h"
 #include "tc/gpu/tcShader.h"
 #include "tc/graphics/tcGlyphBatch.h"
 #include "tc/gpu/tcComputeShader.h"
@@ -2954,7 +3105,7 @@ namespace trussc {
 // 3D Primitives (respects fill/noFill state)
 inline void drawBox(float w, float h, float d) {
     auto mesh = createBox(w, h, d);
-    if (getDefaultContext().isFillEnabled()) {
+    if (::trussc::internal::getDefaultContext().isFillEnabled()) {
         mesh.draw();
     } else {
         mesh.drawWireframe();
@@ -2986,7 +3137,7 @@ inline void drawBox(float x, float y, float z, float size) {
 
 inline void drawSphere(float radius, int resolution = 16) {
     auto mesh = createSphere(radius, resolution);
-    if (getDefaultContext().isFillEnabled()) {
+    if (::trussc::internal::getDefaultContext().isFillEnabled()) {
         mesh.draw();
     } else {
         mesh.drawWireframe();
@@ -3006,7 +3157,7 @@ inline void drawSphere(float x, float y, float z, float radius, int resolution =
 
 inline void drawCone(float radius, float height, int resolution = 16) {
     auto mesh = createCone(radius, height, resolution);
-    if (getDefaultContext().isFillEnabled()) {
+    if (::trussc::internal::getDefaultContext().isFillEnabled()) {
         mesh.draw();
     } else {
         mesh.drawWireframe();
@@ -3057,6 +3208,12 @@ inline void drawCone(float x, float y, float z, float radius, float height, int 
 
 // TrussC application base class
 #include "tcBaseApp.h"
+#include "tc/types/tcTextureNode.h"
+
+#include "tc/types/tcLayerNode.h"
+#include "tc/types/tcViewportNode.h"
+#include "tc/types/tcCameraNode.h"
+#include "tc/types/tcOrbitMod.h"
 
 // TrussC headless mode (no window)
 #include "tc/app/tcHeadlessApp.h"

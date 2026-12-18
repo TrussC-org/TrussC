@@ -6,7 +6,7 @@
 // Up to 8 directional or point lights. No IBL, no normal mapping, no shadows.
 //
 // Used by LightingMode::GpuPbr via the internal PbrPipeline singleton.
-// Vertex layout: pos(float3) + normal(float3) + texcoord0(float2) = 32 bytes.
+// Vertex layout: pos(3) + normal(3) + uv(2) + tangent(4) + color(4) = 64 bytes.
 // =============================================================================
 
 @vs vs_pbr
@@ -20,12 +20,14 @@ in vec3 position;
 in vec3 normal;
 in vec2 texcoord0;
 in vec4 tangent;
+in vec4 color0;
 
 out vec3 v_worldPos;
 out vec3 v_worldNormal;
 out vec3 v_worldTangent;
 out float v_bitangentSign;
 out vec2 v_uv;
+out vec4 v_color;
 
 void main() {
     vec4 wp = model * vec4(position, 1.0);
@@ -36,6 +38,7 @@ void main() {
     v_worldTangent = normalize((model * vec4(tangent.xyz, 0.0)).xyz);
     v_bitangentSign = tangent.w;
     v_uv = texcoord0;
+    v_color = color0;
     gl_Position = viewProj * wp;
 }
 @end
@@ -54,13 +57,16 @@ void main() {
 //   lightColorIntensity[i]: rgb=light color, a=intensity scalar
 //   lightAttenuation[i]:    x=constant, y=linear, z=quadratic, w=unused
 layout(binding=1) uniform fs_params {
+    vec4 alphaParams; // x=cutout enabled, y=cutoff
     vec4 baseColor;   // rgb=albedo, a=alpha
     vec4 pbrParams;   // x=metallic, y=roughness, z=ao, w=emissiveStrength
     vec4 emissive;    // rgb=emissive color
     vec4 cameraPos;   // xyz=camera world pos, w=numLights (as float)
     vec4 iblParams;   // x=hasIbl (0 or 1), y=prefilterMaxLod, z=exposure, w=hasNormalMap
     vec4 lightPosType[MAX_LIGHTS];
-    vec4 lightColorIntensity[MAX_LIGHTS];
+    vec4 lightColorIntensity[MAX_LIGHTS]; // diffuse RGB, intensity
+    vec4 lightAmbient[MAX_LIGHTS]; // RGB, independent of intensity and attenuation
+    vec4 lightSpecular[MAX_LIGHTS]; // RGB tint for direct specular
     vec4 lightAttenuation[MAX_LIGHTS];    // xyz=c/l/q, w=spotOuterCos
     vec4 lightSpotDir[MAX_LIGHTS];        // xyz=spot direction, w=spotInnerCos
     mat4 projectorViewProj;               // single projector VP matrix
@@ -116,6 +122,7 @@ in vec3 v_worldNormal;
 in vec3 v_worldTangent;
 in float v_bitangentSign;
 in vec2 v_uv;
+in vec4 v_color;
 
 out vec4 frag_color;
 
@@ -518,7 +525,7 @@ vec3 evalLight(int lightIdx, vec4 posType, vec4 colorIntensity, vec4 atten, vec4
     vec3 kd = (vec3(1.0) - F) * (1.0 - metallic);
     vec3 diffuse = kd * albedo * INV_PI;
 
-    vec3 radiance = colorIntensity.rgb * colorIntensity.a * attenuation;
+    vec3 radiance = vec3(colorIntensity.a * attenuation);
 
     // IES photometric profile: modulate intensity by angular distribution.
     // The texture stores normalized candela as a 1D lookup (U = vertAngle / maxAngle).
@@ -555,7 +562,7 @@ vec3 evalLight(int lightIdx, vec4 posType, vec4 colorIntensity, vec4 atten, vec4
         }
     }
 
-    return (diffuse + specular) * radiance * NdotL;
+    return (diffuse * colorIntensity.rgb + specular * lightSpecular[lightIdx].rgb) * radiance * NdotL;
 }
 
 // Construct TBN matrix from vertex tangent, or fall back to screen-space
@@ -599,8 +606,8 @@ void main() {
         N = normalize(TBN * mapN);
     }
 
-    vec3 albedo      = baseColor.rgb;
-    float alpha      = baseColor.a;
+    vec3 albedo      = baseColor.rgb * v_color.rgb;
+    float alpha      = baseColor.a * v_color.a;
     float metallic   = pbrParams.x;
     float roughness  = pbrParams.y;
     float ao         = pbrParams.z;
@@ -612,6 +619,7 @@ void main() {
         albedo *= bc.rgb;
         alpha  *= bc.a;
     }
+    if (alphaParams.x > 0.5 && alpha < alphaParams.y) discard;
     if (texFlags.y > 0.5) {
         vec4 mr = texture(sampler2D(metallicRoughnessTex, metallicRoughnessTexSmp), v_uv);
         roughness *= mr.g;   // glTF: green channel = roughness
@@ -639,7 +647,7 @@ void main() {
         // Apply the shadow of the slot owned by this light (if any)
         for (int s = 0; s < MAX_SHADOW_LIGHTS; s++) {
             if (s >= numShadowSlots) break;
-            if (int(shadowSlotParams[s].x + 0.5) == i) {
+            if (shadowSlotParams[s].x >= 0.0 && int(shadowSlotParams[s].x + 0.5) == i) {
                 // Direction to the owning light, for slope-scaled bias.
                 vec4 pt = lightPosType[i];
                 vec3 shadowL;
@@ -652,7 +660,9 @@ void main() {
                 break;
             }
         }
-        Lo += contribution;
+        // Match the CPU light's ambient convention: baseColor * 0.2, with
+        // no intensity, attenuation, cone, projector, IES or shadow modulation.
+        Lo += contribution + lightAmbient[i].rgb * albedo * 0.2 * ao;
     }
 
     // Indirect (IBL). Split-sum approximation:

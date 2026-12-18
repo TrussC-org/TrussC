@@ -27,7 +27,7 @@ public:
     void draw() override;
 
 private:
-    MidiIn midiIn_;
+    tcx::midi::MidiIn midiIn_;
     bool   started_ = false;
 
     // CC number -> last value (0-127). std::map keeps them sorted by number.

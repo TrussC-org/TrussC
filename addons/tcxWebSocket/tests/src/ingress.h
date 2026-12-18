@@ -54,12 +54,12 @@ EM_JS(void, ingressCloseBrowser, (), {
 // Deterministic ingress checks use the real parser with a recording transport.
 namespace tcx::websocket::detail {
 struct WebSocketIngressTest {
-    using State = WebSocketClient::ConnectionState;
+    using State = tcx::websocket::Client::ConnectionState;
 #ifdef __EMSCRIPTEN__
     static void runWeb() {
         ingressInstallBrowser();
         for (int kind = 0; kind < 2; ++kind) {
-            WebSocketClient ws;
+            tcx::websocket::Client ws;
             int warnings = 0, errors = 0, closes = 0, messages = 0;
             auto log = getLogger().onLog.listen([&](auto& a) { if (a.level == LogLevel::Warning) ++warnings; });
             auto error = ws.onError.listen([&](auto&) { ++errors; });
@@ -81,8 +81,8 @@ struct WebSocketIngressTest {
             check("browser close reports once", closes == 1 && ingressBrowserCloseCount() == 1);
         }
         {
-            WebSocketClient ws;
-            vector<WebSocketEventArgs> delivered;
+            tcx::websocket::Client ws;
+            vector<tcx::websocket::EventArgs> delivered;
 #ifndef WS_BASELINE
             ws.setMaxMessageSize(9);
 #endif
@@ -101,7 +101,7 @@ struct WebSocketIngressTest {
 #endif
         }
         {
-            WebSocketClient ws;
+            tcx::websocket::Client ws;
             size_t delivered = 0;
             auto message = ws.onMessage.listen([&](auto& a) { delivered = a.data.size(); });
             ws.connect("ws://localhost/"); ingressOpenBrowser();
@@ -110,8 +110,8 @@ struct WebSocketIngressTest {
         }
 #ifndef WS_BASELINE
         for (size_t limit : {size_t(2147483648ULL), size_t(4294967280ULL)}) {
-            WebSocketClient ws;
-            vector<WebSocketEventArgs> delivered;
+            tcx::websocket::Client ws;
+            vector<tcx::websocket::EventArgs> delivered;
             auto message = ws.onMessage.listen([&](auto& a) { delivered.push_back(a); });
             check("browser accepts unsigned wasm32 message allowance", ws.setMaxMessageSize(limit));
             ws.connect("ws://localhost/"); ingressOpenBrowser();
@@ -164,9 +164,9 @@ struct WebSocketIngressTest {
     static void runNative() {
         const size_t limit = 64 * 1024 * 1024;
         const string upgrade = "HTTP/1.1 101 Switching Protocols\r\n\r\n";
-        auto makeState = [](WebSocketClient& ws, bool connecting = false) {
+        auto makeState = [](tcx::websocket::Client& ws, bool connecting = false) {
             auto s = tc::internal::sharedLoad(ws.state_);
-            s->state_ = connecting ? WebSocketClient::State::Connecting : WebSocketClient::State::Open;
+            s->state_ = connecting ? tcx::websocket::Client::State::Connecting : tcx::websocket::Client::State::Open;
             s->awaitingUpgrade_ = connecting;
 #ifndef WS_BASELINE
             s->rejections_ = ws.rejections_;
@@ -180,7 +180,7 @@ struct WebSocketIngressTest {
 #ifndef WS_BASELINE
         {
             tc::getMainThreadId();
-            WebSocketClient ws;
+            tcx::websocket::Client ws;
             int closes = 0;
             auto close = ws.onClose.listen([&] { ++closes; }, tc::Deliver::Main);
             std::thread worker([&] {
@@ -199,7 +199,7 @@ struct WebSocketIngressTest {
         }
 #endif
         {
-            WebSocketClient ws;
+            tcx::websocket::Client ws;
             auto s = makeState(ws, true);
             auto* transport = static_cast<Transport*>(s->client_.get());
             int warnings = 0, errors = 0, closes = 0;
@@ -210,7 +210,7 @@ struct WebSocketIngressTest {
             check("upgrade at limit stays within allowance", s->receiveBuffer_.size() == 65536);
             receive(s, vector<char>(65536, 'b'));
             printf("upgrade buffered=%zu capacity=%zu warnings=%d errors=%d closes=%d\n", s->receiveBuffer_.size(), s->receiveBuffer_.capacity(), warnings, errors, closes);
-            check("endless upgrade header is rejected before growth", s->receiveBuffer_.size() <= 65536 && ws.getState() == WebSocketClient::State::Disconnected);
+            check("endless upgrade header is rejected before growth", s->receiveBuffer_.size() <= 65536 && ws.getState() == tcx::websocket::Client::State::Disconnected);
             receive(s, vector<char>(65536, 'c'));
             check("upgrade rejection closes once and warns once", transport->disconnects == 1 && closes == 1 && errors == 1 && warnings == 1);
 #ifndef WS_BASELINE
@@ -218,7 +218,7 @@ struct WebSocketIngressTest {
 #endif
         }
         for (size_t split : {size_t(0), upgrade.size() - 3, upgrade.size() - 2, upgrade.size() - 1}) {
-            WebSocketClient ws;
+            tcx::websocket::Client ws;
             auto s = makeState(ws, true);
             string padded = upgrade.substr(0, upgrade.size() - 4);
             padded += string(65536 - upgrade.size(), ' ');
@@ -236,7 +236,7 @@ struct WebSocketIngressTest {
             check("limit-sized upgrade and coalesced frame are accepted", opens == 1 && messages == 1 && ws.isConnected());
         }
         {
-            WebSocketClient ws;
+            tcx::websocket::Client ws;
             auto s = makeState(ws);
             size_t delivered = 0;
             auto message = ws.onMessage.listen([&](auto& a) { delivered = a.data.size(); });
@@ -250,7 +250,7 @@ struct WebSocketIngressTest {
             check("message at 64 MiB is accepted", delivered == limit && ws.isConnected());
         }
         {
-            WebSocketClient ws;
+            tcx::websocket::Client ws;
             auto s = makeState(ws);
             const size_t fragments = 32768;
 #ifndef WS_BASELINE
@@ -280,7 +280,7 @@ struct WebSocketIngressTest {
             check("fragment growth accepts final byte at non-power-of-two allowance", delivered == fragments + 1 && ws.isConnected());
         }
         for (int kind = 0; kind < 3; ++kind) {
-            WebSocketClient ws;
+            tcx::websocket::Client ws;
             auto s = makeState(ws);
             auto* transport = static_cast<Transport*>(s->client_.get());
             int warnings = 0, messages = 0, errors = 0, closes = 0;
@@ -305,7 +305,7 @@ struct WebSocketIngressTest {
         }
 #ifndef WS_BASELINE
         {
-            WebSocketClient ws;
+            tcx::websocket::Client ws;
             auto s = makeState(ws);
             auto* transport = static_cast<Transport*>(s->client_.get());
             int warnings = 0;
@@ -319,7 +319,7 @@ struct WebSocketIngressTest {
             check("truncation warning gate and counter survive reconnect", ws.sendPing(string(126, 'p')) && warnings == 1 && s->rejections_->controls == 3);
         }
         for (int action = 0; action < 4; ++action) {
-            struct Owner { WebSocketClient ws; string ping = string(126, 'p'); };
+            struct Owner { tcx::websocket::Client ws; string ping = string(126, 'p'); };
             auto owner = std::make_unique<Owner>();
             auto s = makeState(owner->ws);
             auto* transport = static_cast<Transport*>(s->client_.get());
@@ -341,7 +341,7 @@ struct WebSocketIngressTest {
                   (action == 3 ? sent && transport->lastPayload == string(125, 'p') : !sent && transport->sends == 0));
         }
         {
-            WebSocketClient ws;
+            tcx::websocket::Client ws;
             int warnings = 0;
             auto log = getLogger().onLog.listen([&](auto& a) { if (a.level == LogLevel::Warning) ++warnings; });
             check("zero message limit is ignored", !ws.setMaxMessageSize(0) && ws.maxMessageSize_ == limit);

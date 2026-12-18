@@ -11,7 +11,7 @@ using namespace tcx::imgui;
 namespace d = tcx::imgui::detail;
 namespace md = tc::mcp::internal;
 namespace {
-ImGuiManager globalOwnedManager; // constructed before the function-static hook registries
+tcx::imgui::Manager globalOwnedManager; // constructed before the function-static hook registries
 int failures = 0, checks = 0, cursorCalls = 0, keyboardCalls = 0, keyboardQueries = 0;
 sapp_mouse_cursor cursor = SAPP_MOUSECURSOR_ARROW;
 bool keyboard = false;
@@ -96,10 +96,10 @@ void checkContextQueue(ImGuiContext* ctx, const char* label) {
 }
 
 void regressions() {
-    imguiSetup(); enableCollection(); mcp::setToolLevel(mcp::ToolLevel::Control);
+    tcx::imgui::setup(); enableCollection(); mcp::setToolLevel(mcp::ToolLevel::Control);
     const auto windowBackend = simgui_tc_get_context();
     Fbo fbo; fbo.allocate(128,128);
-    ImGuiManager offscreen; offscreen.setupOffscreen();
+    tcx::imgui::Manager offscreen; offscreen.setupOffscreen();
     ImGuiContext* ctx = nullptr;
     bool value = false;
     char textValue[32] = {};
@@ -128,7 +128,7 @@ void regressions() {
 
     // Ordinary window frames still show/hide the keyboard and set the cursor.
     for (bool wantsText : {true, false}) {
-        ImGuiManager window; window.setup();
+        tcx::imgui::Manager window; window.setup();
         ImGui::GetIO().WantTextInput = wantsText;
         keyboard = !wantsText; cursorCalls = keyboardCalls = keyboardQueries = 0;
         fbo.begin(0,0,0,0);
@@ -304,14 +304,14 @@ void regressions() {
     d::clockSkew = {};
     ImGuiContext* raiiContext = nullptr;
     {
-        ImGuiManager raii; raii.setupOffscreen();
+        tcx::imgui::Manager raii; raii.setupOffscreen();
         fbo.begin(0,0,0,0);
         { auto scope = raii.scoped(); raiiContext = ImGui::GetCurrentContext(); }
         fbo.end(); internal::endGpuFrame();
         check("owned RAII manager has a live registry entry", d::contexts().count(raiiContext) == 1);
     }
     check("ordinary owned RAII destruction erases its registry entry", d::contexts().count(raiiContext) == 0);
-    imguiShutdown();
+    tcx::imgui::shutdown();
 }
 }
 extern "C" void __wrap_sapp_set_mouse_cursor(sapp_mouse_cursor next) { ++cursorCalls; cursor = next; }

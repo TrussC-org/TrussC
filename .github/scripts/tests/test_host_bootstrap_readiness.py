@@ -12,7 +12,7 @@ import tempfile
 from test_web_window_controls import body
 
 ROOT = Path(__file__).resolve().parents[3]
-NATIVE = Path(os.environ.get('TC_BOOTSTRAP_NATIVE', ROOT/'core/include/sokol/sokol_app_tc.h')).read_text(encoding='utf-8')
+NATIVE = Path(os.environ.get('TC_BOOTSTRAP_NATIVE', ROOT/'core/include/tc/app/backend/tc_app.h')).read_text(encoding='utf-8')
 parts = []
 for index, platform in enumerate(('mac', 'win32', 'x11')):
     start = NATIVE.index('static bool _sapp_tc_app_events_enabled(', 0 if index == 0 else start + 1)
@@ -49,7 +49,7 @@ for index, platform in enumerate(('mac', 'win32', 'x11')):
     parts.append(f'namespace {platform} {{\n' + r'''
 using Client=void(*)(const sapp_event*,sapp_tc_window,void*);
 using Tick=void(*)(sapp_tc_window,void*);
-struct sapp_tc_window_desc { Tick close_cb=nullptr; bool(*close_request_cb)(sapp_tc_window,void*)=nullptr; Client event_cb=nullptr; Tick tick_cb=nullptr; void* user_data=nullptr; bool(*bind_cb)(uint32_t,void*)=nullptr; const void* mtl_device=nullptr; sapp_tc_window parent{}; bool hidden=false; int swap_interval=0,max_frame_latency=0; };
+struct sapp_tc_window_desc { Tick close_cb=nullptr; bool(*close_request_cb)(sapp_tc_window,void*)=nullptr; Client event_cb=nullptr; Tick tick_cb=nullptr; void* user_data=nullptr; bool(*bind_cb)(uint32_t,void*)=nullptr; const void* mtl_device=nullptr; sapp_tc_window parent{}; bool hidden=false,transparent=false; int swap_interval=0,max_frame_latency=0; };
 struct sapp_desc { Tick _tc_close_cb=nullptr; bool(*_tc_close_request_cb)(sapp_tc_window,void*)=nullptr; int logger=0; Client _tc_event_cb=nullptr; Tick _tc_tick_cb=nullptr; void(*event_cb)(const sapp_event*)=nullptr; void(*event_userdata_cb)(const sapp_event*,void*)=nullptr; int swap_interval=1,max_frame_latency=0; bool fullscreen=false; int _tc_draw_while_hidden=1; const char* window_title=nullptr; };
 struct _sapp_tc_native_desc { sapp_tc_window_desc window; bool(*events_enabled)()=nullptr; int swap_interval=0; bool fullscreen=false,draw_while_hidden=false,center_on_create=false; int title_limit=0,color_format=0,depth_format=0; };
 struct _sapp_tc_mac_window_attrs { bool restorable=false,nearest_magnification=false,take_key_focus_on_create=false; };
@@ -160,8 +160,8 @@ prefix = r'''
 int checks=0,failures=0;
 void check(const char* label,bool ok) { ++checks; if (!ok) { ++failures; printf("bootstrap: FAIL: %s\n",label); } }
 '''
-prefix+='#include "sokol_app_tc.h"\n#include "util/sokol_window_creation.h"\n'
-prefix+=(ROOT/'core/include/sokol/util/sokol_window_event.h').read_text(encoding='utf-8').replace('#pragma once','')+'\n'
+prefix+='#include "tc_app.h"\n#include "tc_app_window_creation.h"\n'
+prefix+=(ROOT/'core/include/tc/app/backend/tc_app_window_event.h').read_text(encoding='utf-8').replace('#pragma once','')+'\n'
 source = prefix + ''.join(parts) + r'''
 int main() { mac::run();win32::run();x11::run();single_web::run();single_ios::run();single_android::run(); printf("bootstrap: %d checks, %d failures\n",checks,failures); return failures?1:0; }
 '''
@@ -175,7 +175,7 @@ results = []
 with tempfile.TemporaryDirectory(prefix='tc-bootstrap-') as folder:
     for name, code in variants:
         cpp=Path(folder)/'probe.cpp'; binary=Path(folder)/'probe'; cpp.write_text(code,encoding='utf-8')
-        subprocess.run([os.environ.get('CXX','c++'),'-std=c++20','-I'+str(ROOT/'core/include/sokol'),str(cpp),'-o',str(binary)],check=True)
+        subprocess.run([os.environ.get('CXX','c++'),'-std=c++20','-I'+str(ROOT/'core/include/sokol'), '-I'+str(ROOT/'core/include/tc/app/backend'),str(cpp),'-o',str(binary)],check=True)
         result=subprocess.run([str(binary)],text=True,encoding='utf-8',stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=15)
         failed=result.stdout.count('bootstrap: FAIL:')
         print(name,result.stdout,flush=True)

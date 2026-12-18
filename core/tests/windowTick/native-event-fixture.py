@@ -34,7 +34,7 @@ def definition(source, name):
 
 def generate(source):
     body = FixtureBodies(globals()['body'])
-    shared = (Path(__file__).resolve().parents[2] / 'include/sokol/util/sokol_window_native.h').read_text(encoding='utf-8')
+    shared = (Path(__file__).resolve().parents[2] / 'include/tc/app/backend/tc_app_window_native.h').read_text(encoding='utf-8')
     helpers = ''.join(body(shared, 'static inline bool ' + name + '(') for name in
                       ('_sapp_tc_native_iconified', '_sapp_tc_native_occluded', '_sapp_tc_native_hidden'))
     metadata = body(source, 'extern "C" bool sapp_tc_window_read_metadata(')
@@ -154,4 +154,4 @@ void motion(Record& w,double dx,double dy){
 }
 '''
     return body.check(code, fixture='native-event-fixture', stubs=STUBS,
-                      declarations=('_sapp_tc_deliver_event',))  # sokol_window_event.h
+                      declarations=('_sapp_tc_deliver_event',))  # tc_app_window_event.h

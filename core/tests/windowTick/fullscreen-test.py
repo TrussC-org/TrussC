@@ -13,7 +13,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
 body = runpy.run_path(str(Path(__file__).with_name('native-event-fixture.py')))['body']
-NATIVE = (ROOT / 'core/include/sokol/sokol_app_tc.h').read_text(encoding='utf-8')
+NATIVE = (ROOT / 'core/include/tc/app/backend/tc_app.h').read_text(encoding='utf-8')
 WINDOW = (ROOT / 'core/include/tc/app/tcWindow.h').read_text(encoding='utf-8')
 
 
@@ -39,7 +39,7 @@ def source(native):
 #include <cstdio>
 #include <vector>
 #include <cstdlib>
-#include "util/sokol_window_fullscreen.h"
+#include "tc_app_window_fullscreen.h"
 int failures=0;
 void check(bool ok) { if (!ok) ++failures; }
 using LONG_PTR=long; using DWORD=unsigned long; using UINT=unsigned; using Atom=unsigned long;
@@ -316,7 +316,7 @@ def main():
         for name, native in variants.items():
             cpp = scratch / (name+'.cpp'); binary = scratch / name
             cpp.write_text(source(native), encoding='utf-8')
-            subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++20', '-I', str(ROOT/'core/include/sokol'), str(cpp), '-o', str(binary)], check=True)
+            subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++20', '-I', str(ROOT/'core/include/sokol'), '-I', str(ROOT/'core/include/tc/app/backend'), str(cpp), '-o', str(binary)], check=True)
             result = subprocess.run([str(binary)], capture_output=True, text=True, encoding='utf-8', check=False)
             assert result.returncode == (0 if name=='baseline' else 1), (name, result.returncode, result.stdout)
             print(name+': PASS', flush=True)

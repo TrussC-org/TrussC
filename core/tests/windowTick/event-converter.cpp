@@ -423,7 +423,7 @@ void injections(Window& w,Native& n,Window& peer) {
     const auto beforeInvalidApp=w.getApp();
     n.metadata.dpi_scale=2;
     auto rejected=json::parse(mcp::internal::Server::instance().processMessage(json{{"jsonrpc","2.0"},{"id",239},{"method","tools/call"},{"params",{{"name","tc_mouse_move"},{"arguments",{{"window",n.win_id},{"x",std::numeric_limits<float>::max()},{"y",0}}}}}}.dump()));
-    check("MCP transformed overflow rejected before callbacks",rejected.contains("error")&&rejected["error"]["code"]==-32602&&raw==rawBefore&&invalidCallbacks==0&&w.getApp()==beforeInvalidApp&&w.pendingApp_==pendingInvalid);
+    check("MCP transformed overflow rejected before callbacks",rejected.contains("result")&&rejected["result"].value("isError",false)&&rejected["result"]["content"][0]["text"]=="transformed pointer position or delta is out of range"&&raw==rawBefore&&invalidCallbacks==0&&w.getApp()==beforeInvalidApp&&w.pendingApp_==pendingInvalid);
     w.pendingApp_.reset();w.appRequested_=false;
     Vec2 freshRelease;
     auto changeDpi=w.events().mousePressed.listen([&](MouseEventArgs&){n.metadata.dpi_scale=3;});

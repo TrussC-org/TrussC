@@ -5,7 +5,7 @@
 #include "reloadHeaderProbe.h"
 // Both host and guest must wait for app and INTERFACE-addon shader headers.
 #include "shaders/reloadProbe.glsl.h"
-#include <tcLut.h>
+#include <tcxLut.h>
 using namespace std;
 using namespace tc;
 
@@ -168,7 +168,7 @@ public:
     virtual bool seesAttached(const App* app);
     // A node made with make_shared in guest code, added as this App's child.
     virtual std::shared_ptr<Node> addGuestChild();
-    // NodeInspector::setToggleKey() as app code calls it: the guest's
+    // tcx::nodeinspector::Inspector::setToggleKey() as app code calls it: the guest's
     // inspector singleton listens on the host's events (#416).
     virtual void useInspectorToggleKey();
 

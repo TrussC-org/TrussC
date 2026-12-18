@@ -117,22 +117,22 @@ int main(int argc, char** argv) {
         subprocess.run([
             os.environ.get("CXX", "c++"), "-std=c++17", "-Wall", "-Wextra", "-Werror",
             "-include", str(scratch / "TrussC.h"),
-            "-I", str(scratch), "-I", str(ROOT / "tools/src"),
+            "-I", str(scratch), "-I", str(ROOT / "tools/trusscli/src"),
             "-I", str(ROOT / "core/include"), str(source),
-            str(ROOT / "tools/src/ProjectGenerator.cpp"),
-            str(ROOT / "tools/src/ProjectOps.cpp"),
-            str(ROOT / "tools/src/ProjectState.cpp"),
-            str(ROOT / "tools/src/IdeHelper.cpp"),
-            str(ROOT / "tools/src/VsDetector.cpp"), "-o", str(cls.driver),
-            str(ROOT / "tools/src/AddonVersions.cpp"),
-            str(ROOT / "tools/src/TrussCVersion.cpp"),
-            str(ROOT / "tools/src/ProcessCapture.cpp"),
+            str(ROOT / "tools/trusscli/src/ProjectGenerator.cpp"),
+            str(ROOT / "tools/trusscli/src/ProjectOps.cpp"),
+            str(ROOT / "tools/trusscli/src/ProjectState.cpp"),
+            str(ROOT / "tools/trusscli/src/IdeHelper.cpp"),
+            str(ROOT / "tools/trusscli/src/VsDetector.cpp"), "-o", str(cls.driver),
+            str(ROOT / "tools/trusscli/src/AddonVersions.cpp"),
+            str(ROOT / "tools/trusscli/src/TrussCVersion.cpp"),
+            str(ROOT / "tools/trusscli/src/ProcessCapture.cpp"),
         ], check=True)
 
     def setUp(self):
         scratch = tempfile.TemporaryDirectory(prefix="gui-update-project-")
         self.addCleanup(scratch.cleanup)
-        self.base = Path(scratch.name)
+        self.base = Path(scratch.name).resolve()
         self.framework = self.base / "framework"
         for addon in ("tcxKeep", "tcxRemove", "tcxNew", "tcxClone"):
             (self.framework / "addons" / addon).mkdir(parents=True)

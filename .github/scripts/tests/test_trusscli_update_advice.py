@@ -1,6 +1,7 @@
 """Shared offline Update evidence and build diagnostic classification; no CMake runs."""
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -9,6 +10,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[3]
 
 
+@unittest.skipIf(shutil.which(os.environ.get("CXX", "c++")) is None, "builds its driver with a GCC/Clang-style c++")
 class UpdateAdviceTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -79,14 +81,14 @@ int main(int argc, char** argv) {
         {"file", in.failure.firstErrorFile}, {"header", in.failure.missingHeader}}).dump();
 }
 ''', encoding="utf-8")
-        sources = ["ProjectDist", "Dist", "ProjectRun", "RunMonitor", "RunProfile", "AddressSymbolizer", "ClassGraph", "IncludeGraph", "IncludeGraphMonitor", "GraphLayout", "ProjectBuild", "UpdateAdvice",
+        sources = ["ProjectDist", "Dist", "ProjectRun", "RunMcpInfo", "RunMonitor", "RunProfile", "AddressSymbolizer", "ClassGraph", "IncludeGraph", "IncludeGraphMonitor", "GraphLayout", "ProjectBuild", "UpdateAdvice",
                    "ProjectOps", "ProjectGenerator", "ProjectState", "BuildSetup", "BuildOutputFilter",
                    "IdeHelper", "VsDetector", "AddonVersions", "TrussCVersion", "ProcessCapture"]
         cls.driver = scratch / "driver"
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-pthread", "-Wall", "-Wextra", "-Werror",
                         "-Wno-missing-field-initializers", "-include", str(scratch / "TrussC.h"),
-                        "-I", str(scratch), "-I", str(ROOT / "tools/src"), "-I", str(ROOT / "core/include"),
-                        str(source), *[str(ROOT / "tools/src" / (s + ".cpp")) for s in sources],
+                        "-I", str(scratch), "-I", str(ROOT / "tools/trusscli/src"), "-I", str(ROOT / "core/include"),
+                        str(source), *[str(ROOT / "tools/trusscli/src" / (s + ".cpp")) for s in sources],
                         "-o", str(cls.driver)], check=True)
 
     def setUp(self):

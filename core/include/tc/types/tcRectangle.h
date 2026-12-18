@@ -1,5 +1,7 @@
 #pragma once
 
+#include <ostream>
+
 // =============================================================================
 // tcRectangle.h - Rectangle structure
 // =============================================================================
@@ -63,5 +65,11 @@ struct Rect {
                  y >= other.getBottom() || getBottom() <= other.y);
     }
 };
+
+// Write components in member order, preserving the stream's formatting.
+inline std::ostream& operator<<(std::ostream& out, const Rect& value) {
+    out.put('(');
+    return out << value.x << ", " << value.y << ", " << value.width << ", " << value.height << ')';
+}
 
 } // namespace trussc

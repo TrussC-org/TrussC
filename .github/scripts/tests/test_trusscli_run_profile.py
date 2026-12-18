@@ -1,5 +1,6 @@
 """Headless tests for the provisional profiler adapter."""
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -9,17 +10,255 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 class RunProfileTest(unittest.TestCase):
+    @unittest.skipIf(shutil.which(os.environ.get("CXX", "c++")) is None, "builds its driver with a GCC/Clang-style c++")
     def test_adapter(self):
         with tempfile.TemporaryDirectory(prefix="run-profile-") as temporary:
             source = Path(temporary) / "test.cpp"
             source.write_text(r'''
 #include "RunProfile.h"
 #include "AddressSymbolizer.h"
+#include "hub/LifecycleStrip.h"
 #include <cassert>
 #include <cmath>
+#include <chrono>
+#include <iostream>
 using namespace projectOps;
 using Json = nlohmann::json;
+std::array<LifecycleWeight, lifecycleCount> referenceLifecycleWeights(const ProfileView& profile,
+    const std::vector<std::string>& types) {
+    std::array<LifecycleWeight, lifecycleCount> result{};
+    if (!profile.running.value_or(false) || !profile.supported.value_or(true)) return result;
+    if (profile.hasLifecycleStacks) {
+        std::array<double, lifecycleCount> totals{};
+        for (const auto& stack : profile.lifecycleStacks) {
+            bool matched = false;
+            for (const auto& frame : stack.frames) {
+                if (matched) break;
+                const auto callable = threadCallable(frame.name);
+                const auto name = callable.value_or(frame.name);
+                if (trussc::internal::profileCodeSource(name, "", false, "") != ProfileSource::app) continue;
+                const auto owner = classQualifier(name);
+                for (const auto& type : types) {
+                    if (owner == type) matched = true;
+                    // Display qualifiers shorten template arguments. Keep concrete
+                    // class boxes separate, while a source file unions instantiations.
+                    else if (type.find('<') != std::string::npos) {
+                        if (owner == classQualifier(type + "::__phase__()") && name.find(type + "::") != std::string::npos) matched = true;
+                    } else if (type.find("::") == std::string::npos) {
+                        auto unqualified = owner.substr(owner.rfind("::") == std::string::npos ? 0 : owner.rfind("::") + 2);
+                        unqualified = unqualified.substr(0, unqualified.find('<'));
+                        if (unqualified == type) matched = true;
+                    }
+                }
+            }
+            for (size_t slot = 0; slot < lifecycleCount; ++slot) {
+                totals[slot] += stack.byPhase[slot];
+                if (matched) result[slot].samples += stack.byPhase[slot];
+            }
+        }
+        for (size_t slot = 0; slot < lifecycleCount; ++slot) {
+            result[slot].available = totals[slot] > 0;
+            if (totals[slot] > 0) result[slot].share = result[slot].samples / totals[slot];
+        }
+        return result;
+    }
+    const size_t phases[] = {phaseSetup, phaseUpdate, phaseDraw, phaseEvent};
+    for (size_t slot = 0; slot < 4; ++slot) {
+        double total = 0;
+        for (const auto& row : profile.classes) {
+            const auto value = row.byPhase[phases[slot]];
+            if (!value || !std::isfinite(*value) || *value < 0) continue;
+            result[slot].available = true;
+            total += *value;
+            if (std::find(types.begin(), types.end(), row.type) != types.end()) result[slot].samples += *value;
+        }
+        if (total > 0) result[slot].share = result[slot].samples / total;
+    }
+    return result;
+}
+
+std::array<LifecycleWeight, lifecycleCount> checkedWeights(const ProfileView& profile,
+    const std::vector<std::string>& types) {
+    const auto expected = referenceLifecycleWeights(profile, types);
+    auto prepared = profile;
+    prepareLifecycleWeights(prepared);
+    const auto actual = lifecycleWeights(prepared, types);
+    for (size_t i = 0; i < lifecycleCount; ++i) {
+        assert(expected[i].samples == actual[i].samples);
+        assert(expected[i].share == actual[i].share);
+        assert(expected[i].available == actual[i].available);
+    }
+    return actual;
+}
 int main() {
+    ProfileView large;
+    large.running = true;
+    large.hasLifecycleStacks = true;
+    for (size_t i = 0; i < 5000; ++i) {
+        LifecycleStack stack;
+        stack.byPhase[lifecycleDraw] = i % 7 + 1;
+        for (size_t j = 0; j < 30; ++j) {
+            ProfileRow frame;
+            frame.name = "demo::Box" + std::to_string((i+j)%20) + "::method" + std::to_string(j) + "()";
+            stack.frames.push_back(std::move(frame));
+        }
+        large.lifecycleStacks.push_back(std::move(stack));
+    }
+    size_t resolutions = 0;
+    auto start = std::chrono::steady_clock::now();
+    prepareLifecycleWeights(large, &resolutions);
+    assert(resolutions == 600); // 150,000 frames, each distinct identity resolved once
+    std::cout << "prepare ms: " << std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now()-start).count() << std::endl;
+    LifecycleWeightCache cache;
+    std::vector<std::vector<std::string>> boxes;
+    for (size_t i = 0; i < 20; ++i) {
+        boxes.push_back({"demo::Box" + std::to_string(i)});
+        const auto expected = referenceLifecycleWeights(large, boxes.back());
+        const auto& actual = cache.get(large, 1, 1, boxes.back());
+        assert(actual[lifecycleDraw].samples == expected[lifecycleDraw].samples);
+    }
+    start = std::chrono::steady_clock::now();
+    for (size_t frame = 0; frame < 60; ++frame)
+        for (const auto& types : boxes) {
+            const auto& weights = cache.get(large, 1, 1, types);
+            assert(gui2::lifecycleFillWidth(weights[lifecycleDraw].share, 30, 1) == 30);
+        }
+    const double drawMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now()-start).count();
+    assert(resolutions == 600);
+    std::cout << "60 frames x 20 strips ms: " << drawMs << std::endl;
+    // A type-list change within one generation, new response, and new run invalidate correctly.
+    assert(cache.get(large, 1, 1, {"Absent"})[lifecycleDraw].samples == 0);
+    large.lifecycleStacks[0].byPhase[lifecycleDraw] += 100;
+    prepareLifecycleWeights(large);
+    assert(cache.get(large, 1, 2, boxes[0])[lifecycleDraw].samples ==
+           referenceLifecycleWeights(large, boxes[0])[lifecycleDraw].samples);
+    large.running = false;
+    prepareLifecycleWeights(large);
+    assert(!cache.get(large, 2, 2, boxes[0])[lifecycleDraw].available);
+
+    // Plain Profiler replies omit the optional all-thread lifecycle data.
+    auto plain = parseProfile(Json{{"running", true}, {"samples", 100}});
+    assert(!plain.hasLifecycleStacks && plain.lifecycleStacks.empty());
+    ProfileView weighted;
+    weighted.running = true;
+    ProfileRow heavy, light, remainder;
+    heavy.type = "Heavy"; light.type = "Light"; remainder.type = "Other";
+    heavy.byPhase[phaseUpdate] = 70;
+    light.byPhase[phaseUpdate] = 2;
+    remainder.byPhase[phaseUpdate] = 28;
+    heavy.byPhase[phaseDraw] = 0;
+    light.byPhase[phaseDraw] = 0;
+    heavy.byPhase[phaseSetup] = 3;
+    remainder.byPhase[phaseSetup] = 1;
+    weighted.classes = {heavy, light, remainder};
+    auto weights = checkedWeights(weighted, {"Heavy"});
+    assert(weights[lifecycleUpdate].available && std::abs(weights[lifecycleUpdate].share - .70) < 1e-9);
+    assert(weights[lifecycleUpdate].samples == 70);
+    assert(weights[lifecycleSetup].share == .75);
+    assert(weights[lifecycleDraw].available && weights[lifecycleDraw].share == 0);
+    assert(!weights[lifecycleEvents].available);
+    assert(!weights[lifecycleAudio].available && !weights[lifecycleThreads].available);
+    weights = checkedWeights(weighted, {"Light"});
+    assert(std::abs(weights[lifecycleUpdate].share - .02) < 1e-9);
+    weights = checkedWeights(weighted, {"Heavy", "Light", "Heavy"}); // file aggregation, no double count
+    assert(std::abs(weights[lifecycleUpdate].share - .72) < 1e-9 && weights[lifecycleUpdate].samples == 72);
+    weights = checkedWeights(weighted, {"Absent"});
+    assert(weights[lifecycleUpdate].share == 0 && weights[lifecycleUpdate].samples == 0);
+    weighted.supported = false;
+    assert(!checkedWeights(weighted, {"Heavy"})[lifecycleUpdate].available);
+    weighted.supported = true;
+    weighted.running = false;
+    weights = checkedWeights(weighted, {"Heavy"});
+    for (const auto& slot : weights) assert(!slot.available && slot.share == 0 && slot.samples == 0);
+    weighted.running.reset();
+    assert(!checkedWeights(weighted, {"Heavy"})[lifecycleUpdate].available);
+
+    // A Renderer without draw() is measured through tcApp::draw. Stack frames
+    // are leaf first, and every frame carries resolved profiler names.
+    auto calls = parseProfile(Json::parse(R"json({"running":true,"lifecycleStacks":[
+      {"frames":[{"name":"Renderer::drawMeshes()"},{"name":"Renderer::render()"},
+                 {"name":"tcApp::draw()"}],"byPhase":[0,0,32,0,0,0]},
+      {"frames":[{"name":"OtherRenderer::render()"},{"name":"tcApp::draw()"}],"byPhase":[0,0,68,0,0,0]},
+      {"frames":[{"name":"Renderer::render()::{lambda()#1}::operator()() const"},
+                 {"name":"Renderer::render()"},{"name":"Renderer::render()"}],"byPhase":[0,8,0,2,4,6]},
+      {"frames":[{"name":"trussc::Node::draw()"}],"byPhase":[0,2,0,8,6,4]}
+    ]})json"));
+    weights = checkedWeights(calls, {"Renderer"});
+    assert(weights[lifecycleDraw].samples == 32 && weights[lifecycleDraw].share == .32);
+    assert(std::abs(gui2::lifecycleFillWidth(weights[lifecycleDraw].share, 20, 1) - 6.4f) < 1e-6);
+    assert(gui2::lifecycleDeclarationAlpha(false, false, false) == 0); // no override tint
+    assert(weights[lifecycleUpdate].samples == 8 && weights[lifecycleUpdate].share == .8);
+    assert(weights[lifecycleEvents].share == .2 && weights[lifecycleAudio].share == .4);
+    assert(weights[lifecycleThreads].share == .6);
+    assert(checkedWeights(calls, {"tcApp"})[lifecycleDraw].share == 1);
+    assert(checkedWeights(calls, {"Renderer", "tcApp", "Renderer"})[lifecycleDraw].samples == 100);
+    assert(checkedWeights(calls, {"Absent"})[lifecycleDraw].samples == 0);
+    assert(checkedWeights(calls, {"trussc::Node", "Node"})[lifecycleUpdate].samples == 0);
+    auto lambdaOnly = calls;
+    lambdaOnly.lifecycleStacks[2].frames.resize(1);
+    assert(checkedWeights(lambdaOnly, {"Renderer"})[lifecycleUpdate].samples == 8);
+    auto namespaced = calls;
+    namespaced.lifecycleStacks[0].frames[0].name = "void demo::Renderer::drawMeshes<int>()";
+    namespaced.lifecycleStacks[0].frames.resize(1);
+    assert(checkedWeights(namespaced, {"demo::Renderer"})[lifecycleDraw].samples == 32);
+    assert(checkedWeights(namespaced, {"Renderer"})[lifecycleDraw].samples == 32);
+    auto templates = calls;
+    templates.lifecycleStacks[0].frames = {ProfileRow{}};
+    templates.lifecycleStacks[0].frames[0].name = "demo::Renderer<int>::render()";
+    templates.lifecycleStacks[1].frames = {ProfileRow{}};
+    templates.lifecycleStacks[1].frames[0].name = "demo::Renderer<float>::render()";
+    assert(checkedWeights(templates, {"demo::Renderer<int>"})[lifecycleDraw].share == .32);
+    assert(checkedWeights(templates, {"Renderer"})[lifecycleDraw].share == 1);
+    // Stack data is authoritative; scope counters must never be added again.
+    calls.classes = weighted.classes;
+    assert(checkedWeights(calls, {"Heavy"})[lifecycleUpdate].samples == 0);
+
+    // Compact per-class evidence wins over old stacks and scope counters.
+    auto compact = parseProfile(Json::parse(R"json({"running":true,"lifecycleClasses":[
+      {"classes":["Renderer","tcApp","Renderer"],"byPhase":[0,0,32,0,0,0]},
+      {"classes":["OtherRenderer","tcApp"],"byPhase":[0,0,68,0,0,0]},
+      {"classes":["Renderer"],"byPhase":[0,8,0,2,4,6]},
+      {"classes":[],"byPhase":[0,2,0,8,6,4]}
+    ]})json"));
+    for (const auto& types : std::vector<std::vector<std::string>>{{"Renderer"}, {"tcApp"},
+             {"Renderer", "tcApp", "Renderer"}, {"Absent"}, {"Node"}}) {
+        const auto expected = checkedWeights(calls, types);
+        prepareLifecycleWeights(compact);
+        const auto actual = lifecycleWeights(compact, types);
+        for (size_t slot = 0; slot < lifecycleCount; ++slot) {
+            assert(actual[slot].samples == expected[slot].samples);
+            assert(actual[slot].share == expected[slot].share);
+            assert(actual[slot].available == expected[slot].available);
+        }
+    }
+    assert(gui2::lifecycleHasSamples(compact));
+    compact.hasLifecycleStacks = true;
+    compact.lifecycleStacks = calls.lifecycleStacks;
+    compact.lifecycleClasses.clear();
+    compact.lifecycleIndex.reset();
+    assert(!gui2::lifecycleHasSamples(compact));
+    assert(!lifecycleWeights(compact, {"Renderer"})[lifecycleDraw].available);
+    auto specialized = parseProfile(Json::parse(R"json({"running":true,"lifecycleClasses":[
+      {"classes":["Renderer","demo::Renderer<…>"],
+       "templates":[{"owner":"demo::Renderer<…>","name":"demo::Renderer<int>::render()"}],
+       "byPhase":[0,0,32,0,0,0]},
+      {"classes":[],"byPhase":[0,0,68,0,0,0]}
+    ]})json"));
+    prepareLifecycleWeights(specialized);
+    assert(lifecycleWeights(specialized, {"demo::Renderer<int>"})[lifecycleDraw].share == .32);
+    assert(lifecycleWeights(specialized, {"demo::Renderer<float>"})[lifecycleDraw].samples == 0);
+    assert(lifecycleWeights(specialized, {"demo::Renderer<int>", "Renderer"})[lifecycleDraw].samples == 32);
+
+    // A later symbolization adds a class to an existing group once.
+    auto delayed = parseProfile(Json::parse(R"json({"running":true,"lifecycleClasses":[
+      {"classes":["Renderer"],"unresolved":[{"name":"demo+0x1","module":"demo","address":"0x1"}],
+       "byPhase":[0,0,7,0,0,0]}, {"classes":[],"byPhase":[0,0,3,0,0,0]}
+    ]})json"));
+    delayed.lifecycleClasses[0].unresolved[0].name = "Renderer::render()";
+    prepareLifecycleWeights(delayed);
+    assert(lifecycleWeights(delayed, {"Renderer"})[lifecycleDraw].samples == 7);
+    assert(lifecycleWeights(delayed, {"Renderer"})[lifecycleDraw].share == .7);
+
     auto threadProfile = parseProfile(Json::parse(R"json({"threads":[
         {"id":"1","name":"ignored","entry":"","samples":100,"main":true},
         {"id":"2","name":"Audio","entry":"","samples":40,"main":false},
@@ -80,7 +319,8 @@ int main() {
          "__psynch_cvwait", "__psynch_mutexwait", "__semwait_signal", "__ulock_wait", "__ulock_wait2", "__select",
          "kevent", "kevent64", "kevent_id", "__workq_kernreturn", "poll", "__pselect",
          "NtWaitForSingleObject", "NtWaitForMultipleObjects", "ZwWaitForSingleObject", "ZwWaitForMultipleObjects",
-         "NtDelayExecution", "NtUserMsgWaitForMultipleObjectsEx", "NtUserGetMessage", "NtUserWaitMessage",
+         "NtDelayExecution", "ZwDelayExecution", "NtWaitForAlertByThreadId", "NtRemoveIoCompletion",
+         "NtUserMsgWaitForMultipleObjectsEx", "NtUserGetMessage", "NtUserWaitMessage",
          "epoll_wait", "epoll_pwait", "ppoll", "select", "pselect", "nanosleep", "clock_nanosleep", "futex",
          "__futex_abstimed_wait_common", "__futex_abstimed_wait_common64", "pthread_cond_wait", "pthread_cond_timedwait",
          "__poll", "__ppoll", "__nanosleep", "pthread_cond_clockwait", "sem_wait", "sem_timedwait", "sem_clockwait"}) {
@@ -93,12 +333,6 @@ int main() {
         auto cold = parseProfile(Json::parse(R"json({"functions":[{"name":"_ZN6trussc8internal3popEv.cold.1","samples":1}]})json"));
         assert(cold.functions[0].name == "trussc::internal::pop() [cold.1]");
         assert(profileSource(cold.functions[0], "") == ProfileSource::trussc);
-        auto dollar = parseProfile(Json::parse(R"json({"functions":[{"name":"_ZN6trussc8internal3popEv$special","samples":1}]})json"));
-        assert(dollar.functions[0].name == "trussc::internal::pop() [$special]");
-        assert(profileSource(dollar.functions[0], "") == ProfileSource::trussc);
-        auto lambda = parseProfile(Json::parse(R"json({"functions":[{"name":"_ZZN6trussc8internal15profileCallTreeERKNS0_19ProfileReadSnapshotEyENK3$_0clIRS4_EEN8nlohmann16json_abi_v3_12_010basic_jsonINSt3__13mapENSA_6vectorENSA_12basic_stringIcNSA_11char_traitsIcEENSA_9allocatorIcEEEEbxydSG_NS8_14adl_serializerENSC_IhNSG_IhEEEEvEEOT_RKZNS0_15profileCallTreeES3_yE8TreeNode","samples":1}]})json"));
-        assert(lambda.functions[0].name.find("trussc::internal::profileCallTree(") != std::string::npos);
-        assert(profileSource(lambda.functions[0], "") == ProfileSource::trussc);
     }
     {
         auto now = parseProfile(Json::parse(R"json({"classes":[{"type":"A","samples":45,"byPhase":[1,2,3,4,5,6,7,8,9]}]})json"));
@@ -351,11 +585,11 @@ int main() {
 ''', encoding="utf-8")
             driver = Path(temporary) / "driver"
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-Wall", "-Wextra", "-Werror",
-                            "-I", str(ROOT / "core/include"), "-I", str(ROOT / "tools/src"), str(source),
-                            str(ROOT / "tools/src/RunProfile.cpp"),
-                            str(ROOT / "tools/src/AddressSymbolizer.cpp"),
-                            str(ROOT / "tools/src/ProcessCapture.cpp"),
-                            *[str(ROOT / ("tools/src/" + name + ".cpp")) for name in
+                            "-I", str(ROOT / "core/include"), "-I", str(ROOT / "tools/trusscli/src"), str(source),
+                            str(ROOT / "tools/trusscli/src/RunProfile.cpp"),
+                            str(ROOT / "tools/trusscli/src/AddressSymbolizer.cpp"),
+                            str(ROOT / "tools/trusscli/src/ProcessCapture.cpp"),
+                            *[str(ROOT / ("tools/trusscli/src/" + name + ".cpp")) for name in
                               ("ClassGraph", "IncludeGraph", "IncludeGraphMonitor", "GraphLayout")], "-o", str(driver)], check=True)
             subprocess.run([str(driver)], check=True)
 
@@ -369,18 +603,6 @@ int main() {
 #include <iostream>
 using namespace projectOps;
 int main() {
-    assert(profileGraphTop({1.9, 2.1}, 2, 2) == 5); // 1.2 * 2.1 exceeds 2.5
-    assert(profileGraphTop({1.9, 2.0}, 2, 2) == 2.5);
-    assert(profileGraphTop({0.2}, 2, 2) == 2);
-    assert(profileGraphTop({100, 0.2}, 0, 2) == 2);
-    assert(renderProfileGraph({0}, 1, 1, 2, 16.7, false, 16.7)[0] == " "); // budget above the scale: no guide
-    auto graph = renderProfileGraph({0, 0.25, 0.5, 1}, 4, 1, 1, 1, false);
-    assert(graph.size() == 1 && graph[0] == " ▂▄█");
-    assert(renderProfileGraph({1}, 3, 1, 1, 1, false)[0] == "  █"); // newest point at the right edge
-    auto tall = renderProfileGraph({0.5, 0.75}, 2, 2, 1, 1, false);
-    assert(tall[0] == " ▄" && tall[1] == "██");
-    auto guided = renderProfileGraph({0}, 1, 2, 2, 1, false, 1);
-    assert(guided[0] == "·" && guided[1] == " ");
     auto frame = [](std::string name, double total, double self, std::vector<ProfileRow> children = {},
                     std::string module = "App") {
         ProfileRow r;
@@ -427,8 +649,8 @@ int main() {
     assert(find("All threads").find("58.2%") != std::string::npos);
     options.styled = true;
     lines = renderProfileReport(input, options);
-    assert(find("CALLSTACK").find("\x1b[30;42m") != std::string::npos);
-    assert(find("tcApp::draw()").find("\x1b[32m") != std::string::npos);
+    assert(find("CALLSTACK").find("\x1b[1m") != std::string::npos);
+    assert(find("tcApp::draw()").find("\x1b[1m") != std::string::npos);
     options.styled = false;
     // --all starts below the entry chain (main) and keeps the library frame: draw's own self is 0.67, not 6.67.
     options.allCode = true;
@@ -447,20 +669,22 @@ int main() {
 ''', encoding="utf-8")
             driver = Path(temporary) / "driver"
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-Wall", "-Wextra", "-Werror",
-                            "-I", str(ROOT / "core/include"), "-I", str(ROOT / "tools/src"), str(source),
-                            str(ROOT / "tools/src/ProfileReport.cpp"),
-                            str(ROOT / "tools/src/RunProfile.cpp"),
-                            str(ROOT / "tools/src/AddressSymbolizer.cpp"),
-                            str(ROOT / "tools/src/ProcessCapture.cpp"),
-                            *[str(ROOT / ("tools/src/" + name + ".cpp")) for name in
+                            "-I", str(ROOT / "core/include"), "-I", str(ROOT / "tools/trusscli/src"), str(source),
+                            str(ROOT / "tools/trusscli/src/ProfileReport.cpp"),
+                            str(ROOT / "tools/trusscli/src/RunProfile.cpp"),
+                            str(ROOT / "tools/trusscli/src/AddressSymbolizer.cpp"),
+                            str(ROOT / "tools/trusscli/src/ProcessCapture.cpp"),
+                            *[str(ROOT / ("tools/trusscli/src/" + name + ".cpp")) for name in
                               ("ClassGraph", "IncludeGraph", "IncludeGraphMonitor", "GraphLayout")], "-o", str(driver)], check=True)
             subprocess.run([str(driver)], check=True)
 
+    @unittest.skipIf(shutil.which(os.environ.get("CXX", "c++")) is None, "builds its driver with a GCC/Clang-style c++")
     def test_symbolizer_worker(self):
         with tempfile.TemporaryDirectory(prefix="profile-symbolizer-") as temporary:
             source = Path(temporary) / "test.cpp"
             source.write_text(r'''
 #include "AddressSymbolizer.h"
+#include "hub/LifecycleStrip.h"
 #include "RunProfile.h"
 #include "ProcessCapture.h"
 #include <atomic>
@@ -555,6 +779,6 @@ int main(int argc, char** argv) {
             driver = Path(temporary) / "driver"
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-pthread",
                             "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "core/include"),
-                            "-I", str(ROOT / "tools/src"), str(source),
-                            str(ROOT / "tools/src/AddressSymbolizer.cpp"), "-o", str(driver)], check=True)
+                            "-I", str(ROOT / "tools/trusscli/src"), str(source),
+                            str(ROOT / "tools/trusscli/src/AddressSymbolizer.cpp"), "-o", str(driver)], check=True)
             subprocess.run([str(driver), temporary], check=True)

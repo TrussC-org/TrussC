@@ -30,7 +30,7 @@ void tcApp::reloadLuaFile(){
     if(fileExists(luaScriptPath)){
         // runFile logs a syntax or runtime error and returns false; the app keeps
         // running, so fixing the script and pressing R recovers.
-        tcxLua::runFile(*lua, luaScriptPath);
+        tcx::lua::Bindings::runFile(*lua, luaScriptPath);
     }else{
         logError("tcApp") << "Lua file not found at: " << luaScriptPath;
     }
@@ -40,18 +40,18 @@ void tcApp::reloadLuaFile(){
 }
 
 void tcApp::setup() {
-    lua = tcx_lua.getLuaState();
+    lua = tcx_lua.createState();
 
     reloadLuaFile();
 
 #ifdef FILE_RELOAD_SUPPORTED
-    tcxLua::call(*lua, "setup");
+    tcx::lua::Bindings::call(*lua, "setup");
 #endif // FILE_RELOAD_SUPPORTED
 }
 
 void tcApp::update() {
 #ifdef FILE_RELOAD_SUPPORTED
-    tcxLua::call(*lua, "update");
+    tcx::lua::Bindings::call(*lua, "update");
 #endif // FILE_RELOAD_SUPPORTED
 }
 
@@ -59,7 +59,7 @@ void tcApp::draw() {
     pushStyle();
 
 #ifdef FILE_RELOAD_SUPPORTED
-    tcxLua::call(*lua, "draw");
+    tcx::lua::Bindings::call(*lua, "draw");
 #endif // FILE_RELOAD_SUPPORTED
 
     popStyle();
@@ -75,11 +75,11 @@ void tcApp::draw() {
 
 void tcApp::keyPressed(int key) {
 #ifdef FILE_RELOAD_SUPPORTED
-    tcxLua::call(*lua, "keyPressed", key);
+    tcx::lua::Bindings::call(*lua, "keyPressed", key);
 
     if(key == 'r' || key == 'R'){
         reloadLuaFile();
-        tcxLua::call(*lua, "setup");
+        tcx::lua::Bindings::call(*lua, "setup");
     }
 #endif // FILE_RELOAD_SUPPORTED
 }

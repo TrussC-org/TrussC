@@ -23,6 +23,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <mutex>
 #include <thread>
@@ -70,6 +71,56 @@ bool contains(const std::string& text, const std::string& part) {
     return text.find(part) != std::string::npos;
 }
 
+std::optional<std::string> readEnvironment(const std::string& name) {
+#ifdef _WIN32
+    const int nameSize = MultiByteToWideChar(CP_UTF8, 0, name.c_str(), -1, nullptr, 0);
+    std::wstring wideName(static_cast<size_t>(nameSize), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, name.c_str(), -1, wideName.data(), nameSize);
+    SetLastError(ERROR_SUCCESS);
+    const DWORD size = GetEnvironmentVariableW(wideName.c_str(), nullptr, 0);
+    if (!size) return GetLastError() == ERROR_ENVVAR_NOT_FOUND ? std::nullopt : std::optional<std::string>("");
+    std::wstring value(size, L'\0');
+    GetEnvironmentVariableW(wideName.c_str(), value.data(), size);
+    const int bytes = WideCharToMultiByte(CP_UTF8, 0, value.c_str(), -1, nullptr, 0, nullptr, nullptr);
+    std::string result(static_cast<size_t>(bytes), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, value.c_str(), -1, result.data(), bytes, nullptr, nullptr);
+    result.pop_back();
+    return result;
+#else
+    const char* value = std::getenv(name.c_str());
+    return value ? std::optional<std::string>(value) : std::nullopt;
+#endif
+}
+
+// Parent-only fixture: install a baseline before spawning and restore it after
+// joining all workers. Production Process must never mutate this environment.
+struct ParentEnvironment {
+    std::vector<std::pair<std::string, std::optional<std::string>>> saved;
+    static void assign(const std::string& name, const std::optional<std::string>& value) {
+#ifdef _WIN32
+        auto widen = [](const std::string& text) {
+            const int size = MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, nullptr, 0);
+            std::wstring wide(static_cast<size_t>(size), L'\0');
+            MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, wide.data(), size);
+            return wide;
+        };
+        const auto wideName = widen(name);
+        const auto wideValue = value ? widen(*value) : std::wstring();
+        SetEnvironmentVariableW(wideName.c_str(), value ? wideValue.c_str() : nullptr);
+#else
+        if (value) setenv(name.c_str(), value->c_str(), 1);
+        else unsetenv(name.c_str());
+#endif
+    }
+    void set(const std::string& name, const std::optional<std::string>& value) {
+        saved.emplace_back(name, readEnvironment(name));
+        assign(name, value);
+    }
+    ~ParentEnvironment() {
+        for (auto it = saved.rbegin(); it != saved.rend(); ++it) assign(it->first, it->second);
+    }
+};
+
 // ---------------------------------------------------------------------------
 // Child side
 // ---------------------------------------------------------------------------
@@ -91,6 +142,18 @@ int runChildMode(int argc, char** argv) {
     }
     if (mode == "args") {
         for (int i = 1; i < argc; ++i) std::printf("[%s]\n", argv[i]);
+        return 0;
+    }
+    if (mode == "env") {
+        for (int i = 1; i < argc; ++i) {
+            const auto value = readEnvironment(argv[i]);
+            std::printf("%s=[%s]\n", argv[i], value ? value->c_str() : "<unset>");
+        }
+#ifdef _WIN32
+        std::printf("pid=%lu\n", static_cast<unsigned long>(GetCurrentProcessId()));
+#else
+        std::printf("pid=%ld\n", static_cast<long>(getpid()));
+#endif
         return 0;
     }
     if (mode == "cwd") {
@@ -256,6 +319,101 @@ void testRunProcess() {
     check("large output on both streams", spam.exitCode == 0 && spam.output.size() == 2 * 1024 * 1024);
 }
 
+void testEnvironmentAndPid() {
+    const std::string added = "TC_PROCESS_TEST_ADDED";
+    const std::string overridden = "TC_PROCESS_TEST_OVERRIDE";
+    const std::string removed = "TC_PROCESS_TEST_REMOVED";
+    ParentEnvironment parent;
+    parent.set(added, std::nullopt);
+    parent.set(overridden, "parent");
+    parent.set(removed, "parent");
+    parent.set("PATH", fs::path(selfPath).parent_path().string());
+
+    Process process;
+    check("pid before start", process.getPid() == -1);
+    check("initial failed start", !process.startAsync({"tc-process-test-no-such-program"}) && process.getPid() == -1);
+    process.setEnv(added, "value=with spaces \xe6\x97\xa5\xe6\x9c\xac");
+    process.setEnv(overridden, "child");
+    process.unsetEnv(removed);
+    process.setEnv("PATH", "tc-process-nonexistent-directory");
+    std::string output;
+    auto listener = process.onLine.listen([&](ProcessLineEventArgs& e) { output += e.line + "\n"; });
+    auto args = child({"env", added, overridden, removed, "PATH"});
+    args[0] = fs::path(selfPath).filename().string();
+    auto run = [&] {
+        output.clear();
+        const bool started = process.startAsync(args, fs::temp_directory_path());
+        check("environment child starts using parent PATH", started);
+        const auto pid = process.getPid();
+        check("environment child exit", process.waitForExit() == 0);
+        check("pid matches child and survives exit", started && pid > 0 && process.getPid() == pid &&
+              contains(output, "pid=" + std::to_string(pid) + "\n"));
+    };
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        run();
+        check("added variable and UTF-8 value persist", contains(output, added + "=[value=with spaces \xe6\x97\xa5\xe6\x9c\xac]\n"));
+        check("override persists", contains(output, overridden + "=[child]\n"));
+        check("removal persists", contains(output, removed + "=[<unset>]\n"));
+        check("child PATH override", contains(output, "PATH=[tc-process-nonexistent-directory]\n"));
+    }
+    // An inline callback can update future settings while waitForExit joins.
+    bool updateOnExit = true;
+    auto exitListener = process.onExit.listen([&](ProcessExitEventArgs&) {
+        if (updateOnExit) process.setEnv(overridden, "next-run");
+    });
+    run();
+    check("callback settings leave exiting child unchanged", contains(output, overridden + "=[child]\n"));
+    updateOnExit = false;
+    run();
+    check("callback settings apply on next run", contains(output, overridden + "=[next-run]\n"));
+    const auto lastPid = process.getPid();
+    check("failed restart retains last pid", !process.startAsync({"tc-process-test-no-such-program"}) && process.getPid() == lastPid);
+    process.unsetEnv(added);
+    process.setEnv(removed, "");
+    process.setEnv(overridden, "replacement");
+    const std::string withNul("a\0b", 3);
+    process.setEnv("", "invalid");
+    process.unsetEnv("");
+    process.setEnv("a=b", "invalid");
+    process.unsetEnv("a=b");
+    process.setEnv(overridden + withNul, "invalid");
+    process.unsetEnv(overridden + withNul);
+    process.setEnv(overridden, withNul);
+    run();
+    check("set then unset", contains(output, added + "=[<unset>]\n"));
+    check("unset then set empty value", contains(output, removed + "=[]\n"));
+    check("replacement and invalid value leave valid setting", contains(output, overridden + "=[replacement]\n"));
+#ifdef _WIN32
+    process.setEnv("tc_process_test_override", "lowercase");
+    run();
+    check("Windows names ignore case", contains(output, overridden + "=[lowercase]\n"));
+    process.unsetEnv("Tc_Process_Test_Override");
+    run();
+    check("Windows removal ignores case", contains(output, overridden + "=[<unset>]\n"));
+#endif
+    Process independent;
+    std::string independentOutput;
+    auto independentListener = independent.onLine.listen([&](ProcessLineEventArgs& e) {
+        independentOutput += e.line + "\n";
+    });
+    check("independent Process starts", independent.startAsync(child({"env", overridden, removed})));
+    check("independent Process inherits without another instance's changes", independent.waitForExit() == 0 &&
+          contains(independentOutput, overridden + "=[parent]\n") && contains(independentOutput, removed + "=[parent]\n"));
+    process.unsetEnv("PATH");
+    run();
+    check("parent PATH lookup survives child PATH removal", contains(output, "PATH=[<unset>]\n"));
+    process.clearEnv();
+    run();
+    check("clear restores inheritance", contains(output, added + "=[<unset>]\n") &&
+          contains(output, overridden + "=[parent]\n") && contains(output, removed + "=[parent]\n") &&
+          contains(output, "PATH=[" + *readEnvironment("PATH") + "]\n"));
+    check("parent environment unchanged", !readEnvironment(added) && readEnvironment(overridden) == "parent" &&
+          readEnvironment(removed) == "parent" && readEnvironment("PATH") == fs::path(selfPath).parent_path().string());
+    const auto inherited = runProcess(child({"env", overridden, removed}));
+    check("runProcess still inherits unchanged", inherited.exitCode == 0 &&
+          contains(inherited.output, overridden + "=[parent]\n") && contains(inherited.output, removed + "=[parent]\n"));
+}
+
 void testProcess() {
     std::mutex mutex;
     std::vector<ProcessLineEventArgs> lines;
@@ -334,6 +492,7 @@ void testDestructorKills() {
         check("destructor test start", process.startAsync(child({"pid"})));
         std::unique_lock<std::mutex> lock(mutex);
         ready.wait(lock, [&] { return childPid != 0; });
+        check("getPid matches a running child", process.isRunning() && process.getPid() == static_cast<std::int64_t>(childPid));
 #ifdef _WIN32
         childHandle = OpenProcess(SYNCHRONIZE, FALSE, static_cast<DWORD>(childPid));
 #endif
@@ -484,6 +643,7 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     testMainThreadIdentity();
     testMainDeliveryLimit();
     testRunProcess();
+    testEnvironmentAndPid();
     testProcess();
     testDestructorKills();
     testDeliverMain();

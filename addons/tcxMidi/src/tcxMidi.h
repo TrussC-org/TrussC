@@ -9,10 +9,10 @@
 //   #include <tcxMidi.h>
 //   using namespace tcx;
 //
-//   MidiIn  in;
-//   MidiOut out;
+//   midi::MidiIn  in;
+//   midi::MidiOut out;
 //   in.openPort(0);
-//   in.onMessage.listen([](MidiMessage& m){ logNotice() << m.toString(); });
+//   in.onMessage.listen([](Message& m){ logNotice() << m.toString(); });
 //   out.openPort(0);
 //   out.sendNoteOn(1, 60, 100);
 //

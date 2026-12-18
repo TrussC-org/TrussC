@@ -44,6 +44,7 @@ class BuildScriptOptionsTests(unittest.TestCase):
 
     def run_script(self, platform, args, *, host=None, **env):
         name = 'build_linux.sh' if platform == 'Linux' else 'build_mac.command'
+        (self.base / 'trusscli/bin').mkdir(parents=True, exist_ok=True)
         script = self.base / name
         shutil.copyfile(ROOT / 'tools' / name, script)
         deps = self.base / 'install_dependencies_linux.sh'
@@ -90,8 +91,8 @@ class BuildScriptOptionsTests(unittest.TestCase):
         self.assertFalse(self.calls.exists())
 
     def test_launch_remains_enabled_by_default(self):
-        binary = self.base / 'bin' / 'trusscli'
-        binary.parent.mkdir()
+        binary = self.base / 'trusscli/bin/trusscli'
+        binary.parent.mkdir(parents=True)
         binary.write_text('#!/bin/sh\necho launch >> "$CALLS"\n', encoding='utf-8')
         binary.chmod(0o755)
         for platform in ('Linux', 'Darwin'):

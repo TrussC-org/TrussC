@@ -8,7 +8,8 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
-CLI = Path(os.environ.get('TRUSSCLI', ROOT / 'tools/bin/trusscli')).resolve()
+EXE = ".exe" if sys.platform == "win32" else ""
+CLI = Path(os.environ.get('TRUSSCLI', ROOT / ('tools/trusscli/bin/trusscli' + EXE))).resolve()
 FAKE = '''#!/bin/sh
 echo "$*" >> cmake-calls
 [ "${FAKE_NO_DIR:-0}" = 1 ] || mkdir -p build-linux
@@ -231,8 +232,11 @@ class MissingTargetTests(unittest.TestCase):
                 if missing:
                     (project / 'CMakePresets.json').unlink()
                 result = self.cli('build', '--dry-run', '--tc-root', ROOT, cwd=project)
-                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-                self.assertIn('save --tc-root', result.stderr)
+                self.assertEqual(result.returncode, 1 if missing else 0, result.stdout + result.stderr)
+                if missing:
+                    self.assertIn('--dry-run needs', result.stderr)
+                else:
+                    self.assertIn('-DTRUSSC_DIR=' + str(ROOT / 'core'), result.stdout)
                 self.assertNotIn('Hint:', result.stderr)
 
 

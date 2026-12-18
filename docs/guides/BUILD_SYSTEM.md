@@ -1,5 +1,7 @@
 # TrussC Build System
 
+## 1. Creating and Updating Projects
+
 TrussC uses a modern CMake-based build system designed to be driven by **TrussC Hub** (GUI) and `trusscli` (CLI), which create and update projects.
 
 > ⚠️ **IMPORTANT**
@@ -12,19 +14,6 @@ TrussC uses a modern CMake-based build system designed to be driven by **TrussC 
 > - For project-specific CMake config: Create `local.cmake` in your project root (see [Section 6](#6-project-local-cmake-config-localcmake)).
 
 ---
-
-Linux JPEG decoding requires the system **libjpeg-turbo** through `pkg-config libjpeg`.
-The installer includes `libjpeg-dev` (Ubuntu: `libjpeg-turbo8-dev`;
-Debian/Pi OS: `libjpeg62-turbo-dev`). To install it manually:
-
-```bash
-sudo apt install libjpeg-dev
-```
-
-Configure fails if the package is missing or lacks `JCS_EXT_RGBA`; there is no
-stb fallback for JPEG on Linux. Other image formats and other platforms keep stb_image.
-
-## 1. Creating and Updating Projects
 
 Projects are created and updated by **TrussC Hub** (GUI) and `trusscli` (CLI). They handle:
 - Creating new projects
@@ -71,6 +60,10 @@ trusscli update -p path/to/myProject --tc-root path/to/TrussC
 trusscli new path/to/myNewApp
 ```
 
+### CLI configure results
+
+For project creation and updates with `trusscli` (see [CLI Mode](#cli-mode-automation)), configuration results are summarized as follows.
+
 On Linux, project creation prints a short result and the next command:
 
 ```text
@@ -95,27 +88,11 @@ rest of the file stays), removes `build-windows` and configures again. When
 no usable Visual Studio is found it changes nothing and says so.
 `trusscli doctor` reports the same check.
 
-`update`, `addon add` and `addon remove` keep the project's IDE, its Web /
-Android / iOS targets and its web backend: they read them back from the
-project's `CMakePresets.json` (the IDE is stored there as
-`"vendor": {"trussc": {"ide": "..."}}`), then apply the flags you pass. So
-`trusscli update --web` once is enough, and `--no-web` / `--no-android` /
-`--no-ios` drop a target again. A kept target is configured again on every
-regeneration. Its toolchain path saved in `CMakePresets.json` is reused when
-the current shell has no emsdk / Android NDK set up and the file still
-exists; if its configure fails anyway, that is a warning naming
-`trusscli update --no-web` (or `--no-android` / `--no-ios`), and the rest of
-the regeneration (e.g. the addon change) stands. A target you pass as a flag
-must configure, or the command fails.
-Scripts that want an exact target set pass every flag, as
-`examples/build_all.py` does. `CMakePresets.json` is gitignored, so after a
-fresh clone the defaults apply (`vscode`, native only) until you pass the
-flags again. A saved setting that cannot be used — a file that does not
-parse, an unknown IDE id, or an IDE this OS cannot generate (`xcode` off
-macOS, `vs` off Windows, e.g. in a folder shared between machines) — is
-reported with a warning and replaced by the default. `TC_WEB_BACKEND` is read
-the way CMake builds it: `"WGPU"` (or unset) is WebGPU, any other value is
-GLES3 (WebGL), with a warning unless it is `"GLES3"`.
+### Remembered cross-platform targets
+
+`update`, `addon add` and `addon remove` remember the IDE and Web/Android/iOS targets and the Web backend, so `--web` once is enough and `--no-web` drops it again. These settings live in the gitignored `CMakePresets.json`; pass the flags again after a fresh clone. See the [trusscli reference](FOR_AI_ASSISTANT.md#trusscli-command-reference) for command options.
+
+A kept target is reconfigured on every regeneration. Its saved toolchain path in `CMakePresets.json` is reused when the shell has no SDK and the file still exists. If a kept target fails to configure, regeneration continues with a warning naming `trusscli update --no-web`, `--no-android` or `--no-ios`; a target passed as a flag must configure or the command fails.
 
 ### Build with a project's pinned TrussC version
 
@@ -129,43 +106,9 @@ trusscli use v0.8.1
 trusscli build --release
 ```
 
-For example, an addon pinned with `@ref` needs a core that can load external
-addon paths. An older core stops with `cannot load external addon paths
-(TRUSSC_ADDON_PATHS is unavailable); select a newer TrussC version`.
-Select a core with that support, such as `main`:
+Tags take priority over branches, and branches over short commit IDs; IDs shorter than 7 characters are treated as ref names.
 
-```bash
-trusscli use main
-```
-
-`use` saves the selection and prepares its sources; `update` refreshes them and
-regenerates project files. Tags, branches, full commit IDs, unique short commit
-IDs (7–39 hexadecimal characters), and forks (`owner/repo@ref`) are supported.
-Tags take priority over branches, and branches over short commit IDs. A short
-commit ID is printed as `Resolved <short> to <full>` and saved as the full
-40-character ID in `.trussc-version` and the cache folder name. Short commit IDs
-in external addon `@ref` selections also save the full ID in `addons.make`.
-For example:
-
-```bash
-trusscli use 006a086b
-```
-
-With Git, an ambiguous commit ID lists candidates and stops. Use a longer ID from that
-list; IDs shorter than 7 characters are treated as ref names:
-
-```bash
-trusscli use <longer-commit-id>
-```
-
-Without Git, short commit IDs are resolved once through the GitHub commits API,
-then the archive is fetched using the full ID. This works for external addons
-without archive commit metadata. If the API rate limit is reached (60 requests
-per hour without authentication), use a full ID or install Git:
-
-```bash
-trusscli use <40-character-commit-id>
-```
+`use` saves the selection and prepares its sources; `update` refreshes them and regenerates project files. Tags, branches, full commit IDs, unique short IDs (7–39 hexadecimal characters), and forks (`owner/repo@ref`) are supported. Short IDs resolve to full IDs before being saved. If a short ID is ambiguous, use a longer ID; without Git, resolution uses the GitHub API, so use a full ID or install Git if rate-limited. Features unavailable in the pinned core stop with a message; select a newer core to use them.
 
 ### Run a Web build locally or on the LAN
 
@@ -225,6 +168,16 @@ trusscli use-local /path/to/TrussC
 trusscli build --release
 ```
 
+`--tc-root` overrides the framework for one command without changing the saved
+local path or shared version pin. Use `use-local` to save a persistent selection.
+Generated build files reflect the framework used by that command; the next
+command resolves the saved selection again.
+
+```bash
+trusscli build --tc-root /path/to/TrussC --release
+trusscli use-local /path/to/TrussC
+```
+
 Return to the shared pin with `use-local --clear`. Remove both selections with
 `use --clear` to return to the current installation:
 
@@ -272,8 +225,7 @@ trusscli cache clear
 ### Keeping `trusscli` in sync
 
 `trusscli` prints a reminder on every command when its binary inputs at HEAD
-have changed since it was configured: `tools/src`, `tools/CMakeLists.txt`,
-`tools/addons.make`, and `tools/icon`. Rebuild it with:
+have changed since it was configured: the HEAD tree object for `tools/trusscli/`. Rebuild it with:
 
 ```bash
 trusscli upgrade
@@ -283,16 +235,15 @@ The comparison uses the installed checkout selected by `TRUSSC_DIR` or the
 executable location, independently of a project's pinned TrussC version.
 Commits affecting only core, addons, tests, or other tools files, and uncommitted
 edits anywhere, do not trigger the reminder. Without Git or known build metadata,
-the reminder stays silent. There is no tcApp API for this CLI check.
+the reminder stays silent.
 
 `trusscli version` and `trusscli doctor` still show full Git describe strings;
 doctor's Version sync result compares the same binary inputs.
 
-For unattended trusscli builds with dependencies installed, run `./tools/build_linux.sh --no-deps --jobs 2 --non-interactive --no-launch` (macOS: `./tools/build_mac.command`, where `--no-deps` is a no-op).
+For unattended trusscli builds with dependencies installed, run `./tools/build_linux.sh --no-deps --jobs 2 --non-interactive --no-launch` (macOS: `./tools/build_mac.command`, where `--no-deps` is a no-op). On Windows, use `set "TC_NO_LAUNCH=1"` followed by `tools\build_win.bat --jobs 2 <NUL` (`--jobs N` selects the parallel job count).
 
 On Windows, `upgrade` runs `tools/build_win.bat`, which sets up Visual Studio
-and rebuilds both `tools/bin/trusscli.exe` (the PATH location) and the
-`tools/trusscli.exe` link or copy. The running executable is renamed to
+and rebuilds `tools/trusscli/bin/trusscli.exe` (the PATH location). The running executable is renamed to
 `trusscli.exe.old` before building; the next start removes it. If the build
 fails, the previous executable is restored and manual rebuild instructions
 are printed.
@@ -335,7 +286,7 @@ cmake -S . -B build-manual -DTRUSSC_DIR="/path/to/TrussC/core"
 cmake --build build-manual --parallel
 ```
 
-The generated CMakeLists keeps `../../../core` as its fallback. If that path is
+The generated CMakeLists uses a relative core fallback for projects inside the TrussC repository (`../../../core` for examples, `../../core` for `tools/trusscli`). External projects keep the template fallback and use the core path from their presets. If the fallback path is
 missing, configuration stops with an error naming `TRUSSC_DIR`, `trusscli update`,
 and the host preset (`macos`, `linux`, or `windows`). Run `trusscli update` to
 regenerate the project files and presets after moving your TrussC installation.
@@ -359,9 +310,9 @@ keep it on until you reconfigure without it (e.g. `trusscli update`).
 
 `trusscli build -j N` (also `--jobs N`, and the same on `trusscli run` and `trusscli upgrade`)
 runs at most N compile jobs at once, for example to keep several builds side by side within
-RAM. trusscli passes it as `cmake --build … --parallel=N` on every OS. Without `-j` the build
-tool decides (Ninja: CPU threads + 2), except on Linux, where trusscli limits the count by
-available RAM (about 1.5 GB per job). An environment `CMAKE_BUILD_PARALLEL_LEVEL` has no
+RAM. trusscli passes it as `cmake --build … --parallel=N` on every OS. Without `-j`, trusscli limits the count by
+available RAM on Linux and Windows, or total RAM on macOS (about 1.5 GiB per job),
+with at least one job and at most CPU threads + 2. An environment `CMAKE_BUILD_PARALLEL_LEVEL` has no
 effect, because trusscli always passes `--parallel`.
 
 `trusscli build --dry-run` prints the cmake commands it would run (configure and build), one
@@ -625,7 +576,7 @@ int main() {
     return TC_RUN_APP(tcApp, settings);
 }
 ```
-`TC_RUN_APP` is a drop-in replacement for `tc::runApp<>()` that adds support for [hot reload](#7-hot-reload-development). In normal builds it behaves identically to `runApp<>()` with zero overhead.
+`TC_RUN_APP` is a drop-in replacement for `tc::runApp<>()` that adds support for [hot reload](#8-hot-reload-development). In normal builds it behaves identically to `runApp<>()` with zero overhead.
 
 > **Migration note:** If your project uses the older `tc::runApp<tcApp>(settings)` syntax, replace it with `TC_RUN_APP(tcApp, settings)`. Both work, but `TC_RUN_APP` enables hot reload when you opt in later.
 
@@ -920,13 +871,7 @@ ShaderStream, sgl, and ImGui vertex/index draws still use their existing transie
 write path: overflow drops those writes, so drawing can use old or uninitialized
 buffer contents. ImGui font and image texture updates sent in a frame that exceeds
 the limit can stay garbled until ImGui rebuilds its atlas, because ImGui treats
-them as uploaded. Raise `setVulkanUploadSize()` before startup as shown here:
-
-```cpp
-WindowSettings settings;
-settings.setVulkanUploadSize(128 * 1024 * 1024);
-runApp<tcApp>(settings);
-```
+them as uploaded. Raise `setVulkanUploadSize()` before startup as shown above.
 
 ### Vulkan per-frame uniform draw budget
 
@@ -985,7 +930,7 @@ The machine-local choice lives in `CMakePresets.json` under
 `vendor.trussc.buildType`, alongside the `use-local` marker, and survives
 `trusscli update` and `trusscli clean`. Web uses MinSizeRel and Android uses
 Release independently of this choice. `pack` selects its own build type and
-leaves the saved choice unchanged. There is no tcApp API for this CLI setting.
+leaves the saved choice unchanged.
 
 | Build Type | Optimization | Debug Symbols | assert() | Use Case |
 |---|---|---|---|---|
@@ -1008,12 +953,39 @@ cmake --build --preset macos --parallel
 
 ## 6. Project-Local CMake Config (`local.cmake`)
 
+
 For project-specific build settings that don't belong in a shared addon, you can create a `local.cmake` file in your project root. It is automatically included by `trussc_app()` after addons are applied.
 
 This is useful for:
 - Linking system libraries installed via package managers (e.g. `brew`, `apt`)
 - Adding project-specific compile definitions
 - Any CMake configuration that only applies to this project
+
+### App precompiled headers
+
+App targets precompile `<TrussC.h>` for C++ sources by default, including addon sources compiled into the target and the hot reload guest. C sources and the generated icon translation unit do not use this PCH. If a `.cpp` that does not include `TrussC.h` collides with TrussC names, or the project bundles its own stb implementation, disable PCH for both app and guest in `local.cmake`:
+
+```cmake
+# local.cmake
+set(TRUSSC_APP_PCH OFF)
+```
+
+ccache does not cache PCH compiles, so with a PCH a cached clean rebuild compiles everything again. App PCH is therefore turned off automatically when the build goes through ccache or sccache, and configure prints `App PCH off: ccache is in use`. This is recognized when:
+- `CMAKE_CXX_COMPILER_LAUNCHER` is `ccache` or `sccache` with the Makefile or Ninja generators;
+- the compiler is a ccache symlink, such as `/usr/lib/ccache/g++`.
+
+A custom wrapper script, `CCACHE_*` environment variables, and the Xcode and Visual Studio generators are not recognized. Set `TRUSSC_APP_PCH` in `local.cmake` to decide yourself; it overrides the automatic choice:
+
+```cmake
+# local.cmake
+set(TRUSSC_APP_PCH ON)
+```
+
+For a source that defines a macro before `<TrussC.h>` or must not see `TrussC.h` at all, exclude just that source in `local.cmake`:
+
+```cmake
+set_source_files_properties(src/raw.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+```
 
 ### Example
 
@@ -1039,6 +1011,23 @@ target_link_libraries(${PROJECT_NAME} PRIVATE ${LENSFUN_LIBRARIES})
 
 On macOS and iOS the app's bundle identifier defaults to `com.trussc.<project name>`. Set your own one in `local.cmake` before you distribute the app, e.g. `set(TC_BUNDLE_ID "com.example.myApp")`. `trussc_app()` reads `TC_BUNDLE_ID` after including `local.cmake` and uses it for `CFBundleIdentifier` in the generated Info.plist and for the Xcode `PRODUCT_BUNDLE_IDENTIFIER` setting, so it survives `trusscli update`. macOS keys privacy permissions and user defaults by this identifier, so two apps with the same project name and the default identifier share them. Other platforms ignore `TC_BUNDLE_ID`.
 
+### App Name and Info.plist
+
+The CMake target, and by default the built app, is named after the project folder. Three more variables in `local.cmake` change what users see. Like `TC_BUNDLE_ID`, `trussc_app()` reads them after including `local.cmake`, so they survive `trusscli update`.
+
+| Variable | Effect | Platforms |
+|---|---|---|
+| `TC_OUTPUT_NAME` | File name of the built app: `bin/<name>.app`, `bin/<name>.exe` or `bin/<name>`. The CMake target keeps the project name. `trusscli run`, `trusscli dist` and the generated VSCode launch settings follow it. | macOS, Windows, Linux |
+| `TC_DISPLAY_NAME` | Name shown in Finder, the Dock and the menu bar (`CFBundleName`, `CFBundleDisplayName`). Defaults to the project name. | macOS, iOS |
+| `TC_INFO_PLIST` | Your own Info.plist template, relative to the project folder. Start from a copy of `core/resources/Info.plist.in` (or `Info-iOS.plist.in` for iOS) and add keys, e.g. `CFBundleDocumentTypes` so the app accepts folders dropped on its icon. | macOS, iOS |
+
+```cmake
+# local.cmake
+set(TC_OUTPUT_NAME "My Tool")
+set(TC_DISPLAY_NAME "My Tool")
+set(TC_INFO_PLIST "Info.plist.in")
+```
+
 ### `local.cmake` vs Addons
 
 | | `local.cmake` | Addon (`addons.make`) |
@@ -1052,7 +1041,170 @@ On macOS and iOS the app's bundle identifier defaults to `com.trussc.<project na
 
 ---
 
-## 7. Hot Reload (Development)
+## 7. Shared core build (`core/build-core`)
+
+TrussC itself (the "core") is compiled once on your machine and shared by your
+apps that use the same TrussC installation and build configuration. The first
+build of a new configuration compiles the core and can take a few minutes.
+Later apps reuse it when their core settings match. Both `trusscli` and IDE
+builds do this automatically. Hot reload on or off uses the same core.
+
+The compiled library, object files, and generated shader headers live inside
+your TrussC folder:
+
+```text
+TrussC/core/build-core/<platform>-<backend>-<generator>/<configuration>/
+  linux-glcore-unix-makefiles/RelWithDebInfo/
+  macos-metal-xcode/                (one folder for all Xcode configurations)
+```
+
+The generator is the CMake build tool, such as Make or Xcode. Visual Studio
+also keeps all configurations in one folder. Android folder names include the
+CPU architecture (ABI), such as `android-arm64-v8a`.
+
+You can delete `TrussC/core/build-core` or any of its build subfolders while no
+build is running; the next build recreates it on demand. Stop all builds first:
+
+```bash
+rm -rf TrussC/core/build-core       # macOS / Linux
+```
+
+```bat
+rmdir /s /q TrussC\core\build-core
+```
+
+Old `TrussC/core/build-linux`, `build-macos`, `build-windows`, and `build-web`
+folders are unused. With builds stopped, delete them to free space:
+
+```bash
+rm -rf TrussC/core/build-linux TrussC/core/build-macos TrussC/core/build-web
+```
+
+```bat
+rmdir /s /q TrussC\core\build-windows
+```
+
+### Two builds at once
+
+Only one build can configure or compile a shared core at a time. A second
+build prints a message and waits for the first to finish:
+
+```text
+[TrussC core] Waiting for .../core.lock; another build is using the shared TrussC core
+```
+
+The lock is released automatically when the other build ends. After a
+10-minute wait, the waiting build stops. Wait for the other build to finish
+(or stop it), then build again. A leftover unlocked `core.lock` file is harmless.
+
+### After changing the compiler
+
+TrussC does not automatically detect compiler version changes. If an update
+causes link errors or unexpected behavior, stop all builds and delete the
+shared core once, then build again:
+
+```bash
+rm -rf TrussC/core/build-core
+trusscli build -p path/to/myApp
+```
+
+Changing a Visual Studio platform or toolset (`-A` or `-T`) can also require
+removing its core folder. With builds stopped, for example:
+
+```bat
+rmdir /s /q TrussC\core\build-core\windows-d3d11-visual-studio-17-2022
+```
+
+### Building without trusscli
+
+`trusscli build` passes its job count to the core. Make builds also pass a
+numeric `-j` job count. A bare Make `-j` uses `CMAKE_BUILD_PARALLEL_LEVEL`
+when set, or the machine's logical CPU count otherwise. For manual Ninja or IDE
+builds, set `CMAKE_BUILD_PARALLEL_LEVEL` so the core receives the same limit:
+
+```bash
+CMAKE_BUILD_PARALLEL_LEVEL=8 cmake --build build-linux --parallel 8
+```
+
+```bat
+set "CMAKE_BUILD_PARALLEL_LEVEL=8" && cmake --build build-windows --parallel 8
+```
+
+### Different settings per app
+
+Apps share a core folder when their platform, graphics backend, generator,
+and configuration match. The core uses the compiler, flags, and options of
+the app that last built it. A different setting prints a message and rebuilds
+the affected core files. Switching between apps with different settings can
+rebuild those files each time.
+
+For a private core that survives `trusscli update`, create a file named
+`core-local.cmake.in` in the project root. A comment is enough:
+
+```cmake
+# Build this project's core separately from other apps.
+```
+
+This puts the core in the app's build folder under `test-core`, instead of
+`TrussC/core/build-core`. It is rebuilt on demand if that folder is deleted
+with builds stopped:
+
+```bash
+rm -rf path/to/myApp/build-linux/test-core
+```
+
+For a custom location, a manual configure can seed `TRUSSC_CORE_DIR` in the
+CMake cache before `trussc_app()` runs. For example, from a Linux project:
+
+```bash
+cmake --preset linux -DTRUSSC_CORE_DIR=/absolute/path/to/myApp-core
+trusscli build
+```
+
+The setting lasts until the app's build folder is removed. `trusscli update`
+removes that folder, so run the configure command again after an update.
+`local.cmake` runs too late to choose the core folder. An environment variable
+named `TRUSSC_CORE_DIR` is not read, and edits to the generated
+`CMakePresets.json` are overwritten. Use `core-local.cmake.in` for persistent
+project isolation.
+
+### For TrussC contributors
+
+`TrussC` is an imported library target: it refers to a library built by a
+separate CMake project. To change core implementation settings for one app,
+use its `core-local.cmake.in`. The template runs inside the core project;
+`@CMAKE_CURRENT_SOURCE_DIR@` expands to the app's source folder:
+
+```cmake
+# core-local.cmake.in in the app's root
+target_compile_definitions(TrussC PRIVATE MY_CORE_CHECK=1)
+target_sources(TrussC PRIVATE "@CMAKE_CURRENT_SOURCE_DIR@/core-check.cpp")
+```
+
+An explicitly selected `TRUSSC_CORE_DIR` can instead contain a
+`core-local.cmake` file. Core-local variables stay inside the core project;
+app-specific settings still belong in the app's `local.cmake`. The IDE's
+`TrussC_sources` target is for browsing core sources; core compilation settings
+belong to the separate core project.
+
+For a manual core build, use the app's generated request so the build takes
+the same lock. From the app's root, for example:
+
+```bash
+cmake -Drequest="$PWD/build-linux/tc_core/request.cmake" -Dmode=build -Dconfig=RelWithDebInfo -P /path/to/TrussC/core/cmake/tc_build_core.cmake
+```
+
+While editing core sources or settings, finish each app build before starting
+another. The lock ends before app compilation and linking, which still read
+the shared library. For example, run builds sequentially:
+
+```bash
+trusscli build -p path/to/appA && trusscli build -p path/to/appB
+```
+
+---
+
+## 8. Hot Reload (Development)
 
 Edit C++ code and see changes reflected in a running app within seconds. Changes apply while the app keeps running, without quitting and rebuilding.
 
@@ -1083,6 +1235,10 @@ A normal Host build also builds the Guest. A Guest-only reload never builds or
 relinks the Host, even when `main.cpp` includes app headers or generated shader
 headers that changed. On Windows, the Guest uses a separate import library
 generated from the core export definitions, without depending on the Host target.
+The first Windows hot-reload build for a shared core entry generates those
+definitions (`trussc_exports_<config>.def`) once, which takes a few minutes
+(about 160 s on a 4-core laptop); later builds and other apps on the same entry
+reuse them.
 Under Windows hot reload the Guest imports only TrussC core symbols; app code
 shared between Host and Guest goes in the Guest or in an addon.
 On Windows, a failed guest build prints a visibility reminder: functions in `main.cpp` and host-only libraries must be moved or linked into the guest to be usable there.
@@ -1131,7 +1287,7 @@ On the next build, cmake reconfigures back to a single static binary. The `TC_RU
   ```
   A hot-reload guest fails to compile with `hot reload is not supported here:` followed by the reason. The macro expands to nothing in ordinary builds and in the host, even when `main.cpp` includes the same header. Remove `TC_HOT_RELOAD` to build the app normally. `tcxHap` uses this macro on Windows because its snappy dependency is not linked into the guest.
 - **Supported platforms**: macOS (`.dylib`), Linux (`.so`), Windows (`.dll`). Wasm / iOS / Android fall back to static mode automatically.
-- **Windows guest state**: the guest DLL compiles its own copy of every header-inline variable, so framework state that host and app code share lives in the host behind non-inline functions ([Architecture §5.G](../architecture/README.md#g-one-instance-per-process-header-inline-state)): MCP tools, events, timers, audio, recording, the main-thread queue, `setFps()` / `redraw()`, the clip / fov defaults, touch-as-mouse, the data path root, bitmap-font glyphs, the overlay (tcxImGui) queries, the debug counters behind `getNodeCount()` / `getTextureCount()` / `getFboCount()`, the current window context and the secondary windows' double-attach guard (so guest code sees the host's release when a window closes; a closed App is not attached again, so after that you attach a new App) all reach the host from a Windows guest too, and guest code sees the host's `WindowSettings::pixelPerfect` and sokol_gl budget. The GPU caches (FBO contexts and pipelines, IBL bake pipelines, font atlases and samplers) are the host's as well, so a reload reuses them instead of filling the host's sokol pools with a new set each time. What each module still keeps for itself is listed in `.github/scripts/header_state_allowlist.txt` with the reason it is harmless: small derived caches (demangled type names). Warn-once gates (`static OnceGate`) are per module too; after a reload a warning can show once more. Addons' own header-inline state is the guest's by design.
+- **Windows guest state**: the guest DLL has its own copy of header-inline statics. Framework state lives in the host, so a reload keeps GPU caches and events; your own header-inline statics belong to the guest. See [Architecture §5.G](../architecture/README.md#g-one-instance-per-process-header-inline-state).
 - **Comment style**: Use `//` to disable. `/* */` block comments are not detected by the cmake scanner.
 - **Build tool**: `trusscli build` handles hot reload state changes in one step. Raw `cmake --build` may require building twice when toggling `TC_HOT_RELOAD` on/off.
 - **Build errors**: If the code doesn't compile, the previous version keeps running. Fix the error and save again.

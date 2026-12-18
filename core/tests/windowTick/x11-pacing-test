@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[3]
-header = Path(os.environ.get('TC_X11_PACING_HEADER', root / 'core/include/sokol/sokol_app_tc.h'))
+header = Path(os.environ.get('TC_X11_PACING_HEADER', root / 'core/include/tc/app/backend/tc_app.h'))
 source = header.read_text(encoding='utf-8')
 
 
@@ -366,7 +366,7 @@ int main() {
 '''
 probe = '#include <initializer_list>\n#include <algorithm>\n' + probe
 saved_source = source
-source = (root / 'core/include/sokol/util/sokol_window_event.h').read_text(encoding='utf-8')
+source = (root / 'core/include/tc/app/backend/tc_app_window_event.h').read_text(encoding='utf-8')
 probe = probe.replace('QUIT_RESULT', body('struct _sapp_tc_event_result {') + ';')
 probe = probe.replace('RUNTIME_QUIT_HELPER', body('template<class Descriptor>\nstatic inline _sapp_tc_event_result _sapp_tc_deliver_runtime_quit('))
 source = (root / 'core/include/tc/app/tcGlobal.cpp').read_text(encoding='utf-8')

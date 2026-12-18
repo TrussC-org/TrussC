@@ -14,9 +14,9 @@
 //     vector across calls (e.g. per recorded frame) to avoid reallocation.
 //
 //       std::vector<uint8_t> out;
-//       tc::compress(depth.data(), depth.size()*sizeof(uint16_t), out, tc::Codec::LZ4);
+//       trussc::compress(depth.data(), depth.size()*sizeof(uint16_t), out, trussc::Codec::LZ4);
 //       std::vector<uint8_t> back;
-//       tc::decompress(out.data(), out.size(), back, originalByteCount, tc::Codec::LZ4);
+//       trussc::decompress(out.data(), out.size(), back, originalByteCount, trussc::Codec::LZ4);
 //
 //   * raw form     - writes into a caller-provided buffer (dst, dstCapacity) and
 //     returns the number of bytes written (or -1 on failure). Use this when you
@@ -25,8 +25,8 @@
 //     and running them in PARALLEL, where chunk i decompresses straight into
 //     `dst + offset_i`:
 //
-//       int n = tc::decompress(comp + inOffset, inSize,
-//                              out.data() + outOffset, outSize, tc::Codec::LZ4);
+//       int n = trussc::decompress(comp + inOffset, inSize,
+//                              out.data() + outOffset, outSize, trussc::Codec::LZ4);
 //
 // Codecs are added as backends become available; a value works only if its
 // backend is compiled in. Currently: None (verbatim) and LZ4 (lossless block).

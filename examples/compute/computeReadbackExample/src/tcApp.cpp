@@ -1,5 +1,5 @@
 // =============================================================================
-// computeReadbackExample - Read a GPU sum synchronously.
+// computeReadbackExample - Display a GPU-computed sum retrieved synchronously with read().
 //
 // A compute pass adds 1..100 with atomicAdd; read() waits for the GPU result.
 // Synchronous storage readback is unavailable on Web; use readAsync there.

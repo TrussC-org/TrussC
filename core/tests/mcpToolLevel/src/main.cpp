@@ -19,15 +19,16 @@ std::thread::id profileSnapshotThread;
 int profileSnapshotCalls = 0;
 }
 // The asm labels give the linker names; C++ linkage avoids -Wreturn-type-c-linkage.
-tc::internal::ProfileReadSnapshot realSnapshot(double, uint64_t)
-    asm("__real__ZN6trussc8internal15snapshotProfileEdm");
-tc::internal::ProfileReadSnapshot wrapSnapshot(double, uint64_t)
-    asm("__wrap__ZN6trussc8internal15snapshotProfileEdm");
-tc::internal::ProfileReadSnapshot wrapSnapshot(double seconds, uint64_t thread) {
-    if (!profileProbeSamples) return realSnapshot(seconds, thread);
+tc::internal::ProfileReadSnapshot realSnapshot(double, uint64_t, bool)
+    asm("__real__ZN6trussc8internal15snapshotProfileEdmb");
+tc::internal::ProfileReadSnapshot wrapSnapshot(double, uint64_t, bool)
+    asm("__wrap__ZN6trussc8internal15snapshotProfileEdmb");
+tc::internal::ProfileReadSnapshot wrapSnapshot(double seconds, uint64_t thread, bool lifecycle) {
+    if (!profileProbeSamples) return realSnapshot(seconds, thread, lifecycle);
     profileSnapshotThread = std::this_thread::get_id();
     ++profileSnapshotCalls;
     auto snapshot = tc::internal::countProfileSamples(*profileProbeSamples, *profileProbeSymbols, 0, 1);
+    if (lifecycle) tc::internal::appendProfileLifecycle(snapshot, snapshot, -1);
     snapshot.profile.sampleHz = 1000;
     return snapshot;
 }
@@ -63,7 +64,7 @@ bool callable(const std::string& name) {
 #if TC_PROFILER
 void profileSerialization() {
     tc::internal::ProfileSymbols symbols;
-    symbols.functions = {{"b", "app", 0x30}, {"a", "app", 0x2a}, {"main", "app", 0x10}};
+    symbols.functions = {{"b", {}, "app", 0x30}, {"a", {}, "app", 0x2a}, {"main", {}, "app", 0x10}};
     tc::internal::ProfileCapturedSample chain, recursion;
     symbols.types = {"PhaseProbe"};
     chain.scoped = true; chain.type = 0; chain.id = 123;
@@ -77,10 +78,11 @@ void profileSerialization() {
     const auto profile = tc::internal::aggregateProfile(samples, symbols, 0, 1);
     // The tool uses this exact serializer after platform/action validation.
     const auto all = tc::internal::profileToJson(profile, true, 20);
+    check("profile new fields reach MCP", all["waitSamples"] == 0 && all["functions"][0]["wait"] == false && all["functions"][0]["own"] == 0);
     const json expected = json::array({
-        {{"caller", "a"}, {"callerAddress", "0x2a"}, {"callee", "b"}, {"calleeAddress", "0x30"}, {"samples", 2}},
-        {{"caller", "main"}, {"callerAddress", "0x10"}, {"callee", "a"}, {"calleeAddress", "0x2a"}, {"samples", 2}},
-        {{"caller", "a"}, {"callerAddress", "0x2a"}, {"callee", "a"}, {"calleeAddress", "0x2a"}, {"samples", 1}}});
+        {{"caller", "a"}, {"callerShort", "a"}, {"callerAddress", "0x2a"}, {"callee", "b"}, {"calleeShort", "b"}, {"calleeAddress", "0x30"}, {"samples", 2}},
+        {{"caller", "main"}, {"callerShort", "main"}, {"callerAddress", "0x10"}, {"callee", "a"}, {"calleeShort", "a"}, {"calleeAddress", "0x2a"}, {"samples", 2}},
+        {{"caller", "a"}, {"callerShort", "a"}, {"callerAddress", "0x2a"}, {"callee", "a"}, {"calleeShort", "a"}, {"calleeAddress", "0x2a"}, {"samples", 1}}});
     check("profile edges have names, hex addresses, sample counts and sorted order", all["edges"] == expected);
     check("profile unattributed agrees with C++ snapshot", profile.unattributed == 1 && all["unattributed"] == profile.unattributed);
     const size_t phaseCount = static_cast<size_t>(ProfilePhase::Count);
@@ -119,8 +121,8 @@ void profileThreadSelection() {
     const std::string odd = std::string("odd\"\n\t\x01") + char(0xff);
     const auto worker = registerProfileThread(811, 1, odd);
     const auto other = registerProfileThread(812, 1, "other");
-    const std::vector<ProfileFunction> functions{{"worker-leaf", "test", 0x101}, {"worker-root", "test", 0x102},
-        {"other-leaf", "test", 0x201}};
+    const std::vector<ProfileFunction> functions{{"worker-leaf", {}, "test", 0x101}, {"worker-root", {}, "test", 0x102},
+        {"other-leaf", {}, "test", 0x201}};
     ProfileCapturedSample sample;
     sample.time = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
     sample.frames = {0, 1}; sample.scoped = true; sample.type = 0; sample.id = 4; sample.phase = ProfilePhase::Draw;
@@ -209,20 +211,32 @@ void profileToolStages() {
     ProfileStacks stacks;
     std::deque<ProfileSample> samples;
     auto populate = [&] {
-        symbols.functions = {{"b", "app", 0x30}, {"a", "app", 0x2a}, {"main", "app", 0x10}};
+        symbols.functions = {{"b", {}, "app", 0x30}, {"a", {}, "app", 0x2a}, {"main", {}, "app", 0x10}};
         for (auto frames : {std::vector<size_t>{0, 1, 2}, {0, 1, 2}, {1, 1, 1}}) {
             ProfileCapturedSample sample; sample.frames = std::move(frames);
+            sample.phase = ProfilePhase::Draw;
             storeProfileSample(samples, stacks, std::move(sample));
         }
     };
     populate();
     profileProbeSamples = &samples;
     profileProbeSymbols = &symbols;
-    auto expected = profileToJson(aggregateProfile(samples, symbols, 0, 1), true, 20);
+    auto snapshot = countProfileSamples(samples, symbols, 0, 1);
+    appendProfileLifecycle(snapshot, snapshot, -1);
+    auto expected = profileSnapshotToJson(snapshot, true, 20, false, 1);
+    check("profile stage fixture includes unpruned Draw lifecycle stacks",
+        expected["lifecycleClasses"].size() == 1 && expected["lifecycleClasses"][0]["byPhase"][2] == 3);
     expected["sampleHz"] = 1000.0;
+    const auto lifecycleFlat = expected.dump();
+    expected.erase("lifecycleClasses");
     const auto flat = expected.dump();
     expected["callTree"] = profileCallTree(samples, symbols, 0, 1, 1);
     const auto tree = expected.dump();
+    expected["lifecycleClasses"] = profileSnapshotToJson(snapshot, true, 20, false, 1)["lifecycleClasses"];
+    const auto lifecycleTree = expected.dump();
+    auto reference = [&](bool includeTree, int lifecycle) -> const std::string& {
+        return lifecycle == 1 ? (includeTree ? lifecycleTree : lifecycleFlat) : (includeTree ? tree : flat);
+    };
     auto enqueue = [](json args) {
         auto promise = std::make_shared<std::promise<mcp::internal::ReplyThunk>>();
         auto future = promise->get_future();
@@ -236,10 +250,13 @@ void profileToolStages() {
         const auto envelope = json::parse(reply());
         return envelope["result"]["content"][0]["text"].get<std::string>();
     };
-    for (const char* action : {"read", "stop"}) for (bool includeTree : {false, true}) {
-        auto fallback = enqueue({{"action", action}, {"tree", includeTree}, {"treeMinSamples", 1}});
+    // -1 omits lifecycle; 0/1 explicitly disable/enable the extra pass.
+    for (const char* action : {"read", "stop"}) for (bool includeTree : {false, true}) for (int lifecycle : {-1, 0, 1}) {
+        json args = {{"action", action}, {"tree", includeTree}, {"treeMinSamples", 1}};
+        if (lifecycle >= 0) args["lifecycle"] = bool(lifecycle);
+        auto fallback = enqueue(args);
         check("headless profile read/stop completes synchronously", fallback.wait_for(std::chrono::seconds(0)) == std::future_status::ready);
-        check("headless tool profile matches synthetic reference bytes", content(fallback.get()) == (includeTree ? tree : flat));
+        check("headless tool profile matches synthetic reference bytes", content(fallback.get()) == reference(includeTree, lifecycle));
     }
     {
         auto headlessOwner = std::make_shared<AppOwner>();
@@ -255,10 +272,19 @@ void profileToolStages() {
         const auto error = json::parse(content(invalid.get()));
         check("profile validation error is unchanged and never deferred", error["status"] == "error" &&
             error["message"] == "tree must be a boolean" && error["supported"] == true && error["running"] == false);
-        for (bool includeTree : {false, true}) {
+        auto badLifecycle = enqueue({{"lifecycle", "yes"}});
+        check("lifecycle requires a boolean", json::parse(content(badLifecycle.get()))["status"] == "error");
+        for (const char* action : {"start", "reset"}) {
+            auto invalidAction = enqueue({{"action", action}, {"lifecycle", true}});
+            check("lifecycle rejected on start/reset", json::parse(content(invalidAction.get()))["status"] == "error");
+        }
+        for (bool includeTree : {false, true}) for (int lifecycle : {-1, 0, 1}) {
             const int before = profileSnapshotCalls;
-            auto read = enqueue({{"tree", includeTree}, {"treeMinSamples", 1}});
-            auto stop = enqueue({{"action", "stop"}, {"tree", includeTree}, {"treeMinSamples", 1}});
+            json args = {{"tree", includeTree}, {"treeMinSamples", 1}};
+            if (lifecycle >= 0) args["lifecycle"] = bool(lifecycle);
+            auto read = enqueue(args);
+            args["action"] = "stop";
+            auto stop = enqueue(args);
             check("overlapping profile read/stop wait for afterFrame snapshot", profileSnapshotCalls == before &&
                 read.wait_for(std::chrono::seconds(0)) == std::future_status::timeout &&
                 stop.wait_for(std::chrono::seconds(0)) == std::future_status::timeout);
@@ -273,7 +299,7 @@ void profileToolStages() {
             auto first = std::async(std::launch::async, content, read.get());
             auto second = std::async(std::launch::async, content, stop.get());
             check("deferred worker replies own their snapshot across reset and overlap",
-                first.get() == (includeTree ? tree : flat) && second.get() == (includeTree ? tree : flat));
+                first.get() == reference(includeTree, lifecycle) && second.get() == reference(includeTree, lifecycle));
             populate();
         }
         target->fbWidth = 0;
@@ -537,7 +563,7 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     check("initial grant is Public", mcp::getToolLevel() == mcp::ToolLevel::Public);
     mcp::addInstructions("");
     // First use may be from a hot reload guest; core tools must remain host-owned.
-    int owner;
+    int owner = 0;
     mcp::internal::setRegistrationOwner(&owner);
     mcp::addInstructions("Early app section.");
     const auto initial = request("initialize")["result"];
@@ -586,7 +612,7 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
           healthContent.contains("buildKind") && invoked == 0);
     check("tcx prefix is allowed", callable("tcx_probe"));
 
-    const std::set<std::string> controls = {"tc_get_profile", "tc_quit", "tc_mouse_move", "tc_mouse_press",
+    const std::set<std::string> controls = {"tc_get_profile", "tc_quit", "tc_set_window", "tc_mouse_move", "tc_mouse_press",
         "tc_mouse_release", "tc_mouse_click", "tc_mouse_scroll", "tc_key_press",
         "tc_key_release", "tc_type_text", "tc_select_node", "tc_set_node_members"};
     mcp::setToolLevel(mcp::ToolLevel::Control);
@@ -595,7 +621,7 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     const auto orderedReply = request("tools/list");
     for (const auto& entry : orderedReply["result"]["tools"])
         if (entry["name"].get<std::string>().starts_with("tc_")) ordered.push_back(entry["name"]);
-    const std::vector<std::string> first = {"tc_get_screenshot", "tc_get_node_tree", "tc_get_profile", "tc_get_logs", "tc_list_windows",
+    const std::vector<std::string> first = {"tc_get_screenshot", "tc_get_node_tree", "tc_get_profile", "tc_get_logs", "tc_list_windows", "tc_set_window",
         "tc_mouse_move", "tc_mouse_press", "tc_mouse_release", "tc_mouse_click", "tc_mouse_scroll",
         "tc_key_press", "tc_key_release", "tc_type_text", "tc_set_node_members"};
     check("standard tools begin with inspection and actions in registration order",

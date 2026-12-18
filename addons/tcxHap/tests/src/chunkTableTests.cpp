@@ -9,10 +9,10 @@
 #include <type_traits>
 #include "workerThreadProbe.h"
 
-static_assert(std::is_copy_constructible_v<tcx::hap::HapDecoder>);
-static_assert(std::is_move_constructible_v<tcx::hap::HapDecoder>);
-static_assert(std::is_copy_assignable_v<tcx::hap::HapDecoder>);
-static_assert(std::is_move_assignable_v<tcx::hap::HapDecoder>);
+static_assert(std::is_copy_constructible_v<tcx::hap::Decoder>);
+static_assert(std::is_move_constructible_v<tcx::hap::Decoder>);
+static_assert(std::is_copy_assignable_v<tcx::hap::Decoder>);
+static_assert(std::is_move_assignable_v<tcx::hap::Decoder>);
 
 #ifdef TC_HAP_TRACE_DECODE
 static unsigned int decodeCalls = 0;
@@ -89,16 +89,16 @@ void rejected(const std::string& name, const Bytes& bytes) {
 #ifdef TC_HAP_TRACE_DECODE
     const auto callsBefore = decodeCalls;
 #endif
-    tcx::hap::HapDecoder decoder;
-    tcx::hap::HapDecodedFrame frame;
+    tcx::hap::Decoder decoder;
+    tcx::hap::DecodedFrame frame;
     frame.data.assign(16, 0xcd);
-    frame.format = tcx::hap::HapFormat::DXT1;
+    frame.format = tcx::hap::Format::DXT1;
     if (entry.empty() || entry == "allocating") check(name + " allocating", !decoder.decode(bytes.data(), bytes.size(), 4, 4, frame) && !frame.isValid());
     Bytes output(64, 0xcd);
-    tcx::hap::HapFormat format = tcx::hap::HapFormat::Unknown;
+    tcx::hap::Format format = tcx::hap::Format::Unknown;
     if (entry.empty() || entry == "preallocated") check(name + " preallocated", !decoder.decodeToBuffer(bytes.data(), bytes.size(), 4, 4,
           output.data(), output.size(), format) &&
-          format == tcx::hap::HapFormat::Unknown &&
+          format == tcx::hap::Format::Unknown &&
           std::all_of(output.begin(), output.end(), [](uint8_t b) { return b == 0xcd; }));
 #ifdef TC_HAP_TRACE_DECODE
     check(name + " before HapDecode", decodeCalls == callsBefore);
@@ -119,12 +119,12 @@ void accepted(const std::string& name, const Bytes& bytes, const Bytes& expected
     check(name + " serial reference", serialResult == HapResult_No_Error &&
           serialUsed == expected.size() && serial == expected);
     const int expectedChunks = serialChunks ? static_cast<int>(serialChunks) : 1;
-    tcx::hap::HapDecoder decoder;
-    tcx::hap::HapDecodedFrame frame;
+    tcx::hap::Decoder decoder;
+    tcx::hap::DecodedFrame frame;
     check(name + " allocating bytes", decoder.decode(bytes.data(), bytes.size(), 4, height, frame) && frame.data == serial);
     check(name + " allocating chunk count", decoder.getLastChunkCount() == expectedChunks);
     Bytes output(expected.size());
-    tcx::hap::HapFormat format = tcx::hap::HapFormat::Unknown;
+    tcx::hap::Format format = tcx::hap::Format::Unknown;
     check(name + " preallocated bytes", decoder.decodeToBuffer(bytes.data(), bytes.size(), 4, height,
           output.data(), output.size(), format) && output == serial);
     check(name + " preallocated chunk count", decoder.getLastChunkCount() == expectedChunks);
@@ -188,19 +188,19 @@ void workerTests() {
         accepted(std::to_string(count) + " mixed worker chunks", bytes, expected, count * 4);
 #ifdef TC_HAP_WORKER_PROBE
         if (count != 1024 || listCases || !selected.empty()) continue;
-        auto decode = [&](tcx::hap::HapDecoder& decoder) {
+        auto decode = [&](tcx::hap::Decoder& decoder) {
             hapTest::WorkerProbe probe;
-            tcx::hap::HapDecodedFrame output;
+            tcx::hap::DecodedFrame output;
             return decoder.decode(bytes.data(), bytes.size(), 4, count * 4, output) &&
                    output.data == expected && probe.created == 8 && probe.completed == 8;
         };
         bool ok = true;
         {
-            tcx::hap::HapDecoder original;
+            tcx::hap::Decoder original;
             ok &= decode(original);
             auto copied = original;
             auto moved = std::move(copied);
-            tcx::hap::HapDecoder assigned, moveAssigned;
+            tcx::hap::Decoder assigned, moveAssigned;
             assigned = original;
             moveAssigned = std::move(assigned);
             for (auto* decoder : {&original, &copied, &moved, &assigned, &moveAssigned}) ok &= decode(*decoder);
@@ -217,10 +217,10 @@ void diagnosticsTests(const Bytes& valid, const Bytes& invalid) {
     auto logger = trussc::getLogger().onLog.listen([&](trussc::LogEventArgs& log) {
         if (log.level == trussc::LogLevel::Warning && log.message.find("[HapDecoder]") == 0) ++warnings;
     });
-    tcx::hap::HapDecoder decoder;
-    tcx::hap::HapDecodedFrame result;
+    tcx::hap::Decoder decoder;
+    tcx::hap::DecodedFrame result;
     Bytes output(8, 0xcd);
-    tcx::hap::HapFormat format;
+    tcx::hap::Format format;
     for (int i = 0; i < 50; ++i) {
         decoder.decode(invalid.data(), invalid.size(), 4, 4, result);
         decoder.decodeToBuffer(invalid.data(), invalid.size(), 4, 4, output.data(), output.size(), format);
@@ -230,7 +230,7 @@ void diagnosticsTests(const Bytes& valid, const Bytes& invalid) {
     check("valid frame after invalid frames", decoder.decode(valid.data(), valid.size(), 4, 4, result));
     decoder.decode(invalid.data(), invalid.size(), 4, 4, result);
     check("warning remains suppressed after recovery", warnings == 1 && decoder.getInvalidFrameCount() == 101);
-    tcx::hap::HapDecoder other;
+    tcx::hap::Decoder other;
     other.decode(invalid.data(), invalid.size(), 4, 4, result);
     check("independent decoder diagnostics", warnings == 2 && other.getInvalidFrameCount() == 1);
     auto copied = other;
@@ -241,7 +241,7 @@ void diagnosticsTests(const Bytes& valid, const Bytes& invalid) {
     check("zero dimensions", !decoder.decode(valid.data(), valid.size(), 0, 4, result) && !result.isValid());
     check("large dimensions", !decoder.decode(valid.data(), valid.size(), UINT32_MAX, UINT32_MAX, result) && !result.isValid());
     check("texture size arithmetic", tcx::hap::calculateTextureSize(UINT32_MAX, UINT32_MAX,
-          tcx::hap::HapFormat::BC7) == 0);
+          tcx::hap::Format::BC7) == 0);
     tcx::hap::detail::HapSection sectionView;
     const Bytes highLength = {0, 0, 0, 0xab, 0, 0, 0, 0x80};
     check("bounded high-bit section length", !tcx::hap::detail::readHapSection(
@@ -269,7 +269,7 @@ int runChunkTableTests() {
     rejected("chunk offset outside texture", bytes);
     diagnosticsTests(valid, bytes);
     if (!listCases && selected.empty()) {
-        check("format discovery ignores invalid table", tcx::hap::getHapFrameFormat(bytes.data(), bytes.size()) == tcx::hap::HapFormat::DXT1);
+        check("format discovery ignores invalid table", tcx::hap::getHapFrameFormat(bytes.data(), bytes.size()) == tcx::hap::Format::DXT1);
     }
     accepted("complex BC1", valid, block);
     for (bool empty : {false, true}) {
@@ -284,7 +284,7 @@ int runChunkTableTests() {
     if (!listCases && selected.empty()) {
         const size_t maximum = tcx::hap::detail::kMaxHapChunks;
         const auto boundary = chunkFrame(Bytes(maximum, 0xa), std::vector<uint32_t>(maximum, 8), Bytes(maximum * 8));
-        tcx::hap::HapFormat format;
+        tcx::hap::Format format;
         check("maximum chunk count validates", tcx::hap::detail::validateHapFrame(
               boundary.data(), boundary.size(), 4, uint32_t(maximum * 4), format));
         const auto over = chunkFrame(Bytes(maximum + 1, 0xa), std::vector<uint32_t>(maximum + 1, 8), Bytes((maximum + 1) * 8));

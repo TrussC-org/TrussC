@@ -32,7 +32,7 @@
 //     holds the Logger's lock does not wait for it (the line goes to stderr);
 //     Linux: with DISPLAY unset and TRUSSC_LOG_FILE set, runApp()'s
 //     XOpenDisplay() failure lands in that file (the file is opened before
-//     sapp_run(), and sokol_app_tc.h reports through sapp_desc.logger).
+//     sapp_run(), and tc_app.h reports through sapp_desc.logger).
 //
 // A watchdog turns a deadlock into a FAIL instead of a stuck CI job.
 // =============================================================================

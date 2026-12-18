@@ -9,7 +9,7 @@ from test_web_window_controls import body
 
 ROOT = Path(os.environ.get('TC_SINGLE_INPUT_ROOT', Path(__file__).resolve().parents[3]))
 runtime = (ROOT / 'core/include/tc/app/tcWindowRuntime.cpp').read_text(encoding='utf-8')
-native = (ROOT / 'core/include/sokol/sokol_app_tc.h').read_text(encoding='utf-8')
+native = (ROOT / 'core/include/tc/app/backend/tc_app.h').read_text(encoding='utf-8')
 bridge = (ROOT / 'core/platform/tcNativeWindowEvent.h').read_text(encoding='utf-8')
 node = (ROOT / 'core/include/tcNode.h').read_text(encoding='utf-8')
 app = (ROOT / 'core/include/tcBaseApp.h').read_text(encoding='utf-8')
@@ -17,9 +17,9 @@ app = (ROOT / 'core/include/tcBaseApp.h').read_text(encoding='utf-8')
 initializers = list(re.finditer(r'_SOKOL_PRIVATE void _sapp_tc_call_init\(void\) \{', native))
 assert len(initializers) == 3
 prefix = r'''
-#include "sokol_app_tc.h"
-#include "util/sokol_window_event.h"
-#include "util/sokol_window_creation.h"
+#include "tc_app.h"
+#include "tc_app_window_event.h"
+#include "tc_app_window_creation.h"
 #include <cstdio>
 #include <string>
 #include <limits>
@@ -227,5 +227,5 @@ with tempfile.TemporaryDirectory(prefix='tc-single-input-') as directory:
     binary = Path(directory) / 'probe'
     cpp.write_text(code, encoding='utf-8')
     subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++20',
-                    '-I' + str(ROOT / 'core/include/sokol'), str(cpp), '-o', str(binary)], check=True)
+                    '-I' + str(ROOT / 'core/include/sokol'), '-I'+str(ROOT / 'core/include/tc/app/backend'), str(cpp), '-o', str(binary)], check=True)
     subprocess.run([str(binary)], check=True, timeout=15)

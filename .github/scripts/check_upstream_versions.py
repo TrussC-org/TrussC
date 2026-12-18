@@ -101,6 +101,8 @@ OSV = {
     "Bitmap ASCII glyph data": {"skip": "source version/commit not recorded"},
     "ofxMidi helper ports": {"skip": "source version/commit not recorded"},
     "Mozilla/curl CA bundle": {"skip": "data snapshot without a source commit or OSV package mapping"},
+    "Inter": {"skip": "font data without an OSV package mapping"},
+    "JetBrains Mono": {"skip": "font data without an OSV package mapping"},
 }
 OSV_URL = "https://api.osv.dev/v1/querybatch"
 OSV_TIMEOUT = 20

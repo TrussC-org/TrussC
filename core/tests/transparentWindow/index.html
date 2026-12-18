@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Transparent window compositing regression</title>
+<style>html,body { margin:0; background:rgb(20,80,160) } canvas { display:block; background:transparent }</style>
+<canvas id="canvas" width="96" height="64"></canvas>
+<pre id="verdict">RUNNING</pre>
+<script>
+var Module = { canvas: document.getElementById('canvas') };
+function check() {
+    if (!(window.tcTransparentFrame >= 3)) { requestAnimationFrame(check); return; }
+    // The CDP harness captures the composited page, after GPU presentation.
+    document.getElementById('verdict').textContent = 'PASS ready for composited pixel checks';
+}
+requestAnimationFrame(check);
+</script>
+<script src="transparentWindow.js"></script>

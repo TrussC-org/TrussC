@@ -1,7 +1,7 @@
 # tcxOsc tests
 
 Headless console test (no window). Exercises OSC unicast loopback **and** the
-IPv4 multicast path that `OscReceiver::joinMulticast` / `OscSender` (and the
+IPv4 multicast path that `tcx::osc::Receiver::joinMulticast` / `tcx::osc::Sender` (and the
 underlying core `tc::UdpSocket` multicast API) provide:
 
 - unicast loopback round-trips a message intact;
@@ -14,37 +14,37 @@ underlying core `tc::UdpSocket` multicast API) provide:
 - a receiver that **joined** a group receives multicast sent to it;
 - traffic for a group **nobody joined** is not received (multicast is join-gated).
 
-It also checks bundle parsing and dispatch (unicast loopback into `OscReceiver`,
-plus `OscBundle::fromBytes` directly):
+It also checks bundle parsing and dispatch (unicast loopback into `tcx::osc::Receiver`,
+plus `tcx::osc::Bundle::fromBytes` directly):
 
 - bundles nest without a depth limit: 17 and 100 levels (the old cap was 16)
   parse with every level kept, 17 and 400 levels (a datagram under 9 KiB, which every OS
-  delivers over loopback) arrive through an `OscReceiver`, and a bundle as deep as fits in 65,536 bytes (3276 levels) is
+  delivers over loopback) arrive through an `tcx::osc::Receiver`, and a bundle as deep as fits in 65,536 bytes (3276 levels) is
   parsed, dispatched, copied, serialized and freed on a thread with a 64 KiB
-  stack; a nested bundle that fails to parse is exactly one `onParseError` and
+  stack; a nested bundle that fails to parse is exactly one `onError` and
   delivers nothing;
 - the deepest packet (3276 levels) delivered to a `Deliver::Main` listener
   allocates memory proportional to the packet (checked with a counting
   `operator new`), and a Main listener's copy never sees edits that other
   listeners make to the tree afterwards (`storageBounds.cpp`);
 - a 10-level bundle delivers each inner message exactly once, and
-  `onBundleReceived` listeners get the parsed bundles themselves, not copies;
+  `onBundle` listeners get the parsed bundles themselves, not copies;
 - a bundle element or blob whose size runs past the end of the data fails to
-  parse (one `onParseError`, nothing delivered), and so do sizes up to the
+  parse (one `onError`, nothing delivered), and so do sizes up to the
   32-bit maximum;
 - valid packets of every argument shape and padding length still parse.
 
 And the OSC 1.0 type tags (messages built byte by byte at run time):
 
-- every tag (`i f s b T F h d t S c r m N I [ ]`) round-trips: `OscMessage`
+- every tag (`i f s b T F h d t S c r m N I [ ]`) round-trips: `tcx::osc::Message`
   encodes it to its wire bytes and those bytes decode to the same value, one
   tag per message and all tags in one message;
 - a tag outside OSC 1.0, fixed-size argument data 1 byte short, or an unpaired
   `[` / `]` fails the message, and a damaged message fails its bundle (also one
-  level down); through `OscReceiver` that is one `onParseError`, nothing
+  level down); through `tcx::osc::Receiver` that is one `onError`, nothing
   delivered;
 - a message that ends before its last zero padding parses and is delivered,
-  and each `OscReceiver` logs one warning the first time.
+  and each `tcx::osc::Receiver` logs one warning the first time.
 - every getter returns the same value at every index of a message with all
   tags and of one that mixes tags with and without data (`i T s N f [ i ] b F
   h I`), whether built with `addX()`, decoded, copied, moved, carried in a
@@ -92,3 +92,8 @@ trusscli run -p .          # from this directory
 # or from the repo root, run every addon test harness:
 ./examples/build_all.py --addon-tests-only --verbose
 ```
+
+For a sandbox without socket access, run `bin/tests --headless`. It runs the
+parser, storage, queue, allocation-failure and direct event-dispatch checks;
+reopen, UDP, loopback, multicast and socket listener-teardown checks are reported
+as skipped. The default run retains all network scenarios.

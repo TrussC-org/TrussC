@@ -1,5 +1,5 @@
 // =============================================================================
-// AllFeaturesExample - Compile and link the public API surface.
+// AllFeaturesExample - View a rotating wireframe box, a pink circle, and an ImGui speed control in an API compile and link test app.
 //
 // This is a test app: API coverage calls are compiled but never executed.
 // =============================================================================
@@ -8,7 +8,7 @@
 
 void tcApp::setup() {
     af::coverAll();   // compile/link coverage only; never runs
-    imgui::imguiSetup();
+    imgui::setup();
 }
 
 void tcApp::draw() {
@@ -29,10 +29,10 @@ void tcApp::draw() {
     setColor(colors::white);
     drawBitmapString("All Features (compile / link canary)", 10, 20);
 
-    imgui::imguiBegin();
+    imgui::begin();
     ImGui::Begin("AllFeaturesExample");
     ImGui::SliderFloat("speed", &speed_, 0.0f, 3.0f);
     ImGui::Text("%s", getBackendName().c_str());
     ImGui::End();
-    imgui::imguiEnd();
+    imgui::end();
 }

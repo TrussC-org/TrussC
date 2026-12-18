@@ -34,7 +34,7 @@ def execute(source):
 
 class WindowRuntimeSettings(unittest.TestCase):
     def test_mac_drop_registration(self):
-        native = read('core/include/sokol/sokol_app_tc.h')
+        native = read('core/include/tc/app/backend/tc_app.h')
         constructor = body(native, 'static _sapp_tc_window_t* _sapp_tc_mac_create_window_ex(')
         registration = '[w->view registerForDraggedTypes:@[NSPasteboardTypeFileURL]];'
         self.assertTrue(registration in constructor, 'secondary views must register file URLs')
@@ -45,7 +45,7 @@ class WindowRuntimeSettings(unittest.TestCase):
         # Compile the untouched Objective-C methods and registration against
         # declarations of the AppKit seam, rather than translating their syntax.
         objc = r'''
-#include "sokol/sokol_app_tc.h"
+#include "tc/app/backend/tc_app.h"
 #include <cstring>
 #include <string>
 #include <vector>
@@ -106,7 +106,7 @@ METHODS
         delivery = delivery.replace('[self convertPoint:sender.draggingLocation fromView:nil]', 'point')
         registration = registration.replace(registration, 'w->view->registerFileURLs();')
         execute(r'''
-#include "sokol/sokol_app_tc.h"
+#include "tc/app/backend/tc_app.h"
 #include <cassert>
 #include <cstring>
 struct View { bool registered=false; void registerFileURLs(){registered=true;} };
@@ -124,7 +124,7 @@ create(&first);create(&second);assert(drop(&second));assert(second.drops==1 && f
 ''')
 
     def test_app_cursor_and_imgui(self):
-        native = read('core/include/sokol/sokol_app_tc.h')
+        native = read('core/include/tc/app/backend/tc_app.h')
         mac = body(native, '- (void)cursorUpdate:')
         self.assertIn('_sapp_tc.app.current_cursor, _sapp_tc.app.mouse_shown', mac)
         win = between(body(native, 'static LRESULT _sapp_tc_wndproc_impl('),
@@ -177,7 +177,7 @@ target.isFbo=false;b.mouseX=100;assert(disabled()); }
         source = r'''
 #define SOKOL_APP_TC_IMPL
 #define SOKOL_NO_ENTRY
-#include "sokol/sokol_app_tc.h"
+#include "tc/app/backend/tc_app.h"
 #include <cassert>
 namespace trussc {
 enum class Cursor { Default=SAPP_MOUSECURSOR_DEFAULT, Hand=SAPP_MOUSECURSOR_POINTING_HAND,
@@ -260,9 +260,11 @@ int main(){
         forward = body(header[header.index('#endif\n\ntemplate<typename AppClass>\nint runApp('):],
                        'int runApp(')
         execute('#include <string>\n#include <memory>\n#include <cassert>\n#include <type_traits>\n'
-                '#include <sokol/sokol_app_tc.h>\n#define TC_LUA_SKIP\nclass Window;\n'
+                '#include <tc/app/backend/tc_app.h>\n#define TC_LUA_SKIP\nclass Window;\n'
                 'int warnings=0; struct Log { void operator<<(const char*) {} };\n'
-                'Log logWarning(const char*) { ++warnings; return {}; }\n' + settings + runtime + body(header, 'inline sapp_tc_window_desc buildNativeWindowDescriptor(') + r'''
+                'Log logWarning(const char*) { ++warnings; return {}; }\n'
+                'struct Platform { static constexpr bool isMacOS() { return false; }\n'
+                'static constexpr bool isWeb() { return false; } };\n' + settings + runtime + body(header, 'inline sapp_tc_window_desc buildNativeWindowDescriptor(') + r'''
 namespace internal { int gpuUniformBufferReserve=0; }
 void configure(const RuntimeSettings& runtime) { ''' + assignment + r''' }
 template<class T> int runApp(const WindowSettings&, const RuntimeSettings& r) { configure(r); return 23; }
@@ -275,6 +277,12 @@ assert(buildNativeWindowDescriptor(window,false).max_frame_latency==value); }
 assert(warnings==0);
 for (int value : {-1,0,17,17}) { window.setMaxFrameLatency(value); assert(window.maxFrameLatency==2); }
 assert(warnings==4);
+assert(!window.transparent && !buildNativeWindowDescriptor(window,false).transparent);
+assert(&window.setTransparent(true)==&window && window.transparent);
+for (int i=0;i<2;++i) assert(!buildNativeWindowDescriptor(window,false).transparent);
+assert(warnings==6); // Unsupported requests warn on every creation.
+window.setTransparent(false);
+assert(!buildNativeWindowDescriptor(window,false).transparent && warnings==6);
 RuntimeSettings runtime; assert(runtime.uniformBufferReserve==0);
 assert(&runtime.reserveUniformBuffer(4096)==&runtime); configure(runtime);
 assert(internal::gpuUniformBufferReserve==4096);
@@ -289,10 +297,14 @@ assert(runApp<int>()==23 && internal::gpuUniformBufferReserve==0); }
         execute(r'''
 #include <nlohmann/json.hpp>
 #include <cassert>
+#include <optional>
 using json=nlohmann::json;
 struct Context { float dpiScale=2; };
 struct Window { int id; Context ctx; const char* getTitle(){return "smoke";} int getWidth(){return 100;}
-int getHeight(){return 80;} bool isOccluded(){return false;} } a{17},b{29};
+int getHeight(){return 80;} bool isOccluded(){return false;} bool isFullscreen(){return id==29;} } a{17},b{29};
+struct IVec2 { int x, y; };
+std::optional<IVec2> windowToolPosition(const Window& w){
+    return w.id==17 ? std::optional<IVec2>(IVec2{-5,7}) : std::nullopt; }
 namespace trussc::internal {
 auto openWindows(){return std::vector<Window*>{&a,&b};}
 struct WindowRequestAccess {
@@ -303,7 +315,9 @@ json list() ''' + listing[listing.index('{'):] + r'''
 int main(){auto rows=list().at("windows");assert(rows.size()==2);
 assert(rows[0].at("id")==17 && rows[1].at("id")==29);
 assert(rows[0].at("dpiScale")==2 && rows[1].at("dpiScale")==2);
-assert(!rows[0].contains("index") && !rows[1].contains("index"));}
+assert(!rows[0].contains("index") && !rows[1].contains("index"));
+assert(rows[0].at("x")==-5 && rows[0].at("y")==7 && rows[1].at("x").is_null() && rows[1].at("y").is_null());
+assert(rows[0].at("fullscreen")==false && rows[1].at("fullscreen")==true);}
 ''')
 
 

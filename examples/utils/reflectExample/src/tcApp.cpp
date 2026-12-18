@@ -1,5 +1,5 @@
 // =============================================================================
-// reflectExample - Serialize reflected properties and load edited JSON.
+// reflectExample - Compare sprites and JSON before and after loading edited reflected properties.
 //
 // Shows nested properties, enum labels, setters, and read-only values.
 // The displayed sprites reflect the original and loaded property values.

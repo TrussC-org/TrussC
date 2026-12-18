@@ -24,7 +24,9 @@
 
 struct lua_State;
 
-struct LuaLintIssue {
+namespace tcx::lua {
+
+struct LintIssue {
     std::string chunk;       // chunk (file) name the read occurs in
     int line;                // 1-based line of the read
     std::string name;        // the undefined global being read
@@ -39,6 +41,15 @@ struct LuaLintIssue {
 // files retain their results. Failure while building the shared global-name
 // snapshot returns a "[lint]" diagnostic. If a failure diagnostic cannot be
 // allocated, reports Error to stderr and returns an empty vector without throwing.
-std::vector<LuaLintIssue> tcxLuaLintUndefinedGlobals(
+std::vector<LintIssue> lintUndefinedGlobals(
     lua_State* lua,
     const std::vector<std::pair<std::string, std::string>>& files);
+
+} // namespace tcx::lua
+
+using LuaLintIssue [[deprecated("Use tcx::lua::LintIssue. Will be removed in v1.0.0")]] = tcx::lua::LintIssue;
+[[deprecated("Use tcx::lua::lintUndefinedGlobals. Will be removed in v1.0.0")]]
+inline std::vector<tcx::lua::LintIssue> tcxLuaLintUndefinedGlobals(
+    lua_State* lua, const std::vector<std::pair<std::string, std::string>>& files) {
+    return tcx::lua::lintUndefinedGlobals(lua, files);
+}

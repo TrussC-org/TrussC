@@ -23,13 +23,13 @@ def main():
     if out:
         out.mkdir(parents=True, exist_ok=True)
     flags = ['-std=c++20', '-O0', '-g0', '-DNDEBUG']
-    build = ROOT / 'core/build-linux'
+    link = shlex.split((ROOT / 'core/tests/allCoreTests/build-linux/CMakeFiles/allCoreTests.dir/link.txt').read_text(encoding='utf-8'))
+    libs = link[next(i for i, arg in enumerate(link) if arg.endswith('libTrussC.a')):]
+    build = Path(libs[0]).parent
     for line in (build / 'CMakeFiles/TrussC.dir/flags.make').read_text(encoding='utf-8').splitlines():
         if line.startswith(('CXX_DEFINES =', 'CXX_INCLUDES =')):
             flags += shlex.split(line.split('=', 1)[1])
-    link = shlex.split((ROOT / 'core/tests/allCoreTests/build-linux/CMakeFiles/allCoreTests.dir/link.txt').read_text(encoding='utf-8'))
-    libs = link[next(i for i, arg in enumerate(link) if arg.endswith('libTrussC.a')):]
-    libs[0] = str(build / 'libTrussC.a')
+
     source = (ROOT / 'core/include/tc/app/tcGlobal.cpp').read_text(encoding='utf-8')
     notify = '{ EntryStackGuard guard(AppEntry::AfterFrame); internal::currentWindowContext().coreEvents->afterFrame.notify(); }'
     drain = 'else drainPendingScreenshots();'

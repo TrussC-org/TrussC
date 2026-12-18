@@ -6,6 +6,7 @@ only in the temporary fixture. Run through tcbuild.sh (one unit probe compiles).
 import io
 import json
 import os
+import sys
 from pathlib import Path
 import shutil
 import subprocess
@@ -14,8 +15,9 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
-CLI = Path(os.environ.get('TRUSSCLI', ROOT / 'tools/bin/trusscli')).resolve()
-INPUTS = ('tools/src', 'tools/CMakeLists.txt', 'tools/addons.make', 'tools/icon', 'tools/gui2')
+EXE = ".exe" if sys.platform == "win32" else ""
+CLI = Path(os.environ.get('TRUSSCLI', ROOT / ('tools/trusscli/bin/trusscli' + EXE))).resolve()
+INPUTS = ('tools/trusscli',)
 NOTE = 'TrussC has changed since trusscli was built'
 
 
@@ -62,7 +64,7 @@ class DriftTests(unittest.TestCase):
             self.commit()
             self.assertNotIn(NOTE, self.cli('build', '--help').stderr)
             self.assertEqual(self.sync_status(), 'ok')
-        for name in ('tools/src/main.cpp', 'core/change.txt'):
+        for name in ('tools/trusscli/src/main.cpp', 'core/change.txt'):
             with (self.root / name).open('a', encoding="utf-8") as file:
                 file.write('// dirty\n')
             self.assertNotIn(NOTE, self.cli('version').stdout)
@@ -90,12 +92,12 @@ class DriftTests(unittest.TestCase):
     def test_configure_metadata_matches_runtime_and_fails_closed(self):
         cmake = shutil.which('cmake')
         self.assertIsNotNone(cmake)
-        text = (ROOT / 'tools/CMakeLists.txt').read_text(encoding="utf-8")
+        text = (ROOT / 'tools/trusscli/local.cmake').read_text(encoding="utf-8")
         start = text.index('execute_process(')
         end = text.index('string(TIMESTAMP', start)
         script = self.root / 'metadata.cmake'
         output = self.root / 'source-id'
-        script.write_text('set(CMAKE_CURRENT_SOURCE_DIR "' + (self.root / 'tools').as_posix()
+        script.write_text('set(CMAKE_CURRENT_SOURCE_DIR "' + (self.root / 'tools/trusscli').as_posix()
                           + '")\n' + text[start:end]
                           + '\nfile(WRITE "' + output.as_posix() + '" "${TRUSSCLI_SOURCE_ID_STR}")\n', encoding="utf-8")
         def configure(env=None):
@@ -106,7 +108,7 @@ class DriftTests(unittest.TestCase):
         empty = self.root / 'no-programs'
         empty.mkdir()
         self.assertEqual(configure(dict(self.env, PATH=str(empty))), '')
-        (self.root / 'tools/addons.make').unlink()
+        shutil.rmtree(self.root / 'tools/trusscli')
         self.commit()
         self.assertEqual(configure(), '')
         (self.root / '.git').rename(self.root / 'fixture-git')
@@ -116,13 +118,13 @@ class DriftTests(unittest.TestCase):
     def test_major_version_error_requires_source_drift(self):
         self.git('tag', 'v999.0.0')
         self.assertEqual(self.sync_status(), 'ok')
-        with (self.root / 'tools/src/main.cpp').open('a', encoding="utf-8") as file:
+        with (self.root / 'tools/trusscli/src/main.cpp').open('a', encoding="utf-8") as file:
             file.write('// changed\n')
         self.commit()
         self.assertEqual(self.sync_status(), 'error')
 
     def test_missing_path_and_no_git_stay_silent(self):
-        (self.root / 'tools/addons.make').unlink()
+        shutil.rmtree(self.root / 'tools/trusscli')
         self.commit()
         self.assertNotIn(NOTE, self.cli('version').stdout)
         self.assertNotIn(NOTE, self.cli('build', '--help').stderr)
@@ -149,7 +151,7 @@ class DriftTests(unittest.TestCase):
             self.assertNotIn(NOTE, result.stdout)
             checks = json.loads(command('doctor', '--json').stdout)
             self.assertEqual(next(c for c in checks if c['name'] == 'Version sync')['status'], 'ok')
-            with (self.root / 'tools/src/main.cpp').open('a', encoding="utf-8") as file:
+            with (self.root / 'tools/trusscli/src/main.cpp').open('a', encoding="utf-8") as file:
                 file.write('// changed\n')
             self.commit()
             self.assertIn(NOTE, command('version').stdout)
@@ -160,7 +162,7 @@ class UnknownBuildTests(unittest.TestCase):
     def test_unknown_metadata_never_queries_git(self):
         # The shared check (TrussCVersion.cpp) must return before asking Git for
         # the source id when the build has no version or no source id.
-        source = (ROOT / 'tools/src/TrussCVersion.cpp').read_text(encoding="utf-8")
+        source = (ROOT / 'tools/trusscli/src/TrussCVersion.cpp').read_text(encoding="utf-8")
         start = source.index('bool hasTrusscliSourceDrift(')
         end = source.index('\n}\n', start) + 3
         helper = source[start:end]

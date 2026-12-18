@@ -20,7 +20,7 @@
 //
 // Hot-reload note: windowApiContext() is NON-inline (defined in tcGlobal.cpp)
 // so Host and Guest share one instance — same pattern as events() and
-// getDefaultContext(). Each Window prewires the RenderContext / CoreEvents
+// ::trussc::internal::getDefaultContext(). Each Window prewires the RenderContext / CoreEvents
 // pointers below to its owned state before exposing those references.
 
 namespace trussc {
@@ -235,6 +235,10 @@ struct WindowContext {
     // Independent callbacks retain that key separately from public update counts.
     uint64_t resourceTickCount = 0;
     double tickDuration = 0.0;
+#if TC_PROFILER
+    bool profileFrameRecorded = false;
+    bool profileFrameBatch = false;
+#endif
     bool tickActive = false;
     bool suspended = false;
     bool lifecycleSuspended = false;
@@ -254,6 +258,7 @@ struct WindowContext {
 
     // --- per-window shadow maps, slot assignment and active pass ---
     ShadowSlotState shadow;
+    uint64_t shadowDisabledWarningFrame = UINT64_MAX; // at most one warning per window/frame
 
     // --- frame timing (per window) ---
     // getDeltaTime()/getFrameRate()/getFrameElapsedTime() resolve through the
@@ -289,12 +294,8 @@ struct WindowContext {
     int rateIndex = 0;
     int rateCount = 0;
     // --- misc per-window ---
-    // Resolved absolute paths (download names on web) queued by saveScreenshot()
-    // on THIS window. The common host tick drains after the complete afterFrame
-    // notification while this context and lastSwapchainDrawable are current,
-    // identically for main and secondaries. See TrussC.h drainPendingScreenshots().
-    std::vector<std::filesystem::path> pendingScreenshotPaths;
     ScreenshotQueue asyncScreenshots;
+    WindowCaptureQueue windowCaptures;
 
     // --- per-window shader stack (pushShader / popShader) ------------------
     // Made per-window so an unbalanced push in window A can't leak into B.
@@ -490,6 +491,7 @@ inline void applyTargetDrawingState() {
 // Register a new camera scope (declared in tcCameraContext.h, defined here
 // where WindowContext is complete). Always allocates a fresh context — see
 // the immutability note in tcCameraContext.h.
+inline float targetPixelScale();
 inline void registerCameraContext(const Mat4& view, const Mat4& projection,
                                   float viewW, float viewH, bool pickable) {
     auto ctx = std::make_shared<CameraContext>();
@@ -497,7 +499,18 @@ inline void registerCameraContext(const Mat4& view, const Mat4& projection,
     ctx->projection = projection;
     ctx->viewW = viewW;
     ctx->viewH = viewH;
-    ctx->pickable = pickable;
+    const auto& target = currentTarget();
+    // Projection dimensions can be chosen independently with WithSize; mouse
+    // coordinates still cover the physical viewport's logical extent.
+    if (target.explicitViewport) {
+        ctx->viewW = target.viewportLogicalSize.x;
+        ctx->viewH = target.viewportLogicalSize.y;
+    }
+    const float scale = targetPixelScale();
+    ctx->viewX = target.explicitViewport ? target.viewportLogicalOrigin.x : (target.viewport.active ? target.viewport.x / scale : 0);
+    ctx->viewY = target.explicitViewport ? target.viewportLogicalOrigin.y : (target.viewport.active ? target.viewport.y / scale : 0);
+    ctx->viewportBounded = target.explicitViewport;
+    ctx->pickable = pickable && (!target.explicitViewport || !target.isFbo);
     currentWindowContext().currentTarget->camera.currentCameraContext = std::move(ctx);
     currentTarget().automaticScreenProjection = false;
 }

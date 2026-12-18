@@ -33,7 +33,7 @@ private:
         }
     }
 
-    MidiIn midiIn_;
+    tcx::midi::MidiIn midiIn_;
     bool   started_ = false;
 
     static constexpr int LO = 21;   // A0

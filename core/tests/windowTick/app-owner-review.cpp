@@ -311,7 +311,12 @@ void deferrals() {
     auto analyze = queue("tc_analyze_image", {{"source",{{"fbo","review-fbo"}}},{"ops",json::array({{{"op","stats"}}})}});
     check("Fbo branch defers before readback", analyze.wait_for(std::chrono::seconds(0)) != std::future_status::ready);
     frame(*target);
-    check("Fbo branch reaches producer with sole Window", !reply(analyze)["result"].value("isError", false));
+    const auto analyzeResult = reply(analyze).at("result");
+    // This unallocated Fbo reaches the producer, which reports readback failure.
+    const auto analyzeError = json::parse(analyzeResult.at("content").at(0).at("text").get<std::string>());
+    check("Fbo branch reaches producer with sole Window", analyzeResult.value("isError", false) &&
+          analyzeError.value("status", "") == "error" &&
+          analyzeError.value("message", "") == "Fbo disappeared or readback failed");
 
     auto peer = window(202);
     for (auto tool : {"single", "double"}) {

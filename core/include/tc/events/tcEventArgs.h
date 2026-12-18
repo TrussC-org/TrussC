@@ -5,12 +5,18 @@
 // =============================================================================
 
 #include <cstdint>
+#include <cstddef>
 #include <vector>
 #include <string>
 #include <filesystem>
+#include "../app/tcAppearance.h"
 #include "tcMath.h"   // Vec2
 
 namespace trussc {
+
+struct AppearanceEventArgs {
+    Appearance appearance = Appearance::Light;
+};
 
 // Process-level open request: no window, position, or consumption flag.
 struct FilesOpenedEventArgs {
@@ -30,6 +36,21 @@ enum class MouseButton {
 // ---------------------------------------------------------------------------
 // Keyboard event arguments
 // ---------------------------------------------------------------------------
+enum class ImePresentation { System, Inline };
+
+// Full marked-text snapshot. All offsets count Unicode scalars; ranges are
+// half-open. Empty text ends/cancels composition. Commits use charInput only.
+struct ImeCompositionEventArgs {
+    struct Range { size_t start = 0, end = 0; };
+    enum class Style { Unspecified, Input, Converted, Target, Error };
+    struct Segment { size_t start = 0, end = 0; Style style = Style::Unspecified; };
+    std::u32string text;
+    size_t caret = 0;
+    Range selection;
+    std::vector<Segment> segments;
+    bool consumed = false;
+};
+
 struct CharEventArgs {
     uint32_t codepoint = 0;
     bool isRepeat = false;
@@ -63,7 +84,8 @@ struct KeyEventArgs {
 // (a move carries no button, a press carries no delta, etc.).
 //
 // Coordinate convention (the rich Vec2 fields):
-//   - `pos`       : position in the receiving node's LOCAL space.
+//   - `pos`       : pick ray intersection with the receiving node's local z=0 plane.
+//                   At app level this is the screen position.
 //   - `globalPos` : position in SCREEN space.
 //   When handled at app level (events().mouseXxx or App::mouseXxx) there is no
 //   node transform, so `pos == globalPos`. Inside a Node's onMouseXxx the two

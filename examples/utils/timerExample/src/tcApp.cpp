@@ -1,5 +1,5 @@
 // =============================================================================
-// timerExample - Schedule repeating and one-shot node callbacks.
+// timerExample - Watch circles change color, a delayed message appear, and a square pulse with callEvery() and callAfter().
 //
 // Compare periodic color changes, a delayed message, and a canceled pulse timer.
 // =============================================================================

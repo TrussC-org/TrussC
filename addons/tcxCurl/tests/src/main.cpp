@@ -64,7 +64,7 @@ static Step out(string s) { return {VerboseKind::HeaderOut, std::move(s)}; }
 static Step in(string s) { return {VerboseKind::HeaderIn, std::move(s)}; }
 
 // Feeds the steps through formatVerbose() like curl's debug callback would,
-// then the end-of-transfer flush HttpClient::request() does.
+// then the end-of-transfer flush tcx::curl::HttpClient::request() does.
 static string replay(const std::vector<Step>& steps, bool endFlush = true) {
     VerboseState state;
     string result;

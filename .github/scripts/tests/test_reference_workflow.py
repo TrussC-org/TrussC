@@ -36,8 +36,9 @@ class ReferenceWorkflowTests(unittest.TestCase):
     def test_ci_lanes_bootstrap(self):
         self.assertEqual(self.workflow['on']['pull_request']['branches'], ['main'])
         self.assertIn('merge_group', self.workflow['on'])
-        self.assertEqual(self.job['runs-on'], 'macos-latest')
-        self.assertNotIn('if', self.job)
+        self.assertEqual(self.job['needs'], 'changes')
+        self.assertEqual(self.job['runs-on'], '${{ fromJSON(needs.changes.outputs.macos_runner) }}')
+        self.assertEqual(self.job['if'], "github.event_name != 'schedule'")
         steps = self.job['steps']
         runs = [step.get('run') for step in steps]
         bootstrap = runs.index('docs/scripts/regenerate.sh --shaders-only')
@@ -157,7 +158,7 @@ for (const failure of [
     } catch (error) { if (error !== stopped) throw error; }
     assert.equal(status, 1);
     if (failure.stderr.startsWith('fatal error:')) {
-        assert.match(stderr, /hint:.*core\/include\/tc\/gpu\/shaders\/\*\.glsl\.h.*generate the shaders first/);
+        assert.match(stderr, /hint: generated shader headers may be missing under .*generated\/include; generate them first with docs\/scripts\/regenerate\.sh --shaders-only/);
     }
     if (failure.code) {
         assert.match(stderr, /AST dump could not be read\/parsed: clang output exceeded the 1073741824-byte capture limit/);

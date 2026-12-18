@@ -112,17 +112,17 @@ namespace sha1 {
 }
 
 // =============================================================================
-// WebSocketClient Implementation
+// Client Implementation
 // =============================================================================
 
-WebSocketClient::WebSocketClient() {
+Client::Client() {
     openTarget_ = tc::internal::EventSnapshotDelivery<void>::bind(onOpen, delivery_);
     closeTarget_ = tc::internal::EventSnapshotDelivery<void>::bind(onClose, delivery_);
-    messageTarget_ = tc::internal::EventSnapshotDelivery<WebSocketEventArgs>::bind(onMessage, delivery_);
+    messageTarget_ = tc::internal::EventSnapshotDelivery<EventArgs>::bind(onMessage, delivery_);
     errorTarget_ = tc::internal::EventSnapshotDelivery<TcpErrorEventArgs>::bind(onError, delivery_);
 }
 
-WebSocketClient::~WebSocketClient() {
+Client::~Client() {
     *alive_ = false;
     delivery_->close();
     onOpen.clear(); onClose.clear(); onMessage.clear(); onError.clear();
@@ -133,7 +133,7 @@ WebSocketClient::~WebSocketClient() {
     state->disconnectListener_.disconnect(); state->timeoutListener_.disconnect();
 }
 
-bool WebSocketClient::connect(const std::string& url) {
+bool Client::connect(const std::string& url) {
     auto alive = alive_;
     disconnect();
     if (!*alive) return false;
@@ -156,12 +156,12 @@ bool WebSocketClient::connect(const std::string& url) {
     tc::internal::sharedStore(state_, state);
     return state->connect(url);
 }
-void WebSocketClient::disconnect() { auto state = tc::internal::sharedLoad(state_); state->disconnect(); }
-bool WebSocketClient::send(const std::string& message) { auto state = tc::internal::sharedLoad(state_); return state->send(message); }
-bool WebSocketClient::send(const std::vector<char>& data) { auto state = tc::internal::sharedLoad(state_); return state->send(data); }
-bool WebSocketClient::sendPing(const std::string& payload) { auto state = tc::internal::sharedLoad(state_); return state->sendPing(payload); }
+void Client::disconnect() { auto state = tc::internal::sharedLoad(state_); state->disconnect(); }
+bool Client::send(const std::string& message) { auto state = tc::internal::sharedLoad(state_); return state->send(message); }
+bool Client::send(const std::vector<char>& data) { auto state = tc::internal::sharedLoad(state_); return state->send(data); }
+bool Client::sendPing(const std::string& payload) { auto state = tc::internal::sharedLoad(state_); return state->sendPing(payload); }
 
-bool WebSocketClient::setMaxMessageSize(size_t bytes) {
+bool Client::setMaxMessageSize(size_t bytes) {
     // Bound (platform): frame lengths must leave room for their header in size_t. Overflow rejects the configuration, warns once and is counted.
     if (bytes == 0 || bytes > std::numeric_limits<size_t>::max() - 14) {
         ++rejections_->configurations;
@@ -172,7 +172,7 @@ bool WebSocketClient::setMaxMessageSize(size_t bytes) {
     return true;
 }
 
-bool WebSocketClient::setMaxHandshakeSize(size_t bytes) {
+bool Client::setMaxHandshakeSize(size_t bytes) {
     // Bound (platform): an upgrade header includes its four-byte terminator. Overflow rejects the configuration, warns once and is counted.
     if (bytes < 4) {
         ++rejections_->configurations;
@@ -183,7 +183,7 @@ bool WebSocketClient::setMaxHandshakeSize(size_t bytes) {
     return true;
 }
 
-bool WebSocketClient::ConnectionState::connect(const std::string& url) {
+bool Client::ConnectionState::connect(const std::string& url) {
     disconnect();
     externalClose_ = true;
 
@@ -245,7 +245,7 @@ bool WebSocketClient::ConnectionState::connect(const std::string& url) {
 #endif
 }
 
-void WebSocketClient::ConnectionState::disconnect(bool external) {
+void Client::ConnectionState::disconnect(bool external) {
     externalClose_ = external;
 #ifdef __EMSCRIPTEN__
     if (wsHandle_ > 0) {
@@ -278,12 +278,12 @@ void WebSocketClient::ConnectionState::disconnect(bool external) {
     ++connection_;
 }
 
-void WebSocketClient::ConnectionState::setupClient(bool useTls) {
+void Client::ConnectionState::setupClient(bool useTls) {
 #ifndef __EMSCRIPTEN__
     // connect() installs the transport before publishing Connecting.
     if (state_ != State::Disconnected) return;
     if (useTls) {
-        auto tls = std::make_unique<TlsClient>();
+        auto tls = std::make_unique<tcx::tls::Client>();
         // Cert verification is REQUIRED by default; user must opt in to skip it
         // via setTlsVerifyNone(). Silently disabling verification made wss://
         // trivially MITM-able.
@@ -309,23 +309,23 @@ void WebSocketClient::ConnectionState::setupClient(bool useTls) {
 #endif
 }
 
-void WebSocketClient::ConnectionState::handleTcpConnect(TcpConnectEventArgs& args) {
+void Client::ConnectionState::handleTcpConnect(TcpConnectEventArgs& args) {
 #ifndef __EMSCRIPTEN__
     if (args.success) {
         // The 101 deadline counts from the TCP connect (#262). For ws:// that
-        // is now. For wss:// it is when TlsClient's TCP connection came up,
+        // is now. For wss:// it is when tcx::tls::Client's TCP connection came up,
         // so the TLS handshake and the 101 share one deadline instead of
         // getting one each. This runs on the thread that ran the handshake,
         // which is where getTcpConnectTime() may be read.
         auto start = std::chrono::steady_clock::now();
-        if (auto* tls = dynamic_cast<TlsClient*>(client_.get())) start = tls->getTcpConnectTime();
+        if (auto* tls = dynamic_cast<tcx::tls::Client*>(client_.get())) start = tls->getTcpConnectTime();
         upgradeStartNs_ = std::chrono::duration_cast<std::chrono::nanoseconds>(
             start.time_since_epoch()).count();
         awaitingUpgrade_ = true;
         sendHandshake();
     } else {
         state_ = State::Disconnected;
-        // TlsClient's handshake deadline ran out: like the 101 timeout,
+        // tcx::tls::Client's handshake deadline ran out: like the 101 timeout,
         // onError and then onClose. Any other failed connect reports onError.
         const bool timedOut = (args.message == "TLS handshake timeout");
         std::shared_ptr<std::atomic<bool>> alive = alive_;
@@ -340,7 +340,7 @@ void WebSocketClient::ConnectionState::handleTcpConnect(TcpConnectEventArgs& arg
 #endif
 }
 
-void WebSocketClient::ConnectionState::handleTcpDisconnect(TcpDisconnectEventArgs& args) {
+void Client::ConnectionState::handleTcpDisconnect(TcpDisconnectEventArgs& args) {
 #ifndef __EMSCRIPTEN__
     // The server closed before the 101: the wait is over. Otherwise the
     // main thread's deadline check would still fire onError and
@@ -354,7 +354,7 @@ void WebSocketClient::ConnectionState::handleTcpDisconnect(TcpDisconnectEventArg
 #endif
 }
 
-void WebSocketClient::ConnectionState::checkHandshakeTimeout() {
+void Client::ConnectionState::checkHandshakeTimeout() {
 #ifndef __EMSCRIPTEN__
     // Open: the deadline no longer applies. Stop polling here, on the main
     // thread that owns timeoutListener_, rather than from the receive thread
@@ -387,7 +387,7 @@ void WebSocketClient::ConnectionState::checkHandshakeTimeout() {
 #endif
 }
 
-void WebSocketClient::ConnectionState::sendHandshake() {
+void Client::ConnectionState::sendHandshake() {
 #ifndef __EMSCRIPTEN__
     // Generate Sec-WebSocket-Key
     unsigned char randomBytes[16];
@@ -408,7 +408,7 @@ void WebSocketClient::ConnectionState::sendHandshake() {
 #endif
 }
 
-void WebSocketClient::ConnectionState::handleRawReceive(TcpReceiveEventArgs& args) {
+void Client::ConnectionState::handleRawReceive(TcpReceiveEventArgs& args) {
 #ifndef __EMSCRIPTEN__
     size_t offset = 0;
     while (offset < args.data.size() && !ingressRejected_) {
@@ -448,7 +448,7 @@ void WebSocketClient::ConnectionState::handleRawReceive(TcpReceiveEventArgs& arg
 #endif
 }
 
-void WebSocketClient::ConnectionState::processHandshake(const std::string& header) {
+void Client::ConnectionState::processHandshake(const std::string& header) {
 #ifndef __EMSCRIPTEN__
     // The handshake timeout on the main thread may have ended the wait
     // already; it closes the connection
@@ -473,7 +473,7 @@ void WebSocketClient::ConnectionState::processHandshake(const std::string& heade
 #endif
 }
 
-void WebSocketClient::ConnectionState::processFrame() {
+void Client::ConnectionState::processFrame() {
 #ifndef __EMSCRIPTEN__
     while (receiveBuffer_.size() >= 2) {
         unsigned char b1 = (unsigned char)receiveBuffer_[0];
@@ -590,7 +590,7 @@ void WebSocketClient::ConnectionState::processFrame() {
         }
 
         if (messageOpcode != 0) {
-            WebSocketEventArgs args;
+            EventArgs args;
             args.isBinary = (messageOpcode == 0x2);
             if (!args.isBinary) {
                 args.message.assign(payload.begin(), payload.end());
@@ -607,7 +607,7 @@ void WebSocketClient::ConnectionState::processFrame() {
 #endif
 }
 
-bool WebSocketClient::ConnectionState::send(const std::string& message) {
+bool Client::ConnectionState::send(const std::string& message) {
 #ifdef __EMSCRIPTEN__
     if (wsHandle_ <= 0) return false;
     EMSCRIPTEN_RESULT res = emscripten_websocket_send_utf8_text(wsHandle_, message.c_str());
@@ -617,7 +617,7 @@ bool WebSocketClient::ConnectionState::send(const std::string& message) {
 #endif
 }
 
-bool WebSocketClient::ConnectionState::send(const std::vector<char>& data) {
+bool Client::ConnectionState::send(const std::vector<char>& data) {
     if (state_ != State::Open) return false;
 
 #ifdef __EMSCRIPTEN__
@@ -663,12 +663,12 @@ bool WebSocketClient::ConnectionState::send(const std::vector<char>& data) {
 // by proxies that keep connections alive via pings (e.g. Cloudflare): the app
 // kept reporting "online" over its HTTP heartbeat while its WS silently dropped,
 // so the server-side live flag went false and remote controls disappeared.
-void WebSocketClient::ConnectionState::sendPong(const std::vector<char>& payload) {
+void Client::ConnectionState::sendPong(const std::vector<char>& payload) {
     sendControl(0x0A, payload.data(), payload.size());
 }
 
 // Ping the peer. See the header for why a long-lived client needs this.
-bool WebSocketClient::ConnectionState::sendPing(const std::string& payload) {
+bool Client::ConnectionState::sendPing(const std::string& payload) {
     return sendControl(0x09, payload.data(), payload.size());
 }
 
@@ -677,7 +677,7 @@ bool WebSocketClient::ConnectionState::sendPing(const std::string& payload) {
 //
 // The whole frame ships in one client_->send(), which TcpClient serializes under
 // its send mutex, so this stays frame-atomic against sends from other threads.
-bool WebSocketClient::ConnectionState::sendControl(uint8_t opcode, const char* data, size_t len) {
+bool Client::ConnectionState::sendControl(uint8_t opcode, const char* data, size_t len) {
 #ifndef __EMSCRIPTEN__
     if (state_ != State::Open || !client_) return false;
 
@@ -717,7 +717,7 @@ bool WebSocketClient::ConnectionState::sendControl(uint8_t opcode, const char* d
 #endif
 }
 
-void WebSocketClient::ConnectionState::failConnection(uint16_t statusCode, const std::string& reason) {
+void Client::ConnectionState::failConnection(uint16_t statusCode, const std::string& reason) {
 #ifndef __EMSCRIPTEN__
     // Close goes out first: sendControl() only sends while the state is Open.
     const char status[2] = {(char)((statusCode >> 8) & 0xFF), (char)(statusCode & 0xFF)};
@@ -749,7 +749,7 @@ void WebSocketClient::ConnectionState::failConnection(uint16_t statusCode, const
 #endif
 }
 
-void WebSocketClient::ConnectionState::rejectIngress(IngressLimit limit, uint16_t statusCode,
+void Client::ConnectionState::rejectIngress(IngressLimit limit, uint16_t statusCode,
                                                      const std::string& reason) {
     if (ingressRejected_) return;
 #ifndef __EMSCRIPTEN__
@@ -769,13 +769,13 @@ void WebSocketClient::ConnectionState::rejectIngress(IngressLimit limit, uint16_
 }
 
 #ifdef __EMSCRIPTEN__
-void WebSocketClient::ConnectionState::onEmscriptenMessageLimit(void* userData) {
+void Client::ConnectionState::onEmscriptenMessageLimit(void* userData) {
     auto self = static_cast<ConnectionState*>(userData)->shared_from_this();
     if (!*self->alive_) return;
     self->rejectIngress(IngressLimit::Message, 1009, "WebSocket message too big: message limit exceeded");
 }
 
-EM_BOOL WebSocketClient::ConnectionState::onEmscriptenOpen(int eventType, const EmscriptenWebSocketOpenEvent *websocketEvent, void *userData) {
+EM_BOOL Client::ConnectionState::onEmscriptenOpen(int eventType, const EmscriptenWebSocketOpenEvent *websocketEvent, void *userData) {
     auto keepAlive = static_cast<ConnectionState*>(userData)->shared_from_this();
     auto* self = keepAlive.get();
     if (!*self->alive_) return EM_TRUE;
@@ -784,7 +784,7 @@ EM_BOOL WebSocketClient::ConnectionState::onEmscriptenOpen(int eventType, const 
     return EM_TRUE;
 }
 
-EM_BOOL WebSocketClient::ConnectionState::onEmscriptenMessage(int eventType, const EmscriptenWebSocketMessageEvent *websocketEvent, void *userData) {
+EM_BOOL Client::ConnectionState::onEmscriptenMessage(int eventType, const EmscriptenWebSocketMessageEvent *websocketEvent, void *userData) {
     auto keepAlive = static_cast<ConnectionState*>(userData)->shared_from_this();
     auto* self = keepAlive.get();
     if (!*self->alive_ || self->ingressRejected_ || self->state_ != State::Open) return EM_TRUE;
@@ -796,7 +796,7 @@ EM_BOOL WebSocketClient::ConnectionState::onEmscriptenMessage(int eventType, con
         onEmscriptenMessageLimit(userData);
         return EM_TRUE;
     }
-    WebSocketEventArgs args;
+    EventArgs args;
     // Text messages arrive NUL-terminated with the terminator counted in
     // numBytes; fillMessageArgs drops it so web matches native.
     detail::fillMessageArgs(args, websocketEvent->data, websocketEvent->numBytes,
@@ -806,7 +806,7 @@ EM_BOOL WebSocketClient::ConnectionState::onEmscriptenMessage(int eventType, con
     return EM_TRUE;
 }
 
-EM_BOOL WebSocketClient::ConnectionState::onEmscriptenClose(int eventType, const EmscriptenWebSocketCloseEvent *websocketEvent, void *userData) {
+EM_BOOL Client::ConnectionState::onEmscriptenClose(int eventType, const EmscriptenWebSocketCloseEvent *websocketEvent, void *userData) {
     auto keepAlive = static_cast<ConnectionState*>(userData)->shared_from_this();
     auto* self = keepAlive.get();
     if (!*self->alive_) return EM_TRUE;
@@ -816,7 +816,7 @@ EM_BOOL WebSocketClient::ConnectionState::onEmscriptenClose(int eventType, const
     return EM_TRUE;
 }
 
-EM_BOOL WebSocketClient::ConnectionState::onEmscriptenError(int eventType, const EmscriptenWebSocketErrorEvent *websocketEvent, void *userData) {
+EM_BOOL Client::ConnectionState::onEmscriptenError(int eventType, const EmscriptenWebSocketErrorEvent *websocketEvent, void *userData) {
     auto keepAlive = static_cast<ConnectionState*>(userData)->shared_from_this();
     auto* self = keepAlive.get();
     if (!*self->alive_) return EM_TRUE;

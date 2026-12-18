@@ -95,7 +95,7 @@ void tcApp::draw() {
     } else {
         for (size_t i = 0; i < dirContents_.size() && i < 5; i++) {
             if (i > 0) contents += ", ";
-            contents += dirContents_[i];
+            contents += pathToUtf8(dirContents_[i]);
         }
         if (dirContents_.size() > 5) contents += ", ...";
     }

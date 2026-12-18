@@ -19,7 +19,7 @@ private:
     // File system test results
     bool dataExists_ = false;
     bool logsExists_ = false;
-    vector<string> dirContents_;
+    vector<fs::path> dirContents_;
 
     // FileWriter test
     FileWriter logWriter_;

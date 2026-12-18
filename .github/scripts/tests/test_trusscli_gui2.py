@@ -12,8 +12,10 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
+EXE = ".exe" if sys.platform == "win32" else ""
 
 
+@unittest.skipIf(shutil.which(os.environ.get("CXX", "c++")) is None, "builds its driver with a GCC/Clang-style c++")
 class HubOperations(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -31,12 +33,11 @@ class HubOperations(unittest.TestCase):
             '#endif\n', encoding="utf-8")
         source = scratch / "main.cpp"
         # Compile the GUI's actual preference paths without an ImGui/display fixture.
-        gui = (ROOT / "tools/gui2/src/main.cpp").read_text(encoding="utf-8")
+        gui = (ROOT / "tools/trusscli/src/hub/main.cpp").read_text(encoding="utf-8")
         save = gui[gui.index("    void savePreferences() {"):gui.index("    void error(")]
         load = gui[gui.index("        mcp = true;"):gui.index("        recents.erase(")]
         cap = gui[gui.index("        recents.erase("):gui.index("        home = false;", gui.index("        recents.erase("))]
         load_recents = gui[gui.index('            if (preferences.contains("recents")'):gui.index('            root = preferences.value("framework"')]
-        appearance = gui[gui.index('        const bool savedDark ='):gui.index('        gui2::applyTheme(ImGui::GetStyle(), theme());', gui.index('        const bool savedDark ='))].replace('savedDark || (forcedDark && std::string(forcedDark) == "1")', 'savedDark')
         toggle = gui[gui.index("            healthOpen = !healthOpen;"):gui.index('        const ImVec2 chevron')].split("        }", 1)[0]
         default_open = gui[gui.index("    bool defaultHealthOpen() {"):gui.index("    void monitorGraphs(")]
         fixture = """
@@ -45,8 +46,6 @@ namespace gui2 {
 struct Palette { bool light = true; };
 struct Theme { Palette palette; };
 Theme current;
-bool cyanotypeForced() { return false; }
-void setDark(bool dark) { current.palette.light = !dark; }
 }
 const gui2::Theme& theme() { return gui2::current; }
 struct PreferencesFixture {
@@ -56,6 +55,10 @@ struct PreferencesFixture {
     struct { std::string path; } project;
     bool mcp = true, healthOpen = true;
     int monitorTab = 0;
+    int zoomIndex = 2;
+    static constexpr float zoomSteps[6] = {.8f, .9f, 1.f, 1.1f, 1.25f, 1.5f};
+    float uiZoom() const { return zoomSteps[zoomIndex]; }
+    float frameZoom() const { return uiZoom(); }
     bool profilerSplit = false;
     struct {
         bool showFramework = false;
@@ -66,7 +69,7 @@ struct PreferencesFixture {
     static constexpr float monitorSplitWidth = 680.0f;
     struct WindowStub { int getWidth() const { return 0; } int getHeight() const { return 0; } };
     WindowStub* getWindow() { return nullptr; }
-""" + default_open + save + "void load() {" + load + "}\nvoid loadRecents() {" + load_recents + "}\nvoid loadAppearance() {" + appearance + "}\nvoid addRecent() {" + cap + "}\nvoid toggle() {" + toggle + "}\n};\n"
+""" + default_open + save + "void load() {" + load + "}\nvoid loadRecents() {" + load_recents + "}\nvoid addRecent() {" + cap + "}\nvoid toggle() {" + toggle + "}\n};\n"
         source.write_text(r'''
 #include "TrussC.h"
 #include "ProjectHub.h"
@@ -106,17 +109,19 @@ int main(int argc, char** argv) {
         std::cout << tc::Json{{"legacyIgnored", legacyIgnored}, {"toggledClosed", toggledClosed},
             {"reopenedOpen", second.healthOpen}, {"keyDropped", !second.preferences.contains("healthOpen")}};
     } else if (mode == "monitor_tab") {
+        // The tab is kept for the session only: saved keys are ignored and dropped.
         PreferencesFixture legacy;
         legacy.preferences["profilerTab"] = true;
+        legacy.preferences["monitorTab"] = 2;
         legacy.loadRecents();
-        const int migrated = legacy.monitorTab;
+        const int ignored = legacy.monitorTab;
         legacy.monitorTab = 2;
         legacy.savePreferences();
         PreferencesFixture restored;
         std::ifstream(projectHub::preferencesPath()) >> restored.preferences;
         restored.loadRecents();
-        std::cout << tc::Json{{"migrated", migrated}, {"restored", restored.monitorTab},
-            {"legacyDropped", !restored.preferences.contains("profilerTab")}};
+        std::cout << tc::Json{{"ignored", ignored}, {"restored", restored.monitorTab},
+            {"keysDropped", !restored.preferences.contains("profilerTab") && !restored.preferences.contains("monitorTab")}};
     } else if (mode == "structure_links") {
         PreferencesFixture first;
         first.loadRecents();
@@ -134,27 +139,22 @@ int main(int argc, char** argv) {
         third.loadRecents();
         std::cout << tc::Json{{"defaultOff", defaultOff}, {"restoredOn", restoredOn},
             {"restoredOff", !third.structurePaneState.allLinks}};
-    } else if (mode == "appearance_recents") {
+    } else if (mode == "recents") {
         PreferencesFixture first;
         for (int i = 0; i < 25; ++i) {
             first.project.path = std::to_string(i);
             first.addRecent();
         }
-        gui2::setDark(true);
+        first.preferences["appearance"] = "dark";
         first.savePreferences();
         PreferencesFixture second;
         std::ifstream(projectHub::preferencesPath()) >> second.preferences;
         second.loadRecents();
-        gui2::setDark(false);
-        second.loadAppearance();
-        const bool dark = !theme().palette.light;
-        second.preferences["appearance"] = "unknown";
-        second.loadAppearance();
         PreferencesFixture third;
         for (int i = 0; i < 25; ++i) third.preferences["recents"].push_back(std::to_string(i));
         third.loadRecents();
         std::cout << tc::Json{{"selected", first.recents}, {"loaded", third.recents},
-            {"roundtrip", second.recents}, {"dark", dark}, {"unknownLight", theme().palette.light}};
+            {"roundtrip", second.recents}, {"appearanceDropped", !second.preferences.contains("appearance")}};
     } else if (mode == "create") {
         ProjectSettings settings;
         settings.tcRoot = argv[2];
@@ -194,15 +194,15 @@ int main(int argc, char** argv) {
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-pthread",
                         "-Wall", "-Wextra", "-Werror", "-include", str(scratch / "TrussC.h"),
                         "-I", str(scratch), "-I", str(ROOT / "core/include"),
-                        "-I", str(ROOT / "tools/src"), "-I", str(ROOT / "tools/gui2/src"),
-                        str(source), str(ROOT / "tools/gui2/src/ProjectHub.cpp"),
-                        *[str(ROOT / "tools/src" / (name + ".cpp")) for name in sources],
+                        "-I", str(ROOT / "tools/trusscli/src"), "-I", str(ROOT / "tools/trusscli/src/hub"),
+                        str(source), str(ROOT / "tools/trusscli/src/hub/ProjectHub.cpp"),
+                        *[str(ROOT / "tools/trusscli/src" / (name + ".cpp")) for name in sources],
                         "-o", str(cls.driver)] + (["-lobjc"] if sys.platform == "darwin" else []), check=True)
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory(prefix="gui2-project-")
         self.addCleanup(temp.cleanup)
-        self.base = Path(temp.name)
+        self.base = Path(temp.name).resolve()
         self.framework = self.base / "framework"
         (self.framework / "core/cmake").mkdir(parents=True)
         (self.framework / "core/cmake/trussc_app.cmake").touch()
@@ -230,17 +230,16 @@ int main(int argc, char** argv) {
         saved = json.loads((self.base / ".trussc/gui2.json").read_text(encoding="utf-8"))
         self.assertNotIn("healthOpen", saved)
 
-    def test_monitor_tab_migration_and_roundtrip(self):
+    def test_monitor_tab_starts_on_console(self):
         self.assertEqual(self.call("monitor_tab"), {
-            "migrated": 1, "restored": 2, "legacyDropped": True})
+            "ignored": 0, "restored": 0, "keysDropped": True})
 
-    def test_appearance_and_recents_limit(self):
-        result = self.call("appearance_recents")
+    def test_recents_limit_and_appearance_dropped(self):
+        result = self.call("recents")
         self.assertEqual(result["selected"], [str(i) for i in range(24, 4, -1)])
         self.assertEqual(result["roundtrip"], result["selected"])
         self.assertEqual(result["loaded"], [str(i) for i in range(20)])
-        self.assertTrue(result["dark"])
-        self.assertTrue(result["unknownLight"])
+        self.assertTrue(result["appearanceDropped"])
 
     def test_structure_all_links_roundtrip(self):
         self.assertEqual(self.call("structure_links"), {
@@ -366,7 +365,7 @@ int main(int argc, char** argv) {
 
     def test_shared_build_type_storage_is_read_by_cli(self):
         self.assertTrue(self.call("create")["success"])
-        cli = Path(os.environ.get("TRUSSCLI", ROOT / "tools/bin/trusscli"))
+        cli = Path(os.environ.get("TRUSSCLI", ROOT / ("tools/trusscli/bin/trusscli" + EXE)))
         for value in ("Debug", "Release", "RelWithDebInfo"):
             with self.subTest(value=value):
                 self.assertEqual(self.call("store-type", fallback=value)["type"], value)
@@ -464,53 +463,33 @@ class OpenCommand(unittest.TestCase):
 
 
 
+class StructurePresentation(unittest.TestCase):
+    def test_nodes_selector_and_themed_overview_tips(self):
+        pane = (ROOT / "tools/trusscli/src/hub/StructurePane.cpp").read_text(encoding="utf-8")
+        strings = (ROOT / "tools/trusscli/src/hub/Strings.h").read_text(encoding="utf-8")
+        self.assertIn('{"structure.classes", "Nodes"}', strings)
+        self.assertIn('{"structure.select_live_node", "Select live node"}', strings)
+        self.assertNotIn('structure.both', strings + pane)
+        self.assertIn('const char* links[] = {"structure.inheritance_links", "structure.contains_links"};', pane)
+        self.assertIn('segmented(links, 2, state.classLinks)', pane)
+        overview = pane.split('if (state.view == kStructureOverview) {', 1)[1].split('const bool classes', 1)[0]
+        self.assertNotIn('SetTooltip', overview)
+        self.assertIn('tooltip(row.threadDetails)', overview)
+        self.assertIn('tooltip(part.node.empty() ? part.file : text("structure.select_live_node"))', overview)
+        self.assertNotIn('state.classLinks !=', pane)
+        self.assertIn('if (containsOnly && monitor->classGraphLive && focus >= 0)', pane)
+        self.assertIn('if (containsOnly && monitor->classGraphLive) {', pane)
+
+
 class WindowsRegressionStructure(unittest.TestCase):
     def test_build_type_reader_is_scoped_before_replacement(self):
-        source = (ROOT / "tools/src/BuildPreferences.h").read_text(encoding="utf-8")
+        source = (ROOT / "tools/trusscli/src/BuildPreferences.h").read_text(encoding="utf-8")
         helper = source.split("inline void storeNativeBuildType(", 1)[1].split("// The --parallel", 1)[0]
         # Require a separate lexical scope: the reader dies before parsing or writing.
         self.assertIn('    {\n        ifstream file(path, ios::binary);', helper)
         self.assertIn('        contents = buffer.str();\n    }\n    auto updated = nlohmann::json::parse(contents);', helper)
         self.assertLess(helper.index('json::parse(contents)'), helper.index('writeGeneratedFile(path,'))
 
-    def test_explicit_output_directory_overrides_per_config_defaults(self):
-        with tempfile.TemporaryDirectory(prefix="hub-cmake-output-") as temporary:
-            base = Path(temporary)
-            source = base / "tools"
-            (source / "src").mkdir(parents=True)
-            (source / "gui2/src").mkdir(parents=True)
-            for name in ("src/main.cpp", "gui2/src/main.cpp", "src/Hub.rc.in"):
-                (source / name).touch()
-            shutil.copyfile(ROOT / "tools/CMakeLists.txt", source / "CMakeLists.txt")
-            shutil.copytree(ROOT / "tools/gui2/fonts", source / "gui2/fonts")
-            (base / "docs").mkdir()
-            shutil.copyfile(ROOT / "docs/LICENSE.md", base / "docs/LICENSE.md")
-            core = base / "core"
-            (core / "cmake").mkdir(parents=True)
-            (core / "cmake/trussc_app.cmake").write_text('''
-macro(trussc_app)
-    add_executable(trusscli src/main.cpp)
-    set_target_properties(trusscli PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bin")
-    foreach(config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL CUSTOM)
-        set_target_properties(trusscli PROPERTIES RUNTIME_OUTPUT_DIRECTORY_${config} "${CMAKE_CURRENT_SOURCE_DIR}/bin")
-    endforeach()
-    file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/output.txt" CONTENT "$<TARGET_FILE_DIR:trusscli>")
-endmacro()
-''', encoding="utf-8")
-            for build_type, flags, expected in (
-                ("Release", [], source / "bin"),
-                ("Release", [f"-DCMAKE_RUNTIME_OUTPUT_DIRECTORY={base / 'general'}"], base / "general"),
-                ("Release", [f"-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE={base / 'release'}"], base / "release"),
-                ("Custom", [f"-DCMAKE_RUNTIME_OUTPUT_DIRECTORY={base / 'general'}",
-                            f"-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_CUSTOM={base / 'custom'}"], base / "custom"),
-            ):
-                with self.subTest(build_type=build_type, flags=flags):
-                    build = base / f"build-{len(list(base.glob('build-*')))}"
-                    completed = subprocess.run(["cmake", "-S", str(source), "-B", str(build),
-                                                f"-DCMAKE_BUILD_TYPE={build_type}", *flags],
-                                               capture_output=True, text=True, encoding="utf-8")
-                    self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
-                    self.assertEqual(Path((build / "output.txt").read_text(encoding="utf-8")), expected)
 
 
 if __name__ == "__main__":

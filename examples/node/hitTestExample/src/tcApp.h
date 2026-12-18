@@ -4,120 +4,49 @@
 using namespace std;
 using namespace tc;
 
-// =============================================================================
-// Custom button (click to count up)
-// =============================================================================
+// A button that counts its clicks
 class CounterButton : public RectNode {
 public:
-    using Ptr = shared_ptr<CounterButton>;
-
+    Color color;
     int count = 0;
-    string label = "Button";
-    Color baseColor = Color(0.3f, 0.3f, 0.4f);
-    Color hoverColor = Color(0.4f, 0.4f, 0.6f);
-    Color pressColor = Color(0.2f, 0.2f, 0.3f);
 
-    bool isPressed = false;
-
-    CounterButton() {
-        enableEvents();  // Enable events
-        setSize(150, 50);
+    CounterButton(Color buttonColor) {
+        color = buttonColor;
+        setSize(200, 80);
+        enableEvents();   // without this, a node receives no mouse events
     }
 
     void draw() override {
-        // Color based on state
-        if (isPressed) {
-            setColor(pressColor);
-        } else if (isMouseOver()) {
-            setColor(hoverColor);
-        } else {
-            setColor(baseColor);
-        }
-
-        // Background
-        fill();
+        // Brighter while the mouse is over this node
+        setColor(isMouseOver() ? color * 1.2f : color);
         drawRect(0, 0, getWidth(), getHeight());
 
-        // Border
-        noFill();
-        setColor(0.6f, 0.6f, 0.7f);
-        drawRect(0, 0, getWidth(), getHeight());
-
-        // Label and count (placed at top-left, follows rotation)
-        fill();
-        setColor(1.0f, 1.0f, 1.0f);
-        drawBitmapString(format("{}: {}", label, count), 4, 18, false);  // screenFixed = false follows rotation (baseline-based)
+        setColor(0.07f, 0.08f, 0.10f);
+        drawBitmapString("clicks: " + toString(count), 14, 14, false);   // false: the text turns with the node
     }
 
 protected:
     bool onMousePress(const MouseEventArgs& e) override {
-        (void)e;
-        isPressed = true;
         count++;
-        logNotice("Button") << label << " pressed! count = " << count;
-        return true;  // Consume event
-    }
-
-    bool onMouseRelease(const MouseEventArgs& e) override {
-        (void)e;
-        isPressed = false;
-        return true;
+        return true;   // handled: nodes behind this one do not get the click
     }
 };
 
-// =============================================================================
-// Rotating container (inherits RectNode for hit detection)
-// =============================================================================
-class RotatingPanel : public RectNode {
+// A panel that keeps turning around its center, together with its children
+class TurningPanel : public Node {
 public:
-    using Ptr = shared_ptr<RotatingPanel>;
-
-    float rotationSpeed = 0.3f;
-    Color panelColor = Color(0.2f, 0.25f, 0.3f);
-
-    RotatingPanel() {
-        enableEvents();
-        setSize(300, 200);
-    }
-
     void update() override {
-        setRot(getRot() + (float)getDeltaTime() * rotationSpeed);
+        setRot(getRot() + 0.3f * getDeltaTime());
     }
 
     void draw() override {
-        // Panel background
-        setColor(panelColor);
-        fill();
-        drawRect(0, 0, getWidth(), getHeight());
-
-        // Border
-        noFill();
-        setColor(0.5f, 0.5f, 0.6f);
-        drawRect(0, 0, getWidth(), getHeight());
+        setColor(0.15f, 0.17f, 0.22f);
+        drawRect(-140, -110, 280, 220);
     }
 };
 
-// =============================================================================
-// Main app
-// =============================================================================
 class tcApp : public App {
 public:
     void setup() override;
-    void update() override;
     void draw() override;
-
-    void keyPressed(int key) override;
-
-private:
-    // Static buttons
-    CounterButton::Ptr button1_;
-    CounterButton::Ptr button2_;
-    CounterButton::Ptr button3_;
-
-    // Buttons inside rotating panel
-    RotatingPanel::Ptr panel_;
-    CounterButton::Ptr panelButton1_;
-    CounterButton::Ptr panelButton2_;
-
-    bool paused_ = false;
 };

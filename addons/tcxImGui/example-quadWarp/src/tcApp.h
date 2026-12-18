@@ -30,9 +30,9 @@ private:
     bool screenToFbo(Vec2 screen, Vec2& fboPx);
     bool pointerInput(Vec2 screenPos, PointerAction action);
 
-    QuadWarp warp_;
+    tcx::quadwarp::QuadWarp warp_;
     Fbo fbo_;
-    imgui::ImGuiManager ui_;
+    tcx::imgui::Manager ui_;
     ImGuiContext* uiContext_ = nullptr;
     Vec2 mappedPoint_{-FLT_MAX, -FLT_MAX};
     bool pointerDown_ = false, pressedLatch_ = false;

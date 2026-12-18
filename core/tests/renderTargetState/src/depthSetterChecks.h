@@ -101,12 +101,17 @@ void runFractionalDpiChecks() {
             easy.setOrtho(ortho); easy.begin(); verify(ortho ? "EasyCam ortho" : "EasyCam perspective"); easy.end();
         }
         // Exercise the deprecated entry point because it has its own setup path.
-#if defined(__GNUC__)
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable: 4996)
+#elif defined(__GNUC__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 #endif
         enable3DPerspective();
-#if defined(__GNUC__)
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#elif defined(__GNUC__)
 #pragma GCC diagnostic pop
 #endif
         verify("enable3DPerspective");

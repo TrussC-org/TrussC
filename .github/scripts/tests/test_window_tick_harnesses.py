@@ -5,7 +5,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURES = ROOT / 'core/tests/windowTick'
-NATIVE = (ROOT / 'core/include/sokol/sokol_app_tc.h').read_text(encoding='utf-8')
+NATIVE = (ROOT / 'core/include/tc/app/backend/tc_app.h').read_text(encoding='utf-8')
 
 
 class NativeFixtureTests(unittest.TestCase):

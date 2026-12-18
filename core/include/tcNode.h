@@ -55,7 +55,7 @@
     #define TC_ASSERT_MAIN_THREAD(op)                                          \
         assert(::trussc::isMainThread() &&                                     \
             "TrussC: " op " must run on the main thread. From a network "      \
-            "onReceive / async timer / audio / tc::Thread callback, wrap the "  \
+            "onReceive / async timer / audio / trussc::Thread callback, wrap the "  \
             "tree edit in runOnMainThread([...]{ ... }).")
 #endif
 
@@ -620,22 +620,22 @@ public:
 
     // Mouse X in this node's local coordinate system
     float getMouseX() const {
-        return globalToLocal(Vec3(trussc::getGlobalMouseX(), trussc::getGlobalMouseY(), 0)).x;
+        return mousePointFromScreen(trussc::getGlobalMouseX(), trussc::getGlobalMouseY()).x;
     }
 
     // Mouse Y in this node's local coordinate system
     float getMouseY() const {
-        return globalToLocal(Vec3(trussc::getGlobalMouseX(), trussc::getGlobalMouseY(), 0)).y;
+        return mousePointFromScreen(trussc::getGlobalMouseX(), trussc::getGlobalMouseY()).y;
     }
 
     // Previous frame mouse X (in local coordinate system)
     float getPMouseX() const {
-        return globalToLocal(Vec3(trussc::getGlobalPMouseX(), trussc::getGlobalPMouseY(), 0)).x;
+        return mousePointFromScreen(trussc::getGlobalPMouseX(), trussc::getGlobalPMouseY()).x;
     }
 
     // Previous frame mouse Y (in local coordinate system)
     float getPMouseY() const {
-        return globalToLocal(Vec3(trussc::getGlobalPMouseX(), trussc::getGlobalPMouseY(), 0)).y;
+        return mousePointFromScreen(trussc::getGlobalPMouseX(), trussc::getGlobalPMouseY()).y;
     }
 
     // -------------------------------------------------------------------------
@@ -701,11 +701,27 @@ public:
         return mods_.count(std::type_index(typeid(T))) > 0;
     }
 
-    // Add a mod to this node (returns pointer for chaining)
+    // Add a mod to this node (returns nullptr if attachment is rejected).
+    // An exclusive instance cannot be replaced; non-exclusive types keep
+    // the existing one-slot-per-exact-type replacement behavior.
     template<typename T, typename... Args>
     T* addMod(Args&&... args) {
         TC_ASSERT_MAIN_THREAD("addMod()");
         auto mod = std::make_unique<T>(std::forward<Args>(args)...);
+        // Call through Mod so protected overrides remain accessible to Node.
+        Mod& candidate = *mod;
+        if (!candidate.canAttachTo(this)) {
+            logWarning("Node") << "addMod<" << shortTypeName(typeid(T))
+                               << "> rejected by canAttachTo()";
+            return nullptr;
+        }
+        auto existing = mods_.find(std::type_index(typeid(T)));
+        if (existing != mods_.end()
+            && (existing->second->isExclusive() || candidate.isExclusive())) {
+            logWarning("Node") << "addMod<" << shortTypeName(typeid(T))
+                               << "> rejected: an exclusive Mod of this type is already attached";
+            return nullptr;
+        }
         T* ptr = mod.get();
         mod->owner_ = this;
         mods_[std::type_index(typeid(T))] = std::move(mod);
@@ -762,6 +778,10 @@ public:
     }
 
 private:
+    // typeid on a smart-pointer dereference is a call inside typeid, which clang
+    // flags (-Wpotentially-evaluated-expression); take the Node by reference.
+    static const std::type_info* profileTypeOf_(const Node& node) { return &typeid(node); }
+
     bool shortNodeMouseBaseCalled_ = false; // Set only by the deprecated base short forms.
 
     // -------------------------------------------------------------------------
@@ -1105,10 +1125,34 @@ private:
     // Event dispatch (called by App only via friend access)
     // -------------------------------------------------------------------------
 
+    // Walk the same camera inheritance as picking. Once a composed canvas is
+    // entered, descendant stamps belong to intermediate render passes.
+    std::pair<const CameraContext*, bool> mouseCameraContext() const {
+        auto parent = parent_.lock();
+        auto state = parent ? parent->mouseCameraContext()
+                            : std::pair<const CameraContext*, bool>{nullptr, false};
+        if (!state.second && cameraContext_) state.first = cameraContext_.get();
+        state.second = state.second || resetsChildModelMatrix();
+        return state;
+    }
+
+    Vec3 mousePointFromScreen(float screenX, float screenY) const {
+        const auto* ctx = mouseCameraContext().first;
+        const Ray ray = ctx ? ctx->screenPointToRay(screenX, screenY)
+                            : Ray::fromScreenPoint2D(screenX, screenY);
+        Mat4 inverse;
+        if (getGlobalMatrix().tryInvert(inverse)) {
+            const auto hit = ray.transformed(inverse).intersectZPlane();
+            if (hit.hit) return hit.point;
+        }
+        // Parallel rays (or no forward intersection) retain the legacy value.
+        return globalToLocal(Vec3(screenX, screenY, 0));
+    }
+
     // Press/release: lean args carry no movement, so only pos is localized.
     MouseEventArgs localizeMouse(const MouseEventArgs& s) {
         MouseEventArgs a = s;
-        Vec3 lp = globalToLocal(Vec3(s.globalPos.x, s.globalPos.y, 0));
+        Vec3 lp = mousePointFromScreen(s.globalPos.x, s.globalPos.y);
         a.pos = Vec2(lp.x, lp.y);
         a.syncLegacy();
         return a;
@@ -1118,9 +1162,9 @@ private:
     // local space. globalPos / globalDelta / button / modifiers are preserved.
     internal::MouseEventRaw localizeMouse(const internal::MouseEventRaw& s) {
         internal::MouseEventRaw a = s;
-        Vec3 lp = globalToLocal(Vec3(s.globalPos.x, s.globalPos.y, 0));
-        Vec3 lpPrev = globalToLocal(Vec3(s.globalPos.x - s.globalDelta.x,
-                                         s.globalPos.y - s.globalDelta.y, 0));
+        Vec3 lp = mousePointFromScreen(s.globalPos.x, s.globalPos.y);
+        Vec3 lpPrev = mousePointFromScreen(s.globalPos.x - s.globalDelta.x,
+                                          s.globalPos.y - s.globalDelta.y);
         a.pos = Vec2(lp.x, lp.y);
         a.delta = Vec2(lp.x - lpPrev.x, lp.y - lpPrev.y);
         return a;
@@ -1128,7 +1172,7 @@ private:
 
     ScrollEventArgs localizeScroll(const ScrollEventArgs& s) {
         ScrollEventArgs a = s;
-        Vec3 lp = globalToLocal(Vec3(s.globalPos.x, s.globalPos.y, 0));
+        Vec3 lp = mousePointFromScreen(s.globalPos.x, s.globalPos.y);
         a.pos = Vec2(lp.x, lp.y);
         a.syncLegacy();
         return a;
@@ -1173,7 +1217,7 @@ private:
         // Bubble up from the hit node until consumed
         for (Ptr current = result.node; current; current = current->getParent()) {
 #if TC_PROFILER
-            internal::ProfileScope profileNode(current->instanceId_, &typeid(*current), ProfilePhase::Event);
+            internal::ProfileScope profileNode(current->instanceId_, profileTypeOf_(*current), ProfilePhase::Event);
 #endif
             MouseEventArgs local = current->localizeMouse(e);
             const bool handled = current->fireMousePress(local);
@@ -1204,7 +1248,7 @@ private:
             Ptr grabbed = ctx.grabbedNode.lock();
             if (grabbed) {
 #if TC_PROFILER
-                internal::ProfileScope profileNode(grabbed->instanceId_, &typeid(*grabbed), ProfilePhase::Event);
+                internal::ProfileScope profileNode(grabbed->instanceId_, profileTypeOf_(*grabbed), ProfilePhase::Event);
 #endif
                 MouseEventArgs local = grabbed->localizeMouse(e);
                 const bool handled = grabbed->fireMouseRelease(local);
@@ -1225,7 +1269,7 @@ private:
 
         for (Ptr current = result.node; current; current = current->getParent()) {
 #if TC_PROFILER
-            internal::ProfileScope profileNode(current->instanceId_, &typeid(*current), ProfilePhase::Event);
+            internal::ProfileScope profileNode(current->instanceId_, profileTypeOf_(*current), ProfilePhase::Event);
 #endif
             MouseEventArgs local = current->localizeMouse(e);
             const bool handled = current->fireMouseRelease(local);
@@ -1251,7 +1295,7 @@ private:
         Ptr grabbed = ctx.grabbedNode.lock();
         if (grabbed) {
 #if TC_PROFILER
-            internal::ProfileScope profileNode(grabbed->instanceId_, &typeid(*grabbed), ProfilePhase::Event);
+            internal::ProfileScope profileNode(grabbed->instanceId_, profileTypeOf_(*grabbed), ProfilePhase::Event);
 #endif
             internal::MouseEventRaw local = grabbed->localizeMouse(e);
             local.button = ctx.grabbedButton;
@@ -1267,7 +1311,7 @@ private:
         if (!dispatch.current()) return nullptr;
         for (Ptr current = result.node; current; current = current->getParent()) {
 #if TC_PROFILER
-            internal::ProfileScope profileNode(current->instanceId_, &typeid(*current), ProfilePhase::Event);
+            internal::ProfileScope profileNode(current->instanceId_, profileTypeOf_(*current), ProfilePhase::Event);
 #endif
             internal::MouseEventRaw local = current->localizeMouse(e);
             const bool handled = current->fireMouseMove(internal::toMoveArgs(local));
@@ -1289,7 +1333,7 @@ private:
         // Bubble up from hit node to ancestors until consumed
         for (Ptr current = result.node; current; current = current->getParent()) {
 #if TC_PROFILER
-            internal::ProfileScope profileNode(current->instanceId_, &typeid(*current), ProfilePhase::Event);
+            internal::ProfileScope profileNode(current->instanceId_, profileTypeOf_(*current), ProfilePhase::Event);
 #endif
             ScrollEventArgs local = current->localizeScroll(e);
             if (current->fireMouseScroll(local)) {
@@ -1334,13 +1378,13 @@ private:
         if (prev != hit) {
             if (prev) {
 #if TC_PROFILER
-                internal::ProfileScope profileNode(prev->instanceId_, &typeid(*prev), ProfilePhase::Event);
+                internal::ProfileScope profileNode(prev->instanceId_, profileTypeOf_(*prev), ProfilePhase::Event);
 #endif
                 prev->fireMouseLeave();
             }
             if (hit) {
 #if TC_PROFILER
-                internal::ProfileScope profileNode(hit->instanceId_, &typeid(*hit), ProfilePhase::Event);
+                internal::ProfileScope profileNode(hit->instanceId_, profileTypeOf_(*hit), ProfilePhase::Event);
 #endif
                 hit->fireMouseEnter();
             }
@@ -1387,6 +1431,27 @@ private:
         return fireKeyRelease(e);
     }
 
+    friend class RectNode;
+    friend class ViewportNode;
+
+    // Coordinate frame inherited by children after a render subtree boundary.
+    virtual Mat4 getChildGlobalMatrix() const { return getGlobalMatrix(); }
+    virtual bool resetsChildModelMatrix() const { return false; }
+
+    // Viewports discard the model transform within the current render pass,
+    // while a containing layer still transforms its composed image.
+    Mat4 viewportChildGlobalMatrix() const {
+        Mat4 model = getLocalMatrix();
+        auto ancestor = parent_.lock();
+        while (ancestor && !ancestor->resetsChildModelMatrix()) {
+            model = ancestor->getLocalMatrix() * model;
+            ancestor = ancestor->parent_.lock();
+        }
+        const auto origin = model * Vec3(0, 0, 0);
+        const auto base = ancestor ? ancestor->getChildGlobalMatrix() : Mat4::identity();
+        return base * Mat4::translate(origin.x, origin.y, 0);
+    }
+
 protected:
     // Resolve this node's effective camera context and the global ray to test
     // it with. A node stamped with its own context gets a ray unprojected
@@ -1397,7 +1462,7 @@ protected:
     std::pair<const CameraContext*, Ray> resolvePickRay(
             internal::PickRaySource& pick, const CameraContext* inheritedCtx,
             const Ray& globalRay) const {
-        const CameraContext* ctx = cameraContext_ ? cameraContext_.get() : inheritedCtx;
+        const CameraContext* ctx = !pick.compositedSubtree && cameraContext_ ? cameraContext_.get() : inheritedCtx;
         if (ctx == inheritedCtx) return {ctx, globalRay};
         return {ctx, pick.rayFor(ctx)};
     }
@@ -1421,7 +1486,7 @@ protected:
         // subtree can be hit.
         Mat4 localInverse;
         if (!getLocalMatrix().tryInvert(localInverse)) return HitResult{};
-        Mat4 globalInverse = localInverse * parentInverseMatrix;
+        Mat4 globalInverse = pick.compositedSubtree ? getGlobalMatrixInverse() : localInverse * parentInverseMatrix;
 
         // Convert global ray to local ray
         Ray localRay = ray.transformed(globalInverse);
@@ -1443,9 +1508,10 @@ protected:
 
         // If no child hit, check self: the node's own hitTest OR any mod's
         // hitTest (mouse picking). First true wins (mods short-circuit once
-        // hit). Skipped when this node's context is unpickable (drawn into an
-        // FBO — a main-screen click must not pick offscreen geometry).
-        if (!bestResult.hit() && (!ctx || ctx->pickable)) {
+        // hit). Both require this node to enable events. Skipped when its
+        // context is unpickable (drawn into an FBO — a main-screen click must
+        // not pick offscreen geometry).
+        if (!bestResult.hit() && isEventsEnabled() && (!ctx || (ctx->pickable && (pick.hasFixedRay || ctx->containsScreenPoint(pick.screenX, pick.screenY))))) {
             float distance;
             bool hit = hitTest(localRay, distance);
             if (!hit) {
@@ -1773,7 +1839,7 @@ private:
 
     void updateGlobalMatrix() const {
         if (auto p = parent_.lock()) {
-            globalMatrix_ = p->getGlobalMatrix() * getLocalMatrix();
+            globalMatrix_ = p->getChildGlobalMatrix() * getLocalMatrix();
         } else {
             globalMatrix_ = getLocalMatrix();
         }

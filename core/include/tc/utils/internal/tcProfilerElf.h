@@ -262,7 +262,7 @@ std::optional<ProfileFunction> nameProfileElfStub(const ProfileElfImage& image, 
         const auto offset = lookup - plt.start;
         if (offset >= plt.headerSize && (offset - plt.headerSize) / 16 < plt.targets.size()) {
             const auto index = (offset - plt.headerSize) / 16;
-            return ProfileFunction{"[stub] " + image.pltNames[plt.targets[index]], module,
+            return ProfileFunction{"[stub] " + image.pltNames[plt.targets[index]], {}, module,
                 plt.start + plt.headerSize + index * 16, 0, 0};
         }
         return nameProfileFunction(plt.start, module, base, "", plt.start, true);
@@ -383,7 +383,7 @@ ProfileResolvedFunction symbolizeProfileElf(uintptr_t lookup, ProfileSymbols& ca
         return 1;
     }, &search);
     const auto& image = search.image;
-    if (image.path.empty()) return {{"[unresolved]", "", 0, 0, 0}, false};
+    if (image.path.empty()) return {{"[unresolved]", {}, "", 0, 0, 0}, false};
     Dl_info dynamic{};
     const bool hasDynamic = dladdr(reinterpret_cast<void*>(lookup), &dynamic) != 0;
     const std::string module = hasDynamic && dynamic.dli_fname ? dynamic.dli_fname : image.path;
@@ -396,7 +396,7 @@ ProfileResolvedFunction symbolizeProfileElf(uintptr_t lookup, ProfileSymbols& ca
     }
     if (auto stub = nameProfileElfStub(found->second, lookup, module, image.base)) return {*stub, false};
     if (const auto* symbol = findProfileElfSymbol(found->second, lookup))
-        return {{symbol->name, module, symbol->start, 0, 0}, true};
+        return {{symbol->name, {}, module, symbol->start, 0, 0}, true};
     // dladdr supplies the module path only: its nearest export has no extent.
     const auto& starts = found->second.starts;
     const auto after = std::upper_bound(starts.begin(), starts.end(), lookup);

@@ -2,7 +2,7 @@
 
 Headless console test (no window). Each case writes a small `.gltf` (buffer
 embedded as a base64 data URI) or `.glb` (JSON and BIN chunks, built at
-runtime) to a temp directory and loads it with `GltfModel`, checking that
+runtime) to a temp directory and loads it with `tcx::gltf::Model`, checking that
 model data is validated before it is read:
 
 - valid models (indexed, non-indexed, a node hierarchy, a sparse accessor, a

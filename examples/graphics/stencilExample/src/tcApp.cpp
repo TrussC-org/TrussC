@@ -1,37 +1,69 @@
 // =============================================================================
-// stencilExample - Draw only inside a shape, like a mask in Photoshop.
+// stencilExample - Draw only inside (or outside) shapes of any form.
 //
 // The stencil buffer is an invisible image the same size as the screen.
-// While drawing in shape mode, shapes go into that invisible image instead of
-// the screen, so no color appears. Switch to inside mode, and later drawing
-// shows up only where the stencil shape was drawn.
-// Like setColor() and setBlendMode(), setStencilDesc() switches the mode for
-// everything drawn after it.
+// In shape mode, drawing goes into that invisible image instead of the screen.
+// After that, every pixel is either in the shapes or not:
+// inside mode draws only where the shapes are, outside mode only where they
+// are not. Unlike rectangle clipping, the mask can be any shapes, and they combine.
 // =============================================================================
 
 #include "tcApp.h"
 
-void tcApp::draw() {
-    clear(0.12f);
+static const Color kStripes[4] = {
+    Color(0.95f, 0.42f, 0.40f), Color(0.98f, 0.80f, 0.38f),
+    Color(0.45f, 0.85f, 0.60f), Color(0.35f, 0.60f, 0.95f),
+};
 
-    // start each frame with an empty stencil
+// The mask: a circle and a triangle, overlapping
+static void drawMaskShapes(float cx, float cy) {
+    drawCircle(cx - 50, cy - 40, 90);
+    drawTriangle(cx + 20, cy - 70, cx - 60, cy + 130, cx + 140, cy + 130);
+}
+
+// A square filled with colored stripes that slide sideways
+static void drawStripes(float x, float y, float size) {
+    const float stripeW = 38;
+    float slide = fmod(getElapsedTimef() * 30, stripeW * 4);
+    for (int i = -4; i < size / stripeW + 1; i++) {
+        float x0 = max(x, x + i * stripeW + slide);
+        float x1 = min(x + size, x + (i + 1) * stripeW + slide);
+        if (x1 <= x0) continue;
+        setColor(kStripes[(i + 4) % 4]);
+        drawRect(x0, y, x1 - x0, size);
+    }
+}
+
+void tcApp::draw() {
+    clear(0.07f, 0.08f, 0.10f);
+
+    const float size = 380, top = 130;
+    const float leftX = 70, rightX = 510;
+
+    // Start each frame with an empty stencil
     clearStencil();
 
-    // shape mode: draw into the stencil buffer only (nothing appears on screen)
+    // Shape mode: these shapes go into the stencil, not onto the screen
     setStencilDesc(StencilDesc::shape());
+    drawMaskShapes(leftX + size / 2, top + size / 2);
+    drawMaskShapes(rightX + size / 2, top + size / 2);
+    drawCircle(getMouseX(), getMouseY(), 50);   // one more shape that follows the mouse
 
-    // draw a circle into the stencil: from now on, drawing stays inside it
-    drawCircle(480, 300, 180);
-
-    // inside mode: draw on screen, but only inside the stencil shape
-    // (StencilDesc::outside() would draw only outside it instead)
+    // Inside mode: the stripes appear only where the shapes are
     setStencilDesc(StencilDesc::inside());
+    drawStripes(leftX, top, size);
 
-    // a rectangle wider than the circle: its left and right ends are cut
-    // off by the circle, so those edges come out curved
-    setColor(0.2f, 0.7f, 1.0f);
-    drawRect(250, 230, 460, 140);
+    // Outside mode: the stripes appear everywhere except the shapes
+    setStencilDesc(StencilDesc::outside());
+    drawStripes(rightX, top, size);
 
-    // back to normal drawing
+    // Back to normal drawing
     resetStencilDesc();
+
+    setColor(0.9f);
+    drawBitmapString("Stencil: the same shapes used as a mask, two ways", leftX, 60);
+    drawBitmapString("StencilDesc::inside()", leftX, top - 22);
+    drawBitmapString("StencilDesc::outside()", rightX, top - 22);
+    setColor(0.55f);
+    drawBitmapString("Move the mouse: its circle is part of the mask too.", leftX, 80);
 }

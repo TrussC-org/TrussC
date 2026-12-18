@@ -51,7 +51,7 @@ def main():
     win = (ROOT / 'core/platform/win/tcWindowWin.cpp').read_text(encoding='utf-8')
     platform = (ROOT / 'core/include/tcPlatform.h').read_text(encoding='utf-8')
     source = r'''
-#include "core/include/sokol/util/sokol_window_size.h"
+#include "core/include/tc/app/backend/tc_app_window_size.h"
 #include <cassert>
 #include <cmath>
 #include <cstdint>
@@ -158,7 +158,7 @@ def creation_source(backend, *, native_path=None):
     so an old conversion compiles but fails at run time.
     """
     header = (ROOT / 'core/include/TrussC.h').read_text(encoding='utf-8')
-    native = (native_path or ROOT / 'core/include/sokol/sokol_app_tc.h').read_text(encoding='utf-8')
+    native = (native_path or ROOT / 'core/include/tc/app/backend/tc_app.h').read_text(encoding='utf-8')
     launcher = between(body(header, 'inline sapp_desc buildWindowDescriptor('), '{', '    const auto windowTitle')
     normal = before(split_marker(body(header, 'sapp_desc buildAppDescriptor('), '    return ', last=True)[1], ';')
     normal = 'return ' + normal + ';'
@@ -176,7 +176,7 @@ def creation_source(backend, *, native_path=None):
                       'mac': 'static bool _sapp_tc_mac_create_main_window(',
                       'egl': 'static bool _sapp_tc_x11_create_main_window('}[backend]
     main = body(native, main_signature)
-    shared = (ROOT / 'core/include/sokol/util/sokol_window_native.h').read_text(encoding='utf-8')
+    shared = (ROOT / 'core/include/tc/app/backend/tc_app_window_native.h').read_text(encoding='utf-8')
     normalizers = ''
     secondary_transfer = ''
     common_transfer = ''
@@ -285,7 +285,7 @@ class WindowPixelSizeTests(unittest.TestCase):
                     subprocess.run([str(binary)], check=True)
 
     def test_mac_detects_dropped_pixel_transfers(self):
-        native = (ROOT / 'core/include/sokol/sokol_app_tc.h').read_text(encoding='utf-8')
+        native = (ROOT / 'core/include/tc/app/backend/tc_app.h').read_text(encoding='utf-8')
         cases = (
             ('main', 'static bool _sapp_tc_mac_create_main_window(',
              'native.window = _sapp_tc_normalize_main_window(d);',
@@ -309,7 +309,7 @@ class WindowPixelSizeTests(unittest.TestCase):
                 region = before(native, '\nvoid sapp_tc_destroy_window(') if name == 'secondary' else native
                 entry = body(region, signature)
                 self.assertEqual(entry.count(marker), 1)
-                private_header = Path(scratch) / 'sokol_app_tc.h'
+                private_header = Path(scratch) / 'tc_app.h'
                 private_header.write_text(native.replace(entry, entry.replace(marker, marker + overwrite), 1),
                                           encoding='utf-8')
                 self.assertNotEqual(baseline, creation_source('mac', native_path=private_header))
@@ -325,11 +325,11 @@ class WindowPixelSizeTests(unittest.TestCase):
                           'creation=800x500 resize=640x400')
 
     def test_win32_detects_missing_target_dpi_correction(self):
-        native = (ROOT / 'core/include/sokol/sokol_app_tc.h').read_text(encoding='utf-8')
+        native = (ROOT / 'core/include/tc/app/backend/tc_app.h').read_text(encoding='utf-8')
         marker = 'if (correct_size) {'
         self.assertEqual(native.count(marker), 1)
         with tempfile.TemporaryDirectory(prefix='window-create-mutation-') as scratch:
-            private_header = Path(scratch) / 'sokol_app_tc.h'
+            private_header = Path(scratch) / 'tc_app.h'
             private_header.write_text(native.replace(marker, 'if (false && correct_size) {'), encoding='utf-8')
             binary = build_creation_probe('win', scratch, native_path=private_header)
             for role in ('main', 'secondary'):
@@ -445,7 +445,7 @@ subprocess.run([glx,'tiny','640','400','1'], check=True)
                     flags = ['-DNDEBUG'] if release else []
                     subprocess.run([os.environ.get('CXX','c++'), '-std=c++20', '-D'+backend,
                         *flags, '-fsanitize=undefined,float-cast-overflow', '-fno-sanitize-recover=all',
-                        '-I', str(ROOT / 'core/include/sokol'), str(cpp), *libraries,
+                        '-I', str(ROOT / 'core/include/sokol'), '-I', str(ROOT / 'core/include/tc/app/backend'), str(cpp), *libraries,
                         '-lX11','-lXi','-lXcursor','-lpthread','-ldl','-o',str(binary)], check=True)
                     binaries.append(str(binary))
             # Both shared-path backends reject before native creation.

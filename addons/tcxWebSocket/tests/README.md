@@ -1,8 +1,8 @@
 # tcxWebSocket tests
 
 Headless console test (no window; loopback connections only). It checks how the web build
-(Emscripten) turns a received message into `WebSocketEventArgs`
-(`detail::fillMessageArgs`, used by `WebSocketClient` on the web). Emscripten
+(Emscripten) turns a received message into `tcx::websocket::EventArgs`
+(`detail::fillMessageArgs`, used by `tcx::websocket::Client` on the web). Emscripten
 reports a text message as a NUL-terminated UTF-8 string and counts the
 terminator in `numBytes`; the web build delivers it like native:
 
@@ -54,7 +54,7 @@ the update event, as the app's frame loop would, for the 101 deadline:
   -> no stale `onClose`, and a replacement connection can open;
 - `setConnectTimeout(2)` forwards a separate TCP deadline for ws:// and wss://;
 - `wss://` to a server that accepts and never speaks TLS -> the same,
-  through `TlsClient`'s handshake deadline;
+  through `tcx::tls::Client`'s handshake deadline;
 - `ws://` to a server that closes the connection before the `101` ->
   `onClose` only, and no deadline `onError` after it;
 - an inline `onClose` listener that calls `connect()` when the server drops
@@ -63,7 +63,7 @@ the update event, as the app's frame loop would, for the 101 deadline:
 - `wss://`: an inline `onError` listener that calls `connect()` after each
   failed TLS handshake -> 20 reconnects, each reaching the server.
 
-`connect()` from those listeners destroys the `TcpClient` / `TlsClient`
+`connect()` from those listeners destroys the `TcpClient` / `tcx::tls::Client`
 whose receive thread runs them; build with AddressSanitizer
 (`-DCMAKE_CXX_FLAGS=-fsanitize=address`) to check that the thread does not
 read it afterwards.
@@ -83,7 +83,7 @@ The tcxTls harness also checks a silent HTTP upgrade after successful TLS,
 20 successful wss:// connections reopened inline from `onClose`, and
 reconnection from `onError` after 20 self-signed certificate failures with
 certificate verification enabled. On Linux it also fills a loopback accept
-queue to check the inherited TCP deadline through TlsClient, with threads
+queue to check the inherited TCP deadline through tcx::tls::Client, with threads
 enabled and disabled.
 
 ## Ingress regression checks

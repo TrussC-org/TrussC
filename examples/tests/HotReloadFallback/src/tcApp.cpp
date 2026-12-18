@@ -1,5 +1,5 @@
 // =============================================================================
-// HotReloadFallback - Exercise hot reload and its platform fallback.
+// HotReloadFallback - Watch an orbiting circle and view the active TC_HOT_RELOAD build mode.
 //
 // Desktop uses a host/guest split; unsupported platforms run a normal app.
 // =============================================================================

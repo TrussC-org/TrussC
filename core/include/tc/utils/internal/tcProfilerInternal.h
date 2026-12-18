@@ -19,6 +19,10 @@
 
 namespace trussc::internal {
 
+std::string shortProfileName(std::string_view name);
+
+void recordProfileFrame(std::chrono::steady_clock::time_point start = {});
+
 // SplitMix64 state belongs only to the sampler thread. Returns seconds in
 // [0.5, 1.5] * baseSeconds; zero is also a valid seed.
 double drawProfileInterval(uint64_t& state, double baseSeconds) noexcept;
@@ -56,9 +60,10 @@ struct ProfileCodeRange { uintptr_t begin, end; };
 void walkProfileStack(ProfileStack& stack, uintptr_t fp, uintptr_t begin, uintptr_t end,
     uintptr_t lr = 0, std::span<const ProfileCodeRange> executable = {}) noexcept;
 // No main scope/ambient reads. Unknown bounds retain only PC, marked truncated.
+// macOS requires caller-owned copy storage; other platforms ignore it.
 void captureProfileOtherContext(RawProfileSample& raw, uintptr_t pc, uintptr_t fp,
     uintptr_t lr, uintptr_t begin, uintptr_t end,
-    std::span<const ProfileCodeRange> executable) noexcept;
+    std::span<const ProfileCodeRange> executable, std::span<uint8_t> copy = {}) noexcept;
 #if defined(_WIN32) && defined(_MSC_VER) && defined(_M_X64) && !defined(_M_ARM64EC)
 // Counts actual NT system-query calls (including buffer growth retries).
 extern std::atomic<uint64_t> profileWindowsNtQueries;
@@ -144,6 +149,11 @@ struct ProfileMachImage {
 };
 // One-shot cold-lookup hook for deterministic sampler/store-lock tests.
 extern std::atomic<void(*)()> profileMachBeforeResolveForTest;
+// Optional benchmark observer, called for non-main samples after resume.
+extern std::atomic<void(*)(uint64_t, size_t, bool)> profileMachSampleForTest;
+inline constexpr size_t machProfileStackCopyBytes = 32 * 1024;
+// No locks or allocation: usable immediately after a failed resume.
+bool profileMachThreadGone(uint32_t port, int resumeError) noexcept;
 #endif
 
 // One-shot sampler discovery hook; runs outside suspend windows and the store lock.
@@ -309,6 +319,7 @@ void clearProfileSamples(std::deque<ProfileSample>& samples, ProfileStacks& stac
 struct ProfileCountedStack {
     std::vector<size_t> frames; // Indices into the snapshot's compact symbol rows.
     uint64_t samples = 0;
+    std::array<uint64_t, static_cast<size_t>(ProfilePhase::Count)> byPhase{};
 };
 struct ProfileEntryCount {
     size_t function = ProfileSymbols::noType; // Outermost eligible function, or none.
@@ -318,6 +329,11 @@ struct ProfileThreadEntries {
     std::vector<ProfileEntryCount> stacks; // Unique retained stacks and live counts; no sample scan.
 };
 struct ProfileReadSnapshot {
+    bool lifecycleRequested = false;
+    int lifecycleThreadSlot = -1;
+    // Owning compact counted stacks: names copied once per thread, never per stack.
+    // Classification and per-class grouping happen in the HTTP worker.
+    std::vector<ProfileReadSnapshot> lifecycleThreads;
     std::vector<ProfileThreadEntries> threadEntries; // Parallel to profile.threads; whole retained window.
     std::vector<std::shared_ptr<const std::string>> entrySymbols; // Needed names, owned once at publish.
     bool main = true; // Non-main snapshots suppress main-only edges.
@@ -325,6 +341,8 @@ struct ProfileReadSnapshot {
     std::vector<ProfileCountedStack> stacks; // First selected occurrence order.
     std::vector<ProfileFunction> functions; // Only referenced symbol rows, no store pointers.
 };
+// Add main phase counts (threadSlot=-1), or audio/thread samples (4/5).
+void appendProfileLifecycle(ProfileReadSnapshot& target, const ProfileReadSnapshot& source, int threadSlot);
 // Dense rows ordered by (address, module, name); identical functions share a row.
 // This view borrows only from its owning snapshot, never from the store.
 struct ProfileDenseFunctions {
@@ -337,7 +355,7 @@ std::deque<std::pair<double, double>> profileCpuPointsForTest(uint64_t thread);
 double profileCpuSeconds(const std::deque<std::pair<double, double>>& cpu, bool alive, double begin, double end);
 
 // Main-stage snapshot only; aggregation remains independent of profiler state.
-ProfileReadSnapshot snapshotProfile(double seconds, uint64_t thread = 0);
+ProfileReadSnapshot snapshotProfile(double seconds, uint64_t thread = 0, bool lifecycle = false);
 // Main-stage validation, before a control action such as stop.
 void validateProfileThread(uint64_t thread);
 // Platform discovery supplies an incarnation token that changes when a native

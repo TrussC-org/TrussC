@@ -2,7 +2,7 @@
 // core/tests/trusscliDist — `trusscli pack` packaging logic (#1272).
 //
 // Headless, console, exit code = pass/fail. local.cmake compiles
-// tools/src/Dist.cpp into this test.
+// tools/trusscli/src/Dist.cpp into this test.
 //
 // Guards:
 //   - pack.json: every key is read, "installer" options included; unknown
@@ -582,6 +582,53 @@ void testOutputFolder(const fs::path& self, const fs::path& scratch) {
           planned && !written && contains(error, "absolute") && read(cwd / plan.folderName / "keep.txt") == "my files");
 }
 
+void testLeftoverExecutable(const fs::path& self, const fs::path& scratch) {
+    const fs::path project = scratch / "leftover" / "myApp";
+    fs::remove_all(scratch / "leftover");
+    fs::create_directories(project / "bin");
+#if defined(_WIN32)
+    const std::string current = "My App.exe", earlier = "myApp.exe", library = "helper.dll";
+    const auto platform = dist::Platform::Windows;
+#else
+    const std::string current = "My App", earlier = "myApp", library = "libhelper.so";
+    const auto platform = dist::Platform::Linux;
+#endif
+    fs::copy_file(self, project / "bin" / current);
+    write(project / "bin" / "notes", "not a binary");
+    fs::copy_file(self, project / "bin" / library);
+    dist::PlanInput input;
+    input.platform = platform;
+    input.projectDir = project;
+    input.binDir = project / "bin";
+    input.outputDir = scratch / "leftover" / "dist";
+    input.projectName = "My App";
+    input.config.name = "My App";
+    input.config.version = "1.0.0";
+    auto leftoverWarnings = [&](int& count, bool& namesEarlier) {
+        dist::Plan plan;
+        std::string error;
+        count = -1;
+        namesEarlier = false;
+        if (!dist::makePlan(input, plan, error)) return;
+        count = 0;
+        for (const auto& w : plan.warnings) {
+            if (!contains(w, "earlier app name")) continue;
+            ++count;
+            namesEarlier = namesEarlier || contains(w, earlier);
+        }
+    };
+    int count = 0;
+    bool named = false;
+    leftoverWarnings(count, named);
+    check("no leftover warning for the current executable, text files or libraries", count == 0);
+    fs::copy_file(self, project / "bin" / earlier);
+    leftoverWarnings(count, named);
+    check("an executable left from an earlier name is warned about", count == 1 && named);
+    input.config.exclude = {earlier};
+    leftoverWarnings(count, named);
+    check("no leftover warning once dist.json excludes that executable", count == 0);
+}
+
 void testPackage(const fs::path& self, const fs::path& scratch) {
 #if defined(_WIN32)
     const auto platform = dist::Platform::Windows;
@@ -606,9 +653,12 @@ void testPackage(const fs::path& self, const fs::path& scratch) {
     write(project / "extra" / "tool" / "run.js", "include me");
     write(project / "LICENSE-node", "node license\n");
     fs::path executable;
+    const auto selfPdbs = dist::readBinaryInfo(self).pdbNames;
     if (platform == dist::Platform::Windows) {
         executable = bin / "myApp.exe";
-        write(bin / "myApp.pdb", "symbols");
+        // The copied test binary names its own PDB; myApp.pdb matches nothing.
+        if (!selfPdbs.empty()) write(bin / selfPdbs[0], "symbols");
+        write(bin / "myApp.pdb", "stale");
         write(bin / "myApp.ilk", "leftover");
     } else if (platform == dist::Platform::MacOS) {
         executable = bin / "myApp.app" / "Contents" / "MacOS" / "myApp";
@@ -699,9 +749,15 @@ void testPackage(const fs::path& self, const fs::path& scratch) {
 
     if (platform == dist::Platform::Windows) {
         check("exe copied", fs::exists(pkg / "myApp.exe"));
-        check("pdb in the symbols folder, not the package",
-              fs::exists(plan.symbolsDir / "myApp.pdb") && !fs::exists(pkg / "myApp.pdb") &&
-                  plan.symbolsDir.filename() == plan.folderName + "-symbols");
+        if (!selfPdbs.empty()) {
+            check("pdb in the symbols folder, not the package",
+                  fs::exists(plan.symbolsDir / selfPdbs[0]) && !fs::exists(pkg / selfPdbs[0]) &&
+                      plan.symbolsDir.filename() == plan.folderName + "-symbols");
+        }
+        bool staleWarned = false;
+        for (const auto& w : plan.warnings) staleWarned = staleWarned || contains(w, "Skipped stale PDB myApp.pdb");
+        check("a PDB no packaged binary names is skipped with a warning",
+              staleWarned && !fs::exists(plan.symbolsDir / "myApp.pdb") && !fs::exists(pkg / "myApp.pdb"));
         check("build leftovers dropped", !fs::exists(pkg / "myApp.ilk"));
         bool allRuntime = !runtimeImports.empty();
         for (const auto& dll : runtimeImports) allRuntime = allRuntime && fs::exists(pkg / dll);
@@ -797,6 +853,7 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     testPackage(exe, scratch);
     testSymlinks(exe, scratch);
     testOutputFolder(exe, scratch);
+    testLeftoverExecutable(exe, scratch);
 #else
     std::printf("SKIP: packaging checks are desktop only\n");
 #endif

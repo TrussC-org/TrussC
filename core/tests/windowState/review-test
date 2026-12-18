@@ -15,11 +15,14 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / '.github/scripts'))
+from compile_commands import load_compile_commands, load_link_libraries, probe_build
 sys.path.insert(0, str(ROOT / '.github/scripts/tests'))
 from test_web_window_controls import body
 
 OVERLAY = Path(os.environ.get('TC_WINDOW_REVIEW_SOURCE', ROOT))
 BUILD = Path(os.environ.get('TC_WINDOW_REVIEW_BUILD', ROOT / 'core/tests/allCoreTests/build-linux'))
+BUILD = probe_build(BUILD)
 
 
 def source(name):
@@ -28,7 +31,7 @@ def source(name):
 
 
 def main():
-    commands = json.loads((BUILD / 'compile_commands.json').read_text(encoding='utf-8'))
+    commands = load_compile_commands(BUILD)
     entry = next(x for x in commands if x['file'].endswith('tcWindowRuntime.cpp'))
     flags = shlex.split(entry['command'])
     compiler, flags = flags[0], flags[1:]
@@ -154,10 +157,9 @@ int main() {
             compile_commands.append(command)
             subprocess.run(command, check=True)
             objects.append(str(obj))
-        link = shlex.split((BUILD / 'CMakeFiles/allCoreTests.dir/link.txt').read_text(encoding='utf-8'))
-        libraries = link[next(i for i, x in enumerate(link) if x.endswith('libTrussC.a')):]
+        libraries = load_link_libraries(BUILD)
         binary = folder / 'probe'
-        command = [link[0], *objects, *libraries, '-o', str(binary)]
+        command = [compiler, *objects, *libraries, '-o', str(binary)]
         (folder / 'commands.json').write_text(json.dumps({'compile': compile_commands, 'link': command, 'cwd': str(BUILD)}, indent=2), encoding='utf-8')
         subprocess.run(command, cwd=BUILD, check=True)
         subprocess.run([str(binary)], check=True)

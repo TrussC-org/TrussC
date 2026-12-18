@@ -35,7 +35,7 @@
 #include <mutex>
 #include <thread>
 #include <vector>
-#include "sokol_app_tc.h"
+#include "tc/app/backend/tc_app.h"
 
 namespace trussc {
 namespace androidserial {

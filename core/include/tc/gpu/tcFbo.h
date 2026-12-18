@@ -1,6 +1,7 @@
 #pragma once
 #include "tc/utils/tcDebugName.h"
 #include "tc/utils/tcAnnotations.h"
+#include "tc/utils/internal/tcPixelAlpha.h"
 
 // =============================================================================
 // tcFbo.h - Framebuffer Object (off-screen rendering)
@@ -88,12 +89,6 @@ public:
     // Non-copyable
     Fbo(const Fbo&) = delete;
     Fbo& operator=(const Fbo&) = delete;
-
-    // Lifetime token for observers that hold a raw pointer to this Fbo
-    // (e.g. ScreenRecorder auto-stops when the recorded Fbo is destroyed).
-    // Per-object: it deliberately does NOT transfer on move, so an observer
-    // watching a moved-from Fbo expires when that shell is destroyed.
-    std::shared_ptr<void> lifetimeToken() const { return aliveToken_; }
 
     // Move-enabled
     Fbo(Fbo&& other) noexcept : Fbo() {
@@ -350,7 +345,7 @@ public:
     }
 
     // Change background color during FBO rendering (restart pass)
-    // Called from tc::clear()
+    // Called from trussc::clear()
     void clearColor(float r, float g, float b, float a) {
         if (!target_.activation || target_.activeWindow != &internal::currentWindowContext() ||
             internal::currentWindowContext().currentTarget != &target_) return;
@@ -443,6 +438,11 @@ public:
         image.allocate(target_.width, target_.height, 4);
         bool result = readPixels(image.getPixelsData());
         if (result) {
+            if (curColorTex_().isPremultipliedAlpha()) {
+                internal::unpremultiplyRgba8(image.getPixelsData(),
+                    static_cast<std::size_t>(target_.width) * target_.height);
+            }
+            image.getTexture().setPremultipliedAlpha(false);
             image.setDirty();
             image.update();
         }
@@ -513,6 +513,8 @@ public:
     sg_sampler getSampler() const { return curColorTex_().getSampler(); }
 
 private:
+    friend class TextureNode;
+    friend class internal::RenderPassScope;
     friend struct internal::FboStencilAccess;
     friend class internal::FontAtlasManager;
     internal::DebugName debugName_{internal::DebugObjectKind::Fbo, this};
@@ -890,6 +892,9 @@ private:
     }
 
     void finishActivation_() {
+        target_.discardViewports();
+        target_.explicitViewport = false;
+        target_.viewport = {0, 0, float(target_.width), float(target_.height), true};
         if (mipmaps_) generateMipmaps_();
         if (!target_.matrixStack.empty() || !target_.cameraStack.empty() || !target_.scissorStack.empty()) {
             static OnceGate warned;
@@ -900,7 +905,7 @@ private:
         target_.scissorStack.clear();
     }
 
-    void beginInternal(float r, float g, float b, float a, bool doClear) {
+    void beginInternal(float r, float g, float b, float a, bool doClear, bool preserveDepth = false) {
         if (!allocated_) return;
         if (sg_query_view_state(depthAttView_) != SG_RESOURCESTATE_VALID ||
             sg_query_view_state(target_.sampleCount > 1 ? msaaColorAttView_ : curColorTex_().getAttachmentView()) != SG_RESOURCESTATE_VALID ||
@@ -968,13 +973,18 @@ private:
             target_.clearAction = {};
             target_.clearAction.colors[0].load_action = doClear ? SG_LOADACTION_CLEAR : SG_LOADACTION_LOAD;
             target_.clearAction.colors[0].clear_value = {r, g, b, a};
-            target_.clearAction.depth.load_action = SG_LOADACTION_CLEAR;
+            // Camera passes clear only their own viewport, or preserve depth.
+            // Public Fbo::begin keeps its existing full-depth-clear behavior.
+            target_.clearAction.depth.load_action = preserveDepth ? SG_LOADACTION_LOAD : SG_LOADACTION_CLEAR;
             target_.clearAction.depth.clear_value = 1;
             target_.clearAction.stencil.load_action = SG_LOADACTION_LOAD;
             internal::setupScreenFovWithSize(TAU / 8, float(target_.width), float(target_.height), 0, 0, false);
-            // Match the base: camera setup selects 3D; a fresh Fbo starts in
-            // the inherited 2D blend mode, including its logical depth flag.
-            internal::loadPipeline(internal::active2D(target_.currentBlendMode));
+            // Start depth-tested like the window's screen setup, while keeping
+            // the inherited blend mode. Explicit blend/depth calls still use
+            // the inherited logical depth flag, independently of this selection.
+            auto selection = internal::fillSelection(target_.currentBlendMode, true, target_.customBlendId);
+            selection.role = internal::PipelineRole::Geometry3D;
+            internal::loadPipeline(target_.immediatePipeline(selection));
             if (!internal::startPreparedTarget(target_, token)) {
                 target_.finalize = nullptr;
                 internal::popTarget(target_, token);
@@ -987,10 +997,8 @@ private:
     }
 
 private:
-    std::shared_ptr<void> aliveToken_ = std::make_shared<char>();
-
     void moveFrom(Fbo&& other) {
-        // aliveToken_ intentionally not moved (see lifetimeToken())
+        other.invalidateLifetimeObservers_();
         target_ = std::move(other.target_);
         target_.owner = this;
         format_ = other.format_;

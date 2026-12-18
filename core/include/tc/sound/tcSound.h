@@ -15,7 +15,7 @@
 // - MicInput: Microphone input
 //
 // Usage:
-//   tc::Sound sound;
+//   trussc::Sound sound;
 //   sound.load("music.ogg");
 //   sound.play();
 //   sound.setVolume(0.8f);
@@ -619,11 +619,11 @@ private:
 //
 // Constraints (vs eager SoundBuffer):
 //   - setSpeed() supports forward playback from 0 to 10 using interpolation.
-//   - setPosition() posts a seek: the StreamWorker seeks the decoder and
+//   - setCurrentTime() posts a seek: the StreamWorker seeks the decoder and
 //     re-fills the ring buffer, and the audio moves once the mixer
-//     reaches the new data (see Sound::setPosition() for measured latency;
+//     reaches the new data (see Sound::setCurrentTime() for measured latency;
 //     longer on slow storage or for an MP3 several hours long, whose seek
-//     table is capped). getPosition() reports the requested target
+//     table is capped). getCurrentTime() reports the requested target
 //     meanwhile. A file whose length is unknown (duration 0, e.g.
 //     a FLAC encoded to a pipe) cannot seek, and an engine re-init at
 //     another sample rate restarts it from the beginning.
@@ -748,8 +748,8 @@ struct PlayingSound {
     // it reaches the post-seek data.
     double positionF{0.0};
 
-    // Frames per second positionF counts (Sound::getPosition() /
-    // setPosition() convert with it). A stream's decoder outputs at the
+    // Frames per second positionF counts (Sound::getCurrentTime() /
+    // setCurrentTime() convert with it). A stream's decoder outputs at the
     // engine rate of the play() that opened it; the re-init migration
     // re-expresses positionF at the new rate and updates this. A voice the
     // migration does not rebuild (it had ended, or its decoder did not
@@ -994,6 +994,11 @@ namespace internal {
     void runScreenRecorderCaptureHookForTests(int frames);
     void runAudioRecorderCaptureHookForTests(int frames);   // calls the hook, if set
 
+    // Test hook: hold Sound::play after publication, before settings/seek.
+    // nullptr disables it; state lives in tcAudio_impl.cpp.
+    void setSoundStartHookForTests(void (*hook)());
+    void runSoundStartHookForTests();
+
     // Test hook, not a user setting: make the StreamWorker's decoder calls
     // fail, or make the worker skip every stream (Stalls: a worker that falls
     // behind, e.g. on slow storage; seek requests wait too), so a headless
@@ -1045,21 +1050,21 @@ namespace internal {
     };
     StreamSeekStateForTests streamSeekStateForTests(const Sound& sound);
 
-    // Seek a voice (Sound::setPosition()). `frame` counts the voice's
+    // Seek a voice (Sound::setCurrentTime()). `frame` counts the voice's
     // positionF units: source frames for an eager voice, engine-rate frames
     // for a stream. An eager voice moves at once (positionF is written
     // under the engine lock). A stream voice only gets a request: the
     // StreamWorker seeks its decoder and refills the ring from the new
     // position, and the mixer, the only writer of the ring's read side and
     // of positionF, moves to it when it reaches that data (see
-    // Sound::setPosition() for measured latency). Until then the request
+    // Sound::setCurrentTime() for measured latency). Until then the request
     // is pending; a later request replaces it (the last
     // one wins). A stream whose length is unknown ignores it (one warning
     // per voice). Call it from one thread per voice, like the Sound API.
     // tcAudio_impl.cpp.
     void seekVoice(PlayingSound& voice, double frame);
 
-    // The voice's position in positionF units (Sound::getPosition()): the
+    // The voice's position in positionF units (Sound::getCurrentTime()): the
     // requested target while a stream seek is pending, otherwise positionF,
     // the position the mixer is playing. tcAudio_impl.cpp.
     double voicePosition(const PlayingSound& voice);
@@ -1296,6 +1301,10 @@ public:
     void mixAudio(float* buffer, int num_frames, int num_channels);
 
 private:
+    friend class Sound;
+    // Sound initializes settings and seeks while the published voice is paused.
+    std::shared_ptr<PlayingSound> playImpl(std::shared_ptr<SoundSource> source, bool paused);
+
     // Out of line (tcAudio_impl.cpp): they own the diagnostics state.
     AudioEngine();
     ~AudioEngine();
@@ -1712,8 +1721,8 @@ public:
     //
     // Limitations vs eager load():
     //   - setSpeed() supports forward playback from 0 to 10.
-    //   - setPosition() incurs a seek + ring-buffer refill (see its comment
-    //     for measured latency); getPosition() reports the requested
+    //   - setCurrentTime() incurs a seek + ring-buffer refill (see its comment
+    //     for measured latency); getCurrentTime() reports the requested
     //     position meanwhile.
     //     A file whose length is unknown (getDuration() is 0) cannot seek,
     //     and an engine re-init at another sample rate restarts it from the
@@ -1776,8 +1785,9 @@ public:
     // Playback Control
     // -------------------------------------------------------------------------
 
-    // Start playing from the beginning (this Sound's previous voice is
-    // stopped first). Returns false when nothing will play: not loaded, or
+    // Start playing from the beginning, or from a position remembered by
+    // setCurrentTime()/setPos() before play() (consumed once). The previous voice is
+    // stopped first. Returns false when nothing will play: not loaded, or
     // the engine dropped the play — the AudioSettings::maxPolyphony cap, if
     // you set one, reached, the stream's own maxPolyphony reached
     // (copies of a streamed Sound share it), the stream file could not be
@@ -1786,10 +1796,13 @@ public:
     bool play() {
         if (!buffer_) return false;
 
-        // Stop if already playing
+        // Preserve the one-shot start position across the internal stop.
+        const auto startTime = pendingStartTime_;
         stop();
+        pendingStartTime_ = startTime;
 
-        if (auto voice = AudioEngine::getInstance().play(buffer_)) {
+        if (auto voice = AudioEngine::getInstance().playImpl(buffer_, true)) {
+            internal::runSoundStartHookForTests();
             // playing_ points at the voice and shares ownership of its
             // VoiceOwner, which every copy of this Sound then shares too.
             auto owner = std::make_shared<internal::VoiceOwner>(voice);
@@ -1803,6 +1816,12 @@ public:
             playing_->mixMode.store((int)mixMode_, std::memory_order_release);
             internal::sharedStore(playing_->channelMap,   channelMap_);
             internal::sharedStore(playing_->channelGains, channelGains_);
+            if (pendingStartTime_) {
+                setCurrentTime(*pendingStartTime_);
+                pendingStartTime_.reset();
+            }
+            // Publish readiness only after all settings and the seek request.
+            playing_->paused.store(false, std::memory_order_release);
         }
         return playing_ != nullptr;
     }
@@ -1810,6 +1829,7 @@ public:
     // Stop and release the voice (a stream's decoder and file too). Copies
     // that share the voice see it stopped.
     void stop() {
+        pendingStartTime_.reset();
         if (playing_) {
             internal::releaseVoice(*playing_);
             playing_.reset();
@@ -1986,30 +2006,38 @@ public:
         return playing_ && playing_->paused;
     }
 
-    // Playback position in seconds. On a stream, after setPosition() and
+    // Playback position in seconds. On a stream, after setCurrentTime() and
     // until the audio has moved there, this is the requested position;
-    // otherwise it is the position being played. See setPosition() for
+    // otherwise it is the position being played. See setCurrentTime() for
     // measured stream seek latency.
-    float getPosition() const {
+    float getCurrentTime() const {
         if (!playing_ || !buffer_) return 0;
         const int rate = positionRate();
         return rate > 0 ? (float)(internal::voicePosition(*playing_) / (double)rate) : 0.0f;
     }
 
-    // Seek to `seconds`. Eager sounds move at once. A stream moves after
+    // Seek to `seconds`. With a loaded source but no active voice, remember the
+    // latest request for the next successful play(); stop() clears it.
+    // Eager sounds move at once. A stream moves after
     // its decoder has seeked and the ring has refilled. Measured seek to
     // first post-seek output callback on WASAPI/CoreAudio: about 1.5 audio
     // callbacks on average, about 2 at p95 (13-16 ms mean with 10 ms callbacks).
     // PulseAudio on main averaged 25.4 ms. These are callback-level timings,
     // not speaker/DAC latency or silence duration; slow storage or an MP3
     // several hours long can take longer. See issue #550 for measurements.
-    // getPosition() reports the new position right away, and if
-    // setPosition() is called again before that, the last call wins. A
+    // getCurrentTime() reports the new position right away, and if
+    // setCurrentTime() is called again before that, the last call wins. A
     // paused stream moves when it resumes. A stream whose length is
     // unknown (getDuration() is 0) cannot seek: the call is ignored with a
     // warning.
-    void setPosition(float seconds) {
-        if (!playing_ || !buffer_) return;
+    void setCurrentTime(float seconds) {
+        if (!buffer_) return;
+        if (!playing_ || !playing_->playing.load()) {
+            pendingStartTime_ = seconds;
+            if (!playing_) return;
+            // Retain position reporting on a finished voice as well as the
+            // reservation for its replacement on the next play().
+        }
         const int rate = positionRate();
         double pos = seconds * (double)rate;
         if (pos < 0) pos = 0;
@@ -2029,6 +2057,21 @@ public:
         }
         internal::seekVoice(*playing_, pos);
     }
+
+    // Normalized playback position; unknown or empty duration reports zero.
+    float getPos() const {
+        const float duration = getDuration();
+        return duration > 0.0f ? std::clamp(getCurrentTime() / duration, 0.0f, 1.0f) : 0.0f;
+    }
+
+    void setPos(float fraction) {
+        setCurrentTime(std::clamp(fraction, 0.0f, 1.0f) * getDuration());
+    }
+
+    [[deprecated("Use getCurrentTime() for seconds, or getPos() for 0-1. Will be removed in v1.0.0")]]
+    float getPosition() const { return getCurrentTime(); }
+    [[deprecated("Use getCurrentTime() for seconds, or getPos() for 0-1. Will be removed in v1.0.0")]]
+    void setPosition(float seconds) { setCurrentTime(seconds); }
 
     float getDuration() const {
         return buffer_ ? buffer_->getDuration() : 0;
@@ -2053,6 +2096,7 @@ private:
     // Points at the voice; owns (and shares with copies) its VoiceOwner.
     std::shared_ptr<PlayingSound> playing_;
     friend class internal::SoundStreamAccess;
+    std::optional<float> pendingStartTime_;
     float   volume_  = 1.0f;
     float   pan_     = 0.0f;
     float   speed_   = 1.0f;

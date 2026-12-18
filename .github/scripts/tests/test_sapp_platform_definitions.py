@@ -28,11 +28,11 @@ CONFIGURATIONS = ('macOS', 'Win32', 'X11 GLCORE', 'X11 GLES3', 'iOS', 'Android',
 # INCLUDED is active at the implementation body; DONE and include guards are
 # absent on first entry. These are structural guards, not optional features.
 IMPLEMENTATION_GUARDS = dict.fromkeys((
-    'SOKOL_IMPL', 'SOKOL_APP_TC_IMPL', 'SOKOL_APP_TC_IMPL_INCLUDED',
+    'SOKOL_IMPL', 'SOKOL_APP_TC_IMPL', 'TC_APP_IMPL_INCLUDED',
     'SOKOL_APP_IMPL_INCLUDED'), True)
 IMPLEMENTATION_GUARDS.update(dict.fromkeys((
-    'SOKOL_APP_TC_IMPL_DONE', 'SOKOL_APP_TC_INCLUDED', 'SOKOL_APP_INCLUDED',
-    'SOKOL_WINDOW_NATIVE_INCLUDED'), False))
+    'TC_APP_IMPL_DONE', 'TC_APP_INCLUDED', 'SOKOL_APP_INCLUDED',
+    'TC_APP_WINDOW_NATIVE_INCLUDED'), False))
 
 
 def platform_for(configuration):
@@ -232,15 +232,17 @@ def occurrences(source, guaranteed=False):
 
 def check(root):
     definitions = {}
-    for relative in ('core/include/sokol/sokol_app_tc.h',
-                     'core/include/sokol/util/sokol_window_native.h'):
+    for relative in ('core/include/tc/app/backend/tc_app.h',
+                     'core/include/tc/app/backend/tc_app_window_native.h'):
         for name, _, kind, platforms in occurrences((root / relative).read_text(encoding='utf-8'), guaranteed=True):
             if kind == 'definition':
                 definitions.setdefault(name, set()).update(platforms)
     files = [root / 'core/include/TrussC.h']
+    # Backend bodies are definition providers above, not Runtime/API callers.
     for directory in ('core/include/tc', 'core/platform'):
         files += sorted(p for p in (root / directory).rglob('*')
-                        if p.suffix in ('.h', '.cpp', '.mm'))
+                        if p.suffix in ('.h', '.cpp', '.mm')
+                        and not p.is_relative_to(root / 'core/include/tc/app/backend'))
     missing = {}
     calls = set()
     for path in files:
@@ -317,8 +319,8 @@ void sapp_common(void) {}
             root = Path(directory)
             for relative, source in (
                     ('core/include/TrussC.h', caller),
-                    ('core/include/sokol/sokol_app_tc.h', header),
-                    ('core/include/sokol/util/sokol_window_native.h', '')):
+                    ('core/include/tc/app/backend/tc_app.h', header),
+                    ('core/include/tc/app/backend/tc_app_window_native.h', '')):
                 path = root / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(source, encoding='utf-8')
@@ -343,8 +345,8 @@ void sapp_common(void) {}
         failed, output = self.probe(caller, header)
         self.assertTrue(failed)
         self.assertIn('sapp_query_desc: missing definition for macOS', output)
-        failed, _ = self.probe(caller, '#if defined(SOKOL_APP_TC_IMPL_INCLUDED) && '
-                               '!defined(SOKOL_APP_TC_IMPL_DONE)\n'
+        failed, _ = self.probe(caller, '#if defined(TC_APP_IMPL_INCLUDED) && '
+                               '!defined(TC_APP_IMPL_DONE)\n'
                                'sapp_desc sapp_query_desc(void) { return {}; }\n#endif\n')
         self.assertFalse(failed)
 

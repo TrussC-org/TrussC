@@ -3,7 +3,7 @@
 //
 // Headless, console, exit code = pass/fail (build_all.py runs it in CI on
 // macOS / Linux / Windows). local.cmake compiles trusscli's own sources
-// (tools/src/ProjectGenerator.cpp, ProjectState.cpp, ...) into this test.
+// (tools/trusscli/src/ProjectGenerator.cpp, ProjectState.cpp, ...) into this test.
 //
 // Guards (#350): `trusscli update`, `addon add` and `addon remove` keep the
 // project's IDE, web / android / ios targets and web backend.
@@ -24,7 +24,7 @@
 //     WebGPU, anything else GLES3, warned unless "GLES3"), as a string or in
 //     the {"type": ..., "value": ...} form.
 //   - prepareRegeneration(): the settings setup that update / addon add /
-//     addon remove share (tools/src/main.cpp calls it for all three). A
+//     addon remove share (tools/trusscli/src/main.cpp calls it for all three). A
 //     target dropped with --no-<target> whose build folder or generated
 //     build script is still there gets a one-line notice (nothing removed).
 //   - The toolchainFile of a kept web / android preset survives a
@@ -61,7 +61,7 @@
 // while zero exits and a successful configure retry still complete. Scratch
 // copies run in cmd with CMake calls replaced by `cmd /c exit <code>`.
 // Not covered: the argument parsing and output of the commands themselves
-// (tools/src/main.cpp), which call these functions; the IDE files and the
+// (tools/trusscli/src/main.cpp), which call these functions; the IDE files and the
 // native CMake configure; the Visual Studio detection and the refresh on a
 // real Windows toolchain change.
 // =============================================================================
@@ -1556,9 +1556,12 @@ static string batchWithExits(const string& source, const vector<int>& codes, boo
     istringstream in(source);
     string line, text;
     size_t call = 0;
+    bool cut = false;
     while (getline(in, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
-        if (native && line.find("REM Create symlink to binary") == 0) break;
+        // Stop before the install steps (tools\bin cleanup, PATH prompt). If the
+        // marker moves, fail here: the PATH prompt would wait on stdin forever.
+        if (native && line.find("REM An old-layout upgrade restores") == 0) { cut = true; break; }
         if (native && (line.find("vswhere.exe") != string::npos ||
                        line.find("if defined VS_PATH call") == 0 ||
                        line.find("pause") != string::npos)) continue;
@@ -1571,7 +1574,7 @@ static string batchWithExits(const string& source, const vector<int>& codes, boo
         }
         text += line + "\r\n";
     }
-    if (call != codes.size()) return {};
+    if (call != codes.size() || (native && !cut)) return {};
     if (native) text += "echo BUILD_SCRIPT_SUCCESS\r\nexit /b 0\r\n";
     return text;
 }

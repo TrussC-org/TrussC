@@ -89,6 +89,11 @@ int main(void) {
     sg_setup(&(sg_desc){0});
     sgl_setup(&(sgl_desc_t){0});
     sg_enable_stats();
+    // Model an indirect-capable device; dummy capabilities default to false.
+    _sg.features.compute = true;
+    const sg_draw_indirect_args args = { .num_elements = 3, .num_instances = 1 };
+    sg_buffer indirect = sg_make_buffer(&(sg_buffer_desc){
+        .usage.indirect_buffer = true, .data = SG_RANGE(args) });
     sg_pipeline_desc desc = {0};
     desc.stencil.enabled = true;
     desc.stencil._tc_dynamic_ref = true;
@@ -130,6 +135,14 @@ int main(void) {
     before = assertions;
     _sg_draw(0, 3, 1, 0, 0);
     check("explicit reference satisfies debug contract", assertions == before);
+    sg_apply_pipeline(child);
+    before = assertions;
+    _sg_draw_indirect(_sg_lookup_buffer(indirect.id), 0);
+    check("indirect draw catches a missing reference", assertions == before + 1);
+    sg_apply_stencil_ref(7);
+    before = assertions;
+    _sg_draw_indirect(_sg_lookup_buffer(indirect.id), 0);
+    check("indirect draw accepts an explicit reference", assertions == before);
     sg_end_pass(); sg_commit();
     sgl_destroy_pipeline(pipeline);
     // A fresh direct sgl context uses baked refs, including stack push/pop.
@@ -148,6 +161,7 @@ int main(void) {
     sgl_destroy_pipeline(pipeline); sgl_destroy_context(other);
     mixed_pipelines(true);
     mixed_pipelines(false);
+    sg_destroy_buffer(indirect);
     sgl_shutdown(); sg_shutdown();
     return failures ? 1 : 0;
 }

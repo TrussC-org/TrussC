@@ -19,33 +19,33 @@ struct mbedtls_ctr_drbg_context;
 struct mbedtls_entropy_context;
 
 namespace tcx::websocket {
-class WebSocketClient;
+class Client;
 }
 
 namespace tcx::tls {
 
-using namespace tc;  // core types (TcpClient, ...)
+using namespace trussc;  // core types (TcpClient, ...)
 
 // =============================================================================
-// TlsClient Class (inherits from TcpClient)
+// Client Class (inherits from TcpClient)
 // =============================================================================
-class TlsClient : public tc::TcpClient {
+class Client : public trussc::TcpClient {
 public:
     // -------------------------------------------------------------------------
     // Constructor / Destructor
     // -------------------------------------------------------------------------
-    TlsClient();
+    Client();
 
     // Disconnects without onDisconnect and returns once every thread of the
     // client has ended, one that a listener's connect() or disconnect() let
     // go of included. On the receive thread itself (an inline listener that
     // destroys the client) the run retains its State and transport until the
     // worker returns; see TcpClient's Events comment.
-    ~TlsClient() override;
+    ~Client() override;
 
     // Non-copyable
-    TlsClient(const TlsClient&) = delete;
-    TlsClient& operator=(const TlsClient&) = delete;
+    Client(const Client&) = delete;
+    Client& operator=(const Client&) = delete;
 
     // -------------------------------------------------------------------------
     // TLS Configuration
@@ -111,7 +111,7 @@ public:
     std::string getTlsVersion() const;
 
 private:
-    friend class tcx::websocket::WebSocketClient;
+    friend class tcx::websocket::Client;
     // Valid on the thread delivering onConnect, for the current attempt.
     std::chrono::steady_clock::time_point getTcpConnectTime() const;
     struct TlsContext;
@@ -122,12 +122,10 @@ private:
 
 }  // namespace tcx::tls
 
-// -----------------------------------------------------------------------------
-// Backward compatibility. The canonical namespace is now `tcx::tls`. These
-// silent aliases keep older code compiling: flat `tcx::TlsClient` and legacy
-// `tc::TlsClient` / `trussc::TlsClient`. DEPRECATED — removed in v1.0.0.
-// (No [[deprecated]] attribute: under the usual `using namespace tc;` it would
-//  warn on idiomatic unqualified use too. See tcxTls README for migration.)
-// -----------------------------------------------------------------------------
-namespace tcx    { using tls::TlsClient; } // deprecated: remove at v1.0.0
-namespace trussc { using tcx::tls::TlsClient; } // deprecated: remove at v1.0.0
+// Compatibility names are removed in v1.0.0.
+namespace tcx { using TlsClient [[deprecated("Use tcx::tls::Client. Will be removed in v1.0.0")]] = tcx::tls::Client; }
+namespace trussc { using TlsClient [[deprecated("Use tcx::tls::Client. Will be removed in v1.0.0")]] = tcx::tls::Client; }
+
+namespace tcx::tls {
+using TlsClient [[deprecated("Use tcx::tls::Client. Will be removed in v1.0.0")]] = Client;
+}

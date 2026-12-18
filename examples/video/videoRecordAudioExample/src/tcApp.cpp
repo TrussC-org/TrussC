@@ -1,5 +1,5 @@
 // =============================================================================
-// videoRecordAudioExample - ScreenRecorder + AAC audio track (macOS)
+// videoRecordAudioExample - Watch a moving ball and record its animation and synthesized beeps with ScreenRecorder on macOS.
 // =============================================================================
 
 #include "tcApp.h"

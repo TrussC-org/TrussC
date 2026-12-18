@@ -1,5 +1,5 @@
 // =============================================================================
-// tcApp.cpp - Multi-window example
+// multiWindowExample - Open a second window and view a shared Fbo alongside independent mouse indicators.
 // =============================================================================
 // Press W to open a second window. It runs on its own vsync tick (its
 // display's refresh rate), has its own Node tree, events and mouse, and can
@@ -7,8 +7,8 @@
 // Closing the second window leaves the main window running.
 // Secondary windows: macOS / Windows / Linux; elsewhere W logs an error.
 //
-// Arrow keys move the second window with Window::setPosition(); F sends it
-// fullscreen. Both act on THAT window. Inside an App, setWindowPosition()
+// Arrow keys move the second window with Window::setPos(); F sends it
+// fullscreen. Both act on THAT window. Inside an App, setWindowPos()
 // and setFullscreen() target that App's own window. For a projector or
 // a video wall on a second display, move the window onto that display FIRST and
 // then go fullscreen: fullscreen covers the display the window is currently on.
@@ -62,13 +62,13 @@ void tcApp::keyPressed(int key) {
     // App would move/fullscreen the main window instead.
     if (second && second->isOpen()) {
         const int step = 50;
-        if (key == KEY_LEFT)  { secondPos.x -= step; second->setPosition(secondPos.x, secondPos.y); return; }
-        if (key == KEY_RIGHT) { secondPos.x += step; second->setPosition(secondPos.x, secondPos.y); return; }
-        if (key == KEY_UP)    { secondPos.y -= step; second->setPosition(secondPos.x, secondPos.y); return; }
-        if (key == KEY_DOWN)  { secondPos.y += step; second->setPosition(secondPos.x, secondPos.y); return; }
+        if (key == KEY_LEFT)  { secondPos.x -= step; second->setPos(secondPos.x, secondPos.y); return; }
+        if (key == KEY_RIGHT) { secondPos.x += step; second->setPos(secondPos.x, secondPos.y); return; }
+        if (key == KEY_UP)    { secondPos.y -= step; second->setPos(secondPos.x, secondPos.y); return; }
+        if (key == KEY_DOWN)  { secondPos.y += step; second->setPos(secondPos.x, secondPos.y); return; }
         if (key == 'F')       { second->toggleFullscreen(); return; }
         if (key == 'G') {
-            const IVec2 p = second->getPosition();
+            const IVec2 p = second->getPos();
             logNotice("tcApp") << "second window: asked (" << secondPos.x << ", " << secondPos.y
                                << ")  reported (" << p.x << ", " << p.y << ")";
             return;
@@ -90,7 +90,7 @@ void tcApp::keyPressed(int key) {
             second->setApp<SubApp>(fbo);
             // Place it where this app thinks it is, so the arrow keys and the
             // window agree from the first press.
-            second->setPosition(secondPos.x, secondPos.y);
+            second->setPos(secondPos.x, secondPos.y);
         }
     }
 }

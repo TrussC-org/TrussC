@@ -76,7 +76,7 @@ void headlessChecks() {
             const string tag = "lh " + to_string((int)lh) + " lines " + to_string(lineCount(text)) + ": ";
             const Rect box = getBitmapStringBBox(text);
             const float w = box.width, h = box.height;
-            const float expectedH = bitmapfont::CHAR_TEX_HEIGHT + (lineCount(text) - 1) * lh;
+            const float expectedH = bitmapfont::CELL_H + (lineCount(text) - 1) * lh;
             check(tag + "bounds height follows the line height", h == expectedH);
             check(tag + "bounds height == getBitmapStringHeight", h == getBitmapStringHeight(text));
             check(tag + "bounds width == getBitmapStringWidth", w == getBitmapStringWidth(text));
@@ -89,10 +89,10 @@ void headlessChecks() {
         }
     }
     // The default line height keeps the old single-line numbers.
-    setBitmapLineHeight(bitmapfont::CHAR_TEX_HEIGHT);
+    setBitmapLineHeight(bitmapfont::CELL_H);
     const Rect box = getBitmapStringBBox("Hi");
     const float w = box.width, h = box.height;
-    check("single line: bounds 16 x 16", w == 16 && h == bitmapfont::CHAR_TEX_HEIGHT);
+    check("single line: bounds 16 x 16", w == 16 && h == bitmapfont::CELL_H);
     check("single line: Center offset -8", internal::bitmapAlignOffset(w, h, Direction::Left, Direction::Center).y == -8);
     check("single line: Bottom offset -16", internal::bitmapAlignOffset(w, h, Direction::Left, Direction::Bottom).y == -16);
     check("single line: Baseline offset -13", internal::bitmapAlignOffset(w, h, Direction::Left, Direction::Baseline).y == -13);

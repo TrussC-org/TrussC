@@ -1,5 +1,13 @@
 # Migrating to v0.9.0
 
+## Migration overview
+
+For apps and addons migrating from v0.8, read [Part 1: From v0.8 to v0.9](#from-v08-to-v09). From v0.7.7, apply [Part 2: From v0.7.7 to v0.8](#from-v077-to-v08) first, then Part 1.
+
+After updating, delete your build folders or do a clean build.
+
+Examples use `using namespace tc;` and `using namespace std;`, with objects stored as `tcApp` members. The guide is English only.
+
 ## App packaging: dist → pack
 
 `trusscli dist` is now `trusscli pack`; rename `dist.json` to `pack.json`. Output now goes to `pack/`: `dist/` is no longer written; delete it yourself when you no longer need it.
@@ -9,19 +17,7 @@ mv dist.json pack.json
 trusscli pack --release
 ```
 
-Until v1.0.0, `dist` remains a deprecated alias and `dist.json` is read with a warning when `pack.json` is absent. When both files exist, `pack.json` takes precedence and a warning asks you to delete or merge `dist.json`. `--init` never overwrites either file; with only `dist.json`, rename it first:
-
-```sh
-mv dist.json pack.json
-trusscli pack --release
-```
-
-
-For apps and addons migrating from v0.8, read [Part 1: From v0.8 to v0.9](#from-v08-to-v09). From v0.7.7, apply [Part 2: From v0.7.7 to v0.8](#from-v077-to-v08) first, then Part 1.
-
-After updating, delete your build folders or do a clean build.
-
-Examples use `using namespace tc;` and `using namespace std;`, with objects stored as `tcApp` members. The guide is English only.
+Until v1.0.0, `dist` remains a deprecated alias and `dist.json` is read with a warning when `pack.json` is absent. When both files exist, `pack.json` takes precedence and a warning asks you to delete or merge `dist.json`. `--init` never overwrites either file; rename `dist.json` before using it.
 
 ## From v0.8 to v0.9
 
@@ -29,7 +25,7 @@ For apps and addons written for v0.8, these are the source and behavior changes 
 
 ### VideoPlayer and VideoGrabber getPixels()
 
-`VideoPlayer::getPixels()` and `VideoGrabber::getPixels()` now return `const Pixels&` instead of a raw pointer, giving read-only access to frame dimensions, format and RGBA bytes (#1546, PR #1589).
+`VideoPlayer::getPixels()` and `VideoGrabber::getPixels()` now return `const Pixels&` instead of a raw pointer, giving read-only access to frame dimensions, format and RGBA bytes.
 
 Before (`video` is a `VideoPlayer` member; the same change applies to `VideoGrabber`):
 
@@ -47,39 +43,40 @@ void tcApp::update() {
 }
 ```
 
-The returned storage belongs to the video object. For editable pixels, use `clone()` to copy it into an owned `Pixels` member:
+The returned storage belongs to the video object. Use `video.getPixels().clone()` for an editable owned copy.
+
+During hardware decoding, `getPixels()` and `getTexture()` may be empty; use `draw()` for display. For CPU pixels, draw into an Fbo and check readback success. The following example uses members declared in `tcApp.h` and methods declared there as overrides:
 
 ```cpp
+// tcApp.h
+VideoPlayer video;
+Fbo fbo;
+Pixels pixels;
+
+// tcApp.cpp
+void tcApp::setup() {
+    if (!video.load("movie.mp4")) return;
+    fbo.allocate(video.getWidth(), video.getHeight());
+    video.play();
+}
 void tcApp::update() {
-    pixels = video.getPixels().clone();
+    video.update();
+    if (!video.isFrameNew()) return;
+    {
+        auto target = fbo.scoped();
+        video.draw(0, 0);
+    }
+    if (fbo.readPixels(pixels)) {
+        logNotice() << pixels.getWidth();
+    }
 }
-```
-
-`VideoPlayer::getPixels()` and `getTexture()` may be empty during hardware decoding on any platform; pixel access does not trigger conversion or GPU readback. Use `video.draw()` for display. To obtain CPU pixels, allocate an `Fbo` member to the video's dimensions after loading, in `tcApp::setup()`:
-
-```cpp
-fbo.allocate(video.getWidth(), video.getHeight());
-```
-
-In `tcApp::update()`, after `video.update()` and only when `video.isFrameNew()`, draw into that Fbo in a scope:
-
-```cpp
-{ auto target = fbo.scoped();
-    video.draw(0, 0);
-}
-```
-
-After the scope ends, read into a `Pixels pixels` member and check success before using it:
-
-```cpp
-if (fbo.readPixels(pixels)) logNotice() << pixels.getWidth();
 ```
 
 Fbo readback does not work on the Vulkan beta; see [Vulkan backend (beta)](#vulkan-backend-beta).
 
 ### Window::getFps() and getTargetFps()
 
-`Window::getFps()` now measures that window's update rate, matching global `getFps()`, so code that needs the configured drawing target must use `Window::getTargetFps()` (#1562, PR #1575).
+`Window::getFps()` now measures that window's update rate, matching global `getFps()`, so code that needs the configured drawing target must use `Window::getTargetFps()`.
 
 Before (reading the configured target):
 
@@ -101,7 +98,7 @@ The target retains `VSYNC` (-1), `EVENT_DRIVEN` (0), or a positive rate. Global 
 
 ### MouseButton in events and mouse state
 
-`MouseEventArgs::button`, `MouseDragEventArgs::button` and `getMouseButton()` now use `MouseButton` instead of integers, matching input injection (#1564, PR #1586).
+`MouseEventArgs::button`, `MouseDragEventArgs::button` and `getMouseButton()` now use `MouseButton` instead of integers, matching input injection.
 
 Before:
 
@@ -131,7 +128,7 @@ The deprecated short `(Vec2, int)` callbacks still take integers; prefer the ric
 
 ### DragDropEventArgs::files and filesDropped()
 
-Dropped file lists now use `vector<filesystem::path>`, matching file-open events and preserving native paths (#1565, PR #1579).
+Dropped file lists now use `vector<filesystem::path>`, matching file-open events and preserving native paths.
 
 Before:
 
@@ -167,7 +164,7 @@ void tcApp::filesDropped(const DragDropEventArgs& e) {
 
 ### TouchEventArgs::touches
 
-`TouchEventArgs::touches` is now a `vector<TouchPoint>` containing only the event's active entries, removing the fixed array's inactive slots and separate `numTouches` count (#1570, PR #1577).
+`TouchEventArgs::touches` is now a `vector<TouchPoint>` containing only the event's active entries, removing the fixed array's inactive slots and separate `numTouches` count.
 
 Before:
 
@@ -187,11 +184,11 @@ void tcApp::touchPressed(const TouchEventArgs& e) {
 
 Use `e.touches.size()` for the count, including when constructing injected events; `numTouches` is removed. `MAX_TOUCHES` remains the backend bound, not the event's count. `x()`, `y()` and `id()` read the first entry, or return zero when empty.
 
-### HapPlayer::getPixels()
+### tcx::hap::Player::getPixels()
 
-`tcx::hap::HapPlayer::getPixels()` now always returns empty `Pixels`, keeping Hap frames compressed on the GPU instead of silently decoding a full RGBA frame in a getter (#1593, PR #1595).
+`tcx::hap::Player::getPixels()` now always returns empty `Pixels`, keeping Hap frames compressed on the GPU instead of silently decoding a full RGBA frame in a getter.
 
-Before (`hap` is a `tcx::hap::HapPlayer` member, with the tcxHap addon enabled):
+Before (`hap` is a `tcx::hap::Player` member, with the tcxHap addon enabled):
 
 ```cpp
 void tcApp::update() {
@@ -223,7 +220,7 @@ Fbo readback does not work on the Vulkan beta; see [Vulkan backend (beta)](#vulk
 
 ### EasyCam mouse button setters
 
-`EasyCam` now names its enum setters `setOrbitMouseButton()` and `setPanMouseButton()` to match `MouseButton` and their getters (PR #1603).
+`EasyCam` now names its enum setters `setOrbitMouseButton()` and `setPanMouseButton()` to match `MouseButton` and their getters.
 
 Before (`cam` is an `EasyCam` member):
 
@@ -249,8 +246,8 @@ The integer setters `setOrbitButton(int)` / `setPanButton(int)` and integer gett
 
 Additional breaks found in the merged v0.9 PRs are included in the migration examples:
 
-- PR #1589: video pixels are read-only, including from non-const players and grabbers; use `clone()` into owned `Pixels` to edit ([VideoPlayer and VideoGrabber getPixels()](#videoplayer-and-videograbber-getpixels)).
-- PR #1592: `VideoPlayer::getTexture()` may be empty during hardware decoding on any platform; use `draw()` into an Fbo for pixels ([VideoPlayer and VideoGrabber getPixels()](#videoplayer-and-videograbber-getpixels)).
+- video pixels are read-only, including from non-const players and grabbers; use `clone()` into owned `Pixels` to edit ([VideoPlayer and VideoGrabber getPixels()](#videoplayer-and-videograbber-getpixels)).
+- `VideoPlayer::getTexture()` may be empty during hardware decoding on any platform; use `draw()` into an Fbo for pixels ([VideoPlayer and VideoGrabber getPixels()](#videoplayer-and-videograbber-getpixels)).
 
 ### Vulkan backend (beta)
 
@@ -324,8 +321,8 @@ Each section starts with the changes that can break your code: it no longer comp
 - [Async work and threads](#async-work-and-threads): [runOnMainThread() runs between turns, and drops work for an ended App](#runonmainthread-runs-between-turns-and-drops-work-for-an-ended-app) · [Thread::waitForThread() on its own thread](#threadwaitforthread-on-its-own-thread)
 - [Rendering](#rendering): [Every angle is in radians; degrees use Deg names](#every-angle-is-in-radians-degrees-use-deg-names) · [Each Fbo has its own matrices, camera and clipping](#each-fbo-has-its-own-matrices-camera-and-clipping) · [Scissor rectangles use logical coordinates](#scissor-rectangles-use-logical-coordinates) · [grabScreen() reads the finished frame in afterFrame](#grabscreen-reads-the-finished-frame-in-afterframe) · [The swapchain pass functions are removed](#the-swapchain-pass-functions-are-removed) · [Cubemap textures are uploaded in one call](#cubemap-textures-are-uploaded-in-one-call) · [Shader subclasses use pipelineForCurrentTarget()](#shader-subclasses-use-pipelineforcurrenttarget) · [Fbo::readPixels() on float Fbos, and failed allocations](#fboreadpixels-on-float-fbos-and-failed-allocations)
 - [Loading and saving](#loading-and-saving): [Saving and recording return SaveResult](#saving-and-recording-return-saveresult) · [OBJ and glTF loading return LoadResult](#obj-and-gltf-loading-return-loadresult) · [OBJ export returns SaveResult](#obj-export-returns-saveresult) · [LoadError has two new values](#loaderror-has-two-new-values) · [Sound files are found through getDataPath()](#sound-files-are-found-through-getdatapath)
-- [Devices](#devices): [Serial](#serial) · [VideoGrabber](#videograbber) · [MidiIn and MidiOut (tcxMidi)](#midiin-and-midiout-tcxmidi) · [AudioEngine and MicInput](#audioengine-and-micinput) · [DepthCamera backends return an owned Device](#depthcamera-backends-return-an-owned-device) · [DepthCamera connection state](#depthcamera-connection-state)
-- [Networking and addons](#networking-and-addons): [OscReceiver::setup() owns its port](#oscreceiversetup-owns-its-port) · [OSC and MIDI receive queues](#osc-and-midi-receive-queues) · [TcpServer limits clients to 64 by default](#tcpserver-limits-clients-to-64-by-default) · [tcxCurl follows redirects and limits response size](#tcxcurl-follows-redirects-and-limits-response-size) · [tcxWebSocket limits message size](#tcxwebsocket-limits-message-size) · [Box2D ownership and contact events](#box2d-ownership-and-contact-events)
+- [Devices](#devices): [Serial](#serial) · [VideoGrabber](#videograbber) · [tcx::midi::MidiIn and tcx::midi::MidiOut (tcxMidi)](#tcxmidimidiin-and-tcxmidimidiout-tcxmidi) · [AudioEngine and MicInput](#audioengine-and-micinput) · [tcx::depthcamera::Camera backends return an owned Device](#tcxdepthcameracamera-backends-return-an-owned-device) · [tcx::depthcamera::Camera connection state](#tcxdepthcameracamera-connection-state)
+- [Networking and addons](#networking-and-addons): [tcx::osc::Receiver::setup() owns its port](#tcxoscreceiversetup-owns-its-port) · [OSC and MIDI receive queues](#osc-and-midi-receive-queues) · [TcpServer limits clients to 64 by default](#tcpserver-limits-clients-to-64-by-default) · [tcxCurl follows redirects and limits response size](#tcxcurl-follows-redirects-and-limits-response-size) · [tcxWebSocket limits message size](#tcxwebsocket-limits-message-size) · [Box2D ownership and contact events](#box2d-ownership-and-contact-events)
 - [Limits that are gone](#limits-that-are-gone)
 - [Tools, build and MCP](#tools-build-and-mcp): [TrussC.h no longer brings in the HTTP library's system headers](#trussch-no-longer-brings-in-the-http-librarys-system-headers) · [MCP tools need a dev build or a grant](#mcp-tools-need-a-dev-build-or-a-grant) · [MCP window ids](#mcp-window-ids) · [The MCP port line is only on the Logger](#the-mcp-port-line-is-only-on-the-logger) · [Shader targets in custom CMake](#shader-targets-in-custom-cmake)
 - [New in v0.8.0](#new-in-v080)
@@ -738,15 +735,24 @@ So a transform outside the Fbo no longer affects drawing inside it. Put each tra
 
 ```cpp
 // Before: relied on the outer transform reaching the drawing inside the Fbo
-pushMatrix(); translate(20, 10);
-fbo.begin(); mesh.draw(); fbo.end();
+pushMatrix();
+translate(20, 10);
+fbo.begin();
+mesh.draw();
+fbo.end();
 popMatrix();
 
 // After: each transform stays on its own target
 fbo.begin();
-pushMatrix(); translate(20, 10); mesh.draw(); popMatrix();
+pushMatrix();
+translate(20, 10);
+mesh.draw();
+popMatrix();
 fbo.end();
-pushMatrix(); translate(100, 40); fbo.draw(0, 0); popMatrix();
+pushMatrix();
+translate(100, 40);
+fbo.draw(0, 0);
+popMatrix();
 ```
 
 - **Balance pushes and pops on the same target.** This covers matrices, scissor, and EasyCam `begin()`/`end()`. Pushes left open inside an Fbo are warned about and discarded at `end()`. A push made on the screen cannot be popped, and does not clip, inside an Fbo.
@@ -802,13 +808,19 @@ v0.7.7 told you to call it outside `draw()`, for example at the end of `update()
 ```cpp
 // Before
 void tcApp::update() {
-    if (captureRequested) { grabScreen(pixels); captureRequested = false; }
+    if (captureRequested) {
+        grabScreen(pixels);
+        captureRequested = false;
+    }
 }
 
 // After: captureListener is an EventListener member
 void tcApp::setup() {
     captureListener = events().afterFrame.listen([this] {
-        if (captureRequested) { grabScreen(pixels); captureRequested = false; }
+        if (captureRequested) {
+            grabScreen(pixels);
+            captureRequested = false;
+        }
     });
 }
 ```
@@ -822,11 +834,15 @@ void tcApp::setup() {
 ```cpp
 // Before
 suspendSwapchainPass();
-fbo.begin(); /* ... */ fbo.end();
+fbo.begin();
+// ...
+fbo.end();
 resumeSwapchainPass();
 
 // After
-fbo.begin(); /* ... */ fbo.end();
+fbo.begin();
+// ...
+fbo.end();
 ```
 
 #### Cubemap textures are uploaded in one call
@@ -914,7 +930,7 @@ What else changes:
 
 #### OBJ and glTF loading return LoadResult
 
-`tcx::obj::ObjLoader::load()` and `tcx::gltf::GltfModel::load()` now return `LoadResult` instead of `bool`. `if (model.load(path))` keeps working. Code that assigns, passes or returns the result as a `bool` needs `.ok()` or an explicit cast:
+`tcx::obj::Loader::load()` and `tcx::gltf::Model::load()` now return `LoadResult` instead of `bool`. `if (model.load(path))` keeps working. Code that assigns, passes or returns the result as a `bool` needs `.ok()` or an explicit cast:
 
 ```cpp
 // Before
@@ -928,12 +944,12 @@ if (!result) { /* result.error and result.message; already logged */ }
 
 - A missing file returns `FileNotFound` and logs `file not found: <resolved path>`. Data the loader rejects returns `DecodeFailed` with one error.
 - Relative paths are resolved through `getDataPath()`. Neither loader has `getPath()`.
-- `GltfModel::load()` now takes `const fs::path&`; a `std::string` still converts. For UTF-8 text on Windows, pass `utf8ToPath(text)` so it becomes a native path.
+- `tcx::gltf::Model::load()` now takes `const fs::path&`; a `std::string` still converts. For UTF-8 text on Windows, pass `utf8ToPath(text)` so it becomes a native path.
 - External buffer and image URIs in glTF now decode percent escapes, such as `a%20b.png` for `a b.png`.
 
 #### OBJ export returns SaveResult
 
-`tcx::obj::ObjExporter::save()` now returns `SaveResult`. `if (exporter.save("model.obj"))` still works. Use `.ok()` when storing or passing the result as a `bool`, or keep the result to inspect the failure:
+`tcx::obj::Exporter::save()` now returns `SaveResult`. `if (exporter.save("model.obj"))` still works. Use `.ok()` when storing or passing the result as a `bool`, or keep the result to inspect the failure:
 
 ```cpp
 // Before
@@ -980,7 +996,7 @@ Some sounds whose format changes partway through now fail to load instead of pla
 
 ### Devices
 
-`Serial`, `VideoGrabber`, `DepthCamera`, `MidiIn`/`MidiOut`, `AudioEngine` and `MicInput` now share one small surface, described in [DEVICE_LIFECYCLE.md](../architecture/DEVICE_LIFECYCLE.md):
+`Serial`, `VideoGrabber`, `tcx::depthcamera::Camera`, `tcx::midi::MidiIn`/`tcx::midi::MidiOut`, `AudioEngine` and `MicInput` now share one small surface, described in [DEVICE_LIFECYCLE.md](../architecture/DEVICE_LIFECYCLE.md):
 
 - `setup(...)` opens a device; `setup()` with no arguments opens it again;
 - `isConnected()` tells you whether it is open;
@@ -1046,7 +1062,7 @@ if (!serial.isConnected() && getElapsedTime() - lastTry > 2.0f) {
 - `isInitialized()` stays as another name for `isConnected()`. `isConnected()` is also `false` while a macOS or iOS camera permission request is pending, as `isInitialized()` was.
 - Not in v0.8.0: a stable Windows camera ID (`uniqueId` is still the enumeration index), `setDeviceUniqueID()` and choosing a Windows native mode.
 
-#### MidiIn and MidiOut (tcxMidi)
+#### tcx::midi::MidiIn and tcx::midi::MidiOut (tcxMidi)
 
 Existing code compiles and behaves as before until the OS reports an opened port removed.
 
@@ -1088,24 +1104,24 @@ Everything that compiled before still compiles. The changes are new functions pl
 - **New: `engine.isConnected()` and `engine.close()`.** `isInitialized()` and `shutdown()` stay as other names for them.
 - **New: `MicInput` has `setup()`, `isConnected()`, `close()` and `onDisconnect`.** `setup()` is `start()` at the sample rate of the last start. The microphone is always the system default capture device. `isConnected()` is `isRunning()`, and `close()` is `stop()`. `isRunning()` also turns `false` when the OS stops the capture device, which on Windows includes a change of the default microphone; call `setup()` in the `onDisconnect` listener to reopen the default microphone. The web reports no loss.
 
-#### DepthCamera backends return an owned Device
+#### tcx::depthcamera::Camera backends return an owned Device
 
-This is for authors of `tcx::depthcamera::DepthCamera` backends (addon `tcxDepthCamera`). Replace the backend's `bool openDevice()`, `closeDevice()` and `captureInto()` overrides with `std::shared_ptr<Device> openDevice()`. Put the source's resources and the capture code in a `DepthCamera::Device` subclass:
+This is for authors of `tcx::depthcamera::Camera` backends (addon `tcxDepthCamera`). Replace the backend's `bool openDevice()`, `closeDevice()` and `captureInto()` overrides with `std::shared_ptr<Device> openDevice()`. Put the source's resources and the capture code in a `tcx::depthcamera::Camera::Device` subclass:
 
 ```cpp
 // Before
 bool MyCamera::openDevice() override;    // opened the SDK session on the backend
 void MyCamera::closeDevice() override;
-StreamFreshness MyCamera::captureInto(DepthFrame& dst) override;
+StreamFreshness MyCamera::captureInto(tcx::depthcamera::Frame& dst) override;
 
 // After
-struct SensorDevice : DepthCamera::Device {
+struct SensorDevice : tcx::depthcamera::Camera::Device {
     // Own the SDK session and everything capture touches here.
-    StreamFreshness captureInto(DepthFrame& dst) override;
+    StreamFreshness captureInto(tcx::depthcamera::Frame& dst) override;
     ~SensorDevice() override;   // release the SDK session here
 };
 
-shared_ptr<DepthCamera::Device> MyCamera::openDevice() {
+shared_ptr<tcx::depthcamera::Camera::Device> MyCamera::openDevice() {
     return make_shared<SensorDevice>();   // return nullptr if opening fails
 }
 ```
@@ -1114,10 +1130,10 @@ shared_ptr<DepthCamera::Device> MyCamera::openDevice() {
 - `captureInto()` still fills a complete frame and returns `StreamFreshness`; only its owner changes.
 - The capture run holds the Device until capture ends. `close()` from another thread waits for it. `close()` from inside capture asks it to stop and returns, and the worker releases the Device when it exits.
 - Backend destructors no longer need to call `close()` before their members are destroyed. `setup()` closes the previous run before opening a new Device.
-- Playback extensions move their `readExtraBlock()` / `decodesBlockType()` overrides into a `PlaybackDepthCamera::PlaybackDevice` subclass, and override the protected `makePlaybackDevice()` factory to return it. Keep custom decoding data in that Device or in shared storage it owns. `setLoop()` updates the active Device's flag, so it can still change looping during threaded playback.
+- Playback extensions move their `readExtraBlock()` / `decodesBlockType()` overrides into a `tcx::depthrecord::PlaybackCamera::PlaybackDevice` subclass, and override the protected `makePlaybackDevice()` factory to return it. Keep custom decoding data in that Device or in shared storage it owns. `setLoop()` updates the active Device's flag, so it can still change looping during threaded playback.
 - The external backends (`tcxOrbbec`, `tcxAzureKinect`, `tcxRealSense`) need the same change in their own repositories; the old capture hooks on the backend are removed.
 
-#### DepthCamera connection state
+#### tcx::depthcamera::Camera connection state
 
 Nothing is removed or renamed for apps, and a backend that already uses `std::shared_ptr<Device> openDevice()` compiles unchanged.
 
@@ -1133,9 +1149,9 @@ Nothing is removed or renamed for apps, and a backend that already uses `std::sh
 
 ### Networking and addons
 
-#### OscReceiver::setup() owns its port
+#### tcx::osc::Receiver::setup() owns its port
 
-`OscReceiver::setup(port)` now binds the port for itself alone. Before, it always turned on address and port reuse. So a second receiver on the same port, for example a second copy of the app, also bound without an error, and unicast messages reached only one of them. Now the second `setup()` returns `false` and reports the error through `onParseError` and the log. After a failed `setup()`, `getPort()` returns `0`.
+`tcx::osc::Receiver::setup(port)` now binds the port for itself alone. Before, it always turned on address and port reuse. So a second receiver on the same port, for example a second copy of the app, also bound without an error, and unicast messages reached only one of them. Now the second `setup()` returns `false` and reports the error through `onParseError` and the log. After a failed `setup()`, `getPort()` returns `0`.
 
 Core `UdpSocket` on Windows does the same: `bind()` on a socket that did not call `setReuseAddress(true)` or `setReusePort(true)` now sets `SO_EXCLUSIVEADDRUSE`, so it owns its port as it already did on macOS and Linux.
 
@@ -1158,7 +1174,7 @@ Messages that wait to be polled are now limited by size as well as by count: on 
 
 ```cpp
 // If you poll and fall behind, handle messages as they arrive instead:
-oscListener = osc.onMessageReceived.listen([this](OscMessage& m) { handle(m); }, Deliver::Main);
+oscListener = osc.onMessageReceived.listen([this](tcx::osc::Message& m) { handle(m); }, Deliver::Main);
 ```
 
 #### TcpServer limits clients to 64 by default
@@ -1176,7 +1192,7 @@ server.start(9000, 1000);
 
 - Redirects are now followed by default (before, they were not). An app that checked for a 3xx status now gets the final response instead. `setFollowRedirects(false)` brings back the old behavior. At most 5 hops, http and https only, and never from https to http. Credential headers such as `Authorization`, `Cookie` and `X-Api-Key` are dropped when a redirect goes to another origin.
 - A response larger than 64 MiB now fails, with status code `0` and an empty body. Raise the limit with `setResponseLimit()`.
-- Both changes apply to macOS, Windows, Linux and Android. On the web, `HttpClient` is not implemented yet, so neither applies there.
+- Both changes apply to macOS, Windows, Linux and Android. On the web, `tcx::curl::HttpClient` is not implemented yet, so neither applies there.
 
 ```cpp
 // To get the v0.7.7 behavior back:
@@ -1228,9 +1244,9 @@ These limits are removed. If your app needs a limit, set your own.
   AudioEngine::getInstance().setup(settings);
   ```
 
-- **OSC bundle nesting:** `OscBundle::MAX_NESTING_DEPTH` is removed. Bundles nest as deep as the 65,536-byte packet allows; the packet size limit stays. If you used the constant, delete the check or put your own limit in an `onBundleReceived` handler.
-  - `OscBundle` copies are now shallow: a bundle and its copies share their nested bundles, which are never changed once added. A copy costs one level, and the destructor walks the nesting without recursion.
-  - `OscBundle::Element` is now `std::variant<OscMessage, std::shared_ptr<OscBundle>>`.
+- **OSC bundle nesting:** `tcx::osc::Bundle::MAX_NESTING_DEPTH` is removed. Bundles nest as deep as the 65,536-byte packet allows; the packet size limit stays. If you used the constant, delete the check or put your own limit in an `onBundleReceived` handler.
+  - `tcx::osc::Bundle` copies are now shallow: a bundle and its copies share their nested bundles, which are never changed once added. A copy costs one level, and the destructor walks the nesting without recursion.
+  - `tcx::osc::Bundle::Element` is now `std::variant<tcx::osc::Message, std::shared_ptr<tcx::osc::Bundle>>`.
 - **Curves:** `kAppendCurveMaxPoints` is removed, and `appendCurve()` no longer refuses more than 100,000 points. Delete code that uses the constant.
 
   ```cpp
@@ -1276,6 +1292,15 @@ void tcApp::setup() {
 `trusscli build --mcp` and `run --mcp` set the CMake option `TRUSSC_MCP_DEV=ON`; a build without `--mcp` sets it `OFF`.
 
 `mcp::registerInspectionTools()`, `mcp::registerControlTools()` and `mcp::registerDebuggerTools()` are deprecated and will be removed in v1.0.0; use `mcp::setToolLevel()` instead. Until then they keep the v0.7.7 rule: they set the tool level but do not open the MCP server, which still needs `TRUSSC_MCP=1` or `mcp::startHttpServer()`. `mcp::setToolLevel()` opens the server by itself.
+
+`registerInspectionTools()` is deprecated in favor of `setToolLevel(ReadOnly)`;
+`registerControlTools()` and `registerDebuggerTools()` are deprecated in favor
+of `setToolLevel(Control)`. `enableDebugger()` remains a deprecated no-op;
+replace it with the appropriate grant. All four aliases are scheduled for
+removal at v1.0.0. Until then the three `register*Tools()` aliases keep the
+v0.7 rule: they set the level but do not open the server (`TRUSSC_MCP=1`,
+`startHttpServer()` or a dev build does), while `setToolLevel()` opens it.
+The environment change is breaking in v0.8.0.
 
 #### MCP window ids
 
@@ -1329,4 +1354,35 @@ You do not need these to upgrade.
 - **Devices:** the reopen calls, `isConnected()`, `close()` and `onDisconnect` described in [Devices](#devices).
 - **Hot reload:** `TC_NO_HOT_RELOAD("reason");` declares that code cannot be hot-reloaded, so a hot-reload build stops with that reason. tcxHap declares it on Windows, so a hot-reload build that uses tcxHap on Windows now stops with this message; remove `TC_HOT_RELOAD` to build normally.
 - **trusscli:** `-j` / `--jobs`, `build --dry-run`, and `build` / `run --mcp`.
-- **tcxImGui:** `imguiBegin()` / `ImGuiManager::begin()` now return `bool`; submit widgets only when it returns `true`. Existing code still compiles. New `setup(initialVertices)`, `setupOffscreen()` and `scoped()`. ImGui can now draw into an Fbo.
+- **tcxImGui:** `tcx::imgui::begin()` / `tcx::imgui::Manager::begin()` now return `bool`; submit widgets only when it returns `true`. Existing code still compiles. New `setup(initialVertices)`, `setupOffscreen()` and `scoped()`. ImGui can now draw into an Fbo.
+
+## Bundled addon API names for v1.0
+
+Public types use the addon namespace: `tcx::osc::Sender`, `tcx::obj::Loader`,
+`tcx::hap::Player`, `tcx::websocket::Client`, and `tcx::depthcamera::Frame`.
+`tcx::midi::MidiIn`, `tcx::midi::MidiOut`, `tcx::quadwarp::QuadWarp`,
+`tcx::lut::Lut3D`, and `tcx::lut::LutShader` keep their names. `tcx::lut::LutShader`
+avoids a collision with the core `Shader` name.
+
+Use `<tcxLut.h>`, `<tcxTls.h>`, and `<tcxWebSocket.h>` for those addons.
+InputReplay's individual headers are scoped, for example
+`<tcxInputReplay/Button.h>`; `<tcxInputReplay.h>` includes the toolbar.
+Public addon headers spell framework references `trussc::`; application code
+can continue to use `tc::` and `using namespace tc;`.
+
+Old type names, flat aliases, and replaced entry points are deprecated until
+v1.0.0. Use the addon namespace explicitly:
+
+```cpp
+void tcApp::setup() {
+    tcx::osc::Message message("/color");
+    message.addRgba({255, 128, 0, 255});
+}
+```
+
+`osc::Rgba` channels are OSC wire bytes, from 0 to 255, as in this example.
+Use `tcx::imgui::setup/shutdown/begin/end/wantsMouse/wantsKeyboard` for ImGui,
+and `osc::Receiver::onMessage/onBundle/onError` for OSC events.
+Create fresh Lua states with `tcx::lua::Bindings::createState()` and merge OBJ
+groups with `tcx::obj::Loader::toMesh()`. A depth `Recorder` finalizes itself
+on destruction.

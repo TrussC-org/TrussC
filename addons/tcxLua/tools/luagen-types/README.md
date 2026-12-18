@@ -26,6 +26,8 @@ Derives everything from the data:
 - skips **protected/private** members (`access`), **template** members, **unbindable**
   args (out-param / pointer / array), **`internal::`** incomplete types, and **fields**
   whose `type` is internal::/pointer/array (reference-data now carries field `type`)
+- skips method **overloads taking a `TC_LUA_SKIP` type** (e.g. `drawVertices(const IndexBuffer&)`):
+  `lua_skip` is per symbol, so a C++-only overload of a bound method is dropped here
 - **trailing-default arity expansion** (Lua optional args), like luagen Phase 1
 - **reference returns** use `-> decltype(auto)` (chaining `*this`, non-copyable refs)
 - qualifies TrussC types (`trussc::Vec2`), nested types (`trussc::SoundSource::Kind`),

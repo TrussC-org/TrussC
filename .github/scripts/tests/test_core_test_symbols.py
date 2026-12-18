@@ -8,8 +8,11 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+import sys
 from unittest.mock import patch
 
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 spec = importlib.util.spec_from_file_location(
     "check_core_test_symbols", Path(__file__).resolve().parents[1] / "check_core_test_symbols.py")

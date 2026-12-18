@@ -8,7 +8,8 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
-CLI = Path(os.environ.get('TRUSSCLI', ROOT / 'tools/bin/trusscli')).resolve()
+EXE = ".exe" if sys.platform == "win32" else ""
+CLI = Path(os.environ.get('TRUSSCLI', ROOT / ('tools/trusscli/bin/trusscli' + EXE))).resolve()
 FAKE = '''#!/usr/bin/env python3
 import json, os, pathlib, sys
 args = sys.argv[1:]
@@ -68,8 +69,8 @@ int main(int argc, char** argv) {
 ''', encoding='utf-8')
         cls.driver = scratch / 'driver'
         subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++17',
-            '-I', str(scratch), '-I', str(ROOT / 'tools/src'), '-I', str(ROOT / 'core/include'),
-            str(source), *[str(ROOT / 'tools/src' / (name + '.cpp')) for name in
+            '-I', str(scratch), '-I', str(ROOT / 'tools/trusscli/src'), '-I', str(ROOT / 'core/include'),
+            str(source), *[str(ROOT / 'tools/trusscli/src' / (name + '.cpp')) for name in
                 ('ProjectGenerator', 'ProjectOps', 'ProjectState', 'IdeHelper', 'VsDetector',
                  'AddonVersions', 'TrussCVersion', 'ProcessCapture')],
             '-o', str(cls.driver)], check=True, capture_output=True)
@@ -179,7 +180,7 @@ int main(int argc, char** argv) {
 
     def test_shared_choices_and_windows_sdk_check(self):
         # Compile the shared functions with a simulated host; no platform SDK is needed.
-        production = (ROOT / 'tools/src/ProjectState.cpp').read_text(encoding='utf-8')
+        production = (ROOT / 'tools/trusscli/src/ProjectState.cpp').read_text(encoding='utf-8')
         shared = production[production.index('vector<string> graphicsChoices('):]
         source = self.base / 'shared.cpp'
         source.write_text(r'''#include <algorithm>

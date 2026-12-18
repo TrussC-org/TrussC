@@ -38,6 +38,7 @@ using json = nlohmann::json;
 #include "tcThreadChannel.h"
 #include "tcVersion.h"
 #include "tcMcpLimits.h"
+namespace trussc::internal { void advanceWindowCaptures(const void* target); }
 namespace trussc::mcp::internal {
 // Retain only the outstanding screenshot slot through native completion.
 class WindowCaptureAdmission {
@@ -261,6 +262,7 @@ inline ReplyThunk carryCaptureAdmission(ReplyThunk work, std::shared_ptr<void> a
 struct DeferredResponse {
     json id = nullptr;  // request id retained for deferred error replies
     std::shared_ptr<std::promise<ReplyThunk>> response;  // unblocks the HTTP worker
+    std::function<bool()> ready; // optional nonblocking native completion test
     std::function<ReplyThunk()> makeEnvelope;            // main stage → worker thunk
     const void* target = nullptr;                        // explicit WindowContext to run in
     std::chrono::steady_clock::time_point deadline;      // give up without a frame after this
@@ -271,6 +273,10 @@ struct DeferredResponse {
     // about to be deleted (a guest tool capturing `this`, a status-image
     // getter). A host tool's deferral is not affected.
     const void* owner = nullptr;
+    // Window controls observe a few frames, or return current state on timeout,
+    // even when the target is occluded and never presents. No GPU work.
+    unsigned observationFrames = 0;
+    bool observeWindow = false;
     bool ownerRetired = false; // inert before capture destruction can reenter a drain
 };
 
@@ -285,9 +291,11 @@ struct DeferralState {
     json id = nullptr;  // copied into DeferredResponse when queued
     bool requested = false;                  // set by deferToolResultUntilAfterFrame()
     std::function<json()> produce;           // tool content producer (runs fully on main)
+    std::function<bool()> ready; // internal asynchronous capture readiness
     bool twoStageRequested = false;          // set by deferToolResultTwoStage()
     std::function<std::function<json()>()> produceTwoStage;  // main stage → worker stage
     const void* target = nullptr;            // explicit WindowContext after admission
+    bool observeWindow = false; // internal window-control observation, not a capture
     bool hasEnvelope = false;                // set by handleToolsCall(), read by processHttpQueue()
     std::function<ReplyThunk()> envelope;    // JSON-RPC reply builder (main part)
     // Registration owner of the code the deferred producer runs: the called
@@ -382,13 +390,14 @@ inline void completeRetiredResponse(DeferredResponse& entry) noexcept {
 // Run the deferred main stages aimed at an explicit WindowContext and unblock
 // their HTTP workers. Call right after that Window's present(). Only the main
 // part of each envelope runs here; the returned thunk executes on the HTTP
-// worker. A null target performs process deadline maintenance only. Non-presenting ticks use
-// frameAvailable=false: retry producers later, but still answer expired
-// requests without attempting a GPU readback.
+// worker. A null target maintains deadlines and hands off completed async
+// replies. Non-presenting ticks use frameAvailable=false: retry readback
+// producers later, but answer completed or expired requests without GPU work.
 inline void drainDeferredResponses(const void* targetWindow = nullptr,
                                    bool frameAvailable = true,
                                    std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now(),
                                    bool expireAllTargets = true) {
+    if (targetWindow && frameAvailable) ::trussc::internal::advanceWindowCaptures(targetWindow);
     std::vector<internal::DeferredResponse> ready;
     std::vector<internal::DeferredResponse> expired;
     {
@@ -406,8 +415,14 @@ inline void drainDeferredResponses(const void* targetWindow = nullptr,
             return;
         }
         for (auto& d : list) {
-            if (frameAvailable && d.target == targetWindow) ready.push_back(std::move(d));
+            if (d.observeWindow) {
+                if (frameAvailable && d.target == targetWindow && d.observationFrames) --d.observationFrames;
+                if (!d.observationFrames || now >= d.deadline) ready.push_back(std::move(d));
+                else keep.push_back(std::move(d));
+            }
+            else if (frameAvailable && d.target == targetWindow && !d.ready) ready.push_back(std::move(d));
             else if (((expireAllTargets && !targetWindow) || d.target == targetWindow) && now >= d.deadline) expired.push_back(std::move(d));
+            else if (d.ready && d.ready()) ready.push_back(std::move(d));
             else keep.push_back(std::move(d));
         }
         list.swap(keep);
@@ -537,7 +552,7 @@ inline void removeRegistrationsOwnedBy(const void* owner);   // after Server
 /// A named argument in a tool input schema.
 struct ToolArg {
     std::string name;
-    std::string type; // "string", "int", "float", "boolean", "object", "array"
+    std::string type; // "string", "integer", "number", "boolean", "object", "array"
     std::string description;
     bool required = true;
     json items = nullptr; // Optional array element schema.
@@ -838,6 +853,7 @@ private:
             auto& ds = internal::deferralState();
             ds.requested = false;
             ds.twoStageRequested = false;
+            ds.observeWindow = false;
             ds.id = id;
             ds.owner = tools_[name].owner;   // the handler may name another (setDeferralOwner)
 
@@ -1164,6 +1180,13 @@ TC_PLATFORMS("macos,windows,linux,ios,android") inline void processHttpQueue() {
                 d.target = ds.target;
                 d.deadline = std::chrono::steady_clock::now() + internal::kTargetedDeferralTimeout;
                 d.owner = ds.owner;
+                d.ready = std::move(ds.ready);
+                d.observeWindow = ds.observeWindow;
+                if (d.observeWindow) {
+                    d.observationFrames = 3;
+                    // Bound (liveness): a WM may never answer, including for an occluded window.
+                    d.deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
+                }
                 bool closed;
                 {
                     std::lock_guard<std::mutex> lock(internal::deferredResponsesMutex());
@@ -1272,8 +1295,12 @@ inline bool hasTool(const std::string& name) {
 // Argument Type Traits & Builder Helpers
 // ---------------------------------------------------------------------------
 
-template<typename T> struct TypeName { static constexpr const char* value = "string"; };
-template<> struct TypeName<int> { static constexpr const char* value = "integer"; };
+template<typename T> struct TypeName {
+    static_assert(std::is_integral_v<T>,
+                  "Unsupported MCP argument type: use an integral type, float, double, bool, std::string, or json");
+    static constexpr const char* value = "integer";
+};
+template<> struct TypeName<std::string> { static constexpr const char* value = "string"; };
 template<> struct TypeName<float> { static constexpr const char* value = "number"; };
 template<> struct TypeName<double> { static constexpr const char* value = "number"; };
 template<> struct TypeName<bool> { static constexpr const char* value = "boolean"; };

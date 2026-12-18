@@ -1,5 +1,12 @@
 # tcxLua
 
+Public C++ names live in `tcx::lua`. Compatibility names are deprecated and will be removed in v1.0.0.
+
+```cpp
+void tcApp::setup() { auto state = tcx::lua::Bindings().createState(); }
+```
+Create a fresh Lua state with `tcx::lua::Bindings().createState()`; options use `tcx::lua::Bindings::ModulePreferences`.
+
 - Using Lua 5.4 sources (NOTE: Lua 5.5 is currently not supported by Sol2)
 - Using [sol2](https://github.com/ThePhD/sol2).
 - Versions of Lua, sol2, LuaJIT and luajit-cmake: [docs/LICENSE.md](../../docs/LICENSE.md#third-party-libraries).
@@ -93,9 +100,9 @@ explicit and deterministic; do not rely on GC to call the owner's cleanup.
 All delivery runs on the main thread. Lua has no Deliver argument or
 audio-thread callback binding. Callback errors are logged and contained.
 Payloads can be retained; main-thread edits are written back before the next
-listener. `tcxLua::runFile` clears subscriptions before each load or reload,
+listener. `tcx::lua::Bindings::runFile` clears subscriptions before each load or reload,
 even on load failure. Hosts replacing scripts directly through sol2 call
-`tcxLua::clearEventListeners` first. App exit, hot reload unload, and Lua state
+`tcx::lua::Bindings::clearEventListeners` first. App exit, hot reload unload, and Lua state
 close also disconnect subscriptions. Create the Lua state in App setup or its
 constructor so exit hooks follow that App.
 
@@ -123,17 +130,17 @@ load it again to recover. Create the state in App setup or its constructor so
 its frame and exit hooks follow that App.
 
 ```cpp
-auto lua = tcxLua().getLuaState();
+auto lua = tcx::lua::Bindings().createState();
 
-tcxLua::runFile(*lua, getDataPath("sketch.lua"));  // streamed load + protected call
-tcxLua::call(*lua, "setup");                       // calls through sol::protected_function
-tcxLua::call(*lua, "keyPressed", key);             // arguments are passed on
+tcx::lua::Bindings::runFile(*lua, getDataPath("sketch.lua"));  // streamed load + protected call
+tcx::lua::Bindings::call(*lua, "setup");                       // calls through sol::protected_function
+tcx::lua::Bindings::call(*lua, "keyPressed", key);             // arguments are passed on
 ```
 
-- `tcxLua::call(sol::state&, const char* fn, args...)` returns `false` when the
+- `tcx::lua::Bindings::call(sol::state&, const char* fn, args...)` returns `false` when the
   call raised an error. When `fn` is nil (the script does not define it),
   nothing is called and nothing is logged; it also returns `false`.
-- `tcxLua::runFile(sol::state&, const fs::path&)` returns `false` for a missing
+- `tcx::lua::Bindings::runFile(sol::state&, const fs::path&)` returns `false` for a missing
   or unreadable file, a syntax error or an error while the file runs. Files are
   streamed through a native file handle, supporting Unicode paths on Windows,
   and Lua diagnostics include the UTF-8 file name. Local files have no size cap.
@@ -194,7 +201,7 @@ binding generator leaves them out.
 
 ## Lua module sandboxing
 
-`tcxLua::getLuaState()` accepts a `LuaModulePreferences` struct that controls which
+`tcx::lua::Bindings::createState()` accepts a `ModulePreferences` struct that controls which
 Lua standard libraries are loaded. The defaults are:
 
 | Module | Default | Notes |
@@ -206,11 +213,11 @@ Lua standard libraries are loaded. The defaults are:
 If your app only runs Lua scripts you authored and ship yourself, opting back in is fine:
 
 ```cpp
-tcxLua lua;
-tcxLua::LuaModulePreferences prefs;
+tcx::lua::Bindings lua;
+tcx::lua::Bindings::ModulePreferences prefs;
 prefs.io = true;
 prefs.package = true;   // needed for `require` of external Lua modules
-auto state = lua.getLuaState(prefs);
+auto state = lua.createState(prefs);
 ```
 
 **Do NOT enable `io` / `package` if any of these are true:**

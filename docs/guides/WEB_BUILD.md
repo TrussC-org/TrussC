@@ -1,5 +1,7 @@
 # Web Build (WebAssembly)
 
+## 1. Requirements
+
 A TrussC project can be built as a Web version that runs in the browser. The same source code is compiled
 to WebAssembly (WASM) with [Emscripten](https://emscripten.org/), and drawn with **WebGPU** or, as a
 fallback, **WebGL**.
@@ -8,8 +10,6 @@ This guide covers what you need to install, how to build and run from TrussC Hub
 caveats of each platform.
 
 ---
-
-## 1. Requirements
 
 ### Emscripten
 
@@ -33,10 +33,7 @@ switch the project to WebGL (see [Choose WebGPU or WebGL](#4-choose-webgpu-or-we
 
 The Web preset uses Ninja on Windows and Unix Makefiles on macOS/Linux, matching the native presets.
 
-- **Windows:** `trusscli` automatically uses the Ninja bundled with the detected Visual Studio
-  installation (the **C++ CMake tools for Windows** component). Otherwise, `ninja` must be on `PATH`.
-  The Web preset pins only the Ninja executable; Emscripten supplies the compiler, and no Visual Studio
-  developer shell is needed. Do not assume the Emscripten SDK provides Ninja.
+- **Windows:** `trusscli` finds the Ninja bundled with Visual Studio; otherwise put `ninja` on `PATH`.
 - **macOS / Linux:** `make` is used; nothing extra is needed.
 
 ---
@@ -95,9 +92,7 @@ trusscli update -p path/to/myProject --no-web
 
 `trusscli update --web` once is enough: later `update`, `addon add` and `addon remove` runs keep the Web
 target and its backend. The setting is stored in the project's `CMakePresets.json`, which is gitignored,
-so after a fresh clone you pass `--web` again. See
-[BUILD_SYSTEM.md › CLI Mode](BUILD_SYSTEM.md#cli-mode-automation) for how kept targets behave when their
-configure fails.
+so after a fresh clone you pass `--web` again. See [BUILD_SYSTEM.md › CLI Mode](BUILD_SYSTEM.md#cli-mode-automation) for target options.
 
 ### Build
 
@@ -189,9 +184,6 @@ configure (`trusscli update`, the Hub) restores the saved project choice.
 - **Graphics backend:** the Graphics setting of a native build (`TC_GFX_BACKEND`) does not apply. Web
   uses `TC_WEB_BACKEND` only.
 - **Page template:** the HTML page comes from `core/platform/web/shell.html`.
-- **Emscripten 6.x:** TrussC links with `-sGROWABLE_ARRAYBUFFERS=0` on Emscripten 6.0 and later, because
-  current browsers reject views over resizable buffers and apps would fail at runtime. You do not need
-  to set this yourself.
 
 ---
 

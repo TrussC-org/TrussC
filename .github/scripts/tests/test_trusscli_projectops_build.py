@@ -9,6 +9,7 @@ from pathlib import Path
 import select
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
@@ -16,7 +17,31 @@ import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
-CLI = Path(os.environ.get("TRUSSCLI", ROOT / "tools/bin/trusscli")).resolve()
+EXE = ".exe" if sys.platform == "win32" else ""
+CLI = Path(os.environ.get("TRUSSCLI", ROOT / ("tools/trusscli/bin/trusscli" + EXE))).resolve()
+
+
+def pe_fixture(pdb_path=None, pe32=False):
+    """One raw-data section, optionally containing a CodeView RSDS entry."""
+    data = bytearray(1024)
+    data[:2] = b'MZ'
+    struct.pack_into('<I', data, 0x3c, 0x80)
+    data[0x80:0x84] = b'PE\0\0'
+    optional_size = 224 if pe32 else 240
+    struct.pack_into('<HH', data, 0x84, 0x14c if pe32 else 0x8664, 1)
+    struct.pack_into('<H', data, 0x94, optional_size)
+    optional = 0x98
+    struct.pack_into('<H', data, optional, 0x10b if pe32 else 0x20b)
+    directories = optional + (96 if pe32 else 112)
+    struct.pack_into('<I', data, directories - 4, 16)
+    section = optional + optional_size
+    struct.pack_into('<IIII', data, section + 8, 512, 0x1000, 512, 512)
+    if pdb_path is not None:
+        rsds = b'RSDS' + bytes(range(16)) + struct.pack('<I', 1) + pdb_path.encode() + b'\0'
+        struct.pack_into('<II', data, directories + 6 * 8, 0x1000, 28)
+        struct.pack_into('<IIII', data, 512 + 12, 2, len(rsds), 0x1040, 576)
+        data[576:576 + len(rsds)] = rsds
+    return data
 
 
 def host_uses_deb():
@@ -52,15 +77,15 @@ class BuildOperationTests(unittest.TestCase):
             '#pragma GCC diagnostic ignored "-Wdangling-reference"\n#endif\n'
             'namespace tc { using Json = nlohmann::json; }\n', encoding="utf-8")
         cls.driver = scratch / "driver"
-        sources = ["ProjectDist", "Dist", "ProjectRun", "RunMonitor", "RunProfile", "AddressSymbolizer", "ClassGraph", "IncludeGraph", "IncludeGraphMonitor", "GraphLayout", "ProjectBuild", "UpdateAdvice", "ProjectOps", "ProjectGenerator", "ProjectState",
+        sources = ["ProjectDist", "Dist", "ProjectRun", "RunMcpInfo", "RunMonitor", "RunProfile", "AddressSymbolizer", "ClassGraph", "IncludeGraph", "IncludeGraphMonitor", "GraphLayout", "ProjectBuild", "UpdateAdvice", "ProjectOps", "ProjectGenerator", "ProjectState",
                    "BuildSetup", "BuildOutputFilter", "IdeHelper", "VsDetector",
                    "AddonVersions", "TrussCVersion", "ProcessCapture"]
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-pthread", "-Wall", "-Wextra", "-Werror",
                         "-Wno-missing-field-initializers",  # Dist.cpp uses defaulted CopyItem fields.
                         "-include", str(scratch / "TrussC.h"), "-I", str(scratch),
-                        "-I", str(ROOT / "tools/src"), "-I", str(ROOT / "core/include"),
+                        "-I", str(ROOT / "tools/trusscli/src"), "-I", str(ROOT / "core/include"),
                         str(ROOT / ".github/scripts/tests/projectops_build_driver.cpp"),
-                        *[str(ROOT / "tools/src" / (name + ".cpp")) for name in sources],
+                        *[str(ROOT / "tools/trusscli/src" / (name + ".cpp")) for name in sources],
                         *(["-Wl,--wrap=access"] if sys.platform == "linux" else []),
                         "-o", str(cls.driver)], check=True)
 
@@ -113,6 +138,37 @@ class BuildOperationTests(unittest.TestCase):
         if mode not in ("noisy", "run-noisy"):
             self.assertEqual(report["logs"], [event["message"] for event in report["events"]])
         return report
+
+    @unittest.skipUnless(sys.platform == 'linux', 'checks Linux owned-child reaping')
+    def test_native_cli_sigterm_reaps_child(self):
+        import signal
+        import time
+        self.env['TRUSSC_DIR'] = str(ROOT)
+        pid_file = self.base / 'app-pid'
+        (self.project / 'src/main.cpp').write_text(
+            '#include <unistd.h>\n#include <fstream>\nint main() {\n'
+            f' std::ofstream("{pid_file.as_posix()}") << getpid() << std::endl;\n'
+            ' for (;;) pause();\n}\n', encoding='utf-8')
+        process = subprocess.Popen([str(CLI), 'run', '-p', str(self.project)], env=self.env,
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding='utf-8')
+        child_pid = None
+        try:
+            deadline = time.monotonic() + 40
+            while not pid_file.exists() or not pid_file.read_text(encoding='utf-8').strip():
+                self.assertIsNone(process.poll(), 'CLI exited before app started')
+                self.assertLess(time.monotonic(), deadline, 'app did not start')
+                time.sleep(0.02)
+            child_pid = int(pid_file.read_text(encoding='utf-8'))
+            process.send_signal(signal.SIGTERM)
+            stdout, stderr = process.communicate(timeout=15)
+            self.assertEqual(process.returncode, -signal.SIGTERM, stdout + stderr)
+            self.assertFalse(Path(f'/proc/{child_pid}').exists(), 'child was not reaped')
+        finally:
+            if process.poll() is None:
+                process.kill()
+            process.communicate()
+            if child_pid and Path(f'/proc/{child_pid}').exists():
+                os.kill(child_pid, signal.SIGKILL)
 
     def test_run_log_contains_app_output_and_is_overwritten(self):
         # One build, two runs: the app prints a token file, so the second run
@@ -170,6 +226,18 @@ class BuildOperationTests(unittest.TestCase):
         self.assertIn("WORKSHOP_CONFIGURE_FAILURE: missing WorkshopSDK", diagnostic)
         self.assertIn(diagnostic, report["output"])
 
+    def test_build_parallel_budget_reaches_nested_commands(self):
+        (self.project / "budget.cmake").write_text(
+            'file(WRITE "${CMAKE_CURRENT_LIST_DIR}/budget.txt" "$ENV{CMAKE_BUILD_PARALLEL_LEVEL}")\n',
+            encoding="utf-8")
+        with (self.project / "CMakeLists.txt").open("a", encoding='utf-8') as recipe:
+            recipe.write('add_custom_target(budget ALL COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_SOURCE_DIR}/budget.cmake")\n')
+        self.env.update(CMAKE_BUILD_PARALLEL_LEVEL="8", MAKEFLAGS="-j8")
+        report = self.operate()
+        self.assertTrue(report["success"], report)
+        # The driver requests one job, overriding the inherited defaults.
+        self.assertEqual((self.project / "budget.txt").read_text(encoding='utf-8'), "1")
+
     @unittest.skipUnless(sys.platform == "linux", "fake tools on PATH")
     def test_update_build_and_run_in_special_character_path(self):
         folder = self.base / "a&b space 日本語 $(touch MARKER) `touch MARKER`"
@@ -223,7 +291,7 @@ elif "--build" not in sys.argv:
         self.assertTrue(all(cwd == str(self.project) for cwd, _ in calls), calls)
         self.assertEqual([args for _, args in calls[:2]],
                          [["--preset", "linux"], ["--preset", "linux"]])
-        self.assertTrue(all(args[:3] == ["--build", "--preset", "linux"]
+        self.assertTrue(all(args[args.index("--build"):args.index("--build")+3] == ["--build", "--preset", "linux"]
                             for _, args in calls[2:]), calls)
 
     def child_fixture(self, ignore=False, parent_exits=False):
@@ -499,6 +567,12 @@ sys.stdout.write("FIRST_OUTPUT\\n" + ("x" * {width} + "\\n") * {lines} + "LAST_O
                     f'return {code}; }}\n', encoding="utf-8")
                 modified = max(time.time(), self.app.stat().st_mtime if self.app.exists() else 0) + 3
                 os.utime(self.project / "src/main.cpp", (modified, modified))
+                # Make 3.81 compares whole seconds: an object rebuilt in the same second as the
+                # previous link would look no newer than the binary and skip the relink, so the
+                # old binary would run. Age the binary so the new object always relinks.
+                if self.app.exists():
+                    old = time.time() - 10
+                    os.utime(self.app, (old, old))
                 report = self.operate("run")
                 self.assertEqual(report["success"], code == 0, report)
                 self.assertEqual(report["exitCode"], code)
@@ -713,10 +787,196 @@ while True:
                 'import os, sys\nfrom pathlib import Path\n'
                 'if Path(sys.argv[0]).name != os.environ["DIST_STEP"]:\n'
                 '    sys.exit(0)\n'
-                'if Path(sys.argv[0]).name == "cmake" and "-E" in sys.argv[1:]:\n'
+                'if Path(sys.argv[0]).name == "cmake" and sys.argv[1:3] == ["-E", "tar"]:\n'
                 '    (Path(sys.argv[3]) / sys.argv[-2]).write_text("partial archive")\n'
                 + rest, encoding="utf-8")
             (self.base / "fake-bin" / tool).chmod(0o755)
+
+    @unittest.skipUnless(host_uses_deb() and all(shutil.which(tool) for tool in
+                         ("dpkg-deb", "dpkg-shlibdeps", "strip")), "requires Debian packaging tools")
+    def test_deb_permissions_and_missing_author(self):
+        self.env["TRUSSC_DIR"] = str(ROOT)
+        self.app.parent.mkdir(parents=True)
+        shutil.copy2('/bin/true', self.app)
+        data = self.app.parent / 'data'
+        data.mkdir()
+        (data / 'readme.txt').write_text('asset', encoding='utf-8')
+        (data / 'helper.sh').write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
+        for directory in (self.app.parent, data):
+            directory.chmod(0o775)
+        self.app.chmod(0o775)
+        (data / 'readme.txt').chmod(0o664)
+        (data / 'helper.sh').chmod(0o775)
+        (data / 'readme-link').symlink_to('readme.txt')
+        advice = 'No author in pack.json: the installer has no copyright line. Set "author" to fill it in.'
+        for author in (None, '', 'Example Studio'):
+            with self.subTest(author=author):
+                config = {} if author is None else {'author': author}
+                (self.project / 'pack.json').write_text(json.dumps(config), encoding='utf-8')
+                result = subprocess.run([str(self.driver), 'pack-installer', str(self.project)],
+                                        env=self.env, capture_output=True, text=True, encoding="utf-8", errors="replace", umask=0o002, check=True)
+                report = json.loads(result.stdout)
+                self.assertTrue(report['success'], report)
+                self.assertEqual(report['output'].count(advice), 0 if author else 1)
+                package = next((self.project / 'pack').glob('*.deb'))
+                listing = subprocess.check_output(['dpkg-deb', '-c', str(package)], text=True, encoding="utf-8", errors="replace")
+                modes = {}
+                for line in listing.splitlines():
+                    fields = line.split()
+                    mode, owner, path = fields[0], fields[1], fields[5]
+                    self.assertEqual(owner, 'root/root', line)
+                    modes[path] = mode
+                    if mode.startswith('d'):
+                        self.assertEqual(mode, 'drwxr-xr-x', line)
+                    elif mode.startswith('-'):
+                        expected = '-rwxr-xr-x' if 'x' in mode else '-rw-r--r--'
+                        self.assertEqual(mode, expected, line)
+                self.assertEqual(modes['./opt/sample/sample'], '-rwxr-xr-x')
+                self.assertEqual(modes['./opt/sample/data/helper.sh'], '-rwxr-xr-x')
+                self.assertEqual(modes['./opt/sample/data/readme.txt'], '-rw-r--r--')
+                self.assertTrue(modes['./opt/sample/data/readme-link'].startswith('l'))
+                self.assertTrue(modes['./usr/bin/sample'].startswith('l'))
+                self.assertEqual(self.app.stat().st_mode & 0o777, 0o775)
+                self.assertEqual((data / 'readme.txt').stat().st_mode & 0o777, 0o664)
+        (self.project / 'pack.json').write_text('{}', encoding='utf-8')
+        report = self.operate('pack')
+        self.assertNotIn(advice, report['output'])
+
+    def windows_symbols(self):
+        result = subprocess.run([str(self.driver), 'windows-symbols', str(self.project)],
+                                capture_output=True, text=True, encoding="utf-8", errors="replace", check=True)
+        report = json.loads(result.stdout)
+        self.assertTrue(report['success'], report)
+        return report
+
+    def test_windows_symbols_skip_same_stem_without_codeview(self):
+        binary = self.project / 'bin'
+        binary.mkdir()
+        (binary / 'sample.exe').write_bytes(pe_fixture())
+        (binary / 'sample.pdb').write_bytes(b'stale symbols')
+        report = self.windows_symbols()
+        self.assertEqual(report['symbols'], [])
+        self.assertIn('Skipped stale PDB sample.pdb', '\n'.join(report['warnings']))
+        self.assertEqual(report['symbolsDir'], '')
+        self.assertFalse(list((self.project / 'pack').glob('*-symbols')))
+
+    def test_windows_symbols_copy_codeview_matches(self):
+        binary = self.project / 'bin'
+        (binary / 'plugins').mkdir(parents=True)
+        (binary / 'sample.exe').write_bytes(pe_fixture(r'C:\build\renamed.PDB'))
+        (binary / 'library.DLL').write_bytes(pe_fixture('library.pdb', pe32=True))
+        (binary / 'plugins/helper.dll').write_bytes(pe_fixture(r'D:\obj\HELPER.PDB'))
+        (binary / 'excluded.dll').write_bytes(pe_fixture('excluded.pdb'))
+        for name in ('renamed.pdb', 'sample.pdb', 'old.pdb', 'library.PDB',
+                     'excluded.pdb', 'plugins/helper.pdb'):
+            (binary / name).write_bytes(b'fixture')
+        report = self.windows_symbols()
+        self.assertEqual(set(report['symbols']), {'renamed.pdb', 'library.PDB', 'plugins/helper.pdb'})
+        for stale in ('sample.pdb', 'old.pdb', 'excluded.pdb'):
+            self.assertIn('Skipped stale PDB ' + stale, '\n'.join(report['warnings']))
+        actual = {p.relative_to(report['symbolsDir']).as_posix()
+                  for p in Path(report['symbolsDir']).rglob('*') if p.is_file()}
+        self.assertEqual(actual, set(report['symbols']))
+
+    def test_nsis_omits_copyright_without_author(self):
+        for author in ('', 'Example Studio'):
+            script = subprocess.check_output([str(self.driver), 'nsis', str(self.project), author], text=True, encoding="utf-8", errors="replace")
+            self.assertEqual('LegalCopyright' in script, bool(author))
+            self.assertEqual('CompanyName' in script, bool(author))
+            self.assertNotIn('LegalCopyright" ""', script)
+            if author:
+                self.assertIn(author, script)
+
+    def test_nsis_failed_upgrade_aborts_before_removing_or_copying(self):
+        script = subprocess.check_output([str(self.driver), 'nsis', str(self.project)],
+                                         text=True, encoding='utf-8')
+        guard = ("  ClearErrors\n"
+                 "  ExecWait '\"$0\\Uninstall.exe\" /S _?=$0' $1\n"
+                 "  IfErrors previousUninstallFailed\n"
+                 "  IntCmp $1 0 previousUninstalled\n"
+                 "  previousUninstallFailed:\n"
+                 '  MessageBox MB_OK|MB_ICONSTOP "The previous version could not be uninstalled. '
+                 'Uninstall it manually, then run this installer again." /SD IDOK\n'
+                 "  SetErrorLevel 1\n"
+                 "  Abort\n"
+                 "  previousUninstalled:\n")
+        self.assertIn(guard, script)
+        end = script.index(guard) + len(guard)
+        self.assertLessEqual(end, script.index('  Delete "$0\\Uninstall.exe"'))
+        self.assertLess(end, script.index('  File /r '))
+
+    @unittest.skipUnless(host_uses_deb() and os.geteuid() != 0,
+                         "Debian staging permission fixtures require a non-root user")
+    def test_deb_staging_failures_stop_pack(self):
+        self.env['TRUSSC_DIR'] = str(ROOT)
+        self.app.parent.mkdir(parents=True)
+        shutil.copy2('/bin/true', self.app)
+        report = self.operate('pack')
+        self.assertTrue(report['success'], report)
+        package = next((self.project / 'pack').glob('*/sample')).parent
+        work = package.with_name(package.name + '-deb')
+        fake_bin = self.base / 'fake-bin'
+        fake_bin.mkdir()
+        calls = self.base / 'calls'
+        self.env.update(PATH=str(fake_bin) + os.pathsep + self.env['PATH'],
+                        TEST_STAGE=str(work), TEST_CALLS=str(calls))
+        script = f'#!{sys.executable}\n' + r'''import os, sys
+from pathlib import Path
+name = Path(sys.argv[0]).name
+work = Path(os.environ['TEST_STAGE'])
+case = os.environ['TEST_STAGE_FAILURE']
+with open(os.environ['TEST_CALLS'], 'a', encoding='utf-8') as log:
+    log.write(name + '\n')
+if name == 'strip':
+    if case == 'create-debian':
+        (work / 'debian').touch()
+    if case == 'create-control':
+        (work / 'root/DEBIAN').touch()
+    if case == 'write-control':
+        (work / 'root/DEBIAN/control').mkdir(parents=True)
+elif name == 'dpkg-shlibdeps':
+    print('shlibs:Depends=libc6')
+    if case == 'remove-debian':
+        (work / 'debian').chmod(0o500)
+elif name == 'dpkg-deb':
+    Path(sys.argv[-1]).write_text('package', encoding='utf-8')
+    if case == 'cleanup':
+        (work / 'blocked').mkdir()
+        (work / 'blocked/file').touch()
+        (work / 'blocked').chmod(0o500)
+'''
+        for tool in ('strip', 'dpkg-shlibdeps', 'dpkg-deb'):
+            (fake_bin / tool).write_text(script, encoding='utf-8')
+            (fake_bin / tool).chmod(0o755)
+        for case, expected, last_tool in (
+                ('remove-work', 'cannot remove ' + str(work), None),
+                ('create-debian', 'cannot create ' + str(work / 'debian'), 'strip'),
+                ('remove-debian', 'cannot remove ' + str(work / 'debian'), 'dpkg-shlibdeps'),
+                ('create-control', 'cannot create ' + str(work / 'root/DEBIAN'), 'dpkg-shlibdeps'),
+                ('write-control', 'cannot write ' + str(work / 'root/DEBIAN/control'), 'dpkg-shlibdeps'),
+                ('cleanup', 'cannot remove ' + str(work), 'dpkg-deb')):
+            with self.subTest(case=case):
+                self.env['TEST_STAGE_FAILURE'] = case
+                calls.write_text('', encoding='utf-8')
+                if case == 'remove-work':
+                    work.mkdir()
+                    (work / 'old-file').touch()
+                    work.chmod(0o500)
+                try:
+                    report = self.operate('pack-installer')
+                    self.assertFalse(report['success'], report)
+                    self.assertIn(expected, report['output'])
+                    invoked = calls.read_text(encoding='utf-8').splitlines()
+                    self.assertEqual(invoked[-1] if invoked else None, last_tool)
+                    if last_tool != 'dpkg-deb':
+                        self.assertNotIn('Building the .deb', report['output'])
+                finally:
+                    if work.exists():
+                        work.chmod(0o700)
+                        for path in work.rglob('*'):
+                            if path.is_dir():
+                                path.chmod(0o700)
+                        shutil.rmtree(work)
 
     @unittest.skipUnless(sys.platform == "linux", "Linux packaging fixtures")
     def test_dist_archive_and_installer_stop_cooperatively(self):

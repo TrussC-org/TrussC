@@ -12,13 +12,10 @@ using namespace tc;
 class tcApp : public App {
 public:
     void setup() override;
-    void update() override;
     void draw() override;
 
 private:
-    std::vector<StrokeMesh> strokes;        // Open shapes (3x3 grid)
-    std::vector<StrokeMesh> closedStrokes;  // Closed shapes (star)
-    StrokeMesh variableStroke;              // Variable width stroke
-
-    float strokeWidth = 20.0f;
+    vector<StrokeMesh> zigzags;   // 3 caps x 3 joins
+    vector<StrokeMesh> stars;     // closed paths, one per join
+    StrokeMesh wave;              // width changes along the line
 };

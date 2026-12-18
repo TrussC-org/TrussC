@@ -1,4 +1,5 @@
 {
+  "schemaVersion": 1,
   "description": "Hap video codec for fast GPU playback",
   "author": "tettou771",
   "license": "MIT",

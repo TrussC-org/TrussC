@@ -7,8 +7,8 @@
 
 #include <emscripten.h>
 #include "TrussC.h"
-#include <cstring>
-#include <cstdio>
+#include <cstdlib>
+#include <cstdint>
 
 namespace trussc {
 
@@ -17,28 +17,21 @@ namespace trussc {
 // ---------------------------------------------------------------------------
 
 // The URL is data, never JavaScript source; the script size is constant.
-EM_JS(int, tcVideoBeginLoad, (const char* pathPtr, size_t pathLength), {
-    // Stop existing video if any
-    if (window._trussc_player_video) {
-        window._trussc_player_video.pause();
-        window._trussc_player_video.remove();
-    }
-
-    if (window._trussc_player_object_url) {
-        URL.revokeObjectURL(window._trussc_player_object_url);
-        window._trussc_player_object_url = null;
-    }
+EM_JS(int, tcVideoBeginLoad, (uintptr_t id, const char* pathPtr, size_t pathLength), {
+    if (!Module.tcVideoPlayers) Module.tcVideoPlayers = new Map();
+    const state = {};
+    Module.tcVideoPlayers.set(id, state);
     // Initialize state
-    window._trussc_player_error = null;
-    window._trussc_player_ready = false;
-    window._trussc_player_playing = false;
-    window._trussc_player_frameNew = false;
-    window._trussc_player_finished = false;
-    window._trussc_player_width = 0;
-    window._trussc_player_height = 0;
-    window._trussc_player_duration = 0;
-    window._trussc_player_staging_bytes = 0;
-    window._trussc_player_staging_peak = 0;
+    state.error = null;
+    state.ready = false;
+    state.playing = false;
+    state.frameNew = false;
+    state.finished = false;
+    state.width = 0;
+    state.height = 0;
+    state.duration = 0;
+    state.staging_bytes = 0;
+    state.staging_peak = 0;
 
     // Create video element
     var video = document.createElement('video');
@@ -49,7 +42,7 @@ EM_JS(int, tcVideoBeginLoad, (const char* pathPtr, size_t pathLength), {
     video.preload = 'auto';
     video.style.display = 'none';
     document.body.appendChild(video);
-    window._trussc_player_video = video;
+    state.video = video;
 
     // Resolve path (data/xxx.mp4 -> xxx.mp4 or absolute URL)
     var videoPath = UTF8ToString(pathPtr, pathLength);
@@ -76,7 +69,7 @@ EM_JS(int, tcVideoBeginLoad, (const char* pathPtr, size_t pathLength), {
                 var capacity = 67108864;
                 var needed = FS.stat(videoPath).size;
                 function rejectStaging(bytes) {
-                    window._trussc_player_error = {message: 'Video file staging exceeds 64 MiB',
+                    state.error = {message: 'Video file staging exceeds 64 MiB',
                         code: -863, store: 'staging', needed: bytes, capacity: capacity};
                 }
                 // Bound (security): other-filesystem input is at most 64 MiB, with chunks plus Blob charged as staging copies. Overflow rejects the whole load and is counted.
@@ -109,23 +102,23 @@ EM_JS(int, tcVideoBeginLoad, (const char* pathPtr, size_t pathLength), {
                             chunks.push(chunk.subarray(0, filled));
                             retained += chunk.byteLength;
                         }
-                        window._trussc_player_staging_peak = Math.max(
-                            window._trussc_player_staging_peak, retained + (filled ? 0 : chunk.byteLength));
+                        state.staging_peak = Math.max(
+                            state.staging_peak, retained + (filled ? 0 : chunk.byteLength));
                         chunk = null;
                     }
                 } finally { FS.close(stream); }
                 // At most 64 MiB of chunk capacity plus 64 MiB of Blob.
                 // No Blob or URL is published until the complete read passes.
-                window._trussc_player_staging_peak = Math.max(
-                    window._trussc_player_staging_peak, retained + total);
+                state.staging_peak = Math.max(
+                    state.staging_peak, retained + total);
                 blob = new Blob(chunks, { type: 'video/mp4' });
                 chunks = null;
-                window._trussc_player_staging_bytes = total;
+                state.staging_bytes = total;
             }
             videoPath = URL.createObjectURL(blob);
-            window._trussc_player_object_url = videoPath;
+            state.object_url = videoPath;
         } catch (e) {
-            window._trussc_player_error = {message: 'Video file staging failed: ' + String(e), code: -864};
+            state.error = {message: 'Video file staging failed: ' + String(e), code: -864};
             return 1;
         }
     }
@@ -133,43 +126,43 @@ EM_JS(int, tcVideoBeginLoad, (const char* pathPtr, size_t pathLength), {
     video.src = videoPath;
 
     video.onloadedmetadata = function() {
-        if (window._trussc_player_video !== video) return;
+        if (Module.tcVideoPlayers.get(id) !== state) return;
         var w = video.videoWidth, h = video.videoHeight;
         if (w <= 0 || h <= 0) {
-            window._trussc_player_error = {message: 'Invalid video frame dimensions', code: -863};
+            state.error = {message: 'Invalid video frame dimensions', code: -863};
             video.pause(); return;
         }
-        window._trussc_player_width = video.videoWidth;
-        window._trussc_player_height = video.videoHeight;
-        window._trussc_player_duration = video.duration;
-        window._trussc_player_ready = true;
+        state.width = video.videoWidth;
+        state.height = video.videoHeight;
+        state.duration = video.duration;
+        state.ready = true;
 
         // Create canvas
         var canvas = document.createElement('canvas');
         canvas.width = video.videoWidth;
         canvas.height = video.videoHeight;
-        window._trussc_player_canvas = canvas;
-        window._trussc_player_ctx = canvas.getContext('2d', { willReadFrequently: true });
+        state.canvas = canvas;
+        state.ctx = canvas.getContext('2d', { willReadFrequently: true });
 
         console.log('[VideoPlayer] Web: loaded (' + video.videoWidth + 'x' + video.videoHeight + ', ' + video.duration.toFixed(2) + 's)');
     };
 
     video.onended = function() {
-        if (window._trussc_player_video !== video) return;
-        window._trussc_player_finished = true;
+        if (Module.tcVideoPlayers.get(id) !== state) return;
+        state.finished = true;
         if (video.loop) {
-            window._trussc_player_finished = false;
+            state.finished = false;
         }
     };
 
     video.onerror = function(e) {
-        if (window._trussc_player_video !== video) return;
-        window._trussc_player_error = {
+        if (Module.tcVideoPlayers.get(id) !== state) return;
+        state.error = {
             message: video.error && video.error.message || 'Video playback failed',
             code: video.error ? video.error.code : 0
         };
         video.pause();
-        window._trussc_player_playing = false;
+        state.playing = false;
     };
 
     // Start loading
@@ -178,15 +171,15 @@ EM_JS(int, tcVideoBeginLoad, (const char* pathPtr, size_t pathLength), {
     return 1;
 });
 
-EM_JS(double, tcVideoStagingBytes, (), { return window._trussc_player_staging_bytes || 0; });
-EM_JS(double, tcVideoStagingPeak, (), { return window._trussc_player_staging_peak || 0; });
-EM_JS(double, tcVideoErrorNeeded, (), { return window._trussc_player_error.needed || 0; });
-EM_JS(double, tcVideoErrorCapacity, (), { return window._trussc_player_error.capacity || 0; });
-EM_JS(int, tcVideoErrorIsStaging, (), { return window._trussc_player_error.store === 'staging'; });
+EM_JS(double, tcVideoStagingBytes, (uintptr_t id), { const state = Module.tcVideoPlayers.get(id); return state.staging_bytes || 0; });
+EM_JS(double, tcVideoStagingPeak, (uintptr_t id), { const state = Module.tcVideoPlayers.get(id); return state.staging_peak || 0; });
+EM_JS(double, tcVideoErrorNeeded, (uintptr_t id), { const state = Module.tcVideoPlayers.get(id); return state.error.needed || 0; });
+EM_JS(double, tcVideoErrorCapacity, (uintptr_t id), { const state = Module.tcVideoPlayers.get(id); return state.error.capacity || 0; });
+EM_JS(int, tcVideoErrorIsStaging, (uintptr_t id), { const state = Module.tcVideoPlayers.get(id); return state.error.store === 'staging'; });
 
-static void reportWebVideoStorageError(internal::VideoDecodeStatus& status) {
-    status.reject(uint64_t(tcVideoErrorNeeded()), uint64_t(tcVideoErrorCapacity()),
-        tcVideoErrorIsStaging() ? "Video file staging" : "Video decode storage");
+static void reportWebVideoStorageError(internal::VideoDecodeStatus& status, uintptr_t id) {
+    status.reject(uint64_t(tcVideoErrorNeeded(id)), uint64_t(tcVideoErrorCapacity(id)),
+        tcVideoErrorIsStaging(id) ? "Video file staging" : "Video decode storage");
     status.warn();
 }
 
@@ -198,16 +191,24 @@ bool VideoPlayer::loadPlatform(const fs::path& path) {
     decodeStatus_ = std::make_shared<internal::VideoDecodeStatus>();
     const double deadline = emscripten_get_now() + internal::webLoadTimeoutMSecs;
     std::string pathStr = internal::pathToUtf8(path);
-    int result = tcVideoBeginLoad(pathStr.c_str(), pathStr.size());
+    // Identities are never reused: callbacks from a closed load cannot target a new one.
+    static uint64_t nextId = 1;
+    if (nextId > UINT32_MAX) {
+        logError("VideoPlayer") << "Web player identities exhausted";
+        return false;
+    }
+    platformHandle_ = reinterpret_cast<void*>(static_cast<uintptr_t>(nextId++));
+    int result = tcVideoBeginLoad(reinterpret_cast<uintptr_t>(platformHandle_), pathStr.c_str(), pathStr.size());
     if (result <= 0) {
         logError("VideoPlayer") << "failed to load '" << pathStr << "' [Web]";
         return false;
     }
 
     // A successful synchronous load has a decoded first frame, including in setup().
-    while (!emscripten_run_script_int(
-        "!!window._trussc_player_error || (window._trussc_player_ready && "
-        "window._trussc_player_video.readyState >= 2)")) {
+    while (!EM_ASM_INT({
+        const state = Module.tcVideoPlayers.get($0);
+        return !!state.error || (state.ready && state.video.readyState >= 2);
+    }, reinterpret_cast<uintptr_t>(platformHandle_))) {
         if (emscripten_get_now() >= deadline) {
             closePlatform();
             webLoadResult_ = internal::reportWebLoadTimeout(path, "VideoPlayer");
@@ -215,18 +216,39 @@ bool VideoPlayer::loadPlatform(const fs::path& path) {
         }
         emscripten_sleep(10);
     }
-    if (emscripten_run_script_int("!!window._trussc_player_error")) {
-        if (emscripten_run_script_int("window._trussc_player_error.code == -863")) {
-            reportWebVideoStorageError(*decodeStatus_);
+    if (EM_ASM_INT({
+        const state = Module.tcVideoPlayers && Module.tcVideoPlayers.get($0);
+        if (!state) return 0;
+        return !!state.error;
+    }, reinterpret_cast<uintptr_t>(platformHandle_))) {
+        if (EM_ASM_INT({
+            const state = Module.tcVideoPlayers && Module.tcVideoPlayers.get($0);
+            if (!state) return 0;
+            return state.error.code == -863;
+        }, reinterpret_cast<uintptr_t>(platformHandle_))) {
+            reportWebVideoStorageError(*decodeStatus_, reinterpret_cast<uintptr_t>(platformHandle_));
         }
-        const std::string message = emscripten_run_script_string("window._trussc_player_error.message");
+        char* messagePtr = reinterpret_cast<char*>(EM_ASM_PTR({
+            const state = Module.tcVideoPlayers.get($0);
+            return stringToNewUTF8(state.error.message);
+        }, reinterpret_cast<uintptr_t>(platformHandle_)));
+        const std::string message = messagePtr;
+        std::free(messagePtr);
         webLoadResult_ = LoadResult::fail(LoadError::DecodeFailed, message);
         logError("VideoPlayer") << "failed to decode '" << pathStr << "' [Web]: " << message;
         closePlatform();
         return false;
     }
-    width_ = emscripten_run_script_int("window._trussc_player_width");
-    height_ = emscripten_run_script_int("window._trussc_player_height");
+    width_ = EM_ASM_INT({
+        const state = Module.tcVideoPlayers && Module.tcVideoPlayers.get($0);
+        if (!state) return 0;
+        return state.width;
+    }, reinterpret_cast<uintptr_t>(platformHandle_));
+    height_ = EM_ASM_INT({
+        const state = Module.tcVideoPlayers && Module.tcVideoPlayers.get($0);
+        if (!state) return 0;
+        return state.height;
+    }, reinterpret_cast<uintptr_t>(platformHandle_));
     size_t bytes = 0;
     if (!internal::VideoDecodeLimits::rgba(width_, height_, bytes)) {
         decodeStatus_->reject(bytes, 0);
@@ -246,75 +268,116 @@ bool VideoPlayer::loadPlatform(const fs::path& path) {
 }
 
 void VideoPlayer::closePlatform() {
-    emscripten_run_script(R"JS(
-        window._trussc_player_ready = false;
-        window._trussc_player_playing = false;
+    EM_ASM({
+        const state = Module.tcVideoPlayers && Module.tcVideoPlayers.get($0);
+        if (!state) return;
+        Module.tcVideoPlayers.delete($0);
+        state.ready = false;
+        state.playing = false;
 
-        if (window._trussc_player_video) {
-            var video = window._trussc_player_video;
-            window._trussc_player_video = null;
+        if (state.video) {
+            var video = state.video;
+            state.video = null;
             video.onloadedmetadata = video.onended = video.onerror = null;
             video.pause();
             video.removeAttribute('src');
             video.load(); // Abort any pending network request.
             video.remove();
         }
-        if (window._trussc_player_object_url) {
-            URL.revokeObjectURL(window._trussc_player_object_url);
-            window._trussc_player_object_url = null;
+        if (state.object_url) {
+            URL.revokeObjectURL(state.object_url);
+            state.object_url = null;
         }
-        window._trussc_player_canvas = null;
-        window._trussc_player_ctx = null;
+        state.canvas = null;
+        state.ctx = null;
 
         console.log('[VideoPlayer] Web: closed');
-    )JS");
+    }, reinterpret_cast<uintptr_t>(platformHandle_));
 
+    platformHandle_ = nullptr;
     logVerbose("VideoPlayer") << "closed [Web]";
 }
 
 void VideoPlayer::playPlatform() {
-    emscripten_run_script(R"JS(
-        if (window._trussc_player_video && window._trussc_player_ready) {
-            window._trussc_player_video.play();
-            window._trussc_player_playing = true;
-            window._trussc_player_finished = false;
+    EM_ASM({
+        const state = Module.tcVideoPlayers && Module.tcVideoPlayers.get($0);
+        if (!state) return;
+        if (state.video && state.ready) {
+            state.video.play();
+            state.playing = true;
+            state.finished = false;
         }
-    )JS");
+    }, reinterpret_cast<uintptr_t>(platformHandle_));
 }
 
 void VideoPlayer::stopPlatform() {
-    emscripten_run_script(R"JS(
-        if (window._trussc_player_video) {
-            window._trussc_player_video.pause();
-            window._trussc_player_video.currentTime = 0;
-            window._trussc_player_playing = false;
-            window._trussc_player_finished = false;
+    EM_ASM({
+        const state = Module.tcVideoPlayers && Module.tcVideoPlayers.get($0);
+        if (!state) return;
+        if (state.video) {
+            state.video.pause();
+            state.video.currentTime = 0;
+            state.playing = false;
+            state.finished = false;
         }
-    )JS");
+    }, reinterpret_cast<uintptr_t>(platformHandle_));
 }
 
 void VideoPlayer::setPausedPlatform(bool paused) {
     if (paused) {
-        emscripten_run_script("if (window._trussc_player_video) window._trussc_player_video.pause();");
+        EM_ASM({
+            const state = Module.tcVideoPlayers && Module.tcVideoPlayers.get($0);
+            if (!state) return;
+            if (state.video) state.video.pause();
+        }, reinterpret_cast<uintptr_t>(platformHandle_));
     } else {
-        emscripten_run_script("if (window._trussc_player_video) window._trussc_player_video.play();");
+        EM_ASM({
+            const state = Module.tcVideoPlayers && Module.tcVideoPlayers.get($0);
+            if (!state) return;
+            if (state.video) state.video.play();
+        }, reinterpret_cast<uintptr_t>(platformHandle_));
     }
 }
 
 void VideoPlayer::updatePlatform() {
-    if (emscripten_run_script_int("!!window._trussc_player_error")) {
-        const std::string message = emscripten_run_script_string("window._trussc_player_error.message");
-        int code = emscripten_run_script_int("window._trussc_player_error.code");
+    if (EM_ASM_INT({
+        const state = Module.tcVideoPlayers && Module.tcVideoPlayers.get($0);
+        if (!state) return 0;
+        return !!state.error;
+    }, reinterpret_cast<uintptr_t>(platformHandle_))) {
+        char* messagePtr = reinterpret_cast<char*>(EM_ASM_PTR({
+            const state = Module.tcVideoPlayers.get($0);
+            return stringToNewUTF8(state.error.message);
+        }, reinterpret_cast<uintptr_t>(platformHandle_)));
+        const std::string message = messagePtr;
+        std::free(messagePtr);
+        int code = EM_ASM_INT({
+            const state = Module.tcVideoPlayers && Module.tcVideoPlayers.get($0);
+            if (!state) return 0;
+            return state.error.code;
+        }, reinterpret_cast<uintptr_t>(platformHandle_));
         if (code == -863 && decodeStatus_) {
-            reportWebVideoStorageError(*decodeStatus_);
+            reportWebVideoStorageError(*decodeStatus_, reinterpret_cast<uintptr_t>(platformHandle_));
         }
-        emscripten_run_script("window._trussc_player_error = null;");
+        EM_ASM({
+            const state = Module.tcVideoPlayers && Module.tcVideoPlayers.get($0);
+            if (!state) return;
+            state.error = null;
+        }, reinterpret_cast<uintptr_t>(platformHandle_));
         reportPlaybackError(message, code);
         return;
     }
     // Update size if changed
-    int newWidth = emscripten_run_script_int("(window._trussc_player_video ? window._trussc_player_video.videoWidth : 0)");
-    int newHeight = emscripten_run_script_int("(window._trussc_player_video ? window._trussc_player_video.videoHeight : 0)");
+    int newWidth = EM_ASM_INT({
+        const state = Module.tcVideoPlayers && Module.tcVideoPlayers.get($0);
+        if (!state) return 0;
+        return (state.video ? state.video.videoWidth : 0);
+    }, reinterpret_cast<uintptr_t>(platformHandle_));
+    int newHeight = EM_ASM_INT({
+        const state = Module.tcVideoPlayers && Module.tcVideoPlayers.get($0);
+        if (!state) return 0;
+        return (state.video ? state.video.videoHeight : 0);
+    }, reinterpret_cast<uintptr_t>(platformHandle_));
 
     size_t bytes = 0;
     if (newWidth > 0 && newHeight > 0 && !internal::VideoDecodeLimits::rgba(newWidth, newHeight, bytes)) {
@@ -330,7 +393,11 @@ void VideoPlayer::updatePlatform() {
             return;
         }
         // Release the old canvas and texture before allocating the new size.
-        emscripten_run_script("if (window._trussc_player_canvas) { window._trussc_player_canvas.width = 0; window._trussc_player_canvas.height = 0; }");
+        EM_ASM({
+            const state = Module.tcVideoPlayers && Module.tcVideoPlayers.get($0);
+            if (!state) return;
+            if (state.canvas) { state.canvas.width = 0; state.canvas.height = 0; }
+        }, reinterpret_cast<uintptr_t>(platformHandle_));
         texture_.clear();
         width_ = newWidth;
         height_ = newHeight;
@@ -353,120 +420,123 @@ void VideoPlayer::updatePlatform() {
     if (!pixels_.isAllocated() || width_ <= 0 || height_ <= 0) return;
 
     // Get pixel data from JavaScript
-    char script[2048];
-    snprintf(script, sizeof(script), R"JS(
-        (function() {
-            var video = window._trussc_player_video;
-            if (!video || !window._trussc_player_ready) {
-                return 0;
-            }
+    EM_ASM_INT({
+        const state = Module.tcVideoPlayers.get($0);
+        if (!state) return 0;
+        var video = state.video;
+        if (!video || !state.ready) {
+            return 0;
+        }
 
-            var canvas = window._trussc_player_canvas;
-            var ctx = window._trussc_player_ctx;
-            if (!canvas || !ctx) return 0;
+        var canvas = state.canvas;
+        var ctx = state.ctx;
+        if (!canvas || !ctx) return 0;
 
-            // readyState >= 2 (HAVE_CURRENT_DATA) means frame is available
-            if (video.readyState < 2) return 0;
+        // readyState >= 2 (HAVE_CURRENT_DATA) means frame is available
+        if (video.readyState < 2) return 0;
 
-            var w = video.videoWidth;
-            var h = video.videoHeight;
-            if (w <= 0 || h <= 0) {
-                window._trussc_player_error = {message: 'Invalid video frame dimensions', code: -863};
-                video.pause(); return 0;
-            }
-            if (w != %d || h != %d) return 0;
-            if (canvas.width != w || canvas.height != h) {
-                canvas.width = w; canvas.height = h;
-            }
+        var w = video.videoWidth;
+        var h = video.videoHeight;
+        if (w <= 0 || h <= 0) {
+            state.error = ({message: 'Invalid video frame dimensions', code: -863});
+            video.pause(); return 0;
+        }
+        if (w != $1 || h != $2) return 0;
+        if (canvas.width != w || canvas.height != h) {
+            canvas.width = w; canvas.height = h;
+        }
 
-            // Draw video to canvas
-            ctx.drawImage(video, 0, 0, w, h);
+        // Draw video to canvas
+        ctx.drawImage(video, 0, 0, w, h);
 
-            // Get pixel data
-            var imageData = ctx.getImageData(0, 0, w, h);
-            var data = imageData.data;
-            if (data.length != w * h * 4) {
-                window._trussc_player_error = {message: 'Invalid video frame layout', code: -863};
-                video.pause(); return 0;
-            }
+        // Get pixel data
+        var imageData = ctx.getImageData(0, 0, w, h);
+        var data = imageData.data;
+        if (data.length != w * h * 4) {
+            state.error = ({message: 'Invalid video frame layout', code: -863});
+            video.pause(); return 0;
+        }
 
-            // Copy to WASM memory (RGBA)
-            var outBuffer = %u;
-            HEAPU8.set(data, outBuffer);
+        // Copy to WASM memory (RGBA)
+        var outBuffer = $3;
+        HEAPU8.set(data, outBuffer);
 
-            window._trussc_player_frameNew = true;
-            return 1;
-        })();
-    )JS", width_, height_, (unsigned int)(uintptr_t)pixels_.getData());
-
-    emscripten_run_script_int(script);
+        state.frameNew = true;
+        return 1;
+    }, reinterpret_cast<uintptr_t>(platformHandle_), width_, height_, pixels_.getData());
 }
 
 bool VideoPlayer::hasNewFramePlatform() const {
-    int result = emscripten_run_script_int(R"JS(
-        (function() {
-            if (window._trussc_player_frameNew) {
-                window._trussc_player_frameNew = false;
-                return 1;
-            }
-            return 0;
-        })();
-    )JS");
+    int result = EM_ASM_INT({
+        const state = Module.tcVideoPlayers && Module.tcVideoPlayers.get($0);
+        if (!state) return 0;
+        if (state.frameNew) {
+            state.frameNew = false;
+            return 1;
+        }
+        return 0;
+    }, reinterpret_cast<uintptr_t>(platformHandle_));
     return result != 0;
 }
 
 bool VideoPlayer::isFinishedPlatform() const {
-    int result = emscripten_run_script_int("(window._trussc_player_finished ? 1 : 0)");
+    int result = EM_ASM_INT({
+        const state = Module.tcVideoPlayers && Module.tcVideoPlayers.get($0);
+        if (!state) return 0;
+        return (state.finished ? 1 : 0);
+    }, reinterpret_cast<uintptr_t>(platformHandle_));
     return result != 0;
 }
 
-float VideoPlayer::getPositionPlatform() const {
+float VideoPlayer::getPosPlatform() const {
     // emscripten_run_script_double doesn't exist, multiply by 1000 and get as int
-    int pos1000 = emscripten_run_script_int(R"JS(
-        (function() {
-            var video = window._trussc_player_video;
-            if (!video || !window._trussc_player_ready || video.duration <= 0) return 0;
-            return Math.floor((video.currentTime / video.duration) * 1000);
-        })();
-    )JS");
+    int pos1000 = EM_ASM_INT({
+        const state = Module.tcVideoPlayers && Module.tcVideoPlayers.get($0);
+        if (!state) return 0;
+        var video = state.video;
+        if (!video || !state.ready || video.duration <= 0) return 0;
+        return Math.floor((video.currentTime / video.duration) * 1000);
+    }, reinterpret_cast<uintptr_t>(platformHandle_));
     return pos1000 / 1000.0f;
 }
 
-void VideoPlayer::setPositionPlatform(float pct) {
-    char script[256];
-    snprintf(script, sizeof(script), R"JS(
-        (function() {
-            var video = window._trussc_player_video;
-            if (video && window._trussc_player_ready && video.duration > 0) {
-                video.currentTime = %f * video.duration;
-            }
-        })();
-    )JS", pct);
-    emscripten_run_script(script);
+void VideoPlayer::setPosPlatform(float pct) {
+    EM_ASM({
+        const state = Module.tcVideoPlayers && Module.tcVideoPlayers.get($0);
+        if (state && state.ready && state.video.duration > 0)
+            state.video.currentTime = $1 * state.video.duration;
+    }, reinterpret_cast<uintptr_t>(platformHandle_), pct);
 }
 
 float VideoPlayer::getDurationPlatform() const {
     // Multiply by 1000 and get as int
-    int dur1000 = emscripten_run_script_int("(Math.floor((window._trussc_player_duration || 0) * 1000))");
+    int dur1000 = EM_ASM_INT({
+        const state = Module.tcVideoPlayers && Module.tcVideoPlayers.get($0);
+        if (!state) return 0;
+        return (Math.floor((state.duration || 0) * 1000));
+    }, reinterpret_cast<uintptr_t>(platformHandle_));
     return dur1000 / 1000.0f;
 }
 
 void VideoPlayer::setVolumePlatform(float vol) {
-    char script[128];
-    snprintf(script, sizeof(script), "if (window._trussc_player_video) window._trussc_player_video.volume = %f;", vol);
-    emscripten_run_script(script);
+    EM_ASM({
+        const state = Module.tcVideoPlayers && Module.tcVideoPlayers.get($0);
+        if (state) state.video.volume = $1;
+    }, reinterpret_cast<uintptr_t>(platformHandle_), vol);
 }
 
 void VideoPlayer::setSpeedPlatform(float speed) {
-    char script[128];
-    snprintf(script, sizeof(script), "if (window._trussc_player_video) window._trussc_player_video.playbackRate = %f;", speed);
-    emscripten_run_script(script);
+    EM_ASM({
+        const state = Module.tcVideoPlayers && Module.tcVideoPlayers.get($0);
+        if (state) state.video.playbackRate = $1;
+    }, reinterpret_cast<uintptr_t>(platformHandle_), speed);
 }
 
 void VideoPlayer::setLoopPlatform(bool loop) {
-    emscripten_run_script(loop ?
-        "if (window._trussc_player_video) window._trussc_player_video.loop = true;" :
-        "if (window._trussc_player_video) window._trussc_player_video.loop = false;");
+    EM_ASM({
+        const state = Module.tcVideoPlayers && Module.tcVideoPlayers.get($0);
+        if (state) state.video.loop = !!$1;
+    }, reinterpret_cast<uintptr_t>(platformHandle_), loop);
 }
 
 // HTMLVideoElement does not provide a reliable file frame rate.
@@ -492,8 +562,8 @@ uint32_t VideoPlayer::getAudioCodecPlatform() const {
     return 0;
 }
 
-std::vector<uint8_t> VideoPlayer::getAudioDataPlatform() const {
-    logWarning("VideoPlayer") << "getAudioData() is not supported on Web platform";
+std::vector<uint8_t> VideoPlayer::extractAudioDataPlatform() const {
+    logWarning("VideoPlayer") << "extractAudioData() is not supported on Web platform";
     return {};
 }
 

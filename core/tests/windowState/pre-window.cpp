@@ -43,9 +43,9 @@ void getters(const char* phase, float dpi, int width, int height) {
         for (bool fbo : {false, true}) {
             target.isFbo = fbo; target.width = 1001; target.height = 667;
             const float drawingScale = fbo ? 1.f : scale;
-            check(phase, "drawing width", getWidth() == int(1001 / drawingScale));
-            check(phase, "drawing height", getHeight() == int(667 / drawingScale));
-            check(phase, "drawing size", getSize() == Vec2(int(1001 / drawingScale), int(667 / drawingScale)));
+            check(phase, "drawing width", getViewportWidth() == int(1001 / drawingScale));
+            check(phase, "drawing height", getViewportHeight() == int(667 / drawingScale));
+            check(phase, "drawing size", getViewportSize() == Vec2(int(1001 / drawingScale), int(667 / drawingScale)));
             check(phase, "target pixel scale", internal::targetPixelScale() == drawingScale);
             check(phase, "fractional target logical size", internal::targetLogicalSize() == Vec2(1001 / drawingScale, 667 / drawingScale));
         }
@@ -68,9 +68,9 @@ void changingGetters(const char* phase) {
         {"window height independently", [](float d,int,int h) { return getWindowHeight()==int(h/(internal::pixelPerfectMode()?1.f:d)); }},
         {"window size independently", [](float d,int w,int h) { float s=internal::pixelPerfectMode()?1.f:d; return getWindowSize()==Vec2(int(w/s),int(h/s)); }},
         {"aspect independently", [](float,int w,int h) { return getAspectRatio()==float(w)/h; }},
-        {"drawing width independently", [](float d,int,int) { float s=internal::currentTarget().isFbo||internal::pixelPerfectMode()?1.f:d; return getWidth()==int(1001/s); }},
-        {"drawing height independently", [](float d,int,int) { float s=internal::currentTarget().isFbo||internal::pixelPerfectMode()?1.f:d; return getHeight()==int(667/s); }},
-        {"drawing size independently", [](float d,int,int) { float s=internal::currentTarget().isFbo||internal::pixelPerfectMode()?1.f:d; return getSize()==Vec2(int(1001/s),int(667/s)); }},
+        {"drawing width independently", [](float d,int,int) { float s=internal::currentTarget().isFbo||internal::pixelPerfectMode()?1.f:d; return getViewportWidth()==int(1001/s); }},
+        {"drawing height independently", [](float d,int,int) { float s=internal::currentTarget().isFbo||internal::pixelPerfectMode()?1.f:d; return getViewportHeight()==int(667/s); }},
+        {"drawing size independently", [](float d,int,int) { float s=internal::currentTarget().isFbo||internal::pixelPerfectMode()?1.f:d; return getViewportSize()==Vec2(int(1001/s),int(667/s)); }},
         {"target scale independently", [](float d,int,int) { return internal::targetPixelScale()==(internal::currentTarget().isFbo||internal::pixelPerfectMode()?1.f:d); }},
         {"target extent independently", [](float d,int,int) { float s=internal::currentTarget().isFbo||internal::pixelPerfectMode()?1.f:d; return internal::targetLogicalSize()==Vec2(1001/s,667/s); }},
         {"conversion independently", [](float d,int w,int) { return internal::framebufferToLogical(w,getDpiScale())==int(w/d); }},

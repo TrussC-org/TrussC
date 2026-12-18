@@ -1,4 +1,5 @@
 {
+  "schemaVersion": 1,
   "description": "TLS/SSL support (mbedTLS)",
   "author": "tettou771",
   "license": "MIT",

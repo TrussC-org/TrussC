@@ -8,7 +8,7 @@ definitions; strong duplicates are always reported.
 """
 
 import argparse
-import json
+from compile_commands import load_compile_commands
 from pathlib import Path
 import shlex
 import subprocess
@@ -37,7 +37,7 @@ WEAK_KINDS = frozenset("WVu")
 
 def combined_objects(build_dir, tests_dir):
     objects = {}
-    entries = json.loads((build_dir / "compile_commands.json").read_text(encoding="utf-8"))
+    entries = load_compile_commands(build_dir)
     for entry in entries:
         directory = Path(entry["directory"])
         source = (directory / entry["file"]).resolve()

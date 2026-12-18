@@ -48,7 +48,7 @@ struct Initial : App {
             first = internal::WindowRequestAccess::retainHostOwner(*getWindow());
             second = createWindow(WindowSettings{}.setSize(100, 100));
             check(bool(second), "native console creates sibling");
-            if (second) { second->setPosition(450, 80); second->setApp<Later>(); }
+            if (second) { second->setPos(450, 80); second->setApp<Later>(); }
             getWindow()->close();
         });
         closeQuery = events().closeRequested.listen([](CloseRequestEventArgs&) { check(false, "native code close bypasses initial query"); });

@@ -56,7 +56,7 @@ void checkFirstLivePositions() {
         const auto& binding = internal::WindowRequestAccess::binding(*window);
         if (binding.geometry.hiddenPosition) return false;
         int x = 0, y = 0;
-        const auto position = window->getPosition();
+        const auto position = window->getPos();
         const bool frame = visibilityFramePosition(sapp_x11_get_display(), xwindow(*window), x, y);
         std::printf("windowVisible: first live position %d,%d; native frame %d,%d\n", position.x, position.y, x, y);
         check("first live position follows completed map", sapp_tc_window_map_complete(binding.handle));
@@ -72,13 +72,13 @@ void checkFirstLivePositions() {
 #endif
 void show(Window& window) {
 #ifdef VISIBILITY_X11
-    const auto before = window.getPosition();
+    const auto before = window.getPos();
     const bool snapshot = internal::WindowRequestAccess::binding(window).geometry.hiddenPosition;
 #endif
     window.setVisible(true);
 #ifdef VISIBILITY_X11
     if (snapshot) {
-        const auto after = window.getPosition();
+        const auto after = window.getPos();
         check("show same-update position preserves snapshot", after.x == before.x && after.y == before.y);
         auto found = std::find_if(pendingPositionReads.begin(), pendingPositionReads.end(),
             [&](const auto& pending) { return pending.window == &window; });
@@ -128,7 +128,7 @@ void checkHiddenControls(Window& window, bool move = true) {
     check("hidden bringToFront logs Notice on every call", notices == 2);
     window.setVisible(false);
     window.setSize(120, 90);
-    if (move) window.setPosition(20, 20);
+    if (move) window.setPos(20, 20);
     check("hidden controls preserve requested visibility", !window.isVisible());
 #ifdef VISIBILITY_X11
     check("hidden bringToFront never maps", visibilityMapCount(xwindow(window)) == before);
@@ -297,7 +297,7 @@ struct Probe : App {
         check("hide takes effect immediately", !window->isVisible() && window->isOccluded());
         if (!decoratedMain) { setWindowDecorated(true); setWindowDecorated(false); }
         checkHiddenControls(*window);
-        window->setPosition(decoratedMain ? 200 : 10, decoratedMain ? 200 : 10);
+        window->setPos(decoratedMain ? 200 : 10, decoratedMain ? 200 : 10);
         secondary = createWindow(WindowSettings().setSize(100, 80).setVisible(false).setFullscreen(fullscreen));
         check("hidden secondary created", secondary && secondary->isOpen());
         if (!secondary) { exitApp(1); return; }
@@ -307,9 +307,9 @@ struct Probe : App {
         check("secondary never mapped at creation", visibilityMapCount(xwindow(*secondary)) == 0);
 #endif
         if (!fullscreen) {
-            secondary->setPosition(300, 100);
+            secondary->setPos(300, 100);
 #ifdef VISIBILITY_X11
-            check("start-hidden move reads requested position in same update", secondary->getPosition().x == 300 && secondary->getPosition().y == 100);
+            check("start-hidden move reads requested position in same update", secondary->getPos().x == 300 && secondary->getPos().y == 100);
 #endif
         }
         secondary->setApp<Secondary>();
@@ -348,15 +348,15 @@ struct Probe : App {
             check("X11 show maps both windows", visibilityWaitMapped(sapp_x11_get_display(), xwindow(*getWindow()), true) && visibilityWaitMapped(sapp_x11_get_display(), xwindow(*secondary), true));
 #endif
             if (!fullscreen) {
-                const auto position = secondary->getPosition();
+                const auto position = secondary->getPos();
                 if ((std::abs(position.x - 300) > 4 || std::abs(position.y - 100) > 4) &&
                     std::chrono::steady_clock::now() - phaseTime < std::chrono::seconds(2)) return;
                 std::printf("windowVisible: pre-first-show position after show: %d,%d\n", position.x, position.y);
                 check("pre-first-show position honored on first show", std::abs(position.x - 300) <= 4 && std::abs(position.y - 100) <= 4);
             }
 #ifdef VISIBILITY_X11
-            preHideMainPosition = getWindow()->getPosition();
-            preHideSecondaryPosition = secondary->getPosition();
+            preHideMainPosition = getWindow()->getPos();
+            preHideSecondaryPosition = secondary->getPos();
 #endif
             getWindow()->setVisible(false); secondary->setVisible(false);
             check("all windows hidden and occluded", !getWindow()->isVisible() && !secondary->isVisible() && getWindow()->isOccluded() && secondary->isOccluded());
@@ -367,14 +367,14 @@ struct Probe : App {
             check("hidden drawing stops while both Apps update", mainDraws == savedMainDraws && secondaryDraws == savedSecondaryDraws);
 #ifdef VISIBILITY_X11
             checkUnmapped(*getWindow()); checkUnmapped(*secondary);
-            check("main hidden position preserves pre-hide frame", getWindow()->getPosition().x == preHideMainPosition.x && getWindow()->getPosition().y == preHideMainPosition.y);
-            check("secondary hidden position preserves pre-hide frame", secondary->getPosition().x == preHideSecondaryPosition.x && secondary->getPosition().y == preHideSecondaryPosition.y);
+            check("main hidden position preserves pre-hide frame", getWindow()->getPos().x == preHideMainPosition.x && getWindow()->getPos().y == preHideMainPosition.y);
+            check("secondary hidden position preserves pre-hide frame", secondary->getPos().x == preHideSecondaryPosition.x && secondary->getPos().y == preHideSecondaryPosition.y);
 #endif
             checkHiddenControls(*getWindow()); checkHiddenControls(*secondary);
             if (!fullscreen) {
-                secondary->setPosition(400, 120);
+                secondary->setPos(400, 120);
 #ifdef VISIBILITY_X11
-                check("hidden move reads requested frame position", secondary->getPosition().x == 400 && secondary->getPosition().y == 120);
+                check("hidden move reads requested frame position", secondary->getPos().x == 400 && secondary->getPos().y == 120);
 #endif
             }
             show(*secondary);
@@ -386,7 +386,7 @@ struct Probe : App {
             check("completed show releases position snapshot", !internal::WindowRequestAccess::binding(*secondary).geometry.hiddenPosition);
 #endif
             if (!fullscreen) {
-                const auto position = secondary->getPosition();
+                const auto position = secondary->getPos();
                 if ((std::abs(position.x - 400) > 4 || std::abs(position.y - 120) > 4) &&
                     std::chrono::steady_clock::now() - phaseTime < std::chrono::seconds(2)) return;
                 std::printf("windowVisible: hidden-set position after show: %d,%d\n", position.x, position.y);

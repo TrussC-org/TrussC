@@ -42,6 +42,12 @@ void App::onSetupStart() { internal::resolveDataPathRootOnce(); }
 
 void internal::attachAppAudio(App& app) {
     if (app.cleanupCalled_) return;
+    if (app.constructorTicket_.hasAppAudioOverride && !AudioEngine::getInstance().isInitialized()) {
+        logWarning("App") << "audioOut()/audioIn() override detected, but AudioEngine is not initialized "
+            "after setup(). Call AudioEngine::getInstance().init() in setup(); "
+            "calling init() later (for example after choosing a device) is also fine. "
+            "This warning is emitted once per App at startup.";
+    }
     if (!app.audioOutListener_.isConnected()) {
         app.audioOutListener_ = AudioEngine::getInstance().audioOut.listen(
             [&app](AudioOutBuffer& b) { app.audioOut(b); }, appAudioPriority);

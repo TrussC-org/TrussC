@@ -9,7 +9,7 @@
 // Displays:
 //   - Platform (compile-time OS detection)
 //   - GraphicsBackend (runtime sokol_gfx backend query)
-//   - BuildInfo (timestamps injected by trussc_app() at CMake configure time)
+//   - BuildInfo (timestamps recorded by trussc_app() at build time)
 //
 // Handy for verifying behavior across macOS / Windows / Linux / iOS / Android /
 // Web (WebGL2 / WebGPU).

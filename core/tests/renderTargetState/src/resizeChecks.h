@@ -12,7 +12,7 @@ public:
     void setup() override {
         draw_ = events().draw.listen([this] {
             if (!ready || (scenario != 3 && scenario != 7)) return;
-            check("resize leaves active Fbo state intact", tc::getWidth() == 16 && tc::getHeight() == 12);
+            check("resize leaves active Fbo state intact", tc::getViewportWidth() == 16 && tc::getViewportHeight() == 12);
             // Restore before App::handleDraw/Node::drawTree pushes its own
             // matrix on the selected target. Closing the Fbo inside draw()
             // would discard that live framework push on the child target.

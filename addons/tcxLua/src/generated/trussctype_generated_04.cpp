@@ -24,246 +24,251 @@ auto tcxLuaConstructors() {
 #endif
 void tcxLuaGenShard_04(const std::shared_ptr<sol::state>& lua) {
     {
-        auto constructors = tcxLuaConstructors<trussc::App
-            , trussc::App()
+        auto constructors = tcxLuaConstructors<trussc::RectNodeButton
+            , trussc::RectNodeButton()
         >();
-        sol::usertype<trussc::App> t = lua->new_usertype<trussc::App>("App", constructors, sol::call_constructor, constructors);
-        t["localMatrixChanged"] = tcx_lua_detail::eventProperty<trussc::App>(&trussc::App::localMatrixChanged);
-        t["addChild"] = sol::overload([](trussc::App& self, trussc::App::Ptr child) { return self.addChild(child); }, [](trussc::App& self, trussc::App::Ptr child, bool keepGlobalPosition) { return self.addChild(child, keepGlobalPosition); });
-        t["audioIn"] = &trussc::App::audioIn;
-        t["audioOut"] = &trussc::App::audioOut;
-        t["callAfter"] = &trussc::App::callAfter;
-        t["callEvery"] = &trussc::App::callEvery;
-        t["callEveryCatchUp"] = &trussc::App::callEveryCatchUp;
-        t["cancelAllTimers"] = &trussc::App::cancelAllTimers;
-        t["cancelTimer"] = &trussc::App::cancelTimer;
-        t["charInput"] = &trussc::App::charInput;
-        t["cleanup"] = &trussc::App::cleanup;
-        t["destroy"] = &trussc::App::destroy;
-        t["disableEvents"] = &trussc::App::disableEvents;
-        t["draw"] = &trussc::App::draw;
-        t["enableEvents"] = &trussc::App::enableEvents;
-        t["exit"] = &trussc::App::exit;
-        t["filesDropped"] = sol::overload([](trussc::App& self, const trussc::DragDropEventArgs & e) { return self.filesDropped(e); }, [](trussc::App& self, const std::vector<std::filesystem::path> & files) { return self.filesDropped(files); });
-        t["findByInstanceId"] = &trussc::App::findByInstanceId;
-        t["findHitNode"] = &trussc::App::findHitNode;
-        t["findHitNodeFromScreen"] = &trussc::App::findHitNodeFromScreen;
-        t["getActive"] = &trussc::App::getActive;
-        t["getBottom"] = &trussc::App::getBottom;
-        t["getCameraContext"] = &trussc::App::getCameraContext;
-        t["getChildCount"] = &trussc::App::getChildCount;
-        t["getChildIndex"] = &trussc::App::getChildIndex;
-        t["getChildren"] = &trussc::App::getChildren;
-        t["getDisplayName"] = &trussc::App::getDisplayName;
-        t["getEuler"] = &trussc::App::getEuler;
-        t["getEulerDeg"] = &trussc::App::getEulerDeg;
-        t["getGlobalMatrix"] = &trussc::App::getGlobalMatrix;
-        t["getGlobalMatrixInverse"] = &trussc::App::getGlobalMatrixInverse;
-        t["getGlobalPos"] = &trussc::App::getGlobalPos;
-        t["getHeight"] = &trussc::App::getHeight;
-        t["getInstanceId"] = &trussc::App::getInstanceId;
-        t["getLeft"] = &trussc::App::getLeft;
-        t["getLocalMatrix"] = &trussc::App::getLocalMatrix;
-        t["getModByTypeName"] = &trussc::App::getModByTypeName;
-        t["getModTypeNames"] = &trussc::App::getModTypeNames;
-        t["getMods"] = &trussc::App::getMods;
-        t["getMouseX"] = &trussc::App::getMouseX;
-        t["getMouseY"] = &trussc::App::getMouseY;
-        t["getName"] = &trussc::App::getName;
-        t["getPMouseX"] = &trussc::App::getPMouseX;
-        t["getPMouseY"] = &trussc::App::getPMouseY;
-        t["getParent"] = &trussc::App::getParent;
-        t["getPos"] = &trussc::App::getPos;
-        t["getQuaternion"] = &trussc::App::getQuaternion;
-        t["getRight"] = &trussc::App::getRight;
-        t["getRot"] = &trussc::App::getRot;
-        t["getRotDeg"] = &trussc::App::getRotDeg;
-        t["getScale"] = &trussc::App::getScale;
-        t["getScaleX"] = &trussc::App::getScaleX;
-        t["getScaleY"] = &trussc::App::getScaleY;
-        t["getScaleZ"] = &trussc::App::getScaleZ;
-        t["getSize"] = &trussc::App::getSize;
-        t["getTop"] = &trussc::App::getTop;
-        t["getTypeName"] = &trussc::App::getTypeName;
-        t["getVisible"] = &trussc::App::getVisible;
-        t["getWidth"] = &trussc::App::getWidth;
-        t["getWindow"] = &trussc::App::getWindow;
-        t["getX"] = &trussc::App::getX;
-        t["getY"] = &trussc::App::getY;
-        t["getZ"] = &trussc::App::getZ;
-        t["globalToLocal"] = [](trussc::App& self, const trussc::Vec3 & global) { return self.globalToLocal(global); };
-        t["handleDraw"] = &trussc::App::handleDraw;
-        t["handleKeyPressed"] = &trussc::App::handleKeyPressed;
-        t["handleKeyReleased"] = &trussc::App::handleKeyReleased;
-        t["handleMouseDragged"] = [](trussc::App& self, const trussc::MouseDragEventArgs & e) { return self.handleMouseDragged(e); };
-        t["handleMouseMoved"] = [](trussc::App& self, const trussc::MouseMoveEventArgs & e) { return self.handleMouseMoved(e); };
-        t["handleMousePressed"] = &trussc::App::handleMousePressed;
-        t["handleMouseReleased"] = &trussc::App::handleMouseReleased;
-        t["handleMouseScrolled"] = &trussc::App::handleMouseScrolled;
-        t["handleUpdate"] = &trussc::App::handleUpdate;
-        t["handleWindowResized"] = &trussc::App::handleWindowResized;
-        t["hasName"] = &trussc::App::hasName;
-        t["hitTest"] = [](trussc::App& self, trussc::Vec2 local) { return self.hitTest(local); };
-        t["insertChild"] = sol::overload([](trussc::App& self, size_t index, trussc::App::Ptr child) { return self.insertChild(index, child); }, [](trussc::App& self, size_t index, trussc::App::Ptr child, bool keepGlobalPosition) { return self.insertChild(index, child, keepGlobalPosition); });
-        t["isActive"] = &trussc::App::isActive;
-        t["isClipping"] = &trussc::App::isClipping;
-        t["isDead"] = &trussc::App::isDead;
-        t["isEventsEnabled"] = &trussc::App::isEventsEnabled;
-        t["isExitRequested"] = &trussc::App::isExitRequested;
-        t["isMouseOver"] = &trussc::App::isMouseOver;
-        t["isVisible"] = &trussc::App::isVisible;
-        t["keyPressed"] = sol::overload([](trussc::App& self, const trussc::KeyEventArgs & e) { return self.keyPressed(e); }, [](trussc::App& self, int key) { return self.keyPressed(key); });
-        t["keyReleased"] = sol::overload([](trussc::App& self, const trussc::KeyEventArgs & e) { return self.keyReleased(e); }, [](trussc::App& self, int key) { return self.keyReleased(key); });
-        t["localToGlobal"] = [](trussc::App& self, const trussc::Vec3 & local) { return self.localToGlobal(local); };
-        t["mouseDragged"] = sol::overload([](trussc::App& self, const trussc::MouseDragEventArgs & e) { return self.mouseDragged(e); }, [](trussc::App& self, trussc::Vec2 pos, int button) { return self.mouseDragged(pos, button); });
-        t["mouseMoved"] = sol::overload([](trussc::App& self, const trussc::MouseMoveEventArgs & e) { return self.mouseMoved(e); }, [](trussc::App& self, trussc::Vec2 pos) { return self.mouseMoved(pos); });
-        t["mousePressed"] = sol::overload([](trussc::App& self, const trussc::MouseEventArgs & e) { return self.mousePressed(e); }, [](trussc::App& self, trussc::Vec2 pos, int button) { return self.mousePressed(pos, button); });
-        t["mouseReleased"] = sol::overload([](trussc::App& self, const trussc::MouseEventArgs & e) { return self.mouseReleased(e); }, [](trussc::App& self, trussc::Vec2 pos, int button) { return self.mouseReleased(pos, button); });
-        t["mouseScrolled"] = sol::overload([](trussc::App& self, const trussc::ScrollEventArgs & e) { return self.mouseScrolled(e); }, [](trussc::App& self, trussc::Vec2 delta) { return self.mouseScrolled(delta); });
-        t["moveToBack"] = &trussc::App::moveToBack;
-        t["moveToFront"] = &trussc::App::moveToFront;
-        t["onChildAdded"] = &trussc::App::onChildAdded;
-        t["onChildRemoved"] = &trussc::App::onChildRemoved;
-        t["removeAllChildren"] = &trussc::App::removeAllChildren;
-        t["removeChild"] = &trussc::App::removeChild;
-        t["requestExit"] = &trussc::App::requestExit;
-        t["setActive"] = &trussc::App::setActive;
-        t["setCameraContext"] = &trussc::App::setCameraContext;
-        t["setClipping"] = &trussc::App::setClipping;
-        t["setEuler"] = sol::overload([](trussc::App& self, const trussc::Vec3 & euler) { return self.setEuler(euler); }, [](trussc::App& self, float pitch, float yaw, float roll) { return self.setEuler(pitch, yaw, roll); });
-        t["setEulerDeg"] = &trussc::App::setEulerDeg;
-        t["setGlobalPos"] = sol::overload([](trussc::App& self, const trussc::Vec3 & global) { return self.setGlobalPos(global); }, [](trussc::App& self, float x, float y) { return self.setGlobalPos(x, y); }, [](trussc::App& self, float x, float y, float z) { return self.setGlobalPos(x, y, z); });
-        t["setHeight"] = &trussc::App::setHeight;
-        t["setIsActive"] = &trussc::App::setIsActive;
-        t["setIsVisible"] = &trussc::App::setIsVisible;
-        t["setName"] = &trussc::App::setName;
-        t["setPos"] = sol::overload([](trussc::App& self, const trussc::Vec3 & pos) { return self.setPos(pos); }, [](trussc::App& self, float x, float y) { return self.setPos(x, y); }, [](trussc::App& self, float x, float y, float z) { return self.setPos(x, y, z); });
-        t["setQuaternion"] = &trussc::App::setQuaternion;
-        t["setRect"] = &trussc::App::setRect;
-        t["setRot"] = &trussc::App::setRot;
-        t["setRotDeg"] = &trussc::App::setRotDeg;
-        t["setScale"] = sol::overload([](trussc::App& self, const trussc::Vec3 & s) { return self.setScale(s); }, [](trussc::App& self, float uniform) { return self.setScale(uniform); }, [](trussc::App& self, float sx, float sy) { return self.setScale(sx, sy); }, [](trussc::App& self, float sx, float sy, float sz) { return self.setScale(sx, sy, sz); });
-        t["setScaleX"] = &trussc::App::setScaleX;
-        t["setScaleY"] = &trussc::App::setScaleY;
-        t["setScaleZ"] = &trussc::App::setScaleZ;
-        t["setSize"] = &trussc::App::setSize;
-        t["setVisible"] = &trussc::App::setVisible;
-        t["setWidth"] = &trussc::App::setWidth;
-        t["setX"] = &trussc::App::setX;
-        t["setY"] = &trussc::App::setY;
-        t["setZ"] = &trussc::App::setZ;
-        t["setup"] = &trussc::App::setup;
-        t["touchMoved"] = &trussc::App::touchMoved;
-        t["touchPressed"] = &trussc::App::touchPressed;
-        t["touchReleased"] = &trussc::App::touchReleased;
-        t["update"] = &trussc::App::update;
-        t["windowFocusChanged"] = &trussc::App::windowFocusChanged;
-        t["windowResized"] = &trussc::App::windowResized;
+        sol::usertype<trussc::RectNodeButton> t = lua->new_usertype<trussc::RectNodeButton>("RectNodeButton", constructors, sol::call_constructor, constructors);
+        t["clicked"] = tcx_lua_detail::eventProperty<trussc::RectNodeButton>(&trussc::RectNodeButton::clicked);
+        t["cornerRadius"] = &trussc::RectNodeButton::cornerRadius;
+        t["cornerType"] = &trussc::RectNodeButton::cornerType;
+        t["disabledColor"] = &trussc::RectNodeButton::disabledColor;
+        t["doubleClickInterval"] = &trussc::RectNodeButton::doubleClickInterval;
+        t["doubleClicked"] = tcx_lua_detail::eventProperty<trussc::RectNodeButton>(&trussc::RectNodeButton::doubleClicked);
+        t["hoverColor"] = &trussc::RectNodeButton::hoverColor;
+        t["label"] = &trussc::RectNodeButton::label;
+        t["labelColor"] = &trussc::RectNodeButton::labelColor;
+        t["labelScale"] = &trussc::RectNodeButton::labelScale;
+        t["labelScreenFixed"] = &trussc::RectNodeButton::labelScreenFixed;
+        t["localMatrixChanged"] = tcx_lua_detail::eventProperty<trussc::RectNodeButton>(&trussc::RectNodeButton::localMatrixChanged);
+        t["mouseDragged"] = tcx_lua_detail::eventProperty<trussc::RectNodeButton>(&trussc::RectNodeButton::mouseDragged);
+        t["mousePressed"] = tcx_lua_detail::eventProperty<trussc::RectNodeButton>(&trussc::RectNodeButton::mousePressed);
+        t["mouseReleased"] = tcx_lua_detail::eventProperty<trussc::RectNodeButton>(&trussc::RectNodeButton::mouseReleased);
+        t["mouseScrolled"] = tcx_lua_detail::eventProperty<trussc::RectNodeButton>(&trussc::RectNodeButton::mouseScrolled);
+        t["normalColor"] = &trussc::RectNodeButton::normalColor;
+        t["pressColor"] = &trussc::RectNodeButton::pressColor;
+        t["superellipseN"] = &trussc::RectNodeButton::superellipseN;
+        t["addChild"] = sol::overload([](trussc::RectNodeButton& self, trussc::RectNodeButton::Ptr child) { return self.addChild(child); }, [](trussc::RectNodeButton& self, trussc::RectNodeButton::Ptr child, bool keepGlobalPosition) { return self.addChild(child, keepGlobalPosition); });
+        t["callAfter"] = &trussc::RectNodeButton::callAfter;
+        t["callEvery"] = &trussc::RectNodeButton::callEvery;
+        t["callEveryCatchUp"] = &trussc::RectNodeButton::callEveryCatchUp;
+        t["cancelAllTimers"] = &trussc::RectNodeButton::cancelAllTimers;
+        t["cancelTimer"] = &trussc::RectNodeButton::cancelTimer;
+        t["cleanup"] = &trussc::RectNodeButton::cleanup;
+        t["clearFont"] = &trussc::RectNodeButton::clearFont;
+        t["destroy"] = &trussc::RectNodeButton::destroy;
+        t["disableEvents"] = &trussc::RectNodeButton::disableEvents;
+        t["draw"] = &trussc::RectNodeButton::draw;
+        t["enableEvents"] = &trussc::RectNodeButton::enableEvents;
+        t["findByInstanceId"] = &trussc::RectNodeButton::findByInstanceId;
+        t["findHitNode"] = &trussc::RectNodeButton::findHitNode;
+        t["findHitNodeFromScreen"] = &trussc::RectNodeButton::findHitNodeFromScreen;
+        t["getActive"] = &trussc::RectNodeButton::getActive;
+        t["getBottom"] = &trussc::RectNodeButton::getBottom;
+        t["getCameraContext"] = &trussc::RectNodeButton::getCameraContext;
+        t["getChildCount"] = &trussc::RectNodeButton::getChildCount;
+        t["getChildIndex"] = &trussc::RectNodeButton::getChildIndex;
+        t["getChildren"] = &trussc::RectNodeButton::getChildren;
+        t["getDisplayName"] = &trussc::RectNodeButton::getDisplayName;
+        t["getEuler"] = &trussc::RectNodeButton::getEuler;
+        t["getEulerDeg"] = &trussc::RectNodeButton::getEulerDeg;
+        t["getFont"] = &trussc::RectNodeButton::getFont;
+        t["getGlobalMatrix"] = &trussc::RectNodeButton::getGlobalMatrix;
+        t["getGlobalMatrixInverse"] = &trussc::RectNodeButton::getGlobalMatrixInverse;
+        t["getGlobalPos"] = &trussc::RectNodeButton::getGlobalPos;
+        t["getHeight"] = &trussc::RectNodeButton::getHeight;
+        t["getInstanceId"] = &trussc::RectNodeButton::getInstanceId;
+        t["getLeft"] = &trussc::RectNodeButton::getLeft;
+        t["getLocalMatrix"] = &trussc::RectNodeButton::getLocalMatrix;
+        t["getModByTypeName"] = &trussc::RectNodeButton::getModByTypeName;
+        t["getModTypeNames"] = &trussc::RectNodeButton::getModTypeNames;
+        t["getMods"] = &trussc::RectNodeButton::getMods;
+        t["getMouseX"] = &trussc::RectNodeButton::getMouseX;
+        t["getMouseY"] = &trussc::RectNodeButton::getMouseY;
+        t["getName"] = &trussc::RectNodeButton::getName;
+        t["getPMouseX"] = &trussc::RectNodeButton::getPMouseX;
+        t["getPMouseY"] = &trussc::RectNodeButton::getPMouseY;
+        t["getParent"] = &trussc::RectNodeButton::getParent;
+        t["getPos"] = &trussc::RectNodeButton::getPos;
+        t["getQuaternion"] = &trussc::RectNodeButton::getQuaternion;
+        t["getRight"] = &trussc::RectNodeButton::getRight;
+        t["getRot"] = &trussc::RectNodeButton::getRot;
+        t["getRotDeg"] = &trussc::RectNodeButton::getRotDeg;
+        t["getScale"] = &trussc::RectNodeButton::getScale;
+        t["getScaleX"] = &trussc::RectNodeButton::getScaleX;
+        t["getScaleY"] = &trussc::RectNodeButton::getScaleY;
+        t["getScaleZ"] = &trussc::RectNodeButton::getScaleZ;
+        t["getSize"] = &trussc::RectNodeButton::getSize;
+        t["getTop"] = &trussc::RectNodeButton::getTop;
+        t["getTypeName"] = &trussc::RectNodeButton::getTypeName;
+        t["getVisible"] = &trussc::RectNodeButton::getVisible;
+        t["getWidth"] = &trussc::RectNodeButton::getWidth;
+        t["getX"] = &trussc::RectNodeButton::getX;
+        t["getY"] = &trussc::RectNodeButton::getY;
+        t["getZ"] = &trussc::RectNodeButton::getZ;
+        t["globalToLocal"] = [](trussc::RectNodeButton& self, const trussc::Vec3 & global) { return self.globalToLocal(global); };
+        t["hasName"] = &trussc::RectNodeButton::hasName;
+        t["hitTest"] = [](trussc::RectNodeButton& self, trussc::Vec2 local) { return self.hitTest(local); };
+        t["insertChild"] = sol::overload([](trussc::RectNodeButton& self, size_t index, trussc::RectNodeButton::Ptr child) { return self.insertChild(index, child); }, [](trussc::RectNodeButton& self, size_t index, trussc::RectNodeButton::Ptr child, bool keepGlobalPosition) { return self.insertChild(index, child, keepGlobalPosition); });
+        t["isActive"] = &trussc::RectNodeButton::isActive;
+        t["isClipping"] = &trussc::RectNodeButton::isClipping;
+        t["isDead"] = &trussc::RectNodeButton::isDead;
+        t["isEnabled"] = &trussc::RectNodeButton::isEnabled;
+        t["isEventsEnabled"] = &trussc::RectNodeButton::isEventsEnabled;
+        t["isMouseOver"] = &trussc::RectNodeButton::isMouseOver;
+        t["isPressed"] = &trussc::RectNodeButton::isPressed;
+        t["isVisible"] = &trussc::RectNodeButton::isVisible;
+        t["localToGlobal"] = [](trussc::RectNodeButton& self, const trussc::Vec3 & local) { return self.localToGlobal(local); };
+        t["moveToBack"] = &trussc::RectNodeButton::moveToBack;
+        t["moveToFront"] = &trussc::RectNodeButton::moveToFront;
+        t["onChildAdded"] = &trussc::RectNodeButton::onChildAdded;
+        t["onChildRemoved"] = &trussc::RectNodeButton::onChildRemoved;
+        t["removeAllChildren"] = &trussc::RectNodeButton::removeAllChildren;
+        t["removeChild"] = &trussc::RectNodeButton::removeChild;
+        t["setActive"] = &trussc::RectNodeButton::setActive;
+        t["setCameraContext"] = &trussc::RectNodeButton::setCameraContext;
+        t["setClipping"] = &trussc::RectNodeButton::setClipping;
+        t["setEnabled"] = &trussc::RectNodeButton::setEnabled;
+        t["setEuler"] = sol::overload([](trussc::RectNodeButton& self, const trussc::Vec3 & euler) { return self.setEuler(euler); }, [](trussc::RectNodeButton& self, float pitch, float yaw, float roll) { return self.setEuler(pitch, yaw, roll); });
+        t["setEulerDeg"] = &trussc::RectNodeButton::setEulerDeg;
+        t["setFont"] = &trussc::RectNodeButton::setFont;
+        t["setGlobalPos"] = sol::overload([](trussc::RectNodeButton& self, const trussc::Vec3 & global) { return self.setGlobalPos(global); }, [](trussc::RectNodeButton& self, float x, float y) { return self.setGlobalPos(x, y); }, [](trussc::RectNodeButton& self, float x, float y, float z) { return self.setGlobalPos(x, y, z); });
+        t["setHeight"] = &trussc::RectNodeButton::setHeight;
+        t["setIsActive"] = &trussc::RectNodeButton::setIsActive;
+        t["setIsVisible"] = &trussc::RectNodeButton::setIsVisible;
+        t["setName"] = &trussc::RectNodeButton::setName;
+        t["setPos"] = sol::overload([](trussc::RectNodeButton& self, const trussc::Vec3 & pos) { return self.setPos(pos); }, [](trussc::RectNodeButton& self, float x, float y) { return self.setPos(x, y); }, [](trussc::RectNodeButton& self, float x, float y, float z) { return self.setPos(x, y, z); });
+        t["setQuaternion"] = &trussc::RectNodeButton::setQuaternion;
+        t["setRect"] = &trussc::RectNodeButton::setRect;
+        t["setRot"] = &trussc::RectNodeButton::setRot;
+        t["setRotDeg"] = &trussc::RectNodeButton::setRotDeg;
+        t["setScale"] = sol::overload([](trussc::RectNodeButton& self, const trussc::Vec3 & s) { return self.setScale(s); }, [](trussc::RectNodeButton& self, float uniform) { return self.setScale(uniform); }, [](trussc::RectNodeButton& self, float sx, float sy) { return self.setScale(sx, sy); }, [](trussc::RectNodeButton& self, float sx, float sy, float sz) { return self.setScale(sx, sy, sz); });
+        t["setScaleX"] = &trussc::RectNodeButton::setScaleX;
+        t["setScaleY"] = &trussc::RectNodeButton::setScaleY;
+        t["setScaleZ"] = &trussc::RectNodeButton::setScaleZ;
+        t["setSize"] = sol::overload([](trussc::RectNodeButton& self, float w, float h) { return self.setSize(w, h); }, [](trussc::RectNodeButton& self, float size) { return self.setSize(size); }, [](trussc::RectNodeButton& self, const trussc::Vec2 & s) { return self.setSize(s); });
+        t["setVisible"] = &trussc::RectNodeButton::setVisible;
+        t["setWidth"] = &trussc::RectNodeButton::setWidth;
+        t["setX"] = &trussc::RectNodeButton::setX;
+        t["setY"] = &trussc::RectNodeButton::setY;
+        t["setZ"] = &trussc::RectNodeButton::setZ;
+        t["setup"] = &trussc::RectNodeButton::setup;
+        t["update"] = &trussc::RectNodeButton::update;
     }
     {
-        auto constructors = tcxLuaConstructors<trussc::ColorLinear
-            , trussc::ColorLinear()
-            , trussc::ColorLinear(float, float, float)
-            , trussc::ColorLinear(float, float, float, float)
-            , trussc::ColorLinear(float)
-            , trussc::ColorLinear(float, float)
+        sol::usertype<trussc::InputEvent> t = lua->new_usertype<trussc::InputEvent>("InputEvent");
+        t["charInput"] = sol::overload([](uint32_t codepoint) { return trussc::InputEvent::charInput(codepoint); }, [](uint32_t codepoint, trussc::InputModifiers mods) { return trussc::InputEvent::charInput(codepoint, mods); }, [](uint32_t codepoint, trussc::InputModifiers mods, bool repeat) { return trussc::InputEvent::charInput(codepoint, mods, repeat); }, [](const trussc::CharEventArgs & event) { return trussc::InputEvent::charInput(event); });
+        t["filesDropped"] = sol::overload([](std::vector<std::filesystem::path> paths, trussc::Vec2 pos) { return trussc::InputEvent::filesDropped(paths, pos); }, [](const trussc::DragDropEventArgs & event) { return trussc::InputEvent::filesDropped(event); });
+        t["keyPressed"] = sol::overload([](int key) { return trussc::InputEvent::keyPressed(key); }, [](int key, trussc::InputModifiers mods) { return trussc::InputEvent::keyPressed(key, mods); }, [](int key, trussc::InputModifiers mods, bool repeat) { return trussc::InputEvent::keyPressed(key, mods, repeat); }, [](const trussc::KeyEventArgs & event) { return trussc::InputEvent::keyPressed(event); });
+        t["keyReleased"] = sol::overload([](int key) { return trussc::InputEvent::keyReleased(key); }, [](int key, trussc::InputModifiers mods) { return trussc::InputEvent::keyReleased(key, mods); }, [](const trussc::KeyEventArgs & event) { return trussc::InputEvent::keyReleased(event); });
+        t["mouseMoved"] = sol::overload([](trussc::Vec2 pos) { return trussc::InputEvent::mouseMoved(pos); }, [](trussc::Vec2 pos, trussc::InputModifiers mods) { return trussc::InputEvent::mouseMoved(pos, mods); });
+        t["mousePressed"] = sol::overload([](trussc::Vec2 pos, trussc::MouseButton button) { return trussc::InputEvent::mousePressed(pos, button); }, [](trussc::Vec2 pos, trussc::MouseButton button, trussc::InputModifiers mods) { return trussc::InputEvent::mousePressed(pos, button, mods); }, [](const trussc::MouseEventArgs & event) { return trussc::InputEvent::mousePressed(event); });
+        t["mouseReleased"] = sol::overload([](trussc::Vec2 pos, trussc::MouseButton button) { return trussc::InputEvent::mouseReleased(pos, button); }, [](trussc::Vec2 pos, trussc::MouseButton button, trussc::InputModifiers mods) { return trussc::InputEvent::mouseReleased(pos, button, mods); }, [](const trussc::MouseEventArgs & event) { return trussc::InputEvent::mouseReleased(event); });
+        t["mouseScrolled"] = sol::overload([](trussc::Vec2 scroll) { return trussc::InputEvent::mouseScrolled(scroll); }, [](trussc::Vec2 scroll, trussc::InputModifiers mods) { return trussc::InputEvent::mouseScrolled(scroll, mods); });
+        t["touchMoved"] = &trussc::InputEvent::touchMoved;
+        t["touchPressed"] = &trussc::InputEvent::touchPressed;
+        t["touchReleased"] = &trussc::InputEvent::touchReleased;
+    }
+    {
+        auto constructors = tcxLuaConstructors<trussc::IVec3
+            , trussc::IVec3()
+            , trussc::IVec3(int, int, int)
+            , trussc::IVec3(int)
+            , trussc::IVec3(const trussc::IVec2 &)
+            , trussc::IVec3(const trussc::IVec2 &, int)
         >();
-        sol::usertype<trussc::ColorLinear> t = lua->new_usertype<trussc::ColorLinear>("ColorLinear", constructors, sol::call_constructor, constructors);
-        t[sol::meta_function::multiplication] = sol::overload([](const trussc::ColorLinear& a, float b){ return a * b; }, [](const trussc::ColorLinear& a, const trussc::ColorLinear & b){ return a * b; });
-        t[sol::meta_function::addition] = [](const trussc::ColorLinear& a, const trussc::ColorLinear & b){ return a + b; };
-        t[sol::meta_function::subtraction] = [](const trussc::ColorLinear& a, const trussc::ColorLinear & b){ return a - b; };
-        t[sol::meta_function::division] = [](const trussc::ColorLinear& a, float b){ return a / b; };
-        t[sol::meta_function::equal_to] = [](const trussc::ColorLinear& a, const trussc::ColorLinear & b){ return a == b; };
-        t["a"] = &trussc::ColorLinear::a;
-        t["b"] = &trussc::ColorLinear::b;
-        t["g"] = &trussc::ColorLinear::g;
-        t["r"] = &trussc::ColorLinear::r;
-        t["clamped"] = &trussc::ColorLinear::clamped;
-        t["clampedLDR"] = &trussc::ColorLinear::clampedLDR;
-        t["lerp"] = &trussc::ColorLinear::lerp;
-        t["toHSB"] = &trussc::ColorLinear::toHSB;
-        t["toOKLCH"] = &trussc::ColorLinear::toOKLCH;
-        t["toOKLab"] = &trussc::ColorLinear::toOKLab;
-        t["toSRGB"] = &trussc::ColorLinear::toSRGB;
+        sol::usertype<trussc::IVec3> t = lua->new_usertype<trussc::IVec3>("IVec3", constructors, sol::call_constructor, constructors);
+        t[sol::meta_function::multiplication] = [](const trussc::IVec3& a, int b){ return a * b; };
+        t[sol::meta_function::addition] = [](const trussc::IVec3& a, const trussc::IVec3 & b){ return a + b; };
+        t[sol::meta_function::subtraction] = [](const trussc::IVec3& a, const trussc::IVec3 & b){ return a - b; };
+        t[sol::meta_function::unary_minus] = [](const trussc::IVec3& a){ return -a; };
+        t[sol::meta_function::equal_to] = [](const trussc::IVec3& a, const trussc::IVec3 & b){ return a == b; };
+        t["x"] = &trussc::IVec3::x;
+        t["y"] = &trussc::IVec3::y;
+        t["z"] = &trussc::IVec3::z;
+        t["toVec3"] = &trussc::IVec3::toVec3;
+        t["xy"] = &trussc::IVec3::xy;
     }
     {
-        auto constructors = tcxLuaConstructors<trussc::ChipSoundNote
-            , trussc::ChipSoundNote()
-            , trussc::ChipSoundNote(trussc::Wave, float, float)
-            , trussc::ChipSoundNote(trussc::Wave, float, float, float)
+        auto constructors = tcxLuaConstructors<trussc::FileWriter
+            , trussc::FileWriter()
         >();
-        sol::usertype<trussc::ChipSoundNote> t = lua->new_usertype<trussc::ChipSoundNote>("ChipSoundNote", constructors, sol::call_constructor, constructors);
-        t["attack"] = &trussc::ChipSoundNote::attack;
-        t["decay"] = &trussc::ChipSoundNote::decay;
-        t["duration"] = &trussc::ChipSoundNote::duration;
-        t["hz"] = &trussc::ChipSoundNote::hz;
-        t["release"] = &trussc::ChipSoundNote::release;
-        t["sustain"] = &trussc::ChipSoundNote::sustain;
-        t["volume"] = &trussc::ChipSoundNote::volume;
-        t["wave"] = &trussc::ChipSoundNote::wave;
-        t["build"] = &trussc::ChipSoundNote::build;
-        t["generateBuffer"] = &trussc::ChipSoundNote::generateBuffer;
-        t["getTotalDuration"] = &trussc::ChipSoundNote::getTotalDuration;
-    }
-    lua->new_usertype<trussc::TextureFormat>("TextureFormat",
-        sol::meta_function::equal_to, [](trussc::TextureFormat a, trussc::TextureFormat b){ return a == b; },
-        "RGBA8", sol::var(trussc::TextureFormat::RGBA8),
-        "RGBA16F", sol::var(trussc::TextureFormat::RGBA16F),
-        "RGBA32F", sol::var(trussc::TextureFormat::RGBA32F),
-        "R8", sol::var(trussc::TextureFormat::R8),
-        "R16F", sol::var(trussc::TextureFormat::R16F),
-        "R32F", sol::var(trussc::TextureFormat::R32F),
-        "RG8", sol::var(trussc::TextureFormat::RG8),
-        "RG16F", sol::var(trussc::TextureFormat::RG16F),
-        "RG32F", sol::var(trussc::TextureFormat::RG32F),
-        "BGRA8", sol::var(trussc::TextureFormat::BGRA8),
-        "RGBA16", sol::var(trussc::TextureFormat::RGBA16));
-    {
-        sol::usertype<trussc::CharEventArgs> t = lua->new_usertype<trussc::CharEventArgs>("CharEventArgs");
-        t["alt"] = &trussc::CharEventArgs::alt;
-        t["codepoint"] = &trussc::CharEventArgs::codepoint;
-        t["consumed"] = &trussc::CharEventArgs::consumed;
-        t["ctrl"] = &trussc::CharEventArgs::ctrl;
-        t["injected"] = &trussc::CharEventArgs::injected;
-        t["isRepeat"] = &trussc::CharEventArgs::isRepeat;
-        t["shift"] = &trussc::CharEventArgs::shift;
-        t["sourceTag"] = &trussc::CharEventArgs::sourceTag;
-        t["super"] = &trussc::CharEventArgs::super;
+        sol::usertype<trussc::FileWriter> t = lua->new_usertype<trussc::FileWriter>("FileWriter", constructors, sol::call_constructor, constructors);
+        t["close"] = &trussc::FileWriter::close;
+        t["flush"] = &trussc::FileWriter::flush;
+        t["isOpen"] = &trussc::FileWriter::isOpen;
+        t["open"] = sol::overload([](trussc::FileWriter& self, const fs::path & path) { return self.open(path); }, [](trussc::FileWriter& self, const fs::path & path, bool append) { return self.open(path, append); });
+        t["write"] = sol::overload([](trussc::FileWriter& self, const std::string & text) -> decltype(auto) { return self.write(text); }, [](trussc::FileWriter& self, char c) -> decltype(auto) { return self.write(c); });
+        t["writeLine"] = sol::overload([](trussc::FileWriter& self) -> decltype(auto) { return self.writeLine(); }, [](trussc::FileWriter& self, const std::string & text) -> decltype(auto) { return self.writeLine(text); });
     }
     {
-        sol::usertype<trussc::VideoDeviceInfo> t = lua->new_usertype<trussc::VideoDeviceInfo>("VideoDeviceInfo");
-        t["deviceId"] = &trussc::VideoDeviceInfo::deviceId;
-        t["deviceName"] = &trussc::VideoDeviceInfo::deviceName;
-        t["uniqueId"] = &trussc::VideoDeviceInfo::uniqueId;
-        t["getDeviceID"] = &trussc::VideoDeviceInfo::getDeviceID;
-        t["getDeviceName"] = &trussc::VideoDeviceInfo::getDeviceName;
-        t["getUniqueId"] = &trussc::VideoDeviceInfo::getUniqueId;
+        sol::usertype<trussc::MouseEventArgs> t = lua->new_usertype<trussc::MouseEventArgs>("MouseEventArgs");
+        t["alt"] = &trussc::MouseEventArgs::alt;
+        t["button"] = &trussc::MouseEventArgs::button;
+        t["consumed"] = &trussc::MouseEventArgs::consumed;
+        t["ctrl"] = &trussc::MouseEventArgs::ctrl;
+        t["globalPos"] = &trussc::MouseEventArgs::globalPos;
+        t["injected"] = &trussc::MouseEventArgs::injected;
+        t["pos"] = &trussc::MouseEventArgs::pos;
+        t["shift"] = &trussc::MouseEventArgs::shift;
+        t["sourceTag"] = &trussc::MouseEventArgs::sourceTag;
+        t["super"] = &trussc::MouseEventArgs::super;
+        t["x"] = &trussc::MouseEventArgs::x;
+        t["y"] = &trussc::MouseEventArgs::y;
+        t["syncLegacy"] = &trussc::MouseEventArgs::syncLegacy;
     }
-    lua->new_usertype<trussc::StrokeMesh::JoinType>("StrokeMeshJoinType",
-        sol::meta_function::equal_to, [](trussc::StrokeMesh::JoinType a, trussc::StrokeMesh::JoinType b){ return a == b; },
-        "JOIN_MITER", sol::var(trussc::StrokeMesh::JoinType::JOIN_MITER),
-        "JOIN_ROUND", sol::var(trussc::StrokeMesh::JoinType::JOIN_ROUND),
-        "JOIN_BEVEL", sol::var(trussc::StrokeMesh::JoinType::JOIN_BEVEL));
+    lua->new_usertype<trussc::StencilTest>("StencilTest",
+        sol::meta_function::equal_to, [](trussc::StencilTest a, trussc::StencilTest b){ return a == b; },
+        "Always", sol::var(trussc::StencilTest::Always),
+        "Never", sol::var(trussc::StencilTest::Never),
+        "Less", sol::var(trussc::StencilTest::Less),
+        "Equal", sol::var(trussc::StencilTest::Equal),
+        "LessEqual", sol::var(trussc::StencilTest::LessEqual),
+        "Greater", sol::var(trussc::StencilTest::Greater),
+        "NotEqual", sol::var(trussc::StencilTest::NotEqual),
+        "GreaterEqual", sol::var(trussc::StencilTest::GreaterEqual));
     {
-        auto constructors = tcxLuaConstructors<trussc::LogStream
-            , trussc::LogStream(trussc::LogLevel)
-            , trussc::LogStream(trussc::LogLevel, const std::string &)
-        >();
-        sol::usertype<trussc::LogStream> t = lua->new_usertype<trussc::LogStream>("LogStream", constructors, sol::call_constructor, constructors);
+        sol::usertype<trussc::TouchEventArgs> t = lua->new_usertype<trussc::TouchEventArgs>("TouchEventArgs");
+        t["cancelled"] = &trussc::TouchEventArgs::cancelled;
+        t["injected"] = &trussc::TouchEventArgs::injected;
+        t["sourceTag"] = &trussc::TouchEventArgs::sourceTag;
+        t["touches"] = &trussc::TouchEventArgs::touches;
+        t["id"] = &trussc::TouchEventArgs::id;
+        t["x"] = &trussc::TouchEventArgs::x;
+        t["y"] = &trussc::TouchEventArgs::y;
     }
-    lua->new_usertype<trussc::TcyMode>("TcyMode",
-        sol::meta_function::equal_to, [](trussc::TcyMode a, trussc::TcyMode b){ return a == b; },
-        "Rotate", sol::var(trussc::TcyMode::Rotate),
-        "Upright", sol::var(trussc::TcyMode::Upright),
-        "Combine", sol::var(trussc::TcyMode::Combine));
-    lua->new_usertype<trussc::WritingMode>("WritingMode",
-        sol::meta_function::equal_to, [](trussc::WritingMode a, trussc::WritingMode b){ return a == b; },
-        "Horizontal", sol::var(trussc::WritingMode::Horizontal),
-        "VerticalRL", sol::var(trussc::WritingMode::VerticalRL));
-    lua->new_usertype<trussc::Deliver>("Deliver",
-        sol::meta_function::equal_to, [](trussc::Deliver a, trussc::Deliver b){ return a == b; },
-        "Inline", sol::var(trussc::Deliver::Inline),
-        "Main", sol::var(trussc::Deliver::Main));
+    {
+        sol::usertype<trussc::TcpSendCompleteEventArgs> t = lua->new_usertype<trussc::TcpSendCompleteEventArgs>("TcpSendCompleteEventArgs");
+        t["bytesSent"] = &trussc::TcpSendCompleteEventArgs::bytesSent;
+        t["clientId"] = &trussc::TcpSendCompleteEventArgs::clientId;
+        t["error"] = &trussc::TcpSendCompleteEventArgs::error;
+        t["sendId"] = &trussc::TcpSendCompleteEventArgs::sendId;
+    }
+    {
+        sol::usertype<trussc::AudioOutBuffer> t = lua->new_usertype<trussc::AudioOutBuffer>("AudioOutBuffer");
+        t["channels"] = &trussc::AudioOutBuffer::channels;
+        t["frameCount"] = &trussc::AudioOutBuffer::frameCount;
+        t["framePosition"] = &trussc::AudioOutBuffer::framePosition;
+        t["sampleRate"] = &trussc::AudioOutBuffer::sampleRate;
+    }
+    lua->new_usertype<trussc::StrokeJoin>("StrokeJoin",
+        sol::meta_function::equal_to, [](trussc::StrokeJoin a, trussc::StrokeJoin b){ return a == b; },
+        "Miter", sol::var(trussc::StrokeJoin::Miter),
+        "Round", sol::var(trussc::StrokeJoin::Round),
+        "Bevel", sol::var(trussc::StrokeJoin::Bevel));
+    {
+        sol::usertype<trussc::ImeCompositionEventArgs::Range> t = lua->new_usertype<trussc::ImeCompositionEventArgs::Range>("ImeCompositionEventArgsRange");
+        t["end"] = &trussc::ImeCompositionEventArgs::Range::end;
+        t["start"] = &trussc::ImeCompositionEventArgs::Range::start;
+    }
+    {
+        sol::usertype<trussc::ExitRequestEventArgs> t = lua->new_usertype<trussc::ExitRequestEventArgs>("ExitRequestEventArgs");
+        t["cancel"] = &trussc::ExitRequestEventArgs::cancel;
+        t["reason"] = &trussc::ExitRequestEventArgs::reason;
+    }
+    lua->new_usertype<trussc::Codec>("Codec",
+        sol::meta_function::equal_to, [](trussc::Codec a, trussc::Codec b){ return a == b; },
+        "None", sol::var(trussc::Codec::None),
+        "LZ4", sol::var(trussc::Codec::LZ4));
 }
 #ifdef _MSC_VER
 #pragma warning(pop)

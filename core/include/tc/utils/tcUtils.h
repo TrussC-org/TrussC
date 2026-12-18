@@ -8,6 +8,7 @@
 #include <vector>
 #include <bitset>
 #include <cstdint>
+#include <type_traits>
 #include <unordered_map>
 #include <cmath>
 #include <chrono>
@@ -15,6 +16,7 @@
 #include <filesystem>
 #include <atomic>
 #include <mutex>
+#include "tc/utils/tcReflect.h"
 #include "tc/utils/tcFileIO.h"   // fs alias + path boundary helpers
 #include "../sound/tcSound.h"
 
@@ -210,11 +212,27 @@ inline void setUserDataPathRoot(const fs::path& path) {
 // toString - Convert value to string
 // ---------------------------------------------------------------------------
 
+namespace internal {
+template <class T>
+void writeStringValue(std::ostream& out, const T& value) {
+    if constexpr (internal::PrintsAsEnumLabel<T>) {
+        out << enumLabel(value);
+    } else if constexpr (std::is_same_v<T, bool>) {
+        // Written as text: libc++ ignores the field width for boolalpha output.
+        out << (value ? "true" : "false");
+    } else if constexpr (std::is_same_v<T, fs::path>) {
+        out << pathToDisplayUtf8(value);
+    } else {
+        out << value;
+    }
+}
+} // namespace internal
+
 // Basic string conversion
 template <class T>
 std::string toString(const T& value) {
     std::ostringstream out;
-    out << value;
+    internal::writeStringValue(out, value);
     return out.str();
 }
 
@@ -223,7 +241,8 @@ std::string toString(const T& value) {
 template <class T>
 std::string toString(const T& value, int precision) {
     std::ostringstream out;
-    out << std::fixed << std::setprecision(precision) << value;
+    out << std::fixed << std::setprecision(precision);
+    internal::writeStringValue(out, value);
     return out.str();
 }
 
@@ -232,7 +251,8 @@ std::string toString(const T& value, int precision) {
 template <class T>
 std::string toString(const T& value, int width, char fill) {
     std::ostringstream out;
-    out << std::setfill(fill) << std::setw(width) << value;
+    out << std::setfill(fill) << std::setw(width);
+    internal::writeStringValue(out, value);
     return out.str();
 }
 
@@ -241,7 +261,8 @@ std::string toString(const T& value, int width, char fill) {
 template <class T>
 std::string toString(const T& value, int precision, int width, char fill) {
     std::ostringstream out;
-    out << std::fixed << std::setfill(fill) << std::setw(width) << std::setprecision(precision) << value;
+    out << std::fixed << std::setfill(fill) << std::setw(width) << std::setprecision(precision);
+    internal::writeStringValue(out, value);
     return out.str();
 }
 
@@ -253,7 +274,11 @@ std::string toString(const std::vector<T>& values) {
     out << "{";
     for (size_t i = 0; i < values.size(); i++) {
         if (i > 0) out << ", ";
-        out << values[i];
+        if constexpr (std::is_same_v<T, bool>) {
+            internal::writeStringValue(out, bool(values[i]));
+        } else {
+            internal::writeStringValue(out, values[i]);
+        }
     }
     out << "}";
     return out.str();
@@ -316,7 +341,16 @@ inline bool toBool(const std::string& str) {
 template <class T>
 std::string toHex(const T& value) {
     std::ostringstream out;
-    out << std::hex << std::uppercase << value;
+    out << std::hex << std::uppercase;
+    if constexpr (std::is_same_v<std::remove_cv_t<T>, char> ||
+                  std::is_same_v<std::remove_cv_t<T>, signed char> ||
+                  std::is_same_v<std::remove_cv_t<T>, unsigned char>) {
+        // Format the byte value, including signed bytes, rather than a character.
+        out << std::setfill('0') << std::setw(2)
+            << static_cast<unsigned int>(static_cast<unsigned char>(value));
+    } else {
+        out << value;
+    }
     return out.str();
 }
 

@@ -145,7 +145,7 @@ struct ShaderStreamState {
 // NOTE: the per-draw heap snapshots (uniforms/vertices) churn the allocator
 // every frame; a pooled arena is a possible future optimization.
 struct DeferredShaderDraw {
-    int vertexCount = 0;                // non-indexed draw; zero selects the stream path
+    int vertexCount = 0;                // generated draw (indexed if bindings has an index buffer); zero selects the stream path
     int instanceCount = 1;
     int layerId = 0;                    // sokol_gl layer this draw follows
     std::shared_ptr<PipelineGeneration> pipelineGeneration;

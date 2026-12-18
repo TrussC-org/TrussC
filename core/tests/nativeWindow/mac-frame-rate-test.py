@@ -12,7 +12,7 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[3]
-header = Path(os.environ.get('TC_MAC_RATE_HEADER', root / 'core/include/sokol/sokol_app_tc.h')).read_text(encoding='utf-8')
+header = Path(os.environ.get('TC_MAC_RATE_HEADER', root / 'core/include/tc/app/backend/tc_app.h')).read_text(encoding='utf-8')
 body = runpy.run_path(str(root / 'core/tests/windowTick/native-event-fixture.py'))['body']
 start = header.index('    /* per-window display link:')
 end = header.index('    _sapp_tc_win_delegate* del', start)

@@ -1,7 +1,7 @@
 # tcxObj tests
 
 Headless console test (no window). Each case writes a small `.obj` to a temp
-directory and loads it with `ObjLoader`, checking face index validation,
+directory and loads it with `tcx::obj::Loader`, checking face index validation,
 computed normals and UTF-8 paths:
 
 - valid faces load as before: positive and relative (negative) indices,
@@ -14,7 +14,7 @@ computed normals and UTF-8 paths:
 - a quad or pentagon with a vertex index one past the end reaches
   tinyobjloader's own checks in triangulation: the quad is dropped with
   tinyobjloader's warning, and ear clipping of the pentagon never reads the
-  missing vertex (AddressSanitizer builds check this); ObjLoader then skips
+  missing vertex (AddressSanitizer builds check this); tcx::obj::Loader then skips
   the triangles that use it;
 - a normal index in a file with no normals is ignored, as before;
 - computed normals point in the same direction at scales of 0.001 and 100,

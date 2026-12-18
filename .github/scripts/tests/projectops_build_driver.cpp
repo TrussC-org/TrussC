@@ -1,4 +1,5 @@
 #include "ProjectOps.h"
+#include "Dist.h"
 #include "GeneratedFile.h"
 #include "TrussC.h"
 #include <cerrno>
@@ -15,6 +16,7 @@
 #include <sys/prctl.h>
 #endif
 #include <sys/wait.h>
+#include <unistd.h>
 
 #if defined(__linux__)
 // Linked only into this test driver with --wrap=access. Never inspect host X paths.
@@ -38,6 +40,33 @@ void removeBuildDirectory(const fs::path& path) { fs::remove_all(path); }
 int main(int argc, char** argv) {
     if (argc < 3) return 2;
     std::string mode = argv[1];
+    if (mode == "windows-symbols") {
+        dist::PlanInput input;
+        input.platform = dist::Platform::Windows;
+        input.projectDir = argv[2];
+        input.binDir = input.projectDir / "bin";
+        input.outputDir = input.projectDir / "pack";
+        input.projectName = "sample";
+        input.config.name = "sample";
+        input.config.version = "1.0.0";
+        input.config.exclude = {"excluded.dll"};
+        dist::Plan plan;
+        std::string error;
+        const bool success = dist::makePlan(input, plan, error) && dist::writePackage(input, plan, error);
+        tc::Json symbols = tc::Json::array();
+        for (const auto& symbol : plan.symbols) symbols.push_back(symbol.target);
+        std::cout << tc::Json{{"success", success}, {"error", error}, {"symbols", symbols},
+            {"warnings", plan.warnings}, {"symbolsDir", plan.symbolsDir.string()}};
+        return 0;
+    }
+    if (mode == "nsis") {
+        dist::NsisInput input;
+        input.name = "sample";
+        input.version = "1.0.0";
+        if (argc > 3) input.author = argv[3];
+        std::cout << dist::nsisScript(input);
+        return 0;
+    }
     if (mode == "android-devices") {
         std::cout << tc::Json(projectOps::parseAndroidDevices(argv[2]));
         return 0;
@@ -89,14 +118,14 @@ int main(int argc, char** argv) {
         if (distOperation) {
             projectOps::DistInput distInput;
             distInput.build = input;
-            distInput.build.update.executablePath = fs::path(std::getenv("TRUSSC_DIR")) / "tools/bin/trusscli";
+            distInput.build.update.executablePath = fs::path(std::getenv("TRUSSC_DIR")) / "tools/trusscli/bin/trusscli";
             distInput.noBuild = mode != "build-stop" && mode != "fetch";
             if (mode == "fetch") distInput.build.confirmFetch = [&](const std::vector<std::string>&) {
                 fetchAsked = true;
                 return false;
             };
             distInput.archive = mode == "stop" || mode == "force" || mode == "pre-stopped-archive";
-            distInput.installer = mode == "installer-stop" || mode == "installer-force";
+            distInput.installer = mode == "installer" || mode == "installer-stop" || mode == "installer-force";
             return projectOps::dist(distInput, log);
         }
         if (runOperation) {
@@ -146,6 +175,12 @@ int main(int argc, char** argv) {
                    std::chrono::steady_clock::now() < deadline) {
                 if (parent > 0) waitpid(parent, nullptr, WNOHANG);
                 waitpid(orphan, nullptr, WNOHANG);
+                // Reap adopted intermediates such as cmake -E env's child.
+                // ProcessCapture owns the group leader; leave that PID to it.
+                siginfo_t exited{};
+                if (waitid(P_ALL, 0, &exited, WEXITED | WNOHANG | WNOWAIT) == 0 &&
+                    exited.si_pid > 0 && getpgid(exited.si_pid) != exited.si_pid)
+                    waitpid(exited.si_pid, nullptr, WNOHANG);
             }
 #endif
         }

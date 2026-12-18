@@ -22,7 +22,7 @@ namespace trussc {
 // 5. Wait for thread to finish with waitForThread()
 //
 // Example:
-//   class MyThread : public tc::Thread {
+//   class MyThread : public trussc::Thread {
 //   protected:
 //       void threadedFunction() override {
 //           while (isThreadRunning()) {

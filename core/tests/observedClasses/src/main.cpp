@@ -103,17 +103,21 @@ void treeAndHeat() {
           "MCP rejects non-boolean includeClasses");
     mcp::setToolLevel(previousGrant);
 
+#if TC_PROFILER
+    // The profiler is compiled out of Release builds; the heat join only exists with it.
+    const Node& childNode = *child;  // typeid on a plain reference, not on an expression
     internal::ProfileSymbols symbols;
     internal::ProfileSample sample;
     sample.time = 1;
     sample.id = child->getInstanceId();
-    sample.type = symbols.type(&typeid(*child), internal::demangleTypeName);
+    sample.type = symbols.type(&typeid(childNode), internal::demangleTypeName);
     sample.phase = ProfilePhase::Draw;
     const auto heat = internal::aggregateProfile({sample}, symbols, 0, 2);
     const auto& node = subtree["tree"]["children"][0];
     check(heat.nodes.size() == 1 && heat.nodes[0].id == node["id"].get<uint64_t>() &&
           heat.nodes[0].type == node["type"].get<std::string>() && heat.classes[0].type == row<Multiple>(classes).type,
           "tree numeric ID and full type join existing ProfileNode/ProfileClass heat");
+#endif
     group->removeChild(child);
     const auto after = getObservedClasses(*root);
     check(row<Multiple>(after).type.empty() && row<Multiple>(classes).instances == 1,

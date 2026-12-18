@@ -1,6 +1,6 @@
 """Short build output (#1240): the filter behind `trusscli build` / `run` / `update`.
 
-tools/src/BuildOutputFilter is compiled with a small driver
+tools/trusscli/src/BuildOutputFilter is compiled with a small driver
 (build_output_filter_driver.cpp) that feeds stdin through the filter and prints
 the screen text. Fixtures are in .github/scripts/tests/fixtures/build_output/. No device,
 cmake or trusscli binary is needed; run through the build guard:
@@ -33,9 +33,9 @@ class FilterTests(unittest.TestCase):
         cls.driver = Path(cls.scratch) / "driver"
         compiler = os.environ.get("CXX", "c++")
         subprocess.run([compiler, "-std=c++17", "-Wall", "-Wextra", "-Werror",
-                        "-I", str(ROOT / "tools/src"),
+                        "-I", str(ROOT / "tools/trusscli/src"),
                         str(TESTS / "build_output_filter_driver.cpp"),
-                        str(ROOT / "tools/src/BuildOutputFilter.cpp"),
+                        str(ROOT / "tools/trusscli/src/BuildOutputFilter.cpp"),
                         "-o", str(cls.driver)], check=True)
 
     @classmethod
@@ -130,6 +130,15 @@ class FilterTests(unittest.TestCase):
         self.assertEqual(rows, ["p-1 0/52||", "p16 0/52||", "p33 1/52||", "p50 2/52||",
                                 "p66 2/52||", "p100 2/52||"])
 
+    def test_structured_total_drops_once_compiled_passes_it(self):
+        # The total counts the app's compile steps; a build that also builds the
+        # shared core compiles more files than that, so the total is dropped.
+        events = Path(self.scratch) / "events.txt"
+        source = "".join(f"[{i}/4] Building CXX object CMakeFiles/core.dir/f{i}.cpp.o\n" for i in range(1, 5))
+        self.screen(source, "--total", "2", "--events", str(events))
+        rows = events.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(rows, ["0/2||", "1/2||", "2/2||", "3/-1||", "4/-1||"])
+
     # --- progress ----------------------------------------------------------
 
     def test_make_progress_is_a_dot_per_5_percent(self):
@@ -173,6 +182,24 @@ class FilterTests(unittest.TestCase):
             "Done: nothing to compile (0m00s). Full log: build-linux/build.log\n")
 
     # --- hidden and passed-through lines ----------------------------------
+
+    def test_shared_core_notices_pass_during_configure_and_build(self):
+        notices = (
+            "[TrussC core] Building the shared TrussC core for the first time "
+            "(once per machine and configuration)...\n"
+            "[TrussC core] Waiting for /core/build-core/linux/core.lock; "
+            "another build is using the shared TrussC core\n"
+            "[TrussC core] This app's core settings differ from the last build (compiler, flags or options); "
+            "reconfiguring /core/build-core/linux/Debug. Affected core files rebuild. "
+            "To keep a private core per app, see BUILD_SYSTEM.md > Shared core build > "
+            "Different settings per app.\n")
+        text = "-- Configuring done\n" + notices + "-- [TrussC core] Acquired /core.lock\n"
+        for args in ((), ("--configure",)):
+            with self.subTest(args=args):
+                out, log = self.run_filter(text, *args, chunk=7)
+                self.assertIn(notices, out)
+                self.assertNotIn("Acquired", out)
+                self.assertEqual(log, text)
 
     def test_only_known_noise_is_hidden(self):
         text = ("-- Configuring done\n"

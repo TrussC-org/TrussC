@@ -15,14 +15,14 @@
 #endif
 
 using namespace std;
-using namespace tc;
+using namespace trussc;
 
 namespace tcx::websocket {
 
 // =============================================================================
 // WebSocket Event Args
 // =============================================================================
-struct WebSocketEventArgs {
+struct EventArgs {
     std::string message;
     std::vector<char> data;
     bool isBinary = false;
@@ -35,7 +35,7 @@ struct WebSocketIngressTest;
 // the terminator in numBytes; it is dropped here so the web build delivers
 // the same message and data as native ("hello" -> 5 bytes). Binary messages
 // are copied as they are.
-inline void fillMessageArgs(WebSocketEventArgs& args, const unsigned char* data,
+inline void fillMessageArgs(EventArgs& args, const unsigned char* data,
                             size_t numBytes, bool isText) {
     args.isBinary = !isText;
     args.data.clear();
@@ -48,11 +48,11 @@ inline void fillMessageArgs(WebSocketEventArgs& args, const unsigned char* data,
 }  // namespace detail
 
 // =============================================================================
-// WebSocketClient
+// Client
 // Messages default to 64 MiB; native upgrade headers default to 64 KiB.
 // The browser assembles messages itself; Web only bounds delivery into WASM.
 // =============================================================================
-class WebSocketClient {
+class Client {
 public:
     enum class State {
         Disconnected,
@@ -65,7 +65,7 @@ public:
     // Events
     //
     // THREADING (native): these events fire on the internal threads of the
-    // TcpClient / TlsClient underneath, not on the main thread:
+    // TcpClient / tcx::tls::Client underneath, not on the main thread:
     //  - onOpen, onMessage: the receive thread.
     //  - onClose: the receive thread when the server closes the connection or
     //    it fails; the calling thread, before the call returns, when the app
@@ -86,15 +86,15 @@ public:
     // On Emscripten the browser fires them all on the main thread.
     // -------------------------------------------------------------------------
     Event<void> onOpen;
-    Event<WebSocketEventArgs> onMessage;
+    Event<EventArgs> onMessage;
     Event<void> onClose;
     Event<TcpErrorEventArgs> onError;
 
     // -------------------------------------------------------------------------
     // Constructor / Destructor
     // -------------------------------------------------------------------------
-    WebSocketClient();
-    ~WebSocketClient();
+    Client();
+    ~Client();
 
     // -------------------------------------------------------------------------
     // Management
@@ -127,7 +127,7 @@ public:
     // Includes CRLFCRLF. Minimum 4 bytes. Native only; browsers own the upgrade.
     bool setMaxHandshakeSize(size_t bytes);
 
-    State getState() const { return tc::internal::sharedLoad(state_)->state_; }
+    State getState() const { return trussc::internal::sharedLoad(state_)->state_; }
     bool isConnected() const { return getState() == State::Open; }
 
     // TLS certificate verification (wss:// only, no effect on Emscripten).
@@ -135,12 +135,12 @@ public:
     // disables verification — intended only for development against self-signed
     // certs. Never use in production as it silently allows MITM.
     void setTlsVerifyNone(bool disable = true) { tlsVerifyNone_ = disable; }
-    // Optional custom CA certificate (PEM). Applied to the underlying TlsClient on
+    // Optional custom CA certificate (PEM). Applied to the underlying tcx::tls::Client on
     // connect(). Empty string means use the system default trust store.
     void setTlsCACertificate(const std::string& pem) { tlsCaPem_ = pem; }
 
     // TCP connect deadline in seconds. Default 0 = OS timeout. Forwarded to
-    // TcpClient / TlsClient on the next connect(). No effect on Emscripten.
+    // TcpClient / tcx::tls::Client on the next connect(). No effect on Emscripten.
     void setConnectTimeout(float seconds) { connectTimeout_ = seconds > 0.0f ? seconds : 0.0f; }
 
     // Time allowed for the opening handshake, in seconds, counted from the
@@ -148,7 +148,7 @@ public:
     // deadline covers both stages: the TLS handshake (wss://) and then the
     // server's "101 Switching Protocols" answer to the upgrade request, so
     // the whole handshake never waits longer than this. When it runs out:
-    //  - during the TLS handshake (TlsClient::setHandshakeTimeout(), checked
+    //  - during the TLS handshake (tcx::tls::Client::setHandshakeTimeout(), checked
     //    on the receive thread): the connection is closed, then onError and
     //    onClose fire on the receive thread;
     //  - while waiting for the 101 (checked once per frame on the main
@@ -177,9 +177,9 @@ private:
     bool send(const std::string& message);
     bool send(const std::vector<char>& data);
     bool sendPing(const std::string& payload);
-    tc::internal::EventSnapshotDelivery<void> onOpen, onClose;
-    tc::internal::EventSnapshotDelivery<WebSocketEventArgs> onMessage;
-    tc::internal::EventSnapshotDelivery<TcpErrorEventArgs> onError;
+    trussc::internal::EventSnapshotDelivery<void> onOpen, onClose;
+    trussc::internal::EventSnapshotDelivery<EventArgs> onMessage;
+    trussc::internal::EventSnapshotDelivery<TcpErrorEventArgs> onError;
     void handleRawReceive(TcpReceiveEventArgs& args);
     void handleTcpConnect(TcpConnectEventArgs& args);
     void handleTcpDisconnect(TcpDisconnectEventArgs& args);
@@ -243,7 +243,7 @@ private:
     // connection (handleTcpDisconnect()), or disconnect().
     std::atomic<bool> awaitingUpgrade_{false};
     // Where the 101 deadline counts from, as steady_clock nanoseconds: the
-    // TCP connect (for wss://, TlsClient::getTcpConnectTime())
+    // TCP connect (for wss://, tcx::tls::Client::getTcpConnectTime())
     std::atomic<int64_t> upgradeStartNs_{0};
 
     std::atomic<State> state_{State::Disconnected};
@@ -277,12 +277,12 @@ private:
     static EM_BOOL onEmscriptenError(int eventType, const EmscriptenWebSocketErrorEvent *websocketEvent, void *userData);
 #endif
     };
-    tc::internal::AtomicSharedPtr<ConnectionState> state_{std::make_shared<ConnectionState>()};
+    trussc::internal::AtomicSharedPtr<ConnectionState> state_{std::make_shared<ConnectionState>()};
     std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);
-    std::shared_ptr<tc::internal::NetworkDelivery> delivery_ = std::make_shared<tc::internal::NetworkDelivery>();
-    std::shared_ptr<tc::internal::EventSnapshotDelivery<void>::Target> openTarget_, closeTarget_;
-    std::shared_ptr<tc::internal::EventSnapshotDelivery<WebSocketEventArgs>::Target> messageTarget_;
-    std::shared_ptr<tc::internal::EventSnapshotDelivery<TcpErrorEventArgs>::Target> errorTarget_;
+    std::shared_ptr<trussc::internal::NetworkDelivery> delivery_ = std::make_shared<trussc::internal::NetworkDelivery>();
+    std::shared_ptr<trussc::internal::EventSnapshotDelivery<void>::Target> openTarget_, closeTarget_;
+    std::shared_ptr<trussc::internal::EventSnapshotDelivery<EventArgs>::Target> messageTarget_;
+    std::shared_ptr<trussc::internal::EventSnapshotDelivery<TcpErrorEventArgs>::Target> errorTarget_;
     bool tlsVerifyNone_ = false;
     std::string tlsCaPem_;
     float connectTimeout_ = 0.0f;
@@ -297,12 +297,16 @@ private:
 
 }  // namespace tcx::websocket
 
-// -----------------------------------------------------------------------------
-// Backward compatibility. The canonical namespace is now `tcx::websocket`. These
-// silent aliases keep older code compiling: flat `tcx::WebSocketClient` and
-// legacy `trussc::WebSocketClient`. DEPRECATED — removed in v1.0.0.
-// (No [[deprecated]] attribute: under the usual `using namespace tc;` it would
-//  warn on idiomatic unqualified use too. See tcxWebSocket README for migration.)
-// -----------------------------------------------------------------------------
-namespace tcx    { using websocket::WebSocketEventArgs; using websocket::WebSocketClient; } // deprecated: remove at v1.0.0
-namespace trussc { using tcx::websocket::WebSocketEventArgs; using tcx::websocket::WebSocketClient; } // deprecated: remove at v1.0.0
+// Compatibility names are removed in v1.0.0.
+namespace tcx { using WebSocketEventArgs [[deprecated("Use tcx::websocket::EventArgs. Will be removed in v1.0.0")]] = tcx::websocket::EventArgs; }
+namespace tcx { using WebSocketClient [[deprecated("Use tcx::websocket::Client. Will be removed in v1.0.0")]] = tcx::websocket::Client; }
+namespace trussc { using WebSocketEventArgs [[deprecated("Use tcx::websocket::EventArgs. Will be removed in v1.0.0")]] = tcx::websocket::EventArgs; }
+namespace trussc { using WebSocketClient [[deprecated("Use tcx::websocket::Client. Will be removed in v1.0.0")]] = tcx::websocket::Client; }
+
+namespace tcx::websocket {
+using WebSocketClient [[deprecated("Use tcx::websocket::Client. Will be removed in v1.0.0")]] = Client;
+}
+
+namespace tcx::websocket {
+using WebSocketEventArgs [[deprecated("Use tcx::websocket::EventArgs. Will be removed in v1.0.0")]] = EventArgs;
+}

@@ -1,5 +1,5 @@
 // =============================================================================
-// tcApp.cpp - Async Dialog Example
+// asyncDialogExample - Open asynchronous file dialogs and view selected file details and image previews.
 // Works on all platforms including iOS
 // =============================================================================
 

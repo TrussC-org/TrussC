@@ -1,5 +1,5 @@
 // =============================================================================
-// audioSynthExample - Real-time audio synthesis via App::audioOut()
+// audioSynthExample - Play a sine tone with App::audioOut() and view adjustable frequency, amplitude, and mute status.
 //
 // Demonstrates the audioOut event listener path:
 //   - Override App::audioOut() to fill the device buffer with sine samples.

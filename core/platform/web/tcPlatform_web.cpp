@@ -122,12 +122,12 @@ void shutdownKeepScreenOn() noexcept {
 #endif
 
 IVec2 internal::singleWindowPosition() {
-    logWarning("Platform") << "getWindowPosition() is not supported on Web";
+    logWarning("Platform") << "getWindowPos() is not supported on Web";
     return IVec2(-1, -1);
 }
 
 void internal::setSingleWindowPosition(int x, int y) {
-    logWarning("Platform") << "setWindowPosition() is not supported on Web";
+    logWarning("Platform") << "setWindowPos() is not supported on Web";
     (void)x; (void)y;
 }
 
@@ -173,50 +173,6 @@ static OnceGate captureWindowWarning_{5.0};
 // Invoked by the afterFrame drain, before returning to the browser. toBlob()
 // snapshots the rendered canvas now, even though its callback runs later, so
 // neither WebGPU nor WebGL2 needs preserveDrawingBuffer.
-using ScreenshotErrorCallback = void (*)(int);
-EM_JS_DEPS(screenshotDownloadDeps, "$UTF8ToString,$getWasmTableEntry");
-EM_JS(bool, downloadScreenshot, (const char* namePtr, const char* mimePtr,
-                                 ScreenshotErrorCallback onError), {
-    const name = UTF8ToString(namePtr);
-    const mime = UTF8ToString(mimePtr);
-    const fail = (reason) => getWasmTableEntry(onError)(reason);
-    try {
-        const canvas = Module['canvas'] || document.querySelector('#canvas');
-        if (!canvas) { fail(0); return false; }
-        canvas.toBlob((blob) => {
-            if (!blob) { fail(2); return; }
-            let url;
-            let link;
-            try {
-                url = URL.createObjectURL(blob);
-                link = document.createElement('a');
-                link.href = url;
-                link.download = name;
-                document.body.appendChild(link);
-                link.click();
-            } catch (error) {
-                fail(3);
-            } finally {
-                if (link) link.remove();
-                // Keep the URL alive until the browser has consumed the click.
-                if (url) setTimeout(() => URL.revokeObjectURL(url), 1000);
-            }
-        }, mime);
-        return true;
-    } catch (error) {
-        fail(1);
-        return false;
-    }
-});
-
-static void screenshotDownloadError(int reason) {
-    const char* message = reason == 0 ? "Screenshot canvas is unavailable" :
-                          reason == 1 ? "Canvas screenshot failed (the canvas may be tainted by cross-origin content)" :
-                          reason == 2 ? "Canvas screenshot encoding returned no image" :
-                                        "Could not start the screenshot download";
-    logError("Screenshot") << message;
-}
-
 std::pair<size_t, size_t> internal::captureWindowSize(const internal::WindowContext& ctx) {
     const auto dimensions = windowDimensions(ctx);
     return {size_t(std::max(0, dimensions.fbWidth)), size_t(std::max(0, dimensions.fbHeight))};
@@ -252,14 +208,6 @@ std::filesystem::path internal::resolveScreenshotDownloadName(const std::filesys
     return name;
 }
 
-bool internal::captureWindowToFile(const std::filesystem::path& path) {
-    const auto resolved = internal::resolveScreenshotDownloadName(path);
-    const auto name = internal::pathToUtf8(resolved);
-    const auto ext = toLower(getFileExtension(resolved));
-    return downloadScreenshot(name.c_str(),
-                              (ext == "jpg" || ext == "jpeg") ? "image/jpeg" : "image/png",
-                              screenshotDownloadError);
-}
 
 namespace internal {
 namespace {

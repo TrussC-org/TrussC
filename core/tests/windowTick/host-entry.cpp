@@ -1,6 +1,6 @@
 // Production-linked deterministic entry/coordinator probe; no native display.
 #include <TrussC.h>
-#include "sokol/util/sokol_window_event.h"
+#include "tc/app/backend/tc_app_window_event.h"
 #include <cstdio>
 #include <stdexcept>
 #include <cmath>

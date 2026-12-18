@@ -60,6 +60,34 @@ class AddonVersionTests(VersionTests):
         self.git("-C", self.addon, "add", ".")
         self.git("-C", self.addon, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", "addon revision")
 
+    def test_addon_schema_warning_when_discovering_pinned_source(self):
+        self.cli("use-local", self.source)
+        installed = self.source / "addons/tcxFixture"
+        self.git("clone", self.addon, installed)
+        manifest = installed / "addon.json"
+        manifest.write_text(json.dumps({"schemaVersion": 2, "owner": "alice"}), encoding="utf-8")
+        output = self.cli("addon", "add", "tcxFixture@v1")
+        self.assertIn(str(manifest) + ": schemaVersion 2 is newer than supported version 1", output)
+        # The acquired manifest is unversioned: this warning must describe the
+        # installed metadata that supplied the source, not the acquired version.
+        acquired = Path(self.paths()["tcxFixture"]) / "addon.json"
+        self.assertNotIn("schemaVersion", json.loads(acquired.read_text(encoding="utf-8")))
+
+    def test_addon_schema_versions_in_update_and_build(self):
+        bundled = self.source / "addons/tcxBundled/addon.json"
+        for version in (None, 1, 2):
+            with self.subTest(version=version):
+                metadata = {} if version is None else {"schemaVersion": version}
+                bundled.write_text(json.dumps(metadata), encoding="utf-8")
+                (self.project / "addons.make").write_text("tcxBundled\n", encoding="utf-8")
+                for args in [("update", "--tc-root", self.source),
+                             ("build", "--dry-run", "--tc-root", self.source)]:
+                    output = self.cli(*args)
+                    if version == 2:
+                        self.assertIn("addon.json: schemaVersion 2 is newer than supported version 1", output)
+                    else:
+                        self.assertNotIn("newer than supported", output)
+
     def test_addon_unavailable_ref_names_repository(self):
         self.cli("addon", "add", "alice/tcxFixture@missing", success=False)
         self.assertEqual(self.last_result.returncode, 1)

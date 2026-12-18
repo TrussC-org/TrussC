@@ -8,7 +8,7 @@ namespace tc = trussc;
 #include <functional>
 
 namespace {
-using tcx::midi::MidiMessage;
+using tcx::midi::Message;
 using tcx::midi::MidiOut;
 int checks = 0;
 int failures = 0;
@@ -18,7 +18,7 @@ void check(bool ok, const std::string& label) {
 }
 struct SendCase {
     const char* name;
-    std::function<bool(MidiOut&)> send;
+    std::function<bool(tcx::midi::MidiOut&)> send;
     std::vector<unsigned char> expected;
 };
 }
@@ -27,14 +27,14 @@ namespace {
 void virtualPortEnumeration() {
     using tcx::midi::MidiIn;
     libremidi::test::virtualPorts = true;
-    const auto inputs = MidiIn::listDevices();
-    const auto outputs = MidiOut::listDevices();
+    const auto inputs = tcx::midi::MidiIn::listDevices();
+    const auto outputs = tcx::midi::MidiOut::listDevices();
     check(inputs.size() == 2 && inputs[0].getName() == "test input" &&
           inputs[1].getName() == "virtual source", "list hardware and virtual inputs");
     check(outputs.size() == 2 && outputs[0].getName() == "test output" &&
           outputs[1].getName() == "virtual destination", "list hardware and virtual outputs");
-    MidiIn input;
-    MidiOut output;
+    tcx::midi::MidiIn input;
+    tcx::midi::MidiOut output;
     check(input.openPort("virtual source") && input.getName() == "virtual source",
           "open virtual input by name");
     check(output.openPort("virtual destination") && output.getName() == "virtual destination",
@@ -51,7 +51,7 @@ void inputLifecycle() {
 #if !defined(__EMSCRIPTEN__)
     tc::internal::drainMainThreadQueue();
     {
-        MidiIn idle;
+        tcx::midi::MidiIn idle;
         check(tc::internal::mainThreadQueue().size() == 0 &&
               tc::internal::countQueuedMainThreadSlots() == 0,
               "creating an idle input queues no work");
@@ -65,12 +65,12 @@ void inputLifecycle() {
           "destroying an idle input leaves no stale work");
 #endif
     const libremidi::message packet{{0x90, 60, 100}, 5000000};
-    MidiIn input;
+    tcx::midi::MidiIn input;
     input.setBufferSize(1);
     input.hasNewMessage();
     int delivered = 0;
     bool metadata = true;
-    auto listener = input.onMessage.listen([&](MidiMessage& msg) {
+    auto listener = input.onMessage.listen([&](tcx::midi::Message& msg) {
         ++delivered;
         metadata &= msg.portName == "test input" && msg.portNum == 0 && msg.deltatime == 0.005;
     });
@@ -85,7 +85,7 @@ void inputLifecycle() {
     libremidi::test::duringClose = {};
     oldCallback(packet);
     check(delivered == 2 && !input.isOpen(), "messages during and after close are dropped");
-    MidiMessage queued;
+    tcx::midi::Message queued;
     check(input.getNextMessage(queued) && queued.bytes == packet.bytes,
           "queued input survives closing its port");
     check(input.openVirtualPort("replacement"), "reopen input");
@@ -94,9 +94,9 @@ void inputLifecycle() {
     input.closePort();
 
     for (bool destroy : {false, true}) {
-        auto owner = std::make_unique<MidiIn>();
+        auto owner = std::make_unique<tcx::midi::MidiIn>();
         int calls = 0;
-        auto inlineListener = owner->onMessage.listen([&](MidiMessage&) {
+        auto inlineListener = owner->onMessage.listen([&](tcx::midi::Message&) {
             ++calls;
             if (destroy) owner.reset();
             else owner->closePort();
@@ -131,22 +131,22 @@ int main() {
     testInputStorage();
     failures += testDeviceLifecycle();   // before any port stays open in this file
     const std::vector<SendCase> cases = {
-        {"note on", [](MidiOut& o) { return o.sendNoteOn(1, 60, 100); }, {0x90, 60, 100}},
-        {"note off", [](MidiOut& o) { return o.sendNoteOff(2, 61); }, {0x81, 61, 0}},
-        {"control change", [](MidiOut& o) { return o.sendControlChange(16, 7, 64); }, {0xBF, 7, 64}},
-        {"program change", [](MidiOut& o) { return o.sendProgramChange(3, 42); }, {0xC2, 42}},
-        {"aftertouch", [](MidiOut& o) { return o.sendAftertouch(4, 64); }, {0xD3, 64}},
-        {"poly aftertouch", [](MidiOut& o) { return o.sendPolyAftertouch(5, 60, 64); }, {0xA4, 60, 64}},
-        {"pitch bend", [](MidiOut& o) { return o.sendPitchBend(6, 8192); }, {0xE5, 0, 64}},
-        {"raw pitch bend", [](MidiOut& o) { return o.sendPitchBend(7, static_cast<unsigned char>(255), static_cast<unsigned char>(128)); }, {0xE6, 127, 0}},
-        {"sysex", [](MidiOut& o) { return o.sendSysex({0xF0, 1, 0xF7}); }, {0xF0, 1, 0xF7}},
-        {"MIDI byte", [](MidiOut& o) { return o.sendMidiByte(0xF8); }, {0xF8}},
-        {"bytes", [](MidiOut& o) { return o.sendBytes({0xF2, 1, 2}); }, {0xF2, 1, 2}},
-        {"message", [](MidiOut& o) { return o.send(MidiMessage({0xFA})); }, {0xFA}},
-        {"low clamps", [](MidiOut& o) { return o.sendNoteOn(0, -1, -100); }, {0x90, 0, 0}},
-        {"high clamps", [](MidiOut& o) { return o.sendNoteOn(17, 128, 999); }, {0x9F, 127, 127}},
-        {"low bend clamp", [](MidiOut& o) { return o.sendPitchBend(1, -1); }, {0xE0, 0, 0}},
-        {"high bend clamp", [](MidiOut& o) { return o.sendPitchBend(1, 16384); }, {0xE0, 127, 127}},
+        {"note on", [](tcx::midi::MidiOut& o) { return o.sendNoteOn(1, 60, 100); }, {0x90, 60, 100}},
+        {"note off", [](tcx::midi::MidiOut& o) { return o.sendNoteOff(2, 61); }, {0x81, 61, 0}},
+        {"control change", [](tcx::midi::MidiOut& o) { return o.sendControlChange(16, 7, 64); }, {0xBF, 7, 64}},
+        {"program change", [](tcx::midi::MidiOut& o) { return o.sendProgramChange(3, 42); }, {0xC2, 42}},
+        {"aftertouch", [](tcx::midi::MidiOut& o) { return o.sendAftertouch(4, 64); }, {0xD3, 64}},
+        {"poly aftertouch", [](tcx::midi::MidiOut& o) { return o.sendPolyAftertouch(5, 60, 64); }, {0xA4, 60, 64}},
+        {"pitch bend", [](tcx::midi::MidiOut& o) { return o.sendPitchBend(6, 8192); }, {0xE5, 0, 64}},
+        {"raw pitch bend", [](tcx::midi::MidiOut& o) { return o.sendPitchBend(7, static_cast<unsigned char>(255), static_cast<unsigned char>(128)); }, {0xE6, 127, 0}},
+        {"sysex", [](tcx::midi::MidiOut& o) { return o.sendSysex({0xF0, 1, 0xF7}); }, {0xF0, 1, 0xF7}},
+        {"MIDI byte", [](tcx::midi::MidiOut& o) { return o.sendMidiByte(0xF8); }, {0xF8}},
+        {"bytes", [](tcx::midi::MidiOut& o) { return o.sendBytes({0xF2, 1, 2}); }, {0xF2, 1, 2}},
+        {"message", [](tcx::midi::MidiOut& o) { return o.send(tcx::midi::Message({0xFA})); }, {0xFA}},
+        {"low clamps", [](tcx::midi::MidiOut& o) { return o.sendNoteOn(0, -1, -100); }, {0x90, 0, 0}},
+        {"high clamps", [](tcx::midi::MidiOut& o) { return o.sendNoteOn(17, 128, 999); }, {0x9F, 127, 127}},
+        {"low bend clamp", [](tcx::midi::MidiOut& o) { return o.sendPitchBend(1, -1); }, {0xE0, 0, 0}},
+        {"high bend clamp", [](tcx::midi::MidiOut& o) { return o.sendPitchBend(1, 16384); }, {0xE0, 127, 127}},
     };
     std::vector<std::string> warnings;
     auto listener = tc::getLogger().onLog.listen([&](tc::LogEventArgs& event) {
@@ -155,7 +155,7 @@ int main() {
             warnings.push_back(event.message);
     });
     tc::setConsoleLogLevel(tc::LogLevel::Silent);
-    MidiOut out;
+    tcx::midi::MidiOut out;
     const size_t closedLogged = warnings.size();
     for (const auto& item : cases) {
         const size_t sent = libremidi::test::sends;
@@ -187,7 +187,7 @@ int main() {
     const size_t logged = warnings.size();
     check(!out.sendBytes({}), "empty bytes return false");
     check(!out.sendSysex({}), "empty sysex returns false");
-    check(!out.send(MidiMessage{}), "empty message returns false");
+    check(!out.send(tcx::midi::Message{}), "empty message returns false");
     check(libremidi::test::sends == sent && warnings.size() == logged + 1,
           "empty helpers share one warning without reaching backend");
     check(out.sendNoteOn(1, 60, 100), "success after failure");
@@ -207,7 +207,7 @@ int main() {
     out.sendSysex({0xF0, 1, 0xF7});
     out.sendMidiByte(0xF8);
     out.sendBytes({0xFA});
-    out.send(MidiMessage({0xFC}));
+    out.send(tcx::midi::Message({0xFC}));
 
     // Count real logger warning events: clock traffic must not flood the log.
     auto checkFlood = [&](const std::function<bool()>& send,
@@ -227,18 +227,18 @@ int main() {
         check(libremidi::test::sends == beforeSends + (reachesBackend ? 100 : 0),
               reason + ": backend call count");
     };
-    MidiOut flood;
-    auto closedFlood = [&](MidiOut& o) {
+    tcx::midi::MidiOut flood;
+    auto closedFlood = [&](tcx::midi::MidiOut& o) {
         checkFlood([&] { return o.sendMidiByte(0xF8); }, "no output port is open", false);
     };
-    auto openFlood = [&](MidiOut& o) {
+    auto openFlood = [&](tcx::midi::MidiOut& o) {
         checkFlood([&] { return o.sendBytes({}); }, "empty message", false);
         libremidi::test::failSend = true;
         checkFlood([&] { return o.sendMidiByte(0xF8); }, "injected send error", true);
         libremidi::test::failSend = false;
     };
     closedFlood(flood);
-    MidiOut otherClosed;
+    tcx::midi::MidiOut otherClosed;
     closedFlood(otherClosed);
     const size_t independentClosedWarnings = warnings.size();
     check(!flood.sendMidiByte(0xF8), "first closed object still returns false");
@@ -267,7 +267,7 @@ int main() {
     // Gates belong to each output, even while another has exhausted its gates.
     check(flood.openVirtualPort("first output"), "open first independent output");
     openFlood(flood);
-    MidiOut independent;
+    tcx::midi::MidiOut independent;
     closedFlood(independent);
     check(independent.openVirtualPort("second output"), "open second independent output");
     openFlood(independent);

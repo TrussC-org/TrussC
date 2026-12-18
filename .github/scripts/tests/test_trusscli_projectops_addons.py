@@ -15,6 +15,7 @@ import test_trusscli_versions as versions
 ROOT = Path(__file__).resolve().parents[3]
 
 
+@unittest.skipIf(shutil.which(os.environ.get("CXX", "c++")) is None, "builds its driver with a GCC/Clang-style c++")
 class AddonOperationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -31,9 +32,9 @@ class AddonOperationTests(unittest.TestCase):
                    "IdeHelper", "VsDetector", "AddonVersions", "TrussCVersion", "ProcessCapture"]
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17", "-Wall", "-Wextra", "-Werror",
                         "-include", str(scratch / "TrussC.h"), "-I", str(scratch),
-                        "-I", str(ROOT / "tools/src"), "-I", str(ROOT / "core/include"),
+                        "-I", str(ROOT / "tools/trusscli/src"), "-I", str(ROOT / "core/include"),
                         str(ROOT / ".github/scripts/tests/projectops_addons_driver.cpp"),
-                        *[str(ROOT / "tools/src" / (name + ".cpp")) for name in sources],
+                        *[str(ROOT / "tools/trusscli/src" / (name + ".cpp")) for name in sources],
                         "-o", str(cls.driver)], check=True)
 
     def setUp(self):
@@ -130,8 +131,11 @@ class AddonOperationTests(unittest.TestCase):
         broken.mkdir(parents=True)
         (broken / ".git").write_text("gitdir: missing-worktree\n", encoding="utf-8")
         result = self.operate("pull", "tcxBroken", success=False)
-        self.assertIn("not a git repository", result["error"])
-        self.assertIn("not a git repository", "".join(result["logs"]))
+        # Older git says "not a git repository"; newer git names the bad gitfile instead.
+        diagnostics = ("not a git repository", "gitfile does not point to a valid repository")
+        self.assertTrue(any(text in result["error"] for text in diagnostics), result["error"])
+        logs = "".join(result["logs"])
+        self.assertTrue(any(text in logs for text in diagnostics), logs)
         self.assertEqual(self.operate("pull", "tcxMissing", success=False)["error"],
                          "  (not found) tcxMissing")
         self.assertIn("not a git repo, skipping", "".join(self.operate("pull", "tcxBundled")["logs"]))

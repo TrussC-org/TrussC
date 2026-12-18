@@ -12,7 +12,7 @@
 //           Linux uses FFmpeg
 //
 // Usage:
-//   tc::VideoPlayer video;
+//   trussc::VideoPlayer video;
 //   video.load("movie.mp4");
 //   video.play();
 //
@@ -429,9 +429,12 @@ public:
         return getDurationPlatform();
     }
 
-    float getPosition() const override {
+    [[deprecated("Use getPos() instead. Will be removed in v1.0.0")]]
+    float getPosition() const override { return getPos(); }
+
+    float getPos() const override {
         if (!initialized_) return 0.0f;
-        return getPositionPlatform();
+        return getPosPlatform();
     }
 
     // =========================================================================
@@ -528,7 +531,7 @@ public:
 
     bool hasAudio() const override { return hasAudioPlatform(); }
     TC_PLATFORMS("macos,windows,linux,ios") uint32_t getAudioCodec() const override { return getAudioCodecPlatform(); }
-    TC_PLATFORMS("macos,windows,linux,ios") std::vector<uint8_t> getAudioData() const override { return getAudioDataPlatform(); }
+    TC_PLATFORMS("macos,windows,linux,ios") std::vector<uint8_t> extractAudioData() const override { return extractAudioDataPlatform(); }
     TC_PLATFORMS("macos,windows,linux,ios") int getAudioSampleRate() const override { return getAudioSampleRatePlatform(); }
     TC_PLATFORMS("macos,windows,linux,ios") int getAudioChannels() const override { return getAudioChannelsPlatform(); }
 
@@ -543,6 +546,18 @@ public:
     /// This is the resolved path (relative paths passed to load() are resolved
     /// via getDataPath), as UTF-8.
     fs::path getPath() const { return sourcePath_; }
+
+private:
+    void drawSubsectionForNode(float x, float y, float w, float h,
+                              float sx, float sy, float sw, float sh) const override {
+#if defined(__linux__) && !defined(__ANDROID__)
+        if (nv12Mode_ && nv12ShaderHandle_ && !posterActive_) {
+            drawNV12Platform(x, y, w, h, sx, sy, sw, sh);
+            return;
+        }
+#endif
+        if (texture_.isAllocated()) texture_.drawSubsection(x, y, w, h, sx, sy, sw, sh);
+    }
 
 protected:
     bool isNV12Mode() const { return nv12Mode_; }
@@ -592,8 +607,8 @@ protected:
         setPausedPlatform(paused);
     }
 
-    void setPositionImpl(float pct) override {
-        setPositionPlatform(pct);
+    void setPosImpl(float pct) override {
+        setPosPlatform(pct);
         // Seeks are async on most backends, so getCurrentTime() right after a
         // seek still returns the OLD position. Remember the target: the
         // poster logic in play() uses it until a live frame supersedes it.
@@ -672,6 +687,7 @@ private:
     // -------------------------------------------------------------------------
 
     void moveFrom(VideoPlayer&& other) {
+        other.invalidateLifetimeObservers_();
         other.async_.cancel();
         movePlaybackErrorFrom(other);
         width_ = other.width_;
@@ -810,8 +826,8 @@ private:
     bool hasNewFramePlatform() const;
     bool isFinishedPlatform() const;
 
-    float getPositionPlatform() const;
-    void setPositionPlatform(float pct);
+    float getPosPlatform() const;
+    void setPosPlatform(float pct);
     float getDurationPlatform() const;
 
     void setVolumePlatform(float vol);
@@ -828,7 +844,7 @@ private:
     // Audio access
     bool hasAudioPlatform() const;
     uint32_t getAudioCodecPlatform() const;
-    std::vector<uint8_t> getAudioDataPlatform() const;
+    std::vector<uint8_t> extractAudioDataPlatform() const;
     int getAudioSampleRatePlatform() const;
     int getAudioChannelsPlatform() const;
 
@@ -966,6 +982,8 @@ private:
 
 #if defined(__linux__) && !defined(__ANDROID__)
     void drawNV12Platform(float x, float y, float w, float h) const;
+    void drawNV12Platform(float x, float y, float w, float h,
+                          float sx, float sy, float sw, float sh) const;
 #endif
 };
 

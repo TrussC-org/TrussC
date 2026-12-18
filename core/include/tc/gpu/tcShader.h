@@ -8,7 +8,7 @@
 // Uses sokol-shdc compiled shaders for cross-platform support.
 //
 // Usage:
-//   tc::Shader shader;
+//   trussc::Shader shader;
 //   shader.load(my_shader_desc);  // sokol-shdc generated function
 //
 //   // Drawing with shader
@@ -118,15 +118,22 @@ public:
 
         // Capture the subclass recipe; attachment compatibility is resolved at draw.
         sg_pipeline_desc pipDesc = createPipelineDesc();
+        if (usesTargetBlendMode_()) {
+            const auto baseline = defaultBlendState_();
+            const auto& blend = pipDesc.colors[0].blend;
+            if (blend.enabled != baseline.enabled ||
+                blend.src_factor_rgb != baseline.src_factor_rgb || blend.dst_factor_rgb != baseline.dst_factor_rgb ||
+                blend.op_rgb != baseline.op_rgb || blend.src_factor_alpha != baseline.src_factor_alpha ||
+                blend.dst_factor_alpha != baseline.dst_factor_alpha || blend.op_alpha != baseline.op_alpha) {
+                warnIgnoredBlend_(desc->label, blend);
+            }
+        }
         pipDesc.shader = shader;
 
         recipe_ = pipDesc;
         recipe_.label = nullptr; // subclass-owned label need not outlive load()
         pipelineRecipe_.reset(internal::PipelineKey::raw(internal::PipelineRole::Shader, recipe_));
-        auto vertexRecipe = recipe_;
-        vertexRecipe.layout = {};
-        vertexRecipe.index_type = SG_INDEXTYPE_NONE;
-        vertexPipelineRecipe_.reset(internal::PipelineKey::raw(internal::PipelineRole::Shader, vertexRecipe));
+        resetVertexRecipes_();
         std::memcpy(&cachedRecipe_, &recipe_, sizeof(recipe_));
 
         // Create dynamic vertex buffer
@@ -175,6 +182,23 @@ public:
     }
 
     bool isLoaded() const { return loaded; }
+
+    // Fixed per-shader blending; never changes the drawing target's global state.
+    // Custom selects this shader's stored descriptor (initially straight Alpha).
+    void setBlendMode(BlendMode mode) { ownBlendMode_ = mode; hasOwnBlend_ = true; }
+
+    void setBlendDesc(const BlendDesc& desc) {
+        if (!internal::validBlendDesc(desc)) {
+            logWarning("Shader") << "invalid custom blend descriptor; previous state retained";
+            return;
+        }
+        ownBlendDesc_ = desc;
+        setBlendMode(BlendMode::Custom);
+    }
+
+    // Shader follows the global blend again; FullscreenShader returns to its
+    // createPipelineDesc() blend (normally no-blend overwrite).
+    void clearBlendMode() { hasOwnBlend_ = false; }
 
     // -------------------------------------------------------------------------
     // Begin / End
@@ -378,6 +402,24 @@ public:
     // Reuse this shader's current scope, or bracket the call with begin()/end().
     // Matrices and color must be supplied explicitly through uniforms.
     void drawVertices(int vertexCount, int instanceCount = 1) {
+        drawGenerated_(vertexCount, instanceCount, {}, SG_INDEXTYPE_NONE);
+    }
+
+    // Indexed variant: draws every index of `indices` per instance. gl_VertexIndex is the
+    // fetched index value (base vertex 0), so a vertex shared by several triangles is
+    // shaded once and reused through the post-transform cache (order indices row by row
+    // for grids). An unallocated buffer draws nothing and warns at most once per second.
+    TC_LUA_SKIP void drawVertices(const IndexBuffer& indices, int instanceCount = 1) {
+        if (!indices.isAllocated()) {
+            static OnceGate unallocated{1.0};
+            if (unallocated.isFirstTime()) logWarning("Shader") << "drawVertices requires an allocated IndexBuffer";
+            return;
+        }
+        drawGenerated_(indices.count_, instanceCount, indices.buffer_, indices.type_);
+    }
+
+private:
+    void drawGenerated_(int vertexCount, int instanceCount, sg_buffer indices, sg_index_type indexType) {
         if (vertexCount < 0 || instanceCount < 0) {
             static OnceGate negativeCount{1.0};
             if (negativeCount.isFirstTime()) {
@@ -404,8 +446,7 @@ public:
         }
         if (!scoped) begin();
         try {
-            refreshPipelineRecipes_();
-            const auto selection = vertexPipelineRecipe_.select(internal::currentTarget());
+            const auto selection = selectDrawPipeline_(true, indexType);
             if (selection.raw.id) {
                 internal::DeferredShaderDraw draw;
                 draw.stencilDescKey = internal::currentTarget().stencilDescKey;
@@ -416,12 +457,13 @@ public:
                 snapshotUniforms_(draw);
                 fillTextureBindings(draw.bindings);
                 setupBindings(draw.bindings);
-                // The empty-layout variant never binds vertex or index buffers.
+                // The empty-layout variants never bind vertex buffers; only the
+                // indexed variants bind the caller's index buffer.
                 for (int i = 0; i < SG_MAX_VERTEXBUFFER_BINDSLOTS; ++i) {
                     draw.bindings.vertex_buffers[i] = {};
                     draw.bindings.vertex_buffer_offsets[i] = 0;
                 }
-                draw.bindings.index_buffer = {};
+                draw.bindings.index_buffer = indices;
                 draw.bindings.index_buffer_offset = 0;
                 if (validateStorageBindings(draw.bindings)) enqueueDraw_(std::move(draw));
             }
@@ -433,6 +475,7 @@ public:
         if (!scoped) end();
     }
 
+public:
     void submitVertices(const ShaderVertex* data, int count, PrimitiveType type) {
         if (count == 0 || !loaded) return;
         if (count < 0 || !data || (size_t)count > SIZE_MAX / sizeof(ShaderVertex)) {
@@ -512,6 +555,19 @@ protected:
     sg_shader shader = {};
     sg_pipeline_desc recipe_ = {};
     internal::PipelineRecipe pipelineRecipe_, vertexPipelineRecipe_;
+    // Generated-vertex variants that read an index buffer (UInt16 / UInt32).
+    internal::PipelineRecipe indexedPipelineRecipe16_, indexedPipelineRecipe32_;
+    // The generated-vertex variants: no vertex layout; none / UInt16 / UInt32 indices.
+    void resetVertexRecipes_() {
+        auto vertexRecipe = recipe_;
+        vertexRecipe.layout = {};
+        vertexRecipe.index_type = SG_INDEXTYPE_NONE;
+        vertexPipelineRecipe_.reset(internal::PipelineKey::raw(internal::PipelineRole::Shader, vertexRecipe));
+        vertexRecipe.index_type = SG_INDEXTYPE_UINT16;
+        indexedPipelineRecipe16_.reset(internal::PipelineKey::raw(internal::PipelineRole::Shader, vertexRecipe));
+        vertexRecipe.index_type = SG_INDEXTYPE_UINT32;
+        indexedPipelineRecipe32_.reset(internal::PipelineKey::raw(internal::PipelineRole::Shader, vertexRecipe));
+    }
     sg_buffer vertexBuffer = {};
     sg_buffer indexBuffer = {};
     bool loaded = false;
@@ -551,10 +607,12 @@ protected:
         desc.depth.write_enabled = false;
         desc.cull_mode = SG_CULLMODE_NONE;
 
-        // Default alpha blending
+        // Base default for load-time diagnostics; draws use the target blend state.
         desc.colors[0].blend.enabled = true;
         desc.colors[0].blend.src_factor_rgb = SG_BLENDFACTOR_SRC_ALPHA;
         desc.colors[0].blend.dst_factor_rgb = SG_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+        desc.colors[0].blend.src_factor_alpha = SG_BLENDFACTOR_ONE;
+        desc.colors[0].blend.dst_factor_alpha = SG_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
 
         // Index buffer for quad support
         desc.index_type = SG_INDEXTYPE_UINT32;
@@ -574,21 +632,125 @@ protected:
     virtual void setupBindings(sg_bindings& bind) {}
 
     internal::PipelineSelection selectPipelineForCurrentTarget_() {
-        refreshPipelineRecipes_();
-        return pipelineRecipe_.select(internal::currentTarget());
+        return selectDrawPipeline_(false);
     }
     sg_pipeline pipelineForCurrentTarget() { return selectPipelineForCurrentTarget_().raw; }
 
 private:
+    virtual bool usesTargetBlendMode_() const { return true; }
+    virtual sg_blend_state defaultBlendState_() const {
+        return internal::blendState2D(BlendMode::Alpha);
+    }
+
+    bool hasOwnBlend_ = false;
+    BlendMode ownBlendMode_ = BlendMode::Alpha;
+    BlendDesc ownBlendDesc_;
+
+    static bool sameBlend_(sg_blend_state a, sg_blend_state b) {
+        if (a.enabled != b.enabled) return false;
+        if (!a.enabled) return true;
+        // Sokol's zero op is Add; zero factors are One/Zero respectively.
+        auto normalize = [](sg_blend_state& v) {
+            if (!v.op_rgb) v.op_rgb = SG_BLENDOP_ADD;
+            if (!v.op_alpha) v.op_alpha = SG_BLENDOP_ADD;
+            if (!v.src_factor_rgb) v.src_factor_rgb = SG_BLENDFACTOR_ONE;
+            if (!v.dst_factor_rgb) v.dst_factor_rgb = SG_BLENDFACTOR_ZERO;
+            if (!v.src_factor_alpha) v.src_factor_alpha = SG_BLENDFACTOR_ONE;
+            if (!v.dst_factor_alpha) v.dst_factor_alpha = SG_BLENDFACTOR_ZERO;
+        };
+        normalize(a); normalize(b);
+        return a.src_factor_rgb == b.src_factor_rgb && a.dst_factor_rgb == b.dst_factor_rgb &&
+            a.op_rgb == b.op_rgb && a.src_factor_alpha == b.src_factor_alpha &&
+            a.dst_factor_alpha == b.dst_factor_alpha && a.op_alpha == b.op_alpha;
+    }
+
+    void warnIgnoredBlend_(const char* label, sg_blend_state blend) const {
+        auto factorName = [](sg_blend_factor factor, bool source) -> std::string {
+            if (!factor) factor = source ? SG_BLENDFACTOR_ONE : SG_BLENDFACTOR_ZERO;
+            for (int i = 0; i <= int(BlendFactor::OneMinusDstAlpha); ++i)
+                if (internal::blendFactor(BlendFactor(i)) == factor) return enumLabel(BlendFactor(i));
+            return "Unsupported";
+        };
+        auto opName = [](sg_blend_op op) -> std::string {
+            if (!op) op = SG_BLENDOP_ADD;
+            for (int i = 0; i <= int(BlendOp::Maximum); ++i)
+                if (internal::blendOp(BlendOp(i)) == op) return enumLabel(BlendOp(i));
+            return "Unsupported";
+        };
+        const auto rgbSrc = factorName(blend.src_factor_rgb, true);
+        const auto rgbDst = factorName(blend.dst_factor_rgb, false);
+        const auto alphaSrc = factorName(blend.src_factor_alpha, true);
+        const auto alphaDst = factorName(blend.dst_factor_alpha, false);
+        const auto rgbOp = opName(blend.op_rgb), alphaOp = opName(blend.op_alpha);
+        std::string suggestion;
+        for (auto mode : {BlendMode::Alpha, BlendMode::Add, BlendMode::Multiply,
+                          BlendMode::Screen, BlendMode::Subtract, BlendMode::Disabled}) {
+            if (sameBlend_(blend, internal::blendState2D(mode))) {
+                suggestion = std::string("shader.setBlendMode(BlendMode::") + enumLabel(mode) + ");";
+                break;
+            }
+        }
+        if (suggestion.empty()) {
+            const BlendDesc presets[] = {BlendDesc::premultipliedAdd(), BlendDesc::addKeepAlpha(), BlendDesc::screenKeepAlpha()};
+            const char* names[] = {"premultipliedAdd", "addKeepAlpha", "screenKeepAlpha"};
+            for (int i = 0; i < 3; ++i) {
+                if (sameBlend_(blend, internal::blendState2D(BlendMode::Custom, presets[i]))) {
+                    suggestion = std::string("shader.setBlendDesc(BlendDesc::") + names[i] + "());";
+                    break;
+                }
+            }
+        }
+        if (suggestion.empty()) {
+            if (rgbSrc == "Unsupported" || rgbDst == "Unsupported" || alphaSrc == "Unsupported" ||
+                alphaDst == "Unsupported" || rgbOp == "Unsupported" || alphaOp == "Unsupported") {
+                suggestion = "No BlendDesc API exists for these backend-only blend values.";
+            } else {
+                suggestion = "shader.setBlendDesc(BlendDesc{{BlendFactor::" + rgbSrc + ", BlendFactor::" + rgbDst +
+                    ", BlendOp::" + rgbOp + "}, {BlendFactor::" + alphaSrc + ", BlendFactor::" + alphaDst +
+                    ", BlendOp::" + alphaOp + "}});";
+            }
+        }
+        logWarning("Shader") << (label && *label ? std::string(label) + ": " : "")
+            << "the blend in createPipelineDesc() (rgb " << rgbSrc << "/" << rgbDst
+            << (rgbOp == "Add" ? "" : " " + rgbOp) << ", alpha " << alphaSrc << "/" << alphaDst
+            << (alphaOp == "Add" ? "" : " " + alphaOp)
+            << ") is ignored since v0.9.1 (#1757).\n"
+            << (hasOwnBlend_ ? "Draws use this shader's own blend." : usesTargetBlendMode_()
+                ? "Draws use the current global blend mode (Alpha unless you call tc::setBlendMode())."
+                : "Draws use no-blend overwrite.")
+            << " To keep this blend for this shader:\n    " << suggestion;
+    }
+
+    internal::PipelineSelection selectDrawPipeline_(bool generated, sg_index_type generatedIndex = SG_INDEXTYPE_NONE) {
+        refreshPipelineRecipes_();
+        auto& target = internal::currentTarget();
+        auto& recipe = !generated ? pipelineRecipe_
+            : generatedIndex == SG_INDEXTYPE_UINT16 ? indexedPipelineRecipe16_
+            : generatedIndex == SG_INDEXTYPE_UINT32 ? indexedPipelineRecipe32_ : vertexPipelineRecipe_;
+        if (!hasOwnBlend_ && !usesTargetBlendMode_()) {
+            return recipe.select(target);
+        }
+        const auto mode = hasOwnBlend_ ? ownBlendMode_ : target.currentBlendMode;
+        const auto& custom = hasOwnBlend_ ? ownBlendDesc_ : target.customBlendDesc;
+        const auto customId = hasOwnBlend_ ? internal::blendDescId(custom) : target.customBlendId;
+        // Keep blend overrides distinct from recipe.select(), including Alpha (0).
+        const uint64_t variant = uint64_t(internal::PipelineRole::Shader) | (uint64_t(1) << 16) | (uint64_t(mode) << 8) |
+            (uint64_t(mode == BlendMode::Custom ? customId : 0) << 32);
+        const auto selected = target.selectPipeline({recipe.revision(), variant}, [&] {
+            auto desc = recipe.key().desc;
+            desc.colors[0].blend = internal::blendState2D(mode, custom);
+            desc.depth.write_enabled = desc.depth.write_enabled && internal::blendModeWritesDepth(mode);
+            return internal::PipelineKey::raw(internal::PipelineRole::Shader, desc);
+        });
+        return {selected.immediate, selected.raw, target.resources().rawCache};
+    }
+
     // Subclasses can write recipe_ directly. Compare its snapshot before the
     // last-selection fast path; rebuild both variants only after a change.
     void refreshPipelineRecipes_() {
         if (std::memcmp(&recipe_, &cachedRecipe_, sizeof(recipe_)) == 0) return;
         pipelineRecipe_.reset(internal::PipelineKey::raw(internal::PipelineRole::Shader, recipe_));
-        auto vertexRecipe = recipe_;
-        vertexRecipe.layout = {};
-        vertexRecipe.index_type = SG_INDEXTYPE_NONE;
-        vertexPipelineRecipe_.reset(internal::PipelineKey::raw(internal::PipelineRole::Shader, vertexRecipe));
+        resetVertexRecipes_();
         std::memcpy(&cachedRecipe_, &recipe_, sizeof(recipe_));
     }
     sg_pipeline_desc cachedRecipe_ = {};
@@ -644,11 +806,16 @@ private:
     std::shared_ptr<internal::ShaderStreamState> stream_;
 
     void moveFrom(Shader&& other) {
+        hasOwnBlend_ = std::exchange(other.hasOwnBlend_, false);
+        ownBlendMode_ = other.ownBlendMode_;
+        ownBlendDesc_ = other.ownBlendDesc_;
         shader = other.shader;
         recipe_ = other.recipe_;
         std::memcpy(&cachedRecipe_, &other.cachedRecipe_, sizeof(cachedRecipe_));
         pipelineRecipe_ = std::move(other.pipelineRecipe_);
         vertexPipelineRecipe_ = std::move(other.vertexPipelineRecipe_);
+        indexedPipelineRecipe16_ = std::move(other.indexedPipelineRecipe16_);
+        indexedPipelineRecipe32_ = std::move(other.indexedPipelineRecipe32_);
         vertexBuffer = other.vertexBuffer;
         indexBuffer = other.indexBuffer;
         loaded = other.loaded;
@@ -688,7 +855,7 @@ TC_LUA_SKIP [[nodiscard]] inline ShaderScope Shader::scoped() { return ShaderSco
 // ---------------------------------------------------------------------------
 inline void internal::ShaderWriter::end() {
     Shader* shader = internal::getCurrentShader();
-    if (shader && !vertices.empty()) {
+    if (shader && !failed && !vertices.empty()) {
         // Apply current transformation matrix to vertices
         Mat4 mat = getMatrix();
         for (auto& v : vertices) {
@@ -727,6 +894,9 @@ inline void popShader() {
 // FullscreenShader - Fullscreen effect shader (position + texcoord layout)
 // ---------------------------------------------------------------------------
 class FullscreenShader : public Shader {
+    bool usesTargetBlendMode_() const override { return false; }
+    sg_blend_state defaultBlendState_() const override { return {}; }
+
 public:
     FullscreenShader() = default;
 
@@ -790,8 +960,9 @@ protected:
         // A fullscreen pass covers the whole target, so OVERWRITE by default (no
         // blend). Blending would composite over existing content — and for a
         // premultiplied-alpha source (e.g. blurring an FBO) it re-premultiplies
-        // every pass, darkening/desaturating the result. Subclasses that need to
-        // composite can override this to enable blending.
+        // every pass, darkening/desaturating the result. Subclasses may override
+        // this to enable blending, or use setBlendMode() / setBlendDesc()
+        // to composite this shader over existing content.
         desc.colors[0].blend.enabled = false;
 
         // Index buffer for quad

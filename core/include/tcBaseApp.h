@@ -54,7 +54,7 @@ constexpr int appAudioPriority = audio::priority::Generator - 1;
 
 // =============================================================================
 // App - Application base class
-// Inherits from tc::RectNode and functions as scene graph root node
+// Inherits from trussc::RectNode and functions as scene graph root node
 // Size is synchronized with window size
 // Create tcApp by inheriting this class
 // =============================================================================

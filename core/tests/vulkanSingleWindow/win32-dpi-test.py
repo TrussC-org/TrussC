@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
-source = (ROOT / 'core/include/sokol/sokol_app_tc.h').read_text(encoding='utf-8')
+source = (ROOT / 'core/include/tc/app/backend/tc_app.h').read_text(encoding='utf-8')
 source = source[source.index('#elif defined(_WIN32)\n/*== Windows'):]
 
 
@@ -26,7 +26,7 @@ def function(name):
 creation = source[source.index('static _sapp_tc_window_t* _sapp_tc_win32_create_window('):]
 start = creation.index('    w->desc = d->window;')
 normalization = creation[start:creation.index('    w->events_enabled', start)]
-helper = (ROOT / 'core/include/sokol/util/sokol_app_vulkan.h').read_text(encoding='utf-8')
+helper = (ROOT / 'core/include/tc/app/backend/tc_app_vulkan.h').read_text(encoding='utf-8')
 start = helper.index('    _sapp_tc.app.main->fb_width = (int)fb_width;')
 publication = helper[start:helper.index('    auto* w =', start)]
 code = r'''

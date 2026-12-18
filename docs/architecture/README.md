@@ -604,7 +604,7 @@ See [AI_AUTOMATION.md](../guides/AI_AUTOMATION.md) for full reference.
 
 ### G. One Instance per Process (header-inline state)
 
-A hot reload build runs the core in the **host** executable and the app (plus its addons) in a **guest** shared library ([BUILD_SYSTEM.md §7](../guides/BUILD_SYSTEM.md#7-hot-reload-development)). The guest calls TrussC functions that live in the host, but it also compiles every **header-inline** function and variable it uses into itself. Whether those copies are merged with the host's depends on the platform:
+A hot reload build runs the core in the **host** executable and the app (plus its addons) in a **guest** shared library ([BUILD_SYSTEM.md §8](../guides/BUILD_SYSTEM.md#8-hot-reload-development)). The guest calls TrussC functions that live in the host, but it also compiles every **header-inline** function and variable it uses into itself. Whether those copies are merged with the host's depends on the platform:
 
 | Platform | How the guest reaches the host | Header-inline state used by the guest |
 |---|---|---|
