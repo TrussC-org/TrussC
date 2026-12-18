@@ -1370,7 +1370,15 @@ std::string nsisScript(const NsisInput& in) {
     s += "  ReadRegStr $0 HKLM " + q(uninstallKey) + " \"InstallLocation\"\n";
     s += "  StrCmp $0 \"\" noPrevious\n";
     s += "  IfFileExists \"$0\\Uninstall.exe\" 0 noPrevious\n";
-    s += "  ExecWait '\"$0\\Uninstall.exe\" /S _?=$0'\n";
+    s += "  ClearErrors\n";
+    s += "  ExecWait '\"$0\\Uninstall.exe\" /S _?=$0' $1\n";
+    s += "  IfErrors previousUninstallFailed\n";
+    s += "  IntCmp $1 0 previousUninstalled\n";
+    s += "  previousUninstallFailed:\n";
+    s += "  MessageBox MB_OK|MB_ICONSTOP \"The previous version could not be uninstalled. Uninstall it manually, then run this installer again.\"\n";
+    s += "  SetErrorLevel 1\n";
+    s += "  Abort\n";
+    s += "  previousUninstalled:\n";
     s += "  Delete \"$0\\Uninstall.exe\"\n";
     s += "  RMDir \"$0\"\n";
     s += "  noPrevious:\n";
