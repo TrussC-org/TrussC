@@ -32004,21 +32004,21 @@ description.ko = "버퍼에 ADSR 진폭 엔벨로프를 적용한다."
 details.en = '''
 - `attack`, `decay`, and `release` are durations in seconds; `sustainLevel` is the sustain amplitude, normally 0–1, and is not clamped.
 - The envelope rises linearly from 0 to 1, falls to `sustainLevel`, holds, then falls toward 0; sustain time is `max(0.0f, getDuration() - attack - decay - release)`, and the other stages are not shortened to fit.
-- Only `samples[0]` through `samples[numSamples - 1]` are multiplied; for multichannel buffers, this does not process every channel of every frame.
+- The envelope time is computed per frame (`frame / sampleRate`); each frame's envelope value multiplies every interleaved channel at `samples[frame * channels + channel]`, through frame `numSamples - 1`.
 - Cancels a pending `loadAsync` before checking for an empty buffer or a zero sample rate; either condition then leaves samples unchanged.
 - See `SoundBuffer::load` for threading and editing restrictions.
 '''
 details.ja = '''
 - `attack`、`decay`、`release` は秒単位の時間です。`sustainLevel` は通常0〜1のサステイン振幅で、範囲内には制限されません。
 - エンベロープは0から1へ直線的に上がり、`sustainLevel` まで下がって維持された後、0へ向かって下がります。サステイン時間は `max(0.0f, getDuration() - attack - decay - release)` で、他の区間はバッファに収まるようには短縮されません。
-- 乗算する範囲は `samples[0]` から `samples[numSamples - 1]` までです。複数チャンネルのバッファでは、全フレームの全チャンネルには適用されません。
+- 時刻はフレーム単位（`frame / sampleRate`）で計算し、各フレームのエンベロープ値を、インターリーブされた全チャンネルの `samples[frame * channels + channel]` に乗算します。最終フレーム `numSamples - 1` まで適用します。
 - 空のバッファやサンプルレート0を確認する前に、進行中の `loadAsync` をキャンセルします。どちらかに該当すると、サンプルは変更しません。
 - スレッドと編集時の制約は `SoundBuffer::load` を参照してください。
 '''
 details.ko = '''
 - `attack`, `decay`, `release`는 초 단위 시간입니다. `sustainLevel`은 일반적으로 0–1인 서스테인 진폭이며 범위 안으로 제한하지 않습니다.
 - 엔벨로프는 0에서 1로 선형 상승하고 `sustainLevel`까지 내려가 유지된 다음 0을 향해 내려갑니다. 서스테인 시간은 `max(0.0f, getDuration() - attack - decay - release)`이며 다른 구간을 버퍼에 맞게 줄이지 않습니다.
-- `samples[0]`부터 `samples[numSamples - 1]`까지만 곱합니다. 다채널 버퍼에서는 모든 프레임의 모든 채널에 적용되지 않습니다.
+- 시간은 프레임 단위(`frame / sampleRate`)로 계산하며, 각 프레임의 엔벨로프 값을 인터리브된 모든 채널의 `samples[frame * channels + channel]`에 곱합니다. 마지막 프레임 `numSamples - 1`까지 적용합니다.
 - 빈 버퍼나 샘플레이트 0을 확인하기 전에 진행 중인 `loadAsync`를 취소합니다. 둘 중 하나에 해당하면 샘플을 변경하지 않습니다.
 - 스레드 및 편집 제약은 `SoundBuffer::load`를 참조하세요.
 '''
