@@ -1,4 +1,5 @@
 #include "ProfilerPane.h"
+#include "ConsoleSelection.h"
 #include "StructurePane.h"
 #include <TrussC.h>
 #include <tcxImGui.h>
@@ -99,18 +100,6 @@ void trimLogFront(std::string& value, size_t maxBytes, size_t keepBytes) {
     if (value.size() <= maxBytes) return;
     const auto end = value.find('\n', value.size() - keepBytes);
     value.erase(0, end == std::string::npos ? value.size() : end + 1);
-}
-std::string lastLines(const std::string& value, size_t count) {
-    if (count == 0 || value.empty()) return {};
-    size_t pos = value.size();
-    if (value[pos - 1] == '\n') --pos;
-    while (pos > 0) {
-        const auto newline = value.rfind('\n', pos - 1);
-        if (newline == std::string::npos) break;
-        if (--count == 0) return value.substr(newline + 1);
-        pos = newline;
-    }
-    return value;
 }
 // Wrap at words; split a UTF-8 token only when it exceeds the width.
 int wrapped(const std::string& value, bool measureOnly = false, float availableWidth = 0) {
@@ -587,7 +576,8 @@ class HubApp : public App {
     double runSeconds = 0;
     bool ranApp = false, forceDeclined = false;
     std::string consoleText;
-    struct ConsoleLine { size_t begin, end, prefix; int severity; };
+    hubConsole::Selection consoleSelection;
+    struct ConsoleLine { size_t begin, end, prefix, logical; int severity; };
     std::vector<ConsoleLine> consoleLines;
     size_t wrappedConsoleRevision = 0;
     float wrappedConsoleWidth = 0;
@@ -2506,14 +2496,21 @@ class HubApp : public App {
         const bool resumed = followBox && checkbox("monitor.follow", &followLatest, gui2::headerRowHeight(), gui2::buttonScale, followLabel) && followLatest;
         {
             std::lock_guard lock(logMutex);
-            if (consoleRevision != logRevision) { consoleText = asciiQuotes(homeShortened(details)); consoleRevision = logRevision; }
+            if (consoleRevision != logRevision) {
+                auto updated = asciiQuotes(homeShortened(details));
+                consoleSelection.update(consoleText, updated);
+                consoleText = std::move(updated);
+                consoleRevision = logRevision;
+            }
         }
         bool openCopy = false;
         ImVec2 copyAnchor;
         ImGui::BeginDisabled(consoleText.empty());
         openCopy = copyLabel ? headerButton("monitor.copy", false, copyInset) : copyIconButton(copyInset);
+        const bool copyPressed = ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
         copyAnchor = ImVec2(ImGui::GetItemRectMax().x, ImGui::GetItemRectMax().y + 4);
         ImGui::EndDisabled();
+        const bool interactingWithCopy = copyPressed || openCopy || ImGui::IsPopupOpen("##console-copy");
         if (!split) profilerSplitIcon(canSplit, false);
         // The console starts 8 px below the tab, like every card.
         ImGui::SetCursorPosY(gui2::afterHeaderActionsY());
@@ -2529,7 +2526,7 @@ class HubApp : public App {
         const float width = (std::max)(1.0f, ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ScrollbarSize);
         if (wrappedConsoleRevision != consoleRevision || width != wrappedConsoleWidth) {
             consoleLines.clear();
-            size_t begin = 0;
+            size_t begin = 0, logical = 0;
             while (begin < consoleText.size()) {
                 const size_t end = consoleText.find('\n', begin);
                 const size_t lineEnd = end == std::string::npos ? consoleText.size() : end;
@@ -2543,11 +2540,12 @@ class HubApp : public App {
                     const char* wrap = ImGui::GetFont()->CalcWordWrapPosition(ImGui::GetFontSize(), first, last, width);
                     size_t next = size_t(wrap - consoleText.c_str());
                     if (next <= pos && pos < lineEnd) next = pos + 1;
-                    consoleLines.push_back({pos, next, prefix, severity});
+                    consoleLines.push_back({pos, next, prefix, logical, severity});
                     pos = next;
                     while (pos < lineEnd && consoleText[pos] == ' ') ++pos;
                 } while (pos < lineEnd);
                 begin = lineEnd + 1;
+                ++logical;
             }
             wrappedConsoleRevision = consoleRevision;
             wrappedConsoleWidth = width;
@@ -2556,6 +2554,56 @@ class HubApp : public App {
         const auto logDim = theme().palette.light ? gui2::rgb(0x8fa0b0) : theme().palette.textDim;
         const auto logError = gui2::rgb(0xff9393);
         const auto logWarning = gui2::rgb(0xe8c08a);
+        auto selectionBand = theme().palette.consoleText;
+        selectionBand.w = .14f;
+        const auto& io = ImGui::GetIO();
+        const auto origin = ImGui::GetCursorScreenPos();
+        const auto windowPos = ImGui::GetWindowPos();
+        const auto windowSize = ImGui::GetWindowSize();
+        const bool hovered = ImGui::IsWindowHovered();
+        const bool overScrollbar = io.MousePos.x >= windowPos.x + windowSize.x - ImGui::GetStyle().ScrollbarSize;
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+            consoleScrollbarDrag = hovered && overScrollbar && ImGui::GetScrollMaxY() > 0;
+            if (hovered && !overScrollbar) {
+                ImGui::SetWindowFocus();
+                const auto row = hubConsole::Selection::hitTest(io.MousePos.y - origin.y, lineHeight, consoleLines.size(), false);
+                if (row) {
+                    followLatest = false;
+                    consoleSelection.select(consoleLines[*row].logical, io.KeyShift);
+                    consoleSelection.dragging = true;
+                } else consoleSelection.clear();
+            } else if (!consoleScrollbarDrag && !interactingWithCopy) consoleSelection.clear();
+        }
+        if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            consoleScrollbarDrag = false;
+            consoleSelection.dragging = false;
+        }
+        if (consoleSelection.dragging) {
+            const auto row = hubConsole::Selection::hitTest(io.MousePos.y - origin.y, lineHeight, consoleLines.size(), true);
+            if (row) consoleSelection.select(consoleLines[*row].logical, true);
+            const float top = windowPos.y + ImGui::GetStyle().WindowPadding.y;
+            const float bottom = windowPos.y + windowSize.y - ImGui::GetStyle().WindowPadding.y;
+            const float distance = io.MousePos.y < top ? io.MousePos.y - top : io.MousePos.y > bottom ? io.MousePos.y - bottom : 0;
+            if (distance != 0) {
+                if (distance < 0) followLatest = false;
+                ImGui::SetScrollY(ImGui::GetScrollY() + distance * io.DeltaTime * 10);
+                redraw();
+            }
+        }
+        if (ImGui::IsWindowFocused() && !io.WantTextInput) {
+#ifdef __APPLE__
+            const bool shortcut = io.KeySuper;
+#else
+            const bool shortcut = io.KeyCtrl;
+#endif
+            if (shortcut && ImGui::IsKeyPressed(ImGuiKey_A, false)) {
+                consoleSelection.selectAll();
+                if (consoleSelection.exists()) followLatest = false;
+            }
+            if (shortcut && ImGui::IsKeyPressed(ImGuiKey_C, false) && consoleSelection.exists())
+                copyText(hubConsole::copyText(consoleText, consoleSelection.range()));
+            if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) consoleSelection.clear();
+        }
         if (consoleText.empty()) ImGui::TextColored(logDim, "%s", text("common.no_operations"));
         ImGuiListClipper clipper;
         clipper.Begin(static_cast<int>(consoleLines.size()), lineHeight);
@@ -2564,9 +2612,12 @@ class HubApp : public App {
             const auto color = line.severity == 2 ? logError : line.severity == 1 ? logWarning : theme().palette.consoleText;
             const auto pos = ImGui::GetCursorScreenPos();
             auto* draw = ImGui::GetWindowDrawList();
+            if (consoleSelection.contains(line.logical))
+                draw->AddRectFilled(pos, ImVec2(pos.x + ImGui::GetContentRegionAvail().x, pos.y + lineHeight),
+                                    ImGui::GetColorU32(selectionBand));
             const char* first = consoleText.c_str() + line.begin;
             const char* last = consoleText.c_str() + line.end;
-            if (line.severity == 0 && line.prefix > line.begin) {
+            if (line.prefix > line.begin) {
                 const char* prefixEnd = consoleText.c_str() + (std::min)(line.prefix, line.end);
                 draw->AddText(pos, ImGui::GetColorU32(logDim), first, prefixEnd);
                 const float offset = ImGui::CalcTextSize(first, prefixEnd).x;
@@ -2574,14 +2625,6 @@ class HubApp : public App {
             } else draw->AddText(pos, ImGui::GetColorU32(color), first, last);
             ImGui::Dummy(ImVec2(0, lineHeight));
         }
-        const auto& io = ImGui::GetIO();
-        const auto windowPos = ImGui::GetWindowPos();
-        const auto windowSize = ImGui::GetWindowSize();
-        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-            consoleScrollbarDrag = ImGui::IsWindowHovered() && ImGui::GetScrollMaxY() > 0
-                && io.MousePos.x >= windowPos.x + windowSize.x - ImGui::GetStyle().ScrollbarSize;
-        }
-        if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) consoleScrollbarDrag = false;
         const bool scrolledUp = (ImGui::IsWindowHovered() && io.MouseWheel > 0)
             || (consoleScrollbarDrag && ImGui::IsMouseDragging(ImGuiMouseButton_Left) && io.MouseDelta.y < 0);
         if (!resumed && scrolledUp) followLatest = false;
@@ -2597,10 +2640,15 @@ class HubApp : public App {
         if (openCopy) ImGui::OpenPopup("##console-copy");
         ImGui::SetNextWindowPos(copyAnchor, ImGuiCond_Appearing, ImVec2(1, 0));
         if (beginCompactContextMenu("##console-copy", false)) {
-            ImGui::TextColored(theme().palette.textDim, "%s", text("monitor.copy_last"));
-            if (ImGui::Selectable(text("monitor.copy_10"))) copyText(lastLines(consoleText, 10));
-            if (ImGui::Selectable(text("monitor.copy_100"))) copyText(lastLines(consoleText, 100));
-            if (ImGui::Selectable(text("monitor.copy_all"))) copyText(consoleText);
+            ImGui::TextColored(theme().palette.textDim, "%s", text("monitor.copy"));
+            if (consoleSelection.exists()) {
+                char label[128];
+                std::snprintf(label, sizeof(label), text("monitor.copy_selection"), consoleSelection.lineCount());
+                if (ImGui::Selectable(label)) copyText(hubConsole::copyText(consoleText, consoleSelection.range()));
+            }
+            if (ImGui::Selectable(text("monitor.copy_10"))) copyText(hubConsole::lastLines(consoleText, 10));
+            if (ImGui::Selectable(text("monitor.copy_100"))) copyText(hubConsole::lastLines(consoleText, 100));
+            if (ImGui::Selectable(text("monitor.copy_all"))) copyText(hubConsole::copyText(consoleText, {0, consoleText.size()}));
             endCompactContextMenu(true);
         }
         endCard(false);

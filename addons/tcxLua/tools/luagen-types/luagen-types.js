@@ -16,7 +16,8 @@ const nodePath = require('path');
 // (unbuildable on an 8 GB Raspberry Pi 5 even at -j1); one shard needs ~1.3 GB.
 // 16 balances Mac (-j16 ~ 20 GB) and RPi5 (-j4 ~ 5 GB); to change it, edit the
 // constant and regenerate.
-const SHARDS = 16;
+const { SHARDS, MAX_SHARD_BYTES, MAX_MEAN_RATIO, assignBlocks, shardStats } = require('./stable-shards');
+const ASSIGNMENTS = nodePath.join(__dirname, 'shard-assignments.json');
 const OUTDIR = nodePath.join(__dirname, '../../src/generated');
 const path = process.argv[2];
 if (!path) { console.error('usage: node luagen-types.js <reference-data.json> [colors.json]'); process.exit(1); }
@@ -270,10 +271,11 @@ const EXCLUDE = new Set([
 ]);
 
 // Heavy blocks (usertypes + enums) are collected individually so they can be
-// bin-packed across shard TUs; light tail bindings (constants, colors) stay in
-// the aggregator. `body` remains the concatenation for single-file output.
+// assigned by stable C++ type name to shard TUs; light tail bindings
+// (constants, colors) stay in the aggregator.
 const blocks = [];
-let body = '', count = 0;
+function addBlock(name, code) { blocks.push({ name, code }); }
+let count = 0;
 // wrap a whole usertype block when the TYPE itself is platform-restricted
 function guardedType(code, e) {
     const g = platformGuard(e.platforms);
@@ -298,7 +300,7 @@ for (const id in data) {
     if (EXCLUDE.has(e.owner ? `${e.owner}::${e.name}` : e.name)) { report.push(`${id}: excluded (custom Lua glue, hand-written)`); continue; }
     if (e.lua_skip) { skip.luaSkip = (skip.luaSkip || 0) + 1; report.push(`${id}: TC_LUA_SKIP (skipped)`); continue; }
     if (e.owner) {
-        try { blocks.push(guardedType(emitType(e, `${e.owner}::${e.name}`, flatName(e), null), e)); count++; }
+        try { addBlock(`${e.owner}::${e.name}`, guardedType(emitType(e, `${e.owner}::${e.name}`, flatName(e), null), e)); count++; }
         catch (err) { report.push(`${id}: ${err.message}`); }
         continue;
     }
@@ -307,12 +309,12 @@ for (const id in data) {
         if (!e.lua_bind || !e.lua_bind.length) { report.push(`${e.name}: templated, no lua_bind (skipped)`); continue; }
         for (const T of e.lua_bind) {
             const base = e.name.replace(/<.*>/, '');
-            try { blocks.push(guardedType(emitType(e, `${base}<${T}>`, `${base}_${T.replace(/[^A-Za-z0-9]/g, '')}`, T), e)); count++; }
+            try { addBlock(`${base}<${T}>`, guardedType(emitType(e, `${base}<${T}>`, `${base}_${T.replace(/[^A-Za-z0-9]/g, '')}`, T), e)); count++; }
             catch (err) { report.push(`${e.name}<${T}>: ${err.message}`); }
         }
         continue;
     }
-    try { blocks.push(guardedType(emitType(e, e.name, e.name, null), e)); count++; }
+    try { addBlock(e.name, guardedType(emitType(e, e.name, e.name, null), e)); count++; }
     catch (err) { report.push(`${e.name}: ${err.message}`); }
 }
 
@@ -334,7 +336,7 @@ for (const id in data) {
     s2 += `        sol::meta_function::equal_to, [](${Q} a, ${Q} b){ return a == b; }`;
     for (const m of e.members) s2 += `,\n        "${m.name}", sol::var(${Q}::${m.name})`;
     s2 += `);\n`;
-    blocks.push(s2); enumCount++;
+    addBlock(Q.replace(/^trussc::/, ''), s2); enumCount++;
 }
 
 // ---- constants (kind:var) --------------------------------------------------
@@ -420,7 +422,7 @@ if (colorsData) {
     const strip = (t) => t.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
     const hand = strip(fs.readFileSync(nodePath.join(__dirname, '../../src/tcxLua.cpp'), 'utf8'));
     const owned = new Set([...registered(hand), ...viaHelper(hand)]);
-    const clash = [...new Set(registered(blocks.join('')))].filter((t) => owned.has(t));
+    const clash = [...new Set(registered(blocks.map(b => b.code).join('')))].filter((t) => owned.has(t));
     if (clash.length) {
         console.error('[luagen-types] ERROR: these C++ types are registered by BOTH the generator');
         console.error('  and the hand-written glue in tcxLua.cpp -- sol2 allows only one metatable');
@@ -466,14 +468,16 @@ const POSTLUDE = `#ifdef _MSC_VER
 `;
 
 {
-    // Shard output: greedy bin-packing of the heavy blocks (block size is a
-    // fair proxy for sol2 template load) into N TUs, plus an aggregator that
-    // defines setGeneratedTypeBindings, calls each shard, and carries the
-    // light tail (constants + colors).
-    const buckets = Array.from({ length: SHARDS }, () => ({ size: 0, parts: [] }));
-    for (const b of [...blocks].sort((a, c) => c.length - a.length)) {
-        const min = buckets.reduce((x, y) => (y.size < x.size ? y : x));
-        min.parts.push(b); min.size += b.length;
+    // Existing assignments are immutable; newly seen types alone are balanced.
+    const { buckets, assignments, added } = assignBlocks(blocks,
+        JSON.parse(fs.readFileSync(ASSIGNMENTS, 'utf8')));
+    const stats = shardStats(buckets);
+    if (stats.warning) {
+        console.error(`[luagen-types] WARNING: shard imbalance: largest ${stats.largest} bytes, smallest ${stats.smallest} bytes; thresholds: largest > ${MAX_SHARD_BYTES} bytes or > ${MAX_MEAN_RATIO}x mean (${stats.mean.toFixed(1)} bytes). Review new bindings; existing assignments stay fixed.`);
+    }
+    if (added) {
+        const sorted = Object.fromEntries(Object.entries(assignments).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
+        fs.writeFileSync(ASSIGNMENTS, JSON.stringify(sorted, null, 2) + '\n');
     }
     const outdir = OUTDIR;
     // Remove stale shard files from a previous (different-N) run.
@@ -487,7 +491,7 @@ const POSTLUDE = `#ifdef _MSC_VER
         decls.push(fn);
         fs.writeFileSync(nodePath.join(outdir, `trussctype_generated_${nn}.cpp`),
             `${PRELUDE(false)}void ${fn}(const std::shared_ptr<sol::state>& lua) {
-${bk.parts.join('')}}
+${bk.parts.map(b => b.code).join('')}}
 ${POSTLUDE}`);
     });
     fs.writeFileSync(nodePath.join(outdir, 'trussctype_generated.cpp'),
@@ -496,7 +500,7 @@ void tcx::lua::Bindings::setGeneratedTypeBindings(const std::shared_ptr<sol::sta
 ${decls.map((d) => `    ${d}(lua);`).join('\n')}
 ${tail}}
 ${POSTLUDE}`);
-    console.error(`[luagen-types] wrote ${SHARDS} shard TUs + aggregator to ${outdir} (largest shard ${Math.max(...buckets.map(b => b.size))} bytes)`);
+    console.error(`[luagen-types] wrote ${SHARDS} shard TUs + aggregator to ${outdir} (largest shard ${stats.largest} bytes, smallest shard ${stats.smallest} bytes)`);
 }
 console.error(`[luagen-types] usertypes: ${count} | enums: ${enumCount} | colors: ${colorCount} | consts: ${constCount} | skipped members: template ${skip.template}, unbindable ${skip.unbindable}, unsupported-op ${skip.op} | TC_LUA_SKIP ${skip.luaSkip || 0}`);
 for (const r of report) console.error('  ' + r);

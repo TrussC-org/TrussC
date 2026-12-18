@@ -86,6 +86,16 @@
 
 namespace trussc {
 
+fs::path getWorkingDir() {
+    std::error_code ec;
+    fs::path path = fs::current_path(ec);
+    if (ec) {
+        logWarning("getWorkingDir") << "Cannot get current working directory: " << ec.message();
+        return {};
+    }
+    return path;
+}
+
 // Get data path for a filename
 // - If filename is absolute, return as-is (like oF)
 // - Otherwise, resolved relative to executable directory + dataPathRoot
