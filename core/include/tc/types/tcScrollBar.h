@@ -197,6 +197,11 @@ protected:
     // -------------------------------------------------------------------------
 
     bool onMousePress(const MouseEventArgs& e) override {
+        internal::MouseDispatchScope dispatch(internal::currentWindowContext(), static_cast<int>(e.button));
+        if (!dispatch.current(static_cast<int>(e.button))) return false;
+        RectNode::onMousePress(e);  // Fire public events and legacy hooks first.
+        // A callback (including a legacy hook) may have started a newer gesture.
+        if (!dispatch.current(static_cast<int>(e.button))) return false;
         if (e.button != MouseButton::Left || !container_) return false;
 
         isDragging_ = true;
@@ -206,6 +211,11 @@ protected:
     }
 
     bool onMouseRelease(const MouseEventArgs& e) override {
+        internal::MouseDispatchScope dispatch(internal::currentWindowContext());
+        if (!dispatch.current(static_cast<int>(e.button))) return false;
+        RectNode::onMouseRelease(e);  // Fire public events and legacy hooks first.
+        // A callback (including a legacy hook) may have started a newer gesture.
+        if (!dispatch.current(static_cast<int>(e.button))) return false;
         if (e.button == MouseButton::Left) {
             isDragging_ = false;
         }
@@ -213,6 +223,11 @@ protected:
     }
 
     bool onMouseDrag(const MouseDragEventArgs& e) override {
+        internal::MouseDispatchScope dispatch(internal::currentWindowContext());
+        if (!dispatch.current()) return false;
+        RectNode::onMouseDrag(e);  // Fire public events and legacy hooks first.
+        // A callback (including a legacy hook) may have started a newer gesture.
+        if (!dispatch.current()) return false;
         if (!isDragging_ || !container_) return false;
 
         if (direction_ == Vertical) {

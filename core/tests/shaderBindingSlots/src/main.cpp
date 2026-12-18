@@ -6,6 +6,7 @@
 #include <climits>
 #include <cstdio>
 #include <cstring>
+#include <type_traits>
 
 using namespace tc;
 
@@ -35,6 +36,14 @@ struct GuardedBindings {
 template<class Base>
 void checkBindingCopies() {
     InspectShader<Base> shader;
+    const Texture texture;
+    static_assert(std::is_same_v<decltype(shader.setTexture(0, texture)), void>);
+    shader.setTexture(0, texture);
+    check("Texture overload stores the texture view and sampler without owning a view",
+        shader.pendingViews.size() == 1 &&
+        shader.pendingViews.at(0).view.id == texture.getView().id &&
+        shader.pendingViews.at(0).sampler.id == texture.getSampler().id &&
+        shader.imageViews_.empty());
     // Each valid slot separately checks both sides of the sampler boundary
     // and the last view slot; zero and nonzero sentinels must be preserved.
     for (int slot = 0; slot < SG_MAX_VIEW_BINDSLOTS; ++slot) {

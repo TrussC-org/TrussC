@@ -45,6 +45,65 @@ For environment-triggered captures (see [One-shot capture](#one-shot-capture)), 
 
 Invalid values, DELAY without DURATION, an existing profiling session at capture start, and unsupported/Release builds warn and skip capture. If app code or MCP restarts profiling while the capture runs, the capture is dropped with a warning and the new session is left alone; if it only stops profiling, what was captured is saved with `"complete": false`. Unsupported/Release warnings appear on every launch with a duration/delay request; when neither is set there is no per-frame capture work.
 
+## Terminal report
+
+Launch a native development build, then request a report from a second terminal in the same project:
+
+```sh
+trusscli run --mcp --relwithdebinfo
+# In another terminal:
+trusscli profile --seconds 5
+trusscli profile --json > profile.json
+```
+
+`profile` samples once, prints, and exits. The default is five seconds (1–30),
+Callstack / My code, with the thread table. The report uses the Hub's row classification,
+CPU percentages, idle accounting and milliseconds per frame. Piped output is plain text;
+`NO_COLOR=1` also disables styling. Progress and errors go to stderr.
+`--json` writes the raw `tc_get_profile` result payload, without terminal formatting or
+symbol rewriting, for AI tools and scripts. A selected `--thread` returns that thread's payload.
+
+Use `-p <project>` to attach from another directory. CLI `run --mcp` writes temporary
+`build-<native preset>/run-mcp.json` with the local port, token, PID and OS process start
+identity; it removes the file on exit. On POSIX the file is created with mode 0600.
+Stale records, including a reused PID, are rejected; launch the app again:
+
+```sh
+trusscli run --mcp --relwithdebinfo
+```
+
+For an independently launched local dev build without a token, pass its port:
+
+```sh
+trusscli profile --port 8080 --seconds 3
+```
+
+Token-protected apps launched by `run --mcp` use the project's attachment file instead.
+The CLI connects to localhost on the same machine, including over SSH; no port forwarding is needed.
+
+Select `--view callstack|nodes|classes`, `--all` for library frames, `--phase
+all|update|draw|event|present` for Nodes/Classes, `--depth N`, or `--thread <id|name>`
+(an exact ID or unambiguous label prefix). `--all-threads` removes the five-row limit
+for active non-main thread groups; quiet groups remain summarized.
+
+```sh
+trusscli profile --view nodes --phase draw
+trusscli profile --all --thread Audio
+```
+
+The command leaves an existing sampler running; when it starts sampling itself, it
+stops on completion, errors, SIGINT or SIGTERM while the app remains reachable.
+Concurrent clients share sampler state. Release and unsupported builds report the app's
+error; use a supported native RelWithDebInfo or Debug build:
+
+```sh
+trusscli run --mcp --debug
+```
+
+Older apps without call trees show a note; use `--json` to inspect their function list.
+Exit codes are 0 for a report, 1 for invalid options/thread selection, 2 for attachment
+or profiler errors, and 128 + signal number for interruption.
+
 ## Read a profile
 
 Read a trailing ten-second main-thread snapshot with `tc_get_profile` after starting sampling. The tool requires Control permission; omit `thread` to select main. Repeated reads cover overlapping windows.

@@ -77,7 +77,7 @@ class BuildOperationTests(unittest.TestCase):
             '#pragma GCC diagnostic ignored "-Wdangling-reference"\n#endif\n'
             'namespace tc { using Json = nlohmann::json; }\n', encoding="utf-8")
         cls.driver = scratch / "driver"
-        sources = ["ProjectDist", "Dist", "ProjectRun", "RunMonitor", "RunProfile", "AddressSymbolizer", "ClassGraph", "IncludeGraph", "IncludeGraphMonitor", "GraphLayout", "ProjectBuild", "UpdateAdvice", "ProjectOps", "ProjectGenerator", "ProjectState",
+        sources = ["ProjectDist", "Dist", "ProjectRun", "RunMcpInfo", "RunMonitor", "RunProfile", "AddressSymbolizer", "ClassGraph", "IncludeGraph", "IncludeGraphMonitor", "GraphLayout", "ProjectBuild", "UpdateAdvice", "ProjectOps", "ProjectGenerator", "ProjectState",
                    "BuildSetup", "BuildOutputFilter", "IdeHelper", "VsDetector",
                    "AddonVersions", "TrussCVersion", "ProcessCapture"]
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-pthread", "-Wall", "-Wextra", "-Werror",
@@ -138,6 +138,37 @@ class BuildOperationTests(unittest.TestCase):
         if mode not in ("noisy", "run-noisy"):
             self.assertEqual(report["logs"], [event["message"] for event in report["events"]])
         return report
+
+    @unittest.skipUnless(sys.platform == 'linux', 'checks Linux owned-child reaping')
+    def test_native_cli_sigterm_reaps_child(self):
+        import signal
+        import time
+        self.env['TRUSSC_DIR'] = str(ROOT)
+        pid_file = self.base / 'app-pid'
+        (self.project / 'src/main.cpp').write_text(
+            '#include <unistd.h>\n#include <fstream>\nint main() {\n'
+            f' std::ofstream("{pid_file.as_posix()}") << getpid() << std::endl;\n'
+            ' for (;;) pause();\n}\n', encoding='utf-8')
+        process = subprocess.Popen([str(CLI), 'run', '-p', str(self.project)], env=self.env,
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding='utf-8')
+        child_pid = None
+        try:
+            deadline = time.monotonic() + 40
+            while not pid_file.exists() or not pid_file.read_text(encoding='utf-8').strip():
+                self.assertIsNone(process.poll(), 'CLI exited before app started')
+                self.assertLess(time.monotonic(), deadline, 'app did not start')
+                time.sleep(0.02)
+            child_pid = int(pid_file.read_text(encoding='utf-8'))
+            process.send_signal(signal.SIGTERM)
+            stdout, stderr = process.communicate(timeout=15)
+            self.assertEqual(process.returncode, -signal.SIGTERM, stdout + stderr)
+            self.assertFalse(Path(f'/proc/{child_pid}').exists(), 'child was not reaped')
+        finally:
+            if process.poll() is None:
+                process.kill()
+            process.communicate()
+            if child_pid and Path(f'/proc/{child_pid}').exists():
+                os.kill(child_pid, signal.SIGKILL)
 
     def test_run_log_contains_app_output_and_is_overwritten(self):
         # One build, two runs: the app prints a token file, so the second run

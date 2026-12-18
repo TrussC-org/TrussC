@@ -128,80 +128,113 @@ class CiAptTests(unittest.TestCase):
                 ['gcc', 'g++', 'llvm', 'xvfb', 'xauth', 'libgl1-mesa-dri', 'libglx-mesa0', 'libegl-mesa0']})
 
     @unittest.skipIf(sys.platform == 'win32', 'CI bash scripts')
-    def test_actual_apt_scripts_retry_and_propagate_failure(self):
+    def test_ci_installed_packages_skip_all_apt_network_work(self):
+        with tempfile.TemporaryDirectory(dir=ROOT) as scratch:
+            directory = Path(scratch)
+            for name, script in [('dpkg', '#!/bin/bash\nexit 0\n'),
+                                 ('sudo', '#!/bin/bash\nexit 83\n')]:
+                path = directory / name
+                path.write_text(script, encoding='utf-8')
+                path.chmod(0o755)
+            result = subprocess.run(
+                ['bash', '-eo', 'pipefail', '-c', self.install['run']], cwd=ROOT,
+                env=dict(os.environ, PATH=f'{directory}:{os.environ["PATH"]}',
+                         HOME=scratch, APT_PACKAGES='one two'),
+                capture_output=True, text=True, encoding='utf-8')
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertFalse((directory / '.apt-archives').exists())
+
+    @unittest.skipIf(sys.platform == 'win32', 'CI bash scripts')
+    def test_actual_apt_scripts_classify_failures_and_bound_backoff(self):
+        # Run the real workflow shells against deterministic commands, never apt.
+        cases = [
+            ('', 0, 0, 0, 0, 1, 1),
+            ('Hash Sum mismatch', 100, 1, 1, 0, 2, 2),
+            ('429 Too Many Requests', 100, 2, 2, 0, 3, 3),
+            ('Connection timed out', 100, 3, 0, 100, 3, 0),
+            ('', 124, 3, 0, 124, 3, 0),
+            ('', 124, 0, 3, 124, 1, 3),
+            ('Hash Sum mismatch', 100, 0, 3, 100, 1, 3),
+            ('Unable to locate package ccache', 100, 3, 0, 100, 1, 0),
+            ('Unable to locate package ccache', 100, 0, 3, 100, 1, 1),
+            ('unknown failure', 42, 3, 0, 42, 1, 0),
+            ('unknown failure', 42, 0, 3, 42, 1, 1),
+            ('429; repository is not signed', 100, 3, 0, 100, 1, 0),
+        ]
         for script in (self.install['run'], self.release['run']):
-            for failures, install_status, expected, update_calls in (
-                    (0, 0, 0, 1), (1, 0, 0, 2), (2, 0, 0, 3),
-                    (3, 0, 1, 3), (0, 100, 100, 1), (1, 124, 124, 2)):
-                with self.subTest(release=script == self.release['run'], failures=failures,
-                                  install_status=install_status), tempfile.TemporaryDirectory(dir=ROOT) as scratch:
-                    directory = Path(scratch)
-                    def stub(name, body):
-                        path = directory / name
-                        path.write_text(body, encoding="utf-8")
-                        path.chmod(0o755)
-                    stub('dpkg', '#!/bin/bash\nexit 1\n')
-                    stub('sleep', '#!/bin/bash\nexit 0\n')
-                    stub('sudo', f'#!{sys.executable}\n' + '''import json, os, pathlib, sys
+            for microsoft in (False, True):
+                for message, status, updates, installs, expected, update_calls, install_calls in cases:
+                    with self.subTest(release=script == self.release['run'], message=message,
+                                      microsoft=microsoft, updates=updates, installs=installs), \
+                            tempfile.TemporaryDirectory(dir=ROOT) as scratch:
+                        directory = Path(scratch)
+                        def stub(name, body):
+                            path = directory / name
+                            path.write_text(body, encoding='utf-8')
+                            path.chmod(0o755)
+                        stub('dpkg', '#!/bin/bash\nexit 1\n')
+                        stub('sleep', '#!/bin/bash\necho "$1" >> "$APT_TEST_ROOT/sleeps"\n')
+                        stub('sudo', f'#!{sys.executable}\n' + r'''import json, os, pathlib, sys
 root = pathlib.Path(os.environ['APT_TEST_ROOT'])
 args = sys.argv[1:]
 with (root / 'calls').open('a', encoding='utf-8') as log:
-    log.write(json.dumps(args) + '\\n')
+    log.write(json.dumps(args) + '\n')
 if args[0] == 'tee':
     (root / 'config').write_text(sys.stdin.read(), encoding='utf-8')
-if args[0] == 'timeout':
+elif args[0] == 'mkdir':
+    pathlib.Path(args[-1]).mkdir(exist_ok=True)
+elif args[0] == 'mv':
+    source, target = map(pathlib.Path, args[1:])
+    source.rename(target / source.name if target.is_dir() else target)
+elif args[0] == 'timeout':
+    phase = 'update' if args[-1] == 'update' else 'install'
     assert args[1] == '--kill-after=5s'
-    if args[-1] == 'update':
-        assert args[2] == '60s'
+    assert args[2] == ('60s' if phase == 'update' else '110s')
+    if phase == 'update':
         assert 'APT::Update::Error-Mode=any' in args
-        count_file = root / 'count'
-        count = int(count_file.read_text(encoding="utf-8")) if count_file.exists() else 0
-        count_file.write_text(str(count + 1), encoding='utf-8')
-        sys.exit(124 if count < int(os.environ['FAILURES']) else 0)
-    assert args[2] == '300s'
-    sys.exit(int(os.environ['INSTALL_STATUS']))
+        source = root / 'sources.list.d/microsoft-prod.list'
+        assert source.exists() == (os.environ['APT_MICROSOFT_SOURCE'] == 'true')
+        assert (root / 'sources.list.d/ubuntu.sources').exists()
+    count_file = root / phase
+    count = int(count_file.read_text(encoding='utf-8')) if count_file.exists() else 0
+    count_file.write_text(str(count + 1), encoding='utf-8')
+    if count < int(os.environ[phase.upper() + '_FAILURES']):
+        print(os.environ['FAILURE_MESSAGE'])
+        sys.exit(int(os.environ['FAILURE_STATUS']))
 ''')
-                    # A runner-image Microsoft source is moved aside; Ubuntu sources stay.
-                    sources = directory / 'sources.list.d'
-                    sources.mkdir()
-                    (sources / 'microsoft-prod.list').write_text(
-                        'deb [arch=amd64] https://packages.microsoft.com/ubuntu/26.04/prod resolute main\n',
-                        encoding='utf-8')
-                    (sources / 'ubuntu.sources').write_text(
-                        'Types: deb\nURIs: http://azure.archive.ubuntu.com/ubuntu/\n', encoding='utf-8')
-                    env = dict(os.environ, PATH=f'{directory}:{os.environ["PATH"]}',
-                               APT_SOURCES_DIR=str(sources),
-                               HOME=scratch, APT_TEST_ROOT=scratch, FAILURES=str(failures),
-                               INSTALL_STATUS=str(install_status), APT_PACKAGES='one\ntwo',
-                               EXTRA_APT_PACKAGES='extra-one\nextra-two')
-                    result = subprocess.run(['bash', '-eo', 'pipefail', '-c', script],
-                                            cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
-                    self.assertEqual(result.returncode, expected, result.stderr)
-                    calls = [json.loads(line) for line in (directory / 'calls').read_text(encoding="utf-8").splitlines()]
-                    moves = [c for c in calls if c[0] == 'mv']
-                    self.assertEqual(moves, [['mv', str(sources / 'microsoft-prod.list'), f'{sources}.disabled/']])
-                    self.assertLess(calls.index(moves[0]),
-                                    next(i for i, c in enumerate(calls) if c[-1] == 'update'))
-                    self.assertEqual(int((directory / 'count').read_text(encoding="utf-8")), update_calls)
-                    config = (directory / 'config').read_text(encoding="utf-8")
-                    for option in ('Retries "3"', 'http::Timeout "30"',
-                                   'https::Timeout "30"', 'ftp::Timeout "30"'):
-                        self.assertIn('Acquire::' + option + ';', config)
-                    installs = [c for c in calls if 'install' in c]
-                    self.assertEqual(len(installs), int(failures < 3))
-                    if installs:
-                        self.assertIn(f'Dir::Cache::Archives={scratch}/.apt-archives', installs[0])
-                        if script == self.release['run']:
-                            self.assertEqual(installs[0][installs[0].index('install') + 2:], [
-                                'build-essential', 'cmake', 'libgl1-mesa-dev', 'libx11-dev',
-                                'libxrandr-dev', 'libxinerama-dev', 'libxcursor-dev', 'libxi-dev',
-                                'libgtk-3-dev', 'libjpeg-dev', 'libavcodec-dev', 'libavformat-dev', 'libswscale-dev',
-                                'libavutil-dev', 'libgstreamer1.0-dev',
-                                'libgstreamer-plugins-base1.0-dev', 'extra-one', 'extra-two'])
-                        else:
-                            self.assertEqual(installs[0][-2:], ['one', 'two'])
-                    self.assertEqual(calls[-2][0:2], ['rm', '-f'])
-                    self.assertEqual(calls[-1][0:2], ['chown', '-R'])
+                        sources = directory / 'sources.list.d'
+                        sources.mkdir()
+                        ms_source = sources / 'microsoft-prod.list'
+                        ms_text = 'deb https://packages.microsoft.com/ubuntu/26.04/prod resolute main\n'
+                        ms_source.write_text(ms_text, encoding='utf-8')
+                        (sources / 'ubuntu.sources').write_text(
+                            'Types: deb\nURIs: http://azure.archive.ubuntu.com/ubuntu/\n', encoding='utf-8')
+                        env = dict(os.environ, PATH=f'{directory}:{os.environ["PATH"]}',
+                                   APT_SOURCES_DIR=str(sources), HOME=scratch, APT_TEST_ROOT=scratch,
+                                   UPDATE_FAILURES=str(updates), INSTALL_FAILURES=str(installs),
+                                   FAILURE_MESSAGE=message, FAILURE_STATUS=str(status),
+                                   APT_MICROSOFT_SOURCE=str(microsoft).lower(),
+                                   APT_PACKAGES='one\ntwo', EXTRA_APT_PACKAGES='extra-one\nextra-two')
+                        result = subprocess.run(['bash', '-eo', 'pipefail', '-c', script], cwd=ROOT,
+                                                env=env, capture_output=True, text=True, encoding='utf-8')
+                        self.assertEqual(result.returncode, expected, result.stderr + result.stdout)
+                        for phase, count in [('update', update_calls), ('install', install_calls)]:
+                            path = directory / phase
+                            self.assertEqual(int(path.read_text(encoding='utf-8')) if path.exists() else 0, count)
+                        delays = ([5, 10][:update_calls - 1] + [5, 10][:max(0, install_calls - 1)])
+                        sleep_log = directory / 'sleeps'
+                        self.assertEqual(sleep_log.read_text(encoding='utf-8').splitlines()
+                                         if sleep_log.exists() else [], list(map(str, delays)))
+                        self.assertEqual(ms_source.read_text(encoding='utf-8'), ms_text)
+                        config = (directory / 'config').read_text(encoding='utf-8')
+                        self.assertIn('Acquire::Retries "0";', config)
+                        calls = [json.loads(line) for line in
+                                 (directory / 'calls').read_text(encoding='utf-8').splitlines()]
+                        install_commands = [c for c in calls if 'install' in c]
+                        for command in install_commands:
+                            self.assertIn(f'Dir::Cache::Archives={scratch}/.apt-archives', command)
+                            self.assertEqual(command[-2:], ['extra-one', 'extra-two']
+                                             if script == self.release['run'] else ['one', 'two'])
 
     @unittest.skipIf(sys.platform == 'win32', 'CI bash scripts')
     def test_web_build_retries_once_and_preserves_final_failure(self):

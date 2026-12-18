@@ -72,6 +72,10 @@ public:
         std::memcpy(params.mvp, mvp.m, sizeof(params.mvp));
         sg_range range = {&params, sizeof(params)};
         sg_apply_uniforms(UB_tc_video_nv12_vs_params, &range);
+        const Color color = getColor();
+        const tc_video_nv12_fs_params_t fragmentParams = {{color.r, color.g, color.b, color.a}};
+        const sg_range fragmentRange = {&fragmentParams, sizeof(fragmentParams)};
+        sg_apply_uniforms(UB_tc_video_nv12_fs_params, &fragmentRange);
 
         sg_bindings bind = {};
         bind.vertex_buffers[0] = cropped ? cropBuffer_ : vertexBuffer;

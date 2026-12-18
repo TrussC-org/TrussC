@@ -31,6 +31,10 @@ on:
         description: 'Linux 追加パッケージ (スペース区切り)'
         type: string
         default: ''
+      apt-microsoft-source:
+        description: 'Enable Microsoft apt indexes for extra packages from that repository'
+        type: boolean
+        default: false
       entitlements:
         description: 'macOS entitlements file relative to project-path (empty: camera and microphone defaults)'
         type: string
@@ -617,46 +621,68 @@ jobs:
         timeout-minutes: 10
         env:
           EXTRA_APT_PACKAGES: ${{ inputs.extra-apt-packages }}
+          APT_MICROSOFT_SOURCE: ${{ inputs.apt-microsoft-source }}
         run: |
           mkdir -p ~/.apt-archives/partial
+          disabled_sources=()
           cleanup() {
+            for source in "${disabled_sources[@]}"; do
+              sudo mv "$apt_sources.disabled/$(basename "$source")" "$source"
+            done
             sudo rm -f ~/.apt-archives/lock
             sudo chown -R "$(id -u):$(id -g)" ~/.apt-archives
           }
           trap cleanup EXIT
           sudo tee /etc/apt/apt.conf.d/80-ci-retries >/dev/null <<'APT_CONFIG'
-          Acquire::Retries "3";
+          Acquire::Retries "0";
           Acquire::http::Timeout "30";
           Acquire::https::Timeout "30";
           Acquire::ftp::Timeout "30";
           APT_CONFIG
           # The runner image's Microsoft source (packages.microsoft.com) is
           # rate-limited at times (HTTP 429), and with Error-Mode=any its failure
-          # failed every update. No package here comes from it: move it aside, keep
-          # Error-Mode=any so a broken Ubuntu mirror still fails loudly.
+          # failed every update. Opt in only when requesting its packages; otherwise
+          # move it aside temporarily. Broken Ubuntu mirrors still fail loudly.
           apt_sources=${APT_SOURCES_DIR:-/etc/apt/sources.list.d}
           mapfile -t microsoft_sources < <(grep -l -s 'packages\.microsoft\.com' \
             "$apt_sources"/*.list "$apt_sources"/*.sources || true)
-          if (( ${#microsoft_sources[@]} > 0 )); then
+          if [[ "${APT_MICROSOFT_SOURCE:-false}" != true ]] && (( ${#microsoft_sources[@]} > 0 )); then
             sudo mkdir -p "$apt_sources.disabled"
             for source in "${microsoft_sources[@]}"; do
               echo "Disabling apt source $source (packages.microsoft.com)"
               sudo mv "$source" "$apt_sources.disabled/"
+              disabled_sources+=("$source")
             done
           fi
-          # Total apt bound: 3 * (60 + 5 kill grace) + 2 * 5 + (300 + 5)
-          # = 510 seconds, leaving 90 seconds of the 10-minute caller step.
-          for attempt in 1 2 3; do
-            if sudo timeout --kill-after=5s 60s apt-get -o APT::Update::Error-Mode=any update; then
-              break
-            fi
-            if (( attempt == 3 )); then
-              exit 1
-            fi
-            sleep 5
-          done
+          # Retry only diagnosed transport/mirror failures. Unknown failures (including
+          # missing packages) keep their original exit status and are never retried.
+          # Worst case: 3*(60+5) + 3*(110+5) + 2*(5+10) = 570 seconds.
+          apt_retry() {
+            local limit=$1 status attempt output
+            shift
+            output=$(mktemp)
+            for attempt in 1 2 3; do
+              if sudo timeout --kill-after=5s "$limit" apt-get "$@" >"$output" 2>&1; then
+                cat "$output"
+                rm -f "$output"
+                return 0
+              else
+                status=$?
+              fi
+              cat "$output"
+              if (( attempt == 3 )) ||
+                 grep -Eqi 'Unable to locate package|has no installation candidate|unmet dependencies|not signed|NO_PUBKEY' "$output" ||
+                 { (( status != 124 )) && ! grep -Eqi 'timed out|timeout|429|Too Many Requests|Hash Sum mismatch|Temporary failure resolving|Connection failed|Connection refused|Could not connect|Connection timed out' "$output"; }; then
+                rm -f "$output"
+                return "$status"
+              fi
+              echo "::warning::Transient apt failure (status $status), retry $attempt/2"
+              sleep "$((attempt * 5))"
+            done
+          }
+          apt_retry 60s -o APT::Update::Error-Mode=any update
           read -r -a extra_packages <<< "${EXTRA_APT_PACKAGES//$'\n'/ }"
-          sudo timeout --kill-after=5s 300s apt-get \
+          apt_retry 110s \
             -o "Dir::Cache::Archives=$HOME/.apt-archives" install -y \
             build-essential cmake libgl1-mesa-dev \
             libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \

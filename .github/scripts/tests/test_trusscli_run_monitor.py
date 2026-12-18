@@ -219,8 +219,13 @@ int main() {
     @unittest.skipIf(shutil.which(os.environ.get("CXX", "c++")) is None, "builds its driver with a GCC/Clang-style c++")
     def test_client_and_history(self):
         production = (ROOT / "tools/trusscli/src/ProjectRun.cpp").read_text(encoding="utf-8")
-        setup = production.split("                    if (input.monitor && buildInput.mcp && input.session.empty()) {", 1)[1]
+        setup = production.split("                    if (buildInput.mcp && input.session.empty()) {", 1)[1]
         setup = setup.split("                    auto launch =", 1)[0]
+        # Exercise the unchanged Hub setup; CLI attachment publication has its own tests.
+        prefix, branches = setup.split("                        if (input.monitor) {", 1)
+        hub = branches.split("                        } else if (port > 0) {", 1)[0]
+        environment = setup[setup.index("                        if (port > 0) {"):]
+        setup = prefix + hub + environment
         with tempfile.TemporaryDirectory(prefix="run-monitor-") as temporary:
             source = Path(temporary) / "test.cpp"
             source.write_text(r'''

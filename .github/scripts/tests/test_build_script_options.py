@@ -90,6 +90,86 @@ class BuildScriptOptionsTests(unittest.TestCase):
             self.assertIn('ERROR: This script is for', result.stdout)
         self.assertFalse(self.calls.exists())
 
+    def test_wrong_os_has_no_side_effects(self):
+        hook = Path(self.env['BASH_ENV'])
+        original_hook = hook.read_text(encoding='utf-8')
+        for platform, hosts in (('Darwin', ('Linux', 'MINGW64_NT', 'FreeBSD')),
+                                ('Linux', ('Darwin', 'MINGW64_NT'))):
+            hook.write_text(original_hook + (
+                'cd() { echo cd >> "$CALLS"; builtin cd "$@"; }\n'
+                if platform == 'Darwin' else ''), encoding='utf-8')
+            name = 'build_mac.command' if platform == 'Darwin' else 'build_linux.sh'
+            script = self.base / name
+            shutil.copyfile(ROOT / 'tools' / name, script)
+            for host in hosts:
+                self.stub('uname', f'echo {host}\n')
+                # macOS must reject even help/invalid options before cd or reads.
+                args_cases = ([], ['--help'], ['--unknown']) if platform == 'Darwin' else ([],)
+                for args in args_cases:
+                    with self.subTest(platform=platform, host=host, args=args):
+                        before = {p.relative_to(self.base): p.read_bytes()
+                                  for p in self.base.rglob('*') if p.is_file()}
+                        paths_before = sorted(p.relative_to(self.base) for p in self.base.rglob('*'))
+                        result = subprocess.run(
+                            ['bash', str(script), *args], env=self.env, input='',
+                            text=True, encoding='utf-8', capture_output=True, timeout=10)
+                        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                        self.assertEqual(len(result.stdout.splitlines()), 1)
+                        self.assertIn('tools/build_win.bat', result.stdout)
+                        expected = 'tools/build_linux.sh' if platform == 'Darwin' else 'tools/build_mac.command'
+                        self.assertIn(expected, result.stdout)
+                        after = {p.relative_to(self.base): p.read_bytes()
+                                 for p in self.base.rglob('*') if p.is_file()}
+                        self.assertEqual(after, before)
+                        self.assertEqual(sorted(p.relative_to(self.base) for p in self.base.rglob('*')),
+                                         paths_before)
+                        self.assertEqual(list(self.home.iterdir()), [])
+                        self.assertFalse((self.base / 'trusscli').exists())
+
+    def test_completion_rc_selection(self):
+        for platform in ('Darwin', 'Linux'):
+            name = 'build_mac.command' if platform == 'Darwin' else 'build_linux.sh'
+            source = (ROOT / 'tools' / name).read_text(encoding='utf-8')
+            snippet = source.split('# Enable shell tab completion\n', 1)[1].split(
+                '\necho ""\necho "=========================================="', 1)[0]
+            cases = [
+                ('bash', ('.bash_profile', '.bashrc', '.profile'),
+                 '.bash_profile' if platform == 'Darwin' else '.bashrc'),
+                ('bash', ('.bashrc', '.profile'), '.bashrc'),
+                ('bash', ('.profile', '.bash_login'), None if platform == 'Darwin' else '.bashrc'),
+                ('bash', (), None if platform == 'Darwin' else '.bashrc'),
+                ('zsh', ('.zprofile',), '.zshrc'),
+                ('zsh', ('.zshrc', '.zprofile'), '.zshrc'),
+            ]
+            for shell, existing, target in cases:
+                with self.subTest(platform=platform, shell=shell, existing=existing):
+                    for path in self.home.iterdir():
+                        path.unlink()
+                    originals = {name: '# Existing configuration\n' for name in existing}
+                    for name, content in originals.items():
+                        (self.home / name).write_text(content, encoding='utf-8')
+                    env = dict(self.env, SHELL=f'/bin/{shell}', NON_INTERACTIVE='false')
+                    env.pop('BASH_ENV', None)
+                    result = subprocess.run(
+                        ['bash', '-c', snippet], env=env, input='y\n', text=True,
+                        encoding='utf-8', capture_output=True, timeout=10)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    line = f'eval "$(trusscli completion {shell})"'
+                    expected = dict(originals)
+                    if target:
+                        expected[target] = originals.get(target, '') + '\n# TrussC CLI tab completion\n' + line + '\n'
+                    else:
+                        self.assertIn(line, result.stdout.splitlines())
+                    self.assertEqual({p.name: p.read_text(encoding='utf-8')
+                                      for p in self.home.iterdir()}, expected)
+                    if target:
+                        # Running the step again must not duplicate completion.
+                        again = subprocess.run(
+                            ['bash', '-c', snippet], env=env, input='y\n', text=True,
+                            encoding='utf-8', capture_output=True, timeout=10)
+                        self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
+                        self.assertEqual((self.home / target).read_text(encoding='utf-8'), expected[target])
+
     def test_launch_remains_enabled_by_default(self):
         binary = self.base / 'trusscli/bin/trusscli'
         binary.parent.mkdir(parents=True)

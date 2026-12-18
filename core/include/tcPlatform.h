@@ -166,6 +166,9 @@ fs::path getExecutablePath();
 // Get directory containing executable (with trailing /)
 fs::path getExecutableDir();
 
+// Get the current working directory; empty (with a warning) on failure.
+fs::path getWorkingDir();
+
 namespace internal {
 // Win32 client pixels, rounded as in sokol's window creation path. Keep
 // fractional logical sizes until here for pixel-perfect resize requests.
