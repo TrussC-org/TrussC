@@ -211,8 +211,8 @@ jobs:
       # time. The action handles install + restore/save + restore-key prefix.
       - name: Setup compiler cache
         id: compiler_cache
-        # Cache setup is optional on Windows; build and test failures still gate CI.
-        continue-on-error: ${{ runner.os == 'Windows' }}
+        # Cache setup is optional; build and test failures still gate CI.
+        continue-on-error: true
         if: runner.environment != 'self-hosted'
         uses: hendrikmuhs/ccache-action@v1.2
         with:
@@ -256,7 +256,7 @@ jobs:
       # cache never crosses images.
       # Probe diagnostics on a real cache hit; never disable the cache.
       - name: Verify cached warning replay
-        if: github.event_name != 'schedule' && runner.os != 'Windows'
+        if: github.event_name != 'schedule' && runner.os != 'Windows' && steps.compiler_cache.outcome == 'success'
         shell: bash
         run: python3 .github/scripts/verify_warning_cache.py ccache
 
@@ -489,6 +489,7 @@ jobs:
 
       - name: Setup compiler cache
         id: compiler_cache
+        continue-on-error: true
         uses: hendrikmuhs/ccache-action@v1.2
         with:
           variant: ccache
@@ -507,7 +508,7 @@ jobs:
           echo "CCACHE_COMPILERCHECK=content" >> "$GITHUB_ENV"
 
       - name: Verify cached warning replay
-        if: runner.os != 'Windows'
+        if: runner.os != 'Windows' && steps.compiler_cache.outcome == 'success'
         shell: bash
         run: python3 .github/scripts/verify_warning_cache.py ccache
 
@@ -603,6 +604,8 @@ jobs:
 
       - name: Setup compiler cache
         if: matrix.selected != '[]' && runner.environment != 'self-hosted'
+        id: compiler_cache
+        continue-on-error: true
         uses: hendrikmuhs/ccache-action@v1.2
         with:
           variant: ccache
@@ -611,7 +614,7 @@ jobs:
           save: 'false'
 
       - name: Enable compiler launcher
-        if: matrix.selected != '[]'
+        if: matrix.selected != '[]' && steps.compiler_cache.outcome == 'success'
         shell: bash
         run: |
           for lang in C CXX OBJC OBJCXX; do
@@ -622,12 +625,12 @@ jobs:
 
       # Probe diagnostics on a real cache hit; never disable the cache.
       - name: Verify cached warning replay
-        if: matrix.selected != '[]'
+        if: matrix.selected != '[]' && steps.compiler_cache.outcome == 'success'
         shell: bash
         run: python3 .github/scripts/verify_warning_cache.py ccache
 
       - name: Restore build directories
-        if: matrix.selected != '[]' && runner.environment != 'self-hosted'
+        if: matrix.selected != '[]' && runner.environment != 'self-hosted' && steps.compiler_cache.outcome == 'success'
         uses: actions/cache/restore@v5
         with:
           path: |
@@ -740,6 +743,8 @@ jobs:
           fi
 
       - name: Setup compiler cache
+        id: compiler_cache
+        continue-on-error: true
         uses: hendrikmuhs/ccache-action@v1.2
         with:
           variant: ccache
@@ -748,6 +753,7 @@ jobs:
           save: ${{ github.event_name != 'merge_group' }}
 
       - name: Enable compiler launcher
+        if: steps.compiler_cache.outcome == 'success'
         run: |
           echo "CMAKE_C_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
           echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
@@ -775,7 +781,7 @@ jobs:
 
       # Probe diagnostics on a real cache hit; never disable the cache.
       - name: Verify cached warning replay
-        if: github.event_name != 'schedule'
+        if: github.event_name != 'schedule' && steps.compiler_cache.outcome == 'success'
         shell: bash
         run: python3 .github/scripts/verify_warning_cache.py ccache
 
@@ -908,6 +914,8 @@ jobs:
           fi
 
       - name: Setup compiler cache
+        id: compiler_cache
+        continue-on-error: true
         uses: hendrikmuhs/ccache-action@v1.2
         with:
           variant: ccache
@@ -916,6 +924,7 @@ jobs:
           save: ${{ github.event_name != 'merge_group' }}
 
       - name: Enable compiler launcher
+        if: steps.compiler_cache.outcome == 'success'
         run: |
           echo "CMAKE_C_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
           echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
@@ -925,12 +934,12 @@ jobs:
 
       # Probe diagnostics on a real cache hit; never disable the cache.
       - name: Verify cached warning replay
-        if: github.event_name != 'schedule'
+        if: github.event_name != 'schedule' && steps.compiler_cache.outcome == 'success'
         shell: bash
         run: python3 .github/scripts/verify_warning_cache.py ccache
 
       - name: Cache build directories
-        if: github.event_name != 'merge_group'
+        if: github.event_name != 'merge_group' && steps.compiler_cache.outcome == 'success'
         uses: actions/cache@v5
         with:
           path: |
@@ -941,7 +950,7 @@ jobs:
             web-build-v3-
 
       - name: Cache build directories (restore only, merge queue)
-        if: github.event_name == 'merge_group'
+        if: github.event_name == 'merge_group' && steps.compiler_cache.outcome == 'success'
         uses: actions/cache/restore@v5
         with:
           path: |
@@ -1213,6 +1222,8 @@ jobs:
         with:
           packages: xvfb libgl1-mesa-dri mesa-utils
       - name: Setup compiler cache
+        id: compiler_cache
+        continue-on-error: true
         uses: hendrikmuhs/ccache-action@v1.2
         with:
           variant: ccache
@@ -1220,12 +1231,14 @@ jobs:
           max-size: 1G
           save: ${{ github.event_name != 'merge_group' }}
       - name: Enable compiler launcher
+        if: steps.compiler_cache.outcome == 'success'
         run: |
           echo "CMAKE_C_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
           echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
           echo "CCACHE_COMPILERCHECK=content" >> "$GITHUB_ENV"
       # Probe diagnostics on a real cache hit; never disable the cache.
       - name: Verify cached warning replay
+        if: steps.compiler_cache.outcome == 'success'
         shell: bash
         run: python3 .github/scripts/verify_warning_cache.py ccache
 

@@ -579,6 +579,7 @@ void tcx::lua::Bindings::setTypeBindings(const std::shared_ptr<sol::state>& lua)
         [](Shader& f, int s, const void* data, size_t size){ return f.setUniform(s, data, size); }
     );
     shader_type["setTexture"] = sol::overload(
+        [](Shader& f, int s, const Texture& t){ return f.setTexture(s, t); },
         [](Shader& f, int s, sg_image i, sg_sampler p){ return f.setTexture(s, i, p); },
         [](Shader& f, int s, sg_view i, sg_sampler p){ return f.setTexture(s, i, p); }
     );

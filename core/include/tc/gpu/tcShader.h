@@ -24,7 +24,7 @@
 //   effect.load(effect_shader_desc);
 //   effect_params_t params = {};  // generated from the uniform block
 //   effect.setParams(params);
-//   effect.setTexture(0, source.getTextureView(), source.getSampler()); // source: Fbo
+//   effect.setTexture(0, source.getTexture()); // source: Fbo
 //   effect.draw();  // fills the current render target
 // Fbo sampling is top-first on Metal/D3D11/WebGPU, Mesa GL/GLES (Linux/Pi),
 // and GL/GLES with clip control. Only unsupported native GL needs #1419's V flip.
@@ -351,7 +351,7 @@ public:
     // Texture binding
     // -------------------------------------------------------------------------
 
-    // Both overloads accept view slots [0, SG_MAX_VIEW_BINDSLOTS). A sampler
+    // All overloads accept view slots [0, SG_MAX_VIEW_BINDSLOTS). A sampler
     // is bound at the same slot only below SG_MAX_SAMPLER_BINDSLOTS (14).
     // Higher texture slots (14-31) ignore a supplied sampler with a warning;
     // for sampled reads, use a sampler at binding 0-13, set by
@@ -373,6 +373,10 @@ public:
             cached.image = image;
         }
         pendingViews[slot] = { cached.view, sampler };
+    }
+
+    void setTexture(int slot, const Texture& texture) {
+        setTexture(slot, texture.getView(), texture.getSampler());
     }
 
     void setTexture(int slot, sg_view view, sg_sampler sampler) {

@@ -162,32 +162,26 @@ class BuildWorkflowCacheTests(unittest.TestCase):
                     with self.subTest(job=job_name, step=step.get('name', step['uses'])):
                         self.assertFalse(can_save_on_merge_group(step))
 
-    def test_windows_compiler_cache_is_optional_in_every_workflow(self):
-        # Scan release/daily workflows too, so a new Windows cache cannot
-        # silently reintroduce a fatal setup step.
+    def test_compiler_cache_is_optional_in_every_workflow(self):
+        # Scan every workflow so a cache install cannot fail a correctness job.
         windows_jobs = []
         for path in sorted((ROOT / '.github/workflows').glob('*.yml')):
             workflow = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
             for job_name, job in workflow['jobs'].items():
-                matrix = job.get('strategy', {}).get('matrix', {})
-                runs_on = job.get('runs-on', '')
-                has_windows = 'windows' in (str(matrix) + str(runs_on)).lower()
                 for cache in job.get('steps', []):
                     if not cache.get('uses', '').startswith('hendrikmuhs/ccache-action@'):
                         continue
-                    if not has_windows:
-                        continue
                     with self.subTest(workflow=path.name, job=job_name):
                         windows_jobs.append((path.name, job_name))
-                        self.assertEqual(cache['continue-on-error'], "${{ runner.os == 'Windows' }}")
+                        self.assertEqual(cache['continue-on-error'], "true")
                         self.assertEqual(cache['id'], 'compiler_cache')
                         steps = job['steps']
                         launcher = next(s for s in steps if s.get('name') == 'Enable compiler launcher')
-                        self.assertEqual(launcher['if'], "steps.compiler_cache.outcome == 'success'")
+                        self.assertIn("steps.compiler_cache.outcome == 'success'", launcher['if'])
                         self.assertLess(steps.index(cache), steps.index(launcher))
                         for step in steps:
                             name = step.get('name', '')
-                            if name.startswith('Cache build directories') or name == 'Verify cached warning replay (MSVC)':
+                            if name.startswith(('Cache build directories', 'Restore build directories', 'Verify cached warning replay')):
                                 self.assertIn("steps.compiler_cache.outcome == 'success'", step['if'])
                             # Build/test correctness must still fail the job.
                             if name.startswith(('Build ', 'Build &', 'Run ')):
@@ -196,7 +190,7 @@ class BuildWorkflowCacheTests(unittest.TestCase):
         self.assertIn(('daily.yml', 'sweep'), windows_jobs)
 
     @unittest.skipIf(sys.platform == 'win32', 'runs workflow launcher scripts through bash')
-    def test_windows_cache_failure_leaves_no_launcher_or_restored_cmake_cache(self):
+    def test_cache_failure_leaves_no_launcher_or_restored_cmake_cache(self):
         from test_daily_workflow import should_run
 
         for filename, job_name in [('build.yml', 'build'), ('daily.yml', 'sweep')]:
@@ -208,31 +202,33 @@ class BuildWorkflowCacheTests(unittest.TestCase):
             self.assertTrue(should_run(build, {}))
             dependent = [s for s in steps if s.get('name', '').startswith('Cache build directories')
                          or s.get('name') == 'Verify cached warning replay (MSVC)']
-            for outcome in ('success', 'failure'):
-                for event in ('pull_request', 'merge_group'):
-                    with self.subTest(workflow=filename, outcome=outcome, event=event), tempfile.TemporaryDirectory(dir=ROOT) as scratch:
-                        env_file = Path(scratch) / 'github-env'
-                        env_file.touch()
-                        for step in [launcher] + dependent:
-                            condition = step.get('if', 'true').replace('runner.os', "'Windows'")
-                            condition = condition.replace('github.event_name', repr(event))
-                            condition = condition.replace('runner.environment', repr('github-hosted'))
-                            # continue-on-error makes the setup conclusion successful,
-                            # while its raw outcome remains failure for the guards.
-                            condition = condition.replace('steps.compiler_cache.outcome', repr(outcome))
-                            enabled = should_run({'if': condition}, {})
+            for platform in ('Linux', 'macOS', 'Windows'):
+                for outcome in ('success', 'failure'):
+                    for event in ('pull_request', 'merge_group'):
+                        with self.subTest(workflow=filename, outcome=outcome, event=event), tempfile.TemporaryDirectory(dir=ROOT) as scratch:
+                            env_file = Path(scratch) / 'github-env'
+                            env_file.touch()
+                            for step in [launcher] + dependent:
+                                condition = step.get('if', 'true').replace('runner.os', repr(platform))
+                                condition = condition.replace('github.event_name', repr(event))
+                                condition = condition.replace('runner.environment', repr('github-hosted'))
+                                # continue-on-error makes the setup conclusion successful,
+                                # while its raw outcome remains failure for the guards.
+                                condition = condition.replace('steps.compiler_cache.outcome', repr(outcome))
+                                enabled = should_run({'if': condition}, {})
+                                if outcome == 'failure':
+                                    self.assertFalse(enabled, step['name'])
+                                if step is launcher and enabled:
+                                    cache_command = 'sccache' if platform == 'Windows' else 'ccache'
+                                    script = step['run'].replace('${{ matrix.launcher }}', cache_command)
+                                    subprocess.run(['bash', '-eu', '-c', script], check=True,
+                                                   env=dict(os.environ, GITHUB_ENV=str(env_file)))
+                            lines = env_file.read_text(encoding="utf-8").splitlines()
                             if outcome == 'failure':
-                                self.assertFalse(enabled, step['name'])
-                            if step is launcher and enabled:
-                                script = step['run'].replace('${{ matrix.launcher }}', 'sccache')
-                                subprocess.run(['bash', '-eu', '-c', script], check=True,
-                                               env=dict(os.environ, GITHUB_ENV=str(env_file)))
-                        lines = env_file.read_text(encoding="utf-8").splitlines()
-                        if outcome == 'failure':
-                            self.assertEqual(lines, [])
-                        else:
-                            for lang in ('C', 'CXX', 'OBJC', 'OBJCXX'):
-                                self.assertIn(f'CMAKE_{lang}_COMPILER_LAUNCHER=sccache', lines)
+                                self.assertEqual(lines, [])
+                            else:
+                                for lang in ('C', 'CXX', 'OBJC', 'OBJCXX'):
+                                    self.assertIn(f'CMAKE_{lang}_COMPILER_LAUNCHER={cache_command}', lines)
 
     def test_render_cache_matches_linux_setup_and_shares_refs(self):
         job = self.workflow['jobs']['render-regression']

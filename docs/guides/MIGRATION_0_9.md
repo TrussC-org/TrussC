@@ -23,6 +23,16 @@ Until v1.0.0, `dist` remains a deprecated alias and `dist.json` is read with a w
 
 For apps and addons written for v0.8, these are the source and behavior changes in v0.9.0.
 
+### getAbsolutePath() uses the data folder
+
+`getAbsolutePath(p)` now resolves relative paths against the data folder through `getDataPath()`, like openFrameworks. Absolute paths pass through unchanged, and the result remains a UTF-8 string. `getDataPath()` returns an absolute `fs::path` in the data folder, with absolute inputs unchanged.
+
+Earlier versions resolved relative paths against the current working directory. To keep that behavior, use the new `getWorkingDir()` getter:
+
+```cpp
+void tcApp::setup() { auto path = joinPath(getWorkingDir(), "a.png"); }
+```
+
 ### VideoPlayer and VideoGrabber getPixels()
 
 `VideoPlayer::getPixels()` and `VideoGrabber::getPixels()` now return `const Pixels&` instead of a raw pointer, giving read-only access to frame dimensions, format and RGBA bytes.
@@ -72,7 +82,7 @@ void tcApp::update() {
 }
 ```
 
-Fbo readback does not work on the Vulkan beta; see [Vulkan backend (beta)](#vulkan-backend-beta).
+Fbo color readback is supported on Vulkan; see [Vulkan backend (beta)](#vulkan-backend-beta).
 
 ### Window::getFps() and getTargetFps()
 
@@ -216,7 +226,7 @@ After the scope ends, read into a `Pixels pixels` member and check success:
 if (fbo.readPixels(pixels)) logNotice() << pixels.getWidth();
 ```
 
-Fbo readback does not work on the Vulkan beta; see [Vulkan backend (beta)](#vulkan-backend-beta). Details: [tcxHap README › Read Hap frames as pixels](../../addons/tcxHap/README.md#read-hap-frames-as-pixels).
+Fbo color readback is supported on Vulkan; see [Vulkan backend (beta)](#vulkan-backend-beta). Details: [tcxHap README › Read Hap frames as pixels](../../addons/tcxHap/README.md#read-hap-frames-as-pixels).
 
 ### EasyCam mouse button setters
 
@@ -295,17 +305,12 @@ void tcApp::setup() {
 }
 ```
 
-Vulkan readback is not supported in v0.9: window capture (`grabScreen`, `saveScreenshot`, `saveScreenshotAsync`), Fbo readback (`readPixels`, `readPixelsFloat`, `copyTo` to an Image, `readStencil`), `StorageBuffer::read` and `readAsync`, MCP screenshot and window/Fbo image analysis, and `ScreenRecorder` / `VideoWriter` fed from a window or an Fbo fail with a warning. The full list is in [BUILD_SYSTEM.md › Experimental Vulkan build (Linux and Windows)](BUILD_SYSTEM.md#experimental-vulkan-build-linux-and-windows). There is no Vulkan API to enable readback. Asynchronous buffer reads deliver deferred failure; recorders stop at the first readback failure. To capture, rebuild with the platform's default backend (GL on Linux, D3D11 on Windows) by clearing the Vulkan override:
-
-```bash
-trusscli update --graphics default
-trusscli build
-```
-
-```powershell
-trusscli update --graphics default
-trusscli build --debug
-```
+Vulkan now supports Fbo color readback, synchronous/asynchronous StorageBuffer
+reads and window capture, including screenshot, MCP and recording consumers.
+Synchronous readback waits for GPU completion. `Fbo::readStencil` also supports
+ended single-sample Fbos. See
+[BUILD_SYSTEM.md](BUILD_SYSTEM.md#experimental-vulkan-build-linux-and-windows)
+for surface capture requirements.
 
 Backend selection is a build option, not a `tcApp` runtime setting. See [BUILD_SYSTEM.md › Experimental Vulkan build (Linux and Windows)](BUILD_SYSTEM.md#experimental-vulkan-build-linux-and-windows).
 

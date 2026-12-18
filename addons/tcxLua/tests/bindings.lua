@@ -269,6 +269,16 @@ return {
         assert(not shader:isLoaded())
         return true
     end},
+    {'Shader and FullscreenShader accept a Texture and return no values', function()
+        local shader = Shader()
+        local texture = Texture()
+        noValues(shader:setTexture(0, texture))
+        local fullscreen = FullscreenShader()
+        noValues(fullscreen:setTexture(0, texture))
+        assert(not fullscreen:isLoaded())
+        assert(not shader:isLoaded())
+        return true
+    end},
     {'NEVER and HOLD entries stay absent', function()
         assert(AudioEngine.audioIn == nil and AudioEngine.audioOut == nil)
         assert(AudioEngine.waitForAudioCallbacks == nil)

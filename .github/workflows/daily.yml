@@ -140,8 +140,8 @@ jobs:
       # use a separate Daily namespace.
       - name: Setup compiler cache
         id: compiler_cache
-        # Cache setup is optional on Windows; build and test failures still gate CI.
-        continue-on-error: ${{ runner.os == 'Windows' }}
+        # Cache setup is optional; build and test failures still gate CI.
+        continue-on-error: true
         if: runner.environment != 'self-hosted'
         uses: hendrikmuhs/ccache-action@v1.2
         with:
@@ -376,6 +376,8 @@ jobs:
           fi
 
       - name: Setup compiler cache
+        id: compiler_cache
+        continue-on-error: true
         uses: hendrikmuhs/ccache-action@v1.2
         with:
           variant: ccache
@@ -383,12 +385,14 @@ jobs:
           max-size: 800M
 
       - name: Enable compiler launcher
+        if: steps.compiler_cache.outcome == 'success'
         run: |
           echo "CMAKE_C_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
           echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
           echo "CCACHE_COMPILERCHECK=content" >> "$GITHUB_ENV"
 
       - name: Cache build directories
+        if: steps.compiler_cache.outcome == 'success'
         uses: actions/cache@v5
         with:
           path: |
