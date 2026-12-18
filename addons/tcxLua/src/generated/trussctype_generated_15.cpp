@@ -142,6 +142,7 @@ void tcxLuaGenShard_15(const std::shared_ptr<sol::state>& lua) {
         t["hasTangents"] = &trussc::Mesh::hasTangents;
         t["hasTexCoords"] = &trussc::Mesh::hasTexCoords;
         t["hasValidTexCoords"] = &trussc::Mesh::hasValidTexCoords;
+        t["isValid"] = &trussc::Mesh::isValid;
         t["markGpuDirty"] = &trussc::Mesh::markGpuDirty;
         t["rotateX"] = &trussc::Mesh::rotateX;
         t["rotateY"] = &trussc::Mesh::rotateY;

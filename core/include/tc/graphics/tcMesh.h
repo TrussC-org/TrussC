@@ -607,11 +607,44 @@ public:
         return *this;
     }
 
+    /// Returns true if every non-empty per-vertex array (normals, colors,
+    /// texcoords, tangents) has the vertex count and every index is in range.
+    /// Empty arrays mean "not used" and are valid.
+    /// When false, drawing uses available values and fills missing attributes
+    /// with defaults: normals (0,0,1), colors white, texcoords (0,0), tangents zero.
+    /// Drawing warns about missing values and out-of-range indices.
+    /// Compare getNumVertices() with getNumNormals(), getNumColors(),
+    /// getNumTexCoords(), and getTangents().size() to find count mismatches.
+    /// Read the draw warning to find out-of-range indices.
+    /// With no normals at all, a Material mesh is valid but drawn unlit with
+    /// a warning. Add normals with addNormal() / addNormals() for lighting.
+    /// Validation is O(index count) after edits, O(1) while unchanged.
+    /// Later edits through retained mutable references need markGpuDirty().
+    bool isValid() const {
+        if (validationRevision_ != dataRevision_) {
+            const size_t count = vertices_.size();
+            invalidAttributes_ = 0;
+            const size_t sizes[] = {normals_.size(), colors_.size(),
+                                    texCoords_.size(), tangents_.size()};
+            for (size_t i = 0; i < 4; ++i) {
+                if (sizes[i] != 0 && sizes[i] != count) invalidAttributes_ |= 1u << i;
+            }
+            invalidIndices_ = false;
+            for (auto index : indices_) {
+                if (index >= count) { invalidIndices_ = true; break; }
+            }
+            validationRevision_ = dataRevision_;
+        }
+        return invalidAttributes_ == 0 && !invalidIndices_;
+    }
+
     // ---------------------------------------------------------------------------
     // Drawing
     // ---------------------------------------------------------------------------
     void draw() const {
+        validateForDraw();
         if (vertices_.empty()) return;
+        warnIfMissingMaterialNormals();
 
         // GPU point path: a Points-mode mesh lives in a GPU buffer and is drawn
         // GPU-resident (see tcMeshPointPipeline.h) — Square/Round as billboarded
@@ -623,7 +656,7 @@ public:
 
         // GPU PBR path: requires normals and a Material.
         // Evaluated per-pixel on the GPU via the meshPbr shader.
-        if (hasNormals() && normals_.size() >= vertices_.size() &&
+        if (hasNormals() &&
             internal::currentWindowContext().currentMaterial) {
             drawGpuPbr();
             return;
@@ -635,12 +668,14 @@ public:
 
     // Draw with texture
     void draw(const Texture& texture) const {
+        validateForDraw();
         if (vertices_.empty()) return;
+        warnIfMissingMaterialNormals();
         if (mode_ == PrimitiveMode::Points) {
             drawNoLightingWithTexture(texture);
             return;
         }
-        if (hasNormals() && normals_.size() >= vertices_.size() &&
+        if (hasNormals() &&
             internal::currentWindowContext().currentMaterial) {
             drawGpuPbrWithBaseColorTexture(&texture);
             return;
@@ -655,6 +690,7 @@ public:
 
     // Normal drawing without lighting
     void drawNoLighting() const {
+        validateForDraw();
         if (vertices_.empty()) return;
 
         if (internal::isShaderActive()) {
@@ -672,7 +708,7 @@ public:
             if (!internal::shaderWriter.prepare(count, expansion)) return;
         }
 
-        bool useColors = hasColors() && colors_.size() >= vertices_.size();
+        bool useColors = hasColors();
         bool useIndices = hasIndices();
         Color defColor = getColor();
         auto& writer = internal::getActiveWriter();
@@ -712,7 +748,8 @@ public:
             for (auto idx : indices_) {
                 if (idx < vertices_.size()) {
                     if (useColors) {
-                        writer.color(colors_[idx].r, colors_[idx].g, colors_[idx].b, colors_[idx].a);
+                        const Color color = drawVertexColor(idx);
+                        writer.color(color.r, color.g, color.b, color.a);
                     } else {
                         writer.color(defColor.r, defColor.g, defColor.b, defColor.a);
                     }
@@ -723,7 +760,8 @@ public:
         } else {
             for (size_t i = 0; i < vertices_.size(); i++) {
                 if (useColors) {
-                    writer.color(colors_[i].r, colors_[i].g, colors_[i].b, colors_[i].a);
+                    const Color color = drawVertexColor(i);
+                    writer.color(color.r, color.g, color.b, color.a);
                 } else {
                     writer.color(defColor.r, defColor.g, defColor.b, defColor.a);
                 }
@@ -743,6 +781,7 @@ public:
 private:
     // CPU fallback keeps the per-draw texture and material/vertex RGBA.
     void drawWithLightingTexture(const Texture* texture) const {
+        validateForDraw();
         if (mode_ == PrimitiveMode::Points) {
             drawNoLighting();
             return;
@@ -762,7 +801,7 @@ private:
 
         auto processVertex = [&](size_t idx) {
             const Vec3& localPos = vertices_[idx];
-            const Vec3& localNormal = normals_[idx];
+            const Vec3 localNormal = vertexNormal(idx);
 
             // Transform to world coordinates
             Vec3 worldPos = modelMatrix * localPos;
@@ -776,7 +815,7 @@ private:
             const Color litColor = calculateLighting(worldPos, worldNormal, mat);
 
             if (texture) {
-                const Vec2 uv = idx < texCoords_.size() ? texCoords_[idx] : Vec2(0, 0);
+                const Vec2 uv = vertexTexCoord(idx);
                 sgl_t2f(uv.x, uv.y);
             }
             sgl_c4f(litColor.r, litColor.g, litColor.b, litColor.a);
@@ -789,7 +828,7 @@ private:
         for (size_t i = 0; i + stride <= list.size(); i += stride) {
             bool valid = true;
             for (size_t j = 0; j < stride; ++j) {
-                if (list[i + j] >= vertices_.size() || list[i + j] >= normals_.size()) valid = false;
+                if (list[i + j] >= vertices_.size()) valid = false;
             }
             if (valid) {
                 for (size_t j = 0; j < stride; ++j) processVertex(list[i + j]);
@@ -803,6 +842,7 @@ private:
 public:
     // Draw with texture (no lighting)
     void drawNoLightingWithTexture(const Texture& texture) const {
+        validateForDraw();
         if (vertices_.empty()) return;
         if (internal::isShaderActive() &&
             (mode_ == PrimitiveMode::Triangles || mode_ == PrimitiveMode::TriangleStrip ||
@@ -813,9 +853,8 @@ public:
             return;
         }
 
-        bool useColors = hasColors() && colors_.size() >= vertices_.size();
+        bool useColors = hasColors();
         bool useIndices = hasIndices();
-        bool useTexCoords = hasValidTexCoords();
         Color defColor = getColor();
 
         // Enable texture
@@ -831,7 +870,7 @@ public:
                 break;
             case PrimitiveMode::TriangleFan:
                 // sokol_gl doesn't have triangle_fan, use triangles instead
-                drawTriangleFanWithTexture(useColors, useIndices, useTexCoords, defColor, texture);
+                drawTriangleFanWithTexture(useColors, useIndices, defColor, texture);
                 texture.unbind();
                 return;
             case PrimitiveMode::Lines:
@@ -842,7 +881,7 @@ public:
                 break;
             case PrimitiveMode::LineLoop:
                 // sokol_gl doesn't have line_loop, use line_strip + close
-                drawLineLoopWithTexture(useColors, useIndices, useTexCoords, defColor, texture);
+                drawLineLoopWithTexture(useColors, useIndices, defColor, texture);
                 texture.unbind();
                 return;
             case PrimitiveMode::Points:
@@ -854,9 +893,8 @@ public:
         if (useIndices) {
             for (auto idx : indices_) {
                 if (idx < vertices_.size()) {
-                    const Color& col = useColors ? colors_[idx] : defColor;
-                    const Vec2& tex = useTexCoords && idx < texCoords_.size() 
-                                      ? texCoords_[idx] : Vec2(0.0f, 0.0f);
+                    const Color& col = useColors ? drawVertexColor(idx) : defColor;
+                    const Vec2& tex = vertexTexCoord(idx);
                     
                     // Use combined API: position + texture + color in one call
                     sgl_v3f_t2f_c4f(vertices_[idx].x, vertices_[idx].y, vertices_[idx].z,
@@ -866,9 +904,8 @@ public:
             }
         } else {
             for (size_t i = 0; i < vertices_.size(); i++) {
-                const Color& col = useColors ? colors_[i] : defColor;
-                const Vec2& tex = useTexCoords && i < texCoords_.size() 
-                                  ? texCoords_[i] : Vec2(0.0f, 0.0f);
+                const Color& col = useColors ? drawVertexColor(i) : defColor;
+                const Vec2& tex = vertexTexCoord(i);
                 
                 // Use combined API: position + texture + color in one call
                 sgl_v3f_t2f_c4f(vertices_[i].x, vertices_[i].y, vertices_[i].z,
@@ -883,6 +920,7 @@ public:
 
     // Wireframe drawing (draw triangle edges as lines)
     void drawWireframe() const {
+        validateForDraw();
         if (vertices_.empty()) return;
 
         // If current mode is not triangle-based, use normal draw
@@ -943,7 +981,7 @@ public:
 
 private:
     void writeTexCoord(internal::VertexWriter& writer, size_t index) const {
-        const Vec2 uv = hasValidTexCoords() ? texCoords_[index] : Vec2(0, 0);
+        const Vec2 uv = vertexTexCoord(index);
         writer.texCoord(uv.x, uv.y);
     }
 
@@ -967,8 +1005,9 @@ private:
 
                 for (auto idx : {i0, i1, i2}) {
                     if (idx < vertices_.size()) {
-                        if (useColors && idx < colors_.size()) {
-                            writer.color(colors_[idx].r, colors_[idx].g, colors_[idx].b, colors_[idx].a);
+                        if (useColors) {
+                            const Color color = drawVertexColor(idx);
+                            writer.color(color.r, color.g, color.b, color.a);
                         } else {
                             writer.color(defColor.r, defColor.g, defColor.b, defColor.a);
                         }
@@ -982,7 +1021,8 @@ private:
             for (size_t i = 1; i < vertices_.size() - 1; i++) {
                 for (size_t j : {(size_t)0, i, i + 1}) {
                     if (useColors) {
-                        writer.color(colors_[j].r, colors_[j].g, colors_[j].b, colors_[j].a);
+                        const Color color = drawVertexColor(j);
+                        writer.color(color.r, color.g, color.b, color.a);
                     } else {
                         writer.color(defColor.r, defColor.g, defColor.b, defColor.a);
                     }
@@ -1006,8 +1046,9 @@ private:
         if (useIndices && !indices_.empty()) {
             for (auto idx : indices_) {
                 if (idx < vertices_.size()) {
-                    if (useColors && idx < colors_.size()) {
-                        writer.color(colors_[idx].r, colors_[idx].g, colors_[idx].b, colors_[idx].a);
+                    if (useColors) {
+                        const Color color = drawVertexColor(idx);
+                        writer.color(color.r, color.g, color.b, color.a);
                     } else {
                         writer.color(defColor.r, defColor.g, defColor.b, defColor.a);
                     }
@@ -1018,8 +1059,9 @@ private:
             // Close
             if (!indices_.empty() && indices_[0] < vertices_.size()) {
                 auto idx = indices_[0];
-                if (useColors && idx < colors_.size()) {
-                    writer.color(colors_[idx].r, colors_[idx].g, colors_[idx].b, colors_[idx].a);
+                if (useColors) {
+                    const Color color = drawVertexColor(idx);
+                    writer.color(color.r, color.g, color.b, color.a);
                 } else {
                     writer.color(defColor.r, defColor.g, defColor.b, defColor.a);
                 }
@@ -1029,7 +1071,8 @@ private:
         } else {
             for (size_t i = 0; i < vertices_.size(); i++) {
                 if (useColors) {
-                    writer.color(colors_[i].r, colors_[i].g, colors_[i].b, colors_[i].a);
+                    const Color color = drawVertexColor(i);
+                    writer.color(color.r, color.g, color.b, color.a);
                 } else {
                     writer.color(defColor.r, defColor.g, defColor.b, defColor.a);
                 }
@@ -1038,7 +1081,8 @@ private:
             }
             // Close
             if (useColors) {
-                writer.color(colors_[0].r, colors_[0].g, colors_[0].b, colors_[0].a);
+                const Color color = drawVertexColor(0);
+                writer.color(color.r, color.g, color.b, color.a);
             } else {
                 writer.color(defColor.r, defColor.g, defColor.b, defColor.a);
             }
@@ -1050,7 +1094,7 @@ private:
     }
 
     // Draw Triangle Fan with texture
-    void drawTriangleFanWithTexture(bool useColors, bool useIndices, bool useTexCoords,
+    void drawTriangleFanWithTexture(bool useColors, bool useIndices,
                                     const Color& defColor, const Texture& texture) const {
         if (vertices_.size() < 3) return;
 
@@ -1065,10 +1109,9 @@ private:
 
                 for (auto idx : {i0, i1, i2}) {
                     if (idx < vertices_.size()) {
-                        const Color& col = (useColors && idx < colors_.size()) 
-                                          ? colors_[idx] : defColor;
-                        const Vec2& tex = useTexCoords && idx < texCoords_.size() 
-                                          ? texCoords_[idx] : Vec2(0.0f, 0.0f);
+                        const Color& col = useColors
+                                          ? drawVertexColor(idx) : defColor;
+                        const Vec2& tex = vertexTexCoord(idx);
                         
                         sgl_v3f_t2f_c4f(vertices_[idx].x, vertices_[idx].y, vertices_[idx].z,
                                         tex.x, tex.y,
@@ -1080,9 +1123,8 @@ private:
             // Vertices only
             for (size_t i = 1; i < vertices_.size() - 1; i++) {
                 for (size_t j : {(size_t)0, i, i + 1}) {
-                    const Color& col = useColors ? colors_[j] : defColor;
-                    const Vec2& tex = useTexCoords && j < texCoords_.size() 
-                                      ? texCoords_[j] : Vec2(0.0f, 0.0f);
+                    const Color& col = useColors ? drawVertexColor(j) : defColor;
+                    const Vec2& tex = vertexTexCoord(j);
                     
                     sgl_v3f_t2f_c4f(vertices_[j].x, vertices_[j].y, vertices_[j].z,
                                     tex.x, tex.y,
@@ -1095,7 +1137,7 @@ private:
     }
 
     // Draw Line Loop with texture
-    void drawLineLoopWithTexture(bool useColors, bool useIndices, bool useTexCoords,
+    void drawLineLoopWithTexture(bool useColors, bool useIndices,
                                   const Color& defColor, const Texture& texture) const {
         if (vertices_.size() < 2) return;
 
@@ -1104,10 +1146,9 @@ private:
         if (useIndices && !indices_.empty()) {
             for (auto idx : indices_) {
                 if (idx < vertices_.size()) {
-                    const Color& col = (useColors && idx < colors_.size()) 
-                                      ? colors_[idx] : defColor;
-                    const Vec2& tex = useTexCoords && idx < texCoords_.size() 
-                                      ? texCoords_[idx] : Vec2(0.0f, 0.0f);
+                    const Color& col = useColors
+                                      ? drawVertexColor(idx) : defColor;
+                    const Vec2& tex = vertexTexCoord(idx);
                     
                     sgl_v3f_t2f_c4f(vertices_[idx].x, vertices_[idx].y, vertices_[idx].z,
                                     tex.x, tex.y,
@@ -1117,34 +1158,30 @@ private:
             // Close
             if (!indices_.empty() && indices_[0] < vertices_.size()) {
                 auto idx = indices_[0];
-                if (useColors && idx < colors_.size()) {
-                    sgl_c4f(colors_[idx].r, colors_[idx].g, colors_[idx].b, colors_[idx].a);
+                if (useColors) {
+                    const Color color = drawVertexColor(idx);
+                    sgl_c4f(color.r, color.g, color.b, color.a);
                 } else {
                     sgl_c4f(defColor.r, defColor.g, defColor.b, defColor.a);
                 }
                 
-                if (useTexCoords && idx < texCoords_.size()) {
-                    sgl_t2f(texCoords_[idx].x, texCoords_[idx].y);
-                } else {
-                    sgl_t2f(0.0f, 0.0f);
-                }
+                const Vec2 uv = vertexTexCoord(idx);
+                sgl_t2f(uv.x, uv.y);
                 
                 sgl_v3f(vertices_[idx].x, vertices_[idx].y, vertices_[idx].z);
             }
         } else {
             for (size_t i = 0; i < vertices_.size(); i++) {
-                const Color& col = useColors ? colors_[i] : defColor;
-                const Vec2& tex = useTexCoords && i < texCoords_.size() 
-                                  ? texCoords_[i] : Vec2(0.0f, 0.0f);
+                const Color& col = useColors ? drawVertexColor(i) : defColor;
+                const Vec2& tex = vertexTexCoord(i);
                 
                 sgl_v3f_t2f_c4f(vertices_[i].x, vertices_[i].y, vertices_[i].z,
                                 tex.x, tex.y,
                                 col.r, col.g, col.b, col.a);
             }
             // Close
-            const Color& col0 = useColors ? colors_[0] : defColor;
-            const Vec2& tex0 = useTexCoords && !texCoords_.empty() 
-                               ? texCoords_[0] : Vec2(0.0f, 0.0f);
+            const Color& col0 = useColors ? drawVertexColor(0) : defColor;
+            const Vec2& tex0 = vertexTexCoord(0);
             
             sgl_v3f_t2f_c4f(vertices_[0].x, vertices_[0].y, vertices_[0].z,
                             tex0.x, tex0.y,
@@ -1180,18 +1217,19 @@ public:
     // Upload interleaved (pos, normal, uv, tangent, color) data to a sg_buffer. Lazy; no-op if
     // already clean and sizes match. Called automatically from drawGpuPbr().
     void uploadToGpu() const {
+        validateForDraw();
         if (vbuf_.id != 0 && gpuRevision_ == dataRevision_) return;
         if (vertices_.empty()) return;
 
-        for (auto index : indices_) {
-            if (index >= vertices_.size()) {
-                static OnceGate invalidIndexWarned;
-                if (invalidIndexWarned.isFirstTime()) {
-                    logWarning("Mesh") << "Index out of range; falling back to CPU lighting";
-                }
-                releaseGpuBuffers();
-                return;
+        // isValid() cached this bound check; preserve CPU fallback semantics.
+        if (invalidIndices_) {
+            static OnceGate invalidIndexWarned{60.0};
+            if (invalidIndexWarned.isFirstTime()) {
+                logWarning("Mesh") << "Index out of range; falling back to CPU lighting; "
+                                      "each primitive referencing an out-of-range vertex is skipped entirely";
             }
+            releaseGpuBuffers();
+            return;
         }
         const auto list = internal::meshListIndices(mode_, vertices_.size(), indices_);
         if (list.empty()) {
@@ -1216,27 +1254,12 @@ public:
             pv.z = vertices_[i].z;
             const Color color = materialVertexColor(i);
             pv.r = color.r; pv.g = color.g; pv.b = color.b; pv.a = color.a;
-            if (i < normals_.size()) {
-                pv.nx = normals_[i].x;
-                pv.ny = normals_[i].y;
-                pv.nz = normals_[i].z;
-            } else {
-                pv.nx = 0.0f; pv.ny = 1.0f; pv.nz = 0.0f;
-            }
-            if (i < texCoords_.size()) {
-                pv.u = texCoords_[i].x;
-                pv.v = texCoords_[i].y;
-            } else {
-                pv.u = 0.0f; pv.v = 0.0f;
-            }
-            if (i < tangents_.size()) {
-                pv.tx = tangents_[i].x;
-                pv.ty = tangents_[i].y;
-                pv.tz = tangents_[i].z;
-                pv.tw = tangents_[i].w;
-            } else {
-                pv.tx = 0.0f; pv.ty = 0.0f; pv.tz = 0.0f; pv.tw = 0.0f;
-            }
+            const Vec3 normal = vertexNormal(i);
+            pv.nx = normal.x; pv.ny = normal.y; pv.nz = normal.z;
+            const Vec2 uv = vertexTexCoord(i);
+            pv.u = uv.x; pv.v = uv.y;
+            const Vec4 tangent = vertexAttribute(tangents_, i, Vec4(0, 0, 0, 0));
+            pv.tx = tangent.x; pv.ty = tangent.y; pv.tz = tangent.z; pv.tw = tangent.w;
         }
 
         releaseGpuBuffers();
@@ -1273,21 +1296,18 @@ public:
     // white so the shader's tint (the current draw color) shows through. Called
     // from drawGpuPoints().
     void uploadPointsToGpu() const {
+        validateForDraw();
         if (pbuf_.id != 0 && pointGpuRevision_ == dataRevision_) return;
         if (vertices_.empty()) return;
 
         const int n = static_cast<int>(vertices_.size());
-        const bool haveColor = hasColors() && colors_.size() >= vertices_.size();
+
         pointPacked_.resize(static_cast<size_t>(n) * 7);
         for (int i = 0; i < n; ++i) {
             float* o = &pointPacked_[static_cast<size_t>(i) * 7];
             o[0] = vertices_[i].x; o[1] = vertices_[i].y; o[2] = vertices_[i].z;
-            if (haveColor) {
-                o[3] = colors_[i].r; o[4] = colors_[i].g;
-                o[5] = colors_[i].b; o[6] = colors_[i].a;
-            } else {
-                o[3] = 1.0f; o[4] = 1.0f; o[5] = 1.0f; o[6] = 1.0f;
-            }
+            const Color color = materialVertexColor(static_cast<size_t>(i));
+            o[3] = color.r; o[4] = color.g; o[5] = color.b; o[6] = color.a;
         }
 
         if (pbuf_.id != 0) { internal::deferGpuDestroy(pbuf_); pbuf_ = {}; }
@@ -1317,14 +1337,68 @@ public:
     int getGpuPointCount() const { return gpuPointCount_; }
 
 private:
+    // Automatic Material lighting requires at least one supplied normal.
+    void warnIfMissingMaterialNormals() const {
+        if (!hasNormals() && internal::currentWindowContext().currentMaterial) {
+            static OnceGate missingNormalsWarned{60.0};
+            if (missingNormalsWarned.isFirstTime()) {
+                logWarning("Mesh") << "Material needs normals to be lit; drawing unlit. "
+                    << "Add normals with addNormal() / addNormals().";
+            }
+        }
+    }
+
+    // Validation and rendering share the count/bounds decision.
+    void validateForDraw() const {
+        if (isValid()) return;
+        static OnceGate normalsWarned{60.0};
+        static OnceGate colorsWarned{60.0};
+        static OnceGate texcoordsWarned{60.0};
+        static OnceGate tangentsWarned{60.0};
+        OnceGate* gates[] = {&normalsWarned, &colorsWarned, &texcoordsWarned, &tangentsWarned};
+        const size_t sizes[] = {normals_.size(), colors_.size(),
+                                texCoords_.size(), tangents_.size()};
+        const char* names[] = {"normals", "colors", "texcoords", "tangents"};
+        const char* defaults[] = {"(0, 0, 1)", "white (1, 1, 1, 1)",
+                                  "(0, 0)", "(0, 0, 0, 0)"};
+        for (size_t i = 0; i < 4; ++i) {
+            if ((invalidAttributes_ & (1u << i)) && sizes[i] < vertices_.size() &&
+                gates[i]->isFirstTime()) {
+                logWarning("Mesh") << sizes[i] << " " << names[i] << " for "
+                    << vertices_.size() << " vertices; the missing ones are " << defaults[i];
+            }
+        }
+    }
+
+    // Internal draw indices are already in vertex range. The common validation
+    // chooses the complete-array fast path; invalid arrays use their valid
+    // prefix and the same per-attribute default on every renderer.
+    template<typename T>
+    T vertexAttribute(const std::vector<T>& values, size_t index, const T& fallback) const {
+        if (!values.empty() && (isValid() || index < values.size())) return values[index];
+        return fallback;
+    }
+
+    Vec3 vertexNormal(size_t index) const {
+        return vertexAttribute(normals_, index, Vec3(0, 0, 1));
+    }
+
+    Color drawVertexColor(size_t index) const {
+        return colors_.empty() ? getColor() : materialVertexColor(index);
+    }
+
+    Vec2 vertexTexCoord(size_t index) const {
+        return vertexAttribute(texCoords_, index, Vec2(0, 0));
+    }
+
     Color materialVertexColor(size_t index) const {
-        return index < colors_.size() ? colors_[index] : Color(1, 1, 1, 1);
+        return vertexAttribute(colors_, index, Color(1, 1, 1, 1));
     }
 
     // Bump the data revision. Unsigned wrap-around is well defined, and the
     // upload check only uses ==, so a wrap cannot cause a missed upload unless
     // exactly 2^64 changes happen between two uploads.
-    void markChanged() const { ++dataRevision_; }
+    void markChanged() const { ++dataRevision_; validationRevision_ = dataRevision_ - 1; }
 
     void releaseGpuBuffers() const {
         // Deferred destroy: a deferred draw command recorded this frame may
@@ -1366,6 +1440,9 @@ private:
     // recorded revision differs from dataRevision_.
     mutable uint64_t dataRevision_{1};
     mutable uint64_t gpuRevision_{0};
+    mutable uint64_t validationRevision_{0};
+    mutable unsigned int invalidAttributes_{0};
+    mutable bool invalidIndices_{false};
 
     // GPU instance buffer for the point-splat path (PrimitiveMode::Points).
     // Packs pos(3) + color(4) per point; independent of the PBR buffers above.

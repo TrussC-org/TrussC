@@ -4503,6 +4503,7 @@ bool Mesh::hasNormals() const  // Checks whether the mesh contains normals.
 bool Mesh::hasTangents() const  // Checks whether the mesh contains tangents.
 bool Mesh::hasTexCoords() const  // Checks whether the mesh contains texture coordinates.
 bool Mesh::hasValidTexCoords() const  // Checks whether the mesh has enough texture coordinates for its vertices.
+bool Mesh::isValid() const  // Checks attribute counts and index bounds without drawing or logging.
 void Mesh::markGpuDirty() const  // Marks the mesh for GPU re-upload.
 Mesh & Mesh::rotateX(float radians)  // Rotates the mesh around the X axis.
 Mesh & Mesh::rotateY(float radians)  // Rotates the mesh around the Y axis.

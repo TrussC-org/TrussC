@@ -18994,26 +18994,38 @@ description.en = "Stores mesh geometry and vertex attributes for drawing."
 description.ja = "描画用のメッシュ形状と頂点属性を保持する。"
 description.ko = "그리기용 메시 형상과 정점 속성을 저장한다."
 details.en = '''
+- Non-empty attribute arrays should match the vertex count. Drawing retains existing entries and fills missing normals with `(0, 0, 1)`, colors with white `(1, 1, 1, 1)`, UVs with `(0, 0)`, and tangents with zero (shader derivatives). Short arrays warn through `OnceGate{60.0}`; CPU arrays are unchanged. Check before drawing:
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - Stores positions, colors, normals, texture coordinates, tangents, and optional indices in CPU-side arrays. Vertex positions support three coordinates, `x`, `y`, and `z`. The default primitive mode is `PrimitiveMode::Triangles`; triangle strips, triangle fans, lines, line strips, line loops, and points are also supported.
 - Add geometry with methods such as `addVertex()` and `addTriangle()`, then call `draw()`. An empty mesh draws nothing.
-- Ordinary drawing uses per-vertex colors when enough colors are present, otherwise the current drawing color. `draw(texture)` and `draw(image)` provide textured drawing.
-- `draw()` uses the GPU point path for `PrimitiveMode::Points`, or GPU PBR when a material is active and every vertex has a normal; otherwise it uses unlit drawing.
+- Existing vertex colors are retained; missing entries in a non-empty array are white `(1, 1, 1, 1)`. With no colors, unlit drawing uses the current draw color and GPU points use white multiplied by the draw color.
+- `draw()` uses the GPU point path for `PrimitiveMode::Points`, or GPU PBR when a material is active and the normal array is non-empty; otherwise it uses unlit drawing.
 - GPU paths cache uploaded data. Setters and non-const array access mark the mesh changed; after later edits through a retained array reference, call `markGpuDirty()` so the next GPU draw uploads them.
 - Copying duplicates CPU data and creates independent GPU buffers on demand; moving transfers existing buffers. Drawing and GPU operations follow the drawing lifecycle described under `App`.
 '''
 details.ja = '''
+- 空でない属性配列は頂点数に合わせてください。描画時は既存の値を保持し、不足分の法線は `(0, 0, 1)`、色は白 `(1, 1, 1, 1)`、UV は `(0, 0)`、接線はゼロ（シェーダー微分）で補います。短い配列は `OnceGate{60.0}` で警告し、CPU 配列は変更しません。描画前に確認できます:
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - 位置・色・法線・テクスチャ座標・接線と、任意のインデックスを CPU 側の配列に保持します。頂点位置は `x`、`y`、`z` の 3 座標に対応します。既定のプリミティブモードは `PrimitiveMode::Triangles` で、三角形ストリップ・三角形ファン・線分・ラインストリップ・ラインループ・点にも対応します。
 - `addVertex()` や `addTriangle()` などで形状を追加し、`draw()` で描画します。空のメッシュは何も描画しません。
-- 通常の描画では、頂点数分の色があれば頂点色を使い、足りなければ現在の描画色を使います。`draw(texture)` と `draw(image)` ではテクスチャ付きで描画できます。
-- `draw()` は、`PrimitiveMode::Points` では GPU の点描画を使います。マテリアルが有効で全頂点に法線があれば GPU PBR を使い、それ以外はライティングなしで描画します。
+- 既存の頂点色は保持し、空でない配列の不足分だけ白 `(1, 1, 1, 1)` を使います。色配列が空なら、ライティングなしの描画は現在の描画色、GPU の点描画は白に描画色を乗算します。
+- `draw()` は、`PrimitiveMode::Points` では GPU の点描画を使います。マテリアルが有効で法線配列が空でなければ GPU PBR を使い、それ以外はライティングなしで描画します。
 - GPU の描画経路ではアップロード済みデータを保持します。設定関数や非 const の配列アクセスで変更済みになります。保持していた配列参照から後で編集した場合は、次の GPU 描画で反映するために `markGpuDirty()` を呼んでください。
 - コピーは CPU データを複製し、必要になった時点で独立した GPU バッファを作成します。ムーブは既存のバッファを移します。描画と GPU 操作のライフサイクルは `App` を参照してください。
 '''
 details.ko = '''
+- 비어 있지 않은 속성 배열은 정점 수와 맞추세요. 그릴 때 기존 값은 유지하고 부족한 노멀은 `(0, 0, 1)`, 색상은 흰색 `(1, 1, 1, 1)`, UV는 `(0, 0)`, 탄젠트는 0(셰이더 미분)으로 채웁니다. 짧은 배열은 `OnceGate{60.0}`로 경고하며 CPU 배열은 변경하지 않습니다. 그리기 전에 확인하세요:
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - 위치·색상·노멀·텍스처 좌표·탄젠트와 선택적 인덱스를 CPU 측 배열에 저장합니다. 정점 위치는 `x`, `y`, `z`의 세 좌표를 지원합니다. 기본 프리미티브 모드는 `PrimitiveMode::Triangles`이며, 삼각형 스트립·삼각형 팬·선분·라인 스트립·라인 루프·점도 지원합니다.
 - `addVertex()`나 `addTriangle()` 등으로 형상을 추가한 뒤 `draw()`로 그립니다. 빈 메시는 아무것도 그리지 않습니다.
-- 일반 그리기에서는 정점 수만큼 색상이 있으면 정점 색상을 사용하고, 부족하면 현재 그리기 색상을 사용합니다. `draw(texture)`와 `draw(image)`로 텍스처를 적용할 수 있습니다.
-- `draw()`는 `PrimitiveMode::Points`에서 GPU 점 그리기를 사용합니다. 머티리얼이 활성화되어 있고 모든 정점에 노멀이 있으면 GPU PBR을 사용하며, 그 외에는 조명 없이 그립니다.
+- 기존 정점 색상은 유지하고 비어 있지 않은 배열의 부족한 항목만 흰색 `(1, 1, 1, 1)`으로 처리합니다. 색상 배열이 비어 있으면 조명 없는 그리기는 현재 색상을, GPU 점은 흰색에 현재 색상을 곱합니다.
+- `draw()`는 `PrimitiveMode::Points`에서 GPU 점 그리기를 사용합니다. 머티리얼이 활성화되어 있고 노멀 배열이 비어 있지 않으면 GPU PBR을 사용하며, 그 외에는 조명 없이 그립니다.
 - GPU 그리기 경로는 업로드한 데이터를 보관합니다. 설정 함수와 비 const 배열 접근은 메시를 변경된 상태로 표시합니다. 보관한 배열 참조로 나중에 편집했다면 다음 GPU 그리기에 반영되도록 `markGpuDirty()`를 호출하세요.
 - 복사는 CPU 데이터를 복제하고 필요할 때 독립된 GPU 버퍼를 만듭니다. 이동은 기존 버퍼를 넘깁니다. 그리기와 GPU 작업의 수명 주기는 `App`을 참조하세요.
 '''
@@ -19029,6 +19041,77 @@ void tcApp::draw() {
 }
 '''
 
+["Mesh::isValid"]
+category = "types_mesh"
+description.en = "Checks attribute counts and index bounds without drawing or logging."
+description.ja = "描画やログ出力をせず、属性数とインデックスの範囲を確認する。"
+description.ko = "그리거나 로그를 남기지 않고 속성 수와 인덱스 범위를 확인한다."
+details.en = '''
+Returns true when every non-empty per-vertex array (normals, colors, texcoords, tangents) has exactly the vertex count and every index is in range. Empty arrays mean "not used" and are valid.
+
+When false, drawing uses available values and fills missing attributes with defaults: normals (0,0,1), colors white, texcoords (0,0), and tangents zero. Drawing warns about missing values and out-of-range indices. Excess attribute entries are ignored.
+
+To find count mismatches, compare `getNumVertices()` with `getNumNormals()`, `getNumColors()`, `getNumTexCoords()`, and `getTangents().size()`. Read the draw warning for out-of-range indices.
+
+With no normals at all, a mesh drawn with a Material is valid but drawn unlit with a warning. Add normals with `addNormal()` / `addNormals()` for lighting.
+
+Validation does not draw or log. It costs O(index count) after edits and O(1) while unchanged. Later edits through retained mutable references require `markGpuDirty()` before validation or drawing.
+```cpp
+void tcApp::draw() {
+    if (!mesh.isValid()) {
+        logWarning() << "Compare vertex and attribute counts; read draw warnings.";
+    }
+    mesh.draw();
+}
+```
+'''
+details.ja = '''
+空でない頂点属性配列（法線・色・テクスチャ座標・接線）がすべて頂点数と一致し、すべてのインデックスが範囲内なら true を返します。空の配列は「未使用」を意味し、有効です。
+
+false の場合、描画では存在する値を使い、不足する属性を既定値で補います。法線は (0,0,1)、色は白、テクスチャ座標は (0,0)、接線はゼロです。不足する値や範囲外のインデックスについて描画時に警告します。余分な属性値は無視します。
+
+個数の不一致を調べるには、`getNumVertices()` と `getNumNormals()`、`getNumColors()`、`getNumTexCoords()`、`getTangents().size()` を比較します。範囲外のインデックスについては描画時の警告を確認してください。
+
+法線がまったくないメッシュも有効ですが、Material を使って描画するとライティングなしで描画し、警告します。ライティングには `addNormal()` / `addNormals()` で法線を追加してください。
+
+検証自体は描画もログ出力もしません。編集後の検証は O(インデックス数)、変更がなければ O(1) です。保持した可変参照から後で編集した場合は、検証や描画の前に `markGpuDirty()` が必要です。
+```cpp
+void tcApp::draw() {
+    if (!mesh.isValid()) {
+        logWarning() << "Compare vertex and attribute counts; read draw warnings.";
+    }
+    mesh.draw();
+}
+```
+'''
+details.ko = '''
+비어 있지 않은 정점 속성 배열(노멀, 색상, 텍스처 좌표, 탄젠트)이 모두 정점 수와 일치하고 모든 인덱스가 범위 안에 있으면 true를 반환합니다. 빈 배열은 "사용하지 않음"을 뜻하며 유효합니다.
+
+false인 경우 그릴 때 존재하는 값을 사용하고 부족한 속성을 기본값으로 채웁니다. 노멀은 (0,0,1), 색상은 흰색, 텍스처 좌표는 (0,0), 탄젠트는 0입니다. 부족한 값과 범위를 벗어난 인덱스에 대해 그릴 때 경고합니다. 초과 속성 값은 무시합니다.
+
+개수 불일치의 원인을 찾으려면 `getNumVertices()`를 `getNumNormals()`, `getNumColors()`, `getNumTexCoords()`, `getTangents().size()`와 비교합니다. 범위를 벗어난 인덱스는 그릴 때 나오는 경고를 확인합니다.
+
+노멀이 전혀 없는 메시도 유효하지만 Material로 그리면 조명 없이 그리며 경고합니다. 조명을 적용하려면 `addNormal()` / `addNormals()`로 노멀을 추가합니다.
+
+검증 자체는 그리거나 로그를 남기지 않습니다. 편집 후에는 O(인덱스 수), 변경이 없으면 O(1)입니다. 유지한 가변 참조로 나중에 편집하면 검증이나 그리기 전에 `markGpuDirty()`가 필요합니다.
+```cpp
+void tcApp::draw() {
+    if (!mesh.isValid()) {
+        logWarning() << "Compare vertex and attribute counts; read draw warnings.";
+    }
+    mesh.draw();
+}
+```
+'''
+snippet = '''
+void tcApp::draw() {
+    if (!mesh.isValid()) {
+        logWarning() << "Compare vertex and attribute counts; read draw warnings.";
+    }
+    mesh.draw();
+}
+'''
+
 ["Mesh::addColor"]
 category = "types_mesh"
 keywords = ["vertex color", "rgba", "tint", "per vertex"]
@@ -19036,16 +19119,28 @@ description.en = "Appends a vertex color."
 description.ja = "頂点カラーを追加する。"
 description.ko = "정점 색상을 추가한다."
 details.en = '''
+- Non-empty attribute arrays should match the vertex count. Drawing retains existing entries and fills missing normals with `(0, 0, 1)`, colors with white `(1, 1, 1, 1)`, UVs with `(0, 0)`, and tangents with zero (shader derivatives). Short arrays warn through `OnceGate{60.0}`; CPU arrays are unchanged. Check before drawing:
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - GPU PBR and `drawWithLighting()` multiply vertex RGBA into the material base RGBA. Missing vertex colors count as white, including when only part of the mesh has colors.
 - Accepts a `Color` or `r, g, b, a` components in the 0–1 range; `a` defaults to `1.0f`, and values are stored without clamping.
 - Appends to the color array independently of the vertex array and returns this mesh as `Mesh&` for chaining.
 '''
 details.ja = '''
+- 空でない属性配列は頂点数に合わせてください。描画時は既存の値を保持し、不足分の法線は `(0, 0, 1)`、色は白 `(1, 1, 1, 1)`、UV は `(0, 0)`、接線はゼロ（シェーダー微分）で補います。短い配列は `OnceGate{60.0}` で警告し、CPU 配列は変更しません。描画前に確認できます:
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - GPU PBR と `drawWithLighting()` は頂点の RGBA をマテリアルのベース RGBA に乗算します。一部の頂点だけに色がある場合も、色のない頂点は白として扱います。
 - `Color` または 0〜1 の範囲の `r, g, b, a` 成分を受け取ります。`a` の既定値は `1.0f` で、値は範囲に制限せず保存します。
 - 頂点配列とは独立した色配列の末尾に追加し、呼び出しを連結できるように自身を `Mesh&` で返します。
 '''
 details.ko = '''
+- 비어 있지 않은 속성 배열은 정점 수와 맞추세요. 그릴 때 기존 값은 유지하고 부족한 노멀은 `(0, 0, 1)`, 색상은 흰색 `(1, 1, 1, 1)`, UV는 `(0, 0)`, 탄젠트는 0(셰이더 미분)으로 채웁니다. 짧은 배열은 `OnceGate{60.0}`로 경고하며 CPU 배열은 변경하지 않습니다. 그리기 전에 확인하세요:
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - GPU PBR과 `drawWithLighting()`은 정점 RGBA를 재질의 기본 RGBA에 곱합니다. 일부 정점에만 색상이 있어도 색상이 없는 정점은 흰색으로 처리합니다.
 - `Color` 또는 0~1 범위의 `r, g, b, a` 성분을 받습니다. `a`의 기본값은 `1.0f`이며 값을 범위로 제한하지 않고 저장합니다.
 - 정점 배열과 독립된 색상 배열의 끝에 추가하고, 호출을 연결할 수 있도록 자신을 `Mesh&`로 반환합니다.
@@ -19121,14 +19216,26 @@ description.en = "Appends a normal vector."
 description.ja = "法線ベクトルを追加する。"
 description.ko = "법선 벡터를 추가한다."
 details.en = '''
+- Non-empty attribute arrays should match the vertex count. Drawing retains existing entries and fills missing normals with `(0, 0, 1)`, colors with white `(1, 1, 1, 1)`, UVs with `(0, 0)`, and tangents with zero (shader derivatives). Short arrays warn through `OnceGate{60.0}`; CPU arrays are unchanged. Check before drawing:
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - Accepts a `Vec3` or three components `nx, ny, nz` and appends the vector without normalizing it.
 - Normals are stored separately from vertices; add them in the corresponding vertex order. Returns this mesh as `Mesh&`.
 '''
 details.ja = '''
+- 空でない属性配列は頂点数に合わせてください。描画時は既存の値を保持し、不足分の法線は `(0, 0, 1)`、色は白 `(1, 1, 1, 1)`、UV は `(0, 0)`、接線はゼロ（シェーダー微分）で補います。短い配列は `OnceGate{60.0}` で警告し、CPU 配列は変更しません。描画前に確認できます:
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - `Vec3` または 3 成分 `nx, ny, nz` を受け取り、正規化せずにベクトルを追加します。
 - 法線は頂点とは別に保存するため、対応する頂点と同じ順序で追加してください。自身を `Mesh&` で返します。
 '''
 details.ko = '''
+- 비어 있지 않은 속성 배열은 정점 수와 맞추세요. 그릴 때 기존 값은 유지하고 부족한 노멀은 `(0, 0, 1)`, 색상은 흰색 `(1, 1, 1, 1)`, UV는 `(0, 0)`, 탄젠트는 0(셰이더 미분)으로 채웁니다. 짧은 배열은 `OnceGate{60.0}`로 경고하며 CPU 배열은 변경하지 않습니다. 그리기 전에 확인하세요:
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - `Vec3` 또는 세 성분 `nx, ny, nz`를 받아 정규화하지 않고 벡터를 추가합니다.
 - 법선은 정점과 별도로 저장하므로 대응하는 정점과 같은 순서로 추가해야 합니다. 자신을 `Mesh&`로 반환합니다.
 '''
@@ -19158,16 +19265,28 @@ description.en = "Appends a tangent vector."
 description.ja = "接線ベクトルを追加する。"
 description.ko = "접선 벡터를 추가한다."
 details.en = '''
+- Non-empty attribute arrays should match the vertex count. Drawing retains existing entries and fills missing normals with `(0, 0, 1)`, colors with white `(1, 1, 1, 1)`, UVs with `(0, 0)`, and tangents with zero (shader derivatives). Short arrays warn through `OnceGate{60.0}`; CPU arrays are unchanged. Check before drawing:
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - Accepts a `Vec4`, a `Vec3` plus `w`, or `tx, ty, tz, tw`; the separate `w` and `tw` arguments default to `1.0f`.
 - The xyz components describe the tangent along the texture U direction, and w supplies the handedness sign, normally `1` or `-1`; the normal-mapping shader reconstructs the bitangent as `cross(N, T) * w`.
 - Appends the value without normalization or validation and returns this mesh as `Mesh&`; add tangents in the corresponding vertex order.
 '''
 details.ja = '''
+- 空でない属性配列は頂点数に合わせてください。描画時は既存の値を保持し、不足分の法線は `(0, 0, 1)`、色は白 `(1, 1, 1, 1)`、UV は `(0, 0)`、接線はゼロ（シェーダー微分）で補います。短い配列は `OnceGate{60.0}` で警告し、CPU 配列は変更しません。描画前に確認できます:
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - `Vec4`、`Vec3` と `w`、または `tx, ty, tz, tw` を受け取ります。別引数の `w` と `tw` の既定値は `1.0f` です。
 - xyz 成分はテクスチャの U 方向の接線を表し、w は通常 `1` または `-1` の向きの符号を表します。法線マッピングのシェーダーは従法線を `cross(N, T) * w` で復元します。
 - 正規化や検証をせずに値を追加し、自身を `Mesh&` で返します。対応する頂点と同じ順序で接線を追加してください。
 '''
 details.ko = '''
+- 비어 있지 않은 속성 배열은 정점 수와 맞추세요. 그릴 때 기존 값은 유지하고 부족한 노멀은 `(0, 0, 1)`, 색상은 흰색 `(1, 1, 1, 1)`, UV는 `(0, 0)`, 탄젠트는 0(셰이더 미분)으로 채웁니다. 짧은 배열은 `OnceGate{60.0}`로 경고하며 CPU 배열은 변경하지 않습니다. 그리기 전에 확인하세요:
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - `Vec4`, `Vec3`와 `w`, 또는 `tx, ty, tz, tw`를 받습니다. 별도 인수인 `w`와 `tw`의 기본값은 `1.0f`입니다.
 - xyz 성분은 텍스처 U 방향의 접선을 나타내고 w는 보통 `1` 또는 `-1`인 방향 부호를 나타냅니다. 법선 매핑 셰이더는 종법선을 `cross(N, T) * w`로 복원합니다.
 - 정규화나 검증 없이 값을 추가하고 자신을 `Mesh&`로 반환합니다. 대응하는 정점과 같은 순서로 접선을 추가해야 합니다.
@@ -19181,16 +19300,28 @@ description.en = "Appends a texture coordinate."
 description.ja = "テクスチャ座標を追加する。"
 description.ko = "텍스처 좌표를 추가한다."
 details.en = '''
+- Non-empty attribute arrays should match the vertex count. Drawing retains existing entries and fills missing normals with `(0, 0, 1)`, colors with white `(1, 1, 1, 1)`, UVs with `(0, 0)`, and tangents with zero (shader derivatives). Short arrays warn through `OnceGate{60.0}`; CPU arrays are unchanged. Check before drawing:
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - Accepts a `Vec2` or `u, v` components in normalized texture coordinates, where 0–1 spans the texture; values are stored without clamping.
-- Appends independently of the vertex array and returns this mesh as `Mesh&`. For textured unlit drawing, supply at least one coordinate per vertex; otherwise every vertex uses `(0, 0)`.
+- Texture coordinates are stored independently of vertices. Existing coordinates are retained; each missing coordinate uses `(0, 0)`.
 '''
 details.ja = '''
+- 空でない属性配列は頂点数に合わせてください。描画時は既存の値を保持し、不足分の法線は `(0, 0, 1)`、色は白 `(1, 1, 1, 1)`、UV は `(0, 0)`、接線はゼロ（シェーダー微分）で補います。短い配列は `OnceGate{60.0}` で警告し、CPU 配列は変更しません。描画前に確認できます:
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - `Vec2` または `u, v` 成分を正規化テクスチャ座標で受け取ります。0〜1 がテクスチャ全体に対応し、値は範囲に制限せず保存します。
-- 頂点配列とは独立して追加し、自身を `Mesh&` で返します。ライティングなしのテクスチャ描画では、各頂点に少なくとも 1 個の座標を用意してください。不足すると全頂点が `(0, 0)` を使います。
+- テクスチャ座標は頂点とは独立して保存します。既存の座標は保持し、不足する座標だけ `(0, 0)` を使います。
 '''
 details.ko = '''
+- 비어 있지 않은 속성 배열은 정점 수와 맞추세요. 그릴 때 기존 값은 유지하고 부족한 노멀은 `(0, 0, 1)`, 색상은 흰색 `(1, 1, 1, 1)`, UV는 `(0, 0)`, 탄젠트는 0(셰이더 미분)으로 채웁니다. 짧은 배열은 `OnceGate{60.0}`로 경고하며 CPU 배열은 변경하지 않습니다. 그리기 전에 확인하세요:
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - `Vec2` 또는 `u, v` 성분을 정규화된 텍스처 좌표로 받습니다. 0~1이 텍스처 전체에 대응하며 값을 범위로 제한하지 않고 저장합니다.
-- 정점 배열과 독립적으로 추가하고 자신을 `Mesh&`로 반환합니다. 조명 없는 텍스처 그리기에서는 정점마다 좌표를 하나 이상 제공해야 하며, 부족하면 모든 정점이 `(0, 0)`을 사용합니다.
+- 텍스처 좌표는 정점과 독립적으로 저장합니다. 기존 좌표는 유지하고 부족한 좌표만 `(0, 0)`을 사용합니다.
 '''
 related = ["Shader::setTexture"]
 
@@ -19422,9 +19553,13 @@ description.en = "Draws the mesh."
 description.ja = "メッシュを描画する。"
 description.ko = "메시를 그린다."
 details.en = '''
+- Non-empty attribute arrays should match the vertex count. Drawing retains existing entries and fills missing normals with `(0, 0, 1)`, colors with white `(1, 1, 1, 1)`, UVs with `(0, 0)`, and tangents with zero (shader derivatives). Short arrays warn through `OnceGate{60.0}`; CPU arrays are unchanged. Check before drawing:
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - GPU PBR and `drawWithLighting()` multiply vertex RGBA into the material base RGBA. Missing vertex colors count as white, including when only part of the mesh has colors.
-- With no arguments, uses `drawGpuPoints()` for `PrimitiveMode::Points`; otherwise uses `drawGpuPbr()` when a material is active and the mesh has at least one normal per vertex, or `drawNoLighting()` when those conditions are not met.
-- The `const Texture&` and `const Image&` overloads retain unlit point rendering for `PrimitiveMode::Points`; other modes use GPU PBR when a material is active and each vertex has a normal. The supplied texture replaces the base color texture for this draw only: material color × texture × vertex color, lit; `setColor()` does not tint it. The Material itself is unchanged. Unavailable explicit textures use an identity texture contribution. Otherwise they keep the unlit `drawNoLightingWithTexture()` behavior.
+- With no arguments, uses `drawGpuPoints()` for `PrimitiveMode::Points`; otherwise uses `drawGpuPbr()` when a material is active and the normal array is non-empty, or `drawNoLighting()` when those conditions are not met.
+- The `const Texture&` and `const Image&` overloads retain unlit point rendering for `PrimitiveMode::Points`; other modes use GPU PBR when a material is active and the normal array is non-empty. The supplied texture replaces the base color texture for this draw only: material color × texture × vertex color, lit; `setColor()` does not tint it. The Material itself is unchanged. Unavailable explicit textures use an identity texture contribution. Otherwise they keep the unlit `drawNoLightingWithTexture()` behavior.
 - All overloads return without drawing when the vertex array is empty.
 - GPU paths retain mesh-owned buffers and reuse unchanged uploads. Mesh editing functions and non-const array getters mark the data changed; the next corresponding GPU draw rebuilds its buffers. Later writes through a reference retained across draws require `markGpuDirty()`.
 ```cpp
@@ -19437,9 +19572,13 @@ void tcApp::draw() { mesh.draw(); }
 - GPU PBR and point draws capture their state when called and execute later in layer submission order, sharing the render target's depth buffer with 2D drawing.
 '''
 details.ja = '''
+- 空でない属性配列は頂点数に合わせてください。描画時は既存の値を保持し、不足分の法線は `(0, 0, 1)`、色は白 `(1, 1, 1, 1)`、UV は `(0, 0)`、接線はゼロ（シェーダー微分）で補います。短い配列は `OnceGate{60.0}` で警告し、CPU 配列は変更しません。描画前に確認できます:
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - GPU PBR と `drawWithLighting()` は頂点の RGBA をマテリアルのベース RGBA に乗算します。一部の頂点だけに色がある場合も、色のない頂点は白として扱います。
-- 引数なしでは、`PrimitiveMode::Points` に `drawGpuPoints()` を使います。それ以外では、マテリアルが設定され、各頂点に少なくとも 1 個の法線がある場合に `drawGpuPbr()` を使い、条件を満たさない場合は `drawNoLighting()` を使います。
-- `const Texture&` と `const Image&` のオーバーロードは、`PrimitiveMode::Points` では従来のライティングなしの点描画を維持します。他のモードではマテリアルが設定され、各頂点に法線がある場合に GPU PBR を使います。渡したテクスチャはその描画だけのベースカラーテクスチャとなり、マテリアル色 × テクスチャ × 頂点色にライティングを適用します。`setColor()` は影響せず、Material 自体も変更しません。渡したテクスチャが利用できない場合は、テクスチャの寄与を白として扱います。それ以外は従来どおり `drawNoLightingWithTexture()` で描画します。
+- 引数なしでは、`PrimitiveMode::Points` に `drawGpuPoints()` を使います。それ以外では、マテリアルが設定され、法線配列が空でない場合に `drawGpuPbr()` を使い、条件を満たさない場合は `drawNoLighting()` を使います。
+- `const Texture&` と `const Image&` のオーバーロードは、`PrimitiveMode::Points` では従来のライティングなしの点描画を維持します。他のモードではマテリアルが設定され、法線配列が空でない場合に GPU PBR を使います。渡したテクスチャはその描画だけのベースカラーテクスチャとなり、マテリアル色 × テクスチャ × 頂点色にライティングを適用します。`setColor()` は影響せず、Material 自体も変更しません。渡したテクスチャが利用できない場合は、テクスチャの寄与を白として扱います。それ以外は従来どおり `drawNoLightingWithTexture()` で描画します。
 - すべてのオーバーロードは、頂点配列が空の場合は描画せずに戻ります。
 - GPU 描画ではメッシュが所有するバッファを保持し、変更のないアップロード済みデータを再利用します。メッシュの編集関数と非 const の配列取得関数はデータを変更済みにし、次の対応する GPU 描画でバッファを作り直します。描画をまたいで保持した参照から後で書き込む場合は、`markGpuDirty()` が必要です。
 ```cpp
@@ -19452,6 +19591,10 @@ void tcApp::draw() { mesh.draw(); }
 - GPU PBR 描画と点の描画は呼び出し時の状態を記録し、あとでレイヤーへの登録順に実行します。2D 描画と描画先の深度バッファを共有します。
 '''
 details.ko = '''
+- 비어 있지 않은 속성 배열은 정점 수와 맞추세요. 그릴 때 기존 값은 유지하고 부족한 노멀은 `(0, 0, 1)`, 색상은 흰색 `(1, 1, 1, 1)`, UV는 `(0, 0)`, 탄젠트는 0(셰이더 미분)으로 채웁니다. 짧은 배열은 `OnceGate{60.0}`로 경고하며 CPU 배열은 변경하지 않습니다. 그리기 전에 확인하세요:
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - GPU PBR과 `drawWithLighting()`은 정점 RGBA를 재질의 기본 RGBA에 곱합니다. 일부 정점에만 색상이 있어도 색상이 없는 정점은 흰색으로 처리합니다.
 - 인수가 없으면 `PrimitiveMode::Points`에 `drawGpuPoints()`를 사용합니다. 그 외에는 머티리얼이 설정되어 있고 정점마다 법선이 하나 이상 있으면 `drawGpuPbr()`를 사용하며, 조건을 만족하지 않으면 `drawNoLighting()`을 사용합니다.
 - `const Texture&`와 `const Image&` 오버로드는 `PrimitiveMode::Points`에서 기존의 조명 없는 점 그리기를 유지합니다. 다른 모드에서는 재질이 설정되어 있고 각 정점에 법선이 있으면 GPU PBR을 사용합니다. 전달한 텍스처는 해당 그리기의 기본 색상 텍스처를 대체하며, 재질 색상 × 텍스처 × 정점 색상에 조명을 적용합니다. `setColor()`는 영향을 주지 않으며 Material 자체도 변경하지 않습니다. 전달한 텍스처를 사용할 수 없으면 텍스처 기여를 흰색으로 처리합니다. 그 외에는 기존의 `drawNoLightingWithTexture()` 동작을 유지합니다.
@@ -19483,21 +19626,30 @@ related = ["Mesh::draw", "Mesh::uploadToGpu", "Mesh::getGpuVertexBuffer", "Mater
 details.en = '''
 - Normally selected by `Mesh::draw`; evaluates Cook–Torrance PBR per pixel using the active lights, material, and loaded environment.
 - Set a material with `setMaterial()` before calling directly; this function does not check for a missing material.
-- Calls `uploadToGpu()` before drawing. Missing per-vertex normals use `(0, 1, 0)`, texture coordinates use `(0, 0)`, and tangents use zero; vertex colors and the current drawing color are not used by this GPU path.
+- Calls `uploadToGpu()` before drawing. Missing per-vertex normals use `(0, 0, 1)`, texture coordinates use `(0, 0)`, and tangents use zero; vertex RGBA multiplies the material base RGBA, with missing colors white; the current drawing color is not used.
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - Triangle modes are drawn as triangle lists and line modes as line lists. If uploading leaves no vertex buffer, a nonempty mesh falls back to `drawWithLighting()`; unavailable shaders or pipelines skip the GPU draw.
 - For buffer reuse, empty meshes, and deferred drawing, see `Mesh::draw`.
 '''
 details.ja = '''
 - 通常は `Mesh::draw` が選択し、設定中のライト、マテリアル、読み込み済みの環境を使って Cook–Torrance PBR をピクセル単位で計算します。
 - 直接呼び出す前に `setMaterial()` でマテリアルを設定してください。この関数はマテリアルの未設定を確認しません。
-- 描画前に `uploadToGpu()` を呼びます。頂点ごとの法線が不足する場合は `(0, 1, 0)`、テクスチャ座標は `(0, 0)`、接線はゼロを使います。この GPU 描画では頂点カラーと現在の描画色は使いません。
+- 描画前に `uploadToGpu()` を呼びます。頂点ごとの法線が不足する場合は `(0, 0, 1)`、テクスチャ座標は `(0, 0)`、接線はゼロを使います。頂点の RGBA をマテリアルのベース RGBA に乗算し、不足する色は白とします。現在の描画色は使いません。
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - 三角形モードは三角形リスト、線モードは線リストとして描画します。アップロード後に頂点バッファがない場合、頂点のあるメッシュは `drawWithLighting()` に切り替わります。シェーダーやパイプラインを利用できない場合は GPU 描画を行いません。
 - バッファの再利用、空のメッシュ、遅延描画については `Mesh::draw` を参照してください。
 '''
 details.ko = '''
 - 보통 `Mesh::draw`가 선택하며, 설정된 조명, 머티리얼, 로드된 환경을 사용하여 Cook–Torrance PBR을 픽셀마다 계산합니다.
 - 직접 호출하기 전에 `setMaterial()`로 머티리얼을 설정해야 합니다. 이 함수는 머티리얼이 없는지 확인하지 않습니다.
-- 그리기 전에 `uploadToGpu()`를 호출합니다. 정점별 법선이 부족하면 `(0, 1, 0)`, 텍스처 좌표는 `(0, 0)`, 접선은 0을 사용합니다. 이 GPU 경로는 정점 색상과 현재 그리기 색상을 사용하지 않습니다.
+- 그리기 전에 `uploadToGpu()`를 호출합니다. 정점별 법선이 부족하면 `(0, 0, 1)`, 텍스처 좌표는 `(0, 0)`, 접선은 0을 사용합니다. 정점 RGBA를 머티리얼의 기본 RGBA에 곱하고 부족한 색상은 흰색으로 처리합니다. 현재 그리기 색상은 사용하지 않습니다.
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - 삼각형 모드는 삼각형 목록으로, 선 모드는 선 목록으로 그립니다. 업로드 후 정점 버퍼가 없으면 정점이 있는 메시는 `drawWithLighting()`으로 전환합니다. 셰이더나 파이프라인을 사용할 수 없으면 GPU 그리기를 건너뜁니다.
 - 버퍼 재사용, 빈 메시, 지연 그리기에 대해서는 `Mesh::draw`를 참조하세요.
 '''
@@ -19519,24 +19671,36 @@ description.ja = "メッシュの頂点を GPU の点群として描画する。
 description.ko = "메시의 정점을 GPU 포인트 클라우드로 그린다."
 related = ["Mesh::draw", "setPointStyle", "setPointSize", "PointStyle", "Mesh::uploadPointsToGpu", "Mesh::getGpuPointBuffer"]
 details.en = '''
+- Non-empty attribute arrays should match the vertex count. Drawing retains existing entries and fills missing normals with `(0, 0, 1)`, colors with white `(1, 1, 1, 1)`, UVs with `(0, 0)`, and tangents with zero (shader derivatives). Short arrays warn through `OnceGate{60.0}`; CPU arrays are unchanged. Check before drawing:
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - Normally selected by `Mesh::draw` for `PrimitiveMode::Points`; direct calls draw every vertex as a point regardless of the mesh mode and ignore indices, normals, and materials.
 - Calls `uploadPointsToGpu()` and draws the uploaded positions and colors in one GPU draw call, avoiding per-frame CPU submission of individual unchanged points.
 - `PointStyle::Square` and `PointStyle::Round` use camera-facing quads sized by `setPointSize()` in logical pixels; round edges use alpha-to-coverage on multisampled targets. `PointStyle::Pixel` uses one device pixel per point and ignores point size.
-- Uses vertex colors only when there is at least one color per vertex; otherwise all uploaded colors are white. Each point's color is multiplied by the current drawing color.
+- Existing vertex colors are retained; missing entries in a non-empty array are white `(1, 1, 1, 1)`. With no colors, unlit drawing uses the current draw color and GPU points use white multiplied by the draw color.
 - Skips drawing when no point buffer exists or the required shader or pipeline is unavailable. For buffer reuse, empty meshes, and deferred drawing, see `Mesh::draw`.
 '''
 details.ja = '''
+- 空でない属性配列は頂点数に合わせてください。描画時は既存の値を保持し、不足分の法線は `(0, 0, 1)`、色は白 `(1, 1, 1, 1)`、UV は `(0, 0)`、接線はゼロ（シェーダー微分）で補います。短い配列は `OnceGate{60.0}` で警告し、CPU 配列は変更しません。描画前に確認できます:
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - 通常は `PrimitiveMode::Points` の `Mesh::draw` が選択します。直接呼び出した場合はメッシュのモードにかかわらず全頂点を点として描画し、インデックス、法線、マテリアルは使いません。
 - `uploadPointsToGpu()` を呼び、アップロードした位置と色を 1 回の GPU 描画で描きます。変更のない点を毎フレーム CPU から個別に送る処理を省きます。
 - `PointStyle::Square` と `PointStyle::Round` はカメラに向いた四角形を使い、`setPointSize()` の論理ピクセル単位のサイズで描きます。丸い輪郭にはマルチサンプル描画先で alpha-to-coverage を使います。`PointStyle::Pixel` は各点を 1 デバイスピクセルで描き、点のサイズを無視します。
-- 各頂点に少なくとも 1 個の色がある場合だけ頂点カラーを使い、それ以外ではアップロードする全色を白にします。各点の色には現在の描画色を乗算します。
+- 既存の頂点色は保持し、空でない配列の不足分だけ白 `(1, 1, 1, 1)` を使います。色配列が空なら、ライティングなしの描画は現在の描画色、GPU の点描画は白に描画色を乗算します。
 - 点のバッファがない場合や、必要なシェーダーまたはパイプラインを利用できない場合は描画しません。バッファの再利用、空のメッシュ、遅延描画については `Mesh::draw` を参照してください。
 '''
 details.ko = '''
+- 비어 있지 않은 속성 배열은 정점 수와 맞추세요. 그릴 때 기존 값은 유지하고 부족한 노멀은 `(0, 0, 1)`, 색상은 흰색 `(1, 1, 1, 1)`, UV는 `(0, 0)`, 탄젠트는 0(셰이더 미분)으로 채웁니다. 짧은 배열은 `OnceGate{60.0}`로 경고하며 CPU 배열은 변경하지 않습니다. 그리기 전에 확인하세요:
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - 보통 `PrimitiveMode::Points`의 `Mesh::draw`가 선택합니다. 직접 호출하면 메시 모드와 관계없이 모든 정점을 점으로 그리며 인덱스, 법선, 머티리얼은 사용하지 않습니다.
 - `uploadPointsToGpu()`를 호출하고 업로드한 위치와 색상을 한 번의 GPU 그리기 호출로 그립니다. 변경되지 않은 점을 매 프레임 CPU에서 개별적으로 제출하는 처리를 줄입니다.
 - `PointStyle::Square`와 `PointStyle::Round`는 카메라를 향한 사각형을 사용하며 `setPointSize()`의 논리 픽셀 크기로 그립니다. 둥근 가장자리는 멀티샘플 대상에서 alpha-to-coverage를 사용합니다. `PointStyle::Pixel`은 점마다 디바이스 픽셀 하나를 사용하고 점 크기를 무시합니다.
-- 정점마다 색상이 하나 이상 있을 때만 정점 색상을 사용하며, 그렇지 않으면 업로드하는 모든 색상을 흰색으로 설정합니다. 각 점의 색상에 현재 그리기 색상을 곱합니다.
+- 기존 정점 색상은 유지하고 비어 있지 않은 배열의 부족한 항목만 흰색 `(1, 1, 1, 1)`으로 처리합니다. 색상 배열이 비어 있으면 조명 없는 그리기는 현재 색상을, GPU 점은 흰색에 현재 색상을 곱합니다.
 - 점 버퍼가 없거나 필요한 셰이더 또는 파이프라인을 사용할 수 없으면 그리지 않습니다. 버퍼 재사용, 빈 메시, 지연 그리기에 대해서는 `Mesh::draw`를 참조하세요.
 '''
 snippet = '''
@@ -19556,20 +19720,32 @@ description.en = "Draws the mesh without lighting."
 description.ja = "ライティングなしでメッシュを描画する。"
 description.ko = "조명 없이 메시를 그린다."
 details.en = '''
+- Non-empty attribute arrays should match the vertex count. Drawing retains existing entries and fills missing normals with `(0, 0, 1)`, colors with white `(1, 1, 1, 1)`, UVs with `(0, 0)`, and tangents with zero (shader derivatives). Short arrays warn through `OnceGate{60.0}`; CPU arrays are unchanged. Check before drawing:
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - Draws using the current primitive mode without calculating lighting; an empty vertex array produces no drawing.
-- Uses vertex colors when there is at least one color per vertex; otherwise uses the current drawing color. Vertex colors replace the drawing color rather than multiplying it.
+- Existing vertex colors are retained; missing entries in a non-empty array are white `(1, 1, 1, 1)`. With no colors, unlit drawing uses the current draw color and GPU points use white multiplied by the draw color.
 - Uses indices when present and otherwise uses vertex order; out-of-range indices are skipped individually. Triangle fans with fewer than three indices use vertex order instead.
 - Submits vertices from CPU arrays on every call rather than using the retained PBR or point buffers; direct calls in Points mode do not select `drawGpuPoints()`.
 '''
 details.ja = '''
+- 空でない属性配列は頂点数に合わせてください。描画時は既存の値を保持し、不足分の法線は `(0, 0, 1)`、色は白 `(1, 1, 1, 1)`、UV は `(0, 0)`、接線はゼロ（シェーダー微分）で補います。短い配列は `OnceGate{60.0}` で警告し、CPU 配列は変更しません。描画前に確認できます:
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - 現在のプリミティブモードで、ライティングを計算せずに描画します。頂点配列が空の場合は描画しません。
-- 各頂点に少なくとも 1 個の色がある場合は頂点カラーを使い、それ以外は現在の描画色を使います。頂点カラーは描画色に乗算せず、描画色の代わりに使います。
+- 既存の頂点色は保持し、空でない配列の不足分だけ白 `(1, 1, 1, 1)` を使います。色配列が空なら、ライティングなしの描画は現在の描画色、GPU の点描画は白に描画色を乗算します。
 - インデックスがあればその順序を使い、なければ頂点順を使います。範囲外のインデックスは個別に飛ばします。三角形ファンのインデックスが 3 個未満の場合は、代わりに頂点順を使います。
 - 保持された PBR 用や点用のバッファは使わず、呼び出しごとに CPU 配列から頂点を送ります。Points モードで直接呼び出しても `drawGpuPoints()` は選択しません。
 '''
 details.ko = '''
+- 비어 있지 않은 속성 배열은 정점 수와 맞추세요. 그릴 때 기존 값은 유지하고 부족한 노멀은 `(0, 0, 1)`, 색상은 흰색 `(1, 1, 1, 1)`, UV는 `(0, 0)`, 탄젠트는 0(셰이더 미분)으로 채웁니다. 짧은 배열은 `OnceGate{60.0}`로 경고하며 CPU 배열은 변경하지 않습니다. 그리기 전에 확인하세요:
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - 현재 프리미티브 모드로 조명을 계산하지 않고 그립니다. 정점 배열이 비어 있으면 그리지 않습니다.
-- 정점마다 색상이 하나 이상 있으면 정점 색상을 사용하고, 그렇지 않으면 현재 그리기 색상을 사용합니다. 정점 색상은 그리기 색상과 곱하지 않고 대신 사용합니다.
+- 기존 정점 색상은 유지하고 비어 있지 않은 배열의 부족한 항목만 흰색 `(1, 1, 1, 1)`으로 처리합니다. 색상 배열이 비어 있으면 조명 없는 그리기는 현재 색상을, GPU 점은 흰색에 현재 색상을 곱합니다.
 - 인덱스가 있으면 인덱스 순서를 사용하고 없으면 정점 순서를 사용합니다. 범위를 벗어난 인덱스는 개별적으로 건너뜁니다. 삼각형 팬의 인덱스가 세 개 미만이면 대신 정점 순서를 사용합니다.
 - 유지된 PBR 또는 점 버퍼를 사용하지 않고 호출할 때마다 CPU 배열에서 정점을 제출합니다. Points 모드에서 직접 호출해도 `drawGpuPoints()`를 선택하지 않습니다.
 '''
@@ -19588,13 +19764,17 @@ description.en = "Draws the mesh with a texture and no lighting."
 description.ja = "ライティングなしでテクスチャ付きのメッシュを描画する。"
 description.ko = "조명 없이 텍스처를 적용하여 메시를 그린다."
 details.en = '''
+- Non-empty attribute arrays should match the vertex count. Drawing retains existing entries and fills missing normals with `(0, 0, 1)`, colors with white `(1, 1, 1, 1)`, UVs with `(0, 0)`, and tangents with zero (shader derivatives). Short arrays warn through `OnceGate{60.0}`; CPU arrays are unchanged. Check before drawing:
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - Under `pushShader()`, only `Triangles`, `TriangleStrip` and `TriangleFan` use the custom shader: they forward positions, colors and UVs without binding or unbinding the supplied texture. Select sampling with `Shader::setTexture()`; the shader controls color modulation and blending, ignoring the texture premultiplied-alpha flag. Lines, strips, loops and points retain the built-in textured path. The binding and modulation rules below apply to that built-in path.
 - Accepts `const Texture&` and draws using the mesh's primitive mode without lighting, even with an active Material. Use `draw(texture)` for material lighting. An empty vertex array produces no drawing.
 ```cpp
 void tcApp::draw() { setMaterial(material); mesh.draw(texture); clearMaterial(); }
 ```
-- Uses normalized texture coordinates only when there is at least one coordinate per vertex; otherwise every vertex uses `(0, 0)`.
-- Uses vertex colors when there is at least one color per vertex and otherwise uses the current drawing color; this color modulates the texture.
+- Texture coordinates are stored independently of vertices. Existing coordinates are retained; each missing coordinate uses `(0, 0)`.
+- Existing vertex colors are retained; missing entries in a non-empty array are white `(1, 1, 1, 1)`. With no colors, unlit drawing uses the current draw color and GPU points use white multiplied by the draw color.
 - Uses indices when present and otherwise uses vertex order; out-of-range indices are skipped individually. Triangle fans with fewer than three indices use vertex order instead.
 - Binds the supplied texture only if it is allocated, then submits vertices from CPU arrays. An unallocated texture leaves the earlier texture state unchanged, so drawing may use an earlier binding or remain untextured. Unbinds afterward, disabling texture drawing rather than restoring an earlier binding.
 ```cpp
@@ -19602,13 +19782,17 @@ void tcApp::draw() { if (texture.isAllocated()) mesh.drawNoLightingWithTexture(t
 ```
 '''
 details.ja = '''
+- 空でない属性配列は頂点数に合わせてください。描画時は既存の値を保持し、不足分の法線は `(0, 0, 1)`、色は白 `(1, 1, 1, 1)`、UV は `(0, 0)`、接線はゼロ（シェーダー微分）で補います。短い配列は `OnceGate{60.0}` で警告し、CPU 配列は変更しません。描画前に確認できます:
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - `pushShader()` 中は `Triangles`、`TriangleStrip`、`TriangleFan` のみがカスタムシェーダーを使い、位置・色・UV を渡します。引数のテクスチャはバインドも解除もしません。サンプリングには `Shader::setTexture()` を使います。色の乗算とブレンドはシェーダーが制御し、テクスチャのアルファ乗算済みフラグは使いません。線・線ストリップ・ループ・点は組み込み経路を維持します。以下のバインドと乗算の規則は組み込み経路に適用されます。
 - `const Texture&` を受け取り、Material が設定されていてもメッシュのプリミティブモードでライティングなしに描画します。マテリアルのライティングには `draw(texture)` を使います。頂点配列が空の場合は描画しません。
 ```cpp
 void tcApp::draw() { setMaterial(material); mesh.draw(texture); clearMaterial(); }
 ```
-- 各頂点に少なくとも 1 個の座標がある場合だけ正規化テクスチャ座標を使い、それ以外では全頂点が `(0, 0)` を使います。
-- 各頂点に少なくとも 1 個の色がある場合は頂点カラーを使い、それ以外は現在の描画色を使います。この色をテクスチャに乗算します。
+- テクスチャ座標は頂点とは独立して保存します。既存の座標は保持し、不足する座標だけ `(0, 0)` を使います。
+- 既存の頂点色は保持し、空でない配列の不足分だけ白 `(1, 1, 1, 1)` を使います。色配列が空なら、ライティングなしの描画は現在の描画色、GPU の点描画は白に描画色を乗算します。
 - インデックスがあればその順序を使い、なければ頂点順を使います。範囲外のインデックスは個別に飛ばします。三角形ファンのインデックスが 3 個未満の場合は、代わりに頂点順を使います。
 - 指定されたテクスチャが確保済みの場合だけバインドし、CPU 配列から頂点を送ります。未確保の場合は以前のテクスチャ状態を使うため、以前のバインドで描画するか、テクスチャなしで描画します。そのあとアンバインドし、以前のバインドは復元せず、テクスチャ描画を無効にします。
 ```cpp
@@ -19616,13 +19800,17 @@ void tcApp::draw() { if (texture.isAllocated()) mesh.drawNoLightingWithTexture(t
 ```
 '''
 details.ko = '''
+- 비어 있지 않은 속성 배열은 정점 수와 맞추세요. 그릴 때 기존 값은 유지하고 부족한 노멀은 `(0, 0, 1)`, 색상은 흰색 `(1, 1, 1, 1)`, UV는 `(0, 0)`, 탄젠트는 0(셰이더 미분)으로 채웁니다. 짧은 배열은 `OnceGate{60.0}`로 경고하며 CPU 배열은 변경하지 않습니다. 그리기 전에 확인하세요:
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - `pushShader()` 안에서는 `Triangles`, `TriangleStrip`, `TriangleFan`만 커스텀 셰이더로 위치, 색상, UV를 전달하며 인수 텍스처를 바인딩하거나 해제하지 않습니다. 샘플링은 `Shader::setTexture()`로 지정합니다. 색상 곱셈과 블렌딩은 셰이더가 제어하며 텍스처의 알파 사전 곱셈 플래그는 사용하지 않습니다. 선, 선 스트립, 루프, 점은 내장 경로를 유지합니다. 아래 바인딩 및 곱셈 규칙은 내장 경로에 적용됩니다.
 - `const Texture&`를 받아 Material이 설정되어 있어도 메시의 프리미티브 모드로 조명 없이 그립니다. 재질 조명에는 `draw(texture)`를 사용합니다. 정점 배열이 비어 있으면 그리지 않습니다.
 ```cpp
 void tcApp::draw() { setMaterial(material); mesh.draw(texture); clearMaterial(); }
 ```
-- 정점마다 좌표가 하나 이상 있을 때만 정규화된 텍스처 좌표를 사용하며, 그렇지 않으면 모든 정점이 `(0, 0)`을 사용합니다.
-- 정점마다 색상이 하나 이상 있으면 정점 색상을 사용하고, 그렇지 않으면 현재 그리기 색상을 사용합니다. 이 색상을 텍스처에 곱합니다.
+- 텍스처 좌표는 정점과 독립적으로 저장합니다. 기존 좌표는 유지하고 부족한 좌표만 `(0, 0)`을 사용합니다.
+- 기존 정점 색상은 유지하고 비어 있지 않은 배열의 부족한 항목만 흰색 `(1, 1, 1, 1)`으로 처리합니다. 색상 배열이 비어 있으면 조명 없는 그리기는 현재 색상을, GPU 점은 흰색에 현재 색상을 곱합니다.
 - 인덱스가 있으면 인덱스 순서를 사용하고 없으면 정점 순서를 사용합니다. 범위를 벗어난 인덱스는 개별적으로 건너뜁니다. 삼각형 팬의 인덱스가 세 개 미만이면 대신 정점 순서를 사용합니다.
 - 지정된 텍스처가 할당된 경우에만 바인딩하고 CPU 배열에서 정점을 제출합니다. 할당되지 않은 텍스처는 이전 텍스처 상태를 유지하므로 이전 바인딩으로 그리거나 텍스처 없이 그립니다. 이후 바인딩을 해제하며, 이전 바인딩을 복원하지 않고 텍스처 그리기를 비활성화합니다.
 ```cpp
@@ -19664,24 +19852,36 @@ description.en = "Draws the mesh with CPU-calculated lighting."
 description.ja = "CPU で計算したライティングでメッシュを描画する。"
 description.ko = "CPU에서 계산한 조명으로 메시를 그린다."
 details.en = '''
+- Non-empty attribute arrays should match the vertex count. Drawing retains existing entries and fills missing normals with `(0, 0, 1)`, colors with white `(1, 1, 1, 1)`, UVs with `(0, 0)`, and tangents with zero (shader derivatives). Short arrays warn through `OnceGate{60.0}`; CPU arrays are unchanged. Check before drawing:
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - Calculates lighting on the CPU for each submitted vertex using the active lights and material; set a material with `setMaterial()` before calling for non-Points modes, as a missing material is not checked.
 - Transforms positions with the current model matrix and normals with its inverse transpose, then renormalizes and calls `calculateLighting()`. Non-uniform scale and shear keep normals perpendicular to the surface; mirrors keep them pointing outward. A degenerate transform that maps a normal to zero leaves it unchanged.
 - GPU PBR and `drawWithLighting()` multiply vertex RGBA into the material base RGBA. Missing vertex colors count as white, including when only part of the mesh has colors.
-- Expands strip, fan, and loop modes to triangle or line lists and skips an entire primitive if any referenced vertex or normal is missing; incomplete trailing primitives are ignored.
+- Expands strip, fan, and loop modes to triangle or line lists and skips an entire primitive if any referenced vertex is missing; incomplete trailing primitives are ignored.
 - Points mode calls `drawNoLighting()` instead and does not calculate lighting.
 '''
 details.ja = '''
+- 空でない属性配列は頂点数に合わせてください。描画時は既存の値を保持し、不足分の法線は `(0, 0, 1)`、色は白 `(1, 1, 1, 1)`、UV は `(0, 0)`、接線はゼロ（シェーダー微分）で補います。短い配列は `OnceGate{60.0}` で警告し、CPU 配列は変更しません。描画前に確認できます:
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - 設定中のライトとマテリアルを使い、送信する各頂点のライティングを CPU で計算します。Points 以外のモードで呼び出す前に `setMaterial()` でマテリアルを設定してください。未設定かどうかは確認しません。
 - 現在のモデル行列で位置を、その逆転置行列で法線を変換し、法線を再正規化して `calculateLighting()` を呼びます。非一様スケールやせん断でも法線は面に垂直で、鏡映でも外向きを保ちます。縮退した変換で法線がゼロになる場合は元の法線を保持します。
 - GPU PBR と `drawWithLighting()` は頂点の RGBA をマテリアルのベース RGBA に乗算します。一部の頂点だけに色がある場合も、色のない頂点は白として扱います。
-- ストリップ、ファン、ループのモードを三角形または線のリストに展開します。参照先の頂点または法線が 1 個でもない場合はプリミティブ全体を飛ばし、末尾の不完全なプリミティブは無視します。
+- ストリップ、ファン、ループのモードを三角形または線のリストに展開します。参照先の頂点が 1 個でもない場合はプリミティブ全体を飛ばし、末尾の不完全なプリミティブは無視します。
 - Points モードでは代わりに `drawNoLighting()` を呼び、ライティングは計算しません。
 '''
 details.ko = '''
+- 비어 있지 않은 속성 배열은 정점 수와 맞추세요. 그릴 때 기존 값은 유지하고 부족한 노멀은 `(0, 0, 1)`, 색상은 흰색 `(1, 1, 1, 1)`, UV는 `(0, 0)`, 탄젠트는 0(셰이더 미분)으로 채웁니다. 짧은 배열은 `OnceGate{60.0}`로 경고하며 CPU 배열은 변경하지 않습니다. 그리기 전에 확인하세요:
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - 설정된 조명과 머티리얼을 사용하여 제출하는 정점마다 CPU에서 조명을 계산합니다. Points 이외의 모드에서 호출하기 전에 `setMaterial()`로 머티리얼을 설정해야 합니다. 머티리얼이 없는지 확인하지 않습니다.
 - 현재 모델 행렬로 위치를, 그 역전치 행렬로 법선을 변환하고 법선을 다시 정규화한 다음 `calculateLighting()`을 호출합니다. 비균일 스케일과 전단에서도 법선은 표면에 수직이며, 반사 변환에서도 바깥 방향을 유지합니다. 퇴화한 변환이 법선을 0으로 만들면 원래 법선을 유지합니다.
 - GPU PBR과 `drawWithLighting()`은 정점 RGBA를 재질의 기본 RGBA에 곱합니다. 일부 정점에만 색상이 있어도 색상이 없는 정점은 흰색으로 처리합니다.
-- 스트립, 팬, 루프 모드를 삼각형 또는 선 목록으로 펼칩니다. 참조하는 정점이나 법선이 하나라도 없으면 프리미티브 전체를 건너뛰고, 끝의 불완전한 프리미티브는 무시합니다.
+- 스트립, 팬, 루프 모드를 삼각형 또는 선 목록으로 펼칩니다. 참조하는 정점이 하나라도 없으면 프리미티브 전체를 건너뛰고, 끝의 불완전한 프리미티브는 무시합니다.
 - Points 모드에서는 대신 `drawNoLighting()`을 호출하고 조명을 계산하지 않습니다.
 '''
 related = ["Mesh::drawNoLighting"]
@@ -20327,31 +20527,46 @@ description.ko = "메시 데이터를 GPU 정점 및 인덱스 버퍼에 업로�
 related = ["Mesh::markGpuDirty", "Mesh::drawGpuPbr", "Mesh::getGpuVertexBuffer"]
 details.en = '''
 - `uploadToGpu() const` prepares buffers for PBR rendering or a custom GPU pipeline. `drawGpuPbr()` calls it automatically; call it explicitly before accessing the buffers for a custom rendering pipeline.
-- Uploads each vertex as 16 consecutive floats: position XYZ, normal XYZ, UV, tangent XYZW, and color RGBA, totaling 64 bytes. Missing normals use `(0, 1, 0)`, missing UVs use `(0, 0)`, missing tangents use `(0, 0, 0, 0)`, and missing colors use white `(1, 1, 1, 1)`.
+- Uploads each vertex as 16 consecutive floats: position XYZ, normal XYZ, UV, tangent XYZW, and color RGBA, totaling 64 bytes. Missing normals use `(0, 0, 1)`, missing UVs use `(0, 0)`, missing tangents use `(0, 0, 0, 0)`, and missing colors use white `(1, 1, 1, 1)`.
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - Uploads an index list converted for the primitive mode; see `Mesh::getGpuIndexBuffer` for topology and draw-count rules.
 - Returns immediately when the vertex buffer exists and its recorded revision matches `getDataRevision()`, so repeated calls without changes avoid packing and uploading. Mesh data mutators and non-const data getters advance the revision, including clearing and rebuilding the same number of vertices.
 - If a mutable data reference is retained across uploads, call `markGpuDirty()` after later writes through that reference; obtaining the reference advances the revision, but subsequent writes do not. PBR and point uploads track their uploaded revisions separately.
-- An empty vertex array returns without clearing existing buffers or counts. An out-of-range source index logs a warning once and releases all mesh GPU buffers; an empty converted index list also releases them.
+- An empty vertex array returns without clearing existing buffers or counts. An out-of-range source index warns through `OnceGate{60.0}` and releases all mesh GPU buffers. PBR then uses CPU lighting and skips each whole primitive referencing an out-of-range vertex; an empty converted index list also releases the buffers.
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - When an upload is needed, it packs data on the CPU and recreates the vertex and index buffers, also releasing any point buffer. Buffer getters only return stored handles and do not upload or refresh data.
 - The mesh owns all three GPU buffers; do not destroy returned handles. Reacquire handles after an upload that recreates or releases buffers. Copying does not share buffers, moving transfers them, and assignment or destruction releases the previous buffers with deferred GPU destruction.
 '''
 details.ja = '''
 - `uploadToGpu() const` は、PBR 描画や独自の GPU パイプライン用のバッファを準備します。`drawGpuPbr()` が自動で呼び出します。独自の描画パイプラインでバッファにアクセスする場合は、先に明示的に呼び出してください。
-- 各頂点を、位置 XYZ、法線 XYZ、UV、接線 XYZW、色 RGBA の順に連続する 16 個の float、合計 64 バイトでアップロードします。不足する法線には `(0, 1, 0)`、UV には `(0, 0)`、接線には `(0, 0, 0, 0)`、色には白 `(1, 1, 1, 1)` を使用します。
+- 各頂点を、位置 XYZ、法線 XYZ、UV、接線 XYZW、色 RGBA の順に連続する 16 個の float、合計 64 バイトでアップロードします。不足する法線には `(0, 0, 1)`、UV には `(0, 0)`、接線には `(0, 0, 0, 0)`、色には白 `(1, 1, 1, 1)` を使用します。
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - プリミティブモードに応じて変換したインデックスリストをアップロードします。接続形式と描画数の扱いは `Mesh::getGpuIndexBuffer` を参照してください。
 - 頂点バッファが存在し、記録済みのリビジョンが `getDataRevision()` と一致する場合は即座に戻るため、変更のない繰り返し呼び出しではデータの詰め直しとアップロードを省略します。メッシュのデータ変更関数と非 const のデータゲッターはリビジョンを進め、クリア後に同じ数の頂点を追加し直した場合も同様です。
 - 変更可能なデータ参照をアップロード後も保持する場合、その参照を通じた後の書き込み後に `markGpuDirty()` を呼び出してください。参照の取得時にはリビジョンが進みますが、その後の書き込みでは進みません。PBR 用と点群用のアップロードは、アップロード済みのリビジョンを別々に記録します。
-- 頂点配列が空の場合、既存のバッファや個数をクリアせずに戻ります。元のインデックスに範囲外の値がある場合は警告を一度だけ記録し、メッシュの全 GPU バッファを解放します。変換後のインデックスリストが空の場合も全バッファを解放します。
+- 頂点配列が空の場合、既存のバッファや個数をクリアせずに戻ります。元のインデックスに範囲外の値がある場合は`OnceGate{60.0}` で警告し、メッシュの全 GPU バッファを解放します。変換後のインデックスリストが空の場合も全バッファを解放します。
 - アップロードが必要な場合、CPU 上でデータを詰めて頂点・インデックスバッファを作り直し、点群バッファも解放します。バッファゲッターは保存済みのハンドルを返すだけで、データのアップロードや更新は行いません。
 - 3 種類の GPU バッファはすべてメッシュが所有するため、取得したハンドルを破棄しないでください。バッファを再作成または解放するアップロードの後は、ハンドルを取得し直してください。コピーではバッファを共有せず、ムーブでは所有権を移し、代入やデストラクターでは以前のバッファを遅延破棄によって解放します。
 '''
 details.ko = '''
 - `uploadToGpu() const`는 PBR 렌더링이나 사용자 정의 GPU 파이프라인용 버퍼를 준비합니다. `drawGpuPbr()`이 자동으로 호출합니다. 사용자 정의 렌더링 파이프라인에서 버퍼에 접근하려면 먼저 명시적으로 호출하세요.
-- 각 정점을 위치 XYZ, 법선 XYZ, UV, 접선 XYZW, 색상 RGBA 순서의 연속된 float 16개, 총 64바이트로 업로드합니다. 누락된 법선에는 `(0, 1, 0)`, UV에는 `(0, 0)`, 접선에는 `(0, 0, 0, 0)`, 색상에는 흰색 `(1, 1, 1, 1)`을 사용합니다.
+- 각 정점을 위치 XYZ, 법선 XYZ, UV, 접선 XYZW, 색상 RGBA 순서의 연속된 float 16개, 총 64바이트로 업로드합니다. 누락된 법선에는 `(0, 0, 1)`, UV에는 `(0, 0)`, 접선에는 `(0, 0, 0, 0)`, 색상에는 흰색 `(1, 1, 1, 1)`을 사용합니다.
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - 프리미티브 모드에 맞게 변환한 인덱스 리스트를 업로드합니다. 연결 형식과 그리기 개수 규칙은 `Mesh::getGpuIndexBuffer`를 참고하세요.
 - 정점 버퍼가 존재하고 기록된 리비전이 `getDataRevision()`과 일치하면 즉시 반환하므로, 변경 없이 반복 호출하면 데이터 패킹과 업로드를 생략합니다. 메시 데이터 변경 함수와 non-const 데이터 getter는 리비전을 증가시키며, 데이터를 비우고 같은 수의 정점을 다시 추가하는 경우도 포함합니다.
 - 수정 가능한 데이터 참조를 업로드 이후에도 보관한다면, 나중에 그 참조로 값을 쓴 후 `markGpuDirty()`를 호출하세요. 참조를 얻을 때는 리비전이 증가하지만 이후의 쓰기에서는 증가하지 않습니다. PBR 업로드와 포인트 업로드는 업로드된 리비전을 별도로 기록합니다.
-- 정점 배열이 비어 있으면 기존 버퍼나 개수를 초기화하지 않고 반환합니다. 원본 인덱스에 범위를 벗어난 값이 있으면 경고를 한 번 기록하고 메시의 모든 GPU 버퍼를 해제합니다. 변환된 인덱스 리스트가 비어 있어도 모든 버퍼를 해제합니다.
+- 정점 배열이 비어 있으면 기존 버퍼나 개수를 초기화하지 않고 반환합니다. 원본 인덱스에 범위를 벗어난 값이 있으면 `OnceGate{60.0}`로 경고하고 메시의 모든 GPU 버퍼를 해제합니다. PBR은 CPU 조명으로 전환하고 범위 밖 정점을 참조하는 프리미티브 전체를 건너뜁니다. 변환된 인덱스 리스트가 비어 있어도 모든 버퍼를 해제합니다.
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - 업로드가 필요하면 CPU에서 데이터를 패킹하고 정점 및 인덱스 버퍼를 다시 생성하며, 포인트 버퍼도 해제합니다. 버퍼 getter는 저장된 핸들만 반환하며 데이터를 업로드하거나 갱신하지 않습니다.
 - 세 종류의 GPU 버퍼는 모두 메시가 소유하므로 반환된 핸들을 파괴하지 마세요. 버퍼를 다시 생성하거나 해제하는 업로드 후에는 핸들을 다시 얻으세요. 복사 시 버퍼를 공유하지 않고, 이동 시 소유권을 이전하며, 대입이나 소멸 시 이전 버퍼를 지연 파괴로 해제합니다.
 '''
@@ -20364,13 +20579,21 @@ description.ja = "頂点の位置と色を GPU の点群バッファにアップ
 description.ko = "정점 위치와 색상을 GPU 포인트 버퍼에 업로드한다."
 related = ["Mesh::markGpuDirty", "Mesh::drawGpuPoints", "Mesh::getGpuPointBuffer"]
 details.en = '''
+- Non-empty attribute arrays should match the vertex count. Drawing retains existing entries and fills missing normals with `(0, 0, 1)`, colors with white `(1, 1, 1, 1)`, UVs with `(0, 0)`, and tangents with zero (shader derivatives). Short arrays warn through `OnceGate{60.0}`; CPU arrays are unchanged. Check before drawing:
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - `uploadPointsToGpu() const` prepares a separate point buffer for the Points rendering path or use as a vertex or instance buffer in a custom rendering pipeline. `drawGpuPoints()` calls it automatically.
 - Packs every vertex in stored order as seven consecutive floats, `{ pos.xyz, color.rgba }`, totaling 28 bytes per point. Indices and the current primitive mode do not affect the upload.
-- Uses per-vertex colors only when there are at least as many colors as vertices; otherwise every point receives white `(1, 1, 1, 1)`, allowing the point shader's current draw-color tint to show.
+- Existing vertex colors are retained; missing entries in a non-empty array are white `(1, 1, 1, 1)`. With no colors, unlit drawing uses the current draw color and GPU points use white multiplied by the draw color.
 - Returns immediately when the point buffer exists and its recorded revision matches the mesh data revision. Otherwise it packs data on the CPU and recreates only the point buffer; an empty vertex array leaves existing buffers and counts unchanged.
 - For change tracking, buffer access, and ownership rules, see `Mesh::uploadToGpu`.
 '''
 details.ja = '''
+- 空でない属性配列は頂点数に合わせてください。描画時は既存の値を保持し、不足分の法線は `(0, 0, 1)`、色は白 `(1, 1, 1, 1)`、UV は `(0, 0)`、接線はゼロ（シェーダー微分）で補います。短い配列は `OnceGate{60.0}` で警告し、CPU 配列は変更しません。描画前に確認できます:
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - `uploadPointsToGpu() const` は、Points 描画経路や、独自の描画パイプラインで頂点バッファまたはインスタンスバッファとして使用するために、別の点群バッファを準備します。`drawGpuPoints()` が自動で呼び出します。
 - 保存順にすべての頂点を、連続する 7 個の float `{ pos.xyz, color.rgba }` として詰め、1 点あたり合計 28 バイトにします。インデックスと現在のプリミティブモードはアップロードに影響しません。
 - 色の数が頂点数以上の場合だけ頂点色を使用します。それ以外は全点を白 `(1, 1, 1, 1)` にし、点群シェーダーで現在の描画色を反映できるようにします。
@@ -20378,6 +20601,10 @@ details.ja = '''
 - 変更の記録、バッファへのアクセス、所有権の扱いは `Mesh::uploadToGpu` を参照してください。
 '''
 details.ko = '''
+- 비어 있지 않은 속성 배열은 정점 수와 맞추세요. 그릴 때 기존 값은 유지하고 부족한 노멀은 `(0, 0, 1)`, 색상은 흰색 `(1, 1, 1, 1)`, UV는 `(0, 0)`, 탄젠트는 0(셰이더 미분)으로 채웁니다. 짧은 배열은 `OnceGate{60.0}`로 경고하며 CPU 배열은 변경하지 않습니다. 그리기 전에 확인하세요:
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - `uploadPointsToGpu() const`는 Points 렌더링 경로나 사용자 정의 렌더링 파이프라인에서 정점 또는 인스턴스 버퍼로 사용하기 위해 별도의 포인트 버퍼를 준비합니다. `drawGpuPoints()`가 자동으로 호출합니다.
 - 저장된 순서대로 모든 정점을 연속된 float 7개인 `{ pos.xyz, color.rgba }`로 패킹하며, 포인트당 총 28바이트를 사용합니다. 인덱스와 현재 프리미티브 모드는 업로드에 영향을 주지 않습니다.
 - 색상 수가 정점 수 이상일 때만 정점별 색상을 사용합니다. 그 외에는 모든 포인트에 흰색 `(1, 1, 1, 1)`을 적용하여 포인트 셰이더에서 현재 그리기 색상이 반영되도록 합니다.
