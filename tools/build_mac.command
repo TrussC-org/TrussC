@@ -8,6 +8,11 @@
 # NOTE: If macOS blocks this script, right-click and select "Open"
 # =============================================================================
 
+if [ "$(uname)" != "Darwin" ]; then
+    echo "ERROR: This script is for macOS. On Linux use tools/build_linux.sh; on Windows use tools/build_win.bat."
+    exit 1
+fi
+
 # Move to script directory
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$SCRIPT_DIR"
@@ -46,14 +51,6 @@ while [ "$#" -gt 0 ]; do
     esac
     shift
 done
-
-if [ "$(uname)" != "Darwin" ]; then
-    echo "ERROR: This script is for macOS. On Linux use tools/build_linux.sh; on Windows use tools/build_win.bat."
-    if [ "$NON_INTERACTIVE" = false ]; then
-        read -p "Press Enter to close..."
-    fi
-    exit 1
-fi
 
 echo "=========================================="
 echo "  trusscli Build Script"
@@ -195,11 +192,21 @@ if echo "$SHELL" | grep -q 'zsh'; then
     SHELL_RC="$HOME/.zshrc"
     SHELL_TYPE="zsh"
 else
-    SHELL_RC="$HOME/.bash_profile"
+    # Never create a bash login file that would shadow .bash_login or .profile.
+    if [ -f "$HOME/.bash_profile" ]; then
+        SHELL_RC="$HOME/.bash_profile"
+    elif [ -f "$HOME/.bashrc" ]; then
+        SHELL_RC="$HOME/.bashrc"
+    else
+        SHELL_RC=""
+    fi
     SHELL_TYPE="bash"
 fi
 
-if grep -q 'trusscli completion' "$SHELL_RC" 2>/dev/null; then
+if [ -z "$SHELL_RC" ]; then
+    echo "To enable tab completion, add this line to your shell rc file:"
+    echo "eval \"\$(trusscli completion $SHELL_TYPE)\""
+elif grep -q 'trusscli completion' "$SHELL_RC" 2>/dev/null; then
     echo "Shell completion already configured."
 else
     echo ""

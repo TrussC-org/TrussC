@@ -49,9 +49,9 @@ inline std::string joinPath(const fs::path& dir, const fs::path& file) {
     return pathToUtf8(dir / file);
 }
 
-// Get absolute path
+// Resolve relative paths against the data folder; absolute paths pass through.
 inline std::string getAbsolutePath(const fs::path& path) {
-    return pathToUtf8(std::filesystem::absolute(path));
+    return pathToUtf8(path.is_absolute() ? path : fs::absolute(getDataPath(path)));
 }
 
 // =============================================================================

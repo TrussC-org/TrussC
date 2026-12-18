@@ -1488,10 +1488,17 @@ trusscli doctor                Check the dev environment
 trusscli clean                 Delete build directories (--all: every target's, incl. xcode-ios, and the generated build-web.* scripts)
 trusscli build                 Build (auto-selects native; configures first when the build folder has no CMake cache; -j N caps parallel jobs; --dry-run prints the cmake commands). Prints a short progress line, warnings/errors and a Done:/Failed: summary; the full output is in <build folder>/build.log; --verbose shows it all on screen
 trusscli run                   Build and launch
+trusscli profile               Print one profiler report (--seconds N / --json)
 trusscli pack                  Package the native app into pack/ (pack.json; --release / --archive / --installer / --init)
 trusscli version               Show version (trusscli + current TrussC)
 ```
 Common options: `-p, --path <path>`, `--tc-root <path>`, `-h, --help` (per-command help).
+
+For a terminal profiler report, launch `trusscli run --mcp --relwithdebinfo` and run
+`trusscli profile --seconds 5` in another terminal in the same project.
+`trusscli profile --json > profile.json` prints the raw `tc_get_profile` payload for scripts.
+Both commands print once and exit. See [PROFILER.md](PROFILER.md#terminal-report) for filters and attachment options.
+
 
 Packaging uses `pack.json`; the Hub button is **Pack**. Until v1.0.0, `dist` remains a deprecated alias and `dist.json` is a warning-producing fallback when `pack.json` is absent. When both exist, `pack.json` wins. When only `dist.json` exists, rename it before packaging:
 
@@ -3121,9 +3128,9 @@ SaveResult appendToFile(const fs::path & path, const std::string & content)  // 
 bool createDirectory(const fs::path & path)  // Creates a directory and any missing parent directories.
 bool directoryExists(const fs::path & path)  // Checks whether a path refers to an existing directory.
 bool fileExists(const fs::path & path)  // Checks whether a path refers to an existing regular file.
-std::string getAbsolutePath(const fs::path & path)  // Returns an absolute path.
+std::string getAbsolutePath(const fs::path & path)  // Returns an absolute path in the data folder.
 std::string getBaseName(const fs::path & path)  // Returns a filename without its final extension.
-fs::path getDataPath(const fs::path & filename)  // Resolves a path relative to the application data directory.
+fs::path getDataPath(const fs::path & filename)  // Returns an absolute path inside the data folder.
 fs::path getDataPathRoot()  // Return the current data path root.
 fs::path getExecutableDir()  // Returns the directory containing the running executable.
 fs::path getExecutablePath()  // Returns the path of the running executable.
@@ -3133,6 +3140,7 @@ int64_t getFileSize(const fs::path & path)  // Returns a file's size in bytes.
 std::string getParentDirectory(const fs::path & path)  // Returns the parent portion of a path.
 fs::path getTempPath(const fs::path & path = fs::path(""))  // Return a path for temporary files.
 fs::path getUserDataPath(const fs::path & path = fs::path(""))  // Return a path for files the app writes and keeps.
+fs::path getWorkingDir()  // Returns the current working directory.
 std::string joinPath(const fs::path & dir, const fs::path & file)  // Joins two filesystem paths.
 std::vector<fs::path> listDirectory(const fs::path & path)  // Lists the immediate files and directories in a directory.
 const char * loadErrorName(LoadError e)  // Returns the short name of a load error.
@@ -5065,6 +5073,13 @@ RuntimeSettings & RuntimeSettings::reserveUniformBuffer(int bytes)  // Sets the 
 SaveResult SaveResult::fail(SaveError error, std::string message = std::string())  // Creates an operation result with an error category and message.
 bool SaveResult::ok() const  // Returns whether the operation succeeded.
 SaveResult SaveResult::success()  // Creates a successful operation result.
+```
+
+### Scene3D — A Node holding an independent 3D world. Its transform does not move the world. Each explicitly registered camera draws the children in tree order, once per camera in registration order. Nested scenes repeat for each outer camera. Without a registered camera it skips children and warns once until registration changes; register a camera with addCamera(). Unregistered CameraNodes do not activate a pass. Picking uses only screen views; TextureNode-to-world picking has no API in v1.
+
+```cpp
+void Scene3D::addCamera(std::shared_ptr<CameraNode> camera)  // Registers and retains a camera at the end of the pass order. Null and duplicate registrations are ignored. Parenting is separate: use addChild() to place its pose in the world. Changes during drawing apply to the next traversal.
+void Scene3D::removeCamera(std::shared_ptr<CameraNode> camera)  // Unregisters a camera without removing it from the Node tree. An unregistered camera is ignored.
 ```
 
 ### ScreenRecorder — Records rendered window or Fbo frames to a video file.
