@@ -23,6 +23,16 @@ Until v1.0.0, `dist` remains a deprecated alias and `dist.json` is read with a w
 
 For apps and addons written for v0.8, these are the source and behavior changes in v0.9.0.
 
+### getAbsolutePath() uses the data folder
+
+`getAbsolutePath(p)` now resolves relative paths against the data folder through `getDataPath()`, like openFrameworks. Absolute paths pass through unchanged, and the result remains a UTF-8 string. `getDataPath()` returns an absolute `fs::path` in the data folder, with absolute inputs unchanged.
+
+Earlier versions resolved relative paths against the current working directory. To keep that behavior, use the new `getWorkingDir()` getter:
+
+```cpp
+void tcApp::setup() { auto path = joinPath(getWorkingDir(), "a.png"); }
+```
+
 ### VideoPlayer and VideoGrabber getPixels()
 
 `VideoPlayer::getPixels()` and `VideoGrabber::getPixels()` now return `const Pixels&` instead of a raw pointer, giving read-only access to frame dimensions, format and RGBA bytes.

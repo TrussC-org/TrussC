@@ -200,6 +200,48 @@ TC_CORE_TEST_MAIN() {
         const fs::path abs = sandbox / "already_absolute.bin";
         check("getDataPath(absolute): passthrough unchanged",
               fs::path(getDataPath(abs)) == abs);
+
+        const fs::path relative = fs::path(u8"日本語") / "missing.txt";
+        check("getAbsolutePath(relative): data-relative UTF-8, missing file",
+              utf8ToPath(getAbsolutePath(relative)) == sandbox / relative);
+        check("getAbsolutePath(empty): data folder",
+              utf8ToPath(getAbsolutePath("")) == getDataPath(""));
+        const fs::path absolute = sandbox / "sub" / ".." / relative;
+        check("getAbsolutePath(absolute): preserves components unchanged",
+              getAbsolutePath(absolute) == pathToUtf8(absolute));
+
+        const fs::path workingDir = fs::current_path();
+        check("getWorkingDir: absolute current working directory",
+              getWorkingDir().is_absolute() && getWorkingDir() == workingDir);
+        check("joinPath(getWorkingDir(), relative): old CWD behavior",
+              utf8ToPath(joinPath(getWorkingDir(), relative)) == fs::absolute(relative));
+        fs::current_path(sandbox);
+        check("getWorkingDir: follows working directory changes",
+              getWorkingDir() == fs::current_path());
+        check("getAbsolutePath: independent of working directory",
+              utf8ToPath(getAbsolutePath(relative)) == sandbox / relative);
+        fs::current_path(workingDir);
+
+#if defined(__linux__) && !defined(__ANDROID__)
+        // Linux allows removing the current directory, making current_path fail.
+        const fs::path removedDir = sandbox / "removed-working-directory";
+        fs::create_directory(removedDir);
+        fs::current_path(removedDir);
+        fs::remove(removedDir);
+        int warnings = 0;
+        auto listener = getLogger().onLog.listen([&](LogEventArgs& e) {
+            if (e.level == LogLevel::Warning &&
+                e.message.find("Cannot get current working directory:") != string::npos) {
+                ++warnings;
+            }
+        });
+        checkNoThrow("getWorkingDir: failure returns empty without throwing", [&] {
+            return getWorkingDir().empty() && getWorkingDir().empty();
+        });
+        check("getWorkingDir: each failure logs a warning", warnings == 2);
+        fs::current_path(workingDir);
+        check("getWorkingDir: recovers after failure", getWorkingDir() == workingDir);
+#endif
     }
 
     // --- 2. text round-trip: ASCII / Japanese name / Japanese content ---
@@ -424,7 +466,7 @@ TC_CORE_TEST_MAIN() {
             const fs::path p = root / fs::path(nfdJson);
             return utf8ToPath(joinPath(root, fs::path(nfdJson))) == p &&
                    utf8ToPath(getParentDirectory(p)) == root &&
-                   utf8ToPath(getAbsolutePath(p)) == fs::absolute(p);
+                   utf8ToPath(getAbsolutePath(p)) == getDataPath(p);
         });
 
         // loadJson logs the path after a successful parse (logVerbose, which

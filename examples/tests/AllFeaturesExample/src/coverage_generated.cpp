@@ -55,6 +55,7 @@ static void cover_file() {
     (void)getParentDirectory(af::val<const fs::path>());
     (void)getTempPath(af::val<const fs::path>());
     (void)getUserDataPath(af::val<const fs::path>());
+    (void)getWorkingDir();
     (void)joinPath(af::val<const fs::path>(), af::val<const fs::path>());
     (void)listDirectory(af::val<const fs::path>());
     (void)loadErrorName(af::val<LoadError>());
