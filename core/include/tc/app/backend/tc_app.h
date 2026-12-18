@@ -1732,12 +1732,30 @@ enum {
     type what struct fields actually contain useful values, so you
     should first check the event type before reading other struct
     fields.
+
+    NOTES on key_code vs char_code:
+
+    - .key_code is the physical key position on a US keyboard layout
+      (e.g. on a German layout, the 'Z' key is SAPP_KEYCODE_Y), the
+      .key_code field is only populated in the SAPP_EVENTTYPE_KEY_UP/DOWN
+      events
+    - .char_code in SAPP_EVENTTYPE_KEY_UP/DOWN events is the localized
+      UNICODE code point with Shift/CapsLock applied (not implemented
+      for Android and iOS)
+    - keys pressed with Alt/AltGr modifiers, or 'unprintable' characters
+      give a .char_code = 0
+    - for regular text input, use the SAPP_EVENTTYPE_CHAR event's
+      .char_code field
+    - there are minor platform differences for dead key behaviour
+      (e.g. Circumflex+Acute+Grave Accent), if possible don't rely on those
+      for multi-platform apps
+
 */
 typedef struct sapp_event {
     uint64_t frame_count;               // current frame counter, always valid, useful for checking if two events were issued in the same frame
     sapp_event_type type;               // the event type, always valid
     sapp_keycode key_code;              // the virtual key code, only valid in KEY_UP, KEY_DOWN
-    uint32_t char_code;                 // the UTF-32 character code, only valid in CHAR events
+    uint32_t char_code;                 // the UTF-32 character code, valid in CHAR, KEY_UP and KEY_DOWN events
     bool key_repeat;                    // true if this is a key-repeat event, valid in KEY_UP, KEY_DOWN and CHAR
     uint32_t modifiers;                 // current modifier keys, valid in all key-, char- and mouse-events
     sapp_mousebutton mouse_button;      // mouse button that was pressed or released, valid in MOUSE_DOWN, MOUSE_UP
@@ -4215,6 +4233,31 @@ static void _sapp_tc_apply_cursor(sapp_mouse_cursor cursor, bool shown) {
 @property (assign) _sapp_tc_window_t* w;
 @end
 
+// [TrussC] Upstream #1671 helper with fork private prefix.
+// return unicode codepoint of a key event with shift applied
+// alt modifier or non-printable returns 0
+static uint32_t _sapp_tc_macos_key_char(NSEvent* ev) {
+    const NSEventModifierFlags flags = ev.modifierFlags;
+    if (flags & NSEventModifierFlagOption) {
+        return 0;
+    }
+    NSString* chars = [ev charactersByApplyingModifiers:(flags & (NSEventModifierFlagShift | NSEventModifierFlagCapsLock))];
+    uint32_t chr = 0;
+    if (chars.length == 1) {
+        chr = [chars characterAtIndex:0];
+    } else if ((chars.length == 2) &&
+        CFStringIsSurrogateHighCharacter([chars characterAtIndex:0]) &&
+        CFStringIsSurrogateLowCharacter([chars characterAtIndex:1]))
+    {
+        chr = CFStringGetLongCharacterForSurrogatePair([chars characterAtIndex:0], [chars characterAtIndex:1]);
+    }
+    // filter ctrl chars, DEL, lone surrogates and function key codes (arrows, F-keys, ...)
+    if ((chr < 0x20) || (chr == 0x7F) || ((chr >= 0xD800) && (chr <= 0xDFFF)) || ((chr >= 0xF700) && (chr <= 0xF8FF))) {
+        chr = 0;
+    }
+    return chr;
+}
+
 @implementation _sapp_tc_view
 
 - (BOOL)acceptsFirstResponder { return YES; }
@@ -4303,6 +4346,7 @@ static void _sapp_tc_apply_cursor(sapp_mouse_cursor cursor, bool shown) {
     memset(&e, 0, sizeof(e));
     e.type = down ? SAPP_EVENTTYPE_KEY_DOWN : SAPP_EVENTTYPE_KEY_UP;
     e.key_code = _sapp_tc_translate_key(ev.keyCode);
+    e.char_code = _sapp_tc_macos_key_char(ev); // [TrussC] per-window key dispatch
     e.key_repeat = ev.isARepeat;
     e.modifiers = _sapp_tc_mods(ev);
     _sapp_tc_send(w, &e);
@@ -8380,13 +8424,61 @@ static void _sapp_tc_win32_scroll_event(_sapp_tc_window_t* w, float x, float y) 
     _sapp_tc_send(w, &e);
 }
 
-static void _sapp_tc_win32_key_event(_sapp_tc_window_t* w, sapp_event_type type, int scancode, bool repeat) {
+/* don't laugh, but this seems to be the easiest and most robust
+   way to check if we're running on Win10
+
+   From: https://github.com/videolan/vlc/blob/232fb13b0d6110c4d1b683cde24cf9a7f2c5c2ea/modules/video_output/win32/d3d11_swapchain.c#L263
+*/
+static bool _sapp_tc_win32_is_win10_or_greater(void) {
+    HMODULE h = GetModuleHandleW(L"kernel32.dll");
+    if (NULL != h) {
+        return (NULL != GetProcAddress(h, "GetSystemCpuSetInformation"));
+    } else {
+        return false;
+    }
+}
+
+// returns localized unicode code point of key event with shift and caps lock
+// applied, return 0 on: Alt/AltGr modifier, result wouldn't be exactly one code point
+// or when windows version is <Win10
+static uint32_t _sapp_tc_win32_key_to_unicode(UINT vk, int scan_code, uint32_t mods) {
+    if (!_sapp_tc_win32_is_win10_or_greater() || (mods & SAPP_MODIFIER_ALT)) {
+        return 0;
+    }
+    // [TrussC] Local state: only Shift/Caps Lock, shared by neither windows nor IME.
+    BYTE key_state[256] = {0};
+    // fake keyboard state with only Shift and Caps Lock
+    key_state[VK_SHIFT] = (mods & SAPP_MODIFIER_SHIFT) ? 0x80 : 0x00;
+    key_state[VK_CAPITAL] = (GetKeyState(VK_CAPITAL) & 1) ? 0x01 : 0x00;
+
+    WCHAR chars[4] = {0};
+    // NOTE: flags 0x04 means "don't change keyboard state"
+    const int num_chars = ToUnicodeEx(vk, (UINT)scan_code, key_state, chars, 4, 0x4, GetKeyboardLayout(0));
+    uint32_t chr = 0;
+    if ((num_chars == 1) || (num_chars < 0)) {
+        // NOTE: num_chars < 0 means 'dead key', in that case chars[0] is the accent character (e.g. '^')
+        chr = chars[0];
+    } else if ((num_chars == 2) &&
+        (chars[0] >= 0xD800) && (chars[0] <= 0xDBFF) &&
+        (chars[1] >= 0xDC00) && (chars[1] <= 0xDFFF))
+    {
+        chr = 0x10000 + (((uint32_t)chars[0] - 0xD800) << 10) + ((uint32_t)chars[1] - 0xDC00);
+    }
+    // filter ctrl chars, DEL and unpaired surrogates
+    if ((chr < 0x20) || (chr == 0x7F) || ((chr >= 0xD800) && (chr <= 0xDFFF))) {
+        chr = 0;
+    }
+    return chr;
+}
+
+static void _sapp_tc_win32_key_event(_sapp_tc_window_t* w, sapp_event_type type, UINT vk, int scancode, bool repeat) {
     sapp_event e;
     memset(&e, 0, sizeof(e));
     e.type = type;
     e.key_code = _sapp_tc_translate_key(scancode);
     e.key_repeat = repeat;
     e.modifiers = _sapp_tc_win32_mods();
+    e.char_code = _sapp_tc_win32_key_to_unicode(vk, scancode, e.modifiers); // [TrussC] per-window key dispatch
     _sapp_tc_send(w, &e);
     /* Ctrl+V paste notification (exact-CTRL match, sokol_app.h parity); the
        app reads the clipboard in its handler */
@@ -8957,12 +9049,12 @@ static LRESULT _sapp_tc_wndproc_impl(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
             /* 9-bit scancode incl. the extended bit (distinguishes L/R
                Ctrl/Alt and keypad Enter); SYS variants fall through to
                DefWindowProc below so Alt+F4 etc. keep working */
-            _sapp_tc_win32_key_event(w, SAPP_EVENTTYPE_KEY_DOWN,
+            _sapp_tc_win32_key_event(w, SAPP_EVENTTYPE_KEY_DOWN, (UINT)wParam,
                 (int)(HIWORD(lParam) & 0x1FF), 0 != (lParam & 0x40000000));
             break;
         case WM_KEYUP:
         case WM_SYSKEYUP:
-            _sapp_tc_win32_key_event(w, SAPP_EVENTTYPE_KEY_UP,
+            _sapp_tc_win32_key_event(w, SAPP_EVENTTYPE_KEY_UP, (UINT)wParam,
                 (int)(HIWORD(lParam) & 0x1FF), false);
             break;
         case WM_ENTERSIZEMOVE:
@@ -12202,11 +12294,44 @@ static void _sapp_tc_x11_scroll_event(_sapp_tc_window_t* w, float x, float y, ui
     _sapp_tc_send(w, &e);
 }
 
-static void _sapp_tc_x11_key_event(_sapp_tc_window_t* w, sapp_event_type type, sapp_keycode key, bool repeat, uint32_t mods) {
+// [TrussC] Upstream #1671, using the fork shared display.
+// returns the localized unicode codepoint of a key event with Shift, Caps Lock
+// and NumLock applied, returns 0 with Alt/AltGr modifier, or if the key doesn't
+// produce a printable character
+static uint32_t _sapp_tc_x11_keyevent_to_unicode(const XKeyEvent* ev) {
+    // NOTE: Mod1Mask is Alt and Mod5Mask is AltGr in standard XKB setups
+    if (ev->state & (Mod1Mask | Mod5Mask)) {
+        return 0;
+    }
+
+    // NOTE: only use Shift, CapsLock, NumLock (Mod2Mask in standard XKB setups)
+    // and the keyboard layout group (bits 13 and 14), ignore Ctrl
+    const uint32_t mods = ev->state & (ShiftMask|LockMask|Mod2Mask|(1<<13)|(1<<14));
+    uint32_t mods_ret = 0;
+    KeySym keysym = NoSymbol;
+    if (!XkbLookupKeySym(_sapp_tc.display, (KeyCode)ev->keycode, mods, &mods_ret, &keysym)) {
+        return 0;
+    }
+
+    // NOTE: ignore keypad keys with NumLock off (XK_KP_Home..XK_KP_Delete),
+    // _sapp_tc_x11_keysym_to_unicode would map some of them to digits
+    if ((keysym >= XK_KP_Home) && (keysym <= XK_KP_Delete)) {
+        return 0;
+    }
+    const int32_t chr = _sapp_tc_x11_keysym_to_unicode(keysym);
+    // filter ctrl chars, DEL, surrogates and keysyms without unicode mapping (-1)
+    if ((chr < 0x20) || (chr == 0x7F) || ((chr >= 0xD800) && (chr <= 0xDFFF)) || (chr > 0x10FFFF)) {
+        return 0;
+    }
+    return (uint32_t)chr;
+}
+
+static void _sapp_tc_x11_key_event(_sapp_tc_window_t* w, sapp_event_type type, sapp_keycode key, uint32_t char_code, bool repeat, uint32_t mods) {
     sapp_event e;
     memset(&e, 0, sizeof(e));
     e.type = type;
     e.key_code = key;
+    e.char_code = char_code; // [TrussC] upstream #1671
     e.key_repeat = repeat;
     e.modifiers = mods;
     _sapp_tc_send(w, &e);
@@ -13074,7 +13199,7 @@ static void _sapp_tc_x11_process_event(XEvent* ev) {
             uint32_t mods = _sapp_tc_x11_mods(ev->xkey.state);
             mods |= _sapp_tc_x11_key_modifier_bit(key);
             const sapp_tc_window handle{w->win_id};
-            _sapp_tc_x11_key_event(w, SAPP_EVENTTYPE_KEY_DOWN, key, repeat, mods);
+            _sapp_tc_x11_key_event(w, SAPP_EVENTTYPE_KEY_DOWN, key, _sapp_tc_x11_keyevent_to_unicode(&ev->xkey), repeat, mods);
             if (!(w = _sapp_tc_lookup(handle))) break;
             KeySym keysym = 0;
             XLookupString(&ev->xkey, NULL, 0, &keysym, NULL);
@@ -13092,7 +13217,7 @@ static void _sapp_tc_x11_process_event(XEvent* ev) {
             _sapp_tc_x11_keyrelease_repeat(w, keycode);
             uint32_t mods = _sapp_tc_x11_mods(ev->xkey.state);
             mods &= ~_sapp_tc_x11_key_modifier_bit(key);
-            _sapp_tc_x11_key_event(w, SAPP_EVENTTYPE_KEY_UP, key, false, mods);
+            _sapp_tc_x11_key_event(w, SAPP_EVENTTYPE_KEY_UP, key, _sapp_tc_x11_keyevent_to_unicode(&ev->xkey), false, mods);
             break;
         }
         case ButtonPress: {
@@ -17697,6 +17822,58 @@ _SOKOL_PRIVATE sapp_keycode _sapp_tc_emsc_translate_key(const char* str) {
     return SAPP_KEYCODE_INVALID;
 }
 
+// returns the unicode code point of KeyboardEvent.key (with shift and caps-lock
+// applied by browser), 0 if alt is pressed or if the key string is not
+// exactly one printable character
+_SOKOL_PRIVATE uint32_t _sapp_tc_emsc_key_char(const EmscriptenKeyboardEvent* ev) {
+    SOKOL_ASSERT(ev);
+    if (ev->altKey) {
+        return 0;
+    }
+    // NOTE: ev->key is a zero-terminated UTF-8 string in a fixed-size array
+    // of 32 bytes, get the string length, but don't look at more than 5 bytes
+    const uint8_t* s = (const uint8_t*)ev->key;
+    int len = 0;
+    while ((len < 5) && (s[len] != 0)) {
+        len += 1;
+    }
+    if (len == 0) {
+        return 0;
+    }
+    uint32_t chr = 0;
+    int num_bytes = 0;
+    if (s[0] < 0x80) {
+        chr = s[0];
+        num_bytes = 1;
+    } else if ((s[0] & 0xE0) == 0xC0) {
+        chr = (uint32_t)(s[0] & 0x1F);
+        num_bytes = 2;
+    } else if ((s[0] & 0xF0) == 0xE0) {
+        chr = (uint32_t)(s[0] & 0x0F);
+        num_bytes = 3;
+    } else if ((s[0] & 0xF8) == 0xF0) {
+        chr = (uint32_t)(s[0] & 0x07);
+        num_bytes = 4;
+    } else {
+        return 0;
+    }
+    // more than one code point, or a truncated sequence?
+    if (len != num_bytes) {
+        return 0;
+    }
+    for (int i = 1; i < num_bytes; i++) {
+        if ((s[i] & 0xC0) != 0x80) {
+            return 0;
+        }
+        chr = (chr << 6) | (uint32_t)(s[i] & 0x3F);
+    }
+    // filter ctrl chars and DEL
+    if ((chr < 0x20) || (chr == 0x7F)) {
+        return 0;
+    }
+    return chr;
+}
+
 // returns true if the key code is a 'character key', this is used to decide
 // if a key event needs to bubble up to create a char event
 _SOKOL_PRIVATE bool _sapp_tc_emsc_is_char_key(sapp_keycode key_code) {
@@ -17732,6 +17909,7 @@ _SOKOL_PRIVATE EM_BOOL _sapp_tc_emsc_key_cb(int emsc_type, const EmscriptenKeybo
                 _sapp_tc.event.char_code = emsc_event->charCode;
                 consume_event |= !_sapp_tc.desc.html5.bubble_char_events;
             } else {
+                _sapp_tc.event.char_code = _sapp_tc_emsc_key_char(emsc_event);
                 if (0 != emsc_event->code[0]) {
                     // This code path is for desktop browsers which send untranslated 'physical' key code strings
                     // (which is what we actually want for key events)
