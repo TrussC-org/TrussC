@@ -90,6 +90,67 @@ void cpuChecks() {
         const Vec3 forward = getViewMatrix() * (getCameraPos() + Vec3(-1, 0, 0));
         check("parent rotation supplies direction", approxEq(forward.x, 0) && approxEq(forward.y, 0) && approxEq(forward.z, -1));
     }
+    // Off-center frustum: world origin projects to x=200 in this half viewport.
+    rig->setPos(0, 0, 0); rig->setScale(1); rig->setQuaternion(Quaternion{});
+    camera->setViewportNormalized(Rect(0, 0, 1, 1));
+    const Mat4 shifted = Mat4::frustum(-1, 2, -1, 1, 1, 100);
+    camera->setMatrices(Mat4{}, Mat4{});
+    camera->setProjection(shifted); // Also exits direct mode.
+    for (int convention : {0, 1}) {
+        internal::clipZOverrideForTests() = convention;
+        camera->useNodePose();
+        auto pass = camera->scopedView();
+        check("supplied lens and node lighting eye", pass.active() && getCameraPos() == Vec3(0, 0, 10) &&
+            same(getProjectionMatrix(), internal::toBackendClip(shifted)));
+        const auto context = target.camera.currentCameraContext;
+        const auto screen = context->worldToScreen(Vec3(0, 0, 0));
+        const Ray ray = context->screenPointToRay(screen.x, screen.y);
+        const Vec3 hit = ray.at(-ray.origin.z / ray.direction.z);
+        check("shifted screen-to-world picking ray", approxEq(screen.x, 200) && hit.length() < 0.001f);
+    }
+    internal::clipZOverrideForTests() = -1;
+    rig->setPos(3, 0, 0);
+    {
+        auto pass = camera->scopedView();
+        check("supplied lens follows parent pose", pass.active() && approxEq(getViewMatrix().m[3], -3) &&
+            getCameraPos() == Vec3(3, 0, 10));
+    }
+    camera->setProjection(Mat4::scale(0));
+    Mat4 badProjection; badProjection.m[0] = std::numeric_limits<float>::quiet_NaN();
+    camera->setProjection(badProjection); camera->setFov(0);
+    {
+        auto pass = camera->scopedView();
+        check("invalid projection or lens retains supplied lens", pass.active() &&
+            same(getProjectionMatrix(), internal::toBackendClip(shifted)));
+    }
+    for (int setter = 0; setter < 6; ++setter) {
+        camera->setProjection(shifted);
+        switch (setter) {
+            case 0: camera->setPerspective(TAU / 6, 1, 100); break;
+            case 1: camera->setOrtho(80, 1, 100); break;
+            case 2: camera->setFov(TAU / 6); break;
+            case 3: camera->setFovDeg(60); break;
+            case 4: camera->setNearClip(1); break;
+            case 5: camera->setFarClip(100); break;
+        }
+        auto pass = camera->scopedView();
+        const Mat4 computed = camera->isOrtho() ? Mat4::ortho(-60, 60, -40, 40, 1, 100)
+            : Mat4::perspective(TAU / 6, 1.5f, 1, 100);
+        check("last lens setter restores computed lens", pass.active() &&
+            same(getProjectionMatrix(), internal::toBackendClip(computed)));
+    }
+    // Orbit pose and distance updates must preserve an explicitly supplied lens,
+    // even when the stored computed lens is orthographic.
+    auto* orbit = camera->addMod<OrbitMod>();
+    camera->setProjection(shifted);
+    orbit->setDistance(20);
+    {
+        auto pass = camera->scopedView();
+        check("OrbitMod preserves supplied projection", pass.active() &&
+            same(getProjectionMatrix(), internal::toBackendClip(shifted)));
+    }
+    camera->removeMod<OrbitMod>();
+    camera->setViewportNormalized(Rect(0.5f, 0, 0.5f, 1));
     Mat4 glProjection = Mat4::perspective(TAU / 6, 0.75f, 0.5f, 400);
     const Mat4 directView = Mat4::lookAt(Vec3(5, 6, 7), Vec3(5, 6, 0), Vec3(0, 1, 0));
     camera->setMatrices(directView, glProjection);

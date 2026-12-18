@@ -81841,9 +81841,9 @@ void tcApp::draw() {
 
 ["CameraNode::setPerspective"]
 category = "scene_graph"
-description.en = "Stores the perspective lens. Fov is in radians, greater than zero and less than TAU / 2. Clips must be finite with 0 < nearClip < farClip. Invalid input retains the previous settings. In direct matrix mode, call useNodePose() to use the stored lens."
-description.ja = "透視投影を保存します。視野角はラジアンで 0 より大きく TAU / 2 未満です。クリップ距離は有限で 0 < nearClip < farClip が必要です。不正な入力では前の設定を保持します。直接行列モードでは useNodePose() で保存したレンズを使います。"
-description.ko = "원근 렌즈를 저장합니다. 시야각은 라디안이며 0보다 크고 TAU / 2보다 작아야 합니다. 클립 거리는 유한하며 0 < nearClip < farClip이어야 합니다. 잘못된 입력은 이전 설정을 유지합니다. 직접 행렬 모드에서는 useNodePose()로 저장한 렌즈를 사용합니다."
+description.en = "Stores the perspective lens. Fov is in radians, greater than zero and less than TAU / 2. Clips must be finite with 0 < nearClip < farClip. Invalid input retains the previous settings. A valid call selects this computed lens and the Node pose."
+description.ja = "透視投影を保存します。視野角はラジアンで 0 より大きく TAU / 2 未満です。クリップ距離は有限で 0 < nearClip < farClip が必要です。不正な入力では前の設定を保持します。有効な呼び出しで計算レンズとノード姿勢を選びます。"
+description.ko = "원근 렌즈를 저장합니다. 시야각은 라디안이며 0보다 크고 TAU / 2보다 작아야 합니다. 클립 거리는 유한하며 0 < nearClip < farClip이어야 합니다. 잘못된 입력은 이전 설정을 유지합니다. 유효한 호출은 계산 렌즈와 노드 자세를 선택합니다."
 snippet = '''
 // tcApp.cpp
 void tcApp::draw() {
@@ -81855,9 +81855,9 @@ void tcApp::draw() {
 
 ["CameraNode::setOrtho"]
 category = "scene_graph"
-description.en = "Stores an orthographic lens with a positive finite world-space view height. Width follows the viewport aspect, independent of camera distance. Clips follow setPerspective(). Direct matrix mode remains active until useNodePose()."
-description.ja = "有限で正のワールド座標の表示高さを持つ平行投影を保存します。幅は viewport の縦横比から決まり、カメラ距離には依存しません。クリップ距離は setPerspective() と同じです。直接行列モードは useNodePose() まで有効です。"
-description.ko = "유한한 양수의 월드 공간 높이로 직교 렌즈를 저장합니다. 너비는 viewport 비율을 따르며 카메라 거리와 무관합니다. 클립 거리는 setPerspective()와 같습니다. 직접 행렬 모드는 useNodePose()까지 유지됩니다."
+description.en = "Stores an orthographic lens with a positive finite world-space view height. Width follows the viewport aspect, independent of camera distance. Clips follow setPerspective(). A valid call selects this computed lens and the Node pose."
+description.ja = "有限で正のワールド座標の表示高さを持つ平行投影を保存します。幅は viewport の縦横比から決まり、カメラ距離には依存しません。クリップ距離は setPerspective() と同じです。有効な呼び出しで計算レンズとノード姿勢を選びます。"
+description.ko = "유한한 양수의 월드 공간 높이로 직교 렌즈를 저장합니다. 너비는 viewport 비율을 따르며 카메라 거리와 무관합니다. 클립 거리는 setPerspective()와 같습니다. 유효한 호출은 계산 렌즈와 노드 자세를 선택합니다."
 snippet = '''
 // tcApp.cpp
 void tcApp::draw() {
@@ -81869,9 +81869,9 @@ void tcApp::draw() {
 
 ["CameraNode::setFov"]
 category = "scene_graph"
-description.en = "Updates the stored perspective fov in radians without changing projection mode. Accepts finite values in (0, TAU / 2)."
-description.ja = "投影モードを変えず、保存した透視投影の視野角をラジアンで更新します。有限の (0, TAU / 2) の値を受け取ります。"
-description.ko = "투영 모드를 바꾸지 않고 저장된 원근 시야각을 라디안으로 갱신합니다. 유한한 (0, TAU / 2) 값을 받습니다."
+description.en = "Updates the stored perspective fov in radians and selects the computed lens and Node pose, preserving the stored perspective/ortho choice. Accepts finite values in (0, TAU / 2)."
+description.ja = "保存した透視投影の視野角をラジアンで更新し、計算レンズとノード姿勢を選びます。保存した透視・平行投影の選択は保持します。有限の (0, TAU / 2) の値を受け取ります。"
+description.ko = "저장된 원근 시야각을 라디안으로 갱신하고 계산 렌즈와 노드 자세를 선택합니다. 저장된 원근/직교 선택은 유지합니다. 유한한 (0, TAU / 2) 값을 받습니다."
 snippet = '''
 // tcApp.cpp
 void tcApp::draw() {
@@ -81882,9 +81882,9 @@ void tcApp::draw() {
 
 ["CameraNode::setFovDeg"]
 category = "scene_graph"
-description.en = "Updates the stored perspective fov in degrees without changing projection mode. Accepts finite values in (0, 180)."
-description.ja = "投影モードを変えず、保存した透視投影の視野角を度で更新します。有限の (0, 180) の値を受け取ります。"
-description.ko = "투영 모드를 바꾸지 않고 저장된 원근 시야각을 도 단위로 갱신합니다. 유한한 (0, 180) 값을 받습니다."
+description.en = "Updates the stored perspective fov in degrees and selects the computed lens and Node pose, preserving the stored perspective/ortho choice. Accepts finite values in (0, 180)."
+description.ja = "保存した透視投影の視野角を度で更新し、計算レンズとノード姿勢を選びます。保存した透視・平行投影の選択は保持します。有限の (0, 180) の値を受け取ります。"
+description.ko = "저장된 원근 시야각을 도 단위로 갱신하고 계산 렌즈와 노드 자세를 선택합니다. 저장된 원근/직교 선택은 유지합니다. 유한한 (0, 180) 값을 받습니다."
 snippet = '''
 // tcApp.cpp
 void tcApp::draw() {
@@ -81895,9 +81895,9 @@ void tcApp::draw() {
 
 ["CameraNode::setNearClip"]
 category = "scene_graph"
-description.en = "Updates the stored near clip. Requires a finite positive value less than the stored far clip."
-description.ja = "保存した近クリップ距離を更新します。有限で正の値、かつ保存した遠クリップ距離未満が必要です。"
-description.ko = "저장된 가까운 클립 거리를 갱신합니다. 유한한 양수이며 저장된 먼 클립 거리보다 작아야 합니다."
+description.en = "Updates the stored near clip. Requires a finite positive value less than the stored far clip. A valid call selects the computed lens and Node pose."
+description.ja = "保存した近クリップ距離を更新します。有限で正の値、かつ保存した遠クリップ距離未満が必要です。 有効な呼び出しで計算レンズとノード姿勢を選びます。"
+description.ko = "저장된 가까운 클립 거리를 갱신합니다. 유한한 양수이며 저장된 먼 클립 거리보다 작아야 합니다. 유효한 호출은 계산 렌즈와 노드 자세를 선택합니다."
 snippet = '''
 // tcApp.cpp
 void tcApp::draw() {
@@ -81908,9 +81908,9 @@ void tcApp::draw() {
 
 ["CameraNode::setFarClip"]
 category = "scene_graph"
-description.en = "Updates the stored far clip. Requires a finite value greater than the stored near clip."
-description.ja = "保存した遠クリップ距離を更新します。有限で保存した近クリップ距離より大きい値が必要です。"
-description.ko = "저장된 먼 클립 거리를 갱신합니다. 유한하며 저장된 가까운 클립 거리보다 커야 합니다."
+description.en = "Updates the stored far clip. Requires a finite value greater than the stored near clip. A valid call selects the computed lens and Node pose."
+description.ja = "保存した遠クリップ距離を更新します。有限で保存した近クリップ距離より大きい値が必要です。 有効な呼び出しで計算レンズとノード姿勢を選びます。"
+description.ko = "저장된 먼 클립 거리를 갱신합니다. 유한하며 저장된 가까운 클립 거리보다 커야 합니다. 유효한 호출은 계산 렌즈와 노드 자세를 선택합니다."
 snippet = '''
 // tcApp.cpp
 void tcApp::draw() {
@@ -82038,6 +82038,17 @@ void tcApp::draw() { CameraNode camera;
 }
 '''
 
+["CameraNode::setProjection"]
+category = "scene_graph"
+description.en = "Supplies a GL clip-Z [-1, 1] projection while the view and lighting eye follow the Node and its parents. The matrix is converted once per scope. Singular or non-finite input retains the previous settings. The last valid lens call wins: setPerspective, setOrtho, setFov, setFovDeg, setNearClip and setFarClip select the computed lens and Node pose; setMatrices overrides both matrices. useNodePose preserves a setProjection lens, but returns from setMatrices to the computed lens. OrbitMod pose and distance updates preserve a supplied projection. To restore the computed perspective lens, call setPerspective."
+description.ja = "GL clip-Z [-1, 1] の投影行列を指定し、ビューと照明用の視点はノードと親の姿勢から求めます。行列はスコープごとに一度変換します。特異または非有限の入力では前の設定を保持します。最後の有効なレンズ呼び出しが優先します。setPerspective、setOrtho、setFov、setFovDeg、setNearClip、setFarClip は計算レンズとノード姿勢に戻し、setMatrices は両行列を上書きします。useNodePose は setProjection の行列を保持し、setMatrices からは計算レンズに戻します。OrbitMod の姿勢と距離の更新は指定した投影を保持します。計算した透視投影に戻すには setPerspective を呼びます。"
+description.ko = "GL clip-Z [-1, 1] 투영 행렬을 지정하며 뷰와 조명 시점은 노드와 부모 자세에서 구합니다. 행렬은 스코프마다 한 번 변환합니다. 특이하거나 유한하지 않은 입력은 이전 설정을 유지합니다. 마지막 유효한 렌즈 호출이 우선합니다. setPerspective, setOrtho, setFov, setFovDeg, setNearClip, setFarClip은 계산 렌즈와 노드 자세로 돌아가며 setMatrices는 두 행렬을 덮어씁니다. useNodePose는 setProjection 행렬을 유지하고 setMatrices에서는 계산 렌즈로 돌아갑니다. OrbitMod의 자세 및 거리 갱신은 지정한 투영을 유지합니다. 계산한 원근 투영으로 돌아가려면 setPerspective를 호출합니다."
+snippet = '''
+void tcApp::draw() { CameraNode camera; camera.setPos(0, 0, 10);
+    camera.setProjection(Mat4::frustum(-1, 2, -1, 1, 1, 100)); if (auto view = camera.scopedView()) drawBox(1);
+    camera.setPerspective(TAU / 8, 1, 100); }
+'''
+
 ["CameraNode::setMatrices"]
 category = "scene_graph"
 description.en = "Selects direct world-view and GL clip-Z [-1, 1] projection matrices. The projection is converted once to the backend convention per scope. The lighting eye comes from inverse(view). Singular or non-finite input retains the previous settings. Direct matrices override node and parent pose."
@@ -82054,9 +82065,9 @@ void tcApp::draw() {
 
 ["CameraNode::useNodePose"]
 category = "scene_graph"
-description.en = "Returns to the stored lens and inherited node pose. Parent scale transforms the eye but does not zoom the lens; forward and up are orthonormalized. A degenerate pose skips the pass; use an if condition or check active() before drawing."
-description.ja = "保存したレンズと親を含むノード姿勢に戻します。親のスケールは視点位置に反映しますがレンズのズームには使わず、前方と上方向を正規直交化します。退化した姿勢ではパスをスキップするため、if 条件で明示的な bool 変換を使うか、描画前に active() を確認します。"
-description.ko = "저장된 렌즈와 상속된 노드 자세로 돌아갑니다. 부모 배율은 시점에 적용되지만 렌즈를 확대하지 않으며 앞과 위 방향을 정규 직교화합니다. 퇴화한 자세는 패스를 건너뛰므로 if 조건에서 명시적 bool 변환을 사용하거나 그리기 전에 active()를 확인합니다."
+description.en = "Uses the inherited Node pose, preserving a setProjection lens; after setMatrices, returns to the stored computed lens. Parent scale transforms the eye but does not zoom the lens; forward and up are orthonormalized. A degenerate pose skips the pass; use an if condition or check active() before drawing."
+description.ja = "親を含むノード姿勢を使い、setProjection の行列は保持します。setMatrices からは保存した計算レンズに戻します。親のスケールは視点位置に反映しますがレンズのズームには使わず、前方と上方向を正規直交化します。退化した姿勢ではパスをスキップするため、if 条件で明示的な bool 変換を使うか、描画前に active() を確認します。"
+description.ko = "상속된 노드 자세를 사용하며 setProjection 행렬을 유지합니다. setMatrices에서는 저장된 계산 렌즈로 돌아갑니다. 부모 배율은 시점에 적용되지만 렌즈를 확대하지 않으며 앞과 위 방향을 정규 직교화합니다. 퇴화한 자세는 패스를 건너뛰므로 if 조건에서 명시적 bool 변환을 사용하거나 그리기 전에 active()를 확인합니다."
 snippet = '''
 // tcApp.cpp
 void tcApp::draw() {

@@ -45,28 +45,31 @@ public:
     void setClearColor(const Color& color) { clearColor_ = color; }
     void enableClear() { clearEnabled_ = true; }
     void disableClear() { clearEnabled_ = false; }
+    // Last valid lens call selects the computed lens and Node pose; setProjection selects
+    // a supplied lens and Node pose; setMatrices overrides both; useNodePose preserves
+    // a setProjection lens, but returns from setMatrices to the computed lens.
     void setPerspective(float fovRadians, float nearClip, float farClip) {
         if (!validLens(false, fovRadians, orthoHeight_, nearClip, farClip)) { invalid(); return; }
-        fov_ = fovRadians; nearClip_ = nearClip; farClip_ = farClip; ortho_ = false;
+        fov_ = fovRadians; nearClip_ = nearClip; farClip_ = farClip; ortho_ = false; direct_ = suppliedProjection_ = false;
     }
     void setOrtho(float viewHeight, float nearClip, float farClip) {
         if (!validLens(true, fov_, viewHeight, nearClip, farClip)) {
             invalid(); return;
         }
-        orthoHeight_ = viewHeight; nearClip_ = nearClip; farClip_ = farClip; ortho_ = true;
+        orthoHeight_ = viewHeight; nearClip_ = nearClip; farClip_ = farClip; ortho_ = true; direct_ = suppliedProjection_ = false;
     }
     void setFov(float fovRadians) {
         if (!validLens(false, fovRadians, orthoHeight_, nearClip_, farClip_)) { invalid(); return; }
-        fov_ = fovRadians;
+        fov_ = fovRadians; direct_ = suppliedProjection_ = false;
     }
     void setFovDeg(float fovDegrees) { setFov(fovDegrees * (TAU / 360.0f)); }
     void setNearClip(float nearClip) {
         if (!validLens(ortho_, fov_, orthoHeight_, nearClip, farClip_)) { invalid(); return; }
-        nearClip_ = nearClip;
+        nearClip_ = nearClip; direct_ = suppliedProjection_ = false;
     }
     void setFarClip(float farClip) {
         if (!validLens(ortho_, fov_, orthoHeight_, nearClip_, farClip)) { invalid(); return; }
-        farClip_ = farClip;
+        farClip_ = farClip; direct_ = suppliedProjection_ = false;
     }
     float getFov() const { return fov_; }
     float getFovDeg() const { return fov_ * (360.0f / TAU); }
@@ -79,6 +82,13 @@ public:
     bool isClearEnabled() const { return clearEnabled_; }
     bool hasFbo() const { return fbo_ != nullptr; }
     // Projection input uses GL clip-Z [-1, 1], on every backend.
+    // View and lighting eye follow the Node and its parents. Invalid input retains settings.
+    void setProjection(const Mat4& projection) {
+        Mat4 inverse;
+        if (!finite(projection) || !projection.tryInvert(inverse)) { invalid(); return; }
+        directProjection_ = projection; suppliedProjection_ = true; direct_ = false;
+    }
+    // Both matrices are world-space inputs; the Node pose is ignored.
     void setMatrices(const Mat4& view, const Mat4& projection) {
         Mat4 inverseView, inverseProjection;
         if (!finite(view) || !finite(projection) || !view.tryInvert(inverseView) ||
@@ -87,7 +97,7 @@ public:
         if (!std::isfinite(eye.w) || eye.w == 0) { invalid(); return; }
         const Vec3 position(eye.x / eye.w, eye.y / eye.w, eye.z / eye.w);
         if (!finite(position)) { invalid(); return; }
-        directView_ = view; directProjection_ = projection; directEye_ = position; direct_ = true;
+        directView_ = view; directProjection_ = projection; directEye_ = position; direct_ = true; suppliedProjection_ = false;
     }
     void useNodePose() { direct_ = false; }
     TC_LUA_SKIP [[nodiscard]] CameraViewScope scopedView() const { return CameraViewScope(*this); }
@@ -164,7 +174,8 @@ private:
                     up.x, up.y, up.z, -up.dot(eye),
                     -forward.x, -forward.y, -forward.z, forward.dot(eye),
                     0, 0, 0, 1);
-        projection = lensProjection(ortho_, fov_, orthoHeight_, nearClip_, farClip_, aspect);
+        projection = suppliedProjection_ ? internal::toBackendClip(directProjection_)
+            : lensProjection(ortho_, fov_, orthoHeight_, nearClip_, farClip_, aspect);
         Mat4 inverseProjection;
         return finite(view) && finite(projection) && projection.tryInvert(inverseProjection);
     }
@@ -173,7 +184,7 @@ private:
     mutable bool warnedExpired_ = false;
     Rect viewport_{0, 0, 1, 1};
     Color clearColor_{0, 0, 0, 0};
-    bool clearEnabled_ = true, ortho_ = false, direct_ = false;
+    bool clearEnabled_ = true, ortho_ = false, direct_ = false, suppliedProjection_ = false;
     float fov_ = TAU / 8, nearClip_ = 0.1f, farClip_ = 10000, orthoHeight_ = 2;
     Mat4 directView_, directProjection_;
     Vec3 directEye_;

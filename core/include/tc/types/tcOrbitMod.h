@@ -257,7 +257,7 @@ private:
     }
     bool updateDistance(float distance) {
         auto* cam = camera();
-        if (cam && cam->ortho_) {
+        if (cam && cam->ortho_ && !cam->suppliedProjection_) {
             // Preserve configured framing; EasyCam likewise scales ortho height with distance.
             const double height = double(cam->orthoHeight_) * distance / orbit_.distance_;
             if (!std::isfinite(height) || height > std::numeric_limits<float>::max() ||

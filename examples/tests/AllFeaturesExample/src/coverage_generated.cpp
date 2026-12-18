@@ -1328,6 +1328,7 @@ struct Cover_CameraNode : af::Scope<CameraNode> {
         (void)af::val<CameraNode>().setPerspective(af::val<float>(), af::val<float>(), af::val<float>());
         (void)af::val<CameraNode>().setPos(af::val<const Vec3>());
         (void)af::val<CameraNode>().setPos(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<CameraNode>().setProjection(af::val<const Mat4>());
         (void)af::val<CameraNode>().setQuaternion(af::val<const Quaternion>());
         (void)af::val<CameraNode>().setRot(af::val<float>());
         (void)af::val<CameraNode>().setRotDeg(af::val<float>());
