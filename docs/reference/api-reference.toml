@@ -42979,16 +42979,19 @@ details.en = '''
 - `draw(x, y)` draws at the video dimensions; `draw(x, y, w, h)` scales the image to the specified rectangle.
 - Draws the latest uploaded frame or active poster without advancing playback; call `update()` separately. Without an allocated texture, it draws nothing.
 - Linux NV12 playback converts the Y and UV textures during drawing; an active poster uses an RGBA texture. See `VideoPlayer::load` for main-thread requirements and `Texture::draw` for the RGBA drawing path.
+- Both NV12 and RGBA drawing multiply RGB and alpha by the current `setColor()` value, including subsection drawing through `TextureNode`. The output uses straight alpha (RGB is not multiplied by alpha); the current blend mode controls compositing. NV12 frames have source alpha 1, so their output alpha is the drawing color's alpha.
 '''
 details.ja = '''
 - `draw(x, y)` は動画の寸法で描画し、`draw(x, y, w, h)` は指定した矩形に画像を拡大・縮小して描画します。
 - 再生を進めずに、最後にアップロードしたフレームまたは有効なポスターを描画します。`update()` は別途呼んでください。テクスチャが未確保の場合は何も描画しません。
 - Linux の NV12 再生では、描画時に Y と UV のテクスチャを変換します。有効なポスターは RGBA テクスチャを使用します。メインスレッドの要件は `VideoPlayer::load`、RGBA の描画経路は `Texture::draw` を参照してください。
+- NV12 と RGBA のどちらも、RGB とアルファに現在の `setColor()` の値を乗算します。`TextureNode` 経由の部分描画にも適用されます。出力はストレートアルファ（RGB にアルファを乗算しない）で、合成には現在のブレンドモードを使用します。NV12 フレームの元のアルファは 1 のため、出力アルファは描画色のアルファになります。
 '''
 details.ko = '''
 - `draw(x, y)`는 비디오 크기로 그리고, `draw(x, y, w, h)`는 지정한 사각형에 맞게 이미지를 확대하거나 축소하여 그립니다.
 - 재생을 진행하지 않고 마지막으로 업로드한 프레임 또는 활성 포스터를 그립니다. `update()`는 별도로 호출해야 합니다. 할당된 텍스처가 없으면 아무것도 그리지 않습니다.
 - Linux의 NV12 재생은 그릴 때 Y와 UV 텍스처를 변환합니다. 활성 포스터는 RGBA 텍스처를 사용합니다. 메인 스레드 요구 사항은 `VideoPlayer::load`, RGBA 그리기 경로는 `Texture::draw`를 참조하세요.
+- NV12와 RGBA 모두 RGB와 알파에 현재 `setColor()` 값을 곱하며, `TextureNode`를 통한 부분 그리기에도 적용됩니다. 출력은 스트레이트 알파(RGB에 알파를 곱하지 않음)를 사용하고, 현재 블렌드 모드로 합성합니다. NV12 프레임의 원본 알파는 1이므로 출력 알파는 그리기 색상의 알파입니다.
 '''
 snippet = '''
 void tcApp::draw() {

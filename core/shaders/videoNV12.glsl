@@ -20,6 +20,10 @@ void main() {
 @end
 
 @fs fs_nv12
+layout(binding=1) uniform fs_params {
+    vec4 color;
+};
+
 layout(binding=0) uniform texture2D texY;
 layout(binding=0) uniform sampler smpY;
 layout(binding=1) uniform texture2D texUV;
@@ -42,7 +46,7 @@ void main() {
         clamp(yy - 0.34414 * u - 0.71414 * v, 0.0, 1.0),
         clamp(yy + 1.772   * u,               0.0, 1.0),
         1.0
-    );
+    ) * color;
 }
 @end
 
