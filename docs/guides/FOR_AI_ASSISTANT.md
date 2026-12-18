@@ -5067,6 +5067,13 @@ bool SaveResult::ok() const  // Returns whether the operation succeeded.
 SaveResult SaveResult::success()  // Creates a successful operation result.
 ```
 
+### Scene3D — A Node holding an independent 3D world. Its transform does not move the world. Each explicitly registered camera draws the children in tree order, once per camera in registration order. Nested scenes repeat for each outer camera. Without a registered camera it skips children and warns once until registration changes; register a camera with addCamera(). Unregistered CameraNodes do not activate a pass. Picking uses only screen views; TextureNode-to-world picking has no API in v1.
+
+```cpp
+void Scene3D::addCamera(std::shared_ptr<CameraNode> camera)  // Registers and retains a camera at the end of the pass order. Null and duplicate registrations are ignored. Parenting is separate: use addChild() to place its pose in the world. Changes during drawing apply to the next traversal.
+void Scene3D::removeCamera(std::shared_ptr<CameraNode> camera)  // Unregisters a camera without removing it from the Node tree. An unregistered camera is ignored.
+```
+
 ### ScreenRecorder — Records rendered window or Fbo frames to a video file.
 
 ```cpp
