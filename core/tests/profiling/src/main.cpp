@@ -164,6 +164,38 @@ void check(bool ok, const char* description) {
     std::printf("%s: %s\n", ok ? "PASS" : "FAIL", description);
     if (!ok) ++failures;
 }
+#if TC_TEST_LINUX_PROFILER || TC_TEST_MACH_PROFILER || TC_TEST_WIN_PROFILER
+// ASan's use-after-return instrumentation moves local ProfileScope objects to
+// a fake stack (confirmed with GCC in the Weekly configuration). Native capture
+// deliberately accepts only the target's OS stack or the static ambient scope:
+// relaxing that validation, or calling ASan runtime helpers from a signal handler
+// / suspended-thread window, would break its safety contract. Exclude only the
+// real-capture stack-scope attribution expectations; direct scope, aggregation,
+// function/stack capture, ambient Idle and worker checks still run under ASan.
+#if defined(__SANITIZE_ADDRESS__)
+constexpr bool sampledScopeExpected = false;
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+constexpr bool sampledScopeExpected = false;
+#else
+constexpr bool sampledScopeExpected = true;
+#endif
+#else
+constexpr bool sampledScopeExpected = true;
+#endif
+void checkSampledScope(bool ok, const char* description) {
+    if (sampledScopeExpected) check(ok, description);
+    else std::printf("SKIP (ASan fake stack): %s\n", description);
+}
+template<class Predicate> bool waitForProfile(Predicate predicate) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    do {
+        if (predicate(getProfile())) return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    } while (std::chrono::steady_clock::now() < deadline);
+    return false;
+}
+#endif
 ProfileSymbols symbols;
 // Construction helpers retain the old, convenient frame-vector syntax. Every
 // read below goes through the real intern/store/count/compute path.
@@ -1518,8 +1550,8 @@ void samplerExitDiagnostics() {
             profileSamplerDiscoveryForTest.store(attempt == 2 ? throwUnknownSamplerDiscovery : throwSamplerDiscovery);
         check(startProfiling(1000, 10), "exception fixture starts sampler");
         if (attempt == 1) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(20));
-            check(isProfiling(), "restart is running before periodic discovery injection");
+            check(waitForProfile([](const Profile& profile) { return profile.samples > 0; }) && isProfiling(),
+                  "restart captures before periodic discovery injection");
             profileSamplerDiscoveryForTest.store(throwSamplerDiscovery);
         }
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
@@ -1556,16 +1588,19 @@ void samplerExitDiagnostics() {
         {
             ProfileScope scope(id, &typeid(Node), ProfilePhase::Update);
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
-            while (!alive() && std::chrono::steady_clock::now() < deadline) std::this_thread::yield();
-            check(alive(), "retirement fixture samples live Node before stop");
+            while (sampledScopeExpected && !alive() && std::chrono::steady_clock::now() < deadline) std::this_thread::yield();
+            checkSampledScope(alive(), "retirement fixture samples live Node before stop");
             if (abnormal) {
                 profileSamplerDiscoveryForTest.store(throwSamplerDiscovery);
-                while (isProfiling() && std::chrono::steady_clock::now() < deadline) std::this_thread::yield();
+                // Give discovery its own bound, independent of attribution.
+                const auto failureDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+                while (isProfiling() && std::chrono::steady_clock::now() < failureDeadline) std::this_thread::yield();
                 check(!isProfiling(), "periodic discovery failure stops sampled Node session");
             }
         }
         stopProfiling();
-        check(alive(), "stopped session retains live Node");
+        profileSamplerDiscoveryForTest.store(nullptr);
+        checkSampledScope(alive(), "stopped session retains live Node");
         node.reset();
         check(!alive(), "Node destruction retires samples after normal or abnormal stop");
     }
@@ -1825,8 +1860,18 @@ void aggregation() {
 
 #if TC_TEST_LINUX_PROFILER || TC_TEST_MACH_PROFILER || TC_TEST_WIN_PROFILER
 void eventBusy() {
-    const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(100);
-    while (std::chrono::steady_clock::now() < until) std::atomic_signal_fence(std::memory_order_seq_cst);
+    const auto* scope = currentProfileScope().load();
+    const auto id = scope ? scope->instanceId : 0;
+    const auto phase = scope ? scope->phase : ProfilePhase::Count;
+    const auto count = [&](const Profile& profile) {
+        if (!sampledScopeExpected) return profile.samples;
+        for (const auto& node : profile.nodes)
+            if (node.id == id) return node.byPhase[static_cast<size_t>(phase)];
+        return uint64_t{0};
+    };
+    const auto before = count(getProfile());
+    check(waitForProfile([&](const Profile& profile) { return count(profile) > before; }),
+          "event fixture observes a fresh sample before leaving callback");
 }
 struct HoverMod : Mod {
     int entered = 0, left = 0;
@@ -1916,9 +1961,10 @@ void eventCapture() {
                 if (node.id == id) return node.byPhase[static_cast<size_t>(phase)];
             return uint64_t{0};
         };
-        check(app->child->pressed && count(app->child->getInstanceId(), ProfilePhase::Event) > 0,
+        check(app->child->pressed && app->resized && app->dropped, "injected events reach child and App");
+        checkSampledScope(count(app->child->getInstanceId(), ProfilePhase::Event) > 0,
               "busy onMousePress samples belong to the innermost child as Event");
-        check(app->resized && app->dropped && count(app->getInstanceId(), ProfilePhase::Event) > 0,
+        checkSampledScope(count(app->getInstanceId(), ProfilePhase::Event) > 0,
               "busy injected resize/drop samples belong to the App as Event");
         // Production host-turn boundary, then a real OS wait, with no display.
         app->heavy = false;
@@ -1929,9 +1975,12 @@ void eventCapture() {
             HostTurnScope host;
             enterWindowTick(*window, {313}, std::chrono::steady_clock::now(), 0.016, nullptr);
         }
-        const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(150);
-        while (std::chrono::steady_clock::now() < until)
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        check(waitForProfile([&](const Profile& profile) {
+            for (const auto& node : profile.nodes)
+                if (node.id == app->getInstanceId() &&
+                    node.byPhase[static_cast<size_t>(ProfilePhase::Idle)] > 0) return true;
+            return false;
+        }), "Idle fixture observes an App sample before stop");
         stopProfiling();
         const auto idle = getProfile();
         bool hasIdle = false;
@@ -1997,10 +2046,10 @@ void swapchainBeginCapture() {
                 if (node.id == id) return node.byPhase[static_cast<size_t>(phase)];
             return uint64_t{0};
         };
-        check(count(app->getInstanceId(), ProfilePhase::Present) > 0 &&
+        checkSampledScope(count(app->getInstanceId(), ProfilePhase::Present) > 0 &&
               count(app->child->getInstanceId(), ProfilePhase::Present) == 0,
               "blocked swapchain begin under Node Draw samples the App as Present");
-        check(count(app->child->getInstanceId(), ProfilePhase::Draw) > 0,
+        checkSampledScope(count(app->child->getInstanceId(), ProfilePhase::Draw) > 0,
               "offscreen pass begin retains Node Draw samples");
     }
     context.acquireSwapchain = nullptr;
@@ -2210,9 +2259,12 @@ void headlessIdleCapture() {
         check(idle && idle->instanceId == appNode.getInstanceId() && idle->type == &typeid(appNode) &&
               idle->phase == ProfilePhase::Idle,
               "completed host turn publishes the headless App ID/type as Idle");
-        const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(150);
-        while (std::chrono::steady_clock::now() < until)
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        check(waitForProfile([&](const Profile& profile) {
+            for (const auto& node : profile.nodes)
+                if (node.id == app->getInstanceId() &&
+                    node.byPhase[static_cast<size_t>(ProfilePhase::Idle)] > 0) return true;
+            return false;
+        }), "Idle fixture observes an App sample before stop");
         stopProfiling();
         const auto profile = getProfile();
         bool hasNode = false, hasClass = false;
@@ -2258,7 +2310,7 @@ void reloadWaitCapture() {
     fs::create_directories(directory);
     const auto command = directory / "mock-cmake";
     // A failed build retains the App and avoids needing a graphics backend.
-    std::ofstream(command) << "#!/bin/sh\nsleep 0.15\nexit 1\n";
+    std::ofstream(command) << "#!/bin/sh\nwhile [ ! -f \"$0.ready\" ]; do sleep 0.01; done\nexit 1\n";
     fs::permissions(command, fs::perms::owner_all);
     std::ofstream(directory / "CMakeCache.txt") << "CMAKE_COMMAND:INTERNAL=" << command.string() << '\n';
     host.buildDir = directory.string();
@@ -2275,19 +2327,34 @@ void reloadWaitCapture() {
     polling = &host;
     const bool started = startProfiling(1000, 10);
     check(started, "hot-reload wait capture starts");
+    // Release the fake compiler only after the sampler has observed the host
+    // wait; the deadline reports failure and still releases the child process.
+    bool observedBuildWait = false;
+    std::thread releaseBuild([&] {
+        observedBuildWait = waitForProfile([&](const Profile& profile) {
+            if (!sampledScopeExpected) return profile.samples > 0;
+            for (const auto& node : profile.nodes)
+                if (node.id == app->getInstanceId() &&
+                    node.byPhase[static_cast<size_t>(ProfilePhase::Event)] > 0) return true;
+            return false;
+        });
+        std::ofstream(command.string() + ".ready") << "ready\n";
+    });
     host.reload();
     setHostReloadPoll(+[] { polling->poll(); });
     beforeHostTurn();
     check(published && profileScopeSlot.load() == nullptr,
           "reload entry publishes outgoing App/Event and restores the caller scope");
     afterHostTurn();
+    releaseBuild.join();
+    check(observedBuildWait, "fake compiler waits for observed sampler activity");
     setHostReloadPoll(nullptr); polling = nullptr;
     stopProfiling();
     bool sampled = false;
     for (const auto& node : getProfile().nodes)
         sampled |= node.id == app->getInstanceId() && node.byPhase[static_cast<size_t>(ProfilePhase::Event)] > 0;
-    check(sampled && host.getApp() == app.get() && host.reloadCount == 0,
-          "real host build wait samples carry App/Event and failed build retains App");
+    check(host.getApp() == app.get() && host.reloadCount == 0, "failed build retains App");
+    checkSampledScope(sampled, "real host build wait samples carry App/Event");
     clearProfileIdle();
     fs::remove_all(directory);
     shutdownRuntime(); endFrameworkLifetime();
@@ -2967,7 +3034,7 @@ void linuxCapture() {
     const auto profile = getProfile();
     check(found && profile.samples > 0 && !profile.functions.empty(),
         "static busy main-thread function has a demangled ELF name and real self samples");
-    check(!profile.nodes.empty() && profile.nodes[0].id == 123 &&
+    checkSampledScope(!profile.nodes.empty() && profile.nodes[0].id == 123 &&
         profile.nodes[0].byPhase[static_cast<size_t>(ProfilePhase::Update)] > 0,
         "Linux capture copies scope ID, RTTI and phase");
     check(!profile.threads.empty() && !profile.threads[0].entry.empty() && profile.threads[0].entry != "_start" &&
