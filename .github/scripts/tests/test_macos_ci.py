@@ -55,7 +55,7 @@ def matrix_rows(matrix, event, macos_full="false"):
     excluded = expression(matrix.get('exclude', []), event, macos_full)
     rows = [row for row in rows if not any(
         all(str(row.get(key)) == str(value) for key, value in entry.items()) for entry in excluded)]
-    for entry in matrix.get('include', []):
+    for entry in expression(matrix.get('include', []), event, macos_full):
         entry = {key: expression(value, event, macos_full) for key, value in entry.items()}
         matches = [row for row in rows if all(row[key] == value for key, value in entry.items()
                                             if key in axes)]
@@ -74,12 +74,12 @@ class MacosWorkflowTests(unittest.TestCase):
 
     def test_event_runner_counts_and_shards(self):
         for event, full in itertools.product(
-                ('pull_request', 'merge_group', 'push', 'workflow_dispatch'), ('false', 'true')):
+                ('pull_request', 'merge_group', 'workflow_dispatch'), ('false', 'true')):
             with self.subTest(event=event, macos_full=full):
                 reduced = event == 'pull_request' and full != 'true'
                 rows = matrix_rows(self.jobs['build']['strategy']['matrix'], event, full)
                 for preset in ('linux', 'windows', 'macos'):
-                    self.assertEqual([r['shard'] for r in rows if r['preset'] == preset],
+                    self.assertEqual([str(r['shard']) for r in rows if r['preset'] == preset],
                                      ['1'] if preset == 'macos' and reduced else (['1', '2', '3'] if preset == 'macos' else ['1', '2', '3', '4', '5']))
                 addons = matrix_rows(self.jobs['addon-tests']['strategy']['matrix'], event, full)
                 self.assertEqual([r['os'] for r in addons], ['ubuntu-latest'] if reduced
@@ -92,18 +92,18 @@ class MacosWorkflowTests(unittest.TestCase):
                     self.assertEqual(should_run({'if': condition}, {}), docs != 'true' and not reduced)
         build = self.jobs['build']
         for row in rows:
-            self.assertEqual(row['shard_count'], '3' if row['preset'] == 'macos' else '5')
+            self.assertEqual(str(row['shard_count']), '3' if row['preset'] == 'macos' else '5')
             self.assertEqual(row['balance'], '' if row['preset'] == 'macos' else '--balance-core-tests')
         core = next(s for s in build['steps'] if s.get('name') == 'Build & run core tests')
         self.assertIn('--core-tests-only --shard ${{ matrix.shard }}/${{ matrix.shard_count }} ${{ matrix.balance }}', core['run'])
-        self.assertNotIn('if', core)
+        self.assertEqual(core['if'], "github.event_name != 'schedule'")
         self.assertNotIn('continue-on-error', core)
         features = next(s for s in build['steps'] if 'AllFeaturesExample' in s.get('name', ''))
         self.assertEqual(features['if'], 'matrix.shard == 1')
 
     def test_reference_runs_for_docs_after_runner_selection(self):
         reference = self.jobs['reference-check']
-        self.assertNotIn('if', reference)
+        self.assertEqual(reference['if'], "github.event_name != 'schedule'")
         self.assertEqual(reference['needs'], 'changes')
         self.assertEqual(reference['runs-on'], '${{ fromJSON(needs.changes.outputs.macos_runner) }}')
         self.assertTrue(any(s.get('run') == 'node docs/scripts/check.js --strict'
@@ -196,7 +196,7 @@ class MacosWorkflowTests(unittest.TestCase):
             git = Path(scratch) / 'git'
             git.write_text('#!/bin/sh\nif [ "$1" = cat-file ]; then exit "${BASE_STATUS:-0}"; fi\nprintf "%s\\n" "$FILES"\n', encoding='utf-8')
             git.chmod(0o755)
-            for event in ('pull_request', 'merge_group', 'push', 'workflow_dispatch'):
+            for event in ('pull_request', 'merge_group', 'workflow_dispatch', 'schedule'):
                 script = detect.replace('${{ github.event_name }}', event)
                 script = re.sub(r'\$\{\{[^}]+\}\}', 'fixture', script)
                 for files, expected in paths.items():
@@ -210,14 +210,14 @@ class MacosWorkflowTests(unittest.TestCase):
                         values = dict(line.split('=', 1) for line in output.read_text(encoding='utf-8').splitlines())
                         with self.subTest(event=event, files=files, missing=missing):
                             self.assertEqual(values['macos_full'], 'true' if missing == '1' or
-                                             event == 'workflow_dispatch' else expected)
+                                             event in ('workflow_dispatch', 'schedule') else expected)
                             self.assertEqual(values['docs_only'], 'true' if files == 'docs/README.md'
-                                             and missing == '0' and event != 'workflow_dispatch' else 'false')
+                                             and missing == '0' and event not in ('workflow_dispatch', 'schedule') else 'false')
 
     @unittest.skipIf(os.name == 'nt', 'executes the Linux aggregate shell step')
     def test_required_gate_for_both_events(self):
         gate = self.jobs['ci-ok']
-        self.assertEqual(gate['if'], 'always()')
+        self.assertEqual(gate['if'], "always() && github.event_name != 'schedule'")
         self.assertEqual(set(gate['needs']), {'changes', 'build', 'trusscli-tests', 'addon-tests', 'build-android',
                          'build-web', 'build-ios', 'reference-check', 'header-state-check', 'render-regression'})
         step = gate['steps'][0]
@@ -227,9 +227,11 @@ class MacosWorkflowTests(unittest.TestCase):
             gh = Path(scratch) / 'gh'
             gh.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
             gh.chmod(0o755)
-            for event, docs, full in itertools.product(('pull_request', 'merge_group'),
+            for event, docs, full in itertools.product(('pull_request', 'merge_group', 'workflow_dispatch'),
                                                       ('true', 'false'), ('true', 'false')):
                 baseline = dict(results)
+                if event == 'workflow_dispatch':
+                    baseline['R_RENDER'] = 'skipped'
                 if docs == 'true':
                     baseline.update({key: 'skipped' for key in ('R_BUILD', 'R_CLI', 'R_ANDROID', 'R_WEB', 'R_IOS', 'R_RENDER')})
                 elif event == 'pull_request' and full != 'true':

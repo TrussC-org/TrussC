@@ -38,7 +38,7 @@ class ReferenceWorkflowTests(unittest.TestCase):
         self.assertIn('merge_group', self.workflow['on'])
         self.assertEqual(self.job['needs'], 'changes')
         self.assertEqual(self.job['runs-on'], '${{ fromJSON(needs.changes.outputs.macos_runner) }}')
-        self.assertNotIn('if', self.job)
+        self.assertEqual(self.job['if'], "github.event_name != 'schedule'")
         steps = self.job['steps']
         runs = [step.get('run') for step in steps]
         bootstrap = runs.index('docs/scripts/regenerate.sh --shaders-only')

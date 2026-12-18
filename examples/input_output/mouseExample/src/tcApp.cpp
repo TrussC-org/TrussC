@@ -14,12 +14,6 @@ static Color buttonColor(MouseButton button) {
     return Color(0.35f, 0.60f, 0.95f);
 }
 
-static string buttonName(MouseButton button) {
-    if (button == MouseButton::Left)   return "left";
-    if (button == MouseButton::Middle) return "middle";
-    return "right";
-}
-
 void tcApp::draw() {
     clear(0.07f, 0.08f, 0.10f);
 
@@ -50,18 +44,18 @@ void tcApp::draw() {
     drawLine(mouse.x, mouse.y - 10, mouse.x, mouse.y + 10);
 
     // Current state
-    string button = isMousePressed() ? buttonName(getMouseButton()) : "none";
+    string button = isMousePressed() ? toString(getMouseButton()) : "None";
     setColor(0.9f);
-    drawBitmapString("position: " + toString(mouse.x, 0) + ", " + toString(mouse.y, 0), 60, 60);
+    drawBitmapString("position: " + toString(mouse, 0), 60, 60);
     drawBitmapString("button:   " + button, 60, 80);
 
     // Button colors
     setColor(buttonColor(MouseButton::Left));
-    drawBitmapString("left", 60, 500);
+    drawBitmapString("Left", 60, 500);
     setColor(buttonColor(MouseButton::Middle));
-    drawBitmapString("middle", 60, 520);
+    drawBitmapString("Middle", 60, 520);
     setColor(buttonColor(MouseButton::Right));
-    drawBitmapString("right", 60, 540);
+    drawBitmapString("Right", 60, 540);
 }
 
 void tcApp::mousePressed(const MouseEventArgs& e) {

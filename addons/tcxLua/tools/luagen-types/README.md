@@ -69,3 +69,30 @@ Custom types and Tween remain handwritten as described above.
 regression checks for ctor default-arity and unary minus), then `./sweep_examples.sh`
 for constructor/overload changes — a past ctor-arity bug passed the existence check
 but crashed `Color.new(1,0,0)` at runtime. See `bindcheck/README.md`.
+
+## Stable translation units
+
+`shard-assignments.json` pins each generated C++ type (including nested types,
+template specializations and enums) to one of 16 shards. Its initial assignments
+preserve the previous greedy packing: the largest payload is 26,723 UTF-8 bytes.
+Existing assignments never move when a binding grows or another type disappears.
+Removed names stay in the table so reintroducing one restores its shard. The
+generator appends unseen names to the lightest live shard, breaking ties by shard
+number; multiple unseen names and each shard's output use locale-independent name order.
+Commit the updated table together with regenerated bindings. Platform filtering
+never prunes the table. The aggregator continues to call all 16 shards, so a
+pure type addition/removal normally leaves its contents unchanged.
+
+The generator prints largest/smallest payload bytes and warns if the largest
+exceeds 29,395 bytes (10% over the switch-over baseline) or 1.5 times the mean.
+These are source-size proxies for compilation load, not RSS limits. If a warning
+appears, review the new bindings and measure their compile load before accepting
+further growth; there is no public API for rebalancing shards. The generator does
+not automatically move existing types. Deliberately changing an existing
+assignment requires reviewing the resulting shard diff and build cost.
+
+Run the generator regressions without writing generated files:
+
+```bash
+node addons/tcxLua/tools/test-luagen.js
+```

@@ -291,6 +291,14 @@ trusscli update
 
 Addon names use the `tcx` prefix and public types use addon namespaces, such as `tcx::osc::Receiver`. See [ADDONS.md](ADDONS.md) for installation, dependencies and folder conventions.
 
+## File paths
+
+`getAbsolutePath(p)` now resolves relative paths against the data folder, like `ofFilePath::getAbsolutePath(p)`; absolute paths pass through unchanged. It returns a UTF-8 string, while `getDataPath(p)` returns an absolute `fs::path`. To preserve the earlier working-directory behavior, use:
+
+```cpp
+void tcApp::setup() { auto path = joinPath(getWorkingDir(), "a.png"); }
+```
+
 ## Choosing a framework
 
 openFrameworks has an established collection of addons, tutorials and support for older peripherals. TrussC offers a built-in scene graph, local-coordinate mouse events, synchronous timers and MCP tools for inspecting a running app. Check the addons and platform support your project needs before choosing.

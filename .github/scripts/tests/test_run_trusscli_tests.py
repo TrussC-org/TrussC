@@ -124,7 +124,7 @@ class RunnerTests(unittest.TestCase):
         job = workflow['jobs']['trusscli-tests']
         self.assertEqual(job['needs'], 'changes')
         self.assertEqual(job['runs-on'], 'ubuntu-latest')
-        self.assertEqual(job['if'], "needs.changes.outputs.docs_only != 'true'")
+        self.assertEqual(job['if'], "github.event_name != 'schedule' && needs.changes.outputs.docs_only != 'true'")
         self.assertIn('trusscli-tests', workflow['jobs']['ci-ok']['needs'])
         self.assertFalse(any(s.get('name') == 'trusscli regression tests'
                              for s in workflow['jobs']['build']['steps']))
