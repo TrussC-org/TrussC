@@ -813,24 +813,33 @@ public:
         if (mesh.getGpuIndexCount() > 0) {
             bind.index_buffer = mesh.getGpuIndexBuffer();
         }
-        // shadowDraw(mesh) reads the current Material. Blend deliberately
-        // casts an opaque shadow; only Cutout consumes alpha here.
-        ensureFallbacks();
-        const Material* material = internal::currentWindowContext().currentMaterial;
-        const bool cutout = material && material->getAlphaMode() == AlphaMode::Cutout;
-        const Texture* texture = cutout ? material->getBaseColorTexture() : nullptr;
-        if (texture && (!texture->isAllocated() ||
-            sg_query_view_state(texture->getView()) != SG_RESOURCESTATE_VALID ||
-            sg_query_sampler_state(texture->getSampler()) != SG_RESOURCESTATE_VALID)) texture = nullptr;
-        bind.views[VIEW_tc_shadow_shadowBaseColorTex] = texture ? texture->getView() : fallbackWhiteView_;
-        bind.samplers[SMP_tc_shadow_shadowBaseColorSmp] = texture ? texture->getSampler() : fallbackSampler_;
-        sg_apply_bindings(&bind);
+        // Fixed targets can supply a depth-only shader. Bind alpha resources
+        // and uniforms only when the active shader declares that interface.
+        const auto shaderDesc = sg_query_shader_desc(sh.target.fixedPipeline.desc.shader);
+        const bool hasAlphaParams = shaderDesc.uniform_blocks[UB_tc_shadow_shadow_fs_params].stage
+            == SG_SHADERSTAGE_FRAGMENT;
         tc_shadow_shadow_fs_params_t sfp = {};
-        sfp.alphaParams[0] = cutout ? 1.0f : 0.0f;
-        sfp.alphaParams[1] = cutout ? material->getAlphaCutoff() : 0.5f;
-        sfp.alphaParams[2] = cutout ? material->getBaseColor().a : 1.0f;
-        sg_range fr = { &sfp, sizeof(sfp) };
-        sg_apply_uniforms(UB_tc_shadow_shadow_fs_params, &fr);
+        if (hasAlphaParams) {
+            // shadowDraw(mesh) reads the current Material. Blend deliberately
+            // casts an opaque shadow; only Cutout consumes alpha here.
+            ensureFallbacks();
+            const Material* material = internal::currentWindowContext().currentMaterial;
+            const bool cutout = material && material->getAlphaMode() == AlphaMode::Cutout;
+            const Texture* texture = cutout ? material->getBaseColorTexture() : nullptr;
+            if (texture && (!texture->isAllocated() ||
+                sg_query_view_state(texture->getView()) != SG_RESOURCESTATE_VALID ||
+                sg_query_sampler_state(texture->getSampler()) != SG_RESOURCESTATE_VALID)) texture = nullptr;
+            bind.views[VIEW_tc_shadow_shadowBaseColorTex] = texture ? texture->getView() : fallbackWhiteView_;
+            bind.samplers[SMP_tc_shadow_shadowBaseColorSmp] = texture ? texture->getSampler() : fallbackSampler_;
+            sfp.alphaParams[0] = cutout ? 1.0f : 0.0f;
+            sfp.alphaParams[1] = cutout ? material->getAlphaCutoff() : 0.5f;
+            sfp.alphaParams[2] = cutout ? material->getBaseColor().a : 1.0f;
+        }
+        sg_apply_bindings(&bind);
+        if (hasAlphaParams) {
+            sg_range fr = { &sfp, sizeof(sfp) };
+            sg_apply_uniforms(UB_tc_shadow_shadow_fs_params, &fr);
+        }
 
         // Shadow VS uniforms: model + lightViewProj + depth-storage params.
         tc_shadow_shadow_vs_params_t svp = {};
