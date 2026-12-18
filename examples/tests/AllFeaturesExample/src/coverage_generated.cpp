@@ -2778,6 +2778,7 @@ struct Cover_Mesh : af::Scope<Mesh> {
         (void)af::val<const Mesh>().hasTangents();
         (void)af::val<const Mesh>().hasTexCoords();
         (void)af::val<const Mesh>().hasValidTexCoords();
+        (void)af::val<const Mesh>().isValid();
         (void)af::val<const Mesh>().markGpuDirty();
         (void)af::val<Mesh>().rotateX(af::val<float>());
         (void)af::val<Mesh>().rotateY(af::val<float>());

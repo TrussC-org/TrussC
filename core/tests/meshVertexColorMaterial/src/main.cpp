@@ -53,6 +53,57 @@ std::array<unsigned char, 96*32*4> render(Mesh& mesh, bool cpu, const Color& bas
     check("RGBA readback", target.readPixels(pixels.data()));
     return pixels;
 }
+// #1934: unused normals remain valid; a Material warns and draws unlit.
+void missingNormalChecks() {
+    Mesh mesh = panel(0, true);
+    mesh.clearNormals();
+    check("no normals remains valid", mesh.isValid());
+    Image image;
+    image.allocate(1,1);
+    image.setColor(0,0,Color(1.0f,1.0f,1.0f,1.0f));
+    image.update();
+    int warnings = 0;
+    bool helpful = false;
+    auto listener = getLogger().onLog.listen([&](LogEventArgs& event) {
+        if (event.level == LogLevel::Warning &&
+            event.message.find("Material needs normals") != std::string::npos) {
+            ++warnings;
+            helpful = event.message.find("drawing unlit") != std::string::npos &&
+                event.message.find("addNormal() / addNormals()") != std::string::npos;
+        }
+    });
+    Material material;
+    material.setBaseColor(Color(0.1f,0.2f,0.3f,1.0f));
+    auto capture = [&](bool withMaterial, bool textured) {
+        sg_commit();
+        internal::drainPendingGpuDestroys();
+        Fbo target;
+        target.allocate(96,32);
+        target.begin();
+        clear();
+        setBlendMode(BlendMode::Disabled);
+        setColor(Color(1.0f,1.0f,1.0f,1.0f));
+        if (withMaterial) setMaterial(material);
+        if (textured) mesh.draw(image);
+        else mesh.draw();
+        check("no normals selects unlit path", internal::currentTarget().deferredPbrDraws.empty());
+        clearMaterial();
+        target.end();
+        std::array<unsigned char, 96*32*4> pixels{};
+        check("no normals RGBA readback", target.readPixels(pixels.data()));
+        return pixels;
+    };
+    const auto plain = capture(false, false);
+    const auto textured = capture(false, true);
+    check("no Material needs no normals warning", warnings == 0);
+    check("Material without normals matches unlit pixels", capture(true, false) == plain);
+    check("missing normals warning explains how to add normals", warnings == 1 && helpful);
+    check("textured Material without normals matches unlit pixels", capture(true, true) == textured);
+    check("missing normals warning is interval gated", warnings == 1);
+    check("unlit reference is visible", plain[(16*96+16)*4+3] != 0);
+    check("Material without normals stays valid", mesh.isValid());
+    resetBlendMode();
+}
 void pixelChecks() {
     Light light;
     light.setDirectional(0,0,-1);
@@ -324,6 +375,103 @@ void texturedEdgeChecks() {
     setColor(1.0f);
     resetBlendMode();
 }
+// #1934: each short array must render exactly like explicit default padding.
+void partialAttributeChecks() {
+    Image image;
+    image.allocate(2,2);
+    image.setColor(0,0,Color(1,0.2f,0.3f));
+    image.setColor(1,0,Color(0.2f,1,0.3f));
+    image.setColor(0,1,Color(0.2f,0.3f,1));
+    image.setColor(1,1,Color(1,1,1));
+    image.update();
+    Image normalMap;
+    normalMap.allocate(1,1);
+    normalMap.setColor(0,0,Color(0.6f,0.4f,1));
+    normalMap.update();
+    Material material;
+    material.setBaseColor(materialColor);
+    material.setMetallic(0);
+    material.setNormalMap(&normalMap.getTexture());
+    Light light;
+    light.setDirectional(0,0,-1);
+    addLight(light);
+    const char* attributeNames[] = {"normals", "colors", "texcoords", "tangents"};
+    const char* routeNames[] = {"unlit", "textured", "PBR", "CPU", "wireframe", "Points",
+        "textured-PBR", "fallback", "textured-fallback", "fan", "textured-fan",
+        "loop", "textured-loop", "upload", "textured-Points"};
+    for (int attribute = 0; attribute < 4; ++attribute) {
+        Mesh partial = panel(0,true);
+        partial.addTexCoord(0.8f,0.8f);
+        for (int i = 1; i < 6; ++i) partial.addTexCoord(0.7f,0.6f);
+        for (int i = 0; i < 6; ++i) partial.addTangent(1,0,0,1);
+        if (attribute == 0) partial.getNormals().pop_back();
+        if (attribute == 1) partial.getColors().pop_back();
+        if (attribute == 2) partial.getTexCoords().pop_back();
+        if (attribute == 3) partial.getTangents().pop_back();
+        Mesh padded(partial);
+        if (attribute == 0) padded.addNormal(0,0,1);
+        if (attribute == 1) padded.addColor(1,1,1,1);
+        if (attribute == 2) padded.addTexCoord(0,0);
+        if (attribute == 3) padded.addTangent(0,0,0,0);
+        check("short attribute is invalid", !partial.isValid());
+        check("explicitly padded attribute is valid", padded.isValid());
+        // Ordinary, textured, PBR, explicit CPU, wireframe, Points, lit texture,
+        // invalid-index fallback (with/without texture), fan and loop helpers.
+        for (int route = 0; route < 15; ++route) {
+            auto capture = [&](const Mesh& source) {
+                sg_commit();
+                internal::drainPendingGpuDestroys();
+                Mesh mesh(source);
+                if (route == 5 || route == 14) {
+                    mesh.setMode(PrimitiveMode::Points);
+                    // Keep every point, including the missing last attribute,
+                    // inside the target rather than on its clipped boundary.
+                    auto& positions = mesh.getVertices();
+                    for (size_t i = 0; i < positions.size(); ++i)
+                        positions[i] = Vec3(8 + 10 * float(i), 16, 0);
+                }
+                if (route == 9 || route == 10) mesh.setMode(PrimitiveMode::TriangleFan);
+                if (route == 11 || route == 12) mesh.setMode(PrimitiveMode::LineLoop);
+                if (route == 7 || route == 8) mesh.addIndices({0,1,2,3,4,5,0,1,999});
+                Fbo target;
+                target.allocate(96,32);
+                target.begin();
+                clear();
+                setBlendMode(BlendMode::Disabled);
+                setColor(0.3f,0.6f,0.9f,0.7f);
+                if (route == 2 || route == 3 || route == 6 || route == 7 || route == 8)
+                    setMaterial(material);
+                else clearMaterial();
+                if (route == 4) mesh.drawWireframe();
+                else if (route == 3) mesh.drawWithLighting();
+                else if (route == 13) { mesh.uploadToGpu(); mesh.drawNoLighting(); }
+                else if (route == 1 || route == 6 || route == 8 || route == 10 || route == 12 || route == 14)
+                    mesh.draw(image.getTexture());
+                else mesh.draw();
+                if (route == 2 || route == 6)
+                    check("short normals still select PBR", !internal::currentTarget().deferredPbrDraws.empty());
+                clearMaterial();
+                target.end();
+                std::array<unsigned char,96*32*4> pixels{};
+                check("partial attribute RGBA readback",target.readPixels(pixels.data()));
+                return pixels;
+            };
+            const auto expected = capture(padded);
+            const auto actual = capture(partial);
+            int differences = 0;
+            int covered = 0;
+            for (size_t i = 0; i < actual.size(); ++i) differences += actual[i] != expected[i];
+            for (size_t i = 3; i < expected.size(); i += 4) covered += expected[i] != 0;
+            std::printf("PARTIAL attribute=%s route=%s differingChannels=%d covered=%d\n",
+                        attributeNames[attribute],routeNames[route],differences,covered);
+            check("short array equals explicit defaults on this path",differences == 0);
+            check("padded reference renders pixels",covered != 0);
+        }
+    }
+    clearLights();
+    setColor(1.0f);
+    resetBlendMode();
+}
 int runSurfaceless() {
     EGLDisplay display = EGL_NO_DISPLAY;
     EGLContext context = EGL_NO_CONTEXT;
@@ -376,6 +524,8 @@ int runSurfaceless() {
         owner.render = &render;
         auto* previous = internal::currentWindowCtx();
         internal::currentWindowCtx() = &owner;
+        missingNormalChecks();
+        partialAttributeChecks();
         pixelChecks();
         texturedChecks();
         texturedEdgeChecks();

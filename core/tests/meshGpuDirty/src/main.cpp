@@ -300,6 +300,52 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     printf("=== meshGpuDirty (#267) ===\n");
     checkNormalTransforms();
 
+    // #1934: optional arrays are valid only when absent or exactly complete.
+    {
+        Mesh mesh;
+        check("validation: empty mesh", mesh.isValid());
+        mesh.addVertex(0,0,0).addVertex(1,0,0).addVertex(0,1,0);
+        check("validation: absent optional arrays", mesh.isValid());
+        for (int attribute = 0; attribute < 4; ++attribute) {
+            Mesh partial(mesh);
+            auto append = [&] {
+                if (attribute == 0) partial.addNormal(0,0,1);
+                if (attribute == 1) partial.addColor(1,1,1,1);
+                if (attribute == 2) partial.addTexCoord(0,0);
+                if (attribute == 3) partial.addTangent(0,0,0,0);
+            };
+            append(); append();
+            check("validation: short by one", !partial.isValid());
+            check("validation: cached false", !partial.isValid());
+            append();
+            check("validation: repaired count invalidates cache", partial.isValid());
+            append();
+            check("validation: excess entry", !partial.isValid());
+            check("validation: copy recomputes", !Mesh(partial).isValid());
+            Mesh moved(std::move(partial));
+            check("validation: move recomputes", !moved.isValid());
+            Mesh assigned(mesh);
+            check("validation: assignment initial cache", assigned.isValid());
+            assigned = moved;
+            check("validation: copy assignment invalidates", !assigned.isValid());
+            assigned = Mesh(mesh);
+            check("validation: move assignment invalidates", assigned.isValid());
+        }
+        mesh.addIndices({0,1,2});
+        check("validation: valid indices", mesh.isValid());
+        auto& indices = mesh.getIndices();
+        check("validation: mutable getter invalidates", mesh.isValid());
+        indices[2] = 3;
+        mesh.markGpuDirty();
+        check("validation: retained reference explicit dirty", !mesh.isValid());
+        indices[2] = 2;
+        mesh.markGpuDirty();
+        check("validation: repaired index", mesh.isValid());
+        mesh.clearVertices();
+        check("validation: indices without vertices", !mesh.isValid());
+    }
+
+
     // Same-size rebuild: clear() then re-add the same 100 vertices.
     {
         Mesh m;
