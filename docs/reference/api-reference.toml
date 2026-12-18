@@ -68015,19 +68015,19 @@ description.ko = "다음 갱신에 사용할 스크롤 입력을 누적한다."
 details.en = '''
 - This protected callback accepts `const ScrollEventArgs& e` and adds `e.scroll.x` and `e.scroll.y` to the corresponding accumulators only for enabled axes with positive maximum scroll values. Movement is deferred to `ScrollContainer::update`.
 - Returns `true` if either axis is enabled and has a positive maximum, even at an end of its range, with zero input on that axis, or with zero scroll speed. Otherwise it returns `false`, allowing the event to continue to a parent; see `Node::onMouseScroll` for input delivery.
-- This override does not call the RectNode implementation, so it does not notify the inherited `mouseScrolled` event or invoke the `onMouseScroll(Vec2, Vec2)` overload.
+- Calls RectNode first: the inherited `mouseScrolled` event is notified, then the legacy `onMouseScroll(Vec2, Vec2)` overload runs, before widget accumulation. Listener consumption and the legacy return value are observational; they do not suppress accumulation or change this override’s return value.
 - When overriding it in a ScrollContainer subclass, call the base implementation and preserve its return value to retain the default accumulation and event handling.
 '''
 details.ja = '''
 - この protected コールバックは `const ScrollEventArgs& e` を受け取り、有効かつスクロール最大値が正の方向だけ、対応する蓄積値に `e.scroll.x` と `e.scroll.y` を加えます。移動は `ScrollContainer::update` まで行いません。
 - いずれかの方向が有効で最大値が正なら、範囲の端にいる場合、その方向の入力がゼロの場合、スクロール感度がゼロの場合も `true` を返します。それ以外は `false` を返し、イベントが親へ渡るようにします。入力が届く仕組みは `Node::onMouseScroll` を参照してください。
-- この実装は RectNode の実装を呼び出さないため、継承した `mouseScrolled` イベントへの通知や `onMouseScroll(Vec2, Vec2)` オーバーロードの呼び出しは行いません。
+- 最初に RectNode を呼び、継承した `mouseScrolled` イベントへの通知、旧式の `onMouseScroll(Vec2, Vec2)` オーバーロードの順で実行してから入力を蓄積します。リスナーによる消費と旧式フックの戻り値は観測用であり、蓄積を抑止したり、この実装の戻り値を変更したりしません。
 - ScrollContainer の派生クラスでオーバーライドする場合は、既定の入力蓄積とイベント処理を保つために基底クラスの実装を呼び出し、その戻り値を維持してください。
 '''
 details.ko = '''
 - 이 protected 콜백은 `const ScrollEventArgs& e`를 받아 활성화되어 있고 스크롤 최댓값이 양수인 축에 대해서만 해당 누적값에 `e.scroll.x`와 `e.scroll.y`를 더합니다. 이동은 `ScrollContainer::update`까지 지연됩니다.
 - 어느 한 축이라도 활성화되어 있고 최댓값이 양수이면 범위 끝에 있거나 해당 축의 입력이 0이거나 스크롤 감도가 0이어도 `true`를 반환합니다. 그 외에는 `false`를 반환하여 이벤트가 부모로 전달되도록 합니다. 입력 전달 방식은 `Node::onMouseScroll`을 참조하세요.
-- 이 구현은 RectNode 구현을 호출하지 않으므로 상속된 `mouseScrolled` 이벤트를 알리거나 `onMouseScroll(Vec2, Vec2)` 오버로드를 호출하지 않습니다.
+- 먼저 RectNode를 호출하여 상속된 `mouseScrolled` 이벤트를 알린 뒤 레거시 `onMouseScroll(Vec2, Vec2)` 오버로드를 실행하고, 그 후 입력을 누적합니다. 리스너의 소비와 레거시 반환값은 관찰용이며 누적을 막거나 이 재정의의 반환값을 변경하지 않습니다.
 - ScrollContainer의 파생 클래스에서 재정의할 때는 기본 입력 누적과 이벤트 처리를 유지하도록 기반 클래스 구현을 호출하고 그 반환값을 유지해야 합니다.
 '''
 related = ["ScrollContainer::update", "ScrollContainer::setScrollSpeed", "Node::onMouseScroll", "RectNode::onMouseScroll"]
@@ -68123,17 +68123,17 @@ description.ko = "바 드래그를 시작하고 잡은 위치의 오프셋을 �
 details.en = '''
 - This protected override accepts `const MouseEventArgs& e`. A left-button press with a non-null container starts dragging, records the bar-local `e.pos.y` or `e.pos.x` for the selected direction, and returns `true`.
 - Other buttons or a null container return `false` without changing the drag state. See `Node::onMousePress` for coordinates, propagation, and how returning `true` establishes the pointer grab.
-- ScrollBar's press, release, and drag overrides do not call the RectNode implementations, so they do not notify the inherited `mousePressed`, `mouseReleased`, or `mouseDragged` events or forward to the simpler `Vec2` overloads.
+- ScrollBar’s press, release, and drag overrides call RectNode first: the inherited `mousePressed`, `mouseReleased`, or `mouseDragged` event is notified, then the corresponding legacy `Vec2` overload runs, before widget processing. Listener consumption and legacy return values are observational; they do not suppress widget processing or change its ordinary return values. If a callback starts a newer gesture, the superseded handler returns `false` without further widget processing, including after legacy hooks.
 '''
 details.ja = '''
 - この protected のオーバーライドは `const MouseEventArgs& e` を受け取ります。コンテナが null でないときに左ボタンを押すと、ドラッグを開始し、選択した方向に応じてバーのローカル座標の `e.pos.y` または `e.pos.x` を記録して `true` を返します。
 - ほかのボタンの場合やコンテナが null の場合は、ドラッグ状態を変えずに `false` を返します。座標、伝達、`true` を返すことによるポインタのつかみについては `Node::onMousePress` を参照してください。
-- ScrollBar の押下、リリース、ドラッグのオーバーライドは RectNode の実装を呼び出さないため、継承した `mousePressed`、`mouseReleased`、`mouseDragged` イベントへの通知や、簡易な `Vec2` 版への転送を行いません。
+- ScrollBar の押下、リリース、ドラッグは最初に RectNode を呼び、継承した `mousePressed`、`mouseReleased`、`mouseDragged` イベントへの通知、対応する旧式の `Vec2` 版の順で実行してからウィジェットを処理します。リスナーによる消費と旧式フックの戻り値は観測用であり、処理を抑止したり、通常の戻り値を変更したりしません。コールバックが新しいジェスチャーを開始した場合、旧式フックの後も含め、古いハンドラーはそれ以降の処理を行わず `false` を返します。
 '''
 details.ko = '''
 - 이 protected 재정의는 `const MouseEventArgs& e`를 받습니다. 컨테이너가 null이 아닐 때 왼쪽 버튼을 누르면 드래그를 시작하고, 선택한 방향에 따라 바의 로컬 좌표인 `e.pos.y` 또는 `e.pos.x`를 기록한 뒤 `true`를 반환합니다.
 - 다른 버튼이거나 컨테이너가 null이면 드래그 상태를 변경하지 않고 `false`를 반환합니다. 좌표, 전달, `true` 반환에 따른 포인터 잡기는 `Node::onMousePress`를 참조하세요.
-- ScrollBar의 누름, 해제, 드래그 재정의는 RectNode 구현을 호출하지 않으므로, 상속한 `mousePressed`, `mouseReleased`, `mouseDragged` 이벤트를 알리거나 간단한 `Vec2` 버전으로 전달하지 않습니다.
+- ScrollBar의 누름, 해제, 드래그는 먼저 RectNode를 호출하여 상속된 `mousePressed`, `mouseReleased`, `mouseDragged` 이벤트를 알린 뒤 해당 레거시 `Vec2` 버전을 실행하고, 그 후 위젯을 처리합니다. 리스너의 소비와 레거시 반환값은 관찰용이며 처리를 막거나 일반적인 반환값을 변경하지 않습니다. 콜백이 새 제스처를 시작하면 레거시 훅 이후를 포함하여 이전 핸들러는 추가 위젯 처리 없이 `false`를 반환합니다.
 '''
 snippet = '''
 class CustomScrollBar : public ScrollBar {
