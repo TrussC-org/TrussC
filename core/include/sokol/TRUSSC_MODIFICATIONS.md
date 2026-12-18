@@ -1768,3 +1768,18 @@ Core links imm32. Other native backends and upstream sokol_app.h remain unchange
   unchanged (+108/-3) on the ca779ed base from #1848. The shared Vulkan
   adapter also implements main's deferred `WindowCaptureBackend` contract,
   so screenshot/MCP requests use the same synchronous transfer as grabScreen.
+
+## App optional Vulkan feature and Android density (#sokol-app-small)
+
+[TrussC] Selectively follow upstream sokol_app from the locally supplied
+55481695 snapshot: `tc_app_vulkan.h` requests `drawIndirectFirstInstance` only
+when advertised by the physical device. `tc_app.h` excludes Android density
+DEFAULT, ANY and NONE from physical-DPI conversion (upstream #1666), using
+scale 1 for those values and configuration allocation failure. Ordinary density
+continues to use density / MEDIUM; the no-activity framebuffer/window fallback
+and TrussC's existing buffer geometry policy remain unchanged.
+
+Regression coverage: `core/tests/vulkanSingleWindow/optional-features-test.py`
+compiles the production selection statements with feature-present/absent and
+Android configuration stubs. The window layer remains a permanent fork;
+`sokol_gfx.h` is unchanged.
