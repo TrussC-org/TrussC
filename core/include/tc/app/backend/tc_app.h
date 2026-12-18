@@ -4388,6 +4388,24 @@ static void _sapp_tc_apply_cursor(sapp_mouse_cursor cursor, bool shown) {
 - (void)keyDown:(NSEvent*)ev { [self keyEvt:ev pressed:true]; }
 - (void)keyUp:(NSEvent*)ev   { [self keyEvt:ev pressed:false]; }
 
+/* [TrussC] Follow upstream's key-equivalent forwarding for Ctrl-Tab, and
+   intercept Cmd+. before AppKit handles it as cancelOperation:. Leave other
+   equivalents to AppKit so menu shortcuts and text editing keep working. */
+- (BOOL)performKeyEquivalent:(NSEvent*)ev {
+    switch (_sapp_tc_translate_key(ev.keyCode)) {
+        case SAPP_KEYCODE_PERIOD:
+            if (!(ev.modifierFlags & NSEventModifierFlagCommand)) return NO;
+            break;
+        case SAPP_KEYCODE_TAB:
+            if (!(ev.modifierFlags & NSEventModifierFlagControl)) return NO;
+            break;
+        default:
+            return NO;
+    }
+    [self keyDown:ev];
+    return YES;
+}
+
 - (void)flagsChanged:(NSEvent*)ev {
     _sapp_tc_window_t* w = self.w;
     if (!w) return;

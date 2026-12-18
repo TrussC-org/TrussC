@@ -610,7 +610,7 @@ int main() {
             self.assertEqual(cache.hits('sccache'), 5)
 
     def test_workflow_checks_each_build_even_on_failure(self):
-        for filename, expected in [('build.yml', 13), ('daily.yml', 7)]:
+        for filename, expected in [('build.yml', 14), ('daily.yml', 7)]:
             workflow = yaml.load((ROOT / '.github/workflows' / filename).read_text(encoding='utf-8'),
                                  Loader=yaml.BaseLoader)
             count = 0
@@ -784,7 +784,7 @@ void registerSystemLogForkGuard() { pthread_atfork(nullptr, nullptr, systemLogFo
     def test_wrapped_workflow_steps_use_the_running_shell(self):
         # Python's Windows PATH search can choose the System32 WSL launcher
         # for bare bash, even though the step itself runs in Git Bash.
-        for filename, expected in [('build.yml', 13), ('daily.yml', 8)]:
+        for filename, expected in [('build.yml', 14), ('daily.yml', 8)]:
             workflow = yaml.load((ROOT / '.github/workflows' / filename).read_text(encoding='utf-8'),
                                  Loader=yaml.BaseLoader)
             wrapped = 0
@@ -832,8 +832,9 @@ void registerSystemLogForkGuard() { pthread_atfork(nullptr, nullptr, systemLogFo
         self.assertIn('merge_group', workflow['on'])
         self.assertFalse(workflow['on']['merge_group'])  # no event/path filters
         jobs = workflow['jobs']
-        for name in ('build', 'build-android', 'build-web', 'build-ios'):
-            self.assertEqual(jobs[name]['if'], "needs.changes.outputs.docs_only != 'true'")
+        for name in ('build', 'trusscli-tests', 'build-android', 'build-web', 'build-ios'):
+            # build-ios also skips ordinary PRs; it still runs in the merge queue (#1943).
+            self.assertIn("needs.changes.outputs.docs_only != 'true'", jobs[name]['if'])
             self.assertIn(name, jobs['ci-ok']['needs'])
         self.assertIn("github.event_name == 'merge_group'", jobs['render-regression']['if'])
         self.assertIn('render-regression', jobs['ci-ok']['needs'])

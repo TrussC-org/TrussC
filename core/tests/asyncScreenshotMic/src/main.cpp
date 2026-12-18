@@ -359,6 +359,56 @@ void micAuthorizationTests() {
     internal::setMicAuthorizationForTests({}, {});
 }
 
+void micNullAuthorizationTests() {
+    newRun();
+    using Authorization = internal::MicAuthorization;
+    Authorization status = Authorization::NotDetermined;
+    int queries = 0, requests = 0, events = 0;
+    atomic<int> opens{0};
+    internal::setMicAuthorizationForTests([&] { ++queries; return status; },
+        [&](function<void(bool)>) { ++requests; });
+    internal::setMicBackendForTests([&](internal::MicState&) {
+        ++opens; return MicStartResult{true, {}};
+    }, [](internal::MicState&) {});
+    Gate queued;
+    internal::setResourceLoadProbeForTests([&](const char* stage, const fs::path&) {
+        if (string(stage) == "mic-ready") queued.arrive();
+    });
+    MicInput mic;
+    AudioDeviceInfo device;
+    device.backend = AudioBackend::Null;
+    mic.setDevice(device);
+    auto listener = mic.onStart.listen([&](MicStartResult& result) {
+        ++events;
+        check("selected Null async start succeeds without consent", result.success && mic.isRunning());
+    });
+    for (auto blocked : {Authorization::NotDetermined, Authorization::Denied, Authorization::Restricted}) {
+        status = blocked;
+        check("selected Null sync start bypasses authorization", mic.start() && mic.isRunning() && queries == 0 && requests == 0);
+        mic.stop(); finish();
+        mic.startAsync(); queued.wait(events + 1); drain();
+        check("selected Null async start bypasses query and request", queries == 0 && requests == 0);
+        mic.stop(); finish();
+    }
+    check("all selected Null attempts opened capture", opens == 6 && events == 3);
+    AudioSettings settings; settings.backend = AudioBackend::Null;
+    auto& engine = AudioEngine::getInstance();
+    check("Null playback selected before real capture authorization check", engine.init(settings));
+    device.backend = AudioBackend::CoreAudio;
+    mic.setDevice(device);
+    status = Authorization::NotDetermined;
+    check("selected real backend still queries and requests consent", !mic.start() && queries == 1 && requests == 1 && opens == 6);
+    status = Authorization::Denied;
+    check("selected real backend still enforces denied consent", !mic.start() && queries == 2 && requests == 1 && opens == 6);
+    status = Authorization::Authorized;
+    check("selected real backend opens after authorized query", mic.start() && queries == 3 && requests == 1 && opens == 7);
+    mic.stop(); finish();
+    engine.shutdown();
+    internal::setResourceLoadProbeForTests({});
+    internal::setMicBackendForTests({}, {});
+    internal::setMicAuthorizationForTests({}, {});
+}
+
 void micPermissionRetryTests() {
     newRun(); finish();
     using Authorization = internal::MicAuthorization;
@@ -463,7 +513,9 @@ void nativeAutomaticMicTests() {
 void nativeNullMicTests() {
     newRun();
     // Explicit Null capture tests lifetime, independent of OS consent/device.
-    internal::setMicAuthorizationForTests([] { return internal::MicAuthorization::Authorized; }, {});
+    int queries = 0, requests = 0;
+    internal::setMicAuthorizationForTests([&] { ++queries; return internal::MicAuthorization::NotDetermined; },
+        [&](function<void(bool)>) { ++requests; });
     AudioSettings settings; settings.backend = AudioBackend::Null;
     auto& engine = AudioEngine::getInstance();
     check("Null playback backend initializes for real capture lifetime", engine.init(settings));
@@ -487,7 +539,9 @@ void nativeNullMicTests() {
     check("real Null sync startup shares rate/backend without event", mic.start(48000) && mic.getSampleRate() == 48000 && delivered == 1);
     mic.stop(); finish();
     check("real miniaudio callbacks retire before State release", !mic.isRunning() && internal::resourceLoadWorkersForTests() == 0 && delivered == 1);
+    check("inherited Null backend bypasses authorization query and request", queries == 0 && requests == 0);
     engine.shutdown();
+    internal::setMicAuthorizationForTests({}, {});
 }
 
 Gate headlessOpen;
@@ -507,6 +561,7 @@ public:
     }
 };
 void headlessTests() {
+    internal::setMicAuthorizationForTests([] { return internal::MicAuthorization::Authorized; }, {});
     thread::id initThread, cleanupThread;
     bool retired = false;
     internal::setMicBackendForTests([&](internal::MicState&) {
@@ -589,7 +644,7 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
 #else
     getMainThreadId(); sandbox = fs::absolute("asyncScreenshotMic-fixtures"); fs::create_directories(sandbox); setDataPathRoot(sandbox);
     if (argc == 3 && string(argv[1]) == "--exit-child") return exitChild();
-    micTests(); micLifecycleTests(); micAuthorizationTests(); micPermissionRetryTests(); nativeAutomaticMicTests(); nativeNullMicTests(); headlessTests(); exitTests(argv[0]);
+    micTests(); micLifecycleTests(); micAuthorizationTests(); micNullAuthorizationTests(); micPermissionRetryTests(); nativeAutomaticMicTests(); nativeNullMicTests(); headlessTests(); exitTests(argv[0]);
     fs::remove_all(sandbox);
     return failures ? 1 : 0;
 #endif

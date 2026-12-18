@@ -305,12 +305,6 @@ bool captureWindow(Pixels& outPixels) {
     return true;
 }
 
-bool internal::captureWindowToFile(const std::filesystem::path& requestedPath) {
-    const auto path = internal::resolveScreenshotPath(requestedPath);
-    Pixels pixels;
-    if (!captureWindow(pixels)) return false;
-    return internal::saveScreenshotPixels(pixels, path);
-}
 
 bool internal::saveScreenshotPixels(const Pixels& pixels, const std::filesystem::path& requestedPath) {
     return writeScreenshotPixels(pixels, requestedPath).ok();

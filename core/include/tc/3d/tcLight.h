@@ -42,7 +42,7 @@ public:
         type_ = LightType::Directional;
         direction_ = Vec3(0, -1, 0);  // From top to bottom
         position_ = Vec3(0, 0, 0);
-        ambient_ = Color(0.2f, 0.2f, 0.2f, 1.0f);
+        ambient_ = Color(0, 0, 0, 1.0f);
         diffuse_ = Color(1.0f, 1.0f, 1.0f, 1.0f);
         specular_ = Color(1.0f, 1.0f, 1.0f, 1.0f);
         intensity_ = 1.0f;

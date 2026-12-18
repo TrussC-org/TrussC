@@ -31,6 +31,8 @@ struct Scene { const char* name; int tolerance; };
 // Baseline comparison tolerances (maximum difference in any RGBA8 channel).
 // Only rasterized 3D/MSAA scenes have a nonzero allowance; never auto-adjust.
 constexpr Scene scenes[] = {
+    {"cameraNodeProjection", 0}, {"cameraNodeCurrent", 0}, {"cameraNodeSingle", 0}, {"cameraNodeSplit", 0}, {"cameraNodeParent", 0},
+    {"cameraNodeExpired", 0}, {"cameraNodeDirect", 0}, {"cameraNodeDepth", 0}, {"cameraNodeTiles", 0},
     {"strokeRoundStartSquareEnd", 0}, {"strokeAlternatingMiterRoundBevel", 0},
     {"strokeClosedMixedJoins", 0}, {"strokeMidCapChangeEndOnly", 0},
     {"strokeConstantStyles", 0},
@@ -45,13 +47,17 @@ constexpr Scene scenes[] = {
     {"pbrNormalRotated", 0},
     {"pbrNormalMirror", 0},
     {"pbrNormalTangent", 0},
-    {"blendModes", 0}, {"text", 0}, {"premultImage", 0},
+    {"pbrDefaultLight", 2}, {"pbrLightAmbientAo", 2},
+    {"pbrLightStates", 2}, {"pbrShadowEnabledState", 2}, {"pbrShadowDisabledState", 2},
+    {"defaultDepth", 0}, {"pushShaderDraws", 0}, {"blendModes", 0}, {"text", 0}, {"premultImage", 0},
+    {"fboTintAlpha", 0}, {"fboCopyStraightAlpha", 0},
     {"fboClearLoad", 0}, {"msaaResolve", 2}, {"transformPbr", 2},
     {"easyCamFbo", 2}, {"scissorFbo", 0}, {"fullscreenShader", 0},
     {"pbrShadowFbo", 2}, {"pointMeshTransform", 2},
     {"resizePixelPerfect", 0}, {"userShaderOtherFormat", 0},
     {"readbackRoundTrip", 0}, {"midFrameFlush", 0}, {"midPassClear", 0},
-    {"sglFboInterrupt", 0}, {"textureImmediate", 0}, {"msaaInterrupted", 2}, {"depthStencil", 0}, {"imguiWindowFbo", 0}
+    {"sglFboInterrupt", 0}, {"textureImmediate", 0}, {"msaaInterrupted", 2}, {"depthStencil", 0}, {"imguiWindowFbo", 0},
+    {"indexedVertices", 0}
 };
 int failures = 0;
 bool completed = false;
@@ -150,14 +156,18 @@ Rgba pixel(const Pixels& pixels, int x, int y) {
 }
 
 class RegressionApp : public App {
-    Fbo target_;
+    Fbo target_, tintSource_, copySource_;
+    Image tintImage_, copiedImage_;
     tcx::imgui::Manager screenUi_, fboUi_;
     Texture premult_, coverage_;
     Mesh triangle_, points_, receiver_;
     Material emissive_;
     Light light_;
     EasyCam camera_;
-    Shader user_;
+    Shader user_, grid_, drawUv_;
+    IndexBuffer gridEven_, gridOdd_;
+    Image shaderImage_;
+    Fbo shaderSource_;
     FullscreenShader fullscreen_, discard_;
     EventListener after_, afterUi_;
     Json samples_ = Json::object();
@@ -192,7 +202,10 @@ class RegressionApp : public App {
     }
     #include "followupScenes.h"
     #include "normalScenes.h"
+    #include "lightScenes.h"
+    #include "defaultLightScene.h"
     #include "strokeScenes.h"
+    #include "cameraNodeScenes.h"
     void prepare() {
         if (is("imguiWindowFbo")) {
             screenUi_.setup(); fboUi_.setupOffscreen();
@@ -201,6 +214,8 @@ class RegressionApp : public App {
             },2000);
         }
         phase_ = 0; settleFrames_ = 0;
+        setDefaultScreenFov(is("defaultDepth") ? TAU / 8 : 0);
+        if (is("defaultDepth")) { disableDepthTest(); resetBlendMode(); }
         const bool resize = is("resizePixelPerfect");
         // Four captures in this scene: both sizes with both coordinate modes.
         logicalW_ = resize && variant_ >= 2 ? 320 : 256;
@@ -239,6 +254,31 @@ class RegressionApp : public App {
         endShadowPass();
     }
     void drawScene(float w, float h, bool offscreen) {
+        if (is("pushShaderDraws")) {
+            // Small #1825 sketch: identical probes on the window and an Fbo.
+            setColor(1,1,1);
+            const float size[] = {w,h,0,0};
+            drawUv_.setUniform(1, size, sizeof(size));
+            pushShader(drawUv_);
+            premult_.draw(16,16,32,32);
+            shaderImage_.draw(64,16,32,32);
+            shaderSource_.draw(112,16,32,32);
+            premult_.drawSubsection(160,16,32,32,0,0,0.5f,1);
+            premult_.drawFlippedY(208,16,32,32);
+            for (int i=0; i<4; ++i) {
+                Mesh mesh; mesh.setMode(i < 2 ? PrimitiveMode::Triangles : PrimitiveMode::TriangleFan);
+                const float x = 16.0f + i*48;
+                mesh.addVertex(x,64,0).addVertex(x+32,64,0).addVertex(x+32,96,0).addVertex(x,96,0);
+                for (int j=0; j<4; ++j) mesh.addTexCoord(0.75f,0.25f);
+                if (i < 2) mesh.addIndex(0).addIndex(1).addIndex(2).addIndex(0).addIndex(2).addIndex(3);
+                if (i % 2) mesh.draw(premult_); else mesh.draw();
+            }
+            // Missing UVs must reset to zero after a UV-carrying draw.
+            Mesh noUv; noUv.addVertex(208,64,0).addVertex(240,64,0).addVertex(224,96,0); noUv.draw();
+            popShader();
+            rect(16,112,32,32,Color(0,0,1));
+            return;
+        }
         if (is("imguiWindowFbo")) {
             // Both independent contexts render before the same sg_commit.
             // Different colors expose any shared-buffer overwrite.
@@ -257,10 +297,26 @@ class RegressionApp : public App {
             // emitted by the later onRender listener installed in setup().
             return;
         }
+        if (drawCameraNodeScene()) return;
         if (drawStrokeScene()) return;
         if (drawNormalScene(w, h)) return;
+        if (drawLightScene()) return;
+        if (drawDefaultLightScene(w, h)) return;
         if (drawFollowupScene(w, h)) return;
-        if (is("blendModes")) {
+        if (is("defaultDepth")) {
+            // Exercise entry before any blend/depth/camera call replaces it.
+            const auto selected = internal::currentTarget().selectedPipeline;
+            check(name()+" starts depth-tested with logical depth disabled",
+                selected == internal::ImmediateSelection{internal::PipelineRole::Geometry3D, BlendMode::Alpha, true} &&
+                !isDepthTestEnabled());
+            if (variant_ == 1) disableDepthTest();
+            if (variant_ == 2) enableDepthTest();
+            if (variant_ == 3) setBlendMode(BlendMode::Alpha);
+            pushMatrix(); scale(w/256, h/192, h/192);
+            setColor(1, 0, 0); drawBox(100, 90, 0, 120, 100, 10);
+            setColor(0, 0, 1); drawBox(160, 110, -100, 120, 100, 10);
+            popMatrix();
+        } else if (is("blendModes")) {
             constexpr BlendMode blends[] = {BlendMode::Alpha, BlendMode::Add, BlendMode::Multiply,
                 BlendMode::Screen, BlendMode::Subtract, BlendMode::Disabled};
             for (int i = 0; i < 6; ++i) {
@@ -288,6 +344,22 @@ class RegressionApp : public App {
         } else if (is("premultImage")) {
             rect(0, 0, w, h, Color(0, 0, 1));
             setColor(1, 1, 1); premult_.draw(16, 16, 64, 64);
+        } else if (is("fboTintAlpha")) {
+            rect(0, 0, w, h, Color(0.5f));
+            constexpr float alphas[] = {0, 0.5f, 1, 0.5f};
+            for (int i = 0; i < 4; ++i) {
+                setColor(i == 3 ? 0.5f : 1.0f, 1, 1, alphas[i]);
+                tintSource_.draw(16+i*56, 16, 32, 32);
+                tintImage_.draw(16+i*56, 64, 32, 32);
+            }
+        } else if (is("fboCopyStraightAlpha")) {
+            rect(0, 0, w, h, Color(0.5f));
+            setColor(1, 1, 1);
+            copySource_.draw(16, 16);
+            copiedImage_.draw(16, 64);
+            setColor(1, 1, 1, 0.5f);
+            copySource_.draw(128, 16);
+            copiedImage_.draw(128, 64);
         } else if (is("fboClearLoad")) {
             rect(16, 16, 48, 48, Color(1, 0, 0, 0.5f));
         } else if (is("msaaResolve")) {
@@ -321,13 +393,17 @@ class RegressionApp : public App {
             rect(w-32, h-32, 16, 16, Color(0, 1, 0));
         } else if (is("fullscreenShader")) {
             fullscreen_.draw();
+        } else if (is("indexedVertices")) {
+            // Two instances, each drawn from a UInt16 (even cells) and a UInt32 (odd cells) buffer.
+            grid_.drawVertices(gridEven_, 2);
+            grid_.drawVertices(gridOdd_, 2);
         } else if (is("pbrShadowFbo")) {
-            light_.setDiffuse(1,1,1); light_.setDirectional(0.6f,0,-1);
+            light_.setDiffuse(1,1,1); light_.setSpecular(1,1,1); light_.setDirectional(0.6f,0,-1);
             shadowPass(offscreen);
             Material surface; surface.setBaseColor(0.5f,0.5f,0.5f).setRoughness(1);
             setMaterial(surface);
             pushMatrix(); translate(128,96,0); receiver_.draw(); popMatrix(); clearMaterial();
-            light_.setDiffuse(0,0,0);
+            light_.setDiffuse(0,0,0); light_.setSpecular(0,0,0);
             pbr(w/2, h/2);
             light_.setDiffuse(0,0,0); light_.setDirectional(0,0,-1);
         } else if (is("pointMeshTransform")) {
@@ -387,6 +463,15 @@ class RegressionApp : public App {
         const float s = probeScale(offscreen);
         const float w = px.getWidth()/s, h = px.getHeight()/s;
         assertFollowupScene(px, offscreen, label, s);
+        assertLightScene(px, offscreen, label, s);
+        if (is("defaultDepth")) {
+            const bool depth = variant_ == 0 || variant_ == 2;
+            expect(px, offscreen, label+" overlap respects startup or explicit depth", w/2, h/2,
+                depth ? Rgba{255,0,0,255} : Rgba{0,0,255,255}, s, 0);
+            expect(px, offscreen, label+" far blue remains visible", w*180/256, h*110/192,
+                {0,0,255,255}, s, 0);
+        }
+        assertCameraNodeScene(px, offscreen, label, s);
         if (is("imguiWindowFbo")) {
             expect(px,offscreen,label+" before UI retained",24,24,{0,0,255,255},s,0);
             expect(px,offscreen,label+" independent context",48,48,
@@ -417,7 +502,20 @@ class RegressionApp : public App {
             expect(px, offscreen, label+" miter corner", 210, 38, strokeInk, s, 1);
             expect(px, offscreen, label+" bevel corner", 210, 154, paper, s, 1);
         }
-        if (is("blendModes")) {
+        if (is("pushShaderDraws")) {
+            for (int x : {16,64,112}) {
+                const bool flippedSource = x == 112 && !internal::fboStorageCanonical();
+                expect(px, offscreen, label+" UV upper left", float(x+8), 24,
+                    flippedSource ? Rgba{255,0,0,255} : Rgba{255,255,0,255}, s, 0);
+                expect(px, offscreen, label+" UV lower right", float(x+24), 40,
+                    flippedSource ? Rgba{0,255,0,255} : Rgba{0,0,0,255}, s, 0);
+            }
+            expect(px, offscreen, label+" subsection UV", 184,24,{255,255,0,255},s,0);
+            expect(px, offscreen, label+" flipped UV", 216,24,{255,0,0,255},s,0);
+            for (int x : {32,80,128,176}) expect(px,offscreen,label+" mesh UV",float(x),80,{0,255,0,255},s,0);
+            expect(px,offscreen,label+" missing UV",224,72,{255,255,0,255},s,0);
+            expect(px,offscreen,label+" post shader",32,128,{0,0,255,255},s,0);
+        } else if (is("blendModes")) {
             constexpr Rgba expected[] = {{160,96,95,255}, {192,160,191,255},
                 {64,80,95,255}, {160,144,191,255}, {0,96,191,255}, {255,64,0,128}};
             for (int i=0;i<6;++i)
@@ -429,6 +527,27 @@ class RegressionApp : public App {
             expect(px, offscreen, label+" R8 coverage glyph", 21, 73, {255,255,255,255}, s);
         } else if (is("premultImage")) {
             expect(px, offscreen, label+" premult", 32, 32, Rgba{128,0,127,255}, s);
+        } else if (is("fboTintAlpha")) {
+            constexpr Rgba expected[] = {{128,128,128,255}, {192,64,64,255},
+                {255,0,0,255}, {128,64,64,255}};
+            for (int i = 0; i < 4; ++i) {
+                expect(px, offscreen, label+" Fbo tint "+std::to_string(i), 24+i*56, 24, expected[i], s);
+                expect(px, offscreen, label+" Image tint "+std::to_string(i), 24+i*56, 72, expected[i], s);
+                const auto fboPixel = at(px, 24+i*56, 24, s);
+                const auto imagePixel = at(px, 24+i*56, 72, s);
+                check(label+" Fbo/Image tint equality "+std::to_string(i), fboPixel == imagePixel);
+            }
+        } else if (is("fboCopyStraightAlpha")) {
+            constexpr Rgba expected[] = {{192,64,64,255}, {0,255,0,255}, {128,128,128,255}};
+            constexpr Rgba faded[] = {{160,96,96,255}, {64,192,64,255}, {128,128,128,255}};
+            for (int i = 0; i < 3; ++i) {
+                for (int row = 0; row < 2; ++row) {
+                    expect(px, offscreen, label+" copy "+std::to_string(i)+" row "+std::to_string(row),
+                        24+i*32, 24+row*48, expected[i], s);
+                    expect(px, offscreen, label+" faded copy "+std::to_string(i)+" row "+std::to_string(row),
+                        136+i*32, 24+row*48, faded[i], s);
+                }
+            }
         } else if (is("fboClearLoad")) {
             Rgba red{128,0,0,128}, green{0,255,0,255};
             int allowance = 1;
@@ -456,6 +575,22 @@ class RegressionApp : public App {
                 expect(px, true, label+" corrected left edge", 71, 48, {0,0,0,255}, 1, 2);
                 expect(px, true, label+" corrected interior", 72, 48, {232,0,0,255}, 1, 2);
             }
+        } else if (is("indexedVertices")) {
+            // Cell centers of 4x3 grids at x 1/16..7/16 and 9/16..15/16, y 1/8..7/8 of the target.
+            const auto cell = [&](int instance, int column, int row) {
+                return std::array<float,2>{w*(1.75f+8*instance+1.5f*column)/16, h*(2.0f+2*row)/8};
+            };
+            const struct { int instance, column, row; Rgba color; const char* what; } cells[] = {
+                {0,0,0,{255,0,0,255},"UInt16 cell"}, {0,1,0,{255,0,255,255},"UInt32 cell"},
+                {0,3,2,{255,0,255,255},"last UInt32 cell"}, {0,2,2,{255,0,0,255},"last UInt16 cell"},
+                {1,0,1,{0,255,255,255},"second instance UInt32 cell"}, {1,1,1,{0,255,0,255},"second instance UInt16 cell"},
+                {1,3,2,{0,255,255,255},"second instance last cell"}};
+            for (const auto& c : cells) {
+                const auto xy = cell(c.instance, c.column, c.row);
+                expect(px, offscreen, label+" "+c.what, xy[0], xy[1], c.color, s, 0);
+            }
+            expect(px, offscreen, label+" exterior", w/32, h/16, {0,0,0,255}, s, 0);
+            expect(px, offscreen, label+" gap between instances", w/2, h/2, {0,0,0,255}, s, 0);
         } else if (is("fullscreenShader")) {
             expect(px, offscreen, label+" upper left", w/4, h/4, {255,255,0,255}, s);
             expect(px, offscreen, label+" lower right", w*3/4, h*3/4, {0,0,0,255}, s);
@@ -503,11 +638,13 @@ class RegressionApp : public App {
         std::string key = name();
         if (is("resizePixelPerfect")) key += "." + std::to_string(logicalW_) + "x" +
             std::to_string(logicalH_) + (internal::pixelPerfectMode() ? ".pixel" : ".logical");
+        if (is("defaultDepth")) key += "." + std::to_string(variant_);
         key += "." + target;
         captured_.insert(key);
         Json sampled = Json::array();
         for (auto xy : {std::array<int,2>{8,8}, {24,24}, {32,32}, {80,32}, {128,32}, {132,90}, {149,99}, {128,96}, {18,20}, {21,73},
-                        {80,48}, {64,48}, {71,48}, {72,48}, {99,48}, {296,200}, {80,80}, {140,104}, {32,156}, {140,156}}) {
+                        {80,48}, {64,48}, {71,48}, {72,48}, {99,48}, {296,200}, {80,80}, {140,104}, {32,156}, {140,156},
+                        {40,96}, {80,96}, {120,96}, {160,96}, {200,96}, {240,96}}) {
             const float s = probeScale(offscreen);
             if (int(xy[0]*s) < px.getWidth() && int(xy[1]*s) < px.getHeight())
                 sampled.push_back({{"xy", {int(xy[0]*s),int(xy[1]*s)}}, {"rgba", at(px,xy[0],xy[1],s)}});
@@ -573,6 +710,7 @@ class RegressionApp : public App {
             return; // Render the settled size before capturing it.
         }
         if (++phase_ != 3) return;
+        assertCameraNodeAlpha();
         Pixels screen;
         if (grabScreen(screen) && screen.isAllocated()) capture(screen, "screen", false);
         else check(name()+" grabScreen", false);
@@ -598,7 +736,7 @@ class RegressionApp : public App {
             check("grabScreen/readPixels identical RGB pattern", identical);
         }
         phase_ = 0;
-        if (is("resizePixelPerfect") && ++variant_ < 4) { prepare(); return; }
+        if ((is("resizePixelPerfect") || is("defaultDepth")) && ++variant_ < 4) { prepare(); return; }
         variant_ = 0;
         if (++scene_ < std::size(scenes)) { prepare(); return; }
         if (mode != "--self-check") {
@@ -630,12 +768,71 @@ class RegressionApp : public App {
 public:
     void setup() override {
         randomSeed(821); setDefaultScreenFov(0); gpu_ = gpuName();
+        check("draw UV shader loaded", drawUv_.load(regression_draw_uv_shader_desc));
+        shaderImage_.allocate(1,1); shaderImage_.setColor(0,0,Color(1,1,1)); shaderImage_.update();
+        shaderSource_.allocate(4,4); shaderSource_.begin(1,1,1,1); shaderSource_.end();
         check("user shader loaded", user_.load(regression_mesh_shader_desc));
         check("fullscreen shader loaded", fullscreen_.load(regression_full_shader_desc));
         check("discard shader loaded", discard_.load(regression_discard_shader_desc));
+        check("grid shader loaded", grid_.load(regression_grid_shader_desc));
+        // Checkerboard halves of a row-major 4x3 quad grid over 5x4 points.
+        std::vector<uint16_t> even; std::vector<uint32_t> odd;
+        for (int y = 0; y < 3; ++y) for (int x = 0; x < 4; ++x) {
+            const int p = y*5+x;
+            for (int corner : {p, p+1, p+6, p, p+6, p+5}) {
+                if ((x+y) % 2 == 0) even.push_back(uint16_t(corner));
+                else odd.push_back(uint32_t(corner) + 65536u);
+            }
+        }
+        check("grid index buffers allocated", gridEven_.allocate(even) && gridOdd_.allocate(odd));
         const unsigned char texel[] = {128,0,0,128};
         Pixels image; image.allocate(1,1,4); std::memcpy(image.getData(),texel,sizeof(texel));
         premult_.allocate(image); premult_.setPremultipliedAlpha(true);
+        tintSource_.allocate(32, 32);
+        tintSource_.begin(1, 0, 0, 1); tintSource_.end();
+        tintImage_.allocate(1, 1, 4);
+        const unsigned char redTexel[] = {255, 0, 0, 255};
+        std::memcpy(tintImage_.getPixelsData(), redTexel, sizeof redTexel);
+        tintImage_.setDirty(); tintImage_.update();
+        copySource_.allocate(96, 32);
+        copySource_.begin(0, 0, 0, 0);
+        setBlendMode(BlendMode::Alpha);
+        rect(0, 0, 32, 32, Color(1, 0, 0, 0.5f));
+        rect(32, 0, 32, 32, Color(0, 1, 0, 1));
+        copySource_.end();
+        copiedImage_.getTexture().setPremultipliedAlpha(true);
+        check("Fbo copyTo succeeds", copySource_.copyTo(copiedImage_));
+        check("copyTo resets reused destination alpha flag", !copiedImage_.getTexture().isPremultipliedAlpha());
+        if (copiedImage_.isAllocated()) {
+            const auto& copied = copiedImage_.getPixels();
+            check("copyTo straight translucent red", pixel(copied, 16, 16) == Rgba{255,0,0,128});
+            check("copyTo opaque green unchanged", pixel(copied, 48, 16) == Rgba{0,255,0,255});
+            check("copyTo transparent black", pixel(copied, 80, 16) == Rgba{0,0,0,0});
+        }
+        Pixels raw;
+        check("Fbo raw readPixels succeeds", copySource_.readPixels(raw));
+        if (raw.isAllocated()) check("readPixels stays premultiplied", pixel(raw, 16, 16) == Rgba{128,0,0,128});
+        // Exercise explicitly straight storage on the display backend too.
+        Fbo straight, comparison;
+        straight.allocate(32, 16); comparison.allocate(64, 16);
+        straight.begin(0.25f, 0, 0, 0.5f); straight.end();
+        straight.getTexture().setPremultipliedAlpha(false);
+        Image straightCopy;
+        straightCopy.getTexture().setPremultipliedAlpha(true);
+        check("straight Fbo copy succeeds", straight.copyTo(straightCopy));
+        check("straight copy destination flag", !straightCopy.getTexture().isPremultipliedAlpha());
+        if (straightCopy.isAllocated())
+            check("straight copy bytes unchanged", pixel(straightCopy.getPixels(), 8, 8) == Rgba{64,0,0,128});
+        comparison.begin(0.5f, 0.5f, 0.5f, 1);
+        setColor(1, 1, 1); straight.draw(0, 0); straightCopy.draw(32, 0);
+        comparison.end();
+        Pixels compared;
+        check("straight copy draw readback", comparison.readPixels(compared));
+        if (compared.isAllocated()) {
+            check("straight source draw", pixel(compared, 8, 8) == Rgba{96,64,64,255});
+            check("straight copy draw matches source", pixel(compared, 40, 8) == pixel(compared, 8, 8));
+        }
+        setColor(1, 1, 1);
         // Embedded default bitmap font, 'R', copied into an R8 coverage page.
         auto* atlas = bitmapfont::generateAtlasPixels(1);
         std::vector<unsigned char> glyph(8*16);
@@ -654,7 +851,7 @@ public:
         points_.setMode(PrimitiveMode::Points); points_.addVertex(24,24,0).addColor(Color(0,1,0));
         points_.addVertex(80,64,0).addColor(Color(1,0,1));
         emissive_.setBaseColor(0,0,0).setEmissive(1,0,0).setEmissiveStrength(1);
-        light_.setDirectional(0,0,-1); light_.setDiffuse(0,0,0); light_.setAmbient(0,0,0);
+        light_.setDirectional(0,0,-1); light_.setDiffuse(0,0,0); light_.setAmbient(0,0,0); light_.setSpecular(0,0,0);
         light_.enableShadow(64); addLight(light_);
         receiver_ = createPlane(160,112);
         light_.setShadowArea(Vec3(128,96,0),128);
@@ -668,10 +865,15 @@ public:
         if (completed) return;
         if (phase_ == 0) return; // All platforms wait for the requested framebuffer size.
         allocateTarget();
-        setBlendMode(BlendMode::Alpha); fill(); resetScissor();
+        // Explicit setBlendMode would replace the frame's startup selection.
+        if (!is("defaultDepth")) setBlendMode(BlendMode::Alpha);
+        fill(); resetScissor();
         clear(0,0,0,1);
         // Run this window path before any Fbo can open its lazy recording.
-        if (is("textureImmediate")) drawScene(float(getWindowWidth()), float(getWindowHeight()), false);
+        if (is("textureImmediate") || is("defaultDepth")) {
+            drawScene(float(getWindowWidth()), float(getWindowHeight()), false);
+            if (is("defaultDepth")) disableDepthTest(); // Independent Fbo entry baseline.
+        }
         // Put an outer transform across begin() to verify FBO model
         // isolation, without changing the independent screen scene.
         const bool transform = is("transformPbr");
@@ -680,13 +882,14 @@ public:
         target_.begin(0,0,0,transparent ? 0.0f : 1.0f);
         drawScene(float(target_.getWidth()),float(target_.getHeight()),true);
         target_.end();
+        if (is("defaultDepth")) disableDepthTest(); // Next frame starts with the same logical flag.
         if (transform) popMatrix();
         if (transparent) {
             target_.begin(); rect(80,16,32,48,Color(0,1,0)); target_.end();
             // Copy the loaded Fbo without blending; screen probes check RGB only.
             setBlendMode(BlendMode::Disabled); setColor(1,1,1);
             target_.draw(0,0,getWindowWidth(),getWindowHeight()); setBlendMode(BlendMode::Alpha);
-        } else if (!is("textureImmediate")) {
+        } else if (!is("textureImmediate") && !is("defaultDepth")) {
             // pixelPerfect is toggled internally between same-size captures;
             // App's RectNode size changes only on a native resize event. Query
             // the current coordinate size (framebuffer / screenScale) instead.

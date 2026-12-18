@@ -258,6 +258,7 @@ struct WindowContext {
 
     // --- per-window shadow maps, slot assignment and active pass ---
     ShadowSlotState shadow;
+    uint64_t shadowDisabledWarningFrame = UINT64_MAX; // at most one warning per window/frame
 
     // --- frame timing (per window) ---
     // getDeltaTime()/getFrameRate()/getFrameElapsedTime() resolve through the
@@ -293,12 +294,8 @@ struct WindowContext {
     int rateIndex = 0;
     int rateCount = 0;
     // --- misc per-window ---
-    // Resolved absolute paths (download names on web) queued by saveScreenshot()
-    // on THIS window. The common host tick drains after the complete afterFrame
-    // notification while this context and lastSwapchainDrawable are current,
-    // identically for main and secondaries. See TrussC.h drainPendingScreenshots().
-    std::vector<std::filesystem::path> pendingScreenshotPaths;
     ScreenshotQueue asyncScreenshots;
+    WindowCaptureQueue windowCaptures;
 
     // --- per-window shader stack (pushShader / popShader) ------------------
     // Made per-window so an unbalanced push in window A can't leak into B.

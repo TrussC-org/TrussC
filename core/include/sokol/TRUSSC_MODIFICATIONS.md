@@ -209,6 +209,7 @@ the feature entries take precedence over historical upstream behavior.
 | Singleton timing: `_sapp_tc_timing_*` | Seed 1/60 s; clamp deltas to 1 µs–100 ms; reset EMA beyond 4 ms error, otherwise smooth with alpha 0.025. |
 | macOS: `sapp_run`, `applicationDidFinishLaunching:` | AppKit owns the loop; set Regular activation policy before creating windows, and run user cleanup before releasing native/GPU state. |
 | macOS: `keyup_monitor` | Forward Command-modified key-up to the key window to avoid Cocoa swallowing it; remove the local monitor during teardown. |
+| macOS: `_sapp_tc_view::performKeyEquivalent:` (#1857) | Forward Cmd+. and Ctrl-Tab to the receiving view's `keyDown:` and return YES, following upstream's forwarding shape; return NO for other equivalents so AppKit retains menu and text-editing shortcuts. |
 | macOS: `_sapp_tc_mac_scale`, `_sapp_tc_mac_update_dimensions` | Backing scale (or 1 for no_high_dpi) sizes framebuffer and mouse coordinates; reapply contentsScale during resize and retain last dimensions for zero-area views. |
 | macOS: `_sapp_tc_mac_update_frame_rate` | Display-link preferred rate follows the window's current screen maximum / swap_interval, with a 60 Hz fallback. |
 | macOS: `_sapp_tc_view` | Mouse positions are view points × render DPI; cursorUpdate reapplies custom/hidden cursors on reentry. |

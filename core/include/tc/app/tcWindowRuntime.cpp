@@ -486,6 +486,9 @@ void dispatchDeviceLost(uint32_t reason) noexcept {
     DeviceLostEventArgs args;
     args.reason = reason;
     TeardownSteps steps;
+    steps.run("device loss capture cancellation", [&] {
+        for (auto* window : openWindows()) failWindowCaptures(WindowRequestAccess::context(*window));
+    });
     steps.run("device loss notification", [&] {
         notifyProcessEvent(runtime().events.deviceLost, &CoreEvents::deviceLost, "deviceLost",
             [&](const auto& saved) { FrameworkEventAccess::forEachOwned(saved, [&](auto& callback, auto enter) {
@@ -1206,6 +1209,8 @@ void endAppAttachment(const std::shared_ptr<App>& app, WindowContext& context) n
     resetAppNodeReferences(*app);
     steps.run("App tree cleanup", [&] { app->cleanupTree(); });
     resetAppNodeReferences(*app);
+    closeScreenshots(context.asyncScreenshots);
+    cancelWindowCaptures(context);
     context.hoveredNode.reset();
     context.prevHoveredNode.reset();
     context.grabbedNode.reset();
@@ -2552,7 +2557,7 @@ bool enterWindowTick(Window& window, sapp_tc_window handle, std::chrono::steady_
     syncWindowAppSize(window);
     const auto& metadata = WindowRequestAccess::binding(window).metadata;
     const bool gated = (window.isOccluded() && !ctx.drawWhileHidden) || ctx.fbWidth <= 0 || ctx.fbHeight <= 0;
-    bool forceDraw = !ctx.asyncScreenshots.pending.empty() || !ctx.pendingScreenshotPaths.empty();
+    bool forceDraw = !ctx.asyncScreenshots.pending.empty() || !ctx.windowCaptures.active.empty();
 #ifndef __EMSCRIPTEN__
     forceDraw = forceDraw || mcp::internal::hasDeferredResponsesForTarget(ctx.deferredResponseTarget);
 #endif

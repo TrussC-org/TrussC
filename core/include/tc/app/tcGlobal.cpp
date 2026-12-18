@@ -733,6 +733,14 @@ void recordSwapchainClearQuad(float r, float g, float b, float a) {
 }
 } // anonymous namespace
 
+namespace internal {
+void clearCameraViewport(const Color& color) {
+    // The scope installs its destination-relative viewport and scissor first.
+    // The erase pipeline writes depth=1 and ignores blending/stencil state.
+    recordSwapchainClearQuad(color.r * color.a, color.g * color.a, color.b * color.a, color.a);
+}
+} // namespace internal
+
 void clear(float r, float g, float b, float a /* = 1.0f */) {
     // Skip in headless mode (no graphics context)
     if (headless::isActive()) return;
@@ -882,7 +890,6 @@ void WindowContext::teardownTargets() noexcept {
     swapchainTarget.resumable = true;
     shaderScopeTargets.clear();
     shaderStack.clear();
-    pendingScreenshotPaths.clear();
     currentTarget = &swapchainTarget;
     if (sg_isvalid() && swapchainTarget.resources().context.id) {
         sgl_tc_context_complete(swapchainTarget.resources().context);
@@ -1989,8 +1996,8 @@ bool runWindowTick(std::chrono::steady_clock::time_point now, double sourceDurat
     if (window) ctx.suspended = window->isOccluded();
     const bool hidden = nativeDrawGated || ctx.suspended || ctx.lifecycleSuspended;
     // Preserve the existing capture override even while a window is hidden.
-    const bool capturePending = forceDraw || !ctx.pendingScreenshotPaths.empty()
-        || !ctx.asyncScreenshots.pending.empty();
+    const bool capturePending = forceDraw || !ctx.asyncScreenshots.pending.empty()
+        || !ctx.windowCaptures.active.empty();
     const auto nonPresentingExit = [&] {
         if (currentWindowCloseRecorded() || (window && !window->isVisible() && !ctx.drawWhileHidden))
             sg_tc_mtl_cancel_drawables(ctx.swapchainTarget.ownerId);
@@ -2001,6 +2008,7 @@ bool runWindowTick(std::chrono::steady_clock::time_point now, double sourceDurat
             if (!presentation && tc_internal_gpu_frame_has_work()) endGpuFrame();
         }
 #ifndef __EMSCRIPTEN__
+        if (hidden || currentWindowCloseRecorded()) failWindowCaptures(ctx, false);
         // Expiry does not require a frame. Keep producers queued for a safe
         // readback after a later admitted frame, until their existing deadline.
         // Admission itself may block, so expiry uses a fresh clock sample.

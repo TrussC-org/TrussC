@@ -163,11 +163,11 @@ TC_CORE_TEST_MAIN() {
         auto sub = getLogger().onLog.listen([&](LogEventArgs& e) {
             if (e.level == LogLevel::Error) { ++screenshotErrors; screenshotMessage = e.message; }
         });
-        const auto queued = internal::currentWindowContext().pendingScreenshotPaths.size();
+        const auto queued = internal::currentWindowContext().asyncScreenshots.pending.size();
         check(!saveScreenshot(target / "bad.png") && screenshotErrors == 1 &&
-              internal::currentWindowContext().pendingScreenshotPaths.size() == queued,
+              internal::currentWindowContext().asyncScreenshots.pending.size() == queued,
               "screenshot bad parent refused synchronously with one Error");
-        auto& queue = internal::currentWindowContext().pendingScreenshotPaths;
+        auto& queue = internal::currentWindowContext().asyncScreenshots.pending;
         const int beforeEmpty = screenshotErrors;
         const auto accidentalOutput = fs::path(dir).concat(".png");
         check(!fs::exists(accidentalOutput), "empty screenshot fixture has no adjacent PNG");
@@ -175,13 +175,13 @@ TC_CORE_TEST_MAIN() {
               screenshotMessage.find("No file name in path") != std::string::npos &&
               queue.size() == queued && !fs::exists(accidentalOutput) && !fs::exists(dir / ".png"),
               "native empty screenshot is refused once without queueing or writing");
-        check(saveScreenshot("shot") && queue.back() == dir / "shot.png",
+        check(saveScreenshot("shot") && internal::screenshotPath(queue.back()) == dir / "shot.png",
               "native screenshot without extension resolves to shot.png");
         queue.resize(queued);
-        check(saveScreenshot("image.WEIRD") && queue.back() == dir / "image.WEIRD.png",
+        check(saveScreenshot("image.WEIRD") && internal::screenshotPath(queue.back()) == dir / "image.WEIRD.png",
               "screenshot extension policy appends PNG");
         queue.resize(queued);
-        check(saveScreenshot("image.JpG") && queue.back() == dir / "image.JpG",
+        check(saveScreenshot("image.JpG") && internal::screenshotPath(queue.back()) == dir / "image.JpG",
               "screenshot extension preserves case");
         queue.resize(queued);
         fs::create_directory(dir / "directory.png");
@@ -190,7 +190,7 @@ TC_CORE_TEST_MAIN() {
               queue.size() == queued, "screenshot checks directory at final PNG path before queueing");
         // The unsuffixed path is not the file that will be written.
         fs::create_directory(dir / "unsuffixed");
-        check(saveScreenshot("unsuffixed") && queue.back() == dir / "unsuffixed.png",
+        check(saveScreenshot("unsuffixed") && internal::screenshotPath(queue.back()) == dir / "unsuffixed.png",
               "screenshot validates final filename even when unsuffixed path is a directory");
         queue.resize(queued);
         internal::setAppBundlePathForTests(dir / "bundle");
@@ -199,7 +199,7 @@ TC_CORE_TEST_MAIN() {
         check(saveScreenshot(dir / "deferred.png"), "screenshot returns queued bool");
         // Exercise the same writer used by the deferred capture, with known
         // pixels so this headless test needs no swapchain/readback.
-        const auto destination = queue.back(); queue.pop_back();
+        const auto destination = internal::screenshotPath(queue.back()); queue.pop_back();
 #if defined(__linux__)
         for (const auto* extension : {".png", ".jpg", ".bmp"}) {
             auto output = fs::path(destination).replace_extension(extension);

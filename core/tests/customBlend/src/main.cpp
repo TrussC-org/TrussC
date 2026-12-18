@@ -218,6 +218,10 @@ class CustomBlendApp : public App {
             Fbo fbo; fbo.allocate(width,184,samples);
             resetStyle(); setCustomBlendDesc(descriptors[1]); setBlendMode(BlendMode::Custom);
             fbo.begin(destination_.r,destination_.g,destination_.b,destination_.a);
+            check("Fbo startup depth selection keeps inherited Custom descriptor",
+                internal::currentTarget().selectedPipeline == internal::ImmediateSelection{
+                    internal::PipelineRole::Geometry3D, BlendMode::Custom, true,
+                    internal::blendDescId(descriptors[1])});
             setupScreenOrtho(); disableDepthTest();
             check("Fbo entry inherits mode and slot",getBlendMode()==BlendMode::Custom && getCustomBlendDesc()==descriptors[1]);
             drawCases();

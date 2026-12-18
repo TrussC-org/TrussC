@@ -6,6 +6,7 @@ Linux prerequisite: build core/tests/allCoreTests, then run this script through
 """
 from pathlib import Path
 import os
+import re
 import shlex
 import subprocess
 import tempfile
@@ -15,6 +16,15 @@ BUILD = ROOT / 'core/tests/allCoreTests/build-linux'
 source = (ROOT / 'core/platform/web/tcVideoPlayer_web.cpp').read_text(encoding='utf-8')
 body = source.split('void VideoPlayer::updatePlatform() {', 1)[1].split(
     '\nbool VideoPlayer::hasNewFramePlatform()', 1)[0]
+# Replace only the browser boundary; keep the production C++ resize/error path.
+body = re.sub(r'EM_ASM_INT\(\{([\s\S]*?)\n\s*\}, reinterpret_cast<uintptr_t>\(platformHandle_\)(?:, width_, height_, pixels_\.getData\(\))?\)',
+              lambda match: 'emscripten_run_script_int(R"JS(' + match[1] + ')JS")', body)
+body = re.sub(r'EM_ASM_PTR\(\{([\s\S]*?)\n\s*\}, reinterpret_cast<uintptr_t>\(platformHandle_\)\)',
+              'emscripten_run_script_string()', body)
+body = re.sub(r'EM_ASM\(\{([\s\S]*?)\n\s*\}, reinterpret_cast<uintptr_t>\(platformHandle_\)\)',
+              'emscripten_run_script()', body)
+body = body.replace('reportWebVideoStorageError(*decodeStatus_, reinterpret_cast<uintptr_t>(platformHandle_))',
+                    'reportWebVideoStorageError(*decodeStatus_)')
 cpp = r'''
 #include "TrussC.h"
 #include <EGL/egl.h>
@@ -24,14 +34,14 @@ cpp = r'''
 using namespace trussc;
 static int browserWidth = 64, browserHeight = 4, copies = 0;
 static int emscripten_run_script_int(const char* script) {
-    if (std::strstr(script, "!!window._trussc_player_error")) return 0;
-    if (std::strstr(script, "? window._trussc_player_video.videoWidth")) return browserWidth;
-    if (std::strstr(script, "? window._trussc_player_video.videoHeight")) return browserHeight;
+    if (std::strstr(script, "!!state.error")) return 0;
+    if (std::strstr(script, "? state.video.videoWidth")) return browserWidth;
+    if (std::strstr(script, "? state.video.videoHeight")) return browserHeight;
     ++copies;
     return 1;
 }
-static const char* emscripten_run_script_string(const char*) { return ""; }
-static void emscripten_run_script(const char*) {}
+static char* emscripten_run_script_string() { return nullptr; }
+static void emscripten_run_script() {}
 static void reportWebVideoStorageError(internal::VideoDecodeStatus&) { std::abort(); }
 static void check(bool ok, const char* label) {
     std::printf("%s: %s\n", ok ? "PASS" : "FAIL", label);
@@ -41,17 +51,17 @@ static void check(bool ok, const char* label) {
 class WebProbe : public VideoPlayer {
 public:
     Texture texture_;
-    unsigned char* pixels_ = nullptr;
+    Pixels pixels_;
     std::shared_ptr<internal::VideoDecodeStatus> decodeStatus_ =
         std::make_shared<internal::VideoDecodeStatus>();
     WebProbe() {
         initialized_ = playing_ = true;
         width_ = 64; height_ = 4;
         texture_.allocate(width_, height_, 4, TextureUsage::Stream);
-        pixels_ = new unsigned char[64 * 4 * 4];
+        pixels_.allocate(64, 4, 4);
         check(texture_.isAllocated(), "small initial texture allocated");
     }
-    ~WebProbe() { delete[] pixels_; initialized_ = false; }
+    ~WebProbe() { initialized_ = false; }
     void setPausedImpl(bool) override {} // Browser pause, with no browser in this probe.
     void tick() {
         if (dispatchPlaybackError()) return;
@@ -86,7 +96,7 @@ int main() {
             if (event.level == LogLevel::Error && event.message.find("[VideoPlayer]") == 0) ++errors;
             if (event.level == LogLevel::Error && event.message.find("[Texture]") == 0) ++textureErrors;
         });
-        auto* mirror = player.pixels_;
+        auto* mirror = player.pixels_.getData();
         auto image = player.texture_.getImage();
         const int previousCopies = copies;
         std::vector<sg_image> reserved;
@@ -101,18 +111,18 @@ int main() {
         if (scenario == 0) {
             check(!player.hasError() && events == 0 && player.isLoaded() && player.isPlaying(), "valid resize keeps playing");
             check(player.getWidth() == 128 && player.texture_.isAllocated() &&
-                player.texture_.getWidth() == 128 && player.pixels_ && copies == previousCopies + 1,
+                player.texture_.getWidth() == 128 && player.pixels_.isAllocated() && copies == previousCopies + 1,
                 "valid resize replaces texture and CPU mirror, reaches copy");
         } else {
             check(player.hasError() && events == 1 && errors == 1 && !player.isPlaying(), "resize failure delivers one playback Error and stops");
             // The existing playback-error contract retains loaded state.
-            check(player.isLoaded() && player.pixels_ == (scenario == 1 ? mirror : nullptr) && copies == previousCopies,
+            check(player.isLoaded() && player.pixels_.getData() == (scenario == 1 ? mirror : nullptr) && copies == previousCopies,
                 "failed upload does not resize CPU mirror or copy a frame");
             if (scenario == 1) check(player.texture_.getImage().id == image.id && player.getWidth() == 64,
                 "device rejection precedes storage replacement");
             else check(!player.texture_.isAllocated() && player.getWidth() == 128, "real image-pool exhaustion leaves no replacement mirror");
             player.tick(); player.tick();
-            check(events == 1 && errors == 1 && player.pixels_ == (scenario == 1 ? mirror : nullptr) &&
+            check(events == 1 && errors == 1 && player.pixels_.getData() == (scenario == 1 ? mirror : nullptr) &&
                 copies == previousCopies && textureErrors == (scenario == 2 ? 1 : 0),
                 "later ticks neither retry failed GPU allocation nor copy an impossible frame or repeat the playback Error");
         }

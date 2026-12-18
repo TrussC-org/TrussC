@@ -72,6 +72,10 @@ inline float signedNoise(const Vec3& v) {
     return signedNoise(v.x, v.y, v.z);
 }
 
+inline float signedNoise(const Vec4& v) {
+    return signedNoise(v.x, v.y, v.z, v.w);
+}
+
 inline float noise(const Vec2& v) {
     return noise(v.x, v.y);
 }
@@ -80,25 +84,39 @@ inline float noise(const Vec3& v) {
     return noise(v.x, v.y, v.z);
 }
 
+inline float noise(const Vec4& v) {
+    return noise(v.x, v.y, v.z, v.w);
+}
+
 // ---------------------------------------------------------------------------
 // Fractal noise (fbm: Fractal Brownian Motion)
 // ---------------------------------------------------------------------------
 
 // 2D fbm
-inline float fbm(float x, float y, int octaves = 4, float lacunarity = 2.0f, float gain = 0.5f) {
+inline float fbm(const Vec2& p, int octaves = 4, float lacunarity = 2.0f, float gain = 0.5f) {
     float sum = 0.0f;
     float amplitude = 1.0f;
     float frequency = 1.0f;
     float maxValue = 0.0f;
 
     for (int i = 0; i < octaves; i++) {
-        sum += signedNoise(x * frequency, y * frequency) * amplitude;
+        sum += signedNoise(p.x * frequency, p.y * frequency) * amplitude;
         maxValue += amplitude;
         amplitude *= gain;
         frequency *= lacunarity;
     }
 
     return (sum / maxValue) * 0.5f + 0.5f;  // Normalize to 0-1
+}
+
+inline float fbm(float x, float y) {
+    return fbm(Vec2(x, y));
+}
+
+// Legacy 2D octave argument (retained until v1.0.0).
+[[deprecated("use fbm(Vec2(x, y), octaves). Will be removed in v1.0.0")]]
+inline float fbm(float x, float y, int octaves, float lacunarity = 2.0f, float gain = 0.5f) {
+    return fbm(Vec2(x, y), octaves, lacunarity, gain);
 }
 
 // 3D fbm
@@ -118,16 +136,25 @@ inline float fbm(float x, float y, float z, int octaves = 4, float lacunarity = 
     return (sum / maxValue) * 0.5f + 0.5f;
 }
 
+inline float fbm(const Vec3& p, int octaves = 4, float lacunarity = 2.0f, float gain = 0.5f) {
+    return fbm(p.x, p.y, p.z, octaves, lacunarity, gain);
+}
+
 // ---------------------------------------------------------------------------
-// Seeded noise
+// Legacy seeded noise (deprecated; retained until v1.0.0)
 // ---------------------------------------------------------------------------
 
+// Only the low 8 bits are used: the int argument merely shifts x.
+// For the four-coordinate form, pass a float: signedNoise(x, y, z, 1.0f).
+[[deprecated("The int argument only shifts x; use a float 4th argument for the 4D form. Will be removed in v1.0.0")]]
 inline float signedNoise(float x, float y, float z, int seed) {
     return stb_perlin_noise3_seed(x, y, z, 0, 0, 0, seed);
 }
 
+// For the four-coordinate form, pass a float: noise(x, y, z, 1.0f).
+[[deprecated("The int argument only shifts x; use a float 4th argument for the 4D form. Will be removed in v1.0.0")]]
 inline float noise(float x, float y, float z, int seed) {
-    return signedNoise(x, y, z, seed) * 0.5f + 0.5f;
+    return stb_perlin_noise3_seed(x, y, z, 0, 0, 0, seed) * 0.5f + 0.5f;
 }
 
 } // namespace trussc

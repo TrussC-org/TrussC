@@ -11,7 +11,7 @@ vector<EventListener> listeners;
 vector<ScreenshotSaveEventArgs> shots;
 vector<MicStartResult> micResults;
 int firstEvents = 0, secondEvents = 0;
-internal::ScreenshotQueue queue;
+internal::WindowContext captureContext;
 void check(const char* label, bool ok) {
     printf("%-76s %s\n", label, ok ? "PASS" : "FAIL");
     if (!ok) ++failures;
@@ -32,14 +32,14 @@ int action(int operation) {
         }));
         break;
     case 1:
-        internal::submitScreenshot(&queue, "shot.png");
-        internal::captureScreenshots(queue);
+        internal::submitScreenshot(&captureContext, "shot.png");
+        internal::captureScreenshots(captureContext.asyncScreenshots);
         check("Web shot completion is deferred", shots.empty()); break;
     case 2:
         drain(); check("Web shot completes once", shots.size() == 1 && shots.back().result.ok()); break;
     case 3:
-        internal::submitScreenshot(&queue, "closed.png");
-        internal::closeScreenshots(queue); break;
+        internal::submitScreenshot(&captureContext, "closed.png");
+        internal::closeScreenshots(captureContext.asyncScreenshots); break;
     case 4:
         drain(); check("Web window close completes with failure", shots.size() == 2 && !shots.back().result); break;
     case 10:
