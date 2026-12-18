@@ -506,8 +506,8 @@ public:
         float sustainTime = duration - attack - decay - release;
         if (sustainTime < 0) sustainTime = 0;
 
-        for (size_t i = 0; i < numSamples; i++) {
-            float t = (float)i / sampleRate;
+        for (size_t frame = 0; frame < numSamples; frame++) {
+            float t = (float)frame / sampleRate;
             float envelope = 0.0f;
 
             if (t < attack) {
@@ -527,7 +527,9 @@ public:
                 if (envelope < 0) envelope = 0;
             }
 
-            samples[i] *= envelope;
+            for (int channel = 0; channel < channels; channel++) {
+                samples[frame * channels + channel] *= envelope;
+            }
         }
     }
 
