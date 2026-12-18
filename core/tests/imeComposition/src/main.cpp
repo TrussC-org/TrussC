@@ -113,6 +113,13 @@ void exerciseFocusCommit(bool resultAfterFocusLoss) {
         IME_CHECK(marked.empty()); committedA += char32_t(e.codepoint);
     });
     auto charsB = b.events().charInput.listen([&](CharEventArgs& e) { committedB += char32_t(e.codepoint); });
+    // Localized key metadata never commits text, including repeats/key-up.
+    sapp_event key{}; key.type = SAPP_EVENTTYPE_KEY_DOWN;
+    key.key_code = SAPP_KEYCODE_A; key.char_code = 0x1F600;
+    IME_CHECK(nativeA.send(key));
+    key.key_repeat = true; IME_CHECK(nativeA.send(key));
+    key.type = SAPP_EVENTTYPE_KEY_UP; IME_CHECK(nativeA.send(key));
+    IME_CHECK(committedA.empty() && committedB.empty());
     auto snapshot = _sapp_tc_ime_decode({0x65E5, 0xD83D, 0xDE00}, 3, {}, {});
     _sapp_tc_ime_snapshot empty;
     sapp_event event{}; event.type = SAPP_EVENTTYPE_TC_IME_COMPOSITION; event._tc_ime_composition = &snapshot;

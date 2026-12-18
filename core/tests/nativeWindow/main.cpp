@@ -151,7 +151,7 @@ void initialized() {
         target->mouse_x = 30; target->mouse_y = 40; target->mouse_dx = 2; target->mouse_dy = 3;
         for (auto type : {SAPP_EVENTTYPE_KEY_DOWN, SAPP_EVENTTYPE_KEY_UP}) {
             callbacks = 0;
-            _sapp_tc_x11_key_event(target, type, SAPP_KEYCODE_INVALID, false, 0);
+            _sapp_tc_x11_key_event(target, type, SAPP_KEYCODE_INVALID, 0, false, 0);
             check("invalid key delivered once without pointer metadata", callbacks == 1 &&
                 received.key_code == SAPP_KEYCODE_INVALID && received.mouse_x == 0 && received.mouse_y == 0 &&
                 received.mouse_dx == 0 && received.mouse_dy == 0);

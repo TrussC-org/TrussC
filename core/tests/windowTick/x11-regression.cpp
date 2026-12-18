@@ -206,6 +206,7 @@ extern "C" Bool __wrap_XCheckTypedWindowEvent(Display*, Window window, int, XEve
     *ev = {}; ev->xselection.requestor = window; ev->xselection.property = 3; return True;
 }
 extern "C" Bool __wrap_XCheckIfEvent(Display*, XEvent*, Bool (*)(Display*, XEvent*, XPointer), XPointer) { return False; }
+extern "C" Bool __wrap_XkbLookupKeySym(Display*, KeyCode, unsigned int, unsigned int* mods, KeySym* sym) { *mods = 0; *sym = lookupKeysym; return True; }
 extern "C" int __wrap_XLookupString(XKeyEvent*, char*, int, KeySym* sym, XComposeStatus*) { *sym = lookupKeysym; return 0; }
 extern "C" Bool __wrap_XFilterEvent(XEvent*, Window) { return False; }
 extern "C" int __wrap_XSendEvent(Display*, Window, Bool, long, XEvent* ev) { sentEvent = *ev; return 1; }
@@ -524,9 +525,21 @@ int main() {
         check("focus/key dispatch has no pointer metadata", lastEvent.mouse_x == 0 &&
             lastEvent.mouse_y == 0 && lastEvent.mouse_dx == 0 && lastEvent.mouse_dy == 0);
     }
-    check("KEY_DOWN has no pointer metadata", lastKeyDown.key_code == SAPP_KEYCODE_A &&
+    check("KEY_DOWN has no pointer metadata", lastKeyDown.key_code == SAPP_KEYCODE_A && lastKeyDown.char_code == 'a' &&
         lastKeyDown.mouse_x == 0 && lastKeyDown.mouse_y == 0 && lastKeyDown.mouse_dx == 0 && lastKeyDown.mouse_dy == 0);
     check("positive key has a real mapping and CHAR is delivered", keyCallbacks == 2 && charCallbacks == 1 && lastEvent.key_code == SAPP_KEYCODE_A);
+    // XKB boundary is mocked here; cover Unicode filtering independently of layout.
+    XKeyEvent keyEvent{}; keyEvent.keycode = 24;
+    for (const auto& sample : {std::pair<KeySym, uint32_t>{0x0101F600, 0x1F600},
+            {0x0100D800, 0}, {0x01110000, 0}, {XK_Return, 0}, {XK_KP_Home, 0},
+            {XK_dead_circumflex, '^'}, {XK_a, 'a'}}) {
+        lookupKeysym = sample.first;
+        check("XKB Unicode mapping and printable filter", _sapp_tc_x11_keyevent_to_unicode(&keyEvent) == sample.second);
+    }
+    keyEvent.state = Mod1Mask;
+    check("Alt suppresses key character", _sapp_tc_x11_keyevent_to_unicode(&keyEvent) == 0);
+    keyEvent.state = Mod5Mask;
+    check("AltGr suppresses key character", _sapp_tc_x11_keyevent_to_unicode(&keyEvent) == 0);
     _sapp_tc.app.clipboard_enabled = true;
     _sapp_tc.keycodes[24] = SAPP_KEYCODE_V;
     XEvent paste{}; paste.type = KeyPress; paste.xkey.window = 1; paste.xkey.keycode = 24;

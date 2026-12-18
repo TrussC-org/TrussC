@@ -1768,3 +1768,16 @@ Core links imm32. Other native backends and upstream sokol_app.h remain unchange
   unchanged (+108/-3) on the ca779ed base from #1848. The shared Vulkan
   adapter also implements main's deferred `WindowCaptureBackend` contract,
   so screenshot/MCP requests use the same synchronous transfer as grabScreen.
+
+## Localized characters on key events (upstream #1671, 2026-12-18)
+
+`tc/app/backend/tc_app.h` ports the saved upstream 55481695 snapshot's
+macOS, Win32, X11 and Web key character conversion helpers. KEY_DOWN/KEY_UP
+carry localized Unicode with Shift/Caps Lock applied and Alt/AltGr suppressed;
+Ctrl does not turn this metadata into control characters. Physical key codes,
+CHAR emission, IME composition/commits and text input routing are unchanged.
+Android/iOS retain upstream's unimplemented key-character behavior; there is
+no Wayland backend in this fork. The fork private prefix and per-window
+routing remain. Win32 uses a zeroed local keyboard-state array and the upstream
+Win10 capability probe rather than adding singleton state. TrussC's public
+KeyEventArgs has no character concept and gains no new field.

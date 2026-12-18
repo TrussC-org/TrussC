@@ -70,7 +70,7 @@ if(TC_X11_AVAILABLE)
             eglSwapInterval eglMakeCurrent eglGetCurrentContext eglGetCurrentSurface eglGetCurrentDisplay eglSwapBuffers
             XGrabPointer XUngrabPointer XWarpPointer XSetSelectionOwner XGetSelectionOwner XInternAtom
             XConvertSelection XDeleteProperty XCheckTypedWindowEvent XCheckIfEvent XGetWindowProperty
-            XLookupString XFilterEvent XSendEvent XGetAtomName XFree)
+            XkbLookupKeySym XLookupString XFilterEvent XSendEvent XGetAtomName XFree)
         target_link_options(x11Regression PRIVATE "-Wl,--wrap=${boundary}")
     endforeach()
 else()
