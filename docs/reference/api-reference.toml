@@ -10119,17 +10119,7 @@ details.en = '''
 - Returns the readback result. An unallocated Fbo returns `false` without changing the destination; otherwise, the destination is allocated before readback and may be replaced even when readback fails.
 - See `Fbo::readPixels` for timing, conversion, orientation, and platform restrictions, and `Image` for CPU pixels and GPU texture updates.
 
-- Vulkan beta in v0.9 does not support this readback path; it intentionally fails with a warning. For capture work, clear the Vulkan override and rebuild with the platform's default backend (there is no runtime backend switch):
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan supports this readback path. Synchronous reads wait for GPU completion.
 '''
 details.ja = '''
 - `copyTo(Image& image)` はコピー先を Fbo と同じサイズの 4 チャンネル U8 画像に置き換え、RGBA8 ピクセルを読み出し、成功時に `setDirty()` と `update()` を呼びます。GPU からの読み出しに続いて GPU へのアップロードを行います。
@@ -10137,17 +10127,7 @@ details.ja = '''
 - 読み出しの成否を返します。未確保の Fbo はコピー先を変更せずに `false` を返します。それ以外は読み出し前にコピー先を確保するため、読み出しに失敗してもコピー先が置き換わる場合があります。
 - 呼び出すタイミング、変換、上下の向き、プラットフォーム制限は `Fbo::readPixels` を、CPU ピクセルと GPU テクスチャの更新は `Image` を参照してください。
 
-- v0.9 の Vulkan ベータ版はこの読み戻し経路に対応しておらず、警告を出して意図的に失敗します。キャプチャには Vulkan の指定を外し、プラットフォーム標準のバックエンドで再ビルドしてください（実行時にバックエンドを切り替える API はありません）。
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan はこの読み戻し経路に対応します。同期読み取りは GPU の完了を待ちます。
 '''
 details.ko = '''
 - `copyTo(Image& image)`는 대상을 Fbo와 같은 크기의 4채널 U8 이미지로 교체하고 RGBA8 픽셀을 읽은 뒤 성공하면 `setDirty()`와 `update()`를 호출합니다. GPU에서 읽은 다음 GPU로 업로드합니다.
@@ -10155,17 +10135,7 @@ details.ko = '''
 - 읽기 성공 여부를 반환합니다. 할당되지 않은 Fbo는 대상을 변경하지 않고 `false`를 반환합니다. 그 외에는 읽기 전에 대상을 할당하므로 읽기에 실패해도 대상이 교체될 수 있습니다.
 - 호출 시점, 변환, 상하 방향, 플랫폼 제한은 `Fbo::readPixels`를, CPU 픽셀과 GPU 텍스처 갱신은 `Image`를 참조하세요.
 
-- v0.9의 Vulkan 베타는 이 읽기 경로를 지원하지 않으며 경고와 함께 의도적으로 실패합니다. 캡처 작업에는 Vulkan 지정을 해제하고 플랫폼 기본 백엔드로 다시 빌드합니다(실행 중 백엔드를 전환하는 API는 없습니다).
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan은 이 읽기 경로를 지원합니다. 동기 읽기는 GPU 완료를 기다립니다.
 '''
 snippet = '''
 // tcApp.h: Fbo fbo; Image image;
@@ -10287,17 +10257,7 @@ void tcApp::draw() {
 
 - Call after end() on all active Fbos. Success replaces pixels with top-left U8 bytes; failure returns false and leaves pixels unchanged. Unsupported sources warn. Readback synchronizes GPU work. pixels.save stores PNG bytes without gamma remapping. WebGPU synchronous readback is unsupported.
 
-- Vulkan beta in v0.9 does not support this readback path; it intentionally fails with a warning. For capture work, clear the Vulkan override and rebuild with the platform's default backend (there is no runtime backend switch):
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan supports this readback path. Synchronous reads wait for GPU completion.
 '''
 details.ja = '''
 - end 後のシングルサンプル Fbo の stencil 値をデバッグ用の 1 チャンネル U8 Pixels に読み出します。 確保済みで end 後の所有するシングルサンプル Fbo が必要です。メイン描画先・MSAA は非対応です。元の色と stencil を保持します。
@@ -10312,17 +10272,7 @@ void tcApp::draw() {
 
 - すべてのアクティブな Fbo の end() 後に呼びます。成功時は左上原点の U8 バイトに置き換え、失敗時は false を返し pixels を保持します。非対応の描画元には警告します。GPU と同期します。pixels.save はガンマ変換なしで PNG を保存します。WebGPU の同期読み出しは非対応です。
 
-- v0.9 の Vulkan ベータ版はこの読み戻し経路に対応しておらず、警告を出して意図的に失敗します。キャプチャには Vulkan の指定を外し、プラットフォーム標準のバックエンドで再ビルドしてください（実行時にバックエンドを切り替える API はありません）。
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan はこの読み戻し経路に対応します。同期読み取りは GPU の完了を待ちます。
 '''
 details.ko = '''
 - 종료된 단일 샘플 Fbo의 스텐실 바이트를 디버깅용 1채널 U8 Pixels로 읽습니다. 할당되어 종료된 소유 단일 샘플 Fbo가 필요합니다. 메인 타깃과 MSAA는 지원하지 않습니다. 원본 색상과 스텐실을 보존합니다.
@@ -10337,17 +10287,7 @@ void tcApp::draw() {
 
 - 활성 Fbo 모두의 end() 후 호출합니다. 성공하면 왼쪽 위 원점의 U8 바이트로 바꾸며 실패하면 false를 반환하고 pixels를 보존합니다. 지원하지 않는 소스는 경고합니다. GPU 작업과 동기화합니다. pixels.save는 감마 변환 없이 PNG를 저장합니다. WebGPU 동기 읽기는 지원하지 않습니다.
 
-- v0.9의 Vulkan 베타는 이 읽기 경로를 지원하지 않으며 경고와 함께 의도적으로 실패합니다. 캡처 작업에는 Vulkan 지정을 해제하고 플랫폼 기본 백엔드로 다시 빌드합니다(실행 중 백엔드를 전환하는 API는 없습니다).
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan은 이 읽기 경로를 지원합니다. 동기 읽기는 GPU 완료를 기다립니다.
 '''
 related = ["StencilDesc", "clearStencil", "Fbo::drawStencil"]
 
@@ -10588,17 +10528,7 @@ void tcApp::draw() {
 
 - WebGL2 supports synchronous readback. WebGPU returns false; no synchronous readback API is available there.
 
-- Vulkan beta in v0.9 does not support this readback path; it intentionally fails with a warning. For capture work, clear the Vulkan override and rebuild with the platform's default backend (there is no runtime backend switch):
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan supports this readback path. Synchronous reads wait for GPU completion.
 '''
 details.ja = '''
 - バッファ容量を計算せず CPU の RGBA8 ピクセルを取得するには Pixels 版を使います。bool を返し、成功時はサイズを調整し、失敗時は出力を保持します。すべてのアクティブな Fbo を終了してから呼びます。
@@ -10637,17 +10567,7 @@ void tcApp::draw() {
 
 - WebGL2 は同期読み出しに対応します。WebGPU は false を返し、同期読み出し API はありません。
 
-- v0.9 の Vulkan ベータ版はこの読み戻し経路に対応しておらず、警告を出して意図的に失敗します。キャプチャには Vulkan の指定を外し、プラットフォーム標準のバックエンドで再ビルドしてください（実行時にバックエンドを切り替える API はありません）。
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan はこの読み戻し経路に対応します。同期読み取りは GPU の完了を待ちます。
 '''
 details.ko = '''
 - 버퍼 용량을 계산하지 않고 CPU RGBA8 픽셀을 얻으려면 Pixels 오버로드를 사용합니다. bool을 반환하며 성공 시 크기를 조정하고 실패 시 출력을 보존합니다. 모든 활성 Fbo를 종료한 후 호출합니다.
@@ -10686,17 +10606,7 @@ void tcApp::draw() {
 
 - WebGL2는 동기 읽기를 지원합니다. WebGPU는 false를 반환하며 동기 읽기 API가 없습니다.
 
-- v0.9의 Vulkan 베타는 이 읽기 경로를 지원하지 않으며 경고와 함께 의도적으로 실패합니다. 캡처 작업에는 Vulkan 지정을 해제하고 플랫폼 기본 백엔드로 다시 빌드합니다(실행 중 백엔드를 전환하는 API는 없습니다).
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan은 이 읽기 경로를 지원합니다. 동기 읽기는 GPU 완료를 기다립니다.
 '''
 related = ["Fbo::readPixelsFloat", "Pixels"]
 
@@ -10740,17 +10650,7 @@ void tcApp::draw() {
 
 - WebGL2 supports synchronous readback. WebGPU returns false; no synchronous readback API is available there.
 
-- Vulkan beta in v0.9 does not support this readback path; it intentionally fails with a warning. For capture work, clear the Vulkan override and rebuild with the platform's default backend (there is no runtime backend switch):
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan supports this readback path. Synchronous reads wait for GPU completion.
 '''
 details.ja = '''
 - バッファ容量を計算せず精度を保って CPU に読み出すには Pixels 版を使います。元のチャンネル数（RGBA 添付画像では RGBA）の F32 Pixels を生成し、成功時はサイズを調整し、失敗時は出力を保持します。すべてのアクティブな Fbo を終了してから呼びます。
@@ -10786,17 +10686,7 @@ void tcApp::draw() {
 
 - WebGL2 は同期読み出しに対応します。WebGPU は false を返し、同期読み出し API はありません。
 
-- v0.9 の Vulkan ベータ版はこの読み戻し経路に対応しておらず、警告を出して意図的に失敗します。キャプチャには Vulkan の指定を外し、プラットフォーム標準のバックエンドで再ビルドしてください（実行時にバックエンドを切り替える API はありません）。
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan はこの読み戻し経路に対応します。同期読み取りは GPU の完了を待ちます。
 '''
 details.ko = '''
 - 버퍼 용량을 계산하지 않고 정밀도를 유지한 CPU 읽기에는 Pixels 오버로드를 사용합니다. 원본 채널 수(RGBA 어태치먼트는 RGBA)의 F32 Pixels를 만들며 성공 시 크기를 조정하고 실패 시 출력을 보존합니다. 모든 활성 Fbo를 종료한 후 호출합니다.
@@ -10832,17 +10722,7 @@ void tcApp::draw() {
 
 - WebGL2는 동기 읽기를 지원합니다. WebGPU는 false를 반환하며 동기 읽기 API가 없습니다.
 
-- v0.9의 Vulkan 베타는 이 읽기 경로를 지원하지 않으며 경고와 함께 의도적으로 실패합니다. 캡처 작업에는 Vulkan 지정을 해제하고 플랫폼 기본 백엔드로 다시 빌드합니다(실행 중 백엔드를 전환하는 API는 없습니다).
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan은 이 읽기 경로를 지원합니다. 동기 읽기는 GPU 완료를 기다립니다.
 '''
 related = ["Fbo::readPixels", "Pixels"]
 
@@ -29680,17 +29560,7 @@ details.en = '''
 
 Window recording, including MCP `tc_start_recording`, reads window alpha with the precision described in `grabScreen`; use an Fbo source for exact alpha before encoding.
 
-- Vulkan beta in v0.9 does not support window or Fbo readback for recording; it intentionally fails with a warning. For capture work, clear the Vulkan override and rebuild with the platform's default backend (there is no runtime backend switch):
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan supports this readback path. Synchronous reads wait for GPU completion.
 '''
 related = ["VideoWriter", "startRecording", "Fbo", "Fbo::readPixels", "grabScreen"]
 platform_note.en = '''
@@ -29716,17 +29586,7 @@ details.ja = '''
 
 MCP の `tc_start_recording` を含むウィンドウの録画では、`grabScreen` に記載した精度でアルファ値を読み戻します。エンコード前の正確なアルファ値には Fbo を入力に使います。
 
-- v0.9 の Vulkan ベータ版は録画用のウィンドウや Fbo の読み戻しに対応しておらず、警告を出して意図的に失敗します。キャプチャには Vulkan の指定を外し、プラットフォーム標準のバックエンドで再ビルドしてください（実行時にバックエンドを切り替える API はありません）。
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan はこの読み戻し経路に対応します。同期読み取りは GPU の完了を待ちます。
 '''
 details.ko = '''
 - 녹화를 시작할 때 현재 윈도우였던 윈도우의 각 프레임이 끝난 후, 내부 `VideoWriter`를 사용하여 자동으로 캡처합니다.
@@ -29739,17 +29599,7 @@ details.ko = '''
 
 MCP의 `tc_start_recording`을 포함한 윈도우 녹화는 `grabScreen`에 설명된 정밀도로 알파 값을 읽으며, 인코딩 전의 정확한 알파 값에는 Fbo 입력을 사용합니다.
 
-- v0.9의 Vulkan 베타는 녹화를 위한 윈도우 또는 Fbo 읽기를 지원하지 않으며 경고와 함께 의도적으로 실패합니다. 캡처 작업에는 Vulkan 지정을 해제하고 플랫폼 기본 백엔드로 다시 빌드합니다(실행 중 백엔드를 전환하는 API는 없습니다).
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan은 이 읽기 경로를 지원합니다. 동기 읽기는 GPU 완료를 기다립니다.
 '''
 
 ["ScreenRecorder::getFrameCount"]
@@ -29848,17 +29698,7 @@ details.en = '''
 
 For window readback alpha precision and the Fbo alternative for exact alpha, see `grabScreen`.
 
-- Vulkan beta in v0.9 does not support window or Fbo readback for recording; it intentionally fails with a warning. For capture work, clear the Vulkan override and rebuild with the platform's default backend (there is no runtime backend switch):
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan supports this readback path. Synchronous reads wait for GPU completion.
 '''
 details.ja = '''
 - `start(path)` でウィンドウを、`start(fbo, path)` で Fbo の内容を録画します（Fbo の場合、画面上の UI は映りません）。開始すると、`stop()` を呼ぶまで毎フレームの終わりに自動で録画されます。`ScreenRecorder` は tcApp のメンバーとして持っておいてください。同時に 1 本だけ録画できればよい場合は、共有のレコーダーを使う `startRecording()` でも同じことができます。
@@ -29871,17 +29711,7 @@ details.ja = '''
 
 ウィンドウの読み戻しのアルファ精度と、正確なアルファ値に Fbo を使う方法は `grabScreen` を参照してください。
 
-- v0.9 の Vulkan ベータ版は録画用のウィンドウや Fbo の読み戻しに対応しておらず、警告を出して意図的に失敗します。キャプチャには Vulkan の指定を外し、プラットフォーム標準のバックエンドで再ビルドしてください（実行時にバックエンドを切り替える API はありません）。
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan はこの読み戻し経路に対応します。同期読み取りは GPU の完了を待ちます。
 '''
 details.ko = '''
 - `start(path)`는 윈도우를, `start(fbo, path)`는 Fbo의 내용을 녹화합니다(Fbo의 경우 화면의 UI는 찍히지 않습니다). 시작하면 `stop()`을 호출할 때까지 매 프레임이 끝날 때 자동으로 녹화됩니다. `ScreenRecorder`는 tcApp의 멤버로 가지고 있으세요. 한 번에 하나만 녹화하면 되는 경우에는 공유 레코더를 쓰는 `startRecording()`으로도 같은 일을 할 수 있습니다.
@@ -29894,17 +29724,7 @@ details.ko = '''
 
 윈도우 읽기의 알파 정밀도와 정확한 알파 값을 위해 Fbo를 사용하는 방법은 `grabScreen`을 참조합니다.
 
-- v0.9의 Vulkan 베타는 녹화를 위한 윈도우 또는 Fbo 읽기를 지원하지 않으며 경고와 함께 의도적으로 실패합니다. 캡처 작업에는 Vulkan 지정을 해제하고 플랫폼 기본 백엔드로 다시 빌드합니다(실행 중 백엔드를 전환하는 API는 없습니다).
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan은 이 읽기 경로를 지원합니다. 동기 읽기는 GPU 완료를 기다립니다.
 '''
 snippet = '''
 // tcApp.h (inside class tcApp : public App)
@@ -46045,17 +45865,7 @@ details.en = '''
 - The first caller mistake logs one Error per take; later mistakes still return their own failed `SaveResult` without another Error. `open()` resets this limit. Closing a take with caller mistakes and no accepted frames logs one Warning.
 - The writer cannot be copied or moved, and its public operations do not serialize concurrent access. Serialize access to a standalone writer; see `ScreenRecorder` for automatic capture.
 
-- Vulkan beta in v0.9 does not support window or Fbo readback for recording; it intentionally fails with a warning. CPU-supplied Pixels do not require readback. For capture work, clear the Vulkan override and rebuild with the platform's default backend (there is no runtime backend switch):
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan supports this readback path. Synchronous reads wait for GPU completion.
 '''
 details.ja = '''
 - `open(path, width, height, settings)` で開き、`addFrame()` または `addFrameAt()` でフレームを追加してから、`close()` でファイルを確定します。各操作は `SaveResult` を返します。破棄時にも `close()` を呼び出します。
@@ -46069,17 +45879,7 @@ details.ja = '''
 - 呼び出しの誤りは、各録画の最初の一度だけ Error を記録します。その後の誤りも個別の失敗した `SaveResult` を返しますが、Error は追加しません。`open()` でこの制限をリセットします。呼び出しの誤りがあり、受理済みフレームがない録画を閉じると Warning を一度記録します。
 - ライターはコピーもムーブもできず、公開操作は同時アクセスを直列化しません。単独のライターへのアクセスは直列化してください。自動キャプチャは `ScreenRecorder` を参照してください。
 
-- v0.9 の Vulkan ベータ版は録画用のウィンドウや Fbo の読み戻しに対応しておらず、警告を出して意図的に失敗します。CPU から渡す Pixels は読み戻しを必要としません。キャプチャには Vulkan の指定を外し、プラットフォーム標準のバックエンドで再ビルドしてください（実行時にバックエンドを切り替える API はありません）。
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan はこの読み戻し経路に対応します。同期読み取りは GPU の完了を待ちます。
 '''
 details.ko = '''
 - `open(path, width, height, settings)`으로 열고 `addFrame()` 또는 `addFrameAt()`으로 프레임을 추가한 다음, `close()`로 파일을 마무리합니다. 각 작업은 `SaveResult`를 반환합니다. 소멸 시에도 `close()`를 호출합니다.
@@ -46093,17 +45893,7 @@ details.ko = '''
 - 잘못된 호출은 녹화당 처음 한 번만 Error를 기록합니다. 이후 잘못된 호출도 각각 실패한 `SaveResult`를 반환하지만 Error를 추가하지 않습니다. `open()`은 이 제한을 초기화합니다. 잘못된 호출이 있었고 수락된 프레임이 없는 녹화를 닫으면 Warning을 한 번 기록합니다.
 - 작성기는 복사하거나 이동할 수 없으며 공개 작업은 동시 접근을 직렬화하지 않습니다. 독립된 작성기에 대한 접근은 직렬화해야 합니다. 자동 캡처는 `ScreenRecorder`를 참조하세요.
 
-- v0.9의 Vulkan 베타는 녹화를 위한 윈도우 또는 Fbo 읽기를 지원하지 않으며 경고와 함께 의도적으로 실패합니다. CPU에서 제공하는 Pixels는 읽기가 필요하지 않습니다. 캡처 작업에는 Vulkan 지정을 해제하고 플랫폼 기본 백엔드로 다시 빌드합니다(실행 중 백엔드를 전환하는 API는 없습니다).
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan은 이 읽기 경로를 지원합니다. 동기 읽기는 GPU 완료를 기다립니다.
 '''
 snippet = '''
 void tcApp::setup() {
@@ -46156,49 +45946,19 @@ details.en = '''
 - Accepts an `Fbo` or `Pixels` and calls `addFrameAt` with `getFrameCount() / getFps()` seconds. The first frame uses time zero, and failed submissions do not advance this clock.
 - Source dimensions must match the writer. See `VideoWriter::addFrameAt` for supported formats, Fbo readback requirements, and submission results.
 
-- Vulkan beta in v0.9 does not support window or Fbo readback for recording; it intentionally fails with a warning. CPU-supplied Pixels do not require readback. For capture work, clear the Vulkan override and rebuild with the platform's default backend (there is no runtime backend switch):
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan supports this readback path. Synchronous reads wait for GPU completion.
 '''
 details.ja = '''
 - `Fbo` または `Pixels` を受け取り、`getFrameCount() / getFps()` 秒を指定して `addFrameAt` を呼びます。最初のフレームは 0 秒になり、追加に失敗してもこの時刻は進みません。
 - 入力の寸法はライターと一致する必要があります。対応形式、Fbo の読み戻し条件、追加結果は `VideoWriter::addFrameAt` を参照してください。
 
-- v0.9 の Vulkan ベータ版は録画用のウィンドウや Fbo の読み戻しに対応しておらず、警告を出して意図的に失敗します。CPU から渡す Pixels は読み戻しを必要としません。キャプチャには Vulkan の指定を外し、プラットフォーム標準のバックエンドで再ビルドしてください（実行時にバックエンドを切り替える API はありません）。
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan はこの読み戻し経路に対応します。同期読み取りは GPU の完了を待ちます。
 '''
 details.ko = '''
 - `Fbo` 또는 `Pixels`를 받아 `getFrameCount() / getFps()`초를 지정하여 `addFrameAt`을 호출합니다. 첫 프레임은 0초이며 제출에 실패해도 이 시각은 진행되지 않습니다.
 - 입력 크기는 라이터와 일치해야 합니다. 지원 형식, Fbo 읽기 조건, 제출 결과는 `VideoWriter::addFrameAt`을 참조하세요.
 
-- v0.9의 Vulkan 베타는 녹화를 위한 윈도우 또는 Fbo 읽기를 지원하지 않으며 경고와 함께 의도적으로 실패합니다. CPU에서 제공하는 Pixels는 읽기가 필요하지 않습니다. 캡처 작업에는 Vulkan 지정을 해제하고 플랫폼 기본 백엔드로 다시 빌드합니다(실행 중 백엔드를 전환하는 API는 없습니다).
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan은 이 읽기 경로를 지원합니다. 동기 읽기는 GPU 완료를 기다립니다.
 '''
 related = ["Fbo", "Pixels", "VideoWriter::addFrameAt"]
 snippet = '''
@@ -46226,17 +45986,7 @@ details.en = '''
 - A successful `SaveResult` means the backend accepted the submission and `getFrameCount()` increased. Linux checks `gst_app_src_push_buffer` and polls recording bus errors, Apple backends check the append result and AVAssetWriter status/error, and Windows checks the `WriteSample` HRESULT.
 - Submission success does not mean the file is finalized. Check `VideoWriter::close`; see `VideoWriter` for shared failure handling and `VideoWriter::open` for threading and input lifetime.
 
-- Vulkan beta in v0.9 does not support window or Fbo readback for recording; it intentionally fails with a warning. CPU-supplied Pixels do not require readback. For capture work, clear the Vulkan override and rebuild with the platform's default backend (there is no runtime backend switch):
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan supports this readback path. Synchronous reads wait for GPU completion.
 '''
 details.ja = '''
 - `Fbo`、`Pixels`、または `addFrameAt(rgba, width, height, timeSec)` を使えます。寸法はライターと一致する必要があり、`timeSec` は秒単位の表示時刻です。
@@ -46246,17 +45996,7 @@ details.ja = '''
 - 成功の `SaveResult` はバックエンドが追加を受理し、`getFrameCount()` が増えたことを示します。Linux は `gst_app_src_push_buffer` と録画中の bus エラー、Apple のバックエンドは追加結果と AVAssetWriter の status/error、Windows は `WriteSample` の HRESULT を確認します。
 - 追加の成功はファイルの確定を意味しません。確定結果は `VideoWriter::close`、共通の失敗処理は `VideoWriter`、スレッドと入力の寿命は `VideoWriter::open` を参照してください。
 
-- v0.9 の Vulkan ベータ版は録画用のウィンドウや Fbo の読み戻しに対応しておらず、警告を出して意図的に失敗します。CPU から渡す Pixels は読み戻しを必要としません。キャプチャには Vulkan の指定を外し、プラットフォーム標準のバックエンドで再ビルドしてください（実行時にバックエンドを切り替える API はありません）。
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan はこの読み戻し経路に対応します。同期読み取りは GPU の完了を待ちます。
 '''
 details.ko = '''
 - `Fbo`, `Pixels` 또는 `addFrameAt(rgba, width, height, timeSec)`를 사용할 수 있습니다. 크기는 라이터와 일치해야 하며 `timeSec`는 초 단위의 표시 시각입니다.
@@ -46266,17 +46006,7 @@ details.ko = '''
 - 성공 `SaveResult`는 백엔드가 제출을 수락하고 `getFrameCount()`가 증가했음을 의미합니다. Linux는 `gst_app_src_push_buffer`와 녹화 중 bus 오류를 확인하고, Apple 백엔드는 추가 결과와 AVAssetWriter status/error를 확인하며, Windows는 `WriteSample`의 HRESULT를 확인합니다.
 - 제출 성공은 파일 마무리를 의미하지 않습니다. 마무리 결과는 `VideoWriter::close`, 공통 실패 처리는 `VideoWriter`, 스레드와 입력 수명은 `VideoWriter::open`을 참조하세요.
 
-- v0.9의 Vulkan 베타는 녹화를 위한 윈도우 또는 Fbo 읽기를 지원하지 않으며 경고와 함께 의도적으로 실패합니다. CPU에서 제공하는 Pixels는 읽기가 필요하지 않습니다. 캡처 작업에는 Vulkan 지정을 해제하고 플랫폼 기본 백엔드로 다시 빌드합니다(실행 중 백엔드를 전환하는 API는 없습니다).
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan은 이 읽기 경로를 지원합니다. 동기 읽기는 GPU 완료를 기다립니다.
 '''
 related = ["Fbo", "Pixels"]
 snippet = '''
@@ -53108,27 +52838,47 @@ related = ["binToFrequency", "fft"]
 
 ["getAbsolutePath"]
 category = "file"
-keywords = ["full path", "resolve", "canonical"]
+keywords = ["full path", "resolve", "data folder"]
 of = ["ofFilePath::getAbsolutePath"]
-description.en = "Returns an absolute path."
-description.ja = "絶対パスを返す。"
-description.ko = "절대 경로를 반환한다."
+description.en = "Returns an absolute path in the data folder."
+description.ja = "データフォルダ内の絶対パスを返す。"
+description.ko = "데이터 폴더 안의 절대 경로를 반환한다."
 details.en = '''
-- Resolves a relative `path` against the process's current working directory, rather than the data directory. Use `getDataPath()` to resolve a data-file path.
-- Uses filesystem absolute-path conversion without canonicalizing symbolic links or checking that the target exists. Conversion errors can throw exceptions.
-- For the shared path-helper argument and string-encoding rules, see `getFileName`.
+- Resolves a relative `path` through `getDataPath()` and returns an absolute path as a UTF-8 string. Absolute paths pass through unchanged. It does not check whether the file exists or resolve symbolic links.
+- Earlier versions used the current working directory. To keep that behavior, use `joinPath(getWorkingDir(), p)`:
+```cpp
+void tcApp::setup() {
+    auto path = joinPath(getWorkingDir(), "a.png");
+}
+```
+- See `getFileName` for the shared path-helper argument and string-encoding rules.
 '''
 details.ja = '''
-- 相対的な `path` は、データディレクトリではなくプロセスの現在の作業ディレクトリを基準に解決します。データファイルのパスを解決する場合は `getDataPath()` を使ってください。
-- ファイルシステムの絶対パス変換を使い、シンボリックリンクの解決や対象の存在確認は行いません。変換エラーでは例外が発生する場合があります。
+- 相対パスの `path` は `getDataPath()` を通して解決し、絶対パスを UTF-8 文字列で返します。絶対パスはそのまま返します。ファイルの存在確認やシンボリックリンクの解決は行いません。
+- 以前のバージョンは現在の作業ディレクトリを基準にしていました。同じ動作が必要な場合は `joinPath(getWorkingDir(), p)` を使います。
+```cpp
+void tcApp::setup() {
+    auto path = joinPath(getWorkingDir(), "a.png");
+}
+```
 - パス補助関数に共通する引数と文字列のエンコーディングの規則は `getFileName` を参照してください。
 '''
 details.ko = '''
-- 상대 `path`는 데이터 디렉터리가 아닌 프로세스의 현재 작업 디렉터리를 기준으로 해석합니다. 데이터 파일 경로를 해석하려면 `getDataPath()`를 사용하세요.
-- 파일 시스템의 절대 경로 변환을 사용하며 심볼릭 링크를 해석하거나 대상의 존재 여부를 확인하지 않습니다. 변환 오류는 예외를 발생시킬 수 있습니다.
+- 상대 `path`를 `getDataPath()`로 해석하고 절대 경로를 UTF-8 문자열로 반환합니다. 절대 경로는 그대로 반환합니다. 파일 존재 여부를 확인하거나 심볼릭 링크를 해석하지 않습니다.
+- 이전 버전은 현재 작업 디렉터리를 기준으로 했습니다. 같은 동작이 필요하면 `joinPath(getWorkingDir(), p)`를 사용하세요.
+```cpp
+void tcApp::setup() {
+    auto path = joinPath(getWorkingDir(), "a.png");
+}
+```
 - 경로 보조 함수의 공통 인수 및 문자열 인코딩 규칙은 `getFileName`을 참조하세요.
 '''
-related = ["getDataPath", "getExecutablePath", "getFileName"]
+related = ["getDataPath", "getWorkingDir", "getExecutablePath", "getFileName"]
+snippet = '''
+void tcApp::setup() {
+    auto path = getAbsolutePath("a.png");
+}
+'''
 
 ["getAccelerometer"]
 category = "platform"
@@ -53734,9 +53484,9 @@ related = ["setCurveTolerance"]
 category = "file"
 keywords = ["resource", "asset", "resolve"]
 of = ["ofToDataPath"]
-description.en = "Resolves a path relative to the application data directory."
-description.ja = "アプリのデータディレクトリを基準にパスを解決する。"
-description.ko = "앱의 데이터 디렉터리를 기준으로 경로를 해석한다."
+description.en = "Returns an absolute path inside the data folder."
+description.ja = "データフォルダ内の絶対パスを返す。"
+description.ko = "데이터 폴더 안의 절대 경로를 반환한다."
 details.en = '''
 - Returns an `fs::path`; an absolute `filename` is returned unchanged, while a relative filename is appended to the data root. A relative data root is resolved against the executable directory.
 - This directory holds bundled input assets: typically `bin/data` during development, `Contents/Resources/data` in a packaged macOS app, or `data` beside the executable in a flat iOS bundle. Use `getUserDataPath()` for files the app writes and retains.
@@ -54179,6 +53929,64 @@ details.ko = '''
 '''
 related = ["Environment", "setEnvironment"]
 
+["getWorkingDir"]
+category = "file"
+keywords = ["cwd", "current directory", "working directory"]
+description.en = "Returns the current working directory."
+description.ja = "現在の作業ディレクトリを返す。"
+description.ko = "현재 작업 디렉터리를 반환한다."
+details.en = '''
+- Returns the process's current working directory as an `fs::path` using `std::filesystem::current_path`. On failure, returns an empty path and logs a warning.
+```cpp
+void tcApp::setup() {
+    auto dir = getWorkingDir();
+    if (dir.empty()) return;
+}
+```
+- The directory depends on how the app was started and may change during execution. For data files, use `getDataPath()`:
+```cpp
+void tcApp::setup() {
+    auto path = getDataPath("a.png");
+}
+```
+'''
+details.ja = '''
+- `std::filesystem::current_path` を使い、プロセスの現在の作業ディレクトリを `fs::path` で返します。取得に失敗した場合は空のパスを返し、警告を記録します。
+```cpp
+void tcApp::setup() {
+    auto dir = getWorkingDir();
+    if (dir.empty()) return;
+}
+```
+- ディレクトリはアプリの起動方法によって異なり、実行中に変わる場合があります。データファイルには `getDataPath()` を使います。
+```cpp
+void tcApp::setup() {
+    auto path = getDataPath("a.png");
+}
+```
+'''
+details.ko = '''
+- `std::filesystem::current_path`를 사용하여 프로세스의 현재 작업 디렉터리를 `fs::path`로 반환합니다. 실패하면 빈 경로를 반환하고 경고를 기록합니다.
+```cpp
+void tcApp::setup() {
+    auto dir = getWorkingDir();
+    if (dir.empty()) return;
+}
+```
+- 디렉터리는 앱 실행 방법에 따라 다르며 실행 중에 바뀔 수 있습니다. 데이터 파일에는 `getDataPath()`를 사용하세요.
+```cpp
+void tcApp::setup() {
+    auto path = getDataPath("a.png");
+}
+```
+'''
+related = ["getExecutableDir", "getDataPath", "getAbsolutePath", "joinPath"]
+snippet = '''
+void tcApp::setup() {
+    auto path = getWorkingDir();
+}
+'''
+
 ["getExecutableDir"]
 category = "file"
 keywords = ["exe", "binary", "app folder", "directory"]
@@ -54346,17 +54154,17 @@ description.ja = "パスの最後のファイル名部分を返す。"
 description.ko = "경로의 마지막 파일명 부분을 반환한다."
 details.en = '''
 - Returns the final path component including its extension: `getFileName("dir/test.txt")` returns `"test.txt"`. A path ending with a directory separator returns an empty string.
-- `getFileName`, `getBaseName`, `getFileExtension`, `getParentDirectory`, `joinPath`, and `getAbsolutePath` accept `fs::path` and return strings through `pathToUtf8()`. They use the platform's path syntax and do not resolve paths through `getDataPath()`.
+- `getFileName`, `getBaseName`, `getFileExtension`, `getParentDirectory`, `joinPath`, and `getAbsolutePath` accept `fs::path` and return strings through `pathToUtf8()`. They use the platform's path syntax; `getAbsolutePath` resolves relative paths through `getDataPath()`.
 - See `pathToUtf8` for output encoding and conversion failures. To use a returned UTF-8 string as a path again on Windows, pass it through `utf8ToPath()`.
 '''
 details.ja = '''
 - 拡張子を含むパスの最後の要素を返します。`getFileName("dir/test.txt")` は `"test.txt"` を返します。ディレクトリ区切り文字で終わるパスでは空文字列を返します。
-- `getFileName`、`getBaseName`、`getFileExtension`、`getParentDirectory`、`joinPath`、`getAbsolutePath` は `fs::path` を受け取り、`pathToUtf8()` を通して文字列を返します。プラットフォームのパス構文を使い、`getDataPath()` による解決は行いません。
+- `getFileName`、`getBaseName`、`getFileExtension`、`getParentDirectory`、`joinPath`、`getAbsolutePath` は `fs::path` を受け取り、`pathToUtf8()` を通して文字列を返します。プラットフォームのパス構文を使い、`getAbsolutePath` は相対パスを `getDataPath()` で解決します。
 - 出力のエンコーディングと変換の失敗は `pathToUtf8` を参照してください。返された UTF-8 文字列を Windows で再びパスとして使う場合は、`utf8ToPath()` を通してください。
 '''
 details.ko = '''
 - 확장자를 포함한 경로의 마지막 요소를 반환합니다. `getFileName("dir/test.txt")`는 `"test.txt"`를 반환합니다. 디렉터리 구분자로 끝나는 경로는 빈 문자열을 반환합니다.
-- `getFileName`, `getBaseName`, `getFileExtension`, `getParentDirectory`, `joinPath`, `getAbsolutePath`는 `fs::path`를 받고 `pathToUtf8()`를 통해 문자열을 반환합니다. 플랫폼의 경로 문법을 사용하며 `getDataPath()`로 경로를 해석하지 않습니다.
+- `getFileName`, `getBaseName`, `getFileExtension`, `getParentDirectory`, `joinPath`, `getAbsolutePath`는 `fs::path`를 받고 `pathToUtf8()`를 통해 문자열을 반환합니다. 플랫폼의 경로 문법을 사용하며 `getAbsolutePath`는 상대 경로를 `getDataPath()`로 해석합니다.
 - 출력 인코딩과 변환 실패는 `pathToUtf8`을 참조하세요. 반환된 UTF-8 문자열을 Windows에서 다시 경로로 사용하려면 `utf8ToPath()`를 거칩니다.
 '''
 related = ["getBaseName", "getFileExtension", "getParentDirectory", "pathToUtf8", "utf8ToPath"]
@@ -56270,17 +56078,7 @@ void tcApp::keyPressed(int key) {
 }
 ```
 
-- Vulkan beta in v0.9 does not support this readback path; it intentionally fails with a warning. For capture work, clear the Vulkan override and rebuild with the platform's default backend (there is no runtime backend switch):
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan supports this readback path. Synchronous reads wait for GPU completion.
 '''
 details.ja = '''
 - `update()`、`setup()`、フレーム内でも `events().afterFrame` リスナー内でもない他のフェーズ: `false` を返す。ウィンドウごとに Warning をちょうど1回出し、`events().afterFrame` または `saveScreenshot()` を案内する。
@@ -56322,17 +56120,7 @@ void tcApp::keyPressed(int key) {
 }
 ```
 
-- v0.9 の Vulkan ベータ版はこの読み戻し経路に対応しておらず、警告を出して意図的に失敗します。キャプチャには Vulkan の指定を外し、プラットフォーム標準のバックエンドで再ビルドしてください（実行時にバックエンドを切り替える API はありません）。
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan はこの読み戻し経路に対応します。同期読み取りは GPU の完了を待ちます。
 '''
 details.ko = '''
 - `update()`, `setup()`, 프레임 안이나 `events().afterFrame` 리스너 안이 아닌 다른 단계: `false`를 반환한다. 윈도우마다 Warning을 정확히 한 번 출력하며 `events().afterFrame` 또는 `saveScreenshot()`을 안내한다.
@@ -56374,17 +56162,7 @@ void tcApp::keyPressed(int key) {
 }
 ```
 
-- v0.9의 Vulkan 베타는 이 읽기 경로를 지원하지 않으며 경고와 함께 의도적으로 실패합니다. 캡처 작업에는 Vulkan 지정을 해제하고 플랫폼 기본 백엔드로 다시 빌드합니다(실행 중 백엔드를 전환하는 API는 없습니다).
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan은 이 읽기 경로를 지원합니다. 동기 읽기는 GPU 완료를 기다립니다.
 '''
 platform_note.en = "Not implemented on web (no synchronous canvas readback): always returns false and logs a one-time warning. Use saveScreenshot() for a deferred canvas download or the browser's screenshot tools."
 platform_note.ja = "Web では未実装（同期 canvas 読み出しはない）: 常に false を返し、警告を1回だけ出す。遅延 canvas ダウンロードには saveScreenshot()、またはブラウザのスクリーンショット機能を使う。"
@@ -59751,7 +59529,7 @@ void tcApp::keyPressed(int key) { if (key == 'S') saveScreenshot(getUserDataPath
 
 Closing or ending the App before capture reports failure. A hidden secondary window waits for its own presentation; hiding during an active readback cancels that capture. Native writes across windows run one at a time in capture-completion order. Completion requires an active `runApp` or `runHeadlessApp`; there is no API to deliver an event after that run ends. Headless requests report failure through the same event.
 
-Native opaque captures have alpha 255. Transparent macOS captures contain straight RGBA. The Web fallback submits a PNG/JPEG canvas download and fires the event after submission; there is no API to observe the browser's disk-write completion. Vulkan readback is unavailable; there is no runtime API to enable it, so rebuild with the platform default backend. PNG encoding under actual memory exhaustion can abort in stb_image_write; no API guarantees completion under memory exhaustion.
+Native opaque captures have alpha 255. Transparent macOS captures contain straight RGBA. The Web fallback submits a PNG/JPEG canvas download and fires the event after submission; there is no API to observe the browser's disk-write completion. Vulkan window capture uses synchronous GPU readback. PNG encoding under actual memory exhaustion can abort in stb_image_write; no API guarantees completion under memory exhaustion.
 '''
 details.ja = '''
 要求元ウィンドウの完成したフレームを `events().afterFrame` の全通知後に撮影します。EVENT_DRIVEN でもフレームを要求します。メインスレッドの setup、update、draw、イベントコールバックで呼びます。デスクトップの読み戻しは非同期で、エンコードと書き込みは Writer スレッドで行います。戻り値の `bool` は保存先の準備と要求の受付の結果です。
@@ -59780,7 +59558,7 @@ void tcApp::keyPressed(int key) { if (key == 'S') saveScreenshot(getUserDataPath
 
 撮影前にウィンドウを閉じた場合や App が終了した場合は失敗を通知します。非表示の副ウィンドウは自身の画面表示を待ち、読み戻し中に非表示になった場合はその撮影を取り消します。ネイティブでは全ウィンドウの書き込みを撮影完了順に 1 件ずつ行います。通知には実行中の `runApp` または `runHeadlessApp` が必要で、その実行の終了後にイベントを届ける API はありません。ヘッドレス要求も同じイベントで失敗を通知します。
 
-ネイティブの不透明な撮影画像のアルファは 255 です。macOS の透明ウィンドウはストレート RGBA です。Web の代替経路は PNG/JPEG のキャンバスダウンロードを送信してからイベントを通知します。ブラウザーのディスク書き込み完了を確認する API はありません。Vulkan の読み戻しには未対応で、実行時に有効にする API はないため、標準バックエンドで再ビルドします。実際のメモリ枯渇時には stb_image_write 内で PNG エンコードが異常終了する場合があり、メモリ枯渇時の完了を保証する API はありません。
+ネイティブの不透明な撮影画像のアルファは 255 です。macOS の透明ウィンドウはストレート RGBA です。Web の代替経路は PNG/JPEG のキャンバスダウンロードを送信してからイベントを通知します。ブラウザーのディスク書き込み完了を確認する API はありません。Vulkan のウィンドウ撮影は同期 GPU 読み戻しを使います。実際のメモリ枯渇時には stb_image_write 内で PNG エンコードが異常終了する場合があり、メモリ枯渇時の完了を保証する API はありません。
 '''
 details.ko = '''
 요청한 창의 완성된 프레임을 `events().afterFrame` 알림이 모두 끝난 후 캡처합니다. EVENT_DRIVEN에서도 프레임을 요청합니다. 메인 스레드의 setup, update, draw 또는 이벤트 콜백에서 호출합니다. 데스크톱 읽기는 비동기이며 인코딩과 쓰기는 Writer 스레드에서 수행합니다. 반환하는 `bool`은 대상 준비와 요청 등록 결과입니다.
@@ -59809,7 +59587,7 @@ void tcApp::keyPressed(int key) { if (key == 'S') saveScreenshot(getUserDataPath
 
 캡처 전에 창을 닫거나 App이 끝나면 실패를 알립니다. 숨겨진 보조 창은 자신의 화면 표시를 기다리며 읽기 도중 숨겨지면 해당 캡처를 취소합니다. 네이티브에서는 모든 창의 쓰기를 캡처 완료 순서대로 한 건씩 수행합니다. 알림에는 실행 중인 `runApp` 또는 `runHeadlessApp`이 필요하며 실행 종료 후 이벤트를 전달하는 API는 없습니다. 헤드리스 요청도 같은 이벤트로 실패를 알립니다.
 
-네이티브 불투명 캡처의 알파는 255입니다. macOS 투명 창은 스트레이트 RGBA입니다. Web 대체 경로는 PNG/JPEG 캔버스 다운로드를 제출한 뒤 이벤트를 알립니다. 브라우저의 디스크 쓰기 완료를 확인하는 API는 없습니다. Vulkan 읽기는 지원하지 않으며 실행 중 활성화하는 API가 없으므로 기본 백엔드로 다시 빌드합니다. 실제 메모리 고갈 시 stb_image_write 내부에서 PNG 인코딩이 중단될 수 있으며 메모리 고갈 시 완료를 보장하는 API는 없습니다.
+네이티브 불투명 캡처의 알파는 255입니다. macOS 투명 창은 스트레이트 RGBA입니다. Web 대체 경로는 PNG/JPEG 캔버스 다운로드를 제출한 뒤 이벤트를 알립니다. 브라우저의 디스크 쓰기 완료를 확인하는 API는 없습니다. Vulkan 창 캡처는 동기 GPU 읽기를 사용합니다. 실제 메모리 고갈 시 stb_image_write 내부에서 PNG 인코딩이 중단될 수 있으며 메모리 고갈 시 완료를 보장하는 API는 없습니다.
 '''
 related = ["onScreenshotSave", "ScreenshotSaveEventArgs", "saveScreenshotAsync", "grabScreen", "startRecording", "captureWindow", "Fbo::readPixels"]
 platform_note.en = '''
@@ -74854,7 +74632,7 @@ description.ja = "領域の先頭からバイト列を読み取り、GPU の完�
 description.ko = "저장소의 시작부터 바이트를 읽고 GPU 완료까지 차단합니다(네이티브 전용이며 Web에서는 readAsync()를 사용합니다)."
 details.en = '''
 - `read(values)` fills a writable vector, array or span without resizing and returns the pointer overload’s bool.
-- read(destination, bytes) immediately submits preceding recorded draws and dispatches in order and blocks until completion. The frame stalls while it waits; calling it every frame can lower fps. No frame commit occurs, and later drawing continues normally. Available on Metal, D3D11, GL 4.3 and GLES 3.1, including Raspberry Pi 5. It is not available on Web: calling it there is a compile error.
+- read(destination, bytes) immediately submits preceding recorded draws and dispatches in order and blocks until completion. The frame stalls while it waits; calling it every frame can lower fps. No frame commit occurs, and later drawing continues normally. Available on Metal, D3D11, Vulkan, GL 4.3 and GLES 3.1, including Raspberry Pi 5. It is not available on Web: calling it there is a compile error.
 
 Use asynchronous readback to avoid blocking, including on Web:
 ```cpp
@@ -74865,21 +74643,11 @@ void tcApp::update() {
 - Copies bytes from offset zero without conversion. Partial reads, including byte counts not divisible by four, are allowed. A zero-byte read succeeds without allocated storage or a destination and submits no work. A nonzero read requires allocated storage, a non-null destination with room for bytes, and bytes <= getSize(). Invalid input or native readback failure returns false with a warning (at most once every 5 seconds per buffer), and leaves the destination untouched. A successful result is a CPU snapshot that later GPU writes cannot change.
 - Every StorageBuffer allocation includes copy-source usage automatically. Call on the main thread with an initialized windowed GPU; this API does not enable headless compute.
 
-- Vulkan beta in v0.9 rejects nonzero reads with a warning; zero-byte reads still succeed. For capture work, clear the Vulkan override and rebuild with the platform's default backend (there is no runtime backend switch):
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan supports this readback path. Synchronous reads wait for GPU completion.
 '''
 details.ja = '''
 - `read(values)` は書き込み可能な vector、array、span にサイズを変更せず書き込み、ポインタ版と同じ bool を返します。
-- read(destination, bytes) は先行する記録済みの描画と dispatch を順番どおり直ちに送信し、完了までブロックします。待機中はフレームが停止し、毎フレーム呼ぶと fps が低下する場合があります。フレームの commit は行わず、その後も描画を続けられます。Metal、D3D11、GL 4.3、GLES 3.1（Raspberry Pi 5 を含みます）に対応します。Web では利用できず、呼ぶとコンパイルエラーになります。
+- read(destination, bytes) は先行する記録済みの描画と dispatch を順番どおり直ちに送信し、完了までブロックします。待機中はフレームが停止し、毎フレーム呼ぶと fps が低下する場合があります。フレームの commit は行わず、その後も描画を続けられます。Metal、D3D11、Vulkan、GL 4.3、GLES 3.1（Raspberry Pi 5 を含みます）に対応します。Web では利用できず、呼ぶとコンパイルエラーになります。
 
 Web を含め、ブロックを避けるには非同期で読み取ります。
 ```cpp
@@ -74890,21 +74658,11 @@ void tcApp::update() {
 - オフセット 0 から bytes バイトを変換せずコピーします。4 の倍数でないバイト数を含め、部分読み取りができます。0 バイトなら確保済み領域や出力先は不要で、GPU へ送信せず true を返します。0 より大きい場合は、確保済み領域、bytes バイト以上の null でない出力先、bytes <= getSize() が必要です。不正な入力やネイティブ読み取り失敗では、警告を出して false を返し、出力先を変更しません。警告はバッファごとに 5 秒に 1 回までです。成功時の CPU スナップショットは、その後の GPU 書き込みでは変わりません。
 - すべての StorageBuffer は自動的にコピー元として確保します。ウィンドウの GPU が初期化された状態で、メインスレッドから呼びます。ヘッドレス compute を有効にする API ではありません。
 
-- v0.9 の Vulkan ベータ版は 0 より大きいバイト数の読み取りを警告付きで拒否します。0 バイトの読み取りは成功します。キャプチャには Vulkan の指定を外し、プラットフォーム標準のバックエンドで再ビルドしてください（実行時にバックエンドを切り替える API はありません）。
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan はこの読み戻し経路に対応します。同期読み取りは GPU の完了を待ちます。
 '''
 details.ko = '''
 - `read(values)`는 쓰기 가능한 vector, array, span에 크기를 변경하지 않고 쓰며 포인터 버전과 같은 bool을 반환합니다.
-- read(destination, bytes)는 앞서 기록된 그리기와 dispatch를 순서대로 즉시 제출하고 완료까지 차단합니다. 기다리는 동안 프레임이 멈추며 매 프레임 호출하면 fps가 낮아질 수 있습니다. 프레임 commit은 수행하지 않으며 이후 그리기를 계속합니다. Metal, D3D11, GL 4.3, GLES 3.1(Raspberry Pi 5 포함)을 지원합니다. Web에서는 사용할 수 없으며 호출하면 컴파일 오류가 발생합니다.
+- read(destination, bytes)는 앞서 기록된 그리기와 dispatch를 순서대로 즉시 제출하고 완료까지 차단합니다. 기다리는 동안 프레임이 멈추며 매 프레임 호출하면 fps가 낮아질 수 있습니다. 프레임 commit은 수행하지 않으며 이후 그리기를 계속합니다. Metal, D3D11, Vulkan, GL 4.3, GLES 3.1(Raspberry Pi 5 포함)을 지원합니다. Web에서는 사용할 수 없으며 호출하면 컴파일 오류가 발생합니다.
 
 Web을 포함하여 차단을 피하려면 비동기로 읽습니다.
 ```cpp
@@ -74915,17 +74673,7 @@ void tcApp::update() {
 - 오프셋 0부터 bytes바이트를 변환 없이 복사합니다. 4의 배수가 아닌 바이트 수를 포함하여 부분 읽기를 허용합니다. 0바이트 읽기는 할당된 저장소나 출력 대상 없이 성공하며 GPU 작업을 제출하지 않습니다. 0보다 큰 읽기는 할당된 저장소, bytes바이트 이상을 담는 null이 아닌 출력 대상, bytes <= getSize()를 요구합니다. 잘못된 입력이나 네이티브 읽기 실패 시 경고하고 false를 반환하며 출력 대상을 변경하지 않습니다. 경고는 버퍼마다 5초에 한 번까지 출력합니다. 성공한 CPU 스냅샷은 이후 GPU 쓰기로 변경되지 않습니다.
 - 모든 StorageBuffer는 자동으로 복사 원본 용도를 포함하여 할당합니다. 창의 GPU를 초기화한 상태에서 메인 스레드에서 호출합니다. 이 API는 헤드리스 compute를 활성화하지 않습니다.
 
-- v0.9의 Vulkan 베타는 0보다 큰 바이트 수의 읽기를 경고와 함께 거부합니다. 0바이트 읽기는 성공합니다. 캡처 작업에는 Vulkan 지정을 해제하고 플랫폼 기본 백엔드로 다시 빌드합니다(실행 중 백엔드를 전환하는 API는 없습니다).
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan은 이 읽기 경로를 지원합니다. 동기 읽기는 GPU 완료를 기다립니다.
 '''
 snippet = '''
 void tcApp::update() {
@@ -74942,53 +74690,23 @@ description.ko = "WebGPU를 포함한 지원 백엔드에서 전체 버퍼를 �
 details.en = '''
 - Call readAsync(callback) on the main thread. The callback receives ReadbackResult by value in request order, in an update later than the request. The result owns its bytes; clearing or destroying the StorageBuffer after requesting does not cancel delivery or change the snapshot. Keep the result to retain its bytes after the callback returns.
 - The callback runs in the requesting App's context and is dropped if that App ends first. Requests made outside any App have no App ownership and run in the polling update's current scope. Requests still pending when app shutdown begins are dropped without calling their callbacks. Native staging resources retire safely. Warnings use the same per-buffer 5-second gate as read().
-- All native backends (Metal, D3D11, GL 4.3 and GLES 3.1) and WebGPU are supported. GL/GLES submits a staging copy and fence immediately; D3D11 submits a staging copy and event query immediately, mapping only after the query completes. WebGPU records a staging copy in the current frame and maps it asynchronously after frame submission. Metal records a blit into shared staging on the current command buffer; the ordinary frame commit submits it. Later updates check completion without waiting before copying the snapshot into owned bytes. WebGL does not support storage buffers and delivers deferred !ok(). Empty storage and readback failure also deliver !ok(), with size() == 0. This does not enable headless compute.
+- All native backends (Metal, D3D11, Vulkan, GL 4.3 and GLES 3.1) and WebGPU are supported. GL/GLES submits a staging copy and fence immediately; D3D11 submits a staging copy and event query immediately, mapping only after the query completes. WebGPU records a staging copy in the current frame and maps it asynchronously after frame submission. Metal records a blit into shared staging on the current command buffer; the ordinary frame commit submits it. Later updates check completion without waiting before copying the snapshot into owned bytes. WebGL does not support storage buffers and delivers deferred !ok(). Empty storage and readback failure also deliver !ok(), with size() == 0. This does not enable headless compute.
 
-- Vulkan beta in v0.9 does not support allocated-buffer readback; readAsync delivers deferred failure with a warning. For capture work, clear the Vulkan override and rebuild with the platform's default backend (there is no runtime backend switch):
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan records a staging copy in the current frame; the ordinary commit submits it, and later updates poll completion without waiting.
 '''
 details.ja = '''
 - メインスレッドから readAsync(callback) を呼びます。要求より後の更新で、要求順に ReadbackResult を値で受け取ります。結果はバイト列を所有するため、要求後に StorageBuffer を消去・破棄しても配送を取り消さず、スナップショットも変わりません。結果を保持するとコールバック終了後もバイト列を使えます。
 - コールバックは要求元 App のコンテキストで実行し、その App が先に終了した場合は破棄します。App の外での要求は App に所有されず、キューを処理する更新の現在のスコープで実行します。アプリの shutdown 開始時に保留中の要求は、コールバックを呼ばず破棄します。ネイティブのステージング資源も安全に解放します。警告は read() と同じ、バッファごとに 5 秒に 1 回の制限を共有します。
-- すべてのネイティブバックエンド（Metal、D3D11、GL 4.3、GLES 3.1）と WebGPU に対応します。GL/GLES はステージングへのコピーと fence を即座に送信します。D3D11 はステージングへのコピーとイベントクエリを即座に送信し、クエリの完了後にだけマップします。WebGPU は現在のフレームにステージングへのコピーを記録し、フレーム送信後に非同期でマップします。Metal は現在のコマンドバッファに共有ステージングへの blit を記録し、通常のフレーム commit で送信します。後続の更新で完了を待機せず確認し、スナップショットを所有バイト列にコピーします。WebGL は storage buffer に対応せず、後続の更新で !ok() を返します。空の領域や読み取り失敗も !ok()、size() == 0 を返します。ヘッドレス compute は有効にしません。
+- すべてのネイティブバックエンド（Metal、D3D11、Vulkan、GL 4.3、GLES 3.1）と WebGPU に対応します。GL/GLES はステージングへのコピーと fence を即座に送信します。D3D11 はステージングへのコピーとイベントクエリを即座に送信し、クエリの完了後にだけマップします。WebGPU は現在のフレームにステージングへのコピーを記録し、フレーム送信後に非同期でマップします。Metal は現在のコマンドバッファに共有ステージングへの blit を記録し、通常のフレーム commit で送信します。後続の更新で完了を待機せず確認し、スナップショットを所有バイト列にコピーします。WebGL は storage buffer に対応せず、後続の更新で !ok() を返します。空の領域や読み取り失敗も !ok()、size() == 0 を返します。ヘッドレス compute は有効にしません。
 
-- v0.9 の Vulkan ベータ版は確保済みバッファの読み戻しに対応しておらず、readAsync は警告付きの失敗を後から通知します。キャプチャには Vulkan の指定を外し、プラットフォーム標準のバックエンドで再ビルドしてください（実行時にバックエンドを切り替える API はありません）。
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan は現在のフレームにステージングコピーを記録し、通常の commit で送信します。後続の更新は待機せず完了を確認します。
 '''
 details.ko = '''
 - 메인 스레드에서 readAsync(callback)을 호출합니다. 요청 이후 업데이트에서 요청 순서대로 ReadbackResult를 값으로 받습니다. 결과가 바이트를 소유하므로 요청 후 StorageBuffer를 지우거나 소멸해도 전달을 취소하지 않으며 스냅샷도 바뀌지 않습니다. 결과를 보관하면 콜백 반환 후에도 바이트를 사용할 수 있습니다.
 - 콜백은 요청한 App의 컨텍스트에서 실행되며 해당 App이 먼저 종료되면 폐기합니다. App 밖의 요청은 App에 소유되지 않으며 큐를 처리하는 업데이트의 현재 스코프에서 실행됩니다. 앱 종료가 시작될 때 보류 중인 요청은 콜백을 호출하지 않고 폐기합니다. 네이티브 스테이징 리소스도 안전하게 해제합니다. 경고는 read()와 버퍼별 5초 제한을 공유합니다.
-- 모든 네이티브 백엔드(Metal, D3D11, GL 4.3, GLES 3.1)와 WebGPU를 지원합니다. GL/GLES는 스테이징 복사와 fence를 즉시 제출합니다. D3D11은 스테이징 복사와 이벤트 쿼리를 즉시 제출하고 쿼리가 완료된 후에만 매핑합니다. WebGPU는 현재 프레임에 스테이징 복사를 기록하고 프레임 제출 후 비동기로 매핑합니다. Metal은 현재 커맨드 버퍼에 공유 스테이징으로의 blit을 기록하고 일반 프레임 commit으로 제출합니다. 이후 업데이트에서 기다리지 않고 완료를 확인한 뒤 스냅샷을 소유 바이트로 복사합니다. WebGL은 storage buffer를 지원하지 않으며 이후 업데이트에서 !ok()를 전달합니다. 빈 저장소와 읽기 실패도 !ok(), size() == 0을 전달합니다. 헤드리스 compute를 활성화하지 않습니다.
+- 모든 네이티브 백엔드(Metal, D3D11, Vulkan, GL 4.3, GLES 3.1)와 WebGPU를 지원합니다. GL/GLES는 스테이징 복사와 fence를 즉시 제출합니다. D3D11은 스테이징 복사와 이벤트 쿼리를 즉시 제출하고 쿼리가 완료된 후에만 매핑합니다. WebGPU는 현재 프레임에 스테이징 복사를 기록하고 프레임 제출 후 비동기로 매핑합니다. Metal은 현재 커맨드 버퍼에 공유 스테이징으로의 blit을 기록하고 일반 프레임 commit으로 제출합니다. 이후 업데이트에서 기다리지 않고 완료를 확인한 뒤 스냅샷을 소유 바이트로 복사합니다. WebGL은 storage buffer를 지원하지 않으며 이후 업데이트에서 !ok()를 전달합니다. 빈 저장소와 읽기 실패도 !ok(), size() == 0을 전달합니다. 헤드리스 compute를 활성화하지 않습니다.
 
-- v0.9의 Vulkan 베타는 할당된 버퍼 읽기를 지원하지 않으며 readAsync는 경고와 함께 실패를 나중에 전달합니다. 캡처 작업에는 Vulkan 지정을 해제하고 플랫폼 기본 백엔드로 다시 빌드합니다(실행 중 백엔드를 전환하는 API는 없습니다).
-
-```bash
-cmake --preset linux -DTC_GFX_BACKEND=
-cmake --build --preset linux
-```
-
-```powershell
-cmake --preset windows -DTC_GFX_BACKEND=
-cmake --build --preset windows --config Debug
-```
+- Vulkan은 현재 프레임에 스테이징 복사를 기록하고 일반 commit에서 제출합니다. 이후 업데이트는 기다리지 않고 완료를 확인합니다.
 '''
 snippet = '''
 buffer.readAsync([](ReadbackResult result) {

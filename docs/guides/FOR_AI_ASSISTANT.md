@@ -3121,9 +3121,9 @@ SaveResult appendToFile(const fs::path & path, const std::string & content)  // 
 bool createDirectory(const fs::path & path)  // Creates a directory and any missing parent directories.
 bool directoryExists(const fs::path & path)  // Checks whether a path refers to an existing directory.
 bool fileExists(const fs::path & path)  // Checks whether a path refers to an existing regular file.
-std::string getAbsolutePath(const fs::path & path)  // Returns an absolute path.
+std::string getAbsolutePath(const fs::path & path)  // Returns an absolute path in the data folder.
 std::string getBaseName(const fs::path & path)  // Returns a filename without its final extension.
-fs::path getDataPath(const fs::path & filename)  // Resolves a path relative to the application data directory.
+fs::path getDataPath(const fs::path & filename)  // Returns an absolute path inside the data folder.
 fs::path getDataPathRoot()  // Return the current data path root.
 fs::path getExecutableDir()  // Returns the directory containing the running executable.
 fs::path getExecutablePath()  // Returns the path of the running executable.
@@ -3133,6 +3133,7 @@ int64_t getFileSize(const fs::path & path)  // Returns a file's size in bytes.
 std::string getParentDirectory(const fs::path & path)  // Returns the parent portion of a path.
 fs::path getTempPath(const fs::path & path = fs::path(""))  // Return a path for temporary files.
 fs::path getUserDataPath(const fs::path & path = fs::path(""))  // Return a path for files the app writes and keeps.
+fs::path getWorkingDir()  // Returns the current working directory.
 std::string joinPath(const fs::path & dir, const fs::path & file)  // Joins two filesystem paths.
 std::vector<fs::path> listDirectory(const fs::path & path)  // Lists the immediate files and directories in a directory.
 const char * loadErrorName(LoadError e)  // Returns the short name of a load error.

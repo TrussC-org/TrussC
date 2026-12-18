@@ -28,6 +28,10 @@
 #include "../gl/tcGLReadbackState.h"
 #endif
 
+#if defined(SOKOL_VULKAN)
+#include "../vulkan/tcReadback.h"
+#endif
+
 namespace trussc {
 
 std::vector<std::string> getCommandLineArgs() {
@@ -358,11 +362,9 @@ bool captureWindow(Pixels& outPixels) {
 }
 
 #else
-std::shared_ptr<internal::WindowCaptureBackend> internal::makeWindowCaptureBackend() { return {}; }
-bool captureWindow(Pixels&) {
-    if (internal::currentWindowContext().captureWarning.isFirstTime())
-        logWarning("Screenshot") << "captureWindow is not supported on the Vulkan backend yet";
-    return false;
+std::shared_ptr<internal::WindowCaptureBackend> internal::makeWindowCaptureBackend() { return std::make_shared<internal::VulkanWindowCapture>(); }
+bool captureWindow(Pixels& pixels) {
+    return internal::vulkanCaptureWindow(pixels);
 }
 #endif
 

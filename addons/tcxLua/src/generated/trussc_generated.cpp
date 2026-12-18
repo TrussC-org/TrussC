@@ -513,6 +513,7 @@ void tcx::lua::Bindings::setTrussCGeneratedBindings(const std::shared_ptr<sol::s
     lua->set_function("getWindowSize", []() { return trussc::getWindowSize(); });
     lua->set_function("getWindowTitle", []() -> decltype(auto) { return trussc::getWindowTitle(); });
     lua->set_function("getWindowWidth", []() { return trussc::getWindowWidth(); });
+    lua->set_function("getWorkingDir", []() { return trussc::getWorkingDir(); });
     lua->set_function("getYear", []() { return trussc::getYear(); });
 #if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)) || (defined(__APPLE__) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE) || defined(__ANDROID__)
     lua->set_function("grabScreen", [](trussc::Pixels & outPixels) { return trussc::grabScreen(outPixels); });

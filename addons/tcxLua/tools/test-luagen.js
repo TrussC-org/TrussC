@@ -90,3 +90,4 @@ try {
 } catch (error) { if (error !== done) throw error; }
 assert.equal(names, 'unrestricted\nDerived\nVideoPlayerBase\n');
 console.log('bindcheck: expected names follow resolved platforms PASS');
+require('./test-stable-shards');

@@ -24,6 +24,7 @@ typedef struct {
     VkQueue queue;
     VkSwapchainKHR swapchain;
     bool swapchain_valid;
+    bool swapchain_copyable; // [TrussC] Optional surface transfer-source support (#1722).
     bool swapchain_acquired;
     uint32_t num_swapchain_images;
     uint32_t cur_swapchain_image_index;
@@ -40,6 +41,10 @@ typedef struct {
 #endif
 
 #if defined(_SAPP_TC_VK_IMPL)
+// [TrussC] Readback capability query shared by X11 and Win32 (#1722).
+SOKOL_API_IMPL bool sapp_tc_vulkan_swapchain_copyable(void) {
+    return _sapp_tc.vk.swapchain_valid && _sapp_tc.vk.swapchain_copyable;
+}
 // [TrussC] Upstream 93aa187b Vulkan host, adapted to the shared X11/Win32 window.
 #define _SAPP_TC_VK_STRUCT(TYPE, NAME) TYPE NAME = {}
 #define _SAPP_TC_VK_PANIC(code) do { _sapp_tc_log(&_sapp_tc.app.desc.logger, 0, (uint32_t)SAPP_LOGITEM_##code, __LINE__, "panic: ", "%s", #code); abort(); } while (0)
@@ -670,6 +675,9 @@ static void _sapp_tc_vk_create_swapchain(void) {
     create_info.imageExtent.height = fb_height;
     create_info.imageArrayLayers = 1;
     create_info.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    // [TrussC] Readback is optional when the surface cannot be copied (#1722).
+    _sapp_tc.vk.swapchain_copyable = (surf_caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) != 0;
+    if (_sapp_tc.vk.swapchain_copyable) create_info.imageUsage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     create_info.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
     create_info.preTransform = surf_caps.currentTransform;
     // FIXME: composite mode
