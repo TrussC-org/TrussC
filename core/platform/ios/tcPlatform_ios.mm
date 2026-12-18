@@ -17,7 +17,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import <MediaPlayer/MediaPlayer.h>
 
-#include "sokol_app_tc.h"
+#include "tc/app/backend/tc_app.h"
 
 // ---------------------------------------------------------------------------
 // Sensor managers (lazily initialized)
@@ -99,12 +99,12 @@ float getDisplayScaleFactor() {
 }
 
 IVec2 internal::singleWindowPosition() {
-    logWarning("Platform") << "getWindowPosition() is not supported on iOS";
+    logWarning("Platform") << "getWindowPos() is not supported on iOS";
     return IVec2(-1, -1);
 }
 
 void internal::setSingleWindowPosition(int x, int y) {
-    logWarning("Platform") << "setWindowPosition() is not supported on iOS";
+    logWarning("Platform") << "setWindowPos() is not supported on iOS";
     (void)x; (void)y;
 }
 
@@ -305,12 +305,6 @@ bool captureWindow(Pixels& outPixels) {
     return true;
 }
 
-bool internal::captureWindowToFile(const std::filesystem::path& requestedPath) {
-    const auto path = internal::resolveScreenshotPath(requestedPath);
-    Pixels pixels;
-    if (!captureWindow(pixels)) return false;
-    return internal::saveScreenshotPixels(pixels, path);
-}
 
 bool internal::saveScreenshotPixels(const Pixels& pixels, const std::filesystem::path& requestedPath) {
     return writeScreenshotPixels(pixels, requestedPath).ok();

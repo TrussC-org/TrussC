@@ -352,7 +352,7 @@ class BuildScreen(ShortOutputCase):
                   'Writing CMakePresets.json...\n', 'Checking: /x/build-linux\n', 'Not found: build-linux\n',
                   'Update complete!\n', 'Project updated: /x\n']
         for _ in range(2):
-            self.feed(update, cmd=('/x/tools/bin/trusscli', 'update', '-p', 'a'))
+            self.feed(update, cmd=('/x/tools/trusscli/bin/trusscli', 'update', '-p', 'a'))
         self.assertEqual(self.screen().count('Note: TrussC has changed'), 1)
         self.assertNotIn('Updating', self.screen())
         self.assertNotIn('Project updated', self.screen())

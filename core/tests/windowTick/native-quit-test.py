@@ -15,9 +15,9 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT/'.github/scripts/tests'))
 from test_web_window_controls import body
 
-include = Path(os.environ.get('TC_NATIVE_GATES_INCLUDE', ROOT/'core/include/sokol'))
-native = (include/'sokol_app_tc.h').read_text(encoding='utf-8')
-shared = (include/'util/sokol_window_event.h').read_text(encoding='utf-8').replace('#pragma once', '')
+include = Path(os.environ.get('TC_NATIVE_GATES_INCLUDE', ROOT/'core/include/tc/app/backend'))
+native = (include/'tc_app.h').read_text(encoding='utf-8')
+shared = (include/'tc_app_window_event.h').read_text(encoding='utf-8').replace('#pragma once', '')
 start = native.index('static uint32_t _sapp_tc_win32_mods(')
 send = re.search(r'static (?:void|_sapp_tc_event_result) _sapp_tc_send\(', native[start:])
 assert send
@@ -40,7 +40,7 @@ proc = body(native, 'static LRESULT _sapp_tc_wndproc_impl(')
 # Keep complete production cases, including else branches and all returns.
 branches = proc[proc.index('        case WM_QUERYENDSESSION:'):proc.index('        case WM_SYSCOMMAND:')]
 code = r'''
-#include "sokol_app_tc.h"
+#include "tc_app.h"
 #include <cstdio>
 #include <cstdarg>
 #include <cstring>

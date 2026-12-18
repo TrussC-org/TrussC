@@ -12,7 +12,7 @@
 
 namespace tcx::obj {
 
-using namespace tc;  // core types (Mesh, Image, Pixels, Color, ...)
+using namespace trussc;  // core types (Mesh, Image, Pixels, Color, ...)
 namespace fs = std::filesystem;
 
 // How to export vertex colors
@@ -22,31 +22,31 @@ enum class VertexColorMode {
 };
 
 // A mesh entry to be exported (mesh + optional name + optional texture)
-struct ObjExportEntry {
+struct ExportEntry {
     const Mesh* mesh = nullptr;
     std::string name;
     const Image* texture = nullptr;
 };
 
 // =============================================================================
-// ObjExporter
+// Exporter
 // =============================================================================
-class ObjExporter {
+class Exporter {
 public:
-    ObjExporter() = default;
+    Exporter() = default;
 
     // -------------------------------------------------------------------------
     // Add meshes
     // -------------------------------------------------------------------------
 
     // Add mesh without texture
-    ObjExporter& addMesh(const Mesh& mesh, const std::string& name = "") {
+    Exporter& addMesh(const Mesh& mesh, const std::string& name = "") {
         entries_.push_back({&mesh, name.empty() ? defaultName() : name, nullptr});
         return *this;
     }
 
     // Add mesh with texture
-    ObjExporter& addMesh(const Mesh& mesh, const std::string& name, const Image& texture) {
+    Exporter& addMesh(const Mesh& mesh, const std::string& name, const Image& texture) {
         entries_.push_back({&mesh, name.empty() ? defaultName() : name, &texture});
         return *this;
     }
@@ -56,31 +56,31 @@ public:
     // -------------------------------------------------------------------------
 
     // Max texture dimension (width and height clamped independently)
-    ObjExporter& setMaxTextureSize(int size) {
+    Exporter& setMaxTextureSize(int size) {
         maxTextureSize_ = size;
         return *this;
     }
 
     // Swap Y and Z axes (TrussC Y-up -> common 3D tools Z-up)
-    ObjExporter& setFlipYZ(bool flip) {
+    Exporter& setFlipYZ(bool flip) {
         flipYZ_ = flip;
         return *this;
     }
 
     // Uniform scale applied to all vertices
-    ObjExporter& setScale(float scale) {
+    Exporter& setScale(float scale) {
         scale_ = scale;
         return *this;
     }
 
     // How to handle vertex colors (default: VertexRGB)
-    ObjExporter& setVertexColorMode(VertexColorMode mode) {
+    Exporter& setVertexColorMode(VertexColorMode mode) {
         vertexColorMode_ = mode;
         return *this;
     }
 
     // Texture size for baking vertex colors (default: 1024)
-    ObjExporter& setBakeTextureSize(int size) {
+    Exporter& setBakeTextureSize(int size) {
         bakeTextureSize_ = size;
         return *this;
     }
@@ -98,7 +98,7 @@ public:
     void clear() { entries_.clear(); }
 
 private:
-    std::vector<ObjExportEntry> entries_;
+    std::vector<ExportEntry> entries_;
     int maxTextureSize_ = 0;  // 0 = no limit
     bool flipYZ_ = false;
     float scale_ = 1.0f;
@@ -110,10 +110,10 @@ private:
     }
 
     // Check if entry needs a material (has texture or baked vertex colors)
-    bool needsMaterial(const ObjExportEntry& entry) const;
+    bool needsMaterial(const ExportEntry& entry) const;
 
     // Write geometry for one mesh entry
-    void writeMeshGeometry(std::ostream& file, const ObjExportEntry& entry,
+    void writeMeshGeometry(std::ostream& file, const ExportEntry& entry,
                            int& vertexOffset, int& normalOffset, int& texCoordOffset) const;
 
     // Save texture (with optional resize)
@@ -129,12 +129,22 @@ private:
 
 }  // namespace tcx::obj
 
-// -----------------------------------------------------------------------------
-// Backward compatibility. The canonical namespace is now `tcx::obj`. These
-// silent aliases keep older code compiling: flat `tcx::ObjExporter` and legacy
-// `tc::ObjExporter` / `trussc::ObjExporter`. DEPRECATED — removed in v1.0.0.
-// (No [[deprecated]] attribute: under the usual `using namespace tc;` it would
-//  warn on idiomatic unqualified use too. See README for migration.)
-// -----------------------------------------------------------------------------
-namespace tcx    { using obj::VertexColorMode; using obj::ObjExportEntry; using obj::ObjExporter; } // deprecated: remove at v1.0.0
-namespace trussc { using tcx::obj::VertexColorMode; using tcx::obj::ObjExportEntry; using tcx::obj::ObjExporter; } // deprecated: remove at v1.0.0
+
+
+
+
+// Compatibility names are removed in v1.0.0.
+namespace tcx { using VertexColorMode [[deprecated("Use tcx::obj::VertexColorMode. Will be removed in v1.0.0")]] = tcx::obj::VertexColorMode; }
+namespace tcx { using ObjExportEntry [[deprecated("Use tcx::obj::ExportEntry. Will be removed in v1.0.0")]] = tcx::obj::ExportEntry; }
+namespace tcx { using ObjExporter [[deprecated("Use tcx::obj::Exporter. Will be removed in v1.0.0")]] = tcx::obj::Exporter; }
+namespace trussc { using VertexColorMode [[deprecated("Use tcx::obj::VertexColorMode. Will be removed in v1.0.0")]] = tcx::obj::VertexColorMode; }
+namespace trussc { using ObjExportEntry [[deprecated("Use tcx::obj::ExportEntry. Will be removed in v1.0.0")]] = tcx::obj::ExportEntry; }
+namespace trussc { using ObjExporter [[deprecated("Use tcx::obj::Exporter. Will be removed in v1.0.0")]] = tcx::obj::Exporter; }
+
+namespace tcx::obj {
+using ObjExporter [[deprecated("Use tcx::obj::Exporter. Will be removed in v1.0.0")]] = Exporter;
+}
+
+namespace tcx::obj {
+using ObjExportEntry [[deprecated("Use tcx::obj::ExportEntry. Will be removed in v1.0.0")]] = ExportEntry;
+}

@@ -60,6 +60,18 @@ struct GuardApp : App {
                 check("Fbo float channels", std::abs(floats.getDataF32()[1] - 0.5f) < 0.005f);
             }
         }
+        Fbo stencilFbo;
+        stencilFbo.allocate(8, 4);
+        stencilFbo.begin();
+        clearStencil(73);
+        setStencilDesc(StencilDesc::shape(255));
+        drawRect(0, 0, 4, 4);
+        resetStencilDesc();
+        stencilFbo.end();
+        Pixels stencilPixels;
+        const bool stencilRead = stencilFbo.readStencil(stencilPixels);
+        check("Fbo stencil byte readback", stencilRead && stencilPixels.getChannels() == 1 &&
+              stencilPixels.getData()[1] == 255 && stencilPixels.getData()[6] == 73);
         clear(0.25f, 0.5f, 0.75f, 1);
         Pixels screen;
         check("window capture", grabScreen(screen));

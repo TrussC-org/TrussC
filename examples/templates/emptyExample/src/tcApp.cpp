@@ -1,3 +1,7 @@
+// =============================================================================
+// emptyExample - View a rotating wireframe box on a dark background.
+// =============================================================================
+
 #include "tcApp.h"
 
 void tcApp::setup() {

@@ -169,8 +169,8 @@ public:
     bool hasNewFrame() const { return state_->hasNewFrame_; }
     bool isFinished() const { return state_->isFinished_; }
 
-    float getPosition() const;
-    void setPosition(float pct);
+    float getPos() const;
+    void setPos(float pct);
     float getDuration() const;
 
     void setVolume(float vol);
@@ -197,7 +197,7 @@ public:
     uint32_t getAudioCodec() const { return state_->audioCodec_; }
     int getAudioSampleRate() const { return state_->audioSampleRate_; }
     int getAudioChannels() const { return state_->audioChannels_; }
-    std::vector<uint8_t> getAudioData() const;
+    std::vector<uint8_t> extractAudioData() const;
 
 private:
     bool createD3D11Device();
@@ -585,7 +585,7 @@ bool TCVideoPlayerImpl::loadMediaInfo(const std::string& path) {
     return true;
 }
 
-std::vector<uint8_t> TCVideoPlayerImpl::getAudioData() const {
+std::vector<uint8_t> TCVideoPlayerImpl::extractAudioData() const {
     const auto state = state_;
     if (!state->hasAudio_ || state->mediaPath_.empty()) {
         return {};
@@ -826,13 +826,13 @@ void TCVideoPlayerImpl::update(VideoPlayer* player) {
 
 }
 
-float TCVideoPlayerImpl::getPosition() const {
+float TCVideoPlayerImpl::getPos() const {
     if (!state_->mediaEngine_) return 0.0f;
     double currentTime = state_->mediaEngine_->GetCurrentTime();
     return (state_->duration_ > 0) ? static_cast<float>(currentTime / state_->duration_) : 0.0f;
 }
 
-void TCVideoPlayerImpl::setPosition(float pct) {
+void TCVideoPlayerImpl::setPos(float pct) {
     if (state_->mediaEngine_ && state_->duration_ > 0) {
         double seekTime = pct * state_->duration_;
         state_->mediaEngine_->SetCurrentTime(seekTime);
@@ -1028,16 +1028,16 @@ bool VideoPlayer::isFinishedPlatform() const {
     return false;
 }
 
-float VideoPlayer::getPositionPlatform() const {
+float VideoPlayer::getPosPlatform() const {
     if (platformHandle_) {
-        return static_cast<TCVideoPlayerImpl*>(platformHandle_)->getPosition();
+        return static_cast<TCVideoPlayerImpl*>(platformHandle_)->getPos();
     }
     return 0.0f;
 }
 
-void VideoPlayer::setPositionPlatform(float pct) {
+void VideoPlayer::setPosPlatform(float pct) {
     if (platformHandle_) {
-        static_cast<TCVideoPlayerImpl*>(platformHandle_)->setPosition(pct);
+        static_cast<TCVideoPlayerImpl*>(platformHandle_)->setPos(pct);
     }
 }
 
@@ -1132,9 +1132,9 @@ int VideoPlayer::getAudioChannelsPlatform() const {
     return 0;
 }
 
-std::vector<uint8_t> VideoPlayer::getAudioDataPlatform() const {
+std::vector<uint8_t> VideoPlayer::extractAudioDataPlatform() const {
     if (platformHandle_) {
-        return static_cast<TCVideoPlayerImpl*>(platformHandle_)->getAudioData();
+        return static_cast<TCVideoPlayerImpl*>(platformHandle_)->extractAudioData();
     }
     return {};
 }

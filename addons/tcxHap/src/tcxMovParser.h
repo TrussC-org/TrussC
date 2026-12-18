@@ -278,7 +278,7 @@ public:
         return *this;
     }
 
-    bool open(const tc::fs::path& path) {
+    bool open(const trussc::fs::path& path) {
         close();
 
         try {
@@ -294,7 +294,7 @@ public:
 
             if (parse() && !rejected_ && !allocationError_) return true;
         } catch (const std::exception&) { allocationError_ = true; }
-        if (allocationError_) tc::logError("MovParser") << "MOV allocation failed";
+        if (allocationError_) trussc::logError("MovParser") << "MOV allocation failed";
         close();
         return false;
     }
@@ -329,7 +329,7 @@ public:
             return reject("sample is empty or exceeds file range", false, sample.size, fileSize_);
         }
         // Allocation failure rejects the complete sample.
-        if (!detail::resizeMovBuffer(data, sample.size)) { tc::logError("MovParser") << "MOV sample allocation failed"; return false; }
+        if (!detail::resizeMovBuffer(data, sample.size)) { trussc::logError("MovParser") << "MOV sample allocation failed"; return false; }
 
         if (!readCapturedSample(sample, data.data(), data.size())) {
             data.clear();
@@ -374,13 +374,13 @@ public:
     }
 
 private:
-    friend class HapPlayer;
-    friend bool loadPcmTrack(MovParser&, const MovTrack&, tc::SoundBuffer&);
+    friend class Player;
+    friend bool loadPcmTrack(MovParser&, const MovTrack&, trussc::SoundBuffer&);
     friend struct HapBudgetTestAccess;
     std::ifstream file_;
     uint64_t fileSize_ = 0;
     MovInfo info_;
-    tc::fs::path path_;
+    trussc::fs::path path_;
     std::shared_ptr<detail::MovTableSource> tableSource_;
     const std::shared_ptr<detail::MovTableSource>& tableSource() {
         if (!tableSource_) tableSource_ = std::make_shared<detail::MovTableSource>(path_);
@@ -398,7 +398,7 @@ private:
         rejected_ = rejected_ || wholeFile;
         ++rejectedCount_;
         if (!std::exchange(warned_, true)) {
-            auto warning = tc::logWarning("MovParser");
+            auto warning = trussc::logWarning("MovParser");
             warning << "MOV input rejected: " << why;
             if (capacity) warning << " (needed " << needed << " " << units << "; capacity " << capacity << " " << units << ")";
         }

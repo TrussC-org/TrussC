@@ -125,8 +125,10 @@ float getDisplayScaleFactor();
 
 // Current window's decorated frame top-left, OS screen coordinates relative
 // to the primary screen's top-left. Negative coordinates are allowed.
-TC_PLATFORMS("macos,windows,linux") IVec2 getWindowPosition();
-TC_PLATFORMS("macos,windows,linux") void setWindowPosition(int x, int y);
+TC_PLATFORMS("macos,windows,linux") IVec2 getWindowPos();
+TC_PLATFORMS("macos,windows,linux") [[deprecated("Use getWindowPos() instead. Will be removed in v1.0.0")]] inline IVec2 getWindowPosition() { return getWindowPos(); }
+TC_PLATFORMS("macos,windows,linux") void setWindowPos(int x, int y);
+TC_PLATFORMS("macos,windows,linux") [[deprecated("Use setWindowPos() instead. Will be removed in v1.0.0")]] inline void setWindowPosition(int x, int y) { setWindowPos(x, y); }
 namespace internal {
 // Screen/page layout owns size on these platforms. Public size calls must
 // reach the no-op endpoint before validation so each call emits one Notice.
@@ -231,16 +233,7 @@ namespace internal {
 // once.
 TC_PLATFORMS("macos,windows,linux,ios,android") bool captureWindow(Pixels& outPixels);
 
-// Internal: synchronous capture + file write (the actual worker behind the
-// public deferred saveScreenshot()). Must run at a safe readback point, i.e.
-// AFTER present() (see the afterFrame drain in TrussC.h). Callers pass an
-// already-resolved absolute path; the parent directory is assumed to exist.
-// Returns true on success, false on failure.
-// Formats: png/jpg/jpeg/bmp; macOS also tiff/tif/gif, Windows also tga.
-// Unsupported or missing extensions append .png and warn.
-// Web: starts asynchronous canvas.toBlob + browser download in this same task.
-// Paths are download filenames; returns true when encoding starts, with later
-// failures logged. Supports PNG/JPEG, with .png appended for other extensions.
+// Internal screenshot path preparation and pixel encoding.
 namespace internal {
 struct WindowContext;
 // Reservation estimate, without acquiring a drawable; callable before enqueue
@@ -252,7 +245,6 @@ std::filesystem::path resolveScreenshotPath(const std::filesystem::path& path);
 #ifdef __EMSCRIPTEN__
 std::filesystem::path resolveScreenshotDownloadName(const std::filesystem::path& path);
 #endif
-bool captureWindowToFile(const std::filesystem::path& path);
 // Encode an already captured RGBA8 image using the screenshot file formats.
 bool saveScreenshotPixels(const Pixels& pixels, const std::filesystem::path& path);
 SaveResult writeScreenshotPixels(const Pixels& pixels, const std::filesystem::path& path);

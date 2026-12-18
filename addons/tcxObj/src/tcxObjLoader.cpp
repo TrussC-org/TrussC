@@ -30,7 +30,7 @@ static LoadResult recoveryFailure(const char* reason, const char* detail = nullp
 // Load
 // =============================================================================
 
-LoadResult ObjLoader::load(const fs::path& path) try {
+LoadResult Loader::load(const fs::path& path) try {
     clear();
 
     fs::path objPath = tc::internal::resolveLoadPath(path);
@@ -285,7 +285,7 @@ LoadResult ObjLoader::load(const fs::path& path) try {
 // Get merged mesh
 // =============================================================================
 
-Mesh ObjLoader::getMesh() const {
+Mesh Loader::toMesh() const {
     Mesh merged;
     for (auto& group : groups_) {
         merged.append(group.mesh);
@@ -297,7 +297,7 @@ Mesh ObjLoader::getMesh() const {
 // Compute per-vertex normals (smooth shading)
 // =============================================================================
 
-void ObjLoader::computeNormals(Mesh& mesh, const vector<bool>& missingNormals) {
+void Loader::computeNormals(Mesh& mesh, const vector<bool>& missingNormals) {
     auto& vertices = mesh.getVertices();
     auto& indices = mesh.getIndices();
     int numVerts = mesh.getNumVertices();

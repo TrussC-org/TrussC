@@ -40,19 +40,19 @@ void runReviewChecks(Fbo& fbo) {
     std::printf("REVIEW swapchain samples=%d environment=%d\n", format.sampleCount,
                 sg_query_desc().environment.defaults.sample_count);
 
-    const auto depth = getDefaultContext().getMatrixStackDepth();
+    const auto depth = ::trussc::internal::getDefaultContext().getMatrixStackDepth();
     pushMatrix(); translate(4, 5);
     const auto screenModel = getMatrix();
-    const auto floor = getDefaultContext().setStackFloor(depth + 1, getDefaultContext().getStyleStackDepth(), &typeid(App));
+    const auto floor = ::trussc::internal::getDefaultContext().setStackFloor(depth + 1, ::trussc::internal::getDefaultContext().getStyleStackDepth(), &typeid(App));
     fbo.begin(0, 0, 0);
-    check("Fbo starts with an independent model stack", getDefaultContext().getMatrixStackDepth() == 0 && sameMatrix(getMatrix(), Mat4::identity()));
+    check("Fbo starts with an independent model stack", ::trussc::internal::getDefaultContext().getMatrixStackDepth() == 0 && sameMatrix(getMatrix(), Mat4::identity()));
     // The deliberately invalid empty-target pop is covered by the dummy
     // dispatch probe with an explicit warning count. Keep this GPU path clean.
     pushMatrix(); translate(2, 3); popMatrix();
-    check("screen Node floor does not block Fbo-local pops", getDefaultContext().getMatrixStackDepth() == 0 && sameMatrix(getMatrix(), Mat4::identity()));
+    check("screen Node floor does not block Fbo-local pops", ::trussc::internal::getDefaultContext().getMatrixStackDepth() == 0 && sameMatrix(getMatrix(), Mat4::identity()));
     fbo.end();
-    check("screen model and stack survive return", getDefaultContext().getMatrixStackDepth() == depth + 1 && sameMatrix(getMatrix(), screenModel));
-    getDefaultContext().setStackFloor(floor);
+    check("screen model and stack survive return", ::trussc::internal::getDefaultContext().getMatrixStackDepth() == depth + 1 && sameMatrix(getMatrix(), screenModel));
+    ::trussc::internal::getDefaultContext().setStackFloor(floor);
     popMatrix();
 
     resetScissor();

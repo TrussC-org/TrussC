@@ -18,7 +18,7 @@ def policyRegression():
             depth += (text[end] == '{') - (text[end] == '}'); end += 1
         return text[match.start():end]
     runtime = source('core/include/tc/app/tcWindowRuntime.cpp')
-    native = source('core/include/sokol/sokol_app_tc.h')
+    native = source('core/include/tc/app/backend/tc_app.h')
     code = r'''
     #include <atomic>
     #include <cstdio>
@@ -160,6 +160,7 @@ def orderingRegression():
     sgl_context sgl_get_context(){return {}; } void sgl_set_context(sgl_context){}
     bool tc_internal_gpu_frame_has_work(){return false;} void endGpuFrame(){}
     struct ProcessDrawingScope{};
+    void (*profileCaptureTick)()=nullptr;
     struct TeardownSteps{template<class F>void run(const char*,F f){f();}};
     struct Operations{void (*queues)()=+[]{++callbacks;};} operations;
     auto& hostServiceOperationsForTests(){return operations;}
@@ -285,6 +286,9 @@ int runtimeEpoch() { return 1; }
 Context*& currentWindowCtx() { static Context* ctx = nullptr; return ctx; }
 void restoreWindowContext(Context* ctx) { currentWindowCtx() = ctx; }
 void closeScreenshots(int) {}
+// No MCP screenshots are pending in this disposal probe.
+template<class T> void cancelWindowCaptures(T&) noexcept {}
+template<class T> void failWindowCaptures(T&) noexcept {}
 // No GPU readbacks are queued by this disposal probe.
 struct BufferReadbacks { void shutdown() {} };
 BufferReadbacks& bufferReadbacks() { static BufferReadbacks queue; return queue; }
@@ -325,6 +329,7 @@ Context* nonWindowContextIfInitialized() { return nullptr; }
 void endAppAttachment(std::shared_ptr<int>, Context&) {}
 void retireAppOwner(std::shared_ptr<Owner>) { state.owners.pop_back(); }
 void cancelLogoutWatchdog() {}
+void shutdownProfileCapture() noexcept {}
 void stopSystemAppearance() noexcept {}
 void destroySessionAuthority(void* authority) { if (authority) ++authorityDisposals; }
 bool sg_isvalid() { return true; }
@@ -408,7 +413,7 @@ def body(s,m):
  while depth:depth+=(s[b]=='{')-(s[b]=='}');b+=1
  return s[a:b]
 win=(root/'core/platform/win/tcPlatform_win.cpp').read_text(encoding='utf-8')
-mac=(root/'core/include/sokol/sokol_app_tc.h').read_text(encoding='utf-8')
+mac=(root/'core/include/tc/app/backend/tc_app.h').read_text(encoding='utf-8')
 code=r'''
 #include <cstdio>
 #include <cmath>

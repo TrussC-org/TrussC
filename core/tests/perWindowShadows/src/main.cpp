@@ -495,9 +495,9 @@ public:
             b_ = createWindow(settings); unused_ = createWindow(settings);
             check("secondary and unused windows created", b_ && unused_);
             if (!b_ || !unused_) { exitApp(); return; }
-            b_->setPosition(160,32);
+            b_->setPos(160,32);
             b_->setApp<WindowDriver>(this,1);
-            unused_->setPosition(320,32);
+            unused_->setPos(320,32);
             unused_->setFps(EVENT_DRIVEN);
             trussc::internal::WindowRequestAccess::context(*unused_).loop.redrawCount = 1;
             unused_->setApp<WindowDriver>(this,2);

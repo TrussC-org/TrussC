@@ -2,7 +2,7 @@
 // Derived from the round-1 review's wake/state probes. No display is required.
 #define SOKOL_NO_ENTRY
 #define SOKOL_APP_TC_IMPL
-#include "sokol_app_tc.h"
+#include "tc_app.h"
 #include <string>
 #include <cstring>
 #include <cstdio>

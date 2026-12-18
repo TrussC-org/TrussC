@@ -1,7 +1,7 @@
 // #394: exercise the real runApp return path with a failed platform startup.
 // --window additionally runs a real window through setup and normal shutdown.
 // --glx-failure exercises real Linux startup with GLX disabled on the X server.
-#include "sokol/sokol_app_tc.h"
+#include "tc/app/backend/tc_app.h"
 namespace {
 void startupTestRun(const sapp_desc* desc);
 void (*const platformRun)(const sapp_desc*) = sapp_run;

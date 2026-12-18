@@ -21,11 +21,11 @@ namespace tcx::imgui {
 // ---------------------------------------------------------------------------
 // ImGui manager
 // ---------------------------------------------------------------------------
-class ImGuiManager {
+class Manager {
 public:
     // Initialize (call in setup — from the App that drives the target window;
     // the manager binds to whichever window's context is current, so an
-    // imguiSetup() inside a secondary window's App wires imgui to THAT window)
+    // setup() inside a secondary window's App wires imgui to THAT window)
     void setup();
     // Initial capacity only; grows automatically. Values below 1 use 65536.
     void setup(int initialVertices);
@@ -35,9 +35,9 @@ public:
 
     // Independent offscreen contexts install settlement/lifetime listeners only.
     // Initialize while the owning window is current, before opening a UI scope.
-    ImGuiManager() = default;
-    ImGuiManager(const ImGuiManager&) = delete;
-    ImGuiManager& operator=(const ImGuiManager&) = delete;
+    Manager() = default;
+    Manager(const Manager&) = delete;
+    Manager& operator=(const Manager&) = delete;
     void setupOffscreen();
     // Same capacity policy as setup(int).
     void setupOffscreen(int initialVertices);
@@ -50,13 +50,13 @@ public:
 
     class Scope {
     public:
-        explicit Scope(ImGuiManager& manager);
+        explicit Scope(Manager& manager);
         ~Scope();
         Scope(const Scope&) = delete;
         Scope& operator=(const Scope&) = delete;
         explicit operator bool() const { return accepted_; }
     private:
-        ImGuiManager& manager_;
+        Manager& manager_;
         simgui_tc_context previous_;
         ImGuiContext* previousImGui_;
         bool accepted_;
@@ -67,24 +67,24 @@ public:
 
     // Per-window access, keyed by the current WindowContext: the main App and
     // each secondary window's App get their own manager (own ImGui context).
-    static ImGuiManager& instance();
+    static Manager& instance();
 
     // Lookup without creating (overlay queries, wants-helpers). May be null.
-    static ImGuiManager* findForCurrentWindow();
+    static Manager* findForCurrentWindow();
 
 public:
     // Explicitly owned managers have RAII teardown. Registry managers use the
     // exit/unload hooks; other process statics may already be gone at destruction.
-    ~ImGuiManager();
+    ~Manager();
 private:
     std::shared_ptr<int> retirementLifetime_ = std::make_shared<int>(0);
-    std::shared_ptr<tc::internal::AppCancellation> appCancellation_;
+    std::shared_ptr<trussc::internal::AppCancellation> appCancellation_;
     void installDeadlineListeners_();
 
     void initializeContext_(int initialVertices);
 
-    static std::unordered_map<tc::internal::WindowContext*,
-                              std::unique_ptr<ImGuiManager>>& registry();
+    static std::unordered_map<trussc::internal::WindowContext*,
+                              std::unique_ptr<Manager>>& registry();
 
     simgui_tc_context simguiCtx_ {};
     ImGuiContext* imguiCtx_ = nullptr;   // the ImGui context inside simguiCtx_
@@ -96,11 +96,11 @@ private:
     bool synchronous_ = false;
     bool offscreenFrameCompleted_ = false;
     std::vector<bool> attempts_;
-    tc::EventListener exitListener_;
-    tc::EventListener hotReloadUnloadListener_;   // on Runtime hotReloadUnload
-    tc::EventListener renderListener_;
-    tc::EventListener overdueListener_;   // on Runtime maintenance before MCP expiry
-    tc::EventListener eventListener_;
+    trussc::EventListener exitListener_;
+    trussc::EventListener hotReloadUnloadListener_;   // on Runtime hotReloadUnload
+    trussc::EventListener renderListener_;
+    trussc::EventListener overdueListener_;   // on Runtime maintenance before MCP expiry
+    trussc::EventListener eventListener_;
 
     // Input arbitration: consume listeners (-20) + pointer-gesture capture.
     bool pointerCaptured_ = false;  // imgui owns the current press→release gesture
@@ -111,50 +111,72 @@ private:
     bool uiLive_ = false;
     bool wantsMouse_() const;
     bool wantsKeyboard_() const;
-    tc::EventListener mousePressConsume_;
-    tc::EventListener mouseReleaseConsume_;
-    tc::EventListener mouseDragConsume_;
-    tc::EventListener mouseMoveConsume_;
-    tc::EventListener mouseScrollConsume_;
-    tc::EventListener keyPressConsume_;
-    tc::EventListener charConsume_;
-    tc::EventListener keyReleaseConsume_;
+    trussc::EventListener mousePressConsume_;
+    trussc::EventListener mouseReleaseConsume_;
+    trussc::EventListener mouseDragConsume_;
+    trussc::EventListener mouseMoveConsume_;
+    trussc::EventListener mouseScrollConsume_;
+    trussc::EventListener keyPressConsume_;
+    trussc::EventListener charConsume_;
+    trussc::EventListener keyReleaseConsume_;
 };
 
 // ---------------------------------------------------------------------------
 // Convenience functions
 // ---------------------------------------------------------------------------
 
-void imguiSetup();
-void imguiSetup(int initialVertices);
+void setup();
+void setup(int initialVertices);
 
-void imguiShutdown();
+void shutdown();
 
 // tcxImGui forwards input but does not request redraws; in EVENT_DRIVEN mode,
 // one redraw() per event can leave trickled input pending. Render continuously
-// while the UI is in use (e.g. tc::setFps(60)); see README.md, "EVENT_DRIVEN input".
-bool imguiBegin();
+// while the UI is in use (e.g. trussc::setFps(60)); see README.md, "EVENT_DRIVEN input".
+bool begin();
 
-void imguiEnd();
+void end();
 
-bool imguiWantsMouse();
+bool wantsMouse();
 
-bool imguiWantsKeyboard();
+bool wantsKeyboard();
 
 } // namespace tcx::imgui
 
-// -----------------------------------------------------------------------------
-// Backward compatibility: tcxImGui's public entry points historically lived
-// directly in `tcx` (e.g. `using namespace tcx; imguiSetup();`). Canonical is
-// now `tcx::imgui`. Flat aliases keep existing user code compiling.
-// DEPRECATED — removed in v1.0.0.
-// -----------------------------------------------------------------------------
-namespace tcx { // deprecated: remove at v1.0.0
-using imgui::ImGuiManager;
+// Compatibility names are removed in v1.0.0.
+namespace tcx { using ImGuiManager [[deprecated("Use tcx::imgui::Manager. Will be removed in v1.0.0")]] = tcx::imgui::Manager; }
+
+namespace tcx::imgui { [[deprecated("Use tcx::imgui::setup. Will be removed in v1.0.0")]]
+inline void imguiSetup() { return tcx::imgui::setup(); } }
+
+namespace tcx::imgui { [[deprecated("Use tcx::imgui::setup. Will be removed in v1.0.0")]]
+inline void imguiSetup(int initialVertices) { return tcx::imgui::setup(initialVertices); } }
+
+namespace tcx::imgui { [[deprecated("Use tcx::imgui::shutdown. Will be removed in v1.0.0")]]
+inline void imguiShutdown() { return tcx::imgui::shutdown(); } }
+
+namespace tcx::imgui { [[deprecated("Use tcx::imgui::begin. Will be removed in v1.0.0")]]
+inline bool imguiBegin() { return tcx::imgui::begin(); } }
+
+namespace tcx::imgui { [[deprecated("Use tcx::imgui::end. Will be removed in v1.0.0")]]
+inline void imguiEnd() { return tcx::imgui::end(); } }
+
+namespace tcx::imgui { [[deprecated("Use tcx::imgui::wantsMouse. Will be removed in v1.0.0")]]
+inline bool imguiWantsMouse() { return tcx::imgui::wantsMouse(); } }
+
+namespace tcx::imgui { [[deprecated("Use tcx::imgui::wantsKeyboard. Will be removed in v1.0.0")]]
+inline bool imguiWantsKeyboard() { return tcx::imgui::wantsKeyboard(); } }
+
+namespace tcx::imgui {
+using ImGuiManager [[deprecated("Use tcx::imgui::Manager. Will be removed in v1.0.0")]] = Manager;
+}
+
+// Import the attributed forwarders themselves so importing both scopes is unambiguous.
+namespace tcx {
 using imgui::imguiSetup;
 using imgui::imguiShutdown;
 using imgui::imguiBegin;
 using imgui::imguiEnd;
 using imgui::imguiWantsMouse;
 using imgui::imguiWantsKeyboard;
-} // namespace tcx
+}

@@ -10,6 +10,12 @@
 #include <deque>
 #include <mutex>
 #include "tcStandardTools.h"
+#include "internal/tcProfilerInternal.h"
+#include "internal/tcProfileClassify.h"
+#include <map>
+#include <tuple>
+#include <unordered_map>
+#include <numeric>
 #include "tcAnalyzeImage.h"
 #include "tcAudioTools.h"
 
@@ -19,13 +25,17 @@
 #include "../graphics/tcPixels.h"
 #include "stb/stb_image_write.h"
 #include <cmath>
+#include <charconv>
 #include <cstdlib>
 #include <limits>
 #include <optional>
+#include <sstream>
 
 // Platform bits for internal process health counters
 #if defined(__APPLE__)
 #include <mach/mach.h>
+#include <pthread.h>
+#include <sys/resource.h>
 #include <unistd.h>
 #elif defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
@@ -36,8 +46,11 @@
 #endif
 #include <windows.h>
 #include <psapi.h>
+#include <tlhelp32.h>
 #elif !defined(__EMSCRIPTEN__)
+#include <dirent.h>
 #include <fstream>
+#include <sys/resource.h>
 #include <unistd.h>
 #endif
 
@@ -56,6 +69,207 @@ void writeMcpMembers(T& object, Json& out, bool includeDerived) {
     if (includeDerived && !writer.derived.empty()) out["derived"] = std::move(writer.derived);
 }
 }
+
+#if TC_PROFILER
+Json internal::profileToJson(const Profile& p, bool supported, int top) {
+    json functions = json::array(), edges = json::array(), nodes = json::array(), classes = json::array();
+    // Keep the union of the self ranking and own ranking, preserving self order.
+    std::vector<size_t> byOwn(p.functions.size());
+    std::iota(byOwn.begin(), byOwn.end(), size_t{0});
+    std::stable_sort(byOwn.begin(), byOwn.end(), [&](size_t a, size_t b) { return p.functions[a].own > p.functions[b].own; });
+    std::vector<bool> keep(p.functions.size());
+    for (size_t i = 0; i < std::min(p.functions.size(), static_cast<size_t>(top)); ++i) {
+        keep[i] = true;
+        if (p.functions[byOwn[i]].own) keep[byOwn[i]] = true;
+    }
+    for (size_t i = 0; i < p.functions.size(); ++i) {
+        if (!keep[i]) continue;
+        const auto& f = p.functions[i];
+        std::ostringstream address; address << "0x" << std::hex << f.address;
+        functions.push_back({{"name", f.name}, {"shortName", f.shortName}, {"module", f.module}, {"address", address.str()},
+            {"self", f.self}, {"total", f.total}, {"wait", f.wait}, {"own", f.own}});
+    }
+    for (const auto& e : p.edges) {
+        if (edges.size() == static_cast<size_t>(top)) break;
+        std::ostringstream callerAddress, calleeAddress;
+        callerAddress << "0x" << std::hex << e.callerAddress;
+        calleeAddress << "0x" << std::hex << e.calleeAddress;
+        edges.push_back({{"caller", e.caller}, {"callerShort", e.callerShort}, {"calleeShort", e.calleeShort}, {"callerAddress", callerAddress.str()},
+            {"callee", e.callee}, {"calleeAddress", calleeAddress.str()}, {"samples", e.samples}});
+    }
+    for (const auto& n : p.nodes) {
+        if (nodes.size() == static_cast<size_t>(top)) break;
+        nodes.push_back({{"id", std::to_string(n.id)}, {"type", n.type}, {"alive", n.alive},
+            {"samples", n.samples}, {"byPhase", n.byPhase}});
+    }
+    for (const auto& c : p.classes) {
+        if (classes.size() == static_cast<size_t>(top)) break;
+        classes.push_back({{"type", c.type}, {"instances", c.instances}, {"samples", c.samples}, {"byPhase", c.byPhase}});
+    }
+    json threads = json::array();
+    for (const auto& t : p.threads) {
+        // OS labels can contain malformed UTF-8. Sanitize before returning the
+        // JSON value too, so direct consumers can serialize it with strict dump.
+        const auto name = json::parse(json(t.name).dump(-1, ' ', false, json::error_handler_t::replace));
+        threads.push_back({{"id", std::to_string(t.id)}, {"name", name}, {"entry", json::parse(json(t.entry).dump(-1, ' ', false, json::error_handler_t::replace))}, {"samples", t.samples}, {"main", t.main}, {"cpuSeconds", t.cpuSeconds}, {"alive", t.alive}});
+    }
+    return json{{"threads", threads}, {"status", "ok"}, {"schemaVersion", 1}, {"supported", supported}, {"running", p.running},
+        {"frames", p.frames}, {"seconds", p.seconds}, {"sampleHz", p.sampleHz}, {"samples", p.samples}, {"waitSamples", p.waitSamples}, {"dropped", p.dropped},
+        {"truncated", p.truncated}, {"unattributed", p.unattributed}, {"functions", functions}, {"edges", edges}, {"nodes", nodes}, {"classes", classes}};
+}
+
+Json internal::profileCallTree(const ProfileReadSnapshot& snapshot, uint64_t minSamples) {
+    struct TreeNode {
+        uint64_t samples = 0, self = 0;
+        std::map<uint32_t, TreeNode> children;
+    };
+    const ProfileDenseFunctions dense(snapshot);
+    std::vector<std::string> addresses;
+    addresses.reserve(dense.functions.size());
+    for (const auto* function : dense.functions) {
+        std::ostringstream hex; hex << "0x" << std::hex << function->address;
+        addresses.push_back(hex.str());
+    }
+    TreeNode root;
+    for (const auto& stack : snapshot.stacks) {
+        auto* node = &root;
+        for (auto it = stack.frames.rbegin(); it != stack.frames.rend(); ++it) {
+            node = &node->children[dense.indices[*it]];
+            node->samples += stack.samples;
+        }
+        if (!stack.frames.empty()) node->self += stack.samples;
+    }
+    auto emit = [&](auto&& emit, const TreeNode& parent) -> Json {
+        struct Row {
+            const TreeNode* node;
+            const std::string *name, *module, *address;
+        };
+        std::vector<Row> rows;
+        rows.reserve(parent.children.size() + 1);
+        TreeNode other;
+        for (const auto& [index, node] : parent.children) {
+            if (node.samples < minSamples) {
+                other.samples += node.samples;
+                other.self += node.self;
+            } else {
+                const auto* function = dense.functions[index];
+                rows.push_back({&node, &function->name, &function->module, &addresses[index]});
+            }
+        }
+        const std::string otherName = "(other)", otherModule, otherAddress = "0x0";
+        if (other.samples) rows.push_back({&other, &otherName, &otherModule, &otherAddress});
+        std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) {
+            if (a.node->samples != b.node->samples) return a.node->samples > b.node->samples;
+            if (*a.name != *b.name) return *a.name < *b.name;
+            return *a.address < *b.address;
+        });
+        Json siblings = Json::array();
+        for (const auto& row : rows) {
+            Json child{{"name", *row.name}, {"module", *row.module}, {"address", *row.address},
+                {"samples", row.node->samples}, {"self", row.node->self}};
+            // Emit after ordering lightweight rows, moving children into place.
+            // The previous initializer-list form also moved its rvalue children.
+            child["children"] = emit(emit, *row.node);
+            siblings.push_back(std::move(child));
+        }
+        return siblings;
+    };
+    return emit(emit, root);
+}
+
+Json internal::profileCallTree(const std::deque<ProfileSample>& samples, const ProfileSymbols& symbols,
+    double begin, double end, uint64_t minSamples) {
+    return internal::profileCallTree(countProfileSamples(samples, symbols, begin, end), minSamples);
+}
+
+Json internal::profileSnapshotToJson(const ProfileReadSnapshot& snapshot, bool supported, int topN,
+    bool tree, uint64_t minSamples) {
+    auto out = profileToJson(aggregateProfile(snapshot), supported, topN);
+    if (tree) out["callTree"] = profileCallTree(snapshot, minSamples);
+    // Group by the app-class evidence, not full call stacks. Keep group identities
+    // so a file containing several classes still credits each sample only once.
+    // This function runs in the second (worker) stage for presenting apps.
+    if (snapshot.main && snapshot.lifecycleRequested) {
+        using Counts = std::array<uint64_t, 6>;
+        using Key = std::tuple<std::vector<std::string>, std::vector<std::pair<std::string, std::string>>,
+            std::vector<std::tuple<std::string, std::string, uintptr_t>>>;
+        std::map<Key, Counts> groups;
+        std::unordered_map<std::string, std::pair<std::string, std::string>> names;
+        auto collect = [&](const ProfileReadSnapshot& source, int threadSlot) {
+            const size_t phases[] = {static_cast<size_t>(ProfilePhase::Setup),
+                static_cast<size_t>(ProfilePhase::Update), static_cast<size_t>(ProfilePhase::Draw),
+                static_cast<size_t>(ProfilePhase::Event)};
+            for (const auto& stack : source.stacks) {
+                Counts counts{};
+                if (threadSlot >= 0) counts[threadSlot] = stack.samples;
+                else for (size_t slot = 0; slot < 4; ++slot) counts[slot] = stack.byPhase[phases[slot]];
+                if (std::all_of(counts.begin(), counts.end(), [](auto n) { return n == 0; })) continue;
+                Key key;
+                for (size_t index : stack.frames) {
+                    const auto& frame = source.functions[index];
+                    // macOS can resolve private app symbols later through the Hub's
+                    // existing background symbolizer. Retain only those sparse frames.
+                    if (frame.name.find("+0x") != std::string::npos) {
+                        std::get<2>(key).emplace_back(frame.name, frame.module, frame.address);
+                        continue;
+                    }
+                    auto [found, added] = names.try_emplace(frame.name);
+                    if (added) {
+                        auto name = profileDemangledName(frame.name);
+                        name = profileThreadCallable(name).value_or(name);
+                        if (profileCodeSource(name, "", false, "") == ProfileCodeSource::app) {
+                            auto owner = profileClassQualifier(name);
+                            if (!owner.empty()) found->second = {std::move(owner), std::move(name)};
+                        }
+                    }
+                    const auto& [owner, name] = found->second;
+                    if (owner.empty()) continue;
+                    std::get<0>(key).push_back(owner);
+                    auto bare = owner.substr(owner.rfind("::") == std::string::npos ? 0 : owner.rfind("::") + 2);
+                    bare.resize(bare.find('<') == std::string::npos ? bare.size() : bare.find('<'));
+                    std::get<0>(key).push_back(std::move(bare));
+                    // Preserve legacy specialization matching, including callable
+                    // templates; ordinary methods need no function names on the wire.
+                    if (name.find('<') != std::string::npos) std::get<1>(key).emplace_back(owner, name);
+                }
+                auto unique = [](auto& values) {
+                    std::sort(values.begin(), values.end());
+                    values.erase(std::unique(values.begin(), values.end()), values.end());
+                };
+                unique(std::get<0>(key)); unique(std::get<1>(key)); unique(std::get<2>(key));
+                auto& sum = groups[key];
+                for (size_t slot = 0; slot < 6; ++slot) sum[slot] += counts[slot];
+            }
+        };
+        collect(snapshot, -1);
+        for (const auto& source : snapshot.lifecycleThreads) collect(source, source.lifecycleThreadSlot);
+        auto rows = Json::array();
+        for (const auto& [key, counts] : groups) {
+            Json row{{"classes", std::get<0>(key)}, {"byPhase", counts}};
+            if (!std::get<1>(key).empty()) {
+                row["templates"] = Json::array();
+                for (const auto& [owner, name] : std::get<1>(key))
+                    row["templates"].push_back({{"owner", owner}, {"name", name}});
+            }
+            if (!std::get<2>(key).empty()) {
+                row["unresolved"] = Json::array();
+                for (const auto& [name, module, pc] : std::get<2>(key)) {
+                    std::ostringstream address; address << "0x" << std::hex << pc;
+                    row["unresolved"].push_back({{"name", name}, {"module", module}, {"address", address.str()}});
+                }
+            }
+            rows.push_back(std::move(row));
+        }
+        out["lifecycleClasses"] = std::move(rows);
+    }
+    return out;
+}
+
+Json internal::readProfileToJson(double seconds, bool supported, int topN, bool tree, uint64_t minSamples, uint64_t thread, bool lifecycle) {
+    return profileSnapshotToJson(snapshotProfile(seconds, thread, lifecycle), supported, topN, tree, minSamples);
+}
+
+#endif // TC_PROFILER
 
 Json nodeToJson(Node& node, int maxDepth, bool includeDerived) {
     Json j = Json::object();
@@ -103,7 +317,7 @@ std::optional<IVec2> windowToolPosition(const Window& w) {
     if (headless::isActive()) return std::nullopt;
     const auto* ops = trussc::internal::WindowRequestAccess::binding(w).operations;
     if (!ops || !ops->position) return std::nullopt;
-    return w.getPosition();
+    return w.getPos();
 }
 
 IVec2 windowToolReplySize(const Window& w) {
@@ -307,6 +521,94 @@ int64_t currentPid() {
 #else
     return (int64_t)getpid();
 #endif
+}
+
+// User + system CPU time of the whole process so far, in seconds; nullopt where it
+// cannot be read. A monitor turns the change between two polls into a CPU percentage.
+std::optional<double> processCpuSeconds() {
+#if defined(_WIN32)
+    FILETIME created, exited, kernel, user;
+    if (!GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user)) return std::nullopt;
+    const auto ticks = [](const FILETIME& t) { return (uint64_t(t.dwHighDateTime) << 32) | t.dwLowDateTime; };
+    return double(ticks(kernel) + ticks(user)) / 1e7;  // 100 ns units
+#elif defined(__EMSCRIPTEN__)
+    return std::nullopt;
+#else
+    rusage usage{};
+    if (getrusage(RUSAGE_SELF, &usage) != 0) return std::nullopt;
+    const auto seconds = [](const timeval& t) { return double(t.tv_sec) + double(t.tv_usec) / 1e6; };
+    return seconds(usage.ru_utime) + seconds(usage.ru_stime);
+#endif
+}
+
+// CPU time of each live thread of this process so far, as {id, seconds}. Empty where
+// threads cannot be listed. Ids are the OS thread ids (mach thread id, Linux tid,
+// Windows thread id), stable for a thread's life.
+std::vector<std::pair<uint64_t, double>> threadCpuSeconds() {
+    std::vector<std::pair<uint64_t, double>> result;
+#if defined(__APPLE__)
+    thread_act_array_t threads = nullptr;
+    mach_msg_type_number_t count = 0;
+    if (task_threads(mach_task_self(), &threads, &count) != KERN_SUCCESS) return result;
+    for (mach_msg_type_number_t i = 0; i < count; ++i) {
+        thread_basic_info_data_t basic{};
+        mach_msg_type_number_t basicCount = THREAD_BASIC_INFO_COUNT;
+        thread_identifier_info_data_t ident{};
+        mach_msg_type_number_t identCount = THREAD_IDENTIFIER_INFO_COUNT;
+        if (thread_info(threads[i], THREAD_BASIC_INFO, reinterpret_cast<thread_info_t>(&basic), &basicCount) == KERN_SUCCESS &&
+            thread_info(threads[i], THREAD_IDENTIFIER_INFO, reinterpret_cast<thread_info_t>(&ident), &identCount) == KERN_SUCCESS) {
+            const auto seconds = [](const time_value_t& t) { return double(t.seconds) + double(t.microseconds) / 1e6; };
+            result.emplace_back(ident.thread_id, seconds(basic.user_time) + seconds(basic.system_time));
+        }
+        mach_port_deallocate(mach_task_self(), threads[i]);
+    }
+    vm_deallocate(mach_task_self(), reinterpret_cast<vm_address_t>(threads), count * sizeof(thread_act_t));
+#elif defined(_WIN32)
+    const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) return result;
+    const DWORD pid = GetCurrentProcessId();
+    THREADENTRY32 entry{};
+    entry.dwSize = sizeof(entry);
+    for (BOOL more = Thread32First(snapshot, &entry); more; more = Thread32Next(snapshot, &entry)) {
+        if (entry.th32OwnerProcessID != pid) continue;
+        const HANDLE thread = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ThreadID);
+        if (!thread) continue;
+        FILETIME created, exited, kernel, user;
+        if (GetThreadTimes(thread, &created, &exited, &kernel, &user)) {
+            const auto ticks = [](const FILETIME& t) { return (uint64_t(t.dwHighDateTime) << 32) | t.dwLowDateTime; };
+            result.emplace_back(entry.th32ThreadID, double(ticks(kernel) + ticks(user)) / 1e7);
+        }
+        CloseHandle(thread);
+    }
+    CloseHandle(snapshot);
+#elif !defined(__EMSCRIPTEN__)
+    const long ticksPerSecond = sysconf(_SC_CLK_TCK);
+    DIR* dir = opendir("/proc/self/task");
+    if (!dir || ticksPerSecond <= 0) { if (dir) closedir(dir); return result; }
+    while (const dirent* item = readdir(dir)) {
+        char* end = nullptr;
+        const unsigned long long tid = std::strtoull(item->d_name, &end, 10);
+        if (end == item->d_name || *end) continue;
+        std::ifstream stat(std::string("/proc/self/task/") + item->d_name + "/stat");
+        std::string line;
+        if (!std::getline(stat, line)) continue;
+        // Fields after the ")" that closes the name: state is field 3, utime 14, stime 15.
+        const auto close = line.rfind(')');
+        if (close == std::string::npos) continue;
+        std::istringstream fields(line.substr(close + 2));
+        std::string field;
+        unsigned long long utime = 0, stime = 0;
+        bool ok = true;
+        for (int index = 3; index <= 15 && ok; ++index) {
+            ok = static_cast<bool>(fields >> field);
+            if (ok && index == 14) utime = std::strtoull(field.c_str(), nullptr, 10);
+            if (ok && index == 15) stime = std::strtoull(field.c_str(), nullptr, 10);
+        }
+        if (ok) result.emplace_back(tid, double(utime + stime) / double(ticksPerSecond));
+    }
+    closedir(dir);
+#endif
+    return result;
 }
 
 } // namespace trussc::mcp::internal
@@ -513,7 +815,7 @@ void registerStandardTools(Server& server) {
         // a window that turns hidden later still gets the timeout.
         if (requireVisible && win->isOccluded()) {
             err = json{{"status", "error"},
-                       {"message", "window " + std::to_string(windowIdx) +
+                       {"message", "window " + std::to_string(trussc::internal::WindowRequestAccess::creationId(*win)) +
                                    " is not visible (the OS reports it hidden: minimized, "
                                    "covered, on another Space, or the screen locked or "
                                    "off), so it renders no frames: make it visible and "
@@ -524,7 +826,7 @@ void registerStandardTools(Server& server) {
     };
 
 
-    coreTool(server, "tc_get_screenshot", "Returns the image to you as PNG/JPEG. Defaults to full-resolution PNG; pass width for a downscaled monitoring thumbnail (aspect preserved, never upscales) and format 'jpg' for small payloads. Cheap to poll. A Window is captured only while visible: one tc_list_windows reports occluded fails at once, and one that renders no frame within 5 s fails then.")
+    coreTool(server, "tc_get_screenshot", "Returns the image to you as PNG/JPEG. Defaults to full-resolution PNG; pass width for a downscaled monitoring thumbnail (aspect preserved, never upscales) and format 'jpg' for small payloads. GPU downscale and asynchronous readback share one capture per window/frame; replies can arrive one or more frames later. A capture can still delay the frame that follows it on slow machines. A Window is captured only while visible: one tc_list_windows reports occluded fails at once, and one that renders no frame within 5 s fails then.")
         .level(ToolLevel::ReadOnly)
         .arg<std::string>("format", "'png' (default, lossless) or 'jpg'", false)
         .arg<int>("width", "Target width in pixels, aspect preserved (clamped 16-4096; never upscales; omit = full resolution)", false)
@@ -552,35 +854,33 @@ void registerStandardTools(Server& server) {
             auto* ctx = resolveWindowCtx(windowIdx, err, !args.contains("window"));
             if (!ctx) return err;
 
-            // Two-stage deferral: the main stage runs right after the TARGET
-            // window's present(), inside that window's own tick, where its
-            // drawable is current (mid-frame the framebuffer is blank —
-            // drawing is deferred; from another window's tick a secondary
-            // window's back buffer is not the one read, #243). It only grabs
-            // the pixels; the returned closure — downscale + encode + Base64 —
-            // runs on the HTTP worker blocked on this reply.
             const float dpiScale = ctx->dpiScale;
-            mcp::deferToolResultTwoStage([format, reqWidth, quality, dpiScale]() -> std::function<json()> {
-                auto px = std::make_shared<trussc::Pixels>();
-                bool grabbed = trussc::captureWindow(*px);
-                return [px, grabbed, format, reqWidth, quality, dpiScale]() -> json {
-                    if (!grabbed) {
-                        return json{{"status", "error"}, {"message", "Failed to grab screen"}};
+            auto request = trussc::internal::queueWindowCapture(*ctx, reqWidth, acquireScreenshotCredit());
+            mcp::deferToolResultTwoStage([request, format, reqWidth, quality, dpiScale]() -> std::function<json()> {
+                return [request, format, reqWidth, quality, dpiScale]() -> json {
+                    if (!request->image) {
+                        return json{{"status", "error"}, {"message", "Failed to grab screen (window hidden, closed, reloaded or device unavailable)"}};
                     }
-                    auto image = internal::pixelsToImageJson(*px, format, reqWidth, quality);
-                    image["dpiScale"] = dpiScale;
-                    return internal::imageContentResult(std::move(image));
+                    auto& image = *request->image;
+                    trussc::internal::prepareWindowCapture(image);
+                    auto result = internal::pixelsToImageJson(*image.pixels, format, reqWidth, quality);
+                    result["dpiScale"] = dpiScale;
+                    return internal::imageContentResult(std::move(result));
                 };
             }, ctx);
+            mcp::internal::deferralState().ready = [request] { return request->done; };
             return json(nullptr);  // ignored — deferred result is sent instead
         });
 
-    coreTool(server, "tc_get_node_tree", "Live node tree: per node {type, name, id, members, derived, mods, children}. depth limits child levels (0 = node only, omitted = 2, -1 = unlimited); childCount counts omitted children. Drill in with a node id.")
+    coreTool(server, "tc_get_node_tree", "Live node tree: per node {type, name, id, members, derived, mods, children}. depth limits child levels (0 = node only, omitted = 2, -1 = unlimited); childCount counts omitted children. Drill in with a node id. includeClasses adds exact live dynamic-type counts and recursive direct bases for the entire selected subtree, independent of depth; inheritanceAvailable=false means unavailable.")
         .level(ToolLevel::ReadOnly)
         .arg<int>("window", "Positive Window ID; omit only with exactly one open window", false)
         .arg<int>("id", "Subtree root instance id (omit for the whole tree)", false)
         .arg<int>("depth", "Max child depth (default 2, -1 = unlimited, 0 = the node only)", false)
+        .arg<bool>("includeClasses", "Include observed classes for all descendants (default false)", false)
         .bind([](const json& args) -> json {
+            if (args.contains("includeClasses") && !args.at("includeClasses").is_boolean())
+                return json{{"status", "error"}, {"message", "includeClasses must be a boolean"}};
             auto& window = internal::InputTarget::targetWindow(args);
             auto rootOwner = trussc::internal::WindowRequestAccess::context(window).rootNode.lock();
             Node* root = rootOwner.get();
@@ -598,7 +898,110 @@ void registerStandardTools(Server& server) {
             if (args.contains("depth") && args.at("depth").is_number()) {
                 depth = args.at("depth").get<int>();
             }
-            return json{{"status", "ok"}, {"tree", nodeToJson(*root, depth, true)}};
+            json result{{"status", "ok"}, {"tree", nodeToJson(*root, depth, true)}};
+            if (args.value("includeClasses", false)) {
+                result["classes"] = json::array();
+                for (const auto& row : getObservedClasses(*root))
+                    result["classes"].push_back({{"type", row.type}, {"instances", row.instances},
+                        {"bases", row.bases}, {"inheritanceAvailable", row.inheritanceAvailable}});
+            }
+            return result;
+        });
+
+    coreTool(server, "tc_get_profile", "Main-thread sampling profile (macOS or Linux desktop arm64/x86-64, Windows x64). Control grant required for every action. Returns top functions (self, then total descending), nodes and classes (samples descending).")
+        .level(ToolLevel::Control)
+        .arg<std::string>("action", "read (default), start, stop, or reset", false)
+        .arg<double>("seconds", "Trailing snapshot seconds (default 0: retained window)", false)
+        .arg<std::string>("thread", "Read/stop only: decimal profiler thread ID (omitted: main)", false)
+        .arg<double>("sampleHz", "Start only: rate (default 1000, positive, max 1000 Hz)", false)
+        .arg<double>("windowSeconds", "Start only: retention (default 60, positive, max 3600 seconds)", false)
+        .arg<int>("topN", "Rows per list (default 20, range 1-1000)", false)
+        .arg<bool>("tree", "Read/stop only: include callTree (default false)", false)
+        .arg<bool>("lifecycle", "Read/stop only: include compact lifecycleClasses phase counts (default false)", false)
+        .arg<int>("treeMinSamples", "Read/stop only: fold smaller siblings (default 2, minimum 1)", false)
+        .bind([](const json& args) -> json {
+            const bool supported = isProfilingSupported();
+            auto error = [=](const std::string& message) -> json {
+                return json{{"status", "error"}, {"message", message}, {"supported", supported}, {"running", isProfiling()}};
+            };
+            if (!args.is_object()) return error("Expected an object");
+            for (auto it = args.begin(); it != args.end(); ++it)
+                if (it.key() != "action" && it.key() != "seconds" && it.key() != "sampleHz" &&
+                    it.key() != "windowSeconds" && it.key() != "topN" &&
+                    it.key() != "tree" && it.key() != "lifecycle" && it.key() != "treeMinSamples" && it.key() != "thread") return error("Unknown field: " + it.key());
+            if (args.contains("action") && !args["action"].is_string()) return error("action must be a string");
+            const std::string action = args.value("action", "read");
+            if (action != "read" && action != "start" && action != "stop" && action != "reset") return error("Unknown action");
+            if (action != "start" && (args.contains("sampleHz") || args.contains("windowSeconds")))
+                return error("sampleHz and windowSeconds apply only to start");
+            if (action != "read" && action != "stop" && (args.contains("tree") || args.contains("treeMinSamples")))
+                return error("tree and treeMinSamples apply only to read and stop");
+            if (args.contains("lifecycle") && action != "read" && action != "stop")
+                return error("lifecycle applies only to read and stop");
+            if (args.contains("lifecycle") && !args["lifecycle"].is_boolean()) return error("lifecycle must be a boolean");
+            const bool lifecycle = args.value("lifecycle", false);
+            uint64_t thread = 0;
+            if (args.contains("thread")) {
+                if (action != "read" && action != "stop") return error("thread applies only to read and stop");
+                if (!args["thread"].is_string()) return error("thread must be a decimal string");
+                const auto& text = args["thread"].get_ref<const std::string&>();
+                const auto parsed = std::from_chars(text.data(), text.data() + text.size(), thread);
+                if (text.empty() || parsed.ec != std::errc{} || parsed.ptr != text.data() + text.size() || !thread)
+                    return error("thread must be a positive decimal profiler ID");
+            }
+            if (args.contains("tree") && !args["tree"].is_boolean()) return error("tree must be a boolean");
+            if (args.contains("treeMinSamples") &&
+                (!args["treeMinSamples"].is_number_integer() || args["treeMinSamples"] < 1))
+                return error("treeMinSamples must be an integer at least 1");
+            for (const char* key : {"seconds", "sampleHz", "windowSeconds"}) {
+                if (!args.contains(key)) continue;
+                if (!args[key].is_number()) return error(std::string(key) + " must be a number");
+                const double value = args[key].get<double>();
+                if (!std::isfinite(value) || (std::string(key) == "seconds" ? value < 0 : value <= 0))
+                    return error(std::string(key) + " is outside its valid range");
+                if (std::string(key) != "seconds" && value > (std::string(key) == "sampleHz" ? 1000 : 3600))
+                    return error(std::string(key) + " exceeds the MCP budget");
+            }
+            if (args.contains("topN") && (!args["topN"].is_number_integer() || args["topN"] < 1 || args["topN"] > 1000))
+                return error("topN must be an integer from 1 to 1000");
+            const int top = args.value("topN", 20);
+#if TC_PROFILER
+            if (!supported) return error("Profiling is supported only on macOS or Linux desktop (arm64/x86-64) and Windows x64");
+            if (action == "start" && !startProfiling(args.value("sampleHz", 1000.0), args.value("windowSeconds", 60.0)))
+                return error("Could not start profiling; check rate and clock interval");
+            try { trussc::internal::validateProfileThread(thread); }
+            catch (const std::invalid_argument& e) { return error(e.what()); }
+            if (action == "stop") stopProfiling();
+            if (action == "reset") resetProfiling();
+            if (action == "read" || action == "stop") {
+                // Resolving a target may fail in headless/unowned multiwindow use.
+                // Preserve the synchronous tool path there, including direct tests.
+                const void* target = nullptr;
+                try { target = mcp::internal::resolveDeferredTarget(nullptr); }
+                catch (const std::runtime_error&) {}
+                if (target) {
+                    const auto& ctx = *static_cast<const trussc::internal::WindowContext*>(target);
+                    // A known non-presenting Window cannot reach afterFrame.
+                    if ((ctx.hostWindow->isOccluded() && !ctx.drawWhileHidden) ||
+                        ctx.lifecycleSuspended || ctx.fbWidth <= 0 || ctx.fbHeight <= 0) target = nullptr;
+                }
+                if (target) {
+                    mcp::deferToolResultTwoStage([seconds = args.value("seconds", 0.0), top,
+                        tree = args.value("tree", false), min = args.value("treeMinSamples", uint64_t{2}), supported, thread, lifecycle] {
+                        auto snapshot = trussc::internal::snapshotProfile(seconds, thread, lifecycle);
+                        return [snapshot = std::move(snapshot), top, tree, min, supported] {
+                            return trussc::internal::profileSnapshotToJson(snapshot, supported, top, tree, min);
+                        };
+                    }, target);
+                    return nullptr;
+                }
+            }
+            return trussc::internal::readProfileToJson(args.value("seconds", 0.0), supported, top,
+                args.value("tree", false), args.value("treeMinSamples", uint64_t{2}), thread, lifecycle);
+#else
+            (void)top; (void)thread; (void)lifecycle;
+            return error("Profiler is not available in this build; build with RelWithDebInfo (or Debug)");
+#endif
         });
 
     coreTool(server, "tc_get_logs", "Recent app log lines (newest last). Filter by level/module/contains, add grep-like context, page with since. Shader compile errors and missing files show up here.")
@@ -695,8 +1098,8 @@ void registerStandardTools(Server& server) {
                 // set its windowed restore geometry with the existing APIs.
                 if ((a.contains("x") && !unsupported.contains("x")) ||
                     (a.contains("y") && !unsupported.contains("y"))) {
-                    const auto position = w.getPosition();
-                    // Same dispatch as setWindowPosition(), explicitly addressed:
+                    const auto position = w.getPos();
+                    // Same dispatch as setWindowPos(), explicitly addressed:
                     // global APIs select the App owner, not a WindowEntryScope.
                     trussc::internal::WindowRequestAccess::setPosition(w, a.value("x", position.x),
                         a.value("y", position.y), trussc::internal::WindowGeometryCall::GlobalPosition);
@@ -1234,7 +1637,7 @@ void registerStandardTools(Server& server) {
     };
     server.registerTool(std::move(stencil));
 
-    coreTool(server, "tc_save_screenshot", "Writes an image file to disk; returns only the path and status. A Window is captured only while visible: one tc_list_windows reports occluded fails at once, and one that renders no frame within 5 s fails then.")
+    coreTool(server, "tc_save_screenshot", "Writes a full-resolution image through asynchronous desktop readback and the file Writer; replies with the path and status after writing. A Window is captured only while visible: one tc_list_windows reports occluded fails at once, and one that renders no frame within 5 s fails then.")
         .level(ToolLevel::ReadOnly)
         .arg<std::string>("path", "File path")
         .arg<int>("window", "Positive window ID from tc_list_windows; omit only with exactly one open window; target must be visible", false)
@@ -1247,20 +1650,15 @@ void registerStandardTools(Server& server) {
             auto* ctx = resolveWindowCtx(windowIdx, err, !args.contains("window"));
             if (!ctx) return err;
             auto credit = acquireScreenshotCredit();
-            const auto destination = trussc::internal::resolveScreenshotPath(
-                trussc::internal::utf8ToPath(path));
-            std::filesystem::path prepared;
-            if (!trussc::internal::prepareOutputPath(destination, prepared, "Screenshot"))
-                return json{{"status", "error"}, {"message", "Failed to prepare screenshot destination"}};
-            // Both windows use MCP deferral: the slot lives until
-            // capture, expiration, owner cleanup or shutdown releases the job.
-            // App-authored saveScreenshot() keeps its independent path queue.
-            mcp::deferToolResultUntilAfterFrame([windowIdx, destination, credit]() -> json {
-                WindowCaptureAdmission admission(credit);
-                bool ok = trussc::internal::captureWindowToFile(destination);
-                if (ok) return json{{"status", "ok"}, {"path", trussc::internal::pathToUtf8(destination)}, {"window", windowIdx}};
-                return json{{"status", "error"}, {"message", "Failed to capture window " + std::to_string(windowIdx)}};
+            auto saved = trussc::internal::submitScreenshot(ctx,
+                trussc::internal::utf8ToPath(path), credit);
+            // Report the resolved id, also when the caller omitted "window".
+            const auto windowId = ctx->hostWindow ? trussc::internal::WindowRequestAccess::creationId(*ctx->hostWindow) : uint64_t(windowIdx);
+            mcp::deferToolResultUntilAfterFrame([saved, windowId, credit]() -> json {
+                if (saved->result) return json{{"status", "ok"}, {"path", trussc::internal::pathToUtf8(saved->path)}, {"window", windowId}};
+                return json{{"status", "error"}, {"message", saved->result.message}};
             }, ctx);
+            mcp::internal::deferralState().ready = [saved] { return saved->done.load(std::memory_order_acquire); };
             return json(nullptr);  // deferred result is sent instead
         });
 
@@ -1343,9 +1741,10 @@ void registerStandardTools(Server& server) {
             return json(nullptr);  // ignored — deferred result is sent instead
         });
 
-    coreTool(server, "tc_get_health", "Liveness snapshot: fps, frame count, uptime seconds, window size, TrussC version, pid, rssBytes (process resident bytes), privateBytes (private memory: Windows Private Bytes, Linux/Android RssAnon, macOS/iOS footprint incl. GPU memory the app owns; omitted on Web or read failure; the value to graph for leaks), mainQueuePending, memoryBytes (sokol-tracked allocation bytes).")
+    coreTool(server, "tc_get_health", "Liveness snapshot: fps, frame count, uptime seconds, window size, TrussC version, pid, rssBytes (process resident bytes), privateBytes (private memory: Windows Private Bytes, Linux/Android RssAnon, macOS/iOS footprint incl. GPU memory the app owns; omitted on Web or read failure; the value to graph for leaks), mainQueuePending, memoryBytes (sokol-tracked allocation bytes), cpuSeconds (process user + system CPU time so far; the change between two polls over the time between them is the CPU share, 1.0 per busy core; omitted on Web or read failure). With threads=true also threadCpuSeconds: [{id, cpuSeconds}] for each live thread (OS thread ids; omitted on Web).")
         .level(ToolLevel::Public)
         .arg<int>("window", "Positive Window ID; omit only with exactly one open window", false)
+        .arg<bool>("threads", "Also list each thread's CPU time as threadCpuSeconds (default false)", false)
         .bind([resolveWindowCtx](const json& args) -> json {
             json error;
             const bool specified = args.is_object() && args.contains("window");
@@ -1377,6 +1776,17 @@ void registerStandardTools(Server& server) {
                         {"mainQueuePending", trussc::internal::getMainThreadQueuePending()},
                         {"memoryBytes", trussc::getSokolMemoryBytes()}};
             if (const auto bytes = trussc::getMemoryUsage()) health["privateBytes"] = bytes;
+            // Threads first, then the process total, so the total read afterwards already
+            // covers the CPU time the threads used while they were being listed.
+            if (args.is_object() && args.contains("threads") && args.at("threads").is_boolean() && args.at("threads").get<bool>()) {
+#ifndef __EMSCRIPTEN__
+                json threads = json::array();
+                for (const auto& [id, seconds] : internal::threadCpuSeconds())
+                    threads.push_back({{"id", id}, {"cpuSeconds", seconds}});
+                health["threadCpuSeconds"] = std::move(threads);
+#endif
+            }
+            if (const auto cpu = internal::processCpuSeconds()) health["cpuSeconds"] = *cpu;
             return health;
         });
 

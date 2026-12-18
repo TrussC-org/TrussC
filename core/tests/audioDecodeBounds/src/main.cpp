@@ -560,9 +560,9 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     Sound stream;
     check("254-channel WAV can stream and play", bool(stream.loadStream(widePath)) && stream.play());
     const auto deadline = chrono::steady_clock::now() + chrono::seconds(5);
-    while (stream.isPlaying() && stream.getPosition() <= 0 && chrono::steady_clock::now() < deadline)
+    while (stream.isPlaying() && stream.getCurrentTime() <= 0 && chrono::steady_clock::now() < deadline)
         this_thread::sleep_for(chrono::milliseconds(2));
-    check("wide stream decoded frames", stream.getPosition() > 0);
+    check("wide stream decoded frames", stream.getCurrentTime() > 0);
     stream.stop();
     engine.shutdown();
     return failures ? 1 : 0;

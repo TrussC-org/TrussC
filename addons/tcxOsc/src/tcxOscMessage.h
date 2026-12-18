@@ -87,31 +87,32 @@ inline size_t findNull(const uint8_t* data, size_t size, size_t start) {
 // =============================================================================
 
 // 'r': 32-bit RGBA color, one byte (0-255) per channel, as on the wire
-struct OscRgba {
+// OSC wire bytes: each channel is an unsigned byte in [0, 255].
+struct Rgba {
     uint8_t r = 0, g = 0, b = 0, a = 0;
-    bool operator==(const OscRgba& o) const { return r == o.r && g == o.g && b == o.b && a == o.a; }
-    bool operator!=(const OscRgba& o) const { return !(*this == o); }
+    bool operator==(const Rgba& o) const { return r == o.r && g == o.g && b == o.b && a == o.a; }
+    bool operator!=(const Rgba& o) const { return !(*this == o); }
 };
 
 // 'm': 4-byte MIDI message, bytes in wire order (port id, status, data1, data2)
-struct OscMidi {
+struct Midi {
     uint8_t port = 0, status = 0, data1 = 0, data2 = 0;
-    bool operator==(const OscMidi& o) const {
+    bool operator==(const Midi& o) const {
         return port == o.port && status == o.status && data1 == o.data1 && data2 == o.data2;
     }
-    bool operator!=(const OscMidi& o) const { return !(*this == o); }
+    bool operator!=(const Midi& o) const { return !(*this == o); }
 };
 
-// 't': timetag argument (NTP format, as OscBundle::getTimetag()). Its own
+// 't': timetag argument (NTP format, as Bundle::getTimetag()). Its own
 // type so that it is not mixed up with an 'h' (int64) argument.
-struct OscTimetag {
+struct Timetag {
     uint64_t value = 0;
-    bool operator==(const OscTimetag& o) const { return value == o.value; }
-    bool operator!=(const OscTimetag& o) const { return !(*this == o); }
+    bool operator==(const Timetag& o) const { return value == o.value; }
+    bool operator!=(const Timetag& o) const { return !(*this == o); }
 };
 
 // =============================================================================
-// OscMessage - OSC message class
+// Message - OSC message class
 // =============================================================================
 // Every OSC 1.0 type tag is supported, for sending and receiving:
 //   i int32   f float32  s string   b blob     T true    F false
@@ -119,16 +120,16 @@ struct OscTimetag {
 //   m MIDI    N nil      I impulse  [ array begin        ] array end
 // Each tag is one argument, including the tags without data (T F N I [ ]),
 // so getArgType(i) and the argument at index i always belong together.
-class OscMessage {
+class Message {
 public:
     // Argument values. Only tags with data store one; for T F N I [ ] the
     // type tag alone is the value.
     using ArgVariant = std::variant<int32_t, float, std::string, std::vector<uint8_t>, bool,
-                                    int64_t, double, OscTimetag, char, OscRgba, OscMidi,
+                                    int64_t, double, Timetag, char, Rgba, Midi,
                                     std::monostate>;
 
-    OscMessage() = default;
-    explicit OscMessage(const std::string& address) : address_(address) {}
+    Message() = default;
+    explicit Message(const std::string& address) : address_(address) {}
 
     // -------------------------------------------------------------------------
     // Address
@@ -139,36 +140,36 @@ public:
     // -------------------------------------------------------------------------
     // Add arguments
     // -------------------------------------------------------------------------
-    OscMessage& addInt(int32_t value) { return add<int32_t>('i', value); }
-    OscMessage& addFloat(float value) { return add<float>('f', value); }
-    OscMessage& addString(const std::string& value) { return add<std::string>('s', value); }
+    Message& addInt(int32_t value) { return add<int32_t>('i', value); }
+    Message& addFloat(float value) { return add<float>('f', value); }
+    Message& addString(const std::string& value) { return add<std::string>('s', value); }
 
-    OscMessage& addBlob(const void* data, size_t size) {
+    Message& addBlob(const void* data, size_t size) {
         std::vector<uint8_t> blob(static_cast<const uint8_t*>(data),
                                    static_cast<const uint8_t*>(data) + size);
         return add<std::vector<uint8_t>>('b', std::move(blob));
     }
 
-    TC_LUA_SKIP OscMessage& addBlob(std::span<const uint8_t> data) { return addBlob(data.data(), data.size()); }
+    TC_LUA_SKIP Message& addBlob(std::span<const uint8_t> data) { return addBlob(data.data(), data.size()); }
 
-    OscMessage& addBool(bool value) { return addTag(value ? 'T' : 'F'); }
+    Message& addBool(bool value) { return addTag(value ? 'T' : 'F'); }
 
-    OscMessage& addInt64(int64_t value) { return add<int64_t>('h', value); }
-    OscMessage& addDouble(double value) { return add<double>('d', value); }
-    // NTP-format timetag (1 = immediately, as OscBundle::TIMETAG_IMMEDIATELY)
-    OscMessage& addTimetag(uint64_t value) { return add<OscTimetag>('t', OscTimetag{value}); }
+    Message& addInt64(int64_t value) { return add<int64_t>('h', value); }
+    Message& addDouble(double value) { return add<double>('d', value); }
+    // NTP-format timetag (1 = immediately, as Bundle::TIMETAG_IMMEDIATELY)
+    Message& addTimetag(uint64_t value) { return add<Timetag>('t', Timetag{value}); }
     // Symbol: encoded like a string, tagged 'S'
-    OscMessage& addSymbol(const std::string& value) { return add<std::string>('S', value); }
+    Message& addSymbol(const std::string& value) { return add<std::string>('S', value); }
     // ASCII character, sent as 32 bits
-    OscMessage& addChar(char value) { return add<char>('c', value); }
-    OscMessage& addRgba(const OscRgba& value) { return add<OscRgba>('r', value); }
-    OscMessage& addMidi(const OscMidi& value) { return add<OscMidi>('m', value); }
-    OscMessage& addNil() { return addTag('N'); }
-    OscMessage& addImpulse() { return addTag('I'); }
+    Message& addChar(char value) { return add<char>('c', value); }
+    Message& addRgba(const Rgba& value) { return add<Rgba>('r', value); }
+    Message& addMidi(const Midi& value) { return add<Midi>('m', value); }
+    Message& addNil() { return addTag('N'); }
+    Message& addImpulse() { return addTag('I'); }
     // The arguments added between these two form an array. Each bracket is
     // an argument of its own (tag '[' / ']'), so indexes stay aligned.
-    OscMessage& addArrayBegin() { return addTag('['); }
-    OscMessage& addArrayEnd() { return addTag(']'); }
+    Message& addArrayBegin() { return addTag('['); }
+    Message& addArrayEnd() { return addTag(']'); }
 
     // -------------------------------------------------------------------------
     // Get arguments
@@ -249,7 +250,7 @@ public:
     uint64_t getArgAsTimetag(size_t index) const {
         const ArgVariant* arg = findArg(index);
         if (!arg) return 0;
-        if (auto* v = std::get_if<OscTimetag>(arg)) return v->value;
+        if (auto* v = std::get_if<Timetag>(arg)) return v->value;
         return 0;
     }
 
@@ -260,17 +261,17 @@ public:
         return '\0';
     }
 
-    OscRgba getArgAsRgba(size_t index) const {
+    Rgba getArgAsRgba(size_t index) const {
         const ArgVariant* arg = findArg(index);
         if (!arg) return {};
-        if (auto* v = std::get_if<OscRgba>(arg)) return *v;
+        if (auto* v = std::get_if<Rgba>(arg)) return *v;
         return {};
     }
 
-    OscMidi getArgAsMidi(size_t index) const {
+    Midi getArgAsMidi(size_t index) const {
         const ArgVariant* arg = findArg(index);
         if (!arg) return {};
-        if (auto* v = std::get_if<OscMidi>(arg)) return *v;
+        if (auto* v = std::get_if<Midi>(arg)) return *v;
         return {};
     }
 
@@ -284,13 +285,13 @@ public:
     // bytes left).
     // Incoming packets are preflighted before decoding: at most 65,536 bytes
     // (the UDP datagram size); an over-size packet is rejected whole.
-    static OscMessage fromBytes(const uint8_t* data, size_t size, bool& ok);
-    TC_LUA_SKIP static OscMessage fromBytes(std::span<const uint8_t> data, bool& ok) { return fromBytes(data.data(), data.size(), ok); }
+    static Message fromBytes(const uint8_t* data, size_t size, bool& ok);
+    TC_LUA_SKIP static Message fromBytes(std::span<const uint8_t> data, bool& ok) { return fromBytes(data.data(), data.size(), ok); }
     // Same, and paddingMissing tells whether the data ends before the zero
     // padding that aligns its last item to 4 bytes. Such a message still
-    // parses (ok is true); OscReceiver logs a warning for it.
-    static OscMessage fromBytes(const uint8_t* data, size_t size, bool& ok, bool& paddingMissing);
-    TC_LUA_SKIP static OscMessage fromBytes(std::span<const uint8_t> data, bool& ok, bool& paddingMissing) { return fromBytes(data.data(), data.size(), ok, paddingMissing); }
+    // parses (ok is true); Receiver logs a warning for it.
+    static Message fromBytes(const uint8_t* data, size_t size, bool& ok, bool& paddingMissing);
+    TC_LUA_SKIP static Message fromBytes(std::span<const uint8_t> data, bool& ok, bool& paddingMissing) { return fromBytes(data.data(), data.size(), ok, paddingMissing); }
 
     // -------------------------------------------------------------------------
     // Debug string
@@ -314,14 +315,14 @@ private:
     };
 
     template <typename T, typename V>
-    OscMessage& add(char tag, V&& value) {
+    Message& add(char tag, V&& value) {
         storeArg<T>(typeTags_.size(), std::forward<V>(value));
         typeTags_ += tag;
         return *this;
     }
 
     // A tag without data (T F N I [ ]): the type tag alone
-    OscMessage& addTag(char tag) {
+    Message& addTag(char tag) {
         typeTags_ += tag;
         return *this;
     }
@@ -354,12 +355,30 @@ private:
 
 }  // namespace tcx::osc
 
-// -----------------------------------------------------------------------------
-// Backward compatibility. The canonical namespace is now `tcx::osc`. These
-// silent aliases keep older code compiling: flat `tcx::OscMessage` and legacy
-// `tc::OscMessage` / `trussc::OscMessage`. DEPRECATED — removed in v1.0.0.
-// (No [[deprecated]] attribute: under the usual `using namespace tc;` it would
-//  warn on idiomatic unqualified use too. See tcxOsc README for migration.)
-// -----------------------------------------------------------------------------
-namespace tcx    { using osc::OscMessage; } // deprecated: remove at v1.0.0
-namespace trussc { using tcx::osc::OscMessage; } // deprecated: remove at v1.0.0
+
+
+
+
+
+
+
+
+// Compatibility names are removed in v1.0.0.
+namespace tcx { using OscMessage [[deprecated("Use tcx::osc::Message. Will be removed in v1.0.0")]] = tcx::osc::Message; }
+namespace trussc { using OscMessage [[deprecated("Use tcx::osc::Message. Will be removed in v1.0.0")]] = tcx::osc::Message; }
+
+namespace tcx::osc {
+using OscMessage [[deprecated("Use tcx::osc::Message. Will be removed in v1.0.0")]] = Message;
+}
+
+namespace tcx::osc {
+using OscRgba [[deprecated("Use tcx::osc::Rgba. Will be removed in v1.0.0")]] = Rgba;
+}
+
+namespace tcx::osc {
+using OscMidi [[deprecated("Use tcx::osc::Midi. Will be removed in v1.0.0")]] = Midi;
+}
+
+namespace tcx::osc {
+using OscTimetag [[deprecated("Use tcx::osc::Timetag. Will be removed in v1.0.0")]] = Timetag;
+}

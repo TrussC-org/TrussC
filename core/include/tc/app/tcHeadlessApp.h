@@ -190,6 +190,18 @@ inline void runHeadlessUpdatePass(App&, WindowContext& ctx,
                                   HeadlessUpdateState& state, double elapsed,
                                   double targetDelta) {
     RuntimeActivityScope activity;
+#if TC_PROFILER
+    // Catch-up updates belong to one main-loop iteration, like a window tick.
+    const bool previousBatch = ctx.profileFrameBatch;
+    const bool previousRecorded = ctx.profileFrameRecorded;
+    ctx.profileFrameBatch = true;
+    ctx.profileFrameRecorded = false;
+    struct RestoreProfileFrame {
+        WindowContext& ctx;
+        bool batch, recorded;
+        ~RestoreProfileFrame() { ctx.profileFrameBatch = batch; ctx.profileFrameRecorded = recorded; }
+    } restoreProfileFrame{ctx, previousBatch, previousRecorded};
+#endif
     FixedStepAdvance adv = advanceFixedStep(
         state.accumulator, elapsed, targetDelta, getMaxUpdateSteps());
     warnUpdateStepsDropped(FixedStepLoop::Headless, state.updateStepsDropWarned,

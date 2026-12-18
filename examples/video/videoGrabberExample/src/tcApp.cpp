@@ -1,5 +1,5 @@
 // =============================================================================
-// videoGrabberExample - Webcam input sample
+// videoGrabberExample - View live VideoGrabber camera video with a mirror toggle and device information.
 // =============================================================================
 // Simple webcam capture demo.
 // Permission is handled automatically - just call setup() and update().

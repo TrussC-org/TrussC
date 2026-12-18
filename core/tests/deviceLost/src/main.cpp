@@ -2,7 +2,7 @@
 // exercise runApp/cleanup under a real display or Xvfb. No forced GPU reset.
 #include <TrussC.h>
 #include "../../common/tcWindowTest.h"
-#include "sokol/util/sokol_d3d11_device_loss.h"
+#include "tc/app/backend/tc_app_d3d11_device_loss.h"
 #include "../../common/tcCoreTest.h"
 #include "../../common/tcDisplayTest.h"
 #include <cstdio>

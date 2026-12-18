@@ -6,7 +6,7 @@ from pathlib import Path
 import json, os, re, subprocess, tempfile
 from test_web_window_controls import body
 ROOT=Path(__file__).resolve().parents[3]
-NATIVE=(ROOT/'core/include/sokol/sokol_app_tc.h').read_text(encoding="utf-8")
+NATIVE=(ROOT/'core/include/tc/app/backend/tc_app.h').read_text(encoding="utf-8")
 def extract(source, marker): return body(source,marker)
 for adapter in ('linux/tcWindowLinux.cpp','win/tcWindowWin.cpp','mac/tcWindowMac.mm'):
     text=(ROOT/'core/platform'/adapter).read_text(encoding="utf-8")
@@ -247,8 +247,8 @@ prefix=r'''
 int failures=0,checks=0;
 void check(const char* label,bool ok) { ++checks; if (!ok) { ++failures; printf("host-turn: FAIL: %s\n",label); } }
 '''
-prefix+='#include "sokol_app_tc.h"\n'
-prefix+=(ROOT/'core/include/sokol/util/sokol_window_event.h').read_text(encoding='utf-8').replace('#pragma once','')+'\n'
+prefix+='#include "tc_app.h"\n'
+prefix+=(ROOT/'core/include/tc/app/backend/tc_app_window_event.h').read_text(encoding='utf-8').replace('#pragma once','')+'\n'
 source=prefix+''.join(parts)+mac+x11+quit_gate+modal+r'''
 int main() { event_0::run();event_1::run();event_2::run();mac::run();x11::run();quit_gate::run();modal::run();
     printf("host-turn: %d checks, %d failures\n",checks,failures);return failures?1:0; }
@@ -285,7 +285,7 @@ with tempfile.TemporaryDirectory(prefix='tc-host-turn-') as folder:
     for name,code in variants:
         for backend in ('SOKOL_GLCORE','SOKOL_GLES3'):
             cpp=Path(folder)/'probe.cpp'; binary=Path(folder)/'probe'; cpp.write_text(code,encoding="utf-8")
-            subprocess.run([os.environ.get('CXX','c++'),'-std=c++20','-I'+str(ROOT/'core/include/sokol'),'-D'+backend,str(cpp),'-o',str(binary)],check=True)
+            subprocess.run([os.environ.get('CXX','c++'),'-std=c++20','-I'+str(ROOT/'core/include/sokol'), '-I'+str(ROOT/'core/include/tc/app/backend'),'-D'+backend,str(cpp),'-o',str(binary)],check=True)
             result=subprocess.run([str(binary)],text=True,encoding="utf-8",stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=15)
             print(name,backend,result.stdout,flush=True)
             failed=result.stdout.count('host-turn: FAIL:')

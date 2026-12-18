@@ -30,8 +30,8 @@ int runLuaEventTests(const std::filesystem::path& temp) {
         std::printf("Event: %-65s %s\n", label, success ? "PASS" : "FAIL");
         failures += !success;
     };
-    tcxLua binding;
-    auto state = binding.getLuaState();
+    tcx::lua::Bindings binding;
+    auto state = binding.createState();
     auto& lua = *state;
     MouseEventArgs mousePress;
     MouseDragEventArgs mouseDrag;
@@ -122,7 +122,7 @@ int runLuaEventTests(const std::filesystem::path& temp) {
         selfHandle = signal:listen(function() selfHandle:disconnect(); calls = calls + 1 end)
         emit(); emit(); assert(calls == 2)
     )"));
-    tcxLua::clearEventListeners(lua);
+    tcx::lua::Bindings::clearEventListeners(lua);
     check("owner cleanup disconnects a captured self", script(lua, R"(
         local owner = {calls = 0}
         function owner:start()
@@ -160,7 +160,7 @@ int runLuaEventTests(const std::filesystem::path& temp) {
     std::thread([&] { signal.notify(); }).join();
     auto replacement = temp / "event-reload.lua";
     std::ofstream(replacement) << "reloaded = true\n";
-    check("runFile clears all old subscriptions", tcxLua::runFile(lua, replacement) && signal.listenerCount() == 0);
+    check("runFile clears all old subscriptions", tcx::lua::Bindings::runFile(lua, replacement) && signal.listenerCount() == 0);
     internal::drainMainThreadQueue();
     signal.notify();
     check("reload cancels old queued callbacks", lua["calls"].get<int>() == 101);
@@ -196,7 +196,7 @@ int runLuaEventTests(const std::filesystem::path& temp) {
     internal::deliverResourceLoadBatch(internal::takeResourceLoadBatch());
     check("real async decoders fire in Lua", script(lua,
         "assert(asyncReceived.image and asyncReceived.buffer and buffer.numSamples == 8)"));
-    tcxLua::clearEventListeners(lua);
+    tcx::lua::Bindings::clearEventListeners(lua);
     check("Image.loadAsync accepts the explicit mipmaps argument", script(lua,
         "image:loadAsync(eventImagePath, false); assert(image:isLoading()); image:clear()"));
     internal::waitForResourceLoadsForTests();

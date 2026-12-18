@@ -1,4 +1,5 @@
 #pragma once
+#include "tc/utils/tcThreadName.h"
 
 // =============================================================================
 // tcAudioRecorder.h - Record the engine's master output to a WAV file
@@ -422,7 +423,8 @@ public:
 
         state_->running_.store(true, std::memory_order_release);
         state_->writing_.store(true, std::memory_order_release);
-        writer_ = std::thread([state = state_] { state->writerLoop(); });
+        writer_ = std::thread([state = state_] {
+            trussc::setCurrentThreadName("audio-writer"); state->writerLoop(); });
 
         // Monitor priority: runs after every generator/effect listener, so the
         // ring receives the final mix (identical to the device output).

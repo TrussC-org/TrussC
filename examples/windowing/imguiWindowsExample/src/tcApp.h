@@ -8,7 +8,7 @@ using namespace tc;
 using namespace tcx;
 
 // Dear ImGui in MULTIPLE windows: the main window and a secondary window each
-// run their own ImGui context (imguiSetup() inside the App that drives the
+// run their own ImGui context (tcx::imgui::setup() inside the App that drives the
 // window binds imgui to THAT window). Panels, input capture and rendering are
 // fully independent per window.
 
@@ -16,19 +16,19 @@ using namespace tcx;
 class SubApp : public App {
 public:
     void setup() override {
-        imgui::imguiSetup();   // binds to THIS window (called in its lifecycle)
+        imgui::setup();   // binds to THIS window (called in its lifecycle)
     }
     void update() override {}
     void draw() override {
         clear(0.10f, 0.06f, 0.12f);
-        imgui::imguiBegin();
+        imgui::begin();
         ImGui::SetNextWindowPos(ImVec2(20, 20), ImGuiCond_FirstUseEver);
         ImGui::Begin("Second window panel");
         ImGui::Text("This panel lives in the SECOND window.");
         ImGui::SliderFloat("hue", &hue_, 0.0f, 1.0f);
         ImGui::Checkbox("spin", &spin_);
         ImGui::End();
-        imgui::imguiEnd();
+        imgui::end();
 
         if (spin_) angle_ += 1.5f * (float)getDeltaTime();
         setColor(Color::fromHSB(hue_, 0.7f, 1.0f));

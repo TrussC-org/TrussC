@@ -11,7 +11,8 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[3]
-CLI = Path(os.environ.get("TRUSSCLI", ROOT / "tools/bin/trusscli")).resolve()
+EXE = ".exe" if sys.platform == "win32" else ""
+CLI = Path(os.environ.get("TRUSSCLI", ROOT / ("tools/trusscli/bin/trusscli" + EXE))).resolve()
 NATIVE = {"linux": "linux", "darwin": "macos", "win32": "windows"}[sys.platform]
 BUILD_DIRS = ("build", "build-linux", "build-macos", "build-windows",
               "build-web", "build-android", "xcode-ios")
@@ -22,7 +23,7 @@ class CleanTests(unittest.TestCase):
     def setUp(self):
         self.scratch = tempfile.TemporaryDirectory(prefix="clean-test-")
         self.addCleanup(self.scratch.cleanup)
-        self.base = Path(self.scratch.name)
+        self.base = Path(self.scratch.name).resolve()
         self.project = self.base / "sample project"
         (self.project / "src/scenes/menu").mkdir(parents=True)
         for folder in BUILD_DIRS:

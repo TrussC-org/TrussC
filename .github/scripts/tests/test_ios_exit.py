@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
-HEADER = ROOT / 'core/include/sokol/sokol_app_tc.h'
+HEADER = ROOT / 'core/include/tc/app/backend/tc_app.h'
 
 
 def function(source, signature):

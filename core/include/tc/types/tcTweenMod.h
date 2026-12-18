@@ -9,7 +9,8 @@ namespace trussc {
 // TweenMod - Node property animation
 //
 // Animates Node's position, scale, and rotation properties with easing.
-// Multiple TweenMods can be added to the same node for different animations.
+// A node holds one TweenMod; adding another replaces it. To animate several
+// properties at once, chain them on the same TweenMod.
 //
 // Usage:
 //   auto tween = node->addMod<TweenMod>();
@@ -18,8 +19,8 @@ namespace trussc {
 //   // Or chain multiple properties with same duration
 //   tween->moveTo(100, 200).scaleTo(2.0f).duration(0.5f).start();
 //
-//   // With callback
-//   tween->complete->addListener([](){ logNotice() << "done!"; });
+//   // With callback (keep the EventListener, e.g. as a member)
+//   doneListener = tween->complete.listen([](){ logNotice() << "done!"; });
 //
 // =============================================================================
 

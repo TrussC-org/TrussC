@@ -1,5 +1,5 @@
 // =============================================================================
-// box2dRawAccessExample - low-level tcxBox2d API (direct World + Body)
+// box2dRawAccessExample - Drop and drag bouncing shapes using box2d::World, CircleBody, and RectBody directly.
 // =============================================================================
 // The raw, manual path: create box2d::World + CircleBody/RectBody yourself and
 // drive world.update() / drag joints directly. For most apps prefer the Mod API

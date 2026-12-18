@@ -1,5 +1,5 @@
 // =============================================================================
-// videoRecExample - the simplest possible screen recording
+// videoRecExample - Watch a rotating wireframe box and toggle window recording with startRecording() and stopRecording().
 // =============================================================================
 // This is the empty template, plus one thing: a key that toggles recording.
 // startRecording() / stopRecording() are free functions that record the whole

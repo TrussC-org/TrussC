@@ -8,6 +8,9 @@
 // Texture class must be included first
 
 #include <filesystem>
+#include <memory>
+
+namespace tcx::hap { class Player; }
 
 namespace trussc {
 
@@ -19,6 +22,13 @@ namespace fs = std::filesystem;
 class HasTexture {
 public:
     virtual ~HasTexture() = default;
+
+    // Borrowed observers expire on destruction or a move from this object.
+    // The token belongs to the object, never to its GPU resources.
+    TC_LUA_SKIP std::shared_ptr<void> lifetimeToken() const {
+        if (!aliveToken_) aliveToken_ = std::make_shared<char>();
+        return aliveToken_;
+    }
 
     // === Texture access (pure virtual) ===
 
@@ -96,6 +106,37 @@ public:
         (void)path;
         return SaveResult::fail(SaveError::WriteFailed, "Texture saving is not implemented");
     }
+
+protected:
+    // A copy or move never carries the source's lifetime token.
+    HasTexture() = default;
+    HasTexture(const HasTexture&) {}
+    HasTexture& operator=(const HasTexture&) { return *this; }
+    HasTexture(HasTexture&& other) noexcept { other.invalidateLifetimeObservers_(); }
+    HasTexture& operator=(HasTexture&& other) noexcept {
+        if (this != &other) other.invalidateLifetimeObservers_();
+        return *this;
+    }
+
+private:
+    // Internal source rendering/extent contract for borrowed TextureNodes.
+    virtual Vec2 sizeForNode(const Texture& texture) const {
+        return Vec2(texture.getWidth(), texture.getHeight());
+    }
+    virtual void drawSubsectionForNode(float x, float y, float w, float h,
+                                      float sx, float sy, float sw, float sh) const {
+        getTexture().drawSubsection(x, y, w, h, sx, sy, sw, sh);
+    }
+    void invalidateLifetimeObservers_() { aliveToken_.reset(); }
+
+    friend class TextureNode;
+    // Existing explicit moves invalidate borrowed observers on the source.
+    friend class Image;
+    friend class Fbo;
+    friend class VideoPlayer;
+    friend class VideoGrabber;
+    friend class tcx::hap::Player;
+    mutable std::shared_ptr<void> aliveToken_;
 };
 
 } // namespace trussc

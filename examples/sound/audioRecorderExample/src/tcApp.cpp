@@ -1,5 +1,5 @@
 // =============================================================================
-// audioRecorderExample - tc::AudioRecorder (master-mix WAV recording)
+// audioRecorderExample - Record a sine tone to WAV with AudioRecorder and view recording time and dropped frames.
 //
 //   - App::audioOut() synthesizes a sine wave (the "content audio").
 //   - AudioRecorder::start("recorded.wav") taps the master mix at

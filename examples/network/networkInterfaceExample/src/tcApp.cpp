@@ -1,5 +1,5 @@
 // =============================================================================
-// tcApp.cpp - Network Interface Example
+// networkInterfaceExample - View local network interfaces and color-coded addresses from listNetworkInterfaces() and getLocalIp().
 //
 // Lists the host's network interfaces (tc::listNetworkInterfaces) and shows the
 // "most likely" LAN address (tc::getLocalIp) — e.g. for telling the user which

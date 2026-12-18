@@ -5,9 +5,11 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
+EXE = ".exe" if sys.platform == "win32" else ""
 sys.path.insert(0, str(ROOT / '.github/scripts'))
 from check_build_warnings import run_build
 
@@ -21,7 +23,10 @@ class SharedBuildRegenTests(unittest.TestCase):
         self.core = self.root / 'core'
         shutil.copytree(ROOT / 'core/cmake', self.core / 'cmake')
         shutil.copytree(ROOT / 'core/resources', self.core / 'resources')
-        (self.core / 'include').mkdir()
+        (self.core / 'include/impl').mkdir(parents=True)
+        for name in ('tcBuildInfo.cpp', 'tcBuildInfoData.h'):
+            shutil.copyfile(ROOT / 'core/include/impl' / name, self.core / 'include/impl' / name)
+        shutil.copyfile(ROOT / 'core/include/tcBuildInfo.h', self.core / 'include/tcBuildInfo.h')
         (self.core / 'include/TrussC.h').write_text('#pragma once\n', encoding='utf-8')
         (self.core / 'core.cpp').write_text('int fixture() { return FIXTURE_VALUE; }\n', encoding='utf-8')
         (self.core / 'CMakeLists.txt').write_text('''
@@ -30,7 +35,7 @@ include("${CMAKE_BINARY_DIR}/tc_app_settings.cmake" OPTIONAL)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_BINARY_DIR}/tc_app_settings.cmake")
 project(TrussC LANGUAGES C CXX)
 add_library(TrussC_shaders INTERFACE)
-add_library(TrussC STATIC core.cpp)
+add_library(TrussC STATIC core.cpp include/impl/tcBuildInfo.cpp)
 include("${TRUSSC_CORE_DIR}/core-local.cmake" OPTIONAL)
 target_link_libraries(TrussC PUBLIC TrussC_shaders)
 target_compile_definitions(TrussC PRIVATE FIXTURE_VALUE=$<IF:$<BOOL:${TRUSSC_MCP_DEV}>,43,42>)
@@ -69,11 +74,19 @@ file(APPEND "${{CMAKE_BINARY_DIR}}/configure-calls" "configure\\n")
         root = self.core / f'build-core/{platform}-{backend}-{generator.lower().replace(" ", "-")}'
         return root if generator == 'Ninja Multi-Config' else root / config
 
+    @staticmethod
+    def next_second():
+        # make 3.81 (macOS) compares whole-second mtimes: an input changed in the same second
+        # as the last build looks up to date, so the build under test would skip it.
+        time.sleep(1.1)
+
     def build(self, app, config='RelWithDebInfo'):
         return self.command('cmake', '--build', app / 'build', '--config', config)
 
     def objects(self, entry):
-        return {p: p.stat().st_mtime_ns for p in entry.rglob('*') if p.suffix in ('.o', '.obj')}
+        # Build metadata changes each build; user/core sources must stay cached.
+        return {p: p.stat().st_mtime_ns for p in entry.rglob('*')
+                if p.suffix in ('.o', '.obj') and 'tc_build_info' not in p.parts}
 
     def count(self, directory):
         return (directory / 'configure-calls').read_text(encoding='utf-8').count('configure\n')
@@ -101,6 +114,7 @@ file(APPEND "${{CMAKE_BINARY_DIR}}/configure-calls" "configure\\n")
             self.assertEqual(before, self.objects(entry))
             self.assertEqual((entry / 'tc_app_settings.cmake').stat().st_mtime_ns, settings_time)
         # Same invocation must rebuild the archive and relink the executable.
+        self.next_second()
         (self.core / 'core.cpp').write_text('int fixture() { return 44; }\n', encoding='utf-8')
         self.build(first)
         exe = first / 'bin/first'
@@ -193,6 +207,7 @@ file(APPEND "${{CMAKE_BINARY_DIR}}/configure-calls" "configure\\n")
         self.assertIn(changed, self.configure_output.splitlines())
         self.build(second)
         for app, expected in ((first, 43), (second, 42), (first, 43)):
+            self.next_second()
             self.assertIn(changed, self.build(app).splitlines())
             self.assertNotIn("This app's core settings differ", self.build(app))
             exe = app / 'bin' / app.name
@@ -250,7 +265,8 @@ file(APPEND "${{CMAKE_BINARY_DIR}}/configure-calls" "configure\\n")
                                '-DCMAKE_CXX_VISIBILITY_PRESET=hidden',
                                '-DCMAKE_VISIBILITY_INLINES_HIDDEN=ON')
         flags = (entry / 'CMakeFiles/TrussC.dir/flags.make').read_text(encoding='utf-8')
-        for flag in ('-fPIC', '-std=c++23', '-fvisibility=hidden', '-fvisibility-inlines-hidden'):
+        self.assertRegex(flags, r'-std=c\+\+(23|2b)\b')
+        for flag in ('-fPIC', '-fvisibility=hidden', '-fvisibility-inlines-hidden'):
             self.assertIn(flag, flags)
         self.assertTrue((entry / 'compile_commands.json').is_file())
         self.configure(second)
@@ -278,13 +294,13 @@ file(APPEND "${{CMAKE_BINARY_DIR}}/configure-calls" "configure\\n")
         self.assertEqual(len(entries), 1)
         self.assertIn(shutil.which('make'), entries[0].read_text(encoding='utf-8'))
 
-    @unittest.skipUnless(Path(os.environ.get('TRUSSCLI', ROOT / 'tools/bin/trusscli')).is_file(),
+    @unittest.skipUnless(Path(os.environ.get('TRUSSCLI', ROOT / ('tools/trusscli/bin/trusscli' + EXE))).is_file(),
                          'build trusscli and set TRUSSCLI')
     def test_private_hook_survives_trusscli_update(self):
         app = self.apps[0]
         hook = 'target_compile_definitions(TrussC PRIVATE PRIVATE_HOOK)\n'
         (app / 'core-local.cmake.in').write_text(hook, encoding='utf-8')
-        self.command(os.environ.get('TRUSSCLI', ROOT / 'tools/bin/trusscli'), 'update', '-p', app,
+        self.command(os.environ.get('TRUSSCLI', ROOT / ('tools/trusscli/bin/trusscli' + EXE)), 'update', '-p', app,
                      '--tc-root', ROOT, '--ide', 'cmake')
         self.command('cmake', '-S', app, '-B', app / 'build',
                      '-G', 'Unix Makefiles', f'-DTRUSSC_DIR={self.core}',

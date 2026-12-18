@@ -1,7 +1,7 @@
 #pragma once
 
 #include <cstdint>
-#include "../../../sokol/util/sokol_window_fullscreen.h"
+#include "../backend/tc_app_window_fullscreen.h"
 
 namespace trussc::internal {
 enum class WindowGeometryCall {
@@ -14,9 +14,9 @@ inline const char* windowGeometryCallName(WindowGeometryCall call) noexcept {
     switch (call) {
         case WindowGeometryCall::GlobalSize: return "setWindowSize()";
         case WindowGeometryCall::GlobalLogicalSize: return "setWindowSizeLogical()";
-        case WindowGeometryCall::GlobalPosition: return "setWindowPosition()";
+        case WindowGeometryCall::GlobalPosition: return "setWindowPos()";
         case WindowGeometryCall::WindowSize: return "Window::setSize()";
-        case WindowGeometryCall::WindowPosition: return "Window::setPosition()";
+        case WindowGeometryCall::WindowPosition: return "Window::setPos()";
         case WindowGeometryCall::AppSize: return "App::setSize()";
     }
     return "";

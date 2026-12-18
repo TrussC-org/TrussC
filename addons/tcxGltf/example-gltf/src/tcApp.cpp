@@ -1,3 +1,7 @@
+// =============================================================================
+// example-gltf - View a rotating glTF model with directional lights and environment reflections.
+// =============================================================================
+
 #include "tcApp.h"
 
 void tcApp::setup() {
@@ -36,7 +40,7 @@ void tcApp::draw() {
     clearLights();
     addLight(keyLight);
     addLight(fillLight);
-    setCameraPosition(cam.getPosition());
+    setCameraPos(cam.getPos());
 
     if (model.isLoaded()) {
         pushMatrix();

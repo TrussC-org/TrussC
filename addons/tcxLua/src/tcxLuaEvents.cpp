@@ -89,11 +89,11 @@ void bindEvent(sol::state& lua, const char* name) {
 }
 }
 
-void tcxLua::clearEventListeners(sol::state& lua) {
+void tcx::lua::Bindings::clearEventListeners(sol::state& lua) {
     if (auto* value = session(lua.lua_state())) value->clear();
 }
 
-void tcxLua::setEventBindings(const std::shared_ptr<sol::state>& lua) {
+void tcx::lua::Bindings::setEventBindings(const std::shared_ptr<sol::state>& lua) {
     auto value = std::make_shared<Session>();
     // The registry owns the session. Event callbacks use weak_ptr, so neither
     // callbacks nor handles keep a closed state alive. __gc releases sol refs

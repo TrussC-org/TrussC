@@ -195,7 +195,7 @@ struct ContextState {
     std::unordered_multimap<ImGuiID, PendingValue*> pendingValueIndex;
     std::vector<PendingText> pendingText;
 
-    // Opaque owner tag (tcxImGui: the tc::internal::WindowContext*), so tools
+    // Opaque owner tag (tcxImGui: the trussc::internal::WindowContext*), so tools
     // can say which OS window a widget is in
     const void* owner = nullptr;
 };
@@ -305,15 +305,15 @@ void readBackPendingValue(ContextState& cs, const ImGuiTcItemValue& item);
 void finishPendingValues(ContextState& cs, int frame, bool settleAll = false);
 
 // Call once per frame of the window a context renders into, in a frame where
-// that context ran no imgui frame (the app skipped imguiBegin() / imguiEnd()):
+// that context ran no imgui frame (the app skipped tcx::imgui::begin() / tcx::imgui::end()):
 // the values queued for its widgets are settled as the end of an imgui frame
 // would settle them. A value still queued was not drawn in the frame after
 // the call; a value written in an earlier frame keeps its read-back at return.
-// (tcxImGui: ImGuiManager's render listener.)
+// (tcxImGui: Manager's render listener.)
 void settleWithoutImGuiFrame(ImGuiContext* ctx);
 
 // Call regularly for window and offscreen contexts (tcxImGui: the main
-// window's afterFrame, before tc::mcp's timeout drain): a value written into
+// window's afterFrame, before trussc::mcp's timeout drain): a value written into
 // one of ctx's widgets whose check in the widget's next frame has not come by
 // its checkDeadline (the window renders no frame: very slow, or it stopped
 // rendering) is settled as applied on its read-back at return, as for a widget

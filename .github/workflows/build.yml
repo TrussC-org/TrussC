@@ -1,33 +1,17 @@
-# Per-PR / per-push CI: the FAST lane. Every platform in parallel, each job
-# kept to what catches breakage cheaply: AllFeaturesExample on every platform
-# (desktop, Android, web, iOS), plus the core library + trusscli and the core
-# behavioral tests (core/tests incl. the hot reload host/guest split) on
-# desktop, split over three jobs per OS (#806). Affected addon tests run
-# on Linux/macOS; the full addon suite stays in daily.yml. Runs only for main:
-# changes land on next/<topic> branches
-# without CI and reach main as one batch PR per topic. AllFeaturesExample
-# references every documented public core API and the repo-contained bundled
-# addons without running them (its src/coverage.h), so each platform compiles
-# every call and links it against its own implementation. A textual check
-# (.github/scripts/check_header_state.py) keeps new mutable state out of header-inline
-# code, where a Windows hot reload guest would get its own copy. Target: about
-# 10 minutes wall-clock (the slowest job). Building every example on every
-# platform lives in daily.yml, once a day on main, opening an issue on failure.
-#
-# Also runs for the merge queue (merge_group): each queued PR is built on top
-# of main plus the PRs queued ahead of it, so PRs no longer need "Update
-# branch" before merging. Queue runs restore caches but never save them (the
-# queue's temporary refs are deleted right after, so a saved cache would only
-# push useful ones out of the 10 GB repo limit).
+# PRs run macOS shard 1/3 (including AllFeaturesExample); macOS/iOS changes
+# run all three shards, macOS addon tests and iOS. Queue and manual runs keep
+# full coverage. Daily builds refresh main caches without tests or Air jobs.
+# Reference checks include docs-only PRs; ci-ok is the PR/queue/manual gate.
 name: Build
 
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
   merge_group:
   workflow_dispatch:
+  # 03:23 JST; scheduled workflows run on the default branch (main).
+  schedule:
+    - cron: '23 18 * * *'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -50,7 +34,10 @@ jobs:
   changes:
     runs-on: ubuntu-latest
     outputs:
+      # Unset MACOS_RUNNER keeps hosted behavior; fork PRs always stay hosted.
+      macos_runner: ${{ vars.MACOS_RUNNER == 'air' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","macOS","ARM64","trussc-air"]' || '["macos-latest"]' }}
       docs_only: ${{ steps.detect.outputs.docs_only }}
+      macos_full: ${{ steps.detect.outputs.macos_full }}
       addons: ${{ steps.addons.outputs.selected }}
     steps:
       - uses: actions/checkout@v5
@@ -77,12 +64,10 @@ jobs:
           elif [ "$event" = "merge_group" ]; then
             base="${{ github.event.merge_group.base_sha }}"
             head="${{ github.event.merge_group.head_sha }}"
-          elif [ "$event" = "push" ]; then
-            base="${{ github.event.before }}"
-            head="${{ github.sha }}"
           else
             echo "Non-diff event ($event): building everything."
             echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            echo "macos_full=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -91,6 +76,7 @@ jobs:
              ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
             echo "Base $base unavailable: building everything."
             echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            echo "macos_full=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -101,8 +87,20 @@ jobs:
           if [ -z "$files" ]; then
             echo "Empty diff: building everything (conservative)."
             echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            echo "macos_full=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+
+          # Match whole shared build scripts conservatively, including their
+          # macOS/iOS sections. Any CI edit may change macOS job behavior.
+          macos_full=false
+          while IFS= read -r f; do
+            case "$f" in
+              core/platform/mac/*|core/platform/ios/*|*.mm|core/include/tc/app/backend/tc_app*.h|.github/*|*/CMakeLists.txt|*.cmake|tools/build*|examples/build_all*)
+                macos_full=true ;;
+            esac
+          done <<< "$files"
+          echo "macos_full=$macos_full" >> "$GITHUB_OUTPUT"
 
           docs_only=true
           while IFS= read -r f; do
@@ -125,44 +123,40 @@ jobs:
     needs: changes
     if: needs.changes.outputs.docs_only != 'true'
     timeout-minutes: 60
-    name: build (${{ matrix.preset }}, shard ${{ matrix.shard }}/3)
+    name: build (${{ matrix.preset }}, shard ${{ matrix.shard }}/${{ matrix.shard_count }})
     strategy:
       fail-fast: false
       matrix:
         preset: [macos, windows, linux]
-        # The core tests are split over three jobs per OS (#806):
-        # build_all.py --shard N/3. Shard 1 also builds AllFeaturesExample and
-        # runs the trusscli/tooling checks and the unit tests; shards 2 and 3
-        # build and run half of the combined tests each. The own-binary tests
-        # are dealt over all three shards.
-        shard: [1, 2, 3]
-        include:
-          - preset: macos
-            os: macos-latest
-            launcher: ccache
-          # Unpinned back to windows-latest (a VS2026 runner). The previous
-          # windows-2022 pin blamed projectGenerator's VS-project generation,
-          # but that reason does not hold: this job never runs that path (it
-          # builds via tools/build_win.bat, which forces -G Ninja, plus
-          # examples/build_all.py -- `trusscli update` is never invoked with the
-          # Visual Studio IDE type), and VsDetector has mapped VS18 -> "2026"
-          # since f7810df0 (2026-04-17), two months BEFORE the pin was added.
-          # The real VS2026 breakage at the time was build_win.bat defaulting to
-          # the VS generator, which was fixed in the same batch.
-          #
-          # CI builds examples with the Ninja generator (TRUSSC_CMAKE_GENERATOR)
-          # instead of the Visual Studio generator: the compiler-launcher hook
-          # sccache relies on is ignored by the VS generator, and Ninja + cl.exe
-          # (from vcvars) is version-agnostic anyway. Local dev is unchanged.
-          - preset: windows
-            os: windows-latest
-            launcher: sccache
-            cmake_gen: Ninja
-          - preset: linux
-            os: ubuntu-latest
-            launcher: ccache
+        # Linux/Windows use five cost-balanced shards; macOS retains its split.
+        # trusscli regressions run independently so shard 1 reserves only the
+        # AllFeatures and OS-specific tooling work.
+        # Cache refresh needs only the shard that builds AllFeatures/trusscli.
+        shard: ${{ fromJSON(github.event_name == 'schedule' && '[1]' || '[1,2,3,4,5]') }}
+        # Default PRs keep shard 1/3; macOS/iOS changes retain all shards.
+        exclude: ${{ fromJSON(github.event_name == 'schedule' && '[{"preset":"macos","shard":1}]' || github.event_name == 'pull_request' && needs.changes.outputs.macos_full != 'true' && '[{"preset":"macos","shard":2},{"preset":"macos","shard":3},{"preset":"macos","shard":4},{"preset":"macos","shard":5}]' || '[{"preset":"macos","shard":4},{"preset":"macos","shard":5}]') }}
+        # Unpinned back to windows-latest (a VS2026 runner). The previous
+        # windows-2022 pin blamed projectGenerator's VS-project generation,
+        # but that reason does not hold: this job never runs that path (it
+        # builds via tools/build_win.bat, which forces -G Ninja, plus
+        # examples/build_all.py -- `trusscli update` is never invoked with the
+        # Visual Studio IDE type), and VsDetector has mapped VS18 -> "2026"
+        # since f7810df0 (2026-04-17), two months BEFORE the pin was added.
+        # The real VS2026 breakage at the time was build_win.bat defaulting to
+        # the VS generator, which was fixed in the same batch.
+        #
+        # CI builds examples with the Ninja generator (TRUSSC_CMAKE_GENERATOR)
+        # instead of the Visual Studio generator: the compiler-launcher hook
+        # sccache relies on is ignored by the VS generator, and Ninja + cl.exe
+        # (from vcvars) is version-agnostic anyway. Local dev is unchanged.
+        # include entries can add excluded combinations back, so omit macOS
+        # here as well during cache refresh. Air caches stay local.
+        include: >-
+          ${{ fromJSON(github.event_name == 'schedule' &&
+          '[{"preset":"windows","os":"windows-latest","shard_count":5,"balance":"--balance-core-tests","launcher":"sccache","cmake_gen":"Ninja"}, {"preset":"linux","os":"ubuntu-latest","shard_count":5,"balance":"--balance-core-tests","launcher":"ccache"}]' ||
+          '[{"preset":"macos","os":"macos-latest","shard_count":3,"balance":"","launcher":"ccache"}, {"preset":"windows","os":"windows-latest","shard_count":5,"balance":"--balance-core-tests","launcher":"sccache","cmake_gen":"Ninja"}, {"preset":"linux","os":"ubuntu-latest","shard_count":5,"balance":"--balance-core-tests","launcher":"ccache"}]') }}
 
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os == 'macos-latest' && fromJSON(needs.changes.outputs.macos_runner) || matrix.os }}
 
     env:
       TRUSSC_CMAKE_GENERATOR: ${{ matrix.cmake_gen }}
@@ -170,10 +164,14 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: Check Air toolchain and local cache
+        if: runner.os == 'macOS' && runner.environment == 'self-hosted'
+        uses: ./.github/actions/air-runner
+
       # Reuse one dependency tree across every configure in this job.
       - name: Cache FetchContent
         id: fetchcontent
-        if: github.event_name != 'merge_group'
+        if: github.event_name != 'merge_group' && runner.environment != 'self-hosted'
         uses: actions/cache@v5
         with:
           # Sources and populate stamps only; <dep>-build object trees are
@@ -185,7 +183,7 @@ jobs:
 
       - name: Cache FetchContent (restore only, merge queue)
         id: fetchcontent-restore
-        if: github.event_name == 'merge_group'
+        if: github.event_name == 'merge_group' && runner.environment != 'self-hosted'
         uses: actions/cache/restore@v5
         with:
           # Sources and populate stamps only; <dep>-build object trees are
@@ -196,6 +194,7 @@ jobs:
           key: fetchcontent-${{ runner.os }}-${{ github.job }}-${{ hashFiles('addons/*/CMakeLists.txt') }}
 
       - name: Configure shared FetchContent
+        if: runner.environment != 'self-hosted'
         shell: bash
         env:
           FETCHCONTENT_CACHE_HIT: ${{ steps.fetchcontent.outputs.cache-hit == 'true' || steps.fetchcontent-restore.outputs.cache-hit == 'true' }}
@@ -214,6 +213,7 @@ jobs:
         id: compiler_cache
         # Cache setup is optional on Windows; build and test failures still gate CI.
         continue-on-error: ${{ runner.os == 'Windows' }}
+        if: runner.environment != 'self-hosted'
         uses: hendrikmuhs/ccache-action@v1.2
         with:
           variant: ${{ matrix.launcher }}
@@ -223,7 +223,7 @@ jobs:
           # stay well under the 10 GB per-repo limit. Same cap for sccache.
           # One compiler cache per OS, saved by shard 1 only (#806): its key
           # gets a timestamp, so every shard would add its own 0.5-1.7 GB entry
-          # and pass the 10 GB repo limit. Shards 2-3 restore it and hit on the
+          # and pass the 10 GB repo limit. Shards 2-5 restore it and hit on the
           # library and trusscli; their test sources miss whenever a core header
           # changed, which a batch PR nearly always does anyway. (The
           # actions/cache steps above and below need no shard term: their keys
@@ -256,7 +256,7 @@ jobs:
       # cache never crosses images.
       # Probe diagnostics on a real cache hit; never disable the cache.
       - name: Verify cached warning replay
-        if: runner.os != 'Windows'
+        if: github.event_name != 'schedule' && runner.os != 'Windows'
         shell: bash
         run: python3 .github/scripts/verify_warning_cache.py ccache
 
@@ -266,23 +266,23 @@ jobs:
 
       # A restored CMake cache may retain a launcher from an earlier run.
       - name: Cache build directories
-        if: github.event_name != 'merge_group' && steps.compiler_cache.outcome == 'success'
+        if: github.event_name != 'merge_group' && steps.compiler_cache.outcome == 'success' && runner.environment != 'self-hosted'
         uses: actions/cache@v5
         with:
           path: |
             core/build-core
-            tools/build
+            tools/trusscli/build
           key: ${{ runner.os }}-${{ env.RUNNER_IMAGE }}-build-v5-${{ hashFiles('core/**/*.h', 'core/**/*.cpp', 'core/**/*.mm') }}
           restore-keys: |
             ${{ runner.os }}-${{ env.RUNNER_IMAGE }}-build-v5-
 
       - name: Cache build directories (restore only, merge queue)
-        if: github.event_name == 'merge_group' && steps.compiler_cache.outcome == 'success'
+        if: github.event_name == 'merge_group' && steps.compiler_cache.outcome == 'success' && runner.environment != 'self-hosted'
         uses: actions/cache/restore@v5
         with:
           path: |
             core/build-core
-            tools/build
+            tools/trusscli/build
           key: ${{ runner.os }}-${{ env.RUNNER_IMAGE }}-build-v5-${{ hashFiles('core/**/*.h', 'core/**/*.cpp', 'core/**/*.mm') }}
           restore-keys: |
             ${{ runner.os }}-${{ env.RUNNER_IMAGE }}-build-v5-
@@ -292,14 +292,14 @@ jobs:
       # binary under a static key so runs stop re-downloading it (this also
       # pins the tool — bump the key to pick up a newer upstream build).
       - name: Cache sokol-shdc
-        if: github.event_name != 'merge_group'
+        if: github.event_name != 'merge_group' && runner.environment != 'self-hosted'
         uses: actions/cache@v5
         with:
           path: core/tools/sokol-shdc
           key: sokol-shdc-v1-${{ runner.os }}
 
       - name: Cache sokol-shdc (restore only, merge queue)
-        if: github.event_name == 'merge_group'
+        if: github.event_name == 'merge_group' && runner.environment != 'self-hosted'
         uses: actions/cache/restore@v5
         with:
           path: core/tools/sokol-shdc
@@ -313,7 +313,7 @@ jobs:
 
       - name: Install xrdb for native DPI checks
         timeout-minutes: 10
-        if: runner.os == 'Linux' && matrix.shard == 1
+        if: github.event_name != 'schedule' && runner.os == 'Linux' && matrix.shard == 1
         uses: ./.github/actions/apt-deps
         with:
           packages: x11-xserver-utils
@@ -324,7 +324,7 @@ jobs:
         uses: ilammy/msvc-dev-cmd@v1
 
       - name: Verify cached warning replay (MSVC)
-        if: runner.os == 'Windows' && steps.compiler_cache.outcome == 'success'
+        if: github.event_name != 'schedule' && runner.os == 'Windows' && steps.compiler_cache.outcome == 'success'
         shell: bash
         run: |
           cmake --version
@@ -355,17 +355,9 @@ jobs:
         shell: bash
         run: python3 .github/scripts/check_build_warnings.py "$RUNNER_TEMP/warning_build_1.log"
 
-      # trusscli CLI regressions, against the trusscli just built from this
-      # commit: clean refuses a folder that is not a TrussC project (#459), and
-      # generated files are written atomically with LF endings (#373).
-      - name: trusscli regression tests
-        if: runner.os == 'Linux' && matrix.shard == 1
-        shell: bash
-        run: python3 -m unittest discover -s .github/scripts/tests -p "test_trusscli_*.py" -v
-
       # Configure and build must agree on localized /showIncludes bytes (#417).
       - name: Windows UTF-8 console header dependencies
-        if: runner.os == 'Windows' && matrix.shard == 1
+        if: github.event_name != 'schedule' && runner.os == 'Windows' && matrix.shard == 1
         shell: cmd
         run: |
           chcp 65001 >NUL
@@ -374,19 +366,19 @@ jobs:
       # Weekly-only tests go stale unnoticed; run the offline upstream-check
       # tests on every PR too (ls_remote is patched, no network).
       - name: upstream-check regression tests
-        if: runner.os == 'Linux' && matrix.shard == 1
+        if: github.event_name != 'schedule' && runner.os == 'Linux' && matrix.shard == 1
         shell: bash
         run: python3 -m unittest discover -s .github/scripts/tests -p test_upstream_check.py -v
 
       # Window pixel-size dispatch probes compile against the X11 headers that
       # the Linux dependencies above install (#1007).
       - name: window pixel size regression checks
-        if: runner.os == 'Linux' && matrix.shard == 1
+        if: github.event_name != 'schedule' && runner.os == 'Linux' && matrix.shard == 1
         shell: bash
         run: python3 .github/scripts/tests/test_window_pixel_size.py -v
 
       - name: Windows IME boundary regression checks
-        if: runner.os == 'Linux' && matrix.shard == 1
+        if: github.event_name != 'schedule' && runner.os == 'Linux' && matrix.shard == 1
         shell: bash
         run: python3 .github/scripts/tests/test_windows_ime.py -v
 
@@ -394,7 +386,7 @@ jobs:
       # helper they copy from sokol; offline and fast (the linked harnesses
       # themselves stay local-only).
       - name: windowTick fixture boundary checks
-        if: runner.os == 'Linux' && matrix.shard == 1
+        if: github.event_name != 'schedule' && runner.os == 'Linux' && matrix.shard == 1
         shell: bash
         run: python3 .github/scripts/tests/test_window_tick_harnesses.py -v
 
@@ -402,7 +394,7 @@ jobs:
       # session ending and headless dimensions; check backend defaults too.
       # Uses the existing toolchain; no display or prebuilt core tests needed.
       - name: native window contracts regression checks
-        if: runner.os == 'Linux' && matrix.shard == 1
+        if: github.event_name != 'schedule' && runner.os == 'Linux' && matrix.shard == 1
         shell: bash
         run: |
           sh core/tests/nativeWindow/contracts-test
@@ -434,10 +426,11 @@ jobs:
         run: python3 .github/scripts/check_build_warnings.py "$RUNNER_TEMP/warning_build_2.log"
 
       # Behavioral regression tests for the core (core/tests/*/): built AND run
-      # on every build (small headless console projects, non-zero exit fails).
+      # on verification runs (small headless console projects, non-zero exit fails).
       # hotReloadLifecycle also covers the host/guest split build with an addon.
       # This job runs its shard only (see the matrix); ci-ok needs every shard.
       - name: Build & run core tests
+        if: github.event_name != 'schedule'
         id: warning_build_3
         env:
           VERBOSE: ${{ runner.os == 'Windows' && '1' || '' }}
@@ -445,7 +438,7 @@ jobs:
         run: |
           if [ "$RUNNER_OS" != "Windows" ]; then unset VERBOSE; fi
           python3 .github/scripts/check_build_warnings.py --capture-builds "$RUNNER_TEMP/warning_build_3.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
-          ./examples/build_all.py --core-tests-only --shard ${{ matrix.shard }}/3 --verbose
+          ./examples/build_all.py --core-tests-only --shard ${{ matrix.shard }}/${{ matrix.shard_count }} ${{ matrix.balance }} --verbose
           TC_BUILD
 
       - name: Check build warnings (3)
@@ -463,10 +456,106 @@ jobs:
             ccache -sv || true
           fi
 
+  trusscli-tests:
+    name: trusscli-tests (linux)
+    needs: changes
+    if: github.event_name != 'schedule' && needs.changes.outputs.docs_only != 'true'
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Restore FetchContent
+        id: fetchcontent-restore
+        uses: actions/cache/restore@v5
+        with:
+          # Sources and populate stamps only; <dep>-build object trees are
+          # platform-specific and rebuilt anyway.
+          path: |
+            ${{ github.workspace }}/.fetchcontent/*-src
+            ${{ github.workspace }}/.fetchcontent/*-subbuild
+          key: fetchcontent-${{ runner.os }}-build-${{ hashFiles('addons/*/CMakeLists.txt') }}
+
+      - name: Configure shared FetchContent
+        shell: bash
+        env:
+          FETCHCONTENT_CACHE_HIT: ${{ steps.fetchcontent-restore.outputs.cache-hit == 'true' }}
+        run: |
+          echo "TRUSSC_FETCHCONTENT_DIR=$GITHUB_WORKSPACE/.fetchcontent" >> "$GITHUB_ENV"
+          if [ "$FETCHCONTENT_CACHE_HIT" = "true" ]; then
+            echo "TRUSSC_FETCHCONTENT_UPDATES_DISCONNECTED=ON" >> "$GITHUB_ENV"
+          fi
+
+      - name: Setup compiler cache
+        id: compiler_cache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          variant: ccache
+          key: ubuntu-latest-build
+          max-size: 2G
+          save: 'false'
+
+      - name: Enable compiler launcher
+        if: steps.compiler_cache.outcome == 'success'
+        shell: bash
+        run: |
+          launcher="ccache"
+          for lang in C CXX OBJC OBJCXX; do
+            echo "CMAKE_${lang}_COMPILER_LAUNCHER=$launcher" >> "$GITHUB_ENV"
+          done
+          echo "CCACHE_COMPILERCHECK=content" >> "$GITHUB_ENV"
+
+      - name: Verify cached warning replay
+        if: runner.os != 'Windows'
+        shell: bash
+        run: python3 .github/scripts/verify_warning_cache.py ccache
+
+      - name: Runner image id (cache key)
+        shell: bash
+        run: echo "RUNNER_IMAGE=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_ENV"
+
+      - name: Restore build directories
+        if: steps.compiler_cache.outcome == 'success'
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            core/build-core
+            tools/trusscli/build
+          key: ${{ runner.os }}-${{ env.RUNNER_IMAGE }}-build-v5-${{ hashFiles('core/**/*.h', 'core/**/*.cpp', 'core/**/*.mm') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ env.RUNNER_IMAGE }}-build-v5-
+
+      - name: Restore sokol-shdc
+        uses: actions/cache/restore@v5
+        with:
+          path: core/tools/sokol-shdc
+          key: sokol-shdc-v1-${{ runner.os }}
+
+      - name: Install Linux dependencies
+        timeout-minutes: 10
+        uses: ./.github/actions/apt-deps
+
+      - name: Build trusscli
+        id: warning_build_1
+        shell: bash
+        run: |
+          python3 .github/scripts/check_build_warnings.py --capture "$RUNNER_TEMP/warning_build_1.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
+          ./tools/build_linux.sh --non-interactive --no-launch
+          TC_BUILD
+
+      - name: Check build warnings (1)
+        if: always() && steps.warning_build_1.outcome != 'skipped'
+        shell: bash
+        run: python3 .github/scripts/check_build_warnings.py "$RUNNER_TEMP/warning_build_1.log"
+
+      - name: trusscli regression tests
+        run: python3 .github/scripts/run_trusscli_tests.py --jobs 2
+
   # Always completes for PRs and merge groups, including an empty selection.
   # No workflow paths filter: ci-ok must receive a result for unrelated changes.
   addon-tests:
-    name: addon-tests (${{ matrix.preset }})
+    if: github.event_name != 'schedule'
+    name: addon-tests (${{ matrix.os == 'ubuntu-latest' && 'linux' || 'macos' }})
     needs: changes
     # An all-addons run (runner, selector or workflow changes) takes ~25-30 min.
     timeout-minutes: 45
@@ -474,13 +563,8 @@ jobs:
       fail-fast: false
       matrix:
         selected: ["${{ needs.changes.outputs.addons }}"]
-        os: [ubuntu-latest, macos-latest]
-        include:
-          - os: ubuntu-latest
-            preset: linux
-          - os: macos-latest
-            preset: macos
-    runs-on: ${{ matrix.os }}
+        os: ${{ fromJSON(github.event_name == 'pull_request' && needs.changes.outputs.macos_full != 'true' && '["ubuntu-latest"]' || '["ubuntu-latest","macos-latest"]') }}
+    runs-on: ${{ matrix.os == 'macos-latest' && fromJSON(needs.changes.outputs.macos_runner) || matrix.os }}
     steps:
       - name: No affected addons
         if: matrix.selected == '[]'
@@ -489,8 +573,12 @@ jobs:
       - uses: actions/checkout@v5
         if: matrix.selected != '[]'
 
+      - name: Check Air toolchain and local cache
+        if: runner.os == 'macOS' && runner.environment == 'self-hosted' && matrix.selected != '[]'
+        uses: ./.github/actions/air-runner
+
       - name: Restore FetchContent
-        if: matrix.selected != '[]'
+        if: matrix.selected != '[]' && runner.environment != 'self-hosted'
         id: fetchcontent
         uses: actions/cache/restore@v5
         with:
@@ -502,7 +590,7 @@ jobs:
             fetchcontent-${{ runner.os }}-sweep-${{ hashFiles('addons/*/CMakeLists.txt') }}
 
       - name: Configure shared FetchContent
-        if: matrix.selected != '[]'
+        if: matrix.selected != '[]' && runner.environment != 'self-hosted'
         shell: bash
         env:
           FETCHCONTENT_CACHE_HIT: ${{ steps.fetchcontent.outputs.cache-hit }}
@@ -513,7 +601,7 @@ jobs:
           fi
 
       - name: Setup compiler cache
-        if: matrix.selected != '[]'
+        if: matrix.selected != '[]' && runner.environment != 'self-hosted'
         uses: hendrikmuhs/ccache-action@v1.2
         with:
           variant: ccache
@@ -538,18 +626,18 @@ jobs:
         run: python3 .github/scripts/verify_warning_cache.py ccache
 
       - name: Restore build directories
-        if: matrix.selected != '[]'
+        if: matrix.selected != '[]' && runner.environment != 'self-hosted'
         uses: actions/cache/restore@v5
         with:
           path: |
             core/build-core
-            tools/build
+            tools/trusscli/build
           key: ${{ runner.os }}-${{ env.RUNNER_IMAGE }}-build-v5-${{ hashFiles('core/**/*.h', 'core/**/*.cpp', 'core/**/*.mm') }}
           restore-keys: |
             ${{ runner.os }}-${{ env.RUNNER_IMAGE }}-build-v5-
 
       - name: Restore sokol-shdc
-        if: matrix.selected != '[]'
+        if: matrix.selected != '[]' && runner.environment != 'self-hosted'
         uses: actions/cache/restore@v5
         with:
           path: core/tools/sokol-shdc
@@ -686,6 +774,7 @@ jobs:
 
       # Probe diagnostics on a real cache hit; never disable the cache.
       - name: Verify cached warning replay
+        if: github.event_name != 'schedule'
         shell: bash
         run: python3 .github/scripts/verify_warning_cache.py ccache
 
@@ -695,7 +784,7 @@ jobs:
         with:
           path: |
             core/build-core
-            tools/build
+            tools/trusscli/build
           key: android-build-v4-${{ hashFiles('core/**/*.h', 'core/**/*.cpp') }}
           restore-keys: android-build-v4-
 
@@ -705,7 +794,7 @@ jobs:
         with:
           path: |
             core/build-core
-            tools/build
+            tools/trusscli/build
           key: android-build-v4-${{ hashFiles('core/**/*.h', 'core/**/*.cpp') }}
           restore-keys: android-build-v4-
 
@@ -747,7 +836,7 @@ jobs:
         shell: bash
         run: |
           python3 .github/scripts/check_build_warnings.py --capture "$RUNNER_TEMP/warning_build_7.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
-          PG=tools/bin/trusscli
+          PG=tools/trusscli/bin/trusscli
           EXAMPLE=examples/tests/AllFeaturesExample
 
           # Update project with Android preset
@@ -835,6 +924,7 @@ jobs:
 
       # Probe diagnostics on a real cache hit; never disable the cache.
       - name: Verify cached warning replay
+        if: github.event_name != 'schedule'
         shell: bash
         run: python3 .github/scripts/verify_warning_cache.py ccache
 
@@ -844,7 +934,7 @@ jobs:
         with:
           path: |
             core/build-core
-            tools/build
+            tools/trusscli/build
           key: web-build-v3-${{ hashFiles('core/**/*.h', 'core/**/*.cpp') }}
           restore-keys: |
             web-build-v3-
@@ -855,7 +945,7 @@ jobs:
         with:
           path: |
             core/build-core
-            tools/build
+            tools/trusscli/build
           key: web-build-v3-${{ hashFiles('core/**/*.h', 'core/**/*.cpp') }}
           restore-keys: |
             web-build-v3-
@@ -932,19 +1022,24 @@ jobs:
   # sync dialogs that don't compile on iOS. tcxLua is no longer in it.)
   # soundPlayerExample also covers floating-point std::format (iOS 16.3+).
   # No ccache: the Xcode generator ignores CMAKE_<LANG>_COMPILER_LAUNCHER.
+
   build-ios:
     needs: changes
-    if: needs.changes.outputs.docs_only != 'true'
+    if: github.event_name != 'schedule' && needs.changes.outputs.docs_only != 'true' && (github.event_name != 'pull_request' || needs.changes.outputs.macos_full == 'true')
     timeout-minutes: 60
-    runs-on: macos-latest
+    runs-on: ${{ fromJSON(needs.changes.outputs.macos_runner) }}
 
     steps:
       - uses: actions/checkout@v5
 
+      - name: Check Air toolchain and local cache
+        if: runner.os == 'macOS' && runner.environment == 'self-hosted'
+        uses: ./.github/actions/air-runner
+
       # Reuse one dependency tree across every configure in this job.
       - name: Cache FetchContent
         id: fetchcontent
-        if: github.event_name != 'merge_group'
+        if: github.event_name != 'merge_group' && runner.environment != 'self-hosted'
         uses: actions/cache@v5
         with:
           # Sources and populate stamps only; <dep>-build object trees are
@@ -956,7 +1051,7 @@ jobs:
 
       - name: Cache FetchContent (restore only, merge queue)
         id: fetchcontent-restore
-        if: github.event_name == 'merge_group'
+        if: github.event_name == 'merge_group' && runner.environment != 'self-hosted'
         uses: actions/cache/restore@v5
         with:
           # Sources and populate stamps only; <dep>-build object trees are
@@ -967,6 +1062,7 @@ jobs:
           key: fetchcontent-${{ runner.os }}-${{ github.job }}-${{ hashFiles('addons/*/CMakeLists.txt') }}
 
       - name: Configure shared FetchContent
+        if: runner.environment != 'self-hosted'
         shell: bash
         env:
           FETCHCONTENT_CACHE_HIT: ${{ steps.fetchcontent.outputs.cache-hit == 'true' || steps.fetchcontent-restore.outputs.cache-hit == 'true' }}
@@ -978,14 +1074,14 @@ jobs:
 
       # See the build job: avoid the 429-prone sokol-shdc download.
       - name: Cache sokol-shdc
-        if: github.event_name != 'merge_group'
+        if: github.event_name != 'merge_group' && runner.environment != 'self-hosted'
         uses: actions/cache@v5
         with:
           path: core/tools/sokol-shdc
           key: sokol-shdc-v1-${{ runner.os }}
 
       - name: Cache sokol-shdc (restore only, merge queue)
-        if: github.event_name == 'merge_group'
+        if: github.event_name == 'merge_group' && runner.environment != 'self-hosted'
         uses: actions/cache/restore@v5
         with:
           path: core/tools/sokol-shdc
@@ -1034,14 +1130,21 @@ jobs:
   #   orphan a sidecar key with no such symbol    (renamed/removed; hard)
   #   undocumented a public symbol with no prose  (soft report, not a gate yet)
   # structure.js runs the same clang AST dump the probe used (macOS: clang + SDK).
-  # Cheap job — always runs, including on docs-only changes (not gated).
+  # Runs after runner selection for verification, including docs-only PRs.
   reference-check:
+    if: github.event_name != 'schedule'
+    needs: changes
     timeout-minutes: 20
-    runs-on: macos-latest
+    runs-on: ${{ fromJSON(needs.changes.outputs.macos_runner) }}
     steps:
       - uses: actions/checkout@v5
 
+      - name: Check Air toolchain and local cache
+        if: runner.os == 'macOS' && runner.environment == 'self-hosted'
+        uses: ./.github/actions/air-runner
+
       - uses: actions/setup-node@v5
+        if: runner.environment != 'self-hosted'
         with:
           node-version: 24
 
@@ -1130,8 +1233,8 @@ jobs:
         shell: bash
         run: |
           python3 .github/scripts/check_build_warnings.py --capture "$RUNNER_TEMP/warning_build_12.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
-          cmake -S tools -B tools/build -DCMAKE_BUILD_TYPE=Release
-          cmake --build tools/build --config Release --parallel 4
+          cmake -S tools/trusscli -B tools/trusscli/build -DCMAKE_BUILD_TYPE=MinSizeRel
+          cmake --build tools/trusscli/build --config MinSizeRel --parallel 4
           TC_BUILD
 
       - name: Check build warnings (12)
@@ -1142,7 +1245,7 @@ jobs:
       - name: Compare merge-base and head; self-check head
         id: warning_build_13
         env:
-          BASE_REF: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          BASE_REF: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           HEAD_REF: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
         shell: bash
         run: |
@@ -1188,8 +1291,9 @@ jobs:
   # vendored version lines, provenance commits), every FetchContent_Declare
   # has a row, every listed path exists. Reads files only, no network. The
   # weekly upstream check is upstream-check.yml.
-  # Cheap and independent of the build — always runs (not gated).
+  # Cheap and independent of the build; runs on every verification event.
   header-state-check:
+    if: github.event_name != 'schedule'
     timeout-minutes: 5
     runs-on: ubuntu-latest
     steps:
@@ -1200,6 +1304,9 @@ jobs:
 
       - name: standalone file I/O and serial headers
         run: python3 .github/scripts/tests/test_standalone_headers.py -v
+
+      - name: MCP typed arguments reject unsupported types
+        run: python3 .github/scripts/tests/test_mcp_argument_types.py
 
       - name: test generated-file guard and regression checks
         if: always()
@@ -1227,6 +1334,14 @@ jobs:
         if: always()
         run: python3 .github/scripts/test_core_test_runner.py
 
+      - name: core shard balance regression checks
+        if: always()
+        run: python3 .github/scripts/tests/test_core_test_shards.py -v
+
+      - name: trusscli test runner regression checks
+        if: always()
+        run: python3 .github/scripts/tests/test_run_trusscli_tests.py -v
+
       - name: display test verdict regression checks
         if: always()
         run: python3 .github/scripts/tests/test_display_test_verdicts.py -v
@@ -1238,6 +1353,10 @@ jobs:
       - name: daily web sequencing regression checks
         if: always()
         run: python3 .github/scripts/tests/test_daily_workflow.py -v
+
+      - name: macOS event split regression checks
+        if: always()
+        run: python3 .github/scripts/tests/test_macos_ci.py -v
 
       - name: affected addon CI regression checks
         if: always()
@@ -1275,13 +1394,15 @@ jobs:
         if: always()
         run: python3 .github/scripts/tests/test_apt_dependencies.py -v
 
-      - name: shader target regression checks
+      - name: shader and app target regression checks
         if: always()
         run: |
           python3 .github/scripts/tests/test_shader_targets.py -v
+          python3 .github/scripts/tests/test_app_pch.py -v
           python3 .github/scripts/tests/test_hot_reload_paths.py -v
           python3 .github/scripts/tests/test_hot_reload_watcher.py -v
           python3 .github/scripts/tests/test_shared_build_regen.py -v
+          python3 .github/scripts/tests/test_build_info.py -v
 
       - name: core test symbol checker regression checks
         if: always()
@@ -1299,14 +1420,14 @@ jobs:
   # Keep one compiler-cache save per platform (#776). Every ccache-action save
   # gets a new timestamped key, and the old ones stay until the repository's
   # 10 GB Actions cache evicts entries, which then drops the newest ccache too.
-  # After the build jobs (and their post-step saves) on a main push, delete all
+  # After scheduled/manual main builds (and their post-step saves), delete all
   # but the newest main entry per prefix (key minus the timestamp). PR runs
   # still restore the newest main save through restore-keys. Not part of ci-ok.
   # ---------------------------------------------------------------------------
   ccache-prune:
     runs-on: ubuntu-latest
     needs: [build, build-android, build-web, render-regression]
-    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     permissions:
       actions: write
     steps:
@@ -1333,19 +1454,31 @@ jobs:
   # ---------------------------------------------------------------------------
   # Aggregate gate for branch protection. The ruleset requires ONLY this job,
   # so matrix/job renames never break required checks. It fails on any failed,
-  # canceled, or unexpectedly-skipped job; the four heavy build jobs may be
+  # canceled, or unexpectedly-skipped job; the heavy build jobs may be
   # skipped only when the `changes` gate declared the diff docs-only.
   # ---------------------------------------------------------------------------
+  # Cache refresh deliberately skips verification jobs; build failures still fail the run.
   ci-ok:
     runs-on: ubuntu-latest
-    needs: [changes, build, addon-tests, build-android, build-web, build-ios, reference-check, header-state-check, render-regression]
-    if: always()
+    needs: [changes, build, trusscli-tests, addon-tests, build-android, build-web, build-ios, reference-check, header-state-check, render-regression]
+    if: always() && github.event_name != 'schedule'
+    # Reads this run's jobs and their annotations (macOS runner shortage below).
+    permissions:
+      actions: read
+      checks: read
+      contents: read
     steps:
       - name: Verify job results
         env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
           DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
+          MACOS_FULL: ${{ needs.changes.outputs.macos_full }}
           R_CHANGES: ${{ needs.changes.result }}
           R_BUILD: ${{ needs.build.result }}
+          R_CLI: ${{ needs.trusscli-tests.result }}
           R_ADDONS: ${{ needs.addon-tests.result }}
           R_ANDROID: ${{ needs.build-android.result }}
           R_WEB: ${{ needs.build-web.result }}
@@ -1356,6 +1489,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
         run: |
           ok=1
+          retry=0  # failed or cancelled results; may be only macOS jobs that never got a runner
           check() { # name result skippable
             echo "$1: $2"
             case "$2" in
@@ -1365,21 +1499,47 @@ jobs:
                        else
                          echo "  -> unexpected skip"; ok=0
                        fi ;;
+              failure|cancelled|abandoned) retry=1 ;; # abandoned: a matrix job that never got a runner
               *) ok=0 ;;
             esac
           }
           check "addon-tests"     "$R_ADDONS"
           check "changes"         "$R_CHANGES"
           check "build"           "$R_BUILD"    skippable
+          check "trusscli-tests"  "$R_CLI"      skippable
           check "build-android"   "$R_ANDROID"  skippable
           check "build-web"       "$R_WEB"      skippable
-          check "build-ios"       "$R_IOS"      skippable
+          if [ "$EVENT_NAME" = "pull_request" ] && [ "${MACOS_FULL:-false}" != "true" ] && [ "$R_IOS" = "skipped" ]; then
+            echo "build-ios: skipped on PR (covered by merge queue)"
+          else
+            check "build-ios"       "$R_IOS"      skippable
+          fi
           check "reference-check" "$R_REF"
           check "header-state-check" "$R_HDR"
           if [ "$EVENT_NAME" != "pull_request" ] && [ "$EVENT_NAME" != "merge_group" ] && [ "$R_RENDER" = "skipped" ]; then
             echo "render-regression: skipped outside PR/merge queue (OK)"
           else
             check "render-regression" "$R_RENDER" skippable
+          fi
+          # GitHub's macOS arm64 runner shortage (owner 2026-12-10): a macOS job that
+          # GitHub cancelled because no runner picked it up does not block the merge.
+          # A macOS job that ran and failed still does. Remove once capacity recovers.
+          if [ "$ok" = "1" ] && [ "$retry" = "1" ]; then
+            jobs=$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs" \
+              --jq '.jobs[] | select(.name != "ci-ok" and .conclusion != "success" and .conclusion != "skipped")
+                    | "\(.id)\t\(.conclusion)\t\(.labels | map(select(startswith("macos"))) | length)\t\(.name)"')
+            [ -n "$jobs" ] || ok=0
+            while IFS=$'\t' read -r id conclusion mac name; do
+              [ -n "$id" ] || continue
+              if [ "$conclusion" = cancelled ] && [ "$mac" -gt 0 ] &&
+                 gh api "repos/$REPO/check-runs/$id/annotations" --jq '.[].message' | grep -q "not acquired by Runner"; then
+                echo "  $name: no macOS runner was available (not blocking)"
+              else
+                echo "  $name: $conclusion"; ok=0
+              fi
+            done <<<"$jobs"
+          elif [ "$retry" = "1" ]; then
+            ok=0
           fi
           [ "$ok" = "1" ] || { echo "ci-ok: FAILING"; exit 1; }
           echo "ci-ok: all good"

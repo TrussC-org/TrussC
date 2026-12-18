@@ -13,7 +13,7 @@ import unittest
 from test_window_pixel_size import body
 
 ROOT = Path(__file__).resolve().parents[3]
-NATIVE = (ROOT / 'core/include/sokol/sokol_app_tc.h').read_text(encoding='utf-8')
+NATIVE = (ROOT / 'core/include/tc/app/backend/tc_app.h').read_text(encoding='utf-8')
 
 
 def execute(source, *, expected_failure=False):
@@ -21,7 +21,7 @@ def execute(source, *, expected_failure=False):
         cpp = Path(temporary) / 'probe.cpp'
         binary = Path(temporary) / 'probe'
         cpp.write_text(source, encoding='utf-8')
-        subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++20', '-I', str(ROOT / 'core/include/sokol'),
+        subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++20', '-I', str(ROOT / 'core/include/sokol'), '-I', str(ROOT / 'core/include/tc/app/backend'),
                         str(cpp), '-o', str(binary)], check=True)
         result = subprocess.run([str(binary)], capture_output=expected_failure)
         if expected_failure:
@@ -35,8 +35,8 @@ class WindowDecoration(unittest.TestCase):
         # The core runtimeSettings test checks WindowSettings -> sapp_desc.
         # Complete the transfer through the shared desktop normalizer here.
         execute(r'''
-#include "sokol_app_tc.h"
-#include "util/sokol_window_native.h"
+#include "tc_app.h"
+#include "tc_app_window_native.h"
 #include <cassert>
 int main() {
     sapp_desc desc{};

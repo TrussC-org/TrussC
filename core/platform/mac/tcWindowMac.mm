@@ -3,7 +3,7 @@
 // =============================================================================
 // The native windowing layer (NSWindow + CAMetalLayer + per-window
 // CADisplayLink, occlusion-gated ticks, sapp_event conversion with the full
-// sokol_app keycode table) lives in sokol/sokol_app_tc.h and knows nothing
+// sokol_app keycode table) lives in tc/app/backend/tc_app.h and knows nothing
 // about TrussC. This file maps its C API onto TrussC:
 //   tick_cb   -> WindowContext switch + per-window dt + update/draw the tree
 //   event_cb  -> CoreEvents + App hooks + Node-tree dispatch (same keycode
@@ -16,7 +16,7 @@
 
 #if defined(__APPLE__)
 #import <Cocoa/Cocoa.h>      // NSWindow (per-window setSize)
-#include "sokol_app_tc.h"   // declarations only (impl lives in sokol_impl.mm)
+#include "tc/app/backend/tc_app.h"   // declarations only (impl lives in sokol_impl.mm)
 
 using namespace trussc;
 

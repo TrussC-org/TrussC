@@ -56,7 +56,12 @@ public:
         float ndcX = (screenX / viewW) * 2.0f - 1.0f;
         float ndcY = 1.0f - (screenY / viewH) * 2.0f;
 
-        Mat4 invMvp = (projection * view).inverted();
+        Mat4 invMvp;
+        // Orthographic screen matrices have small determinants at ordinary
+        // desktop resolutions; use the scale-relative checked inverse.
+        if (!(projection * view).tryInvert(invMvp)) {
+            return Ray::fromScreenPoint2D(screenX + viewX, screenY + viewY);
+        }
         Vec4 nearClip = invMvp * Vec4(ndcX, ndcY, internal::ndcNearZ(), 1.0f);
         Vec4 midClip  = invMvp * Vec4(ndcX, ndcY, internal::ndcMidZ(),  1.0f);
         if (std::abs(nearClip.w) < 1e-7f || std::abs(midClip.w) < 1e-7f) {
@@ -101,6 +106,9 @@ inline void registerCameraContext(const Mat4& view, const Mat4& projection,
 struct PickRaySource {
     float screenX = 0.0f;
     float screenY = 0.0f;
+    // Layer/viewport descendants are picked through the composed image's
+    // enclosing camera, rather than their offscreen or viewport camera stamp.
+    bool compositedSubtree = false;
     bool hasFixedRay = false;
     Ray fixedRay;
 

@@ -3,6 +3,7 @@
 // =============================================================================
 
 #include "tc/network/tcUdpSocket.h"
+#include "tc/utils/tcThreadName.h"
 #include <mutex>
 #include <thread>
 #include "tc/network/tcSocketInternal.h"
@@ -425,6 +426,7 @@ void UdpSocket::State::processNetwork() {
 }
 
 void UdpSocket::State::receiveThreadFunc() {
+    trussc::setCurrentThreadName("udp-read");
     udpWorkerState = this;
     // In thread mode, we use blocking IO or select/poll
     // Re-implementing with select/poll to allow proper stopping

@@ -1,5 +1,5 @@
 // =============================================================================
-// videoGrabberFrameQueueExample - Timestamped frame queue (measurement capture)
+// videoGrabberFrameQueueExample - View live camera video and a filmstrip of queued frames with capture time intervals.
 // =============================================================================
 // getPixels()/isFrameNew() only ever see the LATEST frame: a camera running
 // faster than the app loop silently loses frames, and a timestamp you take in

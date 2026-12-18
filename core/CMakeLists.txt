@@ -185,6 +185,18 @@ endif()
 
 add_library(tc::TrussC ALIAS TrussC)
 
+# Configuration alone controls the profiler, including multi-config generators.
+# PUBLIC keeps inline Node scopes identical in core, apps, addons and reload guests.
+target_compile_definitions(TrussC PUBLIC TC_PROFILER=$<IF:$<CONFIG:Release,MinSizeRel>,0,1>)
+
+# Sampling walks frame pointers in core, addons and application callbacks.
+if(NOT MSVC AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(TrussC PUBLIC "$<$<AND:$<NOT:$<CONFIG:Release,MinSizeRel>>,$<COMPILE_LANGUAGE:C,CXX,OBJC,OBJCXX>>:-fno-omit-frame-pointer>")
+endif()
+
+# ld64 otherwise folds identical functions and may report a different symbol's name.
+target_link_options(TrussC PUBLIC "$<$<AND:$<PLATFORM_ID:Darwin>,$<NOT:$<CONFIG:Release,MinSizeRel>>>:LINKER:-no_deduplicate>")
+
 # Other compilers await measurement: .mm/OBJCXX, universal builds, GCC .gch size, Emscripten.
 if(MSVC)
     target_precompile_headers(TrussC PRIVATE <TrussC.h>)

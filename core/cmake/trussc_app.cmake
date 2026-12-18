@@ -38,6 +38,61 @@ endif()
 # trussc_compile_shaders() (also used by core and addons)
 include("${CMAKE_CURRENT_LIST_DIR}/trussc_shaders.cmake")
 
+# Sets <out> to the ccache/sccache executable the target's C++ compiles go
+# through, or to "" when none is recognized. ccache does not cache PCH
+# compiles, so a cached clean rebuild becomes a full rebuild with a PCH.
+# Recognized: a literal launcher (Makefile/Ninja only; Xcode and Visual Studio
+# ignore it) and a compiler that resolves to ccache/sccache (e.g. the
+# /usr/lib/ccache/g++ symlink). Custom wrappers are not recognized.
+function(_tc_app_compiler_cache target out)
+    set(_tools "${CMAKE_CXX_COMPILER}")
+    get_target_property(_launcher ${target} CXX_COMPILER_LAUNCHER)
+    if(_launcher AND CMAKE_GENERATOR MATCHES "Makefiles|Ninja")
+        list(GET _launcher 0 _command)
+        if(NOT IS_ABSOLUTE "${_command}")
+            # NO_CACHE needs CMake 3.21; drop the cache entry by hand instead.
+            find_program(_tc_launcher_path NAMES "${_command}")
+            if(_tc_launcher_path)
+                set(_command "${_tc_launcher_path}")
+            endif()
+            unset(_tc_launcher_path CACHE)
+        endif()
+        list(APPEND _tools "${_command}")
+    endif()
+    foreach(_tool IN LISTS _tools)
+        if(EXISTS "${_tool}")
+            get_filename_component(_tool "${_tool}" REALPATH)
+        endif()
+        get_filename_component(_name "${_tool}" NAME_WE)
+        if(_name MATCHES "^(ccache|sccache)$")
+            set(${out} "${_name}" PARENT_SCOPE)
+            return()
+        endif()
+    endforeach()
+    set(${out} "" PARENT_SCOPE)
+endfunction()
+
+# App PCH: on by default, off when a compiler cache is recognized.
+# set(TRUSSC_APP_PCH ON/OFF) in local.cmake overrides both.
+function(_tc_app_precompile_headers target)
+    if(DEFINED TRUSSC_APP_PCH)
+        set(_pch "${TRUSSC_APP_PCH}")
+    else()
+        _tc_app_compiler_cache(${target} _cache)
+        if(_cache)
+            set(_pch OFF)
+            if(NOT target STREQUAL "guest")
+                message(STATUS "[${target}] App PCH off: ${_cache} is in use (set TRUSSC_APP_PCH in local.cmake to override)")
+            endif()
+        else()
+            set(_pch ON)
+        endif()
+    endif()
+    if(_pch)
+        target_precompile_headers(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:<TrussC.h$<ANGLE-R>>")
+    endif()
+endfunction()
+
 macro(trussc_app)
     # Resolve source-relative core paths before deriving any app/core paths.
     get_filename_component(TRUSSC_DIR "${TRUSSC_DIR}" ABSOLUTE
@@ -269,6 +324,13 @@ endif()
     # Create target
     if(_TC_HOT_RELOAD)
         message(STATUS "[${_TC_PROJECT_NAME}] Hot reload enabled — building Host + Guest")
+        # Windows DLLs cannot import host data without dllimport. Route profiler
+        # scope access through a function in the app's guest and addons alike.
+        # INTERFACE: the shared core is an imported target, and core itself sits
+        # in the host, where the inline slot is fine.
+        if(WIN32)
+            target_compile_definitions(TrussC INTERFACE TC_PROFILE_SCOPE_CALL)
+        endif()
 
         # Split sources: main.cpp → Host, everything else → Guest
         set(_TC_HOST_SOURCES "")
@@ -332,10 +394,7 @@ endif()
             target_compile_options(guest PRIVATE -O0)
         endif()
 
-        # Guest: precompile TrussC.h. The header is the dominant cost when
-        # parsing each guest .cpp (~2s for ~2700 lines), so caching it once
-        # per build dramatically shortens reload turnaround.
-        target_precompile_headers(guest PRIVATE <TrussC.h>)
+        # Guest: precompile TrussC.h. Apply after local.cmake, like the host.
         # Linux/GCC: disable STB_GNU_UNIQUE bindings for the Guest. GCC's
         # default -fgnu-unique-symbols marks Meyer's singletons (inline
         # function static locals like `static Foo& instance(){ static Foo f; }`)
@@ -343,7 +402,7 @@ endif()
         # dlclose() does not destroy them and a subsequent dlopen() reuses
         # the same memory. On hot reload this leaves stale, "already
         # initialized" state behind in the new Guest, e.g. tcxImGui's
-        # ImGuiManager singleton keeps initialized_=true so simgui_setup()
+        # tcx::imgui::Manager singleton keeps initialized_=true so simgui_setup()
         # short-circuits and ImGui::CreateContext() never runs — the next
         # ImGui::GetIO() then dereferences a NULL GImGui and crashes.
         # macOS/Windows use different binding rules and aren't affected.
@@ -355,6 +414,8 @@ endif()
         # macOS/Linux use flat namespace lookup; Windows uses import library.
         if(APPLE)
             target_link_options(guest PRIVATE -undefined dynamic_lookup)
+            # The guest bypasses TrussC's PUBLIC link usage requirements.
+            target_link_options(guest PRIVATE "$<$<AND:$<PLATFORM_ID:Darwin>,$<NOT:$<CONFIG:Release,MinSizeRel>>>:LINKER:-no_deduplicate>")
         elseif(WIN32)
             # Windows: Guest imports Host symbols via a separate library (below).
         else()
@@ -560,6 +621,22 @@ file(WRITE \"${_TC_HOST_IMPORT_DEF}\" \"NAME \\\"$<TARGET_FILE_NAME:${PROJECT_NA
     # guest target already gets this; keep the normal build consistent.
     target_include_directories(${PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
+    # C4996 ([[deprecated]] and CRT deprecations) is normally level 3.
+    # Show it at MSVC's default /W1 without raising other warning levels.
+    # The CRT "use the _s version" / POSIX-name notices share C4996; keep them
+    # hidden as before. Defined empty, so an app's own plain
+    # `#define _CRT_SECURE_NO_WARNINGS` is an identical redefinition (no C4005).
+    # PRIVATE keeps this policy on app sources, including hot-reload code.
+    if(MSVC)
+        foreach(_tc_target ${PROJECT_NAME} guest)
+            if(TARGET ${_tc_target})
+                target_compile_options(${_tc_target} PRIVATE /w14996)
+                target_compile_definitions(${_tc_target} PRIVATE
+                    _CRT_SECURE_NO_WARNINGS= _CRT_NONSTDC_NO_WARNINGS=)
+            endif()
+        endforeach()
+    endif()
+
     # Opt-in compiler warnings on the USER's own sources (`trusscli build
     # --warnings` passes -DTRUSSC_WARNINGS=ON). TrussC / sokol / stb headers are
     # SYSTEM includes (see core/CMakeLists.txt), so only the app's code is
@@ -605,41 +682,21 @@ file(WRITE \"${_TC_HOST_IMPORT_DEF}\" \"NAME \\\"$<TARGET_FILE_NAME:${PROJECT_NA
         endif()
     endif()
 
-    # Build info — injected as compile definitions, read back through
-    # tc::BuildInfo (see core/include/tcBuildInfo.h). Timestamps reflect the
-    # moment CMake configured the project, so `cmake ..` refreshes them.
-    string(TIMESTAMP _tc_build_unix     "%s")
-    string(TIMESTAMP _tc_build_date     "%Y-%m-%d")
-    string(TIMESTAMP _tc_build_time     "%H:%M:%S")
-    string(TIMESTAMP _tc_build_datetime "%Y-%m-%d %H:%M:%S")
-    string(TIMESTAMP _tc_build_year     "%Y")
-    string(TIMESTAMP _tc_build_month    "%m")
-    string(TIMESTAMP _tc_build_day      "%d")
-    string(TIMESTAMP _tc_build_hour     "%H")
-    string(TIMESTAMP _tc_build_minute   "%M")
-    string(TIMESTAMP _tc_build_second   "%S")
-    # Normalize to plain decimal integers so they're valid C++ literals.
-    # "09" would be read as invalid octal; using string(REGEX REPLACE "^0" ...)
-    # would also collapse "00" all the way to "" (CMake's replace re-anchors
-    # after each match), breaking midnight / :00 builds — math(EXPR) sidesteps
-    # both traps.
-    math(EXPR _tc_build_month  "${_tc_build_month}")
-    math(EXPR _tc_build_day    "${_tc_build_day}")
-    math(EXPR _tc_build_hour   "${_tc_build_hour}")
-    math(EXPR _tc_build_minute "${_tc_build_minute}")
-    math(EXPR _tc_build_second "${_tc_build_second}")
-    target_compile_definitions(${PROJECT_NAME} PRIVATE
-        TRUSSC_BUILD_DATE="${_tc_build_date}"
-        TRUSSC_BUILD_TIME="${_tc_build_time}"
-        TRUSSC_BUILD_DATETIME="${_tc_build_datetime}"
-        TRUSSC_BUILD_UNIX=${_tc_build_unix}LL
-        TRUSSC_BUILD_YEAR=${_tc_build_year}
-        TRUSSC_BUILD_MONTH=${_tc_build_month}
-        TRUSSC_BUILD_DAY=${_tc_build_day}
-        TRUSSC_BUILD_HOUR=${_tc_build_hour}
-        TRUSSC_BUILD_MINUTE=${_tc_build_minute}
-        TRUSSC_BUILD_SECOND=${_tc_build_second}
-    )
+    # Only this small source carries the time. The producer runs before app
+    # compilation on every build, and preserves the file when content matches.
+    # One path for every configuration: Xcode needs a source path without
+    # generator expressions, and each build rewrites the time anyway.
+    set(_tc_build_info "${CMAKE_CURRENT_BINARY_DIR}/tc_build_info/tc_build_info.cpp")
+    add_custom_target(${PROJECT_NAME}_build_info
+        COMMAND "${CMAKE_COMMAND}" "-DOUTPUT=${_tc_build_info}"
+            -P "${TRUSSC_DIR}/cmake/tc_build_info.cmake"
+        BYPRODUCTS "${_tc_build_info}"
+        VERBATIM)
+    add_dependencies(${PROJECT_NAME} ${PROJECT_NAME}_build_info)
+    target_sources(${PROJECT_NAME} PRIVATE "${_tc_build_info}")
+    # Keep this translation unit tiny even if the app enables a PCH or unity.
+    set_source_files_properties("${_tc_build_info}" PROPERTIES
+        GENERATED ON SKIP_PRECOMPILE_HEADERS ON SKIP_UNITY_BUILD_INCLUSION ON)
 
     # Ensure the hot reload check runs BEFORE any compilation starts.
     # If the check fails (state changed), the build stops immediately
@@ -734,6 +791,13 @@ file(WRITE \"${_TC_HOST_IMPORT_DEF}\" \"NAME \\\"$<TARGET_FILE_NAME:${PROJECT_NA
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/local.cmake")
         include("${CMAKE_CURRENT_SOURCE_DIR}/local.cmake")
         message(STATUS "[${PROJECT_NAME}] Loaded local.cmake")
+    endif()
+
+    # Apply after local.cmake so one project-local switch controls both targets.
+    # Restrict the PCH to C++: C and Objective-C sources retain their language.
+    _tc_app_precompile_headers(${PROJECT_NAME})
+    if(TARGET guest)
+        _tc_app_precompile_headers(guest)
     endif()
 
     # Names and Info.plist local.cmake may set (the CMake target stays ${PROJECT_NAME}):

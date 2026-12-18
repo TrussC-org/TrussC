@@ -149,7 +149,7 @@ using namespace std;
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 #endif
 
-void tcxLua::setTrussCGeneratedBindings(const std::shared_ptr<sol::state>& lua) {
+void tcx::lua::Bindings::setTrussCGeneratedBindings(const std::shared_ptr<sol::state>& lua) {
 ${body}}
 
 #ifdef _MSC_VER

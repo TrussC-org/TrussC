@@ -12,7 +12,7 @@ import tempfile
 from test_web_window_controls import body
 
 ROOT = Path(__file__).resolve().parents[3]
-NATIVE = Path(os.environ.get('TC_BOOTSTRAP_NATIVE', ROOT/'core/include/sokol/sokol_app_tc.h')).read_text(encoding='utf-8')
+NATIVE = Path(os.environ.get('TC_BOOTSTRAP_NATIVE', ROOT/'core/include/tc/app/backend/tc_app.h')).read_text(encoding='utf-8')
 parts = []
 for index, platform in enumerate(('mac', 'win32', 'x11')):
     start = NATIVE.index('static bool _sapp_tc_app_events_enabled(', 0 if index == 0 else start + 1)
@@ -160,8 +160,8 @@ prefix = r'''
 int checks=0,failures=0;
 void check(const char* label,bool ok) { ++checks; if (!ok) { ++failures; printf("bootstrap: FAIL: %s\n",label); } }
 '''
-prefix+='#include "sokol_app_tc.h"\n#include "util/sokol_window_creation.h"\n'
-prefix+=(ROOT/'core/include/sokol/util/sokol_window_event.h').read_text(encoding='utf-8').replace('#pragma once','')+'\n'
+prefix+='#include "tc_app.h"\n#include "tc_app_window_creation.h"\n'
+prefix+=(ROOT/'core/include/tc/app/backend/tc_app_window_event.h').read_text(encoding='utf-8').replace('#pragma once','')+'\n'
 source = prefix + ''.join(parts) + r'''
 int main() { mac::run();win32::run();x11::run();single_web::run();single_ios::run();single_android::run(); printf("bootstrap: %d checks, %d failures\n",checks,failures); return failures?1:0; }
 '''
@@ -175,7 +175,7 @@ results = []
 with tempfile.TemporaryDirectory(prefix='tc-bootstrap-') as folder:
     for name, code in variants:
         cpp=Path(folder)/'probe.cpp'; binary=Path(folder)/'probe'; cpp.write_text(code,encoding='utf-8')
-        subprocess.run([os.environ.get('CXX','c++'),'-std=c++20','-I'+str(ROOT/'core/include/sokol'),str(cpp),'-o',str(binary)],check=True)
+        subprocess.run([os.environ.get('CXX','c++'),'-std=c++20','-I'+str(ROOT/'core/include/sokol'), '-I'+str(ROOT/'core/include/tc/app/backend'),str(cpp),'-o',str(binary)],check=True)
         result=subprocess.run([str(binary)],text=True,encoding='utf-8',stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=15)
         failed=result.stdout.count('bootstrap: FAIL:')
         print(name,result.stdout,flush=True)

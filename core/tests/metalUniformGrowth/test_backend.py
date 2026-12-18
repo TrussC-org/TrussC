@@ -80,6 +80,14 @@ def main():
                        "-Wno-unused-function", "-Wno-arc-bridge-casts-disallowed-in-nonarc", "-x", "objective-c++",
                        str(path / "seam.mm"), "-l:libobjc.so.4", "-o", str(path / "seam")], check=True)
             result |= subprocess.run([str(path / "seam")]).returncode
+        sync_names = ["_sg_mtl_finish_blit_cmd_encoder", "_sg_mtl_discard_backend",
+                      "_sg_mtl_write_buffer_transient", "_sg_mtl_write_image_transient"]
+        (path / "sync.inc").write_text("\n".join(extract(source, name) for name in sync_names), encoding="utf-8")
+        (path / "sync.mm").write_text((HERE / "sync_mock.mm").read_text(encoding="utf-8"), encoding="utf-8")
+        run_build(["clang++", "-std=c++20", "-Wall", "-Wextra", "-Werror",
+                   "-Wno-unused-function", "-x", "objective-c++", str(path / "sync.mm"),
+                   "-l:libobjc.so.4", "-o", str(path / "sync")], check=True)
+        result |= subprocess.run([str(path / "sync")]).returncode
         return result
 
 

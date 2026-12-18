@@ -2,7 +2,7 @@
 
 Standalone headless unit test; no Android SDK, display or TrussC runtime is linked.
 CMake extracts the production Android event, cleanup, frame callback and loop
-functions from `sokol_app_tc.h` into the build tree. Deterministic native seams
+functions from `tc_app.h` into the build tree. Deterministic native seams
 exercise consumed / unconsumed / canceled Back key-up, request veto, ordered quit,
 cleanup after Activity destroy, and both fallback and Choreographer paths.
 The reverse UI pipe and JNI seams check task backgrounding without finish or

@@ -41,7 +41,7 @@ def main():
         flags += ['-isystem', str(include)]
     source = root / 'core/platform/win/sokol_impl.cpp'
     include = root / 'core/include/sokol'
-    command = [*flags, '-I', str(include), str(source)]
+    command = [*flags, '-I', str(root / 'core/include'), '-I', str(include), str(source)]
     print('Checking full Windows sokol_impl.cpp:', ' '.join(command), flush=True)
     subprocess.run(command, check=True)
     # Runtime owns the new control HWND and prestarted watchdog outside sokol.
@@ -58,23 +58,30 @@ def main():
         print('Checking Windows Runtime TU:', relative, flush=True)
         # Match core's header switches; the native fixture defines them empty.
         subprocess.run([*flags, '-DWIN32_LEAN_AND_MEAN=', '-DNOMINMAX=', '-I', str(root / 'core/include'),
-                        '-I', str(include), '-I', str(root / 'core/include/tc/gpu/shaders'),
+                        '-I', str(include), '-I', str(root / 'core/include/tc/app/backend'),
+                        '-I', str(root / 'core/include/tc/gpu/shaders'),
                         str(path)], check=True)
     print('Windows implementation syntax: PASS', flush=True)
     if args.mutations:
         # Compile the same production TU with only its QPC helper removed.
         # Keep real declarations, Windows headers and every other backend body.
         with tempfile.TemporaryDirectory(prefix='tc-windows-syntax-') as temp:
-            copy = Path(temp) / 'sokol'; copy.mkdir()
-            for path in include.iterdir():
-                if path.name != 'sokol_app_tc.h':
-                    (copy / path.name).symlink_to(path)
-            (copy.parent / 'tc').symlink_to(root / 'core/include/tc')
-            text = (include / 'sokol_app_tc.h').read_text(encoding='utf-8')
+            copy = Path(temp)
+            backend = copy / 'tc/app/backend'; backend.mkdir(parents=True)
+            for path in (root / 'core/include/tc').iterdir():
+                if path.name != 'app':
+                    (copy / 'tc' / path.name).symlink_to(path)
+            for path in (root / 'core/include/tc/app').iterdir():
+                if path.name != 'backend':
+                    (copy / 'tc/app' / path.name).symlink_to(path)
+            for path in (root / 'core/include/tc/app/backend').iterdir():
+                if path.name != 'tc_app.h':
+                    (backend / path.name).symlink_to(path)
+            text = (root / 'core/include/tc/app/backend/tc_app.h').read_text(encoding='utf-8')
             begin = text.index('static double _sapp_tc_now(void) {', text.index('static void _sapp_tc_win32_close'))
             end = text.index('\n}', begin) + 2
-            (copy / 'sokol_app_tc.h').write_text(text[:begin] + text[end:], encoding='utf-8')
-            result = subprocess.run([*flags, '-I', str(copy), str(source)],
+            (backend / 'tc_app.h').write_text(text[:begin] + text[end:], encoding='utf-8')
+            result = subprocess.run([*flags, '-I', str(copy), '-I', str(include), str(source)],
                                     text=True, encoding='utf-8', stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             print(result.stdout, end='')
             if result.returncode == 0 or "undeclared identifier '_sapp_tc_now'" not in result.stdout:

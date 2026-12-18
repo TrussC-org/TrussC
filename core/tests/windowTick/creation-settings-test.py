@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[3]
 OUT = Path(os.environ.get('TC_CREATION_SETTINGS_OUTPUT', ROOT / '.verification/creation-settings'))
 OUT.mkdir(parents=True, exist_ok=True)
 body = runpy.run_path(str(Path(__file__).with_name('native-event-fixture.py')))['body']
-NATIVE = (ROOT / 'core/include/sokol/sokol_app_tc.h').read_text(encoding='utf-8')
+NATIVE = (ROOT / 'core/include/tc/app/backend/tc_app.h').read_text(encoding='utf-8')
 HEADER = (ROOT / 'core/include/TrussC.h').read_text(encoding='utf-8')
 TEMPLATE = Path(__file__).with_name('creation-settings.cpp').read_text(encoding='utf-8')
 FILES = {'mac': 'mac/tcWindowMac.mm', 'win': 'win/tcWindowWin.cpp',
@@ -196,7 +196,7 @@ def main():
                 cpp = OUT / (name + '.cpp')
                 cpp.write_text(code, encoding='utf-8')
                 binary = scratch / name
-                command = [os.environ.get('CXX', 'c++'), '-std=c++20', '-I', str(ROOT / 'core/include/sokol'),
+                command = [os.environ.get('CXX', 'c++'), '-std=c++20', '-I', str(ROOT / 'core/include/sokol'), '-I', str(ROOT / 'core/include/tc/app/backend'),
                            '-DTEST_' + backend.upper(), '-D' + ('SOKOL_GLES3' if backend == 'egl' else 'SOKOL_GLCORE'),
                            str(cpp), '-o', str(binary)]
                 with (OUT / (name + '-build.log')).open('w', encoding='utf-8') as log:

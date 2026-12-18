@@ -256,18 +256,18 @@ void cameraChecks() {
     cam.setControlArea(Rect(0, 0, 100, 100));
     cam.enableMouseInput();
     auto drag = [&](float x) { feed(SAPP_EVENTTYPE_MOUSE_MOVE, x, 20, SAPP_MODIFIER_LMB); };
-    auto position = cam.getPosition();
+    auto position = cam.getPos();
     treeConsumes = true;
     feed(SAPP_EVENTTYPE_MOUSE_DOWN); drag(40); feed(SAPP_EVENTTYPE_MOUSE_UP);
-    check("node-owned press prevents orbit", cam.getPosition() == position);
+    check("node-owned press prevents orbit", cam.getPos() == position);
     treeConsumes = false;
     feed(SAPP_EVENTTYPE_MOUSE_DOWN, 90, 20); drag(95);
-    check("background press orbits", cam.getPosition() != position);
+    check("background press orbits", cam.getPos() != position);
     releaseConsumes = true;
     feed(SAPP_EVENTTYPE_MOUSE_UP, 20, 20);
-    position = cam.getPosition();
+    position = cam.getPos();
     // A later drag without a new accepted press must not resurrect the orbit.
-    drag(70); check("release over consuming node ends camera gesture", cam.getPosition() == position);
+    drag(70); check("release over consuming node ends camera gesture", cam.getPos() == position);
     releaseConsumes = false;
     std::vector<sapp_event_type> endings{SAPP_EVENTTYPE_UNFOCUSED};
 #if defined(_WIN32) || defined(__EMSCRIPTEN__) || (defined(__linux__) && !defined(__ANDROID__))
@@ -276,14 +276,14 @@ void cameraChecks() {
     for (auto end : endings) {
         feed(SAPP_EVENTTYPE_MOUSE_DOWN, 90, 20);
         feed(end, 95, 20); // move without held bits recovers a lost button
-        position = cam.getPosition(); drag(70);
-        check("synthetic release ends camera gesture", cam.getPosition() == position);
+        position = cam.getPos(); drag(70);
+        check("synthetic release ends camera gesture", cam.getPos() == position);
     }
     setTouchAsMouse(true);
     feed(SAPP_EVENTTYPE_TOUCHES_BEGAN, 90, 20);
     feed(SAPP_EVENTTYPE_TOUCHES_CANCELLED, 90, 20);
-    position = cam.getPosition(); drag(70);
-    check("touch cancel ends camera gesture", cam.getPosition() == position);
+    position = cam.getPos(); drag(70);
+    check("touch cancel ends camera gesture", cam.getPos() == position);
     setTouchAsMouse(false);
     treeConsumes = true; feed(SAPP_EVENTTYPE_MOUSE_MOVE); treeConsumes = false;
     float distance = cam.getDistance();
@@ -297,11 +297,11 @@ void cameraChecks() {
     check("horizontal-only scroll is not consumed", !scroll.consumed);
     cam.setDragModifier(EasyCam::Modifier::Shift);
     feed(SAPP_EVENTTYPE_MOUSE_DOWN, 90, 20, SAPP_MODIFIER_SHIFT);
-    drag(95); position = cam.getPosition();
+    drag(95); position = cam.getPos();
     feed(SAPP_EVENTTYPE_MOUSE_UP, 90, 20); drag(70);
-    check("modifier release does not strand camera gesture", cam.getPosition() == position);
-    feed(SAPP_EVENTTYPE_MOUSE_DOWN, 90, 20); position = cam.getPosition(); drag(95);
-    check("press without required modifier never starts gesture", cam.getPosition() == position);
+    check("modifier release does not strand camera gesture", cam.getPos() == position);
+    feed(SAPP_EVENTTYPE_MOUSE_DOWN, 90, 20); position = cam.getPos(); drag(95);
+    check("press without required modifier never starts gesture", cam.getPos() == position);
     feed(SAPP_EVENTTYPE_MOUSE_UP, 90, 20);
     cam.setDragModifier(EasyCam::Modifier::None);
     auto buttonEvent = [](sapp_event_type type, sapp_mousebutton button) {
@@ -314,14 +314,14 @@ void cameraChecks() {
     buttonEvent(SAPP_EVENTTYPE_MOUSE_DOWN, SAPP_MOUSEBUTTON_MIDDLE);
     buttonEvent(SAPP_EVENTTYPE_MOUSE_UP, SAPP_MOUSEBUTTON_LEFT);
     buttonEvent(SAPP_EVENTTYPE_MOUSE_UP, SAPP_MOUSEBUTTON_MIDDLE);
-    position = cam.getPosition();
+    position = cam.getPos();
     cam.mouseDragged(95, 25, static_cast<int>(MouseButton::Left));
     cam.mouseDragged(95, 25, static_cast<int>(MouseButton::Middle));
-    check("each owned button release ends its gesture", cam.getPosition() == position);
+    check("each owned button release ends its gesture", cam.getPos() == position);
     feed(SAPP_EVENTTYPE_MOUSE_DOWN, 90, 20);
     cam.disableMouseInput(); cam.enableMouseInput();
-    position = cam.getPosition(); drag(95);
-    check("disabling ends an owned gesture", cam.getPosition() == position);
+    position = cam.getPos(); drag(95);
+    check("disabling ends an owned gesture", cam.getPos() == position);
     feed(SAPP_EVENTTYPE_MOUSE_UP, 95, 20);
     cam.disableMouseInput(); order.clear();
 }

@@ -25,7 +25,7 @@ void front(Window& w) { ++fronts; frontTarget = &w; }
 int main() {
     getMainThreadId();
     internal::beginRuntimeRun(); internal::beginFrameworkLifetime();
-    const auto missingPosition = getWindowPosition();
+    const auto missingPosition = getWindowPos();
     const bool missingQueries = missingPosition.x == 0 && missingPosition.y == 0 &&
         getAspectRatio() == 0 && worldToScreen({1, 2, 3}) == Vec3{} &&
         screenToWorld({1, 2}) == Vec3{} && getScale() == 0;

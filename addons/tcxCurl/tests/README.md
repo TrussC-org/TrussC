@@ -1,7 +1,7 @@
 # tcxCurl tests
 
 Headless console test (no window) for the code behind
-`HttpClient::setVerbose(true)`: which parts of curl's debug output are shown
+`tcx::curl::HttpClient::setVerbose(true)`: which parts of curl's debug output are shown
 as `<redacted>`. Also checks the default SSL option bits: Windows uses native
 CAs and best-effort revocation without disabling revocation; other platforms
 keep curl defaults. No network or display is needed.

@@ -44,7 +44,7 @@ pool_settings = [(field, pool_defaults[key]) for field, key in pool_fields]
 # Compile the actual renewal and caller restoration bodies against real EGL.
 # Only window-surface allocation is forced to fail. Verify terminal failure,
 # then restore the separate EGL fixture for the remaining real GPU checks.
-native = (Path(inc)/'sokol/sokol_app_tc.h').read_text(encoding='utf-8')
+native = (Path(inc)/'tc/app/backend/tc_app.h').read_text(encoding='utf-8')
 def body(marker):
     start = native.index(marker)
     opening = native.index('{', start)

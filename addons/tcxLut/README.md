@@ -1,8 +1,15 @@
 # tcxLut
 
+Public C++ names live in `tcx::lut`. Compatibility names are deprecated and will be removed in v1.0.0.
+
+```cpp
+void tcApp::setup() { tcx::lut::LutShader shader; }
+```
+Use `<tcxLut.h>`. The types remain `tcx::lut::Lut3D` and `tcx::lut::LutShader`; the latter avoids a collision with the core `Shader` name.
+
 Load 1D curves, 3D color tables, and 1D shaper + 3D `.cube` LUTs on the CPU
 and GPU. Add `tcxLut` to `addons.make` and include `<tcLut.h>`.
-The existing `Lut3D` name is retained for all three forms; `load()` selects the
+The existing `tcx::lut::Lut3D` name is retained for all three forms; `load()` selects the
 stages from the file, with no kind selection needed.
 
 ```cpp
@@ -44,7 +51,7 @@ An empty or cleared LUT returns the input unchanged. Pass finite RGB inputs;
 inputs to each stage are clamped to 0..1. The 1D table retains float outputs,
 including values outside 0..1; a following 3D stage clamps its input.
 The CPU uses the same table precision and interpolation as the GPU.
-`LutShader::setBlend()` blends the final transformed RGB with source RGB and
+`tcx::lut::LutShader::setBlend()` blends the final transformed RGB with source RGB and
 preserves source alpha before the usual drawing blend.
 
 The GPU stores the 1D table in an N×1 RGBA32F texture and interpolates with
@@ -62,7 +69,7 @@ Changing `setFilter()` affects only the 3D stage; 1D curves stay linear.
 | `int getSize() const` | 3D side length, or 0 for a 1D-only or empty LUT. |
 | `const std::string& getTitle() const` | File TITLE, or the file stem when no title is given. |
 | `setFilter()` / `getFilter()` | 3D texture filter (linear by default). |
-| `getImage()` / `getView()` / `getSampler()` | Raw 3D resource access; use `LutShader` to apply all loaded stages. A 1D-only LUT binds an internal identity 3D texture. |
+| `getImage()` / `getView()` / `getSampler()` | Raw 3D resource access; use `tcx::lut::LutShader` to apply all loaded stages. A 1D-only LUT binds an internal identity 3D texture. |
 | `void clear()` | Release GPU resources and CPU tables, and reset size and title. |
 
 Sizes must be at least 2. Table storage must fit host storage, and texture

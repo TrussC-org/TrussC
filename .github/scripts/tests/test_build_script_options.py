@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -43,6 +44,7 @@ class BuildScriptOptionsTests(unittest.TestCase):
 
     def run_script(self, platform, args, *, host=None, **env):
         name = 'build_linux.sh' if platform == 'Linux' else 'build_mac.command'
+        (self.base / 'trusscli/bin').mkdir(parents=True, exist_ok=True)
         script = self.base / name
         shutil.copyfile(ROOT / 'tools' / name, script)
         deps = self.base / 'install_dependencies_linux.sh'
@@ -89,8 +91,8 @@ class BuildScriptOptionsTests(unittest.TestCase):
         self.assertFalse(self.calls.exists())
 
     def test_launch_remains_enabled_by_default(self):
-        binary = self.base / 'bin' / 'trusscli'
-        binary.parent.mkdir()
+        binary = self.base / 'trusscli/bin/trusscli'
+        binary.parent.mkdir(parents=True)
         binary.write_text('#!/bin/sh\necho launch >> "$CALLS"\n', encoding='utf-8')
         binary.chmod(0o755)
         for platform in ('Linux', 'Darwin'):
@@ -123,6 +125,23 @@ class BuildScriptOptionsTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn(f'--parallel {expected}', self.calls.read_text(encoding='utf-8'))
             self.assertIn('-DCMAKE_CXX_COMPILER_LAUNCHER=cache wrapper', self.calls.read_text(encoding='utf-8'))
+
+    @unittest.skipUnless(os.name == 'posix' and os.environ.get('TRUSSCLI'),
+                         'requires a built POSIX CLI')
+    def test_upgrade_uses_platform_script_without_launching(self):
+        framework = self.base / 'framework with spaces'
+        scripts = framework / 'tools'
+        scripts.mkdir(parents=True)
+        name = 'build_mac.command' if sys.platform == 'darwin' else 'build_linux.sh'
+        (scripts / name).write_text(
+            '#!/bin/bash\nprintf "%s\\n" "$@" >> "$CALLS"\n', encoding='utf-8')
+        self.stub('git', 'exit 0\n')
+        result = subprocess.run([os.environ['TRUSSCLI'], 'upgrade', '--tc-root',
+                                 str(framework), '--jobs', '2'], env=self.env,
+                                text=True, encoding='utf-8', capture_output=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.calls.read_text(encoding='utf-8').splitlines(),
+                         ['--no-deps', '--non-interactive', '--no-launch', '--jobs', '2'])
 
     def test_workflows_use_options_without_rewriting_scripts(self):
         workflow = (ROOT / '.github/workflows/build.yml').read_text(encoding='utf-8')

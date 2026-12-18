@@ -2,7 +2,7 @@
 // AppKit windows and Metal drawables. Only AppKit observations are injected.
 #define SOKOL_NO_ENTRY
 #define SOKOL_APP_TC_IMPL
-#include "sokol_app_tc.h"
+#include "tc_app.h"
 #include <objc/runtime.h>
 #include <cstdio>
 #include <cstdlib>

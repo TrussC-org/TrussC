@@ -7,7 +7,7 @@
 #include <thread>
 #include <tcxNodeInspector.h>
 using namespace tcx;
-using tcx::nodeinspector::NodeInspector;
+using tcx::nodeinspector::Inspector;
 
 TC_HOT_RELOAD(tcApp)
 
@@ -26,7 +26,7 @@ void tcApp::setup() {
     setWindowTitle("hotReloadLifecycle");
     // Draws its Hierarchy panel at (10, 10) every frame from an onRender
     // listener, through tcxImGui (set up by attach()).
-    NodeInspector::attach();
+    tcx::nodeinspector::Inspector::attach();
 }
 
 void tcApp::draw() {
@@ -40,7 +40,7 @@ void tcApp::draw() {
 void tcApp::exit() {
     if (c4ExitRequest) c4ExitRequest();
     if (unloadProbe) ++unloadProbe->exits;
-    imguiShutdown();
+    tcx::imgui::shutdown();
 }
 
 void tcApp::cleanup() {
@@ -141,7 +141,7 @@ bool tcApp::seesAttached(const App* app) {
 }
 
 void tcApp::useInspectorToggleKey() {
-    NodeInspector::setToggleKey(KEY_F1);
+    tcx::nodeinspector::Inspector::setToggleKey(KEY_F1);
 }
 
 // make_shared runs here, in the guest: the node's control block (and the code

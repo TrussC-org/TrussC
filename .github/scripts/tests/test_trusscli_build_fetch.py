@@ -245,7 +245,7 @@ class AddonFetchTests(FetchCases, AddonVersionTests):
         self.assertIn("alice/tcxFixture@" + self.addon_initial + "\n", (self.project / "addons.make").read_text(encoding="utf-8"))
 
     def test_fetch_dist_keeps_its_existing_offline_behavior(self):
-        output = self.cli("dist", success=False)
+        output = self.cli("pack", success=False)
         self.assertIn("version is unavailable; run `trusscli update`", output)
         self.assertNotIn("Not in cache", output)
         self.assertNotIn("Download now?", output)

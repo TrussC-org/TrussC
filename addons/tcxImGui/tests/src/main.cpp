@@ -1309,7 +1309,7 @@ static void testInspectorRecord() {
         ImGui::SetNextWindowPos(ImVec2(10, 10));
         ImGui::SetNextWindowSize(ImVec2(400, 300));
         ImGui::Begin("Inspector");
-        tcx::nodeinspector::ImGuiReflector r;
+        tcx::nodeinspector::Reflector r;
         r.visit("radius", radius);
         r.visit("visible", visible);
         for (auto& e : r.edited) recorded.push_back(e);
@@ -1556,7 +1556,7 @@ static void testEventDrivenTools() {
         if (!mainLoopShouldDraw(std::chrono::steady_clock::now())) return;
         --loop.redrawCount;
         h.frame();
-        // ImGuiManager::end() keeps trickled input moving after the first draw.
+        // tcx::imgui::Manager::end() keeps trickled input moving after the first draw.
         if (!h.context()->InputEventsQueue.empty()) tc::redraw();
     };
     loop.redrawCount = 0;
@@ -1614,7 +1614,7 @@ struct EventDrivenClickApp : tc::App {
     bool sent = false;
     void setup() override {
         tc::setIndependentFps(tc::VSYNC, tc::EVENT_DRIVEN);
-        tcx::imguiSetup();
+        tcx::imgui::setup();
         ImGui::GetIO().IniFilename = nullptr;
         tc::mcp::setToolLevel(tc::mcp::ToolLevel::Control);
     }
@@ -1636,7 +1636,7 @@ struct EventDrivenClickApp : tc::App {
         }
     }
     void draw() override {
-        if (!tcx::imguiBegin()) {
+        if (!tcx::imgui::begin()) {
             injectionCheck("live event driven: ImGui begins", false);
             tc::exitApp();
             return;
@@ -1646,7 +1646,7 @@ struct EventDrivenClickApp : tc::App {
         ImGui::Begin("Event driven");
         if (ImGui::Button("Count")) ++count;
         ImGui::End();
-        tcx::imguiEnd();
+        tcx::imgui::end();
         if (++frames < 3) tc::redraw(); // bootstrap only
     }
 };
@@ -1655,13 +1655,13 @@ struct InjectionApp : tc::App {
     int frame = 0, appChars = 0, beforeChars = 0;
     tc::EventListener before;
     void setup() override {
-        tcx::imguiSetup();
+        tcx::imgui::setup();
         ImGui::GetIO().IniFilename = nullptr;
         before = getWindow()->events().charInput.listen([this](tc::CharEventArgs&) { ++beforeChars; });
     }
     void charInput(const tc::CharEventArgs&) override { ++appChars; }
     void draw() override {
-        if (!tcx::imguiBegin()) {
+        if (!tcx::imgui::begin()) {
             injectionCheck("ImGui frame begins", false);
             tc::exitApp();
             return;
@@ -1672,7 +1672,7 @@ struct InjectionApp : tc::App {
         if (frame == 0) ImGui::SetKeyboardFocusHere();
         ImGui::InputText("Text", text, sizeof(text));
         ImGui::End();
-        tcx::imguiEnd();
+        tcx::imgui::end();
         auto* context = ImGui::GetCurrentContext();
         auto send = [&](uint32_t codepoint, tc::InputModifiers mods = {}) {
             injectionCheck("live character accepted", getWindow()->injectInput(tc::InputEvent::charInput(codepoint, mods), "widget"));

@@ -1,7 +1,7 @@
 #include "tcApp.h"
 
 void tcApp::setup() {
-    lua = tcx_lua.getLuaState();
+    lua = tcx_lua.createState();
 
     sol::optional<sol::error> result = lua->safe_script("print(\"Hello from Lua!\")");
 	if (result.has_value()) {

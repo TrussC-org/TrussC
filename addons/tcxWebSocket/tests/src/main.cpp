@@ -39,7 +39,7 @@
 //     and the client is Disconnected. The deadline is checked on the update
 //     event, which this test pumps as the app's frame loop would.
 //   - wss:// to a server that accepts and never speaks TLS -> the same,
-//     through TlsClient's handshake deadline
+//     through tcx::tls::Client's handshake deadline
 //   - ws:// to a server that closes the connection before the 101 -> onClose
 //     only; no deadline onError after it
 //   - an inline onClose listener that calls connect() when the server drops
@@ -52,7 +52,7 @@
 
 #include <TrussC.h>
 #include "../../../../core/tests/common/tcWindowTest.h"
-#include <tcWebSocketClient.h>
+#include <tcxWebSocket.h>
 
 #include <atomic>
 #include <chrono>
@@ -66,8 +66,8 @@
 
 using namespace std;
 using namespace tc;
-using tcx::websocket::WebSocketClient;
-using tcx::websocket::WebSocketEventArgs;
+using tcx::websocket::Client;
+using tcx::websocket::EventArgs;
 using tcx::websocket::detail::fillMessageArgs;
 
 static int g_pass = 0, g_fail = 0;
@@ -85,7 +85,7 @@ static vector<unsigned char> emscriptenText(const string& s) {
     return bytes;
 }
 
-static bool dataEquals(const WebSocketEventArgs& args, const string& s) {
+static bool dataEquals(const tcx::websocket::EventArgs& args, const string& s) {
     return args.data.size() == s.size() &&
            (s.empty() || memcmp(args.data.data(), s.data(), s.size()) == 0);
 }
@@ -100,7 +100,7 @@ static bool dataEquals(const WebSocketEventArgs& args, const string& s) {
 // collide with it, and moves on to the next one if a port is taken.
 static const int kFirstPort = 23380;
 static const int kPortAttempts = 20;
-static const uint64_t kMaxMessageSize = 64ull * 1024 * 1024;  // WebSocketClient's limit
+static const uint64_t kMaxMessageSize = 64ull * 1024 * 1024;  // tcx::websocket::Client's limit
 
 static bool waitFor(const function<bool()>& cond, int ms = 3000) {
     auto deadline = chrono::steady_clock::now() + chrono::milliseconds(ms);
@@ -247,13 +247,13 @@ struct FakeServer {
 struct Recorder {
     mutex m;
     vector<string> events;          // "open", "message", "error", "close"
-    vector<WebSocketEventArgs> messages;
+    vector<tcx::websocket::EventArgs> messages;
     vector<string> errors;
     EventListener openL, msgL, errL, closeL;
 
-    void attach(WebSocketClient& c) {
+    void attach(tcx::websocket::Client& c) {
         openL = c.onOpen.listen([this] { lock_guard<mutex> l(m); events.push_back("open"); });
-        msgL = c.onMessage.listen([this](WebSocketEventArgs& a) {
+        msgL = c.onMessage.listen([this](tcx::websocket::EventArgs& a) {
             lock_guard<mutex> l(m);
             events.push_back("message");
             messages.push_back(a);
@@ -289,7 +289,7 @@ struct Recorder {
     }
 };
 
-static bool connectClient(WebSocketClient& client, FakeServer& fake, Recorder& rec) {
+static bool connectClient(tcx::websocket::Client& client, FakeServer& fake, Recorder& rec) {
     size_t opens = rec.count("open");
     client.setConnectTimeout(2);
     if (!client.connect("ws://127.0.0.1:" + to_string(fake.port) + "/")) return false;
@@ -313,14 +313,14 @@ static void checkFailure(const string& name, const vector<vector<char>>& sends, 
                          const string& reason = "") {
     FakeServer fake;
     if (!fake.start()) { check(name + ": server start", false); return; }
-    WebSocketClient client;
+    tcx::websocket::Client client;
     Recorder rec;
     rec.attach(client);
     if (!connectClient(client, fake, rec)) { check(name + ": connect", false); return; }
     for (auto& b : sends) fake.send(b);
     bool closed = waitFor([&] { return rec.count("close") >= 1; });
     bool gotClose = waitFor([&] { return hasCloseWithStatus(fake, status); });
-    bool disconnected = client.getState() == WebSocketClient::State::Disconnected;
+    bool disconnected = client.getState() == tcx::websocket::Client::State::Disconnected;
     // Join the transport threads before checking exact event/frame counts.
     client.disconnect();
     fake.server.stop();
@@ -376,7 +376,7 @@ static void checkValidControlFrames() {
     const string name = "valid Ping/Pong/Close";
     FakeServer fake;
     if (!fake.start()) { check(name + ": server start", false); return; }
-    WebSocketClient client;
+    tcx::websocket::Client client;
     Recorder rec;
     rec.attach(client);
     if (!connectClient(client, fake, rec)) { check(name + ": connect", false); return; }
@@ -419,7 +419,7 @@ static bool pumpUntil(const function<bool()>& cond, int ms) {
 static void checkHandshakeTimeout(const string& name, const string& scheme) {
     FakeServer fake;
     if (!fake.start()) { check(name + ": server start", false); return; }
-    WebSocketClient client;
+    tcx::websocket::Client client;
     client.setTlsVerifyNone();
     client.setHandshakeTimeout(1);
     Recorder rec;
@@ -427,7 +427,7 @@ static void checkHandshakeTimeout(const string& name, const string& scheme) {
     client.setConnectTimeout(2);
     atomic<bool> disconnectedBeforeError{false};
     EventListener stateL = client.onError.listen([&](TcpErrorEventArgs&) {
-        disconnectedBeforeError = client.getState() == WebSocketClient::State::Disconnected;
+        disconnectedBeforeError = client.getState() == tcx::websocket::Client::State::Disconnected;
     });
     check(name + ": connect()", client.connect(scheme + "://127.0.0.1:" + to_string(fake.port) + "/"));
     check(name + ": the server accepted",
@@ -443,7 +443,7 @@ static void checkHandshakeTimeout(const string& name, const string& scheme) {
         if (!rec.errors.empty()) printf("    onError: %s\n", rec.errors[0].c_str());
     }
     check(name + ": client is Disconnected",
-          client.getState() == WebSocketClient::State::Disconnected);
+          client.getState() == tcx::websocket::Client::State::Disconnected);
     client.disconnect();
     fake.server.stop();
 }
@@ -454,7 +454,7 @@ static void checkCloseBeforeUpgrade() {
     const string name = "ws:// closed before 101";
     FakeServer fake;
     if (!fake.start()) { check(name + ": server start", false); return; }
-    WebSocketClient client;
+    tcx::websocket::Client client;
     client.setHandshakeTimeout(1);
     Recorder rec;
     rec.attach(client);
@@ -485,7 +485,7 @@ static void checkCloseBeforeUpgrade() {
         if (!rec.errors.empty()) printf("    onError: %s\n", rec.errors[0].c_str());
     }
     check(name + ": client is Disconnected",
-          client.getState() == WebSocketClient::State::Disconnected);
+          client.getState() == tcx::websocket::Client::State::Disconnected);
     client.disconnect();
     fake.server.stop();
 }
@@ -501,14 +501,14 @@ static void runHandshakeTimeoutTests() {
 static void checkTimeoutCallback(bool destroy) {
     FakeServer fake;
     if (!fake.start()) { check("timeout callback: server start", false); return; }
-    auto client = make_unique<WebSocketClient>();
+    auto client = make_unique<tcx::websocket::Client>();
     client->setHandshakeTimeout(0.01f);
     const string url = "ws://127.0.0.1:" + to_string(fake.port) + "/";
     bool handled = false, disconnected = false;
     int closes = 0;
     EventListener closeL = client->onClose.listen([&] { ++closes; });
     EventListener errorL = client->onError.listen([&](TcpErrorEventArgs&) {
-        disconnected = client->getState() == WebSocketClient::State::Disconnected;
+        disconnected = client->getState() == tcx::websocket::Client::State::Disconnected;
         if (destroy) client.reset();
         else { client->setHandshakeTimeout(0); client->connect(url); }
         handled = true;
@@ -538,7 +538,7 @@ static void runReconnectFromEventTests() {
         FakeServer fake;
         if (!fake.start()) { check(name + ": server start", false); return; }
         const string url = "ws://127.0.0.1:" + to_string(fake.port) + "/";
-        WebSocketClient client;
+        tcx::websocket::Client client;
         Recorder rec;
         rec.attach(client);
         atomic<int> reconnects{0};
@@ -577,7 +577,7 @@ static void runReconnectFromEventTests() {
         FakeServer fake;
         if (!fake.start()) { check(name + ": server start", false); return; }
         const string url = "wss://127.0.0.1:" + to_string(fake.port) + "/";
-        WebSocketClient client;
+        tcx::websocket::Client client;
         client.setTlsVerifyNone();
         Recorder rec;
         rec.attach(client);
@@ -609,14 +609,14 @@ static void checkInlineDestruction(bool fromMessage) {
     const string name = fromMessage ? "destroy in onMessage" : "destroy in onOpen";
     FakeServer fake;
     if (!fake.start()) { check(name + ": server start", false); return; }
-    auto client = make_unique<WebSocketClient>();
+    auto client = make_unique<tcx::websocket::Client>();
     atomic<bool> destroyed{false};
     atomic<int> messages{0}, closes{0};
     EventListener closed = client->onClose.listen([&] { ++closes; });
     EventListener opened = client->onOpen.listen([&] {
         if (!fromMessage) { client.reset(); destroyed = true; }
     });
-    EventListener received = client->onMessage.listen([&](WebSocketEventArgs&) {
+    EventListener received = client->onMessage.listen([&](tcx::websocket::EventArgs&) {
         ++messages;
         if (fromMessage) { client.reset(); destroyed = true; }
     });
@@ -640,7 +640,7 @@ static void runLoopbackTests() {
     {
         FakeServer fake;
         if (!fake.start()) { check("loopback: server start", false); return; }
-        WebSocketClient client;
+        tcx::websocket::Client client;
         Recorder rec;
         rec.attach(client);
         check("text 3 fragments: connected", connectClient(client, fake, rec));
@@ -751,7 +751,7 @@ static void runLoopbackTests() {
     {
         FakeServer fake;
         if (!fake.start()) { check("onError listener disconnects: server start", false); return; }
-        WebSocketClient client;
+        tcx::websocket::Client client;
         Recorder rec;
         rec.attach(client);
         EventListener dl = client.onError.listen([&client](TcpErrorEventArgs&) { client.disconnect(); });
@@ -778,7 +778,7 @@ static void runLoopbackTests() {
 namespace {
 struct HeadlessTimeoutApp : App {
     TcpServer silent;
-    WebSocketClient client;
+    tcx::websocket::Client client;
     EventListener received, error, closed;
     atomic<bool> gotRequest{false};
     vector<string> delivered;
@@ -844,7 +844,7 @@ int main(int argc, char** argv) {
     runIngressTests();
     {
         auto bytes = emscriptenText("hello");
-        WebSocketEventArgs args;
+        tcx::websocket::EventArgs args;
         fillMessageArgs(args, bytes.data(), bytes.size(), true);
         check("text \"hello\": message == \"hello\"", args.message == "hello");
         check("text \"hello\": message size 5", args.message.size() == 5);
@@ -855,7 +855,7 @@ int main(int argc, char** argv) {
     {
         // Empty text message: Emscripten reports just the terminator.
         auto bytes = emscriptenText("");
-        WebSocketEventArgs args;
+        tcx::websocket::EventArgs args;
         fillMessageArgs(args, bytes.data(), bytes.size(), true);
         check("empty text (NUL only): message empty", args.message.empty());
         check("empty text (NUL only): data empty", args.data.empty());
@@ -865,7 +865,7 @@ int main(int argc, char** argv) {
     {
         // Empty text message reported with numBytes 0.
         unsigned char none = 0;
-        WebSocketEventArgs args;
+        tcx::websocket::EventArgs args;
         fillMessageArgs(args, &none, 0, true);
         check("empty text (0 bytes): message and data empty",
               args.message.empty() && args.data.empty() && !args.isBinary);
@@ -874,7 +874,7 @@ int main(int argc, char** argv) {
     {
         const string jp = "\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E";  // "日本語" in UTF-8
         auto bytes = emscriptenText(jp);
-        WebSocketEventArgs args;
+        tcx::websocket::EventArgs args;
         fillMessageArgs(args, bytes.data(), bytes.size(), true);
         check("text UTF-8 (9 bytes): message equals the UTF-8 bytes", args.message == jp);
         check("text UTF-8 (9 bytes): data holds 9 bytes", dataEquals(args, jp));
@@ -885,7 +885,7 @@ int main(int argc, char** argv) {
     {
         // A text message without a terminator is kept whole.
         const string s = "abc";
-        WebSocketEventArgs args;
+        tcx::websocket::EventArgs args;
         fillMessageArgs(args, reinterpret_cast<const unsigned char*>(s.data()), s.size(), true);
         check("text without trailing NUL: kept whole",
               args.message == "abc" && dataEquals(args, "abc"));
@@ -894,7 +894,7 @@ int main(int argc, char** argv) {
     {
         // Binary data is unchanged, a trailing 0 byte included.
         const unsigned char bin[] = {0x01, 0x00, 0xFF, 0x00};
-        WebSocketEventArgs args;
+        tcx::websocket::EventArgs args;
         fillMessageArgs(args, bin, sizeof(bin), false);
         check("binary: isBinary true", args.isBinary);
         check("binary: data holds all 4 bytes incl. trailing 0",
@@ -903,7 +903,7 @@ int main(int argc, char** argv) {
     }
 
     {
-        WebSocketEventArgs args;
+        tcx::websocket::EventArgs args;
         fillMessageArgs(args, nullptr, 0, false);
         check("empty binary: data and message empty",
               args.isBinary && args.data.empty() && args.message.empty());

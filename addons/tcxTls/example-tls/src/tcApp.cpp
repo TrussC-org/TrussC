@@ -1,5 +1,5 @@
 // =============================================================================
-// tcApp.cpp - TLS (HTTPS) Client Sample
+// example-tls - Send an HTTPS request with TlsClient and view sent and received text side by side.
 // =============================================================================
 
 #include "tcApp.h"
@@ -42,7 +42,8 @@ void tcApp::setup() {
         string line;
         while (getline(iss, line)) {
             if (line.length() > 80) {
-                line = line.substr(0, 77) + "...";
+                line.resize(77);
+                line += "...";
             }
             addReceived(line);
         }

@@ -1,5 +1,5 @@
 // =============================================================================
-// threadExample - Compare locked and unlocked worker data access.
+// threadExample - Compare worker-generated images and frame counters with and without locking.
 //
 // Start and stop the worker with keys. The unlocked mode intentionally
 // illustrates inconsistent reads; use locking for coherent shared data.

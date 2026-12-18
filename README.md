@@ -22,13 +22,13 @@ Inspired by openFrameworks, implemented simply with modern C++.
 - Windows: double-click `tools/build_win.bat`
 - Linux: run `./tools/build_linux.sh`
 
-The script offers to add `trusscli` to your PATH, then opens the Project Generator.
+The script offers to add `trusscli` to your PATH, then opens the TrussC Hub. Builds before this layout change lived in `tools/bin`; the build script moves your PATH entry.
 
-For headless Linux builds with dependencies installed, run `./tools/build_linux.sh --no-deps --jobs 2 --non-interactive --no-launch`; macOS accepts the same options with `./tools/build_mac.command` (`--no-deps` is a no-op).
+For headless Linux builds with dependencies installed, run `./tools/build_linux.sh --no-deps --jobs 2 --non-interactive --no-launch`; macOS accepts the same options with `./tools/build_mac.command` (`--no-deps` is a no-op). On Windows, use `set "TC_NO_LAUNCH=1"` followed by `tools\build_win.bat --jobs 2 <NUL` (`--jobs N` selects the parallel job count).
 
 **2. Create a project and run it**, in whichever way you prefer:
 
-- **Project Generator (GUI)**: enter a project name, choose a folder and your IDE, and click **Generate Project**. Then click **Open in IDE** and build and run from there. To open it again later, run `trusscli` with no arguments.
+- **TrussC Hub (GUI)**: click **New project**, choose a name and folder in the save dialog, then click **RUN** (the first run configures and builds the project). **Edit (VSCode)** opens it in your editor; right-click **Edit** to choose another one. To open the Hub again later, run `trusscli` with no arguments.
 - **Command line**:
 
   ```bash
@@ -52,7 +52,7 @@ void tcApp::draw() {
 }
 ```
 
-To run an example, import its folder in the Project Generator, or go to the folder and run `trusscli run` (for example in `examples/graphics/graphicsExample`).
+To run an example, open its folder in the TrussC Hub (**Choose**, or drop the folder on it), or go to the folder and run `trusscli run` (for example in `examples/graphics/graphicsExample`).
 
 Requirements (compiler, CMake), editor setup and web builds: **[GET_STARTED.md](docs/GET_STARTED.md)** ([日本語](docs/GET_STARTED_jp.md))
 
@@ -121,7 +121,7 @@ See also: [The Tau Manifesto](https://tauday.com/tau-manifesto)
 core/       TrussC itself (include TrussC.h)
 addons/     Official addons (tcxImGui, tcxOsc, tcxBox2d, ...)
 examples/   Example projects
-tools/      trusscli source and build scripts
+tools/      build scripts; trusscli/ is the Hub and CLI project
 docs/       Guides and design documents
 ```
 
@@ -138,7 +138,7 @@ docs/       Guides and design documents
 - [AI_AUTOMATION.md](docs/guides/AI_AUTOMATION.md) - MCP integration and automation
 - [Architecture](docs/architecture/README.md) - Design philosophy and architecture
 - [CONTRIBUTING.md](.github/CONTRIBUTING.md) - How changes are proposed, decided and merged
-- [DISTRIBUTION.md](docs/guides/DISTRIBUTION.md) - Packaging an app for other machines (`trusscli dist`)
+- [PACK.md](docs/guides/PACK.md) - Packaging an app for other machines (`trusscli pack`)
 - [ROADMAP.md](docs/ROADMAP.md) - Development roadmap
 
 ## Support

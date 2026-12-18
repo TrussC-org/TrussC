@@ -13,12 +13,13 @@ By enabling MCP mode, your app becomes a "tool" for AI, enabling:
 
 ## Enabling MCP Mode
 
-In v0.8, registration declares tools; code or a dev build opens access.
-The grant is `mcp::ToolLevel::Public` (default), `ReadOnly`, or `Control`.
-`Control` includes `ReadOnly`. Each `tools/list` and `tools/call` checks the
-current grant; a hidden tool returns an error naming the required and current
-levels. The grant can change at runtime. Listings preserve registration order,
-with screenshot, node-tree, Window, input and node-edit tools first.
+During development, run `trusscli run --mcp` to give the AI full Control access. In a shipped app, inspection and control remain closed until you select a permission level in `setup()`.
+
+| Permission level | Access |
+| --- | --- |
+| `Public` (default) | Public tools only, with explicit listener opt-in; environment-opened health is limited to `tc_get_health` |
+| `ReadOnly` | Inspection, screenshots, recording and status |
+| `Control` | ReadOnly plus input, scene changes and quit |
 
 For development:
 
@@ -31,7 +32,7 @@ TRUSSC_MCP_PORT=8080 trusscli run --mcp
 `trusscli build --mcp` / `run --mcp` set the CMake option `TRUSSC_MCP_DEV=ON`.
 A build without `--mcp` explicitly sets it OFF. Dev builds grant `Control`,
 start the server automatically, show `[MCP]` in every Window title, and log a
-startup warning. Code cannot lower the dev build's grant. Use ordinary builds
+startup warning. Code cannot lower the dev build's permission level. Use ordinary builds
 for distributed apps and production installations.
 
 A production app grants inspection in `setup()` (use `Control` for input and
@@ -44,11 +45,91 @@ void tcApp::setup() {
 ```
 
 This opens the HTTP listener on `127.0.0.1`, using `TRUSSC_MCP_PORT` or an
-OS-assigned port. `getToolLevel()` reports the grant; `isDebuggerEnabled()`
-means the grant is at least `Control`. The grant belongs to the host across
+OS-assigned port. `getToolLevel()` reports the permission level; `isDebuggerEnabled()`
+means the permission level is at least `Control`. The permission level belongs to the host across
 hot reloads. Registering a tool or resource alone never starts the listener.
 To serve only your own Public tools, call `mcp::startHttpServer()` explicitly.
 Web builds have no HTTP listener.
+
+Use ordinary builds for shipped apps and select only the permission level they need. The server binds to loopback by default; use SSH tunnelling for remote access. Registering a tool alone does not open a listener. See [Security Model](#security-model) for the access rules.
+
+## Connecting with AI Agents
+
+### Via MCP Clients (Claude Desktop, etc.)
+
+Configure your MCP client with the HTTP URL:
+
+```json
+{
+  "mcpServers": {
+    "trussc-app": {
+      "url": "http://127.0.0.1:8080/mcp"
+    }
+  }
+}
+```
+
+### Port Discovery
+
+- If `TRUSSC_MCP_PORT` is set, the app uses that port.
+- If not set (or set to `0`), the OS assigns an available port.
+- After binding, the server logs `[MCP] HTTP server listening on http://127.0.0.1:PORT/mcp` as a Logger Notice. On desktop, read this message from stdout or the file selected by `TRUSSC_LOG_FILE`; Logger output includes a timestamp and `[NOTICE]` prefix. `onLog` listeners also receive the message.
+- A console level of Warning or higher hides the Notice on stdout. The log file still receives it if its own level permits Notice (the default); if the app uses `setLogLevel(LogLevel::Warning)` or higher, it must call `setFileLogLevel(LogLevel::Notice)` before MCP startup to enable discovery through the file.
+- To avoid log parsing, set a nonzero fixed port, for example `TRUSSC_MCP_PORT=8080`, and connect to `http://127.0.0.1:8080/mcp`. The server must still bind successfully; an occupied port is an error.
+- From code: `mcp::getHttpPort()` returns the actual port number.
+
+
+## Security Model
+
+Choose a permission level for each tool category; `Control` includes `ReadOnly`. For development and shipped-app setup, see [Enabling MCP Mode](#enabling-mcp-mode).
+
+| Category | Required permission level |
+|----------|----------------|
+| `tc_get_health` | Public; also the sole tool on the environment-opened health endpoint |
+| Inspection, screenshots, recording, audio capture, status and alerts | ReadOnly |
+| Input, scene mutation and quit | Control |
+| ImGui widget/touched queries | ReadOnly |
+| ImGui interaction and touched-record reset | Control |
+| Custom tools | Declared `.level()`, default Public; explicit listener opt-in still required |
+
+### Network exposure
+
+By default the MCP server binds to **127.0.0.1 only** (loopback) and sends no
+CORS headers, so it is reachable only by native MCP clients on the same machine
+(a wildcard CORS origin would otherwise let any web page in your browser drive
+it). The default is the address `127.0.0.1` rather than the name `localhost`,
+because what `localhost` resolves to differs between OSes; one address keeps it
+the same everywhere. The server is for native MCP clients: a web page cannot
+call it, neither directly nor through a dev-server proxy that forwards the
+page's `Origin`. For remote access, SSH tunnelling is the simplest safe option.
+
+A web page can still *send* requests to a loopback server without CORS, so
+every request is also checked before anything runs (as the MCP HTTP transport
+spec requires):
+
+| Check | Refused with |
+|-------|--------------|
+| When bound to loopback, `Host` must be `localhost`, `127.0.0.1` or `[::1]` (any port) — a DNS-rebinding page arrives under its own name | 403 |
+| An `Origin` header, if present, must be the server's own (`http://localhost:PORT`, `http://127.0.0.1:PORT`, `http://[::1]:PORT`) — a browser page on any other origin, including another localhost port, is refused. Native MCP clients send none | 403 |
+| `POST /mcp` must be `Content-Type: application/json` (parameters such as `; charset=utf-8` are fine) | 415 |
+
+In a dev build, direct exposure can be configured with both:
+
+| Variable | Effect |
+|----------|--------|
+| `TRUSSC_MCP_HOST` | Bind address — e.g. `0.0.0.0` for all interfaces (default `127.0.0.1`) |
+| `TRUSSC_MCP_TOKEN` | Bearer token required on every `/mcp` request (`Authorization: Bearer <token>`) |
+
+Binding a non-loopback host **without** a token is refused
+(fail-closed) — the MCP surface can inject input and mutate the scene, so it is
+never silently exposed to the network.
+
+In ordinary builds HOST/TOKEN environment variables are ignored. Choose an
+address in code with `mcp::startHttpServer(port, host, token)` **before**
+`setToolLevel()`. The first server start decides the address: a later call with
+different host, port or token logs an Error and changes nothing; matching
+parameters are a no-op. Selecting a permission level opens loopback automatically, so granting
+first cannot be followed by silently changing the address.
 
 ## Give AI agents instructions for your app
 
@@ -77,7 +158,7 @@ the app through `serverInfo.name` and `serverInfo.version`.
 Environment variables configure, close, or open the loopback health endpoint;
 all other access needs code or a dev build.
 
-| Variable | v0.8 behavior |
+| Variable | Behavior |
 |----------|---------------|
 | `TRUSSC_MCP=1` | No longer opens inspection/control tools. In a default Public app, opens loopback health only |
 | `TRUSSC_MCP_PORT` | Chooses the port (0 = OS-assigned); at Public also requests loopback health only |
@@ -95,64 +176,19 @@ when there is no listener; a health reply additionally enables hang detection.
 Use `tc_get_health.toolLevel` (`Public`, `ReadOnly`, `Control`) and `tools/list`
 to show the access available for each run.
 
-A loopback supervisor such as anchorbolt keeps passing `TRUSSC_MCP_PORT`.
+A loopback supervisor process (for example anchorbolt, TrussC's monitor) keeps passing `TRUSSC_MCP_PORT`.
 Health monitoring needs zero code changes; screenshots and app-published status
-need the one-line grant above, or `Control` for input. HOST/TOKEN are not
+need the permission setting above, or `Control` for input. HOST/TOKEN are not
 involved in that loopback setup.
 
-The bound endpoint is logged as a Notice and reaches `TRUSSC_LOG_FILE` and
-`onLog`. Use a configured port when the client cannot read Notice-level logs.
+The bound endpoint is logged as a Notice to `onLog` and, when its threshold allows,
+`TRUSSC_LOG_FILE`. Use a configured port when the client cannot read Notice-level logs.
 
-### Compatibility until v1.0.0
-
-`registerInspectionTools()` is deprecated in favor of `setToolLevel(ReadOnly)`;
-`registerControlTools()` and `registerDebuggerTools()` are deprecated in favor
-of `setToolLevel(Control)`. `enableDebugger()` remains a deprecated no-op;
-replace it with the appropriate grant. All four aliases are scheduled for
-removal at v1.0.0. Until then the three `register*Tools()` aliases keep the
-v0.7 rule: they set the level but do not open the server (`TRUSSC_MCP=1`,
-`startHttpServer()` or a dev build does), while `setToolLevel()` opens it.
-The environment change is breaking in v0.8.0.
+For deprecated MCP entry points and environment changes, see [MIGRATION_0_9.md](MIGRATION_0_9.md#mcp-tools-need-a-dev-build-or-a-grant).
 
 ### Related: `TRUSSC_LOG_FILE`
 
-Independent of MCP mode, setting `TRUSSC_LOG_FILE=/path/to/app.log` makes a
-native app call `setLogFile()` before the window and graphics start
-(`runApp()`, before `sapp_run()`), so every log line — including setup-time
-output — is appended to that file with zero app code. (Web builds don't read
-`TRUSSC_LOG_FILE`.) A relative value resolves against the data folder
-(`getDataPath()` with the root in effect when `runApp()` starts — normally
-the default; it is read before `setup()`, so a `setDataPathRoot()` in `setup()`
-does not apply, while one in `main()` before `runApp()` does), and a
-missing parent folder is created. If the file still cannot be opened, the app
-runs on and logs a warning. sokol's own errors, warnings and panics go through the
-logger too, and lines logged from worker threads land whole. A window or GPU
-setup failure reaches the file where sokol reports it as text: on Linux (no X
-display; GLX setup, framebuffer config, GL context or window creation; EGL
-setup in GLES3 builds), Windows (D3D11 device, window and swapchain),
-macOS (Metal device and window), and iOS (Metal swapchain textures). On the web,
-WebGPU instance, adapter and device request failures reach the logger (the
-browser console and `onLog`), not a file. On Android sokol's app messages
-(lifecycle, the app thread's startup) reach the logger too, but an EGL setup
-failure is not logged. This is how a supervisor process (e.g. `anchorbolt start`)
-captures logs from an unmodified app.
-
-On Windows and Linux, `runApp()` returns **1** if framework startup was not
-reached; otherwise it returns the App's exit code, normally **0** or the value
-passed to `exitApp(code)`. On macOS, normal quit ends the process through AppKit
-after cleanup with that exit code; `runApp()` does not return. It returns only
-on startup failure. `TC_RUN_APP` follows the same platform rules. A supervisor
-can combine the process status with `TRUSSC_LOG_FILE` to assess how the run ended.
-Fatal panics still abort the process. On Linux, no available X display causes
-an abort (a nonzero process status). Android and Web have OS/browser-owned loops;
-their immediate return value does not report eventual shutdown.
-
-The audio engine reports through the logger too, so the file also receives
-the plays it had to drop (`Sound::play()` returned false: the `maxPolyphony` cap reached, a
-stream's `maxPolyphony`, an unreadable stream file, no output device).
-Repeats are summed into at most one line per drop reason every 2 seconds,
-nothing is logged from the audio thread itself, and what is still held back
-is logged on exit. `tc_get_audio_state` (below) reports the same counts.
+Set `TRUSSC_LOG_FILE=app.log` to save logs, including startup errors, without code changes. The file threshold (Notice by default) filters lines; runtime exit protocol records reach an open file even at Silent. Relative paths resolve against the data folder. See [Debugging: read and save logs](DEBUGGING.md#1-read-and-save-trussc-logs) and the [logging reference](FOR_AI_ASSISTANT.md#logging) for path and output details.
 
 ## Transport
 
@@ -174,35 +210,48 @@ your own tools:
 - Everything else is yours, including **`tcx_`**. Addons conventionally use
   `tcx_<addon>_*`, but the prefix is free for app and third-party tools too.
 
-### Inspection Tools (ReadOnly, except Public health)
+### Inspection Tools (ReadOnly, except Public health and Control profiler)
 
 Window targets use the positive `id` field from `tc_list_windows`. Omit a target only when exactly one Window is open. Zero, invalid IDs and ambiguous omissions return an error with the available IDs. This rule also applies to input, node-tree and recording-start tools.
 
+### Screenshots and windows
+
+ReadOnly screenshot requests need a visible Window. Use positive IDs from `tc_list_windows`; omit `window` only with exactly one open Window (see [Inspection Tools](#inspection-tools-readonly-except-public-health-and-control-profiler)).
+
 | Tool | Arguments | Description |
-|------|-----------|-------------|
-| `tc_get_screenshot` | `format`, `width`, `quality`, `window` (all optional) | Screenshot as an MCP image content block (rendered inline by MCP clients) plus a text metadata block. Defaults to full-resolution lossless PNG; pass `width` for a downscaled monitoring thumbnail (aspect preserved, never upscales, clamped 16-4096) and `format: "jpg"` (+ `quality`, default 75) for small payloads. `window` is a positive ID from `tc_list_windows`; omit it only when exactly one Window is open. Zero is invalid. Cheap to poll. Metadata includes `dpiScale`. Each Window is captured inside its own frame, so it must be visible: see [Hidden windows](#hidden-windows) |
-| `tc_get_stencil` | `fbo`, `width`? | Owned Fbo stencil as a grayscale PNG MCP image plus metadata. `fbo` is a debug name or index from `tc_list_fbos`, with the same lookup as `tc_analyze_image`. Optional positive `width` downsizes with nearest-neighbor sampling, preserving aspect ratio and never upscaling. Metadata: `{width,height,sourceWidth,sourceHeight,format:"R8",encoding:"png",origin:"top-left",interpretation:"exact"\|"preview",frame,target:{fbo:index}}`. Full resolution preserves stencil bytes; resized output is a preview. Readback runs after the frame on the render thread; encoding runs on the HTTP worker with the existing capture timeout. Window/main targets, MSAA Fbos and unsupported backend readback (including synchronous WebGPU) return errors. PNG only. |
-| `tc_save_screenshot` | `path`, `window`? | Writes an image file to disk (format follows the filename) and returns the path and status, without image content. Optional positive `window` ID from `tc_list_windows`; omission requires exactly one open Window. The target Window must be visible, as for `tc_get_screenshot` |
+| --- | --- | --- |
+| `tc_get_screenshot` | `format`, `width`, `quality`, `window` (all optional) | Screenshot as an MCP image content block (rendered inline by MCP clients) plus a text metadata block. Defaults to full-resolution lossless PNG; pass `width` for a downscaled monitoring thumbnail (aspect preserved, never upscales, clamped 16-4096) and `format: "jpg"` (+ `quality`, default 75) for small payloads. `window` is a positive ID from `tc_list_windows`; omit it only when exactly one Window is open. Zero is invalid. On Linux GL/GLES, Windows D3D11 and macOS Metal, GPU downscale precedes asynchronous readback; requests for one window in one frame share a capture at the largest requested width (full size if any omits `width`). Replies can arrive one or more frames later. A capture can still delay the frame that follows it on slow machines; no API guarantees hitch-free polling. Metadata includes `dpiScale`. Each Window is captured inside its own frame, so it must be visible: see [Hidden windows](#hidden-windows) |
+| `tc_save_screenshot` | `path`, `window`? | Writes a full-resolution image through asynchronous desktop readback and the shared file Writer (format follows the filename). It returns the path and status after the write finishes, without image content; a write failure returns the error. File saves and image replies share the window capture queue. Optional positive `window` ID from `tc_list_windows`; omission requires exactly one open Window. The target Window must be visible, as for `tc_get_screenshot` |
 | `tc_list_windows` | (none) | List open windows: `{windows: [{id, title, x, y, width, height, fullscreen, dpiScale, occluded}]}`. Width/height are logical window units (points) in all modes, including pixel-perfect mode. Position `x`/`y` are `null` when unavailable (Web, iOS, Android, headless, or a binding without a position query). Every `id` is a positive native Window ID; there is no default Window or zero alias. `occluded` is `true` while the OS reports that window hidden (`Window::isOccluded()`). Use the id as the `window` arg above |
+
+### Fbo stencil inspection
+
+Use ReadOnly permission for Fbo readback; see [Enabling MCP Mode](#enabling-mcp-mode).
+
+| Tool | Arguments | Description |
+| --- | --- | --- |
+| `tc_get_stencil` | `fbo`, `width`? | Owned Fbo stencil as a grayscale PNG MCP image plus metadata. `fbo` is a debug name or index from `tc_list_fbos`, with the same lookup as `tc_analyze_image`. Optional positive `width` downsizes with nearest-neighbor sampling, preserving aspect ratio and never upscaling. Metadata: `{width,height,sourceWidth,sourceHeight,format:"R8",encoding:"png",origin:"top-left",interpretation:"exact"\|"preview",frame,target:{fbo:index}}`. Full resolution preserves stencil bytes; resized output is a preview. Readback runs after the frame on the render thread; encoding runs on the HTTP worker with the existing capture timeout. Window/main targets, MSAA Fbos and unsupported backend readback (including synchronous WebGPU) return errors. PNG only. |
+
+### Audio engine diagnostics
+
+Inspect the existing audio engine with ReadOnly permission; see [Enabling MCP Mode](#enabling-mcp-mode).
+
+| Tool | Arguments | Description |
+| --- | --- | --- |
 | `tc_get_audio_state` | `devices` (optional, default `true`) | Audio engine diagnostics, read-only (never starts the engine): `running`; `output` `{device, default, backend, sampleRate, channels, requestedBufferSize, periodFrames, deviceSampleRate, deviceChannels, maxPolyphony}` (`requestedBufferSize` = `AudioSettings::bufferSize` as asked, 0 = backend default; `periodFrames` = the period the device granted); `input` `{running, device, sampleRate}` (the `getMicInput()` microphone); `playingSounds` (position and duration in seconds) `[{slot, path (resolved, the same string as `getPath()` and the logs, UTF-8), streaming, position, duration, volume, pan, speed, loop, paused, level}]` (`level` = the playback's output peak in the last callback); `master` `{peak, rms, clippedSamples}` (linear, measured before the clamp); `dropped` `{total, polyphonyLimit, streamLimit, decoderError, notRunning}` (plays refused since startup; `polyphonyLimit` = the `maxPolyphony` cap reached (0 unless a cap is set)); `thread` `{cpuUsage, cpuUsagePeak}` (fraction of audio-thread time: mix time / audio time over ~0.5 s of audio, 1.0 = a callback took as long as the audio it produced; `cpuUsagePeak` = the worst single callback, > 1 = a dropout); `devices` `{playback, capture}` lists. Meters and levels read 0 while the engine is not running. Pass `devices: false` to skip the enumeration when polling (it can be slow on some backends). Same numbers as `AudioEngine::getStats()` / `getPlayingSounds()` |
+
+### Audio spectrum and capture
+
+Use ReadOnly permission to inspect recent audio output; see [Enabling MCP Mode](#enabling-mcp-mode).
+
+| Tool | Arguments | Description |
+| --- | --- | --- |
 | `tc_get_audio_spectrum` | `n`?, `window`?, `channels`?, `fmin`?, `fmax`?, `peaks`? | Full output FFT: `n` is a power of two from 64 up to the two-second ring length (default 1024); `window` is `hann` (default) or `blackmanharris`; `channels` is `mix` (default, all-channel average) or `each`; `peaks` defaults to 3. Returns `{sampleRate, n, binHz, framesWritten, channels: [{peak, rms, peaks: [{hz, dbfs}], spectrum}]}`. Peak/RMS are linear; spectrum is amplitude dBFS rounded to one decimal, with `null` for zero amplitude (−∞). All n/2+1 bins are returned unless inclusive `fmin`/`fmax` bounds select a range. Bin frequencies start at `ceil(fmin / binHz) * binHz`. Peaks use coherent-gain normalization and frequency interpolation. |
 | `tc_save_audio_capture` | `path`, `seconds`? | Save the last `seconds` (default 1.0), ending at the call, as float32 WAV. Returns `{path, sampleRate, channels, frames, framesWritten}`. Relative paths resolve through `getDataPath()`; missing directories are created; paths without a `.wav` extension get `.wav` appended with a log warning. Duration is capped by the two-second ring and available history. Use `AudioRecorder` for longer recordings. |
-| `tc_get_health` | `window` (optional) | Positive Window IDs apply here too; omission requires a sole open Window. Health reads counters even while that Window is hidden. A headless App may omit the target for virtual counters; an explicit ID is rejected because it has no Window. Lightweight liveness snapshot: `{buildKind, toolLevel, fps, frameCount, uptimeSec, width, height, version, pid, rssBytes, privateBytes?, mainQueuePending, memoryBytes}`. Reads counters only (no GPU state), so it is cheap enough for a supervisor to poll. `pid` lets a supervisor confirm the reply comes from *its* child (port collisions); `privateBytes` is the number to graph for leaks; `rssBytes` also counts memory-mapped files and shared libraries. Private memory uses Windows Private Bytes (Task Manager "Commit size"), Linux/Android RssAnon, macOS/iOS footprint (Activity Monitor "Memory"). On macOS and iOS it also includes GPU memory the app owns, so it can be larger than `rssBytes`. `privateBytes` is omitted when `getMemoryUsage()` returns 0 (Web, read failure, or a zero measurement); `mainQueuePending` is how many `runOnMainThread` / `Deliver::Main` calls this frame's drain started with (each frame runs only those, so frames keep starting; a number that keeps growing means workers queue faster than the app runs them); `memoryBytes` is sokol-tracked allocations only |
-| `tc_get_status` | (none) | App-published ops status (see [Publishing custom ops status](#publishing-custom-ops-status)): `{values: [{name, value, mode}], images: [names]}`. `mode` is `"status"` (show as-is) or `"graph"` (plot over time). Empty when the app publishes nothing |
-| `tc_get_status_image` | `name`, `width`, `quality` (last two optional) | Fetch an app-published image registered via `mcp::statusImage()`, downscaled + JPEG-encoded exactly like `tc_get_screenshot` |
-| `tc_get_alerts` | - | Consumes pending alerts (each alert is returned once); meant for a monitoring supervisor |
-| `tc_get_node_tree` | `window`, `id`, `depth` (all optional) | Dump the node tree (or a subtree) as JSON: per node `{type, name, id, members, derived, mods, children}`. Members are the `TC_REFLECT`ed values — rotation as Euler radians, derived rotationDeg as degrees, colors as `[r,g,b,a]` floats 0-1, Vec3 as `[x,y,z]`, enums as their label string. `mods` lists each attached Mod as `{type, members}`. `depth` defaults to 2 child levels; `0` returns only the root and `-1` removes the depth limit (~270 bytes/node — on large scenes, explore with `depth` + drill into subtrees by `id`; cut-off nodes carry a `childCount`) |
-| `tc_get_logs` | `level`, `module`, `contains`, `context`, `last`, `since` (all optional) | Recent app logs, newest last. Minimum `level`: `error`, `warning`, `notice` (default), `verbose`; exact `module`; case-insensitive `contains` substring on module + message, without regex. `last` selects the newest matching lines (default 50, max 500); `context` adds lines before/after each match ignoring filters (default 0, max 20), merged without duplicates. `since` restricts all returned entries to `seq > since` |
-| `tc_get_selected_node` | `window` (optional) | The currently selected node (same shape, no children), or `null` |
 
-For `tc_get_health` leak graphs, skip snapshots without `privateBytes`; no private-memory measurement API is available on Web. In C++, skip a zero result:
-```cpp
-void tcApp::keyPressed(int key) {
-    if (auto bytes = getMemoryUsage()) logNotice("Memory") << bytes;
-}
-```
+### Audio history lifetime
 
-Both audio tools read the same per-channel, post-clamp output history and never
+Both ReadOnly audio tools (see [Audio spectrum and capture](#audio-spectrum-and-capture)) read the same per-channel, post-clamp output history and never
 start the engine. `framesWritten` identifies the end of the snapshot and counts
 frames since the latest engine initialization; reinitialization clears history.
 Before any initialization, the tools return an error. After shutdown, retained
@@ -212,8 +261,94 @@ callbacks prevent a coherent snapshot, the tools return an error to retry. Captu
 not wait for new audio. The existing `getAudioAnalysisBuffer()` reads this same
 ring while keeping its 4096-sample limit and L/R mono average.
 
+### Health counters
 
-#### Hidden windows
+The Public health exception supports supervisors; see [Environment and supervisors](#environment-and-supervisors). Use positive Window IDs from `tc_list_windows`; omission requires a sole Window, except for headless counters.
+
+| Tool | Arguments | Description |
+| --- | --- | --- |
+| `tc_get_health` | `window` (optional), `threads` (optional) | Positive Window IDs apply here too; omission requires a sole open Window. Health reads counters even while that Window is hidden. A headless App may omit the target for virtual counters; an explicit ID is rejected because it has no Window. Lightweight liveness snapshot: `{buildKind, toolLevel, fps, frameCount, uptimeSec, width, height, version, pid, rssBytes, privateBytes?, mainQueuePending, memoryBytes, cpuSeconds?}`. Reads counters only (no GPU state), so it is cheap enough for a supervisor to poll. See [Health counter interpretation](#health-counter-interpretation) for memory and CPU fields. |
+
+### Health counter interpretation
+
+In `tc_get_health` results (see [Health counters](#health-counters)), `pid` lets a supervisor confirm the reply comes from *its* child (port collisions); `privateBytes` is the number to graph for leaks; `rssBytes` also counts memory-mapped files and shared libraries. Private memory uses Windows Private Bytes (Task Manager "Commit size"), Linux/Android RssAnon, macOS/iOS footprint (Activity Monitor "Memory"). On macOS and iOS it also includes GPU memory the app owns, so it can be larger than `rssBytes`. `privateBytes` is omitted when `getMemoryUsage()` returns 0 (Web, read failure, or a zero measurement); `mainQueuePending` is how many `runOnMainThread` / `Deliver::Main` calls this frame's drain started with (each frame runs only those, so frames keep starting; a number that keeps growing means workers queue faster than the app runs them); `memoryBytes` is sokol-tracked allocations only; `cpuSeconds` is the process's user + system CPU time so far (omitted on Web or read failure): the change between two polls divided by the seconds between them is the CPU share, 1.0 per busy core; `threads: true` adds `threadCpuSeconds`, `[{id, cpuSeconds}]` for each live thread (OS thread ids), to see whether one thread holds a whole core
+
+### Memory measurements
+
+For `tc_get_health` leak graphs (see [Health counters](#health-counters)), skip snapshots without `privateBytes`; no private-memory measurement API is available on Web. In `tcApp.cpp`, skip a zero result; declare `void keyPressed(int key) override;` in `tcApp.h`, which includes `TrussC.h` and the usual `using namespace tc;`:
+```cpp
+void tcApp::keyPressed(int key) {
+    if (auto bytes = getMemoryUsage()) {
+        logNotice("Memory") << bytes;
+    }
+}
+```
+
+### Published status and alerts
+
+Use ReadOnly permission to inspect app-published status; see [Enabling MCP Mode](#enabling-mcp-mode).
+
+| Tool | Arguments | Description |
+| --- | --- | --- |
+| `tc_get_status` | (none) | App-published ops status (see [Publishing custom ops status](#publishing-custom-ops-status)): `{values: [{name, value, mode}], images: [names]}`. `mode` is `"status"` (show as-is) or `"graph"` (plot over time). Empty when the app publishes nothing |
+| `tc_get_status_image` | `name`, `width`, `quality` (last two optional) | Fetch an app-published image registered via `mcp::statusImage()`, downscaled + JPEG-encoded exactly like `tc_get_screenshot` |
+| `tc_get_alerts` | - | Consumes pending alerts (each alert is returned once); meant for a monitoring supervisor |
+
+### Node tree inspection
+
+Use ReadOnly permission and positive Window IDs from `tc_list_windows`; omit `window` only with exactly one open Window. See [Inspection Tools](#inspection-tools-readonly-except-public-health-and-control-profiler).
+
+| Tool | Arguments | Description |
+| --- | --- | --- |
+| `tc_get_node_tree` | `window`, `id`, `depth`, `includeClasses` (all optional) | Dump the node tree (or a subtree) as JSON: per node `{type, name, id, members, derived, mods, children}`. Members are the `TC_REFLECT`ed values — rotation as Euler radians, derived rotationDeg as degrees, colors as `[r,g,b,a]` floats 0-1, Vec3 as `[x,y,z]`, enums as their label string. `mods` lists each attached Mod as `{type, members}`. `depth` defaults to 2 child levels; `0` returns only the root and `-1` removes the depth limit (~270 bytes/node — on large scenes, explore with `depth` + drill into subtrees by `id`; cut-off nodes carry a `childCount`). `includeClasses` is a boolean (default false); true adds `classes: [{type, instances, bases, inheritanceAvailable}]` for the entire selected subtree, independent of display depth. |
+| `tc_get_selected_node` | `window` (optional) | The currently selected node (same shape, no children), or `null` |
+
+### Observed runtime classes
+
+For `tc_get_node_tree` class results (ReadOnly; see [Node tree inspection](#node-tree-inspection)):
+
+The class list is an observed runtime view. It counts exact live dynamic types in
+the selected subtree and recursively includes base types with zero instances.
+Detached/deleted Nodes, Mods and other helper objects are outside this traversal.
+Names match `ProfileClass.type` and tree `type`; hot reload generations merge by
+full name, with the union of direct bases if a hierarchy changed. Call the C++
+helper only on the main thread. Each alternative below belongs in `tcApp.cpp`; declare `void update() override;` in `tcApp.h`, which includes `TrussC.h` and the usual `using namespace tc;`:
+
+```cpp
+void tcApp::update() {
+    for (const auto& c : getObservedClasses(*this)) {
+        logNotice("Class") << c.type << " x" << c.instances;
+    }
+}
+```
+
+`bases` contains full names of direct bases, including virtual/private bases.
+Itanium targets use runtime RTTI; MSVC/clang-cl and unknown RTTI kinds return
+`inheritanceAvailable=false`, so an empty list then means unavailable. Check it:
+
+```cpp
+void tcApp::update() {
+    for (const auto& c : getObservedClasses(*this)) {
+        if (!c.inheritanceAvailable) {
+            logNotice("Class") << c.type << " bases unavailable";
+        }
+    }
+}
+```
+
+The TrussC Hub's STRUCTURE tab shows this tree together with class heat from the [sampling profiler](PROFILER.md).
+
+### Profiler and log tools
+
+The profiler requires Control, logs ReadOnly. See [Enabling MCP Mode](#enabling-mcp-mode).
+
+| Tool | Arguments | Description |
+| --- | --- | --- |
+| `tc_get_profile` | — | Sampling profiler (Control); see [PROFILER.md](PROFILER.md). |
+| `tc_get_logs` | `level`, `module`, `contains`, `context`, `last`, `since` (all optional) | Recent app logs, newest last. Minimum `level`: `error`, `warning`, `notice` (default), `verbose`; exact `module`; case-insensitive `contains` substring on module + message, without regex. `last` selects the newest matching lines (default 50, max 500); `context` adds lines before/after each match ignoring filters (default 0, max 20), merged without duplicates. `since` restricts all returned entries to `seq > since` |
+
+
+### Hidden windows
 
 Every Window defaults to pausing updates and skipping draws while hidden, and the screenshot tools
 capture it inside its own frame. So:
@@ -321,7 +456,8 @@ equivalent app-side ordering, starting with a windowed WindowSettings, is:
 
 ```cpp
 void tcApp::setup() {
-    tc::setWindowSizeLogical(400, 700); getWindow()->setFullscreen(true);
+    setWindowSizeLogical(400, 700);
+    getWindow()->setFullscreen(true);
 }
 ```
 
@@ -429,9 +565,9 @@ Dev builds already grant Control.
 ### ImGui Tools (requires tcxImGui addon)
 
 Add `tcxImGui` via `trusscli addon add tcxImGui` or `addons.make`, and call
-`imguiSetup()`. It always registers the tools: widget/touched queries require
+`tcx::imgui::setup()`. It always registers the tools: widget/touched queries require
 ReadOnly; click/input/checkbox and resetting the touched record require Control.
-The grant can be set before or after `imguiSetup()`.
+The permission level can be set before or after `tcx::imgui::setup()`.
 
 | Tool | Arguments | Description |
 |------|-----------|-------------|
@@ -509,7 +645,7 @@ You can easily expose your own application logic to AI using the `mcp::tool` bui
 void tcApp::setup() {
     mcp::setToolLevel(mcp::ToolLevel::Control);
 
-    // Register a mutating tool; exposure follows the current grant
+    // Register a mutating tool; exposure follows the current permission level
     mcp::tool("place_stone", "Place a stone on the board")
         .level(mcp::ToolLevel::Control)
         .arg<int>("x", "X coordinate (0-7)")
@@ -539,7 +675,24 @@ or `tools/list`. The Notice exposure line reports only the level and tool count
 (`ToolLevel Control: 34 tools`, for example). Enable the full name list in `tcApp::setup()`:
 
 ```cpp
-void setup() override { setLogLevel(LogLevel::Verbose); }
+// tcApp.h
+#include "TrussC.h"
+
+using namespace tc;
+
+class tcApp : public App {
+public:
+    void setup() override;
+};
+```
+
+```cpp
+// tcApp.cpp
+#include "tcApp.h"
+
+void tcApp::setup() {
+    setLogLevel(LogLevel::Verbose);
+}
 ```
 
 In ordinary builds without a code grant, core and official
@@ -665,79 +818,3 @@ curl -s -X POST http://127.0.0.1:8080/mcp \
 kill %1
 # Screenshot is now at /tmp/screenshot.png
 ```
-
-## Connecting with AI Agents
-
-### Via MCP Clients (Claude Desktop, etc.)
-
-Configure your MCP client with the HTTP URL:
-
-```json
-{
-  "mcpServers": {
-    "trussc-app": {
-      "url": "http://127.0.0.1:8080/mcp"
-    }
-  }
-}
-```
-
-### Port Discovery
-
-- If `TRUSSC_MCP_PORT` is set, the app uses that port.
-- If not set (or set to `0`), the OS assigns an available port.
-- After binding, the server logs `[MCP] HTTP server listening on http://127.0.0.1:PORT/mcp` as a Logger Notice. On desktop, read this message from stdout or the file selected by `TRUSSC_LOG_FILE`; Logger output includes a timestamp and `[NOTICE]` prefix. `onLog` listeners also receive the message.
-- **Breaking in v0.8.0:** the raw stderr copy has been removed. Tools that previously parsed stderr must read the Logger line from stdout or the log file, or set a fixed port with `TRUSSC_MCP_PORT`.
-- A console level of Warning or higher hides the Notice on stdout. The log file still receives it if its own level permits Notice (the default); if the app uses `setLogLevel(LogLevel::Warning)` or higher, it must call `setFileLogLevel(LogLevel::Notice)` before MCP startup to enable discovery through the file.
-- To avoid log parsing, set a nonzero fixed port, for example `TRUSSC_MCP_PORT=8080`, and connect to `http://127.0.0.1:8080/mcp`. The server must still bind successfully; an occupied port is an error.
-- From code: `mcp::getHttpPort()` returns the actual port number.
-
-## Security Model
-
-| Category | Required grant |
-|----------|----------------|
-| `tc_get_health` | Public; also the sole tool on the environment-opened health endpoint |
-| Inspection, screenshots, recording, audio capture, status and alerts | ReadOnly |
-| Input, scene mutation and quit | Control |
-| ImGui widget/touched queries | ReadOnly |
-| ImGui interaction and touched-record reset | Control |
-| Custom tools | Declared `.level()`, default Public; explicit listener opt-in still required |
-
-### Network exposure
-
-By default the MCP server binds to **127.0.0.1 only** (loopback) and sends no
-CORS headers, so it is reachable only by native MCP clients on the same machine
-(a wildcard CORS origin would otherwise let any web page in your browser drive
-it). The default is the address `127.0.0.1` rather than the name `localhost`,
-because what `localhost` resolves to differs between OSes; one address keeps it
-the same everywhere. The server is for native MCP clients: a web page cannot
-call it, neither directly nor through a dev-server proxy that forwards the
-page's `Origin`. For remote access, SSH tunnelling is the simplest safe option.
-
-A web page can still *send* requests to a loopback server without CORS, so
-every request is also checked before anything runs (as the MCP HTTP transport
-spec requires):
-
-| Check | Refused with |
-|-------|--------------|
-| When bound to loopback, `Host` must be `localhost`, `127.0.0.1` or `[::1]` (any port) — a DNS-rebinding page arrives under its own name | 403 |
-| An `Origin` header, if present, must be the server's own (`http://localhost:PORT`, `http://127.0.0.1:PORT`, `http://[::1]:PORT`) — a browser page on any other origin, including another localhost port, is refused. Native MCP clients send none | 403 |
-| `POST /mcp` must be `Content-Type: application/json` (parameters such as `; charset=utf-8` are fine) | 415 |
-
-In a dev build, direct exposure can be configured with both:
-
-| Variable | Effect |
-|----------|--------|
-| `TRUSSC_MCP_HOST` | Bind address — e.g. `0.0.0.0` for all interfaces (default `127.0.0.1`) |
-| `TRUSSC_MCP_TOKEN` | Bearer token required on every `/mcp` request (`Authorization: Bearer <token>`) |
-
-Binding a non-loopback host **without** a token is refused
-(fail-closed) — the MCP surface can inject input and mutate the scene, so it is
-never silently exposed to the network.
-
-In ordinary builds HOST/TOKEN environment variables are ignored. Choose an
-address in code with `mcp::startHttpServer(port, host, token)` **before**
-`setToolLevel()`. The first opener decides the address: a later call with
-different host, port or token logs an Error and changes nothing; matching
-parameters are a no-op. A grant opens loopback automatically, so granting
-first cannot be followed by silently changing the address.

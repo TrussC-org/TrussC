@@ -1,8 +1,9 @@
 #include <TrussC.h>
 #include "internal/tcAppearance.h"
+#include "tc/utils/internal/tcProfileCapture.h"
 #include "tc/utils/internal/tcAsyncDialog.h"
 #include "tc/app/internal/tcCommandLine.h"
-#include "sokol/util/sokol_ime.h"
+#include "tc/app/backend/tc_app_ime.h"
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #endif
@@ -127,7 +128,7 @@ void Window::setVisible(bool visible) {
         return;
     }
     if (!visible && !binding_.geometry.hiddenPosition) {
-        const auto position = getPosition();
+        const auto position = getPos();
         binding_.geometry.hiddenX = position.x;
         binding_.geometry.hiddenY = position.y;
     }
@@ -279,6 +280,9 @@ struct Runtime {
     RetiringGeneration* retiringGenerations = nullptr;
     std::vector<std::weak_ptr<AppOwner>> owners;
     BufferReadbackQueue readbacks;
+#if TC_PROFILER
+    uint32_t lastProfileWindow = 0;
+#endif
     bool stopping = false, notifyingQuit = false, quitPending = false;
     RuntimeEvents events;
     std::vector<fs::path> pendingOpenedFiles;
@@ -482,6 +486,9 @@ void dispatchDeviceLost(uint32_t reason) noexcept {
     DeviceLostEventArgs args;
     args.reason = reason;
     TeardownSteps steps;
+    steps.run("device loss capture cancellation", [&] {
+        for (auto* window : openWindows()) failWindowCaptures(WindowRequestAccess::context(*window));
+    });
     steps.run("device loss notification", [&] {
         notifyProcessEvent(runtime().events.deviceLost, &CoreEvents::deviceLost, "deviceLost",
             [&](const auto& saved) { FrameworkEventAccess::forEachOwned(saved, [&](auto& callback, auto enter) {
@@ -555,6 +562,7 @@ void beginRuntimeRun() {
     if constexpr (Platform::isWindows() || Platform::isLinux())
         state.pendingOpenedFiles = filesFromCommandLine(getCommandLineArgs());
 
+    initializeProfileCapture();
     prepareRuntimeExit();
     prepareLogoutWatchdog();
 #ifdef _WIN32
@@ -628,6 +636,7 @@ void shutdownRuntime() noexcept {
     if (state.stopping) return;
     if (!state.stopping) state.endingWindows.swap(state.windows);
     state.stopping = true;
+    shutdownProfileCapture();
     stopSystemAppearance();
     bufferReadbacks().shutdown();
     TeardownSteps steps;
@@ -800,6 +809,38 @@ thread_local AppOwnerScope* selectedAppOwner = nullptr;
 std::shared_ptr<AppOwner> currentAppOwner() noexcept {
     return selectedAppOwner ? selectedAppOwner->owner_ : std::shared_ptr<AppOwner>{};
 }
+#if TC_PROFILER
+ProfileOwner profileAppOwner() noexcept {
+    auto owner = currentAppOwner();
+    auto* context = currentWindowCtx();
+    // WindowEntryScope can select the receiver of reentrant input while the
+    // caller's AppOwnerScope remains selected. Use the receiver's context.
+    if (owner && (!context || owner->context == context)) {
+        if (auto* app = owner->app) return {app->getInstanceId(), &typeid(*app)};
+        return {};
+    }
+    if (context) {
+        if (auto root = context->rootNode.lock()) {
+            const Node& node = *root; // Named lvalue: typeid does not evaluate a call.
+            return {node.getInstanceId(), &typeid(node)};
+        }
+    }
+    if (owner && owner->app) {
+        const auto& app = *owner->app;
+        return {app.getInstanceId(), &typeid(app)};
+    }
+    return {};
+}
+ProfileOwner profileWindowOwner(uint32_t id) noexcept {
+    for (const auto& window : runtime().windows) {
+        if (window->isOpen() && WindowRequestAccess::binding(*window).handle.id == id) {
+            if (auto* app = WindowRequestAccess::appForProfiling(*window))
+                return {app->getInstanceId(), &typeid(*app)};
+        }
+    }
+    return {};
+}
+#endif
 AppOwnerScope::AppOwnerScope(std::shared_ptr<AppOwner> owner) noexcept
     : previous_(selectedAppOwner), owner_(std::move(owner)), previousRegistration_(mcp::internal::registrationOwner()) {
     selectedAppOwner = this;
@@ -818,6 +859,9 @@ AppCallbackScope::AppCallbackScope(std::shared_ptr<AppOwner> owner) : worker_(ow
     if (!isMainThread()) {
         return;
     }
+#if TC_PROFILER
+    if (auto* app = owner->app) profile_.emplace(app->getInstanceId(), &typeid(*app));
+#endif
     ++runtime().entries;
     mainEntry_ = true;
     previous_ = currentWindowCtx();
@@ -1095,6 +1139,12 @@ void requireAppConstruction(const App* app) {
     // Known gap: an App subobject inside T other than T's own App base can
     // pass this range check and run its constructor body before the outer
     // construction fails. Such member/base composition is unsupported.
+#if TC_PROFILER
+    // The typed factory publishes Setup before construction. The Node base has
+    // now assigned the final ID; retain the factory's complete derived type.
+    if (auto* scope = const_cast<ProfileScope*>(inlineProfileScope().load(std::memory_order_relaxed));
+        scope && scope->phase == ProfilePhase::Setup) scope->instanceId = app->getInstanceId();
+#endif
     ticket->claimed = true; // One base constructor per factory, including nested construction.
 }
 void completeAppConstruction(App& app) noexcept {
@@ -1159,6 +1209,8 @@ void endAppAttachment(const std::shared_ptr<App>& app, WindowContext& context) n
     resetAppNodeReferences(*app);
     steps.run("App tree cleanup", [&] { app->cleanupTree(); });
     resetAppNodeReferences(*app);
+    closeScreenshots(context.asyncScreenshots);
+    cancelWindowCaptures(context);
     context.hoveredNode.reset();
     context.prevHoveredNode.reset();
     context.grabbedNode.reset();
@@ -1301,6 +1353,11 @@ sg_swapchain acquireBoundSwapchain(void* user) {
     if (!user) return {};  // the adapter cleared its user during teardown
     auto& b = WindowRequestAccess::binding(*static_cast<Window*>(user));
     if (!b.bound || !b.operations || !b.operations->acquireSwapchain) return {};
+#if TC_PROFILER
+    const auto* app = WindowRequestAccess::appForProfiling(*static_cast<Window*>(user));
+    ProfileScope profileScope(app ? app->getInstanceId() : 0,
+                              app ? &typeid(*app) : nullptr, ProfilePhase::Present);
+#endif
     const auto swapchain = b.operations->acquireSwapchain(b.handle, b.user);
     if (swapchain.width > 0 && swapchain.height > 0) {
         auto metadata = b.metadata;
@@ -1499,6 +1556,9 @@ void processQueues() {
 #endif
 }
 void processMaintenance() {
+#if TC_PROFILER
+    ProfileScope profileEntry(profileAppOwner(), ProfilePhase::Event);
+#endif
     TeardownSteps steps;
     auto listeners = FrameworkEventAccess::snapshot(runtime().maintenance);
     FrameworkEventAccess::forEachOwned(listeners, [&](auto& callback, auto enter) {
@@ -1552,6 +1612,9 @@ bool reloadSafePoint() noexcept {
     return isMainThread() && !runtime().stopping && runtime().pollingReload;
 }
 void beforeHostTurn() noexcept {
+#if TC_PROFILER
+    clearProfileIdle();
+#endif
     auto& state = coordinator();
     if (state.turns++ || state.entries || state.servicing || state.stopping) return;
     if (processPendingQuit()) return;
@@ -1567,6 +1630,7 @@ void beforeHostTurn() noexcept {
     steps.run("host turn services", [&] {
         restoreWindowContext(nullptr);
         ProcessDrawingScope drawing;
+        if (profileCaptureTick) profileCaptureTick();
         if (state.reload) {
             state.pollingReload = true;
             struct RestorePoll { bool& flag; ~RestorePoll() { flag = false; } } restore{state.pollingReload};
@@ -1613,6 +1677,29 @@ void afterHostTurn() noexcept {
     if (sg_isvalid() && sgl.id) sgl_set_context(sgl);
     sapp_tc_gl_restore(native);
     state.servicing = false;
+#if TC_PROFILER
+    if (!inlineProfileScope().load(std::memory_order_relaxed)) {
+        auto owner = profileWindowOwner(state.lastProfileWindow);
+        if (!owner.type) {
+            for (const auto& window : state.windows) {
+                if (!window->isOpen()) continue;
+                if (auto* app = WindowRequestAccess::appForProfiling(*window)) {
+                    owner = {app->getInstanceId(), &typeid(*app)};
+                    break;
+                }
+            }
+        }
+        if (!owner.type) {
+            if (auto* context = nonWindowContextIfInitialized()) {
+                if (auto root = context->rootNode.lock()) {
+                    const Node& app = *root;
+                    owner = {app.getInstanceId(), &typeid(app)};
+                }
+            }
+        }
+        setProfileIdle(owner);
+    }
+#endif
 }
 bool currentWindowCloseRecorded() {
     auto* window = currentWindowContext().hostWindow;
@@ -1635,7 +1722,7 @@ void deliverPendingWindowVisibilityAtReadyEntry(Window& window) {
     event.window_width = b.metadata.width; event.window_height = b.metadata.height;
     event.framebuffer_width = b.metadata.fb_width; event.framebuffer_height = b.metadata.fb_height;
     const float dpi = b.metadata.dpi_scale > 0 ? b.metadata.dpi_scale : WindowRequestAccess::context(window).dpiScale;
-    convertWindowEvent(&event, window, {dpi, b.metadata.pointer_locked, b.metadata.reliable_button_bits});
+    convertWindowEvent(&event, window, {.dpiScale = dpi, .pointerLocked = b.metadata.pointer_locked, .reliableButtonBits = b.metadata.reliable_button_bits});
 }
 WindowEntryScope::WindowEntryScope(Window& window, bool tick, bool bootstrap, bool pendingVisibility)
     : window_(window), keepAlive_(window.hostOwner_.lock()), previous_(currentWindowCtx()),
@@ -2372,7 +2459,7 @@ void dispatchWindowEventForTests(const sapp_event* input, Window& window) {
         enterWindowEvent(input, b.handle, &window); return;
     }
     // Explicit synthetic context for GPU-free test bindings, which have no native producer.
-    WindowEventContext delivery{WindowRequestAccess::context(window).dpiScale, b.metadata.pointer_locked, false};
+    WindowEventContext delivery{.dpiScale = WindowRequestAccess::context(window).dpiScale, .pointerLocked = b.metadata.pointer_locked, .reliableButtonBits = false};
 #if defined(_WIN32) || defined(__EMSCRIPTEN__) || (defined(__linux__) && !defined(__ANDROID__))
     delivery.reliableButtonBits = true;
 #endif
@@ -2394,6 +2481,9 @@ void singleWindowEvent(const sapp_event* event) noexcept {
     });
 }
 void windowEvent(const sapp_event* event, sapp_tc_window handle, void* user) noexcept {
+#if TC_PROFILER
+    clearProfileIdle();
+#endif
     if (event && (event->type == SAPP_EVENTTYPE_QUIT_REQUESTED || event->type == SAPP_EVENTTYPE_TC_DEVICE_LOST)) {
         if (event->type == SAPP_EVENTTYPE_QUIT_REQUESTED) {
             runtime().quitPending = false;
@@ -2404,6 +2494,9 @@ void windowEvent(const sapp_event* event, sapp_tc_window handle, void* user) noe
     enterWindowEvent(event, handle, user);
 }
 void enterWindowEvent(const sapp_event* event, sapp_tc_window handle, void* user, const WindowEventContext* testContext) noexcept {
+#if TC_PROFILER
+    clearProfileIdle();
+#endif
     // Admission belongs to the native init predicate. Desktop init callbacks
     // may synchronously deliver events, as they did through the legacy client.
     TeardownSteps steps;
@@ -2422,8 +2515,8 @@ void enterWindowEvent(const sapp_event* event, sapp_tc_window handle, void* user
                 : sapp_tc_window_read_metadata(handle, &metadata);
             // A failed read keeps delivering with the window's own DPI, as before
             // step 1; desktop admission below still requires live metadata.
-            delivery = read ? WindowEventContext{metadata.dpi_scale, metadata.pointer_locked, metadata.reliable_button_bits}
-                            : WindowEventContext{WindowRequestAccess::context(*window).dpiScale, false, false};
+            delivery = read ? WindowEventContext{.dpiScale = metadata.dpi_scale, .pointerLocked = metadata.pointer_locked, .reliableButtonBits = metadata.reliable_button_bits}
+                            : WindowEventContext{.dpiScale = WindowRequestAccess::context(*window).dpiScale, .pointerLocked = false, .reliableButtonBits = false};
         }
         if (injectedWindowEvent && injectedWindowEvent->window == window && injectedWindowEvent->pending) {
             injectedWindowEvent->pending = false;
@@ -2435,6 +2528,9 @@ void enterWindowEvent(const sapp_event* event, sapp_tc_window handle, void* user
         }
         WindowEntryScope entry(*window, false, false, false);
         if (!entry) return;
+#if TC_PROFILER
+        ProfileScope profileEntry(profileAppOwner(), ProfilePhase::Event);
+#endif
         observeWindowVisibility(WindowRequestAccess::context(*window), event->type);
         restoreWindowContext(&WindowRequestAccess::context(*window));
         if (!coordinator().bootstrapping && event->type != SAPP_EVENTTYPE_SUSPENDED && event->type != SAPP_EVENTTYPE_RESUMED &&
@@ -2448,14 +2544,20 @@ void enterWindowEvent(const sapp_event* event, sapp_tc_window handle, void* user
 }
 bool enterWindowTick(Window& window, sapp_tc_window handle, std::chrono::steady_clock::time_point now,
                      double duration, const WindowTickPresentation* presentation) {
+#if TC_PROFILER
+    clearProfileIdle();
+#endif
     if (WindowRequestAccess::binding(window).handle.id != handle.id) return false;
     WindowEntryScope entry(window, true);
     if (!entry) return false;
     auto& ctx = WindowRequestAccess::context(window);
+#if TC_PROFILER
+    coordinator().lastProfileWindow = handle.id;
+#endif
     syncWindowAppSize(window);
     const auto& metadata = WindowRequestAccess::binding(window).metadata;
     const bool gated = (window.isOccluded() && !ctx.drawWhileHidden) || ctx.fbWidth <= 0 || ctx.fbHeight <= 0;
-    bool forceDraw = !ctx.asyncScreenshots.pending.empty() || !ctx.pendingScreenshotPaths.empty();
+    bool forceDraw = !ctx.asyncScreenshots.pending.empty() || !ctx.windowCaptures.active.empty();
 #ifndef __EMSCRIPTEN__
     forceDraw = forceDraw || mcp::internal::hasDeferredResponsesForTarget(ctx.deferredResponseTarget);
 #endif

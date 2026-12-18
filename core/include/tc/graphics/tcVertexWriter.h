@@ -79,6 +79,7 @@ class ShaderWriter : public VertexWriter {
 public:
     void begin(PrimitiveType type) override {
         vertices.clear();
+        failed = false;
         currentType = type;
         currentU = 0;
         currentV = 0;
@@ -88,12 +89,47 @@ public:
         currentA = 1;
     }
 
+    // Preflight expanded geometry before staging or transforming any vertices.
+    bool prepare(size_t count, size_t expansion = 1) {
+        // Bound (GPU ABI): vertex bytes and worst-case triangle-strip index bytes must fit signed buffer sizes.
+        constexpr size_t limit = size_t((std::numeric_limits<int>::max)()) / sizeof(ShaderVertex);
+        if (expansion == 0 || count > limit / expansion) {
+            reportImportError("Shader", "shader staging size cannot be represented");
+            return false;
+        }
+        try {
+            vertices.reserve(count * expansion);
+            return true;
+        } catch (const std::bad_alloc&) {
+            reportImportError("Shader", "shader staging allocation failed");
+        } catch (const std::length_error&) {
+            reportImportError("Shader", "shader staging size cannot be represented");
+        }
+        return false;
+    }
+
     void vertex(float x, float y, float z) override {
+        if (failed) return;
         ShaderVertex v;
         v.x = x; v.y = y; v.z = z;
         v.u = currentU; v.v = currentV;
         v.r = currentR; v.g = currentG; v.b = currentB; v.a = currentA;
-        vertices.push_back(v);
+        try {
+            // Also bound callers whose vertex count is not known up front.
+            constexpr size_t limit = size_t((std::numeric_limits<int>::max)()) / sizeof(ShaderVertex);
+            if (vertices.size() >= limit) {
+                failed = true;
+                reportImportError("Shader", "shader staging size cannot be represented");
+                return;
+            }
+            vertices.push_back(v);
+        } catch (const std::bad_alloc&) {
+            failed = true;
+            reportImportError("Shader", "shader staging allocation failed");
+        } catch (const std::length_error&) {
+            failed = true;
+            reportImportError("Shader", "shader staging size cannot be represented");
+        }
     }
 
     void texCoord(float u, float v) override {
@@ -111,6 +147,7 @@ public:
     void end() override;  // Implemented in tcShader.h (needs Shader class)
 
     std::vector<ShaderVertex> vertices;
+    bool failed = false;
     PrimitiveType currentType = PrimitiveType::Triangles;
 
 private:

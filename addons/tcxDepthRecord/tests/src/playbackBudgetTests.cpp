@@ -26,8 +26,8 @@ void check(const char* name, bool ok) {
     std::printf("playback budget: %-55s %s\n", name, ok ? "PASS" : "FAIL");
     if (!ok) ++failures;
 }
-struct Probe : tcx::depthrecord::PlaybackDepthCamera {
-    using PlaybackDepthCamera::PlaybackDepthCamera;
+struct Probe : tcx::depthrecord::PlaybackCamera {
+    using tcx::depthrecord::PlaybackCamera::PlaybackCamera;
     struct Reader : PlaybackDevice {
         unsigned calls = 0;
         uint32_t lastLength = 0;
@@ -41,9 +41,9 @@ struct Probe : tcx::depthrecord::PlaybackDepthCamera {
 };
 void recording(const tc::fs::path& path, uint32_t frames, uint32_t customBytes = 0) {
     using namespace tcx::depthrecord;
-    tcx::depthcamera::DepthFrame frame;
+    tcx::depthcamera::Frame frame;
     frame.w = 4; frame.h = 4;
-    auto h = tcd_detail::makeHeader(frame, DepthCodecId::Raw, ColorCodecId::Raw, tcx::depthcamera::DepthSensorType::Unknown);
+    auto h = tcd_detail::makeHeader(frame, DepthCodecId::Raw, ColorCodecId::Raw, tcx::depthcamera::SensorType::Unknown);
     h.frameCount = frames;
     h.indexOffset = sizeof(h) + uint64_t(frames) * 8 + (customBytes ? 5ull + customBytes : 0);
     std::ofstream out(path, std::ios::binary);
@@ -59,8 +59,8 @@ void recording(const tc::fs::path& path, uint32_t frames, uint32_t customBytes =
 }
 void planeHistory(const tc::fs::path& path, uint32_t frames) {
     using namespace tcx::depthrecord;
-    tcx::depthcamera::DepthFrame f; f.w = 8192; f.h = 4096;
-    auto h = tcd_detail::makeHeader(f, DepthCodecId::Raw, ColorCodecId::Raw, tcx::depthcamera::DepthSensorType::Unknown);
+    tcx::depthcamera::Frame f; f.w = 8192; f.h = 4096;
+    auto h = tcd_detail::makeHeader(f, DepthCodecId::Raw, ColorCodecId::Raw, tcx::depthcamera::SensorType::Unknown);
     h.frameCount = frames; h.streamTypeCount = 2;
     h.streamTypes[0] = BLOCK_DEPTH; h.streamTypes[1] = BLOCK_COLOR;
     constexpr uint32_t pixels = 8192u * 4096, depthBytes = pixels * 2, colorBytes = pixels * 4;
@@ -89,7 +89,7 @@ void planeHistory(const tc::fs::path& path, uint32_t frames) {
 // are destroyed before playback, so measured playback allocations exclude them.
 size_t hiloRecording(const tc::fs::path& path) {
     using namespace tcx::depthrecord;
-    tcx::depthcamera::DepthFrame f; f.w = 8192; f.h = 4096;
+    tcx::depthcamera::Frame f; f.w = 8192; f.h = 4096;
     f.depth.resize(size_t(f.w) * f.h);
     uint32_t state = 1;
     for (auto& value : f.depth) {
@@ -97,7 +97,7 @@ size_t hiloRecording(const tc::fs::path& path) {
         value = uint16_t(state);
     }
     std::fill(f.depth.end() - 196608, f.depth.end(), uint16_t(0));
-    auto h = tcd_detail::makeHeader(f, DepthCodecId::HiloLZ4, ColorCodecId::Raw, tcx::depthcamera::DepthSensorType::Unknown);
+    auto h = tcd_detail::makeHeader(f, DepthCodecId::HiloLZ4, ColorCodecId::Raw, tcx::depthcamera::SensorType::Unknown);
     h.frameCount = 3; h.streamTypeCount = 1; h.streamTypes[0] = BLOCK_DEPTH;
     std::ofstream out(path, std::ios::binary);
     tcd_detail::wr(out, h);
@@ -115,18 +115,18 @@ size_t hiloRecording(const tc::fs::path& path) {
 }
 // Gate each capture, so update publishes every frame and all three slots are
 // reused deterministically. No sleeps or scheduling/timing assertions.
-struct GatedHistoryCamera : tcx::depthrecord::PlaybackDepthCamera {
+struct GatedHistoryCamera : tcx::depthrecord::PlaybackCamera {
     std::mutex gate;
     std::condition_variable changed;
     unsigned entered = 0, permitted = 0;
     bool stopping = false;
     std::string path;
-    explicit GatedHistoryCamera(std::string input) : PlaybackDepthCamera(input), path(std::move(input)) {}
+    explicit GatedHistoryCamera(std::string input) : tcx::depthrecord::PlaybackCamera(input), path(std::move(input)) {}
     ~GatedHistoryCamera() { stop(); }
     struct Reader : Probe::Reader {
         GatedHistoryCamera& owner;
         explicit Reader(GatedHistoryCamera& camera) : owner(camera) {}
-        tcx::depthcamera::StreamFreshness captureInto(tcx::depthcamera::DepthFrame& dst) override {
+        tcx::depthcamera::StreamFreshness captureInto(tcx::depthcamera::Frame& dst) override {
             std::unique_lock lock(owner.gate);
             const unsigned sequence = ++owner.entered;
             owner.changed.notify_all();
@@ -172,7 +172,7 @@ int runPlaybackBudgetTests() {
     check("Hilo fixture matches review payload", hiloBytes == 66980874);
     {
         Probe::Reader hilo;
-        tcx::depthcamera::DepthFrame slots[3];
+        tcx::depthcamera::Frame slots[3];
         bool complete = hilo.open(path.string());
         for (unsigned i = 0; i < 6 && complete; ++i) {
             auto& frame = slots[i % 3];
@@ -188,7 +188,7 @@ int runPlaybackBudgetTests() {
     }
     planeHistory(path, 3);
     {
-        PlaybackDepthCamera camera(path.string());
+        tcx::depthrecord::PlaybackCamera camera(path.string());
         camera.enableDepth(); camera.enableColor(); camera.setLoop(false);
         const bool opened = camera.setup();
         bool complete = opened;
@@ -222,7 +222,7 @@ int runPlaybackBudgetTests() {
     measuring = false;
     std::printf("playback budget: largest index allocation request %zu bytes\n", largestRequest);
     check("long recording opens without large index allocation", opened && largestRequest <= 65536 && reader.getFrameCount() == 1000001);
-    tcx::depthcamera::DepthFrame dst;
+    tcx::depthcamera::Frame dst;
     if (opened) {
         for (uint32_t i = 0; i < 1000001; ++i) reader.captureInto(dst);
         check("long recording plays through the last index entry", dst.timestamp == 1000000);

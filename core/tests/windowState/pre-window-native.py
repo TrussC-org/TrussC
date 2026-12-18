@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[3]
 OUT = Path(os.environ.get('TC_PREWINDOW_NATIVE_OUTPUT', ROOT / '.verification/cp3fu9/native-read-through'))
 OUT.mkdir(parents=True, exist_ok=True)
 body = runpy.run_path(str(ROOT / 'core/tests/windowTick/native-event-fixture.py'))['body']
-native = (ROOT / 'core/include/sokol/sokol_app_tc.h').read_text(encoding='utf-8')
+native = (ROOT / 'core/include/tc/app/backend/tc_app.h').read_text(encoding='utf-8')
 runtime = (ROOT / 'core/include/tc/app/tcWindowRuntime.cpp').read_text(encoding='utf-8')
 global_source = (ROOT / 'core/include/tc/app/tcGlobal.cpp').read_text(encoding='utf-8')
 headless = (ROOT / 'core/include/tc/app/tcHeadlessApp.h').read_text(encoding='utf-8')

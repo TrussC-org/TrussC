@@ -1,4 +1,5 @@
 #include "tcExit.h"
+#include "tc/utils/tcThreadName.h"
 #include <mutex>
 #include <condition_variable>
 #include <atomic>
@@ -77,6 +78,7 @@ void prepareLogoutWatchdog() {
     worker.deadline.reset();
     worker.stop = false;
     worker.thread = std::thread([state = &worker] {
+        trussc::setCurrentThreadName("tc-exit");
         std::unique_lock<std::mutex> lock(state->mutex);
         while (!state->stop) {
             const auto deadline = state->deadline.armedDeadline();

@@ -34,7 +34,7 @@ def execute(source):
 
 class WindowRuntimeSettings(unittest.TestCase):
     def test_mac_drop_registration(self):
-        native = read('core/include/sokol/sokol_app_tc.h')
+        native = read('core/include/tc/app/backend/tc_app.h')
         constructor = body(native, 'static _sapp_tc_window_t* _sapp_tc_mac_create_window_ex(')
         registration = '[w->view registerForDraggedTypes:@[NSPasteboardTypeFileURL]];'
         self.assertTrue(registration in constructor, 'secondary views must register file URLs')
@@ -45,7 +45,7 @@ class WindowRuntimeSettings(unittest.TestCase):
         # Compile the untouched Objective-C methods and registration against
         # declarations of the AppKit seam, rather than translating their syntax.
         objc = r'''
-#include "sokol/sokol_app_tc.h"
+#include "tc/app/backend/tc_app.h"
 #include <cstring>
 #include <string>
 #include <vector>
@@ -106,7 +106,7 @@ METHODS
         delivery = delivery.replace('[self convertPoint:sender.draggingLocation fromView:nil]', 'point')
         registration = registration.replace(registration, 'w->view->registerFileURLs();')
         execute(r'''
-#include "sokol/sokol_app_tc.h"
+#include "tc/app/backend/tc_app.h"
 #include <cassert>
 #include <cstring>
 struct View { bool registered=false; void registerFileURLs(){registered=true;} };
@@ -124,7 +124,7 @@ create(&first);create(&second);assert(drop(&second));assert(second.drops==1 && f
 ''')
 
     def test_app_cursor_and_imgui(self):
-        native = read('core/include/sokol/sokol_app_tc.h')
+        native = read('core/include/tc/app/backend/tc_app.h')
         mac = body(native, '- (void)cursorUpdate:')
         self.assertIn('_sapp_tc.app.current_cursor, _sapp_tc.app.mouse_shown', mac)
         win = between(body(native, 'static LRESULT _sapp_tc_wndproc_impl('),
@@ -177,7 +177,7 @@ target.isFbo=false;b.mouseX=100;assert(disabled()); }
         source = r'''
 #define SOKOL_APP_TC_IMPL
 #define SOKOL_NO_ENTRY
-#include "sokol/sokol_app_tc.h"
+#include "tc/app/backend/tc_app.h"
 #include <cassert>
 namespace trussc {
 enum class Cursor { Default=SAPP_MOUSECURSOR_DEFAULT, Hand=SAPP_MOUSECURSOR_POINTING_HAND,
@@ -260,7 +260,7 @@ int main(){
         forward = body(header[header.index('#endif\n\ntemplate<typename AppClass>\nint runApp('):],
                        'int runApp(')
         execute('#include <string>\n#include <memory>\n#include <cassert>\n#include <type_traits>\n'
-                '#include <sokol/sokol_app_tc.h>\n#define TC_LUA_SKIP\nclass Window;\n'
+                '#include <tc/app/backend/tc_app.h>\n#define TC_LUA_SKIP\nclass Window;\n'
                 'int warnings=0; struct Log { void operator<<(const char*) {} };\n'
                 'Log logWarning(const char*) { ++warnings; return {}; }\n'
                 'struct Platform { static constexpr bool isMacOS() { return false; }\n'

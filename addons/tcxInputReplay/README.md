@@ -4,7 +4,7 @@ This addon is experimental, and the JSONL format may change in future versions.
 
 A small input recorder and replay toolbar built from plain Nodes. Add `Toolbar` to an App to record mouse, keyboard, touch, and file-drop input in that window. Playback injects events on their recorded schedule and waits at scene marks. JSONL version 1 remains compatible with existing single-window recordings; there is no ImGui dependency.
 
-This addon uses `Window::injectInput`. If you want to build your own input-injection tool, read `Player.h`.
+This addon uses `Window::injectInput`. If you want to build your own input-injection tool, read `tcxInputReplay/Player.h`.
 
 The example draws a light-blue mouse trail and orange click dots that fade over time, making playback visible.
 

@@ -1,3 +1,7 @@
+// =============================================================================
+// inputInjectionExample - View logged input metadata from a mouse press injected with Window::injectInput().
+// =============================================================================
+
 #include "tcApp.h"
 
 void tcApp::setup() {

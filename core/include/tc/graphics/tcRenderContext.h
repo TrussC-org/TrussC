@@ -13,7 +13,7 @@
 //   drawRect(10, 10, 100, 100);
 //
 //   // Explicit context (for future use)
-//   auto& ctx = getDefaultContext();
+//   auto& ctx = internal::getDefaultContext();
 //   ctx.setColor(1.0, 0.0, 0.0);
 //   ctx.drawRect(10, 10, 100, 100);
 //
@@ -24,6 +24,7 @@
 
 #include "tc/graphics/tcCurveTessellation.h"
 #include "tc/utils/tcTypeName.h"
+#include "tc/utils/internal/tcProfileScope.h"
 
 #include <vector>
 #include <string>
@@ -123,6 +124,22 @@ inline Vec2 bitmapAlignOffset(float width, float height, Direction h, Direction 
     }
 
     return Vec2(offsetX, offsetY);
+}
+
+// Horizontal placement of one line relative to the aligned block's left edge.
+// Measure with the same advances as the draw loops, without allocating substrings.
+inline float bitmapLineOffset(const char* p, const char* end, Direction h, float blockOffsetX) {
+    if (h != Direction::Center && h != Direction::Right) return 0;
+    float width = 0;
+    while (p < end && *p != '\n') {
+        unsigned char b0 = (unsigned char)*p;
+        if (b0 == '\t') { ++p; width += bitmapfont::CELL_W * 8.0f; continue; }
+        if (b0 < 32) { ++p; continue; }
+        uint32_t cp = bitmapfont::utf8Decode(p, end);
+        if (cp == 0) break;
+        width += (float)bitmapfont::codepointPixelWidth(cp);
+    }
+    return (h == Direction::Center ? -width / 2 : -width) - blockOffsetX;
 }
 
 class RenderContext {
@@ -478,7 +495,19 @@ private:
         target.currentBlendMode = mode;
         target.customBlendDesc = style_.customBlendDesc;
         target.customBlendId = style_.customBlendId;
-        target.selectedPipeline = internal::fillSelection(mode, target.depthTestEnabled, style_.customBlendId);
+        // A style restore selects the blend pipeline by the depth flag, except
+        // over the screen setup's always-depth-tested 3D selection: that one
+        // stays while it already carries the blend being applied. Otherwise the
+        // resetStyle() before every Node::draw() would drop it at frame start.
+        // The load still happens, so a temporary pipeline is replaced (#1432).
+        const auto selection = internal::fillSelection(mode, target.depthTestEnabled, style_.customBlendId);
+        const auto& selected = target.selectedPipeline;
+        if (selected.role == internal::PipelineRole::Geometry3D && selected.blend == selection.blend &&
+            selected.customBlendId == selection.customBlendId) {
+            internal::restoreCurrentPipeline();
+            return;
+        }
+        target.selectedPipeline = selection;
         internal::loadPipeline(internal::active2D(mode));
     }
 public:
@@ -1010,6 +1039,16 @@ public:
     // (Large implementations in tcRenderContext.cpp)
     // -----------------------------------------------------------------------
 
+    // 2D forms. Scale, alignment and screenFixed are independent:
+    //   screenFixed=true  (default): the position goes through the current
+    //                      matrix, but the glyphs are drawn unrotated at
+    //                      `scale` times their normal pixel size.
+    //   screenFixed=false: the glyphs follow the current matrix (rotation and
+    //                      scale), `scale` times their normal size.
+    // Forms without h / v use the current text alignment (setTextAlign). The
+    // alignment offset is scaled with the glyphs. Screen-fixed text is
+    // aligned on screen around the transformed anchor; following text is
+    // aligned in local coordinates.
     void drawBitmapString(const std::string& text, float x, float y, bool screenFixed = true);
 
     // Vec3 overload. The position is transformed by the current model matrix to
@@ -1028,15 +1067,17 @@ public:
         drawBitmapString(text, pos.x, pos.y, screenFixed);
     }
 
-    void drawBitmapString(const std::string& text, float x, float y, float scale);
+    void drawBitmapString(const std::string& text, float x, float y, float scale, bool screenFixed = true);
 
     // Vec3 + scale overload. Billboards through the current camera context with
     // a perspective-scaled glyph cell (like screenFixed=false) multiplied by
     // `scale`, so the label shrinks with distance. At z=0 on the default screen
     // the perspective factor is 1, matching the 2D (x, y, scale) overload's size.
+    // Unlike the 2D scale form it has no screenFixed argument.
     void drawBitmapString(const std::string& text, Vec3 pos, float scale) {
         if (drawBitmapStringBillboard(text, pos, textAlignH_, textAlignV_, /*screenFixed=*/false, scale)) return;
-        drawBitmapString(text, pos.x, pos.y, scale);
+        // No camera context: plain 2D that follows the transform, as before
+        drawBitmapString(text, pos.x, pos.y, scale, false);
     }
 
     // -----------------------------------------------------------------------
@@ -1057,6 +1098,10 @@ public:
 
     // Draw with alignment specified (Implementation in tcRenderContext.cpp)
     void drawBitmapString(const std::string& text, float x, float y,
+                          Direction h, Direction v, bool screenFixed = true);
+
+    // Scale and alignment together
+    void drawBitmapString(const std::string& text, float x, float y, float scale,
                           Direction h, Direction v, bool screenFixed = true);
 
     // Vec3 + alignment overload. Same billboard rule as the Vec3 overloads
@@ -1088,13 +1133,13 @@ public:
 
     // Font line height (pixels per line)
     float getBitmapFontHeight() const {
-        return bitmapfont::CHAR_TEX_HEIGHT;
+        return bitmapfont::CELL_H;
     }
 
     float getBitmapStringWidth(const std::string& text) const {
         float width = 0;
         float maxWidth = 0;
-        const float charW = bitmapfont::CHAR_TEX_WIDTH;  // halfwidth advance
+        const float charW = bitmapfont::CELL_W;  // halfwidth advance
 
         const char* p   = text.data();
         const char* end = p + text.size();
@@ -1119,7 +1164,7 @@ public:
         }
         // Newline byte isn't a UTF-8 continuation byte (always 0x0A),
         // so a raw byte scan is safe.
-        return bitmapfont::CHAR_TEX_HEIGHT + (lines - 1) * style_.bitmapLineHeight;
+        return bitmapfont::CELL_H + (lines - 1) * style_.bitmapLineHeight;
     }
 
     Rect getBitmapStringBBox(const std::string& text) const {
@@ -1127,6 +1172,7 @@ public:
     }
 
 private:
+    friend class RenderPassScope;
     // Style structure
     struct Style {
         float r = 1.0f, g = 1.0f, b = 1.0f, a = 1.0f;
@@ -1141,7 +1187,7 @@ private:
                                        // (circle, ellipse, arc, bezier, ...)
         Direction textAlignH = Direction::Left;
         Direction textAlignV = Direction::Top;
-        float bitmapLineHeight = bitmapfont::CHAR_TEX_HEIGHT;
+        float bitmapLineHeight = bitmapfont::CELL_H;
         // Mirror of internal::currentWindowContext().currentTarget->currentBlendMode. blend state itself lives outside the
         // RenderContext (it maps to an sgl pipeline), so push/popStyle capture and
         // restore it explicitly rather than via this field's value alone.
@@ -1245,6 +1291,11 @@ private:
     Direction& textAlignH_ = style_.textAlignH;
     Direction& textAlignV_ = style_.textAlignV;
 
+    // Shared implementation of the 2D drawBitmapString overloads
+    // (Implementation in tcRenderContext.cpp)
+    void drawBitmapString2D(const std::string& text, float x, float y, float scale,
+                            Direction h, Direction v, bool screenFixed);
+
     // Calculate bitmap string alignment offset
     Vec2 calcBitmapAlignOffset(const std::string& text, Direction h, Direction v) const {
         return bitmapAlignOffset(getBitmapStringWidth(text), getBitmapStringHeight(text), h, v);
@@ -1265,12 +1316,34 @@ RenderContext& processRenderContext();
 // them back (restoreStacksAtEntryEnd) and warns under the entry point's label
 // and rate limit, so an early return can't skip it. For an event, eventName
 // (a string literal, e.g. "keyPressed()") only names it in the warning.
+#if TC_PROFILER
+inline ProfilePhase profileEntryPhase(AppEntry entry) noexcept {
+    switch (entry) {
+        case AppEntry::Setup: return ProfilePhase::Setup;
+        case AppEntry::Prelude: return ProfilePhase::Prelude;
+        case AppEntry::Update: return ProfilePhase::Update;
+        case AppEntry::Draw: return ProfilePhase::Draw;
+        case AppEntry::Event: case AppEntry::AfterFrame: return ProfilePhase::Event;
+        case AppEntry::Exit: return ProfilePhase::Cleanup;
+        case AppEntry::Count: return ProfilePhase::Count;
+    }
+    return ProfilePhase::Count;
+}
+#endif
 class EntryStackGuard {
 public:
     explicit EntryStackGuard(AppEntry entry, const char* eventName = nullptr)
-        : entry_(entry), eventName_(eventName), rc_(getDefaultContext()),
+        :
+#if TC_PROFILER
+          profile_(profileAppOwner(), profileEntryPhase(entry)),
+#endif
+          entry_(entry), eventName_(eventName), rc_(getDefaultContext()),
           matrixDepth_(rc_.getMatrixStackDepth()), styleDepth_(rc_.getStyleStackDepth()), target_(&currentTarget()),
-          previousEntry_(std::exchange(rc_.activeEntry_, entry)) {}
+          previousEntry_(std::exchange(rc_.activeEntry_, entry)) {
+#if TC_PROFILER
+        clearProfileIdle();
+#endif
+    }
     ~EntryStackGuard() {
         if (frameworkShutdown()) return;
         // present() owns Draw's stack reset. Nested update/setup/event guards
@@ -1286,6 +1359,9 @@ public:
     EntryStackGuard& operator=(const EntryStackGuard&) = delete;
 
 private:
+#if TC_PROFILER
+    ProfileScope profile_;
+#endif
     AppEntry entry_;
     const char* eventName_;
     RenderContext& rc_;
@@ -1302,6 +1378,7 @@ private:
 // [[deprecated]] — the public drawing API is the free functions; reach the
 // context via internal::getDefaultContext() only if you truly need it.
 using RenderContext [[deprecated("RenderContext is internal; use the free drawing functions (setColor/drawRect/...). Reach the context via internal::getDefaultContext() if you really need it. Will be removed in v1.0.0")]] = internal::RenderContext;
-using internal::getDefaultContext;
+[[deprecated("Use internal::getDefaultContext() instead. Will be removed in v1.0.0")]]
+TC_LUA_SKIP inline internal::RenderContext& getDefaultContext() { return internal::getDefaultContext(); }
 
 } // namespace trussc

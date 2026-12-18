@@ -8,6 +8,7 @@
 #ifdef __linux__
 
 #include "TrussC.h"
+#include "tc/utils/tcThreadName.h"
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -79,8 +80,8 @@ public:
     bool hasNewFrame() const { return hasNewFrame_; }
     bool isFinished() const { return isFinished_ && !isLoop_ && !isPlaying_; }
 
-    float getPosition() const;
-    void setPosition(float pct);
+    float getPos() const;
+    void setPos(float pct);
     float getDuration() const;
 
     void setVolume(float vol);
@@ -105,7 +106,7 @@ public:
     uint32_t getAudioCodec() const { return audioCodec_; }
     int getAudioSampleRate() const { return audioSampleRate_; }
     int getAudioChannels() const { return audioChannels_; }
-    std::vector<uint8_t> getAudioData() const;
+    std::vector<uint8_t> extractAudioData() const;
 
     bool        isUsingHwAccel() const { return hwType_ != AV_HWDEVICE_TYPE_NONE && !decodedInSoftware_; }
     std::string getHwAccelName() const {
@@ -536,7 +537,7 @@ void TCVideoPlayerImpl::play() {
 
     if (audioSound_.isLoaded()) {
         audioSound_.play();
-        audioSound_.setPosition(static_cast<float>(startPts));
+        audioSound_.setCurrentTime(static_cast<float>(startPts));
         audioSound_.setVolume(volume_);
         lastAudioPts_ = startPts;
     }
@@ -606,7 +607,7 @@ void TCVideoPlayerImpl::update(VideoPlayer* player) {
     double targetPts;
     const bool audioPlaying = audioSound_.isPlaying();
     if (audioPlaying) {
-        targetPts = audioSound_.getPosition();
+        targetPts = audioSound_.getCurrentTime();
         // Keep a wall-clock anchor ready in case the audio voice stops.
         if (speed_ > 0.0f)
             playbackStartTime_ = av_gettime_relative() / 1000000.0 - targetPts / speed_;
@@ -679,7 +680,7 @@ void TCVideoPlayerImpl::presentDueFrames(VideoPlayer* player, double targetPts) 
             if (audioSound_.isLoaded()) {
                 // Recover a stopped voice at the video loop boundary.
                 audioSound_.play();
-                audioSound_.setPosition(0.0f);
+                audioSound_.setCurrentTime(0.0f);
                 lastAudioPts_ = 0.0;
             }
             isFinished_ = false;
@@ -693,6 +694,7 @@ void TCVideoPlayerImpl::presentDueFrames(VideoPlayer* player, double targetPts) 
 }
 
 void TCVideoPlayerImpl::decodeThread() {
+    trussc::setCurrentThreadName("video-decode");
     while (!shouldStop_) {
         // Wait if paused or queue is full
         {
@@ -1291,7 +1293,7 @@ static void createADTSHeader(uint8_t* hdr, int frameSize, int sampleRate, int ch
     hdr[6] = 0xFC;
 }
 
-std::vector<uint8_t> TCVideoPlayerImpl::getAudioData() const {
+std::vector<uint8_t> TCVideoPlayerImpl::extractAudioData() const {
     const auto status = status_;
     if (!hasAudio_ || filePath_.empty()) return {};
 
@@ -1360,7 +1362,7 @@ void TCVideoPlayerImpl::seekToTime(double seconds) {
     playbackStartTime_ = now - (speed_ > 0.0f ? seconds / speed_ : 0.0);
     if (isPaused_) pausedTime_ = now;
     lastAudioPts_ = seconds;
-    if (audioSound_.isLoaded()) audioSound_.setPosition(static_cast<float>(seconds));
+    if (audioSound_.isLoaded()) audioSound_.setCurrentTime(static_cast<float>(seconds));
 }
 
 void TCVideoPlayerImpl::requestSeek(double seconds) {
@@ -1372,12 +1374,12 @@ void TCVideoPlayerImpl::requestSeek(double seconds) {
     cv_.notify_all();
 }
 
-float TCVideoPlayerImpl::getPosition() const {
+float TCVideoPlayerImpl::getPos() const {
     if (duration_ <= 0) return 0.0f;
     return static_cast<float>(currentPts_ / duration_);
 }
 
-void TCVideoPlayerImpl::setPosition(float pct) {
+void TCVideoPlayerImpl::setPos(float pct) {
     double targetTime = pct * duration_;
     seekToTime(targetTime);
 }
@@ -1419,7 +1421,7 @@ int TCVideoPlayerImpl::getTotalFrames() const {
 void TCVideoPlayerImpl::setFrame(int frame) {
     if (frameRate_ > 0) {
         double time = frame / frameRate_;
-        setPosition(static_cast<float>(time / duration_));
+        setPos(static_cast<float>(time / duration_));
     }
 }
 
@@ -1602,6 +1604,13 @@ void VideoPlayer::drawNV12Platform(float x, float y, float w, float h) const {
     static_cast<internal::NV12VideoShader*>(nv12ShaderHandle_)->draw(x, y, w, h, textureY_, textureUV_);
 }
 
+void VideoPlayer::drawNV12Platform(float x, float y, float w, float h,
+                                   float sx, float sy, float sw, float sh) const {
+    static_cast<internal::NV12VideoShader*>(nv12ShaderHandle_)->drawSubsection(
+        x, y, w, h, textureY_, textureUV_, sx / getWidth(), sy / getHeight(),
+        sw / getWidth(), sh / getHeight());
+}
+
 void VideoPlayer::playPlatform() {
     if (platformHandle_) {
         static_cast<TCVideoPlayerImpl*>(platformHandle_)->play();
@@ -1640,16 +1649,16 @@ bool VideoPlayer::isFinishedPlatform() const {
     return false;
 }
 
-float VideoPlayer::getPositionPlatform() const {
+float VideoPlayer::getPosPlatform() const {
     if (platformHandle_) {
-        return static_cast<TCVideoPlayerImpl*>(platformHandle_)->getPosition();
+        return static_cast<TCVideoPlayerImpl*>(platformHandle_)->getPos();
     }
     return 0.0f;
 }
 
-void VideoPlayer::setPositionPlatform(float pct) {
+void VideoPlayer::setPosPlatform(float pct) {
     if (platformHandle_) {
-        static_cast<TCVideoPlayerImpl*>(platformHandle_)->setPosition(pct);
+        static_cast<TCVideoPlayerImpl*>(platformHandle_)->setPos(pct);
     }
 }
 
@@ -1728,9 +1737,9 @@ uint32_t VideoPlayer::getAudioCodecPlatform() const {
     return 0;
 }
 
-std::vector<uint8_t> VideoPlayer::getAudioDataPlatform() const {
+std::vector<uint8_t> VideoPlayer::extractAudioDataPlatform() const {
     if (platformHandle_)
-        return static_cast<TCVideoPlayerImpl*>(platformHandle_)->getAudioData();
+        return static_cast<TCVideoPlayerImpl*>(platformHandle_)->extractAudioData();
     return {};
 }
 

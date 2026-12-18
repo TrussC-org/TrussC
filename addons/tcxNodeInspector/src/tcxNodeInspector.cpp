@@ -12,7 +12,7 @@ namespace {
 // Begin() so window bg / padding / title-bar colors apply to the window itself.
 struct StyleScope {
     int colors = 0, vars = 0;
-    explicit StyleScope(const NodeInspector::Style& s) {
+    explicit StyleScope(const Inspector::Style& s) {
         auto col  = [&](ImGuiCol id, ImVec4 c)      { ImGui::PushStyleColor(id, c); ++colors; };
         auto var2 = [&](ImGuiStyleVar id, ImVec2 v) { ImGui::PushStyleVar(id, v);   ++vars; };
         auto var1 = [&](ImGuiStyleVar id, float v)  { ImGui::PushStyleVar(id, v);   ++vars; };
@@ -130,7 +130,7 @@ bool canShowThumbnail(const Texture& tex) {
 
 } // namespace
 
-void ImGuiReflector::showImage(const char* name, HasTexture& image) {
+void Reflector::showImage(const char* name, HasTexture& image) {
     const Texture& tex = image.getTexture();
     ImGui::PushID(name);
     ImGui::BeginGroup();
@@ -164,7 +164,7 @@ void ImGuiReflector::showImage(const char* name, HasTexture& image) {
     ImGui::PopID();
 }
 
-NodeInspector::NodeInspector() {
+Inspector::Inspector() {
     // Hand-made edits show up in tcx_imgui_get_touched (key "inspector") and
     // are cleared by tcx_imgui_reset_touched.
     tcx::imgui::addTouchedSource("inspector",
@@ -172,7 +172,7 @@ NodeInspector::NodeInspector() {
                                  [this] { resetTouched(); });
 }
 
-void NodeInspector::recordTouched(Node* node, Mod* mod, const string& member) {
+void Inspector::recordTouched(Node* node, Mod* mod, const string& member) {
     if (!node) return;
     const uint64_t id = node->getInstanceId();
     // A mod is identified by (node, short type name), as getModByTypeName()
@@ -197,7 +197,7 @@ void NodeInspector::recordTouched(Node* node, Mod* mod, const string& member) {
     t->value = memberValue(node, mod, member);
 }
 
-Json NodeInspector::getTouched() {
+Json Inspector::getTouched() {
     Json arr = Json::array();
     for (auto& t : touched_) {
         auto node = t.node.lock();
@@ -228,12 +228,12 @@ Json NodeInspector::getTouched() {
     return arr;
 }
 
-void internal::recordTouchedForTests(NodeInspector& inspector, Node* node, Mod* mod,
+void internal::recordTouchedForTests(Inspector& inspector, Node* node, Mod* mod,
                                      const string& member) {
     inspector.recordTouched(node, mod, member);
 }
 
-void NodeInspector::syncNameBuf(Node* node) {
+void Inspector::syncNameBuf(Node* node) {
     nameBuf_ = node->getName();
     nameBufFor_ = node->getInstanceId();
 }
@@ -247,7 +247,7 @@ void NodeInspector::syncNameBuf(Node* node) {
 // notions can never fight over ownership.
 // =============================================================================
 
-void NodeInspector::reconcileSelection() {
+void Inspector::reconcileSelection() {
     selection_.erase(remove_if(selection_.begin(), selection_.end(),
                                [](const weak_ptr<Node>& w) { return w.expired(); }),
                      selection_.end());
@@ -260,7 +260,7 @@ void NodeInspector::reconcileSelection() {
     }
 }
 
-std::vector<Node*> NodeInspector::getSelection() {
+std::vector<Node*> Inspector::getSelection() {
     reconcileSelection();
     std::vector<Node*> out;
     out.reserve(selection_.size());
@@ -270,21 +270,21 @@ std::vector<Node*> NodeInspector::getSelection() {
     return out;
 }
 
-bool NodeInspector::isSelected(const Node* n) {
+bool Inspector::isSelected(const Node* n) {
     for (auto& w : selection_) {
         if (auto sp = w.lock(); sp.get() == n) return true;
     }
     return false;
 }
 
-void NodeInspector::select(Node* n) {
+void Inspector::select(Node* n) {
     selection_.clear();
     if (n) selection_.push_back(n->weak_from_this());
     setSelectedNode(n);
     lastPrimary_ = weakOf(n);
 }
 
-void NodeInspector::toggleInSelection(Node* n) {
+void Inspector::toggleInSelection(Node* n) {
     if (!n) return;
     reconcileSelection();
     auto it = find_if(selection_.begin(), selection_.end(),
@@ -304,20 +304,20 @@ void NodeInspector::toggleInSelection(Node* n) {
     }
 }
 
-void NodeInspector::clearSelection() {
+void Inspector::clearSelection() {
     selection_.clear();
     setSelectedNode(nullptr);
     lastPrimary_.reset();
 }
 
-void NodeInspector::draw(Node& root) {
+void Inspector::draw(Node& root) {
     reconcileSelection();
     drawHierarchy(root);
     drawInspector();
     if (style_.showGizmo) drawGizmo();
 }
 
-void NodeInspector::drawHierarchy(Node& root) {
+void Inspector::drawHierarchy(Node& root) {
     if (!enabled_) return;
     tcx::imgui::TouchedExclusionScope noImGuiTouched;   // see TouchedMember
     StyleScope ss(style_);
@@ -330,7 +330,7 @@ void NodeInspector::drawHierarchy(Node& root) {
     ImGui::End();
 }
 
-void NodeInspector::drawTreeNode(const Node::Ptr& node) {
+void Inspector::drawTreeNode(const Node::Ptr& node) {
     auto children = node->getChildren();
     ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow
                              | ImGuiTreeNodeFlags_SpanAvailWidth
@@ -353,7 +353,7 @@ void NodeInspector::drawTreeNode(const Node::Ptr& node) {
     ImGui::PopID();
 }
 
-void NodeInspector::drawInspector() {
+void Inspector::drawInspector() {
     if (!enabled_) return;
     tcx::imgui::TouchedExclusionScope noImGuiTouched;   // recorded per node instead
     StyleScope ss(style_);
@@ -384,7 +384,7 @@ void NodeInspector::drawInspector() {
     }
 
     ImGui::SeparatorText("Members");
-    ImGuiReflector r;
+    Reflector r;
     node->reflectMembers(r);
     for (auto& member : r.edited) recordTouched(node, nullptr, member);
 
@@ -482,7 +482,7 @@ float worldPerPixelAt(const CameraContext& ctx, const Vec3& worldPos, const Vec2
 //   path as editing the inspector's rotation field), and each ring's axis
 //   is invariant under its own channel, so the dragged ring never drifts.
 //   (Blender's "gimbal" gizmo orientation works the same way.)
-NodeInspector::GizmoGeom NodeInspector::computeGizmoGeom(Node* node, GizmoMode mode) const {
+Inspector::GizmoGeom Inspector::computeGizmoGeom(Node* node, GizmoMode mode) const {
     Vec3 origin = node->getGlobalPos();
     Vec3 axes[3];
     if (mode == GizmoMode::Translate) {
@@ -516,7 +516,7 @@ NodeInspector::GizmoGeom NodeInspector::computeGizmoGeom(Node* node, GizmoMode m
 // the nodes' shared local frame when every global orientation matches,
 // otherwise the world axes ("give up", like Unity's Global mode); projection
 // through the PRIMARY node's camera context. Translate only.
-NodeInspector::GizmoGeom NodeInspector::computeGizmoGeomMulti(const std::vector<Node*>& sel,
+Inspector::GizmoGeom Inspector::computeGizmoGeomMulti(const std::vector<Node*>& sel,
                                                               GizmoMode mode) const {
     GizmoGeom g;
     if (sel.empty()) return g;
@@ -562,7 +562,7 @@ NodeInspector::GizmoGeom NodeInspector::computeGizmoGeomMulti(const std::vector<
 
 // Shared geometry builder: project `origin`, size the handles in screen px,
 // and build axis segments / rings from the given world-space frame.
-NodeInspector::GizmoGeom NodeInspector::computeGizmoGeomFrame(
+Inspector::GizmoGeom Inspector::computeGizmoGeomFrame(
         const Vec3& origin, const Vec3 axes[3],
         const std::shared_ptr<const CameraContext>& ctx, GizmoMode mode) const {
     GizmoGeom g;
@@ -667,7 +667,7 @@ float pointSegmentDist(const Vec2& m, const Vec2& a, const Vec2& b) {
 } // namespace
 
 // Nearest handle within grab distance of the cursor (screen px), -1 if none.
-int NodeInspector::pickAxis(const GizmoGeom& g, const Vec2& mouse) const {
+int Inspector::pickAxis(const GizmoGeom& g, const Vec2& mouse) const {
     const float grabDist = std::max(6.0f, style_.gizmoThickness * 2.0f) * style_.gizmoScale;
     int best = -1;
     float bestD = grabDist;
@@ -680,7 +680,7 @@ int NodeInspector::pickAxis(const GizmoGeom& g, const Vec2& mouse) const {
 }
 
 // Nearest rotation ring within grab distance of the cursor, -1 if none.
-int NodeInspector::pickRing(const GizmoGeom& g, const Vec2& mouse) const {
+int Inspector::pickRing(const GizmoGeom& g, const Vec2& mouse) const {
     const float grabDist = std::max(6.0f, style_.gizmoThickness * 2.0f) * style_.gizmoScale;
     int best = -1;
     float bestD = grabDist;
@@ -700,7 +700,7 @@ int NodeInspector::pickRing(const GizmoGeom& g, const Vec2& mouse) const {
 // Returns false near the axis's vanishing point, where the cursor ray runs
 // ~parallel to the axis and the solve becomes a noise amplifier (sign flips,
 // huge jumps) — callers hold the current position instead of chasing it.
-bool NodeInspector::axisParamForMouse(const std::shared_ptr<const CameraContext>& ctx,
+bool Inspector::axisParamForMouse(const std::shared_ptr<const CameraContext>& ctx,
                                       const Vec2& mouse, float& outS) const {
     Ray r = ctx ? ctx->screenPointToRay(mouse.x, mouse.y)
                 : Ray::fromScreenPoint2D(mouse.x, mouse.y);
@@ -717,7 +717,7 @@ bool NodeInspector::axisParamForMouse(const std::shared_ptr<const CameraContext>
 // Origin->cursor direction inside the ring plane (plane through the node
 // origin with normal dragAxisDir_), via cursor-ray/plane intersection.
 // Returns false when the ray is ~parallel to the plane (ring edge-on).
-bool NodeInspector::ringAngleForMouse(const std::shared_ptr<const CameraContext>& ctx,
+bool Inspector::ringAngleForMouse(const std::shared_ptr<const CameraContext>& ctx,
                                       const Vec2& mouse, Vec3& outDirFromOrigin) const {
     Ray r = ctx ? ctx->screenPointToRay(mouse.x, mouse.y)
                 : Ray::fromScreenPoint2D(mouse.x, mouse.y);
@@ -733,7 +733,7 @@ bool NodeInspector::ringAngleForMouse(const std::shared_ptr<const CameraContext>
     return true;
 }
 
-bool NodeInspector::gizmoPressHandler(const MouseEventArgs& e) {
+bool Inspector::gizmoPressHandler(const MouseEventArgs& e) {
     if (!enabled_) return false;
 
     // Cmd/Ctrl+click toggles selection membership (multi-select). It is an
@@ -793,7 +793,7 @@ bool NodeInspector::gizmoPressHandler(const MouseEventArgs& e) {
     return true;   // claim the gesture
 }
 
-void NodeInspector::gizmoDragHandler(MouseDragEventArgs& e) {
+void Inspector::gizmoDragHandler(MouseDragEventArgs& e) {
     if (dragAxis_ < 0) return;
     Node* node = getSelectedNode();
     if (!node || node != dragNode_.lock().get()) {   // selection died mid-drag: cancel
@@ -853,7 +853,7 @@ void NodeInspector::gizmoDragHandler(MouseDragEventArgs& e) {
     e.consumed = true;
 }
 
-void NodeInspector::gizmoReleaseHandler(MouseEventArgs& e) {
+void Inspector::gizmoReleaseHandler(MouseEventArgs& e) {
     if (dragAxis_ < 0) return;
     dragAxis_ = -1;
     dragNode_.reset();
@@ -861,7 +861,7 @@ void NodeInspector::gizmoReleaseHandler(MouseEventArgs& e) {
     e.consumed = true;   // the gesture was ours, release included
 }
 
-void NodeInspector::enableGizmoInput() {
+void Inspector::enableGizmoInput() {
     if (gizmoInputEnabled_) return;
     gizmoInputEnabled_ = true;
     ensureExitGuard();
@@ -881,7 +881,7 @@ void NodeInspector::enableGizmoInput() {
     }, prio);
 }
 
-void NodeInspector::drawGizmo() {
+void Inspector::drawGizmo() {
     if (!enabled_ || !style_.showGizmo) return;
     enableGizmoInput();
     Node* node = getSelectedNode();
@@ -983,59 +983,59 @@ void NodeInspector::drawGizmo() {
 // calls. Static API drives the singleton; the work lives in private helpers.
 // =============================================================================
 
-NodeInspector& NodeInspector::attach() {
-    NodeInspector& s = instance();
+Inspector& Inspector::attach() {
+    Inspector& s = instance();
     s.attachRoot_.reset();
     s.attachParent_.reset();
     s.doAttach();
     return s;
 }
 
-NodeInspector& NodeInspector::attach(Node& root) {
-    NodeInspector& s = instance();
+Inspector& Inspector::attach(Node& root) {
+    Inspector& s = instance();
     s.attachRoot_ = root.weak_from_this();
     s.attachParent_ = root.getParent();
     s.doAttach();
     return s;
 }
 
-NodeInspector& NodeInspector::attach(int toggleKey) {
+Inspector& Inspector::attach(int toggleKey) {
     setToggleKey(toggleKey);
     return attach();
 }
 
-NodeInspector& NodeInspector::attach(Node& root, int toggleKey) {
+Inspector& Inspector::attach(Node& root, int toggleKey) {
     setToggleKey(toggleKey);
     return attach(root);
 }
 
-void NodeInspector::detach() {
+void Inspector::detach() {
     instance().doDetach();
 }
 
-NodeInspector& NodeInspector::setToggleKey(int key) {
-    NodeInspector& s = instance();
+Inspector& Inspector::setToggleKey(int key) {
+    Inspector& s = instance();
     s.toggleKeys_ = {key};
     s.ensureToggleKeyListener();
     return s;
 }
 
-NodeInspector& NodeInspector::addToggleKey(int key) {
-    NodeInspector& s = instance();
+Inspector& Inspector::addToggleKey(int key) {
+    Inspector& s = instance();
     s.toggleKeys_.push_back(key);
     s.ensureToggleKeyListener();
     return s;
 }
 
-NodeInspector& NodeInspector::clearToggleKeys() {
+Inspector& Inspector::clearToggleKeys() {
     instance().toggleKeys_.clear();         // listener stays; nothing matches
     return instance();
 }
 
 // --- private helpers ---------------------------------------------------------
 
-void NodeInspector::doAttach() {
-    imguiSetup();                           // idempotent — safe if already set up
+void Inspector::doAttach() {
+    tcx::imgui::setup();                           // idempotent — safe if already set up
     ensureExitGuard();
 
     // onRender fires after the scene has drawn (so camera contexts are current
@@ -1052,19 +1052,19 @@ void NodeInspector::doAttach() {
         else attached = attachParent_.lock();
         Node* r = attached ? attached.get() : getRootNode();
         if (!r) return;
-        imguiBegin();
+        tcx::imgui::begin();
         draw(*r);
-        imguiEnd();
+        tcx::imgui::end();
     });
 }
 
-void NodeInspector::doDetach() {
+void Inspector::doDetach() {
     autoDraw_ = {};
 }
 
 // Installed once and kept for the app's lifetime; set/add/clear only edit
 // toggleKeys_, so a cleared set simply never matches.
-void NodeInspector::ensureToggleKeyListener() {
+void Inspector::ensureToggleKeyListener() {
     if (toggleKeyListener_) return;
     ensureExitGuard();
     toggleKeyListener_ = events().keyPressed.listen([this](KeyEventArgs& e) {
@@ -1078,7 +1078,7 @@ void NodeInspector::ensureToggleKeyListener() {
 // The singleton outlives the framework, so its listeners would otherwise be
 // torn down at static-destruction time — after events() may already be gone.
 // Drop them at the exit event instead, while everything is still alive (the
-// same pattern tcxImGui's ImGuiManager uses). Removing exitListener_ from
+// same pattern tcxImGui's tcx::imgui::Manager uses). Removing exitListener_ from
 // inside its own callback is fine: the dispatch list is snapshotted.
 //
 // Hot reload: the singleton is a static of the guest image, which the host
@@ -1086,7 +1086,7 @@ void NodeInspector::ensureToggleKeyListener() {
 // the old one is never destroyed. The same cleanup runs on hotReloadUnload,
 // before the host unloads this generation, so the old instance stops drawing
 // and taking input (#416).
-void NodeInspector::ensureExitGuard() {
+void Inspector::ensureExitGuard() {
     if (exitListener_) return;
     // App::exit() may clear application subscriptions before our teardown runs.
     exitListener_ = tc::internal::FrameworkEventAccess::listen(events().exit,
@@ -1099,7 +1099,7 @@ void NodeInspector::ensureExitGuard() {
     });
 }
 
-void NodeInspector::releaseListeners() {
+void Inspector::releaseListeners() {
     appCancellation_.reset();
     autoDraw_ = {};
     toggleKeyListener_ = {};

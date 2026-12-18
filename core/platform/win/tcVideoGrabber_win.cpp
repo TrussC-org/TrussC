@@ -12,6 +12,7 @@
 #endif
 
 #include <windows.h>
+#include "tc/utils/tcThreadName.h"
 #include <mfapi.h>
 #include <mfidl.h>
 #include <mfreadwrite.h>
@@ -87,6 +88,7 @@ static bool ensureMFInitialized() {
 // キャプチャスレッド関数
 // ---------------------------------------------------------------------------
 static void captureThreadFunc(std::shared_ptr<internal::GrabberSharedState> state) {
+    trussc::setCurrentThreadName("video-capture");
     auto* data = static_cast<VideoGrabberPlatformData*>(state->platformData.get());
     while (!state->stopped.load()) {
         IMFSample* sample = nullptr;

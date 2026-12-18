@@ -1,5 +1,12 @@
 # tcxImGui
 
+Public C++ names live in `tcx::imgui`. Compatibility names are deprecated and will be removed in v1.0.0.
+
+```cpp
+void tcApp::setup() { tcx::imgui::setup(); }
+```
+Use `tcx::imgui::setup`, `shutdown`, `begin`, `end`, `wantsMouse`, and `wantsKeyboard`.
+
 [Dear ImGui](https://github.com/ocornut/imgui) integration addon for TrussC.
 
 Provides immediate-mode GUI with full input handling and rendering, connected via TrussC's event system.
@@ -25,7 +32,7 @@ Provides immediate-mode GUI with full input handling and rendering, connected vi
 
 ```cpp
 void tcApp::setup() {
-    imguiSetup();
+    tcx::imgui::setup();
 }
 
 void tcApp::draw() {
@@ -34,7 +41,7 @@ void tcApp::draw() {
     // Your TrussC drawing here...
 
     // ImGui frame
-    if (imguiBegin()) {
+    if (tcx::imgui::begin()) {
         ImGui::Begin("My Window");
         ImGui::Text("Hello from TrussC!");
         if (ImGui::Button("Click me")) {
@@ -42,7 +49,7 @@ void tcApp::draw() {
         }
         ImGui::End();
     }
-    imguiEnd();
+    tcx::imgui::end();
 }
 ```
 
@@ -66,7 +73,7 @@ more frames. For reliable hover and value changes, render continuously with
 
 ### English
 
-`imguiSetup()` starts each context with room for 65,536 vertices and three
+`tcx::imgui::setup()` starts each context with room for 65,536 vertices and three
 times as many indices. Before uploading a frame, both CPU staging blocks and
 GPU buffers double until all command lists fit. That frame renders in full.
 Capacity belongs to each window or offscreen context, follows its peak, and
@@ -76,11 +83,11 @@ Later growth does not repeat the Notice.
 
 ```cpp
 void tcApp::setup() {
-    imguiSetup(200000);  // start with room for 200k vertices; grows automatically if needed
+    tcx::imgui::setup(200000);  // start with room for 200k vertices; grows automatically if needed
 }
 ```
 
-`ImGuiManager::setup(int initialVertices)` and
+`tcx::imgui::Manager::setup(int initialVertices)` and
 `setupOffscreen(int initialVertices)` accept the same initial capacity.
 The no-argument forms remain available; values below 1 select the default.
 There is no configured upper cap: representable sizes and available memory
@@ -96,15 +103,15 @@ This does not change Dear ImGui's 16-bit index limit for a single primitive.
 
 ### 日本語
 
-`imguiSetup()` の初期容量はコンテキストごとに65,536頂点で、インデックスは
+`tcx::imgui::setup()` の初期容量はコンテキストごとに65,536頂点で、インデックスは
 その3倍です。各フレームの転送前にCPU作業領域とGPUバッファを倍増し、すべての
 描画リストが収まるようにするため、拡張したフレームも全体を描画します。
 容量はウィンドウ・オフスクリーンの各コンテキストで独立し、最大使用量に合わせて
 増え、縮小しません。最初の拡張時だけNoticeを出し、必要な頂点数、以前の容量、
 初期容量を増やす方法を案内します。その後の拡張ではNoticeを繰り返しません。
 
-上の `imguiSetup(200000)` の例で初期容量を20万頂点にできます。
-`ImGuiManager::setup(int initialVertices)` と `setupOffscreen(int initialVertices)`
+上の `tcx::imgui::setup(200000)` の例で初期容量を20万頂点にできます。
+`tcx::imgui::Manager::setup(int initialVertices)` と `setupOffscreen(int initialVertices)`
 にも同じ値を指定できます。引数なしの呼び出しは従来どおり使え、1未満の値は既定値を
 選びます。独自の上限は設けず、サイズの表現可能範囲と空きメモリが限界です。
 インデックス容量は常に頂点容量の3倍なので、インデックスが多い描画でも拡張します。
@@ -116,15 +123,15 @@ Dear ImGuiの単一プリミティブに対する16ビットインデックス�
 
 ### 한국어
 
-`imguiSetup()`의 초기 용량은 컨텍스트마다 정점 65,536개이며 인덱스는 그 3배입니다.
+`tcx::imgui::setup()`의 초기 용량은 컨텍스트마다 정점 65,536개이며 인덱스는 그 3배입니다.
 매 프레임 업로드 전에 CPU 임시 저장 공간과 GPU 버퍼를 두 배씩 늘려 모든 그리기 목록을
 담으므로, 확장한 프레임도 전체 UI를 그립니다. 용량은 창과 오프스크린 컨텍스트마다
 독립적이며 최대 사용량을 따라 늘어나고 줄어들지 않습니다. 각 컨텍스트의 첫 확장에만
 Notice로 필요한 정점 수, 이전 용량, 초기 용량을 늘리는 방법을 알립니다.
 이후 확장에서는 Notice를 반복하지 않습니다.
 
-위의 `imguiSetup(200000)` 예제로 초기 용량을 정점 20만 개로 설정할 수 있습니다.
-`ImGuiManager::setup(int initialVertices)`와 `setupOffscreen(int initialVertices)`도
+위의 `tcx::imgui::setup(200000)` 예제로 초기 용량을 정점 20만 개로 설정할 수 있습니다.
+`tcx::imgui::Manager::setup(int initialVertices)`와 `setupOffscreen(int initialVertices)`도
 같은 값을 받습니다. 인수 없는 호출은 그대로 사용할 수 있고 1 미만은 기본값을 선택합니다.
 별도의 상한은 없으며 표현 가능한 크기와 사용 가능한 메모리가 한계입니다.
 인덱스 용량은 항상 정점 용량의 3배이므로 인덱스가 많은 프레임도 확장을 일으킬 수 있습니다.
@@ -136,7 +143,7 @@ Dear ImGui의 단일 프리미티브에 대한 16비트 인덱스 제한은 바�
 
 ## Offscreen UI
 
-Create a separate `tcx::imgui::ImGuiManager` and call `setupOffscreen()` while
+Create a separate `tcx::imgui::Manager` and call `setupOffscreen()` while
 its owning window is current. Keep the manager alive across frames. With an
 allocated `fbo` and that `manager`, use:
 
@@ -157,17 +164,17 @@ The attachment stores premultiplied RGBA for `BlendMode::Alpha` compositing.
 A context may begin once per Sokol frame; rendering UI into another target
 before present requires a separate manager.
 
-Window `imguiBegin()` / `imguiEnd()` retain deferred `onRender` timing and use
+Window `tcx::imgui::begin()` / `tcx::imgui::end()` retain deferred `onRender` timing and use
 `getDpiScale()` independently of `pixelPerfect`. In v0.8.0, `pixelPerfect` is
 process-wide and comes from the launch Window settings. Cursor shape, visibility
 and custom images are also app-wide. A Window ImGui context changes the cursor
-only while the pointer is inside its own Window; an Fbo context leaves it alone. `imguiBegin()` returns `false`
+only while the pointer is inside its own Window; an Fbo context leaves it alone. `tcx::imgui::begin()` returns `false`
 on refusal. Submit widgets only on success, and pair every attempt, including
-a refused one, with `imguiEnd()`:
+a refused one, with `tcx::imgui::end()`:
 
 ```cpp
-if (imguiBegin()) { ImGui::Text("hi"); }
-imguiEnd();
+if (tcx::imgui::begin()) { ImGui::Text("hi"); }
+tcx::imgui::end();
 ```
 
 ## API
@@ -176,12 +183,12 @@ imguiEnd();
 
 | Function | Description |
 |----------|-------------|
-| `imguiSetup()` / `imguiSetup(int initialVertices)` | Initialize ImGui with an optional initial vertex capacity (call in setup) |
-| `imguiShutdown()` | Shut down ImGui early (optional — runs automatically on app exit) |
-| `imguiBegin()` | Attempt to start a window UI frame; returns false on refusal. Always pair with `imguiEnd()`. Render continuously while the UI is in use; see EVENT_DRIVEN input above |
-| `imguiEnd()` | End ImGui frame (rendering is deferred to onRender) |
+| `tcx::imgui::setup()` / `tcx::imgui::setup(int initialVertices)` | Initialize ImGui with an optional initial vertex capacity (call in setup) |
+| `tcx::imgui::shutdown()` | Shut down ImGui early (optional — runs automatically on app exit) |
+| `tcx::imgui::begin()` | Attempt to start a window UI frame; returns false on refusal. Always pair with `tcx::imgui::end()`. Render continuously while the UI is in use; see EVENT_DRIVEN input above |
+| `tcx::imgui::end()` | End ImGui frame (rendering is deferred to onRender) |
 
-### Owned offscreen manager (`tcx::imgui::ImGuiManager`)
+### Owned offscreen manager (`tcx::imgui::Manager`)
 
 | Method | Description |
 |--------|-------------|
@@ -194,20 +201,20 @@ See [Offscreen UI](#offscreen-ui) for target lifetime, input and compositing rul
 
 | Function | Description |
 |----------|-------------|
-| `imguiWantsMouse()` | Returns true if ImGui is capturing mouse input |
-| `imguiWantsKeyboard()` | Returns true if ImGui is capturing keyboard input |
+| `tcx::imgui::wantsMouse()` | Returns true if ImGui is capturing mouse input |
+| `tcx::imgui::wantsKeyboard()` | Returns true if ImGui is capturing keyboard input |
 
 Use these to prevent your app from processing input that ImGui is handling:
 ```cpp
 void tcApp::mousePressed(int x, int y, int button) {
-    if (imguiWantsMouse()) return;
+    if (tcx::imgui::wantsMouse()) return;
     // Your mouse handling...
 }
 ```
 
 ### Dear ImGui API
 
-After `imguiBegin()` succeeds, use the standard [Dear ImGui API](https://github.com/ocornut/imgui) directly (`ImGui::Begin()`, `ImGui::Button()`, etc). See the [Dear ImGui demo](https://github.com/ocornut/imgui/blob/master/imgui_demo.cpp) for a full showcase.
+After `tcx::imgui::begin()` succeeds, use the standard [Dear ImGui API](https://github.com/ocornut/imgui) directly (`ImGui::Begin()`, `ImGui::Button()`, etc). See the [Dear ImGui demo](https://github.com/ocornut/imgui/blob/master/imgui_demo.cpp) for a full showcase.
 
 The `std::string` overloads of `InputText` (upstream `misc/cpp/imgui_stdlib`) are bundled and compiled in; add `#include "imgui/imgui_stdlib.h"` to use `ImGui::InputText("label", &str)` with a string of any length.
 
@@ -215,12 +222,12 @@ The `std::string` overloads of `InputText` (upstream `misc/cpp/imgui_stdlib`) ar
 
 When using TrussC's MCP interface, tcxImGui provides tools for AI agents to inspect and interact with ImGui widgets.
 
-Call `imguiSetup()` to register the tools and grant Control in `setup()` to
+Call `tcx::imgui::setup()` to register the tools and grant Control in `setup()` to
 operate widgets (ReadOnly suffices for queries). The order is independent:
 
 ```cpp
 void tcApp::setup() {
-    imguiSetup();
+    tcx::imgui::setup();
     mcp::setToolLevel(mcp::ToolLevel::Control);  // Allow widget interaction
 }
 ```
@@ -409,7 +416,7 @@ the code, and calls `tcx_imgui_reset_touched`.
   own `buttonValue`).
 - A widget that is not drawn right now (collapsed header, closed window) keeps
   its last known value and reports `"visible": false`.
-- The record starts when `imguiSetup()` registers the MCP tools and is
+- The record starts when `tcx::imgui::setup()` registers the MCP tools and is
   kept until `tcx_imgui_reset_touched`.
 - Other keys come from addons that keep their own record. tcxNodeInspector adds
   `inspector`: the node members edited in its panel or moved with its gizmo,

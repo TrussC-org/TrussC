@@ -10,12 +10,13 @@ until its implementation slice lands.
 
 ## Provenance and classification
 
-**Upstream base:** https://github.com/floooh/sokol commit `55481695` (2026-12-07).
+**Upstream base:** https://github.com/floooh/sokol commit `ca779ed` (2026-12-12).
 
 This machine-readable base record applies to the patched copies `sokol_gfx.h`,
 `sokol_glue.h` and `util/sokol_gl_tc.h` (upstream `util/sokol_gl.h`).
 The latter two, `sokol_log.h` and `sokol_imgui.h` are unchanged upstream
-between e7a48ed6 and 93aa187b, and between 93aa187b and 55481695;
+between e7a48ed6 and 93aa187b, between 93aa187b and 55481695, and
+between 55481695 and ca779ed;
 their local patches remain unchanged. Only `sokol_gfx.h` changed in this update.
 `sokol_app_tc.h` has original `sokol_app.h` lineage, graduated into the standalone
 TrussC fork in P0–P6 (`6d73d9a2`, `6686f275`, `30da93d1`, `7a1347e2`,
@@ -148,16 +149,37 @@ device destruction. Pixel-level stencil verification still needs Vulkan readback
   sapp_run cleanup sequence to check callback detachment and HWND lifetime.
   Real Windows Intel/NVIDIA verification uses the step 3 device run sheet.
 
+## TrussC app backend relocation (2026-12-10)
+
+On 12/10, these TrussC-owned files moved from this directory to
+`core/include/tc/app/backend/`; historical locations below refer to their former names.
+
+| Former location | Current filename in `tc/app/backend/` |
+|---|---|
+| `sokol_app_tc.h` | `tc_app.h` |
+| `util/sokol_window_creation.h` | `tc_app_window_creation.h` |
+| `util/sokol_window_event.h` | `tc_app_window_event.h` |
+| `util/sokol_window_fullscreen.h` | `tc_app_window_fullscreen.h` |
+| `util/sokol_window_native.h` | `tc_app_window_native.h` |
+| `util/sokol_window_size.h` | `tc_app_window_size.h` |
+| `util/sokol_app_vulkan.h` | `tc_app_vulkan.h` |
+| `util/sokol_d3d11_device_loss.h` | `tc_app_d3d11_device_loss.h` |
+| `util/sokol_ime.h` | `tc_app_ime.h` |
+| `util/sokol_win32_ime.h` | `tc_app_win32_ime.h` |
+
+The `sapp_*`, `_sapp_*`, and `sapp_tc_*` identifiers and implementation switches
+are unchanged. `util/sokol_gl_tc.h` remains here because it extends sokol_gl.
+
 ## Files and platform scope
 
 | File | Ownership |
 |---|---|
-| `sokol_app_tc.h` | Permanent standalone fork replacing `sokol_app.h` (graduated 2026-07); selectively cherry-pick upstream improvements. |
+| `../tc/app/backend/tc_app.h` | Permanent standalone fork replacing `sokol_app.h` (graduated 2026-07); selectively cherry-pick upstream improvements. |
 | `sokol_gfx.h` | Patched upstream GL/GLES, Metal, WebGPU rendering. |
 | `sokol_glue.h` | One local RGB10A2 translation patch. |
 | `sokol_log.h` | Unmodified upstream. |
 | `util/sokol_gl_tc.h` | Renamed fork of `util/sokol_gl.h`; no other sokol header depends on it; local public API uses `sgl_tc_`. |
-| `addons/tcxImGui/src/sokol_imgui.h` | 93aa187b/#713 Q3/Q4 with `[TrussC]` `simgui_tc_*` multi-context patches; update alongside core, following its [ledger](../../../addons/tcxImGui/src/imgui/TRUSSC_MODIFICATIONS.md). |
+| `addons/tcxImGui/src/sokol_imgui.h` | ca779ed/#713 Q3/Q4 with `[TrussC]` `simgui_tc_*` multi-context patches; update alongside core, following its [ledger](../../../addons/tcxImGui/src/imgui/TRUSSC_MODIFICATIONS.md). |
 
 Core/util layout matches upstream. Audio uses miniaudio instead of
 `sokol_audio.h` (rationale: `tc/sound/tcAudio_impl.cpp`). App's supported `sapp_*` API
@@ -187,6 +209,7 @@ the feature entries take precedence over historical upstream behavior.
 | Singleton timing: `_sapp_tc_timing_*` | Seed 1/60 s; clamp deltas to 1 µs–100 ms; reset EMA beyond 4 ms error, otherwise smooth with alpha 0.025. |
 | macOS: `sapp_run`, `applicationDidFinishLaunching:` | AppKit owns the loop; set Regular activation policy before creating windows, and run user cleanup before releasing native/GPU state. |
 | macOS: `keyup_monitor` | Forward Command-modified key-up to the key window to avoid Cocoa swallowing it; remove the local monitor during teardown. |
+| macOS: `_sapp_tc_view::performKeyEquivalent:` (#1857) | Forward Cmd+. and Ctrl-Tab to the receiving view's `keyDown:` and return YES, following upstream's forwarding shape; return NO for other equivalents so AppKit retains menu and text-editing shortcuts. |
 | macOS: `_sapp_tc_mac_scale`, `_sapp_tc_mac_update_dimensions` | Backing scale (or 1 for no_high_dpi) sizes framebuffer and mouse coordinates; reapply contentsScale during resize and retain last dimensions for zero-area views. |
 | macOS: `_sapp_tc_mac_update_frame_rate` | Display-link preferred rate follows the window's current screen maximum / swap_interval, with a 60 Hz fallback. |
 | macOS: `_sapp_tc_view` | Mouse positions are view points × render DPI; cursorUpdate reapplies custom/hidden cursors on reentry. |
@@ -913,9 +936,42 @@ remove each retired declaration and every reachable definition together.
 
 ## sokol_gfx.h
 
-Patched upstream 55481695 copy; use the three-way process below. Its example
-include spells `sokol_app_tc.h` (graduation P6 `7a1347e2`), covered by the fork
-identity entry; this integration comment introduces no rendering behavior.
+Patched upstream ca779ed copy; use the three-way process below. The usage
+comment's example include is back to upstream's `sokol_app.h` (owner 12/10, when the
+app layer moved to `tc/app/backend/tc_app.h`), so it is no longer a carried change.
+
+### Upstream update ca779ed (2026-12-13)
+
+Three-way merge from 55481695 (2026-12-07) to ca779ed (2026-12-12).
+All carried modifications in the previous update table remain. All apply cleanly
+except the Metal helper relocation and empty-frame commit, reconciled manually:
+move the fork's bounded/failure-aware acquire/ensure helper and upstream blit
+helpers before setup/discard, retain transactional uniform growth in place,
+and reuse ensure once before finishing blits and presenting managed drawables.
+Every existing marker and attribution is retained; no carried feature is removed.
+
+Upstream #1676 now acquires a frame permit before transient buffer/image writes
+and submits pending work before shutdown waits. The fork uses its existing
+ensure helper at those new call sites. #332/#599 already protected empty-frame
+uniform rotation; that overlap is retained with #270's bounded acquisition and
+#821/#864/#910 presentation semantics. No framework-side hazard workaround was
+removed. sokol_glue.h, sokol_log.h, util/sokol_gl_tc.h's upstream base, and the
+addon sokol_imgui.h base advance to ca779ed without content changes because
+their upstream files are byte-identical. Shader descriptors and generated shader
+interfaces are unchanged; sokol-shdc stays at 2428a421.
+
+Small app follow-ups in `tc/app/backend/tc_app.h`: upstream e8cd2e0 maps Win32
+scan code 0x056 to WORLD_1; 3b4a74d corrects Web Quote to APOSTROPHE and adds
+IntlBackslash as WORLD_1. Linux
+already maps LSGT to WORLD_1 (6092e31), and Win32's per-window CHAR decoder
+already accepts low surrogate 0xDC00 (23e112b). macOS/iOS build with ARC;
+non-ARC fixes are inapplicable. Existing display-link invalidation, single
+EAGLContext creation, and cursor restore-before-destroy paths are retained.
+Upstream 454507e moves
+iOS valid state before makeKeyAndVisible so its synchronous callbacks see a
+ready backend.
+KEY_UP/DOWN char_code changes require an owner decision and are not ported.
+Full candidate dispositions and device checks are in the update REPORT.md.
 
 ### Upstream update 55481695 (2026-12-10)
 
@@ -927,7 +983,7 @@ Vulkan host helper, are unchanged.
 
 | Carried modification | Merge status |
 |---|---|
-| Fork include spelling (`sokol_app_tc.h`) | Clean. |
+| Fork include spelling (`sokol_app_tc.h`) | Clean. Dropped later on 12/10: the comment is back to upstream. |
 | Whole-attachment resolve/scissor #861/#870 | Clean; upstream-equivalent scissor fix stays upstream; shared local helper retained. |
 | iOS BC textures #645 | Manual: keep new DEPTH16/DEPTH32F mappings and capability setup beside the existing BC availability guards. |
 | Metal continuation store actions #191/#713 | Clean. |
@@ -1478,7 +1534,7 @@ from the current TrussC copy, THEIRS from the intended local upstream checkout:
 ```bash
 # Run from TrussC; set the local upstream checkout and this file's base.
 sokol_clone=/path/to/local/sokol
-base_sha=55481695
+base_sha=ca779ed
 merge_dir=$(mktemp -d)
 git -C "$sokol_clone" show "${base_sha}:sokol_glue.h" > "$merge_dir/BASE.h"
 cp "$sokol_clone/sokol_glue.h" "$merge_dir/THEIRS.h"
@@ -1707,3 +1763,8 @@ Core links imm32. Other native backends and upstream sokol_app.h remain unchange
 - Carry surface: declarations, `_sg_vk_backend_t`, regular submit, discard,
   commit, and one additive implementation block. Keep all #1722 BEGIN/END
   markers together; no other carried sections or markers are replaced.
+
+- Integration on main (2026-12-18): the six marked `sokol_gfx.h` edits replay
+  unchanged (+108/-3) on the ca779ed base from #1848. The shared Vulkan
+  adapter also implements main's deferred `WindowCaptureBackend` contract,
+  so screenshot/MCP requests use the same synchronous transfer as grabScreen.

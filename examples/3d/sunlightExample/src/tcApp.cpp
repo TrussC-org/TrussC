@@ -133,7 +133,7 @@ void tcApp::draw() {
     clearLights();
     addLight(sunLight);
     addLight(skyLight);
-    setCameraPosition(cam.getPosition());
+    setCameraPos(cam.getPos());
 
     // Shadow depth pass for the sun (orthographic, parallel shadows)
     beginShadowPass(sunLight);

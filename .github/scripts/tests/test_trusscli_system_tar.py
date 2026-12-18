@@ -39,7 +39,7 @@ int main(int argc, char** argv) {
 }
 ''', encoding="utf-8")
             subprocess.run([compiler, "-std=c++17", "-Wall", "-Wextra", "-Werror",
-                            "-I", str(ROOT / "tools/src"), str(source), "-o", str(binary)],
+                            "-I", str(ROOT / "tools/trusscli/src"), str(source), "-o", str(binary)],
                            check=True, capture_output=True, text=True, encoding="utf-8")
             # A fake PATH tar must never satisfy the System32 lookup.
             path_dir = base / "path"

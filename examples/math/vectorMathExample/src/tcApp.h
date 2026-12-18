@@ -6,41 +6,12 @@ using namespace tc;
 
 class tcApp : public App {
 public:
-    void setup() override;
-    void update() override;
     void draw() override;
 
-    void keyPressed(int key) override;
-    void mousePressed(const MouseEventArgs& e) override;
-
 private:
-    // Particle
-    struct Particle {
-        Vec2 pos;
-        Vec2 vel;
-        Vec2 acc;
-        float radius;
-        float hue;
-        float life;
-        float maxLife;
-    };
-
-    std::vector<Particle> particles_;
-
-    // Demo mode
-    int mode_ = 0;
-    static constexpr int NUM_MODES = 4;
-
-    // Helper
-    void drawVec2Demo();
-    void drawRotationDemo();
-    void drawLerpDemo();
-    void drawParticleDemo();
-
-    void spawnParticle(float x, float y);
-    void updateParticles();
-    void drawParticles();
-
-    // Color conversion (hue: 0-1)
-    void setColorHSB(float h, float s, float b, float a = 1.0f);
+    // One panel per idea. `center` is the middle of the panel.
+    void drawDirection(Vec2 center);
+    void drawRotation(Vec2 center);
+    void drawLerp(Vec2 center);
+    void drawDot(Vec2 center);
 };

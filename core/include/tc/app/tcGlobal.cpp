@@ -11,7 +11,7 @@
 //      Guest (DLL) share a single instance during hot reload on Windows.
 //      `inline` functions with static locals create per-module instances
 //      under MSVC's per-DLL symbol namespace — splitting events(),
-//      getDefaultContext(), timers, the logger, etc. between modules
+//      ::trussc::internal::getDefaultContext(), timers, the logger, etc. between modules
 //      causes silent breakage (drawRectRounded white, tweens frozen, no
 //      logs in guest, ...). Moving the definition into this .cpp keeps
 //      one canonical instance shared via the host's exported symbols.
@@ -23,6 +23,8 @@
 // =============================================================================
 
 #include <TrussC.h>
+#include "tc/utils/tcThreadName.h"
+#include "tc/utils/internal/tcProfilerInternal.h"
 #include "impl/tcImageDecode.h"
 #include "tc/gpu/detail/tcTextureUploadStaging.h"
 #include "internal/tcBuildOutputCapture.h"
@@ -731,6 +733,14 @@ void recordSwapchainClearQuad(float r, float g, float b, float a) {
 }
 } // anonymous namespace
 
+namespace internal {
+void clearCameraViewport(const Color& color) {
+    // The scope installs its destination-relative viewport and scissor first.
+    // The erase pipeline writes depth=1 and ignores blending/stencil state.
+    recordSwapchainClearQuad(color.r * color.a, color.g * color.a, color.b * color.a, color.a);
+}
+} // namespace internal
+
 void clear(float r, float g, float b, float a /* = 1.0f */) {
     // Skip in headless mode (no graphics context)
     if (headless::isActive()) return;
@@ -880,7 +890,6 @@ void WindowContext::teardownTargets() noexcept {
     swapchainTarget.resumable = true;
     shaderScopeTargets.clear();
     shaderStack.clear();
-    pendingScreenshotPaths.clear();
     currentTarget = &swapchainTarget;
     if (sg_isvalid() && swapchainTarget.resources().context.id) {
         sgl_tc_context_complete(swapchainTarget.resources().context);
@@ -933,6 +942,12 @@ void RenderTarget::beginPass(TargetPassStart reason) {
     auto& window = currentWindowContext();
     assert(window.currentTarget == this && !inPass);
     if (passKind == TargetPassKind::Swapchain && !admitRootSwapchainPass()) return;
+#if TC_PROFILER
+    // Drivers may throttle at acquire or sg_begin_pass, whichever opens the buffer.
+    std::optional<ProfileScope> profile;
+    if (passKind == TargetPassKind::Swapchain)
+        profile.emplace(profileAppOwner(), ProfilePhase::Present);
+#endif
     if (frameEpoch != window.renderEpoch) {
         frameEpoch = window.renderEpoch;
         passStartedThisFrame = false;
@@ -1261,6 +1276,7 @@ void RenderTarget::restartClear(float r, float g, float b, float a) {
     }
 }
 
+TargetPassScope::TargetPassScope(RenderTarget& target, uint64_t token) : target_(&target), token_(token) {}
 TargetPassScope::TargetPassScope(RenderTarget& target) : target_(&target), token_(pushTarget(target)) {}
 TargetPassScope::TargetPassScope(const sg_pass& pass, int width, int height,
                                 sg_pixel_format format, int samples, bool depth) : target_(&owned_) {
@@ -1317,6 +1333,9 @@ void reportSglStackErrors(sgl_error_t err, bool inFbo) {
 } // namespace internal
 
 void internal::endGpuFrame() {
+#if TC_PROFILER
+    internal::ProfileScope profile(internal::profileAppOwner(), ProfilePhase::Submit);
+#endif
     sgl_error_t err = sgl_error();
     internal::reportSglStackErrors(err, false);
     auto& window = internal::currentWindowContext();
@@ -1385,7 +1404,12 @@ void present() {
     if (!window.swapchainTarget.inPass)
         window.swapchainTarget.resumable = internal::currentWindowContext().coreEvents->onRender.listenerCount() != 0;
     if (!internal::ensureCurrentPass()) return;
-    window.swapchainTarget.flushLayers();
+    {
+#if TC_PROFILER
+        internal::ProfileScope profile(internal::profileAppOwner(), ProfilePhase::Submit);
+#endif
+        window.swapchainTarget.flushLayers();
+    }
     internal::currentWindowContext().coreEvents->onRender.notify();
     if (window.targetStack.size() != 1) {
         logWarning("RenderTarget") << "onRender left unfinished target scopes";
@@ -1394,6 +1418,9 @@ void present() {
             internal::popTarget(*entry.target, entry.token);
         }
     }
+#if TC_PROFILER
+    internal::ProfileScope profile(internal::profileAppOwner(), ProfilePhase::Submit);
+#endif
     const bool closing = internal::currentWindowCloseRecorded();
     const bool hidden = window.hostWindow && !window.hostWindow->isVisible() && !window.drawWhileHidden;
     window.swapchainTarget.flushLayers();
@@ -1753,6 +1780,12 @@ void runMainUpdate(double fixedDelta,
     const bool previousCallback = wctx.inCallbackClock;
     const bool previousFixed = wctx.fixedStepUpdate;
     const auto previousTime = wctx.updateTime;
+#if TC_PROFILER
+    if ((!wctx.tickActive && !wctx.profileFrameBatch) || !wctx.profileFrameRecorded) {
+        recordProfileFrame(wctx.tickActive ? wctx.tickTime : std::chrono::steady_clock::time_point{});
+        wctx.profileFrameRecorded = true;
+    }
+#endif
     beginMainUpdateCall(fixedDelta, stepTime);
     wctx.inUpdate = true;
     wctx.inCallbackClock = false;
@@ -1951,6 +1984,9 @@ bool runWindowTick(std::chrono::steady_clock::time_point now, double sourceDurat
     auto& ctx = currentWindowContext();
     if (ctx.tickActive) return false; // modal/native callback reentry
     ctx.tickActive = true;
+#if TC_PROFILER
+    ctx.profileFrameRecorded = false;
+#endif
     struct RestoreTick { WindowContext& ctx; ~RestoreTick() { ctx.tickActive = false; ctx.clearFrameDrawable(); } } restore{ctx};
     ctx.tickTime = now;
     ctx.tickDuration = sourceDuration;
@@ -1960,8 +1996,8 @@ bool runWindowTick(std::chrono::steady_clock::time_point now, double sourceDurat
     if (window) ctx.suspended = window->isOccluded();
     const bool hidden = nativeDrawGated || ctx.suspended || ctx.lifecycleSuspended;
     // Preserve the existing capture override even while a window is hidden.
-    const bool capturePending = forceDraw || !ctx.pendingScreenshotPaths.empty()
-        || !ctx.asyncScreenshots.pending.empty();
+    const bool capturePending = forceDraw || !ctx.asyncScreenshots.pending.empty()
+        || !ctx.windowCaptures.active.empty();
     const auto nonPresentingExit = [&] {
         if (currentWindowCloseRecorded() || (window && !window->isVisible() && !ctx.drawWhileHidden))
             sg_tc_mtl_cancel_drawables(ctx.swapchainTarget.ownerId);
@@ -1972,6 +2008,7 @@ bool runWindowTick(std::chrono::steady_clock::time_point now, double sourceDurat
             if (!presentation && tc_internal_gpu_frame_has_work()) endGpuFrame();
         }
 #ifndef __EMSCRIPTEN__
+        if (hidden || currentWindowCloseRecorded()) failWindowCaptures(ctx, false);
         // Expiry does not require a frame. Keep producers queued for a safe
         // readback after a later admitted frame, until their existing deadline.
         // Admission itself may block, so expiry uses a fresh clock sample.
@@ -2042,6 +2079,12 @@ bool runWindowTick(std::chrono::steady_clock::time_point now, double sourceDurat
     if (ctx.loop.redrawCount > 0) --ctx.loop.redrawCount;
     bool admitted = false;
     {
+#if TC_PROFILER
+        if (!ctx.profileFrameRecorded) {
+            recordProfileFrame(ctx.tickTime);
+            ctx.profileFrameRecorded = true;
+        }
+#endif
         EntryStackGuard guard(AppEntry::Draw);
         if (!presentation) {
             refreshWindowDrawingSize();
@@ -2069,8 +2112,13 @@ bool runWindowTick(std::chrono::steady_clock::time_point now, double sourceDurat
     { EntryStackGuard guard(AppEntry::AfterFrame); internal::currentWindowContext().coreEvents->afterFrame.notify(); }
     // Snapshot screenshot requests only after all listeners, including those
     // installed by App::setup(), have queued captures of this finished frame.
-    if (presentation) presentation->finish();
-    else drainPendingScreenshots();
+    {
+#if TC_PROFILER
+        ProfileScope profile(profileAppOwner(), ProfilePhase::Present);
+#endif
+        if (presentation) presentation->finish();
+        else drainPendingScreenshots();
+    }
     return true;
 }
 
@@ -2374,6 +2422,12 @@ SaveResult Logger::setLogFile(const fs::path& path) {
         filePath_ = resolved;
     }
     return SaveResult::success();
+}
+
+namespace internal {
+void logTruncatedThreadName(const std::string& name, size_t limit) {
+    if (!loggerDestroyed.load()) logWarning("Thread") << "Thread name truncated to " << limit << " bytes: " << name;
+}
 }
 
 namespace internal {
@@ -2740,7 +2794,7 @@ AsyncScheduler::AsyncScheduler() {
     }
 #endif
     try {
-        worker_ = std::thread([this] { run(); });
+        worker_ = std::thread([this] { setCurrentThreadName("tc-scheduler"); run(); });
     } catch (...) {
         closeWaitHandles();
         throw;
@@ -4303,11 +4357,11 @@ SaveResult ScreenRecorder::State::startSource(Source src, const Fbo* fbo, int w,
 void ScreenRecorder::State::onAfterFrame() {
     Delivery delivery(*this);
     if (source_ == Source::None || !writer_.isOpen()) return;
-    // Recorded Fbo was destroyed: finalize instead of reading a dangling
+    // Recorded Fbo was destroyed or moved: finalize instead of reading a dangling
     // pointer. The file stays valid up to the last captured frame.
     if (source_ == Source::Fbo && fboAlive_.expired()) {
         logWarning("ScreenRecorder")
-            << "recorded Fbo was destroyed; stopping and finalizing";
+            << "recorded Fbo was destroyed or moved; stopping and finalizing";
         stop();
         return;
     }
@@ -4435,11 +4489,11 @@ void ScreenRecorder::State::onAfterFrame() {
 } // namespace trussc
 
 namespace trussc {
-void setWindowPosition(int x, int y) {
+void setWindowPos(int x, int y) {
     if (auto* w = internal::currentWindow()) internal::WindowRequestAccess::setPosition(*w, x, y, internal::WindowGeometryCall::GlobalPosition);
 }
-IVec2 getWindowPosition() {
-    if (auto* w = internal::currentWindow()) return w->getPosition();
+IVec2 getWindowPos() {
+    if (auto* w = internal::currentWindow()) return w->getPos();
     return {};
 }
 }

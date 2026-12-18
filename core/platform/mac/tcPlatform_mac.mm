@@ -22,7 +22,7 @@
 #import <CoreLocation/CoreLocation.h>
 
 // sokol_app の swapchain 取得関数
-#include "sokol_app_tc.h"
+#include "tc/app/backend/tc_app.h"
 
 namespace trussc {
 
@@ -94,7 +94,7 @@ bool getKeepScreenOn() { return keepScreenOn_; }
 IVec2 internal::windowPositionNative(const void* handle) {
     NSWindow* window = (__bridge NSWindow*)handle;
     if (!window) {
-        logWarning("Platform") << "getWindowPosition() requires an NSWindow";
+        logWarning("Platform") << "getWindowPos() requires an NSWindow";
         return IVec2(-1, -1);
     }
     NSScreen* primary = [[NSScreen screens] firstObject];
@@ -267,6 +267,7 @@ bool internal::CaptureReadback::readInto(unsigned char* dst, size_t dstStride,
 struct internal::CaptureStagingPool {
     std::mutex mutex;
     std::vector<id<MTLTexture>> free;
+    id<MTLTexture> mips = nil; // MCP uses one in-flight transfer per pool
 };
 
 // Host-resident operation; native completion owns only these resources and
@@ -274,7 +275,7 @@ struct internal::CaptureStagingPool {
 namespace {
 struct NativeCaptureJob {
     std::shared_ptr<mcp::internal::WindowCaptureAdmission::Ownership> admission;
-    id<MTLTexture> source = nil, staging = nil;
+    id<MTLTexture> source = nil, staging = nil, mips = nil;
     std::shared_ptr<internal::CaptureStagingPool> pool;
     std::function<void(const internal::CaptureReadback&)> completion;
     std::function<void()> finished;
@@ -293,7 +294,7 @@ std::pair<size_t, size_t> internal::captureWindowSize(const internal::WindowCont
 bool internal::captureWindowAsync(
     const std::function<void(const internal::CaptureReadback&)>& completion,
     const std::shared_ptr<internal::CaptureStagingPool>& pool,
-    const std::function<void()>& finished) {
+    const std::function<void()>& finished, int requestedWidth) {
     // Select only this native tick's rendered drawable. The host clears the
     // borrowed pointer at frame end; this job owns its texture until cleanup.
     if (!sg_isvalid() || internal::hasPublicFboActivation()) return false;
@@ -318,6 +319,24 @@ bool internal::captureWindowAsync(
     auto admission = mcp::internal::WindowCaptureAdmission::retain();
     id<MTLDevice> device = srcTexture.device;
     if ((__bridge const void*)device != sg_mtl_device()) return false;
+
+    const unsigned mip = internal::windowCaptureMip(int(width), requestedWidth);
+    const NSUInteger sourceWidth = width, sourceHeight = height;
+    id<MTLTexture> mips = nil;
+    if (mip) {
+        if (!pool) return false;
+        std::lock_guard<std::mutex> lock(pool->mutex);
+        mips = pool->mips;
+        if (!mips || mips.device != device || mips.width != width || mips.height != height || mips.pixelFormat != pixelFormat) {
+            auto* desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:pixelFormat width:width height:height mipmapped:YES];
+            desc.usage = MTLTextureUsageShaderRead;
+            desc.storageMode = MTLStorageModePrivate;
+            mips = [device newTextureWithDescriptor:desc];
+            pool->mips = mips;
+        }
+        if (!mips) return false;
+        width >>= mip; height = (std::max)(NSUInteger(1), height >> mip);
+    }
 
     // sokol sets framebufferOnly=YES on the layer, so getBytes on the drawable
     // asserts: blit into a shared-storage staging texture first. Each capture
@@ -354,7 +373,7 @@ bool internal::captureWindowAsync(
     try {
         job = std::make_shared<NativeCaptureJob>();
         job->admission = std::move(admission);
-        job->source = srcTexture; job->staging = staging; job->pool = pool;
+        job->source = srcTexture; job->staging = staging; job->mips = mips; job->pool = pool;
         job->completion = completion; job->finished = finished;
     } catch (const std::bad_alloc&) { return false; }
 
@@ -365,8 +384,14 @@ bool internal::captureWindowAsync(
     if (!cmdBuf || !sg_mtl_command_queue()) return false;
     id<MTLBlitCommandEncoder> blitEnc = [cmdBuf blitCommandEncoder];
     if (!blitEnc) return false;
-    [blitEnc copyFromTexture:srcTexture
-                 sourceSlice:0 sourceLevel:0
+    if (mip) {
+        [blitEnc copyFromTexture:srcTexture sourceSlice:0 sourceLevel:0
+                   sourceOrigin:MTLOriginMake(0, 0, 0) sourceSize:MTLSizeMake(sourceWidth, sourceHeight, 1)
+                      toTexture:mips destinationSlice:0 destinationLevel:0 destinationOrigin:MTLOriginMake(0, 0, 0)];
+        [blitEnc generateMipmapsForTexture:mips];
+    }
+    [blitEnc copyFromTexture:(mip ? mips : srcTexture)
+                 sourceSlice:0 sourceLevel:mip
                 sourceOrigin:MTLOriginMake(0, 0, 0)
                   sourceSize:MTLSizeMake(width, height, 1)
                    toTexture:staging
@@ -389,11 +414,55 @@ bool internal::captureWindowAsync(
                 try { job->pool->free.push_back(job->staging); }
                 catch (...) { /* reuse is optional */ }
             }
-            job->staging = nil; job->source = nil; job->pool.reset();
+            job->staging = nil; job->source = nil; job->mips = nil; job->pool.reset();
         });
     }];
     sg_tc_submit_prefix();
     return true;
+}
+
+namespace internal {
+namespace {
+class MetalWindowCapture final : public WindowCaptureBackend {
+    struct Result {
+        std::atomic<PollState> status{PollState::Pending};
+        bool ok = false;
+        std::shared_ptr<WindowCaptureBuffer> image;
+        std::shared_ptr<void> lease;
+    };
+    std::shared_ptr<CaptureStagingPool> pool_ = makeCaptureStagingPool();
+    std::shared_ptr<Result> result_;
+public:
+    bool start(int width, const std::shared_ptr<WindowCaptureBuffer>& image,
+               const std::shared_ptr<void>& lease) override {
+        CapturePrefixScope phase;
+        id<CAMetalDrawable> drawable = (__bridge id<CAMetalDrawable>)windowCaptureSource().drawable;
+        if (!drawable) return false;
+        image->premultiplied = !drawable.layer.opaque;
+        auto result = std::make_shared<Result>();
+        result->image = image; result->lease = lease;
+        result_ = result;
+        return captureWindowAsync([result](const CaptureReadback& rb) {
+            try {
+                if (rb.getLayout().byteSize) {
+                    allocateWindowCapture(*result->image, rb.width, rb.height);
+                    auto& pixels = *result->image->pixels;
+                    result->ok = rb.readInto(pixels.getData(), size_t(rb.width)*4, pixels.getTotalBytes(), true);
+                }
+            } catch (...) { result->ok = false; }
+        }, pool_, [result] {
+            result->lease.reset();
+            result->status.store(result->ok ? PollState::Complete : PollState::Failed, std::memory_order_release);
+        }, width);
+    }
+    PollState poll() override {
+        const auto status = result_->status.load(std::memory_order_acquire);
+        if (status != PollState::Pending) result_.reset();
+        return status;
+    }
+};
+}
+std::shared_ptr<WindowCaptureBackend> makeWindowCaptureBackend() { return std::make_shared<MetalWindowCapture>(); }
 }
 
 bool captureWindow(Pixels& outPixels) {
@@ -456,12 +525,6 @@ bool captureWindow(Pixels& outPixels) {
     return true;
 }
 
-bool internal::captureWindowToFile(const std::filesystem::path& requestedPath) {
-    const auto path = internal::resolveScreenshotPath(requestedPath);
-    Pixels pixels;
-    if (!captureWindow(pixels)) return false;
-    return internal::saveScreenshotPixels(pixels, path);
-}
 
 bool internal::saveScreenshotPixels(const Pixels& pixels, const std::filesystem::path& requestedPath) {
     return writeScreenshotPixels(pixels, requestedPath).ok();

@@ -18,9 +18,15 @@ layout(binding=0) uniform shadow_vs_params {
 };
 
 in vec3 position;
+in vec2 texcoord0;
+in vec4 color0;
+out vec2 v_uv;
+out float v_alpha;
 out float v_linearDepth;
 
 void main() {
+    v_uv = texcoord0;
+    v_alpha = color0.a;
     vec4 worldPos = model * vec4(position, 1.0);
     vec4 clipPos = lightViewProj * worldPos;
     gl_Position = clipPos;
@@ -38,10 +44,21 @@ void main() {
 @end
 
 @fs fs_shadow
+layout(binding=1) uniform shadow_fs_params {
+    vec4 alphaParams; // x=cutout enabled, y=cutoff, z=base color alpha
+};
+layout(binding=0) uniform texture2D shadowBaseColorTex;
+layout(binding=0) uniform sampler shadowBaseColorSmp;
+in vec2 v_uv;
+in float v_alpha;
 in float v_linearDepth;
 out vec4 frag_color;
 
 void main() {
+    if (alphaParams.x > 0.5) {
+        float alpha = alphaParams.z * v_alpha * texture(sampler2D(shadowBaseColorTex, shadowBaseColorSmp), v_uv).a;
+        if (alpha < alphaParams.y) discard;
+    }
     frag_color = vec4(v_linearDepth, 0.0, 0.0, 1.0);
 }
 @end

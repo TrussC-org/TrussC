@@ -35,6 +35,8 @@ class ShaderTargetTests(unittest.TestCase):
                                 (module.parent / 'tc_acquire_shdc.cmake').as_posix())
         source = source.replace('${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../tools/sokol-shdc',
                                 (ROOT / 'core/tools/sokol-shdc').as_posix())
+        source = source.replace('${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tc_generate_shader.cmake',
+                                (module.parent / 'tc_generate_shader.cmake').as_posix())
         for generator in (None, 'Ninja'):
             if generator == 'Ninja' and not shutil.which('ninja'):
                 continue
@@ -88,7 +90,7 @@ trussc_compile_shaders(fixture "${CMAKE_CURRENT_SOURCE_DIR}/src")
     @unittest.skipIf(sys.platform == 'win32', 'requires Unix Makefiles/Ninja with a Unix compiler')
     def test_unchanged_shared_header_does_not_recompile_consumers(self):
         # Exercise the real helper/compiler, including recovery of a deleted
-        # header. A stamp-only OUTPUT would miss that recovery with Makefiles.
+        # header, including Makefiles, which do not track missing BYPRODUCTS.
         for generator, separate_output in itertools.product(('Unix Makefiles', 'Ninja'), (False, True)):
             if not shutil.which('make' if generator == 'Unix Makefiles' else 'ninja'):
                 continue
@@ -269,6 +271,8 @@ trussc_compile_shaders(fixture "${{CMAKE_CURRENT_SOURCE_DIR}}/src")
             mutant = project / 'mutant.cmake'
             source = module.read_text(encoding='utf-8')
             self.assertIn('if(_TC_SHADER_CODE MATCHES', source)
+            source = source.replace('${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tc_generate_shader.cmake',
+                                    (module.parent / 'tc_generate_shader.cmake').as_posix())
             mutant.write_text(source.replace('if(_TC_SHADER_CODE MATCHES',
                                              'if(FALSE AND _TC_SHADER_CODE MATCHES')
                               .replace('${CMAKE_CURRENT_LIST_DIR}/tc_acquire_shdc.cmake',
@@ -381,9 +385,11 @@ set(_TC_LOADED_ADDONS tcxHap shaderlessAddon)
                    '??_GOther@@QEAAPEAXI@Z', '??_EOther@@QEAAPEAXI@Z',
                    '??1Widget@@UEAA@XZ', '??_7Widget@@6B@', '?update@Widget@@QEAAXXZ',
                    'core_function', 'core_function', '??_FWidget@@QEAAXXZ',
-                   '?_Ghelper@@YAXXZ', 'prefix??_EWidget', '__imp_core_function', 'public']
+                   '?_Ghelper@@YAXXZ', 'prefix??_EWidget', '__imp_core_function', 'public',
+                   '?dateTime@BuildInfo@trussc@@SAPEBDXZ',
+                   '?timestamp@BuildInfo@trussc@@SA_JXZ']
         # An extern "C" function may be named public; only the count line is dropped.
-        expected = symbols[4:8] + symbols[9:12] + ['public']
+        expected = symbols[4:8] + symbols[9:12] + ['public'] + symbols[-2:]
         with probe_directory('tc exports ') as temporary:
             fixture = Path(temporary)
             # dumpbin doesn't zero-pad offsets: objects early in the lib have
@@ -428,7 +434,7 @@ add_executable(import_probe main.c)
 set_target_properties(import_probe PROPERTIES
     OUTPUT_NAME "renamed host" DEBUG_POSTFIX "_debug" SUFFIX ".exe")
 set(_TC_DEF_FILE "${CMAKE_BINARY_DIR}/core.def")
-file(WRITE "${_TC_DEF_FILE}" "EXPORTS\\n core_function\\n core_data DATA\\n")
+file(WRITE "${_TC_DEF_FILE}" "EXPORTS\\n core_function\\n core_data DATA\\n ?dateTime@BuildInfo@trussc@@SAPEBDXZ\\n ?timestamp@BuildInfo@trussc@@SA_JXZ\\n")
 add_custom_target(_tc_gen_exports)
 set(CMAKE_CXX_COMPILER_ARCHITECTURE_ID x64)
 ''' + block, encoding="utf-8")
@@ -443,7 +449,7 @@ set(CMAKE_CXX_COMPILER_ARCHITECTURE_ID x64)
             definition = build / f'trussc_host_import_{config}.def'
             module = 'renamed host' + ('_debug' if config == 'Debug' else '') + '.exe'
             self.assertEqual(definition.read_text(encoding="utf-8"),
-                             f'NAME "{module}"\nEXPORTS\n core_function\n core_data DATA\n')
+                             f'NAME "{module}"\nEXPORTS\n core_function\n core_data DATA\n ?dateTime@BuildInfo@trussc@@SAPEBDXZ\n ?timestamp@BuildInfo@trussc@@SA_JXZ\n')
             if librarian:
                 for arch in ('x64', 'ARM64'):
                     with self.subTest(config=config, arch=arch):
@@ -456,10 +462,12 @@ set(CMAKE_CXX_COMPILER_ARCHITECTURE_ID x64)
                         # including DATA, rather than just archive strings.
                         imports = re.findall(r'File: ([^\n]+)\nFormat: COFF-import-file-',
                                              records)
-                        self.assertEqual(imports, [module, module], records)
+                        self.assertEqual(imports, [module] * 4, records)
                         self.assertIn('Export name: core_function', records)
                         self.assertIn('Type: data', records)
                         self.assertIn('Export name: core_data', records)
+                        self.assertIn('Export name: ?dateTime@BuildInfo@trussc@@SAPEBDXZ', records)
+                        self.assertIn('Export name: ?timestamp@BuildInfo@trussc@@SA_JXZ', records)
             self.assertFalse(any(build.rglob('renamed host*.exe')))
 
     def test_generated_import_definition_names_host(self):

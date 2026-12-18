@@ -18,7 +18,8 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[3]
-CLI = Path(os.environ.get("TRUSSCLI", ROOT / "tools/bin/trusscli")).resolve()
+EXE = ".exe" if sys.platform == "win32" else ""
+CLI = Path(os.environ.get("TRUSSCLI", ROOT / ("tools/trusscli/bin/trusscli" + EXE))).resolve()
 
 FAKE_CMAKE = r"""#!/bin/sh
 # Fake cmake: `--build` prints a scripted build, anything else a configure.
@@ -204,7 +205,8 @@ class BuildOutputTests(unittest.TestCase):
                             for call in self.calls()[count:]))
         for flag, value in (("--debug", "Debug"), ("--relwithdebinfo", "RelWithDebInfo")):
             self.cli("build", flag)
-            self.assertEqual(self.presets()["vendor"]["trussc"]["buildType"], value)
+            # RelWithDebInfo is the default, so remembering it removes the key.
+            self.assertEqual(self.presets()["vendor"]["trussc"].get("buildType", "RelWithDebInfo"), value)
             self.assertIn("Config: " + value + ", opengl", self.cli("build").stdout)
         self.cli("run", "--release")
         self.assertEqual(self.presets()["vendor"]["trussc"]["buildType"], "Release")
@@ -239,7 +241,7 @@ class BuildOutputTests(unittest.TestCase):
         before = (self.project / "CMakePresets.json").read_bytes()
         for args, value in (((), "RelWithDebInfo"), (("--release",), "Release")):
             # Packaging can fail on the missing fixture executable after build.
-            self.cli("dist", *args)
+            self.cli("pack", *args)
             self.assertIn("--config " + value, self.calls()[-1])
             self.assertEqual((self.project / "CMakePresets.json").read_bytes(), before)
 

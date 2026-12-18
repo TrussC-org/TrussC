@@ -151,4 +151,16 @@ inline bool vulkanCaptureWindow(Pixels& output) {
     output = std::move(pixels);
     return true;
 }
+// The shared deferred capture queue still uses the synchronous Vulkan transfer.
+// Completion and file encoding follow the ordinary later-update delivery path.
+class VulkanWindowCapture final : public WindowCaptureBackend {
+public:
+    bool start(int, const std::shared_ptr<WindowCaptureBuffer>& image,
+               const std::shared_ptr<void>&) override {
+        if (!vulkanCaptureWindow(*image->pixels)) return false;
+        std::call_once(image->prepared, [] {}); // bytes are already normalized
+        return true;
+    }
+    PollState poll() override { return PollState::Complete; }
+};
 } // namespace trussc::internal

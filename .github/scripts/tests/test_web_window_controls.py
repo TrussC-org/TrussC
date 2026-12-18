@@ -32,7 +32,7 @@ def main():
     compiler = os.environ.get('EMXX') or shutil.which('em++')
     if not compiler:
         raise SystemExit('em++ required (set EMXX)')
-    sokol = (ROOT / 'core/include/sokol/sokol_app_tc.h').read_text(encoding='utf-8')
+    sokol = (ROOT / 'core/include/tc/app/backend/tc_app.h').read_text(encoding='utf-8')
     platform = (ROOT / 'core/platform/web/tcPlatform_web.cpp').read_text(encoding='utf-8')
     title = body(sokol, 'SOKOL_API_IMPL void sapp_set_window_title(')
     size = body(platform, 'void internal::setSingleWindowSizeLogical(')
@@ -62,7 +62,7 @@ def main():
 #include <cstdint>
 #include <string>
 #include "tc/app/internal/tcWindowFullscreen.h"
-#include "sokol/util/sokol_window_size.h"
+#include "tc/app/backend/tc_app_window_size.h"
 using trussc::internal::WindowGeometryCall;
 using trussc::internal::WindowFullscreenPhase;
 #define SOKOL_API_IMPL

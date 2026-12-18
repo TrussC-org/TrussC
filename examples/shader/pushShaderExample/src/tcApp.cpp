@@ -6,12 +6,8 @@
 // =============================================================================
 
 #include "tcApp.h"
-#include "TrussC.h"
 
 void tcApp::setup() {
-    logNotice("tcApp") << "pushShaderExample - pushShader() demo";
-    logNotice("tcApp") << "  Press UP/DOWN to adjust effect strength";
-
     // Load shader
     if (!shader.load(rainbow_shader_desc)) {
         logError("tcApp") << "Failed to load shader";
@@ -44,119 +40,85 @@ void tcApp::createStarMesh() {
     }
 }
 
+// Six kinds of drawing, side by side, centered on y = 0
 void tcApp::drawShapes() {
-    // Rectangle
-    setColor(colors::coral);
-    drawRect(-60, 55, 120, 50);
+    setColor(0.95f, 0.42f, 0.40f);
+    drawRect(75, -35, 90, 70);
 
-    // Circle
-    setColor(colors::skyBlue);
-    drawCircle(0, 150, 35);
+    setColor(0.35f, 0.60f, 0.95f);
+    drawCircle(264, 0, 40);
 
-    // Triangle
-    setColor(colors::limeGreen);
-    drawTriangle(-45, 250, 45, 250, 0, 200);
+    setColor(0.45f, 0.85f, 0.60f);
+    drawTriangle(363, 35, 453, 35, 408, -40);
 
-    // Line (NOTE: NOT rendered in shader mode - use StrokeMesh instead)
-    setColor(colors::cyan);
-    drawLine(-50, 280, 50, 310);
-
-    // beginShape polygon
-    setColor(colors::orchid);
+    setColor(0.66f, 0.52f, 0.95f);
     beginShape();
-    vertex(-35, 340);
-    vertex(35, 340);
-    vertex(45, 380);
-    vertex(0, 410);
-    vertex(-45, 380);
+    vertex(517, -35);
+    vertex(587, -35);
+    vertex(597, 5);
+    vertex(552, 38);
+    vertex(507, 5);
     endShape(true);
 
-    // Star Mesh
     pushMatrix();
-    translate(0, 460);
-    setColor(colors::gold);
+    translate(696, 0);
     starMesh.draw();
     popMatrix();
 
-    // beginStroke/endStroke (shader-compatible alternative to drawLine)
-    pushMatrix();
-    translate(0, 530);
+    // A thick line. drawLine() is not drawn while a shader is pushed; strokes are.
+    setColor(0.98f, 0.80f, 0.38f);
     setStrokeWeight(8.0f);
     setStrokeCap(StrokeCap::Round);
     setStrokeJoin(StrokeJoin::Round);
-    setColor(colors::hotPink);
     beginStroke();
-    vertex(-50, -15);
-    vertex(-20, 15);
-    vertex(20, -15);
-    vertex(50, 15);
+    vertex(795, -15);
+    vertex(825, 15);
+    vertex(855, -15);
+    vertex(885, 15);
     endStroke();
-    popMatrix();
-}
-
-void tcApp::update() {
 }
 
 void tcApp::draw() {
-    clear(0.15f);
+    clear(0.07f, 0.08f, 0.10f);
 
-    float time = getElapsedTimef();
-    float winW = (float)getWidth();
-    float winH = (float)getHeight();
-
-    // Set shader uniforms
+    // Values the shader reads
     vs_params_t vsParams = {};
-    vsParams.screenSize[0] = winW;
-    vsParams.screenSize[1] = winH;
+    vsParams.screenSize[0] = getWindowWidth();
+    vsParams.screenSize[1] = getWindowHeight();
 
     effect_params_t fsParams = {};
-    fsParams.time = time;
+    fsParams.time = getElapsedTimef();
     fsParams.effectStrength = effectStrength;
 
-    // =========================================================================
-    // LEFT SIDE: Normal drawing (no shader)
-    // =========================================================================
+    // Top row: ordinary drawing
     pushMatrix();
-    translate(winW * 0.25f, 0);
-
-    setColor(colors::white);
-    drawBitmapString("Normal", -30, 30);
-
+    translate(0, 210);
     drawShapes();
-
     popMatrix();
 
-    // =========================================================================
-    // RIGHT SIDE: With shader applied
-    // =========================================================================
+    // Bottom row: the same calls between pushShader() and popShader()
     pushMatrix();
-    translate(winW * 0.75f, 0);
-
-    setColor(colors::white);
-    drawBitmapString("With Shader", -45, 30);
-
-    // Apply shader to all following draw calls
+    translate(0, 430);
     pushShader(shader);
     shader.setUniform(1, &vsParams, sizeof(vsParams));
     shader.setUniform(0, &fsParams, sizeof(fsParams));
-
     drawShapes();
-
     popShader();
-
     popMatrix();
 
-    // =========================================================================
-    // UI (top of screen) - must be drawn before shader usage
-    // =========================================================================
-    setColor(colors::white);
-    drawBitmapString("UP/DOWN: Adjust strength (" + to_string((int)(effectStrength * 100)) + "%)", 10, winH - 20);
+    setColor(0.9f);
+    drawBitmapString("UP / DOWN: effect strength " + toString(effectStrength * 100, 0) + "%", 60, 50);
+    drawBitmapString("Normal", 60, 130);
+    drawBitmapString("Between pushShader() and popShader()", 60, 350);
+    drawBitmapString("drawRect", 75, 510);
+    drawBitmapString("drawCircle", 224, 510);
+    drawBitmapString("drawTriangle", 363, 510);
+    drawBitmapString("beginShape", 507, 510);
+    drawBitmapString("Mesh", 656, 510);
+    drawBitmapString("beginStroke", 795, 510);
 }
 
 void tcApp::keyPressed(int key) {
-    if (key == KEY_UP) {
-        effectStrength = std::min(1.0f, effectStrength + 0.1f);
-    } else if (key == KEY_DOWN) {
-        effectStrength = std::max(0.0f, effectStrength - 0.1f);
-    }
+    if (key == KEY_UP)   effectStrength = min(1.0f, effectStrength + 0.1f);
+    if (key == KEY_DOWN) effectStrength = max(0.0f, effectStrength - 0.1f);
 }

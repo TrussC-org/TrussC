@@ -1,6 +1,6 @@
 // =============================================================================
 // sokol backend implementation (Windows)
-// sokol_app_tc.h is the self-contained sapp_* implementation (window bootstrap,
+// tc_app.h is the self-contained sapp_* implementation (window bootstrap,
 // run loop, events, multi-window API).
 // =============================================================================
 
@@ -16,7 +16,7 @@
 #define SOKOL_IMPL
 #include "sokol_log.h"
 #define SOKOL_APP_TC_IMPL
-#include "sokol_app_tc.h"
+#include "tc/app/backend/tc_app.h"
 #include "../tcNativeWindowEvent.h"
 #include "sokol_gfx.h"
 #include "sokol_glue.h"

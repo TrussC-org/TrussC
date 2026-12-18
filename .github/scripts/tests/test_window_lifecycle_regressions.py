@@ -19,7 +19,7 @@ def read(name):
 
 
 def main():
-    native = read('core/include/sokol/sokol_app_tc.h')
+    native = read('core/include/tc/app/backend/tc_app.h')
     runtime = read('core/include/tc/app/tcWindowRuntime.cpp')
     global_source = read('core/include/tc/app/tcGlobal.cpp')
     window = read('core/include/tc/app/tcWindow.h')
@@ -39,7 +39,7 @@ def main():
 #include <cstddef>
 #include <vector>
 #include <algorithm>
-#include "util/sokol_window_creation.h"
+#include "tc_app_window_creation.h"
 #define __ANDROID__ 1
 int failures=0;
 void check(const char* label, bool ok) {
@@ -209,7 +209,7 @@ int main() { mac::run(); mobile::run(); return failures?1:0; }
         for name,text in variants:
             source,binary=Path(folder)/'probe.cpp',Path(folder)/'probe'
             source.write_text(text,encoding='utf-8')
-            subprocess.run([os.environ.get('CXX','c++'),'-std=c++20','-I'+str(ROOT/'core/include/sokol'),'-Wall','-Wextra',str(source),'-o',str(binary)],check=True)
+            subprocess.run([os.environ.get('CXX','c++'),'-std=c++20','-I'+str(ROOT/'core/include/sokol'), '-I'+str(ROOT/'core/include/tc/app/backend'),'-Wall','-Wextra',str(source),'-o',str(binary)],check=True)
             r=subprocess.run([str(binary)],capture_output=True,text=True,encoding='utf-8',timeout=15)
             print(name,r.stdout,flush=True)
             failed=r.stdout.count(': FAIL')

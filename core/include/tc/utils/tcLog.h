@@ -41,6 +41,7 @@
 // Uses Event system
 #include "../events/tcEvent.h"
 #include "../events/tcEventListener.h"
+#include "tcReflect.h"
 #include "tcFileIO.h"   // fs alias + pathToUtf8
 
 namespace trussc {
@@ -440,7 +441,7 @@ inline void closeLogFile() {
 
 // ---------------------------------------------------------------------------
 // Deprecated tc-prefixed aliases (legacy, pre-namespace naming).
-// Removed in v1.0.0 — the tc:: namespace makes the prefix redundant.
+// Removed in v1.0.0 — the trussc:: namespace makes the prefix redundant.
 // ---------------------------------------------------------------------------
 [[deprecated("Use getLogger() instead. Will be removed in v1.0.0")]]
 inline Logger& tcGetLogger() { return getLogger(); }
@@ -500,7 +501,11 @@ public:
 
     template<typename T>
     LogStream& operator<<(const T& value) {
-        stream_ << value;
+        if constexpr (internal::PrintsAsEnumLabel<T>) {
+            stream_ << enumLabel(value);
+        } else {
+            stream_ << value;
+        }
         return *this;
     }
 

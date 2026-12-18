@@ -2,7 +2,7 @@
 
 Snappy integration checks encode repeated BC1 blocks as single-chunk and
 four-chunk HAP frames, verify compression actually reduced their size, and
-compare both `HapDecoder` decode paths with the original texture bytes.
+compare both `tcx::hap::Decoder` decode paths with the original texture bytes.
 These checks run headlessly as part of the default test mode. Chunk-count
 diagnostics must report 1 for single-chunk frames (including raw and Snappy
 frames that bypass the callback) and the actual count for chunk tables,
@@ -66,7 +66,7 @@ These are headless setup checks; real HAP-Q playback in a Node, an Fbo, and a
 Headless console test (no window, no GPU, no audio device). Checks that PCM
 audio in HAP movies decodes in the right byte order (#419): each movie is
 parsed with `MovParser` and decoded with `loadPcmTrack()`, the path
-`HapPlayer` uses for PCM audio.
+`tcx::hap::Player` uses for PCM audio.
 
 - `sine_sowt.mov` (`sowt`, 16-bit little-endian) is the reference: 1 ch,
   48000 Hz, 24000 frames, a -6 dB sine (peak ~0.5, rms ~0.35).
@@ -117,7 +117,7 @@ track) and written to the temp folder:
   32-bit float (both byte orders) give 96000 Hz, 2 ch and the right bit depth and byte order,
   and decode to known sample values.
 - v2 `lpcm` 24-bit, 64-bit float, non-interleaved and unsigned: reported as
-  not supported; `loadPcmTrack()` returns false with a warning (`HapPlayer`
+  not supported; `loadPcmTrack()` returns false with a warning (`tcx::hap::Player`
   loads without audio).
 - v1 `sowt` and `twos` with `stsz` size 1: the PCM byte count is frames * 4
   and the samples decode to known values.
@@ -202,7 +202,7 @@ in the API are zero-based.
 The optional `tests --shader-failure` mode also runs under Xvfb. It builds a
 4x4 HAP-Q movie locally and reserves the remaining shader slots to force a
 real shader load failure. Over 64 draws it checks one load attempt, one
-HapPlayer error explaining the fallback, no separate fallback warning, and
+tcx::hap::Player error explaining the fallback, no separate fallback warning, and
 raw texture pixels read back from an Fbo. It also checks independent players,
 one new attempt after `load()`, no retry merely because shader slots become
 available, successful recovery on the next `load()`, and preservation of

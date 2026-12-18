@@ -1,5 +1,5 @@
 // =============================================================================
-// threadChannelExample - Exchange analysis work with a background thread.
+// threadChannelExample - View an animated pixel pattern beside its worker-thread analysis result passed through ThreadChannel.
 //
 // ThreadChannel transfers requests and results without sharing a mutable pixel
 // array. The main thread polls for completed analysis while continuing to draw.

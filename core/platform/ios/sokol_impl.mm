@@ -1,6 +1,6 @@
 // =============================================================================
 // sokol backend implementation (iOS / Metal)
-// sokol_app_tc.h owns the sapp_* implementation on iOS; sokol_app.h is
+// tc_app.h owns the sapp_* implementation on iOS; sokol_app.h is
 // included declarations-only (no SOKOL_APP_IMPL).
 // =============================================================================
 
@@ -18,7 +18,7 @@
 #include "sokol_log.h"
 
 #define SOKOL_APP_TC_IMPL
-#include "sokol_app_tc.h"
+#include "tc/app/backend/tc_app.h"
 #include "../tcNativeWindowEvent.h"
 
 #include "sokol_gfx.h"

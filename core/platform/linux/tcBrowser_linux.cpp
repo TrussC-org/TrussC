@@ -1,4 +1,5 @@
 #include "tc/utils/internal/tcBrowser.h"
+#include "tc/utils/tcThreadName.h"
 #include "tc/utils/tcLog.h"
 #include <cerrno>
 #include <cstring>
@@ -17,6 +18,7 @@ bool openBrowserUrl(const std::string& url) {
     auto accepted = spawned.get_future();
     try {
         std::thread worker([url, spawned = std::move(spawned)]() mutable {
+            setCurrentThreadName("tc-browser");
             pid_t child;
             char command[] = "xdg-open";
             char* argv[] = {command, const_cast<char*>(url.c_str()), nullptr};

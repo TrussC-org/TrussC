@@ -5,7 +5,7 @@
 #pragma once
 
 #include <TrussC.h>
-#include "tcLut.h"
+#include "tcxLut.h"
 using namespace std;
 using namespace tc;
 using namespace tcx::lut;

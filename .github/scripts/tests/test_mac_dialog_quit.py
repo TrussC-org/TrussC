@@ -10,7 +10,7 @@ from test_web_window_controls import body
 ROOT = Path(__file__).resolve().parents[3]
 mac = (ROOT / 'core/platform/mac/tcFileDialog_mac.mm').read_text(encoding='utf-8')
 runtime = (ROOT / 'core/include/tc/app/tcWindowRuntime.cpp').read_text(encoding='utf-8')
-native = (ROOT / 'core/include/sokol/sokol_app_tc.h').read_text(encoding='utf-8')
+native = (ROOT / 'core/include/tc/app/backend/tc_app.h').read_text(encoding='utf-8')
 native = native[:native.index('bool sapp_isvalid(void) {')]
 platform = (ROOT / 'core/platform/mac/tcPlatform_mac.mm').read_text(encoding='utf-8')
 assert '[_sapp_tc_application sharedApplication]' in body(native, 'void sapp_run(const sapp_desc* desc)')
@@ -161,6 +161,7 @@ void retireAppOwner(std::shared_ptr<Owner>) {}
 bool sg_isvalid() { return false; }
 void sapp_tc_gl_activate_idle() {}
 void cancelLogoutWatchdog() noexcept {}
+void shutdownProfileCapture() noexcept {}
 void stopSystemAppearance() noexcept {}
 void cancelAsyncDialogs() {}
 int orders = 0, cancels = 0;

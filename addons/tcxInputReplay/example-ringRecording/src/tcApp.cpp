@@ -1,3 +1,7 @@
+// =============================================================================
+// example-ringRecording - Drag a ball past a wall to capture and replay a missed collision with RecordingMode::Ring.
+// =============================================================================
+
 #include "tcApp.h"
 
 void tcApp::setup() {

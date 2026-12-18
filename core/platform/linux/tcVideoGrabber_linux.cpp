@@ -8,6 +8,7 @@
 #ifdef __linux__
 
 #include "TrussC.h"
+#include "tc/utils/tcThreadName.h"
 #include "tcVideoGrabberLinux.h"
 #include "tc/utils/tcSimd.h"
 #include <filesystem>
@@ -117,6 +118,7 @@ static void reportIfGone(const std::shared_ptr<internal::GrabberSharedState>& st
 }
 
 static void captureThreadFunc(std::shared_ptr<internal::GrabberSharedState> state) {
+    trussc::setCurrentThreadName("video-capture");
     auto* data = static_cast<VideoGrabberPlatformData*>(state->platformData.get());
     while (!state->stopped.load()) {
         fd_set fds;

@@ -1,4 +1,5 @@
 #pragma once
+#include "tc/utils/tcThreadName.h"
 
 // =============================================================================
 // tcConsole - Command input from stdin
@@ -234,6 +235,7 @@ inline void readLines(std::istream& input) {
 }
 
 inline void readThread() {
+    trussc::setCurrentThreadName("tc-console");
     StdinBuffer buffer;
     std::istream input(&buffer);
     readLines(input);

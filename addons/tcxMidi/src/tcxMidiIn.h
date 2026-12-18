@@ -6,12 +6,12 @@
 // Two ways to consume incoming messages:
 //
 //   1. Event API (oF/TrussC style):
-//        midiIn.onMessage.listen([](MidiMessage& m){ ... });
+//        midiIn.onMessage.listen([](Message& m){ ... });
 //      [!] The callback fires on libremidi's input thread, NOT the main
 //          thread. Guard any shared state with a mutex.
 //
 //   2. Polling API (thread-safe, drain from update()):
-//        MidiMessage m;
+//        Message m;
 //        while (midiIn.getNextMessage(m)) { ... }
 //      The internal queue is enabled on the first hasNewMessage()/
 //      getNextMessage() call. It holds up to getBufferSize() messages
@@ -58,12 +58,12 @@
 
 namespace tcx::midi {
 
-using namespace tc;
+using namespace trussc;
 
 class MidiIn {
 public:
     // Fired for every received message (on the backend thread - see header note).
-    trussc::Event<MidiMessage> onMessage;
+    trussc::Event<Message> onMessage;
 
     // Fired once when the OS reports the opened port removed (the port is
     // already closed, isConnected() is false). Never from close(), a new open
@@ -72,7 +72,7 @@ public:
     trussc::Event<DeviceDisconnectEventArgs> onDisconnect;
 
     MidiIn() {
-        messageTarget_ = tc::internal::EventSnapshotDelivery<MidiMessage>::bind(onMessage, delivery_);
+        messageTarget_ = trussc::internal::EventSnapshotDelivery<Message>::bind(onMessage, delivery_);
     }
     ~MidiIn() { delivery_->close(); close(); }
 
@@ -84,10 +84,10 @@ public:
     // Enumeration
     // -------------------------------------------------------------------------
 
-    // Available input ports, in port-number order (see MidiDeviceInfo).
+    // Available input ports, in port-number order (see DeviceInfo).
     // Open by name for stable selection; indices shift when ports appear or disappear.
-    static std::vector<MidiDeviceInfo> listDevices() {
-        std::vector<MidiDeviceInfo> devices;
+    static std::vector<DeviceInfo> listDevices() {
+        std::vector<DeviceInfo> devices;
         libremidi::observer obs{internal::midiObserverConfiguration(),
                                libremidi::observer_configuration_for(platformMidiApi())};
         auto ports = obs.get_input_ports();
@@ -222,7 +222,7 @@ public:
 
     // Enable polling on first call; closing/reopening preserves queued messages.
     bool hasNewMessage() { return polling_->hasNewMessage(); }
-    bool getNextMessage(MidiMessage& msg) { return polling_->getNextMessage(msg); }
+    bool getNextMessage(Message& msg) { return polling_->getNextMessage(msg); }
     // Queue limit (default 1024); overflow and shrinking drop the oldest first.
     // Device input or a stalled reader can fill this queue; count and 64 MiB retained-storage caps keep memory finite. Overflow and shrinking drop the oldest messages and increment the drop count.
     void setBufferSize(size_t size) { polling_->setBufferSize(size); }
@@ -236,26 +236,26 @@ private:
     struct PollingStorage {
         static constexpr const char* module = "tcxMidiIn";
         static constexpr const char* store = "MIDI polling queue";
-        static MidiMessage copy(const MidiMessage& msg) {
-            MidiMessage result(msg.bytes, msg.deltatime);
-            result.portName = tc::internal::pollingStringCopy(msg.portName);
+        static Message copy(const Message& msg) {
+            Message result(msg.bytes, msg.deltatime);
+            result.portName = trussc::internal::pollingStringCopy(msg.portName);
             result.portNum = msg.portNum;
             return result;
         }
-        static size_t copyStorage(const MidiMessage& msg) {
-            return tc::internal::storageAdd(msg.bytes.size(), tc::internal::copiedStringStorage(msg.portName));
+        static size_t copyStorage(const Message& msg) {
+            return trussc::internal::storageAdd(msg.bytes.size(), trussc::internal::copiedStringStorage(msg.portName));
         }
-        static size_t retainedStorage(const MidiMessage& msg) {
-            return tc::internal::storageAdd(msg.bytes.capacity(), tc::internal::retainedStringStorage(msg.portName));
+        static size_t retainedStorage(const Message& msg) {
+            return trussc::internal::storageAdd(msg.bytes.capacity(), trussc::internal::retainedStringStorage(msg.portName));
         }
     };
-    using Polling = tc::internal::PollingQueue<MidiMessage, PollingStorage>;
+    using Polling = trussc::internal::PollingQueue<Message, PollingStorage>;
     struct State {
         std::shared_ptr<Polling> polling;
         std::string name_;
         int portNumber_ = -1;
         std::atomic<bool> open{true};
-        tc::internal::EventSnapshotDelivery<MidiMessage> onMessage;
+        trussc::internal::EventSnapshotDelivery<Message> onMessage;
         void handleMessage(const libremidi::message& m) {
             if (!open.load()) return;
             struct CallbackScope {
@@ -263,7 +263,7 @@ private:
                 explicit CallbackScope(const State* state) { callbackState_ = state; }
                 ~CallbackScope() { callbackState_ = previous; }
             } scope(this);
-            MidiMessage msg;
+            Message msg;
             msg.bytes.assign(m.bytes.begin(), m.bytes.end());
             msg.deltatime = static_cast<double>(m.timestamp) * 1e-9;  // ns -> s
             msg.portName = name_;
@@ -346,8 +346,8 @@ private:
     std::shared_ptr<Polling> polling_ = std::make_shared<Polling>();
     std::shared_ptr<State> state_;
     std::shared_ptr<Backend> backend_;
-    std::shared_ptr<tc::internal::NetworkDelivery> delivery_ = std::make_shared<tc::internal::NetworkDelivery>();
-    std::shared_ptr<tc::internal::EventSnapshotDelivery<MidiMessage>::Target> messageTarget_;
+    std::shared_ptr<trussc::internal::NetworkDelivery> delivery_ = std::make_shared<trussc::internal::NetworkDelivery>();
+    std::shared_ptr<trussc::internal::EventSnapshotDelivery<Message>::Target> messageTarget_;
     std::string name_;
     int portNumber_ = -1;
     bool virtual_ = false;
@@ -365,4 +365,5 @@ private:
 
 }  // namespace tcx::midi
 
-namespace tcx { using midi::MidiIn; } // deprecated: remove at v1.0.0
+// Compatibility names are removed in v1.0.0.
+namespace tcx { using MidiIn [[deprecated("Use tcx::midi::MidiIn. Will be removed in v1.0.0")]] = tcx::midi::MidiIn; }

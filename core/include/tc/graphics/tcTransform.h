@@ -11,7 +11,7 @@
 // =============================================================================
 
 #include "tcMath.h"                        // Vec3, Quaternion, Mat4
-#include "tc/graphics/tcRenderContext.h"   // RenderContext + getDefaultContext()
+#include "tc/graphics/tcRenderContext.h"   // RenderContext + ::trussc::internal::getDefaultContext()
 #include "tc/utils/tcAnnotations.h"
 
 namespace trussc {
@@ -22,22 +22,22 @@ namespace trussc {
 
 // Save matrix to stack
 inline void pushMatrix() {
-    getDefaultContext().pushMatrix();
+    ::trussc::internal::getDefaultContext().pushMatrix();
 }
 
 // Restore matrix from stack
 inline void popMatrix() {
-    getDefaultContext().popMatrix();
+    ::trussc::internal::getDefaultContext().popMatrix();
 }
 
 // Save style to stack (color, fill/stroke, textAlign, etc.)
 inline void pushStyle() {
-    getDefaultContext().pushStyle();
+    ::trussc::internal::getDefaultContext().pushStyle();
 }
 
 // Restore style from stack
 inline void popStyle() {
-    getDefaultContext().popStyle();
+    ::trussc::internal::getDefaultContext().popStyle();
 }
 
 // ---------------------------------------------------------------------------
@@ -84,67 +84,67 @@ private:
 
 // pushMatrix() now, popMatrix() when the returned guard goes out of scope
 TC_LUA_SKIP [[nodiscard]] inline MatrixScope scopedMatrix() {
-    return MatrixScope(getDefaultContext());
+    return MatrixScope(::trussc::internal::getDefaultContext());
 }
 
 // pushStyle() now, popStyle() when the returned guard goes out of scope
 TC_LUA_SKIP [[nodiscard]] inline StyleScope scopedStyle() {
-    return StyleScope(getDefaultContext());
+    return StyleScope(::trussc::internal::getDefaultContext());
 }
 
 // Reset style to default values (white color, fill enabled, etc.)
 inline void resetStyle() {
-    getDefaultContext().resetStyle();
+    ::trussc::internal::getDefaultContext().resetStyle();
 }
 
 // Translation
 inline void translate(Vec3 pos) {
-    getDefaultContext().translate(pos);
+    ::trussc::internal::getDefaultContext().translate(pos);
 }
 
 inline void translate(float x, float y, float z) {
-    getDefaultContext().translate(x, y, z);
+    ::trussc::internal::getDefaultContext().translate(x, y, z);
 }
 
 inline void translate(float x, float y) {
-    getDefaultContext().translate(x, y);
+    ::trussc::internal::getDefaultContext().translate(x, y);
 }
 
 // Z-axis rotation (radians)
 inline void rotate(float radians) {
-    getDefaultContext().rotate(radians);
+    ::trussc::internal::getDefaultContext().rotate(radians);
 }
 
 // X-axis rotation (radians)
 inline void rotateX(float radians) {
-    getDefaultContext().rotateX(radians);
+    ::trussc::internal::getDefaultContext().rotateX(radians);
 }
 
 // Y-axis rotation (radians)
 inline void rotateY(float radians) {
-    getDefaultContext().rotateY(radians);
+    ::trussc::internal::getDefaultContext().rotateY(radians);
 }
 
 // Z-axis rotation (radians) - explicit
 inline void rotateZ(float radians) {
-    getDefaultContext().rotateZ(radians);
+    ::trussc::internal::getDefaultContext().rotateZ(radians);
 }
 
 // Rotation in degrees
 inline void rotateDeg(float degrees) {
-    getDefaultContext().rotateDeg(degrees);
+    ::trussc::internal::getDefaultContext().rotateDeg(degrees);
 }
 
 inline void rotateXDeg(float degrees) {
-    getDefaultContext().rotateXDeg(degrees);
+    ::trussc::internal::getDefaultContext().rotateXDeg(degrees);
 }
 
 inline void rotateYDeg(float degrees) {
-    getDefaultContext().rotateYDeg(degrees);
+    ::trussc::internal::getDefaultContext().rotateYDeg(degrees);
 }
 
 inline void rotateZDeg(float degrees) {
-    getDefaultContext().rotateZDeg(degrees);
+    ::trussc::internal::getDefaultContext().rotateZDeg(degrees);
 }
 
 // Euler rotation (x, y, z in radians)
@@ -159,7 +159,7 @@ inline void rotate(const Vec3& euler) {
 }
 
 inline void rotate(const Quaternion& quat) {
-    getDefaultContext().rotate(quat);
+    ::trussc::internal::getDefaultContext().rotate(quat);
 }
 
 // Euler rotation in degrees
@@ -175,17 +175,17 @@ inline void rotateDeg(const Vec3& euler) {
 
 // Scale (uniform)
 inline void scale(float s) {
-    getDefaultContext().scale(s);
+    ::trussc::internal::getDefaultContext().scale(s);
 }
 
 // Scale (non-uniform 2D)
 inline void scale(float sx, float sy) {
-    getDefaultContext().scale(sx, sy);
+    ::trussc::internal::getDefaultContext().scale(sx, sy);
 }
 
 // Scale (non-uniform 3D)
 inline void scale(float sx, float sy, float sz) {
-    getDefaultContext().scale(sx, sy, sz);
+    ::trussc::internal::getDefaultContext().scale(sx, sy, sz);
 }
 
 // Get the current transformation matrix
@@ -210,21 +210,21 @@ inline float getScale() {
 
 // Reset transformation matrix
 inline void resetMatrix() {
-    getDefaultContext().resetMatrix();
+    ::trussc::internal::getDefaultContext().resetMatrix();
 }
 
 // Multiply the current matrix by `mat` (relative transform, like translate/rotate)
 inline void multMatrix(const Mat4& mat) {
-    getDefaultContext().multMatrix(mat);
+    ::trussc::internal::getDefaultContext().multMatrix(mat);
 }
 
 // Replace the active target model matrix with `mat`, retaining its camera view
 inline void setMatrix(const Mat4& mat) {
-    getDefaultContext().setMatrix(mat);
+    ::trussc::internal::getDefaultContext().setMatrix(mat);
 }
 [[deprecated("Renamed to setMatrix() (it replaces the current matrix). Will be removed in v1.0.0")]]
 inline void loadMatrix(const Mat4& mat) {
-    getDefaultContext().setMatrix(mat);
+    ::trussc::internal::getDefaultContext().setMatrix(mat);
 }
 [[deprecated("Use getScale() instead. Will be removed in v1.0.0")]]
 inline float getCurrentScale() {

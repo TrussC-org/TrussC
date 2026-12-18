@@ -4,19 +4,19 @@
 // tcxDepthCameraBase.h - Unified, thread-safe base for depth / point cloud cameras
 // =============================================================================
 //
-// DepthCamera is the one common type for every depth sensor (structured light,
+// Camera is the one common type for every depth sensor (structured light,
 // stereo, ToF, LiDAR). It is a CONCRETE base that owns a canonical, triple-
-// buffered DepthFrame and provides everything built on top of it - distance,
+// buffered Frame and provides everything built on top of it - distance,
 // world coordinates, color, meshing, threading. An implementation only has to:
 //
 //   1. open a shared Device      (openDevice)
-//   2. fill a DepthFrame          (Device::captureInto)
+//   2. fill a Frame          (Device::captureInto)
 // The Device owns the source and releases it in its destructor; it never
 // retains the backend handle. Capture may outlive that handle on its own thread.
 //
 // It never writes getters, a mutex, or buffer juggling. Drive any camera:
 //
-//   shared_ptr<DepthCamera> cam = make_shared<Orbbec>(serial);
+//   shared_ptr<Camera> cam = make_shared<Orbbec>(serial);
 //   cam->setThreaded(true);
 //   cam->setup();
 //   ...
@@ -40,7 +40,7 @@
 //   reportLost("Orbbec: device removed");   // any thread
 //
 // Units: getDistanceAt() / getWorldCoordinateAt() return meters. Internally
-// depth is uint16 * depthScale (see DepthFrame).
+// depth is uint16 * depthScale (see Frame).
 //
 // =============================================================================
 
@@ -55,22 +55,22 @@
 
 namespace tcx::depthcamera {
 
-using namespace tc;
+using namespace trussc;
 
-class DepthCamera {
+class Camera {
 public:
     struct Device {
         // Produce a COMPLETE frame: carry forward streams that did not refresh,
         // since the destination buffers rotate. Runs off-thread when requested.
-        virtual StreamFreshness captureInto(DepthFrame& dst) = 0;
+        virtual StreamFreshness captureInto(Frame& dst) = 0;
         virtual ~Device() = default;
     };
 
-    DepthCamera() = default;
-    virtual ~DepthCamera() { close(); }
+    Camera() = default;
+    virtual ~Camera() { close(); }
 
-    DepthCamera(const DepthCamera&) = delete;
-    DepthCamera& operator=(const DepthCamera&) = delete;
+    Camera(const Camera&) = delete;
+    Camera& operator=(const Camera&) = delete;
 
     // -------------------------------------------------------------------------
     // Lifecycle
@@ -192,7 +192,7 @@ public:
     // -------------------------------------------------------------------------
     // Sensor info (a device property, not frame data)
     // -------------------------------------------------------------------------
-    virtual DepthSensorType getSensorType() const { return DepthSensorType::Unknown; }
+    virtual SensorType getSensorType() const { return SensorType::Unknown; }
 
     // -------------------------------------------------------------------------
     // Frame access
@@ -200,17 +200,17 @@ public:
 
     // The current readable frame - this is the thing you use a depth camera for.
     // Read freely on the thread that calls update(); no locking required.
-    const DepthFrame& currentFrame() const { return *state_->front; }
+    const Frame& currentFrame() const { return *state_->front; }
 
     int    getWidth()  const { return state_->front->w; }
     int    getHeight() const { return state_->front->h; }
     double getTimestamp() const { return state_->front->timestamp; }
-    DepthIntrinsics getDepthIntrinsics() const { return state_->front->intrinsics; }
+    Intrinsics getDepthIntrinsics() const { return state_->front->intrinsics; }
 
     // Distance along the optical axis at (x, y) in meters. 0 = invalid / no data.
     float getDistanceAt(int x, int y) const {
         if (!depthEnabled_) { warnOnce(warnedDepth_, "depth", "enableDepth"); return 0.0f; }
-        const DepthFrame& f = *state_->front;
+        const Frame& f = *state_->front;
         if (x < 0 || y < 0 || x >= f.w || y >= f.h) return 0.0f;
         const size_t i = static_cast<size_t>(y) * f.w + x;
         return i < f.depth.size() ? f.depth[i] * f.depthScale : 0.0f;
@@ -224,13 +224,13 @@ public:
     // recompute world on playback (rather than storing the whole world image).
     // Returns the origin for invalid depth.
     Vec3 getWorldCoordinateAt(int x, int y) const {
-        const DepthFrame& f = *state_->front;
+        const Frame& f = *state_->front;
         if (x < 0 || y < 0 || x >= f.w || y >= f.h) return Vec3{0, 0, 0};
         const size_t i = static_cast<size_t>(y) * f.w + x;
         if (i < f.world.size()) return f.world[i];
         const float d = (i < f.depth.size()) ? f.depth[i] * f.depthScale : 0.0f;
         if (d <= 0.0f) return Vec3{0, 0, 0};
-        const DepthIntrinsics& in = f.intrinsics;
+        const Intrinsics& in = f.intrinsics;
         if (in.fx == 0.0f || in.fy == 0.0f) return Vec3{0, 0, d};
 
         // Observed (possibly distorted) normalized image coordinates.
@@ -238,7 +238,7 @@ public:
         float yn = (static_cast<float>(y) - in.cy) / in.fy;
 
         // Undistort (Brown-Conrady) only when coefficients are present - a plain
-        // pinhole camera (all coeffs 0, e.g. SyntheticDepthCamera) skips this.
+        // pinhole camera (all coeffs 0, e.g. SyntheticCamera) skips this.
         if (in.k1 != 0.0f || in.k2 != 0.0f || in.k3 != 0.0f ||
             in.p1 != 0.0f || in.p2 != 0.0f) {
             float ux = xn, uy = yn;
@@ -271,7 +271,7 @@ public:
     // the depth pixel to 3D, transform into color-camera space (depthToColor),
     // and project with colorIntrinsics. Computed lazily - only when you ask.
     Vec2 getColorTexCoordAt(int x, int y) const {
-        const DepthFrame& f = *state_->front;
+        const Frame& f = *state_->front;
         if (f.w <= 0 || f.h <= 0) return Vec2{0, 0};
         const size_t i = static_cast<size_t>(y) * f.w + x;
         if (i < f.colorUV.size()) return f.colorUV[i];     // precomputed map
@@ -281,7 +281,7 @@ public:
         const Vec3 pc = f.depthToColor * pd;               // color-camera space
         if (pc.z <= 0.0f) return Vec2{0, 0};
 
-        const DepthIntrinsics& ci = f.colorIntrinsics;
+        const Intrinsics& ci = f.colorIntrinsics;
         const float cw = ci.width  > 0 ? static_cast<float>(ci.width)  : static_cast<float>(f.color.getWidth());
         const float ch = ci.height > 0 ? static_cast<float>(ci.height) : static_cast<float>(f.color.getHeight());
         if (ci.fx == 0.0f || ci.fy == 0.0f || cw <= 0.0f || ch <= 0.0f) return Vec2{0, 0};
@@ -308,7 +308,7 @@ public:
     // color through the depth->color mapping (the old "registered" image). Not
     // done automatically - call it only if you actually want it.
     Pixels registerColorToDepth() const {
-        const DepthFrame& f = *state_->front;
+        const Frame& f = *state_->front;
         Pixels out;
         if (!f.color.isAllocated() || f.w <= 0 || f.h <= 0) return out;
         out.allocate(f.w, f.h, 4);
@@ -337,13 +337,13 @@ public:
     //   cam->getDepthImage({.nearM = 0.3f, .farM = 4.0f}).draw(0, 0);
     //
     // The returned Image is non-const (draw() needs the texture); it stays valid
-    // until the next call. If you own the Image yourself (e.g. a DepthFrame from
+    // until the next call. If you own the Image yourself (e.g. a Frame from
     // playback), use the free colorToImage()/depthToImage()/irToImage() instead.
     Image& getColorImage() {
         if (colorImageDirty_) { colorToImage(state_->front->color, colorImage_); colorImageDirty_ = false; }
         return colorImage_;
     }
-    Image& getDepthImage(const DepthImageView& view = {}) {
+    Image& getDepthImage(const ImageView& view = {}) {
         if (depthImageDirty_ || view != depthImageLastView_) {
             depthToImage(*state_->front, depthImage_, view);
             depthImageLastView_ = view;
@@ -365,8 +365,8 @@ public:
     // aligned with the kept vertices. Reads the frame directly (no per-pixel
     // virtual dispatch). Virtual so an implementation can override with a bulk /
     // GPU path; the default is a correct, portable reference.
-    virtual Mesh toMesh(DepthMeshOptions opt = {}) const {
-        const DepthFrame& f = *state_->front;
+    virtual Mesh toMesh(MeshOptions opt = {}) const {
+        const Frame& f = *state_->front;
         Mesh m;
         m.setMode(PrimitiveMode::Points);
 
@@ -406,15 +406,15 @@ protected:
         logWarning("tcxDepthCamera") << "device lost: " << reason;
         DeviceDisconnectEventArgs lost;
         lost.reason = std::move(reason);
-        tc::internal::ExternalEventDelivery<DeviceDisconnectEventArgs>::notify(onDisconnect, lost);
+        trussc::internal::ExternalEventDelivery<DeviceDisconnectEventArgs>::notify(onDisconnect, lost);
     }
 
 private:
     struct State {
-        DepthFrame buffers[3];
-        DepthFrame* front = &buffers[0];
-        DepthFrame* back = &buffers[1];
-        DepthFrame* capture = &buffers[2];
+        Frame buffers[3];
+        Frame* front = &buffers[0];
+        Frame* back = &buffers[1];
+        Frame* capture = &buffers[2];
         std::mutex mutex;
         StreamFreshness pending{};
         StreamFreshness freshness{};
@@ -422,7 +422,7 @@ private:
         std::atomic<bool> running{false};
         std::shared_ptr<Device> device;
         std::thread thread;
-        tc::internal::KeptThreads threads;
+        trussc::internal::KeptThreads threads;
     };
 
     static void captureLoop(const std::shared_ptr<State>& run) {
@@ -460,11 +460,14 @@ private:
     // Cached preview Images (uploaded lazily, once per new frame; see getXxxImage()).
     Image colorImage_, depthImage_, irImage_;
     bool colorImageDirty_ = false, depthImageDirty_ = false, irImageDirty_ = false;
-    DepthImageView depthImageLastView_{};
+    ImageView depthImageLastView_{};
 };
 
 } // namespace tcx::depthcamera
 
-// Backward compatibility: canonical is now tcx::depthcamera. Flat tcx:: alias
-// kept until v1.0.0.
-namespace tcx { using depthcamera::DepthCamera; } // deprecated: remove at v1.0.0
+// Compatibility names are removed in v1.0.0.
+namespace tcx { using DepthCamera [[deprecated("Use tcx::depthcamera::Camera. Will be removed in v1.0.0")]] = tcx::depthcamera::Camera; }
+
+namespace tcx::depthcamera {
+using DepthCamera [[deprecated("Use tcx::depthcamera::Camera. Will be removed in v1.0.0")]] = Camera;
+}

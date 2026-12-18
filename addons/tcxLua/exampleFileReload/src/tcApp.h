@@ -26,6 +26,6 @@ public:
 
     void reloadLuaFile();
 
-    tcxLua tcx_lua;
+    tcx::lua::Bindings tcx_lua;
     std::shared_ptr<sol::state> lua;
 };

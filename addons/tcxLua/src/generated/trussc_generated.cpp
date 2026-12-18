@@ -18,7 +18,7 @@ using namespace std;
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 #endif
 
-void tcxLua::setTrussCGeneratedBindings(const std::shared_ptr<sol::state>& lua) {
+void tcx::lua::Bindings::setTrussCGeneratedBindings(const std::shared_ptr<sol::state>& lua) {
     lua->set_function("abs", [](float x) { return std::abs(x); });
     lua->set_function("acos", [](float x) { return std::acos(x); });
     lua->set_function("addLight", [](trussc::Light & light) { return trussc::addLight(light); });
@@ -185,8 +185,13 @@ void tcxLua::setTrussCGeneratedBindings(const std::shared_ptr<sol::state>& lua) 
         [](const std::string & text, float x, float y, bool screenFixed) { return trussc::drawBitmapString(text, x, y, screenFixed); },
         [](const std::string & text, trussc::Vec3 pos, float scale) { return trussc::drawBitmapString(text, pos, scale); },
         [](const std::string & text, float x, float y, float scale) { return trussc::drawBitmapString(text, x, y, scale); },
+        [](const std::string & text, float x, float y, float scale, bool screenFixed) { return trussc::drawBitmapString(text, x, y, scale, screenFixed); },
         [](const std::string & text, trussc::Vec3 pos, trussc::Direction h, trussc::Direction v) { return trussc::drawBitmapString(text, pos, h, v); },
-        [](const std::string & text, float x, float y, trussc::Direction h, trussc::Direction v) { return trussc::drawBitmapString(text, x, y, h, v); }
+        [](const std::string & text, trussc::Vec3 pos, trussc::Direction h, trussc::Direction v, bool screenFixed) { return trussc::drawBitmapString(text, pos, h, v, screenFixed); },
+        [](const std::string & text, float x, float y, trussc::Direction h, trussc::Direction v) { return trussc::drawBitmapString(text, x, y, h, v); },
+        [](const std::string & text, float x, float y, trussc::Direction h, trussc::Direction v, bool screenFixed) { return trussc::drawBitmapString(text, x, y, h, v, screenFixed); },
+        [](const std::string & text, float x, float y, float scale, trussc::Direction h, trussc::Direction v) { return trussc::drawBitmapString(text, x, y, scale, h, v); },
+        [](const std::string & text, float x, float y, float scale, trussc::Direction h, trussc::Direction v, bool screenFixed) { return trussc::drawBitmapString(text, x, y, scale, h, v, screenFixed); }
     ));
     lua->set_function("drawBitmapStringHighlight", sol::overload(
         [](const std::string & text, float x, float y) { return trussc::drawBitmapStringHighlight(text, x, y); },
@@ -310,6 +315,10 @@ void tcxLua::setTrussCGeneratedBindings(const std::shared_ptr<sol::state>& lua) 
     lua->set_function("exp", [](float x) { return std::exp(x); });
     lua->set_function("exp2", [](float x) { return std::exp2(x); });
     lua->set_function("fbm", sol::overload(
+        [](const trussc::Vec2 & p) { return trussc::fbm(p); },
+        [](const trussc::Vec2 & p, int octaves) { return trussc::fbm(p, octaves); },
+        [](const trussc::Vec2 & p, int octaves, float lacunarity) { return trussc::fbm(p, octaves, lacunarity); },
+        [](const trussc::Vec2 & p, int octaves, float lacunarity, float gain) { return trussc::fbm(p, octaves, lacunarity, gain); },
         [](float x, float y) { return trussc::fbm(x, y); },
         [](float x, float y, int octaves) { return trussc::fbm(x, y, octaves); },
         [](float x, float y, int octaves, float lacunarity) { return trussc::fbm(x, y, octaves, lacunarity); },
@@ -317,7 +326,11 @@ void tcxLua::setTrussCGeneratedBindings(const std::shared_ptr<sol::state>& lua) 
         [](float x, float y, float z) { return trussc::fbm(x, y, z); },
         [](float x, float y, float z, int octaves) { return trussc::fbm(x, y, z, octaves); },
         [](float x, float y, float z, int octaves, float lacunarity) { return trussc::fbm(x, y, z, octaves, lacunarity); },
-        [](float x, float y, float z, int octaves, float lacunarity, float gain) { return trussc::fbm(x, y, z, octaves, lacunarity, gain); }
+        [](float x, float y, float z, int octaves, float lacunarity, float gain) { return trussc::fbm(x, y, z, octaves, lacunarity, gain); },
+        [](const trussc::Vec3 & p) { return trussc::fbm(p); },
+        [](const trussc::Vec3 & p, int octaves) { return trussc::fbm(p, octaves); },
+        [](const trussc::Vec3 & p, int octaves, float lacunarity) { return trussc::fbm(p, octaves, lacunarity); },
+        [](const trussc::Vec3 & p, int octaves, float lacunarity, float gain) { return trussc::fbm(p, octaves, lacunarity, gain); }
     ));
     lua->set_function("fftMagnitude", [](const std::vector<std::complex<float>> & spectrum) { return trussc::fftMagnitude(spectrum); });
     lua->set_function("fftMagnitudeDb", [](const std::vector<std::complex<float>> & spectrum, float minDb) { return trussc::fftMagnitudeDb(spectrum, minDb); });
@@ -351,6 +364,7 @@ void tcxLua::setTrussCGeneratedBindings(const std::shared_ptr<sol::state>& lua) 
     lua->set_function("getBitmapStringHeight", [](const std::string & text) { return trussc::getBitmapStringHeight(text); });
     lua->set_function("getBitmapStringWidth", [](const std::string & text) { return trussc::getBitmapStringWidth(text); });
     lua->set_function("getBlendMode", []() { return trussc::getBlendMode(); });
+    lua->set_function("getCameraPos", []() -> decltype(auto) { return trussc::getCameraPos(); });
     lua->set_function("getCameraPosition", []() -> decltype(auto) { return trussc::getCameraPosition(); });
     lua->set_function("getCircleResolution", []() { return trussc::getCircleResolution(); });
     lua->set_function("getClipboardString", []() { return trussc::getClipboardString(); });
@@ -491,6 +505,9 @@ void tcxLua::setTrussCGeneratedBindings(const std::shared_ptr<sol::state>& lua) 
     lua->set_function("getWidth", []() { return trussc::getViewportWidth(); });
     lua->set_function("getWindowHeight", []() { return trussc::getWindowHeight(); });
 #if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+    lua->set_function("getWindowPos", []() { return trussc::getWindowPos(); });
+#endif
+#if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
     lua->set_function("getWindowPosition", []() { return trussc::getWindowPosition(); });
 #endif
     lua->set_function("getWindowSize", []() { return trussc::getWindowSize(); });
@@ -607,6 +624,7 @@ void tcxLua::setTrussCGeneratedBindings(const std::shared_ptr<sol::state>& lua) 
         [](float x, float y, float z, float w) { return trussc::noise(x, y, z, w); },
         [](const trussc::Vec2 & v) { return trussc::noise(v); },
         [](const trussc::Vec3 & v) { return trussc::noise(v); },
+        [](const trussc::Vec4 & v) { return trussc::noise(v); },
         [](float x, float y, float z, int seed) { return trussc::noise(x, y, z, seed); }
     ));
     lua->set_function("onScreenshotSave", []() -> decltype(auto) { return trussc::onScreenshotSave(); });
@@ -733,6 +751,10 @@ void tcxLua::setTrussCGeneratedBindings(const std::shared_ptr<sol::state>& lua) 
     lua->set_function("setBeepVolume", [](float vol) { return trussc::setBeepVolume(vol); });
     lua->set_function("setBitmapLineHeight", [](float h) { return trussc::setBitmapLineHeight(h); });
     lua->set_function("setBlendMode", [](trussc::BlendMode mode) { return trussc::setBlendMode(mode); });
+    lua->set_function("setCameraPos", sol::overload(
+        [](const trussc::Vec3 & pos) { return trussc::setCameraPos(pos); },
+        [](float x, float y, float z) { return trussc::setCameraPos(x, y, z); }
+    ));
     lua->set_function("setCameraPosition", sol::overload(
         [](const trussc::Vec3 & pos) { return trussc::setCameraPosition(pos); },
         [](float x, float y, float z) { return trussc::setCameraPosition(x, y, z); }
@@ -759,6 +781,7 @@ void tcxLua::setTrussCGeneratedBindings(const std::shared_ptr<sol::state>& lua) 
         [](float L, float a_lab, float b_lab, float alpha) { return trussc::setColorOKLab(L, a_lab, b_lab, alpha); }
     ));
     lua->set_function("setConsoleLogLevel", [](trussc::LogLevel level) { return trussc::setConsoleLogLevel(level); });
+    lua->set_function("setCurrentThreadName", [](const std::string & name) { return trussc::setCurrentThreadName(name); });
     lua->set_function("setCursor", [](trussc::Cursor cursor) { return trussc::setCursor(cursor); });
     lua->set_function("setCurveResolution", [](int n) { return trussc::setCurveResolution(n); });
     lua->set_function("setCurveTolerance", [](float pixels) { return trussc::setCurveTolerance(pixels); });
@@ -814,6 +837,9 @@ void tcxLua::setTrussCGeneratedBindings(const std::shared_ptr<sol::state>& lua) 
 #endif
     lua->set_function("setWindowDecorated", [](bool decorated) { return trussc::setWindowDecorated(decorated); });
 #if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+    lua->set_function("setWindowPos", [](int x, int y) { return trussc::setWindowPos(x, y); });
+#endif
+#if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
     lua->set_function("setWindowPosition", [](int x, int y) { return trussc::setWindowPosition(x, y); });
 #endif
     lua->set_function("setWindowSize", [](int width, int height) { return trussc::setWindowSize(width, height); });
@@ -866,6 +892,7 @@ void tcxLua::setTrussCGeneratedBindings(const std::shared_ptr<sol::state>& lua) 
         [](float x, float y, float z, float w) { return trussc::signedNoise(x, y, z, w); },
         [](const trussc::Vec2 & v) { return trussc::signedNoise(v); },
         [](const trussc::Vec3 & v) { return trussc::signedNoise(v); },
+        [](const trussc::Vec4 & v) { return trussc::signedNoise(v); },
         [](float x, float y, float z, int seed) { return trussc::signedNoise(x, y, z, seed); }
     ));
     lua->set_function("sin", [](float x) { return std::sin(x); });

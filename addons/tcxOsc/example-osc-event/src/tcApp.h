@@ -21,8 +21,8 @@ public:
 
 private:
     // OSC sender/receiver
-    OscSender sender_;
-    OscReceiver receiver_;
+    tcx::osc::Sender sender_;
+    tcx::osc::Receiver receiver_;
     EventListener messageListener_;
     EventListener errorListener_;
 
@@ -46,11 +46,11 @@ private:
     int port_ = 9000;
 
     // Bundle
-    OscBundle pendingBundle_;
+    tcx::osc::Bundle pendingBundle_;
     int bundleMessageCount_ = 0;
 
     // Helpers
-    OscMessage createMessage();
+    tcx::osc::Message createMessage();
     void sendMessage();
     void addToBundle();
     void sendBundle();
@@ -58,5 +58,5 @@ private:
     void addReceiveLog(const string& msg);
 
     // Event handler (member function pointer example)
-    void onParseError(string& error);
+    void onError(string& error);
 };

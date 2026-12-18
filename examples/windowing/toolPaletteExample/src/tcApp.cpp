@@ -30,7 +30,7 @@ void tcApp::openPalette() {
         return;
     }
     palette_->setApp<PaletteApp>(brush_);
-    palette_->setPosition(getWindowPosition().x + getWindowWidth() + 16, getWindowPosition().y);
+    palette_->setPos(getWindowPos().x + getWindowWidth() + 16, getWindowPos().y);
 }
 
 void tcApp::draw() {

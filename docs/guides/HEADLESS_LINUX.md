@@ -1,8 +1,8 @@
 # TrussC on Headless Linux (Console Mode)
 
-Guide for running TrussC on Linux systems without a desktop environment — Raspberry Pi Lite, Orange Pi, Arch ARM, and other single-board computers (SBCs) or headless servers.
-
 ## Overview
+
+Guide for running TrussC on Linux systems without a desktop environment — Raspberry Pi Lite, Orange Pi, Arch ARM, and other single-board computers (SBCs) or headless servers.
 
 TrussC apps fall into two categories on headless systems:
 
@@ -20,9 +20,8 @@ Headless apps work out of the box. GUI apps need a display session — see [Sect
 Build the TrussC CLI tool. This also installs build dependencies automatically (`install_dependencies_linux.sh` is called internally):
 
 ```bash
-cd TrussC/tools
-chmod +x build_linux.sh
-./build_linux.sh
+cd TrussC
+./tools/build_linux.sh
 ```
 
 At the end, the script asks whether to create a `/usr/local/bin/trusscli` symlink — answer `y` so `trusscli` is available from anywhere.
@@ -43,38 +42,24 @@ trusscli build -p examples/windowing/noWindowModeExample
 ./examples/windowing/noWindowModeExample/bin/noWindowModeExample
 ```
 
+### Use cases
+
+Headless apps suit MCP servers, OSC receivers, TCP/UDP servers, batch processing and sensor collection on an SBC.
+
 ### How headless mode works
 
-In headless mode (`runHeadlessApp<>()`), `update()` is called at a fixed rate (default **60 Hz**). There is no window, no GPU context, and `draw()` is not invoked.
+`update()` runs at a fixed rate (default 60 Hz), `draw()` never runs; timers and Mods work as usual. Set the rate in the headless entry point:
 
 ```cpp
-// main.cpp — headless entry point
+// main.cpp (tcApp.h includes TrussC.h and uses namespace tc)
 #include "tcApp.h"
 
 int main() {
-    return tc::runHeadlessApp<tcApp>(
-        tc::HeadlessSettings().setFps(60)   // default: 60 Hz
-    );
+    return runHeadlessApp<tcApp>(HeadlessSettings().setFps(60));
 }
 ```
 
-You can adjust the update rate:
-
-```cpp
-// Lower rate for a network server that doesn't need 60 Hz
-tc::HeadlessSettings().setFps(10)    // 10 Hz — saves CPU
-```
-
-Use a finite positive rate; other values warn at startup and run no updates. `redraw()` does not schedule headless work.
-
-Every step runs the node tree, including children, Mods, node timers and removal of destroyed children. Timers advance through these updates; they do not wake a separate event-driven loop. A timer created during a fixed step starts counting with the next step. Catch-up is bounded by `getMaxUpdateSteps()` (default 10), with excess time dropped. Quit requests are checked between steps. Drawing and hover updates are window-only.
-
-### Use cases
-
-- **MCP development mode** (`trusscli run --mcp`) — AI-driven automation without a screen
-- **Network tools** — OSC receivers, TCP/UDP servers
-- **Batch processing** — image/video processing, audio generation
-- **Sensor data collection** — read sensors on an SBC, log to file or send over network
+For a lower CPU load, use a lower positive rate such as `setFps(10)` in the entry point above. Non-positive or non-finite rates run no updates; `redraw()` does not schedule headless work.
 
 ---
 
@@ -171,7 +156,7 @@ trusscli run --session labwc
 |---|---|---|
 | **Setup** | Simple | Requires group permissions + polkit |
 | **Compatibility** | Mature, widely tested | Newer, some edge cases |
-| **AV sync** | Stable | May throttle backgrounded surfaces ([#29](https://github.com/TrussC-org/TrussC/issues/29)) |
+| **AV sync** | Stable | May throttle backgrounded surfaces |
 | **Recommended for** | Most use cases | Wayland-specific projects |
 
 **Recommendation: start with X11.** Switch to labwc if you need Wayland features.
@@ -206,15 +191,15 @@ sudo systemctl start trussc-app
 
 Replace `/path/to/your/project` with your project directory and `your_username` with your user.
 
-For unattended installations, pair the app with a watchdog (for example,
-anchorbolt, Task Scheduler on Windows, or a service supervisor) configured to
-restart it after a non-zero exit. Return `tc::runApp<App>(settings)` from
-`main()` so the supervisor receives the exit code. On Windows, a D3D11 device
-loss (such as a GPU timeout or driver reset) logs `GetDeviceRemovedReason`,
-fires `events().deviceLost` once, and exits with code 1 by default. A listener
-can set `args.cancel = true` to keep non-graphics work running and handle the
-failure itself; it must manage subsequent drawing because GPU resources are
-not recreated. Other graphics backends do not gain device-loss detection.
+Return the exit code from `main()` so systemd's `Restart=on-failure` sees it:
+
+```cpp
+// main.cpp (tcApp.h includes TrussC.h and uses namespace tc)
+#include "tcApp.h"
+int main() {
+    return runApp<tcApp>(WindowSettings());
+}
+```
 
 ---
 
@@ -226,7 +211,7 @@ not recreated. Other graphics backends do not gain device-loss detection.
 - **GPU**: VideoCore VI (Pi 4) or VideoCore VII (Pi 5) — TrussC uses OpenGL ES 3.0
 - **HW video decode** (auto-detected by TrussC, falls back to SW):
   - **Pi 4**: V4L2M2M interface exposes H.264 / HEVC HW decoder
-  - **Pi 5**: H.264 HW decoder removed. TrussC decodes HEVC in software too, because its hardware frames cannot be transferred and playback falls back (#1489)
+  - **Pi 5**: H.264 HW decoder removed. TrussC decodes HEVC in software too, because its hardware frames cannot be transferred and playback falls back
 - **Boot to CLI**: `sudo raspi-config` → System Options → Boot / Auto Login → Console
 - **Remote access**: SSH for development, physical display for final output
 
@@ -252,9 +237,7 @@ not recreated. Other graphics backends do not gain device-loss detection.
 ### `trusscli run --session x11` fails with "display :0 is already in use"
 
 The display :0 socket or lock file already exists (desktop session or previous
-crashed session). Stop the desktop session before retrying. This check does not
-reserve the display: another X server starting between the check and xinit can
-still race with startup.
+crashed session). Stop the desktop session before retrying.
 ```bash
 # Check for existing X processes
 ps aux | grep -i xorg
@@ -288,7 +271,7 @@ sudo pacman -S mesa
 
 ### App runs but no display output (labwc, no physical monitor)
 
-This is expected — labwc creates a Wayland session without a physical display. The app runs in the background. Connect a monitor to see the output, or use MCP with a ReadOnly/Control grant in `setup()` (or `trusscli run --mcp` during development) for headless interaction.
+This is expected — labwc creates a Wayland session without a physical display. The app runs in the background. Connect a monitor to see the output, or use MCP with a ReadOnly/Control permission level in `setup()` (or `trusscli run --mcp` during development) for headless interaction.
 
 ### Monitor goes to sleep / screen blanks during long runs
 

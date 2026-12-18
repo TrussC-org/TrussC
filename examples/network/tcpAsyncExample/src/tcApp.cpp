@@ -1,5 +1,5 @@
 // =============================================================================
-// tcApp.cpp - Asynchronous TCP send sample
+// tcpAsyncExample - Compare sendAsync() and send() with live frame time graphs and TCP queue statistics.
 // =============================================================================
 
 #include "tcApp.h"

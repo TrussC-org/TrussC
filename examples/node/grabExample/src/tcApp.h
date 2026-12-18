@@ -4,197 +4,78 @@
 using namespace std;
 using namespace tc;
 
-// =============================================================================
-// DraggableRect - Drag to move
-// =============================================================================
-class DraggableRect : public RectNode {
+// A node that receives a mouse press "grabs" the mouse: every drag and the
+// release go to that node, even when the pointer has left it.
+
+// A card you can drag around
+class DraggableCard : public RectNode {
 public:
-    using Ptr = shared_ptr<DraggableRect>;
-
-    Color bgColor = Color::fromHSB(0.6f, 0.5f, 0.6f);
-
-    DraggableRect(float w, float h) {
-        setSize(w, h);
+    DraggableCard() {
+        setSize(180, 110);
         enableEvents();
     }
 
-    void update() override {
-        // Apply accumulated drag in update (once per frame)
-        if (isDragging_ && hasPendingDrag_) {
-            float dx = pendingDragPos_.x - dragOffset_.x;
-            float dy = pendingDragPos_.y - dragOffset_.y;
-            setPos(getX() + dx, getY() + dy);
-            hasPendingDrag_ = false;
-        }
-    }
-
     void draw() override {
-        Color color = isDragging_ ? bgColor * 1.3f :
-                      isMouseOver() ? bgColor * 1.1f : bgColor;
-        setColor(color);
-        fill();
+        setColor(0.35f, 0.60f, 0.95f);
         drawRect(0, 0, getWidth(), getHeight());
 
-        // Border
-        noFill();
-        setColor(1.0f, 1.0f, 1.0f, 0.5f);
-        drawRect(0, 0, getWidth(), getHeight());
-
-        // Label
-        setColor(1.0f, 1.0f, 1.0f);
-        drawBitmapString("Drag me!", 10, getHeight() / 2 + 4);
+        setColor(0.07f, 0.08f, 0.10f);
+        drawBitmapString("Drag me", 14, 14);
     }
 
 protected:
-    bool isDragging_ = false;
-    Vec2 dragOffset_;
-    Vec2 pendingDragPos_;
-    bool hasPendingDrag_ = false;
-
     bool onMousePress(const MouseEventArgs& e) override {
-        if (e.button == MouseButton::Left) {
-            isDragging_ = true;
-            dragOffset_ = e.pos;
-            hasPendingDrag_ = false;
-            return true;  // Grab
-        }
-        return false;
-    }
-
-    bool onMouseRelease(const MouseEventArgs& e) override {
-        if (e.button == MouseButton::Left) {
-            isDragging_ = false;
-            hasPendingDrag_ = false;
-        }
-        return true;
+        return true;   // grab the mouse
     }
 
     bool onMouseDrag(const MouseDragEventArgs& e) override {
-        if (isDragging_) {
-            // Store latest position for processing in update
-            pendingDragPos_ = e.pos;
-            hasPendingDrag_ = true;
-            return true;
-        }
-        return false;
+        setPos(getX() + e.delta.x, getY() + e.delta.y);
+        return true;
     }
 };
 
-// =============================================================================
-// DrawingCanvas - Drag to draw lines (with clipping)
-// =============================================================================
+// A canvas you can draw on. Drawing continues while the pointer is outside.
 class DrawingCanvas : public RectNode {
 public:
-    using Ptr = shared_ptr<DrawingCanvas>;
-
-    DrawingCanvas(float w, float h) {
-        setSize(w, h);
+    DrawingCanvas() {
+        setSize(540, 430);
         enableEvents();
-        setClipping(true);  // Enable scissor clipping
-    }
-
-    void update() override {
-        // Process pending points in update (once per frame)
-        if (isDrawing_ && !pendingPoints_.empty()) {
-            for (const auto& pt : pendingPoints_) {
-                currentLine_.push_back(pt);
-            }
-            pendingPoints_.clear();
-        }
+        setClipping(true);   // lines outside the canvas are not shown
     }
 
     void draw() override {
-        // Background
-        setColor(0.15f, 0.15f, 0.2f);
-        fill();
+        setColor(0.15f, 0.17f, 0.22f);
         drawRect(0, 0, getWidth(), getHeight());
 
-        // Draw all lines (clipping is handled by RectNode via setClipping(true))
-        setColor(1.0f, 0.8f, 0.2f);
-        setStrokeWeight(3.0f);
-        for (const auto& line : lines_) {
-            if (line.size() >= 2) {
-                beginStroke();
-                for (const auto& pt : line) {
-                    vertex(pt.x, pt.y);
-                }
-                endStroke();
-            }
-        }
-
-        // Draw current line
-        if (isDrawing_ && currentLine_.size() >= 2) {
-            setColor(1.0f, 0.5f, 0.2f);
+        setColor(0.98f, 0.80f, 0.38f);
+        setStrokeWeight(3);
+        for (const auto& line : lines) {
             beginStroke();
-            for (const auto& pt : currentLine_) {
-                vertex(pt.x, pt.y);
+            for (const auto& point : line) {
+                vertex(point.x, point.y);
             }
             endStroke();
         }
-
-        // Border
-        noFill();
-        setColor(0.5f, 0.5f, 0.6f);
-        drawRect(0, 0, getWidth(), getHeight());
-
-        // Label
-        setColor(0.7f, 0.7f, 0.75f);
-        drawBitmapString("Draw here (try dragging outside!)", 10, 20);
-        drawBitmapString(format("Lines: {}", lines_.size()), 10, getHeight() - 10);
     }
 
-    void clear() {
-        lines_.clear();
-        currentLine_.clear();
-        pendingPoints_.clear();
+    void clearLines() {
+        lines.clear();
     }
 
 protected:
-    vector<vector<Vec2>> lines_;
-    vector<Vec2> currentLine_;
-    vector<Vec2> pendingPoints_;  // Accumulated points for this frame
-    bool isDrawing_ = false;
+    vector<vector<Vec2>> lines;
 
     bool onMousePress(const MouseEventArgs& e) override {
-        if (e.button == MouseButton::Left) {
-            isDrawing_ = true;
-            currentLine_.clear();
-            pendingPoints_.clear();
-            currentLine_.push_back(e.pos);
-            return true;  // Grab
-        }
-        return false;
-    }
-
-    bool onMouseRelease(const MouseEventArgs& e) override {
-        if (e.button == MouseButton::Left && isDrawing_) {
-            isDrawing_ = false;
-            // Process any remaining pending points
-            for (const auto& pt : pendingPoints_) {
-                currentLine_.push_back(pt);
-            }
-            pendingPoints_.clear();
-            if (currentLine_.size() >= 2) {
-                lines_.push_back(currentLine_);
-            }
-            currentLine_.clear();
-        }
+        lines.push_back({ e.pos });   // start a new line; e.pos is relative to the canvas
         return true;
     }
 
     bool onMouseDrag(const MouseDragEventArgs& e) override {
-        if (isDrawing_) {
-            // Accumulate points for processing in update
-            pendingPoints_.push_back(e.pos);
-            return true;
-        }
-        return false;
+        lines.back().push_back(e.pos);
+        return true;
     }
 };
 
-// =============================================================================
-// Main app
-// =============================================================================
 class tcApp : public App {
 public:
     void setup() override;
@@ -202,6 +83,5 @@ public:
     void keyPressed(int key) override;
 
 private:
-    DraggableRect::Ptr draggable_;
-    DrawingCanvas::Ptr canvas_;
+    shared_ptr<DrawingCanvas> canvas;
 };

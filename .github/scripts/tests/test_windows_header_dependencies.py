@@ -14,7 +14,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / ".github/scripts"))
 from check_build_warnings import run_build
-CLI = Path(os.environ.get("TRUSSCLI", ROOT / "tools/bin/trusscli.exe")).resolve()
+CLI = Path(os.environ.get("TRUSSCLI", ROOT / "tools/trusscli/bin/trusscli.exe")).resolve()
 
 
 @unittest.skipUnless(sys.platform == "win32", "requires Windows/MSVC and a UTF-8 console")

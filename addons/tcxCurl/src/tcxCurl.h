@@ -6,7 +6,7 @@
 // Native: libcurl (macOS/Linux/Windows), Android: java.net.HttpURLConnection
 // via JNI, WASM: Emscripten Fetch API (TODO).
 //
-// The public API (HttpClient / HttpResponse) is the same on every backend so
+// The public API (curl::HttpClient / curl::HttpResponse) is the same on every backend so
 // consumers like tcxOpenStreetMap don't need any #ifdef. On Android there is
 // no system libcurl in the NDK, so we go through the JVM's HTTP client; the
 // JNI plumbing lives in HttpClient_android.cpp and we declare (not inline-
@@ -1000,11 +1000,6 @@ inline HttpResponse HttpClient::uploadFile(const std::string& path, const std::s
 
 } // namespace tcx::curl
 
-// -----------------------------------------------------------------------------
-// Backward compatibility. The canonical namespace is now `tcx::curl`. These
-// silent aliases keep older code compiling under flat `tcx::HttpClient`.
-// DEPRECATED — removed in v1.0.0. (No [[deprecated]] attribute: under the usual
-// `using namespace tc;` it would warn on idiomatic unqualified use too. See
-// README for migration.)
-// -----------------------------------------------------------------------------
-namespace tcx { using curl::HttpResponse; using curl::HttpClient; } // deprecated: remove at v1.0.0
+// Compatibility names are removed in v1.0.0.
+namespace tcx { using HttpResponse [[deprecated("Use tcx::curl::HttpResponse. Will be removed in v1.0.0")]] = tcx::curl::HttpResponse; }
+namespace tcx { using HttpClient [[deprecated("Use tcx::curl::HttpClient. Will be removed in v1.0.0")]] = tcx::curl::HttpClient; }

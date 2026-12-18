@@ -39,7 +39,7 @@
 
 using namespace std;
 using namespace tc;
-using tcx::nodeinspector::NodeInspector;
+using tcx::nodeinspector::Inspector;
 
 static int g_pass = 0, g_fail = 0;
 static void check(const char* name, bool ok) {
@@ -93,7 +93,7 @@ private:
 // The entries for (node, mod type, member); modType "" = the node's own member.
 static vector<Json> entries(uint64_t nodeId, const string& modType, const string& member) {
     vector<Json> out;
-    for (auto& e : NodeInspector::instance().getTouched()) {
+    for (auto& e : tcx::nodeinspector::Inspector::instance().getTouched()) {
         if (e.value("nodeId", uint64_t(0)) != nodeId) continue;
         if (e.value("mod", string()) != modType) continue;
         if (e.value("member", string()) != member) continue;
@@ -114,7 +114,7 @@ static bool valueIs(const Json& e, float v) {
 // Destroyed nodes the app still holds
 // ---------------------------------------------------------------------------
 static void testDestroyed() {
-    auto& insp = NodeInspector::instance();
+    auto& insp = tcx::nodeinspector::Inspector::instance();
     insp.resetTouched();
 
     Driver drv;
@@ -175,7 +175,7 @@ static void testDestroyed() {
 // Mods: removed, re-added (same type), replaced (other type)
 // ---------------------------------------------------------------------------
 static void testMods() {
-    auto& insp = NodeInspector::instance();
+    auto& insp = tcx::nodeinspector::Inspector::instance();
 
     // (b) removed, not re-added
     {
@@ -255,7 +255,7 @@ static void testMods() {
 // Derived members (TC_DERIVED) are reported like any other member
 // ---------------------------------------------------------------------------
 static void testDerived() {
-    auto& insp = NodeInspector::instance();
+    auto& insp = tcx::nodeinspector::Inspector::instance();
     insp.resetTouched();
 
     Driver drv;
@@ -280,7 +280,7 @@ static void testDerived() {
 
 // #236: inspector edits and the radian gizmo report the matching key/unit.
 static void testRotationUnits() {
-    auto& insp = NodeInspector::instance();
+    auto& insp = tcx::nodeinspector::Inspector::instance();
     insp.resetTouched();
     auto node = make_shared<Node>();
     reflectFromJson(*node, Json{{"rotationDeg", {10, 20, 30}}});
@@ -322,7 +322,7 @@ static void typeAtEnd(harness::ImGuiHarness& h, const char* label, const char* u
 }
 
 static void testLongStrings() {
-    auto& insp = NodeInspector::instance();
+    auto& insp = tcx::nodeinspector::Inspector::instance();
     for (bool japanese : {false, true}) {
         const char* kind = japanese ? "japanese" : "ascii";
         const string unit = japanese ? "日" : "a";
@@ -374,16 +374,16 @@ struct Picture : public Node {
 };
 
 // Counts the images the inspector's reflector is shown.
-struct CountingReflector : tcx::nodeinspector::ImGuiReflector {
+struct CountingReflector : tcx::nodeinspector::Reflector {
     int images = 0;
     bool visit(const char* n, HasTexture& v) override {
         ++images;
-        return ImGuiReflector::visit(n, v);
+        return tcx::nodeinspector::Reflector::visit(n, v);
     }
 };
 
 static void testImageMembers() {
-    auto& insp = NodeInspector::instance();
+    auto& insp = tcx::nodeinspector::Inspector::instance();
     insp.resetTouched();
     tcCoreTest::WindowFixture window;
     harness::ImGuiHarness h;
@@ -418,7 +418,7 @@ struct HeadlessInspectorApp : App {
     size_t keyListeners = 0;
     void setup() override {
         keyListeners = events().keyPressed.listenerCount();
-        NodeInspector::setToggleKey(KEY_F1);
+        tcx::nodeinspector::Inspector::setToggleKey(KEY_F1);
         ordinaryExit = events().exit.listen([] { check("ordinary exit hook was cleared", false); }, EventPriority::AfterApp);
     }
     void update() override { exitApp(); }

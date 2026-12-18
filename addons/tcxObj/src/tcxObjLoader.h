@@ -12,11 +12,11 @@
 
 namespace tcx::obj {
 
-using namespace tc;  // core types (Mesh, Material, Image, Vec3, ...)
+using namespace trussc;  // core types (Mesh, Material, Image, Vec3, ...)
 namespace fs = std::filesystem;
 
 // A loaded group/object from OBJ file
-struct ObjGroup {
+struct Group {
     std::string name;
     Mesh mesh;
     Material material;   // PBR material (converted from MTL Phong params)
@@ -25,11 +25,11 @@ struct ObjGroup {
 };
 
 // =============================================================================
-// ObjLoader
+// Loader
 // =============================================================================
-class ObjLoader {
+class Loader {
 public:
-    ObjLoader() = default;
+    Loader() = default;
 
     // -------------------------------------------------------------------------
     // Load
@@ -44,11 +44,13 @@ public:
     // -------------------------------------------------------------------------
 
     // Get all geometry merged into a single mesh
-    Mesh getMesh() const;
+    Mesh toMesh() const;
+    [[deprecated("Use toMesh. Will be removed in v1.0.0")]]
+    Mesh getMesh() const { return toMesh(); }
 
     // Get groups/objects separately
-    std::vector<ObjGroup>& getGroups() { return groups_; }
-    const std::vector<ObjGroup>& getGroups() const { return groups_; }
+    std::vector<Group>& getGroups() { return groups_; }
+    const std::vector<Group>& getGroups() const { return groups_; }
 
     int getNumGroups() const { return static_cast<int>(groups_.size()); }
 
@@ -56,7 +58,7 @@ public:
     void clear() { groups_.clear(); }
 
 private:
-    std::vector<ObjGroup> groups_;
+    std::vector<Group> groups_;
 
     // Compute area-weighted normals, optionally replacing only marked entries.
     static void computeNormals(Mesh& mesh, const std::vector<bool>& missingNormals = {});
@@ -64,12 +66,20 @@ private:
 
 }  // namespace tcx::obj
 
-// -----------------------------------------------------------------------------
-// Backward compatibility. The canonical namespace is now `tcx::obj`. These
-// silent aliases keep older code compiling: flat `tcx::ObjLoader` and legacy
-// `tc::ObjLoader` / `trussc::ObjLoader`. DEPRECATED — removed in v1.0.0.
-// (No [[deprecated]] attribute: under the usual `using namespace tc;` it would
-//  warn on idiomatic unqualified use too. See README for migration.)
-// -----------------------------------------------------------------------------
-namespace tcx    { using obj::ObjGroup; using obj::ObjLoader; } // deprecated: remove at v1.0.0
-namespace trussc { using tcx::obj::ObjGroup; using tcx::obj::ObjLoader; } // deprecated: remove at v1.0.0
+
+
+
+
+// Compatibility names are removed in v1.0.0.
+namespace tcx { using ObjGroup [[deprecated("Use tcx::obj::Group. Will be removed in v1.0.0")]] = tcx::obj::Group; }
+namespace tcx { using ObjLoader [[deprecated("Use tcx::obj::Loader. Will be removed in v1.0.0")]] = tcx::obj::Loader; }
+namespace trussc { using ObjGroup [[deprecated("Use tcx::obj::Group. Will be removed in v1.0.0")]] = tcx::obj::Group; }
+namespace trussc { using ObjLoader [[deprecated("Use tcx::obj::Loader. Will be removed in v1.0.0")]] = tcx::obj::Loader; }
+
+namespace tcx::obj {
+using ObjLoader [[deprecated("Use tcx::obj::Loader. Will be removed in v1.0.0")]] = Loader;
+}
+
+namespace tcx::obj {
+using ObjGroup [[deprecated("Use tcx::obj::Group. Will be removed in v1.0.0")]] = Group;
+}

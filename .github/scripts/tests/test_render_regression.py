@@ -36,8 +36,8 @@ class DriverTests(unittest.TestCase):
                 raise subprocess.CalledProcessError(1, words)
 
         with tempfile.TemporaryDirectory(dir=ROOT) as temp:
-            checkout = Path(temp)/'checkout'; (checkout/'tools/bin').mkdir(parents=True)
-            (checkout/'tools/bin'/('trusscli.exe' if driver.sys.platform == 'win32' else 'trusscli')).touch()
+            checkout = Path(temp)/'checkout'; (checkout/'tools/trusscli/bin').mkdir(parents=True)
+            (checkout/'tools/trusscli/bin'/('trusscli.exe' if driver.sys.platform == 'win32' else 'trusscli')).touch()
             with patch.object(driver, 'ROOT', checkout), patch.object(driver, 'commit', side_effect=['base-sha','head-sha']), \
                  patch.object(driver, 'run', side_effect=run), \
                  patch.object(driver, 'accepted_at', side_effect=[base_accepted or {}, head_accepted or {}]) as accepted, \
@@ -102,14 +102,14 @@ class DriverTests(unittest.TestCase):
 
     def test_trusscli_platform_paths(self):
         for platform, paths, expected in (
-                ('darwin', ['trusscli.app/Contents/MacOS/trusscli'], 'trusscli.app/Contents/MacOS/trusscli'),
-                ('darwin', ['trusscli', 'trusscli.app/Contents/MacOS/trusscli'], 'trusscli'),
+                ('darwin', ['TrussC Hub.app/Contents/MacOS/TrussC Hub'], 'TrussC Hub.app/Contents/MacOS/TrussC Hub'),
+                ('darwin', ['trusscli', 'TrussC Hub.app/Contents/MacOS/TrussC Hub'], 'trusscli'),
                 ('linux', ['trusscli'], 'trusscli'),
                 ('win32', ['trusscli.exe'], 'trusscli.exe')):
             with self.subTest(platform=platform, paths=paths), tempfile.TemporaryDirectory(dir=ROOT) as temp:
                 checkout = Path(temp)/'checkout'
                 for path in paths:
-                    binary = checkout/'tools/bin'/path
+                    binary = checkout/'tools/trusscli/bin'/path
                     binary.parent.mkdir(parents=True, exist_ok=True); binary.touch()
                 with patch.object(driver.sys, 'platform', platform), patch.object(driver, 'ROOT', checkout), \
                      patch.object(driver, 'commit', return_value='sha'), patch.object(driver, 'run', return_value='sha'), \
@@ -117,11 +117,11 @@ class DriverTests(unittest.TestCase):
                      patch.object(driver, 'build', return_value=checkout/'binary') as build:
                     driver.compare_refs('base', 'head', Path(temp)/'output')
                     build.assert_called_once()
-                    self.assertEqual(build.call_args.args[1], checkout/'tools/bin'/expected)
+                    self.assertEqual(build.call_args.args[1], checkout/'tools/trusscli/bin'/expected)
 
     def test_missing_trusscli_names_searched_paths(self):
         for platform, paths in (
-                ('darwin', ['trusscli', 'trusscli.app/Contents/MacOS/trusscli']),
+                ('darwin', ['trusscli', 'TrussC Hub.app/Contents/MacOS/TrussC Hub']),
                 ('linux', ['trusscli']), ('win32', ['trusscli.exe'])):
             with self.subTest(platform=platform), tempfile.TemporaryDirectory(dir=ROOT) as temp:
                 checkout = Path(temp)/'checkout'; checkout.mkdir()
@@ -131,7 +131,7 @@ class DriverTests(unittest.TestCase):
                     with self.assertRaises(RuntimeError) as error:
                         driver.compare_refs('base', 'head', Path(temp)/'output')
                     for path in paths:
-                        self.assertIn(str(checkout/'tools/bin'/path), str(error.exception))
+                        self.assertIn(str(checkout/'tools/trusscli/bin'/path), str(error.exception))
                     build.assert_not_called()
 
     def test_builds_share_cache_with_checkout_relative_paths(self):
@@ -154,8 +154,8 @@ class DriverTests(unittest.TestCase):
     def test_nonempty_output_is_preserved(self):
         with tempfile.TemporaryDirectory(dir=ROOT) as temp:
             keep = Path(temp)/'keep'; keep.write_text('existing', encoding="utf-8")
-            checkout = Path(temp)/'checkout'; (checkout/'tools/bin').mkdir(parents=True)
-            (checkout/'tools/bin'/('trusscli.exe' if driver.sys.platform == 'win32' else 'trusscli')).touch()
+            checkout = Path(temp)/'checkout'; (checkout/'tools/trusscli/bin').mkdir(parents=True)
+            (checkout/'tools/trusscli/bin'/('trusscli.exe' if driver.sys.platform == 'win32' else 'trusscli')).touch()
             with patch.object(driver,'ROOT',checkout), patch.object(driver,'commit',return_value='sha'), patch.object(driver,'run',return_value='sha'):
                 with self.assertRaisesRegex(RuntimeError,'Output must be empty'):
                     driver.compare_refs('base','head',Path(temp))
@@ -215,6 +215,7 @@ struct Scene { int tolerance = 0; } scenes[1];
 struct App {
     std::string sceneName;
     bool selfCheck = true;
+    int variant_ = 0;
     Json samples_ = Json::object(), scissorEvidence_ = Json::object();
     int logicalW_ = 1, logicalH_ = 1, scene_ = 0;
     std::set<std::string> captured_;
@@ -387,11 +388,11 @@ class WorkflowTests(unittest.TestCase):
     def test_aggregate_gate_for_each_event_and_result(self):
         workflow = yaml.load((ROOT/'.github/workflows/build.yml').read_text(encoding="utf-8"),Loader=yaml.BaseLoader)
         script = workflow['jobs']['ci-ok']['steps'][0]['run']
-        for event in ('push','workflow_dispatch','pull_request','merge_group'):
+        for event in ('workflow_dispatch','pull_request','merge_group'):
             for result in ('success','skipped','failure','cancelled'):
                 for docs in ('true','false'):
                     env = dict(driver.os.environ, EVENT_NAME=event, DOCS_ONLY=docs,
-                               **{key:'success' for key in ('R_CHANGES','R_BUILD','R_ADDONS','R_ANDROID','R_WEB','R_IOS','R_REF','R_HDR')},
+                               **{key:'success' for key in ('R_CHANGES','R_BUILD','R_CLI','R_ADDONS','R_ANDROID','R_WEB','R_IOS','R_REF','R_HDR')},
                                R_RENDER=result)
                     proc = subprocess.run(['bash','-eu','-c',script],env=env,capture_output=True,text=True, encoding="utf-8")
                     ok = result == 'success' or (result == 'skipped' and
@@ -405,7 +406,8 @@ class WorkflowTests(unittest.TestCase):
         for name in ('blendModes','text','premultImage','fboClearLoad','msaaResolve','transformPbr',
                      'easyCamFbo','scissorFbo','fullscreenShader','pbrShadowFbo','pointMeshTransform',
                      'resizePixelPerfect','userShaderOtherFormat','readbackRoundTrip','midFrameFlush','midPassClear',
-                     'sglFboInterrupt','textureImmediate','msaaInterrupted','depthStencil','imguiWindowFbo'):
+                     'sglFboInterrupt','textureImmediate','msaaInterrupted','depthStencil','imguiWindowFbo',
+                     'indexedVertices'):
             self.assertRegex(source,r'\{"'+name+r'", [02]\}')
 
 

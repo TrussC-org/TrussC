@@ -54,6 +54,6 @@ void tcApp::keyPressed(int key) {
     win->setApp<InfoApp>(preset.label, Color::fromHSB(next_ / (float)PRESETS.size(), 0.5f, 0.35f));
 
     // Cascade the windows to the right of the main window.
-    win->setPosition(getWindowPosition().x + getWindowWidth() + 20 + next_ * 30, getWindowPosition().y + next_ * 30);
+    win->setPos(getWindowPos().x + getWindowWidth() + 20 + next_ * 30, getWindowPos().y + next_ * 30);
     next_ = (next_ + 1) % (int)PRESETS.size();
 }

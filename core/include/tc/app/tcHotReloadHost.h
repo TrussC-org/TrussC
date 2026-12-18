@@ -47,6 +47,7 @@ extern char** environ;
 #include <string>
 #include <vector>
 #include <cstdlib>
+#include "../utils/internal/tcProfilerInternal.h"
 #include "internal/tcWindowsBuildOutput.h"
 #include "internal/tcHotReloadScan.h"
 #include "internal/tcPosixBuildOutput.h"
@@ -88,6 +89,7 @@ struct GuestLibrary {
 #else
         dlclose(library);
 #endif
+        internal::profileImagesChanged();
     }
     bool load(const string& path) {
         if (!isMainThread()) return false;
@@ -118,11 +120,12 @@ struct GuestLibrary {
             try { fs::remove(tempPath); } catch (...) {}
             return false;
         }
+        internal::profileImagesChanged();
         createApp = (CreateAppFn)GetProcAddress(handle, "tcHotReloadCreateApp");
         destroyApp = (DestroyAppFn)GetProcAddress(handle, "tcHotReloadDestroyApp");
         if (!createApp || !destroyApp) {
             logError("HotReload") << "GetProcAddress failed";
-            FreeLibrary(handle);
+            closeLibrary(handle);
             handle = nullptr;
             try { fs::remove(tempPath); } catch (...) {}
             return false;
@@ -134,11 +137,12 @@ struct GuestLibrary {
             try { fs::remove(tempPath); } catch (...) {}
             return false;
         }
+        internal::profileImagesChanged();
         createApp = (CreateAppFn)dlsym(handle, "tcHotReloadCreateApp");
         destroyApp = (DestroyAppFn)dlsym(handle, "tcHotReloadDestroyApp");
         if (!createApp || !destroyApp) {
             logError("HotReload") << "dlsym failed: " << dlerror();
-            dlclose(handle);
+            closeLibrary(handle);
             handle = nullptr;
             try { fs::remove(tempPath); } catch (...) {}
             return false;
@@ -551,6 +555,17 @@ struct Host {
 
 private:
     bool reloadNow() {
+#if TC_PROFILER
+        // Snapshot the outgoing App without extending its lifetime across swap.
+        const auto owner = [&]() -> internal::ProfileOwner {
+            if (auto app = guest.app.lock()) {
+                const App& node = *app;
+                return {node.getInstanceId(), &typeid(node)};
+            }
+            return {};
+        }();
+        internal::ProfileScope reloadScope(owner, ProfilePhase::Event);
+#endif
         // IMPORTANT: rebuild BEFORE unloading the old Guest. On macOS/Linux,
         // overwriting a loaded dylib is safe (the old inode stays in memory).
         // If the build fails, the old App keeps running undisturbed.
